@@ -5,11 +5,11 @@ import { useAuth } from "@/lib/auth";
 export const Route = createFileRoute("/auth/callback")({ component: Callback });
 
 /**
- * The AuthKit provider exchanges the redirect code automatically; once a user
- * session is established we forward into the dashboard.
+ * AuthKit exchanges the redirect code in the provider. Once the browser
+ * session is ready, continue into the authenticated app.
  */
 function Callback() {
   const { isLoading, user } = useAuth();
   if (!isLoading && user) return <Navigate to="/dashboard" />;
-  return <CenteredMessage className="min-h-svh">Signing you in…</CenteredMessage>;
+  return <CenteredMessage className="min-h-svh">Signing you in...</CenteredMessage>;
 }

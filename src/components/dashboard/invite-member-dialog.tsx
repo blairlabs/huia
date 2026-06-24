@@ -1,5 +1,5 @@
 import { useState } from "react";
-import { useQuery } from "convex/react";
+import { useAction } from "convex/react";
 import { toast } from "sonner";
 import { HugeiconsIcon } from "@hugeicons/react";
 import { Add01Icon } from "@hugeicons/core-free-icons";
@@ -18,20 +18,18 @@ import {
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Stack } from "@/components/layout";
-import { inviteMember } from "@/server/invitations";
 
 export function InviteMemberDialog({ orgId }: { orgId: Id<"organizations"> }) {
-  const org = useQuery(api.organizations.getById, { orgId });
+  const inviteMember = useAction(api.workos.inviteMember);
   const [email, setEmail] = useState("");
   const [open, setOpen] = useState(false);
   const [pending, setPending] = useState(false);
 
   async function submit() {
-    const workosOrgId = org?.workosOrgId;
-    if (!email.trim() || !workosOrgId) return;
+    if (!email.trim()) return;
     setPending(true);
     try {
-      await inviteMember({ data: { email: email.trim(), workosOrgId } });
+      await inviteMember({ orgId, email: email.trim() });
       toast.success(`Invitation sent to ${email.trim()}`);
       setOpen(false);
       setEmail("");

@@ -1,5 +1,5 @@
 import { useNavigate } from "@tanstack/react-router";
-import { useMutation } from "convex/react";
+import { useAction } from "convex/react";
 import { toast } from "sonner";
 import { z } from "zod";
 import { useAppForm } from "@/components/forms/form";
@@ -11,7 +11,7 @@ const createOrgSchema = z.object({
 });
 
 export function NewOrganisationForm() {
-  const create = useMutation(api.organizations.create);
+  const create = useAction(api.workos.createOrganization);
   const navigate = useNavigate();
 
   const form = useAppForm({

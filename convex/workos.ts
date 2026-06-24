@@ -1,9 +1,11 @@
 "use node";
 
 import { v } from "convex/values";
+import { ConvexError } from "convex/values";
 import { WorkOS } from "@workos-inc/node";
 import { internal } from "./_generated/api";
-import { internalAction } from "./_generated/server";
+import type { Doc, Id } from "./_generated/dataModel";
+import { action, internalAction } from "./_generated/server";
 
 function mapRole(slug: string | undefined): "owner" | "member" {
   return slug === "admin" || slug === "owner" ? "owner" : "member";
@@ -14,6 +16,95 @@ function mapStatus(status: string | undefined): "pending" | "active" | "inactive
   if (status === "inactive") return "inactive";
   return "pending";
 }
+
+function getWorkos(): WorkOS {
+  const apiKey = process.env.WORKOS_API_KEY;
+  if (!apiKey) throw new ConvexError("WorkOS is not configured");
+  return new WorkOS(apiKey);
+}
+
+export const createOrganization = action({
+  args: { name: v.string() },
+  handler: async (ctx, { name }): Promise<Doc<"organizations"> | null> => {
+    const identity = await ctx.auth.getUserIdentity();
+    if (!identity) throw new ConvexError("Not authenticated");
+
+    const orgId: Id<"organizations"> = await ctx.runMutation(internal.organizations.insertPending, {
+      name,
+      workosUserId: identity.subject,
+    });
+
+    const workos = getWorkos();
+    const workosOrg = await workos.organizations.createOrganization({
+      name,
+      externalId: orgId,
+    });
+    const workosMembership = await workos.userManagement.createOrganizationMembership({
+      organizationId: workosOrg.id,
+      userId: identity.subject,
+      roleSlug: "admin",
+    });
+
+    return await ctx.runMutation(internal.organizations.finalizeWorkosProvision, {
+      orgId,
+      workosOrgId: workosOrg.id,
+      workosMembershipId: workosMembership.id,
+    });
+  },
+});
+
+export const inviteMember = action({
+  args: {
+    orgId: v.id("organizations"),
+    email: v.string(),
+  },
+  handler: async (ctx, { orgId, email }) => {
+    await ctx.runQuery(internal.organizations.assertOwner, { orgId });
+
+    let workosOrgId = await ctx.runQuery(internal.organizations.getWorkosOrgId, { orgId });
+    if (workosOrgId.startsWith("local_")) {
+      workosOrgId = await ctx.runAction(internal.workos.provisionOrganization, { orgId });
+    }
+
+    const workos = getWorkos();
+    await workos.userManagement.sendInvitation({
+      email: email.trim(),
+      organizationId: workosOrgId,
+    });
+  },
+});
+
+export const provisionOrganization = internalAction({
+  args: { orgId: v.id("organizations") },
+  handler: async (ctx, { orgId }): Promise<string> => {
+    const details: {
+      name: string;
+      workosOrgId: string;
+      workosUserId: string;
+    } | null = await ctx.runQuery(internal.organizations.getProvisionDetails, { orgId });
+    if (!details) throw new ConvexError("Organisation not found");
+    if (!details.workosOrgId.startsWith("local_")) return details.workosOrgId;
+
+    const workos = getWorkos();
+    const workosOrg = await workos.organizations.createOrganization({
+      name: details.name,
+      externalId: orgId,
+    });
+    const workosMembership = await workos.userManagement.createOrganizationMembership({
+      organizationId: workosOrg.id,
+      userId: details.workosUserId,
+      roleSlug: "admin",
+    });
+
+    await ctx.runMutation(internal.organizations.finalizeWorkosProvision, {
+      orgId,
+      workosOrgId: workosOrg.id,
+      workosMembershipId: workosMembership.id,
+    });
+
+    return workosOrg.id;
+  },
+});
 
 export const handleWebhook = internalAction({
   args: { payload: v.string(), signature: v.string() },
@@ -60,6 +151,7 @@ export const handleWebhook = internalAction({
         await ctx.runMutation(internal.organizations.upsertFromWorkos, {
           workosOrgId: data.id,
           name: data.name,
+          externalId: data.externalId ?? undefined,
         });
         break;
       case "organization.deleted":

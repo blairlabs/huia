@@ -1,9 +1,10 @@
 import { v } from "convex/values";
 import { ConvexError } from "convex/values";
 import { internal } from "./_generated/api";
-import { internalMutation, mutation, query } from "./_generated/server";
+import type { Id } from "./_generated/dataModel";
+import { internalMutation, internalQuery, mutation, query } from "./_generated/server";
 import { membershipRole, membershipStatus } from "./schema";
-import { getCurrentWorkosUserId, requireMembership, requireOwner, requireUser } from "./lib/auth";
+import { getCurrentWorkosUserId, requireMembership, requireOwner } from "./lib/auth";
 import { LIST_LIMIT } from "./lib/limits";
 import { uniqueSlug } from "./lib/slug";
 import type { MutationCtx } from "./_generated/server";
@@ -54,16 +55,17 @@ export const getBySlug = query({
       .unique(),
 });
 
-export const create = mutation({
-  args: {
-    name: v.string(),
-    workosOrgId: v.optional(v.string()),
-    workosMembershipId: v.optional(v.string()),
-  },
-  handler: async (ctx, { name, workosOrgId, workosMembershipId }) => {
-    const user = await requireUser(ctx);
+export const insertPending = internalMutation({
+  args: { name: v.string(), workosUserId: v.string() },
+  handler: async (ctx, { name, workosUserId }) => {
+    const user = await ctx.db
+      .query("users")
+      .withIndex("by_workos_id", (q) => q.eq("workosUserId", workosUserId))
+      .unique();
+    if (!user) throw new ConvexError("User record not found");
+
     const orgId = await ctx.db.insert("organizations", {
-      workosOrgId: workosOrgId ?? `local_${crypto.randomUUID()}`,
+      workosOrgId: `local_${crypto.randomUUID()}`,
       name,
       slug: await uniqueOrgSlug(ctx, name),
       updatedAt: Date.now(),
@@ -72,12 +74,83 @@ export const create = mutation({
       orgId,
       userId: user._id,
       workosUserId: user.workosUserId,
-      workosMembershipId: workosMembershipId ?? `local_${crypto.randomUUID()}`,
+      workosMembershipId: `local_${crypto.randomUUID()}`,
       role: "owner",
       status: "active",
       updatedAt: Date.now(),
     });
+    return orgId;
+  },
+});
+
+export const finalizeWorkosProvision = internalMutation({
+  args: {
+    orgId: v.id("organizations"),
+    workosOrgId: v.string(),
+    workosMembershipId: v.string(),
+  },
+  handler: async (ctx, { orgId, workosOrgId, workosMembershipId }) => {
+    const org = await ctx.db.get(orgId);
+    if (!org) throw new ConvexError("Organisation not found");
+
+    await ctx.db.patch(orgId, { workosOrgId, updatedAt: Date.now() });
+
+    const memberships = await ctx.db
+      .query("memberships")
+      .withIndex("by_org", (q) => q.eq("orgId", orgId))
+      .collect();
+    const ownerMembership =
+      memberships.find((m) => m.role === "owner") ??
+      memberships.find((m) => m.workosMembershipId.startsWith("local_")) ??
+      memberships[0];
+    if (ownerMembership) {
+      await ctx.db.patch(ownerMembership._id, {
+        workosMembershipId,
+        updatedAt: Date.now(),
+      });
+    }
+
     return await ctx.db.get(orgId);
+  },
+});
+
+export const assertOwner = internalQuery({
+  args: { orgId: v.id("organizations") },
+  handler: async (ctx, { orgId }) => {
+    await requireOwner(ctx, orgId);
+  },
+});
+
+export const getWorkosOrgId = internalQuery({
+  args: { orgId: v.id("organizations") },
+  handler: async (ctx, { orgId }) => {
+    const org = await ctx.db.get(orgId);
+    if (!org) throw new ConvexError("Organisation not found");
+    return org.workosOrgId;
+  },
+});
+
+export const getProvisionDetails = internalQuery({
+  args: { orgId: v.id("organizations") },
+  handler: async (ctx, { orgId }) => {
+    const org = await ctx.db.get(orgId);
+    if (!org) return null;
+
+    const memberships = await ctx.db
+      .query("memberships")
+      .withIndex("by_org", (q) => q.eq("orgId", orgId))
+      .collect();
+    const ownerMembership =
+      memberships.find((m) => m.role === "owner") ??
+      memberships.find((m) => m.workosMembershipId.startsWith("local_")) ??
+      memberships[0];
+    if (!ownerMembership) return null;
+
+    return {
+      name: org.name,
+      workosOrgId: org.workosOrgId,
+      workosUserId: ownerMembership.workosUserId,
+    };
   },
 });
 
@@ -99,8 +172,12 @@ export const updateBranding = mutation({
 });
 
 export const upsertFromWorkos = internalMutation({
-  args: { workosOrgId: v.string(), name: v.string() },
-  handler: async (ctx, { workosOrgId, name }) => {
+  args: {
+    workosOrgId: v.string(),
+    name: v.string(),
+    externalId: v.optional(v.string()),
+  },
+  handler: async (ctx, { workosOrgId, name, externalId }) => {
     const existing = await ctx.db
       .query("organizations")
       .withIndex("by_workos_id", (q) => q.eq("workosOrgId", workosOrgId))
@@ -109,6 +186,15 @@ export const upsertFromWorkos = internalMutation({
       await ctx.db.patch(existing._id, { name, updatedAt: Date.now() });
       return existing._id;
     }
+
+    if (externalId) {
+      const linked = await ctx.db.get(externalId as Id<"organizations">);
+      if (linked) {
+        await ctx.db.patch(linked._id, { workosOrgId, name, updatedAt: Date.now() });
+        return linked._id;
+      }
+    }
+
     return await ctx.db.insert("organizations", {
       workosOrgId,
       name,
@@ -163,16 +249,25 @@ export const upsertMembershipFromWorkos = internalMutation({
       .unique();
     if (!org || !user) throw new ConvexError("Cannot mirror membership before org/user exist");
 
-    const existing = await ctx.db
+    let existing = await ctx.db
       .query("memberships")
       .withIndex("by_workos_id", (q) => q.eq("workosMembershipId", args.workosMembershipId))
       .unique();
+    if (!existing) {
+      existing = await ctx.db
+        .query("memberships")
+        .withIndex("by_org_and_workos_user", (q) =>
+          q.eq("orgId", org._id).eq("workosUserId", args.workosUserId),
+        )
+        .unique();
+    }
+
     const patch = {
       orgId: org._id,
       userId: user._id,
       workosUserId: args.workosUserId,
       workosMembershipId: args.workosMembershipId,
-      role: args.role,
+      role: existing?.role ?? args.role,
       status: args.status,
       updatedAt: Date.now(),
     };

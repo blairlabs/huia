@@ -2,7 +2,7 @@
 
 import { v } from "convex/values";
 import { ConvexError } from "convex/values";
-import { WorkOS } from "@workos-inc/node";
+import { NotFoundException, WorkOS } from "@workos-inc/node";
 import { internal } from "./_generated/api";
 import type { Doc, Id } from "./_generated/dataModel";
 import { action, internalAction } from "./_generated/server";
@@ -50,6 +50,18 @@ export const createOrganization = action({
       workosOrgId: workosOrg.id,
       workosMembershipId: workosMembership.id,
     });
+  },
+});
+
+export const deleteOrganizationFromWorkos = internalAction({
+  args: { workosOrgId: v.string() },
+  handler: async (_ctx, { workosOrgId }) => {
+    const workos = getWorkos();
+    try {
+      await workos.organizations.deleteOrganization(workosOrgId);
+    } catch (err) {
+      if (!(err instanceof NotFoundException)) throw err;
+    }
   },
 });
 

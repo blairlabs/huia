@@ -4,7 +4,7 @@ import { Skeleton } from "@/components/ui/skeleton";
 import { Row, Stack } from "@/components/layout";
 import { CardTitleSkeleton, FormFieldSkeleton } from "./shared";
 
-export function OrgSettingsSkeleton() {
+export function OrgSettingsSkeleton({ showDanger = false }: { showDanger?: boolean }) {
   return (
     <Stack gap={6}>
       <LineSkeleton className="text-2xl font-semibold tracking-tight w-32" />
@@ -28,6 +28,17 @@ export function OrgSettingsSkeleton() {
           </Stack>
         </CardContent>
       </Card>
+
+      {showDanger ? (
+        <Card>
+          <CardHeader>
+            <CardTitleSkeleton className="w-24" />
+          </CardHeader>
+          <CardContent>
+            <Skeleton className="h-8 w-36 rounded-lg" />
+          </CardContent>
+        </Card>
+      ) : null}
     </Stack>
   );
 }

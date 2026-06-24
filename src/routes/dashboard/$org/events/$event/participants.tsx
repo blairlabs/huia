@@ -18,6 +18,7 @@ import { Card, CardContent } from "@/components/ui/card";
 import { Row, Stack } from "@/components/layout";
 import { Text } from "@/components/text";
 import { ParticipantsTableSkeleton } from "@/components/dashboard/skeletons";
+import { DeleteRegistrationDialog } from "@/components/dashboard/delete-registration-dialog";
 import { useEvent } from "@/lib/use-event";
 
 export const Route = createFileRoute("/dashboard/$org/events/$event/participants")({
@@ -28,7 +29,6 @@ function Participants() {
   const { eventId } = useEvent();
   const registrations = useQuery(api.registrations.listForEvent, { eventId });
   const cancel = useMutation(api.registrations.cancel);
-  const remove = useMutation(api.registrations.remove);
 
   const isLoading = registrations === undefined;
 
@@ -95,14 +95,14 @@ function Participants() {
                           <HugeiconsIcon icon={Cancel01Icon} size={16} />
                         </Button>
                       ) : null}
-                      <Button
-                        variant="ghost"
-                        size="icon-sm"
-                        title="Delete registration"
-                        onClick={() => run(() => remove({ registrationId: reg._id }))}
+                      <DeleteRegistrationDialog
+                        registrationId={reg._id}
+                        attendeeName={reg.attendeeName}
                       >
-                        <HugeiconsIcon icon={Delete02Icon} size={16} />
-                      </Button>
+                        <Button variant="ghost" size="icon-sm" title="Delete registration">
+                          <HugeiconsIcon icon={Delete02Icon} size={16} />
+                        </Button>
+                      </DeleteRegistrationDialog>
                     </Row>
                   </TableCell>
                 </TableRow>

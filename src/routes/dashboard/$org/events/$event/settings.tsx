@@ -11,6 +11,7 @@ import { Label } from "@/components/ui/label";
 import { Stack } from "@/components/layout";
 import { Text } from "@/components/text";
 import { EventSettingsSkeleton } from "@/components/dashboard/skeletons";
+import { DeleteEventDialog } from "@/components/dashboard/delete-event-dialog";
 import { RichTextEditor } from "@/components/rich-text-editor";
 import { CustomFieldsManager } from "@/components/dashboard/custom-fields-manager";
 import { useEvent } from "@/lib/use-event";
@@ -37,7 +38,6 @@ function EventSettings() {
   const { org, isOwner } = useOrg();
   const { eventId, event } = useEvent();
   const update = useMutation(api.events.update);
-  const remove = useMutation(api.events.remove);
   const navigate = useNavigate();
 
   const [form, setForm] = useState({
@@ -91,16 +91,6 @@ function EventSettings() {
       toast.error(err instanceof Error ? err.message : "Could not save");
     } finally {
       setPending(false);
-    }
-  }
-
-  async function del() {
-    if (!confirm("Delete this event and all its registrations?")) return;
-    try {
-      await remove({ eventId });
-      await navigate({ to: "/dashboard/$org/events", params: { org: currentOrg.slug } });
-    } catch (err) {
-      toast.error(err instanceof Error ? err.message : "Could not delete");
     }
   }
 
@@ -180,9 +170,14 @@ function EventSettings() {
             <CardTitle className="text-destructive">Danger zone</CardTitle>
           </CardHeader>
           <CardContent>
-            <Button variant="destructive" onClick={del}>
-              Delete event
-            </Button>
+            <DeleteEventDialog
+              eventId={eventId}
+              onDeleted={() =>
+                navigate({ to: "/dashboard/$org/events", params: { org: currentOrg.slug } })
+              }
+            >
+              <Button variant="destructive">Delete event</Button>
+            </DeleteEventDialog>
           </CardContent>
         </Card>
       ) : null}

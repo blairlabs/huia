@@ -22,12 +22,12 @@ import { Badge } from "@/components/ui/badge";
 import { NativeSelect, NativeSelectOption } from "@/components/ui/native-select";
 import { Row, Stack } from "@/components/layout";
 import { Text } from "@/components/text";
+import { DeleteCustomFieldDialog } from "@/components/dashboard/delete-custom-field-dialog";
 
 type FieldType = "text" | "textarea" | "select" | "checkbox";
 
 export function CustomFieldsManager({ eventId }: { eventId: Id<"events"> }) {
   const fields = useQuery(api.participantFields.listForEvent, { eventId });
-  const archive = useMutation(api.participantFields.archive);
 
   const active = (fields ?? []).filter((f) => f.archivedAt === undefined);
 
@@ -53,19 +53,11 @@ export function CustomFieldsManager({ eventId }: { eventId: Id<"events"> }) {
                   <Badge variant="outline">{field.type}</Badge>
                   {field.required ? <Badge variant="secondary">required</Badge> : null}
                 </Row>
-                <Button
-                  variant="ghost"
-                  size="icon-sm"
-                  onClick={async () => {
-                    try {
-                      await archive({ fieldId: field._id });
-                    } catch (err) {
-                      toast.error(err instanceof Error ? err.message : "Failed");
-                    }
-                  }}
-                >
-                  <HugeiconsIcon icon={Delete02Icon} size={16} />
-                </Button>
+                <DeleteCustomFieldDialog fieldId={field._id} fieldLabel={field.label}>
+                  <Button variant="ghost" size="icon-sm">
+                    <HugeiconsIcon icon={Delete02Icon} size={16} />
+                  </Button>
+                </DeleteCustomFieldDialog>
               </CardContent>
             </Card>
           ))}

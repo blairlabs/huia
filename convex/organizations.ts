@@ -171,6 +171,19 @@ export const updateBranding = mutation({
   },
 });
 
+export const remove = mutation({
+  args: { orgId: v.id("organizations") },
+  handler: async (ctx, { orgId }) => {
+    const org = await ctx.db.get(orgId);
+    if (!org) throw new ConvexError("Organisation not found");
+    await requireOwner(ctx, orgId);
+    await ctx.scheduler.runAfter(0, internal.organizations.cascadeDelete, {
+      orgId,
+      syncWorkosOrgId: org.workosOrgId.startsWith("local_") ? undefined : org.workosOrgId,
+    });
+  },
+});
+
 export const upsertFromWorkos = internalMutation({
   args: {
     workosOrgId: v.string(),
@@ -204,6 +217,77 @@ export const upsertFromWorkos = internalMutation({
   },
 });
 
+// Number of child documents processed per transaction. Each invocation
+// reschedules itself until the org and all of its children are gone.
+const DELETE_BATCH = 100;
+
+type OrgCascadeArgs = {
+  orgId: Id<"organizations">;
+  syncWorkosOrgId?: string;
+};
+
+async function rescheduleOrgCascade(ctx: MutationCtx, args: OrgCascadeArgs) {
+  await ctx.scheduler.runAfter(0, internal.organizations.cascadeDelete, args);
+}
+
+async function cascadeDeleteEvents(ctx: MutationCtx, orgId: Id<"organizations">): Promise<boolean> {
+  const events = await ctx.db
+    .query("events")
+    .withIndex("by_org", (q) => q.eq("orgId", orgId))
+    .take(DELETE_BATCH);
+  for (const event of events) {
+    await ctx.scheduler.runAfter(0, internal.events.cascadeDelete, { eventId: event._id });
+  }
+  return events.length === DELETE_BATCH;
+}
+
+async function deleteMembershipBatch(
+  ctx: MutationCtx,
+  orgId: Id<"organizations">,
+): Promise<boolean> {
+  const memberships = await ctx.db
+    .query("memberships")
+    .withIndex("by_org", (q) => q.eq("orgId", orgId))
+    .take(DELETE_BATCH);
+  for (const membership of memberships) await ctx.db.delete(membership._id);
+  return memberships.length === DELETE_BATCH;
+}
+
+async function finalizeOrgDelete(
+  ctx: MutationCtx,
+  orgId: Id<"organizations">,
+  syncWorkosOrgId?: string,
+) {
+  if (!(await ctx.db.get(orgId))) return;
+  await ctx.db.delete(orgId);
+  if (!syncWorkosOrgId) return;
+  await ctx.scheduler.runAfter(0, internal.workos.deleteOrganizationFromWorkos, {
+    workosOrgId: syncWorkosOrgId,
+  });
+}
+
+export const cascadeDelete = internalMutation({
+  args: {
+    orgId: v.id("organizations"),
+    syncWorkosOrgId: v.optional(v.string()),
+  },
+  handler: async (ctx, { orgId, syncWorkosOrgId }) => {
+    const org = await ctx.db.get(orgId);
+    if (!org) return;
+
+    const cascadeArgs = { orgId, syncWorkosOrgId };
+    if (await cascadeDeleteEvents(ctx, orgId)) {
+      await rescheduleOrgCascade(ctx, cascadeArgs);
+      return;
+    }
+    if (await deleteMembershipBatch(ctx, orgId)) {
+      await rescheduleOrgCascade(ctx, cascadeArgs);
+      return;
+    }
+    await finalizeOrgDelete(ctx, orgId, syncWorkosOrgId);
+  },
+});
+
 export const deleteFromWorkos = internalMutation({
   args: { workosOrgId: v.string() },
   handler: async (ctx, { workosOrgId }) => {
@@ -212,21 +296,7 @@ export const deleteFromWorkos = internalMutation({
       .withIndex("by_workos_id", (q) => q.eq("workosOrgId", workosOrgId))
       .unique();
     if (!org) return;
-    // Cascade-delete events (and their registrations/tickets/fields) so they are
-    // not orphaned. Each event tears itself down in batches via its own cascade.
-    const events = await ctx.db
-      .query("events")
-      .withIndex("by_org", (q) => q.eq("orgId", org._id))
-      .collect();
-    for (const event of events) {
-      await ctx.scheduler.runAfter(0, internal.events.cascadeDelete, { eventId: event._id });
-    }
-    const memberships = await ctx.db
-      .query("memberships")
-      .withIndex("by_org", (q) => q.eq("orgId", org._id))
-      .collect();
-    for (const m of memberships) await ctx.db.delete(m._id);
-    await ctx.db.delete(org._id);
+    await ctx.scheduler.runAfter(0, internal.organizations.cascadeDelete, { orgId: org._id });
   },
 });
 

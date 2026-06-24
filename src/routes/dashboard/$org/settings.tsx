@@ -1,5 +1,5 @@
 import { useEffect, useState } from "react";
-import { createFileRoute, notFound } from "@tanstack/react-router";
+import { createFileRoute, notFound, useNavigate } from "@tanstack/react-router";
 import { useMutation } from "convex/react";
 import { toast } from "sonner";
 import { api } from "@/convex/_generated/api";
@@ -10,6 +10,7 @@ import { Label } from "@/components/ui/label";
 import { Row, Stack } from "@/components/layout";
 import { Text } from "@/components/text";
 import { OrgSettingsSkeleton } from "@/components/dashboard/skeletons";
+import { DeleteOrganisationDialog } from "@/components/dashboard/delete-organisation-dialog";
 import { useOrg } from "@/lib/use-org";
 
 export const Route = createFileRoute("/dashboard/$org/settings")({
@@ -19,6 +20,7 @@ export const Route = createFileRoute("/dashboard/$org/settings")({
 function OrgSettings() {
   const { org, isOwner } = useOrg();
   const update = useMutation(api.organizations.updateBranding);
+  const navigate = useNavigate();
   const [name, setName] = useState("");
   const [accent, setAccent] = useState("#18181b");
   const [pending, setPending] = useState(false);
@@ -33,7 +35,7 @@ function OrgSettings() {
   const isLoading = org === undefined;
   const isNotFound = org === null;
 
-  if (isLoading) return <OrgSettingsSkeleton />;
+  if (isLoading) return <OrgSettingsSkeleton showDanger={org === undefined || isOwner} />;
   if (isNotFound) throw notFound();
 
   const currentOrg = org;
@@ -99,6 +101,22 @@ function OrgSettings() {
           </Stack>
         </CardContent>
       </Card>
+
+      {isOwner ? (
+        <Card className="border-destructive/40">
+          <CardHeader>
+            <CardTitle className="text-destructive">Danger zone</CardTitle>
+          </CardHeader>
+          <CardContent>
+            <DeleteOrganisationDialog
+              orgId={currentOrg._id}
+              onDeleted={() => navigate({ to: "/dashboard" })}
+            >
+              <Button variant="destructive">Delete organisation</Button>
+            </DeleteOrganisationDialog>
+          </CardContent>
+        </Card>
+      ) : null}
     </Stack>
   );
 }

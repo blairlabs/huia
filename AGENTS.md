@@ -4,7 +4,7 @@ Core priorities, in order: **performance**, **reliability**, **maintainability**
 
 ## Conventions
 
-- Imports: `@/*` → `src`, `@/convex/*` → `convex`. Env from `@/lib/env` (client) and `@/lib/server-env` (server-only).
+- Imports: `@/*` → `src`, `@/convex/*` → `convex`. Client env from `@/lib/env`; server secrets live in Convex env vars.
 - Add shadcn components with `pnpm dlx shadcn@latest add …`; use `--overwrite` when re-adding or updating an existing component. Never hand-author them, except to fix linting failures. Prefer `native-select` over `select`.
 - A link styled as a button uses `<Link className={cn(buttonVariants({}))}>`, never `<Button>`.
 - Base UI uses render props, not `asChild`.

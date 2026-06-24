@@ -23,7 +23,6 @@
     "@t3-oss/env-core": "^0.13.11",
     "@tanstack/react-form": "^1.33.0",
     "@tanstack/react-router": "latest",
-    "@tanstack/react-start": "latest",
     "@tanstack/router-plugin": "latest",
     "@tiptap/pm": "^3.27.1",
     "@tiptap/react": "^3.27.1",
@@ -46,6 +45,7 @@
   },
   "devDependencies": {
     "@tailwindcss/vite": "^4",
+    "@tanstack/react-start": "latest",
     "@types/node": "^22",
     "@types/qrcode": "^1.5.6",
     "@types/react": "^19",

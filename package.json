@@ -12,7 +12,7 @@
     "format": "oxfmt . '!**/_generated/**' '!**/routeTree.gen.ts'",
     "check": "oxlint && pnpm format --check",
     "typecheck": "tsc --noEmit",
-    "fallow": "fallow dead-code --baseline .fallow/dead-code-baseline.json"
+    "fallow": "fallow dead-code"
   },
   "dependencies": {
     "@base-ui/react": "^1.6.0",

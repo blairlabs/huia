@@ -52,6 +52,7 @@
     "@types/react-dom": "^19",
     "@vitejs/plugin-react": "^6",
     "concurrently": "^9.2.3",
+    "fallow": "^2.101.0",
     "oxfmt": "^0.56.0",
     "oxlint": "^1.71.0",
     "typescript": "^6",

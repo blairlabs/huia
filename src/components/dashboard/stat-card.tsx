@@ -1,5 +1,5 @@
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
-import { Skeleton } from "@/components/ui/skeleton";
+import { LineSkeleton } from "@/components/line-skeleton";
 
 export function StatCard({
   label,
@@ -17,7 +17,7 @@ export function StatCard({
       </CardHeader>
       <CardContent>
         {loading ? (
-          <Skeleton className="h-9 w-16" />
+          <LineSkeleton className="text-3xl font-semibold tabular-nums w-16" />
         ) : (
           <p className="text-3xl font-semibold tabular-nums">{value}</p>
         )}

@@ -1,3 +1,4 @@
+import { LineSkeleton } from "@/components/line-skeleton";
 import { Skeleton } from "@/components/ui/skeleton";
 import { Row, Stack } from "@/components/layout";
 import { TableSkeleton } from "./table-skeleton";
@@ -7,11 +8,19 @@ function MemberCellSkeleton() {
     <Row gap={2}>
       <Skeleton className="size-7 rounded-full" />
       <Stack gap={0}>
-        <Skeleton className="h-5 w-32" />
-        <Skeleton className="h-4 w-44" />
+        <LineSkeleton className="text-sm font-medium w-32" />
+        <LineSkeleton className="text-sm text-muted-foreground w-44" />
       </Stack>
     </Row>
   );
+}
+
+function RoleBadgeCell() {
+  return <Skeleton className="h-5 w-14 rounded-4xl" />;
+}
+
+function MemberActionsCell() {
+  return <Skeleton className="h-8 w-24 rounded-lg" />;
 }
 
 export function MembersTableSkeleton({ showAction = true }: { showAction?: boolean }) {
@@ -19,24 +28,28 @@ export function MembersTableSkeleton({ showAction = true }: { showAction?: boole
     <Stack gap={6}>
       <Row className="justify-between">
         <Stack gap={1}>
-          <Skeleton className="h-8 w-36" />
-          <Skeleton className="h-5 w-64" />
+          <LineSkeleton className="text-2xl font-semibold tracking-tight w-36" />
+          <LineSkeleton className="text-sm text-muted-foreground w-64" />
         </Stack>
-        {showAction ? <Skeleton className="h-8 w-28" /> : null}
+        {showAction ? <Skeleton className="h-8 w-28 rounded-lg" /> : null}
       </Row>
 
       <TableSkeleton
         columns={[
           {
             id: "member",
-            header: "h-5 w-16",
+            header: <LineSkeleton className="text-sm font-medium w-16" />,
             cell: MemberCellSkeleton,
           },
-          { id: "role", header: "h-5 w-14", cell: "h-5 w-14 rounded-4xl" },
+          {
+            id: "role",
+            header: <LineSkeleton className="text-sm font-medium w-14" />,
+            cell: RoleBadgeCell,
+          },
           {
             id: "actions",
-            header: "h-5 w-10",
-            cell: "h-8 w-24 rounded-lg",
+            header: <LineSkeleton className="text-sm font-medium w-10" />,
+            cell: MemberActionsCell,
             className: "w-40",
           },
         ]}

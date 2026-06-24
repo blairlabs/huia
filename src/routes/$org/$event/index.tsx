@@ -8,7 +8,7 @@ import { Container, Row, Stack } from "@/components/layout";
 import { Text } from "@/components/text";
 import { RichText } from "@/components/rich-text";
 import { Brand } from "@/components/brand";
-import { Splash } from "@/components/splash";
+import { PublicEventSkeleton } from "@/components/public/skeletons";
 import { cn } from "@/lib/utils";
 import { formatEventDates } from "@/lib/format";
 import type { JSONContent } from "@tiptap/react";
@@ -25,7 +25,7 @@ function PublicEvent() {
   const isLoading = data === undefined;
   const isNotFound = data === null;
 
-  if (isLoading) return <Splash />;
+  if (isLoading) return <PublicEventSkeleton />;
   if (isNotFound) throw notFound();
 
   const { event: ev, org: organisation } = data;

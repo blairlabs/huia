@@ -6,15 +6,23 @@ import {
   TableHeader,
   TableRow,
 } from "@/components/ui/table";
-import { Skeleton } from "@/components/ui/skeleton";
-import type { ReactNode } from "react";
+import type { ComponentType, ReactNode } from "react";
+
+type TableSkeletonCell = ReactNode | ComponentType | ((rowIndex: number) => ReactNode);
 
 type TableSkeletonColumn = {
   id: string;
-  header?: string;
-  cell: string | ((rowIndex: number) => ReactNode);
+  header?: ReactNode;
+  cell: TableSkeletonCell;
   className?: string;
 };
+
+function renderCell(cell: TableSkeletonCell, rowIndex: number): ReactNode {
+  if (typeof cell !== "function") return cell;
+  if (cell.length > 0) return (cell as (rowIndex: number) => ReactNode)(rowIndex);
+  const Cell = cell as ComponentType;
+  return <Cell />;
+}
 
 export function TableSkeleton({
   columns,
@@ -31,7 +39,7 @@ export function TableSkeleton({
         <TableRow>
           {columns.map((column) => (
             <TableHead key={column.id} className={column.className}>
-              {column.header ? <Skeleton className={column.header} /> : null}
+              {column.header ?? null}
             </TableHead>
           ))}
         </TableRow>
@@ -41,11 +49,7 @@ export function TableSkeleton({
           <TableRow key={rowKey}>
             {columns.map((column) => (
               <TableCell key={`${rowKey}-${column.id}`}>
-                {typeof column.cell === "function" ? (
-                  column.cell(rowIndex)
-                ) : (
-                  <Skeleton className={column.cell} />
-                )}
+                {renderCell(column.cell, rowIndex)}
               </TableCell>
             ))}
           </TableRow>

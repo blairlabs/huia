@@ -1,3 +1,4 @@
+import { LineSkeleton } from "@/components/line-skeleton";
 import { Card, CardContent, CardHeader } from "@/components/ui/card";
 import { Skeleton } from "@/components/ui/skeleton";
 import { Row, Stack } from "@/components/layout";
@@ -21,7 +22,7 @@ function RichTextEditorSkeleton() {
 export function EventSettingsSkeleton({ showDanger = false }: { showDanger?: boolean }) {
   return (
     <Stack gap={6}>
-      <Skeleton className="h-8 w-32" />
+      <LineSkeleton className="text-2xl font-semibold tracking-tight w-32" />
 
       <Card>
         <CardHeader>
@@ -58,8 +59,8 @@ export function EventSettingsSkeleton({ showDanger = false }: { showDanger?: boo
           <Stack gap={4}>
             <Row className="justify-between">
               <Stack gap={0}>
-                <Skeleton className="h-3.5 w-32" />
-                <Skeleton className="h-5 w-72" />
+                <LineSkeleton className="text-sm leading-none font-medium w-32" />
+                <LineSkeleton className="text-sm text-muted-foreground w-72" />
               </Stack>
               <Skeleton className="h-7 w-20 rounded-lg" />
             </Row>
@@ -68,7 +69,7 @@ export function EventSettingsSkeleton({ showDanger = false }: { showDanger?: boo
                 <Card key={i} className="py-0">
                   <CardContent className="flex items-center justify-between py-3">
                     <Row gap={2}>
-                      <Skeleton className="h-5 w-36" />
+                      <LineSkeleton className="text-sm font-medium w-36" />
                       <Skeleton className="h-5 w-16 rounded-4xl" />
                     </Row>
                     <Skeleton className="size-7 rounded-lg" />

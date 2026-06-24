@@ -1,3 +1,4 @@
+import { LineSkeleton } from "@/components/line-skeleton";
 import { Card, CardContent, CardHeader } from "@/components/ui/card";
 import { Skeleton } from "@/components/ui/skeleton";
 import { Row, Stack } from "@/components/layout";
@@ -6,7 +7,7 @@ import { CardTitleSkeleton, FormFieldSkeleton } from "./shared";
 export function OrgSettingsSkeleton() {
   return (
     <Stack gap={6}>
-      <Skeleton className="h-8 w-32" />
+      <LineSkeleton className="text-2xl font-semibold tracking-tight w-32" />
       <Card>
         <CardHeader>
           <CardTitleSkeleton className="w-20" />
@@ -15,7 +16,7 @@ export function OrgSettingsSkeleton() {
           <Stack gap={4}>
             <FormFieldSkeleton />
             <Stack gap={2}>
-              <Skeleton className="h-3.5 w-24" />
+              <LineSkeleton className="text-sm leading-none font-medium w-24" />
               <Row gap={2}>
                 <Skeleton className="size-9 rounded-md" />
                 <Skeleton className="h-8 w-32 rounded-lg" />

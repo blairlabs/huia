@@ -1,3 +1,4 @@
+import { LineSkeleton } from "@/components/line-skeleton";
 import { Skeleton } from "@/components/ui/skeleton";
 import { Row, Stack } from "@/components/layout";
 import { TableSkeleton } from "./table-skeleton";
@@ -11,20 +12,52 @@ function ParticipantActionsCellSkeleton() {
   );
 }
 
+function ParticipantNameCell() {
+  return <LineSkeleton className="text-sm font-medium w-32" />;
+}
+
+function ParticipantEmailCell() {
+  return <LineSkeleton className="text-sm text-muted-foreground w-48" />;
+}
+
+function ParticipantStatusCell() {
+  return <Skeleton className="h-5 w-20 rounded-4xl" />;
+}
+
+function ParticipantCheckedInCell() {
+  return <Skeleton className="h-5 w-16 rounded-4xl" />;
+}
+
 export function ParticipantsTableSkeleton() {
   return (
     <Stack gap={6}>
       <Stack gap={1}>
-        <Skeleton className="h-8 w-40" />
-        <Skeleton className="h-5 w-28" />
+        <LineSkeleton className="text-2xl font-semibold tracking-tight w-40" />
+        <LineSkeleton className="text-sm text-muted-foreground w-28" />
       </Stack>
 
       <TableSkeleton
         columns={[
-          { id: "name", header: "h-5 w-12", cell: "h-5 w-32" },
-          { id: "email", header: "h-5 w-12", cell: "h-5 w-48" },
-          { id: "status", header: "h-5 w-14", cell: "h-5 w-20 rounded-4xl" },
-          { id: "checked-in", header: "h-5 w-16", cell: "h-5 w-16 rounded-4xl" },
+          {
+            id: "name",
+            header: <LineSkeleton className="text-sm font-medium w-12" />,
+            cell: ParticipantNameCell,
+          },
+          {
+            id: "email",
+            header: <LineSkeleton className="text-sm font-medium w-12" />,
+            cell: ParticipantEmailCell,
+          },
+          {
+            id: "status",
+            header: <LineSkeleton className="text-sm font-medium w-14" />,
+            cell: ParticipantStatusCell,
+          },
+          {
+            id: "checked-in",
+            header: <LineSkeleton className="text-sm font-medium w-16" />,
+            cell: ParticipantCheckedInCell,
+          },
           {
             id: "actions",
             className: "w-24",

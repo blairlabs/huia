@@ -1,3 +1,4 @@
+import { LineSkeleton } from "@/components/line-skeleton";
 import { Card, CardContent, CardHeader } from "@/components/ui/card";
 import { Skeleton } from "@/components/ui/skeleton";
 import { Row, Stack } from "@/components/layout";
@@ -6,7 +7,7 @@ import { CardTitleSkeleton } from "./shared";
 export function CheckInSkeleton() {
   return (
     <Stack gap={6}>
-      <Skeleton className="h-8 w-32" />
+      <LineSkeleton className="text-2xl font-semibold tracking-tight w-32" />
 
       <div className="grid gap-6 lg:grid-cols-2">
         <Card>
@@ -29,8 +30,8 @@ export function CheckInSkeleton() {
                 {Array.from({ length: 4 }, (_, i) => (
                   <Row key={i} className="justify-between rounded-md border p-2">
                     <Stack gap={0}>
-                      <Skeleton className="h-5 w-32" />
-                      <Skeleton className="h-4 w-44" />
+                      <LineSkeleton className="text-sm font-medium w-32" />
+                      <LineSkeleton className="text-sm text-muted-foreground w-44" />
                     </Stack>
                     <Skeleton className="h-7 w-20 rounded-lg" />
                   </Row>

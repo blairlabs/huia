@@ -1,7 +1,7 @@
 import { createFileRoute, notFound } from "@tanstack/react-router";
 import { useQuery } from "convex/react";
 import { RegistrationForm } from "@/components/forms/registration-form";
-import { Splash } from "@/components/splash";
+import { RegistrationSkeleton } from "@/components/public/skeletons";
 import { api } from "@/convex/_generated/api";
 
 export const Route = createFileRoute("/$org/$event/register")({
@@ -18,7 +18,7 @@ function Register() {
   const isLoading = data === undefined;
   const isNotFound = data === null;
 
-  if (isLoading) return <Splash />;
+  if (isLoading) return <RegistrationSkeleton />;
   if (isNotFound) throw notFound();
   if (!data.event.registrationOpen)
     return (

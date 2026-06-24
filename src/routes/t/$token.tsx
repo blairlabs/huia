@@ -7,7 +7,7 @@ import { Container, Stack } from "@/components/layout";
 import { Text } from "@/components/text";
 import { Brand } from "@/components/brand";
 import { QrCode } from "@/components/qr-code";
-import { Splash } from "@/components/splash";
+import { TicketSkeleton } from "@/components/public/skeletons";
 import { formatEventDates } from "@/lib/format";
 
 export const Route = createFileRoute("/t/$token")({ component: Ticket });
@@ -18,7 +18,7 @@ function Ticket() {
   const isLoading = data === undefined;
   const isNotFound = data === null;
 
-  if (isLoading) return <Splash />;
+  if (isLoading) return <TicketSkeleton />;
   if (isNotFound) throw notFound();
 
   const { registration, event, org, checkInToken, checkedInAt } = data;

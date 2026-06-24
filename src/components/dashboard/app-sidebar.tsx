@@ -23,7 +23,7 @@ import {
   SidebarMenuButton,
   SidebarMenuItem,
 } from "@/components/ui/sidebar";
-import { Skeleton } from "@/components/ui/skeleton";
+import { LineSkeleton } from "@/components/line-skeleton";
 import { Brand } from "@/components/brand";
 import { OrgSwitcher } from "./org-switcher";
 import { UserButton } from "./user-button";
@@ -118,7 +118,11 @@ function EventNav({ orgSlug, eventId }: { orgSlug: string; eventId: Id<"events">
       </SidebarGroup>
       <SidebarGroup>
         <SidebarGroupLabel className="truncate">
-          {event === undefined ? <Skeleton className="h-3.5 w-28" /> : (event?.name ?? "Event")}
+          {event === undefined ? (
+            <LineSkeleton className="text-xs font-medium w-28" />
+          ) : (
+            (event?.name ?? "Event")
+          )}
         </SidebarGroupLabel>
         <NavMenu items={items} />
       </SidebarGroup>

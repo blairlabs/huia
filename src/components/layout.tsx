@@ -1,5 +1,37 @@
+import { cva, type VariantProps } from "class-variance-authority";
 import { cn } from "@/lib/utils";
-import type { ComponentProps } from "react";
+import type { ComponentProps, ElementType } from "react";
+
+const containerVariants = cva("mx-auto w-full p-6", {
+  variants: {
+    size: {
+      sm: "max-w-sm",
+      md: "max-w-md",
+      xl: "max-w-xl",
+      "2xl": "max-w-2xl",
+      "3xl": "max-w-3xl",
+      "5xl": "max-w-5xl",
+    },
+  },
+  defaultVariants: {
+    size: "5xl",
+  },
+});
+
+type ContainerProps<T extends ElementType = "div"> = {
+  as?: T;
+} & VariantProps<typeof containerVariants> &
+  Omit<ComponentProps<T>, "as">;
+
+export function Container<T extends ElementType = "div">({
+  as,
+  size,
+  className,
+  ...props
+}: ContainerProps<T>) {
+  const Component = as ?? "div";
+  return <Component className={cn(containerVariants({ size }), className)} {...props} />;
+}
 
 const gapMap = {
   0: "gap-0",

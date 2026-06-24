@@ -5,7 +5,7 @@ import { toast } from "sonner";
 import { z } from "zod";
 import { Brand } from "@/components/brand";
 import { useAppForm } from "@/components/forms/form";
-import { Stack } from "@/components/layout";
+import { Container, Stack } from "@/components/layout";
 import { Text } from "@/components/text";
 import { Card, CardContent } from "@/components/ui/card";
 import { api } from "@/convex/_generated/api";
@@ -106,7 +106,7 @@ export function RegistrationForm({
   });
 
   return (
-    <div className="mx-auto max-w-xl px-6 py-10">
+    <Container size="xl">
       <Brand to="/home" className="mb-8" />
       <Stack gap={6}>
         <Stack gap={1}>
@@ -181,6 +181,6 @@ export function RegistrationForm({
           </CardContent>
         </Card>
       </Stack>
-    </div>
+    </Container>
   );
 }

@@ -3,7 +3,7 @@ import { useQuery } from "convex/react";
 import { api } from "@/convex/_generated/api";
 import { Badge } from "@/components/ui/badge";
 import { Card, CardContent } from "@/components/ui/card";
-import { Stack } from "@/components/layout";
+import { Container, Stack } from "@/components/layout";
 import { Text } from "@/components/text";
 import { Brand } from "@/components/brand";
 import { QrCode } from "@/components/qr-code";
@@ -26,7 +26,7 @@ function Ticket() {
   const isCheckedIn = checkedInAt !== null;
 
   return (
-    <div className="mx-auto flex min-h-svh max-w-md flex-col px-6 py-10">
+    <Container size="md" className="flex min-h-svh flex-col">
       <Brand to="/home" className="mb-8" />
       <Card>
         <CardContent className="py-8">
@@ -57,6 +57,6 @@ function Ticket() {
           </Stack>
         </CardContent>
       </Card>
-    </div>
+    </Container>
   );
 }

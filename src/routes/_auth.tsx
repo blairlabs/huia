@@ -6,7 +6,7 @@ export const Route = createFileRoute("/_auth")({
 
 function AuthRouteLayout() {
   return (
-    <div className="flex min-h-svh items-center justify-center p-6">
+    <div className="flex min-h-svh items-center justify-center">
       <Outlet />
     </div>
   );

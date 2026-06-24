@@ -3,6 +3,7 @@ import { Header } from "@/components/home/header.tsx";
 import { Footer } from "@/components/home/footer.tsx";
 import { Hero } from "@/components/home/hero.tsx";
 import { type Feature, Features } from "@/components/home/features.tsx";
+import { Container } from "@/components/layout";
 
 export const Route = createFileRoute("/home")({ component: Home });
 
@@ -23,11 +24,11 @@ function Home() {
   return (
     <div className="min-h-svh">
       <Header />
-      <main className="mx-auto max-w-5xl px-6">
+      <Container as="main" className="py-0">
         <Hero />
         <Features features={features} />
         <Footer />
-      </main>
+      </Container>
     </div>
   );
 }

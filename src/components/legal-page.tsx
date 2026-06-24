@@ -1,12 +1,12 @@
 import { Link } from "@tanstack/react-router";
 import type { ReactNode } from "react";
 import { Brand } from "@/components/brand";
-import { Stack } from "@/components/layout";
+import { Container, Stack } from "@/components/layout";
 import { Text } from "@/components/text";
 
 export function LegalPage({ title, children }: { title: string; children: ReactNode }) {
   return (
-    <div className="mx-auto max-w-2xl px-6 py-12">
+    <Container size="2xl">
       <Brand to="/home" className="mb-10" />
       <Stack gap={4}>
         <Text variant="title">{title}</Text>
@@ -15,6 +15,6 @@ export function LegalPage({ title, children }: { title: string; children: ReactN
           Back to home
         </Link>
       </Stack>
-    </div>
+    </Container>
   );
 }

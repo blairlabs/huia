@@ -4,7 +4,7 @@ import { HugeiconsIcon } from "@hugeicons/react";
 import { Calendar03Icon, Location01Icon, Mail01Icon } from "@hugeicons/core-free-icons";
 import { api } from "@/convex/_generated/api";
 import { buttonVariants } from "@/components/ui/button";
-import { Row, Stack } from "@/components/layout";
+import { Container, Row, Stack } from "@/components/layout";
 import { Text } from "@/components/text";
 import { RichText } from "@/components/rich-text";
 import { Brand } from "@/components/brand";
@@ -33,12 +33,12 @@ function PublicEvent() {
 
   return (
     <div className="min-h-svh">
-      <header className="mx-auto flex max-w-3xl items-center justify-between p-6">
+      <Container as="header" size="3xl" className="flex items-center justify-between">
         <Brand to="/home" />
         <span className="text-sm text-muted-foreground">{organisation.name}</span>
-      </header>
+      </Container>
 
-      <main className="mx-auto max-w-3xl px-6 pb-24">
+      <Container as="main" size="3xl" className="py-0 pb-24">
         <Stack gap={6}>
           <Stack gap={2}>
             <Text variant="title" className="text-3xl">
@@ -81,7 +81,7 @@ function PublicEvent() {
             </Row>
           ) : null}
         </Stack>
-      </main>
+      </Container>
     </div>
   );
 }

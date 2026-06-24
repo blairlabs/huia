@@ -3,6 +3,7 @@ import type { ReactNode } from "react";
 
 import appCss from "../styles.css?url";
 import { AppAuthProvider } from "@/lib/auth";
+import { ThemeProvider } from "@/components/theme-provider";
 import { Toaster } from "@/components/ui/sonner";
 import { NotFound } from "@/components/not-found";
 
@@ -21,13 +22,15 @@ export const Route = createRootRoute({
 
 function RootDocument({ children }: { children: ReactNode }) {
   return (
-    <html lang="en">
+    <html lang="en" suppressHydrationWarning>
       <head>
         <HeadContent />
       </head>
       <body>
-        <AppAuthProvider>{children}</AppAuthProvider>
-        <Toaster richColors />
+        <ThemeProvider defaultTheme="system" storageKey="theme">
+          <AppAuthProvider>{children}</AppAuthProvider>
+          <Toaster richColors />
+        </ThemeProvider>
         <Scripts />
       </body>
     </html>

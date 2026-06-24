@@ -3,7 +3,6 @@ import { useMutation, useQuery } from "convex/react";
 import { toast } from "sonner";
 import { api } from "@/convex/_generated/api";
 import type { Id } from "@/convex/_generated/dataModel";
-import { Avatar, AvatarImage } from "@/components/ui/avatar";
 import { Badge } from "@/components/ui/badge";
 import { NativeSelect, NativeSelectOption } from "@/components/ui/native-select";
 import {
@@ -15,7 +14,7 @@ import {
   TableRow,
 } from "@/components/ui/table";
 import { CenteredMessage, Muted, PageTitle, Row, Stack } from "@/components/primitives";
-import { GeneratedAvatar } from "@/components/generated-avatar";
+import { EntityAvatar } from "@/components/entity-avatar";
 import { InviteMemberDialog } from "@/components/dashboard/invite-member-dialog";
 import { useOrg } from "@/lib/use-org";
 
@@ -64,12 +63,12 @@ function Members() {
               <TableRow key={m._id}>
                 <TableCell>
                   <Row gap={2}>
-                    <Avatar className="size-7 rounded-md">
-                      {m.user?.profilePictureUrl ? (
-                        <AvatarImage src={m.user.profilePictureUrl} alt={name} />
-                      ) : null}
-                      <GeneratedAvatar seed={m.user?.email ?? m._id} name={name} />
-                    </Avatar>
+                    <EntityAvatar
+                      className="size-7"
+                      seed={m.user?.email ?? m._id}
+                      name={name}
+                      src={m.user?.profilePictureUrl}
+                    />
                     <Stack gap={0}>
                       <span className="text-sm font-medium">{name}</span>
                       <span className="text-xs text-muted-foreground">{m.user?.email}</span>

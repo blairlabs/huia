@@ -31,15 +31,15 @@ export function GeneratedAvatar({
   }, [seed, name]);
 
   return (
-    <div
+    <span
       aria-hidden
       className={cn(
-        "flex size-full items-center justify-center text-xs font-semibold text-white",
+        "flex size-full items-center justify-center rounded-[inherit] text-xs font-semibold text-white",
         className,
       )}
       style={{ backgroundImage: `linear-gradient(135deg, ${from}, ${to})` }}
     >
       {initials}
-    </div>
+    </span>
   );
 }

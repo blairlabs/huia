@@ -1,5 +1,4 @@
 import { useNavigate } from "@tanstack/react-router";
-import { Avatar, AvatarImage } from "@/components/ui/avatar";
 import {
   DropdownMenu,
   DropdownMenuContent,
@@ -9,7 +8,7 @@ import {
   DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu";
 import { SidebarMenu, SidebarMenuButton, SidebarMenuItem } from "@/components/ui/sidebar";
-import { GeneratedAvatar } from "@/components/generated-avatar";
+import { EntityAvatar } from "@/components/entity-avatar";
 import { useAuth } from "@/lib/auth";
 
 export function UserButton() {
@@ -26,12 +25,11 @@ export function UserButton() {
           <DropdownMenuTrigger
             render={
               <SidebarMenuButton size="lg">
-                <Avatar className="size-8 rounded-md">
-                  {user.profilePictureUrl ? (
-                    <AvatarImage src={user.profilePictureUrl} alt={name} />
-                  ) : null}
-                  <GeneratedAvatar seed={user.email ?? user.id} name={name} />
-                </Avatar>
+                <EntityAvatar
+                  seed={user.email ?? user.id}
+                  name={name}
+                  src={user.profilePictureUrl}
+                />
                 <div className="grid flex-1 text-left text-sm leading-tight">
                   <span className="truncate font-medium">{name}</span>
                   <span className="truncate text-xs text-muted-foreground">{user.email}</span>

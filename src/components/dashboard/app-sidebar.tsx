@@ -27,7 +27,7 @@ import { Brand } from "@/components/brand";
 import { OrgSwitcher } from "./org-switcher";
 import { UserButton } from "./user-button";
 
-type NavItem = { label: string; to: string; icon: IconSvgElement };
+type NavItem = { label: string; to: string; icon: IconSvgElement; exact?: boolean };
 
 export function AppSidebar() {
   const params = useParams({ strict: false }) as {
@@ -62,7 +62,7 @@ function NavMenu({ items }: { items: NavItem[] }) {
     <SidebarMenu>
       {items.map((item) => (
         <SidebarMenuItem key={item.to}>
-          <Link to={item.to} activeOptions={{ exact: item.to.endsWith("$org") }}>
+          <Link to={item.to} activeOptions={{ exact: item.exact ?? false }}>
             {({ isActive }) => (
               <SidebarMenuButton isActive={isActive} render={<span />}>
                 <HugeiconsIcon icon={item.icon} size={16} />
@@ -79,7 +79,7 @@ function NavMenu({ items }: { items: NavItem[] }) {
 function OrgNav({ orgSlug }: { orgSlug: string }) {
   const base = `/dashboard/${orgSlug}`;
   const items: NavItem[] = [
-    { label: "Dashboard", to: base, icon: DashboardSquare01Icon },
+    { label: "Dashboard", to: base, icon: DashboardSquare01Icon, exact: true },
     { label: "Events", to: `${base}/events`, icon: Calendar03Icon },
     { label: "Members", to: `${base}/members`, icon: UserMultiple02Icon },
     { label: "Settings", to: `${base}/settings`, icon: SettingsIcon },
@@ -96,7 +96,7 @@ function EventNav({ orgSlug, eventId }: { orgSlug: string; eventId: Id<"events">
   const event = useQuery(api.events.getById, { eventId });
   const base = `/dashboard/${orgSlug}/events/${eventId}`;
   const items: NavItem[] = [
-    { label: "Overview", to: base, icon: DashboardSquare01Icon },
+    { label: "Overview", to: base, icon: DashboardSquare01Icon, exact: true },
     { label: "Participants", to: `${base}/participants`, icon: UserMultiple02Icon },
     { label: "Check-in", to: `${base}/check-in`, icon: CheckmarkBadge01Icon },
     { label: "Settings", to: `${base}/settings`, icon: SettingsIcon },

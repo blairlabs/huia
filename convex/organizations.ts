@@ -2,7 +2,7 @@ import { v } from "convex/values";
 import { ConvexError } from "convex/values";
 import { internalMutation, mutation, query } from "./_generated/server";
 import { membershipRole, membershipStatus } from "./schema";
-import { getCurrentUser, requireOwner, requireUser } from "./lib/auth";
+import { getCurrentUser, requireMembership, requireOwner, requireUser } from "./lib/auth";
 import { isReservedSlug, slugify } from "./lib/slug";
 
 async function uniqueSlug(ctx: { db: any }, base: string, excludeId?: string): Promise<string> {
@@ -43,7 +43,10 @@ export const listForCurrentUser = query({
 
 export const getById = query({
   args: { orgId: v.id("organizations") },
-  handler: async (ctx, { orgId }) => ctx.db.get(orgId),
+  handler: async (ctx, { orgId }) => {
+    await requireMembership(ctx, orgId);
+    return ctx.db.get(orgId);
+  },
 });
 
 export const getBySlug = query({

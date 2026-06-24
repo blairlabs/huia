@@ -5,27 +5,24 @@ import type { Id } from "./_generated/dataModel";
 import type { MutationCtx, QueryCtx } from "./_generated/server";
 import { requireMembership, requireOwner } from "./lib/auth";
 import { requireEventEditable } from "./lib/events";
-import { isReservedSlug, slugify } from "./lib/slug";
+import { uniqueSlug } from "./lib/slug";
 
-async function uniqueEventSlug(
+function uniqueEventSlug(
   ctx: MutationCtx,
   orgId: Id<"organizations">,
   base: string,
   excludeId?: Id<"events">,
 ): Promise<string> {
-  let candidate = slugify(base) || "event";
-  if (isReservedSlug(candidate)) candidate = `${candidate}-event`;
-  const root = candidate;
-  let suffix = 1;
-  while (true) {
-    const existing = await ctx.db
-      .query("events")
-      .withIndex("by_org_and_slug", (q) => q.eq("orgId", orgId).eq("slug", candidate))
-      .unique();
-    if (!existing || existing._id === excludeId) return candidate;
-    suffix += 1;
-    candidate = `${root}-${suffix}`;
-  }
+  return uniqueSlug(
+    base,
+    "event",
+    (slug) =>
+      ctx.db
+        .query("events")
+        .withIndex("by_org_and_slug", (q) => q.eq("orgId", orgId).eq("slug", slug))
+        .unique(),
+    excludeId,
+  );
 }
 
 export const listForOrg = query({

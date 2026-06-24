@@ -3,22 +3,16 @@ import { ConvexError } from "convex/values";
 import { internalMutation, mutation, query } from "./_generated/server";
 import { membershipRole, membershipStatus } from "./schema";
 import { getCurrentUser, requireMembership, requireOwner, requireUser } from "./lib/auth";
-import { isReservedSlug, slugify } from "./lib/slug";
+import { uniqueSlug } from "./lib/slug";
+import type { MutationCtx } from "./_generated/server";
 
-async function uniqueSlug(ctx: { db: any }, base: string, excludeId?: string): Promise<string> {
-  let candidate = slugify(base) || "org";
-  if (isReservedSlug(candidate)) candidate = `${candidate}-org`;
-  let suffix = 1;
-  // eslint-disable-next-line no-constant-condition
-  while (true) {
-    const existing = await ctx.db
+function uniqueOrgSlug(ctx: MutationCtx, base: string): Promise<string> {
+  return uniqueSlug(base, "org", (slug) =>
+    ctx.db
       .query("organizations")
-      .withIndex("by_slug", (q: any) => q.eq("slug", candidate))
-      .unique();
-    if (!existing || existing._id === excludeId) return candidate;
-    suffix += 1;
-    candidate = `${slugify(base)}-${suffix}`;
-  }
+      .withIndex("by_slug", (q) => q.eq("slug", slug))
+      .unique(),
+  );
 }
 
 export const listForCurrentUser = query({
@@ -69,7 +63,7 @@ export const create = mutation({
     const orgId = await ctx.db.insert("organizations", {
       workosOrgId: workosOrgId ?? `local_${crypto.randomUUID()}`,
       name,
-      slug: await uniqueSlug(ctx, name),
+      slug: await uniqueOrgSlug(ctx, name),
       updatedAt: Date.now(),
     });
     await ctx.db.insert("memberships", {
@@ -115,7 +109,7 @@ export const upsertFromWorkos = internalMutation({
     return await ctx.db.insert("organizations", {
       workosOrgId,
       name,
-      slug: await uniqueSlug(ctx, name),
+      slug: await uniqueOrgSlug(ctx, name),
       updatedAt: Date.now(),
     });
   },

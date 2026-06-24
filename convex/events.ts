@@ -1,6 +1,7 @@
 import { v } from "convex/values";
 import { ConvexError } from "convex/values";
-import { mutation, query } from "./_generated/server";
+import { internal } from "./_generated/api";
+import { internalMutation, mutation, query } from "./_generated/server";
 import type { Id } from "./_generated/dataModel";
 import type { MutationCtx, QueryCtx } from "./_generated/server";
 import { requireMembership, requireOwner } from "./lib/auth";
@@ -138,24 +139,43 @@ export const remove = mutation({
     const event = await ctx.db.get(eventId);
     if (!event) throw new ConvexError("Event not found");
     await requireOwner(ctx, event.orgId);
+    await ctx.scheduler.runAfter(0, internal.events.cascadeDelete, { eventId });
+  },
+});
 
-    for (const reg of await ctx.db
+// Number of child documents deleted per transaction. Each invocation reschedules
+// itself until the event and all of its children are gone, keeping every
+// transaction within Convex's read/write limits regardless of event size.
+const DELETE_BATCH = 100;
+
+export const cascadeDelete = internalMutation({
+  args: { eventId: v.id("events") },
+  handler: async (ctx, { eventId }) => {
+    const regs = await ctx.db
       .query("registrations")
       .withIndex("by_event", (q) => q.eq("eventId", eventId))
-      .collect()) {
-      await ctx.db.delete(reg._id);
-    }
-    for (const ticket of await ctx.db
+      .take(DELETE_BATCH);
+    for (const reg of regs) await ctx.db.delete(reg._id);
+
+    const tickets = await ctx.db
       .query("tickets")
       .withIndex("by_event", (q) => q.eq("eventId", eventId))
-      .collect()) {
-      await ctx.db.delete(ticket._id);
-    }
-    for (const field of await ctx.db
+      .take(DELETE_BATCH);
+    for (const ticket of tickets) await ctx.db.delete(ticket._id);
+
+    const fields = await ctx.db
       .query("participantFields")
       .withIndex("by_event", (q) => q.eq("eventId", eventId))
-      .collect()) {
-      await ctx.db.delete(field._id);
+      .take(DELETE_BATCH);
+    for (const field of fields) await ctx.db.delete(field._id);
+
+    if (
+      regs.length === DELETE_BATCH ||
+      tickets.length === DELETE_BATCH ||
+      fields.length === DELETE_BATCH
+    ) {
+      await ctx.scheduler.runAfter(0, internal.events.cascadeDelete, { eventId });
+      return;
     }
     await ctx.db.delete(eventId);
   },

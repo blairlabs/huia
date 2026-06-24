@@ -3,7 +3,7 @@ import { ConvexError } from "convex/values";
 import { internal } from "./_generated/api";
 import { internalMutation, mutation, query } from "./_generated/server";
 import { membershipRole, membershipStatus } from "./schema";
-import { getCurrentUser, requireMembership, requireOwner, requireUser } from "./lib/auth";
+import { getCurrentWorkosUserId, requireMembership, requireOwner, requireUser } from "./lib/auth";
 import { LIST_LIMIT } from "./lib/limits";
 import { uniqueSlug } from "./lib/slug";
 import type { MutationCtx } from "./_generated/server";
@@ -20,11 +20,11 @@ function uniqueOrgSlug(ctx: MutationCtx, base: string): Promise<string> {
 export const listForCurrentUser = query({
   args: {},
   handler: async (ctx) => {
-    const user = await getCurrentUser(ctx);
-    if (!user) return [];
+    const workosUserId = await getCurrentWorkosUserId(ctx);
+    if (!workosUserId) return [];
     const memberships = await ctx.db
       .query("memberships")
-      .withIndex("by_user", (q) => q.eq("userId", user._id))
+      .withIndex("by_workos_user", (q) => q.eq("workosUserId", workosUserId))
       .take(LIST_LIMIT);
     const active = memberships.filter((m) => m.status === "active");
     const orgs = await Promise.all(
@@ -71,6 +71,7 @@ export const create = mutation({
     await ctx.db.insert("memberships", {
       orgId,
       userId: user._id,
+      workosUserId: user.workosUserId,
       workosMembershipId: workosMembershipId ?? `local_${crypto.randomUUID()}`,
       role: "owner",
       status: "active",
@@ -169,6 +170,7 @@ export const upsertMembershipFromWorkos = internalMutation({
     const patch = {
       orgId: org._id,
       userId: user._id,
+      workosUserId: args.workosUserId,
       workosMembershipId: args.workosMembershipId,
       role: args.role,
       status: args.status,

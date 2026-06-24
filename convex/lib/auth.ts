@@ -17,15 +17,22 @@ export async function requireUser(ctx: QueryCtx | MutationCtx): Promise<Doc<"use
   return user;
 }
 
+export async function getCurrentWorkosUserId(ctx: QueryCtx | MutationCtx): Promise<string | null> {
+  const identity = await ctx.auth.getUserIdentity();
+  return identity?.subject ?? null;
+}
+
 export async function getMembership(
   ctx: QueryCtx | MutationCtx,
   orgId: Id<"organizations">,
 ): Promise<Doc<"memberships"> | null> {
-  const user = await getCurrentUser(ctx);
-  if (!user) return null;
+  const workosUserId = await getCurrentWorkosUserId(ctx);
+  if (!workosUserId) return null;
   const membership = await ctx.db
     .query("memberships")
-    .withIndex("by_org_and_user", (q) => q.eq("orgId", orgId).eq("userId", user._id))
+    .withIndex("by_org_and_workos_user", (q) =>
+      q.eq("orgId", orgId).eq("workosUserId", workosUserId),
+    )
     .unique();
   if (!membership || membership.status !== "active") return null;
   return membership;

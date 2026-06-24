@@ -40,6 +40,7 @@ export default defineSchema({
   memberships: defineTable({
     orgId: v.id("organizations"),
     userId: v.id("users"),
+    workosUserId: v.string(),
     workosMembershipId: v.string(),
     role: membershipRole,
     status: membershipStatus,
@@ -48,7 +49,9 @@ export default defineSchema({
     .index("by_workos_id", ["workosMembershipId"])
     .index("by_org", ["orgId"])
     .index("by_user", ["userId"])
-    .index("by_org_and_user", ["orgId", "userId"]),
+    .index("by_org_and_user", ["orgId", "userId"])
+    .index("by_workos_user", ["workosUserId"])
+    .index("by_org_and_workos_user", ["orgId", "workosUserId"]),
 
   events: defineTable({
     orgId: v.id("organizations"),

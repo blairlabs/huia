@@ -22,7 +22,6 @@ import type * as memberships from "../memberships.js";
 import type * as organizations from "../organizations.js";
 import type * as participantFields from "../participantFields.js";
 import type * as registrations from "../registrations.js";
-import type * as testSeed from "../testSeed.js";
 import type * as tickets from "../tickets.js";
 import type * as users from "../users.js";
 import type * as workos from "../workos.js";
@@ -48,7 +47,6 @@ declare const fullApi: ApiFromModules<{
   organizations: typeof organizations;
   participantFields: typeof participantFields;
   registrations: typeof registrations;
-  testSeed: typeof testSeed;
   tickets: typeof tickets;
   users: typeof users;
   workos: typeof workos;

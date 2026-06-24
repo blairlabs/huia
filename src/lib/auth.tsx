@@ -38,10 +38,18 @@ function useConvexAuthFromWorkos() {
 /** Mirrors the authenticated identity into Convex once signed in. */
 function EnsureUser({ children }: { children: ReactNode }) {
   const { isAuthenticated } = useConvexAuth();
+  const { user } = useWorkosAuth();
   const ensureCurrent = useMutation(api.users.ensureCurrent);
   useEffect(() => {
-    if (isAuthenticated) void ensureCurrent({});
-  }, [isAuthenticated, ensureCurrent]);
+    if (isAuthenticated && user) {
+      void ensureCurrent({
+        email: user.email ?? undefined,
+        firstName: user.firstName ?? undefined,
+        lastName: user.lastName ?? undefined,
+        profilePictureUrl: user.profilePictureUrl ?? undefined,
+      });
+    }
+  }, [isAuthenticated, user, ensureCurrent]);
   return <>{children}</>;
 }
 

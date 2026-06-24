@@ -38,7 +38,7 @@ WORKOS_REDIRECT_URI=      # e.g. http://localhost:3000/auth/callback
 Convex deployment (`npx convex env set …`):
 
 ```
-WORKOS_AUTHKIT_DOMAIN=    # AuthKit OIDC issuer
+WORKOS_JWT_ISSUER=        # access-token `iss`, e.g. https://api.workos.com/user_management/client_xxx
 WORKOS_CLIENT_ID=
 WORKOS_API_KEY=
 WORKOS_WEBHOOK_SECRET=
@@ -46,3 +46,7 @@ RESEND_API_KEY=
 EMAIL_FROM=
 APP_URL=
 ```
+
+> `WORKOS_JWT_ISSUER` is the exact `iss` claim of an AuthKit access token
+> (`https://api.workos.com/user_management/<issuer_client_id>`), not the
+> `authkit.app` domain. It differs per WorkOS environment.

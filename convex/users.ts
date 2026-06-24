@@ -14,8 +14,15 @@ export const current = query({
  * after first sign-in (and in environments without webhook delivery).
  */
 export const ensureCurrent = mutation({
-  args: {},
-  handler: async (ctx) => {
+  // Profile is passed from the AuthKit `user` object, since access tokens may
+  // not carry email/name claims. Token claims are used as a fallback.
+  args: {
+    email: v.optional(v.string()),
+    firstName: v.optional(v.string()),
+    lastName: v.optional(v.string()),
+    profilePictureUrl: v.optional(v.string()),
+  },
+  handler: async (ctx, profile) => {
     const identity = await ctx.auth.getUserIdentity();
     if (!identity) throw new Error("Not authenticated");
     const existing = await ctx.db
@@ -24,10 +31,11 @@ export const ensureCurrent = mutation({
       .unique();
     const patch = {
       workosUserId: identity.subject,
-      email: identity.email ?? existing?.email ?? "",
-      firstName: identity.givenName ?? existing?.firstName,
-      lastName: identity.familyName ?? existing?.lastName,
-      profilePictureUrl: identity.pictureUrl ?? existing?.profilePictureUrl,
+      email: profile.email ?? identity.email ?? existing?.email ?? "",
+      firstName: profile.firstName ?? identity.givenName ?? existing?.firstName,
+      lastName: profile.lastName ?? identity.familyName ?? existing?.lastName,
+      profilePictureUrl:
+        profile.profilePictureUrl ?? identity.pictureUrl ?? existing?.profilePictureUrl,
       updatedAt: Date.now(),
     };
     if (existing) {

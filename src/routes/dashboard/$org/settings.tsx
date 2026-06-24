@@ -8,6 +8,7 @@ import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { CenteredMessage, Muted, PageTitle, Row, Stack } from "@/components/primitives";
+import { OrgSettingsSkeleton } from "@/components/dashboard/skeletons";
 import { useOrg } from "@/lib/use-org";
 
 export const Route = createFileRoute("/dashboard/$org/settings")({
@@ -28,7 +29,7 @@ function OrgSettings() {
     }
   }, [org]);
 
-  if (org === undefined) return <CenteredMessage>Loading…</CenteredMessage>;
+  if (org === undefined) return <OrgSettingsSkeleton />;
   if (org === null) return <CenteredMessage>Organisation not found.</CenteredMessage>;
 
   async function save() {
@@ -71,7 +72,7 @@ function OrgSettings() {
                   value={accent}
                   onChange={(e) => setAccent(e.target.value)}
                   disabled={!isOwner}
-                  className="size-9 cursor-pointer rounded-md border"
+                  className="size-9 cursor-pointer overflow-hidden rounded-md border bg-transparent p-0 [&::-moz-color-swatch]:border-none [&::-webkit-color-swatch-wrapper]:p-0 [&::-webkit-color-swatch]:border-none"
                 />
                 <Input
                   value={accent}

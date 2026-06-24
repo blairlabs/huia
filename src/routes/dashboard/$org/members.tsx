@@ -16,6 +16,7 @@ import {
 import { CenteredMessage, Muted, PageTitle, Row, Stack } from "@/components/primitives";
 import { EntityAvatar } from "@/components/entity-avatar";
 import { InviteMemberDialog } from "@/components/dashboard/invite-member-dialog";
+import { MembersTableSkeleton } from "@/components/dashboard/skeletons";
 import { useOrg } from "@/lib/use-org";
 
 export const Route = createFileRoute("/dashboard/$org/members")({
@@ -28,7 +29,7 @@ function Members() {
   const changeRole = useMutation(api.memberships.changeRole);
 
   if (org === undefined || members === undefined)
-    return <CenteredMessage>Loading…</CenteredMessage>;
+    return <MembersTableSkeleton showAction={org === undefined || isOwner} />;
   if (org === null) return <CenteredMessage>Organisation not found.</CenteredMessage>;
 
   return (

@@ -7,7 +7,8 @@ import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
-import { CenteredMessage, Muted, PageTitle, Row, Stack } from "@/components/primitives";
+import { Muted, PageTitle, Row, Stack } from "@/components/primitives";
+import { CheckInSkeleton } from "@/components/dashboard/skeletons";
 import { QrScanner } from "@/components/dashboard/qr-scanner";
 import { useEvent } from "@/lib/use-event";
 
@@ -45,7 +46,7 @@ function CheckIn() {
     );
   }, [registrations, search]);
 
-  if (registrations === undefined) return <CenteredMessage>Loading…</CenteredMessage>;
+  if (registrations === undefined) return <CheckInSkeleton />;
 
   return (
     <Stack gap={6}>

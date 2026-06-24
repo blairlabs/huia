@@ -12,11 +12,14 @@ import {
   DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu";
 import { SidebarMenu, SidebarMenuButton, SidebarMenuItem } from "@/components/ui/sidebar";
+import { OrgSwitcherSkeleton } from "./skeletons";
 
 export function OrgSwitcher({ currentSlug }: { currentSlug: string }) {
   const orgs = useQuery(api.organizations.listForCurrentUser);
   const navigate = useNavigate();
   const current = orgs?.find((o) => o.slug === currentSlug);
+
+  if (orgs === undefined) return <OrgSwitcherSkeleton />;
 
   return (
     <SidebarMenu>

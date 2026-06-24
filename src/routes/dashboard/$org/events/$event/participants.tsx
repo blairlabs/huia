@@ -15,7 +15,8 @@ import {
   TableRow,
 } from "@/components/ui/table";
 import { Card, CardContent } from "@/components/ui/card";
-import { CenteredMessage, Muted, PageTitle, Row, Stack } from "@/components/primitives";
+import { Muted, PageTitle, Row, Stack } from "@/components/primitives";
+import { ParticipantsTableSkeleton } from "@/components/dashboard/skeletons";
 import { useEvent } from "@/lib/use-event";
 
 export const Route = createFileRoute("/dashboard/$org/events/$event/participants")({
@@ -28,7 +29,7 @@ function Participants() {
   const cancel = useMutation(api.registrations.cancel);
   const remove = useMutation(api.registrations.remove);
 
-  if (registrations === undefined) return <CenteredMessage>Loading…</CenteredMessage>;
+  if (registrations === undefined) return <ParticipantsTableSkeleton />;
 
   async function run(fn: () => Promise<unknown>) {
     try {
@@ -42,7 +43,9 @@ function Participants() {
     <Stack gap={6}>
       <Stack gap={1}>
         <PageTitle>Participants</PageTitle>
-        <Muted>{registrations.length} registration(s)</Muted>
+        <Muted>
+          <span className="tabular-nums">{registrations.length}</span> registration(s)
+        </Muted>
       </Stack>
 
       {registrations.length === 0 ? (

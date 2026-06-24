@@ -8,6 +8,7 @@ import { Switch } from "@/components/ui/switch";
 import { Label } from "@/components/ui/label";
 import { CenteredMessage, Muted, PageTitle, Row, Stack } from "@/components/primitives";
 import { StatCard } from "@/components/dashboard/stat-card";
+import { EventOverviewSkeleton } from "@/components/dashboard/skeletons";
 import { useEvent } from "@/lib/use-event";
 import { useOrg } from "@/lib/use-org";
 import { env } from "@/lib/env";
@@ -23,7 +24,7 @@ function EventOverview() {
   const setPublished = useMutation(api.events.setPublished);
   const update = useMutation(api.events.update);
 
-  if (event === undefined || org === undefined) return <CenteredMessage>Loading…</CenteredMessage>;
+  if (event === undefined || org === undefined) return <EventOverviewSkeleton />;
   if (!event || !org) return <CenteredMessage>Event not found.</CenteredMessage>;
 
   const publicUrl = `${env.VITE_APP_URL}/${org.slug}/${event.slug}`;
@@ -67,11 +68,12 @@ function EventOverview() {
       </Row>
 
       <div className="grid gap-4 sm:grid-cols-3">
-        <StatCard label="Registrations" value={stats?.registrations ?? "—"} />
-        <StatCard label="Checked in" value={stats?.checkedIn ?? "—"} />
+        <StatCard label="Registrations" value={stats?.registrations} loading={!stats} />
+        <StatCard label="Checked in" value={stats?.checkedIn} loading={!stats} />
         <StatCard
           label="Attendance"
-          value={stats ? `${Math.round(stats.attendanceRate * 100)}%` : "—"}
+          value={stats ? `${Math.round(stats.attendanceRate * 100)}%` : undefined}
+          loading={!stats}
         />
       </div>
 

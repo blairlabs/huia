@@ -1,14 +1,15 @@
 import { Navigate, createFileRoute } from "@tanstack/react-router";
 import { Button } from "@/components/ui/button";
 import { Brand } from "@/components/brand";
-import { CenteredMessage, Muted, PageTitle, Stack } from "@/components/primitives";
+import { Muted, PageTitle, Stack } from "@/components/primitives";
+import { Splash } from "@/components/splash";
 import { useAuth } from "@/lib/auth";
 
 export const Route = createFileRoute("/login")({ component: Login });
 
 function Login() {
   const { isLoading, user, signIn } = useAuth();
-  if (isLoading) return <CenteredMessage className="min-h-svh">Loading…</CenteredMessage>;
+  if (isLoading) return <Splash />;
   if (user) return <Navigate to="/dashboard" />;
 
   return (

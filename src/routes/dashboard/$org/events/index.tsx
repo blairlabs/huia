@@ -21,6 +21,7 @@ import { Label } from "@/components/ui/label";
 import { Badge } from "@/components/ui/badge";
 import { CenteredMessage, Muted, PageTitle, Row, Stack } from "@/components/primitives";
 import { Card, CardContent } from "@/components/ui/card";
+import { EventsListSkeleton } from "@/components/dashboard/skeletons";
 import { useOrg } from "@/lib/use-org";
 
 export const Route = createFileRoute("/dashboard/$org/events/")({
@@ -32,7 +33,8 @@ function EventsList() {
   const events = useQuery(api.events.listForOrg, org ? { orgId: org._id } : "skip");
   const navigate = useNavigate();
 
-  if (org === undefined || events === undefined) return <CenteredMessage>Loading…</CenteredMessage>;
+  if (org === undefined || events === undefined)
+    return <EventsListSkeleton showAction={org === undefined || isOwner} />;
   if (org === null) return <CenteredMessage>Organisation not found.</CenteredMessage>;
 
   return (

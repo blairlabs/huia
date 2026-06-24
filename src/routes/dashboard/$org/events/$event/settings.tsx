@@ -9,6 +9,7 @@ import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { CenteredMessage, PageTitle, Stack } from "@/components/primitives";
+import { EventSettingsSkeleton } from "@/components/dashboard/skeletons";
 import { RichTextEditor } from "@/components/rich-text-editor";
 import { CustomFieldsManager } from "@/components/dashboard/custom-fields-manager";
 import { useEvent } from "@/lib/use-event";
@@ -63,7 +64,8 @@ function EventSettings() {
     }
   }, [event]);
 
-  if (event === undefined || org === undefined) return <CenteredMessage>Loading…</CenteredMessage>;
+  if (event === undefined || org === undefined)
+    return <EventSettingsSkeleton showDanger={org === undefined || isOwner} />;
   if (!event || !org) return <CenteredMessage>Event not found.</CenteredMessage>;
 
   async function save() {

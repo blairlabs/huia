@@ -1,0 +1,32 @@
+import { Card, CardContent, CardHeader } from "@/components/ui/card";
+import { Skeleton } from "@/components/ui/skeleton";
+import { Row, Stack } from "@/components/primitives";
+import { CardTitleSkeleton, FormFieldSkeleton } from "./shared";
+
+export function OrgSettingsSkeleton() {
+  return (
+    <Stack gap={6}>
+      <Skeleton className="h-8 w-32" />
+      <Card>
+        <CardHeader>
+          <CardTitleSkeleton className="w-20" />
+        </CardHeader>
+        <CardContent>
+          <Stack gap={4}>
+            <FormFieldSkeleton />
+            <Stack gap={2}>
+              <Skeleton className="h-3.5 w-24" />
+              <Row gap={2}>
+                <Skeleton className="size-9 rounded-md" />
+                <Skeleton className="h-8 w-32 rounded-lg" />
+              </Row>
+            </Stack>
+            <div>
+              <Skeleton className="h-8 w-28 rounded-lg" />
+            </div>
+          </Stack>
+        </CardContent>
+      </Card>
+    </Stack>
+  );
+}

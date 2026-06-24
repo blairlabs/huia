@@ -1,5 +1,5 @@
 import { ScriptOnce } from "@tanstack/react-router";
-import { createContext, useContext, useEffect, useState } from "react";
+import { createContext, useContext, useEffect, useMemo, useState } from "react";
 import type { ReactNode } from "react";
 
 type Theme = "dark" | "light" | "system";
@@ -63,13 +63,19 @@ export function ThemeProvider({
     return () => media.removeEventListener("change", onChange);
   }, [theme, mounted]);
 
-  const setTheme = (next: Theme) => {
-    localStorage.setItem(storageKey, next);
-    setThemeState(next);
-  };
+  const value = useMemo(
+    () => ({
+      theme,
+      setTheme: (next: Theme) => {
+        localStorage.setItem(storageKey, next);
+        setThemeState(next);
+      },
+    }),
+    [theme, storageKey],
+  );
 
   return (
-    <ThemeProviderContext value={{ theme, setTheme }}>
+    <ThemeProviderContext value={value}>
       <ScriptOnce>{getThemeScript(storageKey, defaultTheme)}</ScriptOnce>
       {children}
     </ThemeProviderContext>

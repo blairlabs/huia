@@ -16,6 +16,7 @@ import type * as events from "../events.js";
 import type * as http from "../http.js";
 import type * as lib_auth from "../lib/auth.js";
 import type * as lib_events from "../lib/events.js";
+import type * as lib_limits from "../lib/limits.js";
 import type * as lib_slug from "../lib/slug.js";
 import type * as lib_tokens from "../lib/tokens.js";
 import type * as memberships from "../memberships.js";
@@ -41,6 +42,7 @@ declare const fullApi: ApiFromModules<{
   http: typeof http;
   "lib/auth": typeof lib_auth;
   "lib/events": typeof lib_events;
+  "lib/limits": typeof lib_limits;
   "lib/slug": typeof lib_slug;
   "lib/tokens": typeof lib_tokens;
   memberships: typeof memberships;

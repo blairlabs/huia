@@ -1,5 +1,5 @@
 import { EditorContent, useEditor } from "@tiptap/react";
-import StarterKit from "@tiptap/starter-kit";
+import { StarterKit } from "@tiptap/starter-kit";
 import type { JSONContent } from "@tiptap/react";
 
 export function RichText({ content }: { content?: JSONContent }) {

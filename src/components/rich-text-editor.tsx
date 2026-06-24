@@ -22,7 +22,7 @@ export function RichTextEditor({
     extensions: [StarterKit],
     content: value ?? "",
     editorProps: { attributes: { class: proseClass } },
-    onUpdate: ({ editor }) => onChange(editor.getJSON()),
+    onUpdate: ({ editor: e }) => onChange(e.getJSON()),
     immediatelyRender: false,
   });
 

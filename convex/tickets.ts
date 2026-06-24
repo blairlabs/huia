@@ -26,7 +26,7 @@ export const getByAccessToken = query({
       },
       org: { name: org.name, accentColor: org.accentColor },
       checkInToken: ticket.checkInToken,
-      checkedInAt: ticket.checkedInAt,
+      checkedInAt: ticket.checkedInAt ?? null,
     };
   },
 });

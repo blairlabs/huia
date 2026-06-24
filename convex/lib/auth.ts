@@ -1,3 +1,4 @@
+import { ConvexError } from "convex/values";
 import type { Doc, Id } from "../_generated/dataModel";
 import type { MutationCtx, QueryCtx } from "../_generated/server";
 
@@ -12,7 +13,7 @@ export async function getCurrentUser(ctx: QueryCtx | MutationCtx): Promise<Doc<"
 
 export async function requireUser(ctx: QueryCtx | MutationCtx): Promise<Doc<"users">> {
   const user = await getCurrentUser(ctx);
-  if (!user) throw new Error("Not authenticated");
+  if (!user) throw new ConvexError("Not authenticated");
   return user;
 }
 
@@ -35,7 +36,7 @@ export async function requireMembership(
   orgId: Id<"organizations">,
 ): Promise<Doc<"memberships">> {
   const membership = await getMembership(ctx, orgId);
-  if (!membership) throw new Error("Not a member of this organisation");
+  if (!membership) throw new ConvexError("Not a member of this organisation");
   return membership;
 }
 
@@ -44,6 +45,6 @@ export async function requireOwner(
   orgId: Id<"organizations">,
 ): Promise<Doc<"memberships">> {
   const membership = await requireMembership(ctx, orgId);
-  if (membership.role !== "owner") throw new Error("This action requires owner permissions");
+  if (membership.role !== "owner") throw new ConvexError("This action requires owner permissions");
   return membership;
 }

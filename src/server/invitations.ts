@@ -4,15 +4,10 @@ import { z } from "zod";
 import { serverEnv } from "@/lib/server-env";
 
 const inviteSchema = z.object({
-  email: z.string().email(),
+  email: z.email(),
   workosOrgId: z.string().min(1),
 });
 
-/**
- * Invite a collaborator to an organisation via the WorkOS Invitation API.
- * If the address has no account, WorkOS prompts them to sign up and join.
- * The resulting membership is mirrored into Convex by the WorkOS webhook.
- */
 export const inviteMember = createServerFn({ method: "POST" })
   .validator((data: unknown) => inviteSchema.parse(data))
   .handler(async ({ data }) => {

@@ -9,23 +9,13 @@ export const forEvent = query({
     if (!event) return null;
     await requireMembership(ctx, event.orgId);
 
-    const registrations = await ctx.db
-      .query("registrations")
-      .withIndex("by_event", (q) => q.eq("eventId", eventId))
-      .collect();
-    const active = registrations.filter((r) => r.status === "registered");
-
-    const tickets = await ctx.db
-      .query("tickets")
-      .withIndex("by_event", (q) => q.eq("eventId", eventId))
-      .collect();
-    const checkedIn = tickets.filter((t) => t.checkedInAt !== undefined).length;
-
+    const registrations = event.registeredCount;
+    const checkedIn = event.checkedInCount;
     return {
-      registrations: active.length,
-      cancelled: registrations.length - active.length,
+      registrations,
+      cancelled: event.cancelledCount,
       checkedIn,
-      attendanceRate: active.length ? checkedIn / active.length : 0,
+      attendanceRate: registrations ? checkedIn / registrations : 0,
     };
   },
 });
@@ -42,16 +32,8 @@ export const forOrg = query({
     let totalRegistrations = 0;
     let totalCheckedIn = 0;
     for (const event of events) {
-      const regs = await ctx.db
-        .query("registrations")
-        .withIndex("by_event", (q) => q.eq("eventId", event._id))
-        .collect();
-      totalRegistrations += regs.filter((r) => r.status === "registered").length;
-      const tickets = await ctx.db
-        .query("tickets")
-        .withIndex("by_event", (q) => q.eq("eventId", event._id))
-        .collect();
-      totalCheckedIn += tickets.filter((t) => t.checkedInAt).length;
+      totalRegistrations += event.registeredCount;
+      totalCheckedIn += event.checkedInCount;
     }
     return {
       events: events.length,

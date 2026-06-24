@@ -87,6 +87,9 @@ export const create = mutation({
       status: "draft",
       registrationOpen: true,
       ticketPriceCents: 0,
+      registeredCount: 0,
+      cancelledCount: 0,
+      checkedInCount: 0,
       updatedAt: Date.now(),
     });
   },

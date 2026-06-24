@@ -3,6 +3,7 @@ import { ConvexError } from "convex/values";
 import { internal } from "./_generated/api";
 import { mutation, query } from "./_generated/server";
 import type { Id } from "./_generated/dataModel";
+import type { MutationCtx } from "./_generated/server";
 import { requireMembership } from "./lib/auth";
 import { randomToken } from "./lib/tokens";
 
@@ -83,6 +84,11 @@ export const register = mutation({
       updatedAt: Date.now(),
     });
 
+    await ctx.db.patch(event._id, {
+      registeredCount: event.registeredCount + 1,
+      updatedAt: Date.now(),
+    });
+
     await ctx.scheduler.runAfter(0, internal.emails.sendConfirmation, {
       accessToken,
     });
@@ -130,9 +136,15 @@ export const getForOrganiser = query({
 export const cancel = mutation({
   args: { registrationId: v.id("registrations") },
   handler: async (ctx, { registrationId }) => {
-    const reg = await requireOrganiserForRegistration(ctx, registrationId);
+    const { reg, event } = await requireOrganiserForRegistration(ctx, registrationId);
+    if (reg.status === "cancelled") return;
     await ctx.db.patch(reg._id, {
       status: "cancelled",
+      updatedAt: Date.now(),
+    });
+    await ctx.db.patch(event._id, {
+      registeredCount: Math.max(0, event.registeredCount - 1),
+      cancelledCount: event.cancelledCount + 1,
       updatedAt: Date.now(),
     });
   },
@@ -141,18 +153,30 @@ export const cancel = mutation({
 export const remove = mutation({
   args: { registrationId: v.id("registrations") },
   handler: async (ctx, { registrationId }) => {
-    const reg = await requireOrganiserForRegistration(ctx, registrationId);
+    const { reg, event } = await requireOrganiserForRegistration(ctx, registrationId);
     const ticket = await ctx.db
       .query("tickets")
       .withIndex("by_registration", (q) => q.eq("registrationId", reg._id))
       .unique();
     if (ticket) await ctx.db.delete(ticket._id);
     await ctx.db.delete(reg._id);
+    await ctx.db.patch(event._id, {
+      registeredCount:
+        reg.status === "registered"
+          ? Math.max(0, event.registeredCount - 1)
+          : event.registeredCount,
+      cancelledCount:
+        reg.status === "cancelled" ? Math.max(0, event.cancelledCount - 1) : event.cancelledCount,
+      checkedInCount: ticket?.checkedInAt
+        ? Math.max(0, event.checkedInCount - 1)
+        : event.checkedInCount,
+      updatedAt: Date.now(),
+    });
   },
 });
 
 async function requireOrganiserForRegistration(
-  ctx: Parameters<typeof requireMembership>[0],
+  ctx: MutationCtx,
   registrationId: Id<"registrations">,
 ) {
   const reg = await ctx.db.get(registrationId);
@@ -160,5 +184,5 @@ async function requireOrganiserForRegistration(
   const event = await ctx.db.get(reg.eventId);
   if (!event) throw new ConvexError("Event not found");
   await requireMembership(ctx, event.orgId);
-  return reg;
+  return { reg, event };
 }

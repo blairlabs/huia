@@ -60,7 +60,7 @@ export const lookupByCheckInToken = query({
 export const checkIn = mutation({
   args: { checkInToken: v.string() },
   handler: async (ctx, { checkInToken }) => {
-    const { ticket, registration, membership } = await organiserTicketByCheckInToken(
+    const { ticket, registration, event, membership } = await organiserTicketByCheckInToken(
       ctx,
       checkInToken,
     );
@@ -71,6 +71,10 @@ export const checkIn = mutation({
     await ctx.db.patch(ticket._id, {
       checkedInAt: now,
       checkedInBy: membership._id,
+      updatedAt: now,
+    });
+    await ctx.db.patch(event._id, {
+      checkedInCount: event.checkedInCount + 1,
       updatedAt: now,
     });
     return { alreadyCheckedIn: false, checkedInAt: now };
@@ -85,10 +89,18 @@ export const undoCheckIn = mutation({
     const event = await ctx.db.get(ticket.eventId);
     if (!event) throw new ConvexError("Event not found");
     await requireMembership(ctx, event.orgId);
+    const now = Date.now();
+    const wasCheckedIn = ticket.checkedInAt !== undefined;
     await ctx.db.patch(ticketId, {
       checkedInAt: undefined,
       checkedInBy: undefined,
-      updatedAt: Date.now(),
+      updatedAt: now,
     });
+    if (wasCheckedIn) {
+      await ctx.db.patch(event._id, {
+        checkedInCount: Math.max(0, event.checkedInCount - 1),
+        updatedAt: now,
+      });
+    }
   },
 });

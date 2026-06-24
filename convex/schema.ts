@@ -64,6 +64,11 @@ export default defineSchema({
     ticketPriceCents: v.number(),
     bannerStorageId: v.optional(v.id("_storage")),
     publishedAt: v.optional(v.number()),
+    // Denormalised counters, maintained by the registration/ticket mutations,
+    // so analytics never has to scan the registrations or tickets tables.
+    registeredCount: v.number(),
+    cancelledCount: v.number(),
+    checkedInCount: v.number(),
     updatedAt: v.number(),
   })
     .index("by_org", ["orgId"])

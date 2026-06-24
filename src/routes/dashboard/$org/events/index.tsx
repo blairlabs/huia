@@ -59,7 +59,7 @@ function EventsList() {
             return (
               <Card
                 key={event._id}
-                className="cursor-pointer transition-colors hover:bg-muted/50"
+                className="cursor-pointer py-0 transition-colors hover:bg-muted/50"
                 onClick={async () =>
                   await navigate({
                     to: "/dashboard/$org/events/$event",

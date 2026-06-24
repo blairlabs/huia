@@ -11,7 +11,7 @@ export function EventsListSkeleton({ showAction = true }: { showAction?: boolean
       </Row>
       <Stack gap={2}>
         {Array.from({ length: 4 }, (_, i) => (
-          <Card key={i}>
+          <Card key={i} className="py-0">
             <CardContent className="flex items-center justify-between py-4">
               <Stack gap={1}>
                 <Skeleton className="h-5 w-48" />

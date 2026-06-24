@@ -45,7 +45,7 @@ export function CustomFieldsManager({ eventId }: { eventId: Id<"events"> }) {
       ) : (
         <Stack gap={2}>
           {active.map((field) => (
-            <Card key={field._id}>
+            <Card key={field._id} className="py-0">
               <CardContent className="flex items-center justify-between py-3">
                 <Row gap={2}>
                   <span className="text-sm font-medium">{field.label}</span>

@@ -65,7 +65,7 @@ export function EventSettingsSkeleton({ showDanger = false }: { showDanger?: boo
             </Row>
             <Stack gap={2}>
               {Array.from({ length: 2 }, (_, i) => (
-                <Card key={i}>
+                <Card key={i} className="py-0">
                   <CardContent className="flex items-center justify-between py-3">
                     <Row gap={2}>
                       <Skeleton className="h-5 w-36" />

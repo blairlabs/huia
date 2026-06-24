@@ -25,6 +25,7 @@ import {
 } from "@/components/ui/sidebar";
 import { Skeleton } from "@/components/ui/skeleton";
 import { Brand } from "@/components/brand";
+import { ModeToggle } from "@/components/mode-toggle";
 import { OrgSwitcher } from "./org-switcher";
 import { UserButton } from "./user-button";
 
@@ -52,6 +53,9 @@ export function AppSidebar() {
         ) : null}
       </SidebarContent>
       <SidebarFooter>
+        <div className="flex items-center justify-end px-1">
+          <ModeToggle />
+        </div>
         <UserButton />
       </SidebarFooter>
     </Sidebar>

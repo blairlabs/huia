@@ -4,9 +4,11 @@ import { HugeiconsIcon } from "@hugeicons/react";
 import { Calendar03Icon, Location01Icon, Mail01Icon } from "@hugeicons/core-free-icons";
 import { api } from "@/convex/_generated/api";
 import { buttonVariants } from "@/components/ui/button";
-import { CenteredMessage, Muted, PageTitle, Row, Stack } from "@/components/primitives";
+import { Row, Stack } from "@/components/layout";
+import { Text } from "@/components/text";
 import { RichText } from "@/components/rich-text";
 import { Brand } from "@/components/brand";
+import { Splash } from "@/components/splash";
 import { cn } from "@/lib/utils";
 import { formatEventDates } from "@/lib/format";
 import type { JSONContent } from "@tiptap/react";
@@ -23,7 +25,7 @@ function PublicEvent() {
   const isLoading = data === undefined;
   const isNotFound = data === null;
 
-  if (isLoading) return <CenteredMessage className="min-h-svh">Loading…</CenteredMessage>;
+  if (isLoading) return <Splash />;
   if (isNotFound) return notFound();
 
   const { event: ev, org: organisation } = data;
@@ -39,7 +41,9 @@ function PublicEvent() {
       <main className="mx-auto max-w-3xl px-6 pb-24">
         <Stack gap={6}>
           <Stack gap={2}>
-            <PageTitle className="text-3xl">{ev.name}</PageTitle>
+            <Text variant="title" className="text-3xl">
+              {ev.name}
+            </Text>
             <Row gap={2} className="text-sm text-muted-foreground">
               <HugeiconsIcon icon={Calendar03Icon} size={16} />
               <span>{formatEventDates(ev.startDate, ev.endDate)}</span>
@@ -62,7 +66,7 @@ function PublicEvent() {
                 {isFree ? "Register for free" : "Register"}
               </Link>
             ) : (
-              <Muted>Registration is currently closed.</Muted>
+              <Text variant="muted">Registration is currently closed.</Text>
             )}
           </Row>
 

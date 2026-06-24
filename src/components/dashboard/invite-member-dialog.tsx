@@ -17,7 +17,7 @@ import {
 } from "@/components/ui/dialog";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
-import { Stack } from "@/components/primitives";
+import { Stack } from "@/components/layout";
 import { inviteMember } from "@/server/invitations";
 
 export function InviteMemberDialog({ orgId }: { orgId: Id<"organizations"> }) {

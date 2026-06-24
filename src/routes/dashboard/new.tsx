@@ -1,7 +1,8 @@
 import { createFileRoute } from "@tanstack/react-router";
 import { Brand } from "@/components/brand";
 import { NewOrganisationForm } from "@/components/forms/new-organisation-form";
-import { Muted, PageTitle, Stack } from "@/components/primitives";
+import { Stack } from "@/components/layout";
+import { Text } from "@/components/text";
 
 export const Route = createFileRoute("/dashboard/new")({ component: NewOrg });
 
@@ -11,8 +12,8 @@ function NewOrg() {
       <Stack gap={6} className="w-full max-w-sm">
         <Brand to="/home" />
         <Stack gap={1}>
-          <PageTitle>Create an organisation</PageTitle>
-          <Muted>Your organisation is the home for your events and team.</Muted>
+          <Text variant="title">Create an organisation</Text>
+          <Text variant="muted">Your organisation is the home for your events and team.</Text>
         </Stack>
         <NewOrganisationForm />
       </Stack>

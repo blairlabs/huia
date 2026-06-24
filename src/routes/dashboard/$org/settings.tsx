@@ -1,5 +1,5 @@
 import { useEffect, useState } from "react";
-import { createFileRoute } from "@tanstack/react-router";
+import { createFileRoute, notFound } from "@tanstack/react-router";
 import { useMutation } from "convex/react";
 import { toast } from "sonner";
 import { api } from "@/convex/_generated/api";
@@ -7,7 +7,8 @@ import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
-import { CenteredMessage, Muted, PageTitle, Row, Stack } from "@/components/primitives";
+import { Row, Stack } from "@/components/layout";
+import { Text } from "@/components/text";
 import { OrgSettingsSkeleton } from "@/components/dashboard/skeletons";
 import { useOrg } from "@/lib/use-org";
 
@@ -33,7 +34,7 @@ function OrgSettings() {
   const isNotFound = org === null;
 
   if (isLoading) return <OrgSettingsSkeleton />;
-  if (isNotFound) return <CenteredMessage>Organisation not found.</CenteredMessage>;
+  if (isNotFound) return notFound();
 
   const currentOrg = org;
 
@@ -51,7 +52,7 @@ function OrgSettings() {
 
   return (
     <Stack gap={6}>
-      <PageTitle>Settings</PageTitle>
+      <Text variant="title">Settings</Text>
       <Card>
         <CardHeader>
           <CardTitle>Branding</CardTitle>
@@ -93,7 +94,7 @@ function OrgSettings() {
                 </Button>
               </div>
             ) : (
-              <Muted>Only owners can edit organisation settings.</Muted>
+              <Text variant="muted">Only owners can edit organisation settings.</Text>
             )}
           </Stack>
         </CardContent>

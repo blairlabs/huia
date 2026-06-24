@@ -1,5 +1,5 @@
 import { Brand } from "@/components/brand.tsx";
-import { Row } from "@/components/primitives.tsx";
+import { Row } from "@/components/layout";
 import { Link } from "@tanstack/react-router";
 import { cn } from "@/lib/utils.ts";
 import { buttonVariants } from "@/components/ui/button.tsx";

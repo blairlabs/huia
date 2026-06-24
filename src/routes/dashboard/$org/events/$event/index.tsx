@@ -1,4 +1,4 @@
-import { createFileRoute } from "@tanstack/react-router";
+import { createFileRoute, notFound } from "@tanstack/react-router";
 import { useMutation, useQuery } from "convex/react";
 import { toast } from "sonner";
 import { api } from "@/convex/_generated/api";
@@ -6,7 +6,8 @@ import { Badge } from "@/components/ui/badge";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Switch } from "@/components/ui/switch";
 import { Label } from "@/components/ui/label";
-import { CenteredMessage, Muted, PageTitle, Row, Stack } from "@/components/primitives";
+import { Row, Stack } from "@/components/layout";
+import { Text } from "@/components/text";
 import { StatCard } from "@/components/dashboard/stat-card";
 import { EventOverviewSkeleton } from "@/components/dashboard/skeletons";
 import { useEvent } from "@/lib/use-event";
@@ -27,7 +28,7 @@ function EventOverview() {
   const isNotFound = !event || !org;
 
   if (isLoading) return <EventOverviewSkeleton />;
-  if (isNotFound) return <CenteredMessage>Event not found.</CenteredMessage>;
+  if (isNotFound) return notFound();
 
   const publicUrl = `${env.VITE_APP_URL}/${org.slug}/${event.slug}`;
   const isPublished = event.status === "published";
@@ -54,7 +55,7 @@ function EventOverview() {
     <Stack gap={6}>
       <Row className="justify-between">
         <Stack gap={1}>
-          <PageTitle>{event.name}</PageTitle>
+          <Text variant="title">{event.name}</Text>
           <Badge variant={isPublished ? "default" : "secondary"} className="w-fit">
             {event.status}
           </Badge>
@@ -90,14 +91,14 @@ function EventOverview() {
             <Row className="justify-between">
               <Stack gap={0}>
                 <Label>Published</Label>
-                <Muted>Make this event visible at its public URL.</Muted>
+                <Text variant="muted">Make this event visible at its public URL.</Text>
               </Stack>
               <Switch checked={isPublished} onCheckedChange={togglePublished} disabled={!isOwner} />
             </Row>
             <Row className="justify-between">
               <Stack gap={0}>
                 <Label>Registration open</Label>
-                <Muted>Allow new attendees to register.</Muted>
+                <Text variant="muted">Allow new attendees to register.</Text>
               </Stack>
               <Switch checked={event.registrationOpen} onCheckedChange={toggleRegistration} />
             </Row>

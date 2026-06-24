@@ -1,6 +1,6 @@
 import { Card, CardContent, CardHeader } from "@/components/ui/card";
 import { Skeleton } from "@/components/ui/skeleton";
-import { Stack } from "@/components/primitives";
+import { Stack } from "@/components/layout";
 
 export function CardTitleSkeleton({ className = "w-24" }: { className?: string }) {
   return <Skeleton className={`h-[22px] ${className}`} />;

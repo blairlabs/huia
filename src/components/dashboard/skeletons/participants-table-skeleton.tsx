@@ -1,5 +1,5 @@
 import { Skeleton } from "@/components/ui/skeleton";
-import { Row, Stack } from "@/components/primitives";
+import { Row, Stack } from "@/components/layout";
 import { TableSkeleton } from "./table-skeleton";
 
 function ParticipantActionsCellSkeleton() {

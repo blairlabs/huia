@@ -1,4 +1,4 @@
-import { Stack } from "@/components/primitives.tsx";
+import { Stack } from "@/components/layout";
 
 export interface Feature {
   title: string;

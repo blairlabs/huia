@@ -1,7 +1,8 @@
-import { createFileRoute } from "@tanstack/react-router";
+import { createFileRoute, notFound } from "@tanstack/react-router";
 import { useQuery } from "convex/react";
 import { api } from "@/convex/_generated/api";
-import { CenteredMessage, PageTitle, Stack } from "@/components/primitives";
+import { Stack } from "@/components/layout";
+import { Text } from "@/components/text";
 import { StatCard } from "@/components/dashboard/stat-card";
 import { DashboardContentSkeleton } from "@/components/dashboard/skeletons";
 import { useOrg } from "@/lib/use-org";
@@ -17,11 +18,11 @@ function OrgHome() {
   const isStatsLoading = stats === undefined;
 
   if (isLoading) return <DashboardContentSkeleton />;
-  if (isNotFound) return <CenteredMessage>Organisation not found.</CenteredMessage>;
+  if (isNotFound) return notFound();
 
   return (
     <Stack gap={6}>
-      <PageTitle>{org.name}</PageTitle>
+      <Text variant="title">{org.name}</Text>
       <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
         <StatCard label="Events" value={stats?.events} loading={isStatsLoading} />
         <StatCard label="Published" value={stats?.publishedEvents} loading={isStatsLoading} />

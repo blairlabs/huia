@@ -1,6 +1,6 @@
 import { Card, CardContent, CardHeader } from "@/components/ui/card";
 import { Skeleton } from "@/components/ui/skeleton";
-import { Row, Stack } from "@/components/primitives";
+import { Row, Stack } from "@/components/layout";
 import { CardTitleSkeleton, FormFieldSkeleton } from "./shared";
 
 export function OrgSettingsSkeleton() {

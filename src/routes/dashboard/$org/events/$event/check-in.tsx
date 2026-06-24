@@ -7,7 +7,8 @@ import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
-import { Muted, PageTitle, Row, Stack } from "@/components/primitives";
+import { Row, Stack } from "@/components/layout";
+import { Text } from "@/components/text";
 import { CheckInSkeleton } from "@/components/dashboard/skeletons";
 import { QrScanner } from "@/components/dashboard/qr-scanner";
 import { useEvent } from "@/lib/use-event";
@@ -51,7 +52,7 @@ function CheckIn() {
 
   return (
     <Stack gap={6}>
-      <PageTitle>Check-in</PageTitle>
+      <Text variant="title">Check-in</Text>
 
       <div className="grid gap-6 lg:grid-cols-2">
         <Card>
@@ -97,7 +98,7 @@ function CheckIn() {
                     </Row>
                   );
                 })}
-                {filtered.length === 0 ? <Muted>No matches.</Muted> : null}
+                {filtered.length === 0 ? <Text variant="muted">No matches.</Text> : null}
               </Stack>
             </Stack>
           </CardContent>

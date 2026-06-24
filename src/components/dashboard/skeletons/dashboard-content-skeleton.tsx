@@ -1,5 +1,5 @@
 import { Skeleton } from "@/components/ui/skeleton";
-import { Stack } from "@/components/primitives";
+import { Stack } from "@/components/layout";
 import { StatGridSkeleton } from "./shared";
 
 export function DashboardContentSkeleton() {

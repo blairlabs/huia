@@ -8,7 +8,7 @@ Core priorities, in order: **performance**, **reliability**, **maintainability**
 - Add shadcn components with `pnpm dlx shadcn@latest add …`; never hand-author them, except to fix linting failures. Prefer `native-select` over `select`.
 - A link styled as a button uses `<Link className={cn(buttonVariants({}))}>`, never `<Button>`.
 - Base UI uses render props, not `asChild`.
-- Reuse layout/typography primitives in `@/components/primitives`.
+- Reuse layout/typography primitives in `@/components/layout` and `@/components/text`.
 - Convex is the source of truth for roles and all authorisation; enforce every check server-side in Convex functions.
 - Schema is not in production: change it freely and reset the dev DB. No migrations or fallbacks.
 - Extract duplicated logic. Change existing code rather than bolting on workarounds.

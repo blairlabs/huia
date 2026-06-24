@@ -1,4 +1,4 @@
-import { Row, Stack } from "@/components/primitives.tsx";
+import { Row, Stack } from "@/components/layout";
 import { Link } from "@tanstack/react-router";
 import { cn } from "@/lib/utils.ts";
 import { buttonVariants } from "@/components/ui/button.tsx";

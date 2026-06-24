@@ -20,7 +20,8 @@ import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Badge } from "@/components/ui/badge";
 import { NativeSelect, NativeSelectOption } from "@/components/ui/native-select";
-import { Muted, Row, Stack } from "@/components/primitives";
+import { Row, Stack } from "@/components/layout";
+import { Text } from "@/components/text";
 
 type FieldType = "text" | "textarea" | "select" | "checkbox";
 
@@ -35,13 +36,13 @@ export function CustomFieldsManager({ eventId }: { eventId: Id<"events"> }) {
       <Row className="justify-between">
         <Stack gap={0}>
           <Label>Registration fields</Label>
-          <Muted>Collect extra details from attendees at registration.</Muted>
+          <Text variant="muted">Collect extra details from attendees at registration.</Text>
         </Stack>
         <AddFieldDialog eventId={eventId} />
       </Row>
 
       {active.length === 0 ? (
-        <Muted>No custom fields yet.</Muted>
+        <Text variant="muted">No custom fields yet.</Text>
       ) : (
         <Stack gap={2}>
           {active.map((field) => (
@@ -160,7 +161,7 @@ function AddFieldDialog({ eventId }: { eventId: Id<"events"> }) {
             <Checkbox
               id="field-required"
               checked={required}
-              onCheckedChange={(c) => setRequired(c === true)}
+              onCheckedChange={(c) => setRequired(c)}
             />
             <Label htmlFor="field-required">Required</Label>
           </Row>

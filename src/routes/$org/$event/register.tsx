@@ -1,7 +1,7 @@
 import { createFileRoute, notFound } from "@tanstack/react-router";
 import { useQuery } from "convex/react";
 import { RegistrationForm } from "@/components/forms/registration-form";
-import { CenteredMessage } from "@/components/primitives";
+import { Splash } from "@/components/splash";
 import { api } from "@/convex/_generated/api";
 
 export const Route = createFileRoute("/$org/$event/register")({
@@ -18,10 +18,14 @@ function Register() {
   const isLoading = data === undefined;
   const isNotFound = data === null;
 
-  if (isLoading) return <CenteredMessage className="min-h-svh">Loading…</CenteredMessage>;
+  if (isLoading) return <Splash />;
   if (isNotFound) return notFound();
   if (!data.event.registrationOpen)
-    return <CenteredMessage className="min-h-svh">Registration isn't available.</CenteredMessage>;
+    return (
+      <p className="flex min-h-svh items-center justify-center text-sm text-muted-foreground">
+        Registration isn't available.
+      </p>
+    );
 
   return (
     <RegistrationForm org={org} event={event} eventName={data.event.name} fields={data.fields} />

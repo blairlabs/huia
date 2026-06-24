@@ -5,7 +5,8 @@ import { toast } from "sonner";
 import { z } from "zod";
 import { Brand } from "@/components/brand";
 import { useAppForm } from "@/components/forms/form";
-import { Muted, PageTitle, Stack } from "@/components/primitives";
+import { Stack } from "@/components/layout";
+import { Text } from "@/components/text";
 import { Card, CardContent } from "@/components/ui/card";
 import { api } from "@/convex/_generated/api";
 
@@ -109,8 +110,8 @@ export function RegistrationForm({
       <Brand to="/home" className="mb-8" />
       <Stack gap={6}>
         <Stack gap={1}>
-          <PageTitle>Register for {eventName}</PageTitle>
-          <Muted>Free registration · a ticket will be emailed to you.</Muted>
+          <Text variant="title">Register for {eventName}</Text>
+          <Text variant="muted">Free registration · a ticket will be emailed to you.</Text>
         </Stack>
 
         <Card>

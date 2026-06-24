@@ -1,4 +1,4 @@
-import { Row } from "@/components/primitives.tsx";
+import { Row } from "@/components/layout";
 import { Link } from "@tanstack/react-router";
 
 export function Footer() {

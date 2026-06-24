@@ -1,4 +1,4 @@
-import { createFileRoute } from "@tanstack/react-router";
+import { createFileRoute, notFound } from "@tanstack/react-router";
 import { useMutation, useQuery } from "convex/react";
 import { toast } from "sonner";
 import { api } from "@/convex/_generated/api";
@@ -13,7 +13,8 @@ import {
   TableHeader,
   TableRow,
 } from "@/components/ui/table";
-import { CenteredMessage, Muted, PageTitle, Row, Stack } from "@/components/primitives";
+import { Row, Stack } from "@/components/layout";
+import { Text } from "@/components/text";
 import { EntityAvatar } from "@/components/entity-avatar";
 import { InviteMemberDialog } from "@/components/dashboard/invite-member-dialog";
 import { MembersTableSkeleton } from "@/components/dashboard/skeletons";
@@ -31,18 +32,18 @@ function Members() {
   const isNotFound = org === null;
 
   if (isLoading) return <MembersTableSkeleton showAction={org === undefined || isOwner} />;
-  if (isNotFound) return <CenteredMessage>Organisation not found.</CenteredMessage>;
+  if (isNotFound) return notFound();
 
   return (
     <Stack gap={6}>
       <Row className="justify-between">
         <Stack gap={1}>
-          <PageTitle>Members</PageTitle>
-          <Muted>
+          <Text variant="title">Members</Text>
+          <Text variant="muted">
             {isOwner
               ? "Invite collaborators and manage their roles."
               : "People in this organisation."}
-          </Muted>
+          </Text>
         </Stack>
         {isOwner ? <InviteMemberDialog orgId={org._id} /> : null}
       </Row>

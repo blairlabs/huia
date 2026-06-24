@@ -15,7 +15,8 @@ import {
   TableRow,
 } from "@/components/ui/table";
 import { Card, CardContent } from "@/components/ui/card";
-import { Muted, PageTitle, Row, Stack } from "@/components/primitives";
+import { Row, Stack } from "@/components/layout";
+import { Text } from "@/components/text";
 import { ParticipantsTableSkeleton } from "@/components/dashboard/skeletons";
 import { useEvent } from "@/lib/use-event";
 
@@ -44,16 +45,16 @@ function Participants() {
   return (
     <Stack gap={6}>
       <Stack gap={1}>
-        <PageTitle>Participants</PageTitle>
-        <Muted>
+        <Text variant="title">Participants</Text>
+        <Text variant="muted">
           <span className="tabular-nums">{registrations.length}</span> registration(s)
-        </Muted>
+        </Text>
       </Stack>
 
       {registrations.length === 0 ? (
         <Card>
           <CardContent className="py-12 text-center">
-            <Muted>No registrations yet.</Muted>
+            <Text variant="muted">No registrations yet.</Text>
           </CardContent>
         </Card>
       ) : (
@@ -80,7 +81,7 @@ function Participants() {
                     <Badge variant={isRegistered ? "secondary" : "outline"}>{reg.status}</Badge>
                   </TableCell>
                   <TableCell>
-                    {isCheckedIn ? <Badge>Checked in</Badge> : <Muted>—</Muted>}
+                    {isCheckedIn ? <Badge>Checked in</Badge> : <Text variant="muted">—</Text>}
                   </TableCell>
                   <TableCell>
                     <Row gap={1} className="justify-end">

@@ -1,5 +1,5 @@
 import { useEffect, useState } from "react";
-import { createFileRoute, useNavigate } from "@tanstack/react-router";
+import { createFileRoute, notFound, useNavigate } from "@tanstack/react-router";
 import { useMutation } from "convex/react";
 import { toast } from "sonner";
 import type { JSONContent } from "@tiptap/react";
@@ -8,7 +8,8 @@ import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
-import { CenteredMessage, PageTitle, Stack } from "@/components/primitives";
+import { Stack } from "@/components/layout";
+import { Text } from "@/components/text";
 import { EventSettingsSkeleton } from "@/components/dashboard/skeletons";
 import { RichTextEditor } from "@/components/rich-text-editor";
 import { CustomFieldsManager } from "@/components/dashboard/custom-fields-manager";
@@ -68,7 +69,7 @@ function EventSettings() {
   const isNotFound = !event || !org;
 
   if (isLoading) return <EventSettingsSkeleton showDanger={org === undefined || isOwner} />;
-  if (isNotFound) return <CenteredMessage>Event not found.</CenteredMessage>;
+  if (isNotFound) return notFound();
 
   const currentOrg = org;
 
@@ -111,7 +112,7 @@ function EventSettings() {
 
   return (
     <Stack gap={6}>
-      <PageTitle>Settings</PageTitle>
+      <Text variant="title">Settings</Text>
 
       <Card>
         <CardHeader>

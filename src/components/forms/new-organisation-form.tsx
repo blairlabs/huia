@@ -3,7 +3,7 @@ import { useMutation } from "convex/react";
 import { toast } from "sonner";
 import { z } from "zod";
 import { useAppForm } from "@/components/forms/form";
-import { Stack } from "@/components/primitives";
+import { Stack } from "@/components/layout";
 import { api } from "@/convex/_generated/api";
 
 const createOrgSchema = z.object({

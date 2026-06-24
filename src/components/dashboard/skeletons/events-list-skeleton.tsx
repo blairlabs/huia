@@ -1,6 +1,6 @@
 import { Card, CardContent } from "@/components/ui/card";
 import { Skeleton } from "@/components/ui/skeleton";
-import { Row, Stack } from "@/components/primitives";
+import { Row, Stack } from "@/components/layout";
 
 export function EventsListSkeleton({ showAction = true }: { showAction?: boolean }) {
   return (

@@ -1,7 +1,8 @@
 import { Navigate, createFileRoute } from "@tanstack/react-router";
 import { Button } from "@/components/ui/button";
 import { Brand } from "@/components/brand";
-import { Muted, PageTitle, Stack } from "@/components/primitives";
+import { Stack } from "@/components/layout";
+import { Text } from "@/components/text";
 import { Splash } from "@/components/splash";
 import { useAuth } from "@/lib/auth";
 
@@ -16,8 +17,8 @@ function Signup() {
     <Stack gap={6} className="w-full max-w-sm text-center">
       <Brand to="/home" className="justify-center" />
       <Stack gap={1}>
-        <PageTitle>Create your account</PageTitle>
-        <Muted>Sign up to create an organisation and start running events.</Muted>
+        <Text variant="title">Create your account</Text>
+        <Text variant="muted">Sign up to create an organisation and start running events.</Text>
       </Stack>
       <Button size="lg" onClick={() => signUp()}>
         Sign up with WorkOS

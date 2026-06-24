@@ -1,5 +1,5 @@
 import { useState } from "react";
-import { createFileRoute, useNavigate } from "@tanstack/react-router";
+import { createFileRoute, notFound, useNavigate } from "@tanstack/react-router";
 import { useMutation, useQuery } from "convex/react";
 import { toast } from "sonner";
 import { HugeiconsIcon } from "@hugeicons/react";
@@ -19,7 +19,8 @@ import {
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Badge } from "@/components/ui/badge";
-import { CenteredMessage, Muted, PageTitle, Row, Stack } from "@/components/primitives";
+import { Row, Stack } from "@/components/layout";
+import { Text } from "@/components/text";
 import { Card, CardContent } from "@/components/ui/card";
 import { EventsListSkeleton } from "@/components/dashboard/skeletons";
 import { useOrg } from "@/lib/use-org";
@@ -36,19 +37,19 @@ function EventsList() {
   const isNotFound = org === null;
 
   if (isLoading) return <EventsListSkeleton showAction={org === undefined || isOwner} />;
-  if (isNotFound) return <CenteredMessage>Organisation not found.</CenteredMessage>;
+  if (isNotFound) return notFound();
 
   return (
     <Stack gap={6}>
       <Row className="justify-between">
-        <PageTitle>Events</PageTitle>
+        <Text variant="title">Events</Text>
         {isOwner ? <CreateEventDialog orgId={org._id} /> : null}
       </Row>
 
       {events.length === 0 ? (
         <Card>
           <CardContent className="py-12 text-center">
-            <Muted>No events yet. Create your first one to get started.</Muted>
+            <Text variant="muted">No events yet. Create your first one to get started.</Text>
           </CardContent>
         </Card>
       ) : (
@@ -70,9 +71,9 @@ function EventsList() {
                 <CardContent className="flex items-center justify-between py-4">
                   <Stack gap={1}>
                     <span className="font-medium">{event.name}</span>
-                    <Muted>
+                    <Text variant="muted">
                       /{org.slug}/{event.slug}
-                    </Muted>
+                    </Text>
                   </Stack>
                   <Badge variant={isPublished ? "default" : "secondary"}>{event.status}</Badge>
                 </CardContent>

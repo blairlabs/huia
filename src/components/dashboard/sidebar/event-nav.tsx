@@ -1,0 +1,61 @@
+import { Link } from "@tanstack/react-router";
+import { useQuery } from "convex/react";
+import { HugeiconsIcon } from "@hugeicons/react";
+import {
+  ArrowLeft01Icon,
+  CheckmarkBadge01Icon,
+  DashboardSquare01Icon,
+  Settings01Icon as SettingsIcon,
+  UserMultiple02Icon,
+} from "@hugeicons/core-free-icons";
+import { api } from "@/convex/_generated/api";
+import type { Id } from "@/convex/_generated/dataModel";
+import {
+  SidebarGroup,
+  SidebarGroupLabel,
+  SidebarMenu,
+  SidebarMenuButton,
+  SidebarMenuItem,
+} from "@/components/ui/sidebar";
+import { LineSkeleton } from "@/components/line-skeleton";
+import { NavMenu } from "./nav-menu";
+import type { NavItem } from "./types";
+
+export function EventNav({ orgSlug, eventId }: { orgSlug: string; eventId: Id<"events"> }) {
+  const event = useQuery(api.events.getById, { eventId });
+  const isLoading = event === undefined;
+  const base = `/dashboard/${orgSlug}/events/${eventId}`;
+  const items: NavItem[] = [
+    { label: "Overview", to: base, icon: DashboardSquare01Icon, exact: true },
+    { label: "Participants", to: `${base}/participants`, icon: UserMultiple02Icon },
+    { label: "Check-in", to: `${base}/check-in`, icon: CheckmarkBadge01Icon },
+    { label: "Settings", to: `${base}/settings`, icon: SettingsIcon },
+  ];
+
+  return (
+    <>
+      <SidebarGroup>
+        <SidebarMenu>
+          <SidebarMenuItem>
+            <Link to="/dashboard/$org/events" params={{ org: orgSlug }}>
+              <SidebarMenuButton render={<span />}>
+                <HugeiconsIcon icon={ArrowLeft01Icon} size={16} />
+                <span>All events</span>
+              </SidebarMenuButton>
+            </Link>
+          </SidebarMenuItem>
+        </SidebarMenu>
+      </SidebarGroup>
+      <SidebarGroup>
+        <SidebarGroupLabel className="truncate">
+          {isLoading ? (
+            <LineSkeleton className="text-xs font-medium w-28" />
+          ) : (
+            (event?.name ?? "Event")
+          )}
+        </SidebarGroupLabel>
+        <NavMenu items={items} />
+      </SidebarGroup>
+    </>
+  );
+}

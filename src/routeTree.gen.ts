@@ -21,9 +21,12 @@ import { Route as DashboardNewRouteImport } from './routes/dashboard/new'
 import { Route as AuthCallbackRouteImport } from './routes/auth/callback'
 import { Route as AuthSignupRouteImport } from './routes/_auth/signup'
 import { Route as AuthLoginRouteImport } from './routes/_auth/login'
+import { Route as DashboardSettingsRouteRouteImport } from './routes/dashboard/settings/route'
 import { Route as DashboardOrgRouteRouteImport } from './routes/dashboard/$org/route'
+import { Route as DashboardSettingsIndexRouteImport } from './routes/dashboard/settings/index'
 import { Route as DashboardOrgIndexRouteImport } from './routes/dashboard/$org/index'
 import { Route as OrgEventIndexRouteImport } from './routes/$org/$event/index'
+import { Route as DashboardSettingsAccountRouteImport } from './routes/dashboard/settings/account'
 import { Route as DashboardOrgSettingsRouteImport } from './routes/dashboard/$org/settings'
 import { Route as DashboardOrgMembersRouteImport } from './routes/dashboard/$org/members'
 import { Route as OrgEventRegisterRouteImport } from './routes/$org/$event/register'
@@ -92,10 +95,20 @@ const AuthLoginRoute = AuthLoginRouteImport.update({
   path: '/login',
   getParentRoute: () => AuthRoute,
 } as any)
+const DashboardSettingsRouteRoute = DashboardSettingsRouteRouteImport.update({
+  id: '/settings',
+  path: '/settings',
+  getParentRoute: () => DashboardRouteRoute,
+} as any)
 const DashboardOrgRouteRoute = DashboardOrgRouteRouteImport.update({
   id: '/$org',
   path: '/$org',
   getParentRoute: () => DashboardRouteRoute,
+} as any)
+const DashboardSettingsIndexRoute = DashboardSettingsIndexRouteImport.update({
+  id: '/',
+  path: '/',
+  getParentRoute: () => DashboardSettingsRouteRoute,
 } as any)
 const DashboardOrgIndexRoute = DashboardOrgIndexRouteImport.update({
   id: '/',
@@ -107,6 +120,12 @@ const OrgEventIndexRoute = OrgEventIndexRouteImport.update({
   path: '/$org/$event/',
   getParentRoute: () => rootRouteImport,
 } as any)
+const DashboardSettingsAccountRoute =
+  DashboardSettingsAccountRouteImport.update({
+    id: '/account',
+    path: '/account',
+    getParentRoute: () => DashboardSettingsRouteRoute,
+  } as any)
 const DashboardOrgSettingsRoute = DashboardOrgSettingsRouteImport.update({
   id: '/settings',
   path: '/settings',
@@ -157,6 +176,7 @@ export interface FileRoutesByFullPath {
   '/dashboard': typeof DashboardRouteRouteWithChildren
   '/home': typeof HomeRoute
   '/dashboard/$org': typeof DashboardOrgRouteRouteWithChildren
+  '/dashboard/settings': typeof DashboardSettingsRouteRouteWithChildren
   '/login': typeof AuthLoginRoute
   '/signup': typeof AuthSignupRoute
   '/auth/callback': typeof AuthCallbackRoute
@@ -168,8 +188,10 @@ export interface FileRoutesByFullPath {
   '/$org/$event/register': typeof OrgEventRegisterRoute
   '/dashboard/$org/members': typeof DashboardOrgMembersRoute
   '/dashboard/$org/settings': typeof DashboardOrgSettingsRoute
+  '/dashboard/settings/account': typeof DashboardSettingsAccountRoute
   '/$org/$event/': typeof OrgEventIndexRoute
   '/dashboard/$org/': typeof DashboardOrgIndexRoute
+  '/dashboard/settings/': typeof DashboardSettingsIndexRoute
   '/dashboard/$org/events/': typeof DashboardOrgEventsIndexRoute
   '/dashboard/$org/events/$event/check-in': typeof DashboardOrgEventsEventCheckInRoute
   '/dashboard/$org/events/$event/participants': typeof DashboardOrgEventsEventParticipantsRoute
@@ -190,8 +212,10 @@ export interface FileRoutesByTo {
   '/$org/$event/register': typeof OrgEventRegisterRoute
   '/dashboard/$org/members': typeof DashboardOrgMembersRoute
   '/dashboard/$org/settings': typeof DashboardOrgSettingsRoute
+  '/dashboard/settings/account': typeof DashboardSettingsAccountRoute
   '/$org/$event': typeof OrgEventIndexRoute
   '/dashboard/$org': typeof DashboardOrgIndexRoute
+  '/dashboard/settings': typeof DashboardSettingsIndexRoute
   '/dashboard/$org/events': typeof DashboardOrgEventsIndexRoute
   '/dashboard/$org/events/$event/check-in': typeof DashboardOrgEventsEventCheckInRoute
   '/dashboard/$org/events/$event/participants': typeof DashboardOrgEventsEventParticipantsRoute
@@ -205,6 +229,7 @@ export interface FileRoutesById {
   '/_auth': typeof AuthRouteWithChildren
   '/home': typeof HomeRoute
   '/dashboard/$org': typeof DashboardOrgRouteRouteWithChildren
+  '/dashboard/settings': typeof DashboardSettingsRouteRouteWithChildren
   '/_auth/login': typeof AuthLoginRoute
   '/_auth/signup': typeof AuthSignupRoute
   '/auth/callback': typeof AuthCallbackRoute
@@ -216,8 +241,10 @@ export interface FileRoutesById {
   '/$org/$event/register': typeof OrgEventRegisterRoute
   '/dashboard/$org/members': typeof DashboardOrgMembersRoute
   '/dashboard/$org/settings': typeof DashboardOrgSettingsRoute
+  '/dashboard/settings/account': typeof DashboardSettingsAccountRoute
   '/$org/$event/': typeof OrgEventIndexRoute
   '/dashboard/$org/': typeof DashboardOrgIndexRoute
+  '/dashboard/settings/': typeof DashboardSettingsIndexRoute
   '/dashboard/$org/events/': typeof DashboardOrgEventsIndexRoute
   '/dashboard/$org/events/$event/check-in': typeof DashboardOrgEventsEventCheckInRoute
   '/dashboard/$org/events/$event/participants': typeof DashboardOrgEventsEventParticipantsRoute
@@ -231,6 +258,7 @@ export interface FileRouteTypes {
     | '/dashboard'
     | '/home'
     | '/dashboard/$org'
+    | '/dashboard/settings'
     | '/login'
     | '/signup'
     | '/auth/callback'
@@ -242,8 +270,10 @@ export interface FileRouteTypes {
     | '/$org/$event/register'
     | '/dashboard/$org/members'
     | '/dashboard/$org/settings'
+    | '/dashboard/settings/account'
     | '/$org/$event/'
     | '/dashboard/$org/'
+    | '/dashboard/settings/'
     | '/dashboard/$org/events/'
     | '/dashboard/$org/events/$event/check-in'
     | '/dashboard/$org/events/$event/participants'
@@ -264,8 +294,10 @@ export interface FileRouteTypes {
     | '/$org/$event/register'
     | '/dashboard/$org/members'
     | '/dashboard/$org/settings'
+    | '/dashboard/settings/account'
     | '/$org/$event'
     | '/dashboard/$org'
+    | '/dashboard/settings'
     | '/dashboard/$org/events'
     | '/dashboard/$org/events/$event/check-in'
     | '/dashboard/$org/events/$event/participants'
@@ -278,6 +310,7 @@ export interface FileRouteTypes {
     | '/_auth'
     | '/home'
     | '/dashboard/$org'
+    | '/dashboard/settings'
     | '/_auth/login'
     | '/_auth/signup'
     | '/auth/callback'
@@ -289,8 +322,10 @@ export interface FileRouteTypes {
     | '/$org/$event/register'
     | '/dashboard/$org/members'
     | '/dashboard/$org/settings'
+    | '/dashboard/settings/account'
     | '/$org/$event/'
     | '/dashboard/$org/'
+    | '/dashboard/settings/'
     | '/dashboard/$org/events/'
     | '/dashboard/$org/events/$event/check-in'
     | '/dashboard/$org/events/$event/participants'
@@ -397,12 +432,26 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof AuthLoginRouteImport
       parentRoute: typeof AuthRoute
     }
+    '/dashboard/settings': {
+      id: '/dashboard/settings'
+      path: '/settings'
+      fullPath: '/dashboard/settings'
+      preLoaderRoute: typeof DashboardSettingsRouteRouteImport
+      parentRoute: typeof DashboardRouteRoute
+    }
     '/dashboard/$org': {
       id: '/dashboard/$org'
       path: '/$org'
       fullPath: '/dashboard/$org'
       preLoaderRoute: typeof DashboardOrgRouteRouteImport
       parentRoute: typeof DashboardRouteRoute
+    }
+    '/dashboard/settings/': {
+      id: '/dashboard/settings/'
+      path: '/'
+      fullPath: '/dashboard/settings/'
+      preLoaderRoute: typeof DashboardSettingsIndexRouteImport
+      parentRoute: typeof DashboardSettingsRouteRoute
     }
     '/dashboard/$org/': {
       id: '/dashboard/$org/'
@@ -417,6 +466,13 @@ declare module '@tanstack/react-router' {
       fullPath: '/$org/$event/'
       preLoaderRoute: typeof OrgEventIndexRouteImport
       parentRoute: typeof rootRouteImport
+    }
+    '/dashboard/settings/account': {
+      id: '/dashboard/settings/account'
+      path: '/account'
+      fullPath: '/dashboard/settings/account'
+      preLoaderRoute: typeof DashboardSettingsAccountRouteImport
+      parentRoute: typeof DashboardSettingsRouteRoute
     }
     '/dashboard/$org/settings': {
       id: '/dashboard/$org/settings'
@@ -503,14 +559,32 @@ const DashboardOrgRouteRouteChildren: DashboardOrgRouteRouteChildren = {
 const DashboardOrgRouteRouteWithChildren =
   DashboardOrgRouteRoute._addFileChildren(DashboardOrgRouteRouteChildren)
 
+interface DashboardSettingsRouteRouteChildren {
+  DashboardSettingsAccountRoute: typeof DashboardSettingsAccountRoute
+  DashboardSettingsIndexRoute: typeof DashboardSettingsIndexRoute
+}
+
+const DashboardSettingsRouteRouteChildren: DashboardSettingsRouteRouteChildren =
+  {
+    DashboardSettingsAccountRoute: DashboardSettingsAccountRoute,
+    DashboardSettingsIndexRoute: DashboardSettingsIndexRoute,
+  }
+
+const DashboardSettingsRouteRouteWithChildren =
+  DashboardSettingsRouteRoute._addFileChildren(
+    DashboardSettingsRouteRouteChildren,
+  )
+
 interface DashboardRouteRouteChildren {
   DashboardOrgRouteRoute: typeof DashboardOrgRouteRouteWithChildren
+  DashboardSettingsRouteRoute: typeof DashboardSettingsRouteRouteWithChildren
   DashboardNewRoute: typeof DashboardNewRoute
   DashboardIndexRoute: typeof DashboardIndexRoute
 }
 
 const DashboardRouteRouteChildren: DashboardRouteRouteChildren = {
   DashboardOrgRouteRoute: DashboardOrgRouteRouteWithChildren,
+  DashboardSettingsRouteRoute: DashboardSettingsRouteRouteWithChildren,
   DashboardNewRoute: DashboardNewRoute,
   DashboardIndexRoute: DashboardIndexRoute,
 }

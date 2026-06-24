@@ -6,6 +6,7 @@ import type { Id } from "./_generated/dataModel";
 import type { MutationCtx, QueryCtx } from "./_generated/server";
 import { requireMembership, requireOwner } from "./lib/auth";
 import { requireEventEditable } from "./lib/events";
+import { LIST_LIMIT } from "./lib/limits";
 import { uniqueSlug } from "./lib/slug";
 
 function uniqueEventSlug(
@@ -34,7 +35,7 @@ export const listForOrg = query({
       .query("events")
       .withIndex("by_org", (q) => q.eq("orgId", orgId))
       .order("desc")
-      .collect();
+      .take(LIST_LIMIT);
   },
 });
 

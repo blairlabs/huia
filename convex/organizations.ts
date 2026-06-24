@@ -4,6 +4,7 @@ import { internal } from "./_generated/api";
 import { internalMutation, mutation, query } from "./_generated/server";
 import { membershipRole, membershipStatus } from "./schema";
 import { getCurrentUser, requireMembership, requireOwner, requireUser } from "./lib/auth";
+import { LIST_LIMIT } from "./lib/limits";
 import { uniqueSlug } from "./lib/slug";
 import type { MutationCtx } from "./_generated/server";
 
@@ -24,7 +25,7 @@ export const listForCurrentUser = query({
     const memberships = await ctx.db
       .query("memberships")
       .withIndex("by_user", (q) => q.eq("userId", user._id))
-      .collect();
+      .take(LIST_LIMIT);
     const active = memberships.filter((m) => m.status === "active");
     const orgs = await Promise.all(
       active.map(async (m) => {

@@ -5,6 +5,7 @@ import { mutation, query } from "./_generated/server";
 import type { Id } from "./_generated/dataModel";
 import type { MutationCtx } from "./_generated/server";
 import { requireMembership } from "./lib/auth";
+import { LIST_LIMIT } from "./lib/limits";
 import { randomToken } from "./lib/tokens";
 
 const answerValue = v.union(v.string(), v.boolean(), v.null());
@@ -106,7 +107,7 @@ export const listForEvent = query({
       .query("registrations")
       .withIndex("by_event", (q) => q.eq("eventId", eventId))
       .order("desc")
-      .collect();
+      .take(LIST_LIMIT);
     return Promise.all(
       registrations.map(async (reg) => {
         const ticket = await ctx.db

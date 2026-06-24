@@ -5,6 +5,7 @@ import type { Id } from "./_generated/dataModel";
 import type { QueryCtx } from "./_generated/server";
 import { membershipRole } from "./schema";
 import { getMembership, requireMembership, requireOwner } from "./lib/auth";
+import { LIST_LIMIT } from "./lib/limits";
 
 export const listForOrg = query({
   args: { orgId: v.id("organizations") },
@@ -13,7 +14,7 @@ export const listForOrg = query({
     const memberships = await ctx.db
       .query("memberships")
       .withIndex("by_org", (q) => q.eq("orgId", orgId))
-      .collect();
+      .take(LIST_LIMIT);
     return Promise.all(
       memberships.map(async (m) => {
         const user = await ctx.db.get(m.userId);

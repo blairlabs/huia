@@ -12,6 +12,7 @@ import { Stack } from "@/components/layout";
 import { Text } from "@/components/text";
 import { EventSettingsSkeleton } from "@/components/dashboard/skeletons";
 import { DeleteEventDialog } from "@/components/dashboard/delete-event-dialog";
+import { EventPublishingCard } from "@/components/dashboard/event-publishing-card";
 import { RichTextEditor } from "@/components/rich-text-editor";
 import { CustomFieldsManager } from "@/components/dashboard/custom-fields-manager";
 import { useEvent } from "@/lib/use-event";
@@ -148,6 +149,13 @@ function EventSettings() {
           <RichTextEditor value={description} onChange={setDescription} />
         </CardContent>
       </Card>
+
+      <EventPublishingCard
+        eventId={eventId}
+        isOwner={isOwner}
+        isPublished={event.status === "published"}
+        registrationOpen={event.registrationOpen}
+      />
 
       <Card>
         <CardHeader>

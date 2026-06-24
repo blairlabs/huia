@@ -9,6 +9,7 @@ Core priorities, in order: **performance**, **reliability**, **maintainability**
 - A link styled as a button uses `<Link className={cn(buttonVariants({}))}>`, never `<Button>`.
 - Base UI uses render props, not `asChild`.
 - Reuse layout/typography primitives in `@/components/layout` and `@/components/text`.
+- When changing page layout or conditional UI, update the matching skeleton in `@/components/dashboard/skeletons` or `@/components/public/skeletons`.
 - Convex is the source of truth for roles and all authorisation; enforce every check server-side in Convex functions.
 - Schema is not in production: change it freely and reset the dev DB. No migrations or fallbacks.
 - Extract duplicated logic. Change existing code rather than bolting on workarounds.

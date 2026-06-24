@@ -53,6 +53,25 @@ export function EventSettingsSkeleton({ showDanger = false }: { showDanger?: boo
 
       <Card>
         <CardHeader>
+          <CardTitleSkeleton className="w-24" />
+        </CardHeader>
+        <CardContent>
+          <Stack gap={4}>
+            {Array.from({ length: 2 }, (_, i) => (
+              <Row key={i} className="justify-between">
+                <Stack gap={0}>
+                  <LineSkeleton className="text-sm leading-none font-medium w-32" />
+                  <LineSkeleton className="text-sm text-muted-foreground w-64" />
+                </Stack>
+                <Skeleton className="h-[18.4px] w-8 rounded-full" />
+              </Row>
+            ))}
+          </Stack>
+        </CardContent>
+      </Card>
+
+      <Card>
+        <CardHeader>
           <CardTitleSkeleton className="w-28" />
         </CardHeader>
         <CardContent>

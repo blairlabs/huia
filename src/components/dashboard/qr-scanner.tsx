@@ -11,6 +11,10 @@ export function QrScanner({ onScan }: { onScan: (value: string) => void }) {
   const [supported, setSupported] = useState(true);
   const [error, setError] = useState<string | null>(null);
   const lastRef = useRef<{ value: string; at: number } | null>(null);
+  const onScanRef = useRef(onScan);
+  useEffect(() => {
+    onScanRef.current = onScan;
+  });
 
   useEffect(() => {
     const BarcodeDetector = (window as any).BarcodeDetector;
@@ -32,8 +36,11 @@ export function QrScanner({ onScan }: { onScan: (value: string) => void }) {
         video.srcObject = stream;
         await video.play();
         tick();
-      } catch {
-        setError("Camera access was denied.");
+      } catch (err) {
+        if (err instanceof DOMException && err.name === "NotAllowedError") {
+          setError("Camera access was denied.");
+        }
+        // AbortError / other transient errors are ignored — camera may still start
       }
     }
 
@@ -51,7 +58,7 @@ export function QrScanner({ onScan }: { onScan: (value: string) => void }) {
               now - lastRef.current.at > 2500
             ) {
               lastRef.current = { value, at: now };
-              onScan(value);
+              onScanRef.current(value);
             }
           }
         } catch {
@@ -66,7 +73,7 @@ export function QrScanner({ onScan }: { onScan: (value: string) => void }) {
       cancelAnimationFrame(raf);
       stream?.getTracks().forEach((t) => t.stop());
     };
-  }, [onScan]);
+  }, []);
 
   if (!supported)
     return <Muted>QR scanning isn't supported in this browser. Use the manual lookup below.</Muted>;

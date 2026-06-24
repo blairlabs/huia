@@ -69,7 +69,7 @@ function EventSettings() {
   const isNotFound = !event || !org;
 
   if (isLoading) return <EventSettingsSkeleton showDanger={org === undefined || isOwner} />;
-  if (isNotFound) return notFound();
+  if (isNotFound) throw notFound();
 
   const currentOrg = org;
 

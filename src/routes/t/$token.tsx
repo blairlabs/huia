@@ -19,7 +19,7 @@ function Ticket() {
   const isNotFound = data === null;
 
   if (isLoading) return <Splash />;
-  if (isNotFound) return notFound();
+  if (isNotFound) throw notFound();
 
   const { registration, event, org, checkInToken, checkedInAt } = data;
   const isCancelled = registration.status === "cancelled";

@@ -19,7 +19,7 @@ function Register() {
   const isNotFound = data === null;
 
   if (isLoading) return <Splash />;
-  if (isNotFound) return notFound();
+  if (isNotFound) throw notFound();
   if (!data.event.registrationOpen)
     return (
       <p className="flex min-h-svh items-center justify-center text-sm text-muted-foreground">

@@ -32,7 +32,7 @@ function Members() {
   const isNotFound = org === null;
 
   if (isLoading) return <MembersTableSkeleton showAction={org === undefined || isOwner} />;
-  if (isNotFound) return notFound();
+  if (isNotFound) throw notFound();
 
   return (
     <Stack gap={6}>

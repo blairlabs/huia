@@ -34,7 +34,7 @@ function OrgSettings() {
   const isNotFound = org === null;
 
   if (isLoading) return <OrgSettingsSkeleton />;
-  if (isNotFound) return notFound();
+  if (isNotFound) throw notFound();
 
   const currentOrg = org;
 

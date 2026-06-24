@@ -37,7 +37,7 @@ function EventsList() {
   const isNotFound = org === null;
 
   if (isLoading) return <EventsListSkeleton showAction={org === undefined || isOwner} />;
-  if (isNotFound) return notFound();
+  if (isNotFound) throw notFound();
 
   return (
     <Stack gap={6}>

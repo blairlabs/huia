@@ -26,7 +26,7 @@ function PublicEvent() {
   const isNotFound = data === null;
 
   if (isLoading) return <Splash />;
-  if (isNotFound) return notFound();
+  if (isNotFound) throw notFound();
 
   const { event: ev, org: organisation } = data;
   const isFree = ev.ticketPriceCents <= 0;

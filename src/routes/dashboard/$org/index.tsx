@@ -18,7 +18,7 @@ function OrgHome() {
   const isStatsLoading = stats === undefined;
 
   if (isLoading) return <DashboardContentSkeleton />;
-  if (isNotFound) return notFound();
+  if (isNotFound) throw notFound();
 
   return (
     <Stack gap={6}>

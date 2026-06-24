@@ -8,7 +8,6 @@ export function StatCard({
 }: {
   label: string;
   value?: string | number;
-  /** Show a skeleton in place of the value while its data resolves. */
   loading?: boolean;
 }) {
   return (

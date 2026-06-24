@@ -4,7 +4,6 @@ import { mutation, query } from "./_generated/server";
 import type { QueryCtx } from "./_generated/server";
 import { requireMembership } from "./lib/auth";
 
-/** Public attendee ticket view by access token (for /t/:token). */
 export const getByAccessToken = query({
   args: { accessToken: v.string() },
   handler: async (ctx, { accessToken }) => {
@@ -45,7 +44,6 @@ async function organiserTicketByCheckInToken(ctx: QueryCtx, checkInToken: string
   return { ticket, registration, event, membership };
 }
 
-/** Organiser preview of a scanned ticket before confirming check-in. */
 export const lookupByCheckInToken = query({
   args: { checkInToken: v.string() },
   handler: async (ctx, { checkInToken }) => {
@@ -59,7 +57,6 @@ export const lookupByCheckInToken = query({
   },
 });
 
-/** Server-side check-in: validates the opaque token and records check-in. */
 export const checkIn = mutation({
   args: { checkInToken: v.string() },
   handler: async (ctx, { checkInToken }) => {
@@ -80,7 +77,6 @@ export const checkIn = mutation({
   },
 });
 
-/** Undo a check-in (organiser fix). */
 export const undoCheckIn = mutation({
   args: { ticketId: v.id("tickets") },
   handler: async (ctx, { ticketId }) => {

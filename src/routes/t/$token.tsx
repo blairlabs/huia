@@ -1,4 +1,4 @@
-import { createFileRoute } from "@tanstack/react-router";
+import { createFileRoute, notFound } from "@tanstack/react-router";
 import { useQuery } from "convex/react";
 import { api } from "@/convex/_generated/api";
 import { Badge } from "@/components/ui/badge";
@@ -13,12 +13,15 @@ export const Route = createFileRoute("/t/$token")({ component: Ticket });
 function Ticket() {
   const { token } = Route.useParams();
   const data = useQuery(api.tickets.getByAccessToken, { accessToken: token });
+  const isLoading = data === undefined;
+  const isNotFound = data === null;
 
-  if (data === undefined) return <CenteredMessage className="min-h-svh">Loading…</CenteredMessage>;
-  if (data === null)
-    return <CenteredMessage className="min-h-svh">This ticket could not be found.</CenteredMessage>;
+  if (isLoading) return <CenteredMessage className="min-h-svh">Loading…</CenteredMessage>;
+  if (isNotFound) return notFound();
 
   const { registration, event, org, checkInToken, checkedInAt } = data;
+  const isCancelled = registration.status === "cancelled";
+  const isCheckedIn = checkedInAt !== null;
 
   return (
     <div className="mx-auto flex min-h-svh max-w-md flex-col px-6 py-10">
@@ -33,9 +36,9 @@ function Ticket() {
               {event.location ? <Muted>{event.location}</Muted> : null}
             </Stack>
 
-            {registration.status === "cancelled" ? (
+            {isCancelled ? (
               <Badge variant="destructive">Cancelled</Badge>
-            ) : checkedInAt ? (
+            ) : isCheckedIn ? (
               <Badge>Checked in</Badge>
             ) : (
               <QrCode value={checkInToken} />
@@ -46,7 +49,7 @@ function Ticket() {
               <Muted>{registration.attendeeEmail}</Muted>
             </Stack>
 
-            {registration.status !== "cancelled" && !checkedInAt ? (
+            {!isCancelled && !isCheckedIn ? (
               <Muted>Show this QR code at the door to check in.</Muted>
             ) : null}
           </Stack>

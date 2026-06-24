@@ -2,7 +2,6 @@ import { v } from "convex/values";
 import { query } from "./_generated/server";
 import { requireMembership } from "./lib/auth";
 
-/** At-a-glance counts for a single event. */
 export const forEvent = query({
   args: { eventId: v.id("events") },
   handler: async (ctx, { eventId }) => {
@@ -31,7 +30,6 @@ export const forEvent = query({
   },
 });
 
-/** Cross-event overview for an organisation dashboard. */
 export const forOrg = query({
   args: { orgId: v.id("organizations") },
   handler: async (ctx, { orgId }) => {

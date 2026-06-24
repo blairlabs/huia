@@ -1,4 +1,3 @@
-/** Single-segment app routes that must never be used as an organisation slug. */
 export const RESERVED_SLUGS = new Set([
   "home",
   "legal",

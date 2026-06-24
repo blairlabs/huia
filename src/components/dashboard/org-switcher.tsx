@@ -18,8 +18,9 @@ export function OrgSwitcher({ currentSlug }: { currentSlug: string }) {
   const orgs = useQuery(api.organizations.listForCurrentUser);
   const navigate = useNavigate();
   const current = orgs?.find((o) => o.slug === currentSlug);
+  const isLoading = orgs === undefined;
 
-  if (orgs === undefined) return <OrgSwitcherSkeleton />;
+  if (isLoading) return <OrgSwitcherSkeleton />;
 
   return (
     <SidebarMenu>
@@ -48,8 +49,8 @@ export function OrgSwitcher({ currentSlug }: { currentSlug: string }) {
             {orgs?.map((org) => (
               <DropdownMenuItem
                 key={org._id}
-                onClick={() =>
-                  navigate({
+                onClick={async () =>
+                  await navigate({
                     to: "/dashboard/$org",
                     params: { org: org.slug },
                   })
@@ -59,7 +60,7 @@ export function OrgSwitcher({ currentSlug }: { currentSlug: string }) {
               </DropdownMenuItem>
             ))}
             <DropdownMenuSeparator />
-            <DropdownMenuItem onClick={() => navigate({ to: "/dashboard/new" })}>
+            <DropdownMenuItem onClick={async () => await navigate({ to: "/dashboard/new" })}>
               <HugeiconsIcon icon={Add01Icon} size={16} />
               Create organisation
             </DropdownMenuItem>

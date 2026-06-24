@@ -3,7 +3,6 @@ import type { ReactNode } from "react";
 import { Brand } from "@/components/brand";
 import { PageTitle, Stack } from "@/components/primitives";
 
-/** Shared shell for the simple legal/marketing prose pages. */
 export function LegalPage({ title, children }: { title: string; children: ReactNode }) {
   return (
     <div className="mx-auto max-w-2xl px-6 py-12">

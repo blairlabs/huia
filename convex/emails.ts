@@ -6,10 +6,6 @@ import { internal } from "./_generated/api";
 import { internalAction } from "./_generated/server";
 import { renderConfirmationEmail } from "./emails/confirmation";
 
-/**
- * Sends the post-registration confirmation email with a link to the
- * attendee's ticket page. Runs in the Node runtime (Resend + React Email).
- */
 export const sendConfirmation = internalAction({
   args: { accessToken: v.string() },
   handler: async (ctx, { accessToken }) => {

@@ -5,10 +5,13 @@ import { Splash } from "@/components/splash";
 
 export const Route = createFileRoute("/dashboard/")({ component: DashboardIndex });
 
-/** Forward to the user's first org, or onboarding if they have none. */
 function DashboardIndex() {
   const orgs = useQuery(api.organizations.listForCurrentUser);
-  if (orgs === undefined) return <Splash />;
-  if (orgs.length === 0) return <Navigate to="/dashboard/new" />;
+  const isLoading = orgs === undefined;
+  const isEmpty = orgs?.length === 0;
+
+  if (isLoading) return <Splash />;
+  if (isEmpty) return <Navigate to="/dashboard/new" />;
+
   return <Navigate to="/dashboard/$org" params={{ org: orgs[0]!.slug }} />;
 }

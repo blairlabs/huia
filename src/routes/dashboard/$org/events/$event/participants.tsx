@@ -29,7 +29,9 @@ function Participants() {
   const cancel = useMutation(api.registrations.cancel);
   const remove = useMutation(api.registrations.remove);
 
-  if (registrations === undefined) return <ParticipantsTableSkeleton />;
+  const isLoading = registrations === undefined;
+
+  if (isLoading) return <ParticipantsTableSkeleton />;
 
   async function run(fn: () => Promise<unknown>) {
     try {
@@ -66,42 +68,45 @@ function Participants() {
             </TableRow>
           </TableHeader>
           <TableBody>
-            {registrations.map((reg) => (
-              <TableRow key={reg._id}>
-                <TableCell className="font-medium">{reg.attendeeName}</TableCell>
-                <TableCell className="text-muted-foreground">{reg.attendeeEmail}</TableCell>
-                <TableCell>
-                  <Badge variant={reg.status === "registered" ? "secondary" : "outline"}>
-                    {reg.status}
-                  </Badge>
-                </TableCell>
-                <TableCell>
-                  {reg.ticket?.checkedInAt ? <Badge>Checked in</Badge> : <Muted>—</Muted>}
-                </TableCell>
-                <TableCell>
-                  <Row gap={1} className="justify-end">
-                    {reg.status === "registered" ? (
+            {registrations.map((reg) => {
+              const isRegistered = reg.status === "registered";
+              const isCheckedIn = Boolean(reg.ticket?.checkedInAt);
+
+              return (
+                <TableRow key={reg._id}>
+                  <TableCell className="font-medium">{reg.attendeeName}</TableCell>
+                  <TableCell className="text-muted-foreground">{reg.attendeeEmail}</TableCell>
+                  <TableCell>
+                    <Badge variant={isRegistered ? "secondary" : "outline"}>{reg.status}</Badge>
+                  </TableCell>
+                  <TableCell>
+                    {isCheckedIn ? <Badge>Checked in</Badge> : <Muted>—</Muted>}
+                  </TableCell>
+                  <TableCell>
+                    <Row gap={1} className="justify-end">
+                      {isRegistered ? (
+                        <Button
+                          variant="ghost"
+                          size="icon-sm"
+                          title="Cancel registration"
+                          onClick={() => run(() => cancel({ registrationId: reg._id }))}
+                        >
+                          <HugeiconsIcon icon={Cancel01Icon} size={16} />
+                        </Button>
+                      ) : null}
                       <Button
                         variant="ghost"
                         size="icon-sm"
-                        title="Cancel registration"
-                        onClick={() => run(() => cancel({ registrationId: reg._id }))}
+                        title="Delete registration"
+                        onClick={() => run(() => remove({ registrationId: reg._id }))}
                       >
-                        <HugeiconsIcon icon={Cancel01Icon} size={16} />
+                        <HugeiconsIcon icon={Delete02Icon} size={16} />
                       </Button>
-                    ) : null}
-                    <Button
-                      variant="ghost"
-                      size="icon-sm"
-                      title="Delete registration"
-                      onClick={() => run(() => remove({ registrationId: reg._id }))}
-                    >
-                      <HugeiconsIcon icon={Delete02Icon} size={16} />
-                    </Button>
-                  </Row>
-                </TableCell>
-              </TableRow>
-            ))}
+                    </Row>
+                  </TableCell>
+                </TableRow>
+              );
+            })}
           </TableBody>
         </Table>
       )}

@@ -11,7 +11,7 @@ export const Route = createRootRoute({
     meta: [
       { charSet: "utf-8" },
       { name: "viewport", content: "width=device-width, initial-scale=1" },
-      { title: "Eventful — run your events in one place" },
+      { title: "Eventful" },
     ],
     links: [{ rel: "stylesheet", href: appCss }],
   }),

@@ -1,7 +1,6 @@
 import { useMemo } from "react";
 import { cn } from "@/lib/utils";
 
-/** Deterministic gradient + initials avatar, generated locally (no service). */
 export function GeneratedAvatar({
   seed,
   name,

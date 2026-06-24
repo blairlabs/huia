@@ -13,12 +13,10 @@ const gapMap = {
 
 type Gap = keyof typeof gapMap;
 
-/** Vertical flex container with consistent spacing. */
 export function Stack({ gap = 4, className, ...props }: ComponentProps<"div"> & { gap?: Gap }) {
   return <div className={cn("flex flex-col", gapMap[gap], className)} {...props} />;
 }
 
-/** Horizontal flex container, vertically centred, with consistent spacing. */
 export function Row({ gap = 2, className, ...props }: ComponentProps<"div"> & { gap?: Gap }) {
   return <div className={cn("flex flex-row items-center", gapMap[gap], className)} {...props} />;
 }
@@ -35,7 +33,6 @@ export function Muted({ className, ...props }: ComponentProps<"p">) {
   return <p className={cn("text-sm text-muted-foreground", className)} {...props} />;
 }
 
-/** Centred page-level loading / empty state. */
 export function CenteredMessage({ className, ...props }: ComponentProps<"div">) {
   return (
     <div

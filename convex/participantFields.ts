@@ -87,7 +87,6 @@ export const update = mutation({
   },
 });
 
-/** Archive a field — preserves existing answers rather than destroying data. */
 export const archive = mutation({
   args: { fieldId: v.id("participantFields") },
   handler: async (ctx, { fieldId }) => {

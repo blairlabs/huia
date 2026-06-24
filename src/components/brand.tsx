@@ -2,7 +2,6 @@ import { Link } from "@tanstack/react-router";
 import { cn } from "@/lib/utils";
 import type { ComponentProps } from "react";
 
-/** The product wordmark, used in the sidebar header and marketing pages. */
 export function Brand({
   className,
   to = "/",

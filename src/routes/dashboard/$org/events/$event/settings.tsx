@@ -64,9 +64,13 @@ function EventSettings() {
     }
   }, [event]);
 
-  if (event === undefined || org === undefined)
-    return <EventSettingsSkeleton showDanger={org === undefined || isOwner} />;
-  if (!event || !org) return <CenteredMessage>Event not found.</CenteredMessage>;
+  const isLoading = event === undefined || org === undefined;
+  const isNotFound = !event || !org;
+
+  if (isLoading) return <EventSettingsSkeleton showDanger={org === undefined || isOwner} />;
+  if (isNotFound) return <CenteredMessage>Event not found.</CenteredMessage>;
+
+  const currentOrg = org;
 
   async function save() {
     setPending(true);
@@ -93,7 +97,7 @@ function EventSettings() {
     if (!confirm("Delete this event and all its registrations?")) return;
     try {
       await remove({ eventId });
-      navigate({ to: "/dashboard/$org/events", params: { org: org!.slug } });
+      await navigate({ to: "/dashboard/$org/events", params: { org: currentOrg.slug } });
     } catch (err) {
       toast.error(err instanceof Error ? err.message : "Could not delete");
     }

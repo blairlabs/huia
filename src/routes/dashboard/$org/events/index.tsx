@@ -32,10 +32,11 @@ function EventsList() {
   const { org, isOwner } = useOrg();
   const events = useQuery(api.events.listForOrg, org ? { orgId: org._id } : "skip");
   const navigate = useNavigate();
+  const isLoading = org === undefined || events === undefined;
+  const isNotFound = org === null;
 
-  if (org === undefined || events === undefined)
-    return <EventsListSkeleton showAction={org === undefined || isOwner} />;
-  if (org === null) return <CenteredMessage>Organisation not found.</CenteredMessage>;
+  if (isLoading) return <EventsListSkeleton showAction={org === undefined || isOwner} />;
+  if (isNotFound) return <CenteredMessage>Organisation not found.</CenteredMessage>;
 
   return (
     <Stack gap={6}>
@@ -52,30 +53,32 @@ function EventsList() {
         </Card>
       ) : (
         <Stack gap={2}>
-          {events.map((event) => (
-            <Card
-              key={event._id}
-              className="cursor-pointer transition-colors hover:bg-muted/50"
-              onClick={() =>
-                navigate({
-                  to: "/dashboard/$org/events/$event",
-                  params: { org: org.slug, event: event._id },
-                })
-              }
-            >
-              <CardContent className="flex items-center justify-between py-4">
-                <Stack gap={1}>
-                  <span className="font-medium">{event.name}</span>
-                  <Muted>
-                    /{org.slug}/{event.slug}
-                  </Muted>
-                </Stack>
-                <Badge variant={event.status === "published" ? "default" : "secondary"}>
-                  {event.status}
-                </Badge>
-              </CardContent>
-            </Card>
-          ))}
+          {events.map((event) => {
+            const isPublished = event.status === "published";
+
+            return (
+              <Card
+                key={event._id}
+                className="cursor-pointer transition-colors hover:bg-muted/50"
+                onClick={async () =>
+                  await navigate({
+                    to: "/dashboard/$org/events/$event",
+                    params: { org: org.slug, event: event._id },
+                  })
+                }
+              >
+                <CardContent className="flex items-center justify-between py-4">
+                  <Stack gap={1}>
+                    <span className="font-medium">{event.name}</span>
+                    <Muted>
+                      /{org.slug}/{event.slug}
+                    </Muted>
+                  </Stack>
+                  <Badge variant={isPublished ? "default" : "secondary"}>{event.status}</Badge>
+                </CardContent>
+              </Card>
+            );
+          })}
         </Stack>
       )}
     </Stack>
@@ -98,7 +101,7 @@ function CreateEventDialog({ orgId }: { orgId: Id<"organizations"> }) {
       setOpen(false);
       setName("");
       if (org)
-        navigate({
+        await navigate({
           to: "/dashboard/$org/events/$event",
           params: { org: org.slug, event: eventId },
         });

@@ -43,7 +43,7 @@ export function UserButton() {
             <DropdownMenuItem
               onClick={async () => {
                 await signOut();
-                navigate({ to: "/home" });
+                await navigate({ to: "/home" });
               }}
             >
               Sign out

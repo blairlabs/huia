@@ -1,5 +1,5 @@
 import { useState } from "react";
-import { createFileRoute, useNavigate } from "@tanstack/react-router";
+import { createFileRoute, notFound, useNavigate } from "@tanstack/react-router";
 import { useQuery, useMutation } from "convex/react";
 import { toast } from "sonner";
 import { api } from "@/convex/_generated/api";
@@ -33,13 +33,13 @@ function Register() {
   const [answers, setAnswers] = useState<Record<string, AnswerValue>>({});
   const [pending, setPending] = useState(false);
 
-  if (data === undefined) return <CenteredMessage className="min-h-svh">Loading…</CenteredMessage>;
-  if (data === null || !data.event.registrationOpen)
-    return (
-      <CenteredMessage className="min-h-svh">
-        Registration isn't available for this event.
-      </CenteredMessage>
-    );
+  const isLoading = data === undefined;
+  const isNotFound = data === null;
+
+  if (isLoading) return <CenteredMessage className="min-h-svh">Loading…</CenteredMessage>;
+  if (isNotFound) return notFound();
+  if (!data.event.registrationOpen)
+    return <CenteredMessage className="min-h-svh">Registration isn't available.</CenteredMessage>;
 
   const fields = data.fields;
 
@@ -55,7 +55,7 @@ function Register() {
         answers,
       });
       toast.success("You're registered!");
-      navigate({ to: "/t/$token", params: { token: accessToken } });
+      await navigate({ to: "/t/$token", params: { token: accessToken } });
     } catch (err) {
       toast.error(err instanceof Error ? err.message : "Registration failed");
     } finally {
@@ -136,7 +136,7 @@ function Register() {
                         </NativeSelect>
                       ) : (
                         <div className="flex items-center gap-2">
-                          <Checkbox id={id} onCheckedChange={(c) => set(c === true)} />
+                          <Checkbox id={id} onCheckedChange={(c) => set(c)} />
                           <Label htmlFor={id} className="font-normal">
                             Yes
                           </Label>

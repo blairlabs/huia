@@ -21,7 +21,6 @@ async function uniqueSlug(ctx: { db: any }, base: string, excludeId?: string): P
   }
 }
 
-/** Orgs the signed-in user actively belongs to, with their role. */
 export const listForCurrentUser = query({
   args: {},
   handler: async (ctx) => {
@@ -56,14 +55,6 @@ export const getBySlug = query({
       .unique(),
 });
 
-/**
- * Create an organisation with the current user as its first owner.
- *
- * In production, organisation + membership identity is owned by WorkOS and
- * mirrored via webhooks; here we also record a WorkOS id when the caller has
- * already created the org through the WorkOS API. When absent we self-issue a
- * local id so the platform is usable before WorkOS org provisioning is wired.
- */
 export const create = mutation({
   args: {
     name: v.string(),
@@ -86,12 +77,10 @@ export const create = mutation({
       status: "active",
       updatedAt: Date.now(),
     });
-    const org = await ctx.db.get(orgId);
-    return org;
+    return await ctx.db.get(orgId);
   },
 });
 
-/** Update org branding (owner only). */
 export const updateBranding = mutation({
   args: {
     orgId: v.id("organizations"),
@@ -109,7 +98,6 @@ export const updateBranding = mutation({
   },
 });
 
-/** Upsert an org from WorkOS (organization.created / .updated, or mirror). */
 export const upsertFromWorkos = internalMutation({
   args: { workosOrgId: v.string(), name: v.string() },
   handler: async (ctx, { workosOrgId, name }) => {
@@ -147,7 +135,6 @@ export const deleteFromWorkos = internalMutation({
   },
 });
 
-/** Upsert a membership from WorkOS, resolving WorkOS ids to Convex ids. */
 export const upsertMembershipFromWorkos = internalMutation({
   args: {
     workosMembershipId: v.string(),

@@ -15,7 +15,6 @@ function mapStatus(status: string | undefined): "pending" | "active" | "inactive
   return "pending";
 }
 
-/** Verify the WorkOS webhook signature and mirror the change into Convex. */
 export const handleWebhook = internalAction({
   args: { payload: v.string(), signature: v.string() },
   handler: async (ctx, { payload, signature }): Promise<boolean> => {

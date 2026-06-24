@@ -1,7 +1,6 @@
 import type { Doc, Id } from "../_generated/dataModel";
 import type { MutationCtx, QueryCtx } from "../_generated/server";
 
-/** The authenticated WorkOS user, mirrored into Convex, or null if signed out. */
 export async function getCurrentUser(ctx: QueryCtx | MutationCtx): Promise<Doc<"users"> | null> {
   const identity = await ctx.auth.getUserIdentity();
   if (!identity) return null;
@@ -17,7 +16,6 @@ export async function requireUser(ctx: QueryCtx | MutationCtx): Promise<Doc<"use
   return user;
 }
 
-/** The caller's active membership in an org, or null. */
 export async function getMembership(
   ctx: QueryCtx | MutationCtx,
   orgId: Id<"organizations">,
@@ -32,7 +30,6 @@ export async function getMembership(
   return membership;
 }
 
-/** Require an active membership (owner or member) in the org. */
 export async function requireMembership(
   ctx: QueryCtx | MutationCtx,
   orgId: Id<"organizations">,
@@ -42,7 +39,6 @@ export async function requireMembership(
   return membership;
 }
 
-/** Require an active `owner` membership in the org. */
 export async function requireOwner(
   ctx: QueryCtx | MutationCtx,
   orgId: Id<"organizations">,

@@ -29,14 +29,18 @@ function OrgSettings() {
     }
   }, [org]);
 
-  if (org === undefined) return <OrgSettingsSkeleton />;
-  if (org === null) return <CenteredMessage>Organisation not found.</CenteredMessage>;
+  const isLoading = org === undefined;
+  const isNotFound = org === null;
+
+  if (isLoading) return <OrgSettingsSkeleton />;
+  if (isNotFound) return <CenteredMessage>Organisation not found.</CenteredMessage>;
+
+  const currentOrg = org;
 
   async function save() {
-    if (!org) return;
     setPending(true);
     try {
-      await update({ orgId: org._id, name: name.trim(), accentColor: accent });
+      await update({ orgId: currentOrg._id, name: name.trim(), accentColor: accent });
       toast.success("Settings saved");
     } catch (err) {
       toast.error(err instanceof Error ? err.message : "Could not save");

@@ -1,12 +1,6 @@
 import { defineSchema, defineTable } from "convex/server";
 import { v } from "convex/values";
 
-/**
- * Source-of-truth notes:
- * - WorkOS owns identity + membership; we mirror users/orgs/memberships here.
- * - Convex owns the `owner` / `member` role and all authorisation decisions.
- */
-
 export const membershipRole = v.union(v.literal("owner"), v.literal("member"));
 export const membershipStatus = v.union(
   v.literal("pending"),
@@ -62,13 +56,11 @@ export default defineSchema({
     name: v.string(),
     status: eventStatus,
     registrationOpen: v.boolean(),
-    /** Tiptap JSON document for the public rich-text description. */
     description: v.optional(v.any()),
     location: v.optional(v.string()),
     startDate: v.optional(v.number()),
     endDate: v.optional(v.number()),
     contactEmail: v.optional(v.string()),
-    /** Fixed ticket price in cents; <= 0 means free (MVP is free only). */
     ticketPriceCents: v.number(),
     bannerStorageId: v.optional(v.id("_storage")),
     publishedAt: v.optional(v.number()),
@@ -94,7 +86,6 @@ export default defineSchema({
     attendeeName: v.string(),
     attendeeEmail: v.string(),
     status: registrationStatus,
-    /** Snapshotted answers keyed by participantField id. */
     fieldValues: v.record(
       v.string(),
       v.object({
@@ -111,9 +102,7 @@ export default defineSchema({
   tickets: defineTable({
     registrationId: v.id("registrations"),
     eventId: v.id("events"),
-    /** Public, shareable token for /t/:token. */
     accessToken: v.string(),
-    /** Opaque token resolved server-side at check-in (room for rolling later). */
     checkInToken: v.string(),
     checkedInAt: v.optional(v.number()),
     checkedInBy: v.optional(v.id("memberships")),

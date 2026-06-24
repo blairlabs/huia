@@ -2,10 +2,6 @@ import { Avatar, AvatarFallback, AvatarImage } from "@/components/ui/avatar";
 import { GeneratedAvatar } from "@/components/generated-avatar";
 import { cn } from "@/lib/utils";
 
-/**
- * Avatar for a user or org: shows their image when available, otherwise a
- * locally generated gradient + initials fallback.
- */
 export function EntityAvatar({
   seed,
   name,

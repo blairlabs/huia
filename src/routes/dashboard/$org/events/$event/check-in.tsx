@@ -24,7 +24,6 @@ function CheckIn() {
 
   const handleScan = useCallback(
     async (value: string) => {
-      // The QR encodes the opaque check-in token, or a URL ending in it.
       const token = value.trim().split("/").pop() ?? value.trim();
       try {
         const res = await checkIn({ checkInToken: token });
@@ -46,7 +45,9 @@ function CheckIn() {
     );
   }, [registrations, search]);
 
-  if (registrations === undefined) return <CheckInSkeleton />;
+  const isLoading = registrations === undefined;
+
+  if (isLoading) return <CheckInSkeleton />;
 
   return (
     <Stack gap={6}>
@@ -74,24 +75,28 @@ function CheckIn() {
                 onChange={(e) => setSearch(e.target.value)}
               />
               <Stack gap={2} className="max-h-96 overflow-auto">
-                {filtered.map((reg) => (
-                  <Row key={reg._id} className="justify-between rounded-md border p-2">
-                    <Stack gap={0}>
-                      <span className="text-sm font-medium">{reg.attendeeName}</span>
-                      <span className="text-xs text-muted-foreground">{reg.attendeeEmail}</span>
-                    </Stack>
-                    {reg.ticket?.checkedInAt ? (
-                      <Badge>Checked in</Badge>
-                    ) : (
-                      <Button
-                        size="sm"
-                        onClick={() => reg.ticket && handleScan(reg.ticket.checkInToken)}
-                      >
-                        Check in
-                      </Button>
-                    )}
-                  </Row>
-                ))}
+                {filtered.map((reg) => {
+                  const isCheckedIn = Boolean(reg.ticket?.checkedInAt);
+
+                  return (
+                    <Row key={reg._id} className="justify-between rounded-md border p-2">
+                      <Stack gap={0}>
+                        <span className="text-sm font-medium">{reg.attendeeName}</span>
+                        <span className="text-xs text-muted-foreground">{reg.attendeeEmail}</span>
+                      </Stack>
+                      {isCheckedIn ? (
+                        <Badge>Checked in</Badge>
+                      ) : (
+                        <Button
+                          size="sm"
+                          onClick={() => reg.ticket && handleScan(reg.ticket.checkInToken)}
+                        >
+                          Check in
+                        </Button>
+                      )}
+                    </Row>
+                  );
+                })}
                 {filtered.length === 0 ? <Muted>No matches.</Muted> : null}
               </Stack>
             </Stack>

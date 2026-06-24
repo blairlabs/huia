@@ -6,9 +6,9 @@ import { cn } from "@/lib/utils";
 export function NotFound() {
   return (
     <CenteredMessage className="min-h-svh">
-      <PageTitle>404</PageTitle>
+      <PageTitle className="text-foreground">404</PageTitle>
       <p>The page you're looking for could not be found.</p>
-      <Link to="/" className={cn(buttonVariants({ variant: "outline" }), "mt-2")}>
+      <Link to="/" className={cn(buttonVariants(), "mt-2")}>
         Back to home
       </Link>
     </CenteredMessage>

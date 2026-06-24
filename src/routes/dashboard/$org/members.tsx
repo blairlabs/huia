@@ -27,10 +27,11 @@ function Members() {
   const { org, isOwner } = useOrg();
   const members = useQuery(api.memberships.listForOrg, org ? { orgId: org._id } : "skip");
   const changeRole = useMutation(api.memberships.changeRole);
+  const isLoading = org === undefined || members === undefined;
+  const isNotFound = org === null;
 
-  if (org === undefined || members === undefined)
-    return <MembersTableSkeleton showAction={org === undefined || isOwner} />;
-  if (org === null) return <CenteredMessage>Organisation not found.</CenteredMessage>;
+  if (isLoading) return <MembersTableSkeleton showAction={org === undefined || isOwner} />;
+  if (isNotFound) return <CenteredMessage>Organisation not found.</CenteredMessage>;
 
   return (
     <Stack gap={6}>
@@ -60,6 +61,8 @@ function Members() {
               [m.user?.firstName, m.user?.lastName].filter(Boolean).join(" ") ||
               m.user?.email ||
               "Unknown";
+            const isActive = m.status === "active";
+
             return (
               <TableRow key={m._id}>
                 <TableCell>
@@ -77,9 +80,7 @@ function Members() {
                   </Row>
                 </TableCell>
                 <TableCell>
-                  <Badge variant={m.status === "active" ? "secondary" : "outline"}>
-                    {m.status}
-                  </Badge>
+                  <Badge variant={isActive ? "secondary" : "outline"}>{m.status}</Badge>
                 </TableCell>
                 <TableCell>
                   {isOwner ? (

@@ -23,7 +23,7 @@ function NewOrg() {
     setPending(true);
     try {
       const org = await create({ name: name.trim() });
-      if (org) navigate({ to: "/dashboard/$org", params: { org: org.slug } });
+      if (org) await navigate({ to: "/dashboard/$org", params: { org: org.slug } });
     } catch (err) {
       toast.error(err instanceof Error ? err.message : "Could not create org");
     } finally {

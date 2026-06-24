@@ -23,11 +23,15 @@ function EventOverview() {
   const stats = useQuery(api.analytics.forEvent, { eventId });
   const setPublished = useMutation(api.events.setPublished);
   const update = useMutation(api.events.update);
+  const isLoading = event === undefined || org === undefined;
+  const isNotFound = !event || !org;
 
-  if (event === undefined || org === undefined) return <EventOverviewSkeleton />;
-  if (!event || !org) return <CenteredMessage>Event not found.</CenteredMessage>;
+  if (isLoading) return <EventOverviewSkeleton />;
+  if (isNotFound) return <CenteredMessage>Event not found.</CenteredMessage>;
 
   const publicUrl = `${env.VITE_APP_URL}/${org.slug}/${event.slug}`;
+  const isPublished = event.status === "published";
+  const isStatsLoading = stats === undefined;
 
   async function togglePublished(next: boolean) {
     try {
@@ -51,11 +55,11 @@ function EventOverview() {
       <Row className="justify-between">
         <Stack gap={1}>
           <PageTitle>{event.name}</PageTitle>
-          <Badge variant={event.status === "published" ? "default" : "secondary"} className="w-fit">
+          <Badge variant={isPublished ? "default" : "secondary"} className="w-fit">
             {event.status}
           </Badge>
         </Stack>
-        {event.status === "published" ? (
+        {isPublished ? (
           <a
             href={publicUrl}
             target="_blank"
@@ -68,12 +72,12 @@ function EventOverview() {
       </Row>
 
       <div className="grid gap-4 sm:grid-cols-3">
-        <StatCard label="Registrations" value={stats?.registrations} loading={!stats} />
-        <StatCard label="Checked in" value={stats?.checkedIn} loading={!stats} />
+        <StatCard label="Registrations" value={stats?.registrations} loading={isStatsLoading} />
+        <StatCard label="Checked in" value={stats?.checkedIn} loading={isStatsLoading} />
         <StatCard
           label="Attendance"
           value={stats ? `${Math.round(stats.attendanceRate * 100)}%` : undefined}
-          loading={!stats}
+          loading={isStatsLoading}
         />
       </div>
 
@@ -88,11 +92,7 @@ function EventOverview() {
                 <Label>Published</Label>
                 <Muted>Make this event visible at its public URL.</Muted>
               </Stack>
-              <Switch
-                checked={event.status === "published"}
-                onCheckedChange={togglePublished}
-                disabled={!isOwner}
-              />
+              <Switch checked={isPublished} onCheckedChange={togglePublished} disabled={!isOwner} />
             </Row>
             <Row className="justify-between">
               <Stack gap={0}>

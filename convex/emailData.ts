@@ -1,7 +1,6 @@
 import { v } from "convex/values";
 import { internalQuery } from "./_generated/server";
 
-/** Data the confirmation email needs, looked up by ticket access token. */
 export const confirmationData = internalQuery({
   args: { accessToken: v.string() },
   handler: async (ctx, { accessToken }) => {

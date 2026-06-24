@@ -6,11 +6,6 @@ import { api } from "@/convex/_generated/api";
 import { convex } from "./convex";
 import { env } from "./env";
 
-/**
- * Bridges WorkOS AuthKit's browser session into Convex's auth interface so
- * every Convex query/mutation carries the access token. Convex re-checks the
- * token server-side; client guards are convenience only.
- */
 function useConvexAuthFromWorkos() {
   const { user, isLoading, getAccessToken } = useWorkosAuth();
 
@@ -35,7 +30,6 @@ function useConvexAuthFromWorkos() {
   );
 }
 
-/** Mirrors the authenticated identity into Convex once signed in. */
 function EnsureUser({ children }: { children: ReactNode }) {
   const { isAuthenticated } = useConvexAuth();
   const { user } = useWorkosAuth();

@@ -7,5 +7,6 @@ export const Route = createFileRoute("/")({ component: Index });
 function Index() {
   const { isLoading, user } = useAuth();
   if (isLoading) return <Splash />;
-  return <Navigate to={user ? "/dashboard" : "/home"} />;
+  const to = user ? "/dashboard" : "/home";
+  return <Navigate to={to} />;
 }

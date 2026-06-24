@@ -1,4 +1,4 @@
-import { Link, createFileRoute } from "@tanstack/react-router";
+import { Link, createFileRoute, notFound } from "@tanstack/react-router";
 import { useQuery } from "convex/react";
 import { HugeiconsIcon } from "@hugeicons/react";
 import { Calendar03Icon, Location01Icon, Mail01Icon } from "@hugeicons/core-free-icons";
@@ -20,12 +20,14 @@ function PublicEvent() {
     eventSlug: event,
   });
 
-  if (data === undefined) return <CenteredMessage className="min-h-svh">Loading…</CenteredMessage>;
-  if (data === null)
-    return <CenteredMessage className="min-h-svh">This event isn't available.</CenteredMessage>;
+  const isLoading = data === undefined;
+  const isNotFound = data === null;
+
+  if (isLoading) return <CenteredMessage className="min-h-svh">Loading…</CenteredMessage>;
+  if (isNotFound) return notFound();
 
   const { event: ev, org: organisation } = data;
-  const free = ev.ticketPriceCents <= 0;
+  const isFree = ev.ticketPriceCents <= 0;
 
   return (
     <div className="min-h-svh">
@@ -57,7 +59,7 @@ function PublicEvent() {
                 params={{ org, event }}
                 className={cn(buttonVariants({ size: "lg" }))}
               >
-                {free ? "Register for free" : "Register"}
+                {isFree ? "Register for free" : "Register"}
               </Link>
             ) : (
               <Muted>Registration is currently closed.</Muted>

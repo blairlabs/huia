@@ -1,7 +1,6 @@
 import { useEffect, useState } from "react";
 import QRCode from "qrcode";
 
-/** Renders a value as a QR code image, generated locally. */
 export function QrCode({ value, size = 220 }: { value: string; size?: number }) {
   const [dataUrl, setDataUrl] = useState<string | null>(null);
 

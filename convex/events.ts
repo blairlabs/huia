@@ -50,7 +50,6 @@ export const getById = query({
   },
 });
 
-/** Public event by org + event slug; only returns published events. */
 export const getPublic = query({
   args: { orgSlug: v.string(), eventSlug: v.string() },
   handler: async (ctx, { orgSlug, eventSlug }) => {

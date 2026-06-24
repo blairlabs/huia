@@ -1,5 +1,5 @@
 import { EditorContent, useEditor } from "@tiptap/react";
-import StarterKit from "@tiptap/starter-kit";
+import { StarterKit } from "@tiptap/starter-kit";
 import { HugeiconsIcon } from "@hugeicons/react";
 import {
   TextBoldIcon,
@@ -11,7 +11,6 @@ import type { JSONContent } from "@tiptap/react";
 
 const proseClass = "prose prose-sm prose-zinc max-w-none focus:outline-none min-h-40";
 
-/** Tiptap editor for authoring event descriptions as rich prose. */
 export function RichTextEditor({
   value,
   onChange,

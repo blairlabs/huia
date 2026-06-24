@@ -2,20 +2,12 @@ import { v } from "convex/values";
 import { internalMutation, mutation, query } from "./_generated/server";
 import { getCurrentUser } from "./lib/auth";
 
-/** The signed-in user mirrored from WorkOS, or null. */
 export const current = query({
   args: {},
   handler: async (ctx) => getCurrentUser(ctx),
 });
 
-/**
- * Mirror the authenticated identity into Convex. Webhooks keep this in sync in
- * production; calling this on app load makes the platform usable immediately
- * after first sign-in (and in environments without webhook delivery).
- */
 export const ensureCurrent = mutation({
-  // Profile is passed from the AuthKit `user` object, since access tokens may
-  // not carry email/name claims. Token claims are used as a fallback.
   args: {
     email: v.optional(v.string()),
     firstName: v.optional(v.string()),
@@ -46,7 +38,6 @@ export const ensureCurrent = mutation({
   },
 });
 
-/** Upsert a user from a WorkOS webhook (user.created / user.updated). */
 export const upsertFromWorkos = internalMutation({
   args: {
     workosUserId: v.string(),
@@ -69,7 +60,6 @@ export const upsertFromWorkos = internalMutation({
   },
 });
 
-/** Remove a user mirror on WorkOS user.deleted. */
 export const deleteFromWorkos = internalMutation({
   args: { workosUserId: v.string() },
   handler: async (ctx, args) => {

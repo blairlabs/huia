@@ -4,7 +4,6 @@ import { mutation, query } from "./_generated/server";
 import { membershipRole } from "./schema";
 import { getMembership, requireMembership, requireOwner } from "./lib/auth";
 
-/** Members of an org with their user details (any active member may view). */
 export const listForOrg = query({
   args: { orgId: v.id("organizations") },
   handler: async (ctx, { orgId }) => {
@@ -22,7 +21,6 @@ export const listForOrg = query({
   },
 });
 
-/** The caller's role in an org, or null if not a member. */
 export const myRole = query({
   args: { orgId: v.id("organizations") },
   handler: async (ctx, { orgId }) => {
@@ -31,7 +29,6 @@ export const myRole = query({
   },
 });
 
-/** Change a member's role (owner only); keep at least one owner. */
 export const changeRole = mutation({
   args: { membershipId: v.id("memberships"), role: membershipRole },
   handler: async (ctx, { membershipId, role }) => {

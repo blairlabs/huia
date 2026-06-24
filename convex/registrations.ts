@@ -8,7 +8,6 @@ import { randomToken } from "./lib/tokens";
 
 const answerValue = v.union(v.string(), v.boolean(), v.null());
 
-/** Public, anonymous registration for a free, published, open event. */
 export const register = mutation({
   args: {
     orgSlug: v.string(),
@@ -91,7 +90,6 @@ export const register = mutation({
   },
 });
 
-/** Registrations for an event with ticket + check-in state (members only). */
 export const listForEvent = query({
   args: { eventId: v.id("events") },
   handler: async (ctx, { eventId }) => {
@@ -129,7 +127,6 @@ export const getForOrganiser = query({
   },
 });
 
-/** Organiser-managed cancellation (keeps the record) or hard delete. */
 export const cancel = mutation({
   args: { registrationId: v.id("registrations") },
   handler: async (ctx, { registrationId }) => {

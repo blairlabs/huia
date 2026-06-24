@@ -4,10 +4,6 @@ import { internal } from "./_generated/api";
 
 const http = httpRouter();
 
-/**
- * WorkOS webhook receiver. Signature verification + dispatch happen in a Node
- * action because the WorkOS SDK relies on the Node crypto runtime.
- */
 http.route({
   path: "/webhooks/workos",
   method: "POST",

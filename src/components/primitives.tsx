@@ -25,10 +25,6 @@ export function PageTitle({ className, ...props }: ComponentProps<"h1">) {
   return <h1 className={cn("text-2xl font-semibold tracking-tight", className)} {...props} />;
 }
 
-export function SectionTitle({ className, ...props }: ComponentProps<"h2">) {
-  return <h2 className={cn("text-lg font-semibold tracking-tight", className)} {...props} />;
-}
-
 export function Muted({ className, ...props }: ComponentProps<"p">) {
   return <p className={cn("text-sm text-muted-foreground", className)} {...props} />;
 }

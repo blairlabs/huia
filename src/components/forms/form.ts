@@ -9,7 +9,7 @@ import {
   TextField,
 } from "@/components/forms/form-fields";
 
-export const { useAppForm, withForm } = createFormHook({
+export const { useAppForm } = createFormHook({
   fieldContext,
   formContext,
   fieldComponents: {

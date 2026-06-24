@@ -3,14 +3,8 @@ const dateTimeFormat = new Intl.DateTimeFormat("en-NZ", {
   timeStyle: "short",
 });
 
-const dateFormat = new Intl.DateTimeFormat("en-NZ", { dateStyle: "medium" });
-
-export function formatDateTime(ts?: number): string {
+function formatDateTime(ts?: number): string {
   return ts ? dateTimeFormat.format(new Date(ts)) : "";
-}
-
-export function formatDate(ts?: number): string {
-  return ts ? dateFormat.format(new Date(ts)) : "";
 }
 
 export function formatEventDates(start?: number, end?: number): string {

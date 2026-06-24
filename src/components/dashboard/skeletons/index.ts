@@ -6,6 +6,4 @@ export { EventsListSkeleton } from "./events-list-skeleton";
 export { MembersTableSkeleton } from "./members-table-skeleton";
 export { OrgSettingsSkeleton } from "./org-settings-skeleton";
 export { OrgSwitcherSkeleton } from "./org-switcher-skeleton";
-export { PageSkeleton } from "./page-skeleton";
 export { ParticipantsTableSkeleton } from "./participants-table-skeleton";
-export { StatCardSkeleton, StatGridSkeleton } from "./shared";

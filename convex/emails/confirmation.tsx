@@ -11,14 +11,14 @@ import {
 } from "@react-email/components";
 import { render } from "@react-email/components";
 
-export interface ConfirmationEmailProps {
+interface ConfirmationEmailProps {
   attendeeName: string;
   eventName: string;
   orgName: string;
   ticketUrl: string;
 }
 
-export function ConfirmationEmail({
+function ConfirmationEmail({
   attendeeName,
   eventName,
   orgName,

@@ -1,0 +1,14 @@
+{
+  "$schema": "https://raw.githubusercontent.com/fallow-rs/fallow/main/schema.json",
+  "ignorePatterns": ["convex/_generated/**", "src/routeTree.gen.ts"],
+  "ignoreExportsUsedInFile": true,
+  "rules": {
+    "unused-files": "error",
+    "unused-exports": "error",
+    "unused-dependencies": "error",
+    "unlisted-dependencies": "error",
+    "circular-dependencies": "error",
+    "unresolved-imports": "off"
+  },
+  "entry": ["src/components/ui/*.tsx"]
+}

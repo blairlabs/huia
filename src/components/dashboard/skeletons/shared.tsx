@@ -15,7 +15,7 @@ export function FormFieldSkeleton({ className = "w-full" }: { className?: string
   );
 }
 
-export function StatCardSkeleton() {
+function StatCardSkeleton() {
   return (
     <Card>
       <CardHeader>

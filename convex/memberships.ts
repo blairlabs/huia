@@ -1,6 +1,8 @@
 import { v } from "convex/values";
 import { ConvexError } from "convex/values";
 import { mutation, query } from "./_generated/server";
+import type { Id } from "./_generated/dataModel";
+import type { QueryCtx } from "./_generated/server";
 import { membershipRole } from "./schema";
 import { getMembership, requireMembership, requireOwner } from "./lib/auth";
 
@@ -44,10 +46,10 @@ export const changeRole = mutation({
   },
 });
 
-async function countActiveOwners(ctx: { db: any }, orgId: string): Promise<number> {
+async function countActiveOwners(ctx: QueryCtx, orgId: Id<"organizations">): Promise<number> {
   const memberships = await ctx.db
     .query("memberships")
-    .withIndex("by_org", (q: any) => q.eq("orgId", orgId))
+    .withIndex("by_org", (q) => q.eq("orgId", orgId))
     .collect();
-  return memberships.filter((m: any) => m.role === "owner" && m.status === "active").length;
+  return memberships.filter((m) => m.role === "owner" && m.status === "active").length;
 }

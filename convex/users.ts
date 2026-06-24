@@ -68,6 +68,14 @@ export const deleteFromWorkos = internalMutation({
       .query("users")
       .withIndex("by_workos_id", (q) => q.eq("workosUserId", args.workosUserId))
       .unique();
-    if (existing) await ctx.db.delete(existing._id);
+    if (!existing) return;
+    // Remove the user's memberships so they are not left dangling (later reads
+    // resolve membership.userId to a deleted user).
+    const memberships = await ctx.db
+      .query("memberships")
+      .withIndex("by_user", (q) => q.eq("userId", existing._id))
+      .collect();
+    for (const m of memberships) await ctx.db.delete(m._id);
+    await ctx.db.delete(existing._id);
   },
 });

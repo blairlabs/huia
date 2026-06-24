@@ -1,5 +1,7 @@
 import * as React from "react";
 
+import { useFieldContext, useFormContext } from "@/components/forms/form-context";
+import { Button } from "@/components/ui/button";
 import { Checkbox } from "@/components/ui/checkbox";
 import { Field, FieldDescription, FieldError, FieldLabel } from "@/components/ui/field";
 import { Input } from "@/components/ui/input";
@@ -8,42 +10,27 @@ import { Textarea } from "@/components/ui/textarea";
 
 type FieldValue = string | boolean | null;
 
-type FormFieldLike<TValue extends FieldValue> = {
-  name: string;
-  state: {
-    value: TValue;
-    meta: {
-      isTouched: boolean;
-      isValid: boolean;
-      errors: unknown[];
-    };
-  };
-  handleBlur: () => void;
-  handleChange: (value: TValue) => void;
-};
-
-type BaseFieldProps<TValue extends FieldValue> = {
-  field: FormFieldLike<TValue>;
+type BaseFieldProps = {
   label: React.ReactNode;
   description?: React.ReactNode;
   required?: boolean;
+  id?: string;
 };
 
-type TextFormFieldProps<TValue extends FieldValue> = BaseFieldProps<TValue> &
+function useFieldState<TValue extends FieldValue>() {
+  const field = useFieldContext<TValue>();
+  const isInvalid = field.state.meta.isTouched && !field.state.meta.isValid;
+  return { field, isInvalid };
+}
+
+type TextFieldProps = BaseFieldProps &
   Omit<
     React.ComponentProps<typeof Input>,
     "name" | "value" | "onBlur" | "onChange" | "aria-invalid"
   >;
 
-function TextFormField<TValue extends FieldValue>({
-  field,
-  label,
-  description,
-  required,
-  id,
-  ...props
-}: TextFormFieldProps<TValue>) {
-  const isInvalid = field.state.meta.isTouched && !field.state.meta.isValid;
+function TextField({ label, description, required, id, ...props }: TextFieldProps) {
+  const { field, isInvalid } = useFieldState<string>();
   const fieldId = id ?? field.name;
 
   return (
@@ -55,9 +42,9 @@ function TextFormField<TValue extends FieldValue>({
       <Input
         id={fieldId}
         name={field.name}
-        value={typeof field.state.value === "string" ? field.state.value : ""}
+        value={field.state.value ?? ""}
         onBlur={field.handleBlur}
-        onChange={(e) => field.handleChange(e.target.value as TValue)}
+        onChange={(e) => field.handleChange(e.target.value)}
         aria-invalid={isInvalid}
         {...props}
       />
@@ -67,21 +54,14 @@ function TextFormField<TValue extends FieldValue>({
   );
 }
 
-type TextareaFormFieldProps<TValue extends FieldValue> = BaseFieldProps<TValue> &
+type TextareaFieldProps = BaseFieldProps &
   Omit<
     React.ComponentProps<typeof Textarea>,
     "name" | "value" | "onBlur" | "onChange" | "aria-invalid"
   >;
 
-function TextareaFormField<TValue extends FieldValue>({
-  field,
-  label,
-  description,
-  required,
-  id,
-  ...props
-}: TextareaFormFieldProps<TValue>) {
-  const isInvalid = field.state.meta.isTouched && !field.state.meta.isValid;
+function TextareaField({ label, description, required, id, ...props }: TextareaFieldProps) {
+  const { field, isInvalid } = useFieldState<string>();
   const fieldId = id ?? field.name;
 
   return (
@@ -93,9 +73,9 @@ function TextareaFormField<TValue extends FieldValue>({
       <Textarea
         id={fieldId}
         name={field.name}
-        value={typeof field.state.value === "string" ? field.state.value : ""}
+        value={field.state.value ?? ""}
         onBlur={field.handleBlur}
-        onChange={(e) => field.handleChange(e.target.value as TValue)}
+        onChange={(e) => field.handleChange(e.target.value)}
         aria-invalid={isInvalid}
         {...props}
       />
@@ -105,7 +85,7 @@ function TextareaFormField<TValue extends FieldValue>({
   );
 }
 
-type NativeSelectFormFieldProps<TValue extends FieldValue> = BaseFieldProps<TValue> &
+type NativeSelectFieldProps = BaseFieldProps &
   Omit<
     React.ComponentProps<typeof NativeSelect>,
     "name" | "value" | "onBlur" | "onChange" | "aria-invalid"
@@ -114,8 +94,7 @@ type NativeSelectFormFieldProps<TValue extends FieldValue> = BaseFieldProps<TVal
     options: Array<{ label: React.ReactNode; value: string }>;
   };
 
-function NativeSelectFormField<TValue extends FieldValue>({
-  field,
+function NativeSelectField({
   label,
   description,
   required,
@@ -123,8 +102,8 @@ function NativeSelectFormField<TValue extends FieldValue>({
   placeholder = "Select…",
   options,
   ...props
-}: NativeSelectFormFieldProps<TValue>) {
-  const isInvalid = field.state.meta.isTouched && !field.state.meta.isValid;
+}: NativeSelectFieldProps) {
+  const { field, isInvalid } = useFieldState<string>();
   const fieldId = id ?? field.name;
 
   return (
@@ -136,9 +115,9 @@ function NativeSelectFormField<TValue extends FieldValue>({
       <NativeSelect
         id={fieldId}
         name={field.name}
-        value={typeof field.state.value === "string" ? field.state.value : ""}
+        value={field.state.value ?? ""}
         onBlur={field.handleBlur}
-        onChange={(e) => field.handleChange(e.target.value as TValue)}
+        onChange={(e) => field.handleChange(e.target.value)}
         aria-invalid={isInvalid}
         {...props}
       >
@@ -157,21 +136,14 @@ function NativeSelectFormField<TValue extends FieldValue>({
   );
 }
 
-type CheckboxFormFieldProps<TValue extends FieldValue> = BaseFieldProps<TValue> &
+type CheckboxFieldProps = BaseFieldProps &
   Omit<
     React.ComponentProps<typeof Checkbox>,
     "name" | "checked" | "onBlur" | "onCheckedChange" | "aria-invalid"
   >;
 
-function CheckboxFormField<TValue extends FieldValue>({
-  field,
-  label,
-  description,
-  required,
-  id,
-  ...props
-}: CheckboxFormFieldProps<TValue>) {
-  const isInvalid = field.state.meta.isTouched && !field.state.meta.isValid;
+function CheckboxField({ label, description, required, id, ...props }: CheckboxFieldProps) {
+  const { field, isInvalid } = useFieldState<boolean>();
   const fieldId = id ?? field.name;
 
   return (
@@ -182,7 +154,7 @@ function CheckboxFormField<TValue extends FieldValue>({
           name={field.name}
           checked={Boolean(field.state.value)}
           onBlur={field.handleBlur}
-          onCheckedChange={(checked) => field.handleChange(Boolean(checked) as TValue)}
+          onCheckedChange={(checked) => field.handleChange(Boolean(checked))}
           aria-invalid={isInvalid}
           {...props}
         />
@@ -197,4 +169,38 @@ function CheckboxFormField<TValue extends FieldValue>({
   );
 }
 
-export { CheckboxFormField, NativeSelectFormField, TextareaFormField, TextFormField };
+type SubmitButtonProps = Omit<React.ComponentProps<typeof Button>, "type" | "disabled"> & {
+  /** Label shown while the form is submitting. */
+  pendingLabel?: React.ReactNode;
+  /** Also disable the button until these field paths are non-empty strings. */
+  requireNonEmpty?: string[];
+};
+
+function SubmitButton({ children, pendingLabel, requireNonEmpty, ...props }: SubmitButtonProps) {
+  const form = useFormContext();
+
+  return (
+    <form.Subscribe
+      selector={(state) => ({
+        canSubmit: state.canSubmit,
+        isSubmitting: state.isSubmitting,
+        values: state.values as Record<string, unknown>,
+      })}
+    >
+      {({ canSubmit, isSubmitting, values }) => {
+        const missing = (requireNonEmpty ?? []).some((path) => {
+          const value = values[path];
+          return typeof value !== "string" || value.trim() === "";
+        });
+
+        return (
+          <Button type="submit" disabled={isSubmitting || !canSubmit || missing} {...props}>
+            {isSubmitting && pendingLabel ? pendingLabel : children}
+          </Button>
+        );
+      }}
+    </form.Subscribe>
+  );
+}
+
+export { CheckboxField, NativeSelectField, SubmitButton, TextareaField, TextField };

@@ -1,18 +1,11 @@
-import { useForm } from "@tanstack/react-form";
 import { useNavigate } from "@tanstack/react-router";
 import { useMutation } from "convex/react";
 import type { FunctionArgs, FunctionReturnType } from "convex/server";
 import { toast } from "sonner";
 import { z } from "zod";
 import { Brand } from "@/components/brand";
-import {
-  CheckboxFormField,
-  NativeSelectFormField,
-  TextareaFormField,
-  TextFormField,
-} from "@/components/forms/tanstack-fields";
+import { useAppForm } from "@/components/forms/form";
 import { Muted, PageTitle, Stack } from "@/components/primitives";
-import { Button } from "@/components/ui/button";
 import { Card, CardContent } from "@/components/ui/card";
 import { api } from "@/convex/_generated/api";
 
@@ -86,7 +79,7 @@ export function RegistrationForm({
     return answers;
   }, {});
 
-  const form = useForm({
+  const form = useAppForm({
     defaultValues: {
       attendeeName: "",
       attendeeEmail: "",
@@ -129,37 +122,34 @@ export function RegistrationForm({
               }}
             >
               <Stack gap={4}>
-                <form.Field name="attendeeName">
-                  {(field) => <TextFormField field={field} label="Full name" required />}
-                </form.Field>
-                <form.Field name="attendeeEmail">
-                  {(field) => <TextFormField field={field} label="Email" type="email" required />}
-                </form.Field>
+                <form.AppField name="attendeeName">
+                  {(field) => <field.TextField label="Full name" required />}
+                </form.AppField>
+                <form.AppField name="attendeeEmail">
+                  {(field) => <field.TextField label="Email" type="email" required />}
+                </form.AppField>
 
                 {fields.map((customField) => {
                   const fieldName = `answers.${customField._id}` as `answers.${string}`;
                   const id = `field-${customField._id}`;
 
                   return (
-                    <form.Field key={customField._id} name={fieldName}>
+                    <form.AppField key={customField._id} name={fieldName}>
                       {(field) =>
                         customField.type === "text" ? (
-                          <TextFormField
-                            field={field}
+                          <field.TextField
                             id={id}
                             label={customField.label}
                             required={customField.required}
                           />
                         ) : customField.type === "textarea" ? (
-                          <TextareaFormField
-                            field={field}
+                          <field.TextareaField
                             id={id}
                             label={customField.label}
                             required={customField.required}
                           />
                         ) : customField.type === "select" ? (
-                          <NativeSelectFormField
-                            field={field}
+                          <field.NativeSelectField
                             id={id}
                             label={customField.label}
                             required={customField.required}
@@ -169,30 +159,22 @@ export function RegistrationForm({
                             }))}
                           />
                         ) : (
-                          <CheckboxFormField
-                            field={field}
+                          <field.CheckboxField
                             id={id}
                             label={customField.label}
                             required={customField.required}
                           />
                         )
                       }
-                    </form.Field>
+                    </form.AppField>
                   );
                 })}
 
-                <form.Subscribe
-                  selector={(state) => ({
-                    canSubmit: state.canSubmit,
-                    isSubmitting: state.isSubmitting,
-                  })}
-                >
-                  {({ canSubmit, isSubmitting }) => (
-                    <Button type="submit" disabled={isSubmitting || !canSubmit}>
-                      {isSubmitting ? "Registering…" : "Complete registration"}
-                    </Button>
-                  )}
-                </form.Subscribe>
+                <form.AppForm>
+                  <form.SubmitButton pendingLabel="Registering…">
+                    Complete registration
+                  </form.SubmitButton>
+                </form.AppForm>
               </Stack>
             </form>
           </CardContent>

@@ -1,0 +1,29 @@
+{
+  "$schema": "https://raw.githubusercontent.com/oxc-project/oxc/main/npm/oxlint/configuration_schema.json",
+  "plugins": ["react", "typescript", "import"],
+  "categories": {
+    "correctness": "error",
+    "suspicious": "warn",
+    "perf": "warn"
+  },
+  "env": {
+    "browser": true,
+    "es2024": true,
+    "node": true
+  },
+  "ignorePatterns": [
+    "src/routeTree.gen.ts",
+    "convex/_generated",
+    "dist",
+    ".vercel",
+    ".output",
+    "node_modules"
+  ],
+  "rules": {
+    "no-unused-vars": "warn",
+    "no-underscore-dangle": "off",
+    "no-await-in-loop": "off",
+    "react/react-in-jsx-scope": "off",
+    "react/no-unknown-property": "off"
+  }
+}

@@ -1,0 +1,68 @@
+import { useNavigate } from "@tanstack/react-router";
+import { useQuery } from "convex/react";
+import { HugeiconsIcon } from "@hugeicons/react";
+import { Add01Icon, Building06Icon, UnfoldMoreIcon } from "@hugeicons/core-free-icons";
+import { api } from "@/convex/_generated/api";
+import {
+  DropdownMenu,
+  DropdownMenuContent,
+  DropdownMenuItem,
+  DropdownMenuLabel,
+  DropdownMenuSeparator,
+  DropdownMenuTrigger,
+} from "@/components/ui/dropdown-menu";
+import { SidebarMenu, SidebarMenuButton, SidebarMenuItem } from "@/components/ui/sidebar";
+
+export function OrgSwitcher({ currentSlug }: { currentSlug: string }) {
+  const orgs = useQuery(api.organizations.listForCurrentUser);
+  const navigate = useNavigate();
+  const current = orgs?.find((o) => o.slug === currentSlug);
+
+  return (
+    <SidebarMenu>
+      <SidebarMenuItem>
+        <DropdownMenu>
+          <DropdownMenuTrigger
+            render={
+              <SidebarMenuButton size="lg">
+                <div className="flex size-8 items-center justify-center rounded-md bg-sidebar-primary text-sidebar-primary-foreground">
+                  <HugeiconsIcon icon={Building06Icon} size={16} />
+                </div>
+                <div className="grid flex-1 text-left text-sm leading-tight">
+                  <span className="truncate font-medium">
+                    {current?.name ?? "Select organisation"}
+                  </span>
+                  <span className="truncate text-xs text-muted-foreground capitalize">
+                    {current?.role}
+                  </span>
+                </div>
+                <HugeiconsIcon icon={UnfoldMoreIcon} size={16} className="ml-auto" />
+              </SidebarMenuButton>
+            }
+          />
+          <DropdownMenuContent align="start" side="right" className="w-60">
+            <DropdownMenuLabel>Organisations</DropdownMenuLabel>
+            {orgs?.map((org) => (
+              <DropdownMenuItem
+                key={org._id}
+                onClick={() =>
+                  navigate({
+                    to: "/dashboard/$org",
+                    params: { org: org.slug },
+                  })
+                }
+              >
+                {org.name}
+              </DropdownMenuItem>
+            ))}
+            <DropdownMenuSeparator />
+            <DropdownMenuItem onClick={() => navigate({ to: "/dashboard/new" })}>
+              <HugeiconsIcon icon={Add01Icon} size={16} />
+              Create organisation
+            </DropdownMenuItem>
+          </DropdownMenuContent>
+        </DropdownMenu>
+      </SidebarMenuItem>
+    </SidebarMenu>
+  );
+}

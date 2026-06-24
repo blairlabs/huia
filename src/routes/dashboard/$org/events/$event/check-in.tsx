@@ -1,0 +1,102 @@
+import { useCallback, useMemo, useState } from "react";
+import { createFileRoute } from "@tanstack/react-router";
+import { useMutation, useQuery } from "convex/react";
+import { toast } from "sonner";
+import { api } from "@/convex/_generated/api";
+import { Badge } from "@/components/ui/badge";
+import { Button } from "@/components/ui/button";
+import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
+import { Input } from "@/components/ui/input";
+import { CenteredMessage, Muted, PageTitle, Row, Stack } from "@/components/primitives";
+import { QrScanner } from "@/components/dashboard/qr-scanner";
+import { useEvent } from "@/lib/use-event";
+
+export const Route = createFileRoute("/dashboard/$org/events/$event/check-in")({
+  component: CheckIn,
+});
+
+function CheckIn() {
+  const { eventId } = useEvent();
+  const registrations = useQuery(api.registrations.listForEvent, { eventId });
+  const checkIn = useMutation(api.tickets.checkIn);
+  const [search, setSearch] = useState("");
+
+  const handleScan = useCallback(
+    async (value: string) => {
+      // The QR encodes the opaque check-in token, or a URL ending in it.
+      const token = value.trim().split("/").pop() ?? value.trim();
+      try {
+        const res = await checkIn({ checkInToken: token });
+        if (res.alreadyCheckedIn) toast.info("Already checked in");
+        else toast.success("Checked in");
+      } catch (err) {
+        toast.error(err instanceof Error ? err.message : "Check-in failed");
+      }
+    },
+    [checkIn],
+  );
+
+  const filtered = useMemo(() => {
+    const q = search.trim().toLowerCase();
+    const regs = (registrations ?? []).filter((r) => r.status === "registered");
+    if (!q) return regs;
+    return regs.filter(
+      (r) => r.attendeeName.toLowerCase().includes(q) || r.attendeeEmail.toLowerCase().includes(q),
+    );
+  }, [registrations, search]);
+
+  if (registrations === undefined) return <CenteredMessage>Loading…</CenteredMessage>;
+
+  return (
+    <Stack gap={6}>
+      <PageTitle>Check-in</PageTitle>
+
+      <div className="grid gap-6 lg:grid-cols-2">
+        <Card>
+          <CardHeader>
+            <CardTitle>Scan QR code</CardTitle>
+          </CardHeader>
+          <CardContent>
+            <QrScanner onScan={handleScan} />
+          </CardContent>
+        </Card>
+
+        <Card>
+          <CardHeader>
+            <CardTitle>Manual lookup</CardTitle>
+          </CardHeader>
+          <CardContent>
+            <Stack gap={3}>
+              <Input
+                placeholder="Search by name or email"
+                value={search}
+                onChange={(e) => setSearch(e.target.value)}
+              />
+              <Stack gap={2} className="max-h-96 overflow-auto">
+                {filtered.map((reg) => (
+                  <Row key={reg._id} className="justify-between rounded-md border p-2">
+                    <Stack gap={0}>
+                      <span className="text-sm font-medium">{reg.attendeeName}</span>
+                      <span className="text-xs text-muted-foreground">{reg.attendeeEmail}</span>
+                    </Stack>
+                    {reg.ticket?.checkedInAt ? (
+                      <Badge>Checked in</Badge>
+                    ) : (
+                      <Button
+                        size="sm"
+                        onClick={() => reg.ticket && handleScan(reg.ticket.checkInToken)}
+                      >
+                        Check in
+                      </Button>
+                    )}
+                  </Row>
+                ))}
+                {filtered.length === 0 ? <Muted>No matches.</Muted> : null}
+              </Stack>
+            </Stack>
+          </CardContent>
+        </Card>
+      </div>
+    </Stack>
+  );
+}

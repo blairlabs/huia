@@ -1,21 +1,48 @@
-# TanStack Start + shadcn/ui
+# Eventful
 
-This is a template for a new TanStack Start project with React, TypeScript, and shadcn/ui.
+A unified event platform: organisations, events, registration, ticketing, and QR check-in.
 
-## Adding components
-
-To add components to your app, run the following command:
+## Getting started
 
 ```bash
-npx shadcn@latest add button
+pnpm install
+pnpm dev        # runs Vite + Convex together
 ```
 
-This will place the ui components in the `components` directory.
+`pnpm dev` starts the Vite dev server and `convex dev`. On first run, Convex
+prompts you to select or create a deployment.
 
-## Using components
+## Scripts
 
-To use the components in your app, import them as follows:
+```bash
+pnpm dev          # Vite + Convex
+pnpm build        # production build
+pnpm lint         # oxlint
+pnpm format       # oxfmt
+pnpm typecheck    # tsc --noEmit
+```
 
-```tsx
-import { Button } from "@/components/ui/button";
+## Environment variables
+
+Frontend / TanStack Start (`.env.local`):
+
+```
+VITE_CONVEX_URL=          # set automatically by `convex dev`
+VITE_WORKOS_CLIENT_ID=
+VITE_APP_URL=             # e.g. http://localhost:3000
+WORKOS_API_KEY=           # server functions (invitations)
+WORKOS_CLIENT_ID=
+WORKOS_REDIRECT_URI=      # e.g. http://localhost:3000/auth/callback
+```
+
+Convex deployment (`npx convex env set …`):
+
+```
+WORKOS_AUTHKIT_DOMAIN=    # AuthKit OIDC issuer
+WORKOS_CLIENT_ID=
+WORKOS_API_KEY=
+WORKOS_WEBHOOK_SECRET=
+RESEND_API_KEY=
+EMAIL_FROM=
+APP_URL=
 ```

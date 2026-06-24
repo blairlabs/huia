@@ -1,0 +1,163 @@
+import { v } from "convex/values";
+import { ConvexError } from "convex/values";
+import { mutation, query } from "./_generated/server";
+import type { Id } from "./_generated/dataModel";
+import type { MutationCtx, QueryCtx } from "./_generated/server";
+import { requireMembership, requireOwner } from "./lib/auth";
+import { requireEventEditable } from "./lib/events";
+import { isReservedSlug, slugify } from "./lib/slug";
+
+async function uniqueEventSlug(
+  ctx: MutationCtx,
+  orgId: Id<"organizations">,
+  base: string,
+  excludeId?: Id<"events">,
+): Promise<string> {
+  let candidate = slugify(base) || "event";
+  if (isReservedSlug(candidate)) candidate = `${candidate}-event`;
+  const root = candidate;
+  let suffix = 1;
+  while (true) {
+    const existing = await ctx.db
+      .query("events")
+      .withIndex("by_org_and_slug", (q) => q.eq("orgId", orgId).eq("slug", candidate))
+      .unique();
+    if (!existing || existing._id === excludeId) return candidate;
+    suffix += 1;
+    candidate = `${root}-${suffix}`;
+  }
+}
+
+export const listForOrg = query({
+  args: { orgId: v.id("organizations") },
+  handler: async (ctx, { orgId }) => {
+    await requireMembership(ctx, orgId);
+    return ctx.db
+      .query("events")
+      .withIndex("by_org", (q) => q.eq("orgId", orgId))
+      .order("desc")
+      .collect();
+  },
+});
+
+export const getById = query({
+  args: { eventId: v.id("events") },
+  handler: async (ctx, { eventId }) => {
+    const event = await ctx.db.get(eventId);
+    if (!event) return null;
+    await requireMembership(ctx, event.orgId);
+    return event;
+  },
+});
+
+/** Public event by org + event slug; only returns published events. */
+export const getPublic = query({
+  args: { orgSlug: v.string(), eventSlug: v.string() },
+  handler: async (ctx, { orgSlug, eventSlug }) => {
+    const org = await ctx.db
+      .query("organizations")
+      .withIndex("by_slug", (q) => q.eq("slug", orgSlug))
+      .unique();
+    if (!org) return null;
+    const event = await ctx.db
+      .query("events")
+      .withIndex("by_org_and_slug", (q) => q.eq("orgId", org._id).eq("slug", eventSlug))
+      .unique();
+    if (!event || event.status !== "published") return null;
+    const fields = await activeFields(ctx, event._id);
+    return { event, org, fields };
+  },
+});
+
+async function activeFields(ctx: QueryCtx, eventId: Id<"events">) {
+  const fields = await ctx.db
+    .query("participantFields")
+    .withIndex("by_event", (q) => q.eq("eventId", eventId))
+    .collect();
+  return fields.filter((f) => f.archivedAt === undefined).sort((a, b) => a.order - b.order);
+}
+
+export const create = mutation({
+  args: {
+    orgId: v.id("organizations"),
+    name: v.string(),
+  },
+  handler: async (ctx, { orgId, name }) => {
+    await requireOwner(ctx, orgId);
+    return ctx.db.insert("events", {
+      orgId,
+      name,
+      slug: await uniqueEventSlug(ctx, orgId, name),
+      status: "draft",
+      registrationOpen: true,
+      ticketPriceCents: 0,
+      updatedAt: Date.now(),
+    });
+  },
+});
+
+export const update = mutation({
+  args: {
+    eventId: v.id("events"),
+    name: v.optional(v.string()),
+    slug: v.optional(v.string()),
+    description: v.optional(v.any()),
+    location: v.optional(v.string()),
+    startDate: v.optional(v.number()),
+    endDate: v.optional(v.number()),
+    contactEmail: v.optional(v.string()),
+    registrationOpen: v.optional(v.boolean()),
+  },
+  handler: async (ctx, { eventId, slug, ...rest }) => {
+    const event = await requireEventEditable(ctx, eventId);
+
+    const patch: Record<string, unknown> = { updatedAt: Date.now(), ...rest };
+    if (slug !== undefined) {
+      patch.slug = await uniqueEventSlug(ctx, event.orgId, slug, eventId);
+    }
+    await ctx.db.patch(eventId, patch);
+  },
+});
+
+export const setPublished = mutation({
+  args: { eventId: v.id("events"), published: v.boolean() },
+  handler: async (ctx, { eventId, published }) => {
+    const event = await ctx.db.get(eventId);
+    if (!event) throw new ConvexError("Event not found");
+    await requireOwner(ctx, event.orgId);
+    await ctx.db.patch(eventId, {
+      status: published ? "published" : "draft",
+      publishedAt: published ? (event.publishedAt ?? Date.now()) : event.publishedAt,
+      updatedAt: Date.now(),
+    });
+  },
+});
+
+export const remove = mutation({
+  args: { eventId: v.id("events") },
+  handler: async (ctx, { eventId }) => {
+    const event = await ctx.db.get(eventId);
+    if (!event) throw new ConvexError("Event not found");
+    await requireOwner(ctx, event.orgId);
+
+    for (const reg of await ctx.db
+      .query("registrations")
+      .withIndex("by_event", (q) => q.eq("eventId", eventId))
+      .collect()) {
+      await ctx.db.delete(reg._id);
+    }
+    for (const ticket of await ctx.db
+      .query("tickets")
+      .withIndex("by_event", (q) => q.eq("eventId", eventId))
+      .collect()) {
+      await ctx.db.delete(ticket._id);
+    }
+    for (const field of await ctx.db
+      .query("participantFields")
+      .withIndex("by_event", (q) => q.eq("eventId", eventId))
+      .collect()) {
+      await ctx.db.delete(field._id);
+    }
+    await ctx.db.delete(eventId);
+  },
+});

@@ -1,0 +1,107 @@
+import { createFileRoute } from "@tanstack/react-router";
+import { useMutation, useQuery } from "convex/react";
+import { toast } from "sonner";
+import { HugeiconsIcon } from "@hugeicons/react";
+import { Delete02Icon, Cancel01Icon } from "@hugeicons/core-free-icons";
+import { api } from "@/convex/_generated/api";
+import { Badge } from "@/components/ui/badge";
+import { Button } from "@/components/ui/button";
+import {
+  Table,
+  TableBody,
+  TableCell,
+  TableHead,
+  TableHeader,
+  TableRow,
+} from "@/components/ui/table";
+import { Card, CardContent } from "@/components/ui/card";
+import { CenteredMessage, Muted, PageTitle, Row, Stack } from "@/components/primitives";
+import { useEvent } from "@/lib/use-event";
+
+export const Route = createFileRoute("/dashboard/$org/events/$event/participants")({
+  component: Participants,
+});
+
+function Participants() {
+  const { eventId } = useEvent();
+  const registrations = useQuery(api.registrations.listForEvent, { eventId });
+  const cancel = useMutation(api.registrations.cancel);
+  const remove = useMutation(api.registrations.remove);
+
+  if (registrations === undefined) return <CenteredMessage>Loading…</CenteredMessage>;
+
+  async function run(fn: () => Promise<unknown>) {
+    try {
+      await fn();
+    } catch (err) {
+      toast.error(err instanceof Error ? err.message : "Failed");
+    }
+  }
+
+  return (
+    <Stack gap={6}>
+      <Stack gap={1}>
+        <PageTitle>Participants</PageTitle>
+        <Muted>{registrations.length} registration(s)</Muted>
+      </Stack>
+
+      {registrations.length === 0 ? (
+        <Card>
+          <CardContent className="py-12 text-center">
+            <Muted>No registrations yet.</Muted>
+          </CardContent>
+        </Card>
+      ) : (
+        <Table>
+          <TableHeader>
+            <TableRow>
+              <TableHead>Name</TableHead>
+              <TableHead>Email</TableHead>
+              <TableHead>Status</TableHead>
+              <TableHead>Check-in</TableHead>
+              <TableHead className="w-24" />
+            </TableRow>
+          </TableHeader>
+          <TableBody>
+            {registrations.map((reg) => (
+              <TableRow key={reg._id}>
+                <TableCell className="font-medium">{reg.attendeeName}</TableCell>
+                <TableCell className="text-muted-foreground">{reg.attendeeEmail}</TableCell>
+                <TableCell>
+                  <Badge variant={reg.status === "registered" ? "secondary" : "outline"}>
+                    {reg.status}
+                  </Badge>
+                </TableCell>
+                <TableCell>
+                  {reg.ticket?.checkedInAt ? <Badge>Checked in</Badge> : <Muted>—</Muted>}
+                </TableCell>
+                <TableCell>
+                  <Row gap={1} className="justify-end">
+                    {reg.status === "registered" ? (
+                      <Button
+                        variant="ghost"
+                        size="icon-sm"
+                        title="Cancel registration"
+                        onClick={() => run(() => cancel({ registrationId: reg._id }))}
+                      >
+                        <HugeiconsIcon icon={Cancel01Icon} size={16} />
+                      </Button>
+                    ) : null}
+                    <Button
+                      variant="ghost"
+                      size="icon-sm"
+                      title="Delete registration"
+                      onClick={() => run(() => remove({ registrationId: reg._id }))}
+                    >
+                      <HugeiconsIcon icon={Delete02Icon} size={16} />
+                    </Button>
+                  </Row>
+                </TableCell>
+              </TableRow>
+            ))}
+          </TableBody>
+        </Table>
+      )}
+    </Stack>
+  );
+}

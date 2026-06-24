@@ -1,0 +1,107 @@
+import { createFileRoute } from "@tanstack/react-router";
+import { useMutation, useQuery } from "convex/react";
+import { toast } from "sonner";
+import { api } from "@/convex/_generated/api";
+import { Badge } from "@/components/ui/badge";
+import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
+import { Switch } from "@/components/ui/switch";
+import { Label } from "@/components/ui/label";
+import { CenteredMessage, Muted, PageTitle, Row, Stack } from "@/components/primitives";
+import { StatCard } from "@/components/dashboard/stat-card";
+import { useEvent } from "@/lib/use-event";
+import { useOrg } from "@/lib/use-org";
+import { env } from "@/lib/env";
+
+export const Route = createFileRoute("/dashboard/$org/events/$event/")({
+  component: EventOverview,
+});
+
+function EventOverview() {
+  const { org, isOwner } = useOrg();
+  const { eventId, event } = useEvent();
+  const stats = useQuery(api.analytics.forEvent, { eventId });
+  const setPublished = useMutation(api.events.setPublished);
+  const update = useMutation(api.events.update);
+
+  if (event === undefined || org === undefined) return <CenteredMessage>Loading…</CenteredMessage>;
+  if (!event || !org) return <CenteredMessage>Event not found.</CenteredMessage>;
+
+  const publicUrl = `${env.VITE_APP_URL}/${org.slug}/${event.slug}`;
+
+  async function togglePublished(next: boolean) {
+    try {
+      await setPublished({ eventId, published: next });
+      toast.success(next ? "Event published" : "Event unpublished");
+    } catch (err) {
+      toast.error(err instanceof Error ? err.message : "Failed");
+    }
+  }
+
+  async function toggleRegistration(next: boolean) {
+    try {
+      await update({ eventId, registrationOpen: next });
+    } catch (err) {
+      toast.error(err instanceof Error ? err.message : "Failed");
+    }
+  }
+
+  return (
+    <Stack gap={6}>
+      <Row className="justify-between">
+        <Stack gap={1}>
+          <PageTitle>{event.name}</PageTitle>
+          <Badge variant={event.status === "published" ? "default" : "secondary"} className="w-fit">
+            {event.status}
+          </Badge>
+        </Stack>
+        {event.status === "published" ? (
+          <a
+            href={publicUrl}
+            target="_blank"
+            rel="noreferrer"
+            className="text-sm underline underline-offset-4"
+          >
+            View public page
+          </a>
+        ) : null}
+      </Row>
+
+      <div className="grid gap-4 sm:grid-cols-3">
+        <StatCard label="Registrations" value={stats?.registrations ?? "—"} />
+        <StatCard label="Checked in" value={stats?.checkedIn ?? "—"} />
+        <StatCard
+          label="Attendance"
+          value={stats ? `${Math.round(stats.attendanceRate * 100)}%` : "—"}
+        />
+      </div>
+
+      <Card>
+        <CardHeader>
+          <CardTitle>Publishing</CardTitle>
+        </CardHeader>
+        <CardContent>
+          <Stack gap={4}>
+            <Row className="justify-between">
+              <Stack gap={0}>
+                <Label>Published</Label>
+                <Muted>Make this event visible at its public URL.</Muted>
+              </Stack>
+              <Switch
+                checked={event.status === "published"}
+                onCheckedChange={togglePublished}
+                disabled={!isOwner}
+              />
+            </Row>
+            <Row className="justify-between">
+              <Stack gap={0}>
+                <Label>Registration open</Label>
+                <Muted>Allow new attendees to register.</Muted>
+              </Stack>
+              <Switch checked={event.registrationOpen} onCheckedChange={toggleRegistration} />
+            </Row>
+          </Stack>
+        </CardContent>
+      </Card>
+    </Stack>
+  );
+}

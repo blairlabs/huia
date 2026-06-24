@@ -1,0 +1,81 @@
+import { Link, createFileRoute } from "@tanstack/react-router";
+import { useQuery } from "convex/react";
+import { HugeiconsIcon } from "@hugeicons/react";
+import { Calendar03Icon, Location01Icon, Mail01Icon } from "@hugeicons/core-free-icons";
+import { api } from "@/convex/_generated/api";
+import { buttonVariants } from "@/components/ui/button";
+import { CenteredMessage, Muted, PageTitle, Row, Stack } from "@/components/primitives";
+import { RichText } from "@/components/rich-text";
+import { Brand } from "@/components/brand";
+import { cn } from "@/lib/utils";
+import { formatEventDates } from "@/lib/format";
+import type { JSONContent } from "@tiptap/react";
+
+export const Route = createFileRoute("/$org/$event/")({ component: PublicEvent });
+
+function PublicEvent() {
+  const { org, event } = Route.useParams();
+  const data = useQuery(api.events.getPublic, {
+    orgSlug: org,
+    eventSlug: event,
+  });
+
+  if (data === undefined) return <CenteredMessage className="min-h-svh">Loading…</CenteredMessage>;
+  if (data === null)
+    return <CenteredMessage className="min-h-svh">This event isn't available.</CenteredMessage>;
+
+  const { event: ev, org: organisation } = data;
+  const free = ev.ticketPriceCents <= 0;
+
+  return (
+    <div className="min-h-svh">
+      <header className="mx-auto flex max-w-3xl items-center justify-between p-6">
+        <Brand to="/home" />
+        <span className="text-sm text-muted-foreground">{organisation.name}</span>
+      </header>
+
+      <main className="mx-auto max-w-3xl px-6 pb-24">
+        <Stack gap={6}>
+          <Stack gap={2}>
+            <PageTitle className="text-3xl">{ev.name}</PageTitle>
+            <Row gap={2} className="text-sm text-muted-foreground">
+              <HugeiconsIcon icon={Calendar03Icon} size={16} />
+              <span>{formatEventDates(ev.startDate, ev.endDate)}</span>
+            </Row>
+            {ev.location ? (
+              <Row gap={2} className="text-sm text-muted-foreground">
+                <HugeiconsIcon icon={Location01Icon} size={16} />
+                <span>{ev.location}</span>
+              </Row>
+            ) : null}
+          </Stack>
+
+          <Row gap={3}>
+            {ev.registrationOpen ? (
+              <Link
+                to="/$org/$event/register"
+                params={{ org, event }}
+                className={cn(buttonVariants({ size: "lg" }))}
+              >
+                {free ? "Register for free" : "Register"}
+              </Link>
+            ) : (
+              <Muted>Registration is currently closed.</Muted>
+            )}
+          </Row>
+
+          {ev.description ? <RichText content={ev.description as JSONContent} /> : null}
+
+          {ev.contactEmail ? (
+            <Row gap={2} className="text-sm text-muted-foreground">
+              <HugeiconsIcon icon={Mail01Icon} size={16} />
+              <a href={`mailto:${ev.contactEmail}`} className="underline">
+                Contact the organiser
+              </a>
+            </Row>
+          ) : null}
+        </Stack>
+      </main>
+    </div>
+  );
+}

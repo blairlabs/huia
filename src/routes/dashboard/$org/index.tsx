@@ -1,0 +1,28 @@
+import { createFileRoute } from "@tanstack/react-router";
+import { useQuery } from "convex/react";
+import { api } from "@/convex/_generated/api";
+import { CenteredMessage, PageTitle, Stack } from "@/components/primitives";
+import { StatCard } from "@/components/dashboard/stat-card";
+import { useOrg } from "@/lib/use-org";
+
+export const Route = createFileRoute("/dashboard/$org/")({ component: OrgHome });
+
+function OrgHome() {
+  const { org } = useOrg();
+  const stats = useQuery(api.analytics.forOrg, org ? { orgId: org._id } : "skip");
+
+  if (org === undefined) return <CenteredMessage>Loading…</CenteredMessage>;
+  if (org === null) return <CenteredMessage>Organisation not found.</CenteredMessage>;
+
+  return (
+    <Stack gap={6}>
+      <PageTitle>{org.name}</PageTitle>
+      <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
+        <StatCard label="Events" value={stats?.events ?? "—"} />
+        <StatCard label="Published" value={stats?.publishedEvents ?? "—"} />
+        <StatCard label="Registrations" value={stats?.totalRegistrations ?? "—"} />
+        <StatCard label="Checked in" value={stats?.totalCheckedIn ?? "—"} />
+      </div>
+    </Stack>
+  );
+}

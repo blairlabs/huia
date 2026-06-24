@@ -115,7 +115,7 @@ export function RegistrationForm({
         </Stack>
 
         <Card>
-          <CardContent className="py-6">
+          <CardContent>
             <form
               onSubmit={(e) => {
                 e.preventDefault();

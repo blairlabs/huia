@@ -59,7 +59,7 @@ export function RegistrationSkeleton() {
         </Stack>
 
         <Card>
-          <CardContent className="py-6">
+          <CardContent>
             <Stack gap={4}>
               <FormFieldSkeleton />
               <FormFieldSkeleton />

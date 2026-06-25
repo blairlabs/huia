@@ -1,9 +1,10 @@
 import { Link, createFileRoute, notFound } from "@tanstack/react-router";
 import { useQuery } from "convex/react";
 import { HugeiconsIcon } from "@hugeicons/react";
-import { Calendar03Icon, Location01Icon, Mail01Icon } from "@hugeicons/core-free-icons";
+import { Calendar03Icon, Location01Icon } from "@hugeicons/core-free-icons";
 import { api } from "@/convex/_generated/api";
-import { buttonVariants } from "@/components/ui/button";
+import { Button, buttonVariants } from "@/components/ui/button";
+import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip";
 import { Container, Row, Stack } from "@/components/layout";
 import { Text } from "@/components/text";
 import { RichText } from "@/components/rich-text";
@@ -29,7 +30,6 @@ function PublicEvent() {
   if (isNotFound) throw notFound();
 
   const { event: ev, org: organisation } = data;
-  const isFree = ev.ticketPriceCents <= 0;
 
   return (
     <div className="min-h-svh">
@@ -56,30 +56,41 @@ function PublicEvent() {
             ) : null}
           </Stack>
 
-          <Row gap={3}>
-            {ev.registrationOpen ? (
-              <Link
-                to="/$org/$event/register"
-                params={{ org, event }}
-                className={cn(buttonVariants({ size: "lg" }))}
-              >
-                {isFree ? "Register for free" : "Register"}
-              </Link>
-            ) : (
-              <Text variant="muted">Registration is currently closed.</Text>
-            )}
-          </Row>
+          {!ev.registrationOpen ? (
+            <Text variant="muted">Registration is currently closed.</Text>
+          ) : null}
 
-          {ev.description ? <RichText content={ev.description as JSONContent} /> : null}
-
-          {ev.contactEmail ? (
-            <Row gap={2} className="text-sm text-muted-foreground">
-              <HugeiconsIcon icon={Mail01Icon} size={16} />
-              <a href={`mailto:${ev.contactEmail}`} className="underline">
-                Contact the organiser
-              </a>
+          {ev.registrationOpen || ev.contactEmail ? (
+            <Row gap={3}>
+              {ev.registrationOpen ? (
+                <Link
+                  to="/$org/$event/register"
+                  params={{ org, event }}
+                  className={cn(buttonVariants({ size: "lg" }))}
+                >
+                  Register
+                </Link>
+              ) : null}
+              {ev.contactEmail ? (
+                <Tooltip>
+                  <TooltipTrigger
+                    render={
+                      <Button
+                        variant="outline"
+                        size="lg"
+                        render={<a href={`mailto:${ev.contactEmail}`} />}
+                      >
+                        Contact
+                      </Button>
+                    }
+                  />
+                  <TooltipContent>{ev.contactEmail}</TooltipContent>
+                </Tooltip>
+              ) : null}
             </Row>
           ) : null}
+
+          {ev.description ? <RichText content={ev.description as JSONContent} /> : null}
         </Stack>
       </Container>
     </div>

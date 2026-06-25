@@ -35,7 +35,10 @@ export function PublicEventSkeleton() {
             </Row>
           </Stack>
 
-          <Skeleton className="h-9 w-40 rounded-lg" />
+          <Row gap={3}>
+            <Skeleton className="h-9 w-28 rounded-lg" />
+            <Skeleton className="h-9 w-24 rounded-lg" />
+          </Row>
 
           <Stack gap={2}>
             <LineSkeleton className="text-base leading-6" />

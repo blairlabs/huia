@@ -2,7 +2,7 @@ import { v } from "convex/values";
 import { ConvexError } from "convex/values";
 import { mutation, query } from "./_generated/server";
 import type { Id } from "./_generated/dataModel";
-import type { MutationCtx } from "./_generated/server";
+import type { QueryCtx } from "./_generated/server";
 import { fieldType } from "./schema";
 import { requireMembership } from "./lib/auth";
 import { requireEventEditable } from "./lib/events";
@@ -18,12 +18,19 @@ export const listForEvent = query({
       .query("participantFields")
       .withIndex("by_event", (q) => q.eq("eventId", eventId))
       .collect();
-    return fields.sort((a, b) => a.order - b.order);
+    return Promise.all(
+      fields
+        .sort((a, b) => a.order - b.order)
+        .map(async (field) => ({
+          ...field,
+          hasAnswers: await hasAnswers(ctx, eventId, field._id),
+        })),
+    );
   },
 });
 
 async function hasAnswers(
-  ctx: MutationCtx,
+  ctx: QueryCtx,
   eventId: Id<"events">,
   fieldId: Id<"participantFields">,
 ): Promise<boolean> {

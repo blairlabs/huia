@@ -15,25 +15,13 @@ import { DeleteEventDialog } from "@/components/dashboard/delete-event-dialog";
 import { EventPublishingCard } from "@/components/dashboard/event-publishing-card";
 import { RichTextEditor } from "@/components/rich-text-editor";
 import { CustomFieldsManager } from "@/components/dashboard/custom-fields-manager";
+import { eventDateFromInput, eventDateToInput } from "@/lib/format";
 import { useEvent } from "@/lib/use-event";
 import { useOrg } from "@/lib/use-org";
 
 export const Route = createFileRoute("/dashboard/$org/events/$event/settings")({
   component: EventSettings,
 });
-
-function toInput(ts?: number) {
-  if (!ts) return "";
-  const d = new Date(ts);
-  const pad = (n: number) => String(n).padStart(2, "0");
-  return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}T${pad(d.getHours())}:${pad(d.getMinutes())}`;
-}
-
-function fromInput(value: string): number | undefined {
-  if (!value) return undefined;
-  const ts = new Date(value).getTime();
-  return Number.isNaN(ts) ? undefined : ts;
-}
 
 function EventSettings() {
   const { org, isOwner } = useOrg();
@@ -59,8 +47,8 @@ function EventSettings() {
         slug: event.slug,
         location: event.location ?? "",
         contactEmail: event.contactEmail ?? "",
-        startDate: toInput(event.startDate),
-        endDate: toInput(event.endDate),
+        startDate: eventDateToInput(event.startDate),
+        endDate: eventDateToInput(event.endDate),
       });
       setDescription(event.description as JSONContent | undefined);
     }
@@ -83,8 +71,8 @@ function EventSettings() {
         slug: form.slug.trim(),
         location: form.location.trim() || undefined,
         contactEmail: form.contactEmail.trim() || undefined,
-        startDate: fromInput(form.startDate),
-        endDate: fromInput(form.endDate),
+        startDate: eventDateFromInput(form.startDate),
+        endDate: eventDateFromInput(form.endDate),
         description,
       });
       toast.success("Event saved");
@@ -122,11 +110,11 @@ function EventSettings() {
             <div className="grid gap-4 sm:grid-cols-2">
               <Stack gap={2}>
                 <Label htmlFor="start">Start</Label>
-                <Input id="start" type="datetime-local" {...field("startDate")} />
+                <Input id="start" type="date" {...field("startDate")} />
               </Stack>
               <Stack gap={2}>
                 <Label htmlFor="end">End</Label>
-                <Input id="end" type="datetime-local" {...field("endDate")} />
+                <Input id="end" type="date" {...field("endDate")} />
               </Stack>
             </div>
             <Stack gap={2}>

@@ -51,7 +51,6 @@ export const lookupByCheckInToken = query({
     return {
       attendeeName: registration.attendeeName,
       attendeeEmail: registration.attendeeEmail,
-      status: registration.status,
       checkedInAt: ticket.checkedInAt,
     };
   },
@@ -60,12 +59,10 @@ export const lookupByCheckInToken = query({
 export const checkIn = mutation({
   args: { checkInToken: v.string() },
   handler: async (ctx, { checkInToken }) => {
-    const { ticket, registration, event, membership } = await organiserTicketByCheckInToken(
+    const { ticket, event, membership } = await organiserTicketByCheckInToken(
       ctx,
       checkInToken,
     );
-    if (registration.status === "cancelled")
-      throw new ConvexError("This registration was cancelled");
     if (ticket.checkedInAt) return { alreadyCheckedIn: true, checkedInAt: ticket.checkedInAt };
     const now = Date.now();
     await ctx.db.patch(ticket._id, {

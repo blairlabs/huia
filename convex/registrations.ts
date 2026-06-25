@@ -72,7 +72,6 @@ export const register = mutation({
       eventId: event._id,
       attendeeName: name,
       attendeeEmail: email,
-      status: "registered",
       fieldValues,
       updatedAt: Date.now(),
     });
@@ -134,23 +133,6 @@ export const getForOrganiser = query({
   },
 });
 
-export const cancel = mutation({
-  args: { registrationId: v.id("registrations") },
-  handler: async (ctx, { registrationId }) => {
-    const { reg, event } = await requireOrganiserForRegistration(ctx, registrationId);
-    if (reg.status === "cancelled") return;
-    await ctx.db.patch(reg._id, {
-      status: "cancelled",
-      updatedAt: Date.now(),
-    });
-    await ctx.db.patch(event._id, {
-      registeredCount: Math.max(0, event.registeredCount - 1),
-      cancelledCount: event.cancelledCount + 1,
-      updatedAt: Date.now(),
-    });
-  },
-});
-
 export const remove = mutation({
   args: { registrationId: v.id("registrations") },
   handler: async (ctx, { registrationId }) => {
@@ -162,12 +144,7 @@ export const remove = mutation({
     if (ticket) await ctx.db.delete(ticket._id);
     await ctx.db.delete(reg._id);
     await ctx.db.patch(event._id, {
-      registeredCount:
-        reg.status === "registered"
-          ? Math.max(0, event.registeredCount - 1)
-          : event.registeredCount,
-      cancelledCount:
-        reg.status === "cancelled" ? Math.max(0, event.cancelledCount - 1) : event.cancelledCount,
+      registeredCount: Math.max(0, event.registeredCount - 1),
       checkedInCount: ticket?.checkedInAt
         ? Math.max(0, event.checkedInCount - 1)
         : event.checkedInCount,

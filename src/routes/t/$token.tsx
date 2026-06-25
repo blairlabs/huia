@@ -22,7 +22,6 @@ function Ticket() {
   if (isNotFound) throw notFound();
 
   const { registration, event, org, checkInToken, checkedInAt } = data;
-  const isCancelled = registration.status === "cancelled";
   const isCheckedIn = checkedInAt !== null;
 
   return (
@@ -38,20 +37,14 @@ function Ticket() {
               {event.location ? <Text variant="muted">{event.location}</Text> : null}
             </Stack>
 
-            {isCancelled ? (
-              <Badge variant="destructive">Cancelled</Badge>
-            ) : isCheckedIn ? (
-              <Badge>Checked in</Badge>
-            ) : (
-              <QrCode value={checkInToken} />
-            )}
+            {isCheckedIn ? <Badge>Checked in</Badge> : <QrCode value={checkInToken} />}
 
             <Stack gap={0}>
               <span className="font-medium">{registration.attendeeName}</span>
               <Text variant="muted">{registration.attendeeEmail}</Text>
             </Stack>
 
-            {!isCancelled && !isCheckedIn ? (
+            {!isCheckedIn ? (
               <Text variant="muted">Show this QR code at the door to check in.</Text>
             ) : null}
           </Stack>

@@ -39,7 +39,7 @@ function CheckIn() {
 
   const filtered = useMemo(() => {
     const q = search.trim().toLowerCase();
-    const regs = (registrations ?? []).filter((r) => r.status === "registered");
+    const regs = registrations ?? [];
     if (!q) return regs;
     return regs.filter(
       (r) => r.attendeeName.toLowerCase().includes(q) || r.attendeeEmail.toLowerCase().includes(q),

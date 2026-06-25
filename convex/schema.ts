@@ -14,7 +14,6 @@ export const fieldType = v.union(
   v.literal("select"),
   v.literal("checkbox"),
 );
-export const registrationStatus = v.union(v.literal("registered"), v.literal("cancelled"));
 
 export default defineSchema({
   users: defineTable({
@@ -70,7 +69,6 @@ export default defineSchema({
     // Denormalised counters, maintained by the registration/ticket mutations,
     // so analytics never has to scan the registrations or tickets tables.
     registeredCount: v.number(),
-    cancelledCount: v.number(),
     checkedInCount: v.number(),
     updatedAt: v.number(),
   })
@@ -93,7 +91,6 @@ export default defineSchema({
     eventId: v.id("events"),
     attendeeName: v.string(),
     attendeeEmail: v.string(),
-    status: registrationStatus,
     fieldValues: v.record(
       v.string(),
       v.object({

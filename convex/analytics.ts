@@ -13,7 +13,6 @@ export const forEvent = query({
     const checkedIn = event.checkedInCount;
     return {
       registrations,
-      cancelled: event.cancelledCount,
       checkedIn,
       attendanceRate: registrations ? checkedIn / registrations : 0,
     };

@@ -20,10 +20,6 @@ function ParticipantEmailCell() {
   return <LineSkeleton className="text-sm text-muted-foreground w-48" />;
 }
 
-function ParticipantStatusCell() {
-  return <Skeleton className="h-5 w-20 rounded-4xl" />;
-}
-
 function ParticipantCheckedInCell() {
   return <Skeleton className="h-5 w-16 rounded-4xl" />;
 }
@@ -47,11 +43,6 @@ export function ParticipantsTableSkeleton() {
             id: "email",
             header: <LineSkeleton className="text-sm font-medium w-12" />,
             cell: ParticipantEmailCell,
-          },
-          {
-            id: "status",
-            header: <LineSkeleton className="text-sm font-medium w-14" />,
-            cell: ParticipantStatusCell,
           },
           {
             id: "checked-in",

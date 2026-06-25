@@ -9,6 +9,7 @@ import { Container, Stack } from "@/components/layout";
 import { Text } from "@/components/text";
 import { Card, CardContent } from "@/components/ui/card";
 import { api } from "@/convex/_generated/api";
+import { isAnswerEmpty } from "@/convex/lib/participantAnswers";
 
 type RegisterArgs = FunctionArgs<typeof api.registrations.register>;
 type RegistrationFormValues = Pick<RegisterArgs, "attendeeName" | "attendeeEmail" | "answers">;
@@ -45,13 +46,7 @@ export function RegistrationForm({
     .superRefine((value, ctx) => {
       for (const field of fields) {
         const answer = value.answers[field._id];
-        const empty =
-          answer === undefined ||
-          answer === null ||
-          (typeof answer === "string" && answer.trim() === "") ||
-          (field.type === "checkbox" && answer === false);
-
-        if (field.required && empty) {
+        if (field.required && isAnswerEmpty(answer, field.type)) {
           ctx.addIssue({
             code: "custom",
             message: `${field.label} is required`,

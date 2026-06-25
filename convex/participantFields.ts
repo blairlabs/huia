@@ -1,31 +1,81 @@
 import { v } from "convex/values";
 import { ConvexError } from "convex/values";
 import { mutation, query } from "./_generated/server";
-import type { Id } from "./_generated/dataModel";
+import type { Doc, Id } from "./_generated/dataModel";
 import type { QueryCtx } from "./_generated/server";
 import { fieldType } from "./schema";
 import { requireMembership } from "./lib/auth";
 import { requireEventEditable } from "./lib/events";
+import { LIST_LIMIT } from "./lib/limits";
+import { answerHasValue } from "./lib/participantAnswers";
 import { slugify } from "./lib/slug";
+
+async function requireEventFields(
+  ctx: QueryCtx,
+  eventId: Id<"events">,
+  limit?: number,
+): Promise<{ event: Doc<"events">; fields: Doc<"participantFields">[] } | null> {
+  const event = await ctx.db.get(eventId);
+  if (!event) return null;
+  await requireMembership(ctx, event.orgId);
+  const fieldsQuery = ctx.db
+    .query("participantFields")
+    .withIndex("by_event", (q) => q.eq("eventId", eventId));
+  const fields = limit === undefined ? await fieldsQuery.collect() : await fieldsQuery.take(limit);
+  return { event, fields };
+}
+
+function sortFields(fields: Doc<"participantFields">[]) {
+  return fields.sort((a, b) => a.order - b.order);
+}
+
+function collectFieldIdsWithAnswers(
+  registrations: Doc<"registrations">[],
+): Set<Id<"participantFields">> {
+  const fieldsWithAnswers = new Set<Id<"participantFields">>();
+  for (const registration of registrations) {
+    for (const [fieldId, answer] of Object.entries(registration.fieldValues)) {
+      if (answerHasValue(answer.value)) {
+        fieldsWithAnswers.add(fieldId as Id<"participantFields">);
+      }
+    }
+  }
+  return fieldsWithAnswers;
+}
 
 export const listForEvent = query({
   args: { eventId: v.id("events") },
   handler: async (ctx, { eventId }) => {
-    const event = await ctx.db.get(eventId);
-    if (!event) return [];
-    await requireMembership(ctx, event.orgId);
-    const fields = await ctx.db
-      .query("participantFields")
-      .withIndex("by_event", (q) => q.eq("eventId", eventId))
-      .collect();
+    const result = await requireEventFields(ctx, eventId);
+    if (!result) return [];
+    const { event, fields } = result;
     return Promise.all(
-      fields
-        .sort((a, b) => a.order - b.order)
-        .map(async (field) => ({
-          ...field,
-          hasAnswers: await hasAnswers(ctx, eventId, field._id),
-        })),
+      sortFields(fields).map(async (field) => ({
+        ...field,
+        hasAnswers: await hasAnswers(ctx, event._id, field._id),
+      })),
     );
+  },
+});
+
+export const listForParticipantTable = query({
+  args: { eventId: v.id("events") },
+  handler: async (ctx, { eventId }) => {
+    const result = await requireEventFields(ctx, eventId, LIST_LIMIT);
+    if (!result) return [];
+
+    const registrations = await ctx.db
+      .query("registrations")
+      .withIndex("by_event", (q) => q.eq("eventId", eventId))
+      .take(LIST_LIMIT);
+    const fieldsWithAnswers = collectFieldIdsWithAnswers(registrations);
+
+    return sortFields(result.fields)
+      .map((field) => ({
+        ...field,
+        hasAnswers: fieldsWithAnswers.has(field._id),
+      }))
+      .filter((field) => field.archivedAt === undefined || field.hasAnswers);
   },
 });
 
@@ -38,7 +88,10 @@ async function hasAnswers(
     .query("registrations")
     .withIndex("by_event", (q) => q.eq("eventId", eventId))
     .collect();
-  return registrations.some((r) => r.fieldValues[fieldId] !== undefined);
+  return registrations.some((registration) => {
+    const answer = registration.fieldValues[fieldId];
+    return answer !== undefined && answerHasValue(answer.value);
+  });
 }
 
 export const create = mutation({
@@ -102,6 +155,19 @@ export const archive = mutation({
     await requireEventEditable(ctx, field.eventId);
     await ctx.db.patch(fieldId, {
       archivedAt: Date.now(),
+      updatedAt: Date.now(),
+    });
+  },
+});
+
+export const restore = mutation({
+  args: { fieldId: v.id("participantFields") },
+  handler: async (ctx, { fieldId }) => {
+    const field = await ctx.db.get(fieldId);
+    if (!field) throw new ConvexError("Field not found");
+    await requireEventEditable(ctx, field.eventId);
+    await ctx.db.patch(fieldId, {
+      archivedAt: undefined,
       updatedAt: Date.now(),
     });
   },

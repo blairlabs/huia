@@ -27,13 +27,15 @@ function renderCell(cell: TableSkeletonCell, rowIndex: number): ReactNode {
 export function TableSkeleton({
   columns,
   rows = 5,
+  framed = false,
 }: {
   columns: TableSkeletonColumn[];
   rows?: number;
+  framed?: boolean;
 }) {
   const rowKeys = Array.from({ length: rows }, (_, index) => `skeleton-row-${index}`);
 
-  return (
+  const table = (
     <Table>
       <TableHeader>
         <TableRow>
@@ -57,4 +59,8 @@ export function TableSkeleton({
       </TableBody>
     </Table>
   );
+
+  if (!framed) return table;
+
+  return <div className="overflow-hidden rounded-md border">{table}</div>;
 }

@@ -1,24 +1,11 @@
 import { createFileRoute } from "@tanstack/react-router";
 import { useQuery } from "convex/react";
-import { HugeiconsIcon } from "@hugeicons/react";
-import { Delete02Icon } from "@hugeicons/core-free-icons";
 import { api } from "@/convex/_generated/api";
-import { Badge } from "@/components/ui/badge";
-import { Button } from "@/components/ui/button";
-import {
-  Table,
-  TableBody,
-  TableCell,
-  TableHead,
-  TableHeader,
-  TableRow,
-} from "@/components/ui/table";
-import { Card, CardContent } from "@/components/ui/card";
-import { Row, Stack } from "@/components/layout";
+import { Empty, EmptyDescription, EmptyHeader, EmptyTitle } from "@/components/ui/empty";
+import { Stack } from "@/components/layout";
 import { Text } from "@/components/text";
-import { ParticipantsTableSkeleton } from "@/components/dashboard/skeletons";
-import { DeleteRegistrationDialog } from "@/components/dashboard/delete-registration-dialog";
-import { UndoCheckInDialog } from "@/components/dashboard/undo-check-in-dialog";
+import { ParticipantsTableSkeleton } from "@/components/dashboard/skeletons/participants-table-skeleton";
+import { ParticipantsDataTable } from "@/components/dashboard/participants-data-table";
 import { useEvent } from "@/lib/use-event";
 
 export const Route = createFileRoute("/dashboard/$org/events/$event/participants")({
@@ -28,10 +15,13 @@ export const Route = createFileRoute("/dashboard/$org/events/$event/participants
 function Participants() {
   const { eventId } = useEvent();
   const registrations = useQuery(api.registrations.listForEvent, { eventId });
+  const fields = useQuery(api.participantFields.listForParticipantTable, { eventId });
 
-  const isLoading = registrations === undefined;
+  const isLoading = registrations === undefined || fields === undefined;
 
   if (isLoading) return <ParticipantsTableSkeleton />;
+
+  const hasRegistrations = registrations.length > 0;
 
   return (
     <Stack gap={6}>
@@ -42,60 +32,17 @@ function Participants() {
         </Text>
       </Stack>
 
-      {registrations.length === 0 ? (
-        <Card>
-          <CardContent className="py-12 text-center">
-            <Text variant="muted">No registrations yet.</Text>
-          </CardContent>
-        </Card>
+      {hasRegistrations ? (
+        <ParticipantsDataTable registrations={registrations} fields={fields} />
       ) : (
-        <Table>
-          <TableHeader>
-            <TableRow>
-              <TableHead>Name</TableHead>
-              <TableHead>Email</TableHead>
-              <TableHead>Check-in</TableHead>
-              <TableHead className="w-24" />
-            </TableRow>
-          </TableHeader>
-          <TableBody>
-            {registrations.map((reg) => {
-              const isCheckedIn = Boolean(reg.ticket?.checkedInAt);
-
-              return (
-                <TableRow key={reg._id}>
-                  <TableCell className="font-medium">{reg.attendeeName}</TableCell>
-                  <TableCell className="text-muted-foreground">{reg.attendeeEmail}</TableCell>
-                  <TableCell>
-                    {isCheckedIn ? <Badge>Checked in</Badge> : <Text variant="muted">—</Text>}
-                  </TableCell>
-                  <TableCell>
-                    <Row gap={1} className="justify-end">
-                      {isCheckedIn && reg.ticket ? (
-                        <UndoCheckInDialog
-                          ticketId={reg.ticket._id}
-                          attendeeName={reg.attendeeName}
-                        >
-                          <Button variant="ghost" size="sm">
-                            Undo check-in
-                          </Button>
-                        </UndoCheckInDialog>
-                      ) : null}
-                      <DeleteRegistrationDialog
-                        registrationId={reg._id}
-                        attendeeName={reg.attendeeName}
-                      >
-                        <Button variant="ghost" size="icon-sm" title="Delete registration">
-                          <HugeiconsIcon icon={Delete02Icon} size={16} />
-                        </Button>
-                      </DeleteRegistrationDialog>
-                    </Row>
-                  </TableCell>
-                </TableRow>
-              );
-            })}
-          </TableBody>
-        </Table>
+        <Empty className="border">
+          <EmptyHeader>
+            <EmptyTitle>No registrations yet</EmptyTitle>
+            <EmptyDescription>
+              Registrations will appear here when attendees sign up.
+            </EmptyDescription>
+          </EmptyHeader>
+        </Empty>
       )}
     </Stack>
   );

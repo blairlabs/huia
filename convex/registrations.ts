@@ -5,7 +5,10 @@ import { mutation, query } from "./_generated/server";
 import type { Id } from "./_generated/dataModel";
 import type { MutationCtx } from "./_generated/server";
 import { requireMembership } from "./lib/auth";
+import { setTicketCheckedIn } from "./lib/checkIn";
+import { isValidEmail } from "./lib/email";
 import { LIST_LIMIT } from "./lib/limits";
+import { answerHasValue, isAnswerEmpty } from "./lib/participantAnswers";
 import { randomToken } from "./lib/tokens";
 
 const answerValue = v.union(v.string(), v.boolean(), v.null());
@@ -35,15 +38,14 @@ export const register = mutation({
     const name = args.attendeeName.trim();
     const email = args.attendeeEmail.trim().toLowerCase();
     if (!name) throw new ConvexError("Name is required");
-    if (!/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(email))
-      throw new ConvexError("A valid email is required");
+    if (!isValidEmail(email)) throw new ConvexError("A valid email is required");
 
     const fields = (
       await ctx.db
         .query("participantFields")
         .withIndex("by_event", (q) => q.eq("eventId", event._id))
         .collect()
-    ).filter((f) => f.archivedAt === undefined);
+    ).filter((field) => field.archivedAt === undefined);
 
     const fieldValues: Record<
       string,
@@ -55,12 +57,9 @@ export const register = mutation({
     > = {};
     for (const field of fields) {
       const raw = args.answers[field._id];
-      const empty =
-        raw === undefined ||
-        raw === null ||
-        (typeof raw === "string" && raw.trim() === "") ||
-        (field.type === "checkbox" && raw === false);
-      if (field.required && empty) throw new ConvexError(`${field.label} is required`);
+      if (field.required && isAnswerEmpty(raw, field.type)) {
+        throw new ConvexError(`${field.label} is required`);
+      }
       fieldValues[field._id] = {
         labelSnapshot: field.label,
         typeSnapshot: field.type,
@@ -119,20 +118,6 @@ export const listForEvent = query({
   },
 });
 
-export const getForOrganiser = query({
-  args: { registrationId: v.id("registrations") },
-  handler: async (ctx, { registrationId }) => {
-    const reg = await ctx.db.get(registrationId);
-    if (!reg) return null;
-    await requireMembership(ctx, (await ctx.db.get(reg.eventId))!.orgId);
-    const ticket = await ctx.db
-      .query("tickets")
-      .withIndex("by_registration", (q) => q.eq("registrationId", reg._id))
-      .unique();
-    return { ...reg, ticket };
-  },
-});
-
 export const remove = mutation({
   args: { registrationId: v.id("registrations") },
   handler: async (ctx, { registrationId }) => {
@@ -153,6 +138,62 @@ export const remove = mutation({
   },
 });
 
+export const update = mutation({
+  args: {
+    registrationId: v.id("registrations"),
+    attendeeName: v.string(),
+    attendeeEmail: v.string(),
+    answers: v.record(v.string(), answerValue),
+    checkedIn: v.boolean(),
+  },
+  handler: async (ctx, args) => {
+    const { reg, event, membership } = await requireOrganiserForRegistration(
+      ctx,
+      args.registrationId,
+    );
+    const name = args.attendeeName.trim();
+    const email = args.attendeeEmail.trim().toLowerCase();
+    if (!name) throw new ConvexError("Name is required");
+    if (!isValidEmail(email)) throw new ConvexError("A valid email is required");
+
+    const fields = await ctx.db
+      .query("participantFields")
+      .withIndex("by_event", (q) => q.eq("eventId", event._id))
+      .collect();
+    const fieldValues = { ...reg.fieldValues };
+    for (const field of fields) {
+      const isArchived = field.archivedAt !== undefined;
+      if (isArchived && !answerHasValue(reg.fieldValues[field._id]?.value)) continue;
+
+      const raw = args.answers[field._id];
+      if (!isArchived && field.required && isAnswerEmpty(raw, field.type)) {
+        throw new ConvexError(`${field.label} is required`);
+      }
+      fieldValues[field._id] = {
+        labelSnapshot: field.label,
+        typeSnapshot: field.type,
+        value: raw === undefined ? null : raw,
+      };
+    }
+
+    const ticket = await ctx.db
+      .query("tickets")
+      .withIndex("by_registration", (q) => q.eq("registrationId", reg._id))
+      .unique();
+    if (!ticket) throw new ConvexError("Ticket not found");
+
+    const now = Date.now();
+    await ctx.db.patch(reg._id, {
+      attendeeName: name,
+      attendeeEmail: email,
+      fieldValues,
+      updatedAt: now,
+    });
+
+    await setTicketCheckedIn(ctx, ticket, event, args.checkedIn, membership._id);
+  },
+});
+
 async function requireOrganiserForRegistration(
   ctx: MutationCtx,
   registrationId: Id<"registrations">,
@@ -161,6 +202,6 @@ async function requireOrganiserForRegistration(
   if (!reg) throw new ConvexError("Registration not found");
   const event = await ctx.db.get(reg.eventId);
   if (!event) throw new ConvexError("Event not found");
-  await requireMembership(ctx, event.orgId);
-  return { reg, event };
+  const membership = await requireMembership(ctx, event.orgId);
+  return { reg, event, membership };
 }

@@ -9,6 +9,7 @@ import type { Id } from "@/convex/_generated/dataModel";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent } from "@/components/ui/card";
 import { Checkbox } from "@/components/ui/checkbox";
+import { Empty, EmptyDescription, EmptyHeader, EmptyTitle } from "@/components/ui/empty";
 import {
   Dialog,
   DialogContent,
@@ -117,8 +118,12 @@ function FieldFormFields({
 
 export function CustomFieldsManager({ eventId }: { eventId: Id<"events"> }) {
   const fields = useQuery(api.participantFields.listForEvent, { eventId });
+  const [showArchived, setShowArchived] = useState(false);
 
   const active = (fields ?? []).filter((f) => f.archivedAt === undefined);
+  const archived = (fields ?? []).filter((f) => f.archivedAt !== undefined);
+  const hasActiveFields = active.length > 0;
+  const hasArchivedFields = archived.length > 0;
 
   return (
     <Stack gap={4}>
@@ -130,9 +135,7 @@ export function CustomFieldsManager({ eventId }: { eventId: Id<"events"> }) {
         <AddFieldDialog eventId={eventId} />
       </Row>
 
-      {active.length === 0 ? (
-        <Text variant="muted">No custom fields yet.</Text>
-      ) : (
+      {hasActiveFields ? (
         <Stack gap={2}>
           {active.map((field) => (
             <Card key={field._id} className="py-0">
@@ -154,7 +157,47 @@ export function CustomFieldsManager({ eventId }: { eventId: Id<"events"> }) {
             </Card>
           ))}
         </Stack>
+      ) : (
+        <Empty className="border">
+          <EmptyHeader>
+            <EmptyTitle>No custom fields yet</EmptyTitle>
+            <EmptyDescription>
+              Add a registration field to collect extra details from attendees.
+            </EmptyDescription>
+          </EmptyHeader>
+        </Empty>
       )}
+
+      {hasArchivedFields ? (
+        <Stack gap={2}>
+          <Row className="justify-between">
+            <Stack gap={0}>
+              <Label>Archived fields</Label>
+              <Text variant="muted">
+                <span className="tabular-nums">{archived.length}</span> archived field(s)
+              </Text>
+            </Stack>
+            <Button variant="outline" size="sm" onClick={() => setShowArchived((show) => !show)}>
+              {showArchived ? "Hide archived" : "Show archived"}
+            </Button>
+          </Row>
+          {showArchived
+            ? archived.map((field) => (
+                <Card key={field._id} className="py-0">
+                  <CardContent className="flex items-center justify-between py-3">
+                    <Row gap={2}>
+                      <span className="text-sm font-medium">{field.label}</span>
+                      <Badge variant="outline">{field.type}</Badge>
+                      {field.required ? <Badge variant="secondary">required</Badge> : null}
+                      {field.hasAnswers ? <Badge variant="secondary">has data</Badge> : null}
+                    </Row>
+                    <RestoreFieldButton fieldId={field._id} />
+                  </CardContent>
+                </Card>
+              ))
+            : null}
+        </Stack>
+      ) : null}
     </Stack>
   );
 }
@@ -238,6 +281,28 @@ function EditFieldDialog({ field }: { field: ParticipantField }) {
         </DialogFooter>
       </DialogContent>
     </Dialog>
+  );
+}
+
+function RestoreFieldButton({ fieldId }: { fieldId: Id<"participantFields"> }) {
+  const restore = useMutation(api.participantFields.restore);
+  const [pending, setPending] = useState(false);
+
+  async function handleRestore() {
+    setPending(true);
+    try {
+      await restore({ fieldId });
+    } catch (err) {
+      toast.error(err instanceof Error ? err.message : "Could not restore field");
+    } finally {
+      setPending(false);
+    }
+  }
+
+  return (
+    <Button variant="outline" size="sm" onClick={handleRestore} disabled={pending}>
+      {pending ? "Recovering…" : "Recover"}
+    </Button>
   );
 }
 

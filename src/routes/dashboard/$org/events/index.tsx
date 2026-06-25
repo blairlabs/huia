@@ -19,6 +19,7 @@ import {
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Badge } from "@/components/ui/badge";
+import { Empty, EmptyDescription, EmptyHeader, EmptyTitle } from "@/components/ui/empty";
 import { Row, Stack } from "@/components/layout";
 import { Text } from "@/components/text";
 import { Card, CardContent } from "@/components/ui/card";
@@ -39,6 +40,8 @@ function EventsList() {
   if (isLoading) return <EventsListSkeleton showAction={org === undefined || isOwner} />;
   if (isNotFound) throw notFound();
 
+  const hasEvents = events.length > 0;
+
   return (
     <Stack gap={6}>
       <Row className="justify-between">
@@ -46,13 +49,7 @@ function EventsList() {
         {isOwner ? <CreateEventDialog orgId={org._id} /> : null}
       </Row>
 
-      {events.length === 0 ? (
-        <Card>
-          <CardContent className="py-12 text-center">
-            <Text variant="muted">No events yet. Create your first one to get started.</Text>
-          </CardContent>
-        </Card>
-      ) : (
+      {hasEvents ? (
         <Stack gap={2}>
           {events.map((event) => {
             const isPublished = event.status === "published";
@@ -81,6 +78,13 @@ function EventsList() {
             );
           })}
         </Stack>
+      ) : (
+        <Empty className="border">
+          <EmptyHeader>
+            <EmptyTitle>No events yet</EmptyTitle>
+            <EmptyDescription>Create your first event to get started.</EmptyDescription>
+          </EmptyHeader>
+        </Empty>
       )}
     </Stack>
   );

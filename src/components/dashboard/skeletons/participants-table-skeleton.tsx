@@ -32,30 +32,41 @@ export function ParticipantsTableSkeleton() {
         <LineSkeleton className="text-sm text-muted-foreground w-28" />
       </Stack>
 
-      <TableSkeleton
-        columns={[
-          {
-            id: "name",
-            header: <LineSkeleton className="text-sm font-medium w-12" />,
-            cell: ParticipantNameCell,
-          },
-          {
-            id: "email",
-            header: <LineSkeleton className="text-sm font-medium w-12" />,
-            cell: ParticipantEmailCell,
-          },
-          {
-            id: "checked-in",
-            header: <LineSkeleton className="text-sm font-medium w-16" />,
-            cell: ParticipantCheckedInCell,
-          },
-          {
-            id: "actions",
-            className: "w-24",
-            cell: ParticipantActionsCellSkeleton,
-          },
-        ]}
-      />
+      <Stack gap={4}>
+        <Row gap={2}>
+          <Skeleton className="h-8 w-64 rounded-lg" />
+          <Skeleton className="h-7 w-20 rounded-lg" />
+          <div className="ml-auto">
+            <Skeleton className="h-7 w-24 rounded-lg" />
+          </div>
+        </Row>
+
+        <TableSkeleton
+          framed
+          columns={[
+            {
+              id: "name",
+              header: <LineSkeleton className="text-sm font-medium w-12" />,
+              cell: ParticipantNameCell,
+            },
+            {
+              id: "email",
+              header: <LineSkeleton className="text-sm font-medium w-12" />,
+              cell: ParticipantEmailCell,
+            },
+            {
+              id: "checked-in",
+              header: <LineSkeleton className="text-sm font-medium w-16" />,
+              cell: ParticipantCheckedInCell,
+            },
+            {
+              id: "actions",
+              className: "w-12",
+              cell: ParticipantActionsCellSkeleton,
+            },
+          ]}
+        />
+      </Stack>
     </Stack>
   );
 }

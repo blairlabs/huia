@@ -33,7 +33,7 @@ export function GeneratedAvatar({
     <span
       aria-hidden
       className={cn(
-        "flex size-full items-center justify-center rounded-[inherit] text-xs font-semibold text-white",
+        "flex size-full items-center justify-center rounded-[inherit] text-[35cqi] font-semibold leading-none text-white",
         className,
       )}
       style={{ backgroundImage: `linear-gradient(135deg, ${from}, ${to})` }}

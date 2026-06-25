@@ -18,7 +18,10 @@ export function PublicEventSkeleton() {
     <div className="min-h-svh">
       <Container as="header" size="3xl" className="flex items-center justify-between">
         <Brand to="/home" />
-        <LineSkeleton className="text-sm text-muted-foreground w-24" />
+        <Row gap={2} className="items-center">
+          <Skeleton className="size-6 shrink-0 rounded-full" />
+          <LineSkeleton className="text-sm text-muted-foreground w-24" />
+        </Row>
       </Container>
 
       <Container as="main" size="3xl" className="py-0 pb-24">
@@ -84,6 +87,7 @@ export function TicketSkeleton() {
         <CardContent className="py-8">
           <Stack gap={6} className="items-center text-center">
             <Stack gap={1} className="items-center">
+              <Skeleton className="size-8 shrink-0 rounded-full" />
               <LineSkeleton className="text-sm text-muted-foreground w-24" />
               <LineSkeleton className="text-2xl font-semibold tracking-tight w-48" />
               <LineSkeleton className="text-sm text-muted-foreground w-40" />

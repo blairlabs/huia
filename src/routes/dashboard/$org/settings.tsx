@@ -10,6 +10,7 @@ import { Label } from "@/components/ui/label";
 import { Row, Stack } from "@/components/layout";
 import { Text } from "@/components/text";
 import { OrgSettingsSkeleton } from "@/components/dashboard/skeletons";
+import { LogoUpload } from "@/components/dashboard/logo-upload";
 import { DeleteOrganisationDialog } from "@/components/dashboard/delete-organisation-dialog";
 import { LeaveOrganisationDialog } from "@/components/dashboard/leave-organisation-dialog";
 import { useOrg } from "@/lib/use-org";
@@ -72,6 +73,13 @@ function OrgSettings() {
                 disabled={!isOwner}
               />
             </Stack>
+            <LogoUpload
+              orgId={currentOrg._id}
+              currentLogoUrl={currentOrg.logoUrl}
+              orgName={currentOrg.name}
+              orgSeed={currentOrg._id}
+              disabled={!isOwner}
+            />
             <Stack gap={2}>
               <Label htmlFor="accent">Accent colour</Label>
               <Row gap={2}>
@@ -81,7 +89,7 @@ function OrgSettings() {
                   value={accent}
                   onChange={(e) => setAccent(e.target.value)}
                   disabled={!isOwner}
-                  className="size-9 cursor-pointer overflow-hidden rounded-md border bg-transparent p-0 [&::-moz-color-swatch]:border-none [&::-webkit-color-swatch-wrapper]:p-0 [&::-webkit-color-swatch]:border-none"
+                  className="size-8 cursor-pointer overflow-hidden rounded-md border bg-transparent p-0 [&::-moz-color-swatch]:border-none [&::-webkit-color-swatch-wrapper]:p-0 [&::-webkit-color-swatch]:border-none"
                 />
                 <Input
                   value={accent}

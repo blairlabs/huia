@@ -6,6 +6,7 @@ import { Card, CardContent } from "@/components/ui/card";
 import { Container, Stack } from "@/components/layout";
 import { Text } from "@/components/text";
 import { Brand } from "@/components/brand";
+import { EntityAvatar } from "@/components/entity-avatar";
 import { QrCode } from "@/components/qr-code";
 import { TicketSkeleton } from "@/components/public/skeletons";
 import { formatEventDates } from "@/lib/format";
@@ -30,7 +31,8 @@ function Ticket() {
       <Card>
         <CardContent className="py-8">
           <Stack gap={6} className="items-center text-center">
-            <Stack gap={1}>
+            <Stack gap={1} className="items-center">
+              <EntityAvatar seed={org._id} name={org.name} src={org.logoUrl} className="size-8" />
               <Text variant="muted">{org.name}</Text>
               <Text variant="title">{event.name}</Text>
               <Text variant="muted">{formatEventDates(event.startDate, event.endDate)}</Text>

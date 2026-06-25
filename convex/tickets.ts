@@ -4,6 +4,7 @@ import { mutation, query } from "./_generated/server";
 import type { QueryCtx } from "./_generated/server";
 import { requireMembership } from "./lib/auth";
 import { setTicketCheckedIn } from "./lib/checkIn";
+import { getLogoUrl } from "./organizations";
 
 export const getByAccessToken = query({
   args: { accessToken: v.string() },
@@ -25,7 +26,12 @@ export const getByAccessToken = query({
         startDate: event.startDate,
         endDate: event.endDate,
       },
-      org: { name: org.name, accentColor: org.accentColor },
+      org: {
+        _id: org._id,
+        name: org.name,
+        accentColor: org.accentColor,
+        logoUrl: await getLogoUrl(ctx, org),
+      },
       checkInToken: ticket.checkInToken,
       checkedInAt: ticket.checkedInAt ?? null,
     };

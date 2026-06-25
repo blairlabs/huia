@@ -1,7 +1,7 @@
 import { useNavigate } from "@tanstack/react-router";
 import { useQuery } from "convex/react";
 import { HugeiconsIcon } from "@hugeicons/react";
-import { Add01Icon, Building06Icon, UnfoldMoreIcon } from "@hugeicons/core-free-icons";
+import { Add01Icon, UnfoldMoreIcon } from "@hugeicons/core-free-icons";
 import { api } from "@/convex/_generated/api";
 import {
   DropdownMenu,
@@ -12,6 +12,7 @@ import {
   DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu";
 import { SidebarMenu, SidebarMenuButton, SidebarMenuItem } from "@/components/ui/sidebar";
+import { EntityAvatar } from "@/components/entity-avatar";
 import { OrgSwitcherSkeleton } from "./skeletons";
 
 export function OrgSwitcher({ currentSlug }: { currentSlug: string }) {
@@ -29,9 +30,12 @@ export function OrgSwitcher({ currentSlug }: { currentSlug: string }) {
           <DropdownMenuTrigger
             render={
               <SidebarMenuButton size="lg">
-                <div className="flex size-8 items-center justify-center rounded-md bg-sidebar-primary text-sidebar-primary-foreground">
-                  <HugeiconsIcon icon={Building06Icon} size={16} />
-                </div>
+                <EntityAvatar
+                  seed={current?._id ?? ""}
+                  name={current?.name}
+                  src={current?.logoUrl}
+                  className="size-8 rounded-md"
+                />
                 <div className="grid flex-1 text-left text-sm leading-tight">
                   <span className="truncate font-medium">
                     {current?.name ?? "Select organisation"}
@@ -56,6 +60,12 @@ export function OrgSwitcher({ currentSlug }: { currentSlug: string }) {
                   })
                 }
               >
+                <EntityAvatar
+                  seed={org._id}
+                  name={org.name}
+                  src={org.logoUrl}
+                  className="size-5 rounded-sm"
+                />
                 {org.name}
               </DropdownMenuItem>
             ))}

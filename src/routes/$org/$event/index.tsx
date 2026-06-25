@@ -9,6 +9,7 @@ import { Container, Row, Stack } from "@/components/layout";
 import { Text } from "@/components/text";
 import { RichText } from "@/components/rich-text";
 import { Brand } from "@/components/brand";
+import { EntityAvatar } from "@/components/entity-avatar";
 import { PublicEventSkeleton } from "@/components/public/skeletons";
 import { cn } from "@/lib/utils";
 import { formatEventDates } from "@/lib/format";
@@ -35,7 +36,15 @@ function PublicEvent() {
     <div className="min-h-svh">
       <Container as="header" size="3xl" className="flex items-center justify-between">
         <Brand to="/home" />
-        <span className="text-sm text-muted-foreground">{organisation.name}</span>
+        <Row gap={2} className="items-center">
+          <EntityAvatar
+            seed={organisation._id}
+            name={organisation.name}
+            src={organisation.logoUrl}
+            className="size-6"
+          />
+          <span className="text-sm text-muted-foreground">{organisation.name}</span>
+        </Row>
       </Container>
 
       <Container as="main" size="3xl" className="py-0 pb-24">

@@ -115,13 +115,15 @@ function OrgSettings() {
                 ? "Leave this organisation if you no longer need access. The only owner must transfer ownership or delete the organisation first."
                 : "Leave this organisation if you no longer need access."}
             </Text>
-            <LeaveOrganisationDialog
-              orgId={currentOrg._id}
-              orgName={currentOrg.name}
-              onLeft={() => navigate({ to: "/dashboard" })}
-            >
-              <Button variant="outline">Leave organisation</Button>
-            </LeaveOrganisationDialog>
+            <div className="w-fit">
+              <LeaveOrganisationDialog
+                orgId={currentOrg._id}
+                orgName={currentOrg.name}
+                onLeft={() => navigate({ to: "/dashboard" })}
+              >
+                <Button variant="outline">Leave organisation</Button>
+              </LeaveOrganisationDialog>
+            </div>
           </Stack>
         </CardContent>
       </Card>

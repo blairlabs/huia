@@ -5,7 +5,7 @@ import { mutation, query } from "./_generated/server";
 import type { Id } from "./_generated/dataModel";
 import type { MutationCtx, QueryCtx } from "./_generated/server";
 import { membershipRole } from "./schema";
-import { getMembership, requireMembership, requireOwner } from "./lib/auth";
+import { getMembership, requireMembership, requireOwner, requireUser } from "./lib/auth";
 import { LIST_LIMIT } from "./lib/limits";
 
 export const listForOrg = query({
@@ -62,6 +62,26 @@ export const remove = mutation({
       if (owners <= 1) throw new ConvexError("An organisation must keep at least one owner");
     }
     await deleteMembership(ctx, target);
+  },
+});
+
+export const leave = mutation({
+  args: { orgId: v.id("organizations") },
+  handler: async (ctx, { orgId }) => {
+    const membership = await requireMembership(ctx, orgId);
+    const user = await requireUser(ctx);
+    if (membership.userId !== user._id) {
+      throw new ConvexError("Membership does not belong to the current user");
+    }
+    if (membership.role === "owner") {
+      const owners = await countActiveOwners(ctx, orgId);
+      if (owners <= 1) {
+        throw new ConvexError(
+          "Transfer ownership or delete the organisation before leaving as the only owner",
+        );
+      }
+    }
+    await deleteMembership(ctx, membership);
   },
 });
 

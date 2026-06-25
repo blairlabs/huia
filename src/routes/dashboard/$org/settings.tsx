@@ -11,6 +11,7 @@ import { Row, Stack } from "@/components/layout";
 import { Text } from "@/components/text";
 import { OrgSettingsSkeleton } from "@/components/dashboard/skeletons";
 import { DeleteOrganisationDialog } from "@/components/dashboard/delete-organisation-dialog";
+import { LeaveOrganisationDialog } from "@/components/dashboard/leave-organisation-dialog";
 import { useOrg } from "@/lib/use-org";
 
 export const Route = createFileRoute("/dashboard/$org/settings")({
@@ -35,7 +36,8 @@ function OrgSettings() {
   const isLoading = org === undefined;
   const isNotFound = org === null;
 
-  if (isLoading) return <OrgSettingsSkeleton showDanger={org === undefined || isOwner} />;
+  if (isLoading)
+    return <OrgSettingsSkeleton showDanger={org === undefined || isOwner} showMembership />;
   if (isNotFound) throw notFound();
 
   const currentOrg = org;
@@ -98,6 +100,28 @@ function OrgSettings() {
             ) : (
               <Text variant="muted">Only owners can edit organisation settings.</Text>
             )}
+          </Stack>
+        </CardContent>
+      </Card>
+
+      <Card>
+        <CardHeader>
+          <CardTitle>Membership</CardTitle>
+        </CardHeader>
+        <CardContent>
+          <Stack gap={3}>
+            <Text variant="muted">
+              {isOwner
+                ? "Leave this organisation if you no longer need access. The only owner must transfer ownership or delete the organisation first."
+                : "Leave this organisation if you no longer need access."}
+            </Text>
+            <LeaveOrganisationDialog
+              orgId={currentOrg._id}
+              orgName={currentOrg.name}
+              onLeft={() => navigate({ to: "/dashboard" })}
+            >
+              <Button variant="outline">Leave organisation</Button>
+            </LeaveOrganisationDialog>
           </Stack>
         </CardContent>
       </Card>

@@ -4,6 +4,7 @@ import { toast } from "sonner";
 import { api } from "@/convex/_generated/api";
 import type { Id } from "@/convex/_generated/dataModel";
 import { Badge } from "@/components/ui/badge";
+import { Button } from "@/components/ui/button";
 import { NativeSelect, NativeSelectOption } from "@/components/ui/native-select";
 import {
   Table,
@@ -17,6 +18,7 @@ import { Row, Stack } from "@/components/layout";
 import { Text } from "@/components/text";
 import { EntityAvatar } from "@/components/entity-avatar";
 import { InviteMemberDialog } from "@/components/dashboard/invite-member-dialog";
+import { RemoveMemberDialog } from "@/components/dashboard/remove-member-dialog";
 import { MembersTableSkeleton } from "@/components/dashboard/skeletons";
 import { useOrg } from "@/lib/use-org";
 
@@ -26,9 +28,10 @@ export const Route = createFileRoute("/dashboard/$org/members")({
 
 function Members() {
   const { org, isOwner } = useOrg();
+  const currentUser = useQuery(api.users.current);
   const members = useQuery(api.memberships.listForOrg, org ? { orgId: org._id } : "skip");
   const changeRole = useMutation(api.memberships.changeRole);
-  const isLoading = org === undefined || members === undefined;
+  const isLoading = org === undefined || members === undefined || currentUser === undefined;
   const isNotFound = org === null;
 
   if (isLoading) return <MembersTableSkeleton showAction={org === undefined || isOwner} />;
@@ -54,6 +57,7 @@ function Members() {
             <TableHead>Member</TableHead>
             <TableHead>Status</TableHead>
             <TableHead className="w-40">Role</TableHead>
+            {isOwner ? <TableHead className="w-28" /> : null}
           </TableRow>
         </TableHeader>
         <TableBody>
@@ -63,6 +67,7 @@ function Members() {
               m.user?.email ||
               "Unknown";
             const isActive = m.status === "active";
+            const isSelf = currentUser?._id === m.userId;
 
             return (
               <TableRow key={m._id}>
@@ -84,7 +89,7 @@ function Members() {
                   <Badge variant={isActive ? "secondary" : "outline"}>{m.status}</Badge>
                 </TableCell>
                 <TableCell>
-                  {isOwner ? (
+                  {isOwner && !isSelf ? (
                     <NativeSelect
                       value={m.role}
                       onChange={async (e) => {
@@ -105,6 +110,17 @@ function Members() {
                     <span className="text-sm capitalize">{m.role}</span>
                   )}
                 </TableCell>
+                {isOwner ? (
+                  <TableCell>
+                    {!isSelf ? (
+                      <RemoveMemberDialog membershipId={m._id} memberName={name}>
+                        <Button variant="ghost" size="sm">
+                          Remove
+                        </Button>
+                      </RemoveMemberDialog>
+                    ) : null}
+                  </TableCell>
+                ) : null}
               </TableRow>
             );
           })}

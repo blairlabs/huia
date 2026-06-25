@@ -42,16 +42,26 @@ export function MembersTableSkeleton({ showAction = true }: { showAction?: boole
             cell: MemberCellSkeleton,
           },
           {
-            id: "role",
+            id: "status",
             header: <LineSkeleton className="text-sm font-medium w-14" />,
             cell: RoleBadgeCell,
           },
           {
-            id: "actions",
+            id: "role",
             header: <LineSkeleton className="text-sm font-medium w-10" />,
             cell: MemberActionsCell,
             className: "w-40",
           },
+          ...(showAction
+            ? [
+                {
+                  id: "actions",
+                  header: <LineSkeleton className="text-sm font-medium w-10" />,
+                  cell: MemberActionsCell,
+                  className: "w-28",
+                },
+              ]
+            : []),
         ]}
       />
     </Stack>

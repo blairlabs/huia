@@ -65,6 +65,18 @@ export const deleteOrganizationFromWorkos = internalAction({
   },
 });
 
+export const deleteOrganizationMembershipFromWorkos = internalAction({
+  args: { workosMembershipId: v.string() },
+  handler: async (_ctx, { workosMembershipId }) => {
+    const workos = getWorkos();
+    try {
+      await workos.userManagement.deleteOrganizationMembership(workosMembershipId);
+    } catch (err) {
+      if (!(err instanceof NotFoundException)) throw err;
+    }
+  },
+});
+
 export const inviteMember = action({
   args: {
     orgId: v.id("organizations"),

@@ -1,8 +1,9 @@
 import { v } from "convex/values";
 import { ConvexError } from "convex/values";
+import { internal } from "./_generated/api";
 import { mutation, query } from "./_generated/server";
 import type { Id } from "./_generated/dataModel";
-import type { QueryCtx } from "./_generated/server";
+import type { MutationCtx, QueryCtx } from "./_generated/server";
 import { membershipRole } from "./schema";
 import { getMembership, requireMembership, requireOwner } from "./lib/auth";
 import { LIST_LIMIT } from "./lib/limits";
@@ -46,6 +47,35 @@ export const changeRole = mutation({
     await ctx.db.patch(membershipId, { role, updatedAt: Date.now() });
   },
 });
+
+export const remove = mutation({
+  args: { membershipId: v.id("memberships") },
+  handler: async (ctx, { membershipId }) => {
+    const target = await ctx.db.get(membershipId);
+    if (!target) throw new ConvexError("Membership not found");
+    const actor = await requireOwner(ctx, target.orgId);
+    if (target._id === actor._id) {
+      throw new ConvexError("Use leave organisation to remove yourself");
+    }
+    if (target.role === "owner") {
+      const owners = await countActiveOwners(ctx, target.orgId);
+      if (owners <= 1) throw new ConvexError("An organisation must keep at least one owner");
+    }
+    await deleteMembership(ctx, target);
+  },
+});
+
+async function deleteMembership(
+  ctx: MutationCtx,
+  membership: { _id: Id<"memberships">; workosMembershipId: string },
+) {
+  await ctx.db.delete(membership._id);
+  if (!membership.workosMembershipId.startsWith("local_")) {
+    await ctx.scheduler.runAfter(0, internal.workos.deleteOrganizationMembershipFromWorkos, {
+      workosMembershipId: membership.workosMembershipId,
+    });
+  }
+}
 
 async function countActiveOwners(ctx: QueryCtx, orgId: Id<"organizations">): Promise<number> {
   const memberships = await ctx.db

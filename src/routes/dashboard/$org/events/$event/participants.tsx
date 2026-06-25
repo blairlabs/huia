@@ -19,6 +19,7 @@ import { Row, Stack } from "@/components/layout";
 import { Text } from "@/components/text";
 import { ParticipantsTableSkeleton } from "@/components/dashboard/skeletons";
 import { DeleteRegistrationDialog } from "@/components/dashboard/delete-registration-dialog";
+import { UndoCheckInDialog } from "@/components/dashboard/undo-check-in-dialog";
 import { useEvent } from "@/lib/use-event";
 
 export const Route = createFileRoute("/dashboard/$org/events/$event/participants")({
@@ -85,6 +86,16 @@ function Participants() {
                   </TableCell>
                   <TableCell>
                     <Row gap={1} className="justify-end">
+                      {isCheckedIn && reg.ticket ? (
+                        <UndoCheckInDialog
+                          ticketId={reg.ticket._id}
+                          attendeeName={reg.attendeeName}
+                        >
+                          <Button variant="ghost" size="sm">
+                            Undo check-in
+                          </Button>
+                        </UndoCheckInDialog>
+                      ) : null}
                       {isRegistered ? (
                         <Button
                           variant="ghost"

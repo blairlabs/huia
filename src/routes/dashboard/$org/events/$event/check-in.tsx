@@ -3,13 +3,13 @@ import { createFileRoute } from "@tanstack/react-router";
 import { useMutation, useQuery } from "convex/react";
 import { toast } from "sonner";
 import { api } from "@/convex/_generated/api";
-import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
 import { Row, Stack } from "@/components/layout";
 import { Text } from "@/components/text";
 import { CheckInSkeleton } from "@/components/dashboard/skeletons";
+import { UndoCheckInDialog } from "@/components/dashboard/undo-check-in-dialog";
 import { QrScanner } from "@/components/dashboard/qr-scanner";
 import { useEvent } from "@/lib/use-event";
 
@@ -85,8 +85,15 @@ function CheckIn() {
                         <span className="text-sm font-medium">{reg.attendeeName}</span>
                         <span className="text-xs text-muted-foreground">{reg.attendeeEmail}</span>
                       </Stack>
-                      {isCheckedIn ? (
-                        <Badge>Checked in</Badge>
+                      {isCheckedIn && reg.ticket ? (
+                        <UndoCheckInDialog
+                          ticketId={reg.ticket._id}
+                          attendeeName={reg.attendeeName}
+                        >
+                          <Button variant="outline" size="sm">
+                            Undo
+                          </Button>
+                        </UndoCheckInDialog>
                       ) : (
                         <Button
                           size="sm"

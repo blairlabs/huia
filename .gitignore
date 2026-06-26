@@ -17,5 +17,6 @@ todos.json
 # fallow
 .fallow/cache/
 
-# claude
+# agents
 .claude/worktrees
+.plans

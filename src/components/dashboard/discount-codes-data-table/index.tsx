@@ -47,6 +47,8 @@ import { SortableHeader } from "@/components/dashboard/data-table/sortable-heade
 import { chunk } from "@/lib/chunk";
 import { formatPrice, priceFromInput, priceToInput } from "@/lib/format";
 import { toastError } from "@/lib/toast";
+import { BulkDeleteDiscountCodesDialog } from "./bulk-delete-discount-codes-dialog";
+import { DeleteDiscountCodeDialog } from "./delete-discount-code-dialog";
 import type { DiscountCode } from "./types";
 
 const BULK_ACTION_BATCH_SIZE = 100;
@@ -276,18 +278,8 @@ function ActionsCell({
   eventId: Id<"events">;
   ticketPriceCents: number;
 }) {
-  const remove = useMutation(api.discountCodes.remove);
   const [editOpen, setEditOpen] = useState(false);
-
-  async function onDelete() {
-    if (!window.confirm(`Delete code ${code.code}?`)) return;
-    try {
-      await remove({ discountCodeId: code._id });
-      toast.success("Discount deleted");
-    } catch (err) {
-      toastError(err, "Could not delete discount");
-    }
-  }
+  const [deleteOpen, setDeleteOpen] = useState(false);
 
   return (
     <div className="flex justify-end">
@@ -306,7 +298,7 @@ function ActionsCell({
             <HugeiconsIcon icon={Edit02Icon} size={16} />
             Edit
           </DropdownMenuItem>
-          <DropdownMenuItem variant="destructive" onClick={onDelete}>
+          <DropdownMenuItem variant="destructive" onClick={() => setDeleteOpen(true)}>
             <HugeiconsIcon icon={Delete02Icon} size={16} />
             Delete
           </DropdownMenuItem>
@@ -319,6 +311,7 @@ function ActionsCell({
         open={editOpen}
         onOpenChange={setEditOpen}
       />
+      <DeleteDiscountCodeDialog code={code} open={deleteOpen} onOpenChange={setDeleteOpen} />
     </div>
   );
 }
@@ -391,9 +384,9 @@ export function DiscountCodesDataTable({
   codes: DiscountCode[];
 }) {
   const toggleActive = useMutation(api.discountCodes.toggleActive);
-  const removeMany = useMutation(api.discountCodes.removeMany);
   const setActiveMany = useMutation(api.discountCodes.setActiveMany);
   const [createOpen, setCreateOpen] = useState(false);
+  const [bulkDeleteOpen, setBulkDeleteOpen] = useState(false);
   const [rowSelection, setRowSelection] = useState<RowSelectionState>({});
   const [bulkPending, setBulkPending] = useState(false);
 
@@ -439,16 +432,6 @@ export function DiscountCodesDataTable({
     } finally {
       setBulkPending(false);
     }
-  }
-
-  async function bulkDelete() {
-    if (!window.confirm(`Delete ${selectedIds.length} discount code(s)?`)) return;
-    await runBulkAction(async () => {
-      for (const discountCodeIds of chunk(selectedIds, BULK_ACTION_BATCH_SIZE)) {
-        await removeMany({ discountCodeIds });
-      }
-      toast.success(`${selectedIds.length} discount code(s) deleted`);
-    }, "Could not delete discounts");
   }
 
   async function bulkSetActive(active: boolean) {
@@ -504,7 +487,7 @@ export function DiscountCodesDataTable({
           variant="destructive"
           size="sm"
           disabled={bulkPending}
-          onClick={() => void bulkDelete()}
+          onClick={() => setBulkDeleteOpen(true)}
         >
           <HugeiconsIcon icon={Delete02Icon} size={16} />
           Delete
@@ -529,6 +512,12 @@ export function DiscountCodesDataTable({
         ticketPriceCents={ticketPriceCents}
         open={createOpen}
         onOpenChange={setCreateOpen}
+      />
+      <BulkDeleteDiscountCodesDialog
+        discountCodeIds={selectedIds}
+        open={bulkDeleteOpen}
+        onOpenChange={setBulkDeleteOpen}
+        onDeleted={() => setRowSelection({})}
       />
     </Stack>
   );

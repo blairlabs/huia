@@ -4,7 +4,7 @@ import { api } from "@/convex/_generated/api";
 import { Empty, EmptyDescription, EmptyHeader, EmptyTitle } from "@/components/ui/empty";
 import { Stack } from "@/components/layout";
 import { Text } from "@/components/text";
-import { ParticipantsTableSkeleton } from "@/components/dashboard/skeletons/participants-table-skeleton";
+import { ParticipantsTableSkeleton } from "@/components/dashboard/skeletons";
 import { ParticipantsDataTable } from "@/components/dashboard/participants-data-table";
 import { useEvent } from "@/lib/use-event";
 

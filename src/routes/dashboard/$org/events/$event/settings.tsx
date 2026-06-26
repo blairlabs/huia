@@ -1,8 +1,9 @@
 import { useEffect, useRef, useState } from "react";
-import { createFileRoute, Link, notFound, useNavigate } from "@tanstack/react-router";
+import { createFileRoute, Link, notFound } from "@tanstack/react-router";
 import { useMutation, useQuery } from "convex/react";
 import { toast } from "sonner";
 import type { JSONContent } from "@tiptap/react";
+import { z } from "zod";
 import { api } from "@/convex/_generated/api";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
@@ -21,7 +22,13 @@ import { eventDateFromInput, eventDateToInput, priceFromInput, priceToInput } fr
 import { useEvent } from "@/lib/use-event";
 import { useOrg } from "@/lib/use-org";
 
+const settingsTabs = ["general", "publishing", "pricing", "registration"] as const;
+const searchSchema = z.object({
+  tab: z.enum(settingsTabs).optional().catch(undefined),
+});
+
 export const Route = createFileRoute("/dashboard/$org/events/$event/settings")({
+  validateSearch: searchSchema,
   component: EventSettings,
 });
 
@@ -44,6 +51,7 @@ function pricingError(isPaid: boolean, ticketPrice: string) {
 }
 
 type EventDoc = NonNullable<ReturnType<typeof useEvent>["event"]>;
+type SettingsTab = (typeof settingsTabs)[number];
 type EventFormState = {
   name: string;
   slug: string;
@@ -79,8 +87,9 @@ function eventDraft(event: EventDoc) {
 function EventSettings() {
   const { org, isOwner } = useOrg();
   const { eventId, event } = useEvent();
+  const { tab } = Route.useSearch();
   const update = useMutation(api.events.update);
-  const navigate = useNavigate();
+  const navigate = Route.useNavigate();
   const initializedEventIdRef = useRef<string | null>(null);
 
   const [form, setForm] = useState<EventFormState>({
@@ -169,18 +178,29 @@ function EventSettings() {
   const ticketPriceCents = isPaid ? priceFromInput(ticketPrice) : 0;
   const paymentsReady = connectStatus?.paymentsEnabled === true;
   const showPaymentWarning = ticketPriceCents > 0 && connectStatus !== undefined && !paymentsReady;
+  const selectedTab = tab ?? "general";
+
+  function selectTab(nextTab: SettingsTab) {
+    navigate({
+      search: (current) => ({ ...current, tab: nextTab === "general" ? undefined : nextTab }),
+      replace: true,
+    });
+  }
 
   return (
     <Stack gap={6}>
       <Text variant="title">Settings</Text>
 
-      <Tabs defaultValue="general" className="gap-6">
-        <TabsList className="w-full justify-start overflow-x-auto sm:w-fit">
+      <Tabs
+        value={selectedTab}
+        onValueChange={(value) => selectTab(value as SettingsTab)}
+        className="gap-6"
+      >
+        <TabsList className="w-full justify-start overflow-x-auto">
           <TabsTrigger value="general">General</TabsTrigger>
           <TabsTrigger value="publishing">Publishing</TabsTrigger>
           <TabsTrigger value="pricing">Pricing</TabsTrigger>
           <TabsTrigger value="registration">Registration</TabsTrigger>
-          {isOwner ? <TabsTrigger value="danger">Danger Zone</TabsTrigger> : null}
         </TabsList>
 
         <TabsContent value="general">
@@ -235,6 +255,24 @@ function EventSettings() {
                 {generalPending ? "Saving…" : "Save changes"}
               </Button>
             </div>
+
+            {isOwner ? (
+              <Card className="border-destructive/40">
+                <CardHeader>
+                  <CardTitle className="text-destructive">Danger zone</CardTitle>
+                </CardHeader>
+                <CardContent>
+                  <DeleteEventDialog
+                    eventId={eventId}
+                    onDeleted={() =>
+                      navigate({ to: "/dashboard/$org/events", params: { org: currentOrg.slug } })
+                    }
+                  >
+                    <Button variant="destructive">Delete event</Button>
+                  </DeleteEventDialog>
+                </CardContent>
+              </Card>
+            ) : null}
           </Stack>
         </TabsContent>
 
@@ -317,26 +355,6 @@ function EventSettings() {
             </CardContent>
           </Card>
         </TabsContent>
-
-        {isOwner ? (
-          <TabsContent value="danger">
-            <Card className="border-destructive/40">
-              <CardHeader>
-                <CardTitle className="text-destructive">Danger zone</CardTitle>
-              </CardHeader>
-              <CardContent>
-                <DeleteEventDialog
-                  eventId={eventId}
-                  onDeleted={() =>
-                    navigate({ to: "/dashboard/$org/events", params: { org: currentOrg.slug } })
-                  }
-                >
-                  <Button variant="destructive">Delete event</Button>
-                </DeleteEventDialog>
-              </CardContent>
-            </Card>
-          </TabsContent>
-        ) : null}
       </Tabs>
     </Stack>
   );

@@ -4,7 +4,7 @@ import { toast } from "sonner";
 import { api } from "@/convex/_generated/api";
 import type { useOrg } from "@/lib/use-org";
 import { Button } from "@/components/ui/button";
-import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
+import { Card, CardContent, CardFooter, CardHeader, CardTitle } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Row, Stack } from "@/components/layout";
@@ -79,17 +79,17 @@ export function OrgBrandingCard({ org, isOwner }: { org: Org; isOwner: boolean }
               />
             </Row>
           </Stack>
-          {isOwner ? (
-            <div>
-              <Button onClick={save} disabled={pending}>
-                {pending ? "Saving…" : "Save changes"}
-              </Button>
-            </div>
-          ) : (
-            <Text variant="muted">Only owners can edit organisation settings.</Text>
-          )}
         </Stack>
       </CardContent>
+      <CardFooter>
+        {isOwner ? (
+          <Button onClick={save} disabled={pending}>
+            {pending ? "Saving…" : "Save changes"}
+          </Button>
+        ) : (
+          <Text variant="muted">Only owners can edit organisation settings.</Text>
+        )}
+      </CardFooter>
     </Card>
   );
 }

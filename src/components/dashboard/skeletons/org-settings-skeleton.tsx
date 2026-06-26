@@ -1,5 +1,5 @@
 import { LineSkeleton } from "@/components/line-skeleton";
-import { Card, CardContent, CardHeader } from "@/components/ui/card";
+import { Card, CardContent, CardFooter, CardHeader } from "@/components/ui/card";
 import { Skeleton } from "@/components/ui/skeleton";
 import { Row, Stack } from "@/components/layout";
 import { CardTitleSkeleton, FormFieldSkeleton } from "./shared";
@@ -41,11 +41,11 @@ export function OrgSettingsSkeleton({ showDanger = false }: { showDanger?: boole
                 <Skeleton className="h-8 w-32 rounded-lg" />
               </Row>
             </Stack>
-            <div>
-              <Skeleton className="h-8 w-28 rounded-lg" />
-            </div>
           </Stack>
         </CardContent>
+        <CardFooter>
+          <Skeleton className="h-8 w-28 rounded-lg" />
+        </CardFooter>
       </Card>
 
       {showDanger ? (

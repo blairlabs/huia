@@ -1,5 +1,5 @@
 import { LineSkeleton } from "@/components/line-skeleton";
-import { Card, CardContent, CardHeader } from "@/components/ui/card";
+import { Card, CardContent, CardFooter, CardHeader } from "@/components/ui/card";
 import { Skeleton } from "@/components/ui/skeleton";
 import { Stack } from "@/components/layout";
 import { CardTitleSkeleton, FormFieldSkeleton } from "./shared";
@@ -51,22 +51,16 @@ export function EventSettingsSkeleton({ showDanger = false }: { showDanger?: boo
             </div>
             <FormFieldSkeleton />
             <FormFieldSkeleton />
+            <Stack gap={2}>
+              <CardTitleSkeleton className="w-28" />
+              <RichTextEditorSkeleton />
+            </Stack>
           </Stack>
         </CardContent>
+        <CardFooter>
+          <Skeleton className="h-8 w-28 rounded-lg" />
+        </CardFooter>
       </Card>
-
-      <Card>
-        <CardHeader>
-          <CardTitleSkeleton className="w-28" />
-        </CardHeader>
-        <CardContent>
-          <RichTextEditorSkeleton />
-        </CardContent>
-      </Card>
-
-      <div>
-        <Skeleton className="h-8 w-28 rounded-lg" />
-      </div>
     </Stack>
   );
 }

@@ -6,7 +6,7 @@ import type { JSONContent } from "@tiptap/react";
 import { z } from "zod";
 import { api } from "@/convex/_generated/api";
 import { Button } from "@/components/ui/button";
-import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
+import { Card, CardContent, CardFooter, CardHeader, CardTitle } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Switch } from "@/components/ui/switch";
@@ -234,24 +234,19 @@ function EventSettings() {
                     <Label htmlFor="contact">Contact email</Label>
                     <Input id="contact" type="email" {...field("contactEmail")} />
                   </Stack>
+
+                  <Stack gap={2}>
+                    <CardTitle>Public content</CardTitle>
+                    <RichTextEditor value={description} onChange={setDescription} />
+                  </Stack>
                 </Stack>
               </CardContent>
+              <CardFooter>
+                <Button onClick={saveGeneral} disabled={generalPending}>
+                  {generalPending ? "Saving…" : "Save changes"}
+                </Button>
+              </CardFooter>
             </Card>
-
-            <Card>
-              <CardHeader>
-                <CardTitle>Public content</CardTitle>
-              </CardHeader>
-              <CardContent>
-                <RichTextEditor value={description} onChange={setDescription} />
-              </CardContent>
-            </Card>
-
-            <div>
-              <Button onClick={saveGeneral} disabled={generalPending}>
-                {generalPending ? "Saving…" : "Save changes"}
-              </Button>
-            </div>
 
             {isOwner ? (
               <Card className="border-destructive/40">
@@ -332,13 +327,12 @@ function EventSettings() {
                   ) : null}
                 </Stack>
               </CardContent>
+              <CardFooter>
+                <Button onClick={savePricing} disabled={pricingPending}>
+                  {pricingPending ? "Saving…" : "Save changes"}
+                </Button>
+              </CardFooter>
             </Card>
-
-            <div>
-              <Button onClick={savePricing} disabled={pricingPending}>
-                {pricingPending ? "Saving…" : "Save changes"}
-              </Button>
-            </div>
           </Stack>
         </TabsContent>
 

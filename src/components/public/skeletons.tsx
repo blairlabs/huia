@@ -70,11 +70,31 @@ export function RegistrationSkeleton() {
               <FormFieldSkeleton />
               <FormFieldSkeleton />
               <FormFieldSkeleton />
+              <FormFieldSkeleton />
               <Skeleton className="h-8 w-44 rounded-lg" />
             </Stack>
           </CardContent>
         </Card>
       </Stack>
+    </Container>
+  );
+}
+
+export function SuccessSkeleton() {
+  return (
+    <Container size="md" className="flex min-h-svh flex-col">
+      <Brand to="/home" className="mb-8" />
+      <Card>
+        <CardContent className="py-10">
+          <Stack gap={6} className="items-center text-center">
+            <Skeleton className="size-8 rounded-full" />
+            <Stack gap={1} className="items-center">
+              <LineSkeleton className="text-2xl font-semibold tracking-tight w-48" />
+              <LineSkeleton className="text-sm text-muted-foreground w-56" />
+            </Stack>
+          </Stack>
+        </CardContent>
+      </Card>
     </Container>
   );
 }

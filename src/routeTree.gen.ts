@@ -29,11 +29,13 @@ import { Route as OrgEventIndexRouteImport } from './routes/$org/$event/index'
 import { Route as DashboardSettingsAccountRouteImport } from './routes/dashboard/settings/account'
 import { Route as DashboardOrgSettingsRouteImport } from './routes/dashboard/$org/settings'
 import { Route as DashboardOrgMembersRouteImport } from './routes/dashboard/$org/members'
+import { Route as OrgEventSuccessRouteImport } from './routes/$org/$event/success'
 import { Route as OrgEventRegisterRouteImport } from './routes/$org/$event/register'
 import { Route as DashboardOrgEventsIndexRouteImport } from './routes/dashboard/$org/events/index'
 import { Route as DashboardOrgEventsEventIndexRouteImport } from './routes/dashboard/$org/events/$event/index'
 import { Route as DashboardOrgEventsEventSettingsRouteImport } from './routes/dashboard/$org/events/$event/settings'
 import { Route as DashboardOrgEventsEventParticipantsRouteImport } from './routes/dashboard/$org/events/$event/participants'
+import { Route as DashboardOrgEventsEventDiscountsRouteImport } from './routes/dashboard/$org/events/$event/discounts'
 import { Route as DashboardOrgEventsEventCheckInRouteImport } from './routes/dashboard/$org/events/$event/check-in'
 
 const HomeRoute = HomeRouteImport.update({
@@ -136,6 +138,11 @@ const DashboardOrgMembersRoute = DashboardOrgMembersRouteImport.update({
   path: '/members',
   getParentRoute: () => DashboardOrgRouteRoute,
 } as any)
+const OrgEventSuccessRoute = OrgEventSuccessRouteImport.update({
+  id: '/$org/$event/success',
+  path: '/$org/$event/success',
+  getParentRoute: () => rootRouteImport,
+} as any)
 const OrgEventRegisterRoute = OrgEventRegisterRouteImport.update({
   id: '/$org/$event/register',
   path: '/$org/$event/register',
@@ -164,6 +171,12 @@ const DashboardOrgEventsEventParticipantsRoute =
     path: '/events/$event/participants',
     getParentRoute: () => DashboardOrgRouteRoute,
   } as any)
+const DashboardOrgEventsEventDiscountsRoute =
+  DashboardOrgEventsEventDiscountsRouteImport.update({
+    id: '/events/$event/discounts',
+    path: '/events/$event/discounts',
+    getParentRoute: () => DashboardOrgRouteRoute,
+  } as any)
 const DashboardOrgEventsEventCheckInRoute =
   DashboardOrgEventsEventCheckInRouteImport.update({
     id: '/events/$event/check-in',
@@ -186,6 +199,7 @@ export interface FileRoutesByFullPath {
   '/t/$token': typeof TTokenRoute
   '/dashboard/': typeof DashboardIndexRoute
   '/$org/$event/register': typeof OrgEventRegisterRoute
+  '/$org/$event/success': typeof OrgEventSuccessRoute
   '/dashboard/$org/members': typeof DashboardOrgMembersRoute
   '/dashboard/$org/settings': typeof DashboardOrgSettingsRoute
   '/dashboard/settings/account': typeof DashboardSettingsAccountRoute
@@ -194,6 +208,7 @@ export interface FileRoutesByFullPath {
   '/dashboard/settings/': typeof DashboardSettingsIndexRoute
   '/dashboard/$org/events/': typeof DashboardOrgEventsIndexRoute
   '/dashboard/$org/events/$event/check-in': typeof DashboardOrgEventsEventCheckInRoute
+  '/dashboard/$org/events/$event/discounts': typeof DashboardOrgEventsEventDiscountsRoute
   '/dashboard/$org/events/$event/participants': typeof DashboardOrgEventsEventParticipantsRoute
   '/dashboard/$org/events/$event/settings': typeof DashboardOrgEventsEventSettingsRoute
   '/dashboard/$org/events/$event/': typeof DashboardOrgEventsEventIndexRoute
@@ -210,6 +225,7 @@ export interface FileRoutesByTo {
   '/t/$token': typeof TTokenRoute
   '/dashboard': typeof DashboardIndexRoute
   '/$org/$event/register': typeof OrgEventRegisterRoute
+  '/$org/$event/success': typeof OrgEventSuccessRoute
   '/dashboard/$org/members': typeof DashboardOrgMembersRoute
   '/dashboard/$org/settings': typeof DashboardOrgSettingsRoute
   '/dashboard/settings/account': typeof DashboardSettingsAccountRoute
@@ -218,6 +234,7 @@ export interface FileRoutesByTo {
   '/dashboard/settings': typeof DashboardSettingsIndexRoute
   '/dashboard/$org/events': typeof DashboardOrgEventsIndexRoute
   '/dashboard/$org/events/$event/check-in': typeof DashboardOrgEventsEventCheckInRoute
+  '/dashboard/$org/events/$event/discounts': typeof DashboardOrgEventsEventDiscountsRoute
   '/dashboard/$org/events/$event/participants': typeof DashboardOrgEventsEventParticipantsRoute
   '/dashboard/$org/events/$event/settings': typeof DashboardOrgEventsEventSettingsRoute
   '/dashboard/$org/events/$event': typeof DashboardOrgEventsEventIndexRoute
@@ -239,6 +256,7 @@ export interface FileRoutesById {
   '/t/$token': typeof TTokenRoute
   '/dashboard/': typeof DashboardIndexRoute
   '/$org/$event/register': typeof OrgEventRegisterRoute
+  '/$org/$event/success': typeof OrgEventSuccessRoute
   '/dashboard/$org/members': typeof DashboardOrgMembersRoute
   '/dashboard/$org/settings': typeof DashboardOrgSettingsRoute
   '/dashboard/settings/account': typeof DashboardSettingsAccountRoute
@@ -247,6 +265,7 @@ export interface FileRoutesById {
   '/dashboard/settings/': typeof DashboardSettingsIndexRoute
   '/dashboard/$org/events/': typeof DashboardOrgEventsIndexRoute
   '/dashboard/$org/events/$event/check-in': typeof DashboardOrgEventsEventCheckInRoute
+  '/dashboard/$org/events/$event/discounts': typeof DashboardOrgEventsEventDiscountsRoute
   '/dashboard/$org/events/$event/participants': typeof DashboardOrgEventsEventParticipantsRoute
   '/dashboard/$org/events/$event/settings': typeof DashboardOrgEventsEventSettingsRoute
   '/dashboard/$org/events/$event/': typeof DashboardOrgEventsEventIndexRoute
@@ -268,6 +287,7 @@ export interface FileRouteTypes {
     | '/t/$token'
     | '/dashboard/'
     | '/$org/$event/register'
+    | '/$org/$event/success'
     | '/dashboard/$org/members'
     | '/dashboard/$org/settings'
     | '/dashboard/settings/account'
@@ -276,6 +296,7 @@ export interface FileRouteTypes {
     | '/dashboard/settings/'
     | '/dashboard/$org/events/'
     | '/dashboard/$org/events/$event/check-in'
+    | '/dashboard/$org/events/$event/discounts'
     | '/dashboard/$org/events/$event/participants'
     | '/dashboard/$org/events/$event/settings'
     | '/dashboard/$org/events/$event/'
@@ -292,6 +313,7 @@ export interface FileRouteTypes {
     | '/t/$token'
     | '/dashboard'
     | '/$org/$event/register'
+    | '/$org/$event/success'
     | '/dashboard/$org/members'
     | '/dashboard/$org/settings'
     | '/dashboard/settings/account'
@@ -300,6 +322,7 @@ export interface FileRouteTypes {
     | '/dashboard/settings'
     | '/dashboard/$org/events'
     | '/dashboard/$org/events/$event/check-in'
+    | '/dashboard/$org/events/$event/discounts'
     | '/dashboard/$org/events/$event/participants'
     | '/dashboard/$org/events/$event/settings'
     | '/dashboard/$org/events/$event'
@@ -320,6 +343,7 @@ export interface FileRouteTypes {
     | '/t/$token'
     | '/dashboard/'
     | '/$org/$event/register'
+    | '/$org/$event/success'
     | '/dashboard/$org/members'
     | '/dashboard/$org/settings'
     | '/dashboard/settings/account'
@@ -328,6 +352,7 @@ export interface FileRouteTypes {
     | '/dashboard/settings/'
     | '/dashboard/$org/events/'
     | '/dashboard/$org/events/$event/check-in'
+    | '/dashboard/$org/events/$event/discounts'
     | '/dashboard/$org/events/$event/participants'
     | '/dashboard/$org/events/$event/settings'
     | '/dashboard/$org/events/$event/'
@@ -343,6 +368,7 @@ export interface RootRouteChildren {
   LegalTosRoute: typeof LegalTosRoute
   TTokenRoute: typeof TTokenRoute
   OrgEventRegisterRoute: typeof OrgEventRegisterRoute
+  OrgEventSuccessRoute: typeof OrgEventSuccessRoute
   OrgEventIndexRoute: typeof OrgEventIndexRoute
 }
 
@@ -488,6 +514,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof DashboardOrgMembersRouteImport
       parentRoute: typeof DashboardOrgRouteRoute
     }
+    '/$org/$event/success': {
+      id: '/$org/$event/success'
+      path: '/$org/$event/success'
+      fullPath: '/$org/$event/success'
+      preLoaderRoute: typeof OrgEventSuccessRouteImport
+      parentRoute: typeof rootRouteImport
+    }
     '/$org/$event/register': {
       id: '/$org/$event/register'
       path: '/$org/$event/register'
@@ -523,6 +556,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof DashboardOrgEventsEventParticipantsRouteImport
       parentRoute: typeof DashboardOrgRouteRoute
     }
+    '/dashboard/$org/events/$event/discounts': {
+      id: '/dashboard/$org/events/$event/discounts'
+      path: '/events/$event/discounts'
+      fullPath: '/dashboard/$org/events/$event/discounts'
+      preLoaderRoute: typeof DashboardOrgEventsEventDiscountsRouteImport
+      parentRoute: typeof DashboardOrgRouteRoute
+    }
     '/dashboard/$org/events/$event/check-in': {
       id: '/dashboard/$org/events/$event/check-in'
       path: '/events/$event/check-in'
@@ -539,6 +579,7 @@ interface DashboardOrgRouteRouteChildren {
   DashboardOrgIndexRoute: typeof DashboardOrgIndexRoute
   DashboardOrgEventsIndexRoute: typeof DashboardOrgEventsIndexRoute
   DashboardOrgEventsEventCheckInRoute: typeof DashboardOrgEventsEventCheckInRoute
+  DashboardOrgEventsEventDiscountsRoute: typeof DashboardOrgEventsEventDiscountsRoute
   DashboardOrgEventsEventParticipantsRoute: typeof DashboardOrgEventsEventParticipantsRoute
   DashboardOrgEventsEventSettingsRoute: typeof DashboardOrgEventsEventSettingsRoute
   DashboardOrgEventsEventIndexRoute: typeof DashboardOrgEventsEventIndexRoute
@@ -550,6 +591,7 @@ const DashboardOrgRouteRouteChildren: DashboardOrgRouteRouteChildren = {
   DashboardOrgIndexRoute: DashboardOrgIndexRoute,
   DashboardOrgEventsIndexRoute: DashboardOrgEventsIndexRoute,
   DashboardOrgEventsEventCheckInRoute: DashboardOrgEventsEventCheckInRoute,
+  DashboardOrgEventsEventDiscountsRoute: DashboardOrgEventsEventDiscountsRoute,
   DashboardOrgEventsEventParticipantsRoute:
     DashboardOrgEventsEventParticipantsRoute,
   DashboardOrgEventsEventSettingsRoute: DashboardOrgEventsEventSettingsRoute,
@@ -615,6 +657,7 @@ const rootRouteChildren: RootRouteChildren = {
   LegalTosRoute: LegalTosRoute,
   TTokenRoute: TTokenRoute,
   OrgEventRegisterRoute: OrgEventRegisterRoute,
+  OrgEventSuccessRoute: OrgEventSuccessRoute,
   OrgEventIndexRoute: OrgEventIndexRoute,
 }
 export const routeTree = rootRouteImport

@@ -31,10 +31,15 @@ export default defineSchema({
     slug: v.string(),
     logoStorageId: v.optional(v.id("_storage")),
     accentColor: v.optional(v.string()),
+    stripeAccountId: v.optional(v.string()),
+    stripeChargesEnabled: v.optional(v.boolean()),
+    stripePayoutsEnabled: v.optional(v.boolean()),
+    stripeDetailsSubmitted: v.optional(v.boolean()),
     updatedAt: v.number(),
   })
     .index("by_workos_id", ["workosOrgId"])
-    .index("by_slug", ["slug"]),
+    .index("by_slug", ["slug"])
+    .index("by_stripe_account", ["stripeAccountId"]),
 
   memberships: defineTable({
     orgId: v.id("organizations"),
@@ -103,6 +108,37 @@ export default defineSchema({
   })
     .index("by_event", ["eventId"])
     .index("by_event_and_email", ["eventId", "attendeeEmail"]),
+
+  discountCodes: defineTable({
+    eventId: v.id("events"),
+    code: v.string(),
+    type: v.union(v.literal("percent"), v.literal("amount"), v.literal("free")),
+    value: v.number(),
+    maxUses: v.optional(v.number()),
+    usedCount: v.number(),
+    active: v.boolean(),
+    updatedAt: v.number(),
+  })
+    .index("by_event", ["eventId"])
+    .index("by_event_and_code", ["eventId", "code"]),
+
+  checkoutSessions: defineTable({
+    eventId: v.id("events"),
+    attendeeName: v.string(),
+    attendeeEmail: v.string(),
+    answers: v.record(v.string(), v.union(v.string(), v.boolean(), v.null())),
+    discountCodeId: v.optional(v.id("discountCodes")),
+    amountCents: v.number(),
+    status: v.union(v.literal("pending"), v.literal("completed"), v.literal("expired")),
+    stripeSessionId: v.optional(v.string()),
+    stripeAccountId: v.string(),
+    registrationId: v.optional(v.id("registrations")),
+    expiresAt: v.number(),
+    updatedAt: v.number(),
+  })
+    .index("by_event", ["eventId"])
+    .index("by_stripe_session", ["stripeSessionId"])
+    .index("by_status_and_expiry", ["status", "expiresAt"]),
 
   tickets: defineTable({
     registrationId: v.id("registrations"),

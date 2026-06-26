@@ -12,7 +12,7 @@ import { Brand } from "@/components/brand";
 import { EntityAvatar } from "@/components/entity-avatar";
 import { PublicEventSkeleton } from "@/components/public/skeletons";
 import { cn } from "@/lib/utils";
-import { formatEventDates } from "@/lib/format";
+import { formatEventDates, formatPrice } from "@/lib/format";
 import type { JSONContent } from "@tiptap/react";
 
 export const Route = createFileRoute("/$org/$event/")({ component: PublicEvent });
@@ -62,6 +62,9 @@ function PublicEvent() {
                 <HugeiconsIcon icon={Location01Icon} size={16} />
                 <span>{ev.location}</span>
               </Row>
+            ) : null}
+            {ev.ticketPriceCents > 0 ? (
+              <Text variant="muted">{formatPrice(ev.ticketPriceCents)} per ticket</Text>
             ) : null}
           </Stack>
 

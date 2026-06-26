@@ -419,3 +419,74 @@ export const deleteMembershipFromWorkos = internalMutation({
     if (existing) await ctx.db.delete(existing._id);
   },
 });
+
+export const setStripeAccountId = internalMutation({
+  args: {
+    orgId: v.id("organizations"),
+    stripeAccountId: v.string(),
+  },
+  handler: async (ctx, { orgId, stripeAccountId }) => {
+    await ctx.db.patch(orgId, {
+      stripeAccountId,
+      updatedAt: Date.now(),
+    });
+  },
+});
+
+export const updateStripeStatus = internalMutation({
+  args: {
+    stripeAccountId: v.string(),
+    chargesEnabled: v.boolean(),
+    payoutsEnabled: v.boolean(),
+    detailsSubmitted: v.boolean(),
+  },
+  handler: async (ctx, args) => {
+    const org = await ctx.db
+      .query("organizations")
+      .withIndex("by_stripe_account", (q) => q.eq("stripeAccountId", args.stripeAccountId))
+      .unique();
+    if (!org) return;
+    await ctx.db.patch(org._id, {
+      stripeChargesEnabled: args.chargesEnabled,
+      stripePayoutsEnabled: args.payoutsEnabled,
+      stripeDetailsSubmitted: args.detailsSubmitted,
+      updatedAt: Date.now(),
+    });
+  },
+});
+
+export const getStripeAccountId = internalQuery({
+  args: { orgId: v.id("organizations") },
+  handler: async (ctx, { orgId }) => {
+    await requireOwner(ctx, orgId);
+    const org = await ctx.db.get(orgId);
+    return org?.stripeAccountId ?? null;
+  },
+});
+
+export const getConnectDetails = internalQuery({
+  args: { orgId: v.id("organizations") },
+  handler: async (ctx, { orgId }) => {
+    await requireOwner(ctx, orgId);
+    const org = await ctx.db.get(orgId);
+    if (!org) return null;
+
+    const memberships = await ctx.db
+      .query("memberships")
+      .withIndex("by_org", (q) => q.eq("orgId", orgId))
+      .collect();
+    const ownerMembership =
+      memberships.find((m) => m.role === "owner" && m.status === "active") ??
+      memberships.find((m) => m.status === "active");
+    if (!ownerMembership) throw new ConvexError("No active owner found");
+
+    const owner = await ctx.db.get(ownerMembership.userId);
+    if (!owner) throw new ConvexError("Owner user not found");
+
+    return {
+      slug: org.slug,
+      stripeAccountId: org.stripeAccountId,
+      ownerEmail: owner.email,
+    };
+  },
+});

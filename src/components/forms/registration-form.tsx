@@ -1,5 +1,5 @@
 import { useNavigate } from "@tanstack/react-router";
-import { useMutation } from "convex/react";
+import { useAction, useMutation } from "convex/react";
 import type { FunctionArgs, FunctionReturnType } from "convex/server";
 import { toast } from "sonner";
 import { z } from "zod";
@@ -10,9 +10,12 @@ import { Text } from "@/components/text";
 import { Card, CardContent } from "@/components/ui/card";
 import { api } from "@/convex/_generated/api";
 import { isAnswerEmpty } from "@/convex/lib/participantAnswers";
+import { formatPrice } from "@/lib/format";
 
 type RegisterArgs = FunctionArgs<typeof api.registrations.register>;
-type RegistrationFormValues = Pick<RegisterArgs, "attendeeName" | "attendeeEmail" | "answers">;
+type RegistrationFormValues = Pick<RegisterArgs, "attendeeName" | "attendeeEmail" | "answers"> & {
+  discountCode: string;
+};
 type AnswerValue = RegisterArgs["answers"][string];
 type PublicEvent = NonNullable<FunctionReturnType<typeof api.events.getPublic>>;
 type RegistrationField = PublicEvent["fields"][number];
@@ -24,14 +27,18 @@ export function RegistrationForm({
   event,
   eventName,
   fields,
+  ticketPriceCents,
 }: {
   org: string;
   event: string;
   eventName: string;
   fields: RegistrationField[];
+  ticketPriceCents: number;
 }) {
   const register = useMutation(api.registrations.register);
+  const createCheckout = useAction(api.checkoutsActions.createCheckout);
   const navigate = useNavigate();
+  const isPaid = ticketPriceCents > 0;
 
   const registrationSchema = z
     .object({
@@ -42,6 +49,7 @@ export function RegistrationForm({
         .email("A valid email is required")
         .transform((email) => email.toLowerCase()),
       answers: z.record(z.string(), answerValueSchema),
+      discountCode: z.string(),
     })
     .superRefine((value, ctx) => {
       for (const field of fields) {
@@ -80,18 +88,33 @@ export function RegistrationForm({
       attendeeName: "",
       attendeeEmail: "",
       answers: defaultAnswers,
+      discountCode: "",
     } satisfies RegistrationFormValues,
     validators: { onSubmit: registrationSchema },
     onSubmit: async ({ value }) => {
       const parsed = registrationSchema.parse(value);
+      const payload = {
+        orgSlug: org,
+        eventSlug: event,
+        attendeeName: parsed.attendeeName,
+        attendeeEmail: parsed.attendeeEmail,
+        answers: parsed.answers,
+        discountCode: parsed.discountCode.trim() || undefined,
+      };
+
       try {
-        const { accessToken } = await register({
-          orgSlug: org,
-          eventSlug: event,
-          attendeeName: parsed.attendeeName,
-          attendeeEmail: parsed.attendeeEmail,
-          answers: parsed.answers,
-        });
+        if (isPaid) {
+          const result = await createCheckout(payload);
+          if ("accessToken" in result) {
+            toast.success("You're registered!");
+            await navigate({ to: "/t/$token", params: { token: result.accessToken } });
+            return;
+          }
+          window.location.href = result.url;
+          return;
+        }
+
+        const { accessToken } = await register(payload);
         toast.success("You're registered!");
         await navigate({ to: "/t/$token", params: { token: accessToken } });
       } catch (err) {
@@ -106,7 +129,11 @@ export function RegistrationForm({
       <Stack gap={6}>
         <Stack gap={1}>
           <Text variant="title">Register for {eventName}</Text>
-          <Text variant="muted">Free registration · a ticket will be emailed to you.</Text>
+          <Text variant="muted">
+            {isPaid
+              ? `${formatPrice(ticketPriceCents)} · you'll complete payment on Stripe`
+              : "Free registration · a ticket will be emailed to you."}
+          </Text>
         </Stack>
 
         <Card>
@@ -166,9 +193,20 @@ export function RegistrationForm({
                   );
                 })}
 
+                {isPaid ? (
+                  <form.AppField name="discountCode">
+                    {(field) => (
+                      <field.TextField
+                        label="Discount code (optional)"
+                        autoCapitalize="characters"
+                      />
+                    )}
+                  </form.AppField>
+                ) : null}
+
                 <form.AppForm>
-                  <form.SubmitButton pendingLabel="Registering…">
-                    Complete registration
+                  <form.SubmitButton pendingLabel={isPaid ? "Continuing…" : "Registering…"}>
+                    {isPaid ? "Continue to payment" : "Complete registration"}
                   </form.SubmitButton>
                 </form.AppForm>
               </Stack>

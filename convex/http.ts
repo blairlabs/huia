@@ -18,4 +18,18 @@ http.route({
   }),
 });
 
+http.route({
+  path: "/webhooks/stripe",
+  method: "POST",
+  handler: httpAction(async (ctx, request) => {
+    const payload = await request.text();
+    const signature = request.headers.get("stripe-signature") ?? "";
+    const ok = await ctx.runAction(internal.stripe.handleWebhook, {
+      payload,
+      signature,
+    });
+    return new Response(null, { status: ok ? 200 : 400 });
+  }),
+});
+
 export default http;

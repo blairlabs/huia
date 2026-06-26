@@ -14,6 +14,14 @@ export const fieldType = v.union(
   v.literal("select"),
   v.literal("checkbox"),
 );
+export const fieldValues = v.record(
+  v.string(),
+  v.object({
+    labelSnapshot: v.string(),
+    typeSnapshot: fieldType,
+    value: v.union(v.string(), v.boolean(), v.null()),
+  }),
+);
 
 export default defineSchema({
   users: defineTable({
@@ -96,14 +104,7 @@ export default defineSchema({
     eventId: v.id("events"),
     attendeeName: v.string(),
     attendeeEmail: v.string(),
-    fieldValues: v.record(
-      v.string(),
-      v.object({
-        labelSnapshot: v.string(),
-        typeSnapshot: fieldType,
-        value: v.union(v.string(), v.boolean(), v.null()),
-      }),
-    ),
+    fieldValues,
     updatedAt: v.number(),
   })
     .index("by_event", ["eventId"])
@@ -126,7 +127,7 @@ export default defineSchema({
     eventId: v.id("events"),
     attendeeName: v.string(),
     attendeeEmail: v.string(),
-    answers: v.record(v.string(), v.union(v.string(), v.boolean(), v.null())),
+    fieldValues,
     discountCodeId: v.optional(v.id("discountCodes")),
     amountCents: v.number(),
     status: v.union(v.literal("pending"), v.literal("completed"), v.literal("expired")),

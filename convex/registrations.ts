@@ -101,10 +101,7 @@ export const update = mutation({
       ctx,
       args.registrationId,
     );
-    const name = args.attendeeName.trim();
-    const email = args.attendeeEmail.trim().toLowerCase();
-    if (!name) throw new ConvexError("Name is required");
-    if (!email) throw new ConvexError("A valid email is required");
+    const { name, email } = validateAttendee(args.attendeeName, args.attendeeEmail);
 
     const fields = await ctx.db
       .query("participantFields")

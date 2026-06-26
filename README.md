@@ -19,25 +19,51 @@ pnpm typecheck
 
 ## Environment variables
 
-Frontend / TanStack Start (`.env.local`):
+### Frontend / TanStack Start (`.env.local`)
 
 ```
 VITE_CONVEX_URL=
 VITE_WORKOS_CLIENT_ID=
-VITE_APP_URL=
+VITE_APP_URL=http://localhost:3000
+```
+
+### Server functions (never bundled into the client)
+
+Set these in `.env.local` alongside the frontend vars:
+
+```
 WORKOS_API_KEY=
 WORKOS_CLIENT_ID=
-WORKOS_REDIRECT_URI=
+WORKOS_REDIRECT_URI=http://localhost:3000/auth/callback
 ```
 
-Convex deployment (`npx convex env set …`):
+### Convex deployment (`npx convex env set …`)
 
 ```
-WORKOS_JWT_ISSUER=
+WORKOS_JWT_ISSUER=   # access-token `iss`: https://api.workos.com/user_management/client_xxx
 WORKOS_CLIENT_ID=
 WORKOS_API_KEY=
 WORKOS_WEBHOOK_SECRET=
+STRIPE_SECRET_KEY=
+STRIPE_WEBHOOK_SECRET=           # Connect webhook endpoint signing secret (checkout.session.*, see below)
+STRIPE_ACCOUNT_WEBHOOK_SECRET=   # v2 account event destination signing secret (capability status, see below)
 RESEND_API_KEY=
 EMAIL_FROM=
 APP_URL=
 ```
+
+#### Stripe webhooks
+
+Register two webhook endpoints in the [Stripe dashboard](https://dashboard.stripe.com/webhooks).
+
+**Checkout** — `https://<deployment>.convex.site/webhooks/stripe`
+
+- Events from connected accounts
+- Listen for `checkout.session.*`
+- Set the signing secret as `STRIPE_WEBHOOK_SECRET`
+
+**Accounts** — `https://<deployment>.convex.site/webhooks/stripe/accounts`
+
+- Events from your account
+- Listen for `v2.core.account[configuration.merchant].capability_status_updated`
+- Set the signing secret as `STRIPE_ACCOUNT_WEBHOOK_SECRET`

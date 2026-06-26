@@ -5,6 +5,7 @@ import { toast } from "sonner";
 import { api } from "@/convex/_generated/api";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
+import { Empty, EmptyDescription, EmptyHeader, EmptyTitle } from "@/components/ui/empty";
 import { Input } from "@/components/ui/input";
 import { Row, Stack } from "@/components/layout";
 import { Text } from "@/components/text";
@@ -106,7 +107,16 @@ function CheckIn() {
                     </Row>
                   );
                 })}
-                {filtered.length === 0 ? <Text variant="muted">No matches.</Text> : null}
+                {filtered.length === 0 ? (
+                  <Empty className="py-8">
+                    <EmptyHeader>
+                      <EmptyTitle>No matches</EmptyTitle>
+                      <EmptyDescription>
+                        Try searching by a different name or email.
+                      </EmptyDescription>
+                    </EmptyHeader>
+                  </Empty>
+                ) : null}
               </Stack>
             </Stack>
           </CardContent>

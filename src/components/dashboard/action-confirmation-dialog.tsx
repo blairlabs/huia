@@ -1,6 +1,6 @@
 import { useState } from "react";
-import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
+import { toastError } from "@/lib/toast";
 import {
   AlertDialog,
   AlertDialogCancel,
@@ -18,6 +18,7 @@ export function ActionConfirmationDialog({
   confirmLabel,
   pendingLabel = "Confirming…",
   confirmVariant = "default",
+  errorLabel = "Action failed",
   onConfirm,
   children,
 }: {
@@ -26,6 +27,7 @@ export function ActionConfirmationDialog({
   confirmLabel: string;
   pendingLabel?: string;
   confirmVariant?: "default" | "destructive";
+  errorLabel?: string;
   onConfirm: () => void | Promise<void>;
   children: React.ReactElement;
 }) {
@@ -38,7 +40,7 @@ export function ActionConfirmationDialog({
       await onConfirm();
       setOpen(false);
     } catch (err) {
-      toast.error(err instanceof Error ? err.message : "Action failed");
+      toastError(err, errorLabel);
     } finally {
       setPending(false);
     }

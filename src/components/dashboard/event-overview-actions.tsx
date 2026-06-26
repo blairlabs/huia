@@ -6,6 +6,7 @@ import { ViewIcon, GlobeIcon } from "@hugeicons/core-free-icons";
 import { api } from "@/convex/_generated/api";
 import type { Id } from "@/convex/_generated/dataModel";
 import { Button, buttonVariants } from "@/components/ui/button";
+import { toastError } from "@/lib/toast";
 import { cn } from "@/lib/utils";
 
 export function EventOverviewActions({
@@ -28,7 +29,7 @@ export function EventOverviewActions({
       await setPublished({ eventId, published: true });
       toast.success("Event published");
     } catch (err) {
-      toast.error(err instanceof Error ? err.message : "Failed");
+      toastError(err, "Failed");
     } finally {
       setPublishPending(false);
     }

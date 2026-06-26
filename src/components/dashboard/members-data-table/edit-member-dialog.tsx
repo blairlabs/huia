@@ -1,8 +1,8 @@
 import { useState, type FormEvent } from "react";
 import { useMutation } from "convex/react";
-import { toast } from "sonner";
 import { api } from "@/convex/_generated/api";
 import { Button } from "@/components/ui/button";
+import { toastError } from "@/lib/toast";
 import {
   Dialog,
   DialogContent,
@@ -39,7 +39,7 @@ export function EditMemberDialog({
       await changeRole({ membershipId: member._id, role });
       onOpenChange(false);
     } catch (err) {
-      toast.error(err instanceof Error ? err.message : "Failed to update role");
+      toastError(err, "Failed to update role");
     } finally {
       setPending(false);
     }

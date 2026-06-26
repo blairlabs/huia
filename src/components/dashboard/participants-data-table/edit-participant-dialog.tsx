@@ -1,8 +1,8 @@
 import { useState, type FormEvent } from "react";
 import { useMutation } from "convex/react";
-import { toast } from "sonner";
 import { api } from "@/convex/_generated/api";
 import { Button } from "@/components/ui/button";
+import { toastError } from "@/lib/toast";
 import { Checkbox } from "@/components/ui/checkbox";
 import {
   Dialog,
@@ -69,7 +69,7 @@ export function EditParticipantDialog({
       });
       onOpenChange(false);
     } catch (err) {
-      toast.error(err instanceof Error ? err.message : "Could not update participant");
+      toastError(err, "Could not update participant");
     } finally {
       setPending(false);
     }

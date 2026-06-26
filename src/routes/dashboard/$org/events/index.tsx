@@ -1,7 +1,6 @@
 import { useState } from "react";
 import { createFileRoute, notFound, useNavigate } from "@tanstack/react-router";
 import { useMutation, useQuery } from "convex/react";
-import { toast } from "sonner";
 import { HugeiconsIcon } from "@hugeicons/react";
 import { Add01Icon } from "@hugeicons/core-free-icons";
 import { api } from "@/convex/_generated/api";
@@ -24,6 +23,7 @@ import { Row, Stack } from "@/components/layout";
 import { Text } from "@/components/text";
 import { Card, CardContent } from "@/components/ui/card";
 import { EventsListSkeleton } from "@/components/dashboard/skeletons";
+import { toastError } from "@/lib/toast";
 import { useOrg } from "@/lib/use-org";
 
 export const Route = createFileRoute("/dashboard/$org/events/")({
@@ -111,7 +111,7 @@ function CreateEventDialog({ orgId }: { orgId: Id<"organizations"> }) {
           params: { org: org.slug, event: eventId },
         });
     } catch (err) {
-      toast.error(err instanceof Error ? err.message : "Could not create event");
+      toastError(err, "Could not create event");
     } finally {
       setPending(false);
     }

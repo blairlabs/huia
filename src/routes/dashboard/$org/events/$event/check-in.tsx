@@ -11,6 +11,7 @@ import { Text } from "@/components/text";
 import { CheckInSkeleton } from "@/components/dashboard/skeletons";
 import { UndoCheckInDialog } from "@/components/dashboard/undo-check-in-dialog";
 import { QrScanner } from "@/components/dashboard/qr-scanner";
+import { toastError } from "@/lib/toast";
 import { useEvent } from "@/lib/use-event";
 
 export const Route = createFileRoute("/dashboard/$org/events/$event/check-in")({
@@ -31,7 +32,7 @@ function CheckIn() {
         if (res.alreadyCheckedIn) toast.info("Already checked in");
         else toast.success("Checked in");
       } catch (err) {
-        toast.error(err instanceof Error ? err.message : "Check-in failed");
+        toastError(err, "Check-in failed");
       }
     },
     [checkIn],

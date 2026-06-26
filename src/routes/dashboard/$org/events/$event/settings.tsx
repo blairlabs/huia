@@ -19,6 +19,7 @@ import { EventPublishingCard } from "@/components/dashboard/event-publishing-car
 import { RichTextEditor } from "@/components/rich-text-editor";
 import { CustomFieldsManager } from "@/components/dashboard/custom-fields-manager";
 import { eventDateFromInput, eventDateToInput, priceFromInput, priceToInput } from "@/lib/format";
+import { toastError } from "@/lib/toast";
 import { useEvent } from "@/lib/use-event";
 import { useOrg } from "@/lib/use-org";
 
@@ -31,10 +32,6 @@ export const Route = createFileRoute("/dashboard/$org/events/$event/settings")({
   validateSearch: searchSchema,
   component: EventSettings,
 });
-
-function errorMessage(err: unknown) {
-  return err instanceof Error ? err.message : "Could not save";
-}
 
 function pricingError(isPaid: boolean, ticketPrice: string) {
   const trimmedPrice = ticketPrice.trim();
@@ -141,7 +138,7 @@ function EventSettings() {
       });
       toast.success("General settings saved");
     } catch (err) {
-      toast.error(errorMessage(err));
+      toastError(err, "Could not save event settings");
     } finally {
       setGeneralPending(false);
     }
@@ -163,7 +160,7 @@ function EventSettings() {
       });
       toast.success("Pricing saved");
     } catch (err) {
-      toast.error(errorMessage(err));
+      toastError(err, "Could not save pricing");
     } finally {
       setPricingPending(false);
     }

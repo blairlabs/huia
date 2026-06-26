@@ -1,7 +1,7 @@
 import { useState } from "react";
 import { useMutation } from "convex/react";
-import { toast } from "sonner";
 import { api } from "@/convex/_generated/api";
+import { toastError } from "@/lib/toast";
 import {
   AlertDialog,
   AlertDialogCancel,
@@ -32,7 +32,7 @@ export function DeleteParticipantDialog({
       await remove({ registrationId: reg._id });
       onOpenChange(false);
     } catch (err) {
-      toast.error(err instanceof Error ? err.message : "Could not delete registration");
+      toastError(err, "Could not delete registration");
     } finally {
       setPending(false);
     }

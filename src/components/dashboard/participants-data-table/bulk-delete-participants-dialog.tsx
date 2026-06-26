@@ -4,6 +4,7 @@ import { toast } from "sonner";
 import { api } from "@/convex/_generated/api";
 import type { Id } from "@/convex/_generated/dataModel";
 import { chunk } from "@/lib/chunk";
+import { toastError } from "@/lib/toast";
 import {
   AlertDialog,
   AlertDialogCancel,
@@ -56,7 +57,7 @@ export function BulkDeleteParticipantsDialog({
       onDeleted();
       toast.success(deletedMessage(registrationIds.length));
     } catch (err) {
-      toast.error(err instanceof Error ? err.message : "Could not delete registrations");
+      toastError(err, "Could not delete registrations");
     } finally {
       setPending(false);
     }

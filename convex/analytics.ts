@@ -1,6 +1,7 @@
 import { v } from "convex/values";
 import { query } from "./_generated/server";
 import { requireMembership } from "./lib/auth";
+import { LIST_LIMIT } from "./lib/limits";
 
 export const forEvent = query({
   args: { eventId: v.id("events") },
@@ -26,7 +27,7 @@ export const forOrg = query({
     const events = await ctx.db
       .query("events")
       .withIndex("by_org", (q) => q.eq("orgId", orgId))
-      .collect();
+      .take(LIST_LIMIT);
 
     let totalRegistrations = 0;
     let totalCheckedIn = 0;

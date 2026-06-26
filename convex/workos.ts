@@ -39,17 +39,28 @@ export const createOrganization = action({
       name,
       externalId: orgId,
     });
-    const workosMembership = await workos.userManagement.createOrganizationMembership({
-      organizationId: workosOrg.id,
-      userId: identity.subject,
-      roleSlug: "admin",
-    });
+    try {
+      const workosMembership = await workos.userManagement.createOrganizationMembership({
+        organizationId: workosOrg.id,
+        userId: identity.subject,
+        roleSlug: "admin",
+      });
 
-    return await ctx.runMutation(internal.organizations.finalizeWorkosProvision, {
-      orgId,
-      workosOrgId: workosOrg.id,
-      workosMembershipId: workosMembership.id,
-    });
+      return await ctx.runMutation(internal.organizations.finalizeWorkosProvision, {
+        orgId,
+        workosOrgId: workosOrg.id,
+        workosMembershipId: workosMembership.id,
+      });
+    } catch (err) {
+      try {
+        await workos.organizations.deleteOrganization(workosOrg.id);
+      } catch (deleteErr) {
+        if (!(deleteErr instanceof NotFoundException)) {
+          console.error("Failed to clean up WorkOS org after provision error", deleteErr);
+        }
+      }
+      throw err;
+    }
   },
 });
 
@@ -114,19 +125,30 @@ export const provisionOrganization = internalAction({
       name: details.name,
       externalId: orgId,
     });
-    const workosMembership = await workos.userManagement.createOrganizationMembership({
-      organizationId: workosOrg.id,
-      userId: details.workosUserId,
-      roleSlug: "admin",
-    });
+    try {
+      const workosMembership = await workos.userManagement.createOrganizationMembership({
+        organizationId: workosOrg.id,
+        userId: details.workosUserId,
+        roleSlug: "admin",
+      });
 
-    await ctx.runMutation(internal.organizations.finalizeWorkosProvision, {
-      orgId,
-      workosOrgId: workosOrg.id,
-      workosMembershipId: workosMembership.id,
-    });
+      await ctx.runMutation(internal.organizations.finalizeWorkosProvision, {
+        orgId,
+        workosOrgId: workosOrg.id,
+        workosMembershipId: workosMembership.id,
+      });
 
-    return workosOrg.id;
+      return workosOrg.id;
+    } catch (err) {
+      try {
+        await workos.organizations.deleteOrganization(workosOrg.id);
+      } catch (deleteErr) {
+        if (!(deleteErr instanceof NotFoundException)) {
+          console.error("Failed to clean up WorkOS org after provision error", deleteErr);
+        }
+      }
+      throw err;
+    }
   },
 });
 

@@ -81,8 +81,13 @@ export async function reserveDiscountUse(
   ctx: MutationCtx,
   codeDoc: Doc<"discountCodes">,
 ): Promise<void> {
-  await ctx.db.patch(codeDoc._id, {
-    usedCount: codeDoc.usedCount + 1,
+  const fresh = await ctx.db.get(codeDoc._id);
+  if (!fresh) return;
+  if (fresh.maxUses !== undefined && fresh.usedCount >= fresh.maxUses) {
+    throw new ConvexError("This discount code has reached its usage limit");
+  }
+  await ctx.db.patch(fresh._id, {
+    usedCount: fresh.usedCount + 1,
     updatedAt: Date.now(),
   });
 }
@@ -94,6 +99,18 @@ export async function reserveDiscountUseById(
   const codeDoc = await ctx.db.get(discountCodeId);
   if (!codeDoc) return;
   await reserveDiscountUse(ctx, codeDoc);
+}
+
+export async function releaseDiscountUseById(
+  ctx: MutationCtx,
+  discountCodeId: Id<"discountCodes">,
+): Promise<void> {
+  const codeDoc = await ctx.db.get(discountCodeId);
+  if (!codeDoc || codeDoc.usedCount <= 0) return;
+  await ctx.db.patch(codeDoc._id, {
+    usedCount: codeDoc.usedCount - 1,
+    updatedAt: Date.now(),
+  });
 }
 
 export const listForEvent = query({

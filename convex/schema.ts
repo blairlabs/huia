@@ -129,6 +129,7 @@ export default defineSchema({
     attendeeEmail: v.string(),
     fieldValues,
     discountCodeId: v.optional(v.id("discountCodes")),
+    discountUseReserved: v.optional(v.boolean()),
     amountCents: v.number(),
     status: v.union(v.literal("pending"), v.literal("completed"), v.literal("expired")),
     stripeSessionId: v.optional(v.string()),

@@ -3,7 +3,12 @@ import { ConvexError } from "convex/values";
 import { internal } from "./_generated/api";
 import type { Doc, Id } from "./_generated/dataModel";
 import { internalMutation, query } from "./_generated/server";
-import { reserveDiscountUse, reserveDiscountUseById, resolveDiscount } from "./discountCodes";
+import {
+  releaseDiscountUseById,
+  reserveDiscountUse,
+  reserveDiscountUseById,
+  resolveDiscount,
+} from "./discountCodes";
 import { MIN_CHARGE_CENTS } from "./lib/limits";
 import {
   confirmRegistration,
@@ -48,9 +53,8 @@ export const prepare = internalMutation({
     let amountCents = event.ticketPriceCents;
 
     if (args.discountCode?.trim()) {
-      // Validate the code and compute the price now, but do not consume a use
-      // until payment actually completes — otherwise an abandoned or failed
-      // checkout (or a malicious caller) would burn limited-use codes.
+      // Validate the code, compute the price, and reserve a use now. The hold
+      // is released if the checkout expires or is cancelled before payment.
       const resolved = await resolveDiscount(ctx, event, args.discountCode);
       amountCents = resolved.finalAmountCents;
       discountCodeId = resolved.codeDoc._id;
@@ -105,12 +109,14 @@ export const prepare = internalMutation({
     }
 
     const now = Date.now();
+    if (resolvedCode) await reserveDiscountUse(ctx, resolvedCode);
     const checkoutId = await ctx.db.insert("checkoutSessions", {
       eventId: event._id,
       attendeeName: name,
       attendeeEmail: email,
       fieldValues,
       discountCodeId,
+      discountUseReserved: resolvedCode !== undefined,
       amountCents,
       status: "pending",
       stripeAccountId: org.stripeAccountId,
@@ -181,8 +187,11 @@ export const complete = internalMutation({
       fieldValues: checkout.fieldValues,
     });
 
-    // Consume the discount use now that payment is confirmed.
-    if (checkout.discountCodeId) await reserveDiscountUseById(ctx, checkout.discountCodeId);
+    // Discount use was reserved when the checkout was created; only consume on
+    // completion for checkouts created before hold-and-release was added.
+    if (checkout.discountCodeId && !checkout.discountUseReserved) {
+      await reserveDiscountUseById(ctx, checkout.discountCodeId);
+    }
 
     await ctx.db.patch(checkout._id, {
       status: "completed",
@@ -211,9 +220,14 @@ export const release = internalMutation({
         : null;
     if (!checkout || checkout.status !== "pending") return;
 
+    if (checkout.discountUseReserved && checkout.discountCodeId) {
+      await releaseDiscountUseById(ctx, checkout.discountCodeId);
+    }
+
     await ctx.db.patch(checkout._id, {
       status: "expired",
       updatedAt: Date.now(),
+      discountUseReserved: false,
     });
   },
 });
@@ -228,9 +242,13 @@ export const sweepExpired = internalMutation({
       .take(SWEEP_BATCH);
 
     for (const checkout of expired) {
+      if (checkout.discountUseReserved && checkout.discountCodeId) {
+        await releaseDiscountUseById(ctx, checkout.discountCodeId);
+      }
       await ctx.db.patch(checkout._id, {
         status: "expired",
         updatedAt: now,
+        discountUseReserved: false,
       });
     }
 

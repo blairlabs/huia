@@ -27,6 +27,7 @@ import type * as lib_events from "../lib/events.js";
 import type * as lib_limits from "../lib/limits.js";
 import type * as lib_participantAnswers from "../lib/participantAnswers.js";
 import type * as lib_registrations from "../lib/registrations.js";
+import type * as lib_resendSend from "../lib/resendSend.js";
 import type * as lib_slug from "../lib/slug.js";
 import type * as lib_stripe from "../lib/stripe.js";
 import type * as lib_tokens from "../lib/tokens.js";
@@ -65,6 +66,7 @@ declare const fullApi: ApiFromModules<{
   "lib/limits": typeof lib_limits;
   "lib/participantAnswers": typeof lib_participantAnswers;
   "lib/registrations": typeof lib_registrations;
+  "lib/resendSend": typeof lib_resendSend;
   "lib/slug": typeof lib_slug;
   "lib/stripe": typeof lib_stripe;
   "lib/tokens": typeof lib_tokens;

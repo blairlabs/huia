@@ -94,7 +94,7 @@ function EventSettings() {
   });
 
   const ticketPriceCents = priceFromInput(ticketPrice);
-  const paymentsReady = connectStatus?.chargesEnabled === true;
+  const paymentsReady = connectStatus?.paymentsEnabled === true;
   const showPaymentWarning = ticketPriceCents > 0 && connectStatus !== undefined && !paymentsReady;
 
   return (

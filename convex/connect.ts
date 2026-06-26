@@ -10,9 +10,7 @@ export const status = query({
     if (!org) return null;
     return {
       connected: Boolean(org.stripeAccountId),
-      chargesEnabled: org.stripeChargesEnabled === true,
-      payoutsEnabled: org.stripePayoutsEnabled === true,
-      detailsSubmitted: org.stripeDetailsSubmitted === true,
+      paymentsEnabled: org.stripePaymentsEnabled === true,
     };
   },
 });

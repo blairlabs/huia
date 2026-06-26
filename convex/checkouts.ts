@@ -74,7 +74,7 @@ export const prepare = internalMutation({
       return { kind: "free" as const, accessToken };
     }
 
-    if (!org.stripeChargesEnabled || !org.stripeAccountId) {
+    if (!org.stripePaymentsEnabled || !org.stripeAccountId) {
       throw new ConvexError("This organiser can't accept payments yet");
     }
 

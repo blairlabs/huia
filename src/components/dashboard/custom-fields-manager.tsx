@@ -237,7 +237,7 @@ function EditFieldDialog({ field }: { field: ParticipantField }) {
       });
       setOpen(false);
     } catch (err) {
-      toastError(err, "Failed");
+      toastError(err, "Could not update field");
     } finally {
       setPending(false);
     }
@@ -331,7 +331,7 @@ function AddFieldDialog({ eventId }: { eventId: Id<"events"> }) {
       setOpen(false);
       setForm({ label: "", type: "text", required: false, optionsText: "" });
     } catch (err) {
-      toastError(err, "Failed");
+      toastError(err, "Could not add field");
     } finally {
       setPending(false);
     }

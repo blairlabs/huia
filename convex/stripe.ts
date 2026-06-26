@@ -57,18 +57,46 @@ export const handleWebhook = internalAction({
           reason: "async_payment_failed",
         });
         break;
-      case "account.updated": {
-        const account = event.data.object;
-        await ctx.runMutation(internal.organizations.updateStripeStatus, {
-          stripeAccountId: account.id,
-          chargesEnabled: account.charges_enabled ?? false,
-          payoutsEnabled: account.payouts_enabled ?? false,
-          detailsSubmitted: account.details_submitted ?? false,
-        });
-        break;
-      }
       default:
         break;
+    }
+
+    return true;
+  },
+});
+
+// Connected accounts are Accounts v2, which emit "thin" event notifications on a
+// separate v2 event destination rather than v1 `account.updated` snapshots. This
+// endpoint verifies those with the v2 destination's signing secret
+// (STRIPE_ACCOUNT_WEBHOOK_SECRET) and tracks the merchant `card_payments`
+// capability so orgs flip to "payments enabled" as Stripe activates them.
+export const handleAccountWebhook = internalAction({
+  args: { payload: v.string(), signature: v.string() },
+  handler: async (ctx, { payload, signature }): Promise<boolean> => {
+    const secret = process.env.STRIPE_ACCOUNT_WEBHOOK_SECRET;
+    if (!secret) {
+      console.error("STRIPE_ACCOUNT_WEBHOOK_SECRET not configured");
+      return false;
+    }
+
+    const stripe = getStripe();
+    let notification;
+    try {
+      notification = await stripe.parseEventNotificationAsync(payload, signature, secret);
+    } catch (err) {
+      console.error("Invalid Stripe account webhook signature", err);
+      return false;
+    }
+
+    if (notification.type === "v2.core.account[configuration.merchant].capability_status_updated") {
+      const account = await stripe.v2.core.accounts.retrieve(notification.related_object.id, {
+        include: ["configuration.merchant"],
+      });
+      await ctx.runMutation(internal.organizations.updateStripeStatus, {
+        stripeAccountId: account.id,
+        paymentsEnabled:
+          account.configuration?.merchant?.capabilities?.card_payments?.status === "active",
+      });
     }
 
     return true;

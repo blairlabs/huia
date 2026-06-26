@@ -436,9 +436,7 @@ export const setStripeAccountId = internalMutation({
 export const updateStripeStatus = internalMutation({
   args: {
     stripeAccountId: v.string(),
-    chargesEnabled: v.boolean(),
-    payoutsEnabled: v.boolean(),
-    detailsSubmitted: v.boolean(),
+    paymentsEnabled: v.boolean(),
   },
   handler: async (ctx, args) => {
     const org = await ctx.db
@@ -447,9 +445,7 @@ export const updateStripeStatus = internalMutation({
       .unique();
     if (!org) return;
     await ctx.db.patch(org._id, {
-      stripeChargesEnabled: args.chargesEnabled,
-      stripePayoutsEnabled: args.payoutsEnabled,
-      stripeDetailsSubmitted: args.detailsSubmitted,
+      stripePaymentsEnabled: args.paymentsEnabled,
       updatedAt: Date.now(),
     });
   },

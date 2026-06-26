@@ -16,10 +16,26 @@ export const createAccountLink = action({
     let stripeAccountId = details.stripeAccountId;
 
     if (!stripeAccountId) {
-      const account = await stripe.accounts.create({
-        type: "standard",
-        country: "NZ",
-        email: details.ownerEmail,
+      // Accounts v2: the org is the merchant of record for direct charges, so it
+      // gets a Merchant configuration with the `card_payments` capability and a
+      // full Stripe dashboard. Stripe collects requirements and owns fees/losses
+      // (the SaaS direct-charge defaults).
+      const account = await stripe.v2.core.accounts.create({
+        contact_email: details.ownerEmail,
+        dashboard: "full",
+        identity: { country: "NZ" },
+        defaults: {
+          currency: "nzd",
+          responsibilities: {
+            fees_collector: "stripe",
+            losses_collector: "stripe",
+          },
+        },
+        configuration: {
+          merchant: {
+            capabilities: { card_payments: { requested: true } },
+          },
+        },
       });
       stripeAccountId = account.id;
       await ctx.runMutation(internal.organizations.setStripeAccountId, {
@@ -29,11 +45,16 @@ export const createAccountLink = action({
     }
 
     const appUrl = getAppUrl();
-    const link = await stripe.accountLinks.create({
+    const link = await stripe.v2.core.accountLinks.create({
       account: stripeAccountId,
-      type: "account_onboarding",
-      refresh_url: `${appUrl}/dashboard/${details.slug}/settings?stripe=refresh`,
-      return_url: `${appUrl}/dashboard/${details.slug}/settings?stripe=return`,
+      use_case: {
+        type: "account_onboarding",
+        account_onboarding: {
+          configurations: ["merchant"],
+          refresh_url: `${appUrl}/dashboard/${details.slug}/settings?stripe=refresh`,
+          return_url: `${appUrl}/dashboard/${details.slug}/settings?stripe=return`,
+        },
+      },
     });
 
     if (!link.url) throw new ConvexError("Could not create Stripe onboarding link");
@@ -50,12 +71,13 @@ export const refreshAccountStatus = action({
     if (!stripeAccountId) return;
 
     const stripe = getStripe();
-    const account = await stripe.accounts.retrieve(stripeAccountId);
+    const account = await stripe.v2.core.accounts.retrieve(stripeAccountId, {
+      include: ["configuration.merchant"],
+    });
     await ctx.runMutation(internal.organizations.updateStripeStatus, {
       stripeAccountId,
-      chargesEnabled: account.charges_enabled ?? false,
-      payoutsEnabled: account.payouts_enabled ?? false,
-      detailsSubmitted: account.details_submitted ?? false,
+      paymentsEnabled:
+        account.configuration?.merchant?.capabilities?.card_payments?.status === "active",
     });
   },
 });

@@ -40,9 +40,9 @@ export default defineSchema({
     logoStorageId: v.optional(v.id("_storage")),
     accentColor: v.optional(v.string()),
     stripeAccountId: v.optional(v.string()),
-    stripeChargesEnabled: v.optional(v.boolean()),
-    stripePayoutsEnabled: v.optional(v.boolean()),
-    stripeDetailsSubmitted: v.optional(v.boolean()),
+    // True once the v2 connected account's merchant `card_payments` capability
+    // reaches `active` (the v2 replacement for the deprecated `charges_enabled`).
+    stripePaymentsEnabled: v.optional(v.boolean()),
     updatedAt: v.number(),
   })
     .index("by_workos_id", ["workosOrgId"])

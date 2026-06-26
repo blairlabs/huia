@@ -53,9 +53,8 @@ export function StripeConnectCard({
 
   const isLoading = connectStatus === undefined;
   const connected = connectStatus?.connected === true;
-  const paymentsEnabled = connectStatus?.chargesEnabled === true;
-  const setupComplete =
-    connectStatus?.detailsSubmitted === true && connectStatus?.chargesEnabled === true;
+  const paymentsEnabled = connectStatus?.paymentsEnabled === true;
+  const setupComplete = paymentsEnabled;
 
   return (
     <Card>

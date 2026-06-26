@@ -1,9 +1,9 @@
 import { v } from "convex/values";
 import { ConvexError } from "convex/values";
 import { internal } from "./_generated/api";
-import type { Id } from "./_generated/dataModel";
+import type { Doc, Id } from "./_generated/dataModel";
 import { internalMutation, query } from "./_generated/server";
-import { releaseDiscountUse, reserveDiscountUse, resolveDiscount } from "./discountCodes";
+import { reserveDiscountUse, reserveDiscountUseById, resolveDiscount } from "./discountCodes";
 import {
   confirmRegistration,
   validateAndBuildFieldValues,
@@ -46,13 +46,17 @@ export const prepare = internalMutation({
     const fieldValues = await validateAndBuildFieldValues(ctx, event, args.answers);
 
     let discountCodeId: Id<"discountCodes"> | undefined;
+    let resolvedCode: Doc<"discountCodes"> | undefined;
     let amountCents = event.ticketPriceCents;
 
     if (args.discountCode?.trim()) {
+      // Validate the code and compute the price now, but do not consume a use
+      // until payment actually completes — otherwise an abandoned or failed
+      // checkout (or a malicious caller) would burn limited-use codes.
       const resolved = await resolveDiscount(ctx, event, args.discountCode);
       amountCents = resolved.finalAmountCents;
       discountCodeId = resolved.codeDoc._id;
-      await reserveDiscountUse(ctx, resolved.codeDoc);
+      resolvedCode = resolved.codeDoc;
     }
 
     if (amountCents === 0) {
@@ -62,6 +66,7 @@ export const prepare = internalMutation({
         email,
         fieldValues,
       });
+      if (resolvedCode) await reserveDiscountUse(ctx, resolvedCode);
       return { kind: "free" as const, accessToken };
     }
 
@@ -70,7 +75,7 @@ export const prepare = internalMutation({
       eventId: event._id,
       attendeeName: name,
       attendeeEmail: email,
-      answers: args.answers,
+      fieldValues,
       discountCodeId,
       amountCents,
       status: "pending",
@@ -121,18 +126,29 @@ export const complete = internalMutation({
         .unique();
       return ticket ? { accessToken: ticket.accessToken } : null;
     }
-    if (checkout.status !== "pending") return null;
 
+    // The payment succeeded, so honour it even if the session was already swept
+    // to "expired" by the cron/timeout race — the customer has been charged.
     const event = await ctx.db.get(checkout.eventId);
-    if (!event) throw new ConvexError("Event not found");
+    if (!event) {
+      // Nothing left to register against; don't throw, or the webhook would
+      // return non-200 and Stripe would retry the same payload forever.
+      console.error("Checkout completed for a missing event", checkout._id);
+      return null;
+    }
 
-    const fieldValues = await validateAndBuildFieldValues(ctx, event, checkout.answers);
+    // Field values were validated and snapshotted at checkout creation time, so
+    // completion never re-validates against (possibly changed) live fields — a
+    // post-payment validation error here would strand a paid customer.
     const { accessToken, registrationId } = await confirmRegistration(ctx, {
       event,
       name: checkout.attendeeName,
       email: checkout.attendeeEmail,
-      fieldValues,
+      fieldValues: checkout.fieldValues,
     });
+
+    // Consume the discount use now that payment is confirmed.
+    if (checkout.discountCodeId) await reserveDiscountUseById(ctx, checkout.discountCodeId);
 
     await ctx.db.patch(checkout._id, {
       status: "completed",
@@ -165,9 +181,6 @@ export const release = internalMutation({
       status: "expired",
       updatedAt: Date.now(),
     });
-    if (checkout.discountCodeId) {
-      await releaseDiscountUse(ctx, checkout.discountCodeId);
-    }
   },
 });
 
@@ -185,9 +198,6 @@ export const sweepExpired = internalMutation({
         status: "expired",
         updatedAt: now,
       });
-      if (checkout.discountCodeId) {
-        await releaseDiscountUse(ctx, checkout.discountCodeId);
-      }
     }
 
     if (expired.length === SWEEP_BATCH) {

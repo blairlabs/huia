@@ -87,16 +87,13 @@ export async function reserveDiscountUse(
   });
 }
 
-export async function releaseDiscountUse(
+export async function reserveDiscountUseById(
   ctx: MutationCtx,
   discountCodeId: Id<"discountCodes">,
 ): Promise<void> {
   const codeDoc = await ctx.db.get(discountCodeId);
-  if (!codeDoc || codeDoc.usedCount <= 0) return;
-  await ctx.db.patch(discountCodeId, {
-    usedCount: codeDoc.usedCount - 1,
-    updatedAt: Date.now(),
-  });
+  if (!codeDoc) return;
+  await reserveDiscountUse(ctx, codeDoc);
 }
 
 export const listForEvent = query({

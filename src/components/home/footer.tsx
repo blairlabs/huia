@@ -7,7 +7,7 @@ export function Footer() {
       as="footer"
       className="flex items-center justify-between border-t text-sm text-muted-foreground"
     >
-      <span>© {new Date().getFullYear()} Eventful</span>
+      <span>© {new Date().getFullYear()} Lectern</span>
       <Row gap={4}>
         <Link to="/legal/tos">Terms</Link>
         <Link to="/legal/privacy">Privacy</Link>

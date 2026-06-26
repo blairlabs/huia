@@ -71,15 +71,11 @@ export function StripeConnectCard({
             <Text variant="muted">Loading payment status…</Text>
           ) : paymentsEnabled ? (
             <Row gap={2} className="items-center">
-              <Badge variant="secondary" className="bg-emerald-500/10 text-emerald-700">
-                Payments enabled
-              </Badge>
+              <Badge variant="secondary">Payments enabled</Badge>
             </Row>
           ) : connected ? (
             <Row gap={2} className="items-center">
-              <Badge variant="secondary" className="bg-amber-500/10 text-amber-800">
-                Finish setup
-              </Badge>
+              <Badge variant="secondary">Finish setup</Badge>
             </Row>
           ) : (
             <Badge variant="outline">Not connected</Badge>

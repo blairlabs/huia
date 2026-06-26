@@ -1,6 +1,5 @@
 import { useMemo, useState } from "react";
 import {
-  type Column,
   type ColumnDef,
   type ColumnFiltersState,
   type SortingState,
@@ -11,27 +10,15 @@ import {
   useReactTable,
 } from "@tanstack/react-table";
 import { HugeiconsIcon } from "@hugeicons/react";
-import {
-  ArrowDown01Icon,
-  ArrowUp01Icon,
-  Delete02Icon,
-  Edit02Icon,
-  FilterIcon,
-  MoreHorizontalIcon,
-  SortingAZ02Icon,
-  ViewIcon,
-} from "@hugeicons/core-free-icons";
+import { Delete02Icon, Edit02Icon, MoreHorizontalIcon } from "@hugeicons/core-free-icons";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import {
   DropdownMenu,
-  DropdownMenuCheckboxItem,
   DropdownMenuContent,
   DropdownMenuItem,
   DropdownMenuLabel,
-  DropdownMenuRadioGroup,
-  DropdownMenuRadioItem,
   DropdownMenuSeparator,
   DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu";
@@ -39,32 +26,15 @@ import { DataTable } from "@/components/ui/data-table";
 import { Row, Stack } from "@/components/layout";
 import { Text } from "@/components/text";
 import { answerHasValue } from "@/convex/lib/participantAnswers";
+import { ColumnRadioFilter } from "@/components/dashboard/data-table/column-radio-filter";
+import { ColumnVisibilityToggle } from "@/components/dashboard/data-table/column-visibility-toggle";
+import { FilteredCount } from "@/components/dashboard/data-table/filtered-count";
+import { getColumnFilterValue } from "@/components/dashboard/data-table/get-column-filter-value";
+import { SortableHeader } from "@/components/dashboard/data-table/sortable-header";
 import { DeleteParticipantDialog } from "./delete-participant-dialog";
 import { EditParticipantDialog } from "./edit-participant-dialog";
 import { FieldValueCell } from "./field-value-cell";
 import type { ParticipantField, Registration } from "./types";
-
-function SortableHeader({
-  label,
-  column,
-}: {
-  label: string;
-  column: Column<Registration, unknown>;
-}) {
-  const sorted = column.getIsSorted();
-  const icon =
-    sorted === "asc" ? ArrowUp01Icon : sorted === "desc" ? ArrowDown01Icon : SortingAZ02Icon;
-  return (
-    <button
-      type="button"
-      className="-ml-2 inline-flex h-7 items-center gap-1 rounded-[min(var(--radius-md),12px)] px-2.5 text-[0.8rem] font-medium hover:bg-muted hover:text-foreground"
-      onClick={() => column.toggleSorting(sorted === "asc")}
-    >
-      {label}
-      <HugeiconsIcon icon={icon} size={14} />
-    </button>
-  );
-}
 
 function ActionsCell({ reg, fields }: { reg: Registration; fields: ParticipantField[] }) {
   const [editOpen, setEditOpen] = useState(false);
@@ -175,81 +145,6 @@ const statusLabels: Record<StatusFilterValue, string> = Object.fromEntries(
   statusOptions.map((option) => [option.value, option.label]),
 ) as Record<StatusFilterValue, string>;
 
-function StatusFilter({
-  value,
-  onChange,
-}: {
-  value: StatusFilterValue;
-  onChange: (value: StatusFilterValue) => void;
-}) {
-  return (
-    <DropdownMenu>
-      <DropdownMenuTrigger
-        render={
-          <Button variant="outline" size="sm">
-            <HugeiconsIcon icon={FilterIcon} size={14} />
-            {statusLabels[value]}
-          </Button>
-        }
-      />
-      <DropdownMenuContent align="start" className="w-max min-w-44">
-        <DropdownMenuLabel>Check-in status</DropdownMenuLabel>
-        <DropdownMenuSeparator />
-        <DropdownMenuRadioGroup
-          value={value}
-          onValueChange={(nextValue) => onChange(nextValue as StatusFilterValue)}
-        >
-          {statusOptions.map((option) => (
-            <DropdownMenuRadioItem
-              key={option.value}
-              value={option.value}
-              className="whitespace-nowrap"
-            >
-              {option.label}
-            </DropdownMenuRadioItem>
-          ))}
-        </DropdownMenuRadioGroup>
-      </DropdownMenuContent>
-    </DropdownMenu>
-  );
-}
-
-function ColumnVisibilityToggle({
-  table,
-}: {
-  table: ReturnType<typeof useReactTable<Registration>>;
-}) {
-  const toggleableColumns = table.getAllColumns().filter((col) => col.getCanHide());
-  const hasToggleableColumns = toggleableColumns.length > 0;
-  if (!hasToggleableColumns) return null;
-
-  return (
-    <DropdownMenu>
-      <DropdownMenuTrigger
-        render={
-          <Button variant="outline" size="sm">
-            <HugeiconsIcon icon={ViewIcon} size={14} />
-            Columns
-          </Button>
-        }
-      />
-      <DropdownMenuContent align="end">
-        <DropdownMenuLabel>Toggle columns</DropdownMenuLabel>
-        <DropdownMenuSeparator />
-        {toggleableColumns.map((column) => (
-          <DropdownMenuCheckboxItem
-            key={column.id}
-            checked={column.getIsVisible()}
-            onCheckedChange={(checked) => column.toggleVisibility(checked)}
-          >
-            {column.columnDef.meta?.label ?? column.id}
-          </DropdownMenuCheckboxItem>
-        ))}
-      </DropdownMenuContent>
-    </DropdownMenu>
-  );
-}
-
 export function ParticipantsDataTable({
   registrations,
   fields,
@@ -299,15 +194,8 @@ export function ParticipantsDataTable({
     getRowId: (row) => row._id,
   });
 
-  function handleStatusFilter(value: StatusFilterValue) {
-    table.getColumn("checkIn")?.setFilterValue(value === "all" ? undefined : value);
-  }
-
-  const activeStatus =
-    (columnFilters.find((filter) => filter.id === "checkIn")?.value as StatusFilterValue) ?? "all";
+  const activeStatus = getColumnFilterValue(columnFilters, "checkIn", "all" as StatusFilterValue);
   const filteredCount = table.getFilteredRowModel().rows.length;
-  const totalCount = registrations.length;
-  const isFiltered = filteredCount !== totalCount;
 
   return (
     <Stack gap={4}>
@@ -318,7 +206,15 @@ export function ParticipantsDataTable({
           onChange={(e) => setGlobalFilter(e.target.value)}
           className="max-w-xs"
         />
-        <StatusFilter value={activeStatus} onChange={handleStatusFilter} />
+        <ColumnRadioFilter
+          menuLabel="Check-in status"
+          value={activeStatus}
+          options={statusOptions}
+          labels={statusLabels}
+          onChange={(value) =>
+            table.getColumn("checkIn")?.setFilterValue(value === "all" ? undefined : value)
+          }
+        />
         <div className="ml-auto">
           <ColumnVisibilityToggle table={table} />
         </div>
@@ -326,12 +222,11 @@ export function ParticipantsDataTable({
 
       <DataTable table={table} />
 
-      {isFiltered ? (
-        <Text variant="muted">
-          Showing <span className="tabular-nums">{filteredCount}</span> of{" "}
-          <span className="tabular-nums">{totalCount}</span> registration(s)
-        </Text>
-      ) : null}
+      <FilteredCount
+        filteredCount={filteredCount}
+        totalCount={registrations.length}
+        noun="registration(s)"
+      />
     </Stack>
   );
 }

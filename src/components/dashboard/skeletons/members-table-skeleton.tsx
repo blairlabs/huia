@@ -15,12 +15,20 @@ function MemberCellSkeleton() {
   );
 }
 
-function RoleBadgeCell() {
-  return <Skeleton className="h-5 w-14 rounded-4xl" />;
+function RoleCellSkeleton() {
+  return <LineSkeleton className="text-sm w-14" />;
 }
 
-function MemberActionsCell() {
-  return <Skeleton className="h-8 w-24 rounded-lg" />;
+function StatusBadgeCellSkeleton() {
+  return <Skeleton className="h-5 w-16 rounded-4xl" />;
+}
+
+function MemberActionsCellSkeleton() {
+  return (
+    <Row gap={1} className="justify-end">
+      <Skeleton className="size-7 rounded-lg" />
+    </Row>
+  );
 }
 
 export function MembersTableSkeleton({ showAction = true }: { showAction?: boolean }) {
@@ -34,36 +42,46 @@ export function MembersTableSkeleton({ showAction = true }: { showAction?: boole
         {showAction ? <Skeleton className="h-8 w-28 rounded-lg" /> : null}
       </Row>
 
-      <TableSkeleton
-        columns={[
-          {
-            id: "member",
-            header: <LineSkeleton className="text-sm font-medium w-16" />,
-            cell: MemberCellSkeleton,
-          },
-          {
-            id: "status",
-            header: <LineSkeleton className="text-sm font-medium w-14" />,
-            cell: RoleBadgeCell,
-          },
-          {
-            id: "role",
-            header: <LineSkeleton className="text-sm font-medium w-10" />,
-            cell: MemberActionsCell,
-            className: "w-40",
-          },
-          ...(showAction
-            ? [
-                {
-                  id: "actions",
-                  header: <LineSkeleton className="text-sm font-medium w-10" />,
-                  cell: MemberActionsCell,
-                  className: "w-28",
-                },
-              ]
-            : []),
-        ]}
-      />
+      <Stack gap={4}>
+        <Row gap={2} className="flex-wrap">
+          <Skeleton className="h-8 w-64 rounded-lg" />
+          <Skeleton className="h-7 w-24 rounded-lg" />
+          <Skeleton className="h-7 w-28 rounded-lg" />
+          <div className="ml-auto">
+            <Skeleton className="h-7 w-24 rounded-lg" />
+          </div>
+        </Row>
+
+        <TableSkeleton
+          framed
+          columns={[
+            {
+              id: "member",
+              header: <LineSkeleton className="text-sm font-medium w-16" />,
+              cell: MemberCellSkeleton,
+            },
+            {
+              id: "role",
+              header: <LineSkeleton className="text-sm font-medium w-10" />,
+              cell: RoleCellSkeleton,
+            },
+            {
+              id: "status",
+              header: <LineSkeleton className="text-sm font-medium w-14" />,
+              cell: StatusBadgeCellSkeleton,
+            },
+            ...(showAction
+              ? [
+                  {
+                    id: "actions",
+                    className: "w-12",
+                    cell: MemberActionsCellSkeleton,
+                  },
+                ]
+              : []),
+          ]}
+        />
+      </Stack>
     </Stack>
   );
 }

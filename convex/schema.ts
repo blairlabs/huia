@@ -138,6 +138,7 @@ export default defineSchema({
     updatedAt: v.number(),
   })
     .index("by_event", ["eventId"])
+    .index("by_event_and_email", ["eventId", "attendeeEmail"])
     .index("by_stripe_session", ["stripeSessionId"])
     .index("by_status_and_expiry", ["status", "expiresAt"]),
 

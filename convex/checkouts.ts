@@ -78,6 +78,32 @@ export const prepare = internalMutation({
       throw new ConvexError("This organiser can't accept payments yet");
     }
 
+    // Reuse an in-flight checkout for the same attendee+amount instead of
+    // creating a duplicate (and a second Stripe session) on double-submit or
+    // retry. The checkout id is also the Stripe idempotency key, so reusing it
+    // makes session creation truly idempotent.
+    const reusable = (
+      await ctx.db
+        .query("checkoutSessions")
+        .withIndex("by_event_and_email", (q) =>
+          q.eq("eventId", event._id).eq("attendeeEmail", email),
+        )
+        .filter((q) => q.eq(q.field("status"), "pending"))
+        .collect()
+    ).find((c) => c.expiresAt > Date.now() && c.amountCents === amountCents);
+    if (reusable) {
+      return {
+        kind: "paid" as const,
+        checkoutId: reusable._id,
+        amountCents: reusable.amountCents,
+        stripeAccountId: reusable.stripeAccountId,
+        attendeeEmail: email,
+        eventName: event.name,
+        orgSlug: org.slug,
+        eventSlug: event.slug,
+      };
+    }
+
     const now = Date.now();
     const checkoutId = await ctx.db.insert("checkoutSessions", {
       eventId: event._id,

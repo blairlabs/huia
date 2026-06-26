@@ -50,6 +50,16 @@ import { toastError } from "@/lib/toast";
 import type { DiscountCode } from "./types";
 
 const BULK_ACTION_BATCH_SIZE = 100;
+type BulkActionResult = { clearSelection: boolean };
+type SetActiveMany = (args: {
+  discountCodeIds: Id<"discountCodes">[];
+  active: boolean;
+}) => Promise<unknown>;
+type BulkSetActiveSummary = {
+  completedCount: number;
+  error?: unknown;
+  remainingIds: Id<"discountCodes">[];
+};
 
 function formatValue(code: DiscountCode): string {
   if (code.type === "free") return "Free";
@@ -75,6 +85,36 @@ function formStateForCode(code?: DiscountCode) {
 function formatUses(code: DiscountCode): string {
   const max = code.maxUses ?? "∞";
   return `${code.usedCount} / ${max}`;
+}
+
+function selectionForIds(ids: Id<"discountCodes">[]): RowSelectionState {
+  return Object.fromEntries(ids.map((id) => [id, true]));
+}
+
+async function setActiveDiscountCodeBatches(
+  selectedIds: Id<"discountCodes">[],
+  active: boolean,
+  setActiveMany: SetActiveMany,
+): Promise<BulkSetActiveSummary> {
+  const completedIds = new Set<Id<"discountCodes">>();
+
+  for (const discountCodeIds of chunk(selectedIds, BULK_ACTION_BATCH_SIZE)) {
+    const error = await setActiveMany({ discountCodeIds, active }).then(
+      () => null,
+      (err: unknown) => err,
+    );
+    if (error) {
+      return {
+        completedCount: completedIds.size,
+        error,
+        remainingIds: selectedIds.filter((id) => !completedIds.has(id)),
+      };
+    }
+
+    for (const discountCodeId of discountCodeIds) completedIds.add(discountCodeId);
+  }
+
+  return { completedCount: selectedIds.length, remainingIds: [] };
 }
 
 function DiscountCodeDialog({
@@ -386,11 +426,14 @@ export function DiscountCodesDataTable({
     .getFilteredSelectedRowModel()
     .rows.map((row) => row.original._id as Id<"discountCodes">);
 
-  async function runBulkAction(action: () => Promise<void>, errorMessage: string) {
+  async function runBulkAction(
+    action: () => Promise<BulkActionResult | void>,
+    errorMessage: string,
+  ) {
     setBulkPending(true);
     try {
-      await action();
-      setRowSelection({});
+      const result = await action();
+      if (result?.clearSelection !== false) setRowSelection({});
     } catch (err) {
       toastError(err, errorMessage);
     } finally {
@@ -409,12 +452,22 @@ export function DiscountCodesDataTable({
   }
 
   async function bulkSetActive(active: boolean) {
+    const action = active ? "activated" : "deactivated";
+
     await runBulkAction(
       async () => {
-        for (const discountCodeIds of chunk(selectedIds, BULK_ACTION_BATCH_SIZE)) {
-          await setActiveMany({ discountCodeIds, active });
+        const result = await setActiveDiscountCodeBatches(selectedIds, active, setActiveMany);
+        if (result.error) {
+          if (result.completedCount === 0) throw result.error;
+
+          setRowSelection(selectionForIds(result.remainingIds));
+          toast.warning(
+            `${result.completedCount} of ${selectedIds.length} discount code(s) ${action}. ${result.remainingIds.length} still selected.`,
+          );
+          return { clearSelection: false };
         }
-        toast.success(`${selectedIds.length} discount code(s) updated`);
+
+        toast.success(`${selectedIds.length} discount code(s) ${action}`);
       },
       active ? "Could not activate discounts" : "Could not deactivate discounts",
     );

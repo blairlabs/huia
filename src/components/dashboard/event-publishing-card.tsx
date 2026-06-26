@@ -28,7 +28,7 @@ export function EventPublishingCard({
       await setPublished({ eventId, published: next });
       toast.success(next ? "Event published" : "Event unpublished");
     } catch (err) {
-      toastError(err, "Failed");
+      toastError(err, next ? "Could not publish event" : "Could not unpublish event");
     }
   }
 
@@ -36,7 +36,7 @@ export function EventPublishingCard({
     try {
       await update({ eventId, registrationOpen: next });
     } catch (err) {
-      toastError(err, "Failed");
+      toastError(err, next ? "Could not open registration" : "Could not close registration");
     }
   }
 

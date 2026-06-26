@@ -29,7 +29,7 @@ export function EventOverviewActions({
       await setPublished({ eventId, published: true });
       toast.success("Event published");
     } catch (err) {
-      toastError(err, "Failed");
+      toastError(err, "Could not publish event");
     } finally {
       setPublishPending(false);
     }

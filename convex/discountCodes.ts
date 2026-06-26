@@ -1,0 +1,213 @@
+import { v } from "convex/values";
+import { ConvexError } from "convex/values";
+import type { Doc, Id } from "./_generated/dataModel";
+import type { MutationCtx, QueryCtx } from "./_generated/server";
+import { mutation, query } from "./_generated/server";
+import { requireMembership } from "./lib/auth";
+import { requireEventEditable } from "./lib/events";
+import { LIST_LIMIT } from "./lib/limits";
+
+function normalizeCode(code: string): string {
+  return code.trim().toUpperCase();
+}
+
+function computeFinalAmountCents(
+  ticketPriceCents: number,
+  type: Doc<"discountCodes">["type"],
+  value: number,
+): number {
+  switch (type) {
+    case "percent":
+      return Math.round((ticketPriceCents * (100 - value)) / 100);
+    case "amount":
+      return Math.max(0, ticketPriceCents - value);
+    case "free":
+      return 0;
+  }
+}
+
+function validateDiscountValue(
+  type: Doc<"discountCodes">["type"],
+  value: number,
+  ticketPriceCents: number,
+): void {
+  if (type === "percent") {
+    if (value < 1 || value > 100) {
+      throw new ConvexError("Percent discount must be between 1 and 100");
+    }
+    return;
+  }
+  if (type === "amount") {
+    if (value < 1) throw new ConvexError("Amount discount must be at least $0.01");
+    if (value > ticketPriceCents) {
+      throw new ConvexError("Amount discount cannot exceed the ticket price");
+    }
+    return;
+  }
+  if (type !== "free") throw new ConvexError("Invalid discount type");
+}
+
+async function requireEventWithMembership(ctx: QueryCtx | MutationCtx, eventId: Id<"events">) {
+  const event = await ctx.db.get(eventId);
+  if (!event) throw new ConvexError("Event not found");
+  await requireMembership(ctx, event.orgId);
+  return event;
+}
+
+export async function resolveDiscount(
+  ctx: MutationCtx,
+  event: Doc<"events">,
+  codeString: string,
+): Promise<{ codeDoc: Doc<"discountCodes">; finalAmountCents: number }> {
+  const code = normalizeCode(codeString);
+  if (!code) throw new ConvexError("Discount code is required");
+
+  const codeDoc = await ctx.db
+    .query("discountCodes")
+    .withIndex("by_event_and_code", (q) => q.eq("eventId", event._id).eq("code", code))
+    .unique();
+  if (!codeDoc || !codeDoc.active) throw new ConvexError("Invalid or inactive discount code");
+  if (codeDoc.maxUses !== undefined && codeDoc.usedCount >= codeDoc.maxUses) {
+    throw new ConvexError("This discount code has reached its usage limit");
+  }
+
+  return {
+    codeDoc,
+    finalAmountCents: computeFinalAmountCents(event.ticketPriceCents, codeDoc.type, codeDoc.value),
+  };
+}
+
+export async function reserveDiscountUse(
+  ctx: MutationCtx,
+  codeDoc: Doc<"discountCodes">,
+): Promise<void> {
+  await ctx.db.patch(codeDoc._id, {
+    usedCount: codeDoc.usedCount + 1,
+    updatedAt: Date.now(),
+  });
+}
+
+export async function releaseDiscountUse(
+  ctx: MutationCtx,
+  discountCodeId: Id<"discountCodes">,
+): Promise<void> {
+  const codeDoc = await ctx.db.get(discountCodeId);
+  if (!codeDoc || codeDoc.usedCount <= 0) return;
+  await ctx.db.patch(discountCodeId, {
+    usedCount: codeDoc.usedCount - 1,
+    updatedAt: Date.now(),
+  });
+}
+
+export const listForEvent = query({
+  args: { eventId: v.id("events") },
+  handler: async (ctx, { eventId }) => {
+    await requireEventWithMembership(ctx, eventId);
+    return ctx.db
+      .query("discountCodes")
+      .withIndex("by_event", (q) => q.eq("eventId", eventId))
+      .order("desc")
+      .take(LIST_LIMIT);
+  },
+});
+
+export const create = mutation({
+  args: {
+    eventId: v.id("events"),
+    code: v.string(),
+    type: v.union(v.literal("percent"), v.literal("amount"), v.literal("free")),
+    value: v.number(),
+    maxUses: v.optional(v.number()),
+    active: v.boolean(),
+  },
+  handler: async (ctx, args) => {
+    const event = await requireEventEditable(ctx, args.eventId);
+    const code = normalizeCode(args.code);
+    if (!code) throw new ConvexError("Code is required");
+    if (args.type !== "free") validateDiscountValue(args.type, args.value, event.ticketPriceCents);
+    if (args.maxUses !== undefined && args.maxUses < 1) {
+      throw new ConvexError("Max uses must be at least 1");
+    }
+
+    const existing = await ctx.db
+      .query("discountCodes")
+      .withIndex("by_event_and_code", (q) => q.eq("eventId", args.eventId).eq("code", code))
+      .unique();
+    if (existing) throw new ConvexError("A discount code with this name already exists");
+
+    return ctx.db.insert("discountCodes", {
+      eventId: args.eventId,
+      code,
+      type: args.type,
+      value: args.type === "free" ? 0 : args.value,
+      maxUses: args.maxUses,
+      usedCount: 0,
+      active: args.active,
+      updatedAt: Date.now(),
+    });
+  },
+});
+
+export const update = mutation({
+  args: {
+    discountCodeId: v.id("discountCodes"),
+    code: v.optional(v.string()),
+    type: v.optional(v.union(v.literal("percent"), v.literal("amount"), v.literal("free"))),
+    value: v.optional(v.number()),
+    maxUses: v.optional(v.union(v.number(), v.null())),
+    active: v.optional(v.boolean()),
+  },
+  handler: async (ctx, { discountCodeId, maxUses, ...rest }) => {
+    const codeDoc = await ctx.db.get(discountCodeId);
+    if (!codeDoc) throw new ConvexError("Discount code not found");
+    const event = await requireEventEditable(ctx, codeDoc.eventId);
+
+    const nextType = rest.type ?? codeDoc.type;
+    const nextValue = rest.value ?? codeDoc.value;
+    if (nextType !== "free") validateDiscountValue(nextType, nextValue, event.ticketPriceCents);
+
+    const patch: Record<string, unknown> = { updatedAt: Date.now() };
+    if (rest.code !== undefined) {
+      const code = normalizeCode(rest.code);
+      if (!code) throw new ConvexError("Code is required");
+      const existing = await ctx.db
+        .query("discountCodes")
+        .withIndex("by_event_and_code", (q) => q.eq("eventId", codeDoc.eventId).eq("code", code))
+        .unique();
+      if (existing && existing._id !== discountCodeId) {
+        throw new ConvexError("A discount code with this name already exists");
+      }
+      patch.code = code;
+    }
+    if (rest.type !== undefined) patch.type = rest.type;
+    if (rest.value !== undefined) patch.value = rest.value;
+    if (rest.active !== undefined) patch.active = rest.active;
+    if (maxUses !== undefined) patch.maxUses = maxUses === null ? undefined : maxUses;
+    if (nextType === "free") patch.value = 0;
+    if (maxUses !== undefined && maxUses !== null && maxUses < 1) {
+      throw new ConvexError("Max uses must be at least 1");
+    }
+
+    await ctx.db.patch(discountCodeId, patch);
+  },
+});
+
+export const remove = mutation({
+  args: { discountCodeId: v.id("discountCodes") },
+  handler: async (ctx, { discountCodeId }) => {
+    const codeDoc = await ctx.db.get(discountCodeId);
+    if (!codeDoc) throw new ConvexError("Discount code not found");
+    await requireEventEditable(ctx, codeDoc.eventId);
+    await ctx.db.delete(discountCodeId);
+  },
+});
+
+export const toggleActive = mutation({
+  args: { discountCodeId: v.id("discountCodes"), active: v.boolean() },
+  handler: async (ctx, { discountCodeId, active }) => {
+    const codeDoc = await ctx.db.get(discountCodeId);
+    if (!codeDoc) throw new ConvexError("Discount code not found");
+    await requireEventEditable(ctx, codeDoc.eventId);
+    await ctx.db.patch(discountCodeId, { active, updatedAt: Date.now() });
+  },
+});

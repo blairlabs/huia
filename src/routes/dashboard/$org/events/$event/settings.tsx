@@ -1,6 +1,6 @@
 import { useEffect, useState } from "react";
-import { createFileRoute, notFound, useNavigate } from "@tanstack/react-router";
-import { useMutation } from "convex/react";
+import { createFileRoute, Link, notFound, useNavigate } from "@tanstack/react-router";
+import { useMutation, useQuery } from "convex/react";
 import { toast } from "sonner";
 import type { JSONContent } from "@tiptap/react";
 import { api } from "@/convex/_generated/api";
@@ -15,7 +15,7 @@ import { DeleteEventDialog } from "@/components/dashboard/delete-event-dialog";
 import { EventPublishingCard } from "@/components/dashboard/event-publishing-card";
 import { RichTextEditor } from "@/components/rich-text-editor";
 import { CustomFieldsManager } from "@/components/dashboard/custom-fields-manager";
-import { eventDateFromInput, eventDateToInput } from "@/lib/format";
+import { eventDateFromInput, eventDateToInput, priceFromInput, priceToInput } from "@/lib/format";
 import { useEvent } from "@/lib/use-event";
 import { useOrg } from "@/lib/use-org";
 
@@ -38,7 +38,9 @@ function EventSettings() {
     endDate: "",
   });
   const [description, setDescription] = useState<JSONContent | undefined>();
+  const [ticketPrice, setTicketPrice] = useState("");
   const [pending, setPending] = useState(false);
+  const connectStatus = useQuery(api.connect.status, org ? { orgId: org._id } : "skip");
 
   useEffect(() => {
     if (event) {
@@ -51,6 +53,7 @@ function EventSettings() {
         endDate: eventDateToInput(event.endDate),
       });
       setDescription(event.description as JSONContent | undefined);
+      setTicketPrice(priceToInput(event.ticketPriceCents));
     }
   }, [event]);
 
@@ -74,6 +77,7 @@ function EventSettings() {
         startDate: eventDateFromInput(form.startDate),
         endDate: eventDateFromInput(form.endDate),
         description,
+        ticketPriceCents: priceFromInput(ticketPrice),
       });
       toast.success("Event saved");
     } catch (err) {
@@ -88,6 +92,10 @@ function EventSettings() {
     onChange: (e: React.ChangeEvent<HTMLInputElement>) =>
       setForm((f) => ({ ...f, [key]: e.target.value })),
   });
+
+  const ticketPriceCents = priceFromInput(ticketPrice);
+  const paymentsReady = connectStatus?.chargesEnabled === true;
+  const showPaymentWarning = ticketPriceCents > 0 && connectStatus !== undefined && !paymentsReady;
 
   return (
     <Stack gap={6}>
@@ -144,6 +152,43 @@ function EventSettings() {
         isPublished={event.status === "published"}
         registrationOpen={event.registrationOpen}
       />
+
+      <Card>
+        <CardHeader>
+          <CardTitle>Ticket pricing</CardTitle>
+        </CardHeader>
+        <CardContent>
+          <Stack gap={3}>
+            <Stack gap={2}>
+              <Label htmlFor="ticket-price">Price (NZD)</Label>
+              <Input
+                id="ticket-price"
+                type="number"
+                min={0}
+                step={0.01}
+                inputMode="decimal"
+                placeholder="0.00"
+                value={ticketPrice}
+                onChange={(e) => setTicketPrice(e.target.value)}
+              />
+              <Text variant="muted">Leave at 0 for free registration.</Text>
+            </Stack>
+            {showPaymentWarning ? (
+              <Text variant="muted" className="text-amber-800">
+                This event has a ticket price, but payments are not enabled yet.{" "}
+                <Link
+                  to="/dashboard/$org/settings"
+                  params={{ org: currentOrg.slug }}
+                  className="underline underline-offset-4"
+                >
+                  Connect Stripe in organisation settings
+                </Link>{" "}
+                before opening registration, or paid checkout will be blocked.
+              </Text>
+            ) : null}
+          </Stack>
+        </CardContent>
+      </Card>
 
       <Card>
         <CardHeader>

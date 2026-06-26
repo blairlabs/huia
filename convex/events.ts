@@ -108,13 +108,18 @@ export const update = mutation({
     endDate: v.optional(v.number()),
     contactEmail: v.optional(v.string()),
     registrationOpen: v.optional(v.boolean()),
+    ticketPriceCents: v.optional(v.number()),
   },
-  handler: async (ctx, { eventId, slug, ...rest }) => {
+  handler: async (ctx, { eventId, slug, ticketPriceCents, ...rest }) => {
     const event = await requireEventEditable(ctx, eventId);
 
     const patch: Record<string, unknown> = { updatedAt: Date.now(), ...rest };
     if (slug !== undefined) {
       patch.slug = await uniqueEventSlug(ctx, event.orgId, slug, eventId);
+    }
+    if (ticketPriceCents !== undefined) {
+      if (ticketPriceCents < 0) throw new ConvexError("Ticket price cannot be negative");
+      patch.ticketPriceCents = Math.round(ticketPriceCents);
     }
     await ctx.db.patch(eventId, patch);
   },
@@ -170,10 +175,24 @@ export const cascadeDelete = internalMutation({
       .take(DELETE_BATCH);
     for (const field of fields) await ctx.db.delete(field._id);
 
+    const discountCodes = await ctx.db
+      .query("discountCodes")
+      .withIndex("by_event", (q) => q.eq("eventId", eventId))
+      .take(DELETE_BATCH);
+    for (const code of discountCodes) await ctx.db.delete(code._id);
+
+    const checkoutSessions = await ctx.db
+      .query("checkoutSessions")
+      .withIndex("by_event", (q) => q.eq("eventId", eventId))
+      .take(DELETE_BATCH);
+    for (const checkout of checkoutSessions) await ctx.db.delete(checkout._id);
+
     if (
       regs.length === DELETE_BATCH ||
       tickets.length === DELETE_BATCH ||
-      fields.length === DELETE_BATCH
+      fields.length === DELETE_BATCH ||
+      discountCodes.length === DELETE_BATCH ||
+      checkoutSessions.length === DELETE_BATCH
     ) {
       await ctx.scheduler.runAfter(0, internal.events.cascadeDelete, { eventId });
       return;

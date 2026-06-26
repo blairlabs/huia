@@ -28,6 +28,12 @@ function Register() {
     );
 
   return (
-    <RegistrationForm org={org} event={event} eventName={data.event.name} fields={data.fields} />
+    <RegistrationForm
+      org={org}
+      event={event}
+      eventName={data.event.name}
+      fields={data.fields}
+      ticketPriceCents={data.event.ticketPriceCents}
+    />
   );
 }

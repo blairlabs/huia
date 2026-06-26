@@ -9,6 +9,12 @@
  */
 
 import type * as analytics from "../analytics.js";
+import type * as checkouts from "../checkouts.js";
+import type * as checkoutsActions from "../checkoutsActions.js";
+import type * as connect from "../connect.js";
+import type * as connectActions from "../connectActions.js";
+import type * as crons from "../crons.js";
+import type * as discountCodes from "../discountCodes.js";
 import type * as emailData from "../emailData.js";
 import type * as emails from "../emails.js";
 import type * as emails_confirmation from "../emails/confirmation.js";
@@ -20,12 +26,15 @@ import type * as lib_email from "../lib/email.js";
 import type * as lib_events from "../lib/events.js";
 import type * as lib_limits from "../lib/limits.js";
 import type * as lib_participantAnswers from "../lib/participantAnswers.js";
+import type * as lib_registrations from "../lib/registrations.js";
 import type * as lib_slug from "../lib/slug.js";
+import type * as lib_stripe from "../lib/stripe.js";
 import type * as lib_tokens from "../lib/tokens.js";
 import type * as memberships from "../memberships.js";
 import type * as organizations from "../organizations.js";
 import type * as participantFields from "../participantFields.js";
 import type * as registrations from "../registrations.js";
+import type * as stripe from "../stripe.js";
 import type * as tickets from "../tickets.js";
 import type * as users from "../users.js";
 import type * as workos from "../workos.js";
@@ -38,6 +47,12 @@ import type {
 
 declare const fullApi: ApiFromModules<{
   analytics: typeof analytics;
+  checkouts: typeof checkouts;
+  checkoutsActions: typeof checkoutsActions;
+  connect: typeof connect;
+  connectActions: typeof connectActions;
+  crons: typeof crons;
+  discountCodes: typeof discountCodes;
   emailData: typeof emailData;
   emails: typeof emails;
   "emails/confirmation": typeof emails_confirmation;
@@ -49,12 +64,15 @@ declare const fullApi: ApiFromModules<{
   "lib/events": typeof lib_events;
   "lib/limits": typeof lib_limits;
   "lib/participantAnswers": typeof lib_participantAnswers;
+  "lib/registrations": typeof lib_registrations;
   "lib/slug": typeof lib_slug;
+  "lib/stripe": typeof lib_stripe;
   "lib/tokens": typeof lib_tokens;
   memberships: typeof memberships;
   organizations: typeof organizations;
   participantFields: typeof participantFields;
   registrations: typeof registrations;
+  stripe: typeof stripe;
   tickets: typeof tickets;
   users: typeof users;
   workos: typeof workos;

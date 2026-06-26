@@ -45,3 +45,20 @@ export function eventDateFromInput(value: string): number | undefined {
   const ts = new Date(Number(year), Number(month) - 1, Number(day)).getTime();
   return Number.isNaN(ts) ? undefined : ts;
 }
+
+const nzdFormat = new Intl.NumberFormat("en-NZ", { style: "currency", currency: "NZD" });
+
+export function formatPrice(cents: number): string {
+  return nzdFormat.format(cents / 100);
+}
+
+export function priceToInput(cents: number): string {
+  if (cents <= 0) return "";
+  return (cents / 100).toFixed(2);
+}
+
+export function priceFromInput(value: string): number {
+  const parsed = Number.parseFloat(value);
+  if (Number.isNaN(parsed) || parsed < 0) return 0;
+  return Math.round(parsed * 100);
+}

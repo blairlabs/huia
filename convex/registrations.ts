@@ -1,15 +1,17 @@
 import { v } from "convex/values";
 import { ConvexError } from "convex/values";
-import { internal } from "./_generated/api";
 import { mutation, query } from "./_generated/server";
 import type { Id } from "./_generated/dataModel";
 import type { MutationCtx } from "./_generated/server";
 import { requireMembership } from "./lib/auth";
 import { setTicketCheckedIn } from "./lib/checkIn";
-import { isValidEmail } from "./lib/email";
 import { LIST_LIMIT } from "./lib/limits";
 import { answerHasValue, isAnswerEmpty } from "./lib/participantAnswers";
-import { randomToken } from "./lib/tokens";
+import {
+  confirmRegistration,
+  validateAndBuildFieldValues,
+  validateAttendee,
+} from "./lib/registrations";
 
 const answerValue = v.union(v.string(), v.boolean(), v.null());
 
@@ -33,65 +35,13 @@ export const register = mutation({
       .unique();
     if (!event || event.status !== "published") throw new ConvexError("Event not found");
     if (!event.registrationOpen) throw new ConvexError("Registration is closed for this event");
-    if (event.ticketPriceCents > 0) throw new ConvexError("Paid registration is not supported yet");
-
-    const name = args.attendeeName.trim();
-    const email = args.attendeeEmail.trim().toLowerCase();
-    if (!name) throw new ConvexError("Name is required");
-    if (!isValidEmail(email)) throw new ConvexError("A valid email is required");
-
-    const fields = (
-      await ctx.db
-        .query("participantFields")
-        .withIndex("by_event", (q) => q.eq("eventId", event._id))
-        .collect()
-    ).filter((field) => field.archivedAt === undefined);
-
-    const fieldValues: Record<
-      string,
-      {
-        labelSnapshot: string;
-        typeSnapshot: (typeof fields)[number]["type"];
-        value: string | boolean | null;
-      }
-    > = {};
-    for (const field of fields) {
-      const raw = args.answers[field._id];
-      if (field.required && isAnswerEmpty(raw, field.type)) {
-        throw new ConvexError(`${field.label} is required`);
-      }
-      fieldValues[field._id] = {
-        labelSnapshot: field.label,
-        typeSnapshot: field.type,
-        value: raw === undefined ? null : raw,
-      };
+    if (event.ticketPriceCents > 0) {
+      throw new ConvexError("This event requires payment; use checkout");
     }
 
-    const registrationId = await ctx.db.insert("registrations", {
-      eventId: event._id,
-      attendeeName: name,
-      attendeeEmail: email,
-      fieldValues,
-      updatedAt: Date.now(),
-    });
-    const accessToken = randomToken();
-    await ctx.db.insert("tickets", {
-      registrationId,
-      eventId: event._id,
-      accessToken,
-      checkInToken: randomToken(),
-      updatedAt: Date.now(),
-    });
-
-    await ctx.db.patch(event._id, {
-      registeredCount: event.registeredCount + 1,
-      updatedAt: Date.now(),
-    });
-
-    await ctx.scheduler.runAfter(0, internal.emails.sendConfirmation, {
-      accessToken,
-    });
-    return { accessToken };
+    const { name, email } = validateAttendee(args.attendeeName, args.attendeeEmail);
+    const fieldValues = await validateAndBuildFieldValues(ctx, event, args.answers);
+    return confirmRegistration(ctx, { event, name, email, fieldValues });
   },
 });
 
@@ -154,7 +104,7 @@ export const update = mutation({
     const name = args.attendeeName.trim();
     const email = args.attendeeEmail.trim().toLowerCase();
     if (!name) throw new ConvexError("Name is required");
-    if (!isValidEmail(email)) throw new ConvexError("A valid email is required");
+    if (!email) throw new ConvexError("A valid email is required");
 
     const fields = await ctx.db
       .query("participantFields")

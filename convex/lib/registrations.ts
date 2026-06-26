@@ -1,0 +1,89 @@
+import { ConvexError } from "convex/values";
+import { internal } from "../_generated/api";
+import type { Doc, Id } from "../_generated/dataModel";
+import type { MutationCtx } from "../_generated/server";
+import { isValidEmail } from "./email";
+import { isAnswerEmpty } from "./participantAnswers";
+import { randomToken } from "./tokens";
+
+type AnswerValue = string | boolean | null;
+
+export type FieldValues = Record<
+  string,
+  {
+    labelSnapshot: string;
+    typeSnapshot: Doc<"participantFields">["type"];
+    value: AnswerValue;
+  }
+>;
+
+export async function validateAndBuildFieldValues(
+  ctx: MutationCtx,
+  event: Doc<"events">,
+  answers: Record<string, AnswerValue>,
+): Promise<FieldValues> {
+  const fields = (
+    await ctx.db
+      .query("participantFields")
+      .withIndex("by_event", (q) => q.eq("eventId", event._id))
+      .collect()
+  ).filter((field) => field.archivedAt === undefined);
+
+  const fieldValues: FieldValues = {};
+  for (const field of fields) {
+    const raw = answers[field._id];
+    if (field.required && isAnswerEmpty(raw, field.type)) {
+      throw new ConvexError(`${field.label} is required`);
+    }
+    fieldValues[field._id] = {
+      labelSnapshot: field.label,
+      typeSnapshot: field.type,
+      value: raw === undefined ? null : raw,
+    };
+  }
+  return fieldValues;
+}
+
+export function validateAttendee(name: string, email: string): { name: string; email: string } {
+  const trimmedName = name.trim();
+  const trimmedEmail = email.trim().toLowerCase();
+  if (!trimmedName) throw new ConvexError("Name is required");
+  if (!isValidEmail(trimmedEmail)) throw new ConvexError("A valid email is required");
+  return { name: trimmedName, email: trimmedEmail };
+}
+
+export async function confirmRegistration(
+  ctx: MutationCtx,
+  args: {
+    event: Doc<"events">;
+    name: string;
+    email: string;
+    fieldValues: FieldValues;
+  },
+): Promise<{ accessToken: string; registrationId: Id<"registrations"> }> {
+  const registrationId = await ctx.db.insert("registrations", {
+    eventId: args.event._id,
+    attendeeName: args.name,
+    attendeeEmail: args.email,
+    fieldValues: args.fieldValues,
+    updatedAt: Date.now(),
+  });
+  const accessToken = randomToken();
+  await ctx.db.insert("tickets", {
+    registrationId,
+    eventId: args.event._id,
+    accessToken,
+    checkInToken: randomToken(),
+    updatedAt: Date.now(),
+  });
+
+  await ctx.db.patch(args.event._id, {
+    registeredCount: args.event.registeredCount + 1,
+    updatedAt: Date.now(),
+  });
+
+  await ctx.scheduler.runAfter(0, internal.emails.sendConfirmation, {
+    accessToken,
+  });
+  return { accessToken, registrationId };
+}

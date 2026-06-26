@@ -13,6 +13,7 @@ import { OrgSettingsSkeleton } from "@/components/dashboard/skeletons";
 import { LogoUpload } from "@/components/dashboard/logo-upload";
 import { DeleteOrganisationDialog } from "@/components/dashboard/delete-organisation-dialog";
 import { LeaveOrganisationDialog } from "@/components/dashboard/leave-organisation-dialog";
+import { StripeConnectCard } from "@/components/dashboard/stripe-connect-card";
 import { useOrg } from "@/lib/use-org";
 
 export const Route = createFileRoute("/dashboard/$org/settings")({
@@ -111,6 +112,8 @@ function OrgSettings() {
           </Stack>
         </CardContent>
       </Card>
+
+      <StripeConnectCard orgId={currentOrg._id} isOwner={isOwner} />
 
       <Card>
         <CardHeader>

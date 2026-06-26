@@ -4,16 +4,22 @@ import { Skeleton } from "@/components/ui/skeleton";
 import { Row, Stack } from "@/components/layout";
 import { CardTitleSkeleton, FormFieldSkeleton } from "./shared";
 
-export function OrgSettingsSkeleton({
-  showDanger = false,
-  showMembership = true,
-}: {
-  showDanger?: boolean;
-  showMembership?: boolean;
-}) {
+const tabs = ["General", "Payments", "Membership"];
+
+export function OrgSettingsSkeleton({ showDanger = false }: { showDanger?: boolean }) {
   return (
     <Stack gap={6}>
       <LineSkeleton className="text-2xl font-semibold tracking-tight w-32" />
+
+      <div className="flex w-full gap-1 overflow-x-auto rounded-lg bg-muted p-[3px] sm:w-fit">
+        {tabs.map((tab, index) => (
+          <Skeleton
+            key={tab}
+            className={index === 0 ? "h-7 w-16 rounded-md bg-background" : "h-7 w-24 rounded-md"}
+          />
+        ))}
+      </div>
+
       <Card>
         <CardHeader>
           <CardTitleSkeleton className="w-20" />
@@ -41,20 +47,6 @@ export function OrgSettingsSkeleton({
           </Stack>
         </CardContent>
       </Card>
-
-      {showMembership ? (
-        <Card>
-          <CardHeader>
-            <CardTitleSkeleton className="w-24" />
-          </CardHeader>
-          <CardContent>
-            <Stack gap={3}>
-              <LineSkeleton className="text-sm text-muted-foreground w-full max-w-md" />
-              <Skeleton className="h-8 w-36 rounded-lg" />
-            </Stack>
-          </CardContent>
-        </Card>
-      ) : null}
 
       {showDanger ? (
         <Card>

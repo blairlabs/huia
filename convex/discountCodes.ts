@@ -234,6 +234,62 @@ export const remove = mutation({
   },
 });
 
+const BULK_MUTATION_LIMIT = 100;
+
+export const removeMany = mutation({
+  args: { discountCodeIds: v.array(v.id("discountCodes")) },
+  handler: async (ctx, { discountCodeIds }) => {
+    if (discountCodeIds.length === 0) return;
+    if (discountCodeIds.length > BULK_MUTATION_LIMIT) {
+      throw new ConvexError(
+        `Cannot update more than ${BULK_MUTATION_LIMIT} discount codes at once`,
+      );
+    }
+
+    let eventId: Id<"events"> | null = null;
+    for (const discountCodeId of discountCodeIds) {
+      const codeDoc = await ctx.db.get(discountCodeId);
+      if (!codeDoc) continue;
+      if (!eventId) {
+        eventId = codeDoc.eventId;
+        await requireEventEditable(ctx, eventId);
+      } else if (codeDoc.eventId !== eventId) {
+        throw new ConvexError("Discount codes must belong to the same event");
+      }
+      await ctx.db.delete(discountCodeId);
+    }
+  },
+});
+
+export const setActiveMany = mutation({
+  args: {
+    discountCodeIds: v.array(v.id("discountCodes")),
+    active: v.boolean(),
+  },
+  handler: async (ctx, { discountCodeIds, active }) => {
+    if (discountCodeIds.length === 0) return;
+    if (discountCodeIds.length > BULK_MUTATION_LIMIT) {
+      throw new ConvexError(
+        `Cannot update more than ${BULK_MUTATION_LIMIT} discount codes at once`,
+      );
+    }
+
+    let eventId: Id<"events"> | null = null;
+    const now = Date.now();
+    for (const discountCodeId of discountCodeIds) {
+      const codeDoc = await ctx.db.get(discountCodeId);
+      if (!codeDoc) continue;
+      if (!eventId) {
+        eventId = codeDoc.eventId;
+        await requireEventEditable(ctx, eventId);
+      } else if (codeDoc.eventId !== eventId) {
+        throw new ConvexError("Discount codes must belong to the same event");
+      }
+      await ctx.db.patch(discountCodeId, { active, updatedAt: now });
+    }
+  },
+});
+
 export const toggleActive = mutation({
   args: { discountCodeId: v.id("discountCodes"), active: v.boolean() },
   handler: async (ctx, { discountCodeId, active }) => {

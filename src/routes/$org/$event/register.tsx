@@ -34,6 +34,7 @@ function Register() {
       eventName={data.event.name}
       fields={data.fields}
       ticketPriceCents={data.event.ticketPriceCents}
+      organisation={data.org}
     />
   );
 }

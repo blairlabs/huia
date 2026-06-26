@@ -1,4 +1,3 @@
-import { Brand } from "@/components/brand";
 import { LineSkeleton } from "@/components/line-skeleton";
 import { Container, Row, Stack } from "@/components/layout";
 import { Card, CardContent } from "@/components/ui/card";
@@ -16,11 +15,10 @@ function FormFieldSkeleton() {
 export function PublicEventSkeleton() {
   return (
     <div className="min-h-svh">
-      <Container as="header" size="3xl" className="flex items-center justify-between">
-        <Brand to="/home" />
+      <Container as="header" size="3xl">
         <Row gap={2} className="items-center">
-          <Skeleton className="size-6 shrink-0 rounded-full" />
-          <LineSkeleton className="text-sm text-muted-foreground w-24" />
+          <Skeleton className="size-6 shrink-0 rounded-md" />
+          <LineSkeleton className="text-sm font-semibold tracking-tight w-24" />
         </Row>
       </Container>
 
@@ -54,10 +52,19 @@ export function PublicEventSkeleton() {
   );
 }
 
+function OrgBrandSkeleton({ className }: { className?: string }) {
+  return (
+    <Row gap={2} className={className}>
+      <Skeleton className="size-6 shrink-0 rounded-md" />
+      <LineSkeleton className="text-sm font-semibold tracking-tight w-24" />
+    </Row>
+  );
+}
+
 export function RegistrationSkeleton() {
   return (
     <Container size="xl">
-      <Brand to="/home" className="mb-8" />
+      <OrgBrandSkeleton className="mb-8 items-center" />
       <Stack gap={6}>
         <Stack gap={1}>
           <LineSkeleton className="text-2xl font-semibold tracking-tight w-64" />
@@ -83,7 +90,7 @@ export function RegistrationSkeleton() {
 export function SuccessSkeleton() {
   return (
     <Container size="md" className="flex min-h-svh flex-col">
-      <Brand to="/home" className="mb-8" />
+      <OrgBrandSkeleton className="mb-8 items-center" />
       <Card>
         <CardContent className="py-10">
           <Stack gap={6} className="items-center text-center">
@@ -102,7 +109,7 @@ export function SuccessSkeleton() {
 export function TicketSkeleton() {
   return (
     <Container size="md" className="flex min-h-svh flex-col">
-      <Brand to="/home" className="mb-8" />
+      <OrgBrandSkeleton className="mb-8 items-center" />
       <Card>
         <CardContent className="py-8">
           <Stack gap={6} className="items-center text-center">

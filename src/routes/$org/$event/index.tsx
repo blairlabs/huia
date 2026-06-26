@@ -8,8 +8,7 @@ import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip
 import { Container, Row, Stack } from "@/components/layout";
 import { Text } from "@/components/text";
 import { RichText } from "@/components/rich-text";
-import { Brand } from "@/components/brand";
-import { EntityAvatar } from "@/components/entity-avatar";
+import { OrgBrand } from "@/components/org-brand";
 import { PublicEventSkeleton } from "@/components/public/skeletons";
 import { cn } from "@/lib/utils";
 import { formatEventDates, formatPrice } from "@/lib/format";
@@ -34,17 +33,8 @@ function PublicEvent() {
 
   return (
     <div className="min-h-svh">
-      <Container as="header" size="3xl" className="flex items-center justify-between">
-        <Brand to="/home" />
-        <Row gap={2} className="items-center">
-          <EntityAvatar
-            seed={organisation._id}
-            name={organisation.name}
-            src={organisation.logoUrl}
-            className="size-6"
-          />
-          <span className="text-sm text-muted-foreground">{organisation.name}</span>
-        </Row>
+      <Container as="header" size="3xl">
+        <OrgBrand org={organisation} />
       </Container>
 
       <Container as="main" size="3xl" className="py-0 pb-24">

@@ -2,6 +2,7 @@ import { useMemo, useState } from "react";
 import {
   type ColumnDef,
   type ColumnFiltersState,
+  type RowSelectionState,
   type SortingState,
   type VisibilityState,
   getCoreRowModel,
@@ -11,6 +12,7 @@ import {
 } from "@tanstack/react-table";
 import { HugeiconsIcon } from "@hugeicons/react";
 import { Delete02Icon, Edit02Icon, MoreHorizontalIcon } from "@hugeicons/core-free-icons";
+import type { Id } from "@/convex/_generated/dataModel";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -26,11 +28,14 @@ import { DataTable } from "@/components/ui/data-table";
 import { Row, Stack } from "@/components/layout";
 import { Text } from "@/components/text";
 import { answerHasValue } from "@/convex/lib/participantAnswers";
+import { BulkActionsBar } from "@/components/dashboard/data-table/bulk-actions-bar";
 import { ColumnRadioFilter } from "@/components/dashboard/data-table/column-radio-filter";
 import { ColumnVisibilityToggle } from "@/components/dashboard/data-table/column-visibility-toggle";
 import { FilteredCount } from "@/components/dashboard/data-table/filtered-count";
 import { getColumnFilterValue } from "@/components/dashboard/data-table/get-column-filter-value";
+import { selectionColumn } from "@/components/dashboard/data-table/selection-column";
 import { SortableHeader } from "@/components/dashboard/data-table/sortable-header";
+import { BulkDeleteParticipantsDialog } from "./bulk-delete-participants-dialog";
 import { DeleteParticipantDialog } from "./delete-participant-dialog";
 import { EditParticipantDialog } from "./edit-participant-dialog";
 import { FieldValueCell } from "./field-value-cell";
@@ -156,9 +161,12 @@ export function ParticipantsDataTable({
   const [globalFilter, setGlobalFilter] = useState("");
   const [columnFilters, setColumnFilters] = useState<ColumnFiltersState>([]);
   const [columnVisibility, setColumnVisibility] = useState<VisibilityState>({});
+  const [rowSelection, setRowSelection] = useState<RowSelectionState>({});
+  const [bulkDeleteOpen, setBulkDeleteOpen] = useState(false);
 
   const columns = useMemo(
     () => [
+      selectionColumn<Registration>(),
       nameColumn,
       emailColumn,
       ...buildFieldColumns(fields),
@@ -176,11 +184,14 @@ export function ParticipantsDataTable({
       globalFilter,
       columnVisibility,
       columnFilters,
+      rowSelection,
     },
     onSortingChange: setSorting,
     onGlobalFilterChange: setGlobalFilter,
     onColumnVisibilityChange: setColumnVisibility,
     onColumnFiltersChange: setColumnFilters,
+    onRowSelectionChange: setRowSelection,
+    enableRowSelection: true,
     getCoreRowModel: getCoreRowModel(),
     getSortedRowModel: getSortedRowModel(),
     getFilteredRowModel: getFilteredRowModel(),
@@ -196,6 +207,9 @@ export function ParticipantsDataTable({
 
   const activeStatus = getColumnFilterValue(columnFilters, "checkIn", "all" as StatusFilterValue);
   const filteredCount = table.getFilteredRowModel().rows.length;
+  const selectedIds = table
+    .getFilteredSelectedRowModel()
+    .rows.map((row) => row.original._id as Id<"registrations">);
 
   return (
     <Stack gap={4}>
@@ -220,12 +234,26 @@ export function ParticipantsDataTable({
         </div>
       </Row>
 
+      <BulkActionsBar selectedCount={selectedIds.length}>
+        <Button variant="destructive" size="sm" onClick={() => setBulkDeleteOpen(true)}>
+          <HugeiconsIcon icon={Delete02Icon} size={16} />
+          Delete
+        </Button>
+      </BulkActionsBar>
+
       <DataTable table={table} />
 
       <FilteredCount
         filteredCount={filteredCount}
         totalCount={registrations.length}
         noun="registration(s)"
+      />
+
+      <BulkDeleteParticipantsDialog
+        registrationIds={selectedIds}
+        open={bulkDeleteOpen}
+        onOpenChange={setBulkDeleteOpen}
+        onDeleted={() => setRowSelection({})}
       />
     </Stack>
   );

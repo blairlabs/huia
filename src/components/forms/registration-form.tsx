@@ -3,7 +3,7 @@ import { useAction, useMutation } from "convex/react";
 import type { FunctionArgs, FunctionReturnType } from "convex/server";
 import { toast } from "sonner";
 import { z } from "zod";
-import { Brand } from "@/components/brand";
+import { OrgBrand } from "@/components/org-brand";
 import { useAppForm } from "@/components/forms/form";
 import { Container, Stack } from "@/components/layout";
 import { Text } from "@/components/text";
@@ -28,12 +28,14 @@ export function RegistrationForm({
   eventName,
   fields,
   ticketPriceCents,
+  organisation,
 }: {
   org: string;
   event: string;
   eventName: string;
   fields: RegistrationField[];
   ticketPriceCents: number;
+  organisation: PublicEvent["org"];
 }) {
   const register = useMutation(api.registrations.register);
   const createCheckout = useAction(api.checkoutsActions.createCheckout);
@@ -127,7 +129,7 @@ export function RegistrationForm({
 
   return (
     <Container size="xl">
-      <Brand to="/home" className="mb-8" />
+      <OrgBrand org={organisation} className="mb-8" />
       <Stack gap={6}>
         <Stack gap={1}>
           <Text variant="title">Register for {eventName}</Text>

@@ -1,8 +1,9 @@
 import { useEffect, useState } from "react";
 import { createFileRoute, Link, useNavigate } from "@tanstack/react-router";
+import type { FunctionReturnType } from "convex/server";
 import { useQuery } from "convex/react";
 import { z } from "zod";
-import { Brand } from "@/components/brand";
+import { OrgBrand } from "@/components/org-brand";
 import { Container, Stack } from "@/components/layout";
 import { Text } from "@/components/text";
 import { SuccessSkeleton } from "@/components/public/skeletons";
@@ -20,9 +21,96 @@ export const Route = createFileRoute("/$org/$event/success")({
   component: Success,
 });
 
+type CheckoutStatus = FunctionReturnType<typeof api.checkouts.statusBySession>;
+type PaymentState = "completed" | "failed" | "pending";
+type BooleanKey = "true" | "false";
+
+const completedStateByAccessToken = {
+  true: "completed",
+  false: "pending",
+} satisfies Record<BooleanKey, PaymentState>;
+
+const pendingStateByTimeout = {
+  true: "failed",
+  false: "pending",
+} satisfies Record<BooleanKey, PaymentState>;
+
+const paymentStateByStatus = {
+  completed: (status) =>
+    completedStateByAccessToken[
+      String("accessToken" in status && status.accessToken !== undefined) as BooleanKey
+    ],
+  expired: () => "failed",
+  not_found: () => "failed",
+  pending: (_status, timedOut) => pendingStateByTimeout[String(timedOut) as BooleanKey],
+} satisfies Record<
+  CheckoutStatus["status"],
+  (status: CheckoutStatus, timedOut: boolean) => PaymentState
+>;
+
+function getPaymentState(status: CheckoutStatus, timedOut: boolean): PaymentState {
+  return paymentStateByStatus[status.status](status, timedOut);
+}
+
+function PaymentStatusContent({
+  state,
+  accessToken,
+  onBack,
+}: {
+  state: PaymentState;
+  accessToken?: string;
+  onBack: () => void;
+}) {
+  const content = {
+    completed: (
+      <>
+        <Stack gap={1} className="items-center">
+          <Text variant="title">You're registered!</Text>
+          <Text variant="muted">
+            Payment received. Your ticket is ready and a confirmation email is on its way.
+          </Text>
+        </Stack>
+        <Link
+          to="/t/$token"
+          params={{ token: accessToken ?? "" }}
+          className={cn(buttonVariants({ size: "lg" }))}
+        >
+          View your ticket
+        </Link>
+      </>
+    ),
+    failed: (
+      <>
+        <Stack gap={1} className="items-center">
+          <Text variant="title">We couldn't confirm this payment</Text>
+          <Text variant="muted">
+            If you were charged, contact the event organiser with your payment details.
+          </Text>
+        </Stack>
+        <Button variant="outline" onClick={onBack}>
+          Back to event
+        </Button>
+      </>
+    ),
+    pending: (
+      <>
+        <div className="size-8 animate-spin rounded-full border-2 border-muted-foreground/30 border-t-foreground" />
+        <Stack gap={1} className="items-center">
+          <Text variant="title">Payment received</Text>
+          <Text variant="muted">Finalising your ticket...</Text>
+        </Stack>
+      </>
+    ),
+  } satisfies Record<PaymentState, React.ReactNode>;
+
+  return content[state];
+}
+
 function Success() {
+  const { org } = Route.useParams();
   const { cs: stripeSessionId } = Route.useSearch();
   const navigate = useNavigate();
+  const organisation = useQuery(api.organizations.getBySlug, { slug: org });
   const status = useQuery(
     api.checkouts.statusBySession,
     stripeSessionId ? { stripeSessionId } : "skip",
@@ -46,56 +134,22 @@ function Success() {
     );
   }
 
-  if (status === undefined) return <SuccessSkeleton />;
+  if (status === undefined || organisation === undefined) return <SuccessSkeleton />;
 
-  const isPending = status.status === "pending";
-  const isCompleted = status.status === "completed" && status.accessToken;
-  const isFailed =
-    status.status === "expired" || status.status === "not_found" || (timedOut && isPending);
+  const state = getPaymentState(status, timedOut);
+  const accessToken = status.status === "completed" ? status.accessToken : undefined;
 
   return (
     <Container size="md" className="flex min-h-svh flex-col">
-      <Brand to="/home" className="mb-8" />
+      {organisation ? <OrgBrand org={organisation} className="mb-8" /> : null}
       <Card>
         <CardContent className="py-10">
           <Stack gap={6} className="items-center text-center">
-            {isCompleted ? (
-              <>
-                <Stack gap={1} className="items-center">
-                  <Text variant="title">You're registered!</Text>
-                  <Text variant="muted">
-                    Payment received. Your ticket is ready and a confirmation email is on its way.
-                  </Text>
-                </Stack>
-                <Link
-                  to="/t/$token"
-                  params={{ token: status.accessToken! }}
-                  className={cn(buttonVariants({ size: "lg" }))}
-                >
-                  View your ticket
-                </Link>
-              </>
-            ) : isFailed ? (
-              <>
-                <Stack gap={1} className="items-center">
-                  <Text variant="title">We couldn't confirm this payment</Text>
-                  <Text variant="muted">
-                    If you were charged, contact the event organiser with your payment details.
-                  </Text>
-                </Stack>
-                <Button variant="outline" onClick={() => navigate({ to: ".." })}>
-                  Back to event
-                </Button>
-              </>
-            ) : (
-              <>
-                <div className="size-8 animate-spin rounded-full border-2 border-muted-foreground/30 border-t-foreground" />
-                <Stack gap={1} className="items-center">
-                  <Text variant="title">Payment received</Text>
-                  <Text variant="muted">Finalising your ticket…</Text>
-                </Stack>
-              </>
-            )}
+            <PaymentStatusContent
+              state={state}
+              accessToken={accessToken}
+              onBack={() => navigate({ to: ".." })}
+            />
           </Stack>
         </CardContent>
       </Card>

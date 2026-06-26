@@ -1,7 +1,7 @@
 import { v } from "convex/values";
 import { ConvexError } from "convex/values";
 import { mutation, query } from "./_generated/server";
-import type { Id } from "./_generated/dataModel";
+import type { Doc, Id } from "./_generated/dataModel";
 import type { MutationCtx } from "./_generated/server";
 import { requireMembership } from "./lib/auth";
 import { setTicketCheckedIn } from "./lib/checkIn";
@@ -72,19 +72,54 @@ export const remove = mutation({
   args: { registrationId: v.id("registrations") },
   handler: async (ctx, { registrationId }) => {
     const { reg, event } = await requireOrganiserForRegistration(ctx, registrationId);
-    const ticket = await ctx.db
-      .query("tickets")
-      .withIndex("by_registration", (q) => q.eq("registrationId", reg._id))
-      .unique();
-    if (ticket) await ctx.db.delete(ticket._id);
-    await ctx.db.delete(reg._id);
+    const wasCheckedIn = await deleteRegistration(ctx, reg);
     await ctx.db.patch(event._id, {
       registeredCount: Math.max(0, event.registeredCount - 1),
-      checkedInCount: ticket?.checkedInAt
-        ? Math.max(0, event.checkedInCount - 1)
-        : event.checkedInCount,
+      checkedInCount: wasCheckedIn ? Math.max(0, event.checkedInCount - 1) : event.checkedInCount,
       updatedAt: Date.now(),
     });
+  },
+});
+
+const BULK_MUTATION_LIMIT = 100;
+
+export const removeMany = mutation({
+  args: { registrationIds: v.array(v.id("registrations")) },
+  handler: async (ctx, { registrationIds }) => {
+    if (registrationIds.length === 0) return;
+    if (registrationIds.length > BULK_MUTATION_LIMIT) {
+      throw new ConvexError(`Cannot delete more than ${BULK_MUTATION_LIMIT} registrations at once`);
+    }
+
+    let event: Doc<"events"> | null = null;
+    let deletedCount = 0;
+    let checkedInDeleted = 0;
+
+    for (const registrationId of registrationIds) {
+      const reg = await ctx.db.get(registrationId);
+      if (!reg) continue;
+
+      if (!event) {
+        const regEvent = await ctx.db.get(reg.eventId);
+        if (!regEvent) continue;
+        event = regEvent;
+        await requireMembership(ctx, event.orgId);
+      } else if (reg.eventId !== event._id) {
+        throw new ConvexError("Registrations must belong to the same event");
+      }
+
+      const wasCheckedIn = await deleteRegistration(ctx, reg);
+      deletedCount += 1;
+      if (wasCheckedIn) checkedInDeleted += 1;
+    }
+
+    if (event && deletedCount > 0) {
+      await ctx.db.patch(event._id, {
+        registeredCount: Math.max(0, event.registeredCount - deletedCount),
+        checkedInCount: Math.max(0, event.checkedInCount - checkedInDeleted),
+        updatedAt: Date.now(),
+      });
+    }
   },
 });
 
@@ -151,4 +186,17 @@ async function requireOrganiserForRegistration(
   if (!event) throw new ConvexError("Event not found");
   const membership = await requireMembership(ctx, event.orgId);
   return { reg, event, membership };
+}
+
+async function deleteRegistration(
+  ctx: MutationCtx,
+  reg: { _id: Id<"registrations"> },
+): Promise<boolean> {
+  const ticket = await ctx.db
+    .query("tickets")
+    .withIndex("by_registration", (q) => q.eq("registrationId", reg._id))
+    .unique();
+  if (ticket) await ctx.db.delete(ticket._id);
+  await ctx.db.delete(reg._id);
+  return Boolean(ticket?.checkedInAt);
 }

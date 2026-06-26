@@ -30,10 +30,7 @@ export function UserButton() {
                   name={name}
                   src={user.profilePictureUrl}
                 />
-                <div className="grid flex-1 text-left text-sm leading-tight">
-                  <span className="truncate font-medium">{name}</span>
-                  <span className="truncate text-xs text-muted-foreground">{user.email}</span>
-                </div>
+                <span className="flex-1 truncate text-left text-sm font-medium">{name}</span>
               </SidebarMenuButton>
             }
           />

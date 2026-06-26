@@ -15,10 +15,10 @@ import { SidebarMenu, SidebarMenuButton, SidebarMenuItem } from "@/components/ui
 import { EntityAvatar } from "@/components/entity-avatar";
 import { OrgSwitcherSkeleton } from "./skeletons";
 
-export function OrgSwitcher({ currentSlug }: { currentSlug: string }) {
+export function OrgSwitcher({ currentSlug }: { currentSlug?: string }) {
   const orgs = useQuery(api.organizations.listForCurrentUser);
   const navigate = useNavigate();
-  const current = orgs?.find((o) => o.slug === currentSlug);
+  const current = orgs?.find((o) => o.slug === currentSlug) ?? orgs?.[0];
   const isLoading = orgs === undefined;
 
   if (isLoading) return <OrgSwitcherSkeleton />;
@@ -36,14 +36,9 @@ export function OrgSwitcher({ currentSlug }: { currentSlug: string }) {
                   src={current?.logoUrl}
                   className="size-8 rounded-md"
                 />
-                <div className="grid flex-1 text-left text-sm leading-tight">
-                  <span className="truncate font-medium">
-                    {current?.name ?? "Select organisation"}
-                  </span>
-                  <span className="truncate text-xs text-muted-foreground capitalize">
-                    {current?.role}
-                  </span>
-                </div>
+                <span className="flex-1 truncate text-left text-sm font-medium">
+                  {current?.name ?? "Select organisation"}
+                </span>
                 <HugeiconsIcon icon={UnfoldMoreIcon} size={16} className="ml-auto" />
               </SidebarMenuButton>
             }

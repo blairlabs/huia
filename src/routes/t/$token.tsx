@@ -5,7 +5,7 @@ import { Badge } from "@/components/ui/badge";
 import { Card, CardContent } from "@/components/ui/card";
 import { Container, Stack } from "@/components/layout";
 import { Text } from "@/components/text";
-import { Brand } from "@/components/brand";
+import { OrgBrand } from "@/components/org-brand";
 import { EntityAvatar } from "@/components/entity-avatar";
 import { QrCode } from "@/components/qr-code";
 import { TicketSkeleton } from "@/components/public/skeletons";
@@ -27,7 +27,7 @@ function Ticket() {
 
   return (
     <Container size="md" className="flex min-h-svh flex-col">
-      <Brand to="/home" className="mb-8" />
+      <OrgBrand org={org} className="mb-8" />
       <Card>
         <CardContent className="py-8">
           <Stack gap={6} className="items-center text-center">

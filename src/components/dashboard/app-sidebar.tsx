@@ -3,7 +3,6 @@ import { useQuery } from "convex/react";
 import { api } from "@/convex/_generated/api";
 import type { Id } from "@/convex/_generated/dataModel";
 import { Sidebar, SidebarContent, SidebarFooter, SidebarHeader } from "@/components/ui/sidebar";
-import { Brand } from "@/components/brand";
 import { useAuth } from "@/lib/auth";
 import { EventNav } from "./sidebar/event-nav";
 import { OrgNav } from "./sidebar/org-nav";
@@ -29,8 +28,7 @@ export function AppSidebar() {
   return (
     <Sidebar variant="inset">
       <SidebarHeader>
-        <Brand to="/dashboard" className="px-2 py-1" />
-        {orgSlug ? <OrgSwitcher currentSlug={orgSlug} /> : null}
+        <OrgSwitcher currentSlug={orgSlug} />
       </SidebarHeader>
       <SidebarContent>
         {isSettingsPage ? (

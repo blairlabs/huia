@@ -3,6 +3,7 @@ import { useMutation } from "convex/react";
 import { toast } from "sonner";
 import {
   type ColumnDef,
+  type RowSelectionState,
   getCoreRowModel,
   getSortedRowModel,
   useReactTable,
@@ -40,9 +41,14 @@ import { DataTable } from "@/components/ui/data-table";
 import { Empty, EmptyDescription, EmptyHeader, EmptyTitle } from "@/components/ui/empty";
 import { Row, Stack } from "@/components/layout";
 import { Text } from "@/components/text";
+import { BulkActionsBar } from "@/components/dashboard/data-table/bulk-actions-bar";
+import { selectionColumn } from "@/components/dashboard/data-table/selection-column";
 import { SortableHeader } from "@/components/dashboard/data-table/sortable-header";
+import { chunk } from "@/lib/chunk";
 import { formatPrice, priceFromInput, priceToInput } from "@/lib/format";
 import type { DiscountCode } from "./types";
+
+const BULK_ACTION_BATCH_SIZE = 100;
 
 function formatValue(code: DiscountCode): string {
   if (code.type === "free") return "Free";
@@ -292,6 +298,7 @@ function buildColumns(
   onToggleActive: (discountCodeId: Id<"discountCodes">, active: boolean) => void,
 ): ColumnDef<DiscountCode, unknown>[] {
   return [
+    selectionColumn<DiscountCode>(),
     {
       accessorKey: "code",
       meta: { label: "Code" },
@@ -343,7 +350,11 @@ export function DiscountCodesDataTable({
   codes: DiscountCode[];
 }) {
   const toggleActive = useMutation(api.discountCodes.toggleActive);
+  const removeMany = useMutation(api.discountCodes.removeMany);
+  const setActiveMany = useMutation(api.discountCodes.setActiveMany);
   const [createOpen, setCreateOpen] = useState(false);
+  const [rowSelection, setRowSelection] = useState<RowSelectionState>({});
+  const [bulkPending, setBulkPending] = useState(false);
 
   const onToggleActive = useCallback(
     (discountCodeId: Id<"discountCodes">, active: boolean) => {
@@ -362,10 +373,48 @@ export function DiscountCodesDataTable({
   const table = useReactTable({
     data: codes,
     columns,
+    state: { rowSelection },
+    onRowSelectionChange: setRowSelection,
+    enableRowSelection: true,
     getCoreRowModel: getCoreRowModel(),
     getSortedRowModel: getSortedRowModel(),
     getRowId: (row) => row._id,
   });
+
+  const selectedIds = table
+    .getFilteredSelectedRowModel()
+    .rows.map((row) => row.original._id as Id<"discountCodes">);
+
+  async function runBulkAction(action: () => Promise<void>) {
+    setBulkPending(true);
+    try {
+      await action();
+      setRowSelection({});
+    } catch (err) {
+      toast.error(err instanceof Error ? err.message : "Bulk action failed");
+    } finally {
+      setBulkPending(false);
+    }
+  }
+
+  async function bulkDelete() {
+    if (!window.confirm(`Delete ${selectedIds.length} discount code(s)?`)) return;
+    await runBulkAction(async () => {
+      for (const discountCodeIds of chunk(selectedIds, BULK_ACTION_BATCH_SIZE)) {
+        await removeMany({ discountCodeIds });
+      }
+      toast.success(`${selectedIds.length} discount code(s) deleted`);
+    });
+  }
+
+  async function bulkSetActive(active: boolean) {
+    await runBulkAction(async () => {
+      for (const discountCodeIds of chunk(selectedIds, BULK_ACTION_BATCH_SIZE)) {
+        await setActiveMany({ discountCodeIds, active });
+      }
+      toast.success(`${selectedIds.length} discount code(s) updated`);
+    });
+  }
 
   return (
     <Stack gap={4}>
@@ -376,6 +425,35 @@ export function DiscountCodesDataTable({
           Add code
         </Button>
       </Row>
+
+      <BulkActionsBar selectedCount={selectedIds.length}>
+        <Button
+          variant="outline"
+          size="sm"
+          disabled={bulkPending}
+          onClick={() => void bulkSetActive(true)}
+        >
+          Activate
+        </Button>
+        <Button
+          variant="outline"
+          size="sm"
+          disabled={bulkPending}
+          onClick={() => void bulkSetActive(false)}
+        >
+          Deactivate
+        </Button>
+        <Button
+          variant="destructive"
+          size="sm"
+          disabled={bulkPending}
+          onClick={() => void bulkDelete()}
+        >
+          <HugeiconsIcon icon={Delete02Icon} size={16} />
+          Delete
+        </Button>
+      </BulkActionsBar>
+
       <DataTable
         table={table}
         emptyState={

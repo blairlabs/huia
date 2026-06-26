@@ -4,6 +4,7 @@ import { internal } from "./_generated/api";
 import type { Doc, Id } from "./_generated/dataModel";
 import { internalMutation, query } from "./_generated/server";
 import { reserveDiscountUse, reserveDiscountUseById, resolveDiscount } from "./discountCodes";
+import { MIN_CHARGE_CENTS } from "./lib/limits";
 import {
   confirmRegistration,
   validateAndBuildFieldValues,
@@ -38,9 +39,6 @@ export const prepare = internalMutation({
     if (event.ticketPriceCents <= 0) {
       throw new ConvexError("This event does not require payment");
     }
-    if (!org.stripeChargesEnabled || !org.stripeAccountId) {
-      throw new ConvexError("This organiser can't accept payments yet");
-    }
 
     const { name, email } = validateAttendee(args.attendeeName, args.attendeeEmail);
     const fieldValues = await validateAndBuildFieldValues(ctx, event, args.answers);
@@ -59,6 +57,12 @@ export const prepare = internalMutation({
       resolvedCode = resolved.codeDoc;
     }
 
+    // A discount that drops the price below Stripe's chargeable minimum becomes
+    // a free registration rather than an unchargeable (and rejected) checkout.
+    if (amountCents > 0 && amountCents < MIN_CHARGE_CENTS) amountCents = 0;
+
+    // Resolve the price (incl. free/100%-off codes) before requiring payments:
+    // a fully-discounted registration needs no Stripe account.
     if (amountCents === 0) {
       const { accessToken } = await confirmRegistration(ctx, {
         event,
@@ -68,6 +72,10 @@ export const prepare = internalMutation({
       });
       if (resolvedCode) await reserveDiscountUse(ctx, resolvedCode);
       return { kind: "free" as const, accessToken };
+    }
+
+    if (!org.stripeChargesEnabled || !org.stripeAccountId) {
+      throw new ConvexError("This organiser can't accept payments yet");
     }
 
     const now = Date.now();

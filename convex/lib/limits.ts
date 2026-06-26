@@ -3,3 +3,9 @@
 // lists are bounded per parent (events per org, members per org, registrations
 // per event) in practice, so the cap is comfortably above real-world sizes.
 export const LIST_LIMIT = 500;
+
+// Stripe rejects charges below a per-currency minimum (~NZD $0.50). A ticket
+// price or post-discount amount in the open interval (0, MIN) cannot be
+// collected, so we forbid it at the source (pricing) and treat it as free at
+// checkout (a near-total discount).
+export const MIN_CHARGE_CENTS = 50;

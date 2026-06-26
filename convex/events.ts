@@ -6,7 +6,7 @@ import type { Id } from "./_generated/dataModel";
 import type { MutationCtx, QueryCtx } from "./_generated/server";
 import { requireMembership, requireOwner } from "./lib/auth";
 import { requireEventEditable } from "./lib/events";
-import { LIST_LIMIT } from "./lib/limits";
+import { LIST_LIMIT, MIN_CHARGE_CENTS } from "./lib/limits";
 import { uniqueSlug } from "./lib/slug";
 import { withLogoUrl } from "./organizations";
 
@@ -119,7 +119,11 @@ export const update = mutation({
     }
     if (ticketPriceCents !== undefined) {
       if (ticketPriceCents < 0) throw new ConvexError("Ticket price cannot be negative");
-      patch.ticketPriceCents = Math.round(ticketPriceCents);
+      const rounded = Math.round(ticketPriceCents);
+      if (rounded > 0 && rounded < MIN_CHARGE_CENTS) {
+        throw new ConvexError("Ticket price must be at least $0.50 or free");
+      }
+      patch.ticketPriceCents = rounded;
     }
     await ctx.db.patch(eventId, patch);
   },

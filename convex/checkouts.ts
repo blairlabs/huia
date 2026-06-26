@@ -12,7 +12,7 @@ import {
 } from "./lib/registrations";
 
 const answerValue = v.union(v.string(), v.boolean(), v.null());
-const CHECKOUT_TTL_MS = 30 * 60 * 1000;
+const CHECKOUT_TTL_MS = 35 * 60 * 1000;
 const SWEEP_BATCH = 100;
 
 export const prepare = internalMutation({

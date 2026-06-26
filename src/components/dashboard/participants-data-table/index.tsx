@@ -25,6 +25,7 @@ import {
   DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu";
 import { DataTable } from "@/components/ui/data-table";
+import { Empty, EmptyDescription, EmptyHeader, EmptyTitle } from "@/components/ui/empty";
 import { Row, Stack } from "@/components/layout";
 import { Text } from "@/components/text";
 import { answerHasValue } from "@/convex/lib/participantAnswers";
@@ -241,7 +242,28 @@ export function ParticipantsDataTable({
         </Button>
       </BulkActionsBar>
 
-      <DataTable table={table} />
+      <DataTable
+        table={table}
+        emptyState={
+          <Empty className="py-8">
+            <EmptyHeader>
+              {registrations.length === 0 ? (
+                <>
+                  <EmptyTitle>No registrations yet</EmptyTitle>
+                  <EmptyDescription>
+                    Registrations will appear here when attendees sign up.
+                  </EmptyDescription>
+                </>
+              ) : (
+                <>
+                  <EmptyTitle>No matching registrations</EmptyTitle>
+                  <EmptyDescription>Try adjusting your search or filters.</EmptyDescription>
+                </>
+              )}
+            </EmptyHeader>
+          </Empty>
+        }
+      />
 
       <FilteredCount
         filteredCount={filteredCount}

@@ -19,6 +19,34 @@ export const Route = createFileRoute("/dashboard/$org/events/$event/check-in")({
   component: CheckIn,
 });
 
+function ManualLookupEmptyState({
+  hasRegistrations,
+  hasSearch,
+}: {
+  hasRegistrations: boolean;
+  hasSearch: boolean;
+}) {
+  if (hasRegistrations || hasSearch) {
+    return (
+      <Empty className="py-8">
+        <EmptyHeader>
+          <EmptyTitle>No matches</EmptyTitle>
+          <EmptyDescription>Try searching by a different name or email.</EmptyDescription>
+        </EmptyHeader>
+      </Empty>
+    );
+  }
+
+  return (
+    <Empty className="py-8">
+      <EmptyHeader>
+        <EmptyTitle>No registrations yet</EmptyTitle>
+        <EmptyDescription>Registrations will appear here when attendees sign up.</EmptyDescription>
+      </EmptyHeader>
+    </Empty>
+  );
+}
+
 function CheckIn() {
   const { eventId } = useEvent();
   const registrations = useQuery(api.registrations.listForEvent, { eventId });
@@ -51,6 +79,9 @@ function CheckIn() {
   const isLoading = registrations === undefined;
 
   if (isLoading) return <CheckInSkeleton />;
+
+  const hasRegistrations = registrations.length > 0;
+  const hasSearch = search.trim().length > 0;
 
   return (
     <Stack gap={6}>
@@ -108,14 +139,10 @@ function CheckIn() {
                   );
                 })}
                 {filtered.length === 0 ? (
-                  <Empty className="py-8">
-                    <EmptyHeader>
-                      <EmptyTitle>No matches</EmptyTitle>
-                      <EmptyDescription>
-                        Try searching by a different name or email.
-                      </EmptyDescription>
-                    </EmptyHeader>
-                  </Empty>
+                  <ManualLookupEmptyState
+                    hasRegistrations={hasRegistrations}
+                    hasSearch={hasSearch}
+                  />
                 ) : null}
               </Stack>
             </Stack>

@@ -40,13 +40,28 @@ import { DataTable } from "@/components/ui/data-table";
 import { Row, Stack } from "@/components/layout";
 import { Text } from "@/components/text";
 import { SortableHeader } from "@/components/dashboard/data-table/sortable-header";
-import { formatPrice } from "@/lib/format";
+import { formatPrice, priceFromInput, priceToInput } from "@/lib/format";
 import type { DiscountCode } from "./types";
 
 function formatValue(code: DiscountCode): string {
   if (code.type === "free") return "Free";
   if (code.type === "percent") return `${code.value}% off`;
   return `${formatPrice(code.value)} off`;
+}
+
+function formStateForCode(code?: DiscountCode) {
+  return {
+    code: code?.code ?? "",
+    type: code?.type ?? ("percent" as DiscountCode["type"]),
+    value:
+      code && code.type !== "free"
+        ? code.type === "percent"
+          ? String(code.value)
+          : priceToInput(code.value)
+        : "",
+    maxUses: code?.maxUses ? String(code.maxUses) : "",
+    active: code?.active ?? true,
+  };
 }
 
 function formatUses(code: DiscountCode): string {
@@ -70,22 +85,10 @@ function DiscountCodeDialog({
   const create = useMutation(api.discountCodes.create);
   const update = useMutation(api.discountCodes.update);
   const [pending, setPending] = useState(false);
-  const [form, setForm] = useState({
-    code: code?.code ?? "",
-    type: code?.type ?? "percent",
-    value: code?.value ? String(code.type === "percent" ? code.value : code.value / 100) : "",
-    maxUses: code?.maxUses ? String(code.maxUses) : "",
-    active: code?.active ?? true,
-  });
+  const [form, setForm] = useState(() => formStateForCode(code));
 
   function reset() {
-    setForm({
-      code: code?.code ?? "",
-      type: code?.type ?? "percent",
-      value: code?.value ? String(code.type === "percent" ? code.value : code.value / 100) : "",
-      maxUses: code?.maxUses ? String(code.maxUses) : "",
-      active: code?.active ?? true,
-    });
+    setForm(formStateForCode(code));
   }
 
   async function submit(event: FormEvent<HTMLFormElement>) {
@@ -98,7 +101,7 @@ function DiscountCodeDialog({
           ? 0
           : type === "percent"
             ? Number.parseInt(form.value, 10)
-            : Math.round(Number.parseFloat(form.value) * 100);
+            : priceFromInput(form.value);
       const maxUses = form.maxUses.trim() ? Number.parseInt(form.maxUses, 10) : undefined;
 
       if (code) {

@@ -1,7 +1,7 @@
 import { LineSkeleton } from "@/components/line-skeleton";
 import { Card, CardContent, CardHeader } from "@/components/ui/card";
 import { Skeleton } from "@/components/ui/skeleton";
-import { Row, Stack } from "@/components/layout";
+import { Stack } from "@/components/layout";
 import { CardTitleSkeleton, FormFieldSkeleton } from "./shared";
 
 function RichTextEditorSkeleton() {
@@ -20,9 +20,22 @@ function RichTextEditorSkeleton() {
 }
 
 export function EventSettingsSkeleton({ showDanger = false }: { showDanger?: boolean }) {
+  const tabs = showDanger
+    ? ["General", "Publishing", "Pricing", "Registration", "Danger Zone"]
+    : ["General", "Publishing", "Pricing", "Registration"];
+
   return (
     <Stack gap={6}>
       <LineSkeleton className="text-2xl font-semibold tracking-tight w-32" />
+
+      <div className="flex w-full gap-1 overflow-x-auto rounded-lg bg-muted p-[3px] sm:w-fit">
+        {tabs.map((tab, index) => (
+          <Skeleton
+            key={tab}
+            className={index === 0 ? "h-7 w-16 rounded-md bg-background" : "h-7 w-24 rounded-md"}
+          />
+        ))}
+      </div>
 
       <Card>
         <CardHeader>
@@ -51,69 +64,9 @@ export function EventSettingsSkeleton({ showDanger = false }: { showDanger?: boo
         </CardContent>
       </Card>
 
-      <Card>
-        <CardHeader>
-          <CardTitleSkeleton className="w-24" />
-        </CardHeader>
-        <CardContent>
-          <Stack gap={4}>
-            {Array.from({ length: 2 }, (_, i) => (
-              <Row key={i} className="justify-between">
-                <Stack gap={0}>
-                  <LineSkeleton className="text-sm leading-none font-medium w-32" />
-                  <LineSkeleton className="text-sm text-muted-foreground w-64" />
-                </Stack>
-                <Skeleton className="h-[18.4px] w-8 rounded-full" />
-              </Row>
-            ))}
-          </Stack>
-        </CardContent>
-      </Card>
-
-      <Card>
-        <CardHeader>
-          <CardTitleSkeleton className="w-28" />
-        </CardHeader>
-        <CardContent>
-          <Stack gap={4}>
-            <Row className="justify-between">
-              <Stack gap={0}>
-                <LineSkeleton className="text-sm leading-none font-medium w-32" />
-                <LineSkeleton className="text-sm text-muted-foreground w-72" />
-              </Stack>
-              <Skeleton className="h-7 w-20 rounded-lg" />
-            </Row>
-            <Stack gap={2}>
-              {Array.from({ length: 2 }, (_, i) => (
-                <Card key={i} className="py-0">
-                  <CardContent className="flex items-center justify-between py-3">
-                    <Row gap={2}>
-                      <LineSkeleton className="text-sm font-medium w-36" />
-                      <Skeleton className="h-5 w-16 rounded-4xl" />
-                    </Row>
-                    <Skeleton className="size-7 rounded-lg" />
-                  </CardContent>
-                </Card>
-              ))}
-            </Stack>
-          </Stack>
-        </CardContent>
-      </Card>
-
       <div>
         <Skeleton className="h-8 w-28 rounded-lg" />
       </div>
-
-      {showDanger ? (
-        <Card>
-          <CardHeader>
-            <CardTitleSkeleton className="w-24" />
-          </CardHeader>
-          <CardContent>
-            <Skeleton className="h-8 w-24 rounded-lg" />
-          </CardContent>
-        </Card>
-      ) : null}
     </Stack>
   );
 }

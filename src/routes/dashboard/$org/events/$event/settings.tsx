@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { createFileRoute, Link, notFound, useNavigate } from "@tanstack/react-router";
 import { useMutation, useQuery } from "convex/react";
 import { toast } from "sonner";
@@ -43,13 +43,47 @@ function pricingError(isPaid: boolean, ticketPrice: string) {
   return null;
 }
 
+type EventDoc = NonNullable<ReturnType<typeof useEvent>["event"]>;
+type EventFormState = {
+  name: string;
+  slug: string;
+  location: string;
+  contactEmail: string;
+  startDate: string;
+  endDate: string;
+};
+
+function shouldInitializeEventDraft(
+  event: EventDoc | null | undefined,
+  initializedEventId: string | null,
+): event is EventDoc {
+  return Boolean(event) && initializedEventId !== event?._id;
+}
+
+function eventDraft(event: EventDoc) {
+  return {
+    form: {
+      name: event.name,
+      slug: event.slug,
+      location: event.location ?? "",
+      contactEmail: event.contactEmail ?? "",
+      startDate: eventDateToInput(event.startDate),
+      endDate: eventDateToInput(event.endDate),
+    },
+    description: event.description as JSONContent | undefined,
+    isPaid: event.ticketPriceCents > 0,
+    ticketPrice: priceToInput(event.ticketPriceCents),
+  };
+}
+
 function EventSettings() {
   const { org, isOwner } = useOrg();
   const { eventId, event } = useEvent();
   const update = useMutation(api.events.update);
   const navigate = useNavigate();
+  const initializedEventIdRef = useRef<string | null>(null);
 
-  const [form, setForm] = useState({
+  const [form, setForm] = useState<EventFormState>({
     name: "",
     slug: "",
     location: "",
@@ -65,19 +99,14 @@ function EventSettings() {
   const connectStatus = useQuery(api.connect.status, org ? { orgId: org._id } : "skip");
 
   useEffect(() => {
-    if (event) {
-      setForm({
-        name: event.name,
-        slug: event.slug,
-        location: event.location ?? "",
-        contactEmail: event.contactEmail ?? "",
-        startDate: eventDateToInput(event.startDate),
-        endDate: eventDateToInput(event.endDate),
-      });
-      setDescription(event.description as JSONContent | undefined);
-      setIsPaid(event.ticketPriceCents > 0);
-      setTicketPrice(priceToInput(event.ticketPriceCents));
-    }
+    if (!shouldInitializeEventDraft(event, initializedEventIdRef.current)) return;
+
+    const nextDraft = eventDraft(event);
+    initializedEventIdRef.current = event._id;
+    setForm(nextDraft.form);
+    setDescription(nextDraft.description);
+    setIsPaid(nextDraft.isPaid);
+    setTicketPrice(nextDraft.ticketPrice);
   }, [event]);
 
   const isLoading = event === undefined || org === undefined;

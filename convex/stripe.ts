@@ -5,6 +5,12 @@ import { internal } from "./_generated/api";
 import { internalAction } from "./_generated/server";
 import { getStripe } from "./lib/stripe";
 
+// Checkout sessions are created with `stripeAccount` (direct charges), so
+// checkout.session.* events are emitted by the *connected* account, not the
+// platform. They only reach this endpoint if it is registered as a Connect
+// webhook ("Listen to events on connected accounts"), and STRIPE_WEBHOOK_SECRET
+// must be that Connect endpoint's signing secret. A plain account webhook will
+// never deliver these events, and paid registrations would never complete.
 export const handleWebhook = internalAction({
   args: { payload: v.string(), signature: v.string() },
   handler: async (ctx, { payload, signature }): Promise<boolean> => {

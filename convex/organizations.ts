@@ -438,10 +438,15 @@ export const setStripeAccountId = internalMutation({
     stripeAccountId: v.string(),
   },
   handler: async (ctx, { orgId, stripeAccountId }) => {
+    const org = await ctx.db.get(orgId);
+    // Only write when no account id is stored yet; otherwise a concurrent caller
+    // already won, so return the persisted id and discard this duplicate.
+    if (org?.stripeAccountId) return org.stripeAccountId;
     await ctx.db.patch(orgId, {
       stripeAccountId,
       updatedAt: Date.now(),
     });
+    return stripeAccountId;
   },
 });
 
@@ -475,18 +480,11 @@ export const getStripeAccountId = internalQuery({
 export const getConnectDetails = internalQuery({
   args: { orgId: v.id("organizations") },
   handler: async (ctx, { orgId }) => {
-    await requireOwner(ctx, orgId);
+    // Resolve the contact from the authenticated caller's own owner membership,
+    // not an arbitrary active member of the org.
+    const ownerMembership = await requireOwner(ctx, orgId);
     const org = await ctx.db.get(orgId);
     if (!org) return null;
-
-    const memberships = await ctx.db
-      .query("memberships")
-      .withIndex("by_org", (q) => q.eq("orgId", orgId))
-      .collect();
-    const ownerMembership =
-      memberships.find((m) => m.role === "owner" && m.status === "active") ??
-      memberships.find((m) => m.status === "active");
-    if (!ownerMembership) throw new ConvexError("No active owner found");
 
     const owner = await ctx.db.get(ownerMembership.userId);
     if (!owner) throw new ConvexError("Owner user not found");

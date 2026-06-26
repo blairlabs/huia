@@ -37,6 +37,7 @@ import { Label } from "@/components/ui/label";
 import { NativeSelect, NativeSelectOption } from "@/components/ui/native-select";
 import { Switch } from "@/components/ui/switch";
 import { DataTable } from "@/components/ui/data-table";
+import { Empty, EmptyDescription, EmptyHeader, EmptyTitle } from "@/components/ui/empty";
 import { Row, Stack } from "@/components/layout";
 import { Text } from "@/components/text";
 import { SortableHeader } from "@/components/dashboard/data-table/sortable-header";
@@ -97,12 +98,8 @@ function DiscountCodeDialog({
     try {
       const type = form.type as DiscountCode["type"];
       const value =
-        type === "free"
-          ? 0
-          : type === "percent"
-            ? Number.parseInt(form.value, 10)
-            : priceFromInput(form.value);
-      const maxUses = form.maxUses.trim() ? Number.parseInt(form.maxUses, 10) : undefined;
+        type === "free" ? 0 : type === "percent" ? Number(form.value) : priceFromInput(form.value);
+      const maxUses = form.maxUses.trim() ? Number(form.maxUses) : undefined;
 
       if (code) {
         await update({
@@ -379,7 +376,19 @@ export function DiscountCodesDataTable({
           Add code
         </Button>
       </Row>
-      <DataTable table={table} />
+      <DataTable
+        table={table}
+        emptyState={
+          <Empty className="py-8">
+            <EmptyHeader>
+              <EmptyTitle>No discount codes yet</EmptyTitle>
+              <EmptyDescription>
+                Add your first code to offer percent, amount, or free ticket discounts at checkout.
+              </EmptyDescription>
+            </EmptyHeader>
+          </Empty>
+        }
+      />
       <DiscountCodeDialog
         eventId={eventId}
         ticketPriceCents={ticketPriceCents}

@@ -66,6 +66,14 @@ function EventSettings() {
   const currentOrg = org;
 
   async function save() {
+    // Validate the raw price before conversion: priceFromInput silently coerces
+    // negative or non-numeric input to 0, which would save a free ticket.
+    const trimmedPrice = ticketPrice.trim();
+    const parsedPrice = trimmedPrice === "" ? 0 : Number(trimmedPrice);
+    if (!Number.isFinite(parsedPrice) || parsedPrice < 0) {
+      toast.error("Enter a valid ticket price, or 0 for free.");
+      return;
+    }
     setPending(true);
     try {
       await update({

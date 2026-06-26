@@ -68,7 +68,7 @@ export async function sendEmailWithRetry(options: {
     await send();
   } catch (err) {
     console.error(`${label} failed`, { attempt, ...logContext, err });
-    if (attempt < maxAttempts) {
+    if (attempt + 1 < maxAttempts) {
       const nextAttempt = attempt + 1;
       await onRetry(nextAttempt, backoffMs(attempt));
     }

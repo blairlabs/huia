@@ -1,3 +1,4 @@
+import type { ReactNode } from "react";
 import { type RowData, type Table as TanstackTable, flexRender } from "@tanstack/react-table";
 import {
   Table,
@@ -19,9 +20,10 @@ declare module "@tanstack/react-table" {
 
 interface DataTableProps<TData> {
   table: TanstackTable<TData>;
+  emptyState?: ReactNode;
 }
 
-export function DataTable<TData>({ table }: DataTableProps<TData>) {
+export function DataTable<TData>({ table, emptyState }: DataTableProps<TData>) {
   const visibleColumnCount = table.getVisibleLeafColumns().length;
 
   return (
@@ -54,12 +56,14 @@ export function DataTable<TData>({ table }: DataTableProps<TData>) {
           ) : (
             <TableRow>
               <TableCell colSpan={visibleColumnCount}>
-                <Empty className="py-8">
-                  <EmptyHeader>
-                    <EmptyTitle>No results</EmptyTitle>
-                    <EmptyDescription>Try adjusting your filters or search.</EmptyDescription>
-                  </EmptyHeader>
-                </Empty>
+                {emptyState ?? (
+                  <Empty className="py-8">
+                    <EmptyHeader>
+                      <EmptyTitle>No results</EmptyTitle>
+                      <EmptyDescription>Try adjusting your filters or search.</EmptyDescription>
+                    </EmptyHeader>
+                  </Empty>
+                )}
               </TableCell>
             </TableRow>
           )}

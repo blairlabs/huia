@@ -11,6 +11,7 @@ import { Card, CardContent } from "@/components/ui/card";
 import { api } from "@/convex/_generated/api";
 import { isAnswerEmpty } from "@/convex/lib/participantAnswers";
 import { formatPrice } from "@/lib/format";
+import { toastError } from "@/lib/toast";
 
 type RegisterArgs = FunctionArgs<typeof api.registrations.register>;
 type RegistrationFormValues = Pick<RegisterArgs, "attendeeName" | "attendeeEmail" | "answers"> & {
@@ -122,7 +123,7 @@ export function RegistrationForm({
         toast.success("You're registered!");
         await navigate({ to: "/t/$token", params: { token: accessToken } });
       } catch (err) {
-        toast.error(err instanceof Error ? err.message : "Registration failed");
+        toastError(err, "Registration failed");
       }
     },
   });

@@ -1,10 +1,10 @@
 import { useNavigate } from "@tanstack/react-router";
 import { useAction } from "convex/react";
-import { toast } from "sonner";
 import { z } from "zod";
 import { useAppForm } from "@/components/forms/form";
 import { Stack } from "@/components/layout";
 import { api } from "@/convex/_generated/api";
+import { toastError } from "@/lib/toast";
 
 const createOrgSchema = z.object({
   name: z.string().trim().min(1, "Organisation name is required"),
@@ -23,7 +23,7 @@ export function NewOrganisationForm() {
         const org = await create({ name: parsed.name });
         if (org) await navigate({ to: "/dashboard/$org", params: { org: org.slug } });
       } catch (err) {
-        toast.error(err instanceof Error ? err.message : "Could not create org");
+        toastError(err, "Could not create org");
       }
     },
   });

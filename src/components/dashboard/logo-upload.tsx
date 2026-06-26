@@ -8,6 +8,7 @@ import { Spinner } from "@/components/ui/spinner";
 import { Row, Stack } from "@/components/layout";
 import { Label } from "@/components/ui/label";
 import { EntityAvatar } from "@/components/entity-avatar";
+import { toastError } from "@/lib/toast";
 import { uploadLogo } from "@/lib/upload-logo";
 
 function LogoPreview({
@@ -58,7 +59,7 @@ export function LogoUpload({
       await uploadLogo(file, () => generateUploadUrl({ orgId }), updateBranding, orgId);
       toast.success("Logo updated");
     } catch (err) {
-      toast.error(err instanceof Error ? err.message : "Could not upload logo");
+      toastError(err, "Could not upload logo");
     } finally {
       setUploading(false);
       if (inputRef.current) inputRef.current.value = "";
@@ -70,7 +71,7 @@ export function LogoUpload({
       await removeLogo({ orgId });
       toast.success("Logo removed");
     } catch (err) {
-      toast.error(err instanceof Error ? err.message : "Could not remove logo");
+      toastError(err, "Could not remove logo");
     }
   }
 

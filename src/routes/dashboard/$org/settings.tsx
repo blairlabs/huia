@@ -14,6 +14,7 @@ import { LogoUpload } from "@/components/dashboard/logo-upload";
 import { DeleteOrganisationDialog } from "@/components/dashboard/delete-organisation-dialog";
 import { LeaveOrganisationDialog } from "@/components/dashboard/leave-organisation-dialog";
 import { StripeConnectCard } from "@/components/dashboard/stripe-connect-card";
+import { toastError } from "@/lib/toast";
 import { useOrg } from "@/lib/use-org";
 
 export const Route = createFileRoute("/dashboard/$org/settings")({
@@ -50,7 +51,7 @@ function OrgSettings() {
       await update({ orgId: currentOrg._id, name: name.trim(), accentColor: accent });
       toast.success("Settings saved");
     } catch (err) {
-      toast.error(err instanceof Error ? err.message : "Could not save");
+      toastError(err, "Could not save");
     } finally {
       setPending(false);
     }

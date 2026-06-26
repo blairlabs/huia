@@ -46,6 +46,7 @@ import { selectionColumn } from "@/components/dashboard/data-table/selection-col
 import { SortableHeader } from "@/components/dashboard/data-table/sortable-header";
 import { chunk } from "@/lib/chunk";
 import { formatPrice, priceFromInput, priceToInput } from "@/lib/format";
+import { toastError } from "@/lib/toast";
 import type { DiscountCode } from "./types";
 
 const BULK_ACTION_BATCH_SIZE = 100;
@@ -129,7 +130,7 @@ function DiscountCodeDialog({
       onOpenChange(false);
       toast.success(code ? "Discount updated" : "Discount created");
     } catch (err) {
-      toast.error(err instanceof Error ? err.message : "Could not save discount");
+      toastError(err, "Could not save discount");
     } finally {
       setPending(false);
     }
@@ -244,7 +245,7 @@ function ActionsCell({
       await remove({ discountCodeId: code._id });
       toast.success("Discount deleted");
     } catch (err) {
-      toast.error(err instanceof Error ? err.message : "Could not delete discount");
+      toastError(err, "Could not delete discount");
     }
   }
 
@@ -359,7 +360,7 @@ export function DiscountCodesDataTable({
   const onToggleActive = useCallback(
     (discountCodeId: Id<"discountCodes">, active: boolean) => {
       void toggleActive({ discountCodeId, active }).catch((err: unknown) => {
-        toast.error(err instanceof Error ? err.message : "Could not update discount");
+        toastError(err, "Could not update discount");
       });
     },
     [toggleActive],
@@ -391,7 +392,7 @@ export function DiscountCodesDataTable({
       await action();
       setRowSelection({});
     } catch (err) {
-      toast.error(err instanceof Error ? err.message : "Bulk action failed");
+      toastError(err, "Bulk action failed");
     } finally {
       setBulkPending(false);
     }

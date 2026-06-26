@@ -1,7 +1,6 @@
 import { useState } from "react";
 import { useMutation, useQuery } from "convex/react";
 import type { FunctionReturnType } from "convex/server";
-import { toast } from "sonner";
 import { HugeiconsIcon } from "@hugeicons/react";
 import { Add01Icon, Delete02Icon, Edit02Icon } from "@hugeicons/core-free-icons";
 import { api } from "@/convex/_generated/api";
@@ -25,6 +24,7 @@ import { NativeSelect, NativeSelectOption } from "@/components/ui/native-select"
 import { Row, Stack } from "@/components/layout";
 import { Text } from "@/components/text";
 import { DeleteCustomFieldDialog } from "@/components/dashboard/delete-custom-field-dialog";
+import { toastError } from "@/lib/toast";
 
 type FieldType = "text" | "textarea" | "select" | "checkbox";
 
@@ -237,7 +237,7 @@ function EditFieldDialog({ field }: { field: ParticipantField }) {
       });
       setOpen(false);
     } catch (err) {
-      toast.error(err instanceof Error ? err.message : "Failed");
+      toastError(err, "Failed");
     } finally {
       setPending(false);
     }
@@ -293,7 +293,7 @@ function RestoreFieldButton({ fieldId }: { fieldId: Id<"participantFields"> }) {
     try {
       await restore({ fieldId });
     } catch (err) {
-      toast.error(err instanceof Error ? err.message : "Could not restore field");
+      toastError(err, "Could not restore field");
     } finally {
       setPending(false);
     }
@@ -331,7 +331,7 @@ function AddFieldDialog({ eventId }: { eventId: Id<"events"> }) {
       setOpen(false);
       setForm({ label: "", type: "text", required: false, optionsText: "" });
     } catch (err) {
-      toast.error(err instanceof Error ? err.message : "Failed");
+      toastError(err, "Failed");
     } finally {
       setPending(false);
     }

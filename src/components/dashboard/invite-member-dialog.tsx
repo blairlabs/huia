@@ -18,6 +18,7 @@ import {
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Stack } from "@/components/layout";
+import { toastError } from "@/lib/toast";
 
 export function InviteMemberDialog({ orgId }: { orgId: Id<"organizations"> }) {
   const inviteMember = useAction(api.workos.inviteMember);
@@ -34,7 +35,7 @@ export function InviteMemberDialog({ orgId }: { orgId: Id<"organizations"> }) {
       setOpen(false);
       setEmail("");
     } catch (err) {
-      toast.error(err instanceof Error ? err.message : "Could not invite");
+      toastError(err, "Could not invite");
     } finally {
       setPending(false);
     }

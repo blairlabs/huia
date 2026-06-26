@@ -1,9 +1,9 @@
 import { useState } from "react";
 import { useMutation } from "convex/react";
-import { toast } from "sonner";
 import { api } from "@/convex/_generated/api";
 import type { Id } from "@/convex/_generated/dataModel";
 import { Button } from "@/components/ui/button";
+import { toastError } from "@/lib/toast";
 import {
   AlertDialog,
   AlertDialogCancel,
@@ -35,7 +35,7 @@ function RemoveMemberAlertDialog({
       await remove({ membershipId });
       onOpenChange(false);
     } catch (err) {
-      toast.error(err instanceof Error ? err.message : "Could not remove member");
+      toastError(err, "Could not remove member");
     } finally {
       setPending(false);
     }

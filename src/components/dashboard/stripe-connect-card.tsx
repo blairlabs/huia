@@ -8,6 +8,7 @@ import { Button, buttonVariants } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Row, Stack } from "@/components/layout";
 import { Text } from "@/components/text";
+import { toastError } from "@/lib/toast";
 import { cn } from "@/lib/utils";
 
 export function StripeConnectCard({
@@ -31,7 +32,7 @@ export function StripeConnectCard({
         await refreshAccountStatus({ orgId });
         toast.success("Stripe account updated");
       } catch (err) {
-        toast.error(err instanceof Error ? err.message : "Could not refresh Stripe status");
+        toastError(err, "Could not refresh Stripe status");
       } finally {
         params.delete("stripe");
         const next = params.toString();
@@ -46,7 +47,7 @@ export function StripeConnectCard({
       const { url } = await createAccountLink({ orgId });
       window.location.href = url;
     } catch (err) {
-      toast.error(err instanceof Error ? err.message : "Could not start Stripe onboarding");
+      toastError(err, "Could not start Stripe onboarding");
       setPending(false);
     }
   }

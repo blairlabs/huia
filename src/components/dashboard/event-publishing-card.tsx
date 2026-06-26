@@ -7,6 +7,7 @@ import { Label } from "@/components/ui/label";
 import { Switch } from "@/components/ui/switch";
 import { Row, Stack } from "@/components/layout";
 import { Text } from "@/components/text";
+import { toastError } from "@/lib/toast";
 
 export function EventPublishingCard({
   eventId,
@@ -27,7 +28,7 @@ export function EventPublishingCard({
       await setPublished({ eventId, published: next });
       toast.success(next ? "Event published" : "Event unpublished");
     } catch (err) {
-      toast.error(err instanceof Error ? err.message : "Failed");
+      toastError(err, "Failed");
     }
   }
 
@@ -35,7 +36,7 @@ export function EventPublishingCard({
     try {
       await update({ eventId, registrationOpen: next });
     } catch (err) {
-      toast.error(err instanceof Error ? err.message : "Failed");
+      toastError(err, "Failed");
     }
   }
 

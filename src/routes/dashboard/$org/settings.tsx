@@ -51,7 +51,7 @@ function OrgSettings() {
       await update({ orgId: currentOrg._id, name: name.trim(), accentColor: accent });
       toast.success("Settings saved");
     } catch (err) {
-      toastError(err, "Could not save");
+      toastError(err, "Could not save organisation settings");
     } finally {
       setPending(false);
     }

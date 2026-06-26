@@ -11,10 +11,13 @@ import {
   BreadcrumbPage,
   BreadcrumbSeparator,
 } from "@/components/ui/breadcrumb";
+import { LineSkeleton } from "@/components/line-skeleton";
 
 type Crumb = {
   label: string;
   to?: string;
+  loading?: boolean;
+  skeletonClassName?: string;
 };
 
 type DashboardBreadcrumbParams = {
@@ -25,7 +28,9 @@ type DashboardBreadcrumbParams = {
 type BuildCrumbsArgs = DashboardBreadcrumbParams & {
   pathname: string;
   orgLabel: string;
+  orgLoading: boolean;
   eventLabel: string;
+  eventLoading: boolean;
 };
 
 const eventSectionLabels: Record<string, string> = {
@@ -45,8 +50,10 @@ export function DashboardBreadcrumbs() {
     pathname: normalizePathname(pathname),
     orgSlug,
     orgLabel: getLabel(org?.name, "Organisation"),
+    orgLoading: isLoadingDynamicLabel(orgSlug, org),
     eventId,
     eventLabel: getLabel(event?.name, "Event"),
+    eventLoading: isLoadingDynamicLabel(eventId, event),
   });
 
   return <DashboardBreadcrumbNav crumbs={crumbs} />;
@@ -82,6 +89,7 @@ function DashboardBreadcrumbEntry({ crumb, isLast }: { crumb: Crumb; isLast: boo
 }
 
 function DashboardBreadcrumbContent({ crumb, isLast }: { crumb: Crumb; isLast: boolean }) {
+  if (crumb.loading) return <DashboardBreadcrumbSkeleton crumb={crumb} />;
   if (isLast) return <BreadcrumbPage className="truncate">{crumb.label}</BreadcrumbPage>;
   if (!crumb.to) return <BreadcrumbPage className="truncate">{crumb.label}</BreadcrumbPage>;
 
@@ -89,6 +97,14 @@ function DashboardBreadcrumbContent({ crumb, isLast }: { crumb: Crumb; isLast: b
     <BreadcrumbLink render={<Link to={crumb.to} />} className="truncate">
       {crumb.label}
     </BreadcrumbLink>
+  );
+}
+
+function DashboardBreadcrumbSkeleton({ crumb }: { crumb: Crumb }) {
+  return (
+    <BreadcrumbPage className="flex min-w-0 items-center">
+      <LineSkeleton className={crumb.skeletonClassName ?? "w-20"} />
+    </BreadcrumbPage>
   );
 }
 
@@ -116,6 +132,10 @@ function normalizePathname(pathname: string) {
 
 function getLabel(label: string | undefined, fallback: string) {
   return label ?? fallback;
+}
+
+function isLoadingDynamicLabel(input: unknown, value: unknown) {
+  return Boolean(input) && value === undefined;
 }
 
 function getOrgQueryArgs(orgSlug?: string) {
@@ -149,30 +169,57 @@ function buildOrgCrumbs({
   pathname,
   orgSlug,
   orgLabel,
+  orgLoading,
   eventId,
   eventLabel,
+  eventLoading,
 }: BuildCrumbsArgs & { orgSlug: string }): Crumb[] {
   const orgPath = `/dashboard/${orgSlug}`;
   const eventListPath = `${orgPath}/events`;
-  const orgSectionCrumbs = buildOrgSectionCrumbs({ pathname, orgPath, eventListPath, orgLabel });
+  const orgCrumb = buildOrgCrumb({ orgPath, orgLabel, orgLoading });
+  const orgSectionCrumbs = buildOrgSectionCrumbs({ pathname, orgPath, eventListPath, orgCrumb });
 
   if (orgSectionCrumbs) return orgSectionCrumbs;
 
   if (!eventId) return [];
 
-  return buildEventCrumbs({ pathname, eventListPath, eventId, orgPath, orgLabel, eventLabel });
+  return buildEventCrumbs({
+    pathname,
+    eventListPath,
+    eventId,
+    orgCrumb,
+    eventLabel,
+    eventLoading,
+  });
+}
+
+function buildOrgCrumb({
+  orgPath,
+  orgLabel,
+  orgLoading,
+}: {
+  orgPath: string;
+  orgLabel: string;
+  orgLoading: boolean;
+}): Crumb {
+  return {
+    label: orgLabel,
+    loading: orgLoading,
+    skeletonClassName: "w-24",
+    to: orgPath,
+  };
 }
 
 function buildOrgSectionCrumbs({
   pathname,
   orgPath,
   eventListPath,
-  orgLabel,
+  orgCrumb,
 }: {
   pathname: string;
   orgPath: string;
   eventListPath: string;
-  orgLabel: string;
+  orgCrumb: Crumb;
 }): Crumb[] | undefined {
   const orgSectionLabels: Record<string, string> = {
     [eventListPath]: "Events",
@@ -181,43 +228,65 @@ function buildOrgSectionCrumbs({
   };
   const orgSectionLabel = orgSectionLabels[pathname];
 
-  if (pathname === orgPath) return [{ label: orgLabel }];
+  if (pathname === orgPath) return [removeCrumbLink(orgCrumb)];
   if (!orgSectionLabel) return undefined;
 
-  return [{ label: orgLabel, to: orgPath }, { label: orgSectionLabel }];
+  return [orgCrumb, { label: orgSectionLabel }];
 }
 
 function buildEventCrumbs({
   pathname,
   eventListPath,
   eventId,
-  orgPath,
-  orgLabel,
+  orgCrumb,
   eventLabel,
+  eventLoading,
 }: {
   pathname: string;
   eventListPath: string;
   eventId: Id<"events">;
-  orgPath: string;
-  orgLabel: string;
+  orgCrumb: Crumb;
   eventLabel: string;
+  eventLoading: boolean;
 }): Crumb[] {
   const eventPath = `${eventListPath}/${eventId}`;
   const eventSection = pathname.slice(eventPath.length + 1);
   const eventSectionLabel = eventSectionLabels[eventSection];
+  const eventCrumb = buildEventCrumb({ eventPath, eventLabel, eventLoading });
   const eventCrumbs: Crumb[] = [
-    { label: orgLabel, to: orgPath },
+    orgCrumb,
     { label: "Events", to: eventListPath },
-    { label: eventLabel },
+    removeCrumbLink(eventCrumb),
   ];
 
   if (pathname === eventPath) return eventCrumbs;
   if (!eventSectionLabel) return eventCrumbs;
 
   return [
-    { label: orgLabel, to: orgPath },
+    orgCrumb,
     { label: "Events", to: eventListPath },
-    { label: eventLabel, to: eventPath },
+    eventCrumb,
     { label: eventSectionLabel },
   ];
+}
+
+function buildEventCrumb({
+  eventPath,
+  eventLabel,
+  eventLoading,
+}: {
+  eventPath: string;
+  eventLabel: string;
+  eventLoading: boolean;
+}): Crumb {
+  return {
+    label: eventLabel,
+    loading: eventLoading,
+    skeletonClassName: "w-28",
+    to: eventPath,
+  };
+}
+
+function removeCrumbLink(crumb: Crumb): Crumb {
+  return { ...crumb, to: undefined };
 }

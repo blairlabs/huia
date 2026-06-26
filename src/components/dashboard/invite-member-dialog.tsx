@@ -35,7 +35,7 @@ export function InviteMemberDialog({ orgId }: { orgId: Id<"organizations"> }) {
       setOpen(false);
       setEmail("");
     } catch (err) {
-      toastError(err, "Could not invite");
+      toastError(err, "Could not send invitation");
     } finally {
       setPending(false);
     }

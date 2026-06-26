@@ -23,7 +23,7 @@ export function NewOrganisationForm() {
         const org = await create({ name: parsed.name });
         if (org) await navigate({ to: "/dashboard/$org", params: { org: org.slug } });
       } catch (err) {
-        toastError(err, "Could not create org");
+        toastError(err, "Could not create organisation");
       }
     },
   });

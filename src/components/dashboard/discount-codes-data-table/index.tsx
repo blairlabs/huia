@@ -386,13 +386,13 @@ export function DiscountCodesDataTable({
     .getFilteredSelectedRowModel()
     .rows.map((row) => row.original._id as Id<"discountCodes">);
 
-  async function runBulkAction(action: () => Promise<void>) {
+  async function runBulkAction(action: () => Promise<void>, errorMessage: string) {
     setBulkPending(true);
     try {
       await action();
       setRowSelection({});
     } catch (err) {
-      toastError(err, "Bulk action failed");
+      toastError(err, errorMessage);
     } finally {
       setBulkPending(false);
     }
@@ -405,16 +405,19 @@ export function DiscountCodesDataTable({
         await removeMany({ discountCodeIds });
       }
       toast.success(`${selectedIds.length} discount code(s) deleted`);
-    });
+    }, "Could not delete discounts");
   }
 
   async function bulkSetActive(active: boolean) {
-    await runBulkAction(async () => {
-      for (const discountCodeIds of chunk(selectedIds, BULK_ACTION_BATCH_SIZE)) {
-        await setActiveMany({ discountCodeIds, active });
-      }
-      toast.success(`${selectedIds.length} discount code(s) updated`);
-    });
+    await runBulkAction(
+      async () => {
+        for (const discountCodeIds of chunk(selectedIds, BULK_ACTION_BATCH_SIZE)) {
+          await setActiveMany({ discountCodeIds, active });
+        }
+        toast.success(`${selectedIds.length} discount code(s) updated`);
+      },
+      active ? "Could not activate discounts" : "Could not deactivate discounts",
+    );
   }
 
   return (

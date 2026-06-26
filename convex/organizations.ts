@@ -30,6 +30,16 @@ export async function withLogoUrl(ctx: QueryCtx, org: Doc<"organizations">) {
   return { ...org, logoUrl };
 }
 
+export async function toPublicOrg(ctx: QueryCtx, org: Doc<"organizations">) {
+  return {
+    _id: org._id,
+    name: org.name,
+    slug: org.slug,
+    accentColor: org.accentColor,
+    logoUrl: org.logoStorageId ? await ctx.storage.getUrl(org.logoStorageId) : null,
+  };
+}
+
 export async function getLogoUrl(ctx: QueryCtx, org: Doc<"organizations">) {
   return org.logoStorageId ? await ctx.storage.getUrl(org.logoStorageId) : null;
 }
@@ -79,7 +89,7 @@ export const getBySlug = query({
       .query("organizations")
       .withIndex("by_slug", (q) => q.eq("slug", slug))
       .unique();
-    return org ? withLogoUrl(ctx, org) : null;
+    return org ? toPublicOrg(ctx, org) : null;
   },
 });
 
@@ -397,6 +407,8 @@ export const upsertMembershipFromWorkos = internalMutation({
       userId: user._id,
       workosUserId: args.workosUserId,
       workosMembershipId: args.workosMembershipId,
+      // Local role is authoritative once a membership exists; WorkOS role
+      // changes are not mirrored back into Convex.
       role: existing?.role ?? args.role,
       status: args.status,
       updatedAt: Date.now(),

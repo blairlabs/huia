@@ -43,18 +43,27 @@ function collectFieldIdsWithAnswers(
   return fieldsWithAnswers;
 }
 
+async function loadFieldIdsWithAnswers(
+  ctx: QueryCtx,
+  eventId: Id<"events">,
+): Promise<Set<Id<"participantFields">>> {
+  const registrations = await ctx.db
+    .query("registrations")
+    .withIndex("by_event", (q) => q.eq("eventId", eventId))
+    .take(LIST_LIMIT);
+  return collectFieldIdsWithAnswers(registrations);
+}
+
 export const listForEvent = query({
   args: { eventId: v.id("events") },
   handler: async (ctx, { eventId }) => {
     const result = await requireEventFields(ctx, eventId);
     if (!result) return [];
-    const { event, fields } = result;
-    return Promise.all(
-      sortFields(fields).map(async (field) => ({
-        ...field,
-        hasAnswers: await hasAnswers(ctx, event._id, field._id),
-      })),
-    );
+    const fieldsWithAnswers = await loadFieldIdsWithAnswers(ctx, eventId);
+    return sortFields(result.fields).map((field) => ({
+      ...field,
+      hasAnswers: fieldsWithAnswers.has(field._id),
+    }));
   },
 });
 
@@ -64,11 +73,7 @@ export const listForParticipantTable = query({
     const result = await requireEventFields(ctx, eventId, LIST_LIMIT);
     if (!result) return [];
 
-    const registrations = await ctx.db
-      .query("registrations")
-      .withIndex("by_event", (q) => q.eq("eventId", eventId))
-      .take(LIST_LIMIT);
-    const fieldsWithAnswers = collectFieldIdsWithAnswers(registrations);
+    const fieldsWithAnswers = await loadFieldIdsWithAnswers(ctx, eventId);
 
     return sortFields(result.fields)
       .map((field) => ({
@@ -78,21 +83,6 @@ export const listForParticipantTable = query({
       .filter((field) => field.archivedAt === undefined || field.hasAnswers);
   },
 });
-
-async function hasAnswers(
-  ctx: QueryCtx,
-  eventId: Id<"events">,
-  fieldId: Id<"participantFields">,
-): Promise<boolean> {
-  const registrations = await ctx.db
-    .query("registrations")
-    .withIndex("by_event", (q) => q.eq("eventId", eventId))
-    .collect();
-  return registrations.some((registration) => {
-    const answer = registration.fieldValues[fieldId];
-    return answer !== undefined && answerHasValue(answer.value);
-  });
-}
 
 export const create = mutation({
   args: {
@@ -136,12 +126,11 @@ export const update = mutation({
     if (!field) throw new ConvexError("Field not found");
     await requireEventEditable(ctx, field.eventId);
 
-    if (
-      rest.type !== undefined &&
-      rest.type !== field.type &&
-      (await hasAnswers(ctx, field.eventId, fieldId))
-    ) {
-      throw new ConvexError("Cannot change field type after answers exist");
+    if (rest.type !== undefined && rest.type !== field.type) {
+      const fieldsWithAnswers = await loadFieldIdsWithAnswers(ctx, field.eventId);
+      if (fieldsWithAnswers.has(fieldId)) {
+        throw new ConvexError("Cannot change field type after answers exist");
+      }
     }
     await ctx.db.patch(fieldId, { ...rest, updatedAt: Date.now() });
   },

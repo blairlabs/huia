@@ -8,7 +8,7 @@ import { requireMembership, requireOwner } from "./lib/auth";
 import { requireEventEditable } from "./lib/events";
 import { LIST_LIMIT, MIN_CHARGE_CENTS } from "./lib/limits";
 import { uniqueSlug } from "./lib/slug";
-import { withLogoUrl } from "./organizations";
+import { toPublicOrg } from "./organizations";
 
 function uniqueEventSlug(
   ctx: MutationCtx,
@@ -64,7 +64,7 @@ export const getPublic = query({
       .unique();
     if (!event || event.status !== "published") return null;
     const fields = await activeFields(ctx, event._id);
-    return { event, org: await withLogoUrl(ctx, org), fields };
+    return { event, org: await toPublicOrg(ctx, org), fields };
   },
 });
 

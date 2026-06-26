@@ -24,6 +24,7 @@
     "no-underscore-dangle": "off",
     "no-await-in-loop": "off",
     "react/react-in-jsx-scope": "off",
-    "react/no-unknown-property": "off"
+    "react/no-unknown-property": "off",
+    "import/no-unassigned-import": ["warn", { "allow": ["**/*.css"] }]
   }
 }

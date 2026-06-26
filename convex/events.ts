@@ -119,11 +119,12 @@ export const update = mutation({
     }
     if (ticketPriceCents !== undefined) {
       if (ticketPriceCents < 0) throw new ConvexError("Ticket price cannot be negative");
-      const rounded = Math.round(ticketPriceCents);
-      if (rounded > 0 && rounded < MIN_CHARGE_CENTS) {
+      // Validate the raw value before rounding: a positive sub-cent price would
+      // otherwise round down to 0 and silently become a free ticket.
+      if (ticketPriceCents > 0 && ticketPriceCents < MIN_CHARGE_CENTS) {
         throw new ConvexError("Ticket price must be at least $0.50 or free");
       }
-      patch.ticketPriceCents = rounded;
+      patch.ticketPriceCents = Math.round(ticketPriceCents);
     }
     await ctx.db.patch(eventId, patch);
   },

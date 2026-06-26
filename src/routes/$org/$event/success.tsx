@@ -31,6 +31,9 @@ function Success() {
 
   useEffect(() => {
     if (!stripeSessionId) return;
+    // Each session starts fresh: reset any prior timeout so switching the `cs`
+    // param doesn't immediately render the new session as timed out.
+    setTimedOut(false);
     const timer = window.setTimeout(() => setTimedOut(true), 60_000);
     return () => window.clearTimeout(timer);
   }, [stripeSessionId]);

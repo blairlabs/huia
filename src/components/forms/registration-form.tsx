@@ -99,12 +99,14 @@ export function RegistrationForm({
         attendeeName: parsed.attendeeName,
         attendeeEmail: parsed.attendeeEmail,
         answers: parsed.answers,
-        discountCode: parsed.discountCode.trim() || undefined,
       };
 
       try {
         if (isPaid) {
-          const result = await createCheckout(payload);
+          const result = await createCheckout({
+            ...payload,
+            discountCode: parsed.discountCode.trim() || undefined,
+          });
           if ("accessToken" in result) {
             toast.success("You're registered!");
             await navigate({ to: "/t/$token", params: { token: result.accessToken } });

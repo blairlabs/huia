@@ -17,6 +17,42 @@ export type FieldValues = Record<
   }
 >;
 
+function validateCheckboxAnswer(field: Doc<"participantFields">, raw: AnswerValue): void {
+  if (typeof raw !== "boolean") {
+    throw new ConvexError(`${field.label} must be a yes/no value`);
+  }
+}
+
+function validateTextAnswer(field: Doc<"participantFields">, raw: AnswerValue): void {
+  if (typeof raw !== "string") {
+    throw new ConvexError(`${field.label} must be text`);
+  }
+}
+
+// fallow-ignore-next-line complexity
+function validateSelectAnswer(field: Doc<"participantFields">, raw: AnswerValue): void {
+  validateTextAnswer(field, raw);
+  if (typeof raw === "string" && raw.trim() !== "" && !(field.options ?? []).includes(raw)) {
+    throw new ConvexError(`Select a valid ${field.label}`);
+  }
+}
+
+// fallow-ignore-next-line complexity
+function validateAnswerType(field: Doc<"participantFields">, raw: AnswerValue): void {
+  switch (field.type) {
+    case "checkbox":
+      validateCheckboxAnswer(field, raw);
+      return;
+    case "text":
+    case "textarea":
+      validateTextAnswer(field, raw);
+      return;
+    case "select":
+      validateSelectAnswer(field, raw);
+      return;
+  }
+}
+
 export async function validateAndBuildFieldValues(
   ctx: MutationCtx,
   event: Doc<"events">,
@@ -34,6 +70,11 @@ export async function validateAndBuildFieldValues(
     const raw = answers[field._id];
     if (field.required && isAnswerEmpty(raw, field.type)) {
       throw new ConvexError(`${field.label} is required`);
+    }
+    // Only persist a value whose runtime type matches the field definition, so
+    // a malformed client payload can't slip an invalid type into the snapshot.
+    if (raw !== undefined && raw !== null) {
+      validateAnswerType(field, raw);
     }
     fieldValues[field._id] = {
       labelSnapshot: field.label,

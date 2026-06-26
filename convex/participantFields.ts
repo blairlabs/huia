@@ -54,6 +54,24 @@ async function loadFieldIdsWithAnswers(
   return collectFieldIdsWithAnswers(registrations);
 }
 
+// Data-integrity guard for field-type changes: a partial take() could miss
+// answers on a large event and wrongly permit a destructive change. Stream
+// every registration (bounded memory) and short-circuit on the first hit
+// rather than reading the whole table into an array via .collect().
+async function fieldHasAnswers(
+  ctx: QueryCtx,
+  eventId: Id<"events">,
+  fieldId: Id<"participantFields">,
+): Promise<boolean> {
+  for await (const registration of ctx.db
+    .query("registrations")
+    .withIndex("by_event", (q) => q.eq("eventId", eventId))) {
+    const answer = registration.fieldValues[fieldId];
+    if (answer && answerHasValue(answer.value)) return true;
+  }
+  return false;
+}
+
 export const listForEvent = query({
   args: { eventId: v.id("events") },
   handler: async (ctx, { eventId }) => {
@@ -127,8 +145,7 @@ export const update = mutation({
     await requireEventEditable(ctx, field.eventId);
 
     if (rest.type !== undefined && rest.type !== field.type) {
-      const fieldsWithAnswers = await loadFieldIdsWithAnswers(ctx, field.eventId);
-      if (fieldsWithAnswers.has(fieldId)) {
+      if (await fieldHasAnswers(ctx, field.eventId, fieldId)) {
         throw new ConvexError("Cannot change field type after answers exist");
       }
     }

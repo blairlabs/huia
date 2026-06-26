@@ -32,12 +32,15 @@ function validateDiscountValue(
   ticketPriceCents: number,
 ): void {
   if (type === "percent") {
+    if (!Number.isInteger(value)) throw new ConvexError("Percent discount must be a whole number");
     if (value < 1 || value > 100) {
       throw new ConvexError("Percent discount must be between 1 and 100");
     }
     return;
   }
   if (type === "amount") {
+    if (!Number.isInteger(value))
+      throw new ConvexError("Amount discount must be a whole number of cents");
     if (value < 1) throw new ConvexError("Amount discount must be at least $0.01");
     if (value > ticketPriceCents) {
       throw new ConvexError("Amount discount cannot exceed the ticket price");
@@ -101,6 +104,21 @@ export async function reserveDiscountUseById(
   await reserveDiscountUse(ctx, codeDoc);
 }
 
+// Count a discount use without enforcing maxUses. Used when honouring a late
+// payment whose hold was already released by expiry/sweep: the customer has
+// paid, so a now-exhausted code must not reject and strand them.
+export async function consumeDiscountUseById(
+  ctx: MutationCtx,
+  discountCodeId: Id<"discountCodes">,
+): Promise<void> {
+  const codeDoc = await ctx.db.get(discountCodeId);
+  if (!codeDoc) return;
+  await ctx.db.patch(codeDoc._id, {
+    usedCount: codeDoc.usedCount + 1,
+    updatedAt: Date.now(),
+  });
+}
+
 export async function releaseDiscountUseById(
   ctx: MutationCtx,
   discountCodeId: Id<"discountCodes">,
@@ -139,8 +157,8 @@ export const create = mutation({
     const code = normalizeCode(args.code);
     if (!code) throw new ConvexError("Code is required");
     if (args.type !== "free") validateDiscountValue(args.type, args.value, event.ticketPriceCents);
-    if (args.maxUses !== undefined && args.maxUses < 1) {
-      throw new ConvexError("Max uses must be at least 1");
+    if (args.maxUses !== undefined && (!Number.isInteger(args.maxUses) || args.maxUses < 1)) {
+      throw new ConvexError("Max uses must be a whole number of at least 1");
     }
 
     const existing = await ctx.db
@@ -198,8 +216,8 @@ export const update = mutation({
     if (rest.active !== undefined) patch.active = rest.active;
     if (maxUses !== undefined) patch.maxUses = maxUses === null ? undefined : maxUses;
     if (nextType === "free") patch.value = 0;
-    if (maxUses !== undefined && maxUses !== null && maxUses < 1) {
-      throw new ConvexError("Max uses must be at least 1");
+    if (maxUses !== undefined && maxUses !== null && (!Number.isInteger(maxUses) || maxUses < 1)) {
+      throw new ConvexError("Max uses must be a whole number of at least 1");
     }
 
     await ctx.db.patch(discountCodeId, patch);

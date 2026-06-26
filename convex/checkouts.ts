@@ -4,19 +4,48 @@ import { internal } from "./_generated/api";
 import type { Doc, Id } from "./_generated/dataModel";
 import { internalMutation, query } from "./_generated/server";
 import {
+  consumeDiscountUseById,
   releaseDiscountUseById,
   reserveDiscountUse,
-  reserveDiscountUseById,
   resolveDiscount,
 } from "./discountCodes";
 import { MIN_CHARGE_CENTS } from "./lib/limits";
 import {
   confirmRegistration,
+  type FieldValues,
   validateAndBuildFieldValues,
   validateAttendee,
 } from "./lib/registrations";
 
 const answerValue = v.union(v.string(), v.boolean(), v.null());
+
+function checkoutFingerprint(input: {
+  name: string;
+  fieldValues: FieldValues;
+  discountCodeId?: Id<"discountCodes"> | null;
+}): string {
+  return JSON.stringify({
+    name: input.name,
+    fieldValues: input.fieldValues,
+    discountCodeId: input.discountCodeId ?? null,
+  });
+}
+
+function isReusableCheckout(
+  checkout: Doc<"checkoutSessions">,
+  amountCents: number,
+  fingerprint: string,
+): boolean {
+  return (
+    checkout.expiresAt > Date.now() &&
+    checkout.amountCents === amountCents &&
+    checkoutFingerprint({
+      name: checkout.attendeeName,
+      fieldValues: checkout.fieldValues,
+      discountCodeId: checkout.discountCodeId,
+    }) === fingerprint
+  );
+}
 const CHECKOUT_TTL_MS = 35 * 60 * 1000;
 const SWEEP_BATCH = 100;
 
@@ -82,10 +111,13 @@ export const prepare = internalMutation({
       throw new ConvexError("This organiser can't accept payments yet");
     }
 
-    // Reuse an in-flight checkout for the same attendee+amount instead of
-    // creating a duplicate (and a second Stripe session) on double-submit or
-    // retry. The checkout id is also the Stripe idempotency key, so reusing it
-    // makes session creation truly idempotent.
+    // Reuse an in-flight checkout for the same submission instead of creating a
+    // duplicate (and a second Stripe session) on double-submit or retry. The
+    // checkout id is also the Stripe idempotency key, so reusing it makes
+    // session creation truly idempotent. Match the full registration snapshot,
+    // not just the amount, so changing any answer (which can leave the price
+    // unchanged) starts a fresh checkout rather than resurfacing a stale one.
+    const fingerprint = checkoutFingerprint({ name, fieldValues, discountCodeId });
     const reusable = (
       await ctx.db
         .query("checkoutSessions")
@@ -94,7 +126,7 @@ export const prepare = internalMutation({
         )
         .filter((q) => q.eq(q.field("status"), "pending"))
         .collect()
-    ).find((c) => c.expiresAt > Date.now() && c.amountCents === amountCents);
+    ).find((c) => isReusableCheckout(c, amountCents, fingerprint));
     if (reusable) {
       return {
         kind: "paid" as const,
@@ -187,10 +219,12 @@ export const complete = internalMutation({
       fieldValues: checkout.fieldValues,
     });
 
-    // Discount use was reserved when the checkout was created; only consume on
-    // completion for checkouts created before hold-and-release was added.
+    // The discount use was reserved at checkout creation. If the hold is still
+    // held it stands in as the consumption; if it was already released by an
+    // expiry/sweep race, re-count it now that payment succeeded — without
+    // re-enforcing maxUses, which could reject and strand the paid customer.
     if (checkout.discountCodeId && !checkout.discountUseReserved) {
-      await reserveDiscountUseById(ctx, checkout.discountCodeId);
+      await consumeDiscountUseById(ctx, checkout.discountCodeId);
     }
 
     await ctx.db.patch(checkout._id, {

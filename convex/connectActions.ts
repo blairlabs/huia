@@ -20,27 +20,33 @@ export const createAccountLink = action({
       // gets a Merchant configuration with the `card_payments` capability and a
       // full Stripe dashboard. Stripe collects requirements and owns fees/losses
       // (the SaaS direct-charge defaults).
-      const account = await stripe.v2.core.accounts.create({
-        contact_email: details.ownerEmail,
-        dashboard: "full",
-        identity: { country: "NZ" },
-        defaults: {
-          currency: "nzd",
-          responsibilities: {
-            fees_collector: "stripe",
-            losses_collector: "stripe",
+      const account = await stripe.v2.core.accounts.create(
+        {
+          contact_email: details.ownerEmail,
+          dashboard: "full",
+          identity: { country: "NZ" },
+          defaults: {
+            currency: "nzd",
+            responsibilities: {
+              fees_collector: "stripe",
+              losses_collector: "stripe",
+            },
+          },
+          configuration: {
+            merchant: {
+              capabilities: { card_payments: { requested: true } },
+            },
           },
         },
-        configuration: {
-          merchant: {
-            capabilities: { card_payments: { requested: true } },
-          },
-        },
-      });
-      stripeAccountId = account.id;
-      await ctx.runMutation(internal.organizations.setStripeAccountId, {
+        // Keying on the org makes concurrent/retried calls return the same
+        // account instead of creating duplicates.
+        { idempotencyKey: `connect-account-${orgId}` },
+      );
+      // Compare-and-set: if another concurrent call already stored an id, keep
+      // it and adopt the persisted account so we never overwrite a winner.
+      stripeAccountId = await ctx.runMutation(internal.organizations.setStripeAccountId, {
         orgId,
-        stripeAccountId,
+        stripeAccountId: account.id,
       });
     }
 

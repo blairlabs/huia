@@ -6,6 +6,23 @@ type SyncableForm<T> = {
 };
 
 /**
+ * After a save, clear the form's dirty state so {@link useSyncedForm} can pull
+ * normalised server values back into the inputs — but only when the user hasn't
+ * edited during the in-flight mutation. `submitted` is the snapshot passed to
+ * `onSubmit`; TanStack gives `state.values` a new reference on any edit, so an
+ * unchanged reference means no edits raced the save. When the user did edit, the
+ * reset is skipped, leaving those edits dirty (and safe from a sync overwrite)
+ * for the next save. Pass `next` to reset to canonical values instead.
+ */
+export function resetIfUnedited<T>(
+  form: { state: { values: T }; reset: (values: T) => void },
+  submitted: T,
+  next: T = submitted,
+) {
+  if (form.state.values === submitted) form.reset(next);
+}
+
+/**
  * Keeps an in-place edit form in sync with reactive server data.
  *
  * Resets the form to a fresh `buildDraft()` when the edited entity changes, or

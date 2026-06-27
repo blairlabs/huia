@@ -1,13 +1,21 @@
-import { useState, type ReactNode } from "react";
+import {
+  useEffect,
+  useRef,
+  useState,
+  type ComponentProps,
+  type ReactElement,
+  type ReactNode,
+} from "react";
 import { useMutation, useQuery } from "convex/react";
 import type { FunctionReturnType } from "convex/server";
+import { z } from "zod";
 import { HugeiconsIcon } from "@hugeicons/react";
 import { Add01Icon, Delete02Icon, Edit02Icon } from "@hugeicons/core-free-icons";
 import { api } from "@/convex/_generated/api";
 import type { Id } from "@/convex/_generated/dataModel";
+import { useAppForm, useAppFormContext } from "@/components/forms/form";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent } from "@/components/ui/card";
-import { Checkbox } from "@/components/ui/checkbox";
 import { Empty, EmptyDescription, EmptyHeader, EmptyTitle } from "@/components/ui/empty";
 import {
   Dialog,
@@ -17,10 +25,8 @@ import {
   DialogTitle,
   DialogTrigger,
 } from "@/components/ui/dialog";
-import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Badge } from "@/components/ui/badge";
-import { NativeSelect, NativeSelectOption } from "@/components/ui/native-select";
 import { Row, Stack } from "@/components/layout";
 import { Text } from "@/components/text";
 import { DeleteCustomFieldDialog } from "@/components/dashboard/delete-custom-field-dialog";
@@ -28,12 +34,38 @@ import { toastError } from "@/lib/toast";
 
 type FieldType = "text" | "textarea" | "select" | "checkbox";
 
-type FieldFormState = {
+type FieldFormValues = {
   label: string;
   type: FieldType;
   required: boolean;
   optionsText: string;
 };
+
+const emptyFieldForm = (): FieldFormValues => ({
+  label: "",
+  type: "text",
+  required: false,
+  optionsText: "",
+});
+
+const fieldFormSchema = z
+  .object({
+    label: z.string().trim().min(1, "Label is required"),
+    type: z.enum(["text", "textarea", "select", "checkbox"]),
+    required: z.boolean(),
+    optionsText: z.string(),
+  })
+  .superRefine((value, ctx) => {
+    if (value.type !== "select") return;
+    const options = parseSelectOptions(value.type, value.optionsText);
+    if (!options?.length) {
+      ctx.addIssue({
+        code: "custom",
+        message: "Add at least one option",
+        path: ["optionsText"],
+      });
+    }
+  });
 
 function parseSelectOptions(type: FieldType, optionsText: string) {
   if (type !== "select") return undefined;
@@ -43,75 +75,76 @@ function parseSelectOptions(type: FieldType, optionsText: string) {
     .filter(Boolean);
 }
 
-function FieldFormFields({
+function fieldFormValues(field: ParticipantField): FieldFormValues {
+  return {
+    label: field.label,
+    type: field.type,
+    required: field.required,
+    optionsText: (field.options ?? []).join("\n"),
+  };
+}
+
+function CustomFieldFormFields({
   idPrefix,
-  label,
-  type,
-  required,
-  optionsText,
   typeDisabled,
   typeDisabledHint,
   labelPlaceholder,
-  onLabelChange,
-  onTypeChange,
-  onRequiredChange,
-  onOptionsTextChange,
-}: FieldFormState & {
+}: {
   idPrefix: string;
   typeDisabled?: boolean;
   typeDisabledHint?: string;
   labelPlaceholder?: string;
-  onLabelChange: (value: string) => void;
-  onTypeChange: (value: FieldType) => void;
-  onRequiredChange: (value: boolean) => void;
-  onOptionsTextChange: (value: string) => void;
 }) {
+  const form = useAppFormContext({ defaultValues: emptyFieldForm() });
+
   return (
     <Stack gap={4}>
-      <Stack gap={2}>
-        <Label htmlFor={`${idPrefix}-label`}>Label</Label>
-        <Input
-          id={`${idPrefix}-label`}
-          value={label}
-          onChange={(e) => onLabelChange(e.target.value)}
-          placeholder={labelPlaceholder}
-          autoFocus
-        />
-      </Stack>
-      <Stack gap={2}>
-        <Label htmlFor={`${idPrefix}-type`}>Type</Label>
-        <NativeSelect
-          id={`${idPrefix}-type`}
-          value={type}
-          onChange={(e) => onTypeChange(e.target.value as FieldType)}
-          disabled={typeDisabled}
-        >
-          <NativeSelectOption value="text">Short text</NativeSelectOption>
-          <NativeSelectOption value="textarea">Long text</NativeSelectOption>
-          <NativeSelectOption value="select">Dropdown</NativeSelectOption>
-          <NativeSelectOption value="checkbox">Checkbox</NativeSelectOption>
-        </NativeSelect>
-        {typeDisabledHint ? <Text variant="muted">{typeDisabledHint}</Text> : null}
-      </Stack>
-      {type === "select" ? (
-        <Stack gap={2}>
-          <Label htmlFor={`${idPrefix}-options`}>Options (one per line)</Label>
-          <textarea
-            id={`${idPrefix}-options`}
-            value={optionsText}
-            onChange={(e) => onOptionsTextChange(e.target.value)}
-            className="min-h-24 rounded-md border p-2 text-sm"
+      <form.AppField name="label">
+        {(field) => (
+          <field.TextField
+            id={`${idPrefix}-label`}
+            label="Label"
+            placeholder={labelPlaceholder}
+            required
+            autoFocus
           />
-        </Stack>
-      ) : null}
-      <Row gap={2}>
-        <Checkbox
-          id={`${idPrefix}-required`}
-          checked={required}
-          onCheckedChange={(c) => onRequiredChange(c)}
-        />
-        <Label htmlFor={`${idPrefix}-required`}>Required</Label>
-      </Row>
+        )}
+      </form.AppField>
+      <form.AppField name="type">
+        {(field) => (
+          <field.NativeSelectField
+            id={`${idPrefix}-type`}
+            label="Type"
+            disabled={typeDisabled}
+            placeholder="Select type"
+            options={[
+              { label: "Short text", value: "text" },
+              { label: "Long text", value: "textarea" },
+              { label: "Dropdown", value: "select" },
+              { label: "Checkbox", value: "checkbox" },
+            ]}
+          />
+        )}
+      </form.AppField>
+      {typeDisabledHint ? <Text variant="muted">{typeDisabledHint}</Text> : null}
+      <form.Subscribe selector={(state) => state.values.type}>
+        {(type) =>
+          type === "select" ? (
+            <form.AppField name="optionsText">
+              {(field) => (
+                <field.TextareaField
+                  id={`${idPrefix}-options`}
+                  label="Options (one per line)"
+                  required
+                />
+              )}
+            </form.AppField>
+          ) : null
+        }
+      </form.Subscribe>
+      <form.AppField name="required">
+        {(field) => <field.CheckboxField id={`${idPrefix}-required`} label="Required" />}
+      </form.AppField>
     </Stack>
   );
 }
@@ -221,83 +254,114 @@ export function CustomFieldsManager({ eventId }: { eventId: Id<"events"> }) {
   );
 }
 
+function FieldFormDialog({
+  trigger,
+  title,
+  open,
+  onOpenChange,
+  form,
+  submitLabel,
+  pendingLabel,
+  fieldFormProps,
+}: {
+  trigger: ReactElement;
+  title: string;
+  open: boolean;
+  onOpenChange: (open: boolean) => void;
+  form: {
+    handleSubmit: () => unknown;
+    AppForm: React.ComponentType<{ children?: ReactNode }>;
+    SubmitButton: React.ComponentType<{
+      pendingLabel: ReactNode;
+      requireNonEmpty?: string[];
+      children: ReactNode;
+    }>;
+  };
+  submitLabel: ReactNode;
+  pendingLabel: ReactNode;
+  fieldFormProps: ComponentProps<typeof CustomFieldFormFields>;
+}) {
+  return (
+    <Dialog open={open} onOpenChange={onOpenChange}>
+      <DialogTrigger render={trigger} />
+      <DialogContent>
+        <DialogHeader>
+          <DialogTitle>{title}</DialogTitle>
+        </DialogHeader>
+        <form
+          onSubmit={(e) => {
+            e.preventDefault();
+            void form.handleSubmit();
+          }}
+          className="grid gap-4"
+        >
+          <form.AppForm>
+            <CustomFieldFormFields {...fieldFormProps} />
+            <DialogFooter>
+              <form.SubmitButton pendingLabel={pendingLabel} requireNonEmpty={["label"]}>
+                {submitLabel}
+              </form.SubmitButton>
+            </DialogFooter>
+          </form.AppForm>
+        </form>
+      </DialogContent>
+    </Dialog>
+  );
+}
+
 function EditFieldDialog({ field }: { field: ParticipantField }) {
   const update = useMutation(api.participantFields.update);
   const [open, setOpen] = useState(false);
-  const [form, setForm] = useState<FieldFormState>(() => ({
-    label: field.label,
-    type: field.type,
-    required: field.required,
-    optionsText: (field.options ?? []).join("\n"),
-  }));
-  const [pending, setPending] = useState(false);
+  const wasOpen = useRef(open);
 
-  function reset() {
-    setForm({
-      label: field.label,
-      type: field.type,
-      required: field.required,
-      optionsText: (field.options ?? []).join("\n"),
-    });
-  }
+  const form = useAppForm({
+    defaultValues: fieldFormValues(field),
+    validators: { onSubmit: fieldFormSchema },
+    onSubmit: async ({ value }) => {
+      try {
+        const parsed = fieldFormSchema.parse(value);
+        await update({
+          fieldId: field._id,
+          label: parsed.label,
+          type: field.hasAnswers ? undefined : parsed.type,
+          required: parsed.required,
+          options: parseSelectOptions(parsed.type, parsed.optionsText),
+        });
+        setOpen(false);
+      } catch (err) {
+        toastError(err, "Could not update field");
+      }
+    },
+  });
 
-  async function submit() {
-    if (!form.label.trim()) return;
-    setPending(true);
-    try {
-      await update({
-        fieldId: field._id,
-        label: form.label.trim(),
-        type: field.hasAnswers ? undefined : form.type,
-        required: form.required,
-        options: parseSelectOptions(form.type, form.optionsText),
-      });
-      setOpen(false);
-    } catch (err) {
-      toastError(err, "Could not update field");
-    } finally {
-      setPending(false);
+  useEffect(() => {
+    if (open && !wasOpen.current) {
+      form.reset(fieldFormValues(field));
     }
-  }
+    wasOpen.current = open;
+  }, [open, field, form]);
 
   return (
-    <Dialog
+    <FieldFormDialog
+      trigger={
+        <Button variant="ghost" size="icon-sm" title="Edit field">
+          <HugeiconsIcon icon={Edit02Icon} size={16} />
+        </Button>
+      }
+      title="Edit registration field"
       open={open}
-      onOpenChange={(next) => {
-        setOpen(next);
-        if (next) reset();
+      onOpenChange={setOpen}
+      form={form}
+      submitLabel="Save changes"
+      pendingLabel="Saving…"
+      fieldFormProps={{
+        idPrefix: `edit-field-${field._id}`,
+        typeDisabled: field.hasAnswers,
+        typeDisabledHint: field.hasAnswers
+          ? "Type cannot be changed after answers exist."
+          : undefined,
       }}
-    >
-      <DialogTrigger
-        render={
-          <Button variant="ghost" size="icon-sm" title="Edit field">
-            <HugeiconsIcon icon={Edit02Icon} size={16} />
-          </Button>
-        }
-      />
-      <DialogContent>
-        <DialogHeader>
-          <DialogTitle>Edit registration field</DialogTitle>
-        </DialogHeader>
-        <FieldFormFields
-          idPrefix={`edit-field-${field._id}`}
-          {...form}
-          typeDisabled={field.hasAnswers}
-          typeDisabledHint={
-            field.hasAnswers ? "Type cannot be changed after answers exist." : undefined
-          }
-          onLabelChange={(label) => setForm((current) => ({ ...current, label }))}
-          onTypeChange={(type) => setForm((current) => ({ ...current, type }))}
-          onRequiredChange={(required) => setForm((current) => ({ ...current, required }))}
-          onOptionsTextChange={(optionsText) => setForm((current) => ({ ...current, optionsText }))}
-        />
-        <DialogFooter>
-          <Button onClick={submit} disabled={pending || !form.label.trim()}>
-            {pending ? "Saving…" : "Save changes"}
-          </Button>
-        </DialogFooter>
-      </DialogContent>
-    </Dialog>
+    />
   );
 }
 
@@ -326,63 +390,56 @@ function RestoreFieldButton({ fieldId }: { fieldId: Id<"participantFields"> }) {
 function AddFieldDialog({ eventId }: { eventId: Id<"events"> }) {
   const create = useMutation(api.participantFields.create);
   const [open, setOpen] = useState(false);
-  const [form, setForm] = useState<FieldFormState>({
-    label: "",
-    type: "text",
-    required: false,
-    optionsText: "",
-  });
-  const [pending, setPending] = useState(false);
+  const wasOpen = useRef(open);
 
-  async function submit() {
-    if (!form.label.trim()) return;
-    setPending(true);
-    try {
-      await create({
-        eventId,
-        label: form.label.trim(),
-        type: form.type,
-        required: form.required,
-        options: parseSelectOptions(form.type, form.optionsText),
-      });
-      setOpen(false);
-      setForm({ label: "", type: "text", required: false, optionsText: "" });
-    } catch (err) {
-      toastError(err, "Could not add field");
-    } finally {
-      setPending(false);
+  const form = useAppForm({
+    defaultValues: emptyFieldForm(),
+    validators: { onSubmit: fieldFormSchema },
+    onSubmit: async ({ value }) => {
+      try {
+        const parsed = fieldFormSchema.parse(value);
+        await create({
+          eventId,
+          label: parsed.label,
+          type: parsed.type,
+          required: parsed.required,
+          options: parseSelectOptions(parsed.type, parsed.optionsText),
+        });
+        setOpen(false);
+        form.reset(emptyFieldForm());
+      } catch (err) {
+        toastError(err, "Could not add field");
+      }
+    },
+  });
+
+  useEffect(() => {
+    if (open && !wasOpen.current) {
+      form.reset(emptyFieldForm());
     }
+    wasOpen.current = open;
+  }, [open, form]);
+
+  function handleOpenChange(next: boolean) {
+    setOpen(next);
+    if (!next) form.reset(emptyFieldForm());
   }
 
   return (
-    <Dialog open={open} onOpenChange={setOpen}>
-      <DialogTrigger
-        render={
-          <Button variant="outline" size="sm">
-            <HugeiconsIcon icon={Add01Icon} size={16} />
-            Add field
-          </Button>
-        }
-      />
-      <DialogContent>
-        <DialogHeader>
-          <DialogTitle>Add registration field</DialogTitle>
-        </DialogHeader>
-        <FieldFormFields
-          idPrefix="field"
-          {...form}
-          labelPlaceholder="Dietary requirements"
-          onLabelChange={(label) => setForm((current) => ({ ...current, label }))}
-          onTypeChange={(type) => setForm((current) => ({ ...current, type }))}
-          onRequiredChange={(required) => setForm((current) => ({ ...current, required }))}
-          onOptionsTextChange={(optionsText) => setForm((current) => ({ ...current, optionsText }))}
-        />
-        <DialogFooter>
-          <Button onClick={submit} disabled={pending || !form.label.trim()}>
-            {pending ? "Adding…" : "Add field"}
-          </Button>
-        </DialogFooter>
-      </DialogContent>
-    </Dialog>
+    <FieldFormDialog
+      trigger={
+        <Button variant="outline" size="sm">
+          <HugeiconsIcon icon={Add01Icon} size={16} />
+          Add field
+        </Button>
+      }
+      title="Add registration field"
+      open={open}
+      onOpenChange={handleOpenChange}
+      form={form}
+      submitLabel="Add field"
+      pendingLabel="Adding…"
+      fieldFormProps={{ idPrefix: "field", labelPlaceholder: "Dietary requirements" }}
+    />
   );
 }

@@ -1,6 +1,6 @@
-import { useEffect, useRef, useState, type FormEvent } from "react";
-import { Button } from "@/components/ui/button";
-import { toastError } from "@/lib/toast";
+import { useEffect, useRef, type ReactNode } from "react";
+import type { FormValidateOrFn } from "@tanstack/react-form";
+import { useAppForm } from "@/components/forms/form";
 import {
   Dialog,
   DialogContent,
@@ -8,25 +8,9 @@ import {
   DialogHeader,
   DialogTitle,
 } from "@/components/ui/dialog";
+import { toastError } from "@/lib/toast";
 
-/**
- * Controlled dialog wrapping a form. Owns the pending state, submit handling,
- * error toast, and reset-on-open. Callers render their own fields as children
- * and supply the submit mutation via `onSubmit`.
- */
-export function FormDialog({
-  open,
-  onOpenChange,
-  title,
-  contentClassName,
-  submitLabel,
-  pendingLabel = "Saving…",
-  errorLabel = "Could not save",
-  submitDisabled = false,
-  onReset,
-  onSubmit,
-  children,
-}: {
+type FormDialogProps<TFormData> = {
   open: boolean;
   onOpenChange: (open: boolean) => void;
   title: React.ReactNode;
@@ -34,36 +18,75 @@ export function FormDialog({
   submitLabel: string;
   pendingLabel?: string;
   errorLabel?: string;
-  submitDisabled?: boolean;
-  /** Runs when the dialog opens, to reset form state to its initial values. */
-  onReset?: () => void;
-  /** Performs the mutation. The dialog closes on success. */
-  onSubmit: () => Promise<void>;
-  children: React.ReactNode;
-}) {
-  const [pending, setPending] = useState(false);
+  defaultValues: TFormData;
+  /** Called when the dialog opens to seed reset values (e.g. from props). */
+  getDefaultValues?: () => TFormData;
+  validators?: { onSubmit?: FormValidateOrFn<TFormData> };
+  onSubmit: (args: { value: TFormData }) => Promise<void>;
+  children: ReactNode;
+};
+
+// fallow-ignore-next-line complexity
+function resetFormIfNewlyOpened<TFormData>(
+  open: boolean,
+  wasOpen: boolean,
+  form: { reset: (values: TFormData) => void },
+  defaultValues: TFormData,
+  getDefaultValues?: () => TFormData,
+) {
+  if (!open) return;
+  if (wasOpen) return;
+  form.reset(getDefaultValues?.() ?? defaultValues);
+}
+
+function useResetFormOnOpen<TFormData>(
+  open: boolean,
+  form: { reset: (values: TFormData) => void },
+  defaultValues: TFormData,
+  getDefaultValues?: () => TFormData,
+) {
   const wasOpen = useRef(open);
+  const getDefaultValuesRef = useRef(getDefaultValues);
+  getDefaultValuesRef.current = getDefaultValues;
 
   useEffect(() => {
-    if (open && !wasOpen.current) {
-      onReset?.();
-    }
+    resetFormIfNewlyOpened(open, wasOpen.current, form, defaultValues, getDefaultValuesRef.current);
     wasOpen.current = open;
-  }, [open, onReset]);
+  }, [open, form, defaultValues]);
+}
 
-  async function submit(event: FormEvent<HTMLFormElement>) {
-    event.preventDefault();
-    if (pending || submitDisabled) return;
-    setPending(true);
-    try {
-      await onSubmit();
-      onOpenChange(false);
-    } catch (err) {
-      toastError(err, errorLabel);
-    } finally {
-      setPending(false);
-    }
-  }
+/**
+ * Dialog wrapping a TanStack Form. Resets on open, handles submit pending state,
+ * error toast, and closes on success.
+ */
+export function FormDialog<TFormData>({
+  open,
+  onOpenChange,
+  title,
+  contentClassName,
+  submitLabel,
+  pendingLabel = "Saving…",
+  errorLabel = "Could not save",
+  defaultValues,
+  getDefaultValues,
+  validators,
+  onSubmit,
+  children,
+}: FormDialogProps<TFormData>) {
+  const form = useAppForm({
+    defaultValues,
+    validators,
+    onSubmit: async ({ value }) => {
+      try {
+        await onSubmit({ value });
+        onOpenChange(false);
+      } catch (err) {
+        toastError(err, errorLabel);
+      }
+    },
+  });
+
+  useResetFormOnOpen(open, form, defaultValues, getDefaultValues);
 
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
@@ -71,13 +94,19 @@ export function FormDialog({
         <DialogHeader>
           <DialogTitle>{title}</DialogTitle>
         </DialogHeader>
-        <form onSubmit={submit} className="grid gap-4">
-          {children}
-          <DialogFooter>
-            <Button type="submit" disabled={pending || submitDisabled}>
-              {pending ? pendingLabel : submitLabel}
-            </Button>
-          </DialogFooter>
+        <form
+          onSubmit={(e) => {
+            e.preventDefault();
+            void form.handleSubmit();
+          }}
+          className="grid gap-4"
+        >
+          <form.AppForm>
+            {children}
+            <DialogFooter>
+              <form.SubmitButton pendingLabel={pendingLabel}>{submitLabel}</form.SubmitButton>
+            </DialogFooter>
+          </form.AppForm>
         </form>
       </DialogContent>
     </Dialog>

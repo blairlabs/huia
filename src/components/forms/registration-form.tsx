@@ -9,7 +9,7 @@ import { Container, Stack } from "@/components/layout";
 import { Text } from "@/components/text";
 import { Card, CardContent } from "@/components/ui/card";
 import { api } from "@/convex/_generated/api";
-import { isAnswerEmpty } from "@/convex/lib/participantAnswers";
+import { validateParticipantAnswers } from "@/convex/lib/participantAnswers";
 import { formatPrice } from "@/lib/format";
 import { toastError } from "@/lib/toast";
 
@@ -55,30 +55,7 @@ export function RegistrationForm({
       discountCode: z.string(),
     })
     .superRefine((value, ctx) => {
-      for (const field of fields) {
-        const answer = value.answers[field._id];
-        if (field.required && isAnswerEmpty(answer, field.type)) {
-          ctx.addIssue({
-            code: "custom",
-            message: `${field.label} is required`,
-            path: ["answers", field._id],
-          });
-          continue;
-        }
-
-        if (
-          field.type === "select" &&
-          typeof answer === "string" &&
-          answer.trim() !== "" &&
-          !(field.options ?? []).includes(answer)
-        ) {
-          ctx.addIssue({
-            code: "custom",
-            message: `Select a valid ${field.label}`,
-            path: ["answers", field._id],
-          });
-        }
-      }
+      validateParticipantAnswers(value.answers, fields, ctx, { validateSelectOptions: true });
     });
 
   const defaultAnswers = fields.reduce<Record<string, AnswerValue>>((answers, field) => {

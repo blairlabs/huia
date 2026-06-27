@@ -1,11 +1,37 @@
-import { useState } from "react";
 import { useMutation } from "convex/react";
+import { z } from "zod";
 import { api } from "@/convex/_generated/api";
-import { Label } from "@/components/ui/label";
-import { NativeSelect, NativeSelectOption } from "@/components/ui/native-select";
-import { Stack } from "@/components/layout";
+import { useAppFormContext } from "@/components/forms/form";
 import { FormDialog } from "@/components/dashboard/form-dialog";
 import type { Member } from "./types";
+
+const editMemberSchema = z.object({
+  role: z.enum(["owner", "member"]),
+});
+
+type EditMemberFormValues = z.infer<typeof editMemberSchema>;
+
+function EditMemberRoleField({ memberId }: { memberId: Member["_id"] }) {
+  const form = useAppFormContext({
+    defaultValues: { role: "member" } satisfies EditMemberFormValues,
+  });
+
+  return (
+    <form.AppField name="role">
+      {(field) => (
+        <field.NativeSelectField
+          id={`member-${memberId}-role`}
+          label="Role"
+          options={[
+            { label: "Owner", value: "owner" },
+            { label: "Member", value: "member" },
+          ]}
+          autoFocus
+        />
+      )}
+    </form.AppField>
+  );
+}
 
 export function EditMemberDialog({
   member,
@@ -17,33 +43,23 @@ export function EditMemberDialog({
   onOpenChange: (open: boolean) => void;
 }) {
   const changeRole = useMutation(api.memberships.changeRole);
-  const [role, setRole] = useState<"owner" | "member">(member.role);
 
   return (
-    <FormDialog
+    <FormDialog<EditMemberFormValues>
       open={open}
       onOpenChange={onOpenChange}
       title="Edit member role"
       contentClassName="sm:max-w-sm"
       submitLabel="Save changes"
       errorLabel="Failed to update role"
-      onReset={() => setRole(member.role)}
-      onSubmit={async () => {
-        await changeRole({ membershipId: member._id, role });
+      defaultValues={{ role: member.role }}
+      getDefaultValues={() => ({ role: member.role })}
+      validators={{ onSubmit: editMemberSchema }}
+      onSubmit={async ({ value }) => {
+        await changeRole({ membershipId: member._id, role: value.role });
       }}
     >
-      <Stack gap={2}>
-        <Label htmlFor={`member-${member._id}-role`}>Role</Label>
-        <NativeSelect
-          id={`member-${member._id}-role`}
-          value={role}
-          onChange={(e) => setRole(e.target.value as "owner" | "member")}
-          autoFocus
-        >
-          <NativeSelectOption value="owner">Owner</NativeSelectOption>
-          <NativeSelectOption value="member">Member</NativeSelectOption>
-        </NativeSelect>
-      </Stack>
+      <EditMemberRoleField memberId={member._id} />
     </FormDialog>
   );
 }

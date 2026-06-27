@@ -1,20 +1,81 @@
-import { useState } from "react";
 import { useMutation } from "convex/react";
+import { z } from "zod";
 import { api } from "@/convex/_generated/api";
-import { Checkbox } from "@/components/ui/checkbox";
-import { Input } from "@/components/ui/input";
-import { Label } from "@/components/ui/label";
-import { NativeSelect, NativeSelectOption } from "@/components/ui/native-select";
-import { Textarea } from "@/components/ui/textarea";
-import { Row, Stack } from "@/components/layout";
-import { Text } from "@/components/text";
+import { validateParticipantAnswers } from "@/convex/lib/participantAnswers";
+import { useAppFormContext } from "@/components/forms/form";
 import { FormDialog } from "@/components/dashboard/form-dialog";
+import { ParticipantAnswerField } from "./participant-answer-field";
 import type { AnswerValue, ParticipantField, Registration } from "./types";
+
+const answerValueSchema = z.union([z.string(), z.boolean(), z.null()]);
 
 function initialAnswers(reg: Registration, fields: ParticipantField[]) {
   return Object.fromEntries(
     fields.map((field) => [field._id, reg.fieldValues[field._id]?.value ?? null]),
   ) as Record<string, AnswerValue>;
+}
+
+function defaultValues(reg: Registration, fields: ParticipantField[]) {
+  return {
+    attendeeName: reg.attendeeName,
+    attendeeEmail: reg.attendeeEmail,
+    checkedIn: Boolean(reg.ticket?.checkedInAt),
+    answers: initialAnswers(reg, fields),
+  };
+}
+
+function participantSchema(fields: ParticipantField[]) {
+  return z
+    .object({
+      attendeeName: z.string().trim().min(1, "Name is required"),
+      attendeeEmail: z.string().trim().email("A valid email is required"),
+      checkedIn: z.boolean(),
+      answers: z.record(z.string(), answerValueSchema),
+    })
+    .superRefine((value, ctx) => {
+      validateParticipantAnswers(value.answers, fields, ctx);
+    });
+}
+
+type ParticipantFormValues = z.infer<ReturnType<typeof participantSchema>>;
+
+function EditParticipantFields({ reg, fields }: { reg: Registration; fields: ParticipantField[] }) {
+  const form = useAppFormContext({
+    defaultValues: {
+      attendeeName: "",
+      attendeeEmail: "",
+      checkedIn: false,
+      answers: {},
+    } satisfies ParticipantFormValues,
+  });
+
+  return (
+    <>
+      <form.AppField name="attendeeName">
+        {(field) => (
+          <field.TextField id={`participant-${reg._id}-name`} label="Name" required autoFocus />
+        )}
+      </form.AppField>
+      <form.AppField name="attendeeEmail">
+        {(field) => (
+          <field.TextField
+            id={`participant-${reg._id}-email`}
+            label="Email"
+            type="email"
+            required
+          />
+        )}
+      </form.AppField>
+      <form.AppField name="checkedIn">
+        {(field) => (
+          <field.CheckboxField id={`participant-${reg._id}-checked-in`} label="Checked in" />
+        )}
+      </form.AppField>
+      {fields.map((customField) => (
+        <ParticipantAnswerField key={customField._id} regId={reg._id} customField={customField} />
+      ))}
+    </>
+  );
 }
 
 export function EditParticipantDialog({
@@ -29,113 +90,31 @@ export function EditParticipantDialog({
   onOpenChange: (open: boolean) => void;
 }) {
   const update = useMutation(api.registrations.update);
-  const [attendeeName, setAttendeeName] = useState(reg.attendeeName);
-  const [attendeeEmail, setAttendeeEmail] = useState(reg.attendeeEmail);
-  const [checkedIn, setCheckedIn] = useState(Boolean(reg.ticket?.checkedInAt));
-  const [answers, setAnswers] = useState<Record<string, AnswerValue>>(() =>
-    initialAnswers(reg, fields),
-  );
-
-  function reset() {
-    setAttendeeName(reg.attendeeName);
-    setAttendeeEmail(reg.attendeeEmail);
-    setCheckedIn(Boolean(reg.ticket?.checkedInAt));
-    setAnswers(initialAnswers(reg, fields));
-  }
-
-  function setAnswer(fieldId: string, value: AnswerValue) {
-    setAnswers((current) => ({ ...current, [fieldId]: value }));
-  }
+  const schema = participantSchema(fields);
 
   return (
-    <FormDialog
+    <FormDialog<ParticipantFormValues>
       open={open}
       onOpenChange={onOpenChange}
       title="Edit participant"
       contentClassName="sm:max-w-lg"
       submitLabel="Save changes"
       errorLabel="Could not update participant"
-      submitDisabled={!attendeeName.trim() || !attendeeEmail.trim()}
-      onReset={reset}
-      onSubmit={async () => {
+      defaultValues={defaultValues(reg, fields)}
+      getDefaultValues={() => defaultValues(reg, fields)}
+      validators={{ onSubmit: schema }}
+      onSubmit={async ({ value }) => {
+        const parsed = schema.parse(value);
         await update({
           registrationId: reg._id,
-          attendeeName,
-          attendeeEmail,
-          checkedIn,
-          answers,
+          attendeeName: parsed.attendeeName,
+          attendeeEmail: parsed.attendeeEmail,
+          checkedIn: parsed.checkedIn,
+          answers: parsed.answers,
         });
       }}
     >
-      <Stack gap={2}>
-        <Label htmlFor={`participant-${reg._id}-name`}>Name</Label>
-        <Input
-          id={`participant-${reg._id}-name`}
-          value={attendeeName}
-          onChange={(e) => setAttendeeName(e.target.value)}
-          autoFocus
-        />
-      </Stack>
-      <Stack gap={2}>
-        <Label htmlFor={`participant-${reg._id}-email`}>Email</Label>
-        <Input
-          id={`participant-${reg._id}-email`}
-          type="email"
-          value={attendeeEmail}
-          onChange={(e) => setAttendeeEmail(e.target.value)}
-        />
-      </Stack>
-      <Row gap={2}>
-        <Checkbox
-          id={`participant-${reg._id}-checked-in`}
-          checked={checkedIn}
-          onCheckedChange={setCheckedIn}
-        />
-        <Label htmlFor={`participant-${reg._id}-checked-in`}>Checked in</Label>
-      </Row>
-      {fields.map((field) => {
-        const value = answers[field._id];
-        return (
-          <Stack key={field._id} gap={2}>
-            <Label htmlFor={`participant-${reg._id}-${field._id}`}>{field.label}</Label>
-            {field.type === "textarea" ? (
-              <Textarea
-                id={`participant-${reg._id}-${field._id}`}
-                value={typeof value === "string" ? value : ""}
-                onChange={(e) => setAnswer(field._id, e.target.value)}
-              />
-            ) : field.type === "select" ? (
-              <NativeSelect
-                id={`participant-${reg._id}-${field._id}`}
-                value={typeof value === "string" ? value : ""}
-                onChange={(e) => setAnswer(field._id, e.target.value || null)}
-              >
-                <NativeSelectOption value="">Select an option</NativeSelectOption>
-                {(field.options ?? []).map((option) => (
-                  <NativeSelectOption key={option} value={option}>
-                    {option}
-                  </NativeSelectOption>
-                ))}
-              </NativeSelect>
-            ) : field.type === "checkbox" ? (
-              <Row gap={2}>
-                <Checkbox
-                  id={`participant-${reg._id}-${field._id}`}
-                  checked={value === true}
-                  onCheckedChange={(checked) => setAnswer(field._id, checked)}
-                />
-                <Text variant="muted">Yes</Text>
-              </Row>
-            ) : (
-              <Input
-                id={`participant-${reg._id}-${field._id}`}
-                value={typeof value === "string" ? value : ""}
-                onChange={(e) => setAnswer(field._id, e.target.value)}
-              />
-            )}
-          </Stack>
-        );
-      })}
+      <EditParticipantFields reg={reg} fields={fields} />
     </FormDialog>
   );
 }

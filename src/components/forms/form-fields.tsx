@@ -7,7 +7,8 @@ import { Field, FieldDescription, FieldError, FieldLabel } from "@/components/ui
 import { Input } from "@/components/ui/input";
 import { NativeSelect, NativeSelectOption } from "@/components/ui/native-select";
 import { Textarea } from "@/components/ui/textarea";
-import { Row } from "@/components/layout";
+import { Row, Stack } from "@/components/layout";
+import { Switch } from "@/components/ui/switch";
 
 type FieldValue = string | boolean | null;
 
@@ -220,6 +221,92 @@ function CheckboxField({ label, description, required, id, ...props }: CheckboxF
   );
 }
 
+type SwitchFieldProps = BaseFieldProps &
+  Omit<
+    React.ComponentProps<typeof Switch>,
+    "name" | "checked" | "onBlur" | "onCheckedChange" | "aria-invalid"
+  > & {
+    /** Label on the left with the switch on the right. */
+    inline?: boolean;
+  };
+
+function InlineSwitchLayout({
+  fieldId,
+  label,
+  description,
+  required,
+  isInvalid,
+  errors,
+  switchControl,
+}: {
+  fieldId: string;
+  label: React.ReactNode;
+  description?: React.ReactNode;
+  required?: boolean;
+  isInvalid: boolean;
+  errors: unknown[];
+  switchControl: React.ReactNode;
+}) {
+  return (
+    <Field data-invalid={isInvalid}>
+      <Row className="justify-between">
+        <Stack gap={0}>
+          <FieldLabel htmlFor={fieldId}>
+            {label}
+            {required ? " *" : ""}
+          </FieldLabel>
+          {description ? <FieldDescription>{description}</FieldDescription> : null}
+        </Stack>
+        {switchControl}
+      </Row>
+      {isInvalid ? <FieldError errors={errors} /> : null}
+    </Field>
+  );
+}
+
+function SwitchField({ label, description, required, id, inline, ...props }: SwitchFieldProps) {
+  const { field, isInvalid } = useFieldState<boolean>();
+  const fieldId = id ?? field.name;
+
+  const switchControl = (
+    <Switch
+      id={fieldId}
+      checked={Boolean(field.state.value)}
+      onBlur={field.handleBlur}
+      onCheckedChange={(checked) => field.handleChange(Boolean(checked))}
+      aria-invalid={isInvalid}
+      {...props}
+    />
+  );
+
+  if (inline) {
+    return (
+      <InlineSwitchLayout
+        fieldId={fieldId}
+        label={label}
+        description={description}
+        required={required}
+        isInvalid={isInvalid}
+        errors={field.state.meta.errors}
+        switchControl={switchControl}
+      />
+    );
+  }
+
+  return (
+    <FieldShell
+      label={label}
+      description={description}
+      required={required}
+      htmlFor={fieldId}
+      isInvalid={isInvalid}
+      errors={field.state.meta.errors}
+    >
+      {switchControl}
+    </FieldShell>
+  );
+}
+
 type SubmitButtonProps = Omit<React.ComponentProps<typeof Button>, "type" | "disabled"> & {
   /** Label shown while the form is submitting. */
   pendingLabel?: React.ReactNode;
@@ -254,4 +341,4 @@ function SubmitButton({ children, pendingLabel, requireNonEmpty, ...props }: Sub
   );
 }
 
-export { CheckboxField, NativeSelectField, SubmitButton, TextareaField, TextField };
+export { CheckboxField, NativeSelectField, SubmitButton, SwitchField, TextareaField, TextField };

@@ -5,20 +5,26 @@ import {
   CheckboxField,
   NativeSelectField,
   SubmitButton,
+  SwitchField,
   TextareaField,
   TextField,
 } from "@/components/forms/form-fields";
 
-export const { useAppForm } = createFormHook({
+const fieldComponents = {
+  TextField,
+  TextareaField,
+  NativeSelectField,
+  CheckboxField,
+  SwitchField,
+} as const;
+
+const formComponents = {
+  SubmitButton,
+} as const;
+
+export const { useAppForm, useTypedAppFormContext: useAppFormContext } = createFormHook({
   fieldContext,
   formContext,
-  fieldComponents: {
-    TextField,
-    TextareaField,
-    NativeSelectField,
-    CheckboxField,
-  },
-  formComponents: {
-    SubmitButton,
-  },
+  fieldComponents,
+  formComponents,
 });

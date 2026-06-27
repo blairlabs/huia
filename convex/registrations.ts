@@ -13,11 +13,11 @@ import {
   validateAndBuildFieldValues,
   validateAttendee,
   type FieldValues,
-} from "./lib/registrations";
+} from "@/convex/lib/registrations";
 import {
   decrementFieldAnswerCountsFromValues,
   syncFieldAnswerCountsOnUpdate,
-} from "./lib/participantFieldAnswerCounts";
+} from "@/convex/lib/participantFieldAnswerCounts";
 
 const answerValue = v.union(v.string(), v.boolean(), v.null());
 

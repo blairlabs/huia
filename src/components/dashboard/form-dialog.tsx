@@ -53,7 +53,7 @@ export function FormDialog({
 
   async function submit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
-    if (submitDisabled) return;
+    if (pending || submitDisabled) return;
     setPending(true);
     try {
       await onSubmit();

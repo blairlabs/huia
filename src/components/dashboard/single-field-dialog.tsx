@@ -53,6 +53,7 @@ export function SingleFieldDialog({
 
   async function submit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
+    if (pending) return;
     const trimmed = value.trim();
     if (!trimmed) return;
     setPending(true);

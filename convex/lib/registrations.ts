@@ -4,7 +4,7 @@ import type { Doc, Id } from "../_generated/dataModel";
 import type { MutationCtx } from "../_generated/server";
 import { isValidEmail } from "./email";
 import { isAnswerEmpty } from "./participantAnswers";
-import { incrementFieldAnswerCountsFromValues } from "./participantFieldAnswerCounts";
+import { incrementFieldAnswerCountsFromValues } from "@/convex/lib/participantFieldAnswerCounts";
 import { randomToken } from "./tokens";
 
 type AnswerValue = string | boolean | null;

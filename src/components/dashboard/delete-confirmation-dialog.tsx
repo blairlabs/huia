@@ -52,11 +52,7 @@ export function DeleteConfirmationDialog(
 
   if (isControlledDeleteConfirmationDialog(props)) {
     return (
-      <ActionConfirmationDialog
-        {...common}
-        open={props.open}
-        onOpenChange={props.onOpenChange}
-      >
+      <ActionConfirmationDialog {...common} open={props.open} onOpenChange={props.onOpenChange}>
         {props.children}
       </ActionConfirmationDialog>
     );

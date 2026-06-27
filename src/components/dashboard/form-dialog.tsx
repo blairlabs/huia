@@ -1,4 +1,4 @@
-import { useState, type FormEvent } from "react";
+import { useEffect, useRef, useState, type FormEvent } from "react";
 import { Button } from "@/components/ui/button";
 import { toastError } from "@/lib/toast";
 import {
@@ -42,9 +42,18 @@ export function FormDialog({
   children: React.ReactNode;
 }) {
   const [pending, setPending] = useState(false);
+  const wasOpen = useRef(open);
+
+  useEffect(() => {
+    if (open && !wasOpen.current) {
+      onReset?.();
+    }
+    wasOpen.current = open;
+  }, [open, onReset]);
 
   async function submit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
+    if (submitDisabled) return;
     setPending(true);
     try {
       await onSubmit();

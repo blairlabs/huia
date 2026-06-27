@@ -7,6 +7,7 @@ import { Field, FieldDescription, FieldError, FieldLabel } from "@/components/ui
 import { Input } from "@/components/ui/input";
 import { NativeSelect, NativeSelectOption } from "@/components/ui/native-select";
 import { Textarea } from "@/components/ui/textarea";
+import { Row } from "@/components/layout";
 
 type FieldValue = string | boolean | null;
 
@@ -197,7 +198,7 @@ function CheckboxField({ label, description, required, id, ...props }: CheckboxF
       isInvalid={isInvalid}
       errors={field.state.meta.errors}
       inlineLabel={
-        <div className="flex items-center gap-2">
+        <Row gap={2}>
           <Checkbox
             id={fieldId}
             name={field.name}
@@ -211,7 +212,7 @@ function CheckboxField({ label, description, required, id, ...props }: CheckboxF
             {label}
             {required ? " *" : ""}
           </FieldLabel>
-        </div>
+        </Row>
       }
     >
       {null}

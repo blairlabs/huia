@@ -1,4 +1,4 @@
-import { useState, type ReactElement, type ReactNode } from "react";
+import { useState, type FormEvent, type ReactElement, type ReactNode } from "react";
 import { Button } from "@/components/ui/button";
 import {
   Dialog,
@@ -46,7 +46,13 @@ export function SingleFieldDialog({
   const [open, setOpen] = useState(false);
   const [pending, setPending] = useState(false);
 
-  async function submit() {
+  function handleOpenChange(next: boolean) {
+    setOpen(next);
+    if (!next) setValue("");
+  }
+
+  async function submit(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault();
     const trimmed = value.trim();
     if (!trimmed) return;
     setPending(true);
@@ -62,28 +68,30 @@ export function SingleFieldDialog({
   }
 
   return (
-    <Dialog open={open} onOpenChange={setOpen}>
+    <Dialog open={open} onOpenChange={handleOpenChange}>
       <DialogTrigger render={trigger} />
       <DialogContent>
         <DialogHeader>
           <DialogTitle>{title}</DialogTitle>
           <DialogDescription>{description}</DialogDescription>
         </DialogHeader>
-        <Stack gap={2}>
-          <Label htmlFor={fieldId}>{fieldLabel}</Label>
-          <Input
-            id={fieldId}
-            value={value}
-            onChange={(e) => setValue(e.target.value)}
-            autoFocus
-            {...inputProps}
-          />
-        </Stack>
-        <DialogFooter>
-          <Button onClick={submit} disabled={pending || !value.trim()}>
-            {pending ? pendingLabel : submitLabel}
-          </Button>
-        </DialogFooter>
+        <form onSubmit={submit} className="grid gap-4">
+          <Stack gap={2}>
+            <Label htmlFor={fieldId}>{fieldLabel}</Label>
+            <Input
+              id={fieldId}
+              value={value}
+              onChange={(e) => setValue(e.target.value)}
+              autoFocus
+              {...inputProps}
+            />
+          </Stack>
+          <DialogFooter>
+            <Button type="submit" disabled={pending || !value.trim()}>
+              {pending ? pendingLabel : submitLabel}
+            </Button>
+          </DialogFooter>
+        </form>
       </DialogContent>
     </Dialog>
   );

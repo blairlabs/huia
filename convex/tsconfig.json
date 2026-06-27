@@ -1,5 +1,8 @@
 {
   "compilerOptions": {
+    "paths": {
+      "@/convex/*": ["./*"]
+    },
     "allowJs": true,
     "strict": true,
     "moduleResolution": "Bundler",

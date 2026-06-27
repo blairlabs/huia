@@ -1,7 +1,7 @@
 import { ConvexError } from "convex/values";
-import type { Doc, Id } from "../_generated/dataModel";
-import type { MutationCtx, QueryCtx } from "../_generated/server";
-import { requireMembership } from "./auth";
+import type { Doc, Id } from "@/convex/_generated/dataModel";
+import type { MutationCtx, QueryCtx } from "@/convex/_generated/server";
+import { requireMembership } from "@/convex/lib/auth";
 
 // Load an event and authorise the caller as a member of its organisation.
 // Returns null when the event does not exist, for read paths that surface a

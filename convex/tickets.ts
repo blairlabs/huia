@@ -3,7 +3,7 @@ import { ConvexError } from "convex/values";
 import { mutation, query } from "./_generated/server";
 import type { QueryCtx } from "./_generated/server";
 import { requireMembership } from "./lib/auth";
-import { requireEventWithMembership } from "./lib/events";
+import { requireEventWithMembership } from "@/convex/lib/events";
 import { setTicketCheckedIn } from "./lib/checkIn";
 import { getLogoUrl } from "./organizations";
 

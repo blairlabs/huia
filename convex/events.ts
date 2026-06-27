@@ -5,7 +5,7 @@ import { internalMutation, mutation, query } from "./_generated/server";
 import type { Id } from "./_generated/dataModel";
 import type { MutationCtx, QueryCtx } from "./_generated/server";
 import { requireMembership, requireOwner } from "./lib/auth";
-import { getEventWithMembership, requireEventEditable } from "./lib/events";
+import { getEventWithMembership, requireEventEditable } from "@/convex/lib/events";
 import { LIST_LIMIT, MIN_CHARGE_CENTS } from "./lib/limits";
 import { uniqueSlug } from "./lib/slug";
 import { toPublicOrg } from "./organizations";

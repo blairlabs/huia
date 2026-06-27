@@ -9,28 +9,33 @@ import { Card, CardContent, CardFooter, CardHeader, CardTitle } from "@/componen
 import { Stack } from "@/components/layout";
 import { Text } from "@/components/text";
 import { RichTextEditor } from "@/components/rich-text-editor";
-import { eventDateFromInput, eventDateToInput, priceFromInput, priceToInput } from "@/lib/format";
+import {
+  eventDateFromInput,
+  eventDateToInput,
+  isValidEventDateInput,
+  parseTicketPriceCents,
+  priceToInput,
+} from "@/lib/format";
 import { toastError } from "@/lib/toast";
 import type { useEvent } from "@/lib/use-event";
 
 type EventDoc = NonNullable<ReturnType<typeof useEvent>["event"]>;
+
+const eventDateInputSchema = z
+  .string()
+  .trim()
+  .min(1, "Date is required")
+  .refine(isValidEventDateInput, "Enter a valid date");
 
 const generalSchema = z.object({
   name: z.string().trim().min(1, "Name is required"),
   slug: z.string().trim().min(1, "URL slug is required"),
   location: z.string(),
   contactEmail: z.string(),
-  startDate: z.string(),
-  endDate: z.string(),
+  startDate: eventDateInputSchema,
+  endDate: eventDateInputSchema,
   description: z.custom<JSONContent | undefined>(),
 });
-
-function parseTicketPrice(input: string): number | null {
-  const trimmedPrice = input.trim();
-  const parsedPrice = Number(trimmedPrice);
-  if (!trimmedPrice || !Number.isFinite(parsedPrice) || parsedPrice <= 0) return null;
-  return parsedPrice;
-}
 
 function validateTicketPricing(
   value: { isPaid: boolean; ticketPrice: string },
@@ -38,8 +43,8 @@ function validateTicketPricing(
 ) {
   if (!value.isPaid) return;
 
-  const parsedPrice = parseTicketPrice(value.ticketPrice);
-  if (parsedPrice === null) {
+  const ticketPriceCents = parseTicketPriceCents(value.ticketPrice);
+  if (ticketPriceCents === null) {
     ctx.addIssue({
       code: "custom",
       message: "Enter a valid ticket price, or turn paid tickets off.",
@@ -48,7 +53,7 @@ function validateTicketPricing(
     return;
   }
 
-  if (parsedPrice < 0.5) {
+  if (ticketPriceCents < 50) {
     ctx.addIssue({
       code: "custom",
       message: "Ticket price must be at least $0.50, or free.",
@@ -185,7 +190,7 @@ export function EventPricingSettingsCard({
       try {
         await update({
           eventId: event._id,
-          ticketPriceCents: parsed.isPaid ? priceFromInput(parsed.ticketPrice) : 0,
+          ticketPriceCents: parsed.isPaid ? (parseTicketPriceCents(parsed.ticketPrice) ?? 0) : 0,
         });
         toast.success("Pricing saved");
       } catch (err) {
@@ -193,11 +198,6 @@ export function EventPricingSettingsCard({
       }
     },
   });
-
-  const ticketPriceCents = form.state.values.isPaid
-    ? priceFromInput(form.state.values.ticketPrice)
-    : 0;
-  const showPaymentWarning = ticketPriceCents > 0 && connectStatusLoaded && !paymentsReady;
 
   return (
     <Card>
@@ -251,19 +251,32 @@ export function EventPricingSettingsCard({
                 }
               </form.Subscribe>
 
-              {showPaymentWarning ? (
-                <Text variant="muted" className="text-amber-800">
-                  This event has a ticket price, but payments are not enabled yet.{" "}
-                  <Link
-                    to="/dashboard/$org/settings"
-                    params={{ org: orgSlug }}
-                    className="underline underline-offset-4"
-                  >
-                    Connect Stripe in organisation settings
-                  </Link>{" "}
-                  before opening registration, or paid checkout will be blocked.
-                </Text>
-              ) : null}
+              <form.Subscribe
+                selector={(state) => ({
+                  isPaid: state.values.isPaid,
+                  ticketPrice: state.values.ticketPrice,
+                })}
+              >
+                {({ isPaid, ticketPrice }) => {
+                  const ticketPriceCents = isPaid ? (parseTicketPriceCents(ticketPrice) ?? 0) : 0;
+                  const showPaymentWarning =
+                    ticketPriceCents > 0 && connectStatusLoaded && !paymentsReady;
+
+                  return showPaymentWarning ? (
+                    <Text variant="muted" className="text-amber-800">
+                      This event has a ticket price, but payments are not enabled yet.{" "}
+                      <Link
+                        to="/dashboard/$org/settings"
+                        params={{ org: orgSlug }}
+                        className="underline underline-offset-4"
+                      >
+                        Connect Stripe in organisation settings
+                      </Link>{" "}
+                      before opening registration, or paid checkout will be blocked.
+                    </Text>
+                  ) : null;
+                }}
+              </form.Subscribe>
             </Stack>
           </CardContent>
           <CardFooter>

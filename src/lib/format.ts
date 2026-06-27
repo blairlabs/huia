@@ -46,6 +46,17 @@ export function eventDateFromInput(value: string): number | undefined {
   return Number.isNaN(ts) ? undefined : ts;
 }
 
+/** True when `value` is a real calendar date in `YYYY-MM-DD` form. */
+export function isValidEventDateInput(value: string): boolean {
+  const match = /^(\d{4})-(\d{2})-(\d{2})$/.exec(value);
+  if (!match) return false;
+  const year = Number(match[1]);
+  const month = Number(match[2]);
+  const day = Number(match[3]);
+  const date = new Date(year, month - 1, day);
+  return date.getFullYear() === year && date.getMonth() === month - 1 && date.getDate() === day;
+}
+
 const nzdFormat = new Intl.NumberFormat("en-NZ", { style: "currency", currency: "NZD" });
 
 export function formatPrice(cents: number): string {
@@ -61,4 +72,15 @@ export function priceFromInput(value: string): number {
   const parsed = Number.parseFloat(value);
   if (Number.isNaN(parsed) || parsed < 0) return 0;
   return Math.round(parsed * 100);
+}
+
+/** Strict decimal-dollar parser for ticket prices. Rejects scientific notation. */
+export function parseTicketPriceCents(value: string): number | null {
+  const trimmed = value.trim();
+  if (!trimmed || !/^\d+(?:\.\d{1,2})?$/.test(trimmed)) return null;
+
+  const [whole, fraction = ""] = trimmed.split(".");
+  const cents = Number(whole) * 100 + Number((fraction + "00").slice(0, 2));
+  if (!Number.isSafeInteger(cents) || cents <= 0) return null;
+  return cents;
 }

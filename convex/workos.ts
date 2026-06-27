@@ -24,6 +24,16 @@ function getWorkos(): WorkOS {
   return new WorkOS(apiKey);
 }
 
+async function deleteWorkosOrgAfterProvisionFailure(workos: WorkOS, workosOrgId: string) {
+  try {
+    await workos.organizations.deleteOrganization(workosOrgId);
+  } catch (deleteErr) {
+    if (!(deleteErr instanceof NotFoundException)) {
+      console.error("Failed to clean up WorkOS org after provision error", deleteErr);
+    }
+  }
+}
+
 // Create a WorkOS organisation linked to a Convex org, add the user as an admin
 // membership, and mirror the resulting ids back into Convex. If membership
 // creation fails, the just-created WorkOS org is rolled back (ignoring an
@@ -53,15 +63,14 @@ async function provisionWorkosOrg(
       },
     );
 
+    if (!org) {
+      await deleteWorkosOrgAfterProvisionFailure(workos, workosOrg.id);
+      throw new ConvexError("Failed to finalize organisation provision");
+    }
+
     return { workosOrgId: workosOrg.id, org };
   } catch (err) {
-    try {
-      await workos.organizations.deleteOrganization(workosOrg.id);
-    } catch (deleteErr) {
-      if (!(deleteErr instanceof NotFoundException)) {
-        console.error("Failed to clean up WorkOS org after provision error", deleteErr);
-      }
-    }
+    await deleteWorkosOrgAfterProvisionFailure(workos, workosOrg.id);
     throw err;
   }
 }

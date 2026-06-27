@@ -1,9 +1,9 @@
 import { v } from "convex/values";
 import { ConvexError } from "convex/values";
 import type { Doc, Id } from "./_generated/dataModel";
-import type { MutationCtx } from "./_generated/server";
-import { mutation, query } from "./_generated/server";
-import { requireEventEditable, requireEventWithMembership } from "./lib/events";
+import type { MutationCtx } from "@/convex/_generated/server";
+import { mutation, query } from "@/convex/_generated/server";
+import { requireEventEditable, requireEventWithMembership } from "@/convex/lib/events";
 import { LIST_LIMIT } from "./lib/limits";
 
 function normalizeCode(code: string): string {

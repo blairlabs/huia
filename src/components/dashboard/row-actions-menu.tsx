@@ -39,7 +39,7 @@ export function RowActionsMenu({ actions }: { actions: RowAction[] }) {
     <DropdownMenu>
       <DropdownMenuTrigger
         render={
-          <Button variant="ghost" size="icon-sm" title="Actions">
+          <Button variant="ghost" size="icon-sm" title="Actions" aria-label="Actions">
             <HugeiconsIcon icon={MoreHorizontalIcon} size={16} />
           </Button>
         }

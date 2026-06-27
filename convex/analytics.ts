@@ -1,7 +1,7 @@
 import { v } from "convex/values";
 import { query } from "./_generated/server";
 import { requireMembership } from "./lib/auth";
-import { getEventWithMembership } from "./lib/events";
+import { getEventWithMembership } from "@/convex/lib/events";
 import { LIST_LIMIT } from "./lib/limits";
 
 export const forEvent = query({

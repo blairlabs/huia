@@ -132,7 +132,7 @@ function FieldCard({
     <Card className="py-0">
       <CardContent className="flex items-center justify-between py-3">
         <Row gap={2}>
-          <span className="text-sm font-medium">{field.label}</span>
+          <Text className="font-medium text-foreground">{field.label}</Text>
           <Badge variant="outline">{field.type}</Badge>
           {field.required ? <Badge variant="secondary">required</Badge> : null}
           {showHasData && field.hasAnswers ? <Badge variant="secondary">has data</Badge> : null}

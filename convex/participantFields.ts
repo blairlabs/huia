@@ -4,7 +4,7 @@ import { mutation, query } from "./_generated/server";
 import type { Doc, Id } from "./_generated/dataModel";
 import type { QueryCtx } from "./_generated/server";
 import { fieldType } from "./schema";
-import { getEventWithMembership, requireEventEditable } from "./lib/events";
+import { getEventWithMembership, requireEventEditable } from "@/convex/lib/events";
 import { LIST_LIMIT } from "./lib/limits";
 import { answerHasValue } from "./lib/participantAnswers";
 import { slugify } from "./lib/slug";
@@ -27,29 +27,28 @@ function sortFields(fields: Doc<"participantFields">[]) {
   return fields.sort((a, b) => a.order - b.order);
 }
 
-function collectFieldIdsWithAnswers(
-  registrations: Doc<"registrations">[],
-): Set<Id<"participantFields">> {
-  const fieldsWithAnswers = new Set<Id<"participantFields">>();
-  for (const registration of registrations) {
-    for (const [fieldId, answer] of Object.entries(registration.fieldValues)) {
-      if (answerHasValue(answer.value)) {
-        fieldsWithAnswers.add(fieldId as Id<"participantFields">);
-      }
+function collectFieldIdsWithAnswersFromRegistration(
+  registration: Doc<"registrations">,
+  fieldsWithAnswers: Set<Id<"participantFields">>,
+) {
+  for (const [fieldId, answer] of Object.entries(registration.fieldValues)) {
+    if (answerHasValue(answer.value)) {
+      fieldsWithAnswers.add(fieldId as Id<"participantFields">);
     }
   }
-  return fieldsWithAnswers;
 }
 
 async function loadFieldIdsWithAnswers(
   ctx: QueryCtx,
   eventId: Id<"events">,
 ): Promise<Set<Id<"participantFields">>> {
-  const registrations = await ctx.db
+  const fieldsWithAnswers = new Set<Id<"participantFields">>();
+  for await (const registration of ctx.db
     .query("registrations")
-    .withIndex("by_event", (q) => q.eq("eventId", eventId))
-    .take(LIST_LIMIT);
-  return collectFieldIdsWithAnswers(registrations);
+    .withIndex("by_event", (q) => q.eq("eventId", eventId))) {
+    collectFieldIdsWithAnswersFromRegistration(registration, fieldsWithAnswers);
+  }
+  return fieldsWithAnswers;
 }
 
 // Data-integrity guard for field-type changes: a partial take() could miss

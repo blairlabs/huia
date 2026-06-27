@@ -6,15 +6,13 @@ import { DeleteConfirmationDialog } from "@/components/dashboard/delete-confirma
 export function RemoveMemberDialog({
   membershipId,
   memberName,
-  children,
   open,
   onOpenChange,
 }: {
   membershipId: Id<"memberships">;
   memberName: string;
-  children?: React.ReactElement;
-  open?: boolean;
-  onOpenChange?: (open: boolean) => void;
+  open: boolean;
+  onOpenChange: (open: boolean) => void;
 }) {
   const remove = useMutation(api.memberships.remove);
 
@@ -32,8 +30,6 @@ export function RemoveMemberDialog({
       onConfirm={async () => {
         await remove({ membershipId });
       }}
-    >
-      {children}
-    </DeleteConfirmationDialog>
+    />
   );
 }

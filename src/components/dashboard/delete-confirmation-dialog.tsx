@@ -1,17 +1,6 @@
 import { ActionConfirmationDialog } from "@/components/dashboard/action-confirmation-dialog";
 
-export function DeleteConfirmationDialog({
-  title,
-  description,
-  confirmLabel,
-  pendingLabel = "Deleting…",
-  errorLabel = "Could not delete",
-  onConfirm,
-  onConfirmed,
-  children,
-  open,
-  onOpenChange,
-}: {
+type DeleteConfirmationDialogBaseProps = {
   title: React.ReactNode;
   description: React.ReactNode;
   confirmLabel: string;
@@ -19,24 +8,59 @@ export function DeleteConfirmationDialog({
   errorLabel?: string;
   onConfirm: () => void | Promise<void>;
   onConfirmed?: () => void;
+};
+
+type UncontrolledDeleteConfirmationDialogProps = DeleteConfirmationDialogBaseProps & {
+  children: React.ReactElement;
+};
+
+type ControlledDeleteConfirmationDialogProps = DeleteConfirmationDialogBaseProps & {
   children?: React.ReactElement;
-  open?: boolean;
-  onOpenChange?: (open: boolean) => void;
-}) {
-  return (
-    <ActionConfirmationDialog
-      title={title}
-      description={description}
-      confirmLabel={confirmLabel}
-      pendingLabel={pendingLabel}
-      confirmVariant="destructive"
-      errorLabel={errorLabel}
-      onConfirm={onConfirm}
-      onConfirmed={onConfirmed}
-      open={open}
-      onOpenChange={onOpenChange}
-    >
-      {children}
-    </ActionConfirmationDialog>
-  );
+  open: boolean;
+  onOpenChange: (open: boolean) => void;
+};
+
+function isControlledDeleteConfirmationDialog(
+  props: UncontrolledDeleteConfirmationDialogProps | ControlledDeleteConfirmationDialogProps,
+): props is ControlledDeleteConfirmationDialogProps {
+  return "open" in props;
+}
+
+export function DeleteConfirmationDialog(
+  props: UncontrolledDeleteConfirmationDialogProps | ControlledDeleteConfirmationDialogProps,
+) {
+  const {
+    title,
+    description,
+    confirmLabel,
+    pendingLabel = "Deleting…",
+    errorLabel = "Could not delete",
+    onConfirm,
+    onConfirmed,
+  } = props;
+
+  const common = {
+    title,
+    description,
+    confirmLabel,
+    pendingLabel,
+    confirmVariant: "destructive" as const,
+    errorLabel,
+    onConfirm,
+    onConfirmed,
+  };
+
+  if (isControlledDeleteConfirmationDialog(props)) {
+    return (
+      <ActionConfirmationDialog
+        {...common}
+        open={props.open}
+        onOpenChange={props.onOpenChange}
+      >
+        {props.children}
+      </ActionConfirmationDialog>
+    );
+  }
+
+  return <ActionConfirmationDialog {...common}>{props.children}</ActionConfirmationDialog>;
 }

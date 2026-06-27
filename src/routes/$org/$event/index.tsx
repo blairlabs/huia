@@ -1,8 +1,6 @@
 import { Link, createFileRoute, notFound } from "@tanstack/react-router";
-import { useQuery } from "convex/react";
 import { HugeiconsIcon } from "@hugeicons/react";
 import { Calendar03Icon, Location01Icon } from "@hugeicons/core-free-icons";
-import { api } from "@/convex/_generated/api";
 import { Button, buttonVariants } from "@/components/ui/button";
 import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip";
 import { Container, Row, Stack } from "@/components/layout";
@@ -11,6 +9,7 @@ import { RichText } from "@/components/rich-text";
 import { OrgBrand } from "@/components/org-brand";
 import { PublicEventSkeleton } from "@/components/public/skeletons";
 import { cn } from "@/lib/utils";
+import { usePublicEvent } from "@/lib/use-public-event";
 import { formatEventDates, formatPrice } from "@/lib/format";
 import type { JSONContent } from "@tiptap/react";
 
@@ -18,16 +17,10 @@ export const Route = createFileRoute("/$org/$event/")({ component: PublicEvent }
 
 function PublicEvent() {
   const { org, event } = Route.useParams();
-  const data = useQuery(api.events.getPublic, {
-    orgSlug: org,
-    eventSlug: event,
-  });
+  const data = usePublicEvent(org, event);
 
-  const isLoading = data === undefined;
-  const isNotFound = data === null;
-
-  if (isLoading) return <PublicEventSkeleton />;
-  if (isNotFound) throw notFound();
+  if (data === undefined) return <PublicEventSkeleton />;
+  if (data === null) throw notFound();
 
   const { event: ev, org: organisation } = data;
 

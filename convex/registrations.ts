@@ -4,6 +4,7 @@ import { mutation, query } from "./_generated/server";
 import type { Doc, Id } from "./_generated/dataModel";
 import type { MutationCtx } from "./_generated/server";
 import { requireMembership } from "./lib/auth";
+import { getEventWithMembership } from "./lib/events";
 import { setTicketCheckedIn } from "./lib/checkIn";
 import { LIST_LIMIT } from "./lib/limits";
 import { answerHasValue, isAnswerEmpty } from "./lib/participantAnswers";
@@ -48,9 +49,8 @@ export const register = mutation({
 export const listForEvent = query({
   args: { eventId: v.id("events") },
   handler: async (ctx, { eventId }) => {
-    const event = await ctx.db.get(eventId);
+    const event = await getEventWithMembership(ctx, eventId);
     if (!event) return [];
-    await requireMembership(ctx, event.orgId);
     const registrations = await ctx.db
       .query("registrations")
       .withIndex("by_event", (q) => q.eq("eventId", eventId))

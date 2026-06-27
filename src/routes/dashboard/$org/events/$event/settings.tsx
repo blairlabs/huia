@@ -10,9 +10,9 @@ import { Card, CardContent, CardFooter, CardHeader, CardTitle } from "@/componen
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Switch } from "@/components/ui/switch";
-import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { Row, Stack } from "@/components/layout";
 import { Text } from "@/components/text";
+import { SettingsTabs } from "@/components/dashboard/settings-tabs";
 import { EventSettingsSkeleton } from "@/components/dashboard/skeletons";
 import { DeleteEventDialog } from "@/components/dashboard/delete-event-dialog";
 import { EventPublishingCard } from "@/components/dashboard/event-publishing-card";
@@ -185,168 +185,170 @@ function EventSettings() {
   }
 
   return (
-    <Stack gap={6}>
-      <Text variant="title">Settings</Text>
-
-      <Tabs
-        value={selectedTab}
-        onValueChange={(value) => selectTab(value as SettingsTab)}
-        className="gap-6"
-      >
-        <TabsList className="w-full justify-start overflow-x-auto">
-          <TabsTrigger value="general">General</TabsTrigger>
-          <TabsTrigger value="publishing">Publishing</TabsTrigger>
-          <TabsTrigger value="pricing">Pricing</TabsTrigger>
-          <TabsTrigger value="registration">Registration</TabsTrigger>
-        </TabsList>
-
-        <TabsContent value="general">
-          <Stack gap={6}>
-            <Card>
-              <CardHeader>
-                <CardTitle>Details</CardTitle>
-              </CardHeader>
-              <CardContent>
-                <Stack gap={4}>
-                  <Stack gap={2}>
-                    <Label htmlFor="name">Name</Label>
-                    <Input id="name" {...field("name")} />
-                  </Stack>
-                  <Stack gap={2}>
-                    <Label htmlFor="slug">URL slug</Label>
-                    <Input id="slug" {...field("slug")} />
-                  </Stack>
-                  <div className="grid gap-4 sm:grid-cols-2">
-                    <Stack gap={2}>
-                      <Label htmlFor="start">Start</Label>
-                      <Input id="start" type="date" {...field("startDate")} />
-                    </Stack>
-                    <Stack gap={2}>
-                      <Label htmlFor="end">End</Label>
-                      <Input id="end" type="date" {...field("endDate")} />
-                    </Stack>
-                  </div>
-                  <Stack gap={2}>
-                    <Label htmlFor="location">Location</Label>
-                    <Input id="location" {...field("location")} />
-                  </Stack>
-                  <Stack gap={2}>
-                    <Label htmlFor="contact">Contact email</Label>
-                    <Input id="contact" type="email" {...field("contactEmail")} />
-                  </Stack>
-
-                  <Stack gap={2}>
-                    <CardTitle>Public content</CardTitle>
-                    <RichTextEditor value={description} onChange={setDescription} />
-                  </Stack>
-                </Stack>
-              </CardContent>
-              <CardFooter>
-                <Button onClick={saveGeneral} disabled={generalPending}>
-                  {generalPending ? "Saving…" : "Save changes"}
-                </Button>
-              </CardFooter>
-            </Card>
-
-            {isOwner ? (
-              <Card className="border-destructive/40">
+    <SettingsTabs
+      selectedTab={selectedTab}
+      onTabChange={selectTab}
+      tabs={[
+        {
+          value: "general",
+          label: "General",
+          content: (
+            <Stack gap={6}>
+              <Card>
                 <CardHeader>
-                  <CardTitle className="text-destructive">Danger zone</CardTitle>
+                  <CardTitle>Details</CardTitle>
                 </CardHeader>
                 <CardContent>
-                  <DeleteEventDialog
-                    eventId={eventId}
-                    onDeleted={() =>
-                      navigate({ to: "/dashboard/$org/events", params: { org: currentOrg.slug } })
-                    }
-                  >
-                    <Button variant="destructive">Delete event</Button>
-                  </DeleteEventDialog>
+                  <Stack gap={4}>
+                    <Stack gap={2}>
+                      <Label htmlFor="name">Name</Label>
+                      <Input id="name" {...field("name")} />
+                    </Stack>
+                    <Stack gap={2}>
+                      <Label htmlFor="slug">URL slug</Label>
+                      <Input id="slug" {...field("slug")} />
+                    </Stack>
+                    <div className="grid gap-4 sm:grid-cols-2">
+                      <Stack gap={2}>
+                        <Label htmlFor="start">Start</Label>
+                        <Input id="start" type="date" {...field("startDate")} />
+                      </Stack>
+                      <Stack gap={2}>
+                        <Label htmlFor="end">End</Label>
+                        <Input id="end" type="date" {...field("endDate")} />
+                      </Stack>
+                    </div>
+                    <Stack gap={2}>
+                      <Label htmlFor="location">Location</Label>
+                      <Input id="location" {...field("location")} />
+                    </Stack>
+                    <Stack gap={2}>
+                      <Label htmlFor="contact">Contact email</Label>
+                      <Input id="contact" type="email" {...field("contactEmail")} />
+                    </Stack>
+
+                    <Stack gap={2}>
+                      <CardTitle>Public content</CardTitle>
+                      <RichTextEditor value={description} onChange={setDescription} />
+                    </Stack>
+                  </Stack>
                 </CardContent>
+                <CardFooter>
+                  <Button onClick={saveGeneral} disabled={generalPending}>
+                    {generalPending ? "Saving…" : "Save changes"}
+                  </Button>
+                </CardFooter>
               </Card>
-            ) : null}
-          </Stack>
-        </TabsContent>
 
-        <TabsContent value="publishing">
-          <EventPublishingCard
-            eventId={eventId}
-            isOwner={isOwner}
-            isPublished={event.status === "published"}
-            registrationOpen={event.registrationOpen}
-          />
-        </TabsContent>
+              {isOwner ? (
+                <Card className="border-destructive/40">
+                  <CardHeader>
+                    <CardTitle className="text-destructive">Danger zone</CardTitle>
+                  </CardHeader>
+                  <CardContent>
+                    <DeleteEventDialog
+                      eventId={eventId}
+                      onDeleted={() =>
+                        navigate({ to: "/dashboard/$org/events", params: { org: currentOrg.slug } })
+                      }
+                    >
+                      <Button variant="destructive">Delete event</Button>
+                    </DeleteEventDialog>
+                  </CardContent>
+                </Card>
+              ) : null}
+            </Stack>
+          ),
+        },
+        {
+          value: "publishing",
+          label: "Publishing",
+          content: (
+            <EventPublishingCard
+              eventId={eventId}
+              isOwner={isOwner}
+              isPublished={event.status === "published"}
+              registrationOpen={event.registrationOpen}
+            />
+          ),
+        },
+        {
+          value: "pricing",
+          label: "Pricing",
+          content: (
+            <Stack gap={6}>
+              <Card>
+                <CardHeader>
+                  <CardTitle>Ticket pricing</CardTitle>
+                </CardHeader>
+                <CardContent>
+                  <Stack gap={4}>
+                    <Row className="justify-between">
+                      <Stack gap={0}>
+                        <Label htmlFor="paid-event">Paid event</Label>
+                        <Text variant="muted">Charge attendees for registration.</Text>
+                      </Stack>
+                      <Switch id="paid-event" checked={isPaid} onCheckedChange={setIsPaid} />
+                    </Row>
 
-        <TabsContent value="pricing">
-          <Stack gap={6}>
+                    {isPaid ? (
+                      <Stack gap={2}>
+                        <Label htmlFor="ticket-price">Price (NZD)</Label>
+                        <Input
+                          id="ticket-price"
+                          type="number"
+                          min={0.5}
+                          step={0.01}
+                          inputMode="decimal"
+                          placeholder="25.00"
+                          value={ticketPrice}
+                          onChange={(e) => setTicketPrice(e.target.value)}
+                        />
+                        <Text variant="muted">Paid tickets must be at least $0.50.</Text>
+                      </Stack>
+                    ) : (
+                      <Text variant="muted">Registration will be free for attendees.</Text>
+                    )}
+
+                    {showPaymentWarning ? (
+                      <Text variant="muted" className="text-amber-800">
+                        This event has a ticket price, but payments are not enabled yet.{" "}
+                        <Link
+                          to="/dashboard/$org/settings"
+                          params={{ org: currentOrg.slug }}
+                          className="underline underline-offset-4"
+                        >
+                          Connect Stripe in organisation settings
+                        </Link>{" "}
+                        before opening registration, or paid checkout will be blocked.
+                      </Text>
+                    ) : null}
+                  </Stack>
+                </CardContent>
+                <CardFooter>
+                  <Button onClick={savePricing} disabled={pricingPending}>
+                    {pricingPending ? "Saving…" : "Save changes"}
+                  </Button>
+                </CardFooter>
+              </Card>
+            </Stack>
+          ),
+        },
+        {
+          value: "registration",
+          label: "Registration",
+          content: (
             <Card>
               <CardHeader>
-                <CardTitle>Ticket pricing</CardTitle>
+                <CardTitle>Custom fields</CardTitle>
               </CardHeader>
               <CardContent>
-                <Stack gap={4}>
-                  <Row className="justify-between">
-                    <Stack gap={0}>
-                      <Label htmlFor="paid-event">Paid event</Label>
-                      <Text variant="muted">Charge attendees for registration.</Text>
-                    </Stack>
-                    <Switch id="paid-event" checked={isPaid} onCheckedChange={setIsPaid} />
-                  </Row>
-
-                  {isPaid ? (
-                    <Stack gap={2}>
-                      <Label htmlFor="ticket-price">Price (NZD)</Label>
-                      <Input
-                        id="ticket-price"
-                        type="number"
-                        min={0.5}
-                        step={0.01}
-                        inputMode="decimal"
-                        placeholder="25.00"
-                        value={ticketPrice}
-                        onChange={(e) => setTicketPrice(e.target.value)}
-                      />
-                      <Text variant="muted">Paid tickets must be at least $0.50.</Text>
-                    </Stack>
-                  ) : (
-                    <Text variant="muted">Registration will be free for attendees.</Text>
-                  )}
-
-                  {showPaymentWarning ? (
-                    <Text variant="muted" className="text-amber-800">
-                      This event has a ticket price, but payments are not enabled yet.{" "}
-                      <Link
-                        to="/dashboard/$org/settings"
-                        params={{ org: currentOrg.slug }}
-                        className="underline underline-offset-4"
-                      >
-                        Connect Stripe in organisation settings
-                      </Link>{" "}
-                      before opening registration, or paid checkout will be blocked.
-                    </Text>
-                  ) : null}
-                </Stack>
+                <CustomFieldsManager eventId={eventId} />
               </CardContent>
-              <CardFooter>
-                <Button onClick={savePricing} disabled={pricingPending}>
-                  {pricingPending ? "Saving…" : "Save changes"}
-                </Button>
-              </CardFooter>
             </Card>
-          </Stack>
-        </TabsContent>
-
-        <TabsContent value="registration">
-          <Card>
-            <CardHeader>
-              <CardTitle>Custom fields</CardTitle>
-            </CardHeader>
-            <CardContent>
-              <CustomFieldsManager eventId={eventId} />
-            </CardContent>
-          </Card>
-        </TabsContent>
-      </Tabs>
-    </Stack>
+          ),
+        },
+      ]}
+    />
   );
 }

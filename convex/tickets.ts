@@ -3,6 +3,7 @@ import { ConvexError } from "convex/values";
 import { mutation, query } from "./_generated/server";
 import type { QueryCtx } from "./_generated/server";
 import { requireMembership } from "./lib/auth";
+import { requireEventWithMembership } from "./lib/events";
 import { setTicketCheckedIn } from "./lib/checkIn";
 import { getLogoUrl } from "./organizations";
 
@@ -78,9 +79,7 @@ export const undoCheckIn = mutation({
   handler: async (ctx, { ticketId }) => {
     const ticket = await ctx.db.get(ticketId);
     if (!ticket) throw new ConvexError("Ticket not found");
-    const event = await ctx.db.get(ticket.eventId);
-    if (!event) throw new ConvexError("Event not found");
-    await requireMembership(ctx, event.orgId);
+    const event = await requireEventWithMembership(ctx, ticket.eventId);
     await setTicketCheckedIn(ctx, ticket, event, false);
   },
 });

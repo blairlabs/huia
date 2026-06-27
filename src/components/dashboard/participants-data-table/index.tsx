@@ -11,19 +11,11 @@ import {
   useReactTable,
 } from "@tanstack/react-table";
 import { HugeiconsIcon } from "@hugeicons/react";
-import { Delete02Icon, Edit02Icon, MoreHorizontalIcon } from "@hugeicons/core-free-icons";
+import { Delete02Icon } from "@hugeicons/core-free-icons";
 import type { Id } from "@/convex/_generated/dataModel";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
-import {
-  DropdownMenu,
-  DropdownMenuContent,
-  DropdownMenuItem,
-  DropdownMenuLabel,
-  DropdownMenuSeparator,
-  DropdownMenuTrigger,
-} from "@/components/ui/dropdown-menu";
 import { DataTable } from "@/components/ui/data-table";
 import { Empty, EmptyDescription, EmptyHeader, EmptyTitle } from "@/components/ui/empty";
 import { Row, Stack } from "@/components/layout";
@@ -36,6 +28,7 @@ import { FilteredCount } from "@/components/dashboard/data-table/filtered-count"
 import { getColumnFilterValue } from "@/components/dashboard/data-table/get-column-filter-value";
 import { selectionColumn } from "@/components/dashboard/data-table/selection-column";
 import { SortableHeader } from "@/components/dashboard/data-table/sortable-header";
+import { editDeleteActions, RowActionsMenu } from "@/components/dashboard/row-actions-menu";
 import { BulkDeleteParticipantsDialog } from "./bulk-delete-participants-dialog";
 import { DeleteParticipantDialog } from "./delete-participant-dialog";
 import { EditParticipantDialog } from "./edit-participant-dialog";
@@ -56,27 +49,12 @@ function ActionsCell({ reg, fields }: { reg: Registration; fields: ParticipantFi
 
   return (
     <div className="flex justify-end">
-      <DropdownMenu>
-        <DropdownMenuTrigger
-          render={
-            <Button variant="ghost" size="icon-sm" title="Actions">
-              <HugeiconsIcon icon={MoreHorizontalIcon} size={16} />
-            </Button>
-          }
-        />
-        <DropdownMenuContent align="end" className="w-48">
-          <DropdownMenuLabel>Actions</DropdownMenuLabel>
-          <DropdownMenuSeparator />
-          <DropdownMenuItem onClick={() => setEditOpen(true)}>
-            <HugeiconsIcon icon={Edit02Icon} size={16} />
-            Edit
-          </DropdownMenuItem>
-          <DropdownMenuItem variant="destructive" onClick={() => setDeleteOpen(true)}>
-            <HugeiconsIcon icon={Delete02Icon} size={16} />
-            Delete
-          </DropdownMenuItem>
-        </DropdownMenuContent>
-      </DropdownMenu>
+      <RowActionsMenu
+        actions={editDeleteActions(
+          () => setEditOpen(true),
+          () => setDeleteOpen(true),
+        )}
+      />
       <EditParticipantDialog
         reg={reg}
         fields={editableFields}

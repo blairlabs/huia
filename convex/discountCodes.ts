@@ -1,10 +1,9 @@
 import { v } from "convex/values";
 import { ConvexError } from "convex/values";
 import type { Doc, Id } from "./_generated/dataModel";
-import type { MutationCtx, QueryCtx } from "./_generated/server";
+import type { MutationCtx } from "./_generated/server";
 import { mutation, query } from "./_generated/server";
-import { requireMembership } from "./lib/auth";
-import { requireEventEditable } from "./lib/events";
+import { requireEventEditable, requireEventWithMembership } from "./lib/events";
 import { LIST_LIMIT } from "./lib/limits";
 
 function normalizeCode(code: string): string {
@@ -48,13 +47,6 @@ function validateDiscountValue(
     return;
   }
   if (type !== "free") throw new ConvexError("Invalid discount type");
-}
-
-async function requireEventWithMembership(ctx: QueryCtx | MutationCtx, eventId: Id<"events">) {
-  const event = await ctx.db.get(eventId);
-  if (!event) throw new ConvexError("Event not found");
-  await requireMembership(ctx, event.orgId);
-  return event;
 }
 
 export async function resolveDiscount(
@@ -236,28 +228,40 @@ export const remove = mutation({
 
 const BULK_MUTATION_LIMIT = 100;
 
+// Apply an action to a batch of discount codes that must all belong to one
+// event. Enforces the batch size cap, authorises the caller against that single
+// event (editable) once, and rejects mixed-event batches. Missing codes are
+// skipped. Centralises the auth + same-event invariant shared by every bulk op.
+async function forEachDiscountCodeInSameEvent(
+  ctx: MutationCtx,
+  discountCodeIds: Id<"discountCodes">[],
+  apply: (codeDoc: Doc<"discountCodes">) => Promise<void>,
+): Promise<void> {
+  if (discountCodeIds.length === 0) return;
+  if (discountCodeIds.length > BULK_MUTATION_LIMIT) {
+    throw new ConvexError(`Cannot update more than ${BULK_MUTATION_LIMIT} discount codes at once`);
+  }
+
+  let eventId: Id<"events"> | null = null;
+  for (const discountCodeId of discountCodeIds) {
+    const codeDoc = await ctx.db.get(discountCodeId);
+    if (!codeDoc) continue;
+    if (!eventId) {
+      eventId = codeDoc.eventId;
+      await requireEventEditable(ctx, eventId);
+    } else if (codeDoc.eventId !== eventId) {
+      throw new ConvexError("Discount codes must belong to the same event");
+    }
+    await apply(codeDoc);
+  }
+}
+
 export const removeMany = mutation({
   args: { discountCodeIds: v.array(v.id("discountCodes")) },
   handler: async (ctx, { discountCodeIds }) => {
-    if (discountCodeIds.length === 0) return;
-    if (discountCodeIds.length > BULK_MUTATION_LIMIT) {
-      throw new ConvexError(
-        `Cannot update more than ${BULK_MUTATION_LIMIT} discount codes at once`,
-      );
-    }
-
-    let eventId: Id<"events"> | null = null;
-    for (const discountCodeId of discountCodeIds) {
-      const codeDoc = await ctx.db.get(discountCodeId);
-      if (!codeDoc) continue;
-      if (!eventId) {
-        eventId = codeDoc.eventId;
-        await requireEventEditable(ctx, eventId);
-      } else if (codeDoc.eventId !== eventId) {
-        throw new ConvexError("Discount codes must belong to the same event");
-      }
-      await ctx.db.delete(discountCodeId);
-    }
+    await forEachDiscountCodeInSameEvent(ctx, discountCodeIds, (codeDoc) =>
+      ctx.db.delete(codeDoc._id),
+    );
   },
 });
 
@@ -267,26 +271,10 @@ export const setActiveMany = mutation({
     active: v.boolean(),
   },
   handler: async (ctx, { discountCodeIds, active }) => {
-    if (discountCodeIds.length === 0) return;
-    if (discountCodeIds.length > BULK_MUTATION_LIMIT) {
-      throw new ConvexError(
-        `Cannot update more than ${BULK_MUTATION_LIMIT} discount codes at once`,
-      );
-    }
-
-    let eventId: Id<"events"> | null = null;
     const now = Date.now();
-    for (const discountCodeId of discountCodeIds) {
-      const codeDoc = await ctx.db.get(discountCodeId);
-      if (!codeDoc) continue;
-      if (!eventId) {
-        eventId = codeDoc.eventId;
-        await requireEventEditable(ctx, eventId);
-      } else if (codeDoc.eventId !== eventId) {
-        throw new ConvexError("Discount codes must belong to the same event");
-      }
-      await ctx.db.patch(discountCodeId, { active, updatedAt: now });
-    }
+    await forEachDiscountCodeInSameEvent(ctx, discountCodeIds, (codeDoc) =>
+      ctx.db.patch(codeDoc._id, { active, updatedAt: now }),
+    );
   },
 });
 

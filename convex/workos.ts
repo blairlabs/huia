@@ -6,6 +6,7 @@ import { NotFoundException, WorkOS } from "@workos-inc/node";
 import { internal } from "./_generated/api";
 import type { Doc, Id } from "./_generated/dataModel";
 import { action, internalAction } from "./_generated/server";
+import type { ActionCtx } from "./_generated/server";
 
 function mapRole(slug: string | undefined): "owner" | "member" {
   return slug === "admin" || slug === "owner" ? "owner" : "member";
@@ -23,6 +24,48 @@ function getWorkos(): WorkOS {
   return new WorkOS(apiKey);
 }
 
+// Create a WorkOS organisation linked to a Convex org, add the user as an admin
+// membership, and mirror the resulting ids back into Convex. If membership
+// creation fails, the just-created WorkOS org is rolled back (ignoring an
+// already-deleted org) before the error propagates.
+async function provisionWorkosOrg(
+  ctx: ActionCtx,
+  args: { orgId: Id<"organizations">; name: string; workosUserId: string },
+): Promise<{ workosOrgId: string; org: Doc<"organizations"> | null }> {
+  const workos = getWorkos();
+  const workosOrg = await workos.organizations.createOrganization({
+    name: args.name,
+    externalId: args.orgId,
+  });
+  try {
+    const workosMembership = await workos.userManagement.createOrganizationMembership({
+      organizationId: workosOrg.id,
+      userId: args.workosUserId,
+      roleSlug: "admin",
+    });
+
+    const org: Doc<"organizations"> | null = await ctx.runMutation(
+      internal.organizations.finalizeWorkosProvision,
+      {
+        orgId: args.orgId,
+        workosOrgId: workosOrg.id,
+        workosMembershipId: workosMembership.id,
+      },
+    );
+
+    return { workosOrgId: workosOrg.id, org };
+  } catch (err) {
+    try {
+      await workos.organizations.deleteOrganization(workosOrg.id);
+    } catch (deleteErr) {
+      if (!(deleteErr instanceof NotFoundException)) {
+        console.error("Failed to clean up WorkOS org after provision error", deleteErr);
+      }
+    }
+    throw err;
+  }
+}
+
 export const createOrganization = action({
   args: { name: v.string() },
   handler: async (ctx, { name }): Promise<Doc<"organizations"> | null> => {
@@ -34,33 +77,12 @@ export const createOrganization = action({
       workosUserId: identity.subject,
     });
 
-    const workos = getWorkos();
-    const workosOrg = await workos.organizations.createOrganization({
+    const { org } = await provisionWorkosOrg(ctx, {
+      orgId,
       name,
-      externalId: orgId,
+      workosUserId: identity.subject,
     });
-    try {
-      const workosMembership = await workos.userManagement.createOrganizationMembership({
-        organizationId: workosOrg.id,
-        userId: identity.subject,
-        roleSlug: "admin",
-      });
-
-      return await ctx.runMutation(internal.organizations.finalizeWorkosProvision, {
-        orgId,
-        workosOrgId: workosOrg.id,
-        workosMembershipId: workosMembership.id,
-      });
-    } catch (err) {
-      try {
-        await workos.organizations.deleteOrganization(workosOrg.id);
-      } catch (deleteErr) {
-        if (!(deleteErr instanceof NotFoundException)) {
-          console.error("Failed to clean up WorkOS org after provision error", deleteErr);
-        }
-      }
-      throw err;
-    }
+    return org;
   },
 });
 
@@ -120,35 +142,12 @@ export const provisionOrganization = internalAction({
     if (!details) throw new ConvexError("Organisation not found");
     if (!details.workosOrgId.startsWith("local_")) return details.workosOrgId;
 
-    const workos = getWorkos();
-    const workosOrg = await workos.organizations.createOrganization({
+    const { workosOrgId } = await provisionWorkosOrg(ctx, {
+      orgId,
       name: details.name,
-      externalId: orgId,
+      workosUserId: details.workosUserId,
     });
-    try {
-      const workosMembership = await workos.userManagement.createOrganizationMembership({
-        organizationId: workosOrg.id,
-        userId: details.workosUserId,
-        roleSlug: "admin",
-      });
-
-      await ctx.runMutation(internal.organizations.finalizeWorkosProvision, {
-        orgId,
-        workosOrgId: workosOrg.id,
-        workosMembershipId: workosMembership.id,
-      });
-
-      return workosOrg.id;
-    } catch (err) {
-      try {
-        await workos.organizations.deleteOrganization(workosOrg.id);
-      } catch (deleteErr) {
-        if (!(deleteErr instanceof NotFoundException)) {
-          console.error("Failed to clean up WorkOS org after provision error", deleteErr);
-        }
-      }
-      throw err;
-    }
+    return workosOrgId;
   },
 });
 

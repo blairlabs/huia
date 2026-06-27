@@ -1,8 +1,7 @@
 import { createFileRoute, notFound, useNavigate } from "@tanstack/react-router";
 import { z } from "zod";
-import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { Stack } from "@/components/layout";
-import { Text } from "@/components/text";
+import { SettingsTabs } from "@/components/dashboard/settings-tabs";
 import { OrgSettingsSkeleton } from "@/components/dashboard/skeletons";
 import { OrgBrandingCard } from "@/components/dashboard/org-branding-card";
 import { OrgMembershipCard } from "@/components/dashboard/org-membership-card";
@@ -45,44 +44,42 @@ function OrgSettings() {
   }
 
   return (
-    <Stack gap={6}>
-      <Text variant="title">Settings</Text>
-
-      <Tabs
-        value={selectedTab}
-        onValueChange={(value) => selectTab(value as SettingsTab)}
-        className="gap-6"
-      >
-        <TabsList className="w-full justify-start overflow-x-auto">
-          <TabsTrigger value="general">General</TabsTrigger>
-          <TabsTrigger value="payments">Payments</TabsTrigger>
-          <TabsTrigger value="membership">Membership</TabsTrigger>
-        </TabsList>
-
-        <TabsContent value="general">
-          <Stack gap={6}>
-            <OrgBrandingCard key={currentOrg._id} org={currentOrg} isOwner={isOwner} />
-            {isOwner ? (
-              <OrgDangerZoneCard
-                orgId={currentOrg._id}
-                onDeleted={() => navigate({ to: "/dashboard" })}
-              />
-            ) : null}
-          </Stack>
-        </TabsContent>
-
-        <TabsContent value="payments">
-          <StripeConnectCard orgId={currentOrg._id} isOwner={isOwner} />
-        </TabsContent>
-
-        <TabsContent value="membership">
-          <OrgMembershipCard
-            org={currentOrg}
-            isOwner={isOwner}
-            onLeft={() => navigate({ to: "/dashboard" })}
-          />
-        </TabsContent>
-      </Tabs>
-    </Stack>
+    <SettingsTabs
+      selectedTab={selectedTab}
+      onTabChange={selectTab}
+      tabs={[
+        {
+          value: "general",
+          label: "General",
+          content: (
+            <Stack gap={6}>
+              <OrgBrandingCard key={currentOrg._id} org={currentOrg} isOwner={isOwner} />
+              {isOwner ? (
+                <OrgDangerZoneCard
+                  orgId={currentOrg._id}
+                  onDeleted={() => navigate({ to: "/dashboard" })}
+                />
+              ) : null}
+            </Stack>
+          ),
+        },
+        {
+          value: "payments",
+          label: "Payments",
+          content: <StripeConnectCard orgId={currentOrg._id} isOwner={isOwner} />,
+        },
+        {
+          value: "membership",
+          label: "Membership",
+          content: (
+            <OrgMembershipCard
+              org={currentOrg}
+              isOwner={isOwner}
+              onLeft={() => navigate({ to: "/dashboard" })}
+            />
+          ),
+        },
+      ]}
+    />
   );
 }

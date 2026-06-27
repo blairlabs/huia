@@ -1,18 +1,10 @@
-import { useState, type FormEvent } from "react";
+import { useState } from "react";
 import { useMutation } from "convex/react";
 import { api } from "@/convex/_generated/api";
-import { Button } from "@/components/ui/button";
-import { toastError } from "@/lib/toast";
-import {
-  Dialog,
-  DialogContent,
-  DialogFooter,
-  DialogHeader,
-  DialogTitle,
-} from "@/components/ui/dialog";
 import { Label } from "@/components/ui/label";
 import { NativeSelect, NativeSelectOption } from "@/components/ui/native-select";
 import { Stack } from "@/components/layout";
+import { FormDialog } from "@/components/dashboard/form-dialog";
 import type { Member } from "./types";
 
 export function EditMemberDialog({
@@ -25,58 +17,33 @@ export function EditMemberDialog({
   onOpenChange: (open: boolean) => void;
 }) {
   const changeRole = useMutation(api.memberships.changeRole);
-  const [pending, setPending] = useState(false);
   const [role, setRole] = useState<"owner" | "member">(member.role);
 
-  function reset() {
-    setRole(member.role);
-  }
-
-  async function submit(event: FormEvent<HTMLFormElement>) {
-    event.preventDefault();
-    setPending(true);
-    try {
-      await changeRole({ membershipId: member._id, role });
-      onOpenChange(false);
-    } catch (err) {
-      toastError(err, "Failed to update role");
-    } finally {
-      setPending(false);
-    }
-  }
-
   return (
-    <Dialog
+    <FormDialog
       open={open}
-      onOpenChange={(next) => {
-        onOpenChange(next);
-        if (next) reset();
+      onOpenChange={onOpenChange}
+      title="Edit member role"
+      contentClassName="sm:max-w-sm"
+      submitLabel="Save changes"
+      errorLabel="Failed to update role"
+      onReset={() => setRole(member.role)}
+      onSubmit={async () => {
+        await changeRole({ membershipId: member._id, role });
       }}
     >
-      <DialogContent className="sm:max-w-sm">
-        <DialogHeader>
-          <DialogTitle>Edit member role</DialogTitle>
-        </DialogHeader>
-        <form onSubmit={submit} className="grid gap-4">
-          <Stack gap={2}>
-            <Label htmlFor={`member-${member._id}-role`}>Role</Label>
-            <NativeSelect
-              id={`member-${member._id}-role`}
-              value={role}
-              onChange={(e) => setRole(e.target.value as "owner" | "member")}
-              autoFocus
-            >
-              <NativeSelectOption value="owner">Owner</NativeSelectOption>
-              <NativeSelectOption value="member">Member</NativeSelectOption>
-            </NativeSelect>
-          </Stack>
-          <DialogFooter>
-            <Button type="submit" disabled={pending}>
-              {pending ? "Saving…" : "Save changes"}
-            </Button>
-          </DialogFooter>
-        </form>
-      </DialogContent>
-    </Dialog>
+      <Stack gap={2}>
+        <Label htmlFor={`member-${member._id}-role`}>Role</Label>
+        <NativeSelect
+          id={`member-${member._id}-role`}
+          value={role}
+          onChange={(e) => setRole(e.target.value as "owner" | "member")}
+          autoFocus
+        >
+          <NativeSelectOption value="owner">Owner</NativeSelectOption>
+          <NativeSelectOption value="member">Member</NativeSelectOption>
+        </NativeSelect>
+      </Stack>
+    </FormDialog>
   );
 }

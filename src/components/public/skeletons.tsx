@@ -1,3 +1,4 @@
+import type { ReactNode } from "react";
 import { LineSkeleton } from "@/components/line-skeleton";
 import { Container, Row, Stack } from "@/components/layout";
 import { Card, CardContent } from "@/components/ui/card";
@@ -87,18 +88,21 @@ export function RegistrationSkeleton() {
   );
 }
 
-export function SuccessSkeleton() {
+/** Centered single-card skeleton with org brand header, used post-registration. */
+function CenteredCardSkeleton({
+  contentClassName,
+  children,
+}: {
+  contentClassName?: string;
+  children: ReactNode;
+}) {
   return (
     <Container size="md" className="flex min-h-svh flex-col">
       <OrgBrandSkeleton className="mb-8 items-center" />
       <Card>
-        <CardContent className="py-10">
+        <CardContent className={contentClassName}>
           <Stack gap={6} className="items-center text-center">
-            <Skeleton className="size-8 rounded-full" />
-            <Stack gap={1} className="items-center">
-              <LineSkeleton className="text-2xl font-semibold tracking-tight w-48" />
-              <LineSkeleton className="text-sm text-muted-foreground w-56" />
-            </Stack>
+            {children}
           </Stack>
         </CardContent>
       </Card>
@@ -106,27 +110,32 @@ export function SuccessSkeleton() {
   );
 }
 
+export function SuccessSkeleton() {
+  return (
+    <CenteredCardSkeleton contentClassName="py-10">
+      <Skeleton className="size-8 rounded-full" />
+      <Stack gap={1} className="items-center">
+        <LineSkeleton className="text-2xl font-semibold tracking-tight w-48" />
+        <LineSkeleton className="text-sm text-muted-foreground w-56" />
+      </Stack>
+    </CenteredCardSkeleton>
+  );
+}
+
 export function TicketSkeleton() {
   return (
-    <Container size="md" className="flex min-h-svh flex-col">
-      <OrgBrandSkeleton className="mb-8 items-center" />
-      <Card>
-        <CardContent className="py-8">
-          <Stack gap={6} className="items-center text-center">
-            <Stack gap={1} className="items-center">
-              <Skeleton className="size-8 shrink-0 rounded-full" />
-              <LineSkeleton className="text-sm text-muted-foreground w-24" />
-              <LineSkeleton className="text-2xl font-semibold tracking-tight w-48" />
-              <LineSkeleton className="text-sm text-muted-foreground w-40" />
-            </Stack>
-            <Skeleton className="aspect-square w-48 max-w-full rounded-lg" />
-            <Stack gap={0} className="items-center">
-              <LineSkeleton className="text-sm font-medium w-32" />
-              <LineSkeleton className="text-sm text-muted-foreground w-44" />
-            </Stack>
-          </Stack>
-        </CardContent>
-      </Card>
-    </Container>
+    <CenteredCardSkeleton contentClassName="py-8">
+      <Stack gap={1} className="items-center">
+        <Skeleton className="size-8 shrink-0 rounded-full" />
+        <LineSkeleton className="text-sm text-muted-foreground w-24" />
+        <LineSkeleton className="text-2xl font-semibold tracking-tight w-48" />
+        <LineSkeleton className="text-sm text-muted-foreground w-40" />
+      </Stack>
+      <Skeleton className="aspect-square w-48 max-w-full rounded-lg" />
+      <Stack gap={0} className="items-center">
+        <LineSkeleton className="text-sm font-medium w-32" />
+        <LineSkeleton className="text-sm text-muted-foreground w-44" />
+      </Stack>
+    </CenteredCardSkeleton>
   );
 }

@@ -1,4 +1,3 @@
-import { useState } from "react";
 import { createFileRoute, notFound, useNavigate } from "@tanstack/react-router";
 import { useMutation, useQuery } from "convex/react";
 import { HugeiconsIcon } from "@hugeicons/react";
@@ -6,24 +5,13 @@ import { Add01Icon } from "@hugeicons/core-free-icons";
 import { api } from "@/convex/_generated/api";
 import type { Id } from "@/convex/_generated/dataModel";
 import { Button } from "@/components/ui/button";
-import {
-  Dialog,
-  DialogContent,
-  DialogDescription,
-  DialogFooter,
-  DialogHeader,
-  DialogTitle,
-  DialogTrigger,
-} from "@/components/ui/dialog";
-import { Input } from "@/components/ui/input";
-import { Label } from "@/components/ui/label";
 import { Badge } from "@/components/ui/badge";
 import { Empty, EmptyDescription, EmptyHeader, EmptyTitle } from "@/components/ui/empty";
 import { Row, Stack } from "@/components/layout";
 import { Text } from "@/components/text";
 import { Card, CardContent } from "@/components/ui/card";
 import { EventsListSkeleton } from "@/components/dashboard/skeletons";
-import { toastError } from "@/lib/toast";
+import { SingleFieldDialog } from "@/components/dashboard/single-field-dialog";
 import { useOrg } from "@/lib/use-org";
 
 export const Route = createFileRoute("/dashboard/$org/events/")({
@@ -94,60 +82,31 @@ function CreateEventDialog({ orgId }: { orgId: Id<"organizations"> }) {
   const create = useMutation(api.events.create);
   const navigate = useNavigate();
   const { org } = useOrg();
-  const [name, setName] = useState("");
-  const [open, setOpen] = useState(false);
-  const [pending, setPending] = useState(false);
-
-  async function submit() {
-    if (!name.trim()) return;
-    setPending(true);
-    try {
-      const eventId = await create({ orgId, name: name.trim() });
-      setOpen(false);
-      setName("");
-      if (org)
-        await navigate({
-          to: "/dashboard/$org/events/$event",
-          params: { org: org.slug, event: eventId },
-        });
-    } catch (err) {
-      toastError(err, "Could not create event");
-    } finally {
-      setPending(false);
-    }
-  }
 
   return (
-    <Dialog open={open} onOpenChange={setOpen}>
-      <DialogTrigger
-        render={
-          <Button>
-            <HugeiconsIcon icon={Add01Icon} size={16} />
-            New event
-          </Button>
-        }
-      />
-      <DialogContent>
-        <DialogHeader>
-          <DialogTitle>Create event</DialogTitle>
-          <DialogDescription>You can edit all the details after creating it.</DialogDescription>
-        </DialogHeader>
-        <Stack gap={2}>
-          <Label htmlFor="event-name">Event name</Label>
-          <Input
-            id="event-name"
-            value={name}
-            onChange={(e) => setName(e.target.value)}
-            placeholder="Annual Conference 2026"
-            autoFocus
-          />
-        </Stack>
-        <DialogFooter>
-          <Button onClick={submit} disabled={pending || !name.trim()}>
-            {pending ? "Creating…" : "Create"}
-          </Button>
-        </DialogFooter>
-      </DialogContent>
-    </Dialog>
+    <SingleFieldDialog
+      trigger={
+        <Button>
+          <HugeiconsIcon icon={Add01Icon} size={16} />
+          New event
+        </Button>
+      }
+      title="Create event"
+      description="You can edit all the details after creating it."
+      fieldId="event-name"
+      fieldLabel="Event name"
+      inputProps={{ placeholder: "Annual Conference 2026" }}
+      submitLabel="Create"
+      pendingLabel="Creating…"
+      errorMessage="Could not create event"
+      onSubmit={async (name) => {
+        const eventId = await create({ orgId, name });
+        if (org)
+          await navigate({
+            to: "/dashboard/$org/events/$event",
+            params: { org: org.slug, event: eventId },
+          });
+      }}
+    />
   );
 }

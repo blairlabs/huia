@@ -9,23 +9,14 @@ import {
   getSortedRowModel,
   useReactTable,
 } from "@tanstack/react-table";
-import { HugeiconsIcon } from "@hugeicons/react";
-import { Delete02Icon, Edit02Icon, MoreHorizontalIcon } from "@hugeicons/core-free-icons";
+import { Delete02Icon, Edit02Icon } from "@hugeicons/core-free-icons";
 import type { Id } from "@/convex/_generated/dataModel";
 import { Badge } from "@/components/ui/badge";
-import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
-import {
-  DropdownMenu,
-  DropdownMenuContent,
-  DropdownMenuItem,
-  DropdownMenuLabel,
-  DropdownMenuSeparator,
-  DropdownMenuTrigger,
-} from "@/components/ui/dropdown-menu";
 import { DataTable } from "@/components/ui/data-table";
 import { Row, Stack } from "@/components/layout";
 import { EntityAvatar } from "@/components/entity-avatar";
+import { RowActionsMenu } from "@/components/dashboard/row-actions-menu";
 import { ColumnRadioFilter } from "@/components/dashboard/data-table/column-radio-filter";
 import { ColumnVisibilityToggle } from "@/components/dashboard/data-table/column-visibility-toggle";
 import { FilteredCount } from "@/components/dashboard/data-table/filtered-count";
@@ -66,27 +57,17 @@ function ActionsCell({ member, currentUserId }: { member: Member; currentUserId:
 
   return (
     <div className="flex justify-end">
-      <DropdownMenu>
-        <DropdownMenuTrigger
-          render={
-            <Button variant="ghost" size="icon-sm" title="Actions">
-              <HugeiconsIcon icon={MoreHorizontalIcon} size={16} />
-            </Button>
-          }
-        />
-        <DropdownMenuContent align="end" className="w-48">
-          <DropdownMenuLabel>Actions</DropdownMenuLabel>
-          <DropdownMenuSeparator />
-          <DropdownMenuItem onClick={() => setEditOpen(true)}>
-            <HugeiconsIcon icon={Edit02Icon} size={16} />
-            Edit
-          </DropdownMenuItem>
-          <DropdownMenuItem variant="destructive" onClick={() => setRemoveOpen(true)}>
-            <HugeiconsIcon icon={Delete02Icon} size={16} />
-            Remove
-          </DropdownMenuItem>
-        </DropdownMenuContent>
-      </DropdownMenu>
+      <RowActionsMenu
+        actions={[
+          { label: "Edit", icon: Edit02Icon, onClick: () => setEditOpen(true) },
+          {
+            label: "Remove",
+            icon: Delete02Icon,
+            destructive: true,
+            onClick: () => setRemoveOpen(true),
+          },
+        ]}
+      />
       <EditMemberDialog member={member} open={editOpen} onOpenChange={setEditOpen} />
       <RemoveMemberDialog
         membershipId={member._id}

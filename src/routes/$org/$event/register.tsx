@@ -1,8 +1,7 @@
 import { createFileRoute, notFound } from "@tanstack/react-router";
-import { useQuery } from "convex/react";
 import { RegistrationForm } from "@/components/forms/registration-form";
 import { RegistrationSkeleton } from "@/components/public/skeletons";
-import { api } from "@/convex/_generated/api";
+import { usePublicEvent } from "@/lib/use-public-event";
 
 export const Route = createFileRoute("/$org/$event/register")({
   component: Register,
@@ -10,16 +9,10 @@ export const Route = createFileRoute("/$org/$event/register")({
 
 function Register() {
   const { org, event } = Route.useParams();
-  const data = useQuery(api.events.getPublic, {
-    orgSlug: org,
-    eventSlug: event,
-  });
+  const data = usePublicEvent(org, event);
 
-  const isLoading = data === undefined;
-  const isNotFound = data === null;
-
-  if (isLoading) return <RegistrationSkeleton />;
-  if (isNotFound) throw notFound();
+  if (data === undefined) return <RegistrationSkeleton />;
+  if (data === null) throw notFound();
   if (!data.event.registrationOpen)
     return (
       <p className="flex min-h-svh items-center justify-center text-sm text-muted-foreground">

@@ -4,8 +4,7 @@ import { mutation, query } from "./_generated/server";
 import type { Doc, Id } from "./_generated/dataModel";
 import type { QueryCtx } from "./_generated/server";
 import { fieldType } from "./schema";
-import { requireMembership } from "./lib/auth";
-import { requireEventEditable } from "./lib/events";
+import { getEventWithMembership, requireEventEditable } from "./lib/events";
 import { LIST_LIMIT } from "./lib/limits";
 import { answerHasValue } from "./lib/participantAnswers";
 import { slugify } from "./lib/slug";
@@ -15,9 +14,8 @@ async function requireEventFields(
   eventId: Id<"events">,
   limit?: number,
 ): Promise<{ event: Doc<"events">; fields: Doc<"participantFields">[] } | null> {
-  const event = await ctx.db.get(eventId);
+  const event = await getEventWithMembership(ctx, eventId);
   if (!event) return null;
-  await requireMembership(ctx, event.orgId);
   const fieldsQuery = ctx.db
     .query("participantFields")
     .withIndex("by_event", (q) => q.eq("eventId", eventId));

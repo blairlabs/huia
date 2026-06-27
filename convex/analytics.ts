@@ -1,14 +1,14 @@
 import { v } from "convex/values";
 import { query } from "./_generated/server";
 import { requireMembership } from "./lib/auth";
+import { getEventWithMembership } from "./lib/events";
 import { LIST_LIMIT } from "./lib/limits";
 
 export const forEvent = query({
   args: { eventId: v.id("events") },
   handler: async (ctx, { eventId }) => {
-    const event = await ctx.db.get(eventId);
+    const event = await getEventWithMembership(ctx, eventId);
     if (!event) return null;
-    await requireMembership(ctx, event.orgId);
 
     const registrations = event.registeredCount;
     const checkedIn = event.checkedInCount;

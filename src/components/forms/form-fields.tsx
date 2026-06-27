@@ -23,6 +23,45 @@ function useFieldState<TValue extends FieldValue>() {
   return { field, isInvalid };
 }
 
+/**
+ * Shared wrapper for all field renderers: handles the Field container, label
+ * (with optional required marker), description and validation error. Pass the
+ * label inline (e.g. checkbox) via `inlineLabel` to override default placement.
+ */
+function FieldShell({
+  label,
+  description,
+  required,
+  htmlFor,
+  isInvalid,
+  errors,
+  inlineLabel,
+  children,
+}: BaseFieldProps & {
+  htmlFor: string;
+  isInvalid: boolean;
+  errors: unknown[];
+  /** Replaces the default label node, e.g. an inline checkbox + label row. */
+  inlineLabel?: React.ReactNode;
+  children: React.ReactNode;
+}) {
+  const labelNode = (
+    <FieldLabel htmlFor={htmlFor}>
+      {label}
+      {required ? " *" : ""}
+    </FieldLabel>
+  );
+
+  return (
+    <Field data-invalid={isInvalid}>
+      {inlineLabel ?? labelNode}
+      {children}
+      {description ? <FieldDescription>{description}</FieldDescription> : null}
+      {isInvalid ? <FieldError errors={errors} /> : null}
+    </Field>
+  );
+}
+
 type TextFieldProps = BaseFieldProps &
   Omit<
     React.ComponentProps<typeof Input>,
@@ -34,11 +73,14 @@ function TextField({ label, description, required, id, ...props }: TextFieldProp
   const fieldId = id ?? field.name;
 
   return (
-    <Field data-invalid={isInvalid}>
-      <FieldLabel htmlFor={fieldId}>
-        {label}
-        {required ? " *" : ""}
-      </FieldLabel>
+    <FieldShell
+      label={label}
+      description={description}
+      required={required}
+      htmlFor={fieldId}
+      isInvalid={isInvalid}
+      errors={field.state.meta.errors}
+    >
       <Input
         id={fieldId}
         name={field.name}
@@ -48,9 +90,7 @@ function TextField({ label, description, required, id, ...props }: TextFieldProp
         aria-invalid={isInvalid}
         {...props}
       />
-      {description ? <FieldDescription>{description}</FieldDescription> : null}
-      {isInvalid ? <FieldError errors={field.state.meta.errors} /> : null}
-    </Field>
+    </FieldShell>
   );
 }
 
@@ -65,11 +105,14 @@ function TextareaField({ label, description, required, id, ...props }: TextareaF
   const fieldId = id ?? field.name;
 
   return (
-    <Field data-invalid={isInvalid}>
-      <FieldLabel htmlFor={fieldId}>
-        {label}
-        {required ? " *" : ""}
-      </FieldLabel>
+    <FieldShell
+      label={label}
+      description={description}
+      required={required}
+      htmlFor={fieldId}
+      isInvalid={isInvalid}
+      errors={field.state.meta.errors}
+    >
       <Textarea
         id={fieldId}
         name={field.name}
@@ -79,9 +122,7 @@ function TextareaField({ label, description, required, id, ...props }: TextareaF
         aria-invalid={isInvalid}
         {...props}
       />
-      {description ? <FieldDescription>{description}</FieldDescription> : null}
-      {isInvalid ? <FieldError errors={field.state.meta.errors} /> : null}
-    </Field>
+    </FieldShell>
   );
 }
 
@@ -107,11 +148,14 @@ function NativeSelectField({
   const fieldId = id ?? field.name;
 
   return (
-    <Field data-invalid={isInvalid}>
-      <FieldLabel htmlFor={fieldId}>
-        {label}
-        {required ? " *" : ""}
-      </FieldLabel>
+    <FieldShell
+      label={label}
+      description={description}
+      required={required}
+      htmlFor={fieldId}
+      isInvalid={isInvalid}
+      errors={field.state.meta.errors}
+    >
       <NativeSelect
         id={fieldId}
         name={field.name}
@@ -130,9 +174,7 @@ function NativeSelectField({
           </NativeSelectOption>
         ))}
       </NativeSelect>
-      {description ? <FieldDescription>{description}</FieldDescription> : null}
-      {isInvalid ? <FieldError errors={field.state.meta.errors} /> : null}
-    </Field>
+    </FieldShell>
   );
 }
 
@@ -147,25 +189,33 @@ function CheckboxField({ label, description, required, id, ...props }: CheckboxF
   const fieldId = id ?? field.name;
 
   return (
-    <Field data-invalid={isInvalid}>
-      <div className="flex items-center gap-2">
-        <Checkbox
-          id={fieldId}
-          name={field.name}
-          checked={Boolean(field.state.value)}
-          onBlur={field.handleBlur}
-          onCheckedChange={(checked) => field.handleChange(Boolean(checked))}
-          aria-invalid={isInvalid}
-          {...props}
-        />
-        <FieldLabel htmlFor={fieldId} className="font-normal">
-          {label}
-          {required ? " *" : ""}
-        </FieldLabel>
-      </div>
-      {description ? <FieldDescription>{description}</FieldDescription> : null}
-      {isInvalid ? <FieldError errors={field.state.meta.errors} /> : null}
-    </Field>
+    <FieldShell
+      label={label}
+      description={description}
+      required={required}
+      htmlFor={fieldId}
+      isInvalid={isInvalid}
+      errors={field.state.meta.errors}
+      inlineLabel={
+        <div className="flex items-center gap-2">
+          <Checkbox
+            id={fieldId}
+            name={field.name}
+            checked={Boolean(field.state.value)}
+            onBlur={field.handleBlur}
+            onCheckedChange={(checked) => field.handleChange(Boolean(checked))}
+            aria-invalid={isInvalid}
+            {...props}
+          />
+          <FieldLabel htmlFor={fieldId} className="font-normal">
+            {label}
+            {required ? " *" : ""}
+          </FieldLabel>
+        </div>
+      }
+    >
+      {null}
+    </FieldShell>
   );
 }
 

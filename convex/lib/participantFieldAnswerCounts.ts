@@ -1,7 +1,7 @@
-import type { Id } from "../_generated/dataModel";
-import type { MutationCtx } from "../_generated/server";
-import { answerHasValue } from "./participantAnswers";
-import type { FieldValues } from "./registrations";
+import type { Id } from "@/convex/_generated/dataModel";
+import type { MutationCtx } from "@/convex/_generated/server";
+import { answerHasValue } from "@/convex/lib/participantAnswers";
+import type { FieldValues } from "@/convex/lib/registrations";
 
 async function applyFieldAnswerCountDeltas(
   ctx: MutationCtx,
@@ -45,11 +45,20 @@ export async function decrementFieldAnswerCountsFromValues(
   await applyFieldAnswerCountDeltas(ctx, answerCountDeltasFromValues(fieldValues, -1));
 }
 
+// fallow-ignore-next-line complexity
 export async function syncFieldAnswerCountsOnUpdate(
   ctx: MutationCtx,
   before: FieldValues,
   after: FieldValues,
 ) {
-  await decrementFieldAnswerCountsFromValues(ctx, before);
-  await incrementFieldAnswerCountsFromValues(ctx, after);
+  const deltas = new Map<Id<"participantFields">, number>();
+  for (const fieldId of new Set([...Object.keys(before), ...Object.keys(after)])) {
+    const delta =
+      Number(answerHasValue(after[fieldId]?.value)) -
+      Number(answerHasValue(before[fieldId]?.value));
+    if (delta !== 0) {
+      deltas.set(fieldId as Id<"participantFields">, delta);
+    }
+  }
+  await applyFieldAnswerCountDeltas(ctx, deltas);
 }

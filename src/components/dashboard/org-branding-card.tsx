@@ -57,6 +57,7 @@ export function OrgBrandingCard({ org, isOwner }: { org: Org; isOwner: boolean }
         <CardTitle>Branding</CardTitle>
       </CardHeader>
       <form
+        className="contents"
         onSubmit={(e) => {
           e.preventDefault();
           void form.handleSubmit();

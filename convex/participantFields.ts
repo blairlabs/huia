@@ -105,6 +105,11 @@ export const update = mutation({
         throw new ConvexError("Cannot change field type after answers exist");
       }
     }
+    if (rest.options !== undefined && field.type === "select") {
+      if (fieldHasStoredAnswers(field)) {
+        throw new ConvexError("Cannot change field options after answers exist");
+      }
+    }
     await ctx.db.patch(fieldId, { ...rest, updatedAt: Date.now() });
   },
 });

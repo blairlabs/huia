@@ -1,3 +1,4 @@
+import { useEffect } from "react";
 import { EditorContent, useEditor } from "@tiptap/react";
 import { StarterKit } from "@tiptap/starter-kit";
 import { HugeiconsIcon } from "@hugeicons/react";
@@ -25,6 +26,14 @@ export function RichTextEditor({
     onUpdate: ({ editor: e }) => onChange(e.getJSON()),
     immediatelyRender: false,
   });
+
+  useEffect(() => {
+    if (!editor) return;
+    const currentContent = editor.getJSON();
+    if (JSON.stringify(currentContent) !== JSON.stringify(value ?? "")) {
+      editor.commands.setContent(value ?? "");
+    }
+  }, [editor, value]);
 
   if (!editor) return null;
 

@@ -94,7 +94,7 @@ function discountCodeSchema(ticketPriceCents: number) {
     .superRefine((form, ctx) => {
       if (form.maxUses.trim()) {
         const maxUses = Number(form.maxUses);
-        if (!Number.isFinite(maxUses) || maxUses < 1) {
+        if (!Number.isFinite(maxUses) || !Number.isInteger(maxUses) || maxUses < 1) {
           ctx.addIssue({
             code: "custom",
             message: "Max uses must be at least 1",

@@ -34,6 +34,7 @@ export function OrgBrandingCard({ org, isOwner }: { org: Org; isOwner: boolean }
       const parsed = brandingSchema.parse(value);
       try {
         await update({ orgId: org._id, name: parsed.name, accentColor: parsed.accent });
+        form.reset({ name: parsed.name, accent: parsed.accent });
         toast.success("Settings saved");
       } catch (err) {
         toastError(err, "Could not save organisation settings");
@@ -96,6 +97,7 @@ export function OrgBrandingCard({ org, isOwner }: { org: Org; isOwner: boolean }
                         onChange={(e) => field.handleChange(e.target.value)}
                         disabled={!isOwner}
                         className="w-32"
+                        aria-label="Accent colour hex code"
                       />
                     </Row>
                   </Stack>

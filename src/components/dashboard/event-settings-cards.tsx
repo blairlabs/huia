@@ -1,0 +1,276 @@
+import { Link } from "@tanstack/react-router";
+import { useMutation } from "convex/react";
+import { toast } from "sonner";
+import type { JSONContent } from "@tiptap/react";
+import { z, type RefinementCtx } from "zod";
+import { api } from "@/convex/_generated/api";
+import { useAppForm } from "@/components/forms/form";
+import { Card, CardContent, CardFooter, CardHeader, CardTitle } from "@/components/ui/card";
+import { Stack } from "@/components/layout";
+import { Text } from "@/components/text";
+import { RichTextEditor } from "@/components/rich-text-editor";
+import { eventDateFromInput, eventDateToInput, priceFromInput, priceToInput } from "@/lib/format";
+import { toastError } from "@/lib/toast";
+import type { useEvent } from "@/lib/use-event";
+
+type EventDoc = NonNullable<ReturnType<typeof useEvent>["event"]>;
+
+const generalSchema = z.object({
+  name: z.string().trim().min(1, "Name is required"),
+  slug: z.string().trim().min(1, "URL slug is required"),
+  location: z.string(),
+  contactEmail: z.string(),
+  startDate: z.string(),
+  endDate: z.string(),
+  description: z.custom<JSONContent | undefined>(),
+});
+
+function parseTicketPrice(input: string): number | null {
+  const trimmedPrice = input.trim();
+  const parsedPrice = Number(trimmedPrice);
+  if (!trimmedPrice || !Number.isFinite(parsedPrice) || parsedPrice <= 0) return null;
+  return parsedPrice;
+}
+
+function validateTicketPricing(
+  value: { isPaid: boolean; ticketPrice: string },
+  ctx: RefinementCtx,
+) {
+  if (!value.isPaid) return;
+
+  const parsedPrice = parseTicketPrice(value.ticketPrice);
+  if (parsedPrice === null) {
+    ctx.addIssue({
+      code: "custom",
+      message: "Enter a valid ticket price, or turn paid tickets off.",
+      path: ["ticketPrice"],
+    });
+    return;
+  }
+
+  if (parsedPrice < 0.5) {
+    ctx.addIssue({
+      code: "custom",
+      message: "Ticket price must be at least $0.50, or free.",
+      path: ["ticketPrice"],
+    });
+  }
+}
+
+const pricingSchema = z
+  .object({
+    isPaid: z.boolean(),
+    ticketPrice: z.string(),
+  })
+  .superRefine(validateTicketPricing);
+
+function generalDraft(event: EventDoc) {
+  return {
+    name: event.name,
+    slug: event.slug,
+    location: event.location ?? "",
+    contactEmail: event.contactEmail ?? "",
+    startDate: eventDateToInput(event.startDate),
+    endDate: eventDateToInput(event.endDate),
+    description: event.description as JSONContent | undefined,
+  };
+}
+
+function pricingDraft(event: EventDoc) {
+  return {
+    isPaid: event.ticketPriceCents > 0,
+    ticketPrice: priceToInput(event.ticketPriceCents),
+  };
+}
+
+export function EventDetailsSettingsCard({ event }: { event: EventDoc }) {
+  const update = useMutation(api.events.update);
+
+  const form = useAppForm({
+    defaultValues: generalDraft(event),
+    validators: { onSubmit: generalSchema },
+    onSubmit: async ({ value }) => {
+      const parsed = generalSchema.parse(value);
+      try {
+        await update({
+          eventId: event._id,
+          name: parsed.name,
+          slug: parsed.slug,
+          location: parsed.location.trim() || undefined,
+          contactEmail: parsed.contactEmail.trim() || undefined,
+          startDate: eventDateFromInput(parsed.startDate),
+          endDate: eventDateFromInput(parsed.endDate),
+          description: parsed.description,
+        });
+        toast.success("General settings saved");
+      } catch (err) {
+        toastError(err, "Could not save event settings");
+      }
+    },
+  });
+
+  return (
+    <Card>
+      <CardHeader>
+        <CardTitle>Details</CardTitle>
+      </CardHeader>
+      <form
+        className="contents"
+        onSubmit={(e) => {
+          e.preventDefault();
+          void form.handleSubmit();
+        }}
+      >
+        <form.AppForm>
+          <CardContent>
+            <Stack gap={4}>
+              <form.AppField name="name">
+                {(field) => <field.TextField id="name" label="Name" required />}
+              </form.AppField>
+              <form.AppField name="slug">
+                {(field) => <field.TextField id="slug" label="URL slug" required />}
+              </form.AppField>
+              <div className="grid gap-4 sm:grid-cols-2">
+                <form.AppField name="startDate">
+                  {(field) => <field.TextField id="start" label="Start" type="date" required />}
+                </form.AppField>
+                <form.AppField name="endDate">
+                  {(field) => <field.TextField id="end" label="End" type="date" required />}
+                </form.AppField>
+              </div>
+              <form.AppField name="location">
+                {(field) => <field.TextField id="location" label="Location" />}
+              </form.AppField>
+              <form.AppField name="contactEmail">
+                {(field) => <field.TextField id="contact" label="Contact email" type="email" />}
+              </form.AppField>
+
+              <form.AppField name="description">
+                {(field) => (
+                  <Stack gap={2}>
+                    <CardTitle>Public content</CardTitle>
+                    <RichTextEditor value={field.state.value} onChange={field.handleChange} />
+                  </Stack>
+                )}
+              </form.AppField>
+            </Stack>
+          </CardContent>
+          <CardFooter>
+            <form.SubmitButton pendingLabel="Saving…">Save changes</form.SubmitButton>
+          </CardFooter>
+        </form.AppForm>
+      </form>
+    </Card>
+  );
+}
+
+export function EventPricingSettingsCard({
+  event,
+  orgSlug,
+  paymentsReady,
+  connectStatusLoaded,
+}: {
+  event: EventDoc;
+  orgSlug: string;
+  paymentsReady: boolean;
+  connectStatusLoaded: boolean;
+}) {
+  const update = useMutation(api.events.update);
+
+  const form = useAppForm({
+    defaultValues: pricingDraft(event),
+    validators: { onSubmit: pricingSchema },
+    onSubmit: async ({ value }) => {
+      const parsed = pricingSchema.parse(value);
+      try {
+        await update({
+          eventId: event._id,
+          ticketPriceCents: parsed.isPaid ? priceFromInput(parsed.ticketPrice) : 0,
+        });
+        toast.success("Pricing saved");
+      } catch (err) {
+        toastError(err, "Could not save pricing");
+      }
+    },
+  });
+
+  const ticketPriceCents = form.state.values.isPaid
+    ? priceFromInput(form.state.values.ticketPrice)
+    : 0;
+  const showPaymentWarning = ticketPriceCents > 0 && connectStatusLoaded && !paymentsReady;
+
+  return (
+    <Card>
+      <CardHeader>
+        <CardTitle>Ticket pricing</CardTitle>
+      </CardHeader>
+      <form
+        className="contents"
+        onSubmit={(e) => {
+          e.preventDefault();
+          void form.handleSubmit();
+        }}
+      >
+        <form.AppForm>
+          <CardContent>
+            <Stack gap={4}>
+              <form.AppField name="isPaid">
+                {(field) => (
+                  <field.SwitchField
+                    id="paid-event"
+                    label="Paid event"
+                    description="Charge attendees for registration."
+                    inline
+                  />
+                )}
+              </form.AppField>
+
+              <form.Subscribe selector={(state) => state.values.isPaid}>
+                {(isPaid) =>
+                  isPaid ? (
+                    <form.AppField name="ticketPrice">
+                      {(field) => (
+                        <Stack gap={2}>
+                          <field.TextField
+                            id="ticket-price"
+                            label="Price (NZD)"
+                            type="number"
+                            min={0.5}
+                            step={0.01}
+                            inputMode="decimal"
+                            placeholder="25.00"
+                            required
+                          />
+                          <Text variant="muted">Paid tickets must be at least $0.50.</Text>
+                        </Stack>
+                      )}
+                    </form.AppField>
+                  ) : (
+                    <Text variant="muted">Registration will be free for attendees.</Text>
+                  )
+                }
+              </form.Subscribe>
+
+              {showPaymentWarning ? (
+                <Text variant="muted" className="text-amber-800">
+                  This event has a ticket price, but payments are not enabled yet.{" "}
+                  <Link
+                    to="/dashboard/$org/settings"
+                    params={{ org: orgSlug }}
+                    className="underline underline-offset-4"
+                  >
+                    Connect Stripe in organisation settings
+                  </Link>{" "}
+                  before opening registration, or paid checkout will be blocked.
+                </Text>
+              ) : null}
+            </Stack>
+          </CardContent>
+          <CardFooter>
+            <form.SubmitButton pendingLabel="Saving…">Save changes</form.SubmitButton>
+          </CardFooter>
+        </form.AppForm>
+      </form>
+    </Card>
+  );
+}

@@ -5,6 +5,7 @@ import type { JSONContent } from "@tiptap/react";
 import { z, type RefinementCtx } from "zod";
 import { api } from "@/convex/_generated/api";
 import { useAppForm } from "@/components/forms/form";
+import { useSyncedForm } from "@/hooks/use-synced-form";
 import { Card, CardContent, CardFooter, CardHeader, CardTitle } from "@/components/ui/card";
 import { Stack } from "@/components/layout";
 import { Text } from "@/components/text";
@@ -107,12 +108,17 @@ export function EventDetailsSettingsCard({ event }: { event: EventDoc }) {
           endDate: eventDateFromInput(parsed.endDate),
           description: parsed.description,
         });
+        // Clear the dirty state so the normalised server values (slugified URL,
+        // trimmed text) can sync back into the inputs once the query updates.
+        form.reset(form.state.values);
         toast.success("General settings saved");
       } catch (err) {
         toastError(err, "Could not save event settings");
       }
     },
   });
+
+  useSyncedForm(form, event.updatedAt, event._id, () => generalDraft(event));
 
   return (
     <Card>
@@ -187,17 +193,20 @@ export function EventPricingSettingsCard({
     validators: { onSubmit: pricingSchema },
     onSubmit: async ({ value }) => {
       const parsed = pricingSchema.parse(value);
+      const ticketPriceCents = parsed.isPaid ? (parseTicketPriceCents(parsed.ticketPrice) ?? 0) : 0;
       try {
-        await update({
-          eventId: event._id,
-          ticketPriceCents: parsed.isPaid ? (parseTicketPriceCents(parsed.ticketPrice) ?? 0) : 0,
-        });
+        await update({ eventId: event._id, ticketPriceCents });
+        // Reset to the canonical, normalised values so the input reflects what
+        // was saved (e.g. "20" becomes "20.00") instead of the raw entry.
+        form.reset({ isPaid: ticketPriceCents > 0, ticketPrice: priceToInput(ticketPriceCents) });
         toast.success("Pricing saved");
       } catch (err) {
         toastError(err, "Could not save pricing");
       }
     },
   });
+
+  useSyncedForm(form, event.updatedAt, event._id, () => pricingDraft(event));
 
   return (
     <Card>

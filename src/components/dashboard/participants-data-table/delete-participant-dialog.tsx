@@ -1,17 +1,6 @@
-import { useState } from "react";
 import { useMutation } from "convex/react";
 import { api } from "@/convex/_generated/api";
-import { toastError } from "@/lib/toast";
-import {
-  AlertDialog,
-  AlertDialogCancel,
-  AlertDialogContent,
-  AlertDialogDescription,
-  AlertDialogFooter,
-  AlertDialogHeader,
-  AlertDialogTitle,
-} from "@/components/ui/alert-dialog";
-import { Button } from "@/components/ui/button";
+import { DeleteConfirmationDialog } from "@/components/dashboard/delete-confirmation-dialog";
 import type { Registration } from "./types";
 
 export function DeleteParticipantDialog({
@@ -24,37 +13,23 @@ export function DeleteParticipantDialog({
   onOpenChange: (open: boolean) => void;
 }) {
   const remove = useMutation(api.registrations.remove);
-  const [pending, setPending] = useState(false);
-
-  async function confirm() {
-    setPending(true);
-    try {
-      await remove({ registrationId: reg._id });
-      onOpenChange(false);
-    } catch (err) {
-      toastError(err, "Could not delete registration");
-    } finally {
-      setPending(false);
-    }
-  }
 
   return (
-    <AlertDialog open={open} onOpenChange={onOpenChange}>
-      <AlertDialogContent>
-        <AlertDialogHeader>
-          <AlertDialogTitle>Delete registration?</AlertDialogTitle>
-          <AlertDialogDescription>
-            This will permanently delete {reg.attendeeName}&apos;s registration and ticket. This
-            cannot be undone.
-          </AlertDialogDescription>
-        </AlertDialogHeader>
-        <AlertDialogFooter>
-          <AlertDialogCancel disabled={pending}>Cancel</AlertDialogCancel>
-          <Button variant="destructive" onClick={confirm} disabled={pending}>
-            {pending ? "Deleting…" : "Delete registration"}
-          </Button>
-        </AlertDialogFooter>
-      </AlertDialogContent>
-    </AlertDialog>
+    <DeleteConfirmationDialog
+      title="Delete registration?"
+      description={
+        <>
+          This will permanently delete {reg.attendeeName}&apos;s registration and ticket. This
+          cannot be undone.
+        </>
+      }
+      confirmLabel="Delete registration"
+      errorLabel="Could not delete registration"
+      open={open}
+      onOpenChange={onOpenChange}
+      onConfirm={async () => {
+        await remove({ registrationId: reg._id });
+      }}
+    />
   );
 }

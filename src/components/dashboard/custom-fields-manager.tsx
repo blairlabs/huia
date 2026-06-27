@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useState, type ReactNode } from "react";
 import { useMutation, useQuery } from "convex/react";
 import type { FunctionReturnType } from "convex/server";
 import { HugeiconsIcon } from "@hugeicons/react";
@@ -116,6 +116,33 @@ function FieldFormFields({
   );
 }
 
+type ParticipantField = FunctionReturnType<typeof api.participantFields.listForEvent>[number];
+
+/** A single field row: label, type/required/data badges, and trailing actions. */
+function FieldCard({
+  field,
+  showHasData,
+  actions,
+}: {
+  field: ParticipantField;
+  showHasData?: boolean;
+  actions: ReactNode;
+}) {
+  return (
+    <Card className="py-0">
+      <CardContent className="flex items-center justify-between py-3">
+        <Row gap={2}>
+          <span className="text-sm font-medium">{field.label}</span>
+          <Badge variant="outline">{field.type}</Badge>
+          {field.required ? <Badge variant="secondary">required</Badge> : null}
+          {showHasData && field.hasAnswers ? <Badge variant="secondary">has data</Badge> : null}
+        </Row>
+        {actions}
+      </CardContent>
+    </Card>
+  );
+}
+
 export function CustomFieldsManager({ eventId }: { eventId: Id<"events"> }) {
   const fields = useQuery(api.participantFields.listForEvent, { eventId });
   const [showArchived, setShowArchived] = useState(false);
@@ -138,13 +165,10 @@ export function CustomFieldsManager({ eventId }: { eventId: Id<"events"> }) {
       {hasActiveFields ? (
         <Stack gap={2}>
           {active.map((field) => (
-            <Card key={field._id} className="py-0">
-              <CardContent className="flex items-center justify-between py-3">
-                <Row gap={2}>
-                  <span className="text-sm font-medium">{field.label}</span>
-                  <Badge variant="outline">{field.type}</Badge>
-                  {field.required ? <Badge variant="secondary">required</Badge> : null}
-                </Row>
+            <FieldCard
+              key={field._id}
+              field={field}
+              actions={
                 <Row gap={1}>
                   <EditFieldDialog field={field} />
                   <DeleteCustomFieldDialog fieldId={field._id} fieldLabel={field.label}>
@@ -153,8 +177,8 @@ export function CustomFieldsManager({ eventId }: { eventId: Id<"events"> }) {
                     </Button>
                   </DeleteCustomFieldDialog>
                 </Row>
-              </CardContent>
-            </Card>
+              }
+            />
           ))}
         </Stack>
       ) : (
@@ -183,17 +207,12 @@ export function CustomFieldsManager({ eventId }: { eventId: Id<"events"> }) {
           </Row>
           {showArchived
             ? archived.map((field) => (
-                <Card key={field._id} className="py-0">
-                  <CardContent className="flex items-center justify-between py-3">
-                    <Row gap={2}>
-                      <span className="text-sm font-medium">{field.label}</span>
-                      <Badge variant="outline">{field.type}</Badge>
-                      {field.required ? <Badge variant="secondary">required</Badge> : null}
-                      {field.hasAnswers ? <Badge variant="secondary">has data</Badge> : null}
-                    </Row>
-                    <RestoreFieldButton fieldId={field._id} />
-                  </CardContent>
-                </Card>
+                <FieldCard
+                  key={field._id}
+                  field={field}
+                  showHasData
+                  actions={<RestoreFieldButton fieldId={field._id} />}
+                />
               ))
             : null}
         </Stack>
@@ -201,8 +220,6 @@ export function CustomFieldsManager({ eventId }: { eventId: Id<"events"> }) {
     </Stack>
   );
 }
-
-type ParticipantField = FunctionReturnType<typeof api.participantFields.listForEvent>[number];
 
 function EditFieldDialog({ field }: { field: ParticipantField }) {
   const update = useMutation(api.participantFields.update);

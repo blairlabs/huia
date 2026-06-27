@@ -20,25 +20,38 @@ export function ActionConfirmationDialog({
   confirmVariant = "default",
   errorLabel = "Action failed",
   onConfirm,
+  onConfirmed,
   children,
+  open: controlledOpen,
+  onOpenChange: controlledOnOpenChange,
 }: {
-  title: string;
+  title: React.ReactNode;
   description: React.ReactNode;
   confirmLabel: string;
   pendingLabel?: string;
   confirmVariant?: "default" | "destructive";
   errorLabel?: string;
   onConfirm: () => void | Promise<void>;
-  children: React.ReactElement;
+  /** Runs after a successful confirm and after the dialog closes. */
+  onConfirmed?: () => void;
+  /** Trigger element. Omit when driving the dialog with `open`/`onOpenChange`. */
+  children?: React.ReactElement;
+  open?: boolean;
+  onOpenChange?: (open: boolean) => void;
 }) {
-  const [open, setOpen] = useState(false);
+  const [uncontrolledOpen, setUncontrolledOpen] = useState(false);
   const [pending, setPending] = useState(false);
+
+  const isControlled = controlledOpen !== undefined;
+  const open = isControlled ? controlledOpen : uncontrolledOpen;
+  const setOpen = controlledOnOpenChange ?? setUncontrolledOpen;
 
   async function confirm() {
     setPending(true);
     try {
       await onConfirm();
       setOpen(false);
+      onConfirmed?.();
     } catch (err) {
       toastError(err, errorLabel);
     } finally {
@@ -48,7 +61,7 @@ export function ActionConfirmationDialog({
 
   return (
     <AlertDialog open={open} onOpenChange={setOpen}>
-      <AlertDialogTrigger render={children} />
+      {children ? <AlertDialogTrigger render={children} /> : null}
       <AlertDialogContent>
         <AlertDialogHeader>
           <AlertDialogTitle>{title}</AlertDialogTitle>

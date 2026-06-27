@@ -1,4 +1,4 @@
-import { useCallback, useMemo, useState, type FormEvent } from "react";
+import { useCallback, useMemo, useState } from "react";
 import { useMutation } from "convex/react";
 import { toast } from "sonner";
 import {
@@ -9,30 +9,10 @@ import {
   useReactTable,
 } from "@tanstack/react-table";
 import { HugeiconsIcon } from "@hugeicons/react";
-import {
-  Delete02Icon,
-  Edit02Icon,
-  MoreHorizontalIcon,
-  PlusSignIcon,
-} from "@hugeicons/core-free-icons";
+import { Delete02Icon, PlusSignIcon } from "@hugeicons/core-free-icons";
 import { api } from "@/convex/_generated/api";
 import type { Id } from "@/convex/_generated/dataModel";
 import { Button } from "@/components/ui/button";
-import {
-  Dialog,
-  DialogContent,
-  DialogFooter,
-  DialogHeader,
-  DialogTitle,
-} from "@/components/ui/dialog";
-import {
-  DropdownMenu,
-  DropdownMenuContent,
-  DropdownMenuItem,
-  DropdownMenuLabel,
-  DropdownMenuSeparator,
-  DropdownMenuTrigger,
-} from "@/components/ui/dropdown-menu";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { NativeSelect, NativeSelectOption } from "@/components/ui/native-select";
@@ -44,6 +24,8 @@ import { Text } from "@/components/text";
 import { BulkActionsBar } from "@/components/dashboard/data-table/bulk-actions-bar";
 import { selectionColumn } from "@/components/dashboard/data-table/selection-column";
 import { SortableHeader } from "@/components/dashboard/data-table/sortable-header";
+import { editDeleteActions, RowActionsMenu } from "@/components/dashboard/row-actions-menu";
+import { FormDialog } from "@/components/dashboard/form-dialog";
 import { chunk } from "@/lib/chunk";
 import { formatPrice, priceFromInput, priceToInput } from "@/lib/format";
 import { toastError } from "@/lib/toast";
@@ -69,16 +51,21 @@ function formatValue(code: DiscountCode): string {
   return `${formatPrice(code.value)} off`;
 }
 
+function valueToInput(code?: DiscountCode): string {
+  if (!code || code.type === "free") return "";
+  return code.type === "percent" ? String(code.value) : priceToInput(code.value);
+}
+
+function valueFromInput(type: DiscountCode["type"], input: string): number {
+  if (type === "free") return 0;
+  return type === "percent" ? Number(input) : priceFromInput(input);
+}
+
 function formStateForCode(code?: DiscountCode) {
   return {
     code: code?.code ?? "",
     type: code?.type ?? ("percent" as DiscountCode["type"]),
-    value:
-      code && code.type !== "free"
-        ? code.type === "percent"
-          ? String(code.value)
-          : priceToInput(code.value)
-        : "",
+    value: valueToInput(code),
     maxUses: code?.maxUses ? String(code.maxUses) : "",
     active: code?.active ?? true,
   };
@@ -134,138 +121,112 @@ function DiscountCodeDialog({
 }) {
   const create = useMutation(api.discountCodes.create);
   const update = useMutation(api.discountCodes.update);
-  const [pending, setPending] = useState(false);
   const [form, setForm] = useState(() => formStateForCode(code));
-
-  function reset() {
-    setForm(formStateForCode(code));
-  }
-
-  async function submit(event: FormEvent<HTMLFormElement>) {
-    event.preventDefault();
-    setPending(true);
-    try {
-      const type = form.type as DiscountCode["type"];
-      const value =
-        type === "free" ? 0 : type === "percent" ? Number(form.value) : priceFromInput(form.value);
-      const maxUses = form.maxUses.trim() ? Number(form.maxUses) : undefined;
-
-      if (code) {
-        await update({
-          discountCodeId: code._id,
-          code: form.code,
-          type,
-          value,
-          maxUses: maxUses ?? null,
-          active: form.active,
-        });
-      } else {
-        await create({
-          eventId,
-          code: form.code,
-          type,
-          value,
-          maxUses,
-          active: form.active,
-        });
-      }
-      onOpenChange(false);
-      toast.success(code ? "Discount updated" : "Discount created");
-    } catch (err) {
-      toastError(err, "Could not save discount");
-    } finally {
-      setPending(false);
-    }
-  }
 
   const showValue = form.type !== "free";
 
   return (
-    <Dialog
+    <FormDialog
       open={open}
-      onOpenChange={(next) => {
-        onOpenChange(next);
-        if (next) reset();
+      onOpenChange={onOpenChange}
+      title={code ? "Edit discount code" : "New discount code"}
+      contentClassName="sm:max-w-md"
+      submitLabel={code ? "Save changes" : "Create code"}
+      errorLabel="Could not save discount"
+      onReset={() => setForm(formStateForCode(code))}
+      onSubmit={async () => {
+        const type = form.type as DiscountCode["type"];
+        const value = valueFromInput(type, form.value);
+        const maxUses = form.maxUses.trim() ? Number(form.maxUses) : undefined;
+
+        if (code) {
+          await update({
+            discountCodeId: code._id,
+            code: form.code,
+            type,
+            value,
+            maxUses: maxUses ?? null,
+            active: form.active,
+          });
+        } else {
+          await create({
+            eventId,
+            code: form.code,
+            type,
+            value,
+            maxUses,
+            active: form.active,
+          });
+        }
+        toast.success(code ? "Discount updated" : "Discount created");
       }}
     >
-      <DialogContent className="sm:max-w-md">
-        <DialogHeader>
-          <DialogTitle>{code ? "Edit discount code" : "New discount code"}</DialogTitle>
-        </DialogHeader>
-        <form onSubmit={submit} className="grid gap-4">
-          <Stack gap={2}>
-            <Label htmlFor="discount-code">Code</Label>
-            <Input
-              id="discount-code"
-              value={form.code}
-              onChange={(e) => setForm((f) => ({ ...f, code: e.target.value.toUpperCase() }))}
-              required
-              autoFocus
-            />
-          </Stack>
-          <Stack gap={2}>
-            <Label htmlFor="discount-type">Type</Label>
-            <NativeSelect
-              id="discount-type"
-              value={form.type}
-              onChange={(e) =>
-                setForm((f) => ({
-                  ...f,
-                  type: e.target.value as DiscountCode["type"],
-                }))
-              }
-            >
-              <NativeSelectOption value="percent">Percent off</NativeSelectOption>
-              <NativeSelectOption value="amount">Amount off</NativeSelectOption>
-              <NativeSelectOption value="free">Free ticket</NativeSelectOption>
-            </NativeSelect>
-          </Stack>
-          {showValue ? (
-            <Stack gap={2}>
-              <Label htmlFor="discount-value">
-                {form.type === "percent"
-                  ? "Percent (1–100)"
-                  : `Amount off (max ${formatPrice(ticketPriceCents)})`}
-              </Label>
-              <Input
-                id="discount-value"
-                type="number"
-                min={form.type === "percent" ? 1 : 0.01}
-                max={form.type === "percent" ? 100 : ticketPriceCents / 100}
-                step={form.type === "percent" ? 1 : 0.01}
-                value={form.value}
-                onChange={(e) => setForm((f) => ({ ...f, value: e.target.value }))}
-                required
-              />
-            </Stack>
-          ) : null}
-          <Stack gap={2}>
-            <Label htmlFor="discount-max-uses">Max uses (optional)</Label>
-            <Input
-              id="discount-max-uses"
-              type="number"
-              min={1}
-              value={form.maxUses}
-              onChange={(e) => setForm((f) => ({ ...f, maxUses: e.target.value }))}
-              placeholder="Unlimited"
-            />
-          </Stack>
-          <Row className="justify-between">
-            <Label htmlFor="discount-active">Active</Label>
-            <Switch
-              id="discount-active"
-              checked={form.active}
-              onCheckedChange={(active) => setForm((f) => ({ ...f, active }))}
-            />
-          </Row>
-          <DialogFooter>
-            <Button type="submit" disabled={pending}>
-              {pending ? "Saving…" : code ? "Save changes" : "Create code"}
-            </Button>
-          </DialogFooter>
-        </form>
-      </DialogContent>
-    </Dialog>
+      <Stack gap={2}>
+        <Label htmlFor="discount-code">Code</Label>
+        <Input
+          id="discount-code"
+          value={form.code}
+          onChange={(e) => setForm((f) => ({ ...f, code: e.target.value.toUpperCase() }))}
+          required
+          autoFocus
+        />
+      </Stack>
+      <Stack gap={2}>
+        <Label htmlFor="discount-type">Type</Label>
+        <NativeSelect
+          id="discount-type"
+          value={form.type}
+          onChange={(e) =>
+            setForm((f) => ({
+              ...f,
+              type: e.target.value as DiscountCode["type"],
+            }))
+          }
+        >
+          <NativeSelectOption value="percent">Percent off</NativeSelectOption>
+          <NativeSelectOption value="amount">Amount off</NativeSelectOption>
+          <NativeSelectOption value="free">Free ticket</NativeSelectOption>
+        </NativeSelect>
+      </Stack>
+      {showValue ? (
+        <Stack gap={2}>
+          <Label htmlFor="discount-value">
+            {form.type === "percent"
+              ? "Percent (1–100)"
+              : `Amount off (max ${formatPrice(ticketPriceCents)})`}
+          </Label>
+          <Input
+            id="discount-value"
+            type="number"
+            min={form.type === "percent" ? 1 : 0.01}
+            max={form.type === "percent" ? 100 : ticketPriceCents / 100}
+            step={form.type === "percent" ? 1 : 0.01}
+            value={form.value}
+            onChange={(e) => setForm((f) => ({ ...f, value: e.target.value }))}
+            required
+          />
+        </Stack>
+      ) : null}
+      <Stack gap={2}>
+        <Label htmlFor="discount-max-uses">Max uses (optional)</Label>
+        <Input
+          id="discount-max-uses"
+          type="number"
+          min={1}
+          value={form.maxUses}
+          onChange={(e) => setForm((f) => ({ ...f, maxUses: e.target.value }))}
+          placeholder="Unlimited"
+        />
+      </Stack>
+      <Row className="justify-between">
+        <Label htmlFor="discount-active">Active</Label>
+        <Switch
+          id="discount-active"
+          checked={form.active}
+          onCheckedChange={(active) => setForm((f) => ({ ...f, active }))}
+        />
+      </Row>
+    </FormDialog>
   );
 }
 
@@ -283,27 +244,12 @@ function ActionsCell({
 
   return (
     <div className="flex justify-end">
-      <DropdownMenu>
-        <DropdownMenuTrigger
-          render={
-            <Button variant="ghost" size="icon-sm" title="Actions">
-              <HugeiconsIcon icon={MoreHorizontalIcon} size={16} />
-            </Button>
-          }
-        />
-        <DropdownMenuContent align="end" className="w-48">
-          <DropdownMenuLabel>Actions</DropdownMenuLabel>
-          <DropdownMenuSeparator />
-          <DropdownMenuItem onClick={() => setEditOpen(true)}>
-            <HugeiconsIcon icon={Edit02Icon} size={16} />
-            Edit
-          </DropdownMenuItem>
-          <DropdownMenuItem variant="destructive" onClick={() => setDeleteOpen(true)}>
-            <HugeiconsIcon icon={Delete02Icon} size={16} />
-            Delete
-          </DropdownMenuItem>
-        </DropdownMenuContent>
-      </DropdownMenu>
+      <RowActionsMenu
+        actions={editDeleteActions(
+          () => setEditOpen(true),
+          () => setDeleteOpen(true),
+        )}
+      />
       <DiscountCodeDialog
         eventId={eventId}
         ticketPriceCents={ticketPriceCents}

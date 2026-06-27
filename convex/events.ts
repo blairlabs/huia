@@ -5,7 +5,7 @@ import { internalMutation, mutation, query } from "./_generated/server";
 import type { Id } from "./_generated/dataModel";
 import type { MutationCtx, QueryCtx } from "./_generated/server";
 import { requireMembership, requireOwner } from "./lib/auth";
-import { requireEventEditable } from "./lib/events";
+import { getEventWithMembership, requireEventEditable } from "./lib/events";
 import { LIST_LIMIT, MIN_CHARGE_CENTS } from "./lib/limits";
 import { uniqueSlug } from "./lib/slug";
 import { toPublicOrg } from "./organizations";
@@ -43,10 +43,7 @@ export const listForOrg = query({
 export const getById = query({
   args: { eventId: v.id("events") },
   handler: async (ctx, { eventId }) => {
-    const event = await ctx.db.get(eventId);
-    if (!event) return null;
-    await requireMembership(ctx, event.orgId);
-    return event;
+    return getEventWithMembership(ctx, eventId);
   },
 });
 

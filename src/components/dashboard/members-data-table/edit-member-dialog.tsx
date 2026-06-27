@@ -3,7 +3,7 @@ import { z } from "zod";
 import { api } from "@/convex/_generated/api";
 import { useAppFormContext } from "@/components/forms/form";
 import { FormDialog } from "@/components/dashboard/form-dialog";
-import type { Member } from "./types";
+import type { Member } from "@/components/dashboard/members-data-table/types";
 
 const editMemberSchema = z.object({
   role: z.enum(["owner", "member"]),

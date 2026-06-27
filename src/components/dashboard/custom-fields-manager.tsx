@@ -89,11 +89,13 @@ function CustomFieldFormFields({
   typeDisabled,
   typeDisabledHint,
   labelPlaceholder,
+  optionsDisabled,
 }: {
   idPrefix: string;
   typeDisabled?: boolean;
   typeDisabledHint?: string;
   labelPlaceholder?: string;
+  optionsDisabled?: boolean;
 }) {
   const form = useAppFormContext({ defaultValues: emptyFieldForm() });
 
@@ -136,6 +138,7 @@ function CustomFieldFormFields({
                   id={`${idPrefix}-options`}
                   label="Options (one per line)"
                   required
+                  disabled={optionsDisabled}
                 />
               )}
             </form.AppField>
@@ -325,7 +328,10 @@ function EditFieldDialog({ field }: { field: ParticipantField }) {
           label: parsed.label,
           type: field.hasAnswers ? undefined : parsed.type,
           required: parsed.required,
-          options: parseSelectOptions(parsed.type, parsed.optionsText),
+          options:
+            field.hasAnswers && field.type === "select"
+              ? undefined
+              : parseSelectOptions(parsed.type, parsed.optionsText),
         });
         setOpen(false);
       } catch (err) {
@@ -360,6 +366,7 @@ function EditFieldDialog({ field }: { field: ParticipantField }) {
         typeDisabledHint: field.hasAnswers
           ? "Type cannot be changed after answers exist."
           : undefined,
+        optionsDisabled: field.hasAnswers,
       }}
     />
   );

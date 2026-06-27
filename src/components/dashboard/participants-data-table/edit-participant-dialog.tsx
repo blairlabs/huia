@@ -33,7 +33,7 @@ function participantSchema(fields: ParticipantField[]) {
       answers: z.record(z.string(), answerValueSchema),
     })
     .superRefine((value, ctx) => {
-      validateParticipantAnswers(value.answers, fields, ctx);
+      validateParticipantAnswers(value.answers, fields, ctx, { validateSelectOptions: true });
     });
 }
 

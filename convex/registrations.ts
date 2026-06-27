@@ -156,6 +156,15 @@ export const update = mutation({
       if (!isArchived && field.required && isAnswerEmpty(raw, field.type)) {
         throw new ConvexError(`${field.label} is required`);
       }
+      if (
+        !isArchived &&
+        field.type === "select" &&
+        typeof raw === "string" &&
+        raw.trim() !== "" &&
+        !(field.options ?? []).includes(raw)
+      ) {
+        throw new ConvexError(`Select a valid ${field.label}`);
+      }
       fieldValues[field._id] = {
         labelSnapshot: field.label,
         typeSnapshot: field.type,

@@ -4,6 +4,7 @@ import type { Doc, Id } from "../_generated/dataModel";
 import type { MutationCtx } from "../_generated/server";
 import { isValidEmail } from "./email";
 import { isAnswerEmpty } from "./participantAnswers";
+import { incrementFieldAnswerCountsFromValues } from "./participantFieldAnswerCounts";
 import { randomToken } from "./tokens";
 
 type AnswerValue = string | boolean | null;
@@ -122,6 +123,8 @@ export async function confirmRegistration(
     registeredCount: args.event.registeredCount + 1,
     updatedAt: Date.now(),
   });
+
+  await incrementFieldAnswerCountsFromValues(ctx, args.fieldValues);
 
   await ctx.scheduler.runAfter(0, internal.emails.sendConfirmation, {
     accessToken,

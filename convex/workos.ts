@@ -64,7 +64,6 @@ async function provisionWorkosOrg(
     );
 
     if (!org) {
-      await deleteWorkosOrgAfterProvisionFailure(workos, workosOrg.id);
       throw new ConvexError("Failed to finalize organisation provision");
     }
 

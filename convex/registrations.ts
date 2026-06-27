@@ -12,7 +12,12 @@ import {
   confirmRegistration,
   validateAndBuildFieldValues,
   validateAttendee,
+  type FieldValues,
 } from "./lib/registrations";
+import {
+  decrementFieldAnswerCountsFromValues,
+  syncFieldAnswerCountsOnUpdate,
+} from "./lib/participantFieldAnswerCounts";
 
 const answerValue = v.union(v.string(), v.boolean(), v.null());
 
@@ -172,6 +177,8 @@ export const update = mutation({
       updatedAt: now,
     });
 
+    await syncFieldAnswerCountsOnUpdate(ctx, reg.fieldValues, fieldValues);
+
     await setTicketCheckedIn(ctx, ticket, event, args.checkedIn, membership._id);
   },
 });
@@ -190,12 +197,13 @@ async function requireOrganiserForRegistration(
 
 async function deleteRegistration(
   ctx: MutationCtx,
-  reg: { _id: Id<"registrations"> },
+  reg: { _id: Id<"registrations">; fieldValues: FieldValues },
 ): Promise<boolean> {
   const ticket = await ctx.db
     .query("tickets")
     .withIndex("by_registration", (q) => q.eq("registrationId", reg._id))
     .unique();
+  await decrementFieldAnswerCountsFromValues(ctx, reg.fieldValues);
   if (ticket) await ctx.db.delete(ticket._id);
   await ctx.db.delete(reg._id);
   return Boolean(ticket?.checkedInAt);

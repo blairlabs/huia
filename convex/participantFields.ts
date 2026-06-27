@@ -6,7 +6,6 @@ import type { QueryCtx } from "./_generated/server";
 import { fieldType } from "./schema";
 import { getEventWithMembership, requireEventEditable } from "@/convex/lib/events";
 import { LIST_LIMIT } from "./lib/limits";
-import { answerHasValue } from "./lib/participantAnswers";
 import { slugify } from "./lib/slug";
 
 async function requireEventFields(
@@ -27,46 +26,8 @@ function sortFields(fields: Doc<"participantFields">[]) {
   return fields.sort((a, b) => a.order - b.order);
 }
 
-function collectFieldIdsWithAnswersFromRegistration(
-  registration: Doc<"registrations">,
-  fieldsWithAnswers: Set<Id<"participantFields">>,
-) {
-  for (const [fieldId, answer] of Object.entries(registration.fieldValues)) {
-    if (answerHasValue(answer.value)) {
-      fieldsWithAnswers.add(fieldId as Id<"participantFields">);
-    }
-  }
-}
-
-async function loadFieldIdsWithAnswers(
-  ctx: QueryCtx,
-  eventId: Id<"events">,
-): Promise<Set<Id<"participantFields">>> {
-  const fieldsWithAnswers = new Set<Id<"participantFields">>();
-  for await (const registration of ctx.db
-    .query("registrations")
-    .withIndex("by_event", (q) => q.eq("eventId", eventId))) {
-    collectFieldIdsWithAnswersFromRegistration(registration, fieldsWithAnswers);
-  }
-  return fieldsWithAnswers;
-}
-
-// Data-integrity guard for field-type changes: a partial take() could miss
-// answers on a large event and wrongly permit a destructive change. Stream
-// every registration (bounded memory) and short-circuit on the first hit
-// rather than reading the whole table into an array via .collect().
-async function fieldHasAnswers(
-  ctx: QueryCtx,
-  eventId: Id<"events">,
-  fieldId: Id<"participantFields">,
-): Promise<boolean> {
-  for await (const registration of ctx.db
-    .query("registrations")
-    .withIndex("by_event", (q) => q.eq("eventId", eventId))) {
-    const answer = registration.fieldValues[fieldId];
-    if (answer && answerHasValue(answer.value)) return true;
-  }
-  return false;
+function fieldHasStoredAnswers(field: Doc<"participantFields">): boolean {
+  return field.answerCount > 0;
 }
 
 export const listForEvent = query({
@@ -74,10 +35,9 @@ export const listForEvent = query({
   handler: async (ctx, { eventId }) => {
     const result = await requireEventFields(ctx, eventId);
     if (!result) return [];
-    const fieldsWithAnswers = await loadFieldIdsWithAnswers(ctx, eventId);
     return sortFields(result.fields).map((field) => ({
       ...field,
-      hasAnswers: fieldsWithAnswers.has(field._id),
+      hasAnswers: fieldHasStoredAnswers(field),
     }));
   },
 });
@@ -88,12 +48,10 @@ export const listForParticipantTable = query({
     const result = await requireEventFields(ctx, eventId, LIST_LIMIT);
     if (!result) return [];
 
-    const fieldsWithAnswers = await loadFieldIdsWithAnswers(ctx, eventId);
-
     return sortFields(result.fields)
       .map((field) => ({
         ...field,
-        hasAnswers: fieldsWithAnswers.has(field._id),
+        hasAnswers: fieldHasStoredAnswers(field),
       }))
       .filter((field) => field.archivedAt === undefined || field.hasAnswers);
   },
@@ -122,6 +80,7 @@ export const create = mutation({
       required,
       options,
       order,
+      answerCount: 0,
       updatedAt: Date.now(),
     });
   },
@@ -142,7 +101,7 @@ export const update = mutation({
     await requireEventEditable(ctx, field.eventId);
 
     if (rest.type !== undefined && rest.type !== field.type) {
-      if (await fieldHasAnswers(ctx, field.eventId, fieldId)) {
+      if (fieldHasStoredAnswers(field)) {
         throw new ConvexError("Cannot change field type after answers exist");
       }
     }

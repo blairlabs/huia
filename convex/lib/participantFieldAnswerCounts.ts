@@ -1,0 +1,55 @@
+import type { Id } from "../_generated/dataModel";
+import type { MutationCtx } from "../_generated/server";
+import { answerHasValue } from "./participantAnswers";
+import type { FieldValues } from "./registrations";
+
+async function applyFieldAnswerCountDeltas(
+  ctx: MutationCtx,
+  deltas: Map<Id<"participantFields">, number>,
+) {
+  for (const [fieldId, delta] of deltas) {
+    if (delta === 0) continue;
+    const field = await ctx.db.get(fieldId);
+    if (!field) continue;
+    await ctx.db.patch(fieldId, {
+      answerCount: Math.max(0, field.answerCount + delta),
+      updatedAt: Date.now(),
+    });
+  }
+}
+
+function answerCountDeltasFromValues(
+  fieldValues: FieldValues,
+  sign: 1 | -1,
+): Map<Id<"participantFields">, number> {
+  const deltas = new Map<Id<"participantFields">, number>();
+  for (const [fieldId, answer] of Object.entries(fieldValues)) {
+    if (answerHasValue(answer.value)) {
+      deltas.set(fieldId as Id<"participantFields">, sign);
+    }
+  }
+  return deltas;
+}
+
+export async function incrementFieldAnswerCountsFromValues(
+  ctx: MutationCtx,
+  fieldValues: FieldValues,
+) {
+  await applyFieldAnswerCountDeltas(ctx, answerCountDeltasFromValues(fieldValues, 1));
+}
+
+export async function decrementFieldAnswerCountsFromValues(
+  ctx: MutationCtx,
+  fieldValues: FieldValues,
+) {
+  await applyFieldAnswerCountDeltas(ctx, answerCountDeltasFromValues(fieldValues, -1));
+}
+
+export async function syncFieldAnswerCountsOnUpdate(
+  ctx: MutationCtx,
+  before: FieldValues,
+  after: FieldValues,
+) {
+  await decrementFieldAnswerCountsFromValues(ctx, before);
+  await incrementFieldAnswerCountsFromValues(ctx, after);
+}

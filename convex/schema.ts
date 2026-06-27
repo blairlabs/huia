@@ -96,6 +96,8 @@ export default defineSchema({
     required: v.boolean(),
     options: v.optional(v.array(v.string())),
     order: v.number(),
+    // Denormalised count of registrations with a non-empty answer for this field.
+    answerCount: v.number(),
     archivedAt: v.optional(v.number()),
     updatedAt: v.number(),
   }).index("by_event", ["eventId"]),

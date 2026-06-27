@@ -166,31 +166,31 @@ export const cascadeDelete = internalMutation({
       .query("registrations")
       .withIndex("by_event", (q) => q.eq("eventId", eventId))
       .take(DELETE_BATCH);
-    for (const reg of regs) await ctx.db.delete(reg._id);
+    await Promise.all(regs.map((reg) => ctx.db.delete(reg._id)));
 
     const tickets = await ctx.db
       .query("tickets")
       .withIndex("by_event", (q) => q.eq("eventId", eventId))
       .take(DELETE_BATCH);
-    for (const ticket of tickets) await ctx.db.delete(ticket._id);
+    await Promise.all(tickets.map((ticket) => ctx.db.delete(ticket._id)));
 
     const fields = await ctx.db
       .query("participantFields")
       .withIndex("by_event", (q) => q.eq("eventId", eventId))
       .take(DELETE_BATCH);
-    for (const field of fields) await ctx.db.delete(field._id);
+    await Promise.all(fields.map((field) => ctx.db.delete(field._id)));
 
     const discountCodes = await ctx.db
       .query("discountCodes")
       .withIndex("by_event", (q) => q.eq("eventId", eventId))
       .take(DELETE_BATCH);
-    for (const code of discountCodes) await ctx.db.delete(code._id);
+    await Promise.all(discountCodes.map((code) => ctx.db.delete(code._id)));
 
     const checkoutSessions = await ctx.db
       .query("checkoutSessions")
       .withIndex("by_event", (q) => q.eq("eventId", eventId))
       .take(DELETE_BATCH);
-    for (const checkout of checkoutSessions) await ctx.db.delete(checkout._id);
+    await Promise.all(checkoutSessions.map((checkout) => ctx.db.delete(checkout._id)));
 
     if (
       regs.length === DELETE_BATCH ||

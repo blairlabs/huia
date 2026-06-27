@@ -301,9 +301,11 @@ async function cascadeDeleteEvents(ctx: MutationCtx, orgId: Id<"organizations">)
     .query("events")
     .withIndex("by_org", (q) => q.eq("orgId", orgId))
     .take(DELETE_BATCH);
-  for (const event of events) {
-    await ctx.scheduler.runAfter(0, internal.events.cascadeDelete, { eventId: event._id });
-  }
+  await Promise.all(
+    events.map((event) =>
+      ctx.scheduler.runAfter(0, internal.events.cascadeDelete, { eventId: event._id }),
+    ),
+  );
   return events.length === DELETE_BATCH;
 }
 
@@ -315,7 +317,7 @@ async function deleteMembershipBatch(
     .query("memberships")
     .withIndex("by_org", (q) => q.eq("orgId", orgId))
     .take(DELETE_BATCH);
-  for (const membership of memberships) await ctx.db.delete(membership._id);
+  await Promise.all(memberships.map((membership) => ctx.db.delete(membership._id)));
   return memberships.length === DELETE_BATCH;
 }
 
@@ -379,14 +381,16 @@ export const upsertMembershipFromWorkos = internalMutation({
     status: membershipStatus,
   },
   handler: async (ctx, args) => {
-    const org = await ctx.db
-      .query("organizations")
-      .withIndex("by_workos_id", (q) => q.eq("workosOrgId", args.workosOrgId))
-      .unique();
-    const user = await ctx.db
-      .query("users")
-      .withIndex("by_workos_id", (q) => q.eq("workosUserId", args.workosUserId))
-      .unique();
+    const [org, user] = await Promise.all([
+      ctx.db
+        .query("organizations")
+        .withIndex("by_workos_id", (q) => q.eq("workosOrgId", args.workosOrgId))
+        .unique(),
+      ctx.db
+        .query("users")
+        .withIndex("by_workos_id", (q) => q.eq("workosUserId", args.workosUserId))
+        .unique(),
+    ]);
     if (!org || !user) throw new ConvexError("Cannot mirror membership before org/user exist");
 
     let existing = await ctx.db

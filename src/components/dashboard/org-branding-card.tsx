@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react";
+import { useState } from "react";
 import { useMutation } from "convex/react";
 import { toast } from "sonner";
 import { api } from "@/convex/_generated/api";
@@ -19,11 +19,6 @@ export function OrgBrandingCard({ org, isOwner }: { org: Org; isOwner: boolean }
   const [name, setName] = useState(org.name);
   const [accent, setAccent] = useState(org.accentColor ?? "#18181b");
   const [pending, setPending] = useState(false);
-
-  useEffect(() => {
-    setName(org.name);
-    setAccent(org.accentColor ?? "#18181b");
-  }, [org]);
 
   async function save() {
     setPending(true);

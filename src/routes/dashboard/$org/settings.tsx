@@ -61,7 +61,7 @@ function OrgSettings() {
 
         <TabsContent value="general">
           <Stack gap={6}>
-            <OrgBrandingCard org={currentOrg} isOwner={isOwner} />
+            <OrgBrandingCard key={currentOrg._id} org={currentOrg} isOwner={isOwner} />
             {isOwner ? (
               <OrgDangerZoneCard
                 orgId={currentOrg._id}

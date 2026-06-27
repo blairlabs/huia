@@ -75,7 +75,7 @@ export const deleteFromWorkos = internalMutation({
       .query("memberships")
       .withIndex("by_user", (q) => q.eq("userId", existing._id))
       .collect();
-    for (const m of memberships) await ctx.db.delete(m._id);
+    await Promise.all(memberships.map((m) => ctx.db.delete(m._id)));
     await ctx.db.delete(existing._id);
   },
 });

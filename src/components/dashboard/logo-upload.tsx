@@ -100,6 +100,7 @@ export function LogoUpload({
         <input
           ref={inputRef}
           type="file"
+          aria-label="Upload organisation logo"
           accept="image/webp,image/png,image/jpeg"
           className="hidden"
           onChange={(e) => {

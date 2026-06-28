@@ -27,6 +27,11 @@ export const badgeLinePosition = v.union(
   v.literal("middle"),
   v.literal("bottom"),
 );
+export const badgeHorizontalAlignment = v.union(
+  v.literal("left"),
+  v.literal("center"),
+  v.literal("right"),
+);
 export const badgeLineFontWeight = v.union(
   v.literal(400),
   v.literal(500),
@@ -174,7 +179,9 @@ export default defineSchema({
     badgeWidthMm: v.number(),
     badgeHeightMm: v.number(),
     orgLogoHeightMm: v.number(),
+    orgLogoAlignment: v.optional(badgeHorizontalAlignment),
     sponsorLogoHeightMm: v.number(),
+    sponsorLogoAlignment: v.optional(badgeHorizontalAlignment),
     showLogo: v.boolean(),
     showSponsorLogos: v.boolean(),
     cutGuides: v.boolean(),
@@ -184,7 +191,6 @@ export default defineSchema({
     accentEnabled: v.boolean(),
     accentColorSource: badgeAccentColorSource,
     accentColorOverride: v.optional(v.string()),
-    fontFamily: v.string(),
     contentPaddingMm: v.number(),
     accentHeightMm: v.number(),
     lineGapMm: v.number(),
@@ -196,6 +202,8 @@ export default defineSchema({
         id: v.string(),
         template: v.string(),
         position: badgeLinePosition,
+        horizontalAlignment: v.optional(badgeHorizontalAlignment),
+        fontFamily: v.string(),
         fontSizeMm: v.number(),
         fontWeight: badgeLineFontWeight,
         textColor: v.string(),

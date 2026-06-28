@@ -1,45 +1,42 @@
-import { useEffect, useMemo, useState } from "react";
+import { useMemo } from "react";
 import { Link } from "@tanstack/react-router";
 import { useStore } from "@tanstack/react-form";
+import {
+  DndContext,
+  closestCenter,
+  KeyboardSensor,
+  PointerSensor,
+  useSensor,
+  useSensors,
+  type DragEndEvent,
+} from "@dnd-kit/core";
+import { SortableContext, verticalListSortingStrategy } from "@dnd-kit/sortable";
 import { HugeiconsIcon } from "@hugeicons/react";
 import {
-  AlignBoxBottomCenterIcon,
-  AlignBoxMiddleCenterIcon,
-  AlignBoxTopCenterIcon,
-  ArrowDown01Icon,
-  ArrowUp01Icon,
-  Delete02Icon,
   OrientationImageLandscapeToPotraitIcon,
   OrientationImagePotraitToLandscapeIcon,
   PlusSignIcon,
-  TextBoldIcon,
+  TextAlignCenterIcon,
+  TextAlignLeftIcon,
+  TextAlignRightIcon,
 } from "@hugeicons/core-free-icons";
 import type { Id } from "@/convex/_generated/dataModel";
 import { Button, buttonVariants } from "@/components/ui/button";
 import { Card, CardAction, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Empty, EmptyDescription, EmptyHeader, EmptyTitle } from "@/components/ui/empty";
-import { Input } from "@/components/ui/input";
-import {
-  InputGroup,
-  InputGroupAddon,
-  InputGroupInput,
-  InputGroupText,
-} from "@/components/ui/input-group";
 import { Label } from "@/components/ui/label";
-import { NativeSelect, NativeSelectOption } from "@/components/ui/native-select";
 import { Select, SelectContent, SelectItem, SelectTrigger } from "@/components/ui/select";
 import { Switch } from "@/components/ui/switch";
 import { Row, Stack } from "@/components/layout";
 import { Text } from "@/components/text";
-import { cn } from "@/lib/utils";
+import { reorderByDragEvent } from "@/lib/dnd-reorder";
 import { withForm } from "@/components/forms/form";
+import { FloatingFormSubmit } from "@/components/forms/floating-form-submit";
 import { SponsorLogos } from "./sponsor-logos";
-import {
-  DEFAULT_LINE_TEXT_COLOR,
-  LINE_FONT_SIZE_MAX_MM,
-  LINE_FONT_SIZE_MIN_MM,
-  LINE_FONT_SIZE_STEP_MM,
-} from "./badge-layout";
+import { SortableBadgeLine } from "./badge-line-card";
+import { ColorPicker, colorPickerSwatchValue } from "@/components/ui/color-picker";
+import { MmInput } from "./mm-input";
+import { DEFAULT_LINE_TEXT_COLOR } from "./badge-layout";
 import { BADGE_FONT_FAMILIES } from "./badge-font-assets";
 import {
   BADGE_MIN_MM,
@@ -68,99 +65,24 @@ import {
   maxBadgeHeightMm,
   maxBadgeWidthMm,
 } from "./types";
-import type { BadgeConfig, BadgeLine, BadgeLineFontWeight, BadgeLinePosition } from "./types";
+import type { BadgeConfig, BadgeHorizontalAlignment, BadgeLine } from "./types";
 
 type Field = { _id: Id<"participantFields">; label: string; key: string };
 type SponsorLogo = { storageId: Id<"_storage">; order: number; url: string };
 
-const LINE_POSITIONS: {
-  value: BadgeLinePosition;
+const HORIZONTAL_ALIGNMENTS: {
+  value: BadgeHorizontalAlignment;
   label: string;
-  icon: typeof AlignBoxTopCenterIcon;
+  textIcon: typeof TextAlignLeftIcon;
 }[] = [
-  { value: "top", label: "Top", icon: AlignBoxTopCenterIcon },
-  { value: "middle", label: "Middle", icon: AlignBoxMiddleCenterIcon },
-  { value: "bottom", label: "Bottom", icon: AlignBoxBottomCenterIcon },
-];
-const LINE_FONT_WEIGHTS: {
-  value: BadgeLineFontWeight;
-  label: string;
-  strokeWidth: number;
-  className?: string;
-}[] = [
-  { value: 400, label: "Regular", strokeWidth: 1.6, className: "opacity-60" },
-  { value: 500, label: "Medium", strokeWidth: 1.9 },
-  { value: 600, label: "Semibold", strokeWidth: 2.2 },
-  { value: 700, label: "Bold", strokeWidth: 2.5 },
+  { value: "left", label: "Left", textIcon: TextAlignLeftIcon },
+  { value: "center", label: "Center", textIcon: TextAlignCenterIcon },
+  { value: "right", label: "Right", textIcon: TextAlignRightIcon },
 ];
 
-function selectedLinePosition(value: BadgeLinePosition) {
-  return LINE_POSITIONS.find((position) => position.value === value) ?? LINE_POSITIONS[1];
-}
-
-function selectedLineFontWeight(value: BadgeLineFontWeight) {
-  return LINE_FONT_WEIGHTS.find((weight) => weight.value === value) ?? LINE_FONT_WEIGHTS[0];
-}
-
-const variableChipClassName =
-  "inline-flex items-center rounded-md bg-background px-1.5 py-0.5 font-mono text-xs text-foreground ring-1 ring-foreground/10";
-const fullHexColorPattern = /^#[0-9a-fA-F]{6}$/;
-
-function TemplateVariable({ name, onClick }: { name: string; onClick?: () => void }) {
-  const label = `{{ ${name} }}`;
-  if (onClick) {
-    return (
-      <button
-        type="button"
-        onClick={onClick}
-        className={cn(variableChipClassName, "cursor-pointer transition-colors hover:bg-accent/50")}
-      >
-        {label}
-      </button>
-    );
-  }
-  return <span className={variableChipClassName}>{label}</span>;
-}
-
-function MmInput({
-  id,
-  value,
-  min,
-  max,
-  step = 1,
-  disabled,
-  invalid,
-  ariaLabel,
-  onChange,
-}: {
-  id?: string;
-  value: number;
-  min: number;
-  max: number;
-  step?: number;
-  disabled?: boolean;
-  invalid?: boolean;
-  ariaLabel?: string;
-  onChange: (value: number) => void;
-}) {
+function selectedHorizontalAlignment(value: BadgeHorizontalAlignment) {
   return (
-    <InputGroup>
-      <InputGroupInput
-        id={id}
-        type="number"
-        min={min}
-        max={max}
-        step={step}
-        value={value}
-        disabled={disabled}
-        aria-label={ariaLabel}
-        aria-invalid={invalid}
-        onChange={(e) => onChange(Number(e.target.value))}
-      />
-      <InputGroupAddon align="inline-end">
-        <InputGroupText>mm</InputGroupText>
-      </InputGroupAddon>
-    </InputGroup>
+    HORIZONTAL_ALIGNMENTS.find((alignment) => alignment.value === value) ?? HORIZONTAL_ALIGNMENTS[1]
   );
 }
 
@@ -168,11 +90,13 @@ function lineId() {
   return crypto.randomUUID();
 }
 
-function newLine(order: number): BadgeLine {
+function newLine(order: number, lastFontFamily?: string): BadgeLine {
   return {
     id: lineId(),
     template: "{{ name }}",
     position: "middle",
+    horizontalAlignment: "center",
+    fontFamily: lastFontFamily ?? "IBM Plex Sans",
     fontSizeMm: 4,
     fontWeight: 400,
     textColor: DEFAULT_LINE_TEXT_COLOR,
@@ -193,6 +117,7 @@ export const PrintablesCustomizer = withForm({
     templateSaved: false,
     orgAccentColor: "",
     orgSlug: "",
+    restoreValues: DEFAULT_BADGE_CONFIG as BadgeConfig,
   },
   render: function PrintablesCustomizerForm({
     form,
@@ -202,16 +127,15 @@ export const PrintablesCustomizer = withForm({
     templateSaved,
     orgAccentColor,
     orgSlug,
+    restoreValues,
   }) {
     const config = useStore(form.store, (state) => state.values);
-    const [accentDraft, setAccentDraft] = useState(config.accentColorOverride ?? orgAccentColor);
-    const [cutGuideColorDraft, setCutGuideColorDraft] = useState(config.cutGuideColor);
-    const fontOptions = useMemo(() => {
-      const families = [...BADGE_FONT_FAMILIES] as string[];
-      return config.fontFamily && !families.includes(config.fontFamily)
-        ? [config.fontFamily, ...families]
-        : families;
-    }, [config.fontFamily]);
+    const fontOptions = useMemo(() => [...BADGE_FONT_FAMILIES] as string[], []);
+
+    const sensors = useSensors(
+      useSensor(PointerSensor, { activationConstraint: { distance: 5 } }),
+      useSensor(KeyboardSensor),
+    );
 
     const isLandscape = config.badgeWidthMm >= config.badgeHeightMm;
     const maxWidth = maxBadgeWidthMm(
@@ -224,14 +148,6 @@ export const PrintablesCustomizer = withForm({
       config.sheetOrientation,
       config.sheetMarginMm,
     );
-    const colorPickerValue = fullHexColorPattern.test(config.accentColorOverride ?? "")
-      ? config.accentColorOverride!
-      : fullHexColorPattern.test(orgAccentColor)
-        ? orgAccentColor
-        : "#18181b";
-    const cutGuideColorPickerValue = fullHexColorPattern.test(config.cutGuideColor)
-      ? config.cutGuideColor
-      : DEFAULT_BADGE_CONFIG.cutGuideColor;
     const cutGuideRadiusMax = Math.min(
       MAX_CUT_GUIDE_RADIUS_MM,
       Number.isFinite(config.badgeWidthMm) ? config.badgeWidthMm / 2 : MAX_CUT_GUIDE_RADIUS_MM,
@@ -241,18 +157,8 @@ export const PrintablesCustomizer = withForm({
       !Number.isFinite(mm) || mm < BADGE_MIN_MM || mm > max;
     const logoOutOfRange = (mm: number, max: number) =>
       !Number.isFinite(mm) || mm < LOGO_SIZE_MIN_MM || mm > max;
-    const lineFontSizeOutOfRange = (mm: number) =>
-      !Number.isFinite(mm) || mm < LINE_FONT_SIZE_MIN_MM || mm > LINE_FONT_SIZE_MAX_MM;
     const layoutValueOutOfRange = (mm: number, min: number, max: number) =>
       !Number.isFinite(mm) || mm < min || mm > max;
-
-    useEffect(() => {
-      setAccentDraft(config.accentColorOverride ?? orgAccentColor);
-    }, [config.accentColorOverride, orgAccentColor]);
-
-    useEffect(() => {
-      setCutGuideColorDraft(config.cutGuideColor);
-    }, [config.cutGuideColor]);
 
     function setLines(lines: BadgeLine[]) {
       form.setFieldValue("lines", reorderLines(lines));
@@ -264,21 +170,16 @@ export const PrintablesCustomizer = withForm({
       );
     }
 
-    function moveLine(index: number, direction: -1 | 1) {
-      form.setFieldValue("lines", (lines) => {
-        const nextIndex = index + direction;
-        if (nextIndex < 0 || nextIndex >= lines.length) return reorderLines(lines);
-        const next = [...lines];
-        const [line] = next.splice(index, 1);
-        next.splice(nextIndex, 0, line);
-        return reorderLines(next);
-      });
-    }
-
     function appendVariable(line: BadgeLine, variable: string) {
       updateLine(line.id, {
         template: `${line.template}${line.template.endsWith(" ") || line.template === "" ? "" : " "}{{ ${variable} }}`,
       });
+    }
+
+    function handleLineDragEnd(event: DragEndEvent) {
+      const reordered = reorderByDragEvent(config.lines, event, (line) => line.id);
+      if (!reordered) return;
+      setLines(reordered);
     }
 
     return (
@@ -299,35 +200,57 @@ export const PrintablesCustomizer = withForm({
                 <Stack gap={4}>
                   <Stack gap={2}>
                     <Label htmlFor="paper-size">Size</Label>
-                    <NativeSelect
-                      id="paper-size"
-                      className="w-full"
+                    <Select
                       value={config.paperSize}
-                      onChange={(e) =>
-                        form.setFieldValue("paperSize", e.target.value as BadgeConfig["paperSize"])
+                      onValueChange={(value) =>
+                        form.setFieldValue("paperSize", value as BadgeConfig["paperSize"])
                       }
                     >
-                      <NativeSelectOption value="a4">A4</NativeSelectOption>
-                      <NativeSelectOption value="a3">A3</NativeSelectOption>
-                    </NativeSelect>
+                      <SelectTrigger id="paper-size" className="w-full">
+                        <span data-slot="select-value">{config.paperSize.toUpperCase()}</span>
+                      </SelectTrigger>
+                      <SelectContent align="start">
+                        <SelectItem value="a4">A4</SelectItem>
+                        <SelectItem value="a3">A3</SelectItem>
+                      </SelectContent>
+                    </Select>
                   </Stack>
 
                   <Stack gap={2}>
                     <Label htmlFor="sheet-orientation">Orientation</Label>
-                    <NativeSelect
-                      id="sheet-orientation"
-                      className="w-full"
+                    <Select
                       value={config.sheetOrientation}
-                      onChange={(e) =>
+                      onValueChange={(value) =>
                         form.setFieldValue(
                           "sheetOrientation",
-                          e.target.value as BadgeConfig["sheetOrientation"],
+                          value as BadgeConfig["sheetOrientation"],
                         )
                       }
                     >
-                      <NativeSelectOption value="portrait">Portrait</NativeSelectOption>
-                      <NativeSelectOption value="landscape">Landscape</NativeSelectOption>
-                    </NativeSelect>
+                      <SelectTrigger id="sheet-orientation" className="w-full">
+                        <span data-slot="select-value">
+                          <HugeiconsIcon
+                            icon={
+                              config.sheetOrientation === "portrait"
+                                ? OrientationImagePotraitToLandscapeIcon
+                                : OrientationImageLandscapeToPotraitIcon
+                            }
+                            size={16}
+                          />
+                          {config.sheetOrientation === "portrait" ? "Portrait" : "Landscape"}
+                        </span>
+                      </SelectTrigger>
+                      <SelectContent align="start">
+                        <SelectItem value="portrait">
+                          <HugeiconsIcon icon={OrientationImagePotraitToLandscapeIcon} size={16} />
+                          Portrait
+                        </SelectItem>
+                        <SelectItem value="landscape">
+                          <HugeiconsIcon icon={OrientationImageLandscapeToPotraitIcon} size={16} />
+                          Landscape
+                        </SelectItem>
+                      </SelectContent>
+                    </Select>
                   </Stack>
 
                   <Stack gap={2}>
@@ -348,10 +271,8 @@ export const PrintablesCustomizer = withForm({
                   </Stack>
 
                   <Row gap={2}>
-                    <Stack gap={1} className="flex-1">
-                      <Label htmlFor="sheet-badge-gap-x" className="text-xs text-muted-foreground">
-                        Horizontal gap
-                      </Label>
+                    <Stack gap={2} className="flex-1">
+                      <Label htmlFor="sheet-badge-gap-x">Horizontal gap</Label>
                       <MmInput
                         id="sheet-badge-gap-x"
                         min={MIN_SHEET_BADGE_GAP_MM}
@@ -366,10 +287,8 @@ export const PrintablesCustomizer = withForm({
                         onChange={(value) => form.setFieldValue("sheetBadgeGapXMm", value)}
                       />
                     </Stack>
-                    <Stack gap={1} className="flex-1">
-                      <Label htmlFor="sheet-badge-gap-y" className="text-xs text-muted-foreground">
-                        Vertical gap
-                      </Label>
+                    <Stack gap={2} className="flex-1">
+                      <Label htmlFor="sheet-badge-gap-y">Vertical gap</Label>
                       <MmInput
                         id="sheet-badge-gap-y"
                         min={MIN_SHEET_BADGE_GAP_MM}
@@ -416,7 +335,7 @@ export const PrintablesCustomizer = withForm({
                 <Stack gap={4}>
                   <Stack gap={2}>
                     <Row gap={2} className="items-end">
-                      <Stack gap={1} className="flex-1">
+                      <Stack gap={2} className="flex-1">
                         <Label htmlFor="badge-width">Width</Label>
                         <MmInput
                           id="badge-width"
@@ -427,7 +346,7 @@ export const PrintablesCustomizer = withForm({
                           onChange={(value) => form.setFieldValue("badgeWidthMm", value)}
                         />
                       </Stack>
-                      <Stack gap={1} className="flex-1">
+                      <Stack gap={2} className="flex-1">
                         <Label htmlFor="badge-height">Height</Label>
                         <MmInput
                           id="badge-height"
@@ -498,235 +417,83 @@ export const PrintablesCustomizer = withForm({
 
             <Card>
               <CardHeader>
-                <CardTitle>Typography</CardTitle>
+                <CardTitle>Lines</CardTitle>
+                <CardAction>
+                  <Button
+                    type="button"
+                    variant="outline"
+                    size="sm"
+                    onClick={() => {
+                      const lastFont = config.lines.at(-1)?.fontFamily;
+                      setLines([...config.lines, newLine(config.lines.length, lastFont)]);
+                    }}
+                  >
+                    <HugeiconsIcon icon={PlusSignIcon} size={14} />
+                    Add line
+                  </Button>
+                </CardAction>
               </CardHeader>
               <CardContent>
                 <Stack gap={4}>
                   <Stack gap={2}>
-                    <Label htmlFor="badge-font">Font</Label>
-                    <NativeSelect
-                      id="badge-font"
-                      className="w-full"
-                      value={config.fontFamily}
-                      onChange={(e) => form.setFieldValue("fontFamily", e.target.value)}
-                    >
-                      {fontOptions.map((font) => (
-                        <NativeSelectOption key={font} value={font}>
-                          {font}
-                        </NativeSelectOption>
-                      ))}
-                    </NativeSelect>
+                    <Label htmlFor="line-gap">Line gap</Label>
+                    <MmInput
+                      id="line-gap"
+                      min={MIN_LINE_GAP_MM}
+                      max={MAX_LINE_GAP_MM}
+                      step={0.1}
+                      value={config.lineGapMm}
+                      invalid={layoutValueOutOfRange(
+                        config.lineGapMm,
+                        MIN_LINE_GAP_MM,
+                        MAX_LINE_GAP_MM,
+                      )}
+                      onChange={(value) => form.setFieldValue("lineGapMm", value)}
+                    />
                   </Stack>
+                  {layoutValueOutOfRange(config.lineGapMm, MIN_LINE_GAP_MM, MAX_LINE_GAP_MM) ? (
+                    <Text variant="muted" className="text-xs text-destructive">
+                      Line gap is outside its allowed range.
+                    </Text>
+                  ) : null}
+
+                  <DndContext
+                    sensors={sensors}
+                    collisionDetection={closestCenter}
+                    onDragEnd={handleLineDragEnd}
+                  >
+                    <SortableContext
+                      items={config.lines.map((line) => line.id)}
+                      strategy={verticalListSortingStrategy}
+                    >
+                      <Stack gap={2}>
+                        {config.lines.map((line) => (
+                          <SortableBadgeLine
+                            key={line.id}
+                            line={line}
+                            fields={fields}
+                            fontOptions={fontOptions}
+                            onUpdate={(patch) => updateLine(line.id, patch)}
+                            onDelete={() =>
+                              setLines(config.lines.filter((current) => current.id !== line.id))
+                            }
+                            onAppendVariable={(variable) => appendVariable(line, variable)}
+                          />
+                        ))}
+                      </Stack>
+                    </SortableContext>
+                  </DndContext>
+
+                  {fields.length === 0 ? (
+                    <Empty className="border">
+                      <EmptyHeader>
+                        <EmptyTitle>No custom variables yet</EmptyTitle>
+                        <EmptyDescription>This event has no custom fields yet.</EmptyDescription>
+                      </EmptyHeader>
+                    </Empty>
+                  ) : null}
                 </Stack>
               </CardContent>
-            </Card>
-
-            <Card>
-              <CardHeader>
-                <CardTitle>Accent colour</CardTitle>
-                <CardAction>
-                  <form.AppField name="accentEnabled">
-                    {(field) => (
-                      <Switch
-                        id="accent-enabled"
-                        aria-label="Accent colour"
-                        checked={Boolean(field.state.value)}
-                        onBlur={field.handleBlur}
-                        onCheckedChange={(checked) => field.handleChange(Boolean(checked))}
-                      />
-                    )}
-                  </form.AppField>
-                </CardAction>
-              </CardHeader>
-              {config.accentEnabled ? (
-                <CardContent>
-                  <Stack gap={4}>
-                    <Stack gap={2}>
-                      <Label htmlFor="accent-colour-source">Accent colour</Label>
-                      <NativeSelect
-                        id="accent-colour-source"
-                        className="w-full"
-                        value={config.accentColorSource}
-                        onChange={(e) =>
-                          form.setFieldValue(
-                            "accentColorSource",
-                            e.target.value as BadgeConfig["accentColorSource"],
-                          )
-                        }
-                      >
-                        <NativeSelectOption value="organization">
-                          Organisation colour
-                        </NativeSelectOption>
-                        <NativeSelectOption value="custom">Custom colour</NativeSelectOption>
-                      </NativeSelect>
-                    </Stack>
-                    {config.accentColorSource === "custom" ? (
-                      <Stack gap={2}>
-                        <Label htmlFor="accent-colour">Colour</Label>
-                        <Row gap={2}>
-                          <input
-                            id="accent-colour"
-                            type="color"
-                            aria-label="Custom accent colour"
-                            value={colorPickerValue}
-                            onChange={(e) => {
-                              setAccentDraft(e.target.value);
-                              form.setFieldValue("accentColorOverride", e.target.value);
-                            }}
-                            className="size-8 cursor-pointer overflow-hidden rounded-md border bg-transparent p-0 [&::-moz-color-swatch]:border-none [&::-webkit-color-swatch-wrapper]:p-0 [&::-webkit-color-swatch]:border-none"
-                          />
-                          <Input
-                            value={accentDraft}
-                            onChange={(e) => {
-                              const next = e.target.value;
-                              setAccentDraft(next);
-                              if (fullHexColorPattern.test(next)) {
-                                form.setFieldValue("accentColorOverride", next);
-                              }
-                            }}
-                            aria-label="Custom accent colour hex code"
-                            className="w-32"
-                          />
-                        </Row>
-                      </Stack>
-                    ) : null}
-
-                    <Stack gap={2}>
-                      <Label htmlFor="accent-height">Accent height</Label>
-                      <MmInput
-                        id="accent-height"
-                        min={MIN_ACCENT_HEIGHT_MM}
-                        max={MAX_ACCENT_HEIGHT_MM}
-                        step={0.5}
-                        value={config.accentHeightMm}
-                        invalid={layoutValueOutOfRange(
-                          config.accentHeightMm,
-                          MIN_ACCENT_HEIGHT_MM,
-                          MAX_ACCENT_HEIGHT_MM,
-                        )}
-                        onChange={(value) => form.setFieldValue("accentHeightMm", value)}
-                      />
-                    </Stack>
-                    {layoutValueOutOfRange(
-                      config.accentHeightMm,
-                      MIN_ACCENT_HEIGHT_MM,
-                      MAX_ACCENT_HEIGHT_MM,
-                    ) ? (
-                      <Text variant="muted" className="text-xs text-destructive">
-                        Accent height is outside its allowed range.
-                      </Text>
-                    ) : null}
-                  </Stack>
-                </CardContent>
-              ) : null}
-            </Card>
-
-            <Card>
-              <CardHeader>
-                <CardTitle>Cut guides</CardTitle>
-                <CardAction>
-                  <form.AppField name="cutGuides">
-                    {(field) => (
-                      <Switch
-                        id="cut-guides"
-                        aria-label="Cut guides"
-                        checked={Boolean(field.state.value)}
-                        onBlur={field.handleBlur}
-                        onCheckedChange={(checked) => field.handleChange(Boolean(checked))}
-                      />
-                    )}
-                  </form.AppField>
-                </CardAction>
-              </CardHeader>
-              {config.cutGuides ? (
-                <CardContent>
-                  <Stack gap={3}>
-                    <Stack gap={2}>
-                      <Label htmlFor="cut-guide-colour">Colour</Label>
-                      <Row gap={2}>
-                        <input
-                          id="cut-guide-colour"
-                          type="color"
-                          aria-label="Cut guide colour"
-                          value={cutGuideColorPickerValue}
-                          onChange={(e) => {
-                            setCutGuideColorDraft(e.target.value);
-                            form.setFieldValue("cutGuideColor", e.target.value);
-                          }}
-                          className="size-8 cursor-pointer overflow-hidden rounded-md border bg-transparent p-0 [&::-moz-color-swatch]:border-none [&::-webkit-color-swatch-wrapper]:p-0 [&::-webkit-color-swatch]:border-none"
-                        />
-                        <Input
-                          value={cutGuideColorDraft}
-                          onChange={(e) => {
-                            const next = e.target.value;
-                            setCutGuideColorDraft(next);
-                            if (fullHexColorPattern.test(next)) {
-                              form.setFieldValue("cutGuideColor", next);
-                            }
-                          }}
-                          aria-label="Cut guide colour hex code"
-                          className="w-32"
-                        />
-                      </Row>
-                    </Stack>
-                    <Row gap={2}>
-                      <Stack gap={1} className="flex-1">
-                        <Label
-                          htmlFor="cut-guide-stroke-width"
-                          className="text-xs text-muted-foreground"
-                        >
-                          Line thickness
-                        </Label>
-                        <MmInput
-                          id="cut-guide-stroke-width"
-                          min={MIN_CUT_GUIDE_STROKE_WIDTH_MM}
-                          max={MAX_CUT_GUIDE_STROKE_WIDTH_MM}
-                          step={0.1}
-                          value={config.cutGuideStrokeWidthMm}
-                          invalid={layoutValueOutOfRange(
-                            config.cutGuideStrokeWidthMm,
-                            MIN_CUT_GUIDE_STROKE_WIDTH_MM,
-                            MAX_CUT_GUIDE_STROKE_WIDTH_MM,
-                          )}
-                          onChange={(value) => form.setFieldValue("cutGuideStrokeWidthMm", value)}
-                        />
-                      </Stack>
-                      <Stack gap={1} className="flex-1">
-                        <Label htmlFor="cut-guide-radius" className="text-xs text-muted-foreground">
-                          Corner radius
-                        </Label>
-                        <MmInput
-                          id="cut-guide-radius"
-                          min={MIN_CUT_GUIDE_RADIUS_MM}
-                          max={cutGuideRadiusMax}
-                          step={0.5}
-                          value={config.cutGuideRadiusMm}
-                          invalid={layoutValueOutOfRange(
-                            config.cutGuideRadiusMm,
-                            MIN_CUT_GUIDE_RADIUS_MM,
-                            cutGuideRadiusMax,
-                          )}
-                          onChange={(value) => form.setFieldValue("cutGuideRadiusMm", value)}
-                        />
-                      </Stack>
-                    </Row>
-                    {(layoutValueOutOfRange(
-                      config.cutGuideStrokeWidthMm,
-                      MIN_CUT_GUIDE_STROKE_WIDTH_MM,
-                      MAX_CUT_GUIDE_STROKE_WIDTH_MM,
-                    ) ||
-                      layoutValueOutOfRange(
-                        config.cutGuideRadiusMm,
-                        MIN_CUT_GUIDE_RADIUS_MM,
-                        cutGuideRadiusMax,
-                      )) && (
-                      <Text variant="muted" className="text-xs text-destructive">
-                        Cut guide values are outside their allowed ranges.
-                      </Text>
-                    )}
-                  </Stack>
-                </CardContent>
-              ) : null}
             </Card>
 
             <Card>
@@ -756,6 +523,33 @@ export const PrintablesCustomizer = withForm({
                     >
                       Change organisation logo
                     </Link>
+                    <Stack gap={2}>
+                      <Label htmlFor="org-logo-alignment">Alignment</Label>
+                      <Select
+                        value={config.orgLogoAlignment}
+                        onValueChange={(value) =>
+                          form.setFieldValue("orgLogoAlignment", value as BadgeHorizontalAlignment)
+                        }
+                      >
+                        <SelectTrigger id="org-logo-alignment" className="w-full">
+                          <span data-slot="select-value">
+                            <HugeiconsIcon
+                              icon={selectedHorizontalAlignment(config.orgLogoAlignment).textIcon}
+                              size={16}
+                            />
+                            {selectedHorizontalAlignment(config.orgLogoAlignment).label}
+                          </span>
+                        </SelectTrigger>
+                        <SelectContent align="start">
+                          {HORIZONTAL_ALIGNMENTS.map((alignment) => (
+                            <SelectItem key={alignment.value} value={alignment.value}>
+                              <HugeiconsIcon icon={alignment.textIcon} size={16} />
+                              {alignment.label}
+                            </SelectItem>
+                          ))}
+                        </SelectContent>
+                      </Select>
+                    </Stack>
                     <Stack gap={2}>
                       <Label htmlFor="org-logo-height">Height</Label>
                       <MmInput
@@ -824,13 +618,8 @@ export const PrintablesCustomizer = withForm({
                   <Stack gap={4}>
                     <Stack gap={2}>
                       <Row gap={2}>
-                        <Stack gap={1} className="flex-1">
-                          <Label
-                            htmlFor="sponsor-logo-height"
-                            className="text-xs text-muted-foreground"
-                          >
-                            Height
-                          </Label>
+                        <Stack gap={2} className="flex-1">
+                          <Label htmlFor="sponsor-logo-height">Height</Label>
                           <MmInput
                             id="sponsor-logo-height"
                             min={LOGO_SIZE_MIN_MM}
@@ -843,10 +632,8 @@ export const PrintablesCustomizer = withForm({
                             onChange={(value) => form.setFieldValue("sponsorLogoHeightMm", value)}
                           />
                         </Stack>
-                        <Stack gap={1} className="flex-1">
-                          <Label htmlFor="sponsor-gap" className="text-xs text-muted-foreground">
-                            Gap
-                          </Label>
+                        <Stack gap={2} className="flex-1">
+                          <Label htmlFor="sponsor-gap">Gap</Label>
                           <MmInput
                             id="sponsor-gap"
                             min={MIN_SPONSOR_LOGO_GAP_MM}
@@ -862,13 +649,40 @@ export const PrintablesCustomizer = withForm({
                           />
                         </Stack>
                       </Row>
-                      <Stack gap={1}>
-                        <Label
-                          htmlFor="sponsor-logo-text-gap"
-                          className="text-xs text-muted-foreground"
+                      <Stack gap={2}>
+                        <Label htmlFor="sponsor-logo-alignment">Alignment</Label>
+                        <Select
+                          value={config.sponsorLogoAlignment}
+                          onValueChange={(value) =>
+                            form.setFieldValue(
+                              "sponsorLogoAlignment",
+                              value as BadgeHorizontalAlignment,
+                            )
+                          }
                         >
-                          Text gap
-                        </Label>
+                          <SelectTrigger id="sponsor-logo-alignment" className="w-full">
+                            <span data-slot="select-value">
+                              <HugeiconsIcon
+                                icon={
+                                  selectedHorizontalAlignment(config.sponsorLogoAlignment).textIcon
+                                }
+                                size={16}
+                              />
+                              {selectedHorizontalAlignment(config.sponsorLogoAlignment).label}
+                            </span>
+                          </SelectTrigger>
+                          <SelectContent align="start">
+                            {HORIZONTAL_ALIGNMENTS.map((alignment) => (
+                              <SelectItem key={alignment.value} value={alignment.value}>
+                                <HugeiconsIcon icon={alignment.textIcon} size={16} />
+                                {alignment.label}
+                              </SelectItem>
+                            ))}
+                          </SelectContent>
+                        </Select>
+                      </Stack>
+                      <Stack gap={2}>
+                        <Label htmlFor="sponsor-logo-text-gap">Text gap</Label>
                         <MmInput
                           id="sponsor-logo-text-gap"
                           min={MIN_LOGO_TEXT_GAP_MM}
@@ -912,210 +726,174 @@ export const PrintablesCustomizer = withForm({
 
             <Card>
               <CardHeader>
-                <CardTitle>Lines</CardTitle>
+                <CardTitle>Accent colour</CardTitle>
                 <CardAction>
-                  <Button
-                    type="button"
-                    variant="outline"
-                    size="sm"
-                    onClick={() => setLines([...config.lines, newLine(config.lines.length)])}
-                  >
-                    <HugeiconsIcon icon={PlusSignIcon} size={14} />
-                    Add line
-                  </Button>
+                  <form.AppField name="accentEnabled">
+                    {(field) => (
+                      <Switch
+                        id="accent-enabled"
+                        aria-label="Accent colour"
+                        checked={Boolean(field.state.value)}
+                        onBlur={field.handleBlur}
+                        onCheckedChange={(checked) => field.handleChange(Boolean(checked))}
+                      />
+                    )}
+                  </form.AppField>
                 </CardAction>
               </CardHeader>
-              <CardContent>
-                <Stack gap={4}>
-                  <Stack gap={2}>
-                    <Label htmlFor="line-gap">Line gap</Label>
-                    <MmInput
-                      id="line-gap"
-                      min={MIN_LINE_GAP_MM}
-                      max={MAX_LINE_GAP_MM}
-                      step={0.1}
-                      value={config.lineGapMm}
-                      invalid={layoutValueOutOfRange(
-                        config.lineGapMm,
-                        MIN_LINE_GAP_MM,
-                        MAX_LINE_GAP_MM,
-                      )}
-                      onChange={(value) => form.setFieldValue("lineGapMm", value)}
-                    />
+              {config.accentEnabled ? (
+                <CardContent>
+                  <Stack gap={4}>
+                    <Stack gap={2}>
+                      <Label htmlFor="accent-colour-source">Accent colour</Label>
+                      <Select
+                        value={config.accentColorSource}
+                        onValueChange={(value) =>
+                          form.setFieldValue(
+                            "accentColorSource",
+                            value as BadgeConfig["accentColorSource"],
+                          )
+                        }
+                      >
+                        <SelectTrigger id="accent-colour-source" className="w-full">
+                          <span data-slot="select-value">
+                            {config.accentColorSource === "organization"
+                              ? "Organisation colour"
+                              : "Custom colour"}
+                          </span>
+                        </SelectTrigger>
+                        <SelectContent align="start">
+                          <SelectItem value="organization">Organisation colour</SelectItem>
+                          <SelectItem value="custom">Custom colour</SelectItem>
+                        </SelectContent>
+                      </Select>
+                    </Stack>
+                    {config.accentColorSource === "custom" ? (
+                      <Stack gap={2}>
+                        <Label htmlFor="accent-colour">Colour</Label>
+                        <ColorPicker
+                          id="accent-colour"
+                          value={config.accentColorOverride ?? orgAccentColor}
+                          fallbackColor={colorPickerSwatchValue(orgAccentColor, "#18181b")}
+                          onChange={(next) => form.setFieldValue("accentColorOverride", next)}
+                          swatchAriaLabel="Custom accent colour"
+                          hexAriaLabel="Custom accent colour hex code"
+                        />
+                      </Stack>
+                    ) : null}
+
+                    <Stack gap={2}>
+                      <Label htmlFor="accent-height">Accent height</Label>
+                      <MmInput
+                        id="accent-height"
+                        min={MIN_ACCENT_HEIGHT_MM}
+                        max={MAX_ACCENT_HEIGHT_MM}
+                        step={0.5}
+                        value={config.accentHeightMm}
+                        invalid={layoutValueOutOfRange(
+                          config.accentHeightMm,
+                          MIN_ACCENT_HEIGHT_MM,
+                          MAX_ACCENT_HEIGHT_MM,
+                        )}
+                        onChange={(value) => form.setFieldValue("accentHeightMm", value)}
+                      />
+                    </Stack>
+                    {layoutValueOutOfRange(
+                      config.accentHeightMm,
+                      MIN_ACCENT_HEIGHT_MM,
+                      MAX_ACCENT_HEIGHT_MM,
+                    ) ? (
+                      <Text variant="muted" className="text-xs text-destructive">
+                        Accent height is outside its allowed range.
+                      </Text>
+                    ) : null}
                   </Stack>
-                  {layoutValueOutOfRange(config.lineGapMm, MIN_LINE_GAP_MM, MAX_LINE_GAP_MM) ? (
-                    <Text variant="muted" className="text-xs text-destructive">
-                      Line gap is outside its allowed range.
-                    </Text>
-                  ) : null}
+                </CardContent>
+              ) : null}
+            </Card>
 
-                  <Stack gap={2}>
-                    {config.lines.map((line, index) => {
-                      const activePosition = selectedLinePosition(line.position);
-                      const activeWeight = selectedLineFontWeight(line.fontWeight);
-
-                      return (
-                        <Stack key={line.id} gap={2} className="rounded-lg border p-2">
-                          <Row gap={2} className="items-center">
-                            <Input
-                              value={line.template}
-                              onChange={(e) => updateLine(line.id, { template: e.target.value })}
-                              aria-label="Line template"
-                              className="flex-1"
-                            />
-                            <Button
-                              type="button"
-                              variant="ghost"
-                              size="icon-sm"
-                              aria-label="Move line up"
-                              disabled={index === 0}
-                              onClick={() => moveLine(index, -1)}
-                            >
-                              <HugeiconsIcon icon={ArrowUp01Icon} size={16} />
-                            </Button>
-                            <Button
-                              type="button"
-                              variant="ghost"
-                              size="icon-sm"
-                              aria-label="Move line down"
-                              disabled={index === config.lines.length - 1}
-                              onClick={() => moveLine(index, 1)}
-                            >
-                              <HugeiconsIcon icon={ArrowDown01Icon} size={16} />
-                            </Button>
-                            <Button
-                              type="button"
-                              variant="ghost"
-                              size="icon-sm"
-                              aria-label="Remove line"
-                              onClick={() =>
-                                setLines(config.lines.filter((current) => current.id !== line.id))
-                              }
-                            >
-                              <HugeiconsIcon icon={Delete02Icon} size={16} />
-                            </Button>
-                          </Row>
-                          <Row gap={2} className="flex-wrap">
-                            <div className="w-24">
-                              <MmInput
-                                min={LINE_FONT_SIZE_MIN_MM}
-                                max={LINE_FONT_SIZE_MAX_MM}
-                                step={LINE_FONT_SIZE_STEP_MM}
-                                value={line.fontSizeMm}
-                                invalid={lineFontSizeOutOfRange(line.fontSizeMm)}
-                                ariaLabel="Line font size"
-                                onChange={(value) => updateLine(line.id, { fontSizeMm: value })}
-                              />
-                            </div>
-                            <Select
-                              value={String(line.fontWeight)}
-                              onValueChange={(value) =>
-                                updateLine(line.id, {
-                                  fontWeight: Number(value) as BadgeLineFontWeight,
-                                })
-                              }
-                            >
-                              <SelectTrigger
-                                aria-label="Line font weight"
-                                size="sm"
-                                className="w-36"
-                              >
-                                <span data-slot="select-value">
-                                  <HugeiconsIcon
-                                    icon={TextBoldIcon}
-                                    size={16}
-                                    strokeWidth={activeWeight.strokeWidth}
-                                    className={cn(activeWeight.className)}
-                                  />
-                                  {activeWeight.label}
-                                </span>
-                              </SelectTrigger>
-                              <SelectContent align="start">
-                                {LINE_FONT_WEIGHTS.map((weight) => (
-                                  <SelectItem key={weight.value} value={String(weight.value)}>
-                                    <HugeiconsIcon
-                                      icon={TextBoldIcon}
-                                      size={16}
-                                      strokeWidth={weight.strokeWidth}
-                                      className={cn(weight.className)}
-                                    />
-                                    {weight.label}
-                                  </SelectItem>
-                                ))}
-                              </SelectContent>
-                            </Select>
-                            <input
-                              type="color"
-                              aria-label="Line text colour"
-                              value={
-                                fullHexColorPattern.test(line.textColor)
-                                  ? line.textColor
-                                  : DEFAULT_LINE_TEXT_COLOR
-                              }
-                              onChange={(e) => updateLine(line.id, { textColor: e.target.value })}
-                              className="size-8 cursor-pointer overflow-hidden rounded-md border bg-transparent p-0 [&::-moz-color-swatch]:border-none [&::-webkit-color-swatch-wrapper]:p-0 [&::-webkit-color-swatch]:border-none"
-                            />
-                            <Select
-                              value={line.position}
-                              onValueChange={(value) =>
-                                updateLine(line.id, {
-                                  position: value as BadgeLinePosition,
-                                })
-                              }
-                            >
-                              <SelectTrigger aria-label="Line alignment" size="sm" className="w-32">
-                                <span data-slot="select-value">
-                                  <HugeiconsIcon icon={activePosition.icon} size={16} />
-                                  {activePosition.label}
-                                </span>
-                              </SelectTrigger>
-                              <SelectContent align="start">
-                                {LINE_POSITIONS.map((position) => (
-                                  <SelectItem key={position.value} value={position.value}>
-                                    <HugeiconsIcon icon={position.icon} size={16} />
-                                    {position.label}
-                                  </SelectItem>
-                                ))}
-                              </SelectContent>
-                            </Select>
-                          </Row>
-                          {lineFontSizeOutOfRange(line.fontSizeMm) ? (
-                            <Text variant="muted" className="text-xs text-destructive">
-                              Line font size must be {LINE_FONT_SIZE_MIN_MM}–{LINE_FONT_SIZE_MAX_MM}{" "}
-                              mm.
-                            </Text>
-                          ) : null}
-                          <Row gap={1} className="flex-wrap">
-                            {["name", "email"].map((variable) => (
-                              <TemplateVariable
-                                key={variable}
-                                name={variable}
-                                onClick={() => appendVariable(line, variable)}
-                              />
-                            ))}
-                            {fields.map((field) => (
-                              <TemplateVariable
-                                key={field._id}
-                                name={field.key}
-                                onClick={() => appendVariable(line, field.key)}
-                              />
-                            ))}
-                          </Row>
-                        </Stack>
-                      );
-                    })}
+            <Card>
+              <CardHeader>
+                <CardTitle>Cut guides</CardTitle>
+                <CardAction>
+                  <form.AppField name="cutGuides">
+                    {(field) => (
+                      <Switch
+                        id="cut-guides"
+                        aria-label="Cut guides"
+                        checked={Boolean(field.state.value)}
+                        onBlur={field.handleBlur}
+                        onCheckedChange={(checked) => field.handleChange(Boolean(checked))}
+                      />
+                    )}
+                  </form.AppField>
+                </CardAction>
+              </CardHeader>
+              {config.cutGuides ? (
+                <CardContent>
+                  <Stack gap={3}>
+                    <Stack gap={2}>
+                      <Label htmlFor="cut-guide-colour">Colour</Label>
+                      <ColorPicker
+                        id="cut-guide-colour"
+                        value={config.cutGuideColor}
+                        fallbackColor={DEFAULT_BADGE_CONFIG.cutGuideColor}
+                        onChange={(next) => form.setFieldValue("cutGuideColor", next)}
+                        swatchAriaLabel="Cut guide colour"
+                        hexAriaLabel="Cut guide colour hex code"
+                      />
+                    </Stack>
+                    <Row gap={2}>
+                      <Stack gap={2} className="flex-1">
+                        <Label htmlFor="cut-guide-stroke-width">Line thickness</Label>
+                        <MmInput
+                          id="cut-guide-stroke-width"
+                          min={MIN_CUT_GUIDE_STROKE_WIDTH_MM}
+                          max={MAX_CUT_GUIDE_STROKE_WIDTH_MM}
+                          step={0.1}
+                          value={config.cutGuideStrokeWidthMm}
+                          invalid={layoutValueOutOfRange(
+                            config.cutGuideStrokeWidthMm,
+                            MIN_CUT_GUIDE_STROKE_WIDTH_MM,
+                            MAX_CUT_GUIDE_STROKE_WIDTH_MM,
+                          )}
+                          onChange={(value) => form.setFieldValue("cutGuideStrokeWidthMm", value)}
+                        />
+                      </Stack>
+                      <Stack gap={2} className="flex-1">
+                        <Label htmlFor="cut-guide-radius">Corner radius</Label>
+                        <MmInput
+                          id="cut-guide-radius"
+                          min={MIN_CUT_GUIDE_RADIUS_MM}
+                          max={cutGuideRadiusMax}
+                          step={0.5}
+                          value={config.cutGuideRadiusMm}
+                          invalid={layoutValueOutOfRange(
+                            config.cutGuideRadiusMm,
+                            MIN_CUT_GUIDE_RADIUS_MM,
+                            cutGuideRadiusMax,
+                          )}
+                          onChange={(value) => form.setFieldValue("cutGuideRadiusMm", value)}
+                        />
+                      </Stack>
+                    </Row>
+                    {(layoutValueOutOfRange(
+                      config.cutGuideStrokeWidthMm,
+                      MIN_CUT_GUIDE_STROKE_WIDTH_MM,
+                      MAX_CUT_GUIDE_STROKE_WIDTH_MM,
+                    ) ||
+                      layoutValueOutOfRange(
+                        config.cutGuideRadiusMm,
+                        MIN_CUT_GUIDE_RADIUS_MM,
+                        cutGuideRadiusMax,
+                      )) && (
+                      <Text variant="muted" className="text-xs text-destructive">
+                        Cut guide values are outside their allowed ranges.
+                      </Text>
+                    )}
                   </Stack>
-
-                  {fields.length === 0 ? (
-                    <Empty className="border">
-                      <EmptyHeader>
-                        <EmptyTitle>No custom variables yet</EmptyTitle>
-                        <EmptyDescription>This event has no custom fields yet.</EmptyDescription>
-                      </EmptyHeader>
-                    </Empty>
-                  ) : null}
-                </Stack>
-              </CardContent>
+                </CardContent>
+              ) : null}
             </Card>
 
             <form.Subscribe
@@ -1125,13 +903,14 @@ export const PrintablesCustomizer = withForm({
               })}
             >
               {({ isSubmitting, isDirty }) => (
-                <Button
-                  type="submit"
-                  className="w-full"
-                  disabled={isSubmitting || (templateSaved && !isDirty)}
-                >
-                  {isSubmitting ? "Saving…" : "Save template"}
-                </Button>
+                <FloatingFormSubmit
+                  dirty={isDirty}
+                  isSubmitting={isSubmitting}
+                  label="Save template"
+                  pendingLabel="Saving…"
+                  restoreLabel="Undo changes"
+                  onRestore={() => form.reset(restoreValues)}
+                />
               )}
             </form.Subscribe>
           </Stack>

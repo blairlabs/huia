@@ -7,6 +7,7 @@ import { Field, FieldDescription, FieldError, FieldLabel } from "@/components/ui
 import { Input } from "@/components/ui/input";
 import { NativeSelect, NativeSelectOption } from "@/components/ui/native-select";
 import { Textarea } from "@/components/ui/textarea";
+import { ColorPicker, type ColorPickerProps } from "@/components/ui/color-picker";
 import { Row, Stack } from "@/components/layout";
 import { Switch } from "@/components/ui/switch";
 
@@ -307,6 +308,33 @@ function SwitchField({ label, description, required, id, inline, ...props }: Swi
   );
 }
 
+type ColorPickerFieldProps = BaseFieldProps &
+  Omit<ColorPickerProps, "value" | "onChange" | "onBlur">;
+
+function ColorPickerField({ label, description, required, id, ...props }: ColorPickerFieldProps) {
+  const { field, isInvalid } = useFieldState<string>();
+  const fieldId = id ?? field.name;
+
+  return (
+    <FieldShell
+      label={label}
+      description={description}
+      required={required}
+      htmlFor={fieldId}
+      isInvalid={isInvalid}
+      errors={field.state.meta.errors}
+    >
+      <ColorPicker
+        id={fieldId}
+        value={field.state.value ?? ""}
+        onBlur={field.handleBlur}
+        onChange={(next) => field.handleChange(next)}
+        {...props}
+      />
+    </FieldShell>
+  );
+}
+
 type SubmitButtonProps = Omit<React.ComponentProps<typeof Button>, "type" | "disabled"> & {
   /** Label shown while the form is submitting. */
   pendingLabel?: React.ReactNode;
@@ -341,4 +369,12 @@ function SubmitButton({ children, pendingLabel, requireNonEmpty, ...props }: Sub
   );
 }
 
-export { CheckboxField, NativeSelectField, SubmitButton, SwitchField, TextareaField, TextField };
+export {
+  CheckboxField,
+  ColorPickerField,
+  NativeSelectField,
+  SubmitButton,
+  SwitchField,
+  TextareaField,
+  TextField,
+};

@@ -1,5 +1,12 @@
-import type { BadgeLine, BadgeLinePosition, BadgeParticipant } from "./types";
-import { mmToPt } from "./types";
+import type {
+  BadgeBranding,
+  BadgeConfig,
+  BadgeHorizontalAlignment,
+  BadgeLine,
+  BadgeLinePosition,
+  BadgeParticipant,
+} from "./types";
+import { clampLogoSizeMm, mmToPt, ORG_LOGO_SIZE_MAX_MM, SPONSOR_LOGO_SIZE_MAX_MM } from "./types";
 
 export const DEFAULT_LINE_TEXT_COLOR = "#18181b";
 export const LINE_FONT_SIZE_MIN_MM = 2;
@@ -31,7 +38,7 @@ export type EdgeLinePlacement = {
   x: number;
   y: number;
   width: number;
-  align: "flex-start" | "flex-end";
+  align: "flex-start" | "center" | "flex-end";
 };
 
 export type LineStackMeasurement = {
@@ -48,6 +55,31 @@ export type SponsorLogoLayout = {
   height: number;
   rect: Rect | null;
 };
+
+export function alignmentToFlex(
+  alignment: BadgeHorizontalAlignment,
+): "flex-start" | "center" | "flex-end" {
+  if (alignment === "left") return "flex-start";
+  if (alignment === "right") return "flex-end";
+  return "center";
+}
+
+export function alignedX({
+  alignment,
+  padding,
+  widthPt,
+  blockWidth,
+}: {
+  alignment: BadgeHorizontalAlignment;
+  padding: number;
+  widthPt: number;
+  blockWidth: number;
+}): number {
+  const availableWidth = Math.max(0, widthPt - padding * 2);
+  if (alignment === "center") return padding + Math.max(0, (availableWidth - blockWidth) / 2);
+  if (alignment === "right") return widthPt - padding - blockWidth;
+  return padding;
+}
 
 export function legacyLineSizeToMm(size: string | undefined): number {
   const fontSizePt = size ? LEGACY_LINE_SIZE_PT[size] : LEGACY_LINE_SIZE_PT.md;
@@ -139,6 +171,7 @@ export function sponsorLogoLayout({
   count,
   logoHeightPt,
   sponsorLogoGapMm,
+  sponsorLogoAlignment,
 }: {
   widthPt: number;
   heightPt: number;
@@ -146,6 +179,7 @@ export function sponsorLogoLayout({
   count: number;
   logoHeightPt: number;
   sponsorLogoGapMm: number;
+  sponsorLogoAlignment: BadgeHorizontalAlignment;
 }): SponsorLogoLayout {
   const logoHeight = logoHeightPt;
   const maxLogoWidth = widthPt * 0.28;
@@ -176,12 +210,74 @@ export function sponsorLogoLayout({
     width: blockWidth,
     height: blockHeight,
     rect: {
-      x: padding,
+      x: alignedX({ alignment: sponsorLogoAlignment, padding, widthPt, blockWidth }),
       y: heightPt - padding - blockHeight,
       width: blockWidth,
       height: blockHeight,
     },
   };
+}
+
+function edgeLineY(
+  edge: "top" | "bottom",
+  topInset: number,
+  bottomInset: number,
+  heightPt: number,
+  lineStackHeight: number,
+): number {
+  return edge === "top" ? topInset : heightPt - bottomInset - lineStackHeight;
+}
+
+function shouldUseLeftSide(
+  horizontalAlignment: BadgeHorizontalAlignment,
+  obstacle: Rect,
+  widthPt: number,
+): boolean {
+  const isObstacleOnRight = obstacle.x + obstacle.width / 2 > widthPt / 2;
+  return horizontalAlignment === "right" || (horizontalAlignment === "center" && isObstacleOnRight);
+}
+
+function obstacleSideX(
+  useLeftSide: boolean,
+  padding: number,
+  obstacle: Rect,
+  obstacleGapPt: number,
+): number {
+  return useLeftSide ? padding : obstacle.x + obstacle.width + obstacleGapPt;
+}
+
+function obstacleSideWidth(
+  sideX: number,
+  padding: number,
+  widthPt: number,
+  obstacle: Rect,
+  obstacleGapPt: number,
+): number {
+  if (sideX === padding) {
+    return Math.max(0, obstacle.x - obstacleGapPt - padding);
+  }
+  return Math.max(0, widthPt - padding - sideX);
+}
+
+function sidePlacementAlign(
+  horizontalAlignment: BadgeHorizontalAlignment,
+  preferredAlign: "flex-start" | "center" | "flex-end",
+  sideX: number,
+  padding: number,
+): "flex-start" | "center" | "flex-end" {
+  if (horizontalAlignment === "center") return preferredAlign;
+  return sideX === padding ? "flex-end" : "flex-start";
+}
+
+function belowObstacleY(
+  edge: "top" | "bottom",
+  topInset: number,
+  obstacle: Rect,
+  obstacleGapPt: number,
+  lineStackHeight: number,
+): number {
+  if (edge === "top") return obstacle.y + obstacle.height + obstacleGapPt;
+  return Math.max(topInset, obstacle.y - obstacleGapPt - lineStackHeight);
 }
 
 export function edgeLinePlacement({
@@ -195,6 +291,7 @@ export function edgeLinePlacement({
   lineStackWidth,
   lineStackHeight,
   logoTextGapMm,
+  horizontalAlignment,
 }: {
   edge: "top" | "bottom";
   widthPt: number;
@@ -206,40 +303,252 @@ export function edgeLinePlacement({
   lineStackWidth: number;
   lineStackHeight: number;
   logoTextGapMm: number;
+  horizontalAlignment: BadgeHorizontalAlignment;
 }): EdgeLinePlacement {
   const innerWidth = Math.max(0, widthPt - padding * 2);
   const minRequiredWidth = Math.max(48, Math.min(lineStackWidth, innerWidth));
   const obstacleGapPt = mmToPt(logoTextGapMm);
+  const preferredAlign = alignmentToFlex(horizontalAlignment);
 
   if (!obstacle) {
     return {
       x: padding,
-      y: edge === "top" ? topInset : heightPt - bottomInset - lineStackHeight,
+      y: edgeLineY(edge, topInset, bottomInset, heightPt, lineStackHeight),
       width: innerWidth,
-      align: edge === "top" ? "flex-start" : "flex-end",
+      align: preferredAlign,
     };
   }
 
-  const sideX = obstacle.x + obstacle.width + obstacleGapPt;
-  const sideWidth = Math.max(0, widthPt - padding - sideX);
+  const useLeftSide = shouldUseLeftSide(horizontalAlignment, obstacle, widthPt);
+  const sideX = obstacleSideX(useLeftSide, padding, obstacle, obstacleGapPt);
+  const sideWidth = obstacleSideWidth(sideX, padding, widthPt, obstacle, obstacleGapPt);
 
   if (sideWidth >= minRequiredWidth) {
     return {
       x: sideX,
-      y: edge === "top" ? topInset : heightPt - bottomInset - lineStackHeight,
+      y: edgeLineY(edge, topInset, bottomInset, heightPt, lineStackHeight),
       width: sideWidth,
-      align: "flex-end",
+      align: sidePlacementAlign(horizontalAlignment, preferredAlign, sideX, padding),
     };
   }
 
   return {
     x: padding,
-    y:
-      edge === "top"
-        ? obstacle.y + obstacle.height + obstacleGapPt
-        : Math.max(topInset, obstacle.y - obstacleGapPt - lineStackHeight),
+    y: belowObstacleY(edge, topInset, obstacle, obstacleGapPt, lineStackHeight),
     width: innerWidth,
-    align: edge === "top" ? "flex-start" : "flex-end",
+    align: preferredAlign,
+  };
+}
+
+export type BadgeLayout = {
+  padding: number;
+  topInset: number;
+  hasAccent: boolean;
+  hasPrimaryLogo: boolean;
+  logo: BadgeLogoLayout;
+  logoObstacle: Rect | null;
+  topLines: BadgeLine[];
+  middleLines: BadgeLine[];
+  bottomLines: BadgeLine[];
+  sponsors: SponsorLogoLayout;
+  topPlacement: EdgeLinePlacement;
+  bottomPlacement: EdgeLinePlacement;
+};
+
+function measurePositionedLineStack({
+  lines,
+  position,
+  widthPt,
+  lineGapMm,
+  participant,
+}: {
+  lines: BadgeLine[];
+  position: BadgeLinePosition;
+  widthPt: number;
+  lineGapMm: number;
+  participant?: BadgeParticipant;
+}): { positionedLines: BadgeLine[]; stack: LineStackMeasurement } {
+  const positionedLines = linesForPosition(lines, position);
+  const values = positionedLines.map((line) => resolveBadgeLine(line.template, participant));
+  const stack = measureLineStack({ lines: positionedLines, values, widthPt, lineGapMm });
+  return { positionedLines, stack };
+}
+
+function buildPrimaryLogoObstacle({
+  hasPrimaryLogo,
+  config,
+  widthPt,
+  padding,
+  topInset,
+  logo,
+}: {
+  hasPrimaryLogo: boolean;
+  config: BadgeConfig;
+  widthPt: number;
+  padding: number;
+  topInset: number;
+  logo: BadgeLogoLayout;
+}): Rect | null {
+  if (!hasPrimaryLogo) return null;
+  return {
+    x: alignedX({
+      alignment: config.orgLogoAlignment,
+      padding,
+      widthPt,
+      blockWidth: logo.width,
+    }),
+    y: topInset,
+    width: logo.width,
+    height: logo.height,
+  };
+}
+
+function primaryLogoVisible(config: BadgeConfig, branding: BadgeBranding): boolean {
+  return config.showLogo && Boolean(branding.logoUrl);
+}
+
+function edgeHorizontalAlignment(
+  lines: BadgeLine[],
+  fallback: BadgeHorizontalAlignment,
+): BadgeHorizontalAlignment {
+  return lines[0]?.horizontalAlignment ?? fallback;
+}
+
+function buildEdgePlacements({
+  config,
+  widthPt,
+  heightPt,
+  padding,
+  topInset,
+  logoObstacle,
+  sponsors,
+  topStack,
+  bottomStack,
+  topLines,
+  bottomLines,
+}: {
+  config: BadgeConfig;
+  widthPt: number;
+  heightPt: number;
+  padding: number;
+  topInset: number;
+  logoObstacle: Rect | null;
+  sponsors: SponsorLogoLayout;
+  topStack: LineStackMeasurement;
+  bottomStack: LineStackMeasurement;
+  topLines: BadgeLine[];
+  bottomLines: BadgeLine[];
+}): { topPlacement: EdgeLinePlacement; bottomPlacement: EdgeLinePlacement } {
+  const topPlacement = edgeLinePlacement({
+    edge: "top",
+    widthPt,
+    heightPt,
+    padding,
+    topInset,
+    obstacle: logoObstacle,
+    lineStackWidth: topStack.width,
+    lineStackHeight: topStack.height,
+    logoTextGapMm: config.orgLogoTextGapMm,
+    horizontalAlignment: edgeHorizontalAlignment(topLines, "left"),
+  });
+  const bottomPlacement = edgeLinePlacement({
+    edge: "bottom",
+    widthPt,
+    heightPt,
+    padding,
+    topInset,
+    obstacle: sponsors.rect,
+    lineStackWidth: bottomStack.width,
+    lineStackHeight: bottomStack.height,
+    logoTextGapMm: config.sponsorLogoTextGapMm,
+    horizontalAlignment: edgeHorizontalAlignment(bottomLines, "right"),
+  });
+  return { topPlacement, bottomPlacement };
+}
+
+export function computeBadgeLayout({
+  config,
+  branding,
+  widthPt,
+  heightPt,
+  participant,
+}: {
+  config: BadgeConfig;
+  branding: BadgeBranding;
+  widthPt: number;
+  heightPt: number;
+  participant?: BadgeParticipant;
+}): BadgeLayout {
+  const padding = mmToPt(config.contentPaddingMm);
+  const accentHeightPt = mmToPt(config.accentHeightMm);
+  const hasAccent = Boolean(branding.accentColor);
+  const topInset = contentTopInset({ padding, accentHeightPt, hasAccent });
+  const hasPrimaryLogo = primaryLogoVisible(config, branding);
+  const logo = primaryLogoLayout({
+    widthPt,
+    padding,
+    hasLogo: hasPrimaryLogo,
+    logoHeightPt: mmToPt(clampLogoSizeMm(config.orgLogoHeightMm, ORG_LOGO_SIZE_MAX_MM)),
+  });
+  const { positionedLines: topLines, stack: topStack } = measurePositionedLineStack({
+    lines: config.lines,
+    position: "top",
+    widthPt,
+    lineGapMm: config.lineGapMm,
+    participant,
+  });
+  const middleLines = linesForPosition(config.lines, "middle");
+  const { positionedLines: bottomLines, stack: bottomStack } = measurePositionedLineStack({
+    lines: config.lines,
+    position: "bottom",
+    widthPt,
+    lineGapMm: config.lineGapMm,
+    participant,
+  });
+  const logoObstacle = buildPrimaryLogoObstacle({
+    hasPrimaryLogo,
+    config,
+    widthPt,
+    padding,
+    topInset,
+    logo,
+  });
+  const sponsors = sponsorLogoLayout({
+    widthPt,
+    heightPt,
+    padding,
+    count: branding.sponsorLogoUrls.length,
+    logoHeightPt: mmToPt(clampLogoSizeMm(config.sponsorLogoHeightMm, SPONSOR_LOGO_SIZE_MAX_MM)),
+    sponsorLogoGapMm: config.sponsorLogoGapMm,
+    sponsorLogoAlignment: config.sponsorLogoAlignment,
+  });
+  const { topPlacement, bottomPlacement } = buildEdgePlacements({
+    config,
+    widthPt,
+    heightPt,
+    padding,
+    topInset,
+    logoObstacle,
+    sponsors,
+    topStack,
+    bottomStack,
+    topLines,
+    bottomLines,
+  });
+
+  return {
+    padding,
+    topInset,
+    hasAccent,
+    hasPrimaryLogo,
+    logo,
+    logoObstacle,
+    topLines,
+    middleLines,
+    bottomLines,
+    sponsors,
+    topPlacement,
+    bottomPlacement,
   };
 }
 

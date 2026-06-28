@@ -33,6 +33,7 @@ import { normalizeHexColor } from "@/convex/lib/color";
 import { validateImageStorage } from "@/convex/lib/images";
 import {
   badgeAccentColorSource,
+  badgeHorizontalAlignment,
   badgeLineFontWeight,
   badgeLinePosition,
   sheetOrientation,
@@ -55,6 +56,8 @@ const badgeLine = v.object({
   id: v.string(),
   template: v.string(),
   position: badgeLinePosition,
+  horizontalAlignment: badgeHorizontalAlignment,
+  fontFamily: v.string(),
   fontSizeMm: v.number(),
   fontWeight: badgeLineFontWeight,
   textColor: v.string(),
@@ -65,6 +68,8 @@ type BadgeLineInput = {
   id: string;
   template: string;
   position: "top" | "middle" | "bottom";
+  horizontalAlignment: "left" | "center" | "right";
+  fontFamily: string;
   fontSizeMm: number;
   fontWeight: 400 | 500 | 600 | 700;
   textColor: string;
@@ -126,6 +131,8 @@ function normalizeLines(lines: BadgeLineInput[]) {
         id,
         template,
         position: line.position,
+        horizontalAlignment: line.horizontalAlignment,
+        fontFamily: normalizeFontFamily(line.fontFamily),
         fontSizeMm: normalizeLineFontSizeMm(line.fontSizeMm),
         fontWeight: line.fontWeight,
         textColor: normalizeHexColor(line.textColor || DEFAULT_LINE_TEXT_COLOR),
@@ -224,7 +231,9 @@ export const saveTemplate = mutation({
     badgeWidthMm: v.number(),
     badgeHeightMm: v.number(),
     orgLogoHeightMm: v.number(),
+    orgLogoAlignment: badgeHorizontalAlignment,
     sponsorLogoHeightMm: v.number(),
+    sponsorLogoAlignment: badgeHorizontalAlignment,
     showLogo: v.boolean(),
     showSponsorLogos: v.boolean(),
     cutGuides: v.boolean(),
@@ -234,7 +243,6 @@ export const saveTemplate = mutation({
     accentEnabled: v.boolean(),
     accentColorSource: badgeAccentColorSource,
     accentColorOverride: v.optional(v.string()),
-    fontFamily: v.string(),
     contentPaddingMm: v.number(),
     accentHeightMm: v.number(),
     lineGapMm: v.number(),
@@ -276,7 +284,9 @@ export const saveTemplate = mutation({
       badgeWidthMm,
       badgeHeightMm,
       orgLogoHeightMm: clampLogoMm(args.orgLogoHeightMm, ORG_LOGO_SIZE_MAX_MM),
+      orgLogoAlignment: args.orgLogoAlignment,
       sponsorLogoHeightMm: clampLogoMm(args.sponsorLogoHeightMm, SPONSOR_LOGO_SIZE_MAX_MM),
+      sponsorLogoAlignment: args.sponsorLogoAlignment,
       showLogo: args.showLogo,
       showSponsorLogos: args.showSponsorLogos,
       cutGuides: args.cutGuides,
@@ -294,7 +304,6 @@ export const saveTemplate = mutation({
       accentEnabled: args.accentEnabled,
       accentColorSource: args.accentColorSource,
       accentColorOverride: normalizeAccent(args),
-      fontFamily: normalizeFontFamily(args.fontFamily),
       contentPaddingMm: clampMm(
         args.contentPaddingMm,
         MIN_CONTENT_PADDING_MM,

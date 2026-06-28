@@ -1,15 +1,11 @@
 import { useEffect, useId, useState } from "react";
 import {
-  contentTopInset,
+  alignmentToFlex,
+  computeBadgeLayout,
   DEFAULT_LINE_TEXT_COLOR,
-  edgeLinePlacement,
   fitLineFontSize,
   lineFontSizePt,
-  linesForPosition,
-  measureLineStack,
-  primaryLogoLayout,
   resolveBadgeLine,
-  sponsorLogoLayout,
 } from "@/components/dashboard/printables/badge-layout";
 import {
   expandedSmoothRectPath,
@@ -19,9 +15,6 @@ import {
 import { BADGE_FONTS } from "@/components/dashboard/printables/badge-font-assets";
 import {
   DEFAULT_BADGE_CONFIG,
-  ORG_LOGO_SIZE_MAX_MM,
-  SPONSOR_LOGO_SIZE_MAX_MM,
-  clampLogoSizeMm,
   isBadgeSizeValid,
   mmToPt,
 } from "@/components/dashboard/printables/types";
@@ -52,14 +45,12 @@ const FONT_FACE_CSS = BADGE_FONTS.flatMap((font) =>
 
 function LineRegion({
   lines,
-  fontFamily,
   widthPt,
   maxWidthPt,
   lineGapMm,
   align = "center",
 }: {
   lines: BadgeLine[];
-  fontFamily: string;
   widthPt: number;
   maxWidthPt?: number;
   lineGapMm: number;
@@ -67,7 +58,6 @@ function LineRegion({
 }) {
   if (lines.length === 0) return <div />;
 
-  const textAlign = align === "center" ? "center" : align === "flex-end" ? "right" : "left";
   const textWidth = Math.max(0, maxWidthPt ?? widthPt - 20);
 
   return (
@@ -82,12 +72,14 @@ function LineRegion({
       {lines.map((line) => {
         const value = resolveBadgeLine(line.template, undefined);
         if (!value) return null;
+        const lineAlign = alignmentToFlex(line.horizontalAlignment);
         return (
           <div
             key={`${line.id}:${line.order}`}
             style={{
               maxWidth: textWidth,
-              fontFamily,
+              alignSelf: lineAlign,
+              fontFamily: line.fontFamily,
               fontSize: fitLineFontSize(value, lineFontSizePt(line), textWidth + 28),
               fontWeight: line.fontWeight,
               color: line.textColor || DEFAULT_LINE_TEXT_COLOR,
@@ -95,7 +87,7 @@ function LineRegion({
               hyphens: "none",
               overflowWrap: "normal",
               wordBreak: "keep-all",
-              textAlign,
+              textAlign: line.horizontalAlignment,
               whiteSpace: "pre-wrap",
             }}
           >
@@ -116,67 +108,21 @@ function HtmlBadgePreview({
   widthPt: number;
   heightPt: number;
 }) {
-  const padding = mmToPt(config.contentPaddingMm);
   const accentHeightPt = mmToPt(config.accentHeightMm);
-  const hasAccent = Boolean(branding.accentColor);
-  const topInset = contentTopInset({ padding, accentHeightPt, hasAccent });
-  const hasPrimaryLogo = config.showLogo && Boolean(branding.logoUrl);
-  const logo = primaryLogoLayout({
-    widthPt,
-    padding,
-    hasLogo: hasPrimaryLogo,
-    logoHeightPt: mmToPt(clampLogoSizeMm(config.orgLogoHeightMm, ORG_LOGO_SIZE_MAX_MM)),
-  });
-  const topLines = linesForPosition(config.lines, "top");
-  const middleLines = linesForPosition(config.lines, "middle");
-  const bottomLines = linesForPosition(config.lines, "bottom");
-  const topValues = topLines.map((line) => resolveBadgeLine(line.template, undefined));
-  const bottomValues = bottomLines.map((line) => resolveBadgeLine(line.template, undefined));
-  const topStack = measureLineStack({
-    lines: topLines,
-    values: topValues,
-    widthPt,
-    lineGapMm: config.lineGapMm,
-  });
-  const bottomStack = measureLineStack({
-    lines: bottomLines,
-    values: bottomValues,
-    widthPt,
-    lineGapMm: config.lineGapMm,
-  });
-  const logoObstacle = hasPrimaryLogo
-    ? { x: padding, y: topInset, width: logo.width, height: logo.height }
-    : null;
-  const sponsors = sponsorLogoLayout({
-    widthPt,
-    heightPt,
-    padding,
-    count: branding.sponsorLogoUrls.length,
-    logoHeightPt: mmToPt(clampLogoSizeMm(config.sponsorLogoHeightMm, SPONSOR_LOGO_SIZE_MAX_MM)),
-    sponsorLogoGapMm: config.sponsorLogoGapMm,
-  });
-  const topPlacement = edgeLinePlacement({
-    edge: "top",
-    widthPt,
-    heightPt,
+  const {
     padding,
     topInset,
-    obstacle: logoObstacle,
-    lineStackWidth: topStack.width,
-    lineStackHeight: topStack.height,
-    logoTextGapMm: config.orgLogoTextGapMm,
-  });
-  const bottomPlacement = edgeLinePlacement({
-    edge: "bottom",
-    widthPt,
-    heightPt,
-    padding,
-    topInset,
-    obstacle: sponsors.rect,
-    lineStackWidth: bottomStack.width,
-    lineStackHeight: bottomStack.height,
-    logoTextGapMm: config.sponsorLogoTextGapMm,
-  });
+    hasAccent,
+    hasPrimaryLogo,
+    logo,
+    logoObstacle,
+    topLines,
+    middleLines,
+    bottomLines,
+    sponsors,
+    topPlacement,
+    bottomPlacement,
+  } = computeBadgeLayout({ config, branding, widthPt, heightPt });
 
   const badgeStyle: CSSProperties = {
     position: "relative",
@@ -184,7 +130,6 @@ function HtmlBadgePreview({
     width: widthPt,
     height: heightPt,
     overflow: "hidden",
-    fontFamily: config.fontFamily,
     color: "#18181b",
     backgroundColor: "#ffffff",
   };
@@ -211,12 +156,12 @@ function HtmlBadgePreview({
           draggable={false}
           style={{
             position: "absolute",
-            left: padding,
+            left: logoObstacle?.x ?? padding,
             top: topInset,
             width: logo.width,
             height: logo.height,
             objectFit: "contain",
-            objectPosition: "left center",
+            objectPosition: `${config.orgLogoAlignment} center`,
           }}
         />
       ) : null}
@@ -232,7 +177,6 @@ function HtmlBadgePreview({
         >
           <LineRegion
             lines={topLines}
-            fontFamily={config.fontFamily}
             widthPt={widthPt}
             maxWidthPt={topPlacement.width}
             lineGapMm={config.lineGapMm}
@@ -253,12 +197,7 @@ function HtmlBadgePreview({
           justifyContent: "center",
         }}
       >
-        <LineRegion
-          lines={middleLines}
-          fontFamily={config.fontFamily}
-          widthPt={widthPt}
-          lineGapMm={config.lineGapMm}
-        />
+        <LineRegion lines={middleLines} widthPt={widthPt} lineGapMm={config.lineGapMm} />
       </div>
 
       {bottomLines.length > 0 ? (
@@ -272,7 +211,6 @@ function HtmlBadgePreview({
         >
           <LineRegion
             lines={bottomLines}
-            fontFamily={config.fontFamily}
             widthPt={widthPt}
             maxWidthPt={bottomPlacement.width}
             lineGapMm={config.lineGapMm}
@@ -293,6 +231,7 @@ function HtmlBadgePreview({
             flexDirection: "row",
             flexWrap: "wrap",
             alignItems: "center",
+            justifyContent: alignmentToFlex(config.sponsorLogoAlignment),
             gap: sponsors.gap,
           }}
         >

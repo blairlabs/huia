@@ -1,0 +1,373 @@
+import { useSortable } from "@dnd-kit/sortable";
+import { CSS } from "@dnd-kit/utilities";
+import { HugeiconsIcon } from "@hugeicons/react";
+import {
+  AlignBoxBottomCenterIcon,
+  AlignBoxMiddleCenterIcon,
+  AlignBoxTopCenterIcon,
+  BracketsIcon,
+  Delete02Icon,
+  GripVerticalIcon,
+  TextBoldIcon,
+  TextAlignCenterIcon,
+  TextAlignLeftIcon,
+  TextAlignRightIcon,
+} from "@hugeicons/core-free-icons";
+import type { DraggableAttributes } from "@dnd-kit/core";
+import type { Id } from "@/convex/_generated/dataModel";
+import { Button, buttonVariants } from "@/components/ui/button";
+import { ButtonGroup } from "@/components/ui/button-group";
+import {
+  DropdownMenu,
+  DropdownMenuContent,
+  DropdownMenuItem,
+  DropdownMenuTrigger,
+} from "@/components/ui/dropdown-menu";
+import { Input } from "@/components/ui/input";
+import { Label } from "@/components/ui/label";
+import { Select, SelectContent, SelectItem, SelectTrigger } from "@/components/ui/select";
+import { Row, Stack } from "@/components/layout";
+import { Text } from "@/components/text";
+import { cn } from "@/lib/utils";
+import {
+  DEFAULT_LINE_TEXT_COLOR,
+  LINE_FONT_SIZE_MAX_MM,
+  LINE_FONT_SIZE_MIN_MM,
+  LINE_FONT_SIZE_STEP_MM,
+} from "./badge-layout";
+import { ColorPicker } from "@/components/ui/color-picker";
+import { MmInput } from "./mm-input";
+import type {
+  BadgeHorizontalAlignment,
+  BadgeLine,
+  BadgeLineFontWeight,
+  BadgeLinePosition,
+} from "./types";
+
+type Field = { _id: Id<"participantFields">; label: string; key: string };
+
+const LINE_POSITIONS: {
+  value: BadgeLinePosition;
+  label: string;
+  icon: typeof AlignBoxTopCenterIcon;
+}[] = [
+  { value: "top", label: "Top", icon: AlignBoxTopCenterIcon },
+  { value: "middle", label: "Middle", icon: AlignBoxMiddleCenterIcon },
+  { value: "bottom", label: "Bottom", icon: AlignBoxBottomCenterIcon },
+];
+
+const LINE_FONT_WEIGHTS: {
+  value: BadgeLineFontWeight;
+  label: string;
+  strokeWidth: number;
+  className?: string;
+}[] = [
+  { value: 400, label: "Regular", strokeWidth: 1.6, className: "opacity-60" },
+  { value: 500, label: "Medium", strokeWidth: 1.9 },
+  { value: 600, label: "Semibold", strokeWidth: 2.2 },
+  { value: 700, label: "Bold", strokeWidth: 2.5 },
+];
+
+const HORIZONTAL_ALIGNMENTS: {
+  value: BadgeHorizontalAlignment;
+  label: string;
+  textIcon: typeof TextAlignLeftIcon;
+}[] = [
+  { value: "left", label: "Left", textIcon: TextAlignLeftIcon },
+  { value: "center", label: "Center", textIcon: TextAlignCenterIcon },
+  { value: "right", label: "Right", textIcon: TextAlignRightIcon },
+];
+
+function selectedLinePosition(value: BadgeLinePosition) {
+  return LINE_POSITIONS.find((position) => position.value === value) ?? LINE_POSITIONS[1];
+}
+
+function isLineFontSizeOutOfRange(fontSizeMm: number): boolean {
+  return (
+    !Number.isFinite(fontSizeMm) ||
+    fontSizeMm < LINE_FONT_SIZE_MIN_MM ||
+    fontSizeMm > LINE_FONT_SIZE_MAX_MM
+  );
+}
+
+function BadgeLineDragHandle({
+  attributes,
+  listeners,
+}: {
+  attributes: DraggableAttributes;
+  listeners: ReturnType<typeof useSortable>["listeners"];
+}) {
+  return (
+    <button
+      type="button"
+      aria-label="Drag to reorder"
+      className="cursor-grab touch-none text-muted-foreground hover:text-foreground active:cursor-grabbing"
+      {...attributes}
+      {...listeners}
+    >
+      <HugeiconsIcon icon={GripVerticalIcon} size={16} />
+    </button>
+  );
+}
+
+function BadgeLineVariableMenu({
+  fields,
+  onAppendVariable,
+}: {
+  fields: Field[];
+  onAppendVariable: (variable: string) => void;
+}) {
+  return (
+    <DropdownMenu>
+      <DropdownMenuTrigger
+        className={cn(
+          buttonVariants({ variant: "ghost", size: "icon-sm" }),
+          "shrink-0 text-muted-foreground",
+        )}
+      >
+        <HugeiconsIcon icon={BracketsIcon} size={16} />
+      </DropdownMenuTrigger>
+      <DropdownMenuContent align="end">
+        {["name", "email"].map((variable) => (
+          <DropdownMenuItem key={variable} onClick={() => onAppendVariable(variable)}>
+            <span className="font-mono text-xs">{`{{ ${variable} }}`}</span>
+          </DropdownMenuItem>
+        ))}
+        {fields.map((field) => (
+          <DropdownMenuItem key={field._id} onClick={() => onAppendVariable(field.key)}>
+            <span className="font-mono text-xs">{`{{ ${field.key} }}`}</span>
+          </DropdownMenuItem>
+        ))}
+      </DropdownMenuContent>
+    </DropdownMenu>
+  );
+}
+
+function BadgeLineHeaderRow({
+  line,
+  fields,
+  dragAttributes,
+  dragListeners,
+  onUpdate,
+  onDelete,
+  onAppendVariable,
+}: {
+  line: BadgeLine;
+  fields: Field[];
+  dragAttributes: DraggableAttributes;
+  dragListeners: ReturnType<typeof useSortable>["listeners"];
+  onUpdate: (patch: Partial<BadgeLine>) => void;
+  onDelete: () => void;
+  onAppendVariable: (variable: string) => void;
+}) {
+  return (
+    <Row gap={2} className="items-center">
+      <BadgeLineDragHandle attributes={dragAttributes} listeners={dragListeners} />
+      <Input
+        value={line.template}
+        onChange={(e) => onUpdate({ template: e.target.value })}
+        aria-label="Line text"
+        className="flex-1"
+      />
+      <BadgeLineVariableMenu fields={fields} onAppendVariable={onAppendVariable} />
+      <Button
+        type="button"
+        variant="ghost"
+        size="icon-sm"
+        aria-label="Remove line"
+        onClick={onDelete}
+      >
+        <HugeiconsIcon icon={Delete02Icon} size={16} />
+      </Button>
+    </Row>
+  );
+}
+
+function BadgeLineColorControl({
+  line,
+  onUpdate,
+}: {
+  line: BadgeLine;
+  onUpdate: (patch: Partial<BadgeLine>) => void;
+}) {
+  return (
+    <Stack gap={1}>
+      <Label className="text-xs text-muted-foreground">Colour</Label>
+      <ColorPicker
+        value={line.textColor}
+        fallbackColor={DEFAULT_LINE_TEXT_COLOR}
+        onChange={(textColor) => onUpdate({ textColor })}
+        swatchAriaLabel="Line text colour"
+        hexAriaLabel="Line text colour hex code"
+        hexInputClassName="w-24"
+      />
+    </Stack>
+  );
+}
+
+function BadgeLineStyleRow({
+  line,
+  fontOptions,
+  onUpdate,
+}: {
+  line: BadgeLine;
+  fontOptions: string[];
+  onUpdate: (patch: Partial<BadgeLine>) => void;
+}) {
+  const activePosition = selectedLinePosition(line.position);
+
+  return (
+    <Row gap={3} className="flex-wrap">
+      <Stack gap={1}>
+        <Label className="text-xs text-muted-foreground">Font</Label>
+        <Select
+          value={line.fontFamily}
+          onValueChange={(value) => {
+            if (value) onUpdate({ fontFamily: value });
+          }}
+        >
+          <SelectTrigger aria-label="Line font" size="sm" className="w-40">
+            <span data-slot="select-value">{line.fontFamily}</span>
+          </SelectTrigger>
+          <SelectContent align="start">
+            {fontOptions.map((font) => (
+              <SelectItem key={font} value={font}>
+                {font}
+              </SelectItem>
+            ))}
+          </SelectContent>
+        </Select>
+      </Stack>
+      <Stack gap={1}>
+        <Label className="text-xs text-muted-foreground">Size</Label>
+        <div className="w-24">
+          <MmInput
+            min={LINE_FONT_SIZE_MIN_MM}
+            max={LINE_FONT_SIZE_MAX_MM}
+            step={LINE_FONT_SIZE_STEP_MM}
+            value={line.fontSizeMm}
+            invalid={isLineFontSizeOutOfRange(line.fontSizeMm)}
+            ariaLabel="Line font size"
+            onChange={(value) => onUpdate({ fontSizeMm: value })}
+          />
+        </div>
+      </Stack>
+      <Stack gap={1}>
+        <Label className="text-xs text-muted-foreground">Weight</Label>
+        <ButtonGroup>
+          {LINE_FONT_WEIGHTS.map((weight) => (
+            <Button
+              key={weight.value}
+              type="button"
+              variant={line.fontWeight === weight.value ? "default" : "outline"}
+              size="icon-sm"
+              aria-label={weight.label}
+              aria-pressed={line.fontWeight === weight.value}
+              onClick={() => onUpdate({ fontWeight: weight.value })}
+            >
+              <HugeiconsIcon
+                icon={TextBoldIcon}
+                size={14}
+                strokeWidth={weight.strokeWidth}
+                className={cn(line.fontWeight !== weight.value && weight.className)}
+              />
+            </Button>
+          ))}
+        </ButtonGroup>
+      </Stack>
+      <BadgeLineColorControl line={line} onUpdate={onUpdate} />
+      <Stack gap={1}>
+        <Label className="text-xs text-muted-foreground">Position</Label>
+        <Select
+          value={line.position}
+          onValueChange={(value) => onUpdate({ position: value as BadgeLinePosition })}
+        >
+          <SelectTrigger aria-label="Line position" size="sm" className="w-28">
+            <span data-slot="select-value">
+              <HugeiconsIcon icon={activePosition.icon} size={16} />
+              {activePosition.label}
+            </span>
+          </SelectTrigger>
+          <SelectContent align="start">
+            {LINE_POSITIONS.map((position) => (
+              <SelectItem key={position.value} value={position.value}>
+                <HugeiconsIcon icon={position.icon} size={16} />
+                {position.label}
+              </SelectItem>
+            ))}
+          </SelectContent>
+        </Select>
+      </Stack>
+      <Stack gap={1}>
+        <Label className="text-xs text-muted-foreground">Alignment</Label>
+        <ButtonGroup>
+          {HORIZONTAL_ALIGNMENTS.map((alignment) => (
+            <Button
+              key={alignment.value}
+              type="button"
+              variant={line.horizontalAlignment === alignment.value ? "default" : "outline"}
+              size="icon-sm"
+              aria-label={alignment.label}
+              aria-pressed={line.horizontalAlignment === alignment.value}
+              onClick={() => onUpdate({ horizontalAlignment: alignment.value })}
+            >
+              <HugeiconsIcon icon={alignment.textIcon} size={14} />
+            </Button>
+          ))}
+        </ButtonGroup>
+      </Stack>
+    </Row>
+  );
+}
+
+export function SortableBadgeLine({
+  line,
+  fields,
+  fontOptions,
+  onUpdate,
+  onDelete,
+  onAppendVariable,
+}: {
+  line: BadgeLine;
+  fields: Field[];
+  fontOptions: string[];
+  onUpdate: (patch: Partial<BadgeLine>) => void;
+  onDelete: () => void;
+  onAppendVariable: (variable: string) => void;
+}) {
+  const { attributes, listeners, setNodeRef, transform, transition, isDragging } = useSortable({
+    id: line.id,
+  });
+
+  const style = {
+    transform: CSS.Transform.toString(transform),
+    transition,
+  };
+
+  const lineFontSizeOutOfRange = isLineFontSizeOutOfRange(line.fontSizeMm);
+
+  return (
+    <Stack
+      ref={setNodeRef}
+      style={style}
+      gap={2}
+      className={cn("rounded-lg border p-2", isDragging && "z-10 shadow-lg")}
+    >
+      <BadgeLineHeaderRow
+        line={line}
+        fields={fields}
+        dragAttributes={attributes}
+        dragListeners={listeners}
+        onUpdate={onUpdate}
+        onDelete={onDelete}
+        onAppendVariable={onAppendVariable}
+      />
+      <BadgeLineStyleRow line={line} fontOptions={fontOptions} onUpdate={onUpdate} />
+      {lineFontSizeOutOfRange ? (
+        <Text variant="muted" className="text-xs text-destructive">
+          Line font size must be {LINE_FONT_SIZE_MIN_MM}–{LINE_FONT_SIZE_MAX_MM} mm.
+        </Text>
+      ) : null}
+    </Stack>
+  );
+}

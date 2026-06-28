@@ -3,6 +3,7 @@ import { createFormHook } from "@tanstack/react-form";
 import { fieldContext, formContext } from "@/components/forms/form-context";
 import {
   CheckboxField,
+  ColorPickerField,
   NativeSelectField,
   SubmitButton,
   SwitchField,
@@ -16,6 +17,7 @@ const fieldComponents = {
   NativeSelectField,
   CheckboxField,
   SwitchField,
+  ColorPickerField,
 } as const;
 
 const formComponents = {

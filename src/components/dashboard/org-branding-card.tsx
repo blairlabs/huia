@@ -6,9 +6,7 @@ import type { useOrg } from "@/lib/use-org";
 import { useAppForm } from "@/components/forms/form";
 import { resetIfUnedited, useSyncedForm } from "@/hooks/use-synced-form";
 import { Card, CardContent, CardFooter, CardHeader, CardTitle } from "@/components/ui/card";
-import { Input } from "@/components/ui/input";
-import { Label } from "@/components/ui/label";
-import { Row, Stack } from "@/components/layout";
+import { Stack } from "@/components/layout";
 import { Text } from "@/components/text";
 import { LogoUpload } from "@/components/dashboard/logo-upload";
 import { toastError } from "@/lib/toast";
@@ -86,28 +84,14 @@ export function OrgBrandingCard({ org, isOwner }: { org: Org; isOwner: boolean }
               />
               <form.AppField name="accent">
                 {(field) => (
-                  <Stack gap={2}>
-                    <Label htmlFor="accent">Accent colour</Label>
-                    <Row gap={2}>
-                      <input
-                        id="accent"
-                        type="color"
-                        value={field.state.value}
-                        onBlur={field.handleBlur}
-                        onChange={(e) => field.handleChange(e.target.value)}
-                        disabled={!isOwner}
-                        className="size-8 cursor-pointer overflow-hidden rounded-md border bg-transparent p-0 [&::-moz-color-swatch]:border-none [&::-webkit-color-swatch-wrapper]:p-0 [&::-webkit-color-swatch]:border-none"
-                      />
-                      <Input
-                        value={field.state.value}
-                        onBlur={field.handleBlur}
-                        onChange={(e) => field.handleChange(e.target.value)}
-                        disabled={!isOwner}
-                        className="w-32"
-                        aria-label="Accent colour hex code"
-                      />
-                    </Row>
-                  </Stack>
+                  <field.ColorPickerField
+                    id="accent"
+                    label="Accent colour"
+                    disabled={!isOwner}
+                    fallbackColor="#18181b"
+                    swatchAriaLabel="Accent colour"
+                    hexAriaLabel="Accent colour hex code"
+                  />
                 )}
               </form.AppField>
             </Stack>

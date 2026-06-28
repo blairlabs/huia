@@ -1,6 +1,7 @@
 import {
   LOGO_SIZE_MIN_MM,
   MIN_BADGE_MM,
+  DEFAULT_SHEET_MARGIN_MM,
   type PaperSize,
   type SheetOrientation,
 } from "@/convex/lib/badge_geometry";
@@ -76,7 +77,7 @@ export const PAPER_SIZES: Record<PaperSize, { widthPt: number; heightPt: number 
 export const DEFAULT_BADGE_CONFIG: BadgeConfig = {
   paperSize: "a4",
   sheetOrientation: "landscape",
-  sheetMarginMm: 8,
+  sheetMarginMm: DEFAULT_SHEET_MARGIN_MM,
   sheetBadgeGapXMm: 4,
   sheetBadgeGapYMm: 4,
   badgeWidthMm: 110,

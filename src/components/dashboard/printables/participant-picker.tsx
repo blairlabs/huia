@@ -1,13 +1,5 @@
 import { useMemo, useState } from "react";
-import {
-  type ColumnDef,
-  type RowSelectionState,
-  type SortingState,
-  getCoreRowModel,
-  getFilteredRowModel,
-  getSortedRowModel,
-  useReactTable,
-} from "@tanstack/react-table";
+import { type RowSelectionState, type SortingState, useReactTable } from "@tanstack/react-table";
 import type { Id } from "@/convex/_generated/dataModel";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
@@ -16,27 +8,18 @@ import { Empty, EmptyDescription, EmptyHeader, EmptyTitle } from "@/components/u
 import { Row, Stack } from "@/components/layout";
 import { Text } from "@/components/text";
 import { FilteredCount } from "@/components/dashboard/data-table/filtered-count";
+import {
+  emailColumn,
+  nameColumn,
+  participantGlobalFilterFnFor,
+  participantTableRowModels,
+} from "@/components/dashboard/data-table/participant-columns";
 import { selectionColumn } from "@/components/dashboard/data-table/selection-column";
-import { SortableHeader } from "@/components/dashboard/data-table/sortable-header";
 
 type Participant = {
   _id: Id<"registrations">;
   attendeeName: string;
   attendeeEmail: string;
-};
-
-const nameColumn: ColumnDef<Participant, unknown> = {
-  accessorKey: "attendeeName",
-  meta: { label: "Name" },
-  header: ({ column }) => <SortableHeader label="Name" column={column} />,
-  cell: ({ row }) => <span className="font-medium">{row.getValue("attendeeName")}</span>,
-};
-
-const emailColumn: ColumnDef<Participant, unknown> = {
-  accessorKey: "attendeeEmail",
-  meta: { label: "Email" },
-  header: ({ column }) => <SortableHeader label="Email" column={column} />,
-  cell: ({ row }) => <span className="text-muted-foreground">{row.getValue("attendeeEmail")}</span>,
 };
 
 export function ParticipantPicker({
@@ -56,7 +39,10 @@ export function ParticipantPicker({
     [selected],
   );
 
-  const columns = useMemo(() => [selectionColumn<Participant>(), nameColumn, emailColumn], []);
+  const columns = useMemo(
+    () => [selectionColumn<Participant>(), nameColumn<Participant>(), emailColumn<Participant>()],
+    [],
+  );
 
   const table = useReactTable({
     data: registrations,
@@ -68,17 +54,8 @@ export function ParticipantPicker({
       const next = typeof updater === "function" ? updater(rowSelection) : updater;
       onChange(new Set(Object.keys(next).filter((id) => next[id]) as Id<"registrations">[]));
     },
-    enableRowSelection: true,
-    getCoreRowModel: getCoreRowModel(),
-    getSortedRowModel: getSortedRowModel(),
-    getFilteredRowModel: getFilteredRowModel(),
-    globalFilterFn: (row, _columnId, filterValue: string) => {
-      const search = filterValue.toLowerCase();
-      return (
-        row.original.attendeeName.toLowerCase().includes(search) ||
-        row.original.attendeeEmail.toLowerCase().includes(search)
-      );
-    },
+    ...participantTableRowModels,
+    globalFilterFn: participantGlobalFilterFnFor<Participant>(),
     getRowId: (row) => row._id,
   });
 

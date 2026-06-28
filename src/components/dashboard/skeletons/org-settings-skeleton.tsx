@@ -26,6 +26,13 @@ export function OrgSettingsSkeleton({ showDanger = false }: { showDanger?: boole
               </Row>
             </Stack>
             <Stack gap={2}>
+              <LineSkeleton className="text-sm leading-none font-medium w-10" />
+              <Row gap={4} className="items-center">
+                <Skeleton className="h-16 w-36 shrink-0 rounded-lg" />
+                <Skeleton className="h-8 w-20 rounded-lg" />
+              </Row>
+            </Stack>
+            <Stack gap={2}>
               <LineSkeleton className="text-sm leading-none font-medium w-24" />
               <Row gap={2}>
                 <Skeleton className="size-9 rounded-md" />

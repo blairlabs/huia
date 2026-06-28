@@ -39,7 +39,7 @@ function ImagePreview({
   }
   if (!src) {
     return (
-      <span className="flex size-full items-center justify-center bg-muted text-xs text-muted-foreground">
+      <span className="flex size-full items-center justify-center text-xs text-muted-foreground">
         No logo
       </span>
     );
@@ -109,7 +109,7 @@ export function LogoUpload({
           className={
             kind === "icon"
               ? "relative size-16 shrink-0 overflow-hidden rounded-lg"
-              : "relative h-16 w-28 shrink-0 overflow-hidden rounded-lg bg-muted/40 ring-1 ring-black/10 dark:ring-white/10"
+              : "relative h-16 w-36 shrink-0 overflow-hidden rounded-lg bg-white p-2 ring-1 ring-black/10"
           }
         >
           <ImagePreview

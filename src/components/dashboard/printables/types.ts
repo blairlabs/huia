@@ -12,6 +12,19 @@ export type BadgeLineFontWeight = 400 | 500 | 600 | 700;
 export type BadgeAccentColorSource = "organization" | "custom";
 export type BadgeHorizontalAlignment = "left" | "center" | "right";
 
+export type BadgeDimensions = {
+  widthMm: number;
+  heightMm: number;
+  cornerRadiusMm: number;
+  contentPaddingMm: number;
+};
+
+export type CutGuidesConfig = {
+  enabled: boolean;
+  color: string;
+  strokeWidthMm: number;
+};
+
 export type BadgeLine = {
   id: string;
   template: string;
@@ -30,22 +43,17 @@ export type BadgeConfig = {
   sheetMarginMm: number;
   sheetBadgeGapXMm: number;
   sheetBadgeGapYMm: number;
-  badgeWidthMm: number;
-  badgeHeightMm: number;
+  badge: BadgeDimensions;
   orgLogoHeightMm: number;
   orgLogoAlignment: BadgeHorizontalAlignment;
   sponsorLogoHeightMm: number;
   sponsorLogoAlignment: BadgeHorizontalAlignment;
   showSponsorLogos: boolean;
-  cutGuides: boolean;
-  cutGuideColor: string;
-  cutGuideStrokeWidthMm: number;
-  cutGuideRadiusMm: number;
+  cutGuides: CutGuidesConfig;
   showLogo: boolean;
   accentEnabled: boolean;
   accentColorSource: BadgeAccentColorSource;
   accentColorOverride?: string;
-  contentPaddingMm: number;
   accentHeightMm: number;
   lineGapMm: number;
   sponsorLogoGapMm: number;
@@ -80,21 +88,25 @@ export const DEFAULT_BADGE_CONFIG: BadgeConfig = {
   sheetMarginMm: DEFAULT_SHEET_MARGIN_MM,
   sheetBadgeGapXMm: 4,
   sheetBadgeGapYMm: 4,
-  badgeWidthMm: 110,
-  badgeHeightMm: 150,
+  badge: {
+    widthMm: 110,
+    heightMm: 150,
+    cornerRadiusMm: 8,
+    contentPaddingMm: 8,
+  },
   orgLogoHeightMm: 12,
   orgLogoAlignment: "left",
   sponsorLogoHeightMm: 12,
   sponsorLogoAlignment: "left",
   showSponsorLogos: false,
-  cutGuides: true,
-  cutGuideColor: "#cccccc",
-  cutGuideStrokeWidthMm: 0.4,
-  cutGuideRadiusMm: 8,
+  cutGuides: {
+    enabled: true,
+    color: "#cccccc",
+    strokeWidthMm: 0.4,
+  },
   showLogo: true,
   accentEnabled: true,
   accentColorSource: "organization",
-  contentPaddingMm: 8,
   accentHeightMm: 7.5,
   lineGapMm: 1.5,
   sponsorLogoGapMm: 4,
@@ -172,10 +184,10 @@ export {
   MAX_SHEET_BADGE_GAP_MM,
   MIN_CUT_GUIDE_STROKE_WIDTH_MM,
   MAX_CUT_GUIDE_STROKE_WIDTH_MM,
-  MIN_CUT_GUIDE_RADIUS_MM,
-  MAX_CUT_GUIDE_RADIUS_MM,
+  MIN_BADGE_CORNER_RADIUS_MM,
   maxBadgeWidthMm,
   maxBadgeHeightMm,
+  maxBadgeCornerRadiusMm,
   isBadgeSizeValid,
 } from "@/convex/lib/badge_geometry";
 

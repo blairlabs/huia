@@ -1,6 +1,8 @@
-import type { FunctionReturnType } from "convex/server";
-import type { api } from "@/convex/_generated/api";
-import type { Doc, Id } from "@/convex/_generated/dataModel";
+import type { Doc } from "@/convex/_generated/dataModel";
+import {
+  BADGE_TEMPLATE_CONFIG_KEYS,
+  type BadgeTemplateConfigKey,
+} from "@/convex/lib/badge_template_fields";
 import { DEFAULT_BADGE_CONFIG } from "@/components/dashboard/printables/types";
 import type {
   BadgeConfig,
@@ -8,40 +10,15 @@ import type {
   BadgeLine,
   BadgeParticipant,
 } from "@/components/dashboard/printables/types";
+import type { FunctionReturnType } from "convex/server";
+import type { api } from "@/convex/_generated/api";
+import type { Id } from "@/convex/_generated/dataModel";
 
 type Registration = FunctionReturnType<typeof api.registrations.listForEvent>[number];
 
-// Accept any source carrying the badge config fields — the enriched `getTemplate`
-// query result and the raw doc returned by `saveTemplate` both qualify.
 type TemplateConfigSource = Pick<
   Doc<"printableTemplates">,
-  | "paperSize"
-  | "sheetOrientation"
-  | "sheetMarginMm"
-  | "sheetBadgeGapXMm"
-  | "sheetBadgeGapYMm"
-  | "badgeWidthMm"
-  | "badgeHeightMm"
-  | "orgLogoHeightMm"
-  | "orgLogoAlignment"
-  | "sponsorLogoHeightMm"
-  | "sponsorLogoAlignment"
-  | "showSponsorLogos"
-  | "cutGuides"
-  | "cutGuideColor"
-  | "cutGuideStrokeWidthMm"
-  | "cutGuideRadiusMm"
-  | "showLogo"
-  | "accentEnabled"
-  | "accentColorSource"
-  | "accentColorOverride"
-  | "contentPaddingMm"
-  | "accentHeightMm"
-  | "lineGapMm"
-  | "sponsorLogoGapMm"
-  | "orgLogoTextGapMm"
-  | "sponsorLogoTextGapMm"
-  | "lines"
+  (typeof BADGE_TEMPLATE_CONFIG_KEYS)[number] | "lines"
 >;
 
 function defaultLineAlignment(
@@ -58,35 +35,19 @@ function lineToConfig(line: TemplateConfigSource["lines"][number]): BadgeLine {
   return { ...line, horizontalAlignment: defaultLineAlignment(line) };
 }
 
+function pickTemplateConfig(template: TemplateConfigSource): Omit<BadgeConfig, "lines"> {
+  const result = {} as Omit<BadgeConfig, "lines">;
+  for (const key of BADGE_TEMPLATE_CONFIG_KEYS) {
+    (result as Record<BadgeTemplateConfigKey, Omit<BadgeConfig, "lines">[BadgeTemplateConfigKey]>)[
+      key
+    ] = template[key];
+  }
+  return result;
+}
+
 export function templateToConfig(template: TemplateConfigSource): BadgeConfig {
   return {
-    paperSize: template.paperSize,
-    sheetOrientation: template.sheetOrientation,
-    sheetMarginMm: template.sheetMarginMm,
-    sheetBadgeGapXMm: template.sheetBadgeGapXMm,
-    sheetBadgeGapYMm: template.sheetBadgeGapYMm,
-    badgeWidthMm: template.badgeWidthMm,
-    badgeHeightMm: template.badgeHeightMm,
-    orgLogoHeightMm: template.orgLogoHeightMm,
-    orgLogoAlignment: template.orgLogoAlignment ?? DEFAULT_BADGE_CONFIG.orgLogoAlignment,
-    sponsorLogoHeightMm: template.sponsorLogoHeightMm,
-    sponsorLogoAlignment:
-      template.sponsorLogoAlignment ?? DEFAULT_BADGE_CONFIG.sponsorLogoAlignment,
-    showSponsorLogos: template.showSponsorLogos,
-    cutGuides: template.cutGuides,
-    cutGuideColor: template.cutGuideColor,
-    cutGuideStrokeWidthMm: template.cutGuideStrokeWidthMm,
-    cutGuideRadiusMm: template.cutGuideRadiusMm,
-    showLogo: template.showLogo,
-    accentEnabled: template.accentEnabled,
-    accentColorSource: template.accentColorSource,
-    accentColorOverride: template.accentColorOverride,
-    contentPaddingMm: template.contentPaddingMm,
-    accentHeightMm: template.accentHeightMm,
-    lineGapMm: template.lineGapMm,
-    sponsorLogoGapMm: template.sponsorLogoGapMm,
-    orgLogoTextGapMm: template.orgLogoTextGapMm,
-    sponsorLogoTextGapMm: template.sponsorLogoTextGapMm,
+    ...pickTemplateConfig(template),
     lines: template.lines.map(lineToConfig),
   };
 }

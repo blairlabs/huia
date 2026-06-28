@@ -5,17 +5,14 @@ import {
   DEFAULT_LINE_TEXT_COLOR,
 } from "@/components/dashboard/printables/badge-layout";
 import { LineRegionHtml } from "@/components/dashboard/printables/line-region-html";
+import { computeBadgeFramePt } from "@/components/dashboard/printables/badge-frame";
 import {
   expandedSmoothRectPath,
-  exteriorCutGuidePath,
   smoothRectPath,
-} from "@/components/dashboard/printables/cut-guides";
+} from "@/components/dashboard/printables/badge-shape";
+import { exteriorCutGuidePath } from "@/components/dashboard/printables/cut-guide-path";
 import { BADGE_FONTS } from "@/components/dashboard/printables/badge-font-assets";
-import {
-  DEFAULT_BADGE_CONFIG,
-  isBadgeSizeValid,
-  mmToPt,
-} from "@/components/dashboard/printables/types";
+import { isBadgeSizeValid, mmToPt } from "@/components/dashboard/printables/types";
 import type { BadgeBranding, BadgeConfig } from "@/components/dashboard/printables/types";
 import type { CSSProperties } from "react";
 
@@ -204,19 +201,17 @@ export function BadgePreview({ branding, config }: BadgePreviewProps) {
     if (valid) setRenderedConfig(config);
   }, [config, valid]);
 
-  const widthPt = mmToPt(renderedConfig.badgeWidthMm);
-  const heightPt = mmToPt(renderedConfig.badgeHeightMm);
-  const cutGuideStrokeWidthPt = mmToPt(
-    Number.isFinite(renderedConfig.cutGuideStrokeWidthMm)
-      ? renderedConfig.cutGuideStrokeWidthMm
-      : DEFAULT_BADGE_CONFIG.cutGuideStrokeWidthMm,
-  );
+  const widthPt = mmToPt(renderedConfig.badge.widthMm);
+  const heightPt = mmToPt(renderedConfig.badge.heightMm);
+  const {
+    cornerRadiusPt: cornerRadius,
+    cutGuideStrokeWidthPt,
+    cutGuideBleedPt,
+    seamOverlapPt,
+    cellWidthPt,
+    cellHeightPt,
+  } = computeBadgeFramePt(renderedConfig, widthPt, heightPt);
   const clipId = `badge-preview-shape-${generatedId.replaceAll(":", "")}`;
-  const cornerRadius = mmToPt(renderedConfig.cutGuideRadiusMm);
-  const cutGuideBleedPt = renderedConfig.cutGuides ? cutGuideStrokeWidthPt : 0;
-  const seamOverlapPt = renderedConfig.cutGuides ? Math.min(cutGuideStrokeWidthPt, 0.5) : 0;
-  const cellWidthPt = widthPt + cutGuideBleedPt * 2;
-  const cellHeightPt = heightPt + cutGuideBleedPt * 2;
   const cellAspectRatio = cellWidthPt / cellHeightPt;
   const clipPath =
     seamOverlapPt > 0
@@ -270,12 +265,12 @@ export function BadgePreview({ branding, config }: BadgePreviewProps) {
               </div>
             </div>
           </foreignObject>
-          {renderedConfig.cutGuides ? (
+          {renderedConfig.cutGuides.enabled ? (
             <path
               d={guidePath}
               transform={`translate(${cutGuideBleedPt} ${cutGuideBleedPt})`}
               fill="none"
-              stroke={renderedConfig.cutGuideColor}
+              stroke={renderedConfig.cutGuides.color}
               strokeWidth={cutGuideStrokeWidthPt}
             />
           ) : null}

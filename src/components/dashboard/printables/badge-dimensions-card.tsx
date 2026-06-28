@@ -11,7 +11,9 @@ import { FieldError, MmField } from "./mm-field";
 import {
   BADGE_MIN_MM,
   MAX_CONTENT_PADDING_MM,
+  MIN_BADGE_CORNER_RADIUS_MM,
   MIN_CONTENT_PADDING_MM,
+  maxBadgeCornerRadiusMm,
   maxBadgeHeightMm,
   maxBadgeWidthMm,
 } from "./types";
@@ -28,13 +30,15 @@ export function BadgeDimensionsCard({
   config: BadgeConfig;
   form: PrintablesFormApi;
 } & PrintablesValidationProps) {
-  const isLandscape = config.badgeWidthMm >= config.badgeHeightMm;
+  const { badge } = config;
+  const isLandscape = badge.widthMm >= badge.heightMm;
   const maxWidth = maxBadgeWidthMm(config.paperSize, config.sheetOrientation, config.sheetMarginMm);
   const maxHeight = maxBadgeHeightMm(
     config.paperSize,
     config.sheetOrientation,
     config.sheetMarginMm,
   );
+  const badgeCornerRadiusMax = maxBadgeCornerRadiusMm(badge.widthMm, badge.heightMm);
 
   return (
     <Card>
@@ -51,9 +55,9 @@ export function BadgeDimensionsCard({
                   id="badge-width"
                   min={BADGE_MIN_MM}
                   max={maxWidth}
-                  value={config.badgeWidthMm}
-                  invalid={hasIssue("badgeWidthMm")}
-                  onChange={(value) => form.setFieldValue("badgeWidthMm", value)}
+                  value={badge.widthMm}
+                  invalid={hasIssue("badge.widthMm")}
+                  onChange={(value) => form.setFieldValue("badge.widthMm", value)}
                 />
               </Stack>
               <Stack gap={2} className="flex-1">
@@ -62,9 +66,9 @@ export function BadgeDimensionsCard({
                   id="badge-height"
                   min={BADGE_MIN_MM}
                   max={maxHeight}
-                  value={config.badgeHeightMm}
-                  invalid={hasIssue("badgeWidthMm")}
-                  onChange={(value) => form.setFieldValue("badgeHeightMm", value)}
+                  value={badge.heightMm}
+                  invalid={hasIssue("badge.heightMm")}
+                  onChange={(value) => form.setFieldValue("badge.heightMm", value)}
                 />
               </Stack>
               <Button
@@ -73,8 +77,8 @@ export function BadgeDimensionsCard({
                 type="button"
                 aria-label={isLandscape ? "Switch to portrait" : "Switch to landscape"}
                 onClick={() => {
-                  form.setFieldValue("badgeWidthMm", config.badgeHeightMm);
-                  form.setFieldValue("badgeHeightMm", config.badgeWidthMm);
+                  form.setFieldValue("badge.widthMm", badge.heightMm);
+                  form.setFieldValue("badge.heightMm", badge.widthMm);
                 }}
               >
                 <HugeiconsIcon
@@ -87,18 +91,31 @@ export function BadgeDimensionsCard({
                 />
               </Button>
             </Row>
-            <FieldError message={fieldIssue("badgeWidthMm")} />
+            <FieldError message={fieldIssue("badge.widthMm")} />
           </Stack>
 
           <MmField
+            label="Corner radius"
+            path="badge.cornerRadiusMm"
+            id="badge-corner-radius"
+            min={MIN_BADGE_CORNER_RADIUS_MM}
+            max={badgeCornerRadiusMax}
+            step={0.5}
+            value={badge.cornerRadiusMm}
+            onChange={(value) => form.setFieldValue("badge.cornerRadiusMm", value)}
+            fieldIssue={fieldIssue}
+            hasIssue={hasIssue}
+          />
+
+          <MmField
             label="Padding"
-            path="contentPaddingMm"
+            path="badge.contentPaddingMm"
             id="badge-padding"
             min={MIN_CONTENT_PADDING_MM}
             max={MAX_CONTENT_PADDING_MM}
             step={0.5}
-            value={config.contentPaddingMm}
-            onChange={(value) => form.setFieldValue("contentPaddingMm", value)}
+            value={badge.contentPaddingMm}
+            onChange={(value) => form.setFieldValue("badge.contentPaddingMm", value)}
             fieldIssue={fieldIssue}
             hasIssue={hasIssue}
           />

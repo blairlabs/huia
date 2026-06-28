@@ -1,5 +1,6 @@
 import { Document, Page, View } from "@react-pdf/renderer";
 import { Badge } from "@/components/dashboard/printables/badge";
+import { computeBadgeFramePt } from "@/components/dashboard/printables/badge-frame";
 import { registerBadgeFonts } from "@/components/dashboard/printables/fonts";
 import { mmToPt, PAPER_SIZES } from "@/components/dashboard/printables/types";
 import type {
@@ -20,14 +21,12 @@ function computeLayout(config: BadgeConfig) {
           heightPt: PAPER_SIZES[config.paperSize].widthPt,
         }
       : PAPER_SIZES[config.paperSize];
-  const badgeWidthPt = mmToPt(config.badgeWidthMm);
-  const badgeHeightPt = mmToPt(config.badgeHeightMm);
-  const cutGuideBleedPt = config.cutGuides ? mmToPt(config.cutGuideStrokeWidthMm) : 0;
+  const badgeWidthPt = mmToPt(config.badge.widthMm);
+  const badgeHeightPt = mmToPt(config.badge.heightMm);
+  const { cellWidthPt, cellHeightPt } = computeBadgeFramePt(config, badgeWidthPt, badgeHeightPt);
   const sheetMarginPt = mmToPt(config.sheetMarginMm);
   const gapXPt = mmToPt(config.sheetBadgeGapXMm);
   const gapYPt = mmToPt(config.sheetBadgeGapYMm);
-  const cellWidthPt = badgeWidthPt + cutGuideBleedPt * 2;
-  const cellHeightPt = badgeHeightPt + cutGuideBleedPt * 2;
   const contentWidth = paper.widthPt - sheetMarginPt * 2;
   const contentHeight = paper.heightPt - sheetMarginPt * 2;
   const cols = Math.max(1, Math.floor((contentWidth + gapXPt) / (cellWidthPt + gapXPt)));

@@ -5,7 +5,8 @@ import {
   DEFAULT_LINE_TEXT_COLOR,
 } from "@/components/dashboard/printables/badge-layout";
 import { LineRegionPdf } from "@/components/dashboard/printables/line-region-pdf";
-import { exteriorCutGuidePath } from "@/components/dashboard/printables/cut-guides";
+import { computeBadgeFramePt } from "@/components/dashboard/printables/badge-frame";
+import { exteriorCutGuidePath } from "@/components/dashboard/printables/cut-guide-path";
 import type {
   BadgeBranding,
   BadgeConfig,
@@ -27,10 +28,14 @@ export function Badge({
   heightPt: number;
 }) {
   const accentHeightPt = mmToPt(config.accentHeightMm);
-  const cutGuideStrokeWidthPt = mmToPt(config.cutGuideStrokeWidthMm);
-  const cutGuideBleedPt = config.cutGuides ? cutGuideStrokeWidthPt : 0;
-  const seamOverlapPt = config.cutGuides ? Math.min(cutGuideStrokeWidthPt, 0.5) : 0;
-  const cornerRadiusPt = mmToPt(config.cutGuideRadiusMm);
+  const {
+    cornerRadiusPt,
+    cutGuideStrokeWidthPt,
+    cutGuideBleedPt,
+    seamOverlapPt,
+    cellWidthPt,
+    cellHeightPt,
+  } = computeBadgeFramePt(config, widthPt, heightPt);
   const {
     padding,
     topInset,
@@ -49,8 +54,8 @@ export function Badge({
   return (
     <View
       style={{
-        width: widthPt + cutGuideBleedPt * 2,
-        height: heightPt + cutGuideBleedPt * 2,
+        width: cellWidthPt,
+        height: cellHeightPt,
         position: "relative",
         color: DEFAULT_LINE_TEXT_COLOR,
       }}
@@ -193,22 +198,22 @@ export function Badge({
         </View>
       </View>
 
-      {config.cutGuides ? (
+      {config.cutGuides.enabled ? (
         <Svg
-          viewBox={`0 0 ${widthPt + cutGuideBleedPt * 2} ${heightPt + cutGuideBleedPt * 2}`}
+          viewBox={`0 0 ${cellWidthPt} ${cellHeightPt}`}
           style={{
             position: "absolute",
             top: 0,
             left: 0,
-            width: widthPt + cutGuideBleedPt * 2,
-            height: heightPt + cutGuideBleedPt * 2,
+            width: cellWidthPt,
+            height: cellHeightPt,
           }}
         >
           <Path
             d={exteriorCutGuidePath(widthPt, heightPt, cornerRadiusPt, cutGuideStrokeWidthPt)}
             transform={`translate(${cutGuideBleedPt} ${cutGuideBleedPt})`}
             fill="none"
-            stroke={config.cutGuideColor}
+            stroke={config.cutGuides.color}
             strokeWidth={cutGuideStrokeWidthPt}
           />
         </Svg>

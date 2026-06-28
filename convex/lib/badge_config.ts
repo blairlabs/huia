@@ -5,7 +5,6 @@ import {
   LOGO_SIZE_MIN_MM,
   MAX_ACCENT_HEIGHT_MM,
   MAX_CONTENT_PADDING_MM,
-  MAX_CUT_GUIDE_RADIUS_MM,
   MAX_CUT_GUIDE_STROKE_WIDTH_MM,
   MAX_LINE_GAP_MM,
   MAX_LOGO_TEXT_GAP_MM,
@@ -14,7 +13,7 @@ import {
   MAX_SPONSOR_LOGO_GAP_MM,
   MIN_ACCENT_HEIGHT_MM,
   MIN_CONTENT_PADDING_MM,
-  MIN_CUT_GUIDE_RADIUS_MM,
+  MIN_BADGE_CORNER_RADIUS_MM,
   MIN_CUT_GUIDE_STROKE_WIDTH_MM,
   MIN_LINE_GAP_MM,
   MIN_LOGO_TEXT_GAP_MM,
@@ -24,6 +23,7 @@ import {
   ORG_LOGO_SIZE_MAX_MM,
   SPONSOR_LOGO_SIZE_MAX_MM,
   isBadgeSizeValid,
+  maxBadgeCornerRadiusMm,
   maxBadgeHeightMm,
   maxBadgeWidthMm,
 } from "./badge_geometry";
@@ -50,7 +50,7 @@ export const BADGE_FIELD_LABELS = {
   sponsorLogoTextGap: "Sponsor logo text gap",
   accentHeight: "Accent height",
   cutGuideStroke: "Line thickness",
-  cutGuideRadius: "Corner radius",
+  badgeCornerRadius: "Corner radius",
   cutGuideColour: "Cut guide colour",
   customAccentColour: "Custom accent colour",
   lineFontSize: "Line font size",
@@ -93,6 +93,19 @@ export const badgeLineSchema = z.object({
   order: z.number(),
 });
 
+const badgeDimensionsSchema = z.object({
+  widthMm: z.number(),
+  heightMm: z.number(),
+  cornerRadiusMm: z.number(),
+  contentPaddingMm: z.number(),
+});
+
+const cutGuidesConfigSchema = z.object({
+  enabled: z.boolean(),
+  color: z.string(),
+  strokeWidthMm: z.number(),
+});
+
 export const badgeConfigSchema = z
   .object({
     paperSize: z.enum(["a4", "a3"]),
@@ -100,22 +113,17 @@ export const badgeConfigSchema = z
     sheetMarginMm: z.number(),
     sheetBadgeGapXMm: z.number(),
     sheetBadgeGapYMm: z.number(),
-    badgeWidthMm: z.number(),
-    badgeHeightMm: z.number(),
+    badge: badgeDimensionsSchema,
     orgLogoHeightMm: z.number(),
     orgLogoAlignment: z.enum(["left", "center", "right"]),
     sponsorLogoHeightMm: z.number(),
     sponsorLogoAlignment: z.enum(["left", "center", "right"]),
     showLogo: z.boolean(),
     showSponsorLogos: z.boolean(),
-    cutGuides: z.boolean(),
-    cutGuideColor: z.string(),
-    cutGuideStrokeWidthMm: z.number(),
-    cutGuideRadiusMm: z.number(),
+    cutGuides: cutGuidesConfigSchema,
     accentEnabled: z.boolean(),
     accentColorSource: z.enum(["organization", "custom"]),
     accentColorOverride: z.string().optional(),
-    contentPaddingMm: z.number(),
     accentHeightMm: z.number(),
     lineGapMm: z.number(),
     sponsorLogoGapMm: z.number(),
@@ -168,7 +176,7 @@ export function validateBadgeConfig(config: BadgeConfigInput, ctx: RefinementCtx
     ctx.addIssue({
       code: "custom",
       message: badgeSizeError(MIN_BADGE_MM, maxWidth, maxHeight, config.paperSize),
-      path: ["badgeWidthMm"],
+      path: ["badge", "widthMm"],
     });
   }
 
@@ -198,9 +206,9 @@ export function validateBadgeConfig(config: BadgeConfigInput, ctx: RefinementCtx
   );
   addMmRangeIssue(
     ctx,
-    ["contentPaddingMm"],
+    ["badge", "contentPaddingMm"],
     BADGE_FIELD_LABELS.contentPadding,
-    config.contentPaddingMm,
+    config.badge.contentPaddingMm,
     MIN_CONTENT_PADDING_MM,
     MAX_CONTENT_PADDING_MM,
   );
@@ -262,32 +270,28 @@ export function validateBadgeConfig(config: BadgeConfigInput, ctx: RefinementCtx
   );
   addMmRangeIssue(
     ctx,
-    ["cutGuideStrokeWidthMm"],
+    ["cutGuides", "strokeWidthMm"],
     BADGE_FIELD_LABELS.cutGuideStroke,
-    config.cutGuideStrokeWidthMm,
+    config.cutGuides.strokeWidthMm,
     MIN_CUT_GUIDE_STROKE_WIDTH_MM,
     MAX_CUT_GUIDE_STROKE_WIDTH_MM,
   );
 
-  const cutGuideRadiusMax = Math.min(
-    MAX_CUT_GUIDE_RADIUS_MM,
-    config.badgeWidthMm / 2,
-    config.badgeHeightMm / 2,
-  );
+  const badgeCornerRadiusMax = maxBadgeCornerRadiusMm(config.badge.widthMm, config.badge.heightMm);
   addMmRangeIssue(
     ctx,
-    ["cutGuideRadiusMm"],
-    BADGE_FIELD_LABELS.cutGuideRadius,
-    config.cutGuideRadiusMm,
-    MIN_CUT_GUIDE_RADIUS_MM,
-    cutGuideRadiusMax,
+    ["badge", "cornerRadiusMm"],
+    BADGE_FIELD_LABELS.badgeCornerRadius,
+    config.badge.cornerRadiusMm,
+    MIN_BADGE_CORNER_RADIUS_MM,
+    badgeCornerRadiusMax,
   );
 
-  if (config.cutGuides && !isValidHexColor(config.cutGuideColor)) {
+  if (config.cutGuides.enabled && !isValidHexColor(config.cutGuides.color)) {
     ctx.addIssue({
       code: "custom",
       message: hexColorError(BADGE_FIELD_LABELS.cutGuideColour),
-      path: ["cutGuideColor"],
+      path: ["cutGuides", "color"],
     });
   }
 
@@ -453,8 +457,12 @@ function normalizeAccent(config: BadgeConfigInput) {
 /** Round and normalise a Zod-valid badge config for persistence. */
 export function normalizeBadgeConfig(config: BadgeConfigInput) {
   const sheetMarginMm = roundMm(config.sheetMarginMm);
-  const badgeWidthMm = roundBadgeMm(config.badgeWidthMm);
-  const badgeHeightMm = roundBadgeMm(config.badgeHeightMm);
+  const badge = {
+    widthMm: roundBadgeMm(config.badge.widthMm),
+    heightMm: roundBadgeMm(config.badge.heightMm),
+    cornerRadiusMm: roundMm(config.badge.cornerRadiusMm),
+    contentPaddingMm: roundMm(config.badge.contentPaddingMm),
+  };
 
   return {
     type: "badge" as const,
@@ -463,22 +471,21 @@ export function normalizeBadgeConfig(config: BadgeConfigInput) {
     sheetMarginMm,
     sheetBadgeGapXMm: roundMm(config.sheetBadgeGapXMm),
     sheetBadgeGapYMm: roundMm(config.sheetBadgeGapYMm),
-    badgeWidthMm,
-    badgeHeightMm,
+    badge,
     orgLogoHeightMm: roundLogoMm(config.orgLogoHeightMm),
     orgLogoAlignment: config.orgLogoAlignment,
     sponsorLogoHeightMm: roundLogoMm(config.sponsorLogoHeightMm),
     sponsorLogoAlignment: config.sponsorLogoAlignment,
     showLogo: config.showLogo,
     showSponsorLogos: config.showSponsorLogos,
-    cutGuides: config.cutGuides,
-    cutGuideColor: normalizeHexColor(config.cutGuideColor),
-    cutGuideStrokeWidthMm: roundMm(config.cutGuideStrokeWidthMm),
-    cutGuideRadiusMm: roundMm(config.cutGuideRadiusMm),
+    cutGuides: {
+      enabled: config.cutGuides.enabled,
+      color: normalizeHexColor(config.cutGuides.color),
+      strokeWidthMm: roundMm(config.cutGuides.strokeWidthMm),
+    },
     accentEnabled: config.accentEnabled,
     accentColorSource: config.accentColorSource,
     accentColorOverride: normalizeAccent(config),
-    contentPaddingMm: roundMm(config.contentPaddingMm),
     accentHeightMm: roundMm(config.accentHeightMm),
     lineGapMm: roundMm(config.lineGapMm),
     sponsorLogoGapMm: roundMm(config.sponsorLogoGapMm),

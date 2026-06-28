@@ -15,14 +15,6 @@ export {
   LINE_FONT_SIZE_STEP_MM,
 } from "@/convex/lib/badge_config";
 
-const LEGACY_LINE_SIZE_PT: Record<string, number> = {
-  xs: 7,
-  sm: 8.5,
-  md: 11,
-  lg: 16,
-  xl: 24,
-};
-
 export type BadgeLogoLayout = {
   width: number;
   height: number;
@@ -81,11 +73,6 @@ export function alignedX({
   if (alignment === "center") return padding + Math.max(0, (availableWidth - blockWidth) / 2);
   if (alignment === "right") return widthPt - padding - blockWidth;
   return padding;
-}
-
-export function legacyLineSizeToMm(size: string | undefined): number {
-  const fontSizePt = size ? LEGACY_LINE_SIZE_PT[size] : LEGACY_LINE_SIZE_PT.md;
-  return Math.round((fontSizePt / 2.834645669) * 10) / 10;
 }
 
 export function lineFontSizePt(line: BadgeLine): number {

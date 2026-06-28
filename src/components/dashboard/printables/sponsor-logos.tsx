@@ -152,7 +152,7 @@ export function SponsorLogos({
           items={logos.map((logo) => logo.storageId)}
           strategy={horizontalListSortingStrategy}
         >
-          <Row gap={4} className="flex-wrap">
+          <Row gap={2} className="flex-wrap">
             {logos.map((logo) => (
               <SortableSponsorLogo
                 key={logo.storageId}

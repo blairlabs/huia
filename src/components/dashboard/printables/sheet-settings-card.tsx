@@ -102,7 +102,7 @@ export function SheetSettingsCard({
             hasIssue={hasIssue}
           />
 
-          <Row gap={2}>
+          <Row gap={4}>
             <MmField
               label="Horizontal gap"
               path="sheetBadgeGapXMm"

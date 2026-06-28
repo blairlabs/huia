@@ -51,7 +51,7 @@ export function BadgeDimensionsCard({
       <CardContent>
         <Stack gap={4}>
           <Stack gap={2}>
-            <Row gap={2} className="items-end">
+            <Row gap={4} className="items-end">
               <Stack gap={2} className="flex-1">
                 <Label htmlFor="badge-width">Width</Label>
                 <MmInput

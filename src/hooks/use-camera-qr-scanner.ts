@@ -1,3 +1,4 @@
+import jsQR from "jsqr";
 import { useEffect, useRef, useState } from "react";
 
 type BarcodeFormat = "qr_code";
@@ -8,6 +9,10 @@ type DetectedBarcode = {
 
 type BarcodeDetectorInstance = {
   detect: (source: HTMLVideoElement) => Promise<DetectedBarcode[]>;
+};
+
+type QrDetector = {
+  detect: (source: HTMLVideoElement) => Promise<string | null>;
 };
 
 type BarcodeDetectorConstructor = new (options: {
@@ -24,6 +29,69 @@ type UseCameraQrScannerOptions = {
   onScan: (value: string) => void;
   duplicateCooldownMs?: number;
 };
+
+const MAX_FALLBACK_SCAN_SIZE = 800;
+const FALLBACK_SCAN_INTERVAL_MS = 200;
+
+function createBarcodeDetector(): QrDetector | null {
+  const Detector = window.BarcodeDetector;
+  if (!Detector) return null;
+
+  try {
+    const detector = new Detector({ formats: ["qr_code"] });
+    return {
+      async detect(source) {
+        const [code] = await detector.detect(source);
+        return code?.rawValue ?? null;
+      },
+    };
+  } catch {
+    return null;
+  }
+}
+
+type ScanSize = {
+  width: number;
+  height: number;
+};
+
+function getFallbackScanSize(source: HTMLVideoElement): ScanSize | null {
+  const sourceWidth = source.videoWidth;
+  const sourceHeight = source.videoHeight;
+  if (!sourceWidth || !sourceHeight) return null;
+
+  const scale = Math.min(1, MAX_FALLBACK_SCAN_SIZE / Math.max(sourceWidth, sourceHeight));
+  return {
+    width: Math.max(1, Math.round(sourceWidth * scale)),
+    height: Math.max(1, Math.round(sourceHeight * scale)),
+  };
+}
+
+function resizeCanvas(canvas: HTMLCanvasElement, { width, height }: ScanSize) {
+  if (canvas.width !== width) canvas.width = width;
+  if (canvas.height !== height) canvas.height = height;
+}
+
+function decodeQrCode(imageData: ImageData, { width, height }: ScanSize) {
+  return jsQR(imageData.data, width, height, { inversionAttempts: "dontInvert" })?.data ?? null;
+}
+
+function createCanvasQrDetector(): QrDetector | null {
+  const canvas = document.createElement("canvas");
+  const context = canvas.getContext("2d", { willReadFrequently: true });
+  if (!context) return null;
+
+  return {
+    async detect(source) {
+      const size = getFallbackScanSize(source);
+      if (!size) return null;
+
+      resizeCanvas(canvas, size);
+      context.drawImage(source, 0, 0, size.width, size.height);
+      return decodeQrCode(context.getImageData(0, 0, size.width, size.height), size);
+    },
+  };
+}
 
 export function useCameraQrScanner({
   onScan,
@@ -42,25 +110,26 @@ export function useCameraQrScanner({
   useEffect(() => {
     if (typeof window === "undefined") return;
 
-    const Detector = window.BarcodeDetector;
-    if (!Detector || !navigator.mediaDevices?.getUserMedia) {
+    if (!navigator.mediaDevices?.getUserMedia) {
       setSupported(false);
       return;
     }
 
-    let detector: BarcodeDetectorInstance;
-    try {
-      detector = new Detector({ formats: ["qr_code"] });
-    } catch {
+    const barcodeDetector = createBarcodeDetector();
+    const detector = barcodeDetector ?? createCanvasQrDetector();
+    if (!detector) {
       setSupported(false);
       return;
     }
+    const activeDetector = detector;
 
     let stream: MediaStream | null = null;
     let videoElement: HTMLVideoElement | null = null;
     let raf = 0;
     let cancelled = false;
     let scanning = false;
+    let lastFallbackScanAt = 0;
+    const usesNativeDetector = barcodeDetector !== null;
 
     function stopStream() {
       stream?.getTracks().forEach((track) => track.stop());
@@ -82,10 +151,13 @@ export function useCameraQrScanner({
       const video = videoRef.current;
       if (!video || video.readyState < HTMLMediaElement.HAVE_ENOUGH_DATA || scanning) return;
 
+      const now = performance.now();
+      if (!usesNativeDetector && now - lastFallbackScanAt < FALLBACK_SCAN_INTERVAL_MS) return;
+      lastFallbackScanAt = now;
+
       scanning = true;
       try {
-        const [code] = await detector.detect(video);
-        const value = code?.rawValue;
+        const value = await activeDetector.detect(video);
         if (value && shouldEmitScan(value)) onScanRef.current(value);
       } catch {
         // Detection can fail transiently while the video stream is changing frames.

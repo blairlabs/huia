@@ -2,11 +2,8 @@ import { useEffect, useId, useState } from "react";
 import {
   alignmentToFlex,
   computeBadgeLayout,
-  DEFAULT_LINE_TEXT_COLOR,
-  fitLineFontSize,
-  lineFontSizePt,
-  resolveBadgeLine,
 } from "@/components/dashboard/printables/badge-layout";
+import { LineRegionHtml } from "@/components/dashboard/printables/line-region-html";
 import {
   expandedSmoothRectPath,
   exteriorCutGuidePath,
@@ -18,11 +15,7 @@ import {
   isBadgeSizeValid,
   mmToPt,
 } from "@/components/dashboard/printables/types";
-import type {
-  BadgeBranding,
-  BadgeConfig,
-  BadgeLine,
-} from "@/components/dashboard/printables/types";
+import type { BadgeBranding, BadgeConfig } from "@/components/dashboard/printables/types";
 import type { CSSProperties } from "react";
 
 type BadgePreviewProps = {
@@ -42,62 +35,6 @@ const FONT_FACE_CSS = BADGE_FONTS.flatMap((font) =>
 }`,
   ),
 ).join("\n");
-
-function LineRegion({
-  lines,
-  widthPt,
-  maxWidthPt,
-  lineGapMm,
-  align = "center",
-}: {
-  lines: BadgeLine[];
-  widthPt: number;
-  maxWidthPt?: number;
-  lineGapMm: number;
-  align?: "flex-start" | "center" | "flex-end";
-}) {
-  if (lines.length === 0) return <div />;
-
-  const textWidth = Math.max(0, maxWidthPt ?? widthPt - 20);
-
-  return (
-    <div
-      style={{
-        display: "flex",
-        flexDirection: "column",
-        gap: mmToPt(lineGapMm),
-        alignItems: align,
-      }}
-    >
-      {lines.map((line) => {
-        const value = resolveBadgeLine(line.template, undefined);
-        if (!value) return null;
-        const lineAlign = alignmentToFlex(line.horizontalAlignment);
-        return (
-          <div
-            key={`${line.id}:${line.order}`}
-            style={{
-              maxWidth: textWidth,
-              alignSelf: lineAlign,
-              fontFamily: line.fontFamily,
-              fontSize: fitLineFontSize(value, lineFontSizePt(line), textWidth + 28),
-              fontWeight: line.fontWeight,
-              color: line.textColor || DEFAULT_LINE_TEXT_COLOR,
-              lineHeight: 1.1,
-              hyphens: "none",
-              overflowWrap: "normal",
-              wordBreak: "keep-all",
-              textAlign: line.horizontalAlignment,
-              whiteSpace: "pre-wrap",
-            }}
-          >
-            {value}
-          </div>
-        );
-      })}
-    </div>
-  );
-}
 
 function HtmlBadgePreview({
   branding,
@@ -175,7 +112,7 @@ function HtmlBadgePreview({
             width: topPlacement.width,
           }}
         >
-          <LineRegion
+          <LineRegionHtml
             lines={topLines}
             widthPt={widthPt}
             maxWidthPt={topPlacement.width}
@@ -197,7 +134,7 @@ function HtmlBadgePreview({
           justifyContent: "center",
         }}
       >
-        <LineRegion lines={middleLines} widthPt={widthPt} lineGapMm={config.lineGapMm} />
+        <LineRegionHtml lines={middleLines} widthPt={widthPt} lineGapMm={config.lineGapMm} />
       </div>
 
       {bottomLines.length > 0 ? (
@@ -209,7 +146,7 @@ function HtmlBadgePreview({
             width: bottomPlacement.width,
           }}
         >
-          <LineRegion
+          <LineRegionHtml
             lines={bottomLines}
             widthPt={widthPt}
             maxWidthPt={bottomPlacement.width}

@@ -49,9 +49,6 @@ export type SponsorLogoLayout = {
   rect: Rect | null;
 };
 
-const LINE_GAP_PT = 2;
-const OBSTACLE_GAP_PT = 8;
-
 export function legacyLineSizeToMm(size: string | undefined): number {
   const fontSizePt = size ? LEGACY_LINE_SIZE_PT[size] : LEGACY_LINE_SIZE_PT.md;
   return Math.round((fontSizePt / 2.834645669) * 10) / 10;
@@ -61,20 +58,16 @@ export function lineFontSizePt(line: BadgeLine): number {
   return mmToPt(line.fontSizeMm);
 }
 
-export function accentHeight(heightPt: number): number {
-  return Math.max(4, heightPt * 0.04);
-}
-
 export function contentTopInset({
-  heightPt,
   padding,
+  accentHeightPt,
   hasAccent,
 }: {
-  heightPt: number;
   padding: number;
+  accentHeightPt: number;
   hasAccent: boolean;
 }): number {
-  return padding + (hasAccent ? accentHeight(heightPt) : 0);
+  return padding + (hasAccent ? accentHeightPt : 0);
 }
 
 export function primaryLogoLayout({
@@ -111,11 +104,14 @@ export function measureLineStack({
   lines,
   values,
   widthPt,
+  lineGapMm,
 }: {
   lines: BadgeLine[];
   values: string[];
   widthPt: number;
+  lineGapMm: number;
 }): LineStackMeasurement {
+  const lineGapPt = mmToPt(lineGapMm);
   let maxWidth = 0;
   let totalHeight = 0;
   let renderedLines = 0;
@@ -132,7 +128,7 @@ export function measureLineStack({
 
   return {
     width: maxWidth,
-    height: totalHeight + Math.max(0, renderedLines - 1) * LINE_GAP_PT,
+    height: totalHeight + Math.max(0, renderedLines - 1) * lineGapPt,
   };
 }
 
@@ -142,16 +138,18 @@ export function sponsorLogoLayout({
   padding,
   count,
   logoHeightPt,
+  sponsorLogoGapMm,
 }: {
   widthPt: number;
   heightPt: number;
   padding: number;
   count: number;
   logoHeightPt: number;
+  sponsorLogoGapMm: number;
 }): SponsorLogoLayout {
   const logoHeight = logoHeightPt;
   const maxLogoWidth = widthPt * 0.28;
-  const gap = 6;
+  const gap = mmToPt(sponsorLogoGapMm);
   const availableWidth = Math.max(0, widthPt - padding * 2);
 
   if (count === 0) {
@@ -196,6 +194,7 @@ export function edgeLinePlacement({
   obstacle,
   lineStackWidth,
   lineStackHeight,
+  obstacleGapMm,
 }: {
   edge: "top" | "bottom";
   widthPt: number;
@@ -206,9 +205,11 @@ export function edgeLinePlacement({
   obstacle: Rect | null;
   lineStackWidth: number;
   lineStackHeight: number;
+  obstacleGapMm: number;
 }): EdgeLinePlacement {
   const innerWidth = Math.max(0, widthPt - padding * 2);
   const minRequiredWidth = Math.max(48, Math.min(lineStackWidth, innerWidth));
+  const obstacleGapPt = mmToPt(obstacleGapMm);
 
   if (!obstacle) {
     return {
@@ -219,7 +220,7 @@ export function edgeLinePlacement({
     };
   }
 
-  const sideX = obstacle.x + obstacle.width + OBSTACLE_GAP_PT;
+  const sideX = obstacle.x + obstacle.width + obstacleGapPt;
   const sideWidth = Math.max(0, widthPt - padding - sideX);
 
   if (sideWidth >= minRequiredWidth) {
@@ -235,8 +236,8 @@ export function edgeLinePlacement({
     x: padding,
     y:
       edge === "top"
-        ? obstacle.y + obstacle.height + 4
-        : Math.max(topInset, obstacle.y - 6 - lineStackHeight),
+        ? obstacle.y + obstacle.height + obstacleGapPt
+        : Math.max(topInset, obstacle.y - obstacleGapPt - lineStackHeight),
     width: innerWidth,
     align: edge === "top" ? "flex-start" : "flex-end",
   };

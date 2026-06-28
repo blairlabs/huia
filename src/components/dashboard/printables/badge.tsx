@@ -1,6 +1,5 @@
 import { Image, Text, View } from "@react-pdf/renderer";
 import {
-  accentHeight,
   contentTopInset,
   DEFAULT_LINE_TEXT_COLOR,
   edgeLinePlacement,
@@ -31,6 +30,7 @@ function LineRegion({
   fontFamily,
   widthPt,
   maxWidthPt,
+  lineGapMm,
   align = "center",
 }: {
   lines: BadgeLine[];
@@ -38,6 +38,7 @@ function LineRegion({
   fontFamily: string;
   widthPt: number;
   maxWidthPt?: number;
+  lineGapMm: number;
   align?: "flex-start" | "center" | "flex-end";
 }) {
   if (lines.length === 0) return <View />;
@@ -47,7 +48,7 @@ function LineRegion({
   return (
     <View
       key={lines.map((line) => `${line.id}:${line.order}`).join(",")}
-      style={{ gap: 2, alignItems: align }}
+      style={{ gap: mmToPt(lineGapMm), alignItems: align }}
     >
       {lines.map((line) => {
         const value = resolveBadgeLine(line.template, participant);
@@ -85,9 +86,10 @@ export function Badge({
   widthPt: number;
   heightPt: number;
 }) {
-  const padding = Math.max(10, heightPt * 0.08);
+  const padding = mmToPt(config.contentPaddingMm);
+  const accentHeightPt = mmToPt(config.accentHeightMm);
   const hasAccent = Boolean(branding.accentColor);
-  const topInset = contentTopInset({ heightPt, padding, hasAccent });
+  const topInset = contentTopInset({ padding, accentHeightPt, hasAccent });
   const hasPrimaryLogo = config.showLogo && Boolean(branding.logoUrl);
   const logo = primaryLogoLayout({
     widthPt,
@@ -100,8 +102,18 @@ export function Badge({
   const bottomLines = linesForPosition(config.lines, "bottom");
   const topValues = topLines.map((line) => resolveBadgeLine(line.template, participant));
   const bottomValues = bottomLines.map((line) => resolveBadgeLine(line.template, participant));
-  const topStack = measureLineStack({ lines: topLines, values: topValues, widthPt });
-  const bottomStack = measureLineStack({ lines: bottomLines, values: bottomValues, widthPt });
+  const topStack = measureLineStack({
+    lines: topLines,
+    values: topValues,
+    widthPt,
+    lineGapMm: config.lineGapMm,
+  });
+  const bottomStack = measureLineStack({
+    lines: bottomLines,
+    values: bottomValues,
+    widthPt,
+    lineGapMm: config.lineGapMm,
+  });
   const logoObstacle = hasPrimaryLogo
     ? { x: padding, y: topInset, width: logo.width, height: logo.height }
     : null;
@@ -111,6 +123,7 @@ export function Badge({
     padding,
     count: branding.sponsorLogoUrls.length,
     logoHeightPt: mmToPt(clampLogoSizeMm(config.sponsorLogoHeightMm, SPONSOR_LOGO_SIZE_MAX_MM)),
+    sponsorLogoGapMm: config.sponsorLogoGapMm,
   });
   const topPlacement = edgeLinePlacement({
     edge: "top",
@@ -121,6 +134,7 @@ export function Badge({
     obstacle: logoObstacle,
     lineStackWidth: topStack.width,
     lineStackHeight: topStack.height,
+    obstacleGapMm: config.obstacleGapMm,
   });
   const bottomPlacement = edgeLinePlacement({
     edge: "bottom",
@@ -131,6 +145,7 @@ export function Badge({
     obstacle: sponsors.rect,
     lineStackWidth: bottomStack.width,
     lineStackHeight: bottomStack.height,
+    obstacleGapMm: config.obstacleGapMm,
   });
 
   return (
@@ -154,7 +169,7 @@ export function Badge({
             top: 0,
             left: 0,
             right: 0,
-            height: accentHeight(heightPt),
+            height: accentHeightPt,
             backgroundColor: branding.accentColor,
           }}
         />
@@ -190,6 +205,7 @@ export function Badge({
             fontFamily={config.fontFamily}
             widthPt={widthPt}
             maxWidthPt={topPlacement.width}
+            lineGapMm={config.lineGapMm}
             align={topPlacement.align}
           />
         </View>
@@ -210,6 +226,7 @@ export function Badge({
           participant={participant}
           fontFamily={config.fontFamily}
           widthPt={widthPt}
+          lineGapMm={config.lineGapMm}
         />
       </View>
 
@@ -228,6 +245,7 @@ export function Badge({
             fontFamily={config.fontFamily}
             widthPt={widthPt}
             maxWidthPt={bottomPlacement.width}
+            lineGapMm={config.lineGapMm}
             align={bottomPlacement.align}
           />
         </View>

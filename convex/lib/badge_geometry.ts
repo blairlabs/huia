@@ -11,6 +11,19 @@ export const LOGO_SIZE_MIN_MM = 3;
 export const ORG_LOGO_SIZE_MAX_MM = 30;
 export const SPONSOR_LOGO_SIZE_MAX_MM = 20;
 
+// Layout spacing bounds, shared between the client customiser and the Convex
+// mutation so validation never drifts.
+export const MIN_CONTENT_PADDING_MM = 0;
+export const MAX_CONTENT_PADDING_MM = 20;
+export const MIN_ACCENT_HEIGHT_MM = 0;
+export const MAX_ACCENT_HEIGHT_MM = 15;
+export const MIN_LINE_GAP_MM = 0;
+export const MAX_LINE_GAP_MM = 10;
+export const MIN_SPONSOR_LOGO_GAP_MM = 0;
+export const MAX_SPONSOR_LOGO_GAP_MM = 10;
+export const MIN_OBSTACLE_GAP_MM = 0;
+export const MAX_OBSTACLE_GAP_MM = 10;
+
 // Sheet dimensions in millimetres.
 export const SHEET_MM: Record<PaperSize, { width: number; height: number }> = {
   a4: { width: 210, height: 297 },

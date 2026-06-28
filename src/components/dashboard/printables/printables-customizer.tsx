@@ -45,6 +45,16 @@ import {
   LOGO_SIZE_MIN_MM,
   ORG_LOGO_SIZE_MAX_MM,
   SPONSOR_LOGO_SIZE_MAX_MM,
+  MIN_CONTENT_PADDING_MM,
+  MAX_CONTENT_PADDING_MM,
+  MIN_ACCENT_HEIGHT_MM,
+  MAX_ACCENT_HEIGHT_MM,
+  MIN_LINE_GAP_MM,
+  MAX_LINE_GAP_MM,
+  MIN_SPONSOR_LOGO_GAP_MM,
+  MAX_SPONSOR_LOGO_GAP_MM,
+  MIN_OBSTACLE_GAP_MM,
+  MAX_OBSTACLE_GAP_MM,
   maxBadgeHeightMm,
   maxBadgeWidthMm,
 } from "./types";
@@ -204,6 +214,8 @@ export const PrintablesCustomizer = withForm({
       !Number.isFinite(mm) || mm < LOGO_SIZE_MIN_MM || mm > max;
     const lineFontSizeOutOfRange = (mm: number) =>
       !Number.isFinite(mm) || mm < LINE_FONT_SIZE_MIN_MM || mm > LINE_FONT_SIZE_MAX_MM;
+    const layoutValueOutOfRange = (mm: number, min: number, max: number) =>
+      !Number.isFinite(mm) || mm < min || mm > max;
 
     useEffect(() => {
       setAccentDraft(config.accentColorOverride ?? orgAccentColor);
@@ -442,6 +454,137 @@ export const PrintablesCustomizer = withForm({
                       ))}
                     </NativeSelect>
                   </Stack>
+                </Stack>
+              </CardContent>
+            </Card>
+
+            <Card>
+              <CardHeader>
+                <CardTitle>Layout</CardTitle>
+              </CardHeader>
+              <CardContent>
+                <Stack gap={4}>
+                  <Stack gap={2}>
+                    <Label htmlFor="content-padding">Content padding</Label>
+                    <MmInput
+                      id="content-padding"
+                      min={MIN_CONTENT_PADDING_MM}
+                      max={MAX_CONTENT_PADDING_MM}
+                      step={0.5}
+                      value={config.contentPaddingMm}
+                      invalid={layoutValueOutOfRange(
+                        config.contentPaddingMm,
+                        MIN_CONTENT_PADDING_MM,
+                        MAX_CONTENT_PADDING_MM,
+                      )}
+                      onChange={(value) => form.setFieldValue("contentPaddingMm", value)}
+                    />
+                    <Text variant="muted" className="text-xs">
+                      Margin between the badge edge and its content.
+                    </Text>
+                  </Stack>
+
+                  <Stack gap={2}>
+                    <Label htmlFor="accent-height">Accent height</Label>
+                    <MmInput
+                      id="accent-height"
+                      min={MIN_ACCENT_HEIGHT_MM}
+                      max={MAX_ACCENT_HEIGHT_MM}
+                      step={0.5}
+                      value={config.accentHeightMm}
+                      invalid={layoutValueOutOfRange(
+                        config.accentHeightMm,
+                        MIN_ACCENT_HEIGHT_MM,
+                        MAX_ACCENT_HEIGHT_MM,
+                      )}
+                      onChange={(value) => form.setFieldValue("accentHeightMm", value)}
+                    />
+                  </Stack>
+
+                  <Row gap={2} className="items-end">
+                    <Stack gap={1} className="flex-1">
+                      <Label htmlFor="line-gap" className="text-xs text-muted-foreground">
+                        Line gap
+                      </Label>
+                      <MmInput
+                        id="line-gap"
+                        min={MIN_LINE_GAP_MM}
+                        max={MAX_LINE_GAP_MM}
+                        step={0.1}
+                        value={config.lineGapMm}
+                        invalid={layoutValueOutOfRange(
+                          config.lineGapMm,
+                          MIN_LINE_GAP_MM,
+                          MAX_LINE_GAP_MM,
+                        )}
+                        onChange={(value) => form.setFieldValue("lineGapMm", value)}
+                      />
+                    </Stack>
+                    <Stack gap={1} className="flex-1">
+                      <Label htmlFor="sponsor-gap" className="text-xs text-muted-foreground">
+                        Sponsor logo gap
+                      </Label>
+                      <MmInput
+                        id="sponsor-gap"
+                        min={MIN_SPONSOR_LOGO_GAP_MM}
+                        max={MAX_SPONSOR_LOGO_GAP_MM}
+                        step={0.1}
+                        value={config.sponsorLogoGapMm}
+                        invalid={layoutValueOutOfRange(
+                          config.sponsorLogoGapMm,
+                          MIN_SPONSOR_LOGO_GAP_MM,
+                          MAX_SPONSOR_LOGO_GAP_MM,
+                        )}
+                        onChange={(value) => form.setFieldValue("sponsorLogoGapMm", value)}
+                      />
+                    </Stack>
+                  </Row>
+
+                  <Stack gap={2}>
+                    <Label htmlFor="obstacle-gap">Text-to-logo gap</Label>
+                    <MmInput
+                      id="obstacle-gap"
+                      min={MIN_OBSTACLE_GAP_MM}
+                      max={MAX_OBSTACLE_GAP_MM}
+                      step={0.1}
+                      value={config.obstacleGapMm}
+                      invalid={layoutValueOutOfRange(
+                        config.obstacleGapMm,
+                        MIN_OBSTACLE_GAP_MM,
+                        MAX_OBSTACLE_GAP_MM,
+                      )}
+                      onChange={(value) => form.setFieldValue("obstacleGapMm", value)}
+                    />
+                    <Text variant="muted" className="text-xs">
+                      Space between text blocks and the organisation or sponsor logos.
+                    </Text>
+                  </Stack>
+
+                  {(layoutValueOutOfRange(
+                    config.contentPaddingMm,
+                    MIN_CONTENT_PADDING_MM,
+                    MAX_CONTENT_PADDING_MM,
+                  ) ||
+                    layoutValueOutOfRange(
+                      config.accentHeightMm,
+                      MIN_ACCENT_HEIGHT_MM,
+                      MAX_ACCENT_HEIGHT_MM,
+                    ) ||
+                    layoutValueOutOfRange(config.lineGapMm, MIN_LINE_GAP_MM, MAX_LINE_GAP_MM) ||
+                    layoutValueOutOfRange(
+                      config.sponsorLogoGapMm,
+                      MIN_SPONSOR_LOGO_GAP_MM,
+                      MAX_SPONSOR_LOGO_GAP_MM,
+                    ) ||
+                    layoutValueOutOfRange(
+                      config.obstacleGapMm,
+                      MIN_OBSTACLE_GAP_MM,
+                      MAX_OBSTACLE_GAP_MM,
+                    )) && (
+                    <Text variant="muted" className="text-xs text-destructive">
+                      Layout values are outside their allowed ranges.
+                    </Text>
+                  )}
                 </Stack>
               </CardContent>
             </Card>

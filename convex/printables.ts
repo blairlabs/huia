@@ -8,6 +8,16 @@ import {
   ORG_LOGO_SIZE_MAX_MM,
   SPONSOR_LOGO_SIZE_MAX_MM,
   MIN_BADGE_MM,
+  MIN_CONTENT_PADDING_MM,
+  MAX_CONTENT_PADDING_MM,
+  MIN_ACCENT_HEIGHT_MM,
+  MAX_ACCENT_HEIGHT_MM,
+  MIN_LINE_GAP_MM,
+  MAX_LINE_GAP_MM,
+  MIN_SPONSOR_LOGO_GAP_MM,
+  MAX_SPONSOR_LOGO_GAP_MM,
+  MIN_OBSTACLE_GAP_MM,
+  MAX_OBSTACLE_GAP_MM,
   maxBadgeHeightMm,
   maxBadgeWidthMm,
 } from "@/convex/lib/badge_geometry";
@@ -60,6 +70,11 @@ function clampBadgeMm(value: number, max: number): number {
 function clampLogoMm(value: number, max: number): number {
   if (!Number.isFinite(value)) throw new ConvexError("Logo size must be a number");
   return Math.min(max, Math.max(LOGO_SIZE_MIN_MM, Math.round(value)));
+}
+
+function clampMm(value: number, min: number, max: number): number {
+  if (!Number.isFinite(value)) throw new ConvexError("Measurement must be a number");
+  return Math.min(max, Math.max(min, Math.round(value * 10) / 10));
 }
 
 function normalizeFontFamily(fontFamily: string): string {
@@ -197,6 +212,11 @@ export const saveTemplate = mutation({
     accentMode: badgeAccentMode,
     accentColorOverride: v.optional(v.string()),
     fontFamily: v.string(),
+    contentPaddingMm: v.number(),
+    accentHeightMm: v.number(),
+    lineGapMm: v.number(),
+    sponsorLogoGapMm: v.number(),
+    obstacleGapMm: v.number(),
     lines: v.array(badgeLine),
   },
   handler: async (ctx, args) => {
@@ -216,6 +236,19 @@ export const saveTemplate = mutation({
       accentMode: args.accentMode,
       accentColorOverride: normalizeAccent(args),
       fontFamily: normalizeFontFamily(args.fontFamily),
+      contentPaddingMm: clampMm(
+        args.contentPaddingMm,
+        MIN_CONTENT_PADDING_MM,
+        MAX_CONTENT_PADDING_MM,
+      ),
+      accentHeightMm: clampMm(args.accentHeightMm, MIN_ACCENT_HEIGHT_MM, MAX_ACCENT_HEIGHT_MM),
+      lineGapMm: clampMm(args.lineGapMm, MIN_LINE_GAP_MM, MAX_LINE_GAP_MM),
+      sponsorLogoGapMm: clampMm(
+        args.sponsorLogoGapMm,
+        MIN_SPONSOR_LOGO_GAP_MM,
+        MAX_SPONSOR_LOGO_GAP_MM,
+      ),
+      obstacleGapMm: clampMm(args.obstacleGapMm, MIN_OBSTACLE_GAP_MM, MAX_OBSTACLE_GAP_MM),
       lines: normalizeLines(args.lines),
       updatedAt: Date.now(),
     };

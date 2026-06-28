@@ -34,7 +34,8 @@ function computeLayout(config: BadgeConfig) {
   };
 }
 
-export function BadgeSheetDocument({
+// fallow-ignore-next-line unused-export
+export default function BadgeSheetDocument({
   participants,
   branding,
   config,

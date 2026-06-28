@@ -1,4 +1,4 @@
-import { useEffect, useId, useState, type HTMLAttributes } from "react";
+import { useEffect, useState, type HTMLAttributes } from "react";
 import {
   alignmentToFlex,
   computeBadgeLayout,
@@ -6,11 +6,6 @@ import {
 } from "@/components/dashboard/printables/badge-layout";
 import { LineRegionHtml } from "@/components/dashboard/printables/line-region-html";
 import { computeBadgeFramePt } from "@/components/dashboard/printables/badge-frame";
-import {
-  expandedSmoothRectPath,
-  smoothRectPath,
-} from "@/components/dashboard/printables/badge-shape";
-import { exteriorCutGuidePath } from "@/components/dashboard/printables/cut-guide-path";
 import { buildBadgeFontFaceCss } from "@/components/dashboard/printables/badge-font-css";
 import { isBadgeSizeValid, mmToPt } from "@/components/dashboard/printables/types";
 import type { BadgeBranding, BadgeConfig } from "@/components/dashboard/printables/types";
@@ -26,9 +21,11 @@ function HtmlBadgePreview({
   config,
   widthPt,
   heightPt,
+  cornerRadiusPt,
 }: BadgePreviewProps & {
   widthPt: number;
   heightPt: number;
+  cornerRadiusPt: number;
 }) {
   const accentHeightPt = mmToPt(config.accentHeightMm);
   const {
@@ -52,6 +49,7 @@ function HtmlBadgePreview({
     width: widthPt,
     height: heightPt,
     overflow: "hidden",
+    borderRadius: cornerRadiusPt,
     color: DEFAULT_LINE_TEXT_COLOR,
     backgroundColor: "#ffffff",
   };
@@ -182,7 +180,6 @@ function HtmlBadgePreview({
 }
 
 export function BadgePreview({ branding, config }: BadgePreviewProps) {
-  const generatedId = useId();
   const [lastValidGeometry, setLastValidGeometry] = useState({
     paperSize: config.paperSize,
     sheetOrientation: config.sheetOrientation,
@@ -227,17 +224,10 @@ export function BadgePreview({ branding, config }: BadgePreviewProps) {
     cornerRadiusPt: cornerRadius,
     cutGuideStrokeWidthPt,
     cutGuideBleedPt,
-    seamOverlapPt,
     cellWidthPt,
     cellHeightPt,
   } = computeBadgeFramePt(renderedConfig, widthPt, heightPt);
-  const clipId = `badge-preview-shape-${generatedId.replaceAll(":", "")}`;
   const cellAspectRatio = cellWidthPt / cellHeightPt;
-  const clipPath =
-    seamOverlapPt > 0
-      ? expandedSmoothRectPath(widthPt, heightPt, cornerRadius, seamOverlapPt)
-      : smoothRectPath(widthPt, heightPt, cornerRadius);
-  const guidePath = exteriorCutGuidePath(widthPt, heightPt, cornerRadius, cutGuideStrokeWidthPt);
 
   return (
     <div className="flex justify-center">
@@ -248,26 +238,15 @@ export function BadgePreview({ branding, config }: BadgePreviewProps) {
           viewBox={`0 0 ${cellWidthPt} ${cellHeightPt}`}
           className="block size-full select-none"
         >
-          <defs>
-            <clipPath id={clipId} clipPathUnits="userSpaceOnUse">
-              <path d={clipPath} transform={`translate(${cutGuideBleedPt} ${cutGuideBleedPt})`} />
-            </clipPath>
-          </defs>
-          <foreignObject
-            x={cutGuideBleedPt - seamOverlapPt}
-            y={cutGuideBleedPt - seamOverlapPt}
-            width={widthPt + seamOverlapPt * 2}
-            height={heightPt + seamOverlapPt * 2}
-            clipPath={`url(#${clipId})`}
-          >
+          <foreignObject x={0} y={0} width={cellWidthPt} height={cellHeightPt}>
             <div
               {...({
                 xmlns: "http://www.w3.org/1999/xhtml",
                 style: {
                   position: "relative",
-                  width: widthPt + seamOverlapPt * 2,
-                  height: heightPt + seamOverlapPt * 2,
-                  backgroundColor: "#ffffff",
+                  width: cellWidthPt,
+                  height: cellHeightPt,
+                  backgroundColor: "transparent",
                 },
               } as HTMLAttributes<HTMLDivElement> & { xmlns: string })}
             >
@@ -275,8 +254,8 @@ export function BadgePreview({ branding, config }: BadgePreviewProps) {
               <div
                 style={{
                   position: "absolute",
-                  top: seamOverlapPt,
-                  left: seamOverlapPt,
+                  top: cutGuideBleedPt,
+                  left: cutGuideBleedPt,
                 }}
               >
                 <HtmlBadgePreview
@@ -284,19 +263,23 @@ export function BadgePreview({ branding, config }: BadgePreviewProps) {
                   config={renderedConfig}
                   widthPt={widthPt}
                   heightPt={heightPt}
+                  cornerRadiusPt={cornerRadius}
                 />
               </div>
+              {renderedConfig.cutGuides.enabled ? (
+                <div
+                  style={{
+                    position: "absolute",
+                    inset: 0,
+                    boxSizing: "border-box",
+                    pointerEvents: "none",
+                    border: `${cutGuideStrokeWidthPt}px solid ${renderedConfig.cutGuides.color}`,
+                    borderRadius: cornerRadius + cutGuideStrokeWidthPt,
+                  }}
+                />
+              ) : null}
             </div>
           </foreignObject>
-          {renderedConfig.cutGuides.enabled ? (
-            <path
-              d={guidePath}
-              transform={`translate(${cutGuideBleedPt} ${cutGuideBleedPt})`}
-              fill="none"
-              stroke={renderedConfig.cutGuides.color}
-              strokeWidth={cutGuideStrokeWidthPt}
-            />
-          ) : null}
         </svg>
       </div>
     </div>

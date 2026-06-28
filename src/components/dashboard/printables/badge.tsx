@@ -2,9 +2,10 @@ import { Image, Text, View } from "@react-pdf/renderer";
 import {
   accentHeight,
   contentTopInset,
+  DEFAULT_LINE_TEXT_COLOR,
   edgeLinePlacement,
   fitLineFontSize,
-  LINE_SIZE_PT,
+  lineFontSizePt,
   linesForPosition,
   measureLineStack,
   primaryLogoLayout,
@@ -16,6 +17,12 @@ import type {
   BadgeConfig,
   BadgeLine,
   BadgeParticipant,
+} from "@/components/dashboard/printables/types";
+import {
+  ORG_LOGO_SIZE_MAX_MM,
+  SPONSOR_LOGO_SIZE_MAX_MM,
+  clampLogoSizeMm,
+  mmToPt,
 } from "@/components/dashboard/printables/types";
 
 function LineRegion({
@@ -45,16 +52,15 @@ function LineRegion({
       {lines.map((line) => {
         const value = resolveBadgeLine(line.template, participant);
         if (!value) return null;
-        const baseSize = LINE_SIZE_PT[line.size];
         return (
           <Text
             key={`${line.id}:${line.order}`}
             style={{
               maxWidth: textWidth,
               fontFamily,
-              fontSize: fitLineFontSize(value, baseSize, textWidth + 28),
-              fontWeight: line.size === "lg" || line.size === "xl" ? 600 : 400,
-              color: "#18181b",
+              fontSize: fitLineFontSize(value, lineFontSizePt(line), textWidth + 28),
+              fontWeight: line.fontWeight,
+              color: line.textColor || DEFAULT_LINE_TEXT_COLOR,
               textAlign: align === "center" ? "center" : align === "flex-end" ? "right" : "left",
             }}
           >
@@ -83,7 +89,12 @@ export function Badge({
   const hasAccent = Boolean(branding.accentColor);
   const topInset = contentTopInset({ heightPt, padding, hasAccent });
   const hasPrimaryLogo = config.showLogo && Boolean(branding.logoUrl);
-  const logo = primaryLogoLayout({ widthPt, heightPt, padding, hasLogo: hasPrimaryLogo });
+  const logo = primaryLogoLayout({
+    widthPt,
+    padding,
+    hasLogo: hasPrimaryLogo,
+    logoHeightPt: mmToPt(clampLogoSizeMm(config.orgLogoHeightMm, ORG_LOGO_SIZE_MAX_MM)),
+  });
   const topLines = linesForPosition(config.lines, "top");
   const middleLines = linesForPosition(config.lines, "middle");
   const bottomLines = linesForPosition(config.lines, "bottom");
@@ -99,6 +110,7 @@ export function Badge({
     heightPt,
     padding,
     count: branding.sponsorLogoUrls.length,
+    logoHeightPt: mmToPt(clampLogoSizeMm(config.sponsorLogoHeightMm, SPONSOR_LOGO_SIZE_MAX_MM)),
   });
   const topPlacement = edgeLinePlacement({
     edge: "top",

@@ -27,12 +27,11 @@ export const badgeLinePosition = v.union(
   v.literal("middle"),
   v.literal("bottom"),
 );
-export const badgeLineSize = v.union(
-  v.literal("xs"),
-  v.literal("sm"),
-  v.literal("md"),
-  v.literal("lg"),
-  v.literal("xl"),
+export const badgeLineFontWeight = v.union(
+  v.literal(400),
+  v.literal(500),
+  v.literal(600),
+  v.literal(700),
 );
 export const badgeAccentMode = v.union(
   v.literal("organization"),
@@ -173,6 +172,8 @@ export default defineSchema({
     paperSize: v.union(v.literal("a4"), v.literal("a3")),
     badgeWidthMm: v.number(),
     badgeHeightMm: v.number(),
+    orgLogoHeightMm: v.number(),
+    sponsorLogoHeightMm: v.number(),
     showLogo: v.boolean(),
     cutGuides: v.boolean(),
     accentMode: badgeAccentMode,
@@ -183,12 +184,19 @@ export default defineSchema({
         id: v.string(),
         template: v.string(),
         position: badgeLinePosition,
-        size: badgeLineSize,
+        fontSizeMm: v.number(),
+        fontWeight: badgeLineFontWeight,
+        textColor: v.string(),
         order: v.number(),
       }),
     ),
     // Bounded, small collection of sponsor logos; capped server-side.
-    sponsorLogoStorageIds: v.array(v.id("_storage")),
+    sponsorLogos: v.array(
+      v.object({
+        storageId: v.id("_storage"),
+        order: v.number(),
+      }),
+    ),
     updatedAt: v.number(),
   }).index("by_event", ["eventId"]),
 

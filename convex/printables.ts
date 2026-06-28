@@ -3,10 +3,17 @@ import { mutation, query } from "./_generated/server";
 import type { Doc, Id } from "./_generated/dataModel";
 import type { MutationCtx, QueryCtx } from "./_generated/server";
 import { requireMembership } from "./lib/auth";
-import { MIN_BADGE_MM, maxBadgeHeightMm, maxBadgeWidthMm } from "@/convex/lib/badge_geometry";
+import {
+  LOGO_SIZE_MIN_MM,
+  ORG_LOGO_SIZE_MAX_MM,
+  SPONSOR_LOGO_SIZE_MAX_MM,
+  MIN_BADGE_MM,
+  maxBadgeHeightMm,
+  maxBadgeWidthMm,
+} from "@/convex/lib/badge_geometry";
 import { normalizeHexColor } from "@/convex/lib/color";
 import { validateImageStorage } from "@/convex/lib/images";
-import { badgeAccentMode, badgeLinePosition, badgeLineSize } from "./schema";
+import { badgeAccentMode, badgeLineFontWeight, badgeLinePosition } from "./schema";
 
 // Sponsor logos are uploaded full-resolution (no client-side optimisation for
 // v1), so allow a larger ceiling than the org logo while still rejecting files
@@ -16,13 +23,18 @@ const MAX_SPONSOR_LOGOS = 10;
 const MAX_BADGE_LINES = 12;
 const MAX_LINE_TEMPLATE_LENGTH = 120;
 const MAX_FONT_FAMILY_LENGTH = 80;
+const DEFAULT_LINE_TEXT_COLOR = "#18181b";
+const LINE_FONT_SIZE_MIN_MM = 2;
+const LINE_FONT_SIZE_MAX_MM = 18;
 
 const paperSize = v.union(v.literal("a4"), v.literal("a3"));
 const badgeLine = v.object({
   id: v.string(),
   template: v.string(),
   position: badgeLinePosition,
-  size: badgeLineSize,
+  fontSizeMm: v.number(),
+  fontWeight: badgeLineFontWeight,
+  textColor: v.string(),
   order: v.number(),
 });
 
@@ -30,13 +42,24 @@ type BadgeLineInput = {
   id: string;
   template: string;
   position: "top" | "middle" | "bottom";
-  size: "xs" | "sm" | "md" | "lg" | "xl";
+  fontSizeMm: number;
+  fontWeight: 400 | 500 | 600 | 700;
+  textColor: string;
+  order: number;
+};
+type SponsorLogoInput = {
+  storageId: Id<"_storage">;
   order: number;
 };
 
 function clampBadgeMm(value: number, max: number): number {
   if (!Number.isFinite(value)) throw new ConvexError("Badge size must be a number");
   return Math.min(max, Math.max(MIN_BADGE_MM, Math.round(value)));
+}
+
+function clampLogoMm(value: number, max: number): number {
+  if (!Number.isFinite(value)) throw new ConvexError("Logo size must be a number");
+  return Math.min(max, Math.max(LOGO_SIZE_MIN_MM, Math.round(value)));
 }
 
 function normalizeFontFamily(fontFamily: string): string {
@@ -46,6 +69,14 @@ function normalizeFontFamily(fontFamily: string): string {
     throw new ConvexError("Font family is too long");
   }
   return trimmed;
+}
+
+function normalizeLineFontSizeMm(fontSizeMm: number): number {
+  if (!Number.isFinite(fontSizeMm)) throw new ConvexError("Line font size must be a number");
+  return Math.min(
+    LINE_FONT_SIZE_MAX_MM,
+    Math.max(LINE_FONT_SIZE_MIN_MM, Math.round(fontSizeMm * 10) / 10),
+  );
 }
 
 function normalizeLines(lines: BadgeLineInput[]) {
@@ -67,13 +98,35 @@ function normalizeLines(lines: BadgeLineInput[]) {
         id,
         template,
         position: line.position,
-        size: line.size,
+        fontSizeMm: normalizeLineFontSizeMm(line.fontSizeMm),
+        fontWeight: line.fontWeight,
+        textColor: normalizeHexColor(line.textColor || DEFAULT_LINE_TEXT_COLOR),
         order: Math.round(line.order),
       };
     })
     .filter((line) => line.template.length > 0)
     .sort((a, b) => a.order - b.order)
     .map((line, index) => ({ ...line, order: index }));
+}
+
+function normalizeSponsorLogos(logos: SponsorLogoInput[]) {
+  if (logos.length > MAX_SPONSOR_LOGOS) {
+    throw new ConvexError(`You can add at most ${MAX_SPONSOR_LOGOS} sponsor logos`);
+  }
+  const seenIds = new Set<Id<"_storage">>();
+  return logos
+    .map((logo) => {
+      if (seenIds.has(logo.storageId)) throw new ConvexError("Sponsor logos must be unique");
+      seenIds.add(logo.storageId);
+      if (!Number.isFinite(logo.order))
+        throw new ConvexError("Sponsor logo order must be a number");
+      return {
+        storageId: logo.storageId,
+        order: Math.round(logo.order),
+      };
+    })
+    .sort((a, b) => a.order - b.order)
+    .map((logo, index) => ({ ...logo, order: index }));
 }
 
 function normalizeAccent(args: {
@@ -118,12 +171,14 @@ export const getTemplate = query({
 
     const sponsorLogos = (
       await Promise.all(
-        template.sponsorLogoStorageIds.map(async (storageId) => {
-          const url = await ctx.storage.getUrl(storageId);
-          return url ? { storageId, url } : null;
+        normalizeSponsorLogos(template.sponsorLogos).map(async (logo) => {
+          const url = await ctx.storage.getUrl(logo.storageId);
+          return url ? { ...logo, url } : null;
         }),
       )
-    ).filter((logo): logo is { storageId: Id<"_storage">; url: string } => logo !== null);
+    ).filter(
+      (logo): logo is { storageId: Id<"_storage">; order: number; url: string } => logo !== null,
+    );
 
     return { ...template, sponsorLogos };
   },
@@ -135,6 +190,8 @@ export const saveTemplate = mutation({
     paperSize,
     badgeWidthMm: v.number(),
     badgeHeightMm: v.number(),
+    orgLogoHeightMm: v.number(),
+    sponsorLogoHeightMm: v.number(),
     showLogo: v.boolean(),
     cutGuides: v.boolean(),
     accentMode: badgeAccentMode,
@@ -152,6 +209,8 @@ export const saveTemplate = mutation({
       paperSize: args.paperSize,
       badgeWidthMm: clampBadgeMm(args.badgeWidthMm, maxBadgeWidthMm(args.paperSize)),
       badgeHeightMm: clampBadgeMm(args.badgeHeightMm, maxBadgeHeightMm(args.paperSize)),
+      orgLogoHeightMm: clampLogoMm(args.orgLogoHeightMm, ORG_LOGO_SIZE_MAX_MM),
+      sponsorLogoHeightMm: clampLogoMm(args.sponsorLogoHeightMm, SPONSOR_LOGO_SIZE_MAX_MM),
       showLogo: args.showLogo,
       cutGuides: args.cutGuides,
       accentMode: args.accentMode,
@@ -171,7 +230,7 @@ export const saveTemplate = mutation({
     }
     const id = await ctx.db.insert("printableTemplates", {
       eventId: args.eventId,
-      sponsorLogoStorageIds: [],
+      sponsorLogos: [],
       ...patch,
     });
     return ctx.db.get(id);
@@ -226,7 +285,7 @@ export const addSponsorLogo = mutation({
       await ctx.storage.delete(storageId);
       throw new ConvexError("Sponsor logo upload is not valid for this template");
     }
-    if (template.sponsorLogoStorageIds.length >= MAX_SPONSOR_LOGOS) {
+    if (template.sponsorLogos.length >= MAX_SPONSOR_LOGOS) {
       await ctx.storage.delete(storageId);
       await ctx.db.delete(uploadId);
       throw new ConvexError(`You can add at most ${MAX_SPONSOR_LOGOS} sponsor logos`);
@@ -234,7 +293,10 @@ export const addSponsorLogo = mutation({
     await validateImageStorage(ctx, storageId, SPONSOR_LOGO_MAX_BYTES);
     await ctx.db.patch(uploadId, { claimedStorageId: storageId, updatedAt: Date.now() });
     await ctx.db.patch(template._id, {
-      sponsorLogoStorageIds: [...template.sponsorLogoStorageIds, storageId],
+      sponsorLogos: normalizeSponsorLogos([
+        ...template.sponsorLogos,
+        { storageId, order: template.sponsorLogos.length },
+      ]),
       updatedAt: Date.now(),
     });
   },
@@ -245,7 +307,7 @@ export const removeSponsorLogo = mutation({
   handler: async (ctx, { eventId, storageId }) => {
     const template = await requireTemplateForMutation(ctx, eventId);
     // Only delete blobs this template owns — never an arbitrary storage id.
-    if (!template.sponsorLogoStorageIds.includes(storageId)) return;
+    if (!template.sponsorLogos.some((logo) => logo.storageId === storageId)) return;
     await ctx.storage.delete(storageId);
     const upload = await ctx.db
       .query("printableSponsorLogoUploads")
@@ -253,7 +315,31 @@ export const removeSponsorLogo = mutation({
       .unique();
     if (upload?.templateId === template._id) await ctx.db.delete(upload._id);
     await ctx.db.patch(template._id, {
-      sponsorLogoStorageIds: template.sponsorLogoStorageIds.filter((id) => id !== storageId),
+      sponsorLogos: normalizeSponsorLogos(
+        template.sponsorLogos.filter((logo) => logo.storageId !== storageId),
+      ),
+      updatedAt: Date.now(),
+    });
+  },
+});
+
+export const reorderSponsorLogos = mutation({
+  args: {
+    eventId: v.id("events"),
+    storageIds: v.array(v.id("_storage")),
+  },
+  handler: async (ctx, { eventId, storageIds }) => {
+    const template = await requireTemplateForMutation(ctx, eventId);
+    const currentIds = new Set(template.sponsorLogos.map((logo) => logo.storageId));
+    const requestedIds = new Set(storageIds);
+    if (currentIds.size !== storageIds.length || requestedIds.size !== storageIds.length) {
+      throw new ConvexError("Sponsor logo order is invalid");
+    }
+    for (const storageId of storageIds) {
+      if (!currentIds.has(storageId)) throw new ConvexError("Sponsor logo order is invalid");
+    }
+    await ctx.db.patch(template._id, {
+      sponsorLogos: storageIds.map((storageId, order) => ({ storageId, order })),
       updatedAt: Date.now(),
     });
   },

@@ -2,50 +2,85 @@ import { useEffect, useMemo, useState } from "react";
 import { useStore } from "@tanstack/react-form";
 import { HugeiconsIcon } from "@hugeicons/react";
 import {
+  AlignBoxBottomCenterIcon,
+  AlignBoxMiddleCenterIcon,
+  AlignBoxTopCenterIcon,
   ArrowDown01Icon,
   ArrowUp01Icon,
   Delete02Icon,
   OrientationImageLandscapeToPotraitIcon,
   OrientationImagePotraitToLandscapeIcon,
   PlusSignIcon,
+  TextBoldIcon,
 } from "@hugeicons/core-free-icons";
 import type { Id } from "@/convex/_generated/dataModel";
 import { Button } from "@/components/ui/button";
-import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
+import { Card, CardAction, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Empty, EmptyDescription, EmptyHeader, EmptyTitle } from "@/components/ui/empty";
 import { Input } from "@/components/ui/input";
+import {
+  InputGroup,
+  InputGroupAddon,
+  InputGroupInput,
+  InputGroupText,
+} from "@/components/ui/input-group";
 import { Label } from "@/components/ui/label";
 import { NativeSelect, NativeSelectOption } from "@/components/ui/native-select";
+import { Select, SelectContent, SelectItem, SelectTrigger } from "@/components/ui/select";
 import { Row, Stack } from "@/components/layout";
 import { Text } from "@/components/text";
 import { cn } from "@/lib/utils";
 import { withForm } from "@/components/forms/form";
 import { SponsorLogos } from "./sponsor-logos";
+import {
+  DEFAULT_LINE_TEXT_COLOR,
+  LINE_FONT_SIZE_MAX_MM,
+  LINE_FONT_SIZE_MIN_MM,
+  LINE_FONT_SIZE_STEP_MM,
+} from "./badge-layout";
 import { BADGE_FONT_FAMILIES } from "./badge-font-assets";
 import {
   BADGE_MIN_MM,
-  BADGE_SIZE_PRESETS,
   DEFAULT_BADGE_CONFIG,
+  LOGO_SIZE_MIN_MM,
+  ORG_LOGO_SIZE_MAX_MM,
+  SPONSOR_LOGO_SIZE_MAX_MM,
   maxBadgeHeightMm,
   maxBadgeWidthMm,
 } from "./types";
-import type { BadgeConfig, BadgeLine, BadgeLinePosition, BadgeLineSize } from "./types";
+import type { BadgeConfig, BadgeLine, BadgeLineFontWeight, BadgeLinePosition } from "./types";
 
 type Field = { _id: Id<"participantFields">; label: string; key: string };
-type SponsorLogo = { storageId: Id<"_storage">; url: string };
+type SponsorLogo = { storageId: Id<"_storage">; order: number; url: string };
 
-const LINE_POSITIONS: { value: BadgeLinePosition; label: string }[] = [
-  { value: "top", label: "Top" },
-  { value: "middle", label: "Middle" },
-  { value: "bottom", label: "Bottom" },
+const LINE_POSITIONS: {
+  value: BadgeLinePosition;
+  label: string;
+  icon: typeof AlignBoxTopCenterIcon;
+}[] = [
+  { value: "top", label: "Top", icon: AlignBoxTopCenterIcon },
+  { value: "middle", label: "Middle", icon: AlignBoxMiddleCenterIcon },
+  { value: "bottom", label: "Bottom", icon: AlignBoxBottomCenterIcon },
 ];
-const LINE_SIZES: { value: BadgeLineSize; label: string }[] = [
-  { value: "xs", label: "XS" },
-  { value: "sm", label: "S" },
-  { value: "md", label: "M" },
-  { value: "lg", label: "L" },
-  { value: "xl", label: "XL" },
+const LINE_FONT_WEIGHTS: {
+  value: BadgeLineFontWeight;
+  label: string;
+  strokeWidth: number;
+  className?: string;
+}[] = [
+  { value: 400, label: "Regular", strokeWidth: 1.6, className: "opacity-60" },
+  { value: 500, label: "Medium", strokeWidth: 1.9 },
+  { value: 600, label: "Semibold", strokeWidth: 2.2 },
+  { value: 700, label: "Bold", strokeWidth: 2.5 },
 ];
+
+function selectedLinePosition(value: BadgeLinePosition) {
+  return LINE_POSITIONS.find((position) => position.value === value) ?? LINE_POSITIONS[1];
+}
+
+function selectedLineFontWeight(value: BadgeLineFontWeight) {
+  return LINE_FONT_WEIGHTS.find((weight) => weight.value === value) ?? LINE_FONT_WEIGHTS[0];
+}
 
 const variableChipClassName =
   "inline-flex items-center rounded-md bg-background px-1.5 py-0.5 font-mono text-xs text-foreground ring-1 ring-foreground/10";
@@ -67,6 +102,48 @@ function TemplateVariable({ name, onClick }: { name: string; onClick?: () => voi
   return <span className={variableChipClassName}>{label}</span>;
 }
 
+function MmInput({
+  id,
+  value,
+  min,
+  max,
+  step = 1,
+  disabled,
+  invalid,
+  ariaLabel,
+  onChange,
+}: {
+  id?: string;
+  value: number;
+  min: number;
+  max: number;
+  step?: number;
+  disabled?: boolean;
+  invalid?: boolean;
+  ariaLabel?: string;
+  onChange: (value: number) => void;
+}) {
+  return (
+    <InputGroup>
+      <InputGroupInput
+        id={id}
+        type="number"
+        min={min}
+        max={max}
+        step={step}
+        value={value}
+        disabled={disabled}
+        aria-label={ariaLabel}
+        aria-invalid={invalid}
+        onChange={(e) => onChange(Number(e.target.value))}
+      />
+      <InputGroupAddon align="inline-end">
+        <InputGroupText>mm</InputGroupText>
+      </InputGroupAddon>
+    </InputGroup>
+  );
+}
+
 function lineId() {
   return crypto.randomUUID();
 }
@@ -76,7 +153,9 @@ function newLine(order: number): BadgeLine {
     id: lineId(),
     template: "{{ name }}",
     position: "middle",
-    size: "md",
+    fontSizeMm: 4,
+    fontWeight: 400,
+    textColor: DEFAULT_LINE_TEXT_COLOR,
     order,
   };
 }
@@ -111,15 +190,6 @@ export const PrintablesCustomizer = withForm({
         : families;
     }, [config.fontFamily]);
 
-    const activePresetIndex = useMemo(() => {
-      const index = BADGE_SIZE_PRESETS.findIndex(
-        (p) =>
-          (p.widthMm === config.badgeWidthMm && p.heightMm === config.badgeHeightMm) ||
-          (p.heightMm === config.badgeWidthMm && p.widthMm === config.badgeHeightMm),
-      );
-      return index === -1 ? "custom" : String(index);
-    }, [config.badgeWidthMm, config.badgeHeightMm]);
-
     const isLandscape = config.badgeWidthMm >= config.badgeHeightMm;
     const maxWidth = maxBadgeWidthMm(config.paperSize);
     const maxHeight = maxBadgeHeightMm(config.paperSize);
@@ -130,6 +200,10 @@ export const PrintablesCustomizer = withForm({
         : "#18181b";
     const outOfRange = (mm: number, max: number) =>
       !Number.isFinite(mm) || mm < BADGE_MIN_MM || mm > max;
+    const logoOutOfRange = (mm: number, max: number) =>
+      !Number.isFinite(mm) || mm < LOGO_SIZE_MIN_MM || mm > max;
+    const lineFontSizeOutOfRange = (mm: number) =>
+      !Number.isFinite(mm) || mm < LINE_FONT_SIZE_MIN_MM || mm > LINE_FONT_SIZE_MAX_MM;
 
     useEffect(() => {
       setAccentDraft(config.accentColorOverride ?? orgAccentColor);
@@ -193,90 +267,57 @@ export const PrintablesCustomizer = withForm({
                     </NativeSelect>
                   </Stack>
 
-                  <Stack gap={4}>
-                    <Stack gap={2}>
-                      <Label htmlFor="badge-size">Badge size</Label>
-                      <Row gap={2} className="items-center">
-                        <NativeSelect
-                          id="badge-size"
-                          className="flex-1"
-                          value={activePresetIndex}
-                          onChange={(e) => {
-                            if (e.target.value === "custom") return;
-                            const preset = BADGE_SIZE_PRESETS[Number(e.target.value)];
-                            form.setFieldValue("badgeWidthMm", preset.widthMm);
-                            form.setFieldValue("badgeHeightMm", preset.heightMm);
-                          }}
-                        >
-                          {BADGE_SIZE_PRESETS.map((preset, index) => (
-                            <NativeSelectOption key={preset.label} value={String(index)}>
-                              {preset.label}
-                            </NativeSelectOption>
-                          ))}
-                          <NativeSelectOption value="custom">Custom</NativeSelectOption>
-                        </NativeSelect>
-                        <Button
-                          variant="outline"
-                          size="icon"
-                          type="button"
-                          aria-label={isLandscape ? "Switch to portrait" : "Switch to landscape"}
-                          onClick={() => {
-                            form.setFieldValue("badgeWidthMm", config.badgeHeightMm);
-                            form.setFieldValue("badgeHeightMm", config.badgeWidthMm);
-                          }}
-                        >
-                          <HugeiconsIcon
-                            icon={
-                              isLandscape
-                                ? OrientationImagePotraitToLandscapeIcon
-                                : OrientationImageLandscapeToPotraitIcon
-                            }
-                            size={18}
-                          />
-                        </Button>
-                      </Row>
-                      <Row gap={2}>
-                        <Stack gap={1} className="flex-1">
-                          <Label htmlFor="badge-width" className="text-xs text-muted-foreground">
-                            Width (mm)
-                          </Label>
-                          <Input
-                            id="badge-width"
-                            type="number"
-                            min={BADGE_MIN_MM}
-                            max={maxWidth}
-                            value={config.badgeWidthMm}
-                            aria-invalid={outOfRange(config.badgeWidthMm, maxWidth)}
-                            onChange={(e) =>
-                              form.setFieldValue("badgeWidthMm", Number(e.target.value))
-                            }
-                          />
-                        </Stack>
-                        <Stack gap={1} className="flex-1">
-                          <Label htmlFor="badge-height" className="text-xs text-muted-foreground">
-                            Height (mm)
-                          </Label>
-                          <Input
-                            id="badge-height"
-                            type="number"
-                            min={BADGE_MIN_MM}
-                            max={maxHeight}
-                            value={config.badgeHeightMm}
-                            aria-invalid={outOfRange(config.badgeHeightMm, maxHeight)}
-                            onChange={(e) =>
-                              form.setFieldValue("badgeHeightMm", Number(e.target.value))
-                            }
-                          />
-                        </Stack>
-                      </Row>
-                      {(outOfRange(config.badgeWidthMm, maxWidth) ||
-                        outOfRange(config.badgeHeightMm, maxHeight)) && (
-                        <Text variant="muted" className="text-xs text-destructive">
-                          Width must be {BADGE_MIN_MM}–{maxWidth} mm and height {BADGE_MIN_MM}–
-                          {maxHeight} mm for {config.paperSize.toUpperCase()}.
-                        </Text>
-                      )}
-                    </Stack>
+                  <Stack gap={2}>
+                    <Row gap={2} className="items-end">
+                      <Stack gap={1} className="flex-1">
+                        <Label htmlFor="badge-width">Width</Label>
+                        <MmInput
+                          id="badge-width"
+                          min={BADGE_MIN_MM}
+                          max={maxWidth}
+                          value={config.badgeWidthMm}
+                          invalid={outOfRange(config.badgeWidthMm, maxWidth)}
+                          onChange={(value) => form.setFieldValue("badgeWidthMm", value)}
+                        />
+                      </Stack>
+                      <Stack gap={1} className="flex-1">
+                        <Label htmlFor="badge-height">Height</Label>
+                        <MmInput
+                          id="badge-height"
+                          min={BADGE_MIN_MM}
+                          max={maxHeight}
+                          value={config.badgeHeightMm}
+                          invalid={outOfRange(config.badgeHeightMm, maxHeight)}
+                          onChange={(value) => form.setFieldValue("badgeHeightMm", value)}
+                        />
+                      </Stack>
+                      <Button
+                        variant="outline"
+                        size="icon"
+                        type="button"
+                        aria-label={isLandscape ? "Switch to portrait" : "Switch to landscape"}
+                        onClick={() => {
+                          form.setFieldValue("badgeWidthMm", config.badgeHeightMm);
+                          form.setFieldValue("badgeHeightMm", config.badgeWidthMm);
+                        }}
+                      >
+                        <HugeiconsIcon
+                          icon={
+                            isLandscape
+                              ? OrientationImagePotraitToLandscapeIcon
+                              : OrientationImageLandscapeToPotraitIcon
+                          }
+                          size={18}
+                        />
+                      </Button>
+                    </Row>
+                    {(outOfRange(config.badgeWidthMm, maxWidth) ||
+                      outOfRange(config.badgeHeightMm, maxHeight)) && (
+                      <Text variant="muted" className="text-xs text-destructive">
+                        Width must be {BADGE_MIN_MM}–{maxWidth} mm and height {BADGE_MIN_MM}–
+                        {maxHeight} mm for {config.paperSize.toUpperCase()}.
+                      </Text>
+                    )}
                   </Stack>
                 </Stack>
               </CardContent>
@@ -291,13 +332,59 @@ export const PrintablesCustomizer = withForm({
                   <form.AppField name="showLogo">
                     {(field) => <field.SwitchField id="show-logo" label="Logo" inline />}
                   </form.AppField>
+                  <Stack gap={2}>
+                    <Label>Logo sizes</Label>
+                    <Row gap={2}>
+                      <Stack gap={1} className="flex-1">
+                        <Label htmlFor="org-logo-height" className="text-xs text-muted-foreground">
+                          Organisation height
+                        </Label>
+                        <MmInput
+                          id="org-logo-height"
+                          min={LOGO_SIZE_MIN_MM}
+                          max={ORG_LOGO_SIZE_MAX_MM}
+                          value={config.orgLogoHeightMm}
+                          disabled={!config.showLogo}
+                          invalid={logoOutOfRange(config.orgLogoHeightMm, ORG_LOGO_SIZE_MAX_MM)}
+                          onChange={(value) => form.setFieldValue("orgLogoHeightMm", value)}
+                        />
+                      </Stack>
+                      <Stack gap={1} className="flex-1">
+                        <Label
+                          htmlFor="sponsor-logo-height"
+                          className="text-xs text-muted-foreground"
+                        >
+                          Sponsor height
+                        </Label>
+                        <MmInput
+                          id="sponsor-logo-height"
+                          min={LOGO_SIZE_MIN_MM}
+                          max={SPONSOR_LOGO_SIZE_MAX_MM}
+                          value={config.sponsorLogoHeightMm}
+                          invalid={logoOutOfRange(
+                            config.sponsorLogoHeightMm,
+                            SPONSOR_LOGO_SIZE_MAX_MM,
+                          )}
+                          onChange={(value) => form.setFieldValue("sponsorLogoHeightMm", value)}
+                        />
+                      </Stack>
+                    </Row>
+                    {(logoOutOfRange(config.orgLogoHeightMm, ORG_LOGO_SIZE_MAX_MM) ||
+                      logoOutOfRange(config.sponsorLogoHeightMm, SPONSOR_LOGO_SIZE_MAX_MM)) && (
+                      <Text variant="muted" className="text-xs text-destructive">
+                        Organisation logo must be {LOGO_SIZE_MIN_MM}–{ORG_LOGO_SIZE_MAX_MM} mm and
+                        sponsor logos {LOGO_SIZE_MIN_MM}–{SPONSOR_LOGO_SIZE_MAX_MM} mm.
+                      </Text>
+                    )}
+                  </Stack>
                   <form.AppField name="cutGuides">
                     {(field) => <field.SwitchField id="cut-guides" label="Cut guides" inline />}
                   </form.AppField>
-                  <Row className="items-center justify-between gap-2">
+                  <Stack gap={2}>
                     <Label htmlFor="accent-mode">Accent colour</Label>
                     <NativeSelect
                       id="accent-mode"
+                      className="w-full"
                       value={config.accentMode}
                       onChange={(e) =>
                         form.setFieldValue(
@@ -312,7 +399,7 @@ export const PrintablesCustomizer = withForm({
                       <NativeSelectOption value="custom">Custom colour</NativeSelectOption>
                       <NativeSelectOption value="none">None</NativeSelectOption>
                     </NativeSelect>
-                  </Row>
+                  </Stack>
                   {config.accentMode === "custom" ? (
                     <Row gap={2}>
                       <input
@@ -340,13 +427,13 @@ export const PrintablesCustomizer = withForm({
                     </Row>
                   ) : null}
 
-                  <Row className="items-center justify-between gap-2">
+                  <Stack gap={2}>
                     <Label htmlFor="badge-font">Font</Label>
                     <NativeSelect
                       id="badge-font"
+                      className="w-full"
                       value={config.fontFamily}
                       onChange={(e) => form.setFieldValue("fontFamily", e.target.value)}
-                      className="w-44"
                     >
                       {fontOptions.map((font) => (
                         <NativeSelectOption key={font} value={font}>
@@ -354,7 +441,7 @@ export const PrintablesCustomizer = withForm({
                         </NativeSelectOption>
                       ))}
                     </NativeSelect>
-                  </Row>
+                  </Stack>
                 </Stack>
               </CardContent>
             </Card>
@@ -362,116 +449,175 @@ export const PrintablesCustomizer = withForm({
             <Card>
               <CardHeader>
                 <CardTitle>Lines</CardTitle>
+                <CardAction>
+                  <Button
+                    type="button"
+                    variant="outline"
+                    size="sm"
+                    onClick={() => setLines([...config.lines, newLine(config.lines.length)])}
+                  >
+                    <HugeiconsIcon icon={PlusSignIcon} size={14} />
+                    Add line
+                  </Button>
+                </CardAction>
               </CardHeader>
               <CardContent>
                 <Stack gap={4}>
-                  <Row className="items-center justify-between gap-3">
-                    <Text variant="muted">
-                      Use variables like <TemplateVariable name="name" />.
-                    </Text>
-                    <Button
-                      type="button"
-                      variant="outline"
-                      size="sm"
-                      onClick={() => setLines([...config.lines, newLine(config.lines.length)])}
-                    >
-                      <HugeiconsIcon icon={PlusSignIcon} size={14} />
-                      Add line
-                    </Button>
-                  </Row>
-
                   <Stack gap={2}>
-                    {config.lines.map((line, index) => (
-                      <Stack key={line.id} gap={2} className="rounded-lg border p-2">
-                        <Row gap={2} className="items-center">
-                          <Input
-                            value={line.template}
-                            onChange={(e) => updateLine(line.id, { template: e.target.value })}
-                            aria-label="Line template"
-                            className="flex-1"
-                          />
-                          <Button
-                            type="button"
-                            variant="ghost"
-                            size="icon-sm"
-                            aria-label="Move line up"
-                            disabled={index === 0}
-                            onClick={() => moveLine(index, -1)}
-                          >
-                            <HugeiconsIcon icon={ArrowUp01Icon} size={16} />
-                          </Button>
-                          <Button
-                            type="button"
-                            variant="ghost"
-                            size="icon-sm"
-                            aria-label="Move line down"
-                            disabled={index === config.lines.length - 1}
-                            onClick={() => moveLine(index, 1)}
-                          >
-                            <HugeiconsIcon icon={ArrowDown01Icon} size={16} />
-                          </Button>
-                          <Button
-                            type="button"
-                            variant="ghost"
-                            size="icon-sm"
-                            aria-label="Remove line"
-                            onClick={() =>
-                              setLines(config.lines.filter((current) => current.id !== line.id))
-                            }
-                          >
-                            <HugeiconsIcon icon={Delete02Icon} size={16} />
-                          </Button>
-                        </Row>
-                        <Row gap={2}>
-                          <NativeSelect
-                            value={line.position}
-                            onChange={(e) =>
-                              updateLine(line.id, {
-                                position: e.target.value as BadgeLinePosition,
-                              })
-                            }
-                            aria-label="Line position"
-                            className="flex-1"
-                          >
-                            {LINE_POSITIONS.map((position) => (
-                              <NativeSelectOption key={position.value} value={position.value}>
-                                {position.label}
-                              </NativeSelectOption>
-                            ))}
-                          </NativeSelect>
-                          <NativeSelect
-                            value={line.size}
-                            onChange={(e) =>
-                              updateLine(line.id, { size: e.target.value as BadgeLineSize })
-                            }
-                            aria-label="Line size"
-                            className="w-20"
-                          >
-                            {LINE_SIZES.map((size) => (
-                              <NativeSelectOption key={size.value} value={size.value}>
-                                {size.label}
-                              </NativeSelectOption>
-                            ))}
-                          </NativeSelect>
-                        </Row>
-                        <Row gap={1} className="flex-wrap">
-                          {["name", "email"].map((variable) => (
-                            <TemplateVariable
-                              key={variable}
-                              name={variable}
-                              onClick={() => appendVariable(line, variable)}
+                    {config.lines.map((line, index) => {
+                      const activePosition = selectedLinePosition(line.position);
+                      const activeWeight = selectedLineFontWeight(line.fontWeight);
+
+                      return (
+                        <Stack key={line.id} gap={2} className="rounded-lg border p-2">
+                          <Row gap={2} className="items-center">
+                            <Input
+                              value={line.template}
+                              onChange={(e) => updateLine(line.id, { template: e.target.value })}
+                              aria-label="Line template"
+                              className="flex-1"
                             />
-                          ))}
-                          {fields.map((field) => (
-                            <TemplateVariable
-                              key={field._id}
-                              name={field.key}
-                              onClick={() => appendVariable(line, field.key)}
+                            <Button
+                              type="button"
+                              variant="ghost"
+                              size="icon-sm"
+                              aria-label="Move line up"
+                              disabled={index === 0}
+                              onClick={() => moveLine(index, -1)}
+                            >
+                              <HugeiconsIcon icon={ArrowUp01Icon} size={16} />
+                            </Button>
+                            <Button
+                              type="button"
+                              variant="ghost"
+                              size="icon-sm"
+                              aria-label="Move line down"
+                              disabled={index === config.lines.length - 1}
+                              onClick={() => moveLine(index, 1)}
+                            >
+                              <HugeiconsIcon icon={ArrowDown01Icon} size={16} />
+                            </Button>
+                            <Button
+                              type="button"
+                              variant="ghost"
+                              size="icon-sm"
+                              aria-label="Remove line"
+                              onClick={() =>
+                                setLines(config.lines.filter((current) => current.id !== line.id))
+                              }
+                            >
+                              <HugeiconsIcon icon={Delete02Icon} size={16} />
+                            </Button>
+                          </Row>
+                          <Row gap={2} className="flex-wrap">
+                            <div className="w-24">
+                              <MmInput
+                                min={LINE_FONT_SIZE_MIN_MM}
+                                max={LINE_FONT_SIZE_MAX_MM}
+                                step={LINE_FONT_SIZE_STEP_MM}
+                                value={line.fontSizeMm}
+                                invalid={lineFontSizeOutOfRange(line.fontSizeMm)}
+                                ariaLabel="Line font size"
+                                onChange={(value) => updateLine(line.id, { fontSizeMm: value })}
+                              />
+                            </div>
+                            <Select
+                              value={String(line.fontWeight)}
+                              onValueChange={(value) =>
+                                updateLine(line.id, {
+                                  fontWeight: Number(value) as BadgeLineFontWeight,
+                                })
+                              }
+                            >
+                              <SelectTrigger
+                                aria-label="Line font weight"
+                                size="sm"
+                                className="w-36"
+                              >
+                                <span data-slot="select-value">
+                                  <HugeiconsIcon
+                                    icon={TextBoldIcon}
+                                    size={16}
+                                    strokeWidth={activeWeight.strokeWidth}
+                                    className={cn(activeWeight.className)}
+                                  />
+                                  {activeWeight.label}
+                                </span>
+                              </SelectTrigger>
+                              <SelectContent align="start">
+                                {LINE_FONT_WEIGHTS.map((weight) => (
+                                  <SelectItem key={weight.value} value={String(weight.value)}>
+                                    <HugeiconsIcon
+                                      icon={TextBoldIcon}
+                                      size={16}
+                                      strokeWidth={weight.strokeWidth}
+                                      className={cn(weight.className)}
+                                    />
+                                    {weight.label}
+                                  </SelectItem>
+                                ))}
+                              </SelectContent>
+                            </Select>
+                            <input
+                              type="color"
+                              aria-label="Line text colour"
+                              value={
+                                fullHexColorPattern.test(line.textColor)
+                                  ? line.textColor
+                                  : DEFAULT_LINE_TEXT_COLOR
+                              }
+                              onChange={(e) => updateLine(line.id, { textColor: e.target.value })}
+                              className="size-8 cursor-pointer overflow-hidden rounded-md border bg-transparent p-0 [&::-moz-color-swatch]:border-none [&::-webkit-color-swatch-wrapper]:p-0 [&::-webkit-color-swatch]:border-none"
                             />
-                          ))}
-                        </Row>
-                      </Stack>
-                    ))}
+                            <Select
+                              value={line.position}
+                              onValueChange={(value) =>
+                                updateLine(line.id, {
+                                  position: value as BadgeLinePosition,
+                                })
+                              }
+                            >
+                              <SelectTrigger aria-label="Line alignment" size="sm" className="w-32">
+                                <span data-slot="select-value">
+                                  <HugeiconsIcon icon={activePosition.icon} size={16} />
+                                  {activePosition.label}
+                                </span>
+                              </SelectTrigger>
+                              <SelectContent align="start">
+                                {LINE_POSITIONS.map((position) => (
+                                  <SelectItem key={position.value} value={position.value}>
+                                    <HugeiconsIcon icon={position.icon} size={16} />
+                                    {position.label}
+                                  </SelectItem>
+                                ))}
+                              </SelectContent>
+                            </Select>
+                          </Row>
+                          {lineFontSizeOutOfRange(line.fontSizeMm) ? (
+                            <Text variant="muted" className="text-xs text-destructive">
+                              Line font size must be {LINE_FONT_SIZE_MIN_MM}–{LINE_FONT_SIZE_MAX_MM}{" "}
+                              mm.
+                            </Text>
+                          ) : null}
+                          <Row gap={1} className="flex-wrap">
+                            {["name", "email"].map((variable) => (
+                              <TemplateVariable
+                                key={variable}
+                                name={variable}
+                                onClick={() => appendVariable(line, variable)}
+                              />
+                            ))}
+                            {fields.map((field) => (
+                              <TemplateVariable
+                                key={field._id}
+                                name={field.key}
+                                onClick={() => appendVariable(line, field.key)}
+                              />
+                            ))}
+                          </Row>
+                        </Stack>
+                      );
+                    })}
                   </Stack>
 
                   {fields.length === 0 ? (

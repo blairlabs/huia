@@ -1,7 +1,17 @@
 import type { FunctionReturnType } from "convex/server";
 import type { api } from "@/convex/_generated/api";
 import type { Doc, Id } from "@/convex/_generated/dataModel";
-import type { BadgeConfig, BadgeParticipant } from "@/components/dashboard/printables/types";
+import {
+  DEFAULT_LINE_TEXT_COLOR,
+  legacyLineSizeToMm,
+} from "@/components/dashboard/printables/badge-layout";
+import type {
+  BadgeConfig,
+  BadgeLine,
+  BadgeLineFontWeight,
+  BadgeLinePosition,
+  BadgeParticipant,
+} from "@/components/dashboard/printables/types";
 
 type Registration = FunctionReturnType<typeof api.registrations.listForEvent>[number];
 
@@ -12,25 +22,59 @@ type TemplateConfigSource = Pick<
   | "paperSize"
   | "badgeWidthMm"
   | "badgeHeightMm"
+  | "orgLogoHeightMm"
+  | "sponsorLogoHeightMm"
   | "cutGuides"
   | "showLogo"
   | "accentMode"
   | "accentColorOverride"
   | "fontFamily"
-  | "lines"
->;
+> & {
+  lines: Array<
+    {
+      id: string;
+      template: string;
+      position: BadgeLinePosition;
+      order: number;
+    } & (
+      | {
+          fontSizeMm: number;
+          fontWeight: BadgeLineFontWeight;
+          textColor: string;
+        }
+      | {
+          size: string;
+        }
+    )
+  >;
+};
+
+function lineToConfig(line: TemplateConfigSource["lines"][number]): BadgeLine {
+  if ("fontSizeMm" in line) return line;
+  return {
+    id: line.id,
+    template: line.template,
+    position: line.position,
+    fontSizeMm: legacyLineSizeToMm(line.size),
+    fontWeight: line.size === "lg" || line.size === "xl" ? 600 : 400,
+    textColor: DEFAULT_LINE_TEXT_COLOR,
+    order: line.order,
+  };
+}
 
 export function templateToConfig(template: TemplateConfigSource): BadgeConfig {
   return {
     paperSize: template.paperSize,
     badgeWidthMm: template.badgeWidthMm,
     badgeHeightMm: template.badgeHeightMm,
+    orgLogoHeightMm: template.orgLogoHeightMm,
+    sponsorLogoHeightMm: template.sponsorLogoHeightMm,
     cutGuides: template.cutGuides,
     showLogo: template.showLogo,
     accentMode: template.accentMode,
     accentColorOverride: template.accentColorOverride,
     fontFamily: template.fontFamily,
-    lines: template.lines,
+    lines: template.lines.map(lineToConfig),
   };
 }
 

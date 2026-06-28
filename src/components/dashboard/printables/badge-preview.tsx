@@ -2,9 +2,10 @@ import { useEffect, useId, useState } from "react";
 import {
   accentHeight,
   contentTopInset,
+  DEFAULT_LINE_TEXT_COLOR,
   edgeLinePlacement,
   fitLineFontSize,
-  LINE_SIZE_PT,
+  lineFontSizePt,
   linesForPosition,
   measureLineStack,
   primaryLogoLayout,
@@ -12,7 +13,13 @@ import {
   sponsorLogoLayout,
 } from "@/components/dashboard/printables/badge-layout";
 import { BADGE_FONTS } from "@/components/dashboard/printables/badge-font-assets";
-import { isBadgeSizeValid, mmToPt } from "@/components/dashboard/printables/types";
+import {
+  ORG_LOGO_SIZE_MAX_MM,
+  SPONSOR_LOGO_SIZE_MAX_MM,
+  clampLogoSizeMm,
+  isBadgeSizeValid,
+  mmToPt,
+} from "@/components/dashboard/printables/types";
 import type {
   BadgeBranding,
   BadgeConfig,
@@ -42,22 +49,17 @@ function smoothRectPath(width: number, height: number, radius: number): string {
   ].join(" ");
 }
 
-const FONT_FACE_CSS = BADGE_FONTS.map(
-  (font) => `
+const FONT_FACE_CSS = BADGE_FONTS.flatMap((font) =>
+  Object.entries(font.weights).map(
+    ([fontWeight, src]) => `
 @font-face {
   font-family: "${font.family}";
-  src: url("${font.regular}") format("woff");
-  font-weight: 400;
-  font-style: normal;
-  font-display: swap;
-}
-@font-face {
-  font-family: "${font.family}";
-  src: url("${font.semibold}") format("woff");
-  font-weight: 600;
+  src: url("${src}") format("woff");
+  font-weight: ${fontWeight};
   font-style: normal;
   font-display: swap;
 }`,
+  ),
 ).join("\n");
 
 function LineRegion({
@@ -90,16 +92,15 @@ function LineRegion({
       {lines.map((line) => {
         const value = resolveBadgeLine(line.template, undefined);
         if (!value) return null;
-        const baseSize = LINE_SIZE_PT[line.size];
         return (
           <div
             key={`${line.id}:${line.order}`}
             style={{
               maxWidth: textWidth,
               fontFamily,
-              fontSize: fitLineFontSize(value, baseSize, textWidth + 28),
-              fontWeight: line.size === "lg" || line.size === "xl" ? 600 : 400,
-              color: "#18181b",
+              fontSize: fitLineFontSize(value, lineFontSizePt(line), textWidth + 28),
+              fontWeight: line.fontWeight,
+              color: line.textColor || DEFAULT_LINE_TEXT_COLOR,
               lineHeight: 1.1,
               hyphens: "none",
               overflowWrap: "normal",
@@ -129,7 +130,12 @@ function HtmlBadgePreview({
   const hasAccent = Boolean(branding.accentColor);
   const topInset = contentTopInset({ heightPt, padding, hasAccent });
   const hasPrimaryLogo = config.showLogo && Boolean(branding.logoUrl);
-  const logo = primaryLogoLayout({ widthPt, heightPt, padding, hasLogo: hasPrimaryLogo });
+  const logo = primaryLogoLayout({
+    widthPt,
+    padding,
+    hasLogo: hasPrimaryLogo,
+    logoHeightPt: mmToPt(clampLogoSizeMm(config.orgLogoHeightMm, ORG_LOGO_SIZE_MAX_MM)),
+  });
   const topLines = linesForPosition(config.lines, "top");
   const middleLines = linesForPosition(config.lines, "middle");
   const bottomLines = linesForPosition(config.lines, "bottom");
@@ -145,6 +151,7 @@ function HtmlBadgePreview({
     heightPt,
     padding,
     count: branding.sponsorLogoUrls.length,
+    logoHeightPt: mmToPt(clampLogoSizeMm(config.sponsorLogoHeightMm, SPONSOR_LOGO_SIZE_MAX_MM)),
   });
   const topPlacement = edgeLinePlacement({
     edge: "top",

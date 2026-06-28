@@ -23,6 +23,10 @@ export const MIN_SPONSOR_LOGO_GAP_MM = 0;
 export const MAX_SPONSOR_LOGO_GAP_MM = 10;
 export const MIN_OBSTACLE_GAP_MM = 0;
 export const MAX_OBSTACLE_GAP_MM = 10;
+export const MIN_CUT_GUIDE_STROKE_WIDTH_MM = 0.1;
+export const MAX_CUT_GUIDE_STROKE_WIDTH_MM = 2;
+export const MIN_CUT_GUIDE_RADIUS_MM = 0;
+export const MAX_CUT_GUIDE_RADIUS_MM = 50;
 
 // Sheet dimensions in millimetres.
 export const SHEET_MM: Record<PaperSize, { width: number; height: number }> = {

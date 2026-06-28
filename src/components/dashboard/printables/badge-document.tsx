@@ -26,15 +26,18 @@ function computeLayout(config: BadgeConfig) {
   const paper = PAPER_SIZES[config.paperSize];
   const badgeWidthPt = mmToPt(config.badgeWidthMm);
   const badgeHeightPt = mmToPt(config.badgeHeightMm);
+  const cutGuideBleedPt = config.cutGuides ? mmToPt(config.cutGuideStrokeWidthMm) : 0;
+  const cellWidthPt = badgeWidthPt + cutGuideBleedPt * 2;
+  const cellHeightPt = badgeHeightPt + cutGuideBleedPt * 2;
   const contentWidth = paper.widthPt - PAGE_MARGIN_PT * 2;
   const contentHeight = paper.heightPt - PAGE_MARGIN_PT * 2;
-  const cols = Math.max(1, Math.floor(contentWidth / badgeWidthPt));
-  const rows = Math.max(1, Math.floor(contentHeight / badgeHeightPt));
+  const cols = Math.max(1, Math.floor(contentWidth / cellWidthPt));
+  const rows = Math.max(1, Math.floor(contentHeight / cellHeightPt));
   return {
     pageSize: [paper.widthPt, paper.heightPt] as [number, number],
     badgeWidthPt,
     badgeHeightPt,
-    contentWidth: cols * badgeWidthPt,
+    contentWidth: cols * cellWidthPt,
     perPage: cols * rows,
   };
 }

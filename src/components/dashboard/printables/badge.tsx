@@ -1,4 +1,4 @@
-import { Image, Text, View } from "@react-pdf/renderer";
+import { Image, Path, Svg, Text, View } from "@react-pdf/renderer";
 import {
   contentTopInset,
   DEFAULT_LINE_TEXT_COLOR,
@@ -11,6 +11,7 @@ import {
   resolveBadgeLine,
   sponsorLogoLayout,
 } from "@/components/dashboard/printables/badge-layout";
+import { exteriorCutGuidePath } from "@/components/dashboard/printables/cut-guides";
 import type {
   BadgeBranding,
   BadgeConfig,
@@ -88,6 +89,10 @@ export function Badge({
 }) {
   const padding = mmToPt(config.contentPaddingMm);
   const accentHeightPt = mmToPt(config.accentHeightMm);
+  const cutGuideStrokeWidthPt = mmToPt(config.cutGuideStrokeWidthMm);
+  const cutGuideBleedPt = config.cutGuides ? cutGuideStrokeWidthPt : 0;
+  const seamOverlapPt = config.cutGuides ? Math.min(cutGuideStrokeWidthPt, 0.5) : 0;
+  const cornerRadiusPt = mmToPt(config.cutGuideRadiusMm);
   const hasAccent = Boolean(branding.accentColor);
   const topInset = contentTopInset({ padding, accentHeightPt, hasAccent });
   const hasPrimaryLogo = config.showLogo && Boolean(branding.logoUrl);
@@ -151,132 +156,172 @@ export function Badge({
   return (
     <View
       style={{
-        width: widthPt,
-        height: heightPt,
+        width: widthPt + cutGuideBleedPt * 2,
+        height: heightPt + cutGuideBleedPt * 2,
         position: "relative",
         fontFamily: config.fontFamily,
         color: "#18181b",
-        backgroundColor: "#ffffff",
-        borderWidth: config.cutGuides ? 0.5 : 0,
-        borderColor: "#d4d4d8",
-        borderStyle: "solid",
       }}
     >
-      {hasAccent ? (
+      <View
+        style={{
+          position: "absolute",
+          top: cutGuideBleedPt - seamOverlapPt,
+          left: cutGuideBleedPt - seamOverlapPt,
+          width: widthPt + seamOverlapPt * 2,
+          height: heightPt + seamOverlapPt * 2,
+          overflow: "hidden",
+          borderRadius: cornerRadiusPt + seamOverlapPt,
+          backgroundColor: "#ffffff",
+        }}
+      >
         <View
+          style={{
+            position: "absolute",
+            top: seamOverlapPt,
+            left: seamOverlapPt,
+            width: widthPt,
+            height: heightPt,
+          }}
+        >
+          {hasAccent ? (
+            <View
+              style={{
+                position: "absolute",
+                top: 0,
+                left: 0,
+                right: 0,
+                height: accentHeightPt,
+                backgroundColor: branding.accentColor,
+              }}
+            />
+          ) : null}
+
+          {hasPrimaryLogo ? (
+            <Image
+              src={branding.logoUrl!}
+              style={{
+                position: "absolute",
+                left: padding,
+                top: topInset,
+                width: logo.width,
+                height: logo.height,
+                objectFit: "contain",
+                objectPosition: "left center",
+              }}
+            />
+          ) : null}
+
+          {topLines.length > 0 ? (
+            <View
+              style={{
+                position: "absolute",
+                left: topPlacement.x,
+                top: topPlacement.y,
+                width: topPlacement.width,
+              }}
+            >
+              <LineRegion
+                lines={topLines}
+                participant={participant}
+                fontFamily={config.fontFamily}
+                widthPt={widthPt}
+                maxWidthPt={topPlacement.width}
+                lineGapMm={config.lineGapMm}
+                align={topPlacement.align}
+              />
+            </View>
+          ) : null}
+
+          <View
+            style={{
+              position: "absolute",
+              left: padding,
+              right: padding,
+              top: topInset,
+              bottom: padding,
+              justifyContent: "center",
+            }}
+          >
+            <LineRegion
+              lines={middleLines}
+              participant={participant}
+              fontFamily={config.fontFamily}
+              widthPt={widthPt}
+              lineGapMm={config.lineGapMm}
+            />
+          </View>
+
+          {bottomLines.length > 0 ? (
+            <View
+              style={{
+                position: "absolute",
+                left: bottomPlacement.x,
+                top: bottomPlacement.y,
+                width: bottomPlacement.width,
+              }}
+            >
+              <LineRegion
+                lines={bottomLines}
+                participant={participant}
+                fontFamily={config.fontFamily}
+                widthPt={widthPt}
+                maxWidthPt={bottomPlacement.width}
+                lineGapMm={config.lineGapMm}
+                align={bottomPlacement.align}
+              />
+            </View>
+          ) : null}
+
+          {sponsors.rect ? (
+            <View
+              style={{
+                position: "absolute",
+                left: sponsors.rect.x,
+                top: sponsors.rect.y,
+                width: sponsors.rect.width,
+                height: sponsors.rect.height,
+                flexDirection: "row",
+                alignItems: "center",
+                gap: sponsors.gap,
+                flexWrap: "wrap",
+              }}
+            >
+              {branding.sponsorLogoUrls.map((url) => (
+                <Image
+                  key={url}
+                  src={url}
+                  style={{
+                    height: sponsors.logoHeight,
+                    maxWidth: sponsors.maxLogoWidth,
+                    objectFit: "contain",
+                  }}
+                />
+              ))}
+            </View>
+          ) : null}
+        </View>
+      </View>
+
+      {config.cutGuides ? (
+        <Svg
+          viewBox={`0 0 ${widthPt + cutGuideBleedPt * 2} ${heightPt + cutGuideBleedPt * 2}`}
           style={{
             position: "absolute",
             top: 0,
             left: 0,
-            right: 0,
-            height: accentHeightPt,
-            backgroundColor: branding.accentColor,
-          }}
-        />
-      ) : null}
-
-      {hasPrimaryLogo ? (
-        <Image
-          src={branding.logoUrl!}
-          style={{
-            position: "absolute",
-            left: padding,
-            top: topInset,
-            width: logo.width,
-            height: logo.height,
-            objectFit: "contain",
-            objectPosition: "left center",
-          }}
-        />
-      ) : null}
-
-      {topLines.length > 0 ? (
-        <View
-          style={{
-            position: "absolute",
-            left: topPlacement.x,
-            top: topPlacement.y,
-            width: topPlacement.width,
+            width: widthPt + cutGuideBleedPt * 2,
+            height: heightPt + cutGuideBleedPt * 2,
           }}
         >
-          <LineRegion
-            lines={topLines}
-            participant={participant}
-            fontFamily={config.fontFamily}
-            widthPt={widthPt}
-            maxWidthPt={topPlacement.width}
-            lineGapMm={config.lineGapMm}
-            align={topPlacement.align}
+          <Path
+            d={exteriorCutGuidePath(widthPt, heightPt, cornerRadiusPt, cutGuideStrokeWidthPt)}
+            transform={`translate(${cutGuideBleedPt} ${cutGuideBleedPt})`}
+            fill="none"
+            stroke={config.cutGuideColor}
+            strokeWidth={cutGuideStrokeWidthPt}
           />
-        </View>
-      ) : null}
-
-      <View
-        style={{
-          position: "absolute",
-          left: padding,
-          right: padding,
-          top: topInset,
-          bottom: padding,
-          justifyContent: "center",
-        }}
-      >
-        <LineRegion
-          lines={middleLines}
-          participant={participant}
-          fontFamily={config.fontFamily}
-          widthPt={widthPt}
-          lineGapMm={config.lineGapMm}
-        />
-      </View>
-
-      {bottomLines.length > 0 ? (
-        <View
-          style={{
-            position: "absolute",
-            left: bottomPlacement.x,
-            top: bottomPlacement.y,
-            width: bottomPlacement.width,
-          }}
-        >
-          <LineRegion
-            lines={bottomLines}
-            participant={participant}
-            fontFamily={config.fontFamily}
-            widthPt={widthPt}
-            maxWidthPt={bottomPlacement.width}
-            lineGapMm={config.lineGapMm}
-            align={bottomPlacement.align}
-          />
-        </View>
-      ) : null}
-
-      {sponsors.rect ? (
-        <View
-          style={{
-            position: "absolute",
-            left: sponsors.rect.x,
-            top: sponsors.rect.y,
-            width: sponsors.rect.width,
-            height: sponsors.rect.height,
-            flexDirection: "row",
-            alignItems: "center",
-            gap: sponsors.gap,
-            flexWrap: "wrap",
-          }}
-        >
-          {branding.sponsorLogoUrls.map((url) => (
-            <Image
-              key={url}
-              src={url}
-              style={{
-                height: sponsors.logoHeight,
-                maxWidth: sponsors.maxLogoWidth,
-                objectFit: "contain",
-              }}
-            />
-          ))}
-        </View>
+        </Svg>
       ) : null}
     </View>
   );

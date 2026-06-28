@@ -22,6 +22,9 @@ export type BadgeConfig = {
   orgLogoHeightMm: number;
   sponsorLogoHeightMm: number;
   cutGuides: boolean;
+  cutGuideColor: string;
+  cutGuideStrokeWidthMm: number;
+  cutGuideRadiusMm: number;
   showLogo: boolean;
   accentMode: BadgeAccentMode;
   accentColorOverride?: string;
@@ -61,6 +64,9 @@ export const DEFAULT_BADGE_CONFIG: BadgeConfig = {
   orgLogoHeightMm: 9,
   sponsorLogoHeightMm: 5,
   cutGuides: true,
+  cutGuideColor: "#d4d4d8",
+  cutGuideStrokeWidthMm: 0.2,
+  cutGuideRadiusMm: 0,
   showLogo: true,
   accentMode: "organization",
   fontFamily: "IBM Plex Sans",
@@ -100,6 +106,10 @@ export {
   MAX_SPONSOR_LOGO_GAP_MM,
   MIN_OBSTACLE_GAP_MM,
   MAX_OBSTACLE_GAP_MM,
+  MIN_CUT_GUIDE_STROKE_WIDTH_MM,
+  MAX_CUT_GUIDE_STROKE_WIDTH_MM,
+  MIN_CUT_GUIDE_RADIUS_MM,
+  MAX_CUT_GUIDE_RADIUS_MM,
   maxBadgeWidthMm,
   maxBadgeHeightMm,
   isBadgeSizeValid,

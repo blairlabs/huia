@@ -36,6 +36,9 @@ type TemplateConfigSource = Pick<
   | "sponsorLogoGapMm"
   | "obstacleGapMm"
 > & {
+  cutGuideColor?: string;
+  cutGuideStrokeWidthMm?: number;
+  cutGuideRadiusMm?: number;
   lines: Array<
     {
       id: string;
@@ -76,6 +79,10 @@ export function templateToConfig(template: TemplateConfigSource): BadgeConfig {
     orgLogoHeightMm: template.orgLogoHeightMm,
     sponsorLogoHeightMm: template.sponsorLogoHeightMm,
     cutGuides: template.cutGuides,
+    cutGuideColor: template.cutGuideColor ?? DEFAULT_BADGE_CONFIG.cutGuideColor,
+    cutGuideStrokeWidthMm:
+      template.cutGuideStrokeWidthMm ?? DEFAULT_BADGE_CONFIG.cutGuideStrokeWidthMm,
+    cutGuideRadiusMm: template.cutGuideRadiusMm ?? DEFAULT_BADGE_CONFIG.cutGuideRadiusMm,
     showLogo: template.showLogo,
     accentMode: template.accentMode,
     accentColorOverride: template.accentColorOverride,

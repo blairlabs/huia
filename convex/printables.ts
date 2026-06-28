@@ -18,6 +18,10 @@ import {
   MAX_SPONSOR_LOGO_GAP_MM,
   MIN_OBSTACLE_GAP_MM,
   MAX_OBSTACLE_GAP_MM,
+  MIN_CUT_GUIDE_STROKE_WIDTH_MM,
+  MAX_CUT_GUIDE_STROKE_WIDTH_MM,
+  MIN_CUT_GUIDE_RADIUS_MM,
+  MAX_CUT_GUIDE_RADIUS_MM,
   maxBadgeHeightMm,
   maxBadgeWidthMm,
 } from "@/convex/lib/badge_geometry";
@@ -209,6 +213,9 @@ export const saveTemplate = mutation({
     sponsorLogoHeightMm: v.number(),
     showLogo: v.boolean(),
     cutGuides: v.boolean(),
+    cutGuideColor: v.string(),
+    cutGuideStrokeWidthMm: v.number(),
+    cutGuideRadiusMm: v.number(),
     accentMode: badgeAccentMode,
     accentColorOverride: v.optional(v.string()),
     fontFamily: v.string(),
@@ -224,15 +231,29 @@ export const saveTemplate = mutation({
     if (!event) throw new ConvexError("Event not found");
     await requireMembership(ctx, event.orgId);
 
+    const badgeWidthMm = clampBadgeMm(args.badgeWidthMm, maxBadgeWidthMm(args.paperSize));
+    const badgeHeightMm = clampBadgeMm(args.badgeHeightMm, maxBadgeHeightMm(args.paperSize));
+
     const patch = {
       type: "badge" as const,
       paperSize: args.paperSize,
-      badgeWidthMm: clampBadgeMm(args.badgeWidthMm, maxBadgeWidthMm(args.paperSize)),
-      badgeHeightMm: clampBadgeMm(args.badgeHeightMm, maxBadgeHeightMm(args.paperSize)),
+      badgeWidthMm,
+      badgeHeightMm,
       orgLogoHeightMm: clampLogoMm(args.orgLogoHeightMm, ORG_LOGO_SIZE_MAX_MM),
       sponsorLogoHeightMm: clampLogoMm(args.sponsorLogoHeightMm, SPONSOR_LOGO_SIZE_MAX_MM),
       showLogo: args.showLogo,
       cutGuides: args.cutGuides,
+      cutGuideColor: normalizeHexColor(args.cutGuideColor),
+      cutGuideStrokeWidthMm: clampMm(
+        args.cutGuideStrokeWidthMm,
+        MIN_CUT_GUIDE_STROKE_WIDTH_MM,
+        MAX_CUT_GUIDE_STROKE_WIDTH_MM,
+      ),
+      cutGuideRadiusMm: clampMm(
+        args.cutGuideRadiusMm,
+        MIN_CUT_GUIDE_RADIUS_MM,
+        Math.min(MAX_CUT_GUIDE_RADIUS_MM, badgeWidthMm / 2, badgeHeightMm / 2),
+      ),
       accentMode: args.accentMode,
       accentColorOverride: normalizeAccent(args),
       fontFamily: normalizeFontFamily(args.fontFamily),

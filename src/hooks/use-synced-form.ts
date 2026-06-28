@@ -10,6 +10,10 @@ export function hasUnsavedChanges(state: { isDefaultValue: boolean }) {
   return !state.isDefaultValue;
 }
 
+export function meetsDirtyRequirement(state: { isDefaultValue: boolean }, requireDirty: boolean) {
+  return !requireDirty || hasUnsavedChanges(state);
+}
+
 /**
  * After a save, clear the form's dirty state so {@link useSyncedForm} can pull
  * normalised server values back into the inputs — but only when the user hasn't

@@ -22,6 +22,32 @@ function validateLogoStorage(ctx: MutationCtx, storageId: Id<"_storage">) {
   return validateImageStorage(ctx, storageId, LOGO_MAX_BYTES);
 }
 
+type BrandingField = "icon" | "logo";
+
+async function getBrandingUpload(
+  ctx: MutationCtx,
+  orgId: Id<"organizations">,
+  field: BrandingField,
+) {
+  return ctx.db
+    .query("orgBrandingUploads")
+    .withIndex("by_org_and_field", (q) => q.eq("orgId", orgId).eq("field", field))
+    .unique();
+}
+
+async function requirePendingBrandingStorage(
+  ctx: MutationCtx,
+  orgId: Id<"organizations">,
+  field: BrandingField,
+  storageId: Id<"_storage">,
+) {
+  const upload = await getBrandingUpload(ctx, orgId, field);
+  if (!upload?.pendingStorageId || upload.pendingStorageId !== storageId) {
+    throw new ConvexError("Branding upload is not valid for this organisation");
+  }
+  return upload;
+}
+
 export async function withBrandingUrls(ctx: QueryCtx, org: Doc<"organizations">) {
   const iconUrl = org.iconStorageId ? await ctx.storage.getUrl(org.iconStorageId) : null;
   const logoUrl = org.logoStorageId ? await ctx.storage.getUrl(org.logoStorageId) : null;
@@ -212,12 +238,16 @@ export const updateBranding = mutation({
         ? await ctx.db.get(orgId)
         : null;
     if (rest.iconStorageId !== undefined) {
+      const upload = await requirePendingBrandingStorage(ctx, orgId, "icon", rest.iconStorageId);
       await validateIconStorage(ctx, rest.iconStorageId);
       patch.iconStorageId = rest.iconStorageId;
+      await ctx.db.delete(upload._id);
     }
     if (rest.logoStorageId !== undefined) {
+      const upload = await requirePendingBrandingStorage(ctx, orgId, "logo", rest.logoStorageId);
       await validateLogoStorage(ctx, rest.logoStorageId);
       patch.logoStorageId = rest.logoStorageId;
+      await ctx.db.delete(upload._id);
     }
     await ctx.db.patch(orgId, patch);
     if (
@@ -237,13 +267,44 @@ export const updateBranding = mutation({
   },
 });
 
-// Icon and logo uploads share the same owner-scoped signed URL; the content type
-// and size are enforced per-field when `updateBranding` adopts the storage id.
+// Icon and logo uploads are tracked per org/field so only claimed blobs can be
+// adopted in `updateBranding` or deleted in `cleanupBrandingUpload`.
 export const generateBrandingUploadUrl = mutation({
-  args: { orgId: v.id("organizations") },
-  handler: async (ctx, { orgId }) => {
+  args: {
+    orgId: v.id("organizations"),
+    field: v.union(v.literal("icon"), v.literal("logo")),
+  },
+  handler: async (ctx, { orgId, field }) => {
     await requireOwner(ctx, orgId);
-    return ctx.storage.generateUploadUrl();
+    const existing = await getBrandingUpload(ctx, orgId, field);
+    if (existing?.pendingStorageId) {
+      await ctx.storage.delete(existing.pendingStorageId);
+    }
+    const uploadId = existing
+      ? (await ctx.db.patch(existing._id, { pendingStorageId: undefined, updatedAt: Date.now() }),
+        existing._id)
+      : await ctx.db.insert("orgBrandingUploads", { orgId, field, updatedAt: Date.now() });
+    return { uploadUrl: await ctx.storage.generateUploadUrl(), uploadId };
+  },
+});
+
+export const registerBrandingStorage = mutation({
+  args: {
+    orgId: v.id("organizations"),
+    uploadId: v.id("orgBrandingUploads"),
+    field: v.union(v.literal("icon"), v.literal("logo")),
+    storageId: v.id("_storage"),
+  },
+  handler: async (ctx, { orgId, uploadId, field, storageId }) => {
+    await requireOwner(ctx, orgId);
+    const upload = await ctx.db.get(uploadId);
+    if (!upload || upload.orgId !== orgId || upload.field !== field) {
+      throw new ConvexError("Branding upload is not valid for this organisation");
+    }
+    if (upload.pendingStorageId && upload.pendingStorageId !== storageId) {
+      await ctx.storage.delete(upload.pendingStorageId);
+    }
+    await ctx.db.patch(uploadId, { pendingStorageId: storageId, updatedAt: Date.now() });
   },
 });
 
@@ -253,7 +314,16 @@ export const cleanupBrandingUpload = mutation({
     await requireOwner(ctx, orgId);
     const org = await ctx.db.get(orgId);
     if (org?.iconStorageId === storageId || org?.logoStorageId === storageId) return;
+
+    const uploads = await ctx.db
+      .query("orgBrandingUploads")
+      .withIndex("by_org", (q) => q.eq("orgId", orgId))
+      .collect();
+    const upload = uploads.find((row) => row.pendingStorageId === storageId);
+    if (!upload) return;
+
     await ctx.storage.delete(storageId);
+    await ctx.db.patch(upload._id, { pendingStorageId: undefined, updatedAt: Date.now() });
   },
 });
 
@@ -383,6 +453,18 @@ async function finalizeOrgDelete(
   if (org.logoStorageId) {
     await ctx.storage.delete(org.logoStorageId);
   }
+  const brandingUploads = await ctx.db
+    .query("orgBrandingUploads")
+    .withIndex("by_org", (q) => q.eq("orgId", orgId))
+    .collect();
+  await Promise.all(
+    brandingUploads.map(async (upload) => {
+      if (upload.pendingStorageId) {
+        await ctx.storage.delete(upload.pendingStorageId);
+      }
+      await ctx.db.delete(upload._id);
+    }),
+  );
   await ctx.db.delete(orgId);
   if (!syncWorkosOrgId) return;
   await ctx.scheduler.runAfter(0, internal.workos.deleteOrganizationFromWorkos, {

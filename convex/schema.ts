@@ -238,6 +238,15 @@ export default defineSchema({
     .index("by_event", ["eventId"])
     .index("by_claimed_storage", ["claimedStorageId"]),
 
+  orgBrandingUploads: defineTable({
+    orgId: v.id("organizations"),
+    field: v.union(v.literal("icon"), v.literal("logo")),
+    pendingStorageId: v.optional(v.id("_storage")),
+    updatedAt: v.number(),
+  })
+    .index("by_org", ["orgId"])
+    .index("by_org_and_field", ["orgId", "field"]),
+
   tickets: defineTable({
     registrationId: v.id("registrations"),
     eventId: v.id("events"),

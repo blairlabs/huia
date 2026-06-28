@@ -65,6 +65,7 @@ export function LogoUpload({
   const inputRef = useRef<HTMLInputElement>(null);
   const [uploading, setUploading] = useState(false);
   const generateUploadUrl = useMutation(api.organizations.generateBrandingUploadUrl);
+  const registerBrandingStorage = useMutation(api.organizations.registerBrandingStorage);
   const updateBranding = useMutation(api.organizations.updateBranding);
   const cleanupUpload = useMutation(api.organizations.cleanupBrandingUpload);
   const removeIcon = useMutation(api.organizations.removeIcon);
@@ -76,22 +77,21 @@ export function LogoUpload({
   async function handleFile(file: File) {
     setUploading(true);
     try {
-      if (kind === "icon") {
-        await uploadIcon(
-          file,
-          () => generateUploadUrl({ orgId }),
-          updateBranding,
+      const { uploadUrl, uploadId } = await generateUploadUrl({ orgId, field: kind });
+      const commit = async (storageId: Id<"_storage">) => {
+        await registerBrandingStorage({ orgId, uploadId, field: kind, storageId });
+        await updateBranding({
           orgId,
-          cleanupUpload,
-        );
+          ...(kind === "icon" ? { iconStorageId: storageId } : { logoStorageId: storageId }),
+        });
+      };
+      const rollback = (storageId: Id<"_storage">) => cleanupUpload({ orgId, storageId });
+      const generateUrl = () => Promise.resolve(uploadUrl);
+
+      if (kind === "icon") {
+        await uploadIcon(file, generateUrl, commit, rollback);
       } else {
-        const logoStorageId = await uploadImage(file, () => generateUploadUrl({ orgId }));
-        try {
-          await updateBranding({ orgId, logoStorageId });
-        } catch (err) {
-          await cleanupUpload({ orgId, storageId: logoStorageId }).catch(() => undefined);
-          throw err;
-        }
+        await uploadImage(file, generateUrl, commit, rollback);
       }
       toast.success(`${label} updated`);
     } catch (err) {

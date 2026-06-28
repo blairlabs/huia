@@ -16,8 +16,12 @@ import {
   MAX_LINE_GAP_MM,
   MIN_SPONSOR_LOGO_GAP_MM,
   MAX_SPONSOR_LOGO_GAP_MM,
-  MIN_OBSTACLE_GAP_MM,
-  MAX_OBSTACLE_GAP_MM,
+  MIN_LOGO_TEXT_GAP_MM,
+  MAX_LOGO_TEXT_GAP_MM,
+  MIN_SHEET_MARGIN_MM,
+  MAX_SHEET_MARGIN_MM,
+  MIN_SHEET_BADGE_GAP_MM,
+  MAX_SHEET_BADGE_GAP_MM,
   MIN_CUT_GUIDE_STROKE_WIDTH_MM,
   MAX_CUT_GUIDE_STROKE_WIDTH_MM,
   MIN_CUT_GUIDE_RADIUS_MM,
@@ -27,7 +31,12 @@ import {
 } from "@/convex/lib/badge_geometry";
 import { normalizeHexColor } from "@/convex/lib/color";
 import { validateImageStorage } from "@/convex/lib/images";
-import { badgeAccentMode, badgeLineFontWeight, badgeLinePosition } from "./schema";
+import {
+  badgeAccentColorSource,
+  badgeLineFontWeight,
+  badgeLinePosition,
+  sheetOrientation,
+} from "./schema";
 
 // Sponsor logos are uploaded full-resolution (no client-side optimisation for
 // v1), so allow a larger ceiling than the org logo while still rejecting files
@@ -149,10 +158,11 @@ function normalizeSponsorLogos(logos: SponsorLogoInput[]) {
 }
 
 function normalizeAccent(args: {
-  accentMode: "organization" | "custom" | "none";
+  accentEnabled: boolean;
+  accentColorSource: "organization" | "custom";
   accentColorOverride?: string;
 }) {
-  if (args.accentMode !== "custom") return undefined;
+  if (!args.accentEnabled || args.accentColorSource !== "custom") return undefined;
   if (args.accentColorOverride === undefined) {
     throw new ConvexError("Custom accent colour is required");
   }
@@ -207,23 +217,30 @@ export const saveTemplate = mutation({
   args: {
     eventId: v.id("events"),
     paperSize,
+    sheetOrientation,
+    sheetMarginMm: v.number(),
+    sheetBadgeGapXMm: v.number(),
+    sheetBadgeGapYMm: v.number(),
     badgeWidthMm: v.number(),
     badgeHeightMm: v.number(),
     orgLogoHeightMm: v.number(),
     sponsorLogoHeightMm: v.number(),
     showLogo: v.boolean(),
+    showSponsorLogos: v.boolean(),
     cutGuides: v.boolean(),
     cutGuideColor: v.string(),
     cutGuideStrokeWidthMm: v.number(),
     cutGuideRadiusMm: v.number(),
-    accentMode: badgeAccentMode,
+    accentEnabled: v.boolean(),
+    accentColorSource: badgeAccentColorSource,
     accentColorOverride: v.optional(v.string()),
     fontFamily: v.string(),
     contentPaddingMm: v.number(),
     accentHeightMm: v.number(),
     lineGapMm: v.number(),
     sponsorLogoGapMm: v.number(),
-    obstacleGapMm: v.number(),
+    orgLogoTextGapMm: v.number(),
+    sponsorLogoTextGapMm: v.number(),
     lines: v.array(badgeLine),
   },
   handler: async (ctx, args) => {
@@ -231,17 +248,37 @@ export const saveTemplate = mutation({
     if (!event) throw new ConvexError("Event not found");
     await requireMembership(ctx, event.orgId);
 
-    const badgeWidthMm = clampBadgeMm(args.badgeWidthMm, maxBadgeWidthMm(args.paperSize));
-    const badgeHeightMm = clampBadgeMm(args.badgeHeightMm, maxBadgeHeightMm(args.paperSize));
+    const sheetMarginMm = clampMm(args.sheetMarginMm, MIN_SHEET_MARGIN_MM, MAX_SHEET_MARGIN_MM);
+    const badgeWidthMm = clampBadgeMm(
+      args.badgeWidthMm,
+      maxBadgeWidthMm(args.paperSize, args.sheetOrientation, sheetMarginMm),
+    );
+    const badgeHeightMm = clampBadgeMm(
+      args.badgeHeightMm,
+      maxBadgeHeightMm(args.paperSize, args.sheetOrientation, sheetMarginMm),
+    );
 
     const patch = {
       type: "badge" as const,
       paperSize: args.paperSize,
+      sheetOrientation: args.sheetOrientation,
+      sheetMarginMm,
+      sheetBadgeGapXMm: clampMm(
+        args.sheetBadgeGapXMm,
+        MIN_SHEET_BADGE_GAP_MM,
+        MAX_SHEET_BADGE_GAP_MM,
+      ),
+      sheetBadgeGapYMm: clampMm(
+        args.sheetBadgeGapYMm,
+        MIN_SHEET_BADGE_GAP_MM,
+        MAX_SHEET_BADGE_GAP_MM,
+      ),
       badgeWidthMm,
       badgeHeightMm,
       orgLogoHeightMm: clampLogoMm(args.orgLogoHeightMm, ORG_LOGO_SIZE_MAX_MM),
       sponsorLogoHeightMm: clampLogoMm(args.sponsorLogoHeightMm, SPONSOR_LOGO_SIZE_MAX_MM),
       showLogo: args.showLogo,
+      showSponsorLogos: args.showSponsorLogos,
       cutGuides: args.cutGuides,
       cutGuideColor: normalizeHexColor(args.cutGuideColor),
       cutGuideStrokeWidthMm: clampMm(
@@ -254,7 +291,8 @@ export const saveTemplate = mutation({
         MIN_CUT_GUIDE_RADIUS_MM,
         Math.min(MAX_CUT_GUIDE_RADIUS_MM, badgeWidthMm / 2, badgeHeightMm / 2),
       ),
-      accentMode: args.accentMode,
+      accentEnabled: args.accentEnabled,
+      accentColorSource: args.accentColorSource,
       accentColorOverride: normalizeAccent(args),
       fontFamily: normalizeFontFamily(args.fontFamily),
       contentPaddingMm: clampMm(
@@ -269,7 +307,12 @@ export const saveTemplate = mutation({
         MIN_SPONSOR_LOGO_GAP_MM,
         MAX_SPONSOR_LOGO_GAP_MM,
       ),
-      obstacleGapMm: clampMm(args.obstacleGapMm, MIN_OBSTACLE_GAP_MM, MAX_OBSTACLE_GAP_MM),
+      orgLogoTextGapMm: clampMm(args.orgLogoTextGapMm, MIN_LOGO_TEXT_GAP_MM, MAX_LOGO_TEXT_GAP_MM),
+      sponsorLogoTextGapMm: clampMm(
+        args.sponsorLogoTextGapMm,
+        MIN_LOGO_TEXT_GAP_MM,
+        MAX_LOGO_TEXT_GAP_MM,
+      ),
       lines: normalizeLines(args.lines),
       updatedAt: Date.now(),
     };

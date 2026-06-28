@@ -33,11 +33,8 @@ export const badgeLineFontWeight = v.union(
   v.literal(600),
   v.literal(700),
 );
-export const badgeAccentMode = v.union(
-  v.literal("organization"),
-  v.literal("custom"),
-  v.literal("none"),
-);
+export const badgeAccentColorSource = v.union(v.literal("organization"), v.literal("custom"));
+export const sheetOrientation = v.union(v.literal("portrait"), v.literal("landscape"));
 
 export default defineSchema({
   users: defineTable({
@@ -170,23 +167,30 @@ export default defineSchema({
     // Sheet the badges are tiled onto. A4 is the default (NZ market); A3 is
     // reserved for the future placards feature.
     paperSize: v.union(v.literal("a4"), v.literal("a3")),
+    sheetOrientation,
+    sheetMarginMm: v.number(),
+    sheetBadgeGapXMm: v.number(),
+    sheetBadgeGapYMm: v.number(),
     badgeWidthMm: v.number(),
     badgeHeightMm: v.number(),
     orgLogoHeightMm: v.number(),
     sponsorLogoHeightMm: v.number(),
     showLogo: v.boolean(),
+    showSponsorLogos: v.boolean(),
     cutGuides: v.boolean(),
     cutGuideColor: v.string(),
     cutGuideStrokeWidthMm: v.number(),
     cutGuideRadiusMm: v.number(),
-    accentMode: badgeAccentMode,
+    accentEnabled: v.boolean(),
+    accentColorSource: badgeAccentColorSource,
     accentColorOverride: v.optional(v.string()),
     fontFamily: v.string(),
     contentPaddingMm: v.number(),
     accentHeightMm: v.number(),
     lineGapMm: v.number(),
     sponsorLogoGapMm: v.number(),
-    obstacleGapMm: v.number(),
+    orgLogoTextGapMm: v.number(),
+    sponsorLogoTextGapMm: v.number(),
     lines: v.array(
       v.object({
         id: v.string(),

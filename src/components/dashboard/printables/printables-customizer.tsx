@@ -1,4 +1,5 @@
 import { useEffect, useMemo, useState } from "react";
+import { Link } from "@tanstack/react-router";
 import { useStore } from "@tanstack/react-form";
 import { HugeiconsIcon } from "@hugeicons/react";
 import {
@@ -14,7 +15,7 @@ import {
   TextBoldIcon,
 } from "@hugeicons/core-free-icons";
 import type { Id } from "@/convex/_generated/dataModel";
-import { Button } from "@/components/ui/button";
+import { Button, buttonVariants } from "@/components/ui/button";
 import { Card, CardAction, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Empty, EmptyDescription, EmptyHeader, EmptyTitle } from "@/components/ui/empty";
 import { Input } from "@/components/ui/input";
@@ -27,6 +28,7 @@ import {
 import { Label } from "@/components/ui/label";
 import { NativeSelect, NativeSelectOption } from "@/components/ui/native-select";
 import { Select, SelectContent, SelectItem, SelectTrigger } from "@/components/ui/select";
+import { Switch } from "@/components/ui/switch";
 import { Row, Stack } from "@/components/layout";
 import { Text } from "@/components/text";
 import { cn } from "@/lib/utils";
@@ -53,8 +55,12 @@ import {
   MAX_LINE_GAP_MM,
   MIN_SPONSOR_LOGO_GAP_MM,
   MAX_SPONSOR_LOGO_GAP_MM,
-  MIN_OBSTACLE_GAP_MM,
-  MAX_OBSTACLE_GAP_MM,
+  MIN_LOGO_TEXT_GAP_MM,
+  MAX_LOGO_TEXT_GAP_MM,
+  MIN_SHEET_MARGIN_MM,
+  MAX_SHEET_MARGIN_MM,
+  MIN_SHEET_BADGE_GAP_MM,
+  MAX_SHEET_BADGE_GAP_MM,
   MIN_CUT_GUIDE_STROKE_WIDTH_MM,
   MAX_CUT_GUIDE_STROKE_WIDTH_MM,
   MIN_CUT_GUIDE_RADIUS_MM,
@@ -186,6 +192,7 @@ export const PrintablesCustomizer = withForm({
     sponsorLogos: [] as SponsorLogo[],
     templateSaved: false,
     orgAccentColor: "",
+    orgSlug: "",
   },
   render: function PrintablesCustomizerForm({
     form,
@@ -194,6 +201,7 @@ export const PrintablesCustomizer = withForm({
     sponsorLogos,
     templateSaved,
     orgAccentColor,
+    orgSlug,
   }) {
     const config = useStore(form.store, (state) => state.values);
     const [accentDraft, setAccentDraft] = useState(config.accentColorOverride ?? orgAccentColor);
@@ -206,8 +214,16 @@ export const PrintablesCustomizer = withForm({
     }, [config.fontFamily]);
 
     const isLandscape = config.badgeWidthMm >= config.badgeHeightMm;
-    const maxWidth = maxBadgeWidthMm(config.paperSize);
-    const maxHeight = maxBadgeHeightMm(config.paperSize);
+    const maxWidth = maxBadgeWidthMm(
+      config.paperSize,
+      config.sheetOrientation,
+      config.sheetMarginMm,
+    );
+    const maxHeight = maxBadgeHeightMm(
+      config.paperSize,
+      config.sheetOrientation,
+      config.sheetMarginMm,
+    );
     const colorPickerValue = fullHexColorPattern.test(config.accentColorOverride ?? "")
       ? config.accentColorOverride!
       : fullHexColorPattern.test(orgAccentColor)
@@ -277,12 +293,12 @@ export const PrintablesCustomizer = withForm({
           <Stack gap={6}>
             <Card>
               <CardHeader>
-                <CardTitle>Size & paper</CardTitle>
+                <CardTitle>Sheet</CardTitle>
               </CardHeader>
               <CardContent>
                 <Stack gap={4}>
                   <Stack gap={2}>
-                    <Label htmlFor="paper-size">Paper size</Label>
+                    <Label htmlFor="paper-size">Size</Label>
                     <NativeSelect
                       id="paper-size"
                       className="w-full"
@@ -296,6 +312,108 @@ export const PrintablesCustomizer = withForm({
                     </NativeSelect>
                   </Stack>
 
+                  <Stack gap={2}>
+                    <Label htmlFor="sheet-orientation">Orientation</Label>
+                    <NativeSelect
+                      id="sheet-orientation"
+                      className="w-full"
+                      value={config.sheetOrientation}
+                      onChange={(e) =>
+                        form.setFieldValue(
+                          "sheetOrientation",
+                          e.target.value as BadgeConfig["sheetOrientation"],
+                        )
+                      }
+                    >
+                      <NativeSelectOption value="portrait">Portrait</NativeSelectOption>
+                      <NativeSelectOption value="landscape">Landscape</NativeSelectOption>
+                    </NativeSelect>
+                  </Stack>
+
+                  <Stack gap={2}>
+                    <Label htmlFor="sheet-margin">Margin</Label>
+                    <MmInput
+                      id="sheet-margin"
+                      min={MIN_SHEET_MARGIN_MM}
+                      max={MAX_SHEET_MARGIN_MM}
+                      step={0.5}
+                      value={config.sheetMarginMm}
+                      invalid={layoutValueOutOfRange(
+                        config.sheetMarginMm,
+                        MIN_SHEET_MARGIN_MM,
+                        MAX_SHEET_MARGIN_MM,
+                      )}
+                      onChange={(value) => form.setFieldValue("sheetMarginMm", value)}
+                    />
+                  </Stack>
+
+                  <Row gap={2}>
+                    <Stack gap={1} className="flex-1">
+                      <Label htmlFor="sheet-badge-gap-x" className="text-xs text-muted-foreground">
+                        Horizontal gap
+                      </Label>
+                      <MmInput
+                        id="sheet-badge-gap-x"
+                        min={MIN_SHEET_BADGE_GAP_MM}
+                        max={MAX_SHEET_BADGE_GAP_MM}
+                        step={0.5}
+                        value={config.sheetBadgeGapXMm}
+                        invalid={layoutValueOutOfRange(
+                          config.sheetBadgeGapXMm,
+                          MIN_SHEET_BADGE_GAP_MM,
+                          MAX_SHEET_BADGE_GAP_MM,
+                        )}
+                        onChange={(value) => form.setFieldValue("sheetBadgeGapXMm", value)}
+                      />
+                    </Stack>
+                    <Stack gap={1} className="flex-1">
+                      <Label htmlFor="sheet-badge-gap-y" className="text-xs text-muted-foreground">
+                        Vertical gap
+                      </Label>
+                      <MmInput
+                        id="sheet-badge-gap-y"
+                        min={MIN_SHEET_BADGE_GAP_MM}
+                        max={MAX_SHEET_BADGE_GAP_MM}
+                        step={0.5}
+                        value={config.sheetBadgeGapYMm}
+                        invalid={layoutValueOutOfRange(
+                          config.sheetBadgeGapYMm,
+                          MIN_SHEET_BADGE_GAP_MM,
+                          MAX_SHEET_BADGE_GAP_MM,
+                        )}
+                        onChange={(value) => form.setFieldValue("sheetBadgeGapYMm", value)}
+                      />
+                    </Stack>
+                  </Row>
+                  {(layoutValueOutOfRange(
+                    config.sheetMarginMm,
+                    MIN_SHEET_MARGIN_MM,
+                    MAX_SHEET_MARGIN_MM,
+                  ) ||
+                    layoutValueOutOfRange(
+                      config.sheetBadgeGapXMm,
+                      MIN_SHEET_BADGE_GAP_MM,
+                      MAX_SHEET_BADGE_GAP_MM,
+                    ) ||
+                    layoutValueOutOfRange(
+                      config.sheetBadgeGapYMm,
+                      MIN_SHEET_BADGE_GAP_MM,
+                      MAX_SHEET_BADGE_GAP_MM,
+                    )) && (
+                    <Text variant="muted" className="text-xs text-destructive">
+                      Sheet spacing values are outside their allowed ranges.
+                    </Text>
+                  )}
+                </Stack>
+              </CardContent>
+            </Card>
+
+            <Card>
+              <CardHeader>
+                <CardTitle>Badge</CardTitle>
+              </CardHeader>
+              <CardContent>
+                <Stack gap={4}>
                   <Stack gap={2}>
                     <Row gap={2} className="items-end">
                       <Stack gap={1} className="flex-1">
@@ -348,71 +466,186 @@ export const PrintablesCustomizer = withForm({
                       </Text>
                     )}
                   </Stack>
+
+                  <Stack gap={2}>
+                    <Label htmlFor="badge-padding">Padding</Label>
+                    <MmInput
+                      id="badge-padding"
+                      min={MIN_CONTENT_PADDING_MM}
+                      max={MAX_CONTENT_PADDING_MM}
+                      step={0.5}
+                      value={config.contentPaddingMm}
+                      invalid={layoutValueOutOfRange(
+                        config.contentPaddingMm,
+                        MIN_CONTENT_PADDING_MM,
+                        MAX_CONTENT_PADDING_MM,
+                      )}
+                      onChange={(value) => form.setFieldValue("contentPaddingMm", value)}
+                    />
+                  </Stack>
+                  {layoutValueOutOfRange(
+                    config.contentPaddingMm,
+                    MIN_CONTENT_PADDING_MM,
+                    MAX_CONTENT_PADDING_MM,
+                  ) ? (
+                    <Text variant="muted" className="text-xs text-destructive">
+                      Padding is outside its allowed range.
+                    </Text>
+                  ) : null}
                 </Stack>
               </CardContent>
             </Card>
 
             <Card>
               <CardHeader>
-                <CardTitle>Display</CardTitle>
+                <CardTitle>Typography</CardTitle>
               </CardHeader>
               <CardContent>
                 <Stack gap={4}>
-                  <form.AppField name="showLogo">
-                    {(field) => <field.SwitchField id="show-logo" label="Logo" inline />}
-                  </form.AppField>
                   <Stack gap={2}>
-                    <Label>Logo sizes</Label>
-                    <Row gap={2}>
-                      <Stack gap={1} className="flex-1">
-                        <Label htmlFor="org-logo-height" className="text-xs text-muted-foreground">
-                          Organisation height
-                        </Label>
-                        <MmInput
-                          id="org-logo-height"
-                          min={LOGO_SIZE_MIN_MM}
-                          max={ORG_LOGO_SIZE_MAX_MM}
-                          value={config.orgLogoHeightMm}
-                          disabled={!config.showLogo}
-                          invalid={logoOutOfRange(config.orgLogoHeightMm, ORG_LOGO_SIZE_MAX_MM)}
-                          onChange={(value) => form.setFieldValue("orgLogoHeightMm", value)}
-                        />
-                      </Stack>
-                      <Stack gap={1} className="flex-1">
-                        <Label
-                          htmlFor="sponsor-logo-height"
-                          className="text-xs text-muted-foreground"
-                        >
-                          Sponsor height
-                        </Label>
-                        <MmInput
-                          id="sponsor-logo-height"
-                          min={LOGO_SIZE_MIN_MM}
-                          max={SPONSOR_LOGO_SIZE_MAX_MM}
-                          value={config.sponsorLogoHeightMm}
-                          invalid={logoOutOfRange(
-                            config.sponsorLogoHeightMm,
-                            SPONSOR_LOGO_SIZE_MAX_MM,
-                          )}
-                          onChange={(value) => form.setFieldValue("sponsorLogoHeightMm", value)}
-                        />
-                      </Stack>
-                    </Row>
-                    {(logoOutOfRange(config.orgLogoHeightMm, ORG_LOGO_SIZE_MAX_MM) ||
-                      logoOutOfRange(config.sponsorLogoHeightMm, SPONSOR_LOGO_SIZE_MAX_MM)) && (
-                      <Text variant="muted" className="text-xs text-destructive">
-                        Organisation logo must be {LOGO_SIZE_MIN_MM}–{ORG_LOGO_SIZE_MAX_MM} mm and
-                        sponsor logos {LOGO_SIZE_MIN_MM}–{SPONSOR_LOGO_SIZE_MAX_MM} mm.
-                      </Text>
-                    )}
+                    <Label htmlFor="badge-font">Font</Label>
+                    <NativeSelect
+                      id="badge-font"
+                      className="w-full"
+                      value={config.fontFamily}
+                      onChange={(e) => form.setFieldValue("fontFamily", e.target.value)}
+                    >
+                      {fontOptions.map((font) => (
+                        <NativeSelectOption key={font} value={font}>
+                          {font}
+                        </NativeSelectOption>
+                      ))}
+                    </NativeSelect>
                   </Stack>
-                  <form.AppField name="cutGuides">
-                    {(field) => <field.SwitchField id="cut-guides" label="Cut guides" inline />}
+                </Stack>
+              </CardContent>
+            </Card>
+
+            <Card>
+              <CardHeader>
+                <CardTitle>Accent colour</CardTitle>
+                <CardAction>
+                  <form.AppField name="accentEnabled">
+                    {(field) => (
+                      <Switch
+                        id="accent-enabled"
+                        aria-label="Accent colour"
+                        checked={Boolean(field.state.value)}
+                        onBlur={field.handleBlur}
+                        onCheckedChange={(checked) => field.handleChange(Boolean(checked))}
+                      />
+                    )}
                   </form.AppField>
-                  {config.cutGuides ? (
-                    <Stack gap={3}>
+                </CardAction>
+              </CardHeader>
+              {config.accentEnabled ? (
+                <CardContent>
+                  <Stack gap={4}>
+                    <Stack gap={2}>
+                      <Label htmlFor="accent-colour-source">Accent colour</Label>
+                      <NativeSelect
+                        id="accent-colour-source"
+                        className="w-full"
+                        value={config.accentColorSource}
+                        onChange={(e) =>
+                          form.setFieldValue(
+                            "accentColorSource",
+                            e.target.value as BadgeConfig["accentColorSource"],
+                          )
+                        }
+                      >
+                        <NativeSelectOption value="organization">
+                          Organisation colour
+                        </NativeSelectOption>
+                        <NativeSelectOption value="custom">Custom colour</NativeSelectOption>
+                      </NativeSelect>
+                    </Stack>
+                    {config.accentColorSource === "custom" ? (
+                      <Stack gap={2}>
+                        <Label htmlFor="accent-colour">Colour</Label>
+                        <Row gap={2}>
+                          <input
+                            id="accent-colour"
+                            type="color"
+                            aria-label="Custom accent colour"
+                            value={colorPickerValue}
+                            onChange={(e) => {
+                              setAccentDraft(e.target.value);
+                              form.setFieldValue("accentColorOverride", e.target.value);
+                            }}
+                            className="size-8 cursor-pointer overflow-hidden rounded-md border bg-transparent p-0 [&::-moz-color-swatch]:border-none [&::-webkit-color-swatch-wrapper]:p-0 [&::-webkit-color-swatch]:border-none"
+                          />
+                          <Input
+                            value={accentDraft}
+                            onChange={(e) => {
+                              const next = e.target.value;
+                              setAccentDraft(next);
+                              if (fullHexColorPattern.test(next)) {
+                                form.setFieldValue("accentColorOverride", next);
+                              }
+                            }}
+                            aria-label="Custom accent colour hex code"
+                            className="w-32"
+                          />
+                        </Row>
+                      </Stack>
+                    ) : null}
+
+                    <Stack gap={2}>
+                      <Label htmlFor="accent-height">Accent height</Label>
+                      <MmInput
+                        id="accent-height"
+                        min={MIN_ACCENT_HEIGHT_MM}
+                        max={MAX_ACCENT_HEIGHT_MM}
+                        step={0.5}
+                        value={config.accentHeightMm}
+                        invalid={layoutValueOutOfRange(
+                          config.accentHeightMm,
+                          MIN_ACCENT_HEIGHT_MM,
+                          MAX_ACCENT_HEIGHT_MM,
+                        )}
+                        onChange={(value) => form.setFieldValue("accentHeightMm", value)}
+                      />
+                    </Stack>
+                    {layoutValueOutOfRange(
+                      config.accentHeightMm,
+                      MIN_ACCENT_HEIGHT_MM,
+                      MAX_ACCENT_HEIGHT_MM,
+                    ) ? (
+                      <Text variant="muted" className="text-xs text-destructive">
+                        Accent height is outside its allowed range.
+                      </Text>
+                    ) : null}
+                  </Stack>
+                </CardContent>
+              ) : null}
+            </Card>
+
+            <Card>
+              <CardHeader>
+                <CardTitle>Cut guides</CardTitle>
+                <CardAction>
+                  <form.AppField name="cutGuides">
+                    {(field) => (
+                      <Switch
+                        id="cut-guides"
+                        aria-label="Cut guides"
+                        checked={Boolean(field.state.value)}
+                        onBlur={field.handleBlur}
+                        onCheckedChange={(checked) => field.handleChange(Boolean(checked))}
+                      />
+                    )}
+                  </form.AppField>
+                </CardAction>
+              </CardHeader>
+              {config.cutGuides ? (
+                <CardContent>
+                  <Stack gap={3}>
+                    <Stack gap={2}>
+                      <Label htmlFor="cut-guide-colour">Colour</Label>
                       <Row gap={2}>
                         <input
+                          id="cut-guide-colour"
                           type="color"
                           aria-label="Cut guide colour"
                           value={cutGuideColorPickerValue}
@@ -435,261 +668,246 @@ export const PrintablesCustomizer = withForm({
                           className="w-32"
                         />
                       </Row>
-                      <Row gap={2}>
-                        <Stack gap={1} className="flex-1">
-                          <Label
-                            htmlFor="cut-guide-stroke-width"
-                            className="text-xs text-muted-foreground"
-                          >
-                            Line thickness
-                          </Label>
-                          <MmInput
-                            id="cut-guide-stroke-width"
-                            min={MIN_CUT_GUIDE_STROKE_WIDTH_MM}
-                            max={MAX_CUT_GUIDE_STROKE_WIDTH_MM}
-                            step={0.1}
-                            value={config.cutGuideStrokeWidthMm}
-                            invalid={layoutValueOutOfRange(
-                              config.cutGuideStrokeWidthMm,
-                              MIN_CUT_GUIDE_STROKE_WIDTH_MM,
-                              MAX_CUT_GUIDE_STROKE_WIDTH_MM,
-                            )}
-                            onChange={(value) => form.setFieldValue("cutGuideStrokeWidthMm", value)}
-                          />
-                        </Stack>
-                        <Stack gap={1} className="flex-1">
-                          <Label
-                            htmlFor="cut-guide-radius"
-                            className="text-xs text-muted-foreground"
-                          >
-                            Corner radius
-                          </Label>
-                          <MmInput
-                            id="cut-guide-radius"
-                            min={MIN_CUT_GUIDE_RADIUS_MM}
-                            max={cutGuideRadiusMax}
-                            step={0.5}
-                            value={config.cutGuideRadiusMm}
-                            invalid={layoutValueOutOfRange(
-                              config.cutGuideRadiusMm,
-                              MIN_CUT_GUIDE_RADIUS_MM,
-                              cutGuideRadiusMax,
-                            )}
-                            onChange={(value) => form.setFieldValue("cutGuideRadiusMm", value)}
-                          />
-                        </Stack>
-                      </Row>
-                      {(layoutValueOutOfRange(
-                        config.cutGuideStrokeWidthMm,
-                        MIN_CUT_GUIDE_STROKE_WIDTH_MM,
-                        MAX_CUT_GUIDE_STROKE_WIDTH_MM,
-                      ) ||
-                        layoutValueOutOfRange(
-                          config.cutGuideRadiusMm,
-                          MIN_CUT_GUIDE_RADIUS_MM,
-                          cutGuideRadiusMax,
-                        )) && (
-                        <Text variant="muted" className="text-xs text-destructive">
-                          Cut guide values are outside their allowed ranges.
-                        </Text>
-                      )}
                     </Stack>
-                  ) : null}
-                  <Stack gap={2}>
-                    <Label htmlFor="accent-mode">Accent colour</Label>
-                    <NativeSelect
-                      id="accent-mode"
-                      className="w-full"
-                      value={config.accentMode}
-                      onChange={(e) =>
-                        form.setFieldValue(
-                          "accentMode",
-                          e.target.value as BadgeConfig["accentMode"],
-                        )
-                      }
-                    >
-                      <NativeSelectOption value="organization">
-                        Organisation colour
-                      </NativeSelectOption>
-                      <NativeSelectOption value="custom">Custom colour</NativeSelectOption>
-                      <NativeSelectOption value="none">None</NativeSelectOption>
-                    </NativeSelect>
-                  </Stack>
-                  {config.accentMode === "custom" ? (
                     <Row gap={2}>
-                      <input
-                        type="color"
-                        aria-label="Custom accent colour"
-                        value={colorPickerValue}
-                        onChange={(e) => {
-                          setAccentDraft(e.target.value);
-                          form.setFieldValue("accentColorOverride", e.target.value);
-                        }}
-                        className="size-8 cursor-pointer overflow-hidden rounded-md border bg-transparent p-0 [&::-moz-color-swatch]:border-none [&::-webkit-color-swatch-wrapper]:p-0 [&::-webkit-color-swatch]:border-none"
-                      />
-                      <Input
-                        value={accentDraft}
-                        onChange={(e) => {
-                          const next = e.target.value;
-                          setAccentDraft(next);
-                          if (fullHexColorPattern.test(next)) {
-                            form.setFieldValue("accentColorOverride", next);
-                          }
-                        }}
-                        aria-label="Custom accent colour hex code"
-                        className="w-32"
-                      />
+                      <Stack gap={1} className="flex-1">
+                        <Label
+                          htmlFor="cut-guide-stroke-width"
+                          className="text-xs text-muted-foreground"
+                        >
+                          Line thickness
+                        </Label>
+                        <MmInput
+                          id="cut-guide-stroke-width"
+                          min={MIN_CUT_GUIDE_STROKE_WIDTH_MM}
+                          max={MAX_CUT_GUIDE_STROKE_WIDTH_MM}
+                          step={0.1}
+                          value={config.cutGuideStrokeWidthMm}
+                          invalid={layoutValueOutOfRange(
+                            config.cutGuideStrokeWidthMm,
+                            MIN_CUT_GUIDE_STROKE_WIDTH_MM,
+                            MAX_CUT_GUIDE_STROKE_WIDTH_MM,
+                          )}
+                          onChange={(value) => form.setFieldValue("cutGuideStrokeWidthMm", value)}
+                        />
+                      </Stack>
+                      <Stack gap={1} className="flex-1">
+                        <Label htmlFor="cut-guide-radius" className="text-xs text-muted-foreground">
+                          Corner radius
+                        </Label>
+                        <MmInput
+                          id="cut-guide-radius"
+                          min={MIN_CUT_GUIDE_RADIUS_MM}
+                          max={cutGuideRadiusMax}
+                          step={0.5}
+                          value={config.cutGuideRadiusMm}
+                          invalid={layoutValueOutOfRange(
+                            config.cutGuideRadiusMm,
+                            MIN_CUT_GUIDE_RADIUS_MM,
+                            cutGuideRadiusMax,
+                          )}
+                          onChange={(value) => form.setFieldValue("cutGuideRadiusMm", value)}
+                        />
+                      </Stack>
                     </Row>
-                  ) : null}
-
-                  <Stack gap={2}>
-                    <Label htmlFor="badge-font">Font</Label>
-                    <NativeSelect
-                      id="badge-font"
-                      className="w-full"
-                      value={config.fontFamily}
-                      onChange={(e) => form.setFieldValue("fontFamily", e.target.value)}
-                    >
-                      {fontOptions.map((font) => (
-                        <NativeSelectOption key={font} value={font}>
-                          {font}
-                        </NativeSelectOption>
-                      ))}
-                    </NativeSelect>
+                    {(layoutValueOutOfRange(
+                      config.cutGuideStrokeWidthMm,
+                      MIN_CUT_GUIDE_STROKE_WIDTH_MM,
+                      MAX_CUT_GUIDE_STROKE_WIDTH_MM,
+                    ) ||
+                      layoutValueOutOfRange(
+                        config.cutGuideRadiusMm,
+                        MIN_CUT_GUIDE_RADIUS_MM,
+                        cutGuideRadiusMax,
+                      )) && (
+                      <Text variant="muted" className="text-xs text-destructive">
+                        Cut guide values are outside their allowed ranges.
+                      </Text>
+                    )}
                   </Stack>
-                </Stack>
-              </CardContent>
+                </CardContent>
+              ) : null}
             </Card>
 
             <Card>
               <CardHeader>
-                <CardTitle>Layout</CardTitle>
+                <CardTitle>Organisation logo</CardTitle>
+                <CardAction>
+                  <form.AppField name="showLogo">
+                    {(field) => (
+                      <Switch
+                        id="show-logo"
+                        aria-label="Organisation logo"
+                        checked={Boolean(field.state.value)}
+                        onBlur={field.handleBlur}
+                        onCheckedChange={(checked) => field.handleChange(Boolean(checked))}
+                      />
+                    )}
+                  </form.AppField>
+                </CardAction>
               </CardHeader>
-              <CardContent>
-                <Stack gap={4}>
-                  <Stack gap={2}>
-                    <Label htmlFor="content-padding">Content padding</Label>
-                    <MmInput
-                      id="content-padding"
-                      min={MIN_CONTENT_PADDING_MM}
-                      max={MAX_CONTENT_PADDING_MM}
-                      step={0.5}
-                      value={config.contentPaddingMm}
-                      invalid={layoutValueOutOfRange(
-                        config.contentPaddingMm,
-                        MIN_CONTENT_PADDING_MM,
-                        MAX_CONTENT_PADDING_MM,
-                      )}
-                      onChange={(value) => form.setFieldValue("contentPaddingMm", value)}
-                    />
-                    <Text variant="muted" className="text-xs">
-                      Margin between the badge edge and its content.
-                    </Text>
-                  </Stack>
-
-                  <Stack gap={2}>
-                    <Label htmlFor="accent-height">Accent height</Label>
-                    <MmInput
-                      id="accent-height"
-                      min={MIN_ACCENT_HEIGHT_MM}
-                      max={MAX_ACCENT_HEIGHT_MM}
-                      step={0.5}
-                      value={config.accentHeightMm}
-                      invalid={layoutValueOutOfRange(
-                        config.accentHeightMm,
-                        MIN_ACCENT_HEIGHT_MM,
-                        MAX_ACCENT_HEIGHT_MM,
-                      )}
-                      onChange={(value) => form.setFieldValue("accentHeightMm", value)}
-                    />
-                  </Stack>
-
-                  <Row gap={2} className="items-end">
-                    <Stack gap={1} className="flex-1">
-                      <Label htmlFor="line-gap" className="text-xs text-muted-foreground">
-                        Line gap
-                      </Label>
+              {config.showLogo ? (
+                <CardContent>
+                  <Stack gap={4}>
+                    <Link
+                      to="/dashboard/$org/settings"
+                      params={{ org: orgSlug }}
+                      className={buttonVariants({ variant: "outline" })}
+                    >
+                      Change organisation logo
+                    </Link>
+                    <Stack gap={2}>
+                      <Label htmlFor="org-logo-height">Height</Label>
                       <MmInput
-                        id="line-gap"
-                        min={MIN_LINE_GAP_MM}
-                        max={MAX_LINE_GAP_MM}
-                        step={0.1}
-                        value={config.lineGapMm}
-                        invalid={layoutValueOutOfRange(
-                          config.lineGapMm,
-                          MIN_LINE_GAP_MM,
-                          MAX_LINE_GAP_MM,
-                        )}
-                        onChange={(value) => form.setFieldValue("lineGapMm", value)}
+                        id="org-logo-height"
+                        min={LOGO_SIZE_MIN_MM}
+                        max={ORG_LOGO_SIZE_MAX_MM}
+                        value={config.orgLogoHeightMm}
+                        invalid={logoOutOfRange(config.orgLogoHeightMm, ORG_LOGO_SIZE_MAX_MM)}
+                        onChange={(value) => form.setFieldValue("orgLogoHeightMm", value)}
                       />
                     </Stack>
-                    <Stack gap={1} className="flex-1">
-                      <Label htmlFor="sponsor-gap" className="text-xs text-muted-foreground">
-                        Sponsor logo gap
-                      </Label>
+                    <Stack gap={2}>
+                      <Label htmlFor="org-logo-text-gap">Text gap</Label>
                       <MmInput
-                        id="sponsor-gap"
-                        min={MIN_SPONSOR_LOGO_GAP_MM}
-                        max={MAX_SPONSOR_LOGO_GAP_MM}
+                        id="org-logo-text-gap"
+                        min={MIN_LOGO_TEXT_GAP_MM}
+                        max={MAX_LOGO_TEXT_GAP_MM}
                         step={0.1}
-                        value={config.sponsorLogoGapMm}
+                        value={config.orgLogoTextGapMm}
                         invalid={layoutValueOutOfRange(
+                          config.orgLogoTextGapMm,
+                          MIN_LOGO_TEXT_GAP_MM,
+                          MAX_LOGO_TEXT_GAP_MM,
+                        )}
+                        onChange={(value) => form.setFieldValue("orgLogoTextGapMm", value)}
+                      />
+                    </Stack>
+                    {logoOutOfRange(config.orgLogoHeightMm, ORG_LOGO_SIZE_MAX_MM) ? (
+                      <Text variant="muted" className="text-xs text-destructive">
+                        Organisation logo must be {LOGO_SIZE_MIN_MM}–{ORG_LOGO_SIZE_MAX_MM} mm.
+                      </Text>
+                    ) : null}
+                    {layoutValueOutOfRange(
+                      config.orgLogoTextGapMm,
+                      MIN_LOGO_TEXT_GAP_MM,
+                      MAX_LOGO_TEXT_GAP_MM,
+                    ) ? (
+                      <Text variant="muted" className="text-xs text-destructive">
+                        Organisation logo text gap is outside its allowed range.
+                      </Text>
+                    ) : null}
+                  </Stack>
+                </CardContent>
+              ) : null}
+            </Card>
+
+            <Card>
+              <CardHeader>
+                <CardTitle id="sponsor-logos-heading">Sponsor logos</CardTitle>
+                <CardAction>
+                  <form.AppField name="showSponsorLogos">
+                    {(field) => (
+                      <Switch
+                        id="show-sponsor-logos"
+                        aria-label="Sponsor logos"
+                        checked={Boolean(field.state.value)}
+                        onBlur={field.handleBlur}
+                        onCheckedChange={(checked) => field.handleChange(Boolean(checked))}
+                      />
+                    )}
+                  </form.AppField>
+                </CardAction>
+              </CardHeader>
+              {config.showSponsorLogos ? (
+                <CardContent>
+                  <Stack gap={4}>
+                    <Stack gap={2}>
+                      <Row gap={2}>
+                        <Stack gap={1} className="flex-1">
+                          <Label
+                            htmlFor="sponsor-logo-height"
+                            className="text-xs text-muted-foreground"
+                          >
+                            Height
+                          </Label>
+                          <MmInput
+                            id="sponsor-logo-height"
+                            min={LOGO_SIZE_MIN_MM}
+                            max={SPONSOR_LOGO_SIZE_MAX_MM}
+                            value={config.sponsorLogoHeightMm}
+                            invalid={logoOutOfRange(
+                              config.sponsorLogoHeightMm,
+                              SPONSOR_LOGO_SIZE_MAX_MM,
+                            )}
+                            onChange={(value) => form.setFieldValue("sponsorLogoHeightMm", value)}
+                          />
+                        </Stack>
+                        <Stack gap={1} className="flex-1">
+                          <Label htmlFor="sponsor-gap" className="text-xs text-muted-foreground">
+                            Gap
+                          </Label>
+                          <MmInput
+                            id="sponsor-gap"
+                            min={MIN_SPONSOR_LOGO_GAP_MM}
+                            max={MAX_SPONSOR_LOGO_GAP_MM}
+                            step={0.1}
+                            value={config.sponsorLogoGapMm}
+                            invalid={layoutValueOutOfRange(
+                              config.sponsorLogoGapMm,
+                              MIN_SPONSOR_LOGO_GAP_MM,
+                              MAX_SPONSOR_LOGO_GAP_MM,
+                            )}
+                            onChange={(value) => form.setFieldValue("sponsorLogoGapMm", value)}
+                          />
+                        </Stack>
+                      </Row>
+                      <Stack gap={1}>
+                        <Label
+                          htmlFor="sponsor-logo-text-gap"
+                          className="text-xs text-muted-foreground"
+                        >
+                          Text gap
+                        </Label>
+                        <MmInput
+                          id="sponsor-logo-text-gap"
+                          min={MIN_LOGO_TEXT_GAP_MM}
+                          max={MAX_LOGO_TEXT_GAP_MM}
+                          step={0.1}
+                          value={config.sponsorLogoTextGapMm}
+                          invalid={layoutValueOutOfRange(
+                            config.sponsorLogoTextGapMm,
+                            MIN_LOGO_TEXT_GAP_MM,
+                            MAX_LOGO_TEXT_GAP_MM,
+                          )}
+                          onChange={(value) => form.setFieldValue("sponsorLogoTextGapMm", value)}
+                        />
+                      </Stack>
+                      {(logoOutOfRange(config.sponsorLogoHeightMm, SPONSOR_LOGO_SIZE_MAX_MM) ||
+                        layoutValueOutOfRange(
                           config.sponsorLogoGapMm,
                           MIN_SPONSOR_LOGO_GAP_MM,
                           MAX_SPONSOR_LOGO_GAP_MM,
-                        )}
-                        onChange={(value) => form.setFieldValue("sponsorLogoGapMm", value)}
-                      />
-                    </Stack>
-                  </Row>
-
-                  <Stack gap={2}>
-                    <Label htmlFor="obstacle-gap">Text-to-logo gap</Label>
-                    <MmInput
-                      id="obstacle-gap"
-                      min={MIN_OBSTACLE_GAP_MM}
-                      max={MAX_OBSTACLE_GAP_MM}
-                      step={0.1}
-                      value={config.obstacleGapMm}
-                      invalid={layoutValueOutOfRange(
-                        config.obstacleGapMm,
-                        MIN_OBSTACLE_GAP_MM,
-                        MAX_OBSTACLE_GAP_MM,
+                        ) ||
+                        layoutValueOutOfRange(
+                          config.sponsorLogoTextGapMm,
+                          MIN_LOGO_TEXT_GAP_MM,
+                          MAX_LOGO_TEXT_GAP_MM,
+                        )) && (
+                        <Text variant="muted" className="text-xs text-destructive">
+                          Sponsor logo values are outside their allowed ranges.
+                        </Text>
                       )}
-                      onChange={(value) => form.setFieldValue("obstacleGapMm", value)}
+                    </Stack>
+                    <SponsorLogos
+                      eventId={eventId}
+                      logos={sponsorLogos}
+                      templateSaved={templateSaved}
+                      labelledBy="sponsor-logos-heading"
                     />
-                    <Text variant="muted" className="text-xs">
-                      Space between text blocks and the organisation or sponsor logos.
-                    </Text>
                   </Stack>
-
-                  {(layoutValueOutOfRange(
-                    config.contentPaddingMm,
-                    MIN_CONTENT_PADDING_MM,
-                    MAX_CONTENT_PADDING_MM,
-                  ) ||
-                    layoutValueOutOfRange(
-                      config.accentHeightMm,
-                      MIN_ACCENT_HEIGHT_MM,
-                      MAX_ACCENT_HEIGHT_MM,
-                    ) ||
-                    layoutValueOutOfRange(config.lineGapMm, MIN_LINE_GAP_MM, MAX_LINE_GAP_MM) ||
-                    layoutValueOutOfRange(
-                      config.sponsorLogoGapMm,
-                      MIN_SPONSOR_LOGO_GAP_MM,
-                      MAX_SPONSOR_LOGO_GAP_MM,
-                    ) ||
-                    layoutValueOutOfRange(
-                      config.obstacleGapMm,
-                      MIN_OBSTACLE_GAP_MM,
-                      MAX_OBSTACLE_GAP_MM,
-                    )) && (
-                    <Text variant="muted" className="text-xs text-destructive">
-                      Layout values are outside their allowed ranges.
-                    </Text>
-                  )}
-                </Stack>
-              </CardContent>
+                </CardContent>
+              ) : null}
             </Card>
 
             <Card>
@@ -709,6 +927,28 @@ export const PrintablesCustomizer = withForm({
               </CardHeader>
               <CardContent>
                 <Stack gap={4}>
+                  <Stack gap={2}>
+                    <Label htmlFor="line-gap">Line gap</Label>
+                    <MmInput
+                      id="line-gap"
+                      min={MIN_LINE_GAP_MM}
+                      max={MAX_LINE_GAP_MM}
+                      step={0.1}
+                      value={config.lineGapMm}
+                      invalid={layoutValueOutOfRange(
+                        config.lineGapMm,
+                        MIN_LINE_GAP_MM,
+                        MAX_LINE_GAP_MM,
+                      )}
+                      onChange={(value) => form.setFieldValue("lineGapMm", value)}
+                    />
+                  </Stack>
+                  {layoutValueOutOfRange(config.lineGapMm, MIN_LINE_GAP_MM, MAX_LINE_GAP_MM) ? (
+                    <Text variant="muted" className="text-xs text-destructive">
+                      Line gap is outside its allowed range.
+                    </Text>
+                  ) : null}
+
                   <Stack gap={2}>
                     {config.lines.map((line, index) => {
                       const activePosition = selectedLinePosition(line.position);
@@ -875,20 +1115,6 @@ export const PrintablesCustomizer = withForm({
                     </Empty>
                   ) : null}
                 </Stack>
-              </CardContent>
-            </Card>
-
-            <Card>
-              <CardHeader>
-                <CardTitle id="sponsor-logos-heading">Sponsor logos</CardTitle>
-              </CardHeader>
-              <CardContent>
-                <SponsorLogos
-                  eventId={eventId}
-                  logos={sponsorLogos}
-                  templateSaved={templateSaved}
-                  labelledBy="sponsor-logos-heading"
-                />
               </CardContent>
             </Card>
 

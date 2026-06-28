@@ -194,7 +194,7 @@ export function edgeLinePlacement({
   obstacle,
   lineStackWidth,
   lineStackHeight,
-  obstacleGapMm,
+  logoTextGapMm,
 }: {
   edge: "top" | "bottom";
   widthPt: number;
@@ -205,11 +205,11 @@ export function edgeLinePlacement({
   obstacle: Rect | null;
   lineStackWidth: number;
   lineStackHeight: number;
-  obstacleGapMm: number;
+  logoTextGapMm: number;
 }): EdgeLinePlacement {
   const innerWidth = Math.max(0, widthPt - padding * 2);
   const minRequiredWidth = Math.max(48, Math.min(lineStackWidth, innerWidth));
-  const obstacleGapPt = mmToPt(obstacleGapMm);
+  const obstacleGapPt = mmToPt(logoTextGapMm);
 
   if (!obstacle) {
     return {

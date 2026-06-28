@@ -1,4 +1,4 @@
-import { Card, CardContent, CardFooter, CardHeader } from "@/components/ui/card";
+import { Card, CardAction, CardContent, CardFooter, CardHeader } from "@/components/ui/card";
 import { Skeleton } from "@/components/ui/skeleton";
 import { LineSkeleton } from "@/components/line-skeleton";
 import { Stack } from "@/components/layout";
@@ -16,12 +16,12 @@ export function PrintablesSkeleton() {
         <Stack gap={6}>
           <Card>
             <CardHeader>
-              <CardTitleSkeleton className="w-24" />
+              <CardTitleSkeleton className="w-14" />
             </CardHeader>
             <CardContent>
               <Stack gap={4}>
                 {Array.from({ length: 4 }, (_, i) => (
-                  <Skeleton key={`size-control-${i}`} className="h-8 w-full rounded-lg" />
+                  <Skeleton key={`sheet-control-${i}`} className="h-8 w-full rounded-lg" />
                 ))}
               </Stack>
             </CardContent>
@@ -33,9 +33,85 @@ export function PrintablesSkeleton() {
             </CardHeader>
             <CardContent>
               <Stack gap={4}>
-                {Array.from({ length: 7 }, (_, i) => (
-                  <Skeleton key={`display-control-${i}`} className="h-8 w-full rounded-lg" />
+                {Array.from({ length: 4 }, (_, i) => (
+                  <Skeleton key={`badge-control-${i}`} className="h-8 w-full rounded-lg" />
                 ))}
+              </Stack>
+            </CardContent>
+          </Card>
+
+          <Card>
+            <CardHeader>
+              <CardTitleSkeleton className="w-24" />
+            </CardHeader>
+            <CardContent>
+              <Stack gap={4}>
+                <Skeleton className="h-8 w-full rounded-lg" />
+              </Stack>
+            </CardContent>
+          </Card>
+
+          <Card>
+            <CardHeader>
+              <CardTitleSkeleton className="w-28" />
+              <CardAction>
+                <Skeleton className="h-5 w-9 rounded-full" />
+              </CardAction>
+            </CardHeader>
+            <CardContent>
+              <Stack gap={4}>
+                {Array.from({ length: 2 }, (_, i) => (
+                  <Skeleton key={`accent-control-${i}`} className="h-8 w-full rounded-lg" />
+                ))}
+              </Stack>
+            </CardContent>
+          </Card>
+
+          <Card>
+            <CardHeader>
+              <CardTitleSkeleton className="w-24" />
+              <CardAction>
+                <Skeleton className="h-5 w-9 rounded-full" />
+              </CardAction>
+            </CardHeader>
+            <CardContent>
+              <Stack gap={4}>
+                {Array.from({ length: 3 }, (_, i) => (
+                  <Skeleton key={`cut-guide-control-${i}`} className="h-8 w-full rounded-lg" />
+                ))}
+              </Stack>
+            </CardContent>
+          </Card>
+
+          <Card>
+            <CardHeader>
+              <CardTitleSkeleton className="w-32" />
+              <CardAction>
+                <Skeleton className="h-5 w-9 rounded-full" />
+              </CardAction>
+            </CardHeader>
+            <CardContent>
+              <Stack gap={4}>
+                {Array.from({ length: 3 }, (_, i) => (
+                  <Skeleton key={`org-logo-control-${i}`} className="h-8 w-full rounded-lg" />
+                ))}
+              </Stack>
+            </CardContent>
+          </Card>
+
+          <Card>
+            <CardHeader>
+              <CardTitleSkeleton className="w-28" />
+              <CardAction>
+                <Skeleton className="h-5 w-9 rounded-full" />
+              </CardAction>
+            </CardHeader>
+            <CardContent>
+              <Stack gap={4}>
+                {Array.from({ length: 3 }, (_, i) => (
+                  <Skeleton key={`sponsor-logo-control-${i}`} className="h-8 w-full rounded-lg" />
+                ))}
+                <Skeleton className="h-24 w-full rounded-lg" />
               </Stack>
             </CardContent>
           </Card>
@@ -53,20 +129,6 @@ export function PrintablesSkeleton() {
                 {Array.from({ length: 2 }, (_, i) => (
                   <Skeleton key={`line-control-${i}`} className="h-24 w-full rounded-lg" />
                 ))}
-              </Stack>
-            </CardContent>
-          </Card>
-
-          <Card>
-            <CardHeader>
-              <CardTitleSkeleton className="w-24" />
-            </CardHeader>
-            <CardContent>
-              <Stack gap={4}>
-                {Array.from({ length: 2 }, (_, i) => (
-                  <Skeleton key={`control-${i}`} className="h-8 w-full rounded-lg" />
-                ))}
-                <Skeleton className="h-24 w-full rounded-lg" />
               </Stack>
             </CardContent>
           </Card>

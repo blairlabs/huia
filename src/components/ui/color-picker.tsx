@@ -2,15 +2,14 @@ import { useEffect, useId, useState } from "react";
 
 import { Row } from "@/components/layout";
 import { Input } from "@/components/ui/input";
+import { HEX_COLOR } from "@/lib/color";
 import { cn } from "@/lib/utils";
-
-export const FULL_HEX_COLOR_PATTERN = /^#[0-9a-fA-F]{6}$/;
 
 const swatchClassName =
   "size-8 shrink-0 cursor-pointer overflow-hidden rounded-md border bg-transparent p-0 disabled:cursor-not-allowed disabled:opacity-50 [&::-moz-color-swatch]:border-none [&::-webkit-color-swatch-wrapper]:p-0 [&::-webkit-color-swatch]:border-none";
 
 export function colorPickerSwatchValue(value: string, fallback: string): string {
-  return FULL_HEX_COLOR_PATTERN.test(value) ? value : fallback;
+  return HEX_COLOR.test(value) ? value : fallback;
 }
 
 export type ColorPickerProps = {
@@ -72,7 +71,7 @@ export function ColorPicker({
         onChange={(e) => {
           const next = e.target.value;
           setDraft(next);
-          if (FULL_HEX_COLOR_PATTERN.test(next)) {
+          if (HEX_COLOR.test(next)) {
             onChange(next);
           }
         }}

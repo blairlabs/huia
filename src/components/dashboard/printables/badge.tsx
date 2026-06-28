@@ -2,6 +2,7 @@ import { Image, Path, Svg, View } from "@react-pdf/renderer";
 import {
   alignmentToFlex,
   computeBadgeLayout,
+  DEFAULT_LINE_TEXT_COLOR,
 } from "@/components/dashboard/printables/badge-layout";
 import { LineRegionPdf } from "@/components/dashboard/printables/line-region-pdf";
 import { exteriorCutGuidePath } from "@/components/dashboard/printables/cut-guides";
@@ -51,7 +52,7 @@ export function Badge({
         width: widthPt + cutGuideBleedPt * 2,
         height: heightPt + cutGuideBleedPt * 2,
         position: "relative",
-        color: "#18181b",
+        color: DEFAULT_LINE_TEXT_COLOR,
       }}
     >
       <View

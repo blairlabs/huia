@@ -38,6 +38,7 @@ import { ColorPicker, colorPickerSwatchValue } from "@/components/ui/color-picke
 import { MmInput } from "./mm-input";
 import { DEFAULT_LINE_TEXT_COLOR } from "./badge-layout";
 import { BADGE_FONT_FAMILIES } from "./badge-font-assets";
+import { badgeConfigIssuesByPath } from "@/convex/lib/badge_config";
 import {
   BADGE_MIN_MM,
   DEFAULT_BADGE_CONFIG,
@@ -86,6 +87,15 @@ function selectedHorizontalAlignment(value: BadgeHorizontalAlignment) {
   );
 }
 
+function FieldError({ message }: { message: string | undefined }) {
+  if (!message) return null;
+  return (
+    <Text variant="muted" className="text-xs text-destructive">
+      {message}
+    </Text>
+  );
+}
+
 function lineId() {
   return crypto.randomUUID();
 }
@@ -130,6 +140,9 @@ export const PrintablesCustomizer = withForm({
     restoreValues,
   }) {
     const config = useStore(form.store, (state) => state.values);
+    const issues = useMemo(() => badgeConfigIssuesByPath(config), [config]);
+    const fieldIssue = (path: string) => issues.get(path);
+    const hasIssue = (path: string) => issues.has(path);
     const fontOptions = useMemo(() => [...BADGE_FONT_FAMILIES] as string[], []);
 
     const sensors = useSensors(
@@ -153,12 +166,6 @@ export const PrintablesCustomizer = withForm({
       Number.isFinite(config.badgeWidthMm) ? config.badgeWidthMm / 2 : MAX_CUT_GUIDE_RADIUS_MM,
       Number.isFinite(config.badgeHeightMm) ? config.badgeHeightMm / 2 : MAX_CUT_GUIDE_RADIUS_MM,
     );
-    const outOfRange = (mm: number, max: number) =>
-      !Number.isFinite(mm) || mm < BADGE_MIN_MM || mm > max;
-    const logoOutOfRange = (mm: number, max: number) =>
-      !Number.isFinite(mm) || mm < LOGO_SIZE_MIN_MM || mm > max;
-    const layoutValueOutOfRange = (mm: number, min: number, max: number) =>
-      !Number.isFinite(mm) || mm < min || mm > max;
 
     function setLines(lines: BadgeLine[]) {
       form.setFieldValue("lines", reorderLines(lines));
@@ -261,11 +268,7 @@ export const PrintablesCustomizer = withForm({
                       max={MAX_SHEET_MARGIN_MM}
                       step={0.5}
                       value={config.sheetMarginMm}
-                      invalid={layoutValueOutOfRange(
-                        config.sheetMarginMm,
-                        MIN_SHEET_MARGIN_MM,
-                        MAX_SHEET_MARGIN_MM,
-                      )}
+                      invalid={hasIssue("sheetMarginMm")}
                       onChange={(value) => form.setFieldValue("sheetMarginMm", value)}
                     />
                   </Stack>
@@ -279,11 +282,7 @@ export const PrintablesCustomizer = withForm({
                         max={MAX_SHEET_BADGE_GAP_MM}
                         step={0.5}
                         value={config.sheetBadgeGapXMm}
-                        invalid={layoutValueOutOfRange(
-                          config.sheetBadgeGapXMm,
-                          MIN_SHEET_BADGE_GAP_MM,
-                          MAX_SHEET_BADGE_GAP_MM,
-                        )}
+                        invalid={hasIssue("sheetBadgeGapXMm")}
                         onChange={(value) => form.setFieldValue("sheetBadgeGapXMm", value)}
                       />
                     </Stack>
@@ -295,34 +294,14 @@ export const PrintablesCustomizer = withForm({
                         max={MAX_SHEET_BADGE_GAP_MM}
                         step={0.5}
                         value={config.sheetBadgeGapYMm}
-                        invalid={layoutValueOutOfRange(
-                          config.sheetBadgeGapYMm,
-                          MIN_SHEET_BADGE_GAP_MM,
-                          MAX_SHEET_BADGE_GAP_MM,
-                        )}
+                        invalid={hasIssue("sheetBadgeGapYMm")}
                         onChange={(value) => form.setFieldValue("sheetBadgeGapYMm", value)}
                       />
                     </Stack>
                   </Row>
-                  {(layoutValueOutOfRange(
-                    config.sheetMarginMm,
-                    MIN_SHEET_MARGIN_MM,
-                    MAX_SHEET_MARGIN_MM,
-                  ) ||
-                    layoutValueOutOfRange(
-                      config.sheetBadgeGapXMm,
-                      MIN_SHEET_BADGE_GAP_MM,
-                      MAX_SHEET_BADGE_GAP_MM,
-                    ) ||
-                    layoutValueOutOfRange(
-                      config.sheetBadgeGapYMm,
-                      MIN_SHEET_BADGE_GAP_MM,
-                      MAX_SHEET_BADGE_GAP_MM,
-                    )) && (
-                    <Text variant="muted" className="text-xs text-destructive">
-                      Sheet spacing values are outside their allowed ranges.
-                    </Text>
-                  )}
+                  <FieldError message={fieldIssue("sheetMarginMm")} />
+                  <FieldError message={fieldIssue("sheetBadgeGapXMm")} />
+                  <FieldError message={fieldIssue("sheetBadgeGapYMm")} />
                 </Stack>
               </CardContent>
             </Card>
@@ -342,7 +321,7 @@ export const PrintablesCustomizer = withForm({
                           min={BADGE_MIN_MM}
                           max={maxWidth}
                           value={config.badgeWidthMm}
-                          invalid={outOfRange(config.badgeWidthMm, maxWidth)}
+                          invalid={hasIssue("badgeWidthMm")}
                           onChange={(value) => form.setFieldValue("badgeWidthMm", value)}
                         />
                       </Stack>
@@ -353,7 +332,7 @@ export const PrintablesCustomizer = withForm({
                           min={BADGE_MIN_MM}
                           max={maxHeight}
                           value={config.badgeHeightMm}
-                          invalid={outOfRange(config.badgeHeightMm, maxHeight)}
+                          invalid={hasIssue("badgeWidthMm")}
                           onChange={(value) => form.setFieldValue("badgeHeightMm", value)}
                         />
                       </Stack>
@@ -377,13 +356,7 @@ export const PrintablesCustomizer = withForm({
                         />
                       </Button>
                     </Row>
-                    {(outOfRange(config.badgeWidthMm, maxWidth) ||
-                      outOfRange(config.badgeHeightMm, maxHeight)) && (
-                      <Text variant="muted" className="text-xs text-destructive">
-                        Width must be {BADGE_MIN_MM}–{maxWidth} mm and height {BADGE_MIN_MM}–
-                        {maxHeight} mm for {config.paperSize.toUpperCase()}.
-                      </Text>
-                    )}
+                    <FieldError message={fieldIssue("badgeWidthMm")} />
                   </Stack>
 
                   <Stack gap={2}>
@@ -394,23 +367,11 @@ export const PrintablesCustomizer = withForm({
                       max={MAX_CONTENT_PADDING_MM}
                       step={0.5}
                       value={config.contentPaddingMm}
-                      invalid={layoutValueOutOfRange(
-                        config.contentPaddingMm,
-                        MIN_CONTENT_PADDING_MM,
-                        MAX_CONTENT_PADDING_MM,
-                      )}
+                      invalid={hasIssue("contentPaddingMm")}
                       onChange={(value) => form.setFieldValue("contentPaddingMm", value)}
                     />
                   </Stack>
-                  {layoutValueOutOfRange(
-                    config.contentPaddingMm,
-                    MIN_CONTENT_PADDING_MM,
-                    MAX_CONTENT_PADDING_MM,
-                  ) ? (
-                    <Text variant="muted" className="text-xs text-destructive">
-                      Padding is outside its allowed range.
-                    </Text>
-                  ) : null}
+                  <FieldError message={fieldIssue("contentPaddingMm")} />
                 </Stack>
               </CardContent>
             </Card>
@@ -443,19 +404,12 @@ export const PrintablesCustomizer = withForm({
                       max={MAX_LINE_GAP_MM}
                       step={0.1}
                       value={config.lineGapMm}
-                      invalid={layoutValueOutOfRange(
-                        config.lineGapMm,
-                        MIN_LINE_GAP_MM,
-                        MAX_LINE_GAP_MM,
-                      )}
+                      invalid={hasIssue("lineGapMm")}
                       onChange={(value) => form.setFieldValue("lineGapMm", value)}
                     />
                   </Stack>
-                  {layoutValueOutOfRange(config.lineGapMm, MIN_LINE_GAP_MM, MAX_LINE_GAP_MM) ? (
-                    <Text variant="muted" className="text-xs text-destructive">
-                      Line gap is outside its allowed range.
-                    </Text>
-                  ) : null}
+                  <FieldError message={fieldIssue("lineGapMm")} />
+                  <FieldError message={fieldIssue("lines")} />
 
                   <DndContext
                     sensors={sensors}
@@ -467,10 +421,12 @@ export const PrintablesCustomizer = withForm({
                       strategy={verticalListSortingStrategy}
                     >
                       <Stack gap={2}>
-                        {config.lines.map((line) => (
+                        {config.lines.map((line, lineIndex) => (
                           <SortableBadgeLine
                             key={line.id}
                             line={line}
+                            lineIndex={lineIndex}
+                            fieldIssue={fieldIssue}
                             fields={fields}
                             fontOptions={fontOptions}
                             onUpdate={(patch) => updateLine(line.id, patch)}
@@ -557,7 +513,7 @@ export const PrintablesCustomizer = withForm({
                         min={LOGO_SIZE_MIN_MM}
                         max={ORG_LOGO_SIZE_MAX_MM}
                         value={config.orgLogoHeightMm}
-                        invalid={logoOutOfRange(config.orgLogoHeightMm, ORG_LOGO_SIZE_MAX_MM)}
+                        invalid={hasIssue("orgLogoHeightMm")}
                         onChange={(value) => form.setFieldValue("orgLogoHeightMm", value)}
                       />
                     </Stack>
@@ -569,28 +525,12 @@ export const PrintablesCustomizer = withForm({
                         max={MAX_LOGO_TEXT_GAP_MM}
                         step={0.1}
                         value={config.orgLogoTextGapMm}
-                        invalid={layoutValueOutOfRange(
-                          config.orgLogoTextGapMm,
-                          MIN_LOGO_TEXT_GAP_MM,
-                          MAX_LOGO_TEXT_GAP_MM,
-                        )}
+                        invalid={hasIssue("orgLogoTextGapMm")}
                         onChange={(value) => form.setFieldValue("orgLogoTextGapMm", value)}
                       />
                     </Stack>
-                    {logoOutOfRange(config.orgLogoHeightMm, ORG_LOGO_SIZE_MAX_MM) ? (
-                      <Text variant="muted" className="text-xs text-destructive">
-                        Organisation logo must be {LOGO_SIZE_MIN_MM}–{ORG_LOGO_SIZE_MAX_MM} mm.
-                      </Text>
-                    ) : null}
-                    {layoutValueOutOfRange(
-                      config.orgLogoTextGapMm,
-                      MIN_LOGO_TEXT_GAP_MM,
-                      MAX_LOGO_TEXT_GAP_MM,
-                    ) ? (
-                      <Text variant="muted" className="text-xs text-destructive">
-                        Organisation logo text gap is outside its allowed range.
-                      </Text>
-                    ) : null}
+                    <FieldError message={fieldIssue("orgLogoHeightMm")} />
+                    <FieldError message={fieldIssue("orgLogoTextGapMm")} />
                   </Stack>
                 </CardContent>
               ) : null}
@@ -625,10 +565,7 @@ export const PrintablesCustomizer = withForm({
                             min={LOGO_SIZE_MIN_MM}
                             max={SPONSOR_LOGO_SIZE_MAX_MM}
                             value={config.sponsorLogoHeightMm}
-                            invalid={logoOutOfRange(
-                              config.sponsorLogoHeightMm,
-                              SPONSOR_LOGO_SIZE_MAX_MM,
-                            )}
+                            invalid={hasIssue("sponsorLogoHeightMm")}
                             onChange={(value) => form.setFieldValue("sponsorLogoHeightMm", value)}
                           />
                         </Stack>
@@ -640,11 +577,7 @@ export const PrintablesCustomizer = withForm({
                             max={MAX_SPONSOR_LOGO_GAP_MM}
                             step={0.1}
                             value={config.sponsorLogoGapMm}
-                            invalid={layoutValueOutOfRange(
-                              config.sponsorLogoGapMm,
-                              MIN_SPONSOR_LOGO_GAP_MM,
-                              MAX_SPONSOR_LOGO_GAP_MM,
-                            )}
+                            invalid={hasIssue("sponsorLogoGapMm")}
                             onChange={(value) => form.setFieldValue("sponsorLogoGapMm", value)}
                           />
                         </Stack>
@@ -689,29 +622,13 @@ export const PrintablesCustomizer = withForm({
                           max={MAX_LOGO_TEXT_GAP_MM}
                           step={0.1}
                           value={config.sponsorLogoTextGapMm}
-                          invalid={layoutValueOutOfRange(
-                            config.sponsorLogoTextGapMm,
-                            MIN_LOGO_TEXT_GAP_MM,
-                            MAX_LOGO_TEXT_GAP_MM,
-                          )}
+                          invalid={hasIssue("sponsorLogoTextGapMm")}
                           onChange={(value) => form.setFieldValue("sponsorLogoTextGapMm", value)}
                         />
                       </Stack>
-                      {(logoOutOfRange(config.sponsorLogoHeightMm, SPONSOR_LOGO_SIZE_MAX_MM) ||
-                        layoutValueOutOfRange(
-                          config.sponsorLogoGapMm,
-                          MIN_SPONSOR_LOGO_GAP_MM,
-                          MAX_SPONSOR_LOGO_GAP_MM,
-                        ) ||
-                        layoutValueOutOfRange(
-                          config.sponsorLogoTextGapMm,
-                          MIN_LOGO_TEXT_GAP_MM,
-                          MAX_LOGO_TEXT_GAP_MM,
-                        )) && (
-                        <Text variant="muted" className="text-xs text-destructive">
-                          Sponsor logo values are outside their allowed ranges.
-                        </Text>
-                      )}
+                      <FieldError message={fieldIssue("sponsorLogoHeightMm")} />
+                      <FieldError message={fieldIssue("sponsorLogoGapMm")} />
+                      <FieldError message={fieldIssue("sponsorLogoTextGapMm")} />
                     </Stack>
                     <SponsorLogos
                       eventId={eventId}
@@ -790,23 +707,12 @@ export const PrintablesCustomizer = withForm({
                         max={MAX_ACCENT_HEIGHT_MM}
                         step={0.5}
                         value={config.accentHeightMm}
-                        invalid={layoutValueOutOfRange(
-                          config.accentHeightMm,
-                          MIN_ACCENT_HEIGHT_MM,
-                          MAX_ACCENT_HEIGHT_MM,
-                        )}
+                        invalid={hasIssue("accentHeightMm")}
                         onChange={(value) => form.setFieldValue("accentHeightMm", value)}
                       />
                     </Stack>
-                    {layoutValueOutOfRange(
-                      config.accentHeightMm,
-                      MIN_ACCENT_HEIGHT_MM,
-                      MAX_ACCENT_HEIGHT_MM,
-                    ) ? (
-                      <Text variant="muted" className="text-xs text-destructive">
-                        Accent height is outside its allowed range.
-                      </Text>
-                    ) : null}
+                    <FieldError message={fieldIssue("accentColorOverride")} />
+                    <FieldError message={fieldIssue("accentHeightMm")} />
                   </Stack>
                 </CardContent>
               ) : null}
@@ -852,11 +758,7 @@ export const PrintablesCustomizer = withForm({
                           max={MAX_CUT_GUIDE_STROKE_WIDTH_MM}
                           step={0.1}
                           value={config.cutGuideStrokeWidthMm}
-                          invalid={layoutValueOutOfRange(
-                            config.cutGuideStrokeWidthMm,
-                            MIN_CUT_GUIDE_STROKE_WIDTH_MM,
-                            MAX_CUT_GUIDE_STROKE_WIDTH_MM,
-                          )}
+                          invalid={hasIssue("cutGuideStrokeWidthMm")}
                           onChange={(value) => form.setFieldValue("cutGuideStrokeWidthMm", value)}
                         />
                       </Stack>
@@ -868,29 +770,14 @@ export const PrintablesCustomizer = withForm({
                           max={cutGuideRadiusMax}
                           step={0.5}
                           value={config.cutGuideRadiusMm}
-                          invalid={layoutValueOutOfRange(
-                            config.cutGuideRadiusMm,
-                            MIN_CUT_GUIDE_RADIUS_MM,
-                            cutGuideRadiusMax,
-                          )}
+                          invalid={hasIssue("cutGuideRadiusMm")}
                           onChange={(value) => form.setFieldValue("cutGuideRadiusMm", value)}
                         />
                       </Stack>
                     </Row>
-                    {(layoutValueOutOfRange(
-                      config.cutGuideStrokeWidthMm,
-                      MIN_CUT_GUIDE_STROKE_WIDTH_MM,
-                      MAX_CUT_GUIDE_STROKE_WIDTH_MM,
-                    ) ||
-                      layoutValueOutOfRange(
-                        config.cutGuideRadiusMm,
-                        MIN_CUT_GUIDE_RADIUS_MM,
-                        cutGuideRadiusMax,
-                      )) && (
-                      <Text variant="muted" className="text-xs text-destructive">
-                        Cut guide values are outside their allowed ranges.
-                      </Text>
-                    )}
+                    <FieldError message={fieldIssue("cutGuideColor")} />
+                    <FieldError message={fieldIssue("cutGuideStrokeWidthMm")} />
+                    <FieldError message={fieldIssue("cutGuideRadiusMm")} />
                   </Stack>
                 </CardContent>
               ) : null}

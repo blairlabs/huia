@@ -1,0 +1,489 @@
+import { z, type RefinementCtx } from "zod";
+import { zid } from "convex-helpers/server/zod4";
+import {
+  MIN_BADGE_MM,
+  LOGO_SIZE_MIN_MM,
+  MAX_ACCENT_HEIGHT_MM,
+  MAX_CONTENT_PADDING_MM,
+  MAX_CUT_GUIDE_RADIUS_MM,
+  MAX_CUT_GUIDE_STROKE_WIDTH_MM,
+  MAX_LINE_GAP_MM,
+  MAX_LOGO_TEXT_GAP_MM,
+  MAX_SHEET_BADGE_GAP_MM,
+  MAX_SHEET_MARGIN_MM,
+  MAX_SPONSOR_LOGO_GAP_MM,
+  MIN_ACCENT_HEIGHT_MM,
+  MIN_CONTENT_PADDING_MM,
+  MIN_CUT_GUIDE_RADIUS_MM,
+  MIN_CUT_GUIDE_STROKE_WIDTH_MM,
+  MIN_LINE_GAP_MM,
+  MIN_LOGO_TEXT_GAP_MM,
+  MIN_SHEET_BADGE_GAP_MM,
+  MIN_SHEET_MARGIN_MM,
+  MIN_SPONSOR_LOGO_GAP_MM,
+  ORG_LOGO_SIZE_MAX_MM,
+  SPONSOR_LOGO_SIZE_MAX_MM,
+  isBadgeSizeValid,
+  maxBadgeHeightMm,
+  maxBadgeWidthMm,
+} from "./badge_geometry";
+import { isValidHexColor, normalizeHexColor } from "./color";
+
+export const LINE_FONT_SIZE_MIN_MM = 2;
+export const LINE_FONT_SIZE_MAX_MM = 18;
+export const LINE_FONT_SIZE_STEP_MM = 0.5;
+export const MAX_BADGE_LINES = 12;
+export const MAX_LINE_TEMPLATE_LENGTH = 120;
+export const MAX_FONT_FAMILY_LENGTH = 80;
+export const DEFAULT_LINE_TEXT_COLOR = "#18181b";
+
+export const BADGE_FIELD_LABELS = {
+  sheetMargin: "Sheet margin",
+  sheetBadgeGapX: "Horizontal badge gap",
+  sheetBadgeGapY: "Vertical badge gap",
+  contentPadding: "Padding",
+  lineGap: "Line gap",
+  orgLogoHeight: "Organisation logo height",
+  orgLogoTextGap: "Organisation logo text gap",
+  sponsorLogoHeight: "Sponsor logo height",
+  sponsorLogoGap: "Sponsor logo gap",
+  sponsorLogoTextGap: "Sponsor logo text gap",
+  accentHeight: "Accent height",
+  cutGuideStroke: "Line thickness",
+  cutGuideRadius: "Corner radius",
+  cutGuideColour: "Cut guide colour",
+  customAccentColour: "Custom accent colour",
+  lineFontSize: "Line font size",
+  lineTextColour: "Line text colour",
+} as const;
+
+export function mmRangeError(label: string, min: number, max: number): string {
+  return `${label} must be ${min}–${max} mm.`;
+}
+
+export function hexColorError(label: string): string {
+  return `${label} must be a #rrggbb hex value.`;
+}
+
+export function badgeSizeError(
+  min: number,
+  maxWidth: number,
+  maxHeight: number,
+  paperSize: string,
+): string {
+  return `Width must be ${min}–${maxWidth} mm and height ${min}–${maxHeight} mm for ${paperSize.toUpperCase()}.`;
+}
+
+const badgeLineFontWeightSchema = z.union([
+  z.literal(400),
+  z.literal(500),
+  z.literal(600),
+  z.literal(700),
+]);
+
+export const badgeLineSchema = z.object({
+  id: z.string(),
+  template: z.string(),
+  position: z.enum(["top", "middle", "bottom"]),
+  horizontalAlignment: z.enum(["left", "center", "right"]),
+  fontFamily: z.string(),
+  fontSizeMm: z.number(),
+  fontWeight: badgeLineFontWeightSchema,
+  textColor: z.string(),
+  order: z.number(),
+});
+
+export const badgeConfigSchema = z
+  .object({
+    paperSize: z.enum(["a4", "a3"]),
+    sheetOrientation: z.enum(["portrait", "landscape"]),
+    sheetMarginMm: z.number(),
+    sheetBadgeGapXMm: z.number(),
+    sheetBadgeGapYMm: z.number(),
+    badgeWidthMm: z.number(),
+    badgeHeightMm: z.number(),
+    orgLogoHeightMm: z.number(),
+    orgLogoAlignment: z.enum(["left", "center", "right"]),
+    sponsorLogoHeightMm: z.number(),
+    sponsorLogoAlignment: z.enum(["left", "center", "right"]),
+    showLogo: z.boolean(),
+    showSponsorLogos: z.boolean(),
+    cutGuides: z.boolean(),
+    cutGuideColor: z.string(),
+    cutGuideStrokeWidthMm: z.number(),
+    cutGuideRadiusMm: z.number(),
+    accentEnabled: z.boolean(),
+    accentColorSource: z.enum(["organization", "custom"]),
+    accentColorOverride: z.string().optional(),
+    contentPaddingMm: z.number(),
+    accentHeightMm: z.number(),
+    lineGapMm: z.number(),
+    sponsorLogoGapMm: z.number(),
+    orgLogoTextGapMm: z.number(),
+    sponsorLogoTextGapMm: z.number(),
+    lines: z.array(badgeLineSchema),
+  })
+  .superRefine(validateBadgeConfig);
+
+export const saveTemplateArgsSchema = badgeConfigSchema.extend({
+  eventId: zid("events"),
+});
+
+export type BadgeConfigInput = z.infer<typeof badgeConfigSchema>;
+export type BadgeLineInput = z.infer<typeof badgeLineSchema>;
+
+function mmOutOfRange(value: number, min: number, max: number): boolean {
+  return !Number.isFinite(value) || value < min || value > max;
+}
+
+function addMmRangeIssue(
+  ctx: RefinementCtx,
+  path: (string | number)[],
+  label: string,
+  value: number,
+  min: number,
+  max: number,
+) {
+  if (mmOutOfRange(value, min, max)) {
+    ctx.addIssue({
+      code: "custom",
+      message: mmRangeError(label, min, max),
+      path,
+    });
+  }
+}
+
+export function validateBadgeConfig(config: BadgeConfigInput, ctx: RefinementCtx) {
+  if (!isBadgeSizeValid(config)) {
+    const maxWidth = maxBadgeWidthMm(
+      config.paperSize,
+      config.sheetOrientation,
+      config.sheetMarginMm,
+    );
+    const maxHeight = maxBadgeHeightMm(
+      config.paperSize,
+      config.sheetOrientation,
+      config.sheetMarginMm,
+    );
+    ctx.addIssue({
+      code: "custom",
+      message: badgeSizeError(MIN_BADGE_MM, maxWidth, maxHeight, config.paperSize),
+      path: ["badgeWidthMm"],
+    });
+  }
+
+  addMmRangeIssue(
+    ctx,
+    ["sheetMarginMm"],
+    BADGE_FIELD_LABELS.sheetMargin,
+    config.sheetMarginMm,
+    MIN_SHEET_MARGIN_MM,
+    MAX_SHEET_MARGIN_MM,
+  );
+  addMmRangeIssue(
+    ctx,
+    ["sheetBadgeGapXMm"],
+    BADGE_FIELD_LABELS.sheetBadgeGapX,
+    config.sheetBadgeGapXMm,
+    MIN_SHEET_BADGE_GAP_MM,
+    MAX_SHEET_BADGE_GAP_MM,
+  );
+  addMmRangeIssue(
+    ctx,
+    ["sheetBadgeGapYMm"],
+    BADGE_FIELD_LABELS.sheetBadgeGapY,
+    config.sheetBadgeGapYMm,
+    MIN_SHEET_BADGE_GAP_MM,
+    MAX_SHEET_BADGE_GAP_MM,
+  );
+  addMmRangeIssue(
+    ctx,
+    ["contentPaddingMm"],
+    BADGE_FIELD_LABELS.contentPadding,
+    config.contentPaddingMm,
+    MIN_CONTENT_PADDING_MM,
+    MAX_CONTENT_PADDING_MM,
+  );
+  addMmRangeIssue(
+    ctx,
+    ["accentHeightMm"],
+    BADGE_FIELD_LABELS.accentHeight,
+    config.accentHeightMm,
+    MIN_ACCENT_HEIGHT_MM,
+    MAX_ACCENT_HEIGHT_MM,
+  );
+  addMmRangeIssue(
+    ctx,
+    ["lineGapMm"],
+    BADGE_FIELD_LABELS.lineGap,
+    config.lineGapMm,
+    MIN_LINE_GAP_MM,
+    MAX_LINE_GAP_MM,
+  );
+  addMmRangeIssue(
+    ctx,
+    ["sponsorLogoGapMm"],
+    BADGE_FIELD_LABELS.sponsorLogoGap,
+    config.sponsorLogoGapMm,
+    MIN_SPONSOR_LOGO_GAP_MM,
+    MAX_SPONSOR_LOGO_GAP_MM,
+  );
+  addMmRangeIssue(
+    ctx,
+    ["orgLogoTextGapMm"],
+    BADGE_FIELD_LABELS.orgLogoTextGap,
+    config.orgLogoTextGapMm,
+    MIN_LOGO_TEXT_GAP_MM,
+    MAX_LOGO_TEXT_GAP_MM,
+  );
+  addMmRangeIssue(
+    ctx,
+    ["sponsorLogoTextGapMm"],
+    BADGE_FIELD_LABELS.sponsorLogoTextGap,
+    config.sponsorLogoTextGapMm,
+    MIN_LOGO_TEXT_GAP_MM,
+    MAX_LOGO_TEXT_GAP_MM,
+  );
+  addMmRangeIssue(
+    ctx,
+    ["orgLogoHeightMm"],
+    BADGE_FIELD_LABELS.orgLogoHeight,
+    config.orgLogoHeightMm,
+    LOGO_SIZE_MIN_MM,
+    ORG_LOGO_SIZE_MAX_MM,
+  );
+  addMmRangeIssue(
+    ctx,
+    ["sponsorLogoHeightMm"],
+    BADGE_FIELD_LABELS.sponsorLogoHeight,
+    config.sponsorLogoHeightMm,
+    LOGO_SIZE_MIN_MM,
+    SPONSOR_LOGO_SIZE_MAX_MM,
+  );
+  addMmRangeIssue(
+    ctx,
+    ["cutGuideStrokeWidthMm"],
+    BADGE_FIELD_LABELS.cutGuideStroke,
+    config.cutGuideStrokeWidthMm,
+    MIN_CUT_GUIDE_STROKE_WIDTH_MM,
+    MAX_CUT_GUIDE_STROKE_WIDTH_MM,
+  );
+
+  const cutGuideRadiusMax = Math.min(
+    MAX_CUT_GUIDE_RADIUS_MM,
+    config.badgeWidthMm / 2,
+    config.badgeHeightMm / 2,
+  );
+  addMmRangeIssue(
+    ctx,
+    ["cutGuideRadiusMm"],
+    BADGE_FIELD_LABELS.cutGuideRadius,
+    config.cutGuideRadiusMm,
+    MIN_CUT_GUIDE_RADIUS_MM,
+    cutGuideRadiusMax,
+  );
+
+  if (config.cutGuides && !isValidHexColor(config.cutGuideColor)) {
+    ctx.addIssue({
+      code: "custom",
+      message: hexColorError(BADGE_FIELD_LABELS.cutGuideColour),
+      path: ["cutGuideColor"],
+    });
+  }
+
+  if (
+    config.accentEnabled &&
+    config.accentColorSource === "custom" &&
+    (config.accentColorOverride === undefined || !isValidHexColor(config.accentColorOverride))
+  ) {
+    ctx.addIssue({
+      code: "custom",
+      message: hexColorError(BADGE_FIELD_LABELS.customAccentColour),
+      path: ["accentColorOverride"],
+    });
+  }
+
+  if (config.lines.length > MAX_BADGE_LINES) {
+    ctx.addIssue({
+      code: "custom",
+      message: `You can add at most ${MAX_BADGE_LINES} badge lines.`,
+      path: ["lines"],
+    });
+  }
+
+  const seenLineIds = new Set<string>();
+  let printableLines = 0;
+  config.lines.forEach((line, index) => {
+    const id = line.id.trim();
+    if (!id) {
+      ctx.addIssue({
+        code: "custom",
+        message: "Each badge line needs an id.",
+        path: ["lines", index, "id"],
+      });
+      return;
+    }
+    if (seenLineIds.has(id)) {
+      ctx.addIssue({
+        code: "custom",
+        message: "Badge line ids must be unique.",
+        path: ["lines", index, "id"],
+      });
+      return;
+    }
+    seenLineIds.add(id);
+
+    const template = line.template.trim();
+    if (template.length > MAX_LINE_TEMPLATE_LENGTH) {
+      ctx.addIssue({
+        code: "custom",
+        message: "Badge line templates are too long.",
+        path: ["lines", index, "template"],
+      });
+    }
+    if (template.length > 0) printableLines += 1;
+
+    const fontFamily = line.fontFamily.trim();
+    if (!fontFamily) {
+      ctx.addIssue({
+        code: "custom",
+        message: "Each badge line needs a font.",
+        path: ["lines", index, "fontFamily"],
+      });
+    } else if (fontFamily.length > MAX_FONT_FAMILY_LENGTH) {
+      ctx.addIssue({
+        code: "custom",
+        message: "Font family is too long.",
+        path: ["lines", index, "fontFamily"],
+      });
+    }
+
+    addMmRangeIssue(
+      ctx,
+      ["lines", index, "fontSizeMm"],
+      BADGE_FIELD_LABELS.lineFontSize,
+      line.fontSizeMm,
+      LINE_FONT_SIZE_MIN_MM,
+      LINE_FONT_SIZE_MAX_MM,
+    );
+
+    if (!isValidHexColor(line.textColor)) {
+      ctx.addIssue({
+        code: "custom",
+        message: hexColorError(BADGE_FIELD_LABELS.lineTextColour),
+        path: ["lines", index, "textColor"],
+      });
+    }
+  });
+
+  if (printableLines === 0) {
+    ctx.addIssue({
+      code: "custom",
+      message: "Add at least one badge line with text.",
+      path: ["lines"],
+    });
+  }
+}
+
+export function badgeConfigIssues(value: unknown) {
+  const result = badgeConfigSchema.safeParse(value);
+  return result.success ? [] : result.error.issues;
+}
+
+export function firstBadgeConfigError(value: unknown): string | null {
+  return badgeConfigIssues(value)[0]?.message ?? null;
+}
+
+export function badgeConfigIssuesByPath(value: unknown): Map<string, string> {
+  const map = new Map<string, string>();
+  for (const issue of badgeConfigIssues(value)) {
+    const key = issue.path.join(".");
+    if (!map.has(key)) map.set(key, issue.message);
+  }
+  return map;
+}
+
+function roundBadgeMm(value: number): number {
+  return Math.round(value);
+}
+
+function roundLogoMm(value: number): number {
+  return Math.round(value);
+}
+
+function roundMm(value: number): number {
+  return Math.round(value * 10) / 10;
+}
+
+function normalizeFontFamily(fontFamily: string): string {
+  const trimmed = fontFamily.trim();
+  return trimmed || "IBM Plex Sans";
+}
+
+function normalizeLineFontSizeMm(fontSizeMm: number): number {
+  return Math.min(
+    LINE_FONT_SIZE_MAX_MM,
+    Math.max(LINE_FONT_SIZE_MIN_MM, Math.round(fontSizeMm * 10) / 10),
+  );
+}
+
+function normalizeLines(lines: BadgeLineInput[]) {
+  return lines
+    .map((line) => ({
+      id: line.id.trim() || crypto.randomUUID(),
+      template: line.template.trim(),
+      position: line.position,
+      horizontalAlignment: line.horizontalAlignment,
+      fontFamily: normalizeFontFamily(line.fontFamily),
+      fontSizeMm: normalizeLineFontSizeMm(line.fontSizeMm),
+      fontWeight: line.fontWeight,
+      textColor: normalizeHexColor(line.textColor || DEFAULT_LINE_TEXT_COLOR),
+      order: Math.round(line.order),
+    }))
+    .filter((line) => line.template.length > 0)
+    .sort((a, b) => a.order - b.order)
+    .map((line, index) => ({ ...line, order: index }));
+}
+
+function normalizeAccent(config: BadgeConfigInput) {
+  if (!config.accentEnabled || config.accentColorSource !== "custom") return undefined;
+  return normalizeHexColor(config.accentColorOverride!);
+}
+
+/** Round and normalise a Zod-valid badge config for persistence. */
+export function normalizeBadgeConfig(config: BadgeConfigInput) {
+  const sheetMarginMm = roundMm(config.sheetMarginMm);
+  const badgeWidthMm = roundBadgeMm(config.badgeWidthMm);
+  const badgeHeightMm = roundBadgeMm(config.badgeHeightMm);
+
+  return {
+    type: "badge" as const,
+    paperSize: config.paperSize,
+    sheetOrientation: config.sheetOrientation,
+    sheetMarginMm,
+    sheetBadgeGapXMm: roundMm(config.sheetBadgeGapXMm),
+    sheetBadgeGapYMm: roundMm(config.sheetBadgeGapYMm),
+    badgeWidthMm,
+    badgeHeightMm,
+    orgLogoHeightMm: roundLogoMm(config.orgLogoHeightMm),
+    orgLogoAlignment: config.orgLogoAlignment,
+    sponsorLogoHeightMm: roundLogoMm(config.sponsorLogoHeightMm),
+    sponsorLogoAlignment: config.sponsorLogoAlignment,
+    showLogo: config.showLogo,
+    showSponsorLogos: config.showSponsorLogos,
+    cutGuides: config.cutGuides,
+    cutGuideColor: normalizeHexColor(config.cutGuideColor),
+    cutGuideStrokeWidthMm: roundMm(config.cutGuideStrokeWidthMm),
+    cutGuideRadiusMm: roundMm(config.cutGuideRadiusMm),
+    accentEnabled: config.accentEnabled,
+    accentColorSource: config.accentColorSource,
+    accentColorOverride: normalizeAccent(config),
+    contentPaddingMm: roundMm(config.contentPaddingMm),
+    accentHeightMm: roundMm(config.accentHeightMm),
+    lineGapMm: roundMm(config.lineGapMm),
+    sponsorLogoGapMm: roundMm(config.sponsorLogoGapMm),
+    orgLogoTextGapMm: roundMm(config.orgLogoTextGapMm),
+    sponsorLogoTextGapMm: roundMm(config.sponsorLogoTextGapMm),
+    lines: normalizeLines(config.lines),
+  };
+}

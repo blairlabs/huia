@@ -144,8 +144,6 @@ export const PrintablesCustomizer = withForm({
     const issues = useMemo(() => badgeConfigIssuesByPath(config), [config]);
     const fieldIssue = (path: string) => issues.get(path);
     const hasIssue = (path: string) => issues.has(path);
-    const fontOptions = useMemo(() => [...BADGE_FONT_FAMILIES] as string[], []);
-
     const sensors = useSensors(
       useSensor(PointerSensor, { activationConstraint: { distance: 5 } }),
       useSensor(KeyboardSensor),
@@ -429,7 +427,7 @@ export const PrintablesCustomizer = withForm({
                             lineIndex={lineIndex}
                             fieldIssue={fieldIssue}
                             fields={fields}
-                            fontOptions={fontOptions}
+                            fontOptions={BADGE_FONT_FAMILIES}
                             onUpdate={(patch) => updateLine(line.id, patch)}
                             onDelete={() =>
                               setLines(config.lines.filter((current) => current.id !== line.id))

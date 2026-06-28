@@ -30,6 +30,11 @@ import { DEFAULT_BADGE_CONFIG } from "@/components/dashboard/printables/types";
 import type { BadgeBranding, BadgeConfig } from "@/components/dashboard/printables/types";
 import { resolveParticipant, templateToConfig } from "@/components/dashboard/printables/utils";
 import { badgeConfigSchema, firstBadgeConfigError } from "@/convex/lib/badge_config";
+import { useAppForm } from "@/components/forms/form";
+import { resetIfUnedited, useSyncedForm } from "@/hooks/use-synced-form";
+import { toastError } from "@/lib/toast";
+import { useEvent } from "@/lib/use-event";
+import { useOrg } from "@/lib/use-org";
 
 // Lazy-load the preview so `@react-pdf/renderer` + embedded fonts stay out of
 // the route's initial bundle and load after first paint.
@@ -38,11 +43,6 @@ const BadgePreview = lazy(() =>
     default: m.BadgePreview,
   })),
 );
-import { useAppForm } from "@/components/forms/form";
-import { resetIfUnedited, useSyncedForm } from "@/hooks/use-synced-form";
-import { toastError } from "@/lib/toast";
-import { useEvent } from "@/lib/use-event";
-import { useOrg } from "@/lib/use-org";
 
 const searchSchema = z.object({
   ids: z.string().optional(),
@@ -174,16 +174,15 @@ function PrintablesEditor({
     },
   });
 
-  // Persist the current draft and adopt the values the server normalised (rounded
+  // Persist the current draft and adopt server-normalised values (rounded
   // dimensions, lowercased hex, pruned field ids) unless the user kept editing
-  // mid-save. Returns the saved config so callers can export exactly what was
-  // persisted. (Hoisted, so `onSubmit` above can reference it.)
-  async function saveAndGetConfig(): Promise<BadgeConfig | null> {
+  // mid-save. Export/print use the live draft, not the return value.
+  async function saveAndGetConfig(): Promise<boolean> {
     const value = form.state.values;
     const saved = await saveTemplate({ eventId, ...value });
-    if (!saved) return null;
+    if (!saved) return false;
     resetIfUnedited(form, value, templateToConfig(saved));
-    return templateToConfig(saved);
+    return true;
   }
 
   // Pull server-normalised values back into the draft once the user has no

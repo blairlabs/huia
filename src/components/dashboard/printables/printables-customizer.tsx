@@ -1,4 +1,4 @@
-import { useMemo, useState } from "react";
+import { useMemo } from "react";
 import { useStore } from "@tanstack/react-form";
 import { HugeiconsIcon } from "@hugeicons/react";
 import {
@@ -8,30 +8,10 @@ import {
   OrientationImageLandscapeToPotraitIcon,
   OrientationImagePotraitToLandscapeIcon,
   PlusSignIcon,
-  UnfoldLessIcon,
-  UnfoldMoreIcon,
 } from "@hugeicons/core-free-icons";
 import type { Id } from "@/convex/_generated/dataModel";
 import { Button } from "@/components/ui/button";
-import {
-  Card,
-  CardAction,
-  CardContent,
-  CardFooter,
-  CardHeader,
-  CardTitle,
-} from "@/components/ui/card";
-import { Collapsible, CollapsibleContent, CollapsibleTrigger } from "@/components/ui/collapsible";
-import {
-  Combobox,
-  ComboboxContent,
-  ComboboxEmpty,
-  ComboboxInput,
-  ComboboxItem,
-  ComboboxList,
-  ComboboxTrigger,
-  ComboboxValue,
-} from "@/components/ui/combobox";
+import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Empty, EmptyDescription, EmptyHeader, EmptyTitle } from "@/components/ui/empty";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
@@ -53,9 +33,7 @@ import type { BadgeConfig, BadgeLine, BadgeLinePosition, BadgeLineSize } from ".
 
 type Field = { _id: Id<"participantFields">; label: string; key: string };
 type SponsorLogo = { storageId: Id<"_storage">; url: string };
-type SectionKey = "size" | "display" | "lines" | "sponsors";
 
-const SECTION_KEYS: SectionKey[] = ["size", "display", "lines", "sponsors"];
 const LINE_POSITIONS: { value: BadgeLinePosition; label: string }[] = [
   { value: "top", label: "Top" },
   { value: "middle", label: "Middle" },
@@ -86,40 +64,6 @@ function TemplateVariable({ name, onClick }: { name: string; onClick?: () => voi
     );
   }
   return <span className={variableChipClassName}>{label}</span>;
-}
-
-function Section({
-  sectionId,
-  title,
-  open,
-  onOpenChange,
-  children,
-}: {
-  sectionId: SectionKey;
-  title: string;
-  open: boolean;
-  onOpenChange: (open: boolean) => void;
-  children: React.ReactNode;
-}) {
-  const headingId = `${sectionId}-heading`;
-
-  return (
-    <Collapsible open={open} onOpenChange={onOpenChange} className="rounded-lg data-open:bg-muted">
-      <CollapsibleTrigger className="flex min-h-10 w-full cursor-pointer items-center justify-between rounded-lg px-3 text-left">
-        <span id={headingId} className="text-sm font-medium">
-          {title}
-        </span>
-        <HugeiconsIcon
-          icon={ArrowDown01Icon}
-          size={16}
-          className={cn("text-muted-foreground transition-transform", open && "rotate-180")}
-        />
-      </CollapsibleTrigger>
-      <CollapsibleContent aria-labelledby={headingId} className="px-3 pb-3">
-        {children}
-      </CollapsibleContent>
-    </Collapsible>
-  );
 }
 
 function lineId() {
@@ -165,13 +109,6 @@ export const PrintablesCustomizer = withForm({
         ? [config.fontFamily, ...families]
         : families;
     }, [config.fontFamily]);
-    const [openSections, setOpenSections] = useState<Record<SectionKey, boolean>>({
-      size: true,
-      display: true,
-      lines: true,
-      sponsors: false,
-    });
-    const allOpen = SECTION_KEYS.every((key) => openSections[key]);
 
     const activePresetIndex = useMemo(() => {
       const index = BADGE_SIZE_PRESETS.findIndex(
@@ -187,10 +124,6 @@ export const PrintablesCustomizer = withForm({
     const maxHeight = maxBadgeHeightMm(config.paperSize);
     const outOfRange = (mm: number, max: number) =>
       !Number.isFinite(mm) || mm < BADGE_MIN_MM || mm > max;
-
-    function setSection(key: SectionKey, open: boolean) {
-      setOpenSections((current) => ({ ...current, [key]: open }));
-    }
 
     function setLines(lines: BadgeLine[]) {
       form.setFieldValue("lines", reorderLines(lines));
@@ -220,64 +153,37 @@ export const PrintablesCustomizer = withForm({
     }
 
     return (
-      <Card>
-        <CardHeader>
-          <CardTitle>Badge design</CardTitle>
-          <CardAction>
-            <Button
-              variant="outline"
-              size="icon-sm"
-              type="button"
-              aria-label={allOpen ? "Collapse all sections" : "Expand all sections"}
-              onClick={() => {
-                const nextOpen = !allOpen;
-                setOpenSections({
-                  size: nextOpen,
-                  display: nextOpen,
-                  lines: nextOpen,
-                  sponsors: nextOpen,
-                });
-              }}
-            >
-              <HugeiconsIcon icon={allOpen ? UnfoldLessIcon : UnfoldMoreIcon} size={16} />
-            </Button>
-          </CardAction>
-        </CardHeader>
-        <form
-          className="contents"
-          onSubmit={(e) => {
-            e.preventDefault();
-            void form.handleSubmit();
-          }}
-        >
-          <form.AppForm>
-            <CardContent>
-              <Stack gap={4}>
-                <Section
-                  sectionId="size"
-                  title="Size & paper"
-                  open={openSections.size}
-                  onOpenChange={(open) => setSection("size", open)}
-                >
-                  <Stack gap={4}>
-                    <Stack gap={2}>
-                      <Label htmlFor="paper-size">Paper size</Label>
-                      <NativeSelect
-                        id="paper-size"
-                        className="w-full"
-                        value={config.paperSize}
-                        onChange={(e) =>
-                          form.setFieldValue(
-                            "paperSize",
-                            e.target.value as BadgeConfig["paperSize"],
-                          )
-                        }
-                      >
-                        <NativeSelectOption value="a4">A4</NativeSelectOption>
-                        <NativeSelectOption value="a3">A3</NativeSelectOption>
-                      </NativeSelect>
-                    </Stack>
+      <form
+        className="contents"
+        onSubmit={(e) => {
+          e.preventDefault();
+          void form.handleSubmit();
+        }}
+      >
+        <form.AppForm>
+          <Stack gap={6}>
+            <Card>
+              <CardHeader>
+                <CardTitle>Size & paper</CardTitle>
+              </CardHeader>
+              <CardContent>
+                <Stack gap={4}>
+                  <Stack gap={2}>
+                    <Label htmlFor="paper-size">Paper size</Label>
+                    <NativeSelect
+                      id="paper-size"
+                      className="w-full"
+                      value={config.paperSize}
+                      onChange={(e) =>
+                        form.setFieldValue("paperSize", e.target.value as BadgeConfig["paperSize"])
+                      }
+                    >
+                      <NativeSelectOption value="a4">A4</NativeSelectOption>
+                      <NativeSelectOption value="a3">A3</NativeSelectOption>
+                    </NativeSelect>
+                  </Stack>
 
+                  <Stack gap={4}>
                     <Stack gap={2}>
                       <Label htmlFor="badge-size">Badge size</Label>
                       <Row gap={2} className="items-center">
@@ -362,261 +268,238 @@ export const PrintablesCustomizer = withForm({
                       )}
                     </Stack>
                   </Stack>
-                </Section>
+                </Stack>
+              </CardContent>
+            </Card>
 
-                <Section
-                  sectionId="display"
-                  title="Display"
-                  open={openSections.display}
-                  onOpenChange={(open) => setSection("display", open)}
-                >
-                  <Stack gap={4}>
-                    <form.AppField name="showLogo">
-                      {(field) => <field.SwitchField id="show-logo" label="Logo" inline />}
-                    </form.AppField>
-                    <form.AppField name="cutGuides">
-                      {(field) => <field.SwitchField id="cut-guides" label="Cut guides" inline />}
-                    </form.AppField>
-                    <Row className="items-center justify-between gap-2">
-                      <Label htmlFor="accent-mode">Accent colour</Label>
-                      <NativeSelect
-                        id="accent-mode"
-                        value={config.accentMode}
-                        onChange={(e) =>
-                          form.setFieldValue(
-                            "accentMode",
-                            e.target.value as BadgeConfig["accentMode"],
-                          )
-                        }
-                      >
-                        <NativeSelectOption value="organization">
-                          Organisation colour
+            <Card>
+              <CardHeader>
+                <CardTitle>Display</CardTitle>
+              </CardHeader>
+              <CardContent>
+                <Stack gap={4}>
+                  <form.AppField name="showLogo">
+                    {(field) => <field.SwitchField id="show-logo" label="Logo" inline />}
+                  </form.AppField>
+                  <form.AppField name="cutGuides">
+                    {(field) => <field.SwitchField id="cut-guides" label="Cut guides" inline />}
+                  </form.AppField>
+                  <Row className="items-center justify-between gap-2">
+                    <Label htmlFor="accent-mode">Accent colour</Label>
+                    <NativeSelect
+                      id="accent-mode"
+                      value={config.accentMode}
+                      onChange={(e) =>
+                        form.setFieldValue(
+                          "accentMode",
+                          e.target.value as BadgeConfig["accentMode"],
+                        )
+                      }
+                    >
+                      <NativeSelectOption value="organization">
+                        Organisation colour
+                      </NativeSelectOption>
+                      <NativeSelectOption value="custom">Custom colour</NativeSelectOption>
+                      <NativeSelectOption value="none">None</NativeSelectOption>
+                    </NativeSelect>
+                  </Row>
+                  {config.accentMode === "custom" ? (
+                    <Row gap={2}>
+                      <input
+                        type="color"
+                        aria-label="Custom accent colour"
+                        value={config.accentColorOverride ?? orgAccentColor}
+                        onChange={(e) => form.setFieldValue("accentColorOverride", e.target.value)}
+                        className="size-8 cursor-pointer overflow-hidden rounded-md border bg-transparent p-0 [&::-moz-color-swatch]:border-none [&::-webkit-color-swatch-wrapper]:p-0 [&::-webkit-color-swatch]:border-none"
+                      />
+                      <Input
+                        value={config.accentColorOverride ?? orgAccentColor}
+                        onChange={(e) => form.setFieldValue("accentColorOverride", e.target.value)}
+                        aria-label="Custom accent colour hex code"
+                        className="w-32"
+                      />
+                    </Row>
+                  ) : null}
+
+                  <Row className="items-center justify-between gap-2">
+                    <Label htmlFor="badge-font">Font</Label>
+                    <NativeSelect
+                      id="badge-font"
+                      value={config.fontFamily}
+                      onChange={(e) => form.setFieldValue("fontFamily", e.target.value)}
+                      className="w-44"
+                    >
+                      {fontOptions.map((font) => (
+                        <NativeSelectOption key={font} value={font}>
+                          {font}
                         </NativeSelectOption>
-                        <NativeSelectOption value="custom">Custom colour</NativeSelectOption>
-                        <NativeSelectOption value="none">None</NativeSelectOption>
-                      </NativeSelect>
-                    </Row>
-                    {config.accentMode === "custom" ? (
-                      <Row gap={2}>
-                        <input
-                          type="color"
-                          aria-label="Custom accent colour"
-                          value={config.accentColorOverride ?? orgAccentColor}
-                          onChange={(e) =>
-                            form.setFieldValue("accentColorOverride", e.target.value)
-                          }
-                          className="size-8 cursor-pointer overflow-hidden rounded-md border bg-transparent p-0 [&::-moz-color-swatch]:border-none [&::-webkit-color-swatch-wrapper]:p-0 [&::-webkit-color-swatch]:border-none"
-                        />
-                        <Input
-                          value={config.accentColorOverride ?? orgAccentColor}
-                          onChange={(e) =>
-                            form.setFieldValue("accentColorOverride", e.target.value)
-                          }
-                          aria-label="Custom accent colour hex code"
-                          className="w-32"
-                        />
-                      </Row>
-                    ) : null}
-
-                    <Row className="items-center justify-between gap-2">
-                      <Label htmlFor="badge-font">Font</Label>
-                      <Combobox
-                        items={fontOptions}
-                        value={config.fontFamily}
-                        onValueChange={(value) =>
-                          form.setFieldValue("fontFamily", (value as string) ?? "")
-                        }
-                      >
-                        <ComboboxTrigger
-                          render={
-                            <Button
-                              id="badge-font"
-                              variant="outline"
-                              className="w-44 justify-between"
-                            />
-                          }
-                        >
-                          <ComboboxValue placeholder="Select font" />
-                        </ComboboxTrigger>
-                        <ComboboxContent align="end">
-                          <ComboboxInput showTrigger={false} placeholder="Search fonts" />
-                          <ComboboxList>
-                            {(font: string) => (
-                              <ComboboxItem key={font} value={font}>
-                                {font}
-                              </ComboboxItem>
-                            )}
-                          </ComboboxList>
-                          <ComboboxEmpty>No fonts found.</ComboboxEmpty>
-                        </ComboboxContent>
-                      </Combobox>
-                    </Row>
-                  </Stack>
-                </Section>
-
-                <Section
-                  sectionId="lines"
-                  title="Lines"
-                  open={openSections.lines}
-                  onOpenChange={(open) => setSection("lines", open)}
-                >
-                  <Stack gap={4}>
-                    <Row className="items-center justify-between gap-3">
-                      <Text variant="muted">
-                        Use variables like <TemplateVariable name="name" />.
-                      </Text>
-                      <Button
-                        type="button"
-                        variant="outline"
-                        size="sm"
-                        onClick={() => setLines([...config.lines, newLine(config.lines.length)])}
-                      >
-                        <HugeiconsIcon icon={PlusSignIcon} size={14} />
-                        Add line
-                      </Button>
-                    </Row>
-
-                    <Stack gap={2}>
-                      {config.lines.map((line, index) => (
-                        <Stack key={line.id} gap={2} className="rounded-lg border p-2">
-                          <Row gap={2} className="items-center">
-                            <Input
-                              value={line.template}
-                              onChange={(e) => updateLine(line.id, { template: e.target.value })}
-                              aria-label="Line template"
-                              className="flex-1"
-                            />
-                            <Button
-                              type="button"
-                              variant="ghost"
-                              size="icon-sm"
-                              aria-label="Move line up"
-                              disabled={index === 0}
-                              onClick={() => moveLine(index, -1)}
-                            >
-                              <HugeiconsIcon icon={ArrowUp01Icon} size={16} />
-                            </Button>
-                            <Button
-                              type="button"
-                              variant="ghost"
-                              size="icon-sm"
-                              aria-label="Move line down"
-                              disabled={index === config.lines.length - 1}
-                              onClick={() => moveLine(index, 1)}
-                            >
-                              <HugeiconsIcon icon={ArrowDown01Icon} size={16} />
-                            </Button>
-                            <Button
-                              type="button"
-                              variant="ghost"
-                              size="icon-sm"
-                              aria-label="Remove line"
-                              onClick={() =>
-                                setLines(config.lines.filter((current) => current.id !== line.id))
-                              }
-                            >
-                              <HugeiconsIcon icon={Delete02Icon} size={16} />
-                            </Button>
-                          </Row>
-                          <Row gap={2}>
-                            <NativeSelect
-                              value={line.position}
-                              onChange={(e) =>
-                                updateLine(line.id, {
-                                  position: e.target.value as BadgeLinePosition,
-                                })
-                              }
-                              aria-label="Line position"
-                              className="flex-1"
-                            >
-                              {LINE_POSITIONS.map((position) => (
-                                <NativeSelectOption key={position.value} value={position.value}>
-                                  {position.label}
-                                </NativeSelectOption>
-                              ))}
-                            </NativeSelect>
-                            <NativeSelect
-                              value={line.size}
-                              onChange={(e) =>
-                                updateLine(line.id, { size: e.target.value as BadgeLineSize })
-                              }
-                              aria-label="Line size"
-                              className="w-20"
-                            >
-                              {LINE_SIZES.map((size) => (
-                                <NativeSelectOption key={size.value} value={size.value}>
-                                  {size.label}
-                                </NativeSelectOption>
-                              ))}
-                            </NativeSelect>
-                          </Row>
-                          <Row gap={1} className="flex-wrap">
-                            {["name", "email"].map((variable) => (
-                              <TemplateVariable
-                                key={variable}
-                                name={variable}
-                                onClick={() => appendVariable(line, variable)}
-                              />
-                            ))}
-                            {fields.map((field) => (
-                              <TemplateVariable
-                                key={field._id}
-                                name={field.key}
-                                onClick={() => appendVariable(line, field.key)}
-                              />
-                            ))}
-                          </Row>
-                        </Stack>
                       ))}
-                    </Stack>
+                    </NativeSelect>
+                  </Row>
+                </Stack>
+              </CardContent>
+            </Card>
 
-                    {fields.length === 0 ? (
-                      <Empty className="border">
-                        <EmptyHeader>
-                          <EmptyTitle>No custom variables yet</EmptyTitle>
-                          <EmptyDescription>This event has no custom fields yet.</EmptyDescription>
-                        </EmptyHeader>
-                      </Empty>
-                    ) : null}
+            <Card>
+              <CardHeader>
+                <CardTitle>Lines</CardTitle>
+              </CardHeader>
+              <CardContent>
+                <Stack gap={4}>
+                  <Row className="items-center justify-between gap-3">
+                    <Text variant="muted">
+                      Use variables like <TemplateVariable name="name" />.
+                    </Text>
+                    <Button
+                      type="button"
+                      variant="outline"
+                      size="sm"
+                      onClick={() => setLines([...config.lines, newLine(config.lines.length)])}
+                    >
+                      <HugeiconsIcon icon={PlusSignIcon} size={14} />
+                      Add line
+                    </Button>
+                  </Row>
+
+                  <Stack gap={2}>
+                    {config.lines.map((line, index) => (
+                      <Stack key={line.id} gap={2} className="rounded-lg border p-2">
+                        <Row gap={2} className="items-center">
+                          <Input
+                            value={line.template}
+                            onChange={(e) => updateLine(line.id, { template: e.target.value })}
+                            aria-label="Line template"
+                            className="flex-1"
+                          />
+                          <Button
+                            type="button"
+                            variant="ghost"
+                            size="icon-sm"
+                            aria-label="Move line up"
+                            disabled={index === 0}
+                            onClick={() => moveLine(index, -1)}
+                          >
+                            <HugeiconsIcon icon={ArrowUp01Icon} size={16} />
+                          </Button>
+                          <Button
+                            type="button"
+                            variant="ghost"
+                            size="icon-sm"
+                            aria-label="Move line down"
+                            disabled={index === config.lines.length - 1}
+                            onClick={() => moveLine(index, 1)}
+                          >
+                            <HugeiconsIcon icon={ArrowDown01Icon} size={16} />
+                          </Button>
+                          <Button
+                            type="button"
+                            variant="ghost"
+                            size="icon-sm"
+                            aria-label="Remove line"
+                            onClick={() =>
+                              setLines(config.lines.filter((current) => current.id !== line.id))
+                            }
+                          >
+                            <HugeiconsIcon icon={Delete02Icon} size={16} />
+                          </Button>
+                        </Row>
+                        <Row gap={2}>
+                          <NativeSelect
+                            value={line.position}
+                            onChange={(e) =>
+                              updateLine(line.id, {
+                                position: e.target.value as BadgeLinePosition,
+                              })
+                            }
+                            aria-label="Line position"
+                            className="flex-1"
+                          >
+                            {LINE_POSITIONS.map((position) => (
+                              <NativeSelectOption key={position.value} value={position.value}>
+                                {position.label}
+                              </NativeSelectOption>
+                            ))}
+                          </NativeSelect>
+                          <NativeSelect
+                            value={line.size}
+                            onChange={(e) =>
+                              updateLine(line.id, { size: e.target.value as BadgeLineSize })
+                            }
+                            aria-label="Line size"
+                            className="w-20"
+                          >
+                            {LINE_SIZES.map((size) => (
+                              <NativeSelectOption key={size.value} value={size.value}>
+                                {size.label}
+                              </NativeSelectOption>
+                            ))}
+                          </NativeSelect>
+                        </Row>
+                        <Row gap={1} className="flex-wrap">
+                          {["name", "email"].map((variable) => (
+                            <TemplateVariable
+                              key={variable}
+                              name={variable}
+                              onClick={() => appendVariable(line, variable)}
+                            />
+                          ))}
+                          {fields.map((field) => (
+                            <TemplateVariable
+                              key={field._id}
+                              name={field.key}
+                              onClick={() => appendVariable(line, field.key)}
+                            />
+                          ))}
+                        </Row>
+                      </Stack>
+                    ))}
                   </Stack>
-                </Section>
 
-                <Section
-                  sectionId="sponsors"
-                  title="Sponsor logos"
-                  open={openSections.sponsors}
-                  onOpenChange={(open) => setSection("sponsors", open)}
+                  {fields.length === 0 ? (
+                    <Empty className="border">
+                      <EmptyHeader>
+                        <EmptyTitle>No custom variables yet</EmptyTitle>
+                        <EmptyDescription>This event has no custom fields yet.</EmptyDescription>
+                      </EmptyHeader>
+                    </Empty>
+                  ) : null}
+                </Stack>
+              </CardContent>
+            </Card>
+
+            <Card>
+              <CardHeader>
+                <CardTitle id="sponsor-logos-heading">Sponsor logos</CardTitle>
+              </CardHeader>
+              <CardContent>
+                <SponsorLogos
+                  eventId={eventId}
+                  logos={sponsorLogos}
+                  templateSaved={templateSaved}
+                  labelledBy="sponsor-logos-heading"
+                />
+              </CardContent>
+            </Card>
+
+            <form.Subscribe
+              selector={(state) => ({
+                isSubmitting: state.isSubmitting,
+                isDirty: state.isDirty,
+              })}
+            >
+              {({ isSubmitting, isDirty }) => (
+                <Button
+                  type="submit"
+                  className="w-full"
+                  disabled={isSubmitting || (templateSaved && !isDirty)}
                 >
-                  <SponsorLogos
-                    eventId={eventId}
-                    logos={sponsorLogos}
-                    templateSaved={templateSaved}
-                    labelledBy="sponsors-heading"
-                  />
-                </Section>
-              </Stack>
-            </CardContent>
-            <CardFooter>
-              <form.Subscribe
-                selector={(state) => ({
-                  isSubmitting: state.isSubmitting,
-                  isDirty: state.isDirty,
-                })}
-              >
-                {({ isSubmitting, isDirty }) => (
-                  <Button
-                    type="submit"
-                    className="w-full"
-                    disabled={isSubmitting || (templateSaved && !isDirty)}
-                  >
-                    {isSubmitting ? "Saving…" : "Save template"}
-                  </Button>
-                )}
-              </form.Subscribe>
-            </CardFooter>
-          </form.AppForm>
-        </form>
-      </Card>
+                  {isSubmitting ? "Saving…" : "Save template"}
+                </Button>
+              )}
+            </form.Subscribe>
+          </Stack>
+        </form.AppForm>
+      </form>
     );
   },
 });

@@ -1,4 +1,4 @@
-import { Card, CardAction, CardContent, CardFooter, CardHeader } from "@/components/ui/card";
+import { Card, CardContent, CardFooter, CardHeader } from "@/components/ui/card";
 import { Skeleton } from "@/components/ui/skeleton";
 import { LineSkeleton } from "@/components/line-skeleton";
 import { Stack } from "@/components/layout";
@@ -16,23 +16,62 @@ export function PrintablesSkeleton() {
         <Stack gap={6}>
           <Card>
             <CardHeader>
-              <CardTitleSkeleton className="w-28" />
-              <CardAction>
-                <Skeleton className="size-8 rounded-lg" />
-              </CardAction>
+              <CardTitleSkeleton className="w-24" />
             </CardHeader>
             <CardContent>
               <Stack gap={4}>
-                {Array.from({ length: 6 }, (_, i) => (
+                {Array.from({ length: 4 }, (_, i) => (
+                  <Skeleton key={`size-control-${i}`} className="h-8 w-full rounded-lg" />
+                ))}
+              </Stack>
+            </CardContent>
+          </Card>
+
+          <Card>
+            <CardHeader>
+              <CardTitleSkeleton className="w-16" />
+            </CardHeader>
+            <CardContent>
+              <Stack gap={4}>
+                {Array.from({ length: 4 }, (_, i) => (
+                  <Skeleton key={`display-control-${i}`} className="h-8 w-full rounded-lg" />
+                ))}
+              </Stack>
+            </CardContent>
+          </Card>
+
+          <Card>
+            <CardHeader>
+              <CardTitleSkeleton className="w-12" />
+            </CardHeader>
+            <CardContent>
+              <Stack gap={4}>
+                <div className="flex items-center justify-between gap-3">
+                  <LineSkeleton className="text-sm text-muted-foreground w-40" />
+                  <Skeleton className="h-8 w-24 rounded-lg" />
+                </div>
+                {Array.from({ length: 2 }, (_, i) => (
+                  <Skeleton key={`line-control-${i}`} className="h-24 w-full rounded-lg" />
+                ))}
+              </Stack>
+            </CardContent>
+          </Card>
+
+          <Card>
+            <CardHeader>
+              <CardTitleSkeleton className="w-24" />
+            </CardHeader>
+            <CardContent>
+              <Stack gap={4}>
+                {Array.from({ length: 2 }, (_, i) => (
                   <Skeleton key={`control-${i}`} className="h-8 w-full rounded-lg" />
                 ))}
                 <Skeleton className="h-24 w-full rounded-lg" />
               </Stack>
             </CardContent>
-            <CardFooter>
-              <Skeleton className="h-8 w-full rounded-lg" />
-            </CardFooter>
           </Card>
+
+          <Skeleton className="h-8 w-full rounded-lg" />
 
           <Card>
             <CardHeader>

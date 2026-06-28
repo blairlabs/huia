@@ -31,22 +31,32 @@ export function MmInput({
 }) {
   const [draft, setDraft] = useState(String(value));
 
+  const [isEditing, setIsEditing] = useState(false);
+
   useEffect(() => {
-    setDraft(String(value));
-  }, [value]);
+    if (!isEditing) setDraft(String(value));
+  }, [isEditing, value]);
+
+  function parseDraft(nextDraft: string): number | null {
+    const parsed = Number(nextDraft.trim() || Number.NaN);
+    if (!Number.isFinite(parsed)) return null;
+    return Math.min(max, Math.max(min, parsed)) === parsed ? parsed : null;
+  }
+
+  function updateDraft(nextDraft: string) {
+    setDraft(nextDraft);
+    const parsed = parseDraft(nextDraft);
+    if (parsed !== null) onChange(parsed);
+  }
 
   function commitDraft(nextDraft: string) {
-    if (nextDraft.trim() === "") {
+    const parsed = parseDraft(nextDraft);
+    if (parsed === null) {
       setDraft(String(value));
       return;
     }
-    const parsed = Number(nextDraft);
-    if (Number.isFinite(parsed)) {
-      onChange(parsed);
-      setDraft(String(parsed));
-      return;
-    }
-    setDraft(String(value));
+    onChange(parsed);
+    setDraft(String(parsed));
   }
 
   return (
@@ -62,8 +72,12 @@ export function MmInput({
         aria-label={ariaLabel}
         aria-invalid={invalid}
         aria-describedby={ariaDescribedBy}
-        onChange={(e) => setDraft(e.target.value)}
-        onBlur={() => commitDraft(draft)}
+        onFocus={() => setIsEditing(true)}
+        onChange={(e) => updateDraft(e.target.value)}
+        onBlur={() => {
+          setIsEditing(false);
+          commitDraft(draft);
+        }}
         onKeyDown={(e) => {
           if (e.key === "Enter") {
             e.currentTarget.blur();

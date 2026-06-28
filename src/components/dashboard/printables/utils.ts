@@ -1,11 +1,7 @@
 import type { FunctionReturnType } from "convex/server";
 import type { api } from "@/convex/_generated/api";
 import type { Doc, Id } from "@/convex/_generated/dataModel";
-import type {
-  BadgeConfig,
-  BadgeLine,
-  BadgeParticipant,
-} from "@/components/dashboard/printables/types";
+import type { BadgeConfig, BadgeParticipant } from "@/components/dashboard/printables/types";
 
 type Registration = FunctionReturnType<typeof api.registrations.listForEvent>[number];
 
@@ -23,14 +19,6 @@ type TemplateConfigSource = Pick<
   | "fontFamily"
   | "lines"
 >;
-
-// Structural identity of the badge lines, used to remount the PDF preview only
-// when lines are added, removed, reordered, or moved between positions. Excludes
-// the template *text* so typing into a line flows through the debounced update
-// path instead of remounting (and synchronously re-rendering) on every keystroke.
-export function badgeLinesStructureKey(lines: BadgeLine[]): string {
-  return lines.map((line) => `${line.id}:${line.order}:${line.position}:${line.size}`).join("|");
-}
 
 export function templateToConfig(template: TemplateConfigSource): BadgeConfig {
   return {

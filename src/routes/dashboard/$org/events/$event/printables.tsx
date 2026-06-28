@@ -121,7 +121,6 @@ function printPdfBlob(blob: Blob) {
   };
 }
 
-// fallow-ignore-next-line complexity
 function Printables() {
   const { ids } = Route.useSearch();
   const { eventId, event } = useEvent();
@@ -153,7 +152,6 @@ function Printables() {
   );
 }
 
-// fallow-ignore-next-line complexity
 function PrintablesEditor({
   eventId,
   event,

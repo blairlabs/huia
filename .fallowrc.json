@@ -10,5 +10,5 @@
     "circular-dependencies": "error",
     "unresolved-imports": "off"
   },
-  "entry": ["src/components/ui/*.tsx"]
+  "entry": ["src/components/ui/*.tsx", "src/components/dashboard/printables/badge-document.tsx"]
 }

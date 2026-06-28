@@ -12,7 +12,7 @@ export async function generateBadgePdfBlob(props: {
   branding: BadgeBranding;
   config: BadgeConfig;
 }): Promise<Blob> {
-  const [{ pdf }, { default: BadgeSheetDocument }] = await Promise.all([
+  const [{ pdf }, { BadgeSheetDocument }] = await Promise.all([
     import("@react-pdf/renderer"),
     import("@/components/dashboard/printables/badge-document"),
   ]);

@@ -25,7 +25,6 @@ export function maxBadgeHeightMm(paperSize: PaperSize): number {
   return SHEET_MM[paperSize].height - 2 * SHEET_MARGIN_MM;
 }
 
-// fallow-ignore-next-line complexity
 export function isBadgeSizeValid(config: {
   paperSize: PaperSize;
   badgeWidthMm: number;

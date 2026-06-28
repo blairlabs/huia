@@ -183,8 +183,8 @@ export function SponsorLogosSettingsCard({
       {config.showSponsorLogos ? (
         <CardContent>
           <Stack gap={4}>
-            <Stack gap={2}>
-              <Row gap={2}>
+            <Stack gap={4}>
+              <Row gap={4}>
                 <MmField
                   label="Height"
                   path="sponsorLogoHeightMm"

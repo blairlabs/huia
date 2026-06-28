@@ -198,8 +198,7 @@ function constrainSponsorLogos({
 
   effectiveRows = Math.ceil(effectiveCount / logosPerRow);
   if (sponsorBlockHeight(effectiveRows, effectiveLogoHeight, gap) > availableHeight) {
-    effectiveLogoHeight =
-      (availableHeight - Math.max(0, effectiveRows - 1) * gap) / effectiveRows;
+    effectiveLogoHeight = (availableHeight - Math.max(0, effectiveRows - 1) * gap) / effectiveRows;
   }
 
   return { effectiveCount, effectiveRows, effectiveLogoHeight };

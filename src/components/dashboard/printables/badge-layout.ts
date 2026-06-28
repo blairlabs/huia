@@ -204,6 +204,31 @@ function constrainSponsorLogos({
   return { effectiveCount, effectiveRows, effectiveLogoHeight };
 }
 
+function hasSponsorLogoSpace(count: number, availableWidth: number, availableHeight: number) {
+  return count > 0 && availableWidth > 0 && availableHeight > 0;
+}
+
+function emptySponsorLogoLayout({
+  logoHeight,
+  maxLogoWidth,
+  gap,
+}: {
+  logoHeight: number;
+  maxLogoWidth: number;
+  gap: number;
+}): SponsorLogoLayout {
+  return {
+    logoHeight,
+    maxLogoWidth,
+    gap,
+    rows: 0,
+    visibleCount: 0,
+    width: 0,
+    height: 0,
+    rect: null,
+  };
+}
+
 export function sponsorLogoLayout({
   widthPt,
   heightPt,
@@ -225,25 +250,17 @@ export function sponsorLogoLayout({
   const maxLogoWidth = widthPt * 0.28;
   const gap = mmToPt(sponsorLogoGapMm);
   const availableWidth = Math.max(0, widthPt - padding * 2);
+  const availableHeight = Math.max(0, heightPt - padding * 2);
 
-  if (count === 0) {
-    return {
-      logoHeight,
-      maxLogoWidth,
-      gap,
-      rows: 0,
-      visibleCount: 0,
-      width: 0,
-      height: 0,
-      rect: null,
-    };
+  if (!hasSponsorLogoSpace(count, availableWidth, availableHeight)) {
+    return emptySponsorLogoLayout({ logoHeight, maxLogoWidth, gap });
   }
 
   const logoSlotWidth = Math.min(maxLogoWidth, availableWidth);
   const logosPerRow =
     logoSlotWidth > 0 ? Math.max(1, Math.floor((availableWidth + gap) / (logoSlotWidth + gap))) : 1;
   const rows = Math.ceil(count / logosPerRow);
-  const availableHeight = Math.max(0, heightPt - padding * 2);
+
   const { effectiveCount, effectiveRows, effectiveLogoHeight } = constrainSponsorLogos({
     count,
     rows,

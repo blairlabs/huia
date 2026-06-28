@@ -3,6 +3,7 @@ import { Label } from "@/components/ui/label";
 import { Select, SelectContent, SelectItem, SelectTrigger } from "@/components/ui/select";
 import { Switch } from "@/components/ui/switch";
 import { Stack } from "@/components/layout";
+import { DEFAULT_LINE_TEXT_COLOR } from "@/components/dashboard/printables/badge-layout";
 import { ColorPicker, colorPickerSwatchValue } from "@/components/ui/color-picker";
 import { FieldError, MmField } from "./mm-field";
 import { MAX_ACCENT_HEIGHT_MM, MIN_ACCENT_HEIGHT_MM } from "./types";
@@ -58,7 +59,7 @@ function AccentCustomColorPicker({
       <ColorPicker
         id="accent-colour"
         value={config.accentColorOverride ?? orgAccentColor}
-        fallbackColor={colorPickerSwatchValue(orgAccentColor, "#18181b")}
+        fallbackColor={colorPickerSwatchValue(orgAccentColor, DEFAULT_LINE_TEXT_COLOR)}
         onChange={(next) => form.setFieldValue("accentColorOverride", next)}
         swatchAriaLabel="Custom accent colour"
         hexAriaLabel="Custom accent colour hex code"

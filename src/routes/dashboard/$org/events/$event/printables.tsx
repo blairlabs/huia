@@ -28,6 +28,7 @@ import { generateBadgePdfBlob } from "@/components/dashboard/printables/generate
 import { useRasterizedLogos } from "@/components/dashboard/printables/use-rasterized-logos";
 import { DEFAULT_BADGE_CONFIG } from "@/components/dashboard/printables/types";
 import type { BadgeBranding, BadgeConfig } from "@/components/dashboard/printables/types";
+import { DEFAULT_LINE_TEXT_COLOR } from "@/components/dashboard/printables/badge-layout";
 import { resolveParticipant, templateToConfig } from "@/components/dashboard/printables/utils";
 import { badgeConfigSchema, firstBadgeConfigError } from "@/convex/lib/badge_config";
 import { useAppForm } from "@/components/forms/form";
@@ -52,8 +53,6 @@ export const Route = createFileRoute("/dashboard/$org/events/$event/printables")
   validateSearch: searchSchema,
   component: Printables,
 });
-
-const DEFAULT_ACCENT = "#18181b";
 
 type EventDoc = NonNullable<FunctionReturnType<typeof api.events.getById>>;
 type OrgDoc = NonNullable<FunctionReturnType<typeof api.organizations.getBySlug>>;
@@ -176,7 +175,9 @@ function PrintablesEditor({
 
   // Persist the current draft and adopt server-normalised values (rounded
   // dimensions, lowercased hex, pruned field ids) unless the user kept editing
-  // mid-save. Export/print use the live draft, not the return value.
+  // mid-save. Export/print intentionally use the live draft as WYSIWYG — they do
+  // not re-run normalizeBadgeConfig, so unsaved rounding/trim differences can
+  // appear until the user saves.
   async function saveAndGetConfig(): Promise<boolean> {
     const value = form.state.values;
     const saved = await saveTemplate({ eventId, ...value });
@@ -191,7 +192,8 @@ function PrintablesEditor({
     template ? templateToConfig(template) : DEFAULT_BADGE_CONFIG,
   );
 
-  // Keep the persisted config around for undo; exports use the current draft.
+  // Keep the persisted config around for undo. Preview and export both read the
+  // live draft (WYSIWYG); only preview freezes badge dimensions while size is invalid.
   const savedConfig = useMemo(
     () => (template ? templateToConfig(template) : DEFAULT_BADGE_CONFIG),
     [template],
@@ -218,8 +220,8 @@ function PrintablesEditor({
       accentColor: !cfg.accentEnabled
         ? undefined
         : cfg.accentColorSource === "custom"
-          ? (cfg.accentColorOverride ?? org.accentColor ?? DEFAULT_ACCENT)
-          : (org.accentColor ?? DEFAULT_ACCENT),
+          ? (cfg.accentColorOverride ?? org.accentColor ?? DEFAULT_LINE_TEXT_COLOR)
+          : (org.accentColor ?? DEFAULT_LINE_TEXT_COLOR),
       logoUrl: logos.orgLogoUrl,
       sponsorLogoUrls: cfg.showSponsorLogos ? logos.sponsorLogoUrls : [],
     }),
@@ -267,6 +269,8 @@ function PrintablesEditor({
     }
   }
 
+  // Draft-as-WYSIWYG: validate the live form values, then pass them straight to
+  // PDF generation without saving or client-side normalization.
   function requestExport(action: "download" | "print") {
     if (selectedRegistrations.length === 0) return;
     const error = firstBadgeConfigError(form.state.values);
@@ -298,7 +302,7 @@ function PrintablesEditor({
             fields={fields}
             sponsorLogos={template?.sponsorLogos ?? []}
             templateSaved={template !== null}
-            orgAccentColor={org.accentColor ?? DEFAULT_ACCENT}
+            orgAccentColor={org.accentColor ?? DEFAULT_LINE_TEXT_COLOR}
             orgSlug={org.slug}
             restoreValues={savedConfig}
           />

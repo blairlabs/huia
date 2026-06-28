@@ -2,6 +2,7 @@ import { useEffect, useId, useState } from "react";
 import {
   alignmentToFlex,
   computeBadgeLayout,
+  DEFAULT_LINE_TEXT_COLOR,
 } from "@/components/dashboard/printables/badge-layout";
 import { LineRegionHtml } from "@/components/dashboard/printables/line-region-html";
 import {
@@ -67,7 +68,7 @@ function HtmlBadgePreview({
     width: widthPt,
     height: heightPt,
     overflow: "hidden",
-    color: "#18181b",
+    color: DEFAULT_LINE_TEXT_COLOR,
     backgroundColor: "#ffffff",
   };
 

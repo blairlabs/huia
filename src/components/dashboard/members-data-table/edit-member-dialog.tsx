@@ -52,6 +52,7 @@ export function EditMemberDialog({
       contentClassName="sm:max-w-sm"
       submitLabel="Save changes"
       errorLabel="Failed to update role"
+      requireDirty
       defaultValues={{ role: member.role }}
       getDefaultValues={() => ({ role: member.role })}
       validators={{ onSubmit: editMemberSchema }}

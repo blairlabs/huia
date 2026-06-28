@@ -104,7 +104,11 @@ export function OrgBrandingCard({ org, isOwner }: { org: Org; isOwner: boolean }
           </CardContent>
           <CardFooter>
             {isOwner ? (
-              <form.SubmitButton pendingLabel="Saving…" requireNonEmpty={["name", "accent"]}>
+              <form.SubmitButton
+                pendingLabel="Saving…"
+                requireDirty
+                requireNonEmpty={["name", "accent"]}
+              >
                 Save changes
               </form.SubmitButton>
             ) : (

@@ -2,10 +2,14 @@ import { HugeiconsIcon } from "@hugeicons/react";
 import { SaveIcon, Undo02Icon } from "@hugeicons/core-free-icons";
 import type { ComponentProps, ReactNode } from "react";
 
+import { BaseSubmitButton } from "@/components/forms/submit-button";
 import { Button } from "@/components/ui/button";
 import { cn } from "@/lib/utils";
 
-type FloatingFormSubmitProps = Omit<ComponentProps<typeof Button>, "children"> & {
+type FloatingFormSubmitProps = Omit<
+  ComponentProps<typeof BaseSubmitButton>,
+  "children" | "icon" | "pending" | "pendingLabel"
+> & {
   dirty: boolean;
   isSubmitting?: boolean;
   label?: ReactNode;
@@ -40,23 +44,28 @@ function FloatingFormRestoreButton({
 }
 
 function FloatingFormSaveButton({
-  type,
   className,
   disabled,
   isSubmitting,
   label,
   pendingLabel,
   ...props
-}: Omit<ComponentProps<typeof Button>, "children"> & {
+}: Omit<ComponentProps<typeof BaseSubmitButton>, "children" | "icon" | "pending"> & {
   isSubmitting: boolean;
   label: ReactNode;
   pendingLabel: ReactNode;
 }) {
   return (
-    <Button type={type} className={cn("flex-1", className)} disabled={disabled} {...props}>
-      <HugeiconsIcon icon={SaveIcon} size={16} />
-      {isSubmitting ? pendingLabel : label}
-    </Button>
+    <BaseSubmitButton
+      className={className}
+      disabled={disabled}
+      pending={isSubmitting}
+      pendingLabel={pendingLabel}
+      icon={<HugeiconsIcon icon={SaveIcon} size={16} />}
+      {...props}
+    >
+      {label}
+    </BaseSubmitButton>
   );
 }
 
@@ -68,7 +77,6 @@ export function FloatingFormSubmit({
   restoreLabel = "Undo changes",
   onRestore,
   className,
-  type = "submit",
   disabled,
   ...props
 }: FloatingFormSubmitProps) {
@@ -88,8 +96,7 @@ export function FloatingFormSubmit({
           />
         ) : null}
         <FloatingFormSaveButton
-          type={type}
-          className={className}
+          className={cn("flex-1", className)}
           disabled={submitDisabled}
           isSubmitting={isSubmitting}
           label={label}

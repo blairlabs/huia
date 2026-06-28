@@ -1,7 +1,8 @@
 import * as React from "react";
 
 import { useFieldContext, useFormContext } from "@/components/forms/form-context";
-import { Button } from "@/components/ui/button";
+import { BaseSubmitButton } from "@/components/forms/submit-button";
+import { hasUnsavedChanges } from "@/hooks/use-synced-form";
 import { Checkbox } from "@/components/ui/checkbox";
 import { Field, FieldDescription, FieldError, FieldLabel } from "@/components/ui/field";
 import { Input } from "@/components/ui/input";
@@ -335,34 +336,51 @@ function ColorPickerField({ label, description, required, id, ...props }: ColorP
   );
 }
 
-type SubmitButtonProps = Omit<React.ComponentProps<typeof Button>, "type" | "disabled"> & {
+type SubmitButtonProps = Omit<
+  React.ComponentProps<typeof BaseSubmitButton>,
+  "disabled" | "pending"
+> & {
   /** Label shown while the form is submitting. */
   pendingLabel?: React.ReactNode;
+  /** Also disable the button until the current values differ from defaults. */
+  requireDirty?: boolean;
   /** Also disable the button until these field paths are non-empty strings. */
   requireNonEmpty?: string[];
 };
 
-function SubmitButton({ children, pendingLabel, requireNonEmpty, ...props }: SubmitButtonProps) {
+function SubmitButton({
+  children,
+  pendingLabel,
+  requireDirty = false,
+  requireNonEmpty,
+  ...props
+}: SubmitButtonProps) {
   const form = useFormContext();
 
   return (
     <form.Subscribe
       selector={(state) => ({
         canSubmit: state.canSubmit,
+        hasChanges: hasUnsavedChanges(state),
         isSubmitting: state.isSubmitting,
         values: state.values as Record<string, unknown>,
       })}
     >
-      {({ canSubmit, isSubmitting, values }) => {
+      {({ canSubmit, hasChanges, isSubmitting, values }) => {
         const missing = (requireNonEmpty ?? []).some((path) => {
           const value = values[path];
           return typeof value !== "string" || value.trim() === "";
         });
 
         return (
-          <Button type="submit" disabled={isSubmitting || !canSubmit || missing} {...props}>
-            {isSubmitting && pendingLabel ? pendingLabel : children}
-          </Button>
+          <BaseSubmitButton
+            pending={isSubmitting}
+            disabled={!canSubmit || missing || (requireDirty && !hasChanges)}
+            pendingLabel={pendingLabel}
+            {...props}
+          >
+            {children}
+          </BaseSubmitButton>
         );
       }}
     </form.Subscribe>

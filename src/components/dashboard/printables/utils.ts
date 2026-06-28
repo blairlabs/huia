@@ -8,6 +8,7 @@ import {
 import { DEFAULT_BADGE_CONFIG } from "@/components/dashboard/printables/types";
 import type {
   BadgeConfig,
+  BadgeHorizontalAlignment,
   BadgeLine,
   BadgeLineFontWeight,
   BadgeLinePosition,
@@ -28,14 +29,15 @@ type TemplateConfigSource = Pick<
   | "badgeWidthMm"
   | "badgeHeightMm"
   | "orgLogoHeightMm"
+  | "orgLogoAlignment"
   | "sponsorLogoHeightMm"
+  | "sponsorLogoAlignment"
   | "showSponsorLogos"
   | "cutGuides"
   | "showLogo"
   | "accentEnabled"
   | "accentColorSource"
   | "accentColorOverride"
-  | "fontFamily"
   | "contentPaddingMm"
   | "accentHeightMm"
   | "lineGapMm"
@@ -51,9 +53,11 @@ type TemplateConfigSource = Pick<
       id: string;
       template: string;
       position: BadgeLinePosition;
+      horizontalAlignment?: BadgeHorizontalAlignment;
       order: number;
     } & (
       | {
+          fontFamily: string;
           fontSizeMm: number;
           fontWeight: BadgeLineFontWeight;
           textColor: string;
@@ -65,17 +69,54 @@ type TemplateConfigSource = Pick<
   >;
 };
 
-function lineToConfig(line: TemplateConfigSource["lines"][number]): BadgeLine {
-  if ("fontSizeMm" in line) return line;
+function defaultLineAlignment(
+  line: Pick<TemplateConfigSource["lines"][number], "id" | "horizontalAlignment">,
+): BadgeHorizontalAlignment {
+  return (
+    line.horizontalAlignment ??
+    DEFAULT_BADGE_CONFIG.lines.find((item) => item.id === line.id)?.horizontalAlignment ??
+    "center"
+  );
+}
+
+function isModernBadgeLine(
+  line: TemplateConfigSource["lines"][number],
+): line is TemplateConfigSource["lines"][number] & {
+  fontFamily: string;
+  fontSizeMm: number;
+  fontWeight: BadgeLineFontWeight;
+  textColor: string;
+} {
+  return "fontSizeMm" in line;
+}
+
+function legacyLineFontWeight(size: string): BadgeLineFontWeight {
+  return size === "lg" || size === "xl" ? 600 : 400;
+}
+
+function legacyLineToConfig(
+  line: Extract<TemplateConfigSource["lines"][number], { size: string }>,
+  horizontalAlignment: BadgeHorizontalAlignment,
+): BadgeLine {
   return {
     id: line.id,
     template: line.template,
     position: line.position,
+    horizontalAlignment,
+    fontFamily: "IBM Plex Sans",
     fontSizeMm: legacyLineSizeToMm(line.size),
-    fontWeight: line.size === "lg" || line.size === "xl" ? 600 : 400,
+    fontWeight: legacyLineFontWeight(line.size),
     textColor: DEFAULT_LINE_TEXT_COLOR,
     order: line.order,
   };
+}
+
+function lineToConfig(line: TemplateConfigSource["lines"][number]): BadgeLine {
+  const horizontalAlignment = defaultLineAlignment(line);
+  if (isModernBadgeLine(line)) {
+    return { ...line, horizontalAlignment };
+  }
+  return legacyLineToConfig(line, horizontalAlignment);
 }
 
 export function templateToConfig(template: TemplateConfigSource): BadgeConfig {
@@ -88,7 +129,10 @@ export function templateToConfig(template: TemplateConfigSource): BadgeConfig {
     badgeWidthMm: template.badgeWidthMm,
     badgeHeightMm: template.badgeHeightMm,
     orgLogoHeightMm: template.orgLogoHeightMm,
+    orgLogoAlignment: template.orgLogoAlignment ?? DEFAULT_BADGE_CONFIG.orgLogoAlignment,
     sponsorLogoHeightMm: template.sponsorLogoHeightMm,
+    sponsorLogoAlignment:
+      template.sponsorLogoAlignment ?? DEFAULT_BADGE_CONFIG.sponsorLogoAlignment,
     showSponsorLogos: template.showSponsorLogos,
     cutGuides: template.cutGuides,
     cutGuideColor: template.cutGuideColor ?? DEFAULT_BADGE_CONFIG.cutGuideColor,
@@ -99,7 +143,6 @@ export function templateToConfig(template: TemplateConfigSource): BadgeConfig {
     accentEnabled: template.accentEnabled,
     accentColorSource: template.accentColorSource,
     accentColorOverride: template.accentColorOverride,
-    fontFamily: template.fontFamily,
     contentPaddingMm: template.contentPaddingMm ?? DEFAULT_BADGE_CONFIG.contentPaddingMm,
     accentHeightMm: template.accentHeightMm ?? DEFAULT_BADGE_CONFIG.accentHeightMm,
     lineGapMm: template.lineGapMm ?? DEFAULT_BADGE_CONFIG.lineGapMm,

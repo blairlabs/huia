@@ -9,11 +9,14 @@ export type { PaperSize, SheetOrientation };
 export type BadgeLinePosition = "top" | "middle" | "bottom";
 export type BadgeLineFontWeight = 400 | 500 | 600 | 700;
 export type BadgeAccentColorSource = "organization" | "custom";
+export type BadgeHorizontalAlignment = "left" | "center" | "right";
 
 export type BadgeLine = {
   id: string;
   template: string;
   position: BadgeLinePosition;
+  horizontalAlignment: BadgeHorizontalAlignment;
+  fontFamily: string;
   fontSizeMm: number;
   fontWeight: BadgeLineFontWeight;
   textColor: string;
@@ -29,7 +32,9 @@ export type BadgeConfig = {
   badgeWidthMm: number;
   badgeHeightMm: number;
   orgLogoHeightMm: number;
+  orgLogoAlignment: BadgeHorizontalAlignment;
   sponsorLogoHeightMm: number;
+  sponsorLogoAlignment: BadgeHorizontalAlignment;
   showSponsorLogos: boolean;
   cutGuides: boolean;
   cutGuideColor: string;
@@ -39,7 +44,6 @@ export type BadgeConfig = {
   accentEnabled: boolean;
   accentColorSource: BadgeAccentColorSource;
   accentColorOverride?: string;
-  fontFamily: string;
   contentPaddingMm: number;
   accentHeightMm: number;
   lineGapMm: number;
@@ -78,7 +82,9 @@ export const DEFAULT_BADGE_CONFIG: BadgeConfig = {
   badgeWidthMm: 110,
   badgeHeightMm: 150,
   orgLogoHeightMm: 12,
+  orgLogoAlignment: "left",
   sponsorLogoHeightMm: 12,
+  sponsorLogoAlignment: "left",
   showSponsorLogos: false,
   cutGuides: true,
   cutGuideColor: "#cccccc",
@@ -87,7 +93,6 @@ export const DEFAULT_BADGE_CONFIG: BadgeConfig = {
   showLogo: true,
   accentEnabled: true,
   accentColorSource: "organization",
-  fontFamily: "IBM Plex Sans",
   contentPaddingMm: 8,
   accentHeightMm: 7.5,
   lineGapMm: 1.5,
@@ -99,6 +104,8 @@ export const DEFAULT_BADGE_CONFIG: BadgeConfig = {
       id: "event",
       template: "Event",
       position: "top",
+      horizontalAlignment: "left",
+      fontFamily: "IBM Plex Sans",
       fontSizeMm: 4,
       fontWeight: 400,
       textColor: "#000000",
@@ -108,6 +115,8 @@ export const DEFAULT_BADGE_CONFIG: BadgeConfig = {
       id: "name",
       template: "{{ name }}",
       position: "middle",
+      horizontalAlignment: "center",
+      fontFamily: "IBM Plex Sans",
       fontSizeMm: 12,
       fontWeight: 600,
       textColor: "#000000",
@@ -117,6 +126,8 @@ export const DEFAULT_BADGE_CONFIG: BadgeConfig = {
       id: "email",
       template: "{{ email }}",
       position: "middle",
+      horizontalAlignment: "center",
+      fontFamily: "IBM Plex Sans",
       fontSizeMm: 8,
       fontWeight: 400,
       textColor: "#333333",
@@ -126,6 +137,8 @@ export const DEFAULT_BADGE_CONFIG: BadgeConfig = {
       id: "year",
       template: "2026",
       position: "bottom",
+      horizontalAlignment: "right",
+      fontFamily: "IBM Plex Sans",
       fontSizeMm: 4,
       fontWeight: 400,
       textColor: "#000000",

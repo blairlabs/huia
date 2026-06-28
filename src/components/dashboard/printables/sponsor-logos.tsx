@@ -1,23 +1,73 @@
 import { useRef, useState } from "react";
 import { useMutation } from "convex/react";
 import { toast } from "sonner";
-import { HugeiconsIcon } from "@hugeicons/react";
 import {
-  ArrowLeft01Icon,
-  ArrowRight01Icon,
-  Cancel01Icon,
-  ImageAdd02Icon,
-} from "@hugeicons/core-free-icons";
+  DndContext,
+  closestCenter,
+  KeyboardSensor,
+  PointerSensor,
+  useSensor,
+  useSensors,
+  type DragEndEvent,
+} from "@dnd-kit/core";
+import { SortableContext, useSortable, horizontalListSortingStrategy } from "@dnd-kit/sortable";
+import { CSS } from "@dnd-kit/utilities";
+import { HugeiconsIcon } from "@hugeicons/react";
+import { Cancel01Icon, ImageAdd02Icon } from "@hugeicons/core-free-icons";
 import { api } from "@/convex/_generated/api";
 import type { Id } from "@/convex/_generated/dataModel";
 import { Button } from "@/components/ui/button";
 import { Spinner } from "@/components/ui/spinner";
 import { Row, Stack } from "@/components/layout";
 import { Text } from "@/components/text";
+import { cn } from "@/lib/utils";
+import { reorderByDragEvent } from "@/lib/dnd-reorder";
 import { toastError } from "@/lib/toast";
 import { uploadImage } from "@/lib/upload-image";
 
 type SponsorLogo = { storageId: Id<"_storage">; order: number; url: string };
+
+function SortableSponsorLogo({ logo, onRemove }: { logo: SponsorLogo; onRemove: () => void }) {
+  const { attributes, listeners, setNodeRef, transform, transition, isDragging } = useSortable({
+    id: logo.storageId,
+  });
+
+  const style = {
+    transform: CSS.Transform.toString(transform),
+    transition,
+  };
+
+  return (
+    <div
+      ref={setNodeRef}
+      style={style}
+      className={cn(
+        "group relative size-16 cursor-grab rounded-lg border bg-muted/30 touch-none active:cursor-grabbing",
+        isDragging && "z-10 shadow-lg",
+      )}
+      {...attributes}
+      {...listeners}
+    >
+      <img
+        src={logo.url}
+        alt="Sponsor logo"
+        className="size-full rounded-lg object-contain p-1"
+        draggable={false}
+      />
+      <button
+        type="button"
+        onClick={(e) => {
+          e.stopPropagation();
+          onRemove();
+        }}
+        aria-label="Remove sponsor logo"
+        className="absolute -top-2 -right-2 flex size-5 items-center justify-center rounded-full border bg-background text-muted-foreground shadow-sm transition-colors hover:text-foreground"
+      >
+        <HugeiconsIcon icon={Cancel01Icon} size={12} />
+      </button>
+    </div>
+  );
+}
 
 export function SponsorLogos({
   eventId,
@@ -36,6 +86,11 @@ export function SponsorLogos({
   const addSponsorLogo = useMutation(api.printables.addSponsorLogo);
   const removeSponsorLogo = useMutation(api.printables.removeSponsorLogo);
   const reorderSponsorLogos = useMutation(api.printables.reorderSponsorLogos);
+
+  const sensors = useSensors(
+    useSensor(PointerSensor, { activationConstraint: { distance: 5 } }),
+    useSensor(KeyboardSensor),
+  );
 
   async function handleFile(file: File) {
     setUploading(true);
@@ -60,16 +115,13 @@ export function SponsorLogos({
     }
   }
 
-  async function moveLogo(index: number, direction: -1 | 1) {
-    const nextIndex = index + direction;
-    if (nextIndex < 0 || nextIndex >= logos.length) return;
-    const next = [...logos];
-    const [logo] = next.splice(index, 1);
-    next.splice(nextIndex, 0, logo);
+  async function handleDragEnd(event: DragEndEvent) {
+    const reordered = reorderByDragEvent(logos, event, (logo) => logo.storageId);
+    if (!reordered) return;
     try {
       await reorderSponsorLogos({
         eventId,
-        storageIds: next.map((item) => item.storageId),
+        storageIds: reordered.map((item) => item.storageId),
       });
     } catch (err) {
       toastError(err, "Could not reorder sponsor logos");
@@ -81,63 +133,33 @@ export function SponsorLogos({
       {!templateSaved ? (
         <Text variant="muted">Save the template before adding sponsor logos.</Text>
       ) : null}
-      <Row gap={2} className="flex-wrap">
-        {logos.map((logo, index) => (
-          <div
-            key={logo.storageId}
-            className="group relative size-16 rounded-lg border bg-muted/30"
-          >
-            <img
-              src={logo.url}
-              alt="Sponsor logo"
-              className="size-full rounded-lg object-contain p-1"
-            />
-            <button
-              type="button"
-              onClick={() => handleRemove(logo.storageId)}
-              aria-label="Remove sponsor logo"
-              className="absolute -top-2 -right-2 flex size-5 items-center justify-center rounded-full border bg-background text-muted-foreground shadow-sm transition-colors hover:text-foreground"
-            >
-              <HugeiconsIcon icon={Cancel01Icon} size={12} />
-            </button>
-            <div className="absolute inset-x-1 bottom-1 flex justify-between">
-              <Button
-                type="button"
-                variant="secondary"
-                size="icon-sm"
-                className="size-6 shadow-sm"
-                disabled={index === 0}
-                onClick={() => moveLogo(index, -1)}
-                aria-label="Move sponsor logo left"
-              >
-                <HugeiconsIcon icon={ArrowLeft01Icon} size={14} />
-              </Button>
-              <Button
-                type="button"
-                variant="secondary"
-                size="icon-sm"
-                className="size-6 shadow-sm"
-                disabled={index === logos.length - 1}
-                onClick={() => moveLogo(index, 1)}
-                aria-label="Move sponsor logo right"
-              >
-                <HugeiconsIcon icon={ArrowRight01Icon} size={14} />
-              </Button>
-            </div>
-          </div>
-        ))}
-        <Button
-          type="button"
-          variant="outline"
-          size="icon-lg"
-          className="size-16"
-          disabled={!templateSaved || uploading}
-          onClick={() => inputRef.current?.click()}
-          aria-label="Add sponsor logo"
+      <DndContext sensors={sensors} collisionDetection={closestCenter} onDragEnd={handleDragEnd}>
+        <SortableContext
+          items={logos.map((logo) => logo.storageId)}
+          strategy={horizontalListSortingStrategy}
         >
-          {uploading ? <Spinner /> : <HugeiconsIcon icon={ImageAdd02Icon} size={20} />}
-        </Button>
-      </Row>
+          <Row gap={2} className="flex-wrap">
+            {logos.map((logo) => (
+              <SortableSponsorLogo
+                key={logo.storageId}
+                logo={logo}
+                onRemove={() => handleRemove(logo.storageId)}
+              />
+            ))}
+            <Button
+              type="button"
+              variant="outline"
+              size="icon-lg"
+              className="size-16"
+              disabled={!templateSaved || uploading}
+              onClick={() => inputRef.current?.click()}
+              aria-label="Add sponsor logo"
+            >
+              {uploading ? <Spinner /> : <HugeiconsIcon icon={ImageAdd02Icon} size={20} />}
+            </Button>
+          </Row>
+        </SortableContext>
+      </DndContext>
       <input
         ref={inputRef}
         type="file"

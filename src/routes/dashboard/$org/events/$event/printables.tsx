@@ -1,7 +1,6 @@
 import { lazy, Suspense, useCallback, useMemo, useState } from "react";
 import { createFileRoute } from "@tanstack/react-router";
 import { useMutation, useQuery } from "convex/react";
-import { useStore } from "@tanstack/react-form";
 import type { FunctionReturnType } from "convex/server";
 import { z } from "zod";
 import { toast } from "sonner";
@@ -10,16 +9,6 @@ import { Download04Icon } from "@hugeicons/core-free-icons";
 import { api } from "@/convex/_generated/api";
 import type { Id } from "@/convex/_generated/dataModel";
 import { Button } from "@/components/ui/button";
-import {
-  AlertDialog,
-  AlertDialogAction,
-  AlertDialogCancel,
-  AlertDialogContent,
-  AlertDialogDescription,
-  AlertDialogFooter,
-  AlertDialogHeader,
-  AlertDialogTitle,
-} from "@/components/ui/alert-dialog";
 import {
   Card,
   CardContent,
@@ -71,7 +60,6 @@ type Registration = FunctionReturnType<typeof api.registrations.listForEvent>[nu
 type ParticipantField = FunctionReturnType<
   typeof api.participantFields.listForParticipantTable
 >[number];
-type PendingExport = { action: "download" | "print"; config: BadgeConfig };
 
 function slugifyFilename(name: string): string {
   return (
@@ -201,23 +189,17 @@ function PrintablesEditor({
     template ? templateToConfig(template) : DEFAULT_BADGE_CONFIG,
   );
 
-  // Exports reflect the *saved* template, so keep the persisted config separate
-  // from the live draft that drives the preview.
+  // Keep the persisted config around for undo; exports use the current draft.
   const savedConfig = useMemo(
     () => (template ? templateToConfig(template) : DEFAULT_BADGE_CONFIG),
     [template],
   );
-
-  // Narrow subscription: flips only on first edit / after a save, so it never
-  // re-renders the editor per keystroke the way subscribing to values would.
-  const isDirty = useStore(form.store, (state) => state.isDirty);
 
   const [selected, setSelected] = useState<Set<Id<"registrations">>>(() =>
     initialSelection(registrations, ids),
   );
   const [downloading, setDownloading] = useState(false);
   const [printing, setPrinting] = useState(false);
-  const [pendingExport, setPendingExport] = useState<PendingExport | null>(null);
 
   // The PDF renderer only embeds JPEG/PNG/SVG, so rasterise the (possibly WebP)
   // logos to PNG before they reach the badge document.
@@ -247,8 +229,8 @@ function PrintablesEditor({
     [registrations, selected],
   );
 
-  // A saved template is always size-valid (the mutation clamps dimensions), so
-  // the only gate left is having someone to print for.
+  // The export uses the current draft, so the only hard gate is having someone
+  // to print for.
   const canGenerate = selectedRegistrations.length > 0;
 
   async function exportConfig(action: "download" | "print", config: BadgeConfig) {
@@ -282,35 +264,9 @@ function PrintablesEditor({
     }
   }
 
-  // Exports reflect the saved template; if the draft has unsaved edits, confirm
-  // first via the dialog instead of silently exporting a stale design.
   function requestExport(action: "download" | "print") {
     if (!canGenerate) return;
-    if (isDirty) {
-      setPendingExport({ action, config: savedConfig });
-      return;
-    }
-    void exportConfig(action, savedConfig);
-  }
-
-  async function handleSaveAndExport() {
-    const pending = pendingExport;
-    setPendingExport(null);
-    if (!pending) return;
-    try {
-      const saved = await saveAndGetConfig();
-      if (!saved) return;
-      toast.success("Template saved");
-      await exportConfig(pending.action, saved);
-    } catch (err) {
-      toastError(err, "Could not save template");
-    }
-  }
-
-  function handleExportSaved() {
-    const pending = pendingExport;
-    setPendingExport(null);
-    if (pending) void exportConfig(pending.action, pending.config);
+    void exportConfig(action, form.state.values);
   }
 
   return (
@@ -322,6 +278,12 @@ function PrintablesEditor({
 
       <div className="grid items-start gap-6 lg:grid-cols-[1fr_22rem]">
         <Stack gap={6}>
+          <ParticipantPicker
+            registrations={registrations}
+            selected={selected}
+            onChange={setSelected}
+          />
+
           <PrintablesCustomizer
             form={form}
             eventId={eventId}
@@ -330,12 +292,7 @@ function PrintablesEditor({
             templateSaved={template !== null}
             orgAccentColor={org.accentColor ?? DEFAULT_ACCENT}
             orgSlug={org.slug}
-          />
-
-          <ParticipantPicker
-            registrations={registrations}
-            selected={selected}
-            onChange={setSelected}
+            restoreValues={savedConfig}
           />
         </Stack>
 
@@ -392,30 +349,6 @@ function PrintablesEditor({
           </Card>
         </Stack>
       </div>
-
-      <AlertDialog
-        open={pendingExport !== null}
-        onOpenChange={(open) => {
-          if (!open) setPendingExport(null);
-        }}
-      >
-        <AlertDialogContent>
-          <AlertDialogHeader>
-            <AlertDialogTitle>Unsaved changes</AlertDialogTitle>
-            <AlertDialogDescription>
-              Your changes haven&apos;t been saved. The PDF uses the last saved template — save
-              first to include your latest edits.
-            </AlertDialogDescription>
-          </AlertDialogHeader>
-          <AlertDialogFooter>
-            <AlertDialogCancel>Cancel</AlertDialogCancel>
-            <AlertDialogAction variant="outline" onClick={handleExportSaved}>
-              Export saved version
-            </AlertDialogAction>
-            <AlertDialogAction onClick={handleSaveAndExport}>Save &amp; export</AlertDialogAction>
-          </AlertDialogFooter>
-        </AlertDialogContent>
-      </AlertDialog>
     </Stack>
   );
 }

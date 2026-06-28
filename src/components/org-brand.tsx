@@ -5,7 +5,7 @@ export function OrgBrand({
   org,
   className,
 }: {
-  org: { _id: string; name: string; logoUrl?: string | null };
+  org: { _id: string; name: string; iconUrl?: string | null };
   className?: string;
 }) {
   return (
@@ -13,7 +13,7 @@ export function OrgBrand({
       <EntityAvatar
         seed={org._id}
         name={org.name}
-        src={org.logoUrl}
+        src={org.iconUrl}
         className="size-6 rounded-md"
       />
       <span>{org.name}</span>

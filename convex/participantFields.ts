@@ -30,6 +30,14 @@ function fieldHasStoredAnswers(field: Doc<"participantFields">): boolean {
   return field.answerCount > 0;
 }
 
+function uniqueFieldKey(label: string, existing: Doc<"participantFields">[], fallback: string) {
+  const key = slugify(label) || fallback;
+  if (existing.some((field) => field.key === key)) {
+    throw new ConvexError(`A field with the variable {{ ${key} }} already exists`);
+  }
+  return key;
+}
+
 export const listForEvent = query({
   args: { eventId: v.id("events") },
   handler: async (ctx, { eventId }) => {
@@ -72,9 +80,10 @@ export const create = mutation({
       .withIndex("by_event", (q) => q.eq("eventId", eventId))
       .collect();
     const order = existing.length;
+    const key = uniqueFieldKey(label, existing, `field-${order + 1}`);
     return ctx.db.insert("participantFields", {
       eventId,
-      key: slugify(label) || `field-${order + 1}`,
+      key,
       label,
       type,
       required,
@@ -110,7 +119,27 @@ export const update = mutation({
         throw new ConvexError("Cannot change field options after answers exist");
       }
     }
-    await ctx.db.patch(fieldId, { ...rest, updatedAt: Date.now() });
+    const patch: {
+      label?: string;
+      key?: string;
+      type?: Doc<"participantFields">["type"];
+      required?: boolean;
+      options?: string[];
+      order?: number;
+      updatedAt: number;
+    } = { ...rest, updatedAt: Date.now() };
+    if (rest.label !== undefined && rest.label !== field.label) {
+      const existing = await ctx.db
+        .query("participantFields")
+        .withIndex("by_event", (q) => q.eq("eventId", field.eventId))
+        .collect();
+      patch.key = uniqueFieldKey(
+        rest.label,
+        existing.filter((other) => other._id !== fieldId),
+        field.key,
+      );
+    }
+    await ctx.db.patch(fieldId, patch);
   },
 });
 

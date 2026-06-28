@@ -189,12 +189,26 @@ export const cascadeDelete = internalMutation({
       .take(DELETE_BATCH);
     await Promise.all(checkoutSessions.map((checkout) => ctx.db.delete(checkout._id)));
 
+    // At most one printable template per event; remove it and its sponsor
+    // logo assets alongside the other children.
+    const templates = await ctx.db
+      .query("printableTemplates")
+      .withIndex("by_event", (q) => q.eq("eventId", eventId))
+      .take(DELETE_BATCH);
+    for (const template of templates) {
+      for (const storageId of template.sponsorLogoStorageIds) {
+        await ctx.storage.delete(storageId);
+      }
+      await ctx.db.delete(template._id);
+    }
+
     if (
       regs.length === DELETE_BATCH ||
       tickets.length === DELETE_BATCH ||
       fields.length === DELETE_BATCH ||
       discountCodes.length === DELETE_BATCH ||
-      checkoutSessions.length === DELETE_BATCH
+      checkoutSessions.length === DELETE_BATCH ||
+      templates.length === DELETE_BATCH
     ) {
       await ctx.scheduler.runAfter(0, internal.events.cascadeDelete, { eventId });
       return;

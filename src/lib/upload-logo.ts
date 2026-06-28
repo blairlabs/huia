@@ -6,7 +6,7 @@ export async function uploadLogo(
   generateUploadUrl: () => Promise<string>,
   updateBranding: (args: {
     orgId: Id<"organizations">;
-    logoStorageId: Id<"_storage">;
+    iconStorageId: Id<"_storage">;
   }) => Promise<unknown>,
   orgId: Id<"organizations">,
 ) {
@@ -19,5 +19,5 @@ export async function uploadLogo(
   });
   if (!res.ok) throw new Error("Upload failed");
   const { storageId } = (await res.json()) as { storageId: Id<"_storage"> };
-  await updateBranding({ orgId, logoStorageId: storageId });
+  await updateBranding({ orgId, iconStorageId: storageId });
 }

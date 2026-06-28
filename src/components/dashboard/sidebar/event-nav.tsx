@@ -6,6 +6,7 @@ import {
   CheckmarkBadge01Icon,
   DashboardSquare01Icon,
   DiscountTag01Icon,
+  PrinterIcon,
   Settings01Icon as SettingsIcon,
   UserMultiple02Icon,
 } from "@hugeicons/core-free-icons";
@@ -30,6 +31,7 @@ export function EventNav({ orgSlug, eventId }: { orgSlug: string; eventId: Id<"e
     { label: "Overview", to: base, icon: DashboardSquare01Icon, exact: true },
     { label: "Participants", to: `${base}/participants`, icon: UserMultiple02Icon },
     { label: "Discounts", to: `${base}/discounts`, icon: DiscountTag01Icon },
+    { label: "Printables", to: `${base}/printables`, icon: PrinterIcon },
     { label: "Check-in", to: `${base}/check-in`, icon: CheckmarkBadge01Icon },
     { label: "Settings", to: `${base}/settings`, icon: SettingsIcon },
   ];

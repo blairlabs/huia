@@ -34,6 +34,7 @@ import { Route as OrgEventRegisterRouteImport } from './routes/$org/$event/regis
 import { Route as DashboardOrgEventsIndexRouteImport } from './routes/dashboard/$org/events/index'
 import { Route as DashboardOrgEventsEventIndexRouteImport } from './routes/dashboard/$org/events/$event/index'
 import { Route as DashboardOrgEventsEventSettingsRouteImport } from './routes/dashboard/$org/events/$event/settings'
+import { Route as DashboardOrgEventsEventPrintablesRouteImport } from './routes/dashboard/$org/events/$event/printables'
 import { Route as DashboardOrgEventsEventParticipantsRouteImport } from './routes/dashboard/$org/events/$event/participants'
 import { Route as DashboardOrgEventsEventDiscountsRouteImport } from './routes/dashboard/$org/events/$event/discounts'
 import { Route as DashboardOrgEventsEventCheckInRouteImport } from './routes/dashboard/$org/events/$event/check-in'
@@ -165,6 +166,12 @@ const DashboardOrgEventsEventSettingsRoute =
     path: '/events/$event/settings',
     getParentRoute: () => DashboardOrgRouteRoute,
   } as any)
+const DashboardOrgEventsEventPrintablesRoute =
+  DashboardOrgEventsEventPrintablesRouteImport.update({
+    id: '/events/$event/printables',
+    path: '/events/$event/printables',
+    getParentRoute: () => DashboardOrgRouteRoute,
+  } as any)
 const DashboardOrgEventsEventParticipantsRoute =
   DashboardOrgEventsEventParticipantsRouteImport.update({
     id: '/events/$event/participants',
@@ -210,6 +217,7 @@ export interface FileRoutesByFullPath {
   '/dashboard/$org/events/$event/check-in': typeof DashboardOrgEventsEventCheckInRoute
   '/dashboard/$org/events/$event/discounts': typeof DashboardOrgEventsEventDiscountsRoute
   '/dashboard/$org/events/$event/participants': typeof DashboardOrgEventsEventParticipantsRoute
+  '/dashboard/$org/events/$event/printables': typeof DashboardOrgEventsEventPrintablesRoute
   '/dashboard/$org/events/$event/settings': typeof DashboardOrgEventsEventSettingsRoute
   '/dashboard/$org/events/$event/': typeof DashboardOrgEventsEventIndexRoute
 }
@@ -236,6 +244,7 @@ export interface FileRoutesByTo {
   '/dashboard/$org/events/$event/check-in': typeof DashboardOrgEventsEventCheckInRoute
   '/dashboard/$org/events/$event/discounts': typeof DashboardOrgEventsEventDiscountsRoute
   '/dashboard/$org/events/$event/participants': typeof DashboardOrgEventsEventParticipantsRoute
+  '/dashboard/$org/events/$event/printables': typeof DashboardOrgEventsEventPrintablesRoute
   '/dashboard/$org/events/$event/settings': typeof DashboardOrgEventsEventSettingsRoute
   '/dashboard/$org/events/$event': typeof DashboardOrgEventsEventIndexRoute
 }
@@ -267,6 +276,7 @@ export interface FileRoutesById {
   '/dashboard/$org/events/$event/check-in': typeof DashboardOrgEventsEventCheckInRoute
   '/dashboard/$org/events/$event/discounts': typeof DashboardOrgEventsEventDiscountsRoute
   '/dashboard/$org/events/$event/participants': typeof DashboardOrgEventsEventParticipantsRoute
+  '/dashboard/$org/events/$event/printables': typeof DashboardOrgEventsEventPrintablesRoute
   '/dashboard/$org/events/$event/settings': typeof DashboardOrgEventsEventSettingsRoute
   '/dashboard/$org/events/$event/': typeof DashboardOrgEventsEventIndexRoute
 }
@@ -298,6 +308,7 @@ export interface FileRouteTypes {
     | '/dashboard/$org/events/$event/check-in'
     | '/dashboard/$org/events/$event/discounts'
     | '/dashboard/$org/events/$event/participants'
+    | '/dashboard/$org/events/$event/printables'
     | '/dashboard/$org/events/$event/settings'
     | '/dashboard/$org/events/$event/'
   fileRoutesByTo: FileRoutesByTo
@@ -324,6 +335,7 @@ export interface FileRouteTypes {
     | '/dashboard/$org/events/$event/check-in'
     | '/dashboard/$org/events/$event/discounts'
     | '/dashboard/$org/events/$event/participants'
+    | '/dashboard/$org/events/$event/printables'
     | '/dashboard/$org/events/$event/settings'
     | '/dashboard/$org/events/$event'
   id:
@@ -354,6 +366,7 @@ export interface FileRouteTypes {
     | '/dashboard/$org/events/$event/check-in'
     | '/dashboard/$org/events/$event/discounts'
     | '/dashboard/$org/events/$event/participants'
+    | '/dashboard/$org/events/$event/printables'
     | '/dashboard/$org/events/$event/settings'
     | '/dashboard/$org/events/$event/'
   fileRoutesById: FileRoutesById
@@ -549,6 +562,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof DashboardOrgEventsEventSettingsRouteImport
       parentRoute: typeof DashboardOrgRouteRoute
     }
+    '/dashboard/$org/events/$event/printables': {
+      id: '/dashboard/$org/events/$event/printables'
+      path: '/events/$event/printables'
+      fullPath: '/dashboard/$org/events/$event/printables'
+      preLoaderRoute: typeof DashboardOrgEventsEventPrintablesRouteImport
+      parentRoute: typeof DashboardOrgRouteRoute
+    }
     '/dashboard/$org/events/$event/participants': {
       id: '/dashboard/$org/events/$event/participants'
       path: '/events/$event/participants'
@@ -581,6 +601,7 @@ interface DashboardOrgRouteRouteChildren {
   DashboardOrgEventsEventCheckInRoute: typeof DashboardOrgEventsEventCheckInRoute
   DashboardOrgEventsEventDiscountsRoute: typeof DashboardOrgEventsEventDiscountsRoute
   DashboardOrgEventsEventParticipantsRoute: typeof DashboardOrgEventsEventParticipantsRoute
+  DashboardOrgEventsEventPrintablesRoute: typeof DashboardOrgEventsEventPrintablesRoute
   DashboardOrgEventsEventSettingsRoute: typeof DashboardOrgEventsEventSettingsRoute
   DashboardOrgEventsEventIndexRoute: typeof DashboardOrgEventsEventIndexRoute
 }
@@ -594,6 +615,8 @@ const DashboardOrgRouteRouteChildren: DashboardOrgRouteRouteChildren = {
   DashboardOrgEventsEventDiscountsRoute: DashboardOrgEventsEventDiscountsRoute,
   DashboardOrgEventsEventParticipantsRoute:
     DashboardOrgEventsEventParticipantsRoute,
+  DashboardOrgEventsEventPrintablesRoute:
+    DashboardOrgEventsEventPrintablesRoute,
   DashboardOrgEventsEventSettingsRoute: DashboardOrgEventsEventSettingsRoute,
   DashboardOrgEventsEventIndexRoute: DashboardOrgEventsEventIndexRoute,
 }

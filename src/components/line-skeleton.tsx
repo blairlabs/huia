@@ -1,8 +1,13 @@
+import type { ComponentProps } from "react";
 import { Skeleton } from "@/components/ui/skeleton";
 import { cn } from "@/lib/utils";
 
-export function LineSkeleton({ className }: { className?: string }) {
+export function LineSkeleton({ className, ...props }: ComponentProps<"div">) {
   return (
-    <Skeleton aria-hidden className={cn("block h-[1lh] max-w-full rounded-sm w-full", className)} />
+    <Skeleton
+      aria-hidden
+      className={cn("block h-[1lh] max-w-full rounded-sm w-full", className)}
+      {...props}
+    />
   );
 }

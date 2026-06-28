@@ -60,6 +60,7 @@ export function BadgeDimensionsCard({
                   max={maxWidth}
                   value={badge.widthMm}
                   invalid={hasIssue("badge.widthMm")}
+                  ariaDescribedBy={fieldIssue("badge.widthMm") ? "badge-width-error" : undefined}
                   onChange={(value) => form.setFieldValue("badge.widthMm", value)}
                 />
               </Stack>
@@ -71,6 +72,7 @@ export function BadgeDimensionsCard({
                   max={maxHeight}
                   value={badge.heightMm}
                   invalid={hasIssue("badge.heightMm")}
+                  ariaDescribedBy={fieldIssue("badge.heightMm") ? "badge-height-error" : undefined}
                   onChange={(value) => form.setFieldValue("badge.heightMm", value)}
                 />
               </Stack>
@@ -94,8 +96,8 @@ export function BadgeDimensionsCard({
                 />
               </Button>
             </Row>
-            <FieldError message={fieldIssue("badge.widthMm")} />
-            <FieldError message={fieldIssue("badge.heightMm")} />
+            <FieldError id="badge-width-error" message={fieldIssue("badge.widthMm")} />
+            <FieldError id="badge-height-error" message={fieldIssue("badge.heightMm")} />
           </Stack>
 
           <MmField

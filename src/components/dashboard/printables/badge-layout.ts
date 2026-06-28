@@ -50,6 +50,7 @@ export type SponsorLogoLayout = {
   maxLogoWidth: number;
   gap: number;
   rows: number;
+  visibleCount: number;
   width: number;
   height: number;
   rect: Rect | null;
@@ -158,6 +159,52 @@ export function measureLineStack({
   };
 }
 
+function sponsorBlockHeight(rowCount: number, logoH: number, gap: number) {
+  return rowCount * logoH + Math.max(0, rowCount - 1) * gap;
+}
+
+function constrainSponsorLogos({
+  count,
+  rows,
+  logosPerRow,
+  logoHeight,
+  availableHeight,
+  gap,
+}: {
+  count: number;
+  rows: number;
+  logosPerRow: number;
+  logoHeight: number;
+  availableHeight: number;
+  gap: number;
+}) {
+  if (sponsorBlockHeight(rows, logoHeight, gap) <= availableHeight) {
+    return { effectiveCount: count, effectiveRows: rows, effectiveLogoHeight: logoHeight };
+  }
+
+  const maxRowsAtFullHeight = Math.floor((availableHeight + gap) / (logoHeight + gap));
+  let effectiveCount = count;
+  let effectiveLogoHeight = logoHeight;
+  let effectiveRows = rows;
+
+  if (maxRowsAtFullHeight >= 1) {
+    effectiveRows = Math.min(rows, maxRowsAtFullHeight);
+    effectiveCount = Math.min(count, effectiveRows * logosPerRow);
+  } else {
+    effectiveRows = 1;
+    effectiveCount = Math.min(count, logosPerRow);
+    effectiveLogoHeight = Math.min(logoHeight, availableHeight);
+  }
+
+  effectiveRows = Math.ceil(effectiveCount / logosPerRow);
+  if (sponsorBlockHeight(effectiveRows, effectiveLogoHeight, gap) > availableHeight) {
+    effectiveLogoHeight =
+      (availableHeight - Math.max(0, effectiveRows - 1) * gap) / effectiveRows;
+  }
+
+  return { effectiveCount, effectiveRows, effectiveLogoHeight };
+}
+
 export function sponsorLogoLayout({
   widthPt,
   heightPt,
@@ -181,35 +228,53 @@ export function sponsorLogoLayout({
   const availableWidth = Math.max(0, widthPt - padding * 2);
 
   if (count === 0) {
-    return { logoHeight, maxLogoWidth, gap, rows: 0, width: 0, height: 0, rect: null };
+    return {
+      logoHeight,
+      maxLogoWidth,
+      gap,
+      rows: 0,
+      visibleCount: 0,
+      width: 0,
+      height: 0,
+      rect: null,
+    };
   }
 
   const logoSlotWidth = Math.min(maxLogoWidth, availableWidth);
   const logosPerRow =
     logoSlotWidth > 0 ? Math.max(1, Math.floor((availableWidth + gap) / (logoSlotWidth + gap))) : 1;
   const rows = Math.ceil(count / logosPerRow);
-  const lastRowCount = count - (rows - 1) * logosPerRow;
-  const widestRowCount = rows > 1 ? logosPerRow : lastRowCount;
+  const availableHeight = Math.max(0, heightPt - padding * 2);
+  const { effectiveCount, effectiveRows, effectiveLogoHeight } = constrainSponsorLogos({
+    count,
+    rows,
+    logosPerRow,
+    logoHeight,
+    availableHeight,
+    gap,
+  });
+
+  const lastRowCount = effectiveCount - (effectiveRows - 1) * logosPerRow;
+  const widestRowCount = effectiveRows > 1 ? logosPerRow : lastRowCount;
   const blockWidth = Math.min(
     availableWidth,
     widestRowCount * logoSlotWidth + Math.max(0, widestRowCount - 1) * gap,
   );
-  const blockHeight = rows * logoHeight + Math.max(0, rows - 1) * gap;
-  const availableHeight = Math.max(0, heightPt - padding * 2);
-  const clampedBlockHeight = Math.min(blockHeight, availableHeight);
+  const blockHeight = sponsorBlockHeight(effectiveRows, effectiveLogoHeight, gap);
 
   return {
-    logoHeight,
+    logoHeight: effectiveLogoHeight,
     maxLogoWidth,
     gap,
-    rows,
+    rows: effectiveRows,
+    visibleCount: effectiveCount,
     width: blockWidth,
-    height: clampedBlockHeight,
+    height: blockHeight,
     rect: {
       x: alignedX({ alignment: sponsorLogoAlignment, padding, widthPt, blockWidth }),
-      y: heightPt - padding - clampedBlockHeight,
+      y: heightPt - padding - blockHeight,
       width: blockWidth,
-      height: clampedBlockHeight,
+      height: blockHeight,
     },
   };
 }

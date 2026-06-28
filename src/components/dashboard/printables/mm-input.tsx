@@ -36,6 +36,10 @@ export function MmInput({
   }, [value]);
 
   function commitDraft(nextDraft: string) {
+    if (nextDraft.trim() === "") {
+      setDraft(String(value));
+      return;
+    }
     const parsed = Number(nextDraft);
     if (Number.isFinite(parsed)) {
       onChange(parsed);

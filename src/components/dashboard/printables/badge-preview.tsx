@@ -162,7 +162,7 @@ function HtmlBadgePreview({
             gap: sponsors.gap,
           }}
         >
-          {branding.sponsorLogoUrls.map((url) => (
+          {branding.sponsorLogoUrls.slice(0, sponsors.visibleCount).map((url) => (
             <img
               key={url}
               src={url}

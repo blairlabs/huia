@@ -60,7 +60,7 @@ export function MmField({
         value={value}
         invalid={hasIssue(path)}
         ariaLabel={ariaLabel}
-        ariaDescribedBy={message ? errorId : undefined}
+        ariaDescribedBy={message && !hideError ? errorId : undefined}
         onChange={onChange}
       />
       {hideError ? null : <FieldError id={errorId} message={message} />}

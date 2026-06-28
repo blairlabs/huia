@@ -16,7 +16,6 @@ import { HugeiconsIcon } from "@hugeicons/react";
 import { PlusSignIcon } from "@hugeicons/core-free-icons";
 import { Button } from "@/components/ui/button";
 import { Card, CardAction, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
-import { Empty, EmptyDescription, EmptyHeader, EmptyTitle } from "@/components/ui/empty";
 import { Stack } from "@/components/layout";
 import { reorderByDragEvent } from "@/lib/dnd-reorder";
 import { SortableBadgeLine } from "@/components/dashboard/printables/badge-line-card";
@@ -152,15 +151,6 @@ export function BadgeLinesCard({
               </Stack>
             </SortableContext>
           </DndContext>
-
-          {fields.length === 0 ? (
-            <Empty className="border">
-              <EmptyHeader>
-                <EmptyTitle>No custom variables yet</EmptyTitle>
-                <EmptyDescription>This event has no custom fields yet.</EmptyDescription>
-              </EmptyHeader>
-            </Empty>
-          ) : null}
         </Stack>
       </CardContent>
     </Card>

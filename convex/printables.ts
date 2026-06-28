@@ -217,8 +217,8 @@ export const cleanupSponsorLogoUpload = mutation({
     ) {
       return;
     }
-    if (upload.pendingStorageId && upload.pendingStorageId !== storageId) return;
-    await ctx.storage.delete(storageId);
+    if (!upload.pendingStorageId || upload.pendingStorageId !== storageId) return;
+    await ctx.storage.delete(upload.pendingStorageId);
     await ctx.db.patch(uploadId, { pendingStorageId: undefined, updatedAt: Date.now() });
   },
 });

@@ -3,7 +3,7 @@ import { getBy } from "@tanstack/react-form";
 
 import { useFieldContext, useFormContext } from "@/components/forms/form-context";
 import { BaseSubmitButton } from "@/components/forms/submit-button";
-import { hasUnsavedChanges } from "@/hooks/use-synced-form";
+import { meetsDirtyRequirement } from "@/hooks/use-synced-form";
 import { Checkbox } from "@/components/ui/checkbox";
 import { Field, FieldDescription, FieldError, FieldLabel } from "@/components/ui/field";
 import { Input } from "@/components/ui/input";
@@ -362,12 +362,12 @@ function SubmitButton({
     <form.Subscribe
       selector={(state) => ({
         canSubmit: state.canSubmit,
-        hasChanges: hasUnsavedChanges(state),
+        dirtyRequirementMet: meetsDirtyRequirement(state, requireDirty),
         isSubmitting: state.isSubmitting,
         values: state.values as Record<string, unknown>,
       })}
     >
-      {({ canSubmit, hasChanges, isSubmitting, values }) => {
+      {({ canSubmit, dirtyRequirementMet, isSubmitting, values }) => {
         const missing = (requireNonEmpty ?? []).some((path) => {
           const value = getBy(values, path);
           return typeof value !== "string" || value.trim() === "";
@@ -376,7 +376,7 @@ function SubmitButton({
         return (
           <BaseSubmitButton
             pending={isSubmitting}
-            disabled={!canSubmit || missing || (requireDirty && !hasChanges)}
+            disabled={!canSubmit || missing || !dirtyRequirementMet}
             pendingLabel={pendingLabel}
             {...props}
           >

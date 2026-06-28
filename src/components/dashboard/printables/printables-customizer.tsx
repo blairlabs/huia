@@ -41,7 +41,7 @@ import { Text } from "@/components/text";
 import { cn } from "@/lib/utils";
 import { withForm } from "@/components/forms/form";
 import { SponsorLogos } from "./sponsor-logos";
-import { BADGE_FONT_FAMILIES } from "./fonts";
+import { BADGE_FONT_FAMILIES } from "./badge-font-assets";
 import {
   BADGE_MIN_MM,
   BADGE_SIZE_PRESETS,

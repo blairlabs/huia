@@ -6,7 +6,7 @@ import type { FunctionReturnType } from "convex/server";
 import { z } from "zod";
 import { toast } from "sonner";
 import { HugeiconsIcon } from "@hugeicons/react";
-import { Download04Icon } from "@hugeicons/core-free-icons";
+import { Download04Icon, PrinterIcon } from "@hugeicons/core-free-icons";
 import { api } from "@/convex/_generated/api";
 import type { Id } from "@/convex/_generated/dataModel";
 import { Button } from "@/components/ui/button";
@@ -356,6 +356,7 @@ function PrintablesEditor({
                   onClick={() => requestExport("print")}
                   disabled={printing || downloading || !canGenerate}
                 >
+                  <HugeiconsIcon icon={PrinterIcon} size={16} />
                   {printing ? "Printing…" : "Print"}
                 </Button>
                 <Button

@@ -3,6 +3,7 @@
 // drift. Keep this module free of server-only imports.
 
 export type PaperSize = "a4" | "a3";
+export type SheetOrientation = "portrait" | "landscape";
 
 // Minimum disallows degenerate sizes; a zero/empty dimension produces a 0×0 PDF
 // page that crashes the renderer.
@@ -21,8 +22,12 @@ export const MIN_LINE_GAP_MM = 0;
 export const MAX_LINE_GAP_MM = 10;
 export const MIN_SPONSOR_LOGO_GAP_MM = 0;
 export const MAX_SPONSOR_LOGO_GAP_MM = 10;
-export const MIN_OBSTACLE_GAP_MM = 0;
-export const MAX_OBSTACLE_GAP_MM = 10;
+export const MIN_LOGO_TEXT_GAP_MM = 0;
+export const MAX_LOGO_TEXT_GAP_MM = 10;
+export const MIN_SHEET_MARGIN_MM = 0;
+export const MAX_SHEET_MARGIN_MM = 25;
+export const MIN_SHEET_BADGE_GAP_MM = 0;
+export const MAX_SHEET_BADGE_GAP_MM = 20;
 export const MIN_CUT_GUIDE_STROKE_WIDTH_MM = 0.1;
 export const MAX_CUT_GUIDE_STROKE_WIDTH_MM = 2;
 export const MIN_CUT_GUIDE_RADIUS_MM = 0;
@@ -37,25 +42,45 @@ export const SHEET_MM: Record<PaperSize, { width: number; height: number }> = {
 // Margin reserved on each edge so a badge (plus cut guides) always fits.
 export const SHEET_MARGIN_MM = 5;
 
-export function maxBadgeWidthMm(paperSize: PaperSize): number {
-  return SHEET_MM[paperSize].width - 2 * SHEET_MARGIN_MM;
+export function sheetDimensionsMm(
+  paperSize: PaperSize,
+  orientation: SheetOrientation = "portrait",
+): { width: number; height: number } {
+  const sheet = SHEET_MM[paperSize];
+  return orientation === "landscape" ? { width: sheet.height, height: sheet.width } : sheet;
 }
 
-export function maxBadgeHeightMm(paperSize: PaperSize): number {
-  return SHEET_MM[paperSize].height - 2 * SHEET_MARGIN_MM;
+export function maxBadgeWidthMm(
+  paperSize: PaperSize,
+  orientation: SheetOrientation = "portrait",
+  sheetMarginMm = SHEET_MARGIN_MM,
+): number {
+  return sheetDimensionsMm(paperSize, orientation).width - 2 * sheetMarginMm;
+}
+
+export function maxBadgeHeightMm(
+  paperSize: PaperSize,
+  orientation: SheetOrientation = "portrait",
+  sheetMarginMm = SHEET_MARGIN_MM,
+): number {
+  return sheetDimensionsMm(paperSize, orientation).height - 2 * sheetMarginMm;
 }
 
 export function isBadgeSizeValid(config: {
   paperSize: PaperSize;
+  sheetOrientation?: SheetOrientation;
+  sheetMarginMm?: number;
   badgeWidthMm: number;
   badgeHeightMm: number;
 }): boolean {
+  const orientation = config.sheetOrientation ?? "portrait";
+  const margin = config.sheetMarginMm ?? SHEET_MARGIN_MM;
   return (
     Number.isFinite(config.badgeWidthMm) &&
     Number.isFinite(config.badgeHeightMm) &&
     config.badgeWidthMm >= MIN_BADGE_MM &&
-    config.badgeWidthMm <= maxBadgeWidthMm(config.paperSize) &&
+    config.badgeWidthMm <= maxBadgeWidthMm(config.paperSize, orientation, margin) &&
     config.badgeHeightMm >= MIN_BADGE_MM &&
-    config.badgeHeightMm <= maxBadgeHeightMm(config.paperSize)
+    config.badgeHeightMm <= maxBadgeHeightMm(config.paperSize, orientation, margin)
   );
 }

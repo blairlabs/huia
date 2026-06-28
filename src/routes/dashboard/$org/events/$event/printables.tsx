@@ -231,14 +231,13 @@ function PrintablesEditor({
   // config; sponsor/org logos come from the (separately managed) template.
   const brandingFor = useCallback(
     (cfg: BadgeConfig): BadgeBranding => ({
-      accentColor:
-        cfg.accentMode === "none"
-          ? undefined
-          : cfg.accentMode === "custom"
-            ? (cfg.accentColorOverride ?? org.accentColor ?? DEFAULT_ACCENT)
-            : (org.accentColor ?? DEFAULT_ACCENT),
+      accentColor: !cfg.accentEnabled
+        ? undefined
+        : cfg.accentColorSource === "custom"
+          ? (cfg.accentColorOverride ?? org.accentColor ?? DEFAULT_ACCENT)
+          : (org.accentColor ?? DEFAULT_ACCENT),
       logoUrl: logos.orgLogoUrl,
-      sponsorLogoUrls: logos.sponsorLogoUrls,
+      sponsorLogoUrls: cfg.showSponsorLogos ? logos.sponsorLogoUrls : [],
     }),
     [org.accentColor, logos],
   );
@@ -330,6 +329,7 @@ function PrintablesEditor({
             sponsorLogos={template?.sponsorLogos ?? []}
             templateSaved={template !== null}
             orgAccentColor={org.accentColor ?? DEFAULT_ACCENT}
+            orgSlug={org.slug}
           />
 
           <ParticipantPicker

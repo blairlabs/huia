@@ -139,7 +139,7 @@ export function Badge({
     obstacle: logoObstacle,
     lineStackWidth: topStack.width,
     lineStackHeight: topStack.height,
-    obstacleGapMm: config.obstacleGapMm,
+    logoTextGapMm: config.orgLogoTextGapMm,
   });
   const bottomPlacement = edgeLinePlacement({
     edge: "bottom",
@@ -150,7 +150,7 @@ export function Badge({
     obstacle: sponsors.rect,
     lineStackWidth: bottomStack.width,
     lineStackHeight: bottomStack.height,
-    obstacleGapMm: config.obstacleGapMm,
+    logoTextGapMm: config.sponsorLogoTextGapMm,
   });
 
   return (

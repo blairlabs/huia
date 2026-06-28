@@ -164,7 +164,7 @@ function HtmlBadgePreview({
     obstacle: logoObstacle,
     lineStackWidth: topStack.width,
     lineStackHeight: topStack.height,
-    obstacleGapMm: config.obstacleGapMm,
+    logoTextGapMm: config.orgLogoTextGapMm,
   });
   const bottomPlacement = edgeLinePlacement({
     edge: "bottom",
@@ -175,7 +175,7 @@ function HtmlBadgePreview({
     obstacle: sponsors.rect,
     lineStackWidth: bottomStack.width,
     lineStackHeight: bottomStack.height,
-    obstacleGapMm: config.obstacleGapMm,
+    logoTextGapMm: config.sponsorLogoTextGapMm,
   });
 
   const badgeStyle: CSSProperties = {

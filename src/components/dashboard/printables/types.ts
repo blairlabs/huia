@@ -1,9 +1,14 @@
-import { LOGO_SIZE_MIN_MM, MIN_BADGE_MM, type PaperSize } from "@/convex/lib/badge_geometry";
+import {
+  LOGO_SIZE_MIN_MM,
+  MIN_BADGE_MM,
+  type PaperSize,
+  type SheetOrientation,
+} from "@/convex/lib/badge_geometry";
 
-export type { PaperSize };
+export type { PaperSize, SheetOrientation };
 export type BadgeLinePosition = "top" | "middle" | "bottom";
 export type BadgeLineFontWeight = 400 | 500 | 600 | 700;
-export type BadgeAccentMode = "organization" | "custom" | "none";
+export type BadgeAccentColorSource = "organization" | "custom";
 
 export type BadgeLine = {
   id: string;
@@ -17,23 +22,30 @@ export type BadgeLine = {
 
 export type BadgeConfig = {
   paperSize: PaperSize;
+  sheetOrientation: SheetOrientation;
+  sheetMarginMm: number;
+  sheetBadgeGapXMm: number;
+  sheetBadgeGapYMm: number;
   badgeWidthMm: number;
   badgeHeightMm: number;
   orgLogoHeightMm: number;
   sponsorLogoHeightMm: number;
+  showSponsorLogos: boolean;
   cutGuides: boolean;
   cutGuideColor: string;
   cutGuideStrokeWidthMm: number;
   cutGuideRadiusMm: number;
   showLogo: boolean;
-  accentMode: BadgeAccentMode;
+  accentEnabled: boolean;
+  accentColorSource: BadgeAccentColorSource;
   accentColorOverride?: string;
   fontFamily: string;
   contentPaddingMm: number;
   accentHeightMm: number;
   lineGapMm: number;
   sponsorLogoGapMm: number;
-  obstacleGapMm: number;
+  orgLogoTextGapMm: number;
+  sponsorLogoTextGapMm: number;
   lines: BadgeLine[];
 };
 
@@ -59,31 +71,65 @@ export const PAPER_SIZES: Record<PaperSize, { widthPt: number; heightPt: number 
 
 export const DEFAULT_BADGE_CONFIG: BadgeConfig = {
   paperSize: "a4",
-  badgeWidthMm: 90,
-  badgeHeightMm: 54,
-  orgLogoHeightMm: 9,
-  sponsorLogoHeightMm: 5,
+  sheetOrientation: "landscape",
+  sheetMarginMm: 8,
+  sheetBadgeGapXMm: 4,
+  sheetBadgeGapYMm: 4,
+  badgeWidthMm: 110,
+  badgeHeightMm: 150,
+  orgLogoHeightMm: 12,
+  sponsorLogoHeightMm: 12,
+  showSponsorLogos: false,
   cutGuides: true,
-  cutGuideColor: "#d4d4d8",
-  cutGuideStrokeWidthMm: 0.2,
-  cutGuideRadiusMm: 0,
+  cutGuideColor: "#cccccc",
+  cutGuideStrokeWidthMm: 0.4,
+  cutGuideRadiusMm: 8,
   showLogo: true,
-  accentMode: "organization",
+  accentEnabled: true,
+  accentColorSource: "organization",
   fontFamily: "IBM Plex Sans",
-  contentPaddingMm: 3.5,
-  accentHeightMm: 2,
-  lineGapMm: 0.7,
-  sponsorLogoGapMm: 2,
-  obstacleGapMm: 2.8,
+  contentPaddingMm: 8,
+  accentHeightMm: 7.5,
+  lineGapMm: 1.5,
+  sponsorLogoGapMm: 4,
+  orgLogoTextGapMm: 4,
+  sponsorLogoTextGapMm: 4,
   lines: [
+    {
+      id: "event",
+      template: "Event",
+      position: "top",
+      fontSizeMm: 4,
+      fontWeight: 400,
+      textColor: "#000000",
+      order: 0,
+    },
     {
       id: "name",
       template: "{{ name }}",
       position: "middle",
-      fontSizeMm: 8.5,
+      fontSizeMm: 12,
       fontWeight: 600,
-      textColor: "#18181b",
-      order: 0,
+      textColor: "#000000",
+      order: 1,
+    },
+    {
+      id: "email",
+      template: "{{ email }}",
+      position: "middle",
+      fontSizeMm: 8,
+      fontWeight: 400,
+      textColor: "#333333",
+      order: 2,
+    },
+    {
+      id: "year",
+      template: "2026",
+      position: "bottom",
+      fontSizeMm: 4,
+      fontWeight: 400,
+      textColor: "#000000",
+      order: 3,
     },
   ],
 };
@@ -104,14 +150,19 @@ export {
   MAX_LINE_GAP_MM,
   MIN_SPONSOR_LOGO_GAP_MM,
   MAX_SPONSOR_LOGO_GAP_MM,
-  MIN_OBSTACLE_GAP_MM,
-  MAX_OBSTACLE_GAP_MM,
+  MIN_LOGO_TEXT_GAP_MM,
+  MAX_LOGO_TEXT_GAP_MM,
+  MIN_SHEET_MARGIN_MM,
+  MAX_SHEET_MARGIN_MM,
+  MIN_SHEET_BADGE_GAP_MM,
+  MAX_SHEET_BADGE_GAP_MM,
   MIN_CUT_GUIDE_STROKE_WIDTH_MM,
   MAX_CUT_GUIDE_STROKE_WIDTH_MM,
   MIN_CUT_GUIDE_RADIUS_MM,
   MAX_CUT_GUIDE_RADIUS_MM,
   maxBadgeWidthMm,
   maxBadgeHeightMm,
+  sheetDimensionsMm,
   isBadgeSizeValid,
 } from "@/convex/lib/badge_geometry";
 

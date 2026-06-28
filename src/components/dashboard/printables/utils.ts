@@ -21,20 +21,27 @@ type Registration = FunctionReturnType<typeof api.registrations.listForEvent>[nu
 type TemplateConfigSource = Pick<
   Doc<"printableTemplates">,
   | "paperSize"
+  | "sheetOrientation"
+  | "sheetMarginMm"
+  | "sheetBadgeGapXMm"
+  | "sheetBadgeGapYMm"
   | "badgeWidthMm"
   | "badgeHeightMm"
   | "orgLogoHeightMm"
   | "sponsorLogoHeightMm"
+  | "showSponsorLogos"
   | "cutGuides"
   | "showLogo"
-  | "accentMode"
+  | "accentEnabled"
+  | "accentColorSource"
   | "accentColorOverride"
   | "fontFamily"
   | "contentPaddingMm"
   | "accentHeightMm"
   | "lineGapMm"
   | "sponsorLogoGapMm"
-  | "obstacleGapMm"
+  | "orgLogoTextGapMm"
+  | "sponsorLogoTextGapMm"
 > & {
   cutGuideColor?: string;
   cutGuideStrokeWidthMm?: number;
@@ -74,24 +81,32 @@ function lineToConfig(line: TemplateConfigSource["lines"][number]): BadgeLine {
 export function templateToConfig(template: TemplateConfigSource): BadgeConfig {
   return {
     paperSize: template.paperSize,
+    sheetOrientation: template.sheetOrientation ?? DEFAULT_BADGE_CONFIG.sheetOrientation,
+    sheetMarginMm: template.sheetMarginMm ?? DEFAULT_BADGE_CONFIG.sheetMarginMm,
+    sheetBadgeGapXMm: template.sheetBadgeGapXMm ?? DEFAULT_BADGE_CONFIG.sheetBadgeGapXMm,
+    sheetBadgeGapYMm: template.sheetBadgeGapYMm ?? DEFAULT_BADGE_CONFIG.sheetBadgeGapYMm,
     badgeWidthMm: template.badgeWidthMm,
     badgeHeightMm: template.badgeHeightMm,
     orgLogoHeightMm: template.orgLogoHeightMm,
     sponsorLogoHeightMm: template.sponsorLogoHeightMm,
+    showSponsorLogos: template.showSponsorLogos,
     cutGuides: template.cutGuides,
     cutGuideColor: template.cutGuideColor ?? DEFAULT_BADGE_CONFIG.cutGuideColor,
     cutGuideStrokeWidthMm:
       template.cutGuideStrokeWidthMm ?? DEFAULT_BADGE_CONFIG.cutGuideStrokeWidthMm,
     cutGuideRadiusMm: template.cutGuideRadiusMm ?? DEFAULT_BADGE_CONFIG.cutGuideRadiusMm,
     showLogo: template.showLogo,
-    accentMode: template.accentMode,
+    accentEnabled: template.accentEnabled,
+    accentColorSource: template.accentColorSource,
     accentColorOverride: template.accentColorOverride,
     fontFamily: template.fontFamily,
     contentPaddingMm: template.contentPaddingMm ?? DEFAULT_BADGE_CONFIG.contentPaddingMm,
     accentHeightMm: template.accentHeightMm ?? DEFAULT_BADGE_CONFIG.accentHeightMm,
     lineGapMm: template.lineGapMm ?? DEFAULT_BADGE_CONFIG.lineGapMm,
     sponsorLogoGapMm: template.sponsorLogoGapMm ?? DEFAULT_BADGE_CONFIG.sponsorLogoGapMm,
-    obstacleGapMm: template.obstacleGapMm ?? DEFAULT_BADGE_CONFIG.obstacleGapMm,
+    orgLogoTextGapMm: template.orgLogoTextGapMm ?? DEFAULT_BADGE_CONFIG.orgLogoTextGapMm,
+    sponsorLogoTextGapMm:
+      template.sponsorLogoTextGapMm ?? DEFAULT_BADGE_CONFIG.sponsorLogoTextGapMm,
     lines: template.lines.map(lineToConfig),
   };
 }

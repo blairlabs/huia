@@ -19,6 +19,7 @@ import {
 } from "@/components/ui/dropdown-menu";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
+import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
 import { Select, SelectContent, SelectItem, SelectTrigger } from "@/components/ui/select";
 import { Row, Stack } from "@/components/layout";
 import { Text } from "@/components/text";
@@ -128,7 +129,7 @@ function BadgeLineHeaderRow({
         className="flex-1"
       />
       <BadgeLineVariableMenu fields={fields} onAppendVariable={onAppendVariable} />
-      <BadgeLineAppearanceMenu
+      <BadgeLineAppearancePopover
         line={line}
         fontOptions={fontOptions}
         fontSizeIssue={fontSizeIssue}
@@ -286,7 +287,7 @@ function BadgeLineStyleControls({
   );
 }
 
-function BadgeLineAppearanceMenu({
+function BadgeLineAppearancePopover({
   line,
   fontOptions,
   fontSizeIssue,
@@ -298,24 +299,24 @@ function BadgeLineAppearanceMenu({
   onUpdate: (patch: Partial<BadgeLine>) => void;
 }) {
   return (
-    <DropdownMenu>
-      <DropdownMenuTrigger
+    <Popover>
+      <PopoverTrigger
         type="button"
         className={cn(buttonVariants({ variant: "outline", size: "sm" }), "shrink-0")}
         aria-label="Line appearance settings"
       >
         <HugeiconsIcon icon={CustomizeIcon} size={16} />
         Appearance
-      </DropdownMenuTrigger>
-      <DropdownMenuContent align="end" className="w-80 p-3">
+      </PopoverTrigger>
+      <PopoverContent align="end" className="w-80 p-3">
         <BadgeLineStyleControls
           line={line}
           fontOptions={fontOptions}
           fontSizeIssue={fontSizeIssue}
           onUpdate={onUpdate}
         />
-      </DropdownMenuContent>
-    </DropdownMenu>
+      </PopoverContent>
+    </Popover>
   );
 }
 

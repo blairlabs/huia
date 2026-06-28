@@ -1,5 +1,6 @@
 import { lazy, Suspense, useCallback, useMemo, useState } from "react";
 import { createFileRoute } from "@tanstack/react-router";
+import { useStore } from "@tanstack/react-form";
 import { useMutation, useQuery } from "convex/react";
 import type { FunctionReturnType } from "convex/server";
 import { z } from "zod";
@@ -28,6 +29,7 @@ import { useRasterizedLogos } from "@/components/dashboard/printables/use-raster
 import { DEFAULT_BADGE_CONFIG } from "@/components/dashboard/printables/types";
 import type { BadgeBranding, BadgeConfig } from "@/components/dashboard/printables/types";
 import { resolveParticipant, templateToConfig } from "@/components/dashboard/printables/utils";
+import { badgeConfigSchema, firstBadgeConfigError } from "@/convex/lib/badge_config";
 
 // Lazy-load the preview so `@react-pdf/renderer` + embedded fonts stay out of
 // the route's initial bundle and load after first paint.
@@ -162,6 +164,7 @@ function PrintablesEditor({
   const form = useAppForm({
     // The saved template is already loaded, so seed the draft synchronously.
     defaultValues: template ? templateToConfig(template) : DEFAULT_BADGE_CONFIG,
+    validators: { onSubmit: badgeConfigSchema },
     onSubmit: async () => {
       try {
         if (await saveAndGetConfig()) toast.success("Template saved");
@@ -229,9 +232,10 @@ function PrintablesEditor({
     [registrations, selected],
   );
 
-  // The export uses the current draft, so the only hard gate is having someone
-  // to print for.
-  const canGenerate = selectedRegistrations.length > 0;
+  const draftConfig = useStore(form.store, (state) => state.values);
+  const draftError = useMemo(() => firstBadgeConfigError(draftConfig), [draftConfig]);
+
+  const canGenerate = selectedRegistrations.length > 0 && draftError === null;
 
   async function exportConfig(action: "download" | "print", config: BadgeConfig) {
     if (selectedRegistrations.length === 0) return;
@@ -265,7 +269,12 @@ function PrintablesEditor({
   }
 
   function requestExport(action: "download" | "print") {
-    if (!canGenerate) return;
+    if (selectedRegistrations.length === 0) return;
+    const error = firstBadgeConfigError(form.state.values);
+    if (error) {
+      toast.error(error);
+      return;
+    }
     void exportConfig(action, form.state.values);
   }
 
@@ -326,7 +335,12 @@ function PrintablesEditor({
               <CardTitle>Download</CardTitle>
               <CardDescription>Generate a print-ready PDF.</CardDescription>
             </CardHeader>
-            <CardFooter>
+            <CardFooter className="flex-col items-stretch gap-3">
+              {draftError && selectedRegistrations.length > 0 ? (
+                <Text variant="muted" className="text-destructive text-sm">
+                  {draftError}
+                </Text>
+              ) : null}
               <Row gap={2} className="w-full">
                 <Button
                   variant="outline"

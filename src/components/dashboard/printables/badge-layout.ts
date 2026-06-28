@@ -8,10 +8,12 @@ import type {
 } from "./types";
 import { clampLogoSizeMm, mmToPt, ORG_LOGO_SIZE_MAX_MM, SPONSOR_LOGO_SIZE_MAX_MM } from "./types";
 
-export const DEFAULT_LINE_TEXT_COLOR = "#18181b";
-export const LINE_FONT_SIZE_MIN_MM = 2;
-export const LINE_FONT_SIZE_MAX_MM = 18;
-export const LINE_FONT_SIZE_STEP_MM = 0.5;
+export {
+  DEFAULT_LINE_TEXT_COLOR,
+  LINE_FONT_SIZE_MIN_MM,
+  LINE_FONT_SIZE_MAX_MM,
+  LINE_FONT_SIZE_STEP_MM,
+} from "@/convex/lib/badge_config";
 
 const LEGACY_LINE_SIZE_PT: Record<string, number> = {
   xs: 7,

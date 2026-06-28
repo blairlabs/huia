@@ -82,14 +82,6 @@ function selectedLinePosition(value: BadgeLinePosition) {
   return LINE_POSITIONS.find((position) => position.value === value) ?? LINE_POSITIONS[1];
 }
 
-function isLineFontSizeOutOfRange(fontSizeMm: number): boolean {
-  return (
-    !Number.isFinite(fontSizeMm) ||
-    fontSizeMm < LINE_FONT_SIZE_MIN_MM ||
-    fontSizeMm > LINE_FONT_SIZE_MAX_MM
-  );
-}
-
 function BadgeLineDragHandle({
   attributes,
   listeners,
@@ -208,10 +200,12 @@ function BadgeLineColorControl({
 function BadgeLineStyleRow({
   line,
   fontOptions,
+  fontSizeIssue,
   onUpdate,
 }: {
   line: BadgeLine;
   fontOptions: string[];
+  fontSizeIssue?: string;
   onUpdate: (patch: Partial<BadgeLine>) => void;
 }) {
   const activePosition = selectedLinePosition(line.position);
@@ -246,7 +240,7 @@ function BadgeLineStyleRow({
             max={LINE_FONT_SIZE_MAX_MM}
             step={LINE_FONT_SIZE_STEP_MM}
             value={line.fontSizeMm}
-            invalid={isLineFontSizeOutOfRange(line.fontSizeMm)}
+            invalid={Boolean(fontSizeIssue)}
             ariaLabel="Line font size"
             onChange={(value) => onUpdate({ fontSizeMm: value })}
           />
@@ -322,6 +316,8 @@ function BadgeLineStyleRow({
 
 export function SortableBadgeLine({
   line,
+  lineIndex,
+  fieldIssue,
   fields,
   fontOptions,
   onUpdate,
@@ -329,6 +325,8 @@ export function SortableBadgeLine({
   onAppendVariable,
 }: {
   line: BadgeLine;
+  lineIndex: number;
+  fieldIssue: (path: string) => string | undefined;
   fields: Field[];
   fontOptions: string[];
   onUpdate: (patch: Partial<BadgeLine>) => void;
@@ -344,7 +342,13 @@ export function SortableBadgeLine({
     transition,
   };
 
-  const lineFontSizeOutOfRange = isLineFontSizeOutOfRange(line.fontSizeMm);
+  const fontSizePath = `lines.${lineIndex}.fontSizeMm`;
+  const fontSizeIssue = fieldIssue(fontSizePath);
+  const lineIssue =
+    fontSizeIssue ??
+    fieldIssue(`lines.${lineIndex}.template`) ??
+    fieldIssue(`lines.${lineIndex}.fontFamily`) ??
+    fieldIssue(`lines.${lineIndex}.textColor`);
 
   return (
     <Stack
@@ -362,10 +366,15 @@ export function SortableBadgeLine({
         onDelete={onDelete}
         onAppendVariable={onAppendVariable}
       />
-      <BadgeLineStyleRow line={line} fontOptions={fontOptions} onUpdate={onUpdate} />
-      {lineFontSizeOutOfRange ? (
+      <BadgeLineStyleRow
+        line={line}
+        fontOptions={fontOptions}
+        fontSizeIssue={fontSizeIssue}
+        onUpdate={onUpdate}
+      />
+      {lineIssue ? (
         <Text variant="muted" className="text-xs text-destructive">
-          Line font size must be {LINE_FONT_SIZE_MIN_MM}–{LINE_FONT_SIZE_MAX_MM} mm.
+          {lineIssue}
         </Text>
       ) : null}
     </Stack>

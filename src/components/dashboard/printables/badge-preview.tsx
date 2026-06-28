@@ -11,8 +11,14 @@ import {
   resolveBadgeLine,
   sponsorLogoLayout,
 } from "@/components/dashboard/printables/badge-layout";
+import {
+  expandedSmoothRectPath,
+  exteriorCutGuidePath,
+  smoothRectPath,
+} from "@/components/dashboard/printables/cut-guides";
 import { BADGE_FONTS } from "@/components/dashboard/printables/badge-font-assets";
 import {
+  DEFAULT_BADGE_CONFIG,
   ORG_LOGO_SIZE_MAX_MM,
   SPONSOR_LOGO_SIZE_MAX_MM,
   clampLogoSizeMm,
@@ -30,23 +36,6 @@ type BadgePreviewProps = {
   branding: BadgeBranding;
   config: BadgeConfig;
 };
-
-function smoothRectPath(width: number, height: number, radius: number): string {
-  const r = Math.min(radius, width / 2, height / 2);
-  const c = r * 0.45;
-  return [
-    `M ${r} 0`,
-    `L ${width - r} 0`,
-    `C ${width - c} 0 ${width} ${c} ${width} ${r}`,
-    `L ${width} ${height - r}`,
-    `C ${width} ${height - c} ${width - c} ${height} ${width - r} ${height}`,
-    `L ${r} ${height}`,
-    `C ${c} ${height} 0 ${height - c} 0 ${height - r}`,
-    `L 0 ${r}`,
-    `C 0 ${c} ${c} 0 ${r} 0`,
-    "Z",
-  ].join(" ");
-}
 
 const FONT_FACE_CSS = BADGE_FONTS.flatMap((font) =>
   Object.entries(font.weights).map(
@@ -340,36 +329,79 @@ export function BadgePreview({ branding, config }: BadgePreviewProps) {
 
   const widthPt = mmToPt(renderedConfig.badgeWidthMm);
   const heightPt = mmToPt(renderedConfig.badgeHeightMm);
-  const aspectRatio = renderedConfig.badgeWidthMm / renderedConfig.badgeHeightMm;
+  const cutGuideStrokeWidthPt = mmToPt(
+    Number.isFinite(renderedConfig.cutGuideStrokeWidthMm)
+      ? renderedConfig.cutGuideStrokeWidthMm
+      : DEFAULT_BADGE_CONFIG.cutGuideStrokeWidthMm,
+  );
   const clipId = `badge-preview-shape-${generatedId.replaceAll(":", "")}`;
-  const cornerRadius = Math.min(widthPt, heightPt) * 0.08;
-  const clipPath = smoothRectPath(widthPt, heightPt, cornerRadius);
+  const cornerRadius = mmToPt(renderedConfig.cutGuideRadiusMm);
+  const cutGuideBleedPt = renderedConfig.cutGuides ? cutGuideStrokeWidthPt : 0;
+  const seamOverlapPt = renderedConfig.cutGuides ? Math.min(cutGuideStrokeWidthPt, 0.5) : 0;
+  const cellWidthPt = widthPt + cutGuideBleedPt * 2;
+  const cellHeightPt = heightPt + cutGuideBleedPt * 2;
+  const cellAspectRatio = cellWidthPt / cellHeightPt;
+  const clipPath =
+    seamOverlapPt > 0
+      ? expandedSmoothRectPath(widthPt, heightPt, cornerRadius, seamOverlapPt)
+      : smoothRectPath(widthPt, heightPt, cornerRadius);
+  const guidePath = exteriorCutGuidePath(widthPt, heightPt, cornerRadius, cutGuideStrokeWidthPt);
 
   return (
     <div className="flex justify-center">
       <style>{FONT_FACE_CSS}</style>
-      <div className="w-full max-w-sm" style={{ aspectRatio }}>
+      <div className="w-full max-w-sm" style={{ aspectRatio: cellAspectRatio }}>
         <svg
           aria-label="Badge preview"
           role="img"
-          viewBox={`0 0 ${widthPt} ${heightPt}`}
+          viewBox={`0 0 ${cellWidthPt} ${cellHeightPt}`}
           className="block size-full select-none"
         >
           <defs>
-            <clipPath id={clipId}>
-              <path d={clipPath} />
+            <clipPath id={clipId} clipPathUnits="userSpaceOnUse">
+              <path d={clipPath} transform={`translate(${cutGuideBleedPt} ${cutGuideBleedPt})`} />
             </clipPath>
           </defs>
-          <foreignObject width={widthPt} height={heightPt} clipPath={`url(#${clipId})`}>
-            <div>
-              <HtmlBadgePreview
-                branding={branding}
-                config={renderedConfig}
-                widthPt={widthPt}
-                heightPt={heightPt}
-              />
+          <foreignObject
+            x={cutGuideBleedPt - seamOverlapPt}
+            y={cutGuideBleedPt - seamOverlapPt}
+            width={widthPt + seamOverlapPt * 2}
+            height={heightPt + seamOverlapPt * 2}
+            clipPath={`url(#${clipId})`}
+          >
+            <div
+              style={{
+                position: "relative",
+                width: widthPt + seamOverlapPt * 2,
+                height: heightPt + seamOverlapPt * 2,
+                backgroundColor: "#ffffff",
+              }}
+            >
+              <div
+                style={{
+                  position: "absolute",
+                  top: seamOverlapPt,
+                  left: seamOverlapPt,
+                }}
+              >
+                <HtmlBadgePreview
+                  branding={branding}
+                  config={renderedConfig}
+                  widthPt={widthPt}
+                  heightPt={heightPt}
+                />
+              </div>
             </div>
           </foreignObject>
+          {renderedConfig.cutGuides ? (
+            <path
+              d={guidePath}
+              transform={`translate(${cutGuideBleedPt} ${cutGuideBleedPt})`}
+              fill="none"
+              stroke={renderedConfig.cutGuideColor}
+              strokeWidth={cutGuideStrokeWidthPt}
+            />
+          ) : null}
         </svg>
       </div>
     </div>

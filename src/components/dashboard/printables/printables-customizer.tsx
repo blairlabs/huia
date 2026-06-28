@@ -55,6 +55,10 @@ import {
   MAX_SPONSOR_LOGO_GAP_MM,
   MIN_OBSTACLE_GAP_MM,
   MAX_OBSTACLE_GAP_MM,
+  MIN_CUT_GUIDE_STROKE_WIDTH_MM,
+  MAX_CUT_GUIDE_STROKE_WIDTH_MM,
+  MIN_CUT_GUIDE_RADIUS_MM,
+  MAX_CUT_GUIDE_RADIUS_MM,
   maxBadgeHeightMm,
   maxBadgeWidthMm,
 } from "./types";
@@ -193,6 +197,7 @@ export const PrintablesCustomizer = withForm({
   }) {
     const config = useStore(form.store, (state) => state.values);
     const [accentDraft, setAccentDraft] = useState(config.accentColorOverride ?? orgAccentColor);
+    const [cutGuideColorDraft, setCutGuideColorDraft] = useState(config.cutGuideColor);
     const fontOptions = useMemo(() => {
       const families = [...BADGE_FONT_FAMILIES] as string[];
       return config.fontFamily && !families.includes(config.fontFamily)
@@ -208,6 +213,14 @@ export const PrintablesCustomizer = withForm({
       : fullHexColorPattern.test(orgAccentColor)
         ? orgAccentColor
         : "#18181b";
+    const cutGuideColorPickerValue = fullHexColorPattern.test(config.cutGuideColor)
+      ? config.cutGuideColor
+      : DEFAULT_BADGE_CONFIG.cutGuideColor;
+    const cutGuideRadiusMax = Math.min(
+      MAX_CUT_GUIDE_RADIUS_MM,
+      Number.isFinite(config.badgeWidthMm) ? config.badgeWidthMm / 2 : MAX_CUT_GUIDE_RADIUS_MM,
+      Number.isFinite(config.badgeHeightMm) ? config.badgeHeightMm / 2 : MAX_CUT_GUIDE_RADIUS_MM,
+    );
     const outOfRange = (mm: number, max: number) =>
       !Number.isFinite(mm) || mm < BADGE_MIN_MM || mm > max;
     const logoOutOfRange = (mm: number, max: number) =>
@@ -220,6 +233,10 @@ export const PrintablesCustomizer = withForm({
     useEffect(() => {
       setAccentDraft(config.accentColorOverride ?? orgAccentColor);
     }, [config.accentColorOverride, orgAccentColor]);
+
+    useEffect(() => {
+      setCutGuideColorDraft(config.cutGuideColor);
+    }, [config.cutGuideColor]);
 
     function setLines(lines: BadgeLine[]) {
       form.setFieldValue("lines", reorderLines(lines));
@@ -392,6 +409,92 @@ export const PrintablesCustomizer = withForm({
                   <form.AppField name="cutGuides">
                     {(field) => <field.SwitchField id="cut-guides" label="Cut guides" inline />}
                   </form.AppField>
+                  {config.cutGuides ? (
+                    <Stack gap={3}>
+                      <Row gap={2}>
+                        <input
+                          type="color"
+                          aria-label="Cut guide colour"
+                          value={cutGuideColorPickerValue}
+                          onChange={(e) => {
+                            setCutGuideColorDraft(e.target.value);
+                            form.setFieldValue("cutGuideColor", e.target.value);
+                          }}
+                          className="size-8 cursor-pointer overflow-hidden rounded-md border bg-transparent p-0 [&::-moz-color-swatch]:border-none [&::-webkit-color-swatch-wrapper]:p-0 [&::-webkit-color-swatch]:border-none"
+                        />
+                        <Input
+                          value={cutGuideColorDraft}
+                          onChange={(e) => {
+                            const next = e.target.value;
+                            setCutGuideColorDraft(next);
+                            if (fullHexColorPattern.test(next)) {
+                              form.setFieldValue("cutGuideColor", next);
+                            }
+                          }}
+                          aria-label="Cut guide colour hex code"
+                          className="w-32"
+                        />
+                      </Row>
+                      <Row gap={2}>
+                        <Stack gap={1} className="flex-1">
+                          <Label
+                            htmlFor="cut-guide-stroke-width"
+                            className="text-xs text-muted-foreground"
+                          >
+                            Line thickness
+                          </Label>
+                          <MmInput
+                            id="cut-guide-stroke-width"
+                            min={MIN_CUT_GUIDE_STROKE_WIDTH_MM}
+                            max={MAX_CUT_GUIDE_STROKE_WIDTH_MM}
+                            step={0.1}
+                            value={config.cutGuideStrokeWidthMm}
+                            invalid={layoutValueOutOfRange(
+                              config.cutGuideStrokeWidthMm,
+                              MIN_CUT_GUIDE_STROKE_WIDTH_MM,
+                              MAX_CUT_GUIDE_STROKE_WIDTH_MM,
+                            )}
+                            onChange={(value) => form.setFieldValue("cutGuideStrokeWidthMm", value)}
+                          />
+                        </Stack>
+                        <Stack gap={1} className="flex-1">
+                          <Label
+                            htmlFor="cut-guide-radius"
+                            className="text-xs text-muted-foreground"
+                          >
+                            Corner radius
+                          </Label>
+                          <MmInput
+                            id="cut-guide-radius"
+                            min={MIN_CUT_GUIDE_RADIUS_MM}
+                            max={cutGuideRadiusMax}
+                            step={0.5}
+                            value={config.cutGuideRadiusMm}
+                            invalid={layoutValueOutOfRange(
+                              config.cutGuideRadiusMm,
+                              MIN_CUT_GUIDE_RADIUS_MM,
+                              cutGuideRadiusMax,
+                            )}
+                            onChange={(value) => form.setFieldValue("cutGuideRadiusMm", value)}
+                          />
+                        </Stack>
+                      </Row>
+                      {(layoutValueOutOfRange(
+                        config.cutGuideStrokeWidthMm,
+                        MIN_CUT_GUIDE_STROKE_WIDTH_MM,
+                        MAX_CUT_GUIDE_STROKE_WIDTH_MM,
+                      ) ||
+                        layoutValueOutOfRange(
+                          config.cutGuideRadiusMm,
+                          MIN_CUT_GUIDE_RADIUS_MM,
+                          cutGuideRadiusMax,
+                        )) && (
+                        <Text variant="muted" className="text-xs text-destructive">
+                          Cut guide values are outside their allowed ranges.
+                        </Text>
+                      )}
+                    </Stack>
+                  ) : null}
                   <Stack gap={2}>
                     <Label htmlFor="accent-mode">Accent colour</Label>
                     <NativeSelect

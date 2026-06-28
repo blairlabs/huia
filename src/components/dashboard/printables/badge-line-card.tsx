@@ -3,6 +3,7 @@ import { CSS } from "@dnd-kit/utilities";
 import { HugeiconsIcon } from "@hugeicons/react";
 import {
   BracketsIcon,
+  CustomizeIcon,
   Delete02Icon,
   GripVerticalIcon,
   TextBoldIcon,
@@ -71,10 +72,12 @@ function BadgeLineVariableMenu({
   return (
     <DropdownMenu>
       <DropdownMenuTrigger
+        type="button"
         className={cn(
           buttonVariants({ variant: "ghost", size: "icon-sm" }),
           "shrink-0 text-muted-foreground",
         )}
+        aria-label="Insert variable"
       >
         <HugeiconsIcon icon={BracketsIcon} size={16} />
       </DropdownMenuTrigger>
@@ -97,6 +100,8 @@ function BadgeLineVariableMenu({
 function BadgeLineHeaderRow({
   line,
   fields,
+  fontOptions,
+  fontSizeIssue,
   dragAttributes,
   dragListeners,
   onUpdate,
@@ -105,6 +110,8 @@ function BadgeLineHeaderRow({
 }: {
   line: BadgeLine;
   fields: Field[];
+  fontOptions: readonly string[];
+  fontSizeIssue?: string;
   dragAttributes: DraggableAttributes;
   dragListeners: ReturnType<typeof useSortable>["listeners"];
   onUpdate: (patch: Partial<BadgeLine>) => void;
@@ -121,6 +128,12 @@ function BadgeLineHeaderRow({
         className="flex-1"
       />
       <BadgeLineVariableMenu fields={fields} onAppendVariable={onAppendVariable} />
+      <BadgeLineAppearanceMenu
+        line={line}
+        fontOptions={fontOptions}
+        fontSizeIssue={fontSizeIssue}
+        onUpdate={onUpdate}
+      />
       <Button
         type="button"
         variant="ghost"
@@ -156,7 +169,7 @@ function BadgeLineColorControl({
   );
 }
 
-function BadgeLineStyleRow({
+function BadgeLineStyleControls({
   line,
   fontOptions,
   fontSizeIssue,
@@ -273,6 +286,39 @@ function BadgeLineStyleRow({
   );
 }
 
+function BadgeLineAppearanceMenu({
+  line,
+  fontOptions,
+  fontSizeIssue,
+  onUpdate,
+}: {
+  line: BadgeLine;
+  fontOptions: readonly string[];
+  fontSizeIssue?: string;
+  onUpdate: (patch: Partial<BadgeLine>) => void;
+}) {
+  return (
+    <DropdownMenu>
+      <DropdownMenuTrigger
+        type="button"
+        className={cn(buttonVariants({ variant: "outline", size: "sm" }), "shrink-0")}
+        aria-label="Line appearance settings"
+      >
+        <HugeiconsIcon icon={CustomizeIcon} size={16} />
+        Appearance
+      </DropdownMenuTrigger>
+      <DropdownMenuContent align="end" className="w-80 p-3">
+        <BadgeLineStyleControls
+          line={line}
+          fontOptions={fontOptions}
+          fontSizeIssue={fontSizeIssue}
+          onUpdate={onUpdate}
+        />
+      </DropdownMenuContent>
+    </DropdownMenu>
+  );
+}
+
 export function SortableBadgeLine({
   line,
   lineIndex,
@@ -319,17 +365,13 @@ export function SortableBadgeLine({
       <BadgeLineHeaderRow
         line={line}
         fields={fields}
+        fontOptions={fontOptions}
+        fontSizeIssue={fontSizeIssue}
         dragAttributes={attributes}
         dragListeners={listeners}
         onUpdate={onUpdate}
         onDelete={onDelete}
         onAppendVariable={onAppendVariable}
-      />
-      <BadgeLineStyleRow
-        line={line}
-        fontOptions={fontOptions}
-        fontSizeIssue={fontSizeIssue}
-        onUpdate={onUpdate}
       />
       {lineIssue ? (
         <Text variant="muted" className="text-xs text-destructive">

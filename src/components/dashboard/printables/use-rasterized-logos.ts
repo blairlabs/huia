@@ -17,6 +17,7 @@ export function useRasterizedLogos(
       setOrgLogoPng(null);
       return;
     }
+    setOrgLogoPng(null);
     let active = true;
     rasterizeToPng(orgLogoUrl)
       .then((png) => {
@@ -36,6 +37,7 @@ export function useRasterizedLogos(
       setSponsorLogoPngs([]);
       return;
     }
+    setSponsorLogoPngs([]);
     let active = true;
     Promise.all(urls.map((url) => rasterizeToPng(url).catch(() => null))).then((pngs) => {
       if (active) setSponsorLogoPngs(pngs.filter((png): png is string => png !== null));

@@ -1,4 +1,6 @@
-export type PaperSize = "a4" | "a3";
+import type { PaperSize } from "@/convex/lib/badge_geometry";
+
+export type { PaperSize };
 export type BadgeLinePosition = "top" | "middle" | "bottom";
 export type BadgeLineSize = "xs" | "sm" | "md" | "lg" | "xl";
 export type BadgeAccentMode = "organization" | "custom" | "none";

@@ -6,10 +6,10 @@ import { internalMutation, internalQuery, mutation, query } from "./_generated/s
 import type { MutationCtx, QueryCtx } from "./_generated/server";
 import { membershipRole, membershipStatus } from "./schema";
 import { getCurrentWorkosUserId, requireMembership, requireOwner } from "./lib/auth";
-import { validateImageStorage } from "./lib/images";
-import { normalizeHexColor } from "./lib/color";
-import { LIST_LIMIT } from "./lib/limits";
-import { uniqueSlug } from "./lib/slug";
+import { normalizeHexColor } from "@/convex/lib/color";
+import { validateImageStorage } from "@/convex/lib/images";
+import { LIST_LIMIT } from "@/convex/lib/limits";
+import { uniqueSlug } from "@/convex/lib/slug";
 
 const ICON_MAX_BYTES = 512 * 1024;
 const LOGO_MAX_BYTES = 4 * 1024 * 1024;
@@ -213,19 +213,27 @@ export const updateBranding = mutation({
         : null;
     if (rest.iconStorageId !== undefined) {
       await validateIconStorage(ctx, rest.iconStorageId);
-      if (org?.iconStorageId && org.iconStorageId !== rest.iconStorageId) {
-        await ctx.storage.delete(org.iconStorageId);
-      }
       patch.iconStorageId = rest.iconStorageId;
     }
     if (rest.logoStorageId !== undefined) {
       await validateLogoStorage(ctx, rest.logoStorageId);
-      if (org?.logoStorageId && org.logoStorageId !== rest.logoStorageId) {
-        await ctx.storage.delete(org.logoStorageId);
-      }
       patch.logoStorageId = rest.logoStorageId;
     }
     await ctx.db.patch(orgId, patch);
+    if (
+      rest.iconStorageId !== undefined &&
+      org?.iconStorageId &&
+      org.iconStorageId !== rest.iconStorageId
+    ) {
+      await ctx.storage.delete(org.iconStorageId);
+    }
+    if (
+      rest.logoStorageId !== undefined &&
+      org?.logoStorageId &&
+      org.logoStorageId !== rest.logoStorageId
+    ) {
+      await ctx.storage.delete(org.logoStorageId);
+    }
   },
 });
 
@@ -236,6 +244,16 @@ export const generateBrandingUploadUrl = mutation({
   handler: async (ctx, { orgId }) => {
     await requireOwner(ctx, orgId);
     return ctx.storage.generateUploadUrl();
+  },
+});
+
+export const cleanupBrandingUpload = mutation({
+  args: { orgId: v.id("organizations"), storageId: v.id("_storage") },
+  handler: async (ctx, { orgId, storageId }) => {
+    await requireOwner(ctx, orgId);
+    const org = await ctx.db.get(orgId);
+    if (org?.iconStorageId === storageId || org?.logoStorageId === storageId) return;
+    await ctx.storage.delete(storageId);
   },
 });
 

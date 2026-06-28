@@ -1,4 +1,8 @@
-import type { BadgeBranding, BadgeConfig, BadgeParticipant } from "./types";
+import type {
+  BadgeBranding,
+  BadgeConfig,
+  BadgeParticipant,
+} from "@/components/dashboard/printables/types";
 
 // Generate the print-ready badge sheet as a PDF blob. `@react-pdf/renderer` and
 // the embedded fonts are heavy, so they're dynamically imported here — keeping
@@ -10,7 +14,7 @@ export async function generateBadgePdfBlob(props: {
 }): Promise<Blob> {
   const [{ pdf }, { default: BadgeSheetDocument }] = await Promise.all([
     import("@react-pdf/renderer"),
-    import("./badge-document"),
+    import("@/components/dashboard/printables/badge-document"),
   ]);
   return pdf(<BadgeSheetDocument {...props} />).toBlob();
 }

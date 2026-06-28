@@ -1,4 +1,6 @@
 import { EntityAvatar } from "@/components/entity-avatar";
+import { Row } from "@/components/layout";
+import { Text } from "@/components/text";
 import { cn } from "@/lib/utils";
 
 export function OrgBrand({
@@ -9,14 +11,16 @@ export function OrgBrand({
   className?: string;
 }) {
   return (
-    <div className={cn("flex items-center gap-2 font-semibold tracking-tight", className)}>
+    <Row gap={2} className={cn("font-semibold tracking-tight", className)}>
       <EntityAvatar
         seed={org._id}
         name={org.name}
         src={org.iconUrl}
         className="size-6 rounded-md"
       />
-      <span>{org.name}</span>
-    </div>
+      <Text variant="muted" className="text-sm font-semibold tracking-tight text-foreground">
+        {org.name}
+      </Text>
+    </Row>
   );
 }

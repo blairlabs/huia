@@ -5,8 +5,8 @@ import type { Doc, Id } from "./_generated/dataModel";
 import type { QueryCtx } from "./_generated/server";
 import { fieldType } from "./schema";
 import { getEventWithMembership, requireEventEditable } from "@/convex/lib/events";
-import { LIST_LIMIT } from "./lib/limits";
-import { slugify } from "./lib/slug";
+import { LIST_LIMIT } from "@/convex/lib/limits";
+import { slugify } from "@/convex/lib/slug";
 
 async function requireEventFields(
   ctx: QueryCtx,
@@ -31,11 +31,24 @@ function fieldHasStoredAnswers(field: Doc<"participantFields">): boolean {
 }
 
 function uniqueFieldKey(label: string, existing: Doc<"participantFields">[], fallback: string) {
-  const key = slugify(label) || fallback;
-  if (existing.some((field) => field.key === key)) {
-    throw new ConvexError(`A field with the variable {{ ${key} }} already exists`);
+  const slug = slugify(label);
+  const used = new Set(existing.map((field) => field.key));
+  if (slug) {
+    if (!used.has(slug)) return slug;
+    throw new ConvexError(`A field with the variable {{ ${slug} }} already exists`);
   }
-  return key;
+  let suffix = 0;
+  while (true) {
+    const key = suffix === 0 ? fallback : nextFallbackKey(fallback, suffix);
+    if (!used.has(key)) return key;
+    suffix += 1;
+  }
+}
+
+function nextFallbackKey(fallback: string, increment: number) {
+  const match = /^(.*?)-(\d+)$/.exec(fallback);
+  if (!match) return `${fallback}-${increment + 1}`;
+  return `${match[1]}-${Number(match[2]) + increment}`;
 }
 
 export const listForEvent = query({

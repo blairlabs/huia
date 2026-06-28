@@ -34,8 +34,9 @@ export function SponsorLogos({
   async function handleFile(file: File) {
     setUploading(true);
     try {
-      const storageId = await uploadImage(file, () => generateUploadUrl({ eventId }));
-      await addSponsorLogo({ eventId, storageId });
+      const upload = await generateUploadUrl({ eventId });
+      const storageId = await uploadImage(file, () => Promise.resolve(upload.uploadUrl));
+      await addSponsorLogo({ eventId, storageId, uploadId: upload.uploadId });
       toast.success("Sponsor logo added");
     } catch (err) {
       toastError(err, "Could not add sponsor logo");
@@ -80,6 +81,7 @@ export function SponsorLogos({
           </div>
         ))}
         <Button
+          type="button"
           variant="outline"
           size="icon-lg"
           className="size-16"

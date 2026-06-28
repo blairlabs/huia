@@ -1,13 +1,20 @@
 import type { Id } from "@/convex/_generated/dataModel";
 import { postToUploadUrl } from "@/lib/upload-storage";
 
-// Uploads a file to Convex storage via a signed URL and returns the storage id.
-// The file is sent as-is (no client-side optimisation); the server validates
-// content type and size.
-export async function uploadImage(
-  file: File,
+// Uploads a file to Convex storage via a signed URL, runs the follow-up commit,
+// and rolls back the blob when the commit fails.
+export async function uploadImage<T>(
+  blob: Blob | File,
   generateUploadUrl: () => Promise<string>,
-): Promise<Id<"_storage">> {
+  commit: (storageId: Id<"_storage">) => Promise<T>,
+  rollback?: (storageId: Id<"_storage">) => Promise<unknown>,
+): Promise<T> {
   const uploadUrl = await generateUploadUrl();
-  return postToUploadUrl(file, uploadUrl);
+  const storageId = await postToUploadUrl(blob, uploadUrl);
+  try {
+    return await commit(storageId);
+  } catch (err) {
+    await rollback?.(storageId).catch(() => undefined);
+    throw err;
+  }
 }

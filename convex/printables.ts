@@ -200,6 +200,29 @@ export const addSponsorLogo = mutation({
   },
 });
 
+export const cleanupSponsorLogoUpload = mutation({
+  args: {
+    eventId: v.id("events"),
+    uploadId: v.id("printableSponsorLogoUploads"),
+    storageId: v.id("_storage"),
+  },
+  handler: async (ctx, { eventId, uploadId, storageId }) => {
+    const { template } = await requireTemplateForMutation(ctx, eventId);
+    const upload = await ctx.db.get(uploadId);
+    if (
+      !upload ||
+      upload.eventId !== eventId ||
+      upload.templateId !== template._id ||
+      upload.claimedStorageId !== undefined
+    ) {
+      return;
+    }
+    if (upload.pendingStorageId && upload.pendingStorageId !== storageId) return;
+    await ctx.storage.delete(storageId);
+    await ctx.db.patch(uploadId, { pendingStorageId: undefined, updatedAt: Date.now() });
+  },
+});
+
 export const removeSponsorLogo = mutation({
   args: { eventId: v.id("events"), storageId: v.id("_storage") },
   handler: async (ctx, { eventId, storageId }) => {

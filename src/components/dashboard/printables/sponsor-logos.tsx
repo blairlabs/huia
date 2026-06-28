@@ -90,6 +90,7 @@ export function SponsorLogos({
   const generateUploadUrl = useMutation(api.printables.generateSponsorUploadUrl);
   const registerSponsorLogoStorage = useMutation(api.printables.registerSponsorLogoStorage);
   const addSponsorLogo = useMutation(api.printables.addSponsorLogo);
+  const cleanupSponsorLogoUpload = useMutation(api.printables.cleanupSponsorLogoUpload);
   const removeSponsorLogo = useMutation(api.printables.removeSponsorLogo);
   const reorderSponsorLogos = useMutation(api.printables.reorderSponsorLogos);
 
@@ -102,9 +103,15 @@ export function SponsorLogos({
     setUploading(true);
     try {
       const upload = await generateUploadUrl({ eventId });
-      const storageId = await uploadImage(file, () => Promise.resolve(upload.uploadUrl));
-      await registerSponsorLogoStorage({ eventId, storageId, uploadId: upload.uploadId });
-      await addSponsorLogo({ eventId, storageId, uploadId: upload.uploadId });
+      await uploadImage(
+        file,
+        () => Promise.resolve(upload.uploadUrl),
+        async (storageId) => {
+          await registerSponsorLogoStorage({ eventId, storageId, uploadId: upload.uploadId });
+          await addSponsorLogo({ eventId, storageId, uploadId: upload.uploadId });
+        },
+        (storageId) => cleanupSponsorLogoUpload({ eventId, storageId, uploadId: upload.uploadId }),
+      );
       toast.success("Sponsor logo added");
     } catch (err) {
       toastError(err, "Could not add sponsor logo");

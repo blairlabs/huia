@@ -5,7 +5,7 @@ Core priorities, in order: **performance**, **reliability**, **maintainability**
 ## Conventions
 
 - Imports: `@/*` → `src`, `@/convex/*` → `convex`. Client env from `@/lib/env`; server secrets live in Convex env vars.
-- Add shadcn components with `pnpm dlx shadcn@latest add …`. Pass `--overwrite` when adding a component that depends on others already in the repo (e.g. `button-group` updates `button`), or when re-adding/updating an existing shadcn file — otherwise the CLI may skip those dependencies and leave mismatched versions. Never hand-author shadcn components, except to fix linting failures. Prefer `native-select` over `select`.
+- Add shadcn components with `pnpm dlx shadcn@latest add …`. Pass `--overwrite` when adding a component that depends on others already in the repo (e.g. `button-group` updates `button`), or when re-adding/updating an existing shadcn file — otherwise the CLI may skip those dependencies and leave mismatched versions. Never hand-author shadcn components, except to fix linting failures. Use `Select`, `SelectTrigger`, `SelectContent`, `SelectItem` from `@/components/ui/select` for dropdowns.
 - A link styled as a button uses `<Link className={cn(buttonVariants({}))}>`, never `<Button>`.
 - Base UI uses render props, not `asChild`.
 - Reuse layout/typography primitives in `@/components/layout` and `@/components/text`.

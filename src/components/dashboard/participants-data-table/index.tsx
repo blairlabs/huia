@@ -6,9 +6,6 @@ import {
   type RowSelectionState,
   type SortingState,
   type VisibilityState,
-  getCoreRowModel,
-  getFilteredRowModel,
-  getSortedRowModel,
   useReactTable,
 } from "@tanstack/react-table";
 import { HugeiconsIcon } from "@hugeicons/react";
@@ -28,6 +25,12 @@ import { ColumnRadioFilter } from "@/components/dashboard/data-table/column-radi
 import { ColumnVisibilityToggle } from "@/components/dashboard/data-table/column-visibility-toggle";
 import { FilteredCount } from "@/components/dashboard/data-table/filtered-count";
 import { getColumnFilterValue } from "@/components/dashboard/data-table/get-column-filter-value";
+import {
+  emailColumn,
+  nameColumn,
+  participantGlobalFilterFnFor,
+  participantTableRowModels,
+} from "@/components/dashboard/data-table/participant-columns";
 import { selectionColumn } from "@/components/dashboard/data-table/selection-column";
 import { SortableHeader } from "@/components/dashboard/data-table/sortable-header";
 import { editDeleteActions, RowActionsMenu } from "@/components/dashboard/row-actions-menu";
@@ -78,20 +81,6 @@ function buildFieldColumns(fields: ParticipantField[]): ColumnDef<Registration, 
     enableSorting: false,
   }));
 }
-
-const nameColumn: ColumnDef<Registration, unknown> = {
-  accessorKey: "attendeeName",
-  meta: { label: "Name" },
-  header: ({ column }) => <SortableHeader label="Name" column={column} />,
-  cell: ({ row }) => <span className="font-medium">{row.getValue("attendeeName")}</span>,
-};
-
-const emailColumn: ColumnDef<Registration, unknown> = {
-  accessorKey: "attendeeEmail",
-  meta: { label: "Email" },
-  header: ({ column }) => <SortableHeader label="Email" column={column} />,
-  cell: ({ row }) => <span className="text-muted-foreground">{row.getValue("attendeeEmail")}</span>,
-};
 
 const checkInColumn: ColumnDef<Registration, unknown> = {
   id: "checkIn",
@@ -149,8 +138,8 @@ export function ParticipantsDataTable({
   const columns = useMemo(
     () => [
       selectionColumn<Registration>(),
-      nameColumn,
-      emailColumn,
+      nameColumn<Registration>(),
+      emailColumn<Registration>(),
       ...buildFieldColumns(fields),
       checkInColumn,
       buildActionsColumn(fields),
@@ -173,17 +162,8 @@ export function ParticipantsDataTable({
     onColumnVisibilityChange: setColumnVisibility,
     onColumnFiltersChange: setColumnFilters,
     onRowSelectionChange: setRowSelection,
-    enableRowSelection: true,
-    getCoreRowModel: getCoreRowModel(),
-    getSortedRowModel: getSortedRowModel(),
-    getFilteredRowModel: getFilteredRowModel(),
-    globalFilterFn: (row, _columnId, filterValue: string) => {
-      const search = filterValue.toLowerCase();
-      return (
-        row.original.attendeeName.toLowerCase().includes(search) ||
-        row.original.attendeeEmail.toLowerCase().includes(search)
-      );
-    },
+    ...participantTableRowModels,
+    globalFilterFn: participantGlobalFilterFnFor<Registration>(),
     getRowId: (row) => row._id,
   });
 

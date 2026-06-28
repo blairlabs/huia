@@ -109,16 +109,24 @@ export const saveTemplate = zMutation({
   },
 });
 
+async function requireTemplateForMutation(
+  ctx: MutationCtx,
+  eventId: Id<"events">,
+): Promise<{ template: Doc<"printableTemplates">; orgId: Id<"organizations"> }> {
+  const event = await ctx.db.get(eventId);
+  if (!event) throw new ConvexError("Event not found");
+  await requireMembership(ctx, event.orgId);
+  const template = await getTemplateForEvent(ctx, eventId);
+  if (!template) throw new ConvexError("Save the badge template before adding sponsor logos");
+  return { template, orgId: event.orgId };
+}
+
 export const generateSponsorUploadUrl = mutation({
   args: { eventId: v.id("events") },
   handler: async (ctx, { eventId }) => {
-    const event = await ctx.db.get(eventId);
-    if (!event) throw new ConvexError("Event not found");
-    await requireMembership(ctx, event.orgId);
-    const template = await getTemplateForEvent(ctx, eventId);
-    if (!template) throw new ConvexError("Save the badge template before adding sponsor logos");
+    const { template, orgId } = await requireTemplateForMutation(ctx, eventId);
     const uploadId = await ctx.db.insert("printableSponsorLogoUploads", {
-      orgId: event.orgId,
+      orgId,
       eventId,
       templateId: template._id,
       updatedAt: Date.now(),
@@ -127,18 +135,6 @@ export const generateSponsorUploadUrl = mutation({
   },
 });
 
-async function requireTemplateForMutation(
-  ctx: MutationCtx,
-  eventId: Id<"events">,
-): Promise<Doc<"printableTemplates">> {
-  const event = await ctx.db.get(eventId);
-  if (!event) throw new ConvexError("Event not found");
-  await requireMembership(ctx, event.orgId);
-  const template = await getTemplateForEvent(ctx, eventId);
-  if (!template) throw new ConvexError("Save the badge template before adding sponsor logos");
-  return template;
-}
-
 export const addSponsorLogo = mutation({
   args: {
     eventId: v.id("events"),
@@ -146,7 +142,7 @@ export const addSponsorLogo = mutation({
     uploadId: v.id("printableSponsorLogoUploads"),
   },
   handler: async (ctx, { eventId, storageId, uploadId }) => {
-    const template = await requireTemplateForMutation(ctx, eventId);
+    const { template } = await requireTemplateForMutation(ctx, eventId);
     const upload = await ctx.db.get(uploadId);
     if (
       !upload ||
@@ -177,7 +173,7 @@ export const addSponsorLogo = mutation({
 export const removeSponsorLogo = mutation({
   args: { eventId: v.id("events"), storageId: v.id("_storage") },
   handler: async (ctx, { eventId, storageId }) => {
-    const template = await requireTemplateForMutation(ctx, eventId);
+    const { template } = await requireTemplateForMutation(ctx, eventId);
     // Only delete blobs this template owns — never an arbitrary storage id.
     if (!template.sponsorLogos.some((logo) => logo.storageId === storageId)) return;
     await ctx.storage.delete(storageId);
@@ -201,7 +197,7 @@ export const reorderSponsorLogos = mutation({
     storageIds: v.array(v.id("_storage")),
   },
   handler: async (ctx, { eventId, storageIds }) => {
-    const template = await requireTemplateForMutation(ctx, eventId);
+    const { template } = await requireTemplateForMutation(ctx, eventId);
     const currentIds = new Set(template.sponsorLogos.map((logo) => logo.storageId));
     const requestedIds = new Set(storageIds);
     if (currentIds.size !== storageIds.length || requestedIds.size !== storageIds.length) {

@@ -7,16 +7,9 @@ import type {
   BadgeConfig,
   BadgeParticipant,
 } from "@/components/dashboard/printables/types";
+import { chunk } from "@/lib/chunk";
 
 registerBadgeFonts();
-
-function chunk<T>(items: T[], size: number): T[][] {
-  const pages: T[][] = [];
-  for (let i = 0; i < items.length; i += size) {
-    pages.push(items.slice(i, i + size));
-  }
-  return pages;
-}
 
 // Pack as many fixed-size badges onto each sheet as fit, minimising wasted paper.
 function computeLayout(config: BadgeConfig) {

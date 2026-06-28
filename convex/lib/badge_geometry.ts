@@ -39,8 +39,8 @@ export const SHEET_MM: Record<PaperSize, { width: number; height: number }> = {
   a3: { width: 297, height: 420 },
 };
 
-// Margin reserved on each edge so a badge (plus cut guides) always fits.
-export const SHEET_MARGIN_MM = 5;
+// Default margin reserved on each edge so a badge (plus cut guides) always fits.
+export const DEFAULT_SHEET_MARGIN_MM = 8;
 
 export function sheetDimensionsMm(
   paperSize: PaperSize,
@@ -53,7 +53,7 @@ export function sheetDimensionsMm(
 export function maxBadgeWidthMm(
   paperSize: PaperSize,
   orientation: SheetOrientation = "portrait",
-  sheetMarginMm = SHEET_MARGIN_MM,
+  sheetMarginMm = DEFAULT_SHEET_MARGIN_MM,
 ): number {
   return sheetDimensionsMm(paperSize, orientation).width - 2 * sheetMarginMm;
 }
@@ -61,7 +61,7 @@ export function maxBadgeWidthMm(
 export function maxBadgeHeightMm(
   paperSize: PaperSize,
   orientation: SheetOrientation = "portrait",
-  sheetMarginMm = SHEET_MARGIN_MM,
+  sheetMarginMm = DEFAULT_SHEET_MARGIN_MM,
 ): number {
   return sheetDimensionsMm(paperSize, orientation).height - 2 * sheetMarginMm;
 }
@@ -74,7 +74,7 @@ export function isBadgeSizeValid(config: {
   badgeHeightMm: number;
 }): boolean {
   const orientation = config.sheetOrientation ?? "portrait";
-  const margin = config.sheetMarginMm ?? SHEET_MARGIN_MM;
+  const margin = config.sheetMarginMm ?? DEFAULT_SHEET_MARGIN_MM;
   return (
     Number.isFinite(config.badgeWidthMm) &&
     Number.isFinite(config.badgeHeightMm) &&

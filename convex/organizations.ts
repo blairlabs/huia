@@ -43,10 +43,6 @@ export async function getIconUrl(ctx: QueryCtx, org: Doc<"organizations">) {
   return org.iconStorageId ? await ctx.storage.getUrl(org.iconStorageId) : null;
 }
 
-export async function getLogoUrl(ctx: QueryCtx, org: Doc<"organizations">) {
-  return org.logoStorageId ? await ctx.storage.getUrl(org.logoStorageId) : null;
-}
-
 function uniqueOrgSlug(ctx: MutationCtx, base: string): Promise<string> {
   return uniqueSlug(base, "org", (slug) =>
     ctx.db
@@ -208,9 +204,15 @@ export const updateBranding = mutation({
     const patch: Record<string, unknown> = { updatedAt: Date.now() };
     if (rest.name !== undefined) patch.name = rest.name;
     if (rest.accentColor !== undefined) patch.accentColor = normalizeHexColor(rest.accentColor);
+
+    // Replacing an image deletes the previous blob, so read the org once if
+    // either image field is changing rather than per-field.
+    const org =
+      rest.iconStorageId !== undefined || rest.logoStorageId !== undefined
+        ? await ctx.db.get(orgId)
+        : null;
     if (rest.iconStorageId !== undefined) {
       await validateIconStorage(ctx, rest.iconStorageId);
-      const org = await ctx.db.get(orgId);
       if (org?.iconStorageId && org.iconStorageId !== rest.iconStorageId) {
         await ctx.storage.delete(org.iconStorageId);
       }
@@ -218,7 +220,6 @@ export const updateBranding = mutation({
     }
     if (rest.logoStorageId !== undefined) {
       await validateLogoStorage(ctx, rest.logoStorageId);
-      const org = await ctx.db.get(orgId);
       if (org?.logoStorageId && org.logoStorageId !== rest.logoStorageId) {
         await ctx.storage.delete(org.logoStorageId);
       }
@@ -228,15 +229,9 @@ export const updateBranding = mutation({
   },
 });
 
-export const generateIconUploadUrl = mutation({
-  args: { orgId: v.id("organizations") },
-  handler: async (ctx, { orgId }) => {
-    await requireOwner(ctx, orgId);
-    return ctx.storage.generateUploadUrl();
-  },
-});
-
-export const generateLogoUploadUrl = mutation({
+// Icon and logo uploads share the same owner-scoped signed URL; the content type
+// and size are enforced per-field when `updateBranding` adopts the storage id.
+export const generateBrandingUploadUrl = mutation({
   args: { orgId: v.id("organizations") },
   handler: async (ctx, { orgId }) => {
     await requireOwner(ctx, orgId);

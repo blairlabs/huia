@@ -229,6 +229,7 @@ export const removeSponsorLogo = mutation({
   args: { eventId: v.id("events"), storageId: v.id("_storage") },
   handler: async (ctx, { eventId, storageId }) => {
     const template = await requireTemplateForMutation(ctx, eventId);
+    // Only delete blobs this template owns — never an arbitrary storage id.
     if (!template.sponsorLogoStorageIds.includes(storageId)) return;
     await ctx.storage.delete(storageId);
     await ctx.db.patch(template._id, {

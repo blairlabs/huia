@@ -162,7 +162,6 @@ export {
   MAX_CUT_GUIDE_RADIUS_MM,
   maxBadgeWidthMm,
   maxBadgeHeightMm,
-  sheetDimensionsMm,
   isBadgeSizeValid,
 } from "@/convex/lib/badge_geometry";
 

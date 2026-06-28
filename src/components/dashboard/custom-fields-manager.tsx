@@ -265,6 +265,7 @@ function FieldFormDialog({
   form,
   submitLabel,
   pendingLabel,
+  requireDirty = false,
   fieldFormProps,
 }: {
   trigger: ReactElement;
@@ -276,12 +277,14 @@ function FieldFormDialog({
     AppForm: React.ComponentType<{ children?: ReactNode }>;
     SubmitButton: React.ComponentType<{
       pendingLabel: ReactNode;
+      requireDirty?: boolean;
       requireNonEmpty?: string[];
       children: ReactNode;
     }>;
   };
   submitLabel: ReactNode;
   pendingLabel: ReactNode;
+  requireDirty?: boolean;
   fieldFormProps: ComponentProps<typeof CustomFieldFormFields>;
 }) {
   return (
@@ -301,7 +304,11 @@ function FieldFormDialog({
           <form.AppForm>
             <CustomFieldFormFields {...fieldFormProps} />
             <DialogFooter>
-              <form.SubmitButton pendingLabel={pendingLabel} requireNonEmpty={["label"]}>
+              <form.SubmitButton
+                pendingLabel={pendingLabel}
+                requireDirty={requireDirty}
+                requireNonEmpty={["label"]}
+              >
                 {submitLabel}
               </form.SubmitButton>
             </DialogFooter>
@@ -360,6 +367,7 @@ function EditFieldDialog({ field }: { field: ParticipantField }) {
       form={form}
       submitLabel="Save changes"
       pendingLabel="Saving…"
+      requireDirty
       fieldFormProps={{
         idPrefix: `edit-field-${field._id}`,
         typeDisabled: field.hasAnswers,

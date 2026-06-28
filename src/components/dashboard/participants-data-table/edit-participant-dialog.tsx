@@ -100,6 +100,7 @@ export function EditParticipantDialog({
       contentClassName="sm:max-w-lg"
       submitLabel="Save changes"
       errorLabel="Could not update participant"
+      requireDirty
       defaultValues={defaultValues(reg, fields)}
       getDefaultValues={() => defaultValues(reg, fields)}
       validators={{ onSubmit: schema }}

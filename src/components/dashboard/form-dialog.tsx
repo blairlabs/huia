@@ -18,6 +18,7 @@ type FormDialogProps<TFormData> = {
   submitLabel: string;
   pendingLabel?: string;
   errorLabel?: string;
+  requireDirty?: boolean;
   defaultValues: TFormData;
   /** Called when the dialog opens to seed reset values (e.g. from props). */
   getDefaultValues?: () => TFormData;
@@ -67,6 +68,7 @@ export function FormDialog<TFormData>({
   submitLabel,
   pendingLabel = "Saving…",
   errorLabel = "Could not save",
+  requireDirty = false,
   defaultValues,
   getDefaultValues,
   validators,
@@ -104,7 +106,9 @@ export function FormDialog<TFormData>({
           <form.AppForm>
             {children}
             <DialogFooter>
-              <form.SubmitButton pendingLabel={pendingLabel}>{submitLabel}</form.SubmitButton>
+              <form.SubmitButton pendingLabel={pendingLabel} requireDirty={requireDirty}>
+                {submitLabel}
+              </form.SubmitButton>
             </DialogFooter>
           </form.AppForm>
         </form>

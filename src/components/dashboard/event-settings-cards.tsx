@@ -182,7 +182,9 @@ export function EventDetailsSettingsCard({ event }: { event: EventDoc }) {
             </Stack>
           </CardContent>
           <CardFooter>
-            <form.SubmitButton pendingLabel="Saving…">Save changes</form.SubmitButton>
+            <form.SubmitButton pendingLabel="Saving…" requireDirty>
+              Save changes
+            </form.SubmitButton>
           </CardFooter>
           <form.Subscribe selector={(state) => !state.isDefaultValue}>
             {(hasChanges) => (
@@ -317,7 +319,9 @@ export function EventPricingSettingsCard({
             </Stack>
           </CardContent>
           <CardFooter>
-            <form.SubmitButton pendingLabel="Saving…">Save changes</form.SubmitButton>
+            <form.SubmitButton pendingLabel="Saving…" requireDirty>
+              Save changes
+            </form.SubmitButton>
           </CardFooter>
           <form.Subscribe selector={(state) => !state.isDefaultValue}>
             {(hasChanges) => (

@@ -265,6 +265,7 @@ function DiscountCodeDialog({
       contentClassName="sm:max-w-md"
       submitLabel={code ? "Save changes" : "Create code"}
       errorLabel="Could not save discount"
+      requireDirty={Boolean(code)}
       defaultValues={formStateForCode(code)}
       getDefaultValues={() => formStateForCode(code)}
       validators={{ onSubmit: schema }}

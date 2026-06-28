@@ -183,7 +183,7 @@ export function Badge({
                 flexWrap: "wrap",
               }}
             >
-              {branding.sponsorLogoUrls.map((url) => (
+              {branding.sponsorLogoUrls.slice(0, sponsors.visibleCount).map((url) => (
                 <Image
                   key={url}
                   src={url}

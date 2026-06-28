@@ -20,10 +20,12 @@ type TemplateConfigSource = Pick<
   | "lines"
 >;
 
-export function badgeLinesKey(lines: BadgeLine[]): string {
-  return lines
-    .map((line) => `${line.id}:${line.order}:${line.template}:${line.position}:${line.size}`)
-    .join("|");
+// Structural identity of the badge lines, used to remount the PDF preview only
+// when lines are added, removed, reordered, or moved between positions. Excludes
+// the template *text* so typing into a line flows through the debounced update
+// path instead of remounting (and synchronously re-rendering) on every keystroke.
+export function badgeLinesStructureKey(lines: BadgeLine[]): string {
+  return lines.map((line) => `${line.id}:${line.order}:${line.position}:${line.size}`).join("|");
 }
 
 export function templateToConfig(template: TemplateConfigSource): BadgeConfig {
@@ -63,10 +65,3 @@ export function resolveParticipant(
     answersByKey,
   };
 }
-
-export const FALLBACK_PARTICIPANT: BadgeParticipant = {
-  id: "example",
-  name: "Jordan Participant",
-  email: "jordan@example.com",
-  answersByKey: { school: "Example School" },
-};

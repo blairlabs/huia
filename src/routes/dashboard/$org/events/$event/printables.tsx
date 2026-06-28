@@ -1,9 +1,8 @@
-import { useMemo, useState } from "react";
+import { lazy, Suspense, useCallback, useMemo, useState } from "react";
 import { createFileRoute } from "@tanstack/react-router";
 import { useMutation, useQuery } from "convex/react";
 import { useStore } from "@tanstack/react-form";
 import type { FunctionReturnType } from "convex/server";
-import { pdf } from "@react-pdf/renderer";
 import { z } from "zod";
 import { toast } from "sonner";
 import { HugeiconsIcon } from "@hugeicons/react";
@@ -12,6 +11,16 @@ import { api } from "@/convex/_generated/api";
 import type { Id } from "@/convex/_generated/dataModel";
 import { Button } from "@/components/ui/button";
 import {
+  AlertDialog,
+  AlertDialogAction,
+  AlertDialogCancel,
+  AlertDialogContent,
+  AlertDialogDescription,
+  AlertDialogFooter,
+  AlertDialogHeader,
+  AlertDialogTitle,
+} from "@/components/ui/alert-dialog";
+import {
   Card,
   CardContent,
   CardDescription,
@@ -19,24 +28,25 @@ import {
   CardHeader,
   CardTitle,
 } from "@/components/ui/card";
+import { Spinner } from "@/components/ui/spinner";
 import { Row, Stack } from "@/components/layout";
 import { Text } from "@/components/text";
 import { PrintablesSkeleton } from "@/components/dashboard/skeletons";
-import { BadgePreview } from "@/components/dashboard/printables/badge-preview";
-import {
-  BadgeSheetDocument,
-  badgesPerSheet,
-} from "@/components/dashboard/printables/badge-document";
 import { ParticipantPicker } from "@/components/dashboard/printables/participant-picker";
 import { PrintablesCustomizer } from "@/components/dashboard/printables/printables-customizer";
+import { generateBadgePdfBlob } from "@/components/dashboard/printables/generate-pdf";
 import { useRasterizedLogos } from "@/components/dashboard/printables/use-rasterized-logos";
-import { DEFAULT_BADGE_CONFIG, isBadgeSizeValid } from "@/components/dashboard/printables/types";
-import type { BadgeBranding } from "@/components/dashboard/printables/types";
-import {
-  FALLBACK_PARTICIPANT,
-  resolveParticipant,
-  templateToConfig,
-} from "@/components/dashboard/printables/utils";
+import { DEFAULT_BADGE_CONFIG } from "@/components/dashboard/printables/types";
+import type { BadgeBranding, BadgeConfig } from "@/components/dashboard/printables/types";
+import { resolveParticipant, templateToConfig } from "@/components/dashboard/printables/utils";
+
+// Lazy-load the preview so `@react-pdf/renderer` + embedded fonts stay out of
+// the route's initial bundle and load after first paint.
+const BadgePreview = lazy(() =>
+  import("@/components/dashboard/printables/badge-preview").then((m) => ({
+    default: m.BadgePreview,
+  })),
+);
 import { useAppForm } from "@/components/forms/form";
 import { resetIfUnedited, useSyncedForm } from "@/hooks/use-synced-form";
 import { toastError } from "@/lib/toast";
@@ -96,10 +106,6 @@ function printPdfBlob(blob: Blob) {
   iframe.src = url;
   document.body.appendChild(iframe);
 
-  const fallback = () => {
-    window.open(url, "_blank", "noopener,noreferrer");
-    toast.info("Opened the PDF in a new tab. Print it from the PDF viewer.");
-  };
   const cleanup = () => {
     window.setTimeout(() => {
       URL.revokeObjectURL(url);
@@ -108,20 +114,10 @@ function printPdfBlob(blob: Blob) {
   };
 
   iframe.onload = () => {
-    try {
-      iframe.contentWindow?.focus();
-      iframe.contentWindow?.print();
-    } catch {
-      fallback();
-    } finally {
-      cleanup();
-    }
-  };
-  window.setTimeout(() => {
-    if (iframe.contentWindow) return;
-    fallback();
+    iframe.contentWindow?.focus();
+    iframe.contentWindow?.print();
     cleanup();
-  }, 3000);
+  };
 }
 
 // fallow-ignore-next-line complexity
@@ -179,18 +175,26 @@ function PrintablesEditor({
   const form = useAppForm({
     // The saved template is already loaded, so seed the draft synchronously.
     defaultValues: template ? templateToConfig(template) : DEFAULT_BADGE_CONFIG,
-    onSubmit: async ({ value }) => {
+    onSubmit: async () => {
       try {
-        const saved = await saveTemplate({ eventId, ...value });
-        // Adopt the values the server persisted (rounded dimensions, lowercased
-        // hex, pruned field ids) unless the user kept editing mid-save.
-        if (saved) resetIfUnedited(form, value, templateToConfig(saved));
-        toast.success("Template saved");
+        if (await saveAndGetConfig()) toast.success("Template saved");
       } catch (err) {
         toastError(err, "Could not save template");
       }
     },
   });
+
+  // Persist the current draft and adopt the values the server normalised (rounded
+  // dimensions, lowercased hex, pruned field ids) unless the user kept editing
+  // mid-save. Returns the saved config so callers can export exactly what was
+  // persisted. (Hoisted, so `onSubmit` above can reference it.)
+  async function saveAndGetConfig(): Promise<BadgeConfig | null> {
+    const value = form.state.values;
+    const saved = await saveTemplate({ eventId, ...value });
+    if (!saved) return null;
+    resetIfUnedited(form, value, templateToConfig(saved));
+    return templateToConfig(saved);
+  }
 
   // Pull server-normalised values back into the draft once the user has no
   // unsaved edits.
@@ -198,13 +202,23 @@ function PrintablesEditor({
     template ? templateToConfig(template) : DEFAULT_BADGE_CONFIG,
   );
 
-  const config = useStore(form.store, (state) => state.values);
+  // The preview and exports reflect the *saved* template, not the live draft, so
+  // typing in the customizer no longer re-renders or re-rasterises the preview.
+  const previewConfig = useMemo(
+    () => (template ? templateToConfig(template) : DEFAULT_BADGE_CONFIG),
+    [template],
+  );
+
+  // Narrow subscription: flips only on first edit / after a save, so it never
+  // re-renders the editor per keystroke the way subscribing to values would.
+  const isDirty = useStore(form.store, (state) => state.isDirty);
 
   const [selected, setSelected] = useState<Set<Id<"registrations">>>(() =>
     initialSelection(registrations, ids),
   );
   const [downloading, setDownloading] = useState(false);
   const [printing, setPrinting] = useState(false);
+  const [pendingExport, setPendingExport] = useState<"download" | "print" | null>(null);
 
   // The PDF renderer only embeds JPEG/PNG/SVG, so rasterise the (possibly WebP)
   // logos to PNG before they reach the badge document.
@@ -214,69 +228,93 @@ function PrintablesEditor({
   );
   const logos = useRasterizedLogos(org.logoUrl, rawSponsorLogoUrls);
 
-  const accentColor =
-    config.accentMode === "none"
-      ? undefined
-      : config.accentMode === "custom"
-        ? (config.accentColorOverride ?? org.accentColor ?? DEFAULT_ACCENT)
-        : (org.accentColor ?? DEFAULT_ACCENT);
+  // Build branding for a given config: only the accent colour depends on the
+  // config; sponsor/org logos come from the (separately managed) template.
+  const brandingFor = useCallback(
+    (cfg: BadgeConfig): BadgeBranding => ({
+      accentColor:
+        cfg.accentMode === "none"
+          ? undefined
+          : cfg.accentMode === "custom"
+            ? (cfg.accentColorOverride ?? org.accentColor ?? DEFAULT_ACCENT)
+            : (org.accentColor ?? DEFAULT_ACCENT),
+      logoUrl: logos.orgLogoUrl,
+      sponsorLogoUrls: logos.sponsorLogoUrls,
+    }),
+    [org.accentColor, logos],
+  );
 
-  const branding: BadgeBranding = {
-    accentColor,
-    logoUrl: logos.orgLogoUrl,
-    sponsorLogoUrls: logos.sponsorLogoUrls,
-  };
+  const branding = useMemo(() => brandingFor(previewConfig), [brandingFor, previewConfig]);
 
-  const selectedRegistrations = registrations.filter((reg) => selected.has(reg._id));
-  const exampleRegistration = selectedRegistrations[0] ?? registrations[0];
-  const previewParticipant = exampleRegistration
-    ? resolveParticipant(exampleRegistration, fields)
-    : FALLBACK_PARTICIPANT;
+  const selectedRegistrations = useMemo(
+    () => registrations.filter((reg) => selected.has(reg._id)),
+    [registrations, selected],
+  );
 
-  const perSheet = badgesPerSheet(config);
-  const sheetCount = Math.max(1, Math.ceil(selectedRegistrations.length / perSheet));
-  const sizeValid = isBadgeSizeValid(config);
-  const canGenerate = selectedRegistrations.length > 0 && sizeValid;
+  // A saved template is always size-valid (the mutation clamps dimensions), so
+  // the only gate left is having someone to print for.
+  const canGenerate = selectedRegistrations.length > 0;
 
-  async function generatePdfBlob() {
-    if (selectedRegistrations.length === 0 || !sizeValid) return;
+  async function exportConfig(action: "download" | "print", config: BadgeConfig) {
+    if (selectedRegistrations.length === 0) return;
     const participants = selectedRegistrations.map((reg) => resolveParticipant(reg, fields));
-    return await pdf(
-      <BadgeSheetDocument participants={participants} branding={branding} config={config} />,
-    ).toBlob();
-  }
-
-  async function handleDownload() {
-    if (!canGenerate) return;
-    setDownloading(true);
+    const setBusy = action === "download" ? setDownloading : setPrinting;
+    setBusy(true);
     try {
-      const blob = await generatePdfBlob();
-      if (!blob) return;
-      const url = URL.createObjectURL(blob);
-      const link = document.createElement("a");
-      link.href = url;
-      link.download = `${slugifyFilename(event.name)}-badges.pdf`;
-      link.click();
-      URL.revokeObjectURL(url);
+      const blob = await generateBadgePdfBlob({
+        participants,
+        branding: brandingFor(config),
+        config,
+      });
+      if (action === "download") {
+        const url = URL.createObjectURL(blob);
+        const link = document.createElement("a");
+        link.href = url;
+        link.download = `${slugifyFilename(event.name)}-badges.pdf`;
+        link.click();
+        URL.revokeObjectURL(url);
+      } else {
+        printPdfBlob(blob);
+      }
     } catch (err) {
-      toastError(err, "Could not generate badges");
+      toastError(
+        err,
+        action === "download" ? "Could not generate badges" : "Could not print badges",
+      );
     } finally {
-      setDownloading(false);
+      setBusy(false);
     }
   }
 
-  async function handlePrint() {
+  // Exports reflect the saved template; if the draft has unsaved edits, confirm
+  // first via the dialog instead of silently exporting a stale design.
+  function requestExport(action: "download" | "print") {
     if (!canGenerate) return;
-    setPrinting(true);
-    try {
-      const blob = await generatePdfBlob();
-      if (!blob) return;
-      printPdfBlob(blob);
-    } catch (err) {
-      toastError(err, "Could not print badges");
-    } finally {
-      setPrinting(false);
+    if (isDirty) {
+      setPendingExport(action);
+      return;
     }
+    void exportConfig(action, previewConfig);
+  }
+
+  async function handleSaveAndExport() {
+    const action = pendingExport;
+    setPendingExport(null);
+    if (!action) return;
+    try {
+      const saved = await saveAndGetConfig();
+      if (!saved) return;
+      toast.success("Template saved");
+      await exportConfig(action, saved);
+    } catch (err) {
+      toastError(err, "Could not save template");
+    }
+  }
+
+  function handleExportSaved() {
+    const action = pendingExport;
+    setPendingExport(null);
+    if (action) void exportConfig(action, previewConfig);
   }
 
   return (
@@ -310,7 +348,15 @@ function PrintablesEditor({
               <CardTitle>Preview</CardTitle>
             </CardHeader>
             <CardContent>
-              <BadgePreview participant={previewParticipant} branding={branding} config={config} />
+              <Suspense
+                fallback={
+                  <div className="flex justify-center py-8">
+                    <Spinner />
+                  </div>
+                }
+              >
+                <BadgePreview branding={branding} config={previewConfig} />
+              </Suspense>
             </CardContent>
           </Card>
 
@@ -319,26 +365,19 @@ function PrintablesEditor({
               <CardTitle>Download</CardTitle>
               <CardDescription>Generate a print-ready PDF.</CardDescription>
             </CardHeader>
-            <CardContent>
-              <Text variant="muted">
-                <span className="tabular-nums">{selectedRegistrations.length}</span> badge(s) across{" "}
-                <span className="tabular-nums">{sheetCount}</span> {config.paperSize.toUpperCase()}{" "}
-                sheet(s)
-              </Text>
-            </CardContent>
             <CardFooter>
               <Row gap={2} className="w-full">
                 <Button
                   variant="outline"
                   className="flex-1"
-                  onClick={handlePrint}
+                  onClick={() => requestExport("print")}
                   disabled={printing || downloading || !canGenerate}
                 >
                   {printing ? "Printing…" : "Print"}
                 </Button>
                 <Button
                   className="flex-1"
-                  onClick={handleDownload}
+                  onClick={() => requestExport("download")}
                   disabled={downloading || printing || !canGenerate}
                 >
                   <HugeiconsIcon icon={Download04Icon} size={16} />
@@ -349,6 +388,30 @@ function PrintablesEditor({
           </Card>
         </Stack>
       </div>
+
+      <AlertDialog
+        open={pendingExport !== null}
+        onOpenChange={(open) => {
+          if (!open) setPendingExport(null);
+        }}
+      >
+        <AlertDialogContent>
+          <AlertDialogHeader>
+            <AlertDialogTitle>Unsaved changes</AlertDialogTitle>
+            <AlertDialogDescription>
+              Your changes haven&apos;t been saved. The PDF uses the last saved template — save
+              first to include your latest edits.
+            </AlertDialogDescription>
+          </AlertDialogHeader>
+          <AlertDialogFooter>
+            <AlertDialogCancel>Cancel</AlertDialogCancel>
+            <AlertDialogAction variant="outline" onClick={handleExportSaved}>
+              Export saved version
+            </AlertDialogAction>
+            <AlertDialogAction onClick={handleSaveAndExport}>Save &amp; export</AlertDialogAction>
+          </AlertDialogFooter>
+        </AlertDialogContent>
+      </AlertDialog>
     </Stack>
   );
 }

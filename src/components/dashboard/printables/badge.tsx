@@ -22,7 +22,10 @@ function variableValue(key: string, participant: BadgeParticipant): string {
   return participant.answersByKey[key] ?? "";
 }
 
-function resolveLine(template: string, participant: BadgeParticipant): string {
+// Without a participant (the live preview) the raw template text is rendered
+// directly, so the design shows its variables rather than any attendee's data.
+function resolveLine(template: string, participant: BadgeParticipant | undefined): string {
+  if (!participant) return template;
   return template.replace(/\{\{\s*([a-zA-Z0-9_-]+)\s*\}\}/g, (_, key: string) =>
     variableValue(key, participant),
   );
@@ -47,7 +50,7 @@ function LineRegion({
   align = "center",
 }: {
   lines: BadgeLine[];
-  participant: BadgeParticipant;
+  participant?: BadgeParticipant;
   fontFamily: string;
   widthPt: number;
   align?: "flex-start" | "center" | "flex-end";
@@ -94,7 +97,7 @@ export function Badge({
   widthPt,
   heightPt,
 }: {
-  participant: BadgeParticipant;
+  participant?: BadgeParticipant;
   branding: BadgeBranding;
   config: BadgeConfig;
   widthPt: number;

@@ -226,7 +226,6 @@ export function edgeLinePlacement({
   };
 }
 
-// fallow-ignore-next-line complexity
 function variableValue(key: string, participant: BadgeParticipant): string {
   if (key === "name") return participant.name;
   if (key === "email") return participant.email ?? "";

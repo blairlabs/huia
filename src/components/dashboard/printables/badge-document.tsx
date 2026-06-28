@@ -39,8 +39,7 @@ function computeLayout(config: BadgeConfig) {
   };
 }
 
-// fallow-ignore-next-line unused-export
-export default function BadgeSheetDocument({
+export function BadgeSheetDocument({
   participants,
   branding,
   config,
@@ -80,32 +79,6 @@ export default function BadgeSheetDocument({
           </View>
         </Page>
       ))}
-    </Document>
-  );
-}
-
-// The live preview renders the template text directly (no participant), so the
-// design is shown independent of which attendees are selected for export.
-export function BadgePreviewDocument({
-  branding,
-  config,
-}: {
-  branding: BadgeBranding;
-  config: BadgeConfig;
-}) {
-  const badgeWidthPt = mmToPt(config.badgeWidthMm);
-  const badgeHeightPt = mmToPt(config.badgeHeightMm);
-
-  return (
-    <Document>
-      <Page size={[badgeWidthPt, badgeHeightPt]}>
-        <Badge
-          branding={branding}
-          config={{ ...config, cutGuides: false }}
-          widthPt={badgeWidthPt}
-          heightPt={badgeHeightPt}
-        />
-      </Page>
     </Document>
   );
 }

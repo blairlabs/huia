@@ -7,7 +7,6 @@ export const IMAGE_ALLOWED_TYPES = new Set(["image/webp", "image/png", "image/jp
 // Server-side guard for user-uploaded images. Rejects (and deletes) anything
 // that is missing, oversized, or not an allowed image content type so a client
 // cannot persist arbitrary files via a signed upload URL.
-// fallow-ignore-next-line complexity
 export async function validateImageStorage(
   ctx: MutationCtx,
   storageId: Id<"_storage">,

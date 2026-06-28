@@ -18,7 +18,6 @@ import type {
   BadgeParticipant,
 } from "@/components/dashboard/printables/types";
 
-// fallow-ignore-next-line complexity
 function LineRegion({
   lines,
   participant,
@@ -43,34 +42,30 @@ function LineRegion({
       key={lines.map((line) => `${line.id}:${line.order}`).join(",")}
       style={{ gap: 2, alignItems: align }}
     >
-      {
-        // fallow-ignore-next-line complexity
-        lines.map((line) => {
-          const value = resolveBadgeLine(line.template, participant);
-          if (!value) return null;
-          const baseSize = LINE_SIZE_PT[line.size];
-          return (
-            <Text
-              key={`${line.id}:${line.order}`}
-              style={{
-                maxWidth: textWidth,
-                fontFamily,
-                fontSize: fitLineFontSize(value, baseSize, textWidth + 28),
-                fontWeight: line.size === "lg" || line.size === "xl" ? 600 : 400,
-                color: "#18181b",
-                textAlign: align === "center" ? "center" : align === "flex-end" ? "right" : "left",
-              }}
-            >
-              {value}
-            </Text>
-          );
-        })
-      }
+      {lines.map((line) => {
+        const value = resolveBadgeLine(line.template, participant);
+        if (!value) return null;
+        const baseSize = LINE_SIZE_PT[line.size];
+        return (
+          <Text
+            key={`${line.id}:${line.order}`}
+            style={{
+              maxWidth: textWidth,
+              fontFamily,
+              fontSize: fitLineFontSize(value, baseSize, textWidth + 28),
+              fontWeight: line.size === "lg" || line.size === "xl" ? 600 : 400,
+              color: "#18181b",
+              textAlign: align === "center" ? "center" : align === "flex-end" ? "right" : "left",
+            }}
+          >
+            {value}
+          </Text>
+        );
+      })}
     </View>
   );
 }
 
-// fallow-ignore-next-line complexity
 export function Badge({
   participant,
   branding,

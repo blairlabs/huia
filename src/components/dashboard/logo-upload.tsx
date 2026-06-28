@@ -47,7 +47,6 @@ function ImagePreview({
   return <img src={src} alt={`${name} logo`} className="size-full object-contain" />;
 }
 
-// fallow-ignore-next-line complexity
 export function LogoUpload({
   kind,
   orgId,

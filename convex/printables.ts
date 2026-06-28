@@ -48,37 +48,32 @@ function normalizeFontFamily(fontFamily: string): string {
   return trimmed;
 }
 
-// fallow-ignore-next-line complexity
 function normalizeLines(lines: BadgeLineInput[]) {
   if (lines.length > MAX_BADGE_LINES) {
     throw new ConvexError(`You can add at most ${MAX_BADGE_LINES} badge lines`);
   }
   const seenIds = new Set<string>();
-  return (
-    lines
-      // fallow-ignore-next-line complexity
-      .map((line) => {
-        const id = line.id.trim() || crypto.randomUUID();
-        if (seenIds.has(id)) throw new ConvexError("Badge line ids must be unique");
-        seenIds.add(id);
-        const template = line.template.trim();
-        if (template.length > MAX_LINE_TEMPLATE_LENGTH) {
-          throw new ConvexError("Badge line templates are too long");
-        }
-        if (!Number.isFinite(line.order))
-          throw new ConvexError("Badge line order must be a number");
-        return {
-          id,
-          template,
-          position: line.position,
-          size: line.size,
-          order: Math.round(line.order),
-        };
-      })
-      .filter((line) => line.template.length > 0)
-      .sort((a, b) => a.order - b.order)
-      .map((line, index) => ({ ...line, order: index }))
-  );
+  return lines
+    .map((line) => {
+      const id = line.id.trim() || crypto.randomUUID();
+      if (seenIds.has(id)) throw new ConvexError("Badge line ids must be unique");
+      seenIds.add(id);
+      const template = line.template.trim();
+      if (template.length > MAX_LINE_TEMPLATE_LENGTH) {
+        throw new ConvexError("Badge line templates are too long");
+      }
+      if (!Number.isFinite(line.order)) throw new ConvexError("Badge line order must be a number");
+      return {
+        id,
+        template,
+        position: line.position,
+        size: line.size,
+        order: Math.round(line.order),
+      };
+    })
+    .filter((line) => line.template.length > 0)
+    .sort((a, b) => a.order - b.order)
+    .map((line, index) => ({ ...line, order: index }));
 }
 
 function normalizeAccent(args: {
@@ -162,7 +157,6 @@ export const saveTemplate = mutation({
       accentMode: args.accentMode,
       accentColorOverride: normalizeAccent(args),
       fontFamily: normalizeFontFamily(args.fontFamily),
-      // fallow-ignore-next-line complexity
       lines: normalizeLines(args.lines),
       updatedAt: Date.now(),
     };
@@ -184,7 +178,6 @@ export const saveTemplate = mutation({
   },
 });
 
-// fallow-ignore-next-line code-duplication
 export const generateSponsorUploadUrl = mutation({
   args: { eventId: v.id("events") },
   handler: async (ctx, { eventId }) => {
@@ -215,7 +208,6 @@ async function requireTemplateForMutation(
   return template;
 }
 
-// fallow-ignore-next-line code-duplication
 export const addSponsorLogo = mutation({
   args: {
     eventId: v.id("events"),
@@ -248,7 +240,6 @@ export const addSponsorLogo = mutation({
   },
 });
 
-// fallow-ignore-next-line code-duplication
 export const removeSponsorLogo = mutation({
   args: { eventId: v.id("events"), storageId: v.id("_storage") },
   handler: async (ctx, { eventId, storageId }) => {

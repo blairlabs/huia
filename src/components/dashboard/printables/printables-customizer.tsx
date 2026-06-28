@@ -94,7 +94,6 @@ export const PrintablesCustomizer = withForm({
     templateSaved: false,
     orgAccentColor: "",
   },
-  // fallow-ignore-next-line complexity
   render: function PrintablesCustomizerForm({
     form,
     eventId,

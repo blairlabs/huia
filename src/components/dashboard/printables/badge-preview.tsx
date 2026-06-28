@@ -87,39 +87,35 @@ function LineRegion({
         alignItems: align,
       }}
     >
-      {
-        // fallow-ignore-next-line complexity
-        lines.map((line) => {
-          const value = resolveBadgeLine(line.template, undefined);
-          if (!value) return null;
-          const baseSize = LINE_SIZE_PT[line.size];
-          return (
-            <div
-              key={`${line.id}:${line.order}`}
-              style={{
-                maxWidth: textWidth,
-                fontFamily,
-                fontSize: fitLineFontSize(value, baseSize, textWidth + 28),
-                fontWeight: line.size === "lg" || line.size === "xl" ? 600 : 400,
-                color: "#18181b",
-                lineHeight: 1.1,
-                hyphens: "none",
-                overflowWrap: "normal",
-                wordBreak: "keep-all",
-                textAlign,
-                whiteSpace: "pre-wrap",
-              }}
-            >
-              {value}
-            </div>
-          );
-        })
-      }
+      {lines.map((line) => {
+        const value = resolveBadgeLine(line.template, undefined);
+        if (!value) return null;
+        const baseSize = LINE_SIZE_PT[line.size];
+        return (
+          <div
+            key={`${line.id}:${line.order}`}
+            style={{
+              maxWidth: textWidth,
+              fontFamily,
+              fontSize: fitLineFontSize(value, baseSize, textWidth + 28),
+              fontWeight: line.size === "lg" || line.size === "xl" ? 600 : 400,
+              color: "#18181b",
+              lineHeight: 1.1,
+              hyphens: "none",
+              overflowWrap: "normal",
+              wordBreak: "keep-all",
+              textAlign,
+              whiteSpace: "pre-wrap",
+            }}
+          >
+            {value}
+          </div>
+        );
+      })}
     </div>
   );
 }
 
-// fallow-ignore-next-line complexity
 function HtmlBadgePreview({
   branding,
   config,

@@ -370,7 +370,6 @@ async function deleteMembershipBatch(
   return memberships.length === DELETE_BATCH;
 }
 
-// fallow-ignore-next-line complexity
 async function finalizeOrgDelete(
   ctx: MutationCtx,
   orgId: Id<"organizations">,

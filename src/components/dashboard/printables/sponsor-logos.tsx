@@ -2,7 +2,12 @@ import { useRef, useState } from "react";
 import { useMutation } from "convex/react";
 import { toast } from "sonner";
 import { HugeiconsIcon } from "@hugeicons/react";
-import { Cancel01Icon, ImageAdd02Icon } from "@hugeicons/core-free-icons";
+import {
+  ArrowLeft01Icon,
+  ArrowRight01Icon,
+  Cancel01Icon,
+  ImageAdd02Icon,
+} from "@hugeicons/core-free-icons";
 import { api } from "@/convex/_generated/api";
 import type { Id } from "@/convex/_generated/dataModel";
 import { Button } from "@/components/ui/button";
@@ -12,7 +17,7 @@ import { Text } from "@/components/text";
 import { toastError } from "@/lib/toast";
 import { uploadImage } from "@/lib/upload-image";
 
-type SponsorLogo = { storageId: Id<"_storage">; url: string };
+type SponsorLogo = { storageId: Id<"_storage">; order: number; url: string };
 
 export function SponsorLogos({
   eventId,
@@ -30,6 +35,7 @@ export function SponsorLogos({
   const generateUploadUrl = useMutation(api.printables.generateSponsorUploadUrl);
   const addSponsorLogo = useMutation(api.printables.addSponsorLogo);
   const removeSponsorLogo = useMutation(api.printables.removeSponsorLogo);
+  const reorderSponsorLogos = useMutation(api.printables.reorderSponsorLogos);
 
   async function handleFile(file: File) {
     setUploading(true);
@@ -54,13 +60,29 @@ export function SponsorLogos({
     }
   }
 
+  async function moveLogo(index: number, direction: -1 | 1) {
+    const nextIndex = index + direction;
+    if (nextIndex < 0 || nextIndex >= logos.length) return;
+    const next = [...logos];
+    const [logo] = next.splice(index, 1);
+    next.splice(nextIndex, 0, logo);
+    try {
+      await reorderSponsorLogos({
+        eventId,
+        storageIds: next.map((item) => item.storageId),
+      });
+    } catch (err) {
+      toastError(err, "Could not reorder sponsor logos");
+    }
+  }
+
   return (
     <Stack gap={2}>
       {!templateSaved ? (
         <Text variant="muted">Save the template before adding sponsor logos.</Text>
       ) : null}
       <Row gap={2} className="flex-wrap">
-        {logos.map((logo) => (
+        {logos.map((logo, index) => (
           <div
             key={logo.storageId}
             className="group relative size-16 rounded-lg border bg-muted/30"
@@ -78,6 +100,30 @@ export function SponsorLogos({
             >
               <HugeiconsIcon icon={Cancel01Icon} size={12} />
             </button>
+            <div className="absolute inset-x-1 bottom-1 flex justify-between">
+              <Button
+                type="button"
+                variant="secondary"
+                size="icon-sm"
+                className="size-6 shadow-sm"
+                disabled={index === 0}
+                onClick={() => moveLogo(index, -1)}
+                aria-label="Move sponsor logo left"
+              >
+                <HugeiconsIcon icon={ArrowLeft01Icon} size={14} />
+              </Button>
+              <Button
+                type="button"
+                variant="secondary"
+                size="icon-sm"
+                className="size-6 shadow-sm"
+                disabled={index === logos.length - 1}
+                onClick={() => moveLogo(index, 1)}
+                aria-label="Move sponsor logo right"
+              >
+                <HugeiconsIcon icon={ArrowRight01Icon} size={14} />
+              </Button>
+            </div>
           </div>
         ))}
         <Button

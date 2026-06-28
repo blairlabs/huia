@@ -1,6 +1,12 @@
 import type { BadgeLine, BadgeLinePosition, BadgeParticipant } from "./types";
+import { mmToPt } from "./types";
 
-export const LINE_SIZE_PT: Record<BadgeLine["size"], number> = {
+export const DEFAULT_LINE_TEXT_COLOR = "#18181b";
+export const LINE_FONT_SIZE_MIN_MM = 2;
+export const LINE_FONT_SIZE_MAX_MM = 18;
+export const LINE_FONT_SIZE_STEP_MM = 0.5;
+
+const LEGACY_LINE_SIZE_PT: Record<string, number> = {
   xs: 7,
   sm: 8.5,
   md: 11,
@@ -46,6 +52,15 @@ export type SponsorLogoLayout = {
 const LINE_GAP_PT = 2;
 const OBSTACLE_GAP_PT = 8;
 
+export function legacyLineSizeToMm(size: string | undefined): number {
+  const fontSizePt = size ? LEGACY_LINE_SIZE_PT[size] : LEGACY_LINE_SIZE_PT.md;
+  return Math.round((fontSizePt / 2.834645669) * 10) / 10;
+}
+
+export function lineFontSizePt(line: BadgeLine): number {
+  return mmToPt(line.fontSizeMm);
+}
+
 export function accentHeight(heightPt: number): number {
   return Math.max(4, heightPt * 0.04);
 }
@@ -64,23 +79,22 @@ export function contentTopInset({
 
 export function primaryLogoLayout({
   widthPt,
-  heightPt,
   padding,
   hasLogo,
+  logoHeightPt,
 }: {
   widthPt: number;
-  heightPt: number;
   padding: number;
   hasLogo: boolean;
+  logoHeightPt: number;
 }): BadgeLogoLayout {
   const availableWidth = Math.max(0, widthPt - padding * 2);
   const logoWidth = Math.min(availableWidth * 0.62, 180);
-  const logoHeight = Math.min(Math.max(heightPt * 0.16, 18), 38);
 
   return {
     width: logoWidth,
-    height: logoHeight,
-    slotMinHeight: hasLogo ? logoHeight : 0,
+    height: logoHeightPt,
+    slotMinHeight: hasLogo ? logoHeightPt : 0,
   };
 }
 
@@ -110,7 +124,7 @@ export function measureLineStack({
     const value = values[index];
     if (!value) return;
 
-    const fontSize = fitLineFontSize(value, LINE_SIZE_PT[line.size], widthPt);
+    const fontSize = fitLineFontSize(value, lineFontSizePt(line), widthPt);
     maxWidth = Math.max(maxWidth, estimateLineWidth(value, fontSize));
     totalHeight += estimateLineHeight(fontSize);
     renderedLines += 1;
@@ -127,13 +141,15 @@ export function sponsorLogoLayout({
   heightPt,
   padding,
   count,
+  logoHeightPt,
 }: {
   widthPt: number;
   heightPt: number;
   padding: number;
   count: number;
+  logoHeightPt: number;
 }): SponsorLogoLayout {
-  const logoHeight = heightPt * 0.1;
+  const logoHeight = logoHeightPt;
   const maxLogoWidth = widthPt * 0.28;
   const gap = 6;
   const availableWidth = Math.max(0, widthPt - padding * 2);

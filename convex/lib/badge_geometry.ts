@@ -7,6 +7,9 @@ export type PaperSize = "a4" | "a3";
 // Minimum disallows degenerate sizes; a zero/empty dimension produces a 0×0 PDF
 // page that crashes the renderer.
 export const MIN_BADGE_MM = 30;
+export const LOGO_SIZE_MIN_MM = 3;
+export const ORG_LOGO_SIZE_MAX_MM = 30;
+export const SPONSOR_LOGO_SIZE_MAX_MM = 20;
 
 // Sheet dimensions in millimetres.
 export const SHEET_MM: Record<PaperSize, { width: number; height: number }> = {

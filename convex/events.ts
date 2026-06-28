@@ -196,8 +196,8 @@ export const cascadeDelete = internalMutation({
       .withIndex("by_event", (q) => q.eq("eventId", eventId))
       .take(DELETE_BATCH);
     for (const template of templates) {
-      for (const storageId of template.sponsorLogoStorageIds) {
-        await ctx.storage.delete(storageId);
+      for (const logo of template.sponsorLogos) {
+        await ctx.storage.delete(logo.storageId);
       }
       await ctx.db.delete(template._id);
     }

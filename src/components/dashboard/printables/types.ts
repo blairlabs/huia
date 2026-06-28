@@ -1,15 +1,17 @@
-import type { PaperSize } from "@/convex/lib/badge_geometry";
+import { LOGO_SIZE_MIN_MM, MIN_BADGE_MM, type PaperSize } from "@/convex/lib/badge_geometry";
 
 export type { PaperSize };
 export type BadgeLinePosition = "top" | "middle" | "bottom";
-export type BadgeLineSize = "xs" | "sm" | "md" | "lg" | "xl";
+export type BadgeLineFontWeight = 400 | 500 | 600 | 700;
 export type BadgeAccentMode = "organization" | "custom" | "none";
 
 export type BadgeLine = {
   id: string;
   template: string;
   position: BadgeLinePosition;
-  size: BadgeLineSize;
+  fontSizeMm: number;
+  fontWeight: BadgeLineFontWeight;
+  textColor: string;
   order: number;
 };
 
@@ -17,6 +19,8 @@ export type BadgeConfig = {
   paperSize: PaperSize;
   badgeWidthMm: number;
   badgeHeightMm: number;
+  orgLogoHeightMm: number;
+  sponsorLogoHeightMm: number;
   cutGuides: boolean;
   showLogo: boolean;
   accentMode: BadgeAccentMode;
@@ -49,6 +53,8 @@ export const DEFAULT_BADGE_CONFIG: BadgeConfig = {
   paperSize: "a4",
   badgeWidthMm: 90,
   badgeHeightMm: 54,
+  orgLogoHeightMm: 9,
+  sponsorLogoHeightMm: 5,
   cutGuides: true,
   showLogo: true,
   accentMode: "organization",
@@ -58,22 +64,22 @@ export const DEFAULT_BADGE_CONFIG: BadgeConfig = {
       id: "name",
       template: "{{ name }}",
       position: "middle",
-      size: "xl",
+      fontSizeMm: 8.5,
+      fontWeight: 600,
+      textColor: "#18181b",
       order: 0,
     },
   ],
 };
 
-export const BADGE_SIZE_PRESETS: { label: string; widthMm: number; heightMm: number }[] = [
-  { label: "Name badge", widthMm: 90, heightMm: 54 },
-  { label: "Lanyard insert", widthMm: 100, heightMm: 70 },
-  { label: "Large", widthMm: 105, heightMm: 74 },
-];
+export const BADGE_MIN_MM = MIN_BADGE_MM;
 
 // Badge sizing bounds and validation live in the shared geometry module so the
 // client and the Convex mutation enforce identical rules.
 export {
-  MIN_BADGE_MM as BADGE_MIN_MM,
+  LOGO_SIZE_MIN_MM,
+  ORG_LOGO_SIZE_MAX_MM,
+  SPONSOR_LOGO_SIZE_MAX_MM,
   maxBadgeWidthMm,
   maxBadgeHeightMm,
   isBadgeSizeValid,
@@ -81,4 +87,9 @@ export {
 
 export function mmToPt(mm: number): number {
   return mm * 2.834645669;
+}
+
+export function clampLogoSizeMm(value: number, max: number): number {
+  if (!Number.isFinite(value)) return LOGO_SIZE_MIN_MM;
+  return Math.min(max, Math.max(LOGO_SIZE_MIN_MM, value));
 }

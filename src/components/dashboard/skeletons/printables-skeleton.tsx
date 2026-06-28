@@ -33,7 +33,7 @@ export function PrintablesSkeleton() {
             </CardHeader>
             <CardContent>
               <Stack gap={4}>
-                {Array.from({ length: 4 }, (_, i) => (
+                {Array.from({ length: 5 }, (_, i) => (
                   <Skeleton key={`display-control-${i}`} className="h-8 w-full rounded-lg" />
                 ))}
               </Stack>

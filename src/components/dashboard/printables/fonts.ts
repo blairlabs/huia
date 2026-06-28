@@ -11,10 +11,10 @@ export function registerBadgeFonts() {
   for (const font of BADGE_FONTS) {
     Font.register({
       family: font.family,
-      fonts: [
-        { src: font.regular, fontWeight: 400 },
-        { src: font.semibold, fontWeight: 600 },
-      ],
+      fonts: Object.entries(font.weights).map(([fontWeight, src]) => ({
+        src,
+        fontWeight: Number(fontWeight),
+      })),
     });
   }
   // Names should never be hyphen-broken across lines on a badge.

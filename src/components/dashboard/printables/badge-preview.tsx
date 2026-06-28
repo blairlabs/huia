@@ -4,12 +4,11 @@ import { Spinner } from "@/components/ui/spinner";
 import { Text } from "@/components/text";
 import { renderPdfFirstPageDataUrl } from "@/lib/render-pdf-page";
 import { BadgePreviewDocument } from "./badge-document";
-import { badgeLinesKey } from "./utils";
+import { badgeLinesStructureKey } from "./utils";
 import { isBadgeSizeValid } from "./types";
-import type { BadgeBranding, BadgeConfig, BadgeParticipant } from "./types";
+import type { BadgeBranding, BadgeConfig } from "./types";
 
 type BadgePreviewProps = {
-  participant: BadgeParticipant;
   branding: BadgeBranding;
   config: BadgeConfig;
 };
@@ -17,11 +16,11 @@ type BadgePreviewProps = {
 const PREVIEW_MAX_WIDTH_PX = 384;
 
 // fallow-ignore-next-line complexity
-function BadgePreviewRenderer({ participant, branding, config }: BadgePreviewProps) {
+function BadgePreviewRenderer({ branding, config }: BadgePreviewProps) {
   const containerRef = useRef<HTMLDivElement>(null);
   const document = useMemo(
-    () => <BadgePreviewDocument participant={participant} branding={branding} config={config} />,
-    [participant, branding, config],
+    () => <BadgePreviewDocument branding={branding} config={config} />,
+    [branding, config],
   );
 
   const [instance, updateInstance] = usePDF({ document });
@@ -121,5 +120,5 @@ function BadgePreviewRenderer({ participant, branding, config }: BadgePreviewPro
 export function BadgePreview(props: BadgePreviewProps) {
   // @react-pdf's updateContainer can leave stale text nodes when badge lines
   // reorder, so remount the renderer whenever line order/content changes.
-  return <BadgePreviewRenderer key={badgeLinesKey(props.config.lines)} {...props} />;
+  return <BadgePreviewRenderer key={badgeLinesStructureKey(props.config.lines)} {...props} />;
 }

@@ -22,6 +22,16 @@ import {
   CardTitle,
 } from "@/components/ui/card";
 import { Collapsible, CollapsibleContent, CollapsibleTrigger } from "@/components/ui/collapsible";
+import {
+  Combobox,
+  ComboboxContent,
+  ComboboxEmpty,
+  ComboboxInput,
+  ComboboxItem,
+  ComboboxList,
+  ComboboxTrigger,
+  ComboboxValue,
+} from "@/components/ui/combobox";
 import { Empty, EmptyDescription, EmptyHeader, EmptyTitle } from "@/components/ui/empty";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
@@ -43,9 +53,9 @@ import type { BadgeConfig, BadgeLine, BadgeLinePosition, BadgeLineSize } from ".
 
 type Field = { _id: Id<"participantFields">; label: string; key: string };
 type SponsorLogo = { storageId: Id<"_storage">; url: string };
-type SectionKey = "size" | "display" | "font" | "lines" | "sponsors";
+type SectionKey = "size" | "display" | "lines" | "sponsors";
 
-const SECTION_KEYS: SectionKey[] = ["size", "display", "font", "lines", "sponsors"];
+const SECTION_KEYS: SectionKey[] = ["size", "display", "lines", "sponsors"];
 const LINE_POSITIONS: { value: BadgeLinePosition; label: string }[] = [
   { value: "top", label: "Top" },
   { value: "middle", label: "Middle" },
@@ -149,10 +159,15 @@ export const PrintablesCustomizer = withForm({
     orgAccentColor,
   }) {
     const config = useStore(form.store, (state) => state.values);
+    const fontOptions = useMemo(() => {
+      const families = [...BADGE_FONT_FAMILIES] as string[];
+      return config.fontFamily && !families.includes(config.fontFamily)
+        ? [config.fontFamily, ...families]
+        : families;
+    }, [config.fontFamily]);
     const [openSections, setOpenSections] = useState<Record<SectionKey, boolean>>({
       size: true,
       display: true,
-      font: false,
       lines: true,
       sponsors: false,
     });
@@ -219,7 +234,6 @@ export const PrintablesCustomizer = withForm({
                 setOpenSections({
                   size: nextOpen,
                   display: nextOpen,
-                  font: nextOpen,
                   lines: nextOpen,
                   sponsors: nextOpen,
                 });
@@ -403,35 +417,41 @@ export const PrintablesCustomizer = withForm({
                         />
                       </Row>
                     ) : null}
-                  </Stack>
-                </Section>
 
-                <Section
-                  sectionId="font"
-                  title="Font"
-                  open={openSections.font}
-                  onOpenChange={(open) => setSection("font", open)}
-                >
-                  <NativeSelect
-                    id="badge-font"
-                    className="w-full"
-                    aria-labelledby="font-heading"
-                    value={config.fontFamily}
-                    onChange={(e) => form.setFieldValue("fontFamily", e.target.value)}
-                  >
-                    {BADGE_FONT_FAMILIES.includes(
-                      config.fontFamily as (typeof BADGE_FONT_FAMILIES)[number],
-                    ) ? null : (
-                      <NativeSelectOption value={config.fontFamily}>
-                        {config.fontFamily}
-                      </NativeSelectOption>
-                    )}
-                    {BADGE_FONT_FAMILIES.map((font) => (
-                      <NativeSelectOption key={font} value={font}>
-                        {font}
-                      </NativeSelectOption>
-                    ))}
-                  </NativeSelect>
+                    <Row className="items-center justify-between gap-2">
+                      <Label htmlFor="badge-font">Font</Label>
+                      <Combobox
+                        items={fontOptions}
+                        value={config.fontFamily}
+                        onValueChange={(value) =>
+                          form.setFieldValue("fontFamily", (value as string) ?? "")
+                        }
+                      >
+                        <ComboboxTrigger
+                          render={
+                            <Button
+                              id="badge-font"
+                              variant="outline"
+                              className="w-44 justify-between"
+                            />
+                          }
+                        >
+                          <ComboboxValue placeholder="Select font" />
+                        </ComboboxTrigger>
+                        <ComboboxContent align="end">
+                          <ComboboxInput showTrigger={false} placeholder="Search fonts" />
+                          <ComboboxList>
+                            {(font: string) => (
+                              <ComboboxItem key={font} value={font}>
+                                {font}
+                              </ComboboxItem>
+                            )}
+                          </ComboboxList>
+                          <ComboboxEmpty>No fonts found.</ComboboxEmpty>
+                        </ComboboxContent>
+                      </Combobox>
+                    </Row>
+                  </Stack>
                 </Section>
 
                 <Section

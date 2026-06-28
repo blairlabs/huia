@@ -82,12 +82,12 @@ export function BadgeSheetDocument({
   );
 }
 
+// The live preview renders the template text directly (no participant), so the
+// design is shown independent of which attendees are selected for export.
 export function BadgePreviewDocument({
-  participant,
   branding,
   config,
 }: {
-  participant: BadgeParticipant;
   branding: BadgeBranding;
   config: BadgeConfig;
 }) {
@@ -98,9 +98,8 @@ export function BadgePreviewDocument({
     <Document>
       <Page size={[badgeWidthPt, badgeHeightPt]}>
         <Badge
-          participant={participant}
           branding={branding}
-          config={config}
+          config={{ ...config, cutGuides: false }}
           widthPt={badgeWidthPt}
           heightPt={badgeHeightPt}
         />

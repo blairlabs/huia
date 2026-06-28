@@ -1,18 +1,42 @@
 import { useMemo, useState } from "react";
+import {
+  type ColumnDef,
+  type RowSelectionState,
+  type SortingState,
+  getCoreRowModel,
+  getFilteredRowModel,
+  getSortedRowModel,
+  useReactTable,
+} from "@tanstack/react-table";
 import type { Id } from "@/convex/_generated/dataModel";
-import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
-import { Checkbox } from "@/components/ui/checkbox";
-import { Empty, EmptyDescription, EmptyHeader, EmptyTitle } from "@/components/ui/empty";
 import { Input } from "@/components/ui/input";
-import { Label } from "@/components/ui/label";
+import { DataTable } from "@/components/ui/data-table";
+import { Empty, EmptyDescription, EmptyHeader, EmptyTitle } from "@/components/ui/empty";
 import { Row, Stack } from "@/components/layout";
 import { Text } from "@/components/text";
+import { FilteredCount } from "@/components/dashboard/data-table/filtered-count";
+import { selectionColumn } from "@/components/dashboard/data-table/selection-column";
+import { SortableHeader } from "@/components/dashboard/data-table/sortable-header";
 
 type Participant = {
   _id: Id<"registrations">;
   attendeeName: string;
   attendeeEmail: string;
+};
+
+const nameColumn: ColumnDef<Participant, unknown> = {
+  accessorKey: "attendeeName",
+  meta: { label: "Name" },
+  header: ({ column }) => <SortableHeader label="Name" column={column} />,
+  cell: ({ row }) => <span className="font-medium">{row.getValue("attendeeName")}</span>,
+};
+
+const emailColumn: ColumnDef<Participant, unknown> = {
+  accessorKey: "attendeeEmail",
+  meta: { label: "Email" },
+  header: ({ column }) => <SortableHeader label="Email" column={column} />,
+  cell: ({ row }) => <span className="text-muted-foreground">{row.getValue("attendeeEmail")}</span>,
 };
 
 export function ParticipantPicker({
@@ -24,34 +48,41 @@ export function ParticipantPicker({
   selected: Set<Id<"registrations">>;
   onChange: (next: Set<Id<"registrations">>) => void;
 }) {
-  const [search, setSearch] = useState("");
+  const [sorting, setSorting] = useState<SortingState>([]);
+  const [globalFilter, setGlobalFilter] = useState("");
 
-  const filtered = useMemo(() => {
-    const q = search.trim().toLowerCase();
-    if (!q) return registrations;
-    return registrations.filter(
-      (r) => r.attendeeName.toLowerCase().includes(q) || r.attendeeEmail.toLowerCase().includes(q),
-    );
-  }, [registrations, search]);
+  const rowSelection = useMemo<RowSelectionState>(
+    () => Object.fromEntries([...selected].map((id) => [id, true])),
+    [selected],
+  );
 
-  function toggle(id: Id<"registrations">, checked: boolean) {
-    const next = new Set(selected);
-    if (checked) next.add(id);
-    else next.delete(id);
-    onChange(next);
-  }
+  const columns = useMemo(() => [selectionColumn<Participant>(), nameColumn, emailColumn], []);
 
-  function selectAllFiltered() {
-    const next = new Set(selected);
-    for (const r of filtered) next.add(r._id);
-    onChange(next);
-  }
+  const table = useReactTable({
+    data: registrations,
+    columns,
+    state: { sorting, globalFilter, rowSelection },
+    onSortingChange: setSorting,
+    onGlobalFilterChange: setGlobalFilter,
+    onRowSelectionChange: (updater) => {
+      const next = typeof updater === "function" ? updater(rowSelection) : updater;
+      onChange(new Set(Object.keys(next).filter((id) => next[id]) as Id<"registrations">[]));
+    },
+    enableRowSelection: true,
+    getCoreRowModel: getCoreRowModel(),
+    getSortedRowModel: getSortedRowModel(),
+    getFilteredRowModel: getFilteredRowModel(),
+    globalFilterFn: (row, _columnId, filterValue: string) => {
+      const search = filterValue.toLowerCase();
+      return (
+        row.original.attendeeName.toLowerCase().includes(search) ||
+        row.original.attendeeEmail.toLowerCase().includes(search)
+      );
+    },
+    getRowId: (row) => row._id,
+  });
 
-  function clearFiltered() {
-    const next = new Set(selected);
-    for (const r of filtered) next.delete(r._id);
-    onChange(next);
-  }
+  const filteredCount = table.getFilteredRowModel().rows.length;
 
   return (
     <Card>
@@ -69,49 +100,36 @@ export function ParticipantPicker({
             </EmptyHeader>
           </Empty>
         ) : (
-          <Stack gap={3}>
-            <Input
-              placeholder="Search by name or email…"
-              value={search}
-              onChange={(e) => setSearch(e.target.value)}
-            />
-            <Row gap={2}>
-              <Button variant="outline" size="sm" onClick={selectAllFiltered}>
-                Select all
-              </Button>
-              <Button variant="ghost" size="sm" onClick={clearFiltered}>
-                Clear
-              </Button>
-              <Text variant="muted" className="ml-auto tabular-nums">
+          <Stack gap={4}>
+            <Row gap={2} className="flex-wrap">
+              <Input
+                placeholder="Search by name or email…"
+                value={globalFilter}
+                onChange={(e) => setGlobalFilter(e.target.value)}
+                className="max-w-xs"
+              />
+              <Text variant="muted" className="ml-auto self-center tabular-nums">
                 {selected.size} selected
               </Text>
             </Row>
-            {filtered.length === 0 ? (
-              <Empty className="border">
-                <EmptyHeader>
-                  <EmptyTitle>No matches</EmptyTitle>
-                  <EmptyDescription>No participants match your search.</EmptyDescription>
-                </EmptyHeader>
-              </Empty>
-            ) : (
-              <Stack gap={1} className="max-h-80 overflow-auto">
-                {filtered.map((reg) => (
-                  <Label
-                    key={reg._id}
-                    className="cursor-pointer rounded-md p-2 font-normal hover:bg-muted/50"
-                  >
-                    <Checkbox
-                      checked={selected.has(reg._id)}
-                      onCheckedChange={(checked) => toggle(reg._id, checked === true)}
-                    />
-                    <Stack gap={0}>
-                      <span className="text-sm font-medium">{reg.attendeeName}</span>
-                      <span className="text-xs text-muted-foreground">{reg.attendeeEmail}</span>
-                    </Stack>
-                  </Label>
-                ))}
-              </Stack>
-            )}
+
+            <DataTable
+              table={table}
+              emptyState={
+                <Empty className="py-8">
+                  <EmptyHeader>
+                    <EmptyTitle>No matches</EmptyTitle>
+                    <EmptyDescription>No participants match your search.</EmptyDescription>
+                  </EmptyHeader>
+                </Empty>
+              }
+            />
+
+            <FilteredCount
+              filteredCount={filteredCount}
+              totalCount={registrations.length}
+              noun="participant(s)"
+            />
           </Stack>
         )}
       </CardContent>

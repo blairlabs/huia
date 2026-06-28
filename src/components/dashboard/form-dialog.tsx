@@ -8,6 +8,7 @@ import {
   DialogHeader,
   DialogTitle,
 } from "@/components/ui/dialog";
+import { hasUnsavedChanges } from "@/hooks/use-synced-form";
 import { toastError } from "@/lib/toast";
 
 type FormDialogProps<TFormData> = {
@@ -99,6 +100,7 @@ export function FormDialog<TFormData>({
         <form
           onSubmit={(e) => {
             e.preventDefault();
+            if (requireDirty && !hasUnsavedChanges(form.state)) return;
             void form.handleSubmit();
           }}
           className="grid gap-4"

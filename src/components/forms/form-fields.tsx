@@ -1,4 +1,5 @@
 import * as React from "react";
+import { getBy } from "@tanstack/react-form";
 
 import { useFieldContext, useFormContext } from "@/components/forms/form-context";
 import { BaseSubmitButton } from "@/components/forms/submit-button";
@@ -368,7 +369,7 @@ function SubmitButton({
     >
       {({ canSubmit, hasChanges, isSubmitting, values }) => {
         const missing = (requireNonEmpty ?? []).some((path) => {
-          const value = values[path];
+          const value = getBy(values, path);
           return typeof value !== "string" || value.trim() === "";
         });
 

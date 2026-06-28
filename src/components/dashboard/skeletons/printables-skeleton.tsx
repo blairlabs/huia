@@ -108,10 +108,7 @@ export function PrintablesSkeleton() {
                 className="text-sm text-muted-foreground w-40"
               />
             </CardHeader>
-            <CardContent>
-              <LineSkeleton className="text-sm w-48" />
-            </CardContent>
-            <CardFooter>
+            <CardFooter className="flex-col items-stretch gap-3">
               <div className="flex w-full gap-2">
                 <Skeleton className="h-8 flex-1 rounded-lg" />
                 <Skeleton className="h-8 flex-1 rounded-lg" />

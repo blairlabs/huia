@@ -69,7 +69,7 @@ export const getTemplate = query({
 
     const sponsorLogos = (
       await Promise.all(
-        normalizeSponsorLogos(template.sponsorLogos).map(async (logo) => {
+        template.sponsorLogos.map(async (logo) => {
           const url = await ctx.storage.getUrl(logo.storageId);
           return url ? { ...logo, url } : null;
         }),

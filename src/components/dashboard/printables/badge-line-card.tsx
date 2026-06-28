@@ -204,7 +204,7 @@ function BadgeLineStyleRow({
   onUpdate,
 }: {
   line: BadgeLine;
-  fontOptions: string[];
+  fontOptions: readonly string[];
   fontSizeIssue?: string;
   onUpdate: (patch: Partial<BadgeLine>) => void;
 }) {
@@ -328,7 +328,7 @@ export function SortableBadgeLine({
   lineIndex: number;
   fieldIssue: (path: string) => string | undefined;
   fields: Field[];
-  fontOptions: string[];
+  fontOptions: readonly string[];
   onUpdate: (patch: Partial<BadgeLine>) => void;
   onDelete: () => void;
   onAppendVariable: (variable: string) => void;

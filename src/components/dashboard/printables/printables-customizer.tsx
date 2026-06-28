@@ -1,4 +1,4 @@
-import { useMemo } from "react";
+import { useEffect, useMemo, useState } from "react";
 import { useStore } from "@tanstack/react-form";
 import { HugeiconsIcon } from "@hugeicons/react";
 import {
@@ -49,6 +49,7 @@ const LINE_SIZES: { value: BadgeLineSize; label: string }[] = [
 
 const variableChipClassName =
   "inline-flex items-center rounded-md bg-background px-1.5 py-0.5 font-mono text-xs text-foreground ring-1 ring-foreground/10";
+const fullHexColorPattern = /^#[0-9a-fA-F]{6}$/;
 
 function TemplateVariable({ name, onClick }: { name: string; onClick?: () => void }) {
   const label = `{{ ${name} }}`;
@@ -103,6 +104,7 @@ export const PrintablesCustomizer = withForm({
     orgAccentColor,
   }) {
     const config = useStore(form.store, (state) => state.values);
+    const [accentDraft, setAccentDraft] = useState(config.accentColorOverride ?? orgAccentColor);
     const fontOptions = useMemo(() => {
       const families = [...BADGE_FONT_FAMILIES] as string[];
       return config.fontFamily && !families.includes(config.fontFamily)
@@ -122,8 +124,17 @@ export const PrintablesCustomizer = withForm({
     const isLandscape = config.badgeWidthMm >= config.badgeHeightMm;
     const maxWidth = maxBadgeWidthMm(config.paperSize);
     const maxHeight = maxBadgeHeightMm(config.paperSize);
+    const colorPickerValue = fullHexColorPattern.test(config.accentColorOverride ?? "")
+      ? config.accentColorOverride!
+      : fullHexColorPattern.test(orgAccentColor)
+        ? orgAccentColor
+        : "#18181b";
     const outOfRange = (mm: number, max: number) =>
       !Number.isFinite(mm) || mm < BADGE_MIN_MM || mm > max;
+
+    useEffect(() => {
+      setAccentDraft(config.accentColorOverride ?? orgAccentColor);
+    }, [config.accentColorOverride, orgAccentColor]);
 
     function setLines(lines: BadgeLine[]) {
       form.setFieldValue("lines", reorderLines(lines));
@@ -308,13 +319,22 @@ export const PrintablesCustomizer = withForm({
                       <input
                         type="color"
                         aria-label="Custom accent colour"
-                        value={config.accentColorOverride ?? orgAccentColor}
-                        onChange={(e) => form.setFieldValue("accentColorOverride", e.target.value)}
+                        value={colorPickerValue}
+                        onChange={(e) => {
+                          setAccentDraft(e.target.value);
+                          form.setFieldValue("accentColorOverride", e.target.value);
+                        }}
                         className="size-8 cursor-pointer overflow-hidden rounded-md border bg-transparent p-0 [&::-moz-color-swatch]:border-none [&::-webkit-color-swatch-wrapper]:p-0 [&::-webkit-color-swatch]:border-none"
                       />
                       <Input
-                        value={config.accentColorOverride ?? orgAccentColor}
-                        onChange={(e) => form.setFieldValue("accentColorOverride", e.target.value)}
+                        value={accentDraft}
+                        onChange={(e) => {
+                          const next = e.target.value;
+                          setAccentDraft(next);
+                          if (fullHexColorPattern.test(next)) {
+                            form.setFieldValue("accentColorOverride", next);
+                          }
+                        }}
                         aria-label="Custom accent colour hex code"
                         className="w-32"
                       />

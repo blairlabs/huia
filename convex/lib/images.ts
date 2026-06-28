@@ -1,6 +1,6 @@
 import { ConvexError } from "convex/values";
-import type { Id } from "../_generated/dataModel";
-import type { MutationCtx } from "../_generated/server";
+import type { Id } from "@/convex/_generated/dataModel";
+import type { MutationCtx } from "@/convex/_generated/server";
 
 export const IMAGE_ALLOWED_TYPES = new Set(["image/webp", "image/png", "image/jpeg"]);
 

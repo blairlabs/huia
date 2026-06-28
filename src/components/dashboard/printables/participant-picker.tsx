@@ -103,6 +103,7 @@ export function ParticipantPicker({
           <Stack gap={4}>
             <Row gap={2} className="flex-wrap">
               <Input
+                aria-label="Search participants"
                 placeholder="Search by name or email…"
                 value={globalFilter}
                 onChange={(e) => setGlobalFilter(e.target.value)}

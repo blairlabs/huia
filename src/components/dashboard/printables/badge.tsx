@@ -10,8 +10,13 @@ import {
   primaryLogoLayout,
   resolveBadgeLine,
   sponsorLogoLayout,
-} from "./badge-layout";
-import type { BadgeBranding, BadgeConfig, BadgeLine, BadgeParticipant } from "./types";
+} from "@/components/dashboard/printables/badge-layout";
+import type {
+  BadgeBranding,
+  BadgeConfig,
+  BadgeLine,
+  BadgeParticipant,
+} from "@/components/dashboard/printables/types";
 
 // fallow-ignore-next-line complexity
 function LineRegion({

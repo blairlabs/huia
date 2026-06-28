@@ -71,6 +71,7 @@ type Registration = FunctionReturnType<typeof api.registrations.listForEvent>[nu
 type ParticipantField = FunctionReturnType<
   typeof api.participantFields.listForParticipantTable
 >[number];
+type PendingExport = { action: "download" | "print"; config: BadgeConfig };
 
 function slugifyFilename(name: string): string {
   return (
@@ -218,7 +219,7 @@ function PrintablesEditor({
   );
   const [downloading, setDownloading] = useState(false);
   const [printing, setPrinting] = useState(false);
-  const [pendingExport, setPendingExport] = useState<"download" | "print" | null>(null);
+  const [pendingExport, setPendingExport] = useState<PendingExport | null>(null);
 
   // The PDF renderer only embeds JPEG/PNG/SVG, so rasterise the (possibly WebP)
   // logos to PNG before they reach the badge document.
@@ -289,30 +290,30 @@ function PrintablesEditor({
   function requestExport(action: "download" | "print") {
     if (!canGenerate) return;
     if (isDirty) {
-      setPendingExport(action);
+      setPendingExport({ action, config: savedConfig });
       return;
     }
     void exportConfig(action, savedConfig);
   }
 
   async function handleSaveAndExport() {
-    const action = pendingExport;
+    const pending = pendingExport;
     setPendingExport(null);
-    if (!action) return;
+    if (!pending) return;
     try {
       const saved = await saveAndGetConfig();
       if (!saved) return;
       toast.success("Template saved");
-      await exportConfig(action, saved);
+      await exportConfig(pending.action, saved);
     } catch (err) {
       toastError(err, "Could not save template");
     }
   }
 
   function handleExportSaved() {
-    const action = pendingExport;
+    const pending = pendingExport;
     setPendingExport(null);
-    if (action) void exportConfig(action, savedConfig);
+    if (pending) void exportConfig(pending.action, pending.config);
   }
 
   return (

@@ -1,12 +1,17 @@
 import { Document, Page, View } from "@react-pdf/renderer";
-import { Badge } from "./badge";
-import { registerBadgeFonts } from "./fonts";
-import { mmToPt, PAPER_SIZES } from "./types";
-import type { BadgeBranding, BadgeConfig, BadgeParticipant } from "./types";
+import { SHEET_MARGIN_MM } from "@/convex/lib/badge_geometry";
+import { Badge } from "@/components/dashboard/printables/badge";
+import { registerBadgeFonts } from "@/components/dashboard/printables/fonts";
+import { mmToPt, PAPER_SIZES } from "@/components/dashboard/printables/types";
+import type {
+  BadgeBranding,
+  BadgeConfig,
+  BadgeParticipant,
+} from "@/components/dashboard/printables/types";
 
 registerBadgeFonts();
 
-const PAGE_MARGIN_PT = mmToPt(8);
+const PAGE_MARGIN_PT = mmToPt(SHEET_MARGIN_MM);
 
 function chunk<T>(items: T[], size: number): T[][] {
   const pages: T[][] = [];

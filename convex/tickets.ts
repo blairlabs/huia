@@ -5,7 +5,7 @@ import type { QueryCtx } from "./_generated/server";
 import { requireMembership } from "./lib/auth";
 import { requireEventWithMembership } from "@/convex/lib/events";
 import { setTicketCheckedIn } from "./lib/checkIn";
-import { getIconUrl } from "./organizations";
+import { getIconUrl } from "@/convex/organizations";
 
 export const getByAccessToken = query({
   args: { accessToken: v.string() },

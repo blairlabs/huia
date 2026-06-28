@@ -10,10 +10,14 @@ import {
   primaryLogoLayout,
   resolveBadgeLine,
   sponsorLogoLayout,
-} from "./badge-layout";
-import { BADGE_FONTS } from "./badge-font-assets";
-import { isBadgeSizeValid, mmToPt } from "./types";
-import type { BadgeBranding, BadgeConfig, BadgeLine } from "./types";
+} from "@/components/dashboard/printables/badge-layout";
+import { BADGE_FONTS } from "@/components/dashboard/printables/badge-font-assets";
+import { isBadgeSizeValid, mmToPt } from "@/components/dashboard/printables/types";
+import type {
+  BadgeBranding,
+  BadgeConfig,
+  BadgeLine,
+} from "@/components/dashboard/printables/types";
 import type { CSSProperties } from "react";
 
 type BadgePreviewProps = {

@@ -1,5 +1,5 @@
 import type { Id } from "@/convex/_generated/dataModel";
-import { resizeImage } from "./resize-image";
+import { resizeImage } from "@/lib/resize-image";
 
 // Resizes the source image down to the small square org icon, then uploads it to
 // Convex storage and patches `iconStorageId`. The full-resolution logo path uses
@@ -12,6 +12,10 @@ export async function uploadIcon(
     iconStorageId: Id<"_storage">;
   }) => Promise<unknown>,
   orgId: Id<"organizations">,
+  cleanupUpload?: (args: {
+    orgId: Id<"organizations">;
+    storageId: Id<"_storage">;
+  }) => Promise<unknown>,
 ) {
   const blob = await resizeImage(file);
   const uploadUrl = await generateUploadUrl();
@@ -22,5 +26,10 @@ export async function uploadIcon(
   });
   if (!res.ok) throw new Error("Upload failed");
   const { storageId } = (await res.json()) as { storageId: Id<"_storage"> };
-  await updateBranding({ orgId, iconStorageId: storageId });
+  try {
+    await updateBranding({ orgId, iconStorageId: storageId });
+  } catch (err) {
+    await cleanupUpload?.({ orgId, storageId }).catch(() => undefined);
+    throw err;
+  }
 }

@@ -67,6 +67,7 @@ export function LogoUpload({
   const [uploading, setUploading] = useState(false);
   const generateUploadUrl = useMutation(api.organizations.generateBrandingUploadUrl);
   const updateBranding = useMutation(api.organizations.updateBranding);
+  const cleanupUpload = useMutation(api.organizations.cleanupBrandingUpload);
   const removeIcon = useMutation(api.organizations.removeIcon);
   const removeLogo = useMutation(api.organizations.removeLogo);
   const hasImage = Boolean(currentUrl);
@@ -77,10 +78,21 @@ export function LogoUpload({
     setUploading(true);
     try {
       if (kind === "icon") {
-        await uploadIcon(file, () => generateUploadUrl({ orgId }), updateBranding, orgId);
+        await uploadIcon(
+          file,
+          () => generateUploadUrl({ orgId }),
+          updateBranding,
+          orgId,
+          cleanupUpload,
+        );
       } else {
         const logoStorageId = await uploadImage(file, () => generateUploadUrl({ orgId }));
-        await updateBranding({ orgId, logoStorageId });
+        try {
+          await updateBranding({ orgId, logoStorageId });
+        } catch (err) {
+          await cleanupUpload({ orgId, storageId: logoStorageId }).catch(() => undefined);
+          throw err;
+        }
       }
       toast.success(`${label} updated`);
     } catch (err) {

@@ -1,7 +1,11 @@
 import type { FunctionReturnType } from "convex/server";
 import type { api } from "@/convex/_generated/api";
 import type { Doc, Id } from "@/convex/_generated/dataModel";
-import type { BadgeConfig, BadgeLine, BadgeParticipant } from "./types";
+import type {
+  BadgeConfig,
+  BadgeLine,
+  BadgeParticipant,
+} from "@/components/dashboard/printables/types";
 
 type Registration = FunctionReturnType<typeof api.registrations.listForEvent>[number];
 

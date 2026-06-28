@@ -192,6 +192,16 @@ export default defineSchema({
     updatedAt: v.number(),
   }).index("by_event", ["eventId"]),
 
+  printableSponsorLogoUploads: defineTable({
+    orgId: v.id("organizations"),
+    eventId: v.id("events"),
+    templateId: v.id("printableTemplates"),
+    claimedStorageId: v.optional(v.id("_storage")),
+    updatedAt: v.number(),
+  })
+    .index("by_template", ["templateId"])
+    .index("by_claimed_storage", ["claimedStorageId"]),
+
   tickets: defineTable({
     registrationId: v.id("registrations"),
     eventId: v.id("events"),

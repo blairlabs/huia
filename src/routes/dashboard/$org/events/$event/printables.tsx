@@ -32,6 +32,7 @@ import { DEFAULT_LINE_TEXT_COLOR } from "@/components/dashboard/printables/badge
 import { resolveParticipant, templateToConfig } from "@/components/dashboard/printables/utils";
 import { badgeConfigSchema, firstBadgeConfigError } from "@/convex/lib/badge_config";
 import { useAppForm } from "@/components/forms/form";
+import { UnsavedChangesGuard } from "@/components/forms/unsaved-changes-guard";
 import { resetIfUnedited, useSyncedForm } from "@/hooks/use-synced-form";
 import { toastError } from "@/lib/toast";
 import { useEvent } from "@/lib/use-event";
@@ -82,6 +83,10 @@ function initialSelection(
       ? preselected.filter((id) => valid.has(id))
       : registrations.map((r) => r._id);
   return new Set(initial);
+}
+
+function savedTemplateConfig(template: Template): BadgeConfig {
+  return template ? templateToConfig(template) : DEFAULT_BADGE_CONFIG;
 }
 
 function printPdfBlob(blob: Blob) {
@@ -159,10 +164,11 @@ function PrintablesEditor({
   ids: string | undefined;
 }) {
   const saveTemplate = useMutation(api.printables.saveTemplate);
+  const savedConfig = useMemo(() => savedTemplateConfig(template), [template]);
 
   const form = useAppForm({
     // The saved template is already loaded, so seed the draft synchronously.
-    defaultValues: template ? templateToConfig(template) : DEFAULT_BADGE_CONFIG,
+    defaultValues: savedConfig,
     validators: { onSubmit: badgeConfigSchema },
     onSubmit: async () => {
       try {
@@ -180,6 +186,7 @@ function PrintablesEditor({
   // appear until the user saves.
   async function saveAndGetConfig(): Promise<boolean> {
     const value = form.state.values;
+    badgeConfigSchema.parse(value);
     const saved = await saveTemplate({ eventId, ...value });
     if (!saved) return false;
     resetIfUnedited(form, value, templateToConfig(saved));
@@ -188,17 +195,10 @@ function PrintablesEditor({
 
   // Pull server-normalised values back into the draft once the user has no
   // unsaved edits.
-  useSyncedForm(form, template?.updatedAt, eventId, () =>
-    template ? templateToConfig(template) : DEFAULT_BADGE_CONFIG,
-  );
+  useSyncedForm(form, template?.updatedAt, eventId, () => savedConfig);
 
   // Keep the persisted config around for undo. Preview and export both read the
   // live draft (WYSIWYG); only preview freezes badge dimensions while size is invalid.
-  const savedConfig = useMemo(
-    () => (template ? templateToConfig(template) : DEFAULT_BADGE_CONFIG),
-    [template],
-  );
-
   const [selected, setSelected] = useState<Set<Id<"registrations">>>(() =>
     initialSelection(registrations, ids),
   );
@@ -306,6 +306,11 @@ function PrintablesEditor({
             orgSlug={org.slug}
             restoreValues={savedConfig}
           />
+          <form.Subscribe selector={(state) => !state.isDefaultValue}>
+            {(hasChanges) => (
+              <UnsavedChangesGuard when={hasChanges} onDiscard={() => form.reset()} />
+            )}
+          </form.Subscribe>
         </Stack>
 
         <Stack gap={6} className="lg:sticky lg:top-6 self-start">

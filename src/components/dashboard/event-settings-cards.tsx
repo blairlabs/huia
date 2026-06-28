@@ -5,6 +5,7 @@ import type { JSONContent } from "@tiptap/react";
 import { z, type RefinementCtx } from "zod";
 import { api } from "@/convex/_generated/api";
 import { useAppForm } from "@/components/forms/form";
+import { UnsavedChangesGuard } from "@/components/forms/unsaved-changes-guard";
 import { resetIfUnedited, useSyncedForm } from "@/hooks/use-synced-form";
 import { Card, CardContent, CardFooter, CardHeader, CardTitle } from "@/components/ui/card";
 import { Stack } from "@/components/layout";
@@ -92,25 +93,39 @@ function pricingDraft(event: EventDoc) {
 export function EventDetailsSettingsCard({ event }: { event: EventDoc }) {
   const update = useMutation(api.events.update);
 
+  async function save(value: ReturnType<typeof generalDraft>) {
+    const parsed = generalSchema.parse(value);
+    const saved = {
+      name: parsed.name,
+      slug: parsed.slug,
+      location: parsed.location.trim(),
+      contactEmail: parsed.contactEmail.trim(),
+      startDate: parsed.startDate,
+      endDate: parsed.endDate,
+      description: parsed.description,
+    };
+    await update({
+      eventId: event._id,
+      name: saved.name,
+      slug: saved.slug,
+      location: saved.location || undefined,
+      contactEmail: saved.contactEmail || undefined,
+      startDate: eventDateFromInput(parsed.startDate),
+      endDate: eventDateFromInput(parsed.endDate),
+      description: saved.description,
+    });
+    return saved;
+  }
+
   const form = useAppForm({
     defaultValues: generalDraft(event),
     validators: { onSubmit: generalSchema },
     onSubmit: async ({ value }) => {
-      const parsed = generalSchema.parse(value);
       try {
-        await update({
-          eventId: event._id,
-          name: parsed.name,
-          slug: parsed.slug,
-          location: parsed.location.trim() || undefined,
-          contactEmail: parsed.contactEmail.trim() || undefined,
-          startDate: eventDateFromInput(parsed.startDate),
-          endDate: eventDateFromInput(parsed.endDate),
-          description: parsed.description,
-        });
+        const saved = await save(value);
         // Clear the dirty state so the normalised server values (slugified URL,
         // trimmed text) can sync back into the inputs once the query updates.
-        resetIfUnedited(form, value);
+        resetIfUnedited(form, value, saved);
         toast.success("General settings saved");
       } catch (err) {
         toastError(err, "Could not save event settings");
@@ -169,6 +184,11 @@ export function EventDetailsSettingsCard({ event }: { event: EventDoc }) {
           <CardFooter>
             <form.SubmitButton pendingLabel="Saving…">Save changes</form.SubmitButton>
           </CardFooter>
+          <form.Subscribe selector={(state) => !state.isDefaultValue}>
+            {(hasChanges) => (
+              <UnsavedChangesGuard when={hasChanges} onDiscard={() => form.reset()} />
+            )}
+          </form.Subscribe>
         </form.AppForm>
       </form>
     </Card>
@@ -188,14 +208,19 @@ export function EventPricingSettingsCard({
 }) {
   const update = useMutation(api.events.update);
 
+  async function save(value: ReturnType<typeof pricingDraft>) {
+    const parsed = pricingSchema.parse(value);
+    const ticketPriceCents = parsed.isPaid ? (parseTicketPriceCents(parsed.ticketPrice) ?? 0) : 0;
+    await update({ eventId: event._id, ticketPriceCents });
+    return ticketPriceCents;
+  }
+
   const form = useAppForm({
     defaultValues: pricingDraft(event),
     validators: { onSubmit: pricingSchema },
     onSubmit: async ({ value }) => {
-      const parsed = pricingSchema.parse(value);
-      const ticketPriceCents = parsed.isPaid ? (parseTicketPriceCents(parsed.ticketPrice) ?? 0) : 0;
       try {
-        await update({ eventId: event._id, ticketPriceCents });
+        const ticketPriceCents = await save(value);
         // Reset to the canonical, normalised values so the input reflects what
         // was saved (e.g. "20" becomes "20.00") instead of the raw entry.
         resetIfUnedited(form, value, {
@@ -294,6 +319,11 @@ export function EventPricingSettingsCard({
           <CardFooter>
             <form.SubmitButton pendingLabel="Saving…">Save changes</form.SubmitButton>
           </CardFooter>
+          <form.Subscribe selector={(state) => !state.isDefaultValue}>
+            {(hasChanges) => (
+              <UnsavedChangesGuard when={hasChanges} onDiscard={() => form.reset()} />
+            )}
+          </form.Subscribe>
         </form.AppForm>
       </form>
     </Card>

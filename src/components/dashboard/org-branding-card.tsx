@@ -4,6 +4,7 @@ import { z } from "zod";
 import { api } from "@/convex/_generated/api";
 import type { useOrg } from "@/lib/use-org";
 import { useAppForm } from "@/components/forms/form";
+import { UnsavedChangesGuard } from "@/components/forms/unsaved-changes-guard";
 import { resetIfUnedited, useSyncedForm } from "@/hooks/use-synced-form";
 import { Card, CardContent, CardFooter, CardHeader, CardTitle } from "@/components/ui/card";
 import { Stack } from "@/components/layout";
@@ -28,15 +29,20 @@ function brandingDraft(org: Org) {
 export function OrgBrandingCard({ org, isOwner }: { org: Org; isOwner: boolean }) {
   const update = useMutation(api.organizations.updateBranding);
 
+  async function save(value: ReturnType<typeof brandingDraft>) {
+    const parsed = brandingSchema.parse(value);
+    await update({ orgId: org._id, name: parsed.name, accentColor: parsed.accent });
+    return parsed;
+  }
+
   const form = useAppForm({
     defaultValues: brandingDraft(org),
     validators: { onSubmit: brandingSchema },
     onSubmit: async ({ value }) => {
-      const parsed = brandingSchema.parse(value);
       try {
-        await update({ orgId: org._id, name: parsed.name, accentColor: parsed.accent });
+        const saved = await save(value);
         // Clear the dirty state so normalised server values sync back in.
-        resetIfUnedited(form, value);
+        resetIfUnedited(form, value, saved);
         toast.success("Settings saved");
       } catch (err) {
         toastError(err, "Could not save organisation settings");
@@ -105,6 +111,13 @@ export function OrgBrandingCard({ org, isOwner }: { org: Org; isOwner: boolean }
               <Text variant="muted">Only owners can edit organisation settings.</Text>
             )}
           </CardFooter>
+          {isOwner ? (
+            <form.Subscribe selector={(state) => !state.isDefaultValue}>
+              {(hasChanges) => (
+                <UnsavedChangesGuard when={hasChanges} onDiscard={() => form.reset()} />
+              )}
+            </form.Subscribe>
+          ) : null}
         </form.AppForm>
       </form>
     </Card>

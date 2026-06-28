@@ -30,8 +30,8 @@ export const MIN_SHEET_BADGE_GAP_MM = 0;
 export const MAX_SHEET_BADGE_GAP_MM = 20;
 export const MIN_CUT_GUIDE_STROKE_WIDTH_MM = 0.1;
 export const MAX_CUT_GUIDE_STROKE_WIDTH_MM = 2;
-export const MIN_CUT_GUIDE_RADIUS_MM = 0;
-export const MAX_CUT_GUIDE_RADIUS_MM = 50;
+export const MIN_BADGE_CORNER_RADIUS_MM = 0;
+export const MAX_BADGE_CORNER_RADIUS_MM = 50;
 
 // Sheet dimensions in millimetres.
 export const SHEET_MM: Record<PaperSize, { width: number; height: number }> = {
@@ -70,17 +70,25 @@ export function isBadgeSizeValid(config: {
   paperSize: PaperSize;
   sheetOrientation?: SheetOrientation;
   sheetMarginMm?: number;
-  badgeWidthMm: number;
-  badgeHeightMm: number;
+  badge: { widthMm: number; heightMm: number };
 }): boolean {
   const orientation = config.sheetOrientation ?? "portrait";
   const margin = config.sheetMarginMm ?? DEFAULT_SHEET_MARGIN_MM;
+  const { widthMm, heightMm } = config.badge;
   return (
-    Number.isFinite(config.badgeWidthMm) &&
-    Number.isFinite(config.badgeHeightMm) &&
-    config.badgeWidthMm >= MIN_BADGE_MM &&
-    config.badgeWidthMm <= maxBadgeWidthMm(config.paperSize, orientation, margin) &&
-    config.badgeHeightMm >= MIN_BADGE_MM &&
-    config.badgeHeightMm <= maxBadgeHeightMm(config.paperSize, orientation, margin)
+    Number.isFinite(widthMm) &&
+    Number.isFinite(heightMm) &&
+    widthMm >= MIN_BADGE_MM &&
+    widthMm <= maxBadgeWidthMm(config.paperSize, orientation, margin) &&
+    heightMm >= MIN_BADGE_MM &&
+    heightMm <= maxBadgeHeightMm(config.paperSize, orientation, margin)
   );
+}
+
+export function maxBadgeCornerRadiusMm(badgeWidthMm: number, badgeHeightMm: number): number {
+  const widthBound = Number.isFinite(badgeWidthMm) ? badgeWidthMm / 2 : MAX_BADGE_CORNER_RADIUS_MM;
+  const heightBound = Number.isFinite(badgeHeightMm)
+    ? badgeHeightMm / 2
+    : MAX_BADGE_CORNER_RADIUS_MM;
+  return Math.min(MAX_BADGE_CORNER_RADIUS_MM, widthBound, heightBound);
 }

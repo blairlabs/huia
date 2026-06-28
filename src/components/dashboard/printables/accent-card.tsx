@@ -5,17 +5,44 @@ import { Switch } from "@/components/ui/switch";
 import { Stack } from "@/components/layout";
 import { DEFAULT_LINE_TEXT_COLOR } from "@/components/dashboard/printables/badge-layout";
 import { ColorPicker, colorPickerSwatchValue } from "@/components/ui/color-picker";
+import { HEX_COLOR } from "@/lib/color";
 import { FieldError, MmField } from "./mm-field";
 import { MAX_ACCENT_HEIGHT_MM, MIN_ACCENT_HEIGHT_MM } from "./types";
 import type { BadgeConfig } from "./types";
 import type { PrintablesFormApi, PrintablesValidationProps } from "./printables-form-props";
 
+function seedCustomAccentOverride(
+  config: BadgeConfig,
+  form: PrintablesFormApi,
+  orgAccentColor: string,
+) {
+  const override = config.accentColorOverride;
+  if (override !== undefined && HEX_COLOR.test(override)) return;
+
+  form.setFieldValue(
+    "accentColorOverride",
+    colorPickerSwatchValue(config.accentColorOverride ?? orgAccentColor, DEFAULT_LINE_TEXT_COLOR),
+  );
+}
+
+function setAccentColorSource(
+  source: BadgeConfig["accentColorSource"],
+  config: BadgeConfig,
+  form: PrintablesFormApi,
+  orgAccentColor: string,
+) {
+  form.setFieldValue("accentColorSource", source);
+  if (source === "custom") seedCustomAccentOverride(config, form, orgAccentColor);
+}
+
 function AccentColorSourceSelect({
   config,
   form,
+  orgAccentColor,
 }: {
   config: BadgeConfig;
   form: PrintablesFormApi;
+  orgAccentColor: string;
 }) {
   return (
     <Stack gap={2}>
@@ -23,7 +50,12 @@ function AccentColorSourceSelect({
       <Select
         value={config.accentColorSource}
         onValueChange={(value) =>
-          form.setFieldValue("accentColorSource", value as BadgeConfig["accentColorSource"])
+          setAccentColorSource(
+            value as BadgeConfig["accentColorSource"],
+            config,
+            form,
+            orgAccentColor,
+          )
         }
       >
         <SelectTrigger id="accent-colour-source" className="w-full">
@@ -100,7 +132,7 @@ export function AccentCard({
       {config.accentEnabled ? (
         <CardContent>
           <Stack gap={4}>
-            <AccentColorSourceSelect config={config} form={form} />
+            <AccentColorSourceSelect config={config} form={form} orgAccentColor={orgAccentColor} />
             <AccentCustomColorPicker config={config} form={form} orgAccentColor={orgAccentColor} />
 
             <MmField

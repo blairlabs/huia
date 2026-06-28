@@ -1,10 +1,16 @@
 import type { ReactNode } from "react";
 import type { Updater } from "@tanstack/react-form";
 import type { Id } from "@/convex/_generated/dataModel";
-import type { BadgeConfig } from "./types";
+import type { BadgeConfig, BadgeDimensions, CutGuidesConfig } from "./types";
 
 export type FieldIssueFn = (path: string) => string | undefined;
 export type HasIssueFn = (path: string) => boolean;
+
+export type BadgeConfigFieldPath =
+  | keyof Omit<BadgeConfig, "badge" | "cutGuides" | "lines">
+  | `badge.${keyof BadgeDimensions}`
+  | `cutGuides.${keyof CutGuidesConfig}`
+  | "lines";
 
 export type PrintablesValidationProps = {
   fieldIssue: FieldIssueFn;
@@ -12,16 +18,13 @@ export type PrintablesValidationProps = {
 };
 
 export type PrintablesFormApi = {
-  setFieldValue<TField extends keyof BadgeConfig>(
-    field: TField,
-    updater: Updater<BadgeConfig[TField]>,
-  ): void;
-  AppField: <K extends keyof BadgeConfig>(props: {
-    name: K;
+  setFieldValue(field: BadgeConfigFieldPath, updater: Updater<unknown>): void;
+  AppField: (props: {
+    name: BadgeConfigFieldPath;
     children: (field: {
-      state: { value: BadgeConfig[K] };
+      state: { value: unknown };
       handleBlur: () => void;
-      handleChange: (value: BadgeConfig[K]) => void;
+      handleChange: (value: unknown) => void;
     }) => ReactNode;
   }) => ReactNode;
 };

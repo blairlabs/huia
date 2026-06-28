@@ -468,7 +468,7 @@ export function computeBadgeLayout({
   heightPt: number;
   participant?: BadgeParticipant;
 }): BadgeLayout {
-  const padding = mmToPt(config.contentPaddingMm);
+  const padding = mmToPt(config.badge.contentPaddingMm);
   const accentHeightPt = mmToPt(config.accentHeightMm);
   const hasAccent = Boolean(branding.accentColor);
   const topInset = contentTopInset({ padding, accentHeightPt, hasAccent });

@@ -40,6 +40,17 @@ export const badgeLineFontWeight = v.union(
 );
 export const badgeAccentColorSource = v.union(v.literal("organization"), v.literal("custom"));
 export const sheetOrientation = v.union(v.literal("portrait"), v.literal("landscape"));
+export const badgeDimensions = v.object({
+  widthMm: v.number(),
+  heightMm: v.number(),
+  cornerRadiusMm: v.number(),
+  contentPaddingMm: v.number(),
+});
+export const cutGuidesConfig = v.object({
+  enabled: v.boolean(),
+  color: v.string(),
+  strokeWidthMm: v.number(),
+});
 
 export default defineSchema({
   users: defineTable({
@@ -176,22 +187,17 @@ export default defineSchema({
     sheetMarginMm: v.number(),
     sheetBadgeGapXMm: v.number(),
     sheetBadgeGapYMm: v.number(),
-    badgeWidthMm: v.number(),
-    badgeHeightMm: v.number(),
+    badge: badgeDimensions,
     orgLogoHeightMm: v.number(),
     orgLogoAlignment: v.optional(badgeHorizontalAlignment),
     sponsorLogoHeightMm: v.number(),
     sponsorLogoAlignment: v.optional(badgeHorizontalAlignment),
     showLogo: v.boolean(),
     showSponsorLogos: v.boolean(),
-    cutGuides: v.boolean(),
-    cutGuideColor: v.string(),
-    cutGuideStrokeWidthMm: v.number(),
-    cutGuideRadiusMm: v.number(),
+    cutGuides: cutGuidesConfig,
     accentEnabled: v.boolean(),
     accentColorSource: badgeAccentColorSource,
     accentColorOverride: v.optional(v.string()),
-    contentPaddingMm: v.number(),
     accentHeightMm: v.number(),
     lineGapMm: v.number(),
     sponsorLogoGapMm: v.number(),

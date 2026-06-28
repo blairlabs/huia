@@ -202,9 +202,9 @@ function PrintablesEditor({
     template ? templateToConfig(template) : DEFAULT_BADGE_CONFIG,
   );
 
-  // The preview and exports reflect the *saved* template, not the live draft, so
-  // typing in the customizer no longer re-renders or re-rasterises the preview.
-  const previewConfig = useMemo(
+  // Exports reflect the *saved* template, so keep the persisted config separate
+  // from the live draft that drives the preview.
+  const savedConfig = useMemo(
     () => (template ? templateToConfig(template) : DEFAULT_BADGE_CONFIG),
     [template],
   );
@@ -243,8 +243,6 @@ function PrintablesEditor({
     }),
     [org.accentColor, logos],
   );
-
-  const branding = useMemo(() => brandingFor(previewConfig), [brandingFor, previewConfig]);
 
   const selectedRegistrations = useMemo(
     () => registrations.filter((reg) => selected.has(reg._id)),
@@ -294,7 +292,7 @@ function PrintablesEditor({
       setPendingExport(action);
       return;
     }
-    void exportConfig(action, previewConfig);
+    void exportConfig(action, savedConfig);
   }
 
   async function handleSaveAndExport() {
@@ -314,7 +312,7 @@ function PrintablesEditor({
   function handleExportSaved() {
     const action = pendingExport;
     setPendingExport(null);
-    if (action) void exportConfig(action, previewConfig);
+    if (action) void exportConfig(action, savedConfig);
   }
 
   return (
@@ -348,15 +346,22 @@ function PrintablesEditor({
               <CardTitle>Preview</CardTitle>
             </CardHeader>
             <CardContent>
-              <Suspense
-                fallback={
-                  <div className="flex justify-center py-8">
-                    <Spinner />
-                  </div>
-                }
-              >
-                <BadgePreview branding={branding} config={previewConfig} />
-              </Suspense>
+              {/* Live preview: subscribe to the draft here (not in the editor) so
+                  only this card re-renders per keystroke. The renderer debounces
+                  regeneration internally, so typing stays cheap. */}
+              <form.Subscribe selector={(state) => state.values}>
+                {(liveConfig) => (
+                  <Suspense
+                    fallback={
+                      <div className="flex justify-center py-8">
+                        <Spinner />
+                      </div>
+                    }
+                  >
+                    <BadgePreview branding={brandingFor(liveConfig)} config={liveConfig} />
+                  </Suspense>
+                )}
+              </form.Subscribe>
             </CardContent>
           </Card>
 

@@ -1,7 +1,10 @@
 import type { Id } from "@/convex/_generated/dataModel";
 import { resizeImage } from "./resize-image";
 
-export async function uploadLogo(
+// Resizes the source image down to the small square org icon, then uploads it to
+// Convex storage and patches `iconStorageId`. The full-resolution logo path uses
+// `uploadImage` directly (no resize), so it stays a separate helper.
+export async function uploadIcon(
   file: File,
   generateUploadUrl: () => Promise<string>,
   updateBranding: (args: {

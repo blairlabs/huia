@@ -10,7 +10,7 @@ import { Label } from "@/components/ui/label";
 import { EntityAvatar } from "@/components/entity-avatar";
 import { toastError } from "@/lib/toast";
 import { uploadImage } from "@/lib/upload-image";
-import { uploadLogo } from "@/lib/upload-logo";
+import { uploadIcon } from "@/lib/upload-icon";
 
 type OrgImageKind = "icon" | "logo";
 
@@ -65,8 +65,7 @@ export function LogoUpload({
 }) {
   const inputRef = useRef<HTMLInputElement>(null);
   const [uploading, setUploading] = useState(false);
-  const generateIconUploadUrl = useMutation(api.organizations.generateIconUploadUrl);
-  const generateLogoUploadUrl = useMutation(api.organizations.generateLogoUploadUrl);
+  const generateUploadUrl = useMutation(api.organizations.generateBrandingUploadUrl);
   const updateBranding = useMutation(api.organizations.updateBranding);
   const removeIcon = useMutation(api.organizations.removeIcon);
   const removeLogo = useMutation(api.organizations.removeLogo);
@@ -78,9 +77,9 @@ export function LogoUpload({
     setUploading(true);
     try {
       if (kind === "icon") {
-        await uploadLogo(file, () => generateIconUploadUrl({ orgId }), updateBranding, orgId);
+        await uploadIcon(file, () => generateUploadUrl({ orgId }), updateBranding, orgId);
       } else {
-        const logoStorageId = await uploadImage(file, () => generateLogoUploadUrl({ orgId }));
+        const logoStorageId = await uploadImage(file, () => generateUploadUrl({ orgId }));
         await updateBranding({ orgId, logoStorageId });
       }
       toast.success(`${label} updated`);

@@ -38,11 +38,10 @@ export type BadgeParticipant = {
 
 // Page dimensions in PostScript points (1pt = 1/72 inch), matching @react-pdf's
 // "A4"/"A3" presets so tiling maths and the rendered page agree exactly.
-export const PAPER_SIZES: Record<PaperSize, { widthPt: number; heightPt: number; label: string }> =
-  {
-    a4: { widthPt: 595.28, heightPt: 841.89, label: "A4" },
-    a3: { widthPt: 841.89, heightPt: 1190.55, label: "A3" },
-  };
+export const PAPER_SIZES: Record<PaperSize, { widthPt: number; heightPt: number }> = {
+  a4: { widthPt: 595.28, heightPt: 841.89 },
+  a3: { widthPt: 841.89, heightPt: 1190.55 },
+};
 
 export const DEFAULT_BADGE_CONFIG: BadgeConfig = {
   paperSize: "a4",

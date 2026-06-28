@@ -34,10 +34,6 @@ function computeLayout(config: BadgeConfig) {
   };
 }
 
-export function badgesPerSheet(config: BadgeConfig): number {
-  return computeLayout(config).perPage;
-}
-
 export function BadgeSheetDocument({
   participants,
   branding,

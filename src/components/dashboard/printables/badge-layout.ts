@@ -8,6 +8,224 @@ export const LINE_SIZE_PT: Record<BadgeLine["size"], number> = {
   xl: 24,
 };
 
+export type BadgeLogoLayout = {
+  width: number;
+  height: number;
+  slotMinHeight: number;
+};
+
+export type Rect = {
+  x: number;
+  y: number;
+  width: number;
+  height: number;
+};
+
+export type EdgeLinePlacement = {
+  x: number;
+  y: number;
+  width: number;
+  align: "flex-start" | "flex-end";
+};
+
+export type LineStackMeasurement = {
+  width: number;
+  height: number;
+};
+
+export type SponsorLogoLayout = {
+  logoHeight: number;
+  maxLogoWidth: number;
+  gap: number;
+  rows: number;
+  width: number;
+  height: number;
+  rect: Rect | null;
+};
+
+const LINE_GAP_PT = 2;
+const OBSTACLE_GAP_PT = 8;
+
+export function accentHeight(heightPt: number): number {
+  return Math.max(4, heightPt * 0.04);
+}
+
+export function contentTopInset({
+  heightPt,
+  padding,
+  hasAccent,
+}: {
+  heightPt: number;
+  padding: number;
+  hasAccent: boolean;
+}): number {
+  return padding + (hasAccent ? accentHeight(heightPt) : 0);
+}
+
+export function primaryLogoLayout({
+  widthPt,
+  heightPt,
+  padding,
+  hasLogo,
+}: {
+  widthPt: number;
+  heightPt: number;
+  padding: number;
+  hasLogo: boolean;
+}): BadgeLogoLayout {
+  const availableWidth = Math.max(0, widthPt - padding * 2);
+  const logoWidth = Math.min(availableWidth * 0.62, 180);
+  const logoHeight = Math.min(Math.max(heightPt * 0.16, 18), 38);
+
+  return {
+    width: logoWidth,
+    height: logoHeight,
+    slotMinHeight: hasLogo ? logoHeight : 0,
+  };
+}
+
+export function estimateLineWidth(text: string, fontSize: number): number {
+  if (text.length === 0) return 0;
+  return text.length * fontSize * 0.54;
+}
+
+export function estimateLineHeight(fontSize: number): number {
+  return fontSize * 1.1;
+}
+
+export function measureLineStack({
+  lines,
+  values,
+  widthPt,
+}: {
+  lines: BadgeLine[];
+  values: string[];
+  widthPt: number;
+}): LineStackMeasurement {
+  let maxWidth = 0;
+  let totalHeight = 0;
+  let renderedLines = 0;
+
+  lines.forEach((line, index) => {
+    const value = values[index];
+    if (!value) return;
+
+    const fontSize = fitLineFontSize(value, LINE_SIZE_PT[line.size], widthPt);
+    maxWidth = Math.max(maxWidth, estimateLineWidth(value, fontSize));
+    totalHeight += estimateLineHeight(fontSize);
+    renderedLines += 1;
+  });
+
+  return {
+    width: maxWidth,
+    height: totalHeight + Math.max(0, renderedLines - 1) * LINE_GAP_PT,
+  };
+}
+
+export function sponsorLogoLayout({
+  widthPt,
+  heightPt,
+  padding,
+  count,
+}: {
+  widthPt: number;
+  heightPt: number;
+  padding: number;
+  count: number;
+}): SponsorLogoLayout {
+  const logoHeight = heightPt * 0.1;
+  const maxLogoWidth = widthPt * 0.28;
+  const gap = 6;
+  const availableWidth = Math.max(0, widthPt - padding * 2);
+
+  if (count === 0) {
+    return { logoHeight, maxLogoWidth, gap, rows: 0, width: 0, height: 0, rect: null };
+  }
+
+  const logoSlotWidth = Math.min(maxLogoWidth, availableWidth);
+  const logosPerRow =
+    logoSlotWidth > 0 ? Math.max(1, Math.floor((availableWidth + gap) / (logoSlotWidth + gap))) : 1;
+  const rows = Math.ceil(count / logosPerRow);
+  const lastRowCount = count - (rows - 1) * logosPerRow;
+  const widestRowCount = rows > 1 ? logosPerRow : lastRowCount;
+  const blockWidth = Math.min(
+    availableWidth,
+    widestRowCount * logoSlotWidth + Math.max(0, widestRowCount - 1) * gap,
+  );
+  const blockHeight = rows * logoHeight + Math.max(0, rows - 1) * gap;
+
+  return {
+    logoHeight,
+    maxLogoWidth,
+    gap,
+    rows,
+    width: blockWidth,
+    height: blockHeight,
+    rect: {
+      x: padding,
+      y: heightPt - padding - blockHeight,
+      width: blockWidth,
+      height: blockHeight,
+    },
+  };
+}
+
+export function edgeLinePlacement({
+  edge,
+  widthPt,
+  heightPt,
+  padding,
+  topInset = padding,
+  bottomInset = padding,
+  obstacle,
+  lineStackWidth,
+  lineStackHeight,
+}: {
+  edge: "top" | "bottom";
+  widthPt: number;
+  heightPt: number;
+  padding: number;
+  topInset?: number;
+  bottomInset?: number;
+  obstacle: Rect | null;
+  lineStackWidth: number;
+  lineStackHeight: number;
+}): EdgeLinePlacement {
+  const innerWidth = Math.max(0, widthPt - padding * 2);
+  const minRequiredWidth = Math.max(48, Math.min(lineStackWidth, innerWidth));
+
+  if (!obstacle) {
+    return {
+      x: padding,
+      y: edge === "top" ? topInset : heightPt - bottomInset - lineStackHeight,
+      width: innerWidth,
+      align: edge === "top" ? "flex-start" : "flex-end",
+    };
+  }
+
+  const sideX = obstacle.x + obstacle.width + OBSTACLE_GAP_PT;
+  const sideWidth = Math.max(0, widthPt - padding - sideX);
+
+  if (sideWidth >= minRequiredWidth) {
+    return {
+      x: sideX,
+      y: edge === "top" ? topInset : heightPt - bottomInset - lineStackHeight,
+      width: sideWidth,
+      align: "flex-end",
+    };
+  }
+
+  return {
+    x: padding,
+    y:
+      edge === "top"
+        ? obstacle.y + obstacle.height + 4
+        : Math.max(topInset, obstacle.y - 6 - lineStackHeight),
+    width: innerWidth,
+    align: edge === "top" ? "flex-start" : "flex-end",
+  };
+}
+
 // fallow-ignore-next-line complexity
 function variableValue(key: string, participant: BadgeParticipant): string {
   if (key === "name") return participant.name;

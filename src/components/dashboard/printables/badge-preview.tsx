@@ -1,5 +1,16 @@
 import { useEffect, useId, useState } from "react";
-import { fitLineFontSize, LINE_SIZE_PT, linesForPosition, resolveBadgeLine } from "./badge-layout";
+import {
+  accentHeight,
+  contentTopInset,
+  edgeLinePlacement,
+  fitLineFontSize,
+  LINE_SIZE_PT,
+  linesForPosition,
+  measureLineStack,
+  primaryLogoLayout,
+  resolveBadgeLine,
+  sponsorLogoLayout,
+} from "./badge-layout";
 import { BADGE_FONTS } from "./badge-font-assets";
 import { isBadgeSizeValid, mmToPt } from "./types";
 import type { BadgeBranding, BadgeConfig, BadgeLine } from "./types";
@@ -49,16 +60,19 @@ function LineRegion({
   lines,
   fontFamily,
   widthPt,
+  maxWidthPt,
   align = "center",
 }: {
   lines: BadgeLine[];
   fontFamily: string;
   widthPt: number;
+  maxWidthPt?: number;
   align?: "flex-start" | "center" | "flex-end";
 }) {
   if (lines.length === 0) return <div />;
 
   const textAlign = align === "center" ? "center" : align === "flex-end" ? "right" : "left";
+  const textWidth = Math.max(0, maxWidthPt ?? widthPt - 20);
 
   return (
     <div
@@ -79,13 +93,15 @@ function LineRegion({
             <div
               key={`${line.id}:${line.order}`}
               style={{
-                maxWidth: widthPt - 20,
+                maxWidth: textWidth,
                 fontFamily,
-                fontSize: fitLineFontSize(value, baseSize, widthPt),
+                fontSize: fitLineFontSize(value, baseSize, textWidth + 28),
                 fontWeight: line.size === "lg" || line.size === "xl" ? 600 : 400,
                 color: "#18181b",
                 lineHeight: 1.1,
-                overflowWrap: "break-word",
+                hyphens: "none",
+                overflowWrap: "normal",
+                wordBreak: "keep-all",
                 textAlign,
                 whiteSpace: "pre-wrap",
               }}
@@ -110,22 +126,53 @@ function HtmlBadgePreview({
   heightPt: number;
 }) {
   const padding = Math.max(10, heightPt * 0.08);
-  const logoHeight = Math.min(heightPt * 0.2, 34);
+  const hasAccent = Boolean(branding.accentColor);
+  const topInset = contentTopInset({ heightPt, padding, hasAccent });
+  const hasPrimaryLogo = config.showLogo && Boolean(branding.logoUrl);
+  const logo = primaryLogoLayout({ widthPt, heightPt, padding, hasLogo: hasPrimaryLogo });
   const topLines = linesForPosition(config.lines, "top");
   const middleLines = linesForPosition(config.lines, "middle");
   const bottomLines = linesForPosition(config.lines, "bottom");
+  const topValues = topLines.map((line) => resolveBadgeLine(line.template, undefined));
+  const bottomValues = bottomLines.map((line) => resolveBadgeLine(line.template, undefined));
+  const topStack = measureLineStack({ lines: topLines, values: topValues, widthPt });
+  const bottomStack = measureLineStack({ lines: bottomLines, values: bottomValues, widthPt });
+  const logoObstacle = hasPrimaryLogo
+    ? { x: padding, y: topInset, width: logo.width, height: logo.height }
+    : null;
+  const sponsors = sponsorLogoLayout({
+    widthPt,
+    heightPt,
+    padding,
+    count: branding.sponsorLogoUrls.length,
+  });
+  const topPlacement = edgeLinePlacement({
+    edge: "top",
+    widthPt,
+    heightPt,
+    padding,
+    topInset,
+    obstacle: logoObstacle,
+    lineStackWidth: topStack.width,
+    lineStackHeight: topStack.height,
+  });
+  const bottomPlacement = edgeLinePlacement({
+    edge: "bottom",
+    widthPt,
+    heightPt,
+    padding,
+    topInset,
+    obstacle: sponsors.rect,
+    lineStackWidth: bottomStack.width,
+    lineStackHeight: bottomStack.height,
+  });
 
   const badgeStyle: CSSProperties = {
     position: "relative",
     boxSizing: "border-box",
-    display: "flex",
-    flexDirection: "column",
-    justifyContent: "space-between",
-    gap: 6,
     width: widthPt,
     height: heightPt,
     overflow: "hidden",
-    padding,
     fontFamily: config.fontFamily,
     color: "#18181b",
     backgroundColor: "#ffffff",
@@ -133,80 +180,119 @@ function HtmlBadgePreview({
 
   return (
     <div style={badgeStyle}>
-      {branding.accentColor ? (
+      {hasAccent ? (
         <div
           style={{
             position: "absolute",
             top: 0,
             right: 0,
             left: 0,
-            height: Math.max(4, heightPt * 0.04),
+            height: accentHeight(heightPt),
             backgroundColor: branding.accentColor,
           }}
         />
       ) : null}
 
-      <div style={{ minHeight: logoHeight, display: "flex", flexDirection: "column", gap: 4 }}>
-        {config.showLogo && branding.logoUrl ? (
-          <img
-            src={branding.logoUrl}
-            alt=""
-            draggable={false}
-            style={{
-              alignSelf: "flex-start",
-              height: logoHeight,
-              maxWidth: widthPt * 0.55,
-              objectFit: "contain",
-            }}
-          />
-        ) : null}
-        <LineRegion
-          lines={topLines}
-          fontFamily={config.fontFamily}
-          widthPt={widthPt}
-          align="flex-start"
+      {hasPrimaryLogo ? (
+        <img
+          src={branding.logoUrl!}
+          alt=""
+          draggable={false}
+          style={{
+            position: "absolute",
+            left: padding,
+            top: topInset,
+            width: logo.width,
+            height: logo.height,
+            objectFit: "contain",
+            objectPosition: "left center",
+          }}
         />
-      </div>
+      ) : null}
+
+      {topLines.length > 0 ? (
+        <div
+          style={{
+            position: "absolute",
+            left: topPlacement.x,
+            top: topPlacement.y,
+            width: topPlacement.width,
+          }}
+        >
+          <LineRegion
+            lines={topLines}
+            fontFamily={config.fontFamily}
+            widthPt={widthPt}
+            maxWidthPt={topPlacement.width}
+            align={topPlacement.align}
+          />
+        </div>
+      ) : null}
 
       <div
-        style={{ flexGrow: 1, display: "flex", flexDirection: "column", justifyContent: "center" }}
+        style={{
+          position: "absolute",
+          right: padding,
+          bottom: padding,
+          left: padding,
+          top: topInset,
+          display: "flex",
+          flexDirection: "column",
+          justifyContent: "center",
+        }}
       >
         <LineRegion lines={middleLines} fontFamily={config.fontFamily} widthPt={widthPt} />
       </div>
 
-      <div style={{ display: "flex", flexDirection: "column", gap: 6 }}>
-        <LineRegion
-          lines={bottomLines}
-          fontFamily={config.fontFamily}
-          widthPt={widthPt}
-          align="flex-end"
-        />
-        {branding.sponsorLogoUrls.length > 0 ? (
-          <div
-            style={{
-              display: "flex",
-              flexDirection: "row",
-              flexWrap: "wrap",
-              alignItems: "center",
-              gap: 6,
-            }}
-          >
-            {branding.sponsorLogoUrls.map((url) => (
-              <img
-                key={url}
-                src={url}
-                alt=""
-                draggable={false}
-                style={{
-                  height: heightPt * 0.1,
-                  maxWidth: widthPt * 0.28,
-                  objectFit: "contain",
-                }}
-              />
-            ))}
-          </div>
-        ) : null}
-      </div>
+      {bottomLines.length > 0 ? (
+        <div
+          style={{
+            position: "absolute",
+            left: bottomPlacement.x,
+            top: bottomPlacement.y,
+            width: bottomPlacement.width,
+          }}
+        >
+          <LineRegion
+            lines={bottomLines}
+            fontFamily={config.fontFamily}
+            widthPt={widthPt}
+            maxWidthPt={bottomPlacement.width}
+            align={bottomPlacement.align}
+          />
+        </div>
+      ) : null}
+
+      {sponsors.rect ? (
+        <div
+          style={{
+            position: "absolute",
+            left: sponsors.rect.x,
+            top: sponsors.rect.y,
+            display: "flex",
+            width: sponsors.rect.width,
+            height: sponsors.rect.height,
+            flexDirection: "row",
+            flexWrap: "wrap",
+            alignItems: "center",
+            gap: sponsors.gap,
+          }}
+        >
+          {branding.sponsorLogoUrls.map((url) => (
+            <img
+              key={url}
+              src={url}
+              alt=""
+              draggable={false}
+              style={{
+                height: sponsors.logoHeight,
+                maxWidth: sponsors.maxLogoWidth,
+                objectFit: "contain",
+              }}
+            />
+          ))}
+        </div>
+      ) : null}
     </div>
   );
 }

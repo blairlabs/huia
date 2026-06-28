@@ -22,6 +22,23 @@ export const fieldValues = v.record(
     value: v.union(v.string(), v.boolean(), v.null()),
   }),
 );
+export const badgeLinePosition = v.union(
+  v.literal("top"),
+  v.literal("middle"),
+  v.literal("bottom"),
+);
+export const badgeLineSize = v.union(
+  v.literal("xs"),
+  v.literal("sm"),
+  v.literal("md"),
+  v.literal("lg"),
+  v.literal("xl"),
+);
+export const badgeAccentMode = v.union(
+  v.literal("organization"),
+  v.literal("custom"),
+  v.literal("none"),
+);
 
 export default defineSchema({
   users: defineTable({
@@ -37,6 +54,7 @@ export default defineSchema({
     workosOrgId: v.string(),
     name: v.string(),
     slug: v.string(),
+    iconStorageId: v.optional(v.id("_storage")),
     logoStorageId: v.optional(v.id("_storage")),
     accentColor: v.optional(v.string()),
     stripeAccountId: v.optional(v.string()),
@@ -144,6 +162,35 @@ export default defineSchema({
     .index("by_event_and_email", ["eventId", "attendeeEmail"])
     .index("by_stripe_session", ["stripeSessionId"])
     .index("by_status_and_expiry", ["status", "expiresAt"]),
+
+  printableTemplates: defineTable({
+    eventId: v.id("events"),
+    // Extensible printable kind. Starts at "badge"; a future "placard" type can
+    // be added here without reshaping existing data.
+    type: v.union(v.literal("badge")),
+    // Sheet the badges are tiled onto. A4 is the default (NZ market); A3 is
+    // reserved for the future placards feature.
+    paperSize: v.union(v.literal("a4"), v.literal("a3")),
+    badgeWidthMm: v.number(),
+    badgeHeightMm: v.number(),
+    showLogo: v.boolean(),
+    cutGuides: v.boolean(),
+    accentMode: badgeAccentMode,
+    accentColorOverride: v.optional(v.string()),
+    fontFamily: v.string(),
+    lines: v.array(
+      v.object({
+        id: v.string(),
+        template: v.string(),
+        position: badgeLinePosition,
+        size: badgeLineSize,
+        order: v.number(),
+      }),
+    ),
+    // Bounded, small collection of sponsor logos; capped server-side.
+    sponsorLogoStorageIds: v.array(v.id("_storage")),
+    updatedAt: v.number(),
+  }).index("by_event", ["eventId"]),
 
   tickets: defineTable({
     registrationId: v.id("registrations"),

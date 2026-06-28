@@ -1,0 +1,80 @@
+import { Card, CardAction, CardContent, CardFooter, CardHeader } from "@/components/ui/card";
+import { Skeleton } from "@/components/ui/skeleton";
+import { LineSkeleton } from "@/components/line-skeleton";
+import { Stack } from "@/components/layout";
+import { CardTitleSkeleton } from "./shared";
+
+export function PrintablesSkeleton() {
+  return (
+    <Stack gap={6}>
+      <Stack gap={1}>
+        <LineSkeleton className="text-2xl font-semibold tracking-tight w-36" />
+        <LineSkeleton className="text-sm text-muted-foreground w-64" />
+      </Stack>
+
+      <div className="grid items-start gap-6 lg:grid-cols-[1fr_22rem]">
+        <Stack gap={6}>
+          <Card>
+            <CardHeader>
+              <CardTitleSkeleton className="w-28" />
+              <CardAction>
+                <Skeleton className="size-8 rounded-lg" />
+              </CardAction>
+            </CardHeader>
+            <CardContent>
+              <Stack gap={4}>
+                {Array.from({ length: 6 }, (_, i) => (
+                  <Skeleton key={`control-${i}`} className="h-8 w-full rounded-lg" />
+                ))}
+                <Skeleton className="h-24 w-full rounded-lg" />
+              </Stack>
+            </CardContent>
+            <CardFooter>
+              <Skeleton className="h-8 w-full rounded-lg" />
+            </CardFooter>
+          </Card>
+
+          <Card>
+            <CardHeader>
+              <CardTitleSkeleton className="w-28" />
+            </CardHeader>
+            <CardContent>
+              <Stack gap={2}>
+                {Array.from({ length: 4 }, (_, i) => (
+                  <Skeleton key={`participant-${i}`} className="h-10 w-full rounded-lg" />
+                ))}
+              </Stack>
+            </CardContent>
+          </Card>
+        </Stack>
+
+        <Stack gap={6} className="lg:sticky lg:top-6 self-start">
+          <Card>
+            <CardHeader>
+              <CardTitleSkeleton className="w-20" />
+            </CardHeader>
+            <CardContent>
+              <Skeleton className="mx-auto aspect-[90/54] w-full max-w-sm rounded-lg" />
+            </CardContent>
+          </Card>
+
+          <Card>
+            <CardHeader>
+              <CardTitleSkeleton className="w-24" />
+              <LineSkeleton className="text-sm text-muted-foreground w-40" />
+            </CardHeader>
+            <CardContent>
+              <LineSkeleton className="text-sm w-48" />
+            </CardContent>
+            <CardFooter>
+              <div className="flex w-full gap-2">
+                <Skeleton className="h-8 flex-1 rounded-lg" />
+                <Skeleton className="h-8 flex-1 rounded-lg" />
+              </div>
+            </CardFooter>
+          </Card>
+        </Stack>
+      </div>
+    </Stack>
+  );
+}

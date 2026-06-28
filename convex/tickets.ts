@@ -5,7 +5,7 @@ import type { QueryCtx } from "./_generated/server";
 import { requireMembership } from "./lib/auth";
 import { requireEventWithMembership } from "@/convex/lib/events";
 import { setTicketCheckedIn } from "./lib/checkIn";
-import { getLogoUrl } from "./organizations";
+import { getIconUrl } from "./organizations";
 
 export const getByAccessToken = query({
   args: { accessToken: v.string() },
@@ -31,7 +31,7 @@ export const getByAccessToken = query({
         _id: org._id,
         name: org.name,
         accentColor: org.accentColor,
-        logoUrl: await getLogoUrl(ctx, org),
+        iconUrl: await getIconUrl(ctx, org),
       },
       checkInToken: ticket.checkInToken,
       checkedInAt: ticket.checkedInAt ?? null,

@@ -6,28 +6,26 @@ import { internalMutation, internalQuery, mutation, query } from "./_generated/s
 import type { MutationCtx, QueryCtx } from "./_generated/server";
 import { membershipRole, membershipStatus } from "./schema";
 import { getCurrentWorkosUserId, requireMembership, requireOwner } from "./lib/auth";
+import { validateImageStorage } from "./lib/images";
+import { normalizeHexColor } from "./lib/color";
 import { LIST_LIMIT } from "./lib/limits";
 import { uniqueSlug } from "./lib/slug";
 
-const LOGO_MAX_BYTES = 512 * 1024;
-const LOGO_ALLOWED_TYPES = new Set(["image/webp", "image/png", "image/jpeg"]);
+const ICON_MAX_BYTES = 512 * 1024;
+const LOGO_MAX_BYTES = 4 * 1024 * 1024;
 
-async function validateLogoStorage(ctx: MutationCtx, storageId: Id<"_storage">) {
-  const metadata = await ctx.db.system.get(storageId);
-  if (!metadata) throw new ConvexError("Uploaded file not found");
-  if (metadata.size > LOGO_MAX_BYTES) {
-    await ctx.storage.delete(storageId);
-    throw new ConvexError("Logo must be under 512 KB");
-  }
-  if (!metadata.contentType || !LOGO_ALLOWED_TYPES.has(metadata.contentType)) {
-    await ctx.storage.delete(storageId);
-    throw new ConvexError("Logo must be a WebP, PNG, or JPEG image");
-  }
+function validateIconStorage(ctx: MutationCtx, storageId: Id<"_storage">) {
+  return validateImageStorage(ctx, storageId, ICON_MAX_BYTES);
 }
 
-export async function withLogoUrl(ctx: QueryCtx, org: Doc<"organizations">) {
+function validateLogoStorage(ctx: MutationCtx, storageId: Id<"_storage">) {
+  return validateImageStorage(ctx, storageId, LOGO_MAX_BYTES);
+}
+
+export async function withBrandingUrls(ctx: QueryCtx, org: Doc<"organizations">) {
+  const iconUrl = org.iconStorageId ? await ctx.storage.getUrl(org.iconStorageId) : null;
   const logoUrl = org.logoStorageId ? await ctx.storage.getUrl(org.logoStorageId) : null;
-  return { ...org, logoUrl };
+  return { ...org, iconUrl, logoUrl };
 }
 
 export async function toPublicOrg(ctx: QueryCtx, org: Doc<"organizations">) {
@@ -36,8 +34,13 @@ export async function toPublicOrg(ctx: QueryCtx, org: Doc<"organizations">) {
     name: org.name,
     slug: org.slug,
     accentColor: org.accentColor,
+    iconUrl: org.iconStorageId ? await ctx.storage.getUrl(org.iconStorageId) : null,
     logoUrl: org.logoStorageId ? await ctx.storage.getUrl(org.logoStorageId) : null,
   };
+}
+
+export async function getIconUrl(ctx: QueryCtx, org: Doc<"organizations">) {
+  return org.iconStorageId ? await ctx.storage.getUrl(org.iconStorageId) : null;
 }
 
 export async function getLogoUrl(ctx: QueryCtx, org: Doc<"organizations">) {
@@ -66,7 +69,7 @@ export const listForCurrentUser = query({
     const orgs = await Promise.all(
       active.map(async (m) => {
         const org = await ctx.db.get(m.orgId);
-        return org ? { ...(await withLogoUrl(ctx, org)), role: m.role } : null;
+        return org ? { ...(await withBrandingUrls(ctx, org)), role: m.role } : null;
       }),
     );
     return orgs.filter((o): o is NonNullable<typeof o> => o !== null);
@@ -78,7 +81,7 @@ export const getById = query({
   handler: async (ctx, { orgId }) => {
     await requireMembership(ctx, orgId);
     const org = await ctx.db.get(orgId);
-    return org ? withLogoUrl(ctx, org) : null;
+    return org ? withBrandingUrls(ctx, org) : null;
   },
 });
 
@@ -197,13 +200,22 @@ export const updateBranding = mutation({
     orgId: v.id("organizations"),
     name: v.optional(v.string()),
     accentColor: v.optional(v.string()),
+    iconStorageId: v.optional(v.id("_storage")),
     logoStorageId: v.optional(v.id("_storage")),
   },
   handler: async (ctx, { orgId, ...rest }) => {
     await requireOwner(ctx, orgId);
     const patch: Record<string, unknown> = { updatedAt: Date.now() };
     if (rest.name !== undefined) patch.name = rest.name;
-    if (rest.accentColor !== undefined) patch.accentColor = rest.accentColor;
+    if (rest.accentColor !== undefined) patch.accentColor = normalizeHexColor(rest.accentColor);
+    if (rest.iconStorageId !== undefined) {
+      await validateIconStorage(ctx, rest.iconStorageId);
+      const org = await ctx.db.get(orgId);
+      if (org?.iconStorageId && org.iconStorageId !== rest.iconStorageId) {
+        await ctx.storage.delete(org.iconStorageId);
+      }
+      patch.iconStorageId = rest.iconStorageId;
+    }
     if (rest.logoStorageId !== undefined) {
       await validateLogoStorage(ctx, rest.logoStorageId);
       const org = await ctx.db.get(orgId);
@@ -216,6 +228,14 @@ export const updateBranding = mutation({
   },
 });
 
+export const generateIconUploadUrl = mutation({
+  args: { orgId: v.id("organizations") },
+  handler: async (ctx, { orgId }) => {
+    await requireOwner(ctx, orgId);
+    return ctx.storage.generateUploadUrl();
+  },
+});
+
 export const generateLogoUploadUrl = mutation({
   args: { orgId: v.id("organizations") },
   handler: async (ctx, { orgId }) => {
@@ -224,16 +244,32 @@ export const generateLogoUploadUrl = mutation({
   },
 });
 
+async function removeOrgImage(
+  ctx: MutationCtx,
+  orgId: Id<"organizations">,
+  field: "iconStorageId" | "logoStorageId",
+) {
+  await requireOwner(ctx, orgId);
+  const org = await ctx.db.get(orgId);
+  if (!org) throw new ConvexError("Organisation not found");
+  const storageId = org[field];
+  if (storageId) {
+    await ctx.storage.delete(storageId);
+  }
+  await ctx.db.patch(orgId, { [field]: undefined, updatedAt: Date.now() });
+}
+
+export const removeIcon = mutation({
+  args: { orgId: v.id("organizations") },
+  handler: async (ctx, { orgId }) => {
+    await removeOrgImage(ctx, orgId, "iconStorageId");
+  },
+});
+
 export const removeLogo = mutation({
   args: { orgId: v.id("organizations") },
   handler: async (ctx, { orgId }) => {
-    await requireOwner(ctx, orgId);
-    const org = await ctx.db.get(orgId);
-    if (!org) throw new ConvexError("Organisation not found");
-    if (org.logoStorageId) {
-      await ctx.storage.delete(org.logoStorageId);
-    }
-    await ctx.db.patch(orgId, { logoStorageId: undefined, updatedAt: Date.now() });
+    await removeOrgImage(ctx, orgId, "logoStorageId");
   },
 });
 
@@ -321,6 +357,7 @@ async function deleteMembershipBatch(
   return memberships.length === DELETE_BATCH;
 }
 
+// fallow-ignore-next-line complexity
 async function finalizeOrgDelete(
   ctx: MutationCtx,
   orgId: Id<"organizations">,
@@ -328,6 +365,9 @@ async function finalizeOrgDelete(
 ) {
   const org = await ctx.db.get(orgId);
   if (!org) return;
+  if (org.iconStorageId) {
+    await ctx.storage.delete(org.iconStorageId);
+  }
   if (org.logoStorageId) {
     await ctx.storage.delete(org.logoStorageId);
   }

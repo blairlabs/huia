@@ -32,7 +32,7 @@ function Ticket() {
         <CardContent className="py-8">
           <Stack gap={6} className="items-center text-center">
             <Stack gap={1} className="items-center">
-              <EntityAvatar seed={org._id} name={org.name} src={org.logoUrl} className="size-8" />
+              <EntityAvatar seed={org._id} name={org.name} src={org.iconUrl} className="size-8" />
               <Text variant="muted">{org.name}</Text>
               <Text variant="title">{event.name}</Text>
               <Text variant="muted">{formatEventDates(event.startDate, event.endDate)}</Text>

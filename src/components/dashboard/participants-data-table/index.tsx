@@ -1,4 +1,5 @@
 import { useMemo, useState } from "react";
+import { Link, useParams } from "@tanstack/react-router";
 import {
   type ColumnDef,
   type ColumnFiltersState,
@@ -11,15 +12,16 @@ import {
   useReactTable,
 } from "@tanstack/react-table";
 import { HugeiconsIcon } from "@hugeicons/react";
-import { Delete02Icon } from "@hugeicons/core-free-icons";
+import { Delete02Icon, PrinterIcon } from "@hugeicons/core-free-icons";
 import type { Id } from "@/convex/_generated/dataModel";
 import { Badge } from "@/components/ui/badge";
-import { Button } from "@/components/ui/button";
+import { Button, buttonVariants } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { DataTable } from "@/components/ui/data-table";
 import { Empty, EmptyDescription, EmptyHeader, EmptyTitle } from "@/components/ui/empty";
 import { Row, Stack } from "@/components/layout";
 import { Text } from "@/components/text";
+import { cn } from "@/lib/utils";
 import { answerHasValue } from "@/convex/lib/participantAnswers";
 import { BulkActionsBar } from "@/components/dashboard/data-table/bulk-actions-bar";
 import { ColumnRadioFilter } from "@/components/dashboard/data-table/column-radio-filter";
@@ -142,6 +144,7 @@ export function ParticipantsDataTable({
   const [columnVisibility, setColumnVisibility] = useState<VisibilityState>({});
   const [rowSelection, setRowSelection] = useState<RowSelectionState>({});
   const [bulkDeleteOpen, setBulkDeleteOpen] = useState(false);
+  const { org, event } = useParams({ strict: false }) as { org: string; event: string };
 
   const columns = useMemo(
     () => [
@@ -214,6 +217,15 @@ export function ParticipantsDataTable({
       </Row>
 
       <BulkActionsBar selectedCount={selectedIds.length}>
+        <Link
+          to="/dashboard/$org/events/$event/printables"
+          params={{ org, event }}
+          search={{ ids: selectedIds.join(",") }}
+          className={cn(buttonVariants({ variant: "outline", size: "sm" }))}
+        >
+          <HugeiconsIcon icon={PrinterIcon} size={16} />
+          Print badges
+        </Link>
         <Button variant="destructive" size="sm" onClick={() => setBulkDeleteOpen(true)}>
           <HugeiconsIcon icon={Delete02Icon} size={16} />
           Delete

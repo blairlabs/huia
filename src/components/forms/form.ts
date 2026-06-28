@@ -22,7 +22,11 @@ const formComponents = {
   SubmitButton,
 } as const;
 
-export const { useAppForm, useTypedAppFormContext: useAppFormContext } = createFormHook({
+export const {
+  useAppForm,
+  withForm,
+  useTypedAppFormContext: useAppFormContext,
+} = createFormHook({
   fieldContext,
   formContext,
   fieldComponents,

@@ -37,6 +37,7 @@ const eventSectionLabels: Record<string, string> = {
   "check-in": "Check-in",
   discounts: "Discount codes",
   participants: "Participants",
+  printables: "Printables",
   settings: "Settings",
 };
 

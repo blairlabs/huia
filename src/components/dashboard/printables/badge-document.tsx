@@ -1,0 +1,110 @@
+import { Document, Page, View } from "@react-pdf/renderer";
+import { Badge } from "./badge";
+import { registerBadgeFonts } from "./fonts";
+import { mmToPt, PAPER_SIZES } from "./types";
+import type { BadgeBranding, BadgeConfig, BadgeParticipant } from "./types";
+
+registerBadgeFonts();
+
+const PAGE_MARGIN_PT = mmToPt(8);
+
+function chunk<T>(items: T[], size: number): T[][] {
+  const pages: T[][] = [];
+  for (let i = 0; i < items.length; i += size) {
+    pages.push(items.slice(i, i + size));
+  }
+  return pages;
+}
+
+// Pack as many fixed-size badges onto each sheet as fit, minimising wasted paper.
+function computeLayout(config: BadgeConfig) {
+  const paper = PAPER_SIZES[config.paperSize];
+  const badgeWidthPt = mmToPt(config.badgeWidthMm);
+  const badgeHeightPt = mmToPt(config.badgeHeightMm);
+  const contentWidth = paper.widthPt - PAGE_MARGIN_PT * 2;
+  const contentHeight = paper.heightPt - PAGE_MARGIN_PT * 2;
+  const cols = Math.max(1, Math.floor(contentWidth / badgeWidthPt));
+  const rows = Math.max(1, Math.floor(contentHeight / badgeHeightPt));
+  return {
+    pageSize: [paper.widthPt, paper.heightPt] as [number, number],
+    badgeWidthPt,
+    badgeHeightPt,
+    contentWidth: cols * badgeWidthPt,
+    perPage: cols * rows,
+  };
+}
+
+export function badgesPerSheet(config: BadgeConfig): number {
+  return computeLayout(config).perPage;
+}
+
+export function BadgeSheetDocument({
+  participants,
+  branding,
+  config,
+}: {
+  participants: BadgeParticipant[];
+  branding: BadgeBranding;
+  config: BadgeConfig;
+}) {
+  const layout = computeLayout(config);
+  const pages = chunk(participants, layout.perPage);
+
+  return (
+    <Document>
+      {pages.map((pageParticipants) => (
+        <Page
+          key={pageParticipants[0]?.id ?? "page"}
+          size={layout.pageSize}
+          style={{ padding: PAGE_MARGIN_PT, backgroundColor: "#ffffff" }}
+        >
+          <View
+            style={{
+              flexDirection: "row",
+              flexWrap: "wrap",
+              width: layout.contentWidth,
+            }}
+          >
+            {pageParticipants.map((participant) => (
+              <Badge
+                key={participant.id}
+                participant={participant}
+                branding={branding}
+                config={config}
+                widthPt={layout.badgeWidthPt}
+                heightPt={layout.badgeHeightPt}
+              />
+            ))}
+          </View>
+        </Page>
+      ))}
+    </Document>
+  );
+}
+
+export function BadgePreviewDocument({
+  participant,
+  branding,
+  config,
+}: {
+  participant: BadgeParticipant;
+  branding: BadgeBranding;
+  config: BadgeConfig;
+}) {
+  const badgeWidthPt = mmToPt(config.badgeWidthMm);
+  const badgeHeightPt = mmToPt(config.badgeHeightMm);
+
+  return (
+    <Document>
+      <Page size={[badgeWidthPt, badgeHeightPt]}>
+        <Badge
+          participant={participant}
+          branding={branding}
+          config={config}
+          widthPt={badgeWidthPt}
+          heightPt={badgeHeightPt}
+        />
+      </Page>
+    </Document>
+  );
+}

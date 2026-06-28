@@ -32,6 +32,7 @@ import { Text } from "@/components/text";
 import { reorderByDragEvent } from "@/lib/dnd-reorder";
 import { withForm } from "@/components/forms/form";
 import { FloatingFormSubmit } from "@/components/forms/floating-form-submit";
+import { hasUnsavedChanges } from "@/hooks/use-synced-form";
 import { SponsorLogos } from "./sponsor-logos";
 import { SortableBadgeLine } from "./badge-line-card";
 import { ColorPicker, colorPickerSwatchValue } from "@/components/ui/color-picker";
@@ -786,12 +787,12 @@ export const PrintablesCustomizer = withForm({
             <form.Subscribe
               selector={(state) => ({
                 isSubmitting: state.isSubmitting,
-                isDirty: state.isDirty,
+                hasChanges: hasUnsavedChanges(state),
               })}
             >
-              {({ isSubmitting, isDirty }) => (
+              {({ isSubmitting, hasChanges }) => (
                 <FloatingFormSubmit
-                  dirty={isDirty}
+                  dirty={hasChanges}
                   isSubmitting={isSubmitting}
                   label="Save template"
                   pendingLabel="Saving…"

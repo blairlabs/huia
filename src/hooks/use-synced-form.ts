@@ -2,8 +2,13 @@ import { useEffect, useRef } from "react";
 
 type SyncableForm<T> = {
   reset: (values: T) => void;
-  state: { isDirty: boolean };
+  state: { isDefaultValue: boolean };
 };
+
+/** True when current values differ from defaultValues (RHF-style dirty). */
+export function hasUnsavedChanges(state: { isDefaultValue: boolean }) {
+  return !state.isDefaultValue;
+}
 
 /**
  * After a save, clear the form's dirty state so {@link useSyncedForm} can pull
@@ -31,10 +36,13 @@ export function resetIfUnedited<T>(
  * a save — trimmed text, slugified URLs, prices formatted to two decimals —
  * instead of the form keeping whatever the user typed.
  *
+ * Uses value-based {@link hasUnsavedChanges} (`!isDefaultValue`), not TanStack's
+ * history-based `isDirty`, so reverting a field to its default counts as clean.
+ *
  * @param signature A value that changes whenever the server data does
  *   (typically the document's `updatedAt`).
  * @param entityId Identity of the edited entity; a change forces a reset even
- *   when the form is dirty, so switching entities never shows stale edits.
+ *   when the form has unsaved edits, so switching entities never shows stale edits.
  */
 export function useSyncedForm<T>(
   form: SyncableForm<T>,
@@ -49,7 +57,7 @@ export function useSyncedForm<T>(
   useEffect(() => {
     const entityChanged = entityRef.current !== entityId;
     entityRef.current = entityId;
-    if (entityChanged || !form.state.isDirty) {
+    if (entityChanged || !hasUnsavedChanges(form.state)) {
       form.reset(buildDraftRef.current());
     }
     // buildDraft is read through a ref so it can close over fresh props without

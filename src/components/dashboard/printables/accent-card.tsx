@@ -1,0 +1,125 @@
+import { Card, CardAction, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
+import { Label } from "@/components/ui/label";
+import { Select, SelectContent, SelectItem, SelectTrigger } from "@/components/ui/select";
+import { Switch } from "@/components/ui/switch";
+import { Stack } from "@/components/layout";
+import { ColorPicker, colorPickerSwatchValue } from "@/components/ui/color-picker";
+import { FieldError, MmField } from "./mm-field";
+import { MAX_ACCENT_HEIGHT_MM, MIN_ACCENT_HEIGHT_MM } from "./types";
+import type { BadgeConfig } from "./types";
+import type { PrintablesFormApi, PrintablesValidationProps } from "./printables-form-props";
+
+function AccentColorSourceSelect({
+  config,
+  form,
+}: {
+  config: BadgeConfig;
+  form: PrintablesFormApi;
+}) {
+  return (
+    <Stack gap={2}>
+      <Label htmlFor="accent-colour-source">Accent colour</Label>
+      <Select
+        value={config.accentColorSource}
+        onValueChange={(value) =>
+          form.setFieldValue("accentColorSource", value as BadgeConfig["accentColorSource"])
+        }
+      >
+        <SelectTrigger id="accent-colour-source" className="w-full">
+          <span data-slot="select-value">
+            {config.accentColorSource === "organization" ? "Organisation colour" : "Custom colour"}
+          </span>
+        </SelectTrigger>
+        <SelectContent align="start">
+          <SelectItem value="organization">Organisation colour</SelectItem>
+          <SelectItem value="custom">Custom colour</SelectItem>
+        </SelectContent>
+      </Select>
+    </Stack>
+  );
+}
+
+function AccentCustomColorPicker({
+  config,
+  form,
+  orgAccentColor,
+}: {
+  config: BadgeConfig;
+  form: PrintablesFormApi;
+  orgAccentColor: string;
+}) {
+  if (config.accentColorSource !== "custom") {
+    return null;
+  }
+
+  return (
+    <Stack gap={2}>
+      <Label htmlFor="accent-colour">Colour</Label>
+      <ColorPicker
+        id="accent-colour"
+        value={config.accentColorOverride ?? orgAccentColor}
+        fallbackColor={colorPickerSwatchValue(orgAccentColor, "#18181b")}
+        onChange={(next) => form.setFieldValue("accentColorOverride", next)}
+        swatchAriaLabel="Custom accent colour"
+        hexAriaLabel="Custom accent colour hex code"
+      />
+    </Stack>
+  );
+}
+
+export function AccentCard({
+  config,
+  form,
+  orgAccentColor,
+  fieldIssue,
+  hasIssue,
+}: {
+  config: BadgeConfig;
+  form: PrintablesFormApi;
+  orgAccentColor: string;
+} & PrintablesValidationProps) {
+  return (
+    <Card>
+      <CardHeader>
+        <CardTitle>Accent colour</CardTitle>
+        <CardAction>
+          <form.AppField name="accentEnabled">
+            {(field) => (
+              <Switch
+                id="accent-enabled"
+                aria-label="Accent colour"
+                checked={Boolean(field.state.value)}
+                onBlur={field.handleBlur}
+                onCheckedChange={(checked) => field.handleChange(Boolean(checked))}
+              />
+            )}
+          </form.AppField>
+        </CardAction>
+      </CardHeader>
+      {config.accentEnabled ? (
+        <CardContent>
+          <Stack gap={4}>
+            <AccentColorSourceSelect config={config} form={form} />
+            <AccentCustomColorPicker config={config} form={form} orgAccentColor={orgAccentColor} />
+
+            <MmField
+              label="Accent height"
+              path="accentHeightMm"
+              id="accent-height"
+              min={MIN_ACCENT_HEIGHT_MM}
+              max={MAX_ACCENT_HEIGHT_MM}
+              step={0.5}
+              value={config.accentHeightMm}
+              hideError
+              onChange={(value) => form.setFieldValue("accentHeightMm", value)}
+              fieldIssue={fieldIssue}
+              hasIssue={hasIssue}
+            />
+            <FieldError message={fieldIssue("accentColorOverride")} />
+            <FieldError message={fieldIssue("accentHeightMm")} />
+          </Stack>
+        </CardContent>
+      ) : null}
+    </Card>
+  );
+}

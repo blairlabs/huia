@@ -1,74 +1,16 @@
-import { Image, Path, Svg, Text, View } from "@react-pdf/renderer";
+import { Image, Path, Svg, View } from "@react-pdf/renderer";
 import {
   alignmentToFlex,
   computeBadgeLayout,
-  DEFAULT_LINE_TEXT_COLOR,
-  fitLineFontSize,
-  lineFontSizePt,
-  resolveBadgeLine,
 } from "@/components/dashboard/printables/badge-layout";
+import { LineRegionPdf } from "@/components/dashboard/printables/line-region-pdf";
 import { exteriorCutGuidePath } from "@/components/dashboard/printables/cut-guides";
 import type {
   BadgeBranding,
   BadgeConfig,
-  BadgeLine,
   BadgeParticipant,
 } from "@/components/dashboard/printables/types";
 import { mmToPt } from "@/components/dashboard/printables/types";
-
-function LineRegion({
-  lines,
-  participant,
-  widthPt,
-  maxWidthPt,
-  lineGapMm,
-  align = "center",
-}: {
-  lines: BadgeLine[];
-  participant?: BadgeParticipant;
-  widthPt: number;
-  maxWidthPt?: number;
-  lineGapMm: number;
-  align?: "flex-start" | "center" | "flex-end";
-}) {
-  if (lines.length === 0) return <View />;
-
-  const textWidth = Math.max(0, maxWidthPt ?? widthPt - 20);
-
-  return (
-    <View
-      key={lines.map((line) => `${line.id}:${line.order}`).join(",")}
-      style={{ gap: mmToPt(lineGapMm), alignItems: align }}
-    >
-      {lines.map((line) => {
-        const value = resolveBadgeLine(line.template, participant);
-        if (!value) return null;
-        const lineAlign = alignmentToFlex(line.horizontalAlignment);
-        return (
-          <Text
-            key={`${line.id}:${line.order}`}
-            style={{
-              maxWidth: textWidth,
-              alignSelf: lineAlign,
-              fontFamily: line.fontFamily,
-              fontSize: fitLineFontSize(value, lineFontSizePt(line), textWidth + 28),
-              fontWeight: line.fontWeight,
-              color: line.textColor || DEFAULT_LINE_TEXT_COLOR,
-              textAlign:
-                line.horizontalAlignment === "center"
-                  ? "center"
-                  : line.horizontalAlignment === "right"
-                    ? "right"
-                    : "left",
-            }}
-          >
-            {value}
-          </Text>
-        );
-      })}
-    </View>
-  );
-}
 
 export function Badge({
   participant,
@@ -170,7 +112,7 @@ export function Badge({
                 width: topPlacement.width,
               }}
             >
-              <LineRegion
+              <LineRegionPdf
                 lines={topLines}
                 participant={participant}
                 widthPt={widthPt}
@@ -191,7 +133,7 @@ export function Badge({
               justifyContent: "center",
             }}
           >
-            <LineRegion
+            <LineRegionPdf
               lines={middleLines}
               participant={participant}
               widthPt={widthPt}
@@ -208,7 +150,7 @@ export function Badge({
                 width: bottomPlacement.width,
               }}
             >
-              <LineRegion
+              <LineRegionPdf
                 lines={bottomLines}
                 participant={participant}
                 widthPt={widthPt}

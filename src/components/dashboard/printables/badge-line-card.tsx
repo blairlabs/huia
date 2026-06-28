@@ -2,19 +2,12 @@ import { useSortable } from "@dnd-kit/sortable";
 import { CSS } from "@dnd-kit/utilities";
 import { HugeiconsIcon } from "@hugeicons/react";
 import {
-  AlignBoxBottomCenterIcon,
-  AlignBoxMiddleCenterIcon,
-  AlignBoxTopCenterIcon,
   BracketsIcon,
   Delete02Icon,
   GripVerticalIcon,
   TextBoldIcon,
-  TextAlignCenterIcon,
-  TextAlignLeftIcon,
-  TextAlignRightIcon,
 } from "@hugeicons/core-free-icons";
 import type { DraggableAttributes } from "@dnd-kit/core";
-import type { Id } from "@/convex/_generated/dataModel";
 import { Button, buttonVariants } from "@/components/ui/button";
 import { ButtonGroup } from "@/components/ui/button-group";
 import {
@@ -37,50 +30,16 @@ import {
 } from "./badge-layout";
 import { ColorPicker } from "@/components/ui/color-picker";
 import { MmInput } from "./mm-input";
-import type {
-  BadgeHorizontalAlignment,
-  BadgeLine,
-  BadgeLineFontWeight,
-  BadgeLinePosition,
-} from "./types";
+import {
+  HORIZONTAL_ALIGNMENTS,
+  LINE_FONT_WEIGHTS,
+  LINE_POSITIONS,
+  selectedLinePosition,
+} from "./constants";
+import type { BadgeLine, BadgeLinePosition } from "./types";
+import type { ParticipantField } from "./printables-form-props";
 
-type Field = { _id: Id<"participantFields">; label: string; key: string };
-
-const LINE_POSITIONS: {
-  value: BadgeLinePosition;
-  label: string;
-  icon: typeof AlignBoxTopCenterIcon;
-}[] = [
-  { value: "top", label: "Top", icon: AlignBoxTopCenterIcon },
-  { value: "middle", label: "Middle", icon: AlignBoxMiddleCenterIcon },
-  { value: "bottom", label: "Bottom", icon: AlignBoxBottomCenterIcon },
-];
-
-const LINE_FONT_WEIGHTS: {
-  value: BadgeLineFontWeight;
-  label: string;
-  strokeWidth: number;
-  className?: string;
-}[] = [
-  { value: 400, label: "Regular", strokeWidth: 1.6, className: "opacity-60" },
-  { value: 500, label: "Medium", strokeWidth: 1.9 },
-  { value: 600, label: "Semibold", strokeWidth: 2.2 },
-  { value: 700, label: "Bold", strokeWidth: 2.5 },
-];
-
-const HORIZONTAL_ALIGNMENTS: {
-  value: BadgeHorizontalAlignment;
-  label: string;
-  textIcon: typeof TextAlignLeftIcon;
-}[] = [
-  { value: "left", label: "Left", textIcon: TextAlignLeftIcon },
-  { value: "center", label: "Center", textIcon: TextAlignCenterIcon },
-  { value: "right", label: "Right", textIcon: TextAlignRightIcon },
-];
-
-function selectedLinePosition(value: BadgeLinePosition) {
-  return LINE_POSITIONS.find((position) => position.value === value) ?? LINE_POSITIONS[1];
-}
+type Field = ParticipantField;
 
 function BadgeLineDragHandle({
   attributes,

@@ -83,7 +83,7 @@ export const getTemplate = query({
 });
 
 export const saveTemplate = zMutation({
-  args: saveTemplateArgsSchema.shape,
+  args: saveTemplateArgsSchema,
   handler: async (ctx, args) => {
     const event = await ctx.db.get(args.eventId);
     if (!event) throw new ConvexError("Event not found");
@@ -135,6 +135,30 @@ export const generateSponsorUploadUrl = mutation({
   },
 });
 
+export const registerSponsorLogoStorage = mutation({
+  args: {
+    eventId: v.id("events"),
+    storageId: v.id("_storage"),
+    uploadId: v.id("printableSponsorLogoUploads"),
+  },
+  handler: async (ctx, { eventId, storageId, uploadId }) => {
+    const { template } = await requireTemplateForMutation(ctx, eventId);
+    const upload = await ctx.db.get(uploadId);
+    if (
+      !upload ||
+      upload.eventId !== eventId ||
+      upload.templateId !== template._id ||
+      upload.claimedStorageId !== undefined
+    ) {
+      throw new ConvexError("Sponsor logo upload is not valid for this template");
+    }
+    if (upload.pendingStorageId && upload.pendingStorageId !== storageId) {
+      await ctx.storage.delete(upload.pendingStorageId);
+    }
+    await ctx.db.patch(uploadId, { pendingStorageId: storageId, updatedAt: Date.now() });
+  },
+});
+
 export const addSponsorLogo = mutation({
   args: {
     eventId: v.id("events"),
@@ -150,7 +174,9 @@ export const addSponsorLogo = mutation({
       upload.templateId !== template._id ||
       upload.claimedStorageId !== undefined
     ) {
-      await ctx.storage.delete(storageId);
+      throw new ConvexError("Sponsor logo upload is not valid for this template");
+    }
+    if (upload.pendingStorageId !== storageId) {
       throw new ConvexError("Sponsor logo upload is not valid for this template");
     }
     if (template.sponsorLogos.length >= MAX_SPONSOR_LOGOS) {
@@ -159,7 +185,11 @@ export const addSponsorLogo = mutation({
       throw new ConvexError(`You can add at most ${MAX_SPONSOR_LOGOS} sponsor logos`);
     }
     await validateImageStorage(ctx, storageId, SPONSOR_LOGO_MAX_BYTES);
-    await ctx.db.patch(uploadId, { claimedStorageId: storageId, updatedAt: Date.now() });
+    await ctx.db.patch(uploadId, {
+      claimedStorageId: storageId,
+      pendingStorageId: undefined,
+      updatedAt: Date.now(),
+    });
     await ctx.db.patch(template._id, {
       sponsorLogos: normalizeSponsorLogos([
         ...template.sponsorLogos,

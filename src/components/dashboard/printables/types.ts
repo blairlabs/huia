@@ -148,7 +148,7 @@ export const DEFAULT_BADGE_CONFIG: BadgeConfig = {
     },
     {
       id: "year",
-      template: "2026",
+      template: "Year",
       position: "bottom",
       horizontalAlignment: "right",
       fontFamily: "IBM Plex Sans",

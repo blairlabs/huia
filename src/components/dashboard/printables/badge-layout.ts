@@ -5,8 +5,13 @@ import type {
   BadgeLine,
   BadgeLinePosition,
   BadgeParticipant,
-} from "./types";
-import { clampLogoSizeMm, mmToPt, ORG_LOGO_SIZE_MAX_MM, SPONSOR_LOGO_SIZE_MAX_MM } from "./types";
+} from "@/components/dashboard/printables/types";
+import {
+  clampLogoSizeMm,
+  mmToPt,
+  ORG_LOGO_SIZE_MAX_MM,
+  SPONSOR_LOGO_SIZE_MAX_MM,
+} from "@/components/dashboard/printables/types";
 
 export {
   DEFAULT_LINE_TEXT_COLOR,
@@ -190,6 +195,8 @@ export function sponsorLogoLayout({
     widestRowCount * logoSlotWidth + Math.max(0, widestRowCount - 1) * gap,
   );
   const blockHeight = rows * logoHeight + Math.max(0, rows - 1) * gap;
+  const availableHeight = Math.max(0, heightPt - padding * 2);
+  const clampedBlockHeight = Math.min(blockHeight, availableHeight);
 
   return {
     logoHeight,
@@ -197,12 +204,12 @@ export function sponsorLogoLayout({
     gap,
     rows,
     width: blockWidth,
-    height: blockHeight,
+    height: clampedBlockHeight,
     rect: {
       x: alignedX({ alignment: sponsorLogoAlignment, padding, widthPt, blockWidth }),
-      y: heightPt - padding - blockHeight,
+      y: heightPt - padding - clampedBlockHeight,
       width: blockWidth,
-      height: blockHeight,
+      height: clampedBlockHeight,
     },
   };
 }
@@ -470,7 +477,7 @@ export function computeBadgeLayout({
 }): BadgeLayout {
   const padding = mmToPt(config.badge.contentPaddingMm);
   const accentHeightPt = mmToPt(config.accentHeightMm);
-  const hasAccent = Boolean(branding.accentColor);
+  const hasAccent = config.accentEnabled && Boolean(branding.accentColor);
   const topInset = contentTopInset({ padding, accentHeightPt, hasAccent });
   const hasPrimaryLogo = primaryLogoVisible(config, branding);
   const logo = primaryLogoLayout({
@@ -506,7 +513,7 @@ export function computeBadgeLayout({
     widthPt,
     heightPt,
     padding,
-    count: branding.sponsorLogoUrls.length,
+    count: config.showSponsorLogos ? branding.sponsorLogoUrls.length : 0,
     logoHeightPt: mmToPt(clampLogoSizeMm(config.sponsorLogoHeightMm, SPONSOR_LOGO_SIZE_MAX_MM)),
     sponsorLogoGapMm: config.sponsorLogoGapMm,
     sponsorLogoAlignment: config.sponsorLogoAlignment,

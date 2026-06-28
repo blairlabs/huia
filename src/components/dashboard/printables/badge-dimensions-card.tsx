@@ -7,7 +7,7 @@ import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Label } from "@/components/ui/label";
 import { Row, Stack } from "@/components/layout";
-import { FieldError, MmField } from "./mm-field";
+import { FieldError, MmField } from "@/components/dashboard/printables/mm-field";
 import {
   BADGE_MIN_MM,
   MAX_CONTENT_PADDING_MM,
@@ -16,10 +16,13 @@ import {
   maxBadgeCornerRadiusMm,
   maxBadgeHeightMm,
   maxBadgeWidthMm,
-} from "./types";
-import type { BadgeConfig } from "./types";
-import type { PrintablesFormApi, PrintablesValidationProps } from "./printables-form-props";
-import { MmInput } from "./mm-input";
+} from "@/components/dashboard/printables/types";
+import type { BadgeConfig } from "@/components/dashboard/printables/types";
+import type {
+  PrintablesFormApi,
+  PrintablesValidationProps,
+} from "@/components/dashboard/printables/printables-form-props";
+import { MmInput } from "@/components/dashboard/printables/mm-input";
 
 export function BadgeDimensionsCard({
   config,
@@ -92,6 +95,7 @@ export function BadgeDimensionsCard({
               </Button>
             </Row>
             <FieldError message={fieldIssue("badge.widthMm")} />
+            <FieldError message={fieldIssue("badge.heightMm")} />
           </Stack>
 
           <MmField

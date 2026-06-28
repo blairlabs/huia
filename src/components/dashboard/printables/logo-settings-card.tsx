@@ -7,9 +7,12 @@ import { Label } from "@/components/ui/label";
 import { Select, SelectContent, SelectItem, SelectTrigger } from "@/components/ui/select";
 import { Switch } from "@/components/ui/switch";
 import { Row, Stack } from "@/components/layout";
-import { SponsorLogos } from "./sponsor-logos";
-import { HORIZONTAL_ALIGNMENTS, selectedHorizontalAlignment } from "./constants";
-import { FieldError, MmField } from "./mm-field";
+import { SponsorLogos } from "@/components/dashboard/printables/sponsor-logos";
+import {
+  HORIZONTAL_ALIGNMENTS,
+  selectedHorizontalAlignment,
+} from "@/components/dashboard/printables/constants";
+import { FieldError, MmField } from "@/components/dashboard/printables/mm-field";
 import {
   LOGO_SIZE_MIN_MM,
   MAX_LOGO_TEXT_GAP_MM,
@@ -18,13 +21,16 @@ import {
   MIN_SPONSOR_LOGO_GAP_MM,
   ORG_LOGO_SIZE_MAX_MM,
   SPONSOR_LOGO_SIZE_MAX_MM,
-} from "./types";
-import type { BadgeConfig, BadgeHorizontalAlignment } from "./types";
+} from "@/components/dashboard/printables/types";
+import type {
+  BadgeConfig,
+  BadgeHorizontalAlignment,
+} from "@/components/dashboard/printables/types";
 import type {
   PrintablesFormApi,
   PrintablesValidationProps,
   SponsorLogo,
-} from "./printables-form-props";
+} from "@/components/dashboard/printables/printables-form-props";
 
 function LogoAlignmentSelect({
   id,

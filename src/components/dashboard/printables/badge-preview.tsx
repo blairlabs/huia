@@ -1,4 +1,4 @@
-import { useEffect, useId, useState } from "react";
+import { useEffect, useId, useState, type HTMLAttributes } from "react";
 import {
   alignmentToFlex,
   computeBadgeLayout,
@@ -11,7 +11,7 @@ import {
   smoothRectPath,
 } from "@/components/dashboard/printables/badge-shape";
 import { exteriorCutGuidePath } from "@/components/dashboard/printables/cut-guide-path";
-import { BADGE_FONTS } from "@/components/dashboard/printables/badge-font-assets";
+import { buildBadgeFontFaceCss } from "@/components/dashboard/printables/badge-font-css";
 import { isBadgeSizeValid, mmToPt } from "@/components/dashboard/printables/types";
 import type { BadgeBranding, BadgeConfig } from "@/components/dashboard/printables/types";
 import type { CSSProperties } from "react";
@@ -20,19 +20,6 @@ type BadgePreviewProps = {
   branding: BadgeBranding;
   config: BadgeConfig;
 };
-
-const FONT_FACE_CSS = BADGE_FONTS.flatMap((font) =>
-  Object.entries(font.weights).map(
-    ([fontWeight, src]) => `
-@font-face {
-  font-family: "${font.family}";
-  src: url("${src}") format("woff");
-  font-weight: ${fontWeight};
-  font-style: normal;
-  font-display: swap;
-}`,
-  ),
-).join("\n");
 
 function HtmlBadgePreview({
   branding,
@@ -132,7 +119,12 @@ function HtmlBadgePreview({
           justifyContent: "center",
         }}
       >
-        <LineRegionHtml lines={middleLines} widthPt={widthPt} lineGapMm={config.lineGapMm} />
+        <LineRegionHtml
+          lines={middleLines}
+          widthPt={widthPt - padding * 2}
+          maxWidthPt={widthPt - padding * 2}
+          lineGapMm={config.lineGapMm}
+        />
       </div>
 
       {bottomLines.length > 0 ? (
@@ -191,15 +183,43 @@ function HtmlBadgePreview({
 
 export function BadgePreview({ branding, config }: BadgePreviewProps) {
   const generatedId = useId();
-  const [renderedConfig, setRenderedConfig] = useState(config);
+  const [lastValidGeometry, setLastValidGeometry] = useState({
+    paperSize: config.paperSize,
+    sheetOrientation: config.sheetOrientation,
+    sheetMarginMm: config.sheetMarginMm,
+    badge: {
+      widthMm: config.badge.widthMm,
+      heightMm: config.badge.heightMm,
+    },
+  });
 
   // Out-of-bounds dimensions can create absurd preview geometry, so freeze the
   // preview on the last valid size while the user types an invalid value.
   const valid = isBadgeSizeValid(config);
 
   useEffect(() => {
-    if (valid) setRenderedConfig(config);
+    if (valid) {
+      setLastValidGeometry({
+        paperSize: config.paperSize,
+        sheetOrientation: config.sheetOrientation,
+        sheetMarginMm: config.sheetMarginMm,
+        badge: {
+          widthMm: config.badge.widthMm,
+          heightMm: config.badge.heightMm,
+        },
+      });
+    }
   }, [config, valid]);
+
+  const renderedConfig = valid
+    ? config
+    : {
+        ...config,
+        paperSize: lastValidGeometry.paperSize,
+        sheetOrientation: lastValidGeometry.sheetOrientation,
+        sheetMarginMm: lastValidGeometry.sheetMarginMm,
+        badge: { ...config.badge, ...lastValidGeometry.badge },
+      };
 
   const widthPt = mmToPt(renderedConfig.badge.widthMm);
   const heightPt = mmToPt(renderedConfig.badge.heightMm);
@@ -221,7 +241,6 @@ export function BadgePreview({ branding, config }: BadgePreviewProps) {
 
   return (
     <div className="flex justify-center">
-      <style>{FONT_FACE_CSS}</style>
       <div className="w-full max-w-sm" style={{ aspectRatio: cellAspectRatio }}>
         <svg
           aria-label="Badge preview"
@@ -242,13 +261,17 @@ export function BadgePreview({ branding, config }: BadgePreviewProps) {
             clipPath={`url(#${clipId})`}
           >
             <div
-              style={{
-                position: "relative",
-                width: widthPt + seamOverlapPt * 2,
-                height: heightPt + seamOverlapPt * 2,
-                backgroundColor: "#ffffff",
-              }}
+              {...({
+                xmlns: "http://www.w3.org/1999/xhtml",
+                style: {
+                  position: "relative",
+                  width: widthPt + seamOverlapPt * 2,
+                  height: heightPt + seamOverlapPt * 2,
+                  backgroundColor: "#ffffff",
+                },
+              } as HTMLAttributes<HTMLDivElement> & { xmlns: string })}
             >
+              <style>{buildBadgeFontFaceCss()}</style>
               <div
                 style={{
                   position: "absolute",

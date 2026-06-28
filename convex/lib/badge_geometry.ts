@@ -50,12 +50,18 @@ export function sheetDimensionsMm(
   return orientation === "landscape" ? { width: sheet.height, height: sheet.width } : sheet;
 }
 
+function normalizeSheetMarginMm(sheetMarginMm = DEFAULT_SHEET_MARGIN_MM): number {
+  if (!Number.isFinite(sheetMarginMm)) return DEFAULT_SHEET_MARGIN_MM;
+  return Math.min(MAX_SHEET_MARGIN_MM, Math.max(MIN_SHEET_MARGIN_MM, sheetMarginMm));
+}
+
 export function maxBadgeWidthMm(
   paperSize: PaperSize,
   orientation: SheetOrientation = "portrait",
   sheetMarginMm = DEFAULT_SHEET_MARGIN_MM,
 ): number {
-  return sheetDimensionsMm(paperSize, orientation).width - 2 * sheetMarginMm;
+  const margin = normalizeSheetMarginMm(sheetMarginMm);
+  return sheetDimensionsMm(paperSize, orientation).width - 2 * margin;
 }
 
 export function maxBadgeHeightMm(
@@ -63,7 +69,8 @@ export function maxBadgeHeightMm(
   orientation: SheetOrientation = "portrait",
   sheetMarginMm = DEFAULT_SHEET_MARGIN_MM,
 ): number {
-  return sheetDimensionsMm(paperSize, orientation).height - 2 * sheetMarginMm;
+  const margin = normalizeSheetMarginMm(sheetMarginMm);
+  return sheetDimensionsMm(paperSize, orientation).height - 2 * margin;
 }
 
 export function isBadgeSizeValid(config: {
@@ -90,5 +97,5 @@ export function maxBadgeCornerRadiusMm(badgeWidthMm: number, badgeHeightMm: numb
   const heightBound = Number.isFinite(badgeHeightMm)
     ? badgeHeightMm / 2
     : MAX_BADGE_CORNER_RADIUS_MM;
-  return Math.min(MAX_BADGE_CORNER_RADIUS_MM, widthBound, heightBound);
+  return Math.max(0, Math.min(MAX_BADGE_CORNER_RADIUS_MM, widthBound, heightBound));
 }

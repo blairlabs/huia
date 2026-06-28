@@ -27,17 +27,17 @@ import {
   LINE_FONT_SIZE_MAX_MM,
   LINE_FONT_SIZE_MIN_MM,
   LINE_FONT_SIZE_STEP_MM,
-} from "./badge-layout";
+} from "@/components/dashboard/printables/badge-layout";
 import { ColorPicker } from "@/components/ui/color-picker";
-import { MmInput } from "./mm-input";
+import { MmInput } from "@/components/dashboard/printables/mm-input";
 import {
   HORIZONTAL_ALIGNMENTS,
   LINE_FONT_WEIGHTS,
   LINE_POSITIONS,
   selectedLinePosition,
-} from "./constants";
-import type { BadgeLine, BadgeLinePosition } from "./types";
-import type { ParticipantField } from "./printables-form-props";
+} from "@/components/dashboard/printables/constants";
+import type { BadgeLine, BadgeLinePosition } from "@/components/dashboard/printables/types";
+import type { ParticipantField } from "@/components/dashboard/printables/printables-form-props";
 
 type Field = ParticipantField;
 

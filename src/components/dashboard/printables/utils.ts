@@ -18,7 +18,7 @@ type Registration = FunctionReturnType<typeof api.registrations.listForEvent>[nu
 
 type TemplateConfigSource = Pick<
   Doc<"printableTemplates">,
-  (typeof BADGE_TEMPLATE_CONFIG_KEYS)[number] | "lines"
+  (typeof BADGE_TEMPLATE_CONFIG_KEYS)[number]
 >;
 
 function defaultLineAlignment(
@@ -35,21 +35,21 @@ function lineToConfig(line: TemplateConfigSource["lines"][number]): BadgeLine {
   return { ...line, horizontalAlignment: defaultLineAlignment(line) };
 }
 
-function pickTemplateConfig(template: TemplateConfigSource): Omit<BadgeConfig, "lines"> {
-  const result = {} as Omit<BadgeConfig, "lines">;
+function pickTemplateConfig(template: TemplateConfigSource): BadgeConfig {
+  const result = {} as BadgeConfig;
   for (const key of BADGE_TEMPLATE_CONFIG_KEYS) {
-    (result as Record<BadgeTemplateConfigKey, Omit<BadgeConfig, "lines">[BadgeTemplateConfigKey]>)[
-      key
-    ] = template[key];
+    if (key === "lines") {
+      result.lines = template.lines.map(lineToConfig);
+    } else {
+      (result as Record<BadgeTemplateConfigKey, BadgeConfig[BadgeTemplateConfigKey]>)[key] =
+        template[key];
+    }
   }
   return result;
 }
 
 export function templateToConfig(template: TemplateConfigSource): BadgeConfig {
-  return {
-    ...pickTemplateConfig(template),
-    lines: template.lines.map(lineToConfig),
-  };
+  return pickTemplateConfig(template);
 }
 
 function formatAnswer(value: string | boolean | null): string {

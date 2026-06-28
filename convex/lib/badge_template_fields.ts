@@ -21,6 +21,7 @@ export const BADGE_TEMPLATE_CONFIG_KEYS = [
   "sponsorLogoGapMm",
   "orgLogoTextGapMm",
   "sponsorLogoTextGapMm",
+  "lines",
 ] as const;
 
 export type BadgeTemplateConfigKey = (typeof BADGE_TEMPLATE_CONFIG_KEYS)[number];

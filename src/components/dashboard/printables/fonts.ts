@@ -1,5 +1,5 @@
 import { Font } from "@react-pdf/renderer";
-import { BADGE_FONTS } from "./badge-font-assets";
+import { ALL_BADGE_FONTS } from "@/components/dashboard/printables/badge-font-assets";
 
 let registered = false;
 
@@ -8,7 +8,7 @@ let registered = false;
 export function registerBadgeFonts() {
   if (registered) return;
   registered = true;
-  for (const font of BADGE_FONTS) {
+  for (const font of ALL_BADGE_FONTS) {
     Font.register({
       family: font.family,
       fonts: Object.entries(font.weights).map(([fontWeight, src]) => ({

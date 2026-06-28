@@ -3,14 +3,17 @@ import { Label } from "@/components/ui/label";
 import { Switch } from "@/components/ui/switch";
 import { Stack } from "@/components/layout";
 import { ColorPicker } from "@/components/ui/color-picker";
-import { FieldError, MmField } from "./mm-field";
+import { FieldError, MmField } from "@/components/dashboard/printables/mm-field";
 import {
   DEFAULT_BADGE_CONFIG,
   MAX_CUT_GUIDE_STROKE_WIDTH_MM,
   MIN_CUT_GUIDE_STROKE_WIDTH_MM,
-} from "./types";
-import type { BadgeConfig } from "./types";
-import type { PrintablesFormApi, PrintablesValidationProps } from "./printables-form-props";
+} from "@/components/dashboard/printables/types";
+import type { BadgeConfig } from "@/components/dashboard/printables/types";
+import type {
+  PrintablesFormApi,
+  PrintablesValidationProps,
+} from "@/components/dashboard/printables/printables-form-props";
 
 export function CutGuidesCard({
   config,

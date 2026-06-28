@@ -7,15 +7,18 @@ import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Label } from "@/components/ui/label";
 import { Select, SelectContent, SelectItem, SelectTrigger } from "@/components/ui/select";
 import { Row, Stack } from "@/components/layout";
-import { FieldError, MmField } from "./mm-field";
+import { FieldError, MmField } from "@/components/dashboard/printables/mm-field";
 import {
   MAX_SHEET_BADGE_GAP_MM,
   MAX_SHEET_MARGIN_MM,
   MIN_SHEET_BADGE_GAP_MM,
   MIN_SHEET_MARGIN_MM,
-} from "./types";
-import type { BadgeConfig } from "./types";
-import type { PrintablesFormApi, PrintablesValidationProps } from "./printables-form-props";
+} from "@/components/dashboard/printables/types";
+import type { BadgeConfig } from "@/components/dashboard/printables/types";
+import type {
+  PrintablesFormApi,
+  PrintablesValidationProps,
+} from "@/components/dashboard/printables/printables-form-props";
 
 export function SheetSettingsCard({
   config,

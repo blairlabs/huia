@@ -193,7 +193,14 @@ export const cascadeDelete = internalMutation({
       .query("printableSponsorLogoUploads")
       .withIndex("by_event", (q) => q.eq("eventId", eventId))
       .take(DELETE_BATCH);
-    await Promise.all(sponsorUploads.map((upload) => ctx.db.delete(upload._id)));
+    await Promise.all(
+      sponsorUploads.map(async (upload) => {
+        if (upload.pendingStorageId) {
+          await ctx.storage.delete(upload.pendingStorageId);
+        }
+        await ctx.db.delete(upload._id);
+      }),
+    );
 
     // At most one printable template per event; remove it and its sponsor
     // logo assets alongside the other children.

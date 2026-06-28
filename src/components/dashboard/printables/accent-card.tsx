@@ -6,10 +6,16 @@ import { Stack } from "@/components/layout";
 import { DEFAULT_LINE_TEXT_COLOR } from "@/components/dashboard/printables/badge-layout";
 import { ColorPicker, colorPickerSwatchValue } from "@/components/ui/color-picker";
 import { HEX_COLOR } from "@/lib/color";
-import { FieldError, MmField } from "./mm-field";
-import { MAX_ACCENT_HEIGHT_MM, MIN_ACCENT_HEIGHT_MM } from "./types";
-import type { BadgeConfig } from "./types";
-import type { PrintablesFormApi, PrintablesValidationProps } from "./printables-form-props";
+import { FieldError, MmField } from "@/components/dashboard/printables/mm-field";
+import {
+  MAX_ACCENT_HEIGHT_MM,
+  MIN_ACCENT_HEIGHT_MM,
+} from "@/components/dashboard/printables/types";
+import type { BadgeConfig } from "@/components/dashboard/printables/types";
+import type {
+  PrintablesFormApi,
+  PrintablesValidationProps,
+} from "@/components/dashboard/printables/printables-form-props";
 
 function seedCustomAccentOverride(
   config: BadgeConfig,

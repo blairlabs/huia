@@ -1,3 +1,4 @@
+import { useEffect, useState } from "react";
 import {
   InputGroup,
   InputGroupAddon,
@@ -14,6 +15,7 @@ export function MmInput({
   disabled,
   invalid,
   ariaLabel,
+  ariaDescribedBy,
   onChange,
 }: {
   id?: string;
@@ -24,8 +26,25 @@ export function MmInput({
   disabled?: boolean;
   invalid?: boolean;
   ariaLabel?: string;
+  ariaDescribedBy?: string;
   onChange: (value: number) => void;
 }) {
+  const [draft, setDraft] = useState(String(value));
+
+  useEffect(() => {
+    setDraft(String(value));
+  }, [value]);
+
+  function commitDraft(nextDraft: string) {
+    const parsed = Number(nextDraft);
+    if (Number.isFinite(parsed)) {
+      onChange(parsed);
+      setDraft(String(parsed));
+      return;
+    }
+    setDraft(String(value));
+  }
+
   return (
     <InputGroup>
       <InputGroupInput
@@ -34,11 +53,18 @@ export function MmInput({
         min={min}
         max={max}
         step={step}
-        value={value}
+        value={draft}
         disabled={disabled}
         aria-label={ariaLabel}
         aria-invalid={invalid}
-        onChange={(e) => onChange(Number(e.target.value))}
+        aria-describedby={ariaDescribedBy}
+        onChange={(e) => setDraft(e.target.value)}
+        onBlur={() => commitDraft(draft)}
+        onKeyDown={(e) => {
+          if (e.key === "Enter") {
+            e.currentTarget.blur();
+          }
+        }}
       />
       <InputGroupAddon align="inline-end">
         <InputGroupText>mm</InputGroupText>

@@ -4,9 +4,9 @@ import {
   fitLineFontSize,
   lineFontSizePt,
   resolveBadgeLine,
-} from "./badge-layout";
-import type { BadgeLine, BadgeParticipant } from "./types";
-import { mmToPt } from "./types";
+} from "@/components/dashboard/printables/badge-layout";
+import type { BadgeLine, BadgeParticipant } from "@/components/dashboard/printables/types";
+import { mmToPt } from "@/components/dashboard/printables/types";
 
 export type LineRegionAlign = "flex-start" | "center" | "flex-end";
 

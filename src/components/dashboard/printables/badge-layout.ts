@@ -85,7 +85,7 @@ export function lineFontSizePt(line: BadgeLine): number {
   return mmToPt(line.fontSizeMm);
 }
 
-export function contentTopInset({
+function contentTopInset({
   padding,
   accentHeightPt,
   hasAccent,
@@ -97,7 +97,7 @@ export function contentTopInset({
   return padding + (hasAccent ? accentHeightPt : 0);
 }
 
-export function primaryLogoLayout({
+function primaryLogoLayout({
   widthPt,
   padding,
   hasLogo,
@@ -118,12 +118,12 @@ export function primaryLogoLayout({
   };
 }
 
-export function estimateLineWidth(text: string, fontSize: number): number {
+function estimateLineWidth(text: string, fontSize: number): number {
   if (text.length === 0) return 0;
   return text.length * fontSize * 0.54;
 }
 
-export function estimateLineHeight(fontSize: number): number {
+function estimateLineHeight(fontSize: number): number {
   return fontSize * 1.1;
 }
 
@@ -229,7 +229,7 @@ function emptySponsorLogoLayout({
   };
 }
 
-export function sponsorLogoLayout({
+function sponsorLogoLayout({
   widthPt,
   heightPt,
   padding,

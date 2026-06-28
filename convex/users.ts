@@ -22,20 +22,29 @@ export const ensureCurrent = mutation({
       .query("users")
       .withIndex("by_workos_id", (q) => q.eq("workosUserId", identity.subject))
       .unique();
-    const patch = {
+    const fields = {
       workosUserId: identity.subject,
       email: profile.email ?? identity.email ?? existing?.email ?? "",
       firstName: profile.firstName ?? identity.givenName ?? existing?.firstName,
       lastName: profile.lastName ?? identity.familyName ?? existing?.lastName,
       profilePictureUrl:
         profile.profilePictureUrl ?? identity.pictureUrl ?? existing?.profilePictureUrl,
-      updatedAt: Date.now(),
     };
     if (existing) {
-      await ctx.db.patch(existing._id, patch);
+      // This runs on every authenticated client mount. Skip the write when
+      // nothing changed so concurrent mounts (multiple tabs/refreshes) don't
+      // contend on the same user document and trigger OCC retries.
+      const unchanged =
+        existing.email === fields.email &&
+        existing.firstName === fields.firstName &&
+        existing.lastName === fields.lastName &&
+        existing.profilePictureUrl === fields.profilePictureUrl;
+      if (!unchanged) {
+        await ctx.db.patch(existing._id, { ...fields, updatedAt: Date.now() });
+      }
       return existing._id;
     }
-    return await ctx.db.insert("users", patch);
+    return await ctx.db.insert("users", { ...fields, updatedAt: Date.now() });
   },
 });
 

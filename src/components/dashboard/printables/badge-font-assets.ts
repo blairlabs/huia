@@ -51,7 +51,7 @@ export const BADGE_FONT_FAMILIES = [
 
 export const BADGE_CJK_FONT_FAMILIES = ["Noto Sans SC", "Noto Sans JP", "Noto Sans KR"] as const;
 
-export const BADGE_FONTS: BadgeFontDefinition[] = [
+const BADGE_FONTS: BadgeFontDefinition[] = [
   {
     family: "IBM Plex Sans",
     weights: { 400: ibmRegular, 500: ibmMedium, 600: ibmSemibold, 700: ibmBold },
@@ -88,7 +88,7 @@ export const BADGE_FONTS: BadgeFontDefinition[] = [
   },
 ];
 
-export const BADGE_CJK_FONTS: BadgeFontDefinition[] = [
+const BADGE_CJK_FONTS: BadgeFontDefinition[] = [
   {
     family: "Noto Sans SC",
     weights: { 400: notoScRegular, 500: notoScMedium, 600: notoScSemibold, 700: notoScBold },

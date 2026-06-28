@@ -7,15 +7,17 @@ async function applyFieldAnswerCountDeltas(
   ctx: MutationCtx,
   deltas: Map<Id<"participantFields">, number>,
 ) {
-  for (const [fieldId, delta] of deltas) {
-    if (delta === 0) continue;
-    const field = await ctx.db.get(fieldId);
-    if (!field) continue;
-    await ctx.db.patch(fieldId, {
-      answerCount: Math.max(0, field.answerCount + delta),
-      updatedAt: Date.now(),
-    });
-  }
+  await Promise.all(
+    [...deltas].map(async ([fieldId, delta]) => {
+      if (delta === 0) return;
+      const field = await ctx.db.get(fieldId);
+      if (!field) return;
+      await ctx.db.patch(fieldId, {
+        answerCount: Math.max(0, field.answerCount + delta),
+        updatedAt: Date.now(),
+      });
+    }),
+  );
 }
 
 function answerCountDeltasFromValues(

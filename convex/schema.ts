@@ -7,14 +7,14 @@ export const membershipStatus = v.union(
   v.literal("active"),
   v.literal("inactive"),
 );
-export const eventStatus = v.union(v.literal("draft"), v.literal("published"));
+const eventStatus = v.union(v.literal("draft"), v.literal("published"));
 export const fieldType = v.union(
   v.literal("text"),
   v.literal("textarea"),
   v.literal("select"),
   v.literal("checkbox"),
 );
-export const fieldValues = v.record(
+const fieldValues = v.record(
   v.string(),
   v.object({
     labelSnapshot: v.string(),
@@ -22,31 +22,22 @@ export const fieldValues = v.record(
     value: v.union(v.string(), v.boolean(), v.null()),
   }),
 );
-export const badgeLinePosition = v.union(
-  v.literal("top"),
-  v.literal("middle"),
-  v.literal("bottom"),
-);
-export const badgeHorizontalAlignment = v.union(
+const badgeLinePosition = v.union(v.literal("top"), v.literal("middle"), v.literal("bottom"));
+const badgeHorizontalAlignment = v.union(
   v.literal("left"),
   v.literal("center"),
   v.literal("right"),
 );
-export const badgeLineFontWeight = v.union(
-  v.literal(400),
-  v.literal(500),
-  v.literal(600),
-  v.literal(700),
-);
-export const badgeAccentColorSource = v.union(v.literal("organization"), v.literal("custom"));
-export const sheetOrientation = v.union(v.literal("portrait"), v.literal("landscape"));
-export const badgeDimensions = v.object({
+const badgeLineFontWeight = v.union(v.literal(400), v.literal(500), v.literal(600), v.literal(700));
+const badgeAccentColorSource = v.union(v.literal("organization"), v.literal("custom"));
+const sheetOrientation = v.union(v.literal("portrait"), v.literal("landscape"));
+const badgeDimensions = v.object({
   widthMm: v.number(),
   heightMm: v.number(),
   cornerRadiusMm: v.number(),
   contentPaddingMm: v.number(),
 });
-export const cutGuidesConfig = v.object({
+const cutGuidesConfig = v.object({
   enabled: v.boolean(),
   color: v.string(),
   strokeWidthMm: v.number(),

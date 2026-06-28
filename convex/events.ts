@@ -208,12 +208,12 @@ export const cascadeDelete = internalMutation({
       .query("printableTemplates")
       .withIndex("by_event", (q) => q.eq("eventId", eventId))
       .take(DELETE_BATCH);
-    for (const template of templates) {
-      for (const logo of template.sponsorLogos) {
-        await ctx.storage.delete(logo.storageId);
-      }
-      await ctx.db.delete(template._id);
-    }
+    await Promise.all(
+      templates.map(async (template) => {
+        await Promise.all(template.sponsorLogos.map((logo) => ctx.storage.delete(logo.storageId)));
+        await ctx.db.delete(template._id);
+      }),
+    );
 
     if (
       regs.length === DELETE_BATCH ||

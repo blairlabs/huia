@@ -26,7 +26,7 @@ export function AppSidebar() {
     orgs?.find((org) => org.workosOrgId === organizationId)?.slug ?? orgs?.[0]?.slug;
 
   return (
-    <Sidebar variant="inset">
+    <Sidebar>
       <SidebarHeader>
         <OrgSwitcher currentSlug={orgSlug} />
       </SidebarHeader>

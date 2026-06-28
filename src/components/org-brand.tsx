@@ -12,12 +12,7 @@ export function OrgBrand({
 }) {
   return (
     <Row gap={2} className={cn("font-semibold tracking-tight", className)}>
-      <EntityAvatar
-        seed={org._id}
-        name={org.name}
-        src={org.iconUrl}
-        className="size-6 rounded-md"
-      />
+      <EntityAvatar seed={org._id} name={org.name} src={org.iconUrl} className="size-6" />
       <Text variant="muted" className="text-sm font-semibold tracking-tight text-foreground">
         {org.name}
       </Text>

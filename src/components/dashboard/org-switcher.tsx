@@ -34,7 +34,7 @@ export function OrgSwitcher({ currentSlug }: { currentSlug?: string }) {
                   seed={current?._id ?? ""}
                   name={current?.name}
                   src={current?.iconUrl}
-                  className="size-8 rounded-md"
+                  className="size-8"
                 />
                 <span className="flex-1 truncate text-left text-sm font-medium">
                   {current?.name ?? "Select organisation"}
@@ -55,12 +55,7 @@ export function OrgSwitcher({ currentSlug }: { currentSlug?: string }) {
                   })
                 }
               >
-                <EntityAvatar
-                  seed={org._id}
-                  name={org.name}
-                  src={org.iconUrl}
-                  className="size-5 rounded-sm"
-                />
+                <EntityAvatar seed={org._id} name={org.name} src={org.iconUrl} className="size-5" />
                 {org.name}
               </DropdownMenuItem>
             ))}

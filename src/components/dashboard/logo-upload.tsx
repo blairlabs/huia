@@ -35,7 +35,7 @@ function ImagePreview({
     );
   }
   if (kind === "icon") {
-    return <EntityAvatar seed={seed} name={name} src={src} className="size-16 rounded-lg" />;
+    return <EntityAvatar seed={seed} name={name} src={src} className="size-16" />;
   }
   if (!src) {
     return (
@@ -119,8 +119,8 @@ export function LogoUpload({
         <div
           className={
             kind === "icon"
-              ? "relative size-16 shrink-0 overflow-hidden rounded-lg"
-              : "relative h-16 w-36 shrink-0 overflow-hidden rounded-lg bg-white p-2 ring-1 ring-black/10"
+              ? "relative size-16 shrink-0 overflow-hidden rounded-full"
+              : "relative h-16 w-36 shrink-0 overflow-hidden rounded-lg border border-border p-2"
           }
         >
           <ImagePreview

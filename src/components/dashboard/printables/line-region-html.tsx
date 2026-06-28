@@ -1,10 +1,11 @@
-import type { BadgeLine } from "./types";
+import type { BadgeLine } from "@/components/dashboard/printables/types";
+import { badgeFontStack } from "@/components/dashboard/printables/badge-font-css";
 import {
   computeBadgeLines,
   computeLineRegionGapPt,
   computeLineRegionTextWidth,
   type LineRegionAlign,
-} from "./line-region";
+} from "@/components/dashboard/printables/line-region";
 
 export function LineRegionHtml({
   lines,
@@ -41,7 +42,7 @@ export function LineRegionHtml({
           style={{
             maxWidth: textWidth,
             alignSelf: line.alignSelf,
-            fontFamily: line.fontFamily,
+            fontFamily: badgeFontStack(line.fontFamily),
             fontSize: line.fontSize,
             fontWeight: line.fontWeight,
             color: line.color,

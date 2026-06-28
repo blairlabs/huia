@@ -230,6 +230,7 @@ export default defineSchema({
     orgId: v.id("organizations"),
     eventId: v.id("events"),
     templateId: v.id("printableTemplates"),
+    pendingStorageId: v.optional(v.id("_storage")),
     claimedStorageId: v.optional(v.id("_storage")),
     updatedAt: v.number(),
   })

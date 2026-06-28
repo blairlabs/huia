@@ -1,11 +1,12 @@
 import { Text, View } from "@react-pdf/renderer";
-import type { BadgeLine, BadgeParticipant } from "./types";
+import type { BadgeLine, BadgeParticipant } from "@/components/dashboard/printables/types";
+import { badgeFontFamiliesPdf } from "@/components/dashboard/printables/badge-font-css";
 import {
   computeBadgeLines,
   computeLineRegionGapPt,
   computeLineRegionTextWidth,
   type LineRegionAlign,
-} from "./line-region";
+} from "@/components/dashboard/printables/line-region";
 
 export function LineRegionPdf({
   lines,
@@ -38,7 +39,7 @@ export function LineRegionPdf({
           style={{
             maxWidth: textWidth,
             alignSelf: line.alignSelf,
-            fontFamily: line.fontFamily,
+            fontFamily: badgeFontFamiliesPdf(line.fontFamily),
             fontSize: line.fontSize,
             fontWeight: line.fontWeight,
             color: line.color,

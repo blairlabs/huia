@@ -1,13 +1,16 @@
 import { Label } from "@/components/ui/label";
 import { Stack } from "@/components/layout";
 import { Text } from "@/components/text";
-import { MmInput } from "./mm-input";
-import type { FieldIssueFn, HasIssueFn } from "./printables-form-props";
+import { MmInput } from "@/components/dashboard/printables/mm-input";
+import type {
+  FieldIssueFn,
+  HasIssueFn,
+} from "@/components/dashboard/printables/printables-form-props";
 
-export function FieldError({ message }: { message: string | undefined }) {
+export function FieldError({ id, message }: { id?: string; message: string | undefined }) {
   if (!message) return null;
   return (
-    <Text variant="muted" className="text-xs text-destructive">
+    <Text id={id} role="alert" variant="muted" className="text-xs text-destructive">
       {message}
     </Text>
   );
@@ -43,6 +46,8 @@ export function MmField({
   hasIssue: HasIssueFn;
 }) {
   const inputId = id ?? path;
+  const errorId = `${inputId}-error`;
+  const message = fieldIssue(path);
 
   return (
     <Stack gap={2} className={className}>
@@ -55,9 +60,10 @@ export function MmField({
         value={value}
         invalid={hasIssue(path)}
         ariaLabel={ariaLabel}
+        ariaDescribedBy={message ? errorId : undefined}
         onChange={onChange}
       />
-      {hideError ? null : <FieldError message={fieldIssue(path)} />}
+      {hideError ? null : <FieldError id={errorId} message={message} />}
     </Stack>
   );
 }

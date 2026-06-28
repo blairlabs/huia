@@ -20,6 +20,25 @@ import robotoRegular from "@fontsource/roboto/files/roboto-latin-400-normal.woff
 import robotoMedium from "@fontsource/roboto/files/roboto-latin-500-normal.woff?url";
 import robotoSemibold from "@fontsource/roboto/files/roboto-latin-600-normal.woff?url";
 import robotoBold from "@fontsource/roboto/files/roboto-latin-700-normal.woff?url";
+import notoScRegular from "@fontsource/noto-sans-sc/files/noto-sans-sc-chinese-simplified-400-normal.woff?url";
+import notoScMedium from "@fontsource/noto-sans-sc/files/noto-sans-sc-chinese-simplified-500-normal.woff?url";
+import notoScSemibold from "@fontsource/noto-sans-sc/files/noto-sans-sc-chinese-simplified-600-normal.woff?url";
+import notoScBold from "@fontsource/noto-sans-sc/files/noto-sans-sc-chinese-simplified-700-normal.woff?url";
+import notoJpRegular from "@fontsource/noto-sans-jp/files/noto-sans-jp-japanese-400-normal.woff?url";
+import notoJpMedium from "@fontsource/noto-sans-jp/files/noto-sans-jp-japanese-500-normal.woff?url";
+import notoJpSemibold from "@fontsource/noto-sans-jp/files/noto-sans-jp-japanese-600-normal.woff?url";
+import notoJpBold from "@fontsource/noto-sans-jp/files/noto-sans-jp-japanese-700-normal.woff?url";
+import notoKrRegular from "@fontsource/noto-sans-kr/files/noto-sans-kr-korean-400-normal.woff?url";
+import notoKrMedium from "@fontsource/noto-sans-kr/files/noto-sans-kr-korean-500-normal.woff?url";
+import notoKrSemibold from "@fontsource/noto-sans-kr/files/noto-sans-kr-korean-600-normal.woff?url";
+import notoKrBold from "@fontsource/noto-sans-kr/files/noto-sans-kr-korean-700-normal.woff?url";
+
+export type BadgeFontWeight = 400 | 500 | 600 | 700;
+
+export type BadgeFontDefinition = {
+  family: string;
+  weights: Record<BadgeFontWeight, string>;
+};
 
 export const BADGE_FONT_FAMILIES = [
   "IBM Plex Sans",
@@ -30,10 +49,9 @@ export const BADGE_FONT_FAMILIES = [
   "Montserrat",
 ] as const;
 
-export const BADGE_FONTS: {
-  family: string;
-  weights: Record<400 | 500 | 600 | 700, string>;
-}[] = [
+export const BADGE_CJK_FONT_FAMILIES = ["Noto Sans SC", "Noto Sans JP", "Noto Sans KR"] as const;
+
+export const BADGE_FONTS: BadgeFontDefinition[] = [
   {
     family: "IBM Plex Sans",
     weights: { 400: ibmRegular, 500: ibmMedium, 600: ibmSemibold, 700: ibmBold },
@@ -69,3 +87,20 @@ export const BADGE_FONTS: {
     },
   },
 ];
+
+export const BADGE_CJK_FONTS: BadgeFontDefinition[] = [
+  {
+    family: "Noto Sans SC",
+    weights: { 400: notoScRegular, 500: notoScMedium, 600: notoScSemibold, 700: notoScBold },
+  },
+  {
+    family: "Noto Sans JP",
+    weights: { 400: notoJpRegular, 500: notoJpMedium, 600: notoJpSemibold, 700: notoJpBold },
+  },
+  {
+    family: "Noto Sans KR",
+    weights: { 400: notoKrRegular, 500: notoKrMedium, 600: notoKrSemibold, 700: notoKrBold },
+  },
+];
+
+export const ALL_BADGE_FONTS = [...BADGE_FONTS, ...BADGE_CJK_FONTS];

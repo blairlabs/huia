@@ -1,7 +1,11 @@
 import type { ReactNode } from "react";
 import type { Updater } from "@tanstack/react-form";
 import type { Id } from "@/convex/_generated/dataModel";
-import type { BadgeConfig, BadgeDimensions, CutGuidesConfig } from "./types";
+import type {
+  BadgeConfig,
+  BadgeDimensions,
+  CutGuidesConfig,
+} from "@/components/dashboard/printables/types";
 
 export type FieldIssueFn = (path: string) => string | undefined;
 export type HasIssueFn = (path: string) => boolean;

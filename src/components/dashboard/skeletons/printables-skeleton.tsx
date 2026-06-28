@@ -83,10 +83,10 @@ export function PrintablesSkeleton() {
           </Card>
 
           <ControlCardSkeleton titleWidth="w-32" count={4} keyPrefix="org-logo" toggle />
-          <ControlCardSkeleton titleWidth="w-28" count={3} keyPrefix="sponsor-logo" toggle>
+          <ControlCardSkeleton titleWidth="w-28" count={4} keyPrefix="sponsor-logo" toggle>
             <Skeleton className="h-24 w-full rounded-lg" />
           </ControlCardSkeleton>
-          <ControlCardSkeleton titleWidth="w-28" count={2} keyPrefix="accent" toggle />
+          <ControlCardSkeleton titleWidth="w-28" count={3} keyPrefix="accent" toggle />
           <ControlCardSkeleton titleWidth="w-24" count={2} keyPrefix="cut-guide" toggle />
         </Stack>
 
@@ -103,7 +103,10 @@ export function PrintablesSkeleton() {
           <Card>
             <CardHeader>
               <CardTitleSkeleton className="w-24" />
-              <LineSkeleton className="text-sm text-muted-foreground w-40" />
+              <LineSkeleton
+                data-slot="card-description"
+                className="text-sm text-muted-foreground w-40"
+              />
             </CardHeader>
             <CardContent>
               <LineSkeleton className="text-sm w-48" />

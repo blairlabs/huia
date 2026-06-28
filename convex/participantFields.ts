@@ -134,24 +134,12 @@ export const update = mutation({
     }
     const patch: {
       label?: string;
-      key?: string;
       type?: Doc<"participantFields">["type"];
       required?: boolean;
       options?: string[];
       order?: number;
       updatedAt: number;
     } = { ...rest, updatedAt: Date.now() };
-    if (rest.label !== undefined && rest.label !== field.label) {
-      const existing = await ctx.db
-        .query("participantFields")
-        .withIndex("by_event", (q) => q.eq("eventId", field.eventId))
-        .collect();
-      patch.key = uniqueFieldKey(
-        rest.label,
-        existing.filter((other) => other._id !== fieldId),
-        field.key,
-      );
-    }
     await ctx.db.patch(fieldId, patch);
   },
 });

@@ -15,17 +15,17 @@ import { Card, CardAction, CardContent, CardHeader, CardTitle } from "@/componen
 import { Empty, EmptyDescription, EmptyHeader, EmptyTitle } from "@/components/ui/empty";
 import { Stack } from "@/components/layout";
 import { reorderByDragEvent } from "@/lib/dnd-reorder";
-import { SortableBadgeLine } from "./badge-line-card";
-import { DEFAULT_LINE_TEXT_COLOR } from "./badge-layout";
-import { BADGE_FONT_FAMILIES } from "./badge-font-assets";
-import { FieldError, MmField } from "./mm-field";
-import { MAX_LINE_GAP_MM, MIN_LINE_GAP_MM } from "./types";
-import type { BadgeConfig, BadgeLine } from "./types";
+import { SortableBadgeLine } from "@/components/dashboard/printables/badge-line-card";
+import { DEFAULT_LINE_TEXT_COLOR } from "@/components/dashboard/printables/badge-layout";
+import { BADGE_FONT_FAMILIES } from "@/components/dashboard/printables/badge-font-assets";
+import { FieldError, MmField } from "@/components/dashboard/printables/mm-field";
+import { MAX_LINE_GAP_MM, MIN_LINE_GAP_MM } from "@/components/dashboard/printables/types";
+import type { BadgeConfig, BadgeLine } from "@/components/dashboard/printables/types";
 import type {
   ParticipantField,
   PrintablesFormApi,
   PrintablesValidationProps,
-} from "./printables-form-props";
+} from "@/components/dashboard/printables/printables-form-props";
 
 function lineId() {
   return crypto.randomUUID();

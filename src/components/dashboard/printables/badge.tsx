@@ -142,7 +142,8 @@ export function Badge({
             <LineRegionPdf
               lines={middleLines}
               participant={participant}
-              widthPt={widthPt}
+              widthPt={widthPt - padding * 2}
+              maxWidthPt={widthPt - padding * 2}
               lineGapMm={config.lineGapMm}
             />
           </View>

@@ -5,6 +5,7 @@ import {
   DEFAULT_LINE_TEXT_COLOR,
   legacyLineSizeToMm,
 } from "@/components/dashboard/printables/badge-layout";
+import { DEFAULT_BADGE_CONFIG } from "@/components/dashboard/printables/types";
 import type {
   BadgeConfig,
   BadgeLine,
@@ -29,6 +30,11 @@ type TemplateConfigSource = Pick<
   | "accentMode"
   | "accentColorOverride"
   | "fontFamily"
+  | "contentPaddingMm"
+  | "accentHeightMm"
+  | "lineGapMm"
+  | "sponsorLogoGapMm"
+  | "obstacleGapMm"
 > & {
   lines: Array<
     {
@@ -74,6 +80,11 @@ export function templateToConfig(template: TemplateConfigSource): BadgeConfig {
     accentMode: template.accentMode,
     accentColorOverride: template.accentColorOverride,
     fontFamily: template.fontFamily,
+    contentPaddingMm: template.contentPaddingMm ?? DEFAULT_BADGE_CONFIG.contentPaddingMm,
+    accentHeightMm: template.accentHeightMm ?? DEFAULT_BADGE_CONFIG.accentHeightMm,
+    lineGapMm: template.lineGapMm ?? DEFAULT_BADGE_CONFIG.lineGapMm,
+    sponsorLogoGapMm: template.sponsorLogoGapMm ?? DEFAULT_BADGE_CONFIG.sponsorLogoGapMm,
+    obstacleGapMm: template.obstacleGapMm ?? DEFAULT_BADGE_CONFIG.obstacleGapMm,
     lines: template.lines.map(lineToConfig),
   };
 }

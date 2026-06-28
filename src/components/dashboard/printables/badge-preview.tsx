@@ -1,6 +1,5 @@
 import { useEffect, useId, useState } from "react";
 import {
-  accentHeight,
   contentTopInset,
   DEFAULT_LINE_TEXT_COLOR,
   edgeLinePlacement,
@@ -67,12 +66,14 @@ function LineRegion({
   fontFamily,
   widthPt,
   maxWidthPt,
+  lineGapMm,
   align = "center",
 }: {
   lines: BadgeLine[];
   fontFamily: string;
   widthPt: number;
   maxWidthPt?: number;
+  lineGapMm: number;
   align?: "flex-start" | "center" | "flex-end";
 }) {
   if (lines.length === 0) return <div />;
@@ -85,7 +86,7 @@ function LineRegion({
       style={{
         display: "flex",
         flexDirection: "column",
-        gap: 2,
+        gap: mmToPt(lineGapMm),
         alignItems: align,
       }}
     >
@@ -126,9 +127,10 @@ function HtmlBadgePreview({
   widthPt: number;
   heightPt: number;
 }) {
-  const padding = Math.max(10, heightPt * 0.08);
+  const padding = mmToPt(config.contentPaddingMm);
+  const accentHeightPt = mmToPt(config.accentHeightMm);
   const hasAccent = Boolean(branding.accentColor);
-  const topInset = contentTopInset({ heightPt, padding, hasAccent });
+  const topInset = contentTopInset({ padding, accentHeightPt, hasAccent });
   const hasPrimaryLogo = config.showLogo && Boolean(branding.logoUrl);
   const logo = primaryLogoLayout({
     widthPt,
@@ -141,8 +143,18 @@ function HtmlBadgePreview({
   const bottomLines = linesForPosition(config.lines, "bottom");
   const topValues = topLines.map((line) => resolveBadgeLine(line.template, undefined));
   const bottomValues = bottomLines.map((line) => resolveBadgeLine(line.template, undefined));
-  const topStack = measureLineStack({ lines: topLines, values: topValues, widthPt });
-  const bottomStack = measureLineStack({ lines: bottomLines, values: bottomValues, widthPt });
+  const topStack = measureLineStack({
+    lines: topLines,
+    values: topValues,
+    widthPt,
+    lineGapMm: config.lineGapMm,
+  });
+  const bottomStack = measureLineStack({
+    lines: bottomLines,
+    values: bottomValues,
+    widthPt,
+    lineGapMm: config.lineGapMm,
+  });
   const logoObstacle = hasPrimaryLogo
     ? { x: padding, y: topInset, width: logo.width, height: logo.height }
     : null;
@@ -152,6 +164,7 @@ function HtmlBadgePreview({
     padding,
     count: branding.sponsorLogoUrls.length,
     logoHeightPt: mmToPt(clampLogoSizeMm(config.sponsorLogoHeightMm, SPONSOR_LOGO_SIZE_MAX_MM)),
+    sponsorLogoGapMm: config.sponsorLogoGapMm,
   });
   const topPlacement = edgeLinePlacement({
     edge: "top",
@@ -162,6 +175,7 @@ function HtmlBadgePreview({
     obstacle: logoObstacle,
     lineStackWidth: topStack.width,
     lineStackHeight: topStack.height,
+    obstacleGapMm: config.obstacleGapMm,
   });
   const bottomPlacement = edgeLinePlacement({
     edge: "bottom",
@@ -172,6 +186,7 @@ function HtmlBadgePreview({
     obstacle: sponsors.rect,
     lineStackWidth: bottomStack.width,
     lineStackHeight: bottomStack.height,
+    obstacleGapMm: config.obstacleGapMm,
   });
 
   const badgeStyle: CSSProperties = {
@@ -194,7 +209,7 @@ function HtmlBadgePreview({
             top: 0,
             right: 0,
             left: 0,
-            height: accentHeight(heightPt),
+            height: accentHeightPt,
             backgroundColor: branding.accentColor,
           }}
         />
@@ -231,6 +246,7 @@ function HtmlBadgePreview({
             fontFamily={config.fontFamily}
             widthPt={widthPt}
             maxWidthPt={topPlacement.width}
+            lineGapMm={config.lineGapMm}
             align={topPlacement.align}
           />
         </div>
@@ -248,7 +264,12 @@ function HtmlBadgePreview({
           justifyContent: "center",
         }}
       >
-        <LineRegion lines={middleLines} fontFamily={config.fontFamily} widthPt={widthPt} />
+        <LineRegion
+          lines={middleLines}
+          fontFamily={config.fontFamily}
+          widthPt={widthPt}
+          lineGapMm={config.lineGapMm}
+        />
       </div>
 
       {bottomLines.length > 0 ? (
@@ -265,6 +286,7 @@ function HtmlBadgePreview({
             fontFamily={config.fontFamily}
             widthPt={widthPt}
             maxWidthPt={bottomPlacement.width}
+            lineGapMm={config.lineGapMm}
             align={bottomPlacement.align}
           />
         </div>

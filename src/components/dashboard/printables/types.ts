@@ -26,6 +26,11 @@ export type BadgeConfig = {
   accentMode: BadgeAccentMode;
   accentColorOverride?: string;
   fontFamily: string;
+  contentPaddingMm: number;
+  accentHeightMm: number;
+  lineGapMm: number;
+  sponsorLogoGapMm: number;
+  obstacleGapMm: number;
   lines: BadgeLine[];
 };
 
@@ -59,6 +64,11 @@ export const DEFAULT_BADGE_CONFIG: BadgeConfig = {
   showLogo: true,
   accentMode: "organization",
   fontFamily: "IBM Plex Sans",
+  contentPaddingMm: 3.5,
+  accentHeightMm: 2,
+  lineGapMm: 0.7,
+  sponsorLogoGapMm: 2,
+  obstacleGapMm: 2.8,
   lines: [
     {
       id: "name",
@@ -80,6 +90,16 @@ export {
   LOGO_SIZE_MIN_MM,
   ORG_LOGO_SIZE_MAX_MM,
   SPONSOR_LOGO_SIZE_MAX_MM,
+  MIN_CONTENT_PADDING_MM,
+  MAX_CONTENT_PADDING_MM,
+  MIN_ACCENT_HEIGHT_MM,
+  MAX_ACCENT_HEIGHT_MM,
+  MIN_LINE_GAP_MM,
+  MAX_LINE_GAP_MM,
+  MIN_SPONSOR_LOGO_GAP_MM,
+  MAX_SPONSOR_LOGO_GAP_MM,
+  MIN_OBSTACLE_GAP_MM,
+  MAX_OBSTACLE_GAP_MM,
   maxBadgeWidthMm,
   maxBadgeHeightMm,
   isBadgeSizeValid,

@@ -179,6 +179,11 @@ export default defineSchema({
     accentMode: badgeAccentMode,
     accentColorOverride: v.optional(v.string()),
     fontFamily: v.string(),
+    contentPaddingMm: v.number(),
+    accentHeightMm: v.number(),
+    lineGapMm: v.number(),
+    sponsorLogoGapMm: v.number(),
+    obstacleGapMm: v.number(),
     lines: v.array(
       v.object({
         id: v.string(),

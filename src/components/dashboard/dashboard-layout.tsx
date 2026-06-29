@@ -3,6 +3,7 @@ import { Separator } from "@/components/ui/separator";
 import { SidebarInset, SidebarProvider, SidebarTrigger } from "@/components/ui/sidebar";
 import { Container } from "@/components/layout";
 import { AppSidebar } from "./app-sidebar";
+import { BrowserWarningBanner } from "./browser-warning-banner";
 import { DashboardBreadcrumbs } from "./dashboard-breadcrumbs";
 
 export function DashboardLayout({ children }: { children: ReactNode }) {
@@ -10,6 +11,7 @@ export function DashboardLayout({ children }: { children: ReactNode }) {
     <SidebarProvider>
       <AppSidebar />
       <SidebarInset>
+        <BrowserWarningBanner />
         <header className="flex h-14 shrink-0 items-center gap-2 border-b px-4">
           <SidebarTrigger className="-ml-1" />
           <Separator

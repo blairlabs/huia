@@ -130,12 +130,14 @@ export function TicketSkeleton() {
         <LineSkeleton className="text-sm text-muted-foreground w-24" />
         <LineSkeleton className="text-2xl font-semibold tracking-tight w-48" />
         <LineSkeleton className="text-sm text-muted-foreground w-40" />
+        <LineSkeleton className="text-sm text-muted-foreground w-36" />
       </Stack>
-      <Skeleton className="aspect-square w-48 max-w-full rounded-lg" />
+      <Skeleton className="size-[220px] max-w-full rounded-lg" />
       <Stack gap={0} className="items-center">
         <LineSkeleton className="text-sm font-medium w-32" />
         <LineSkeleton className="text-sm text-muted-foreground w-44" />
       </Stack>
+      <LineSkeleton className="text-sm text-muted-foreground w-56" />
     </CenteredCardSkeleton>
   );
 }

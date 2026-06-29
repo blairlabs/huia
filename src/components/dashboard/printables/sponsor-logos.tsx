@@ -97,12 +97,16 @@ export function SponsorLogos({
       const current = localStore.getQuery(api.printables.getTemplate, { eventId: id });
       if (!current) return;
       const byId = new Map(current.sponsorLogos.map((logo) => [logo.storageId, logo]));
-      const sponsorLogos = storageIds
-        .map((storageId, order) => {
-          const logo = byId.get(storageId);
-          return logo ? { ...logo, order } : null;
-        })
-        .filter((logo): logo is NonNullable<typeof logo> => logo !== null);
+      const reordered = storageIds.map((storageId, order) => {
+        const logo = byId.get(storageId);
+        return logo ? { ...logo, order } : null;
+      });
+      // Stale cache: a storageId is missing from the authoritative set. Bail
+      // rather than write gapped order values; the server result will reconcile.
+      if (reordered.some((logo) => logo === null)) return;
+      const sponsorLogos = reordered.filter(
+        (logo): logo is NonNullable<typeof logo> => logo !== null,
+      );
       localStore.setQuery(
         api.printables.getTemplate,
         { eventId: id },

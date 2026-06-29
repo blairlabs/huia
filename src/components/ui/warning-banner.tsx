@@ -1,0 +1,40 @@
+import type { ReactNode } from "react";
+import { Alert02Icon, Cancel01Icon } from "@hugeicons/core-free-icons";
+import { HugeiconsIcon } from "@hugeicons/react";
+
+import { cn } from "@/lib/utils";
+import { Button } from "@/components/ui/button";
+
+export function WarningBanner({
+  children,
+  onDismiss,
+  className,
+}: {
+  children: ReactNode;
+  onDismiss?: () => void;
+  className?: string;
+}) {
+  return (
+    <div
+      role="alert"
+      className={cn(
+        "flex items-center gap-3 border-b border-amber-500/30 bg-amber-500/10 px-4 py-2 text-sm text-amber-900 dark:text-amber-200",
+        className,
+      )}
+    >
+      <HugeiconsIcon icon={Alert02Icon} strokeWidth={2} className="size-5 shrink-0" />
+      <p className="flex-1">{children}</p>
+      {onDismiss && (
+        <Button
+          variant="ghost"
+          size="icon-sm"
+          onClick={onDismiss}
+          className="shrink-0 hover:bg-amber-500/20"
+        >
+          <HugeiconsIcon icon={Cancel01Icon} strokeWidth={2} />
+          <span className="sr-only">Dismiss</span>
+        </Button>
+      )}
+    </div>
+  );
+}

@@ -2,8 +2,6 @@ import { useEffect, useState } from "react";
 
 import { WarningBanner } from "@/components/ui/warning-banner";
 
-const STORAGE_KEY = "browser-warning-dismissed";
-
 function isUnsupportedBrowser() {
   // Supported: Chromium-based browsers (Chrome, Edge, Opera, Brave, etc.).
   const ua = navigator.userAgent;
@@ -11,22 +9,16 @@ function isUnsupportedBrowser() {
 }
 
 export function BrowserWarningBanner() {
-  const [show, setShow] = useState(false);
+  const [unsupported, setUnsupported] = useState(false);
 
   useEffect(() => {
-    if (localStorage.getItem(STORAGE_KEY) === "true") return;
-    setShow(isUnsupportedBrowser());
+    setUnsupported(isUnsupportedBrowser());
   }, []);
 
-  if (!show) return null;
-
-  const dismiss = () => {
-    localStorage.setItem(STORAGE_KEY, "true");
-    setShow(false);
-  };
+  if (!unsupported) return null;
 
   return (
-    <WarningBanner onDismiss={dismiss}>
+    <WarningBanner storageKey="browser-warning-dismissed">
       This browser isn&rsquo;t supported. Use Chrome for the best experience, or continue at your
       own risk.
     </WarningBanner>

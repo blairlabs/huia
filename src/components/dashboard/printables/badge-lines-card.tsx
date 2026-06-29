@@ -21,7 +21,7 @@ import { reorderByDragEvent } from "@/lib/dnd-reorder";
 import { SortableBadgeLine } from "@/components/dashboard/printables/badge-line-card";
 import { DEFAULT_LINE_TEXT_COLOR } from "@/components/dashboard/printables/badge-layout";
 import { BADGE_FONT_FAMILIES } from "@/components/dashboard/printables/badge-font-assets";
-import { FieldError, MmField } from "@/components/dashboard/printables/mm-field";
+import { FieldError, UnitField } from "@/components/dashboard/printables/unit-field";
 import { MAX_LINE_GAP_MM, MIN_LINE_GAP_MM } from "@/components/dashboard/printables/types";
 import type { BadgeConfig, BadgeLine } from "@/components/dashboard/printables/types";
 import type {
@@ -41,7 +41,7 @@ function newLine(order: number, lastFontFamily?: string): BadgeLine {
     position: "middle",
     horizontalAlignment: "center",
     fontFamily: lastFontFamily ?? "IBM Plex Sans",
-    fontSizeMm: 4,
+    fontSizePt: 14,
     fontWeight: 400,
     textColor: DEFAULT_LINE_TEXT_COLOR,
     order,
@@ -109,10 +109,11 @@ export function BadgeLinesCard({
       </CardHeader>
       <CardContent>
         <Stack gap={4}>
-          <MmField
+          <UnitField
             label="Line gap"
             path="lineGapMm"
             id="line-gap"
+            unit="mm"
             min={MIN_LINE_GAP_MM}
             max={MAX_LINE_GAP_MM}
             step={0.1}

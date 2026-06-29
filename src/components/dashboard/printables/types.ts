@@ -31,7 +31,7 @@ export type BadgeLine = {
   position: BadgeLinePosition;
   horizontalAlignment: BadgeHorizontalAlignment;
   fontFamily: string;
-  fontSizeMm: number;
+  fontSizePt: number;
   fontWeight: BadgeLineFontWeight;
   textColor: string;
   order: number;
@@ -83,7 +83,7 @@ export const PAPER_SIZES: Record<PaperSize, { widthPt: number; heightPt: number 
 };
 
 export const DEFAULT_BADGE_CONFIG: BadgeConfig = {
-  paperSize: "a4",
+  paperSize: "a3",
   sheetOrientation: "landscape",
   sheetMarginMm: DEFAULT_SHEET_MARGIN_MM,
   sheetBadgeGapXMm: 4,
@@ -95,7 +95,7 @@ export const DEFAULT_BADGE_CONFIG: BadgeConfig = {
     contentPaddingMm: 8,
   },
   orgLogoHeightMm: 12,
-  orgLogoAlignment: "left",
+  orgLogoAlignment: "center",
   sponsorLogoHeightMm: 12,
   sponsorLogoAlignment: "left",
   showSponsorLogos: false,
@@ -107,33 +107,22 @@ export const DEFAULT_BADGE_CONFIG: BadgeConfig = {
   showLogo: true,
   accentEnabled: true,
   accentColorSource: "organization",
-  accentHeightMm: 7.5,
+  accentHeightMm: 8,
   lineGapMm: 1.5,
   sponsorLogoGapMm: 4,
   orgLogoTextGapMm: 4,
   sponsorLogoTextGapMm: 4,
   lines: [
     {
-      id: "event",
-      template: "Event",
-      position: "top",
-      horizontalAlignment: "left",
-      fontFamily: "IBM Plex Sans",
-      fontSizeMm: 4,
-      fontWeight: 400,
-      textColor: "#000000",
-      order: 0,
-    },
-    {
       id: "name",
       template: "{{ name }}",
       position: "middle",
       horizontalAlignment: "center",
       fontFamily: "IBM Plex Sans",
-      fontSizeMm: 12,
+      fontSizePt: 28,
       fontWeight: 600,
       textColor: "#000000",
-      order: 1,
+      order: 0,
     },
     {
       id: "email",
@@ -141,21 +130,21 @@ export const DEFAULT_BADGE_CONFIG: BadgeConfig = {
       position: "middle",
       horizontalAlignment: "center",
       fontFamily: "IBM Plex Sans",
-      fontSizeMm: 8,
+      fontSizePt: 24,
       fontWeight: 400,
       textColor: "#333333",
-      order: 2,
+      order: 1,
     },
     {
       id: "year",
-      template: "Year",
+      template: "Event 2026",
       position: "bottom",
-      horizontalAlignment: "right",
+      horizontalAlignment: "center",
       fontFamily: "IBM Plex Sans",
-      fontSizeMm: 4,
+      fontSizePt: 14,
       fontWeight: 400,
       textColor: "#000000",
-      order: 3,
+      order: 2,
     },
   ],
 };

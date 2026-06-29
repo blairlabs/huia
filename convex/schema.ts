@@ -201,7 +201,7 @@ export default defineSchema({
         position: badgeLinePosition,
         horizontalAlignment: v.optional(badgeHorizontalAlignment),
         fontFamily: v.string(),
-        fontSizeMm: v.number(),
+        fontSizePt: v.number(),
         fontWeight: badgeLineFontWeight,
         textColor: v.string(),
         order: v.number(),

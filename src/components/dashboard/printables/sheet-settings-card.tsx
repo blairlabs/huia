@@ -7,7 +7,7 @@ import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Label } from "@/components/ui/label";
 import { Select, SelectContent, SelectItem, SelectTrigger } from "@/components/ui/select";
 import { Row, Stack } from "@/components/layout";
-import { FieldError, MmField } from "@/components/dashboard/printables/mm-field";
+import { FieldError, UnitField } from "@/components/dashboard/printables/unit-field";
 import {
   MAX_SHEET_BADGE_GAP_MM,
   MAX_SHEET_MARGIN_MM,
@@ -88,10 +88,11 @@ export function SheetSettingsCard({
             </Select>
           </Stack>
 
-          <MmField
+          <UnitField
             label="Margin"
             path="sheetMarginMm"
             id="sheet-margin"
+            unit="mm"
             min={MIN_SHEET_MARGIN_MM}
             max={MAX_SHEET_MARGIN_MM}
             step={0.5}
@@ -103,11 +104,12 @@ export function SheetSettingsCard({
           />
 
           <Row gap={4}>
-            <MmField
+            <UnitField
               label="Horizontal gap"
               path="sheetBadgeGapXMm"
               id="sheet-badge-gap-x"
               className="flex-1"
+              unit="mm"
               min={MIN_SHEET_BADGE_GAP_MM}
               max={MAX_SHEET_BADGE_GAP_MM}
               step={0.5}
@@ -117,11 +119,12 @@ export function SheetSettingsCard({
               fieldIssue={fieldIssue}
               hasIssue={hasIssue}
             />
-            <MmField
+            <UnitField
               label="Vertical gap"
               path="sheetBadgeGapYMm"
               id="sheet-badge-gap-y"
               className="flex-1"
+              unit="mm"
               min={MIN_SHEET_BADGE_GAP_MM}
               max={MAX_SHEET_BADGE_GAP_MM}
               step={0.5}

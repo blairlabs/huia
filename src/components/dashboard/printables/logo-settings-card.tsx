@@ -12,7 +12,7 @@ import {
   HORIZONTAL_ALIGNMENTS,
   selectedHorizontalAlignment,
 } from "@/components/dashboard/printables/constants";
-import { FieldError, MmField } from "@/components/dashboard/printables/mm-field";
+import { FieldError, UnitField } from "@/components/dashboard/printables/unit-field";
 import {
   LOGO_SIZE_MIN_MM,
   MAX_LOGO_TEXT_GAP_MM,
@@ -113,10 +113,11 @@ export function OrgLogoSettingsCard({
               value={config.orgLogoAlignment}
               onValueChange={(value) => form.setFieldValue("orgLogoAlignment", value)}
             />
-            <MmField
+            <UnitField
               label="Height"
               path="orgLogoHeightMm"
               id="org-logo-height"
+              unit="mm"
               min={LOGO_SIZE_MIN_MM}
               max={ORG_LOGO_SIZE_MAX_MM}
               value={config.orgLogoHeightMm}
@@ -125,10 +126,11 @@ export function OrgLogoSettingsCard({
               fieldIssue={fieldIssue}
               hasIssue={hasIssue}
             />
-            <MmField
+            <UnitField
               label="Text gap"
               path="orgLogoTextGapMm"
               id="org-logo-text-gap"
+              unit="mm"
               min={MIN_LOGO_TEXT_GAP_MM}
               max={MAX_LOGO_TEXT_GAP_MM}
               step={0.1}
@@ -185,11 +187,12 @@ export function SponsorLogosSettingsCard({
           <Stack gap={4}>
             <Stack gap={4}>
               <Row gap={4}>
-                <MmField
+                <UnitField
                   label="Height"
                   path="sponsorLogoHeightMm"
                   id="sponsor-logo-height"
                   className="flex-1"
+                  unit="mm"
                   min={LOGO_SIZE_MIN_MM}
                   max={SPONSOR_LOGO_SIZE_MAX_MM}
                   value={config.sponsorLogoHeightMm}
@@ -198,11 +201,12 @@ export function SponsorLogosSettingsCard({
                   fieldIssue={fieldIssue}
                   hasIssue={hasIssue}
                 />
-                <MmField
+                <UnitField
                   label="Gap"
                   path="sponsorLogoGapMm"
                   id="sponsor-gap"
                   className="flex-1"
+                  unit="mm"
                   min={MIN_SPONSOR_LOGO_GAP_MM}
                   max={MAX_SPONSOR_LOGO_GAP_MM}
                   step={0.1}
@@ -218,10 +222,11 @@ export function SponsorLogosSettingsCard({
                 value={config.sponsorLogoAlignment}
                 onValueChange={(value) => form.setFieldValue("sponsorLogoAlignment", value)}
               />
-              <MmField
+              <UnitField
                 label="Text gap"
                 path="sponsorLogoTextGapMm"
                 id="sponsor-logo-text-gap"
+                unit="mm"
                 min={MIN_LOGO_TEXT_GAP_MM}
                 max={MAX_LOGO_TEXT_GAP_MM}
                 step={0.1}

@@ -6,12 +6,15 @@ import {
   InputGroupText,
 } from "@/components/ui/input-group";
 
-export function MmInput({
+export type UnitInputUnit = "mm" | "pt";
+
+export function UnitInput({
   id,
   value,
   min,
   max,
   step = 1,
+  unit,
   disabled,
   invalid,
   ariaLabel,
@@ -23,6 +26,7 @@ export function MmInput({
   min: number;
   max: number;
   step?: number;
+  unit: UnitInputUnit;
   disabled?: boolean;
   invalid?: boolean;
   ariaLabel?: string;
@@ -85,7 +89,7 @@ export function MmInput({
         }}
       />
       <InputGroupAddon align="inline-end">
-        <InputGroupText>mm</InputGroupText>
+        <InputGroupText>{unit}</InputGroupText>
       </InputGroupAddon>
     </InputGroup>
   );

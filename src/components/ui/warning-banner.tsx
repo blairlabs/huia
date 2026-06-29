@@ -27,11 +27,15 @@ export function WarningBanner({
   });
 
   useEffect(() => {
-    if (!storageKey) return;
+    if (!storageKey) {
+      setDismissed(false);
+      return;
+    }
     try {
-      if (localStorage.getItem(storageKey) === "true") setDismissed(true);
+      setDismissed(localStorage.getItem(storageKey) === "true");
     } catch {
       // localStorage may throw SecurityError when storage is blocked.
+      setDismissed(false);
     }
   }, [storageKey]);
 

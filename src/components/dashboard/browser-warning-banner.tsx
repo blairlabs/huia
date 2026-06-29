@@ -1,16 +1,13 @@
 import { useEffect, useState } from "react";
-import { Alert02Icon, Cancel01Icon } from "@hugeicons/core-free-icons";
-import { HugeiconsIcon } from "@hugeicons/react";
 
-import { Button } from "@/components/ui/button";
+import { WarningBanner } from "@/components/ui/warning-banner";
 
 const STORAGE_KEY = "browser-warning-dismissed";
 
 function isUnsupportedBrowser() {
+  // Supported: Chromium-based browsers (Chrome, Edge, Opera, Brave, etc.).
   const ua = navigator.userAgent;
-  const isFirefox = /Firefox/.test(ua);
-  const isSafari = /Safari/.test(ua) && !/Chrome|Chromium|CriOS|Edg|OPR/.test(ua);
-  return isFirefox || isSafari;
+  return !/Chrome|Chromium|CriOS|Edg|OPR/.test(ua);
 }
 
 export function BrowserWarningBanner() {
@@ -29,21 +26,9 @@ export function BrowserWarningBanner() {
   };
 
   return (
-    <div className="flex items-center gap-3 border-b border-amber-500/30 bg-amber-500/10 px-4 py-2 text-sm text-amber-900 dark:text-amber-200">
-      <HugeiconsIcon icon={Alert02Icon} strokeWidth={2} className="size-5 shrink-0" />
-      <p className="flex-1">
-        This browser isn&rsquo;t supported. Use Chrome for the best experience, or continue at your
-        own risk.
-      </p>
-      <Button
-        variant="ghost"
-        size="icon-sm"
-        onClick={dismiss}
-        className="shrink-0 hover:bg-amber-500/20"
-      >
-        <HugeiconsIcon icon={Cancel01Icon} strokeWidth={2} />
-        <span className="sr-only">Dismiss</span>
-      </Button>
-    </div>
+    <WarningBanner onDismiss={dismiss}>
+      This browser isn&rsquo;t supported. Use Chrome for the best experience, or continue at your
+      own risk.
+    </WarningBanner>
   );
 }

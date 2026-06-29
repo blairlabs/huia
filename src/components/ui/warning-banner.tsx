@@ -4,6 +4,7 @@ import { HugeiconsIcon } from "@hugeicons/react";
 
 import { cn } from "@/lib/utils";
 import { Button } from "@/components/ui/button";
+import { Row } from "@/components/layout";
 
 export function WarningBanner({
   children,
@@ -15,10 +16,11 @@ export function WarningBanner({
   className?: string;
 }) {
   return (
-    <div
+    <Row
+      gap={3}
       role="alert"
       className={cn(
-        "flex items-center gap-3 border-b border-amber-500/30 bg-amber-500/10 px-4 py-2 text-sm text-amber-900 dark:text-amber-200",
+        "border-b border-amber-500/30 bg-amber-500/10 px-4 py-2 text-sm text-amber-900 dark:text-amber-200",
         className,
       )}
     >
@@ -35,6 +37,6 @@ export function WarningBanner({
           <span className="sr-only">Dismiss</span>
         </Button>
       )}
-    </div>
+    </Row>
   );
 }

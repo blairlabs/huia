@@ -92,7 +92,24 @@ export function SponsorLogos({
   const addSponsorLogo = useMutation(api.printables.addSponsorLogo);
   const cleanupSponsorLogoUpload = useMutation(api.printables.cleanupSponsorLogoUpload);
   const removeSponsorLogo = useMutation(api.printables.removeSponsorLogo);
-  const reorderSponsorLogos = useMutation(api.printables.reorderSponsorLogos);
+  const reorderSponsorLogos = useMutation(api.printables.reorderSponsorLogos).withOptimisticUpdate(
+    (localStore, { eventId: id, storageIds }) => {
+      const current = localStore.getQuery(api.printables.getTemplate, { eventId: id });
+      if (!current) return;
+      const byId = new Map(current.sponsorLogos.map((logo) => [logo.storageId, logo]));
+      const sponsorLogos = storageIds
+        .map((storageId, order) => {
+          const logo = byId.get(storageId);
+          return logo ? { ...logo, order } : null;
+        })
+        .filter((logo): logo is NonNullable<typeof logo> => logo !== null);
+      localStore.setQuery(
+        api.printables.getTemplate,
+        { eventId: id },
+        { ...current, sponsorLogos },
+      );
+    },
+  );
 
   const sensors = useSensors(
     useSensor(PointerSensor, { activationConstraint: { distance: 5 } }),

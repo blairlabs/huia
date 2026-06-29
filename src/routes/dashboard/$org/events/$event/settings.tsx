@@ -115,16 +115,7 @@ function EventSettings() {
         {
           value: "registration",
           label: "Registration",
-          content: (
-            <Card>
-              <CardHeader>
-                <CardTitle>Custom fields</CardTitle>
-              </CardHeader>
-              <CardContent>
-                <CustomFieldsManager eventId={eventId} />
-              </CardContent>
-            </Card>
-          ),
+          content: <CustomFieldsManager eventId={eventId} />,
         },
       ]}
     />

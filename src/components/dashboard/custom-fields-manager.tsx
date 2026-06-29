@@ -15,7 +15,7 @@ import { api } from "@/convex/_generated/api";
 import type { Id } from "@/convex/_generated/dataModel";
 import { useAppForm, useAppFormContext } from "@/components/forms/form";
 import { Button } from "@/components/ui/button";
-import { Card, CardContent } from "@/components/ui/card";
+import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Empty, EmptyDescription, EmptyHeader, EmptyTitle } from "@/components/ui/empty";
 import {
   Dialog,
@@ -32,6 +32,7 @@ import { Row, Stack } from "@/components/layout";
 import { Skeleton } from "@/components/ui/skeleton";
 import { Text } from "@/components/text";
 import { DeleteCustomFieldDialog } from "@/components/dashboard/delete-custom-field-dialog";
+import { CardTitleSkeleton } from "@/components/dashboard/skeletons/shared";
 import { toastError } from "@/lib/toast";
 
 type FieldType = "text" | "textarea" | "select" | "checkbox";
@@ -201,19 +202,26 @@ function FieldCardSkeleton({ showRequiredBadge = false }: { showRequiredBadge?: 
 
 function CustomFieldsManagerSkeleton() {
   return (
-    <Stack gap={4}>
-      <Row className="justify-between">
-        <Stack gap={0}>
-          <LineSkeleton className="text-sm leading-none font-medium w-36" />
-          <LineSkeleton className="text-sm text-muted-foreground w-80 max-w-full" />
+    <Card>
+      <CardHeader>
+        <CardTitleSkeleton className="w-28" />
+      </CardHeader>
+      <CardContent>
+        <Stack gap={4}>
+          <Row className="justify-between">
+            <Stack gap={0}>
+              <LineSkeleton className="text-sm leading-none font-medium w-36" />
+              <LineSkeleton className="text-sm text-muted-foreground w-80 max-w-full" />
+            </Stack>
+            <Skeleton className="h-7 w-[5.75rem] shrink-0 rounded-[min(var(--radius-md),12px)]" />
+          </Row>
+          <Stack gap={2}>
+            <FieldCardSkeleton showRequiredBadge />
+            <FieldCardSkeleton />
+          </Stack>
         </Stack>
-        <Skeleton className="h-7 w-[5.75rem] shrink-0 rounded-[min(var(--radius-md),12px)]" />
-      </Row>
-      <Stack gap={2}>
-        <FieldCardSkeleton showRequiredBadge />
-        <FieldCardSkeleton />
-      </Stack>
-    </Stack>
+      </CardContent>
+    </Card>
   );
 }
 
@@ -229,71 +237,82 @@ export function CustomFieldsManager({ eventId }: { eventId: Id<"events"> }) {
   const hasArchivedFields = archived.length > 0;
 
   return (
-    <Stack gap={4}>
-      <Row className="justify-between">
-        <Stack gap={0}>
-          <Label>Registration fields</Label>
-          <Text variant="muted">Collect extra details from attendees at registration.</Text>
-        </Stack>
-        <AddFieldDialog eventId={eventId} />
-      </Row>
-
-      {hasActiveFields ? (
-        <Stack gap={2}>
-          {active.map((field) => (
-            <FieldCard
-              key={field._id}
-              field={field}
-              actions={
-                <Row gap={1}>
-                  <EditFieldDialog field={field} />
-                  <DeleteCustomFieldDialog fieldId={field._id} fieldLabel={field.label}>
-                    <Button variant="ghost" size="icon-sm">
-                      <HugeiconsIcon icon={Delete02Icon} size={16} />
-                    </Button>
-                  </DeleteCustomFieldDialog>
-                </Row>
-              }
-            />
-          ))}
-        </Stack>
-      ) : (
-        <Empty className="border">
-          <EmptyHeader>
-            <EmptyTitle>No custom fields yet</EmptyTitle>
-            <EmptyDescription>
-              Add a registration field to collect extra details from attendees.
-            </EmptyDescription>
-          </EmptyHeader>
-        </Empty>
-      )}
-
-      {hasArchivedFields ? (
-        <Stack gap={2}>
+    <Card>
+      <CardHeader>
+        <CardTitle>Custom fields</CardTitle>
+      </CardHeader>
+      <CardContent>
+        <Stack gap={4}>
           <Row className="justify-between">
             <Stack gap={0}>
-              <Label>Archived fields</Label>
-              <Text variant="muted">
-                <span className="tabular-nums">{archived.length}</span> archived field(s)
-              </Text>
+              <Label>Registration fields</Label>
+              <Text variant="muted">Collect extra details from attendees at registration.</Text>
             </Stack>
-            <Button variant="outline" size="sm" onClick={() => setShowArchived((show) => !show)}>
-              {showArchived ? "Hide archived" : "Show archived"}
-            </Button>
+            <AddFieldDialog eventId={eventId} />
           </Row>
-          {showArchived
-            ? archived.map((field) => (
+
+          {hasActiveFields ? (
+            <Stack gap={2}>
+              {active.map((field) => (
                 <FieldCard
                   key={field._id}
                   field={field}
-                  showHasData
-                  actions={<RestoreFieldButton fieldId={field._id} />}
+                  actions={
+                    <Row gap={1}>
+                      <EditFieldDialog field={field} />
+                      <DeleteCustomFieldDialog fieldId={field._id} fieldLabel={field.label}>
+                        <Button variant="ghost" size="icon-sm">
+                          <HugeiconsIcon icon={Delete02Icon} size={16} />
+                        </Button>
+                      </DeleteCustomFieldDialog>
+                    </Row>
+                  }
                 />
-              ))
-            : null}
+              ))}
+            </Stack>
+          ) : (
+            <Empty className="border">
+              <EmptyHeader>
+                <EmptyTitle>No custom fields yet</EmptyTitle>
+                <EmptyDescription>
+                  Add a registration field to collect extra details from attendees.
+                </EmptyDescription>
+              </EmptyHeader>
+            </Empty>
+          )}
+
+          {hasArchivedFields ? (
+            <Stack gap={2}>
+              <Row className="justify-between">
+                <Stack gap={0}>
+                  <Label>Archived fields</Label>
+                  <Text variant="muted">
+                    <span className="tabular-nums">{archived.length}</span> archived field(s)
+                  </Text>
+                </Stack>
+                <Button
+                  variant="outline"
+                  size="sm"
+                  onClick={() => setShowArchived((show) => !show)}
+                >
+                  {showArchived ? "Hide archived" : "Show archived"}
+                </Button>
+              </Row>
+              {showArchived
+                ? archived.map((field) => (
+                    <FieldCard
+                      key={field._id}
+                      field={field}
+                      showHasData
+                      actions={<RestoreFieldButton fieldId={field._id} />}
+                    />
+                  ))
+                : null}
+            </Stack>
+          ) : null}
         </Stack>
-      ) : null}
-    </Stack>
+      </CardContent>
+    </Card>
   );
 }
 

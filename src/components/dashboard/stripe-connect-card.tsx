@@ -6,10 +6,34 @@ import type { Id } from "@/convex/_generated/dataModel";
 import { Badge } from "@/components/ui/badge";
 import { Button, buttonVariants } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
+import { CardTitleSkeleton } from "@/components/dashboard/skeletons/shared";
+import { LineSkeleton } from "@/components/line-skeleton";
+import { Skeleton } from "@/components/ui/skeleton";
 import { Row, Stack } from "@/components/layout";
 import { Text } from "@/components/text";
 import { toastError } from "@/lib/toast";
 import { cn } from "@/lib/utils";
+
+function StripeConnectCardSkeleton({ isOwner }: { isOwner: boolean }) {
+  return (
+    <Card>
+      <CardHeader>
+        <CardTitleSkeleton className="w-20" />
+      </CardHeader>
+      <CardContent>
+        <Stack gap={4}>
+          <LineSkeleton className="text-sm text-muted-foreground w-full max-w-lg" />
+          <Skeleton className="h-5 w-32 rounded-4xl" />
+          {isOwner ? (
+            <Skeleton className="h-8 w-40 rounded-lg" />
+          ) : (
+            <LineSkeleton className="text-sm text-muted-foreground w-56" />
+          )}
+        </Stack>
+      </CardContent>
+    </Card>
+  );
+}
 
 export function StripeConnectCard({
   orgId,
@@ -57,6 +81,8 @@ export function StripeConnectCard({
   const paymentsEnabled = connectStatus?.paymentsEnabled === true;
   const setupComplete = paymentsEnabled;
 
+  if (isLoading) return <StripeConnectCardSkeleton isOwner={isOwner} />;
+
   return (
     <Card>
       <CardHeader>
@@ -68,9 +94,7 @@ export function StripeConnectCard({
             Connect Stripe to sell paid tickets. Payments go directly to your Stripe account in NZD.
           </Text>
 
-          {isLoading ? (
-            <Text variant="muted">Loading payment status…</Text>
-          ) : paymentsEnabled ? (
+          {paymentsEnabled ? (
             <Row gap={2} className="items-center">
               <Badge variant="secondary">Payments enabled</Badge>
             </Row>
@@ -85,7 +109,7 @@ export function StripeConnectCard({
           {isOwner ? (
             <Row gap={2} className="flex-wrap">
               {!setupComplete ? (
-                <Button onClick={connect} disabled={pending || isLoading}>
+                <Button onClick={connect} disabled={pending}>
                   {pending
                     ? "Redirecting…"
                     : connected

@@ -17,7 +17,14 @@ export function WarningBanner({
   storageKey?: string;
   className?: string;
 }) {
-  const [dismissed, setDismissed] = useState(false);
+  const [dismissed, setDismissed] = useState(() => {
+    if (!storageKey) return false;
+    try {
+      return localStorage.getItem(storageKey) === "true";
+    } catch {
+      return false;
+    }
+  });
 
   useEffect(() => {
     if (!storageKey) return;

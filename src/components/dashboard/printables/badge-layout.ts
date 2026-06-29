@@ -13,6 +13,8 @@ import {
   SPONSOR_LOGO_SIZE_MAX_MM,
 } from "@/components/dashboard/printables/types";
 
+import { LINE_FONT_SIZE_MIN_PT } from "@/convex/lib/badge_config";
+
 export {
   DEFAULT_LINE_TEXT_COLOR,
   LINE_FONT_SIZE_MIN_PT,
@@ -650,7 +652,7 @@ export function resolveBadgeLine(
 export function fitLineFontSize(text: string, baseSize: number, widthPt: number): number {
   const usableWidth = widthPt - 28;
   const estimated = usableWidth / (Math.max(text.length, 1) * 0.54);
-  return Math.max(6, Math.min(baseSize, estimated));
+  return Math.max(LINE_FONT_SIZE_MIN_PT, Math.min(baseSize, estimated));
 }
 
 export function linesForPosition(lines: BadgeLine[], position: BadgeLinePosition): BadgeLine[] {

@@ -101,9 +101,12 @@ export function SponsorLogos({
         const logo = byId.get(storageId);
         return logo ? { ...logo, order } : null;
       });
-      // Stale cache: a storageId is missing from the authoritative set. Bail
-      // rather than write gapped order values; the server result will reconcile.
+      // Stale cache in either direction: a storageId is missing from the
+      // authoritative set, or the cache holds an extra logo absent from
+      // storageIds (e.g. one added between render and drop). Bail rather than
+      // write gapped order values or drop a logo; the server result reconciles.
       if (reordered.some((logo) => logo === null)) return;
+      if (reordered.length !== current.sponsorLogos.length) return;
       const sponsorLogos = reordered.filter(
         (logo): logo is NonNullable<typeof logo> => logo !== null,
       );

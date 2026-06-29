@@ -3,7 +3,7 @@ import { Label } from "@/components/ui/label";
 import { Switch } from "@/components/ui/switch";
 import { Stack } from "@/components/layout";
 import { ColorPicker } from "@/components/ui/color-picker";
-import { FieldError, MmField } from "@/components/dashboard/printables/mm-field";
+import { FieldError, UnitField } from "@/components/dashboard/printables/unit-field";
 import {
   DEFAULT_BADGE_CONFIG,
   MAX_CUT_GUIDE_STROKE_WIDTH_MM,
@@ -58,10 +58,11 @@ export function CutGuidesCard({
                 hexAriaLabel="Cut guide colour hex code"
               />
             </Stack>
-            <MmField
+            <UnitField
               label="Line thickness"
               path="cutGuides.strokeWidthMm"
               id="cut-guide-stroke-width"
+              unit="mm"
               min={MIN_CUT_GUIDE_STROKE_WIDTH_MM}
               max={MAX_CUT_GUIDE_STROKE_WIDTH_MM}
               step={0.1}

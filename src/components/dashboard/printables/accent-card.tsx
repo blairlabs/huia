@@ -6,7 +6,7 @@ import { Stack } from "@/components/layout";
 import { DEFAULT_LINE_TEXT_COLOR } from "@/components/dashboard/printables/badge-layout";
 import { ColorPicker, colorPickerSwatchValue } from "@/components/ui/color-picker";
 import { HEX_COLOR } from "@/lib/color";
-import { FieldError, MmField } from "@/components/dashboard/printables/mm-field";
+import { FieldError, UnitField } from "@/components/dashboard/printables/unit-field";
 import {
   MAX_ACCENT_HEIGHT_MM,
   MIN_ACCENT_HEIGHT_MM,
@@ -141,10 +141,11 @@ export function AccentCard({
             <AccentColorSourceSelect config={config} form={form} orgAccentColor={orgAccentColor} />
             <AccentCustomColorPicker config={config} form={form} orgAccentColor={orgAccentColor} />
 
-            <MmField
+            <UnitField
               label="Accent height"
               path="accentHeightMm"
               id="accent-height"
+              unit="mm"
               min={MIN_ACCENT_HEIGHT_MM}
               max={MAX_ACCENT_HEIGHT_MM}
               step={0.5}

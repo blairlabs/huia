@@ -26,12 +26,12 @@ import { Text } from "@/components/text";
 import { cn } from "@/lib/utils";
 import {
   DEFAULT_LINE_TEXT_COLOR,
-  LINE_FONT_SIZE_MAX_MM,
-  LINE_FONT_SIZE_MIN_MM,
-  LINE_FONT_SIZE_STEP_MM,
+  LINE_FONT_SIZE_MAX_PT,
+  LINE_FONT_SIZE_MIN_PT,
+  LINE_FONT_SIZE_STEP_PT,
 } from "@/components/dashboard/printables/badge-layout";
 import { ColorPicker } from "@/components/ui/color-picker";
-import { MmInput } from "@/components/dashboard/printables/mm-input";
+import { UnitInput } from "@/components/dashboard/printables/unit-input";
 import {
   HORIZONTAL_ALIGNMENTS,
   LINE_FONT_WEIGHTS,
@@ -208,14 +208,15 @@ function BadgeLineStyleControls({
       <Stack gap={1}>
         <Label className="text-xs text-muted-foreground">Size</Label>
         <div className="w-24">
-          <MmInput
-            min={LINE_FONT_SIZE_MIN_MM}
-            max={LINE_FONT_SIZE_MAX_MM}
-            step={LINE_FONT_SIZE_STEP_MM}
-            value={line.fontSizeMm}
+          <UnitInput
+            unit="pt"
+            min={LINE_FONT_SIZE_MIN_PT}
+            max={LINE_FONT_SIZE_MAX_PT}
+            step={LINE_FONT_SIZE_STEP_PT}
+            value={line.fontSizePt}
             invalid={Boolean(fontSizeIssue)}
             ariaLabel="Line font size"
-            onChange={(value) => onUpdate({ fontSizeMm: value })}
+            onChange={(value) => onUpdate({ fontSizePt: value })}
           />
         </div>
       </Stack>
@@ -348,7 +349,7 @@ export function SortableBadgeLine({
     transition,
   };
 
-  const fontSizePath = `lines.${lineIndex}.fontSizeMm`;
+  const fontSizePath = `lines.${lineIndex}.fontSizePt`;
   const fontSizeIssue = fieldIssue(fontSizePath);
   const lineIssue =
     fontSizeIssue ??

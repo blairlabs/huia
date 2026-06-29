@@ -7,7 +7,7 @@ import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Label } from "@/components/ui/label";
 import { Row, Stack } from "@/components/layout";
-import { FieldError, MmField } from "@/components/dashboard/printables/mm-field";
+import { FieldError, UnitField } from "@/components/dashboard/printables/unit-field";
 import {
   BADGE_MIN_MM,
   MAX_CONTENT_PADDING_MM,
@@ -22,7 +22,7 @@ import type {
   PrintablesFormApi,
   PrintablesValidationProps,
 } from "@/components/dashboard/printables/printables-form-props";
-import { MmInput } from "@/components/dashboard/printables/mm-input";
+import { UnitInput } from "@/components/dashboard/printables/unit-input";
 
 export function BadgeDimensionsCard({
   config,
@@ -54,8 +54,9 @@ export function BadgeDimensionsCard({
             <Row gap={4} className="items-end">
               <Stack gap={2} className="flex-1">
                 <Label htmlFor="badge-width">Width</Label>
-                <MmInput
+                <UnitInput
                   id="badge-width"
+                  unit="mm"
                   min={BADGE_MIN_MM}
                   max={maxWidth}
                   value={badge.widthMm}
@@ -66,8 +67,9 @@ export function BadgeDimensionsCard({
               </Stack>
               <Stack gap={2} className="flex-1">
                 <Label htmlFor="badge-height">Height</Label>
-                <MmInput
+                <UnitInput
                   id="badge-height"
+                  unit="mm"
                   min={BADGE_MIN_MM}
                   max={maxHeight}
                   value={badge.heightMm}
@@ -100,10 +102,11 @@ export function BadgeDimensionsCard({
             <FieldError id="badge-height-error" message={fieldIssue("badge.heightMm")} />
           </Stack>
 
-          <MmField
+          <UnitField
             label="Corner radius"
             path="badge.cornerRadiusMm"
             id="badge-corner-radius"
+            unit="mm"
             min={MIN_BADGE_CORNER_RADIUS_MM}
             max={badgeCornerRadiusMax}
             step={0.5}
@@ -113,10 +116,11 @@ export function BadgeDimensionsCard({
             hasIssue={hasIssue}
           />
 
-          <MmField
+          <UnitField
             label="Padding"
             path="badge.contentPaddingMm"
             id="badge-padding"
+            unit="mm"
             min={MIN_CONTENT_PADDING_MM}
             max={MAX_CONTENT_PADDING_MM}
             step={0.5}

@@ -1,7 +1,7 @@
 import { Label } from "@/components/ui/label";
 import { Stack } from "@/components/layout";
 import { Text } from "@/components/text";
-import { MmInput } from "@/components/dashboard/printables/mm-input";
+import { UnitInput, type UnitInputUnit } from "@/components/dashboard/printables/unit-input";
 import type {
   FieldIssueFn,
   HasIssueFn,
@@ -16,13 +16,14 @@ export function FieldError({ id, message }: { id?: string; message: string | und
   );
 }
 
-export function MmField({
+export function UnitField({
   label,
   path,
   value,
   min,
   max,
   step = 1,
+  unit,
   id,
   className,
   hideError,
@@ -37,6 +38,7 @@ export function MmField({
   min: number;
   max: number;
   step?: number;
+  unit: UnitInputUnit;
   id?: string;
   className?: string;
   hideError?: boolean;
@@ -52,11 +54,12 @@ export function MmField({
   return (
     <Stack gap={2} className={className}>
       <Label htmlFor={inputId}>{label}</Label>
-      <MmInput
+      <UnitInput
         id={inputId}
         min={min}
         max={max}
         step={step}
+        unit={unit}
         value={value}
         invalid={hasIssue(path)}
         ariaLabel={ariaLabel}

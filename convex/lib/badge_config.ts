@@ -29,9 +29,9 @@ import {
 } from "./badge_geometry";
 import { isValidHexColor, normalizeHexColor } from "./color";
 
-export const LINE_FONT_SIZE_MIN_MM = 2;
-export const LINE_FONT_SIZE_MAX_MM = 18;
-export const LINE_FONT_SIZE_STEP_MM = 0.5;
+export const LINE_FONT_SIZE_MIN_PT = 1;
+export const LINE_FONT_SIZE_MAX_PT = 72;
+export const LINE_FONT_SIZE_STEP_PT = 0.5;
 export const MAX_BADGE_LINES = 12;
 export const MAX_LINE_TEMPLATE_LENGTH = 120;
 export const MAX_FONT_FAMILY_LENGTH = 80;
@@ -61,6 +61,10 @@ export function mmRangeError(label: string, min: number, max: number): string {
   return `${label} must be ${min}–${max} mm.`;
 }
 
+export function ptRangeError(label: string, min: number, max: number): string {
+  return `${label} must be ${min}–${max} pt.`;
+}
+
 export function hexColorError(label: string): string {
   return `${label} must be a #rrggbb hex value.`;
 }
@@ -87,7 +91,7 @@ export const badgeLineSchema = z.object({
   position: z.enum(["top", "middle", "bottom"]),
   horizontalAlignment: z.enum(["left", "center", "right"]),
   fontFamily: z.string(),
-  fontSizeMm: z.number(),
+  fontSizePt: z.number(),
   fontWeight: badgeLineFontWeightSchema,
   textColor: z.string(),
   order: z.number(),
@@ -156,6 +160,23 @@ function addMmRangeIssue(
     ctx.addIssue({
       code: "custom",
       message: mmRangeError(label, min, max),
+      path,
+    });
+  }
+}
+
+function addPtRangeIssue(
+  ctx: RefinementCtx,
+  path: (string | number)[],
+  label: string,
+  value: number,
+  min: number,
+  max: number,
+) {
+  if (mmOutOfRange(value, min, max)) {
+    ctx.addIssue({
+      code: "custom",
+      message: ptRangeError(label, min, max),
       path,
     });
   }
@@ -362,13 +383,13 @@ export function validateBadgeConfig(config: BadgeConfigInput, ctx: RefinementCtx
       });
     }
 
-    addMmRangeIssue(
+    addPtRangeIssue(
       ctx,
-      ["lines", index, "fontSizeMm"],
+      ["lines", index, "fontSizePt"],
       BADGE_FIELD_LABELS.lineFontSize,
-      line.fontSizeMm,
-      LINE_FONT_SIZE_MIN_MM,
-      LINE_FONT_SIZE_MAX_MM,
+      line.fontSizePt,
+      LINE_FONT_SIZE_MIN_PT,
+      LINE_FONT_SIZE_MAX_PT,
     );
 
     if (!isValidHexColor(line.textColor)) {
@@ -424,10 +445,10 @@ function normalizeFontFamily(fontFamily: string): string {
   return trimmed || "IBM Plex Sans";
 }
 
-function normalizeLineFontSizeMm(fontSizeMm: number): number {
+function normalizeLineFontSizePt(fontSizePt: number): number {
   return Math.min(
-    LINE_FONT_SIZE_MAX_MM,
-    Math.max(LINE_FONT_SIZE_MIN_MM, Math.round(fontSizeMm * 10) / 10),
+    LINE_FONT_SIZE_MAX_PT,
+    Math.max(LINE_FONT_SIZE_MIN_PT, Math.round(fontSizePt * 10) / 10),
   );
 }
 
@@ -439,7 +460,7 @@ function normalizeLines(lines: BadgeLineInput[]) {
       position: line.position,
       horizontalAlignment: line.horizontalAlignment,
       fontFamily: normalizeFontFamily(line.fontFamily),
-      fontSizeMm: normalizeLineFontSizeMm(line.fontSizeMm),
+      fontSizePt: normalizeLineFontSizePt(line.fontSizePt),
       fontWeight: line.fontWeight,
       textColor: normalizeHexColor(line.textColor || DEFAULT_LINE_TEXT_COLOR),
       order: Math.round(line.order),

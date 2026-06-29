@@ -15,9 +15,9 @@ import {
 
 export {
   DEFAULT_LINE_TEXT_COLOR,
-  LINE_FONT_SIZE_MIN_MM,
-  LINE_FONT_SIZE_MAX_MM,
-  LINE_FONT_SIZE_STEP_MM,
+  LINE_FONT_SIZE_MIN_PT,
+  LINE_FONT_SIZE_MAX_PT,
+  LINE_FONT_SIZE_STEP_PT,
 } from "@/convex/lib/badge_config";
 
 export type BadgeLogoLayout = {
@@ -82,7 +82,7 @@ export function alignedX({
 }
 
 export function lineFontSizePt(line: BadgeLine): number {
-  return mmToPt(line.fontSizeMm);
+  return line.fontSizePt;
 }
 
 function contentTopInset({

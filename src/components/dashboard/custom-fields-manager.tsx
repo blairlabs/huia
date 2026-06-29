@@ -27,7 +27,9 @@ import {
 } from "@/components/ui/dialog";
 import { Label } from "@/components/ui/label";
 import { Badge } from "@/components/ui/badge";
+import { LineSkeleton } from "@/components/line-skeleton";
 import { Row, Stack } from "@/components/layout";
+import { Skeleton } from "@/components/ui/skeleton";
 import { Text } from "@/components/text";
 import { DeleteCustomFieldDialog } from "@/components/dashboard/delete-custom-field-dialog";
 import { toastError } from "@/lib/toast";
@@ -179,12 +181,50 @@ function FieldCard({
   );
 }
 
+function FieldCardSkeleton({ showRequiredBadge = false }: { showRequiredBadge?: boolean }) {
+  return (
+    <Card className="py-0">
+      <CardContent className="flex items-center justify-between py-3">
+        <Row gap={2}>
+          <LineSkeleton className="text-sm font-medium w-36" />
+          <Skeleton className="h-5 w-12 rounded-4xl" />
+          {showRequiredBadge ? <Skeleton className="h-5 w-16 rounded-4xl" /> : null}
+        </Row>
+        <Row gap={1}>
+          <Skeleton className="size-7 rounded-[min(var(--radius-md),12px)]" />
+          <Skeleton className="size-7 rounded-[min(var(--radius-md),12px)]" />
+        </Row>
+      </CardContent>
+    </Card>
+  );
+}
+
+function CustomFieldsManagerSkeleton() {
+  return (
+    <Stack gap={4}>
+      <Row className="justify-between">
+        <Stack gap={0}>
+          <LineSkeleton className="text-sm leading-none font-medium w-36" />
+          <LineSkeleton className="text-sm text-muted-foreground w-80 max-w-full" />
+        </Stack>
+        <Skeleton className="h-7 w-[5.75rem] shrink-0 rounded-[min(var(--radius-md),12px)]" />
+      </Row>
+      <Stack gap={2}>
+        <FieldCardSkeleton showRequiredBadge />
+        <FieldCardSkeleton />
+      </Stack>
+    </Stack>
+  );
+}
+
 export function CustomFieldsManager({ eventId }: { eventId: Id<"events"> }) {
   const fields = useQuery(api.participantFields.listForEvent, { eventId });
   const [showArchived, setShowArchived] = useState(false);
 
-  const active = (fields ?? []).filter((f) => f.archivedAt === undefined);
-  const archived = (fields ?? []).filter((f) => f.archivedAt !== undefined);
+  if (fields === undefined) return <CustomFieldsManagerSkeleton />;
+
+  const active = fields.filter((f) => f.archivedAt === undefined);
+  const archived = fields.filter((f) => f.archivedAt !== undefined);
   const hasActiveFields = active.length > 0;
   const hasArchivedFields = archived.length > 0;
 

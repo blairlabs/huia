@@ -20,7 +20,7 @@ export function WarningBanner({
       gap={3}
       role="alert"
       className={cn(
-        "border-b border-amber-500/30 bg-amber-500/10 px-4 py-2 text-sm text-amber-900 dark:text-amber-200",
+        "border-b border-amber-200 bg-amber-50 px-4 py-2 text-sm text-amber-900 dark:border-amber-900 dark:bg-amber-950 dark:text-amber-50",
         className,
       )}
     >
@@ -31,7 +31,7 @@ export function WarningBanner({
           variant="ghost"
           size="icon-sm"
           onClick={onDismiss}
-          className="shrink-0 hover:bg-amber-500/20"
+          className="shrink-0 hover:bg-amber-100 dark:hover:bg-amber-900"
         >
           <HugeiconsIcon icon={Cancel01Icon} strokeWidth={2} />
           <span className="sr-only">Dismiss</span>

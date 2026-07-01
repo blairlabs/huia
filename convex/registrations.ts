@@ -166,50 +166,82 @@ export const importBatch = mutation({
     const importedEmails = new Set<string>();
     const failed: { rowNumber: number; email: string; reason: string }[] = [];
     const fieldDeltas = new Map<Id<"participantFields">, number>();
-    let imported = 0;
+    const candidates: {
+      rowNumber: number;
+      name: string;
+      email: string;
+      fieldValues: FieldValues;
+    }[] = [];
 
     for (const row of rows) {
-      let name: string;
-      let email: string;
-      let fieldValues: FieldValues;
       try {
         const attendee = validateAttendee(row.attendeeName, row.attendeeEmail);
-        name = attendee.name;
-        email = attendee.email;
-        if (importedEmails.has(email)) {
+        if (importedEmails.has(attendee.email)) {
           throw new ConvexError("Duplicate email in CSV");
         }
-        const existing = await ctx.db
-          .query("registrations")
-          .withIndex("by_event_and_email", (q) =>
-            q.eq("eventId", eventId).eq("attendeeEmail", email),
-          )
-          .unique();
-        if (existing) {
-          throw new ConvexError("A registration with this email already exists");
-        }
-
-        fieldValues = buildFieldValuesFromFields(fields, row.answers);
+        const fieldValues = buildFieldValuesFromFields(fields, row.answers);
+        candidates.push({
+          rowNumber: row.rowNumber,
+          name: attendee.name,
+          email: attendee.email,
+          fieldValues,
+        });
+        importedEmails.add(attendee.email);
       } catch (err) {
         failed.push({
           rowNumber: row.rowNumber,
           email: row.attendeeEmail.trim().toLowerCase(),
           reason: importFailureReason(err),
         });
-        continue;
       }
-
-      await insertRegistrationWithTicket(ctx, {
-        event,
-        name,
-        email,
-        fieldValues,
-        sendConfirmationEmail: sendConfirmationEmails,
-      });
-      mergeFieldDeltas(fieldDeltas, answerCountDeltasFromValues(fieldValues, 1));
-      importedEmails.add(email);
-      imported += 1;
     }
+
+    const checked = await Promise.all(
+      candidates.map(async (candidate) => {
+        const existing = await ctx.db
+          .query("registrations")
+          .withIndex("by_event_and_email", (q) =>
+            q.eq("eventId", eventId).eq("attendeeEmail", candidate.email),
+          )
+          .unique();
+        if (existing) {
+          return {
+            kind: "failed" as const,
+            failure: {
+              rowNumber: candidate.rowNumber,
+              email: candidate.email,
+              reason: "A registration with this email already exists",
+            },
+          };
+        }
+        return { kind: "success" as const, candidate };
+      }),
+    );
+    const successfulCandidates = [];
+    for (const result of checked) {
+      if (result.kind === "failed") {
+        failed.push(result.failure);
+      } else {
+        successfulCandidates.push(result.candidate);
+      }
+    }
+
+    await Promise.all(
+      successfulCandidates.map(async (candidate) => {
+        await insertRegistrationWithTicket(ctx, {
+          event,
+          name: candidate.name,
+          email: candidate.email,
+          fieldValues: candidate.fieldValues,
+          sendConfirmationEmail: sendConfirmationEmails,
+        });
+      }),
+    );
+
+    for (const candidate of successfulCandidates) {
+      mergeFieldDeltas(fieldDeltas, answerCountDeltasFromValues(candidate.fieldValues, 1));
+    }
+    const imported = successfulCandidates.length;
 
     if (imported > 0) {
       await ctx.db.patch(event._id, {

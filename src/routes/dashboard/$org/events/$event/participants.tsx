@@ -29,7 +29,7 @@ function Participants() {
         </Text>
       </Stack>
 
-      <ParticipantsDataTable registrations={registrations} fields={fields} />
+      <ParticipantsDataTable eventId={eventId} registrations={registrations} fields={fields} />
     </Stack>
   );
 }

@@ -1,25 +1,33 @@
 import { v } from "convex/values";
 import { ConvexError } from "convex/values";
+import { paginationOptsValidator } from "convex/server";
 import { mutation, query } from "./_generated/server";
 import type { Doc, Id } from "./_generated/dataModel";
-import type { MutationCtx } from "./_generated/server";
+import type { MutationCtx, QueryCtx } from "./_generated/server";
 import { requireMembership } from "./lib/auth";
-import { getEventWithMembership } from "@/convex/lib/events";
+import { getEventWithMembership, requireEventWithMembership } from "@/convex/lib/events";
 import { setTicketCheckedIn } from "./lib/checkIn";
 import { LIST_LIMIT } from "./lib/limits";
 import { answerHasValue, isAnswerEmpty } from "./lib/participantAnswers";
 import {
+  buildFieldValuesFromFields,
   confirmRegistration,
+  insertRegistrationWithTicket,
   validateAndBuildFieldValues,
   validateAttendee,
   type FieldValues,
 } from "@/convex/lib/registrations";
 import {
+  answerCountDeltasFromValues,
+  applyFieldAnswerCountDeltas,
   decrementFieldAnswerCountsFromValues,
   syncFieldAnswerCountsOnUpdate,
 } from "@/convex/lib/participantFieldAnswerCounts";
 
 const answerValue = v.union(v.string(), v.boolean(), v.null());
+const IMPORT_BATCH_LIMIT = 50;
+const EXPORT_SELECTED_LIMIT = 500;
+const EXPORT_PAGE_LIMIT = 500;
 
 export const register = mutation({
   args: {
@@ -70,6 +78,148 @@ export const listForEvent = query({
         return { ...reg, ticket };
       }),
     );
+  },
+});
+
+export const exportPage = query({
+  args: {
+    eventId: v.id("events"),
+    paginationOpts: paginationOptsValidator,
+  },
+  handler: async (ctx, { eventId, paginationOpts }) => {
+    const event = await getEventWithMembership(ctx, eventId);
+    if (!event) {
+      return {
+        page: [],
+        isDone: true,
+        continueCursor: "",
+      };
+    }
+    if (paginationOpts.numItems > EXPORT_PAGE_LIMIT) {
+      throw new ConvexError(`Cannot export more than ${EXPORT_PAGE_LIMIT} registrations at once`);
+    }
+
+    const page = await ctx.db
+      .query("registrations")
+      .withIndex("by_event", (q) => q.eq("eventId", eventId))
+      .order("asc")
+      .paginate(paginationOpts);
+
+    return {
+      ...page,
+      page: await Promise.all(page.page.map((reg) => registrationExportRow(ctx, reg))),
+    };
+  },
+});
+
+export const exportByIds = query({
+  args: {
+    eventId: v.id("events"),
+    registrationIds: v.array(v.id("registrations")),
+  },
+  handler: async (ctx, { eventId, registrationIds }) => {
+    await requireEventWithMembership(ctx, eventId);
+    if (registrationIds.length > EXPORT_SELECTED_LIMIT) {
+      throw new ConvexError(
+        `Cannot export more than ${EXPORT_SELECTED_LIMIT} selected registrations at once`,
+      );
+    }
+
+    const rows = [];
+    for (const registrationId of registrationIds) {
+      const reg = await ctx.db.get(registrationId);
+      if (!reg) continue;
+      if (reg.eventId !== eventId) {
+        throw new ConvexError("Registrations must belong to the same event");
+      }
+      rows.push(await registrationExportRow(ctx, reg));
+    }
+    return rows;
+  },
+});
+
+export const importBatch = mutation({
+  args: {
+    eventId: v.id("events"),
+    rows: v.array(
+      v.object({
+        rowNumber: v.number(),
+        attendeeName: v.string(),
+        attendeeEmail: v.string(),
+        answers: v.record(v.string(), answerValue),
+      }),
+    ),
+    sendConfirmationEmails: v.boolean(),
+  },
+  handler: async (ctx, { eventId, rows, sendConfirmationEmails }) => {
+    if (rows.length > IMPORT_BATCH_LIMIT) {
+      throw new ConvexError(`Cannot import more than ${IMPORT_BATCH_LIMIT} registrations at once`);
+    }
+
+    const event = await requireEventWithMembership(ctx, eventId);
+    const fields = (
+      await ctx.db
+        .query("participantFields")
+        .withIndex("by_event", (q) => q.eq("eventId", eventId))
+        .collect()
+    ).filter((field) => field.archivedAt === undefined);
+    const importedEmails = new Set<string>();
+    const failed: { rowNumber: number; email: string; reason: string }[] = [];
+    const fieldDeltas = new Map<Id<"participantFields">, number>();
+    let imported = 0;
+
+    for (const row of rows) {
+      let name: string;
+      let email: string;
+      let fieldValues: FieldValues;
+      try {
+        const attendee = validateAttendee(row.attendeeName, row.attendeeEmail);
+        name = attendee.name;
+        email = attendee.email;
+        if (importedEmails.has(email)) {
+          throw new ConvexError("Duplicate email in CSV");
+        }
+        const existing = await ctx.db
+          .query("registrations")
+          .withIndex("by_event_and_email", (q) =>
+            q.eq("eventId", eventId).eq("attendeeEmail", email),
+          )
+          .unique();
+        if (existing) {
+          throw new ConvexError("A registration with this email already exists");
+        }
+
+        fieldValues = buildFieldValuesFromFields(fields, row.answers);
+      } catch (err) {
+        failed.push({
+          rowNumber: row.rowNumber,
+          email: row.attendeeEmail.trim().toLowerCase(),
+          reason: importFailureReason(err),
+        });
+        continue;
+      }
+
+      await insertRegistrationWithTicket(ctx, {
+        event,
+        name,
+        email,
+        fieldValues,
+        sendConfirmationEmail: sendConfirmationEmails,
+      });
+      mergeFieldDeltas(fieldDeltas, answerCountDeltasFromValues(fieldValues, 1));
+      importedEmails.add(email);
+      imported += 1;
+    }
+
+    if (imported > 0) {
+      await ctx.db.patch(event._id, {
+        registeredCount: event.registeredCount + imported,
+        updatedAt: Date.now(),
+      });
+      await applyFieldAnswerCountDeltas(ctx, fieldDeltas);
+    }
+
+    return { imported, failed };
   },
 });
 
@@ -202,6 +352,36 @@ async function requireOrganiserForRegistration(
   if (!event) throw new ConvexError("Event not found");
   const membership = await requireMembership(ctx, event.orgId);
   return { reg, event, membership };
+}
+
+async function registrationExportRow(ctx: QueryCtx, reg: Doc<"registrations">) {
+  const ticket = await ctx.db
+    .query("tickets")
+    .withIndex("by_registration", (q) => q.eq("registrationId", reg._id))
+    .unique();
+  return {
+    _id: reg._id,
+    attendeeName: reg.attendeeName,
+    attendeeEmail: reg.attendeeEmail,
+    fieldValues: reg.fieldValues,
+    checkedIn: Boolean(ticket?.checkedInAt),
+  };
+}
+
+function mergeFieldDeltas(
+  target: Map<Id<"participantFields">, number>,
+  source: Map<Id<"participantFields">, number>,
+) {
+  for (const [fieldId, delta] of source) {
+    target.set(fieldId, (target.get(fieldId) ?? 0) + delta);
+  }
+}
+
+function importFailureReason(err: unknown): string {
+  if (err instanceof ConvexError && typeof err.data === "string") {
+    return err.data;
+  }
+  return "Could not import participant";
 }
 
 async function deleteRegistration(

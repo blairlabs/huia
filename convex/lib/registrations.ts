@@ -66,6 +66,13 @@ export async function validateAndBuildFieldValues(
       .collect()
   ).filter((field) => field.archivedAt === undefined);
 
+  return buildFieldValuesFromFields(fields, answers);
+}
+
+export function buildFieldValuesFromFields(
+  fields: Doc<"participantFields">[],
+  answers: Record<string, AnswerValue>,
+): FieldValues {
   const fieldValues: FieldValues = {};
   for (const field of fields) {
     const raw = answers[field._id];
@@ -103,20 +110,12 @@ export async function confirmRegistration(
     fieldValues: FieldValues;
   },
 ): Promise<{ accessToken: string; registrationId: Id<"registrations"> }> {
-  const registrationId = await ctx.db.insert("registrations", {
-    eventId: args.event._id,
-    attendeeName: args.name,
-    attendeeEmail: args.email,
+  const result = await insertRegistrationWithTicket(ctx, {
+    event: args.event,
+    name: args.name,
+    email: args.email,
     fieldValues: args.fieldValues,
-    updatedAt: Date.now(),
-  });
-  const accessToken = randomToken();
-  await ctx.db.insert("tickets", {
-    registrationId,
-    eventId: args.event._id,
-    accessToken,
-    checkInToken: randomToken(),
-    updatedAt: Date.now(),
+    sendConfirmationEmail: true,
   });
 
   await ctx.db.patch(args.event._id, {
@@ -126,8 +125,41 @@ export async function confirmRegistration(
 
   await incrementFieldAnswerCountsFromValues(ctx, args.fieldValues);
 
-  await ctx.scheduler.runAfter(0, internal.emails.sendConfirmation, {
-    accessToken,
+  return result;
+}
+
+export async function insertRegistrationWithTicket(
+  ctx: MutationCtx,
+  args: {
+    event: Doc<"events">;
+    name: string;
+    email: string;
+    fieldValues: FieldValues;
+    sendConfirmationEmail: boolean;
+  },
+): Promise<{ accessToken: string; registrationId: Id<"registrations"> }> {
+  const now = Date.now();
+  const registrationId = await ctx.db.insert("registrations", {
+    eventId: args.event._id,
+    attendeeName: args.name,
+    attendeeEmail: args.email,
+    fieldValues: args.fieldValues,
+    updatedAt: now,
   });
+  const accessToken = randomToken();
+  await ctx.db.insert("tickets", {
+    registrationId,
+    eventId: args.event._id,
+    accessToken,
+    checkInToken: randomToken(),
+    updatedAt: now,
+  });
+
+  if (args.sendConfirmationEmail) {
+    await ctx.scheduler.runAfter(0, internal.emails.sendConfirmation, {
+      accessToken,
+    });
+  }
+
   return { accessToken, registrationId };
 }

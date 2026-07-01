@@ -1,4 +1,4 @@
-import { useMemo, useState } from "react";
+import { useMemo, useRef, useState } from "react";
 import { useMutation } from "convex/react";
 import { toast } from "sonner";
 import Papa from "papaparse";
@@ -89,6 +89,12 @@ function parseCsvFile(file: File): Promise<CsvData> {
     Papa.parse<string[]>(file, {
       skipEmptyLines: "greedy",
       complete: (result) => {
+        const [parseError] = result.errors;
+        if (parseError) {
+          const row = typeof parseError.row === "number" ? ` on row ${parseError.row + 1}` : "";
+          reject(new Error(`CSV parse error${row}: ${parseError.message}`));
+          return;
+        }
         const [rawHeaders, ...rows] = result.data;
         const headers = (rawHeaders ?? []).map((header) => String(header ?? "").trim());
         if (headers.length === 0 || headers.every((header) => header === "")) {
@@ -179,6 +185,7 @@ export function ImportParticipantsDialog({
   fields: ParticipantField[];
 }) {
   const importBatch = useMutation(api.registrations.importBatch);
+  const parseRequestRef = useRef(0);
   const [open, setOpen] = useState(false);
   const [csv, setCsv] = useState<CsvData | null>(null);
   const [mappings, setMappings] = useState<MappingState>({});
@@ -198,6 +205,7 @@ export function ImportParticipantsDialog({
   const canImport = Boolean(csv && csv.rows.length > 0 && mappingComplete(mappings, activeFields));
 
   function resetImportState() {
+    parseRequestRef.current += 1;
     setCsv(null);
     setMappings({});
     setSendConfirmationEmails(false);
@@ -206,12 +214,19 @@ export function ImportParticipantsDialog({
 
   async function handleFile(file: File | undefined) {
     if (!file) return;
+    const parseRequest = parseRequestRef.current + 1;
+    parseRequestRef.current = parseRequest;
+    setCsv(null);
+    setMappings({});
+    setProgress({ total: 0, processed: 0, imported: 0, failed: [] });
     try {
       const parsed = await parseCsvFile(file);
+      if (parseRequestRef.current !== parseRequest) return;
       setCsv(parsed);
       setMappings(autoMappings(parsed.headers, activeFields));
       setProgress({ total: parsed.rows.length, processed: 0, imported: 0, failed: [] });
     } catch (err) {
+      if (parseRequestRef.current !== parseRequest) return;
       toastError(err, "Could not read CSV");
       resetImportState();
     }

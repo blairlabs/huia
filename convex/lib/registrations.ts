@@ -115,7 +115,7 @@ export async function confirmRegistration(
     registrationId,
     eventId: args.event._id,
     accessToken,
-    checkInToken: randomToken(),
+    totpSecret: randomToken(),
     updatedAt: Date.now(),
   });
 

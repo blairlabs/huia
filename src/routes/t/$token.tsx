@@ -1,5 +1,6 @@
+import { useCallback, useEffect, useState } from "react";
 import { createFileRoute, notFound } from "@tanstack/react-router";
-import { useQuery } from "convex/react";
+import { useConvex, useQuery } from "convex/react";
 import { api } from "@/convex/_generated/api";
 import { Badge } from "@/components/ui/badge";
 import { Card, CardContent } from "@/components/ui/card";
@@ -13,6 +14,55 @@ import { formatEventDates } from "@/lib/format";
 
 export const Route = createFileRoute("/t/$token")({ component: Ticket });
 
+const QR_REFRESH_BUFFER_MS = 250;
+const QR_RETRY_DELAY_MS = 5_000;
+
+function RollingTicketQr({ accessToken }: { accessToken: string }) {
+  const convex = useConvex();
+  const [payload, setPayload] = useState<string | null>(null);
+  const [error, setError] = useState(false);
+
+  const refresh = useCallback(async (): Promise<number | null> => {
+    try {
+      const next = await convex.query(api.tickets.issueRollingQrPayload, { accessToken });
+      setError(false);
+      setPayload(next.payload);
+      if (next.payload === null || next.expiresAt === null) return null;
+      return Math.max(1_000, next.expiresAt - next.serverTime + QR_REFRESH_BUFFER_MS);
+    } catch {
+      setError(true);
+      return QR_RETRY_DELAY_MS;
+    }
+  }, [accessToken, convex]);
+
+  useEffect(() => {
+    let active = true;
+    let timer: ReturnType<typeof setTimeout> | null = null;
+
+    async function scheduleNextRefresh() {
+      const delay = await refresh();
+      if (!active || delay === null) return;
+      timer = setTimeout(scheduleNextRefresh, delay);
+    }
+
+    void scheduleNextRefresh();
+
+    return () => {
+      active = false;
+      if (timer) clearTimeout(timer);
+    };
+  }, [refresh]);
+
+  if (payload) return <QrCode value={payload} />;
+
+  return (
+    <Stack gap={2} className="items-center">
+      <div className="size-[220px] animate-pulse rounded-lg bg-muted" />
+      {error ? <Text variant="muted">Could not refresh QR code. Retrying...</Text> : null}
+    </Stack>
+  );
+}
+
 function Ticket() {
   const { token } = Route.useParams();
   const data = useQuery(api.tickets.getByAccessToken, { accessToken: token });
@@ -22,7 +72,7 @@ function Ticket() {
   if (isLoading) return <TicketSkeleton />;
   if (isNotFound) throw notFound();
 
-  const { registration, event, org, checkInToken, checkedInAt } = data;
+  const { registration, event, org, checkedInAt } = data;
   const isCheckedIn = checkedInAt !== null;
 
   return (
@@ -39,7 +89,7 @@ function Ticket() {
               {event.location ? <Text variant="muted">{event.location}</Text> : null}
             </Stack>
 
-            {isCheckedIn ? <Badge>Checked in</Badge> : <QrCode value={checkInToken} />}
+            {isCheckedIn ? <Badge>Checked in</Badge> : <RollingTicketQr accessToken={token} />}
 
             <Stack gap={0}>
               <span className="font-medium">{registration.attendeeName}</span>

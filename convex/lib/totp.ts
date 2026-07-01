@@ -1,0 +1,72 @@
+import { ConvexError } from "convex/values";
+
+export const TOTP_STEP_MS = 30_000;
+const TOTP_DIGITS = 8;
+const TOTP_MODULO = 10 ** TOTP_DIGITS;
+const TOTP_TOLERANCE_STEPS = 1;
+
+export function totpExpiresAt(now: number): number {
+  return (Math.floor(now / TOTP_STEP_MS) + 1) * TOTP_STEP_MS;
+}
+
+async function hotp(secret: string, counter: number): Promise<string> {
+  const key = await crypto.subtle.importKey(
+    "raw",
+    new TextEncoder().encode(secret),
+    { name: "HMAC", hash: "SHA-1" },
+    false,
+    ["sign"],
+  );
+  const message = new ArrayBuffer(8);
+  const view = new DataView(message);
+  view.setUint32(0, Math.floor(counter / 0x100000000));
+  view.setUint32(4, counter >>> 0);
+
+  const digest = new Uint8Array(await crypto.subtle.sign("HMAC", key, message));
+  const offset = digest[digest.length - 1] & 0x0f;
+  const binary =
+    ((digest[offset] & 0x7f) << 24) |
+    ((digest[offset + 1] & 0xff) << 16) |
+    ((digest[offset + 2] & 0xff) << 8) |
+    (digest[offset + 3] & 0xff);
+
+  return String(binary % TOTP_MODULO).padStart(TOTP_DIGITS, "0");
+}
+
+export async function generateTotp(secret: string, now: number): Promise<string> {
+  return await hotp(secret, Math.floor(now / TOTP_STEP_MS));
+}
+
+export async function verifyTotp(secret: string, otp: string, now: number): Promise<boolean> {
+  if (!/^\d{8}$/.test(otp)) return false;
+
+  const currentCounter = Math.floor(now / TOTP_STEP_MS);
+  for (let offset = -TOTP_TOLERANCE_STEPS; offset <= TOTP_TOLERANCE_STEPS; offset += 1) {
+    const expected = await hotp(secret, currentCounter + offset);
+    if (expected === otp) return true;
+  }
+
+  return false;
+}
+
+export function parseRollingTicketPayload(payload: string): {
+  ticketId: string;
+  otp: string;
+} {
+  const [prefix, version, ticketId, otp, extra] = payload.trim().split(":");
+  if (
+    prefix !== "events-ticket" ||
+    version !== "v1" ||
+    !ticketId ||
+    !/^\d{8}$/.test(otp ?? "") ||
+    extra !== undefined
+  ) {
+    throw new ConvexError("Invalid ticket QR code");
+  }
+
+  return { ticketId, otp };
+}
+
+export function rollingTicketPayload(ticketId: string, otp: string): string {
+  return `events-ticket:v1:${ticketId}:${otp}`;
+}

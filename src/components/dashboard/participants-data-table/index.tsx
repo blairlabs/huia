@@ -147,6 +147,7 @@ export function ParticipantsDataTable({
   const [rowSelection, setRowSelection] = useState<RowSelectionState>({});
   const [bulkDeleteOpen, setBulkDeleteOpen] = useState(false);
   const [exportingAll, setExportingAll] = useState(false);
+  const [exportedAllCount, setExportedAllCount] = useState(0);
   const [exportingSelected, setExportingSelected] = useState(false);
   const { org, event } = useParams({ strict: false }) as { org: string; event: string };
 
@@ -190,8 +191,9 @@ export function ParticipantsDataTable({
 
   async function exportAllParticipants() {
     setExportingAll(true);
+    setExportedAllCount(0);
     try {
-      const rows: CsvRegistration[] = [];
+      const csvChunks: string[] = [];
       let cursor: string | null = null;
       let isDone = false;
       while (!isDone) {
@@ -203,15 +205,23 @@ export function ParticipantsDataTable({
           eventId,
           paginationOpts: { numItems: 500, cursor },
         });
-        rows.push(...result.page);
+        const csvChunk = buildParticipantsCsv(result.page, fields, {
+          includeHeader: csvChunks.length === 0,
+        });
+        if (csvChunk) csvChunks.push(csvChunk);
+        setExportedAllCount((count) => count + result.page.length);
         cursor = result.continueCursor;
         isDone = result.isDone;
       }
-      downloadCsv(buildParticipantsCsv(rows, fields), csvFilename(event));
+      if (csvChunks.length === 0) {
+        csvChunks.push(buildParticipantsCsv([], fields));
+      }
+      downloadCsv(csvChunks.join("\n"), csvFilename(event));
     } catch (err) {
       toastError(err, "Could not export participants");
     } finally {
       setExportingAll(false);
+      setExportedAllCount(0);
     }
   }
 
@@ -257,7 +267,7 @@ export function ParticipantsDataTable({
             disabled={exportingAll}
           >
             <HugeiconsIcon icon={FileExportIcon} size={16} />
-            {exportingAll ? "Exporting…" : "Export"}
+            {exportingAll ? `Exporting ${exportedAllCount}…` : "Export"}
           </Button>
           <ColumnVisibilityToggle table={table} />
         </div>

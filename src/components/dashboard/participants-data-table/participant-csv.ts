@@ -22,7 +22,11 @@ function csvValue(value: string | boolean | null | undefined): string {
   return value ?? "";
 }
 
-export function buildParticipantsCsv(registrations: CsvRegistration[], fields: CsvField[]) {
+export function buildParticipantsCsv(
+  registrations: CsvRegistration[],
+  fields: CsvField[],
+  options: { includeHeader?: boolean } = {},
+) {
   const headers = ["Name", "Email", "Checked in", ...fields.map((field) => field.label)];
   const rows = registrations.map((reg) => [
     reg.attendeeName,
@@ -30,7 +34,9 @@ export function buildParticipantsCsv(registrations: CsvRegistration[], fields: C
     reg.checkedIn ? "TRUE" : "FALSE",
     ...fields.map((field) => csvValue(reg.fieldValues[field._id]?.value)),
   ]);
-  return Papa.unparse([headers, ...rows]);
+  const data = options.includeHeader === false ? rows : [headers, ...rows];
+  if (data.length === 0) return "";
+  return Papa.unparse(data, { escapeFormulae: true });
 }
 
 export function downloadCsv(csv: string, filename: string) {

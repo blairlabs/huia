@@ -203,7 +203,7 @@ export const importBatch = mutation({
           .withIndex("by_event_and_email", (q) =>
             q.eq("eventId", eventId).eq("attendeeEmail", candidate.email),
           )
-          .unique();
+          .first();
         if (existing) {
           return {
             kind: "failed" as const,

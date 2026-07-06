@@ -11,7 +11,7 @@ import {
   generateTotp,
   parseRollingTicketPayload,
   rollingTicketPayload,
-  totpExpiresAt,
+  TOTP_STEP_MS,
   verifyTotp,
 } from "./lib/totp";
 
@@ -47,8 +47,8 @@ export const getByAccessToken = query({
 });
 
 export const issueRollingQrPayload = query({
-  args: { accessToken: v.string() },
-  handler: async (ctx, { accessToken }) => {
+  args: { accessToken: v.string(), timeBucket: v.number() },
+  handler: async (ctx, { accessToken, timeBucket }) => {
     const ticket = await ctx.db
       .query("tickets")
       .withIndex("by_access_token", (q) => q.eq("accessToken", accessToken))
@@ -62,12 +62,16 @@ export const issueRollingQrPayload = query({
       };
     }
 
-    const now = Date.now();
-    const otp = await generateTotp(ticket.totpSecret, now);
+    const bucket = Math.floor(timeBucket);
+    if (!Number.isSafeInteger(bucket) || bucket < 0) {
+      throw new ConvexError("Invalid time bucket");
+    }
+    const bucketStart = bucket * TOTP_STEP_MS;
+    const otp = await generateTotp(ticket.totpSecret, bucketStart);
     return {
       payload: rollingTicketPayload(ticket._id, otp),
-      expiresAt: totpExpiresAt(now),
-      serverTime: now,
+      expiresAt: bucketStart + TOTP_STEP_MS,
+      serverTime: Date.now(),
     };
   },
 });

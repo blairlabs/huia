@@ -16,6 +16,7 @@ export const Route = createFileRoute("/t/$token")({ component: Ticket });
 
 const QR_REFRESH_BUFFER_MS = 250;
 const QR_RETRY_DELAY_MS = 5_000;
+const QR_TIME_BUCKET_MS = 30_000;
 
 function RollingTicketQr({ accessToken }: { accessToken: string }) {
   const convex = useConvex();
@@ -24,7 +25,11 @@ function RollingTicketQr({ accessToken }: { accessToken: string }) {
 
   const refresh = useCallback(async (): Promise<number | null> => {
     try {
-      const next = await convex.query(api.tickets.issueRollingQrPayload, { accessToken });
+      const timeBucket = Math.floor(Date.now() / QR_TIME_BUCKET_MS);
+      const next = await convex.query(api.tickets.issueRollingQrPayload, {
+        accessToken,
+        timeBucket,
+      });
       setError(false);
       setPayload(next.payload);
       if (next.payload === null || next.expiresAt === null) return null;

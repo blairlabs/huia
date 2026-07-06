@@ -7,6 +7,7 @@ import { FileImportIcon } from "@hugeicons/core-free-icons";
 import { api } from "@/convex/_generated/api";
 import type { Id } from "@/convex/_generated/dataModel";
 import { chunk } from "@/lib/chunk";
+import { getUserErrorMessage } from "@/lib/errors";
 import { toastError } from "@/lib/toast";
 import { Button } from "@/components/ui/button";
 import { Checkbox } from "@/components/ui/checkbox";
@@ -163,6 +164,11 @@ function countLabel(value: number, total: number) {
   return `${value} / ${total}`;
 }
 
+function partialImportMessage(importedCount: number, failedCount: number) {
+  if (importedCount === 0 && failedCount === 0) return "No rows were imported before the error.";
+  return `Before the error, ${importedCount} participant(s) were imported and ${failedCount} row(s) failed.`;
+}
+
 function ImportProgress({ progress }: { progress: ImportProgressState }) {
   const percent =
     progress.total === 0 ? 0 : Math.round((progress.processed / progress.total) * 100);
@@ -204,11 +210,15 @@ export function ImportParticipantsDialog({
   );
   const canImport = Boolean(csv && csv.rows.length > 0 && mappingComplete(mappings, activeFields));
 
-  function resetImportState() {
+  function clearLoadedCsv() {
     parseRequestRef.current += 1;
     setCsv(null);
     setMappings({});
     setSendConfirmationEmails(false);
+  }
+
+  function resetImportState() {
+    clearLoadedCsv();
     setProgress({ total: 0, processed: 0, imported: 0, failed: [] });
   }
 
@@ -263,8 +273,15 @@ export function ImportParticipantsDialog({
       } else {
         toast.success(`Imported ${importedCount} participant(s)`);
       }
+      clearLoadedCsv();
     } catch (err) {
-      toastError(err, "Could not import CSV");
+      toast.error(
+        `${getUserErrorMessage(err, "Could not import CSV")} ${partialImportMessage(
+          importedCount,
+          failedCount,
+        )}`,
+      );
+      if (importedCount > 0) clearLoadedCsv();
     } finally {
       setImporting(false);
     }

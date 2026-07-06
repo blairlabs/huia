@@ -31,6 +31,7 @@ function RollingTicketQr({ accessToken }: { accessToken: string }) {
       return Math.max(1_000, next.expiresAt - next.serverTime + QR_REFRESH_BUFFER_MS);
     } catch {
       setError(true);
+      setPayload(null);
       return QR_RETRY_DELAY_MS;
     }
   }, [accessToken, convex]);

@@ -3,7 +3,7 @@ import type { MutationCtx } from "@/convex/_generated/server";
 import { answerHasValue } from "@/convex/lib/participantAnswers";
 import type { FieldValues } from "@/convex/lib/registrations";
 
-async function applyFieldAnswerCountDeltas(
+export async function applyFieldAnswerCountDeltas(
   ctx: MutationCtx,
   deltas: Map<Id<"participantFields">, number>,
 ) {
@@ -20,7 +20,7 @@ async function applyFieldAnswerCountDeltas(
   );
 }
 
-function answerCountDeltasFromValues(
+export function answerCountDeltasFromValues(
   fieldValues: FieldValues,
   sign: 1 | -1,
 ): Map<Id<"participantFields">, number> {

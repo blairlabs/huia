@@ -1,5 +1,6 @@
 import { useMemo, useState } from "react";
 import { Link, useParams } from "@tanstack/react-router";
+import { useConvex } from "convex/react";
 import {
   type ColumnDef,
   type ColumnFiltersState,
@@ -9,7 +10,8 @@ import {
   useReactTable,
 } from "@tanstack/react-table";
 import { HugeiconsIcon } from "@hugeicons/react";
-import { Delete02Icon, PrinterIcon } from "@hugeicons/core-free-icons";
+import { Delete02Icon, FileExportIcon, PrinterIcon } from "@hugeicons/core-free-icons";
+import { api } from "@/convex/_generated/api";
 import type { Id } from "@/convex/_generated/dataModel";
 import { Badge } from "@/components/ui/badge";
 import { Button, buttonVariants } from "@/components/ui/button";
@@ -19,6 +21,7 @@ import { Empty, EmptyDescription, EmptyHeader, EmptyTitle } from "@/components/u
 import { Row, Stack } from "@/components/layout";
 import { Text } from "@/components/text";
 import { cn } from "@/lib/utils";
+import { toastError } from "@/lib/toast";
 import { answerHasValue } from "@/convex/lib/participantAnswers";
 import { BulkActionsBar } from "@/components/dashboard/data-table/bulk-actions-bar";
 import { ColumnRadioFilter } from "@/components/dashboard/data-table/column-radio-filter";
@@ -38,6 +41,13 @@ import { BulkDeleteParticipantsDialog } from "./bulk-delete-participants-dialog"
 import { DeleteParticipantDialog } from "./delete-participant-dialog";
 import { EditParticipantDialog } from "./edit-participant-dialog";
 import { FieldValueCell } from "./field-value-cell";
+import { ImportParticipantsDialog } from "./import-participants-dialog";
+import {
+  buildParticipantsCsv,
+  csvFilename,
+  downloadCsv,
+  type CsvRegistration,
+} from "./participant-csv";
 import type { ParticipantField, Registration } from "./types";
 
 function ActionsCell({ reg, fields }: { reg: Registration; fields: ParticipantField[] }) {
@@ -121,18 +131,24 @@ const statusLabels: Record<StatusFilterValue, string> = Object.fromEntries(
 ) as Record<StatusFilterValue, string>;
 
 export function ParticipantsDataTable({
+  eventId,
   registrations,
   fields,
 }: {
+  eventId: Id<"events">;
   registrations: Registration[];
   fields: ParticipantField[];
 }) {
+  const convex = useConvex();
   const [sorting, setSorting] = useState<SortingState>([]);
   const [globalFilter, setGlobalFilter] = useState("");
   const [columnFilters, setColumnFilters] = useState<ColumnFiltersState>([]);
   const [columnVisibility, setColumnVisibility] = useState<VisibilityState>({});
   const [rowSelection, setRowSelection] = useState<RowSelectionState>({});
   const [bulkDeleteOpen, setBulkDeleteOpen] = useState(false);
+  const [exportingAll, setExportingAll] = useState(false);
+  const [exportedAllCount, setExportedAllCount] = useState(0);
+  const [exportingSelected, setExportingSelected] = useState(false);
   const { org, event } = useParams({ strict: false }) as { org: string; event: string };
 
   const columns = useMemo(
@@ -173,6 +189,57 @@ export function ParticipantsDataTable({
     .getFilteredSelectedRowModel()
     .rows.map((row) => row.original._id as Id<"registrations">);
 
+  async function exportAllParticipants() {
+    setExportingAll(true);
+    setExportedAllCount(0);
+    try {
+      const csvChunks: string[] = [];
+      let cursor: string | null = null;
+      let isDone = false;
+      while (!isDone) {
+        const result: {
+          page: CsvRegistration[];
+          continueCursor: string;
+          isDone: boolean;
+        } = await convex.query(api.registrations.exportPage, {
+          eventId,
+          paginationOpts: { numItems: 500, cursor },
+        });
+        const csvChunk = buildParticipantsCsv(result.page, fields, {
+          includeHeader: csvChunks.length === 0,
+        });
+        if (csvChunk) csvChunks.push(csvChunk);
+        setExportedAllCount((count) => count + result.page.length);
+        cursor = result.continueCursor;
+        isDone = result.isDone;
+      }
+      if (csvChunks.length === 0) {
+        csvChunks.push(buildParticipantsCsv([], fields));
+      }
+      downloadCsv(csvChunks.join("\n"), csvFilename(event));
+    } catch (err) {
+      toastError(err, "Could not export participants");
+    } finally {
+      setExportingAll(false);
+      setExportedAllCount(0);
+    }
+  }
+
+  async function exportSelectedParticipants() {
+    setExportingSelected(true);
+    try {
+      const rows = await convex.query(api.registrations.exportByIds, {
+        eventId,
+        registrationIds: selectedIds,
+      });
+      downloadCsv(buildParticipantsCsv(rows, fields), csvFilename(event));
+    } catch (err) {
+      toastError(err, "Could not export selected participants");
+    } finally {
+      setExportingSelected(false);
+    }
+  }
+
   return (
     <Stack gap={4}>
       <Row gap={2} className="flex-wrap">
@@ -191,7 +258,17 @@ export function ParticipantsDataTable({
             table.getColumn("checkIn")?.setFilterValue(value === "all" ? undefined : value)
           }
         />
-        <div className="ml-auto">
+        <div className="ml-auto flex flex-wrap gap-2">
+          <ImportParticipantsDialog eventId={eventId} fields={fields} />
+          <Button
+            variant="outline"
+            size="sm"
+            onClick={() => void exportAllParticipants()}
+            disabled={exportingAll}
+          >
+            <HugeiconsIcon icon={FileExportIcon} size={16} />
+            {exportingAll ? `Exporting ${exportedAllCount}…` : "Export"}
+          </Button>
           <ColumnVisibilityToggle table={table} />
         </div>
       </Row>
@@ -206,6 +283,15 @@ export function ParticipantsDataTable({
           <HugeiconsIcon icon={PrinterIcon} size={16} />
           Print badges
         </Link>
+        <Button
+          variant="outline"
+          size="sm"
+          onClick={() => void exportSelectedParticipants()}
+          disabled={exportingSelected}
+        >
+          <HugeiconsIcon icon={FileExportIcon} size={16} />
+          {exportingSelected ? "Exporting…" : "Export"}
+        </Button>
         <Button variant="destructive" size="sm" onClick={() => setBulkDeleteOpen(true)}>
           <HugeiconsIcon icon={Delete02Icon} size={16} />
           Delete

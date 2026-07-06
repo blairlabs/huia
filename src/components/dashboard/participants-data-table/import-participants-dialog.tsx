@@ -235,6 +235,8 @@ export function ImportParticipantsDialog({
   async function handleImport() {
     if (!csv || !canImport) return;
     const rows = buildRows(csv, mappings, activeFields);
+    let importedCount = 0;
+    let failedCount = 0;
     setImporting(true);
     setProgress({ total: rows.length, processed: 0, imported: 0, failed: [] });
 
@@ -245,6 +247,8 @@ export function ImportParticipantsDialog({
           rows: batch,
           sendConfirmationEmails,
         });
+        importedCount += result.imported;
+        failedCount += result.failed.length;
         setProgress((current) => ({
           total: rows.length,
           processed: current.processed + batch.length,
@@ -252,7 +256,13 @@ export function ImportParticipantsDialog({
           failed: [...current.failed, ...result.failed],
         }));
       }
-      toast.success("CSV import complete");
+      if (importedCount === 0) {
+        toast.warning("No rows were imported");
+      } else if (failedCount > 0) {
+        toast.warning(`Imported ${importedCount} participant(s); ${failedCount} row(s) failed`);
+      } else {
+        toast.success(`Imported ${importedCount} participant(s)`);
+      }
     } catch (err) {
       toastError(err, "Could not import CSV");
     } finally {
@@ -261,8 +271,9 @@ export function ImportParticipantsDialog({
   }
 
   function handleOpenChange(nextOpen: boolean) {
+    if (importing && !nextOpen) return;
     setOpen(nextOpen);
-    if (!nextOpen && !importing) resetImportState();
+    if (!nextOpen) resetImportState();
   }
 
   return (
@@ -275,7 +286,7 @@ export function ImportParticipantsDialog({
           </Button>
         }
       />
-      <DialogContent className="sm:max-w-3xl">
+      <DialogContent className="sm:max-w-3xl" showCloseButton={!importing}>
         <DialogHeader>
           <DialogTitle>Import participants</DialogTitle>
         </DialogHeader>
@@ -288,7 +299,11 @@ export function ImportParticipantsDialog({
               type="file"
               accept=".csv,text/csv"
               disabled={importing}
-              onChange={(event) => void handleFile(event.target.files?.[0])}
+              onChange={(event) => {
+                const file = event.currentTarget.files?.[0];
+                event.currentTarget.value = "";
+                void handleFile(file);
+              }}
             />
             {csv ? (
               <Text variant="muted">
@@ -374,7 +389,7 @@ export function ImportParticipantsDialog({
           ) : null}
         </Stack>
 
-        <DialogFooter showCloseButton>
+        <DialogFooter showCloseButton={!importing}>
           <Button onClick={() => void handleImport()} disabled={!canImport || importing}>
             {importing ? "Importing…" : "Import"}
           </Button>

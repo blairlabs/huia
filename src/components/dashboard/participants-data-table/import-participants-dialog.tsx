@@ -224,11 +224,10 @@ export function ImportParticipantsDialog({
 
   async function handleFile(file: File | undefined) {
     if (!file) return;
+    clearLoadedCsv();
+    setProgress({ total: 0, processed: 0, imported: 0, failed: [] });
     const parseRequest = parseRequestRef.current + 1;
     parseRequestRef.current = parseRequest;
-    setCsv(null);
-    setMappings({});
-    setProgress({ total: 0, processed: 0, imported: 0, failed: [] });
     try {
       const parsed = await parseCsvFile(file);
       if (parseRequestRef.current !== parseRequest) return;

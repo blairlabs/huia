@@ -108,16 +108,19 @@ function EventImageUpload({
   currentUrl?: string | null;
 }) {
   const [removing, setRemoving] = useState(false);
+  const [uploading, setUploading] = useState(false);
   const generateUploadUrl = useMutation(api.events.generateImageUploadUrl);
   const registerImageStorage = useMutation(api.events.registerImageStorage);
   const setImage = useMutation(api.events.setImage);
   const cleanupImageUpload = useMutation(api.events.cleanupImageUpload);
   const removeImage = useMutation(api.events.removeImage);
   const hasImage = Boolean(currentUrl);
+  const busy = removing || uploading;
 
   async function handleFiles(files: File[]) {
     const file = files[0];
     if (!file) return;
+    setUploading(true);
     try {
       await uploadFileWithWorkflow(file, {
         prepare: async () => {
@@ -134,6 +137,8 @@ function EventImageUpload({
       toast.success("Event image updated");
     } catch (err) {
       toastError(err, "Could not upload event image");
+    } finally {
+      setUploading(false);
     }
   }
 
@@ -160,17 +165,11 @@ function EventImageUpload({
         currentPreview={currentUrl ? { url: currentUrl, alt: "Event" } : null}
         emptyLabel="No event image"
         chooseLabel={hasImage ? "Change image" : "Choose files"}
-        disabled={removing}
+        disabled={busy}
       />
       {hasImage ? (
         <Row gap={2} className="items-center">
-          <Button
-            variant="ghost"
-            size="sm"
-            disabled={removing}
-            onClick={handleRemove}
-            type="button"
-          >
+          <Button variant="ghost" size="sm" disabled={busy} onClick={handleRemove} type="button">
             Remove
           </Button>
           <Text variant="muted">Remove the current event image.</Text>

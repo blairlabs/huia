@@ -26,11 +26,15 @@ import { Text } from "@/components/text";
 import { cn } from "@/lib/utils";
 import { reorderByDragEvent } from "@/lib/dnd-reorder";
 import { toastError } from "@/lib/toast";
-import { uploadFilesSequentially } from "@/lib/upload-workflow";
+import { UploadFilesSequentiallyError, uploadFilesSequentially } from "@/lib/upload-workflow";
 
 type SponsorLogo = { storageId: Id<"_storage">; order: number; url: string };
 
 const SPONSOR_LOGO_MAX_BYTES = 4 * 1024 * 1024;
+
+function sponsorLogoCount(count: number) {
+  return `${count} sponsor ${count === 1 ? "logo" : "logos"}`;
+}
 
 function SortableSponsorLogo({ logo, onRemove }: { logo: SponsorLogo; onRemove: () => void }) {
   const { attributes, listeners, setNodeRef, transform, transition, isDragging } = useSortable({
@@ -123,7 +127,7 @@ export function SponsorLogos({
 
   async function handleFiles(files: File[]) {
     try {
-      await uploadFilesSequentially(files, {
+      const results = await uploadFilesSequentially(files, {
         prepare: async () => {
           const upload = await generateUploadUrl({ eventId });
           return { uploadUrl: upload.uploadUrl, context: upload };
@@ -135,9 +139,22 @@ export function SponsorLogos({
         cleanup: ({ storageId, context }) =>
           cleanupSponsorLogoUpload({ eventId, storageId, uploadId: context.uploadId }),
       });
-      toast.success(files.length === 1 ? "Sponsor logo added" : "Sponsor logos added");
+      toast.success(
+        results.length === 1 ? "Sponsor logo added" : `${sponsorLogoCount(results.length)} added`,
+      );
     } catch (err) {
-      toastError(err, "Could not add sponsor logo");
+      if (err instanceof UploadFilesSequentiallyError && err.partialResults.length > 0) {
+        const failedCount = files.length - err.partialResults.length;
+        toast.error(
+          `${sponsorLogoCount(err.partialResults.length)} added; ${sponsorLogoCount(failedCount)} failed`,
+        );
+        return;
+      }
+
+      toastError(
+        err instanceof UploadFilesSequentiallyError ? err.originalError : err,
+        files.length === 1 ? "Could not add sponsor logo" : "Could not add sponsor logos",
+      );
     }
   }
 
@@ -189,7 +206,6 @@ export function SponsorLogos({
               onUpload={handleFiles}
               size="icon-lg"
               buttonClassName="size-16"
-              aria-label="Add sponsor logo"
               aria-labelledby={labelledBy}
             >
               <HugeiconsIcon icon={ImageAdd02Icon} size={20} />

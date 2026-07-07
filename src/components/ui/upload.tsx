@@ -215,6 +215,62 @@ async function messageFromUploadError(err: unknown): Promise<string> {
   return "Upload failed";
 }
 
+type FileInputRef = { current: HTMLInputElement | null };
+
+function resetFileInput(inputRef: FileInputRef) {
+  if (inputRef.current) inputRef.current.value = "";
+}
+
+function useUploadState({
+  accept,
+  acceptedLabel,
+  maxBytes,
+  multiple,
+  disabled,
+  onUpload,
+  inputRef,
+}: UploadCommonProps & { inputRef: FileInputRef }) {
+  const [selectedFiles, setSelectedFiles] = useState<File[]>([]);
+  const [uploading, setUploading] = useState(false);
+  const [errors, setErrors] = useState<string[]>([]);
+
+  function resetSelection() {
+    setSelectedFiles([]);
+    setErrors([]);
+    resetFileInput(inputRef);
+  }
+
+  async function handleFiles(fileList: FileList | File[]) {
+    if (disabled || uploading) return;
+
+    const { files, errors: validationErrors } = validateFiles(
+      Array.from(fileList),
+      { accept, maxBytes, multiple },
+      acceptedLabel,
+    );
+    setErrors(validationErrors);
+    setSelectedFiles(files);
+    if (files.length === 0) {
+      resetFileInput(inputRef);
+      return;
+    }
+
+    setUploading(true);
+    try {
+      await onUpload(files);
+      setSelectedFiles([]);
+    } catch (err) {
+      setErrors([await messageFromUploadError(err)]);
+      setSelectedFiles([]);
+    } finally {
+      setUploading(false);
+      resetFileInput(inputRef);
+    }
+  }
+
+  return { selectedFiles, uploading, errors, handleFiles, resetSelection };
+}
+
 export function UploadButton({
   accept,
   acceptedLabel,
@@ -242,35 +298,19 @@ export function UploadButton({
   "aria-labelledby"?: string;
 }) {
   const inputRef = useRef<HTMLInputElement>(null);
-  const [selectedFiles, setSelectedFiles] = useState<File[]>([]);
-  const [uploading, setUploading] = useState(false);
-  const [errors, setErrors] = useState<string[]>([]);
+  const externalDisabled = Boolean(disabled || busy);
+  const { selectedFiles, uploading, errors, handleFiles } = useUploadState({
+    accept,
+    acceptedLabel,
+    maxBytes,
+    multiple,
+    disabled: externalDisabled,
+    busy,
+    onUpload,
+    inputRef,
+  });
   const isBusy = Boolean(busy || uploading);
   const isDisabled = Boolean(disabled || isBusy);
-
-  async function handleFiles(fileList: FileList | File[]) {
-    const { files, errors: validationErrors } = validateFiles(
-      Array.from(fileList),
-      { accept, maxBytes, multiple },
-      acceptedLabel,
-    );
-    setErrors(validationErrors);
-    setSelectedFiles(files);
-    if (files.length === 0) {
-      if (inputRef.current) inputRef.current.value = "";
-      return;
-    }
-    setUploading(true);
-    try {
-      await onUpload(files);
-      setSelectedFiles([]);
-    } catch (err) {
-      setErrors([await messageFromUploadError(err)]);
-    } finally {
-      setUploading(false);
-      if (inputRef.current) inputRef.current.value = "";
-    }
-  }
 
   return (
     <Stack gap={2} className={className}>
@@ -325,37 +365,20 @@ export function UploadDropzone({
 }) {
   const inputRef = useRef<HTMLInputElement>(null);
   const helpId = useId();
-  const [selectedFiles, setSelectedFiles] = useState<File[]>([]);
-  const [uploading, setUploading] = useState(false);
+  const externalDisabled = Boolean(disabled || busy);
+  const { selectedFiles, uploading, errors, handleFiles, resetSelection } = useUploadState({
+    accept,
+    acceptedLabel,
+    maxBytes,
+    multiple,
+    disabled: externalDisabled,
+    busy,
+    onUpload,
+    inputRef,
+  });
   const [dragActive, setDragActive] = useState(false);
-  const [errors, setErrors] = useState<string[]>([]);
   const isBusy = Boolean(busy || uploading);
   const isDisabled = Boolean(disabled || isBusy);
-
-  async function handleFiles(fileList: FileList | File[]) {
-    if (isDisabled) return;
-    const { files, errors: validationErrors } = validateFiles(
-      Array.from(fileList),
-      { accept, maxBytes, multiple },
-      acceptedLabel,
-    );
-    setErrors(validationErrors);
-    setSelectedFiles(files);
-    if (files.length === 0) {
-      if (inputRef.current) inputRef.current.value = "";
-      return;
-    }
-    setUploading(true);
-    try {
-      await onUpload(files);
-      setSelectedFiles([]);
-    } catch (err) {
-      setErrors([await messageFromUploadError(err)]);
-    } finally {
-      setUploading(false);
-      if (inputRef.current) inputRef.current.value = "";
-    }
-  }
 
   function openPicker() {
     if (!isDisabled) inputRef.current?.click();
@@ -371,6 +394,7 @@ export function UploadDropzone({
           !isDisabled &&
             "cursor-pointer focus-visible:border-ring focus-visible:ring-3 focus-visible:ring-ring/50",
         )}
+        role="button"
         tabIndex={isDisabled ? -1 : 0}
         aria-describedby={helpId}
         aria-disabled={isDisabled}
@@ -424,9 +448,7 @@ export function UploadDropzone({
                     className="inline-flex items-center gap-1 text-sm text-muted-foreground hover:text-foreground"
                     onClick={(event) => {
                       event.stopPropagation();
-                      setSelectedFiles([]);
-                      setErrors([]);
-                      if (inputRef.current) inputRef.current.value = "";
+                      resetSelection();
                     }}
                     disabled={isBusy}
                   >

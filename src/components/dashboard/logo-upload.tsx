@@ -12,11 +12,22 @@ import { EntityAvatar } from "@/components/entity-avatar";
 import { toastError } from "@/lib/toast";
 import { uploadFileWithWorkflow } from "@/lib/upload-workflow";
 import { Text } from "@/components/text";
+import { resizeImage } from "@/lib/resize-image";
 
 type OrgImageKind = "icon" | "logo";
 
-const ICON_MAX_BYTES = 512 * 1024;
+const ICON_SOURCE_MAX_BYTES = 5 * 1024 * 1024;
 const LOGO_MAX_BYTES = 4 * 1024 * 1024;
+
+async function iconFileForUpload(file: File): Promise<File> {
+  const resized = await resizeImage(file);
+  const stem = file.name.replace(/\.[^.]*$/, "") || "icon";
+  const extension = resized.type === "image/png" ? "png" : "webp";
+  return new File([resized], `${stem}.${extension}`, {
+    type: resized.type,
+    lastModified: Date.now(),
+  });
+}
 
 function ImagePreview({
   kind,
@@ -67,6 +78,7 @@ export function LogoUpload({
   disabled?: boolean;
 }) {
   const [removing, setRemoving] = useState(false);
+  const [uploading, setUploading] = useState(false);
   const generateUploadUrl = useMutation(api.organizations.generateBrandingUploadUrl);
   const registerBrandingStorage = useMutation(api.organizations.registerBrandingStorage);
   const updateBranding = useMutation(api.organizations.updateBranding);
@@ -74,15 +86,17 @@ export function LogoUpload({
   const removeIcon = useMutation(api.organizations.removeIcon);
   const removeLogo = useMutation(api.organizations.removeLogo);
   const hasImage = Boolean(currentUrl);
-  const busy = disabled || removing;
+  const busy = disabled || removing || uploading;
   const label = kind === "icon" ? "Icon" : "Logo";
-  const maxBytes = kind === "icon" ? ICON_MAX_BYTES : LOGO_MAX_BYTES;
+  const maxBytes = kind === "icon" ? ICON_SOURCE_MAX_BYTES : LOGO_MAX_BYTES;
 
   async function handleFiles(files: File[]) {
     const file = files[0];
     if (!file) return;
+    setUploading(true);
     try {
-      await uploadFileWithWorkflow(file, {
+      const uploadFile = kind === "icon" ? await iconFileForUpload(file) : file;
+      await uploadFileWithWorkflow(uploadFile, {
         prepare: async () => {
           const upload = await generateUploadUrl({ orgId, field: kind });
           return { uploadUrl: upload.uploadUrl, context: upload };
@@ -104,6 +118,8 @@ export function LogoUpload({
       toast.success(`${label} updated`);
     } catch (err) {
       toastError(err, `Could not upload ${label.toLowerCase()}`);
+    } finally {
+      setUploading(false);
     }
   }
 
@@ -133,7 +149,7 @@ export function LogoUpload({
         >
           <ImagePreview
             kind={kind}
-            uploading={removing}
+            uploading={removing || uploading}
             seed={orgSeed}
             name={orgName}
             src={currentUrl}
@@ -164,7 +180,7 @@ export function LogoUpload({
             ) : null}
           </Row>
           <Text variant="muted">
-            WebP, PNG, or JPEG. Max {kind === "icon" ? "512 KiB" : "4 MiB"}.
+            WebP, PNG, or JPEG. Max {kind === "icon" ? "5 MiB source" : "4 MiB"}.
           </Text>
         </Stack>
       </Row>

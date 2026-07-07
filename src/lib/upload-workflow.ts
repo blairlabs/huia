@@ -20,6 +20,32 @@ export type UploadWorkflow<TContext, TResult> = {
   cleanup?: (args: UploadCleanupArgs<TContext>) => Promise<unknown>;
 };
 
+export class UploadFilesSequentiallyError<TResult> extends Error {
+  readonly partialResults: TResult[];
+  readonly failedFile: File;
+  readonly failedIndex: number;
+  readonly originalError: unknown;
+
+  constructor({
+    partialResults,
+    failedFile,
+    failedIndex,
+    originalError,
+  }: {
+    partialResults: TResult[];
+    failedFile: File;
+    failedIndex: number;
+    originalError: unknown;
+  }) {
+    super(`Could not upload ${failedFile.name}`);
+    this.name = "UploadFilesSequentiallyError";
+    this.partialResults = partialResults;
+    this.failedFile = failedFile;
+    this.failedIndex = failedIndex;
+    this.originalError = originalError;
+  }
+}
+
 export async function uploadFileWithWorkflow<TContext, TResult>(
   file: File,
   workflow: UploadWorkflow<TContext, TResult>,
@@ -29,7 +55,16 @@ export async function uploadFileWithWorkflow<TContext, TResult>(
   try {
     return await workflow.commit({ file, storageId, context });
   } catch (err) {
-    await workflow.cleanup?.({ file, storageId, context }).catch(() => undefined);
+    try {
+      await workflow.cleanup?.({ file, storageId, context });
+    } catch (cleanupError) {
+      console.error("Upload cleanup failed after commit error", {
+        file: { name: file.name, size: file.size, type: file.type },
+        storageId,
+        context,
+        cleanupError,
+      });
+    }
     throw err;
   }
 }
@@ -39,8 +74,17 @@ export async function uploadFilesSequentially<TContext, TResult>(
   workflow: UploadWorkflow<TContext, TResult>,
 ): Promise<TResult[]> {
   const results: TResult[] = [];
-  for (const file of files) {
-    results.push(await uploadFileWithWorkflow(file, workflow));
+  for (const [failedIndex, file] of files.entries()) {
+    try {
+      results.push(await uploadFileWithWorkflow(file, workflow));
+    } catch (originalError) {
+      throw new UploadFilesSequentiallyError({
+        partialResults: results,
+        failedFile: file,
+        failedIndex,
+        originalError,
+      });
+    }
   }
   return results;
 }

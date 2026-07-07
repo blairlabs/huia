@@ -50,6 +50,18 @@ export const listForEvent = query({
   },
 });
 
+export const getCampaignBreadcrumb = query({
+  args: { campaignId: v.id("emailCampaigns") },
+  handler: async (ctx, { campaignId }) => {
+    const campaign = await ctx.db.get(campaignId);
+    if (!campaign) return null;
+    const event = await getEventWithMembership(ctx, campaign.eventId);
+    if (!event) return null;
+
+    return { subject: campaign.subject };
+  },
+});
+
 export const getCampaign = query({
   args: { campaignId: v.id("emailCampaigns") },
   handler: async (ctx, { campaignId }) => {

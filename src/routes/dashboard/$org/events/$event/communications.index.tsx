@@ -6,7 +6,6 @@ import { api } from "@/convex/_generated/api";
 import { Row, Stack } from "@/components/layout";
 import { Text } from "@/components/text";
 import { buttonVariants } from "@/components/ui/button";
-import { Card, CardContent } from "@/components/ui/card";
 import { Empty, EmptyDescription, EmptyHeader, EmptyTitle } from "@/components/ui/empty";
 import {
   Table,
@@ -16,8 +15,8 @@ import {
   TableHeader,
   TableRow,
 } from "@/components/ui/table";
-import { Skeleton } from "@/components/ui/skeleton";
 import { CampaignStatusBadge } from "@/components/dashboard/communications/status-badge";
+import { CommunicationsSkeleton } from "@/components/dashboard/skeletons";
 import { cn } from "@/lib/utils";
 import { formatDateTime } from "@/lib/format";
 import { useEvent } from "@/lib/use-event";
@@ -33,7 +32,7 @@ function Communications() {
   const unsubscribed = useQuery(api.communications.listUnsubscribed, { eventId });
 
   if (campaigns === undefined || unsubscribed === undefined) {
-    return <Skeleton className="h-64 w-full" />;
+    return <CommunicationsSkeleton />;
   }
 
   return (
@@ -54,7 +53,7 @@ function Communications() {
       </Row>
 
       {campaigns.length === 0 ? (
-        <Empty className="py-8">
+        <Empty className="border">
           <EmptyHeader>
             <EmptyTitle>No emails yet</EmptyTitle>
             <EmptyDescription>
@@ -63,50 +62,46 @@ function Communications() {
           </EmptyHeader>
         </Empty>
       ) : (
-        <Card>
-          <CardContent className="p-0">
-            <Table>
-              <TableHeader>
-                <TableRow>
-                  <TableHead>Subject</TableHead>
-                  <TableHead>Status</TableHead>
-                  <TableHead className="text-right">Sent</TableHead>
-                  <TableHead>When</TableHead>
-                </TableRow>
-              </TableHeader>
-              <TableBody>
-                {campaigns.map((campaign) => (
-                  <TableRow key={campaign._id}>
-                    <TableCell>
-                      <Link
-                        to="/dashboard/$org/events/$event/communications/$campaignId"
-                        params={{ org, event: eventId, campaignId: campaign._id }}
-                        className="font-medium hover:underline"
-                      >
-                        {campaign.subject}
-                      </Link>
-                    </TableCell>
-                    <TableCell>
-                      <CampaignStatusBadge status={campaign.status} />
-                    </TableCell>
-                    <TableCell className="text-right tabular-nums">
-                      {campaign.sentCount}/{campaign.recipientCount}
-                    </TableCell>
-                    <TableCell>
-                      <Text variant="muted">
-                        {campaign.status === "scheduled" && campaign.scheduledFor
-                          ? formatDateTime(campaign.scheduledFor)
-                          : campaign.sentAt
-                            ? formatDateTime(campaign.sentAt)
-                            : formatDateTime(campaign._creationTime)}
-                      </Text>
-                    </TableCell>
-                  </TableRow>
-                ))}
-              </TableBody>
-            </Table>
-          </CardContent>
-        </Card>
+        <Table>
+          <TableHeader>
+            <TableRow>
+              <TableHead>Subject</TableHead>
+              <TableHead>Status</TableHead>
+              <TableHead className="text-right">Sent</TableHead>
+              <TableHead>When</TableHead>
+            </TableRow>
+          </TableHeader>
+          <TableBody>
+            {campaigns.map((campaign) => (
+              <TableRow key={campaign._id}>
+                <TableCell>
+                  <Link
+                    to="/dashboard/$org/events/$event/communications/$campaignId"
+                    params={{ org, event: eventId, campaignId: campaign._id }}
+                    className="font-medium hover:underline"
+                  >
+                    {campaign.subject}
+                  </Link>
+                </TableCell>
+                <TableCell>
+                  <CampaignStatusBadge status={campaign.status} />
+                </TableCell>
+                <TableCell className="text-right tabular-nums">
+                  {campaign.sentCount}/{campaign.recipientCount}
+                </TableCell>
+                <TableCell>
+                  <Text variant="muted">
+                    {campaign.status === "scheduled" && campaign.scheduledFor
+                      ? formatDateTime(campaign.scheduledFor)
+                      : campaign.sentAt
+                        ? formatDateTime(campaign.sentAt)
+                        : formatDateTime(campaign._creationTime)}
+                  </Text>
+                </TableCell>
+              </TableRow>
+            ))}
+          </TableBody>
+        </Table>
       )}
 
       <Stack gap={2}>
@@ -118,30 +113,30 @@ function Communications() {
           any emails.
         </Text>
         {unsubscribed.length === 0 ? (
-          <Text variant="muted">No one has unsubscribed.</Text>
+          <Empty className="border">
+            <EmptyHeader>
+              <EmptyTitle>No one has unsubscribed.</EmptyTitle>
+            </EmptyHeader>
+          </Empty>
         ) : (
-          <Card>
-            <CardContent className="p-0">
-              <Table>
-                <TableHeader>
-                  <TableRow>
-                    <TableHead>Name</TableHead>
-                    <TableHead>Email</TableHead>
-                  </TableRow>
-                </TableHeader>
-                <TableBody>
-                  {unsubscribed.map((reg) => (
-                    <TableRow key={reg._id}>
-                      <TableCell className="font-medium">{reg.attendeeName}</TableCell>
-                      <TableCell>
-                        <Text variant="muted">{reg.attendeeEmail}</Text>
-                      </TableCell>
-                    </TableRow>
-                  ))}
-                </TableBody>
-              </Table>
-            </CardContent>
-          </Card>
+          <Table>
+            <TableHeader>
+              <TableRow>
+                <TableHead>Name</TableHead>
+                <TableHead>Email</TableHead>
+              </TableRow>
+            </TableHeader>
+            <TableBody>
+              {unsubscribed.map((reg) => (
+                <TableRow key={reg._id}>
+                  <TableCell className="font-medium">{reg.attendeeName}</TableCell>
+                  <TableCell>
+                    <Text variant="muted">{reg.attendeeEmail}</Text>
+                  </TableCell>
+                </TableRow>
+              ))}
+            </TableBody>
+          </Table>
         )}
       </Stack>
     </Stack>

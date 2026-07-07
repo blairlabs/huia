@@ -10,11 +10,11 @@
 
 import type * as analytics from "../analytics.js";
 import type * as checkouts from "../checkouts.js";
+import type * as checkoutsActions from "../checkoutsActions.js";
 import type * as communications from "../communications.js";
 import type * as communicationsData from "../communicationsData.js";
 import type * as communicationsDispatch from "../communicationsDispatch.js";
 import type * as communicationsSend from "../communicationsSend.js";
-import type * as checkoutsActions from "../checkoutsActions.js";
 import type * as connect from "../connect.js";
 import type * as connectActions from "../connectActions.js";
 import type * as crons from "../crons.js";

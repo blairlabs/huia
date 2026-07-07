@@ -15,13 +15,16 @@ const proseClass = "prose prose-sm prose-zinc max-w-none focus:outline-none min-
 export function RichTextEditor({
   value,
   onChange,
+  disabled = false,
 }: {
   value?: JSONContent;
   onChange: (json: JSONContent) => void;
+  disabled?: boolean;
 }) {
   const editor = useEditor({
     extensions: [StarterKit],
     content: value ?? "",
+    editable: !disabled,
     editorProps: { attributes: { class: proseClass } },
     onUpdate: ({ editor: e }) => onChange(e.getJSON()),
     immediatelyRender: false,
@@ -35,6 +38,10 @@ export function RichTextEditor({
     }
   }, [editor, value]);
 
+  useEffect(() => {
+    editor?.setEditable(!disabled);
+  }, [disabled, editor]);
+
   if (!editor) return null;
 
   return (
@@ -43,6 +50,7 @@ export function RichTextEditor({
         <Toggle
           size="sm"
           pressed={editor.isActive("bold")}
+          disabled={disabled}
           onPressedChange={() => editor.chain().focus().toggleBold().run()}
         >
           <HugeiconsIcon icon={TextBoldIcon} size={16} />
@@ -50,6 +58,7 @@ export function RichTextEditor({
         <Toggle
           size="sm"
           pressed={editor.isActive("italic")}
+          disabled={disabled}
           onPressedChange={() => editor.chain().focus().toggleItalic().run()}
         >
           <HugeiconsIcon icon={TextItalicIcon} size={16} />
@@ -57,6 +66,7 @@ export function RichTextEditor({
         <Toggle
           size="sm"
           pressed={editor.isActive("bulletList")}
+          disabled={disabled}
           onPressedChange={() => editor.chain().focus().toggleBulletList().run()}
         >
           <HugeiconsIcon icon={LeftToRightListBulletIcon} size={16} />

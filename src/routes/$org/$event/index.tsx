@@ -6,11 +6,13 @@ import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip
 import { Container, Row, Stack } from "@/components/layout";
 import { Text } from "@/components/text";
 import { RichText } from "@/components/rich-text";
-import { OrgBrand } from "@/components/org-brand";
+import { PublicEventBreadcrumb } from "@/components/public/public-breadcrumbs";
 import { PublicEventSkeleton } from "@/components/public/skeletons";
 import { cn } from "@/lib/utils";
 import { usePublicEvent } from "@/lib/use-public-event";
 import { formatEventDates, formatPrice } from "@/lib/format";
+import { hasRichTextContent } from "@/lib/rich-text-content";
+import { getAccentStyle } from "@/lib/org-accent";
 import type { JSONContent } from "@tiptap/react";
 
 export const Route = createFileRoute("/$org/$event/")({ component: PublicEvent });
@@ -25,13 +27,19 @@ function PublicEvent() {
   const { event: ev, org: organisation } = data;
 
   return (
-    <div className="min-h-svh">
-      <Container as="header" size="3xl">
-        <OrgBrand org={organisation} />
+    <div className="min-h-svh" style={getAccentStyle(organisation)}>
+      <Container as="header" size="5xl">
+        <PublicEventBreadcrumb org={organisation} eventName={ev.name} />
       </Container>
 
-      <Container as="main" size="3xl" className="py-0 pb-24">
+      <Container as="main" size="5xl" className="py-0 pb-24">
         <Stack gap={6}>
+          {ev.imageUrl ? (
+            <div className="overflow-hidden rounded-2xl border bg-muted">
+              <img src={ev.imageUrl} alt={ev.name} className="aspect-[16/9] w-full object-cover" />
+            </div>
+          ) : null}
+
           <Stack gap={2}>
             <Text variant="title" className="text-3xl">
               {ev.name}
@@ -61,7 +69,10 @@ function PublicEvent() {
                 <Link
                   to="/$org/$event/register"
                   params={{ org, event }}
-                  className={cn(buttonVariants({ size: "lg" }))}
+                  className={cn(
+                    buttonVariants({ size: "lg" }),
+                    "bg-(--org-accent) text-(--org-accent-foreground) hover:bg-(--org-accent) hover:opacity-90",
+                  )}
                 >
                   Register
                 </Link>
@@ -85,7 +96,9 @@ function PublicEvent() {
             </Row>
           ) : null}
 
-          {ev.description ? <RichText content={ev.description as JSONContent} /> : null}
+          {hasRichTextContent(ev.description) ? (
+            <RichText content={ev.description as JSONContent} />
+          ) : null}
         </Stack>
       </Container>
     </div>

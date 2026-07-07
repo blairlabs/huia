@@ -1,5 +1,8 @@
 import { createFileRoute, notFound } from "@tanstack/react-router";
 import { RegistrationForm } from "@/components/forms/registration-form";
+import { Container, Stack } from "@/components/layout";
+import { PublicRegisterBreadcrumb } from "@/components/public/public-breadcrumbs";
+import { Text } from "@/components/text";
 import { RegistrationSkeleton } from "@/components/public/skeletons";
 import { usePublicEvent } from "@/lib/use-public-event";
 
@@ -13,12 +16,19 @@ function Register() {
 
   if (data === undefined) return <RegistrationSkeleton />;
   if (data === null) throw notFound();
-  if (!data.event.registrationOpen)
+  if (!data.event.registrationOpen) {
     return (
-      <p className="flex min-h-svh items-center justify-center text-sm text-muted-foreground">
-        Registration isn't available.
-      </p>
+      <Container size="5xl">
+        <div className="mb-8">
+          <PublicRegisterBreadcrumb org={data.org} eventSlug={event} eventName={data.event.name} />
+        </div>
+        <Stack gap={3}>
+          <Text variant="title">Registration is closed</Text>
+          <Text variant="muted">Registration isn't available for {data.event.name}.</Text>
+        </Stack>
+      </Container>
     );
+  }
 
   return (
     <RegistrationForm

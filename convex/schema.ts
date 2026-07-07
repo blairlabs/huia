@@ -1,5 +1,59 @@
 import { defineSchema, defineTable } from "convex/server";
-import { v } from "convex/values";
+import { v, type Validator } from "convex/values";
+
+type JsonValue = string | number | boolean | null | JsonValue[] | { [key: string]: JsonValue };
+type RichTextAttrs = Record<string, JsonValue>;
+type RichTextMark = { type: string; attrs?: RichTextAttrs };
+type RichTextNode = {
+  type: string;
+  attrs?: RichTextAttrs;
+  content?: RichTextNode[];
+  marks?: RichTextMark[];
+  text?: string;
+};
+type RequiredValidator<T> = Validator<T, "required", string>;
+
+const jsonPrimitive = v.union(v.string(), v.number(), v.boolean(), v.null());
+
+function jsonValue(depth: number): RequiredValidator<JsonValue> {
+  if (depth <= 0) return jsonPrimitive as RequiredValidator<JsonValue>;
+  const child = jsonValue(depth - 1);
+  return v.union(
+    jsonPrimitive,
+    v.array(child),
+    v.record(v.string(), child),
+  ) as RequiredValidator<JsonValue>;
+}
+
+const richTextAttrs = v.record(v.string(), jsonValue(3)) as RequiredValidator<RichTextAttrs>;
+const richTextMark = v.object({
+  type: v.string(),
+  attrs: v.optional(richTextAttrs),
+}) as RequiredValidator<RichTextMark>;
+
+function richTextNode(depth: number): RequiredValidator<RichTextNode> {
+  return v.object({
+    type: v.string(),
+    attrs: v.optional(richTextAttrs),
+    content: v.optional(v.array(depth > 0 ? richTextNode(depth - 1) : richTextLeaf)),
+    marks: v.optional(v.array(richTextMark)),
+    text: v.optional(v.string()),
+  }) as RequiredValidator<RichTextNode>;
+}
+
+const richTextLeaf = v.object({
+  type: v.string(),
+  attrs: v.optional(richTextAttrs),
+  marks: v.optional(v.array(richTextMark)),
+  text: v.optional(v.string()),
+}) as RequiredValidator<RichTextNode>;
+
+// Matches Tiptap's JSONContent shape used by src/lib/rich-text-content.ts:
+// a root doc node containing nested nodes, optional text, marks, and JSON attrs.
+export const richTextContent = v.object({
+  type: v.literal("doc"),
+  content: v.optional(v.array(richTextNode(12))),
+});
 
 export const membershipRole = v.union(v.literal("owner"), v.literal("member"));
 export const membershipStatus = v.union(
@@ -60,6 +114,7 @@ export default defineSchema({
     iconStorageId: v.optional(v.id("_storage")),
     logoStorageId: v.optional(v.id("_storage")),
     accentColor: v.optional(v.string()),
+    publicDescription: v.optional(richTextContent),
     stripeAccountId: v.optional(v.string()),
     // True once the v2 connected account's merchant `card_payments` capability
     // reaches `active` (the v2 replacement for the deprecated `charges_enabled`).
@@ -95,10 +150,13 @@ export default defineSchema({
     description: v.optional(v.any()),
     location: v.optional(v.string()),
     startDate: v.optional(v.number()),
+    startDateSort: v.number(),
+    creationTimeDescSort: v.number(),
     endDate: v.optional(v.number()),
     contactEmail: v.optional(v.string()),
     ticketPriceCents: v.number(),
     bannerStorageId: v.optional(v.id("_storage")),
+    imageUploadId: v.optional(v.id("eventImageUploads")),
     publishedAt: v.optional(v.number()),
     // Denormalised counters, maintained by the registration/ticket mutations,
     // so analytics never has to scan the registrations or tickets tables.
@@ -107,7 +165,15 @@ export default defineSchema({
     updatedAt: v.number(),
   })
     .index("by_org", ["orgId"])
-    .index("by_org_and_slug", ["orgId", "slug"]),
+    .index("by_org_and_slug", ["orgId", "slug"])
+    .index("by_org_and_status", ["orgId", "status"])
+    .index("by_org_and_status_and_start_date_sort_and_creation_time_desc_sort", [
+      "orgId",
+      "status",
+      "startDateSort",
+      "creationTimeDescSort",
+    ])
+    .index("by_banner_storage", ["bannerStorageId"]),
 
   participantFields: defineTable({
     eventId: v.id("events"),
@@ -237,6 +303,15 @@ export default defineSchema({
   })
     .index("by_org", ["orgId"])
     .index("by_org_and_field", ["orgId", "field"]),
+
+  eventImageUploads: defineTable({
+    orgId: v.id("organizations"),
+    eventId: v.id("events"),
+    pendingStorageId: v.optional(v.id("_storage")),
+    updatedAt: v.number(),
+  })
+    .index("by_org", ["orgId"])
+    .index("by_event", ["eventId"]),
 
   tickets: defineTable({
     registrationId: v.id("registrations"),

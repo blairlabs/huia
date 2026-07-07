@@ -4,7 +4,7 @@ import { internal } from "./_generated/api";
 import type { Doc, Id } from "./_generated/dataModel";
 import { internalMutation, internalQuery, mutation, query } from "./_generated/server";
 import type { MutationCtx, QueryCtx } from "./_generated/server";
-import { membershipRole, membershipStatus } from "./schema";
+import { membershipRole, membershipStatus, richTextContent } from "./schema";
 import { getCurrentWorkosUserId, requireMembership, requireOwner } from "./lib/auth";
 import { normalizeHexColor } from "@/convex/lib/color";
 import { validateImageStorage } from "@/convex/lib/images";
@@ -13,6 +13,23 @@ import { uniqueSlug } from "@/convex/lib/slug";
 
 const ICON_MAX_BYTES = 512 * 1024;
 const LOGO_MAX_BYTES = 4 * 1024 * 1024;
+const PUBLIC_DESCRIPTION_MAX_CHARS = 500;
+
+type RichTextLike = { text?: unknown; content?: unknown };
+
+function richTextPlainTextLength(content: unknown, max: number): number {
+  let length = 0;
+  function visit(current: unknown) {
+    if (!current || typeof current !== "object" || length > max) return;
+    const node = current as RichTextLike;
+    if (typeof node.text === "string") length += node.text.length;
+    if (Array.isArray(node.content)) {
+      for (const child of node.content) visit(child);
+    }
+  }
+  visit(content);
+  return length;
+}
 
 function validateIconStorage(ctx: MutationCtx, storageId: Id<"_storage">) {
   return validateImageStorage(ctx, storageId, ICON_MAX_BYTES);
@@ -60,6 +77,7 @@ export async function toPublicOrg(ctx: QueryCtx, org: Doc<"organizations">) {
     name: org.name,
     slug: org.slug,
     accentColor: org.accentColor,
+    publicDescription: org.publicDescription,
     iconUrl: org.iconStorageId ? await ctx.storage.getUrl(org.iconStorageId) : null,
     logoUrl: org.logoStorageId ? await ctx.storage.getUrl(org.logoStorageId) : null,
   };
@@ -67,6 +85,13 @@ export async function toPublicOrg(ctx: QueryCtx, org: Doc<"organizations">) {
 
 export async function getIconUrl(ctx: QueryCtx, org: Doc<"organizations">) {
   return org.iconStorageId ? await ctx.storage.getUrl(org.iconStorageId) : null;
+}
+
+function comparePublicEvents(a: Doc<"events">, b: Doc<"events">) {
+  const aDate = a.startDate ?? Number.MAX_SAFE_INTEGER;
+  const bDate = b.startDate ?? Number.MAX_SAFE_INTEGER;
+  if (aDate !== bDate) return aDate - bDate;
+  return b._creationTime - a._creationTime;
 }
 
 function uniqueOrgSlug(ctx: MutationCtx, base: string): Promise<string> {
@@ -115,6 +140,36 @@ export const getBySlug = query({
       .withIndex("by_slug", (q) => q.eq("slug", slug))
       .unique();
     return org ? toPublicOrg(ctx, org) : null;
+  },
+});
+
+export const getPublicPage = query({
+  args: { slug: v.string() },
+  handler: async (ctx, { slug }) => {
+    const org = await ctx.db
+      .query("organizations")
+      .withIndex("by_slug", (q) => q.eq("slug", slug))
+      .unique();
+    if (!org) return null;
+
+    const orderedPublishedEvents = await ctx.db
+      .query("events")
+      .withIndex("by_org_and_status_and_start_date_sort_and_creation_time_desc_sort", (q) =>
+        q.eq("orgId", org._id).eq("status", "published"),
+      )
+      .order("asc")
+      .take(LIST_LIMIT);
+    const publishedEvents = orderedPublishedEvents.sort(comparePublicEvents);
+
+    return {
+      org: await toPublicOrg(ctx, org),
+      events: await Promise.all(
+        publishedEvents.map(async (event) => ({
+          ...event,
+          imageUrl: event.bannerStorageId ? await ctx.storage.getUrl(event.bannerStorageId) : null,
+        })),
+      ),
+    };
   },
 });
 
@@ -222,6 +277,7 @@ export const updateBranding = mutation({
     orgId: v.id("organizations"),
     name: v.optional(v.string()),
     accentColor: v.optional(v.string()),
+    publicDescription: v.optional(richTextContent),
     iconStorageId: v.optional(v.id("_storage")),
     logoStorageId: v.optional(v.id("_storage")),
   },
@@ -230,6 +286,17 @@ export const updateBranding = mutation({
     const patch: Record<string, unknown> = { updatedAt: Date.now() };
     if (rest.name !== undefined) patch.name = rest.name;
     if (rest.accentColor !== undefined) patch.accentColor = normalizeHexColor(rest.accentColor);
+    if (rest.publicDescription !== undefined) {
+      if (
+        richTextPlainTextLength(rest.publicDescription, PUBLIC_DESCRIPTION_MAX_CHARS) >
+        PUBLIC_DESCRIPTION_MAX_CHARS
+      ) {
+        throw new ConvexError(
+          `Keep the public description under ${PUBLIC_DESCRIPTION_MAX_CHARS} characters`,
+        );
+      }
+      patch.publicDescription = rest.publicDescription;
+    }
 
     // Replacing an image deletes the previous blob, so read the org once if
     // either image field is changing rather than per-field.

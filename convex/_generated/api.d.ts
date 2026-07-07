@@ -38,6 +38,7 @@ import type * as lib_slug from "../lib/slug.js";
 import type * as lib_stripe from "../lib/stripe.js";
 import type * as lib_tokens from "../lib/tokens.js";
 import type * as lib_totp from "../lib/totp.js";
+import type * as lib_totpConstants from "../lib/totpConstants.js";
 import type * as lib_zod_mutations from "../lib/zod_mutations.js";
 import type * as memberships from "../memberships.js";
 import type * as organizations from "../organizations.js";
@@ -86,6 +87,7 @@ declare const fullApi: ApiFromModules<{
   "lib/stripe": typeof lib_stripe;
   "lib/tokens": typeof lib_tokens;
   "lib/totp": typeof lib_totp;
+  "lib/totpConstants": typeof lib_totpConstants;
   "lib/zod_mutations": typeof lib_zod_mutations;
   memberships: typeof memberships;
   organizations: typeof organizations;

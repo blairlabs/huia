@@ -1,3 +1,4 @@
+import { useRef, useState } from "react";
 import { Link } from "@tanstack/react-router";
 import { useMutation } from "convex/react";
 import { toast } from "sonner";
@@ -7,8 +8,11 @@ import { api } from "@/convex/_generated/api";
 import { useAppForm } from "@/components/forms/form";
 import { UnsavedChangesGuard } from "@/components/forms/unsaved-changes-guard";
 import { resetIfUnedited, useSyncedForm } from "@/hooks/use-synced-form";
+import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardFooter, CardHeader, CardTitle } from "@/components/ui/card";
-import { Stack } from "@/components/layout";
+import { Label } from "@/components/ui/label";
+import { Spinner } from "@/components/ui/spinner";
+import { Row, Stack } from "@/components/layout";
 import { Text } from "@/components/text";
 import { RichTextEditor } from "@/components/rich-text-editor";
 import {
@@ -19,9 +23,15 @@ import {
   priceToInput,
 } from "@/lib/format";
 import { toastError } from "@/lib/toast";
+import { uploadImage } from "@/lib/upload-image";
+import type { Id } from "@/convex/_generated/dataModel";
 import type { useEvent } from "@/lib/use-event";
 
 type EventDoc = NonNullable<ReturnType<typeof useEvent>["event"]>;
+
+// Mirrors the server-side `EVENT_IMAGE_MAX_BYTES` limit in convex/events.ts so
+// oversized files are rejected before an upload URL is requested.
+const EVENT_IMAGE_MAX_BYTES = 4 * 1024 * 1024;
 
 const eventDateInputSchema = z
   .string()
@@ -88,6 +98,117 @@ function pricingDraft(event: EventDoc) {
     isPaid: event.ticketPriceCents > 0,
     ticketPrice: priceToInput(event.ticketPriceCents),
   };
+}
+
+function EventImageUpload({
+  eventId,
+  currentUrl,
+}: {
+  eventId: Id<"events">;
+  currentUrl?: string | null;
+}) {
+  const inputRef = useRef<HTMLInputElement>(null);
+  const [uploading, setUploading] = useState(false);
+  const generateUploadUrl = useMutation(api.events.generateImageUploadUrl);
+  const registerImageStorage = useMutation(api.events.registerImageStorage);
+  const setImage = useMutation(api.events.setImage);
+  const cleanupImageUpload = useMutation(api.events.cleanupImageUpload);
+  const removeImage = useMutation(api.events.removeImage);
+  const hasImage = Boolean(currentUrl);
+
+  async function handleFile(file: File) {
+    if (file.size > EVENT_IMAGE_MAX_BYTES) {
+      toast.error("Event image must be 4 MiB or smaller.");
+      if (inputRef.current) inputRef.current.value = "";
+      return;
+    }
+    setUploading(true);
+    try {
+      const upload = await generateUploadUrl({ eventId });
+      await uploadImage(
+        file,
+        () => Promise.resolve(upload.uploadUrl),
+        async (storageId) => {
+          await registerImageStorage({ eventId, uploadId: upload.uploadId, storageId });
+          await setImage({ eventId, uploadId: upload.uploadId, storageId });
+        },
+        (storageId) => cleanupImageUpload({ eventId, uploadId: upload.uploadId, storageId }),
+      );
+      toast.success("Event image updated");
+    } catch (err) {
+      toastError(err, "Could not upload event image");
+    } finally {
+      setUploading(false);
+      if (inputRef.current) inputRef.current.value = "";
+    }
+  }
+
+  async function handleRemove() {
+    setUploading(true);
+    try {
+      await removeImage({ eventId });
+      toast.success("Event image removed");
+    } catch (err) {
+      toastError(err, "Could not remove event image");
+    } finally {
+      setUploading(false);
+    }
+  }
+
+  return (
+    <Stack gap={2}>
+      <Label>Event image</Label>
+      <div className="overflow-hidden rounded-xl border bg-muted/30">
+        <div className="relative aspect-[16/9] w-full">
+          {uploading ? (
+            <span className="absolute inset-0 flex items-center justify-center bg-muted">
+              <Spinner />
+            </span>
+          ) : currentUrl ? (
+            <img src={currentUrl} alt="Event" className="size-full object-cover" />
+          ) : (
+            <span className="absolute inset-0 flex items-center justify-center text-sm text-muted-foreground">
+              No event image
+            </span>
+          )}
+        </div>
+      </div>
+      <Row gap={2} className="items-center">
+        <Button
+          variant="outline"
+          size="sm"
+          disabled={uploading}
+          onClick={() => inputRef.current?.click()}
+          type="button"
+        >
+          {hasImage ? "Change image" : "Upload image"}
+        </Button>
+        {hasImage ? (
+          <Button
+            variant="ghost"
+            size="sm"
+            disabled={uploading}
+            onClick={handleRemove}
+            type="button"
+          >
+            Remove
+          </Button>
+        ) : null}
+        <Text variant="muted">WebP, PNG, or JPEG. Max 4 MiB.</Text>
+      </Row>
+      <input
+        ref={inputRef}
+        type="file"
+        aria-label="Upload event image"
+        accept="image/webp,image/png,image/jpeg"
+        className="hidden"
+        onChange={(e) => {
+          const file = e.target.files?.[0];
+          if (file) void handleFile(file);
+        }}
+      />
+    </Stack>
+  );
 }
 
 export function EventDetailsSettingsCard({ event }: { event: EventDoc }) {
@@ -170,6 +291,8 @@ export function EventDetailsSettingsCard({ event }: { event: EventDoc }) {
               <form.AppField name="contactEmail">
                 {(field) => <field.TextField id="contact" label="Contact email" type="email" />}
               </form.AppField>
+
+              <EventImageUpload eventId={event._id} currentUrl={event.imageUrl} />
 
               <form.AppField name="description">
                 {(field) => (

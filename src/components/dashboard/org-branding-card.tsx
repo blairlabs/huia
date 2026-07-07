@@ -1,5 +1,7 @@
 import { useMutation } from "convex/react";
+import type { FunctionArgs } from "convex/server";
 import { toast } from "sonner";
+import type { JSONContent } from "@tiptap/react";
 import { z } from "zod";
 import { api } from "@/convex/_generated/api";
 import type { useOrg } from "@/lib/use-org";
@@ -10,19 +12,33 @@ import { Card, CardContent, CardFooter, CardHeader, CardTitle } from "@/componen
 import { Stack } from "@/components/layout";
 import { Text } from "@/components/text";
 import { LogoUpload } from "@/components/dashboard/logo-upload";
+import { RichTextEditor } from "@/components/rich-text-editor";
+import { richTextToPlainText } from "@/lib/rich-text-content";
 import { toastError } from "@/lib/toast";
 
 type Org = NonNullable<ReturnType<typeof useOrg>["org"]>;
+type UpdateBrandingArgs = FunctionArgs<typeof api.organizations.updateBranding>;
+
+const PUBLIC_DESCRIPTION_MAX_CHARS = 500;
 
 const brandingSchema = z.object({
   name: z.string().trim().min(1, "Organisation name is required"),
   accent: z.string().trim().min(1, "Accent colour is required"),
+  publicDescription: z.custom<JSONContent | undefined>().superRefine((value, ctx) => {
+    if (richTextToPlainText(value).length > PUBLIC_DESCRIPTION_MAX_CHARS) {
+      ctx.addIssue({
+        code: "custom",
+        message: `Keep the public description under ${PUBLIC_DESCRIPTION_MAX_CHARS} characters`,
+      });
+    }
+  }),
 });
 
 function brandingDraft(org: Org) {
   return {
     name: org.name,
     accent: org.accentColor ?? "#18181b",
+    publicDescription: org.publicDescription as JSONContent | undefined,
   };
 }
 
@@ -31,7 +47,12 @@ export function OrgBrandingCard({ org, isOwner }: { org: Org; isOwner: boolean }
 
   async function save(value: ReturnType<typeof brandingDraft>) {
     const parsed = brandingSchema.parse(value);
-    await update({ orgId: org._id, name: parsed.name, accentColor: parsed.accent });
+    await update({
+      orgId: org._id,
+      name: parsed.name,
+      accentColor: parsed.accent,
+      publicDescription: parsed.publicDescription as UpdateBrandingArgs["publicDescription"],
+    });
     return parsed;
   }
 
@@ -50,7 +71,12 @@ export function OrgBrandingCard({ org, isOwner }: { org: Org; isOwner: boolean }
     },
   });
 
-  useSyncedForm(form, `${org.name}::${org.accentColor ?? ""}`, org._id, () => brandingDraft(org));
+  useSyncedForm(
+    form,
+    `${org.name}::${org.accentColor ?? ""}::${JSON.stringify(org.publicDescription ?? null)}`,
+    org._id,
+    () => brandingDraft(org),
+  );
 
   return (
     <Card>
@@ -98,6 +124,19 @@ export function OrgBrandingCard({ org, isOwner }: { org: Org; isOwner: boolean }
                     swatchAriaLabel="Accent colour"
                     hexAriaLabel="Accent colour hex code"
                   />
+                )}
+              </form.AppField>
+              <form.AppField name="publicDescription">
+                {(field) => (
+                  <Stack gap={2}>
+                    <Text className="font-medium text-foreground">Public description</Text>
+                    <RichTextEditor
+                      value={field.state.value}
+                      onChange={field.handleChange}
+                      disabled={!isOwner}
+                    />
+                    <Text variant="muted">Shown on your public organisation page.</Text>
+                  </Stack>
                 )}
               </form.AppField>
             </Stack>

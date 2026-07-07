@@ -23,30 +23,35 @@ function RollingTicketQr({ accessToken }: { accessToken: string }) {
   const [payload, setPayload] = useState<string | null>(null);
   const [error, setError] = useState(false);
 
-  const refresh = useCallback(async (): Promise<number | null> => {
-    try {
-      const timeBucket = Math.floor(Date.now() / TOTP_STEP_MS);
-      const next = await convex.query(api.tickets.issueRollingQrPayload, {
-        accessToken,
-        timeBucket,
-      });
-      setError(false);
-      setPayload(next.payload);
-      if (next.payload === null || next.expiresAt === null) return null;
-      return Math.max(1_000, next.expiresAt - next.serverTime + QR_REFRESH_BUFFER_MS);
-    } catch {
-      setError(true);
-      setPayload(null);
-      return QR_RETRY_DELAY_MS;
-    }
-  }, [accessToken, convex]);
+  const refresh = useCallback(
+    async (isCurrent: () => boolean): Promise<number | null> => {
+      try {
+        const timeBucket = Math.floor(Date.now() / TOTP_STEP_MS);
+        const next = await convex.query(api.tickets.issueRollingQrPayload, {
+          accessToken,
+          timeBucket,
+        });
+        if (!isCurrent()) return null;
+        setError(false);
+        setPayload(next.payload);
+        if (next.payload === null || next.expiresAt === null) return null;
+        return Math.max(1_000, next.expiresAt - next.serverTime + QR_REFRESH_BUFFER_MS);
+      } catch {
+        if (!isCurrent()) return null;
+        setError(true);
+        setPayload(null);
+        return QR_RETRY_DELAY_MS;
+      }
+    },
+    [accessToken, convex],
+  );
 
   useEffect(() => {
     let active = true;
     let timer: ReturnType<typeof setTimeout> | null = null;
 
     async function scheduleNextRefresh() {
-      const delay = await refresh();
+      const delay = await refresh(() => active);
       if (!active || delay === null) return;
       timer = setTimeout(scheduleNextRefresh, delay);
     }

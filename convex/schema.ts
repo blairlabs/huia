@@ -1,5 +1,59 @@
 import { defineSchema, defineTable } from "convex/server";
-import { v } from "convex/values";
+import { v, type Validator } from "convex/values";
+
+type JsonValue = string | number | boolean | null | JsonValue[] | { [key: string]: JsonValue };
+type RichTextAttrs = Record<string, JsonValue>;
+type RichTextMark = { type: string; attrs?: RichTextAttrs };
+type RichTextNode = {
+  type: string;
+  attrs?: RichTextAttrs;
+  content?: RichTextNode[];
+  marks?: RichTextMark[];
+  text?: string;
+};
+type RequiredValidator<T> = Validator<T, "required", string>;
+
+const jsonPrimitive = v.union(v.string(), v.number(), v.boolean(), v.null());
+
+function jsonValue(depth: number): RequiredValidator<JsonValue> {
+  if (depth <= 0) return jsonPrimitive as RequiredValidator<JsonValue>;
+  const child = jsonValue(depth - 1);
+  return v.union(
+    jsonPrimitive,
+    v.array(child),
+    v.record(v.string(), child),
+  ) as RequiredValidator<JsonValue>;
+}
+
+const richTextAttrs = v.record(v.string(), jsonValue(3)) as RequiredValidator<RichTextAttrs>;
+const richTextMark = v.object({
+  type: v.string(),
+  attrs: v.optional(richTextAttrs),
+}) as RequiredValidator<RichTextMark>;
+
+function richTextNode(depth: number): RequiredValidator<RichTextNode> {
+  return v.object({
+    type: v.string(),
+    attrs: v.optional(richTextAttrs),
+    content: v.optional(v.array(depth > 0 ? richTextNode(depth - 1) : richTextLeaf)),
+    marks: v.optional(v.array(richTextMark)),
+    text: v.optional(v.string()),
+  }) as RequiredValidator<RichTextNode>;
+}
+
+const richTextLeaf = v.object({
+  type: v.string(),
+  attrs: v.optional(richTextAttrs),
+  marks: v.optional(v.array(richTextMark)),
+  text: v.optional(v.string()),
+}) as RequiredValidator<RichTextNode>;
+
+// Matches Tiptap's JSONContent shape used by src/lib/rich-text-content.ts:
+// a root doc node containing nested nodes, optional text, marks, and JSON attrs.
+export const richTextContent = v.object({
+  type: v.literal("doc"),
+  content: v.optional(v.array(richTextNode(12))),
+});
 
 export const membershipRole = v.union(v.literal("owner"), v.literal("member"));
 export const membershipStatus = v.union(
@@ -60,7 +114,7 @@ export default defineSchema({
     iconStorageId: v.optional(v.id("_storage")),
     logoStorageId: v.optional(v.id("_storage")),
     accentColor: v.optional(v.string()),
-    publicDescription: v.optional(v.any()),
+    publicDescription: v.optional(richTextContent),
     stripeAccountId: v.optional(v.string()),
     // True once the v2 connected account's merchant `card_payments` capability
     // reaches `active` (the v2 replacement for the deprecated `charges_enabled`).

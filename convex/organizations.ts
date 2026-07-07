@@ -4,7 +4,7 @@ import { internal } from "./_generated/api";
 import type { Doc, Id } from "./_generated/dataModel";
 import { internalMutation, internalQuery, mutation, query } from "./_generated/server";
 import type { MutationCtx, QueryCtx } from "./_generated/server";
-import { membershipRole, membershipStatus } from "./schema";
+import { membershipRole, membershipStatus, richTextContent } from "./schema";
 import { getCurrentWorkosUserId, requireMembership, requireOwner } from "./lib/auth";
 import { normalizeHexColor } from "@/convex/lib/color";
 import { validateImageStorage } from "@/convex/lib/images";
@@ -256,7 +256,7 @@ export const updateBranding = mutation({
     orgId: v.id("organizations"),
     name: v.optional(v.string()),
     accentColor: v.optional(v.string()),
-    publicDescription: v.optional(v.any()),
+    publicDescription: v.optional(richTextContent),
     iconStorageId: v.optional(v.id("_storage")),
     logoStorageId: v.optional(v.id("_storage")),
   },

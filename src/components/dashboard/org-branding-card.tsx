@@ -1,4 +1,5 @@
 import { useMutation } from "convex/react";
+import type { FunctionArgs } from "convex/server";
 import { toast } from "sonner";
 import type { JSONContent } from "@tiptap/react";
 import { z } from "zod";
@@ -15,6 +16,7 @@ import { RichTextEditor } from "@/components/rich-text-editor";
 import { toastError } from "@/lib/toast";
 
 type Org = NonNullable<ReturnType<typeof useOrg>["org"]>;
+type UpdateBrandingArgs = FunctionArgs<typeof api.organizations.updateBranding>;
 
 const brandingSchema = z.object({
   name: z.string().trim().min(1, "Organisation name is required"),
@@ -39,7 +41,7 @@ export function OrgBrandingCard({ org, isOwner }: { org: Org; isOwner: boolean }
       orgId: org._id,
       name: parsed.name,
       accentColor: parsed.accent,
-      publicDescription: parsed.publicDescription,
+      publicDescription: parsed.publicDescription as UpdateBrandingArgs["publicDescription"],
     });
     return parsed;
   }

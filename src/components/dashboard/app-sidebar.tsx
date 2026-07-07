@@ -1,9 +1,6 @@
 import { useParams, useRouterState } from "@tanstack/react-router";
-import { useQuery } from "convex/react";
-import { api } from "@/convex/_generated/api";
 import type { Id } from "@/convex/_generated/dataModel";
 import { Sidebar, SidebarContent, SidebarFooter, SidebarHeader } from "@/components/ui/sidebar";
-import { useAuth } from "@/lib/auth";
 import { EventNav } from "./sidebar/event-nav";
 import { OrgNav } from "./sidebar/org-nav";
 import { SettingsNav } from "./sidebar/settings-nav";
@@ -20,11 +17,6 @@ export function AppSidebar() {
   const isSettingsPage = useRouterState({
     select: (state) => state.location.pathname.startsWith("/dashboard/settings"),
   });
-  const { organizationId } = useAuth();
-  const orgs = useQuery(api.organizations.listForCurrentUser);
-  const backOrgSlug =
-    orgs?.find((org) => org.workosOrgId === organizationId)?.slug ?? orgs?.[0]?.slug;
-
   return (
     <Sidebar>
       <SidebarHeader>
@@ -32,7 +24,7 @@ export function AppSidebar() {
       </SidebarHeader>
       <SidebarContent>
         {isSettingsPage ? (
-          <SettingsNav orgSlug={backOrgSlug} orgsLoading={orgs === undefined} />
+          <SettingsNav />
         ) : eventId && orgSlug ? (
           <EventNav orgSlug={orgSlug} eventId={eventId} />
         ) : orgSlug ? (

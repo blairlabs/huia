@@ -1,6 +1,5 @@
 import { Settings02Icon, UserIcon } from "@hugeicons/core-free-icons";
-import { SidebarGroup, SidebarGroupLabel, SidebarMenu } from "@/components/ui/sidebar";
-import { DashboardBackLink } from "./dashboard-back-link";
+import { SidebarGroup, SidebarGroupLabel } from "@/components/ui/sidebar";
 import { NavMenu } from "./nav-menu";
 import type { NavItem } from "./types";
 
@@ -14,24 +13,11 @@ const items: NavItem[] = [
   { label: "Account", to: "/dashboard/settings/account", icon: UserIcon },
 ];
 
-export function SettingsNav({
-  orgSlug,
-  orgsLoading,
-}: {
-  orgSlug: string | undefined;
-  orgsLoading: boolean;
-}) {
+export function SettingsNav() {
   return (
-    <>
-      <SidebarGroup>
-        <SidebarMenu>
-          <DashboardBackLink orgSlug={orgSlug} orgsLoading={orgsLoading} />
-        </SidebarMenu>
-      </SidebarGroup>
-      <SidebarGroup>
-        <SidebarGroupLabel>Settings</SidebarGroupLabel>
-        <NavMenu items={items} />
-      </SidebarGroup>
-    </>
+    <SidebarGroup>
+      <SidebarGroupLabel>Settings</SidebarGroupLabel>
+      <NavMenu items={items} />
+    </SidebarGroup>
   );
 }

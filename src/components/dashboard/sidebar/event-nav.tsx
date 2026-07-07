@@ -1,8 +1,5 @@
-import { Link } from "@tanstack/react-router";
 import { useQuery } from "convex/react";
-import { HugeiconsIcon } from "@hugeicons/react";
 import {
-  ArrowLeft01Icon,
   CheckmarkBadge01Icon,
   DashboardSquare01Icon,
   DiscountTag01Icon,
@@ -12,13 +9,7 @@ import {
 } from "@hugeicons/core-free-icons";
 import { api } from "@/convex/_generated/api";
 import type { Id } from "@/convex/_generated/dataModel";
-import {
-  SidebarGroup,
-  SidebarGroupLabel,
-  SidebarMenu,
-  SidebarMenuButton,
-  SidebarMenuItem,
-} from "@/components/ui/sidebar";
+import { SidebarGroup, SidebarGroupLabel } from "@/components/ui/sidebar";
 import { LineSkeleton } from "@/components/line-skeleton";
 import { NavMenu } from "./nav-menu";
 import type { NavItem } from "./types";
@@ -37,29 +28,15 @@ export function EventNav({ orgSlug, eventId }: { orgSlug: string; eventId: Id<"e
   ];
 
   return (
-    <>
-      <SidebarGroup>
-        <SidebarMenu>
-          <SidebarMenuItem>
-            <Link to="/dashboard/$org/events" params={{ org: orgSlug }}>
-              <SidebarMenuButton render={<span />}>
-                <HugeiconsIcon icon={ArrowLeft01Icon} size={16} />
-                <span>All events</span>
-              </SidebarMenuButton>
-            </Link>
-          </SidebarMenuItem>
-        </SidebarMenu>
-      </SidebarGroup>
-      <SidebarGroup>
-        <SidebarGroupLabel className="truncate">
-          {isLoading ? (
-            <LineSkeleton className="text-xs font-medium w-28" />
-          ) : (
-            (event?.name ?? "Event")
-          )}
-        </SidebarGroupLabel>
-        <NavMenu items={items} />
-      </SidebarGroup>
-    </>
+    <SidebarGroup>
+      <SidebarGroupLabel className="truncate">
+        {isLoading ? (
+          <LineSkeleton className="text-xs font-medium w-28" />
+        ) : (
+          (event?.name ?? "Event")
+        )}
+      </SidebarGroupLabel>
+      <NavMenu items={items} />
+    </SidebarGroup>
   );
 }

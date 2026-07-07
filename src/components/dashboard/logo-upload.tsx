@@ -100,7 +100,6 @@ export function LogoUpload({
       <Label>{label}</Label>
       <UploadDropzone
         accept="image/webp,image/png,image/jpeg"
-        acceptedLabel="WebP, PNG, or JPEG"
         maxBytes={maxBytes}
         disabled={busy}
         onUpload={handleFiles}

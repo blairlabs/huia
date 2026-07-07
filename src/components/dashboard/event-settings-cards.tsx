@@ -158,7 +158,6 @@ function EventImageUpload({
       <Label>Event image</Label>
       <UploadDropzone
         accept="image/webp,image/png,image/jpeg"
-        acceptedLabel="WebP, PNG, or JPEG"
         maxBytes={EVENT_IMAGE_MAX_BYTES}
         onUpload={handleFiles}
         currentPreview={currentPreview}

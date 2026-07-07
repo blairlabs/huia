@@ -26,7 +26,6 @@ type UploadValidationConfig = {
 };
 
 type UploadCommonProps = UploadValidationConfig & {
-  acceptedLabel: string;
   disabled?: boolean;
   busy?: boolean;
   onUpload: (files: File[]) => Promise<void> | void;
@@ -56,6 +55,62 @@ function acceptTokens(accept: string): string[] {
     .filter(Boolean);
 }
 
+const ACCEPT_LABELS: Record<string, string> = {
+  ".gif": "GIF",
+  ".jpeg": "JPEG",
+  ".jpg": "JPEG",
+  ".pdf": "PDF",
+  ".png": "PNG",
+  ".svg": "SVG",
+  ".webp": "WebP",
+  "application/pdf": "PDF",
+  "image/gif": "GIF",
+  "image/jpeg": "JPEG",
+  "image/png": "PNG",
+  "image/svg+xml": "SVG",
+  "image/webp": "WebP",
+  "text/csv": "CSV",
+};
+
+const ACCEPT_LABEL_ORDER: Record<string, number> = {
+  PNG: 10,
+  JPEG: 20,
+  WebP: 30,
+  GIF: 40,
+  SVG: 50,
+  PDF: 60,
+  CSV: 70,
+};
+
+function titleCase(value: string): string {
+  return value.charAt(0).toUpperCase() + value.slice(1);
+}
+
+function labelForAcceptToken(token: string): string {
+  const known = ACCEPT_LABELS[token];
+  if (known) return known;
+  if (token.endsWith("/*")) return `${titleCase(token.slice(0, -2))} files`;
+  if (token.startsWith(".")) return token.slice(1).toUpperCase();
+  return token;
+}
+
+function formatReadableList(items: string[]): string {
+  if (items.length === 0) return "files";
+  if (items.length === 1) return items[0];
+  if (items.length === 2) return `${items[0]} or ${items[1]}`;
+  return `${items.slice(0, -1).join(", ")}, or ${items.at(-1)}`;
+}
+
+function acceptedLabelFor(accept: string): string {
+  const labels = Array.from(new Set(acceptTokens(accept).map(labelForAcceptToken)));
+  labels.sort(
+    (a, b) =>
+      (ACCEPT_LABEL_ORDER[a] ?? Number.MAX_SAFE_INTEGER) -
+        (ACCEPT_LABEL_ORDER[b] ?? Number.MAX_SAFE_INTEGER) || a.localeCompare(b),
+  );
+  return formatReadableList(labels);
+}
+
 function extensionFor(file: File): string {
   const dotIndex = file.name.lastIndexOf(".");
   return dotIndex === -1 ? "" : file.name.slice(dotIndex).toLowerCase();
@@ -80,10 +135,10 @@ function isImageFile(file: File): boolean {
 function validateFiles(
   files: File[],
   { accept, maxBytes, multiple }: UploadValidationConfig,
-  acceptedLabel: string,
 ): { files: File[]; errors: string[] } {
   const errors: string[] = [];
   const selected = multiple ? files : files.slice(0, 1);
+  const acceptedLabel = acceptedLabelFor(accept);
 
   if (!multiple && files.length > 1) {
     errors.push("Choose one file only.");
@@ -120,16 +175,10 @@ function useFilePreviews(files: File[]): FilePreview[] {
   return previews;
 }
 
-function UploadHelperText({
-  acceptedLabel,
-  maxBytes,
-}: {
-  acceptedLabel: string;
-  maxBytes: number;
-}) {
+function UploadHelperText({ accept, maxBytes }: { accept: string; maxBytes: number }) {
   return (
     <Text variant="muted">
-      {acceptedLabel}. Max {formatBytes(maxBytes)}.
+      {acceptedLabelFor(accept)}. Max {formatBytes(maxBytes)}.
     </Text>
   );
 }
@@ -247,7 +296,6 @@ function resetFileInput(inputRef: FileInputRef) {
 
 function useUploadState({
   accept,
-  acceptedLabel,
   maxBytes,
   multiple,
   disabled,
@@ -267,11 +315,11 @@ function useUploadState({
   async function handleFiles(fileList: FileList | File[]) {
     if (disabled || uploading) return;
 
-    const { files, errors: validationErrors } = validateFiles(
-      Array.from(fileList),
-      { accept, maxBytes, multiple },
-      acceptedLabel,
-    );
+    const { files, errors: validationErrors } = validateFiles(Array.from(fileList), {
+      accept,
+      maxBytes,
+      multiple,
+    });
     setErrors(validationErrors);
     setSelectedFiles(files);
     if (files.length === 0) {
@@ -297,7 +345,6 @@ function useUploadState({
 
 export function UploadButton({
   accept,
-  acceptedLabel,
   maxBytes,
   multiple,
   disabled,
@@ -325,7 +372,6 @@ export function UploadButton({
   const externalDisabled = Boolean(disabled || busy);
   const { selectedFiles, uploading, errors, handleFiles } = useUploadState({
     accept,
-    acceptedLabel,
     maxBytes,
     multiple,
     disabled: externalDisabled,
@@ -371,7 +417,6 @@ export function UploadButton({
 
 export function UploadDropzone({
   accept,
-  acceptedLabel,
   maxBytes,
   multiple,
   disabled,
@@ -396,7 +441,6 @@ export function UploadDropzone({
   const externalDisabled = Boolean(disabled || busy);
   const { selectedFiles, uploading, errors, handleFiles, resetSelection } = useUploadState({
     accept,
-    acceptedLabel,
     maxBytes,
     multiple,
     disabled: externalDisabled,
@@ -453,7 +497,7 @@ export function UploadDropzone({
             <Stack gap={1} className="min-w-0 flex-1">
               <p className="text-sm font-medium">Choose files or drag and drop</p>
               <div id={helpId}>
-                <UploadHelperText acceptedLabel={acceptedLabel} maxBytes={maxBytes} />
+                <UploadHelperText accept={accept} maxBytes={maxBytes} />
               </div>
             </Stack>
             <div className="flex shrink-0 gap-2">

@@ -11,9 +11,12 @@ import type { VariantProps } from "class-variance-authority";
 type UploadSize = NonNullable<VariantProps<typeof buttonVariants>["size"]>;
 type UploadVariant = NonNullable<VariantProps<typeof buttonVariants>["variant"]>;
 
-type CurrentPreview = {
+export type CurrentPreview = {
   url: string;
   alt: string;
+  name?: string | null;
+  contentType?: string | null;
+  sizeBytes?: number | null;
 };
 
 type UploadValidationConfig = {
@@ -144,8 +147,19 @@ function UploadErrors({ errors }: { errors: string[] }) {
   );
 }
 
-function FilePreviewCard({ preview, large }: { preview: FilePreview; large?: boolean }) {
-  const { file, url } = preview;
+function PreviewCard({
+  url,
+  alt,
+  title,
+  details,
+  large,
+}: {
+  url: string | null;
+  alt: string;
+  title: string;
+  details: string[];
+  large?: boolean;
+}) {
   return (
     <div
       className={cn("overflow-hidden rounded-lg border bg-muted/30", large ? "w-full" : "min-w-0")}
@@ -157,7 +171,7 @@ function FilePreviewCard({ preview, large }: { preview: FilePreview; large?: boo
         )}
       >
         {url ? (
-          <img src={url} alt={file.name} className="size-full object-contain" />
+          <img src={url} alt={alt} className="size-full object-contain" />
         ) : (
           <HugeiconsIcon
             icon={File01Icon}
@@ -167,12 +181,25 @@ function FilePreviewCard({ preview, large }: { preview: FilePreview; large?: boo
         )}
       </div>
       <div className="min-w-0 border-t px-2 py-1.5">
-        <p className="truncate text-xs font-medium">{file.name}</p>
-        <p className="truncate text-xs text-muted-foreground">
-          {[file.type || "Unknown type", formatBytes(file.size)].join(" · ")}
-        </p>
+        <p className="truncate text-xs font-medium">{title}</p>
+        {details.length > 0 ? (
+          <p className="truncate text-xs text-muted-foreground">{details.join(" · ")}</p>
+        ) : null}
       </div>
     </div>
+  );
+}
+
+function FilePreviewCard({ preview, large }: { preview: FilePreview; large?: boolean }) {
+  const { file, url } = preview;
+  return (
+    <PreviewCard
+      url={url}
+      alt={file.name}
+      title={file.name}
+      details={[file.type || "Unknown type", formatBytes(file.size)]}
+      large={large}
+    />
   );
 }
 
@@ -194,19 +221,16 @@ function FilePreviewList({ files }: { files: File[] }) {
 
 function CurrentImagePreview({ preview }: { preview: CurrentPreview }) {
   return (
-    <div className="overflow-hidden rounded-lg border bg-muted/30">
-      <div className="aspect-[16/9] w-full">
-        <img src={preview.url} alt={preview.alt} className="size-full object-cover" />
-      </div>
-    </div>
-  );
-}
-
-function EmptyImagePreview({ label }: { label: string }) {
-  return (
-    <div className="flex aspect-[16/9] w-full items-center justify-center rounded-lg border bg-muted/30 text-sm text-muted-foreground">
-      {label}
-    </div>
+    <PreviewCard
+      url={preview.url}
+      alt={preview.alt}
+      title={preview.name ?? "Current image"}
+      details={[
+        preview.contentType ?? "Image",
+        ...(preview.sizeBytes ? [formatBytes(preview.sizeBytes)] : []),
+      ]}
+      large
+    />
   );
 }
 
@@ -354,14 +378,18 @@ export function UploadDropzone({
   busy,
   onUpload,
   currentPreview,
-  emptyLabel = "No file selected",
   chooseLabel = "Choose files",
+  removeLabel = "Remove",
+  onRemove,
   className,
+  "aria-label": ariaLabel,
 }: UploadCommonProps & {
   currentPreview?: CurrentPreview | null;
-  emptyLabel?: string;
   chooseLabel?: string;
+  removeLabel?: string;
+  onRemove?: () => Promise<void> | void;
   className?: string;
+  "aria-label"?: string;
 }) {
   const inputRef = useRef<HTMLInputElement>(null);
   const helpId = useId();
@@ -388,8 +416,8 @@ export function UploadDropzone({
     <Stack gap={2} className={className}>
       <div
         className={cn(
-          "rounded-xl border border-dashed bg-background p-4 transition-colors outline-none",
-          dragActive && "border-primary bg-primary/5",
+          "rounded-xl border border-dashed bg-transparent p-4 transition-colors outline-none",
+          dragActive && "border-primary",
           isDisabled && "cursor-not-allowed opacity-60",
           !isDisabled &&
             "cursor-pointer focus-visible:border-ring focus-visible:ring-3 focus-visible:ring-ring/50",
@@ -398,6 +426,7 @@ export function UploadDropzone({
         tabIndex={isDisabled ? -1 : 0}
         aria-describedby={helpId}
         aria-disabled={isDisabled}
+        aria-label={ariaLabel}
         onClick={openPicker}
         onKeyDown={(event) => {
           if (event.key === "Enter" || event.key === " ") {
@@ -416,54 +445,69 @@ export function UploadDropzone({
           if (event.dataTransfer.files.length > 0) void handleFiles(event.dataTransfer.files);
         }}
       >
-        <Stack gap={4} className="items-center text-center">
-          <span className="flex size-12 items-center justify-center rounded-full bg-muted text-muted-foreground">
-            {isBusy ? <Spinner /> : <HugeiconsIcon icon={CloudUploadIcon} size={24} />}
-          </span>
-          <Stack gap={1} className="items-center">
-            <p className="text-sm font-medium">Choose files or drag and drop</p>
-            <div id={helpId}>
-              <UploadHelperText acceptedLabel={acceptedLabel} maxBytes={maxBytes} />
+        <Stack gap={4}>
+          <div className="flex flex-col items-center gap-3 text-center sm:flex-row sm:text-left">
+            <span className="flex size-10 shrink-0 items-center justify-center rounded-full bg-muted text-muted-foreground">
+              {isBusy ? <Spinner /> : <HugeiconsIcon icon={CloudUploadIcon} size={22} />}
+            </span>
+            <Stack gap={1} className="min-w-0 flex-1">
+              <p className="text-sm font-medium">Choose files or drag and drop</p>
+              <div id={helpId}>
+                <UploadHelperText acceptedLabel={acceptedLabel} maxBytes={maxBytes} />
+              </div>
+            </Stack>
+            <div className="flex shrink-0 gap-2">
+              <Button
+                type="button"
+                size="sm"
+                onClick={(event) => {
+                  event.stopPropagation();
+                  openPicker();
+                }}
+                disabled={isDisabled}
+              >
+                {chooseLabel}
+              </Button>
+              {onRemove ? (
+                <Button
+                  type="button"
+                  variant="destructive"
+                  size="sm"
+                  onClick={(event) => {
+                    event.stopPropagation();
+                    void onRemove();
+                  }}
+                  disabled={isDisabled}
+                >
+                  {removeLabel}
+                </Button>
+              ) : null}
             </div>
-          </Stack>
-          <Button
-            type="button"
-            onClick={(event) => {
-              event.stopPropagation();
-              openPicker();
-            }}
-            disabled={isDisabled}
-          >
-            {chooseLabel}
-          </Button>
-          <div className="w-full text-left">
-            {selectedFiles.length > 0 ? (
-              <Stack gap={2}>
-                <Row className="justify-between">
-                  <Text variant="muted">
-                    Selected {selectedFiles.length === 1 ? "file" : "files"}
-                  </Text>
-                  <button
-                    type="button"
-                    className="inline-flex items-center gap-1 text-sm text-muted-foreground hover:text-foreground"
-                    onClick={(event) => {
-                      event.stopPropagation();
-                      resetSelection();
-                    }}
-                    disabled={isBusy}
-                  >
-                    <HugeiconsIcon icon={Cancel01Icon} size={14} />
-                    Reset
-                  </button>
-                </Row>
-                <FilePreviewList files={selectedFiles} />
-              </Stack>
-            ) : currentPreview ? (
-              <CurrentImagePreview preview={currentPreview} />
-            ) : (
-              <EmptyImagePreview label={emptyLabel} />
-            )}
           </div>
+          {selectedFiles.length > 0 ? (
+            <Stack gap={2}>
+              <Row className="justify-between">
+                <Text variant="muted">
+                  Selected {selectedFiles.length === 1 ? "file" : "files"}
+                </Text>
+                <button
+                  type="button"
+                  className="inline-flex items-center gap-1 text-sm text-muted-foreground hover:text-foreground"
+                  onClick={(event) => {
+                    event.stopPropagation();
+                    resetSelection();
+                  }}
+                  disabled={isBusy}
+                >
+                  <HugeiconsIcon icon={Cancel01Icon} size={14} />
+                  Reset
+                </button>
+              </Row>
+              <FilePreviewList files={selectedFiles} />
+            </Stack>
+          ) : currentPreview ? (
+            <CurrentImagePreview preview={currentPreview} />
+          ) : null}
         </Stack>
         <input
           ref={inputRef}

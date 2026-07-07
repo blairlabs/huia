@@ -8,11 +8,10 @@ import { api } from "@/convex/_generated/api";
 import { useAppForm } from "@/components/forms/form";
 import { UnsavedChangesGuard } from "@/components/forms/unsaved-changes-guard";
 import { resetIfUnedited, useSyncedForm } from "@/hooks/use-synced-form";
-import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardFooter, CardHeader, CardTitle } from "@/components/ui/card";
 import { Label } from "@/components/ui/label";
-import { UploadDropzone } from "@/components/ui/upload";
-import { Row, Stack } from "@/components/layout";
+import { UploadDropzone, type CurrentPreview } from "@/components/ui/upload";
+import { Stack } from "@/components/layout";
 import { Text } from "@/components/text";
 import { RichTextEditor } from "@/components/rich-text-editor";
 import {
@@ -102,10 +101,10 @@ function pricingDraft(event: EventDoc) {
 
 function EventImageUpload({
   eventId,
-  currentUrl,
+  currentPreview,
 }: {
   eventId: Id<"events">;
-  currentUrl?: string | null;
+  currentPreview?: CurrentPreview | null;
 }) {
   const [removing, setRemoving] = useState(false);
   const [uploading, setUploading] = useState(false);
@@ -114,7 +113,7 @@ function EventImageUpload({
   const setImage = useMutation(api.events.setImage);
   const cleanupImageUpload = useMutation(api.events.cleanupImageUpload);
   const removeImage = useMutation(api.events.removeImage);
-  const hasImage = Boolean(currentUrl);
+  const hasImage = Boolean(currentPreview);
   const busy = removing || uploading;
 
   async function handleFiles(files: File[]) {
@@ -162,19 +161,11 @@ function EventImageUpload({
         acceptedLabel="WebP, PNG, or JPEG"
         maxBytes={EVENT_IMAGE_MAX_BYTES}
         onUpload={handleFiles}
-        currentPreview={currentUrl ? { url: currentUrl, alt: "Event" } : null}
-        emptyLabel="No event image"
+        currentPreview={currentPreview}
         chooseLabel={hasImage ? "Change image" : "Choose files"}
+        onRemove={hasImage ? handleRemove : undefined}
         disabled={busy}
       />
-      {hasImage ? (
-        <Row gap={2} className="items-center">
-          <Button variant="ghost" size="sm" disabled={busy} onClick={handleRemove} type="button">
-            Remove
-          </Button>
-          <Text variant="muted">Remove the current event image.</Text>
-        </Row>
-      ) : null}
     </Stack>
   );
 }
@@ -260,7 +251,7 @@ export function EventDetailsSettingsCard({ event }: { event: EventDoc }) {
                 {(field) => <field.TextField id="contact" label="Contact email" type="email" />}
               </form.AppField>
 
-              <EventImageUpload eventId={event._id} currentUrl={event.imageUrl} />
+              <EventImageUpload eventId={event._id} currentPreview={event.imagePreview} />
 
               <form.AppField name="description">
                 {(field) => (

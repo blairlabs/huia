@@ -7,7 +7,7 @@ import type { MutationCtx, QueryCtx } from "./_generated/server";
 import { membershipRole, membershipStatus, richTextContent } from "./schema";
 import { getCurrentWorkosUserId, requireMembership, requireOwner } from "./lib/auth";
 import { normalizeHexColor } from "@/convex/lib/color";
-import { validateImageStorage } from "@/convex/lib/images";
+import { imageStoragePreview, validateImageStorage } from "@/convex/lib/images";
 import { LIST_LIMIT } from "@/convex/lib/limits";
 import { uniqueSlug } from "@/convex/lib/slug";
 import { pendingUploadExpiresAt } from "./uploads";
@@ -67,20 +67,34 @@ async function requirePendingBrandingStorage(
 }
 
 export async function withBrandingUrls(ctx: QueryCtx, org: Doc<"organizations">) {
-  const iconUrl = org.iconStorageId ? await ctx.storage.getUrl(org.iconStorageId) : null;
-  const logoUrl = org.logoStorageId ? await ctx.storage.getUrl(org.logoStorageId) : null;
-  return { ...org, iconUrl, logoUrl };
+  const [icon, logo] = await Promise.all([
+    imageStoragePreview(ctx, org.iconStorageId, `${org.name} icon`, "Organisation icon"),
+    imageStoragePreview(ctx, org.logoStorageId, `${org.name} logo`, "Organisation logo"),
+  ]);
+  return {
+    ...org,
+    iconUrl: icon.url,
+    logoUrl: logo.url,
+    iconPreview: icon.preview,
+    logoPreview: logo.preview,
+  };
 }
 
 export async function toPublicOrg(ctx: QueryCtx, org: Doc<"organizations">) {
+  const [icon, logo] = await Promise.all([
+    imageStoragePreview(ctx, org.iconStorageId, `${org.name} icon`, "Organisation icon"),
+    imageStoragePreview(ctx, org.logoStorageId, `${org.name} logo`, "Organisation logo"),
+  ]);
   return {
     _id: org._id,
     name: org.name,
     slug: org.slug,
     accentColor: org.accentColor,
     publicDescription: org.publicDescription,
-    iconUrl: org.iconStorageId ? await ctx.storage.getUrl(org.iconStorageId) : null,
-    logoUrl: org.logoStorageId ? await ctx.storage.getUrl(org.logoStorageId) : null,
+    iconUrl: icon.url,
+    logoUrl: logo.url,
+    iconPreview: icon.preview,
+    logoPreview: logo.preview,
   };
 }
 

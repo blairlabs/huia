@@ -6,7 +6,7 @@ import type { Id } from "./_generated/dataModel";
 import type { MutationCtx, QueryCtx } from "./_generated/server";
 import { requireMembership, requireOwner } from "./lib/auth";
 import { getEventWithMembership, requireEventEditable } from "@/convex/lib/events";
-import { validateImageStorage } from "@/convex/lib/images";
+import { imageStoragePreview, validateImageStorage } from "@/convex/lib/images";
 import { LIST_LIMIT, MIN_CHARGE_CENTS } from "./lib/limits";
 import { uniqueSlug } from "./lib/slug";
 import { pendingUploadExpiresAt } from "./uploads";
@@ -16,6 +16,15 @@ const EVENT_IMAGE_MAX_BYTES = 4 * 1024 * 1024;
 
 function startDateSort(startDate: number | undefined) {
   return startDate ?? Number.MAX_SAFE_INTEGER;
+}
+
+async function eventImagePreview(
+  ctx: QueryCtx,
+  storageId: Id<"_storage"> | undefined,
+  alt: string,
+) {
+  const image = await imageStoragePreview(ctx, storageId, alt, "Event image");
+  return { imageUrl: image.url, imagePreview: image.preview };
 }
 
 function uniqueEventSlug(
@@ -53,10 +62,7 @@ export const getById = query({
   handler: async (ctx, { eventId }) => {
     const event = await getEventWithMembership(ctx, eventId);
     return event
-      ? {
-          ...event,
-          imageUrl: event.bannerStorageId ? await ctx.storage.getUrl(event.bannerStorageId) : null,
-        }
+      ? { ...event, ...(await eventImagePreview(ctx, event.bannerStorageId, event.name)) }
       : null;
   },
 });

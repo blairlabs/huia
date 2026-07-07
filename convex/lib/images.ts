@@ -1,8 +1,35 @@
 import { ConvexError } from "convex/values";
 import type { Id } from "@/convex/_generated/dataModel";
-import type { MutationCtx } from "@/convex/_generated/server";
+import type { MutationCtx, QueryCtx } from "@/convex/_generated/server";
 
 export const IMAGE_ALLOWED_TYPES = new Set(["image/webp", "image/png", "image/jpeg"]);
+
+export async function imageStoragePreview(
+  ctx: QueryCtx,
+  storageId: Id<"_storage"> | undefined,
+  alt: string,
+  name: string,
+) {
+  if (!storageId) return { url: null, preview: null };
+
+  const [url, metadata] = await Promise.all([
+    ctx.storage.getUrl(storageId),
+    ctx.db.system.get(storageId),
+  ]);
+
+  return {
+    url,
+    preview: url
+      ? {
+          url,
+          alt,
+          name,
+          contentType: metadata?.contentType ?? null,
+          sizeBytes: metadata?.size ?? null,
+        }
+      : null,
+  };
+}
 
 // Server-side guard for user-uploaded images. Rejects (and deletes) anything
 // that is missing, oversized, or not an allowed image content type so a client

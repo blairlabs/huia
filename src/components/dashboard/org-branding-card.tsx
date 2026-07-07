@@ -102,17 +102,13 @@ export function OrgBrandingCard({ org, isOwner }: { org: Org; isOwner: boolean }
               <LogoUpload
                 kind="icon"
                 orgId={org._id}
-                currentUrl={org.iconUrl}
-                orgName={org.name}
-                orgSeed={org._id}
+                currentPreview={org.iconPreview}
                 disabled={!isOwner}
               />
               <LogoUpload
                 kind="logo"
                 orgId={org._id}
-                currentUrl={org.logoUrl}
-                orgName={org.name}
-                orgSeed={org._id}
+                currentPreview={org.logoPreview}
                 disabled={!isOwner}
               />
               <Stack gap={3}>

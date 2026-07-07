@@ -36,10 +36,12 @@ export function contrastRatio(a: string, b: string): number {
   return (lighter + 0.05) / (darker + 0.05);
 }
 
-// Dark text on light accents, white text on dark accents. Falls back to white
-// for any value that isn't a parseable `#rrggbb` hex.
+// Pick the readable foreground with the stronger WCAG contrast against the
+// accent. Falls back to white for any value that isn't a parseable `#rrggbb` hex.
 export function accentForeground(accentColor: string): string {
-  return relativeLuminance(accentColor) > 0.4 ? "#18181b" : "#ffffff";
+  const dark = "#18181b";
+  const light = "#ffffff";
+  return contrastRatio(accentColor, dark) >= contrastRatio(accentColor, light) ? dark : light;
 }
 
 function srgbToLinear(value: number): number {

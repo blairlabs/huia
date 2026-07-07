@@ -82,6 +82,17 @@ const fieldValues = v.record(
     value: v.union(v.string(), v.boolean(), v.null()),
   }),
 );
+// Communications channel. Email-only for now; a future "sms" literal slots in
+// here without reshaping the campaign or delivery tables.
+export const communicationChannel = v.union(v.literal("email"));
+const campaignStatus = v.union(
+  v.literal("draft"),
+  v.literal("scheduled"),
+  v.literal("sending"),
+  v.literal("sent"),
+  v.literal("canceled"),
+);
+const deliveryStatus = v.union(v.literal("pending"), v.literal("sent"), v.literal("failed"));
 const badgeLinePosition = v.union(v.literal("top"), v.literal("middle"), v.literal("bottom"));
 const badgeHorizontalAlignment = v.union(
   v.literal("left"),
@@ -167,6 +178,10 @@ export default defineSchema({
     // so analytics never has to scan the registrations or tickets tables.
     registeredCount: v.number(),
     checkedInCount: v.number(),
+    // Denormalised count of registrations that have unsubscribed from email,
+    // maintained by the unsubscribe/registration mutations (Convex has no count
+    // operator) so the compose screen can show an active-recipient count cheaply.
+    unsubscribedCount: v.number(),
     updatedAt: v.number(),
   })
     .index("by_org", ["orgId"])
@@ -213,10 +228,17 @@ export default defineSchema({
     attendeeName: v.string(),
     attendeeEmail: v.string(),
     fieldValues,
+    // Email unsubscribe is per-event (per registration): set once the attendee
+    // opts out via their unsubscribe link. It suppresses broadcast email only —
+    // it does not remove them from the event. `unsubscribeToken` is an opaque,
+    // per-registration token addressing the public unsubscribe page.
+    unsubscribeToken: v.string(),
+    unsubscribedAt: v.optional(v.number()),
     updatedAt: v.number(),
   })
     .index("by_event", ["eventId"])
-    .index("by_event_and_email", ["eventId", "attendeeEmail"]),
+    .index("by_event_and_email", ["eventId", "attendeeEmail"])
+    .index("by_unsubscribe_token", ["unsubscribeToken"]),
 
   discountCodes: defineTable({
     eventId: v.id("events"),
@@ -350,4 +372,48 @@ export default defineSchema({
     .index("by_registration", ["registrationId"])
     .index("by_event", ["eventId"])
     .index("by_access_token", ["accessToken"]),
+
+  // A message an organiser composes for an event. Channel-agnostic: recipient
+  // resolution, templating, scheduling and the delivery lifecycle are shared;
+  // only the final send step branches on `channel`.
+  emailCampaigns: defineTable({
+    eventId: v.id("events"),
+    channel: communicationChannel,
+    subject: v.string(),
+    // Plain text with `{{ variable }}` placeholders (name, email, field keys).
+    body: v.string(),
+    status: campaignStatus,
+    scheduledFor: v.optional(v.number()),
+    sentAt: v.optional(v.number()),
+    createdByUserId: v.id("users"),
+    // The scheduled dispatch, kept so a scheduled send can be cancelled.
+    dispatchFunctionId: v.optional(v.id("_scheduled_functions")),
+    // Set once the dispatcher has finished enumerating every recipient. The
+    // per-recipient sends only settle the campaign to "sent" after this is true,
+    // so a fast send finishing mid-dispatch can't mark it sent prematurely.
+    dispatchComplete: v.optional(v.boolean()),
+    // Denormalised counters maintained as deliveries settle (no count operator).
+    recipientCount: v.number(),
+    sentCount: v.number(),
+    failedCount: v.number(),
+    skippedCount: v.number(),
+    updatedAt: v.number(),
+  }).index("by_event", ["eventId"]),
+
+  // One row per recipient of a campaign — kept off the campaign document so the
+  // recipient list never bloats a single doc (1MB limit) and per-send status
+  // churn doesn't contend with campaign reads.
+  emailDeliveries: defineTable({
+    campaignId: v.id("emailCampaigns"),
+    eventId: v.id("events"),
+    registrationId: v.id("registrations"),
+    toAddress: v.string(),
+    status: deliveryStatus,
+    attempt: v.number(),
+    error: v.optional(v.string()),
+    sentAt: v.optional(v.number()),
+    updatedAt: v.number(),
+  })
+    .index("by_campaign", ["campaignId"])
+    .index("by_campaign_and_status", ["campaignId", "status"]),
 });

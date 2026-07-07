@@ -14,6 +14,7 @@ import {
 } from "@/components/dashboard/printables/types";
 
 import { LINE_FONT_SIZE_MIN_PT } from "@/convex/lib/badge_config";
+import { interpolate } from "@/convex/lib/templateVariables";
 
 export {
   DEFAULT_LINE_TEXT_COLOR,
@@ -631,12 +632,6 @@ export function computeBadgeLayout({
   };
 }
 
-function variableValue(key: string, participant: BadgeParticipant): string {
-  if (key === "name") return participant.name;
-  if (key === "email") return participant.email ?? "";
-  return participant.answersByKey[key] ?? "";
-}
-
 // Without a participant (the live preview) the raw template text is rendered
 // directly, so the design shows its variables rather than any participant's data.
 export function resolveBadgeLine(
@@ -644,9 +639,11 @@ export function resolveBadgeLine(
   participant: BadgeParticipant | undefined,
 ): string {
   if (!participant) return template;
-  return template.replace(/\{\{\s*([a-zA-Z0-9_-]+)\s*\}\}/g, (_, key: string) =>
-    variableValue(key, participant),
-  );
+  return interpolate(template, {
+    name: participant.name,
+    email: participant.email ?? "",
+    ...participant.answersByKey,
+  });
 }
 
 export function fitLineFontSize(text: string, baseSize: number, widthPt: number): number {

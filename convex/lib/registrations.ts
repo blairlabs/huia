@@ -144,6 +144,7 @@ export async function insertRegistrationWithTicket(
     attendeeName: args.name,
     attendeeEmail: args.email,
     fieldValues: args.fieldValues,
+    unsubscribeToken: randomToken(),
     updatedAt: now,
   });
   const accessToken = randomToken();

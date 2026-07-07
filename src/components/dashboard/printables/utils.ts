@@ -3,6 +3,7 @@ import {
   BADGE_TEMPLATE_CONFIG_KEYS,
   type BadgeTemplateConfigKey,
 } from "@/convex/lib/badge_template_fields";
+import { formatAnswer } from "@/convex/lib/templateVariables";
 import { DEFAULT_BADGE_CONFIG } from "@/components/dashboard/printables/types";
 import type {
   BadgeConfig,
@@ -50,12 +51,6 @@ function pickTemplateConfig(template: TemplateConfigSource): BadgeConfig {
 
 export function templateToConfig(template: TemplateConfigSource): BadgeConfig {
   return pickTemplateConfig(template);
-}
-
-function formatAnswer(value: string | boolean | null): string {
-  if (typeof value === "boolean") return value ? "Yes" : "No";
-  if (value === null) return "";
-  return value;
 }
 
 export function resolveParticipant(

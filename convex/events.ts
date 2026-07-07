@@ -149,6 +149,7 @@ export const create = mutation({
       ticketPriceCents: 0,
       registeredCount: 0,
       checkedInCount: 0,
+      unsubscribedCount: 0,
       startDateSort: startDateSort(undefined),
       creationTimeDescSort: 0,
       updatedAt: Date.now(),

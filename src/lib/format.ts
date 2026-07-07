@@ -63,6 +63,16 @@ export function isValidEventDateInput(value: string): boolean {
   );
 }
 
+const dateTimeFormat = new Intl.DateTimeFormat("en-NZ", {
+  dateStyle: "medium",
+  timeStyle: "short",
+});
+
+/** Human-readable date and time, e.g. for scheduled/sent email timestamps. */
+export function formatDateTime(ts: number): string {
+  return dateTimeFormat.format(new Date(ts));
+}
+
 const nzdFormat = new Intl.NumberFormat("en-NZ", { style: "currency", currency: "NZD" });
 
 export function formatPrice(cents: number): string {

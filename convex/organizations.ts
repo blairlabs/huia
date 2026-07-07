@@ -60,6 +60,7 @@ export async function toPublicOrg(ctx: QueryCtx, org: Doc<"organizations">) {
     name: org.name,
     slug: org.slug,
     accentColor: org.accentColor,
+    publicDescription: org.publicDescription,
     iconUrl: org.iconStorageId ? await ctx.storage.getUrl(org.iconStorageId) : null,
     logoUrl: org.logoStorageId ? await ctx.storage.getUrl(org.logoStorageId) : null,
   };
@@ -115,6 +116,40 @@ export const getBySlug = query({
       .withIndex("by_slug", (q) => q.eq("slug", slug))
       .unique();
     return org ? toPublicOrg(ctx, org) : null;
+  },
+});
+
+export const getPublicPage = query({
+  args: { slug: v.string() },
+  handler: async (ctx, { slug }) => {
+    const org = await ctx.db
+      .query("organizations")
+      .withIndex("by_slug", (q) => q.eq("slug", slug))
+      .unique();
+    if (!org) return null;
+
+    const events = await ctx.db
+      .query("events")
+      .withIndex("by_org", (q) => q.eq("orgId", org._id))
+      .collect();
+    const publishedEvents = events
+      .filter((event) => event.status === "published")
+      .sort((a, b) => {
+        const aDate = a.startDate ?? Number.MAX_SAFE_INTEGER;
+        const bDate = b.startDate ?? Number.MAX_SAFE_INTEGER;
+        if (aDate !== bDate) return aDate - bDate;
+        return b._creationTime - a._creationTime;
+      });
+
+    return {
+      org: await toPublicOrg(ctx, org),
+      events: await Promise.all(
+        publishedEvents.map(async (event) => ({
+          ...event,
+          imageUrl: event.bannerStorageId ? await ctx.storage.getUrl(event.bannerStorageId) : null,
+        })),
+      ),
+    };
   },
 });
 
@@ -222,6 +257,7 @@ export const updateBranding = mutation({
     orgId: v.id("organizations"),
     name: v.optional(v.string()),
     accentColor: v.optional(v.string()),
+    publicDescription: v.optional(v.string()),
     iconStorageId: v.optional(v.id("_storage")),
     logoStorageId: v.optional(v.id("_storage")),
   },
@@ -230,6 +266,10 @@ export const updateBranding = mutation({
     const patch: Record<string, unknown> = { updatedAt: Date.now() };
     if (rest.name !== undefined) patch.name = rest.name;
     if (rest.accentColor !== undefined) patch.accentColor = normalizeHexColor(rest.accentColor);
+    if (rest.publicDescription !== undefined) {
+      const trimmedDescription = rest.publicDescription.trim();
+      patch.publicDescription = trimmedDescription || undefined;
+    }
 
     // Replacing an image deletes the previous blob, so read the org once if
     // either image field is changing rather than per-field.

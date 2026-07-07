@@ -1,12 +1,13 @@
 import { Link, createFileRoute, notFound } from "@tanstack/react-router";
 import { HugeiconsIcon } from "@hugeicons/react";
+import type { CSSProperties } from "react";
 import { Calendar03Icon, Location01Icon } from "@hugeicons/core-free-icons";
 import { Button, buttonVariants } from "@/components/ui/button";
 import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip";
 import { Container, Row, Stack } from "@/components/layout";
 import { Text } from "@/components/text";
 import { RichText } from "@/components/rich-text";
-import { OrgBrand } from "@/components/org-brand";
+import { PublicEventBreadcrumb } from "@/components/public/public-breadcrumbs";
 import { PublicEventSkeleton } from "@/components/public/skeletons";
 import { cn } from "@/lib/utils";
 import { usePublicEvent } from "@/lib/use-public-event";
@@ -24,14 +25,22 @@ function PublicEvent() {
 
   const { event: ev, org: organisation } = data;
 
+  const accentColor = organisation.accentColor ?? "#18181b";
+
   return (
-    <div className="min-h-svh">
-      <Container as="header" size="3xl">
-        <OrgBrand org={organisation} />
+    <div className="min-h-svh" style={{ "--org-accent": accentColor } as CSSProperties}>
+      <Container as="header" size="5xl">
+        <PublicEventBreadcrumb org={organisation} eventName={ev.name} />
       </Container>
 
-      <Container as="main" size="3xl" className="py-0 pb-24">
+      <Container as="main" size="5xl" className="py-0 pb-24">
         <Stack gap={6}>
+          {ev.imageUrl ? (
+            <div className="overflow-hidden rounded-2xl border bg-muted">
+              <img src={ev.imageUrl} alt="" className="aspect-[16/9] w-full object-cover" />
+            </div>
+          ) : null}
+
           <Stack gap={2}>
             <Text variant="title" className="text-3xl">
               {ev.name}
@@ -61,7 +70,10 @@ function PublicEvent() {
                 <Link
                   to="/$org/$event/register"
                   params={{ org, event }}
-                  className={cn(buttonVariants({ size: "lg" }))}
+                  className={cn(
+                    buttonVariants({ size: "lg" }),
+                    "bg-(--org-accent) text-white hover:bg-(--org-accent) hover:opacity-90",
+                  )}
                 >
                   Register
                 </Link>

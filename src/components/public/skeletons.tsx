@@ -16,14 +16,11 @@ function FormFieldSkeleton() {
 export function PublicEventSkeleton() {
   return (
     <div className="min-h-svh">
-      <Container as="header" size="3xl">
-        <Row gap={2} className="items-center">
-          <Skeleton className="size-6 shrink-0 rounded-md" />
-          <LineSkeleton className="text-sm font-semibold tracking-tight w-24" />
-        </Row>
+      <Container as="header" size="5xl">
+        <PublicBreadcrumbSkeleton />
       </Container>
 
-      <Container as="main" size="3xl" className="py-0 pb-24">
+      <Container as="main" size="5xl" className="py-0 pb-24">
         <Stack gap={6}>
           <Stack gap={2}>
             <LineSkeleton className="text-3xl font-semibold tracking-tight w-72" />
@@ -53,19 +50,21 @@ export function PublicEventSkeleton() {
   );
 }
 
-function OrgBrandSkeleton({ className }: { className?: string }) {
+function PublicBreadcrumbSkeleton({ className }: { className?: string }) {
   return (
     <Row gap={2} className={className}>
-      <Skeleton className="size-6 shrink-0 rounded-md" />
-      <LineSkeleton className="text-sm font-semibold tracking-tight w-24" />
+      <Skeleton className="size-5 shrink-0 rounded-full" />
+      <LineSkeleton className="w-24 text-sm" />
+      <LineSkeleton className="w-3 text-sm" />
+      <LineSkeleton className="w-32 text-sm" />
     </Row>
   );
 }
 
 export function RegistrationSkeleton() {
   return (
-    <Container size="xl">
-      <OrgBrandSkeleton className="mb-8 items-center" />
+    <Container size="5xl">
+      <PublicBreadcrumbSkeleton className="mb-8 items-center" />
       <Stack gap={6}>
         <Stack gap={1}>
           <LineSkeleton className="text-2xl font-semibold tracking-tight w-64" />
@@ -98,7 +97,7 @@ function CenteredCardSkeleton({
 }) {
   return (
     <Container size="md" className="flex min-h-svh flex-col">
-      <OrgBrandSkeleton className="mb-8 items-center" />
+      <PublicBreadcrumbSkeleton className="mb-8 items-center" />
       <Card>
         <CardContent className={contentClassName}>
           <Stack gap={6} className="items-center text-center">

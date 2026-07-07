@@ -1,9 +1,10 @@
 import { useNavigate } from "@tanstack/react-router";
 import { useAction, useMutation } from "convex/react";
+import type { CSSProperties } from "react";
 import type { FunctionArgs, FunctionReturnType } from "convex/server";
 import { toast } from "sonner";
 import { z } from "zod";
-import { OrgBrand } from "@/components/org-brand";
+import { PublicRegisterBreadcrumb } from "@/components/public/public-breadcrumbs";
 import { useAppForm } from "@/components/forms/form";
 import { Container, Stack } from "@/components/layout";
 import { Text } from "@/components/text";
@@ -105,9 +106,13 @@ export function RegistrationForm({
     },
   });
 
+  const accentColor = organisation.accentColor ?? "#18181b";
+
   return (
-    <Container size="xl">
-      <OrgBrand org={organisation} className="mb-8" />
+    <Container size="5xl" style={{ "--org-accent": accentColor } as CSSProperties}>
+      <div className="mb-8">
+        <PublicRegisterBreadcrumb org={organisation} eventSlug={event} eventName={eventName} />
+      </div>
       <Stack gap={6}>
         <Stack gap={1}>
           <Text variant="title">Register for {eventName}</Text>
@@ -187,7 +192,10 @@ export function RegistrationForm({
                 ) : null}
 
                 <form.AppForm>
-                  <form.SubmitButton pendingLabel={isPaid ? "Continuing…" : "Registering…"}>
+                  <form.SubmitButton
+                    pendingLabel={isPaid ? "Continuing…" : "Registering…"}
+                    className="bg-(--org-accent) text-white hover:bg-(--org-accent) hover:opacity-90"
+                  >
                     {isPaid ? "Continue to payment" : "Complete registration"}
                   </form.SubmitButton>
                 </form.AppForm>

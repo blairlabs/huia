@@ -1,0 +1,188 @@
+import { Link, createFileRoute, notFound } from "@tanstack/react-router";
+import { useQuery } from "convex/react";
+import { HugeiconsIcon } from "@hugeicons/react";
+import { Calendar03Icon, Location01Icon } from "@hugeicons/core-free-icons";
+import type { JSONContent } from "@tiptap/react";
+import { api } from "@/convex/_generated/api";
+import { Container, Row, Stack } from "@/components/layout";
+import { PublicOrgBreadcrumb } from "@/components/public/public-breadcrumbs";
+import { Text } from "@/components/text";
+import { Card, CardContent, CardFooter, CardHeader, CardTitle } from "@/components/ui/card";
+import {
+  Empty,
+  EmptyContent,
+  EmptyDescription,
+  EmptyHeader,
+  EmptyTitle,
+} from "@/components/ui/empty";
+import { Skeleton } from "@/components/ui/skeleton";
+import { LineSkeleton } from "@/components/line-skeleton";
+import { formatEventDates, formatPrice } from "@/lib/format";
+
+export const Route = createFileRoute("/$org/")({ component: PublicOrgPage });
+
+type PublicOrgEvent = {
+  _id: string;
+  slug: string;
+  name: string;
+  description?: unknown;
+  imageUrl?: string | null;
+  startDate?: number;
+  endDate?: number;
+  location?: string;
+  ticketPriceCents: number;
+};
+
+function contentText(content: unknown): string {
+  if (!content || typeof content !== "object") return "";
+  const node = content as JSONContent;
+  const parts: string[] = [];
+
+  function visit(current: JSONContent) {
+    if (current.text) parts.push(current.text);
+    current.content?.forEach(visit);
+  }
+
+  visit(node);
+  return parts.join(" ").replace(/\s+/g, " ").trim();
+}
+
+function EventCard({ orgSlug, event }: { orgSlug: string; event: PublicOrgEvent }) {
+  const excerpt = contentText(event.description).slice(0, 140);
+
+  return (
+    <Card className="h-full pt-0 transition-shadow hover:shadow-md">
+      <Link to="/$org/$event" params={{ org: orgSlug, event: event.slug }} className="block">
+        <div className="aspect-[16/9] bg-muted">
+          {event.imageUrl ? (
+            <img src={event.imageUrl} alt="" className="size-full object-cover" loading="lazy" />
+          ) : (
+            <div className="flex size-full items-center justify-center text-sm text-muted-foreground">
+              {event.name}
+            </div>
+          )}
+        </div>
+      </Link>
+      <CardHeader>
+        <CardTitle>
+          <Link to="/$org/$event" params={{ org: orgSlug, event: event.slug }}>
+            {event.name}
+          </Link>
+        </CardTitle>
+      </CardHeader>
+      <CardContent className="flex-1">
+        <Stack gap={3}>
+          <Stack gap={2} className="text-sm text-muted-foreground">
+            <Row gap={2}>
+              <HugeiconsIcon icon={Calendar03Icon} size={16} />
+              <span>{formatEventDates(event.startDate, event.endDate)}</span>
+            </Row>
+            {event.location ? (
+              <Row gap={2}>
+                <HugeiconsIcon icon={Location01Icon} size={16} />
+                <span>{event.location}</span>
+              </Row>
+            ) : null}
+          </Stack>
+          {excerpt ? <p className="line-clamp-3 text-sm text-muted-foreground">{excerpt}</p> : null}
+        </Stack>
+      </CardContent>
+      <CardFooter className="justify-between">
+        <span className="text-sm text-muted-foreground">
+          {event.ticketPriceCents > 0 ? formatPrice(event.ticketPriceCents) : "Free"}
+        </span>
+        <Link
+          to="/$org/$event"
+          params={{ org: orgSlug, event: event.slug }}
+          className="text-sm font-medium"
+        >
+          View event
+        </Link>
+      </CardFooter>
+    </Card>
+  );
+}
+
+const skeletonCards = ["first", "second", "third"] as const;
+
+function PublicOrgSkeleton() {
+  return (
+    <div className="min-h-svh">
+      <Container as="header" size="5xl">
+        <Row gap={2} className="items-center">
+          <Skeleton className="size-5 shrink-0 rounded-full" />
+          <LineSkeleton className="w-24 text-sm" />
+        </Row>
+      </Container>
+      <Container as="main" size="5xl" className="py-0 pb-24">
+        <Stack gap={4}>
+          <Row className="justify-between">
+            <LineSkeleton className="w-20 text-2xl font-semibold tracking-tight" />
+            <Skeleton className="h-7 w-24 rounded-full" />
+          </Row>
+          <div className="grid gap-6 md:grid-cols-2 lg:grid-cols-3">
+            {skeletonCards.map((key) => (
+              <Card key={key} className="pt-0">
+                <Skeleton className="aspect-[16/9] rounded-none" />
+                <CardHeader>
+                  <LineSkeleton className="w-40 text-base font-medium" />
+                </CardHeader>
+                <CardContent>
+                  <Stack gap={2}>
+                    <LineSkeleton className="w-36 text-sm" />
+                    <LineSkeleton className="w-28 text-sm" />
+                  </Stack>
+                </CardContent>
+              </Card>
+            ))}
+          </div>
+        </Stack>
+      </Container>
+    </div>
+  );
+}
+
+function PublicOrgPage() {
+  const { org: orgSlug } = Route.useParams();
+  const data = useQuery(api.organizations.getPublicPage, { slug: orgSlug });
+
+  if (data === undefined) return <PublicOrgSkeleton />;
+  if (data === null) throw notFound();
+
+  return (
+    <div className="min-h-svh">
+      <Container as="header" size="5xl">
+        <PublicOrgBreadcrumb org={data.org} />
+      </Container>
+
+      <Container as="main" size="5xl" className="py-0 pb-24">
+        <Stack gap={4}>
+          <Row className="justify-between">
+            <Text variant="title">Events</Text>
+            <span className="rounded-full bg-muted px-3 py-1 text-sm text-muted-foreground">
+              {data.events.length} published
+            </span>
+          </Row>
+
+          {data.events.length > 0 ? (
+            <div className="grid gap-6 md:grid-cols-2 lg:grid-cols-3">
+              {data.events.map((event) => (
+                <EventCard key={event._id} orgSlug={data.org.slug} event={event} />
+              ))}
+            </div>
+          ) : (
+            <Empty>
+              <EmptyHeader>
+                <EmptyTitle>No published events yet</EmptyTitle>
+                <EmptyDescription>
+                  Check back soon for upcoming events from {data.org.name}.
+                </EmptyDescription>
+              </EmptyHeader>
+              <EmptyContent />
+            </Empty>
+          )}
+        </Stack>
+      </Container>
+    </div>
+  );
+}

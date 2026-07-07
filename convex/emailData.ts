@@ -1,5 +1,6 @@
 import { v } from "convex/values";
 import { internalQuery } from "./_generated/server";
+import { isAcceptingRegistrations } from "./lib/events";
 
 export const confirmationData = internalQuery({
   args: { accessToken: v.string() },
@@ -21,6 +22,27 @@ export const confirmationData = internalQuery({
       eventName: event.name,
       contactEmail: event.contactEmail ?? null,
       orgName: org.name,
+    };
+  },
+});
+
+export const waitlistOpenData = internalQuery({
+  args: { entryId: v.id("waitlistEntries") },
+  handler: async (ctx, { entryId }) => {
+    const entry = await ctx.db.get(entryId);
+    if (!entry || entry.notifiedAt !== undefined) return null;
+    const event = await ctx.db.get(entry.eventId);
+    if (!event || !isAcceptingRegistrations(event.status)) return null;
+    const org = await ctx.db.get(event.orgId);
+    if (!org) return null;
+    return {
+      recipientName: entry.name,
+      recipientEmail: entry.email,
+      eventName: event.name,
+      eventSlug: event.slug,
+      contactEmail: event.contactEmail ?? null,
+      orgName: org.name,
+      orgSlug: org.slug,
     };
   },
 });

@@ -10,6 +10,7 @@ import { EventOverviewSkeleton } from "@/components/dashboard/skeletons";
 import { useEvent } from "@/lib/use-event";
 import { useOrg } from "@/lib/use-org";
 import { env } from "@/lib/env";
+import { eventStatusBadgeVariant, eventStatusLabel, isPublicEventStatus } from "@/lib/event-status";
 
 export const Route = createFileRoute("/dashboard/$org/events/$event/")({
   component: EventOverview,
@@ -26,7 +27,7 @@ function EventOverview() {
   if (isNotFound) throw notFound();
 
   const publicUrl = `${env.VITE_APP_URL}/${org.slug}/${event.slug}`;
-  const isPublished = event.status === "published";
+  const isPublic = isPublicEventStatus(event.status);
   const isStatsLoading = stats === undefined;
 
   return (
@@ -34,14 +35,15 @@ function EventOverview() {
       <Row className="items-start justify-between">
         <Stack gap={1}>
           <Text variant="title">{event.name}</Text>
-          <Badge variant={isPublished ? "default" : "secondary"} className="w-fit">
-            {event.status}
+          <Badge variant={eventStatusBadgeVariant(event.status)} className="w-fit">
+            {eventStatusLabel(event.status)}
           </Badge>
         </Stack>
         <EventOverviewActions
           eventId={eventId}
           publicUrl={publicUrl}
-          isPublished={isPublished}
+          status={event.status}
+          isPublic={isPublic}
           isOwner={isOwner}
         />
       </Row>

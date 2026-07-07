@@ -12,12 +12,13 @@ import { EventPublishingCard } from "@/components/dashboard/event-publishing-car
 import {
   EventDetailsSettingsCard,
   EventPricingSettingsCard,
+  EventWaitlistSettingsCard,
 } from "@/components/dashboard/event-settings-cards";
 import { ParticipantFieldsManager } from "@/components/dashboard/participant-fields-manager";
 import { useEvent } from "@/lib/use-event";
 import { useOrg } from "@/lib/use-org";
 
-const settingsTabs = ["general", "publishing", "pricing", "registration"] as const;
+const settingsTabs = ["general", "publishing", "pricing", "waitlist", "registration"] as const;
 const searchSchema = z.object({
   tab: z.enum(settingsTabs).optional().catch(undefined),
 });
@@ -87,14 +88,9 @@ function EventSettings() {
         },
         {
           value: "publishing",
-          label: "Publishing",
+          label: "Lifecycle",
           content: (
-            <EventPublishingCard
-              eventId={eventId}
-              isOwner={isOwner}
-              isPublished={event.status === "published"}
-              registrationOpen={event.registrationOpen}
-            />
+            <EventPublishingCard eventId={eventId} isOwner={isOwner} status={event.status} />
           ),
         },
         {
@@ -111,6 +107,11 @@ function EventSettings() {
               />
             </Stack>
           ),
+        },
+        {
+          value: "waitlist",
+          label: "Waitlist",
+          content: <EventWaitlistSettingsCard key={event._id} event={event} />,
         },
         {
           value: "registration",

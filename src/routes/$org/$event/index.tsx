@@ -1,6 +1,7 @@
 import { Link, createFileRoute, notFound } from "@tanstack/react-router";
 import { HugeiconsIcon } from "@hugeicons/react";
 import { Calendar03Icon, Location01Icon } from "@hugeicons/core-free-icons";
+import { WaitlistForm } from "@/components/forms/waitlist-form";
 import { Button, buttonVariants } from "@/components/ui/button";
 import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip";
 import { Container, Row, Stack } from "@/components/layout";
@@ -11,6 +12,7 @@ import { PublicEventSkeleton } from "@/components/public/skeletons";
 import { cn } from "@/lib/utils";
 import { usePublicEvent } from "@/lib/use-public-event";
 import { formatEventDates, formatPrice } from "@/lib/format";
+import { isAcceptingRegistrations, isWaitlistStatus } from "@/lib/event-status";
 import { hasRichTextContent } from "@/lib/rich-text-content";
 
 export const Route = createFileRoute("/$org/$event/")({ component: PublicEvent });
@@ -23,6 +25,8 @@ function PublicEvent() {
   if (data === null) throw notFound();
 
   const { event: ev, org: organisation } = data;
+  const acceptingRegistrations = isAcceptingRegistrations(ev.status);
+  const waitlistOpen = isWaitlistStatus(ev.status);
 
   return (
     <div className="min-h-svh">
@@ -57,13 +61,17 @@ function PublicEvent() {
             ) : null}
           </Stack>
 
-          {!ev.registrationOpen ? (
+          {waitlistOpen ? (
+            <WaitlistForm org={org} event={event} confirmationText={ev.waitlistConfirmationText} />
+          ) : null}
+
+          {ev.status === "closed" ? (
             <Text variant="muted">Registration is currently closed.</Text>
           ) : null}
 
-          {ev.registrationOpen || ev.contactEmail ? (
+          {acceptingRegistrations || ev.contactEmail ? (
             <Row gap={3}>
-              {ev.registrationOpen ? (
+              {acceptingRegistrations ? (
                 <Link
                   to="/$org/$event/register"
                   params={{ org, event }}

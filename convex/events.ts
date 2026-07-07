@@ -5,7 +5,12 @@ import { internalMutation, mutation, query } from "./_generated/server";
 import type { Id } from "./_generated/dataModel";
 import type { MutationCtx, QueryCtx } from "./_generated/server";
 import { requireMembership, requireOwner } from "./lib/auth";
-import { getEventWithMembership, requireEventEditable } from "@/convex/lib/events";
+import {
+  assertValidStatusTransition,
+  getEventWithMembership,
+  isPublicEvent,
+  requireEventEditable,
+} from "@/convex/lib/events";
 import { imageStoragePreview, validateImageStorage } from "@/convex/lib/images";
 import { LIST_LIMIT, MIN_CHARGE_CENTS } from "./lib/limits";
 import { selectOverviewWorkingSet } from "./lib/orgOverview";
@@ -64,10 +69,20 @@ export const workingSetForOrg = query({
   args: { orgId: v.id("organizations") },
   handler: async (ctx, { orgId }) => {
     await requireMembership(ctx, orgId);
-    const [published, drafts] = await Promise.all([
+    const [waitlist, accepting, closed, drafts] = await Promise.all([
       ctx.db
         .query("events")
-        .withIndex("by_org_and_status", (q) => q.eq("orgId", orgId).eq("status", "published"))
+        .withIndex("by_org_and_status", (q) => q.eq("orgId", orgId).eq("status", "waitlist"))
+        .order("desc")
+        .take(LIST_LIMIT),
+      ctx.db
+        .query("events")
+        .withIndex("by_org_and_status", (q) => q.eq("orgId", orgId).eq("status", "accepting"))
+        .order("desc")
+        .take(LIST_LIMIT),
+      ctx.db
+        .query("events")
+        .withIndex("by_org_and_status", (q) => q.eq("orgId", orgId).eq("status", "closed"))
         .order("desc")
         .take(LIST_LIMIT),
       ctx.db
@@ -76,7 +91,8 @@ export const workingSetForOrg = query({
         .order("desc")
         .take(LIST_LIMIT),
     ]);
-    return selectOverviewWorkingSet([...published, ...drafts], Date.now()).map((event) => ({
+    return selectOverviewWorkingSet([...waitlist, ...accepting, ...closed, ...drafts], Date.now()).map(
+      (event) => ({
       _id: event._id,
       name: event.name,
       status: event.status,
@@ -108,7 +124,7 @@ export const getPublic = query({
       .query("events")
       .withIndex("by_org_and_slug", (q) => q.eq("orgId", org._id).eq("slug", eventSlug))
       .unique();
-    if (!event || event.status !== "published") return null;
+    if (!event || !isPublicEvent(event.status)) return null;
     const fields = await activeFields(ctx, event._id);
     return {
       event: {
@@ -141,7 +157,6 @@ export const create = mutation({
       name,
       slug: await uniqueEventSlug(ctx, orgId, name),
       status: "draft",
-      registrationOpen: true,
       ticketPriceCents: 0,
       registeredCount: 0,
       checkedInCount: 0,
@@ -166,8 +181,8 @@ export const update = mutation({
     startDate: v.optional(v.number()),
     endDate: v.optional(v.number()),
     contactEmail: v.optional(v.string()),
-    registrationOpen: v.optional(v.boolean()),
     ticketPriceCents: v.optional(v.number()),
+    waitlistConfirmationText: v.optional(v.string()),
   },
   handler: async (ctx, { eventId, slug, ticketPriceCents, ...rest }) => {
     const event = await requireEventEditable(ctx, eventId);
@@ -368,17 +383,27 @@ export const removeImage = mutation({
   },
 });
 
-export const setPublished = mutation({
-  args: { eventId: v.id("events"), published: v.boolean() },
-  handler: async (ctx, { eventId, published }) => {
+const eventStatusArg = v.union(
+  v.literal("draft"),
+  v.literal("waitlist"),
+  v.literal("accepting"),
+  v.literal("closed"),
+);
+
+export const setStatus = mutation({
+  args: { eventId: v.id("events"), status: eventStatusArg },
+  handler: async (ctx, { eventId, status }) => {
     const event = await ctx.db.get(eventId);
     if (!event) throw new ConvexError("Event not found");
     await requireOwner(ctx, event.orgId);
+    assertValidStatusTransition(event.status, status);
     await ctx.db.patch(eventId, {
-      status: published ? "published" : "draft",
-      publishedAt: published ? (event.publishedAt ?? Date.now()) : event.publishedAt,
+      status,
       updatedAt: Date.now(),
     });
+    if (event.status !== "accepting" && status === "accepting") {
+      await ctx.scheduler.runAfter(0, internal.waitlist.queueNotificationBatch, { eventId });
+    }
   },
 });
 
@@ -423,6 +448,12 @@ export const cascadeDelete = internalMutation({
       .withIndex("by_event", (q) => q.eq("eventId", eventId))
       .take(DELETE_BATCH);
     await Promise.all(discountCodes.map((code) => ctx.db.delete(code._id)));
+
+    const waitlistEntries = await ctx.db
+      .query("waitlistEntries")
+      .withIndex("by_event", (q) => q.eq("eventId", eventId))
+      .take(DELETE_BATCH);
+    await Promise.all(waitlistEntries.map((entry) => ctx.db.delete(entry._id)));
 
     const checkoutSessions = await ctx.db
       .query("checkoutSessions")
@@ -474,6 +505,7 @@ export const cascadeDelete = internalMutation({
       tickets.length === DELETE_BATCH ||
       fields.length === DELETE_BATCH ||
       discountCodes.length === DELETE_BATCH ||
+      waitlistEntries.length === DELETE_BATCH ||
       checkoutSessions.length === DELETE_BATCH ||
       sponsorUploads.length === DELETE_BATCH ||
       imageUploads.length === DELETE_BATCH ||

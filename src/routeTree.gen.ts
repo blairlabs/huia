@@ -35,6 +35,7 @@ import { Route as OrgEventSuccessRouteImport } from './routes/$org/$event/succes
 import { Route as OrgEventRegisterRouteImport } from './routes/$org/$event/register'
 import { Route as DashboardOrgEventsIndexRouteImport } from './routes/dashboard/$org/events/index'
 import { Route as DashboardOrgEventsEventIndexRouteImport } from './routes/dashboard/$org/events/$event/index'
+import { Route as DashboardOrgEventsEventWaitlistRouteImport } from './routes/dashboard/$org/events/$event/waitlist'
 import { Route as DashboardOrgEventsEventSettingsRouteImport } from './routes/dashboard/$org/events/$event/settings'
 import { Route as DashboardOrgEventsEventPrintablesRouteImport } from './routes/dashboard/$org/events/$event/printables'
 import { Route as DashboardOrgEventsEventParticipantsRouteImport } from './routes/dashboard/$org/events/$event/participants'
@@ -172,6 +173,12 @@ const DashboardOrgEventsEventIndexRoute =
     path: '/events/$event/',
     getParentRoute: () => DashboardOrgRouteRoute,
   } as any)
+const DashboardOrgEventsEventWaitlistRoute =
+  DashboardOrgEventsEventWaitlistRouteImport.update({
+    id: '/events/$event/waitlist',
+    path: '/events/$event/waitlist',
+    getParentRoute: () => DashboardOrgRouteRoute,
+  } as any)
 const DashboardOrgEventsEventSettingsRoute =
   DashboardOrgEventsEventSettingsRouteImport.update({
     id: '/events/$event/settings',
@@ -233,6 +240,7 @@ export interface FileRoutesByFullPath {
   '/dashboard/$org/events/$event/participants': typeof DashboardOrgEventsEventParticipantsRoute
   '/dashboard/$org/events/$event/printables': typeof DashboardOrgEventsEventPrintablesRoute
   '/dashboard/$org/events/$event/settings': typeof DashboardOrgEventsEventSettingsRoute
+  '/dashboard/$org/events/$event/waitlist': typeof DashboardOrgEventsEventWaitlistRoute
   '/dashboard/$org/events/$event/': typeof DashboardOrgEventsEventIndexRoute
 }
 export interface FileRoutesByTo {
@@ -261,6 +269,7 @@ export interface FileRoutesByTo {
   '/dashboard/$org/events/$event/participants': typeof DashboardOrgEventsEventParticipantsRoute
   '/dashboard/$org/events/$event/printables': typeof DashboardOrgEventsEventPrintablesRoute
   '/dashboard/$org/events/$event/settings': typeof DashboardOrgEventsEventSettingsRoute
+  '/dashboard/$org/events/$event/waitlist': typeof DashboardOrgEventsEventWaitlistRoute
   '/dashboard/$org/events/$event': typeof DashboardOrgEventsEventIndexRoute
 }
 export interface FileRoutesById {
@@ -295,6 +304,7 @@ export interface FileRoutesById {
   '/dashboard/$org/events/$event/participants': typeof DashboardOrgEventsEventParticipantsRoute
   '/dashboard/$org/events/$event/printables': typeof DashboardOrgEventsEventPrintablesRoute
   '/dashboard/$org/events/$event/settings': typeof DashboardOrgEventsEventSettingsRoute
+  '/dashboard/$org/events/$event/waitlist': typeof DashboardOrgEventsEventWaitlistRoute
   '/dashboard/$org/events/$event/': typeof DashboardOrgEventsEventIndexRoute
 }
 export interface FileRouteTypes {
@@ -329,6 +339,7 @@ export interface FileRouteTypes {
     | '/dashboard/$org/events/$event/participants'
     | '/dashboard/$org/events/$event/printables'
     | '/dashboard/$org/events/$event/settings'
+    | '/dashboard/$org/events/$event/waitlist'
     | '/dashboard/$org/events/$event/'
   fileRoutesByTo: FileRoutesByTo
   to:
@@ -357,6 +368,7 @@ export interface FileRouteTypes {
     | '/dashboard/$org/events/$event/participants'
     | '/dashboard/$org/events/$event/printables'
     | '/dashboard/$org/events/$event/settings'
+    | '/dashboard/$org/events/$event/waitlist'
     | '/dashboard/$org/events/$event'
   id:
     | '__root__'
@@ -390,6 +402,7 @@ export interface FileRouteTypes {
     | '/dashboard/$org/events/$event/participants'
     | '/dashboard/$org/events/$event/printables'
     | '/dashboard/$org/events/$event/settings'
+    | '/dashboard/$org/events/$event/waitlist'
     | '/dashboard/$org/events/$event/'
   fileRoutesById: FileRoutesById
 }
@@ -589,6 +602,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof DashboardOrgEventsEventIndexRouteImport
       parentRoute: typeof DashboardOrgRouteRoute
     }
+    '/dashboard/$org/events/$event/waitlist': {
+      id: '/dashboard/$org/events/$event/waitlist'
+      path: '/events/$event/waitlist'
+      fullPath: '/dashboard/$org/events/$event/waitlist'
+      preLoaderRoute: typeof DashboardOrgEventsEventWaitlistRouteImport
+      parentRoute: typeof DashboardOrgRouteRoute
+    }
     '/dashboard/$org/events/$event/settings': {
       id: '/dashboard/$org/events/$event/settings'
       path: '/events/$event/settings'
@@ -655,6 +675,7 @@ interface DashboardOrgRouteRouteChildren {
   DashboardOrgEventsEventParticipantsRoute: typeof DashboardOrgEventsEventParticipantsRoute
   DashboardOrgEventsEventPrintablesRoute: typeof DashboardOrgEventsEventPrintablesRoute
   DashboardOrgEventsEventSettingsRoute: typeof DashboardOrgEventsEventSettingsRoute
+  DashboardOrgEventsEventWaitlistRoute: typeof DashboardOrgEventsEventWaitlistRoute
   DashboardOrgEventsEventIndexRoute: typeof DashboardOrgEventsEventIndexRoute
 }
 
@@ -670,6 +691,7 @@ const DashboardOrgRouteRouteChildren: DashboardOrgRouteRouteChildren = {
   DashboardOrgEventsEventPrintablesRoute:
     DashboardOrgEventsEventPrintablesRoute,
   DashboardOrgEventsEventSettingsRoute: DashboardOrgEventsEventSettingsRoute,
+  DashboardOrgEventsEventWaitlistRoute: DashboardOrgEventsEventWaitlistRoute,
   DashboardOrgEventsEventIndexRoute: DashboardOrgEventsEventIndexRoute,
 }
 

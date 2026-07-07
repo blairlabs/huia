@@ -62,7 +62,12 @@ export const membershipStatus = v.union(
   v.literal("active"),
   v.literal("inactive"),
 );
-const eventStatus = v.union(v.literal("draft"), v.literal("published"));
+const eventStatus = v.union(
+  v.literal("draft"),
+  v.literal("waitlist"),
+  v.literal("accepting"),
+  v.literal("closed"),
+);
 export const fieldType = v.union(
   v.literal("text"),
   v.literal("textarea"),
@@ -147,7 +152,6 @@ export default defineSchema({
     slug: v.string(),
     name: v.string(),
     status: eventStatus,
-    registrationOpen: v.boolean(),
     description: v.optional(richTextContent),
     location: v.optional(v.string()),
     startDate: v.optional(v.number()),
@@ -156,9 +160,9 @@ export default defineSchema({
     endDate: v.optional(v.number()),
     contactEmail: v.optional(v.string()),
     ticketPriceCents: v.number(),
+    waitlistConfirmationText: v.optional(v.string()),
     bannerStorageId: v.optional(v.id("_storage")),
     imageUploadId: v.optional(v.id("eventImageUploads")),
-    publishedAt: v.optional(v.number()),
     // Denormalised counters, maintained by the registration/ticket mutations,
     // so analytics never has to scan the registrations or tickets tables.
     registeredCount: v.number(),
@@ -189,6 +193,20 @@ export default defineSchema({
     archivedAt: v.optional(v.number()),
     updatedAt: v.number(),
   }).index("by_event", ["eventId"]),
+
+  waitlistEntries: defineTable({
+    eventId: v.id("events"),
+    name: v.string(),
+    email: v.string(),
+    notificationQueuedAt: v.optional(v.number()),
+    notifiedAt: v.optional(v.number()),
+    notificationError: v.optional(v.string()),
+    updatedAt: v.number(),
+  })
+    .index("by_event", ["eventId"])
+    .index("by_event_and_email", ["eventId", "email"])
+    .index("by_event_and_notification_queued_at", ["eventId", "notificationQueuedAt"])
+    .index("by_event_and_notified_at", ["eventId", "notifiedAt"]),
 
   registrations: defineTable({
     eventId: v.id("events"),

@@ -80,6 +80,10 @@ const pricingSchema = z
   })
   .superRefine(validateTicketPricing);
 
+const waitlistSchema = z.object({
+  confirmationText: z.string().max(500, "Confirmation text must be 500 characters or fewer"),
+});
+
 function generalDraft(event: EventDoc): z.input<typeof generalSchema> {
   return {
     name: event.name,
@@ -96,6 +100,12 @@ function pricingDraft(event: EventDoc) {
   return {
     isPaid: event.ticketPriceCents > 0,
     ticketPrice: priceToInput(event.ticketPriceCents),
+  };
+}
+
+function waitlistDraft(event: EventDoc) {
+  return {
+    confirmationText: event.waitlistConfirmationText ?? "",
   };
 }
 
@@ -258,6 +268,78 @@ export function EventDetailsSettingsCard({ event }: { event: EventDoc }) {
                     <CardTitle>Public content</CardTitle>
                     <RichTextEditor value={field.state.value} onChange={field.handleChange} />
                   </Stack>
+                )}
+              </form.AppField>
+            </Stack>
+          </CardContent>
+          <CardFooter>
+            <form.SubmitButton pendingLabel="Saving…" requireDirty>
+              Save changes
+            </form.SubmitButton>
+          </CardFooter>
+          <form.Subscribe selector={(state) => !state.isDefaultValue}>
+            {(hasChanges) => (
+              <UnsavedChangesGuard when={hasChanges} onDiscard={() => form.reset()} />
+            )}
+          </form.Subscribe>
+        </form.AppForm>
+      </form>
+    </Card>
+  );
+}
+
+export function EventWaitlistSettingsCard({ event }: { event: EventDoc }) {
+  const update = useMutation(api.events.update);
+
+  async function save(value: ReturnType<typeof waitlistDraft>) {
+    const parsed = waitlistSchema.parse(value);
+    const confirmationText = parsed.confirmationText.trim();
+    await update({
+      eventId: event._id,
+      waitlistConfirmationText: confirmationText || undefined,
+    });
+    return { confirmationText };
+  }
+
+  const form = useAppForm({
+    defaultValues: waitlistDraft(event),
+    validators: { onSubmit: waitlistSchema },
+    onSubmit: async ({ value }) => {
+      try {
+        const saved = await save(value);
+        resetIfUnedited(form, value, saved);
+        toast.success("Waitlist settings saved");
+      } catch (err) {
+        toastError(err, "Could not save waitlist settings");
+      }
+    },
+  });
+
+  useSyncedForm(form, event.updatedAt, event._id, () => waitlistDraft(event));
+
+  return (
+    <Card>
+      <CardHeader>
+        <CardTitle>Waitlist</CardTitle>
+      </CardHeader>
+      <form
+        className="contents"
+        onSubmit={(e) => {
+          e.preventDefault();
+          void form.handleSubmit();
+        }}
+      >
+        <form.AppForm>
+          <CardContent>
+            <Stack gap={4}>
+              <form.AppField name="confirmationText">
+                {(field) => (
+                  <field.TextareaField
+                    id="waitlist-confirmation"
+                    label="Confirmation text"
+                    description="Shown after someone joins the waitlist. Leave blank for the default message."
+                    rows={4}
+                  />
                 )}
               </form.AppField>
             </Stack>

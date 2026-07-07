@@ -3,6 +3,36 @@ import type { Doc, Id } from "@/convex/_generated/dataModel";
 import type { MutationCtx, QueryCtx } from "@/convex/_generated/server";
 import { requireMembership } from "@/convex/lib/auth";
 
+export type EventStatus = Doc<"events">["status"];
+
+const publicStatuses = new Set<EventStatus>(["waitlist", "accepting", "closed"]);
+
+const allowedStatusTransitions: Record<EventStatus, EventStatus[]> = {
+  draft: ["waitlist", "accepting"],
+  waitlist: ["accepting"],
+  accepting: ["closed"],
+  closed: ["accepting"],
+};
+
+export function isPublicEvent(status: EventStatus): boolean {
+  return publicStatuses.has(status);
+}
+
+export function isAcceptingRegistrations(status: EventStatus): boolean {
+  return status === "accepting";
+}
+
+export function isWaitlistEvent(status: EventStatus): boolean {
+  return status === "waitlist";
+}
+
+export function assertValidStatusTransition(from: EventStatus, to: EventStatus): void {
+  if (from === to) return;
+  if (!allowedStatusTransitions[from].includes(to)) {
+    throw new ConvexError(`Cannot change event status from ${from} to ${to}`);
+  }
+}
+
 // Load an event and authorise the caller as a member of its organisation.
 // Returns null when the event does not exist, for read paths that surface a
 // "not found" by returning empty rather than throwing.

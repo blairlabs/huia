@@ -152,7 +152,7 @@ function PublicOrgPage() {
             <Row className="justify-between">
               <Text variant="title">Events</Text>
               <span className="rounded-full bg-muted px-3 py-1 text-sm text-muted-foreground">
-                {data.events.length} published
+                {data.events.length} public
               </span>
             </Row>
           </Stack>
@@ -166,7 +166,7 @@ function PublicOrgPage() {
           ) : (
             <Empty>
               <EmptyHeader>
-                <EmptyTitle>No published events yet</EmptyTitle>
+                <EmptyTitle>No public events yet</EmptyTitle>
                 <EmptyDescription>
                   Check back soon for upcoming events from {data.org.name}.
                 </EmptyDescription>

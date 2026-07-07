@@ -50,7 +50,7 @@ function OrgOverview() {
 
       <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
         <StatCard label="Events" value={stats?.events} loading={isStatsLoading} />
-        <StatCard label="Published" value={stats?.publishedEvents} loading={isStatsLoading} />
+        <StatCard label="Public" value={stats?.publicEvents} loading={isStatsLoading} />
         <StatCard
           label="Registrations"
           value={stats?.totalRegistrations}

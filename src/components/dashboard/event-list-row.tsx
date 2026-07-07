@@ -4,6 +4,7 @@ import { Badge } from "@/components/ui/badge";
 import { CardContent } from "@/components/ui/card";
 import { Stack } from "@/components/layout";
 import { Text } from "@/components/text";
+import { eventStatusBadgeVariant, eventStatusLabel, type EventStatus } from "@/lib/event-status";
 import { cn } from "@/lib/utils";
 
 export function EventListRow({
@@ -15,7 +16,7 @@ export function EventListRow({
 }: {
   name: string;
   meta: string;
-  status: "draft" | "published";
+  status: EventStatus;
   orgSlug: string;
   eventId: Id<"events">;
 }) {
@@ -32,7 +33,7 @@ export function EventListRow({
           <span className="font-medium">{name}</span>
           <Text variant="muted">{meta}</Text>
         </Stack>
-        <Badge variant={status === "published" ? "default" : "secondary"}>{status}</Badge>
+        <Badge variant={eventStatusBadgeVariant(status)}>{eventStatusLabel(status)}</Badge>
       </CardContent>
     </Link>
   );

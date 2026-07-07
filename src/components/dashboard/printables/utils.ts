@@ -3,7 +3,7 @@ import {
   BADGE_TEMPLATE_CONFIG_KEYS,
   type BadgeTemplateConfigKey,
 } from "@/convex/lib/badge_template_fields";
-import { formatAnswer } from "@/convex/lib/templateVariables";
+import { formatAnswer, isReservedVariableKey } from "@/convex/lib/templateVariables";
 import { DEFAULT_BADGE_CONFIG } from "@/components/dashboard/printables/types";
 import type {
   BadgeConfig,
@@ -59,7 +59,7 @@ export function resolveParticipant(
 ): BadgeParticipant {
   const answersByKey = fields.reduce<Record<string, string>>((answers, field) => {
     const value = formatAnswer(registration.fieldValues[field._id]?.value ?? null);
-    if (value) answers[field.key] = value;
+    if (value && !isReservedVariableKey(field.key)) answers[field.key] = value;
     return answers;
   }, {});
 

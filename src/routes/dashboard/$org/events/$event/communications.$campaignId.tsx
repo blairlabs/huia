@@ -1,7 +1,7 @@
 import { createFileRoute, notFound } from "@tanstack/react-router";
 import { useMutation, useQuery } from "convex/react";
 import { api } from "@/convex/_generated/api";
-import type { Id } from "@/convex/_generated/dataModel";
+import type { Doc, Id } from "@/convex/_generated/dataModel";
 import { Row, Stack } from "@/components/layout";
 import { Text } from "@/components/text";
 import { Badge } from "@/components/ui/badge";
@@ -27,7 +27,7 @@ export const Route = createFileRoute("/dashboard/$org/events/$event/communicatio
   component: CampaignDetail,
 });
 
-type DeliveryStatus = "pending" | "sent" | "failed";
+type DeliveryStatus = Doc<"emailDeliveries">["status"];
 
 function DeliveryStatusBadge({ status }: { status: DeliveryStatus }) {
   if (status === "sent") return <Badge>Sent</Badge>;
@@ -36,8 +36,10 @@ function DeliveryStatusBadge({ status }: { status: DeliveryStatus }) {
 }
 
 function CampaignDetail() {
-  const { campaignId } = Route.useParams();
+  const { event, campaignId } = Route.useParams();
+  const eventId = event as Id<"events">;
   const data = useQuery(api.communications.getCampaign, {
+    eventId,
     campaignId: campaignId as Id<"emailCampaigns">,
   });
   const cancelScheduled = useMutation(api.communications.cancelScheduled);

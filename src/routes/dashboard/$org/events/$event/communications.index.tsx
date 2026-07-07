@@ -109,8 +109,8 @@ function Communications() {
           Unsubscribed
         </Text>
         <Text variant="muted">
-          Attendees who opted out of emails. They remain registered for the event but won't receive
-          any emails.
+          Attendees who opted out of emails. They remain registered for the event but won&apos;t
+          receive any emails.
         </Text>
         {unsubscribed.length === 0 ? (
           <Empty className="border">

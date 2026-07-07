@@ -1,5 +1,4 @@
-import { v } from "convex/values";
-import { ConvexError } from "convex/values";
+import { ConvexError, v } from "convex/values";
 import { internal } from "./_generated/api";
 import { mutation, query } from "./_generated/server";
 import type { Doc, Id } from "./_generated/dataModel";
@@ -31,10 +30,10 @@ function validateContent(subject: string, body: string): { subject: string; body
   if (trimmedSubject.length > SUBJECT_MAX) {
     throw new ConvexError(`Subject must be ${SUBJECT_MAX} characters or fewer`);
   }
-  if (body.length > BODY_MAX) {
+  if (trimmedBody.length > BODY_MAX) {
     throw new ConvexError(`Message must be ${BODY_MAX} characters or fewer`);
   }
-  return { subject: trimmedSubject, body };
+  return { subject: trimmedSubject, body: trimmedBody };
 }
 
 export const listForEvent = query({
@@ -51,28 +50,28 @@ export const listForEvent = query({
 });
 
 export const getCampaignBreadcrumb = query({
-  args: { campaignId: v.id("emailCampaigns") },
-  handler: async (ctx, { campaignId }) => {
-    const campaign = await ctx.db.get(campaignId);
-    if (!campaign) return null;
-    const event = await getEventWithMembership(ctx, campaign.eventId);
+  args: { eventId: v.id("events"), campaignId: v.id("emailCampaigns") },
+  handler: async (ctx, { eventId, campaignId }) => {
+    const event = await getEventWithMembership(ctx, eventId);
     if (!event) return null;
+    const campaign = await ctx.db.get(campaignId);
+    if (!campaign || campaign.eventId !== eventId) return null;
 
     return { subject: campaign.subject };
   },
 });
 
 export const getCampaign = query({
-  args: { campaignId: v.id("emailCampaigns") },
-  handler: async (ctx, { campaignId }) => {
-    const campaign = await ctx.db.get(campaignId);
-    if (!campaign) return null;
-    const event = await getEventWithMembership(ctx, campaign.eventId);
+  args: { eventId: v.id("events"), campaignId: v.id("emailCampaigns") },
+  handler: async (ctx, { eventId, campaignId }) => {
+    const event = await getEventWithMembership(ctx, eventId);
     if (!event) return null;
+    const campaign = await ctx.db.get(campaignId);
+    if (!campaign || campaign.eventId !== eventId) return null;
 
     const deliveries = await ctx.db
       .query("emailDeliveries")
-      .withIndex("by_campaign", (q) => q.eq("campaignId", campaignId))
+      .withIndex("by_campaign_and_status", (q) => q.eq("campaignId", campaignId))
       .order("desc")
       .take(LIST_LIMIT);
 
@@ -121,17 +120,17 @@ export const listUnsubscribed = query({
     if (!event) return [];
     const registrations = await ctx.db
       .query("registrations")
-      .withIndex("by_event", (q) => q.eq("eventId", eventId))
+      .withIndex("by_event_and_unsubscribed_at", (q) =>
+        q.eq("eventId", eventId).gt("unsubscribedAt", 0),
+      )
       .order("desc")
       .take(LIST_LIMIT);
-    return registrations
-      .filter((reg) => reg.unsubscribedAt !== undefined)
-      .map((reg) => ({
-        _id: reg._id,
-        attendeeName: reg.attendeeName,
-        attendeeEmail: reg.attendeeEmail,
-        unsubscribedAt: reg.unsubscribedAt ?? null,
-      }));
+    return registrations.map((reg) => ({
+      _id: reg._id,
+      attendeeName: reg.attendeeName,
+      attendeeEmail: reg.attendeeEmail,
+      unsubscribedAt: reg.unsubscribedAt ?? null,
+    }));
   },
 });
 
@@ -149,6 +148,13 @@ export const createAndSend = mutation({
     const user = await requireUser(ctx);
     const { subject, body } = validateContent(args.subject, args.body);
 
+    const fields = (
+      await ctx.db
+        .query("participantFields")
+        .withIndex("by_event", (q) => q.eq("eventId", args.eventId))
+        .collect()
+    ).map((field) => ({ _id: field._id, key: field.key, label: field.label }));
+
     const now = Date.now();
     const isScheduled = args.scheduledFor !== undefined && args.scheduledFor > now;
     if (args.scheduledFor !== undefined && args.scheduledFor <= now) {
@@ -160,6 +166,7 @@ export const createAndSend = mutation({
       channel: "email",
       subject,
       body,
+      fields,
       status: isScheduled ? "scheduled" : "sending",
       scheduledFor: isScheduled ? args.scheduledFor : undefined,
       createdByUserId: user._id,

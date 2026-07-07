@@ -39,10 +39,15 @@ export const sendOne = internalAction({
     const vars = buildVariableMap(data.registration, data.fields);
     const subject = interpolate(data.subject, vars);
     const bodyText = interpolate(data.body, vars);
-    const appUrl = process.env.APP_URL ?? "";
-    const unsubscribeUrl = `${appUrl}/unsubscribe/${data.registration.unsubscribeToken}`;
 
     try {
+      const appUrl = process.env.APP_URL;
+      if (!appUrl) throw new Error("APP_URL not set; cannot build unsubscribe link");
+      const unsubscribeUrl = new URL(
+        `/unsubscribe/${encodeURIComponent(data.registration.unsubscribeToken)}`,
+        appUrl,
+      ).toString();
+
       switch (data.channel) {
         case "email": {
           const resend = getResendClient();
@@ -62,6 +67,10 @@ export const sendOne = internalAction({
             html,
           });
           break;
+        }
+        default: {
+          const unsupported: never = data.channel;
+          throw new Error(`Unsupported channel: ${unsupported}`);
         }
       }
       await ctx.runMutation(internal.communicationsDispatch.markDelivery, {

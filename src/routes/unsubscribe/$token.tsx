@@ -54,9 +54,9 @@ function Unsubscribe() {
             {unsubscribed ? (
               <Stack gap={4}>
                 <Text variant="muted">
-                  Hi {attendeeName}, you're unsubscribed from emails about{" "}
-                  <strong>{eventName}</strong>. You're still registered for the event — this only
-                  affects email.
+                  Hi {attendeeName}, you&apos;re unsubscribed from emails about{" "}
+                  <strong>{eventName}</strong>. You&apos;re still registered for the event — this
+                  only affects email.
                 </Text>
                 <Button className="w-fit" disabled={pending} onClick={() => void toggle(false)}>
                   {pending ? "Saving…" : "Resubscribe"}
@@ -65,8 +65,8 @@ function Unsubscribe() {
             ) : (
               <Stack gap={4}>
                 <Text variant="muted">
-                  Hi {attendeeName}, you're currently receiving emails about{" "}
-                  <strong>{eventName}</strong>. Unsubscribing won't remove you from the event.
+                  Hi {attendeeName}, you&apos;re currently receiving emails about{" "}
+                  <strong>{eventName}</strong>. Unsubscribing won&apos;t remove you from the event.
                 </Text>
                 <Button
                   variant="outline"

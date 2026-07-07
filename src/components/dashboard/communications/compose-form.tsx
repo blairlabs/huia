@@ -16,6 +16,13 @@ import { toast } from "sonner";
 type Variable = { key: string; label: string };
 type ComposeField = "subject" | "body";
 
+function formatLocalDateTimeInputValue(date: Date): string {
+  const pad = (value: number) => String(value).padStart(2, "0");
+  return `${date.getFullYear()}-${pad(date.getMonth() + 1)}-${pad(date.getDate())}T${pad(
+    date.getHours(),
+  )}:${pad(date.getMinutes())}`;
+}
+
 const composeSchema = z
   .object({
     subject: z.string().trim().min(1, "A subject is required"),
@@ -52,9 +59,9 @@ export function ComposeForm({
     defaultValues: { subject: "", body: "", schedule: false, scheduledAt: "" },
     validators: { onSubmit: composeSchema },
     onSubmit: async ({ value }) => {
-      const parsed = composeSchema.parse(value);
-      const scheduledFor = parsed.schedule ? Date.parse(parsed.scheduledAt) : undefined;
       try {
+        const parsed = composeSchema.parse(value);
+        const scheduledFor = parsed.schedule ? Date.parse(parsed.scheduledAt) : undefined;
         await createAndSend({
           eventId,
           subject: parsed.subject,
@@ -74,10 +81,23 @@ export function ComposeForm({
 
   function insertVariable(key: string) {
     const token = `{{ ${key} }}`;
-    form.setFieldValue(activeField, (prev) => {
-      const current = prev ?? "";
-      const needsSpace = current.length > 0 && !current.endsWith(" ") && !current.endsWith("\n");
-      return `${current}${needsSpace ? " " : ""}${token}`;
+    const current = form.state.values[activeField] ?? "";
+    const control = document.getElementById(activeField) as
+      | HTMLInputElement
+      | HTMLTextAreaElement
+      | null;
+    const start = control?.selectionStart ?? current.length;
+    const end = control?.selectionEnd ?? start;
+    const before = current.slice(0, start);
+    const after = current.slice(end);
+    const leadingSpace = before.length > 0 && !/\s$/.test(before) ? " " : "";
+    const trailingSpace = after.length > 0 && !/^\s/.test(after) ? " " : "";
+    const nextCaret = before.length + leadingSpace.length + token.length;
+
+    form.setFieldValue(activeField, `${before}${leadingSpace}${token}${trailingSpace}${after}`);
+    requestAnimationFrame(() => {
+      control?.focus();
+      control?.setSelectionRange(nextCaret, nextCaret);
     });
   }
 
@@ -122,7 +142,7 @@ export function ComposeForm({
               <FieldLabel>Insert a variable</FieldLabel>
               <FieldDescription>
                 Adds to the {activeField === "subject" ? "subject" : "message"}. Each is replaced
-                with the attendee's details when sent.
+                with the attendee&apos;s details when sent.
               </FieldDescription>
               <Row gap={2} className="flex-wrap">
                 {variables.map((variable) => (
@@ -151,7 +171,7 @@ export function ComposeForm({
                       <field.TextField
                         label="Send at"
                         type="datetime-local"
-                        min={new Date(Date.now() + 60_000).toISOString().slice(0, 16)}
+                        min={formatLocalDateTimeInputValue(new Date(Date.now() + 60_000))}
                       />
                     )}
                   </form.AppField>

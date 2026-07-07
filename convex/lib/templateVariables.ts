@@ -17,6 +17,11 @@ type TemplateField = { _id: string; key: string; label: string };
 // Matches `{{ key }}` with optional surrounding whitespace; keys are the
 // slugified variable names stored on participant fields (see participantFields).
 const VARIABLE_PATTERN = /\{\{\s*([a-zA-Z0-9_-]+)\s*\}\}/g;
+const RESERVED_VARIABLE_KEYS = new Set(["name", "email"]);
+
+export function isReservedVariableKey(key: string): boolean {
+  return RESERVED_VARIABLE_KEYS.has(key);
+}
 
 export function formatAnswer(value: AnswerValue): string {
   if (typeof value === "boolean") return value ? "Yes" : "No";
@@ -35,6 +40,7 @@ export function buildVariableMap(
     email: registration.attendeeEmail,
   };
   for (const field of fields) {
+    if (isReservedVariableKey(field.key)) continue;
     vars[field.key] = formatAnswer(registration.fieldValues[field._id]?.value ?? null);
   }
   return vars;
@@ -53,6 +59,8 @@ export function availableVariables(
   return [
     { key: "name", label: "Name" },
     { key: "email", label: "Email" },
-    ...fields.map((field) => ({ key: field.key, label: field.label })),
+    ...fields
+      .filter((field) => !isReservedVariableKey(field.key))
+      .map((field) => ({ key: field.key, label: field.label })),
   ];
 }

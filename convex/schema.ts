@@ -82,6 +82,11 @@ const fieldValues = v.record(
     value: v.union(v.string(), v.boolean(), v.null()),
   }),
 );
+const templateFieldSnapshot = v.object({
+  _id: v.id("participantFields"),
+  key: v.string(),
+  label: v.string(),
+});
 // Communications channel. Email-only for now; a future "sms" literal slots in
 // here without reshaping the campaign or delivery tables.
 export const communicationChannel = v.union(v.literal("email"));
@@ -238,6 +243,7 @@ export default defineSchema({
   })
     .index("by_event", ["eventId"])
     .index("by_event_and_email", ["eventId", "attendeeEmail"])
+    .index("by_event_and_unsubscribed_at", ["eventId", "unsubscribedAt"])
     .index("by_unsubscribe_token", ["unsubscribeToken"]),
 
   discountCodes: defineTable({
@@ -382,6 +388,9 @@ export default defineSchema({
     subject: v.string(),
     // Plain text with `{{ variable }}` placeholders (name, email, field keys).
     body: v.string(),
+    // Snapshot the variable fields at compose time so per-recipient sends don't
+    // refetch identical participant field metadata for every delivery.
+    fields: v.array(templateFieldSnapshot),
     status: campaignStatus,
     scheduledFor: v.optional(v.number()),
     sentAt: v.optional(v.number()),
@@ -413,7 +422,5 @@ export default defineSchema({
     error: v.optional(v.string()),
     sentAt: v.optional(v.number()),
     updatedAt: v.number(),
-  })
-    .index("by_campaign", ["campaignId"])
-    .index("by_campaign_and_status", ["campaignId", "status"]),
+  }).index("by_campaign_and_status", ["campaignId", "status"]),
 });

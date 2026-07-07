@@ -28,6 +28,7 @@ type Paragraph = { id: string; lines: Line[] };
 // without relying on the array index inside JSX.
 function toParagraphs(bodyText: string): Paragraph[] {
   return bodyText
+    .replace(/\r\n/g, "\n")
     .split(/\n{2,}/)
     .map((paragraph) => paragraph.split("\n"))
     .filter((lines) => lines.some((line) => line.trim() !== ""))
@@ -76,7 +77,7 @@ function BroadcastEmail({
           </Section>
           <Hr style={{ borderColor: "#e4e4e7", margin: "24px 0" }} />
           <Text style={{ color: "#71717a", fontSize: "12px" }}>
-            You're receiving this because you registered for {eventName} with {orgName}.{" "}
+            You&apos;re receiving this because you registered for {eventName} with {orgName}.{" "}
             <Link href={unsubscribeUrl} style={{ color: "#71717a", textDecoration: "underline" }}>
               Unsubscribe from these emails
             </Link>

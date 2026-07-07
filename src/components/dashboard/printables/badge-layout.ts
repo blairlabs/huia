@@ -640,9 +640,9 @@ export function resolveBadgeLine(
 ): string {
   if (!participant) return template;
   return interpolate(template, {
+    ...participant.answersByKey,
     name: participant.name,
     email: participant.email ?? "",
-    ...participant.answersByKey,
   });
 }
 

@@ -52,7 +52,7 @@ export function DashboardBreadcrumbs() {
   const event = useQuery(api.events.getById, getEventQueryArgs(eventId));
   const campaign = useQuery(
     api.communications.getCampaignBreadcrumb,
-    getCampaignQueryArgs(campaignId),
+    getCampaignQueryArgs(eventId, campaignId),
   );
 
   const crumbs = buildCrumbs({
@@ -166,8 +166,8 @@ function getEventQueryArgs(eventId?: Id<"events">) {
   return eventId ? { eventId } : "skip";
 }
 
-function getCampaignQueryArgs(campaignId?: Id<"emailCampaigns">) {
-  return campaignId ? { campaignId } : "skip";
+function getCampaignQueryArgs(eventId?: Id<"events">, campaignId?: Id<"emailCampaigns">) {
+  return eventId && campaignId ? { eventId, campaignId } : "skip";
 }
 
 function buildCrumbs(args: BuildCrumbsArgs): Crumb[] {

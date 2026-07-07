@@ -1,5 +1,7 @@
 /** Event dates are calendar days stored as UTC midnight of that day. */
-const eventDateFormat = new Intl.DateTimeFormat("en-NZ", {
+export const APP_LOCALE = "en-NZ";
+
+const eventDateFormat = new Intl.DateTimeFormat(APP_LOCALE, {
   dateStyle: "full",
   timeZone: "UTC",
 });
@@ -63,7 +65,7 @@ export function isValidEventDateInput(value: string): boolean {
   );
 }
 
-const dateTimeFormat = new Intl.DateTimeFormat("en-NZ", {
+const dateTimeFormat = new Intl.DateTimeFormat(APP_LOCALE, {
   dateStyle: "medium",
   timeStyle: "short",
 });
@@ -73,7 +75,7 @@ export function formatDateTime(ts: number): string {
   return dateTimeFormat.format(new Date(ts));
 }
 
-const nzdFormat = new Intl.NumberFormat("en-NZ", { style: "currency", currency: "NZD" });
+const nzdFormat = new Intl.NumberFormat(APP_LOCALE, { style: "currency", currency: "NZD" });
 
 export function formatPrice(cents: number): string {
   return nzdFormat.format(cents / 100);

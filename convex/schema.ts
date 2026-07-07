@@ -156,6 +156,7 @@ export default defineSchema({
     contactEmail: v.optional(v.string()),
     ticketPriceCents: v.number(),
     bannerStorageId: v.optional(v.id("_storage")),
+    imageUploadId: v.optional(v.id("eventImageUploads")),
     publishedAt: v.optional(v.number()),
     // Denormalised counters, maintained by the registration/ticket mutations,
     // so analytics never has to scan the registrations or tickets tables.

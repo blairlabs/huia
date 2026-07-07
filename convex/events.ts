@@ -160,23 +160,40 @@ export const generateImageUploadUrl = mutation({
   args: { eventId: v.id("events") },
   handler: async (ctx, { eventId }) => {
     const event = await requireEventEditable(ctx, eventId);
-    const existing = await ctx.db
-      .query("eventImageUploads")
-      .withIndex("by_event", (q) => q.eq("eventId", eventId))
-      .unique();
+    let uploadId = event.imageUploadId;
+    let existing = uploadId ? await ctx.db.get(uploadId) : null;
+    const validExisting = existing?.eventId === eventId && existing.orgId === event.orgId;
+    if (!validExisting) {
+      const uploads = await ctx.db
+        .query("eventImageUploads")
+        .withIndex("by_event", (q) => q.eq("eventId", eventId))
+        .take(LIST_LIMIT);
+      existing = uploads.find((upload) => upload.orgId === event.orgId) ?? null;
+      await Promise.all(
+        uploads
+          .filter((upload) => upload._id !== existing?._id)
+          .map(async (upload) => {
+            if (upload.pendingStorageId) {
+              await ctx.storage.delete(upload.pendingStorageId);
+            }
+            await ctx.db.delete(upload._id);
+          }),
+      );
+    }
     if (existing?.pendingStorageId) {
       await ctx.storage.delete(existing.pendingStorageId);
     }
-    let uploadId: Id<"eventImageUploads">;
     if (existing) {
       await ctx.db.patch(existing._id, { pendingStorageId: undefined, updatedAt: Date.now() });
       uploadId = existing._id;
+      await ctx.db.patch(eventId, { imageUploadId: uploadId, updatedAt: Date.now() });
     } else {
       uploadId = await ctx.db.insert("eventImageUploads", {
         orgId: event.orgId,
         eventId,
         updatedAt: Date.now(),
       });
+      await ctx.db.patch(eventId, { imageUploadId: uploadId, updatedAt: Date.now() });
     }
     return { uploadUrl: await ctx.storage.generateUploadUrl(), uploadId };
   },
@@ -191,7 +208,12 @@ export const registerImageStorage = mutation({
   handler: async (ctx, { eventId, uploadId, storageId }) => {
     const event = await requireEventEditable(ctx, eventId);
     const upload = await ctx.db.get(uploadId);
-    if (!upload || upload.eventId !== eventId || upload.orgId !== event.orgId) {
+    if (
+      !upload ||
+      upload.eventId !== eventId ||
+      upload.orgId !== event.orgId ||
+      event.imageUploadId !== uploadId
+    ) {
       throw new ConvexError("Event image upload is not valid for this event");
     }
     // A freshly uploaded blob is never yet referenced as a banner. Rejecting a
@@ -225,11 +247,20 @@ export const setImage = mutation({
   handler: async (ctx, { eventId, uploadId, storageId }) => {
     const event = await requireEventEditable(ctx, eventId);
     const upload = await ctx.db.get(uploadId);
-    if (!upload || upload.eventId !== eventId || upload.pendingStorageId !== storageId) {
+    if (
+      !upload ||
+      upload.eventId !== eventId ||
+      upload.pendingStorageId !== storageId ||
+      event.imageUploadId !== uploadId
+    ) {
       throw new ConvexError("Event image upload is not valid for this event");
     }
     await validateImageStorage(ctx, storageId, EVENT_IMAGE_MAX_BYTES);
-    await ctx.db.patch(eventId, { bannerStorageId: storageId, updatedAt: Date.now() });
+    await ctx.db.patch(eventId, {
+      bannerStorageId: storageId,
+      imageUploadId: undefined,
+      updatedAt: Date.now(),
+    });
     await ctx.db.delete(uploadId);
     if (event.bannerStorageId && event.bannerStorageId !== storageId) {
       await ctx.storage.delete(event.bannerStorageId);
@@ -247,7 +278,14 @@ export const cleanupImageUpload = mutation({
     const event = await requireEventEditable(ctx, eventId);
     if (event.bannerStorageId === storageId) return;
     const upload = await ctx.db.get(uploadId);
-    if (!upload || upload.eventId !== eventId || upload.pendingStorageId !== storageId) return;
+    if (
+      !upload ||
+      upload.eventId !== eventId ||
+      upload.pendingStorageId !== storageId ||
+      event.imageUploadId !== uploadId
+    ) {
+      return;
+    }
     await ctx.storage.delete(storageId);
     await ctx.db.patch(uploadId, { pendingStorageId: undefined, updatedAt: Date.now() });
   },

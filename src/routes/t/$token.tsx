@@ -2,6 +2,7 @@ import { useCallback, useEffect, useState } from "react";
 import { createFileRoute, notFound } from "@tanstack/react-router";
 import { useConvex, useQuery } from "convex/react";
 import { api } from "@/convex/_generated/api";
+import { TOTP_STEP_MS } from "@/convex/lib/totpConstants";
 import { Badge } from "@/components/ui/badge";
 import { Card, CardContent } from "@/components/ui/card";
 import { Container, Stack } from "@/components/layout";
@@ -16,7 +17,6 @@ export const Route = createFileRoute("/t/$token")({ component: Ticket });
 
 const QR_REFRESH_BUFFER_MS = 250;
 const QR_RETRY_DELAY_MS = 5_000;
-const QR_TIME_BUCKET_MS = 30_000;
 
 function RollingTicketQr({ accessToken }: { accessToken: string }) {
   const convex = useConvex();
@@ -25,7 +25,7 @@ function RollingTicketQr({ accessToken }: { accessToken: string }) {
 
   const refresh = useCallback(async (): Promise<number | null> => {
     try {
-      const timeBucket = Math.floor(Date.now() / QR_TIME_BUCKET_MS);
+      const timeBucket = Math.floor(Date.now() / TOTP_STEP_MS);
       const next = await convex.query(api.tickets.issueRollingQrPayload, {
         accessToken,
         timeBucket,

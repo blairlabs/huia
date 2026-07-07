@@ -11,7 +11,7 @@ import {
   generateTotp,
   parseRollingTicketPayload,
   rollingTicketPayload,
-  TOTP_STEP_MS,
+  totpExpiresAt,
   verifyTotp,
 } from "./lib/totp";
 
@@ -66,12 +66,12 @@ export const issueRollingQrPayload = query({
     if (!Number.isSafeInteger(bucket) || bucket < 0) {
       throw new ConvexError("Invalid time bucket");
     }
-    const bucketStart = bucket * TOTP_STEP_MS;
-    const otp = await generateTotp(ticket.totpSecret, bucketStart);
+    const serverTime = Date.now();
+    const otp = await generateTotp(ticket.totpSecret, serverTime);
     return {
       payload: rollingTicketPayload(ticket._id, otp),
-      expiresAt: bucketStart + TOTP_STEP_MS,
-      serverTime: Date.now(),
+      expiresAt: totpExpiresAt(serverTime),
+      serverTime,
     };
   },
 });

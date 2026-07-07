@@ -70,6 +70,13 @@ export async function getIconUrl(ctx: QueryCtx, org: Doc<"organizations">) {
   return org.iconStorageId ? await ctx.storage.getUrl(org.iconStorageId) : null;
 }
 
+function comparePublicEvents(a: Doc<"events">, b: Doc<"events">) {
+  const aDate = a.startDate ?? Number.MAX_SAFE_INTEGER;
+  const bDate = b.startDate ?? Number.MAX_SAFE_INTEGER;
+  if (aDate !== bDate) return aDate - bDate;
+  return b._creationTime - a._creationTime;
+}
+
 function uniqueOrgSlug(ctx: MutationCtx, base: string): Promise<string> {
   return uniqueSlug(base, "org", (slug) =>
     ctx.db
@@ -128,17 +135,14 @@ export const getPublicPage = query({
       .unique();
     if (!org) return null;
 
-    const publishedEvents = (
-      await ctx.db
-        .query("events")
-        .withIndex("by_org_and_status", (q) => q.eq("orgId", org._id).eq("status", "published"))
-        .take(LIST_LIMIT)
-    ).sort((a, b) => {
-      const aDate = a.startDate ?? Number.MAX_SAFE_INTEGER;
-      const bDate = b.startDate ?? Number.MAX_SAFE_INTEGER;
-      if (aDate !== bDate) return aDate - bDate;
-      return b._creationTime - a._creationTime;
-    });
+    const orderedPublishedEvents = await ctx.db
+      .query("events")
+      .withIndex("by_org_and_status_and_start_date_sort_and_creation_time_desc_sort", (q) =>
+        q.eq("orgId", org._id).eq("status", "published"),
+      )
+      .order("asc")
+      .take(LIST_LIMIT);
+    const publishedEvents = orderedPublishedEvents.sort(comparePublicEvents);
 
     return {
       org: await toPublicOrg(ctx, org),

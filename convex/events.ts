@@ -13,6 +13,10 @@ import { toPublicOrg } from "./organizations";
 
 const EVENT_IMAGE_MAX_BYTES = 4 * 1024 * 1024;
 
+function startDateSort(startDate: number | undefined) {
+  return startDate ?? Number.MAX_SAFE_INTEGER;
+}
+
 function uniqueEventSlug(
   ctx: MutationCtx,
   orgId: Id<"organizations">,
@@ -96,7 +100,7 @@ export const create = mutation({
   },
   handler: async (ctx, { orgId, name }) => {
     await requireOwner(ctx, orgId);
-    return ctx.db.insert("events", {
+    const eventId = await ctx.db.insert("events", {
       orgId,
       name,
       slug: await uniqueEventSlug(ctx, orgId, name),
@@ -105,8 +109,14 @@ export const create = mutation({
       ticketPriceCents: 0,
       registeredCount: 0,
       checkedInCount: 0,
+      startDateSort: startDateSort(undefined),
+      creationTimeDescSort: 0,
       updatedAt: Date.now(),
     });
+    const event = await ctx.db.get(eventId);
+    if (!event) throw new ConvexError("Event not found");
+    await ctx.db.patch(eventId, { creationTimeDescSort: -event._creationTime });
+    return eventId;
   },
 });
 
@@ -127,6 +137,9 @@ export const update = mutation({
     const event = await requireEventEditable(ctx, eventId);
 
     const patch: Record<string, unknown> = { updatedAt: Date.now(), ...rest };
+    if (rest.startDate !== undefined) {
+      patch.startDateSort = startDateSort(rest.startDate);
+    }
     if (slug !== undefined) {
       patch.slug = await uniqueEventSlug(ctx, event.orgId, slug, eventId);
     }

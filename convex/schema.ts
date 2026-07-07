@@ -150,6 +150,8 @@ export default defineSchema({
     description: v.optional(v.any()),
     location: v.optional(v.string()),
     startDate: v.optional(v.number()),
+    startDateSort: v.number(),
+    creationTimeDescSort: v.number(),
     endDate: v.optional(v.number()),
     contactEmail: v.optional(v.string()),
     ticketPriceCents: v.number(),
@@ -164,6 +166,12 @@ export default defineSchema({
     .index("by_org", ["orgId"])
     .index("by_org_and_slug", ["orgId", "slug"])
     .index("by_org_and_status", ["orgId", "status"])
+    .index("by_org_and_status_and_start_date_sort_and_creation_time_desc_sort", [
+      "orgId",
+      "status",
+      "startDateSort",
+      "creationTimeDescSort",
+    ])
     .index("by_banner_storage", ["bannerStorageId"]),
 
   participantFields: defineTable({

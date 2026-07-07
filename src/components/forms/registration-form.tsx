@@ -11,7 +11,6 @@ import { Card, CardContent } from "@/components/ui/card";
 import { api } from "@/convex/_generated/api";
 import { validateParticipantAnswers } from "@/convex/lib/participantAnswers";
 import { formatPrice } from "@/lib/format";
-import { getAccentStyle } from "@/lib/org-accent";
 import { toastError } from "@/lib/toast";
 
 type RegisterArgs = FunctionArgs<typeof api.registrations.register>;
@@ -107,7 +106,7 @@ export function RegistrationForm({
   });
 
   return (
-    <Container size="5xl" style={getAccentStyle(organisation)}>
+    <Container size="5xl">
       <div className="mb-8">
         <PublicRegisterBreadcrumb org={organisation} eventSlug={event} eventName={eventName} />
       </div>
@@ -190,10 +189,7 @@ export function RegistrationForm({
                 ) : null}
 
                 <form.AppForm>
-                  <form.SubmitButton
-                    pendingLabel={isPaid ? "Continuing…" : "Registering…"}
-                    className="bg-(--org-accent) text-(--org-accent-foreground) hover:bg-(--org-accent) hover:opacity-90"
-                  >
+                  <form.SubmitButton pendingLabel={isPaid ? "Continuing…" : "Registering…"}>
                     {isPaid ? "Continue to payment" : "Complete registration"}
                   </form.SubmitButton>
                 </form.AppForm>

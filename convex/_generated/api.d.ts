@@ -47,6 +47,7 @@ import type * as printables from "../printables.js";
 import type * as registrations from "../registrations.js";
 import type * as stripe from "../stripe.js";
 import type * as tickets from "../tickets.js";
+import type * as uploads from "../uploads.js";
 import type * as users from "../users.js";
 import type * as workos from "../workos.js";
 
@@ -96,6 +97,7 @@ declare const fullApi: ApiFromModules<{
   registrations: typeof registrations;
   stripe: typeof stripe;
   tickets: typeof tickets;
+  uploads: typeof uploads;
   users: typeof users;
   workos: typeof workos;
 }>;

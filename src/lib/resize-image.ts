@@ -14,13 +14,19 @@ export async function resizeImage(
     bitmap.close();
     throw new Error("Image has zero dimensions");
   }
-  const scale = Math.min(1, maxSize / longest);
-  const w = Math.round(bitmap.width * scale);
-  const h = Math.round(bitmap.height * scale);
 
-  const canvas = new OffscreenCanvas(w, h);
-  const ctx = canvas.getContext("2d")!;
-  ctx.drawImage(bitmap, 0, 0, w, h);
+  const scale = Math.min(1, maxSize / longest);
+  const width = Math.round(bitmap.width * scale);
+  const height = Math.round(bitmap.height * scale);
+
+  const canvas = new OffscreenCanvas(width, height);
+  const context = canvas.getContext("2d");
+  if (!context) {
+    bitmap.close();
+    throw new Error("Canvas 2D context unavailable");
+  }
+
+  context.drawImage(bitmap, 0, 0, width, height);
   bitmap.close();
 
   const webp = await canvas.convertToBlob({ type: "image/webp", quality });

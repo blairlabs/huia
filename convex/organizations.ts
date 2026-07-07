@@ -7,9 +7,10 @@ import type { MutationCtx, QueryCtx } from "./_generated/server";
 import { membershipRole, membershipStatus, richTextContent } from "./schema";
 import { getCurrentWorkosUserId, requireMembership, requireOwner } from "./lib/auth";
 import { normalizeHexColor } from "@/convex/lib/color";
-import { validateImageStorage } from "@/convex/lib/images";
+import { imageStoragePreview, validateImageStorage } from "@/convex/lib/images";
 import { LIST_LIMIT } from "@/convex/lib/limits";
 import { uniqueSlug } from "@/convex/lib/slug";
+import { pendingUploadExpiresAt } from "./uploads";
 
 const ICON_MAX_BYTES = 512 * 1024;
 const LOGO_MAX_BYTES = 4 * 1024 * 1024;
@@ -66,20 +67,34 @@ async function requirePendingBrandingStorage(
 }
 
 export async function withBrandingUrls(ctx: QueryCtx, org: Doc<"organizations">) {
-  const iconUrl = org.iconStorageId ? await ctx.storage.getUrl(org.iconStorageId) : null;
-  const logoUrl = org.logoStorageId ? await ctx.storage.getUrl(org.logoStorageId) : null;
-  return { ...org, iconUrl, logoUrl };
+  const [icon, logo] = await Promise.all([
+    imageStoragePreview(ctx, org.iconStorageId, `${org.name} icon`, "Organisation icon"),
+    imageStoragePreview(ctx, org.logoStorageId, `${org.name} logo`, "Organisation logo"),
+  ]);
+  return {
+    ...org,
+    iconUrl: icon.url,
+    logoUrl: logo.url,
+    iconPreview: icon.preview,
+    logoPreview: logo.preview,
+  };
 }
 
 export async function toPublicOrg(ctx: QueryCtx, org: Doc<"organizations">) {
+  const [icon, logo] = await Promise.all([
+    imageStoragePreview(ctx, org.iconStorageId, `${org.name} icon`, "Organisation icon"),
+    imageStoragePreview(ctx, org.logoStorageId, `${org.name} logo`, "Organisation logo"),
+  ]);
   return {
     _id: org._id,
     name: org.name,
     slug: org.slug,
     accentColor: org.accentColor,
     publicDescription: org.publicDescription,
-    iconUrl: org.iconStorageId ? await ctx.storage.getUrl(org.iconStorageId) : null,
-    logoUrl: org.logoStorageId ? await ctx.storage.getUrl(org.logoStorageId) : null,
+    iconUrl: icon.url,
+    logoUrl: logo.url,
+    iconPreview: icon.preview,
+    logoPreview: logo.preview,
   };
 }
 
@@ -347,10 +362,20 @@ export const generateBrandingUploadUrl = mutation({
     if (existing?.pendingStorageId) {
       await ctx.storage.delete(existing.pendingStorageId);
     }
+    const now = Date.now();
     const uploadId = existing
-      ? (await ctx.db.patch(existing._id, { pendingStorageId: undefined, updatedAt: Date.now() }),
+      ? (await ctx.db.patch(existing._id, {
+          pendingStorageId: undefined,
+          pendingExpiresAt: pendingUploadExpiresAt(now),
+          updatedAt: now,
+        }),
         existing._id)
-      : await ctx.db.insert("orgBrandingUploads", { orgId, field, updatedAt: Date.now() });
+      : await ctx.db.insert("orgBrandingUploads", {
+          orgId,
+          field,
+          pendingExpiresAt: pendingUploadExpiresAt(now),
+          updatedAt: now,
+        });
     return { uploadUrl: await ctx.storage.generateUploadUrl(), uploadId };
   },
 });
@@ -371,7 +396,12 @@ export const registerBrandingStorage = mutation({
     if (upload.pendingStorageId && upload.pendingStorageId !== storageId) {
       await ctx.storage.delete(upload.pendingStorageId);
     }
-    await ctx.db.patch(uploadId, { pendingStorageId: storageId, updatedAt: Date.now() });
+    const now = Date.now();
+    await ctx.db.patch(uploadId, {
+      pendingStorageId: storageId,
+      pendingExpiresAt: pendingUploadExpiresAt(now),
+      updatedAt: now,
+    });
   },
 });
 
@@ -390,7 +420,11 @@ export const cleanupBrandingUpload = mutation({
     if (!upload) return;
 
     await ctx.storage.delete(storageId);
-    await ctx.db.patch(upload._id, { pendingStorageId: undefined, updatedAt: Date.now() });
+    await ctx.db.patch(upload._id, {
+      pendingStorageId: undefined,
+      pendingExpiresAt: undefined,
+      updatedAt: Date.now(),
+    });
   },
 });
 

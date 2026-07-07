@@ -1,4 +1,3 @@
-import { useRef, useState } from "react";
 import { useMutation } from "convex/react";
 import { toast } from "sonner";
 import {
@@ -21,16 +20,21 @@ import { HugeiconsIcon } from "@hugeicons/react";
 import { Cancel01Icon, ImageAdd02Icon } from "@hugeicons/core-free-icons";
 import { api } from "@/convex/_generated/api";
 import type { Id } from "@/convex/_generated/dataModel";
-import { Button } from "@/components/ui/button";
-import { Spinner } from "@/components/ui/spinner";
+import { UploadButton } from "@/components/ui/upload";
 import { Row, Stack } from "@/components/layout";
 import { Text } from "@/components/text";
 import { cn } from "@/lib/utils";
 import { reorderByDragEvent } from "@/lib/dnd-reorder";
 import { toastError } from "@/lib/toast";
-import { uploadImage } from "@/lib/upload-image";
+import { UploadFilesSequentiallyError, uploadFilesSequentially } from "@/lib/upload-workflow";
 
 type SponsorLogo = { storageId: Id<"_storage">; order: number; url: string };
+
+const SPONSOR_LOGO_MAX_BYTES = 4 * 1024 * 1024;
+
+function sponsorLogoCount(count: number) {
+  return `${count} sponsor ${count === 1 ? "logo" : "logos"}`;
+}
 
 function SortableSponsorLogo({ logo, onRemove }: { logo: SponsorLogo; onRemove: () => void }) {
   const { attributes, listeners, setNodeRef, transform, transition, isDragging } = useSortable({
@@ -85,8 +89,6 @@ export function SponsorLogos({
   templateSaved: boolean;
   labelledBy: string;
 }) {
-  const inputRef = useRef<HTMLInputElement>(null);
-  const [uploading, setUploading] = useState(false);
   const generateUploadUrl = useMutation(api.printables.generateSponsorUploadUrl);
   const registerSponsorLogoStorage = useMutation(api.printables.registerSponsorLogoStorage);
   const addSponsorLogo = useMutation(api.printables.addSponsorLogo);
@@ -123,25 +125,36 @@ export function SponsorLogos({
     useSensor(KeyboardSensor, { coordinateGetter: sortableKeyboardCoordinates }),
   );
 
-  async function handleFile(file: File) {
-    setUploading(true);
+  async function handleFiles(files: File[]) {
     try {
-      const upload = await generateUploadUrl({ eventId });
-      await uploadImage(
-        file,
-        () => Promise.resolve(upload.uploadUrl),
-        async (storageId) => {
-          await registerSponsorLogoStorage({ eventId, storageId, uploadId: upload.uploadId });
-          await addSponsorLogo({ eventId, storageId, uploadId: upload.uploadId });
+      const results = await uploadFilesSequentially(files, {
+        prepare: async () => {
+          const upload = await generateUploadUrl({ eventId });
+          return { uploadUrl: upload.uploadUrl, context: upload };
         },
-        (storageId) => cleanupSponsorLogoUpload({ eventId, storageId, uploadId: upload.uploadId }),
+        commit: async ({ storageId, context }) => {
+          await registerSponsorLogoStorage({ eventId, storageId, uploadId: context.uploadId });
+          await addSponsorLogo({ eventId, storageId, uploadId: context.uploadId });
+        },
+        cleanup: ({ storageId, context }) =>
+          cleanupSponsorLogoUpload({ eventId, storageId, uploadId: context.uploadId }),
+      });
+      toast.success(
+        results.length === 1 ? "Sponsor logo added" : `${sponsorLogoCount(results.length)} added`,
       );
-      toast.success("Sponsor logo added");
     } catch (err) {
-      toastError(err, "Could not add sponsor logo");
-    } finally {
-      setUploading(false);
-      if (inputRef.current) inputRef.current.value = "";
+      if (err instanceof UploadFilesSequentiallyError && err.partialResults.length > 0) {
+        const failedCount = files.length - err.partialResults.length;
+        toast.error(
+          `${sponsorLogoCount(err.partialResults.length)} added; ${sponsorLogoCount(failedCount)} failed`,
+        );
+        return;
+      }
+
+      toastError(
+        err instanceof UploadFilesSequentiallyError ? err.originalError : err,
+        files.length === 1 ? "Could not add sponsor logo" : "Could not add sponsor logos",
+      );
     }
   }
 
@@ -184,31 +197,21 @@ export function SponsorLogos({
                 onRemove={() => handleRemove(logo.storageId)}
               />
             ))}
-            <Button
-              type="button"
-              variant="outline"
+            <UploadButton
+              accept="image/webp,image/png,image/jpeg"
+              maxBytes={SPONSOR_LOGO_MAX_BYTES}
+              multiple
+              disabled={!templateSaved}
+              onUpload={handleFiles}
               size="icon-lg"
-              className="size-16"
-              disabled={!templateSaved || uploading}
-              onClick={() => inputRef.current?.click()}
-              aria-label="Add sponsor logo"
+              buttonClassName="size-16"
+              aria-labelledby={labelledBy}
             >
-              {uploading ? <Spinner /> : <HugeiconsIcon icon={ImageAdd02Icon} size={20} />}
-            </Button>
+              <HugeiconsIcon icon={ImageAdd02Icon} size={20} />
+            </UploadButton>
           </Row>
         </SortableContext>
       </DndContext>
-      <input
-        ref={inputRef}
-        type="file"
-        accept="image/webp,image/png,image/jpeg"
-        className="hidden"
-        aria-labelledby={labelledBy}
-        onChange={(e) => {
-          const file = e.target.files?.[0];
-          if (file) void handleFile(file);
-        }}
-      />
     </Stack>
   );
 }

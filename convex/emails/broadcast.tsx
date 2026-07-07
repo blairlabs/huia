@@ -19,25 +19,35 @@ interface BroadcastEmailProps {
   unsubscribeUrl: string;
 }
 
+type Line = { id: string; text: string; isLast: boolean };
+type Paragraph = { id: string; lines: Line[] };
+
 // Text-only for now: the body is split into paragraphs on blank lines, and each
-// paragraph's single newlines become soft line breaks.
-function toParagraphs(bodyText: string): { key: string; lines: string[] }[] {
+// paragraph's single newlines become soft line breaks. Positional ids are
+// assigned here (not at render time) so repeated lines still get stable keys
+// without relying on the array index inside JSX.
+function toParagraphs(bodyText: string): Paragraph[] {
   return bodyText
     .split(/\n{2,}/)
     .map((paragraph) => paragraph.split("\n"))
     .filter((lines) => lines.some((line) => line.trim() !== ""))
-    .map((lines, index) => ({ key: `${index}:${lines.join("\n")}`, lines }));
+    .map((lines, paragraphIndex) => ({
+      id: `p${paragraphIndex}`,
+      lines: lines.map((text, lineIndex) => ({
+        id: `p${paragraphIndex}l${lineIndex}`,
+        text,
+        isLast: lineIndex === lines.length - 1,
+      })),
+    }));
 }
 
-function Paragraph({ lines }: { lines: string[] }) {
-  const lastIndex = lines.length - 1;
+function Paragraph({ lines }: { lines: Line[] }) {
   return (
     <Text style={{ fontSize: "15px", lineHeight: "24px", color: "#18181b" }}>
-      {lines.map((line, lineIndex) => (
-        // eslint-disable-next-line react/no-array-index-key -- static, once-rendered email; lines can repeat so content alone isn't a stable key
-        <span key={`${lineIndex}:${line}`}>
-          {line}
-          {lineIndex < lastIndex ? <br /> : null}
+      {lines.map((line) => (
+        <span key={line.id}>
+          {line.text}
+          {line.isLast ? null : <br />}
         </span>
       ))}
     </Text>
@@ -61,7 +71,7 @@ function BroadcastEmail({
         <Container style={{ padding: "24px", maxWidth: "560px" }}>
           <Section>
             {paragraphs.map((paragraph) => (
-              <Paragraph key={paragraph.key} lines={paragraph.lines} />
+              <Paragraph key={paragraph.id} lines={paragraph.lines} />
             ))}
           </Section>
           <Hr style={{ borderColor: "#e4e4e7", margin: "24px 0" }} />

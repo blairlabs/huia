@@ -484,7 +484,12 @@ export function UploadDropzone({
           event.preventDefault();
           if (!isDisabled) setDragActive(true);
         }}
-        onDragLeave={() => setDragActive(false)}
+        onDragLeave={(event) => {
+          const nextTarget = event.relatedTarget;
+          if (nextTarget instanceof Node && event.currentTarget.contains(nextTarget)) return;
+
+          setDragActive(false);
+        }}
         onDrop={(event) => {
           event.preventDefault();
           setDragActive(false);

@@ -473,6 +473,8 @@ export function UploadDropzone({
         aria-label={ariaLabel}
         onClick={openPicker}
         onKeyDown={(event) => {
+          if (event.currentTarget !== event.target) return;
+
           if (event.key === "Enter" || event.key === " ") {
             event.preventDefault();
             openPicker();

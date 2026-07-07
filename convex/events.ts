@@ -154,14 +154,17 @@ export const generateImageUploadUrl = mutation({
     if (existing?.pendingStorageId) {
       await ctx.storage.delete(existing.pendingStorageId);
     }
-    const uploadId = existing
-      ? (await ctx.db.patch(existing._id, { pendingStorageId: undefined, updatedAt: Date.now() }),
-        existing._id)
-      : await ctx.db.insert("eventImageUploads", {
-          orgId: event.orgId,
-          eventId,
-          updatedAt: Date.now(),
-        });
+    let uploadId: Id<"eventImageUploads">;
+    if (existing) {
+      await ctx.db.patch(existing._id, { pendingStorageId: undefined, updatedAt: Date.now() });
+      uploadId = existing._id;
+    } else {
+      uploadId = await ctx.db.insert("eventImageUploads", {
+        orgId: event.orgId,
+        eventId,
+        updatedAt: Date.now(),
+      });
+    }
     return { uploadUrl: await ctx.storage.generateUploadUrl(), uploadId };
   },
 });
@@ -178,12 +181,27 @@ export const registerImageStorage = mutation({
     if (!upload || upload.eventId !== eventId || upload.orgId !== event.orgId) {
       throw new ConvexError("Event image upload is not valid for this event");
     }
+    // A freshly uploaded blob is never yet referenced as a banner. Rejecting a
+    // storageId that is already some event's live banner stops a member (who can
+    // edit any draft) from claiming another event's banner blob and then having
+    // it deleted via cleanup/re-upload.
+    if (await isReferencedBanner(ctx, storageId)) {
+      throw new ConvexError("Event image upload is not valid for this event");
+    }
     if (upload.pendingStorageId && upload.pendingStorageId !== storageId) {
       await ctx.storage.delete(upload.pendingStorageId);
     }
     await ctx.db.patch(uploadId, { pendingStorageId: storageId, updatedAt: Date.now() });
   },
 });
+
+async function isReferencedBanner(ctx: MutationCtx, storageId: Id<"_storage">): Promise<boolean> {
+  const referencing = await ctx.db
+    .query("events")
+    .withIndex("by_banner_storage", (q) => q.eq("bannerStorageId", storageId))
+    .first();
+  return referencing !== null;
+}
 
 export const setImage = mutation({
   args: {

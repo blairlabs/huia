@@ -29,6 +29,10 @@ import type { useEvent } from "@/lib/use-event";
 
 type EventDoc = NonNullable<ReturnType<typeof useEvent>["event"]>;
 
+// Mirrors the server-side `EVENT_IMAGE_MAX_BYTES` limit in convex/events.ts so
+// oversized files are rejected before an upload URL is requested.
+const EVENT_IMAGE_MAX_BYTES = 4 * 1024 * 1024;
+
 const eventDateInputSchema = z
   .string()
   .trim()
@@ -113,6 +117,11 @@ function EventImageUpload({
   const hasImage = Boolean(currentUrl);
 
   async function handleFile(file: File) {
+    if (file.size > EVENT_IMAGE_MAX_BYTES) {
+      toast.error("Event image must be 4 MiB or smaller.");
+      if (inputRef.current) inputRef.current.value = "";
+      return;
+    }
     setUploading(true);
     try {
       const upload = await generateUploadUrl({ eventId });

@@ -1,5 +1,6 @@
 import { useMutation } from "convex/react";
 import { toast } from "sonner";
+import type { JSONContent } from "@tiptap/react";
 import { z } from "zod";
 import { api } from "@/convex/_generated/api";
 import type { useOrg } from "@/lib/use-org";
@@ -10,6 +11,7 @@ import { Card, CardContent, CardFooter, CardHeader, CardTitle } from "@/componen
 import { Stack } from "@/components/layout";
 import { Text } from "@/components/text";
 import { LogoUpload } from "@/components/dashboard/logo-upload";
+import { RichTextEditor } from "@/components/rich-text-editor";
 import { toastError } from "@/lib/toast";
 
 type Org = NonNullable<ReturnType<typeof useOrg>["org"]>;
@@ -17,14 +19,14 @@ type Org = NonNullable<ReturnType<typeof useOrg>["org"]>;
 const brandingSchema = z.object({
   name: z.string().trim().min(1, "Organisation name is required"),
   accent: z.string().trim().min(1, "Accent colour is required"),
-  publicDescription: z.string(),
+  publicDescription: z.custom<JSONContent | undefined>(),
 });
 
 function brandingDraft(org: Org) {
   return {
     name: org.name,
     accent: org.accentColor ?? "#18181b",
-    publicDescription: org.publicDescription ?? "",
+    publicDescription: org.publicDescription as JSONContent | undefined,
   };
 }
 
@@ -59,7 +61,7 @@ export function OrgBrandingCard({ org, isOwner }: { org: Org; isOwner: boolean }
 
   useSyncedForm(
     form,
-    `${org.name}::${org.accentColor ?? ""}::${org.publicDescription ?? ""}`,
+    `${org.name}::${org.accentColor ?? ""}::${JSON.stringify(org.publicDescription ?? null)}`,
     org._id,
     () => brandingDraft(org),
   );
@@ -114,13 +116,15 @@ export function OrgBrandingCard({ org, isOwner }: { org: Org; isOwner: boolean }
               </form.AppField>
               <form.AppField name="publicDescription">
                 {(field) => (
-                  <field.TextareaField
-                    id="public-description"
-                    label="Public description"
-                    description="Shown on your public organisation page."
-                    disabled={!isOwner}
-                    rows={4}
-                  />
+                  <Stack gap={2}>
+                    <Text className="font-medium text-foreground">Public description</Text>
+                    <RichTextEditor
+                      value={field.state.value}
+                      onChange={field.handleChange}
+                      disabled={!isOwner}
+                    />
+                    <Text variant="muted">Shown on your public organisation page.</Text>
+                  </Stack>
                 )}
               </form.AppField>
             </Stack>

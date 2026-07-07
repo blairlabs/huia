@@ -60,7 +60,7 @@ export default defineSchema({
     iconStorageId: v.optional(v.id("_storage")),
     logoStorageId: v.optional(v.id("_storage")),
     accentColor: v.optional(v.string()),
-    publicDescription: v.optional(v.string()),
+    publicDescription: v.optional(v.any()),
     stripeAccountId: v.optional(v.string()),
     // True once the v2 connected account's merchant `card_payments` capability
     // reaches `active` (the v2 replacement for the deprecated `charges_enabled`).
@@ -108,7 +108,9 @@ export default defineSchema({
     updatedAt: v.number(),
   })
     .index("by_org", ["orgId"])
-    .index("by_org_and_slug", ["orgId", "slug"]),
+    .index("by_org_and_slug", ["orgId", "slug"])
+    .index("by_org_and_status", ["orgId", "status"])
+    .index("by_banner_storage", ["bannerStorageId"]),
 
   participantFields: defineTable({
     eventId: v.id("events"),

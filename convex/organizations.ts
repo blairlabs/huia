@@ -128,18 +128,17 @@ export const getPublicPage = query({
       .unique();
     if (!org) return null;
 
-    const events = await ctx.db
-      .query("events")
-      .withIndex("by_org", (q) => q.eq("orgId", org._id))
-      .collect();
-    const publishedEvents = events
-      .filter((event) => event.status === "published")
-      .sort((a, b) => {
-        const aDate = a.startDate ?? Number.MAX_SAFE_INTEGER;
-        const bDate = b.startDate ?? Number.MAX_SAFE_INTEGER;
-        if (aDate !== bDate) return aDate - bDate;
-        return b._creationTime - a._creationTime;
-      });
+    const publishedEvents = (
+      await ctx.db
+        .query("events")
+        .withIndex("by_org_and_status", (q) => q.eq("orgId", org._id).eq("status", "published"))
+        .take(LIST_LIMIT)
+    ).sort((a, b) => {
+      const aDate = a.startDate ?? Number.MAX_SAFE_INTEGER;
+      const bDate = b.startDate ?? Number.MAX_SAFE_INTEGER;
+      if (aDate !== bDate) return aDate - bDate;
+      return b._creationTime - a._creationTime;
+    });
 
     return {
       org: await toPublicOrg(ctx, org),
@@ -257,7 +256,7 @@ export const updateBranding = mutation({
     orgId: v.id("organizations"),
     name: v.optional(v.string()),
     accentColor: v.optional(v.string()),
-    publicDescription: v.optional(v.string()),
+    publicDescription: v.optional(v.any()),
     iconStorageId: v.optional(v.id("_storage")),
     logoStorageId: v.optional(v.id("_storage")),
   },
@@ -267,8 +266,7 @@ export const updateBranding = mutation({
     if (rest.name !== undefined) patch.name = rest.name;
     if (rest.accentColor !== undefined) patch.accentColor = normalizeHexColor(rest.accentColor);
     if (rest.publicDescription !== undefined) {
-      const trimmedDescription = rest.publicDescription.trim();
-      patch.publicDescription = trimmedDescription || undefined;
+      patch.publicDescription = rest.publicDescription;
     }
 
     // Replacing an image deletes the previous blob, so read the org once if

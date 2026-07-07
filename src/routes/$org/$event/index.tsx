@@ -1,6 +1,5 @@
 import { Link, createFileRoute, notFound } from "@tanstack/react-router";
 import { HugeiconsIcon } from "@hugeicons/react";
-import type { CSSProperties } from "react";
 import { Calendar03Icon, Location01Icon } from "@hugeicons/core-free-icons";
 import { Button, buttonVariants } from "@/components/ui/button";
 import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip";
@@ -12,6 +11,8 @@ import { PublicEventSkeleton } from "@/components/public/skeletons";
 import { cn } from "@/lib/utils";
 import { usePublicEvent } from "@/lib/use-public-event";
 import { formatEventDates, formatPrice } from "@/lib/format";
+import { hasRichTextContent } from "@/lib/rich-text-content";
+import { getAccentStyle } from "@/lib/org-accent";
 import type { JSONContent } from "@tiptap/react";
 
 export const Route = createFileRoute("/$org/$event/")({ component: PublicEvent });
@@ -25,10 +26,8 @@ function PublicEvent() {
 
   const { event: ev, org: organisation } = data;
 
-  const accentColor = organisation.accentColor ?? "#18181b";
-
   return (
-    <div className="min-h-svh" style={{ "--org-accent": accentColor } as CSSProperties}>
+    <div className="min-h-svh" style={getAccentStyle(organisation)}>
       <Container as="header" size="5xl">
         <PublicEventBreadcrumb org={organisation} eventName={ev.name} />
       </Container>
@@ -37,7 +36,7 @@ function PublicEvent() {
         <Stack gap={6}>
           {ev.imageUrl ? (
             <div className="overflow-hidden rounded-2xl border bg-muted">
-              <img src={ev.imageUrl} alt="" className="aspect-[16/9] w-full object-cover" />
+              <img src={ev.imageUrl} alt={ev.name} className="aspect-[16/9] w-full object-cover" />
             </div>
           ) : null}
 
@@ -72,7 +71,7 @@ function PublicEvent() {
                   params={{ org, event }}
                   className={cn(
                     buttonVariants({ size: "lg" }),
-                    "bg-(--org-accent) text-white hover:bg-(--org-accent) hover:opacity-90",
+                    "bg-(--org-accent) text-(--org-accent-foreground) hover:bg-(--org-accent) hover:opacity-90",
                   )}
                 >
                   Register
@@ -97,7 +96,9 @@ function PublicEvent() {
             </Row>
           ) : null}
 
-          {ev.description ? <RichText content={ev.description as JSONContent} /> : null}
+          {hasRichTextContent(ev.description) ? (
+            <RichText content={ev.description as JSONContent} />
+          ) : null}
         </Stack>
       </Container>
     </div>

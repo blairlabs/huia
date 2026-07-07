@@ -2,9 +2,11 @@ import { Link, createFileRoute, notFound } from "@tanstack/react-router";
 import { useQuery } from "convex/react";
 import { HugeiconsIcon } from "@hugeicons/react";
 import { Calendar03Icon, Location01Icon } from "@hugeicons/core-free-icons";
+import type { FunctionReturnType } from "convex/server";
 import type { JSONContent } from "@tiptap/react";
 import { api } from "@/convex/_generated/api";
 import { Container, Row, Stack } from "@/components/layout";
+import { RichText } from "@/components/rich-text";
 import { PublicOrgBreadcrumb } from "@/components/public/public-breadcrumbs";
 import { Text } from "@/components/text";
 import { Card, CardContent, CardFooter, CardHeader, CardTitle } from "@/components/ui/card";
@@ -18,37 +20,16 @@ import {
 import { Skeleton } from "@/components/ui/skeleton";
 import { LineSkeleton } from "@/components/line-skeleton";
 import { formatEventDates, formatPrice } from "@/lib/format";
+import { hasRichTextContent, richTextToPlainText } from "@/lib/rich-text-content";
 
 export const Route = createFileRoute("/$org/")({ component: PublicOrgPage });
 
-type PublicOrgEvent = {
-  _id: string;
-  slug: string;
-  name: string;
-  description?: unknown;
-  imageUrl?: string | null;
-  startDate?: number;
-  endDate?: number;
-  location?: string;
-  ticketPriceCents: number;
-};
-
-function contentText(content: unknown): string {
-  if (!content || typeof content !== "object") return "";
-  const node = content as JSONContent;
-  const parts: string[] = [];
-
-  function visit(current: JSONContent) {
-    if (current.text) parts.push(current.text);
-    current.content?.forEach(visit);
-  }
-
-  visit(node);
-  return parts.join(" ").replace(/\s+/g, " ").trim();
-}
+type PublicOrgPageData = NonNullable<FunctionReturnType<typeof api.organizations.getPublicPage>>;
+type PublicOrgEvent = PublicOrgPageData["events"][number];
 
 function EventCard({ orgSlug, event }: { orgSlug: string; event: PublicOrgEvent }) {
-  const excerpt = contentText(event.description).slice(0, 140);
+  const plainText = richTextToPlainText(event.description);
+  const excerpt = plainText.length > 140 ? `${plainText.slice(0, 140)}…` : plainText;
 
   return (
     <Card className="h-full pt-0 transition-shadow hover:shadow-md">
@@ -157,12 +138,20 @@ function PublicOrgPage() {
 
       <Container as="main" size="5xl" className="py-0 pb-24">
         <Stack gap={4}>
-          <Row className="justify-between">
-            <Text variant="title">Events</Text>
-            <span className="rounded-full bg-muted px-3 py-1 text-sm text-muted-foreground">
-              {data.events.length} published
-            </span>
-          </Row>
+          <Stack gap={4}>
+            <Stack gap={3}>
+              <Text variant="title">{data.org.name}</Text>
+              {hasRichTextContent(data.org.publicDescription) ? (
+                <RichText content={data.org.publicDescription as JSONContent} />
+              ) : null}
+            </Stack>
+            <Row className="justify-between">
+              <Text variant="title">Events</Text>
+              <span className="rounded-full bg-muted px-3 py-1 text-sm text-muted-foreground">
+                {data.events.length} published
+              </span>
+            </Row>
+          </Stack>
 
           {data.events.length > 0 ? (
             <div className="grid gap-6 md:grid-cols-2 lg:grid-cols-3">

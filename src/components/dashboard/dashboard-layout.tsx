@@ -6,9 +6,16 @@ import { AppSidebar } from "./app-sidebar";
 import { BrowserWarningBanner } from "./browser-warning-banner";
 import { DashboardBreadcrumbs } from "./dashboard-breadcrumbs";
 
-export function DashboardLayout({ children }: { children: ReactNode }) {
+export function DashboardLayout({
+  children,
+  accentCss,
+}: {
+  children: ReactNode;
+  accentCss?: string | null;
+}) {
   return (
-    <SidebarProvider>
+    <SidebarProvider data-org-accent>
+      {accentCss ? <style>{accentCss}</style> : null}
       <AppSidebar />
       <SidebarInset>
         <BrowserWarningBanner />

@@ -12,6 +12,7 @@ import { Route as rootRouteImport } from './routes/__root'
 import { Route as HomeRouteImport } from './routes/home'
 import { Route as AuthRouteImport } from './routes/_auth'
 import { Route as DashboardRouteRouteImport } from './routes/dashboard/route'
+import { Route as OrgRouteRouteImport } from './routes/$org/route'
 import { Route as IndexRouteImport } from './routes/index'
 import { Route as DashboardIndexRouteImport } from './routes/dashboard/index'
 import { Route as OrgIndexRouteImport } from './routes/$org/index'
@@ -54,6 +55,11 @@ const DashboardRouteRoute = DashboardRouteRouteImport.update({
   path: '/dashboard',
   getParentRoute: () => rootRouteImport,
 } as any)
+const OrgRouteRoute = OrgRouteRouteImport.update({
+  id: '/$org',
+  path: '/$org',
+  getParentRoute: () => rootRouteImport,
+} as any)
 const IndexRoute = IndexRouteImport.update({
   id: '/',
   path: '/',
@@ -65,9 +71,9 @@ const DashboardIndexRoute = DashboardIndexRouteImport.update({
   getParentRoute: () => DashboardRouteRoute,
 } as any)
 const OrgIndexRoute = OrgIndexRouteImport.update({
-  id: '/$org/',
-  path: '/$org/',
-  getParentRoute: () => rootRouteImport,
+  id: '/',
+  path: '/',
+  getParentRoute: () => OrgRouteRoute,
 } as any)
 const TTokenRoute = TTokenRouteImport.update({
   id: '/t/$token',
@@ -125,9 +131,9 @@ const DashboardOrgIndexRoute = DashboardOrgIndexRouteImport.update({
   getParentRoute: () => DashboardOrgRouteRoute,
 } as any)
 const OrgEventIndexRoute = OrgEventIndexRouteImport.update({
-  id: '/$org/$event/',
-  path: '/$org/$event/',
-  getParentRoute: () => rootRouteImport,
+  id: '/$event/',
+  path: '/$event/',
+  getParentRoute: () => OrgRouteRoute,
 } as any)
 const DashboardSettingsAccountRoute =
   DashboardSettingsAccountRouteImport.update({
@@ -146,14 +152,14 @@ const DashboardOrgMembersRoute = DashboardOrgMembersRouteImport.update({
   getParentRoute: () => DashboardOrgRouteRoute,
 } as any)
 const OrgEventSuccessRoute = OrgEventSuccessRouteImport.update({
-  id: '/$org/$event/success',
-  path: '/$org/$event/success',
-  getParentRoute: () => rootRouteImport,
+  id: '/$event/success',
+  path: '/$event/success',
+  getParentRoute: () => OrgRouteRoute,
 } as any)
 const OrgEventRegisterRoute = OrgEventRegisterRouteImport.update({
-  id: '/$org/$event/register',
-  path: '/$org/$event/register',
-  getParentRoute: () => rootRouteImport,
+  id: '/$event/register',
+  path: '/$event/register',
+  getParentRoute: () => OrgRouteRoute,
 } as any)
 const DashboardOrgEventsIndexRoute = DashboardOrgEventsIndexRouteImport.update({
   id: '/events/',
@@ -199,6 +205,7 @@ const DashboardOrgEventsEventCheckInRoute =
 
 export interface FileRoutesByFullPath {
   '/': typeof IndexRoute
+  '/$org': typeof OrgRouteRouteWithChildren
   '/dashboard': typeof DashboardRouteRouteWithChildren
   '/home': typeof HomeRoute
   '/dashboard/$org': typeof DashboardOrgRouteRouteWithChildren
@@ -259,6 +266,7 @@ export interface FileRoutesByTo {
 export interface FileRoutesById {
   __root__: typeof rootRouteImport
   '/': typeof IndexRoute
+  '/$org': typeof OrgRouteRouteWithChildren
   '/dashboard': typeof DashboardRouteRouteWithChildren
   '/_auth': typeof AuthRouteWithChildren
   '/home': typeof HomeRoute
@@ -293,6 +301,7 @@ export interface FileRouteTypes {
   fileRoutesByFullPath: FileRoutesByFullPath
   fullPaths:
     | '/'
+    | '/$org'
     | '/dashboard'
     | '/home'
     | '/dashboard/$org'
@@ -352,6 +361,7 @@ export interface FileRouteTypes {
   id:
     | '__root__'
     | '/'
+    | '/$org'
     | '/dashboard'
     | '/_auth'
     | '/home'
@@ -385,6 +395,7 @@ export interface FileRouteTypes {
 }
 export interface RootRouteChildren {
   IndexRoute: typeof IndexRoute
+  OrgRouteRoute: typeof OrgRouteRouteWithChildren
   DashboardRouteRoute: typeof DashboardRouteRouteWithChildren
   AuthRoute: typeof AuthRouteWithChildren
   HomeRoute: typeof HomeRoute
@@ -392,10 +403,6 @@ export interface RootRouteChildren {
   LegalPrivacyRoute: typeof LegalPrivacyRoute
   LegalTosRoute: typeof LegalTosRoute
   TTokenRoute: typeof TTokenRoute
-  OrgIndexRoute: typeof OrgIndexRoute
-  OrgEventRegisterRoute: typeof OrgEventRegisterRoute
-  OrgEventSuccessRoute: typeof OrgEventSuccessRoute
-  OrgEventIndexRoute: typeof OrgEventIndexRoute
 }
 
 declare module '@tanstack/react-router' {
@@ -421,6 +428,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof DashboardRouteRouteImport
       parentRoute: typeof rootRouteImport
     }
+    '/$org': {
+      id: '/$org'
+      path: '/$org'
+      fullPath: '/$org'
+      preLoaderRoute: typeof OrgRouteRouteImport
+      parentRoute: typeof rootRouteImport
+    }
     '/': {
       id: '/'
       path: '/'
@@ -437,10 +451,10 @@ declare module '@tanstack/react-router' {
     }
     '/$org/': {
       id: '/$org/'
-      path: '/$org'
+      path: '/'
       fullPath: '/$org/'
       preLoaderRoute: typeof OrgIndexRouteImport
-      parentRoute: typeof rootRouteImport
+      parentRoute: typeof OrgRouteRoute
     }
     '/t/$token': {
       id: '/t/$token'
@@ -521,10 +535,10 @@ declare module '@tanstack/react-router' {
     }
     '/$org/$event/': {
       id: '/$org/$event/'
-      path: '/$org/$event'
+      path: '/$event'
       fullPath: '/$org/$event/'
       preLoaderRoute: typeof OrgEventIndexRouteImport
-      parentRoute: typeof rootRouteImport
+      parentRoute: typeof OrgRouteRoute
     }
     '/dashboard/settings/account': {
       id: '/dashboard/settings/account'
@@ -549,17 +563,17 @@ declare module '@tanstack/react-router' {
     }
     '/$org/$event/success': {
       id: '/$org/$event/success'
-      path: '/$org/$event/success'
+      path: '/$event/success'
       fullPath: '/$org/$event/success'
       preLoaderRoute: typeof OrgEventSuccessRouteImport
-      parentRoute: typeof rootRouteImport
+      parentRoute: typeof OrgRouteRoute
     }
     '/$org/$event/register': {
       id: '/$org/$event/register'
-      path: '/$org/$event/register'
+      path: '/$event/register'
       fullPath: '/$org/$event/register'
       preLoaderRoute: typeof OrgEventRegisterRouteImport
-      parentRoute: typeof rootRouteImport
+      parentRoute: typeof OrgRouteRoute
     }
     '/dashboard/$org/events/': {
       id: '/dashboard/$org/events/'
@@ -612,6 +626,24 @@ declare module '@tanstack/react-router' {
     }
   }
 }
+
+interface OrgRouteRouteChildren {
+  OrgIndexRoute: typeof OrgIndexRoute
+  OrgEventRegisterRoute: typeof OrgEventRegisterRoute
+  OrgEventSuccessRoute: typeof OrgEventSuccessRoute
+  OrgEventIndexRoute: typeof OrgEventIndexRoute
+}
+
+const OrgRouteRouteChildren: OrgRouteRouteChildren = {
+  OrgIndexRoute: OrgIndexRoute,
+  OrgEventRegisterRoute: OrgEventRegisterRoute,
+  OrgEventSuccessRoute: OrgEventSuccessRoute,
+  OrgEventIndexRoute: OrgEventIndexRoute,
+}
+
+const OrgRouteRouteWithChildren = OrgRouteRoute._addFileChildren(
+  OrgRouteRouteChildren,
+)
 
 interface DashboardOrgRouteRouteChildren {
   DashboardOrgMembersRoute: typeof DashboardOrgMembersRoute
@@ -692,6 +724,7 @@ const AuthRouteWithChildren = AuthRoute._addFileChildren(AuthRouteChildren)
 
 const rootRouteChildren: RootRouteChildren = {
   IndexRoute: IndexRoute,
+  OrgRouteRoute: OrgRouteRouteWithChildren,
   DashboardRouteRoute: DashboardRouteRouteWithChildren,
   AuthRoute: AuthRouteWithChildren,
   HomeRoute: HomeRoute,
@@ -699,10 +732,6 @@ const rootRouteChildren: RootRouteChildren = {
   LegalPrivacyRoute: LegalPrivacyRoute,
   LegalTosRoute: LegalTosRoute,
   TTokenRoute: TTokenRoute,
-  OrgIndexRoute: OrgIndexRoute,
-  OrgEventRegisterRoute: OrgEventRegisterRoute,
-  OrgEventSuccessRoute: OrgEventSuccessRoute,
-  OrgEventIndexRoute: OrgEventIndexRoute,
 }
 export const routeTree = rootRouteImport
   ._addFileChildren(rootRouteChildren)

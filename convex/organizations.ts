@@ -154,7 +154,7 @@ export const getPublicPage = query({
 
     const orderedPublishedEvents = await ctx.db
       .query("events")
-      .withIndex("by_org_and_status_and_start_date_sort_and_creation_time_desc_sort", (q) =>
+      .withIndex("by_org_status_start_date_sort_creation_time_desc_sort", (q) =>
         q.eq("orgId", org._id).eq("status", "published"),
       )
       .order("asc")

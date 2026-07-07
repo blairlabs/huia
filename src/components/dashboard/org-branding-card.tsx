@@ -14,6 +14,7 @@ import { Text } from "@/components/text";
 import { LogoUpload } from "@/components/dashboard/logo-upload";
 import { RichTextEditor } from "@/components/rich-text-editor";
 import { richTextToPlainText } from "@/lib/rich-text-content";
+import { AccentPreview } from "@/components/dashboard/accent-preview";
 import { toastError } from "@/lib/toast";
 
 type Org = NonNullable<ReturnType<typeof useOrg>["org"]>;
@@ -114,18 +115,23 @@ export function OrgBrandingCard({ org, isOwner }: { org: Org; isOwner: boolean }
                 orgSeed={org._id}
                 disabled={!isOwner}
               />
-              <form.AppField name="accent">
-                {(field) => (
-                  <field.ColorPickerField
-                    id="accent"
-                    label="Accent colour"
-                    disabled={!isOwner}
-                    fallbackColor="#18181b"
-                    swatchAriaLabel="Accent colour"
-                    hexAriaLabel="Accent colour hex code"
-                  />
-                )}
-              </form.AppField>
+              <Stack gap={3}>
+                <form.AppField name="accent">
+                  {(field) => (
+                    <field.ColorPickerField
+                      id="accent"
+                      label="Accent colour"
+                      disabled={!isOwner}
+                      fallbackColor="#18181b"
+                      swatchAriaLabel="Accent colour"
+                      hexAriaLabel="Accent colour hex code"
+                    />
+                  )}
+                </form.AppField>
+                <form.Subscribe selector={(state) => state.values.accent}>
+                  {(accent) => <AccentPreview accent={accent} />}
+                </form.Subscribe>
+              </Stack>
               <form.AppField name="publicDescription">
                 {(field) => (
                   <Stack gap={2}>

@@ -12,7 +12,6 @@ import { cn } from "@/lib/utils";
 import { usePublicEvent } from "@/lib/use-public-event";
 import { formatEventDates, formatPrice } from "@/lib/format";
 import { hasRichTextContent } from "@/lib/rich-text-content";
-import { getAccentStyle } from "@/lib/org-accent";
 import type { JSONContent } from "@tiptap/react";
 
 export const Route = createFileRoute("/$org/$event/")({ component: PublicEvent });
@@ -27,7 +26,7 @@ function PublicEvent() {
   const { event: ev, org: organisation } = data;
 
   return (
-    <div className="min-h-svh" style={getAccentStyle(organisation)}>
+    <div className="min-h-svh">
       <Container as="header" size="5xl">
         <PublicEventBreadcrumb org={organisation} eventName={ev.name} />
       </Container>
@@ -69,10 +68,7 @@ function PublicEvent() {
                 <Link
                   to="/$org/$event/register"
                   params={{ org, event }}
-                  className={cn(
-                    buttonVariants({ size: "lg" }),
-                    "bg-(--org-accent) text-(--org-accent-foreground) hover:bg-(--org-accent) hover:opacity-90",
-                  )}
+                  className={cn(buttonVariants({ size: "lg" }))}
                 >
                   Register
                 </Link>

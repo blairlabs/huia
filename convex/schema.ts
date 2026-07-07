@@ -167,7 +167,7 @@ export default defineSchema({
     .index("by_org", ["orgId"])
     .index("by_org_and_slug", ["orgId", "slug"])
     .index("by_org_and_status", ["orgId", "status"])
-    .index("by_org_and_status_and_start_date_sort_and_creation_time_desc_sort", [
+    .index("by_org_status_start_date_sort_creation_time_desc_sort", [
       "orgId",
       "status",
       "startDateSort",

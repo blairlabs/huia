@@ -1,11 +1,19 @@
 import { v } from "convex/values";
 import { ConvexError } from "convex/values";
 import { mutation, query } from "./_generated/server";
-import type { QueryCtx } from "./_generated/server";
+import type { Doc, Id } from "./_generated/dataModel";
+import type { MutationCtx, QueryCtx } from "./_generated/server";
 import { requireMembership } from "./lib/auth";
 import { requireEventWithMembership } from "@/convex/lib/events";
 import { setTicketCheckedIn } from "./lib/checkIn";
 import { getIconUrl } from "@/convex/organizations";
+import {
+  generateTotp,
+  parseRollingTicketPayload,
+  rollingTicketPayload,
+  totpExpiresAt,
+  verifyTotp,
+} from "./lib/totp";
 
 export const getByAccessToken = query({
   args: { accessToken: v.string() },
@@ -33,41 +41,82 @@ export const getByAccessToken = query({
         accentColor: org.accentColor,
         iconUrl: await getIconUrl(ctx, org),
       },
-      checkInToken: ticket.checkInToken,
       checkedInAt: ticket.checkedInAt ?? null,
     };
   },
 });
 
-async function organiserTicketByCheckInToken(ctx: QueryCtx, checkInToken: string) {
-  const ticket = await ctx.db
-    .query("tickets")
-    .withIndex("by_check_in_token", (q) => q.eq("checkInToken", checkInToken))
-    .unique();
-  if (!ticket) throw new ConvexError("Ticket not found");
-  const registration = await ctx.db.get(ticket.registrationId);
-  const event = registration ? await ctx.db.get(registration.eventId) : null;
-  if (!registration || !event) throw new ConvexError("Ticket not found");
-  const membership = await requireMembership(ctx, event.orgId);
-  return { ticket, registration, event, membership };
-}
+export const issueRollingQrPayload = query({
+  args: { accessToken: v.string(), timeBucket: v.number() },
+  handler: async (ctx, { accessToken, timeBucket }) => {
+    const ticket = await ctx.db
+      .query("tickets")
+      .withIndex("by_access_token", (q) => q.eq("accessToken", accessToken))
+      .unique();
+    if (!ticket) throw new ConvexError("Ticket not found");
+    if (ticket.checkedInAt !== undefined) {
+      return {
+        payload: null,
+        expiresAt: null,
+        serverTime: Date.now(),
+      };
+    }
 
-export const lookupByCheckInToken = query({
-  args: { checkInToken: v.string() },
-  handler: async (ctx, { checkInToken }) => {
-    const { ticket, registration } = await organiserTicketByCheckInToken(ctx, checkInToken);
+    const bucket = Math.floor(timeBucket);
+    if (!Number.isSafeInteger(bucket) || bucket < 0) {
+      throw new ConvexError("Invalid time bucket");
+    }
+    const serverTime = Date.now();
+    const otp = await generateTotp(ticket.totpSecret, serverTime);
     return {
-      attendeeName: registration.attendeeName,
-      attendeeEmail: registration.attendeeEmail,
-      checkedInAt: ticket.checkedInAt,
+      payload: rollingTicketPayload(ticket._id, otp),
+      expiresAt: totpExpiresAt(serverTime),
+      serverTime,
     };
   },
 });
 
-export const checkIn = mutation({
-  args: { checkInToken: v.string() },
-  handler: async (ctx, { checkInToken }) => {
-    const { ticket, event, membership } = await organiserTicketByCheckInToken(ctx, checkInToken);
+async function requireOrganiserForTicket(ctx: QueryCtx | MutationCtx, ticket: Doc<"tickets">) {
+  const event = await ctx.db.get(ticket.eventId);
+  if (!event) throw new ConvexError("Ticket not found");
+  const membership = await requireMembership(ctx, event.orgId);
+  return { event, membership };
+}
+
+async function ticketByRollingPayload(ctx: MutationCtx, eventId: Id<"events">, payload: string) {
+  const parsed = parseRollingTicketPayload(payload);
+  const ticketId = ctx.db.normalizeId("tickets", parsed.ticketId);
+  if (!ticketId) throw new ConvexError("Invalid ticket QR code");
+
+  const ticket = await ctx.db.get(ticketId);
+  if (!ticket) throw new ConvexError("Ticket not found");
+  if (ticket.eventId !== eventId) throw new ConvexError("Ticket is for another event");
+
+  const { event, membership } = await requireOrganiserForTicket(ctx, ticket);
+  const isValid = await verifyTotp(ticket.totpSecret, parsed.otp, Date.now());
+  if (!isValid) throw new ConvexError("Ticket QR code has expired");
+
+  return { ticket, event, membership };
+}
+
+export const checkInWithRollingQr = mutation({
+  args: { eventId: v.id("events"), payload: v.string() },
+  handler: async (ctx, { eventId, payload }) => {
+    const { ticket, event, membership } = await ticketByRollingPayload(ctx, eventId, payload);
+    if (ticket.checkedInAt) return { alreadyCheckedIn: true, checkedInAt: ticket.checkedInAt };
+    const checkedInAt = await setTicketCheckedIn(ctx, ticket, event, true, membership._id);
+    return { alreadyCheckedIn: false, checkedInAt: checkedInAt! };
+  },
+});
+
+export const checkInByTicketId = mutation({
+  args: { eventId: v.id("events"), ticketId: v.id("tickets") },
+  handler: async (ctx, { eventId, ticketId }) => {
+    const ticket = await ctx.db.get(ticketId);
+    if (!ticket) throw new ConvexError("Ticket not found");
+    if (ticket.eventId !== eventId) throw new ConvexError("Ticket is for another event");
+
+    const { event, membership } = await requireOrganiserForTicket(ctx, ticket);
     if (ticket.checkedInAt) return { alreadyCheckedIn: true, checkedInAt: ticket.checkedInAt };
     const checkedInAt = await setTicketCheckedIn(ctx, ticket, event, true, membership._id);
     return { alreadyCheckedIn: false, checkedInAt: checkedInAt! };

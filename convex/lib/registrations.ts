@@ -151,7 +151,7 @@ export async function insertRegistrationWithTicket(
     registrationId,
     eventId: args.event._id,
     accessToken,
-    checkInToken: randomToken(),
+    totpSecret: randomToken(),
     updatedAt: now,
   });
 

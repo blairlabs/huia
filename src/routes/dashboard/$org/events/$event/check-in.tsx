@@ -3,6 +3,7 @@ import { createFileRoute } from "@tanstack/react-router";
 import { useMutation, useQuery } from "convex/react";
 import { toast } from "sonner";
 import { api } from "@/convex/_generated/api";
+import type { Id } from "@/convex/_generated/dataModel";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Empty, EmptyDescription, EmptyHeader, EmptyTitle } from "@/components/ui/empty";
@@ -50,21 +51,34 @@ function ManualLookupEmptyState({
 function CheckIn() {
   const { eventId } = useEvent();
   const registrations = useQuery(api.registrations.listForEvent, { eventId });
-  const checkIn = useMutation(api.tickets.checkIn);
+  const checkInWithRollingQr = useMutation(api.tickets.checkInWithRollingQr);
+  const checkInByTicketId = useMutation(api.tickets.checkInByTicketId);
   const [search, setSearch] = useState("");
 
   const handleScan = useCallback(
     async (value: string) => {
-      const token = value.trim().split("/").pop() ?? value.trim();
       try {
-        const res = await checkIn({ checkInToken: token });
+        const res = await checkInWithRollingQr({ eventId, payload: value });
         if (res.alreadyCheckedIn) toast.info("Already checked in");
         else toast.success("Checked in");
       } catch (err) {
         toastError(err, "Check-in failed");
       }
     },
-    [checkIn],
+    [checkInWithRollingQr, eventId],
+  );
+
+  const handleManualCheckIn = useCallback(
+    async (ticketId: Id<"tickets">) => {
+      try {
+        const res = await checkInByTicketId({ eventId, ticketId });
+        if (res.alreadyCheckedIn) toast.info("Already checked in");
+        else toast.success("Checked in");
+      } catch (err) {
+        toastError(err, "Check-in failed");
+      }
+    },
+    [checkInByTicketId, eventId],
   );
 
   const filtered = useMemo(() => {
@@ -130,7 +144,7 @@ function CheckIn() {
                       ) : (
                         <Button
                           size="sm"
-                          onClick={() => reg.ticket && handleScan(reg.ticket.checkInToken)}
+                          onClick={() => reg.ticket && handleManualCheckIn(reg.ticket._id)}
                         >
                           Check in
                         </Button>

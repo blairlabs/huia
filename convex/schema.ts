@@ -242,13 +242,12 @@ export default defineSchema({
     registrationId: v.id("registrations"),
     eventId: v.id("events"),
     accessToken: v.string(),
-    checkInToken: v.string(),
+    totpSecret: v.string(),
     checkedInAt: v.optional(v.number()),
     checkedInBy: v.optional(v.id("memberships")),
     updatedAt: v.number(),
   })
     .index("by_registration", ["registrationId"])
     .index("by_event", ["eventId"])
-    .index("by_access_token", ["accessToken"])
-    .index("by_check_in_token", ["checkInToken"]),
+    .index("by_access_token", ["accessToken"]),
 });

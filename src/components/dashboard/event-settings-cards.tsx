@@ -1,4 +1,4 @@
-import { useRef, useState } from "react";
+import { useState } from "react";
 import { Link } from "@tanstack/react-router";
 import { useMutation } from "convex/react";
 import { toast } from "sonner";
@@ -11,7 +11,7 @@ import { resetIfUnedited, useSyncedForm } from "@/hooks/use-synced-form";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardFooter, CardHeader, CardTitle } from "@/components/ui/card";
 import { Label } from "@/components/ui/label";
-import { Spinner } from "@/components/ui/spinner";
+import { UploadDropzone } from "@/components/ui/upload";
 import { Row, Stack } from "@/components/layout";
 import { Text } from "@/components/text";
 import { RichTextEditor } from "@/components/rich-text-editor";
@@ -23,7 +23,7 @@ import {
   priceToInput,
 } from "@/lib/format";
 import { toastError } from "@/lib/toast";
-import { uploadImage } from "@/lib/upload-image";
+import { uploadFileWithWorkflow } from "@/lib/upload-workflow";
 import type { Id } from "@/convex/_generated/dataModel";
 import type { useEvent } from "@/lib/use-event";
 
@@ -107,8 +107,7 @@ function EventImageUpload({
   eventId: Id<"events">;
   currentUrl?: string | null;
 }) {
-  const inputRef = useRef<HTMLInputElement>(null);
-  const [uploading, setUploading] = useState(false);
+  const [removing, setRemoving] = useState(false);
   const generateUploadUrl = useMutation(api.events.generateImageUploadUrl);
   const registerImageStorage = useMutation(api.events.registerImageStorage);
   const setImage = useMutation(api.events.setImage);
@@ -116,97 +115,67 @@ function EventImageUpload({
   const removeImage = useMutation(api.events.removeImage);
   const hasImage = Boolean(currentUrl);
 
-  async function handleFile(file: File) {
-    if (file.size > EVENT_IMAGE_MAX_BYTES) {
-      toast.error("Event image must be 4 MiB or smaller.");
-      if (inputRef.current) inputRef.current.value = "";
-      return;
-    }
-    setUploading(true);
+  async function handleFiles(files: File[]) {
+    const file = files[0];
+    if (!file) return;
     try {
-      const upload = await generateUploadUrl({ eventId });
-      await uploadImage(
-        file,
-        () => Promise.resolve(upload.uploadUrl),
-        async (storageId) => {
-          await registerImageStorage({ eventId, uploadId: upload.uploadId, storageId });
-          await setImage({ eventId, uploadId: upload.uploadId, storageId });
+      await uploadFileWithWorkflow(file, {
+        prepare: async () => {
+          const upload = await generateUploadUrl({ eventId });
+          return { uploadUrl: upload.uploadUrl, context: upload };
         },
-        (storageId) => cleanupImageUpload({ eventId, uploadId: upload.uploadId, storageId }),
-      );
+        commit: async ({ storageId, context }) => {
+          await registerImageStorage({ eventId, uploadId: context.uploadId, storageId });
+          await setImage({ eventId, uploadId: context.uploadId, storageId });
+        },
+        cleanup: ({ storageId, context }) =>
+          cleanupImageUpload({ eventId, uploadId: context.uploadId, storageId }),
+      });
       toast.success("Event image updated");
     } catch (err) {
       toastError(err, "Could not upload event image");
-    } finally {
-      setUploading(false);
-      if (inputRef.current) inputRef.current.value = "";
     }
   }
 
   async function handleRemove() {
-    setUploading(true);
+    setRemoving(true);
     try {
       await removeImage({ eventId });
       toast.success("Event image removed");
     } catch (err) {
       toastError(err, "Could not remove event image");
     } finally {
-      setUploading(false);
+      setRemoving(false);
     }
   }
 
   return (
     <Stack gap={2}>
       <Label>Event image</Label>
-      <div className="overflow-hidden rounded-xl border bg-muted/30">
-        <div className="relative aspect-[16/9] w-full">
-          {uploading ? (
-            <span className="absolute inset-0 flex items-center justify-center bg-muted">
-              <Spinner />
-            </span>
-          ) : currentUrl ? (
-            <img src={currentUrl} alt="Event" className="size-full object-cover" />
-          ) : (
-            <span className="absolute inset-0 flex items-center justify-center text-sm text-muted-foreground">
-              No event image
-            </span>
-          )}
-        </div>
-      </div>
-      <Row gap={2} className="items-center">
-        <Button
-          variant="outline"
-          size="sm"
-          disabled={uploading}
-          onClick={() => inputRef.current?.click()}
-          type="button"
-        >
-          {hasImage ? "Change image" : "Upload image"}
-        </Button>
-        {hasImage ? (
+      <UploadDropzone
+        accept="image/webp,image/png,image/jpeg"
+        acceptedLabel="WebP, PNG, or JPEG"
+        maxBytes={EVENT_IMAGE_MAX_BYTES}
+        onUpload={handleFiles}
+        currentPreview={currentUrl ? { url: currentUrl, alt: "Event" } : null}
+        emptyLabel="No event image"
+        chooseLabel={hasImage ? "Change image" : "Choose files"}
+        disabled={removing}
+      />
+      {hasImage ? (
+        <Row gap={2} className="items-center">
           <Button
             variant="ghost"
             size="sm"
-            disabled={uploading}
+            disabled={removing}
             onClick={handleRemove}
             type="button"
           >
             Remove
           </Button>
-        ) : null}
-        <Text variant="muted">WebP, PNG, or JPEG. Max 4 MiB.</Text>
-      </Row>
-      <input
-        ref={inputRef}
-        type="file"
-        aria-label="Upload event image"
-        accept="image/webp,image/png,image/jpeg"
-        className="hidden"
-        onChange={(e) => {
-          const file = e.target.files?.[0];
-          if (file) void handleFile(file);
-        }}
-      />
+          <Text variant="muted">Remove the current event image.</Text>
+        </Row>
+      ) : null}
     </Stack>
   );
 }

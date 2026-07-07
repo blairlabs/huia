@@ -1,0 +1,463 @@
+import { useEffect, useId, useRef, useState, type ReactNode } from "react";
+import { HugeiconsIcon } from "@hugeicons/react";
+import { Cancel01Icon, CloudUploadIcon, File01Icon } from "@hugeicons/core-free-icons";
+import { Button, type buttonVariants } from "@/components/ui/button";
+import { Spinner } from "@/components/ui/spinner";
+import { Row, Stack } from "@/components/layout";
+import { Text } from "@/components/text";
+import { cn } from "@/lib/utils";
+import type { VariantProps } from "class-variance-authority";
+
+type UploadSize = NonNullable<VariantProps<typeof buttonVariants>["size"]>;
+type UploadVariant = NonNullable<VariantProps<typeof buttonVariants>["variant"]>;
+
+type CurrentPreview = {
+  url: string;
+  alt: string;
+};
+
+type UploadValidationConfig = {
+  accept: string;
+  maxBytes: number;
+  multiple?: boolean;
+};
+
+type UploadCommonProps = UploadValidationConfig & {
+  acceptedLabel: string;
+  disabled?: boolean;
+  busy?: boolean;
+  onUpload: (files: File[]) => Promise<void> | void;
+};
+
+type FilePreview = {
+  file: File;
+  url: string | null;
+};
+
+function formatBytes(bytes: number): string {
+  if (bytes < 1024) return `${bytes} B`;
+  const units = ["KiB", "MiB", "GiB"];
+  let value = bytes / 1024;
+  let unit = units[0];
+  for (let index = 1; index < units.length && value >= 1024; index += 1) {
+    value /= 1024;
+    unit = units[index];
+  }
+  return `${value >= 10 ? value.toFixed(0) : value.toFixed(1)} ${unit}`;
+}
+
+function acceptTokens(accept: string): string[] {
+  return accept
+    .split(",")
+    .map((token) => token.trim().toLowerCase())
+    .filter(Boolean);
+}
+
+function extensionFor(file: File): string {
+  const dotIndex = file.name.lastIndexOf(".");
+  return dotIndex === -1 ? "" : file.name.slice(dotIndex).toLowerCase();
+}
+
+function acceptsFile(file: File, accept: string): boolean {
+  const tokens = acceptTokens(accept);
+  if (tokens.length === 0) return true;
+  const type = file.type.toLowerCase();
+  const extension = extensionFor(file);
+  return tokens.some((token) => {
+    if (token.startsWith(".")) return extension === token;
+    if (token.endsWith("/*")) return type.startsWith(token.slice(0, -1));
+    return type === token;
+  });
+}
+
+function isImageFile(file: File): boolean {
+  return file.type.startsWith("image/");
+}
+
+function validateFiles(
+  files: File[],
+  { accept, maxBytes, multiple }: UploadValidationConfig,
+  acceptedLabel: string,
+): { files: File[]; errors: string[] } {
+  const errors: string[] = [];
+  const selected = multiple ? files : files.slice(0, 1);
+
+  if (!multiple && files.length > 1) {
+    errors.push("Choose one file only.");
+  }
+
+  for (const file of selected) {
+    if (!acceptsFile(file, accept)) {
+      errors.push(`${file.name} must be ${acceptedLabel}.`);
+    }
+    if (file.size > maxBytes) {
+      errors.push(`${file.name} must be ${formatBytes(maxBytes)} or smaller.`);
+    }
+  }
+
+  return { files: errors.length === 0 ? selected : [], errors };
+}
+
+function useFilePreviews(files: File[]): FilePreview[] {
+  const [previews, setPreviews] = useState<FilePreview[]>([]);
+
+  useEffect(() => {
+    const nextPreviews = files.map((file) => ({
+      file,
+      url: isImageFile(file) ? URL.createObjectURL(file) : null,
+    }));
+    setPreviews(nextPreviews);
+    return () => {
+      for (const preview of nextPreviews) {
+        if (preview.url) URL.revokeObjectURL(preview.url);
+      }
+    };
+  }, [files]);
+
+  return previews;
+}
+
+function UploadHelperText({
+  acceptedLabel,
+  maxBytes,
+}: {
+  acceptedLabel: string;
+  maxBytes: number;
+}) {
+  return (
+    <Text variant="muted">
+      {acceptedLabel}. Max {formatBytes(maxBytes)}.
+    </Text>
+  );
+}
+
+function UploadErrors({ errors }: { errors: string[] }) {
+  if (errors.length === 0) return null;
+  return (
+    <Stack gap={1} role="alert">
+      {errors.map((error) => (
+        <p key={error} className="text-sm text-destructive">
+          {error}
+        </p>
+      ))}
+    </Stack>
+  );
+}
+
+function FilePreviewCard({ preview, large }: { preview: FilePreview; large?: boolean }) {
+  const { file, url } = preview;
+  return (
+    <div
+      className={cn("overflow-hidden rounded-lg border bg-muted/30", large ? "w-full" : "min-w-0")}
+    >
+      <div
+        className={cn(
+          "flex items-center justify-center bg-background",
+          large ? "aspect-[16/9]" : "aspect-square",
+        )}
+      >
+        {url ? (
+          <img src={url} alt={file.name} className="size-full object-contain" />
+        ) : (
+          <HugeiconsIcon
+            icon={File01Icon}
+            size={large ? 32 : 24}
+            className="text-muted-foreground"
+          />
+        )}
+      </div>
+      <div className="min-w-0 border-t px-2 py-1.5">
+        <p className="truncate text-xs font-medium">{file.name}</p>
+        <p className="truncate text-xs text-muted-foreground">
+          {[file.type || "Unknown type", formatBytes(file.size)].join(" · ")}
+        </p>
+      </div>
+    </div>
+  );
+}
+
+function FilePreviewList({ files }: { files: File[] }) {
+  const previews = useFilePreviews(files);
+  if (previews.length === 0) return null;
+  if (previews.length === 1) return <FilePreviewCard preview={previews[0]} large />;
+  return (
+    <div className="grid grid-cols-2 gap-2 sm:grid-cols-3">
+      {previews.map((preview) => (
+        <FilePreviewCard
+          key={`${preview.file.name}-${preview.file.size}-${preview.file.lastModified}`}
+          preview={preview}
+        />
+      ))}
+    </div>
+  );
+}
+
+function CurrentImagePreview({ preview }: { preview: CurrentPreview }) {
+  return (
+    <div className="overflow-hidden rounded-lg border bg-muted/30">
+      <div className="aspect-[16/9] w-full">
+        <img src={preview.url} alt={preview.alt} className="size-full object-cover" />
+      </div>
+    </div>
+  );
+}
+
+function EmptyImagePreview({ label }: { label: string }) {
+  return (
+    <div className="flex aspect-[16/9] w-full items-center justify-center rounded-lg border bg-muted/30 text-sm text-muted-foreground">
+      {label}
+    </div>
+  );
+}
+
+async function messageFromUploadError(err: unknown): Promise<string> {
+  if (err instanceof Error && err.message) return err.message;
+  return "Upload failed";
+}
+
+export function UploadButton({
+  accept,
+  acceptedLabel,
+  maxBytes,
+  multiple,
+  disabled,
+  busy,
+  onUpload,
+  children,
+  variant = "outline",
+  size = "sm",
+  className,
+  buttonClassName,
+  showPreviews,
+  "aria-label": ariaLabel,
+  "aria-labelledby": ariaLabelledBy,
+}: UploadCommonProps & {
+  children?: ReactNode;
+  variant?: UploadVariant;
+  size?: UploadSize;
+  className?: string;
+  buttonClassName?: string;
+  showPreviews?: boolean;
+  "aria-label"?: string;
+  "aria-labelledby"?: string;
+}) {
+  const inputRef = useRef<HTMLInputElement>(null);
+  const [selectedFiles, setSelectedFiles] = useState<File[]>([]);
+  const [uploading, setUploading] = useState(false);
+  const [errors, setErrors] = useState<string[]>([]);
+  const isBusy = Boolean(busy || uploading);
+  const isDisabled = Boolean(disabled || isBusy);
+
+  async function handleFiles(fileList: FileList | File[]) {
+    const { files, errors: validationErrors } = validateFiles(
+      Array.from(fileList),
+      { accept, maxBytes, multiple },
+      acceptedLabel,
+    );
+    setErrors(validationErrors);
+    setSelectedFiles(files);
+    if (files.length === 0) {
+      if (inputRef.current) inputRef.current.value = "";
+      return;
+    }
+    setUploading(true);
+    try {
+      await onUpload(files);
+      setSelectedFiles([]);
+    } catch (err) {
+      setErrors([await messageFromUploadError(err)]);
+    } finally {
+      setUploading(false);
+      if (inputRef.current) inputRef.current.value = "";
+    }
+  }
+
+  return (
+    <Stack gap={2} className={className}>
+      <Button
+        type="button"
+        variant={variant}
+        size={size}
+        className={buttonClassName}
+        disabled={isDisabled}
+        onClick={() => inputRef.current?.click()}
+        aria-label={ariaLabel}
+        aria-labelledby={ariaLabelledBy}
+      >
+        {isBusy ? <Spinner /> : (children ?? "Choose files")}
+      </Button>
+      {showPreviews ? <FilePreviewList files={selectedFiles} /> : null}
+      <UploadErrors errors={errors} />
+      <input
+        ref={inputRef}
+        type="file"
+        accept={accept}
+        multiple={multiple}
+        className="hidden"
+        aria-hidden="true"
+        tabIndex={-1}
+        onChange={(event) => {
+          const files = event.target.files;
+          if (files) void handleFiles(files);
+        }}
+      />
+    </Stack>
+  );
+}
+
+export function UploadDropzone({
+  accept,
+  acceptedLabel,
+  maxBytes,
+  multiple,
+  disabled,
+  busy,
+  onUpload,
+  currentPreview,
+  emptyLabel = "No file selected",
+  chooseLabel = "Choose files",
+  className,
+}: UploadCommonProps & {
+  currentPreview?: CurrentPreview | null;
+  emptyLabel?: string;
+  chooseLabel?: string;
+  className?: string;
+}) {
+  const inputRef = useRef<HTMLInputElement>(null);
+  const helpId = useId();
+  const [selectedFiles, setSelectedFiles] = useState<File[]>([]);
+  const [uploading, setUploading] = useState(false);
+  const [dragActive, setDragActive] = useState(false);
+  const [errors, setErrors] = useState<string[]>([]);
+  const isBusy = Boolean(busy || uploading);
+  const isDisabled = Boolean(disabled || isBusy);
+
+  async function handleFiles(fileList: FileList | File[]) {
+    if (isDisabled) return;
+    const { files, errors: validationErrors } = validateFiles(
+      Array.from(fileList),
+      { accept, maxBytes, multiple },
+      acceptedLabel,
+    );
+    setErrors(validationErrors);
+    setSelectedFiles(files);
+    if (files.length === 0) {
+      if (inputRef.current) inputRef.current.value = "";
+      return;
+    }
+    setUploading(true);
+    try {
+      await onUpload(files);
+      setSelectedFiles([]);
+    } catch (err) {
+      setErrors([await messageFromUploadError(err)]);
+    } finally {
+      setUploading(false);
+      if (inputRef.current) inputRef.current.value = "";
+    }
+  }
+
+  function openPicker() {
+    if (!isDisabled) inputRef.current?.click();
+  }
+
+  return (
+    <Stack gap={2} className={className}>
+      <div
+        className={cn(
+          "rounded-xl border border-dashed bg-background p-4 transition-colors outline-none",
+          dragActive && "border-primary bg-primary/5",
+          isDisabled && "cursor-not-allowed opacity-60",
+          !isDisabled &&
+            "cursor-pointer focus-visible:border-ring focus-visible:ring-3 focus-visible:ring-ring/50",
+        )}
+        tabIndex={isDisabled ? -1 : 0}
+        aria-describedby={helpId}
+        aria-disabled={isDisabled}
+        onClick={openPicker}
+        onKeyDown={(event) => {
+          if (event.key === "Enter" || event.key === " ") {
+            event.preventDefault();
+            openPicker();
+          }
+        }}
+        onDragOver={(event) => {
+          event.preventDefault();
+          if (!isDisabled) setDragActive(true);
+        }}
+        onDragLeave={() => setDragActive(false)}
+        onDrop={(event) => {
+          event.preventDefault();
+          setDragActive(false);
+          if (event.dataTransfer.files.length > 0) void handleFiles(event.dataTransfer.files);
+        }}
+      >
+        <Stack gap={4} className="items-center text-center">
+          <span className="flex size-12 items-center justify-center rounded-full bg-muted text-muted-foreground">
+            {isBusy ? <Spinner /> : <HugeiconsIcon icon={CloudUploadIcon} size={24} />}
+          </span>
+          <Stack gap={1} className="items-center">
+            <p className="text-sm font-medium">Choose files or drag and drop</p>
+            <div id={helpId}>
+              <UploadHelperText acceptedLabel={acceptedLabel} maxBytes={maxBytes} />
+            </div>
+          </Stack>
+          <Button
+            type="button"
+            onClick={(event) => {
+              event.stopPropagation();
+              openPicker();
+            }}
+            disabled={isDisabled}
+          >
+            {chooseLabel}
+          </Button>
+          <div className="w-full text-left">
+            {selectedFiles.length > 0 ? (
+              <Stack gap={2}>
+                <Row className="justify-between">
+                  <Text variant="muted">
+                    Selected {selectedFiles.length === 1 ? "file" : "files"}
+                  </Text>
+                  <button
+                    type="button"
+                    className="inline-flex items-center gap-1 text-sm text-muted-foreground hover:text-foreground"
+                    onClick={(event) => {
+                      event.stopPropagation();
+                      setSelectedFiles([]);
+                      setErrors([]);
+                      if (inputRef.current) inputRef.current.value = "";
+                    }}
+                    disabled={isBusy}
+                  >
+                    <HugeiconsIcon icon={Cancel01Icon} size={14} />
+                    Reset
+                  </button>
+                </Row>
+                <FilePreviewList files={selectedFiles} />
+              </Stack>
+            ) : currentPreview ? (
+              <CurrentImagePreview preview={currentPreview} />
+            ) : (
+              <EmptyImagePreview label={emptyLabel} />
+            )}
+          </div>
+        </Stack>
+        <input
+          ref={inputRef}
+          type="file"
+          accept={accept}
+          multiple={multiple}
+          className="hidden"
+          aria-hidden="true"
+          tabIndex={-1}
+          onChange={(event) => {
+            const files = event.target.files;
+            if (files) void handleFiles(files);
+          }}
+        />
+      </div>
+      <UploadErrors errors={errors} />
+    </Stack>
+  );
+}

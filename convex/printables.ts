@@ -6,6 +6,7 @@ import { normalizeBadgeConfig, saveTemplateArgsSchema } from "./lib/badge_config
 import { requireMembership } from "./lib/auth";
 import { validateImageStorage } from "./lib/images";
 import { zMutation } from "./lib/zod_mutations";
+import { pendingUploadExpiresAt } from "./uploads";
 
 // Sponsor logos are uploaded full-resolution (no client-side optimisation for
 // v1), so allow a larger ceiling than the org logo while still rejecting files
@@ -125,11 +126,13 @@ export const generateSponsorUploadUrl = mutation({
   args: { eventId: v.id("events") },
   handler: async (ctx, { eventId }) => {
     const { template, orgId } = await requireTemplateForMutation(ctx, eventId);
+    const now = Date.now();
     const uploadId = await ctx.db.insert("printableSponsorLogoUploads", {
       orgId,
       eventId,
       templateId: template._id,
-      updatedAt: Date.now(),
+      pendingExpiresAt: pendingUploadExpiresAt(now),
+      updatedAt: now,
     });
     return { uploadUrl: await ctx.storage.generateUploadUrl(), uploadId };
   },
@@ -155,7 +158,12 @@ export const registerSponsorLogoStorage = mutation({
     if (upload.pendingStorageId && upload.pendingStorageId !== storageId) {
       await ctx.storage.delete(upload.pendingStorageId);
     }
-    await ctx.db.patch(uploadId, { pendingStorageId: storageId, updatedAt: Date.now() });
+    const now = Date.now();
+    await ctx.db.patch(uploadId, {
+      pendingStorageId: storageId,
+      pendingExpiresAt: pendingUploadExpiresAt(now),
+      updatedAt: now,
+    });
   },
 });
 
@@ -188,6 +196,7 @@ export const addSponsorLogo = mutation({
     await ctx.db.patch(uploadId, {
       claimedStorageId: storageId,
       pendingStorageId: undefined,
+      pendingExpiresAt: undefined,
       updatedAt: Date.now(),
     });
     await ctx.db.patch(template._id, {
@@ -219,7 +228,11 @@ export const cleanupSponsorLogoUpload = mutation({
     }
     if (!upload.pendingStorageId || upload.pendingStorageId !== storageId) return;
     await ctx.storage.delete(upload.pendingStorageId);
-    await ctx.db.patch(uploadId, { pendingStorageId: undefined, updatedAt: Date.now() });
+    await ctx.db.patch(uploadId, {
+      pendingStorageId: undefined,
+      pendingExpiresAt: undefined,
+      updatedAt: Date.now(),
+    });
   },
 });
 

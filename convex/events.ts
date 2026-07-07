@@ -9,6 +9,7 @@ import { getEventWithMembership, requireEventEditable } from "@/convex/lib/event
 import { validateImageStorage } from "@/convex/lib/images";
 import { LIST_LIMIT, MIN_CHARGE_CENTS } from "./lib/limits";
 import { uniqueSlug } from "./lib/slug";
+import { pendingUploadExpiresAt } from "./uploads";
 import { toPublicOrg } from "./organizations";
 
 const EVENT_IMAGE_MAX_BYTES = 4 * 1024 * 1024;
@@ -183,17 +184,23 @@ export const generateImageUploadUrl = mutation({
     if (existing?.pendingStorageId) {
       await ctx.storage.delete(existing.pendingStorageId);
     }
+    const now = Date.now();
     if (existing) {
-      await ctx.db.patch(existing._id, { pendingStorageId: undefined, updatedAt: Date.now() });
+      await ctx.db.patch(existing._id, {
+        pendingStorageId: undefined,
+        pendingExpiresAt: pendingUploadExpiresAt(now),
+        updatedAt: now,
+      });
       uploadId = existing._id;
-      await ctx.db.patch(eventId, { imageUploadId: uploadId, updatedAt: Date.now() });
+      await ctx.db.patch(eventId, { imageUploadId: uploadId, updatedAt: now });
     } else {
       uploadId = await ctx.db.insert("eventImageUploads", {
         orgId: event.orgId,
         eventId,
-        updatedAt: Date.now(),
+        pendingExpiresAt: pendingUploadExpiresAt(now),
+        updatedAt: now,
       });
-      await ctx.db.patch(eventId, { imageUploadId: uploadId, updatedAt: Date.now() });
+      await ctx.db.patch(eventId, { imageUploadId: uploadId, updatedAt: now });
     }
     return { uploadUrl: await ctx.storage.generateUploadUrl(), uploadId };
   },
@@ -226,7 +233,12 @@ export const registerImageStorage = mutation({
     if (upload.pendingStorageId && upload.pendingStorageId !== storageId) {
       await ctx.storage.delete(upload.pendingStorageId);
     }
-    await ctx.db.patch(uploadId, { pendingStorageId: storageId, updatedAt: Date.now() });
+    const now = Date.now();
+    await ctx.db.patch(uploadId, {
+      pendingStorageId: storageId,
+      pendingExpiresAt: pendingUploadExpiresAt(now),
+      updatedAt: now,
+    });
   },
 });
 
@@ -289,7 +301,11 @@ export const cleanupImageUpload = mutation({
     }
     await requireMembership(ctx, event.orgId);
     await ctx.storage.delete(storageId);
-    await ctx.db.patch(uploadId, { pendingStorageId: undefined, updatedAt: Date.now() });
+    await ctx.db.patch(uploadId, {
+      pendingStorageId: undefined,
+      pendingExpiresAt: undefined,
+      updatedAt: Date.now(),
+    });
   },
 });
 

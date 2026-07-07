@@ -1,18 +1,22 @@
-import { useRef, useState } from "react";
+import { useState } from "react";
 import { useMutation } from "convex/react";
 import { toast } from "sonner";
 import { api } from "@/convex/_generated/api";
 import type { Id } from "@/convex/_generated/dataModel";
 import { Button } from "@/components/ui/button";
 import { Spinner } from "@/components/ui/spinner";
+import { UploadButton } from "@/components/ui/upload";
 import { Row, Stack } from "@/components/layout";
 import { Label } from "@/components/ui/label";
 import { EntityAvatar } from "@/components/entity-avatar";
 import { toastError } from "@/lib/toast";
-import { uploadImage } from "@/lib/upload-image";
-import { uploadIcon } from "@/lib/upload-icon";
+import { uploadFileWithWorkflow } from "@/lib/upload-workflow";
+import { Text } from "@/components/text";
 
 type OrgImageKind = "icon" | "logo";
+
+const ICON_MAX_BYTES = 512 * 1024;
+const LOGO_MAX_BYTES = 4 * 1024 * 1024;
 
 function ImagePreview({
   kind,
@@ -62,8 +66,7 @@ export function LogoUpload({
   orgSeed: string;
   disabled?: boolean;
 }) {
-  const inputRef = useRef<HTMLInputElement>(null);
-  const [uploading, setUploading] = useState(false);
+  const [removing, setRemoving] = useState(false);
   const generateUploadUrl = useMutation(api.organizations.generateBrandingUploadUrl);
   const registerBrandingStorage = useMutation(api.organizations.registerBrandingStorage);
   const updateBranding = useMutation(api.organizations.updateBranding);
@@ -71,44 +74,49 @@ export function LogoUpload({
   const removeIcon = useMutation(api.organizations.removeIcon);
   const removeLogo = useMutation(api.organizations.removeLogo);
   const hasImage = Boolean(currentUrl);
-  const busy = disabled || uploading;
+  const busy = disabled || removing;
   const label = kind === "icon" ? "Icon" : "Logo";
+  const maxBytes = kind === "icon" ? ICON_MAX_BYTES : LOGO_MAX_BYTES;
 
-  async function handleFile(file: File) {
-    setUploading(true);
+  async function handleFiles(files: File[]) {
+    const file = files[0];
+    if (!file) return;
     try {
-      const { uploadUrl, uploadId } = await generateUploadUrl({ orgId, field: kind });
-      const commit = async (storageId: Id<"_storage">) => {
-        await registerBrandingStorage({ orgId, uploadId, field: kind, storageId });
-        await updateBranding({
-          orgId,
-          ...(kind === "icon" ? { iconStorageId: storageId } : { logoStorageId: storageId }),
-        });
-      };
-      const rollback = (storageId: Id<"_storage">) => cleanupUpload({ orgId, storageId });
-      const generateUrl = () => Promise.resolve(uploadUrl);
-
-      if (kind === "icon") {
-        await uploadIcon(file, generateUrl, commit, rollback);
-      } else {
-        await uploadImage(file, generateUrl, commit, rollback);
-      }
+      await uploadFileWithWorkflow(file, {
+        prepare: async () => {
+          const upload = await generateUploadUrl({ orgId, field: kind });
+          return { uploadUrl: upload.uploadUrl, context: upload };
+        },
+        commit: async ({ storageId, context }) => {
+          await registerBrandingStorage({
+            orgId,
+            uploadId: context.uploadId,
+            field: kind,
+            storageId,
+          });
+          await updateBranding({
+            orgId,
+            ...(kind === "icon" ? { iconStorageId: storageId } : { logoStorageId: storageId }),
+          });
+        },
+        cleanup: ({ storageId }) => cleanupUpload({ orgId, storageId }),
+      });
       toast.success(`${label} updated`);
     } catch (err) {
       toastError(err, `Could not upload ${label.toLowerCase()}`);
-    } finally {
-      setUploading(false);
-      if (inputRef.current) inputRef.current.value = "";
     }
   }
 
   async function handleRemove() {
+    setRemoving(true);
     try {
       if (kind === "icon") await removeIcon({ orgId });
       else await removeLogo({ orgId });
       toast.success(`${label} removed`);
     } catch (err) {
       toastError(err, `Could not remove ${label.toLowerCase()}`);
+    } finally {
+      setRemoving(false);
     }
   }
 
@@ -125,39 +133,40 @@ export function LogoUpload({
         >
           <ImagePreview
             kind={kind}
-            uploading={uploading}
+            uploading={removing}
             seed={orgSeed}
             name={orgName}
             src={currentUrl}
           />
         </div>
-        <Row gap={2}>
-          <Button
-            variant="outline"
-            size="sm"
-            disabled={busy}
-            onClick={() => inputRef.current?.click()}
-            type="button"
-          >
-            {hasImage ? "Change" : "Upload"}
-          </Button>
-          {hasImage ? (
-            <Button variant="ghost" size="sm" disabled={busy} onClick={handleRemove} type="button">
-              Remove
-            </Button>
-          ) : null}
-        </Row>
-        <input
-          ref={inputRef}
-          type="file"
-          aria-label={`Upload organisation ${label.toLowerCase()}`}
-          accept="image/webp,image/png,image/jpeg"
-          className="hidden"
-          onChange={(e) => {
-            const file = e.target.files?.[0];
-            if (file) void handleFile(file);
-          }}
-        />
+        <Stack gap={2}>
+          <Row gap={2}>
+            <UploadButton
+              accept="image/webp,image/png,image/jpeg"
+              acceptedLabel="WebP, PNG, or JPEG"
+              maxBytes={maxBytes}
+              disabled={busy}
+              onUpload={handleFiles}
+              aria-label={`Upload organisation ${label.toLowerCase()}`}
+            >
+              {hasImage ? "Change" : "Upload"}
+            </UploadButton>
+            {hasImage ? (
+              <Button
+                variant="ghost"
+                size="sm"
+                disabled={busy}
+                onClick={handleRemove}
+                type="button"
+              >
+                Remove
+              </Button>
+            ) : null}
+          </Row>
+          <Text variant="muted">
+            WebP, PNG, or JPEG. Max {kind === "icon" ? "512 KiB" : "4 MiB"}.
+          </Text>
+        </Stack>
       </Row>
     </Stack>
   );

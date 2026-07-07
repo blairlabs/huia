@@ -10,6 +10,7 @@ import { normalizeHexColor } from "@/convex/lib/color";
 import { validateImageStorage } from "@/convex/lib/images";
 import { LIST_LIMIT } from "@/convex/lib/limits";
 import { uniqueSlug } from "@/convex/lib/slug";
+import { pendingUploadExpiresAt } from "./uploads";
 
 const ICON_MAX_BYTES = 512 * 1024;
 const LOGO_MAX_BYTES = 4 * 1024 * 1024;
@@ -347,10 +348,20 @@ export const generateBrandingUploadUrl = mutation({
     if (existing?.pendingStorageId) {
       await ctx.storage.delete(existing.pendingStorageId);
     }
+    const now = Date.now();
     const uploadId = existing
-      ? (await ctx.db.patch(existing._id, { pendingStorageId: undefined, updatedAt: Date.now() }),
+      ? (await ctx.db.patch(existing._id, {
+          pendingStorageId: undefined,
+          pendingExpiresAt: pendingUploadExpiresAt(now),
+          updatedAt: now,
+        }),
         existing._id)
-      : await ctx.db.insert("orgBrandingUploads", { orgId, field, updatedAt: Date.now() });
+      : await ctx.db.insert("orgBrandingUploads", {
+          orgId,
+          field,
+          pendingExpiresAt: pendingUploadExpiresAt(now),
+          updatedAt: now,
+        });
     return { uploadUrl: await ctx.storage.generateUploadUrl(), uploadId };
   },
 });
@@ -371,7 +382,12 @@ export const registerBrandingStorage = mutation({
     if (upload.pendingStorageId && upload.pendingStorageId !== storageId) {
       await ctx.storage.delete(upload.pendingStorageId);
     }
-    await ctx.db.patch(uploadId, { pendingStorageId: storageId, updatedAt: Date.now() });
+    const now = Date.now();
+    await ctx.db.patch(uploadId, {
+      pendingStorageId: storageId,
+      pendingExpiresAt: pendingUploadExpiresAt(now),
+      updatedAt: now,
+    });
   },
 });
 
@@ -390,7 +406,11 @@ export const cleanupBrandingUpload = mutation({
     if (!upload) return;
 
     await ctx.storage.delete(storageId);
-    await ctx.db.patch(upload._id, { pendingStorageId: undefined, updatedAt: Date.now() });
+    await ctx.db.patch(upload._id, {
+      pendingStorageId: undefined,
+      pendingExpiresAt: undefined,
+      updatedAt: Date.now(),
+    });
   },
 });
 

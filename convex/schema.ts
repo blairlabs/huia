@@ -288,30 +288,36 @@ export default defineSchema({
     eventId: v.id("events"),
     templateId: v.id("printableTemplates"),
     pendingStorageId: v.optional(v.id("_storage")),
+    pendingExpiresAt: v.optional(v.number()),
     claimedStorageId: v.optional(v.id("_storage")),
     updatedAt: v.number(),
   })
     .index("by_template", ["templateId"])
     .index("by_event", ["eventId"])
-    .index("by_claimed_storage", ["claimedStorageId"]),
+    .index("by_claimed_storage", ["claimedStorageId"])
+    .index("by_pending_expires_at", ["pendingExpiresAt"]),
 
   orgBrandingUploads: defineTable({
     orgId: v.id("organizations"),
     field: v.union(v.literal("icon"), v.literal("logo")),
     pendingStorageId: v.optional(v.id("_storage")),
+    pendingExpiresAt: v.optional(v.number()),
     updatedAt: v.number(),
   })
     .index("by_org", ["orgId"])
-    .index("by_org_and_field", ["orgId", "field"]),
+    .index("by_org_and_field", ["orgId", "field"])
+    .index("by_pending_expires_at", ["pendingExpiresAt"]),
 
   eventImageUploads: defineTable({
     orgId: v.id("organizations"),
     eventId: v.id("events"),
     pendingStorageId: v.optional(v.id("_storage")),
+    pendingExpiresAt: v.optional(v.number()),
     updatedAt: v.number(),
   })
     .index("by_org", ["orgId"])
-    .index("by_event", ["eventId"]),
+    .index("by_event", ["eventId"])
+    .index("by_pending_expires_at", ["pendingExpiresAt"]),
 
   tickets: defineTable({
     registrationId: v.id("registrations"),

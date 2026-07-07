@@ -275,7 +275,8 @@ export const cleanupImageUpload = mutation({
     storageId: v.id("_storage"),
   },
   handler: async (ctx, { eventId, uploadId, storageId }) => {
-    const event = await requireEventEditable(ctx, eventId);
+    const event = await ctx.db.get(eventId);
+    if (!event) throw new ConvexError("Event not found");
     if (event.bannerStorageId === storageId) return;
     const upload = await ctx.db.get(uploadId);
     if (
@@ -286,6 +287,7 @@ export const cleanupImageUpload = mutation({
     ) {
       return;
     }
+    await requireMembership(ctx, event.orgId);
     await ctx.storage.delete(storageId);
     await ctx.db.patch(uploadId, { pendingStorageId: undefined, updatedAt: Date.now() });
   },
@@ -298,7 +300,20 @@ export const removeImage = mutation({
     if (event.bannerStorageId) {
       await ctx.storage.delete(event.bannerStorageId);
     }
-    await ctx.db.patch(eventId, { bannerStorageId: undefined, updatedAt: Date.now() });
+    if (event.imageUploadId) {
+      const upload = await ctx.db.get(event.imageUploadId);
+      if (upload?.eventId === eventId && upload.pendingStorageId) {
+        await ctx.storage.delete(upload.pendingStorageId);
+      }
+      if (upload?.eventId === eventId) {
+        await ctx.db.delete(upload._id);
+      }
+    }
+    await ctx.db.patch(eventId, {
+      bannerStorageId: undefined,
+      imageUploadId: undefined,
+      updatedAt: Date.now(),
+    });
   },
 });
 

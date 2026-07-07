@@ -13,6 +13,23 @@ import { uniqueSlug } from "@/convex/lib/slug";
 
 const ICON_MAX_BYTES = 512 * 1024;
 const LOGO_MAX_BYTES = 4 * 1024 * 1024;
+const PUBLIC_DESCRIPTION_MAX_CHARS = 500;
+
+type RichTextLike = { text?: unknown; content?: unknown };
+
+function richTextPlainTextLength(content: unknown, max: number): number {
+  let length = 0;
+  function visit(current: unknown) {
+    if (!current || typeof current !== "object" || length > max) return;
+    const node = current as RichTextLike;
+    if (typeof node.text === "string") length += node.text.length;
+    if (Array.isArray(node.content)) {
+      for (const child of node.content) visit(child);
+    }
+  }
+  visit(content);
+  return length;
+}
 
 function validateIconStorage(ctx: MutationCtx, storageId: Id<"_storage">) {
   return validateImageStorage(ctx, storageId, ICON_MAX_BYTES);
@@ -270,6 +287,14 @@ export const updateBranding = mutation({
     if (rest.name !== undefined) patch.name = rest.name;
     if (rest.accentColor !== undefined) patch.accentColor = normalizeHexColor(rest.accentColor);
     if (rest.publicDescription !== undefined) {
+      if (
+        richTextPlainTextLength(rest.publicDescription, PUBLIC_DESCRIPTION_MAX_CHARS) >
+        PUBLIC_DESCRIPTION_MAX_CHARS
+      ) {
+        throw new ConvexError(
+          `Keep the public description under ${PUBLIC_DESCRIPTION_MAX_CHARS} characters`,
+        );
+      }
       patch.publicDescription = rest.publicDescription;
     }
 

@@ -29,14 +29,19 @@ type PublicOrgEvent = PublicOrgPageData["events"][number];
 
 function EventCard({ orgSlug, event }: { orgSlug: string; event: PublicOrgEvent }) {
   const plainText = richTextToPlainText(event.description);
-  const excerpt = plainText.length > 140 ? `${plainText.slice(0, 140)}…` : plainText;
+  const excerpt = plainText.length > 140 ? `${plainText.slice(0, 140).trimEnd()}…` : plainText;
 
   return (
     <Card className="h-full pt-0 transition-shadow hover:shadow-md">
       <Link to="/$org/$event" params={{ org: orgSlug, event: event.slug }} className="block">
         <div className="aspect-[16/9] bg-muted">
           {event.imageUrl ? (
-            <img src={event.imageUrl} alt="" className="size-full object-cover" loading="lazy" />
+            <img
+              src={event.imageUrl}
+              alt={event.name}
+              className="size-full object-cover"
+              loading="lazy"
+            />
           ) : (
             <div className="flex size-full items-center justify-center text-sm text-muted-foreground">
               {event.name}

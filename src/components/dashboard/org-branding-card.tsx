@@ -13,15 +13,25 @@ import { Stack } from "@/components/layout";
 import { Text } from "@/components/text";
 import { LogoUpload } from "@/components/dashboard/logo-upload";
 import { RichTextEditor } from "@/components/rich-text-editor";
+import { richTextToPlainText } from "@/lib/rich-text-content";
 import { toastError } from "@/lib/toast";
 
 type Org = NonNullable<ReturnType<typeof useOrg>["org"]>;
 type UpdateBrandingArgs = FunctionArgs<typeof api.organizations.updateBranding>;
 
+const PUBLIC_DESCRIPTION_MAX_CHARS = 500;
+
 const brandingSchema = z.object({
   name: z.string().trim().min(1, "Organisation name is required"),
   accent: z.string().trim().min(1, "Accent colour is required"),
-  publicDescription: z.custom<JSONContent | undefined>(),
+  publicDescription: z.custom<JSONContent | undefined>().superRefine((value, ctx) => {
+    if (richTextToPlainText(value).length > PUBLIC_DESCRIPTION_MAX_CHARS) {
+      ctx.addIssue({
+        code: "custom",
+        message: `Keep the public description under ${PUBLIC_DESCRIPTION_MAX_CHARS} characters`,
+      });
+    }
+  }),
 });
 
 function brandingDraft(org: Org) {

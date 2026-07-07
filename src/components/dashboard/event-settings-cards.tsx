@@ -144,11 +144,14 @@ function EventImageUpload({
   }
 
   async function handleRemove() {
+    setUploading(true);
     try {
       await removeImage({ eventId });
       toast.success("Event image removed");
     } catch (err) {
       toastError(err, "Could not remove event image");
+    } finally {
+      setUploading(false);
     }
   }
 

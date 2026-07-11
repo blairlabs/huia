@@ -34,12 +34,12 @@ export function RichTextEditor({
     if (!editor) return;
     const currentContent = editor.getJSON();
     if (JSON.stringify(currentContent) !== JSON.stringify(value ?? "")) {
-      editor.commands.setContent(value ?? "");
+      editor.commands.setContent(value ?? "", { emitUpdate: false });
     }
   }, [editor, value]);
 
   useEffect(() => {
-    editor?.setEditable(!disabled);
+    editor?.setEditable(!disabled, false);
   }, [disabled, editor]);
 
   if (!editor) return null;

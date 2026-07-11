@@ -63,11 +63,19 @@ export const workingSetForOrg = query({
   args: { orgId: v.id("organizations") },
   handler: async (ctx, { orgId }) => {
     await requireMembership(ctx, orgId);
-    const events = await ctx.db
-      .query("events")
-      .withIndex("by_org", (q) => q.eq("orgId", orgId))
-      .take(LIST_LIMIT);
-    return selectOverviewWorkingSet(events, Date.now()).map((event) => ({
+    const [published, drafts] = await Promise.all([
+      ctx.db
+        .query("events")
+        .withIndex("by_org_and_status", (q) => q.eq("orgId", orgId).eq("status", "published"))
+        .order("desc")
+        .take(LIST_LIMIT),
+      ctx.db
+        .query("events")
+        .withIndex("by_org_and_status", (q) => q.eq("orgId", orgId).eq("status", "draft"))
+        .order("desc")
+        .take(LIST_LIMIT),
+    ]);
+    return selectOverviewWorkingSet([...published, ...drafts], Date.now()).map((event) => ({
       _id: event._id,
       name: event.name,
       status: event.status,

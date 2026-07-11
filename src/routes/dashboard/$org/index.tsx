@@ -1,14 +1,13 @@
-import { createFileRoute, notFound, useNavigate } from "@tanstack/react-router";
+import { createFileRoute, Link, notFound, useNavigate } from "@tanstack/react-router";
 import { useQuery } from "convex/react";
 import { HugeiconsIcon } from "@hugeicons/react";
 import { ViewIcon } from "@hugeicons/core-free-icons";
 import { api } from "@/convex/_generated/api";
-import { Badge } from "@/components/ui/badge";
 import { buttonVariants } from "@/components/ui/button";
-import { Card, CardContent } from "@/components/ui/card";
 import { Empty, EmptyDescription, EmptyHeader, EmptyTitle } from "@/components/ui/empty";
 import { Row, Stack } from "@/components/layout";
 import { Text } from "@/components/text";
+import { EventListRow } from "@/components/dashboard/event-list-row";
 import { StatCard } from "@/components/dashboard/stat-card";
 import { DashboardContentSkeleton, EventRowsSkeleton } from "@/components/dashboard/skeletons";
 import { env } from "@/lib/env";
@@ -68,32 +67,20 @@ function OrgOverview() {
           <EventRowsSkeleton />
         ) : hasWorkingSet ? (
           <Stack gap={2}>
-            {workingSet.map((event) => {
-              const isPublished = event.status === "published";
-
-              return (
-                <Card
-                  key={event._id}
-                  className="cursor-pointer py-0 transition-colors hover:bg-muted/50"
-                  onClick={async () =>
-                    await navigate({
-                      to: "/dashboard/$org/events/$event",
-                      params: { org: org.slug, event: event._id },
-                    })
-                  }
-                >
-                  <CardContent className="flex items-center justify-between py-4">
-                    <Stack gap={1}>
-                      <span className="font-medium">{event.name}</span>
-                      <Text variant="muted">
-                        {formatEventDates(event.startDate, event.endDate)}
-                      </Text>
-                    </Stack>
-                    <Badge variant={isPublished ? "default" : "secondary"}>{event.status}</Badge>
-                  </CardContent>
-                </Card>
-              );
-            })}
+            {workingSet.map((event) => (
+              <EventListRow
+                key={event._id}
+                name={event.name}
+                meta={formatEventDates(event.startDate, event.endDate)}
+                status={event.status}
+                onSelect={async () =>
+                  await navigate({
+                    to: "/dashboard/$org/events/$event",
+                    params: { org: org.slug, event: event._id },
+                  })
+                }
+              />
+            ))}
           </Stack>
         ) : (
           <Empty className="border">
@@ -101,7 +88,15 @@ function OrgOverview() {
               <EmptyTitle>No active events</EmptyTitle>
               <EmptyDescription>
                 Current, upcoming, and draft events will appear here. Create and manage events on
-                the Events page.
+                the{" "}
+                <Link
+                  to="/dashboard/$org/events"
+                  params={{ org: org.slug }}
+                  className="underline underline-offset-2 hover:text-foreground"
+                >
+                  Events
+                </Link>{" "}
+                page.
               </EmptyDescription>
             </EmptyHeader>
           </Empty>

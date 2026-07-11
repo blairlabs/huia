@@ -30,6 +30,7 @@ import type * as lib_email from "../lib/email.js";
 import type * as lib_events from "../lib/events.js";
 import type * as lib_images from "../lib/images.js";
 import type * as lib_limits from "../lib/limits.js";
+import type * as lib_orgOverview from "../lib/orgOverview.js";
 import type * as lib_participantAnswers from "../lib/participantAnswers.js";
 import type * as lib_participantFieldAnswerCounts from "../lib/participantFieldAnswerCounts.js";
 import type * as lib_registrations from "../lib/registrations.js";
@@ -80,6 +81,7 @@ declare const fullApi: ApiFromModules<{
   "lib/events": typeof lib_events;
   "lib/images": typeof lib_images;
   "lib/limits": typeof lib_limits;
+  "lib/orgOverview": typeof lib_orgOverview;
   "lib/participantAnswers": typeof lib_participantAnswers;
   "lib/participantFieldAnswerCounts": typeof lib_participantFieldAnswerCounts;
   "lib/registrations": typeof lib_registrations;

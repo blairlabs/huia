@@ -1,15 +1,15 @@
 import { downloadBlob } from "@/lib/download";
 
-/** Format a timestamp as an all-day ICS date (`YYYYMMDD`) in local calendar time. */
+/** Format a calendar-day timestamp as an all-day ICS date (`YYYYMMDD`) in UTC. */
 function icsDate(ts: number): string {
   const d = new Date(ts);
   const pad = (n: number) => String(n).padStart(2, "0");
-  return `${d.getFullYear()}${pad(d.getMonth() + 1)}${pad(d.getDate())}`;
+  return `${d.getUTCFullYear()}${pad(d.getUTCMonth() + 1)}${pad(d.getUTCDate())}`;
 }
 
-function addLocalDays(ts: number, days: number): number {
+function addUtcDays(ts: number, days: number): number {
   const d = new Date(ts);
-  d.setDate(d.getDate() + days);
+  d.setUTCDate(d.getUTCDate() + days);
   return d.getTime();
 }
 
@@ -40,11 +40,12 @@ export type AllDayEventIcsInput = {
 
 /**
  * Build a VCALENDAR with one all-day VEVENT.
- * `endDate` is inclusive; ICS DTEND is the next local calendar day (exclusive).
+ * `endDate` is inclusive; ICS DTEND is the next UTC calendar day (exclusive).
+ * Event dates are UTC midnights of calendar days (see `eventDateFromInput`).
  */
 export function buildAllDayEventIcs(input: AllDayEventIcsInput): string {
   const inclusiveEnd = input.endDate ?? input.startDate;
-  const dtEnd = addLocalDays(inclusiveEnd, 1);
+  const dtEnd = addUtcDays(inclusiveEnd, 1);
 
   const lines = [
     "BEGIN:VCALENDAR",

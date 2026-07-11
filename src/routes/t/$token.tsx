@@ -4,6 +4,7 @@ import { useConvex, useQuery } from "convex/react";
 import { api } from "@/convex/_generated/api";
 import { TOTP_STEP_MS } from "@/convex/lib/totpConstants";
 import { Badge } from "@/components/ui/badge";
+import { Button } from "@/components/ui/button";
 import { Card, CardContent } from "@/components/ui/card";
 import { Container, Stack } from "@/components/layout";
 import { Text } from "@/components/text";
@@ -12,6 +13,7 @@ import { EntityAvatar } from "@/components/entity-avatar";
 import { QrCode } from "@/components/qr-code";
 import { TicketSkeleton } from "@/components/public/skeletons";
 import { formatEventDates } from "@/lib/format";
+import { buildAllDayEventIcs, downloadIcs, icsFilename } from "@/lib/ics";
 
 export const Route = createFileRoute("/t/$token")({ component: Ticket });
 
@@ -85,6 +87,20 @@ function Ticket() {
 
   const { registration, event, org, checkedInAt } = data;
   const isCheckedIn = checkedInAt !== null;
+  const canAddToCalendar = event.startDate != null;
+
+  function handleAddToCalendar() {
+    if (event.startDate == null) return;
+    const ics = buildAllDayEventIcs({
+      uid: `ticket-${token}@lectern`,
+      title: event.name,
+      startDate: event.startDate,
+      endDate: event.endDate,
+      location: event.location,
+      description: window.location.href,
+    });
+    downloadIcs(ics, icsFilename(event.name));
+  }
 
   return (
     <Container size="md" className="flex min-h-svh flex-col">
@@ -109,6 +125,12 @@ function Ticket() {
 
             {!isCheckedIn ? (
               <Text variant="muted">Show this QR code at the door to check in.</Text>
+            ) : null}
+
+            {canAddToCalendar ? (
+              <Button type="button" variant="outline" onClick={handleAddToCalendar}>
+                Add to calendar
+              </Button>
             ) : null}
           </Stack>
         </CardContent>

@@ -11,7 +11,7 @@ import type { NavItem } from "./types";
 export function OrgNav({ orgSlug }: { orgSlug: string }) {
   const base = `/dashboard/${orgSlug}`;
   const items: NavItem[] = [
-    { label: "Dashboard", to: base, icon: DashboardSquare01Icon, exact: true },
+    { label: "Overview", to: base, icon: DashboardSquare01Icon, exact: true },
     { label: "Events", to: `${base}/events`, icon: Calendar03Icon },
     { label: "Members", to: `${base}/members`, icon: UserMultiple02Icon },
     { label: "Settings", to: `${base}/settings`, icon: SettingsIcon },

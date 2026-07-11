@@ -62,3 +62,21 @@ export function StatGridSkeleton({
     </div>
   );
 }
+
+export function EventRowsSkeleton({ count = 3 }: { count?: number }) {
+  return (
+    <Stack gap={2}>
+      {Array.from({ length: count }, (_, i) => (
+        <Card key={i} className="py-0">
+          <CardContent className="flex items-center justify-between py-4">
+            <Stack gap={1}>
+              <LineSkeleton className="text-sm font-medium w-48" />
+              <LineSkeleton className="text-sm text-muted-foreground w-36" />
+            </Stack>
+            <Skeleton className="h-5 w-16 rounded-4xl" />
+          </CardContent>
+        </Card>
+      ))}
+    </Stack>
+  );
+}

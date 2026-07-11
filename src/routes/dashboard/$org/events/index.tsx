@@ -20,7 +20,6 @@ export const Route = createFileRoute("/dashboard/$org/events/")({
 function EventsList() {
   const { org, isOwner } = useOrg();
   const events = useQuery(api.events.listForOrg, org ? { orgId: org._id } : "skip");
-  const navigate = useNavigate();
   const isLoading = org === undefined || events === undefined;
   const isNotFound = org === null;
 
@@ -44,12 +43,8 @@ function EventsList() {
               name={event.name}
               meta={`/${org.slug}/${event.slug}`}
               status={event.status}
-              onSelect={async () =>
-                await navigate({
-                  to: "/dashboard/$org/events/$event",
-                  params: { org: org.slug, event: event._id },
-                })
-              }
+              orgSlug={org.slug}
+              eventId={event._id}
             />
           ))}
         </Stack>

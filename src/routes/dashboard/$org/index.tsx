@@ -1,4 +1,4 @@
-import { createFileRoute, Link, notFound, useNavigate } from "@tanstack/react-router";
+import { createFileRoute, Link, notFound } from "@tanstack/react-router";
 import { useQuery } from "convex/react";
 import { HugeiconsIcon } from "@hugeicons/react";
 import { ViewIcon } from "@hugeicons/core-free-icons";
@@ -21,7 +21,6 @@ function OrgOverview() {
   const { org } = useOrg();
   const stats = useQuery(api.analytics.forOrg, org ? { orgId: org._id } : "skip");
   const workingSet = useQuery(api.events.workingSetForOrg, org ? { orgId: org._id } : "skip");
-  const navigate = useNavigate();
 
   const isLoading = org === undefined;
   const isNotFound = org === null;
@@ -73,12 +72,8 @@ function OrgOverview() {
                 name={event.name}
                 meta={formatEventDates(event.startDate, event.endDate)}
                 status={event.status}
-                onSelect={async () =>
-                  await navigate({
-                    to: "/dashboard/$org/events/$event",
-                    params: { org: org.slug, event: event._id },
-                  })
-                }
+                orgSlug={org.slug}
+                eventId={event._id}
               />
             ))}
           </Stack>

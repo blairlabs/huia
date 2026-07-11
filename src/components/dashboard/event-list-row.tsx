@@ -1,23 +1,31 @@
+import { Link } from "@tanstack/react-router";
+import type { Id } from "@/convex/_generated/dataModel";
 import { Badge } from "@/components/ui/badge";
-import { Card, CardContent } from "@/components/ui/card";
+import { CardContent } from "@/components/ui/card";
 import { Stack } from "@/components/layout";
 import { Text } from "@/components/text";
+import { cn } from "@/lib/utils";
 
 export function EventListRow({
   name,
   meta,
   status,
-  onSelect,
+  orgSlug,
+  eventId,
 }: {
   name: string;
   meta: string;
   status: "draft" | "published";
-  onSelect: () => void | Promise<void>;
+  orgSlug: string;
+  eventId: Id<"events">;
 }) {
   return (
-    <Card
-      className="cursor-pointer py-0 transition-colors hover:bg-muted/50"
-      onClick={() => void onSelect()}
+    <Link
+      to="/dashboard/$org/events/$event"
+      params={{ org: orgSlug, event: eventId }}
+      className={cn(
+        "group/card flex flex-col overflow-hidden rounded-xl bg-card py-0 text-sm text-card-foreground ring-1 ring-foreground/10 [--card-spacing:--spacing(4)] transition-colors hover:bg-muted/50 focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none",
+      )}
     >
       <CardContent className="flex items-center justify-between py-4">
         <Stack gap={1}>
@@ -26,6 +34,6 @@ export function EventListRow({
         </Stack>
         <Badge variant={status === "published" ? "default" : "secondary"}>{status}</Badge>
       </CardContent>
-    </Card>
+    </Link>
   );
 }

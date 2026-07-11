@@ -1,4 +1,8 @@
-const eventDateFormat = new Intl.DateTimeFormat("en-NZ", { dateStyle: "full" });
+/** Event dates are calendar days stored as UTC midnight of that day. */
+const eventDateFormat = new Intl.DateTimeFormat("en-NZ", {
+  dateStyle: "full",
+  timeZone: "UTC",
+});
 
 function formatEventDate(ts?: number): string {
   return ts ? eventDateFormat.format(new Date(ts)) : "";
@@ -6,9 +10,9 @@ function formatEventDate(ts?: number): string {
 
 function isSameCalendarDay(a: Date, b: Date): boolean {
   return (
-    a.getFullYear() === b.getFullYear() &&
-    a.getMonth() === b.getMonth() &&
-    a.getDate() === b.getDate()
+    a.getUTCFullYear() === b.getUTCFullYear() &&
+    a.getUTCMonth() === b.getUTCMonth() &&
+    a.getUTCDate() === b.getUTCDate()
   );
 }
 
@@ -34,7 +38,7 @@ export function eventDateToInput(ts?: number): string {
   if (!ts) return "";
   const d = new Date(ts);
   const pad = (n: number) => String(n).padStart(2, "0");
-  return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`;
+  return `${d.getUTCFullYear()}-${pad(d.getUTCMonth() + 1)}-${pad(d.getUTCDate())}`;
 }
 
 export function eventDateFromInput(value: string): number | undefined {
@@ -42,7 +46,7 @@ export function eventDateFromInput(value: string): number | undefined {
   const match = /^(\d{4})-(\d{2})-(\d{2})$/.exec(value);
   if (!match) return undefined;
   const [, year, month, day] = match;
-  const ts = new Date(Number(year), Number(month) - 1, Number(day)).getTime();
+  const ts = Date.UTC(Number(year), Number(month) - 1, Number(day));
   return Number.isNaN(ts) ? undefined : ts;
 }
 
@@ -53,8 +57,10 @@ export function isValidEventDateInput(value: string): boolean {
   const year = Number(match[1]);
   const month = Number(match[2]);
   const day = Number(match[3]);
-  const date = new Date(year, month - 1, day);
-  return date.getFullYear() === year && date.getMonth() === month - 1 && date.getDate() === day;
+  const date = new Date(Date.UTC(year, month - 1, day));
+  return (
+    date.getUTCFullYear() === year && date.getUTCMonth() === month - 1 && date.getUTCDate() === day
+  );
 }
 
 const nzdFormat = new Intl.NumberFormat("en-NZ", { style: "currency", currency: "NZD" });

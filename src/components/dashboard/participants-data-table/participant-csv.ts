@@ -1,4 +1,5 @@
 import Papa from "papaparse";
+import { downloadBlob } from "@/lib/download";
 
 type CsvField = {
   _id: string;
@@ -40,13 +41,7 @@ export function buildParticipantsCsv(
 }
 
 export function downloadCsv(csv: string, filename: string) {
-  const blob = new Blob([csv], { type: "text/csv;charset=utf-8" });
-  const url = URL.createObjectURL(blob);
-  const link = document.createElement("a");
-  link.href = url;
-  link.download = filename;
-  link.click();
-  URL.revokeObjectURL(url);
+  downloadBlob(new Blob([csv], { type: "text/csv;charset=utf-8" }), filename);
 }
 
 export function csvFilename(slug: string) {

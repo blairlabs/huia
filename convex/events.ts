@@ -8,6 +8,7 @@ import { requireMembership, requireOwner } from "./lib/auth";
 import { getEventWithMembership, requireEventEditable } from "@/convex/lib/events";
 import { imageStoragePreview, validateImageStorage } from "@/convex/lib/images";
 import { LIST_LIMIT, MIN_CHARGE_CENTS } from "./lib/limits";
+import { selectOverviewWorkingSet } from "./lib/orgOverview";
 import { uniqueSlug } from "./lib/slug";
 import { pendingUploadExpiresAt } from "./uploads";
 import { toPublicOrg } from "./organizations";
@@ -54,6 +55,25 @@ export const listForOrg = query({
       .withIndex("by_org", (q) => q.eq("orgId", orgId))
       .order("desc")
       .take(LIST_LIMIT);
+  },
+});
+
+/** Current, upcoming, and draft events for the org Overview (ended excluded, capped). */
+export const workingSetForOrg = query({
+  args: { orgId: v.id("organizations") },
+  handler: async (ctx, { orgId }) => {
+    await requireMembership(ctx, orgId);
+    const events = await ctx.db
+      .query("events")
+      .withIndex("by_org", (q) => q.eq("orgId", orgId))
+      .take(LIST_LIMIT);
+    return selectOverviewWorkingSet(events, Date.now()).map((event) => ({
+      _id: event._id,
+      name: event.name,
+      status: event.status,
+      startDate: event.startDate,
+      endDate: event.endDate,
+    }));
   },
 });
 

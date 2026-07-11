@@ -1,12 +1,20 @@
 import { LineSkeleton } from "@/components/line-skeleton";
-import { Stack } from "@/components/layout";
-import { StatGridSkeleton } from "./shared";
+import { Skeleton } from "@/components/ui/skeleton";
+import { Row, Stack } from "@/components/layout";
+import { EventRowsSkeleton, StatGridSkeleton } from "./shared";
 
 export function DashboardContentSkeleton() {
   return (
     <Stack gap={6}>
-      <LineSkeleton className="text-2xl font-semibold tracking-tight w-48" />
+      <Row className="items-start justify-between">
+        <LineSkeleton className="text-2xl font-semibold tracking-tight w-48" />
+        <Skeleton className="h-9 w-36 shrink-0 rounded-lg" />
+      </Row>
       <StatGridSkeleton />
+      <Stack gap={3}>
+        <LineSkeleton className="text-2xl font-semibold tracking-tight w-28" />
+        <EventRowsSkeleton />
+      </Stack>
     </Stack>
   );
 }

@@ -9,3 +9,4 @@ export { OrgSettingsSkeleton } from "./org-settings-skeleton";
 export { OrgSwitcherSkeleton } from "./org-switcher-skeleton";
 export { ParticipantsTableSkeleton } from "./participants-table-skeleton";
 export { PrintablesSkeleton } from "./printables-skeleton";
+export { EventRowsSkeleton } from "./shared";

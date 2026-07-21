@@ -13,33 +13,37 @@ const features = [
     title: "Publish in minutes",
     body: "Create an event, write a rich description, and share a friendly link.",
     icon: Rocket01Icon,
+    accent: "[--feature-accent:var(--color-rose-500)]",
   },
   {
     title: "Custom registration",
     body: "Collect exactly the attendee details your event needs.",
     icon: UserEdit01Icon,
+    accent: "[--feature-accent:var(--color-violet-500)]",
   },
   {
     title: "Tickets by email",
     body: "Every attendee gets a ticket with a QR code for the door.",
     icon: Ticket01Icon,
+    accent: "[--feature-accent:var(--color-amber-500)]",
   },
   {
     title: "Fast check-in",
     body: "Scan QR codes from any phone and watch attendance update live.",
     icon: QrCodeIcon,
+    accent: "[--feature-accent:var(--color-teal-500)]",
   },
 ] satisfies Feature[];
 
 function Home() {
   return (
-    <div className="min-h-svh">
+    <div className="flex min-h-svh flex-col">
       <Header />
-      <Container as="main" className="py-0">
+      <Container as="main" size="6xl" className="flex-1 py-0">
         <Hero />
         <Features features={features} />
-        <Footer />
       </Container>
+      <Footer />
     </div>
   );
 }

@@ -6,7 +6,7 @@ import { buttonVariants } from "@/components/ui/button.tsx";
 
 export function Header() {
   return (
-    <Container as="header" className="flex items-center justify-between">
+    <Container as="header" size="6xl" className="flex items-center justify-between">
       <Brand to="/home" />
       <Row gap={2}>
         <Link to="/login" className={cn(buttonVariants({ variant: "ghost" }))}>

@@ -90,7 +90,12 @@ function EventSettings() {
           value: "publishing",
           label: "Lifecycle",
           content: (
-            <EventPublishingCard eventId={eventId} isOwner={isOwner} status={event.status} />
+            <EventPublishingCard
+              key={event._id}
+              eventId={eventId}
+              isOwner={isOwner}
+              status={event.status}
+            />
           ),
         },
         {

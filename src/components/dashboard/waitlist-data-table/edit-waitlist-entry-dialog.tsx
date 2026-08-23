@@ -3,16 +3,8 @@ import { toast } from "sonner";
 import { z } from "zod";
 import { api } from "@/convex/_generated/api";
 import type { Doc } from "@/convex/_generated/dataModel";
-import { useAppForm } from "@/components/forms/form";
-import {
-  Dialog,
-  DialogContent,
-  DialogFooter,
-  DialogHeader,
-  DialogTitle,
-} from "@/components/ui/dialog";
-import { Stack } from "@/components/layout";
-import { toastError } from "@/lib/toast";
+import { FormDialog } from "@/components/dashboard/form-dialog";
+import { useAppFormContext } from "@/components/forms/form";
 
 type WaitlistEntry = Doc<"waitlistEntries">;
 
@@ -21,9 +13,30 @@ const editSchema = z.object({
   email: z
     .string()
     .trim()
-    .email("A valid email is required")
+    .pipe(z.email("A valid email is required"))
     .transform((email) => email.toLowerCase()),
 });
+
+type EditWaitlistFormValues = z.input<typeof editSchema>;
+
+function defaultValues(entry: WaitlistEntry): EditWaitlistFormValues {
+  return { name: entry.name, email: entry.email };
+}
+
+function EditWaitlistFields() {
+  const form = useAppFormContext({
+    defaultValues: { name: "", email: "" } satisfies EditWaitlistFormValues,
+  });
+
+  return (
+    <>
+      <form.AppField name="name">{(field) => <field.TextField label="Name" required />}</form.AppField>
+      <form.AppField name="email">
+        {(field) => <field.TextField label="Email" type="email" required />}
+      </form.AppField>
+    </>
+  );
+}
 
 export function EditWaitlistEntryDialog({
   entry,
@@ -35,48 +48,25 @@ export function EditWaitlistEntryDialog({
   onOpenChange: (open: boolean) => void;
 }) {
   const update = useMutation(api.waitlist.update);
-  const form = useAppForm({
-    defaultValues: { name: entry.name, email: entry.email },
-    validators: { onSubmit: editSchema },
-    onSubmit: async ({ value }) => {
-      const parsed = editSchema.parse(value);
-      try {
-        await update({ entryId: entry._id, name: parsed.name, email: parsed.email });
-        toast.success("Waitlist entry updated");
-        onOpenChange(false);
-      } catch (err) {
-        toastError(err, "Could not update waitlist entry");
-      }
-    },
-  });
 
   return (
-    <Dialog open={open} onOpenChange={onOpenChange}>
-      <DialogContent>
-        <DialogHeader>
-          <DialogTitle>Edit waitlist entry</DialogTitle>
-        </DialogHeader>
-        <form
-          onSubmit={(e) => {
-            e.preventDefault();
-            void form.handleSubmit();
-          }}
-        >
-          <Stack gap={4}>
-            <form.AppField name="name">
-              {(field) => <field.TextField label="Name" required />}
-            </form.AppField>
-            <form.AppField name="email">
-              {(field) => <field.TextField label="Email" type="email" required />}
-            </form.AppField>
-            <form.AppForm>
-              <DialogFooter>
-                <form.SubmitButton pendingLabel="Saving…">Save changes</form.SubmitButton>
-              </DialogFooter>
-            </form.AppForm>
-          </Stack>
-        </form>
-      </DialogContent>
-    </Dialog>
+    <FormDialog<EditWaitlistFormValues>
+      open={open}
+      onOpenChange={onOpenChange}
+      title="Edit waitlist entry"
+      submitLabel="Save changes"
+      pendingLabel="Saving…"
+      errorLabel="Could not update waitlist entry"
+      defaultValues={defaultValues(entry)}
+      getDefaultValues={() => defaultValues(entry)}
+      validators={{ onSubmit: editSchema }}
+      onSubmit={async ({ value }) => {
+        const parsed = editSchema.parse(value);
+        await update({ entryId: entry._id, name: parsed.name, email: parsed.email });
+        toast.success("Waitlist entry updated");
+      }}
+    >
+      <EditWaitlistFields />
+    </FormDialog>
   );
 }

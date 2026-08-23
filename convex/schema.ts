@@ -62,11 +62,14 @@ export const membershipStatus = v.union(
   v.literal("active"),
   v.literal("inactive"),
 );
+// `published` is a legacy alias for existing docs (pre-waitlist). Treat it as
+// accepting: public and open for registration. New writes never set it.
 const eventStatus = v.union(
   v.literal("draft"),
   v.literal("waitlist"),
   v.literal("accepting"),
   v.literal("closed"),
+  v.literal("published"),
 );
 export const fieldType = v.union(
   v.literal("text"),

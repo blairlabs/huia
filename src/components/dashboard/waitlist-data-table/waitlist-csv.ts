@@ -3,7 +3,10 @@ import type { Doc } from "@/convex/_generated/dataModel";
 export type WaitlistCsvEntry = Doc<"waitlistEntries">;
 
 function escapeCsv(value: unknown): string {
-  const text = value === undefined || value === null ? "" : String(value);
+  let text = value === undefined || value === null ? "" : String(value);
+  if (/^[=+\-@\t\r]/.test(text)) {
+    text = `'${text}`;
+  }
   if (!/[",\n]/.test(text)) return text;
   return `"${text.replaceAll('"', '""')}"`;
 }

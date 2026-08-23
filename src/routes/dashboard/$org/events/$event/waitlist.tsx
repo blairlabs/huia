@@ -13,10 +13,11 @@ export const Route = createFileRoute("/dashboard/$org/events/$event/waitlist")({
 
 function Waitlist() {
   const { eventId, event } = useEvent();
-  const entries = useQuery(api.waitlist.listForEvent, { eventId });
+  const entries = useQuery(api.waitlist.listForEvent, event ? { eventId } : "skip");
 
-  if (entries === undefined || event === undefined) return <ParticipantsTableSkeleton />;
+  if (event === undefined) return <ParticipantsTableSkeleton />;
   if (event === null) throw notFound();
+  if (entries === undefined) return <ParticipantsTableSkeleton />;
 
   return (
     <Stack gap={6}>

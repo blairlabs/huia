@@ -13,7 +13,7 @@ const waitlistSchema = z.object({
   email: z
     .string()
     .trim()
-    .email("A valid email is required")
+    .pipe(z.email("A valid email is required"))
     .transform((email) => email.toLowerCase()),
 });
 
@@ -34,8 +34,8 @@ export function WaitlistForm({
     defaultValues: { name: "", email: "" },
     validators: { onSubmit: waitlistSchema },
     onSubmit: async ({ value }) => {
-      const parsed = waitlistSchema.parse(value);
       try {
+        const parsed = waitlistSchema.parse(value);
         await join({ orgSlug: org, eventSlug: event, name: parsed.name, email: parsed.email });
         setJoinedName(parsed.name);
         form.reset();

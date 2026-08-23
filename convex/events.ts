@@ -9,6 +9,7 @@ import {
   assertValidStatusTransition,
   getEventWithMembership,
   isPublicEvent,
+  PUBLIC_EVENT_STATUSES,
   requireEventEditable,
 } from "@/convex/lib/events";
 import { imageStoragePreview, validateImageStorage } from "@/convex/lib/images";
@@ -69,30 +70,23 @@ export const workingSetForOrg = query({
   args: { orgId: v.id("organizations") },
   handler: async (ctx, { orgId }) => {
     await requireMembership(ctx, orgId);
-    const [waitlist, accepting, closed, drafts] = await Promise.all([
-      ctx.db
-        .query("events")
-        .withIndex("by_org_and_status", (q) => q.eq("orgId", orgId).eq("status", "waitlist"))
-        .order("desc")
-        .take(LIST_LIMIT),
-      ctx.db
-        .query("events")
-        .withIndex("by_org_and_status", (q) => q.eq("orgId", orgId).eq("status", "accepting"))
-        .order("desc")
-        .take(LIST_LIMIT),
-      ctx.db
-        .query("events")
-        .withIndex("by_org_and_status", (q) => q.eq("orgId", orgId).eq("status", "closed"))
-        .order("desc")
-        .take(LIST_LIMIT),
+    const [publicGroups, drafts] = await Promise.all([
+      Promise.all(
+        PUBLIC_EVENT_STATUSES.map((status) =>
+          ctx.db
+            .query("events")
+            .withIndex("by_org_and_status", (q) => q.eq("orgId", orgId).eq("status", status))
+            .order("desc")
+            .take(LIST_LIMIT),
+        ),
+      ),
       ctx.db
         .query("events")
         .withIndex("by_org_and_status", (q) => q.eq("orgId", orgId).eq("status", "draft"))
         .order("desc")
         .take(LIST_LIMIT),
     ]);
-    return selectOverviewWorkingSet([...waitlist, ...accepting, ...closed, ...drafts], Date.now()).map(
-      (event) => ({
+    return selectOverviewWorkingSet([...publicGroups.flat(), ...drafts], Date.now()).map((event) => ({
       _id: event._id,
       name: event.name,
       status: event.status,
@@ -388,6 +382,7 @@ const eventStatusArg = v.union(
   v.literal("waitlist"),
   v.literal("accepting"),
   v.literal("closed"),
+  v.literal("published"),
 );
 
 export const setStatus = mutation({

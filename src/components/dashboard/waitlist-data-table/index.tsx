@@ -1,5 +1,6 @@
 import { useMemo, useState } from "react";
 import { useConvex, useMutation } from "convex/react";
+import type { FunctionReturnType } from "convex/server";
 import {
   type ColumnDef,
   type RowSelectionState,
@@ -28,16 +29,14 @@ import { SortableHeader } from "@/components/dashboard/data-table/sortable-heade
 import { editDeleteActions, RowActionsMenu } from "@/components/dashboard/row-actions-menu";
 import { Row, Stack } from "@/components/layout";
 import { Text } from "@/components/text";
+import { chunk } from "@/lib/chunk";
 import { toastError } from "@/lib/toast";
 import { DeleteWaitlistEntryDialog } from "./delete-waitlist-entry-dialog";
 import { EditWaitlistEntryDialog } from "./edit-waitlist-entry-dialog";
 import { ImportWaitlistDialog } from "./import-waitlist-dialog";
-import {
-  buildWaitlistCsv,
-  downloadCsv,
-  waitlistCsvFilename,
-  type WaitlistCsvEntry,
-} from "./waitlist-csv";
+import { buildWaitlistCsv, downloadCsv, waitlistCsvFilename } from "./waitlist-csv";
+
+const BULK_ACTION_BATCH_SIZE = 100;
 
 type WaitlistEntry = Doc<"waitlistEntries">;
 
@@ -95,6 +94,7 @@ function buildColumns(): ColumnDef<WaitlistEntry, unknown>[] {
       header: ({ column }) => <SortableHeader label="Notified" column={column} />,
       cell: ({ row }) => {
         if (row.original.notifiedAt) return <Badge>Notified</Badge>;
+        if (row.original.notificationError) return <Badge variant="outline">Failed</Badge>;
         if (row.original.notificationQueuedAt) return <Badge variant="secondary">Queued</Badge>;
         return <Text variant="muted">Not sent</Text>;
       },
@@ -165,11 +165,13 @@ export function WaitlistDataTable({
       let cursor: string | null = null;
       let isDone = false;
       while (!isDone) {
-        const result: { page: WaitlistCsvEntry[]; continueCursor: string; isDone: boolean } =
-          await convex.query(api.waitlist.exportPage, {
+        const result: FunctionReturnType<typeof api.waitlist.exportPage> = await convex.query(
+          api.waitlist.exportPage,
+          {
             eventId,
             paginationOpts: { numItems: 500, cursor },
-          });
+          },
+        );
         const csvChunk = buildWaitlistCsv(result.page, { includeHeader: csvChunks.length === 0 });
         if (csvChunk) csvChunks.push(csvChunk);
         setExportedAllCount((count) => count + result.page.length);
@@ -275,7 +277,9 @@ export function WaitlistDataTable({
         open={bulkDeleteOpen}
         onOpenChange={setBulkDeleteOpen}
         onDelete={async () => {
-          await removeMany({ entryIds: selectedIds });
+          for (const batch of chunk(selectedIds, BULK_ACTION_BATCH_SIZE)) {
+            await removeMany({ entryIds: batch });
+          }
         }}
         onDeleted={() => setRowSelection({})}
       />

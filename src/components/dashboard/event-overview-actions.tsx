@@ -6,6 +6,7 @@ import { ViewIcon, GlobeIcon } from "@hugeicons/core-free-icons";
 import { api } from "@/convex/_generated/api";
 import type { Id } from "@/convex/_generated/dataModel";
 import { Button, buttonVariants } from "@/components/ui/button";
+import { Row } from "@/components/layout";
 import { eventStatusLabel, nextEventStatuses, type EventStatus } from "@/lib/event-status";
 import { toastError } from "@/lib/toast";
 import { cn } from "@/lib/utils";
@@ -38,33 +39,35 @@ export function EventOverviewActions({
     }
   }
 
-  if (isPublic) {
-    return (
-      <a
-        href={publicUrl}
-        target="_blank"
-        rel="noreferrer"
-        className={cn(buttonVariants({ size: "lg" }))}
-      >
-        <HugeiconsIcon icon={ViewIcon} size={16} />
-        View
-      </a>
-    );
-  }
-
-  if (!isOwner) return null;
-
   const [primaryTransition] = nextEventStatuses(status);
-  if (!primaryTransition) return null;
+  const showView = isPublic;
+  const showTransition = isOwner && primaryTransition !== undefined;
+
+  if (!showView && !showTransition) return null;
 
   return (
-    <Button
-      size="lg"
-      onClick={() => void transition(primaryTransition)}
-      disabled={pendingStatus !== null}
-    >
-      <HugeiconsIcon icon={GlobeIcon} size={16} />
-      {pendingStatus ? "Updating…" : `Move to ${eventStatusLabel(primaryTransition)}`}
-    </Button>
+    <Row gap={2} className="flex-wrap justify-end">
+      {showView ? (
+        <a
+          href={publicUrl}
+          target="_blank"
+          rel="noreferrer"
+          className={cn(buttonVariants({ size: "lg" }))}
+        >
+          <HugeiconsIcon icon={ViewIcon} size={16} />
+          View
+        </a>
+      ) : null}
+      {showTransition && primaryTransition ? (
+        <Button
+          size="lg"
+          onClick={() => void transition(primaryTransition)}
+          disabled={pendingStatus !== null}
+        >
+          <HugeiconsIcon icon={GlobeIcon} size={16} />
+          {pendingStatus ? "Updating…" : `Move to ${eventStatusLabel(primaryTransition)}`}
+        </Button>
+      ) : null}
+    </Row>
   );
 }

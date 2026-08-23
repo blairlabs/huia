@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { useMutation } from "convex/react";
 import { toast } from "sonner";
 import { api } from "@/convex/_generated/api";
@@ -23,6 +23,9 @@ export function EventPublishingCard({
 }) {
   const setStatus = useMutation(api.events.setStatus);
   const [nextStatus, setNextStatus] = useState<EventStatus>(status);
+  useEffect(() => {
+    setNextStatus(status);
+  }, [status, eventId]);
   const transitions = nextEventStatuses(status);
   const canChange = isOwner && nextStatus !== status && transitions.includes(nextStatus);
 

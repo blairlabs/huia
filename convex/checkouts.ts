@@ -69,7 +69,8 @@ export const prepare = internalMutation({
       .query("events")
       .withIndex("by_org_and_slug", (q) => q.eq("orgId", org._id).eq("slug", args.eventSlug))
       .unique();
-    if (!event || !isAcceptingRegistrations(event.status)) {
+    if (!event) throw new ConvexError("Event not found");
+    if (!isAcceptingRegistrations(event.status)) {
       throw new ConvexError("Registration is closed for this event");
     }
     if (event.ticketPriceCents <= 0) {

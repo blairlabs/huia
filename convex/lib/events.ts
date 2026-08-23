@@ -5,13 +5,21 @@ import { requireMembership } from "@/convex/lib/auth";
 
 export type EventStatus = Doc<"events">["status"];
 
-const publicStatuses = new Set<EventStatus>(["waitlist", "accepting", "closed"]);
+export const PUBLIC_EVENT_STATUSES = [
+  "waitlist",
+  "accepting",
+  "closed",
+  "published",
+] as const satisfies readonly EventStatus[];
+
+const publicStatuses = new Set<EventStatus>(PUBLIC_EVENT_STATUSES);
 
 const allowedStatusTransitions: Record<EventStatus, EventStatus[]> = {
   draft: ["waitlist", "accepting"],
   waitlist: ["accepting"],
   accepting: ["closed"],
   closed: ["accepting"],
+  published: ["closed"],
 };
 
 export function isPublicEvent(status: EventStatus): boolean {
@@ -19,7 +27,7 @@ export function isPublicEvent(status: EventStatus): boolean {
 }
 
 export function isAcceptingRegistrations(status: EventStatus): boolean {
-  return status === "accepting";
+  return status === "accepting" || status === "published";
 }
 
 export function isWaitlistEvent(status: EventStatus): boolean {

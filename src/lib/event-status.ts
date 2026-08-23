@@ -3,11 +3,16 @@ import type { Doc } from "@/convex/_generated/dataModel";
 export type EventStatus = Doc<"events">["status"];
 
 export function isPublicEventStatus(status: EventStatus): boolean {
-  return status === "waitlist" || status === "accepting" || status === "closed";
+  return (
+    status === "waitlist" ||
+    status === "accepting" ||
+    status === "closed" ||
+    status === "published"
+  );
 }
 
 export function isAcceptingRegistrations(status: EventStatus): boolean {
-  return status === "accepting";
+  return status === "accepting" || status === "published";
 }
 
 export function isWaitlistStatus(status: EventStatus): boolean {
@@ -21,6 +26,7 @@ export function eventStatusLabel(status: EventStatus): string {
     case "waitlist":
       return "Waitlist";
     case "accepting":
+    case "published":
       return "Accepting registrations";
     case "closed":
       return "Closed";
@@ -34,6 +40,7 @@ export function nextEventStatuses(status: EventStatus): EventStatus[] {
     case "waitlist":
       return ["accepting"];
     case "accepting":
+    case "published":
       return ["closed"];
     case "closed":
       return ["accepting"];
@@ -43,6 +50,7 @@ export function nextEventStatuses(status: EventStatus): EventStatus[] {
 export function eventStatusBadgeVariant(status: EventStatus): "default" | "secondary" | "outline" {
   switch (status) {
     case "accepting":
+    case "published":
       return "default";
     case "waitlist":
       return "secondary";

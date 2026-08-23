@@ -14,8 +14,11 @@ const IMPORT_BATCH_LIMIT = 100;
 const BULK_MUTATION_LIMIT = 100;
 const NOTIFICATION_BATCH_LIMIT = 50;
 
-function notificationErrorMessage(err: unknown): string {
-  return err instanceof Error ? err.message : "Notification failed";
+function importErrorMessage(err: unknown): string {
+  if (err instanceof ConvexError && typeof err.data === "string" && err.data.trim()) {
+    return err.data;
+  }
+  return err instanceof Error ? err.message : "Import failed";
 }
 
 async function requireOrganiserForEntry(ctx: MutationCtx, entryId: Id<"waitlistEntries">) {
@@ -69,7 +72,6 @@ export const join = mutation({
       .unique();
 
     if (existing) {
-      await ctx.db.patch(existing._id, { name, updatedAt: now });
       return { entryId: existing._id, alreadyJoined: true };
     }
 
@@ -128,9 +130,9 @@ export const exportByIds = query({
         `Cannot export more than ${EXPORT_SELECTED_LIMIT} selected waitlist entries at once`,
       );
     }
+    const entries = await Promise.all(entryIds.map((id) => ctx.db.get(id)));
     const rows: Doc<"waitlistEntries">[] = [];
-    for (const entryId of entryIds) {
-      const entry = await ctx.db.get(entryId);
+    for (const entry of entries) {
       if (!entry) continue;
       if (entry.eventId !== eventId) {
         throw new ConvexError("Waitlist entries must belong to the same event");
@@ -153,12 +155,12 @@ export const importBatch = mutation({
     ),
   },
   handler: async (ctx, { eventId, rows }) => {
+    await requireEventWithMembership(ctx, eventId);
     if (rows.length > IMPORT_BATCH_LIMIT) {
       throw new ConvexError(
         `Cannot import more than ${IMPORT_BATCH_LIMIT} waitlist entries at once`,
       );
     }
-    await requireEventWithMembership(ctx, eventId);
 
     const seenEmails = new Set<string>();
     const failed: { rowNumber: number; email: string; reason: string }[] = [];
@@ -174,7 +176,7 @@ export const importBatch = mutation({
         failed.push({
           rowNumber: row.rowNumber,
           email: row.email.trim().toLowerCase(),
-          reason: notificationErrorMessage(err),
+          reason: importErrorMessage(err),
         });
       }
     }
@@ -219,10 +221,18 @@ export const update = mutation({
     const { entry } = await requireOrganiserForEntry(ctx, entryId);
     const attendee = validateAttendee(name, email);
     await ensureEmailAvailable(ctx, entry.eventId, attendee.email, entryId);
+    const emailChanged = attendee.email !== entry.email;
     await ctx.db.patch(entryId, {
       name: attendee.name,
       email: attendee.email,
       updatedAt: Date.now(),
+      ...(emailChanged
+        ? {
+            notificationQueuedAt: undefined,
+            notifiedAt: undefined,
+            notificationError: undefined,
+          }
+        : {}),
     });
   },
 });
@@ -308,7 +318,20 @@ export const markNotificationFailed = internalMutation({
     const entry = await ctx.db.get(entryId);
     if (!entry || entry.notifiedAt !== undefined) return;
     await ctx.db.patch(entryId, {
+      notificationQueuedAt: undefined,
       notificationError: error.slice(0, 500),
+      updatedAt: Date.now(),
+    });
+  },
+});
+
+export const releaseQueuedNotification = internalMutation({
+  args: { entryId: v.id("waitlistEntries") },
+  handler: async (ctx, { entryId }) => {
+    const entry = await ctx.db.get(entryId);
+    if (!entry || entry.notifiedAt !== undefined) return;
+    await ctx.db.patch(entryId, {
+      notificationQueuedAt: undefined,
       updatedAt: Date.now(),
     });
   },

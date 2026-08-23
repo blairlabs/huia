@@ -7,7 +7,7 @@ import type { MutationCtx, QueryCtx } from "./_generated/server";
 import { membershipRole, membershipStatus, richTextContent, type RichTextContent } from "./schema";
 import { getCurrentWorkosUserId, requireMembership, requireOwner } from "./lib/auth";
 import { normalizeHexColor } from "@/convex/lib/color";
-import { isPublicEvent } from "@/convex/lib/events";
+import { PUBLIC_EVENT_STATUSES } from "@/convex/lib/events";
 import { imageStoragePreview, validateImageStorage } from "@/convex/lib/images";
 import { LIST_LIMIT } from "@/convex/lib/limits";
 import { uniqueSlug } from "@/convex/lib/slug";
@@ -165,14 +165,15 @@ export const getPublicPage = query({
       .unique();
     if (!org) return null;
 
-    const publicEvents = (
-      await ctx.db
-        .query("events")
-        .withIndex("by_org", (q) => q.eq("orgId", org._id))
-        .take(LIST_LIMIT)
-    )
-      .filter((event) => isPublicEvent(event.status))
-      .sort(comparePublicEvents);
+    const publicEventGroups = await Promise.all(
+      PUBLIC_EVENT_STATUSES.map((status) =>
+        ctx.db
+          .query("events")
+          .withIndex("by_org_and_status", (q) => q.eq("orgId", org._id).eq("status", status))
+          .take(LIST_LIMIT),
+      ),
+    );
+    const publicEvents = publicEventGroups.flat().sort(comparePublicEvents).slice(0, LIST_LIMIT);
 
     return {
       org: await toPublicOrg(ctx, org),

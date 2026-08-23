@@ -71,7 +71,19 @@ export const sendWaitlistOpen = internalAction({
   },
   handler: async (ctx, { entryId, attempt = 0 }) => {
     const data = await ctx.runQuery(internal.emailData.waitlistOpenData, { entryId });
-    if (!data) return;
+    if (!data) {
+      await ctx.runMutation(internal.waitlist.releaseQueuedNotification, { entryId });
+      return;
+    }
+
+    const resend = getResendClient();
+    if (!resend) {
+      await ctx.runMutation(internal.waitlist.markNotificationFailed, {
+        entryId,
+        error: "Email delivery is not configured",
+      });
+      return;
+    }
 
     const appUrl = process.env.APP_URL ?? "";
     const registrationUrl = `${appUrl}/${data.orgSlug}/${data.eventSlug}/register`;
@@ -94,11 +106,6 @@ export const sendWaitlistOpen = internalAction({
           attempt: nextAttempt,
         }),
       send: async () => {
-        const resend = getResendClient();
-        if (!resend) {
-          sent = true;
-          return;
-        }
         await sendResendEmail(resend, {
           from: getEmailFromAddress(),
           to: formatRecipient(data.recipientName, data.recipientEmail),

@@ -18,6 +18,7 @@ import {
 import { CampaignStatusBadge } from "@/components/dashboard/communications/status-badge";
 import { CommunicationsSkeleton } from "@/components/dashboard/skeletons";
 import { cn } from "@/lib/utils";
+import { LIST_LIMIT } from "@/convex/lib/limits";
 import { formatDateTime } from "@/lib/format";
 import { useEvent } from "@/lib/use-event";
 
@@ -52,7 +53,7 @@ function Communications() {
         </Link>
       </Row>
 
-      {campaigns.length === 0 ? (
+      {campaigns.items.length === 0 ? (
         <Empty className="border">
           <EmptyHeader>
             <EmptyTitle>No emails yet</EmptyTitle>
@@ -72,7 +73,7 @@ function Communications() {
             </TableRow>
           </TableHeader>
           <TableBody>
-            {campaigns.map((campaign) => (
+            {campaigns.items.map((campaign) => (
               <TableRow key={campaign._id}>
                 <TableCell>
                   <Link
@@ -103,6 +104,9 @@ function Communications() {
           </TableBody>
         </Table>
       )}
+      {campaigns.hasMore ? (
+        <Text variant="muted">Showing the {LIST_LIMIT} most recent emails.</Text>
+      ) : null}
 
       <Stack gap={2}>
         <Text variant="title" className="text-lg">
@@ -112,7 +116,7 @@ function Communications() {
           Attendees who opted out of emails. They remain registered for the event but won&apos;t
           receive any emails.
         </Text>
-        {unsubscribed.length === 0 ? (
+        {unsubscribed.items.length === 0 ? (
           <Empty className="border">
             <EmptyHeader>
               <EmptyTitle>No one has unsubscribed.</EmptyTitle>
@@ -127,7 +131,7 @@ function Communications() {
               </TableRow>
             </TableHeader>
             <TableBody>
-              {unsubscribed.map((reg) => (
+              {unsubscribed.items.map((reg) => (
                 <TableRow key={reg._id}>
                   <TableCell className="font-medium">{reg.attendeeName}</TableCell>
                   <TableCell>
@@ -138,6 +142,9 @@ function Communications() {
             </TableBody>
           </Table>
         )}
+        {unsubscribed.hasMore ? (
+          <Text variant="muted">Showing the {LIST_LIMIT} most recent unsubscribed attendees.</Text>
+        ) : null}
       </Stack>
     </Stack>
   );

@@ -49,16 +49,22 @@ function validateContent(subject: string, body: string): { subject: string; body
   return { subject: trimmedSubject, body: trimmedBody };
 }
 
+function cappedList<T>(rows: T[]): { items: T[]; hasMore: boolean } {
+  const hasMore = rows.length > LIST_LIMIT;
+  return { items: hasMore ? rows.slice(0, LIST_LIMIT) : rows, hasMore };
+}
+
 export const listForEvent = query({
   args: { eventId: v.id("events") },
   handler: async (ctx, { eventId }) => {
     const event = await getEventWithMembership(ctx, eventId);
-    if (!event) return [];
-    return ctx.db
+    if (!event) return { items: [], hasMore: false };
+    const rows = await ctx.db
       .query("emailCampaigns")
       .withIndex("by_event", (q) => q.eq("eventId", eventId))
       .order("desc")
-      .take(LIST_LIMIT);
+      .take(LIST_LIMIT + 1);
+    return cappedList(rows);
   },
 });
 
@@ -125,20 +131,22 @@ export const listUnsubscribed = query({
   args: { eventId: v.id("events") },
   handler: async (ctx, { eventId }) => {
     const event = await getEventWithMembership(ctx, eventId);
-    if (!event) return [];
+    if (!event) return { items: [], hasMore: false };
     const registrations = await ctx.db
       .query("registrations")
       .withIndex("by_event_and_unsubscribed_at", (q) =>
         q.eq("eventId", eventId).gt("unsubscribedAt", 0),
       )
       .order("desc")
-      .take(LIST_LIMIT);
-    return registrations.map((reg) => ({
-      _id: reg._id,
-      attendeeName: reg.attendeeName,
-      attendeeEmail: reg.attendeeEmail,
-      unsubscribedAt: reg.unsubscribedAt ?? null,
-    }));
+      .take(LIST_LIMIT + 1);
+    return cappedList(
+      registrations.map((reg) => ({
+        _id: reg._id,
+        attendeeName: reg.attendeeName,
+        attendeeEmail: reg.attendeeEmail,
+        unsubscribedAt: reg.unsubscribedAt ?? null,
+      })),
+    );
   },
 });
 

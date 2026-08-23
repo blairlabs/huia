@@ -16,6 +16,15 @@ import {
 
 class PermanentSendError extends Error {}
 
+type ReadySend = Extract<Awaited<ReturnType<typeof claimDelivery>>, { kind: "ready" }>;
+
+async function claimDelivery(ctx: ActionCtx, deliveryId: Id<"emailDeliveries">, attempt: number) {
+  return await ctx.runMutation(internal.communicationsDispatch.claimDelivery, {
+    deliveryId,
+    attempt,
+  });
+}
+
 async function markDelivery(
   ctx: ActionCtx,
   args: {
@@ -28,35 +37,7 @@ async function markDelivery(
   await ctx.runMutation(internal.communicationsDispatch.markDelivery, args);
 }
 
-async function loadReadySend(ctx: ActionCtx, deliveryId: Id<"emailDeliveries">) {
-  const data = await ctx.runQuery(internal.communicationsData.sendData, { deliveryId });
-  if (data.kind === "already_terminal") return null;
-  if (data.kind === "unsubscribed") {
-    return { kind: "unsubscribed" as const };
-  }
-  if (data.kind === "unavailable") {
-    return { kind: "unavailable" as const };
-  }
-
-  let unsubscribeToken = data.registration.unsubscribeToken;
-  if (!unsubscribeToken) {
-    unsubscribeToken =
-      (await ctx.runMutation(internal.communicationsDispatch.ensureRegistrationUnsubscribeToken, {
-        registrationId: data.registration._id,
-      })) ?? undefined;
-  }
-  if (!unsubscribeToken) {
-    return { kind: "unavailable" as const };
-  }
-
-  return { kind: "ready" as const, data, unsubscribeToken };
-}
-
-async function sendReadyEmail(
-  deliveryId: Id<"emailDeliveries">,
-  data: Extract<Awaited<ReturnType<typeof loadReadySend>>, { kind: "ready" }>["data"],
-  unsubscribeToken: string,
-) {
+async function sendReadyEmail(deliveryId: Id<"emailDeliveries">, data: ReadySend) {
   const appUrl = process.env.APP_URL;
   if (!appUrl) {
     throw new PermanentSendError("APP_URL is not configured");
@@ -66,7 +47,7 @@ async function sendReadyEmail(
   const subject = interpolate(data.subject, vars);
   const bodyText = interpolate(data.body, vars);
   const unsubscribeUrl = new URL(
-    `/unsubscribe/${encodeURIComponent(unsubscribeToken)}`,
+    `/unsubscribe/${encodeURIComponent(data.unsubscribeToken)}`,
     appUrl,
   ).toString();
 
@@ -104,7 +85,7 @@ async function sendReadyEmail(
 // future SMS channel adds a branch here. Retries with backoff by rescheduling
 // itself, and records the terminal outcome via markDelivery so the campaign
 // counters stay accurate. The whole attempt is in try/catch so a failed
-// sendData/markDelivery cannot leave the delivery pending forever.
+// claim/mark cannot leave the delivery pending forever.
 export const sendOne = internalAction({
   args: {
     deliveryId: v.id("emailDeliveries"),
@@ -112,28 +93,10 @@ export const sendOne = internalAction({
   },
   handler: async (ctx, { deliveryId, attempt = 0 }) => {
     try {
-      const prepared = await loadReadySend(ctx, deliveryId);
-      if (!prepared) return;
-      if (prepared.kind === "unsubscribed") {
-        await markDelivery(ctx, {
-          deliveryId,
-          status: "skipped",
-          error: "Unsubscribed",
-          attempt,
-        });
-        return;
-      }
-      if (prepared.kind === "unavailable") {
-        await markDelivery(ctx, {
-          deliveryId,
-          status: "failed",
-          error: "Recipient no longer available",
-          attempt,
-        });
-        return;
-      }
+      const prepared = await claimDelivery(ctx, deliveryId, attempt);
+      if (prepared.kind !== "ready") return;
 
-      await sendReadyEmail(deliveryId, prepared.data, prepared.unsubscribeToken);
+      await sendReadyEmail(deliveryId, prepared);
       await markDelivery(ctx, { deliveryId, status: "sent", attempt });
     } catch (err) {
       const message = err instanceof Error ? err.message : "Send failed";

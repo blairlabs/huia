@@ -1,6 +1,7 @@
 import { v } from "convex/values";
 import { internal } from "./_generated/api";
-import { internalMutation } from "./_generated/server";
+import type { Id } from "./_generated/dataModel";
+import { internalMutation, type MutationCtx } from "./_generated/server";
 import { ensureUnsubscribeToken } from "./lib/registrations";
 
 // Recipients enumerated per transaction. Kept modest so each dispatch invocation
@@ -96,12 +97,109 @@ export const dispatch = internalMutation({
   },
 });
 
-export const ensureRegistrationUnsubscribeToken = internalMutation({
-  args: { registrationId: v.id("registrations") },
-  handler: async (ctx, { registrationId }) => {
-    const registration = await ctx.db.get(registrationId);
-    if (!registration) return null;
-    return await ensureUnsubscribeToken(ctx, registration);
+async function settleDelivery(
+  ctx: MutationCtx,
+  args: {
+    deliveryId: Id<"emailDeliveries">;
+    status: "sent" | "failed" | "skipped";
+    error?: string;
+    attempt?: number;
+  },
+) {
+  const delivery = await ctx.db.get(args.deliveryId);
+  if (!delivery || delivery.status !== "pending") return;
+
+  const now = Date.now();
+  await ctx.db.patch(args.deliveryId, {
+    status: args.status,
+    error: args.error,
+    attempt: args.attempt ?? delivery.attempt,
+    sentAt: args.status === "sent" ? now : undefined,
+    updatedAt: now,
+  });
+
+  const campaign = await ctx.db.get(delivery.campaignId);
+  if (!campaign) return;
+  const sentCount = campaign.sentCount + (args.status === "sent" ? 1 : 0);
+  const failedCount = campaign.failedCount + (args.status === "failed" ? 1 : 0);
+  const skippedCount = campaign.skippedCount + (args.status === "skipped" ? 1 : 0);
+  // Mid-flight unsubscribes drop out of recipientCount so sent+failed still
+  // settles the campaign. Dispatch-time skips never created a delivery.
+  const recipientCount =
+    args.status === "skipped" ? Math.max(0, campaign.recipientCount - 1) : campaign.recipientCount;
+  const done = sentCount + failedCount >= recipientCount;
+  const shouldSettle = campaign.dispatchComplete === true && campaign.status === "sending" && done;
+  await ctx.db.patch(delivery.campaignId, {
+    sentCount,
+    failedCount,
+    skippedCount,
+    recipientCount,
+    updatedAt: now,
+    ...(shouldSettle ? { status: "sent" as const, sentAt: now } : {}),
+  });
+}
+
+// Re-reads the delivery and registration immediately before the external send
+// so a mid-flight unsubscribe is observed in the same transaction as the claim.
+export const claimDelivery = internalMutation({
+  args: {
+    deliveryId: v.id("emailDeliveries"),
+    attempt: v.optional(v.number()),
+  },
+  handler: async (ctx, { deliveryId, attempt }) => {
+    const delivery = await ctx.db.get(deliveryId);
+    if (!delivery) return { kind: "unavailable" as const };
+    if (delivery.status !== "pending") return { kind: "already_terminal" as const };
+
+    const campaign = await ctx.db.get(delivery.campaignId);
+    const registration = await ctx.db.get(delivery.registrationId);
+    if (!campaign || !registration) {
+      await settleDelivery(ctx, {
+        deliveryId,
+        status: "failed",
+        error: "Recipient no longer available",
+        attempt,
+      });
+      return { kind: "unavailable" as const };
+    }
+    if (registration.unsubscribedAt !== undefined) {
+      await settleDelivery(ctx, {
+        deliveryId,
+        status: "skipped",
+        error: "Unsubscribed",
+        attempt,
+      });
+      return { kind: "unsubscribed" as const };
+    }
+
+    const event = await ctx.db.get(registration.eventId);
+    const org = event ? await ctx.db.get(event.orgId) : null;
+    if (!event || !org) {
+      await settleDelivery(ctx, {
+        deliveryId,
+        status: "failed",
+        error: "Recipient no longer available",
+        attempt,
+      });
+      return { kind: "unavailable" as const };
+    }
+
+    return {
+      kind: "ready" as const,
+      channel: campaign.channel,
+      subject: campaign.subject,
+      body: campaign.body,
+      registration: {
+        attendeeName: registration.attendeeName,
+        attendeeEmail: registration.attendeeEmail,
+        fieldValues: registration.fieldValues,
+      },
+      fields: campaign.fields,
+      eventName: event.name,
+      contactEmail: event.contactEmail ?? null,
+      orgName: org.name,
+      unsubscribeToken: await ensureUnsubscribeToken(ctx, registration),
+    };
   },
 });
 
@@ -114,38 +212,7 @@ export const markDelivery = internalMutation({
     error: v.optional(v.string()),
     attempt: v.optional(v.number()),
   },
-  handler: async (ctx, { deliveryId, status, error, attempt }) => {
-    const delivery = await ctx.db.get(deliveryId);
-    if (!delivery || delivery.status !== "pending") return;
-
-    const now = Date.now();
-    await ctx.db.patch(deliveryId, {
-      status,
-      error,
-      attempt: attempt ?? delivery.attempt,
-      sentAt: status === "sent" ? now : undefined,
-      updatedAt: now,
-    });
-
-    const campaign = await ctx.db.get(delivery.campaignId);
-    if (!campaign) return;
-    const sentCount = campaign.sentCount + (status === "sent" ? 1 : 0);
-    const failedCount = campaign.failedCount + (status === "failed" ? 1 : 0);
-    const skippedCount = campaign.skippedCount + (status === "skipped" ? 1 : 0);
-    // Mid-flight unsubscribes drop out of recipientCount so sent+failed still
-    // settles the campaign. Dispatch-time skips never created a delivery.
-    const recipientCount =
-      status === "skipped" ? Math.max(0, campaign.recipientCount - 1) : campaign.recipientCount;
-    const done = sentCount + failedCount >= recipientCount;
-    const shouldSettle =
-      campaign.dispatchComplete === true && campaign.status === "sending" && done;
-    await ctx.db.patch(delivery.campaignId, {
-      sentCount,
-      failedCount,
-      skippedCount,
-      recipientCount,
-      updatedAt: now,
-      ...(shouldSettle ? { status: "sent" as const, sentAt: now } : {}),
-    });
+  handler: async (ctx, args) => {
+    await settleDelivery(ctx, args);
   },
 });

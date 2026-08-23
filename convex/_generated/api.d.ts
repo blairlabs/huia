@@ -12,7 +12,6 @@ import type * as analytics from "../analytics.js";
 import type * as checkouts from "../checkouts.js";
 import type * as checkoutsActions from "../checkoutsActions.js";
 import type * as communications from "../communications.js";
-import type * as communicationsData from "../communicationsData.js";
 import type * as communicationsDispatch from "../communicationsDispatch.js";
 import type * as communicationsSend from "../communicationsSend.js";
 import type * as connect from "../connect.js";
@@ -73,7 +72,6 @@ declare const fullApi: ApiFromModules<{
   checkouts: typeof checkouts;
   checkoutsActions: typeof checkoutsActions;
   communications: typeof communications;
-  communicationsData: typeof communicationsData;
   communicationsDispatch: typeof communicationsDispatch;
   communicationsSend: typeof communicationsSend;
   connect: typeof connect;

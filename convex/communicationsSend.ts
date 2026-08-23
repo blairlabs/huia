@@ -40,10 +40,10 @@ async function loadReadySend(ctx: ActionCtx, deliveryId: Id<"emailDeliveries">) 
 
   let unsubscribeToken = data.registration.unsubscribeToken;
   if (!unsubscribeToken) {
-    unsubscribeToken = await ctx.runMutation(
-      internal.communicationsDispatch.ensureRegistrationUnsubscribeToken,
-      { registrationId: data.registration._id },
-    );
+    unsubscribeToken =
+      (await ctx.runMutation(internal.communicationsDispatch.ensureRegistrationUnsubscribeToken, {
+        registrationId: data.registration._id,
+      })) ?? undefined;
   }
   if (!unsubscribeToken) {
     return { kind: "unavailable" as const };

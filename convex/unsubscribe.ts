@@ -52,10 +52,7 @@ export const setUnsubscribed = mutation({
     const event = await ctx.db.get(registration.eventId);
     if (event) {
       await ctx.db.patch(event._id, {
-        unsubscribedCount: Math.max(
-          0,
-          eventUnsubscribedCount(event) + (unsubscribed ? 1 : -1),
-        ),
+        unsubscribedCount: Math.max(0, eventUnsubscribedCount(event) + (unsubscribed ? 1 : -1)),
         updatedAt: now,
       });
     }

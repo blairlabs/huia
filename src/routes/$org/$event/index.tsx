@@ -65,7 +65,7 @@ function PublicEvent() {
             <WaitlistForm org={org} event={event} confirmationText={ev.waitlistConfirmationText} />
           ) : null}
 
-          {ev.status === "closed" ? (
+          {!waitlistOpen && !acceptingRegistrations ? (
             <Text variant="muted">Registration is currently closed.</Text>
           ) : null}
 

@@ -4,10 +4,7 @@ export type EventStatus = Doc<"events">["status"];
 
 export function isPublicEventStatus(status: EventStatus): boolean {
   return (
-    status === "waitlist" ||
-    status === "accepting" ||
-    status === "closed" ||
-    status === "published"
+    status === "waitlist" || status === "accepting" || status === "closed" || status === "published"
   );
 }
 

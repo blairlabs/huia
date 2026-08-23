@@ -30,7 +30,9 @@ function EditWaitlistFields() {
 
   return (
     <>
-      <form.AppField name="name">{(field) => <field.TextField label="Name" required />}</form.AppField>
+      <form.AppField name="name">
+        {(field) => <field.TextField label="Name" required />}
+      </form.AppField>
       <form.AppField name="email">
         {(field) => <field.TextField label="Email" type="email" required />}
       </form.AppField>

@@ -86,13 +86,15 @@ export const workingSetForOrg = query({
         .order("desc")
         .take(LIST_LIMIT),
     ]);
-    return selectOverviewWorkingSet([...publicGroups.flat(), ...drafts], Date.now()).map((event) => ({
-      _id: event._id,
-      name: event.name,
-      status: event.status,
-      startDate: event.startDate,
-      endDate: event.endDate,
-    }));
+    return selectOverviewWorkingSet([...publicGroups.flat(), ...drafts], Date.now()).map(
+      (event) => ({
+        _id: event._id,
+        name: event.name,
+        status: event.status,
+        startDate: event.startDate,
+        endDate: event.endDate,
+      }),
+    );
   },
 });
 

@@ -19,6 +19,7 @@ import {
 import { CampaignStatusBadge } from "@/components/dashboard/communications/status-badge";
 import { StatCard } from "@/components/dashboard/stat-card";
 import { CommunicationDetailSkeleton } from "@/components/dashboard/skeletons";
+import { LIST_LIMIT } from "@/convex/lib/limits";
 import { formatDateTime } from "@/lib/format";
 import { toastError } from "@/lib/toast";
 import { toast } from "sonner";
@@ -48,7 +49,7 @@ function CampaignDetail() {
   if (data === undefined) return <CommunicationDetailSkeleton />;
   if (data === null) throw notFound();
 
-  const { campaign, deliveries } = data;
+  const { campaign, deliveries, hasMore } = data;
 
   async function cancel() {
     try {
@@ -139,6 +140,9 @@ function CampaignDetail() {
             </TableBody>
           </Table>
         )}
+        {hasMore ? (
+          <Text variant="muted">Showing the {LIST_LIMIT} most recent deliveries.</Text>
+        ) : null}
       </Stack>
     </Stack>
   );

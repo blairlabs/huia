@@ -70,6 +70,18 @@ export function eventUnsubscribedCount(event: Pick<Doc<"events">, "unsubscribedC
   return event.unsubscribedCount ?? 0;
 }
 
+export function eventCountsAfterDeletes(
+  event: Doc<"events">,
+  deleted: { registrations: number; checkedIn: number; unsubscribed: number },
+) {
+  return {
+    registeredCount: Math.max(0, event.registeredCount - deleted.registrations),
+    checkedInCount: Math.max(0, event.checkedInCount - deleted.checkedIn),
+    unsubscribedCount: Math.max(0, eventUnsubscribedCount(event) - deleted.unsubscribed),
+    updatedAt: Date.now(),
+  };
+}
+
 export async function requireEventEditable(
   ctx: MutationCtx,
   eventId: Id<"events">,

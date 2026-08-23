@@ -426,5 +426,5 @@ export default defineSchema({
     error: v.optional(v.string()),
     sentAt: v.optional(v.number()),
     updatedAt: v.number(),
-  }).index("by_campaign_and_status", ["campaignId", "status"]),
+  }).index("by_campaign", ["campaignId"]),
 });

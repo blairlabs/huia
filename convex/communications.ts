@@ -88,11 +88,12 @@ export const getCampaign = query({
     const campaign = await ctx.db.get(campaignId);
     if (!campaign || campaign.eventId !== eventId) return null;
 
-    const deliveries = await ctx.db
+    const deliveryRows = await ctx.db
       .query("emailDeliveries")
-      .withIndex("by_campaign_and_status", (q) => q.eq("campaignId", campaignId))
+      .withIndex("by_campaign", (q) => q.eq("campaignId", campaignId))
       .order("desc")
-      .take(LIST_LIMIT);
+      .take(LIST_LIMIT + 1);
+    const { items: deliveries, hasMore } = cappedList(deliveryRows);
 
     const rows = await Promise.all(
       deliveries.map(async (delivery) => {
@@ -108,7 +109,7 @@ export const getCampaign = query({
       }),
     );
 
-    return { campaign, deliveries: rows };
+    return { campaign, deliveries: rows, hasMore };
   },
 });
 

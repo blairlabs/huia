@@ -118,7 +118,10 @@ export const sendWaitlistOpen = internalAction({
     });
 
     if (sent) {
-      await ctx.runMutation(internal.waitlist.markNotified, { entryId });
+      await ctx.runMutation(internal.waitlist.markNotified, {
+        entryId,
+        email: data.recipientEmail,
+      });
     } else if (attempt + 1 >= EMAIL_MAX_ATTEMPTS) {
       await ctx.runMutation(internal.waitlist.markNotificationFailed, {
         entryId,

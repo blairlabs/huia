@@ -30,6 +30,8 @@ type CsvData = {
   rows: CsvRow[];
 };
 
+type FailedRow = { rowNumber: number; email: string; reason: string };
+
 function normalizeHeader(value: string) {
   return value.toLowerCase().replace(/[^a-z0-9]+/g, "");
 }
@@ -76,17 +78,39 @@ function parseCsvFile(file: File): Promise<CsvData> {
 export function ImportWaitlistDialog({ eventId }: { eventId: Id<"events"> }) {
   const importBatch = useMutation(api.waitlist.importBatch);
   const inputRef = useRef<HTMLInputElement>(null);
+  const parseRequestRef = useRef(0);
   const [open, setOpen] = useState(false);
   const [csv, setCsv] = useState<CsvData | null>(null);
+  const [failedRows, setFailedRows] = useState<FailedRow[]>([]);
   const [importing, setImporting] = useState(false);
 
+  function resetState() {
+    parseRequestRef.current += 1;
+    setCsv(null);
+    setFailedRows([]);
+    if (inputRef.current) inputRef.current.value = "";
+  }
+
+  function handleOpenChange(nextOpen: boolean) {
+    if (importing && !nextOpen) return;
+    setOpen(nextOpen);
+    if (!nextOpen) resetState();
+  }
+
   async function handleFile(file: File | undefined) {
-    if (!file) return;
+    if (!file || importing) return;
+    const parseRequest = parseRequestRef.current + 1;
+    parseRequestRef.current = parseRequest;
     try {
-      setCsv(await parseCsvFile(file));
+      const parsed = await parseCsvFile(file);
+      if (parseRequestRef.current !== parseRequest) return;
+      setCsv(parsed);
+      setFailedRows([]);
     } catch (err) {
+      if (parseRequestRef.current !== parseRequest) return;
       toastError(err, "Could not read CSV");
       setCsv(null);
+      setFailedRows([]);
     } finally {
       if (inputRef.current) inputRef.current.value = "";
     }
@@ -96,17 +120,25 @@ export function ImportWaitlistDialog({ eventId }: { eventId: Id<"events"> }) {
     if (!csv) return;
     setImporting(true);
     let imported = 0;
-    let failed = 0;
+    const failed: FailedRow[] = [];
     try {
       for (const batch of chunk(csv.rows, IMPORT_BATCH_SIZE)) {
         const result = await importBatch({ eventId, rows: batch });
         imported += result.imported;
-        failed += result.failed.length;
+        failed.push(...result.failed);
       }
-      toast.success(`Imported ${imported} waitlist entr${imported === 1 ? "y" : "ies"}`);
-      if (failed > 0) toast.warning(`${failed} row(s) could not be imported`);
-      setCsv(null);
-      setOpen(false);
+      setFailedRows(failed);
+      if (imported === 0) {
+        toast.warning("No rows were imported");
+      } else if (failed.length > 0) {
+        toast.warning(
+          `Imported ${imported} waitlist entr${imported === 1 ? "y" : "ies"}; ${failed.length} row(s) failed`,
+        );
+      } else {
+        toast.success(`Imported ${imported} waitlist entr${imported === 1 ? "y" : "ies"}`);
+        resetState();
+        setOpen(false);
+      }
     } catch (err) {
       toastError(err, "Could not import waitlist");
     } finally {
@@ -115,7 +147,7 @@ export function ImportWaitlistDialog({ eventId }: { eventId: Id<"events"> }) {
   }
 
   return (
-    <Dialog open={open} onOpenChange={setOpen}>
+    <Dialog open={open} onOpenChange={handleOpenChange}>
       <DialogTrigger
         render={
           <Button variant="outline" size="sm">
@@ -124,7 +156,7 @@ export function ImportWaitlistDialog({ eventId }: { eventId: Id<"events"> }) {
           </Button>
         }
       />
-      <DialogContent>
+      <DialogContent showCloseButton={!importing}>
         <DialogHeader>
           <DialogTitle>Import waitlist CSV</DialogTitle>
         </DialogHeader>
@@ -134,6 +166,7 @@ export function ImportWaitlistDialog({ eventId }: { eventId: Id<"events"> }) {
             ref={inputRef}
             type="file"
             accept=".csv,text/csv"
+            disabled={importing}
             onChange={(e) => void handleFile(e.target.files?.[0])}
           />
           {csv ? (
@@ -141,8 +174,21 @@ export function ImportWaitlistDialog({ eventId }: { eventId: Id<"events"> }) {
               {csv.filename}: {csv.rows.length} row(s) ready to import.
             </Text>
           ) : null}
+          {failedRows.length > 0 ? (
+            <Stack gap={1} className="max-h-48 overflow-auto rounded-md border p-3">
+              <Text className="text-sm font-medium">
+                {failedRows.length} row(s) could not be imported
+              </Text>
+              {failedRows.map((row) => (
+                <Text key={`${row.rowNumber}-${row.email}-${row.reason}`} variant="muted">
+                  Row {row.rowNumber}
+                  {row.email ? ` (${row.email})` : ""}: {row.reason}
+                </Text>
+              ))}
+            </Stack>
+          ) : null}
         </Stack>
-        <DialogFooter showCloseButton>
+        <DialogFooter showCloseButton={!importing}>
           <Button onClick={() => void handleImport()} disabled={!csv || importing}>
             {importing ? "Importing…" : "Import CSV"}
           </Button>

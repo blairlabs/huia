@@ -165,6 +165,10 @@ export default defineSchema({
     ticketPriceCents: v.number(),
     waitlistConfirmationText: v.optional(v.string()),
     bannerStorageId: v.optional(v.id("_storage")),
+    // Legacy pre-waitlist fields. Optional so existing documents still validate;
+    // new writes omit them. Status is the source of truth.
+    registrationOpen: v.optional(v.boolean()),
+    publishedAt: v.optional(v.number()),
     imageUploadId: v.optional(v.id("eventImageUploads")),
     // Denormalised counters, maintained by the registration/ticket mutations,
     // so analytics never has to scan the registrations or tickets tables.

@@ -299,10 +299,11 @@ export const queueNotificationBatch = internalMutation({
 });
 
 export const markNotified = internalMutation({
-  args: { entryId: v.id("waitlistEntries") },
-  handler: async (ctx, { entryId }) => {
+  args: { entryId: v.id("waitlistEntries"), email: v.optional(v.string()) },
+  handler: async (ctx, { entryId, email }) => {
     const entry = await ctx.db.get(entryId);
     if (!entry) return;
+    if (email !== undefined && entry.email !== email) return;
     const now = Date.now();
     await ctx.db.patch(entryId, {
       notifiedAt: entry.notifiedAt ?? now,

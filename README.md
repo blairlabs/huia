@@ -2,6 +2,8 @@
 
 ## Getting started
 
+On NixOS (or with Nix), enter the shell with `nix develop`, or enable direnv (`direnv allow`). Then:
+
 ```bash
 pnpm install
 pnpm dev

@@ -5,6 +5,8 @@ dist
 dist-ssr
 *.local
 .env*
+!.envrc
+.direnv/
 .tanstack
 .wrangler
 .output

@@ -44,7 +44,7 @@ export const register = mutation({
   },
   handler: async (ctx, args) => {
     const { event } = await requirePublicEventBySlugs(ctx, args.orgSlug, args.eventSlug);
-    if (!isAcceptingRegistrations(event.status)) {
+    if (!isAcceptingRegistrations(event.status, event.registrationOpen)) {
       throw new ConvexError("Registration is closed for this event");
     }
     if (event.ticketPriceCents > 0) {

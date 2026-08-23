@@ -8,8 +8,10 @@ export function isPublicEventStatus(status: EventStatus): boolean {
   );
 }
 
-export function isAcceptingRegistrations(status: EventStatus): boolean {
-  return status === "accepting" || status === "published";
+export function isAcceptingRegistrations(status: EventStatus, registrationOpen?: boolean): boolean {
+  if (status === "accepting") return true;
+  if (status === "published") return registrationOpen !== false;
+  return false;
 }
 
 export function isWaitlistStatus(status: EventStatus): boolean {

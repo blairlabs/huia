@@ -17,7 +17,7 @@ function Register() {
 
   if (data === undefined) return <RegistrationSkeleton />;
   if (data === null) throw notFound();
-  if (!isAcceptingRegistrations(data.event.status)) {
+  if (!isAcceptingRegistrations(data.event.status, data.event.registrationOpen)) {
     return (
       <Container size="5xl">
         <div className="mb-8">

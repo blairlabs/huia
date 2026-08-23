@@ -32,7 +32,7 @@ export const waitlistOpenData = internalQuery({
     const entry = await ctx.db.get(entryId);
     if (!entry || entry.notifiedAt !== undefined) return null;
     const event = await ctx.db.get(entry.eventId);
-    if (!event || !isAcceptingRegistrations(event.status)) return null;
+    if (!event || !isAcceptingRegistrations(event.status, event.registrationOpen)) return null;
     const org = await ctx.db.get(event.orgId);
     if (!org) return null;
     return {

@@ -25,7 +25,7 @@ function PublicEvent() {
   if (data === null) throw notFound();
 
   const { event: ev, org: organisation } = data;
-  const acceptingRegistrations = isAcceptingRegistrations(ev.status);
+  const acceptingRegistrations = isAcceptingRegistrations(ev.status, ev.registrationOpen);
   const waitlistOpen = isWaitlistStatus(ev.status);
 
   return (

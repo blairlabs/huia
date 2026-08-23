@@ -26,8 +26,11 @@ export function isPublicEvent(status: EventStatus): boolean {
   return publicStatuses.has(status);
 }
 
-export function isAcceptingRegistrations(status: EventStatus): boolean {
-  return status === "accepting" || status === "published";
+export function isAcceptingRegistrations(status: EventStatus, registrationOpen?: boolean): boolean {
+  if (status === "accepting") return true;
+  // Legacy `published` docs still carry `registrationOpen`. New writes omit it.
+  if (status === "published") return registrationOpen !== false;
+  return false;
 }
 
 export function isWaitlistEvent(status: EventStatus): boolean {

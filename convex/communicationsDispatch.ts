@@ -1,6 +1,7 @@
 import { v } from "convex/values";
 import { internal } from "./_generated/api";
 import { internalMutation } from "./_generated/server";
+import { ensureUnsubscribeToken } from "./lib/registrations";
 
 // Recipients enumerated per transaction. Kept modest so each dispatch invocation
 // stays well within Convex's per-mutation read/write limits; more pages continue
@@ -47,6 +48,7 @@ export const dispatch = internalMutation({
         skipped += 1;
         continue;
       }
+      await ensureUnsubscribeToken(ctx, reg);
       const deliveryId = await ctx.db.insert("emailDeliveries", {
         campaignId,
         eventId: campaign.eventId,
@@ -94,12 +96,21 @@ export const dispatch = internalMutation({
   },
 });
 
+export const ensureRegistrationUnsubscribeToken = internalMutation({
+  args: { registrationId: v.id("registrations") },
+  handler: async (ctx, { registrationId }) => {
+    const registration = await ctx.db.get(registrationId);
+    if (!registration) return null;
+    return await ensureUnsubscribeToken(ctx, registration);
+  },
+});
+
 // Records the terminal outcome of a single send and rolls up campaign counters.
 // The pending guard makes this idempotent so a delivery is counted once.
 export const markDelivery = internalMutation({
   args: {
     deliveryId: v.id("emailDeliveries"),
-    status: v.union(v.literal("sent"), v.literal("failed")),
+    status: v.union(v.literal("sent"), v.literal("failed"), v.literal("skipped")),
     error: v.optional(v.string()),
     attempt: v.optional(v.number()),
   },
@@ -120,12 +131,19 @@ export const markDelivery = internalMutation({
     if (!campaign) return;
     const sentCount = campaign.sentCount + (status === "sent" ? 1 : 0);
     const failedCount = campaign.failedCount + (status === "failed" ? 1 : 0);
-    const done = sentCount + failedCount >= campaign.recipientCount;
+    const skippedCount = campaign.skippedCount + (status === "skipped" ? 1 : 0);
+    // Mid-flight unsubscribes drop out of recipientCount so sent+failed still
+    // settles the campaign. Dispatch-time skips never created a delivery.
+    const recipientCount =
+      status === "skipped" ? Math.max(0, campaign.recipientCount - 1) : campaign.recipientCount;
+    const done = sentCount + failedCount >= recipientCount;
     const shouldSettle =
       campaign.dispatchComplete === true && campaign.status === "sending" && done;
     await ctx.db.patch(delivery.campaignId, {
       sentCount,
       failedCount,
+      skippedCount,
+      recipientCount,
       updatedAt: now,
       ...(shouldSettle ? { status: "sent" as const, sentAt: now } : {}),
     });

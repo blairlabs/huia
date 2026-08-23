@@ -2,6 +2,7 @@ import { ConvexError, v } from "convex/values";
 import { mutation, query } from "./_generated/server";
 import type { MutationCtx, QueryCtx } from "./_generated/server";
 import type { Doc } from "./_generated/dataModel";
+import { eventUnsubscribedCount } from "./lib/events";
 
 // The unsubscribe token is the capability: these are intentionally public (no
 // auth) so an attendee can manage their email preferences from a link.
@@ -51,7 +52,10 @@ export const setUnsubscribed = mutation({
     const event = await ctx.db.get(registration.eventId);
     if (event) {
       await ctx.db.patch(event._id, {
-        unsubscribedCount: Math.max(0, event.unsubscribedCount + (unsubscribed ? 1 : -1)),
+        unsubscribedCount: Math.max(
+          0,
+          eventUnsubscribedCount(event) + (unsubscribed ? 1 : -1),
+        ),
         updatedAt: now,
       });
     }

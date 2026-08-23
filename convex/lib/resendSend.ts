@@ -16,6 +16,7 @@ export type ResendEmailPayload = {
   subject: string;
   html: string;
   replyTo?: string;
+  idempotencyKey?: string;
 };
 
 export function getResendClient(): Resend | null {
@@ -32,13 +33,16 @@ export function getEmailFromAddress(): string {
 }
 
 export async function sendResendEmail(resend: Resend, email: ResendEmailPayload): Promise<void> {
-  const result = await resend.emails.send({
-    from: email.from,
-    to: email.to,
-    subject: email.subject,
-    html: email.html,
-    replyTo: email.replyTo,
-  });
+  const result = await resend.emails.send(
+    {
+      from: email.from,
+      to: email.to,
+      subject: email.subject,
+      html: email.html,
+      replyTo: email.replyTo,
+    },
+    email.idempotencyKey ? { idempotencyKey: email.idempotencyKey } : undefined,
+  );
   if (result.error) throw new Error(result.error.message);
 }
 

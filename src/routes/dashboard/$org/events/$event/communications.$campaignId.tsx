@@ -32,6 +32,7 @@ type DeliveryStatus = Doc<"emailDeliveries">["status"];
 function DeliveryStatusBadge({ status }: { status: DeliveryStatus }) {
   if (status === "sent") return <Badge>Sent</Badge>;
   if (status === "failed") return <Badge variant="destructive">Failed</Badge>;
+  if (status === "skipped") return <Badge variant="outline">Skipped</Badge>;
   return <Badge variant="secondary">Pending</Badge>;
 }
 
@@ -103,7 +104,7 @@ function CampaignDetail() {
             <EmptyHeader>
               <EmptyTitle>No deliveries yet.</EmptyTitle>
               <EmptyDescription>
-                Delivery attempts will appear here once this email starts sending.
+                Delivery attempts will appear here if this email generates any sends.
               </EmptyDescription>
             </EmptyHeader>
           </Empty>

@@ -4,7 +4,11 @@ import { mutation, query } from "./_generated/server";
 import type { Doc, Id } from "./_generated/dataModel";
 import type { MutationCtx, QueryCtx } from "./_generated/server";
 import { requireUser } from "./lib/auth";
-import { getEventWithMembership, requireEventWithMembership } from "./lib/events";
+import {
+  eventUnsubscribedCount,
+  getEventWithMembership,
+  requireEventWithMembership,
+} from "./lib/events";
 import { LIST_LIMIT } from "./lib/limits";
 import { availableVariables } from "./lib/templateVariables";
 
@@ -20,6 +24,15 @@ async function requireCampaignWithMembership(
   if (!campaign) throw new ConvexError("Email not found");
   await requireEventWithMembership(ctx, campaign.eventId);
   return campaign;
+}
+
+async function activeParticipantFields(ctx: QueryCtx | MutationCtx, eventId: Id<"events">) {
+  return (
+    await ctx.db
+      .query("participantFields")
+      .withIndex("by_event", (q) => q.eq("eventId", eventId))
+      .collect()
+  ).filter((field) => field.archivedAt === undefined);
 }
 
 function validateContent(subject: string, body: string): { subject: string; body: string } {
@@ -100,15 +113,10 @@ export const composeData = query({
   handler: async (ctx, { eventId }) => {
     const event = await getEventWithMembership(ctx, eventId);
     if (!event) return null;
-    const fields = (
-      await ctx.db
-        .query("participantFields")
-        .withIndex("by_event", (q) => q.eq("eventId", eventId))
-        .collect()
-    ).filter((field) => field.archivedAt === undefined);
+    const fields = await activeParticipantFields(ctx, eventId);
     return {
       variables: availableVariables(fields),
-      recipientCount: Math.max(0, event.registeredCount - event.unsubscribedCount),
+      recipientCount: Math.max(0, event.registeredCount - eventUnsubscribedCount(event)),
     };
   },
 });
@@ -148,12 +156,11 @@ export const createAndSend = mutation({
     const user = await requireUser(ctx);
     const { subject, body } = validateContent(args.subject, args.body);
 
-    const fields = (
-      await ctx.db
-        .query("participantFields")
-        .withIndex("by_event", (q) => q.eq("eventId", args.eventId))
-        .collect()
-    ).map((field) => ({ _id: field._id, key: field.key, label: field.label }));
+    const fields = (await activeParticipantFields(ctx, args.eventId)).map((field) => ({
+      _id: field._id,
+      key: field.key,
+      label: field.label,
+    }));
 
     const now = Date.now();
     const isScheduled = args.scheduledFor !== undefined && args.scheduledFor > now;

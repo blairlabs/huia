@@ -97,7 +97,12 @@ const campaignStatus = v.union(
   v.literal("sent"),
   v.literal("canceled"),
 );
-const deliveryStatus = v.union(v.literal("pending"), v.literal("sent"), v.literal("failed"));
+const deliveryStatus = v.union(
+  v.literal("pending"),
+  v.literal("sent"),
+  v.literal("failed"),
+  v.literal("skipped"),
+);
 const badgeLinePosition = v.union(v.literal("top"), v.literal("middle"), v.literal("bottom"));
 const badgeHorizontalAlignment = v.union(
   v.literal("left"),
@@ -183,10 +188,9 @@ export default defineSchema({
     // so analytics never has to scan the registrations or tickets tables.
     registeredCount: v.number(),
     checkedInCount: v.number(),
-    // Denormalised count of registrations that have unsubscribed from email,
-    // maintained by the unsubscribe/registration mutations (Convex has no count
-    // operator) so the compose screen can show an active-recipient count cheaply.
-    unsubscribedCount: v.number(),
+    // Optional so events created before communications still validate. Treat a
+    // missing value as 0; new events write 0 explicitly.
+    unsubscribedCount: v.optional(v.number()),
     updatedAt: v.number(),
   })
     .index("by_org", ["orgId"])
@@ -235,9 +239,9 @@ export default defineSchema({
     fieldValues,
     // Email unsubscribe is per-event (per registration): set once the attendee
     // opts out via their unsubscribe link. It suppresses broadcast email only —
-    // it does not remove them from the event. `unsubscribeToken` is an opaque,
-    // per-registration token addressing the public unsubscribe page.
-    unsubscribeToken: v.string(),
+    // it does not remove them from the event. `unsubscribeToken` is optional so
+    // legacy rows still validate; dispatch generates a token before send.
+    unsubscribeToken: v.optional(v.string()),
     unsubscribedAt: v.optional(v.number()),
     updatedAt: v.number(),
   })

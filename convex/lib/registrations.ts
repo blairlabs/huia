@@ -128,6 +128,16 @@ export async function confirmRegistration(
   return result;
 }
 
+export async function ensureUnsubscribeToken(
+  ctx: MutationCtx,
+  registration: Doc<"registrations">,
+): Promise<string> {
+  if (registration.unsubscribeToken) return registration.unsubscribeToken;
+  const token = randomToken();
+  await ctx.db.patch(registration._id, { unsubscribeToken: token, updatedAt: Date.now() });
+  return token;
+}
+
 export async function insertRegistrationWithTicket(
   ctx: MutationCtx,
   args: {

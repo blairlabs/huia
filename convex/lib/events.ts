@@ -66,6 +66,10 @@ export async function requireEventWithMembership(
   return event;
 }
 
+export function eventUnsubscribedCount(event: Pick<Doc<"events">, "unsubscribedCount">): number {
+  return event.unsubscribedCount ?? 0;
+}
+
 export async function requireEventEditable(
   ctx: MutationCtx,
   eventId: Id<"events">,

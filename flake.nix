@@ -29,7 +29,10 @@
         default = pkgs.mkShell {
           packages = with pkgs; [
             nodejs_24
-            pnpm
+            (pnpm.override {
+              version = "11.5.2";
+              hash = "sha256-dJ3FT709zenkFLquMsF3yoR3DT/NaciBbVea3D5qLJk=";
+            })
             git
           ];
 

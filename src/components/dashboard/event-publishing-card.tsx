@@ -25,6 +25,7 @@ export function EventPublishingCard({
 }) {
   const setStatus = useMutation(api.events.setStatus);
   const [nextStatus, setNextStatus] = useState<EventStatus>(status);
+  const [pending, setPending] = useState(false);
   useEffect(() => {
     setNextStatus(status);
   }, [status, eventId]);
@@ -32,12 +33,15 @@ export function EventPublishingCard({
   const canChange = isOwner && nextStatus !== status && transitions.includes(nextStatus);
 
   async function saveStatus() {
-    if (!canChange) return;
+    if (!canChange || pending) return;
+    setPending(true);
     try {
       await setStatus({ eventId, status: nextStatus });
       toast.success("Event status updated");
     } catch (err) {
       toastError(err, "Could not update event status");
+    } finally {
+      setPending(false);
     }
   }
 
@@ -62,7 +66,7 @@ export function EventPublishingCard({
               <NativeSelect
                 id="event-status"
                 value={nextStatus}
-                disabled={!isOwner}
+                disabled={!isOwner || pending}
                 onChange={(e) => setNextStatus(e.target.value as EventStatus)}
                 className="w-full max-w-xs"
               >
@@ -76,8 +80,8 @@ export function EventPublishingCard({
                 ))}
               </NativeSelect>
             </Stack>
-            <Button onClick={() => void saveStatus()} disabled={!canChange}>
-              Update status
+            <Button onClick={() => void saveStatus()} disabled={!canChange || pending}>
+              {pending ? "Updating…" : "Update status"}
             </Button>
           </Row>
 

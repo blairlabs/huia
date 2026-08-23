@@ -10,7 +10,7 @@ import {
   resolveDiscount,
 } from "./discountCodes";
 import { MIN_CHARGE_CENTS } from "./lib/limits";
-import { isAcceptingRegistrations } from "./lib/events";
+import { isAcceptingRegistrations, requirePublicEventBySlugs } from "./lib/events";
 import {
   confirmRegistration,
   type FieldValues,
@@ -60,16 +60,7 @@ export const prepare = internalMutation({
     discountCode: v.optional(v.string()),
   },
   handler: async (ctx, args) => {
-    const org = await ctx.db
-      .query("organizations")
-      .withIndex("by_slug", (q) => q.eq("slug", args.orgSlug))
-      .unique();
-    if (!org) throw new ConvexError("Event not found");
-    const event = await ctx.db
-      .query("events")
-      .withIndex("by_org_and_slug", (q) => q.eq("orgId", org._id).eq("slug", args.eventSlug))
-      .unique();
-    if (!event) throw new ConvexError("Event not found");
+    const { org, event } = await requirePublicEventBySlugs(ctx, args.orgSlug, args.eventSlug);
     if (!isAcceptingRegistrations(event.status)) {
       throw new ConvexError("Registration is closed for this event");
     }

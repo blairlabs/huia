@@ -8,7 +8,7 @@ import { requireMembership, requireOwner } from "./lib/auth";
 import {
   assertValidStatusTransition,
   getEventWithMembership,
-  isPublicEvent,
+  getPublicEventBySlugs,
   PUBLIC_EVENT_STATUSES,
   requireEventEditable,
 } from "@/convex/lib/events";
@@ -111,16 +111,9 @@ export const getById = query({
 export const getPublic = query({
   args: { orgSlug: v.string(), eventSlug: v.string() },
   handler: async (ctx, { orgSlug, eventSlug }) => {
-    const org = await ctx.db
-      .query("organizations")
-      .withIndex("by_slug", (q) => q.eq("slug", orgSlug))
-      .unique();
-    if (!org) return null;
-    const event = await ctx.db
-      .query("events")
-      .withIndex("by_org_and_slug", (q) => q.eq("orgId", org._id).eq("slug", eventSlug))
-      .unique();
-    if (!event || !isPublicEvent(event.status)) return null;
+    const found = await getPublicEventBySlugs(ctx, orgSlug, eventSlug);
+    if (!found) return null;
+    const { org, event } = found;
     const fields = await activeFields(ctx, event._id);
     return {
       event: {

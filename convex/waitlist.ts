@@ -4,7 +4,11 @@ import { internal } from "./_generated/api";
 import type { Doc, Id } from "./_generated/dataModel";
 import { internalMutation, mutation, query } from "./_generated/server";
 import type { MutationCtx } from "./_generated/server";
-import { isWaitlistEvent, requireEventWithMembership } from "./lib/events";
+import {
+  isWaitlistEvent,
+  requireEventWithMembership,
+  requirePublicEventBySlugs,
+} from "./lib/events";
 import { LIST_LIMIT } from "./lib/limits";
 import { validateAttendee } from "./lib/registrations";
 
@@ -51,16 +55,8 @@ export const join = mutation({
     email: v.string(),
   },
   handler: async (ctx, args) => {
-    const org = await ctx.db
-      .query("organizations")
-      .withIndex("by_slug", (q) => q.eq("slug", args.orgSlug))
-      .unique();
-    if (!org) throw new ConvexError("Event not found");
-    const event = await ctx.db
-      .query("events")
-      .withIndex("by_org_and_slug", (q) => q.eq("orgId", org._id).eq("slug", args.eventSlug))
-      .unique();
-    if (!event || !isWaitlistEvent(event.status)) {
+    const { event } = await requirePublicEventBySlugs(ctx, args.orgSlug, args.eventSlug);
+    if (!isWaitlistEvent(event.status)) {
       throw new ConvexError("Waitlist is not open for this event");
     }
 

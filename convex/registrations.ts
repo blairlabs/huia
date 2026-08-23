@@ -9,6 +9,7 @@ import {
   getEventWithMembership,
   isAcceptingRegistrations,
   requireEventWithMembership,
+  requirePublicEventBySlugs,
 } from "@/convex/lib/events";
 import { setTicketCheckedIn } from "./lib/checkIn";
 import { LIST_LIMIT } from "./lib/limits";
@@ -42,16 +43,7 @@ export const register = mutation({
     answers: v.record(v.string(), answerValue),
   },
   handler: async (ctx, args) => {
-    const org = await ctx.db
-      .query("organizations")
-      .withIndex("by_slug", (q) => q.eq("slug", args.orgSlug))
-      .unique();
-    if (!org) throw new ConvexError("Event not found");
-    const event = await ctx.db
-      .query("events")
-      .withIndex("by_org_and_slug", (q) => q.eq("orgId", org._id).eq("slug", args.eventSlug))
-      .unique();
-    if (!event) throw new ConvexError("Event not found");
+    const { event } = await requirePublicEventBySlugs(ctx, args.orgSlug, args.eventSlug);
     if (!isAcceptingRegistrations(event.status)) {
       throw new ConvexError("Registration is closed for this event");
     }

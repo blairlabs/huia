@@ -43,6 +43,7 @@ function EventsList() {
               name={event.name}
               meta={`/${org.slug}/${event.slug}`}
               status={event.status}
+              registrationOpen={event.registrationOpen}
               orgSlug={org.slug}
               eventId={event._id}
             />

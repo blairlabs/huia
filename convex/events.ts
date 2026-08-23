@@ -91,6 +91,7 @@ export const workingSetForOrg = query({
         _id: event._id,
         name: event.name,
         status: event.status,
+        registrationOpen: event.registrationOpen,
         startDate: event.startDate,
         endDate: event.endDate,
       }),

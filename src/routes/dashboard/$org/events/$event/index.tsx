@@ -35,8 +35,11 @@ function EventOverview() {
       <Row className="items-start justify-between">
         <Stack gap={1}>
           <Text variant="title">{event.name}</Text>
-          <Badge variant={eventStatusBadgeVariant(event.status)} className="w-fit">
-            {eventStatusLabel(event.status)}
+          <Badge
+            variant={eventStatusBadgeVariant(event.status, event.registrationOpen)}
+            className="w-fit"
+          >
+            {eventStatusLabel(event.status, event.registrationOpen)}
           </Badge>
         </Stack>
         <EventOverviewActions

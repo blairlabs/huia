@@ -18,7 +18,8 @@ export function isWaitlistStatus(status: EventStatus): boolean {
   return status === "waitlist";
 }
 
-export function eventStatusLabel(status: EventStatus): string {
+export function eventStatusLabel(status: EventStatus, registrationOpen?: boolean): string {
+  if (status === "published" && registrationOpen === false) return "Closed";
   switch (status) {
     case "draft":
       return "Draft";
@@ -46,7 +47,11 @@ export function nextEventStatuses(status: EventStatus): EventStatus[] {
   }
 }
 
-export function eventStatusBadgeVariant(status: EventStatus): "default" | "secondary" | "outline" {
+export function eventStatusBadgeVariant(
+  status: EventStatus,
+  registrationOpen?: boolean,
+): "default" | "secondary" | "outline" {
+  if (status === "published" && registrationOpen === false) return "outline";
   switch (status) {
     case "accepting":
     case "published":

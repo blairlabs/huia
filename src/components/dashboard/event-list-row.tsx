@@ -11,12 +11,14 @@ export function EventListRow({
   name,
   meta,
   status,
+  registrationOpen,
   orgSlug,
   eventId,
 }: {
   name: string;
   meta: string;
   status: EventStatus;
+  registrationOpen?: boolean;
   orgSlug: string;
   eventId: Id<"events">;
 }) {
@@ -33,7 +35,9 @@ export function EventListRow({
           <span className="font-medium">{name}</span>
           <Text variant="muted">{meta}</Text>
         </Stack>
-        <Badge variant={eventStatusBadgeVariant(status)}>{eventStatusLabel(status)}</Badge>
+        <Badge variant={eventStatusBadgeVariant(status, registrationOpen)}>
+          {eventStatusLabel(status, registrationOpen)}
+        </Badge>
       </CardContent>
     </Link>
   );

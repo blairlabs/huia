@@ -16,10 +16,12 @@ export function EventPublishingCard({
   eventId,
   isOwner,
   status,
+  registrationOpen,
 }: {
   eventId: Id<"events">;
   isOwner: boolean;
   status: EventStatus;
+  registrationOpen?: boolean;
 }) {
   const setStatus = useMutation(api.events.setStatus);
   const [nextStatus, setNextStatus] = useState<EventStatus>(status);
@@ -48,7 +50,7 @@ export function EventPublishingCard({
         <Stack gap={4}>
           <Stack gap={1}>
             <Label>Current status</Label>
-            <Text>{eventStatusLabel(status)}</Text>
+            <Text>{eventStatusLabel(status, registrationOpen)}</Text>
             <Text variant="muted">
               Draft events are private. Waitlist, accepting, and closed events are public.
             </Text>
@@ -64,7 +66,9 @@ export function EventPublishingCard({
                 onChange={(e) => setNextStatus(e.target.value as EventStatus)}
                 className="w-full max-w-xs"
               >
-                <NativeSelectOption value={status}>{eventStatusLabel(status)}</NativeSelectOption>
+                <NativeSelectOption value={status}>
+                  {eventStatusLabel(status, registrationOpen)}
+                </NativeSelectOption>
                 {transitions.map((transition) => (
                   <NativeSelectOption key={transition} value={transition}>
                     {eventStatusLabel(transition)}

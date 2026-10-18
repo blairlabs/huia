@@ -278,16 +278,21 @@ export const queueNotificationBatch = internalMutation({
   args: { eventId: v.id("events") },
   handler: async (ctx, { eventId }) => {
     const now = Date.now();
-    const entries = (
-      await ctx.db
-        .query("waitlistEntries")
-        .withIndex("by_event_and_notification_queued_at", (q) =>
-          q.eq("eventId", eventId).eq("notificationQueuedAt", undefined),
-        )
-        .take(NOTIFICATION_BATCH_LIMIT)
-    ).filter((entry) => entry.notifiedAt === undefined);
+    const entries = await ctx.db
+      .query("waitlistEntries")
+      .withIndex("by_event_and_notification_queued_at", (q) =>
+        q.eq("eventId", eventId).eq("notificationQueuedAt", undefined),
+      )
+      .take(NOTIFICATION_BATCH_LIMIT);
 
     for (const entry of entries) {
+      // Every scanned row gets a queued marker so it leaves the
+      // `notificationQueuedAt === undefined` range and the next batch makes
+      // progress. Already-notified rows are only marked, never re-sent.
+      if (entry.notifiedAt !== undefined) {
+        await ctx.db.patch(entry._id, { notificationQueuedAt: entry.notifiedAt });
+        continue;
+      }
       await ctx.db.patch(entry._id, {
         notificationQueuedAt: now,
         notificationError: undefined,
@@ -296,6 +301,7 @@ export const queueNotificationBatch = internalMutation({
       await ctx.scheduler.runAfter(0, internal.emails.sendWaitlistOpen, { entryId: entry._id });
     }
 
+    // Continue on the scanned count: a full page means more rows may remain.
     if (entries.length === NOTIFICATION_BATCH_LIMIT) {
       await ctx.scheduler.runAfter(0, internal.waitlist.queueNotificationBatch, { eventId });
     }

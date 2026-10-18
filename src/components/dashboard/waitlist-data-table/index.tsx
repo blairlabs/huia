@@ -34,7 +34,8 @@ import { toastError } from "@/lib/toast";
 import { DeleteWaitlistEntryDialog } from "./delete-waitlist-entry-dialog";
 import { EditWaitlistEntryDialog } from "./edit-waitlist-entry-dialog";
 import { ImportWaitlistDialog } from "./import-waitlist-dialog";
-import { buildWaitlistCsv, downloadCsv, waitlistCsvFilename } from "./waitlist-csv";
+import { downloadCsv } from "@/lib/csv";
+import { buildWaitlistCsv, waitlistCsvFilename } from "./waitlist-csv";
 
 const BULK_ACTION_BATCH_SIZE = 100;
 

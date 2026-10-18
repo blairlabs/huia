@@ -1,7 +1,6 @@
 import { useRef, useState } from "react";
 import { useMutation } from "convex/react";
 import { toast } from "sonner";
-import Papa from "papaparse";
 import { HugeiconsIcon } from "@hugeicons/react";
 import { FileImportIcon } from "@hugeicons/core-free-icons";
 import { api } from "@/convex/_generated/api";
@@ -19,6 +18,7 @@ import { Input } from "@/components/ui/input";
 import { Stack } from "@/components/layout";
 import { Text } from "@/components/text";
 import { chunk } from "@/lib/chunk";
+import { normalizeCsvHeader, parseCsvFile } from "@/lib/csv";
 import { toastError } from "@/lib/toast";
 
 const IMPORT_BATCH_SIZE = 100;
@@ -32,47 +32,28 @@ type CsvData = {
 
 type FailedRow = { rowNumber: number; email: string; reason: string };
 
-function normalizeHeader(value: string) {
-  return value.toLowerCase().replace(/[^a-z0-9]+/g, "");
-}
-
-function parseCsvFile(file: File): Promise<CsvData> {
-  return new Promise((resolve, reject) => {
-    Papa.parse<string[]>(file, {
-      skipEmptyLines: "greedy",
-      complete: (result) => {
-        const [parseError] = result.errors;
-        if (parseError) {
-          const row = typeof parseError.row === "number" ? ` on row ${parseError.row + 1}` : "";
-          reject(new Error(`CSV parse error${row}: ${parseError.message}`));
-          return;
-        }
-        const [rawHeaders, ...rawRows] = result.data;
-        const headers = (rawHeaders ?? []).map((header) => normalizeHeader(String(header ?? "")));
-        const nameIndex = headers.findIndex((header) =>
-          ["name", "fullname", "waitlistname"].includes(header),
-        );
-        const emailIndex = headers.findIndex((header) =>
-          ["email", "emailaddress", "waitlistemail"].includes(header),
-        );
-        if (nameIndex === -1 || emailIndex === -1) {
-          reject(new Error("CSV must include Name and Email columns"));
-          return;
-        }
-        resolve({
-          filename: file.name,
-          rows: rawRows
-            .map((row, index) => ({
-              rowNumber: index + 2,
-              name: String(row[nameIndex] ?? ""),
-              email: String(row[emailIndex] ?? ""),
-            }))
-            .filter((row) => row.name.trim() || row.email.trim()),
-        });
-      },
-      error: reject,
-    });
-  });
+async function parseWaitlistCsv(file: File): Promise<CsvData> {
+  const parsed = await parseCsvFile(file);
+  const headers = parsed.headers.map(normalizeCsvHeader);
+  const nameIndex = headers.findIndex((header) =>
+    ["name", "fullname", "waitlistname"].includes(header),
+  );
+  const emailIndex = headers.findIndex((header) =>
+    ["email", "emailaddress", "waitlistemail"].includes(header),
+  );
+  if (nameIndex === -1 || emailIndex === -1) {
+    throw new Error("CSV must include Name and Email columns");
+  }
+  return {
+    filename: parsed.filename,
+    rows: parsed.rows
+      .map((row, index) => ({
+        rowNumber: index + 2,
+        name: String(row[nameIndex] ?? ""),
+        email: String(row[emailIndex] ?? ""),
+      }))
+      .filter((row) => row.name.trim() || row.email.trim()),
+  };
 }
 
 export function ImportWaitlistDialog({ eventId }: { eventId: Id<"events"> }) {
@@ -102,7 +83,7 @@ export function ImportWaitlistDialog({ eventId }: { eventId: Id<"events"> }) {
     const parseRequest = parseRequestRef.current + 1;
     parseRequestRef.current = parseRequest;
     try {
-      const parsed = await parseCsvFile(file);
+      const parsed = await parseWaitlistCsv(file);
       if (parseRequestRef.current !== parseRequest) return;
       setCsv(parsed);
       setFailedRows([]);

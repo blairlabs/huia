@@ -1,5 +1,4 @@
-import Papa from "papaparse";
-import { downloadBlob } from "@/lib/download";
+import { buildCsv, csvFilename } from "@/lib/csv";
 
 type CsvField = {
   _id: string;
@@ -36,19 +35,9 @@ export function buildParticipantsCsv(
     ...fields.map((field) => csvValue(reg.fieldValues[field._id]?.value)),
   ]);
   const data = options.includeHeader === false ? rows : [headers, ...rows];
-  if (data.length === 0) return "";
-  return Papa.unparse(data, { escapeFormulae: true });
+  return buildCsv(data);
 }
 
-export function downloadCsv(csv: string, filename: string) {
-  downloadBlob(new Blob([csv], { type: "text/csv;charset=utf-8" }), filename);
-}
-
-export function csvFilename(slug: string) {
-  return `${
-    slug
-      .replace(/[^a-z0-9-]+/gi, "-")
-      .replace(/^-+|-+$/g, "")
-      .toLowerCase() || "event"
-  }-participants.csv`;
+export function participantsCsvFilename(slug: string) {
+  return csvFilename(slug, "participants");
 }

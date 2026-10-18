@@ -3,7 +3,6 @@ import { useQuery } from "convex/react";
 import { HugeiconsIcon } from "@hugeicons/react";
 import { Calendar03Icon, Location01Icon } from "@hugeicons/core-free-icons";
 import type { FunctionReturnType } from "convex/server";
-import type { JSONContent } from "@tiptap/react";
 import { api } from "@/convex/_generated/api";
 import { Container, Row, Stack } from "@/components/layout";
 import { RichText } from "@/components/rich-text";
@@ -147,7 +146,7 @@ function PublicOrgPage() {
             <Stack gap={3}>
               <Text variant="title">{data.org.name}</Text>
               {hasRichTextContent(data.org.publicDescription) ? (
-                <RichText content={data.org.publicDescription as JSONContent} />
+                <RichText content={data.org.publicDescription} />
               ) : null}
             </Stack>
             <Row className="justify-between">

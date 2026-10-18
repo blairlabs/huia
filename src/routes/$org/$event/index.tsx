@@ -12,7 +12,6 @@ import { cn } from "@/lib/utils";
 import { usePublicEvent } from "@/lib/use-public-event";
 import { formatEventDates, formatPrice } from "@/lib/format";
 import { hasRichTextContent } from "@/lib/rich-text-content";
-import type { JSONContent } from "@tiptap/react";
 
 export const Route = createFileRoute("/$org/$event/")({ component: PublicEvent });
 
@@ -92,9 +91,7 @@ function PublicEvent() {
             </Row>
           ) : null}
 
-          {hasRichTextContent(ev.description) ? (
-            <RichText content={ev.description as JSONContent} />
-          ) : null}
+          {hasRichTextContent(ev.description) ? <RichText content={ev.description} /> : null}
         </Stack>
       </Container>
     </div>

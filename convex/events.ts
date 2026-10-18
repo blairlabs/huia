@@ -12,6 +12,7 @@ import { selectOverviewWorkingSet } from "./lib/orgOverview";
 import { uniqueSlug } from "./lib/slug";
 import { pendingUploadExpiresAt } from "./uploads";
 import { toPublicOrg } from "./organizations";
+import { richTextContent } from "./schema";
 
 const EVENT_IMAGE_MAX_BYTES = 4 * 1024 * 1024;
 
@@ -160,7 +161,7 @@ export const update = mutation({
     eventId: v.id("events"),
     name: v.optional(v.string()),
     slug: v.optional(v.string()),
-    description: v.optional(v.any()),
+    description: v.optional(richTextContent),
     location: v.optional(v.string()),
     startDate: v.optional(v.number()),
     endDate: v.optional(v.number()),

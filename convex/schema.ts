@@ -1,5 +1,5 @@
 import { defineSchema, defineTable } from "convex/server";
-import { v, type Validator } from "convex/values";
+import { v, type Infer, type Validator } from "convex/values";
 
 type JsonValue = string | number | boolean | null | JsonValue[] | { [key: string]: JsonValue };
 type RichTextAttrs = Record<string, JsonValue>;
@@ -48,12 +48,13 @@ const richTextLeaf = v.object({
   text: v.optional(v.string()),
 }) as RequiredValidator<RichTextNode>;
 
-// Matches Tiptap's JSONContent shape used by src/lib/rich-text-content.ts:
+// Matches the Tiptap JSONContent produced by src/components/rich-text-editor.tsx:
 // a root doc node containing nested nodes, optional text, marks, and JSON attrs.
 export const richTextContent = v.object({
   type: v.literal("doc"),
   content: v.optional(v.array(richTextNode(12))),
 });
+export type RichTextContent = Infer<typeof richTextContent>;
 
 export const membershipRole = v.union(v.literal("owner"), v.literal("member"));
 export const membershipStatus = v.union(
@@ -147,7 +148,7 @@ export default defineSchema({
     name: v.string(),
     status: eventStatus,
     registrationOpen: v.boolean(),
-    description: v.optional(v.any()),
+    description: v.optional(richTextContent),
     location: v.optional(v.string()),
     startDate: v.optional(v.number()),
     startDateSort: v.number(),

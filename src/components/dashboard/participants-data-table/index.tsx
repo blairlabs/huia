@@ -6,8 +6,8 @@ import {
   type ColumnFiltersState,
   type RowSelectionState,
   type SortingState,
-  type VisibilityState,
-  useReactTable,
+  type ColumnVisibilityState,
+  useTable,
 } from "@tanstack/react-table";
 import { HugeiconsIcon } from "@hugeicons/react";
 import { Delete02Icon, FileExportIcon, PrinterIcon } from "@hugeicons/core-free-icons";
@@ -16,7 +16,7 @@ import type { Id } from "@/convex/_generated/dataModel";
 import { Badge } from "@/components/ui/badge";
 import { Button, buttonVariants } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
-import { DataTable } from "@/components/ui/data-table";
+import { DataTable, type DataTableFeatures } from "@/components/ui/data-table";
 import { Empty, EmptyDescription, EmptyHeader, EmptyTitle } from "@/components/ui/empty";
 import { Row, Stack } from "@/components/layout";
 import { Text } from "@/components/text";
@@ -32,7 +32,7 @@ import {
   emailColumn,
   nameColumn,
   participantGlobalFilterFnFor,
-  participantTableRowModels,
+  participantTableOptions,
 } from "@/components/dashboard/data-table/participant-columns";
 import { selectionColumn } from "@/components/dashboard/data-table/selection-column";
 import { SortableHeader } from "@/components/dashboard/data-table/sortable-header";
@@ -81,7 +81,9 @@ function ActionsCell({ reg, fields }: { reg: Registration; fields: ParticipantFi
   );
 }
 
-function buildFieldColumns(fields: ParticipantField[]): ColumnDef<Registration, unknown>[] {
+function buildFieldColumns(
+  fields: ParticipantField[],
+): ColumnDef<DataTableFeatures, Registration, unknown>[] {
   return fields.map((field) => ({
     id: `field_${field._id}`,
     meta: { label: field.label },
@@ -92,7 +94,7 @@ function buildFieldColumns(fields: ParticipantField[]): ColumnDef<Registration, 
   }));
 }
 
-const checkInColumn: ColumnDef<Registration, unknown> = {
+const checkInColumn: ColumnDef<DataTableFeatures, Registration, unknown> = {
   id: "checkIn",
   meta: { label: "Check-in" },
   accessorFn: (row: Registration) => Boolean(row.ticket?.checkedInAt),
@@ -108,7 +110,9 @@ const checkInColumn: ColumnDef<Registration, unknown> = {
   },
 };
 
-function buildActionsColumn(fields: ParticipantField[]): ColumnDef<Registration, unknown> {
+function buildActionsColumn(
+  fields: ParticipantField[],
+): ColumnDef<DataTableFeatures, Registration, unknown> {
   return {
     id: "actions",
     meta: { className: "w-12" },
@@ -143,7 +147,7 @@ export function ParticipantsDataTable({
   const [sorting, setSorting] = useState<SortingState>([]);
   const [globalFilter, setGlobalFilter] = useState("");
   const [columnFilters, setColumnFilters] = useState<ColumnFiltersState>([]);
-  const [columnVisibility, setColumnVisibility] = useState<VisibilityState>({});
+  const [columnVisibility, setColumnVisibility] = useState<ColumnVisibilityState>({});
   const [rowSelection, setRowSelection] = useState<RowSelectionState>({});
   const [bulkDeleteOpen, setBulkDeleteOpen] = useState(false);
   const [exportingAll, setExportingAll] = useState(false);
@@ -163,7 +167,7 @@ export function ParticipantsDataTable({
     [fields],
   );
 
-  const table = useReactTable({
+  const table = useTable({
     data: registrations,
     columns,
     state: {
@@ -178,7 +182,7 @@ export function ParticipantsDataTable({
     onColumnVisibilityChange: setColumnVisibility,
     onColumnFiltersChange: setColumnFilters,
     onRowSelectionChange: setRowSelection,
-    ...participantTableRowModels,
+    ...participantTableOptions,
     globalFilterFn: participantGlobalFilterFnFor<Registration>(),
     getRowId: (row) => row._id,
   });

@@ -3,17 +3,14 @@ import {
   type ColumnDef,
   type ColumnFiltersState,
   type SortingState,
-  type VisibilityState,
-  getCoreRowModel,
-  getFilteredRowModel,
-  getSortedRowModel,
-  useReactTable,
+  type ColumnVisibilityState,
+  useTable,
 } from "@tanstack/react-table";
 import { Delete02Icon, Edit02Icon } from "@hugeicons/core-free-icons";
 import type { Id } from "@/convex/_generated/dataModel";
 import { Badge } from "@/components/ui/badge";
 import { Input } from "@/components/ui/input";
-import { DataTable } from "@/components/ui/data-table";
+import { DataTable, type DataTableFeatures, dataTableFeatures } from "@/components/ui/data-table";
 import { Row, Stack } from "@/components/layout";
 import { EntityAvatar } from "@/components/entity-avatar";
 import { RowActionsMenu } from "@/components/dashboard/row-actions-menu";
@@ -79,7 +76,7 @@ function ActionsCell({ member, currentUserId }: { member: Member; currentUserId:
   );
 }
 
-const memberColumn: ColumnDef<Member, unknown> = {
+const memberColumn: ColumnDef<DataTableFeatures, Member, unknown> = {
   id: "member",
   meta: { label: "Member" },
   accessorFn: (row) => getMemberDisplayName(row),
@@ -87,7 +84,7 @@ const memberColumn: ColumnDef<Member, unknown> = {
   cell: ({ row }) => <MemberCell member={row.original} />,
 };
 
-const roleColumn: ColumnDef<Member, unknown> = {
+const roleColumn: ColumnDef<DataTableFeatures, Member, unknown> = {
   accessorKey: "role",
   meta: { label: "Role" },
   header: ({ column }) => <SortableHeader label="Role" column={column} />,
@@ -98,7 +95,7 @@ const roleColumn: ColumnDef<Member, unknown> = {
   },
 };
 
-const statusColumn: ColumnDef<Member, unknown> = {
+const statusColumn: ColumnDef<DataTableFeatures, Member, unknown> = {
   accessorKey: "status",
   meta: { label: "Status" },
   header: ({ column }) => <SortableHeader label="Status" column={column} />,
@@ -113,7 +110,9 @@ const statusColumn: ColumnDef<Member, unknown> = {
   },
 };
 
-function buildActionsColumn(currentUserId: Id<"users">): ColumnDef<Member, unknown> {
+function buildActionsColumn(
+  currentUserId: Id<"users">,
+): ColumnDef<DataTableFeatures, Member, unknown> {
   return {
     id: "actions",
     meta: { className: "w-12", label: "Actions" },
@@ -160,7 +159,7 @@ export function MembersDataTable({
   const [sorting, setSorting] = useState<SortingState>([]);
   const [globalFilter, setGlobalFilter] = useState("");
   const [columnFilters, setColumnFilters] = useState<ColumnFiltersState>([]);
-  const [columnVisibility, setColumnVisibility] = useState<VisibilityState>({});
+  const [columnVisibility, setColumnVisibility] = useState<ColumnVisibilityState>({});
 
   const columns = useMemo(
     () =>
@@ -170,7 +169,8 @@ export function MembersDataTable({
     [currentUserId, isOwner],
   );
 
-  const table = useReactTable({
+  const table = useTable({
+    features: dataTableFeatures,
     data: members,
     columns,
     state: {
@@ -183,9 +183,6 @@ export function MembersDataTable({
     onGlobalFilterChange: setGlobalFilter,
     onColumnVisibilityChange: setColumnVisibility,
     onColumnFiltersChange: setColumnFilters,
-    getCoreRowModel: getCoreRowModel(),
-    getSortedRowModel: getSortedRowModel(),
-    getFilteredRowModel: getFilteredRowModel(),
     globalFilterFn: (row, _columnId, filterValue: string) => {
       const search = filterValue.toLowerCase();
       const name = getMemberDisplayName(row.original).toLowerCase();

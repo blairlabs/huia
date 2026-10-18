@@ -1,4 +1,5 @@
-import { type Table } from "@tanstack/react-table";
+import type { RowData, Table } from "@tanstack/react-table";
+import type { DataTableFeatures } from "@/components/ui/data-table";
 import { HugeiconsIcon } from "@hugeicons/react";
 import { ViewIcon } from "@hugeicons/core-free-icons";
 import { Button } from "@/components/ui/button";
@@ -11,7 +12,11 @@ import {
   DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu";
 
-export function ColumnVisibilityToggle<TData>({ table }: { table: Table<TData> }) {
+export function ColumnVisibilityToggle<TData extends RowData>({
+  table,
+}: {
+  table: Table<DataTableFeatures, TData>;
+}) {
   const toggleableColumns = table.getAllColumns().filter((col) => col.getCanHide());
   const hasToggleableColumns = toggleableColumns.length > 0;
   if (!hasToggleableColumns) return null;

@@ -1,5 +1,4 @@
-import { v } from "convex/values";
-import { ConvexError } from "convex/values";
+import { ConvexError, v } from "convex/values";
 import { mutation, query } from "./_generated/server";
 import type { Doc, Id } from "./_generated/dataModel";
 import type { QueryCtx } from "./_generated/server";
@@ -7,6 +6,7 @@ import { fieldType } from "./schema";
 import { getEventWithMembership, requireEventEditable } from "@/convex/lib/events";
 import { LIST_LIMIT } from "@/convex/lib/limits";
 import { slugify } from "@/convex/lib/slug";
+import { isReservedVariableKey } from "@/convex/lib/templateVariables";
 
 async function requireEventFields(
   ctx: QueryCtx,
@@ -34,13 +34,15 @@ function uniqueFieldKey(label: string, existing: Doc<"participantFields">[], fal
   const slug = slugify(label);
   const used = new Set(existing.map((field) => field.key));
   if (slug) {
-    if (!used.has(slug)) return slug;
-    throw new ConvexError(`A field with the variable {{ ${slug} }} already exists`);
+    if (!used.has(slug) && !isReservedVariableKey(slug)) return slug;
+    if (!isReservedVariableKey(slug)) {
+      throw new ConvexError(`A field with the variable {{ ${slug} }} already exists`);
+    }
   }
   let suffix = 0;
   while (true) {
     const key = suffix === 0 ? fallback : nextFallbackKey(fallback, suffix);
-    if (!used.has(key)) return key;
+    if (!used.has(key) && !isReservedVariableKey(key)) return key;
     suffix += 1;
   }
 }

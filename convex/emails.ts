@@ -5,25 +5,19 @@ import { internal } from "./_generated/api";
 import { internalAction } from "./_generated/server";
 import { renderConfirmationEmail } from "./emails/confirmation";
 import { renderWaitlistOpenEmail } from "./emails/waitlistOpen";
-import {
-  EMAIL_MAX_ATTEMPTS,
-  getEmailFromAddress,
-  getResendClient,
-  sendEmailWithRetry,
-  sendResendEmail,
-} from "./lib/resendSend";
+import { getEmailFromAddress, isResendConfigured, resend } from "./lib/resend";
 
 function formatRecipient(name: string, email: string): string {
   const safeName = name.replace(/[\r\n"<>]/g, "").trim();
   return safeName ? `${safeName} <${email}>` : email;
 }
 
+// Renders the confirmation email (React Email needs Node) and hands it to the
+// Resend component, which owns queueing, retries and delivery tracking.
 export const sendConfirmation = internalAction({
-  args: {
-    accessToken: v.string(),
-    attempt: v.optional(v.number()),
-  },
-  handler: async (ctx, { accessToken, attempt = 0 }) => {
+  args: { accessToken: v.string() },
+  handler: async (ctx, { accessToken }) => {
+    if (!isResendConfigured()) return;
     const data = await ctx.runQuery(internal.emailData.confirmationData, {
       accessToken,
     });
@@ -39,45 +33,30 @@ export const sendConfirmation = internalAction({
       ticketUrl,
     });
 
-    await sendEmailWithRetry({
-      ctx,
-      attempt,
-      label: "Confirmation email",
-      logContext: { accessToken },
-      onRetry: (nextAttempt, delayMs) =>
-        ctx.scheduler.runAfter(delayMs, internal.emails.sendConfirmation, {
-          accessToken,
-          attempt: nextAttempt,
-        }),
-      send: async () => {
-        const resend = getResendClient();
-        if (!resend) return;
-        await sendResendEmail(resend, {
-          from: getEmailFromAddress(),
-          to: data.attendeeEmail,
-          replyTo: data.contactEmail ?? undefined,
-          subject: `You're registered for ${data.eventName}`,
-          html,
-        });
-      },
+    await resend.sendEmail(ctx, {
+      from: getEmailFromAddress(),
+      to: data.attendeeEmail,
+      replyTo: data.contactEmail ? [data.contactEmail] : undefined,
+      subject: `You're registered for ${data.eventName}`,
+      html,
+      idempotencyKey: `confirmation:${accessToken}`,
     });
   },
 });
 
+// Renders the "registration is open" email and queues it through
+// waitlist.queueWaitlistOpenEmail, which re-checks the entry and enqueues it
+// in the Resend component in one transaction.
 export const sendWaitlistOpen = internalAction({
-  args: {
-    entryId: v.id("waitlistEntries"),
-    attempt: v.optional(v.number()),
-  },
-  handler: async (ctx, { entryId, attempt = 0 }) => {
+  args: { entryId: v.id("waitlistEntries") },
+  handler: async (ctx, { entryId }) => {
     const data = await ctx.runQuery(internal.emailData.waitlistOpenData, { entryId });
     if (!data) {
       await ctx.runMutation(internal.waitlist.releaseQueuedNotification, { entryId });
       return;
     }
 
-    const resend = getResendClient();
-    if (!resend) {
+    if (!isResendConfigured()) {
       await ctx.runMutation(internal.waitlist.markNotificationFailed, {
         entryId,
         error: "Email delivery is not configured",
@@ -85,47 +64,29 @@ export const sendWaitlistOpen = internalAction({
       return;
     }
 
-    const appUrl = process.env.APP_URL ?? "";
-    const registrationUrl = `${appUrl}/${data.orgSlug}/${data.eventSlug}/register`;
-    const html = await renderWaitlistOpenEmail({
-      recipientName: data.recipientName,
-      eventName: data.eventName,
-      orgName: data.orgName,
-      registrationUrl,
-    });
-
-    let sent = false;
-    await sendEmailWithRetry({
-      ctx,
-      attempt,
-      label: "Waitlist open email",
-      logContext: { entryId },
-      onRetry: (nextAttempt, delayMs) =>
-        ctx.scheduler.runAfter(delayMs, internal.emails.sendWaitlistOpen, {
-          entryId,
-          attempt: nextAttempt,
-        }),
-      send: async () => {
-        await sendResendEmail(resend, {
-          from: getEmailFromAddress(),
-          to: formatRecipient(data.recipientName, data.recipientEmail),
-          replyTo: data.contactEmail ?? undefined,
-          subject: `Registration is open for ${data.eventName}`,
-          html,
-        });
-        sent = true;
-      },
-    });
-
-    if (sent) {
-      await ctx.runMutation(internal.waitlist.markNotified, {
+    try {
+      const appUrl = process.env.APP_URL ?? "";
+      const registrationUrl = `${appUrl}/${data.orgSlug}/${data.eventSlug}/register`;
+      const html = await renderWaitlistOpenEmail({
+        recipientName: data.recipientName,
+        eventName: data.eventName,
+        orgName: data.orgName,
+        registrationUrl,
+      });
+      await ctx.runMutation(internal.waitlist.queueWaitlistOpenEmail, {
         entryId,
         email: data.recipientEmail,
+        notificationQueuedAt: data.notificationQueuedAt,
+        to: formatRecipient(data.recipientName, data.recipientEmail),
+        replyTo: data.contactEmail,
+        subject: `Registration is open for ${data.eventName}`,
+        html,
       });
-    } else if (attempt + 1 >= EMAIL_MAX_ATTEMPTS) {
+    } catch (err) {
+      console.error("Waitlist open email could not be queued", { entryId, err });
       await ctx.runMutation(internal.waitlist.markNotificationFailed, {
         entryId,
-        error: "Email failed after retries",
+        error: err instanceof Error ? err.message : "Email could not be queued",
       });
     }
   },

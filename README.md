@@ -54,9 +54,21 @@ STRIPE_SECRET_KEY=
 STRIPE_WEBHOOK_SECRET=           # Connect webhook endpoint signing secret (checkout.session.*, see below)
 STRIPE_ACCOUNT_WEBHOOK_SECRET=   # v2 account event destination signing secret (capability status, see below)
 RESEND_API_KEY=
+RESEND_WEBHOOK_SECRET=           # Resend webhook signing secret (delivery events, see below)
 EMAIL_FROM=
 APP_URL=
 ```
+
+#### Resend webhook
+
+All email goes through the [`@convex-dev/resend`](https://www.npmjs.com/package/@convex-dev/resend) component. Register a webhook in the [Resend dashboard](https://resend.com/webhooks) so campaign deliveries record sent, delivered, bounced, complained, and failed status.
+
+**Delivery events** — `https://<deployment>.convex.site/webhooks/resend`
+
+- Enable all `email.*` events
+- Set the signing secret as `RESEND_WEBHOOK_SECRET`
+
+Campaign emails carry `List-Unsubscribe` / `List-Unsubscribe-Post` headers pointing at `https://<deployment>.convex.site/unsubscribe/one-click`, which mail clients POST to for one-click unsubscribe. Nothing to configure.
 
 #### Stripe webhooks
 

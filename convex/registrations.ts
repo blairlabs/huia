@@ -6,6 +6,7 @@ import type { Doc, Id } from "./_generated/dataModel";
 import type { MutationCtx, QueryCtx } from "./_generated/server";
 import { requireMembership } from "./lib/auth";
 import {
+  eventCountsAfterDeletes,
   getEventWithMembership,
   requireEventWithMembership,
   requirePublicEventBySlugs,
@@ -20,6 +21,7 @@ import {
   insertRegistrationWithTicket,
   validateAndBuildFieldValues,
   validateAttendee,
+  withoutUnsubscribeToken,
   type FieldValues,
 } from "@/convex/lib/registrations";
 import {
@@ -73,7 +75,7 @@ export const listForEvent = query({
           .query("tickets")
           .withIndex("by_registration", (q) => q.eq("registrationId", reg._id))
           .unique();
-        return { ...reg, ticket };
+        return { ...withoutUnsubscribeToken(reg), ticket };
       }),
     );
   },
@@ -257,12 +259,16 @@ export const remove = mutation({
   args: { registrationId: v.id("registrations") },
   handler: async (ctx, { registrationId }) => {
     const { reg, event } = await requireOrganiserForRegistration(ctx, registrationId);
+    const wasUnsubscribed = reg.unsubscribedAt !== undefined;
     const wasCheckedIn = await deleteRegistration(ctx, reg);
-    await ctx.db.patch(event._id, {
-      registeredCount: Math.max(0, event.registeredCount - 1),
-      checkedInCount: wasCheckedIn ? Math.max(0, event.checkedInCount - 1) : event.checkedInCount,
-      updatedAt: Date.now(),
-    });
+    await ctx.db.patch(
+      event._id,
+      eventCountsAfterDeletes(event, {
+        registrations: 1,
+        checkedIn: wasCheckedIn ? 1 : 0,
+        unsubscribed: wasUnsubscribed ? 1 : 0,
+      }),
+    );
   },
 });
 
@@ -279,6 +285,7 @@ export const removeMany = mutation({
     let event: Doc<"events"> | null = null;
     let deletedCount = 0;
     let checkedInDeleted = 0;
+    let unsubscribedDeleted = 0;
 
     for (const registrationId of registrationIds) {
       const reg = await ctx.db.get(registrationId);
@@ -293,17 +300,22 @@ export const removeMany = mutation({
         throw new ConvexError("Registrations must belong to the same event");
       }
 
+      const wasUnsubscribed = reg.unsubscribedAt !== undefined;
       const wasCheckedIn = await deleteRegistration(ctx, reg);
       deletedCount += 1;
       if (wasCheckedIn) checkedInDeleted += 1;
+      if (wasUnsubscribed) unsubscribedDeleted += 1;
     }
 
     if (event && deletedCount > 0) {
-      await ctx.db.patch(event._id, {
-        registeredCount: Math.max(0, event.registeredCount - deletedCount),
-        checkedInCount: Math.max(0, event.checkedInCount - checkedInDeleted),
-        updatedAt: Date.now(),
-      });
+      await ctx.db.patch(
+        event._id,
+        eventCountsAfterDeletes(event, {
+          registrations: deletedCount,
+          checkedIn: checkedInDeleted,
+          unsubscribed: unsubscribedDeleted,
+        }),
+      );
     }
   },
 });

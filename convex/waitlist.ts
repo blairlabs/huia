@@ -8,6 +8,7 @@ import { requireEventWithMembership, requirePublicEventBySlugs } from "./lib/eve
 import { isAcceptingRegistrations, isWaitlistStatus } from "./lib/eventStatus";
 import { LIST_LIMIT } from "./lib/limits";
 import { validateAttendee } from "./lib/registrations";
+import { getEmailFromAddress, resend } from "./lib/resend";
 
 const EXPORT_PAGE_LIMIT = 500;
 const EXPORT_SELECTED_LIMIT = 500;
@@ -308,15 +309,42 @@ export const queueNotificationBatch = internalMutation({
   },
 });
 
-export const markNotified = internalMutation({
-  args: { entryId: v.id("waitlistEntries"), email: v.optional(v.string()) },
-  handler: async (ctx, { entryId, email }) => {
-    const entry = await ctx.db.get(entryId);
-    if (!entry) return;
-    if (email !== undefined && entry.email !== email) return;
+// Queues one "registration is open" email in the Resend component and marks
+// the entry notified, in one transaction. Skips if the entry changed since the
+// action read it (email edited, re-queued, or already notified). The
+// idempotency key is per entry and queue run, so a retried action never sends
+// twice, while a re-queue after an email change sends again.
+export const queueWaitlistOpenEmail = internalMutation({
+  args: {
+    entryId: v.id("waitlistEntries"),
+    email: v.string(),
+    notificationQueuedAt: v.number(),
+    to: v.string(),
+    replyTo: v.union(v.string(), v.null()),
+    subject: v.string(),
+    html: v.string(),
+  },
+  handler: async (ctx, args) => {
+    const entry = await ctx.db.get(args.entryId);
+    if (
+      !entry ||
+      entry.notifiedAt !== undefined ||
+      entry.email !== args.email ||
+      entry.notificationQueuedAt !== args.notificationQueuedAt
+    ) {
+      return;
+    }
+    await resend.sendEmail(ctx, {
+      from: getEmailFromAddress(),
+      to: args.to,
+      replyTo: args.replyTo ? [args.replyTo] : undefined,
+      subject: args.subject,
+      html: args.html,
+      idempotencyKey: `waitlist-open:${entry._id}:${args.notificationQueuedAt}`,
+    });
     const now = Date.now();
-    await ctx.db.patch(entryId, {
-      notifiedAt: entry.notifiedAt ?? now,
+    await ctx.db.patch(entry._id, {
+      notifiedAt: now,
       notificationError: undefined,
       updatedAt: now,
     });

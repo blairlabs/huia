@@ -11,12 +11,16 @@
 import type * as analytics from "../analytics.js";
 import type * as checkouts from "../checkouts.js";
 import type * as checkoutsActions from "../checkoutsActions.js";
+import type * as communications from "../communications.js";
+import type * as communicationsDispatch from "../communicationsDispatch.js";
+import type * as communicationsSend from "../communicationsSend.js";
 import type * as connect from "../connect.js";
 import type * as connectActions from "../connectActions.js";
 import type * as crons from "../crons.js";
 import type * as discountCodes from "../discountCodes.js";
 import type * as emailData from "../emailData.js";
 import type * as emails from "../emails.js";
+import type * as emails_broadcast from "../emails/broadcast.js";
 import type * as emails_confirmation from "../emails/confirmation.js";
 import type * as emails_waitlistOpen from "../emails/waitlistOpen.js";
 import type * as events from "../events.js";
@@ -36,9 +40,10 @@ import type * as lib_orgOverview from "../lib/orgOverview.js";
 import type * as lib_participantAnswers from "../lib/participantAnswers.js";
 import type * as lib_participantFieldAnswerCounts from "../lib/participantFieldAnswerCounts.js";
 import type * as lib_registrations from "../lib/registrations.js";
-import type * as lib_resendSend from "../lib/resendSend.js";
+import type * as lib_resend from "../lib/resend.js";
 import type * as lib_slug from "../lib/slug.js";
 import type * as lib_stripe from "../lib/stripe.js";
+import type * as lib_templateVariables from "../lib/templateVariables.js";
 import type * as lib_tokens from "../lib/tokens.js";
 import type * as lib_totp from "../lib/totp.js";
 import type * as lib_totpConstants from "../lib/totpConstants.js";
@@ -50,6 +55,7 @@ import type * as printables from "../printables.js";
 import type * as registrations from "../registrations.js";
 import type * as stripe from "../stripe.js";
 import type * as tickets from "../tickets.js";
+import type * as unsubscribe from "../unsubscribe.js";
 import type * as uploads from "../uploads.js";
 import type * as users from "../users.js";
 import type * as waitlist from "../waitlist.js";
@@ -65,12 +71,16 @@ declare const fullApi: ApiFromModules<{
   analytics: typeof analytics;
   checkouts: typeof checkouts;
   checkoutsActions: typeof checkoutsActions;
+  communications: typeof communications;
+  communicationsDispatch: typeof communicationsDispatch;
+  communicationsSend: typeof communicationsSend;
   connect: typeof connect;
   connectActions: typeof connectActions;
   crons: typeof crons;
   discountCodes: typeof discountCodes;
   emailData: typeof emailData;
   emails: typeof emails;
+  "emails/broadcast": typeof emails_broadcast;
   "emails/confirmation": typeof emails_confirmation;
   "emails/waitlistOpen": typeof emails_waitlistOpen;
   events: typeof events;
@@ -90,9 +100,10 @@ declare const fullApi: ApiFromModules<{
   "lib/participantAnswers": typeof lib_participantAnswers;
   "lib/participantFieldAnswerCounts": typeof lib_participantFieldAnswerCounts;
   "lib/registrations": typeof lib_registrations;
-  "lib/resendSend": typeof lib_resendSend;
+  "lib/resend": typeof lib_resend;
   "lib/slug": typeof lib_slug;
   "lib/stripe": typeof lib_stripe;
+  "lib/templateVariables": typeof lib_templateVariables;
   "lib/tokens": typeof lib_tokens;
   "lib/totp": typeof lib_totp;
   "lib/totpConstants": typeof lib_totpConstants;
@@ -104,6 +115,7 @@ declare const fullApi: ApiFromModules<{
   registrations: typeof registrations;
   stripe: typeof stripe;
   tickets: typeof tickets;
+  unsubscribe: typeof unsubscribe;
   uploads: typeof uploads;
   users: typeof users;
   waitlist: typeof waitlist;
@@ -136,4 +148,6 @@ export declare const internal: FilterApi<
   FunctionReference<any, "internal">
 >;
 
-export declare const components: {};
+export declare const components: {
+  resend: import("@convex-dev/resend/_generated/component.js").ComponentApi<"resend">;
+};

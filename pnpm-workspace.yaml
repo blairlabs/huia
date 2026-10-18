@@ -12,9 +12,8 @@ minimumReleaseAge: 2880 # 2 days, in minutes
 # Reject packages whose trust signals (provenance, signatures) weaken between updates.
 trustPolicy: no-downgrade
 
-# Force the two transitive deps that resolved to old, pre-provenance releases up to
-# versions that carry npm provenance attestation, so they satisfy trustPolicy without
-# a trustPolicyExclude entry.
+# Force semver, which transitive deps (e.g. @babel/core's ^6) resolve to old,
+# pre-provenance releases, up to a version that carries npm provenance attestation,
+# so it satisfies trustPolicy without a trustPolicyExclude entry.
 overrides:
   semver: "^7.8.5"
-  undici-types: "8.5.0"

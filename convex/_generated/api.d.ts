@@ -18,7 +18,7 @@ import type * as discountCodes from "../discountCodes.js";
 import type * as emailData from "../emailData.js";
 import type * as emails from "../emails.js";
 import type * as emails_confirmation from "../emails/confirmation.js";
-import type * as emails_waitlist_open from "../emails/waitlist-open.js";
+import type * as emails_waitlistOpen from "../emails/waitlistOpen.js";
 import type * as events from "../events.js";
 import type * as http from "../http.js";
 import type * as lib_auth from "../lib/auth.js";
@@ -72,7 +72,7 @@ declare const fullApi: ApiFromModules<{
   emailData: typeof emailData;
   emails: typeof emails;
   "emails/confirmation": typeof emails_confirmation;
-  "emails/waitlist-open": typeof emails_waitlist_open;
+  "emails/waitlistOpen": typeof emails_waitlistOpen;
   events: typeof events;
   http: typeof http;
   "lib/auth": typeof lib_auth;

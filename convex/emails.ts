@@ -4,7 +4,7 @@ import { v } from "convex/values";
 import { internal } from "./_generated/api";
 import { internalAction } from "./_generated/server";
 import { renderConfirmationEmail } from "./emails/confirmation";
-import { renderWaitlistOpenEmail } from "./emails/waitlist-open";
+import { renderWaitlistOpenEmail } from "./emails/waitlistOpen";
 import {
   EMAIL_MAX_ATTEMPTS,
   getEmailFromAddress,

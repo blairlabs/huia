@@ -171,9 +171,10 @@ export const update = mutation({
     endDate: v.optional(v.number()),
     contactEmail: v.optional(v.string()),
     ticketPriceCents: v.optional(v.number()),
-    waitlistConfirmationText: v.optional(v.string()),
+    // null clears the text; undefined leaves it unchanged.
+    waitlistConfirmationText: v.optional(v.union(v.string(), v.null())),
   },
-  handler: async (ctx, { eventId, slug, ticketPriceCents, ...rest }) => {
+  handler: async (ctx, { eventId, slug, ticketPriceCents, waitlistConfirmationText, ...rest }) => {
     const event = await requireEventEditable(ctx, eventId);
 
     const patch: Record<string, unknown> = { updatedAt: Date.now(), ...rest };
@@ -183,13 +184,16 @@ export const update = mutation({
     if (slug !== undefined) {
       patch.slug = await uniqueEventSlug(ctx, event.orgId, slug, eventId);
     }
-    if (
-      rest.waitlistConfirmationText !== undefined &&
-      rest.waitlistConfirmationText.length > WAITLIST_CONFIRMATION_TEXT_MAX_CHARS
-    ) {
-      throw new ConvexError(
-        `Confirmation text must be ${WAITLIST_CONFIRMATION_TEXT_MAX_CHARS} characters or fewer`,
-      );
+    if (waitlistConfirmationText !== undefined) {
+      if (
+        waitlistConfirmationText !== null &&
+        waitlistConfirmationText.length > WAITLIST_CONFIRMATION_TEXT_MAX_CHARS
+      ) {
+        throw new ConvexError(
+          `Confirmation text must be ${WAITLIST_CONFIRMATION_TEXT_MAX_CHARS} characters or fewer`,
+        );
+      }
+      patch.waitlistConfirmationText = waitlistConfirmationText ?? undefined;
     }
     if (ticketPriceCents !== undefined) {
       if (ticketPriceCents < 0) throw new ConvexError("Ticket price cannot be negative");

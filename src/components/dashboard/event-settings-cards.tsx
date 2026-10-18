@@ -302,7 +302,7 @@ export function EventWaitlistSettingsCard({ event }: { event: EventDoc }) {
     const confirmationText = parsed.confirmationText.trim();
     await update({
       eventId: event._id,
-      waitlistConfirmationText: confirmationText || undefined,
+      waitlistConfirmationText: confirmationText || null,
     });
     return { confirmationText };
   }

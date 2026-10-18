@@ -57,7 +57,7 @@ export function EventPublishingCard({
           <Row className="justify-between">
             <Stack gap={0}>
               <Label>Registration open</Label>
-              <Text variant="muted">Allow new attendees to register.</Text>
+              <Text variant="muted">Allow new participants to register.</Text>
             </Stack>
             <Switch checked={registrationOpen} onCheckedChange={toggleRegistration} />
           </Row>

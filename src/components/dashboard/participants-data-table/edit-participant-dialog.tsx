@@ -71,8 +71,12 @@ function EditParticipantFields({ reg, fields }: { reg: Registration; fields: Par
           <field.CheckboxField id={`participant-${reg._id}-checked-in`} label="Checked in" />
         )}
       </form.AppField>
-      {fields.map((customField) => (
-        <ParticipantAnswerField key={customField._id} regId={reg._id} customField={customField} />
+      {fields.map((participantField) => (
+        <ParticipantAnswerField
+          key={participantField._id}
+          regId={reg._id}
+          participantField={participantField}
+        />
       ))}
     </>
   );

@@ -339,7 +339,7 @@ export function EventPricingSettingsCard({
                   <field.SwitchField
                     id="paid-event"
                     label="Paid event"
-                    description="Charge attendees for registration."
+                    description="Charge participants to register."
                     inline
                   />
                 )}
@@ -366,7 +366,7 @@ export function EventPricingSettingsCard({
                       )}
                     </form.AppField>
                   ) : (
-                    <Text variant="muted">Registration will be free for attendees.</Text>
+                    <Text variant="muted">Registration will be free for participants.</Text>
                   )
                 }
               </form.Subscribe>

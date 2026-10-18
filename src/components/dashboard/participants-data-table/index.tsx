@@ -305,14 +305,14 @@ export function ParticipantsDataTable({
             <EmptyHeader>
               {registrations.length === 0 ? (
                 <>
-                  <EmptyTitle>No registrations yet</EmptyTitle>
+                  <EmptyTitle>No participants yet</EmptyTitle>
                   <EmptyDescription>
-                    Registrations will appear here when attendees sign up.
+                    Participants will appear here once they register.
                   </EmptyDescription>
                 </>
               ) : (
                 <>
-                  <EmptyTitle>No matching registrations</EmptyTitle>
+                  <EmptyTitle>No matching participants</EmptyTitle>
                   <EmptyDescription>Try adjusting your search or filters.</EmptyDescription>
                 </>
               )}
@@ -324,7 +324,7 @@ export function ParticipantsDataTable({
       <FilteredCount
         filteredCount={filteredCount}
         totalCount={registrations.length}
-        noun="registration(s)"
+        noun="participant(s)"
       />
 
       <BulkDeleteParticipantsDialog

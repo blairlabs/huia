@@ -13,7 +13,7 @@ import {
   EventDetailsSettingsCard,
   EventPricingSettingsCard,
 } from "@/components/dashboard/event-settings-cards";
-import { CustomFieldsManager } from "@/components/dashboard/custom-fields-manager";
+import { ParticipantFieldsManager } from "@/components/dashboard/participant-fields-manager";
 import { useEvent } from "@/lib/use-event";
 import { useOrg } from "@/lib/use-org";
 
@@ -115,7 +115,7 @@ function EventSettings() {
         {
           value: "registration",
           label: "Registration",
-          content: <CustomFieldsManager eventId={eventId} />,
+          content: <ParticipantFieldsManager eventId={eventId} />,
         },
       ]}
     />

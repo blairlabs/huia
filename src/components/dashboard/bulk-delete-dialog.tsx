@@ -18,7 +18,7 @@ export function BulkDeleteDialog({
 }: {
   /** Number of selected rows, used for pluralised title and toast. */
   count: number;
-  /** Singular noun, e.g. "discount code" or "registration". */
+  /** Singular noun, e.g. "discount code" or "participant". */
   noun: string;
   description: React.ReactNode;
   confirmLabel: string;

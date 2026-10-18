@@ -638,7 +638,7 @@ function variableValue(key: string, participant: BadgeParticipant): string {
 }
 
 // Without a participant (the live preview) the raw template text is rendered
-// directly, so the design shows its variables rather than any attendee's data.
+// directly, so the design shows its variables rather than any participant's data.
 export function resolveBadgeLine(
   template: string,
   participant: BadgeParticipant | undefined,

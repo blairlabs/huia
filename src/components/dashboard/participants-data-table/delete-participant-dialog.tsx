@@ -16,15 +16,15 @@ export function DeleteParticipantDialog({
 
   return (
     <DeleteConfirmationDialog
-      title="Delete registration?"
+      title="Delete participant?"
       description={
         <>
           This will permanently delete {reg.attendeeName}&apos;s registration and ticket. This
           cannot be undone.
         </>
       }
-      confirmLabel="Delete registration"
-      errorLabel="Could not delete registration"
+      confirmLabel="Delete participant"
+      errorLabel="Could not delete participant"
       open={open}
       onOpenChange={onOpenChange}
       onConfirm={async () => {

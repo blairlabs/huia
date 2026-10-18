@@ -100,11 +100,10 @@ export async function getIconUrl(ctx: QueryCtx, org: Doc<"organizations">) {
   return org.iconStorageId ? await ctx.storage.getUrl(org.iconStorageId) : null;
 }
 
+// Same order as the by_org_status_start_date_sort_creation_time_desc_sort index.
 function comparePublicEvents(a: Doc<"events">, b: Doc<"events">) {
-  const aDate = a.startDate ?? Number.MAX_SAFE_INTEGER;
-  const bDate = b.startDate ?? Number.MAX_SAFE_INTEGER;
-  if (aDate !== bDate) return aDate - bDate;
-  return b._creationTime - a._creationTime;
+  if (a.startDateSort !== b.startDateSort) return a.startDateSort - b.startDateSort;
+  return a.creationTimeDescSort - b.creationTimeDescSort;
 }
 
 function uniqueOrgSlug(ctx: MutationCtx, base: string): Promise<string> {
@@ -165,11 +164,16 @@ export const getPublicPage = query({
       .unique();
     if (!org) return null;
 
+    // Each status stream is read in page order (soonest start, then newest), so
+    // the first LIST_LIMIT of the merged streams is the true first page.
     const publicEventGroups = await Promise.all(
       PUBLIC_EVENT_STATUSES.map((status) =>
         ctx.db
           .query("events")
-          .withIndex("by_org_and_status", (q) => q.eq("orgId", org._id).eq("status", status))
+          .withIndex("by_org_status_start_date_sort_creation_time_desc_sort", (q) =>
+            q.eq("orgId", org._id).eq("status", status),
+          )
+          .order("asc")
           .take(LIST_LIMIT),
       ),
     );

@@ -1,5 +1,6 @@
 import { defineSchema, defineTable } from "convex/server";
 import { v, type Infer, type Validator } from "convex/values";
+import { vEmailId } from "@convex-dev/resend";
 
 type JsonValue = string | number | boolean | null | JsonValue[] | { [key: string]: JsonValue };
 type RichTextAttrs = Record<string, JsonValue>;
@@ -97,9 +98,17 @@ const campaignStatus = v.union(
   v.literal("sent"),
   v.literal("canceled"),
 );
-const deliveryStatus = v.union(
+// Delivery lifecycle: "pending" until handed to the Resend component, then
+// "queued". Resend webhook events move it to "sent" and on to "delivered",
+// "bounced", "complained", or "failed". "skipped" means the participant
+// unsubscribed after dispatch created the row but before it was queued.
+export const deliveryStatus = v.union(
   v.literal("pending"),
+  v.literal("queued"),
   v.literal("sent"),
+  v.literal("delivered"),
+  v.literal("bounced"),
+  v.literal("complained"),
   v.literal("failed"),
   v.literal("skipped"),
 );
@@ -188,9 +197,7 @@ export default defineSchema({
     // so analytics never has to scan the registrations or tickets tables.
     registeredCount: v.number(),
     checkedInCount: v.number(),
-    // Optional so events created before communications still validate. Treat a
-    // missing value as 0; new events write 0 explicitly.
-    unsubscribedCount: v.optional(v.number()),
+    unsubscribedCount: v.number(),
     updatedAt: v.number(),
   })
     .index("by_org", ["orgId"])
@@ -237,11 +244,10 @@ export default defineSchema({
     attendeeName: v.string(),
     attendeeEmail: v.string(),
     fieldValues,
-    // Email unsubscribe is per-event (per registration): set once the attendee
-    // opts out via their unsubscribe link. It suppresses broadcast email only —
-    // it does not remove them from the event. `unsubscribeToken` is optional so
-    // legacy rows still validate; dispatch generates a token before send.
-    unsubscribeToken: v.optional(v.string()),
+    // Email unsubscribe is per-event (per registration): set once the
+    // participant opts out via their unsubscribe link. It suppresses campaign
+    // email only; it does not remove them from the event.
+    unsubscribeToken: v.string(),
     unsubscribedAt: v.optional(v.number()),
     updatedAt: v.number(),
   })
@@ -401,14 +407,11 @@ export default defineSchema({
     createdByUserId: v.id("users"),
     // The scheduled dispatch, kept so a scheduled send can be cancelled.
     dispatchFunctionId: v.optional(v.id("_scheduled_functions")),
-    // Set once the dispatcher has finished enumerating every recipient. The
-    // per-recipient sends only settle the campaign to "sent" after this is true,
-    // so a fast send finishing mid-dispatch can't mark it sent prematurely.
-    dispatchComplete: v.optional(v.boolean()),
-    // Denormalised counters maintained as deliveries settle (no count operator).
+    // Written only by the sequential dispatcher, once per batch, so the
+    // campaign document never takes per-delivery writes. Per-status delivery
+    // counts are derived from the emailDeliveries by_campaign_and_status index.
     recipientCount: v.number(),
-    sentCount: v.number(),
-    failedCount: v.number(),
+    // Participants left out because they had unsubscribed.
     skippedCount: v.number(),
     updatedAt: v.number(),
   }).index("by_event", ["eventId"]),
@@ -422,9 +425,12 @@ export default defineSchema({
     registrationId: v.id("registrations"),
     toAddress: v.string(),
     status: deliveryStatus,
-    attempt: v.number(),
+    // The Resend component's email id, set once the delivery is queued.
+    resendEmailId: v.optional(vEmailId),
     error: v.optional(v.string()),
-    sentAt: v.optional(v.number()),
     updatedAt: v.number(),
-  }).index("by_campaign", ["campaignId"]),
+  })
+    .index("by_campaign_and_status", ["campaignId", "status"])
+    .index("by_event", ["eventId"])
+    .index("by_resend_email_id", ["resendEmailId"]),
 });

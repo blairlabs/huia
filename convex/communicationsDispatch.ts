@@ -1,17 +1,38 @@
 import { v } from "convex/values";
+import { vOnEmailEventArgs, type EmailEvent } from "@convex-dev/resend";
 import { internal } from "./_generated/api";
-import type { Id } from "./_generated/dataModel";
-import { internalMutation, type MutationCtx } from "./_generated/server";
-import { ensureUnsubscribeToken } from "./lib/registrations";
+import type { Doc, Id } from "./_generated/dataModel";
+import { internalMutation, internalQuery, type MutationCtx } from "./_generated/server";
+import { getEmailFromAddress, resend } from "./lib/resend";
 
-// Recipients enumerated per transaction. Kept modest so each dispatch invocation
-// stays well within Convex's per-mutation read/write limits; more pages continue
-// via self-rescheduling (the batch pattern used by the cascade-delete flows).
+// Recipients per batch. Each batch is one dispatch mutation (enumerate and
+// insert pending deliveries), one Node action (render and enqueue), and one
+// finishCampaignBatch mutation. Batches run one after another, so the campaign
+// document has a single writer and takes one write per batch, not per
+// delivery.
 const DISPATCH_BATCH = 100;
 
-// Channel-agnostic fan-out: walk the event's registrations, insert a pending
-// delivery for each subscribed attendee and schedule its send, skipping anyone
-// who has unsubscribed. Self-reschedules until every recipient is enumerated.
+type DeliveryStatus = Doc<"emailDeliveries">["status"];
+
+// Statuses only move forward. Resend webhook events can arrive out of order
+// (e.g. delivered before sent), so a lower-ranked event never overwrites a
+// higher one.
+const DELIVERY_STATUS_RANK: Record<DeliveryStatus, number> = {
+  pending: 0,
+  queued: 1,
+  sent: 2,
+  delivered: 3,
+  bounced: 4,
+  complained: 4,
+  failed: 4,
+  skipped: 4,
+};
+
+// Walks one page of the event's registrations, inserting a pending delivery
+// for each subscribed participant and counting unsubscribed ones as skipped,
+// then hands the page to the send action. The first invocation moves the
+// campaign to "sending"; cancelScheduled only accepts "scheduled", so a
+// cancel racing a dispatch that has started is rejected.
 export const dispatch = internalMutation({
   args: {
     campaignId: v.id("emailCampaigns"),
@@ -22,197 +43,224 @@ export const dispatch = internalMutation({
     if (!campaign || campaign.status === "canceled") return;
 
     const now = Date.now();
-    if (cursor === null) {
-      // Reset for a fresh run so a re-send starts from clean counters.
-      await ctx.db.patch(campaignId, {
-        status: "sending",
-        dispatchComplete: false,
-        dispatchFunctionId: undefined,
-        recipientCount: 0,
-        sentCount: 0,
-        failedCount: 0,
-        skippedCount: 0,
-        sentAt: undefined,
-        updatedAt: now,
-      });
-    }
-
     const page = await ctx.db
       .query("registrations")
       .withIndex("by_event", (q) => q.eq("eventId", campaign.eventId))
       .paginate({ numItems: DISPATCH_BATCH, cursor });
 
-    let recipients = 0;
+    const deliveryIds: Id<"emailDeliveries">[] = [];
     let skipped = 0;
     for (const reg of page.page) {
       if (reg.unsubscribedAt !== undefined) {
         skipped += 1;
         continue;
       }
-      await ensureUnsubscribeToken(ctx, reg);
-      const deliveryId = await ctx.db.insert("emailDeliveries", {
-        campaignId,
-        eventId: campaign.eventId,
-        registrationId: reg._id,
-        toAddress: reg.attendeeEmail,
-        status: "pending",
-        attempt: 0,
-        updatedAt: now,
-      });
-      recipients += 1;
-      await ctx.scheduler.runAfter(0, internal.communicationsSend.sendOne, { deliveryId });
+      deliveryIds.push(
+        await ctx.db.insert("emailDeliveries", {
+          campaignId,
+          eventId: campaign.eventId,
+          registrationId: reg._id,
+          toAddress: reg.attendeeEmail,
+          status: "pending",
+          updatedAt: now,
+        }),
+      );
     }
 
-    const afterInsert = await ctx.db.get(campaignId);
-    if (!afterInsert) return;
     await ctx.db.patch(campaignId, {
-      recipientCount: afterInsert.recipientCount + recipients,
-      skippedCount: afterInsert.skippedCount + skipped,
+      ...(cursor === null ? { status: "sending" as const, dispatchFunctionId: undefined } : {}),
+      recipientCount: campaign.recipientCount + deliveryIds.length,
+      skippedCount: campaign.skippedCount + skipped,
       updatedAt: now,
     });
 
-    if (!page.isDone) {
-      await ctx.scheduler.runAfter(0, internal.communicationsDispatch.dispatch, {
-        campaignId,
-        cursor: page.continueCursor,
-      });
+    const nextCursor = page.isDone ? null : page.continueCursor;
+    if (deliveryIds.length === 0) {
+      await continueOrFinish(ctx, campaignId, nextCursor);
       return;
     }
-
-    // All recipients enumerated. Mark dispatch complete; settle to "sent" now if
-    // there were no recipients, or if every send already resolved mid-dispatch.
-    const settled = await ctx.db.get(campaignId);
-    if (!settled) return;
-    const allResolved = settled.sentCount + settled.failedCount >= settled.recipientCount;
-    if (settled.recipientCount === 0 || allResolved) {
-      await ctx.db.patch(campaignId, {
-        status: "sent",
-        dispatchComplete: true,
-        sentAt: now,
-        updatedAt: now,
-      });
-    } else {
-      await ctx.db.patch(campaignId, { dispatchComplete: true, updatedAt: now });
-    }
+    await ctx.scheduler.runAfter(0, internal.communicationsSend.sendBatch, {
+      campaignId,
+      deliveryIds,
+      nextCursor,
+    });
   },
 });
 
-async function settleDelivery(
+async function continueOrFinish(
   ctx: MutationCtx,
-  args: {
-    deliveryId: Id<"emailDeliveries">;
-    status: "sent" | "failed" | "skipped";
-    error?: string;
-    attempt?: number;
-  },
+  campaignId: Id<"emailCampaigns">,
+  nextCursor: string | null,
 ) {
-  const delivery = await ctx.db.get(args.deliveryId);
-  if (!delivery || delivery.status !== "pending") return;
-
+  if (nextCursor !== null) {
+    await ctx.scheduler.runAfter(0, internal.communicationsDispatch.dispatch, {
+      campaignId,
+      cursor: nextCursor,
+    });
+    return;
+  }
   const now = Date.now();
-  await ctx.db.patch(args.deliveryId, {
-    status: args.status,
-    error: args.error,
-    attempt: args.attempt ?? delivery.attempt,
-    sentAt: args.status === "sent" ? now : undefined,
-    updatedAt: now,
-  });
-
-  const campaign = await ctx.db.get(delivery.campaignId);
-  if (!campaign) return;
-  const sentCount = campaign.sentCount + (args.status === "sent" ? 1 : 0);
-  const failedCount = campaign.failedCount + (args.status === "failed" ? 1 : 0);
-  const skippedCount = campaign.skippedCount + (args.status === "skipped" ? 1 : 0);
-  // Mid-flight unsubscribes drop out of recipientCount so sent+failed still
-  // settles the campaign. Dispatch-time skips never created a delivery.
-  const recipientCount =
-    args.status === "skipped" ? Math.max(0, campaign.recipientCount - 1) : campaign.recipientCount;
-  const done = sentCount + failedCount >= recipientCount;
-  const shouldSettle = campaign.dispatchComplete === true && campaign.status === "sending" && done;
-  await ctx.db.patch(delivery.campaignId, {
-    sentCount,
-    failedCount,
-    skippedCount,
-    recipientCount,
-    updatedAt: now,
-    ...(shouldSettle ? { status: "sent" as const, sentAt: now } : {}),
-  });
+  await ctx.db.patch(campaignId, { status: "sent", sentAt: now, updatedAt: now });
 }
 
-// Re-reads the delivery and registration immediately before the external send
-// so a mid-flight unsubscribe is observed in the same transaction as the claim.
-export const claimDelivery = internalMutation({
+// Called by the send action once its batch is queued. Participants who
+// unsubscribed between dispatch and send move from recipients to skipped.
+export const finishCampaignBatch = internalMutation({
   args: {
-    deliveryId: v.id("emailDeliveries"),
-    attempt: v.optional(v.number()),
+    campaignId: v.id("emailCampaigns"),
+    nextCursor: v.union(v.string(), v.null()),
+    skipped: v.number(),
   },
-  handler: async (ctx, { deliveryId, attempt }) => {
-    const delivery = await ctx.db.get(deliveryId);
-    if (!delivery) return { kind: "unavailable" as const };
-    if (delivery.status !== "pending") return { kind: "already_terminal" as const };
-
-    const campaign = await ctx.db.get(delivery.campaignId);
-    const registration = await ctx.db.get(delivery.registrationId);
-    if (!campaign || !registration) {
-      await settleDelivery(ctx, {
-        deliveryId,
-        status: "failed",
-        error: "Recipient no longer available",
-        attempt,
+  handler: async (ctx, { campaignId, nextCursor, skipped }) => {
+    const campaign = await ctx.db.get(campaignId);
+    if (!campaign) return;
+    if (skipped > 0) {
+      await ctx.db.patch(campaignId, {
+        recipientCount: Math.max(0, campaign.recipientCount - skipped),
+        skippedCount: campaign.skippedCount + skipped,
+        updatedAt: Date.now(),
       });
-      return { kind: "unavailable" as const };
     }
-    if (registration.unsubscribedAt !== undefined) {
-      await settleDelivery(ctx, {
-        deliveryId,
-        status: "skipped",
-        error: "Unsubscribed",
-        attempt,
-      });
-      return { kind: "unsubscribed" as const };
-    }
+    await continueOrFinish(ctx, campaignId, nextCursor);
+  },
+});
 
-    const event = await ctx.db.get(registration.eventId);
+// Everything the send action needs to render a batch, read in one query.
+export const batchSendData = internalQuery({
+  args: {
+    campaignId: v.id("emailCampaigns"),
+    deliveryIds: v.array(v.id("emailDeliveries")),
+  },
+  handler: async (ctx, { campaignId, deliveryIds }) => {
+    const campaign = await ctx.db.get(campaignId);
+    const event = campaign ? await ctx.db.get(campaign.eventId) : null;
     const org = event ? await ctx.db.get(event.orgId) : null;
-    if (!event || !org) {
-      await settleDelivery(ctx, {
+    if (!campaign || !event || !org) return null;
+
+    const recipients = [];
+    for (const deliveryId of deliveryIds) {
+      const delivery = await ctx.db.get(deliveryId);
+      if (!delivery || delivery.status !== "pending") continue;
+      const registration = await ctx.db.get(delivery.registrationId);
+      if (!registration) continue;
+      recipients.push({
         deliveryId,
-        status: "failed",
-        error: "Recipient no longer available",
-        attempt,
+        registration: {
+          attendeeName: registration.attendeeName,
+          attendeeEmail: registration.attendeeEmail,
+          fieldValues: registration.fieldValues,
+        },
+        unsubscribeToken: registration.unsubscribeToken,
       });
-      return { kind: "unavailable" as const };
     }
 
     return {
-      kind: "ready" as const,
       channel: campaign.channel,
       subject: campaign.subject,
       body: campaign.body,
-      registration: {
-        attendeeName: registration.attendeeName,
-        attendeeEmail: registration.attendeeEmail,
-        fieldValues: registration.fieldValues,
-      },
       fields: campaign.fields,
       eventName: event.name,
       contactEmail: event.contactEmail ?? null,
       orgName: org.name,
-      unsubscribeToken: await ensureUnsubscribeToken(ctx, registration),
+      recipients,
     };
   },
 });
 
-// Records the terminal outcome of a single send and rolls up campaign counters.
-// The pending guard makes this idempotent so a delivery is counted once.
-export const markDelivery = internalMutation({
+// Hands one rendered email to the Resend component. The unsubscribe re-check,
+// the enqueue, and the status change happen in one transaction, so a
+// participant who unsubscribed mid-campaign is never queued, and the pending
+// guard plus the idempotency key mean a delivery is queued at most once.
+export const enqueueDelivery = internalMutation({
   args: {
     deliveryId: v.id("emailDeliveries"),
-    status: v.union(v.literal("sent"), v.literal("failed"), v.literal("skipped")),
-    error: v.optional(v.string()),
-    attempt: v.optional(v.number()),
+    subject: v.string(),
+    html: v.string(),
+    replyTo: v.union(v.string(), v.null()),
+    headers: v.array(v.object({ name: v.string(), value: v.string() })),
   },
   handler: async (ctx, args) => {
-    await settleDelivery(ctx, args);
+    const delivery = await ctx.db.get(args.deliveryId);
+    if (!delivery || delivery.status !== "pending") return { kind: "done" as const };
+    const now = Date.now();
+
+    const registration = await ctx.db.get(delivery.registrationId);
+    if (!registration) {
+      await ctx.db.patch(delivery._id, {
+        status: "failed",
+        error: "Participant no longer registered",
+        updatedAt: now,
+      });
+      return { kind: "done" as const };
+    }
+    if (registration.unsubscribedAt !== undefined) {
+      await ctx.db.patch(delivery._id, { status: "skipped", updatedAt: now });
+      return { kind: "skipped" as const };
+    }
+
+    const resendEmailId = await resend.sendEmail(ctx, {
+      from: getEmailFromAddress(),
+      to: delivery.toAddress,
+      replyTo: args.replyTo ? [args.replyTo] : undefined,
+      subject: args.subject,
+      html: args.html,
+      headers: args.headers,
+      idempotencyKey: `campaign-delivery:${delivery._id}`,
+    });
+    await ctx.db.patch(delivery._id, { status: "queued", resendEmailId, updatedAt: now });
+    return { kind: "done" as const };
+  },
+});
+
+export const failDeliveries = internalMutation({
+  args: { deliveryIds: v.array(v.id("emailDeliveries")), error: v.string() },
+  handler: async (ctx, { deliveryIds, error }) => {
+    const now = Date.now();
+    for (const deliveryId of deliveryIds) {
+      const delivery = await ctx.db.get(deliveryId);
+      if (!delivery || delivery.status !== "pending") continue;
+      await ctx.db.patch(deliveryId, { status: "failed", error, updatedAt: now });
+    }
+  },
+});
+
+function deliveryUpdateFromEvent(
+  event: EmailEvent,
+): { status: DeliveryStatus; error?: string } | null {
+  switch (event.type) {
+    case "email.sent":
+      return { status: "sent" };
+    case "email.delivered":
+      return { status: "delivered" };
+    case "email.bounced":
+      return { status: "bounced", error: event.data.bounce.message };
+    case "email.complained":
+      return { status: "complained" };
+    case "email.failed":
+      return { status: "failed", error: event.data.failed.reason };
+    default:
+      return null;
+  }
+}
+
+// Resend component `onEmailEvent` callback. Records webhook outcomes on the
+// matching campaign delivery; events for other email (confirmations) have no
+// delivery and are ignored. Touches only the delivery row, never the campaign.
+export const handleEmailEvent = internalMutation({
+  args: vOnEmailEventArgs,
+  handler: async (ctx, { id, event }) => {
+    const update = deliveryUpdateFromEvent(event);
+    if (!update) return;
+    const delivery = await ctx.db
+      .query("emailDeliveries")
+      .withIndex("by_resend_email_id", (q) => q.eq("resendEmailId", id))
+      .unique();
+    if (!delivery) return;
+    if (DELIVERY_STATUS_RANK[update.status] <= DELIVERY_STATUS_RANK[delivery.status]) return;
+    await ctx.db.patch(delivery._id, {
+      status: update.status,
+      error: update.error,
+      updatedAt: Date.now(),
+    });
   },
 });

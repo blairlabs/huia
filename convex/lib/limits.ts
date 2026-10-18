@@ -13,3 +13,6 @@ export const MIN_CHARGE_CENTS = 50;
 // Plain-text cap for the organiser-authored message shown after joining a
 // waitlist. Matches the org public description cap.
 export const WAITLIST_CONFIRMATION_TEXT_MAX_CHARS = 500;
+
+// How far ahead an organiser may schedule a campaign email.
+export const MAX_CAMPAIGN_SCHEDULE_AHEAD_MS = 365 * 24 * 60 * 60 * 1000;

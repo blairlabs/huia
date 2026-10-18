@@ -40,7 +40,7 @@ import type * as lib_orgOverview from "../lib/orgOverview.js";
 import type * as lib_participantAnswers from "../lib/participantAnswers.js";
 import type * as lib_participantFieldAnswerCounts from "../lib/participantFieldAnswerCounts.js";
 import type * as lib_registrations from "../lib/registrations.js";
-import type * as lib_resendSend from "../lib/resendSend.js";
+import type * as lib_resend from "../lib/resend.js";
 import type * as lib_slug from "../lib/slug.js";
 import type * as lib_stripe from "../lib/stripe.js";
 import type * as lib_templateVariables from "../lib/templateVariables.js";
@@ -100,7 +100,7 @@ declare const fullApi: ApiFromModules<{
   "lib/participantAnswers": typeof lib_participantAnswers;
   "lib/participantFieldAnswerCounts": typeof lib_participantFieldAnswerCounts;
   "lib/registrations": typeof lib_registrations;
-  "lib/resendSend": typeof lib_resendSend;
+  "lib/resend": typeof lib_resend;
   "lib/slug": typeof lib_slug;
   "lib/stripe": typeof lib_stripe;
   "lib/templateVariables": typeof lib_templateVariables;
@@ -148,4 +148,6 @@ export declare const internal: FilterApi<
   FunctionReference<any, "internal">
 >;
 
-export declare const components: {};
+export declare const components: {
+  resend: import("@convex-dev/resend/_generated/component.js").ComponentApi<"resend">;
+};

@@ -3,119 +3,124 @@
 import { v } from "convex/values";
 import { internal } from "./_generated/api";
 import type { Id } from "./_generated/dataModel";
-import { internalAction, type ActionCtx } from "./_generated/server";
+import { env, internalAction, type ActionCtx } from "./_generated/server";
 import { renderBroadcastEmail } from "./emails/broadcast";
+import { isResendConfigured } from "./lib/resend";
 import { buildVariableMap, interpolate } from "./lib/templateVariables";
-import {
-  EMAIL_MAX_ATTEMPTS,
-  emailBackoffMs,
-  getEmailFromAddress,
-  getResendClient,
-  sendResendEmail,
-} from "./lib/resendSend";
 
-class PermanentSendError extends Error {}
+type BatchSendData = NonNullable<Awaited<ReturnType<typeof loadBatch>>>;
+type Recipient = BatchSendData["recipients"][number];
 
-type ReadySend = Extract<Awaited<ReturnType<typeof claimDelivery>>, { kind: "ready" }>;
-
-async function claimDelivery(ctx: ActionCtx, deliveryId: Id<"emailDeliveries">, attempt: number) {
-  return await ctx.runMutation(internal.communicationsDispatch.claimDelivery, {
-    deliveryId,
-    attempt,
+async function loadBatch(
+  ctx: ActionCtx,
+  campaignId: Id<"emailCampaigns">,
+  deliveryIds: Id<"emailDeliveries">[],
+) {
+  return await ctx.runQuery(internal.communicationsDispatch.batchSendData, {
+    campaignId,
+    deliveryIds,
   });
 }
 
-async function markDelivery(
-  ctx: ActionCtx,
-  args: {
-    deliveryId: Id<"emailDeliveries">;
-    status: "sent" | "failed" | "skipped";
-    attempt: number;
-    error?: string;
-  },
-) {
-  await ctx.runMutation(internal.communicationsDispatch.markDelivery, args);
+// RFC 8058 one-click unsubscribe. Mail clients POST to this URL; the in-body
+// link goes to the app's confirm page instead.
+function unsubscribeHeaders(token: string) {
+  const oneClickUrl = new URL("/unsubscribe/one-click", env.CONVEX_SITE_URL);
+  oneClickUrl.searchParams.set("token", token);
+  return [
+    { name: "List-Unsubscribe", value: `<${oneClickUrl.toString()}>` },
+    { name: "List-Unsubscribe-Post", value: "List-Unsubscribe=One-Click" },
+  ];
 }
 
-async function sendReadyEmail(deliveryId: Id<"emailDeliveries">, data: ReadySend) {
-  const appUrl = process.env.APP_URL;
-  if (!appUrl) {
-    throw new PermanentSendError("APP_URL is not configured");
-  }
-
-  const vars = buildVariableMap(data.registration, data.fields);
+async function renderRecipient(data: BatchSendData, recipient: Recipient, appUrl: string) {
+  const vars = buildVariableMap(recipient.registration, data.fields);
   const subject = interpolate(data.subject, vars);
-  const bodyText = interpolate(data.body, vars);
   const unsubscribeUrl = new URL(
-    `/unsubscribe/${encodeURIComponent(data.unsubscribeToken)}`,
+    `/unsubscribe/${encodeURIComponent(recipient.unsubscribeToken)}`,
     appUrl,
   ).toString();
 
   switch (data.channel) {
     case "email": {
-      const resend = getResendClient();
-      if (!resend) {
-        throw new PermanentSendError("RESEND_API_KEY is not configured");
-      }
       const html = await renderBroadcastEmail({
         subject,
-        bodyText,
+        bodyText: interpolate(data.body, vars),
         orgName: data.orgName,
         eventName: data.eventName,
         unsubscribeUrl,
       });
-      await sendResendEmail(resend, {
-        from: getEmailFromAddress(),
-        to: data.registration.attendeeEmail,
-        replyTo: data.contactEmail ?? undefined,
+      return {
+        deliveryId: recipient.deliveryId,
         subject,
         html,
-        idempotencyKey: `email-delivery-${deliveryId}`,
-      });
-      break;
+        replyTo: data.contactEmail,
+        headers: unsubscribeHeaders(recipient.unsubscribeToken),
+      };
     }
     default: {
       const unsupported: never = data.channel;
-      throw new PermanentSendError(`Unsupported channel: ${unsupported}`);
+      throw new Error(`Unsupported channel: ${unsupported}`);
     }
   }
 }
 
-// Sends one recipient's copy of a campaign. The only channel-specific step: a
-// future SMS channel adds a branch here. Retries with backoff by rescheduling
-// itself, and records the terminal outcome via markDelivery so the campaign
-// counters stay accurate. The whole attempt is in try/catch so a failed
-// claim/mark cannot leave the delivery pending forever.
-export const sendOne = internalAction({
+// Queues one batch of deliveries: renders each email (React Email needs Node)
+// and hands it to the Resend component, which owns batching, rate limiting
+// and retries. Always reports back via finishCampaignBatch so the dispatcher
+// moves on to the next batch even if this one fails.
+export const sendBatch = internalAction({
   args: {
-    deliveryId: v.id("emailDeliveries"),
-    attempt: v.optional(v.number()),
+    campaignId: v.id("emailCampaigns"),
+    deliveryIds: v.array(v.id("emailDeliveries")),
+    nextCursor: v.union(v.string(), v.null()),
   },
-  handler: async (ctx, { deliveryId, attempt = 0 }) => {
-    try {
-      const prepared = await claimDelivery(ctx, deliveryId, attempt);
-      if (prepared.kind !== "ready") return;
+  handler: async (ctx, { campaignId, deliveryIds, nextCursor }) => {
+    let skipped = 0;
+    const failAll = (error: string, ids: Id<"emailDeliveries">[]) =>
+      ctx.runMutation(internal.communicationsDispatch.failDeliveries, { deliveryIds: ids, error });
 
-      await sendReadyEmail(deliveryId, prepared);
-      await markDelivery(ctx, { deliveryId, status: "sent", attempt });
-    } catch (err) {
-      const message = err instanceof Error ? err.message : "Send failed";
-      const permanent = err instanceof PermanentSendError;
-      const nextAttempt = attempt + 1;
-      if (!permanent && nextAttempt < EMAIL_MAX_ATTEMPTS) {
-        console.error("Broadcast send failed; retrying", { deliveryId, attempt, err });
-        await ctx.scheduler.runAfter(emailBackoffMs(attempt), internal.communicationsSend.sendOne, {
-          deliveryId,
-          attempt: nextAttempt,
-        });
+    try {
+      const appUrl = process.env.APP_URL;
+      if (!appUrl) {
+        await failAll("APP_URL is not configured", deliveryIds);
         return;
       }
-      console.error("Broadcast send failed; giving up", { deliveryId, attempt, err });
-      await markDelivery(ctx, {
-        deliveryId,
-        status: "failed",
-        error: message,
-        attempt: permanent ? attempt : nextAttempt,
+      if (!isResendConfigured()) {
+        await failAll("RESEND_API_KEY is not configured", deliveryIds);
+        return;
+      }
+      const data = await loadBatch(ctx, campaignId, deliveryIds);
+      if (!data) {
+        await failAll("Event no longer available", deliveryIds);
+        return;
+      }
+
+      const found = new Set<Id<"emailDeliveries">>(data.recipients.map((r) => r.deliveryId));
+      const missing = deliveryIds.filter((id) => !found.has(id));
+      if (missing.length > 0) await failAll("Participant no longer registered", missing);
+
+      for (const recipient of data.recipients) {
+        try {
+          const email = await renderRecipient(data, recipient, appUrl);
+          const result = await ctx.runMutation(
+            internal.communicationsDispatch.enqueueDelivery,
+            email,
+          );
+          if (result.kind === "skipped") skipped += 1;
+        } catch (err) {
+          console.error("Campaign email could not be queued", {
+            deliveryId: recipient.deliveryId,
+            err,
+          });
+          await failAll(err instanceof Error ? err.message : "Send failed", [recipient.deliveryId]);
+        }
+      }
+    } finally {
+      await ctx.runMutation(internal.communicationsDispatch.finishCampaignBatch, {
+        campaignId,
+        nextCursor,
+        skipped,
       });
     }
   },

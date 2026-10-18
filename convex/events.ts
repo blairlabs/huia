@@ -2,7 +2,7 @@ import { v } from "convex/values";
 import { ConvexError } from "convex/values";
 import { internal } from "./_generated/api";
 import { internalMutation, mutation, query } from "./_generated/server";
-import type { Id } from "./_generated/dataModel";
+import type { Doc, Id } from "./_generated/dataModel";
 import type { MutationCtx, QueryCtx } from "./_generated/server";
 import { requireMembership, requireOwner } from "./lib/auth";
 import {
@@ -14,6 +14,7 @@ import {
 import { PUBLIC_EVENT_STATUSES } from "@/convex/lib/eventStatus";
 import { imageStoragePreview, validateImageStorage } from "@/convex/lib/images";
 import { LIST_LIMIT, MIN_CHARGE_CENTS, WAITLIST_CONFIRMATION_TEXT_MAX_CHARS } from "./lib/limits";
+import { resend } from "./lib/resend";
 import { selectOverviewWorkingSet } from "./lib/orgOverview";
 import { uniqueSlug } from "./lib/slug";
 import { pendingUploadExpiresAt } from "./uploads";
@@ -412,6 +413,17 @@ export const remove = mutation({
   },
 });
 
+// Best effort: drop a queued campaign email the Resend component has not sent
+// yet. The component throws once the email has gone to Resend; that is fine.
+async function cancelQueuedDelivery(ctx: MutationCtx, delivery: Doc<"emailDeliveries">) {
+  if (delivery.status !== "queued" || !delivery.resendEmailId) return;
+  try {
+    await resend.cancelEmail(ctx, delivery.resendEmailId);
+  } catch {
+    // Already sent.
+  }
+}
+
 // Number of child documents deleted per transaction. Each invocation reschedules
 // itself until the event and all of its children are gone, keeping every
 // transaction within Convex's read/write limits regardless of event size.
@@ -495,8 +507,32 @@ export const cascadeDelete = internalMutation({
       }),
     );
 
+    // Stop scheduled campaigns from firing. A campaign already sending stops on
+    // its own: each dispatch step exits once the campaign is gone.
+    const campaigns = await ctx.db
+      .query("emailCampaigns")
+      .withIndex("by_event", (q) => q.eq("eventId", eventId))
+      .take(DELETE_BATCH);
+    await Promise.all(
+      campaigns.map(async (campaign) => {
+        if (campaign.status === "scheduled" && campaign.dispatchFunctionId) {
+          await ctx.scheduler.cancel(campaign.dispatchFunctionId);
+        }
+        await ctx.db.delete(campaign._id);
+      }),
+    );
+
+    const deliveries = await ctx.db
+      .query("emailDeliveries")
+      .withIndex("by_event", (q) => q.eq("eventId", eventId))
+      .take(DELETE_BATCH);
+    await Promise.all(deliveries.map((delivery) => cancelQueuedDelivery(ctx, delivery)));
+    await Promise.all(deliveries.map((delivery) => ctx.db.delete(delivery._id)));
+
     if (
       regs.length === DELETE_BATCH ||
+      campaigns.length === DELETE_BATCH ||
+      deliveries.length === DELETE_BATCH ||
       tickets.length === DELETE_BATCH ||
       fields.length === DELETE_BATCH ||
       discountCodes.length === DELETE_BATCH ||

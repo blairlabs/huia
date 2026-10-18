@@ -1,28 +1,43 @@
 import { ConvexError, v } from "convex/values";
+import { paginationOptsValidator } from "convex/server";
 import { internal } from "./_generated/api";
 import { mutation, query } from "./_generated/server";
 import type { Doc, Id } from "./_generated/dataModel";
 import type { MutationCtx, QueryCtx } from "./_generated/server";
-import { requireUser } from "./lib/auth";
-import {
-  eventUnsubscribedCount,
-  getEventWithMembership,
-  requireEventWithMembership,
-} from "./lib/events";
-import { LIST_LIMIT } from "./lib/limits";
+import { requireOwner, requireUser } from "./lib/auth";
+import { getEventWithMembership } from "./lib/events";
+import { LIST_LIMIT, MAX_CAMPAIGN_SCHEDULE_AHEAD_MS } from "./lib/limits";
+import { resend } from "./lib/resend";
 import { availableVariables } from "./lib/templateVariables";
+import { deliveryStatus } from "./schema";
 
 const SUBJECT_MAX = 200;
 const BODY_MAX = 10_000;
 
-// Load a campaign and authorise the caller as a member of its organisation.
-async function requireCampaignWithMembership(
-  ctx: QueryCtx | MutationCtx,
+// Delivery outcomes surfaced as counts on the campaign page. Counted by reading
+// the by_campaign_and_status index up to a cap, so the campaign document never
+// takes a write per delivery. Problems are rare, so the reads stay small.
+const PROBLEM_STATUSES = ["failed", "bounced", "complained"] as const;
+const PROBLEM_COUNT_CAP = 100;
+
+// Only organisation owners may send, schedule, or cancel campaign email;
+// members can view.
+async function requireEventOwner(ctx: MutationCtx, eventId: Id<"events">): Promise<Doc<"events">> {
+  const event = await ctx.db.get(eventId);
+  if (!event) throw new ConvexError("Event not found");
+  await requireOwner(ctx, event.orgId);
+  return event;
+}
+
+async function getCampaignForEvent(
+  ctx: QueryCtx,
+  eventId: Id<"events">,
   campaignId: Id<"emailCampaigns">,
-): Promise<Doc<"emailCampaigns">> {
+): Promise<Doc<"emailCampaigns"> | null> {
+  const event = await getEventWithMembership(ctx, eventId);
+  if (!event) return null;
   const campaign = await ctx.db.get(campaignId);
-  if (!campaign) throw new ConvexError("Email not found");
-  await requireEventWithMembership(ctx, campaign.eventId);
+  if (!campaign || campaign.eventId !== eventId) return null;
   return campaign;
 }
 
@@ -71,49 +86,94 @@ export const listForEvent = query({
 export const getCampaignBreadcrumb = query({
   args: { eventId: v.id("events"), campaignId: v.id("emailCampaigns") },
   handler: async (ctx, { eventId, campaignId }) => {
-    const event = await getEventWithMembership(ctx, eventId);
-    if (!event) return null;
-    const campaign = await ctx.db.get(campaignId);
-    if (!campaign || campaign.eventId !== eventId) return null;
-
-    return { subject: campaign.subject };
+    const campaign = await getCampaignForEvent(ctx, eventId, campaignId);
+    return campaign ? { subject: campaign.subject } : null;
   },
 });
 
 export const getCampaign = query({
   args: { eventId: v.id("events"), campaignId: v.id("emailCampaigns") },
   handler: async (ctx, { eventId, campaignId }) => {
-    const event = await getEventWithMembership(ctx, eventId);
-    if (!event) return null;
-    const campaign = await ctx.db.get(campaignId);
-    if (!campaign || campaign.eventId !== eventId) return null;
+    const campaign = await getCampaignForEvent(ctx, eventId, campaignId);
+    if (!campaign) return null;
 
-    const deliveryRows = await ctx.db
-      .query("emailDeliveries")
-      .withIndex("by_campaign", (q) => q.eq("campaignId", campaignId))
-      .order("desc")
-      .take(LIST_LIMIT + 1);
-    const { items: deliveries, hasMore } = cappedList(deliveryRows);
-
-    const rows = await Promise.all(
-      deliveries.map(async (delivery) => {
-        const registration = await ctx.db.get(delivery.registrationId);
-        return {
-          _id: delivery._id,
-          toAddress: delivery.toAddress,
-          attendeeName: registration?.attendeeName ?? null,
-          status: delivery.status,
-          error: delivery.error ?? null,
-          sentAt: delivery.sentAt ?? null,
-        };
+    const problemCounts = await Promise.all(
+      PROBLEM_STATUSES.map(async (status) => {
+        const rows = await ctx.db
+          .query("emailDeliveries")
+          .withIndex("by_campaign_and_status", (q) =>
+            q.eq("campaignId", campaignId).eq("status", status),
+          )
+          .take(PROBLEM_COUNT_CAP + 1);
+        return rows.length;
       }),
     );
+    const problems = problemCounts.reduce((sum, count) => sum + count, 0);
 
-    return { campaign, deliveries: rows, hasMore };
+    return {
+      campaign,
+      problemCount: Math.min(problems, PROBLEM_COUNT_CAP),
+      problemCountCapped: problems > PROBLEM_COUNT_CAP,
+    };
   },
 });
 
-// Variables an organiser can insert and the current count of attendees who will
+// The Resend component gives up on an email after its retries without emitting
+// a webhook event, so a delivery can stay "queued" after the send failed. Read
+// the component's status for queued rows so the list shows the failure.
+async function queuedSendFailure(
+  ctx: QueryCtx,
+  delivery: Doc<"emailDeliveries">,
+): Promise<string | null> {
+  if (delivery.status !== "queued" || !delivery.resendEmailId) return null;
+  const emailStatus = await resend.status(ctx, delivery.resendEmailId);
+  if (emailStatus?.status !== "failed") return null;
+  return emailStatus.errorMessage ?? "Send failed";
+}
+
+// Paginated so organisers can page through every delivery; the optional
+// status filter uses the by_campaign_and_status index to find failures.
+export const listDeliveries = query({
+  args: {
+    eventId: v.id("events"),
+    campaignId: v.id("emailCampaigns"),
+    status: v.optional(deliveryStatus),
+    paginationOpts: paginationOptsValidator,
+  },
+  handler: async (ctx, { eventId, campaignId, status, paginationOpts }) => {
+    const campaign = await getCampaignForEvent(ctx, eventId, campaignId);
+    if (!campaign) return { page: [], isDone: true, continueCursor: "" };
+
+    const page = await ctx.db
+      .query("emailDeliveries")
+      .withIndex("by_campaign_and_status", (q) =>
+        status === undefined
+          ? q.eq("campaignId", campaignId)
+          : q.eq("campaignId", campaignId).eq("status", status),
+      )
+      .order("desc")
+      .paginate(paginationOpts);
+
+    return {
+      ...page,
+      page: await Promise.all(
+        page.page.map(async (delivery) => {
+          const registration = await ctx.db.get(delivery.registrationId);
+          const sendFailure = await queuedSendFailure(ctx, delivery);
+          return {
+            _id: delivery._id,
+            toAddress: delivery.toAddress,
+            participantName: registration?.attendeeName ?? null,
+            status: sendFailure === null ? delivery.status : ("failed" as const),
+            error: sendFailure ?? delivery.error ?? null,
+          };
+        }),
+      ),
+    };
+  },
+});
+
+// Variables an organiser can insert and the current count of participants who will
 // actually receive the email (registered minus unsubscribed).
 export const composeData = query({
   args: { eventId: v.id("events") },
@@ -123,7 +183,7 @@ export const composeData = query({
     const fields = await activeParticipantFields(ctx, eventId);
     return {
       variables: availableVariables(fields),
-      recipientCount: Math.max(0, event.registeredCount - eventUnsubscribedCount(event)),
+      recipientCount: Math.max(0, event.registeredCount - event.unsubscribedCount),
     };
   },
 });
@@ -161,7 +221,7 @@ export const createAndSend = mutation({
     scheduledFor: v.optional(v.number()),
   },
   handler: async (ctx, args) => {
-    await requireEventWithMembership(ctx, args.eventId);
+    await requireEventOwner(ctx, args.eventId);
     const user = await requireUser(ctx);
     const { subject, body } = validateContent(args.subject, args.body);
 
@@ -176,6 +236,12 @@ export const createAndSend = mutation({
     if (args.scheduledFor !== undefined && args.scheduledFor <= now) {
       throw new ConvexError("Scheduled time must be in the future");
     }
+    if (
+      args.scheduledFor !== undefined &&
+      args.scheduledFor > now + MAX_CAMPAIGN_SCHEDULE_AHEAD_MS
+    ) {
+      throw new ConvexError("Emails can be scheduled at most one year ahead");
+    }
 
     const campaignId = await ctx.db.insert("emailCampaigns", {
       eventId: args.eventId,
@@ -186,10 +252,7 @@ export const createAndSend = mutation({
       status: isScheduled ? "scheduled" : "sending",
       scheduledFor: isScheduled ? args.scheduledFor : undefined,
       createdByUserId: user._id,
-      dispatchComplete: false,
       recipientCount: 0,
-      sentCount: 0,
-      failedCount: 0,
       skippedCount: 0,
       updatedAt: now,
     });
@@ -215,7 +278,11 @@ export const createAndSend = mutation({
 export const cancelScheduled = mutation({
   args: { campaignId: v.id("emailCampaigns") },
   handler: async (ctx, { campaignId }) => {
-    const campaign = await requireCampaignWithMembership(ctx, campaignId);
+    const campaign = await ctx.db.get(campaignId);
+    if (!campaign) throw new ConvexError("Email not found");
+    await requireEventOwner(ctx, campaign.eventId);
+    // Dispatch moves the campaign to "sending" in its first mutation, so a
+    // cancel that loses the race to a started dispatch is rejected here.
     if (campaign.status !== "scheduled") {
       throw new ConvexError("Only scheduled emails can be cancelled");
     }

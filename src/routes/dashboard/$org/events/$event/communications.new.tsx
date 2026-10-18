@@ -28,6 +28,8 @@ function NewEmail() {
         <Text variant="muted">Event not found.</Text>
       ) : !isOwner ? (
         <Text variant="muted">Only organisation owners can send emails.</Text>
+      ) : !composeData.canSend ? (
+        <Text variant="muted">Publish the event before emailing participants.</Text>
       ) : (
         <ComposeForm
           eventId={eventId}

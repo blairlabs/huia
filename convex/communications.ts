@@ -6,6 +6,7 @@ import type { Doc, Id } from "./_generated/dataModel";
 import type { MutationCtx, QueryCtx } from "./_generated/server";
 import { requireOwner, requireUser } from "./lib/auth";
 import { getEventWithMembership } from "./lib/events";
+import { isPublicEventStatus } from "./lib/eventStatus";
 import { LIST_LIMIT, MAX_CAMPAIGN_SCHEDULE_AHEAD_MS } from "./lib/limits";
 import { resend } from "./lib/resend";
 import { availableVariables } from "./lib/templateVariables";
@@ -184,6 +185,7 @@ export const composeData = query({
     return {
       variables: availableVariables(fields),
       recipientCount: Math.max(0, event.registeredCount - event.unsubscribedCount),
+      canSend: isPublicEventStatus(event.status),
     };
   },
 });
@@ -221,7 +223,12 @@ export const createAndSend = mutation({
     scheduledFor: v.optional(v.number()),
   },
   handler: async (ctx, args) => {
-    await requireEventOwner(ctx, args.eventId);
+    const event = await requireEventOwner(ctx, args.eventId);
+    // Drafts are organiser-only; an event can't return to draft, so checking
+    // here covers scheduled sends too.
+    if (!isPublicEventStatus(event.status)) {
+      throw new ConvexError("Publish the event before emailing participants");
+    }
     const user = await requireUser(ctx);
     const { subject, body } = validateContent(args.subject, args.body);
 

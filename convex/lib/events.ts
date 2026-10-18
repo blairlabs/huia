@@ -2,6 +2,45 @@ import { ConvexError } from "convex/values";
 import type { Doc, Id } from "@/convex/_generated/dataModel";
 import type { MutationCtx, QueryCtx } from "@/convex/_generated/server";
 import { requireMembership } from "@/convex/lib/auth";
+import {
+  isPublicEventStatus,
+  isValidStatusTransition,
+  type EventStatus,
+} from "@/convex/lib/eventStatus";
+
+export async function getPublicEventBySlugs(
+  ctx: QueryCtx | MutationCtx,
+  orgSlug: string,
+  eventSlug: string,
+): Promise<{ org: Doc<"organizations">; event: Doc<"events"> } | null> {
+  const org = await ctx.db
+    .query("organizations")
+    .withIndex("by_slug", (q) => q.eq("slug", orgSlug))
+    .unique();
+  if (!org) return null;
+  const event = await ctx.db
+    .query("events")
+    .withIndex("by_org_and_slug", (q) => q.eq("orgId", org._id).eq("slug", eventSlug))
+    .unique();
+  if (!event || !isPublicEventStatus(event.status)) return null;
+  return { org, event };
+}
+
+export async function requirePublicEventBySlugs(
+  ctx: QueryCtx | MutationCtx,
+  orgSlug: string,
+  eventSlug: string,
+): Promise<{ org: Doc<"organizations">; event: Doc<"events"> }> {
+  const found = await getPublicEventBySlugs(ctx, orgSlug, eventSlug);
+  if (!found) throw new ConvexError("Event not found");
+  return found;
+}
+
+export function assertValidStatusTransition(from: EventStatus, to: EventStatus): void {
+  if (!isValidStatusTransition(from, to)) {
+    throw new ConvexError(`Cannot change event status from ${from} to ${to}`);
+  }
+}
 
 // Load an event and authorise the caller as a member of its organisation.
 // Returns null when the event does not exist, for read paths that surface a

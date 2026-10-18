@@ -9,3 +9,7 @@ export const LIST_LIMIT = 500;
 // collected, so we forbid it at the source (pricing) and treat it as free at
 // checkout (a near-total discount).
 export const MIN_CHARGE_CENTS = 50;
+
+// Plain-text cap for the organiser-authored message shown after joining a
+// waitlist. Matches the org public description cap.
+export const WAITLIST_CONFIRMATION_TEXT_MAX_CHARS = 500;

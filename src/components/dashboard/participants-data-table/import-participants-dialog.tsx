@@ -1,12 +1,12 @@
 import { useMemo, useRef, useState } from "react";
 import { useMutation } from "convex/react";
 import { toast } from "sonner";
-import Papa from "papaparse";
 import { HugeiconsIcon } from "@hugeicons/react";
 import { FileImportIcon } from "@hugeicons/core-free-icons";
 import { api } from "@/convex/_generated/api";
 import type { Id } from "@/convex/_generated/dataModel";
 import { chunk } from "@/lib/chunk";
+import { normalizeCsvHeader, parseCsvFile, type ParsedCsv } from "@/lib/csv";
 import { getUserErrorMessage } from "@/lib/errors";
 import { toastError } from "@/lib/toast";
 import { Button } from "@/components/ui/button";
@@ -37,12 +37,6 @@ import type { AnswerValue, ParticipantField } from "./types";
 
 const IMPORT_BATCH_SIZE = 50;
 
-type CsvData = {
-  filename: string;
-  headers: string[];
-  rows: string[][];
-};
-
 type MappingState = Record<string, string>;
 
 type FailedImportRow = {
@@ -57,10 +51,6 @@ type ImportProgressState = {
   imported: number;
   failed: FailedImportRow[];
 };
-
-function normalizeHeader(value: string) {
-  return value.toLowerCase().replace(/[^a-z0-9]+/g, "");
-}
 
 function targetForField(field: ParticipantField) {
   return `field:${field._id}`;
@@ -85,36 +75,8 @@ function answerValue(field: ParticipantField, raw: string): AnswerValue {
   return raw.trim();
 }
 
-function parseCsvFile(file: File): Promise<CsvData> {
-  return new Promise((resolve, reject) => {
-    Papa.parse<string[]>(file, {
-      skipEmptyLines: "greedy",
-      complete: (result) => {
-        const [parseError] = result.errors;
-        if (parseError) {
-          const row = typeof parseError.row === "number" ? ` on row ${parseError.row + 1}` : "";
-          reject(new Error(`CSV parse error${row}: ${parseError.message}`));
-          return;
-        }
-        const [rawHeaders, ...rows] = result.data;
-        const headers = (rawHeaders ?? []).map((header) => String(header ?? "").trim());
-        if (headers.length === 0 || headers.every((header) => header === "")) {
-          reject(new Error("CSV must include a header row"));
-          return;
-        }
-        resolve({
-          filename: file.name,
-          headers,
-          rows: rows.filter((row) => row.some((cell) => String(cell ?? "").trim() !== "")),
-        });
-      },
-      error: reject,
-    });
-  });
-}
-
 function autoMappings(headers: string[], fields: ParticipantField[]): MappingState {
-  const normalized = headers.map(normalizeHeader);
+  const normalized = headers.map(normalizeCsvHeader);
 
   function findHeader(candidates: string[]) {
     const index = normalized.findIndex((header) => candidates.includes(header));
@@ -128,8 +90,8 @@ function autoMappings(headers: string[], fields: ParticipantField[]): MappingSta
 
   for (const field of fields) {
     mappings[targetForField(field)] = findHeader([
-      normalizeHeader(field.label),
-      normalizeHeader(field.key),
+      normalizeCsvHeader(field.label),
+      normalizeCsvHeader(field.key),
     ]);
   }
 
@@ -141,7 +103,7 @@ function mappingComplete(mappings: MappingState, fields: ParticipantField[]) {
   return fields.every((field) => !field.required || Boolean(mappings[targetForField(field)]));
 }
 
-function buildRows(csv: CsvData, mappings: MappingState, fields: ParticipantField[]) {
+function buildRows(csv: ParsedCsv, mappings: MappingState, fields: ParticipantField[]) {
   return csv.rows.map((row, index) => {
     const answers = fields.reduce<Record<string, AnswerValue>>((acc, field) => {
       const mappedHeader = mappings[targetForField(field)];
@@ -193,7 +155,7 @@ export function ImportParticipantsDialog({
   const importBatch = useMutation(api.registrations.importBatch);
   const parseRequestRef = useRef(0);
   const [open, setOpen] = useState(false);
-  const [csv, setCsv] = useState<CsvData | null>(null);
+  const [csv, setCsv] = useState<ParsedCsv | null>(null);
   const [mappings, setMappings] = useState<MappingState>({});
   const [sendConfirmationEmails, setSendConfirmationEmails] = useState(false);
   const [importing, setImporting] = useState(false);

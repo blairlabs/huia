@@ -6,55 +6,69 @@ import { ViewIcon, GlobeIcon } from "@hugeicons/core-free-icons";
 import { api } from "@/convex/_generated/api";
 import type { Id } from "@/convex/_generated/dataModel";
 import { Button, buttonVariants } from "@/components/ui/button";
+import { Row } from "@/components/layout";
+import { nextEventStatuses, type EventStatus } from "@/convex/lib/eventStatus";
+import { eventStatusLabel } from "@/lib/event-status";
 import { toastError } from "@/lib/toast";
 import { cn } from "@/lib/utils";
 
 export function EventOverviewActions({
   eventId,
   publicUrl,
-  isPublished,
+  status,
+  isPublic,
   isOwner,
 }: {
   eventId: Id<"events">;
   publicUrl: string;
-  isPublished: boolean;
+  status: EventStatus;
+  isPublic: boolean;
   isOwner: boolean;
 }) {
-  const setPublished = useMutation(api.events.setPublished);
-  const [publishPending, setPublishPending] = useState(false);
+  const setStatus = useMutation(api.events.setStatus);
+  const [pendingStatus, setPendingStatus] = useState<EventStatus | null>(null);
 
-  async function publish() {
-    setPublishPending(true);
+  async function transition(nextStatus: EventStatus) {
+    setPendingStatus(nextStatus);
     try {
-      await setPublished({ eventId, published: true });
-      toast.success("Event published");
+      await setStatus({ eventId, status: nextStatus });
+      toast.success("Event status updated");
     } catch (err) {
-      toastError(err, "Could not publish event");
+      toastError(err, "Could not update event status");
     } finally {
-      setPublishPending(false);
+      setPendingStatus(null);
     }
   }
 
-  if (isPublished) {
-    return (
-      <a
-        href={publicUrl}
-        target="_blank"
-        rel="noreferrer"
-        className={cn(buttonVariants({ size: "lg" }))}
-      >
-        <HugeiconsIcon icon={ViewIcon} size={16} />
-        View
-      </a>
-    );
-  }
+  const [primaryTransition] = nextEventStatuses(status);
+  const showView = isPublic;
+  const showTransition = isOwner && primaryTransition !== undefined;
 
-  if (!isOwner) return null;
+  if (!showView && !showTransition) return null;
 
   return (
-    <Button size="lg" onClick={publish} disabled={publishPending}>
-      <HugeiconsIcon icon={GlobeIcon} size={16} />
-      {publishPending ? "Publishing…" : "Publish"}
-    </Button>
+    <Row gap={2} className="flex-wrap justify-end">
+      {showView ? (
+        <a
+          href={publicUrl}
+          target="_blank"
+          rel="noreferrer"
+          className={cn(buttonVariants({ size: "lg" }))}
+        >
+          <HugeiconsIcon icon={ViewIcon} size={16} />
+          View
+        </a>
+      ) : null}
+      {showTransition && primaryTransition ? (
+        <Button
+          size="lg"
+          onClick={() => void transition(primaryTransition)}
+          disabled={pendingStatus !== null}
+        >
+          <HugeiconsIcon icon={GlobeIcon} size={16} />
+          {pendingStatus ? "Updating…" : `Move to ${eventStatusLabel(primaryTransition)}`}
+        </Button>
+      ) : null}
+    </Row>
   );
 }

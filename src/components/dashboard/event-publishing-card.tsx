@@ -1,66 +1,90 @@
+import { useEffect, useState } from "react";
 import { useMutation } from "convex/react";
 import { toast } from "sonner";
 import { api } from "@/convex/_generated/api";
 import type { Id } from "@/convex/_generated/dataModel";
+import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Label } from "@/components/ui/label";
-import { Switch } from "@/components/ui/switch";
+import { NativeSelect, NativeSelectOption } from "@/components/ui/native-select";
 import { Row, Stack } from "@/components/layout";
 import { Text } from "@/components/text";
+import { nextEventStatuses, type EventStatus } from "@/convex/lib/eventStatus";
+import { eventStatusLabel } from "@/lib/event-status";
 import { toastError } from "@/lib/toast";
 
 export function EventPublishingCard({
   eventId,
   isOwner,
-  isPublished,
-  registrationOpen,
+  status,
 }: {
   eventId: Id<"events">;
   isOwner: boolean;
-  isPublished: boolean;
-  registrationOpen: boolean;
+  status: EventStatus;
 }) {
-  const update = useMutation(api.events.update);
-  const setPublished = useMutation(api.events.setPublished);
+  const setStatus = useMutation(api.events.setStatus);
+  const [nextStatus, setNextStatus] = useState<EventStatus>(status);
+  const [pending, setPending] = useState(false);
+  useEffect(() => {
+    setNextStatus(status);
+  }, [status, eventId]);
+  const transitions = nextEventStatuses(status);
+  const canChange = isOwner && nextStatus !== status && transitions.includes(nextStatus);
 
-  async function togglePublished(next: boolean) {
+  async function saveStatus() {
+    if (!canChange || pending) return;
+    setPending(true);
     try {
-      await setPublished({ eventId, published: next });
-      toast.success(next ? "Event published" : "Event unpublished");
+      await setStatus({ eventId, status: nextStatus });
+      toast.success("Event status updated");
     } catch (err) {
-      toastError(err, next ? "Could not publish event" : "Could not unpublish event");
-    }
-  }
-
-  async function toggleRegistration(next: boolean) {
-    try {
-      await update({ eventId, registrationOpen: next });
-    } catch (err) {
-      toastError(err, next ? "Could not open registration" : "Could not close registration");
+      toastError(err, "Could not update event status");
+    } finally {
+      setPending(false);
     }
   }
 
   return (
     <Card>
       <CardHeader>
-        <CardTitle>Publishing</CardTitle>
+        <CardTitle>Lifecycle</CardTitle>
       </CardHeader>
       <CardContent>
         <Stack gap={4}>
-          <Row className="justify-between">
-            <Stack gap={0}>
-              <Label>Published</Label>
-              <Text variant="muted">Make this event visible at its public URL.</Text>
+          <Stack gap={1}>
+            <Label>Current status</Label>
+            <Text>{eventStatusLabel(status)}</Text>
+            <Text variant="muted">
+              Draft events are private. Waitlist, accepting, and closed events are public.
+            </Text>
+          </Stack>
+
+          <Row gap={2} className="items-end">
+            <Stack gap={2} className="flex-1">
+              <Label htmlFor="event-status">Move to</Label>
+              <NativeSelect
+                id="event-status"
+                value={nextStatus}
+                disabled={!isOwner || pending}
+                onChange={(e) => setNextStatus(e.target.value as EventStatus)}
+                className="w-full max-w-xs"
+              >
+                <NativeSelectOption value={status}>{eventStatusLabel(status)}</NativeSelectOption>
+                {transitions.map((transition) => (
+                  <NativeSelectOption key={transition} value={transition}>
+                    {eventStatusLabel(transition)}
+                  </NativeSelectOption>
+                ))}
+              </NativeSelect>
             </Stack>
-            <Switch checked={isPublished} onCheckedChange={togglePublished} disabled={!isOwner} />
+            <Button onClick={() => void saveStatus()} disabled={!canChange || pending}>
+              {pending ? "Updating…" : "Update status"}
+            </Button>
           </Row>
-          <Row className="justify-between">
-            <Stack gap={0}>
-              <Label>Registration open</Label>
-              <Text variant="muted">Allow new participants to register.</Text>
-            </Stack>
-            <Switch checked={registrationOpen} onCheckedChange={toggleRegistration} />
-          </Row>
+
+          {status === "waitlist" ? (
+            <Text variant="muted">Waitlist events can only move to accepting registrations.</Text>
+          ) : null}
         </Stack>
       </CardContent>
     </Card>

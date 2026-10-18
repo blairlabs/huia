@@ -7,6 +7,7 @@ import type { MutationCtx, QueryCtx } from "./_generated/server";
 import { membershipRole, membershipStatus, richTextContent, type RichTextContent } from "./schema";
 import { getCurrentWorkosUserId, requireMembership, requireOwner } from "./lib/auth";
 import { normalizeHexColor } from "@/convex/lib/color";
+import { PUBLIC_EVENT_STATUSES } from "@/convex/lib/eventStatus";
 import { imageStoragePreview, validateImageStorage } from "@/convex/lib/images";
 import { LIST_LIMIT } from "@/convex/lib/limits";
 import { uniqueSlug } from "@/convex/lib/slug";
@@ -99,11 +100,10 @@ export async function getIconUrl(ctx: QueryCtx, org: Doc<"organizations">) {
   return org.iconStorageId ? await ctx.storage.getUrl(org.iconStorageId) : null;
 }
 
+// Same order as the by_org_status_start_date_sort_creation_time_desc_sort index.
 function comparePublicEvents(a: Doc<"events">, b: Doc<"events">) {
-  const aDate = a.startDate ?? Number.MAX_SAFE_INTEGER;
-  const bDate = b.startDate ?? Number.MAX_SAFE_INTEGER;
-  if (aDate !== bDate) return aDate - bDate;
-  return b._creationTime - a._creationTime;
+  if (a.startDateSort !== b.startDateSort) return a.startDateSort - b.startDateSort;
+  return a.creationTimeDescSort - b.creationTimeDescSort;
 }
 
 function uniqueOrgSlug(ctx: MutationCtx, base: string): Promise<string> {
@@ -164,19 +164,25 @@ export const getPublicPage = query({
       .unique();
     if (!org) return null;
 
-    const orderedPublishedEvents = await ctx.db
-      .query("events")
-      .withIndex("by_org_status_start_date_sort_creation_time_desc_sort", (q) =>
-        q.eq("orgId", org._id).eq("status", "published"),
-      )
-      .order("asc")
-      .take(LIST_LIMIT);
-    const publishedEvents = orderedPublishedEvents.sort(comparePublicEvents);
+    // Each status stream is read in page order (soonest start, then newest), so
+    // the first LIST_LIMIT of the merged streams is the true first page.
+    const publicEventGroups = await Promise.all(
+      PUBLIC_EVENT_STATUSES.map((status) =>
+        ctx.db
+          .query("events")
+          .withIndex("by_org_status_start_date_sort_creation_time_desc_sort", (q) =>
+            q.eq("orgId", org._id).eq("status", status),
+          )
+          .order("asc")
+          .take(LIST_LIMIT),
+      ),
+    );
+    const publicEvents = publicEventGroups.flat().sort(comparePublicEvents).slice(0, LIST_LIMIT);
 
     return {
       org: await toPublicOrg(ctx, org),
       events: await Promise.all(
-        publishedEvents.map(async (event) => ({
+        publicEvents.map(async (event) => ({
           ...event,
           imageUrl: event.bannerStorageId ? await ctx.storage.getUrl(event.bannerStorageId) : null,
         })),

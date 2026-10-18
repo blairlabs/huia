@@ -4,6 +4,7 @@ import { Container, Stack } from "@/components/layout";
 import { PublicRegisterBreadcrumb } from "@/components/public/public-breadcrumbs";
 import { Text } from "@/components/text";
 import { RegistrationSkeleton } from "@/components/public/skeletons";
+import { isAcceptingRegistrations } from "@/convex/lib/eventStatus";
 import { usePublicEvent } from "@/lib/use-public-event";
 
 export const Route = createFileRoute("/$org/$event/register")({
@@ -16,7 +17,7 @@ function Register() {
 
   if (data === undefined) return <RegistrationSkeleton />;
   if (data === null) throw notFound();
-  if (!data.event.registrationOpen) {
+  if (!isAcceptingRegistrations(data.event.status)) {
     return (
       <Container size="5xl">
         <div className="mb-8">

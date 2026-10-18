@@ -5,7 +5,12 @@ import { mutation, query } from "./_generated/server";
 import type { Doc, Id } from "./_generated/dataModel";
 import type { MutationCtx, QueryCtx } from "./_generated/server";
 import { requireMembership } from "./lib/auth";
-import { getEventWithMembership, requireEventWithMembership } from "@/convex/lib/events";
+import {
+  getEventWithMembership,
+  requireEventWithMembership,
+  requirePublicEventBySlugs,
+} from "@/convex/lib/events";
+import { isAcceptingRegistrations } from "./lib/eventStatus";
 import { setTicketCheckedIn } from "./lib/checkIn";
 import { LIST_LIMIT } from "./lib/limits";
 import { answerHasValue, isAnswerEmpty } from "./lib/participantAnswers";
@@ -38,17 +43,10 @@ export const register = mutation({
     answers: v.record(v.string(), answerValue),
   },
   handler: async (ctx, args) => {
-    const org = await ctx.db
-      .query("organizations")
-      .withIndex("by_slug", (q) => q.eq("slug", args.orgSlug))
-      .unique();
-    if (!org) throw new ConvexError("Event not found");
-    const event = await ctx.db
-      .query("events")
-      .withIndex("by_org_and_slug", (q) => q.eq("orgId", org._id).eq("slug", args.eventSlug))
-      .unique();
-    if (!event || event.status !== "published") throw new ConvexError("Event not found");
-    if (!event.registrationOpen) throw new ConvexError("Registration is closed for this event");
+    const { event } = await requirePublicEventBySlugs(ctx, args.orgSlug, args.eventSlug);
+    if (!isAcceptingRegistrations(event.status)) {
+      throw new ConvexError("Registration is closed for this event");
+    }
     if (event.ticketPriceCents > 0) {
       throw new ConvexError("This event requires payment; use checkout");
     }

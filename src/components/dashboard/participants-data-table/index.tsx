@@ -37,6 +37,7 @@ import {
 import { selectionColumn } from "@/components/dashboard/data-table/selection-column";
 import { SortableHeader } from "@/components/dashboard/data-table/sortable-header";
 import { editDeleteActions, RowActionsMenu } from "@/components/dashboard/row-actions-menu";
+import { downloadCsv } from "@/lib/csv";
 import { BulkDeleteParticipantsDialog } from "./bulk-delete-participants-dialog";
 import { DeleteParticipantDialog } from "./delete-participant-dialog";
 import { EditParticipantDialog } from "./edit-participant-dialog";
@@ -44,8 +45,7 @@ import { FieldValueCell } from "./field-value-cell";
 import { ImportParticipantsDialog } from "./import-participants-dialog";
 import {
   buildParticipantsCsv,
-  csvFilename,
-  downloadCsv,
+  participantsCsvFilename,
   type CsvRegistration,
 } from "./participant-csv";
 import type { ParticipantField, Registration } from "./types";
@@ -216,7 +216,7 @@ export function ParticipantsDataTable({
       if (csvChunks.length === 0) {
         csvChunks.push(buildParticipantsCsv([], fields));
       }
-      downloadCsv(csvChunks.join("\n"), csvFilename(event));
+      downloadCsv(csvChunks.join("\n"), participantsCsvFilename(event));
     } catch (err) {
       toastError(err, "Could not export participants");
     } finally {
@@ -232,7 +232,7 @@ export function ParticipantsDataTable({
         eventId,
         registrationIds: selectedIds,
       });
-      downloadCsv(buildParticipantsCsv(rows, fields), csvFilename(event));
+      downloadCsv(buildParticipantsCsv(rows, fields), participantsCsvFilename(event));
     } catch (err) {
       toastError(err, "Could not export selected participants");
     } finally {

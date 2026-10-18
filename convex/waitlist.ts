@@ -44,6 +44,15 @@ async function ensureEmailAvailable(
   }
 }
 
+// Entries added or re-addressed after the event opened would otherwise never be
+// told; queue them the same way the waitlist -> accepting transition does.
+async function queueNotificationsIfAccepting(ctx: MutationCtx, event: Doc<"events">) {
+  if (!isAcceptingRegistrations(event.status)) return;
+  await ctx.scheduler.runAfter(0, internal.waitlist.queueNotificationBatch, {
+    eventId: event._id,
+  });
+}
+
 export const join = mutation({
   args: {
     orgSlug: v.string(),
@@ -199,11 +208,7 @@ export const importBatch = mutation({
       imported += 1;
     }
 
-    // Entries imported after the event opened would otherwise never be told;
-    // queue them the same way the waitlist -> accepting transition does.
-    if (imported > 0 && isAcceptingRegistrations(event.status)) {
-      await ctx.scheduler.runAfter(0, internal.waitlist.queueNotificationBatch, { eventId });
-    }
+    if (imported > 0) await queueNotificationsIfAccepting(ctx, event);
 
     return { imported, failed };
   },
@@ -216,7 +221,7 @@ export const update = mutation({
     email: v.string(),
   },
   handler: async (ctx, { entryId, name, email }) => {
-    const { entry } = await requireOrganiserForEntry(ctx, entryId);
+    const { entry, event } = await requireOrganiserForEntry(ctx, entryId);
     const attendee = validateAttendee(name, email);
     await ensureEmailAvailable(ctx, entry.eventId, attendee.email, entryId);
     const emailChanged = attendee.email !== entry.email;
@@ -232,6 +237,7 @@ export const update = mutation({
           }
         : {}),
     });
+    if (emailChanged) await queueNotificationsIfAccepting(ctx, event);
   },
 });
 

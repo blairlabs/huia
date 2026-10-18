@@ -23,32 +23,53 @@ const answerValue = v.union(v.string(), v.boolean(), v.null());
 
 function checkoutFingerprint(input: {
   name: string;
+  email: string;
   fieldValues: FieldValues;
   discountCodeId?: Id<"discountCodes"> | null;
 }): string {
   return JSON.stringify({
     name: input.name,
+    email: input.email,
     fieldValues: input.fieldValues,
     discountCodeId: input.discountCodeId ?? null,
   });
 }
 
+const CHECKOUT_TTL_MS = 35 * 60 * 1000;
+// Stripe requires `expires_at` to be at least 30 minutes ahead at creation.
+// Use a buffer so clock skew / latency can't push it under the minimum. The
+// local checkout TTL is longer still, so the expiry sweep never races Stripe.
+const STRIPE_SESSION_TTL_MS = 32 * 60 * 1000;
+const STRIPE_MIN_SESSION_TTL_MS = 30 * 60 * 1000;
+const STRIPE_EXPIRY_MARGIN_MS = 30 * 1000;
+const MAX_SUBMISSION_KEY_LENGTH = 128;
+
+// fallow-ignore-next-line complexity
 function isReusableCheckout(
   checkout: Doc<"checkoutSessions">,
+  eventId: Id<"events">,
   amountCents: number,
   fingerprint: string,
+  now: number,
 ): boolean {
+  if (checkout.status !== "pending" || checkout.eventId !== eventId) return false;
+  if (checkout.expiresAt <= now || checkout.amountCents !== amountCents) return false;
+  const stripeRemainingMs = checkout.stripeExpiresAt * 1000 - now;
+  // Without a Stripe session yet, a retried create must still satisfy Stripe's
+  // minimum expiry; with one, it just has to still be open.
+  const minRemainingMs = checkout.stripeSessionId
+    ? STRIPE_EXPIRY_MARGIN_MS
+    : STRIPE_MIN_SESSION_TTL_MS + STRIPE_EXPIRY_MARGIN_MS;
+  if (stripeRemainingMs < minRemainingMs) return false;
   return (
-    checkout.expiresAt > Date.now() &&
-    checkout.amountCents === amountCents &&
     checkoutFingerprint({
       name: checkout.attendeeName,
+      email: checkout.attendeeEmail,
       fieldValues: checkout.fieldValues,
       discountCodeId: checkout.discountCodeId,
     }) === fingerprint
   );
 }
-const CHECKOUT_TTL_MS = 35 * 60 * 1000;
 const SWEEP_BATCH = 100;
 
 export const prepare = internalMutation({
@@ -59,8 +80,13 @@ export const prepare = internalMutation({
     attendeeEmail: v.string(),
     answers: v.record(v.string(), answerValue),
     discountCode: v.optional(v.string()),
+    submissionKey: v.string(),
   },
   handler: async (ctx, args) => {
+    const submissionKey = args.submissionKey.trim();
+    if (!submissionKey || submissionKey.length > MAX_SUBMISSION_KEY_LENGTH) {
+      throw new ConvexError("Invalid submission");
+    }
     const { org, event } = await requirePublicEventBySlugs(ctx, args.orgSlug, args.eventSlug);
     if (!isAcceptingRegistrations(event.status)) {
       throw new ConvexError("Registration is closed for this event");
@@ -106,37 +132,40 @@ export const prepare = internalMutation({
       throw new ConvexError("This organiser can't accept payments yet");
     }
 
-    // Reuse an in-flight checkout for the same submission instead of creating a
-    // duplicate (and a second Stripe session) on double-submit or retry. The
-    // checkout id is also the Stripe idempotency key, so reusing it makes
-    // session creation truly idempotent. Match the full registration snapshot,
-    // not just the amount, so changing any answer (which can leave the price
-    // unchanged) starts a fresh checkout rather than resurfacing a stale one.
-    const fingerprint = checkoutFingerprint({ name, fieldValues, discountCodeId });
+    // Reuse an in-flight checkout for the same form submission (double-submit
+    // or retry) instead of creating a duplicate and a second Stripe session.
+    // Keyed by the client's submission key, not the email: several distinct
+    // registrations may share an email and each needs its own checkout. The
+    // checkout id is also the Stripe idempotency key. Match the full snapshot
+    // so editing any answer before resubmitting starts a fresh checkout.
+    const now = Date.now();
+    const fingerprint = checkoutFingerprint({ name, email, fieldValues, discountCodeId });
     const reusable = (
       await ctx.db
         .query("checkoutSessions")
-        .withIndex("by_event_and_email", (q) =>
-          q.eq("eventId", event._id).eq("attendeeEmail", email),
-        )
-        .filter((q) => q.eq(q.field("status"), "pending"))
+        .withIndex("by_submission_key", (q) => q.eq("submissionKey", submissionKey))
         .collect()
-    ).find((c) => isReusableCheckout(c, amountCents, fingerprint));
+    ).find((c) => isReusableCheckout(c, event._id, amountCents, fingerprint, now));
+    const paidResult = {
+      kind: "paid" as const,
+      attendeeEmail: email,
+      eventName: event.name,
+      orgSlug: org.slug,
+      eventSlug: event.slug,
+    };
     if (reusable) {
       return {
-        kind: "paid" as const,
+        ...paidResult,
         checkoutId: reusable._id,
         amountCents: reusable.amountCents,
         stripeAccountId: reusable.stripeAccountId,
-        attendeeEmail: email,
-        eventName: event.name,
-        orgSlug: org.slug,
-        eventSlug: event.slug,
+        stripeSessionId: reusable.stripeSessionId ?? null,
+        stripeExpiresAt: reusable.stripeExpiresAt,
       };
     }
 
-    const now = Date.now();
     if (resolvedCode) await reserveDiscountUse(ctx, resolvedCode);
+    const stripeExpiresAt = Math.floor((now + STRIPE_SESSION_TTL_MS) / 1000);
     const checkoutId = await ctx.db.insert("checkoutSessions", {
       eventId: event._id,
       attendeeName: name,
@@ -147,19 +176,19 @@ export const prepare = internalMutation({
       amountCents,
       status: "pending",
       stripeAccountId: org.stripeAccountId,
+      submissionKey,
+      stripeExpiresAt,
       expiresAt: now + CHECKOUT_TTL_MS,
       updatedAt: now,
     });
 
     return {
-      kind: "paid" as const,
+      ...paidResult,
       checkoutId,
       amountCents,
       stripeAccountId: org.stripeAccountId,
-      attendeeEmail: email,
-      eventName: event.name,
-      orgSlug: org.slug,
-      eventSlug: event.slug,
+      stripeSessionId: null,
+      stripeExpiresAt,
     };
   },
 });

@@ -1,3 +1,4 @@
+import { useRef } from "react";
 import { useNavigate } from "@tanstack/react-router";
 import { useAction, useMutation } from "convex/react";
 import type { FunctionArgs, FunctionReturnType } from "convex/server";
@@ -41,6 +42,10 @@ export function RegistrationForm({
   const register = useMutation(api.registrations.register);
   const createCheckout = useAction(api.checkoutsActions.createCheckout);
   const navigate = useNavigate();
+  // Identifies this form attempt so a retry or double-submit resumes the same
+  // pending checkout. A fresh page load is a new attempt, so registering again
+  // with the same email (e.g. a second child) gets its own checkout.
+  const submissionKeyRef = useRef<string | null>(null);
   const isPaid = ticketPriceCents > 0;
 
   const registrationSchema = z
@@ -83,9 +88,11 @@ export function RegistrationForm({
 
       try {
         if (isPaid) {
+          submissionKeyRef.current ??= crypto.randomUUID();
           const result = await createCheckout({
             ...payload,
             discountCode: parsed.discountCode.trim() || undefined,
+            submissionKey: submissionKeyRef.current,
           });
           if ("accessToken" in result) {
             toast.success("You're registered!");

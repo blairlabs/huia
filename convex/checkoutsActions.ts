@@ -16,12 +16,22 @@ export const createCheckout = action({
     attendeeEmail: v.string(),
     answers: v.record(v.string(), answerValue),
     discountCode: v.optional(v.string()),
+    submissionKey: v.string(),
   },
   handler: async (ctx, args): Promise<{ accessToken: string } | { url: string }> => {
     const prep = await ctx.runMutation(internal.checkouts.prepare, args);
     if (prep.kind === "free") return { accessToken: prep.accessToken };
 
     const stripe = getStripe();
+    // A retried submission whose Stripe session already exists resumes it.
+    if (prep.stripeSessionId) {
+      const existing = await stripe.checkout.sessions.retrieve(prep.stripeSessionId, undefined, {
+        stripeAccount: prep.stripeAccountId,
+      });
+      if (existing.status === "open" && existing.url) return { url: existing.url };
+      throw new ConvexError("This checkout is no longer available. Reload the page to try again.");
+    }
+
     const appUrl = getAppUrl();
     const session = await stripe.checkout.sessions.create(
       {
@@ -39,11 +49,9 @@ export const createCheckout = action({
         customer_email: prep.attendeeEmail,
         client_reference_id: prep.checkoutId,
         metadata: { checkoutId: prep.checkoutId },
-        // Stripe requires expires_at to be at least 30 minutes ahead; use a
-        // buffer so clock skew / latency can't push the value under the minimum
-        // and have Stripe reject the session. The local checkout TTL is longer
-        // still, so our expiry sweep never races ahead of Stripe's.
-        expires_at: Math.floor(Date.now() / 1000) + 31 * 60,
+        // Fixed when the checkout was prepared, so a retry under the same
+        // idempotency key sends identical params.
+        expires_at: prep.stripeExpiresAt,
         success_url: `${appUrl}/${prep.orgSlug}/${prep.eventSlug}/success?cs={CHECKOUT_SESSION_ID}`,
         cancel_url: `${appUrl}/${prep.orgSlug}/${prep.eventSlug}/register`,
       },

@@ -61,7 +61,7 @@ A person registered for an Event, with a name and an email.
 _Avoid_: Attendee, registrant, guest
 
 **Registration**:
-The record that a Participant signed up for an Event, holding their name, email, and Participant Field answers. Emails are not unique: several Registrations for one Event can share an email, such as a parent registering two children. Each Registration has one Ticket.
+The record that a Participant signed up for an Event, holding their name, email, and Participant Field answers. Emails are not unique: several Registrations for one Event can share an email, such as a parent registering two children. Each Registration has one Ticket and its own confirmation email.
 _Avoid_: Signup, booking, order
 
 **Participant Field**:

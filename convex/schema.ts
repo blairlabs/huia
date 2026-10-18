@@ -242,9 +242,7 @@ export default defineSchema({
     attendeeEmail: v.string(),
     fieldValues,
     updatedAt: v.number(),
-  })
-    .index("by_event", ["eventId"])
-    .index("by_event_and_email", ["eventId", "attendeeEmail"]),
+  }).index("by_event", ["eventId"]),
 
   discountCodes: defineTable({
     eventId: v.id("events"),
@@ -271,11 +269,19 @@ export default defineSchema({
     stripeSessionId: v.optional(v.string()),
     stripeAccountId: v.string(),
     registrationId: v.optional(v.id("registrations")),
+    // Client-generated key for one registration form attempt. Retries and
+    // double-submits of the same attempt reuse the pending checkout; a new
+    // attempt (e.g. a parent registering a second child with the same email)
+    // gets its own checkout.
+    submissionKey: v.string(),
+    // Unix seconds passed to Stripe as `expires_at`. Stored so a retried
+    // session create sends identical params under the same idempotency key.
+    stripeExpiresAt: v.number(),
     expiresAt: v.number(),
     updatedAt: v.number(),
   })
     .index("by_event", ["eventId"])
-    .index("by_event_and_email", ["eventId", "attendeeEmail"])
+    .index("by_submission_key", ["submissionKey"])
     .index("by_stripe_session", ["stripeSessionId"])
     .index("by_status_and_expiry", ["status", "expiresAt"]),
 

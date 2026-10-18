@@ -9,6 +9,10 @@ pnpm install
 pnpm dev
 ```
 
+## T3 Code
+
+`t3.json` configures [T3 Code](https://t3.codes). New threads run in git worktrees, and each new worktree runs `scripts/setup-worktree.sh` before the agent starts. The script copies untracked `.env*` files (such as `.env.local`) from the main checkout without overwriting existing ones, runs `direnv allow` if direnv is installed, and runs `pnpm install --frozen-lockfile` (through `nix develop` when pnpm is not on `PATH`). You can re-run it safely.
+
 ## Scripts
 
 ```bash

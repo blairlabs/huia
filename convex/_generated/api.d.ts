@@ -28,6 +28,7 @@ import type * as lib_badge_template_fields from "../lib/badge_template_fields.js
 import type * as lib_checkIn from "../lib/checkIn.js";
 import type * as lib_color from "../lib/color.js";
 import type * as lib_email from "../lib/email.js";
+import type * as lib_eventStatus from "../lib/eventStatus.js";
 import type * as lib_events from "../lib/events.js";
 import type * as lib_images from "../lib/images.js";
 import type * as lib_limits from "../lib/limits.js";
@@ -81,6 +82,7 @@ declare const fullApi: ApiFromModules<{
   "lib/checkIn": typeof lib_checkIn;
   "lib/color": typeof lib_color;
   "lib/email": typeof lib_email;
+  "lib/eventStatus": typeof lib_eventStatus;
   "lib/events": typeof lib_events;
   "lib/images": typeof lib_images;
   "lib/limits": typeof lib_limits;

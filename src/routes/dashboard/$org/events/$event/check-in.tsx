@@ -41,8 +41,8 @@ function ManualLookupEmptyState({
   return (
     <Empty className="py-8">
       <EmptyHeader>
-        <EmptyTitle>No registrations yet</EmptyTitle>
-        <EmptyDescription>Registrations will appear here when attendees sign up.</EmptyDescription>
+        <EmptyTitle>No participants yet</EmptyTitle>
+        <EmptyDescription>Participants will appear here once they register.</EmptyDescription>
       </EmptyHeader>
     </Empty>
   );

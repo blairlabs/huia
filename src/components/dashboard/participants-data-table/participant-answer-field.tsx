@@ -24,44 +24,52 @@ type AnswerFieldRenderer = {
 
 function TextAnswerField({
   field,
-  customField,
+  participantField,
   id,
 }: {
   field: AnswerFieldRenderer;
-  customField: ParticipantField;
+  participantField: ParticipantField;
   id: string;
 }) {
-  return <field.TextField id={id} label={customField.label} required={customField.required} />;
+  return (
+    <field.TextField id={id} label={participantField.label} required={participantField.required} />
+  );
 }
 
 function TextareaAnswerField({
   field,
-  customField,
+  participantField,
   id,
 }: {
   field: AnswerFieldRenderer;
-  customField: ParticipantField;
+  participantField: ParticipantField;
   id: string;
 }) {
-  return <field.TextareaField id={id} label={customField.label} required={customField.required} />;
+  return (
+    <field.TextareaField
+      id={id}
+      label={participantField.label}
+      required={participantField.required}
+    />
+  );
 }
 
 function SelectAnswerField({
   field,
-  customField,
+  participantField,
   id,
 }: {
   field: AnswerFieldRenderer;
-  customField: ParticipantField;
+  participantField: ParticipantField;
   id: string;
 }) {
   return (
     <field.NativeSelectField
       id={id}
-      label={customField.label}
-      required={customField.required}
+      label={participantField.label}
+      required={participantField.required}
       placeholder="Select an option"
-      options={(customField.options ?? []).map((option) => ({
+      options={(participantField.options ?? []).map((option) => ({
         label: option,
         value: option,
       }))}
@@ -71,14 +79,20 @@ function SelectAnswerField({
 
 function CheckboxAnswerField({
   field,
-  customField,
+  participantField,
   id,
 }: {
   field: AnswerFieldRenderer;
-  customField: ParticipantField;
+  participantField: ParticipantField;
   id: string;
 }) {
-  return <field.CheckboxField id={id} label={customField.label} required={customField.required} />;
+  return (
+    <field.CheckboxField
+      id={id}
+      label={participantField.label}
+      required={participantField.required}
+    />
+  );
 }
 
 const answerFieldByType = {
@@ -90,10 +104,10 @@ const answerFieldByType = {
 
 export function ParticipantAnswerField({
   regId,
-  customField,
+  participantField,
 }: {
   regId: Registration["_id"];
-  customField: ParticipantField;
+  participantField: ParticipantField;
 }) {
   const form = useAppFormContext({
     defaultValues: {
@@ -103,13 +117,13 @@ export function ParticipantAnswerField({
       answers: {},
     } satisfies ParticipantFormValues,
   });
-  const fieldName = `answers.${customField._id}` as `answers.${string}`;
-  const id = `participant-${regId}-${customField._id}`;
-  const AnswerField = answerFieldByType[customField.type];
+  const fieldName = `answers.${participantField._id}` as `answers.${string}`;
+  const id = `participant-${regId}-${participantField._id}`;
+  const AnswerField = answerFieldByType[participantField.type];
 
   return (
     <form.AppField name={fieldName}>
-      {(field) => <AnswerField field={field} customField={customField} id={id} />}
+      {(field) => <AnswerField field={field} participantField={participantField} id={id} />}
     </form.AppField>
   );
 }

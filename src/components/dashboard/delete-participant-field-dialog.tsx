@@ -3,7 +3,7 @@ import { api } from "@/convex/_generated/api";
 import type { Id } from "@/convex/_generated/dataModel";
 import { DeleteConfirmationDialog } from "@/components/dashboard/delete-confirmation-dialog";
 
-export function DeleteCustomFieldDialog({
+export function DeleteParticipantFieldDialog({
   fieldId,
   fieldLabel,
   children,
@@ -19,8 +19,8 @@ export function DeleteCustomFieldDialog({
       title="Delete field?"
       description={
         <>
-          This will remove the &ldquo;{fieldLabel}&rdquo; field from registration. Existing
-          registration data for this field will be kept.
+          This will remove the &ldquo;{fieldLabel}&rdquo; field from the registration form. Existing
+          answers to this field will be kept.
         </>
       }
       confirmLabel="Delete field"

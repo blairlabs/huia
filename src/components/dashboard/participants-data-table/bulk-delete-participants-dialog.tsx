@@ -23,10 +23,10 @@ export function BulkDeleteParticipantsDialog({
   return (
     <BulkDeleteDialog
       count={registrationIds.length}
-      noun="registration"
-      description="This will permanently delete the selected registrations and tickets. This cannot be undone."
-      confirmLabel="Delete registrations"
-      errorLabel="Could not delete registrations"
+      noun="participant"
+      description="This will permanently delete the selected participants' registrations and tickets. This cannot be undone."
+      confirmLabel="Delete participants"
+      errorLabel="Could not delete participants"
       open={open}
       onOpenChange={onOpenChange}
       onDelete={async () => {
@@ -37,7 +37,7 @@ export function BulkDeleteParticipantsDialog({
       onDeleted={() => {
         onDeleted();
         const count = registrationIds.length;
-        toast.success(count === 1 ? "Registration deleted" : `${count} registrations deleted`);
+        toast.success(count === 1 ? "Participant deleted" : `${count} participants deleted`);
       }}
     />
   );

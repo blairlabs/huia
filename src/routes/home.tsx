@@ -17,13 +17,13 @@ const features = [
   },
   {
     title: "Custom registration",
-    body: "Collect exactly the attendee details your event needs.",
+    body: "Collect exactly the participant details your event needs.",
     icon: UserEdit01Icon,
     accent: "[--feature-accent:var(--color-violet-500)]",
   },
   {
     title: "Tickets by email",
-    body: "Every attendee gets a ticket with a QR code for the door.",
+    body: "Every participant gets a ticket with a QR code for the door.",
     icon: Ticket01Icon,
     accent: "[--feature-accent:var(--color-amber-500)]",
   },

@@ -31,7 +31,7 @@ import { LineSkeleton } from "@/components/line-skeleton";
 import { Row, Stack } from "@/components/layout";
 import { Skeleton } from "@/components/ui/skeleton";
 import { Text } from "@/components/text";
-import { DeleteCustomFieldDialog } from "@/components/dashboard/delete-custom-field-dialog";
+import { DeleteParticipantFieldDialog } from "@/components/dashboard/delete-participant-field-dialog";
 import { CardTitleSkeleton } from "@/components/dashboard/skeletons/shared";
 import { toastError } from "@/lib/toast";
 
@@ -87,7 +87,7 @@ function fieldFormValues(field: ParticipantField): FieldFormValues {
   };
 }
 
-function CustomFieldFormFields({
+function ParticipantFieldFormFields({
   idPrefix,
   typeDisabled,
   typeDisabledHint,
@@ -200,7 +200,7 @@ function FieldCardSkeleton({ showRequiredBadge = false }: { showRequiredBadge?: 
   );
 }
 
-function CustomFieldsManagerSkeleton() {
+function ParticipantFieldsManagerSkeleton() {
   return (
     <Card>
       <CardHeader>
@@ -225,11 +225,11 @@ function CustomFieldsManagerSkeleton() {
   );
 }
 
-export function CustomFieldsManager({ eventId }: { eventId: Id<"events"> }) {
+export function ParticipantFieldsManager({ eventId }: { eventId: Id<"events"> }) {
   const fields = useQuery(api.participantFields.listForEvent, { eventId });
   const [showArchived, setShowArchived] = useState(false);
 
-  if (fields === undefined) return <CustomFieldsManagerSkeleton />;
+  if (fields === undefined) return <ParticipantFieldsManagerSkeleton />;
 
   const active = fields.filter((f) => f.archivedAt === undefined);
   const archived = fields.filter((f) => f.archivedAt !== undefined);
@@ -239,14 +239,14 @@ export function CustomFieldsManager({ eventId }: { eventId: Id<"events"> }) {
   return (
     <Card>
       <CardHeader>
-        <CardTitle>Custom fields</CardTitle>
+        <CardTitle>Participant fields</CardTitle>
       </CardHeader>
       <CardContent>
         <Stack gap={4}>
           <Row className="justify-between">
             <Stack gap={0}>
-              <Label>Registration fields</Label>
-              <Text variant="muted">Collect extra details from attendees at registration.</Text>
+              <Label>Active fields</Label>
+              <Text variant="muted">Questions participants answer when they register.</Text>
             </Stack>
             <AddFieldDialog eventId={eventId} />
           </Row>
@@ -260,11 +260,11 @@ export function CustomFieldsManager({ eventId }: { eventId: Id<"events"> }) {
                   actions={
                     <Row gap={1}>
                       <EditFieldDialog field={field} />
-                      <DeleteCustomFieldDialog fieldId={field._id} fieldLabel={field.label}>
+                      <DeleteParticipantFieldDialog fieldId={field._id} fieldLabel={field.label}>
                         <Button variant="ghost" size="icon-sm">
                           <HugeiconsIcon icon={Delete02Icon} size={16} />
                         </Button>
-                      </DeleteCustomFieldDialog>
+                      </DeleteParticipantFieldDialog>
                     </Row>
                   }
                 />
@@ -273,9 +273,9 @@ export function CustomFieldsManager({ eventId }: { eventId: Id<"events"> }) {
           ) : (
             <Empty className="border">
               <EmptyHeader>
-                <EmptyTitle>No custom fields yet</EmptyTitle>
+                <EmptyTitle>No participant fields yet</EmptyTitle>
                 <EmptyDescription>
-                  Add a registration field to collect extra details from attendees.
+                  Add a field to collect extra details when participants register.
                 </EmptyDescription>
               </EmptyHeader>
             </Empty>
@@ -344,7 +344,7 @@ function FieldFormDialog({
   submitLabel: ReactNode;
   pendingLabel: ReactNode;
   requireDirty?: boolean;
-  fieldFormProps: ComponentProps<typeof CustomFieldFormFields>;
+  fieldFormProps: ComponentProps<typeof ParticipantFieldFormFields>;
 }) {
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
@@ -361,7 +361,7 @@ function FieldFormDialog({
           className="grid gap-4"
         >
           <form.AppForm>
-            <CustomFieldFormFields {...fieldFormProps} />
+            <ParticipantFieldFormFields {...fieldFormProps} />
             <DialogFooter>
               <form.SubmitButton
                 pendingLabel={pendingLabel}
@@ -420,7 +420,7 @@ function EditFieldDialog({ field }: { field: ParticipantField }) {
           <HugeiconsIcon icon={Edit02Icon} size={16} />
         </Button>
       }
-      title="Edit registration field"
+      title="Edit participant field"
       open={open}
       onOpenChange={setOpen}
       form={form}
@@ -507,7 +507,7 @@ function AddFieldDialog({ eventId }: { eventId: Id<"events"> }) {
           Add field
         </Button>
       }
-      title="Add registration field"
+      title="Add participant field"
       open={open}
       onOpenChange={handleOpenChange}
       form={form}

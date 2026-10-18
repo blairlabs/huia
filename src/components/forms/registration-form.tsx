@@ -136,31 +136,31 @@ export function RegistrationForm({
                   {(field) => <field.TextField label="Email" type="email" required />}
                 </form.AppField>
 
-                {fields.map((customField) => {
-                  const fieldName = `answers.${customField._id}` as `answers.${string}`;
-                  const id = `field-${customField._id}`;
+                {fields.map((participantField) => {
+                  const fieldName = `answers.${participantField._id}` as `answers.${string}`;
+                  const id = `field-${participantField._id}`;
 
                   return (
-                    <form.AppField key={customField._id} name={fieldName}>
+                    <form.AppField key={participantField._id} name={fieldName}>
                       {(field) =>
-                        customField.type === "text" ? (
+                        participantField.type === "text" ? (
                           <field.TextField
                             id={id}
-                            label={customField.label}
-                            required={customField.required}
+                            label={participantField.label}
+                            required={participantField.required}
                           />
-                        ) : customField.type === "textarea" ? (
+                        ) : participantField.type === "textarea" ? (
                           <field.TextareaField
                             id={id}
-                            label={customField.label}
-                            required={customField.required}
+                            label={participantField.label}
+                            required={participantField.required}
                           />
-                        ) : customField.type === "select" ? (
+                        ) : participantField.type === "select" ? (
                           <field.NativeSelectField
                             id={id}
-                            label={customField.label}
-                            required={customField.required}
-                            options={(customField.options ?? []).map((option) => ({
+                            label={participantField.label}
+                            required={participantField.required}
+                            options={(participantField.options ?? []).map((option) => ({
                               label: option,
                               value: option,
                             }))}
@@ -168,8 +168,8 @@ export function RegistrationForm({
                         ) : (
                           <field.CheckboxField
                             id={id}
-                            label={customField.label}
-                            required={customField.required}
+                            label={participantField.label}
+                            required={participantField.required}
                           />
                         )
                       }

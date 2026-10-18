@@ -27,7 +27,7 @@ An Organisation's icon, logo, and accent colour. The icon is the small square ma
 _Avoid_: Theme, brand kit
 
 **Public Page**:
-A page anyone can view without signing in: the Organisation page listing its published Events, and each published Event's page and registration form.
+A page anyone can view without signing in: the Organisation page listing its public Events, and each public Event's page with its registration or waitlist form. Every status except Draft is public.
 _Avoid_: Landing page, storefront
 
 ### Events and registration
@@ -40,13 +40,21 @@ _Avoid_: Meeting, listing
 An Event status. A draft Event is visible only to Organisers.
 _Avoid_: Unpublished, hidden
 
-**Published**:
-An Event status. A published Event has a Public Page.
-_Avoid_: Live, public
+**Waitlist**:
+An Event status. A waitlist Event has a Public Page where people join its Waitlist instead of registering. It can only move to Accepting registrations.
+_Avoid_: Pre-registration, interest list
 
-**Registration open**:
-Whether a published Event accepts new Registrations. Closing registration keeps the Event published.
-_Avoid_: Sales open, accepting signups
+**Accepting registrations**:
+An Event status. The Event has a Public Page and accepts new Registrations. Moving an Event here emails everyone on its Waitlist.
+_Avoid_: Published, live, registration open, sales open
+
+**Closed**:
+An Event status. The Event keeps its Public Page but accepts no new Registrations. It can reopen to Accepting registrations.
+_Avoid_: Ended, archived, unpublished
+
+**Waitlist Entry**:
+A person's name and email on an Event's Waitlist, to be emailed once when the Event starts accepting registrations. Emails are unique per Event. A Waitlist Entry is not a Registration.
+_Avoid_: Signup, lead, subscriber
 
 **Participant**:
 A person registered for an Event, with a name and an email.
@@ -109,7 +117,7 @@ _Avoid_: Partner, supporter
 ## Relationships
 
 - An **Organisation** has many **Memberships** and many **Events**.
-- An **Event** has many **Participant Fields**, **Discount Codes**, **Checkouts**, and **Registrations**, and at most one **Badge Template**.
+- An **Event** has many **Participant Fields**, **Discount Codes**, **Checkouts**, **Registrations**, and **Waitlist Entries**, and at most one **Badge Template**.
 - A **Registration** belongs to one **Participant** and has one **Ticket**.
 - A completed **Checkout** creates one **Registration**.
 - A **Check-in** records which **Membership** checked the **Ticket** in.

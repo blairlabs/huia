@@ -8,7 +8,6 @@ import { requireOwner, requireUser } from "./lib/auth";
 import { getEventWithMembership } from "./lib/events";
 import { isPublicEventStatus } from "./lib/eventStatus";
 import { LIST_LIMIT, MAX_CAMPAIGN_SCHEDULE_AHEAD_MS } from "./lib/limits";
-import { resend } from "./lib/resend";
 import { availableVariables } from "./lib/templateVariables";
 import { deliveryStatus } from "./schema";
 
@@ -119,19 +118,6 @@ export const getCampaign = query({
   },
 });
 
-// The Resend component gives up on an email after its retries without emitting
-// a webhook event, so a delivery can stay "queued" after the send failed. Read
-// the component's status for queued rows so the list shows the failure.
-async function queuedSendFailure(
-  ctx: QueryCtx,
-  delivery: Doc<"emailDeliveries">,
-): Promise<string | null> {
-  if (delivery.status !== "queued" || !delivery.resendEmailId) return null;
-  const emailStatus = await resend.status(ctx, delivery.resendEmailId);
-  if (emailStatus?.status !== "failed") return null;
-  return emailStatus.errorMessage ?? "Send failed";
-}
-
 // Paginated so organisers can page through every delivery; the optional
 // status filter uses the by_campaign_and_status index to find failures.
 export const listDeliveries = query({
@@ -145,28 +131,31 @@ export const listDeliveries = query({
     const campaign = await getCampaignForEvent(ctx, eventId, campaignId);
     if (!campaign) return { page: [], isDone: true, continueCursor: "" };
 
-    const page = await ctx.db
-      .query("emailDeliveries")
-      .withIndex("by_campaign_and_status", (q) =>
-        status === undefined
-          ? q.eq("campaignId", campaignId)
-          : q.eq("campaignId", campaignId).eq("status", status),
-      )
-      .order("desc")
-      .paginate(paginationOpts);
+    // Unfiltered pages use by_campaign so rows come in creation order rather
+    // than grouped by status.
+    const deliveries =
+      status === undefined
+        ? ctx.db
+            .query("emailDeliveries")
+            .withIndex("by_campaign", (q) => q.eq("campaignId", campaignId))
+        : ctx.db
+            .query("emailDeliveries")
+            .withIndex("by_campaign_and_status", (q) =>
+              q.eq("campaignId", campaignId).eq("status", status),
+            );
+    const page = await deliveries.order("desc").paginate(paginationOpts);
 
     return {
       ...page,
       page: await Promise.all(
         page.page.map(async (delivery) => {
           const registration = await ctx.db.get(delivery.registrationId);
-          const sendFailure = await queuedSendFailure(ctx, delivery);
           return {
             _id: delivery._id,
             toAddress: delivery.toAddress,
             participantName: registration?.attendeeName ?? null,
-            status: sendFailure === null ? delivery.status : ("failed" as const),
-            error: sendFailure ?? delivery.error ?? null,
+            status: delivery.status,
+            error: delivery.error ?? null,
           };
         }),
       ),
@@ -261,6 +250,7 @@ export const createAndSend = mutation({
       createdByUserId: user._id,
       recipientCount: 0,
       skippedCount: 0,
+      batchesStarted: 0,
       updatedAt: now,
     });
 

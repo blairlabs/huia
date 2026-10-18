@@ -413,8 +413,20 @@ export default defineSchema({
     recipientCount: v.number(),
     // Participants left out because they had unsubscribed.
     skippedCount: v.number(),
+    batchesStarted: v.number(),
+    // The batch the send action is working on. Cleared when it finishes; the
+    // stalled-campaign cron closes a batch whose action died.
+    activeBatch: v.optional(
+      v.object({
+        number: v.number(),
+        deliveryIds: v.array(v.id("emailDeliveries")),
+        nextCursor: v.union(v.string(), v.null()),
+      }),
+    ),
     updatedAt: v.number(),
-  }).index("by_event", ["eventId"]),
+  })
+    .index("by_event", ["eventId"])
+    .index("by_status_and_updated_at", ["status", "updatedAt"]),
 
   // One row per recipient of a campaign — kept off the campaign document so the
   // recipient list never bloats a single doc (1MB limit) and per-send status
@@ -430,7 +442,9 @@ export default defineSchema({
     error: v.optional(v.string()),
     updatedAt: v.number(),
   })
+    .index("by_campaign", ["campaignId"])
     .index("by_campaign_and_status", ["campaignId", "status"])
     .index("by_event", ["eventId"])
+    .index("by_status_and_updated_at", ["status", "updatedAt"])
     .index("by_resend_email_id", ["resendEmailId"]),
 });

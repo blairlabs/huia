@@ -1,31 +1,40 @@
 import type { JSONContent } from "@tiptap/react";
+import { z } from "zod";
+import type { RichTextContent } from "@/convex/schema";
 
-export function richTextToPlainText(content: unknown): string {
-  if (!content || typeof content !== "object") return "";
+export type { RichTextContent };
+
+// Form field holding a RichTextEditor value. Forms keep Tiptap's loosely typed
+// JSONContent (TanStack Form cannot derive field keys from the recursive
+// RichTextContent type); parsing narrows it to the `richTextContent` validator
+// shape the Convex mutations accept. StarterKit's root node is always `doc`,
+// and the server validates the full shape.
+export const richTextFieldSchema = z
+  .custom<JSONContent | undefined>()
+  .transform((content) => content as RichTextContent | undefined);
+
+type PlainTextNode = { text?: string; content?: PlainTextNode[] };
+
+export function richTextToPlainText(content: PlainTextNode | undefined): string {
+  if (!content) return "";
 
   const parts: string[] = [];
 
-  // `content` is stored as `v.any()`, so nodes may be malformed (null children,
-  // non-array `content`, non-string `text`). Guard each node before recursing so
-  // bad data degrades to an empty excerpt instead of crashing the page.
-  //
   // Adjacent inline text nodes (e.g. a word split at a mark boundary like
   // `he` + bold `llo`) must be concatenated without a separator; a space is
   // only inserted at container/block boundaries so words stay intact.
-  function visit(current: unknown) {
-    if (!current || typeof current !== "object") return;
-    const node = current as JSONContent;
-    if (typeof node.text === "string") parts.push(node.text);
-    if (Array.isArray(node.content)) {
+  function visit(node: PlainTextNode) {
+    if (node.text !== undefined) parts.push(node.text);
+    if (node.content) {
       node.content.forEach(visit);
       parts.push(" ");
     }
   }
 
-  visit(content as JSONContent);
+  visit(content);
   return parts.join("").replace(/\s+/g, " ").trim();
 }
 
-export function hasRichTextContent(content: unknown): boolean {
+export function hasRichTextContent(content: PlainTextNode | undefined): boolean {
   return richTextToPlainText(content).length > 0;
 }

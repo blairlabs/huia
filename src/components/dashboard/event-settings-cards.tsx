@@ -2,7 +2,6 @@ import { useState } from "react";
 import { Link } from "@tanstack/react-router";
 import { useMutation } from "convex/react";
 import { toast } from "sonner";
-import type { JSONContent } from "@tiptap/react";
 import { z, type RefinementCtx } from "zod";
 import { api } from "@/convex/_generated/api";
 import { useAppForm } from "@/components/forms/form";
@@ -14,6 +13,7 @@ import { UploadDropzone, type CurrentPreview } from "@/components/ui/upload";
 import { Stack } from "@/components/layout";
 import { Text } from "@/components/text";
 import { RichTextEditor } from "@/components/rich-text-editor";
+import { richTextFieldSchema } from "@/lib/rich-text-content";
 import {
   eventDateFromInput,
   eventDateToInput,
@@ -45,7 +45,7 @@ const generalSchema = z.object({
   contactEmail: z.string(),
   startDate: eventDateInputSchema,
   endDate: eventDateInputSchema,
-  description: z.custom<JSONContent | undefined>(),
+  description: richTextFieldSchema,
 });
 
 function validateTicketPricing(
@@ -80,7 +80,7 @@ const pricingSchema = z
   })
   .superRefine(validateTicketPricing);
 
-function generalDraft(event: EventDoc) {
+function generalDraft(event: EventDoc): z.input<typeof generalSchema> {
   return {
     name: event.name,
     slug: event.slug,
@@ -88,7 +88,7 @@ function generalDraft(event: EventDoc) {
     contactEmail: event.contactEmail ?? "",
     startDate: eventDateToInput(event.startDate),
     endDate: eventDateToInput(event.endDate),
-    description: event.description as JSONContent | undefined,
+    description: event.description,
   };
 }
 

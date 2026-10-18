@@ -1,7 +1,5 @@
 import { useMutation } from "convex/react";
-import type { FunctionArgs } from "convex/server";
 import { toast } from "sonner";
-import type { JSONContent } from "@tiptap/react";
 import { z } from "zod";
 import { api } from "@/convex/_generated/api";
 import type { useOrg } from "@/lib/use-org";
@@ -13,19 +11,18 @@ import { Stack } from "@/components/layout";
 import { Text } from "@/components/text";
 import { LogoUpload } from "@/components/dashboard/logo-upload";
 import { RichTextEditor } from "@/components/rich-text-editor";
-import { richTextToPlainText } from "@/lib/rich-text-content";
+import { richTextFieldSchema, richTextToPlainText } from "@/lib/rich-text-content";
 import { AccentPreview } from "@/components/dashboard/accent-preview";
 import { toastError } from "@/lib/toast";
 
 type Org = NonNullable<ReturnType<typeof useOrg>["org"]>;
-type UpdateBrandingArgs = FunctionArgs<typeof api.organizations.updateBranding>;
 
 const PUBLIC_DESCRIPTION_MAX_CHARS = 500;
 
 const brandingSchema = z.object({
   name: z.string().trim().min(1, "Organisation name is required"),
   accent: z.string().trim().min(1, "Accent colour is required"),
-  publicDescription: z.custom<JSONContent | undefined>().superRefine((value, ctx) => {
+  publicDescription: richTextFieldSchema.superRefine((value, ctx) => {
     if (richTextToPlainText(value).length > PUBLIC_DESCRIPTION_MAX_CHARS) {
       ctx.addIssue({
         code: "custom",
@@ -35,11 +32,11 @@ const brandingSchema = z.object({
   }),
 });
 
-function brandingDraft(org: Org) {
+function brandingDraft(org: Org): z.input<typeof brandingSchema> {
   return {
     name: org.name,
     accent: org.accentColor ?? "#18181b",
-    publicDescription: org.publicDescription as JSONContent | undefined,
+    publicDescription: org.publicDescription,
   };
 }
 
@@ -52,7 +49,7 @@ export function OrgBrandingCard({ org, isOwner }: { org: Org; isOwner: boolean }
       orgId: org._id,
       name: parsed.name,
       accentColor: parsed.accent,
-      publicDescription: parsed.publicDescription as UpdateBrandingArgs["publicDescription"],
+      publicDescription: parsed.publicDescription,
     });
     return parsed;
   }

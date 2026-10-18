@@ -4,7 +4,7 @@ import { internal } from "./_generated/api";
 import type { Doc, Id } from "./_generated/dataModel";
 import { internalMutation, internalQuery, mutation, query } from "./_generated/server";
 import type { MutationCtx, QueryCtx } from "./_generated/server";
-import { membershipRole, membershipStatus, richTextContent } from "./schema";
+import { membershipRole, membershipStatus, richTextContent, type RichTextContent } from "./schema";
 import { getCurrentWorkosUserId, requireMembership, requireOwner } from "./lib/auth";
 import { normalizeHexColor } from "@/convex/lib/color";
 import { imageStoragePreview, validateImageStorage } from "@/convex/lib/images";
@@ -16,17 +16,14 @@ const ICON_MAX_BYTES = 512 * 1024;
 const LOGO_MAX_BYTES = 4 * 1024 * 1024;
 const PUBLIC_DESCRIPTION_MAX_CHARS = 500;
 
-type RichTextLike = { text?: unknown; content?: unknown };
+type RichTextNode = { text?: string; content?: RichTextNode[] };
 
-function richTextPlainTextLength(content: unknown, max: number): number {
+function richTextPlainTextLength(content: RichTextContent, max: number): number {
   let length = 0;
-  function visit(current: unknown) {
-    if (!current || typeof current !== "object" || length > max) return;
-    const node = current as RichTextLike;
-    if (typeof node.text === "string") length += node.text.length;
-    if (Array.isArray(node.content)) {
-      for (const child of node.content) visit(child);
-    }
+  function visit(node: RichTextNode) {
+    if (length > max) return;
+    if (node.text !== undefined) length += node.text.length;
+    for (const child of node.content ?? []) visit(child);
   }
   visit(content);
   return length;

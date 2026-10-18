@@ -128,14 +128,13 @@ export async function confirmRegistration(
   return result;
 }
 
-export async function ensureUnsubscribeToken(
-  ctx: MutationCtx,
+// The unsubscribe token is a capability for the participant alone; strip it
+// from any registration returned to organisers or the ticket page.
+export function withoutUnsubscribeToken(
   registration: Doc<"registrations">,
-): Promise<string> {
-  if (registration.unsubscribeToken) return registration.unsubscribeToken;
-  const token = randomToken();
-  await ctx.db.patch(registration._id, { unsubscribeToken: token, updatedAt: Date.now() });
-  return token;
+): Omit<Doc<"registrations">, "unsubscribeToken"> {
+  const { unsubscribeToken: _unsubscribeToken, ...rest } = registration;
+  return rest;
 }
 
 export async function insertRegistrationWithTicket(

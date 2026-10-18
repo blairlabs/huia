@@ -1,5 +1,5 @@
 // Shared `{{ variable }}` templating used by both printable badges and
-// broadcast emails, so there is a single source of truth for how attendee data
+// broadcast emails, so there is a single source of truth for how participant data
 // is turned into merge variables and substituted into a template string.
 
 type AnswerValue = string | boolean | null;

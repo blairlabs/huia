@@ -21,6 +21,7 @@ import {
   insertRegistrationWithTicket,
   validateAndBuildFieldValues,
   validateAttendee,
+  withoutUnsubscribeToken,
   type FieldValues,
 } from "@/convex/lib/registrations";
 import {
@@ -74,7 +75,7 @@ export const listForEvent = query({
           .query("tickets")
           .withIndex("by_registration", (q) => q.eq("registrationId", reg._id))
           .unique();
-        return { ...reg, ticket };
+        return { ...withoutUnsubscribeToken(reg), ticket };
       }),
     );
   },

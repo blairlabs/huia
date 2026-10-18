@@ -66,10 +66,6 @@ export async function requireEventWithMembership(
   return event;
 }
 
-export function eventUnsubscribedCount(event: Pick<Doc<"events">, "unsubscribedCount">): number {
-  return event.unsubscribedCount ?? 0;
-}
-
 export function eventCountsAfterDeletes(
   event: Doc<"events">,
   deleted: { registrations: number; checkedIn: number; unsubscribed: number },
@@ -77,7 +73,7 @@ export function eventCountsAfterDeletes(
   return {
     registeredCount: Math.max(0, event.registeredCount - deleted.registrations),
     checkedInCount: Math.max(0, event.checkedInCount - deleted.checkedIn),
-    unsubscribedCount: Math.max(0, eventUnsubscribedCount(event) - deleted.unsubscribed),
+    unsubscribedCount: Math.max(0, event.unsubscribedCount - deleted.unsubscribed),
     updatedAt: Date.now(),
   };
 }

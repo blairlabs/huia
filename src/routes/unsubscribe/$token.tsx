@@ -27,7 +27,7 @@ function Unsubscribe() {
   }
   if (data === null) throw notFound();
 
-  const { attendeeName, eventName, orgName, unsubscribed } = data;
+  const { participantName, eventName, orgName, unsubscribed } = data;
 
   async function toggle(next: boolean) {
     setPending(true);
@@ -54,7 +54,7 @@ function Unsubscribe() {
             {unsubscribed ? (
               <Stack gap={4}>
                 <Text variant="muted">
-                  Hi {attendeeName}, you&apos;re unsubscribed from emails about{" "}
+                  Hi {participantName}, you&apos;re unsubscribed from emails about{" "}
                   <strong>{eventName}</strong>. You&apos;re still registered for the event — this
                   only affects email.
                 </Text>
@@ -65,7 +65,7 @@ function Unsubscribe() {
             ) : (
               <Stack gap={4}>
                 <Text variant="muted">
-                  Hi {attendeeName}, you&apos;re currently receiving emails about{" "}
+                  Hi {participantName}, you&apos;re currently receiving emails about{" "}
                   <strong>{eventName}</strong>. Unsubscribing won&apos;t remove you from the event.
                 </Text>
                 <Button

@@ -1,5 +1,6 @@
+import { useState } from "react";
 import { createFileRoute, notFound } from "@tanstack/react-router";
-import { useMutation, useQuery } from "convex/react";
+import { useMutation, usePaginatedQuery, useQuery } from "convex/react";
 import { api } from "@/convex/_generated/api";
 import type { Doc, Id } from "@/convex/_generated/dataModel";
 import { Row, Stack } from "@/components/layout";
@@ -8,6 +9,7 @@ import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent } from "@/components/ui/card";
 import { Empty, EmptyDescription, EmptyHeader, EmptyTitle } from "@/components/ui/empty";
+import { NativeSelect, NativeSelectOption } from "@/components/ui/native-select";
 import {
   Table,
   TableBody,
@@ -19,9 +21,9 @@ import {
 import { CampaignStatusBadge } from "@/components/dashboard/communications/status-badge";
 import { StatCard } from "@/components/dashboard/stat-card";
 import { CommunicationDetailSkeleton } from "@/components/dashboard/skeletons";
-import { LIST_LIMIT } from "@/convex/lib/limits";
 import { formatDateTime } from "@/lib/format";
 import { toastError } from "@/lib/toast";
+import { useOrg } from "@/lib/use-org";
 import { toast } from "sonner";
 
 export const Route = createFileRoute("/dashboard/$org/events/$event/communications/$campaignId")({
@@ -29,17 +31,131 @@ export const Route = createFileRoute("/dashboard/$org/events/$event/communicatio
 });
 
 type DeliveryStatus = Doc<"emailDeliveries">["status"];
+type BadgeVariant = "default" | "secondary" | "destructive" | "outline";
+
+const DELIVERY_PAGE_SIZE = 50;
+
+const deliveryStatusConfig: Record<DeliveryStatus, { label: string; variant: BadgeVariant }> = {
+  pending: { label: "Pending", variant: "secondary" },
+  queued: { label: "Queued", variant: "secondary" },
+  sent: { label: "Sent", variant: "default" },
+  delivered: { label: "Delivered", variant: "default" },
+  bounced: { label: "Bounced", variant: "destructive" },
+  complained: { label: "Marked as spam", variant: "destructive" },
+  failed: { label: "Failed", variant: "destructive" },
+  skipped: { label: "Skipped", variant: "outline" },
+};
+
+const deliveryStatuses = Object.keys(deliveryStatusConfig) as DeliveryStatus[];
+
+function isDeliveryStatus(value: string): value is DeliveryStatus {
+  return value in deliveryStatusConfig;
+}
 
 function DeliveryStatusBadge({ status }: { status: DeliveryStatus }) {
-  if (status === "sent") return <Badge>Sent</Badge>;
-  if (status === "failed") return <Badge variant="destructive">Failed</Badge>;
-  if (status === "skipped") return <Badge variant="outline">Skipped</Badge>;
-  return <Badge variant="secondary">Pending</Badge>;
+  const { label, variant } = deliveryStatusConfig[status];
+  return <Badge variant={variant}>{label}</Badge>;
+}
+
+function Deliveries({
+  eventId,
+  campaignId,
+}: {
+  eventId: Id<"events">;
+  campaignId: Id<"emailCampaigns">;
+}) {
+  const [status, setStatus] = useState<DeliveryStatus | undefined>(undefined);
+  const {
+    results,
+    status: loadStatus,
+    loadMore,
+  } = usePaginatedQuery(
+    api.communications.listDeliveries,
+    { eventId, campaignId, status },
+    { initialNumItems: DELIVERY_PAGE_SIZE },
+  );
+
+  return (
+    <Stack gap={2}>
+      <Row className="justify-between">
+        <Text variant="title" className="text-lg">
+          Deliveries
+        </Text>
+        <NativeSelect
+          size="sm"
+          aria-label="Filter deliveries by status"
+          value={status ?? ""}
+          onChange={(e) => setStatus(isDeliveryStatus(e.target.value) ? e.target.value : undefined)}
+        >
+          <NativeSelectOption value="">All statuses</NativeSelectOption>
+          {deliveryStatuses.map((value) => (
+            <NativeSelectOption key={value} value={value}>
+              {deliveryStatusConfig[value].label}
+            </NativeSelectOption>
+          ))}
+        </NativeSelect>
+      </Row>
+      {loadStatus === "LoadingFirstPage" ? null : results.length === 0 ? (
+        <Empty className="border">
+          <EmptyHeader>
+            <EmptyTitle>No deliveries.</EmptyTitle>
+            <EmptyDescription>
+              {status === undefined
+                ? "Deliveries will appear here once this email starts sending."
+                : "No deliveries have this status."}
+            </EmptyDescription>
+          </EmptyHeader>
+        </Empty>
+      ) : (
+        <Table>
+          <TableHeader>
+            <TableRow>
+              <TableHead>Name</TableHead>
+              <TableHead>Email</TableHead>
+              <TableHead>Status</TableHead>
+            </TableRow>
+          </TableHeader>
+          <TableBody>
+            {results.map((delivery) => (
+              <TableRow key={delivery._id}>
+                <TableCell className="font-medium">{delivery.participantName ?? "—"}</TableCell>
+                <TableCell>
+                  <Text variant="muted">{delivery.toAddress}</Text>
+                </TableCell>
+                <TableCell>
+                  <Row gap={2}>
+                    <DeliveryStatusBadge status={delivery.status} />
+                    {delivery.error ? (
+                      <Text variant="muted" className="text-xs">
+                        {delivery.error}
+                      </Text>
+                    ) : null}
+                  </Row>
+                </TableCell>
+              </TableRow>
+            ))}
+          </TableBody>
+        </Table>
+      )}
+      {loadStatus === "CanLoadMore" || loadStatus === "LoadingMore" ? (
+        <Button
+          variant="outline"
+          size="sm"
+          className="w-fit"
+          disabled={loadStatus === "LoadingMore"}
+          onClick={() => loadMore(DELIVERY_PAGE_SIZE)}
+        >
+          {loadStatus === "LoadingMore" ? "Loading…" : "Load more"}
+        </Button>
+      ) : null}
+    </Stack>
+  );
 }
 
 function CampaignDetail() {
   const { event, campaignId } = Route.useParams();
   const eventId = event as Id<"events">;
+  const { isOwner } = useOrg();
   const data = useQuery(api.communications.getCampaign, {
     eventId,
     campaignId: campaignId as Id<"emailCampaigns">,
@@ -49,7 +165,7 @@ function CampaignDetail() {
   if (data === undefined) return <CommunicationDetailSkeleton />;
   if (data === null) throw notFound();
 
-  const { campaign, deliveries, hasMore } = data;
+  const { campaign, problemCount, problemCountCapped } = data;
 
   async function cancel() {
     try {
@@ -67,7 +183,7 @@ function CampaignDetail() {
           <Text variant="title">{campaign.subject}</Text>
           <Row gap={2}>
             <CampaignStatusBadge status={campaign.status} />
-            {campaign.status === "scheduled" ? (
+            {campaign.status === "scheduled" && isOwner ? (
               <Button variant="outline" size="sm" onClick={() => void cancel()}>
                 Cancel
               </Button>
@@ -81,10 +197,12 @@ function CampaignDetail() {
         ) : null}
       </Stack>
 
-      <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
+      <div className="grid gap-4 sm:grid-cols-3">
         <StatCard label="Recipients" value={campaign.recipientCount} />
-        <StatCard label="Sent" value={campaign.sentCount} />
-        <StatCard label="Failed" value={campaign.failedCount} />
+        <StatCard
+          label="Failed, bounced or spam"
+          value={problemCountCapped ? `${problemCount}+` : problemCount}
+        />
         <StatCard label="Unsubscribed (skipped)" value={campaign.skippedCount} />
       </div>
 
@@ -96,54 +214,7 @@ function CampaignDetail() {
         </CardContent>
       </Card>
 
-      <Stack gap={2}>
-        <Text variant="title" className="text-lg">
-          Deliveries
-        </Text>
-        {deliveries.length === 0 ? (
-          <Empty className="border">
-            <EmptyHeader>
-              <EmptyTitle>No deliveries yet.</EmptyTitle>
-              <EmptyDescription>
-                Delivery attempts will appear here if this email generates any sends.
-              </EmptyDescription>
-            </EmptyHeader>
-          </Empty>
-        ) : (
-          <Table>
-            <TableHeader>
-              <TableRow>
-                <TableHead>Name</TableHead>
-                <TableHead>Email</TableHead>
-                <TableHead>Status</TableHead>
-              </TableRow>
-            </TableHeader>
-            <TableBody>
-              {deliveries.map((delivery) => (
-                <TableRow key={delivery._id}>
-                  <TableCell className="font-medium">{delivery.attendeeName ?? "—"}</TableCell>
-                  <TableCell>
-                    <Text variant="muted">{delivery.toAddress}</Text>
-                  </TableCell>
-                  <TableCell>
-                    <Row gap={2}>
-                      <DeliveryStatusBadge status={delivery.status} />
-                      {delivery.error ? (
-                        <Text variant="muted" className="text-xs">
-                          {delivery.error}
-                        </Text>
-                      ) : null}
-                    </Row>
-                  </TableCell>
-                </TableRow>
-              ))}
-            </TableBody>
-          </Table>
-        )}
-        {hasMore ? (
-          <Text variant="muted">Showing the {LIST_LIMIT} most recent deliveries.</Text>
-        ) : null}
-      </Stack>
+      <Deliveries eventId={eventId} campaignId={campaign._id} />
     </Stack>
   );
 }

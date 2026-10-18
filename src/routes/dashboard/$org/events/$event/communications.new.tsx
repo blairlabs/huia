@@ -6,6 +6,7 @@ import { Text } from "@/components/text";
 import { ComposeForm } from "@/components/dashboard/communications/compose-form";
 import { CommunicationComposeSkeleton } from "@/components/dashboard/skeletons";
 import { useEvent } from "@/lib/use-event";
+import { useOrg } from "@/lib/use-org";
 
 export const Route = createFileRoute("/dashboard/$org/events/$event/communications/new")({
   component: NewEmail,
@@ -14,9 +15,10 @@ export const Route = createFileRoute("/dashboard/$org/events/$event/communicatio
 function NewEmail() {
   const { eventId } = useEvent();
   const { org } = Route.useParams();
+  const { role, isOwner } = useOrg();
   const composeData = useQuery(api.communications.composeData, { eventId });
 
-  if (composeData === undefined) return <CommunicationComposeSkeleton />;
+  if (composeData === undefined || role === undefined) return <CommunicationComposeSkeleton />;
 
   return (
     <Stack gap={6}>
@@ -24,6 +26,8 @@ function NewEmail() {
 
       {composeData === null ? (
         <Text variant="muted">Event not found.</Text>
+      ) : !isOwner ? (
+        <Text variant="muted">Only organisation owners can send emails.</Text>
       ) : (
         <ComposeForm
           eventId={eventId}

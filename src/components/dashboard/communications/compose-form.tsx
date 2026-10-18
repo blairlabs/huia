@@ -10,6 +10,7 @@ import { Text } from "@/components/text";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent } from "@/components/ui/card";
 import { FieldDescription, FieldLabel } from "@/components/ui/field";
+import { MAX_CAMPAIGN_SCHEDULE_AHEAD_MS } from "@/convex/lib/limits";
 import { toastError } from "@/lib/toast";
 import { toast } from "sonner";
 
@@ -37,6 +38,12 @@ const composeSchema = z
       ctx.addIssue({ code: "custom", path: ["scheduledAt"], message: "Choose a date and time" });
     } else if (ts <= Date.now()) {
       ctx.addIssue({ code: "custom", path: ["scheduledAt"], message: "Pick a time in the future" });
+    } else if (ts > Date.now() + MAX_CAMPAIGN_SCHEDULE_AHEAD_MS) {
+      ctx.addIssue({
+        code: "custom",
+        path: ["scheduledAt"],
+        message: "Pick a time within the next year",
+      });
     }
   });
 
@@ -114,7 +121,7 @@ export function ComposeForm({
             <Text variant="muted">
               This email will be sent to{" "}
               <span className="tabular-nums font-medium">{recipientCount}</span> subscribed
-              attendee(s).
+              participant(s).
             </Text>
 
             <form.AppField name="subject">
@@ -142,7 +149,7 @@ export function ComposeForm({
               <FieldLabel>Insert a variable</FieldLabel>
               <FieldDescription>
                 Adds to the {activeField === "subject" ? "subject" : "message"}. Each is replaced
-                with the attendee&apos;s details when sent.
+                with the participant&apos;s details when sent.
               </FieldDescription>
               <Row gap={2} className="flex-wrap">
                 {variables.map((variable) => (

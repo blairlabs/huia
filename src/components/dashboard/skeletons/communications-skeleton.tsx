@@ -85,7 +85,7 @@ function CampaignsTableSkeleton({ rows = 4 }: { rows?: number }) {
   );
 }
 
-function AttendeeNameCellSkeleton(rowIndex: number) {
+function ParticipantNameCellSkeleton(rowIndex: number) {
   return (
     <LineSkeleton
       className={cn(
@@ -96,7 +96,7 @@ function AttendeeNameCellSkeleton(rowIndex: number) {
   );
 }
 
-function AttendeeEmailCellSkeleton(rowIndex: number) {
+function ParticipantEmailCellSkeleton(rowIndex: number) {
   return (
     <LineSkeleton
       className={cn(
@@ -115,12 +115,12 @@ function UnsubscribedTableSkeleton() {
         {
           id: "name",
           header: <LineSkeleton className="w-10 text-sm font-medium" />,
-          cell: AttendeeNameCellSkeleton,
+          cell: ParticipantNameCellSkeleton,
         },
         {
           id: "email",
           header: <LineSkeleton className="w-12 text-sm font-medium" />,
-          cell: AttendeeEmailCellSkeleton,
+          cell: ParticipantEmailCellSkeleton,
         },
       ]}
     />
@@ -206,12 +206,12 @@ function DeliveriesTableSkeleton() {
         {
           id: "name",
           header: <LineSkeleton className="w-10 text-sm font-medium" />,
-          cell: AttendeeNameCellSkeleton,
+          cell: ParticipantNameCellSkeleton,
         },
         {
           id: "email",
           header: <LineSkeleton className="w-12 text-sm font-medium" />,
-          cell: AttendeeEmailCellSkeleton,
+          cell: ParticipantEmailCellSkeleton,
         },
         {
           id: "status",
@@ -237,10 +237,9 @@ export function CommunicationDetailSkeleton() {
         <LineSkeleton className="w-48 text-sm text-muted-foreground" />
       </Stack>
 
-      <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
+      <div className="grid gap-4 sm:grid-cols-3">
         <StatCardSkeleton labelWidth="w-20" valueWidth="w-12" />
         <StatCardSkeleton labelWidth="w-8" valueWidth="w-10" />
-        <StatCardSkeleton labelWidth="w-12" valueWidth="w-10" />
         <StatCardSkeleton labelWidth="w-36" valueWidth="w-10" />
       </div>
 

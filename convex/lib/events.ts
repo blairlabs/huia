@@ -2,40 +2,11 @@ import { ConvexError } from "convex/values";
 import type { Doc, Id } from "@/convex/_generated/dataModel";
 import type { MutationCtx, QueryCtx } from "@/convex/_generated/server";
 import { requireMembership } from "@/convex/lib/auth";
-
-export type EventStatus = Doc<"events">["status"];
-
-export const PUBLIC_EVENT_STATUSES = [
-  "waitlist",
-  "accepting",
-  "closed",
-  "published",
-] as const satisfies readonly EventStatus[];
-
-const publicStatuses = new Set<EventStatus>(PUBLIC_EVENT_STATUSES);
-
-const allowedStatusTransitions: Record<EventStatus, EventStatus[]> = {
-  draft: ["waitlist", "accepting"],
-  waitlist: ["accepting"],
-  accepting: ["closed"],
-  closed: ["accepting"],
-  published: ["closed"],
-};
-
-export function isPublicEvent(status: EventStatus): boolean {
-  return publicStatuses.has(status);
-}
-
-export function isAcceptingRegistrations(status: EventStatus, registrationOpen?: boolean): boolean {
-  if (status === "accepting") return true;
-  // Legacy `published` docs still carry `registrationOpen`. New writes omit it.
-  if (status === "published") return registrationOpen !== false;
-  return false;
-}
-
-export function isWaitlistEvent(status: EventStatus): boolean {
-  return status === "waitlist";
-}
+import {
+  isPublicEventStatus,
+  isValidStatusTransition,
+  type EventStatus,
+} from "@/convex/lib/eventStatus";
 
 export async function getPublicEventBySlugs(
   ctx: QueryCtx | MutationCtx,
@@ -51,7 +22,7 @@ export async function getPublicEventBySlugs(
     .query("events")
     .withIndex("by_org_and_slug", (q) => q.eq("orgId", org._id).eq("slug", eventSlug))
     .unique();
-  if (!event || !isPublicEvent(event.status)) return null;
+  if (!event || !isPublicEventStatus(event.status)) return null;
   return { org, event };
 }
 
@@ -66,8 +37,7 @@ export async function requirePublicEventBySlugs(
 }
 
 export function assertValidStatusTransition(from: EventStatus, to: EventStatus): void {
-  if (from === to) return;
-  if (!allowedStatusTransitions[from].includes(to)) {
+  if (!isValidStatusTransition(from, to)) {
     throw new ConvexError(`Cannot change event status from ${from} to ${to}`);
   }
 }

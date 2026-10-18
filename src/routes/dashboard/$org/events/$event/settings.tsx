@@ -95,7 +95,6 @@ function EventSettings() {
               eventId={eventId}
               isOwner={isOwner}
               status={event.status}
-              registrationOpen={event.registrationOpen}
             />
           ),
         },

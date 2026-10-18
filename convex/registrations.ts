@@ -7,10 +7,10 @@ import type { MutationCtx, QueryCtx } from "./_generated/server";
 import { requireMembership } from "./lib/auth";
 import {
   getEventWithMembership,
-  isAcceptingRegistrations,
   requireEventWithMembership,
   requirePublicEventBySlugs,
 } from "@/convex/lib/events";
+import { isAcceptingRegistrations } from "./lib/eventStatus";
 import { setTicketCheckedIn } from "./lib/checkIn";
 import { LIST_LIMIT } from "./lib/limits";
 import { answerHasValue, isAnswerEmpty } from "./lib/participantAnswers";
@@ -44,7 +44,7 @@ export const register = mutation({
   },
   handler: async (ctx, args) => {
     const { event } = await requirePublicEventBySlugs(ctx, args.orgSlug, args.eventSlug);
-    if (!isAcceptingRegistrations(event.status, event.registrationOpen)) {
+    if (!isAcceptingRegistrations(event.status)) {
       throw new ConvexError("Registration is closed for this event");
     }
     if (event.ticketPriceCents > 0) {

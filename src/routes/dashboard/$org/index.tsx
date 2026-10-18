@@ -72,7 +72,6 @@ function OrgOverview() {
                 name={event.name}
                 meta={formatEventDates(event.startDate, event.endDate)}
                 status={event.status}
-                registrationOpen={event.registrationOpen}
                 orgSlug={org.slug}
                 eventId={event._id}
               />

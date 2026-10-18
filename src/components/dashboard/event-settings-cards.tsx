@@ -24,6 +24,7 @@ import {
 import { toastError } from "@/lib/toast";
 import { uploadFileWithWorkflow } from "@/lib/upload-workflow";
 import type { Id } from "@/convex/_generated/dataModel";
+import { WAITLIST_CONFIRMATION_TEXT_MAX_CHARS } from "@/convex/lib/limits";
 import type { useEvent } from "@/lib/use-event";
 
 type EventDoc = NonNullable<ReturnType<typeof useEvent>["event"]>;
@@ -81,7 +82,12 @@ const pricingSchema = z
   .superRefine(validateTicketPricing);
 
 const waitlistSchema = z.object({
-  confirmationText: z.string().max(500, "Confirmation text must be 500 characters or fewer"),
+  confirmationText: z
+    .string()
+    .max(
+      WAITLIST_CONFIRMATION_TEXT_MAX_CHARS,
+      `Confirmation text must be ${WAITLIST_CONFIRMATION_TEXT_MAX_CHARS} characters or fewer`,
+    ),
 });
 
 function generalDraft(event: EventDoc): z.input<typeof generalSchema> {

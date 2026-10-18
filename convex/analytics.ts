@@ -2,7 +2,7 @@ import { v } from "convex/values";
 import { query } from "./_generated/server";
 import { requireMembership } from "./lib/auth";
 import { getEventWithMembership } from "@/convex/lib/events";
-import { isPublicEvent } from "./lib/events";
+import { isPublicEventStatus } from "./lib/eventStatus";
 import { LIST_LIMIT } from "./lib/limits";
 
 export const forEvent = query({
@@ -38,7 +38,7 @@ export const forOrg = query({
     }
     return {
       events: events.length,
-      publicEvents: events.filter((e) => isPublicEvent(e.status)).length,
+      publicEvents: events.filter((e) => isPublicEventStatus(e.status)).length,
       acceptingEvents: events.filter((e) => e.status === "accepting").length,
       totalRegistrations,
       totalCheckedIn,

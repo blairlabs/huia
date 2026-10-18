@@ -7,7 +7,7 @@ import type { MutationCtx, QueryCtx } from "./_generated/server";
 import { membershipRole, membershipStatus, richTextContent, type RichTextContent } from "./schema";
 import { getCurrentWorkosUserId, requireMembership, requireOwner } from "./lib/auth";
 import { normalizeHexColor } from "@/convex/lib/color";
-import { PUBLIC_EVENT_STATUSES } from "@/convex/lib/events";
+import { PUBLIC_EVENT_STATUSES } from "@/convex/lib/eventStatus";
 import { imageStoragePreview, validateImageStorage } from "@/convex/lib/images";
 import { LIST_LIMIT } from "@/convex/lib/limits";
 import { uniqueSlug } from "@/convex/lib/slug";

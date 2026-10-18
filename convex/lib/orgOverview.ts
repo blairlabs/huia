@@ -1,5 +1,5 @@
 import type { Doc } from "@/convex/_generated/dataModel";
-import { isPublicEvent } from "./events";
+import { isPublicEventStatus } from "./eventStatus";
 
 export const OVERVIEW_WORKING_SET_LIMIT = 5;
 
@@ -7,7 +7,7 @@ type OverviewBucket = "current" | "upcoming" | "draft";
 
 type OverviewEvent = Pick<
   Doc<"events">,
-  "_id" | "name" | "status" | "registrationOpen" | "startDate" | "endDate" | "updatedAt"
+  "_id" | "name" | "status" | "startDate" | "endDate" | "updatedAt"
 >;
 
 function isEnded(event: OverviewEvent, now: number): boolean {
@@ -16,7 +16,7 @@ function isEnded(event: OverviewEvent, now: number): boolean {
 
 function isCurrent(event: OverviewEvent, now: number): boolean {
   return (
-    isPublicEvent(event.status) &&
+    isPublicEventStatus(event.status) &&
     event.startDate !== undefined &&
     event.startDate <= now &&
     !isEnded(event, now)
@@ -24,7 +24,7 @@ function isCurrent(event: OverviewEvent, now: number): boolean {
 }
 
 function isUpcoming(event: OverviewEvent, now: number): boolean {
-  return isPublicEvent(event.status) && !isEnded(event, now) && !isCurrent(event, now);
+  return isPublicEventStatus(event.status) && !isEnded(event, now) && !isCurrent(event, now);
 }
 
 function bucket(event: OverviewEvent, now: number): OverviewBucket | null {

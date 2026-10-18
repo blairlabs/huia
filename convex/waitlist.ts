@@ -4,11 +4,8 @@ import { internal } from "./_generated/api";
 import type { Doc, Id } from "./_generated/dataModel";
 import { internalMutation, mutation, query } from "./_generated/server";
 import type { MutationCtx } from "./_generated/server";
-import {
-  isWaitlistEvent,
-  requireEventWithMembership,
-  requirePublicEventBySlugs,
-} from "./lib/events";
+import { requireEventWithMembership, requirePublicEventBySlugs } from "./lib/events";
+import { isAcceptingRegistrations, isWaitlistStatus } from "./lib/eventStatus";
 import { LIST_LIMIT } from "./lib/limits";
 import { validateAttendee } from "./lib/registrations";
 
@@ -56,7 +53,7 @@ export const join = mutation({
   },
   handler: async (ctx, args) => {
     const { event } = await requirePublicEventBySlugs(ctx, args.orgSlug, args.eventSlug);
-    if (!isWaitlistEvent(event.status)) {
+    if (!isWaitlistStatus(event.status)) {
       throw new ConvexError("Waitlist is not open for this event");
     }
 
@@ -84,8 +81,7 @@ export const join = mutation({
 export const listForEvent = query({
   args: { eventId: v.id("events") },
   handler: async (ctx, { eventId }) => {
-    const event = await requireEventWithMembership(ctx, eventId);
-    if (!event) return [];
+    await requireEventWithMembership(ctx, eventId);
     return await ctx.db
       .query("waitlistEntries")
       .withIndex("by_event", (q) => q.eq("eventId", eventId))
@@ -151,7 +147,7 @@ export const importBatch = mutation({
     ),
   },
   handler: async (ctx, { eventId, rows }) => {
-    await requireEventWithMembership(ctx, eventId);
+    const event = await requireEventWithMembership(ctx, eventId);
     if (rows.length > IMPORT_BATCH_LIMIT) {
       throw new ConvexError(
         `Cannot import more than ${IMPORT_BATCH_LIMIT} waitlist entries at once`,
@@ -201,6 +197,12 @@ export const importBatch = mutation({
         updatedAt: now,
       });
       imported += 1;
+    }
+
+    // Entries imported after the event opened would otherwise never be told;
+    // queue them the same way the waitlist -> accepting transition does.
+    if (imported > 0 && isAcceptingRegistrations(event.status)) {
+      await ctx.scheduler.runAfter(0, internal.waitlist.queueNotificationBatch, { eventId });
     }
 
     return { imported, failed };

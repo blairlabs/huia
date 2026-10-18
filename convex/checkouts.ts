@@ -10,7 +10,8 @@ import {
   resolveDiscount,
 } from "./discountCodes";
 import { MIN_CHARGE_CENTS } from "./lib/limits";
-import { isAcceptingRegistrations, requirePublicEventBySlugs } from "./lib/events";
+import { requirePublicEventBySlugs } from "./lib/events";
+import { isAcceptingRegistrations } from "./lib/eventStatus";
 import {
   confirmRegistration,
   type FieldValues,
@@ -61,7 +62,7 @@ export const prepare = internalMutation({
   },
   handler: async (ctx, args) => {
     const { org, event } = await requirePublicEventBySlugs(ctx, args.orgSlug, args.eventSlug);
-    if (!isAcceptingRegistrations(event.status, event.registrationOpen)) {
+    if (!isAcceptingRegistrations(event.status)) {
       throw new ConvexError("Registration is closed for this event");
     }
     if (event.ticketPriceCents <= 0) {

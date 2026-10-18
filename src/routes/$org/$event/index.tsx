@@ -12,7 +12,7 @@ import { PublicEventSkeleton } from "@/components/public/skeletons";
 import { cn } from "@/lib/utils";
 import { usePublicEvent } from "@/lib/use-public-event";
 import { formatEventDates, formatPrice } from "@/lib/format";
-import { isAcceptingRegistrations, isWaitlistStatus } from "@/lib/event-status";
+import { isAcceptingRegistrations, isWaitlistStatus } from "@/convex/lib/eventStatus";
 import { hasRichTextContent } from "@/lib/rich-text-content";
 
 export const Route = createFileRoute("/$org/$event/")({ component: PublicEvent });
@@ -25,7 +25,7 @@ function PublicEvent() {
   if (data === null) throw notFound();
 
   const { event: ev, org: organisation } = data;
-  const acceptingRegistrations = isAcceptingRegistrations(ev.status, ev.registrationOpen);
+  const acceptingRegistrations = isAcceptingRegistrations(ev.status);
   const waitlistOpen = isWaitlistStatus(ev.status);
 
   return (

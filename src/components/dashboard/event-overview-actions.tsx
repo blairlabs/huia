@@ -7,7 +7,8 @@ import { api } from "@/convex/_generated/api";
 import type { Id } from "@/convex/_generated/dataModel";
 import { Button, buttonVariants } from "@/components/ui/button";
 import { Row } from "@/components/layout";
-import { eventStatusLabel, nextEventStatuses, type EventStatus } from "@/lib/event-status";
+import { nextEventStatuses, type EventStatus } from "@/convex/lib/eventStatus";
+import { eventStatusLabel } from "@/lib/event-status";
 import { toastError } from "@/lib/toast";
 import { cn } from "@/lib/utils";
 

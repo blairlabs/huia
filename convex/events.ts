@@ -9,16 +9,16 @@ import {
   assertValidStatusTransition,
   getEventWithMembership,
   getPublicEventBySlugs,
-  PUBLIC_EVENT_STATUSES,
   requireEventEditable,
 } from "@/convex/lib/events";
+import { PUBLIC_EVENT_STATUSES } from "@/convex/lib/eventStatus";
 import { imageStoragePreview, validateImageStorage } from "@/convex/lib/images";
-import { LIST_LIMIT, MIN_CHARGE_CENTS } from "./lib/limits";
+import { LIST_LIMIT, MIN_CHARGE_CENTS, WAITLIST_CONFIRMATION_TEXT_MAX_CHARS } from "./lib/limits";
 import { selectOverviewWorkingSet } from "./lib/orgOverview";
 import { uniqueSlug } from "./lib/slug";
 import { pendingUploadExpiresAt } from "./uploads";
 import { toPublicOrg } from "./organizations";
-import { richTextContent } from "./schema";
+import { eventStatus, richTextContent } from "./schema";
 
 const EVENT_IMAGE_MAX_BYTES = 4 * 1024 * 1024;
 
@@ -91,7 +91,6 @@ export const workingSetForOrg = query({
         _id: event._id,
         name: event.name,
         status: event.status,
-        registrationOpen: event.registrationOpen,
         startDate: event.startDate,
         endDate: event.endDate,
       }),
@@ -183,6 +182,14 @@ export const update = mutation({
     }
     if (slug !== undefined) {
       patch.slug = await uniqueEventSlug(ctx, event.orgId, slug, eventId);
+    }
+    if (
+      rest.waitlistConfirmationText !== undefined &&
+      rest.waitlistConfirmationText.length > WAITLIST_CONFIRMATION_TEXT_MAX_CHARS
+    ) {
+      throw new ConvexError(
+        `Confirmation text must be ${WAITLIST_CONFIRMATION_TEXT_MAX_CHARS} characters or fewer`,
+      );
     }
     if (ticketPriceCents !== undefined) {
       if (ticketPriceCents < 0) throw new ConvexError("Ticket price cannot be negative");
@@ -373,16 +380,8 @@ export const removeImage = mutation({
   },
 });
 
-const eventStatusArg = v.union(
-  v.literal("draft"),
-  v.literal("waitlist"),
-  v.literal("accepting"),
-  v.literal("closed"),
-  v.literal("published"),
-);
-
 export const setStatus = mutation({
-  args: { eventId: v.id("events"), status: eventStatusArg },
+  args: { eventId: v.id("events"), status: eventStatus },
   handler: async (ctx, { eventId, status }) => {
     const event = await ctx.db.get(eventId);
     if (!event) throw new ConvexError("Event not found");

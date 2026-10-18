@@ -4,21 +4,20 @@ import { Badge } from "@/components/ui/badge";
 import { CardContent } from "@/components/ui/card";
 import { Stack } from "@/components/layout";
 import { Text } from "@/components/text";
-import { eventStatusBadgeVariant, eventStatusLabel, type EventStatus } from "@/lib/event-status";
+import type { EventStatus } from "@/convex/lib/eventStatus";
+import { eventStatusBadgeVariant, eventStatusLabel } from "@/lib/event-status";
 import { cn } from "@/lib/utils";
 
 export function EventListRow({
   name,
   meta,
   status,
-  registrationOpen,
   orgSlug,
   eventId,
 }: {
   name: string;
   meta: string;
   status: EventStatus;
-  registrationOpen?: boolean;
   orgSlug: string;
   eventId: Id<"events">;
 }) {
@@ -35,9 +34,7 @@ export function EventListRow({
           <span className="font-medium">{name}</span>
           <Text variant="muted">{meta}</Text>
         </Stack>
-        <Badge variant={eventStatusBadgeVariant(status, registrationOpen)}>
-          {eventStatusLabel(status, registrationOpen)}
-        </Badge>
+        <Badge variant={eventStatusBadgeVariant(status)}>{eventStatusLabel(status)}</Badge>
       </CardContent>
     </Link>
   );

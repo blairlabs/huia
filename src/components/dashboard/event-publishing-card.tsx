@@ -9,19 +9,18 @@ import { Label } from "@/components/ui/label";
 import { NativeSelect, NativeSelectOption } from "@/components/ui/native-select";
 import { Row, Stack } from "@/components/layout";
 import { Text } from "@/components/text";
-import { eventStatusLabel, nextEventStatuses, type EventStatus } from "@/lib/event-status";
+import { nextEventStatuses, type EventStatus } from "@/convex/lib/eventStatus";
+import { eventStatusLabel } from "@/lib/event-status";
 import { toastError } from "@/lib/toast";
 
 export function EventPublishingCard({
   eventId,
   isOwner,
   status,
-  registrationOpen,
 }: {
   eventId: Id<"events">;
   isOwner: boolean;
   status: EventStatus;
-  registrationOpen?: boolean;
 }) {
   const setStatus = useMutation(api.events.setStatus);
   const [nextStatus, setNextStatus] = useState<EventStatus>(status);
@@ -54,7 +53,7 @@ export function EventPublishingCard({
         <Stack gap={4}>
           <Stack gap={1}>
             <Label>Current status</Label>
-            <Text>{eventStatusLabel(status, registrationOpen)}</Text>
+            <Text>{eventStatusLabel(status)}</Text>
             <Text variant="muted">
               Draft events are private. Waitlist, accepting, and closed events are public.
             </Text>
@@ -70,9 +69,7 @@ export function EventPublishingCard({
                 onChange={(e) => setNextStatus(e.target.value as EventStatus)}
                 className="w-full max-w-xs"
               >
-                <NativeSelectOption value={status}>
-                  {eventStatusLabel(status, registrationOpen)}
-                </NativeSelectOption>
+                <NativeSelectOption value={status}>{eventStatusLabel(status)}</NativeSelectOption>
                 {transitions.map((transition) => (
                   <NativeSelectOption key={transition} value={transition}>
                     {eventStatusLabel(transition)}

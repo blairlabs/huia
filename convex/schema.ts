@@ -62,15 +62,11 @@ export const membershipStatus = v.union(
   v.literal("active"),
   v.literal("inactive"),
 );
-// `published` is a legacy alias for existing docs (pre-waitlist). Treat it as
-// public; honor leftover `registrationOpen` for whether registration is open.
-// New writes never set `published`.
-const eventStatus = v.union(
+export const eventStatus = v.union(
   v.literal("draft"),
   v.literal("waitlist"),
   v.literal("accepting"),
   v.literal("closed"),
-  v.literal("published"),
 );
 export const fieldType = v.union(
   v.literal("text"),
@@ -166,10 +162,6 @@ export default defineSchema({
     ticketPriceCents: v.number(),
     waitlistConfirmationText: v.optional(v.string()),
     bannerStorageId: v.optional(v.id("_storage")),
-    // Legacy pre-waitlist fields. Optional so existing documents still validate;
-    // new writes omit them. Status is the source of truth.
-    registrationOpen: v.optional(v.boolean()),
-    publishedAt: v.optional(v.number()),
     imageUploadId: v.optional(v.id("eventImageUploads")),
     // Denormalised counters, maintained by the registration/ticket mutations,
     // so analytics never has to scan the registrations or tickets tables.

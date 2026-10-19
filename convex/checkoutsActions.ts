@@ -6,7 +6,6 @@ import { internal } from "./_generated/api";
 import Stripe from "stripe";
 import { action, internalAction } from "./_generated/server";
 import type { ActionCtx } from "./_generated/server";
-import { CHECKOUT_ATTEMPT_SEARCH_PARAM } from "./lib/checkoutAttempt";
 import { getAppUrl, getStripe } from "./lib/stripe";
 
 const answerValue = v.union(v.string(), v.boolean(), v.null());
@@ -83,10 +82,7 @@ export const createCheckout = action({
         // idempotency key sends identical params.
         expires_at: prep.stripeExpiresAt,
         success_url: `${eventUrl}/success?cs={CHECKOUT_SESSION_ID}`,
-        // Carry the attempt back so cancelling resumes this checkout (same
-        // details reuse it; edited details supersede it) instead of starting
-        // a new attempt that leaves this session and its discount hold behind.
-        cancel_url: `${eventUrl}/register?${CHECKOUT_ATTEMPT_SEARCH_PARAM}=${prep.submissionKey}`,
+        cancel_url: `${eventUrl}/register`,
       },
       {
         stripeAccount: prep.stripeAccountId,

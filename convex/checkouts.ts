@@ -136,7 +136,7 @@ export const prepare = internalMutation({
         .query("checkoutSessions")
         .withIndex("by_submission_key", (q) => q.eq("submissionKey", submissionKey))
         .collect()
-    ).filter((c) => c.status === "pending" && c.eventId === event._id && c.attendeeEmail === email);
+    ).filter((c) => c.status === "pending" && c.eventId === event._id);
     const releasableHolds = pendingForSubmission.flatMap((c) =>
       c.discountUseReserved && c.discountCodeId ? [c.discountCodeId] : [],
     );
@@ -200,7 +200,6 @@ export const prepare = internalMutation({
 
     const paidResult = {
       kind: "paid" as const,
-      submissionKey,
       attendeeEmail: email,
       eventName: event.name,
       orgSlug: org.slug,

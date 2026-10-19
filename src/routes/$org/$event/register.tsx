@@ -1,29 +1,18 @@
 import { createFileRoute, notFound } from "@tanstack/react-router";
-import { z } from "zod";
 import { RegistrationForm } from "@/components/forms/registration-form";
 import { Container, Stack } from "@/components/layout";
 import { PublicRegisterBreadcrumb } from "@/components/public/public-breadcrumbs";
 import { Text } from "@/components/text";
 import { RegistrationSkeleton } from "@/components/public/skeletons";
 import { isAcceptingRegistrations } from "@/convex/lib/eventStatus";
-import { isCheckoutAttemptKey } from "@/convex/lib/checkoutAttempt";
 import { usePublicEvent } from "@/lib/use-public-event";
 
-// `attempt` is set by Stripe's cancel URL (and before redirecting to Stripe) so
-// the form resumes the same checkout attempt. Anything that isn't a valid key
-// is dropped rather than failing the page.
-const searchSchema = z.object({
-  attempt: z.string().refine(isCheckoutAttemptKey).optional().catch(undefined),
-});
-
 export const Route = createFileRoute("/$org/$event/register")({
-  validateSearch: searchSchema,
   component: Register,
 });
 
 function Register() {
   const { org, event } = Route.useParams();
-  const { attempt } = Route.useSearch();
   const data = usePublicEvent(org, event);
 
   if (data === undefined) return <RegistrationSkeleton />;
@@ -50,7 +39,6 @@ function Register() {
       fields={data.fields}
       ticketPriceCents={data.event.ticketPriceCents}
       organisation={data.org}
-      resumeAttempt={attempt}
     />
   );
 }

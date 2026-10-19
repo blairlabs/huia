@@ -58,32 +58,4 @@ http.route({
   }),
 });
 
-// RFC 8058 one-click unsubscribe target of the List-Unsubscribe header on
-// campaign emails. Mail clients POST here without user interaction beyond the
-// click, so it unsubscribes immediately. The token is the capability.
-http.route({
-  path: "/unsubscribe/one-click",
-  method: "POST",
-  handler: httpAction(async (ctx, request) => {
-    const token = new URL(request.url).searchParams.get("token");
-    if (!token) return new Response(null, { status: 400 });
-    const ok = await ctx.runMutation(internal.unsubscribe.unsubscribeOneClick, { token });
-    return new Response(null, { status: ok ? 200 : 404 });
-  }),
-});
-
-// Opening the one-click URL directly (GET) must not change anything; send the
-// participant to the confirm page instead.
-http.route({
-  path: "/unsubscribe/one-click",
-  method: "GET",
-  handler: httpAction(async (_ctx, request) => {
-    const token = new URL(request.url).searchParams.get("token");
-    const appUrl = process.env.APP_URL;
-    if (!token || !appUrl) return new Response(null, { status: 400 });
-    const location = new URL(`/unsubscribe/${encodeURIComponent(token)}`, appUrl).toString();
-    return new Response(null, { status: 302, headers: { Location: location } });
-  }),
-});
-
 export default http;

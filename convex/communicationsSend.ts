@@ -3,7 +3,7 @@
 import { v } from "convex/values";
 import { internal } from "./_generated/api";
 import type { Id } from "./_generated/dataModel";
-import { env, internalAction, type ActionCtx } from "./_generated/server";
+import { internalAction, type ActionCtx } from "./_generated/server";
 import { renderBroadcastEmail } from "./emails/broadcast";
 import { isResendConfigured } from "./lib/resend";
 import { buildVariableMap, interpolate } from "./lib/templateVariables";
@@ -22,24 +22,9 @@ async function loadBatch(
   });
 }
 
-// RFC 8058 one-click unsubscribe. Mail clients POST to this URL; the in-body
-// link goes to the app's confirm page instead.
-function unsubscribeHeaders(token: string) {
-  const oneClickUrl = new URL("/unsubscribe/one-click", env.CONVEX_SITE_URL);
-  oneClickUrl.searchParams.set("token", token);
-  return [
-    { name: "List-Unsubscribe", value: `<${oneClickUrl.toString()}>` },
-    { name: "List-Unsubscribe-Post", value: "List-Unsubscribe=One-Click" },
-  ];
-}
-
-async function renderRecipient(data: BatchSendData, recipient: Recipient, appUrl: string) {
+async function renderRecipient(data: BatchSendData, recipient: Recipient) {
   const vars = buildVariableMap(recipient.registration, data.fields);
   const subject = interpolate(data.subject, vars);
-  const unsubscribeUrl = new URL(
-    `/unsubscribe/${encodeURIComponent(recipient.unsubscribeToken)}`,
-    appUrl,
-  ).toString();
 
   switch (data.channel) {
     case "email": {
@@ -48,7 +33,6 @@ async function renderRecipient(data: BatchSendData, recipient: Recipient, appUrl
         bodyText: interpolate(data.body, vars),
         orgName: data.orgName,
         eventName: data.eventName,
-        unsubscribeUrl,
       });
       return {
         deliveryId: recipient.deliveryId,
@@ -56,7 +40,6 @@ async function renderRecipient(data: BatchSendData, recipient: Recipient, appUrl
         subject,
         html,
         replyTo: data.contactEmail,
-        headers: unsubscribeHeaders(recipient.unsubscribeToken),
       };
     }
     default: {
@@ -86,11 +69,6 @@ export const sendBatch = internalAction({
       ctx.runMutation(internal.communicationsDispatch.failDeliveries, { deliveryIds: ids, error });
 
     try {
-      const appUrl = process.env.APP_URL;
-      if (!appUrl) {
-        await failDeliveries(deliveryIds, "APP_URL is not configured");
-        return;
-      }
       if (!isResendConfigured()) {
         await failDeliveries(deliveryIds, "RESEND_API_KEY is not configured");
         return;
@@ -106,7 +84,7 @@ export const sendBatch = internalAction({
         const stale: Id<"emailDeliveries">[] = [];
         for (const recipient of data.recipients) {
           try {
-            const email = await renderRecipient(data, recipient, appUrl);
+            const email = await renderRecipient(data, recipient);
             const result = await ctx.runMutation(
               internal.communicationsDispatch.enqueueDelivery,
               email,

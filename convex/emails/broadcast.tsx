@@ -4,7 +4,6 @@ import {
   Head,
   Hr,
   Html,
-  Link,
   Preview,
   Section,
   Text,
@@ -16,7 +15,6 @@ interface BroadcastEmailProps {
   bodyText: string;
   orgName: string;
   eventName: string;
-  unsubscribeUrl: string;
 }
 
 type Line = { id: string; text: string; isLast: boolean };
@@ -55,13 +53,7 @@ function Paragraph({ lines }: { lines: Line[] }) {
   );
 }
 
-function BroadcastEmail({
-  subject,
-  bodyText,
-  orgName,
-  eventName,
-  unsubscribeUrl,
-}: BroadcastEmailProps) {
+function BroadcastEmail({ subject, bodyText, orgName, eventName }: BroadcastEmailProps) {
   const paragraphs = toParagraphs(bodyText);
 
   return (
@@ -77,11 +69,7 @@ function BroadcastEmail({
           </Section>
           <Hr style={{ borderColor: "#e4e4e7", margin: "24px 0" }} />
           <Text style={{ color: "#71717a", fontSize: "12px" }}>
-            You&apos;re receiving this because you registered for {eventName} with {orgName}.{" "}
-            <Link href={unsubscribeUrl} style={{ color: "#71717a", textDecoration: "underline" }}>
-              Unsubscribe from these emails
-            </Link>
-            .
+            You&apos;re receiving this because you registered for {eventName} with {orgName}.
           </Text>
         </Container>
       </Body>

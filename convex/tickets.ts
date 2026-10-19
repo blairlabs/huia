@@ -6,7 +6,6 @@ import type { MutationCtx, QueryCtx } from "./_generated/server";
 import { requireMembership } from "./lib/auth";
 import { requireEventWithMembership } from "@/convex/lib/events";
 import { setTicketCheckedIn } from "./lib/checkIn";
-import { withoutUnsubscribeToken } from "./lib/registrations";
 import { getIconUrl } from "@/convex/organizations";
 import {
   generateTotp,
@@ -29,7 +28,7 @@ export const getByAccessToken = query({
     const org = event ? await ctx.db.get(event.orgId) : null;
     if (!registration || !event || !org) return null;
     return {
-      registration: withoutUnsubscribeToken(registration),
+      registration,
       event: {
         name: event.name,
         location: event.location,

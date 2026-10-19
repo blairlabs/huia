@@ -68,8 +68,6 @@ All email goes through the [`@convex-dev/resend`](https://www.npmjs.com/package/
 - Enable all `email.*` events
 - Set the signing secret as `RESEND_WEBHOOK_SECRET`
 
-Campaign emails carry `List-Unsubscribe` / `List-Unsubscribe-Post` headers pointing at `https://<deployment>.convex.site/unsubscribe/one-click`, which mail clients POST to for one-click unsubscribe. Nothing to configure.
-
 #### Stripe webhooks
 
 Register two webhook endpoints in the [Stripe dashboard](https://dashboard.stripe.com/webhooks).

@@ -114,6 +114,12 @@ _Avoid_: Badge config, layout
 A third party whose logo an Organiser adds to an Event's badges.
 _Avoid_: Partner, supporter
 
+### Communications
+
+**Campaign**:
+An email an owner sends to an Event's Participants, now or at a scheduled time. Every Registration gets its own personalised copy, so a parent who registered two children gets one email per child. Campaigns are service messages about an Event the Participant registered (and often paid) for, so there is no unsubscribe; a Draft Event cannot send them. The Waitlist email is separate and goes to Waitlist Entries, not Participants.
+_Avoid_: Broadcast, newsletter, mailing list, marketing email
+
 ## Relationships
 
 - An **Organisation** has many **Memberships** and many **Events**.

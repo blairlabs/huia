@@ -49,10 +49,14 @@ function validateDiscountValue(
   if (type !== "free") throw new ConvexError("Invalid discount type");
 }
 
+// `releasableHolds` lists the codes held by checkouts this submission is about
+// to supersede; those holds are released before reserving again, so they don't
+// count against maxUses here.
 export async function resolveDiscount(
   ctx: MutationCtx,
   event: Doc<"events">,
   codeString: string,
+  releasableHolds: readonly Id<"discountCodes">[] = [],
 ): Promise<{ codeDoc: Doc<"discountCodes">; finalAmountCents: number }> {
   const code = normalizeCode(codeString);
   if (!code) throw new ConvexError("Discount code is required");
@@ -62,7 +66,8 @@ export async function resolveDiscount(
     .withIndex("by_event_and_code", (q) => q.eq("eventId", event._id).eq("code", code))
     .unique();
   if (!codeDoc || !codeDoc.active) throw new ConvexError("Invalid or inactive discount code");
-  if (codeDoc.maxUses !== undefined && codeDoc.usedCount >= codeDoc.maxUses) {
+  const ownHolds = releasableHolds.filter((id) => id === codeDoc._id).length;
+  if (codeDoc.maxUses !== undefined && codeDoc.usedCount - ownHolds >= codeDoc.maxUses) {
     throw new ConvexError("This discount code has reached its usage limit");
   }
 

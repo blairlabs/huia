@@ -3,6 +3,7 @@ import { ConvexError } from "convex/values";
 import { internal } from "./_generated/api";
 import type { Doc, Id } from "./_generated/dataModel";
 import { internalMutation, query } from "./_generated/server";
+import type { MutationCtx } from "./_generated/server";
 import {
   consumeDiscountUseById,
   releaseDiscountUseById,
@@ -72,6 +73,23 @@ function isReusableCheckout(
 }
 const SWEEP_BATCH = 100;
 
+// Marks a pending checkout expired and releases its discount hold. Shared by
+// the Stripe expiry webhook, the sweep, and superseding a resubmission.
+async function expirePendingCheckout(
+  ctx: MutationCtx,
+  checkout: Doc<"checkoutSessions">,
+  now: number,
+): Promise<void> {
+  if (checkout.discountUseReserved && checkout.discountCodeId) {
+    await releaseDiscountUseById(ctx, checkout.discountCodeId);
+  }
+  await ctx.db.patch(checkout._id, {
+    status: "expired",
+    updatedAt: now,
+    discountUseReserved: false,
+  });
+}
+
 export const prepare = internalMutation({
   args: {
     orgSlug: v.string(),
@@ -98,6 +116,21 @@ export const prepare = internalMutation({
     const { name, email } = validateAttendee(args.attendeeName, args.attendeeEmail);
     const fieldValues = await validateAndBuildFieldValues(ctx, event, args.answers);
 
+    // Earlier pending checkouts for this same form submission (double-submit,
+    // retry, or an edit before resubmitting). At most one is reused below; the
+    // rest are superseded, and their discount holds don't count against this
+    // submission's own use of the code.
+    const now = Date.now();
+    const pendingForSubmission = (
+      await ctx.db
+        .query("checkoutSessions")
+        .withIndex("by_submission_key", (q) => q.eq("submissionKey", submissionKey))
+        .collect()
+    ).filter((c) => c.status === "pending" && c.eventId === event._id);
+    const releasableHolds = pendingForSubmission.flatMap((c) =>
+      c.discountUseReserved && c.discountCodeId ? [c.discountCodeId] : [],
+    );
+
     let discountCodeId: Id<"discountCodes"> | undefined;
     let resolvedCode: Doc<"discountCodes"> | undefined;
     let amountCents = event.ticketPriceCents;
@@ -105,7 +138,7 @@ export const prepare = internalMutation({
     if (args.discountCode?.trim()) {
       // Validate the code, compute the price, and reserve a use now. The hold
       // is released if the checkout expires or is cancelled before payment.
-      const resolved = await resolveDiscount(ctx, event, args.discountCode);
+      const resolved = await resolveDiscount(ctx, event, args.discountCode, releasableHolds);
       amountCents = resolved.finalAmountCents;
       discountCodeId = resolved.codeDoc._id;
       resolvedCode = resolved.codeDoc;
@@ -114,6 +147,23 @@ export const prepare = internalMutation({
     // A discount that drops the price below Stripe's chargeable minimum becomes
     // a free registration rather than an unchargeable (and rejected) checkout.
     if (amountCents > 0 && amountCents < MIN_CHARGE_CENTS) amountCents = 0;
+
+    // Reuse an in-flight checkout for the same form submission instead of
+    // creating a duplicate and a second Stripe session. Keyed by the client's
+    // submission key, not the email: several distinct registrations may share
+    // an email and each needs its own checkout. The checkout id is also the
+    // Stripe idempotency key. Match the full snapshot so editing any answer
+    // before resubmitting starts a fresh checkout.
+    const fingerprint = checkoutFingerprint({ name, email, fieldValues, discountCodeId });
+    const reusable =
+      amountCents > 0
+        ? pendingForSubmission.find((c) =>
+            isReusableCheckout(c, event._id, amountCents, fingerprint, now),
+          )
+        : undefined;
+    for (const superseded of pendingForSubmission) {
+      if (superseded._id !== reusable?._id) await expirePendingCheckout(ctx, superseded, now);
+    }
 
     // Resolve the price (incl. free/100%-off codes) before requiring payments:
     // a fully-discounted registration needs no Stripe account.
@@ -132,20 +182,6 @@ export const prepare = internalMutation({
       throw new ConvexError("This organiser can't accept payments yet");
     }
 
-    // Reuse an in-flight checkout for the same form submission (double-submit
-    // or retry) instead of creating a duplicate and a second Stripe session.
-    // Keyed by the client's submission key, not the email: several distinct
-    // registrations may share an email and each needs its own checkout. The
-    // checkout id is also the Stripe idempotency key. Match the full snapshot
-    // so editing any answer before resubmitting starts a fresh checkout.
-    const now = Date.now();
-    const fingerprint = checkoutFingerprint({ name, email, fieldValues, discountCodeId });
-    const reusable = (
-      await ctx.db
-        .query("checkoutSessions")
-        .withIndex("by_submission_key", (q) => q.eq("submissionKey", submissionKey))
-        .collect()
-    ).find((c) => isReusableCheckout(c, event._id, amountCents, fingerprint, now));
     const paidResult = {
       kind: "paid" as const,
       attendeeEmail: email,
@@ -277,16 +313,7 @@ export const release = internalMutation({
             .unique()
         : null;
     if (!checkout || checkout.status !== "pending") return;
-
-    if (checkout.discountUseReserved && checkout.discountCodeId) {
-      await releaseDiscountUseById(ctx, checkout.discountCodeId);
-    }
-
-    await ctx.db.patch(checkout._id, {
-      status: "expired",
-      updatedAt: Date.now(),
-      discountUseReserved: false,
-    });
+    await expirePendingCheckout(ctx, checkout, Date.now());
   },
 });
 
@@ -300,14 +327,7 @@ export const sweepExpired = internalMutation({
       .take(SWEEP_BATCH);
 
     for (const checkout of expired) {
-      if (checkout.discountUseReserved && checkout.discountCodeId) {
-        await releaseDiscountUseById(ctx, checkout.discountCodeId);
-      }
-      await ctx.db.patch(checkout._id, {
-        status: "expired",
-        updatedAt: now,
-        discountUseReserved: false,
-      });
+      await expirePendingCheckout(ctx, checkout, now);
     }
 
     if (expired.length === SWEEP_BATCH) {

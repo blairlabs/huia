@@ -23,16 +23,34 @@ export const createCheckout = action({
     if (prep.kind === "free") return { accessToken: prep.accessToken };
 
     const stripe = getStripe();
+    const appUrl = getAppUrl();
+    const eventUrl = `${appUrl}/${prep.orgSlug}/${prep.eventSlug}`;
+
     // A retried submission whose Stripe session already exists resumes it.
     if (prep.stripeSessionId) {
       const existing = await stripe.checkout.sessions.retrieve(prep.stripeSessionId, undefined, {
         stripeAccount: prep.stripeAccountId,
       });
       if (existing.status === "open" && existing.url) return { url: existing.url };
+      if (existing.status === "complete") {
+        // Paid, but the webhook hasn't confirmed it yet. Finalise through the
+        // same idempotent mutation the webhook uses, so a retry never starts a
+        // second payment for the same submission.
+        if (
+          existing.payment_status === "paid" ||
+          existing.payment_status === "no_payment_required"
+        ) {
+          const completed = await ctx.runMutation(internal.checkouts.complete, {
+            stripeSessionId: existing.id,
+          });
+          if (completed) return { accessToken: completed.accessToken };
+        }
+        // Async payment still processing: the success page waits for it.
+        return { url: `${eventUrl}/success?cs=${existing.id}` };
+      }
       throw new ConvexError("This checkout is no longer available. Reload the page to try again.");
     }
 
-    const appUrl = getAppUrl();
     const session = await stripe.checkout.sessions.create(
       {
         mode: "payment",
@@ -52,8 +70,8 @@ export const createCheckout = action({
         // Fixed when the checkout was prepared, so a retry under the same
         // idempotency key sends identical params.
         expires_at: prep.stripeExpiresAt,
-        success_url: `${appUrl}/${prep.orgSlug}/${prep.eventSlug}/success?cs={CHECKOUT_SESSION_ID}`,
-        cancel_url: `${appUrl}/${prep.orgSlug}/${prep.eventSlug}/register`,
+        success_url: `${eventUrl}/success?cs={CHECKOUT_SESSION_ID}`,
+        cancel_url: `${eventUrl}/register`,
       },
       {
         stripeAccount: prep.stripeAccountId,

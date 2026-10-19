@@ -75,12 +75,13 @@ const SWEEP_BATCH = 100;
 
 async function scheduleStripeSessionExpiry(
   ctx: MutationCtx,
+  checkout: Doc<"checkoutSessions">,
   stripeSessionId: string,
-  stripeAccountId: string,
 ): Promise<void> {
   await ctx.scheduler.runAfter(0, internal.checkoutsActions.expireSupersededSession, {
     stripeSessionId,
-    stripeAccountId,
+    stripeAccountId: checkout.stripeAccountId,
+    stripeExpiresAt: checkout.stripeExpiresAt,
   });
 }
 
@@ -178,11 +179,7 @@ export const prepare = internalMutation({
       // Close the old Stripe session too, so it can't be paid after this
       // resubmission issues its own ticket.
       if (superseded.stripeSessionId) {
-        await scheduleStripeSessionExpiry(
-          ctx,
-          superseded.stripeSessionId,
-          superseded.stripeAccountId,
-        );
+        await scheduleStripeSessionExpiry(ctx, superseded, superseded.stripeSessionId);
       }
     }
 
@@ -265,7 +262,7 @@ export const attachSession = internalMutation({
     // A resubmission superseded this checkout while its session was being
     // created, so nothing will reuse the session: close it on Stripe.
     if (checkout.status === "expired") {
-      await scheduleStripeSessionExpiry(ctx, stripeSessionId, checkout.stripeAccountId);
+      await scheduleStripeSessionExpiry(ctx, checkout, stripeSessionId);
     }
   },
 });

@@ -30,6 +30,7 @@ import type * as lib_badge_config from "../lib/badge_config.js";
 import type * as lib_badge_geometry from "../lib/badge_geometry.js";
 import type * as lib_badge_template_fields from "../lib/badge_template_fields.js";
 import type * as lib_checkIn from "../lib/checkIn.js";
+import type * as lib_checkoutAttempt from "../lib/checkoutAttempt.js";
 import type * as lib_color from "../lib/color.js";
 import type * as lib_email from "../lib/email.js";
 import type * as lib_eventStatus from "../lib/eventStatus.js";
@@ -89,6 +90,7 @@ declare const fullApi: ApiFromModules<{
   "lib/badge_geometry": typeof lib_badge_geometry;
   "lib/badge_template_fields": typeof lib_badge_template_fields;
   "lib/checkIn": typeof lib_checkIn;
+  "lib/checkoutAttempt": typeof lib_checkoutAttempt;
   "lib/color": typeof lib_color;
   "lib/email": typeof lib_email;
   "lib/eventStatus": typeof lib_eventStatus;

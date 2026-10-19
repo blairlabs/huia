@@ -13,6 +13,7 @@ import {
 import { MIN_CHARGE_CENTS } from "./lib/limits";
 import { requirePublicEventBySlugs } from "./lib/events";
 import { isAcceptingRegistrations } from "./lib/eventStatus";
+import { isCheckoutAttemptKey } from "./lib/checkoutAttempt";
 import {
   confirmRegistration,
   type FieldValues,
@@ -43,7 +44,6 @@ const CHECKOUT_TTL_MS = 35 * 60 * 1000;
 const STRIPE_SESSION_TTL_MS = 32 * 60 * 1000;
 const STRIPE_MIN_SESSION_TTL_MS = 30 * 60 * 1000;
 const STRIPE_EXPIRY_MARGIN_MS = 30 * 1000;
-const MAX_SUBMISSION_KEY_LENGTH = 128;
 
 // fallow-ignore-next-line complexity
 function isReusableCheckout(
@@ -114,9 +114,7 @@ export const prepare = internalMutation({
   },
   handler: async (ctx, args) => {
     const submissionKey = args.submissionKey.trim();
-    if (!submissionKey || submissionKey.length > MAX_SUBMISSION_KEY_LENGTH) {
-      throw new ConvexError("Invalid submission");
-    }
+    if (!isCheckoutAttemptKey(submissionKey)) throw new ConvexError("Invalid submission");
     const { org, event } = await requirePublicEventBySlugs(ctx, args.orgSlug, args.eventSlug);
     if (!isAcceptingRegistrations(event.status)) {
       throw new ConvexError("Registration is closed for this event");
@@ -138,7 +136,7 @@ export const prepare = internalMutation({
         .query("checkoutSessions")
         .withIndex("by_submission_key", (q) => q.eq("submissionKey", submissionKey))
         .collect()
-    ).filter((c) => c.status === "pending" && c.eventId === event._id);
+    ).filter((c) => c.status === "pending" && c.eventId === event._id && c.attendeeEmail === email);
     const releasableHolds = pendingForSubmission.flatMap((c) =>
       c.discountUseReserved && c.discountCodeId ? [c.discountCodeId] : [],
     );
@@ -202,6 +200,7 @@ export const prepare = internalMutation({
 
     const paidResult = {
       kind: "paid" as const,
+      submissionKey,
       attendeeEmail: email,
       eventName: event.name,
       orgSlug: org.slug,

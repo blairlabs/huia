@@ -1,4 +1,4 @@
-import { useRef } from "react";
+import { useEffect, useRef } from "react";
 import { useNavigate } from "@tanstack/react-router";
 import { useAction, useMutation } from "convex/react";
 import type { FunctionArgs, FunctionReturnType } from "convex/server";
@@ -10,6 +10,7 @@ import { Container, Stack } from "@/components/layout";
 import { Text } from "@/components/text";
 import { Card, CardContent } from "@/components/ui/card";
 import { api } from "@/convex/_generated/api";
+import { CHECKOUT_ATTEMPT_SEARCH_PARAM } from "@/convex/lib/checkoutAttempt";
 import { validateParticipantAnswers } from "@/convex/lib/participantAnswers";
 import { formatPrice } from "@/lib/format";
 import { toastError } from "@/lib/toast";
@@ -31,6 +32,7 @@ export function RegistrationForm({
   fields,
   ticketPriceCents,
   organisation,
+  resumeAttempt,
 }: {
   org: string;
   event: string;
@@ -38,14 +40,28 @@ export function RegistrationForm({
   fields: RegistrationField[];
   ticketPriceCents: number;
   organisation: PublicEvent["org"];
+  resumeAttempt?: string;
 }) {
   const register = useMutation(api.registrations.register);
   const createCheckout = useAction(api.checkoutsActions.createCheckout);
   const navigate = useNavigate();
-  // Identifies this form attempt so a retry or double-submit resumes the same
-  // pending checkout. A fresh page load is a new attempt, so registering again
-  // with the same email (e.g. a second child) gets its own checkout.
-  const submissionKeyRef = useRef<string | null>(null);
+  // Identifies this form attempt so a retry, double-submit, or return from
+  // Stripe (cancel or browser back) resumes the same pending checkout. Any other
+  // page load is a new attempt, so registering again with the same email (e.g.
+  // a second child) gets its own checkout.
+  const submissionKeyRef = useRef<string | null>(resumeAttempt ?? null);
+
+  // The key has been captured; drop it from the URL so a later visit to this
+  // address doesn't resume an attempt that is long finished.
+  useEffect(() => {
+    if (!resumeAttempt) return;
+    void navigate({
+      to: "/$org/$event/register",
+      params: { org, event },
+      search: {},
+      replace: true,
+    });
+  }, [resumeAttempt, navigate, org, event]);
   const isPaid = ticketPriceCents > 0;
 
   const registrationSchema = z
@@ -99,6 +115,11 @@ export function RegistrationForm({
             await navigate({ to: "/t/$token", params: { token: result.accessToken } });
             return;
           }
+          // Record the attempt in this history entry so browser back from Stripe
+          // (without the back-forward cache) also resumes it.
+          const resumeUrl = new URL(window.location.href);
+          resumeUrl.searchParams.set(CHECKOUT_ATTEMPT_SEARCH_PARAM, submissionKeyRef.current);
+          window.history.replaceState(window.history.state, "", resumeUrl);
           window.location.href = result.url;
           return;
         }

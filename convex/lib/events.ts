@@ -68,12 +68,11 @@ export async function requireEventWithMembership(
 
 export function eventCountsAfterDeletes(
   event: Doc<"events">,
-  deleted: { registrations: number; checkedIn: number; unsubscribed: number },
+  deleted: { registrations: number; checkedIn: number },
 ) {
   return {
     registeredCount: Math.max(0, event.registeredCount - deleted.registrations),
     checkedInCount: Math.max(0, event.checkedInCount - deleted.checkedIn),
-    unsubscribedCount: Math.max(0, event.unsubscribedCount - deleted.unsubscribed),
     updatedAt: Date.now(),
   };
 }

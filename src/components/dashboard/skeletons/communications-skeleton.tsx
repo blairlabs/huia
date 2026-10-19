@@ -107,38 +107,11 @@ function ParticipantEmailCellSkeleton(rowIndex: number) {
   );
 }
 
-function UnsubscribedTableSkeleton() {
-  return (
-    <TableSkeleton
-      rows={3}
-      columns={[
-        {
-          id: "name",
-          header: <LineSkeleton className="w-10 text-sm font-medium" />,
-          cell: ParticipantNameCellSkeleton,
-        },
-        {
-          id: "email",
-          header: <LineSkeleton className="w-12 text-sm font-medium" />,
-          cell: ParticipantEmailCellSkeleton,
-        },
-      ]}
-    />
-  );
-}
-
 export function CommunicationsSkeleton() {
   return (
     <Stack gap={6}>
       <HeaderSkeleton />
       <CampaignsTableSkeleton />
-
-      <Stack gap={2}>
-        <LineSkeleton className="w-32 text-lg font-semibold tracking-tight" />
-        <LineSkeleton className="w-[36rem] text-sm text-muted-foreground" />
-        <LineSkeleton className="w-96 text-sm text-muted-foreground" />
-        <UnsubscribedTableSkeleton />
-      </Stack>
     </Stack>
   );
 }
@@ -237,9 +210,8 @@ export function CommunicationDetailSkeleton() {
         <LineSkeleton className="w-48 text-sm text-muted-foreground" />
       </Stack>
 
-      <div className="grid gap-4 sm:grid-cols-3">
+      <div className="grid gap-4 sm:grid-cols-2">
         <StatCardSkeleton labelWidth="w-20" valueWidth="w-12" />
-        <StatCardSkeleton labelWidth="w-8" valueWidth="w-10" />
         <StatCardSkeleton labelWidth="w-36" valueWidth="w-10" />
       </div>
 

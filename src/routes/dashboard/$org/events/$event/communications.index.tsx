@@ -32,9 +32,8 @@ function Communications() {
   const { org } = Route.useParams();
   const { isOwner } = useOrg();
   const campaigns = useQuery(api.communications.listForEvent, { eventId });
-  const unsubscribed = useQuery(api.communications.listUnsubscribed, { eventId });
 
-  if (campaigns === undefined || unsubscribed === undefined) {
+  if (campaigns === undefined) {
     return <CommunicationsSkeleton />;
   }
 
@@ -111,47 +110,6 @@ function Communications() {
       {campaigns.hasMore ? (
         <Text variant="muted">Showing the {LIST_LIMIT} most recent emails.</Text>
       ) : null}
-
-      <Stack gap={2}>
-        <Text variant="title" className="text-lg">
-          Unsubscribed
-        </Text>
-        <Text variant="muted">
-          Participants who opted out of emails. They remain registered for the event but won&apos;t
-          receive any emails.
-        </Text>
-        {unsubscribed.items.length === 0 ? (
-          <Empty className="border">
-            <EmptyHeader>
-              <EmptyTitle>No one has unsubscribed.</EmptyTitle>
-            </EmptyHeader>
-          </Empty>
-        ) : (
-          <Table>
-            <TableHeader>
-              <TableRow>
-                <TableHead>Name</TableHead>
-                <TableHead>Email</TableHead>
-              </TableRow>
-            </TableHeader>
-            <TableBody>
-              {unsubscribed.items.map((reg) => (
-                <TableRow key={reg._id}>
-                  <TableCell className="font-medium">{reg.attendeeName}</TableCell>
-                  <TableCell>
-                    <Text variant="muted">{reg.attendeeEmail}</Text>
-                  </TableCell>
-                </TableRow>
-              ))}
-            </TableBody>
-          </Table>
-        )}
-        {unsubscribed.hasMore ? (
-          <Text variant="muted">
-            Showing the {LIST_LIMIT} most recent unsubscribed participants.
-          </Text>
-        ) : null}
-      </Stack>
     </Stack>
   );
 }

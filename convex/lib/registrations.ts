@@ -128,15 +128,6 @@ export async function confirmRegistration(
   return result;
 }
 
-// The unsubscribe token is a capability for the participant alone; strip it
-// from any registration returned to organisers or the ticket page.
-export function withoutUnsubscribeToken(
-  registration: Doc<"registrations">,
-): Omit<Doc<"registrations">, "unsubscribeToken"> {
-  const { unsubscribeToken: _unsubscribeToken, ...rest } = registration;
-  return rest;
-}
-
 export async function insertRegistrationWithTicket(
   ctx: MutationCtx,
   args: {
@@ -153,7 +144,6 @@ export async function insertRegistrationWithTicket(
     attendeeName: args.name,
     attendeeEmail: args.email,
     fieldValues: args.fieldValues,
-    unsubscribeToken: randomToken(),
     updatedAt: now,
   });
   const accessToken = randomToken();

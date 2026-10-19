@@ -16,7 +16,6 @@ import { Route as OrgRouteRouteImport } from './routes/$org/route'
 import { Route as IndexRouteImport } from './routes/index'
 import { Route as DashboardIndexRouteImport } from './routes/dashboard/index'
 import { Route as OrgIndexRouteImport } from './routes/$org/index'
-import { Route as UnsubscribeTokenRouteImport } from './routes/unsubscribe/$token'
 import { Route as TTokenRouteImport } from './routes/t/$token'
 import { Route as LegalTosRouteImport } from './routes/legal/tos'
 import { Route as LegalPrivacyRouteImport } from './routes/legal/privacy'
@@ -80,11 +79,6 @@ const OrgIndexRoute = OrgIndexRouteImport.update({
   id: '/',
   path: '/',
   getParentRoute: () => OrgRouteRoute,
-} as any)
-const UnsubscribeTokenRoute = UnsubscribeTokenRouteImport.update({
-  id: '/unsubscribe/$token',
-  path: '/unsubscribe/$token',
-  getParentRoute: () => rootRouteImport,
 } as any)
 const TTokenRoute = TTokenRouteImport.update({
   id: '/t/$token',
@@ -258,7 +252,6 @@ export interface FileRoutesByFullPath {
   '/legal/privacy': typeof LegalPrivacyRoute
   '/legal/tos': typeof LegalTosRoute
   '/t/$token': typeof TTokenRoute
-  '/unsubscribe/$token': typeof UnsubscribeTokenRoute
   '/$org/': typeof OrgIndexRoute
   '/dashboard/': typeof DashboardIndexRoute
   '/$org/$event/register': typeof OrgEventRegisterRoute
@@ -292,7 +285,6 @@ export interface FileRoutesByTo {
   '/legal/privacy': typeof LegalPrivacyRoute
   '/legal/tos': typeof LegalTosRoute
   '/t/$token': typeof TTokenRoute
-  '/unsubscribe/$token': typeof UnsubscribeTokenRoute
   '/$org': typeof OrgIndexRoute
   '/dashboard': typeof DashboardIndexRoute
   '/$org/$event/register': typeof OrgEventRegisterRoute
@@ -331,7 +323,6 @@ export interface FileRoutesById {
   '/legal/privacy': typeof LegalPrivacyRoute
   '/legal/tos': typeof LegalTosRoute
   '/t/$token': typeof TTokenRoute
-  '/unsubscribe/$token': typeof UnsubscribeTokenRoute
   '/$org/': typeof OrgIndexRoute
   '/dashboard/': typeof DashboardIndexRoute
   '/$org/$event/register': typeof OrgEventRegisterRoute
@@ -371,7 +362,6 @@ export interface FileRouteTypes {
     | '/legal/privacy'
     | '/legal/tos'
     | '/t/$token'
-    | '/unsubscribe/$token'
     | '/$org/'
     | '/dashboard/'
     | '/$org/$event/register'
@@ -405,7 +395,6 @@ export interface FileRouteTypes {
     | '/legal/privacy'
     | '/legal/tos'
     | '/t/$token'
-    | '/unsubscribe/$token'
     | '/$org'
     | '/dashboard'
     | '/$org/$event/register'
@@ -443,7 +432,6 @@ export interface FileRouteTypes {
     | '/legal/privacy'
     | '/legal/tos'
     | '/t/$token'
-    | '/unsubscribe/$token'
     | '/$org/'
     | '/dashboard/'
     | '/$org/$event/register'
@@ -478,7 +466,6 @@ export interface RootRouteChildren {
   LegalPrivacyRoute: typeof LegalPrivacyRoute
   LegalTosRoute: typeof LegalTosRoute
   TTokenRoute: typeof TTokenRoute
-  UnsubscribeTokenRoute: typeof UnsubscribeTokenRoute
 }
 
 declare module '@tanstack/react-router' {
@@ -531,13 +518,6 @@ declare module '@tanstack/react-router' {
       fullPath: '/$org/'
       preLoaderRoute: typeof OrgIndexRouteImport
       parentRoute: typeof OrgRouteRoute
-    }
-    '/unsubscribe/$token': {
-      id: '/unsubscribe/$token'
-      path: '/unsubscribe/$token'
-      fullPath: '/unsubscribe/$token'
-      preLoaderRoute: typeof UnsubscribeTokenRouteImport
-      parentRoute: typeof rootRouteImport
     }
     '/t/$token': {
       id: '/t/$token'
@@ -876,7 +856,6 @@ const rootRouteChildren: RootRouteChildren = {
   LegalPrivacyRoute: LegalPrivacyRoute,
   LegalTosRoute: LegalTosRoute,
   TTokenRoute: TTokenRoute,
-  UnsubscribeTokenRoute: UnsubscribeTokenRoute,
 }
 export const routeTree = rootRouteImport
   ._addFileChildren(rootRouteChildren)

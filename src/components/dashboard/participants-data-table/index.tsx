@@ -108,26 +108,6 @@ const checkInColumn: ColumnDef<Registration, unknown> = {
   },
 };
 
-const emailStatusColumn: ColumnDef<Registration, unknown> = {
-  id: "emailStatus",
-  meta: { label: "Email" },
-  accessorFn: (row: Registration) => row.unsubscribedAt !== undefined,
-  header: ({ column }) => <SortableHeader label="Email" column={column} />,
-  cell: ({ row }) => {
-    const unsubscribed = row.getValue("emailStatus") as boolean;
-    return unsubscribed ? (
-      <Badge variant="destructive">Unsubscribed</Badge>
-    ) : (
-      <Text variant="muted">—</Text>
-    );
-  },
-  filterFn: (row, _columnId, filterValue: string) => {
-    if (filterValue === "all") return true;
-    const unsubscribed = row.original.unsubscribedAt !== undefined;
-    return filterValue === "unsubscribed" ? unsubscribed : !unsubscribed;
-  },
-};
-
 function buildActionsColumn(fields: ParticipantField[]): ColumnDef<Registration, unknown> {
   return {
     id: "actions",
@@ -149,18 +129,6 @@ type StatusFilterValue = (typeof statusOptions)[number]["value"];
 const statusLabels: Record<StatusFilterValue, string> = Object.fromEntries(
   statusOptions.map((option) => [option.value, option.label]),
 ) as Record<StatusFilterValue, string>;
-
-const emailStatusOptions = [
-  { value: "all", label: "All" },
-  { value: "subscribed", label: "Subscribed" },
-  { value: "unsubscribed", label: "Unsubscribed" },
-] as const;
-
-type EmailFilterValue = (typeof emailStatusOptions)[number]["value"];
-
-const emailStatusLabels: Record<EmailFilterValue, string> = Object.fromEntries(
-  emailStatusOptions.map((option) => [option.value, option.label]),
-) as Record<EmailFilterValue, string>;
 
 export function ParticipantsDataTable({
   eventId,
@@ -190,7 +158,6 @@ export function ParticipantsDataTable({
       emailColumn<Registration>(),
       ...buildFieldColumns(fields),
       checkInColumn,
-      emailStatusColumn,
       buildActionsColumn(fields),
     ],
     [fields],
@@ -217,11 +184,6 @@ export function ParticipantsDataTable({
   });
 
   const activeStatus = getColumnFilterValue(columnFilters, "checkIn", "all" as StatusFilterValue);
-  const activeEmailStatus = getColumnFilterValue(
-    columnFilters,
-    "emailStatus",
-    "all" as EmailFilterValue,
-  );
   const filteredCount = table.getFilteredRowModel().rows.length;
   const selectedIds = table
     .getFilteredSelectedRowModel()
@@ -294,15 +256,6 @@ export function ParticipantsDataTable({
           labels={statusLabels}
           onChange={(value) =>
             table.getColumn("checkIn")?.setFilterValue(value === "all" ? undefined : value)
-          }
-        />
-        <ColumnRadioFilter
-          menuLabel="Email status"
-          value={activeEmailStatus}
-          options={emailStatusOptions}
-          labels={emailStatusLabels}
-          onChange={(value) =>
-            table.getColumn("emailStatus")?.setFilterValue(value === "all" ? undefined : value)
           }
         />
         <div className="ml-auto flex flex-wrap gap-2">

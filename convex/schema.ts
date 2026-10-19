@@ -100,8 +100,7 @@ const campaignStatus = v.union(
 );
 // Delivery lifecycle: "pending" until handed to the Resend component, then
 // "queued". Resend webhook events move it to "sent" and on to "delivered",
-// "bounced", "complained", or "failed". "skipped" means the participant
-// unsubscribed after dispatch created the row but before it was queued.
+// "bounced", "complained", or "failed".
 export const deliveryStatus = v.union(
   v.literal("pending"),
   v.literal("queued"),
@@ -110,7 +109,6 @@ export const deliveryStatus = v.union(
   v.literal("bounced"),
   v.literal("complained"),
   v.literal("failed"),
-  v.literal("skipped"),
 );
 const badgeLinePosition = v.union(v.literal("top"), v.literal("middle"), v.literal("bottom"));
 const badgeHorizontalAlignment = v.union(
@@ -197,7 +195,6 @@ export default defineSchema({
     // so analytics never has to scan the registrations or tickets tables.
     registeredCount: v.number(),
     checkedInCount: v.number(),
-    unsubscribedCount: v.number(),
     updatedAt: v.number(),
   })
     .index("by_org", ["orgId"])
@@ -244,17 +241,10 @@ export default defineSchema({
     attendeeName: v.string(),
     attendeeEmail: v.string(),
     fieldValues,
-    // Email unsubscribe is per-event (per registration): set once the
-    // participant opts out via their unsubscribe link. It suppresses campaign
-    // email only; it does not remove them from the event.
-    unsubscribeToken: v.string(),
-    unsubscribedAt: v.optional(v.number()),
     updatedAt: v.number(),
   })
     .index("by_event", ["eventId"])
-    .index("by_event_and_email", ["eventId", "attendeeEmail"])
-    .index("by_event_and_unsubscribed_at", ["eventId", "unsubscribedAt"])
-    .index("by_unsubscribe_token", ["unsubscribeToken"]),
+    .index("by_event_and_email", ["eventId", "attendeeEmail"]),
 
   discountCodes: defineTable({
     eventId: v.id("events"),
@@ -411,8 +401,6 @@ export default defineSchema({
     // campaign document never takes per-delivery writes. Per-status delivery
     // counts are derived from the emailDeliveries by_campaign_and_status index.
     recipientCount: v.number(),
-    // Participants left out because they had unsubscribed.
-    skippedCount: v.number(),
     batchesStarted: v.number(),
     // The batch the send action is working on. Cleared when it finishes; the
     // stalled-campaign cron closes a batch whose action died.

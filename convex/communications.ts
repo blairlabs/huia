@@ -164,7 +164,7 @@ export const listDeliveries = query({
 });
 
 // Variables an organiser can insert and the current count of participants who will
-// actually receive the email (registered minus unsubscribed).
+// receive the email: every registration gets its own copy.
 export const composeData = query({
   args: { eventId: v.id("events") },
   handler: async (ctx, { eventId }) => {
@@ -173,32 +173,9 @@ export const composeData = query({
     const fields = await activeParticipantFields(ctx, eventId);
     return {
       variables: availableVariables(fields),
-      recipientCount: Math.max(0, event.registeredCount - event.unsubscribedCount),
+      recipientCount: event.registeredCount,
       canSend: isPublicEventStatus(event.status),
     };
-  },
-});
-
-export const listUnsubscribed = query({
-  args: { eventId: v.id("events") },
-  handler: async (ctx, { eventId }) => {
-    const event = await getEventWithMembership(ctx, eventId);
-    if (!event) return { items: [], hasMore: false };
-    const registrations = await ctx.db
-      .query("registrations")
-      .withIndex("by_event_and_unsubscribed_at", (q) =>
-        q.eq("eventId", eventId).gt("unsubscribedAt", 0),
-      )
-      .order("desc")
-      .take(LIST_LIMIT + 1);
-    return cappedList(
-      registrations.map((reg) => ({
-        _id: reg._id,
-        attendeeName: reg.attendeeName,
-        attendeeEmail: reg.attendeeEmail,
-        unsubscribedAt: reg.unsubscribedAt ?? null,
-      })),
-    );
   },
 });
 
@@ -249,7 +226,6 @@ export const createAndSend = mutation({
       scheduledFor: isScheduled ? args.scheduledFor : undefined,
       createdByUserId: user._id,
       recipientCount: 0,
-      skippedCount: 0,
       batchesStarted: 0,
       updatedAt: now,
     });

@@ -73,6 +73,17 @@ function isReusableCheckout(
 }
 const SWEEP_BATCH = 100;
 
+async function scheduleStripeSessionExpiry(
+  ctx: MutationCtx,
+  stripeSessionId: string,
+  stripeAccountId: string,
+): Promise<void> {
+  await ctx.scheduler.runAfter(0, internal.checkoutsActions.expireSupersededSession, {
+    stripeSessionId,
+    stripeAccountId,
+  });
+}
+
 // Marks a pending checkout expired and releases its discount hold. Shared by
 // the Stripe expiry webhook, the sweep, and superseding a resubmission.
 async function expirePendingCheckout(
@@ -162,7 +173,17 @@ export const prepare = internalMutation({
           )
         : undefined;
     for (const superseded of pendingForSubmission) {
-      if (superseded._id !== reusable?._id) await expirePendingCheckout(ctx, superseded, now);
+      if (superseded._id === reusable?._id) continue;
+      await expirePendingCheckout(ctx, superseded, now);
+      // Close the old Stripe session too, so it can't be paid after this
+      // resubmission issues its own ticket.
+      if (superseded.stripeSessionId) {
+        await scheduleStripeSessionExpiry(
+          ctx,
+          superseded.stripeSessionId,
+          superseded.stripeAccountId,
+        );
+      }
     }
 
     // Resolve the price (incl. free/100%-off codes) before requiring payments:
@@ -235,10 +256,17 @@ export const attachSession = internalMutation({
     stripeSessionId: v.string(),
   },
   handler: async (ctx, { checkoutId, stripeSessionId }) => {
+    const checkout = await ctx.db.get(checkoutId);
+    if (!checkout) return;
     await ctx.db.patch(checkoutId, {
       stripeSessionId,
       updatedAt: Date.now(),
     });
+    // A resubmission superseded this checkout while its session was being
+    // created, so nothing will reuse the session: close it on Stripe.
+    if (checkout.status === "expired") {
+      await scheduleStripeSessionExpiry(ctx, stripeSessionId, checkout.stripeAccountId);
+    }
   },
 });
 

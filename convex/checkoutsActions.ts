@@ -39,7 +39,7 @@ export const createCheckout = action({
   },
   handler: async (ctx, args): Promise<{ accessToken: string } | { url: string }> => {
     const prep = await ctx.runMutation(internal.checkouts.prepare, args);
-    if (prep.kind === "free") return { accessToken: prep.accessToken };
+    if (prep.kind === "registered") return { accessToken: prep.accessToken };
 
     const stripe = getStripe();
     const appUrl = getAppUrl();

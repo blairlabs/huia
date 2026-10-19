@@ -6,6 +6,7 @@ import { internalMutation, query } from "./_generated/server";
 import type { MutationCtx } from "./_generated/server";
 import {
   consumeDiscountUseById,
+  findDiscountCode,
   releaseDiscountUseById,
   reserveDiscountUse,
   resolveDiscount,
@@ -37,6 +38,46 @@ function checkoutFingerprint(input: {
   });
 }
 
+function fingerprintOfCheckout(checkout: Doc<"checkoutSessions">): string {
+  return checkoutFingerprint({
+    name: checkout.attendeeName,
+    email: checkout.attendeeEmail,
+    fieldValues: checkout.fieldValues,
+    discountCodeId: checkout.discountCodeId,
+  });
+}
+
+// A resubmission of an attempt that already paid and registered (e.g. a stale
+// tab, or Back after paying) returns that ticket instead of charging again.
+// Checked before resolving the discount: the completed checkout may have used
+// the code's last use, so resolving it now would wrongly fail.
+// fallow-ignore-next-line complexity
+async function completedAttemptAccessToken(
+  ctx: MutationCtx,
+  forSubmission: Doc<"checkoutSessions">[],
+  eventId: Id<"events">,
+  details: { name: string; email: string; fieldValues: FieldValues; discountCode?: string },
+): Promise<string | null> {
+  const completed = forSubmission.filter((c) => c.status === "completed" && c.registrationId);
+  if (completed.length === 0) return null;
+  let discountCodeId: Id<"discountCodes"> | undefined;
+  if (details.discountCode?.trim()) {
+    const codeDoc = await findDiscountCode(ctx, eventId, details.discountCode);
+    if (!codeDoc) return null;
+    discountCodeId = codeDoc._id;
+  }
+  const fingerprint = checkoutFingerprint({ ...details, discountCodeId });
+  const registrationId = completed.find(
+    (c) => fingerprintOfCheckout(c) === fingerprint,
+  )?.registrationId;
+  if (!registrationId) return null;
+  const ticket = await ctx.db
+    .query("tickets")
+    .withIndex("by_registration", (q) => q.eq("registrationId", registrationId))
+    .unique();
+  return ticket?.accessToken ?? null;
+}
+
 const CHECKOUT_TTL_MS = 35 * 60 * 1000;
 // Stripe requires `expires_at` to be at least 30 minutes ahead at creation.
 // Use a buffer so clock skew / latency can't push it under the minimum. The
@@ -62,14 +103,7 @@ function isReusableCheckout(
     ? STRIPE_EXPIRY_MARGIN_MS
     : STRIPE_MIN_SESSION_TTL_MS + STRIPE_EXPIRY_MARGIN_MS;
   if (stripeRemainingMs < minRemainingMs) return false;
-  return (
-    checkoutFingerprint({
-      name: checkout.attendeeName,
-      email: checkout.attendeeEmail,
-      fieldValues: checkout.fieldValues,
-      discountCodeId: checkout.discountCodeId,
-    }) === fingerprint
-  );
+  return fingerprintOfCheckout(checkout) === fingerprint;
 }
 const SWEEP_BATCH = 100;
 
@@ -126,17 +160,29 @@ export const prepare = internalMutation({
     const { name, email } = validateAttendee(args.attendeeName, args.attendeeEmail);
     const fieldValues = await validateAndBuildFieldValues(ctx, event, args.answers);
 
-    // Earlier pending checkouts for this same form submission (double-submit,
-    // retry, or an edit before resubmitting). At most one is reused below; the
-    // rest are superseded, and their discount holds don't count against this
-    // submission's own use of the code.
     const now = Date.now();
-    const pendingForSubmission = (
+    const forSubmission = (
       await ctx.db
         .query("checkoutSessions")
         .withIndex("by_submission_key", (q) => q.eq("submissionKey", submissionKey))
         .collect()
-    ).filter((c) => c.status === "pending" && c.eventId === event._id);
+    ).filter((c) => c.eventId === event._id);
+
+    const completedAccessToken = await completedAttemptAccessToken(ctx, forSubmission, event._id, {
+      name,
+      email,
+      fieldValues,
+      discountCode: args.discountCode,
+    });
+    if (completedAccessToken) {
+      return { kind: "registered" as const, accessToken: completedAccessToken };
+    }
+
+    // Earlier pending checkouts for this same form submission (double-submit,
+    // retry, or an edit before resubmitting). At most one is reused below; the
+    // rest are superseded, and their discount holds don't count against this
+    // submission's own use of the code.
+    const pendingForSubmission = forSubmission.filter((c) => c.status === "pending");
     const releasableHolds = pendingForSubmission.flatMap((c) =>
       c.discountUseReserved && c.discountCodeId ? [c.discountCodeId] : [],
     );
@@ -191,7 +237,7 @@ export const prepare = internalMutation({
         fieldValues,
       });
       if (resolvedCode) await reserveDiscountUse(ctx, resolvedCode);
-      return { kind: "free" as const, accessToken };
+      return { kind: "registered" as const, accessToken };
     }
 
     if (!org.stripePaymentsEnabled || !org.stripeAccountId) {

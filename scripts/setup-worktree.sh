@@ -12,7 +12,7 @@ if [[ "$main_root" != "$worktree_root" ]]; then
   shopt -s nullglob
   for source_file in "$main_root"/.env*; do
     name="$(basename "$source_file")"
-    [[ -f "$source_file" && "$name" != ".envrc" ]] || continue
+    [[ -f "$source_file" ]] || continue
     if [[ -e "$name" ]]; then
       echo "setup-worktree: $name already exists, leaving it untouched"
     else
@@ -23,17 +23,9 @@ if [[ "$main_root" != "$worktree_root" ]]; then
   shopt -u nullglob
 fi
 
-# 2. Trust the checked-in .envrc (`use flake`) for this worktree path.
-if command -v direnv >/dev/null 2>&1 && [[ -f .envrc ]]; then
-  direnv allow .
-fi
-
-# 3. Install dependencies, via the Nix dev shell if pnpm is not on PATH.
-if command -v pnpm >/dev/null 2>&1; then
-  pnpm install --frozen-lockfile
-elif command -v nix >/dev/null 2>&1; then
-  nix develop --command pnpm install --frozen-lockfile
-else
-  echo "setup-worktree: pnpm not found. Install pnpm or Nix, then run 'pnpm install'." >&2
+# 2. Install dependencies. pnpm switches itself to the "packageManager" version.
+if ! command -v pnpm >/dev/null 2>&1; then
+  echo "setup-worktree: pnpm not found. Install pnpm, then run 'pnpm install'." >&2
   exit 1
 fi
+pnpm install --frozen-lockfile

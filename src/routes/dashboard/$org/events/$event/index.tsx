@@ -9,7 +9,7 @@ import { EventOverviewActions } from "@/components/dashboard/event-overview-acti
 import { EventOverviewSkeleton } from "@/components/dashboard/skeletons";
 import { useEvent } from "@/lib/use-event";
 import { useOrg } from "@/lib/use-org";
-import { env } from "@/lib/env";
+import { appUrl } from "@/lib/env";
 import { isPublicEventStatus } from "@/convex/lib/eventStatus";
 import { eventStatusBadgeVariant, eventStatusLabel } from "@/lib/event-status";
 
@@ -27,7 +27,7 @@ function EventOverview() {
   if (isLoading) return <EventOverviewSkeleton />;
   if (isNotFound) throw notFound();
 
-  const publicUrl = `${env.VITE_APP_URL}/${org.slug}/${event.slug}`;
+  const publicUrl = `${appUrl}/${org.slug}/${event.slug}`;
   const isPublic = isPublicEventStatus(event.status);
   const isStatsLoading = stats === undefined;
 

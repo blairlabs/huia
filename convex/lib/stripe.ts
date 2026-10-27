@@ -6,9 +6,3 @@ export function getStripe(): Stripe {
   if (!key) throw new ConvexError("Stripe is not configured");
   return new Stripe(key, { apiVersion: "2026-06-24.dahlia", typescript: true });
 }
-
-export function getAppUrl(): string {
-  const appUrl = process.env.APP_URL;
-  if (!appUrl) throw new ConvexError("APP_URL is not configured");
-  return appUrl.replace(/\/$/, "");
-}

@@ -3,6 +3,7 @@
 import { v } from "convex/values";
 import { internal } from "./_generated/api";
 import { internalAction } from "./_generated/server";
+import { findAppUrl } from "./lib/appUrl";
 import { renderConfirmationEmail } from "./emails/confirmation";
 import { renderWaitlistOpenEmail } from "./emails/waitlistOpen";
 import { getEmailFromAddress, isResendConfigured, resend } from "./lib/resend";
@@ -23,7 +24,7 @@ export const sendConfirmation = internalAction({
     });
     if (!data) return;
 
-    const appUrl = process.env.APP_URL ?? "";
+    const appUrl = findAppUrl() ?? "";
     const ticketUrl = `${appUrl}/t/${accessToken}`;
 
     const html = await renderConfirmationEmail({
@@ -65,7 +66,7 @@ export const sendWaitlistOpen = internalAction({
     }
 
     try {
-      const appUrl = process.env.APP_URL ?? "";
+      const appUrl = findAppUrl() ?? "";
       const registrationUrl = `${appUrl}/${data.orgSlug}/${data.eventSlug}/register`;
       const html = await renderWaitlistOpenEmail({
         recipientName: data.recipientName,

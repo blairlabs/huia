@@ -4,7 +4,7 @@ import { ConvexProviderWithAuth, useConvexAuth, useMutation } from "convex/react
 import type { ReactNode } from "react";
 import { api } from "@/convex/_generated/api";
 import { convex } from "./convex";
-import { env } from "./env";
+import { appUrl, env } from "./env";
 
 function useConvexAuthFromWorkos() {
   const { user, isLoading, getAccessToken } = useWorkosAuth();
@@ -50,8 +50,10 @@ function EnsureUser({ children }: { children: ReactNode }) {
 export function AppAuthProvider({ children }: { children: ReactNode }) {
   return (
     <AuthKitProvider
-      clientId={env.VITE_WORKOS_CLIENT_ID}
-      redirectUri={`${env.VITE_APP_URL}/auth/callback`}
+      // Without a client id AuthKit logs a rejection and never finishes
+      // loading, so sign-in is unavailable but public pages still work.
+      clientId={env.VITE_WORKOS_CLIENT_ID ?? ""}
+      redirectUri={`${appUrl}/auth/callback`}
     >
       <ConvexProviderWithAuth client={convex} useAuth={useConvexAuthFromWorkos}>
         <EnsureUser>{children}</EnsureUser>

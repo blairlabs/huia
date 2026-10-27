@@ -6,24 +6,35 @@ On NixOS (or with Nix), enter the shell with `nix develop`, or enable direnv (`d
 
 ```bash
 pnpm install
-pnpm dev
+pnpm dev       # local Convex backend + app, no env vars needed
+pnpm db:seed   # load the fixed dev dataset (no-op if already seeded)
 ```
+
+`pnpm dev` starts an anonymous local Convex backend (state in `.convex/`, so it goes away with the checkout) and the app on the first free port from 3000. The port is saved in `.dev-ports.json` and reused, so several worktrees can run at once. Sign-in, Stripe and email are not wired to local stand-ins yet.
+
+`pnpm db:reset` empties the local database and storage, then seeds it again. Both seed scripts work whether or not `pnpm dev` is running, and refuse to touch a cloud deployment. The dataset lives in `convex/lib/devSeedFixtures.ts`.
+
+If `.env.local` sets a cloud `CONVEX_DEPLOYMENT`, `pnpm dev` runs against that deployment as before, using the env vars below.
 
 ## T3 Code
 
-`t3.json` configures [T3 Code](https://t3.codes). New threads run in git worktrees, and each new worktree runs `scripts/setup-worktree.sh` before the agent starts. The script copies untracked `.env*` files (such as `.env.local`) from the main checkout without overwriting existing ones, runs `direnv allow` if direnv is installed, and runs `pnpm install --frozen-lockfile` (through `nix develop` when pnpm is not on `PATH`). You can re-run it safely.
+`t3.json` configures [T3 Code](https://t3.codes). New threads run in git worktrees, and each new worktree runs `scripts/setup-worktree.sh` before the agent starts. The script runs `direnv allow` if direnv is installed, `pnpm install --frozen-lockfile` (through `nix develop` when pnpm is not on `PATH`), and `pnpm db:seed`. You can re-run it safely.
 
 ## Scripts
 
 ```bash
 pnpm dev
+pnpm db:seed
+pnpm db:reset
 pnpm build
 pnpm lint
 pnpm format
 pnpm typecheck
 ```
 
-## Environment variables
+## Real integrations
+
+These apply when `.env.local` targets a cloud Convex deployment.
 
 ### Frontend / TanStack Start (`.env.local`)
 

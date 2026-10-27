@@ -1,0 +1,46 @@
+/// <reference types="node" />
+import path from "node:path";
+import { ROOT } from "./convex.ts";
+import type { Ports } from "./ports.ts";
+
+/**
+ * A process `pnpm dev` runs next to `convex dev`. The launcher gives each
+ * service a free port (persisted per checkout), starts it, and waits for
+ * `readyUrl` to answer. Before anything starts, it collects every service's
+ * `viteEnv` into the Vite process environment and pushes every `convexEnv`
+ * to the local Convex deployment, so a service only describes itself here.
+ */
+export type DevService = {
+  /** Log prefix and key in the port state file. */
+  name: string;
+  preferredPort: number;
+  /** The process to run. `ports` holds every service's port by name. */
+  process(ports: Ports): { command: string; args: string[]; env?: Record<string, string> };
+  /** Polled until it returns any HTTP response. */
+  readyUrl(ports: Ports): string;
+  /** Variables for the Vite dev server (client `VITE_*` and SSR). */
+  viteEnv?(ports: Ports): Record<string, string>;
+  /** Variables set on the local Convex deployment. */
+  convexEnv?(ports: Ports): Record<string, string>;
+};
+
+const localUrl = (port: number) => `http://localhost:${port}`;
+
+/** The TanStack Start app. Runs against cloud deployments too. */
+export const appService: DevService = {
+  name: "app",
+  preferredPort: 3000,
+  process: (ports) => ({
+    command: path.join(ROOT, "node_modules/.bin/vite"),
+    args: ["dev", "--port", String(ports.app), "--strictPort"],
+  }),
+  readyUrl: (ports) => localUrl(ports.app),
+  viteEnv: (ports) => ({ VITE_APP_URL: localUrl(ports.app) }),
+  convexEnv: (ports) => ({ APP_URL: localUrl(ports.app) }),
+};
+
+/**
+ * Stand-ins for external services, started only against a local Convex
+ * backend. Add an entry here to plug in an emulator.
+ */
+export const emulatorServices: readonly DevService[] = [];

@@ -1,0 +1,92 @@
+/// <reference types="node" />
+// `pnpm dev`: runs `convex dev`, the app, and (against a local backend) the
+// emulators in scripts/lib/devServices.ts. With no cloud CONVEX_DEPLOYMENT in
+// .env.local this needs no configuration: it creates an anonymous local
+// Convex backend whose state lives in .convex/ inside this checkout.
+import { setTimeout as sleep } from "node:timers/promises";
+import {
+  CONVEX_BIN,
+  ROOT,
+  convexProcessEnv,
+  ensureLocalDeployment,
+  readConvexTarget,
+  syncLocalConvexEnv,
+} from "./lib/convex.ts";
+import { appService, emulatorServices, type DevService } from "./lib/devServices.ts";
+import { allocatePorts, type Ports } from "./lib/ports.ts";
+import { ProcessGroup } from "./lib/processes.ts";
+
+const READY_TIMEOUT_MS = 120_000;
+
+function mergeEnv(
+  services: readonly DevService[],
+  pick: (service: DevService) => Record<string, string> | undefined,
+): Record<string, string> {
+  return Object.assign({}, ...services.map(pick));
+}
+
+async function waitUntilReady(url: string): Promise<boolean> {
+  const deadline = Date.now() + READY_TIMEOUT_MS;
+  while (Date.now() < deadline) {
+    try {
+      await fetch(url, { signal: AbortSignal.timeout(2000) });
+      return true;
+    } catch {
+      await sleep(250);
+    }
+  }
+  return false;
+}
+
+async function main() {
+  const target = readConvexTarget();
+  const isLocal = target.kind === "local";
+  const services = isLocal ? [appService, ...emulatorServices] : [appService];
+
+  await ensureLocalDeployment(target);
+  const ports: Ports = await allocatePorts(services);
+
+  // Service env is only injected against a local backend; a cloud deployment
+  // keeps using .env.local and its own Convex env, as before.
+  const viteEnv = isLocal ? mergeEnv(services, (s) => s.viteEnv?.(ports)) : {};
+  const changed = await syncLocalConvexEnv(
+    target,
+    mergeEnv(services, (s) => s.convexEnv?.(ports)),
+  );
+
+  const group = new ProcessGroup();
+  group.log("dev", isLocal ? "local Convex backend" : `Convex deployment ${target.deployment}`);
+  if (changed.length > 0) group.log("dev", `set Convex env: ${changed.join(", ")}`);
+
+  group.start({
+    name: "convex",
+    command: CONVEX_BIN,
+    args: ["dev"],
+    env: convexProcessEnv(target),
+    cwd: ROOT,
+  });
+  for (const service of services) {
+    const { command, args, env } = service.process(ports);
+    const isApp = service === appService;
+    group.start({
+      name: service.name,
+      command,
+      args,
+      env: { ...process.env, ...env, ...(isApp ? viteEnv : {}) },
+      cwd: ROOT,
+    });
+  }
+
+  await Promise.all(
+    services.map(async (service) => {
+      const url = service.readyUrl(ports);
+      if (await waitUntilReady(url)) group.log(service.name, `ready at ${url}`);
+      else group.log(service.name, `not answering at ${url} yet`);
+    }),
+  );
+}
+
+main().catch((err: unknown) => {
+  console.error(err instanceof Error ? err.message : err);
+  process.exit(1);
+});

@@ -154,8 +154,8 @@ function ProfileForm({ user }: { user: Doc<"users"> }) {
               </form.AppField>
 
               <Field>
-                <FieldLabel htmlFor="profile-email">Email</FieldLabel>
-                <Input id="profile-email" type="email" value={user.email} readOnly />
+                <FieldLabel htmlFor="profile-email">Email *</FieldLabel>
+                <Input id="profile-email" type="email" value={user.email} readOnly required />
                 <FieldDescription>
                   Your email comes from your sign-in account. Sign in with a different address to
                   change it.

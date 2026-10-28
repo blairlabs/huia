@@ -17,6 +17,8 @@ import {
 } from "@/components/ui/card";
 import { UploadDropzone, type CurrentPreview } from "@/components/ui/upload";
 import { Stack } from "@/components/layout";
+import { Field, FieldDescription, FieldLabel } from "@/components/ui/field";
+import { Input } from "@/components/ui/input";
 import { Text } from "@/components/text";
 import { resizeImage } from "@/lib/resize-image";
 import { uploadFileWithWorkflow } from "@/lib/upload-workflow";
@@ -151,14 +153,14 @@ function ProfileForm({ user }: { user: Doc<"users"> }) {
                 {(field) => <field.TextField id="profile-name" label="Name" required />}
               </form.AppField>
 
-              <Stack gap={2}>
-                <Text className="font-medium text-foreground">Email</Text>
-                <Text variant="muted">{user.email}</Text>
-                <Text variant="muted">
+              <Field>
+                <FieldLabel htmlFor="profile-email">Email</FieldLabel>
+                <Input id="profile-email" type="email" value={user.email} readOnly />
+                <FieldDescription>
                   Your email comes from your sign-in account. Sign in with a different address to
                   change it.
-                </Text>
-              </Stack>
+                </FieldDescription>
+              </Field>
             </Stack>
           </CardContent>
           <CardFooter>

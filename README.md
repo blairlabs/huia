@@ -10,9 +10,13 @@ pnpm dev       # local Convex backend + app, no env vars needed
 pnpm db:seed   # load the fixed dev dataset (no-op if already seeded)
 ```
 
-`pnpm dev` starts an anonymous local Convex backend (state in `.convex/`, so it goes away with the checkout) and the app on the first free port from 3000. The port is saved in `.dev-ports.json` and reused, so several worktrees can run at once. Sign-in and Stripe are not wired to local stand-ins yet.
+`pnpm dev` starts an anonymous local Convex backend (state in `.convex/`, so it goes away with the checkout) and the app on the first free port from 3000. The port is saved in `.dev-ports.json` and reused, so several worktrees can run at once. Sign-in is not wired to a local stand-in yet.
 
 `pnpm db:reset` empties the local database and storage, then seeds it again. Both seed scripts work whether or not `pnpm dev` is running, and refuse to touch a cloud deployment. The dataset lives in `convex/lib/devSeedFixtures.ts`.
+
+### Payments locally
+
+`pnpm dev` also runs a Stripe emulator (`scripts/emulators/stripe/`, port 4200 or the next free one) and points the Stripe SDK at it, so no Stripe account or keys are needed. Paid checkout opens the emulator's checkout page, with **Pay**, **Cancel** and **Let it expire** buttons. "Connect with Stripe" opens its onboarding page, where **Complete onboarding** enables payments. Each action sends the same signed webhooks Stripe would. Harbour Events is seeded with payments already enabled and a NZ$25 event. Kiwi Code Club starts unconnected. Emulator state lives in `.convex/stripe-emulator.json`. When Lectern calls a Stripe route the emulator doesn't implement, the emulator logs it and returns a Stripe-style 404.
 
 If `.env.local` sets a cloud `CONVEX_DEPLOYMENT`, `pnpm dev` runs against that deployment as before, using the env vars below.
 

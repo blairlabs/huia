@@ -10,5 +10,9 @@
     "circular-dependencies": "error",
     "unresolved-imports": "off"
   },
-  "entry": ["src/components/ui/*.tsx", "src/components/dashboard/printables/badge-document.tsx"]
+  "entry": [
+    "src/components/ui/*.tsx",
+    "src/components/dashboard/printables/badge-document.tsx",
+    "scripts/emulators/stripe/server.ts"
+  ]
 }

@@ -69,6 +69,20 @@ export function runConvex(
 
 type LocalBackendConfig = { ports: { cloud: number; site: number }; adminKey: string };
 
+function readLocalBackendConfig(): LocalBackendConfig | undefined {
+  if (!existsSync(LOCAL_BACKEND_CONFIG)) return undefined;
+  return JSON.parse(readFileSync(LOCAL_BACKEND_CONFIG, "utf8")) as LocalBackendConfig;
+}
+
+/**
+ * Origin of the local backend's HTTP actions (webhook endpoints). Read on
+ * each call: the launcher may move the backend to other ports at startup.
+ */
+export function readLocalConvexSiteUrl(): string | undefined {
+  const config = readLocalBackendConfig();
+  return config && `http://127.0.0.1:${config.ports.site}`;
+}
+
 async function isOwnBackend(config: LocalBackendConfig): Promise<boolean> {
   try {
     const response = await fetch(
@@ -88,8 +102,8 @@ async function isOwnBackend(config: LocalBackendConfig): Promise<boolean> {
  * ports first. A backend that accepts our admin key is our own and stays put.
  */
 async function moveLocalBackendOffTakenPorts(): Promise<void> {
-  if (!existsSync(LOCAL_BACKEND_CONFIG)) return;
-  const config = JSON.parse(readFileSync(LOCAL_BACKEND_CONFIG, "utf8")) as LocalBackendConfig;
+  const config = readLocalBackendConfig();
+  if (!config) return;
   const { cloud, site } = config.ports;
   if ((await isPortFree(cloud)) && (await isPortFree(site))) return;
   if (await isOwnBackend(config)) return;

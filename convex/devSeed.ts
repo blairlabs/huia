@@ -8,6 +8,7 @@ import {
   seedEvents,
   seedMemberships,
   seedOrgs,
+  seedStripeAccountId,
   seedUsers,
   type SeedOrgKey,
   type SeedUserKey,
@@ -74,6 +75,23 @@ async function seedPeople(ctx: MutationCtx): Promise<SeededIds> {
   return { users, orgs };
 }
 
+// Links each `stripeConnected` org to the account the Stripe emulator seeds
+// for it, already payments-enabled, through the mutations Connect uses.
+async function linkStripeAccounts(ctx: MutationCtx, orgs: SeededIds["orgs"]) {
+  for (const [key, org] of Object.entries(seedOrgs)) {
+    if (!org.stripeConnected) continue;
+    const stripeAccountId = seedStripeAccountId(key as SeedOrgKey);
+    await ctx.runMutation(internal.organizations.setStripeAccountId, {
+      orgId: orgs[key as SeedOrgKey],
+      stripeAccountId,
+    });
+    await ctx.runMutation(internal.organizations.updateStripeStatus, {
+      stripeAccountId,
+      paymentsEnabled: true,
+    });
+  }
+}
+
 async function seedEventsForOrgs(ctx: MutationCtx, ids: SeededIds) {
   for (const event of seedEvents) {
     const startDate = utcMidnightInDays(event.startInDays);
@@ -103,6 +121,7 @@ export const seed = internalMutation({
     if (existing) return { seeded: false };
 
     const ids = await seedPeople(ctx);
+    await linkStripeAccounts(ctx, ids.orgs);
     await seedEventsForOrgs(ctx, ids);
     return { seeded: true };
   },

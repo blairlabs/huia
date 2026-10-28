@@ -1,7 +1,7 @@
 import { useMutation } from "convex/react";
 import { api } from "@/convex/_generated/api";
 import type { Id } from "@/convex/_generated/dataModel";
-import { DeleteConfirmationDialog } from "@/components/dashboard/delete-confirmation-dialog";
+import { ActionConfirmationDialog } from "@/components/dashboard/action-confirmation-dialog";
 
 export function RemoveMemberDialog({
   membershipId,
@@ -17,7 +17,7 @@ export function RemoveMemberDialog({
   const remove = useMutation(api.memberships.remove);
 
   return (
-    <DeleteConfirmationDialog
+    <ActionConfirmationDialog
       title="Remove member?"
       description={
         <>{memberName} will lose access to this organisation. They can be invited again later.</>
@@ -25,6 +25,7 @@ export function RemoveMemberDialog({
       confirmLabel="Remove member"
       pendingLabel="Removing…"
       errorLabel="Could not remove member"
+      confirmVariant="destructive"
       open={open}
       onOpenChange={onOpenChange}
       onConfirm={async () => {

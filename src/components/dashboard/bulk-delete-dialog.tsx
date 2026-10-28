@@ -1,4 +1,4 @@
-import { DeleteConfirmationDialog } from "@/components/dashboard/delete-confirmation-dialog";
+import { ActionConfirmationDialog } from "@/components/dashboard/action-confirmation-dialog";
 
 /**
  * Confirmation dialog for deleting a selection of rows. Owns the open/pending
@@ -31,7 +31,7 @@ export function BulkDeleteDialog({
   const plural = count === 1 ? noun : `${noun}s`;
 
   return (
-    <DeleteConfirmationDialog
+    <ActionConfirmationDialog
       title={
         <>
           Delete {count} {plural}?
@@ -39,6 +39,8 @@ export function BulkDeleteDialog({
       }
       description={description}
       confirmLabel={confirmLabel}
+      pendingLabel="Deleting…"
+      confirmVariant="destructive"
       errorLabel={errorLabel}
       open={open}
       onOpenChange={onOpenChange}

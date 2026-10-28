@@ -1,7 +1,7 @@
 import { useMutation } from "convex/react";
 import { api } from "@/convex/_generated/api";
 import type { Id } from "@/convex/_generated/dataModel";
-import { DeleteConfirmationDialog } from "@/components/dashboard/delete-confirmation-dialog";
+import { ActionConfirmationDialog } from "@/components/dashboard/action-confirmation-dialog";
 
 export function DeleteParticipantFieldDialog({
   fieldId,
@@ -15,7 +15,7 @@ export function DeleteParticipantFieldDialog({
   const archive = useMutation(api.participantFields.archive);
 
   return (
-    <DeleteConfirmationDialog
+    <ActionConfirmationDialog
       title="Delete field?"
       description={
         <>
@@ -24,11 +24,14 @@ export function DeleteParticipantFieldDialog({
         </>
       }
       confirmLabel="Delete field"
+      pendingLabel="Deleting…"
+      errorLabel="Could not delete"
+      confirmVariant="destructive"
       onConfirm={async () => {
         await archive({ fieldId });
       }}
     >
       {children}
-    </DeleteConfirmationDialog>
+    </ActionConfirmationDialog>
   );
 }

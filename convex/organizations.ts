@@ -257,15 +257,6 @@ export const assertOwner = internalQuery({
   },
 });
 
-export const getWorkosOrgId = internalQuery({
-  args: { orgId: v.id("organizations") },
-  handler: async (ctx, { orgId }) => {
-    const org = await ctx.db.get(orgId);
-    if (!org) throw new ConvexError("Organisation not found");
-    return org.workosOrgId;
-  },
-});
-
 export const getProvisionDetails = internalQuery({
   args: { orgId: v.id("organizations") },
   handler: async (ctx, { orgId }) => {

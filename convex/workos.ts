@@ -2,11 +2,12 @@
 
 import { v } from "convex/values";
 import { ConvexError } from "convex/values";
-import { NotFoundException, WorkOS } from "@workos-inc/node";
+import { NotFoundException, WorkOS, type WorkOSOptions } from "@workos-inc/node";
 import { internal } from "./_generated/api";
 import type { Doc, Id } from "./_generated/dataModel";
 import { action, internalAction } from "./_generated/server";
 import type { ActionCtx } from "./_generated/server";
+import { isLocalDeployment } from "./lib/localMode";
 
 function mapRole(slug: string | undefined): "owner" | "member" {
   return slug === "admin" || slug === "owner" ? "owner" : "member";
@@ -18,10 +19,29 @@ function mapStatus(status: string | undefined): "pending" | "active" | "inactive
   return "pending";
 }
 
-function getWorkos(): WorkOS {
+// `pnpm dev` points a local backend at WorkOS Emulate through
+// WORKOS_EMULATOR_URL. Ignored on cloud deployments, so nothing there can
+// redirect WorkOS traffic.
+function emulatorOptions(): Pick<WorkOSOptions, "apiHostname" | "port" | "https"> {
+  const emulatorUrl = isLocalDeployment() ? process.env.WORKOS_EMULATOR_URL : undefined;
+  if (!emulatorUrl) return {};
+  const url = new URL(emulatorUrl);
+  return {
+    apiHostname: url.hostname,
+    port: url.port ? Number(url.port) : undefined,
+    https: url.protocol === "https:",
+  };
+}
+
+function findWorkos(): WorkOS | null {
   const apiKey = process.env.WORKOS_API_KEY;
-  if (!apiKey) throw new ConvexError("WorkOS is not configured");
-  return new WorkOS(apiKey);
+  return apiKey ? new WorkOS({ apiKey, ...emulatorOptions() }) : null;
+}
+
+function getWorkos(): WorkOS {
+  const workos = findWorkos();
+  if (!workos) throw new ConvexError("WorkOS is not configured");
+  return workos;
 }
 
 async function deleteWorkosOrgAfterProvisionFailure(workos: WorkOS, workosOrgId: string) {
@@ -118,6 +138,30 @@ export const deleteOrganizationMembershipFromWorkos = internalAction({
   },
 });
 
+// The WorkOS org linked to a Convex org, creating it first if the Convex org
+// is still pending (`local_` id). With `replace`, a new one is created even if
+// a link exists, for an org that has vanished from WorkOS.
+async function ensureWorkosOrg(
+  ctx: ActionCtx,
+  orgId: Id<"organizations">,
+  { replace = false } = {},
+): Promise<string> {
+  const details: {
+    name: string;
+    workosOrgId: string;
+    workosUserId: string;
+  } | null = await ctx.runQuery(internal.organizations.getProvisionDetails, { orgId });
+  if (!details) throw new ConvexError("Organisation not found");
+  if (!replace && !details.workosOrgId.startsWith("local_")) return details.workosOrgId;
+
+  const { workosOrgId } = await provisionWorkosOrg(ctx, {
+    orgId,
+    name: details.name,
+    workosUserId: details.workosUserId,
+  });
+  return workosOrgId;
+}
+
 export const inviteMember = action({
   args: {
     orgId: v.id("organizations"),
@@ -126,49 +170,30 @@ export const inviteMember = action({
   handler: async (ctx, { orgId, email }) => {
     await ctx.runQuery(internal.organizations.assertOwner, { orgId });
 
-    let workosOrgId = await ctx.runQuery(internal.organizations.getWorkosOrgId, { orgId });
-    if (workosOrgId.startsWith("local_")) {
-      workosOrgId = await ctx.runAction(internal.workos.provisionOrganization, { orgId });
-    }
-
     const workos = getWorkos();
-    await workos.userManagement.sendInvitation({
-      email: email.trim(),
-      organizationId: workosOrgId,
-    });
-  },
-});
-
-export const provisionOrganization = internalAction({
-  args: { orgId: v.id("organizations") },
-  handler: async (ctx, { orgId }): Promise<string> => {
-    const details: {
-      name: string;
-      workosOrgId: string;
-      workosUserId: string;
-    } | null = await ctx.runQuery(internal.organizations.getProvisionDetails, { orgId });
-    if (!details) throw new ConvexError("Organisation not found");
-    if (!details.workosOrgId.startsWith("local_")) return details.workosOrgId;
-
-    const { workosOrgId } = await provisionWorkosOrg(ctx, {
-      orgId,
-      name: details.name,
-      workosUserId: details.workosUserId,
-    });
-    return workosOrgId;
+    const invite = (organizationId: string) =>
+      workos.userManagement.sendInvitation({ email: email.trim(), organizationId });
+    try {
+      await invite(await ensureWorkosOrg(ctx, orgId));
+    } catch (err) {
+      // WorkOS Emulate keeps its state in memory, so an org created after it
+      // started is gone once it restarts, while Convex still links to it.
+      // Locally, recreate the WorkOS org and retry.
+      if (!(err instanceof NotFoundException) || !isLocalDeployment()) throw err;
+      await invite(await ensureWorkosOrg(ctx, orgId, { replace: true }));
+    }
   },
 });
 
 export const handleWebhook = internalAction({
   args: { payload: v.string(), signature: v.string() },
   handler: async (ctx, { payload, signature }): Promise<boolean> => {
-    const apiKey = process.env.WORKOS_API_KEY;
+    const workos = findWorkos();
     const secret = process.env.WORKOS_WEBHOOK_SECRET;
-    if (!apiKey || !secret) {
+    if (!workos || !secret) {
       console.error("WorkOS env vars not configured");
       return false;
     }
-    const workos = new WorkOS(apiKey);
 
     let event;
     try {

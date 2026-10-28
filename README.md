@@ -10,7 +10,33 @@ pnpm dev       # local Convex backend + app, no env vars needed
 pnpm db:seed   # load the fixed dev dataset (no-op if already seeded)
 ```
 
-`pnpm dev` starts an anonymous local Convex backend (state in `.convex/`, so it goes away with the checkout) and the app on the first free port from 3000. The port is saved in `.dev-ports.json` and reused, so several worktrees can run at once. Sign-in is not wired to a local stand-in yet.
+`pnpm dev` starts an anonymous local Convex backend (state in `.convex/`, so it goes away with the checkout) and the app on the first free port from 3000. The port is saved in `.dev-ports.json` and reused, so several worktrees can run at once.
+
+### Local sign-in
+
+`pnpm dev` also runs [WorkOS Emulate](https://workos.com/docs/cli/emulate) on the first free port from 4100. AuthKit, the WorkOS SDK and the webhook handler talk to it instead of WorkOS. Its seed is generated from `convex/lib/devSeedFixtures.ts` on each start, with the same ids `pnpm db:seed` uses.
+
+Click **Continue with WorkOS**, then type an email or pick an account under **Pick an account**. There are no passwords. To switch users, sign out and sign in again.
+
+| Account               | Sees                                                   |
+| --------------------- | ------------------------------------------------------ |
+| `olivia@lectern.test` | Owner of Harbour Events and Kiwi Code Club (picks one) |
+| `sam@lectern.test`    | Member of Harbour Events                               |
+| `nora@lectern.test`   | No organisation, so the create-organisation screen     |
+| `priya@lectern.test`  | Invited to Harbour Events, not yet a member            |
+
+Limits of the emulator:
+
+- It keeps state in memory. Seeded users and orgs come back on restart; anything created while it runs is lost. Lectern recreates a lost org the next time someone invites a member to it.
+- Its login page only signs in existing accounts, so sign-up with a new email returns to the login page.
+- It cannot accept invitations in the browser. To accept one, call the API, then sign in as the invitee:
+
+  ```bash
+  curl -s -H "Authorization: Bearer sk_test_default" "http://localhost:4100/user_management/invitations?email=priya@lectern.test"
+  curl -s -X POST -H "Authorization: Bearer sk_test_default" http://localhost:4100/user_management/invitations/<id>/accept
+  ```
+
+- The account page shows name and email only, because the emulator does not serve the profile and security widgets.
 
 `pnpm db:reset` empties the local database and storage, then seeds it again. Both seed scripts work whether or not `pnpm dev` is running, and refuse to touch a cloud deployment. The dataset lives in `convex/lib/devSeedFixtures.ts`.
 

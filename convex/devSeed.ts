@@ -6,6 +6,7 @@ import type { MutationCtx } from "./_generated/server";
 import { insertEvent } from "./events";
 import {
   seedEvents,
+  seedInvitations,
   seedMemberships,
   seedOrgs,
   seedStripeAccountId,
@@ -69,6 +70,20 @@ async function seedPeople(ctx: MutationCtx): Promise<SeededIds> {
       workosUserId: seedUsers[membership.user].workosUserId,
       role: membership.role,
       status: "active",
+    });
+  }
+
+  for (const invitation of seedInvitations) {
+    await ctx.runMutation(internal.users.upsertFromWorkos, {
+      workosUserId: invitation.workosUserId,
+      email: invitation.email,
+    });
+    await ctx.runMutation(internal.organizations.upsertMembershipFromWorkos, {
+      workosMembershipId: invitation.workosMembershipId,
+      workosOrgId: seedOrgs[invitation.org].workosOrgId,
+      workosUserId: invitation.workosUserId,
+      role: "member",
+      status: "pending",
     });
   }
 

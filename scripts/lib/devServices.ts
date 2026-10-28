@@ -8,6 +8,7 @@ import {
 } from "../emulators/stripe/config.ts";
 import { ROOT } from "./convex.ts";
 import type { Ports } from "./ports.ts";
+import { workosEmulatorService } from "./workosEmulator.ts";
 
 /**
  * A process `pnpm dev` runs next to `convex dev`. The launcher gives each
@@ -64,6 +65,7 @@ export const appService: DevService = {
  * backend. Add an entry here to plug in an emulator.
  */
 export const emulatorServices: readonly DevService[] = [
+  workosEmulatorService,
   // Checkout and Connect onboarding. See scripts/emulators/stripe/server.ts.
   {
     name: "stripe",

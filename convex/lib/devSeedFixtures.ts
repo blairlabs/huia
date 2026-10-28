@@ -30,8 +30,14 @@ export type SeedMembership = {
   role: "owner" | "member";
 };
 
-/** A pending WorkOS invitation. Lives only in WorkOS; Convex has no invitation table. */
+/**
+ * A pending WorkOS invitation. The invitation itself lives only in WorkOS, but
+ * WorkOS creates the invitee's user and a pending membership straight away and
+ * its webhooks mirror both into Convex, so `pnpm db:seed` writes them too.
+ */
 export type SeedInvitation = {
+  workosUserId: string;
+  workosMembershipId: string;
   email: string;
   org: SeedOrgKey;
 };
@@ -113,7 +119,12 @@ export const seedMemberships = [
 ] as const satisfies readonly SeedMembership[];
 
 export const seedInvitations = [
-  { email: "priya@lectern.test", org: "harbour" },
+  {
+    workosUserId: "user_01LECTERNPRIYA000000000000",
+    workosMembershipId: "om_01LECTERNPRIYAHARBOUR00000",
+    email: "priya@lectern.test",
+    org: "harbour",
+  },
 ] as const satisfies readonly SeedInvitation[];
 
 export const seedEvents: readonly SeedEvent[] = [

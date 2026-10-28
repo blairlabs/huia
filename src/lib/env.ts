@@ -6,7 +6,9 @@ export const env = createEnv({
   client: {
     // Written to .env.local by `convex dev`.
     VITE_CONVEX_URL: z.url(),
-    VITE_WORKOS_CLIENT_ID: z.string().min(1).optional(),
+    VITE_WORKOS_CLIENT_ID: z.string().min(1),
+    // Set by `pnpm dev` against a local backend: the WorkOS Emulate origin.
+    VITE_WORKOS_EMULATOR_URL: z.url().optional(),
     // Set by `pnpm dev` for the port it picked; required in deployed builds.
     VITE_APP_URL: z.url().optional(),
   },

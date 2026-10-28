@@ -47,13 +47,29 @@ function EnsureUser({ children }: { children: ReactNode }) {
   return <>{children}</>;
 }
 
+const emulatorUrl = env.VITE_WORKOS_EMULATOR_URL
+  ? new URL(env.VITE_WORKOS_EMULATOR_URL)
+  : undefined;
+
+/** True when AuthKit talks to WorkOS Emulate (`pnpm dev` on a local backend). */
+export const usesWorkosEmulator = emulatorUrl !== undefined;
+
+// The emulator has no dashboard-configured sign-out redirect, so it needs an
+// explicit one; real WorkOS uses the dashboard default.
+export const signOutReturnTo = usesWorkosEmulator ? `${appUrl}/home` : undefined;
+
+const emulatorHost = emulatorUrl && {
+  apiHostname: emulatorUrl.hostname,
+  port: emulatorUrl.port ? Number(emulatorUrl.port) : undefined,
+  https: emulatorUrl.protocol === "https:",
+};
+
 export function AppAuthProvider({ children }: { children: ReactNode }) {
   return (
     <AuthKitProvider
-      // Without a client id AuthKit logs a rejection and never finishes
-      // loading, so sign-in is unavailable but public pages still work.
-      clientId={env.VITE_WORKOS_CLIENT_ID ?? ""}
+      clientId={env.VITE_WORKOS_CLIENT_ID}
       redirectUri={`${appUrl}/auth/callback`}
+      {...emulatorHost}
     >
       <ConvexProviderWithAuth client={convex} useAuth={useConvexAuthFromWorkos}>
         <EnsureUser>{children}</EnsureUser>

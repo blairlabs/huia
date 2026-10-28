@@ -1,10 +1,7 @@
 // The people and organisation in the local-development dataset written by
-// `pnpm db:seed`. Events and everything under them are in devSeedEvents.ts.
-//
-// Plain data with no Convex imports, so Node scripts (such as the local auth
-// issuer's seed generator) can import it too. Subjects are pinned: the local
-// issuer mints tokens for these same ids, so seeded users line up with whoever
-// signs in.
+// `pnpm db:seed`; Events are in devSeedEvents.ts. Plain data with no Convex
+// imports, so Node scripts can import it too. Subjects are pinned so the local
+// issuer's tokens line up with the seeded users.
 
 export const SEED_USER_KEYS = ["olivia", "sam"] as const;
 

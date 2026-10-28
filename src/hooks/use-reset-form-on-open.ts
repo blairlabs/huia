@@ -1,13 +1,10 @@
 import { useEffect, useEffectEvent, useRef } from "react";
 
 /**
- * Resets a dialog form when it transitions from closed to open, so a dialog
- * closed without saving does not reopen with the abandoned edits.
- *
- * `wasOpen` starts as the current open state, so a dialog mounted already open
- * keeps the values its form was created with. Reset values are read through an
- * effect event, so a render React discards cannot seed the form with stale
- * values.
+ * Resets a dialog form when it opens, so a dialog closed without saving does not
+ * reopen with abandoned edits. `wasOpen` starts as the current state, and reset
+ * values are read through an effect event, so a discarded render cannot seed
+ * stale values.
  */
 export function useResetFormOnOpen<TFormData>(
   open: boolean,

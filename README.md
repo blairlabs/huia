@@ -67,7 +67,11 @@ pnpm start      # serve .output/server/index.mjs on PORT
 pnpm lint
 pnpm format
 pnpm typecheck
+pnpm check:changed   # fast checks for this branch's changes since origin/main
+pnpm test
 ```
+
+`pnpm install` points git at `.githooks`, so a commit also formats and lints the staged files. That hook is a convenience, never a gate: `git commit --no-verify` skips it, and CI runs the full checks.
 
 ## Deployment
 

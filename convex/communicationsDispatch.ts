@@ -5,10 +5,9 @@ import type { Doc, Id } from "./_generated/dataModel";
 import { internalMutation, internalQuery, type MutationCtx } from "./_generated/server";
 import { getEmailStatus, sendEmail, type SentEmail } from "./lib/resend";
 
-// Recipients per batch. Each batch is one dispatch mutation (enumerate and
-// insert pending deliveries), one Node action (render and enqueue), and one
-// finishCampaignBatch mutation. Batches run one after another, so the campaign
-// document has a single writer and takes a couple of writes per batch, not
+// Recipients per batch. Each batch is one dispatch mutation, one Node action and
+// one finishCampaignBatch mutation, run one after another, so the campaign
+// document has a single writer and takes a couple of writes per batch rather than
 // one per delivery.
 const DISPATCH_BATCH = 100;
 
@@ -58,12 +57,10 @@ async function applyDeliveryUpdate(
   return true;
 }
 
-// Walks one page of the event's registrations, inserting a pending delivery
-// for every registration (campaigns are service messages, so there is no
-// opt-out; a contact with two registrations gets one email per registration),
-// then hands the page to the send action. The first invocation moves the
-// campaign to "sending"; cancelScheduled only accepts "scheduled", so a
-// cancel racing a dispatch that has started is rejected.
+// Walks one page of the event's registrations, inserting a pending delivery for
+// every registration (service messages, no opt-out: one email per registration),
+// then hands the page to the send action. The first invocation moves the campaign
+// to "sending"; cancelScheduled only accepts "scheduled", so a racing cancel fails.
 export const dispatch = internalMutation({
   args: {
     campaignId: v.id("emailCampaigns"),
@@ -163,11 +160,10 @@ type PendingDeliveryFailure = {
   missingRegistrationError?: string;
 };
 
-// Fails every delivery in `deliveryIds` that is still pending, in the order
-// given: the single rule for settling a batch of deliveries, shared by a batch
-// the send action left behind and a failure the action reports itself. All the
-// reads run concurrently, then the patches run one at a time so each delivery
-// row is written once.
+// Fails every delivery in `deliveryIds` that is still pending, in the given order:
+// the single rule for settling a batch, shared by a batch the send action left
+// behind and a failure the action reports itself. Reads run concurrently, then
+// patches run one at a time so each delivery row is written once.
 async function settlePendingDeliveries(
   ctx: MutationCtx,
   deliveryIds: Id<"emailDeliveries">[],
@@ -293,12 +289,10 @@ export const batchSendData = internalQuery({
   },
 });
 
-// Sends one rendered email through `sendEmail`. The registration
-// re-check, the enqueue, and the status change happen in one transaction:
-// a participant removed mid-campaign is never queued, and the email goes to the address it was rendered for, which must still be the
-// participant's current address (otherwise "stale", and the action renders
-// again). The pending guard plus the idempotency key mean a delivery is
-// queued at most once.
+// Sends one rendered email through `sendEmail`. The registration re-check, the
+// enqueue and the status change happen in one transaction: a participant removed
+// mid-campaign is never queued, and the address must still be current (else
+// "stale"). The pending guard plus the idempotency key queue a delivery at most once.
 export const enqueueDelivery = internalMutation({
   args: {
     deliveryId: v.id("emailDeliveries"),
@@ -384,11 +378,10 @@ async function findDeliveryForEmail(ctx: MutationCtx, sent: SentEmail) {
     .unique();
 }
 
-// Records a Resend event on the campaign delivery for the email. Events for
-// other email (confirmations, waitlist) have no delivery and are ignored.
-// Touches only the delivery row, never the campaign. Driven by Resend webhooks
-// through handleEmailEvent and, for dev outbox email, by the simulated events
-// in devOutbox.ts.
+// Records a Resend event on the campaign delivery for the email; events for other
+// email (confirmations, waitlist) have no delivery and are ignored. Touches only
+// the delivery row, never the campaign. Driven by Resend webhooks through
+// handleEmailEvent and, for dev outbox email, by the simulated events in devOutbox.ts.
 export async function recordEmailEvent(ctx: MutationCtx, sent: SentEmail, event: EmailEvent) {
   const update = deliveryUpdateFromEvent(event);
 

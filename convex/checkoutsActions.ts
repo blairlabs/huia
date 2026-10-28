@@ -132,11 +132,10 @@ async function expireOpenSession(
   }
 }
 
-// Closes the Stripe session of a checkout that a resubmission superseded. If
-// the customer paid it first, register them anyway: a successful payment must
-// never be dropped. `checkouts.complete` honours a locally expired checkout.
-// A session left open by a transient failure is retried with backoff until
-// Stripe would expire it anyway.
+// Closes the Stripe session of a checkout that a resubmission superseded. If the
+// customer paid it first, register them anyway: a successful payment must never be
+// dropped. `checkouts.complete` honours a locally expired checkout, and a session
+// left open by a transient failure is retried until Stripe would expire it.
 export const expireSupersededSession = internalAction({
   args: {
     stripeSessionId: v.string(),

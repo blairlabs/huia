@@ -1,15 +1,9 @@
 /// <reference types="node" />
 /**
- * A small OpenID Connect issuer for local development. `pnpm dev` starts it
- * beside the Stripe emulator, so signing in needs no Authentik process and no
- * passwords: the login page lists the seeded accounts and you pick one.
- *
- * It speaks the same shape as Authentik: authorization code with PKCE (S256),
- * RS256 ID tokens, and a JWKS endpoint. Convex checks its tokens with the same
- * `customJwt` provider it uses for a real Authentik issuer.
- *
- * Everything is in memory except the signing key, which is generated on first
- * run under `.dev/` so tokens survive a restart. Never use this anywhere real.
+ * A small OpenID Connect issuer for local development, started by `pnpm dev`.
+ * It speaks Authentik's shape (authorization code with PKCE, RS256 ID tokens, a
+ * JWKS endpoint), so Convex checks its tokens with the same `customJwt` provider.
+ * State is in memory except the key under `.dev/`. Never use this anywhere real.
  */
 import {
   createHash,

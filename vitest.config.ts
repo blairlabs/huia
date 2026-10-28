@@ -1,5 +1,5 @@
 import path from "node:path";
-import { defineConfig } from "vitest/config";
+import { configDefaults, defineConfig } from "vitest/config";
 
 const root = import.meta.dirname;
 
@@ -11,5 +11,7 @@ export default defineConfig({
   },
   test: {
     environment: "edge-runtime",
+    // Agent checkouts under .claude/worktrees are stale copies, not this repo.
+    exclude: [...configDefaults.exclude, ".claude/worktrees/**"],
   },
 });

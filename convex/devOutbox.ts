@@ -7,13 +7,10 @@ import { recordEmailEvent } from "./communicationsDispatch";
 import { deleteTableBatch } from "./lib/batch";
 import { assertLocalDeployment, isLocalDeployment } from "./lib/localMode";
 
-// The dev outbox: on a local Convex backend without RESEND_API_KEY,
-// `sendEmail` (lib/resend.ts) captures email here instead of sending it, and
-// /dev/mailbox shows it. Each captured email then gets the `email.sent` and
-// `email.delivered` events Resend would send, recorded through the same
-// `recordEmailEvent` the Resend webhook drives, so campaign deliveries move
-// through the same statuses as in production. Nothing here reads or writes
-// data on a cloud deployment.
+// The dev outbox: on a local backend without RESEND_API_KEY, `sendEmail`
+// (lib/resend.ts) captures email here for /dev/mailbox, then records the
+// `email.sent` and `email.delivered` events the Resend webhook would, through
+// `recordEmailEvent`. Nothing here touches a cloud deployment.
 
 // Delays before the simulated events, so outcomes arrive after the send like
 // real webhooks do.

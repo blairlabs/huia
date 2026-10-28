@@ -1,7 +1,5 @@
-// @react-pdf/renderer only embeds JPEG, PNG and SVG images; it sniffs magic
-// bytes and rejects anything else with "Not valid image extension". Uploaded
-// logos may be WebP (an allowed upload type), so we rasterise any image URL to a
-// PNG data URL in the browser before handing it to the PDF renderer. Results are
+// @react-pdf/renderer embeds only JPEG, PNG and SVG; uploaded logos may be WebP,
+// so any URL is rasterised to a PNG data URL in the browser first. Results are
 // cached by URL so repeated previews and the export reuse the same conversion.
 const cache = new Map<string, Promise<string>>();
 

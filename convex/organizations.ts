@@ -178,11 +178,9 @@ async function publicEventCard(ctx: QueryCtx, event: Doc<"events">) {
 
 /**
  * One page of the organisation's public Events that have not ended, soonest last
- * day first. `today` is the current UTC midnight in the organisation's time
- * zone: a query does not re-run as the clock moves, so the client passes the day
- * and changes it at the zone's midnight. An Event's last day is inclusive and
- * stored at UTC midnight, so it stays listed until the next day begins. Ended
- * public Events are not secret, so an earlier `today` exposes nothing.
+ * day first. `today` is the current UTC midnight in the organisation's time zone,
+ * passed by the client because a query does not re-run as the clock moves. An
+ * Event's last day is inclusive, and an earlier `today` exposes nothing secret.
  */
 // Public events listing: only public events are returned.
 // eslint-disable-next-line @convex-dev/require-access-control

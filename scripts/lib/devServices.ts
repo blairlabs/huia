@@ -7,11 +7,10 @@ import { stripeEmulatorService } from "./stripeEmulator.ts";
 import { localUrl } from "./urls.ts";
 
 /**
- * A process `pnpm dev` runs next to `convex dev`. The launcher gives each
- * service a free port (persisted per checkout), starts it, and waits for
- * `readyUrl` to answer. Before anything starts, it collects every service's
- * `viteEnv` into the Vite process environment and pushes every `convexEnv` to
- * the local Convex deployment, so a service only describes itself here.
+ * A process `pnpm dev` runs next to `convex dev`. The launcher gives each service a
+ * free port, starts it and waits for `readyUrl`. Before anything starts it collects
+ * every `viteEnv` into the Vite environment and pushes every `convexEnv` to the local
+ * Convex deployment, so a service only describes itself here.
  */
 export type DevService = {
   /** Log prefix and key in the port state file. */

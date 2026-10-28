@@ -1,11 +1,7 @@
 // The Events in the local-development dataset written by `pnpm db:seed`, and
-// everything under them: Participant Fields, Registrations, Check-ins,
-// Discount Codes, Waitlist Entries, Campaigns, and a Badge Template.
-//
-// Plain data. convex/devSeed.ts interprets it through the same helpers the
-// app uses, so denormalised counts, Tickets, and answer tallies stay
-// consistent. Dates are days from the seed date (UTC), so upcoming Events
-// stay upcoming and past ones stay past whenever you seed.
+// everything under them. Plain data: convex/devSeed.ts interprets it through the
+// same helpers the app uses, so denormalised counts and tallies stay consistent.
+// Dates are days from the seed date (UTC), so upcoming Events stay upcoming.
 
 import type { BadgeConfigInput } from "./badge_config";
 import type { SeedImage } from "./devSeedFixtures";

@@ -1,0 +1,57 @@
+#!/usr/bin/env bash
+# Formats and lints the staged files before a commit. Hooks are a convenience,
+# never CI: run `pnpm check:changed` too. `git commit --no-verify` skips this.
+set -euo pipefail
+
+cd "$(git rev-parse --show-toplevel)"
+
+staged=()
+while IFS= read -r -d '' file; do
+  staged+=("$file")
+done < <(git diff --cached --name-only --diff-filter=ACMR -z)
+
+if [ ${#staged[@]} -eq 0 ]; then
+  exit 0
+fi
+
+format=()
+code=()
+for file in "${staged[@]}"; do
+  case "$file" in
+    _generated/* | */_generated/* | src/routeTree.gen.ts) continue ;;
+  esac
+  case "$file" in
+    *.ts | *.tsx | *.js | *.jsx | *.mjs | *.cjs) code+=("$file") ;;
+  esac
+  case "$file" in
+    *.ts | *.tsx | *.js | *.jsx | *.mjs | *.cjs | *.json | *.jsonc | *.css | *.md | *.html | *.yml | *.yaml)
+      format+=("$file")
+      ;;
+  esac
+done
+
+# oxfmt and oxlint read the working tree, so a partially staged file would be
+# checked at the wrong version. Fail rather than report a pass for other bytes.
+unstaged=()
+for file in "${format[@]}"; do
+  if ! git diff --quiet -- "$file"; then
+    unstaged+=("$file")
+  fi
+done
+
+if [ ${#unstaged[@]} -gt 0 ]; then
+  echo "pre-commit: these files have unstaged changes, so the staged version is not what was checked:" >&2
+  printf '  %s\n' "${unstaged[@]}" >&2
+  echo "pre-commit: stage the whole file, or commit with --no-verify." >&2
+  exit 1
+fi
+
+if [ ${#format[@]} -gt 0 ] && ! pnpm exec oxfmt --check "${format[@]}"; then
+  echo "pre-commit: format failed. Fix with: pnpm exec oxfmt ${format[*]}" >&2
+  exit 1
+fi
+
+if [ ${#code[@]} -gt 0 ] && ! pnpm exec oxlint --deny-warnings "${code[@]}"; then
+  echo "pre-commit: lint failed. Reproduce with: pnpm exec oxlint ${code[*]}" >&2
+  exit 1
+fi

@@ -17,13 +17,10 @@ function DashboardRoot() {
 
   if (!isLoading && !isAuthenticated) return <Navigate to="/login" />;
 
-  // The dashboard subtree is client-only. On the server Convex reports
+  // The dashboard subtree is client-only: on the server Convex reports
   // isAuthenticated as false, so this renders Splash and the children never
-  // server-render. Browser-only reads below this gate (matchMedia, Date.now)
-  // depend on that; anything mounted above it must stay SSR-safe.
-  // Wait for Convex to validate the token before mounting queries. The OIDC
-  // session resolves slightly earlier; rendering in that gap fires
-  // membership-gated queries without an identity, which throw.
+  // server-render, and browser-only reads below this gate depend on that. Waiting
+  // also stops membership-gated queries firing before the token resolves.
   if (!convexAuth.isAuthenticated) return <Splash />;
 
   return <DashboardSession />;

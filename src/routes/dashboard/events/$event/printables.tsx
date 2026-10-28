@@ -202,11 +202,10 @@ function PrintablesEditor({
     },
   });
 
-  // Persist the current draft and adopt server-normalised values (rounded
-  // dimensions, lowercased hex, pruned field ids) unless the user kept editing
-  // mid-save. Export/print intentionally use the live draft as WYSIWYG — they do
-  // not re-run normalizeBadgeConfig, so unsaved rounding/trim differences can
-  // appear until the user saves.
+  // Persist the draft and adopt server-normalised values (rounded dimensions,
+  // lowercased hex, pruned field ids) unless the user kept editing mid-save.
+  // Export/print use the live draft as WYSIWYG and do not re-run
+  // normalizeBadgeConfig, so unsaved rounding can appear until the user saves.
   async function saveAndGetConfig(): Promise<boolean> {
     const value = form.state.values;
     badgeConfigSchema.parse(value);

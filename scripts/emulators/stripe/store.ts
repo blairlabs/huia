@@ -109,10 +109,9 @@ export function save() {
 
 /**
  * Replays the stored reply for a repeated idempotency key, like Stripe does.
- * Server errors are not stored, so a retry runs again. The stored body is a
+ * Server errors are not stored, so a retry runs again, and the stored body is a
  * snapshot, so paying or expiring the live session does not change a replay.
- * Entries older than 24 hours are ignored here. `save()` only drops them when
- * something else writes.
+ * Entries older than 24 hours are ignored here; `save()` drops them.
  */
 export async function withIdempotency(
   key: string | undefined,

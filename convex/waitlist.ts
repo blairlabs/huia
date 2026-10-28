@@ -359,11 +359,10 @@ export const queueNotificationBatch = internalMutation({
   },
 });
 
-// Sends one "registration is open" email through sendEmail and marks
-// the entry notified, in one transaction. Skips if the entry changed since the
-// action read it (email edited, re-queued, or already notified). The
-// idempotency key is per entry and queue run, so a retried action never sends
-// twice, while a re-queue after an email change sends again.
+// Sends one "registration is open" email and marks the entry notified in one
+// transaction, skipping if the entry changed since the action read it. The
+// idempotency key is per entry and queue run, so a retry never sends twice while
+// a re-queue after an email change sends again.
 export const queueWaitlistOpenEmail = internalMutation({
   args: {
     entryId: v.id("waitlistEntries"),

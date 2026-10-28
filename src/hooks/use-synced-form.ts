@@ -16,12 +16,9 @@ export function meetsDirtyRequirement(state: { isDefaultValue: boolean }, requir
 
 /**
  * After a save, clear the form's dirty state so {@link useSyncedForm} can pull
- * normalised server values back into the inputs — but only when the user hasn't
- * edited during the in-flight mutation. `submitted` is the snapshot passed to
- * `onSubmit`; TanStack gives `state.values` a new reference on any edit, so an
- * unchanged reference means no edits raced the save. When the user did edit, the
- * reset is skipped, leaving those edits dirty (and safe from a sync overwrite)
- * for the next save. Pass `next` to reset to canonical values instead.
+ * normalised server values back, but only when no edit raced the in-flight
+ * mutation: TanStack gives `state.values` a new reference on any edit.
+ * Pass `next` to reset to canonical values instead.
  */
 export function resetIfUnedited<T>(
   form: { state: { values: T }; reset: (values: T) => void },
@@ -32,21 +29,10 @@ export function resetIfUnedited<T>(
 }
 
 /**
- * Keeps an in-place edit form in sync with reactive server data.
- *
- * Resets the form to a fresh `buildDraft()` when the edited entity changes, or
- * when the server snapshot changes while the user has no unsaved edits. The
- * latter is what lets server-normalised values flow back into the inputs after
- * a save — trimmed text, slugified URLs, prices formatted to two decimals —
- * instead of the form keeping whatever the user typed.
- *
- * Uses value-based {@link hasUnsavedChanges} (`!isDefaultValue`), not TanStack's
- * history-based `isDirty`, so reverting a field to its default counts as clean.
- *
- * @param signature A value that changes whenever the server data does
- *   (typically the document's `updatedAt`).
- * @param entityId Identity of the edited entity; a change forces a reset even
- *   when the form has unsaved edits, so switching entities never shows stale edits.
+ * Keeps an edit form in sync with server data: resets to a fresh `buildDraft()`
+ * when the entity or snapshot changes with no unsaved edits.
+ * @param signature Changes whenever the server data does (usually `updatedAt`).
+ * @param entityId Forces a reset, even with unsaved edits, when the entity changes.
  */
 export function useSyncedForm<T>(
   form: SyncableForm<T>,

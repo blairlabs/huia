@@ -1,14 +1,9 @@
 import { accentForeground, deriveDarkAccent } from "@/lib/color";
 
-// When an org has chosen an accent, drive the design-system primary tokens from
-// it so every primary button, focus ring, and the dashboard sidebar highlight
-// pick up the accent. The colour is applied per theme via a scoped stylesheet:
-// the accent as chosen in light mode, and an auto-lightened variant in dark mode
-// so it stays readable on the near-black background. Returns null when no accent
-// is set, leaving the default brand primary in place.
-//
-// Consumers put `data-org-accent` on a wrapper element and render the returned
-// CSS inside a `<style>`; custom properties then cascade to all descendants.
+// Drives the design-system primary tokens from the org's accent, so buttons, focus
+// rings and the sidebar highlight pick it up: the chosen colour in light mode and
+// an auto-lightened variant in dark mode. Returns null when no accent is set.
+// Consumers put `data-org-accent` on a wrapper and render the CSS in a `<style>`.
 function accentVars(color: string): string {
   const fg = accentForeground(color);
 

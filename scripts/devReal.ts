@@ -1,12 +1,7 @@
 /// <reference types="node" />
 // `pnpm dev:real`: runs the app against real services (a cloud dev Convex
-// deployment, Authentik, Stripe, Resend) with secrets from Infisical. It syncs
-// the Infisical /convex folder to the deployment, then runs `pnpm dev` with
-// the /web folder injected, which selects cloud mode: no emulators, no
-// emulator env. `pnpm env:sync` runs only the sync step.
-//
-// See scripts/lib/infisical.ts for the secrets layout. Secret values are
-// never printed; only variable names are.
+// deployment, Authentik, Stripe, Resend) with secrets from Infisical, then runs
+// `pnpm dev` in cloud mode. `pnpm env:sync` runs only the sync step.
 import { spawn } from "node:child_process";
 import { existsSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import path from "node:path";

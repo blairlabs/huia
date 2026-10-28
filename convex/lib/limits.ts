@@ -4,6 +4,14 @@
 // per event) in practice, so the cap is comfortably above real-world sizes.
 export const LIST_LIMIT = 500;
 
+// Events per page on an Organisation's public page. Also the most banner URLs
+// one page view resolves, so a page view stays proportional to what it shows.
+export const PUBLIC_EVENT_PAGE_SIZE = 12;
+
+// Characters of a public Event's description shown on its card. The excerpt is
+// computed server-side so the card never receives the rich-text document.
+export const PUBLIC_EVENT_EXCERPT_MAX_CHARS = 140;
+
 // Stripe rejects charges below a per-currency minimum (~NZD $0.50). A ticket
 // price or post-discount amount in the open interval (0, MIN) cannot be
 // collected, so we forbid it at the source (pricing) and treat it as free at

@@ -49,6 +49,7 @@ export async function upsertOrganizationFromWorkos(
     workosOrgId: args.workosOrgId,
     name: args.name,
     slug: await uniqueOrgSlug(ctx, args.name),
+    publicEventCount: 0,
     updatedAt: Date.now(),
   });
 }

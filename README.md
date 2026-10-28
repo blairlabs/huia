@@ -58,7 +58,7 @@ Against a local backend with no `RESEND_API_KEY`, email is not sent. It lands in
 
 ## T3 Code
 
-`t3.json` configures [T3 Code](https://t3.codes). New threads run in git worktrees, and each new worktree runs `scripts/setup-worktree.sh` before the agent starts. The script copies untracked `.env*` files (such as `.env.local`) from the main checkout without overwriting existing ones, runs `pnpm install --frozen-lockfile`, and seeds the local database. You can re-run it safely.
+`t3.json` configures [T3 Code](https://t3.codes). New threads run in git worktrees, and each new worktree runs `scripts/setup-worktree.sh` before the agent starts. The script runs `pnpm install --frozen-lockfile` and `pnpm db:seed`. You can re-run it safely.
 
 ## Scripts
 

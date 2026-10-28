@@ -2,7 +2,14 @@ import type { ComponentType, ReactNode } from "react";
 import { useFormContext } from "@/components/forms/form-context";
 import { SubmitButton } from "@/components/forms/form-fields";
 import { UnsavedChangesGuard } from "@/components/forms/unsaved-changes-guard";
-import { Card, CardContent, CardFooter, CardHeader, CardTitle } from "@/components/ui/card";
+import {
+  Card,
+  CardContent,
+  CardDescription,
+  CardFooter,
+  CardHeader,
+  CardTitle,
+} from "@/components/ui/card";
 import { Stack } from "@/components/layout";
 import { Text } from "@/components/text";
 
@@ -28,6 +35,7 @@ function OrgSettingsUnsavedGuard() {
  */
 export function OrgSettingsFormCard({
   title,
+  description,
   form,
   isAdmin,
   submitLabel,
@@ -35,6 +43,7 @@ export function OrgSettingsFormCard({
   children,
 }: {
   title: string;
+  description?: ReactNode;
   form: OrgSettingsForm;
   isAdmin: boolean;
   submitLabel: string;
@@ -45,6 +54,7 @@ export function OrgSettingsFormCard({
     <Card>
       <CardHeader>
         <CardTitle>{title}</CardTitle>
+        {description ? <CardDescription>{description}</CardDescription> : null}
       </CardHeader>
       <form
         className="contents"

@@ -77,6 +77,12 @@ export function OrgSettingsSkeleton() {
       <SettingsCardSkeleton titleClassName="w-20" saveClassName="w-28">
         <FormFieldSkeleton />
       </SettingsCardSkeleton>
+
+      <SettingsCardSkeleton titleClassName="w-24" saveClassName="w-32">
+        <FormFieldSkeleton />
+        <FormFieldSkeleton />
+        <FormFieldSkeleton />
+      </SettingsCardSkeleton>
     </Stack>
   );
 }

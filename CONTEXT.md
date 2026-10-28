@@ -134,6 +134,10 @@ _Avoid_: Partner, supporter
 An email an Admin sends to an Event's Participants, now or at a scheduled time. A scheduled Campaign can also be sent immediately instead of waiting for its scheduled time. Every Registration gets its own personalised copy, so a parent who registered two children gets one email per child. Campaigns are service messages about an Event the Participant registered (and often paid) for, so there is no unsubscribe; a Draft Event cannot send them. The Waitlist email is separate and goes to Waitlist Entries, not Participants.
 _Avoid_: Broadcast, newsletter, mailing list, marketing email
 
+**Webhook**:
+A Discord webhook an Admin connects on Settings → Webhooks. Lectern posts a message when a Participant registers or a person joins a Waitlist. The message carries only the person's name, the Event's name, date and location, and a count; it never carries an email address, Participant Field answer, or Ticket link.
+_Avoid_: Integration, bot, notification (generic)
+
 ## Relationships
 
 - The **Organisation** has many **Memberships** and many **Events**.

@@ -340,6 +340,7 @@
                   "!@/convex/lib/cappedList",
                   "!@/convex/lib/checkoutAttempt",
                   "!@/convex/lib/color",
+                  "!@/convex/lib/discordWebhook",
                   "!@/convex/lib/emulatorUrl",
                   "!@/convex/lib/eventStatus",
                   "!@/convex/lib/limits",
@@ -393,7 +394,7 @@
     },
     {
       "files": [
-        "convex/lib/{badge_config,badge_geometry,badge_template_fields,cappedList,checkoutAttempt,color,emulatorUrl,eventStatus,limits,localAuth,participantAnswers,richTextPlainText,templateVariables,timeZone,totpConstants}.ts"
+        "convex/lib/{badge_config,badge_geometry,badge_template_fields,cappedList,checkoutAttempt,color,discordWebhook,emulatorUrl,eventStatus,limits,localAuth,participantAnswers,richTextPlainText,templateVariables,timeZone,totpConstants}.ts"
       ],
       "rules": {
         "lectern/shared-module-purity": "error"

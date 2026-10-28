@@ -17,6 +17,7 @@ import type * as communicationsSend from "../communicationsSend.js";
 import type * as connect from "../connect.js";
 import type * as connectActions from "../connectActions.js";
 import type * as crons from "../crons.js";
+import type * as devOutbox from "../devOutbox.js";
 import type * as devSeed from "../devSeed.js";
 import type * as discountCodes from "../discountCodes.js";
 import type * as emailData from "../emailData.js";
@@ -80,6 +81,7 @@ declare const fullApi: ApiFromModules<{
   connect: typeof connect;
   connectActions: typeof connectActions;
   crons: typeof crons;
+  devOutbox: typeof devOutbox;
   devSeed: typeof devSeed;
   discountCodes: typeof discountCodes;
   emailData: typeof emailData;

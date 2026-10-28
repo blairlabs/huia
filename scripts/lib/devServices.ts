@@ -22,6 +22,15 @@ export type DevService = {
   viteEnv?(ports: Ports): Record<string, string>;
   /** Variables set on the local Convex deployment. */
   convexEnv?(ports: Ports): Record<string, string>;
+  /** URLs printed once every service is ready. */
+  links?(ports: Ports): DevLink[];
+};
+
+export type DevLink = {
+  label: string;
+  url: string;
+  /** Only printed against a local Convex backend. */
+  localOnly?: boolean;
 };
 
 const localUrl = (port: number) => `http://localhost:${port}`;
@@ -37,6 +46,11 @@ export const appService: DevService = {
   readyUrl: (ports) => localUrl(ports.app),
   viteEnv: (ports) => ({ VITE_APP_URL: localUrl(ports.app) }),
   convexEnv: (ports) => ({ APP_URL: localUrl(ports.app) }),
+  links: (ports) => [
+    { label: "App", url: localUrl(ports.app) },
+    // Email captured by the dev outbox (convex/devOutbox.ts).
+    { label: "Mailbox", url: `${localUrl(ports.app)}/dev/mailbox`, localOnly: true },
+  ],
 };
 
 /**

@@ -84,6 +84,12 @@ async function main() {
       else group.log(service.name, `not answering at ${url} yet`);
     }),
   );
+
+  const links = services
+    .flatMap((service) => service.links?.(ports) ?? [])
+    .filter((link) => isLocal || !link.localOnly);
+  const labelWidth = Math.max(0, ...links.map((link) => link.label.length));
+  for (const link of links) group.log("dev", `${link.label.padEnd(labelWidth)}  ${link.url}`);
 }
 
 main().catch((err: unknown) => {

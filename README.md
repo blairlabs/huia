@@ -10,11 +10,15 @@ pnpm dev       # local Convex backend + app, no env vars needed
 pnpm db:seed   # load the fixed dev dataset (no-op if already seeded)
 ```
 
-`pnpm dev` starts an anonymous local Convex backend (state in `.convex/`, so it goes away with the checkout) and the app on the first free port from 3000. The port is saved in `.dev-ports.json` and reused, so several worktrees can run at once. Sign-in, Stripe and email are not wired to local stand-ins yet.
+`pnpm dev` starts an anonymous local Convex backend (state in `.convex/`, so it goes away with the checkout) and the app on the first free port from 3000. The port is saved in `.dev-ports.json` and reused, so several worktrees can run at once. Sign-in and Stripe are not wired to local stand-ins yet.
 
 `pnpm db:reset` empties the local database and storage, then seeds it again. Both seed scripts work whether or not `pnpm dev` is running, and refuse to touch a cloud deployment. The dataset lives in `convex/lib/devSeedFixtures.ts`.
 
 If `.env.local` sets a cloud `CONVEX_DEPLOYMENT`, `pnpm dev` runs against that deployment as before, using the env vars below.
+
+### Email locally
+
+Against a local backend with no `RESEND_API_KEY`, email is not sent. It lands in a dev outbox you can read at `/dev/mailbox` (`pnpm dev` prints the URL). Each captured email is then marked sent and delivered through the same code that handles Resend webhooks, so campaign delivery stats move as they would in production. To send real email locally, set `RESEND_API_KEY` (and `EMAIL_FROM`) on the local deployment with `npx convex env set`.
 
 ## T3 Code
 

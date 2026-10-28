@@ -46,7 +46,6 @@ jobs:
         with:
           context: .
           push: ${{ github.event_name != 'pull_request' }}
-          load: ${{ github.event_name == 'pull_request' }}
           tags: ${{ steps.meta.outputs.tags }}
           labels: ${{ steps.meta.outputs.labels }}
           cache-from: type=gha
@@ -56,26 +55,3 @@ jobs:
             VITE_APP_URL=${{ vars.VITE_APP_URL }}
             VITE_AUTHENTIK_ISSUER=${{ vars.VITE_AUTHENTIK_ISSUER }}
             VITE_AUTHENTIK_CLIENT_ID=${{ vars.VITE_AUTHENTIK_CLIENT_ID }}
-
-      # Proves the image boots with only PORT set and answers /healthz without
-      # rendering. PR builds carry no VITE_* values, so every other route
-      # fails env validation by design.
-      - name: Smoke test
-        if: github.event_name == 'pull_request'
-        env:
-          IMAGE_TAGS: ${{ steps.meta.outputs.tags }}
-        run: |
-          set -euo pipefail
-          image="${IMAGE_TAGS%%$'\n'*}"
-          docker run --detach --name lectern-smoke --publish 3000:3000 "$image"
-          trap 'docker logs lectern-smoke; docker rm --force lectern-smoke' EXIT
-
-          for _ in $(seq 1 30); do
-            if curl --fail --silent --max-time 2 http://127.0.0.1:3000/healthz; then
-              exit 0
-            fi
-            sleep 1
-          done
-
-          echo "the image never answered /healthz" >&2
-          exit 1

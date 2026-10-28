@@ -2,12 +2,18 @@ import { cn } from "@/lib/utils";
 import type { ComponentProps } from "react";
 
 const variantStyles = {
+  display: "text-3xl font-semibold tracking-tight",
   title: "text-2xl font-semibold tracking-tight",
+  heading: "text-xl font-semibold tracking-tight",
+  subheading: "text-lg font-semibold tracking-tight",
   muted: "text-sm text-muted-foreground",
 } as const;
 
 const variantElements = {
+  display: "h1",
   title: "h1",
+  heading: "h2",
+  subheading: "h3",
   muted: "p",
 } as const;
 

@@ -62,9 +62,7 @@ function PublicEvent() {
             ) : null}
 
             <Stack gap={2}>
-              <Text variant="title" className="text-3xl">
-                {ev.name}
-              </Text>
+              <Text variant="display">{ev.name}</Text>
               <Row gap={2} className="text-sm text-muted-foreground">
                 <HugeiconsIcon icon={Calendar03Icon} size={16} />
                 <span>{formatEventDates(ev.startDate, ev.endDate)}</span>

@@ -82,7 +82,9 @@
           {
             "pattern": "^(require|assert|check|ensure|can|has|getMembership|getCurrent[A-Za-z]*|get[A-Za-z]*WithMembership|get[A-Za-z]*For[A-Z])"
           }
-        ]
+        ],
+        "lectern/convex-typed-patch": "error",
+        "lectern/single-email-path": "error"
       }
     },
     {
@@ -110,7 +112,29 @@
         "react-you-might-not-need-an-effect/no-pass-data-to-parent": "warn",
         "react-you-might-not-need-an-effect/no-pass-live-state-to-parent": "warn",
         "react-you-might-not-need-an-effect/no-external-store-subscription": "warn",
-        "react-you-might-not-need-an-effect/no-initialize-state": "warn"
+        "react-you-might-not-need-an-effect/no-initialize-state": "warn",
+        "lectern/shared-module-purity": "error",
+        "lectern/format-via-lib": "error",
+        "lectern/link-not-button": "error",
+        "lectern/render-pure": "warn"
+      }
+    },
+    {
+      "files": ["src/lib/format.ts"],
+      "rules": {
+        "lectern/format-via-lib": "off"
+      }
+    },
+    {
+      "files": ["convex/lib/resend.ts"],
+      "rules": {
+        "lectern/single-email-path": "off"
+      }
+    },
+    {
+      "files": ["convex/lib/**/*.ts"],
+      "rules": {
+        "lectern/shared-module-purity": "error"
       }
     }
   ]

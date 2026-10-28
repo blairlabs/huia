@@ -207,7 +207,7 @@ export const update = mutation({
   handler: async (ctx, { eventId, slug, ticketPriceCents, waitlistConfirmationText, ...rest }) => {
     const event = await requireEventEditable(ctx, eventId);
 
-    const patch: Record<string, unknown> = { updatedAt: Date.now(), ...rest };
+    const patch: Partial<Doc<"events">> = { updatedAt: Date.now(), ...rest };
     if (rest.startDate !== undefined || rest.endDate !== undefined) {
       patch.lastDaySort = lastDaySort(
         rest.startDate ?? event.startDate,

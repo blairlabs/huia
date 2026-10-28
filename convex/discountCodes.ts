@@ -207,7 +207,7 @@ export const update = mutation({
     const nextValue = rest.value ?? codeDoc.value;
     if (nextType !== "free") validateDiscountValue(nextType, nextValue, event.ticketPriceCents);
 
-    const patch: Record<string, unknown> = { updatedAt: Date.now() };
+    const patch: Partial<Doc<"discountCodes">> = { updatedAt: Date.now() };
     if (rest.code !== undefined) {
       const code = normalizeCode(rest.code);
       if (!code) throw new ConvexError("Code is required");

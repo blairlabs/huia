@@ -209,7 +209,7 @@ export const updateBranding = mutation({
   handler: async (ctx, rest) => {
     const org = await requireAdminOrganization(ctx);
 
-    const patch: Record<string, unknown> = { updatedAt: Date.now() };
+    const patch: Partial<Doc<"organizations">> = { updatedAt: Date.now() };
     if (rest.name !== undefined) {
       const name = rest.name.trim();
       if (!name) throw new ConvexError("Organisation name is required");

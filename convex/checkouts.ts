@@ -1,7 +1,7 @@
 import { v, ConvexError } from "convex/values";
 import { internal } from "./_generated/api";
 import type { Doc, Id } from "./_generated/dataModel";
-import { internalMutation, query } from "./_generated/server";
+import { env, internalMutation, query } from "./_generated/server";
 import type { MutationCtx } from "./_generated/server";
 import {
   consumeDiscountUseById,
@@ -245,7 +245,7 @@ export const prepare = internalMutation({
     // reserving a discount use, so a missing key leaves no pending checkout and
     // no held discount behind. Free and fully discounted registrations still
     // complete without a key.
-    if (amountCents > 0 && !process.env.STRIPE_SECRET_KEY) {
+    if (amountCents > 0 && !env.STRIPE_SECRET_KEY) {
       throw new ConvexError("Stripe is not configured");
     }
 

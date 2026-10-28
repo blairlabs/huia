@@ -139,7 +139,7 @@ export function EventLocationField({ id }: { id?: string }) {
           id={fieldId}
           name={field.name}
           value={value}
-          placeholder="Search for a place"
+          placeholder="Search for a place and city"
           onBlur={field.handleBlur}
           onChange={(event) => handleLocationChange(event.target.value)}
           onKeyDown={(event) => {
@@ -169,7 +169,7 @@ export function EventLocationField({ id }: { id?: string }) {
         </Button>
       </Row>
       <FieldDescription>
-        Search for a place to show it on a map. Editing the text clears the map pin.
+        Search for a place and city to show it on a map. Editing the text clears the map pin.
       </FieldDescription>
       {isInvalid ? <FieldError errors={field.state.meta.errors} /> : null}
 

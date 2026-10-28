@@ -73,8 +73,8 @@ async function main() {
   // A service with `afterReady` has to finish that step before `convex dev`
   // starts. Both want the local backend port, and the app must not be
   // exposed until the step has copied whatever the service just minted.
-  const beforeBackend = services.filter((service) => service.afterReady);
-  const withBackend = services.filter((service) => !service.afterReady);
+  const beforeBackend = services.filter((service) => service.afterReady !== undefined);
+  const withBackend = services.filter((service) => service.afterReady === undefined);
 
   const start = (service: (typeof services)[number]) => {
     const { command, args, env } = service.process(ports);

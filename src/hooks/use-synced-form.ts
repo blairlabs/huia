@@ -60,7 +60,11 @@ export function useSyncedForm<T>(
   useEffect(() => {
     const entityChanged = entityRef.current !== entityId;
     entityRef.current = entityId;
+    // Syncs the form with its saved entity when the entity or its signature changes.
+    // eslint-disable-next-line react-you-might-not-need-an-effect/no-event-handler
     if (entityChanged || !hasUnsavedChanges(form.state)) {
+      // Syncs the form with its saved entity when the entity or its signature changes.
+      // eslint-disable-next-line react-you-might-not-need-an-effect/no-pass-data-to-parent
       form.reset(buildDraftForReset());
     }
     // buildDraft is read through an effect event so it can close over fresh props

@@ -5,6 +5,7 @@ import type { QueryCtx } from "./_generated/server";
 import { fieldType } from "./schema";
 import { getEventWithMembership, requireEventEditable } from "@/convex/lib/events";
 import { LIST_LIMIT } from "@/convex/lib/limits";
+import { listParticipantFields } from "@/convex/lib/participantFields";
 import { slugify } from "@/convex/lib/slug";
 import { isReservedVariableKey } from "@/convex/lib/templateVariables";
 
@@ -15,10 +16,7 @@ async function requireEventFields(
 ): Promise<{ event: Doc<"events">; fields: Doc<"participantFields">[] } | null> {
   const event = await getEventWithMembership(ctx, eventId);
   if (!event) return null;
-  const fieldsQuery = ctx.db
-    .query("participantFields")
-    .withIndex("by_event", (q) => q.eq("eventId", eventId));
-  const fields = limit === undefined ? await fieldsQuery.collect() : await fieldsQuery.take(limit);
+  const fields = await listParticipantFields(ctx, eventId, limit);
   return { event, fields };
 }
 
@@ -90,10 +88,7 @@ export const create = mutation({
   },
   handler: async (ctx, { eventId, label, type, required, options }) => {
     await requireEventEditable(ctx, eventId);
-    const existing = await ctx.db
-      .query("participantFields")
-      .withIndex("by_event", (q) => q.eq("eventId", eventId))
-      .collect();
+    const existing = await listParticipantFields(ctx, eventId);
     const order = existing.length;
     const key = uniqueFieldKey(label, existing, `field-${order + 1}`);
     return ctx.db.insert("participantFields", {

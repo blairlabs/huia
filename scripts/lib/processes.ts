@@ -7,6 +7,13 @@ const COLORS = [34, 35, 36, 33, 32, 31];
 const KILL_AFTER_MS = 5000;
 const useColor = Boolean(process.stdout.isTTY);
 
+/** A stable colour per process name, so a name keeps its colour across runs. */
+function colorIndexFor(name: string): number {
+  let sum = 0;
+  for (let index = 0; index < name.length; index += 1) sum += name.charCodeAt(index);
+  return sum % COLORS.length;
+}
+
 export type ProcessSpec = {
   name: string;
   command: string;
@@ -34,7 +41,7 @@ export class ProcessGroup {
 
   log(name: string, message: string) {
     this.#labelWidth = Math.max(this.#labelWidth, name.length);
-    const color = COLORS[[...name].reduce((sum, c) => sum + c.charCodeAt(0), 0) % COLORS.length];
+    const color = COLORS[colorIndexFor(name)];
     const label = name.padEnd(this.#labelWidth);
     const prefix = useColor ? `\x1b[${color}m${label} │\x1b[0m` : `${label} │`;
     process.stdout.write(`${prefix} ${message}\n`);

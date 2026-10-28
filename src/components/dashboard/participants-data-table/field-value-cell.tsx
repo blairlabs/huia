@@ -8,5 +8,5 @@ export function FieldValueCell({ value }: { value: unknown }) {
   if (value === true)
     return <HugeiconsIcon icon={Tick02Icon} size={16} className="text-foreground" />;
   if (value === false) return <Text variant="muted">—</Text>;
-  return <span>{String(value)}</span>;
+  return <span>{typeof value === "string" ? value : JSON.stringify(value)}</span>;
 }

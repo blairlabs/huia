@@ -268,26 +268,23 @@ export const removeMany = mutation({
       );
     }
 
-    let event: Doc<"events"> | null = null;
-    let deleted = 0;
-    for (const entryId of entryIds) {
-      const entry = await ctx.db.get(entryId);
-      if (!entry) continue;
-      if (event === null) {
-        event = await requireEventWithMembership(ctx, entry.eventId);
-      } else if (entry.eventId !== event._id) {
+    const entries = (await Promise.all(entryIds.map((entryId) => ctx.db.get(entryId)))).filter(
+      (entry) => entry !== null,
+    );
+    if (entries.length === 0) return;
+
+    const event = await requireEventWithMembership(ctx, entries[0].eventId);
+    for (const entry of entries) {
+      if (entry.eventId !== event._id) {
         throw new ConvexError("Waitlist entries must belong to the same event");
       }
       await ctx.db.delete(entry._id);
-      deleted += 1;
     }
 
-    if (event && deleted > 0) {
-      await ctx.db.patch(event._id, {
-        waitlistCount: Math.max(0, event.waitlistCount - deleted),
-        updatedAt: Date.now(),
-      });
-    }
+    await ctx.db.patch(event._id, {
+      waitlistCount: Math.max(0, event.waitlistCount - entries.length),
+      updatedAt: Date.now(),
+    });
   },
 });
 

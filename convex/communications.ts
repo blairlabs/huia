@@ -7,6 +7,7 @@ import type { MutationCtx, QueryCtx } from "./_generated/server";
 import { requireAdmin, requireUser } from "./lib/auth";
 import { getEventWithMembership } from "./lib/events";
 import { isPublicEventStatus } from "./lib/eventStatus";
+import { listActiveParticipantFields } from "./lib/participantFields";
 import { LIST_LIMIT, MAX_CAMPAIGN_SCHEDULE_AHEAD_MS } from "./lib/limits";
 import { availableVariables } from "./lib/templateVariables";
 import { deliveryStatus } from "./schema";
@@ -38,15 +39,6 @@ async function getCampaignForEvent(
   const campaign = await ctx.db.get(campaignId);
   if (!campaign || campaign.eventId !== eventId) return null;
   return campaign;
-}
-
-async function activeParticipantFields(ctx: QueryCtx | MutationCtx, eventId: Id<"events">) {
-  return (
-    await ctx.db
-      .query("participantFields")
-      .withIndex("by_event", (q) => q.eq("eventId", eventId))
-      .collect()
-  ).filter((field) => field.archivedAt === undefined);
 }
 
 function validateContent(subject: string, body: string): { subject: string; body: string } {
@@ -169,7 +161,7 @@ export const composeData = query({
   handler: async (ctx, { eventId }) => {
     const event = await getEventWithMembership(ctx, eventId);
     if (!event) return null;
-    const fields = await activeParticipantFields(ctx, eventId);
+    const fields = await listActiveParticipantFields(ctx, eventId);
     return {
       variables: availableVariables(fields),
       recipientCount: event.registeredCount,
@@ -197,7 +189,7 @@ export const createAndSend = mutation({
     const user = await requireUser(ctx);
     const { subject, body } = validateContent(args.subject, args.body);
 
-    const fields = (await activeParticipantFields(ctx, args.eventId)).map((field) => ({
+    const fields = (await listActiveParticipantFields(ctx, args.eventId)).map((field) => ({
       _id: field._id,
       key: field.key,
       label: field.label,

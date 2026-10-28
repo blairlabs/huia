@@ -15,6 +15,7 @@ import { PUBLIC_EVENT_STATUSES, isPublicEventStatus } from "@/convex/lib/eventSt
 import { CAPPED_LIST_READ_LIMIT, toCappedList } from "./lib/cappedList";
 import { imageStoragePreview, validateImageStorage } from "@/convex/lib/images";
 import { LIST_LIMIT, MIN_CHARGE_CENTS, WAITLIST_CONFIRMATION_TEXT_MAX_CHARS } from "./lib/limits";
+import { listActiveParticipantFields } from "./lib/participantFields";
 import { resend } from "./lib/resend";
 import { selectOverviewWorkingSet } from "./lib/orgOverview";
 import { uniqueSlug } from "./lib/slug";
@@ -114,13 +115,17 @@ export const getById = query({
   },
 });
 
+// Public event page: returns only public events.
+// eslint-disable-next-line @convex-dev/require-access-control
 export const getPublic = query({
   args: { eventSlug: v.string() },
   handler: async (ctx, { eventSlug }) => {
     const found = await getPublicEventBySlug(ctx, eventSlug);
     if (!found) return null;
     const { org, event } = found;
-    const fields = await activeFields(ctx, event._id);
+    const fields = (await listActiveParticipantFields(ctx, event._id)).sort(
+      (a, b) => a.order - b.order,
+    );
     return {
       event: {
         ...event,
@@ -131,14 +136,6 @@ export const getPublic = query({
     };
   },
 });
-
-async function activeFields(ctx: QueryCtx, eventId: Id<"events">) {
-  const fields = await ctx.db
-    .query("participantFields")
-    .withIndex("by_event", (q) => q.eq("eventId", eventId))
-    .collect();
-  return fields.filter((f) => f.archivedAt === undefined).sort((a, b) => a.order - b.order);
-}
 
 type NewEventFields = Pick<Doc<"events">, "orgId" | "name"> &
   Partial<

@@ -28,7 +28,7 @@ function configuredDeployment(): string | undefined {
 
 /** The target a CONVEX_DEPLOYMENT value selects. */
 export function convexTargetFor(deployment: string | undefined): ConvexTarget {
-  if (!deployment || /^(anonymous|local):/.test(deployment)) return { kind: "local" };
+  if (!deployment || /^(?:anonymous|local):/.test(deployment)) return { kind: "local" };
   return { kind: "cloud", deployment };
 }
 

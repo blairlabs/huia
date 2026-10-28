@@ -1,0 +1,51 @@
+import { describe, expect, it } from "vitest";
+import { getUserErrorMessage, isUserFacingConvexError } from "./errors";
+
+const FALLBACK = "Something went wrong";
+
+describe("getUserErrorMessage", () => {
+  it("prefers ConvexError data", () => {
+    expect(getUserErrorMessage({ data: " Not allowed " }, FALLBACK)).toBe("Not allowed");
+  });
+
+  it("reads the message after Uncaught ConvexError", () => {
+    const message = "[CONVEX M(events:update)] Server Error Uncaught ConvexError: Name is required";
+    expect(getUserErrorMessage({ message }, FALLBACK)).toBe("Name is required");
+  });
+
+  it("cuts at a stack line", () => {
+    const message =
+      "Uncaught ConvexError: Name is required\n  at handler (../convex/events.ts:1:1)";
+    expect(getUserErrorMessage({ message }, FALLBACK)).toBe("Name is required");
+  });
+
+  it("keeps a multi-line message up to the stack line", () => {
+    const message = "Uncaught ConvexError: First\nSecond\n\n   at handler (x)";
+    expect(getUserErrorMessage({ message }, FALLBACK)).toBe("First\nSecond");
+  });
+
+  it("cuts at an inline handler or client trailer", () => {
+    expect(
+      getUserErrorMessage({ message: "Uncaught ConvexError: Nope at handler (x)" }, FALLBACK),
+    ).toBe("Nope");
+    expect(
+      getUserErrorMessage({ message: "Uncaught ConvexError: Nope Called by client" }, FALLBACK),
+    ).toBe("Nope");
+  });
+
+  it("ignores a marker that is not preceded by whitespace", () => {
+    expect(getUserErrorMessage({ message: "xUncaught ConvexError: Nope" }, FALLBACK)).toBe(
+      FALLBACK,
+    );
+  });
+
+  it("falls back for other errors", () => {
+    expect(getUserErrorMessage(new Error("boom"), FALLBACK)).toBe(FALLBACK);
+    expect(getUserErrorMessage("boom", FALLBACK)).toBe(FALLBACK);
+  });
+
+  it("finishes quickly on a long run of whitespace", () => {
+    const message = `Uncaught ConvexError: ${"\n ".repeat(50_000)}`;
+    expect(isUserFacingConvexError({ message })).toBe(false);
+  });
+});

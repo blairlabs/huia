@@ -74,3 +74,12 @@ export async function requireAdmin(
 ): Promise<Doc<"memberships">> {
   return await requireMembership(ctx, orgId);
 }
+
+/** The organisation, after checking the caller is one of its admins. */
+export async function requireAdminOrganization(
+  ctx: QueryCtx | MutationCtx,
+): Promise<Doc<"organizations">> {
+  const org = await requireOrganization(ctx);
+  await requireAdmin(ctx, org._id);
+  return org;
+}

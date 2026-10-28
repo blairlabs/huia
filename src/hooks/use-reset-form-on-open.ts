@@ -19,6 +19,8 @@ export function useResetFormOnOpen<TFormData>(
   const readDefaultValues = useEffectEvent(() => getDefaultValues?.() ?? defaultValues);
 
   useEffect(() => {
+    // Resets the form on the closed-to-open transition of a dialog; there is no event handler to hook.
+    // eslint-disable-next-line react-you-might-not-need-an-effect/no-event-handler, react-you-might-not-need-an-effect/no-pass-data-to-parent
     if (open && !wasOpen.current) form.reset(readDefaultValues());
     wasOpen.current = open;
   }, [open, form]);

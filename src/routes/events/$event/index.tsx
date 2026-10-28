@@ -95,6 +95,8 @@ function PublicEvent() {
                           variant="outline"
                           size="lg"
                           nativeButton={false}
+                          // Button merges its children ("Contact") into the rendered anchor.
+                          // eslint-disable-next-line jsx-a11y/control-has-associated-label
                           render={<a href={`mailto:${ev.contactEmail}`} />}
                         >
                           Contact

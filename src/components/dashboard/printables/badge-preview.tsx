@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState, type HTMLAttributes } from "react";
+import { useMemo, useState, type HTMLAttributes } from "react";
 import {
   alignmentToFlex,
   computeBadgeLayout,
@@ -184,8 +184,8 @@ function HtmlBadgePreview({
   );
 }
 
-export function BadgePreview({ branding, config }: BadgePreviewProps) {
-  const [lastValidGeometry, setLastValidGeometry] = useState({
+function pageGeometryOf(config: BadgePreviewProps["config"]) {
+  return {
     paperSize: config.paperSize,
     sheetOrientation: config.sheetOrientation,
     sheetMarginMm: config.sheetMarginMm,
@@ -193,25 +193,19 @@ export function BadgePreview({ branding, config }: BadgePreviewProps) {
       widthMm: config.badge.widthMm,
       heightMm: config.badge.heightMm,
     },
-  });
+  };
+}
+
+export function BadgePreview({ branding, config }: BadgePreviewProps) {
+  const [lastValidGeometry, setLastValidGeometry] = useState(() => pageGeometryOf(config));
 
   // Out-of-bounds dimensions can create absurd preview geometry, so freeze the
   // preview on the last valid size while the user types an invalid value.
   const valid = isBadgeSizeValid(config);
-
-  useEffect(() => {
-    if (valid) {
-      setLastValidGeometry({
-        paperSize: config.paperSize,
-        sheetOrientation: config.sheetOrientation,
-        sheetMarginMm: config.sheetMarginMm,
-        badge: {
-          widthMm: config.badge.widthMm,
-          heightMm: config.badge.heightMm,
-        },
-      });
-    }
-  }, [config, valid]);
+  const geometry = pageGeometryOf(config);
+  if (valid && JSON.stringify(geometry) !== JSON.stringify(lastValidGeometry)) {
+    setLastValidGeometry(geometry);
+  }
 
   const renderedConfig = valid
     ? config
@@ -239,6 +233,8 @@ export function BadgePreview({ branding, config }: BadgePreviewProps) {
       <div className="w-full max-w-sm" style={{ aspectRatio: cellAspectRatio }}>
         <svg
           aria-label="Badge preview"
+          // An inline SVG cannot be an <img>.
+          // eslint-disable-next-line jsx-a11y/prefer-tag-over-role
           role="img"
           viewBox={`0 0 ${cellWidthPt} ${cellHeightPt}`}
           className="block size-full select-none"

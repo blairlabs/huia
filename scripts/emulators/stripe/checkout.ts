@@ -107,7 +107,10 @@ function createSession(req: EmulatorRequest): Reply {
       expires_at: expiresAt,
       livemode: false,
       metadata: Object.fromEntries(
-        Object.entries(obj(body.metadata)).map(([key, value]) => [key, String(value)]),
+        Object.entries(obj(body.metadata)).map(([key, value]) => [
+          key,
+          typeof value === "string" ? value : JSON.stringify(value),
+        ]),
       ),
       mode: "payment",
       payment_intent: null,

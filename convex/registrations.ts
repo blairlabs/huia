@@ -5,6 +5,7 @@ import { mutation, query } from "./_generated/server";
 import type { Doc, Id } from "./_generated/dataModel";
 import type { MutationCtx, QueryCtx } from "./_generated/server";
 import { requireMembership } from "./lib/auth";
+import { listActiveParticipantFields, listParticipantFields } from "./lib/participantFields";
 import {
   eventCountsAfterDeletes,
   getEventWithMembership,
@@ -194,12 +195,7 @@ export const importBatch = mutation({
     }
 
     const event = await requireEventWithMembership(ctx, eventId);
-    const fields = (
-      await ctx.db
-        .query("participantFields")
-        .withIndex("by_event", (q) => q.eq("eventId", eventId))
-        .collect()
-    ).filter((field) => field.archivedAt === undefined);
+    const fields = await listActiveParticipantFields(ctx, eventId);
     // When the Event allows several Registrations per email (e.g. a parent
     // registering two children), repeated emails are imported as-is. Otherwise
     // a row is rejected if the CSV or the Event already uses its email.
@@ -281,37 +277,27 @@ export const removeMany = mutation({
       throw new ConvexError(`Cannot delete more than ${BULK_MUTATION_LIMIT} registrations at once`);
     }
 
-    let event: Doc<"events"> | null = null;
-    let deletedCount = 0;
+    const registrations = (
+      await Promise.all(registrationIds.map((registrationId) => ctx.db.get(registrationId)))
+    ).filter((reg) => reg !== null);
+    if (registrations.length === 0) return;
+
+    const event = await requireEventWithMembership(ctx, registrations[0].eventId);
     let checkedInDeleted = 0;
-
-    for (const registrationId of registrationIds) {
-      const reg = await ctx.db.get(registrationId);
-      if (!reg) continue;
-
-      if (!event) {
-        const regEvent = await ctx.db.get(reg.eventId);
-        if (!regEvent) continue;
-        event = regEvent;
-        await requireMembership(ctx, event.orgId);
-      } else if (reg.eventId !== event._id) {
+    for (const reg of registrations) {
+      if (reg.eventId !== event._id) {
         throw new ConvexError("Registrations must belong to the same event");
       }
-
-      const wasCheckedIn = await deleteRegistration(ctx, reg);
-      deletedCount += 1;
-      if (wasCheckedIn) checkedInDeleted += 1;
+      if (await deleteRegistration(ctx, reg)) checkedInDeleted += 1;
     }
 
-    if (event && deletedCount > 0) {
-      await ctx.db.patch(
-        event._id,
-        eventCountsAfterDeletes(event, {
-          registrations: deletedCount,
-          checkedIn: checkedInDeleted,
-        }),
-      );
-    }
+    await ctx.db.patch(
+      event._id,
+      eventCountsAfterDeletes(event, {
+        registrations: registrations.length,
+        checkedIn: checkedInDeleted,
+      }),
+    );
   },
 });
 
@@ -336,10 +322,7 @@ export const update = mutation({
       await assertEmailAvailableForEvent(ctx, event, email, reg._id);
     }
 
-    const fields = await ctx.db
-      .query("participantFields")
-      .withIndex("by_event", (q) => q.eq("eventId", event._id))
-      .collect();
+    const fields = await listParticipantFields(ctx, event._id);
     const fieldValues = { ...reg.fieldValues };
     for (const field of fields) {
       const isArchived = field.archivedAt !== undefined;

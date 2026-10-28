@@ -11,7 +11,7 @@ import {
   reserveDiscountUse,
   resolveDiscount,
 } from "./discountCodes";
-import { MIN_CHARGE_CENTS } from "./lib/limits";
+import { CHECKOUT_ATTEMPTS_READ_LIMIT, MIN_CHARGE_CENTS } from "./lib/limits";
 import { requirePublicEventBySlug } from "./lib/events";
 import { isAcceptingRegistrations } from "./lib/eventStatus";
 import { isCheckoutAttemptKey } from "./lib/checkoutAttempt";
@@ -169,7 +169,8 @@ export const prepare = internalMutation({
       await ctx.db
         .query("checkoutSessions")
         .withIndex("by_submission_key", (q) => q.eq("submissionKey", submissionKey))
-        .collect()
+        .order("desc")
+        .take(CHECKOUT_ATTEMPTS_READ_LIMIT)
     ).filter((c) => c.eventId === event._id);
 
     const completedAccessToken = await completedAttemptAccessToken(ctx, forSubmission, event._id, {
@@ -208,7 +209,8 @@ export const prepare = internalMutation({
             .withIndex("by_event_and_email", (q) =>
               q.eq("eventId", event._id).eq("attendeeEmail", email),
             )
-            .collect()
+            .order("desc")
+            .take(CHECKOUT_ATTEMPTS_READ_LIMIT)
         ).filter(
           (c) => c.status === "pending" && c.submissionKey !== submissionKey && c.expiresAt > now,
         );
@@ -459,6 +461,8 @@ export const sweepExpired = internalMutation({
   },
 });
 
+// Public: the capability is the unguessable Stripe checkout session id.
+// eslint-disable-next-line @convex-dev/require-access-control
 export const statusBySession = query({
   args: { stripeSessionId: v.string() },
   handler: async (ctx, { stripeSessionId }) => {

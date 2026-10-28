@@ -1,4 +1,4 @@
-import { useEffect, useId, useState } from "react";
+import { useId, useState } from "react";
 
 import { Row } from "@/components/layout";
 import { Input } from "@/components/ui/input";
@@ -40,10 +40,11 @@ export function ColorPicker({
   const generatedId = useId();
   const fieldId = id ?? generatedId;
   const [draft, setDraft] = useState(value);
-
-  useEffect(() => {
+  const [syncedValue, setSyncedValue] = useState(value);
+  if (value !== syncedValue) {
+    setSyncedValue(value);
     setDraft(value);
-  }, [value]);
+  }
 
   function commitColor(next: string) {
     setDraft(next);

@@ -28,6 +28,8 @@ async function completePaidSession(
   return await ctx.runMutation(internal.checkouts.complete, { stripeSessionId: session.id });
 }
 
+// Public registration flow: event validation happens in internal.checkouts.prepare.
+// eslint-disable-next-line @convex-dev/require-access-control
 export const createCheckout = action({
   args: {
     eventSlug: v.string(),

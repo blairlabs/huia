@@ -168,7 +168,6 @@ export default defineSchema({
     status: membershipStatus,
     updatedAt: v.number(),
   })
-    .index("by_org", ["orgId"])
     .index("by_user", ["userId"])
     .index("by_org_and_user", ["orgId", "userId"])
     // "Is there any active admin?" and "is this the last one?" read this.
@@ -205,6 +204,8 @@ export default defineSchema({
     waitlistCount: v.number(),
     updatedAt: v.number(),
   })
+    // Lists events by creation time; by_org_and_status sorts by status.
+    // eslint-disable-next-line @convex-dev/no-duplicate-indexes
     .index("by_org", ["orgId"])
     // Event slugs are unique across the whole site: the public URL is /events/$slug.
     .index("by_slug", ["slug"])
@@ -237,6 +238,8 @@ export default defineSchema({
     notificationError: v.optional(v.string()),
     updatedAt: v.number(),
   })
+    // Lists entries by creation time; by_event_and_email sorts by email.
+    // eslint-disable-next-line @convex-dev/no-duplicate-indexes
     .index("by_event", ["eventId"])
     .index("by_event_and_email", ["eventId", "email"])
     .index("by_event_and_notification_queued_at", ["eventId", "notificationQueuedAt"])
@@ -249,6 +252,8 @@ export default defineSchema({
     fieldValues,
     updatedAt: v.number(),
   })
+    // Lists registrations by creation time; by_event_and_email sorts by email.
+    // eslint-disable-next-line @convex-dev/no-duplicate-indexes
     .index("by_event", ["eventId"])
     .index("by_event_and_email", ["eventId", "attendeeEmail"])
     // Manual check-in lookup. Two indexes because a search index has one
@@ -272,6 +277,8 @@ export default defineSchema({
     active: v.boolean(),
     updatedAt: v.number(),
   })
+    // Lists codes by creation time; by_event_and_code sorts by code.
+    // eslint-disable-next-line @convex-dev/no-duplicate-indexes
     .index("by_event", ["eventId"])
     .index("by_event_and_code", ["eventId", "code"]),
 
@@ -297,6 +304,8 @@ export default defineSchema({
     expiresAt: v.number(),
     updatedAt: v.number(),
   })
+    // Lists attempts by creation time; by_event_and_email sorts by email.
+    // eslint-disable-next-line @convex-dev/no-duplicate-indexes
     .index("by_event", ["eventId"])
     .index("by_event_and_email", ["eventId", "attendeeEmail"])
     .index("by_submission_key", ["submissionKey"])
@@ -376,7 +385,6 @@ export default defineSchema({
     pendingExpiresAt: v.optional(v.number()),
     updatedAt: v.number(),
   })
-    .index("by_org", ["orgId"])
     .index("by_org_and_field", ["orgId", "field"])
     .index("by_pending_storage", ["pendingStorageId"])
     .index("by_pending_expires_at", ["pendingExpiresAt"]),
@@ -475,6 +483,8 @@ export default defineSchema({
     error: v.optional(v.string()),
     updatedAt: v.number(),
   })
+    // Lists deliveries by creation time; by_campaign_and_status sorts by status.
+    // eslint-disable-next-line @convex-dev/no-duplicate-indexes
     .index("by_campaign", ["campaignId"])
     .index("by_campaign_and_status", ["campaignId", "status"])
     .index("by_event", ["eventId"])

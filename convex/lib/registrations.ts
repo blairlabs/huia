@@ -1,3 +1,4 @@
+import { listActiveParticipantFields } from "./participantFields";
 import { ConvexError } from "convex/values";
 import { internal } from "../_generated/api";
 import type { Doc, Id } from "../_generated/dataModel";
@@ -59,12 +60,7 @@ export async function validateAndBuildFieldValues(
   event: Doc<"events">,
   answers: Record<string, AnswerValue>,
 ): Promise<FieldValues> {
-  const fields = (
-    await ctx.db
-      .query("participantFields")
-      .withIndex("by_event", (q) => q.eq("eventId", event._id))
-      .collect()
-  ).filter((field) => field.archivedAt === undefined);
+  const fields = await listActiveParticipantFields(ctx, event._id);
 
   return buildFieldValuesFromFields(fields, answers);
 }

@@ -91,11 +91,9 @@ test("each registration gets its own pending delivery", async () => {
 
   const deliveries = await deliveriesFor(t, campaignId);
   expect(deliveries).toHaveLength(3);
-  expect(deliveries.map((delivery) => delivery.toAddress).sort()).toEqual([
-    "participant0@example.com",
-    "participant1@example.com",
-    "participant2@example.com",
-  ]);
+  expect(
+    deliveries.map((delivery) => delivery.toAddress).sort((a, b) => a.localeCompare(b)),
+  ).toEqual(["participant0@example.com", "participant1@example.com", "participant2@example.com"]);
   expect(deliveries.every((delivery) => delivery.status === "pending")).toBe(true);
 
   const state = await t.run(async (ctx) => ({

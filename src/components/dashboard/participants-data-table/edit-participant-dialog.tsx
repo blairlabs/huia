@@ -53,6 +53,8 @@ function EditParticipantFields({ reg, fields }: { reg: Registration; fields: Par
     <>
       <form.AppField name="attendeeName">
         {(field) => (
+          // The first field of a freshly opened dialog takes focus, as the dialog expects.
+          // eslint-disable-next-line jsx-a11y/no-autofocus
           <field.TextField id={`participant-${reg._id}-name`} label="Name" required autoFocus />
         )}
       </form.AppField>

@@ -273,6 +273,8 @@ async function forEachDiscountCodeInSameEvent(
   }
 }
 
+// Authorisation is in forEachDiscountCodeInSameEvent (requireEventEditable), which the rule cannot see.
+// eslint-disable-next-line @convex-dev/require-access-control
 export const removeMany = mutation({
   args: { discountCodeIds: v.array(v.id("discountCodes")) },
   handler: async (ctx, { discountCodeIds }) => {
@@ -282,6 +284,8 @@ export const removeMany = mutation({
   },
 });
 
+// Authorisation is in forEachDiscountCodeInSameEvent (requireEventEditable), which the rule cannot see.
+// eslint-disable-next-line @convex-dev/require-access-control
 export const setActiveMany = mutation({
   args: {
     discountCodeIds: v.array(v.id("discountCodes")),

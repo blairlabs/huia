@@ -1,13 +1,6 @@
 {
   "$schema": "https://raw.githubusercontent.com/oxc-project/oxc/main/npm/oxlint/configuration_schema.json",
-  "plugins": [
-    "react",
-    "typescript",
-    "import",
-    "jsx-a11y",
-    "promise",
-    "vitest"
-  ],
+  "plugins": ["react", "typescript", "import", "jsx-a11y", "promise", "vitest"],
   "categories": {
     "correctness": "error",
     "suspicious": "warn",
@@ -37,9 +30,7 @@
     "import/no-unassigned-import": [
       "warn",
       {
-        "allow": [
-          "**/*.css"
-        ]
+        "allow": ["**/*.css"]
       }
     ],
     "react/purity": "warn",
@@ -51,7 +42,12 @@
     "typescript/no-floating-promises": "warn",
     "typescript/no-misused-promises": "warn",
     "typescript/await-thenable": "warn",
-    "typescript/switch-exhaustiveness-check": "warn",
+    "typescript/switch-exhaustiveness-check": [
+      "warn",
+      {
+        "considerDefaultExhaustiveForUnions": true
+      }
+    ],
     "typescript/no-unsafe-type-assertion": "off",
     "typescript/no-unnecessary-type-conversion": "off",
     "typescript/no-unnecessary-type-arguments": "off",
@@ -71,9 +67,7 @@
   ],
   "overrides": [
     {
-      "files": [
-        "convex/**/*.ts"
-      ],
+      "files": ["convex/**/*.ts"],
       "rules": {
         "@convex-dev/no-old-registered-function-syntax": "error",
         "@convex-dev/require-args-validator": "error",
@@ -92,29 +86,21 @@
       }
     },
     {
-      "files": [
-        "convex/**/*.test.ts"
-      ],
+      "files": ["convex/**/*.test.ts"],
       "rules": {
         "@convex-dev/no-collect-in-query": "off",
         "@convex-dev/require-access-control": "off"
       }
     },
     {
-      "files": [
-        "src/routes/**/*.ts",
-        "src/routes/**/*.tsx"
-      ],
+      "files": ["src/routes/**/*.ts", "src/routes/**/*.tsx"],
       "rules": {
         "@tanstack/router/route-param-names": "error",
         "@tanstack/router/create-route-property-order": "warn"
       }
     },
     {
-      "files": [
-        "src/**/*.ts",
-        "src/**/*.tsx"
-      ],
+      "files": ["src/**/*.ts", "src/**/*.tsx"],
       "rules": {
         "react-you-might-not-need-an-effect/no-derived-state": "warn",
         "react-you-might-not-need-an-effect/no-chain-state-updates": "warn",

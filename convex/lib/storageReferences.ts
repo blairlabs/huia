@@ -1,5 +1,6 @@
 import type { Id } from "../_generated/dataModel";
 import type { MutationCtx } from "../_generated/server";
+import { getOrganization } from "./auth";
 
 export type PendingUploadRow =
   | { table: "eventImageUploads"; id: Id<"eventImageUploads"> }
@@ -31,17 +32,15 @@ async function committedStorageUses(
   const avatarUsers = await ctx.db
     .query("users")
     .withIndex("by_avatar_storage", (q) => q.eq("avatarStorageId", storageId))
-    .collect();
+    .take(2);
   if (
     avatarUsers.some((user) => !(exclusion?.kind === "userAvatar" && exclusion.userId === user._id))
   ) {
     return true;
   }
 
-  const orgs = await ctx.db.query("organizations").collect();
-  if (orgs.some((org) => org.iconStorageId === storageId || org.logoStorageId === storageId)) {
-    return true;
-  }
+  const org = await getOrganization(ctx);
+  if (org && (org.iconStorageId === storageId || org.logoStorageId === storageId)) return true;
 
   const sponsor = await ctx.db
     .query("printableSponsorLogoUploads")
@@ -61,7 +60,7 @@ async function pendingUploadUses(
       const rows = await ctx.db
         .query("eventImageUploads")
         .withIndex("by_pending_storage", (q) => q.eq("pendingStorageId", storageId))
-        .collect();
+        .take(2);
       return rows.some(
         (row) => !(ignored?.table === "eventImageUploads" && ignored.id === row._id),
       );
@@ -70,7 +69,7 @@ async function pendingUploadUses(
       const rows = await ctx.db
         .query("orgBrandingUploads")
         .withIndex("by_pending_storage", (q) => q.eq("pendingStorageId", storageId))
-        .collect();
+        .take(2);
       return rows.some(
         (row) => !(ignored?.table === "orgBrandingUploads" && ignored.id === row._id),
       );
@@ -79,7 +78,7 @@ async function pendingUploadUses(
       const rows = await ctx.db
         .query("userAvatarUploads")
         .withIndex("by_pending_storage", (q) => q.eq("pendingStorageId", storageId))
-        .collect();
+        .take(2);
       return rows.some(
         (row) => !(ignored?.table === "userAvatarUploads" && ignored.id === row._id),
       );
@@ -88,7 +87,7 @@ async function pendingUploadUses(
       const rows = await ctx.db
         .query("printableSponsorLogoUploads")
         .withIndex("by_pending_storage", (q) => q.eq("pendingStorageId", storageId))
-        .collect();
+        .take(2);
       return rows.some(
         (row) => !(ignored?.table === "printableSponsorLogoUploads" && ignored.id === row._id),
       );

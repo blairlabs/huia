@@ -468,6 +468,8 @@ export function UploadDropzone({
           !isDisabled &&
             "cursor-pointer focus-visible:border-ring focus-visible:ring-3 focus-visible:ring-ring/50",
         )}
+        // The drop zone also holds a file input and a remove control, which cannot nest in a <button>.
+        // eslint-disable-next-line jsx-a11y/prefer-tag-over-role
         role="button"
         tabIndex={isDisabled ? -1 : 0}
         aria-describedby={helpId}

@@ -20,6 +20,8 @@ export const current = query({
  * sign-in (granting the first admin), and refreshes the identity-provided name
  * and photo while the person has not customized them.
  */
+// Sign-in bootstrap before a users row exists: checks ctx.auth.getUserIdentity() itself.
+// eslint-disable-next-line @convex-dev/require-access-control
 export const ensureCurrent = mutation({
   args: {},
   handler: async (ctx) => {

@@ -15,6 +15,8 @@ import {
   verifyTotp,
 } from "./lib/totp";
 
+// Public: the capability is the ticket access token.
+// eslint-disable-next-line @convex-dev/require-access-control
 export const getByAccessToken = query({
   args: { accessToken: v.string() },
   handler: async (ctx, { accessToken }) => {
@@ -46,6 +48,8 @@ export const getByAccessToken = query({
   },
 });
 
+// Public: the capability is the ticket access token.
+// eslint-disable-next-line @convex-dev/require-access-control
 export const issueRollingQrPayload = query({
   args: { accessToken: v.string() },
   handler: async (ctx, { accessToken }) => {
@@ -95,6 +99,8 @@ async function ticketByRollingPayload(ctx: MutationCtx, eventId: Id<"events">, p
   return { ticket, event, membership };
 }
 
+// Organiser membership is enforced in ticketByRollingPayload.
+// eslint-disable-next-line @convex-dev/require-access-control
 export const checkInWithRollingQr = mutation({
   args: { eventId: v.id("events"), payload: v.string() },
   handler: async (ctx, { eventId, payload }) => {

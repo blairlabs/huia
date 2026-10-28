@@ -126,6 +126,8 @@ export function useCameraQrScanner({
     if (typeof window === "undefined") return;
 
     if (!navigator.mediaDevices?.getUserMedia) {
+      // Starts and stops the camera device, an external system, when the scanner is enabled.
+      // eslint-disable-next-line react-you-might-not-need-an-effect/no-adjust-state-on-prop-change, react/set-state-in-effect
       setSupported(false);
       return;
     }
@@ -133,6 +135,8 @@ export function useCameraQrScanner({
     const barcodeDetector = createBarcodeDetector();
     const detector = barcodeDetector ?? createCanvasQrDetector();
     if (!detector) {
+      // Starts and stops the camera device, an external system, when the scanner is enabled.
+      // eslint-disable-next-line react-you-might-not-need-an-effect/no-adjust-state-on-prop-change
       setSupported(false);
       return;
     }

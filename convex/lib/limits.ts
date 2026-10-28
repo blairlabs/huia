@@ -22,6 +22,9 @@ export const MIN_CHARGE_CENTS = 50;
 // waitlist. Matches the org public description cap.
 export const WAITLIST_CONFIRMATION_TEXT_MAX_CHARS = 500;
 
+// Cap for an Event's free-text location label, which is shown beside its map pin.
+export const EVENT_LOCATION_MAX_CHARS = 200;
+
 // How far ahead an organiser may schedule a campaign email.
 export const MAX_CAMPAIGN_SCHEDULE_AHEAD_MS = 365 * 24 * 60 * 60 * 1000;
 

@@ -1,7 +1,7 @@
 import { useEffect, useState } from "react";
 
 /** The local calendar date as UTC midnight, the form Event dates are stored in. */
-export function todayAsUtcMidnight(now = new Date()) {
+function todayAsUtcMidnight(now = new Date()) {
   return Date.UTC(now.getFullYear(), now.getMonth(), now.getDate());
 }
 
@@ -10,8 +10,8 @@ export function todayAsUtcMidnight(now = new Date()) {
  * queries do not re-run as time passes, so a query that depends on the date
  * takes this as an argument instead of reading the clock.
  */
-export function useToday(initialToday = todayAsUtcMidnight()) {
-  const [today, setToday] = useState(initialToday);
+export function useToday() {
+  const [today, setToday] = useState(todayAsUtcMidnight);
 
   useEffect(() => {
     let timer: ReturnType<typeof setTimeout>;

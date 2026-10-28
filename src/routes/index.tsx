@@ -23,29 +23,18 @@ import {
   EmptyHeader,
   EmptyTitle,
 } from "@/components/ui/empty";
+import { Skeleton } from "@/components/ui/skeleton";
+import { LineSkeleton } from "@/components/line-skeleton";
 import { formatEventDates, formatPrice } from "@/lib/format";
-import { todayAsUtcMidnight, useToday } from "@/hooks/use-today";
+import { useToday } from "@/hooks/use-today";
 
 const orgPageQuery = convexQuery(api.organizations.getPublicPage, {});
 
-const publicEventsQuery = (today: number) =>
-  convexQuery(api.organizations.listPublicEvents, {
-    paginationOpts: { numItems: PUBLIC_EVENT_PAGE_SIZE, cursor: null },
-    today,
-  });
-
 export const Route = createFileRoute("/")({
   loader: async ({ context }) => {
-    const today = todayAsUtcMidnight();
-
-    const [page] = await Promise.all([
-      context.queryClient.query({ ...orgPageQuery, staleTime: "static" }),
-      context.queryClient.query({ ...publicEventsQuery(today), staleTime: "static" }),
-    ]);
+    const page = await context.queryClient.query({ ...orgPageQuery, staleTime: "static" });
 
     if (page === null) throw notFound();
-
-    return { today };
   },
   component: OrgPage,
 });
@@ -109,11 +98,32 @@ function EventCard({ event }: { event: PublicEvent }) {
   );
 }
 
+const skeletonCards = ["first", "second", "third"] as const;
+
+function EventCardsSkeleton() {
+  return (
+    <div className="grid gap-6 md:grid-cols-2 lg:grid-cols-3">
+      {skeletonCards.map((key) => (
+        <Card key={key} className="pt-0">
+          <Skeleton className="aspect-[16/9] rounded-none" />
+          <CardHeader>
+            <LineSkeleton className="w-40 text-base font-medium" />
+          </CardHeader>
+          <CardContent>
+            <Stack gap={2}>
+              <LineSkeleton className="w-36 text-sm" />
+              <LineSkeleton className="w-28 text-sm" />
+            </Stack>
+          </CardContent>
+        </Card>
+      ))}
+    </div>
+  );
+}
+
 function OrgPage() {
-  const { today: initialToday } = Route.useLoaderData();
-  const today = useToday(initialToday);
+  const today = useToday();
   const { data: page } = useSuspenseQuery(orgPageQuery);
-  const { data: firstPage } = useSuspenseQuery(publicEventsQuery(today));
 
   const events = usePaginatedQuery(
     api.organizations.listPublicEvents,
@@ -123,14 +133,9 @@ function OrgPage() {
 
   if (page === null) throw notFound();
 
-  // The loader fills the first page for the server render, then the paginated
-  // query takes over so "Load more" can append pages.
-  const showingFirstPage = events.status === "LoadingFirstPage";
-  const results = showingFirstPage ? firstPage.page : events.results;
-
-  const canLoadMore = showingFirstPage
-    ? !firstPage.isDone
-    : events.status === "CanLoadMore" || events.status === "LoadingMore";
+  // The list is date-filtered by the visitor's local day, so it stays on the
+  // client and does not use the server render.
+  const canLoadMore = events.status === "CanLoadMore" || events.status === "LoadingMore";
 
   return (
     <PublicPage org={page.org}>
@@ -155,10 +160,12 @@ function OrgPage() {
               <Text variant="title">Upcoming events</Text>
             </Stack>
 
-            {results.length > 0 ? (
+            {events.status === "LoadingFirstPage" ? (
+              <EventCardsSkeleton />
+            ) : events.results.length > 0 ? (
               <Stack gap={6}>
                 <div className="grid gap-6 md:grid-cols-2 lg:grid-cols-3">
-                  {results.map((event) => (
+                  {events.results.map((event) => (
                     <EventCard key={event._id} event={event} />
                   ))}
                 </div>

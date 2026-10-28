@@ -12,6 +12,7 @@ import { EventPublishingCard } from "@/components/dashboard/event-publishing-car
 import {
   EventDetailsSettingsCard,
   EventPricingSettingsCard,
+  EventRegistrationSettingsCard,
   EventWaitlistSettingsCard,
 } from "@/components/dashboard/event-settings-cards";
 import { ParticipantFieldsManager } from "@/components/dashboard/participant-fields-manager";
@@ -121,7 +122,12 @@ function EventSettings() {
         {
           value: "registration",
           label: "Registration",
-          content: <ParticipantFieldsManager eventId={eventId} />,
+          content: (
+            <Stack gap={6}>
+              <EventRegistrationSettingsCard key={event._id} event={event} />
+              <ParticipantFieldsManager eventId={eventId} />
+            </Stack>
+          ),
         },
       ]}
     />

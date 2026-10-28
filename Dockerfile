@@ -1,18 +1,19 @@
 # syntax=docker/dockerfile:1
 
-FROM node:22-bookworm-slim AS base
+# Nitro bundles the server and its dependencies into .output, so the runtime
+# stage needs neither pnpm nor node_modules.
+FROM node:22-bookworm-slim AS build
 ENV PNPM_HOME=/pnpm \
     PATH=/pnpm:$PATH \
     COREPACK_ENABLE_DOWNLOAD_PROMPT=0
 RUN corepack enable
 WORKDIR /app
 COPY package.json pnpm-lock.yaml pnpm-workspace.yaml ./
-
-# Compile the two bundles. The VITE_* values are inlined by Vite, so they are
-# build arguments rather than runtime environment.
-FROM base AS build
 RUN pnpm install --frozen-lockfile
 COPY . .
+
+# Vite inlines these into both bundles, so they are build arguments rather
+# than runtime environment.
 ARG VITE_CONVEX_URL
 ARG VITE_APP_URL
 ARG VITE_AUTHENTIK_ISSUER
@@ -23,18 +24,11 @@ ENV VITE_CONVEX_URL=$VITE_CONVEX_URL \
     VITE_AUTHENTIK_CLIENT_ID=$VITE_AUTHENTIK_CLIENT_ID
 RUN pnpm build
 
-# The server bundle leaves React, the Router and Base UI external, so the
-# runtime needs the production dependency tree.
-FROM base AS production-dependencies
-RUN pnpm install --prod --frozen-lockfile --ignore-scripts
-
 FROM node:22-bookworm-slim AS runtime
 ENV NODE_ENV=production \
     PORT=3000
 WORKDIR /app
-COPY --from=production-dependencies /app/node_modules ./node_modules
-COPY --from=build /app/package.json /app/server.mjs ./
-COPY --from=build /app/dist ./dist
+COPY --from=build /app/.output ./.output
 USER node
 EXPOSE 3000
-CMD ["node", "server.mjs"]
+CMD ["node", ".output/server/index.mjs"]

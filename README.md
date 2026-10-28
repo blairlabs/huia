@@ -63,7 +63,7 @@ pnpm env:sync   # copy Infisical /convex to the cloud dev deployment
 pnpm db:seed
 pnpm db:reset
 pnpm build
-pnpm start      # serve the build from server.mjs on PORT
+pnpm start      # serve .output/server/index.mjs on PORT
 pnpm lint
 pnpm format
 pnpm typecheck

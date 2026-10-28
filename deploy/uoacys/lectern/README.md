@@ -1,6 +1,6 @@
 # Lectern on uoacys
 
-One stateless container serving `dist/client` and TanStack Start's server bundle. Caddy terminates TLS and proxies to it; Convex stays on the Convex-hosted product, so the app holds no secrets.
+One stateless container serving TanStack Start's Nitro output. Caddy terminates TLS and proxies to it; Convex stays on the Convex-hosted product, so the app holds no secrets.
 
 ## Publishing
 
@@ -16,6 +16,8 @@ The `VITE_*` values are compiled into the bundles, so they are build arguments. 
 | `VITE_AUTHENTIK_CLIENT_ID` | Authentik public client id       |
 
 The container takes one runtime variable, `PORT` (default `3000`).
+
+Nitro bundles the server and its dependencies into `.output`, so the runtime image is the Node base image plus about 28 MB. `/healthz` is a Nitro handler (`health.ts`, wired in `nitro.config.ts`) and answers before the Start handler runs, so it never renders or touches Convex.
 
 ## Deploying
 
@@ -38,12 +40,10 @@ Rolling back means putting the previous digest back and running `up -d` again.
 ```caddyfile
 lectern.<domain> {
     encode zstd gzip
-    @assets path /assets/*
-    header @assets Cache-Control "public, max-age=31536000, immutable"
     reverse_proxy app:3000 {
         health_uri /healthz
     }
 }
 ```
 
-Caddy owns compression and cache headers, so `server.mjs` sets neither. `/healthz` returns `ok` before the app renders or Convex is touched, which is what both the Compose healthcheck and Caddy's upstream check use.
+Caddy owns TLS and compression. Nitro already sends `Cache-Control: public, max-age=31536000, immutable` for the hashed files under `/assets/*`, and no cache header for anything else, so Caddy does not need a header rule. The Compose healthcheck and Caddy's upstream check both use `/healthz`.

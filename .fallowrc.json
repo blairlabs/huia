@@ -18,6 +18,8 @@
     "unresolved-imports": "off"
   },
   "entry": [
+    "health.ts",
+    "nitro.config.ts",
     "src/components/ui/*.tsx",
     "src/components/dashboard/printables/badge-document.tsx",
     "scripts/emulators/stripe/server.ts",

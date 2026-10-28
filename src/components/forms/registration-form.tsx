@@ -5,6 +5,7 @@ import type { FunctionArgs, FunctionReturnType } from "convex/server";
 import { toast } from "sonner";
 import { z } from "zod";
 import { PublicRegisterBreadcrumb } from "@/components/public/public-breadcrumbs";
+import { PolicyLinks } from "@/components/public/policy-links";
 import { useAppForm } from "@/components/forms/form";
 import { Container, Stack } from "@/components/layout";
 import { Text } from "@/components/text";
@@ -218,6 +219,7 @@ export function RegistrationForm({
             </form>
           </CardContent>
         </Card>
+        <PolicyLinks org={club} className="text-muted-foreground" />
       </Stack>
     </Container>
   );

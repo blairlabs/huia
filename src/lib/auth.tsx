@@ -43,6 +43,10 @@ export function AppAuthProvider({ children }: { children: ReactNode }) {
   const [session, setSession] = useState<Session | null>(null);
   const [ready, setReady] = useState(false);
   const refreshInFlight = useRef<Promise<RefreshResult> | null>(null);
+  // The session this provider currently publishes. `session` is only the
+  // snapshot a closure captured, so a stale closure compares against this ref
+  // before it starts or finishes work on its own session.
+  const currentSession = useRef<Session | null>(null);
   // Bumped when the session is replaced or cleared, so a refresh that finishes
   // afterwards cannot write its old result back.
   const sessionEpoch = useRef(0);
@@ -50,13 +54,17 @@ export function AppAuthProvider({ children }: { children: ReactNode }) {
 
   // The session lives in localStorage, so it can only be read in the browser.
   useEffect(() => {
-    setSession(readSession());
+    const stored = readSession();
+    currentSession.current = stored;
+    setSession(stored);
     setReady(true);
   }, []);
 
   const getToken = useCallback(
     async (forceRefresh: boolean): Promise<string | null> => {
-      if (!session) return null;
+      // A sign-out or a different sign-in can leave this closure behind. Never
+      // act on a session the provider no longer publishes.
+      if (!session || currentSession.current !== session) return null;
       if (!config) return null;
       const stillValid = session.expiresAt - TOKEN_REFRESH_MARGIN_MS > Date.now();
       // The refresh margin is a prompt to renew early, not proof the token is
@@ -72,16 +80,20 @@ export function AppAuthProvider({ children }: { children: ReactNode }) {
           // A sign-out or a different sign-in replaced this session while the
           // refresh was in flight; never write the old result back.
           if (epoch !== sessionEpoch.current) return result;
+          if (currentSession.current !== session) return result;
           if (result.status === "refreshed") {
             writeSession(result.session);
+            currentSession.current = result.session;
             setSession(result.session);
           } else if (result.status === "rejected") {
             // The refresh token is dead; signing in again is the only fix.
             writeSession(null);
+            currentSession.current = null;
             setSession(null);
           } else if (result.reason === "no_refresh_token" && expired) {
             // Without a refresh token an expired session can never recover.
             writeSession(null);
+            currentSession.current = null;
             setSession(null);
           }
           // A transient failure keeps the stored session so a later attempt can
@@ -110,24 +122,29 @@ export function AppAuthProvider({ children }: { children: ReactNode }) {
     await beginSignIn(config, `${env.VITE_APP_URL}/auth/callback`);
   }, [config]);
 
-  const signOut = useCallback(() => {
+  // Replacing the session invalidates any refresh that is already running.
+  // Publish the new value in the ref synchronously so a closure that is waiting
+  // on its own refresh sees the change before it can write.
+  const replaceSession = useCallback((next: Session | null) => {
     sessionEpoch.current += 1;
     refreshInFlight.current = null;
-    writeSession(null);
-    setSession(null);
+    writeSession(next);
+    currentSession.current = next;
+    setSession(next);
   }, []);
+
+  const signOut = useCallback(() => {
+    replaceSession(null);
+  }, [replaceSession]);
 
   const complete = useCallback(
     async (code: string, state: string) => {
       if (!config) throw new Error("Sign-in is not configured");
       const next = await completeSignIn(config, code, state);
       // A different person may have signed in; invalidate any old refresh.
-      sessionEpoch.current += 1;
-      refreshInFlight.current = null;
-      writeSession(next);
-      setSession(next);
+      replaceSession(next);
     },
-    [config],
+    [config, replaceSession],
   );
 
   const value = useMemo<AuthContextValue>(

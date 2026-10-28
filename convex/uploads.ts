@@ -3,6 +3,7 @@ import { internal } from "./_generated/api";
 import { internalMutation } from "./_generated/server";
 import type { Doc, Id } from "./_generated/dataModel";
 import type { MutationCtx } from "./_generated/server";
+import { isStorageInUse } from "./lib/storageReferences";
 
 export const PENDING_UPLOAD_TTL_MS = 60 * 60 * 1000;
 const SWEEP_BATCH = 50;
@@ -108,10 +109,13 @@ async function sweepUserAvatarUploads(ctx: MutationCtx, now: number) {
     .take(SWEEP_BATCH);
 
   for (const upload of uploads) {
-    const user = await ctx.db.get(upload.userId);
-    const committedStorageIds = new Set<Id<"_storage">>();
-    if (user?.avatarStorageId) committedStorageIds.add(user.avatarStorageId);
-    await deleteUncommittedStorage(ctx, upload.pendingStorageId, committedStorageIds);
+    if (upload.pendingStorageId) {
+      const inUse = await isStorageInUse(ctx, upload.pendingStorageId, {
+        kind: "pendingUpload",
+        upload: { table: "userAvatarUploads", id: upload._id },
+      });
+      if (!inUse) await ctx.storage.delete(upload.pendingStorageId);
+    }
     await ctx.db.patch(upload._id, {
       pendingStorageId: undefined,
       pendingExpiresAt: undefined,

@@ -114,6 +114,8 @@ The Authentik provider is a public client using PKCE. Its redirect URI is `<VITE
 
 The first person to sign in becomes the admin. Anyone else who signs in gets a user row and the holding screen until an admin grants them access on **Access**. Authentik groups are not read; Lectern is the list of admins.
 
+On a fresh deployment with no organisation row, `ensureClub` creates a public club named **Club** as part of the first sign-in. It does not fail with "Club is not set up". Rename the club in **Settings** after signing in.
+
 ### Webhooks
 
 #### Resend webhook

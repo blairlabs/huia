@@ -18,7 +18,7 @@ import { resend } from "./lib/resend";
 import { selectOverviewWorkingSet } from "./lib/orgOverview";
 import { uniqueSlug } from "./lib/slug";
 import { pendingUploadExpiresAt } from "./uploads";
-import { adjustPublicEventCount, toPublicOrg } from "./organizations";
+import { toPublicOrg } from "./organizations";
 import { eventStatus, richTextContent } from "./schema";
 
 const EVENT_IMAGE_MAX_BYTES = 4 * 1024 * 1024;
@@ -179,13 +179,8 @@ export async function insertEvent(
     checkedInCount: 0,
     startDateSort: startDateSort(fields.startDate),
     lastDaySort: lastDaySort(fields.startDate, fields.endDate),
-    creationTimeDescSort: 0,
     updatedAt: Date.now(),
   });
-  const event = await ctx.db.get(eventId);
-  if (!event) throw new ConvexError("Event not found");
-  await ctx.db.patch(eventId, { creationTimeDescSort: -event._creationTime });
-  if (isPublic) await adjustPublicEventCount(ctx, fields.orgId, 1);
   return eventId;
 }
 
@@ -442,9 +437,6 @@ export const setStatus = mutation({
       isPublic,
       updatedAt: Date.now(),
     });
-    if (event.isPublic !== isPublic) {
-      await adjustPublicEventCount(ctx, event.orgId, isPublic ? 1 : -1);
-    }
     if (event.status !== "accepting" && status === "accepting") {
       await ctx.scheduler.runAfter(0, internal.waitlist.queueNotificationBatch, { eventId });
     }
@@ -594,9 +586,6 @@ export const cascadeDelete = internalMutation({
       return;
     }
     const event = await ctx.db.get(eventId);
-    if (event?.isPublic) {
-      await adjustPublicEventCount(ctx, event.orgId, -1);
-    }
     if (event?.bannerStorageId) {
       await ctx.storage.delete(event.bannerStorageId);
     }

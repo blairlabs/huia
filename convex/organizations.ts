@@ -130,23 +130,8 @@ export const get = query({
 });
 
 /**
- * Moves the club's public Event count when one of its Events becomes public or
- * stops being public. The club page reads the stored count instead of counting
- * rows.
+ * The club page header: branding, description, and policy links.
  */
-export async function adjustPublicEventCount(
-  ctx: MutationCtx,
-  orgId: Id<"organizations">,
-  delta: 1 | -1,
-) {
-  const org = await ctx.db.get(orgId);
-  if (!org) return;
-  await ctx.db.patch(orgId, {
-    publicEventCount: Math.max(0, org.publicEventCount + delta),
-  });
-}
-
-/** The club page header: branding, description, policy links, and public count. */
 export const getPublicPage = query({
   args: {},
   handler: async (ctx) => {
@@ -154,7 +139,6 @@ export const getPublicPage = query({
     if (!org) return null;
     return {
       org: await toPublicOrg(ctx, org),
-      publicEventCount: org.publicEventCount,
     };
   },
 });
@@ -176,10 +160,10 @@ async function publicEventCard(ctx: QueryCtx, event: Doc<"events">) {
 }
 
 /**
- * One page of the club's upcoming public Events. The index range keeps ended
- * Events out, so the page only reads what it shows. An Event's last day is
- * inclusive and stored at UTC midnight, so it stays upcoming until the next day
- * begins.
+ * One page of the club's upcoming public Events, soonest start first. The index
+ * orders by start; the filter keeps ended Events out, so a page only shows what
+ * it can order correctly. An Event's last day is inclusive and stored at UTC
+ * midnight, so it stays upcoming until the next day begins.
  */
 export const listPublicEvents = query({
   args: { paginationOpts: paginationOptsValidator },
@@ -194,13 +178,11 @@ export const listPublicEvents = query({
 
     const page = await ctx.db
       .query("events")
-      .withIndex("by_org_is_public_last_day_sort_creation_time_desc_sort", (q) =>
-        q
-          .eq("orgId", org._id)
-          .eq("isPublic", true)
-          .gt("lastDaySort", Date.now() - DAY_MS),
+      .withIndex("by_org_is_public_start_date_sort", (q) =>
+        q.eq("orgId", org._id).eq("isPublic", true),
       )
       .order("asc")
+      .filter((q) => q.gt(q.field("lastDaySort"), Date.now() - DAY_MS))
       .paginate(paginationOpts);
 
     return {

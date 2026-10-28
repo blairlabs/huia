@@ -130,7 +130,8 @@ const cutGuidesConfig = v.object({
 
 export default defineSchema({
   users: defineTable({
-    // Authentik's `sub` claim. Stable across email and name changes.
+    // Authentik's `sub` claim. There is one issuer, so the subject alone is
+    // stable and unique across email and name changes.
     subject: v.string(),
     email: v.string(),
     name: v.optional(v.string()),
@@ -143,7 +144,9 @@ export default defineSchema({
     avatarStorageId: v.optional(v.id("_storage")),
     avatarCustomized: v.boolean(),
     updatedAt: v.number(),
-  }).index("by_subject", ["subject"]),
+  })
+    .index("by_subject", ["subject"])
+    .index("by_avatar_storage", ["avatarStorageId"]),
 
   // The one club this deployment runs. A seeded row; nothing reads a slug.
   organizations: defineTable({
@@ -155,9 +158,6 @@ export default defineSchema({
     // Optional policy links rendered on public pages. Must be https URLs.
     termsUrl: v.optional(v.string()),
     privacyUrl: v.optional(v.string()),
-    // Denormalised count of the club's public Events, so its public page can
-    // show the total without scanning the events table.
-    publicEventCount: v.number(),
     updatedAt: v.number(),
   }),
 
@@ -186,7 +186,6 @@ export default defineSchema({
     location: v.optional(v.string()),
     startDate: v.optional(v.number()),
     startDateSort: v.number(),
-    creationTimeDescSort: v.number(),
     endDate: v.optional(v.number()),
     // The Event's last day (its end date, else its start date), used to find
     // events that have not ended without scanning the table.
@@ -209,12 +208,9 @@ export default defineSchema({
     // Event slugs are unique across the whole site: the public URL is /events/$slug.
     .index("by_slug", ["slug"])
     .index("by_org_and_status", ["orgId", "status"])
-    .index("by_org_is_public_last_day_sort_creation_time_desc_sort", [
-      "orgId",
-      "isPublic",
-      "lastDaySort",
-      "creationTimeDescSort",
-    ])
+    // The public page orders upcoming Events by their start. Ended Events are
+    // filtered out of the query, so this one index drives both.
+    .index("by_org_is_public_start_date_sort", ["orgId", "isPublic", "startDateSort"])
     .index("by_banner_storage", ["bannerStorageId"]),
 
   participantFields: defineTable({
@@ -359,6 +355,7 @@ export default defineSchema({
     .index("by_template", ["templateId"])
     .index("by_event", ["eventId"])
     .index("by_claimed_storage", ["claimedStorageId"])
+    .index("by_pending_storage", ["pendingStorageId"])
     .index("by_pending_expires_at", ["pendingExpiresAt"]),
 
   orgBrandingUploads: defineTable({
@@ -370,6 +367,7 @@ export default defineSchema({
   })
     .index("by_org", ["orgId"])
     .index("by_org_and_field", ["orgId", "field"])
+    .index("by_pending_storage", ["pendingStorageId"])
     .index("by_pending_expires_at", ["pendingExpiresAt"]),
 
   // A profile photo upload in progress. Same claim/cleanup lifecycle as
@@ -381,6 +379,7 @@ export default defineSchema({
     updatedAt: v.number(),
   })
     .index("by_user", ["userId"])
+    .index("by_pending_storage", ["pendingStorageId"])
     .index("by_pending_expires_at", ["pendingExpiresAt"]),
 
   eventImageUploads: defineTable({
@@ -392,6 +391,7 @@ export default defineSchema({
   })
     .index("by_org", ["orgId"])
     .index("by_event", ["eventId"])
+    .index("by_pending_storage", ["pendingStorageId"])
     .index("by_pending_expires_at", ["pendingExpiresAt"]),
 
   tickets: defineTable({

@@ -240,6 +240,14 @@ export const prepare = internalMutation({
     // a free registration rather than an unchargeable (and rejected) checkout.
     if (amountCents > 0 && amountCents < MIN_CHARGE_CENTS) amountCents = 0;
 
+    // A paid checkout needs Stripe. Check before expiring old attempts or
+    // reserving a discount use, so a missing key leaves no pending checkout and
+    // no held discount behind. Free and fully discounted registrations still
+    // complete without a key.
+    if (amountCents > 0 && !process.env.STRIPE_SECRET_KEY) {
+      throw new ConvexError("Stripe is not configured");
+    }
+
     // Reuse an in-flight checkout for the same form submission instead of
     // creating a duplicate and a second Stripe session. Keyed by the client's
     // submission key, not the email: several distinct registrations may share

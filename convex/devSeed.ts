@@ -134,7 +134,6 @@ async function seedPeople(ctx: MutationCtx): Promise<SeededIds> {
     existingClub?._id ??
     (await ctx.db.insert("organizations", {
       name: seedClub.name,
-      publicEventCount: 0,
       updatedAt: Date.now(),
     }));
 

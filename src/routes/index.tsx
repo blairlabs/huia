@@ -156,12 +156,7 @@ function ClubPage() {
                 ) : null}
                 <PolicyLinks org={page.org} className="text-muted-foreground" />
               </Stack>
-              <Row className="justify-between">
-                <Text variant="title">Upcoming events</Text>
-                <span className="rounded-full bg-muted px-3 py-1 text-sm text-muted-foreground">
-                  {page.publicEventCount} public
-                </span>
-              </Row>
+              <Text variant="title">Upcoming events</Text>
             </Stack>
 
             {events.results.length > 0 ? (

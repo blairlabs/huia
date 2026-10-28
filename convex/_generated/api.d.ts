@@ -54,6 +54,7 @@ import type * as lib_registrations from "../lib/registrations.js";
 import type * as lib_resend from "../lib/resend.js";
 import type * as lib_richTextPlainText from "../lib/richTextPlainText.js";
 import type * as lib_slug from "../lib/slug.js";
+import type * as lib_storageReferences from "../lib/storageReferences.js";
 import type * as lib_stripe from "../lib/stripe.js";
 import type * as lib_stripeApiVersion from "../lib/stripeApiVersion.js";
 import type * as lib_templateVariables from "../lib/templateVariables.js";
@@ -126,6 +127,7 @@ declare const fullApi: ApiFromModules<{
   "lib/resend": typeof lib_resend;
   "lib/richTextPlainText": typeof lib_richTextPlainText;
   "lib/slug": typeof lib_slug;
+  "lib/storageReferences": typeof lib_storageReferences;
   "lib/stripe": typeof lib_stripe;
   "lib/stripeApiVersion": typeof lib_stripeApiVersion;
   "lib/templateVariables": typeof lib_templateVariables;

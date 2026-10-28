@@ -104,7 +104,8 @@ function PaymentStatusContent({
         <Stack gap={1} className="items-center">
           <Text variant="title">This event is full</Text>
           <Text variant="muted">
-            It filled up before your payment finished, so we've refunded you in full.
+            It filled up before your payment finished, so we're refunding you in full. It can take
+            5–10 days to reach your account.
           </Text>
         </Stack>
         <Button variant="outline" onClick={onBack}>

@@ -469,7 +469,7 @@ export function EventRegistrationSettingsCard({ event }: { event: EventDoc }) {
                   <field.SwitchField
                     id="limit-capacity"
                     label="Limit capacity"
-                    description="The most people who can register. Paid checkouts in progress hold a spot for up to 30 minutes."
+                    description="The most people who can register. A paid checkout in progress holds a spot until it's paid or expires (about 35 minutes). Lowering the limit doesn't cancel checkouts already in progress."
                     inline
                   />
                 )}

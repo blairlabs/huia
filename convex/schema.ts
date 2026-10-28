@@ -342,6 +342,10 @@ export default defineSchema({
     // Set once Stripe confirms the refund of a payment that arrived after the
     // Event filled up (a checkout that could no longer hold a seat).
     refundedAt: v.optional(v.number()),
+    // Set when the refund cannot be completed: Stripe rejected it permanently,
+    // there is no PaymentIntent to refund, or every retry failed. The dashboard
+    // points an Admin at these to refund by hand in Stripe.
+    refundFailedAt: v.optional(v.number()),
     // Client-generated key for one registration form attempt. Retries and
     // double-submits of the same attempt reuse the pending checkout; a new
     // attempt (e.g. a parent registering a second child with the same email)

@@ -22,6 +22,11 @@ function EventOverview() {
   const { org, isAdmin } = useOrg();
   const { eventId, event } = useEvent();
   const { data: stats } = useQuery(convexQuery(api.analytics.forEvent, { eventId }));
+
+  const { data: refunds } = useQuery(
+    convexQuery(api.checkouts.refundFailuresForEvent, { eventId }),
+  );
+
   const isLoading = event === undefined || org === undefined;
   const isNotFound = !event || !org;
 
@@ -50,6 +55,17 @@ function EventOverview() {
           isAdmin={isAdmin}
         />
       </Row>
+
+      {refunds && refunds.failed > 0 ? (
+        <div
+          role="alert"
+          className="rounded-lg border border-destructive/40 bg-destructive/10 px-4 py-3 text-sm text-destructive"
+        >
+          {refunds.failed === 1
+            ? "1 refund for a full event failed. Refund it in Stripe."
+            : `${refunds.failed} refunds for a full event failed. Refund them in Stripe.`}
+        </div>
+      ) : null}
 
       <div className="grid gap-4 sm:grid-cols-3">
         <StatCard

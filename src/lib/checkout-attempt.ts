@@ -29,9 +29,36 @@ export function takeCheckoutAttempt(event: string): string | null {
   }
 }
 
+// Whether this tab saved an attempt for the Event, without consuming it.
+function hasCheckoutAttempt(event: string): boolean {
+  try {
+    const stored = tabStorage()?.getItem(storageKey(event)) ?? null;
+
+    return stored !== null && isCheckoutAttemptKey(stored);
+  } catch {
+    return false;
+  }
+}
+
+// The first peek after a page load is remembered per Event, so the form taking
+// the key does not make the page flip back to its full state on the next render.
+const savedAttempts = new Map<string, boolean>();
+
+export function hasSavedCheckoutAttempt(event: string): boolean {
+  const remembered = savedAttempts.get(event);
+
+  if (remembered !== undefined) return remembered;
+
+  const saved = hasCheckoutAttempt(event);
+  savedAttempts.set(event, saved);
+
+  return saved;
+}
+
 export function saveCheckoutAttempt(event: string, key: string): void {
   try {
     tabStorage()?.setItem(storageKey(event), key);
+    savedAttempts.set(event, true);
   } catch {
     // Storage full or blocked: the in-memory key still covers this page.
   }
@@ -43,6 +70,7 @@ export function saveCheckoutAttempt(event: string, key: string): void {
 export function clearCheckoutAttempt(event: string): void {
   try {
     tabStorage()?.removeItem(storageKey(event));
+    savedAttempts.set(event, false);
   } catch {
     // Nothing to clear.
   }

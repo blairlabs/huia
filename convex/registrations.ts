@@ -16,7 +16,7 @@ import { isAcceptingRegistrations } from "./lib/eventStatus";
 import { setTicketCheckedIn } from "./lib/checkIn";
 import { CAPPED_LIST_READ_LIMIT, toCappedList } from "./lib/cappedList";
 import { answerHasValue, isAnswerEmpty, isTextAnswer } from "./lib/participantAnswers";
-import { assertSeatsAvailable, spotsRemaining } from "./lib/capacity";
+import { assertSeatsAvailable, reclaimLapsedHolds, spotsRemaining } from "./lib/capacity";
 import {
   assertEmailAvailableForEvent,
   buildFieldValuesFromFields,
@@ -227,9 +227,14 @@ export const importBatch = mutation({
     const failed: { rowNumber: number; email: string; reason: string }[] = [];
     const fieldDeltas = new Map<Id<"participantFields">, number>();
     const successfulCandidates: { name: string; email: string; fieldValues: FieldValues }[] = [];
+
     // An import is a batch of Registrations like any other, so it stops at the
-    // Event's Capacity too. Rows past the free seats fail individually.
-    let seatsLeft = spotsRemaining(event) ?? Number.POSITIVE_INFINITY;
+    // Event's Capacity too. Rows past the free seats fail individually. Lapsed
+    // holds are reclaimed first, so a sweep backlog cannot turn a batch away
+    // from seats that are already free again.
+    const countedEvent = event.capacity > 0 ? await reclaimLapsedHolds(ctx, event._id) : event;
+
+    let seatsLeft = countedEvent ? (spotsRemaining(countedEvent) ?? Number.POSITIVE_INFINITY) : 0;
 
     for (const row of rows) {
       try {

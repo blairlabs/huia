@@ -120,6 +120,14 @@ function isPermanentStripeError(err: unknown): err is Stripe.errors.StripeInvali
   return err instanceof Stripe.errors.StripeInvalidRequestError;
 }
 
+// Stripe reports this when the PaymentIntent is already fully refunded (for
+// example a refund that landed but whose response was lost). That is success.
+function isAlreadyRefundedError(err: unknown): err is Stripe.errors.StripeInvalidRequestError {
+  return (
+    err instanceof Stripe.errors.StripeInvalidRequestError && err.code === "charge_already_refunded"
+  );
+}
+
 async function expireOpenSession(
   stripe: Stripe,
   stripeSessionId: string,
@@ -225,6 +233,10 @@ export const refundOverflowPayment = internalAction({
           args.checkoutId,
         );
 
+        await ctx.runMutation(internal.checkouts.markRefundFailed, {
+          checkoutId: args.checkoutId,
+        });
+
         return;
       }
 
@@ -237,8 +249,18 @@ export const refundOverflowPayment = internalAction({
 
       return;
     } catch (err) {
+      if (isAlreadyRefundedError(err)) {
+        await ctx.runMutation(internal.checkouts.markRefunded, { checkoutId: args.checkoutId });
+
+        return;
+      }
+
       if (isPermanentStripeError(err)) {
         console.error("Giving up refunding an overflow payment", args.checkoutId, err);
+
+        await ctx.runMutation(internal.checkouts.markRefundFailed, {
+          checkoutId: args.checkoutId,
+        });
 
         return;
       }
@@ -252,6 +274,10 @@ export const refundOverflowPayment = internalAction({
       console.error("Gave up refunding an overflow payment", args.checkoutId, {
         attempts: attempt + 1,
         failure,
+      });
+
+      await ctx.runMutation(internal.checkouts.markRefundFailed, {
+        checkoutId: args.checkoutId,
       });
 
       return;

@@ -10,7 +10,7 @@ import {
   reserveDiscountUse,
   resolveDiscount,
 } from "./discountCodes";
-import { CHECKOUT_ATTEMPTS_READ_LIMIT, MIN_CHARGE_CENTS } from "./lib/limits";
+import { CHECKOUT_ATTEMPTS_READ_LIMIT, LIST_LIMIT, MIN_CHARGE_CENTS } from "./lib/limits";
 import {
   assertSeatsAvailable,
   expirePendingCheckout,
@@ -19,7 +19,7 @@ import {
   releaseSeat,
   reserveSeats,
 } from "./lib/capacity";
-import { requirePublicEventBySlug } from "./lib/events";
+import { requireEventWithMembership, requirePublicEventBySlug } from "./lib/events";
 import { isAcceptingRegistrations } from "./lib/eventStatus";
 import { isCheckoutAttemptKey } from "./lib/checkoutAttempt";
 import {
@@ -605,6 +605,40 @@ export const markRefunded = internalMutation({
       refundedAt: Date.now(),
       updatedAt: Date.now(),
     });
+  },
+});
+
+// Records a refund that Stripe rejected, that has no PaymentIntent, or whose
+// retries are exhausted. The money can then only be moved by hand in Stripe, so
+// the dashboard surfaces the count to Admins.
+export const markRefundFailed = internalMutation({
+  args: { checkoutId: v.id("checkoutSessions") },
+  handler: async (ctx, { checkoutId }) => {
+    const checkout = await ctx.db.get("checkoutSessions", checkoutId);
+
+    if (!checkout || checkout.status !== "refunded") return;
+
+    await ctx.db.patch("checkoutSessions", checkoutId, {
+      refundFailedAt: Date.now(),
+      updatedAt: Date.now(),
+    });
+  },
+});
+
+/** Refunded checkouts whose refund to Stripe did not go through. */
+export const refundFailuresForEvent = query({
+  args: { eventId: v.id("events") },
+  handler: async (ctx, { eventId }) => {
+    await requireEventWithMembership(ctx, eventId);
+
+    const refunded = await ctx.db
+      .query("checkoutSessions")
+      .withIndex("by_event_and_status_and_expiry", (q) =>
+        q.eq("eventId", eventId).eq("status", "refunded"),
+      )
+      .take(LIST_LIMIT);
+
+    return { failed: refunded.filter((checkout) => checkout.refundFailedAt !== undefined).length };
   },
 });
 

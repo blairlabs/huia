@@ -171,25 +171,28 @@ export function AppAuthProvider({ children }: { children: ReactNode }) {
 }
 
 function useConvexAuthFromOidc() {
-  const auth = useAuth();
+  const { isLoading, isAuthenticated, getToken } = useAuth();
+  // Keep this callback stable across token refreshes. Convex re-authenticates,
+  // with a forced refresh, whenever it changes, so depending on the session
+  // would refresh in a loop.
   const fetchAccessToken = useCallback(
     async ({ forceRefreshToken }: { forceRefreshToken: boolean }) => {
       try {
-        return await auth.getToken(forceRefreshToken);
+        return await getToken(forceRefreshToken);
       } catch {
         return null;
       }
     },
-    [auth],
+    [getToken],
   );
 
   return useMemo(
     () => ({
-      isLoading: auth.isLoading,
-      isAuthenticated: auth.isAuthenticated,
+      isLoading,
+      isAuthenticated,
       fetchAccessToken,
     }),
-    [auth.isLoading, auth.isAuthenticated, fetchAccessToken],
+    [isLoading, isAuthenticated, fetchAccessToken],
   );
 }
 

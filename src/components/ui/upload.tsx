@@ -216,11 +216,13 @@ function PreviewCard({
       <div
         className={cn(
           "flex items-center justify-center bg-background",
-          large ? "aspect-[16/9]" : "aspect-square",
+          large ? "h-48 p-2" : "aspect-square",
         )}
       >
         {url ? (
-          <img src={url} alt={alt} className="size-full object-contain" />
+          // Never scale past natural size: icons and avatars are stored small and
+          // blur when stretched to fill the box.
+          <img src={url} alt={alt} className="max-h-full max-w-full object-contain" />
         ) : (
           <HugeiconsIcon
             icon={File01Icon}

@@ -40,22 +40,28 @@ export function UnitInput({
 
   function parseDraft(nextDraft: string): number | null {
     const parsed = Number(nextDraft.trim() || Number.NaN);
+
     if (!Number.isFinite(parsed)) return null;
+
     return Math.min(max, Math.max(min, parsed)) === parsed ? parsed : null;
   }
 
   function updateDraft(nextDraft: string) {
     setDraft(nextDraft);
     const parsed = parseDraft(nextDraft);
+
     if (parsed !== null) onChange(parsed);
   }
 
   function commitDraft(nextDraft: string) {
     const parsed = parseDraft(nextDraft);
+
     if (parsed === null) {
       setDraft(String(value));
+
       return;
     }
+
     onChange(parsed);
     setDraft(String(parsed));
   }

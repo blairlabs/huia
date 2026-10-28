@@ -19,6 +19,7 @@ export function ColumnVisibilityToggle<TData extends RowData>({
 }) {
   const toggleableColumns = table.getAllColumns().filter((col) => col.getCanHide());
   const hasToggleableColumns = toggleableColumns.length > 0;
+
   if (!hasToggleableColumns) return null;
 
   return (

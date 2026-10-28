@@ -20,6 +20,7 @@ export function roundedRectPath(
   }
 
   const c = r * 0.45;
+
   return [
     `M ${x + r} ${y}`,
     `L ${x + w - r} ${y}`,

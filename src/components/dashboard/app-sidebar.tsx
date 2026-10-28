@@ -10,6 +10,7 @@ import { UserButton } from "./user-button";
 export function AppSidebar() {
   const params = useRouteParams();
   const eventId = asOptionalId<"events">(params.event);
+
   const isSettingsPage = useRouterState({
     select: (state) => state.location.pathname.startsWith("/dashboard/settings"),
   });

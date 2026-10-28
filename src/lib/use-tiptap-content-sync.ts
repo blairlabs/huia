@@ -15,6 +15,7 @@ export function useTiptapContentSync(
     // Pushes an external value into the Tiptap editor, an imperative external system.
     // eslint-disable-next-line react-you-might-not-need-an-effect/no-event-handler
     if (!editor) return;
+
     if (JSON.stringify(editor.getJSON()) === JSON.stringify(value ?? "")) return;
     editor.commands.setContent(value ?? "", { emitUpdate });
   }, [editor, value, emitUpdate]);

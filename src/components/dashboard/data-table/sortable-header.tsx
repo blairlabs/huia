@@ -11,8 +11,10 @@ export function SortableHeader<TData extends RowData>({
   column: Column<DataTableFeatures, TData>;
 }) {
   const sorted = column.getIsSorted();
+
   const icon =
     sorted === "asc" ? ArrowUp01Icon : sorted === "desc" ? ArrowDown01Icon : SortingAZ02Icon;
+
   return (
     <button
       type="button"

@@ -26,13 +26,16 @@ function registerFontFamily(family: string, weights: BadgeFontSources) {
 export function registerBadgeFonts() {
   if (registered) return;
   registered = true;
+
   for (const font of BADGE_FONTS) {
     registerFontFamily(font.family, font.weights);
     registerFontFamily(badgeLatinExtendedFontFamily(font.family), font.latinExtendedWeights);
   }
+
   for (const font of BADGE_CJK_FONTS) {
     registerFontFamily(font.family, font.weights);
   }
+
   // Names should never be hyphen-broken across lines on a badge.
   Font.registerHyphenationCallback((word) => [word]);
 }

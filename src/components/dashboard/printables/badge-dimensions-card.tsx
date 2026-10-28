@@ -36,11 +36,13 @@ export function BadgeDimensionsCard({
   const { badge } = config;
   const isLandscape = badge.widthMm >= badge.heightMm;
   const maxWidth = maxBadgeWidthMm(config.paperSize, config.sheetOrientation, config.sheetMarginMm);
+
   const maxHeight = maxBadgeHeightMm(
     config.paperSize,
     config.sheetOrientation,
     config.sheetMarginMm,
   );
+
   const badgeCornerRadiusMax = maxBadgeCornerRadiusMm(badge.widthMm, badge.heightMm);
 
   return (

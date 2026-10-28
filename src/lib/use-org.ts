@@ -10,5 +10,6 @@ export function useOrg() {
   const role = useQuery(api.memberships.current);
   const isAdmin = role === "admin";
   const org = useQuery(api.organizations.get, isAdmin ? {} : "skip");
+
   return { org, role, isAdmin };
 }

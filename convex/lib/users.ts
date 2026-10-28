@@ -31,6 +31,7 @@ export async function applyIdentity(
     .query("users")
     .withIndex("by_subject", (q) => q.eq("subject", identity.subject))
     .unique();
+
   const name = nameFromIdentity(identity);
   const email = identity.email ?? existing?.email ?? "";
   const now = Date.now();
@@ -45,7 +46,9 @@ export async function applyIdentity(
       avatarCustomized: false,
       updatedAt: now,
     });
+
     await grantFirstAdmin(ctx, userId);
+
     return userId;
   }
 
@@ -58,6 +61,7 @@ export async function applyIdentity(
       ? existing.profilePictureUrl
       : (identity.pictureUrl ?? existing.profilePictureUrl),
   };
+
   // This runs on every authenticated client mount. Skip the write when nothing
   // changed so concurrent mounts (multiple tabs/refreshes) don't contend on the
   // same user document and trigger OCC retries.
@@ -65,9 +69,11 @@ export async function applyIdentity(
     existing.email === fields.email &&
     existing.name === fields.name &&
     existing.profilePictureUrl === fields.profilePictureUrl;
-  if (!unchanged) await ctx.db.patch(existing._id, { ...fields, updatedAt: now });
+
+  if (!unchanged) await ctx.db.patch("users", existing._id, { ...fields, updatedAt: now });
 
   await grantFirstAdmin(ctx, existing._id);
+
   return existing._id;
 }
 
@@ -83,7 +89,9 @@ const PLACEHOLDER_ORG_NAME = "Organisation";
  */
 async function ensureOrg(ctx: MutationCtx): Promise<Id<"organizations">> {
   const org = await getOrganization(ctx);
+
   if (org) return org._id;
+
   return await ctx.db.insert("organizations", {
     name: PLACEHOLDER_ORG_NAME,
     updatedAt: Date.now(),
@@ -102,8 +110,9 @@ async function grantFirstAdmin(ctx: MutationCtx, userId: Id<"users">): Promise<v
     .query("memberships")
     .withIndex("by_org_and_status", (q) => q.eq("orgId", orgId).eq("status", "active"))
     .first();
+
   if (activeAdmin) return;
 
-  await ctx.db.patch(orgId, { updatedAt: Date.now() });
+  await ctx.db.patch("organizations", orgId, { updatedAt: Date.now() });
   await upsertAdminMembership(ctx, orgId, userId);
 }

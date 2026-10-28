@@ -7,9 +7,13 @@ import {
 } from "@/convex/lib/badge_geometry";
 
 export type { PaperSize, SheetOrientation };
+
 export type BadgeLinePosition = "top" | "middle" | "bottom";
+
 export type BadgeLineFontWeight = 400 | 500 | 600 | 700;
+
 export type BadgeAccentColorSource = "organization" | "custom";
+
 export type BadgeHorizontalAlignment = "left" | "center" | "right";
 
 export function isBadgeLinePosition(value: string | null): value is BadgeLinePosition {
@@ -200,5 +204,6 @@ export function mmToPt(mm: number): number {
 
 export function clampLogoSizeMm(value: number, max: number): number {
   if (!Number.isFinite(value)) return LOGO_SIZE_MIN_MM;
+
   return Math.min(max, Math.max(LOGO_SIZE_MIN_MM, value));
 }

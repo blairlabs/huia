@@ -24,6 +24,7 @@ function seedCustomAccentOverride(
   orgAccentColor: string,
 ) {
   const override = config.accentColorOverride;
+
   if (override !== undefined && HEX_COLOR.test(override)) return;
 
   form.setFieldValue(
@@ -39,6 +40,7 @@ function setAccentColorSource(
   orgAccentColor: string,
 ) {
   form.setFieldValue("accentColorSource", source);
+
   if (source === "custom") seedCustomAccentOverride(config, form, orgAccentColor);
 }
 

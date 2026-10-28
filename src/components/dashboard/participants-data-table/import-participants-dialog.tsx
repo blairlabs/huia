@@ -43,34 +43,41 @@ function targetForField(field: ParticipantField) {
 function headerValue(row: string[], indexValue: string | undefined) {
   if (!indexValue) return "";
   const index = Number(indexValue);
+
   if (!Number.isInteger(index)) return "";
+
   return row[index] ?? "";
 }
 
 function checkboxValue(raw: string): AnswerValue {
   const value = raw.trim().toLowerCase();
+
   if (["1", "true", "yes", "y", "checked"].includes(value)) return true;
+
   if (["", "0", "false", "no", "n", "unchecked"].includes(value)) return false;
+
   return raw.trim();
 }
 
 function answerValue(field: ParticipantField, raw: string): AnswerValue {
   if (field.type === "checkbox") return checkboxValue(raw);
+
   return raw.trim();
 }
 
-function autoMappings(headers: string[], fields: ParticipantField[]): MappingState {
+function autoMappings(headers: string[], fields: ParticipantField[]) {
   const normalized = headers.map(normalizeCsvHeader);
 
   function findHeader(candidates: string[]) {
     const index = normalized.findIndex((header) => candidates.includes(header));
+
     return index === -1 ? "" : String(index);
   }
 
-  const mappings: MappingState = {
-    name: findHeader(["name", "fullname", "attendeename", "participantname"]),
-    email: findHeader(["email", "emailaddress", "attendeeemail", "participantemail"]),
-  };
+  const mappings: MappingState = {};
+
+  mappings.name = findHeader(["name", "fullname", "attendeename", "participantname"]);
+  mappings.email = findHeader(["email", "emailaddress", "attendeeemail", "participantemail"]);
 
   for (const field of fields) {
     mappings[targetForField(field)] = findHeader([
@@ -84,6 +91,7 @@ function autoMappings(headers: string[], fields: ParticipantField[]): MappingSta
 
 function mappingComplete(mappings: MappingState, fields: ParticipantField[]) {
   if (!mappings.name || !mappings.email) return false;
+
   return fields.every((field) => !field.required || Boolean(mappings[targetForField(field)]));
 }
 
@@ -91,9 +99,11 @@ function buildRows(csv: ParsedCsv, mappings: MappingState, fields: ParticipantFi
   return csv.rows.map((row, index) => {
     const answers = fields.reduce<Record<string, AnswerValue>>((acc, field) => {
       const mappedHeader = mappings[targetForField(field)];
+
       if (mappedHeader) {
         acc[field._id] = answerValue(field, headerValue(row, mappedHeader));
       }
+
       return acc;
     }, {});
 
@@ -125,6 +135,7 @@ export function ImportParticipantsDialog({
     () => fields.filter((field) => field.archivedAt === undefined),
     [fields],
   );
+
   const { open, csv, failedRows, progress, importing, handleFile, handleImport, handleOpenChange } =
     useCsvImport({
       parse: parseCsvFile,
@@ -139,6 +150,7 @@ export function ImportParticipantsDialog({
         setSendConfirmationEmails(false);
       },
     });
+
   const canImport = Boolean(csv && csv.rows.length > 0 && mappingComplete(mappings, activeFields));
 
   return (

@@ -29,14 +29,18 @@ function isUpcoming(event: OverviewEvent, now: number): boolean {
 
 function bucket(event: OverviewEvent, now: number): OverviewBucket | null {
   if (event.status === "draft") return "draft";
+
   if (isCurrent(event, now)) return "current";
+
   if (isUpcoming(event, now)) return "upcoming";
+
   return null;
 }
 
 function bySoonestStart(a: OverviewEvent, b: OverviewEvent): number {
   const aStart = a.startDate ?? Number.MAX_SAFE_INTEGER;
   const bStart = b.startDate ?? Number.MAX_SAFE_INTEGER;
+
   return aStart - bStart;
 }
 
@@ -56,6 +60,7 @@ export function selectOverviewWorkingSet(
 
   for (const event of events) {
     const kind = bucket(event, now);
+
     if (kind === "current") current.push(event);
     else if (kind === "upcoming") upcoming.push(event);
     else if (kind === "draft") drafts.push(event);

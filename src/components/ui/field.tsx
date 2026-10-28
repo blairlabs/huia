@@ -54,23 +54,25 @@ function FieldDescription({ className, ...props }: React.ComponentProps<"p">) {
   );
 }
 
+export type FieldErrorValue = string | { message: string };
+
 type FieldErrorProps = Omit<React.ComponentProps<"div">, "children"> & {
-  errors?: unknown[];
+  errors?: FieldErrorValue[];
 };
 
-function errorMessage(error: unknown): string | null {
-  if (typeof error === "string") return error;
-  if (error && typeof error === "object" && "message" in error) {
-    const message = (error as { message?: unknown }).message;
-    return typeof message === "string" ? message : null;
-  }
-  return null;
+function isTextError(value: FieldErrorValue): value is string {
+  return typeof value === "string";
+}
+
+function errorMessage(error: FieldErrorValue): string | null {
+  return isTextError(error) ? error : error.message || null;
 }
 
 function FieldError({ className, errors, ...props }: FieldErrorProps) {
   const messages = (errors ?? [])
     .map(errorMessage)
     .filter((message): message is string => !!message);
+
   if (messages.length === 0) return null;
 
   return (

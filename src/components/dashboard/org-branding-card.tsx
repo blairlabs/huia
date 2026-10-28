@@ -71,6 +71,7 @@ export function OrgBrandingCard({ org, isAdmin }: { org: Org; isAdmin: boolean }
       termsUrl: parsed.termsUrl || null,
       privacyUrl: parsed.privacyUrl || null,
     });
+
     return parsed;
   }
 

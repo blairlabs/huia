@@ -24,8 +24,12 @@ export function isReservedVariableKey(key: string): boolean {
 }
 
 export function formatAnswer(value: AnswerValue): string {
-  if (typeof value === "boolean") return value ? "Yes" : "No";
+  if (value === true) return "Yes";
+
+  if (value === false) return "No";
+
   if (value === null) return "";
+
   return value;
 }
 
@@ -34,15 +38,17 @@ export function formatAnswer(value: AnswerValue): string {
 export function buildVariableMap(
   registration: TemplateRegistration,
   fields: Pick<TemplateField, "_id" | "key">[],
-): Record<string, string> {
-  const vars: Record<string, string> = {
-    name: registration.attendeeName,
-    email: registration.attendeeEmail,
-  };
+) {
+  const vars: Record<string, string> = {};
+
+  vars.name = registration.attendeeName;
+  vars.email = registration.attendeeEmail;
+
   for (const field of fields) {
     if (isReservedVariableKey(field.key)) continue;
     vars[field.key] = formatAnswer(registration.fieldValues[field._id]?.value ?? null);
   }
+
   return vars;
 }
 
@@ -59,8 +65,8 @@ export function availableVariables(
   return [
     { key: "name", label: "Name" },
     { key: "email", label: "Email" },
-    ...fields
-      .filter((field) => !isReservedVariableKey(field.key))
-      .map((field) => ({ key: field.key, label: field.label })),
+    ...fields.flatMap((field) =>
+      isReservedVariableKey(field.key) ? [] : [{ key: field.key, label: field.label }],
+    ),
   ];
 }

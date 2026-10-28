@@ -31,15 +31,19 @@ type CsvData = {
 async function parseWaitlistCsv(file: File): Promise<CsvData> {
   const parsed = await parseCsvFile(file);
   const headers = parsed.headers.map(normalizeCsvHeader);
+
   const nameIndex = headers.findIndex((header) =>
     ["name", "fullname", "waitlistname"].includes(header),
   );
+
   const emailIndex = headers.findIndex((header) =>
     ["email", "emailaddress", "waitlistemail"].includes(header),
   );
+
   if (nameIndex === -1 || emailIndex === -1) {
     throw new Error("CSV must include Name and Email columns");
   }
+
   return {
     filename: parsed.filename,
     rows: parsed.rows
@@ -58,6 +62,7 @@ function describeImportedWaitlist(count: number) {
 
 export function ImportWaitlistDialog({ eventId }: { eventId: Id<"events"> }) {
   const importBatch = useMutation(api.waitlist.importBatch);
+
   const { open, csv, failedRows, progress, importing, handleFile, handleImport, handleOpenChange } =
     useCsvImport({
       parse: parseWaitlistCsv,

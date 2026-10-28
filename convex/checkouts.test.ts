@@ -21,8 +21,10 @@ afterEach(() => {
 
 async function preparePaidCheckout(email: string) {
   const t = convexTest(schema, modules);
+
   const event = await t.run(async (ctx) => {
     const organization = await insertOrganization(ctx);
+
     return await insertEvent(ctx, {
       orgId: organization._id,
       ticketPriceCents: 2_500,
@@ -36,6 +38,7 @@ async function preparePaidCheckout(email: string) {
     answers: {},
     submissionKey: nextSubmissionKey(),
   });
+
   if (prepared.kind !== "paid") throw new Error("Expected a paid checkout");
 
   return { t, event, prepared };
@@ -48,15 +51,17 @@ test("a paid checkout creates exactly one registration and one ticket", async ()
     checkoutId: prepared.checkoutId,
     stripeSessionId: "cs_test_paid",
   });
+
   const completed = await t.mutation(internal.checkouts.complete, {
     stripeSessionId: "cs_test_paid",
   });
+
   expect(completed?.accessToken).toBeTruthy();
 
   const state = await t.run(async (ctx) => ({
     registrations: await ctx.db.query("registrations").collect(),
     tickets: await ctx.db.query("tickets").collect(),
-    event: await ctx.db.get(event._id),
+    event: await ctx.db.get("events", event._id),
   }));
 
   expect(state.registrations).toHaveLength(1);
@@ -73,9 +78,11 @@ test("a replayed webhook returns the original ticket without registering twice",
     checkoutId: prepared.checkoutId,
     stripeSessionId: "cs_test_replayed",
   });
+
   const first = await t.mutation(internal.checkouts.complete, {
     stripeSessionId: "cs_test_replayed",
   });
+
   const replay = await t.mutation(internal.checkouts.complete, {
     stripeSessionId: "cs_test_replayed",
   });
@@ -85,7 +92,7 @@ test("a replayed webhook returns the original ticket without registering twice",
   const state = await t.run(async (ctx) => ({
     registrations: await ctx.db.query("registrations").collect(),
     tickets: await ctx.db.query("tickets").collect(),
-    event: await ctx.db.get(event._id),
+    event: await ctx.db.get("events", event._id),
   }));
 
   expect(state.registrations).toHaveLength(1);

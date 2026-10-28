@@ -52,9 +52,11 @@ export function AccentPreview({ accent }: { accent: string }) {
 
   const dark = deriveDarkAccent(accent);
   const warnings: string[] = [];
+
   if (contrastRatio(accent, LIGHT_BG) < MIN_UI_CONTRAST) {
     warnings.push("Light mode: this colour has low contrast against the white page.");
   }
+
   if (contrastRatio(dark, DARK_BG) < MIN_UI_CONTRAST) {
     warnings.push("Dark mode: this colour has low contrast against the dark page.");
   }

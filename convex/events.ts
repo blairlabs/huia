@@ -35,6 +35,7 @@ async function eventImagePreview(
   alt: string,
 ) {
   const image = await imageStoragePreview(ctx, storageId, alt, "Event image");
+
   return { imageUrl: image.url, imagePreview: image.preview };
 }
 
@@ -61,6 +62,7 @@ export const listForOrg = query({
   args: { orgId: v.id("organizations") },
   handler: async (ctx, { orgId }) => {
     await requireMembership(ctx, orgId);
+
     return toCappedList(
       await ctx.db
         .query("events")
@@ -76,6 +78,7 @@ export const workingSetForOrg = query({
   args: { orgId: v.id("organizations") },
   handler: async (ctx, { orgId }) => {
     await requireMembership(ctx, orgId);
+
     const [publicGroups, drafts] = await Promise.all([
       Promise.all(
         PUBLIC_EVENT_STATUSES.map((status) =>
@@ -92,6 +95,7 @@ export const workingSetForOrg = query({
         .order("desc")
         .take(LIST_LIMIT),
     ]);
+
     return selectOverviewWorkingSet([...publicGroups.flat(), ...drafts], Date.now()).map(
       (event) => ({
         _id: event._id,
@@ -108,6 +112,7 @@ export const getById = query({
   args: { eventId: v.id("events") },
   handler: async (ctx, { eventId }) => {
     const event = await getEventWithMembership(ctx, eventId);
+
     return event
       ? { ...event, ...(await eventImagePreview(ctx, event.bannerStorageId, event.name)) }
       : null;
@@ -120,11 +125,14 @@ export const getPublic = query({
   args: { eventSlug: v.string() },
   handler: async (ctx, { eventSlug }) => {
     const found = await getPublicEventBySlug(ctx, eventSlug);
+
     if (!found) return null;
     const { org, event } = found;
+
     const fields = (await listActiveParticipantFields(ctx, event._id)).toSorted(
       (a, b) => a.order - b.order,
     );
+
     return {
       event: {
         ...event,
@@ -163,6 +171,7 @@ export async function insertEvent(
   }: NewEventFields,
 ): Promise<Id<"events">> {
   const isPublic = isPublicEventStatus(status);
+
   const eventId = await ctx.db.insert("events", {
     ...fields,
     slug: await uniqueEventSlug(ctx, fields.name),
@@ -176,6 +185,7 @@ export async function insertEvent(
     lastDaySort: lastDaySort(fields.startDate, fields.endDate),
     updatedAt: Date.now(),
   });
+
   return eventId;
 }
 
@@ -184,6 +194,7 @@ export const create = mutation({
   handler: async (ctx, { name }) => {
     const org = await requireOrganization(ctx);
     await requireAdmin(ctx, org._id);
+
     return await insertEvent(ctx, { orgId: org._id, name });
   },
 });
@@ -207,15 +218,18 @@ export const update = mutation({
     const event = await requireEventEditable(ctx, eventId);
 
     const patch: Partial<Doc<"events">> = { updatedAt: Date.now(), ...rest };
+
     if (rest.startDate !== undefined || rest.endDate !== undefined) {
       patch.lastDaySort = lastDaySort(
         rest.startDate ?? event.startDate,
         rest.endDate ?? event.endDate,
       );
     }
+
     if (slug !== undefined) {
       patch.slug = await uniqueEventSlug(ctx, slug, eventId);
     }
+
     if (waitlistConfirmationText !== undefined) {
       if (
         waitlistConfirmationText !== null &&
@@ -225,18 +239,23 @@ export const update = mutation({
           `Confirmation text must be ${WAITLIST_CONFIRMATION_TEXT_MAX_CHARS} characters or fewer`,
         );
       }
+
       patch.waitlistConfirmationText = waitlistConfirmationText ?? undefined;
     }
+
     if (ticketPriceCents !== undefined) {
       if (ticketPriceCents < 0) throw new ConvexError("Ticket price cannot be negative");
+
       // Validate the raw value before rounding: a positive sub-cent price would
       // otherwise round down to 0 and silently become a free ticket.
       if (ticketPriceCents > 0 && ticketPriceCents < MIN_CHARGE_CENTS) {
         throw new ConvexError("Ticket price must be at least $0.50 or free");
       }
+
       patch.ticketPriceCents = Math.round(ticketPriceCents);
     }
-    await ctx.db.patch(eventId, patch);
+
+    await ctx.db.patch("events", eventId, patch);
   },
 });
 
@@ -245,13 +264,15 @@ export const generateImageUploadUrl = mutation({
   handler: async (ctx, { eventId }) => {
     const event = await requireEventEditable(ctx, eventId);
     let uploadId = event.imageUploadId;
-    let existing = uploadId ? await ctx.db.get(uploadId) : null;
+    let existing = uploadId ? await ctx.db.get("eventImageUploads", uploadId) : null;
     const validExisting = existing?.eventId === eventId && existing.orgId === event.orgId;
+
     if (!validExisting) {
       const uploads = await ctx.db
         .query("eventImageUploads")
         .withIndex("by_event", (q) => q.eq("eventId", eventId))
         .take(LIST_LIMIT);
+
       existing = uploads.find((upload) => upload.orgId === event.orgId) ?? null;
       await Promise.all(
         uploads
@@ -260,22 +281,26 @@ export const generateImageUploadUrl = mutation({
             if (upload.pendingStorageId) {
               await ctx.storage.delete(upload.pendingStorageId);
             }
-            await ctx.db.delete(upload._id);
+
+            await ctx.db.delete("eventImageUploads", upload._id);
           }),
       );
     }
+
     if (existing?.pendingStorageId) {
       await ctx.storage.delete(existing.pendingStorageId);
     }
+
     const now = Date.now();
+
     if (existing) {
-      await ctx.db.patch(existing._id, {
+      await ctx.db.patch("eventImageUploads", existing._id, {
         pendingStorageId: undefined,
         pendingExpiresAt: pendingUploadExpiresAt(now),
         updatedAt: now,
       });
       uploadId = existing._id;
-      await ctx.db.patch(eventId, { imageUploadId: uploadId, updatedAt: now });
+      await ctx.db.patch("events", eventId, { imageUploadId: uploadId, updatedAt: now });
     } else {
       uploadId = await ctx.db.insert("eventImageUploads", {
         orgId: event.orgId,
@@ -283,8 +308,9 @@ export const generateImageUploadUrl = mutation({
         pendingExpiresAt: pendingUploadExpiresAt(now),
         updatedAt: now,
       });
-      await ctx.db.patch(eventId, { imageUploadId: uploadId, updatedAt: now });
+      await ctx.db.patch("events", eventId, { imageUploadId: uploadId, updatedAt: now });
     }
+
     return { uploadUrl: await ctx.storage.generateUploadUrl(), uploadId };
   },
 });
@@ -297,7 +323,8 @@ export const registerImageStorage = mutation({
   },
   handler: async (ctx, { eventId, uploadId, storageId }) => {
     const event = await requireEventEditable(ctx, eventId);
-    const upload = await ctx.db.get(uploadId);
+    const upload = await ctx.db.get("eventImageUploads", uploadId);
+
     if (
       !upload ||
       upload.eventId !== eventId ||
@@ -306,6 +333,7 @@ export const registerImageStorage = mutation({
     ) {
       throw new ConvexError("Event image upload is not valid for this event");
     }
+
     // A freshly uploaded blob is never yet referenced as a banner. Rejecting a
     // storageId that is already some event's live banner stops a member (who can
     // edit any draft) from claiming another event's banner blob and then having
@@ -313,11 +341,13 @@ export const registerImageStorage = mutation({
     if (await isReferencedBanner(ctx, storageId)) {
       throw new ConvexError("Event image upload is not valid for this event");
     }
+
     if (upload.pendingStorageId && upload.pendingStorageId !== storageId) {
       await ctx.storage.delete(upload.pendingStorageId);
     }
+
     const now = Date.now();
-    await ctx.db.patch(uploadId, {
+    await ctx.db.patch("eventImageUploads", uploadId, {
       pendingStorageId: storageId,
       pendingExpiresAt: pendingUploadExpiresAt(now),
       updatedAt: now,
@@ -330,6 +360,7 @@ async function isReferencedBanner(ctx: MutationCtx, storageId: Id<"_storage">): 
     .query("events")
     .withIndex("by_banner_storage", (q) => q.eq("bannerStorageId", storageId))
     .first();
+
   return referencing !== null;
 }
 
@@ -341,7 +372,8 @@ export const setImage = mutation({
   },
   handler: async (ctx, { eventId, uploadId, storageId }) => {
     const event = await requireEventEditable(ctx, eventId);
-    const upload = await ctx.db.get(uploadId);
+    const upload = await ctx.db.get("eventImageUploads", uploadId);
+
     if (
       !upload ||
       upload.eventId !== eventId ||
@@ -350,13 +382,15 @@ export const setImage = mutation({
     ) {
       throw new ConvexError("Event image upload is not valid for this event");
     }
+
     await validateImageStorage(ctx, storageId, EVENT_IMAGE_MAX_BYTES);
-    await ctx.db.patch(eventId, {
+    await ctx.db.patch("events", eventId, {
       bannerStorageId: storageId,
       imageUploadId: undefined,
       updatedAt: Date.now(),
     });
-    await ctx.db.delete(uploadId);
+    await ctx.db.delete("eventImageUploads", uploadId);
+
     if (event.bannerStorageId && event.bannerStorageId !== storageId) {
       await ctx.storage.delete(event.bannerStorageId);
     }
@@ -370,10 +404,13 @@ export const cleanupImageUpload = mutation({
     storageId: v.id("_storage"),
   },
   handler: async (ctx, { eventId, uploadId, storageId }) => {
-    const event = await ctx.db.get(eventId);
+    const event = await ctx.db.get("events", eventId);
+
     if (!event) throw new ConvexError("Event not found");
+
     if (event.bannerStorageId === storageId) return;
-    const upload = await ctx.db.get(uploadId);
+    const upload = await ctx.db.get("eventImageUploads", uploadId);
+
     if (
       !upload ||
       upload.eventId !== eventId ||
@@ -382,9 +419,10 @@ export const cleanupImageUpload = mutation({
     ) {
       return;
     }
+
     await requireMembership(ctx, event.orgId);
     await ctx.storage.delete(storageId);
-    await ctx.db.patch(uploadId, {
+    await ctx.db.patch("eventImageUploads", uploadId, {
       pendingStorageId: undefined,
       pendingExpiresAt: undefined,
       updatedAt: Date.now(),
@@ -396,19 +434,24 @@ export const removeImage = mutation({
   args: { eventId: v.id("events") },
   handler: async (ctx, { eventId }) => {
     const event = await requireEventEditable(ctx, eventId);
+
     if (event.bannerStorageId) {
       await ctx.storage.delete(event.bannerStorageId);
     }
+
     if (event.imageUploadId) {
-      const upload = await ctx.db.get(event.imageUploadId);
+      const upload = await ctx.db.get("eventImageUploads", event.imageUploadId);
+
       if (upload?.eventId === eventId && upload.pendingStorageId) {
         await ctx.storage.delete(upload.pendingStorageId);
       }
+
       if (upload?.eventId === eventId) {
-        await ctx.db.delete(upload._id);
+        await ctx.db.delete("eventImageUploads", upload._id);
       }
     }
-    await ctx.db.patch(eventId, {
+
+    await ctx.db.patch("events", eventId, {
       bannerStorageId: undefined,
       imageUploadId: undefined,
       updatedAt: Date.now(),
@@ -419,16 +462,18 @@ export const removeImage = mutation({
 export const setStatus = mutation({
   args: { eventId: v.id("events"), status: eventStatus },
   handler: async (ctx, { eventId, status }) => {
-    const event = await ctx.db.get(eventId);
+    const event = await ctx.db.get("events", eventId);
+
     if (!event) throw new ConvexError("Event not found");
     await requireAdmin(ctx, event.orgId);
     assertValidStatusTransition(event.status, status);
     const isPublic = isPublicEventStatus(status);
-    await ctx.db.patch(eventId, {
+    await ctx.db.patch("events", eventId, {
       status,
       isPublic,
       updatedAt: Date.now(),
     });
+
     if (event.status !== "accepting" && status === "accepting") {
       await ctx.scheduler.runAfter(0, internal.waitlist.queueNotificationBatch, { eventId });
     }
@@ -438,7 +483,8 @@ export const setStatus = mutation({
 export const remove = mutation({
   args: { eventId: v.id("events") },
   handler: async (ctx, { eventId }) => {
-    const event = await ctx.db.get(eventId);
+    const event = await ctx.db.get("events", eventId);
+
     if (!event) throw new ConvexError("Event not found");
     await requireAdmin(ctx, event.orgId);
     await ctx.scheduler.runAfter(0, internal.events.cascadeDelete, { eventId });
@@ -449,6 +495,7 @@ export const remove = mutation({
 // yet. The component throws once the email has gone to Resend; that is fine.
 async function cancelQueuedDelivery(ctx: MutationCtx, delivery: Doc<"emailDeliveries">) {
   if (delivery.status !== "queued" || !delivery.resendEmailId) return;
+
   try {
     await cancelEmail(ctx, delivery.resendEmailId);
   } catch {
@@ -468,48 +515,58 @@ export const cascadeDelete = internalMutation({
       .query("registrations")
       .withIndex("by_event", (q) => q.eq("eventId", eventId))
       .take(DELETE_BATCH);
-    await Promise.all(regs.map((reg) => ctx.db.delete(reg._id)));
+
+    await Promise.all(regs.map((reg) => ctx.db.delete("registrations", reg._id)));
 
     const tickets = await ctx.db
       .query("tickets")
       .withIndex("by_event", (q) => q.eq("eventId", eventId))
       .take(DELETE_BATCH);
-    await Promise.all(tickets.map((ticket) => ctx.db.delete(ticket._id)));
+
+    await Promise.all(tickets.map((ticket) => ctx.db.delete("tickets", ticket._id)));
 
     const fields = await ctx.db
       .query("participantFields")
       .withIndex("by_event", (q) => q.eq("eventId", eventId))
       .take(DELETE_BATCH);
-    await Promise.all(fields.map((field) => ctx.db.delete(field._id)));
+
+    await Promise.all(fields.map((field) => ctx.db.delete("participantFields", field._id)));
 
     const discountCodes = await ctx.db
       .query("discountCodes")
       .withIndex("by_event", (q) => q.eq("eventId", eventId))
       .take(DELETE_BATCH);
-    await Promise.all(discountCodes.map((code) => ctx.db.delete(code._id)));
+
+    await Promise.all(discountCodes.map((code) => ctx.db.delete("discountCodes", code._id)));
 
     const waitlistEntries = await ctx.db
       .query("waitlistEntries")
       .withIndex("by_event", (q) => q.eq("eventId", eventId))
       .take(DELETE_BATCH);
-    await Promise.all(waitlistEntries.map((entry) => ctx.db.delete(entry._id)));
+
+    await Promise.all(waitlistEntries.map((entry) => ctx.db.delete("waitlistEntries", entry._id)));
 
     const checkoutSessions = await ctx.db
       .query("checkoutSessions")
       .withIndex("by_event_and_email", (q) => q.eq("eventId", eventId))
       .take(DELETE_BATCH);
-    await Promise.all(checkoutSessions.map((checkout) => ctx.db.delete(checkout._id)));
+
+    await Promise.all(
+      checkoutSessions.map((checkout) => ctx.db.delete("checkoutSessions", checkout._id)),
+    );
 
     const sponsorUploads = await ctx.db
       .query("printableSponsorLogoUploads")
       .withIndex("by_event", (q) => q.eq("eventId", eventId))
       .take(DELETE_BATCH);
+
     await Promise.all(
       sponsorUploads.map(async (upload) => {
         if (upload.pendingStorageId) {
           await ctx.storage.delete(upload.pendingStorageId);
         }
-        await ctx.db.delete(upload._id);
+
+        await ctx.db.delete("printableSponsorLogoUploads", upload._id);
       }),
     );
 
@@ -517,12 +574,14 @@ export const cascadeDelete = internalMutation({
       .query("eventImageUploads")
       .withIndex("by_event", (q) => q.eq("eventId", eventId))
       .take(DELETE_BATCH);
+
     await Promise.all(
       imageUploads.map(async (upload) => {
         if (upload.pendingStorageId) {
           await ctx.storage.delete(upload.pendingStorageId);
         }
-        await ctx.db.delete(upload._id);
+
+        await ctx.db.delete("eventImageUploads", upload._id);
       }),
     );
 
@@ -532,10 +591,11 @@ export const cascadeDelete = internalMutation({
       .query("printableTemplates")
       .withIndex("by_event", (q) => q.eq("eventId", eventId))
       .take(DELETE_BATCH);
+
     await Promise.all(
       templates.map(async (template) => {
         await Promise.all(template.sponsorLogos.map((logo) => ctx.storage.delete(logo.storageId)));
-        await ctx.db.delete(template._id);
+        await ctx.db.delete("printableTemplates", template._id);
       }),
     );
 
@@ -545,12 +605,14 @@ export const cascadeDelete = internalMutation({
       .query("emailCampaigns")
       .withIndex("by_event", (q) => q.eq("eventId", eventId))
       .take(DELETE_BATCH);
+
     await Promise.all(
       campaigns.map(async (campaign) => {
         if (campaign.status === "scheduled" && campaign.dispatchFunctionId) {
           await ctx.scheduler.cancel(campaign.dispatchFunctionId);
         }
-        await ctx.db.delete(campaign._id);
+
+        await ctx.db.delete("emailCampaigns", campaign._id);
       }),
     );
 
@@ -558,8 +620,9 @@ export const cascadeDelete = internalMutation({
       .query("emailDeliveries")
       .withIndex("by_event", (q) => q.eq("eventId", eventId))
       .take(DELETE_BATCH);
+
     await Promise.all(deliveries.map((delivery) => cancelQueuedDelivery(ctx, delivery)));
-    await Promise.all(deliveries.map((delivery) => ctx.db.delete(delivery._id)));
+    await Promise.all(deliveries.map((delivery) => ctx.db.delete("emailDeliveries", delivery._id)));
 
     if (
       regs.length === DELETE_BATCH ||
@@ -575,12 +638,16 @@ export const cascadeDelete = internalMutation({
       templates.length === DELETE_BATCH
     ) {
       await ctx.scheduler.runAfter(0, internal.events.cascadeDelete, { eventId });
+
       return;
     }
-    const event = await ctx.db.get(eventId);
+
+    const event = await ctx.db.get("events", eventId);
+
     if (event?.bannerStorageId) {
       await ctx.storage.delete(event.bannerStorageId);
     }
-    await ctx.db.delete(eventId);
+
+    await ctx.db.delete("events", eventId);
   },
 });

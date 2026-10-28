@@ -21,6 +21,7 @@ export function richTextToPlainText(content: RichTextPlainTextNode | undefined):
   // only inserted at container/block boundaries so words stay intact.
   function visit(node: RichTextPlainTextNode) {
     if (node.text !== undefined) parts.push(node.text);
+
     if (node.content) {
       node.content.forEach(visit);
       parts.push(" ");
@@ -28,6 +29,7 @@ export function richTextToPlainText(content: RichTextPlainTextNode | undefined):
   }
 
   visit(content);
+
   return parts.join("").replaceAll(/\s+/g, " ").trim();
 }
 
@@ -42,6 +44,8 @@ export function richTextExcerpt(
   maxChars: number,
 ): string {
   const plainText = richTextToPlainText(content);
+
   if (plainText.length <= maxChars) return plainText;
+
   return `${plainText.slice(0, maxChars).trimEnd()}…`;
 }

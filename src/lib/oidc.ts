@@ -11,8 +11,11 @@ export type AuthConfig = { issuer: string; clientId: string };
  */
 export function findAuthConfig(): AuthConfig | null {
   const localIssuer = import.meta.env.DEV ? env.VITE_LOCAL_AUTH_ISSUER : undefined;
+
   if (localIssuer) return { issuer: localIssuer, clientId: LOCAL_AUTH_CLIENT_ID };
+
   if (!env.VITE_AUTHENTIK_ISSUER || !env.VITE_AUTHENTIK_CLIENT_ID) return null;
+
   return { issuer: env.VITE_AUTHENTIK_ISSUER, clientId: env.VITE_AUTHENTIK_CLIENT_ID };
 }
 
@@ -71,8 +74,10 @@ const PKCE_KEY = "lectern.pkce";
 function readJson<T>(storage: Storage, key: string, schema: z.ZodType<T>): T | null {
   try {
     const raw = storage.getItem(key);
+
     if (!raw) return null;
     const parsed = schema.safeParse(JSON.parse(raw));
+
     return parsed.success ? parsed.data : null;
   } catch {
     return null;
@@ -90,7 +95,9 @@ export function writeSession(session: Session | null): void {
 
 function base64url(bytes: Uint8Array): string {
   let binary = "";
+
   for (const byte of bytes) binary += String.fromCharCode(byte);
+
   return btoa(binary).replaceAll("+", "-").replaceAll("/", "_").replace(/=+$/, "");
 }
 
@@ -100,6 +107,7 @@ function randomToken(bytes: number): string {
 
 async function pkceChallenge(verifier: string): Promise<string> {
   const digest = await crypto.subtle.digest("SHA-256", new TextEncoder().encode(verifier));
+
   return base64url(new Uint8Array(digest));
 }
 
@@ -112,19 +120,24 @@ let discovery: Promise<OidcEndpoints> | null = null;
 
 function discoverEndpoints(config: AuthConfig): Promise<OidcEndpoints> {
   if (discovery) return discovery;
+
   const promise = fetch(`${config.issuer}.well-known/openid-configuration`).then(async (res) => {
     if (!res.ok) throw new Error(`Could not load the sign-in configuration (${res.status})`);
     const parsed = discoverySchema.safeParse(await res.json());
+
     if (!parsed.success) throw new Error("The sign-in configuration is missing its endpoints");
+
     return {
       authorizationEndpoint: parsed.data.authorization_endpoint,
       tokenEndpoint: parsed.data.token_endpoint,
     };
   });
+
   discovery = promise;
   promise.catch(() => {
     if (discovery === promise) discovery = null;
   });
+
   return promise;
 }
 
@@ -153,24 +166,30 @@ async function requestToken(
   body: Record<string, string>,
 ): Promise<TokenResponse> {
   const { tokenEndpoint } = await discoverEndpoints(config);
+
   const response = await fetch(tokenEndpoint, {
     method: "POST",
     headers: { "Content-Type": "application/x-www-form-urlencoded" },
     body: new URLSearchParams({ ...body, client_id: config.clientId }),
   });
+
   const parsed = tokenResponseSchema.safeParse(await response.json());
+
   if (!parsed.success) throw new Error("The sign-in response was not understood");
+
   if (!response.ok) {
     throw new TokenError(
       parsed.data.error_description ?? parsed.data.error ?? "Sign-in failed",
       parsed.data.error,
     );
   }
+
   return parsed.data;
 }
 
 function sessionFromToken(token: TokenResponse): Session {
   if (!token.id_token) throw new Error("The issuer did not return an ID token");
+
   return {
     idToken: token.id_token,
     refreshToken: token.refresh_token,
@@ -186,6 +205,7 @@ export async function completeSignIn(
 ): Promise<Session> {
   const pending = readJson(window.sessionStorage, PKCE_KEY, pkceSchema);
   window.sessionStorage.removeItem(PKCE_KEY);
+
   if (!pending || pending.state !== state) {
     throw new Error("Sign-in state did not match. Try again.");
   }
@@ -196,6 +216,7 @@ export async function completeSignIn(
     redirect_uri: pending.redirectUri,
     code_verifier: pending.verifier,
   });
+
   return sessionFromToken(token);
 }
 
@@ -212,12 +233,15 @@ export type RefreshResult =
  */
 export async function refreshSession(config: AuthConfig, session: Session): Promise<RefreshResult> {
   if (!session.refreshToken) return { status: "unavailable", reason: "no_refresh_token" };
+
   try {
     const token = await requestToken(config, {
       grant_type: "refresh_token",
       refresh_token: session.refreshToken,
     });
+
     const next = sessionFromToken(token);
+
     // Some issuers omit a new refresh token on refresh; keep the old one.
     return {
       status: "refreshed",
@@ -227,6 +251,7 @@ export async function refreshSession(config: AuthConfig, session: Session): Prom
     if (err instanceof TokenError && err.code && PERMANENT_OAUTH_ERRORS.has(err.code)) {
       return { status: "rejected" };
     }
+
     return { status: "unavailable", reason: "transient" };
   }
 }

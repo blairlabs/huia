@@ -2,7 +2,7 @@
 import { existsSync, readFileSync, writeFileSync } from "node:fs";
 import path from "node:path";
 import { parseEnv } from "node:util";
-import { isRecord, parseJson } from "./json.ts";
+import { isNumber, isRecord, isString, parseJson } from "./json.ts";
 import { isPortFree } from "./ports.ts";
 import { runCommand } from "./runCommand.ts";
 import { loopbackUrl } from "./urls.ts";
@@ -30,6 +30,7 @@ function configuredDeployment(): string | undefined {
 /** The target a CONVEX_DEPLOYMENT value selects. */
 export function convexTargetFor(deployment: string | undefined): ConvexTarget {
   if (!deployment || /^(?:anonymous|local):/.test(deployment)) return { kind: "local" };
+
   return { kind: "cloud", deployment };
 }
 
@@ -65,10 +66,13 @@ export async function runConvex(
     input,
     onStderr: quiet ? undefined : (chunk) => process.stderr.write(chunk),
   });
+
   if (result.missing) throw new Error(`Convex CLI not found at ${CONVEX_BIN}`);
+
   if (result.code !== 0) {
     throw new Error(`convex ${args.join(" ")} exited with ${result.code}\n${result.stderr}`.trim());
   }
+
   return result.stdout;
 }
 
@@ -77,10 +81,14 @@ type LocalBackendConfig = { ports: { cloud: number; site: number }; adminKey: st
 function readLocalBackendConfig(): LocalBackendConfig | undefined {
   if (!existsSync(LOCAL_BACKEND_CONFIG)) return undefined;
   const parsed = parseJson(readFileSync(LOCAL_BACKEND_CONFIG, "utf8"));
+
   if (!isRecord(parsed) || !isRecord(parsed.ports)) return undefined;
   const { cloud, site } = parsed.ports;
-  if (typeof cloud !== "number" || typeof site !== "number") return undefined;
-  if (typeof parsed.adminKey !== "string") return undefined;
+
+  if (!isNumber(cloud) || !isNumber(site)) return undefined;
+
+  if (!isString(parsed.adminKey)) return undefined;
+
   return { ports: { cloud, site }, adminKey: parsed.adminKey };
 }
 
@@ -90,6 +98,7 @@ function readLocalBackendConfig(): LocalBackendConfig | undefined {
  */
 export function readLocalConvexSiteUrl(): string | undefined {
   const config = readLocalBackendConfig();
+
   return config && loopbackUrl(config.ports.site);
 }
 
@@ -99,6 +108,7 @@ async function isOwnBackend(config: LocalBackendConfig): Promise<boolean> {
       `${loopbackUrl(config.ports.cloud)}/api/v1/list_environment_variables`,
       { headers: { Authorization: `Convex ${config.adminKey}` } },
     );
+
     return response.ok;
   } catch {
     return false;
@@ -113,12 +123,16 @@ async function isOwnBackend(config: LocalBackendConfig): Promise<boolean> {
  */
 async function moveLocalBackendOffTakenPorts(): Promise<void> {
   const config = readLocalBackendConfig();
+
   if (!config) return;
   const { cloud, site } = config.ports;
+
   if ((await isPortFree(cloud)) && (await isPortFree(site))) return;
+
   if (await isOwnBackend(config)) return;
 
   let port = cloud + 2;
+
   while (!((await isPortFree(port)) && (await isPortFree(port + 1)))) port += 2;
   config.ports = { cloud: port, site: port + 1 };
   writeFileSync(LOCAL_BACKEND_CONFIG, JSON.stringify(config));
@@ -138,12 +152,16 @@ async function moveLocalBackendOffTakenPorts(): Promise<void> {
  */
 export async function ensureLocalDeployment(target: ConvexTarget): Promise<boolean> {
   if (target.kind !== "local") return false;
+
   if (configuredDeployment()) {
     await moveLocalBackendOffTakenPorts();
+
     return false;
   }
+
   console.log("Creating a local Convex backend for this checkout…");
   await runConvex(target, ["dev", "--once", "--typecheck", "disable"]);
+
   return true;
 }
 
@@ -166,21 +184,28 @@ function changedEnvNames(
  */
 function formatDotenvValue(value: string): string | null {
   if (value === "") return '""';
+
   if (value.includes("\n") || value.includes("\r")) return null;
+
   if (isDotenvUnquoted(value)) return value;
+
   // Single quotes are literal, including backslashes and `#`.
   if (!value.includes("'")) return `'${value}'`;
+
   // Double quotes decode `\n` and `\r`. A value that already contains those
   // two-character sequences, or a `"`, cannot round-trip this way.
   if (!value.includes('"') && !value.includes("\\n") && !value.includes("\\r")) {
     return `"${value}"`;
   }
+
   return null;
 }
 
 function isDotenvUnquoted(value: string): boolean {
   if (value.length === 0 || value !== value.trim()) return false;
+
   if (/[\r\n#]/.test(value)) return false;
+
   // dotenv unwraps a value that is itself wrapped in matching quotes.
   return !/^(['"`])[\s\S]*\1$/.test(value);
 }
@@ -198,25 +223,32 @@ export async function syncConvexEnv(
   const current = parseEnv(
     await runConvex(target, ["env", "list", "--include-values"], { quiet: true }),
   );
+
   const changed = changedEnvNames(current, values);
+
   if (changed.length === 0) return [];
 
   const lines: string[] = [];
   const raw: string[] = [];
+
   for (const name of changed) {
     const formatted = formatDotenvValue(values[name]);
+
     if (formatted === null) raw.push(name);
     else lines.push(`${name}=${formatted}`);
   }
+
   if (lines.length > 0) {
     await runConvex(target, ["env", "set", "--force"], {
       input: `${lines.join("\n")}\n`,
       quiet: true,
     });
   }
+
   // `env set NAME` takes stdin as the value and strips one trailing newline.
   for (const name of raw) {
     await runConvex(target, ["env", "set", name], { input: `${values[name]}\n`, quiet: true });
   }
+
   return changed;
 }

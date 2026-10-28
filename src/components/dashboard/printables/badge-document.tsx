@@ -21,6 +21,7 @@ function computeLayout(config: BadgeConfig) {
           heightPt: PAPER_SIZES[config.paperSize].widthPt,
         }
       : PAPER_SIZES[config.paperSize];
+
   const badgeWidthPt = mmToPt(config.badge.widthMm);
   const badgeHeightPt = mmToPt(config.badge.heightMm);
   const { cellWidthPt, cellHeightPt } = computeBadgeFramePt(config, badgeWidthPt, badgeHeightPt);
@@ -31,8 +32,9 @@ function computeLayout(config: BadgeConfig) {
   const contentHeight = paper.heightPt - sheetMarginPt * 2;
   const cols = Math.max(1, Math.floor((contentWidth + gapXPt) / (cellWidthPt + gapXPt)));
   const rows = Math.max(1, Math.floor((contentHeight + gapYPt) / (cellHeightPt + gapYPt)));
+
   return {
-    pageSize: [paper.widthPt, paper.heightPt] as [number, number],
+    pageSize: [paper.widthPt, paper.heightPt] satisfies [number, number],
     badgeWidthPt,
     badgeHeightPt,
     sheetMarginPt,

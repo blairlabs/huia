@@ -2,7 +2,7 @@
 import { existsSync, readFileSync, writeFileSync } from "node:fs";
 import { createServer } from "node:net";
 import path from "node:path";
-import { isRecord, parseJson } from "./json.ts";
+import { isNumber, isRecord, parseJson } from "./json.ts";
 
 // Ports chosen for this checkout, reused on the next run while still free so
 // URLs stay stable. Gitignored; deleting it just re-picks from the defaults.
@@ -10,6 +10,7 @@ const STATE_FILE = path.resolve(import.meta.dirname, "../../.dev-ports.json");
 const MAX_SCAN = 100;
 
 export type PortRequest = { name: string; preferredPort: number };
+
 export type Ports = Readonly<Record<string, number>>;
 
 function listens(port: number, host: string): Promise<boolean> {
@@ -31,14 +32,14 @@ export async function isPortFree(port: number): Promise<boolean> {
 /** Ports saved for this checkout by the last `pnpm dev`, by service name. */
 export function readSavedPorts(): Record<string, number> {
   if (!existsSync(STATE_FILE)) return {};
+
   try {
     const parsed = parseJson(readFileSync(STATE_FILE, "utf8"));
+
     if (!isRecord(parsed)) return {};
+
     return Object.fromEntries(
-      Object.entries(parsed).filter((entry): entry is [string, number] => {
-        const [, port] = entry;
-        return typeof port === "number";
-      }),
+      Object.entries(parsed).filter((entry): entry is [string, number] => isNumber(entry[1])),
     );
   } catch {
     return {};
@@ -57,25 +58,32 @@ export async function allocatePorts(requests: readonly PortRequest[]): Promise<P
   const claim = async (port: number) => {
     if (taken.has(port) || !(await isPortFree(port))) return false;
     taken.add(port);
+
     return true;
   };
 
   for (const { name, preferredPort } of requests) {
     const savedPort = saved[name];
+
     if (savedPort !== undefined && (await claim(savedPort))) {
       ports[name] = savedPort;
       continue;
     }
+
     let port = preferredPort;
+
     while (!(await claim(port))) {
       port += 1;
+
       if (port > preferredPort + MAX_SCAN) {
         throw new Error(`No free port for ${name} in ${preferredPort}-${port}`);
       }
     }
+
     ports[name] = port;
   }
 
   writeFileSync(STATE_FILE, `${JSON.stringify({ ...saved, ...ports }, null, 2)}\n`);
+
   return ports;
 }

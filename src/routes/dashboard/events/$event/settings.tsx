@@ -18,6 +18,7 @@ import { useEvent } from "@/lib/use-event";
 import { useOrg } from "@/lib/use-org";
 
 const settingsTabs = ["general", "publishing", "pricing", "waitlist", "registration"] as const;
+
 const searchSchema = z.object({
   tab: z.enum(settingsTabs).optional().catch(undefined),
 });
@@ -39,6 +40,7 @@ function EventSettings() {
   const isNotFound = !event || !org;
 
   if (isLoading) return <EventSettingsSkeleton showDanger={org === undefined || isAdmin} />;
+
   if (isNotFound) throw notFound();
 
   const selectedTab = tab ?? "general";

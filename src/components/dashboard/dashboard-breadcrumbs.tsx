@@ -21,14 +21,14 @@ type Crumb = {
   skeletonClassName?: string;
 };
 
-const eventSectionLabels: Record<string, string> = {
-  "check-in": "Check-in",
-  communications: "Communications",
-  discounts: "Discount codes",
-  participants: "Participants",
-  printables: "Printables",
-  settings: "Settings",
-};
+const eventSectionLabels = new Map<string, string>([
+  ["check-in", "Check-in"],
+  ["communications", "Communications"],
+  ["discounts", "Discount codes"],
+  ["participants", "Participants"],
+  ["printables", "Printables"],
+  ["settings", "Settings"],
+]);
 
 export function DashboardBreadcrumbs() {
   const pathname = useRouterState({ select: (state) => state.location.pathname });
@@ -37,6 +37,7 @@ export function DashboardBreadcrumbs() {
   const emailCampaignId = asOptionalId<"emailCampaigns">(campaignId);
   const org = useQuery(api.organizations.get);
   const eventDoc = useQuery(api.events.getById, eventId ? { eventId } : "skip");
+
   const campaign = useQuery(
     api.communications.getCampaignBreadcrumb,
     eventId && emailCampaignId ? { eventId, campaignId: emailCampaignId } : "skip",
@@ -79,9 +80,11 @@ function BreadcrumbEntry({ crumb, isLast }: { crumb: Crumb; isLast: boolean }) {
       </BreadcrumbPage>
     );
   }
+
   if (isLast || !crumb.to) {
     return <BreadcrumbPage className="truncate">{crumb.label}</BreadcrumbPage>;
   }
+
   return (
     <BreadcrumbLink render={<Link to={crumb.to} />} className="truncate">
       {crumb.label}
@@ -116,35 +119,47 @@ function buildCrumbs({
   };
 
   if (pathname === "/dashboard") return [{ ...org, to: undefined }];
+
   if (pathname === "/dashboard/events") return [org, { label: "Events" }];
+
   if (pathname === "/dashboard/access") return [org, { label: "Access" }];
+
   if (pathname.startsWith("/dashboard/settings")) {
     if (pathname === "/dashboard/settings") return [org, { label: "Settings" }];
+
     if (pathname === "/dashboard/settings/account") {
       return [org, { label: "Settings", to: "/dashboard/settings" }, { label: "Account" }];
     }
+
     return [org, { label: "Settings", to: "/dashboard/settings" }];
   }
 
   if (!eventId) return [org];
 
   const eventBase = `/dashboard/events/${eventId}`;
+
   const eventCrumb: Crumb = {
     label: eventLabel,
     loading: eventLoading,
     skeletonClassName: "w-28",
     to: eventBase,
   };
+
   const base = [org, { label: "Events", to: "/dashboard/events" }];
+
   if (pathname === eventBase) return [...base, { ...eventCrumb, to: undefined }];
 
   const section = pathname.slice(eventBase.length + 1);
+
   if (section.startsWith("communications")) {
     const communications = { label: "Communications", to: `${eventBase}/communications` };
+
     if (section === "communications") return [...base, eventCrumb, { label: "Communications" }];
+
     if (section === "communications/new") {
       return [...base, eventCrumb, communications, { label: "New email" }];
     }
+
     return [
       ...base,
       eventCrumb,
@@ -157,6 +172,7 @@ function buildCrumbs({
     ];
   }
 
-  const sectionLabel = eventSectionLabels[section];
+  const sectionLabel = eventSectionLabels.get(section);
+
   return sectionLabel ? [...base, eventCrumb, { label: sectionLabel }] : [...base, eventCrumb];
 }

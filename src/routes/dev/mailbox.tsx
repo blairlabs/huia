@@ -92,6 +92,7 @@ function ClearMailboxButton({ disabled }: { disabled: boolean }) {
 
   async function handleClear() {
     setIsClearing(true);
+
     try {
       await clear();
     } catch (err) {

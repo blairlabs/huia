@@ -10,9 +10,10 @@ export async function applyFieldAnswerCountDeltas(
   await Promise.all(
     [...deltas].map(async ([fieldId, delta]) => {
       if (delta === 0) return;
-      const field = await ctx.db.get(fieldId);
+      const field = await ctx.db.get("participantFields", fieldId);
+
       if (!field) return;
-      await ctx.db.patch(fieldId, {
+      await ctx.db.patch("participantFields", fieldId, {
         answerCount: Math.max(0, field.answerCount + delta),
         updatedAt: Date.now(),
       });
@@ -26,11 +27,14 @@ export function answerCountDeltasFromValues(
   sign: 1 | -1,
 ): Map<Id<"participantFields">, number> {
   const deltas = new Map<Id<"participantFields">, number>();
+
   for (const [rawFieldId, answer] of Object.entries(fieldValues)) {
     if (!answerHasValue(answer.value)) continue;
     const fieldId = ctx.db.normalizeId("participantFields", rawFieldId);
+
     if (fieldId) deltas.set(fieldId, sign);
   }
+
   return deltas;
 }
 
@@ -55,13 +59,17 @@ export async function syncFieldAnswerCountsOnUpdate(
   after: FieldValues,
 ) {
   const deltas = new Map<Id<"participantFields">, number>();
+
   for (const rawFieldId of new Set([...Object.keys(before), ...Object.keys(after)])) {
     const delta =
       Number(answerHasValue(after[rawFieldId]?.value)) -
       Number(answerHasValue(before[rawFieldId]?.value));
+
     if (delta === 0) continue;
     const fieldId = ctx.db.normalizeId("participantFields", rawFieldId);
+
     if (fieldId) deltas.set(fieldId, delta);
   }
+
   await applyFieldAnswerCountDeltas(ctx, deltas);
 }

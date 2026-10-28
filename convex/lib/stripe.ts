@@ -1,5 +1,6 @@
 import { Stripe } from "stripe";
 import { ConvexError } from "convex/values";
+import { env } from "../_generated/server";
 import { parseEmulatorUrl } from "./emulatorUrl";
 import { isLocalDeployment } from "./localMode";
 import { STRIPE_API_VERSION } from "./stripeApiVersion";
@@ -12,10 +13,10 @@ type StripeConfig = NonNullable<ConstructorParameters<typeof Stripe>[1]>;
  * deployment always talks to Stripe.
  */
 function emulatorHost(): Pick<StripeConfig, "host" | "port" | "protocol"> {
-  const endpoint = isLocalDeployment()
-    ? parseEmulatorUrl(process.env.STRIPE_API_BASE_URL)
-    : undefined;
+  const endpoint = isLocalDeployment() ? parseEmulatorUrl(env.STRIPE_API_BASE_URL) : undefined;
+
   if (!endpoint) return {};
+
   return {
     host: endpoint.host,
     port: endpoint.port?.toString(),
@@ -24,8 +25,10 @@ function emulatorHost(): Pick<StripeConfig, "host" | "port" | "protocol"> {
 }
 
 export function getStripe(): Stripe {
-  const key = process.env.STRIPE_SECRET_KEY;
+  const key = env.STRIPE_SECRET_KEY;
+
   if (!key) throw new ConvexError("Stripe is not configured");
+
   return new Stripe(key, {
     apiVersion: STRIPE_API_VERSION,
     typescript: true,

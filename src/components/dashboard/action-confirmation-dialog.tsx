@@ -71,6 +71,7 @@ export function ActionConfirmationDialog<TResult = void>(
 
   async function confirm() {
     setPending(true);
+
     try {
       const result = await onConfirm();
       setOpen(false);

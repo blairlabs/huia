@@ -94,24 +94,32 @@ export function SponsorLogos({
   const addSponsorLogo = useMutation(api.printables.addSponsorLogo);
   const cleanupSponsorLogoUpload = useMutation(api.printables.cleanupSponsorLogoUpload);
   const removeSponsorLogo = useMutation(api.printables.removeSponsorLogo);
+
   const reorderSponsorLogos = useMutation(api.printables.reorderSponsorLogos).withOptimisticUpdate(
     (localStore, { eventId: id, storageIds }) => {
       const current = localStore.getQuery(api.printables.getTemplate, { eventId: id });
+
       if (!current) return;
       const byId = new Map(current.sponsorLogos.map((logo) => [logo.storageId, logo]));
+
       const reordered = storageIds.map((storageId, order) => {
         const logo = byId.get(storageId);
+
         return logo ? { ...logo, order } : null;
       });
+
       // Stale cache in either direction: a storageId is missing from the
       // authoritative set, or the cache holds an extra logo absent from
       // storageIds (e.g. one added between render and drop). Bail rather than
       // write gapped order values or drop a logo; the server result reconciles.
       if (reordered.some((logo) => logo === null)) return;
+
       if (reordered.length !== current.sponsorLogos.length) return;
+
       const sponsorLogos = reordered.filter(
         (logo): logo is NonNullable<typeof logo> => logo !== null,
       );
+
       localStore.setQuery(
         api.printables.getTemplate,
         { eventId: id },
@@ -130,15 +138,18 @@ export function SponsorLogos({
       const results = await uploadFilesSequentially(files, {
         prepare: async () => {
           const upload = await generateUploadUrl({ eventId });
+
           return { uploadUrl: upload.uploadUrl, context: upload };
         },
         commit: async ({ storageId, context }) => {
           await registerSponsorLogoStorage({ eventId, storageId, uploadId: context.uploadId });
           await addSponsorLogo({ eventId, storageId, uploadId: context.uploadId });
         },
-        cleanup: ({ storageId, context }) =>
-          cleanupSponsorLogoUpload({ eventId, storageId, uploadId: context.uploadId }),
+        cleanup: async ({ storageId, context }) => {
+          await cleanupSponsorLogoUpload({ eventId, storageId, uploadId: context.uploadId });
+        },
       });
+
       toast.success(
         results.length === 1 ? "Sponsor logo added" : `${sponsorLogoCount(results.length)} added`,
       );
@@ -148,6 +159,7 @@ export function SponsorLogos({
         toast.error(
           `${sponsorLogoCount(err.partialResults.length)} added; ${sponsorLogoCount(failedCount)} failed`,
         );
+
         return;
       }
 
@@ -168,7 +180,9 @@ export function SponsorLogos({
 
   async function handleDragEnd(event: DragEndEvent) {
     const reordered = reorderByDragEvent(logos, event, (logo) => logo.storageId);
+
     if (!reordered) return;
+
     try {
       await reorderSponsorLogos({
         eventId,

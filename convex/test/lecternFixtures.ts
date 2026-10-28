@@ -5,17 +5,20 @@ let fixtureSequence = 0;
 
 function nextFixtureKey(prefix: string): string {
   fixtureSequence += 1;
+
   return `${prefix}_${fixtureSequence}`;
 }
 
 /** A fresh UUID for a checkout submission attempt. */
 export function nextSubmissionKey(): string {
   fixtureSequence += 1;
+
   return `00000000-0000-4000-8000-${String(fixtureSequence).padStart(12, "0")}`;
 }
 
 function requireInserted<T>(document: T | null, label: string): T {
   if (!document) throw new Error(`Fixture ${label} was not inserted`);
+
   return document;
 }
 
@@ -25,7 +28,8 @@ export async function insertOrganization(ctx: MutationCtx): Promise<Doc<"organiz
     name: "Test Organisation",
     updatedAt: Date.now(),
   });
-  return requireInserted(await ctx.db.get(id), "organization");
+
+  return requireInserted(await ctx.db.get("organizations", id), "organization");
 }
 
 /** Inserts an event owned by `orgId`, accepting registrations by default. */
@@ -53,7 +57,8 @@ export async function insertEvent(
     waitlistCount: 0,
     updatedAt: Date.now(),
   });
-  return requireInserted(await ctx.db.get(id), "event");
+
+  return requireInserted(await ctx.db.get("events", id), "event");
 }
 
 /** Inserts an active admin of `organizationId` with a matching user row. */
@@ -62,6 +67,7 @@ export async function insertAdmin(
   organizationId: Id<"organizations">,
 ): Promise<{ user: Doc<"users">; membership: Doc<"memberships"> }> {
   const subject = nextFixtureKey("user");
+
   const userId = await ctx.db.insert("users", {
     subject,
     email: `${subject}@example.com`,
@@ -69,6 +75,7 @@ export async function insertAdmin(
     avatarCustomized: false,
     updatedAt: Date.now(),
   });
+
   const membershipId = await ctx.db.insert("memberships", {
     orgId: organizationId,
     userId,
@@ -76,9 +83,10 @@ export async function insertAdmin(
     status: "active",
     updatedAt: Date.now(),
   });
+
   return {
-    user: requireInserted(await ctx.db.get(userId), "user"),
-    membership: requireInserted(await ctx.db.get(membershipId), "membership"),
+    user: requireInserted(await ctx.db.get("users", userId), "user"),
+    membership: requireInserted(await ctx.db.get("memberships", membershipId), "membership"),
   };
 }
 
@@ -94,6 +102,7 @@ export async function insertRegistration(
 ): Promise<{ registration: Doc<"registrations">; ticket: Doc<"tickets"> }> {
   const attendeeEmail = args.email ?? `${nextFixtureKey("participant")}@example.com`;
   const now = Date.now();
+
   const registrationId = await ctx.db.insert("registrations", {
     eventId: args.event._id,
     attendeeName: args.name ?? "Test Participant",
@@ -101,6 +110,7 @@ export async function insertRegistration(
     fieldValues: args.fieldValues ?? {},
     updatedAt: now,
   });
+
   const ticketId = await ctx.db.insert("tickets", {
     registrationId,
     eventId: args.event._id,
@@ -109,17 +119,21 @@ export async function insertRegistration(
     updatedAt: now,
   });
 
-  const event = await ctx.db.get(args.event._id);
+  const event = await ctx.db.get("events", args.event._id);
+
   if (event) {
-    await ctx.db.patch(event._id, {
+    await ctx.db.patch("events", event._id, {
       registeredCount: event.registeredCount + 1,
       updatedAt: now,
     });
   }
 
   return {
-    registration: requireInserted(await ctx.db.get(registrationId), "registration"),
-    ticket: requireInserted(await ctx.db.get(ticketId), "ticket"),
+    registration: requireInserted(
+      await ctx.db.get("registrations", registrationId),
+      "registration",
+    ),
+    ticket: requireInserted(await ctx.db.get("tickets", ticketId), "ticket"),
   };
 }
 
@@ -145,7 +159,8 @@ export async function insertDiscountCode(
     active: true,
     updatedAt: Date.now(),
   });
-  return requireInserted(await ctx.db.get(id), "discount code");
+
+  return requireInserted(await ctx.db.get("discountCodes", id), "discount code");
 }
 
 /** Inserts a pending checkout that is already past its expiry. */
@@ -158,6 +173,7 @@ export async function insertExpiredCheckout(
   },
 ): Promise<Doc<"checkoutSessions">> {
   const now = Date.now();
+
   const id = await ctx.db.insert("checkoutSessions", {
     eventId: args.event._id,
     attendeeName: "Expired Participant",
@@ -172,5 +188,6 @@ export async function insertExpiredCheckout(
     expiresAt: now - 1_000,
     updatedAt: now - 1_000,
   });
-  return requireInserted(await ctx.db.get(id), "checkout session");
+
+  return requireInserted(await ctx.db.get("checkoutSessions", id), "checkout session");
 }

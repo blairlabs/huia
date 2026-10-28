@@ -24,7 +24,7 @@ import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { createServer, type IncomingMessage, type ServerResponse } from "node:http";
 import path from "node:path";
 import { LOCAL_AUTH_CLIENT_ID } from "../../../convex/lib/localAuth.ts";
-import { isRecord, parseJson } from "../../lib/json.ts";
+import { isRecord, parseJson, type JsonValue } from "../../lib/json.ts";
 
 const TOKEN_TTL_SECONDS = 60 * 60;
 const CODE_TTL_MS = 2 * 60 * 1000;
@@ -49,6 +49,7 @@ type AuthorizationCode = {
 
 function arg(name: string): string | undefined {
   const index = process.argv.indexOf(`--${name}`);
+
   return index === -1 ? undefined : process.argv[index + 1];
 }
 
@@ -60,16 +61,20 @@ function usage(message: string): never {
 
 function requireArg(name: string): string {
   const value = arg(name);
+
   if (!value) usage(`Missing --${name}`);
+
   return value;
 }
 
 const port = Number(arg("port"));
+
 if (!Number.isInteger(port) || port <= 0) usage("--port must be a positive integer");
 
 const issuer = requireArg("issuer");
 const seedPath = requireArg("seed");
 const keyPath = requireArg("key");
+
 if (!issuer.endsWith("/")) {
   usage("--issuer must end with a slash so `jwks` resolves beside it.");
 }
@@ -80,15 +85,18 @@ function loadPrivateKey(): KeyObject {
   if (existsSync(keyPath)) {
     return createPrivateKey(readFileSync(keyPath, "utf8"));
   }
+
   const { privateKey } = generateKeyPairSync("rsa", { modulusLength: 2048 });
   const pem = privateKey.export({ type: "pkcs8", format: "pem" }).toString();
   mkdirSync(path.dirname(keyPath), { recursive: true });
   writeFileSync(keyPath, pem, { mode: 0o600 });
+
   return privateKey;
 }
 
 const privateKey = loadPrivateKey();
 const publicJwk = createPublicKey(privateKey).export({ format: "jwk" });
+
 const keyId = createHash("sha256")
   .update(JSON.stringify(publicJwk))
   .digest("base64url")
@@ -96,6 +104,7 @@ const keyId = createHash("sha256")
 
 function isAccount(value: unknown): value is Account {
   if (!isRecord(value)) return false;
+
   return (
     typeof value.subject === "string" &&
     typeof value.email === "string" &&
@@ -106,9 +115,11 @@ function isAccount(value: unknown): value is Account {
 }
 
 const parsedSeed = parseJson(readFileSync(seedPath, "utf8"));
+
 if (!isRecord(parsedSeed) || !Array.isArray(parsedSeed.accounts)) {
   throw new Error("Local auth seed is missing its accounts");
 }
+
 const seed: Seed = { accounts: parsedSeed.accounts.filter(isAccount) };
 const accounts = new Map(seed.accounts.map((account) => [account.subject, account]));
 const codes = new Map<string, AuthorizationCode>();
@@ -118,10 +129,26 @@ function base64url(value: string | Buffer): string {
   return Buffer.from(value).toString("base64url");
 }
 
+type LocalAuthClaims = {
+  iss: string;
+  sub: string;
+  aud: string;
+  iat: number;
+  exp: number;
+  email: string;
+  email_verified: boolean;
+  given_name: string;
+  family_name: string;
+  name: string;
+  picture?: string;
+  nonce?: string;
+};
+
 function signIdToken(account: Account, nonce?: string): string {
   const now = Math.floor(Date.now() / 1000);
   const header = { alg: "RS256", typ: "JWT", kid: keyId };
-  const claims = {
+
+  const claims: LocalAuthClaims = {
     iss: issuer,
     sub: account.subject,
     aud: LOCAL_AUTH_CLIENT_ID,
@@ -132,11 +159,15 @@ function signIdToken(account: Account, nonce?: string): string {
     given_name: account.givenName,
     family_name: account.familyName,
     name: [account.givenName, account.familyName].filter(Boolean).join(" "),
-    ...(account.picturePath ? { picture: `${origin}${account.picturePath}` } : {}),
-    ...(nonce ? { nonce } : {}),
   };
+
+  if (account.picturePath) claims.picture = `${origin}${account.picturePath}`;
+
+  if (nonce) claims.nonce = nonce;
+
   const signingInput = `${base64url(JSON.stringify(header))}.${base64url(JSON.stringify(claims))}`;
   const signature = sign("RSA-SHA256", Buffer.from(signingInput), privateKey).toString("base64url");
+
   return `${signingInput}.${signature}`;
 }
 
@@ -158,6 +189,7 @@ function hue(subject: string): number {
 
 function avatarSvg(account: Account): string {
   const h = hue(account.subject);
+
   return `<svg xmlns="http://www.w3.org/2000/svg" width="96" height="96" viewBox="0 0 96 96">
   <defs><linearGradient id="g" x1="0" y1="0" x2="1" y2="1">
     <stop offset="0" stop-color="hsl(${h} 65% 42%)"/>
@@ -219,7 +251,7 @@ function sendHtml(res: ServerResponse, status: number, body: string) {
   res.end(body);
 }
 
-function sendJson(res: ServerResponse, status: number, body: unknown) {
+function sendJson(res: ServerResponse, status: number, body: JsonValue) {
   res.writeHead(status, { ...CORS_HEADERS, "Content-Type": "application/json" });
   res.end(JSON.stringify(body));
 }
@@ -230,7 +262,9 @@ function sendError(res: ServerResponse, status: number, error: string, descripti
 
 async function readBody(req: IncomingMessage): Promise<URLSearchParams> {
   const chunks: Buffer[] = [];
+
   for await (const chunk of req) chunks.push(Buffer.from(chunk));
+
   return new URLSearchParams(Buffer.concat(chunks).toString("utf8"));
 }
 
@@ -238,6 +272,7 @@ async function readBody(req: IncomingMessage): Promise<URLSearchParams> {
 function isAllowedRedirect(uri: string): boolean {
   try {
     const url = new URL(uri);
+
     return (
       (url.hostname === "localhost" || url.hostname === "127.0.0.1") &&
       (url.protocol === "http:" || url.protocol === "https:")
@@ -249,12 +284,13 @@ function isAllowedRedirect(uri: string): boolean {
 
 function pickerForm(params: URLSearchParams): string {
   const hidden = [...params.entries()]
-    .filter(([key]) => key !== "subject")
-    .map(
-      ([key, value]) =>
-        `<input type="hidden" name="${escapeHtml(key)}" value="${escapeHtml(value)}">`,
+    .flatMap(([key, value]) =>
+      key === "subject"
+        ? []
+        : [`<input type="hidden" name="${escapeHtml(key)}" value="${escapeHtml(value)}">`],
     )
     .join("");
+
   const buttons = seed.accounts
     .map(
       (
@@ -281,33 +317,41 @@ async function handleAuthorize(req: IncomingMessage, res: ServerResponse) {
   if (req.method === "GET") {
     const url = new URL(req.url ?? "/", origin);
     const params = url.searchParams;
+
     if (params.get("client_id") !== LOCAL_AUTH_CLIENT_ID) {
       return sendError(res, 400, "invalid_client", `client_id must be ${LOCAL_AUTH_CLIENT_ID}`);
     }
+
     if (params.get("response_type") !== "code") {
       return sendError(res, 400, "unsupported_response_type", "Only response_type=code");
     }
+
     if (params.get("code_challenge_method") !== "S256" || !params.get("code_challenge")) {
       return sendError(res, 400, "invalid_request", "PKCE with S256 is required");
     }
+
     if (!isAllowedRedirect(params.get("redirect_uri") ?? "")) {
       return sendError(res, 400, "invalid_request", "redirect_uri must be a local URL");
     }
+
     return sendHtml(res, 200, pickerForm(params));
   }
 
   if (req.method !== "POST") {
     res.writeHead(405, { Allow: "GET, POST" });
+
     return res.end();
   }
 
   const params = await readBody(req);
   const subject = params.get("subject") ?? "";
   const account = accounts.get(subject);
+
   if (!account) return sendError(res, 400, "access_denied", "Unknown account");
 
   const redirectUri = params.get("redirect_uri") ?? "";
   const codeChallenge = params.get("code_challenge") ?? "";
+
   if (!isAllowedRedirect(redirectUri) || !codeChallenge) {
     return sendError(res, 400, "invalid_request", "redirect_uri and PKCE are required");
   }
@@ -324,6 +368,7 @@ async function handleAuthorize(req: IncomingMessage, res: ServerResponse) {
   const target = new URL(redirectUri);
   target.searchParams.set("code", code);
   const state = params.get("state");
+
   if (state) target.searchParams.set("state", state);
   res.writeHead(302, { Location: target.toString() });
   res.end();
@@ -336,18 +381,24 @@ function verifyPkce(verifier: string, challenge: string): boolean {
 async function handleToken(req: IncomingMessage, res: ServerResponse) {
   if (req.method !== "POST") {
     res.writeHead(405, { Allow: "POST" });
+
     return res.end();
   }
+
   const params = await readBody(req);
+
   if (params.get("client_id") !== LOCAL_AUTH_CLIENT_ID) {
     return sendError(res, 401, "invalid_client", `client_id must be ${LOCAL_AUTH_CLIENT_ID}`);
   }
 
   const grantType = params.get("grant_type");
+
   if (grantType === "refresh_token") {
     const subject = refreshTokens.get(params.get("refresh_token") ?? "");
     const account = subject ? accounts.get(subject) : undefined;
+
     if (!account) return sendError(res, 400, "invalid_grant", "Unknown refresh token");
+
     return issueTokens(res, account);
   }
 
@@ -358,18 +409,23 @@ async function handleToken(req: IncomingMessage, res: ServerResponse) {
   const code = params.get("code") ?? "";
   const stored = codes.get(code);
   codes.delete(code);
+
   if (!stored || stored.expiresAt < Date.now()) {
     return sendError(res, 400, "invalid_grant", "Unknown or expired code");
   }
+
   if (stored.redirectUri !== params.get("redirect_uri")) {
     return sendError(res, 400, "invalid_grant", "redirect_uri does not match");
   }
+
   if (!verifyPkce(params.get("code_verifier") ?? "", stored.codeChallenge)) {
     return sendError(res, 400, "invalid_grant", "PKCE verification failed");
   }
 
   const account = accounts.get(stored.subject);
+
   if (!account) return sendError(res, 400, "invalid_grant", "Unknown account");
+
   return issueTokens(res, account, stored.nonce);
 }
 
@@ -391,9 +447,12 @@ const server = createServer((req, res) => {
     try {
       if (req.method === "OPTIONS") {
         res.writeHead(204, CORS_HEADERS);
+
         return res.end();
       }
+
       const url = new URL(req.url ?? "/", origin);
+
       if (url.pathname === "/health") return sendJson(res, 200, { ok: true });
 
       if (url.pathname === "/.well-known/openid-configuration") {
@@ -417,17 +476,21 @@ const server = createServer((req, res) => {
       }
 
       if (url.pathname === "/authorize") return await handleAuthorize(req, res);
+
       if (url.pathname === "/token") return await handleToken(req, res);
 
       const avatarMatch = /^\/avatars\/([^/]+)$/.exec(url.pathname);
+
       if (avatarMatch) {
         const account = accounts.get(decodeURIComponent(avatarMatch[1]));
+
         if (!account) return sendJson(res, 404, { error: "not_found" });
         res.writeHead(200, {
           ...CORS_HEADERS,
           "Content-Type": "image/svg+xml",
           "Cache-Control": "public, max-age=3600",
         });
+
         return res.end(avatarSvg(account));
       }
 

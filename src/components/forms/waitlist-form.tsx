@@ -28,6 +28,7 @@ export function WaitlistForm({
 }) {
   const join = useMutation(api.waitlist.join);
   const [joinedName, setJoinedName] = useState<string | null>(null);
+
   const form = useAppForm({
     defaultValues: { name: "", email: "" },
     validators: { onSubmit: waitlistSchema },

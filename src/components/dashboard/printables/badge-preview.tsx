@@ -27,12 +27,15 @@ function HtmlBadgePreview({
   cornerRadiusPt: number;
 }) {
   const accentHeightPt = mmToPt(config.accentHeightMm);
+
   // Layout depends only on these inputs, so unrelated re-renders reuse it.
   const layout = useMemo(
     () => computeBadgeLayout({ config, branding, widthPt, heightPt }),
     [config, branding, widthPt, heightPt],
   );
+
   const logoUrl = branding.logoUrl;
+
   const {
     padding,
     topInset,
@@ -215,6 +218,7 @@ export function BadgePreview({ branding, config }: BadgePreviewProps) {
   // preview on the last valid size while the user types an invalid value.
   const valid = isBadgeSizeValid(config);
   const geometry = pageGeometryOf(config);
+
   if (valid && !sameGeometry(geometry, lastValidGeometry)) {
     setLastValidGeometry(geometry);
   }
@@ -231,6 +235,7 @@ export function BadgePreview({ branding, config }: BadgePreviewProps) {
 
   const widthPt = mmToPt(renderedConfig.badge.widthMm);
   const heightPt = mmToPt(renderedConfig.badge.heightMm);
+
   const {
     cornerRadiusPt: cornerRadius,
     cutGuideStrokeWidthPt,
@@ -238,6 +243,7 @@ export function BadgePreview({ branding, config }: BadgePreviewProps) {
     cellWidthPt,
     cellHeightPt,
   } = computeBadgeFramePt(renderedConfig, widthPt, heightPt);
+
   const cellAspectRatio = cellWidthPt / cellHeightPt;
 
   return (
@@ -261,7 +267,7 @@ export function BadgePreview({ branding, config }: BadgePreviewProps) {
                   height: cellHeightPt,
                   backgroundColor: "transparent",
                 },
-              } as HTMLAttributes<HTMLDivElement> & { xmlns: string })}
+              } satisfies HTMLAttributes<HTMLDivElement> & { xmlns: string })}
             >
               <style>{BADGE_FONT_FACE_CSS}</style>
               <div

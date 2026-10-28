@@ -28,15 +28,19 @@ function RollingTicketQr({ accessToken }: { accessToken: string }) {
     async (isCurrent: () => boolean): Promise<number | null> => {
       try {
         const next = await convex.query(api.tickets.issueRollingQrPayload, { accessToken });
+
         if (!isCurrent()) return null;
         setError(false);
         setPayload(next.payload);
+
         if (next.payload === null || next.expiresAt === null) return null;
+
         return Math.max(1_000, next.expiresAt - next.serverTime + QR_REFRESH_BUFFER_MS);
       } catch {
         if (!isCurrent()) return null;
         setError(true);
         setPayload(null);
+
         return QR_RETRY_DELAY_MS;
       }
     },
@@ -49,6 +53,7 @@ function RollingTicketQr({ accessToken }: { accessToken: string }) {
 
     async function scheduleNextRefresh() {
       const delay = await refresh(() => active);
+
       if (!active || delay === null) return;
       timer = setTimeout(() => void scheduleNextRefresh(), delay);
     }
@@ -57,6 +62,7 @@ function RollingTicketQr({ accessToken }: { accessToken: string }) {
 
     return () => {
       active = false;
+
       if (timer) clearTimeout(timer);
     };
   }, [refresh]);
@@ -78,6 +84,7 @@ function Ticket() {
   const isNotFound = data === null;
 
   if (isLoading) return <TicketSkeleton />;
+
   if (isNotFound) throw notFound();
 
   const { registration, event, org, checkedInAt } = data;
@@ -86,6 +93,7 @@ function Ticket() {
 
   function handleAddToCalendar() {
     if (event.startDate == null) return;
+
     const ics = buildAllDayEventIcs({
       uid: `ticket-${token}@lectern`,
       title: event.name,
@@ -94,6 +102,7 @@ function Ticket() {
       location: event.location,
       description: window.location.href,
     });
+
     downloadIcs(ics, icsFilename(event.name));
   }
 

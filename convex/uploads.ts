@@ -30,14 +30,17 @@ async function sweepEventImageUploads(ctx: MutationCtx, now: number) {
     .take(SWEEP_BATCH);
 
   for (const upload of uploads) {
-    const event = await ctx.db.get(upload.eventId);
+    const event = await ctx.db.get("events", upload.eventId);
     const committedStorageIds = new Set<Id<"_storage">>();
+
     if (event?.bannerStorageId) committedStorageIds.add(event.bannerStorageId);
     await deleteUncommittedStorage(ctx, upload.pendingStorageId, committedStorageIds);
+
     if (event?.imageUploadId === upload._id) {
-      await ctx.db.patch(event._id, { imageUploadId: undefined, updatedAt: now });
+      await ctx.db.patch("events", event._id, { imageUploadId: undefined, updatedAt: now });
     }
-    await ctx.db.delete(upload._id);
+
+    await ctx.db.delete("eventImageUploads", upload._id);
   }
 
   return uploads.length === SWEEP_BATCH;
@@ -52,12 +55,14 @@ async function sweepOrgBrandingUploads(ctx: MutationCtx, now: number) {
     .take(SWEEP_BATCH);
 
   for (const upload of uploads) {
-    const org = await ctx.db.get(upload.orgId);
+    const org = await ctx.db.get("organizations", upload.orgId);
     const committedStorageIds = new Set<Id<"_storage">>();
+
     if (org?.iconStorageId) committedStorageIds.add(org.iconStorageId);
+
     if (org?.logoStorageId) committedStorageIds.add(org.logoStorageId);
     await deleteUncommittedStorage(ctx, upload.pendingStorageId, committedStorageIds);
-    await ctx.db.patch(upload._id, {
+    await ctx.db.patch("orgBrandingUploads", upload._id, {
       pendingStorageId: undefined,
       pendingExpiresAt: undefined,
       updatedAt: now,
@@ -80,20 +85,21 @@ async function sweepSponsorLogoUploads(ctx: MutationCtx, now: number) {
     .take(SWEEP_BATCH);
 
   for (const upload of uploads) {
-    const template = await ctx.db.get(upload.templateId);
+    const template = await ctx.db.get("printableTemplates", upload.templateId);
     await deleteUncommittedStorage(
       ctx,
       upload.pendingStorageId,
       committedSponsorStorageIds(template),
     );
+
     if (upload.claimedStorageId) {
-      await ctx.db.patch(upload._id, {
+      await ctx.db.patch("printableSponsorLogoUploads", upload._id, {
         pendingStorageId: undefined,
         pendingExpiresAt: undefined,
         updatedAt: now,
       });
     } else {
-      await ctx.db.delete(upload._id);
+      await ctx.db.delete("printableSponsorLogoUploads", upload._id);
     }
   }
 
@@ -114,9 +120,11 @@ async function sweepUserAvatarUploads(ctx: MutationCtx, now: number) {
         kind: "pendingUpload",
         upload: { table: "userAvatarUploads", id: upload._id },
       });
+
       if (!inUse) await ctx.storage.delete(upload.pendingStorageId);
     }
-    await ctx.db.patch(upload._id, {
+
+    await ctx.db.patch("userAvatarUploads", upload._id, {
       pendingStorageId: undefined,
       pendingExpiresAt: undefined,
       updatedAt: now,
@@ -130,6 +138,7 @@ export const sweepStaleUploads = internalMutation({
   args: { now: v.optional(v.number()) },
   handler: async (ctx, { now: requestedNow }) => {
     const now = requestedNow ?? Date.now();
+
     const needsMore = [
       await sweepEventImageUploads(ctx, now),
       await sweepOrgBrandingUploads(ctx, now),

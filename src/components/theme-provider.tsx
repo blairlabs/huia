@@ -3,6 +3,7 @@ import { createContext, use, useEffect, useMemo, useSyncExternalStore } from "re
 import type { ReactNode } from "react";
 
 type Theme = "dark" | "light" | "system";
+
 type ResolvedTheme = "dark" | "light";
 
 type ThemeProviderState = {
@@ -17,12 +18,14 @@ const ThemeProviderContext = createContext<ThemeProviderState | undefined>(undef
 function getThemeScript(storageKey: string, defaultTheme: Theme) {
   const key = JSON.stringify(storageKey);
   const fallback = JSON.stringify(defaultTheme);
+
   return `(function(){try{var t=localStorage.getItem(${key});if(t!=='light'&&t!=='dark'&&t!=='system'){t=${fallback}}var d=matchMedia('(prefers-color-scheme: dark)').matches;var r=t==='system'?(d?'dark':'light'):t;var e=document.documentElement;e.classList.add(r);e.style.colorScheme=r}catch(e){}})();`;
 }
 
 function subscribeToSystemTheme(onChange: () => void) {
   const media = window.matchMedia("(prefers-color-scheme: dark)");
   media.addEventListener("change", onChange);
+
   return () => media.removeEventListener("change", onChange);
 }
 
@@ -39,6 +42,7 @@ const themeListeners = new Set<() => void>();
 function subscribeToTheme(onChange: () => void): () => void {
   themeListeners.add(onChange);
   window.addEventListener("storage", onChange);
+
   return () => {
     themeListeners.delete(onChange);
     window.removeEventListener("storage", onChange);
@@ -52,6 +56,7 @@ function notifyTheme(): void {
 function readTheme(storageKey: string, defaultTheme: Theme): Theme {
   try {
     const stored = localStorage.getItem(storageKey);
+
     return stored === "light" || stored === "dark" || stored === "system" ? stored : defaultTheme;
   } catch {
     return defaultTheme;
@@ -60,6 +65,7 @@ function readTheme(storageKey: string, defaultTheme: Theme): Theme {
 
 function resolveTheme(theme: Theme, prefersDark: boolean): ResolvedTheme {
   if (theme !== "system") return theme;
+
   return prefersDark ? "dark" : "light";
 }
 
@@ -85,11 +91,13 @@ export function ThemeProvider({
     () => readTheme(storageKey, defaultTheme),
     () => defaultTheme,
   );
+
   const prefersDark = useSyncExternalStore(
     subscribeToSystemTheme,
     systemPrefersDark,
     serverPrefersDark,
   );
+
   const resolvedTheme = resolveTheme(theme, prefersDark);
 
   useEffect(() => {
@@ -119,6 +127,8 @@ export function ThemeProvider({
 /** Reads the app theme choice and the light or dark theme currently applied. */
 export function useTheme() {
   const context = use(ThemeProviderContext);
+
   if (context === undefined) throw new Error("useTheme must be used within a ThemeProvider");
+
   return context;
 }

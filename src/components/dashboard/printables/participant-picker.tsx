@@ -23,6 +23,10 @@ type Participant = {
   attendeeEmail: string;
 };
 
+function isUpdater<T>(value: T | ((current: T) => T)): value is (current: T) => T {
+  return typeof value === "function";
+}
+
 export function ParticipantPicker({
   registrations,
   selected,
@@ -52,7 +56,7 @@ export function ParticipantPicker({
     onSortingChange: setSorting,
     onGlobalFilterChange: setGlobalFilter,
     onRowSelectionChange: (updater) => {
-      const next = typeof updater === "function" ? updater(rowSelection) : updater;
+      const next = isUpdater(updater) ? updater(rowSelection) : updater;
       onChange(
         new Set(
           Object.keys(next)

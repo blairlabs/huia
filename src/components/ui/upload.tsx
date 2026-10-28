@@ -9,6 +9,7 @@ import { cn } from "@/lib/utils";
 import type { VariantProps } from "class-variance-authority";
 
 type UploadSize = NonNullable<VariantProps<typeof buttonVariants>["size"]>;
+
 type UploadVariant = NonNullable<VariantProps<typeof buttonVariants>["variant"]>;
 
 export type CurrentPreview = {
@@ -41,10 +42,12 @@ function formatBytes(bytes: number): string {
   const units = ["KiB", "MiB", "GiB"];
   let value = bytes / 1024;
   let unit = units[0];
+
   for (let index = 1; index < units.length && value >= 1024; index += 1) {
     value /= 1024;
     unit = units[index];
   }
+
   return `${value >= 10 ? value.toFixed(0) : value.toFixed(1)} ${unit}`;
 }
 
@@ -55,49 +58,56 @@ function acceptTokens(accept: string): string[] {
     .filter(Boolean);
 }
 
-const ACCEPT_LABELS: Record<string, string> = {
-  ".gif": "GIF",
-  ".jpeg": "JPEG",
-  ".jpg": "JPEG",
-  ".pdf": "PDF",
-  ".png": "PNG",
-  ".svg": "SVG",
-  ".webp": "WebP",
-  "application/pdf": "PDF",
-  "image/gif": "GIF",
-  "image/jpeg": "JPEG",
-  "image/png": "PNG",
-  "image/svg+xml": "SVG",
-  "image/webp": "WebP",
-  "text/csv": "CSV",
-};
+const ACCEPT_LABELS = new Map<string, string>([
+  [".gif", "GIF"],
+  [".jpeg", "JPEG"],
+  [".jpg", "JPEG"],
+  [".pdf", "PDF"],
+  [".png", "PNG"],
+  [".svg", "SVG"],
+  [".webp", "WebP"],
+  ["application/pdf", "PDF"],
+  ["image/gif", "GIF"],
+  ["image/jpeg", "JPEG"],
+  ["image/png", "PNG"],
+  ["image/svg+xml", "SVG"],
+  ["image/webp", "WebP"],
+  ["text/csv", "CSV"],
+]);
 
-const ACCEPT_LABEL_ORDER: Record<string, number> = {
-  PNG: 10,
-  JPEG: 20,
-  WebP: 30,
-  GIF: 40,
-  SVG: 50,
-  PDF: 60,
-  CSV: 70,
-};
+const ACCEPT_LABEL_ORDER = new Map<string, number>([
+  ["PNG", 10],
+  ["JPEG", 20],
+  ["WebP", 30],
+  ["GIF", 40],
+  ["SVG", 50],
+  ["PDF", 60],
+  ["CSV", 70],
+]);
 
 function titleCase(value: string): string {
   return value.charAt(0).toUpperCase() + value.slice(1);
 }
 
 function labelForAcceptToken(token: string): string {
-  const known = ACCEPT_LABELS[token];
+  const known = ACCEPT_LABELS.get(token);
+
   if (known) return known;
+
   if (token.endsWith("/*")) return `${titleCase(token.slice(0, -2))} files`;
+
   if (token.startsWith(".")) return token.slice(1).toUpperCase();
+
   return token;
 }
 
 function formatReadableList(items: string[]): string {
   if (items.length === 0) return "files";
+
   if (items.length === 1) return items[0];
+
   if (items.length === 2) return `${items[0]} or ${items[1]}`;
+
   return `${items.slice(0, -1).join(", ")}, or ${items.at(-1)}`;
 }
 
@@ -105,25 +115,31 @@ function acceptedLabelFor(accept: string): string {
   const labels = Array.from(new Set(acceptTokens(accept).map(labelForAcceptToken)));
   labels.sort(
     (a, b) =>
-      (ACCEPT_LABEL_ORDER[a] ?? Number.MAX_SAFE_INTEGER) -
-        (ACCEPT_LABEL_ORDER[b] ?? Number.MAX_SAFE_INTEGER) || a.localeCompare(b),
+      (ACCEPT_LABEL_ORDER.get(a) ?? Number.MAX_SAFE_INTEGER) -
+        (ACCEPT_LABEL_ORDER.get(b) ?? Number.MAX_SAFE_INTEGER) || a.localeCompare(b),
   );
+
   return formatReadableList(labels);
 }
 
 function extensionFor(file: File): string {
   const dotIndex = file.name.lastIndexOf(".");
+
   return dotIndex === -1 ? "" : file.name.slice(dotIndex).toLowerCase();
 }
 
 function acceptsFile(file: File, accept: string): boolean {
   const tokens = acceptTokens(accept);
+
   if (tokens.length === 0) return true;
   const type = file.type.toLowerCase();
   const extension = extensionFor(file);
+
   return tokens.some((token) => {
     if (token.startsWith(".")) return extension === token;
+
     if (token.endsWith("/*")) return type.startsWith(token.slice(0, -1));
+
     return type === token;
   });
 }
@@ -132,10 +148,7 @@ function isImageFile(file: File): boolean {
   return file.type.startsWith("image/");
 }
 
-function validateFiles(
-  files: File[],
-  { accept, maxBytes, multiple }: UploadValidationConfig,
-): { files: File[]; errors: string[] } {
+function validateFiles(files: File[], { accept, maxBytes, multiple }: UploadValidationConfig) {
   const errors: string[] = [];
   const selected = multiple ? files : files.slice(0, 1);
   const acceptedLabel = acceptedLabelFor(accept);
@@ -148,6 +161,7 @@ function validateFiles(
     if (!acceptsFile(file, accept)) {
       errors.push(`${file.name} must be ${acceptedLabel}.`);
     }
+
     if (file.size > maxBytes) {
       errors.push(`${file.name} must be ${formatBytes(maxBytes)} or smaller.`);
     }
@@ -164,8 +178,10 @@ function useFilePreviews(files: File[]): FilePreview[] {
       file,
       url: isImageFile(file) ? URL.createObjectURL(file) : null,
     }));
+
     // eslint-disable-next-line react/set-state-in-effect -- Object URLs are an external resource created and revoked for this file list.
     setPreviews(nextPreviews);
+
     return () => {
       for (const preview of nextPreviews) {
         if (preview.url) URL.revokeObjectURL(preview.url);
@@ -186,6 +202,7 @@ function UploadHelperText({ accept, maxBytes }: { accept: string; maxBytes: numb
 
 function UploadErrors({ errors }: { errors: string[] }) {
   if (errors.length === 0) return null;
+
   return (
     <Stack gap={1} role="alert">
       {errors.map((error) => (
@@ -244,6 +261,7 @@ function PreviewCard({
 
 function FilePreviewCard({ preview, large }: { preview: FilePreview; large?: boolean }) {
   const { file, url } = preview;
+
   return (
     <PreviewCard
       url={url}
@@ -257,8 +275,11 @@ function FilePreviewCard({ preview, large }: { preview: FilePreview; large?: boo
 
 function FilePreviewList({ files }: { files: File[] }) {
   const previews = useFilePreviews(files);
+
   if (previews.length === 0) return null;
+
   if (previews.length === 1) return <FilePreviewCard preview={previews[0]} large />;
+
   return (
     <div className="grid grid-cols-2 gap-2 sm:grid-cols-3">
       {previews.map((preview) => (
@@ -286,8 +307,9 @@ function CurrentImagePreview({ preview }: { preview: CurrentPreview }) {
   );
 }
 
-function messageFromUploadError(err: unknown): string {
-  if (err instanceof Error && err.message) return err.message;
+function messageFromUploadError(cause: unknown): string {
+  if (cause instanceof Error && cause.message) return cause.message;
+
   return "Upload failed";
 }
 
@@ -323,14 +345,18 @@ function useUploadState({
       maxBytes,
       multiple,
     });
+
     setErrors(validationErrors);
     setSelectedFiles(files);
+
     if (files.length === 0) {
       resetFileInput(inputRef);
+
       return;
     }
 
     setUploading(true);
+
     try {
       await onUpload(files);
       setSelectedFiles([]);
@@ -373,6 +399,7 @@ export function UploadButton({
 }) {
   const inputRef = useRef<HTMLInputElement>(null);
   const externalDisabled = Boolean(disabled || busy);
+
   const { selectedFiles, uploading, errors, handleFiles } = useUploadState({
     accept,
     maxBytes,
@@ -382,6 +409,7 @@ export function UploadButton({
     onUpload,
     inputRef,
   });
+
   const isBusy = busy || uploading;
   const isDisabled = disabled || isBusy;
 
@@ -411,6 +439,7 @@ export function UploadButton({
         tabIndex={-1}
         onChange={(event) => {
           const files = event.target.files;
+
           if (files) void handleFiles(files);
         }}
       />
@@ -442,6 +471,7 @@ export function UploadDropzone({
   const inputRef = useRef<HTMLInputElement>(null);
   const helpId = useId();
   const externalDisabled = Boolean(disabled || busy);
+
   const { selectedFiles, uploading, errors, handleFiles, resetSelection } = useUploadState({
     accept,
     maxBytes,
@@ -451,6 +481,7 @@ export function UploadDropzone({
     onUpload,
     inputRef,
   });
+
   const [dragActive, setDragActive] = useState(false);
   const isBusy = busy || uploading;
   const isDisabled = disabled || isBusy;
@@ -485,10 +516,12 @@ export function UploadDropzone({
         }}
         onDragOver={(event) => {
           event.preventDefault();
+
           if (!isDisabled) setDragActive(true);
         }}
         onDragLeave={(event) => {
           const nextTarget = event.relatedTarget;
+
           if (nextTarget instanceof Node && event.currentTarget.contains(nextTarget)) return;
 
           setDragActive(false);
@@ -496,6 +529,7 @@ export function UploadDropzone({
         onDrop={(event) => {
           event.preventDefault();
           setDragActive(false);
+
           if (event.dataTransfer.files.length > 0) void handleFiles(event.dataTransfer.files);
         }}
       >
@@ -573,6 +607,7 @@ export function UploadDropzone({
           tabIndex={-1}
           onChange={(event) => {
             const files = event.target.files;
+
             if (files) void handleFiles(files);
           }}
         />

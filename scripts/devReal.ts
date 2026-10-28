@@ -40,6 +40,7 @@ function emulatorValueNames(values: Record<string, string>, field: EnvField): st
   return Object.keys(values).filter((name) =>
     emulatorServices.some((service) => {
       const marker = service.emulatorEnv?.[field]?.[name];
+
       return marker === true || (marker !== undefined && values[name] === marker);
     }),
   );
@@ -47,6 +48,7 @@ function emulatorValueNames(values: Record<string, string>, field: EnvField): st
 
 function assertNoEmulatorValues(folder: string, values: Record<string, string>, field: EnvField) {
   const unsafe = emulatorValueNames(values, field);
+
   if (unsafe.length === 0) return;
   throw new InfisicalSetupError(
     `Infisical ${folder} holds local emulator values for ${unsafe.join(", ")}. ` +
@@ -58,12 +60,14 @@ async function cloudTargetFromWeb() {
   const web = await readInfisicalFolder(WEB_FOLDER);
   assertNoEmulatorValues(WEB_FOLDER, web, "vite");
   const target = convexTargetFor(web.CONVEX_DEPLOYMENT);
+
   if (target.kind !== "cloud") {
     throw new InfisicalSetupError(
       `Set CONVEX_DEPLOYMENT in Infisical ${WEB_FOLDER} to your cloud dev deployment ` +
         "(for example dev:happy-otter-123). dev:real never runs against a local backend.",
     );
   }
+
   return target;
 }
 
@@ -85,10 +89,14 @@ function restoreEnvLocal() {
   if (existsSync(ENV_LOCAL_BACKUP)) {
     writeFileSync(ENV_LOCAL, readFileSync(ENV_LOCAL_BACKUP));
     rmSync(ENV_LOCAL_BACKUP);
+
     if (existsSync(ENV_LOCAL_ABSENT)) rmSync(ENV_LOCAL_ABSENT);
+
     return;
   }
+
   if (!existsSync(ENV_LOCAL_ABSENT)) return;
+
   if (existsSync(ENV_LOCAL)) rmSync(ENV_LOCAL);
   rmSync(ENV_LOCAL_ABSENT);
 }
@@ -98,8 +106,10 @@ function spawnLauncher(): Promise<number> {
     process.execPath,
     path.join(ROOT, "scripts/dev.ts"),
   ]);
+
   return new Promise((resolve) => {
     const child = spawn(command, args, { cwd: ROOT, stdio: "inherit" });
+
     // A listener replaces Node's default exit, which is what lets `finally`
     // restore `.env.local` after the launcher stops. Ctrl+C already reaches
     // the foreground group. SIGTERM is delivered only to this process, so
@@ -107,6 +117,7 @@ function spawnLauncher(): Promise<number> {
     for (const signal of ["SIGINT", "SIGTERM"] as const) {
       process.on(signal, () => {
         if (child.exitCode !== null || child.signalCode !== null) return;
+
         try {
           child.kill(signal);
         } catch {
@@ -114,6 +125,7 @@ function spawnLauncher(): Promise<number> {
         }
       });
     }
+
     child.on("error", (err) => {
       console.error(err.message);
       resolve(1);
@@ -124,8 +136,10 @@ function spawnLauncher(): Promise<number> {
 
 async function runLauncher(): Promise<number> {
   restoreEnvLocal();
+
   if (existsSync(ENV_LOCAL)) writeFileSync(ENV_LOCAL_BACKUP, readFileSync(ENV_LOCAL));
   else writeFileSync(ENV_LOCAL_ABSENT, "");
+
   try {
     return await spawnLauncher();
   } finally {
@@ -135,12 +149,15 @@ async function runLauncher(): Promise<number> {
 
 async function main() {
   const mode = process.argv[2];
+
   if (mode !== undefined && mode !== "sync") {
     console.error("Usage: node scripts/devReal.ts [sync]");
     process.exit(1);
   }
+
   await assertInfisicalReady();
   await syncConvexFolder();
+
   if (mode === "sync") return;
   process.exit(await runLauncher());
 }

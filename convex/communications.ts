@@ -23,9 +23,11 @@ const PROBLEM_COUNT_CAP = 100;
 
 // Only admins may send, schedule, or cancel campaign email.
 async function requireEventAdmin(ctx: MutationCtx, eventId: Id<"events">): Promise<Doc<"events">> {
-  const event = await ctx.db.get(eventId);
+  const event = await ctx.db.get("events", eventId);
+
   if (!event) throw new ConvexError("Event not found");
   await requireAdmin(ctx, event.orgId);
+
   return event;
 }
 
@@ -35,28 +37,37 @@ async function getCampaignForEventWithMembership(
   campaignId: Id<"emailCampaigns">,
 ): Promise<Doc<"emailCampaigns"> | null> {
   const event = await getEventWithMembership(ctx, eventId);
+
   if (!event) return null;
-  const campaign = await ctx.db.get(campaignId);
+  const campaign = await ctx.db.get("emailCampaigns", campaignId);
+
   if (!campaign || campaign.eventId !== eventId) return null;
+
   return campaign;
 }
 
-function validateContent(subject: string, body: string): { subject: string; body: string } {
+function validateContent(subject: string, body: string) {
   const trimmedSubject = subject.trim();
   const trimmedBody = body.trim();
+
   if (!trimmedSubject) throw new ConvexError("A subject is required");
+
   if (!trimmedBody) throw new ConvexError("A message is required");
+
   if (trimmedSubject.length > SUBJECT_MAX) {
     throw new ConvexError(`Subject must be ${SUBJECT_MAX} characters or fewer`);
   }
+
   if (trimmedBody.length > BODY_MAX) {
     throw new ConvexError(`Message must be ${BODY_MAX} characters or fewer`);
   }
+
   return { subject: trimmedSubject, body: trimmedBody };
 }
 
-function cappedList<T>(rows: T[]): { items: T[]; hasMore: boolean } {
+function cappedList<T>(rows: T[]) {
   const hasMore = rows.length > LIST_LIMIT;
+
   return { items: hasMore ? rows.slice(0, LIST_LIMIT) : rows, hasMore };
 }
 
@@ -64,12 +75,15 @@ export const listForEvent = query({
   args: { eventId: v.id("events") },
   handler: async (ctx, { eventId }) => {
     const event = await getEventWithMembership(ctx, eventId);
+
     if (!event) return { items: [], hasMore: false };
+
     const rows = await ctx.db
       .query("emailCampaigns")
       .withIndex("by_event", (q) => q.eq("eventId", eventId))
       .order("desc")
       .take(LIST_LIMIT + 1);
+
     return cappedList(rows);
   },
 });
@@ -78,6 +92,7 @@ export const getCampaignBreadcrumb = query({
   args: { eventId: v.id("events"), campaignId: v.id("emailCampaigns") },
   handler: async (ctx, { eventId, campaignId }) => {
     const campaign = await getCampaignForEventWithMembership(ctx, eventId, campaignId);
+
     return campaign ? { subject: campaign.subject } : null;
   },
 });
@@ -86,6 +101,7 @@ export const getCampaign = query({
   args: { eventId: v.id("events"), campaignId: v.id("emailCampaigns") },
   handler: async (ctx, { eventId, campaignId }) => {
     const campaign = await getCampaignForEventWithMembership(ctx, eventId, campaignId);
+
     if (!campaign) return null;
 
     const problemCounts = await Promise.all(
@@ -96,9 +112,11 @@ export const getCampaign = query({
             q.eq("campaignId", campaignId).eq("status", status),
           )
           .take(PROBLEM_COUNT_CAP + 1);
+
         return rows.length;
       }),
     );
+
     const problems = problemCounts.reduce((sum, count) => sum + count, 0);
 
     return {
@@ -120,6 +138,7 @@ export const listDeliveries = query({
   },
   handler: async (ctx, { eventId, campaignId, status, paginationOpts }) => {
     const campaign = await getCampaignForEventWithMembership(ctx, eventId, campaignId);
+
     if (!campaign) return { page: [], isDone: true, continueCursor: "" };
 
     // Unfiltered pages use by_campaign so rows come in creation order rather
@@ -134,13 +153,15 @@ export const listDeliveries = query({
             .withIndex("by_campaign_and_status", (q) =>
               q.eq("campaignId", campaignId).eq("status", status),
             );
+
     const page = await deliveries.order("desc").paginate(paginationOpts);
 
     return {
       ...page,
       page: await Promise.all(
         page.page.map(async (delivery) => {
-          const registration = await ctx.db.get(delivery.registrationId);
+          const registration = await ctx.db.get("registrations", delivery.registrationId);
+
           return {
             _id: delivery._id,
             toAddress: delivery.toAddress,
@@ -160,8 +181,10 @@ export const composeData = query({
   args: { eventId: v.id("events") },
   handler: async (ctx, { eventId }) => {
     const event = await getEventWithMembership(ctx, eventId);
+
     if (!event) return null;
     const fields = await listActiveParticipantFields(ctx, eventId);
+
     return {
       variables: availableVariables(fields),
       recipientCount: event.registeredCount,
@@ -181,11 +204,13 @@ export const createAndSend = mutation({
   },
   handler: async (ctx, args) => {
     const event = await requireEventAdmin(ctx, args.eventId);
+
     // Drafts are organiser-only; an event can't return to draft, so checking
     // here covers scheduled sends too.
     if (!isPublicEventStatus(event.status)) {
       throw new ConvexError("Publish the event before emailing participants");
     }
+
     const user = await requireUser(ctx);
     const { subject, body } = validateContent(args.subject, args.body);
 
@@ -197,9 +222,11 @@ export const createAndSend = mutation({
 
     const now = Date.now();
     const isScheduled = args.scheduledFor !== undefined && args.scheduledFor > now;
+
     if (args.scheduledFor !== undefined && args.scheduledFor <= now) {
       throw new ConvexError("Scheduled time must be in the future");
     }
+
     if (
       args.scheduledFor !== undefined &&
       args.scheduledFor > now + MAX_CAMPAIGN_SCHEDULE_AHEAD_MS
@@ -227,7 +254,8 @@ export const createAndSend = mutation({
         internal.communicationsDispatch.dispatch,
         { campaignId, cursor: null },
       );
-      await ctx.db.patch(campaignId, { dispatchFunctionId });
+
+      await ctx.db.patch("emailCampaigns", campaignId, { dispatchFunctionId });
     } else {
       await ctx.scheduler.runAfter(0, internal.communicationsDispatch.dispatch, {
         campaignId,
@@ -247,16 +275,20 @@ export const createAndSend = mutation({
 export const sendScheduledNow = mutation({
   args: { campaignId: v.id("emailCampaigns") },
   handler: async (ctx, { campaignId }) => {
-    const campaign = await ctx.db.get(campaignId);
+    const campaign = await ctx.db.get("emailCampaigns", campaignId);
+
     if (!campaign) throw new ConvexError("Email not found");
     await requireEventAdmin(ctx, campaign.eventId);
+
     if (campaign.status !== "scheduled") {
       throw new ConvexError("Only scheduled emails can be sent now");
     }
+
     if (campaign.dispatchFunctionId) {
       await ctx.scheduler.cancel(campaign.dispatchFunctionId);
     }
-    await ctx.db.patch(campaignId, {
+
+    await ctx.db.patch("emailCampaigns", campaignId, {
       status: "sending",
       scheduledFor: undefined,
       dispatchFunctionId: undefined,
@@ -272,18 +304,22 @@ export const sendScheduledNow = mutation({
 export const cancelScheduled = mutation({
   args: { campaignId: v.id("emailCampaigns") },
   handler: async (ctx, { campaignId }) => {
-    const campaign = await ctx.db.get(campaignId);
+    const campaign = await ctx.db.get("emailCampaigns", campaignId);
+
     if (!campaign) throw new ConvexError("Email not found");
     await requireEventAdmin(ctx, campaign.eventId);
+
     // Dispatch moves the campaign to "sending" in its first mutation, so a
     // cancel that loses the race to a started dispatch is rejected here.
     if (campaign.status !== "scheduled") {
       throw new ConvexError("Only scheduled emails can be cancelled");
     }
+
     if (campaign.dispatchFunctionId) {
       await ctx.scheduler.cancel(campaign.dispatchFunctionId);
     }
-    await ctx.db.patch(campaignId, {
+
+    await ctx.db.patch("emailCampaigns", campaignId, {
       status: "canceled",
       dispatchFunctionId: undefined,
       updatedAt: Date.now(),

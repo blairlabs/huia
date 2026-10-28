@@ -67,7 +67,9 @@ export function resolveParticipant(
 ): BadgeParticipant {
   const answersByKey = fields.reduce<Record<string, string>>((answers, field) => {
     const value = formatAnswer(registration.fieldValues[field._id]?.value ?? null);
+
     if (value && !isReservedVariableKey(field.key)) answers[field.key] = value;
+
     return answers;
   }, {});
 

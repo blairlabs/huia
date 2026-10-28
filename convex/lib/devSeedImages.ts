@@ -13,6 +13,7 @@ type Rgb = [number, number, number];
 
 function parseHex(hex: string): Rgb {
   const value = Number.parseInt(hex.replace("#", ""), 16);
+
   return [(value >> 16) & 0xff, (value >> 8) & 0xff, value & 0xff];
 }
 
@@ -26,23 +27,29 @@ function mix(a: Rgb, b: Rgb, t: number): Rgb {
 
 const CRC_TABLE = Array.from({ length: 256 }, (_, n) => {
   let c = n;
+
   for (let k = 0; k < 8; k++) c = c & 1 ? 0xedb88320 ^ (c >>> 1) : c >>> 1;
+
   return c >>> 0;
 });
 
 function crc32(bytes: Uint8Array): number {
   let crc = 0xffffffff;
+
   for (const byte of bytes) crc = CRC_TABLE[(crc ^ byte) & 0xff] ^ (crc >>> 8);
+
   return (crc ^ 0xffffffff) >>> 0;
 }
 
 function adler32(bytes: Uint8Array): number {
   let a = 1;
   let b = 0;
+
   for (const byte of bytes) {
     a = (a + byte) % 65521;
     b = (b + a) % 65521;
   }
+
   return ((b << 16) | a) >>> 0;
 }
 
@@ -53,15 +60,18 @@ function uint32(value: number): Uint8Array {
 function concat(parts: Uint8Array[]): Uint8Array<ArrayBuffer> {
   const out = new Uint8Array(parts.reduce((sum, part) => sum + part.length, 0));
   let offset = 0;
+
   for (const part of parts) {
     out.set(part, offset);
     offset += part.length;
   }
+
   return out;
 }
 
 function chunk(type: string, data: Uint8Array): Uint8Array {
   const typed = concat([new TextEncoder().encode(type), data]);
+
   return concat([uint32(data.length), typed, uint32(crc32(typed))]);
 }
 
@@ -69,6 +79,7 @@ function chunk(type: string, data: Uint8Array): Uint8Array {
 function zlibStored(raw: Uint8Array): Uint8Array {
   const parts: Uint8Array[] = [new Uint8Array([0x78, 0x01])];
   let offset = 0;
+
   do {
     const block = raw.subarray(offset, offset + STORED_BLOCK_MAX);
     offset += block.length;
@@ -79,7 +90,9 @@ function zlibStored(raw: Uint8Array): Uint8Array {
       block,
     );
   } while (offset < raw.length);
+
   parts.push(uint32(adler32(raw)));
+
   return concat(parts);
 }
 
@@ -92,6 +105,7 @@ export function renderSeedImagePng(
   const from = parseHex(image.from);
   const to = parseHex(image.to);
   const palette = new Uint8Array(PALETTE_SIZE * 3);
+
   for (let i = 0; i < PALETTE_SIZE; i++) {
     palette.set(mix(from, to, i / (PALETTE_SIZE - 1)), i * 3);
   }
@@ -101,8 +115,10 @@ export function renderSeedImagePng(
   const cx = width * 0.78;
   const cy = height * 0.3;
   const ringSpacing = Math.max(width, height) / 9;
+
   for (let y = 0; y < height; y++) {
     const row = y * (width + 1);
+
     for (let x = 0; x < width; x++) {
       const gradient = (x / width) * 0.65 + (y / height) * 0.35;
       const ring = Math.hypot(x - cx, y - cy) / ringSpacing;
@@ -113,6 +129,7 @@ export function renderSeedImagePng(
   }
 
   const header = concat([uint32(width), uint32(height), new Uint8Array([8, 3, 0, 0, 0])]);
+
   return concat([
     new Uint8Array([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]),
     chunk("IHDR", header),

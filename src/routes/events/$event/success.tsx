@@ -24,7 +24,9 @@ export const Route = createFileRoute("/events/$event/success")({
 });
 
 type CheckoutStatus = FunctionReturnType<typeof api.checkouts.statusBySession>;
+
 type PaymentState = "completed" | "failed" | "pending";
+
 type BooleanKey = "true" | "false";
 
 const completedStateByAccessToken = {
@@ -114,10 +116,12 @@ function Success() {
   const { cs: stripeSessionId } = Route.useSearch();
   const navigate = useNavigate();
   const publicEvent = useQuery(api.events.getPublic, { eventSlug: event });
+
   const status = useQuery(
     api.checkouts.statusBySession,
     stripeSessionId ? { stripeSessionId } : "skip",
   );
+
   const [timedOutSession, setTimedOutSession] = useState<string | null>(null);
   // Each session starts fresh, so a timeout only applies to the session that
   // scheduled it. Switching the `cs` param clears it without an effect.
@@ -132,6 +136,7 @@ function Success() {
   useEffect(() => {
     if (!stripeSessionId) return;
     const timer = window.setTimeout(() => setTimedOutSession(stripeSessionId), 60_000);
+
     return () => window.clearTimeout(timer);
   }, [stripeSessionId]);
 

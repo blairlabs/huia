@@ -24,6 +24,7 @@ async function completePaidSession(
   session: Stripe.Checkout.Session,
 ): Promise<{ accessToken: string } | null> {
   if (!isPaidSession(session)) return null;
+
   return await ctx.runMutation(internal.checkouts.complete, { stripeSessionId: session.id });
 }
 
@@ -40,6 +41,7 @@ export const createCheckout = action({
   },
   handler: async (ctx, args): Promise<{ accessToken: string } | { url: string }> => {
     const prep = await ctx.runMutation(internal.checkouts.prepare, args);
+
     if (prep.kind === "registered") return { accessToken: prep.accessToken };
 
     const stripe = getStripe();
@@ -49,15 +51,20 @@ export const createCheckout = action({
     // A retried submission whose Stripe session already exists resumes it.
     if (prep.stripeSessionId) {
       const existing = await stripe.checkout.sessions.retrieve(prep.stripeSessionId);
+
       if (existing.status === "open" && existing.url) return { url: existing.url };
+
       if (existing.status === "complete") {
         // Paid, but the webhook hasn't confirmed it yet: finalise now so a
         // retry never starts a second payment for the same submission.
         const completed = await completePaidSession(ctx, existing);
+
         if (completed) return completed;
+
         // Async payment still processing: the success page waits for it.
         return { url: `${eventUrl}/success?cs=${existing.id}` };
       }
+
       throw new ConvexError("This checkout is no longer available. Reload the page to try again.");
     }
 
@@ -103,7 +110,7 @@ const EXPIRE_RETRY_DELAYS_MS = [30_000, 2 * 60_000, 5 * 60_000, 10 * 60_000];
 // A rejected request (e.g. resource_missing, or a session that can no longer
 // be expired) won't succeed on retry. Network, rate-limit, API and auth errors
 // might, so those are retried.
-function isPermanentStripeError(err: unknown): boolean {
+function isPermanentStripeError(err: unknown): err is Stripe.errors.StripeInvalidRequestError {
   return err instanceof Stripe.errors.StripeInvalidRequestError;
 }
 
@@ -112,12 +119,15 @@ async function expireOpenSession(
   stripeSessionId: string,
 ): Promise<Stripe.Checkout.Session> {
   const session = await stripe.checkout.sessions.retrieve(stripeSessionId);
+
   if (session.status !== "open") return session;
+
   try {
     return await stripe.checkout.sessions.expire(stripeSessionId);
   } catch (err) {
     // It may have completed or expired in the meantime; re-read to decide.
     console.warn("Could not expire superseded Stripe session", stripeSessionId, err);
+
     return await stripe.checkout.sessions.retrieve(stripeSessionId);
   }
 }
@@ -135,22 +145,27 @@ export const expireSupersededSession = internalAction({
   },
   handler: async (ctx, args) => {
     const attempt = args.attempt ?? 0;
-    let failure: unknown = "session still open";
+    let failure: string | Error = "session still open";
+
     try {
       const session = await expireOpenSession(getStripe(), args.stripeSessionId);
       // Already expired: nothing to do. Async payments still processing are
       // finalised by the async_payment_succeeded webhook.
       await completePaidSession(ctx, session);
+
       if (session.status !== "open") return;
     } catch (err) {
       if (isPermanentStripeError(err)) {
         console.warn("Not retrying superseded Stripe session expiry", args.stripeSessionId, err);
+
         return;
       }
-      failure = err;
+
+      failure = err instanceof Error ? err : String(err);
     }
 
     const delayMs = EXPIRE_RETRY_DELAYS_MS[attempt];
+
     if (delayMs === undefined || Date.now() + delayMs >= args.stripeExpiresAt * 1000) {
       console.error(
         "Gave up expiring superseded Stripe session; Stripe will expire it",
@@ -158,8 +173,10 @@ export const expireSupersededSession = internalAction({
         { attempts: attempt + 1, stripeExpiresAt: args.stripeExpiresAt },
         failure,
       );
+
       return;
     }
+
     await ctx.scheduler.runAfter(delayMs, internal.checkoutsActions.expireSupersededSession, {
       ...args,
       attempt: attempt + 1,

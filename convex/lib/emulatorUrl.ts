@@ -13,6 +13,7 @@ export type EmulatorEndpoint = {
 export function parseEmulatorUrl(value: string | undefined): EmulatorEndpoint | undefined {
   if (!value) return undefined;
   const url = new URL(value);
+
   return {
     host: url.hostname,
     port: url.port ? Number(url.port) : undefined,

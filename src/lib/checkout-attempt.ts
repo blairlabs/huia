@@ -25,6 +25,7 @@ export function takeCheckoutAttempt(event: string): string | null {
     const storage = tabStorage();
     const stored = storage?.getItem(storageKey(event)) ?? null;
     storage?.removeItem(storageKey(event));
+
     return stored && isCheckoutAttemptKey(stored) ? stored : null;
   } catch {
     return null;

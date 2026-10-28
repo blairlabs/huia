@@ -48,10 +48,12 @@ function CheckIn() {
   const { eventId } = useEvent();
   const [search, setSearch] = useState("");
   const debouncedSearch = useDebouncedValue(search.trim(), 250);
+
   const matches = useQuery(
     api.registrations.searchForEvent,
     debouncedSearch ? { eventId, term: debouncedSearch } : "skip",
   );
+
   const checkInWithRollingQr = useMutation(api.tickets.checkInWithRollingQr);
   const checkInByTicketId = useMutation(api.tickets.checkInByTicketId);
 
@@ -59,6 +61,7 @@ function CheckIn() {
     async (value: string) => {
       try {
         const res = await checkInWithRollingQr({ eventId, payload: value });
+
         if (res.alreadyCheckedIn) toast.info("Already checked in");
         else toast.success("Checked in");
       } catch (err) {
@@ -72,6 +75,7 @@ function CheckIn() {
     async (ticketId: Id<"tickets">) => {
       try {
         const res = await checkInByTicketId({ eventId, ticketId });
+
         if (res.alreadyCheckedIn) toast.info("Already checked in");
         else toast.success("Checked in");
       } catch (err) {

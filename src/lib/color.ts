@@ -8,7 +8,7 @@ function clamp01(value: number): number {
   return value < 0 ? 0 : value > 1 ? 1 : value;
 }
 
-function hexToRgb(hex: string): { r: number; g: number; b: number } {
+function hexToRgb(hex: string) {
   return {
     r: parseInt(hex.slice(1, 3), 16),
     g: parseInt(hex.slice(3, 5), 16),
@@ -18,6 +18,7 @@ function hexToRgb(hex: string): { r: number; g: number; b: number } {
 
 function srgbChannel(value: number): number {
   const c = value / 255;
+
   return c <= 0.03928 ? c / 12.92 : ((c + 0.055) / 1.055) ** 2.4;
 }
 
@@ -25,6 +26,7 @@ function srgbChannel(value: number): number {
 // text sitting on top of the accent and to compute contrast ratios.
 export function relativeLuminance(hex: string): number {
   const { r, g, b } = hexToRgb(hex);
+
   return 0.2126 * srgbChannel(r) + 0.7152 * srgbChannel(g) + 0.0722 * srgbChannel(b);
 }
 
@@ -34,6 +36,7 @@ export function contrastRatio(a: string, b: string): number {
   const lb = relativeLuminance(b);
   const lighter = Math.max(la, lb);
   const darker = Math.min(la, lb);
+
   return (lighter + 0.05) / (darker + 0.05);
 }
 
@@ -42,16 +45,19 @@ export function contrastRatio(a: string, b: string): number {
 export function accentForeground(accentColor: string): string {
   const dark = "#18181b";
   const light = "#ffffff";
+
   return contrastRatio(accentColor, dark) >= contrastRatio(accentColor, light) ? dark : light;
 }
 
 function srgbToLinear(value: number): number {
   const c = value / 255;
+
   return c <= 0.04045 ? c / 12.92 : ((c + 0.055) / 1.055) ** 2.4;
 }
 
 function linearToSrgb(value: number): number {
   const c = value <= 0.0031308 ? value * 12.92 : 1.055 * value ** (1 / 2.4) - 0.055;
+
   return Math.round(clamp01(c) * 255);
 }
 
@@ -72,7 +78,9 @@ export function hexToOklch(hex: string): Oklch {
 
   const c = Math.hypot(a, bb);
   let h = (Math.atan2(bb, a) * 180) / Math.PI;
+
   if (h < 0) h += 360;
+
   return { l: L, c, h };
 }
 
@@ -102,5 +110,6 @@ function linearToHex(value: number): string {
 // through unchanged.
 export function deriveDarkAccent(hex: string): string {
   const { l, c, h } = hexToOklch(hex);
+
   return oklchToHex({ l: Math.max(l, 0.62), c, h });
 }

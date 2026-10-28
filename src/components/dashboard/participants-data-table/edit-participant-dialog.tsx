@@ -10,6 +10,7 @@ import type { AnswerValue, ParticipantField, Registration } from "./types";
 const answerValueSchema = z.union([z.string(), z.boolean(), z.null()]);
 
 function initialAnswers(reg: Registration, fields: ParticipantField[]) {
+  // SAFETY: fieldValues values are already AnswerValue by the Convex validator; Object.fromEntries erases that.
   return Object.fromEntries(
     fields.map((field) => [field._id, reg.fieldValues[field._id]?.value ?? null]),
   ) as Record<string, AnswerValue>;

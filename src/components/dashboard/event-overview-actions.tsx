@@ -30,6 +30,7 @@ export function EventOverviewActions({
 
   async function transition(nextStatus: EventStatus) {
     setPendingStatus(nextStatus);
+
     try {
       await setStatus({ eventId, status: nextStatus });
       toast.success("Event status updated");

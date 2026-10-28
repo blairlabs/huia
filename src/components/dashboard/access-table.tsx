@@ -19,11 +19,14 @@ import {
 import { Row, Stack } from "@/components/layout";
 import { EntityAvatar } from "@/components/entity-avatar";
 import { ActionConfirmationDialog } from "@/components/dashboard/action-confirmation-dialog";
-import { describeListCount } from "@/lib/describe-list-count";
+import { describeFilteredListCount, describeListCount } from "@/lib/describe-list-count";
 import { toastError } from "@/lib/toast";
 
 type PeopleList = FunctionReturnType<typeof api.memberships.listPeople>;
+
 type Person = PeopleList["rows"][number];
+
+const PEOPLE_NOUN = { singular: "person", plural: "people" };
 
 function personName(person: Person): string {
   return person.user.name || person.user.email;
@@ -60,6 +63,7 @@ function GrantButton({ userId }: { userId: Id<"users"> }) {
       disabled={pending}
       onClick={async () => {
         setPending(true);
+
         try {
           await grant({ userId });
           toast.success("Access granted");
@@ -112,13 +116,17 @@ export function AccessTable({ list, currentUserId }: { list: PeopleList; current
 
   const filtered = useMemo(() => {
     const query = search.trim().toLowerCase();
+
     if (!query) return people;
+
     return people.filter(
       (person) =>
         personName(person).toLowerCase().includes(query) ||
         person.user.email.toLowerCase().includes(query),
     );
   }, [people, search]);
+
+  const isFiltering = search.trim().length > 0;
 
   return (
     <Stack gap={4}>
@@ -129,9 +137,16 @@ export function AccessTable({ list, currentUserId }: { list: PeopleList; current
           onChange={(e) => setSearch(e.target.value)}
           className="max-w-xs"
         />
-        <span className="text-sm text-muted-foreground">
-          {describeListCount(list, { singular: "person", plural: "people" })}
-        </span>
+        <Stack gap={0} className="items-end">
+          <span className="text-sm text-muted-foreground">
+            {describeListCount(list, PEOPLE_NOUN)}
+          </span>
+          {isFiltering ? (
+            <span className="text-xs text-muted-foreground">
+              {describeFilteredListCount(list, filtered.length, PEOPLE_NOUN)}
+            </span>
+          ) : null}
+        </Stack>
       </Row>
 
       {filtered.length === 0 ? (
@@ -160,6 +175,7 @@ export function AccessTable({ list, currentUserId }: { list: PeopleList; current
             {filtered.map((person) => {
               const admin = isAdmin(person);
               const name = personName(person);
+
               return (
                 <TableRow key={person.user._id}>
                   <TableCell>

@@ -173,6 +173,7 @@ export const BADGE_CJK_FONTS: BadgeCjkFontDefinition[] = [
     weights: { 400: notoKrRegular, 500: notoKrMedium, 600: notoKrSemibold, 700: notoKrBold },
   },
 ];
+
 export const ALL_BADGE_FONTS = [...BADGE_FONTS, ...BADGE_CJK_FONTS];
 
 const BADGE_FONT_WEIGHTS = [400, 500, 600, 700] as const;
@@ -180,7 +181,9 @@ const BADGE_FONT_WEIGHTS = [400, 500, 600, 700] as const;
 /** Weights the family has a distinct face for, ascending. Falls back to all four. */
 export function badgeFontWeights(family: string): BadgeFontWeight[] {
   const weights = ALL_BADGE_FONTS.find((font) => font.family === family)?.weights;
+
   if (!weights) return [...BADGE_FONT_WEIGHTS];
+
   return BADGE_FONT_WEIGHTS.filter((weight) => weights[weight] !== undefined);
 }
 

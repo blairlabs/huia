@@ -6,11 +6,15 @@ export function QrCode({ value, size = 220 }: { value: string; size?: number }) 
 
   useEffect(() => {
     let active = true;
+
     async function render() {
       const url = await QRCode.toDataURL(value, { width: size, margin: 1 }).catch(() => null);
+
       if (active) setDataUrl(url);
     }
+
     void render();
+
     return () => {
       active = false;
     };
@@ -20,5 +24,6 @@ export function QrCode({ value, size = 220 }: { value: string; size?: number }) 
     return (
       <div className="animate-pulse rounded-lg bg-muted" style={{ width: size, height: size }} />
     );
+
   return <img src={dataUrl} alt="QR code" width={size} height={size} className="rounded-lg" />;
 }

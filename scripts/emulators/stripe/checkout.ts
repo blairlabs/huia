@@ -1,6 +1,7 @@
 // Checkout Sessions (v1), as Lectern uses them: hosted, `mode: "payment"`,
 // inline `price_data` line items, created on the account that owns the API key.
 // Paying or expiring a session delivers the matching checkout.session.* event.
+import { isString } from "../../lib/json.ts";
 import {
   header,
   html,
@@ -44,40 +45,52 @@ function noSuchSession(id: string): Reply {
 
 function parseLineItems(body: Params): LineItem[] | Reply {
   const items = list(body.line_items);
+
   if (items.length === 0) return invalid("Missing required param: line_items.", "line_items");
   const parsed: LineItem[] = [];
+
   for (const [i, raw] of items.entries()) {
     const item = obj(raw);
+
     if (str(item, "price")) {
       return invalid("Stripe emulator: only inline price_data line items are implemented.");
     }
+
     const currency = str(item, "price_data", "currency");
     const unitAmount = Number(str(item, "price_data", "unit_amount"));
     const name = str(item, "price_data", "product_data", "name");
     const quantity = Number(str(item, "quantity") ?? "1");
+
     if (!currency || !name || !Number.isInteger(unitAmount) || unitAmount < 0) {
       return invalid(
         "line_items need price_data with currency, unit_amount, and product_data[name].",
         `line_items[${i}][price_data]`,
       );
     }
+
     parsed.push({ name, currency: currency.toLowerCase(), unitAmount, quantity });
   }
+
   return parsed;
 }
 
 function createSession(req: EmulatorRequest): Reply {
   const { body } = req;
+
   if (str(body, "mode") !== "payment") {
     return invalid("Stripe emulator: only mode=payment is implemented.", "mode");
   }
+
   const successUrl = str(body, "success_url");
+
   if (!successUrl) return invalid("Missing required param: success_url.", "success_url");
   const lineItems = parseLineItems(body);
+
   if (!Array.isArray(lineItems)) return lineItems;
 
   const created = nowSeconds();
   const expiresAt = Number(str(body, "expires_at") ?? created + MAX_EXPIRY_SECONDS);
+
   if (
     !Number.isInteger(expiresAt) ||
     expiresAt < created + MIN_EXPIRY_SECONDS ||
@@ -91,6 +104,7 @@ function createSession(req: EmulatorRequest): Reply {
 
   const amount = lineItems.reduce((sum, item) => sum + item.unitAmount * item.quantity, 0);
   const id = randomId("cs_test", 58);
+
   const stored: StoredCheckoutSession = {
     lineItems,
     session: {
@@ -109,7 +123,7 @@ function createSession(req: EmulatorRequest): Reply {
       metadata: Object.fromEntries(
         Object.entries(obj(body.metadata)).map(([key, value]) => [
           key,
-          typeof value === "string" ? value : JSON.stringify(value),
+          isString(value) ? value : JSON.stringify(value),
         ]),
       ),
       mode: "payment",
@@ -120,14 +134,18 @@ function createSession(req: EmulatorRequest): Reply {
       url: `${req.origin}/checkout/${id}`,
     },
   };
+
   state.checkoutSessions[id] = stored;
   save();
+
   return json(stored.session);
 }
 
 function retrieveSession(id: string): Reply {
   const stored = state.checkoutSessions[id];
+
   if (!stored) return noSuchSession(id);
+
   return json(stored.session);
 }
 
@@ -142,6 +160,7 @@ async function expire(stored: StoredCheckoutSession) {
 /** Expires open sessions past `expires_at`, as Stripe does on its own. */
 export async function expireDueSessions() {
   const now = nowSeconds();
+
   for (const stored of Object.values(state.checkoutSessions)) {
     if (stored.session.status === "open" && stored.session.expires_at <= now) await expire(stored);
   }
@@ -167,6 +186,7 @@ function successRedirect(stored: StoredCheckoutSession): Reply {
 
 function expiredPage(stored: StoredCheckoutSession): Reply {
   const back = stored.session.cancel_url;
+
   return html(
     page(
       "Checkout expired",
@@ -179,7 +199,9 @@ function expiredPage(stored: StoredCheckoutSession): Reply {
 
 function checkoutPage(stored: StoredCheckoutSession): Reply {
   const { session, lineItems } = stored;
+
   if (session.status === "expired") return expiredPage(stored);
+
   if (session.status === "complete") return successRedirect(stored);
 
   const rows = lineItems
@@ -190,10 +212,13 @@ function checkoutPage(stored: StoredCheckoutSession): Reply {
         }</span><span>${formatAmount(item.unitAmount * item.quantity, item.currency)}</span></div>`,
     )
     .join("");
+
   const expires = new Date(session.expires_at * 1000).toLocaleTimeString("en-NZ");
+
   const cancel = session.cancel_url
     ? `<a class="button" href="${escapeHtml(session.cancel_url)}">Cancel</a>`
     : "";
+
   return html(
     page(
       "Checkout",
@@ -216,11 +241,15 @@ function checkoutPage(stored: StoredCheckoutSession): Reply {
 function hostedAction(act: (stored: StoredCheckoutSession) => Promise<Reply>): Route["handler"] {
   return async (_req, [id]) => {
     const stored = state.checkoutSessions[id];
+
     if (!stored) return html(page("Not found", "<h1>No such checkout session</h1>"), 404);
+
     if (stored.session.status === "open" && stored.session.expires_at <= nowSeconds()) {
       await expire(stored);
     }
+
     if (stored.session.status !== "open") return checkoutPage(stored);
+
     return act(stored);
   };
 }
@@ -246,6 +275,7 @@ export const checkoutRoutes: Route[] = [
     pattern: /^\/checkout\/([^/]+)\/pay$/,
     handler: hostedAction(async (stored) => {
       await pay(stored);
+
       return successRedirect(stored);
     }),
   },
@@ -254,6 +284,7 @@ export const checkoutRoutes: Route[] = [
     pattern: /^\/checkout\/([^/]+)\/expire$/,
     handler: hostedAction(async (stored) => {
       await expire(stored);
+
       return expiredPage(stored);
     }),
   },

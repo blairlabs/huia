@@ -84,6 +84,7 @@ export function BadgeLinesCard({
 
   function handleLineDragEnd(event: DragEndEvent) {
     const reordered = reorderByDragEvent(config.lines, event, (line) => line.id);
+
     if (!reordered) return;
     setLines(reordered);
   }

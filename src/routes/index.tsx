@@ -32,20 +32,25 @@ export const Route = createFileRoute("/")({
     // needs the preload, and importing the server module here keeps it out of
     // the client bundle.
     if (!import.meta.env.SSR) return null;
+
     try {
       const { loadPublicEventsPage, loadPublicOrgPage } =
         await import("@/lib/public-page-data.server");
+
       const [page, events] = await Promise.all([
         loadPublicOrgPage(),
         loadPublicEventsPage({ today: todayAsUtcMidnight() }),
       ]);
+
       if (page === null) throw notFound();
+
       return { page, events };
     } catch (error) {
       if (isNotFound(error)) throw error;
       // The client query renders the page either way; losing the preload only
       // costs the server-rendered description.
       console.error("Failed to preload the public organisation page", error);
+
       return null;
     }
   },
@@ -155,6 +160,7 @@ function OrgPage() {
   const livePage = useQuery(api.organizations.getPublicPage);
   const page = livePage === undefined ? preloaded?.page : livePage;
   const today = useToday();
+
   const events = usePaginatedQuery(
     api.organizations.listPublicEvents,
     { today },
@@ -164,12 +170,16 @@ function OrgPage() {
   // The preloaded first page keeps the list in the server HTML and covers the
   // client query until it has loaded; after that the live pages take over.
   const firstPage = preloaded?.events ?? undefined;
+
   if (page === undefined) return <OrgPageSkeleton />;
+
   if (page === null) throw notFound();
+
   if (events.status === "LoadingFirstPage" && !firstPage) return <OrgPageSkeleton />;
 
   const showingPreloaded = events.status === "LoadingFirstPage" && firstPage !== undefined;
   const results = showingPreloaded ? firstPage.page : events.results;
+
   const canLoadMore = showingPreloaded
     ? !firstPage.isDone
     : events.status === "CanLoadMore" || events.status === "LoadingMore";

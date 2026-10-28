@@ -52,6 +52,7 @@ import type { AnswerValue, ParticipantField, Registration } from "./types";
 function ActionsCell({ reg, fields }: { reg: Registration; fields: ParticipantField[] }) {
   const [editOpen, setEditOpen] = useState(false);
   const [deleteOpen, setDeleteOpen] = useState(false);
+
   const editableFields = useMemo(
     () =>
       fields.filter(
@@ -96,6 +97,7 @@ function buildFieldColumns(
     accessorFn: (row: Registration) => row.fieldValues[field._id]?.value ?? null,
     cell: ({ getValue }) => {
       const value = getValue();
+
       return <FieldValueCell value={isAnswerValue(value) ? value : undefined} />;
     },
     enableSorting: false,
@@ -109,11 +111,13 @@ const checkInColumn: ColumnDef<DataTableFeatures, Registration> = {
   header: ({ column }) => <SortableHeader label="Check-in" column={column} />,
   cell: ({ row }) => {
     const checked = Boolean(row.getValue("checkIn"));
+
     return checked ? <Badge>Checked in</Badge> : <Text variant="muted">—</Text>;
   },
   filterFn: (row, _columnId, filterValue: string) => {
     if (filterValue === "all") return true;
     const checked = Boolean(row.original.ticket?.checkedInAt);
+
     return filterValue === "checked-in" ? checked : !checked;
   },
 };
@@ -201,15 +205,18 @@ export function ParticipantsDataTable({
     "all",
     statusOptions.map((option) => option.value),
   );
+
   const filteredCount = table.getFilteredRowModel().rows.length;
 
   async function exportAllParticipants() {
     setExportingAll(true);
     setExportedAllCount(0);
+
     try {
       const csvChunks: string[] = [];
       let cursor: string | null = null;
       let isDone = false;
+
       while (!isDone) {
         const result: {
           page: CsvRegistration[];
@@ -219,17 +226,21 @@ export function ParticipantsDataTable({
           eventId,
           paginationOpts: { numItems: 500, cursor },
         });
+
         const csvChunk = buildParticipantsCsv(result.page, fields, {
           includeHeader: csvChunks.length === 0,
         });
+
         if (csvChunk) csvChunks.push(csvChunk);
         setExportedAllCount((count) => count + result.page.length);
         cursor = result.continueCursor;
         isDone = result.isDone;
       }
+
       if (csvChunks.length === 0) {
         csvChunks.push(buildParticipantsCsv([], fields));
       }
+
       downloadCsv(csvChunks.join("\n"), participantsCsvFilename(eventId));
     } catch (err) {
       toastError(err, "Could not export participants");
@@ -241,11 +252,13 @@ export function ParticipantsDataTable({
 
   async function exportSelectedParticipants() {
     setExportingSelected(true);
+
     try {
       const rows = await convex.query(api.registrations.exportByIds, {
         eventId,
         registrationIds: selectedIds,
       });
+
       downloadCsv(buildParticipantsCsv(rows, fields), participantsCsvFilename(eventId));
     } catch (err) {
       toastError(err, "Could not export selected participants");

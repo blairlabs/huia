@@ -20,13 +20,16 @@ export type FieldValues = Record<
 >;
 
 function validateCheckboxAnswer(field: Doc<"participantFields">, raw: AnswerValue): void {
-  if (typeof raw !== "boolean") {
+  if (raw !== true && raw !== false) {
     throw new ConvexError(`${field.label} must be a yes/no value`);
   }
 }
 
-function validateTextAnswer(field: Doc<"participantFields">, raw: AnswerValue): void {
-  if (typeof raw !== "string") {
+function validateTextAnswer(
+  field: Doc<"participantFields">,
+  raw: AnswerValue,
+): asserts raw is string {
+  if (raw === true || raw === false || raw === null) {
     throw new ConvexError(`${field.label} must be text`);
   }
 }
@@ -34,7 +37,8 @@ function validateTextAnswer(field: Doc<"participantFields">, raw: AnswerValue): 
 // fallow-ignore-next-line complexity
 function validateSelectAnswer(field: Doc<"participantFields">, raw: AnswerValue): void {
   validateTextAnswer(field, raw);
-  if (typeof raw === "string" && raw.trim() !== "" && !(field.options ?? []).includes(raw)) {
+
+  if (raw.trim() !== "" && !(field.options ?? []).includes(raw)) {
     throw new ConvexError(`Select a valid ${field.label}`);
   }
 }
@@ -44,13 +48,16 @@ function validateAnswerType(field: Doc<"participantFields">, raw: AnswerValue): 
   switch (field.type) {
     case "checkbox":
       validateCheckboxAnswer(field, raw);
+
       return;
     case "text":
     case "textarea":
       validateTextAnswer(field, raw);
+
       return;
     case "select":
       validateSelectAnswer(field, raw);
+
       return;
   }
 }
@@ -68,32 +75,40 @@ export async function validateAndBuildFieldValues(
 export function buildFieldValuesFromFields(
   fields: Doc<"participantFields">[],
   answers: Record<string, AnswerValue>,
-): FieldValues {
+) {
   const fieldValues: FieldValues = {};
+
   for (const field of fields) {
     const raw = answers[field._id];
+
     if (field.required && isAnswerEmpty(raw, field.type)) {
       throw new ConvexError(`${field.label} is required`);
     }
+
     // Only persist a value whose runtime type matches the field definition, so
     // a malformed client payload can't slip an invalid type into the snapshot.
     if (raw !== undefined && raw !== null) {
       validateAnswerType(field, raw);
     }
+
     fieldValues[field._id] = {
       labelSnapshot: field.label,
       typeSnapshot: field.type,
       value: raw === undefined ? null : raw,
     };
   }
+
   return fieldValues;
 }
 
-export function validateAttendee(name: string, email: string): { name: string; email: string } {
+export function validateAttendee(name: string, email: string) {
   const trimmedName = name.trim();
   const trimmedEmail = email.trim().toLowerCase();
+
   if (!trimmedName) throw new ConvexError("Name is required");
+
   if (!isValidEmail(trimmedEmail)) throw new ConvexError("A valid email is required");
+
   return { name: trimmedName, email: trimmedEmail };
 }
 
@@ -110,9 +125,11 @@ export async function assertEmailAvailableForEvent(
   excludeRegistrationId?: Id<"registrations">,
 ): Promise<void> {
   if (event.allowMultipleRegistrationsPerEmail) return;
+
   let query = ctx.db
     .query("registrations")
     .withIndex("by_event_and_email", (q) => q.eq("eventId", event._id).eq("attendeeEmail", email));
+
   // Filter out the registration being edited before taking the first match.
   // Turning the setting off can leave several Registrations on one email, and
   // an unfiltered first() could return the registration being edited while
@@ -120,7 +137,9 @@ export async function assertEmailAvailableForEvent(
   if (excludeRegistrationId) {
     query = query.filter((q) => q.neq(q.field("_id"), excludeRegistrationId));
   }
+
   const existing = await query.first();
+
   if (existing) {
     throw new ConvexError("This email is already registered for this event");
   }
@@ -152,12 +171,15 @@ export async function joinTicketsForRegistrationPage<T extends Doc<"registration
   registrations: T[],
 ): Promise<(T & { ticket: Doc<"tickets"> | null })[]> {
   if (registrations.length === 0) return [];
+
   const tickets = await ctx.db
     .query("tickets")
     .withIndex("by_event", (q) => q.eq("eventId", eventId))
     .order("desc")
     .take(registrations.length);
+
   const ticketByRegistration = new Map(tickets.map((ticket) => [ticket.registrationId, ticket]));
+
   return registrations.map((registration) => ({
     ...registration,
     ticket: ticketByRegistration.get(registration._id) ?? null,
@@ -181,7 +203,7 @@ export async function confirmRegistration(
     sendConfirmationEmail: true,
   });
 
-  await ctx.db.patch(args.event._id, {
+  await ctx.db.patch("events", args.event._id, {
     registeredCount: args.event.registeredCount + 1,
     updatedAt: Date.now(),
   });
@@ -202,6 +224,7 @@ export async function insertRegistrationWithTicket(
   },
 ): Promise<{ accessToken: string; registrationId: Id<"registrations"> }> {
   const now = Date.now();
+
   const registrationId = await ctx.db.insert("registrations", {
     eventId: args.event._id,
     attendeeName: args.name,
@@ -209,6 +232,7 @@ export async function insertRegistrationWithTicket(
     fieldValues: args.fieldValues,
     updatedAt: now,
   });
+
   const accessToken = randomToken();
   await ctx.db.insert("tickets", {
     registrationId,

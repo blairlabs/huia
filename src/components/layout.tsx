@@ -31,6 +31,7 @@ export function Container<T extends ElementType = "div">({
   ...props
 }: ContainerProps<T>) {
   const Component = as ?? "div";
+
   return <Component className={cn(containerVariants({ size }), className)} {...props} />;
 }
 

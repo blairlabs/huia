@@ -23,16 +23,20 @@ export const Route = createFileRoute("/events/$event/")({
     // needs the preload, and importing the server module here keeps it out of
     // the client bundle.
     if (!import.meta.env.SSR) return null;
+
     try {
       const { loadPublicEventPage } = await import("@/lib/public-page-data.server");
       const data = await loadPublicEventPage({ eventSlug: params.event });
+
       if (data === null) throw notFound();
+
       return data;
     } catch (error) {
       if (isNotFound(error)) throw error;
       // The client query renders the event either way; losing the preload only
       // costs the server-rendered description.
       console.error(`Failed to preload the public event ${params.event}`, error);
+
       return null;
     }
   },
@@ -48,6 +52,7 @@ function PublicEvent() {
   const data = live === undefined ? (preloaded ?? undefined) : live;
 
   if (data === undefined) return <PublicEventSkeleton />;
+
   if (data === null) throw notFound();
 
   const { event: ev, org } = data;

@@ -8,5 +8,6 @@ export function getColumnFilterValue<T extends string>(
   allowed: readonly T[],
 ): T {
   const value = columnFilters.find((filter) => filter.id === columnId)?.value;
+
   return allowed.find((option) => option === value) ?? fallback;
 }

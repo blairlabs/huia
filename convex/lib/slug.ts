@@ -35,11 +35,14 @@ export async function uniqueSlug(
   excludeId?: string,
 ): Promise<string> {
   let candidate = slugify(base) || fallback;
+
   if (isReservedSlug(candidate)) candidate = `${candidate}-${fallback}`;
   const root = candidate;
   let suffix = 1;
+
   while (true) {
     const existing = await findBySlug(candidate);
+
     if (!existing || existing._id === excludeId) return candidate;
     suffix += 1;
     candidate = `${root}-${suffix}`;

@@ -66,6 +66,7 @@ function emailFor(name: string, index: number): string {
     .replaceAll(/\p{M}/gu, "")
     .toLowerCase()
     .replaceAll(/[^a-z]+/g, ".");
+
   return `${local}@${DOMAINS[index % DOMAINS.length]}`;
 }
 

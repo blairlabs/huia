@@ -39,10 +39,13 @@ Convex agent skills for common tasks can be installed by running
 
 ## Linting
 
-`pnpm run lint` runs oxlint (config in `.oxlintrc.json`) with the Convex, TanStack Router, effects and regexp plugins. Warnings and an unused `eslint-disable` both fail the run. Each invariant has a rule whose message names the fix:
+`pnpm run lint` runs oxlint (config in `.oxlintrc.json`) with the Convex, TanStack Router, effects, regexp and vendored anti-slop plugins. Warnings and an unused `eslint-disable` both fail the run. Each invariant has a rule whose message names the fix:
 
+- The anti-slop ruleset is vendored at `tools/oxlint/anti-slop` (provenance in `UPSTREAM.md`). Keep `@oxlint/plugins` pinned to the resolved `oxlint` version. Its `require-readable-spacing` rule autofixes blank lines: run `pnpm exec oxlint --fix`, then `pnpm run format`, then `pnpm run lint`. Its `require-safety-comment-for-type-assertion` rule requires a `// SAFETY: <invariant>` comment before every non-`as const` assertion. `no-runtime-typeof` allows `typeof` inside type predicates.
+- Three scoped exceptions keep the anti-slop rules out of code whose whole job is dynamic input: `src/components/dashboard/printables/printables-form-props.ts` (TanStack Form's per-field value API is intentionally loose) and `tools/oxlint/lectern.mjs` plus its test (they inspect ESTree/JSON shapes). Do not widen these.
 - Every public Convex function calls a guard at the top of its handler: `require*`, `assertLocalDeployment`, `isLocalDeployment`, `getMembership`, `getCurrentUser`, `getCurrentMembership` or `get*WithMembership`. A function that is public by design gets an inline disable with the reason on the line above.
 - Type a `ctx.db.patch` object as `Partial<Doc<"table">>`.
+- Pass the table name first to `ctx.db.get`, `patch`, `replace` and `delete`; never infer it from the ID type.
 - `src/` imports values only from `convex/_generated` and the server-free `convex/lib` modules. The allowlist lives in `tools/oxlint/lectern.mjs` and the `src` override in `.oxlintrc.json`; keep both in step.
 - Shared `convex/lib` modules import only allowlisted server-free modules, because `src/` bundles them into the browser.
 - Read `window`, `document`, `navigator`, `localStorage` and `sessionStorage` in effects, handlers or lazy initialisers, never in a render body.

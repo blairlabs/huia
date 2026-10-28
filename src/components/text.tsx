@@ -19,5 +19,6 @@ export function Text({
   ...props
 }: Omit<ComponentProps<"p">, "ref"> & { variant?: TextVariant }) {
   const Component = variantElements[variant];
+
   return <Component className={cn(variantStyles[variant], className)} {...props} />;
 }

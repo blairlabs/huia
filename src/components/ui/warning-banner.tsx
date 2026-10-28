@@ -1,5 +1,5 @@
 import type { ReactNode } from "react";
-import { useSyncExternalStore } from "react";
+import { useState, useSyncExternalStore } from "react";
 import { Alert02Icon, Cancel01Icon } from "@hugeicons/core-free-icons";
 import { HugeiconsIcon } from "@hugeicons/react";
 
@@ -44,20 +44,25 @@ export function WarningBanner({
 }) {
   // localStorage is a browser-only external store: the server snapshot is
   // "not dismissed", and React re-reads it after hydration without an effect.
-  const dismissed = useSyncExternalStore(
+  const storedDismissed = useSyncExternalStore(
     subscribeToDismissal,
     () => readDismissed(storageKey),
     () => false,
   );
+  // Dismissing must hide the banner even when the browser blocks storage.
+  const [dismissedKey, setDismissedKey] = useState<string | null>(null);
+  const dismissed = storedDismissed || (storageKey !== undefined && dismissedKey === storageKey);
 
   if (dismissed) return null;
 
   const dismiss = () => {
     if (!storageKey) return;
+    setDismissedKey(storageKey);
     try {
       localStorage.setItem(storageKey, "true");
     } catch {
-      // localStorage may throw SecurityError when storage is blocked.
+      // localStorage may throw SecurityError when storage is blocked. The
+      // session fallback above still hides the banner.
     }
     notifyDismissal();
   };

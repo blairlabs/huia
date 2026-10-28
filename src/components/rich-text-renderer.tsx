@@ -36,7 +36,11 @@ function renderRichTextNode(node: RichTextNode, key: number): ReactNode {
     case "bulletList":
       return <ul key={key}>{renderRichTextNodes(node.content)}</ul>;
     case "orderedList":
-      return <ol key={key}>{renderRichTextNodes(node.content)}</ol>;
+      return (
+        <ol key={key} start={orderedListStart(node.attrs?.start)}>
+          {renderRichTextNodes(node.content)}
+        </ol>
+      );
     case "listItem":
       return <li key={key}>{renderRichTextNodes(node.content)}</li>;
     case "hardBreak":
@@ -46,6 +50,13 @@ function renderRichTextNode(node: RichTextNode, key: number): ReactNode {
       // visible; the stored schema stays unchanged.
       return <Fragment key={key}>{children}</Fragment>;
   }
+}
+
+// Tiptap stores the first number of an ordered list in `attrs.start`. 1 is the
+// default, so the attribute is only written for integers above 1.
+function orderedListStart(start: unknown): number | undefined {
+  if (typeof start !== "number" || !Number.isInteger(start) || start < 2) return undefined;
+  return start;
 }
 
 function PublicHeading({ level, children }: { level: unknown; children: ReactNode }) {

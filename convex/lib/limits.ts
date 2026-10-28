@@ -1,7 +1,9 @@
-// Upper bound for organiser-facing list queries that return a plain array.
-// Caps the worst-case read so a query never scans an unbounded table; these
-// lists are bounded per parent (events per org, members per org, registrations
-// per event) in practice, so the cap is comfortably above real-world sizes.
+// Upper bound for organiser-facing list queries. Caps the worst-case read so a
+// query never scans an unbounded table; these lists are bounded per parent
+// (events per org, members per org, registrations per event) in practice, so
+// the cap is comfortably above real-world sizes. Queries return the page
+// through toCappedList (convex/lib/cappedList.ts) so the UI can say when a
+// list was cut short.
 export const LIST_LIMIT = 500;
 
 // Events per page on an Organisation's public page. Also the most banner URLs

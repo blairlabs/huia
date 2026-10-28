@@ -5,6 +5,7 @@ import { Stack } from "@/components/layout";
 import { Text } from "@/components/text";
 import { ParticipantsTableSkeleton } from "@/components/dashboard/skeletons";
 import { ParticipantsDataTable } from "@/components/dashboard/participants-data-table";
+import { describeListCount } from "@/lib/describe-list-count";
 import { useEvent } from "@/lib/use-event";
 
 export const Route = createFileRoute("/dashboard/$org/events/$event/participants")({
@@ -25,11 +26,14 @@ function Participants() {
       <Stack gap={1}>
         <Text variant="title">Participants</Text>
         <Text variant="muted">
-          <span className="tabular-nums">{registrations.length}</span> registration(s)
+          {describeListCount(registrations, {
+            singular: "registration",
+            plural: "registrations",
+          })}
         </Text>
       </Stack>
 
-      <ParticipantsDataTable eventId={eventId} registrations={registrations} fields={fields} />
+      <ParticipantsDataTable eventId={eventId} registrations={registrations.rows} fields={fields} />
     </Stack>
   );
 }

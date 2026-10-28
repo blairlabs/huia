@@ -12,6 +12,7 @@ import {
   requireEventEditable,
 } from "@/convex/lib/events";
 import { PUBLIC_EVENT_STATUSES, isPublicEventStatus } from "@/convex/lib/eventStatus";
+import { CAPPED_LIST_READ_LIMIT, toCappedList } from "./lib/cappedList";
 import { imageStoragePreview, validateImageStorage } from "@/convex/lib/images";
 import { LIST_LIMIT, MIN_CHARGE_CENTS, WAITLIST_CONFIRMATION_TEXT_MAX_CHARS } from "./lib/limits";
 import { resend } from "./lib/resend";
@@ -58,11 +59,13 @@ export const listForOrg = query({
   args: { orgId: v.id("organizations") },
   handler: async (ctx, { orgId }) => {
     await requireMembership(ctx, orgId);
-    return ctx.db
-      .query("events")
-      .withIndex("by_org", (q) => q.eq("orgId", orgId))
-      .order("desc")
-      .take(LIST_LIMIT);
+    return toCappedList(
+      await ctx.db
+        .query("events")
+        .withIndex("by_org", (q) => q.eq("orgId", orgId))
+        .order("desc")
+        .take(CAPPED_LIST_READ_LIMIT),
+    );
   },
 });
 
@@ -171,6 +174,7 @@ export async function insertEvent(
     allowMultipleRegistrationsPerEmail,
     registeredCount: 0,
     checkedInCount: 0,
+    waitlistCount: 0,
     startDateSort: startDateSort(fields.startDate),
     creationTimeDescSort: 0,
     updatedAt: Date.now(),

@@ -6,22 +6,26 @@ import type { Doc, Id } from "./_generated/dataModel";
 import type { MutationCtx, QueryCtx } from "./_generated/server";
 import { membershipRole } from "./schema";
 import { getMembership, requireMembership, requireOwner, requireUser } from "./lib/auth";
-import { LIST_LIMIT } from "./lib/limits";
+import { CAPPED_LIST_READ_LIMIT, toCappedList } from "./lib/cappedList";
 
 export const listForOrg = query({
   args: { orgId: v.id("organizations") },
   handler: async (ctx, { orgId }) => {
     await requireMembership(ctx, orgId);
-    const memberships = await ctx.db
+    const overRead = await ctx.db
       .query("memberships")
       .withIndex("by_org", (q) => q.eq("orgId", orgId))
-      .take(LIST_LIMIT);
-    return Promise.all(
-      memberships.map(async (m) => {
-        const user = await ctx.db.get(m.userId);
-        return { ...m, user };
-      }),
-    );
+      .take(CAPPED_LIST_READ_LIMIT);
+    const list = toCappedList(overRead);
+    return {
+      ...list,
+      rows: await Promise.all(
+        list.rows.map(async (m) => {
+          const user = await ctx.db.get(m.userId);
+          return { ...m, user };
+        }),
+      ),
+    };
   },
 });
 

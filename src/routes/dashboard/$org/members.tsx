@@ -37,7 +37,7 @@ function Members() {
         {isOwner ? <InviteMemberDialog orgId={org._id} /> : null}
       </Row>
 
-      <MembersDataTable members={members} currentUserId={currentUser._id} isOwner={isOwner} />
+      <MembersDataTable members={members.rows} currentUserId={currentUser._id} isOwner={isOwner} />
     </Stack>
   );
 }

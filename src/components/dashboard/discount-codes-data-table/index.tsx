@@ -20,8 +20,10 @@ import { editDeleteActions, RowActionsMenu } from "@/components/dashboard/row-ac
 import { FormDialog } from "@/components/dashboard/form-dialog";
 import { useAppFormContext } from "@/components/forms/form";
 import { chunk } from "@/lib/chunk";
+import { describeListCount } from "@/lib/describe-list-count";
 import { formatPrice, priceFromInput, priceToInput } from "@/lib/format";
 import { toastError } from "@/lib/toast";
+import type { CappedList } from "@/convex/lib/cappedList";
 import { BulkDeleteDiscountCodesDialog } from "./bulk-delete-discount-codes-dialog";
 import { DeleteDiscountCodeDialog } from "./delete-discount-code-dialog";
 import type { DiscountCode } from "./types";
@@ -389,11 +391,11 @@ function buildColumns(
 export function DiscountCodesDataTable({
   eventId,
   ticketPriceCents,
-  codes,
+  list,
 }: {
   eventId: Id<"events">;
   ticketPriceCents: number;
-  codes: DiscountCode[];
+  list: CappedList<DiscountCode>;
 }) {
   const toggleActive = useMutation(api.discountCodes.toggleActive);
   const setActiveMany = useMutation(api.discountCodes.setActiveMany);
@@ -418,7 +420,7 @@ export function DiscountCodesDataTable({
 
   const table = useTable({
     features: dataTableFeatures,
-    data: codes,
+    data: list.rows,
     columns,
     state: { rowSelection },
     onRowSelectionChange: setRowSelection,
@@ -470,7 +472,9 @@ export function DiscountCodesDataTable({
   return (
     <Stack gap={4}>
       <Row className="justify-between">
-        <Text variant="muted">{codes.length} code(s)</Text>
+        <Text variant="muted">
+          {describeListCount(list, { singular: "code", plural: "codes" })}
+        </Text>
         <Button onClick={() => setCreateOpen(true)}>
           <HugeiconsIcon icon={PlusSignIcon} size={16} />
           Add code

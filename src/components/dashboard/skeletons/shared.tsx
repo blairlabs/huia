@@ -55,7 +55,7 @@ export function StatGridSkeleton({
   columns?: string;
 }) {
   return (
-    <div className={`grid gap-4 ${columns}`}>
+    <div className={cn("grid gap-4", columns)}>
       {Array.from({ length: count }, (_, i) => (
         <StatCardSkeleton key={i} />
       ))}

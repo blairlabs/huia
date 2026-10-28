@@ -6,6 +6,11 @@ type ErrorWithData = {
   message?: unknown;
 };
 
+/** Whether the error carries a Convex message written for the user, such as an access denial. */
+export function isUserFacingConvexError(error: unknown) {
+  return getConvexErrorData(error) !== null || getConvexErrorMessage(error) !== null;
+}
+
 export function getUserErrorMessage(error: unknown, fallback: string) {
   const convexData = getConvexErrorData(error);
   if (convexData) return convexData;

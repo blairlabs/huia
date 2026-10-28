@@ -19,6 +19,7 @@ async function seedEventWithRegistrations(
       workosOrgId: "org_list-test",
       name: "List Test Events",
       slug: "list-test-events",
+      publicEventCount: 0,
       updatedAt: Date.now(),
     });
     const userId = await ctx.db.insert("users", {
@@ -40,6 +41,7 @@ async function seedEventWithRegistrations(
       slug: "list-test-event",
       name: "List Test Event",
       status: "accepting",
+      isPublic: true,
       ticketPriceCents: 0,
       allowMultipleRegistrationsPerEmail: false,
       registeredCount: count,

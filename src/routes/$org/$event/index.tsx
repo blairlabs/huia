@@ -13,7 +13,7 @@ import { cn } from "@/lib/utils";
 import { usePublicEvent } from "@/lib/use-public-event";
 import { formatEventDates, formatPrice } from "@/lib/format";
 import { isAcceptingRegistrations, isWaitlistStatus } from "@/convex/lib/eventStatus";
-import { hasRichTextContent } from "@/lib/rich-text-content";
+import { hasRichTextContent } from "@/convex/lib/richTextPlainText";
 
 export const Route = createFileRoute("/$org/$event/")({ component: PublicEvent });
 

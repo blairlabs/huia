@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState, type ReactElement, type ReactNode } from "react";
+import { useState, type ReactElement, type ReactNode } from "react";
 import { z } from "zod";
 import { useAppForm } from "@/components/forms/form";
 import { Stack } from "@/components/layout";
@@ -12,6 +12,7 @@ import {
   DialogTrigger,
 } from "@/components/ui/dialog";
 import { Input } from "@/components/ui/input";
+import { useResetFormOnOpen } from "@/hooks/use-reset-form-on-open";
 import { toastError } from "@/lib/toast";
 
 const singleFieldSchema = z.object({
@@ -52,7 +53,6 @@ export function SingleFieldDialog({
   onSubmit: (value: string) => Promise<void>;
 }) {
   const [open, setOpen] = useState(false);
-  const wasOpen = useRef(open);
 
   const form = useAppForm({
     defaultValues: { value: "" },
@@ -61,27 +61,16 @@ export function SingleFieldDialog({
       try {
         await onSubmit(singleFieldSchema.parse(value).value);
         setOpen(false);
-        form.reset({ value: "" });
       } catch (err) {
         toastError(err, errorMessage);
       }
     },
   });
 
-  useEffect(() => {
-    if (open && !wasOpen.current) {
-      form.reset({ value: "" });
-    }
-    wasOpen.current = open;
-  }, [open, form]);
-
-  function handleOpenChange(next: boolean) {
-    setOpen(next);
-    if (!next) form.reset({ value: "" });
-  }
+  useResetFormOnOpen(open, form, { value: "" });
 
   return (
-    <Dialog open={open} onOpenChange={handleOpenChange}>
+    <Dialog open={open} onOpenChange={setOpen}>
       <DialogTrigger render={trigger} />
       <DialogContent>
         <DialogHeader>

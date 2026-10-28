@@ -242,16 +242,19 @@ export type RefundStripe = {
   retrieveRefund(refundId: string): Promise<RefundOutcome>;
 };
 
-function stripeRefundClient(stripe: Stripe): RefundStripe {
+// Builds the Stripe client on each call rather than up front, so a missing
+// STRIPE_SECRET_KEY throws inside the refund flow's retry guard: the job retries
+// and, if the key never returns, records refundFailedAt instead of dying silently.
+function stripeRefundClient(): RefundStripe {
   return {
     retrievePaymentIntent: async (stripeSessionId) => {
-      const session = await stripe.checkout.sessions.retrieve(stripeSessionId);
+      const session = await getStripe().checkout.sessions.retrieve(stripeSessionId);
 
       return isPaymentIntentId(session.payment_intent) ? session.payment_intent : null;
     },
     createRefund: async (paymentIntent, idempotencyKey) =>
-      await stripe.refunds.create({ payment_intent: paymentIntent }, { idempotencyKey }),
-    retrieveRefund: async (refundId) => await stripe.refunds.retrieve(refundId),
+      await getStripe().refunds.create({ payment_intent: paymentIntent }, { idempotencyKey }),
+    retrieveRefund: async (refundId) => await getStripe().refunds.retrieve(refundId),
   };
 }
 
@@ -401,7 +404,7 @@ export const refundOverflowPayment = internalAction({
     stripeSessionId: v.string(),
     attempt: v.optional(v.number()),
   },
-  handler: async (ctx, args) => await runOverflowRefund(ctx, stripeRefundClient(getStripe()), args),
+  handler: async (ctx, args) => await runOverflowRefund(ctx, stripeRefundClient(), args),
 });
 
 // Re-reads a refund Stripe had not settled, recording success or failure once it
@@ -441,6 +444,5 @@ export const checkRefundStatus = internalAction({
     refundId: v.string(),
     attempt: v.number(),
   },
-  handler: async (ctx, args) =>
-    await runRefundStatusCheck(ctx, stripeRefundClient(getStripe()), args),
+  handler: async (ctx, args) => await runRefundStatusCheck(ctx, stripeRefundClient(), args),
 });

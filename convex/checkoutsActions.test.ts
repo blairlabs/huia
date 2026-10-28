@@ -1,5 +1,6 @@
 /// <reference types="vite/client" />
 import { convexTest } from "convex-test";
+import { ConvexError } from "convex/values";
 import { afterEach, beforeEach, expect, test, vi } from "vitest";
 import type { Id } from "./_generated/dataModel";
 import { runOverflowRefund, runRefundStatusCheck, type RefundStripe } from "./checkoutsActions";
@@ -68,12 +69,16 @@ async function readCheckout(t: ReturnType<typeof convexTest>, checkoutId: Id<"ch
   return await t.run(async (ctx) => await ctx.db.get("checkoutSessions", checkoutId));
 }
 
-async function pendingStatusChecks(t: ReturnType<typeof convexTest>) {
+async function pendingJobs(t: ReturnType<typeof convexTest>, name: string) {
   return await t.run(async (ctx) =>
     (await ctx.db.system.query("_scheduled_functions").collect()).filter(
-      (job) => job.state.kind === "pending" && job.name.includes("checkRefundStatus"),
+      (job) => job.state.kind === "pending" && job.name.includes(name),
     ),
   );
+}
+
+async function pendingStatusChecks(t: ReturnType<typeof convexTest>) {
+  return await pendingJobs(t, "checkRefundStatus");
 }
 
 test("records a refund Stripe settles immediately", async () => {
@@ -189,4 +194,27 @@ test("records a refund Stripe rejects outright", async () => {
   expect(failed?.refundFailedAt).toBeDefined();
   expect(failed?.refundedAt).toBeUndefined();
   expect(await pendingStatusChecks(t)).toHaveLength(0);
+});
+
+// What getStripe() throws when STRIPE_SECRET_KEY is missing.
+function stripeNotConfigured(): Promise<never> {
+  return Promise.reject(new ConvexError("Stripe is not configured"));
+}
+
+test("retries a refund while Stripe is not configured instead of dropping it", async () => {
+  const { t, checkoutId } = await setUpRefundedCheckout();
+
+  await t.action(
+    async (ctx) =>
+      await runOverflowRefund(ctx, stripeDouble({ retrievePaymentIntent: stripeNotConfigured }), {
+        checkoutId,
+        stripeSessionId: STRIPE_SESSION_ID,
+      }),
+  );
+
+  const checkout = await readCheckout(t, checkoutId);
+
+  expect(checkout?.refundedAt).toBeUndefined();
+  expect(checkout?.refundFailedAt).toBeUndefined();
+  expect(await pendingJobs(t, "refundOverflowPayment")).toHaveLength(1);
 });

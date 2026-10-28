@@ -14,7 +14,7 @@ pnpm db:seed   # load the fixed dev dataset (no-op if already seeded)
 
 ### Local sign-in
 
-`pnpm dev` also runs [WorkOS Emulate](https://workos.com/docs/cli/emulate) on the first free port from 4100. AuthKit, the WorkOS SDK and the webhook handler talk to it instead of WorkOS. Its seed is generated from `convex/lib/devSeedFixtures.ts` on each start, with the same ids `pnpm db:seed` uses.
+`pnpm dev` also runs [WorkOS Emulate](https://workos.com/docs/cli/emulate) on the first free port from 4100. AuthKit, the WorkOS SDK and the webhook handler talk to it instead of WorkOS. Its seed is rebuilt on each start from `convex/lib/devSeedFixtures.ts` plus the users, organisations and memberships already in the local Convex database, with the same ids `pnpm db:seed` uses. A fresh database therefore still lines up with a later `pnpm db:seed`, and organisations created at runtime survive an emulator restart.
 
 Click **Continue with WorkOS**, then type an email or pick an account under **Pick an account**. There are no passwords. To switch users, sign out and sign in again.
 
@@ -27,7 +27,7 @@ Click **Continue with WorkOS**, then type an email or pick an account under **Pi
 
 Limits of the emulator:
 
-- It keeps state in memory. Seeded users and orgs come back on restart; anything created while it runs is lost. Lectern recreates a lost org the next time someone invites a member to it.
+- It keeps state in memory. The seeded users and orgs, plus anything already in the local Convex database, come back on restart; other WorkOS state created while it runs (such as an SSO connection) is lost.
 - Its login page only signs in existing accounts, so sign-up with a new email returns to the login page.
 - It cannot accept invitations in the browser. To accept one, call the API, then sign in as the invitee:
 

@@ -25,6 +25,13 @@ declare global {
   }
 }
 
+// `requestVideoFrameCallback` is missing from some TypeScript DOM libraries
+// and absent in some browsers, so the hook probes for it structurally.
+type VideoFrameCallbackApi = {
+  requestVideoFrameCallback: (callback: () => void) => number;
+  cancelVideoFrameCallback: (handle: number) => void;
+};
+
 type UseCameraQrScannerOptions = {
   onScan: (value: string) => void;
   duplicateCooldownMs?: number;
@@ -32,6 +39,14 @@ type UseCameraQrScannerOptions = {
 
 const MAX_FALLBACK_SCAN_SIZE = 800;
 const FALLBACK_SCAN_INTERVAL_MS = 200;
+const NATIVE_SCAN_INTERVAL_MS = 100;
+
+function readVideoFrameCallbackApi(video: HTMLVideoElement): VideoFrameCallbackApi | null {
+  const candidate = video as HTMLVideoElement & Partial<VideoFrameCallbackApi>;
+  if (typeof candidate.requestVideoFrameCallback !== "function") return null;
+  if (typeof candidate.cancelVideoFrameCallback !== "function") return null;
+  return candidate as VideoFrameCallbackApi;
+}
 
 function createBarcodeDetector(): QrDetector | null {
   const Detector = window.BarcodeDetector;
@@ -125,11 +140,13 @@ export function useCameraQrScanner({
 
     let stream: MediaStream | null = null;
     let videoElement: HTMLVideoElement | null = null;
-    let raf = 0;
+    let videoFrameApi: VideoFrameCallbackApi | null = null;
+    let frameRequest: number | null = null;
     let cancelled = false;
     let scanning = false;
-    let lastFallbackScanAt = 0;
+    let lastScanAt = 0;
     const usesNativeDetector = barcodeDetector !== null;
+    const scanIntervalMs = usesNativeDetector ? NATIVE_SCAN_INTERVAL_MS : FALLBACK_SCAN_INTERVAL_MS;
 
     function stopStream() {
       stream?.getTracks().forEach((track) => track.stop());
@@ -152,8 +169,8 @@ export function useCameraQrScanner({
       if (!video || video.readyState < HTMLMediaElement.HAVE_ENOUGH_DATA || scanning) return;
 
       const now = performance.now();
-      if (!usesNativeDetector && now - lastFallbackScanAt < FALLBACK_SCAN_INTERVAL_MS) return;
-      lastFallbackScanAt = now;
+      if (now - lastScanAt < scanIntervalMs) return;
+      lastScanAt = now;
 
       scanning = true;
       try {
@@ -166,9 +183,32 @@ export function useCameraQrScanner({
       }
     }
 
-    function tick() {
+    function cancelScheduledFrame() {
+      if (frameRequest === null) return;
+      if (videoFrameApi) videoFrameApi.cancelVideoFrameCallback(frameRequest);
+      else window.cancelAnimationFrame(frameRequest);
+      frameRequest = null;
+    }
+
+    function scheduleNextFrame() {
+      if (cancelled || frameRequest !== null) return;
+      if (!videoElement || document.visibilityState !== "visible") return;
+
+      frameRequest = videoFrameApi
+        ? videoFrameApi.requestVideoFrameCallback(runScanTick)
+        : window.requestAnimationFrame(runScanTick);
+    }
+
+    function runScanTick() {
+      frameRequest = null;
       void scanFrame();
-      if (!cancelled) raf = window.requestAnimationFrame(tick);
+      scheduleNextFrame();
+    }
+
+    // Backgrounding the tab stops scanning; returning to it resumes the loop.
+    function handleVisibilityChange() {
+      if (document.visibilityState === "visible") scheduleNextFrame();
+      else cancelScheduledFrame();
     }
 
     async function start() {
@@ -191,9 +231,10 @@ export function useCameraQrScanner({
         }
 
         videoElement = video;
+        videoFrameApi = readVideoFrameCallbackApi(video);
         video.srcObject = stream;
         await video.play();
-        tick();
+        scheduleNextFrame();
       } catch (err) {
         stopStream();
         if (cancelled) return;
@@ -217,11 +258,13 @@ export function useCameraQrScanner({
       }
     }
 
+    document.addEventListener("visibilitychange", handleVisibilityChange);
     void start();
 
     return () => {
       cancelled = true;
-      window.cancelAnimationFrame(raf);
+      document.removeEventListener("visibilitychange", handleVisibilityChange);
+      cancelScheduledFrame();
       stopStream();
       if (videoElement) videoElement.srcObject = null;
     };

@@ -1,9 +1,9 @@
-import { paginationOptsValidator } from "convex/server";
 import { v } from "convex/values";
 import { ConvexError } from "convex/values";
 import { mutation, query } from "./_generated/server";
 import type { Doc } from "./_generated/dataModel";
 import { getCurrentMembership, requireAdmin, requireOrganization } from "./lib/auth";
+import { CAPPED_LIST_READ_LIMIT, toCappedList } from "./lib/cappedList";
 import { upsertAdminMembership } from "./lib/memberships";
 
 /** The caller's role in the club, or null when they have no access yet. */
@@ -18,24 +18,28 @@ export const current = query({
 /**
  * Everyone who has signed in, with their membership if they have one, newest
  * first so a just-created account is easy to find. The access screen lists
- * this, so an admin can grant or revoke.
+ * this, so an admin can grant or revoke. Like the other organiser lists, it is
+ * capped and reports whether more people exist past the cap.
  */
 export const listPeople = query({
-  args: { paginationOpts: paginationOptsValidator },
-  handler: async (ctx, { paginationOpts }) => {
+  args: {},
+  handler: async (ctx) => {
     const org = await requireOrganization(ctx);
     await requireAdmin(ctx, org._id);
-    const page = await ctx.db.query("users").order("desc").paginate(paginationOpts);
-    const people = await Promise.all(
-      page.page.map(async (user) => ({
-        user,
-        membership: await ctx.db
-          .query("memberships")
-          .withIndex("by_org_and_user", (q) => q.eq("orgId", org._id).eq("userId", user._id))
-          .unique(),
-      })),
-    );
-    return { ...page, page: people };
+    const overRead = await ctx.db.query("users").order("desc").take(CAPPED_LIST_READ_LIMIT);
+    const list = toCappedList(overRead);
+    return {
+      ...list,
+      rows: await Promise.all(
+        list.rows.map(async (user) => ({
+          user,
+          membership: await ctx.db
+            .query("memberships")
+            .withIndex("by_org_and_user", (q) => q.eq("orgId", org._id).eq("userId", user._id))
+            .unique(),
+        })),
+      ),
+    };
   },
 });
 

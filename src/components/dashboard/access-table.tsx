@@ -1,5 +1,5 @@
 import { useMemo, useState } from "react";
-import { useMutation, type PaginationStatus } from "convex/react";
+import { useMutation } from "convex/react";
 import { toast } from "sonner";
 import type { FunctionReturnType } from "convex/server";
 import { api } from "@/convex/_generated/api";
@@ -19,9 +19,11 @@ import {
 import { Row, Stack } from "@/components/layout";
 import { EntityAvatar } from "@/components/entity-avatar";
 import { DeleteConfirmationDialog } from "@/components/dashboard/delete-confirmation-dialog";
+import { describeListCount } from "@/lib/describe-list-count";
 import { toastError } from "@/lib/toast";
 
-type Person = FunctionReturnType<typeof api.memberships.listPeople>["page"][number];
+type PeopleList = FunctionReturnType<typeof api.memberships.listPeople>;
+type Person = PeopleList["rows"][number];
 
 function personName(person: Person): string {
   return person.user.name || person.user.email;
@@ -103,18 +105,9 @@ function RevokeButton({ membershipId, name }: { membershipId: Id<"memberships">;
   );
 }
 
-export function AccessTable({
-  people,
-  currentUserId,
-  status,
-  onLoadMore,
-}: {
-  people: Person[];
-  currentUserId: string;
-  status: PaginationStatus;
-  onLoadMore: () => void;
-}) {
+export function AccessTable({ list, currentUserId }: { list: PeopleList; currentUserId: string }) {
   const [search, setSearch] = useState("");
+  const people = list.rows;
 
   const filtered = useMemo(() => {
     const query = search.trim().toLowerCase();
@@ -128,12 +121,17 @@ export function AccessTable({
 
   return (
     <Stack gap={4}>
-      <Input
-        placeholder="Search by name or email…"
-        value={search}
-        onChange={(e) => setSearch(e.target.value)}
-        className="max-w-xs"
-      />
+      <Row className="justify-between">
+        <Input
+          placeholder="Search by name or email…"
+          value={search}
+          onChange={(e) => setSearch(e.target.value)}
+          className="max-w-xs"
+        />
+        <span className="text-sm text-muted-foreground">
+          {describeListCount(list, { singular: "person", plural: "people" })}
+        </span>
+      </Row>
 
       {filtered.length === 0 ? (
         <Empty className="border">
@@ -191,18 +189,6 @@ export function AccessTable({
           </TableBody>
         </Table>
       )}
-
-      {status === "CanLoadMore" || status === "LoadingMore" ? (
-        <Button
-          variant="outline"
-          size="sm"
-          className="w-fit"
-          disabled={status === "LoadingMore"}
-          onClick={onLoadMore}
-        >
-          {status === "LoadingMore" ? "Loading…" : "Load more"}
-        </Button>
-      ) : null}
     </Stack>
   );
 }

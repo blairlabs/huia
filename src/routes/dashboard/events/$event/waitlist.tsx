@@ -5,6 +5,7 @@ import { Stack } from "@/components/layout";
 import { Text } from "@/components/text";
 import { ParticipantsTableSkeleton } from "@/components/dashboard/skeletons";
 import { WaitlistDataTable } from "@/components/dashboard/waitlist-data-table";
+import { describeListCount } from "@/lib/describe-list-count";
 import { useEvent } from "@/lib/use-event";
 
 export const Route = createFileRoute("/dashboard/events/$event/waitlist")({
@@ -24,12 +25,11 @@ function Waitlist() {
       <Stack gap={1}>
         <Text variant="title">Waitlist</Text>
         <Text variant="muted">
-          <span className="tabular-nums">{entries.length}</span> waitlist entr
-          {entries.length === 1 ? "y" : "ies"}
+          {describeListCount(entries, { singular: "waitlist entry", plural: "waitlist entries" })}
         </Text>
       </Stack>
 
-      <WaitlistDataTable eventId={eventId} eventSlug={event.slug} entries={entries} />
+      <WaitlistDataTable eventId={eventId} eventSlug={event.slug} entries={entries.rows} />
     </Stack>
   );
 }

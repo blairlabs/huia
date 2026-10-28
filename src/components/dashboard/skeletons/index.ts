@@ -4,7 +4,6 @@ export {
   CommunicationsSkeleton,
 } from "./communications-skeleton";
 export { DiscountCodesTableSkeleton } from "./discount-codes-table-skeleton";
-export { CheckInSkeleton } from "./check-in-skeleton";
 export { DashboardContentSkeleton } from "./dashboard-content-skeleton";
 export { EventOverviewSkeleton } from "./event-overview-skeleton";
 export { EventSettingsSkeleton } from "./event-settings-skeleton";

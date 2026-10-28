@@ -20,7 +20,7 @@ function Discounts() {
 
   if (isLoading) return <DiscountCodesTableSkeleton />;
 
-  const hasCodes = codes.length > 0;
+  const hasCodes = codes.rows.length > 0;
   const ticketPriceCents = event?.ticketPriceCents ?? 0;
 
   return (
@@ -38,7 +38,7 @@ function Discounts() {
         <DiscountCodesDataTable
           eventId={eventId}
           ticketPriceCents={ticketPriceCents}
-          codes={codes}
+          list={codes}
         />
       ) : (
         <Empty className="border">

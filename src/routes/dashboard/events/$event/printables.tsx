@@ -58,7 +58,7 @@ export const Route = createFileRoute("/dashboard/events/$event/printables")({
 type EventDoc = NonNullable<FunctionReturnType<typeof api.events.getById>>;
 type OrgDoc = NonNullable<FunctionReturnType<typeof api.organizations.get>>;
 type Template = FunctionReturnType<typeof api.printables.getTemplate>;
-type Registration = FunctionReturnType<typeof api.registrations.listForEvent>[number];
+type Registration = FunctionReturnType<typeof api.registrations.listForEvent>["rows"][number];
 type ParticipantField = FunctionReturnType<
   typeof api.participantFields.listForParticipantTable
 >[number];
@@ -139,7 +139,7 @@ function Printables() {
       event={event}
       org={org}
       template={template}
-      registrations={registrations}
+      registrations={registrations.rows}
       fields={fields}
       ids={ids}
     />

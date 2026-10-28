@@ -198,10 +198,12 @@ export default defineSchema({
     waitlistConfirmationText: v.optional(v.string()),
     bannerStorageId: v.optional(v.id("_storage")),
     imageUploadId: v.optional(v.id("eventImageUploads")),
-    // Denormalised counters, maintained by the registration/ticket mutations,
-    // so analytics never has to scan the registrations or tickets tables.
+    // Denormalised counters, maintained by the registration/ticket/waitlist
+    // mutations, so analytics and capped-list totals never have to scan the
+    // registrations, tickets, or waitlist entries tables.
     registeredCount: v.number(),
     checkedInCount: v.number(),
+    waitlistCount: v.number(),
     updatedAt: v.number(),
   })
     .index("by_org", ["orgId"])
@@ -249,7 +251,17 @@ export default defineSchema({
     updatedAt: v.number(),
   })
     .index("by_event", ["eventId"])
-    .index("by_event_and_email", ["eventId", "attendeeEmail"]),
+    .index("by_event_and_email", ["eventId", "attendeeEmail"])
+    // Manual check-in lookup. Two indexes because a search index has one
+    // search field, and a name search must reach past the capped list page.
+    .searchIndex("search_attendee_name", {
+      searchField: "attendeeName",
+      filterFields: ["eventId"],
+    })
+    .searchIndex("search_attendee_email", {
+      searchField: "attendeeEmail",
+      filterFields: ["eventId"],
+    }),
 
   discountCodes: defineTable({
     eventId: v.id("events"),

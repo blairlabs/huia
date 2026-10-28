@@ -25,7 +25,7 @@ function EventsList() {
   if (isLoading) return <EventsListSkeleton showAction={org === undefined || isAdmin} />;
   if (isNotFound) throw notFound();
 
-  const hasEvents = events.length > 0;
+  const hasEvents = events.rows.length > 0;
 
   return (
     <Stack gap={6}>
@@ -36,7 +36,7 @@ function EventsList() {
 
       {hasEvents ? (
         <Stack gap={2}>
-          {events.map((event) => (
+          {events.rows.map((event) => (
             <EventListRow
               key={event._id}
               name={event.name}

@@ -342,6 +342,7 @@ async function seedEvent(ctx: MutationCtx, ids: SeededIds, fixture: SeedEvent, i
     const { name, email } = validateAttendee(person.name, person.email);
     await ctx.db.insert("waitlistEntries", { eventId, name, email, updatedAt: Date.now() });
   }
+  await ctx.db.patch(eventId, { waitlistCount: fixture.waitlist?.length ?? 0 });
 
   for (const code of fixture.discountCodes ?? []) {
     await ctx.db.insert("discountCodes", { eventId, ...code, updatedAt: Date.now() });

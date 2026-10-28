@@ -66,7 +66,7 @@ export function OrgTimeZoneCard({ org, isAdmin }: { org: Org; isAdmin: boolean }
             <Stack gap={4}>
               <form.AppField name="timeZone">
                 {(field) => (
-                  <field.NativeSelectField
+                  <field.SelectField
                     id="time-zone"
                     label="Organisation time zone"
                     description="Sets when 'today' changes for upcoming events, and how scheduled and sent times are shown."

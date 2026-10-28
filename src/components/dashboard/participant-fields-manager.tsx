@@ -115,7 +115,7 @@ function ParticipantFieldFormFields({
       </form.AppField>
       <form.AppField name="type">
         {(field) => (
-          <field.NativeSelectField
+          <field.SelectField
             id={`${idPrefix}-type`}
             label="Type"
             disabled={typeDisabled}

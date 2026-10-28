@@ -12,7 +12,13 @@ import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent } from "@/components/ui/card";
 import { Empty, EmptyDescription, EmptyHeader, EmptyTitle } from "@/components/ui/empty";
-import { NativeSelect, NativeSelectOption } from "@/components/ui/native-select";
+import {
+  Select,
+  SelectContent,
+  SelectItem,
+  SelectTrigger,
+  SelectValue,
+} from "@/components/ui/select";
 import {
   Table,
   TableBody,
@@ -53,6 +59,11 @@ const deliveryStatusConfig: Record<DeliveryStatus, { label: string; variant: Bad
 
 const deliveryStatuses = Object.keys(deliveryStatusConfig).filter(isDeliveryStatus);
 
+const statusFilterOptions = [
+  { value: "", label: "All statuses" },
+  ...deliveryStatuses.map((value) => ({ value, label: deliveryStatusConfig[value].label })),
+];
+
 function isDeliveryStatus(value: string): value is DeliveryStatus {
   return value in deliveryStatusConfig;
 }
@@ -86,19 +97,22 @@ function Deliveries({
     <Stack gap={2}>
       <Row className="justify-between">
         <Text variant="subheading">Deliveries</Text>
-        <NativeSelect
-          size="sm"
-          aria-label="Filter deliveries by status"
+        <Select
+          items={statusFilterOptions}
           value={status ?? ""}
-          onChange={(e) => setStatus(isDeliveryStatus(e.target.value) ? e.target.value : undefined)}
+          onValueChange={(value) => setStatus(value && isDeliveryStatus(value) ? value : undefined)}
         >
-          <NativeSelectOption value="">All statuses</NativeSelectOption>
-          {deliveryStatuses.map((value) => (
-            <NativeSelectOption key={value} value={value}>
-              {deliveryStatusConfig[value].label}
-            </NativeSelectOption>
-          ))}
-        </NativeSelect>
+          <SelectTrigger size="sm" aria-label="Filter deliveries by status">
+            <SelectValue />
+          </SelectTrigger>
+          <SelectContent align="end">
+            {statusFilterOptions.map((option) => (
+              <SelectItem key={option.value} value={option.value}>
+                {option.label}
+              </SelectItem>
+            ))}
+          </SelectContent>
+        </Select>
       </Row>
       {loadStatus === "LoadingFirstPage" ? null : results.length === 0 ? (
         <Empty className="border">

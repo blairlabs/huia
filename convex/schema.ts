@@ -155,6 +155,9 @@ export default defineSchema({
     // Optional policy links rendered on public pages. Must be https URLs.
     termsUrl: v.optional(v.string()),
     privacyUrl: v.optional(v.string()),
+    // Denormalised count of the club's public Events, so its public page can
+    // show the total without scanning the events table.
+    publicEventCount: v.number(),
     updatedAt: v.number(),
   }),
 
@@ -176,6 +179,9 @@ export default defineSchema({
     slug: v.string(),
     name: v.string(),
     status: eventStatus,
+    // Denormalised copy of isPublicEventStatus(status) so the public page can
+    // page one index stream across the three public statuses.
+    isPublic: v.boolean(),
     description: v.optional(richTextContent),
     location: v.optional(v.string()),
     startDate: v.optional(v.number()),
@@ -203,9 +209,9 @@ export default defineSchema({
     // Event slugs are unique across the whole site: the public URL is /events/$slug.
     .index("by_slug", ["slug"])
     .index("by_org_and_status", ["orgId", "status"])
-    .index("by_org_status_last_day_sort_creation_time_desc_sort", [
+    .index("by_org_is_public_last_day_sort_creation_time_desc_sort", [
       "orgId",
-      "status",
+      "isPublic",
       "lastDaySort",
       "creationTimeDescSort",
     ])

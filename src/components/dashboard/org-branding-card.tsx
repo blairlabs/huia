@@ -11,7 +11,8 @@ import { Stack } from "@/components/layout";
 import { Text } from "@/components/text";
 import { LogoUpload } from "@/components/dashboard/logo-upload";
 import { RichTextEditor } from "@/components/rich-text-editor";
-import { richTextFieldSchema, richTextToPlainText } from "@/lib/rich-text-content";
+import { richTextFieldSchema } from "@/lib/rich-text-content";
+import { richTextToPlainText } from "@/convex/lib/richTextPlainText";
 import { AccentPreview } from "@/components/dashboard/accent-preview";
 import { toastError } from "@/lib/toast";
 

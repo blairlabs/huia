@@ -1,15 +1,18 @@
 import { Link, createFileRoute, notFound } from "@tanstack/react-router";
-import { useQuery } from "convex/react";
+import { usePaginatedQuery, useQuery } from "convex/react";
 import { HugeiconsIcon } from "@hugeicons/react";
 import { Calendar03Icon, Location01Icon } from "@hugeicons/core-free-icons";
 import type { FunctionReturnType } from "convex/server";
 import { api } from "@/convex/_generated/api";
+import { PUBLIC_EVENT_PAGE_SIZE } from "@/convex/lib/limits";
+import { hasRichTextContent } from "@/convex/lib/richTextPlainText";
 import { Brand } from "@/components/brand";
 import { Container, Row, Stack } from "@/components/layout";
 import { RichText } from "@/components/rich-text";
 import { PublicPage } from "@/components/public/public-page";
 import { PolicyLinks } from "@/components/public/policy-links";
 import { Text } from "@/components/text";
+import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardFooter, CardHeader, CardTitle } from "@/components/ui/card";
 import {
   Empty,
@@ -21,17 +24,12 @@ import {
 import { Skeleton } from "@/components/ui/skeleton";
 import { LineSkeleton } from "@/components/line-skeleton";
 import { formatEventDates, formatPrice } from "@/lib/format";
-import { hasRichTextContent, richTextToPlainText } from "@/lib/rich-text-content";
 
 export const Route = createFileRoute("/")({ component: ClubPage });
 
-type ClubPageData = NonNullable<FunctionReturnType<typeof api.organizations.getPublic>>;
-type PublicEvent = ClubPageData["events"][number];
+type PublicEvent = FunctionReturnType<typeof api.organizations.listPublicEvents>["page"][number];
 
 function EventCard({ event }: { event: PublicEvent }) {
-  const plainText = richTextToPlainText(event.description);
-  const excerpt = plainText.length > 140 ? `${plainText.slice(0, 140).trimEnd()}…` : plainText;
-
   return (
     <Card className="h-full pt-0 transition-shadow hover:shadow-md">
       <Link to="/events/$event" params={{ event: event.slug }} className="block">
@@ -71,7 +69,9 @@ function EventCard({ event }: { event: PublicEvent }) {
               </Row>
             ) : null}
           </Stack>
-          {excerpt ? <p className="line-clamp-3 text-sm text-muted-foreground">{excerpt}</p> : null}
+          {event.excerpt ? (
+            <p className="line-clamp-3 text-sm text-muted-foreground">{event.excerpt}</p>
+          ) : null}
         </Stack>
       </CardContent>
       <CardFooter className="justify-between">
@@ -126,13 +126,18 @@ function ClubPageSkeleton() {
 }
 
 function ClubPage() {
-  const data = useQuery(api.organizations.getPublic);
+  const page = useQuery(api.organizations.getPublicPage);
+  const events = usePaginatedQuery(
+    api.organizations.listPublicEvents,
+    {},
+    { initialNumItems: PUBLIC_EVENT_PAGE_SIZE },
+  );
 
-  if (data === undefined) return <ClubPageSkeleton />;
-  if (data === null) throw notFound();
+  if (page === undefined || events.status === "LoadingFirstPage") return <ClubPageSkeleton />;
+  if (page === null) throw notFound();
 
   return (
-    <PublicPage org={data.org}>
+    <PublicPage org={page.org}>
       <div className="min-h-svh">
         <Container as="header" size="5xl" className="flex items-center justify-between">
           <Brand to="/" />
@@ -145,32 +150,44 @@ function ClubPage() {
           <Stack gap={4}>
             <Stack gap={4}>
               <Stack gap={3}>
-                <Text variant="title">{data.org.name}</Text>
-                {hasRichTextContent(data.org.publicDescription) ? (
-                  <RichText content={data.org.publicDescription} />
+                <Text variant="title">{page.org.name}</Text>
+                {hasRichTextContent(page.org.publicDescription) ? (
+                  <RichText content={page.org.publicDescription} />
                 ) : null}
-                <PolicyLinks org={data.org} className="text-muted-foreground" />
+                <PolicyLinks org={page.org} className="text-muted-foreground" />
               </Stack>
               <Row className="justify-between">
-                <Text variant="title">Events</Text>
+                <Text variant="title">Upcoming events</Text>
                 <span className="rounded-full bg-muted px-3 py-1 text-sm text-muted-foreground">
-                  {data.events.length} public
+                  {page.publicEventCount} public
                 </span>
               </Row>
             </Stack>
 
-            {data.events.length > 0 ? (
-              <div className="grid gap-6 md:grid-cols-2 lg:grid-cols-3">
-                {data.events.map((event) => (
-                  <EventCard key={event._id} event={event} />
-                ))}
-              </div>
+            {events.results.length > 0 ? (
+              <Stack gap={6}>
+                <div className="grid gap-6 md:grid-cols-2 lg:grid-cols-3">
+                  {events.results.map((event) => (
+                    <EventCard key={event._id} event={event} />
+                  ))}
+                </div>
+                {events.status === "CanLoadMore" || events.status === "LoadingMore" ? (
+                  <Button
+                    variant="outline"
+                    className="w-fit"
+                    disabled={events.status === "LoadingMore"}
+                    onClick={() => events.loadMore(PUBLIC_EVENT_PAGE_SIZE)}
+                  >
+                    {events.status === "LoadingMore" ? "Loading…" : "Load more events"}
+                  </Button>
+                ) : null}
+              </Stack>
             ) : (
               <Empty>
                 <EmptyHeader>
-                  <EmptyTitle>No public events yet</EmptyTitle>
+                  <EmptyTitle>No upcoming events yet</EmptyTitle>
                   <EmptyDescription>
-                    Check back soon for upcoming events from {data.org.name}.
+                    Check back soon for upcoming events from {page.org.name}.
                   </EmptyDescription>
                 </EmptyHeader>
                 <EmptyContent />

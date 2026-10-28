@@ -86,6 +86,7 @@ async function ensureClub(ctx: MutationCtx): Promise<Id<"organizations">> {
   if (org) return org._id;
   return await ctx.db.insert("organizations", {
     name: PLACEHOLDER_CLUB_NAME,
+    publicEventCount: 0,
     updatedAt: Date.now(),
   });
 }

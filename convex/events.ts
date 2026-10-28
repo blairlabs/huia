@@ -11,14 +11,14 @@ import {
   getPublicEventBySlug,
   requireEventEditable,
 } from "@/convex/lib/events";
-import { PUBLIC_EVENT_STATUSES } from "@/convex/lib/eventStatus";
+import { PUBLIC_EVENT_STATUSES, isPublicEventStatus } from "@/convex/lib/eventStatus";
 import { imageStoragePreview, validateImageStorage } from "@/convex/lib/images";
 import { LIST_LIMIT, MIN_CHARGE_CENTS, WAITLIST_CONFIRMATION_TEXT_MAX_CHARS } from "./lib/limits";
 import { resend } from "./lib/resend";
 import { selectOverviewWorkingSet } from "./lib/orgOverview";
 import { uniqueSlug } from "./lib/slug";
 import { pendingUploadExpiresAt } from "./uploads";
-import { toPublicOrg } from "./organizations";
+import { adjustPublicEventCount, toPublicOrg } from "./organizations";
 import { eventStatus, richTextContent } from "./schema";
 
 const EVENT_IMAGE_MAX_BYTES = 4 * 1024 * 1024;
@@ -167,10 +167,12 @@ export async function insertEvent(
     ...fields
   }: NewEventFields,
 ): Promise<Id<"events">> {
+  const isPublic = isPublicEventStatus(status);
   const eventId = await ctx.db.insert("events", {
     ...fields,
     slug: await uniqueEventSlug(ctx, fields.name),
     status,
+    isPublic,
     ticketPriceCents,
     allowMultipleRegistrationsPerEmail,
     registeredCount: 0,
@@ -183,6 +185,7 @@ export async function insertEvent(
   const event = await ctx.db.get(eventId);
   if (!event) throw new ConvexError("Event not found");
   await ctx.db.patch(eventId, { creationTimeDescSort: -event._creationTime });
+  if (isPublic) await adjustPublicEventCount(ctx, fields.orgId, 1);
   return eventId;
 }
 
@@ -433,10 +436,15 @@ export const setStatus = mutation({
     if (!event) throw new ConvexError("Event not found");
     await requireAdmin(ctx, event.orgId);
     assertValidStatusTransition(event.status, status);
+    const isPublic = isPublicEventStatus(status);
     await ctx.db.patch(eventId, {
       status,
+      isPublic,
       updatedAt: Date.now(),
     });
+    if (event.isPublic !== isPublic) {
+      await adjustPublicEventCount(ctx, event.orgId, isPublic ? 1 : -1);
+    }
     if (event.status !== "accepting" && status === "accepting") {
       await ctx.scheduler.runAfter(0, internal.waitlist.queueNotificationBatch, { eventId });
     }
@@ -586,6 +594,9 @@ export const cascadeDelete = internalMutation({
       return;
     }
     const event = await ctx.db.get(eventId);
+    if (event?.isPublic) {
+      await adjustPublicEventCount(ctx, event.orgId, -1);
+    }
     if (event?.bannerStorageId) {
       await ctx.storage.delete(event.bannerStorageId);
     }

@@ -52,6 +52,7 @@ import type * as lib_participantAnswers from "../lib/participantAnswers.js";
 import type * as lib_participantFieldAnswerCounts from "../lib/participantFieldAnswerCounts.js";
 import type * as lib_registrations from "../lib/registrations.js";
 import type * as lib_resend from "../lib/resend.js";
+import type * as lib_richTextPlainText from "../lib/richTextPlainText.js";
 import type * as lib_slug from "../lib/slug.js";
 import type * as lib_stripe from "../lib/stripe.js";
 import type * as lib_stripeApiVersion from "../lib/stripeApiVersion.js";
@@ -123,6 +124,7 @@ declare const fullApi: ApiFromModules<{
   "lib/participantFieldAnswerCounts": typeof lib_participantFieldAnswerCounts;
   "lib/registrations": typeof lib_registrations;
   "lib/resend": typeof lib_resend;
+  "lib/richTextPlainText": typeof lib_richTextPlainText;
   "lib/slug": typeof lib_slug;
   "lib/stripe": typeof lib_stripe;
   "lib/stripeApiVersion": typeof lib_stripeApiVersion;

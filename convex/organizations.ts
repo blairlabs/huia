@@ -1,3 +1,4 @@
+import { paginationOptsValidator } from "convex/server";
 import { v } from "convex/values";
 import { ConvexError } from "convex/values";
 import type { Doc, Id } from "./_generated/dataModel";
@@ -6,23 +7,21 @@ import type { MutationCtx, QueryCtx } from "./_generated/server";
 import { richTextContent, type RichTextContent } from "./schema";
 import { requireAdmin, requireMembership, requireOrganization } from "./lib/auth";
 import { normalizeHexColor } from "@/convex/lib/color";
-import { PUBLIC_EVENT_STATUSES } from "@/convex/lib/eventStatus";
 import {
   ICON_MAX_BYTES,
   LOGO_MAX_BYTES,
   imageStoragePreview,
   validateImageStorage,
 } from "@/convex/lib/images";
-import { LIST_LIMIT } from "@/convex/lib/limits";
+import { PUBLIC_EVENT_EXCERPT_MAX_CHARS, PUBLIC_EVENT_PAGE_SIZE } from "@/convex/lib/limits";
+import { richTextExcerpt, type RichTextPlainTextNode } from "@/convex/lib/richTextPlainText";
 import { pendingUploadExpiresAt } from "./uploads";
 
 const PUBLIC_DESCRIPTION_MAX_CHARS = 500;
 
-type RichTextNode = { text?: string; content?: RichTextNode[] };
-
 function richTextPlainTextLength(content: RichTextContent, max: number): number {
   let length = 0;
-  function visit(node: RichTextNode) {
+  function visit(node: RichTextPlainTextNode) {
     if (length > max) return;
     if (node.text !== undefined) length += node.text.length;
     for (const child of node.content ?? []) visit(child);
@@ -118,12 +117,6 @@ export async function getIconUrl(ctx: QueryCtx, org: Doc<"organizations">) {
   return org.iconStorageId ? await ctx.storage.getUrl(org.iconStorageId) : null;
 }
 
-// Soonest start first, then newest.
-function comparePublicEvents(a: Doc<"events">, b: Doc<"events">) {
-  if (a.startDateSort !== b.startDateSort) return a.startDateSort - b.startDateSort;
-  return a.creationTimeDescSort - b.creationTimeDescSort;
-}
-
 const DAY_MS = 24 * 60 * 60 * 1000;
 
 /** The club's settings, for an admin's dashboard. */
@@ -136,43 +129,83 @@ export const get = query({
   },
 });
 
-/** The club page: name, description, policy links, and its public events. */
-export const getPublic = query({
+/**
+ * Moves the club's public Event count when one of its Events becomes public or
+ * stops being public. The club page reads the stored count instead of counting
+ * rows.
+ */
+export async function adjustPublicEventCount(
+  ctx: MutationCtx,
+  orgId: Id<"organizations">,
+  delta: 1 | -1,
+) {
+  const org = await ctx.db.get(orgId);
+  if (!org) return;
+  await ctx.db.patch(orgId, {
+    publicEventCount: Math.max(0, org.publicEventCount + delta),
+  });
+}
+
+/** The club page header: branding, description, policy links, and public count. */
+export const getPublicPage = query({
   args: {},
   handler: async (ctx) => {
     const org = await ctx.db.query("organizations").first();
     if (!org) return null;
-
-    // Each status stream is read in page order (soonest start, then newest),
-    // already limited to Events that have not ended, so the first LIST_LIMIT of
-    // the merged streams is the true first page. An Event's last day is
-    // inclusive and stored at UTC midnight, so it stays upcoming until the next
-    // day begins.
-    const now = Date.now();
-    const publicEventGroups = await Promise.all(
-      PUBLIC_EVENT_STATUSES.map((status) =>
-        ctx.db
-          .query("events")
-          .withIndex("by_org_status_last_day_sort_creation_time_desc_sort", (q) =>
-            q
-              .eq("orgId", org._id)
-              .eq("status", status)
-              .gt("lastDaySort", now - DAY_MS),
-          )
-          .order("asc")
-          .take(LIST_LIMIT),
-      ),
-    );
-    const publicEvents = publicEventGroups.flat().sort(comparePublicEvents).slice(0, LIST_LIMIT);
-
     return {
       org: await toPublicOrg(ctx, org),
-      events: await Promise.all(
-        publicEvents.map(async (event) => ({
-          ...event,
-          imageUrl: event.bannerStorageId ? await ctx.storage.getUrl(event.bannerStorageId) : null,
-        })),
-      ),
+      publicEventCount: org.publicEventCount,
+    };
+  },
+});
+
+// Card-sized projection of a public Event. The stored description stays in the
+// database; the card gets a plain-text excerpt instead.
+async function publicEventCard(ctx: QueryCtx, event: Doc<"events">) {
+  return {
+    _id: event._id,
+    slug: event.slug,
+    name: event.name,
+    startDate: event.startDate,
+    endDate: event.endDate,
+    location: event.location,
+    ticketPriceCents: event.ticketPriceCents,
+    imageUrl: event.bannerStorageId ? await ctx.storage.getUrl(event.bannerStorageId) : null,
+    excerpt: richTextExcerpt(event.description, PUBLIC_EVENT_EXCERPT_MAX_CHARS),
+  };
+}
+
+/**
+ * One page of the club's upcoming public Events. The index range keeps ended
+ * Events out, so the page only reads what it shows. An Event's last day is
+ * inclusive and stored at UTC midnight, so it stays upcoming until the next day
+ * begins.
+ */
+export const listPublicEvents = query({
+  args: { paginationOpts: paginationOptsValidator },
+  handler: async (ctx, { paginationOpts }) => {
+    if (paginationOpts.numItems > PUBLIC_EVENT_PAGE_SIZE) {
+      throw new ConvexError(
+        `Cannot load more than ${PUBLIC_EVENT_PAGE_SIZE} public events at once`,
+      );
+    }
+    const org = await ctx.db.query("organizations").first();
+    if (!org) return { page: [], isDone: true, continueCursor: "" };
+
+    const page = await ctx.db
+      .query("events")
+      .withIndex("by_org_is_public_last_day_sort_creation_time_desc_sort", (q) =>
+        q
+          .eq("orgId", org._id)
+          .eq("isPublic", true)
+          .gt("lastDaySort", Date.now() - DAY_MS),
+      )
+      .order("asc")
+      .paginate(paginationOpts);
+
+    return {
+      ...page,
+      page: await Promise.all(page.page.map((event) => publicEventCard(ctx, event))),
     };
   },
 });

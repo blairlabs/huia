@@ -132,7 +132,11 @@ async function seedPeople(ctx: MutationCtx): Promise<SeededIds> {
   const existingClub = await ctx.db.query("organizations").first();
   const club: Id<"organizations"> =
     existingClub?._id ??
-    (await ctx.db.insert("organizations", { name: seedClub.name, updatedAt: Date.now() }));
+    (await ctx.db.insert("organizations", {
+      name: seedClub.name,
+      publicEventCount: 0,
+      updatedAt: Date.now(),
+    }));
 
   let adminMembership: Doc<"memberships"> | null = null;
   for (const membership of seedMemberships) {

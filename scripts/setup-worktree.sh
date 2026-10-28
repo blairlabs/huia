@@ -26,4 +26,10 @@ run_pnpm() {
 run_pnpm install --frozen-lockfile
 
 # 3. Create the local Convex backend and seed it (a no-op once seeded).
-run_pnpm db:seed
+# Seeding downloads the Convex backend, so it can fail without a network or
+# with a CLI problem. Installation succeeded, so keep the worktree usable and
+# tell the user how to finish rather than failing setup.
+if ! run_pnpm db:seed; then
+  echo "setup-worktree: warning: could not seed the local database." >&2
+  echo "setup-worktree: run 'pnpm db:seed' when ready; the app still starts without it." >&2
+fi

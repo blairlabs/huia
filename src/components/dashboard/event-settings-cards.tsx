@@ -1,5 +1,4 @@
 import { useState } from "react";
-import { Link } from "@tanstack/react-router";
 import { useMutation } from "convex/react";
 import { toast } from "sonner";
 import { z, type RefinementCtx } from "zod";
@@ -444,17 +443,7 @@ export function EventRegistrationSettingsCard({ event }: { event: EventDoc }) {
   );
 }
 
-export function EventPricingSettingsCard({
-  event,
-  orgSlug,
-  paymentsReady,
-  connectStatusLoaded,
-}: {
-  event: EventDoc;
-  orgSlug: string;
-  paymentsReady: boolean;
-  connectStatusLoaded: boolean;
-}) {
+export function EventPricingSettingsCard({ event }: { event: EventDoc }) {
   const update = useMutation(api.events.update);
 
   async function save(value: ReturnType<typeof pricingDraft>) {
@@ -535,33 +524,6 @@ export function EventPricingSettingsCard({
                     <Text variant="muted">Registration will be free for participants.</Text>
                   )
                 }
-              </form.Subscribe>
-
-              <form.Subscribe
-                selector={(state) => ({
-                  isPaid: state.values.isPaid,
-                  ticketPrice: state.values.ticketPrice,
-                })}
-              >
-                {({ isPaid, ticketPrice }) => {
-                  const ticketPriceCents = isPaid ? (parseTicketPriceCents(ticketPrice) ?? 0) : 0;
-                  const showPaymentWarning =
-                    ticketPriceCents > 0 && connectStatusLoaded && !paymentsReady;
-
-                  return showPaymentWarning ? (
-                    <Text variant="muted" className="text-amber-800">
-                      This event has a ticket price, but payments are not enabled yet.{" "}
-                      <Link
-                        to="/dashboard/$org/settings"
-                        params={{ org: orgSlug }}
-                        className="underline underline-offset-4"
-                      >
-                        Connect Stripe in organisation settings
-                      </Link>{" "}
-                      before opening registration, or paid checkout will be blocked.
-                    </Text>
-                  ) : null;
-                }}
               </form.Subscribe>
             </Stack>
           </CardContent>

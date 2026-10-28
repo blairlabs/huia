@@ -1,6 +1,6 @@
 /// <reference types="node" />
 // `pnpm dev:real`: runs the app against real services (a cloud dev Convex
-// deployment, WorkOS, Stripe, Resend) with secrets from Infisical. It syncs
+// deployment, Authentik, Stripe, Resend) with secrets from Infisical. It syncs
 // the Infisical /convex folder to the deployment, then runs `pnpm dev` with
 // the /web folder injected, which selects cloud mode: no emulators, no
 // emulator env. `pnpm env:sync` runs only the sync step.

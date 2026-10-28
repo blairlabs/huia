@@ -24,10 +24,10 @@ import { LineSkeleton } from "@/components/line-skeleton";
 import { NavMenu } from "./nav-menu";
 import type { NavItem } from "./types";
 
-export function EventNav({ orgSlug, eventId }: { orgSlug: string; eventId: Id<"events"> }) {
+export function EventNav({ eventId }: { eventId: Id<"events"> }) {
   const event = useQuery(api.events.getById, { eventId });
   const isLoading = event === undefined;
-  const base = `/dashboard/${orgSlug}/events/${eventId}`;
+  const base = `/dashboard/events/${eventId}`;
   const items: NavItem[] = [
     { label: "Overview", to: base, icon: DashboardSquare01Icon, exact: true },
     { label: "Participants", to: `${base}/participants`, icon: UserMultiple02Icon },
@@ -44,7 +44,7 @@ export function EventNav({ orgSlug, eventId }: { orgSlug: string; eventId: Id<"e
       <SidebarGroup>
         <SidebarMenu>
           <SidebarMenuItem>
-            <Link to="/dashboard/$org/events" params={{ org: orgSlug }}>
+            <Link to="/dashboard/events">
               <SidebarMenuButton render={<span />}>
                 <HugeiconsIcon icon={ArrowLeft01Icon} size={16} />
                 <span>All events</span>

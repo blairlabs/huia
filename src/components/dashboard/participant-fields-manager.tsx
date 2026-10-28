@@ -1,11 +1,4 @@
-import {
-  useEffect,
-  useRef,
-  useState,
-  type ComponentProps,
-  type ReactElement,
-  type ReactNode,
-} from "react";
+import { useState, type ComponentProps, type ReactElement, type ReactNode } from "react";
 import { useMutation, useQuery } from "convex/react";
 import type { FunctionReturnType } from "convex/server";
 import { z } from "zod";
@@ -33,6 +26,7 @@ import { Skeleton } from "@/components/ui/skeleton";
 import { Text } from "@/components/text";
 import { DeleteParticipantFieldDialog } from "@/components/dashboard/delete-participant-field-dialog";
 import { CardTitleSkeleton } from "@/components/dashboard/skeletons/shared";
+import { useResetFormOnOpen } from "@/hooks/use-reset-form-on-open";
 import { toastError } from "@/lib/toast";
 
 type FieldType = "text" | "textarea" | "select" | "checkbox";
@@ -381,7 +375,6 @@ function FieldFormDialog({
 function EditFieldDialog({ field }: { field: ParticipantField }) {
   const update = useMutation(api.participantFields.update);
   const [open, setOpen] = useState(false);
-  const wasOpen = useRef(open);
 
   const form = useAppForm({
     defaultValues: fieldFormValues(field),
@@ -406,12 +399,7 @@ function EditFieldDialog({ field }: { field: ParticipantField }) {
     },
   });
 
-  useEffect(() => {
-    if (open && !wasOpen.current) {
-      form.reset(fieldFormValues(field));
-    }
-    wasOpen.current = open;
-  }, [open, field, form]);
+  useResetFormOnOpen(open, form, fieldFormValues(field));
 
   return (
     <FieldFormDialog
@@ -464,7 +452,6 @@ function RestoreFieldButton({ fieldId }: { fieldId: Id<"participantFields"> }) {
 function AddFieldDialog({ eventId }: { eventId: Id<"events"> }) {
   const create = useMutation(api.participantFields.create);
   const [open, setOpen] = useState(false);
-  const wasOpen = useRef(open);
 
   const form = useAppForm({
     defaultValues: emptyFieldForm(),
@@ -480,24 +467,13 @@ function AddFieldDialog({ eventId }: { eventId: Id<"events"> }) {
           options: parseSelectOptions(parsed.type, parsed.optionsText),
         });
         setOpen(false);
-        form.reset(emptyFieldForm());
       } catch (err) {
         toastError(err, "Could not add field");
       }
     },
   });
 
-  useEffect(() => {
-    if (open && !wasOpen.current) {
-      form.reset(emptyFieldForm());
-    }
-    wasOpen.current = open;
-  }, [open, form]);
-
-  function handleOpenChange(next: boolean) {
-    setOpen(next);
-    if (!next) form.reset(emptyFieldForm());
-  }
+  useResetFormOnOpen(open, form, emptyFieldForm());
 
   return (
     <FieldFormDialog
@@ -509,7 +485,7 @@ function AddFieldDialog({ eventId }: { eventId: Id<"events"> }) {
       }
       title="Add participant field"
       open={open}
-      onOpenChange={handleOpenChange}
+      onOpenChange={setOpen}
       form={form}
       submitLabel="Add field"
       pendingLabel="Adding…"

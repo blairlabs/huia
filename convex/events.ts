@@ -4,14 +4,15 @@ import { internal } from "./_generated/api";
 import { internalMutation, mutation, query } from "./_generated/server";
 import type { Doc, Id } from "./_generated/dataModel";
 import type { MutationCtx, QueryCtx } from "./_generated/server";
-import { requireMembership, requireOwner } from "./lib/auth";
+import { requireAdmin, requireMembership, requireOrganization } from "./lib/auth";
 import {
   assertValidStatusTransition,
   getEventWithMembership,
-  getPublicEventBySlugs,
+  getPublicEventBySlug,
   requireEventEditable,
 } from "@/convex/lib/events";
-import { PUBLIC_EVENT_STATUSES } from "@/convex/lib/eventStatus";
+import { PUBLIC_EVENT_STATUSES, isPublicEventStatus } from "@/convex/lib/eventStatus";
+import { CAPPED_LIST_READ_LIMIT, toCappedList } from "./lib/cappedList";
 import { imageStoragePreview, validateImageStorage } from "@/convex/lib/images";
 import { LIST_LIMIT, MIN_CHARGE_CENTS, WAITLIST_CONFIRMATION_TEXT_MAX_CHARS } from "./lib/limits";
 import { resend } from "./lib/resend";
@@ -23,8 +24,9 @@ import { eventStatus, richTextContent } from "./schema";
 
 const EVENT_IMAGE_MAX_BYTES = 4 * 1024 * 1024;
 
-function startDateSort(startDate: number | undefined) {
-  return startDate ?? Number.MAX_SAFE_INTEGER;
+/** The last calendar day an Event covers; a single-day Event ends when it starts. */
+function lastDaySort(startDate: number | undefined, endDate: number | undefined) {
+  return endDate ?? startDate ?? Number.MAX_SAFE_INTEGER;
 }
 
 async function eventImagePreview(
@@ -36,9 +38,10 @@ async function eventImagePreview(
   return { imageUrl: image.url, imagePreview: image.preview };
 }
 
+// Event slugs are unique across the site, because the public URL is
+// /events/$slug.
 function uniqueEventSlug(
   ctx: MutationCtx,
-  orgId: Id<"organizations">,
   base: string,
   excludeId?: Id<"events">,
 ): Promise<string> {
@@ -48,7 +51,7 @@ function uniqueEventSlug(
     (slug) =>
       ctx.db
         .query("events")
-        .withIndex("by_org_and_slug", (q) => q.eq("orgId", orgId).eq("slug", slug))
+        .withIndex("by_slug", (q) => q.eq("slug", slug))
         .unique(),
     excludeId,
   );
@@ -58,11 +61,13 @@ export const listForOrg = query({
   args: { orgId: v.id("organizations") },
   handler: async (ctx, { orgId }) => {
     await requireMembership(ctx, orgId);
-    return ctx.db
-      .query("events")
-      .withIndex("by_org", (q) => q.eq("orgId", orgId))
-      .order("desc")
-      .take(LIST_LIMIT);
+    return toCappedList(
+      await ctx.db
+        .query("events")
+        .withIndex("by_org", (q) => q.eq("orgId", orgId))
+        .order("desc")
+        .take(CAPPED_LIST_READ_LIMIT),
+    );
   },
 });
 
@@ -110,9 +115,9 @@ export const getById = query({
 });
 
 export const getPublic = query({
-  args: { orgSlug: v.string(), eventSlug: v.string() },
-  handler: async (ctx, { orgSlug, eventSlug }) => {
-    const found = await getPublicEventBySlugs(ctx, orgSlug, eventSlug);
+  args: { eventSlug: v.string() },
+  handler: async (ctx, { eventSlug }) => {
+    const found = await getPublicEventBySlug(ctx, eventSlug);
     if (!found) return null;
     const { org, event } = found;
     const fields = await activeFields(ctx, event._id);
@@ -161,32 +166,29 @@ export async function insertEvent(
     ...fields
   }: NewEventFields,
 ): Promise<Id<"events">> {
+  const isPublic = isPublicEventStatus(status);
   const eventId = await ctx.db.insert("events", {
     ...fields,
-    slug: await uniqueEventSlug(ctx, fields.orgId, fields.name),
+    slug: await uniqueEventSlug(ctx, fields.name),
     status,
+    isPublic,
     ticketPriceCents,
     allowMultipleRegistrationsPerEmail,
     registeredCount: 0,
     checkedInCount: 0,
-    startDateSort: startDateSort(fields.startDate),
-    creationTimeDescSort: 0,
+    waitlistCount: 0,
+    lastDaySort: lastDaySort(fields.startDate, fields.endDate),
     updatedAt: Date.now(),
   });
-  const event = await ctx.db.get(eventId);
-  if (!event) throw new ConvexError("Event not found");
-  await ctx.db.patch(eventId, { creationTimeDescSort: -event._creationTime });
   return eventId;
 }
 
 export const create = mutation({
-  args: {
-    orgId: v.id("organizations"),
-    name: v.string(),
-  },
-  handler: async (ctx, { orgId, name }) => {
-    await requireOwner(ctx, orgId);
-    return await insertEvent(ctx, { orgId, name });
+  args: { name: v.string() },
+  handler: async (ctx, { name }) => {
+    const org = await requireOrganization(ctx);
+    await requireAdmin(ctx, org._id);
+    return await insertEvent(ctx, { orgId: org._id, name });
   },
 });
 
@@ -209,11 +211,14 @@ export const update = mutation({
     const event = await requireEventEditable(ctx, eventId);
 
     const patch: Record<string, unknown> = { updatedAt: Date.now(), ...rest };
-    if (rest.startDate !== undefined) {
-      patch.startDateSort = startDateSort(rest.startDate);
+    if (rest.startDate !== undefined || rest.endDate !== undefined) {
+      patch.lastDaySort = lastDaySort(
+        rest.startDate ?? event.startDate,
+        rest.endDate ?? event.endDate,
+      );
     }
     if (slug !== undefined) {
-      patch.slug = await uniqueEventSlug(ctx, event.orgId, slug, eventId);
+      patch.slug = await uniqueEventSlug(ctx, slug, eventId);
     }
     if (waitlistConfirmationText !== undefined) {
       if (
@@ -420,10 +425,12 @@ export const setStatus = mutation({
   handler: async (ctx, { eventId, status }) => {
     const event = await ctx.db.get(eventId);
     if (!event) throw new ConvexError("Event not found");
-    await requireOwner(ctx, event.orgId);
+    await requireAdmin(ctx, event.orgId);
     assertValidStatusTransition(event.status, status);
+    const isPublic = isPublicEventStatus(status);
     await ctx.db.patch(eventId, {
       status,
+      isPublic,
       updatedAt: Date.now(),
     });
     if (event.status !== "accepting" && status === "accepting") {
@@ -437,7 +444,7 @@ export const remove = mutation({
   handler: async (ctx, { eventId }) => {
     const event = await ctx.db.get(eventId);
     if (!event) throw new ConvexError("Event not found");
-    await requireOwner(ctx, event.orgId);
+    await requireAdmin(ctx, event.orgId);
     await ctx.scheduler.runAfter(0, internal.events.cascadeDelete, { eventId });
   },
 });

@@ -1,4 +1,4 @@
-// Shared HTML for the emulator's hosted pages (checkout, Connect onboarding).
+// Shared HTML for the emulator's hosted checkout pages.
 // A dev tool, so plain HTML with inline CSS and no client-side script.
 
 export function escapeHtml(value: string): string {

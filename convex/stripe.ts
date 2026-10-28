@@ -5,12 +5,9 @@ import { internal } from "./_generated/api";
 import { internalAction } from "./_generated/server";
 import { getStripe } from "./lib/stripe";
 
-// Checkout sessions are created with `stripeAccount` (direct charges), so
-// checkout.session.* events are emitted by the *connected* account, not the
-// platform. They only reach this endpoint if it is registered as a Connect
-// webhook ("Listen to events on connected accounts"), and STRIPE_WEBHOOK_SECRET
-// must be that Connect endpoint's signing secret. A plain account webhook will
-// never deliver these events, and paid registrations would never complete.
+// Checkout sessions are created on the account that owns STRIPE_SECRET_KEY, so
+// checkout.session.* events are delivered to that account's endpoint and
+// STRIPE_WEBHOOK_SECRET is its signing secret.
 export const handleWebhook = internalAction({
   args: { payload: v.string(), signature: v.string() },
   handler: async (ctx, { payload, signature }): Promise<boolean> => {
@@ -59,44 +56,6 @@ export const handleWebhook = internalAction({
         break;
       default:
         break;
-    }
-
-    return true;
-  },
-});
-
-// Connected accounts are Accounts v2, which emit "thin" event notifications on a
-// separate v2 event destination rather than v1 `account.updated` snapshots. This
-// endpoint verifies those with the v2 destination's signing secret
-// (STRIPE_ACCOUNT_WEBHOOK_SECRET) and tracks the merchant `card_payments`
-// capability so orgs flip to "payments enabled" as Stripe activates them.
-export const handleAccountWebhook = internalAction({
-  args: { payload: v.string(), signature: v.string() },
-  handler: async (ctx, { payload, signature }): Promise<boolean> => {
-    const secret = process.env.STRIPE_ACCOUNT_WEBHOOK_SECRET;
-    if (!secret) {
-      console.error("STRIPE_ACCOUNT_WEBHOOK_SECRET not configured");
-      return false;
-    }
-
-    const stripe = getStripe();
-    let notification;
-    try {
-      notification = await stripe.parseEventNotificationAsync(payload, signature, secret);
-    } catch (err) {
-      console.error("Invalid Stripe account webhook signature", err);
-      return false;
-    }
-
-    if (notification.type === "v2.core.account[configuration.merchant].capability_status_updated") {
-      const account = await stripe.v2.core.accounts.retrieve(notification.related_object.id, {
-        include: ["configuration.merchant"],
-      });
-      await ctx.runMutation(internal.organizations.updateStripeStatus, {
-        stripeAccountId: account.id,
-        paymentsEnabled:
-          account.configuration?.merchant?.capabilities?.card_payments?.status === "active",
-      });
     }
 
     return true;

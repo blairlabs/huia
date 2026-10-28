@@ -3,6 +3,7 @@ import { internal } from "./_generated/api";
 import { internalMutation } from "./_generated/server";
 import type { Doc, Id } from "./_generated/dataModel";
 import type { MutationCtx } from "./_generated/server";
+import { isStorageInUse } from "./lib/storageReferences";
 
 export const PENDING_UPLOAD_TTL_MS = 60 * 60 * 1000;
 const SWEEP_BATCH = 50;
@@ -99,6 +100,32 @@ async function sweepSponsorLogoUploads(ctx: MutationCtx, now: number) {
   return uploads.length === SWEEP_BATCH;
 }
 
+async function sweepUserAvatarUploads(ctx: MutationCtx, now: number) {
+  const uploads = await ctx.db
+    .query("userAvatarUploads")
+    .withIndex("by_pending_expires_at", (q) =>
+      q.gt("pendingExpiresAt", 0).lt("pendingExpiresAt", now),
+    )
+    .take(SWEEP_BATCH);
+
+  for (const upload of uploads) {
+    if (upload.pendingStorageId) {
+      const inUse = await isStorageInUse(ctx, upload.pendingStorageId, {
+        kind: "pendingUpload",
+        upload: { table: "userAvatarUploads", id: upload._id },
+      });
+      if (!inUse) await ctx.storage.delete(upload.pendingStorageId);
+    }
+    await ctx.db.patch(upload._id, {
+      pendingStorageId: undefined,
+      pendingExpiresAt: undefined,
+      updatedAt: now,
+    });
+  }
+
+  return uploads.length === SWEEP_BATCH;
+}
+
 export const sweepStaleUploads = internalMutation({
   args: { now: v.optional(v.number()) },
   handler: async (ctx, { now: requestedNow }) => {
@@ -106,6 +133,7 @@ export const sweepStaleUploads = internalMutation({
     const needsMore = [
       await sweepEventImageUploads(ctx, now),
       await sweepOrgBrandingUploads(ctx, now),
+      await sweepUserAvatarUploads(ctx, now),
       await sweepSponsorLogoUploads(ctx, now),
     ].some(Boolean);
 

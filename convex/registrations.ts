@@ -9,17 +9,19 @@ import {
   eventCountsAfterDeletes,
   getEventWithMembership,
   requireEventWithMembership,
-  requirePublicEventBySlugs,
+  requirePublicEventBySlug,
 } from "@/convex/lib/events";
 import { isAcceptingRegistrations } from "./lib/eventStatus";
 import { setTicketCheckedIn } from "./lib/checkIn";
-import { LIST_LIMIT } from "./lib/limits";
+import { CAPPED_LIST_READ_LIMIT, toCappedList } from "./lib/cappedList";
 import { answerHasValue, isAnswerEmpty } from "./lib/participantAnswers";
 import {
   assertEmailAvailableForEvent,
   buildFieldValuesFromFields,
   confirmRegistration,
   insertRegistrationWithTicket,
+  joinTicketsForRegistrationPage,
+  ticketForRegistration,
   validateAndBuildFieldValues,
   validateAttendee,
   type FieldValues,
@@ -35,17 +37,20 @@ const answerValue = v.union(v.string(), v.boolean(), v.null());
 const IMPORT_BATCH_LIMIT = 50;
 const EXPORT_SELECTED_LIMIT = 500;
 const EXPORT_PAGE_LIMIT = 500;
+const CHECK_IN_SEARCH_LIMIT = 20;
+// Convex search needs at least one letter or digit; a punctuation-only term
+// (the first keystroke of an email, say) would throw.
+const SEARCHABLE_TERM = /[\p{L}\p{N}]/u;
 
 export const register = mutation({
   args: {
-    orgSlug: v.string(),
     eventSlug: v.string(),
     attendeeName: v.string(),
     attendeeEmail: v.string(),
     answers: v.record(v.string(), answerValue),
   },
   handler: async (ctx, args) => {
-    const { event } = await requirePublicEventBySlugs(ctx, args.orgSlug, args.eventSlug);
+    const { event } = await requirePublicEventBySlug(ctx, args.eventSlug);
     if (!isAcceptingRegistrations(event.status)) {
       throw new ConvexError("Registration is closed for this event");
     }
@@ -64,20 +69,51 @@ export const listForEvent = query({
   args: { eventId: v.id("events") },
   handler: async (ctx, { eventId }) => {
     const event = await getEventWithMembership(ctx, eventId);
-    if (!event) return [];
-    const registrations = await ctx.db
+    if (!event) return toCappedList([]);
+    const overRead = await ctx.db
       .query("registrations")
       .withIndex("by_event", (q) => q.eq("eventId", eventId))
       .order("desc")
-      .take(LIST_LIMIT);
-    return Promise.all(
-      registrations.map(async (reg) => {
-        const ticket = await ctx.db
-          .query("tickets")
-          .withIndex("by_registration", (q) => q.eq("registrationId", reg._id))
-          .unique();
-        return { ...reg, ticket };
-      }),
+      .take(CAPPED_LIST_READ_LIMIT);
+    const list = toCappedList(overRead, event.registeredCount);
+    return { ...list, rows: await joinTicketsForRegistrationPage(ctx, eventId, list.rows) };
+  },
+});
+
+// Manual check-in lookup. Search indexes cover the whole Event, so a
+// participant outside the capped participants page is still findable.
+export const searchForEvent = query({
+  args: { eventId: v.id("events"), term: v.string() },
+  handler: async (ctx, { eventId, term }) => {
+    await requireEventWithMembership(ctx, eventId);
+    const search = term.trim();
+    if (!SEARCHABLE_TERM.test(search)) return [];
+    const [byName, byEmail] = await Promise.all([
+      ctx.db
+        .query("registrations")
+        .withSearchIndex("search_attendee_name", (q) =>
+          q.search("attendeeName", search).eq("eventId", eventId),
+        )
+        .take(CHECK_IN_SEARCH_LIMIT),
+      ctx.db
+        .query("registrations")
+        .withSearchIndex("search_attendee_email", (q) =>
+          q.search("attendeeEmail", search).eq("eventId", eventId),
+        )
+        .take(CHECK_IN_SEARCH_LIMIT),
+    ]);
+    const seen = new Set<Id<"registrations">>();
+    const matches: Doc<"registrations">[] = [];
+    for (const registration of [...byName, ...byEmail]) {
+      if (seen.has(registration._id)) continue;
+      seen.add(registration._id);
+      matches.push(registration);
+    }
+    return await Promise.all(
+      matches.map(async (registration) => ({
+        ...registration,
+        ticket: await ticketForRegistration(ctx, registration._id),
+      })),
     );
   },
 });
@@ -329,10 +365,7 @@ export const update = mutation({
       };
     }
 
-    const ticket = await ctx.db
-      .query("tickets")
-      .withIndex("by_registration", (q) => q.eq("registrationId", reg._id))
-      .unique();
+    const ticket = await ticketForRegistration(ctx, reg._id);
     if (!ticket) throw new ConvexError("Ticket not found");
 
     const now = Date.now();
@@ -362,10 +395,7 @@ async function requireOrganiserForRegistration(
 }
 
 async function registrationExportRow(ctx: QueryCtx, reg: Doc<"registrations">) {
-  const ticket = await ctx.db
-    .query("tickets")
-    .withIndex("by_registration", (q) => q.eq("registrationId", reg._id))
-    .unique();
+  const ticket = await ticketForRegistration(ctx, reg._id);
   return {
     _id: reg._id,
     attendeeName: reg.attendeeName,
@@ -395,10 +425,7 @@ async function deleteRegistration(
   ctx: MutationCtx,
   reg: { _id: Id<"registrations">; fieldValues: FieldValues },
 ): Promise<boolean> {
-  const ticket = await ctx.db
-    .query("tickets")
-    .withIndex("by_registration", (q) => q.eq("registrationId", reg._id))
-    .unique();
+  const ticket = await ticketForRegistration(ctx, reg._id);
   await decrementFieldAnswerCountsFromValues(ctx, reg.fieldValues);
   if (ticket) await ctx.db.delete(ticket._id);
   await ctx.db.delete(reg._id);

@@ -6,7 +6,7 @@ import type { NavItem } from "./types";
 
 const items: NavItem[] = [
   {
-    label: "General",
+    label: "Organisation",
     to: "/dashboard/settings",
     icon: Settings02Icon,
     exact: true,
@@ -14,18 +14,12 @@ const items: NavItem[] = [
   { label: "Account", to: "/dashboard/settings/account", icon: UserIcon },
 ];
 
-export function SettingsNav({
-  orgSlug,
-  orgsLoading,
-}: {
-  orgSlug: string | undefined;
-  orgsLoading: boolean;
-}) {
+export function SettingsNav() {
   return (
     <>
       <SidebarGroup>
         <SidebarMenu>
-          <DashboardBackLink orgSlug={orgSlug} orgsLoading={orgsLoading} />
+          <DashboardBackLink />
         </SidebarMenu>
       </SidebarGroup>
       <SidebarGroup>

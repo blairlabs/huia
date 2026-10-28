@@ -151,7 +151,7 @@ export function ParticipantsDataTable({
   const [exportingAll, setExportingAll] = useState(false);
   const [exportedAllCount, setExportedAllCount] = useState(0);
   const [exportingSelected, setExportingSelected] = useState(false);
-  const { org, event } = useParams({ strict: false }) as { org: string; event: string };
+  const { event } = useParams({ strict: false }) as { event: string };
 
   const columns = useMemo(
     () => [
@@ -279,8 +279,8 @@ export function ParticipantsDataTable({
       bulkBar={
         <BulkActionsBar selectedCount={selectedCount}>
           <Link
-            to="/dashboard/$org/events/$event/printables"
-            params={{ org, event }}
+            to="/dashboard/events/$event/printables"
+            params={{ event }}
             search={{ ids: selectedIds.join(",") }}
             className={cn(buttonVariants({ variant: "outline", size: "sm" }))}
           >

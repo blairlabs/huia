@@ -12,19 +12,17 @@ export function EventListRow({
   name,
   meta,
   status,
-  orgSlug,
   eventId,
 }: {
   name: string;
   meta: string;
   status: EventStatus;
-  orgSlug: string;
   eventId: Id<"events">;
 }) {
   return (
     <Link
-      to="/dashboard/$org/events/$event"
-      params={{ org: orgSlug, event: eventId }}
+      to="/dashboard/events/$event"
+      params={{ event: eventId }}
       className={cn(
         "group/card flex flex-col overflow-hidden rounded-xl bg-card py-0 text-sm text-card-foreground ring-1 ring-foreground/10 [--card-spacing:--spacing(4)] transition-colors hover:bg-muted/50 focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none",
       )}

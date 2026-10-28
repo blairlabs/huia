@@ -2,7 +2,6 @@ import { useState } from "react";
 import { useMutation } from "convex/react";
 import { toast } from "sonner";
 import { api } from "@/convex/_generated/api";
-import type { Id } from "@/convex/_generated/dataModel";
 import { UploadDropzone, type CurrentPreview } from "@/components/ui/upload";
 import { Stack } from "@/components/layout";
 import { Label } from "@/components/ui/label";
@@ -27,12 +26,10 @@ async function iconFileForUpload(file: File): Promise<File> {
 
 export function LogoUpload({
   kind,
-  orgId,
   currentPreview,
   disabled,
 }: {
   kind: OrgImageKind;
-  orgId: Id<"organizations">;
   currentPreview?: CurrentPreview | null;
   disabled?: boolean;
 }) {
@@ -57,22 +54,20 @@ export function LogoUpload({
       const uploadFile = kind === "icon" ? await iconFileForUpload(file) : file;
       await uploadFileWithWorkflow(uploadFile, {
         prepare: async () => {
-          const upload = await generateUploadUrl({ orgId, field: kind });
+          const upload = await generateUploadUrl({ field: kind });
           return { uploadUrl: upload.uploadUrl, context: upload };
         },
         commit: async ({ storageId, context }) => {
           await registerBrandingStorage({
-            orgId,
             uploadId: context.uploadId,
             field: kind,
             storageId,
           });
           await updateBranding({
-            orgId,
             ...(kind === "icon" ? { iconStorageId: storageId } : { logoStorageId: storageId }),
           });
         },
-        cleanup: ({ storageId }) => cleanupUpload({ orgId, storageId }),
+        cleanup: ({ storageId }) => cleanupUpload({ storageId }),
       });
       toast.success(`${label} updated`);
     } catch (err) {
@@ -85,8 +80,8 @@ export function LogoUpload({
   async function handleRemove() {
     setRemoving(true);
     try {
-      if (kind === "icon") await removeIcon({ orgId });
-      else await removeLogo({ orgId });
+      if (kind === "icon") await removeIcon();
+      else await removeLogo();
       toast.success(`${label} removed`);
     } catch (err) {
       toastError(err, `Could not remove ${label.toLowerCase()}`);
@@ -102,6 +97,7 @@ export function LogoUpload({
         accept="image/webp,image/png,image/jpeg"
         maxBytes={maxBytes}
         disabled={busy}
+        busy={uploading}
         onUpload={handleFiles}
         currentPreview={currentPreview}
         chooseLabel={hasImage ? "Change" : "Upload"}

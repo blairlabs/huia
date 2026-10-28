@@ -1,6 +1,7 @@
 import { Fragment } from "react";
 import { Link, useRouterState } from "@tanstack/react-router";
-import { useQuery } from "convex/react";
+import { useQuery } from "@tanstack/react-query";
+import { convexQuery } from "@convex-dev/react-query";
 import { api } from "@/convex/_generated/api";
 import type { Id } from "@/convex/_generated/dataModel";
 import { asOptionalId, useRouteParams } from "@/lib/ids";
@@ -35,12 +36,17 @@ export function DashboardBreadcrumbs() {
   const { event, campaignId } = useRouteParams();
   const eventId = asOptionalId<"events">(event);
   const emailCampaignId = asOptionalId<"emailCampaigns">(campaignId);
-  const org = useQuery(api.organizations.get);
-  const eventDoc = useQuery(api.events.getById, eventId ? { eventId } : "skip");
+  const { data: org } = useQuery(convexQuery(api.organizations.get));
 
-  const campaign = useQuery(
-    api.communications.getCampaignBreadcrumb,
-    eventId && emailCampaignId ? { eventId, campaignId: emailCampaignId } : "skip",
+  const { data: eventDoc } = useQuery(
+    convexQuery(api.events.getById, eventId ? { eventId } : "skip"),
+  );
+
+  const { data: campaign } = useQuery(
+    convexQuery(
+      api.communications.getCampaignBreadcrumb,
+      eventId && emailCampaignId ? { eventId, campaignId: emailCampaignId } : "skip",
+    ),
   );
 
   const crumbs = buildCrumbs({

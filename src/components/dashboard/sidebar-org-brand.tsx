@@ -1,5 +1,6 @@
 import { Link } from "@tanstack/react-router";
-import { useQuery } from "convex/react";
+import { useQuery } from "@tanstack/react-query";
+import { convexQuery } from "@convex-dev/react-query";
 import { api } from "@/convex/_generated/api";
 import { EntityAvatar } from "@/components/entity-avatar";
 import { SidebarMenu, SidebarMenuButton, SidebarMenuItem } from "@/components/ui/sidebar";
@@ -8,7 +9,7 @@ import { Skeleton } from "@/components/ui/skeleton";
 
 /** The organisation's mark and name at the top of the dashboard sidebar. */
 export function SidebarOrgBrand() {
-  const org = useQuery(api.organizations.get);
+  const { data: org } = useQuery(convexQuery(api.organizations.get));
 
   if (org === undefined) {
     return (

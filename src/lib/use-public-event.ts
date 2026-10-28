@@ -1,4 +1,5 @@
-import { useQuery } from "convex/react";
+import { useQuery } from "@tanstack/react-query";
+import { convexQuery } from "@convex-dev/react-query";
 import { api } from "@/convex/_generated/api";
 
 /**
@@ -7,5 +8,5 @@ import { api } from "@/convex/_generated/api";
  * event is not found.
  */
 export function usePublicEvent(eventSlug: string) {
-  return useQuery(api.events.getPublic, { eventSlug });
+  return useQuery(convexQuery(api.events.getPublic, { eventSlug })).data;
 }

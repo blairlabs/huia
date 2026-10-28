@@ -7,6 +7,7 @@ Core priorities, in order: **performance**, **reliability**, **maintainability**
 - Base UI uses render props, not `asChild`.
 - A link styled as a button uses `<Link className={cn(buttonVariants({}))}>`, never `<Button>`.
 - Convex is the source of truth for roles and all authorisation; enforce every check server-side in Convex functions.
+- Query data through `convexQuery` from `@convex-dev/react-query` and TanStack Query: `useSuspenseQuery` where the server render needs the data, `useQuery` elsewhere. A loader that must server-render a query uses `context.queryClient.query({ ...convexQuery(...), staleTime: "static" })`. Mutations, actions, `usePaginatedQuery` and imperative `useConvex()` calls stay on `convex/react`.
 - Schema is not in production: change it freely and reset the dev DB. No migrations or fallbacks.
 - Extract duplicated logic. Change existing code rather than bolting on workarounds.
 - Commit messages follow Conventional Commits.

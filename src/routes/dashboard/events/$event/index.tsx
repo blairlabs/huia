@@ -1,5 +1,6 @@
 import { createFileRoute, notFound } from "@tanstack/react-router";
-import { useQuery } from "convex/react";
+import { useQuery } from "@tanstack/react-query";
+import { convexQuery } from "@convex-dev/react-query";
 import { api } from "@/convex/_generated/api";
 import { Badge } from "@/components/ui/badge";
 import { Row, Stack } from "@/components/layout";
@@ -20,7 +21,7 @@ export const Route = createFileRoute("/dashboard/events/$event/")({
 function EventOverview() {
   const { org, isAdmin } = useOrg();
   const { eventId, event } = useEvent();
-  const stats = useQuery(api.analytics.forEvent, { eventId });
+  const { data: stats } = useQuery(convexQuery(api.analytics.forEvent, { eventId }));
   const isLoading = event === undefined || org === undefined;
   const isNotFound = !event || !org;
 

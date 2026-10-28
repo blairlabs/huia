@@ -1,5 +1,7 @@
 import { Link, createFileRoute, notFound } from "@tanstack/react-router";
-import { usePaginatedQuery, useQuery } from "convex/react";
+import { useSuspenseQuery } from "@tanstack/react-query";
+import { convexQuery } from "@convex-dev/react-query";
+import { usePaginatedQuery } from "convex/react";
 import { HugeiconsIcon } from "@hugeicons/react";
 import { Calendar03Icon, Location01Icon } from "@hugeicons/core-free-icons";
 import type { FunctionReturnType } from "convex/server";
@@ -26,7 +28,16 @@ import { LineSkeleton } from "@/components/line-skeleton";
 import { formatEventDates, formatPrice } from "@/lib/format";
 import { useToday } from "@/hooks/use-today";
 
-export const Route = createFileRoute("/")({ component: OrgPage });
+const orgPageQuery = convexQuery(api.organizations.getPublicPage, {});
+
+export const Route = createFileRoute("/")({
+  loader: async ({ context }) => {
+    const page = await context.queryClient.query({ ...orgPageQuery, staleTime: "static" });
+
+    if (page === null) throw notFound();
+  },
+  component: OrgPage,
+});
 
 type PublicEvent = FunctionReturnType<typeof api.organizations.listPublicEvents>["page"][number];
 
@@ -89,46 +100,30 @@ function EventCard({ event }: { event: PublicEvent }) {
 
 const skeletonCards = ["first", "second", "third"] as const;
 
-function OrgPageSkeleton() {
+function EventCardsSkeleton() {
   return (
-    <div className="min-h-svh">
-      <Container as="header" size="5xl">
-        <Row gap={2} className="items-center">
-          <Skeleton className="size-5 shrink-0 rounded-full" />
-          <LineSkeleton className="w-24 text-sm" />
-        </Row>
-      </Container>
-      <Container as="main" size="5xl" className="py-0 pb-24">
-        <Stack gap={4}>
-          <Row className="justify-between">
-            <LineSkeleton className="w-20 text-2xl font-semibold tracking-tight" />
-            <Skeleton className="h-7 w-24 rounded-full" />
-          </Row>
-          <div className="grid gap-6 md:grid-cols-2 lg:grid-cols-3">
-            {skeletonCards.map((key) => (
-              <Card key={key} className="pt-0">
-                <Skeleton className="aspect-[16/9] rounded-none" />
-                <CardHeader>
-                  <LineSkeleton className="w-40 text-base font-medium" />
-                </CardHeader>
-                <CardContent>
-                  <Stack gap={2}>
-                    <LineSkeleton className="w-36 text-sm" />
-                    <LineSkeleton className="w-28 text-sm" />
-                  </Stack>
-                </CardContent>
-              </Card>
-            ))}
-          </div>
-        </Stack>
-      </Container>
+    <div className="grid gap-6 md:grid-cols-2 lg:grid-cols-3">
+      {skeletonCards.map((key) => (
+        <Card key={key} className="pt-0">
+          <Skeleton className="aspect-[16/9] rounded-none" />
+          <CardHeader>
+            <LineSkeleton className="w-40 text-base font-medium" />
+          </CardHeader>
+          <CardContent>
+            <Stack gap={2}>
+              <LineSkeleton className="w-36 text-sm" />
+              <LineSkeleton className="w-28 text-sm" />
+            </Stack>
+          </CardContent>
+        </Card>
+      ))}
     </div>
   );
 }
 
 function OrgPage() {
-  const page = useQuery(api.organizations.getPublicPage);
   const today = useToday();
+  const { data: page } = useSuspenseQuery(orgPageQuery);
 
   const events = usePaginatedQuery(
     api.organizations.listPublicEvents,
@@ -136,9 +131,11 @@ function OrgPage() {
     { initialNumItems: PUBLIC_EVENT_PAGE_SIZE },
   );
 
-  if (page === undefined || events.status === "LoadingFirstPage") return <OrgPageSkeleton />;
-
   if (page === null) throw notFound();
+
+  // The list is date-filtered by the visitor's local day, so it stays on the
+  // client and does not use the server render.
+  const canLoadMore = events.status === "CanLoadMore" || events.status === "LoadingMore";
 
   return (
     <PublicPage org={page.org}>
@@ -163,14 +160,16 @@ function OrgPage() {
               <Text variant="title">Upcoming events</Text>
             </Stack>
 
-            {events.results.length > 0 ? (
+            {events.status === "LoadingFirstPage" ? (
+              <EventCardsSkeleton />
+            ) : events.results.length > 0 ? (
               <Stack gap={6}>
                 <div className="grid gap-6 md:grid-cols-2 lg:grid-cols-3">
                   {events.results.map((event) => (
                     <EventCard key={event._id} event={event} />
                   ))}
                 </div>
-                {events.status === "CanLoadMore" || events.status === "LoadingMore" ? (
+                {canLoadMore ? (
                   <Button
                     variant="outline"
                     className="w-fit"

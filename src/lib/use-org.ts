@@ -1,4 +1,5 @@
-import { useQuery } from "convex/react";
+import { useQuery } from "@tanstack/react-query";
+import { convexQuery } from "@convex-dev/react-query";
 import { api } from "@/convex/_generated/api";
 
 /**
@@ -7,9 +8,9 @@ import { api } from "@/convex/_generated/api";
  * hits the membership-gated query.
  */
 export function useOrg() {
-  const role = useQuery(api.memberships.current);
+  const { data: role } = useQuery(convexQuery(api.memberships.current));
   const isAdmin = role === "admin";
-  const org = useQuery(api.organizations.get, isAdmin ? {} : "skip");
+  const { data: org } = useQuery(convexQuery(api.organizations.get, isAdmin ? {} : "skip"));
 
   return { org, role, isAdmin };
 }

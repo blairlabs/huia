@@ -13,43 +13,6 @@ function FormFieldSkeleton() {
   );
 }
 
-export function PublicEventSkeleton() {
-  return (
-    <div className="min-h-svh">
-      <Container as="header" size="5xl">
-        <PublicBreadcrumbSkeleton />
-      </Container>
-
-      <Container as="main" size="5xl" className="py-0 pb-24">
-        <Stack gap={6}>
-          <Stack gap={2}>
-            <LineSkeleton className="text-3xl font-semibold tracking-tight w-72" />
-            <Row gap={2}>
-              <Skeleton className="size-4 shrink-0 rounded-sm" />
-              <LineSkeleton className="text-sm text-muted-foreground w-48" />
-            </Row>
-            <Row gap={2}>
-              <Skeleton className="size-4 shrink-0 rounded-sm" />
-              <LineSkeleton className="text-sm text-muted-foreground w-36" />
-            </Row>
-          </Stack>
-
-          <Row gap={3}>
-            <Skeleton className="h-9 w-28 rounded-lg" />
-            <Skeleton className="h-9 w-24 rounded-lg" />
-          </Row>
-
-          <Stack gap={2}>
-            <LineSkeleton className="text-base leading-6" />
-            <LineSkeleton className="text-base leading-6" />
-            <LineSkeleton className="text-base leading-6 w-3/4" />
-          </Stack>
-        </Stack>
-      </Container>
-    </div>
-  );
-}
-
 function PublicBreadcrumbSkeleton({ className }: { className?: string }) {
   return (
     <Row gap={2} className={className}>

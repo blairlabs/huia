@@ -1,6 +1,9 @@
 import { Link, createFileRoute, notFound } from "@tanstack/react-router";
+import { useSuspenseQuery } from "@tanstack/react-query";
+import { convexQuery } from "@convex-dev/react-query";
 import { HugeiconsIcon } from "@hugeicons/react";
 import { Calendar03Icon, Location01Icon } from "@hugeicons/core-free-icons";
+import { api } from "@/convex/_generated/api";
 import { WaitlistForm } from "@/components/forms/waitlist-form";
 import { buttonVariants } from "@/components/ui/button";
 import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip";
@@ -10,20 +13,28 @@ import { RichTextRenderer } from "@/components/rich-text-renderer";
 import { PublicEventBreadcrumb } from "@/components/public/public-breadcrumbs";
 import { PublicPage } from "@/components/public/public-page";
 import { PolicyLinks } from "@/components/public/policy-links";
-import { PublicEventSkeleton } from "@/components/public/skeletons";
 import { cn } from "@/lib/utils";
-import { usePublicEvent } from "@/lib/use-public-event";
 import { formatEventDates, formatPrice } from "@/lib/format";
 import { isAcceptingRegistrations, isWaitlistStatus } from "@/convex/lib/eventStatus";
 import { hasRichTextContent } from "@/convex/lib/richTextPlainText";
 
-export const Route = createFileRoute("/events/$event/")({ component: PublicEvent });
+const publicEventQuery = (eventSlug: string) => convexQuery(api.events.getPublic, { eventSlug });
+
+export const Route = createFileRoute("/events/$event/")({
+  loader: async ({ context, params }) => {
+    const data = await context.queryClient.query({
+      ...publicEventQuery(params.event),
+      staleTime: "static",
+    });
+
+    if (data === null) throw notFound();
+  },
+  component: PublicEvent,
+});
 
 function PublicEvent() {
   const { event } = Route.useParams();
-  const data = usePublicEvent(event);
-
-  if (data === undefined) return <PublicEventSkeleton />;
+  const { data } = useSuspenseQuery(publicEventQuery(event));
 
   if (data === null) throw notFound();
 
@@ -82,7 +93,7 @@ function PublicEvent() {
                 {acceptingRegistrations ? (
                   <Link
                     to="/events/$event/register"
-                    params={{ event }}
+                    params={{ event: event }}
                     className={cn(buttonVariants({ size: "lg" }))}
                   >
                     Register

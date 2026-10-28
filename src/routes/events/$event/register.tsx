@@ -1,4 +1,6 @@
 import { createFileRoute, notFound } from "@tanstack/react-router";
+import { convexQuery } from "@convex-dev/react-query";
+import { api } from "@/convex/_generated/api";
 import { RegistrationForm } from "@/components/forms/registration-form";
 import { Container, Stack } from "@/components/layout";
 import { PublicRegisterBreadcrumb } from "@/components/public/public-breadcrumbs";
@@ -10,6 +12,14 @@ import { isAcceptingRegistrations } from "@/convex/lib/eventStatus";
 import { usePublicEvent } from "@/lib/use-public-event";
 
 export const Route = createFileRoute("/events/$event/register")({
+  loader: async ({ context, params }) => {
+    const data = await context.queryClient.query({
+      ...convexQuery(api.events.getPublic, { eventSlug: params.event }),
+      staleTime: "static",
+    });
+
+    if (data === null) throw notFound();
+  },
   component: Register,
 });
 

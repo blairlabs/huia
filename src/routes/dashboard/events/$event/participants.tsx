@@ -1,5 +1,6 @@
 import { createFileRoute } from "@tanstack/react-router";
-import { useQuery } from "convex/react";
+import { useQuery } from "@tanstack/react-query";
+import { convexQuery } from "@convex-dev/react-query";
 import { api } from "@/convex/_generated/api";
 import { Stack } from "@/components/layout";
 import { Text } from "@/components/text";
@@ -14,8 +15,14 @@ export const Route = createFileRoute("/dashboard/events/$event/participants")({
 
 function Participants() {
   const { eventId } = useEvent();
-  const registrations = useQuery(api.registrations.listForEvent, { eventId });
-  const fields = useQuery(api.participantFields.listForParticipantTable, { eventId });
+
+  const { data: registrations } = useQuery(
+    convexQuery(api.registrations.listForEvent, { eventId }),
+  );
+
+  const { data: fields } = useQuery(
+    convexQuery(api.participantFields.listForParticipantTable, { eventId }),
+  );
 
   const isLoading = registrations === undefined || fields === undefined;
 

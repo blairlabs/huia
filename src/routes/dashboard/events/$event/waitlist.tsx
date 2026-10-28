@@ -1,5 +1,6 @@
 import { createFileRoute, notFound } from "@tanstack/react-router";
-import { useQuery } from "convex/react";
+import { useQuery } from "@tanstack/react-query";
+import { convexQuery } from "@convex-dev/react-query";
 import { api } from "@/convex/_generated/api";
 import { Stack } from "@/components/layout";
 import { Text } from "@/components/text";
@@ -14,7 +15,10 @@ export const Route = createFileRoute("/dashboard/events/$event/waitlist")({
 
 function Waitlist() {
   const { eventId, event } = useEvent();
-  const entries = useQuery(api.waitlist.listForEvent, event ? { eventId } : "skip");
+
+  const { data: entries } = useQuery(
+    convexQuery(api.waitlist.listForEvent, event ? { eventId } : "skip"),
+  );
 
   if (event === undefined) return <ParticipantsTableSkeleton />;
 

@@ -1,4 +1,5 @@
-import { useQuery } from "convex/react";
+import { useQuery } from "@tanstack/react-query";
+import { convexQuery } from "@convex-dev/react-query";
 import { api } from "@/convex/_generated/api";
 import { asId, useRouteParams } from "@/lib/ids";
 
@@ -7,7 +8,7 @@ export function useEvent() {
 
   if (!event) throw new Error("Missing event route param");
   const eventId = asId<"events">(event);
-  const doc = useQuery(api.events.getById, { eventId });
+  const { data: doc } = useQuery(convexQuery(api.events.getById, { eventId }));
 
   return { eventId, event: doc };
 }

@@ -1,6 +1,8 @@
 import { useState } from "react";
 import { createFileRoute, notFound } from "@tanstack/react-router";
-import { useMutation, usePaginatedQuery, useQuery } from "convex/react";
+import { useMutation, usePaginatedQuery } from "convex/react";
+import { useQuery } from "@tanstack/react-query";
+import { convexQuery } from "@convex-dev/react-query";
 import { api } from "@/convex/_generated/api";
 import type { Doc, Id } from "@/convex/_generated/dataModel";
 import { asId } from "@/lib/ids";
@@ -161,10 +163,12 @@ function CampaignDetail() {
   const eventId = asId<"events">(event);
   const { isAdmin } = useOrg();
 
-  const data = useQuery(api.communications.getCampaign, {
-    eventId,
-    campaignId: asId<"emailCampaigns">(campaignId),
-  });
+  const { data } = useQuery(
+    convexQuery(api.communications.getCampaign, {
+      eventId,
+      campaignId: asId<"emailCampaigns">(campaignId),
+    }),
+  );
 
   const cancelScheduled = useMutation(api.communications.cancelScheduled);
 

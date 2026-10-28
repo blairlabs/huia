@@ -1,5 +1,7 @@
 import { useCallback, useState } from "react";
-import { useMutation, useQuery } from "convex/react";
+import { useMutation } from "convex/react";
+import { useQuery } from "@tanstack/react-query";
+import { convexQuery } from "@convex-dev/react-query";
 import { toast } from "sonner";
 import { z } from "zod";
 import { api } from "@/convex/_generated/api";
@@ -35,7 +37,7 @@ const profileSchema = z.object({
 type ProfileValues = z.infer<typeof profileSchema>;
 
 export function ProfileCard() {
-  const user = useQuery(api.users.current);
+  const { data: user } = useQuery(convexQuery(api.users.current));
 
   // Build the form only once the user has loaded, so its defaults are their
   // saved name rather than an empty placeholder.

@@ -1,6 +1,8 @@
 import { useCallback, useState } from "react";
 import { createFileRoute } from "@tanstack/react-router";
-import { useMutation, useQuery } from "convex/react";
+import { useMutation } from "convex/react";
+import { useQuery } from "@tanstack/react-query";
+import { convexQuery } from "@convex-dev/react-query";
 import { toast } from "sonner";
 import { api } from "@/convex/_generated/api";
 import type { Id } from "@/convex/_generated/dataModel";
@@ -49,9 +51,11 @@ function CheckIn() {
   const [search, setSearch] = useState("");
   const debouncedSearch = useDebouncedValue(search.trim(), 250);
 
-  const matches = useQuery(
-    api.registrations.searchForEvent,
-    debouncedSearch ? { eventId, term: debouncedSearch } : "skip",
+  const { data: matches } = useQuery(
+    convexQuery(
+      api.registrations.searchForEvent,
+      debouncedSearch ? { eventId, term: debouncedSearch } : "skip",
+    ),
   );
 
   const checkInWithRollingQr = useMutation(api.tickets.checkInWithRollingQr);

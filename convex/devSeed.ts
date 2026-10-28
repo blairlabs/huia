@@ -122,7 +122,7 @@ async function seedPeople(ctx: MutationCtx): Promise<SeededIds> {
 
     if (existing) {
       // Leave a customized name or photo alone: the seed must not undo an edit.
-      await ctx.db.patch(existing._id, {
+      await ctx.db.patch("users", existing._id, {
         email: user.email,
         name: existing.nameCustomized ? existing.name : name,
         updatedAt: Date.now(),
@@ -166,7 +166,7 @@ async function seedPeople(ctx: MutationCtx): Promise<SeededIds> {
       .unique();
 
     const membershipId = existing
-      ? (await ctx.db.patch(existing._id, {
+      ? (await ctx.db.patch("memberships", existing._id, {
           role: membership.role,
           status: "active",
           updatedAt: Date.now(),
@@ -181,7 +181,7 @@ async function seedPeople(ctx: MutationCtx): Promise<SeededIds> {
         });
 
     if (membership.role !== "admin") continue;
-    const row = await ctx.db.get(membershipId);
+    const row = await ctx.db.get("memberships", membershipId);
 
     if (!row) throw new ConvexError("Seed admin membership missing");
     adminMembership = row;
@@ -193,7 +193,7 @@ async function seedPeople(ctx: MutationCtx): Promise<SeededIds> {
 }
 
 async function applyBranding(ctx: MutationCtx, org: Id<"organizations">, images: ImageIds) {
-  await ctx.db.patch(org, {
+  await ctx.db.patch("organizations", org, {
     name: seedOrg.name,
     accentColor: normalizeHexColor(seedOrg.accentColor),
     publicDescription: richText([seedOrg.publicDescription]),
@@ -220,7 +220,7 @@ async function insertFields(ctx: MutationCtx, eventId: Id<"events">, fixture: Se
       updatedAt: Date.now(),
     });
 
-    const doc = await ctx.db.get(fieldId);
+    const doc = await ctx.db.get("participantFields", fieldId);
 
     if (doc) fields.push(doc);
   }
@@ -277,7 +277,10 @@ async function insertRegistrations(
     }
   }
 
-  await ctx.db.patch(event._id, { registeredCount: seeded.length, updatedAt: Date.now() });
+  await ctx.db.patch("events", event._id, {
+    registeredCount: seeded.length,
+    updatedAt: Date.now(),
+  });
 
   for (const { registrationId, at } of checkIns) {
     const ticket = await ctx.db
@@ -285,7 +288,7 @@ async function insertRegistrations(
       .withIndex("by_registration", (q) => q.eq("registrationId", registrationId))
       .unique();
 
-    const fresh = await ctx.db.get(event._id);
+    const fresh = await ctx.db.get("events", event._id);
 
     if (!ticket || !fresh) throw new ConvexError("Seed ticket missing");
     await setTicketCheckedIn(ctx, ticket, fresh, true, organiser._id, at);
@@ -331,7 +334,7 @@ async function insertCampaign(
       { campaignId, cursor: null },
     );
 
-    await ctx.db.patch(campaignId, { dispatchFunctionId });
+    await ctx.db.patch("emailCampaigns", campaignId, { dispatchFunctionId });
 
     return;
   }
@@ -375,11 +378,11 @@ async function seedEvent(ctx: MutationCtx, ids: SeededIds, fixture: SeedEvent, i
     description: richText(fixture.description),
   });
 
-  await ctx.db.patch(eventId, {
+  await ctx.db.patch("events", eventId, {
     bannerStorageId: images[`event-${fixture.key}`],
     waitlistConfirmationText: fixture.waitlistConfirmationText,
   });
-  const event = await ctx.db.get(eventId);
+  const event = await ctx.db.get("events", eventId);
 
   if (!event) throw new ConvexError("Seed event missing");
 
@@ -392,7 +395,7 @@ async function seedEvent(ctx: MutationCtx, ids: SeededIds, fixture: SeedEvent, i
     await ctx.db.insert("waitlistEntries", { eventId, name, email, updatedAt: Date.now() });
   }
 
-  await ctx.db.patch(eventId, { waitlistCount: fixture.waitlist?.length ?? 0 });
+  await ctx.db.patch("events", eventId, { waitlistCount: fixture.waitlist?.length ?? 0 });
 
   for (const code of fixture.discountCodes ?? []) {
     await ctx.db.insert("discountCodes", { eventId, ...code, updatedAt: Date.now() });

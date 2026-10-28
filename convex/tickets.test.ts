@@ -72,8 +72,8 @@ test("a current rolling QR code checks the ticket in", async () => {
   expect(checkedIn.alreadyCheckedIn).toBe(false);
 
   const state = await t.run(async (ctx) => ({
-    event: await ctx.db.get(event._id),
-    ticket: await ctx.db.get(ticket._id),
+    event: await ctx.db.get("events", event._id),
+    ticket: await ctx.db.get("tickets", ticket._id),
   }));
 
   expect(state.event?.checkedInCount).toBe(1);
@@ -94,8 +94,8 @@ test("an expired rolling QR code is rejected", async () => {
   ).rejects.toThrow("Ticket QR code has expired");
 
   const state = await t.run(async (ctx) => ({
-    event: await ctx.db.get(event._id),
-    ticket: await ctx.db.get(ticket._id),
+    event: await ctx.db.get("events", event._id),
+    ticket: await ctx.db.get("tickets", ticket._id),
   }));
 
   expect(state.event?.checkedInCount).toBe(0);
@@ -118,6 +118,6 @@ test("checking in twice is idempotent and counts the participant once", async ()
   expect(second.alreadyCheckedIn).toBe(true);
   expect(second.checkedInAt).toBe(first.checkedInAt);
 
-  const state = await t.run(async (ctx) => await ctx.db.get(event._id));
+  const state = await t.run(async (ctx) => await ctx.db.get("events", event._id));
   expect(state?.checkedInCount).toBe(1);
 });

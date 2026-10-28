@@ -61,7 +61,7 @@ test("a paid checkout creates exactly one registration and one ticket", async ()
   const state = await t.run(async (ctx) => ({
     registrations: await ctx.db.query("registrations").collect(),
     tickets: await ctx.db.query("tickets").collect(),
-    event: await ctx.db.get(event._id),
+    event: await ctx.db.get("events", event._id),
   }));
 
   expect(state.registrations).toHaveLength(1);
@@ -92,7 +92,7 @@ test("a replayed webhook returns the original ticket without registering twice",
   const state = await t.run(async (ctx) => ({
     registrations: await ctx.db.query("registrations").collect(),
     tickets: await ctx.db.query("tickets").collect(),
-    event: await ctx.db.get(event._id),
+    event: await ctx.db.get("events", event._id),
   }));
 
   expect(state.registrations).toHaveLength(1);

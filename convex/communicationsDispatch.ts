@@ -49,7 +49,7 @@ async function applyDeliveryUpdate(
   update: DeliveryUpdate,
 ): Promise<boolean> {
   if (DELIVERY_STATUS_RANK[update.status] <= DELIVERY_STATUS_RANK[delivery.status]) return false;
-  await ctx.db.patch(delivery._id, {
+  await ctx.db.patch("emailDeliveries", delivery._id, {
     status: update.status,
     error: update.error,
     updatedAt: Date.now(),
@@ -70,7 +70,7 @@ export const dispatch = internalMutation({
     cursor: v.union(v.string(), v.null()),
   },
   handler: async (ctx, { campaignId, cursor }) => {
-    const campaign = await ctx.db.get(campaignId);
+    const campaign = await ctx.db.get("emailCampaigns", campaignId);
 
     if (!campaign || campaign.status === "canceled") return;
 
@@ -121,7 +121,7 @@ export const dispatch = internalMutation({
       patch.activeBatch = { number: batchNumber, deliveryIds, nextCursor };
     }
 
-    await ctx.db.patch(campaignId, patch);
+    await ctx.db.patch("emailCampaigns", campaignId, patch);
 
     if (!hasBatch) {
       await continueOrFinish(ctx, campaignId, nextCursor);
@@ -152,7 +152,7 @@ async function continueOrFinish(
   }
 
   const now = Date.now();
-  await ctx.db.patch(campaignId, { status: "sent", sentAt: now, updatedAt: now });
+  await ctx.db.patch("emailCampaigns", campaignId, { status: "sent", sentAt: now, updatedAt: now });
 }
 
 // How to record the failure of a batch's pending deliveries.
@@ -173,7 +173,9 @@ async function settlePendingDeliveries(
   deliveryIds: Id<"emailDeliveries">[],
   failure: PendingDeliveryFailure,
 ): Promise<void> {
-  const deliveries = await Promise.all(deliveryIds.map((deliveryId) => ctx.db.get(deliveryId)));
+  const deliveries = await Promise.all(
+    deliveryIds.map((deliveryId) => ctx.db.get("emailDeliveries", deliveryId)),
+  );
 
   const pending = deliveries.filter(
     (delivery): delivery is Doc<"emailDeliveries"> =>
@@ -183,13 +185,15 @@ async function settlePendingDeliveries(
   const missingRegistrationError = failure.missingRegistrationError;
 
   const registrations = missingRegistrationError
-    ? await Promise.all(pending.map((delivery) => ctx.db.get(delivery.registrationId)))
+    ? await Promise.all(
+        pending.map((delivery) => ctx.db.get("registrations", delivery.registrationId)),
+      )
     : null;
 
   const now = Date.now();
 
   for (const [index, delivery] of pending.entries()) {
-    await ctx.db.patch(delivery._id, {
+    await ctx.db.patch("emailDeliveries", delivery._id, {
       status: "failed",
       error:
         registrations?.[index] === null && missingRegistrationError
@@ -212,7 +216,7 @@ async function closeActiveBatch(ctx: MutationCtx, campaign: Doc<"emailCampaigns"
     missingRegistrationError: "Participant no longer registered",
   });
   const now = Date.now();
-  await ctx.db.patch(campaign._id, {
+  await ctx.db.patch("emailCampaigns", campaign._id, {
     activeBatch: undefined,
     updatedAt: now,
   });
@@ -225,7 +229,7 @@ async function closeActiveBatch(ctx: MutationCtx, campaign: Doc<"emailCampaigns"
 export const finishCampaignBatch = internalMutation({
   args: { campaignId: v.id("emailCampaigns"), batchNumber: v.number() },
   handler: async (ctx, { campaignId, batchNumber }) => {
-    const campaign = await ctx.db.get(campaignId);
+    const campaign = await ctx.db.get("emailCampaigns", campaignId);
 
     if (!campaign || campaign.activeBatch?.number !== batchNumber) return;
     await closeActiveBatch(ctx, campaign);
@@ -241,13 +245,15 @@ export const batchSendData = internalQuery({
     deliveryIds: v.array(v.id("emailDeliveries")),
   },
   handler: async (ctx, { campaignId, deliveryIds }) => {
-    const campaign = await ctx.db.get(campaignId);
-    const event = campaign ? await ctx.db.get(campaign.eventId) : null;
-    const org = event ? await ctx.db.get(event.orgId) : null;
+    const campaign = await ctx.db.get("emailCampaigns", campaignId);
+    const event = campaign ? await ctx.db.get("events", campaign.eventId) : null;
+    const org = event ? await ctx.db.get("organizations", event.orgId) : null;
 
     if (!campaign || !event || !org) return null;
 
-    const deliveries = await Promise.all(deliveryIds.map((deliveryId) => ctx.db.get(deliveryId)));
+    const deliveries = await Promise.all(
+      deliveryIds.map((deliveryId) => ctx.db.get("emailDeliveries", deliveryId)),
+    );
 
     const pending = deliveries.filter(
       (delivery): delivery is Doc<"emailDeliveries"> =>
@@ -255,7 +261,7 @@ export const batchSendData = internalQuery({
     );
 
     const registrations = await Promise.all(
-      pending.map((delivery) => ctx.db.get(delivery.registrationId)),
+      pending.map((delivery) => ctx.db.get("registrations", delivery.registrationId)),
     );
 
     const recipients = [];
@@ -302,15 +308,15 @@ export const enqueueDelivery = internalMutation({
     replyTo: v.union(v.string(), v.null()),
   },
   handler: async (ctx, args) => {
-    const delivery = await ctx.db.get(args.deliveryId);
+    const delivery = await ctx.db.get("emailDeliveries", args.deliveryId);
 
     if (!delivery || delivery.status !== "pending") return { kind: "done" as const };
     const now = Date.now();
 
-    const registration = await ctx.db.get(delivery.registrationId);
+    const registration = await ctx.db.get("registrations", delivery.registrationId);
 
     if (!registration) {
-      await ctx.db.patch(delivery._id, {
+      await ctx.db.patch("emailDeliveries", delivery._id, {
         status: "failed",
         error: "Participant no longer registered",
         updatedAt: now,
@@ -329,7 +335,7 @@ export const enqueueDelivery = internalMutation({
       idempotencyKey: `campaign-delivery:${delivery._id}`,
     });
 
-    await ctx.db.patch(delivery._id, {
+    await ctx.db.patch("emailDeliveries", delivery._id, {
       status: "queued",
       toAddress: args.toAddress,
       ...sent,
@@ -432,7 +438,7 @@ async function deliveryUpdateFromEmail(
   }
 
   if (delivery.devOutboxId) {
-    const email = await ctx.db.get(delivery.devOutboxId);
+    const email = await ctx.db.get("devOutbox", delivery.devOutboxId);
 
     if (!email) return { status: "failed", error: "Email record not found" };
 
@@ -462,7 +468,7 @@ export const reconcileQueuedDeliveries = internalMutation({
       const update = await deliveryUpdateFromEmail(ctx, delivery);
       const applied = update ? await applyDeliveryUpdate(ctx, delivery, update) : false;
 
-      if (!applied) await ctx.db.patch(delivery._id, { updatedAt: now });
+      if (!applied) await ctx.db.patch("emailDeliveries", delivery._id, { updatedAt: now });
     }
 
     if (stale.length === RECONCILE_BATCH) {

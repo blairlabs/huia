@@ -19,7 +19,7 @@ export async function getPublicEventBySlug(
     .unique();
 
   if (!event || !isPublicEventStatus(event.status)) return null;
-  const org = await ctx.db.get(event.orgId);
+  const org = await ctx.db.get("organizations", event.orgId);
 
   if (!org) return null;
 
@@ -50,7 +50,7 @@ export async function getEventWithMembership(
   ctx: QueryCtx | MutationCtx,
   eventId: Id<"events">,
 ): Promise<Doc<"events"> | null> {
-  const event = await ctx.db.get(eventId);
+  const event = await ctx.db.get("events", eventId);
 
   if (!event) return null;
   await requireMembership(ctx, event.orgId);

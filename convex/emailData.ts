@@ -11,13 +11,13 @@ export const confirmationData = internalQuery({
       .unique();
 
     if (!ticket) return null;
-    const registration = await ctx.db.get(ticket.registrationId);
+    const registration = await ctx.db.get("registrations", ticket.registrationId);
 
     if (!registration) return null;
-    const event = await ctx.db.get(registration.eventId);
+    const event = await ctx.db.get("events", registration.eventId);
 
     if (!event) return null;
-    const org = await ctx.db.get(event.orgId);
+    const org = await ctx.db.get("organizations", event.orgId);
 
     if (!org) return null;
 
@@ -34,16 +34,16 @@ export const confirmationData = internalQuery({
 export const waitlistOpenData = internalQuery({
   args: { entryId: v.id("waitlistEntries") },
   handler: async (ctx, { entryId }) => {
-    const entry = await ctx.db.get(entryId);
+    const entry = await ctx.db.get("waitlistEntries", entryId);
 
     if (!entry || entry.notifiedAt !== undefined || entry.notificationQueuedAt === undefined) {
       return null;
     }
 
-    const event = await ctx.db.get(entry.eventId);
+    const event = await ctx.db.get("events", entry.eventId);
 
     if (!event || !isAcceptingRegistrations(event.status)) return null;
-    const org = await ctx.db.get(event.orgId);
+    const org = await ctx.db.get("organizations", event.orgId);
 
     if (!org) return null;
 

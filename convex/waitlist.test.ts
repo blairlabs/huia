@@ -17,7 +17,7 @@ async function seedWaitlist(t: ReturnType<typeof convexTest>, entriesPerEvent: n
 
     for (const slug of ["first-event", "second-event"]) {
       const event = await insertEvent(ctx, { orgId: org._id, slug, status: "waitlist" });
-      await ctx.db.patch(event._id, { waitlistCount: entriesPerEvent });
+      await ctx.db.patch("events", event._id, { waitlistCount: entriesPerEvent });
       events.push(event);
       const ids = [];
 
@@ -49,7 +49,7 @@ test("removeMany deletes the entries once each and lowers the waitlist count", a
     .mutation(api.waitlist.removeMany, { entryIds: [first, second, first] });
 
   const { event, remaining } = await t.run(async (ctx) => ({
-    event: await ctx.db.get(events[0]._id),
+    event: await ctx.db.get("events", events[0]._id),
     remaining: await ctx.db
       .query("waitlistEntries")
       .withIndex("by_event", (q) => q.eq("eventId", events[0]._id))

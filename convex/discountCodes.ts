@@ -99,7 +99,7 @@ export async function reserveDiscountUse(
   ctx: MutationCtx,
   codeDoc: Doc<"discountCodes">,
 ): Promise<void> {
-  const fresh = await ctx.db.get(codeDoc._id);
+  const fresh = await ctx.db.get("discountCodes", codeDoc._id);
 
   if (!fresh) return;
 
@@ -107,7 +107,7 @@ export async function reserveDiscountUse(
     throw new ConvexError("This discount code has reached its usage limit");
   }
 
-  await ctx.db.patch(fresh._id, {
+  await ctx.db.patch("discountCodes", fresh._id, {
     usedCount: fresh.usedCount + 1,
     updatedAt: Date.now(),
   });
@@ -117,7 +117,7 @@ export async function reserveDiscountUseById(
   ctx: MutationCtx,
   discountCodeId: Id<"discountCodes">,
 ): Promise<void> {
-  const codeDoc = await ctx.db.get(discountCodeId);
+  const codeDoc = await ctx.db.get("discountCodes", discountCodeId);
 
   if (!codeDoc) return;
   await reserveDiscountUse(ctx, codeDoc);
@@ -130,10 +130,10 @@ export async function consumeDiscountUseById(
   ctx: MutationCtx,
   discountCodeId: Id<"discountCodes">,
 ): Promise<void> {
-  const codeDoc = await ctx.db.get(discountCodeId);
+  const codeDoc = await ctx.db.get("discountCodes", discountCodeId);
 
   if (!codeDoc) return;
-  await ctx.db.patch(codeDoc._id, {
+  await ctx.db.patch("discountCodes", codeDoc._id, {
     usedCount: codeDoc.usedCount + 1,
     updatedAt: Date.now(),
   });
@@ -143,10 +143,10 @@ export async function releaseDiscountUseById(
   ctx: MutationCtx,
   discountCodeId: Id<"discountCodes">,
 ): Promise<void> {
-  const codeDoc = await ctx.db.get(discountCodeId);
+  const codeDoc = await ctx.db.get("discountCodes", discountCodeId);
 
   if (!codeDoc || codeDoc.usedCount <= 0) return;
-  await ctx.db.patch(codeDoc._id, {
+  await ctx.db.patch("discountCodes", codeDoc._id, {
     usedCount: codeDoc.usedCount - 1,
     updatedAt: Date.now(),
   });
@@ -218,7 +218,7 @@ export const update = mutation({
     active: v.optional(v.boolean()),
   },
   handler: async (ctx, { discountCodeId, maxUses, ...rest }) => {
-    const codeDoc = await ctx.db.get(discountCodeId);
+    const codeDoc = await ctx.db.get("discountCodes", discountCodeId);
 
     if (!codeDoc) throw new ConvexError("Discount code not found");
     const event = await requireEventEditable(ctx, codeDoc.eventId);
@@ -261,18 +261,18 @@ export const update = mutation({
       throw new ConvexError("Max uses must be a whole number of at least 1");
     }
 
-    await ctx.db.patch(discountCodeId, patch);
+    await ctx.db.patch("discountCodes", discountCodeId, patch);
   },
 });
 
 export const remove = mutation({
   args: { discountCodeId: v.id("discountCodes") },
   handler: async (ctx, { discountCodeId }) => {
-    const codeDoc = await ctx.db.get(discountCodeId);
+    const codeDoc = await ctx.db.get("discountCodes", discountCodeId);
 
     if (!codeDoc) throw new ConvexError("Discount code not found");
     await requireEventEditable(ctx, codeDoc.eventId);
-    await ctx.db.delete(discountCodeId);
+    await ctx.db.delete("discountCodes", discountCodeId);
   },
 });
 
@@ -291,7 +291,9 @@ async function requireEditableDiscountCodes(
 
   const codes = (
     await Promise.all(
-      [...new Set(discountCodeIds)].map((discountCodeId) => ctx.db.get(discountCodeId)),
+      [...new Set(discountCodeIds)].map((discountCodeId) =>
+        ctx.db.get("discountCodes", discountCodeId),
+      ),
     )
   ).filter((codeDoc) => codeDoc !== null);
 
@@ -312,7 +314,7 @@ export const removeMany = mutation({
   handler: async (ctx, { discountCodeIds }) => {
     const codes = await requireEditableDiscountCodes(ctx, discountCodeIds);
 
-    for (const codeDoc of codes) await ctx.db.delete(codeDoc._id);
+    for (const codeDoc of codes) await ctx.db.delete("discountCodes", codeDoc._id);
   },
 });
 
@@ -325,17 +327,18 @@ export const setActiveMany = mutation({
     const now = Date.now();
     const codes = await requireEditableDiscountCodes(ctx, discountCodeIds);
 
-    for (const codeDoc of codes) await ctx.db.patch(codeDoc._id, { active, updatedAt: now });
+    for (const codeDoc of codes)
+      await ctx.db.patch("discountCodes", codeDoc._id, { active, updatedAt: now });
   },
 });
 
 export const toggleActive = mutation({
   args: { discountCodeId: v.id("discountCodes"), active: v.boolean() },
   handler: async (ctx, { discountCodeId, active }) => {
-    const codeDoc = await ctx.db.get(discountCodeId);
+    const codeDoc = await ctx.db.get("discountCodes", discountCodeId);
 
     if (!codeDoc) throw new ConvexError("Discount code not found");
     await requireEventEditable(ctx, codeDoc.eventId);
-    await ctx.db.patch(discountCodeId, { active, updatedAt: Date.now() });
+    await ctx.db.patch("discountCodes", discountCodeId, { active, updatedAt: Date.now() });
   },
 });

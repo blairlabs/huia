@@ -264,24 +264,24 @@ export const updateBranding = mutation({
     // either image field is changing rather than per-field.
     const current =
       rest.iconStorageId !== undefined || rest.logoStorageId !== undefined
-        ? await ctx.db.get(org._id)
+        ? await ctx.db.get("organizations", org._id)
         : null;
 
     if (rest.iconStorageId !== undefined) {
       const upload = await requirePendingBrandingStorage(ctx, org._id, "icon", rest.iconStorageId);
       await validateIconStorage(ctx, rest.iconStorageId);
       patch.iconStorageId = rest.iconStorageId;
-      await ctx.db.delete(upload._id);
+      await ctx.db.delete("orgBrandingUploads", upload._id);
     }
 
     if (rest.logoStorageId !== undefined) {
       const upload = await requirePendingBrandingStorage(ctx, org._id, "logo", rest.logoStorageId);
       await validateLogoStorage(ctx, rest.logoStorageId);
       patch.logoStorageId = rest.logoStorageId;
-      await ctx.db.delete(upload._id);
+      await ctx.db.delete("orgBrandingUploads", upload._id);
     }
 
-    await ctx.db.patch(org._id, patch);
+    await ctx.db.patch("organizations", org._id, patch);
 
     if (
       rest.iconStorageId !== undefined &&
@@ -316,7 +316,7 @@ export const generateBrandingUploadUrl = mutation({
     const now = Date.now();
 
     const uploadId = existing
-      ? (await ctx.db.patch(existing._id, {
+      ? (await ctx.db.patch("orgBrandingUploads", existing._id, {
           pendingStorageId: undefined,
           pendingExpiresAt: pendingUploadExpiresAt(now),
           updatedAt: now,
@@ -341,7 +341,7 @@ export const registerBrandingStorage = mutation({
   },
   handler: async (ctx, { uploadId, field, storageId }) => {
     const org = await requireAdminOrganization(ctx);
-    const upload = await ctx.db.get(uploadId);
+    const upload = await ctx.db.get("orgBrandingUploads", uploadId);
 
     if (!upload || upload.orgId !== org._id || upload.field !== field) {
       throw new ConvexError("Branding upload is not valid for this organisation");
@@ -352,7 +352,7 @@ export const registerBrandingStorage = mutation({
     }
 
     const now = Date.now();
-    await ctx.db.patch(uploadId, {
+    await ctx.db.patch("orgBrandingUploads", uploadId, {
       pendingStorageId: storageId,
       pendingExpiresAt: pendingUploadExpiresAt(now),
       updatedAt: now,
@@ -375,7 +375,7 @@ export const cleanupBrandingUpload = mutation({
     if (!upload || upload.orgId !== org._id) return;
 
     await ctx.storage.delete(storageId);
-    await ctx.db.patch(upload._id, {
+    await ctx.db.patch("orgBrandingUploads", upload._id, {
       pendingStorageId: undefined,
       pendingExpiresAt: undefined,
       updatedAt: Date.now(),
@@ -391,7 +391,7 @@ async function removeOrgImage(
   const storageId = org[field];
 
   if (storageId) await ctx.storage.delete(storageId);
-  await ctx.db.patch(org._id, { [field]: undefined, updatedAt: Date.now() });
+  await ctx.db.patch("organizations", org._id, { [field]: undefined, updatedAt: Date.now() });
 }
 
 export const removeIcon = mutation({

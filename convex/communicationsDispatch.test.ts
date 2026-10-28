@@ -107,8 +107,8 @@ test("each registration gets its own pending delivery", async () => {
   expect(deliveries.every((delivery) => delivery.status === "pending")).toBe(true);
 
   const state = await t.run(async (ctx) => ({
-    campaign: await ctx.db.get(campaignId),
-    event: await ctx.db.get(event._id),
+    campaign: await ctx.db.get("emailCampaigns", campaignId),
+    event: await ctx.db.get("events", event._id),
   }));
 
   expect(state.campaign?.status).toBe("sending");
@@ -129,7 +129,7 @@ test("delivery statuses only move forward", async () => {
 
   await t.run(
     async (ctx) =>
-      await ctx.db.patch(delivery._id, {
+      await ctx.db.patch("emailDeliveries", delivery._id, {
         status: "queued",
         resendEmailId: emailId("email_1"),
         updatedAt: Date.now(),
@@ -140,14 +140,18 @@ test("delivery statuses only move forward", async () => {
     id: emailId("email_1"),
     event: resendEvent("email.delivered"),
   });
-  const delivered = await t.run(async (ctx) => await ctx.db.get(delivery._id));
+  const delivered = await t.run(async (ctx) => await ctx.db.get("emailDeliveries", delivery._id));
   expect(delivered?.status).toBe("delivered");
 
   await t.mutation(internal.communicationsDispatch.handleEmailEvent, {
     id: emailId("email_1"),
     event: resendEvent("email.sent"),
   });
-  const afterLateSent = await t.run(async (ctx) => await ctx.db.get(delivery._id));
+
+  const afterLateSent = await t.run(
+    async (ctx) => await ctx.db.get("emailDeliveries", delivery._id),
+  );
+
   expect(afterLateSent?.status).toBe("delivered");
 });
 
@@ -160,7 +164,7 @@ test("a stalled batch fails pending deliveries and advances the campaign", async
   });
   await t.run(
     async (ctx) =>
-      await ctx.db.patch(campaignId, {
+      await ctx.db.patch("emailCampaigns", campaignId, {
         updatedAt: Date.now() - STALLED_BATCH_MS - 60_000,
       }),
   );
@@ -175,7 +179,7 @@ test("a stalled batch fails pending deliveries and advances the campaign", async
     ),
   ).toBe(true);
 
-  const campaign = await t.run(async (ctx) => await ctx.db.get(campaignId));
+  const campaign = await t.run(async (ctx) => await ctx.db.get("emailCampaigns", campaignId));
   expect(campaign?.status).toBe("sent");
   expect(campaign?.activeBatch).toBeUndefined();
 });

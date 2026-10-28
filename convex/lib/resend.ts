@@ -1,6 +1,7 @@
 import { Resend, type EmailId, type EmailStatus } from "@convex-dev/resend";
 import { components, internal } from "../_generated/api";
 import type { Id } from "../_generated/dataModel";
+import { env } from "../_generated/server";
 import type { ActionCtx, MutationCtx, QueryCtx } from "../_generated/server";
 import { isLocalDeployment } from "./localMode";
 
@@ -43,7 +44,7 @@ export async function handleResendEventWebhook(
 type EmailTransport = "resend" | "devOutbox";
 
 function emailTransport(): EmailTransport | null {
-  if (process.env.RESEND_API_KEY) return "resend";
+  if (env.RESEND_API_KEY) return "resend";
 
   if (isLocalDeployment()) return "devOutbox";
 
@@ -59,7 +60,7 @@ export function isEmailConfigured(): boolean {
 }
 
 export function getEmailFromAddress(): string {
-  return process.env.EMAIL_FROM ?? "tickets@events.local";
+  return env.EMAIL_FROM ?? "tickets@events.local";
 }
 
 export type OutgoingEmail = {

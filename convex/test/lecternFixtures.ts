@@ -29,7 +29,7 @@ export async function insertOrganization(ctx: MutationCtx): Promise<Doc<"organiz
     updatedAt: Date.now(),
   });
 
-  return requireInserted(await ctx.db.get(id), "organization");
+  return requireInserted(await ctx.db.get("organizations", id), "organization");
 }
 
 /** Inserts an event owned by `orgId`, accepting registrations by default. */
@@ -58,7 +58,7 @@ export async function insertEvent(
     updatedAt: Date.now(),
   });
 
-  return requireInserted(await ctx.db.get(id), "event");
+  return requireInserted(await ctx.db.get("events", id), "event");
 }
 
 /** Inserts an active admin of `organizationId` with a matching user row. */
@@ -85,8 +85,8 @@ export async function insertAdmin(
   });
 
   return {
-    user: requireInserted(await ctx.db.get(userId), "user"),
-    membership: requireInserted(await ctx.db.get(membershipId), "membership"),
+    user: requireInserted(await ctx.db.get("users", userId), "user"),
+    membership: requireInserted(await ctx.db.get("memberships", membershipId), "membership"),
   };
 }
 
@@ -119,18 +119,21 @@ export async function insertRegistration(
     updatedAt: now,
   });
 
-  const event = await ctx.db.get(args.event._id);
+  const event = await ctx.db.get("events", args.event._id);
 
   if (event) {
-    await ctx.db.patch(event._id, {
+    await ctx.db.patch("events", event._id, {
       registeredCount: event.registeredCount + 1,
       updatedAt: now,
     });
   }
 
   return {
-    registration: requireInserted(await ctx.db.get(registrationId), "registration"),
-    ticket: requireInserted(await ctx.db.get(ticketId), "ticket"),
+    registration: requireInserted(
+      await ctx.db.get("registrations", registrationId),
+      "registration",
+    ),
+    ticket: requireInserted(await ctx.db.get("tickets", ticketId), "ticket"),
   };
 }
 
@@ -157,7 +160,7 @@ export async function insertDiscountCode(
     updatedAt: Date.now(),
   });
 
-  return requireInserted(await ctx.db.get(id), "discount code");
+  return requireInserted(await ctx.db.get("discountCodes", id), "discount code");
 }
 
 /** Inserts a pending checkout that is already past its expiry. */
@@ -186,5 +189,5 @@ export async function insertExpiredCheckout(
     updatedAt: now - 1_000,
   });
 
-  return requireInserted(await ctx.db.get(id), "checkout session");
+  return requireInserted(await ctx.db.get("checkoutSessions", id), "checkout session");
 }

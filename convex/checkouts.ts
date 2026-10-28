@@ -1,7 +1,7 @@
 import { v, ConvexError } from "convex/values";
 import { internal } from "./_generated/api";
 import type { Doc, Id } from "./_generated/dataModel";
-import { internalMutation, query } from "./_generated/server";
+import { env, internalMutation, query } from "./_generated/server";
 import type { MutationCtx } from "./_generated/server";
 import {
   consumeDiscountUseById,
@@ -149,7 +149,7 @@ async function expirePendingCheckout(
     await releaseDiscountUseById(ctx, checkout.discountCodeId);
   }
 
-  await ctx.db.patch(checkout._id, {
+  await ctx.db.patch("checkoutSessions", checkout._id, {
     status: "expired",
     updatedAt: now,
     discountUseReserved: false,
@@ -269,7 +269,7 @@ export const prepare = internalMutation({
     // reserving a discount use, so a missing key leaves no pending checkout and
     // no held discount behind. Free and fully discounted registrations still
     // complete without a key.
-    if (amountCents > 0 && !process.env.STRIPE_SECRET_KEY) {
+    if (amountCents > 0 && !env.STRIPE_SECRET_KEY) {
       throw new ConvexError("Stripe is not configured");
     }
 
@@ -383,10 +383,10 @@ export const attachSession = internalMutation({
     stripeSessionId: v.string(),
   },
   handler: async (ctx, { checkoutId, stripeSessionId }) => {
-    const checkout = await ctx.db.get(checkoutId);
+    const checkout = await ctx.db.get("checkoutSessions", checkoutId);
 
     if (!checkout) return;
-    await ctx.db.patch(checkoutId, {
+    await ctx.db.patch("checkoutSessions", checkoutId, {
       stripeSessionId,
       updatedAt: Date.now(),
     });
@@ -424,7 +424,7 @@ export const complete = internalMutation({
 
     // The payment succeeded, so honour it even if the session was already swept
     // to "expired" by the cron/timeout race — the customer has been charged.
-    const event = await ctx.db.get(checkout.eventId);
+    const event = await ctx.db.get("events", checkout.eventId);
 
     if (!event) {
       // Nothing left to register against; don't throw, or the webhook would
@@ -452,7 +452,7 @@ export const complete = internalMutation({
       await consumeDiscountUseById(ctx, checkout.discountCodeId);
     }
 
-    await ctx.db.patch(checkout._id, {
+    await ctx.db.patch("checkoutSessions", checkout._id, {
       status: "completed",
       registrationId,
       updatedAt: Date.now(),
@@ -470,7 +470,7 @@ export const release = internalMutation({
   },
   handler: async (ctx, { checkoutId, stripeSessionId }) => {
     const checkout = checkoutId
-      ? await ctx.db.get(checkoutId)
+      ? await ctx.db.get("checkoutSessions", checkoutId)
       : stripeSessionId
         ? await ctx.db
             .query("checkoutSessions")

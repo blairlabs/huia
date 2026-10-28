@@ -19,12 +19,14 @@ import {
 import { Row, Stack } from "@/components/layout";
 import { EntityAvatar } from "@/components/entity-avatar";
 import { ActionConfirmationDialog } from "@/components/dashboard/action-confirmation-dialog";
-import { describeListCount } from "@/lib/describe-list-count";
+import { describeFilteredListCount, describeListCount } from "@/lib/describe-list-count";
 import { toastError } from "@/lib/toast";
 
 type PeopleList = FunctionReturnType<typeof api.memberships.listPeople>;
 
 type Person = PeopleList["rows"][number];
+
+const PEOPLE_NOUN = { singular: "person", plural: "people" };
 
 function personName(person: Person): string {
   return person.user.name || person.user.email;
@@ -124,6 +126,8 @@ export function AccessTable({ list, currentUserId }: { list: PeopleList; current
     );
   }, [people, search]);
 
+  const isFiltering = search.trim().length > 0;
+
   return (
     <Stack gap={4}>
       <Row className="justify-between">
@@ -133,9 +137,16 @@ export function AccessTable({ list, currentUserId }: { list: PeopleList; current
           onChange={(e) => setSearch(e.target.value)}
           className="max-w-xs"
         />
-        <span className="text-sm text-muted-foreground">
-          {describeListCount(list, { singular: "person", plural: "people" })}
-        </span>
+        <Stack gap={0} className="items-end">
+          <span className="text-sm text-muted-foreground">
+            {describeListCount(list, PEOPLE_NOUN)}
+          </span>
+          {isFiltering ? (
+            <span className="text-xs text-muted-foreground">
+              {describeFilteredListCount(list, filtered.length, PEOPLE_NOUN)}
+            </span>
+          ) : null}
+        </Stack>
       </Row>
 
       {filtered.length === 0 ? (

@@ -20,7 +20,11 @@ export async function upsertAdminMembership(
   const now = Date.now();
 
   if (existing) {
-    await ctx.db.patch(existing._id, { role: "admin", status: "active", updatedAt: now });
+    await ctx.db.patch("memberships", existing._id, {
+      role: "admin",
+      status: "active",
+      updatedAt: now,
+    });
 
     return existing._id;
   }

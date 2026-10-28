@@ -203,7 +203,7 @@ export async function confirmRegistration(
     sendConfirmationEmail: true,
   });
 
-  await ctx.db.patch(args.event._id, {
+  await ctx.db.patch("events", args.event._id, {
     registeredCount: args.event.registeredCount + 1,
     updatedAt: Date.now(),
   });

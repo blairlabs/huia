@@ -20,7 +20,7 @@ export async function imageStoragePreview(
 
   const [url, metadata] = await Promise.all([
     ctx.storage.getUrl(storageId),
-    ctx.db.system.get(storageId),
+    ctx.db.system.get("_storage", storageId),
   ]);
 
   return {
@@ -46,7 +46,7 @@ export async function validateImageStorage(
   maxBytes: number,
   allowedTypes: Set<string> = IMAGE_ALLOWED_TYPES,
 ) {
-  const metadata = await ctx.db.system.get(storageId);
+  const metadata = await ctx.db.system.get("_storage", storageId);
 
   if (!metadata) throw new ConvexError("Uploaded file not found");
 

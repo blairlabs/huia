@@ -31,9 +31,9 @@ export const getByAccessToken = query({
     const ticket = await getTicketForAccessToken(ctx, accessToken);
 
     if (!ticket) return null;
-    const registration = await ctx.db.get(ticket.registrationId);
-    const event = registration ? await ctx.db.get(registration.eventId) : null;
-    const org = event ? await ctx.db.get(event.orgId) : null;
+    const registration = await ctx.db.get("registrations", ticket.registrationId);
+    const event = registration ? await ctx.db.get("events", registration.eventId) : null;
+    const org = event ? await ctx.db.get("organizations", event.orgId) : null;
 
     if (!registration || !event || !org) return null;
 
@@ -86,7 +86,7 @@ export const issueRollingQrPayload = query({
 });
 
 async function requireOrganiserForTicket(ctx: QueryCtx | MutationCtx, ticket: Doc<"tickets">) {
-  const event = await ctx.db.get(ticket.eventId);
+  const event = await ctx.db.get("events", ticket.eventId);
 
   if (!event) throw new ConvexError("Ticket not found");
   const membership = await requireMembership(ctx, event.orgId);
@@ -104,7 +104,7 @@ async function requireOrganiserForRollingPayload(
 
   if (!ticketId) throw new ConvexError("Invalid ticket QR code");
 
-  const ticket = await ctx.db.get(ticketId);
+  const ticket = await ctx.db.get("tickets", ticketId);
 
   if (!ticket) throw new ConvexError("Ticket not found");
 
@@ -139,7 +139,7 @@ export const checkInWithRollingQr = mutation({
 export const checkInByTicketId = mutation({
   args: { eventId: v.id("events"), ticketId: v.id("tickets") },
   handler: async (ctx, { eventId, ticketId }) => {
-    const ticket = await ctx.db.get(ticketId);
+    const ticket = await ctx.db.get("tickets", ticketId);
 
     if (!ticket) throw new ConvexError("Ticket not found");
 
@@ -159,7 +159,7 @@ export const checkInByTicketId = mutation({
 export const undoCheckIn = mutation({
   args: { ticketId: v.id("tickets") },
   handler: async (ctx, { ticketId }) => {
-    const ticket = await ctx.db.get(ticketId);
+    const ticket = await ctx.db.get("tickets", ticketId);
 
     if (!ticket) throw new ConvexError("Ticket not found");
     const event = await requireEventWithMembership(ctx, ticket.eventId);

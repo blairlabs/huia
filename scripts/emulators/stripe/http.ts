@@ -108,9 +108,16 @@ export async function parseRequest(req: IncomingMessage, origin: string): Promis
   const url = new URL(req.url ?? "/", origin);
   const raw = await readBody(req);
   const isJson = req.headers["content-type"]?.includes("application/json") ?? false;
-  const jsonBody = isJson ? parseJson(raw) : undefined;
-  const body =
-    raw === "" ? {} : isParams(jsonBody) ? jsonBody : parseBracketed(new URLSearchParams(raw));
+  let body: Params;
+  if (raw === "") {
+    body = {};
+  } else if (isJson) {
+    const parsed = parseJson(raw);
+    if (!isParams(parsed)) throw new Error("Stripe emulator JSON body must be an object");
+    body = parsed;
+  } else {
+    body = parseBracketed(new URLSearchParams(raw));
+  }
   return {
     method: req.method ?? "GET",
     path: url.pathname,

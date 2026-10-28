@@ -73,7 +73,10 @@ export function UnitInput({
         aria-label={ariaLabel}
         aria-invalid={invalid}
         aria-describedby={ariaDescribedBy}
-        onFocus={() => setIsEditing(true)}
+        onFocus={() => {
+          setDraft(String(value));
+          setIsEditing(true);
+        }}
         onChange={(e) => updateDraft(e.target.value)}
         onBlur={() => {
           setIsEditing(false);

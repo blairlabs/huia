@@ -2,6 +2,7 @@ import { v } from "convex/values";
 import { ConvexError } from "convex/values";
 import { internalMutation, mutation, query } from "./_generated/server";
 import { getCurrentUser } from "./lib/auth";
+import { upsertUserFromWorkos } from "./lib/users";
 
 export const current = query({
   args: {},
@@ -56,18 +57,7 @@ export const upsertFromWorkos = internalMutation({
     lastName: v.optional(v.string()),
     profilePictureUrl: v.optional(v.string()),
   },
-  handler: async (ctx, args) => {
-    const existing = await ctx.db
-      .query("users")
-      .withIndex("by_workos_id", (q) => q.eq("workosUserId", args.workosUserId))
-      .unique();
-    const patch = { ...args, updatedAt: Date.now() };
-    if (existing) {
-      await ctx.db.patch(existing._id, patch);
-      return existing._id;
-    }
-    return await ctx.db.insert("users", patch);
-  },
+  handler: async (ctx, args) => upsertUserFromWorkos(ctx, args),
 });
 
 export const deleteFromWorkos = internalMutation({

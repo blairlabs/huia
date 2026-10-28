@@ -5,7 +5,7 @@ import { internal } from "./_generated/api";
 import type { Id } from "./_generated/dataModel";
 import { internalAction, type ActionCtx } from "./_generated/server";
 import { renderBroadcastEmail } from "./emails/broadcast";
-import { isResendConfigured } from "./lib/resend";
+import { isEmailConfigured } from "./lib/resend";
 import { buildVariableMap, interpolate } from "./lib/templateVariables";
 
 type BatchSendData = NonNullable<Awaited<ReturnType<typeof loadBatch>>>;
@@ -69,7 +69,7 @@ export const sendBatch = internalAction({
       ctx.runMutation(internal.communicationsDispatch.failDeliveries, { deliveryIds: ids, error });
 
     try {
-      if (!isResendConfigured()) {
+      if (!isEmailConfigured()) {
         await failDeliveries(deliveryIds, "RESEND_API_KEY is not configured");
         return;
       }

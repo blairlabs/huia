@@ -3,7 +3,7 @@ import { vOnEmailEventArgs, type EmailEvent, type EmailStatus } from "@convex-de
 import { internal } from "./_generated/api";
 import type { Doc, Id } from "./_generated/dataModel";
 import { internalMutation, internalQuery, type MutationCtx } from "./_generated/server";
-import { getEmailFromAddress, resend } from "./lib/resend";
+import { resend, sendEmail, type SentEmail } from "./lib/resend";
 
 // Recipients per batch. Each batch is one dispatch mutation (enumerate and
 // insert pending deliveries), one Node action (render and enqueue), and one
@@ -214,7 +214,7 @@ export const batchSendData = internalQuery({
   },
 });
 
-// Hands one rendered email to the Resend component. The registration
+// Sends one rendered email through `sendEmail`. The registration
 // re-check, the enqueue, and the status change happen in one transaction:
 // a participant removed mid-campaign is never queued, and the email goes to the address it was rendered for, which must still be the
 // participant's current address (otherwise "stale", and the action renders
@@ -244,10 +244,9 @@ export const enqueueDelivery = internalMutation({
     }
     if (registration.attendeeEmail !== args.toAddress) return { kind: "stale" as const };
 
-    const resendEmailId = await resend.sendEmail(ctx, {
-      from: getEmailFromAddress(),
+    const sent = await sendEmail(ctx, {
       to: args.toAddress,
-      replyTo: args.replyTo ? [args.replyTo] : undefined,
+      replyTo: args.replyTo,
       subject: args.subject,
       html: args.html,
       idempotencyKey: `campaign-delivery:${delivery._id}`,
@@ -255,7 +254,7 @@ export const enqueueDelivery = internalMutation({
     await ctx.db.patch(delivery._id, {
       status: "queued",
       toAddress: args.toAddress,
-      resendEmailId,
+      ...sent,
       updatedAt: now,
     });
     return { kind: "done" as const };
@@ -291,21 +290,37 @@ function deliveryUpdateFromEvent(event: EmailEvent): DeliveryUpdate | null {
   }
 }
 
-// Resend component `onEmailEvent` callback. Records webhook outcomes on the
-// matching campaign delivery; events for other email (confirmations, waitlist)
-// have no delivery and are ignored. Touches only the delivery row, never the
-// campaign.
+async function findDeliveryForEmail(ctx: MutationCtx, sent: SentEmail) {
+  if ("resendEmailId" in sent) {
+    return await ctx.db
+      .query("emailDeliveries")
+      .withIndex("by_resend_email_id", (q) => q.eq("resendEmailId", sent.resendEmailId))
+      .unique();
+  }
+  return await ctx.db
+    .query("emailDeliveries")
+    .withIndex("by_dev_outbox_id", (q) => q.eq("devOutboxId", sent.devOutboxId))
+    .unique();
+}
+
+// Records a Resend event on the campaign delivery for the email. Events for
+// other email (confirmations, waitlist) have no delivery and are ignored.
+// Touches only the delivery row, never the campaign. Driven by Resend webhooks
+// through handleEmailEvent and, for dev outbox email, by the simulated events
+// in devOutbox.ts.
+export async function recordEmailEvent(ctx: MutationCtx, sent: SentEmail, event: EmailEvent) {
+  const update = deliveryUpdateFromEvent(event);
+  if (!update) return;
+  const delivery = await findDeliveryForEmail(ctx, sent);
+  if (!delivery) return;
+  await applyDeliveryUpdate(ctx, delivery, update);
+}
+
+// Resend component `onEmailEvent` callback.
 export const handleEmailEvent = internalMutation({
   args: vOnEmailEventArgs,
   handler: async (ctx, { id, event }) => {
-    const update = deliveryUpdateFromEvent(event);
-    if (!update) return;
-    const delivery = await ctx.db
-      .query("emailDeliveries")
-      .withIndex("by_resend_email_id", (q) => q.eq("resendEmailId", id))
-      .unique();
-    if (!delivery) return;
-    await applyDeliveryUpdate(ctx, delivery, update);
+    await recordEmailEvent(ctx, { resendEmailId: id }, event);
   },
 });
 
@@ -328,6 +343,22 @@ function deliveryUpdateFromStatus(status: EmailStatus | null): DeliveryUpdate | 
   }
 }
 
+// The email's current outcome, read from wherever it was sent.
+async function deliveryUpdateFromEmail(
+  ctx: MutationCtx,
+  delivery: Doc<"emailDeliveries">,
+): Promise<DeliveryUpdate | null> {
+  if (delivery.resendEmailId) {
+    return deliveryUpdateFromStatus(await resend.status(ctx, delivery.resendEmailId));
+  }
+  if (delivery.devOutboxId) {
+    const email = await ctx.db.get(delivery.devOutboxId);
+    if (!email) return { status: "failed", error: "Email record not found" };
+    return email.status === "queued" ? null : { status: email.status };
+  }
+  return { status: "failed", error: SEND_INCOMPLETE_ERROR };
+}
+
 // Cron: the component gives up on a send without emitting an event, so read
 // its status for deliveries still "queued" well after the retry window and
 // persist the outcome. Rows still in flight are touched so the next run moves
@@ -344,9 +375,7 @@ export const reconcileQueuedDeliveries = internalMutation({
       .take(RECONCILE_BATCH);
 
     for (const delivery of stale) {
-      const update = delivery.resendEmailId
-        ? deliveryUpdateFromStatus(await resend.status(ctx, delivery.resendEmailId))
-        : { status: "failed" as const, error: SEND_INCOMPLETE_ERROR };
+      const update = await deliveryUpdateFromEmail(ctx, delivery);
       const applied = update ? await applyDeliveryUpdate(ctx, delivery, update) : false;
       if (!applied) await ctx.db.patch(delivery._id, { updatedAt: now });
     }

@@ -425,8 +425,11 @@ export default defineSchema({
     registrationId: v.id("registrations"),
     toAddress: v.string(),
     status: deliveryStatus,
-    // The Resend component's email id, set once the delivery is queued.
+    // Set once the delivery is queued: the Resend component's email id, or on
+    // a local backend without RESEND_API_KEY, the dev outbox row (see SentEmail
+    // in lib/resend.ts).
     resendEmailId: v.optional(vEmailId),
+    devOutboxId: v.optional(v.id("devOutbox")),
     error: v.optional(v.string()),
     updatedAt: v.number(),
   })
@@ -434,5 +437,27 @@ export default defineSchema({
     .index("by_campaign_and_status", ["campaignId", "status"])
     .index("by_event", ["eventId"])
     .index("by_status_and_updated_at", ["status", "updatedAt"])
-    .index("by_resend_email_id", ["resendEmailId"]),
+    .index("by_resend_email_id", ["resendEmailId"])
+    .index("by_dev_outbox_id", ["devOutboxId"]),
+
+  // Email captured instead of sent, on a local Convex backend without
+  // RESEND_API_KEY (convex/devOutbox.ts). Listed newest first by
+  // _creationTime at /dev/mailbox. Never written on a cloud deployment.
+  devOutbox: defineTable({
+    from: v.string(),
+    to: v.string(),
+    replyTo: v.optional(v.string()),
+    subject: v.string(),
+    html: v.string(),
+    idempotencyKey: v.string(),
+    // Advanced by the simulated Resend events, like the component's status.
+    status: v.union(v.literal("queued"), v.literal("sent"), v.literal("delivered")),
+  }).index("by_idempotency_key", ["idempotencyKey"]),
+
+  // Marks the fixed dataset as written (convex/devSeed.ts). Signing in as a
+  // seeded user creates their `users` row, so the marker cannot be a seeded row.
+  devSeedState: defineTable({
+    key: v.string(),
+    seededAt: v.number(),
+  }).index("by_key", ["key"]),
 });

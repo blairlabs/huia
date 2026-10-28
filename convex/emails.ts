@@ -3,27 +3,27 @@
 import { v } from "convex/values";
 import { internal } from "./_generated/api";
 import { internalAction } from "./_generated/server";
+import { findAppUrl } from "./lib/appUrl";
 import { renderConfirmationEmail } from "./emails/confirmation";
 import { renderWaitlistOpenEmail } from "./emails/waitlistOpen";
-import { getEmailFromAddress, isResendConfigured, resend } from "./lib/resend";
+import { isEmailConfigured, sendEmail } from "./lib/resend";
 
 function formatRecipient(name: string, email: string): string {
   const safeName = name.replace(/[\r\n"<>]/g, "").trim();
   return safeName ? `${safeName} <${email}>` : email;
 }
 
-// Renders the confirmation email (React Email needs Node) and hands it to the
-// Resend component, which owns queueing, retries and delivery tracking.
+// Renders the confirmation email (React Email needs Node) and sends it.
 export const sendConfirmation = internalAction({
   args: { accessToken: v.string() },
   handler: async (ctx, { accessToken }) => {
-    if (!isResendConfigured()) return;
+    if (!isEmailConfigured()) return;
     const data = await ctx.runQuery(internal.emailData.confirmationData, {
       accessToken,
     });
     if (!data) return;
 
-    const appUrl = process.env.APP_URL ?? "";
+    const appUrl = findAppUrl() ?? "";
     const ticketUrl = `${appUrl}/t/${accessToken}`;
 
     const html = await renderConfirmationEmail({
@@ -33,10 +33,9 @@ export const sendConfirmation = internalAction({
       ticketUrl,
     });
 
-    await resend.sendEmail(ctx, {
-      from: getEmailFromAddress(),
+    await sendEmail(ctx, {
       to: data.attendeeEmail,
-      replyTo: data.contactEmail ? [data.contactEmail] : undefined,
+      replyTo: data.contactEmail,
       subject: `You're registered for ${data.eventName}`,
       html,
       idempotencyKey: `confirmation:${accessToken}`,
@@ -45,8 +44,8 @@ export const sendConfirmation = internalAction({
 });
 
 // Renders the "registration is open" email and queues it through
-// waitlist.queueWaitlistOpenEmail, which re-checks the entry and enqueues it
-// in the Resend component in one transaction.
+// waitlist.queueWaitlistOpenEmail, which re-checks the entry and sends it in
+// one transaction.
 export const sendWaitlistOpen = internalAction({
   args: { entryId: v.id("waitlistEntries") },
   handler: async (ctx, { entryId }) => {
@@ -56,7 +55,7 @@ export const sendWaitlistOpen = internalAction({
       return;
     }
 
-    if (!isResendConfigured()) {
+    if (!isEmailConfigured()) {
       await ctx.runMutation(internal.waitlist.markNotificationFailed, {
         entryId,
         error: "Email delivery is not configured",
@@ -65,7 +64,7 @@ export const sendWaitlistOpen = internalAction({
     }
 
     try {
-      const appUrl = process.env.APP_URL ?? "";
+      const appUrl = findAppUrl() ?? "";
       const registrationUrl = `${appUrl}/${data.orgSlug}/${data.eventSlug}/register`;
       const html = await renderWaitlistOpenEmail({
         recipientName: data.recipientName,

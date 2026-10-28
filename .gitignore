@@ -17,9 +17,16 @@ todos.json
 # typescript
 *.tsbuildinfo
 
+# local dev: Convex local backend state and ports picked by `pnpm dev`
+.convex/
+.dev-ports.json
+
 # fallow
 .fallow/cache/
 
 # agents
 .claude/worktrees
 .plans
+
+# local dev: generated emulator seeds
+.dev/

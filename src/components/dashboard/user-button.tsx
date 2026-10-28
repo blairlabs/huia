@@ -9,7 +9,7 @@ import {
 } from "@/components/ui/dropdown-menu";
 import { SidebarMenu, SidebarMenuButton, SidebarMenuItem } from "@/components/ui/sidebar";
 import { EntityAvatar } from "@/components/entity-avatar";
-import { useAuth } from "@/lib/auth";
+import { signOutReturnTo, useAuth } from "@/lib/auth";
 
 export function UserButton() {
   const { user, signOut } = useAuth();
@@ -47,7 +47,7 @@ export function UserButton() {
             <DropdownMenuSeparator />
             <DropdownMenuItem
               onClick={async () => {
-                signOut();
+                signOut({ returnTo: signOutReturnTo });
                 await navigate({ to: "/home" });
               }}
             >

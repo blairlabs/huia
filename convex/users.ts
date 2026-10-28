@@ -43,7 +43,7 @@ export const updateProfile = mutation({
     if (trimmed.length > NAME_MAX_CHARS) {
       throw new ConvexError(`Name must be ${NAME_MAX_CHARS} characters or fewer`);
     }
-    await ctx.db.patch(user._id, {
+    await ctx.db.patch("users", user._id, {
       name: trimmed,
       nameCustomized: true,
       updatedAt: Date.now(),
@@ -90,7 +90,7 @@ export const generateAvatarUploadUrl = mutation({
     }
     const now = Date.now();
     const uploadId = existing
-      ? (await ctx.db.patch(existing._id, {
+      ? (await ctx.db.patch("userAvatarUploads", existing._id, {
           pendingStorageId: undefined,
           pendingExpiresAt: pendingUploadExpiresAt(now),
           updatedAt: now,
@@ -109,7 +109,7 @@ export const registerAvatarStorage = mutation({
   args: { uploadId: v.id("userAvatarUploads"), storageId: v.id("_storage") },
   handler: async (ctx, { uploadId, storageId }) => {
     const user = await requireUser(ctx);
-    const upload = await ctx.db.get(uploadId);
+    const upload = await ctx.db.get("userAvatarUploads", uploadId);
     if (!upload || upload.userId !== user._id) {
       throw new ConvexError("Avatar upload is not valid for this user");
     }
@@ -123,7 +123,7 @@ export const registerAvatarStorage = mutation({
       await deleteAvatarStorageIfUnused(ctx, upload.pendingStorageId, ownPendingUpload(uploadId));
     }
     const now = Date.now();
-    await ctx.db.patch(uploadId, {
+    await ctx.db.patch("userAvatarUploads", uploadId, {
       pendingStorageId: storageId,
       pendingExpiresAt: pendingUploadExpiresAt(now),
       updatedAt: now,
@@ -135,7 +135,7 @@ export const setAvatar = mutation({
   args: { uploadId: v.id("userAvatarUploads"), storageId: v.id("_storage") },
   handler: async (ctx, { uploadId, storageId }) => {
     const user = await requireUser(ctx);
-    const upload = await ctx.db.get(uploadId);
+    const upload = await ctx.db.get("userAvatarUploads", uploadId);
     if (!upload || upload.userId !== user._id || upload.pendingStorageId !== storageId) {
       throw new ConvexError("Avatar upload is not valid for this user");
     }
@@ -145,13 +145,13 @@ export const setAvatar = mutation({
     await validateImageStorage(ctx, storageId, ICON_MAX_BYTES);
     const url = await ctx.storage.getUrl(storageId);
     if (!url) throw new ConvexError("Uploaded file not found");
-    await ctx.db.patch(user._id, {
+    await ctx.db.patch("users", user._id, {
       profilePictureUrl: url,
       avatarStorageId: storageId,
       avatarCustomized: true,
       updatedAt: Date.now(),
     });
-    await ctx.db.delete(uploadId);
+    await ctx.db.delete("userAvatarUploads", uploadId);
     if (user.avatarStorageId && user.avatarStorageId !== storageId) {
       await deleteAvatarStorageIfUnused(ctx, user.avatarStorageId, ownAvatar(user._id));
     }
@@ -165,7 +165,7 @@ export const removeAvatar = mutation({
     if (user.avatarStorageId) {
       await deleteAvatarStorageIfUnused(ctx, user.avatarStorageId, ownAvatar(user._id));
     }
-    await ctx.db.patch(user._id, {
+    await ctx.db.patch("users", user._id, {
       profilePictureUrl: undefined,
       avatarStorageId: undefined,
       // The photo stays removed through later logins.
@@ -185,7 +185,7 @@ export const cleanupAvatarUpload = mutation({
     if (!upload || upload.pendingStorageId !== storageId) return;
 
     await deleteAvatarStorageIfUnused(ctx, storageId, ownPendingUpload(upload._id));
-    await ctx.db.patch(upload._id, {
+    await ctx.db.patch("userAvatarUploads", upload._id, {
       pendingStorageId: undefined,
       pendingExpiresAt: undefined,
       updatedAt: Date.now(),

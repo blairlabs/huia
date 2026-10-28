@@ -133,7 +133,7 @@ async function expirePendingCheckout(
   if (checkout.discountUseReserved && checkout.discountCodeId) {
     await releaseDiscountUseById(ctx, checkout.discountCodeId);
   }
-  await ctx.db.patch(checkout._id, {
+  await ctx.db.patch("checkoutSessions", checkout._id, {
     status: "expired",
     updatedAt: now,
     discountUseReserved: false,
@@ -352,9 +352,9 @@ export const attachSession = internalMutation({
     stripeSessionId: v.string(),
   },
   handler: async (ctx, { checkoutId, stripeSessionId }) => {
-    const checkout = await ctx.db.get(checkoutId);
+    const checkout = await ctx.db.get("checkoutSessions", checkoutId);
     if (!checkout) return;
-    await ctx.db.patch(checkoutId, {
+    await ctx.db.patch("checkoutSessions", checkoutId, {
       stripeSessionId,
       updatedAt: Date.now(),
     });
@@ -386,7 +386,7 @@ export const complete = internalMutation({
 
     // The payment succeeded, so honour it even if the session was already swept
     // to "expired" by the cron/timeout race — the customer has been charged.
-    const event = await ctx.db.get(checkout.eventId);
+    const event = await ctx.db.get("events", checkout.eventId);
     if (!event) {
       // Nothing left to register against; don't throw, or the webhook would
       // return non-200 and Stripe would retry the same payload forever.
@@ -412,7 +412,7 @@ export const complete = internalMutation({
       await consumeDiscountUseById(ctx, checkout.discountCodeId);
     }
 
-    await ctx.db.patch(checkout._id, {
+    await ctx.db.patch("checkoutSessions", checkout._id, {
       status: "completed",
       registrationId,
       updatedAt: Date.now(),
@@ -430,7 +430,7 @@ export const release = internalMutation({
   },
   handler: async (ctx, { checkoutId, stripeSessionId }) => {
     const checkout = checkoutId
-      ? await ctx.db.get(checkoutId)
+      ? await ctx.db.get("checkoutSessions", checkoutId)
       : stripeSessionId
         ? await ctx.db
             .query("checkoutSessions")

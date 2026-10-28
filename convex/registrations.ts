@@ -163,7 +163,7 @@ export const exportByIds = query({
 
     const rows = [];
     for (const registrationId of registrationIds) {
-      const reg = await ctx.db.get(registrationId);
+      const reg = await ctx.db.get("registrations", registrationId);
       if (!reg) continue;
       if (reg.eventId !== eventId) {
         throw new ConvexError("Registrations must belong to the same event");
@@ -242,7 +242,7 @@ export const importBatch = mutation({
     const imported = successfulCandidates.length;
 
     if (imported > 0) {
-      await ctx.db.patch(event._id, {
+      await ctx.db.patch("events", event._id, {
         registeredCount: event.registeredCount + imported,
         updatedAt: Date.now(),
       });
@@ -259,6 +259,7 @@ export const remove = mutation({
     const { reg, event } = await requireOrganiserForRegistration(ctx, registrationId);
     const wasCheckedIn = await deleteRegistration(ctx, reg);
     await ctx.db.patch(
+      "events",
       event._id,
       eventCountsAfterDeletes(event, { registrations: 1, checkedIn: wasCheckedIn ? 1 : 0 }),
     );
@@ -277,7 +278,9 @@ export const removeMany = mutation({
 
     const registrations = (
       await Promise.all(
-        [...new Set(registrationIds)].map((registrationId) => ctx.db.get(registrationId)),
+        [...new Set(registrationIds)].map((registrationId) =>
+          ctx.db.get("registrations", registrationId),
+        ),
       )
     ).filter((reg) => reg !== null);
     if (registrations.length === 0) return;
@@ -292,6 +295,7 @@ export const removeMany = mutation({
     }
 
     await ctx.db.patch(
+      "events",
       event._id,
       eventCountsAfterDeletes(event, {
         registrations: registrations.length,
@@ -352,7 +356,7 @@ export const update = mutation({
     if (!ticket) throw new ConvexError("Ticket not found");
 
     const now = Date.now();
-    await ctx.db.patch(reg._id, {
+    await ctx.db.patch("registrations", reg._id, {
       attendeeName: name,
       attendeeEmail: email,
       fieldValues,
@@ -369,9 +373,9 @@ async function requireOrganiserForRegistration(
   ctx: MutationCtx,
   registrationId: Id<"registrations">,
 ) {
-  const reg = await ctx.db.get(registrationId);
+  const reg = await ctx.db.get("registrations", registrationId);
   if (!reg) throw new ConvexError("Registration not found");
-  const event = await ctx.db.get(reg.eventId);
+  const event = await ctx.db.get("events", reg.eventId);
   if (!event) throw new ConvexError("Event not found");
   const membership = await requireMembership(ctx, event.orgId);
   return { reg, event, membership };
@@ -410,7 +414,7 @@ async function deleteRegistration(
 ): Promise<boolean> {
   const ticket = await ticketForRegistration(ctx, reg._id);
   await decrementFieldAnswerCountsFromValues(ctx, reg.fieldValues);
-  if (ticket) await ctx.db.delete(ticket._id);
-  await ctx.db.delete(reg._id);
+  if (ticket) await ctx.db.delete("tickets", ticket._id);
+  await ctx.db.delete("registrations", reg._id);
   return Boolean(ticket?.checkedInAt);
 }

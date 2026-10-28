@@ -1,14 +1,18 @@
+/// <reference types="vite/client" />
 import type { EmailEvent, EmailId } from "@convex-dev/resend";
+import { convexTest } from "convex-test";
 import { afterEach, beforeEach, expect, test, vi } from "vitest";
 import { internal } from "./_generated/api";
 import type { Doc } from "./_generated/dataModel";
-import { createTestConvex } from "./lecternTestBackend";
+import schema from "./schema";
 import {
   insertEvent,
   insertOrganization,
   insertOwner,
   insertRegistration,
 } from "./test/lecternFixtures";
+
+const modules = import.meta.glob(["./**/*.ts", "!./**/*.test.ts"]);
 
 const STALLED_BATCH_MS = 30 * 60 * 1000;
 
@@ -22,21 +26,21 @@ afterEach(() => {
 });
 
 async function setUpCampaign(recipientCount: number) {
-  const t = createTestConvex();
+  const t = convexTest(schema, modules);
   const { event, campaignId } = await t.run(async (ctx) => {
     const organization = await insertOrganization(ctx);
-    const event = await insertEvent(ctx, { orgId: organization._id });
+    const seededEvent = await insertEvent(ctx, { orgId: organization._id });
     const { user } = await insertOwner(ctx, organization._id);
 
     for (let index = 0; index < recipientCount; index += 1) {
       await insertRegistration(ctx, {
-        event,
+        event: seededEvent,
         email: `participant${index}@example.com`,
       });
     }
 
-    const campaignId = await ctx.db.insert("emailCampaigns", {
-      eventId: event._id,
+    const seededCampaignId = await ctx.db.insert("emailCampaigns", {
+      eventId: seededEvent._id,
       channel: "email",
       subject: "Event update",
       body: "Hello {{ name }}",
@@ -47,15 +51,12 @@ async function setUpCampaign(recipientCount: number) {
       batchesStarted: 0,
       updatedAt: Date.now(),
     });
-    return { event, campaignId };
+    return { event: seededEvent, campaignId: seededCampaignId };
   });
   return { t, event, campaignId };
 }
 
-function deliveriesFor(
-  t: ReturnType<typeof createTestConvex>,
-  campaignId: Doc<"emailCampaigns">["_id"],
-) {
+function deliveriesFor(t: ReturnType<typeof convexTest>, campaignId: Doc<"emailCampaigns">["_id"]) {
   return t.run(
     async (ctx) =>
       await ctx.db

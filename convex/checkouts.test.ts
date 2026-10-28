@@ -1,7 +1,11 @@
+/// <reference types="vite/client" />
+import { convexTest } from "convex-test";
 import { afterEach, beforeEach, expect, test, vi } from "vitest";
 import { internal } from "./_generated/api";
-import { createTestConvex } from "./lecternTestBackend";
-import { insertEvent, insertOrganization } from "./test/lecternFixtures";
+import schema from "./schema";
+import { insertEvent, insertOrganization, nextSubmissionKey } from "./test/lecternFixtures";
+
+const modules = import.meta.glob(["./**/*.ts", "!./**/*.test.ts"]);
 
 beforeEach(() => {
   vi.useFakeTimers();
@@ -13,14 +17,14 @@ afterEach(() => {
 });
 
 async function preparePaidCheckout(email: string) {
-  const t = createTestConvex();
+  const t = convexTest(schema, modules);
   const { org, event } = await t.run(async (ctx) => {
     const organization = await insertOrganization(ctx);
-    const event = await insertEvent(ctx, {
+    const seededEvent = await insertEvent(ctx, {
       orgId: organization._id,
       ticketPriceCents: 2_500,
     });
-    return { org: organization, event };
+    return { org: organization, event: seededEvent };
   });
 
   const prepared = await t.mutation(internal.checkouts.prepare, {
@@ -29,6 +33,7 @@ async function preparePaidCheckout(email: string) {
     attendeeName: "Ana Ngata",
     attendeeEmail: email,
     answers: {},
+    submissionKey: nextSubmissionKey(),
   });
   if (prepared.kind !== "paid") throw new Error("Expected a paid checkout");
 

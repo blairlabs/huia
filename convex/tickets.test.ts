@@ -1,13 +1,17 @@
+/// <reference types="vite/client" />
+import { convexTest } from "convex-test";
 import { afterEach, beforeEach, expect, test, vi } from "vitest";
 import { api } from "./_generated/api";
-import { createTestConvex } from "./lecternTestBackend";
 import { TOTP_STEP_MS } from "./lib/totpConstants";
+import schema from "./schema";
 import {
   insertEvent,
   insertOrganization,
   insertOwner,
   insertRegistration,
 } from "./test/lecternFixtures";
+
+const modules = import.meta.glob(["./**/*.ts", "!./**/*.test.ts"]);
 
 beforeEach(() => {
   vi.useFakeTimers();
@@ -19,16 +23,16 @@ afterEach(() => {
 });
 
 async function setUpTicket() {
-  const t = createTestConvex();
+  const t = convexTest(schema, modules);
   const { event, user, ticket } = await t.run(async (ctx) => {
     const organization = await insertOrganization(ctx);
-    const event = await insertEvent(ctx, { orgId: organization._id });
-    const { user } = await insertOwner(ctx, organization._id);
-    const { ticket } = await insertRegistration(ctx, {
-      event,
+    const seededEvent = await insertEvent(ctx, { orgId: organization._id });
+    const { user: seededOwner } = await insertOwner(ctx, organization._id);
+    const { ticket: seededTicket } = await insertRegistration(ctx, {
+      event: seededEvent,
       email: "ana@example.com",
     });
-    return { event, user, ticket };
+    return { event: seededEvent, user: seededOwner, ticket: seededTicket };
   });
   return {
     t,
@@ -39,7 +43,7 @@ async function setUpTicket() {
 }
 
 async function issueCurrentPayload(
-  t: ReturnType<typeof createTestConvex>,
+  t: ReturnType<typeof convexTest>,
   accessToken: string,
 ): Promise<string> {
   const issued = await t.query(api.tickets.issueRollingQrPayload, {

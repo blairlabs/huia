@@ -1,12 +1,17 @@
+/// <reference types="vite/client" />
+import { convexTest } from "convex-test";
 import { afterEach, beforeEach, expect, test, vi } from "vitest";
 import { internal } from "./_generated/api";
-import { createTestConvex } from "./lecternTestBackend";
+import schema from "./schema";
 import {
   insertDiscountCode,
   insertEvent,
   insertExpiredCheckout,
   insertOrganization,
+  nextSubmissionKey,
 } from "./test/lecternFixtures";
+
+const modules = import.meta.glob(["./**/*.ts", "!./**/*.test.ts"]);
 
 const CHECKOUT_TTL_MS = 35 * 60 * 1000;
 
@@ -20,27 +25,28 @@ afterEach(() => {
 });
 
 async function setUpEventWithCode() {
-  const t = createTestConvex();
+  const t = convexTest(schema, modules);
   const { org, event, code } = await t.run(async (ctx) => {
     const organization = await insertOrganization(ctx);
-    const event = await insertEvent(ctx, {
+    const seededEvent = await insertEvent(ctx, {
       orgId: organization._id,
       ticketPriceCents: 2_500,
     });
-    const code = await insertDiscountCode(ctx, {
-      event,
+    const seededCode = await insertDiscountCode(ctx, {
+      event: seededEvent,
       code: "SAVE",
       maxUses: 1,
     });
-    return { org: organization, event, code };
+    return { org: organization, event: seededEvent, code: seededCode };
   });
   return { t, org, event, code };
 }
 
 function prepareCheckout(
-  t: ReturnType<typeof createTestConvex>,
+  t: ReturnType<typeof convexTest>,
   slugs: { orgSlug: string; eventSlug: string },
   email: string,
+  submissionKey: string,
 ) {
   return t.mutation(internal.checkouts.prepare, {
     orgSlug: slugs.orgSlug,
@@ -49,6 +55,7 @@ function prepareCheckout(
     attendeeEmail: email,
     answers: {},
     discountCode: "SAVE",
+    submissionKey,
   });
 }
 
@@ -56,10 +63,10 @@ test("a discount code cannot exceed maxUses when two checkouts race", async () =
   const { t, org, event, code } = await setUpEventWithCode();
   const slugs = { orgSlug: org.slug, eventSlug: event.slug };
 
-  const first = await prepareCheckout(t, slugs, "ana@example.com");
+  const first = await prepareCheckout(t, slugs, "ana@example.com", nextSubmissionKey());
   expect(first.kind).toBe("paid");
 
-  await expect(prepareCheckout(t, slugs, "bea@example.com")).rejects.toThrow(
+  await expect(prepareCheckout(t, slugs, "bea@example.com", nextSubmissionKey())).rejects.toThrow(
     "This discount code has reached its usage limit",
   );
 
@@ -71,7 +78,7 @@ test("an expired checkout releases its discount reservation", async () => {
   const { t, org, event, code } = await setUpEventWithCode();
   const slugs = { orgSlug: org.slug, eventSlug: event.slug };
 
-  const first = await prepareCheckout(t, slugs, "ana@example.com");
+  const first = await prepareCheckout(t, slugs, "ana@example.com", nextSubmissionKey());
   if (first.kind !== "paid") throw new Error("Expected a paid checkout");
 
   vi.setSystemTime(new Date(Date.now() + CHECKOUT_TTL_MS + 60_000));
@@ -84,7 +91,7 @@ test("an expired checkout releases its discount reservation", async () => {
   expect(expired.checkout?.status).toBe("expired");
   expect(expired.code?.usedCount).toBe(0);
 
-  const second = await prepareCheckout(t, slugs, "bea@example.com");
+  const second = await prepareCheckout(t, slugs, "bea@example.com", nextSubmissionKey());
   expect(second.kind).toBe("paid");
 
   const reservedAgain = await t.run(async (ctx) => await ctx.db.get(code._id));
@@ -92,23 +99,23 @@ test("an expired checkout releases its discount reservation", async () => {
 });
 
 test("sweepExpired releases discounts and only reschedules when the batch is full", async () => {
-  const t = createTestConvex();
+  const t = convexTest(schema, modules);
   const { event } = await t.run(async (ctx) => {
     const organization = await insertOrganization(ctx);
-    const event = await insertEvent(ctx, {
+    const seededEvent = await insertEvent(ctx, {
       orgId: organization._id,
       ticketPriceCents: 2_500,
     });
     for (let index = 0; index < 100; index += 1) {
       const code = await insertDiscountCode(ctx, {
-        event,
+        event: seededEvent,
         code: `SWEEP_${index}`,
         maxUses: 1,
         usedCount: 1,
       });
-      await insertExpiredCheckout(ctx, { event, discountCodeId: code._id });
+      await insertExpiredCheckout(ctx, { event: seededEvent, discountCodeId: code._id });
     }
-    return { event };
+    return { event: seededEvent };
   });
 
   await t.mutation(internal.checkouts.sweepExpired, {});

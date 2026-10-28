@@ -8,6 +8,12 @@ function nextFixtureKey(prefix: string): string {
   return `${prefix}_${fixtureSequence}`;
 }
 
+/** A fresh UUID for a checkout submission attempt. */
+export function nextSubmissionKey(): string {
+  fixtureSequence += 1;
+  return `00000000-0000-4000-8000-${String(fixtureSequence).padStart(12, "0")}`;
+}
+
 function requireInserted<T>(document: T | null, label: string): T {
   if (!document) throw new Error(`Fixture ${label} was not inserted`);
   return document;
@@ -39,6 +45,7 @@ export async function insertEvent(
     slug?: string;
     status?: Doc<"events">["status"];
     ticketPriceCents?: number;
+    allowMultipleRegistrationsPerEmail?: boolean;
   },
 ): Promise<Doc<"events">> {
   const id = await ctx.db.insert("events", {
@@ -47,6 +54,7 @@ export async function insertEvent(
     name: "Test Event",
     status: args.status ?? "accepting",
     ticketPriceCents: args.ticketPriceCents ?? 0,
+    allowMultipleRegistrationsPerEmail: args.allowMultipleRegistrationsPerEmail ?? true,
     startDateSort: 0,
     creationTimeDescSort: 0,
     registeredCount: 0,
@@ -168,6 +176,8 @@ export async function insertExpiredCheckout(
     amountCents: args.amountCents ?? 500,
     status: "pending",
     stripeAccountId: nextFixtureKey("acct"),
+    submissionKey: nextSubmissionKey(),
+    stripeExpiresAt: Math.floor((now - 1_000) / 1_000),
     expiresAt: now - 1_000,
     updatedAt: now - 1_000,
   });

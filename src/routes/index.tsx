@@ -1,13 +1,14 @@
+import { useState } from "react";
 import { Link, createFileRoute, notFound } from "@tanstack/react-router";
-import { useSuspenseQuery } from "@tanstack/react-query";
+import { useQueries, useQuery, useSuspenseQuery } from "@tanstack/react-query";
 import { convexQuery } from "@convex-dev/react-query";
-import { usePaginatedQuery } from "convex/react";
 import { HugeiconsIcon } from "@hugeicons/react";
 import { Calendar03Icon, Location01Icon } from "@hugeicons/core-free-icons";
 import type { FunctionReturnType } from "convex/server";
 import { api } from "@/convex/_generated/api";
 import { PUBLIC_EVENT_PAGE_SIZE } from "@/convex/lib/limits";
 import { hasRichTextContent } from "@/convex/lib/richTextPlainText";
+import { todayInTimeZone } from "@/convex/lib/timeZone";
 import { Brand } from "@/components/brand";
 import { Container, Row, Stack } from "@/components/layout";
 import { RichTextRenderer } from "@/components/rich-text-renderer";
@@ -30,11 +31,27 @@ import { useToday } from "@/hooks/use-today";
 
 const orgPageQuery = convexQuery(api.organizations.getPublicPage, {});
 
+const publicEventsQuery = (today: number, cursor: string | null) =>
+  convexQuery(api.organizations.listPublicEvents, {
+    paginationOpts: { numItems: PUBLIC_EVENT_PAGE_SIZE, cursor },
+    today,
+  });
+
 export const Route = createFileRoute("/")({
   loader: async ({ context }) => {
     const page = await context.queryClient.query({ ...orgPageQuery, staleTime: "static" });
 
     if (page === null) throw notFound();
+
+    // The server and the visitor both read "today" from the Organisation's
+    // zone, so the first page is the same one the client renders and can be
+    // part of the server HTML.
+    const today = todayInTimeZone(page.org.timeZone);
+
+    await context.queryClient.query({
+      ...publicEventsQuery(today, null),
+      staleTime: "static",
+    });
   },
   component: OrgPage,
 });
@@ -121,21 +138,75 @@ function EventCardsSkeleton() {
   );
 }
 
-function OrgPage() {
-  const today = useToday();
-  const { data: page } = useSuspenseQuery(orgPageQuery);
+type PublicEventsPage = FunctionReturnType<typeof api.organizations.listPublicEvents>;
 
-  const events = usePaginatedQuery(
-    api.organizations.listPublicEvents,
-    { today },
-    { initialNumItems: PUBLIC_EVENT_PAGE_SIZE },
-  );
+/**
+ * The loader supplies the first page in the server HTML. Later pages follow the
+ * cursors it returns, so the list keeps the same live query behaviour without
+ * Convex's client-only paginated hook.
+ */
+function usePublicEventPages(today: number) {
+  // No placeholder data here: a cursor belongs to the query arguments that
+  // returned it, so the previous day's page must not seed this day's list.
+  const { data: firstPage } = useQuery(publicEventsQuery(today, null));
+
+  const [more, setMore] = useState<{ today: number; cursors: string[] }>({
+    today,
+    cursors: [],
+  });
+
+  // A new day changes which Events qualify, so the previous day's cursors no
+  // longer describe this list.
+  const cursors = more.today === today ? more.cursors : [];
+
+  const extraPages = useQueries({
+    queries: cursors.map((cursor) => publicEventsQuery(today, cursor)),
+  });
+
+  const pages: PublicEventsPage[] = firstPage ? [firstPage] : [];
+
+  for (const result of extraPages) {
+    if (result.data) pages.push(result.data);
+  }
+
+  const lastPage = pages[pages.length - 1];
+  const loadingMore = extraPages.some((result) => result.isPending);
+
+  function loadMore() {
+    if (!lastPage || loadingMore || lastPage.isDone) return;
+
+    setMore({ today, cursors: [...cursors, lastPage.continueCursor] });
+  }
+
+  return {
+    results: pages.flatMap((page) => page.page),
+    status: !firstPage
+      ? ("LoadingFirstPage" as const)
+      : loadingMore
+        ? ("LoadingMore" as const)
+        : lastPage.isDone
+          ? ("Exhausted" as const)
+          : ("CanLoadMore" as const),
+    loadMore,
+  };
+}
+
+function OrgPage() {
+  const { data: page } = useSuspenseQuery(orgPageQuery);
 
   if (page === null) throw notFound();
 
-  // The list is date-filtered by the visitor's local day, so it stays on the
-  // client and does not use the server render.
-  const canLoadMore = events.status === "CanLoadMore" || events.status === "LoadingMore";
+  return <OrgPageContent page={page} />;
+}
+
+function OrgPageContent({
+  page,
+}: {
+  page: NonNullable<FunctionReturnType<typeof api.organizations.getPublicPage>>;
+}) {
+  const today = useToday(page.org.timeZone);
+  const events = usePublicEventPages(today);
+  const canLoadMore = events.status !== "Exhausted";
 
   return (
     <PublicPage org={page.org}>
@@ -174,7 +245,7 @@ function OrgPage() {
                     variant="outline"
                     className="w-fit"
                     disabled={events.status === "LoadingMore"}
-                    onClick={() => events.loadMore(PUBLIC_EVENT_PAGE_SIZE)}
+                    onClick={events.loadMore}
                   >
                     {events.status === "LoadingMore" ? "Loading…" : "Load more events"}
                   </Button>

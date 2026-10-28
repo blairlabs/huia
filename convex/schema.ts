@@ -179,6 +179,9 @@ export default defineSchema({
   // The one organisation this deployment runs. A seeded row; nothing reads a slug.
   organizations: defineTable({
     name: v.string(),
+    // IANA identifier such as "Pacific/Auckland". The public Events list
+    // starts "today" in this zone, and timestamps are shown in it.
+    timeZone: v.string(),
     iconStorageId: v.optional(v.id("_storage")),
     logoStorageId: v.optional(v.id("_storage")),
     accentColor: v.optional(v.string()),

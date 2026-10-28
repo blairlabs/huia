@@ -70,14 +70,31 @@ export function isValidEventDateInput(value: string): boolean {
   );
 }
 
-const dateTimeFormat = new Intl.DateTimeFormat(APP_LOCALE, {
-  dateStyle: "medium",
-  timeStyle: "short",
-});
+const dateTimeFormats = new Map<string, Intl.DateTimeFormat>();
 
-/** Human-readable date and time, e.g. for scheduled/sent email timestamps. */
-export function formatDateTime(ts: number): string {
-  return dateTimeFormat.format(new Date(ts));
+function dateTimeFormat(timeZone: string): Intl.DateTimeFormat {
+  const cached = dateTimeFormats.get(timeZone);
+
+  if (cached) return cached;
+
+  const formatter = new Intl.DateTimeFormat(APP_LOCALE, {
+    dateStyle: "medium",
+    timeStyle: "short",
+    timeZone,
+  });
+
+  dateTimeFormats.set(timeZone, formatter);
+
+  return formatter;
+}
+
+/**
+ * Human-readable date and time in the Organisation's time zone, e.g. for
+ * scheduled/sent email timestamps. Event dates use `formatEventDates`, which
+ * stays in UTC because they are calendar days.
+ */
+export function formatDateTime(ts: number, timeZone: string): string {
+  return dateTimeFormat(timeZone).format(new Date(ts));
 }
 
 const nzdFormat = new Intl.NumberFormat(APP_LOCALE, { style: "currency", currency: "NZD" });
@@ -98,6 +115,11 @@ export function priceFromInput(value: string): number {
   if (Number.isNaN(parsed) || parsed < 0) return 0;
 
   return Math.round(parsed * 100);
+}
+
+/** Every IANA time zone the runtime knows, for the Organisation settings picker. */
+export function supportedTimeZones(): string[] {
+  return Intl.supportedValuesOf("timeZone");
 }
 
 /** Strict decimal-dollar parser for ticket prices. Rejects scientific notation. */

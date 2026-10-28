@@ -3,6 +3,7 @@ import { api } from "@/convex/_generated/api";
 import type { Id } from "@/convex/_generated/dataModel";
 import { ActionConfirmationDialog } from "@/components/dashboard/action-confirmation-dialog";
 import { formatDateTime } from "@/lib/format";
+import { useOrgTimeZone } from "@/hooks/use-org-time-zone";
 import { toast } from "sonner";
 
 export function SendScheduledEmailDialog({
@@ -15,6 +16,7 @@ export function SendScheduledEmailDialog({
   children: React.ReactElement;
 }) {
   const sendScheduledNow = useMutation(api.communications.sendScheduledNow);
+  const timeZone = useOrgTimeZone();
 
   return (
     <ActionConfirmationDialog
@@ -22,8 +24,8 @@ export function SendScheduledEmailDialog({
       description={
         <>
           It will be sent to everyone registered for the event immediately, instead of on{" "}
-          <span className="font-medium">{formatDateTime(scheduledFor)}</span>. This cannot be
-          undone.
+          <span className="font-medium">{formatDateTime(scheduledFor, timeZone)}</span>. This cannot
+          be undone.
         </>
       }
       confirmLabel="Send now"

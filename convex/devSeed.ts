@@ -25,6 +25,7 @@ import {
   validateAttendee,
 } from "./lib/registrations";
 import { slugify } from "./lib/slug";
+import { DEFAULT_TIME_ZONE } from "./lib/timeZone";
 import schema from "./schema";
 
 // Local development data. Run through `pnpm db:seed` and `pnpm db:reset`
@@ -150,6 +151,7 @@ async function seedPeople(ctx: MutationCtx): Promise<SeededIds> {
     existingOrg?._id ??
     (await ctx.db.insert("organizations", {
       name: seedOrg.name,
+      timeZone: DEFAULT_TIME_ZONE,
       updatedAt: Date.now(),
     }));
 

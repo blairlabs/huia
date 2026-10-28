@@ -23,6 +23,7 @@ import { LIST_LIMIT } from "@/convex/lib/limits";
 import { formatDateTime } from "@/lib/format";
 import { useEvent } from "@/lib/use-event";
 import { useOrg } from "@/lib/use-org";
+import { useOrgTimeZone } from "@/hooks/use-org-time-zone";
 
 export const Route = createFileRoute("/dashboard/events/$event/communications/")({
   component: Communications,
@@ -31,6 +32,7 @@ export const Route = createFileRoute("/dashboard/events/$event/communications/")
 function Communications() {
   const { eventId } = useEvent();
   const { isAdmin } = useOrg();
+  const timeZone = useOrgTimeZone();
 
   const { data: campaigns } = useQuery(convexQuery(api.communications.listForEvent, { eventId }));
 
@@ -97,10 +99,10 @@ function Communications() {
                 <TableCell>
                   <Text variant="muted">
                     {campaign.status === "scheduled" && campaign.scheduledFor
-                      ? formatDateTime(campaign.scheduledFor)
+                      ? formatDateTime(campaign.scheduledFor, timeZone)
                       : campaign.sentAt
-                        ? formatDateTime(campaign.sentAt)
-                        : formatDateTime(campaign._creationTime)}
+                        ? formatDateTime(campaign.sentAt, timeZone)
+                        : formatDateTime(campaign._creationTime, timeZone)}
                   </Text>
                 </TableCell>
               </TableRow>

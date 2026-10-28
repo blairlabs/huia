@@ -32,6 +32,10 @@ _Avoid_: Theme, brand kit
 **Policy links**:
 Two optional https URLs on the Organisation: event terms and privacy policy. Empty hides that link. Lectern does not render the policy body; public pages open the Organisation's own pages in a new tab.
 
+**Time zone**:
+The Organisation's IANA time zone. It decides when "today" begins for the public Events list and how scheduled and sent times are shown. It does not change Event dates: those are all-day calendar days.
+_Avoid_: Locale, region, timezone
+
 **Organisation page**:
 The page at `/` anyone can view without signing in: the Organisation's name, description, policy links, and its public Events.
 _Avoid_: Landing page, storefront, home page

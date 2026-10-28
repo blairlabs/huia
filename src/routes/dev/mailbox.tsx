@@ -20,6 +20,7 @@ import {
 } from "@/components/ui/empty";
 import { Skeleton } from "@/components/ui/skeleton";
 import { formatDateTime } from "@/lib/format";
+import { useOrgTimeZone } from "@/hooks/use-org-time-zone";
 import { toastError } from "@/lib/toast";
 import { cn } from "@/lib/utils";
 
@@ -35,6 +36,7 @@ type MailboxEmail = NonNullable<FunctionReturnType<typeof api.devOutbox.list>>[n
 
 function Mailbox() {
   const { data: emails } = useQuery(convexQuery(api.devOutbox.list));
+  const timeZone = useOrgTimeZone();
   const [selectedId, setSelectedId] = useState<Id<"devOutbox"> | null>(null);
   const isLoading = emails === undefined;
   const isNotFound = emails === null;
@@ -75,13 +77,14 @@ function Mailbox() {
               <li key={email._id}>
                 <EmailListItem
                   email={email}
+                  timeZone={timeZone}
                   isSelected={email._id === selected?._id}
                   onSelect={() => setSelectedId(email._id)}
                 />
               </li>
             ))}
           </ul>
-          {selected ? <EmailPreview id={selected._id} /> : null}
+          {selected ? <EmailPreview id={selected._id} timeZone={timeZone} /> : null}
         </div>
       )}
     </div>
@@ -121,10 +124,12 @@ function ClearMailboxButton({ disabled }: { disabled: boolean }) {
 
 function EmailListItem({
   email,
+  timeZone,
   isSelected,
   onSelect,
 }: {
   email: MailboxEmail;
+  timeZone: string;
   isSelected: boolean;
   onSelect: () => void;
 }) {
@@ -141,7 +146,7 @@ function EmailListItem({
       <span className="flex items-baseline justify-between gap-2">
         <span className="truncate text-sm font-medium">{email.to}</span>
         <span className="shrink-0 text-xs text-muted-foreground">
-          {formatDateTime(email._creationTime)}
+          {formatDateTime(email._creationTime, timeZone)}
         </span>
       </span>
       <span className="truncate text-sm text-muted-foreground">{email.subject}</span>
@@ -152,7 +157,7 @@ function EmailListItem({
 // Links open in a new tab; the sandbox allows no scripts.
 const PREVIEW_BASE = '<base target="_blank">';
 
-function EmailPreview({ id }: { id: Id<"devOutbox"> }) {
+function EmailPreview({ id, timeZone }: { id: Id<"devOutbox">; timeZone: string }) {
   const { data: email } = useQuery(convexQuery(api.devOutbox.get, { id }));
 
   if (email === undefined) {
@@ -198,7 +203,7 @@ function EmailPreview({ id }: { id: Id<"devOutbox"> }) {
           </>
         ) : null}
         <dt className="text-muted-foreground">Sent</dt>
-        <dd>{formatDateTime(email._creationTime)}</dd>
+        <dd>{formatDateTime(email._creationTime, timeZone)}</dd>
       </dl>
       <iframe
         title={email.subject}

@@ -4,6 +4,7 @@ import { expect, test } from "vitest";
 import { api } from "./_generated/api";
 import type { Id } from "./_generated/dataModel";
 import { LIST_LIMIT } from "./lib/limits";
+import { DEFAULT_TIME_ZONE } from "./lib/timeZone";
 import schema from "./schema";
 import { insertEvent, insertRegistration } from "./test/lecternFixtures";
 
@@ -18,6 +19,7 @@ async function seedEventWithRegistrations(
   return await t.run(async (ctx) => {
     const orgId = await ctx.db.insert("organizations", {
       name: "List Test Events",
+      timeZone: DEFAULT_TIME_ZONE,
       updatedAt: Date.now(),
     });
 

@@ -14,6 +14,7 @@ import {
 } from "@/convex/lib/images";
 import { PUBLIC_EVENT_EXCERPT_MAX_CHARS, PUBLIC_EVENT_PAGE_SIZE } from "@/convex/lib/limits";
 import { richTextExcerpt, type RichTextPlainTextNode } from "@/convex/lib/richTextPlainText";
+import { canonicalTimeZone } from "@/convex/lib/timeZone";
 import { pendingUploadExpiresAt } from "./uploads";
 
 const PUBLIC_DESCRIPTION_MAX_CHARS = 500;
@@ -114,6 +115,7 @@ export async function toPublicOrg(ctx: QueryCtx, org: Doc<"organizations">) {
   return {
     _id: org._id,
     name: org.name,
+    timeZone: org.timeZone,
     accentColor: org.accentColor,
     publicDescription: org.publicDescription,
     termsUrl: org.termsUrl,
@@ -176,11 +178,11 @@ async function publicEventCard(ctx: QueryCtx, event: Doc<"events">) {
 
 /**
  * One page of the organisation's public Events that have not ended, soonest last
- * day first. `today` is the caller's current UTC midnight: a query does not
- * re-run as the clock moves, so the client passes the day and changes it at
- * midnight. An Event's last day is inclusive and stored at UTC midnight, so it
- * stays listed until the next day begins. Ended public Events are not secret,
- * so an earlier `today` exposes nothing.
+ * day first. `today` is the current UTC midnight in the organisation's time
+ * zone: a query does not re-run as the clock moves, so the client passes the day
+ * and changes it at the zone's midnight. An Event's last day is inclusive and
+ * stored at UTC midnight, so it stays listed until the next day begins. Ended
+ * public Events are not secret, so an earlier `today` exposes nothing.
  */
 // Public events listing: only public events are returned.
 // eslint-disable-next-line @convex-dev/require-access-control
@@ -298,6 +300,23 @@ export const updateBranding = mutation({
     ) {
       await ctx.storage.delete(current.logoStorageId);
     }
+  },
+});
+
+/**
+ * The IANA time zone used for "today" on the public list and for timestamps.
+ * `Intl.DateTimeFormat` both validates the identifier and canonicalises it, so
+ * aliases such as "utc" cannot be stored as different values.
+ */
+export const updateTimeZone = mutation({
+  args: { timeZone: v.string() },
+  handler: async (ctx, { timeZone }) => {
+    const org = await requireAdminOrganization(ctx);
+    const canonical = canonicalTimeZone(timeZone.trim());
+
+    if (!canonical) throw new ConvexError("Choose a valid IANA time zone");
+
+    await ctx.db.patch("organizations", org._id, { timeZone: canonical, updatedAt: Date.now() });
   },
 });
 

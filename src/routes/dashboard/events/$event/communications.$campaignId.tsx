@@ -28,6 +28,7 @@ import { CommunicationDetailSkeleton } from "@/components/dashboard/skeletons";
 import { formatDateTime } from "@/lib/format";
 import { toastError } from "@/lib/toast";
 import { useOrg } from "@/lib/use-org";
+import { useOrgTimeZone } from "@/hooks/use-org-time-zone";
 import { toast } from "sonner";
 
 export const Route = createFileRoute("/dashboard/events/$event/communications/$campaignId")({
@@ -160,6 +161,7 @@ function CampaignDetail() {
   const { event, campaignId } = Route.useParams();
   const eventId = asId<"events">(event);
   const { isAdmin } = useOrg();
+  const timeZone = useOrgTimeZone();
 
   const { data } = useQuery(
     convexQuery(api.communications.getCampaign, {
@@ -212,9 +214,11 @@ function CampaignDetail() {
           </Row>
         </Row>
         {campaign.status === "scheduled" && campaign.scheduledFor ? (
-          <Text variant="muted">Scheduled for {formatDateTime(campaign.scheduledFor)}</Text>
+          <Text variant="muted">
+            Scheduled for {formatDateTime(campaign.scheduledFor, timeZone)}
+          </Text>
         ) : campaign.sentAt ? (
-          <Text variant="muted">Sent {formatDateTime(campaign.sentAt)}</Text>
+          <Text variant="muted">Sent {formatDateTime(campaign.sentAt, timeZone)}</Text>
         ) : null}
       </Stack>
 

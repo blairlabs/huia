@@ -293,7 +293,12 @@ export const update = mutation({
       args.registrationId,
     );
     const { name, email } = validateAttendee(args.attendeeName, args.attendeeEmail);
-    await assertEmailAvailableForEvent(ctx, event, email, reg._id);
+    // An unchanged email is not a new claim on it, so an edit to the name,
+    // answers, or check-in state stays possible when the Event already holds
+    // duplicate Registrations for that address.
+    if (email !== reg.attendeeEmail) {
+      await assertEmailAvailableForEvent(ctx, event, email, reg._id);
+    }
 
     const fields = await ctx.db
       .query("participantFields")

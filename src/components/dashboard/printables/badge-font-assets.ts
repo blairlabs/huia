@@ -37,7 +37,8 @@ export type BadgeFontWeight = 400 | 500 | 600 | 700;
 
 export type BadgeFontDefinition = {
   family: string;
-  weights: Record<BadgeFontWeight, string>;
+  /** Only weights with a distinct face; Lato ships 400 and 700 alone. */
+  weights: Partial<Record<BadgeFontWeight, string>>;
 };
 
 export const BADGE_FONT_FAMILIES = [
@@ -75,7 +76,7 @@ const BADGE_FONTS: BadgeFontDefinition[] = [
   },
   {
     family: "Lato",
-    weights: { 400: latoRegular, 500: latoBold, 600: latoBold, 700: latoBold },
+    weights: { 400: latoRegular, 700: latoBold },
   },
   {
     family: "Montserrat",
@@ -104,3 +105,19 @@ const BADGE_CJK_FONTS: BadgeFontDefinition[] = [
 ];
 
 export const ALL_BADGE_FONTS = [...BADGE_FONTS, ...BADGE_CJK_FONTS];
+
+/** Weights the family has a distinct face for, ascending. Falls back to all four. */
+export function badgeFontWeights(family: string): BadgeFontWeight[] {
+  const weights = ALL_BADGE_FONTS.find((font) => font.family === family)?.weights;
+  if (!weights) return [400, 500, 600, 700];
+  return Object.keys(weights)
+    .map(Number)
+    .sort((a, b) => a - b) as BadgeFontWeight[];
+}
+
+/** Nearest weight the family supports, so switching family never leaves a dead selection. */
+export function closestBadgeFontWeight(family: string, weight: BadgeFontWeight): BadgeFontWeight {
+  return badgeFontWeights(family).reduce((closest, candidate) =>
+    Math.abs(candidate - weight) < Math.abs(closest - weight) ? candidate : closest,
+  );
+}

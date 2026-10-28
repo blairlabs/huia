@@ -53,6 +53,48 @@ async function deleteWorkosOrgAfterProvisionFailure(workos: WorkOS, workosOrgId:
   }
 }
 
+type MembershipEvent = {
+  workosMembershipId: string;
+  workosOrgId: string;
+  workosUserId: string;
+  role: "owner" | "member";
+  status: "pending" | "active" | "inactive";
+};
+
+// WorkOS delivers each webhook independently, so a membership event can arrive
+// before the user or organisation it names (WorkOS Emulate does this for
+// invitations). Mirror the missing rows from WorkOS before applying the
+// membership.
+async function mirrorMembershipEvent(
+  ctx: ActionCtx,
+  workos: WorkOS,
+  membership: MembershipEvent,
+): Promise<void> {
+  const linksExist: boolean = await ctx.runQuery(internal.organizations.membershipLinksExist, {
+    workosOrgId: membership.workosOrgId,
+    workosUserId: membership.workosUserId,
+  });
+  if (!linksExist) {
+    const [user, organization] = await Promise.all([
+      workos.userManagement.getUser(membership.workosUserId),
+      workos.organizations.getOrganization(membership.workosOrgId),
+    ]);
+    await ctx.runMutation(internal.users.upsertFromWorkos, {
+      workosUserId: user.id,
+      email: user.email,
+      firstName: user.firstName ?? undefined,
+      lastName: user.lastName ?? undefined,
+      profilePictureUrl: user.profilePictureUrl ?? undefined,
+    });
+    await ctx.runMutation(internal.organizations.upsertFromWorkos, {
+      workosOrgId: organization.id,
+      name: organization.name,
+      externalId: organization.externalId ?? undefined,
+    });
+  }
+  await ctx.runMutation(internal.organizations.upsertMembershipFromWorkos, membership);
+}
+
 // Create a WorkOS organisation linked to a Convex org, add the user as an admin
 // membership, and mirror the resulting ids back into Convex. If membership
 // creation fails, the just-created WorkOS org is rolled back (ignoring an
@@ -232,7 +274,7 @@ export const handleWebhook = internalAction({
         break;
       case "organization_membership.created":
       case "organization_membership.updated":
-        await ctx.runMutation(internal.organizations.upsertMembershipFromWorkos, {
+        await mirrorMembershipEvent(ctx, workos, {
           workosMembershipId: data.id,
           workosOrgId: data.organizationId,
           workosUserId: data.userId,

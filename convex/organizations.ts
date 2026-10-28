@@ -263,6 +263,24 @@ export const getWorkosOrgId = internalQuery({
   },
 });
 
+/** Whether both rows a WorkOS membership event names are mirrored locally. */
+export const membershipLinksExist = internalQuery({
+  args: { workosOrgId: v.string(), workosUserId: v.string() },
+  handler: async (ctx, { workosOrgId, workosUserId }) => {
+    const [org, user] = await Promise.all([
+      ctx.db
+        .query("organizations")
+        .withIndex("by_workos_id", (q) => q.eq("workosOrgId", workosOrgId))
+        .unique(),
+      ctx.db
+        .query("users")
+        .withIndex("by_workos_id", (q) => q.eq("workosUserId", workosUserId))
+        .unique(),
+    ]);
+    return org !== null && user !== null;
+  },
+});
+
 export const getProvisionDetails = internalQuery({
   args: { orgId: v.id("organizations") },
   handler: async (ctx, { orgId }) => {

@@ -86,17 +86,15 @@ export function EventLocationField({ id }: { id?: string }) {
     window.clearTimeout(searchTimerRef.current);
     setSearching(false);
     setPlaces([]);
+    setOpen(false);
   }
 
   function scheduleSearch(query: string) {
-    window.clearTimeout(searchTimerRef.current);
+    // Drop results and invalidate the request for the previous text before the
+    // debounce starts, so an old response cannot open under the new query.
+    cancelSearch();
 
-    if (query.trim().length < MIN_SEARCH_CHARS) {
-      cancelSearch();
-      setOpen(false);
-
-      return;
-    }
+    if (query.trim().length < MIN_SEARCH_CHARS) return;
 
     searchTimerRef.current = window.setTimeout(() => void runSearch(query), SEARCH_DEBOUNCE_MS);
   }
@@ -118,14 +116,6 @@ export function EventLocationField({ id }: { id?: string }) {
     // Typed text is not a place, so a pin from the previous selection no
     // longer describes it.
     clearPin();
-
-    if (next.trim() === "") {
-      cancelSearch();
-      setOpen(false);
-
-      return;
-    }
-
     scheduleSearch(next);
   }
 

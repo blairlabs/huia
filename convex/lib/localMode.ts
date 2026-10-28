@@ -1,4 +1,5 @@
 import { ConvexError } from "convex/values";
+import { env } from "../_generated/server";
 
 const LOOPBACK_HOSTS = new Set(["127.0.0.1", "localhost", "[::1]"]);
 
@@ -9,7 +10,7 @@ const LOOPBACK_HOSTS = new Set(["127.0.0.1", "localhost", "[::1]"]);
 // The backend sets CONVEX_CLOUD_URL to its own client URL. It is available in
 // functions and also while the backend evaluates auth.config.ts during a push.
 export function isLocalDeployment(): boolean {
-  const cloudUrl = process.env.CONVEX_CLOUD_URL;
+  const cloudUrl = env.CONVEX_CLOUD_URL;
   if (!cloudUrl) return false;
   try {
     return LOOPBACK_HOSTS.has(new URL(cloudUrl).hostname);

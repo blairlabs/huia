@@ -15,7 +15,7 @@ import type { FunctionReturnType } from "convex/server";
 import type { api } from "@/convex/_generated/api";
 import type { Id } from "@/convex/_generated/dataModel";
 
-type Registration = FunctionReturnType<typeof api.registrations.listForEvent>[number];
+type Registration = FunctionReturnType<typeof api.registrations.listForEvent>["rows"][number];
 
 type TemplateConfigSource = Pick<
   Doc<"printableTemplates">,

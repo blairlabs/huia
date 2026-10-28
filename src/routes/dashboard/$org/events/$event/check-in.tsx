@@ -1,4 +1,4 @@
-import { useCallback, useMemo, useState } from "react";
+import { useCallback, useState } from "react";
 import { createFileRoute } from "@tanstack/react-router";
 import { useMutation, useQuery } from "convex/react";
 import { toast } from "sonner";
@@ -10,24 +10,18 @@ import { Empty, EmptyDescription, EmptyHeader, EmptyTitle } from "@/components/u
 import { Input } from "@/components/ui/input";
 import { Row, Stack } from "@/components/layout";
 import { Text } from "@/components/text";
-import { CheckInSkeleton } from "@/components/dashboard/skeletons";
 import { UndoCheckInDialog } from "@/components/dashboard/undo-check-in-dialog";
 import { QrScanner } from "@/components/dashboard/qr-scanner";
 import { toastError } from "@/lib/toast";
+import { useDebouncedValue } from "@/lib/use-debounced-value";
 import { useEvent } from "@/lib/use-event";
 
 export const Route = createFileRoute("/dashboard/$org/events/$event/check-in")({
   component: CheckIn,
 });
 
-function ManualLookupEmptyState({
-  hasRegistrations,
-  hasSearch,
-}: {
-  hasRegistrations: boolean;
-  hasSearch: boolean;
-}) {
-  if (hasRegistrations || hasSearch) {
+function ManualLookupEmptyState({ searching }: { searching: boolean }) {
+  if (searching) {
     return (
       <Empty className="py-8">
         <EmptyHeader>
@@ -41,8 +35,10 @@ function ManualLookupEmptyState({
   return (
     <Empty className="py-8">
       <EmptyHeader>
-        <EmptyTitle>No participants yet</EmptyTitle>
-        <EmptyDescription>Participants will appear here once they register.</EmptyDescription>
+        <EmptyTitle>Find a participant</EmptyTitle>
+        <EmptyDescription>
+          Search by name or email to find their ticket and check them in.
+        </EmptyDescription>
       </EmptyHeader>
     </Empty>
   );
@@ -50,10 +46,14 @@ function ManualLookupEmptyState({
 
 function CheckIn() {
   const { eventId } = useEvent();
-  const registrations = useQuery(api.registrations.listForEvent, { eventId });
+  const [search, setSearch] = useState("");
+  const debouncedSearch = useDebouncedValue(search.trim(), 250);
+  const matches = useQuery(
+    api.registrations.searchForEvent,
+    debouncedSearch ? { eventId, term: debouncedSearch } : "skip",
+  );
   const checkInWithRollingQr = useMutation(api.tickets.checkInWithRollingQr);
   const checkInByTicketId = useMutation(api.tickets.checkInByTicketId);
-  const [search, setSearch] = useState("");
 
   const handleScan = useCallback(
     async (value: string) => {
@@ -81,21 +81,9 @@ function CheckIn() {
     [checkInByTicketId, eventId],
   );
 
-  const filtered = useMemo(() => {
-    const q = search.trim().toLowerCase();
-    const regs = registrations ?? [];
-    if (!q) return regs;
-    return regs.filter(
-      (r) => r.attendeeName.toLowerCase().includes(q) || r.attendeeEmail.toLowerCase().includes(q),
-    );
-  }, [registrations, search]);
-
-  const isLoading = registrations === undefined;
-
-  if (isLoading) return <CheckInSkeleton />;
-
-  const hasRegistrations = registrations.length > 0;
-  const hasSearch = search.trim().length > 0;
+  const hasSearch = debouncedSearch.length > 0;
+  const isSearching = hasSearch && matches === undefined;
+  const results = matches ?? [];
 
   return (
     <Stack gap={6}>
@@ -123,7 +111,7 @@ function CheckIn() {
                 onChange={(e) => setSearch(e.target.value)}
               />
               <Stack gap={2} className="max-h-96 overflow-auto">
-                {filtered.map((reg) => {
+                {results.map((reg) => {
                   const isCheckedIn = Boolean(reg.ticket?.checkedInAt);
 
                   return (
@@ -144,6 +132,7 @@ function CheckIn() {
                       ) : (
                         <Button
                           size="sm"
+                          disabled={!reg.ticket}
                           onClick={() => reg.ticket && handleManualCheckIn(reg.ticket._id)}
                         >
                           Check in
@@ -152,11 +141,12 @@ function CheckIn() {
                     </Row>
                   );
                 })}
-                {filtered.length === 0 ? (
-                  <ManualLookupEmptyState
-                    hasRegistrations={hasRegistrations}
-                    hasSearch={hasSearch}
-                  />
+                {isSearching ? (
+                  <Text variant="muted" className="py-8 text-center">
+                    Searching…
+                  </Text>
+                ) : results.length === 0 ? (
+                  <ManualLookupEmptyState searching={hasSearch} />
                 ) : null}
               </Stack>
             </Stack>

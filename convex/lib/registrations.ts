@@ -1,7 +1,7 @@
 import { ConvexError } from "convex/values";
 import { internal } from "../_generated/api";
 import type { Doc, Id } from "../_generated/dataModel";
-import type { MutationCtx } from "../_generated/server";
+import type { MutationCtx, QueryCtx } from "../_generated/server";
 import { isValidEmail } from "./email";
 import { isAnswerEmpty } from "./participantAnswers";
 import { incrementFieldAnswerCountsFromValues } from "@/convex/lib/participantFieldAnswerCounts";
@@ -128,6 +128,44 @@ export async function assertEmailAvailableForEvent(
   if (existing) {
     throw new ConvexError("This email is already registered for this event");
   }
+}
+
+/**
+ * The one Ticket a Registration owns, or null. Every Registration gets its
+ * Ticket in the same mutation, so a missing Ticket means the data is broken.
+ */
+export async function ticketForRegistration(
+  ctx: QueryCtx,
+  registrationId: Id<"registrations">,
+): Promise<Doc<"tickets"> | null> {
+  return await ctx.db
+    .query("tickets")
+    .withIndex("by_registration", (q) => q.eq("registrationId", registrationId))
+    .unique();
+}
+
+/**
+ * Joins Tickets onto a newest-first page of Registrations with one indexed
+ * read instead of one query per row. Tickets are inserted with their
+ * Registration and deleted with it, so the newest page of Tickets belongs to
+ * the newest page of Registrations.
+ */
+export async function joinTicketsForRegistrationPage<T extends Doc<"registrations">>(
+  ctx: QueryCtx,
+  eventId: Id<"events">,
+  registrations: T[],
+): Promise<(T & { ticket: Doc<"tickets"> | null })[]> {
+  if (registrations.length === 0) return [];
+  const tickets = await ctx.db
+    .query("tickets")
+    .withIndex("by_event", (q) => q.eq("eventId", eventId))
+    .order("desc")
+    .take(registrations.length);
+  const ticketByRegistration = new Map(tickets.map((ticket) => [ticket.registrationId, ticket]));
+  return registrations.map((registration) => ({
+    ...registration,
+    ticket: ticketByRegistration.get(registration._id) ?? null,
+  }));
 }
 
 export async function confirmRegistration(

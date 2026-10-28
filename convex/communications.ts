@@ -29,7 +29,7 @@ async function requireEventAdmin(ctx: MutationCtx, eventId: Id<"events">): Promi
   return event;
 }
 
-async function getCampaignForEvent(
+async function getCampaignForEventWithMembership(
   ctx: QueryCtx,
   eventId: Id<"events">,
   campaignId: Id<"emailCampaigns">,
@@ -77,7 +77,7 @@ export const listForEvent = query({
 export const getCampaignBreadcrumb = query({
   args: { eventId: v.id("events"), campaignId: v.id("emailCampaigns") },
   handler: async (ctx, { eventId, campaignId }) => {
-    const campaign = await getCampaignForEvent(ctx, eventId, campaignId);
+    const campaign = await getCampaignForEventWithMembership(ctx, eventId, campaignId);
     return campaign ? { subject: campaign.subject } : null;
   },
 });
@@ -85,7 +85,7 @@ export const getCampaignBreadcrumb = query({
 export const getCampaign = query({
   args: { eventId: v.id("events"), campaignId: v.id("emailCampaigns") },
   handler: async (ctx, { eventId, campaignId }) => {
-    const campaign = await getCampaignForEvent(ctx, eventId, campaignId);
+    const campaign = await getCampaignForEventWithMembership(ctx, eventId, campaignId);
     if (!campaign) return null;
 
     const problemCounts = await Promise.all(
@@ -119,7 +119,7 @@ export const listDeliveries = query({
     paginationOpts: paginationOptsValidator,
   },
   handler: async (ctx, { eventId, campaignId, status, paginationOpts }) => {
-    const campaign = await getCampaignForEvent(ctx, eventId, campaignId);
+    const campaign = await getCampaignForEventWithMembership(ctx, eventId, campaignId);
     if (!campaign) return { page: [], isDone: true, continueCursor: "" };
 
     // Unfiltered pages use by_campaign so rows come in creation order rather

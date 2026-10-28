@@ -1,7 +1,7 @@
 import { httpRouter } from "convex/server";
 import { httpAction } from "./_generated/server";
 import { internal } from "./_generated/api";
-import { resend } from "./lib/resend";
+import { handleResendEventWebhook } from "./lib/resend";
 
 const http = httpRouter();
 
@@ -26,7 +26,7 @@ http.route({
   path: "/webhooks/resend",
   method: "POST",
   handler: httpAction(async (ctx, request) => {
-    return await resend.handleResendEventWebhook(ctx, request);
+    return await handleResendEventWebhook(ctx, request);
   }),
 });
 

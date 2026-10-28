@@ -32,6 +32,7 @@ function HtmlBadgePreview({
     () => computeBadgeLayout({ config, branding, widthPt, heightPt }),
     [config, branding, widthPt, heightPt],
   );
+  const logoUrl = branding.logoUrl;
   const {
     padding,
     topInset,
@@ -73,9 +74,9 @@ function HtmlBadgePreview({
         />
       ) : null}
 
-      {hasPrimaryLogo ? (
+      {hasPrimaryLogo && logoUrl ? (
         <img
-          src={branding.logoUrl!}
+          src={logoUrl}
           alt=""
           draggable={false}
           style={{
@@ -195,6 +196,18 @@ function pageGeometryOf(config: BadgePreviewProps["config"]) {
   };
 }
 
+type PageGeometry = ReturnType<typeof pageGeometryOf>;
+
+function sameGeometry(a: PageGeometry, b: PageGeometry): boolean {
+  return (
+    a.paperSize === b.paperSize &&
+    a.sheetOrientation === b.sheetOrientation &&
+    a.sheetMarginMm === b.sheetMarginMm &&
+    a.badge.widthMm === b.badge.widthMm &&
+    a.badge.heightMm === b.badge.heightMm
+  );
+}
+
 export function BadgePreview({ branding, config }: BadgePreviewProps) {
   const [lastValidGeometry, setLastValidGeometry] = useState(() => pageGeometryOf(config));
 
@@ -202,7 +215,7 @@ export function BadgePreview({ branding, config }: BadgePreviewProps) {
   // preview on the last valid size while the user types an invalid value.
   const valid = isBadgeSizeValid(config);
   const geometry = pageGeometryOf(config);
-  if (valid && JSON.stringify(geometry) !== JSON.stringify(lastValidGeometry)) {
+  if (valid && !sameGeometry(geometry, lastValidGeometry)) {
     setLastValidGeometry(geometry);
   }
 

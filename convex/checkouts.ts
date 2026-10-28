@@ -375,10 +375,11 @@ export const complete = internalMutation({
       .unique();
     if (!checkout) return null;
     if (checkout.status === "completed") {
-      if (!checkout.registrationId) return null;
+      const registrationId = checkout.registrationId;
+      if (!registrationId) return null;
       const ticket = await ctx.db
         .query("tickets")
-        .withIndex("by_registration", (q) => q.eq("registrationId", checkout.registrationId!))
+        .withIndex("by_registration", (q) => q.eq("registrationId", registrationId))
         .unique();
       return ticket ? { accessToken: ticket.accessToken } : null;
     }
@@ -472,9 +473,10 @@ export const statusBySession = query({
     if (!checkout) return { status: "not_found" as const };
 
     if (checkout.status === "completed" && checkout.registrationId) {
+      const registrationId = checkout.registrationId;
       const ticket = await ctx.db
         .query("tickets")
-        .withIndex("by_registration", (q) => q.eq("registrationId", checkout.registrationId!))
+        .withIndex("by_registration", (q) => q.eq("registrationId", registrationId))
         .unique();
       return {
         status: "completed" as const,

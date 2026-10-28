@@ -1,6 +1,7 @@
 /// <reference types="node" />
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import path from "node:path";
+import { isRecord, parseJson } from "../../lib/json.ts";
 import { STRIPE_EMULATOR_STATE_FILE as STATE_FILE } from "./config.ts";
 import type { Reply } from "./http.ts";
 
@@ -46,13 +47,38 @@ function emptyState(): State {
   return { checkoutSessions: {}, idempotency: {} };
 }
 
+function isStoredCheckoutSession(value: unknown): value is StoredCheckoutSession {
+  return isRecord(value) && Array.isArray(value.lineItems) && isRecord(value.session);
+}
+
+function isIdempotentReply(value: unknown): value is IdempotentReply {
+  return (
+    isRecord(value) &&
+    typeof value.createdAt === "number" &&
+    typeof value.status === "number" &&
+    "body" in value
+  );
+}
+
 function load(): State {
-  const empty = emptyState();
-  if (!existsSync(STATE_FILE)) return empty;
+  if (!existsSync(STATE_FILE)) return emptyState();
   try {
-    return { ...empty, ...(JSON.parse(readFileSync(STATE_FILE, "utf8")) as Partial<State>) };
+    const parsed = parseJson(readFileSync(STATE_FILE, "utf8"));
+    if (!isRecord(parsed)) return emptyState();
+    const state = emptyState();
+    if (isRecord(parsed.checkoutSessions)) {
+      for (const [id, session] of Object.entries(parsed.checkoutSessions)) {
+        if (isStoredCheckoutSession(session)) state.checkoutSessions[id] = session;
+      }
+    }
+    if (isRecord(parsed.idempotency)) {
+      for (const [key, reply] of Object.entries(parsed.idempotency)) {
+        if (isIdempotentReply(reply)) state.idempotency[key] = reply;
+      }
+    }
+    return state;
   } catch {
-    return empty;
+    return emptyState();
   }
 }
 

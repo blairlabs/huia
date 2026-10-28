@@ -68,7 +68,10 @@ export function EventPublishingCard({
                 id="event-status"
                 value={nextStatus}
                 disabled={!isAdmin || pending}
-                onChange={(e) => setNextStatus(e.target.value as EventStatus)}
+                onChange={(e) => {
+                  const next = transitions.find((transition) => transition === e.target.value);
+                  if (next) setNextStatus(next);
+                }}
                 className="w-full max-w-xs"
               >
                 <NativeSelectOption value={status}>{eventStatusLabel(status)}</NativeSelectOption>

@@ -6,7 +6,9 @@
 // issuer mints tokens for these same ids, so seeded users line up with whoever
 // signs in.
 
-export type SeedUserKey = "olivia" | "sam";
+export const SEED_USER_KEYS = ["olivia", "sam"] as const;
+
+export type SeedUserKey = (typeof SEED_USER_KEYS)[number];
 
 export type SeedUser = {
   /** Authentik's `sub` claim, pinned so the issuer and the seed agree. */

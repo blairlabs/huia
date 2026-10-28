@@ -69,5 +69,6 @@ export function useSyncedForm<T>(
     }
     // buildDraft is read through an effect event so it can close over fresh props
     // without re-running this effect on every render.
+    // eslint-disable-next-line react/exhaustive-effect-dependencies -- form is a stable handle; buildDraft is read through an effect event.
   }, [signature, entityId, form]);
 }

@@ -1,11 +1,36 @@
 import type { ReactNode } from "react";
-import { useEffect, useState } from "react";
+import { useSyncExternalStore } from "react";
 import { Alert02Icon, Cancel01Icon } from "@hugeicons/core-free-icons";
 import { HugeiconsIcon } from "@hugeicons/react";
 
 import { cn } from "@/lib/utils";
 import { Button } from "@/components/ui/button";
 import { Row } from "@/components/layout";
+
+const dismissalListeners = new Set<() => void>();
+
+function subscribeToDismissal(onChange: () => void): () => void {
+  dismissalListeners.add(onChange);
+  window.addEventListener("storage", onChange);
+  return () => {
+    dismissalListeners.delete(onChange);
+    window.removeEventListener("storage", onChange);
+  };
+}
+
+function notifyDismissal(): void {
+  for (const listener of dismissalListeners) listener();
+}
+
+function readDismissed(storageKey: string | undefined): boolean {
+  if (!storageKey) return false;
+  try {
+    return localStorage.getItem(storageKey) === "true";
+  } catch {
+    // localStorage may throw SecurityError when storage is blocked.
+    return false;
+  }
+}
 
 export function WarningBanner({
   children,
@@ -17,37 +42,24 @@ export function WarningBanner({
   storageKey?: string;
   className?: string;
 }) {
-  const [dismissed, setDismissed] = useState(() => {
-    if (!storageKey) return false;
-    try {
-      return localStorage.getItem(storageKey) === "true";
-    } catch {
-      return false;
-    }
-  });
-
-  useEffect(() => {
-    if (!storageKey) {
-      setDismissed(false);
-      return;
-    }
-    try {
-      setDismissed(localStorage.getItem(storageKey) === "true");
-    } catch {
-      // localStorage may throw SecurityError when storage is blocked.
-      setDismissed(false);
-    }
-  }, [storageKey]);
+  // localStorage is a browser-only external store: the server snapshot is
+  // "not dismissed", and React re-reads it after hydration without an effect.
+  const dismissed = useSyncExternalStore(
+    subscribeToDismissal,
+    () => readDismissed(storageKey),
+    () => false,
+  );
 
   if (dismissed) return null;
 
   const dismiss = () => {
+    if (!storageKey) return;
     try {
-      localStorage.setItem(storageKey!, "true");
+      localStorage.setItem(storageKey, "true");
     } catch {
       // localStorage may throw SecurityError when storage is blocked.
     }
-    setDismissed(true);
+    notifyDismissal();
   };
 
   return (
@@ -68,7 +80,7 @@ export function WarningBanner({
           onClick={dismiss}
           className="shrink-0 hover:bg-amber-100 dark:hover:bg-amber-900"
         >
-          <HugeiconsIcon icon={Cancel01Icon} strokeWidth={2} />
+          <HugeiconsIcon icon={Cancel01Icon} strokeWidth={2} className="size-4" />
           <span className="sr-only">Dismiss</span>
         </Button>
       )}

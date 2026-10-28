@@ -125,7 +125,13 @@ const server = createServer((req, res) => {
       send(res, reply);
     } catch (err) {
       console.error(err);
-      send(res, stripeError("v1", 500, { type: "api_error", message: (err as Error).message }));
+      send(
+        res,
+        stripeError("v1", 500, {
+          type: "api_error",
+          message: err instanceof Error ? err.message : String(err),
+        }),
+      );
     }
   })();
 });

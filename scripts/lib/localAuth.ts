@@ -13,6 +13,7 @@ import path from "node:path";
 import { seedUsers } from "../../convex/lib/devSeedFixtures.ts";
 import { ROOT, runConvex, type ConvexTarget } from "./convex.ts";
 import type { DevService } from "./devServices.ts";
+import { isRecord, parseJson } from "./json.ts";
 import { loopbackUrl } from "./urls.ts";
 
 const SEED_FILE = path.join(ROOT, ".dev/local-auth.seed.json");
@@ -69,6 +70,23 @@ function accountForUser(user: LocalUser): SeedAccount {
  * The users already in the local database. An empty or unreachable deployment
  * just means fixtures only.
  */
+function isLocalUser(value: unknown): value is LocalUser {
+  if (!isRecord(value)) return false;
+  return (
+    typeof value.subject === "string" &&
+    typeof value.email === "string" &&
+    (value.name === undefined || typeof value.name === "string") &&
+    (value.pictureUrl === undefined || typeof value.pictureUrl === "string")
+  );
+}
+
+function parseLocalAuthState(output: string): LocalAuthState | undefined {
+  const parsed = parseJson(output);
+  if (!isRecord(parsed) || !Array.isArray(parsed.users)) return undefined;
+  if (!parsed.users.every(isLocalUser)) return undefined;
+  return { seeded: parsed.seeded === true, users: parsed.users };
+}
+
 async function readLocalUsers(target: ConvexTarget): Promise<LocalAuthState | undefined> {
   if (target.kind !== "local") return undefined;
   try {
@@ -77,7 +95,7 @@ async function readLocalUsers(target: ConvexTarget): Promise<LocalAuthState | un
       ["run", "devSeed:authAccounts", "--push", "--typecheck", "disable"],
       { quiet: true },
     );
-    return JSON.parse(output) as LocalAuthState;
+    return parseLocalAuthState(output);
   } catch (err) {
     const reason = err instanceof Error ? err.message.split("\n")[0] : String(err);
     console.warn(`Local auth seed: could not read local users (${reason}); seeding fixtures only.`);

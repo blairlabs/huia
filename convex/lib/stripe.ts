@@ -1,4 +1,4 @@
-import Stripe from "stripe";
+import { Stripe } from "stripe";
 import { ConvexError } from "convex/values";
 import { parseEmulatorUrl } from "./emulatorUrl";
 import { isLocalDeployment } from "./localMode";

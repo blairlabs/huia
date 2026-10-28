@@ -2,6 +2,7 @@
 import { existsSync, readFileSync, writeFileSync } from "node:fs";
 import { createServer } from "node:net";
 import path from "node:path";
+import { isRecord, parseJson } from "./json.ts";
 
 // Ports chosen for this checkout, reused on the next run while still free so
 // URLs stay stable. Gitignored; deleting it just re-picks from the defaults.
@@ -31,7 +32,14 @@ export async function isPortFree(port: number): Promise<boolean> {
 export function readSavedPorts(): Record<string, number> {
   if (!existsSync(STATE_FILE)) return {};
   try {
-    return JSON.parse(readFileSync(STATE_FILE, "utf8")) as Record<string, number>;
+    const parsed = parseJson(readFileSync(STATE_FILE, "utf8"));
+    if (!isRecord(parsed)) return {};
+    return Object.fromEntries(
+      Object.entries(parsed).filter((entry): entry is [string, number] => {
+        const [, port] = entry;
+        return typeof port === "number";
+      }),
+    );
   } catch {
     return {};
   }

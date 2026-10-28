@@ -1,8 +1,5 @@
 import type { Doc, Id } from "@/convex/_generated/dataModel";
-import {
-  BADGE_TEMPLATE_CONFIG_KEYS,
-  type BadgeTemplateConfigKey,
-} from "@/convex/lib/badge_template_fields";
+import type { BadgeTemplateConfigKey } from "@/convex/lib/badge_template_fields";
 import { formatAnswer, isReservedVariableKey } from "@/convex/lib/templateVariables";
 import { DEFAULT_BADGE_CONFIG } from "@/components/dashboard/printables/types";
 import type {
@@ -16,10 +13,7 @@ import type { api } from "@/convex/_generated/api";
 
 type Registration = FunctionReturnType<typeof api.registrations.listForEvent>["rows"][number];
 
-type TemplateConfigSource = Pick<
-  Doc<"printableTemplates">,
-  (typeof BADGE_TEMPLATE_CONFIG_KEYS)[number]
->;
+type TemplateConfigSource = Pick<Doc<"printableTemplates">, BadgeTemplateConfigKey>;
 
 function defaultLineAlignment(
   line: Pick<TemplateConfigSource["lines"][number], "id" | "horizontalAlignment">,
@@ -36,16 +30,31 @@ function lineToConfig(line: TemplateConfigSource["lines"][number]): BadgeLine {
 }
 
 function pickTemplateConfig(template: TemplateConfigSource): BadgeConfig {
-  const result = {} as BadgeConfig;
-  for (const key of BADGE_TEMPLATE_CONFIG_KEYS) {
-    if (key === "lines") {
-      result.lines = template.lines.map(lineToConfig);
-    } else {
-      (result as Record<BadgeTemplateConfigKey, BadgeConfig[BadgeTemplateConfigKey]>)[key] =
-        template[key];
-    }
-  }
-  return result;
+  return {
+    paperSize: template.paperSize,
+    sheetOrientation: template.sheetOrientation,
+    sheetMarginMm: template.sheetMarginMm,
+    sheetBadgeGapXMm: template.sheetBadgeGapXMm,
+    sheetBadgeGapYMm: template.sheetBadgeGapYMm,
+    badge: template.badge,
+    cutGuides: template.cutGuides,
+    orgLogoHeightMm: template.orgLogoHeightMm,
+    orgLogoAlignment: template.orgLogoAlignment ?? DEFAULT_BADGE_CONFIG.orgLogoAlignment,
+    sponsorLogoHeightMm: template.sponsorLogoHeightMm,
+    sponsorLogoAlignment:
+      template.sponsorLogoAlignment ?? DEFAULT_BADGE_CONFIG.sponsorLogoAlignment,
+    showLogo: template.showLogo,
+    showSponsorLogos: template.showSponsorLogos,
+    accentEnabled: template.accentEnabled,
+    accentColorSource: template.accentColorSource,
+    accentColorOverride: template.accentColorOverride,
+    accentHeightMm: template.accentHeightMm,
+    lineGapMm: template.lineGapMm,
+    sponsorLogoGapMm: template.sponsorLogoGapMm,
+    orgLogoTextGapMm: template.orgLogoTextGapMm,
+    sponsorLogoTextGapMm: template.sponsorLogoTextGapMm,
+    lines: template.lines.map(lineToConfig),
+  };
 }
 
 export function templateToConfig(template: TemplateConfigSource): BadgeConfig {

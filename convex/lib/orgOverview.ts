@@ -61,9 +61,9 @@ export function selectOverviewWorkingSet(
     else if (kind === "draft") drafts.push(event);
   }
 
-  current.sort(bySoonestStart);
-  upcoming.sort(bySoonestStart);
-  drafts.sort(byMostRecentlyUpdated);
-
-  return [...current, ...upcoming, ...drafts].slice(0, limit);
+  return [
+    ...current.toSorted(bySoonestStart),
+    ...upcoming.toSorted(bySoonestStart),
+    ...drafts.toSorted(byMostRecentlyUpdated),
+  ].slice(0, limit);
 }

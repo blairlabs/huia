@@ -164,6 +164,7 @@ function useFilePreviews(files: File[]): FilePreview[] {
       file,
       url: isImageFile(file) ? URL.createObjectURL(file) : null,
     }));
+    // eslint-disable-next-line react/set-state-in-effect -- Object URLs are an external resource created and revoked for this file list.
     setPreviews(nextPreviews);
     return () => {
       for (const preview of nextPreviews) {

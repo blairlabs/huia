@@ -159,7 +159,8 @@
         "ignoreNonDOM": true
       }
     ],
-    "unicorn/no-array-sort": "off",
+    "unicorn/no-array-sort": "error",
+    "typescript/no-non-null-assertion": "error",
     "typescript/consistent-return": "off"
   },
   "options": {
@@ -169,7 +170,8 @@
     "@convex-dev/eslint-plugin",
     "@tanstack/eslint-plugin-router",
     "eslint-plugin-react-you-might-not-need-an-effect",
-    "eslint-plugin-regexp"
+    "eslint-plugin-regexp",
+    "./tools/oxlint/lectern.mjs"
   ],
   "overrides": [
     {
@@ -186,9 +188,10 @@
         "@convex-dev/require-access-control": [
           "error",
           {
-            "pattern": "^(require|assert|check|ensure|can|has|isLocalDeployment|getMembership|getCurrent(User|Membership)|get\\w*WithMembership|get\\w*For[A-Z])"
+            "pattern": "^(require|assertLocalDeployment|isLocalDeployment|getMembership|getCurrent(User|Membership)|get\\w*WithMembership)"
           }
         ],
+        "lectern/single-email-path": "error",
         "typescript/no-restricted-types": [
           "error",
           {
@@ -197,19 +200,6 @@
                 "message": "Type a ctx.db.patch object as Partial<Doc<\"table\">>; Record<string, unknown> accepts typos and wrong value types."
               }
             }
-          }
-        ],
-        "no-restricted-properties": [
-          "error",
-          {
-            "object": "resend",
-            "property": "sendEmail",
-            "message": "Send email through sendEmail in convex/lib/resend.ts, which handles the dev outbox and idempotency."
-          },
-          {
-            "object": "resend",
-            "property": "sendEmailManually",
-            "message": "Send email through sendEmail in convex/lib/resend.ts, which handles the dev outbox and idempotency."
           }
         ]
       }
@@ -231,6 +221,8 @@
     {
       "files": ["src/**/*.ts", "src/**/*.tsx"],
       "rules": {
+        "lectern/link-not-button": "error",
+        "lectern/render-pure": "error",
         "react-you-might-not-need-an-effect/no-derived-state": "warn",
         "react-you-might-not-need-an-effect/no-chain-state-updates": "warn",
         "react-you-might-not-need-an-effect/no-event-handler": "warn",
@@ -331,14 +323,7 @@
     {
       "files": ["src/lib/format.ts"],
       "rules": {
-        "no-restricted-globals": "off",
-        "no-restricted-properties": "off"
-      }
-    },
-    {
-      "files": ["convex/lib/resend.ts"],
-      "rules": {
-        "no-restricted-properties": "off"
+        "no-restricted-globals": "off"
       }
     },
     {
@@ -355,32 +340,7 @@
         "convex/lib/{badge_config,badge_geometry,badge_template_fields,cappedList,checkoutAttempt,color,emulatorUrl,eventStatus,limits,localAuth,participantAnswers,richTextPlainText,templateVariables,totpConstants}.ts"
       ],
       "rules": {
-        "no-restricted-imports": [
-          "error",
-          {
-            "paths": [
-              {
-                "name": "convex/server",
-                "allowTypeImports": true,
-                "message": "Shared modules are bundled into the browser; keep them free of the Convex server runtime."
-              }
-            ],
-            "patterns": [
-              {
-                "group": [
-                  "node:*",
-                  "**/_generated/server",
-                  "**/_generated/api",
-                  "./auth",
-                  "@/convex/lib/auth",
-                  "../**"
-                ],
-                "allowTypeImports": true,
-                "message": "Shared modules are bundled into the browser; keep server-only code and function modules out of them."
-              }
-            ]
-          }
-        ]
+        "lectern/shared-module-purity": "error"
       }
     }
   ]

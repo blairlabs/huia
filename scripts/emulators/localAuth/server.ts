@@ -24,6 +24,7 @@ import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { createServer, type IncomingMessage, type ServerResponse } from "node:http";
 import path from "node:path";
 import { LOCAL_AUTH_CLIENT_ID } from "../../../convex/lib/localAuth.ts";
+import { isRecord, parseJson } from "../../lib/json.ts";
 
 const TOKEN_TTL_SECONDS = 60 * 60;
 const CODE_TTL_MS = 2 * 60 * 1000;
@@ -93,7 +94,22 @@ const keyId = createHash("sha256")
   .digest("base64url")
   .slice(0, 16);
 
-const seed = JSON.parse(readFileSync(seedPath, "utf8")) as Seed;
+function isAccount(value: unknown): value is Account {
+  if (!isRecord(value)) return false;
+  return (
+    typeof value.subject === "string" &&
+    typeof value.email === "string" &&
+    typeof value.givenName === "string" &&
+    typeof value.familyName === "string" &&
+    (value.picturePath === undefined || typeof value.picturePath === "string")
+  );
+}
+
+const parsedSeed = parseJson(readFileSync(seedPath, "utf8"));
+if (!isRecord(parsedSeed) || !Array.isArray(parsedSeed.accounts)) {
+  throw new Error("Local auth seed is missing its accounts");
+}
+const seed: Seed = { accounts: parsedSeed.accounts.filter(isAccount) };
 const accounts = new Map(seed.accounts.map((account) => [account.subject, account]));
 const codes = new Map<string, AuthorizationCode>();
 const refreshTokens = new Map<string, string>();

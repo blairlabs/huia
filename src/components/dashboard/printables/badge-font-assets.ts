@@ -175,13 +175,13 @@ export const BADGE_CJK_FONTS: BadgeCjkFontDefinition[] = [
 ];
 export const ALL_BADGE_FONTS = [...BADGE_FONTS, ...BADGE_CJK_FONTS];
 
+const BADGE_FONT_WEIGHTS = [400, 500, 600, 700] as const;
+
 /** Weights the family has a distinct face for, ascending. Falls back to all four. */
 export function badgeFontWeights(family: string): BadgeFontWeight[] {
   const weights = ALL_BADGE_FONTS.find((font) => font.family === family)?.weights;
-  if (!weights) return [400, 500, 600, 700];
-  return Object.keys(weights)
-    .map(Number)
-    .sort((a, b) => a - b) as BadgeFontWeight[];
+  if (!weights) return [...BADGE_FONT_WEIGHTS];
+  return BADGE_FONT_WEIGHTS.filter((weight) => weights[weight] !== undefined);
 }
 
 /** Nearest weight the family supports, so switching family never leaves a dead selection. */

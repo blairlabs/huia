@@ -19,6 +19,7 @@ Before a task is complete, these must pass:
 pnpm run lint
 pnpm run format
 pnpm run typecheck
+pnpm run typecheck:convex
 pnpm run fallow
 ```
 
@@ -38,14 +39,16 @@ Convex agent skills for common tasks can be installed by running
 
 ## Linting
 
-`pnpm run lint` runs oxlint (config in `.oxlintrc.json`) with the Convex, TanStack Router, effects and regexp plugins. An unused `eslint-disable` fails the run. Each invariant has a rule whose message names the fix:
+`pnpm run lint` runs oxlint (config in `.oxlintrc.json`) with the Convex, TanStack Router, effects and regexp plugins. Warnings and an unused `eslint-disable` both fail the run. Each invariant has a rule whose message names the fix:
 
-- Every public Convex function calls a guard at the top of its handler: `require*`, `assert*`, `check*`, `ensure*`, `can*`, `has*`, `getCurrent*`, `get*WithMembership` or `get*For*`. A function that is public by design gets an inline disable with the reason on the line above.
+- Every public Convex function calls a guard at the top of its handler: `require*`, `assertLocalDeployment`, `isLocalDeployment`, `getMembership`, `getCurrentUser`, `getCurrentMembership` or `get*WithMembership`. A function that is public by design gets an inline disable with the reason on the line above.
 - Type a `ctx.db.patch` object as `Partial<Doc<"table">>`.
-- `src/` imports values only from `convex/_generated` and the server-free `convex/lib` modules; those modules appear in two lists in `.oxlintrc.json` (the `src` override and the shared-module override). Keep both in step.
+- `src/` imports values only from `convex/_generated` and the server-free `convex/lib` modules. The allowlist lives in `tools/oxlint/lectern.mjs` and the `src` override in `.oxlintrc.json`; keep both in step.
+- Shared `convex/lib` modules import only allowlisted server-free modules, because `src/` bundles them into the browser.
+- Read `window`, `document`, `navigator`, `localStorage` and `sessionStorage` in effects, handlers or lazy initialisers, never in a render body.
 - Format dates, numbers and prices through `src/lib/format.ts`.
-- Render a link styled as a button with `Link` and `buttonVariants`; see Conventions.
-- Send all email through `sendEmail` in `convex/lib/resend.ts`.
+- Render a link styled as a button with `Link` and `buttonVariants`; see Conventions. `<Button render={<Link />}>` is also a link.
+- Send all email through `sendEmail` in `convex/lib/resend.ts`. The Resend client is private; delivery status, cancellation and the webhook go through its exported wrappers.
 - Bound every Convex query with `.take()`, `.paginate()` or `toCappedList`. Disable `no-collect-in-query` only for a child collection that is small by construction, and say why.
 
 Prefer a rule option or a scoped `overrides` entry to an inline disable. Domain terms in UI copy and errors come from [CONTEXT.md](CONTEXT.md).

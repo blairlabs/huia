@@ -3,7 +3,7 @@ import { vOnEmailEventArgs, type EmailEvent, type EmailStatus } from "@convex-de
 import { internal } from "./_generated/api";
 import type { Doc, Id } from "./_generated/dataModel";
 import { internalMutation, internalQuery, type MutationCtx } from "./_generated/server";
-import { resend, sendEmail, type SentEmail } from "./lib/resend";
+import { getEmailStatus, sendEmail, type SentEmail } from "./lib/resend";
 
 // Recipients per batch. Each batch is one dispatch mutation (enumerate and
 // insert pending deliveries), one Node action (render and enqueue), and one
@@ -396,7 +396,7 @@ async function deliveryUpdateFromEmail(
   delivery: Doc<"emailDeliveries">,
 ): Promise<DeliveryUpdate | null> {
   if (delivery.resendEmailId) {
-    return deliveryUpdateFromStatus(await resend.status(ctx, delivery.resendEmailId));
+    return deliveryUpdateFromStatus(await getEmailStatus(ctx, delivery.resendEmailId));
   }
   if (delivery.devOutboxId) {
     const email = await ctx.db.get(delivery.devOutboxId);

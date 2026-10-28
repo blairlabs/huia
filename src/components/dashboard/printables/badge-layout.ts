@@ -653,5 +653,5 @@ export function fitLineFontSize(text: string, baseSize: number, widthPt: number)
 }
 
 export function linesForPosition(lines: BadgeLine[], position: BadgeLinePosition): BadgeLine[] {
-  return lines.filter((line) => line.position === position).sort((a, b) => a.order - b.order);
+  return lines.filter((line) => line.position === position).toSorted((a, b) => a.order - b.order);
 }

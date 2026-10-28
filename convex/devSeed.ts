@@ -10,11 +10,11 @@ import { setTicketCheckedIn } from "./lib/checkIn";
 import { normalizeHexColor } from "./lib/color";
 import { seedEvents, type SeedCampaign, type SeedEvent } from "./lib/devSeedEvents";
 import {
+  SEED_USER_KEYS,
   seedOrg,
   seedMemberships,
   seedUsers,
   type SeedImage,
-  type SeedUserKey,
 } from "./lib/devSeedFixtures";
 import { renderSeedImagePng } from "./lib/devSeedImages";
 import { assertLocalDeployment } from "./lib/localMode";
@@ -35,7 +35,9 @@ import schema from "./schema";
 const HOUR_MS = 60 * 60 * 1000;
 const DAY_MS = 24 * HOUR_MS;
 const MINUTE_MS = 60 * 1000;
-const APP_TABLES = Object.keys(schema.tables) as TableNames[];
+const APP_TABLES = Object.keys(schema.tables).filter(
+  (table): table is TableNames => table in schema.tables,
+);
 
 // Identifies the dataset this module writes, so a rerun is a no-op even after
 // signing in as a seeded user has created their row (users.ensureCurrent).
@@ -90,7 +92,6 @@ async function hasSeedMarker(ctx: QueryCtx): Promise<boolean> {
 }
 
 type SeededIds = {
-  users: Record<SeedUserKey, Id<"users">>;
   org: Id<"organizations">;
   /** The admin membership, used as the Organiser for Check-ins. */
   adminMembership: Doc<"memberships">;
@@ -101,8 +102,9 @@ type SeededIds = {
 // them. Plain helpers rather than nested mutations, keeping the whole dataset
 // in one transaction.
 async function seedPeople(ctx: MutationCtx): Promise<SeededIds> {
-  const users = {} as SeededIds["users"];
-  for (const [key, user] of Object.entries(seedUsers)) {
+  const users = new Map<(typeof SEED_USER_KEYS)[number], Id<"users">>();
+  for (const key of SEED_USER_KEYS) {
+    const user = seedUsers[key];
     const subject = user.subject;
     const existing = await ctx.db
       .query("users")
@@ -116,17 +118,20 @@ async function seedPeople(ctx: MutationCtx): Promise<SeededIds> {
         name: existing.nameCustomized ? existing.name : name,
         updatedAt: Date.now(),
       });
-      users[key as SeedUserKey] = existing._id;
+      users.set(key, existing._id);
       continue;
     }
-    users[key as SeedUserKey] = await ctx.db.insert("users", {
-      subject,
-      email: user.email,
-      name,
-      nameCustomized: false,
-      avatarCustomized: false,
-      updatedAt: Date.now(),
-    });
+    users.set(
+      key,
+      await ctx.db.insert("users", {
+        subject,
+        email: user.email,
+        name,
+        nameCustomized: false,
+        avatarCustomized: false,
+        updatedAt: Date.now(),
+      }),
+    );
   }
 
   const existingOrg = await ctx.db.query("organizations").first();
@@ -139,7 +144,8 @@ async function seedPeople(ctx: MutationCtx): Promise<SeededIds> {
 
   let adminMembership: Doc<"memberships"> | null = null;
   for (const membership of seedMemberships) {
-    const userId = users[membership.user];
+    const userId = users.get(membership.user);
+    if (!userId) throw new ConvexError(`Seed user ${membership.user} missing`);
     const existing = await ctx.db
       .query("memberships")
       .withIndex("by_org_and_user", (q) => q.eq("orgId", org).eq("userId", userId))
@@ -165,7 +171,7 @@ async function seedPeople(ctx: MutationCtx): Promise<SeededIds> {
   }
   if (!adminMembership) throw new ConvexError("Seed needs an admin membership");
 
-  return { users, org, adminMembership };
+  return { org, adminMembership };
 }
 
 async function applyBranding(ctx: MutationCtx, org: Id<"organizations">, images: ImageIds) {

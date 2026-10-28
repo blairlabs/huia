@@ -3,6 +3,7 @@ import { createFileRoute, notFound } from "@tanstack/react-router";
 import { useMutation, usePaginatedQuery, useQuery } from "convex/react";
 import { api } from "@/convex/_generated/api";
 import type { Doc, Id } from "@/convex/_generated/dataModel";
+import { asId } from "@/lib/ids";
 import { Row, Stack } from "@/components/layout";
 import { Text } from "@/components/text";
 import { Badge } from "@/components/ui/badge";
@@ -46,7 +47,7 @@ const deliveryStatusConfig: Record<DeliveryStatus, { label: string; variant: Bad
   failed: { label: "Failed", variant: "destructive" },
 };
 
-const deliveryStatuses = Object.keys(deliveryStatusConfig) as DeliveryStatus[];
+const deliveryStatuses = Object.keys(deliveryStatusConfig).filter(isDeliveryStatus);
 
 function isDeliveryStatus(value: string): value is DeliveryStatus {
   return value in deliveryStatusConfig;
@@ -154,11 +155,11 @@ function Deliveries({
 
 function CampaignDetail() {
   const { event, campaignId } = Route.useParams();
-  const eventId = event as Id<"events">;
+  const eventId = asId<"events">(event);
   const { isAdmin } = useOrg();
   const data = useQuery(api.communications.getCampaign, {
     eventId,
-    campaignId: campaignId as Id<"emailCampaigns">,
+    campaignId: asId<"emailCampaigns">(campaignId),
   });
   const cancelScheduled = useMutation(api.communications.cancelScheduled);
 

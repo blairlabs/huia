@@ -237,7 +237,7 @@ export const importBatch = mutation({
     );
 
     for (const candidate of successfulCandidates) {
-      mergeFieldDeltas(fieldDeltas, answerCountDeltasFromValues(candidate.fieldValues, 1));
+      mergeFieldDeltas(fieldDeltas, answerCountDeltasFromValues(ctx, candidate.fieldValues, 1));
     }
     const imported = successfulCandidates.length;
 

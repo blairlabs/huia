@@ -156,8 +156,10 @@ test("removeMany refuses registrations from different events", async () => {
   const { registrationIds } = await seedEventWithRegistrations(t, 2);
   const otherRegistrationId = await t.run(async (ctx) => {
     const first = await ctx.db.get(registrationIds[0]);
-    const event = await ctx.db.get(first!.eventId);
-    const otherEvent = await insertEvent(ctx, { orgId: event!.orgId });
+    if (!first) throw new Error("Expected the seeded registration");
+    const event = await ctx.db.get(first.eventId);
+    if (!event) throw new Error("Expected the seeded event");
+    const otherEvent = await insertEvent(ctx, { orgId: event.orgId });
     return (await insertRegistration(ctx, { event: otherEvent })).registration._id;
   });
 

@@ -1,11 +1,11 @@
-import { useParams } from "@tanstack/react-router";
 import { useQuery } from "convex/react";
 import { api } from "@/convex/_generated/api";
-import type { Id } from "@/convex/_generated/dataModel";
+import { asId, useRouteParams } from "@/lib/ids";
 
 export function useEvent() {
-  const { event } = useParams({ strict: false }) as { event: string };
-  const eventId = event as Id<"events">;
+  const { event } = useRouteParams();
+  if (!event) throw new Error("Missing event route param");
+  const eventId = asId<"events">(event);
   const doc = useQuery(api.events.getById, { eventId });
   return { eventId, event: doc };
 }

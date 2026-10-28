@@ -23,21 +23,21 @@ export const Route = createFileRoute("/auth/callback")({
 function Callback() {
   const { completeSignIn, isLoading, isAuthenticated } = useAuth();
   const { code, state, error, error_description } = Route.useSearch();
-  const [failure, setFailure] = useState<string | null>(null);
+  const [failureState, setFailureState] = useState<string | null>(null);
   const started = useRef(false);
+  const missingParams = !code || !state;
+  const failure =
+    failureState ??
+    (missingParams ? (error_description ?? error ?? "Sign-in was cancelled.") : null);
 
   useEffect(() => {
     // React may run effects twice in development; the code is single-use.
-    if (started.current) return;
+    if (started.current || !code || !state) return;
     started.current = true;
-    if (!code || !state) {
-      setFailure(error_description ?? error ?? "Sign-in was cancelled.");
-      return;
-    }
     void completeSignIn(code, state).catch((err: unknown) => {
-      setFailure(err instanceof Error ? err.message : "Sign-in failed.");
+      setFailureState(err instanceof Error ? err.message : "Sign-in failed.");
     });
-  }, [code, state, error, error_description, completeSignIn]);
+  }, [code, state, completeSignIn]);
 
   if (failure) {
     return (

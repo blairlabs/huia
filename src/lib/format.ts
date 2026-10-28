@@ -36,10 +36,13 @@ export function formatEventDates(start?: number, end?: number): string {
   return formatEventDate(start ?? end);
 }
 
+function pad(value: number): string {
+  return String(value).padStart(2, "0");
+}
+
 export function eventDateToInput(ts?: number): string {
   if (!ts) return "";
   const d = new Date(ts);
-  const pad = (n: number) => String(n).padStart(2, "0");
   return `${d.getUTCFullYear()}-${pad(d.getUTCMonth() + 1)}-${pad(d.getUTCDate())}`;
 }
 

@@ -12,6 +12,20 @@ export type BadgeLineFontWeight = 400 | 500 | 600 | 700;
 export type BadgeAccentColorSource = "organization" | "custom";
 export type BadgeHorizontalAlignment = "left" | "center" | "right";
 
+export function isBadgeLinePosition(value: string | null): value is BadgeLinePosition {
+  return value === "top" || value === "middle" || value === "bottom";
+}
+
+export function isBadgeAccentColorSource(value: string | null): value is BadgeAccentColorSource {
+  return value === "organization" || value === "custom";
+}
+
+export function isBadgeHorizontalAlignment(
+  value: string | null,
+): value is BadgeHorizontalAlignment {
+  return value === "left" || value === "center" || value === "right";
+}
+
 export type BadgeDimensions = {
   widthMm: number;
   heightMm: number;

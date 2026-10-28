@@ -18,6 +18,8 @@ import { CutGuidesCard } from "./cut-guides-card";
 export const PrintablesCustomizer = withForm({
   defaultValues: DEFAULT_BADGE_CONFIG,
   props: {
+    // Placeholder default; the route always supplies the real Event id.
+    // eslint-disable-next-line typescript/no-unsafe-type-assertion -- withForm needs a typed default before the route provides the id.
     eventId: "" as Id<"events">,
     fields: [] as ParticipantField[],
     sponsorLogos: [] as SponsorLogo[],
@@ -39,7 +41,8 @@ export const PrintablesCustomizer = withForm({
     const fieldIssue = (path: string) => issues.get(path);
     const hasIssue = (path: string) => issues.has(path);
     const validation = { fieldIssue, hasIssue };
-    const formApi = form as unknown as PrintablesFormApi;
+    // eslint-disable-next-line typescript/no-unsafe-type-assertion -- withForm's generic form type is structurally this narrower API.
+    const formApi = form as PrintablesFormApi;
 
     return (
       <form

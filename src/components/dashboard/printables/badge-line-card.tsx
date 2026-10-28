@@ -42,7 +42,7 @@ import {
   badgeFontWeights,
   closestBadgeFontWeight,
 } from "@/components/dashboard/printables/badge-font-assets";
-import type { BadgeLine, BadgeLinePosition } from "@/components/dashboard/printables/types";
+import { isBadgeLinePosition, type BadgeLine } from "@/components/dashboard/printables/types";
 import type { ParticipantField } from "@/components/dashboard/printables/printables-form-props";
 
 type Field = ParticipantField;
@@ -262,7 +262,9 @@ function BadgeLineStyleControls({
         <Label className="text-xs text-muted-foreground">Position</Label>
         <Select
           value={line.position}
-          onValueChange={(value) => onUpdate({ position: value as BadgeLinePosition })}
+          onValueChange={(value) => {
+            if (isBadgeLinePosition(value)) onUpdate({ position: value });
+          }}
         >
           <SelectTrigger aria-label="Line position" size="sm" className="w-28">
             <span data-slot="select-value">

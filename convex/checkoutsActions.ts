@@ -2,7 +2,7 @@
 
 import { v, ConvexError } from "convex/values";
 import { internal } from "./_generated/api";
-import Stripe from "stripe";
+import { Stripe } from "stripe";
 import { action, internalAction } from "./_generated/server";
 import type { ActionCtx } from "./_generated/server";
 import { getAppUrl } from "./lib/appUrl";

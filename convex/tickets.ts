@@ -22,6 +22,9 @@ async function getTicketForAccessToken(ctx: QueryCtx, accessToken: string) {
     .unique();
 }
 
+// Public: the unguessable access token is the ticket holder's credential, and
+// the response contains only that ticket's own event and registration.
+// eslint-disable-next-line @convex-dev/require-access-control -- Holding the ticket access token is the only credential for the public ticket page.
 export const getByAccessToken = query({
   args: { accessToken: v.string() },
   handler: async (ctx, { accessToken }) => {
@@ -50,6 +53,9 @@ export const getByAccessToken = query({
   },
 });
 
+// Public: the access token is the credential. The payload is only useful to
+// someone already holding the ticket, and check-in verifies it separately.
+// eslint-disable-next-line @convex-dev/require-access-control -- Holding the ticket access token is the only credential for the public ticket page.
 export const issueRollingQrPayload = query({
   args: { accessToken: v.string() },
   handler: async (ctx, { accessToken }) => {
@@ -110,7 +116,8 @@ export const checkInWithRollingQr = mutation({
     );
     if (ticket.checkedInAt) return { alreadyCheckedIn: true, checkedInAt: ticket.checkedInAt };
     const checkedInAt = await setTicketCheckedIn(ctx, ticket, event, true, membership._id);
-    return { alreadyCheckedIn: false, checkedInAt: checkedInAt! };
+    if (checkedInAt === undefined) throw new ConvexError("Check-in did not record a time");
+    return { alreadyCheckedIn: false, checkedInAt };
   },
 });
 
@@ -124,7 +131,8 @@ export const checkInByTicketId = mutation({
     const { event, membership } = await requireOrganiserForTicket(ctx, ticket);
     if (ticket.checkedInAt) return { alreadyCheckedIn: true, checkedInAt: ticket.checkedInAt };
     const checkedInAt = await setTicketCheckedIn(ctx, ticket, event, true, membership._id);
-    return { alreadyCheckedIn: false, checkedInAt: checkedInAt! };
+    if (checkedInAt === undefined) throw new ConvexError("Check-in did not record a time");
+    return { alreadyCheckedIn: false, checkedInAt };
   },
 });
 

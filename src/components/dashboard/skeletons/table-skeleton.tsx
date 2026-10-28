@@ -17,11 +17,22 @@ type TableSkeletonColumn = {
   className?: string;
 };
 
+function isRowRenderer(cell: TableSkeletonCell): cell is (rowIndex: number) => ReactNode {
+  return typeof cell === "function" && cell.length > 0;
+}
+
+function isComponent(cell: TableSkeletonCell): cell is ComponentType {
+  return typeof cell === "function";
+}
+
 function renderCell(cell: TableSkeletonCell, rowIndex: number): ReactNode {
   if (typeof cell !== "function") return cell;
-  if (cell.length > 0) return (cell as (rowIndex: number) => ReactNode)(rowIndex);
-  const Cell = cell as ComponentType;
-  return <Cell />;
+  if (isRowRenderer(cell)) return cell(rowIndex);
+  if (isComponent(cell)) {
+    const Cell = cell;
+    return <Cell />;
+  }
+  return null;
 }
 
 export function TableSkeleton({

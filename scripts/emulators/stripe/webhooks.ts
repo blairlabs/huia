@@ -36,7 +36,9 @@ async function deliver(path: string, type: string, payload: string, secret: stri
       console.log(`webhook ${type} → ${path} (${response.status})`);
       if (response.ok) return;
     } catch (err) {
-      console.error(`webhook ${type} → ${path} failed: ${(err as Error).message}`);
+      console.error(
+        `webhook ${type} → ${path} failed: ${err instanceof Error ? err.message : String(err)}`,
+      );
     }
     if (attempt < ATTEMPTS) await sleep(RETRY_DELAY_MS * attempt);
   }

@@ -4,7 +4,6 @@ import type { Doc, Id } from "./_generated/dataModel";
 import type { QueryCtx } from "./_generated/server";
 import { fieldType } from "./schema";
 import { getEventWithMembership, requireEventEditable } from "@/convex/lib/events";
-import { LIST_LIMIT } from "@/convex/lib/limits";
 import { listParticipantFields } from "@/convex/lib/participantFields";
 import { slugify } from "@/convex/lib/slug";
 import { isReservedVariableKey } from "@/convex/lib/templateVariables";
@@ -12,16 +11,15 @@ import { isReservedVariableKey } from "@/convex/lib/templateVariables";
 async function requireEventFields(
   ctx: QueryCtx,
   eventId: Id<"events">,
-  limit?: number,
 ): Promise<{ event: Doc<"events">; fields: Doc<"participantFields">[] } | null> {
   const event = await getEventWithMembership(ctx, eventId);
   if (!event) return null;
-  const fields = await listParticipantFields(ctx, eventId, limit);
+  const fields = await listParticipantFields(ctx, eventId);
   return { event, fields };
 }
 
 function sortFields(fields: Doc<"participantFields">[]) {
-  return fields.sort((a, b) => a.order - b.order);
+  return fields.toSorted((a, b) => a.order - b.order);
 }
 
 function fieldHasStoredAnswers(field: Doc<"participantFields">): boolean {
@@ -65,7 +63,7 @@ export const listForEvent = query({
 export const listForParticipantTable = query({
   args: { eventId: v.id("events") },
   handler: async (ctx, { eventId }) => {
-    const result = await requireEventFields(ctx, eventId, LIST_LIMIT);
+    const result = await requireEventFields(ctx, eventId);
     if (!result) return [];
 
     return sortFields(result.fields)

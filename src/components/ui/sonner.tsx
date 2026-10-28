@@ -10,6 +10,7 @@ import {
   Loading03Icon,
 } from "@hugeicons/core-free-icons";
 import { useTheme } from "@/components/theme-provider";
+import { cssVars } from "@/lib/css-vars";
 
 const Toaster = ({ ...props }: ToasterProps) => {
   const { resolvedTheme } = useTheme();
@@ -29,14 +30,12 @@ const Toaster = ({ ...props }: ToasterProps) => {
           <HugeiconsIcon icon={Loading03Icon} strokeWidth={2} className="size-4 animate-spin" />
         ),
       }}
-      style={
-        {
-          "--normal-bg": "var(--popover)",
-          "--normal-text": "var(--popover-foreground)",
-          "--normal-border": "var(--border)",
-          "--border-radius": "var(--radius)",
-        } as React.CSSProperties
-      }
+      style={cssVars({
+        "--normal-bg": "var(--popover)",
+        "--normal-text": "var(--popover-foreground)",
+        "--normal-border": "var(--border)",
+        "--border-radius": "var(--radius)",
+      })}
       toastOptions={{
         classNames: {
           toast: "cn-toast",

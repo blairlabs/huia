@@ -15,7 +15,7 @@ import { CAPPED_LIST_READ_LIMIT, toCappedList } from "./lib/cappedList";
 import { imageStoragePreview, validateImageStorage } from "@/convex/lib/images";
 import { LIST_LIMIT, MIN_CHARGE_CENTS, WAITLIST_CONFIRMATION_TEXT_MAX_CHARS } from "./lib/limits";
 import { listActiveParticipantFields } from "./lib/participantFields";
-import { resend } from "./lib/resend";
+import { cancelEmail } from "./lib/resend";
 import { selectOverviewWorkingSet } from "./lib/orgOverview";
 import { uniqueSlug } from "./lib/slug";
 import { pendingUploadExpiresAt } from "./uploads";
@@ -122,7 +122,7 @@ export const getPublic = query({
     const found = await getPublicEventBySlug(ctx, eventSlug);
     if (!found) return null;
     const { org, event } = found;
-    const fields = (await listActiveParticipantFields(ctx, event._id)).sort(
+    const fields = (await listActiveParticipantFields(ctx, event._id)).toSorted(
       (a, b) => a.order - b.order,
     );
     return {
@@ -450,7 +450,7 @@ export const remove = mutation({
 async function cancelQueuedDelivery(ctx: MutationCtx, delivery: Doc<"emailDeliveries">) {
   if (delivery.status !== "queued" || !delivery.resendEmailId) return;
   try {
-    await resend.cancelEmail(ctx, delivery.resendEmailId);
+    await cancelEmail(ctx, delivery.resendEmailId);
   } catch {
     // Already sent.
   }

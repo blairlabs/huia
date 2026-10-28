@@ -1,17 +1,39 @@
-import { Resend, type EmailId } from "@convex-dev/resend";
+import { Resend, type EmailId, type EmailStatus } from "@convex-dev/resend";
 import { components, internal } from "../_generated/api";
 import type { Id } from "../_generated/dataModel";
-import type { ActionCtx, MutationCtx } from "../_generated/server";
+import type { ActionCtx, MutationCtx, QueryCtx } from "../_generated/server";
 import { isLocalDeployment } from "./localMode";
 
 // The Resend component queues, batches, rate-limits and retries sends, and
 // dedupes on `idempotencyKey`. Resend webhook events (routed in http.ts) drive
 // `onEmailEvent`, which records delivery outcomes on campaign deliveries.
-// Send through `sendEmail` below, never through `resend.sendEmail` directly.
-export const resend: Resend = new Resend(components.resend, {
+// The client stays private: everything goes through the functions below, so no
+// caller can bypass the dev outbox or send without an idempotency key.
+const resend: Resend = new Resend(components.resend, {
   testMode: false,
   onEmailEvent: internal.communicationsDispatch.handleEmailEvent,
 });
+
+/** Delivery outcome for an email sent through the Resend component. */
+export async function getEmailStatus(
+  ctx: QueryCtx | MutationCtx | ActionCtx,
+  emailId: EmailId,
+): Promise<EmailStatus | null> {
+  return await resend.status(ctx, emailId);
+}
+
+/** Drop a queued email the component has not sent yet. */
+export async function cancelEmail(ctx: MutationCtx | ActionCtx, emailId: EmailId): Promise<void> {
+  await resend.cancelEmail(ctx, emailId);
+}
+
+/** Verify and route a Resend delivery webhook. */
+export async function handleResendEventWebhook(
+  ctx: MutationCtx | ActionCtx,
+  request: Request,
+): Promise<Response> {
+  return await resend.handleResendEventWebhook(ctx, request);
+}
 
 /**
  * Where outgoing email goes. With RESEND_API_KEY set, through the Resend

@@ -9,6 +9,7 @@ import { HugeiconsIcon } from "@hugeicons/react";
 import { Download04Icon, PrinterIcon } from "@hugeicons/core-free-icons";
 import { api } from "@/convex/_generated/api";
 import type { Id } from "@/convex/_generated/dataModel";
+import { asId } from "@/lib/ids";
 import { Button } from "@/components/ui/button";
 import {
   Card,
@@ -76,7 +77,10 @@ function initialSelection(
   registrations: Registration[],
   ids: string | undefined,
 ): Set<Id<"registrations">> {
-  const preselected = ids?.split(",").filter(Boolean) as Id<"registrations">[] | undefined;
+  const preselected = ids
+    ?.split(",")
+    .filter(Boolean)
+    .map((id) => asId<"registrations">(id));
   const valid = new Set(registrations.map((r) => r._id));
   const initial =
     preselected && preselected.length > 0
@@ -108,11 +112,15 @@ function printPdfBlob(blob: Blob) {
     }, 1000);
   };
 
-  iframe.onload = () => {
-    iframe.contentWindow?.focus();
-    iframe.contentWindow?.print();
-    cleanup();
-  };
+  iframe.addEventListener(
+    "load",
+    () => {
+      iframe.contentWindow?.focus();
+      iframe.contentWindow?.print();
+      cleanup();
+    },
+    { once: true },
+  );
 }
 
 function Printables() {

@@ -16,15 +16,16 @@ function hexToRgb(hex: string): { r: number; g: number; b: number } {
   };
 }
 
+function srgbChannel(value: number): number {
+  const c = value / 255;
+  return c <= 0.03928 ? c / 12.92 : ((c + 0.055) / 1.055) ** 2.4;
+}
+
 // Relative luminance per WCAG, used to choose a readable foreground colour for
 // text sitting on top of the accent and to compute contrast ratios.
 export function relativeLuminance(hex: string): number {
-  const channel = (value: number) => {
-    const c = value / 255;
-    return c <= 0.03928 ? c / 12.92 : ((c + 0.055) / 1.055) ** 2.4;
-  };
   const { r, g, b } = hexToRgb(hex);
-  return 0.2126 * channel(r) + 0.7152 * channel(g) + 0.0722 * channel(b);
+  return 0.2126 * srgbChannel(r) + 0.7152 * srgbChannel(g) + 0.0722 * srgbChannel(b);
 }
 
 // WCAG contrast ratio between two `#rrggbb` colours (1..21).
@@ -89,8 +90,11 @@ export function oklchToHex({ l, c, h }: Oklch): string {
   const lg = -1.2684380046 * l_ + 2.6097574011 * m_ - 0.3413193965 * s_;
   const lb = -0.0041960863 * l_ - 0.7034186147 * m_ + 1.707614701 * s_;
 
-  const toHex = (value: number) => linearToSrgb(value).toString(16).padStart(2, "0");
-  return `#${toHex(lr)}${toHex(lg)}${toHex(lb)}`;
+  return `#${linearToHex(lr)}${linearToHex(lg)}${linearToHex(lb)}`;
+}
+
+function linearToHex(value: number): string {
+  return linearToSrgb(value).toString(16).padStart(2, "0");
 }
 
 // Lift the accent's lightness so it stays visible on the dark-mode background,

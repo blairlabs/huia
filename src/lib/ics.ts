@@ -1,9 +1,12 @@
 import { downloadBlob } from "@/lib/download";
 
+function pad(value: number): string {
+  return String(value).padStart(2, "0");
+}
+
 /** Format a calendar-day timestamp as an all-day ICS date (`YYYYMMDD`) in UTC. */
 function icsDate(ts: number): string {
   const d = new Date(ts);
-  const pad = (n: number) => String(n).padStart(2, "0");
   return `${d.getUTCFullYear()}${pad(d.getUTCMonth() + 1)}${pad(d.getUTCDate())}`;
 }
 
@@ -24,7 +27,6 @@ function escapeIcsText(value: string): string {
 
 function icsUtcStamp(ts: number = Date.now()): string {
   const d = new Date(ts);
-  const pad = (n: number) => String(n).padStart(2, "0");
   return `${d.getUTCFullYear()}${pad(d.getUTCMonth() + 1)}${pad(d.getUTCDate())}T${pad(d.getUTCHours())}${pad(d.getUTCMinutes())}${pad(d.getUTCSeconds())}Z`;
 }
 

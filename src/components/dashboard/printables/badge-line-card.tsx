@@ -187,6 +187,8 @@ function BadgeLineStyleControls({
 }) {
   const activePosition = selectedLinePosition(line.position);
   const availableWeights = badgeFontWeights(line.fontFamily);
+  // A saved weight the family lacks shows as the nearest face it has.
+  const selectedWeight = closestBadgeFontWeight(line.fontFamily, line.fontWeight);
 
   return (
     <Row gap={3} className="flex-wrap">
@@ -238,17 +240,17 @@ function BadgeLineStyleControls({
               <Button
                 key={weight.value}
                 type="button"
-                variant={line.fontWeight === weight.value ? "default" : "outline"}
+                variant={selectedWeight === weight.value ? "default" : "outline"}
                 size="icon-sm"
                 aria-label={weight.label}
-                aria-pressed={line.fontWeight === weight.value}
+                aria-pressed={selectedWeight === weight.value}
                 onClick={() => onUpdate({ fontWeight: weight.value })}
               >
                 <HugeiconsIcon
                   icon={TextBoldIcon}
                   size={14}
                   strokeWidth={weight.strokeWidth}
-                  className={cn(line.fontWeight !== weight.value && weight.className)}
+                  className={cn(selectedWeight !== weight.value && weight.className)}
                 />
               </Button>
             ),

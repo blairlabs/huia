@@ -2,43 +2,31 @@ import { useCallback, useMemo, useState } from "react";
 import { useMutation } from "convex/react";
 import { toast } from "sonner";
 import { z } from "zod";
-import { type ColumnDef, type RowSelectionState, useTable } from "@tanstack/react-table";
+import { type ColumnDef, useTable } from "@tanstack/react-table";
 import { HugeiconsIcon } from "@hugeicons/react";
 import { Delete02Icon, PlusSignIcon } from "@hugeicons/core-free-icons";
 import { api } from "@/convex/_generated/api";
 import type { Id } from "@/convex/_generated/dataModel";
 import { Button } from "@/components/ui/button";
-import { DataTable, type DataTableFeatures, dataTableFeatures } from "@/components/ui/data-table";
+import { type DataTableFeatures, dataTableFeatures } from "@/components/ui/data-table";
 import { Switch } from "@/components/ui/switch";
 import { Empty, EmptyDescription, EmptyHeader, EmptyTitle } from "@/components/ui/empty";
-import { Row, Stack } from "@/components/layout";
-import { Text } from "@/components/text";
 import { BulkActionsBar } from "@/components/dashboard/data-table/bulk-actions-bar";
+import { DataTablePage } from "@/components/dashboard/data-table/data-table-page";
 import { selectionColumn } from "@/components/dashboard/data-table/selection-column";
 import { SortableHeader } from "@/components/dashboard/data-table/sortable-header";
+import { useBulkSelection } from "@/components/dashboard/data-table/use-bulk-selection";
 import { editDeleteActions, RowActionsMenu } from "@/components/dashboard/row-actions-menu";
 import { FormDialog } from "@/components/dashboard/form-dialog";
 import { useAppFormContext } from "@/components/forms/form";
-import { chunk } from "@/lib/chunk";
 import { describeListCount } from "@/lib/describe-list-count";
+import { BULK_ACTION_BATCH_SIZE, runBatched } from "@/lib/run-batched";
 import { formatPrice, priceFromInput, priceToInput } from "@/lib/format";
 import { toastError } from "@/lib/toast";
 import type { CappedList } from "@/convex/lib/cappedList";
 import { BulkDeleteDiscountCodesDialog } from "./bulk-delete-discount-codes-dialog";
 import { DeleteDiscountCodeDialog } from "./delete-discount-code-dialog";
 import type { DiscountCode } from "./types";
-
-const BULK_ACTION_BATCH_SIZE = 100;
-type BulkActionResult = { clearSelection: boolean };
-type SetActiveMany = (args: {
-  discountCodeIds: Id<"discountCodes">[];
-  active: boolean;
-}) => Promise<unknown>;
-type BulkSetActiveSummary = {
-  completedCount: number;
-  error?: unknown;
-  remainingIds: Id<"discountCodes">[];
-};
 
 function formatValue(code: DiscountCode): string {
   if (code.type === "free") return "Free";
@@ -133,36 +121,6 @@ function discountCodeSchema(ticketPriceCents: number) {
 function formatUses(code: DiscountCode): string {
   const max = code.maxUses ?? "∞";
   return `${code.usedCount} / ${max}`;
-}
-
-function selectionForIds(ids: Id<"discountCodes">[]): RowSelectionState {
-  return Object.fromEntries(ids.map((id) => [id, true]));
-}
-
-async function setActiveDiscountCodeBatches(
-  selectedIds: Id<"discountCodes">[],
-  active: boolean,
-  setActiveMany: SetActiveMany,
-): Promise<BulkSetActiveSummary> {
-  const completedIds = new Set<Id<"discountCodes">>();
-
-  for (const discountCodeIds of chunk(selectedIds, BULK_ACTION_BATCH_SIZE)) {
-    const error = await setActiveMany({ discountCodeIds, active }).then(
-      () => null,
-      (err: unknown) => err,
-    );
-    if (error) {
-      return {
-        completedCount: completedIds.size,
-        error,
-        remainingIds: selectedIds.filter((id) => !completedIds.has(id)),
-      };
-    }
-
-    for (const discountCodeId of discountCodeIds) completedIds.add(discountCodeId);
-  }
-
-  return { completedCount: selectedIds.length, remainingIds: [] };
 }
 
 function DiscountCodeFormFields({ ticketPriceCents }: { ticketPriceCents: number }) {
@@ -401,7 +359,6 @@ export function DiscountCodesDataTable({
   const setActiveMany = useMutation(api.discountCodes.setActiveMany);
   const [createOpen, setCreateOpen] = useState(false);
   const [bulkDeleteOpen, setBulkDeleteOpen] = useState(false);
-  const [rowSelection, setRowSelection] = useState<RowSelectionState>({});
   const [bulkPending, setBulkPending] = useState(false);
 
   const onToggleActive = useCallback(
@@ -422,106 +379,91 @@ export function DiscountCodesDataTable({
     features: dataTableFeatures,
     data: list.rows,
     columns,
-    state: { rowSelection },
-    onRowSelectionChange: setRowSelection,
     enableRowSelection: true,
     getRowId: (row) => row._id,
   });
 
-  const selectedIds = table
-    .getFilteredSelectedRowModel()
-    .rows.map((row) => row.original._id as Id<"discountCodes">);
+  const { selectedIds, selectedCount, clearSelection, setSelectedIds } = useBulkSelection(table);
 
-  async function runBulkAction(
-    action: () => Promise<BulkActionResult | void>,
-    errorMessage: string,
-  ) {
+  async function bulkSetActive(active: boolean) {
+    const action = active ? "activated" : "deactivated";
+
     setBulkPending(true);
     try {
-      const result = await action();
-      if (result?.clearSelection !== false) setRowSelection({});
+      const result = await runBatched(selectedIds, BULK_ACTION_BATCH_SIZE, (batch) =>
+        setActiveMany({ discountCodeIds: batch, active }),
+      );
+
+      if (result.remainingIds.length > 0) {
+        setSelectedIds(result.remainingIds);
+        toast.warning(
+          `${result.completedIds.length} of ${selectedIds.length} discount code(s) ${action}. ${result.remainingIds.length} still selected.`,
+        );
+        return;
+      }
+
+      clearSelection();
+      toast.success(`${selectedIds.length} discount code(s) ${action}`);
     } catch (err) {
-      toastError(err, errorMessage);
+      toastError(err, active ? "Could not activate discounts" : "Could not deactivate discounts");
     } finally {
       setBulkPending(false);
     }
   }
 
-  async function bulkSetActive(active: boolean) {
-    const action = active ? "activated" : "deactivated";
-
-    await runBulkAction(
-      async () => {
-        const result = await setActiveDiscountCodeBatches(selectedIds, active, setActiveMany);
-        if (result.error) {
-          if (result.completedCount === 0) throw result.error;
-
-          setRowSelection(selectionForIds(result.remainingIds));
-          toast.warning(
-            `${result.completedCount} of ${selectedIds.length} discount code(s) ${action}. ${result.remainingIds.length} still selected.`,
-          );
-          return { clearSelection: false };
-        }
-
-        toast.success(`${selectedIds.length} discount code(s) ${action}`);
-      },
-      active ? "Could not activate discounts" : "Could not deactivate discounts",
-    );
-  }
-
   return (
-    <Stack gap={4}>
-      <Row className="justify-between">
-        <Text variant="muted">
-          {describeListCount(list, { singular: "code", plural: "codes" })}
-        </Text>
-        <Button onClick={() => setCreateOpen(true)}>
+    <DataTablePage
+      title={describeListCount(list, { singular: "code", plural: "codes" })}
+      count={list.rows.length}
+      filteredCount={table.getFilteredRowModel().rows.length}
+      noun="code(s)"
+      toolbar={
+        <Button className="ml-auto" onClick={() => setCreateOpen(true)}>
           <HugeiconsIcon icon={PlusSignIcon} size={16} />
           Add code
         </Button>
-      </Row>
-
-      <BulkActionsBar selectedCount={selectedIds.length}>
-        <Button
-          variant="outline"
-          size="sm"
-          disabled={bulkPending}
-          onClick={() => void bulkSetActive(true)}
-        >
-          Activate
-        </Button>
-        <Button
-          variant="outline"
-          size="sm"
-          disabled={bulkPending}
-          onClick={() => void bulkSetActive(false)}
-        >
-          Deactivate
-        </Button>
-        <Button
-          variant="destructive"
-          size="sm"
-          disabled={bulkPending}
-          onClick={() => setBulkDeleteOpen(true)}
-        >
-          <HugeiconsIcon icon={Delete02Icon} size={16} />
-          Delete
-        </Button>
-      </BulkActionsBar>
-
-      <DataTable
-        table={table}
-        emptyState={
-          <Empty className="py-8">
-            <EmptyHeader>
-              <EmptyTitle>No discount codes yet</EmptyTitle>
-              <EmptyDescription>
-                Add your first code to offer percent, amount, or free ticket discounts at checkout.
-              </EmptyDescription>
-            </EmptyHeader>
-          </Empty>
-        }
-      />
+      }
+      bulkBar={
+        <BulkActionsBar selectedCount={selectedCount}>
+          <Button
+            variant="outline"
+            size="sm"
+            disabled={bulkPending}
+            onClick={() => void bulkSetActive(true)}
+          >
+            Activate
+          </Button>
+          <Button
+            variant="outline"
+            size="sm"
+            disabled={bulkPending}
+            onClick={() => void bulkSetActive(false)}
+          >
+            Deactivate
+          </Button>
+          <Button
+            variant="destructive"
+            size="sm"
+            disabled={bulkPending}
+            onClick={() => setBulkDeleteOpen(true)}
+          >
+            <HugeiconsIcon icon={Delete02Icon} size={16} />
+            Delete
+          </Button>
+        </BulkActionsBar>
+      }
+      table={table}
+      emptyState={
+        <Empty className="py-8">
+          <EmptyHeader>
+            <EmptyTitle>No discount codes yet</EmptyTitle>
+            <EmptyDescription>
+              Add your first code to offer percent, amount, or free ticket discounts at checkout.
+            </EmptyDescription>
+          </EmptyHeader>
+        </Empty>
+      }
+    >
       <DiscountCodeDialog
         eventId={eventId}
         ticketPriceCents={ticketPriceCents}
@@ -532,8 +474,9 @@ export function DiscountCodesDataTable({
         discountCodeIds={selectedIds}
         open={bulkDeleteOpen}
         onOpenChange={setBulkDeleteOpen}
-        onDeleted={() => setRowSelection({})}
+        onDeleted={clearSelection}
+        onPartial={setSelectedIds}
       />
-    </Stack>
+    </DataTablePage>
   );
 }

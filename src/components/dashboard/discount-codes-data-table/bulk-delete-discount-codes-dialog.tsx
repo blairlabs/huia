@@ -2,21 +2,21 @@ import { useMutation } from "convex/react";
 import { toast } from "sonner";
 import { api } from "@/convex/_generated/api";
 import type { Id } from "@/convex/_generated/dataModel";
-import { chunk } from "@/lib/chunk";
+import { BULK_ACTION_BATCH_SIZE, runBatched } from "@/lib/run-batched";
 import { BulkDeleteDialog } from "@/components/dashboard/bulk-delete-dialog";
-
-const BULK_ACTION_BATCH_SIZE = 100;
 
 export function BulkDeleteDiscountCodesDialog({
   discountCodeIds,
   open,
   onOpenChange,
   onDeleted,
+  onPartial,
 }: {
   discountCodeIds: Id<"discountCodes">[];
   open: boolean;
   onOpenChange: (open: boolean) => void;
   onDeleted: () => void;
+  onPartial: (remainingIds: Id<"discountCodes">[]) => void;
 }) {
   const removeMany = useMutation(api.discountCodes.removeMany);
 
@@ -29,16 +29,17 @@ export function BulkDeleteDiscountCodesDialog({
       errorLabel="Could not delete discounts"
       open={open}
       onOpenChange={onOpenChange}
-      onDelete={async () => {
-        for (const batch of chunk(discountCodeIds, BULK_ACTION_BATCH_SIZE)) {
-          await removeMany({ discountCodeIds: batch });
-        }
-      }}
+      onDelete={() =>
+        runBatched(discountCodeIds, BULK_ACTION_BATCH_SIZE, (batch) =>
+          removeMany({ discountCodeIds: batch }),
+        )
+      }
       onDeleted={() => {
         onDeleted();
         const count = discountCodeIds.length;
         toast.success(count === 1 ? "Discount code deleted" : `${count} discount codes deleted`);
       }}
+      onPartial={onPartial}
     />
   );
 }

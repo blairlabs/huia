@@ -12,37 +12,43 @@ import {
   AlertDialogTrigger,
 } from "@/components/ui/alert-dialog";
 
-type ActionConfirmationDialogBaseProps = {
+type ActionConfirmationDialogBaseProps<TResult> = {
   title: React.ReactNode;
   description: React.ReactNode;
   confirmLabel: string;
   pendingLabel?: string;
   confirmVariant?: "default" | "destructive";
   errorLabel?: string;
-  onConfirm: () => void | Promise<void>;
-  /** Runs after a successful confirm and after the dialog closes. */
-  onConfirmed?: () => void;
+  onConfirm: () => TResult | Promise<TResult>;
+  /** Runs after a successful confirm and after the dialog closes, with the confirm result. */
+  onConfirmed?: (result: TResult) => void;
 };
 
-type UncontrolledActionConfirmationDialogProps = ActionConfirmationDialogBaseProps & {
-  /** Trigger element. Omit when driving the dialog with `open`/`onOpenChange`. */
-  children: React.ReactElement;
-};
+type UncontrolledActionConfirmationDialogProps<TResult> =
+  ActionConfirmationDialogBaseProps<TResult> & {
+    /** Trigger element. Omit when driving the dialog with `open`/`onOpenChange`. */
+    children: React.ReactElement;
+  };
 
-type ControlledActionConfirmationDialogProps = ActionConfirmationDialogBaseProps & {
-  children?: React.ReactElement;
-  open: boolean;
-  onOpenChange: (open: boolean) => void;
-};
+type ControlledActionConfirmationDialogProps<TResult> =
+  ActionConfirmationDialogBaseProps<TResult> & {
+    children?: React.ReactElement;
+    open: boolean;
+    onOpenChange: (open: boolean) => void;
+  };
 
-function isControlledActionConfirmationDialog(
-  props: UncontrolledActionConfirmationDialogProps | ControlledActionConfirmationDialogProps,
-): props is ControlledActionConfirmationDialogProps {
+type ActionConfirmationDialogProps<TResult> =
+  | UncontrolledActionConfirmationDialogProps<TResult>
+  | ControlledActionConfirmationDialogProps<TResult>;
+
+function isControlledActionConfirmationDialog<TResult>(
+  props: ActionConfirmationDialogProps<TResult>,
+): props is ControlledActionConfirmationDialogProps<TResult> {
   return "open" in props;
 }
 
-export function ActionConfirmationDialog(
-  props: UncontrolledActionConfirmationDialogProps | ControlledActionConfirmationDialogProps,
+export function ActionConfirmationDialog<TResult = void>(
+  props: ActionConfirmationDialogProps<TResult>,
 ) {
   const {
     title,
@@ -66,9 +72,9 @@ export function ActionConfirmationDialog(
   async function confirm() {
     setPending(true);
     try {
-      await onConfirm();
+      const result = await onConfirm();
       setOpen(false);
-      onConfirmed?.();
+      onConfirmed?.(result);
     } catch (err) {
       toastError(err, errorLabel);
     } finally {

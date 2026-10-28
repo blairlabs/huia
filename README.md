@@ -71,7 +71,7 @@ pnpm typecheck
 
 ## Deployment
 
-CI builds the app into a container and pushes it to GHCR; the production host runs that image behind Caddy. Build arguments, the Compose file, and the Caddy site block are in [deploy/uoacys/lectern](deploy/uoacys/lectern/README.md). Convex stays on the Convex-hosted product, so the container carries no secrets.
+CI builds the app into a container and pushes it to GHCR. The host runs that image behind Caddy, and the host config lives outside this repo. Convex stays on the Convex-hosted product, so the container carries no secrets.
 
 ## Real integrations
 

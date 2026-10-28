@@ -219,7 +219,7 @@ export function ImportParticipantsDialog({
                   id="send-confirmation-emails"
                   checked={sendConfirmationEmails}
                   disabled={importing}
-                  onCheckedChange={(checked) => setSendConfirmationEmails(checked === true)}
+                  onCheckedChange={(checked) => setSendConfirmationEmails(checked)}
                 />
                 <Label htmlFor="send-confirmation-emails" className="font-normal">
                   Send registration and ticket emails to imported participants

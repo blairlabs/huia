@@ -63,9 +63,9 @@ const DOMAINS = ["example.com", "example.org", "example.net"] as const;
 function emailFor(name: string, index: number): string {
   const local = name
     .normalize("NFD")
-    .replace(/[̀-ͯ]/g, "")
+    .replaceAll(/\p{M}/gu, "")
     .toLowerCase()
-    .replace(/[^a-z]+/g, ".");
+    .replaceAll(/[^a-z]+/g, ".");
   return `${local}@${DOMAINS[index % DOMAINS.length]}`;
 }
 

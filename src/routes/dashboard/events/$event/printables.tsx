@@ -1,6 +1,6 @@
 import { lazy, Suspense, useCallback, useMemo, useState } from "react";
 import { createFileRoute } from "@tanstack/react-router";
-import { useStore } from "@tanstack/react-form";
+import { useSelector } from "@tanstack/react-form";
 import { useMutation, useQuery } from "convex/react";
 import type { FunctionReturnType } from "convex/server";
 import { z } from "zod";
@@ -9,6 +9,7 @@ import { HugeiconsIcon } from "@hugeicons/react";
 import { Download04Icon, PrinterIcon } from "@hugeicons/core-free-icons";
 import { api } from "@/convex/_generated/api";
 import type { Id } from "@/convex/_generated/dataModel";
+import { asId } from "@/lib/ids";
 import { Button } from "@/components/ui/button";
 import {
   Card,
@@ -67,8 +68,8 @@ function slugifyFilename(name: string): string {
   return (
     name
       .toLowerCase()
-      .replace(/[^a-z0-9]+/g, "-")
-      .replace(/^-+|-+$/g, "") || "badges"
+      .replaceAll(/[^a-z0-9]+/g, "-")
+      .replaceAll(/^-+|-+$/g, "") || "badges"
   );
 }
 
@@ -76,7 +77,10 @@ function initialSelection(
   registrations: Registration[],
   ids: string | undefined,
 ): Set<Id<"registrations">> {
-  const preselected = ids?.split(",").filter(Boolean) as Id<"registrations">[] | undefined;
+  const preselected = ids
+    ?.split(",")
+    .filter(Boolean)
+    .map((id) => asId<"registrations">(id));
   const valid = new Set(registrations.map((r) => r._id));
   const initial =
     preselected && preselected.length > 0
@@ -108,11 +112,15 @@ function printPdfBlob(blob: Blob) {
     }, 1000);
   };
 
-  iframe.onload = () => {
-    iframe.contentWindow?.focus();
-    iframe.contentWindow?.print();
-    cleanup();
-  };
+  iframe.addEventListener(
+    "load",
+    () => {
+      iframe.contentWindow?.focus();
+      iframe.contentWindow?.print();
+      cleanup();
+    },
+    { once: true },
+  );
 }
 
 function Printables() {
@@ -233,7 +241,7 @@ function PrintablesEditor({
     [registrations, selected],
   );
 
-  const draftConfig = useStore(form.store, (state) => state.values);
+  const draftConfig = useSelector(form.store, (state) => state.values);
   const draftError = useMemo(() => firstBadgeConfigError(draftConfig), [draftConfig]);
 
   const canGenerate = selectedRegistrations.length > 0 && draftError === null;

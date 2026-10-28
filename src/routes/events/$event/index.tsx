@@ -2,7 +2,7 @@ import { Link, createFileRoute, notFound } from "@tanstack/react-router";
 import { HugeiconsIcon } from "@hugeicons/react";
 import { Calendar03Icon, Location01Icon } from "@hugeicons/core-free-icons";
 import { WaitlistForm } from "@/components/forms/waitlist-form";
-import { Button, buttonVariants } from "@/components/ui/button";
+import { buttonVariants } from "@/components/ui/button";
 import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip";
 import { Container, Row, Stack } from "@/components/layout";
 import { Text } from "@/components/text";
@@ -91,14 +91,12 @@ function PublicEvent() {
                   <Tooltip>
                     <TooltipTrigger
                       render={
-                        <Button
-                          variant="outline"
-                          size="lg"
-                          nativeButton={false}
-                          render={<a href={`mailto:${ev.contactEmail}`} />}
+                        <a
+                          href={`mailto:${ev.contactEmail}`}
+                          className={cn(buttonVariants({ variant: "outline", size: "lg" }))}
                         >
                           Contact
-                        </Button>
+                        </a>
                       }
                     />
                     <TooltipContent>{ev.contactEmail}</TooltipContent>

@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react";
+import { useState } from "react";
 import { useMutation } from "convex/react";
 import { toast } from "sonner";
 import { api } from "@/convex/_generated/api";
@@ -24,10 +24,12 @@ export function EventPublishingCard({
 }) {
   const setStatus = useMutation(api.events.setStatus);
   const [nextStatus, setNextStatus] = useState<EventStatus>(status);
-  const [pending, setPending] = useState(false);
-  useEffect(() => {
+  const [syncedFrom, setSyncedFrom] = useState({ status, eventId });
+  if (syncedFrom.status !== status || syncedFrom.eventId !== eventId) {
+    setSyncedFrom({ status, eventId });
     setNextStatus(status);
-  }, [status, eventId]);
+  }
+  const [pending, setPending] = useState(false);
   const transitions = nextEventStatuses(status);
   const canChange = isAdmin && nextStatus !== status && transitions.includes(nextStatus);
 
@@ -66,7 +68,10 @@ export function EventPublishingCard({
                 id="event-status"
                 value={nextStatus}
                 disabled={!isAdmin || pending}
-                onChange={(e) => setNextStatus(e.target.value as EventStatus)}
+                onChange={(e) => {
+                  const next = transitions.find((transition) => transition === e.target.value);
+                  if (next) setNextStatus(next);
+                }}
                 className="w-full max-w-xs"
               >
                 <NativeSelectOption value={status}>{eventStatusLabel(status)}</NativeSelectOption>

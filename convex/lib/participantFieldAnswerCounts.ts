@@ -21,14 +21,15 @@ export async function applyFieldAnswerCountDeltas(
 }
 
 export function answerCountDeltasFromValues(
+  ctx: MutationCtx,
   fieldValues: FieldValues,
   sign: 1 | -1,
 ): Map<Id<"participantFields">, number> {
   const deltas = new Map<Id<"participantFields">, number>();
-  for (const [fieldId, answer] of Object.entries(fieldValues)) {
-    if (answerHasValue(answer.value)) {
-      deltas.set(fieldId as Id<"participantFields">, sign);
-    }
+  for (const [rawFieldId, answer] of Object.entries(fieldValues)) {
+    if (!answerHasValue(answer.value)) continue;
+    const fieldId = ctx.db.normalizeId("participantFields", rawFieldId);
+    if (fieldId) deltas.set(fieldId, sign);
   }
   return deltas;
 }
@@ -37,14 +38,14 @@ export async function incrementFieldAnswerCountsFromValues(
   ctx: MutationCtx,
   fieldValues: FieldValues,
 ) {
-  await applyFieldAnswerCountDeltas(ctx, answerCountDeltasFromValues(fieldValues, 1));
+  await applyFieldAnswerCountDeltas(ctx, answerCountDeltasFromValues(ctx, fieldValues, 1));
 }
 
 export async function decrementFieldAnswerCountsFromValues(
   ctx: MutationCtx,
   fieldValues: FieldValues,
 ) {
-  await applyFieldAnswerCountDeltas(ctx, answerCountDeltasFromValues(fieldValues, -1));
+  await applyFieldAnswerCountDeltas(ctx, answerCountDeltasFromValues(ctx, fieldValues, -1));
 }
 
 // fallow-ignore-next-line complexity
@@ -54,13 +55,13 @@ export async function syncFieldAnswerCountsOnUpdate(
   after: FieldValues,
 ) {
   const deltas = new Map<Id<"participantFields">, number>();
-  for (const fieldId of new Set([...Object.keys(before), ...Object.keys(after)])) {
+  for (const rawFieldId of new Set([...Object.keys(before), ...Object.keys(after)])) {
     const delta =
-      Number(answerHasValue(after[fieldId]?.value)) -
-      Number(answerHasValue(before[fieldId]?.value));
-    if (delta !== 0) {
-      deltas.set(fieldId as Id<"participantFields">, delta);
-    }
+      Number(answerHasValue(after[rawFieldId]?.value)) -
+      Number(answerHasValue(before[rawFieldId]?.value));
+    if (delta === 0) continue;
+    const fieldId = ctx.db.normalizeId("participantFields", rawFieldId);
+    if (fieldId) deltas.set(fieldId, delta);
   }
   await applyFieldAnswerCountDeltas(ctx, deltas);
 }

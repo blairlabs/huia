@@ -52,13 +52,16 @@ export function AppAuthProvider({ children }: { children: ReactNode }) {
   const sessionEpoch = useRef(0);
   const config = useMemo(() => findAuthConfig(), []);
 
-  // The session lives in localStorage, so it can only be read in the browser.
+  // The session lives in browser-only localStorage; reading it after mount avoids
+  // a server/client hydration mismatch.
+  /* eslint-disable react/set-state-in-effect, react-you-might-not-need-an-effect/no-initialize-state -- Browser-only storage cannot be read during render without a hydration mismatch. */
   useEffect(() => {
     const stored = readSession();
     currentSession.current = stored;
     setSession(stored);
     setReady(true);
   }, []);
+  /* eslint-enable react/set-state-in-effect, react-you-might-not-need-an-effect/no-initialize-state */
 
   const getToken = useCallback(
     async (forceRefresh: boolean): Promise<string | null> => {
@@ -161,6 +164,8 @@ export function AppAuthProvider({ children }: { children: ReactNode }) {
     [ready, session, signIn, signOut, complete, getToken],
   );
 
+  // ConvexProviderWithAuth takes the auth hook itself as a prop.
+  /* eslint-disable react/hooks -- The provider needs the hook function, not its result. */
   return (
     <AuthContext.Provider value={value}>
       <ConvexProviderWithAuth client={convex} useAuth={useConvexAuthFromOidc}>
@@ -168,6 +173,7 @@ export function AppAuthProvider({ children }: { children: ReactNode }) {
       </ConvexProviderWithAuth>
     </AuthContext.Provider>
   );
+  /* eslint-enable react/hooks */
 }
 
 function useConvexAuthFromOidc() {

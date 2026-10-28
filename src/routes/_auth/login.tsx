@@ -12,7 +12,7 @@ function Login() {
       title="Sign in"
       description="Use your organisation account to manage events."
       action={() => {
-        void signIn().catch((err) => toastError(err, "Could not sign in"));
+        void signIn().catch((err: unknown) => toastError(err, "Could not sign in"));
       }}
       actionLabel="Continue"
     />

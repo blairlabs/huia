@@ -21,10 +21,9 @@ import {
   MIN_SPONSOR_LOGO_GAP_MM,
   ORG_LOGO_SIZE_MAX_MM,
   SPONSOR_LOGO_SIZE_MAX_MM,
-} from "@/components/dashboard/printables/types";
-import type {
-  BadgeConfig,
-  BadgeHorizontalAlignment,
+  isBadgeHorizontalAlignment,
+  type BadgeConfig,
+  type BadgeHorizontalAlignment,
 } from "@/components/dashboard/printables/types";
 import type {
   PrintablesFormApi,
@@ -48,7 +47,9 @@ function LogoAlignmentSelect({
       <Label htmlFor={id}>Alignment</Label>
       <Select
         value={value}
-        onValueChange={(next) => onValueChange(next as BadgeHorizontalAlignment)}
+        onValueChange={(next) => {
+          if (isBadgeHorizontalAlignment(next)) onValueChange(next);
+        }}
       >
         <SelectTrigger id={id} className="w-full">
           <span data-slot="select-value">
@@ -90,7 +91,7 @@ export function OrgLogoSettingsCard({
                 aria-label="Organisation logo"
                 checked={Boolean(field.state.value)}
                 onBlur={field.handleBlur}
-                onCheckedChange={(checked) => field.handleChange(Boolean(checked))}
+                onCheckedChange={(checked) => field.handleChange(checked)}
               />
             )}
           </form.AppField>
@@ -170,7 +171,7 @@ export function SponsorLogosSettingsCard({
                 aria-label="Sponsor logos"
                 checked={Boolean(field.state.value)}
                 onBlur={field.handleBlur}
-                onCheckedChange={(checked) => field.handleChange(Boolean(checked))}
+                onCheckedChange={(checked) => field.handleChange(checked)}
               />
             )}
           </form.AppField>

@@ -1,6 +1,7 @@
 /// <reference types="node" />
 import { randomBytes } from "node:crypto";
 import type { IncomingHttpHeaders, IncomingMessage } from "node:http";
+import { parseJson } from "../../lib/json.ts";
 
 export type Params = { [key: string]: Param };
 export type Param = string | number | boolean | null | Param[] | Params;
@@ -36,7 +37,7 @@ export const html = (body: string, status = 200): Reply => ({ kind: "html", stat
 export const redirect = (location: string): Reply => ({ kind: "redirect", location });
 
 export function randomId(prefix: string, length = 24): string {
-  return `${prefix}_${randomBytes(length).toString("base64url").replace(/[-_]/g, "").slice(0, length)}`;
+  return `${prefix}_${randomBytes(length).toString("base64url").replaceAll(/[-_]/g, "").slice(0, length)}`;
 }
 
 export const nowSeconds = () => Math.floor(Date.now() / 1000);
@@ -93,12 +94,13 @@ function parseBracketed(search: URLSearchParams): Params {
       node = child;
     }
   }
-  return arrayify(root) as Params;
+  const parsed = arrayify(root);
+  return isParams(parsed) ? parsed : root;
 }
 
 async function readBody(req: IncomingMessage): Promise<string> {
   const chunks: Buffer[] = [];
-  for await (const chunk of req) chunks.push(chunk as Buffer);
+  for await (const chunk of req) chunks.push(Buffer.from(chunk));
   return Buffer.concat(chunks).toString("utf8");
 }
 
@@ -106,12 +108,16 @@ export async function parseRequest(req: IncomingMessage, origin: string): Promis
   const url = new URL(req.url ?? "/", origin);
   const raw = await readBody(req);
   const isJson = req.headers["content-type"]?.includes("application/json") ?? false;
-  const body =
-    raw === ""
-      ? {}
-      : isJson
-        ? (JSON.parse(raw) as Params)
-        : parseBracketed(new URLSearchParams(raw));
+  let body: Params;
+  if (raw === "") {
+    body = {};
+  } else if (isJson) {
+    const parsed = parseJson(raw);
+    if (!isParams(parsed)) throw new Error("Stripe emulator JSON body must be an object");
+    body = parsed;
+  } else {
+    body = parseBracketed(new URLSearchParams(raw));
+  }
   return {
     method: req.method ?? "GET",
     path: url.pathname,
@@ -127,7 +133,7 @@ export function header(req: EmulatorRequest, name: string): string | undefined {
   return Array.isArray(value) ? value[0] : value;
 }
 
-function isParams(value: Param | undefined): value is Params {
+function isParams(value: unknown): value is Params {
   return typeof value === "object" && value !== null && !Array.isArray(value);
 }
 

@@ -58,7 +58,7 @@ function ActionsCell({ entry }: { entry: WaitlistEntry }) {
   );
 }
 
-function buildColumns(): ColumnDef<DataTableFeatures, WaitlistEntry, unknown>[] {
+function buildColumns(): ColumnDef<DataTableFeatures, WaitlistEntry>[] {
   return [
     selectionColumn<WaitlistEntry>(),
     {

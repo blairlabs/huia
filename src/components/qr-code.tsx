@@ -6,11 +6,11 @@ export function QrCode({ value, size = 220 }: { value: string; size?: number }) 
 
   useEffect(() => {
     let active = true;
-    QRCode.toDataURL(value, { width: size, margin: 1 })
-      .then((url) => {
-        if (active) setDataUrl(url);
-      })
-      .catch(() => setDataUrl(null));
+    async function render() {
+      const url = await QRCode.toDataURL(value, { width: size, margin: 1 }).catch(() => null);
+      if (active) setDataUrl(url);
+    }
+    void render();
     return () => {
       active = false;
     };

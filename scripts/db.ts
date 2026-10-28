@@ -7,6 +7,7 @@
 import { resetStripeEmulator } from "./emulators/stripe/reset.ts";
 import { exitOnError } from "./lib/cli.ts";
 import { ensureLocalDeployment, readConvexTarget, runConvex } from "./lib/convex.ts";
+import { isRecord, parseJson } from "./lib/json.ts";
 
 async function main() {
   const command = process.argv[2];
@@ -32,7 +33,8 @@ async function main() {
     console.log("Local database and Stripe emulator reset.");
   }
   const result = await run("devSeed:seed", !created && command === "seed");
-  const { seeded } = JSON.parse(result) as { seeded: boolean };
+  const parsed = parseJson(result);
+  const seeded = isRecord(parsed) && parsed.seeded === true;
   console.log(seeded ? "Seeded local database." : "Local database already seeded.");
 }
 

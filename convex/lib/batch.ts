@@ -8,9 +8,9 @@ export const DELETE_BATCH_SIZE = 200;
  * Deletes up to `limit` documents from `table`. Returns true once the table is
  * empty, so a caller can stop instead of scheduling another batch.
  */
-export async function deleteTableBatch<T extends TableNames>(
+export async function deleteTableBatch(
   ctx: MutationCtx,
-  table: T,
+  table: TableNames,
   limit = DELETE_BATCH_SIZE,
 ): Promise<boolean> {
   const docs = await ctx.db.query(table).take(limit);

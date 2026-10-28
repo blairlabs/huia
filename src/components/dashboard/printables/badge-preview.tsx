@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState, type HTMLAttributes } from "react";
+import { useMemo, useState, type HTMLAttributes, type CSSProperties } from "react";
 import {
   alignmentToFlex,
   computeBadgeLayout,
@@ -9,7 +9,6 @@ import { computeBadgeFramePt } from "@/components/dashboard/printables/badge-fra
 import { BADGE_FONT_FACE_CSS } from "@/components/dashboard/printables/badge-font-css";
 import { isBadgeSizeValid, mmToPt } from "@/components/dashboard/printables/types";
 import type { BadgeBranding, BadgeConfig } from "@/components/dashboard/printables/types";
-import type { CSSProperties } from "react";
 
 type BadgePreviewProps = {
   branding: BadgeBranding;
@@ -33,6 +32,7 @@ function HtmlBadgePreview({
     () => computeBadgeLayout({ config, branding, widthPt, heightPt }),
     [config, branding, widthPt, heightPt],
   );
+  const logoUrl = branding.logoUrl;
   const {
     padding,
     topInset,
@@ -74,9 +74,9 @@ function HtmlBadgePreview({
         />
       ) : null}
 
-      {hasPrimaryLogo ? (
+      {hasPrimaryLogo && logoUrl ? (
         <img
-          src={branding.logoUrl!}
+          src={logoUrl}
           alt=""
           draggable={false}
           style={{
@@ -184,8 +184,8 @@ function HtmlBadgePreview({
   );
 }
 
-export function BadgePreview({ branding, config }: BadgePreviewProps) {
-  const [lastValidGeometry, setLastValidGeometry] = useState({
+function pageGeometryOf(config: BadgePreviewProps["config"]) {
+  return {
     paperSize: config.paperSize,
     sheetOrientation: config.sheetOrientation,
     sheetMarginMm: config.sheetMarginMm,
@@ -193,25 +193,31 @@ export function BadgePreview({ branding, config }: BadgePreviewProps) {
       widthMm: config.badge.widthMm,
       heightMm: config.badge.heightMm,
     },
-  });
+  };
+}
+
+type PageGeometry = ReturnType<typeof pageGeometryOf>;
+
+function sameGeometry(a: PageGeometry, b: PageGeometry): boolean {
+  return (
+    a.paperSize === b.paperSize &&
+    a.sheetOrientation === b.sheetOrientation &&
+    a.sheetMarginMm === b.sheetMarginMm &&
+    a.badge.widthMm === b.badge.widthMm &&
+    a.badge.heightMm === b.badge.heightMm
+  );
+}
+
+export function BadgePreview({ branding, config }: BadgePreviewProps) {
+  const [lastValidGeometry, setLastValidGeometry] = useState(() => pageGeometryOf(config));
 
   // Out-of-bounds dimensions can create absurd preview geometry, so freeze the
   // preview on the last valid size while the user types an invalid value.
   const valid = isBadgeSizeValid(config);
-
-  useEffect(() => {
-    if (valid) {
-      setLastValidGeometry({
-        paperSize: config.paperSize,
-        sheetOrientation: config.sheetOrientation,
-        sheetMarginMm: config.sheetMarginMm,
-        badge: {
-          widthMm: config.badge.widthMm,
-          heightMm: config.badge.heightMm,
-        },
-      });
-    }
-  }, [config, valid]);
+  const geometry = pageGeometryOf(config);
+  if (valid && !sameGeometry(geometry, lastValidGeometry)) {
+    setLastValidGeometry(geometry);
+  }
 
   const renderedConfig = valid
     ? config
@@ -239,6 +245,8 @@ export function BadgePreview({ branding, config }: BadgePreviewProps) {
       <div className="w-full max-w-sm" style={{ aspectRatio: cellAspectRatio }}>
         <svg
           aria-label="Badge preview"
+          // An inline SVG cannot be an <img>.
+          // eslint-disable-next-line jsx-a11y/prefer-tag-over-role
           role="img"
           viewBox={`0 0 ${cellWidthPt} ${cellHeightPt}`}
           className="block size-full select-none"

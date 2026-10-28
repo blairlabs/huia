@@ -164,6 +164,7 @@ function useFilePreviews(files: File[]): FilePreview[] {
       file,
       url: isImageFile(file) ? URL.createObjectURL(file) : null,
     }));
+    // eslint-disable-next-line react/set-state-in-effect -- Object URLs are an external resource created and revoked for this file list.
     setPreviews(nextPreviews);
     return () => {
       for (const preview of nextPreviews) {
@@ -285,7 +286,7 @@ function CurrentImagePreview({ preview }: { preview: CurrentPreview }) {
   );
 }
 
-async function messageFromUploadError(err: unknown): Promise<string> {
+function messageFromUploadError(err: unknown): string {
   if (err instanceof Error && err.message) return err.message;
   return "Upload failed";
 }
@@ -334,7 +335,7 @@ function useUploadState({
       await onUpload(files);
       setSelectedFiles([]);
     } catch (err) {
-      setErrors([await messageFromUploadError(err)]);
+      setErrors([messageFromUploadError(err)]);
       setSelectedFiles([]);
     } finally {
       setUploading(false);
@@ -381,8 +382,8 @@ export function UploadButton({
     onUpload,
     inputRef,
   });
-  const isBusy = Boolean(busy || uploading);
-  const isDisabled = Boolean(disabled || isBusy);
+  const isBusy = busy || uploading;
+  const isDisabled = disabled || isBusy;
 
   return (
     <Stack gap={2} className={className}>
@@ -451,8 +452,8 @@ export function UploadDropzone({
     inputRef,
   });
   const [dragActive, setDragActive] = useState(false);
-  const isBusy = Boolean(busy || uploading);
-  const isDisabled = Boolean(disabled || isBusy);
+  const isBusy = busy || uploading;
+  const isDisabled = disabled || isBusy;
 
   function openPicker() {
     if (!isDisabled) inputRef.current?.click();

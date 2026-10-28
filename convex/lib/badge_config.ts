@@ -466,13 +466,15 @@ function normalizeLines(lines: BadgeLineInput[]) {
       order: Math.round(line.order),
     }))
     .filter((line) => line.template.length > 0)
-    .sort((a, b) => a.order - b.order)
-    .map((line, index) => ({ ...line, order: index }));
+    .toSorted((a, b) => a.order - b.order)
+    .map((line, index) => Object.assign(line, { order: index }));
 }
 
 function normalizeAccent(config: BadgeConfigInput) {
   if (!config.accentEnabled || config.accentColorSource !== "custom") return undefined;
-  return normalizeHexColor(config.accentColorOverride!);
+  const override = config.accentColorOverride;
+  if (override === undefined) return undefined;
+  return normalizeHexColor(override);
 }
 
 /** Round and normalise a Zod-valid badge config for persistence. */

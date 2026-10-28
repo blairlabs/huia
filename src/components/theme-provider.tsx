@@ -1,5 +1,5 @@
 import { ScriptOnce } from "@tanstack/react-router";
-import { createContext, use, useEffect, useMemo, useState, useSyncExternalStore } from "react";
+import { createContext, use, useEffect, useMemo, useSyncExternalStore } from "react";
 import type { ReactNode } from "react";
 
 type Theme = "dark" | "light" | "system";
@@ -34,6 +34,30 @@ function serverPrefersDark(): boolean {
   return false;
 }
 
+const themeListeners = new Set<() => void>();
+
+function subscribeToTheme(onChange: () => void): () => void {
+  themeListeners.add(onChange);
+  window.addEventListener("storage", onChange);
+  return () => {
+    themeListeners.delete(onChange);
+    window.removeEventListener("storage", onChange);
+  };
+}
+
+function notifyTheme(): void {
+  for (const listener of themeListeners) listener();
+}
+
+function readTheme(storageKey: string, defaultTheme: Theme): Theme {
+  try {
+    const stored = localStorage.getItem(storageKey);
+    return stored === "light" || stored === "dark" || stored === "system" ? stored : defaultTheme;
+  } catch {
+    return defaultTheme;
+  }
+}
+
 function resolveTheme(theme: Theme, prefersDark: boolean): ResolvedTheme {
   if (theme !== "system") return theme;
   return prefersDark ? "dark" : "light";
@@ -56,8 +80,11 @@ export function ThemeProvider({
   defaultTheme?: Theme;
   storageKey?: string;
 }) {
-  const [theme, setThemeState] = useState<Theme>(defaultTheme);
-  const [mounted, setMounted] = useState(false);
+  const theme = useSyncExternalStore(
+    subscribeToTheme,
+    () => readTheme(storageKey, defaultTheme),
+    () => defaultTheme,
+  );
   const prefersDark = useSyncExternalStore(
     subscribeToSystemTheme,
     systemPrefersDark,
@@ -66,17 +93,8 @@ export function ThemeProvider({
   const resolvedTheme = resolveTheme(theme, prefersDark);
 
   useEffect(() => {
-    const stored = localStorage.getItem(storageKey);
-    setThemeState(
-      stored === "light" || stored === "dark" || stored === "system" ? stored : defaultTheme,
-    );
-    setMounted(true);
-  }, [defaultTheme, storageKey]);
-
-  useEffect(() => {
-    if (!mounted) return;
     applyTheme(resolvedTheme);
-  }, [resolvedTheme, mounted]);
+  }, [resolvedTheme]);
 
   const value = useMemo(
     () => ({
@@ -84,7 +102,7 @@ export function ThemeProvider({
       resolvedTheme,
       setTheme: (next: Theme) => {
         localStorage.setItem(storageKey, next);
-        setThemeState(next);
+        notifyTheme();
       },
     }),
     [theme, resolvedTheme, storageKey],

@@ -1,9 +1,8 @@
 "use node";
 
-import { v } from "convex/values";
-import { ConvexError } from "convex/values";
+import { v, ConvexError } from "convex/values";
 import { internal } from "./_generated/api";
-import Stripe from "stripe";
+import { Stripe } from "stripe";
 import { action, internalAction } from "./_generated/server";
 import type { ActionCtx } from "./_generated/server";
 import { getAppUrl } from "./lib/appUrl";
@@ -28,6 +27,8 @@ async function completePaidSession(
   return await ctx.runMutation(internal.checkouts.complete, { stripeSessionId: session.id });
 }
 
+// Public registration flow: event validation happens in internal.checkouts.prepare.
+// eslint-disable-next-line @convex-dev/require-access-control
 export const createCheckout = action({
   args: {
     eventSlug: v.string(),

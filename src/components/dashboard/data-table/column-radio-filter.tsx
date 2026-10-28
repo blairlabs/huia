@@ -26,6 +26,9 @@ export function ColumnRadioFilter<T extends string>({
   labels: Record<T, string>;
   onChange: (value: T) => void;
 }) {
+  const isOptionValue = (candidate: string): candidate is T =>
+    options.some((option) => option.value === candidate);
+
   return (
     <DropdownMenu>
       <DropdownMenuTrigger
@@ -41,7 +44,9 @@ export function ColumnRadioFilter<T extends string>({
         <DropdownMenuSeparator />
         <DropdownMenuRadioGroup
           value={value}
-          onValueChange={(nextValue) => onChange(nextValue as T)}
+          onValueChange={(nextValue) => {
+            if (isOptionValue(nextValue)) onChange(nextValue);
+          }}
         >
           {options.map((option) => (
             <DropdownMenuRadioItem

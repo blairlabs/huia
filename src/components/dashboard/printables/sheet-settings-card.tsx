@@ -40,9 +40,7 @@ export function SheetSettingsCard({
             <Label htmlFor="paper-size">Size</Label>
             <Select
               value={config.paperSize}
-              onValueChange={(value) =>
-                form.setFieldValue("paperSize", value as BadgeConfig["paperSize"])
-              }
+              onValueChange={(value) => form.setFieldValue("paperSize", value)}
             >
               <SelectTrigger id="paper-size" className="w-full">
                 <span data-slot="select-value">{config.paperSize.toUpperCase()}</span>
@@ -58,9 +56,7 @@ export function SheetSettingsCard({
             <Label htmlFor="sheet-orientation">Orientation</Label>
             <Select
               value={config.sheetOrientation}
-              onValueChange={(value) =>
-                form.setFieldValue("sheetOrientation", value as BadgeConfig["sheetOrientation"])
-              }
+              onValueChange={(value) => form.setFieldValue("sheetOrientation", value)}
             >
               <SelectTrigger id="sheet-orientation" className="w-full">
                 <span data-slot="select-value">

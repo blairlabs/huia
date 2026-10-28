@@ -1,11 +1,10 @@
 import { paginationOptsValidator } from "convex/server";
-import { v } from "convex/values";
-import { ConvexError } from "convex/values";
+import { v, ConvexError } from "convex/values";
 import type { Doc, Id } from "./_generated/dataModel";
 import { mutation, query } from "./_generated/server";
 import type { MutationCtx, QueryCtx } from "./_generated/server";
 import { richTextContent, type RichTextContent } from "./schema";
-import { requireAdmin, requireMembership, requireOrganization } from "./lib/auth";
+import { requireAdminOrganization, requireMembership, requireOrganization } from "./lib/auth";
 import { normalizeHexColor } from "@/convex/lib/color";
 import {
   ICON_MAX_BYTES,
@@ -130,6 +129,8 @@ export const get = query({
 /**
  * The organisation page header: branding, description, and policy links.
  */
+// Public organisation page.
+// eslint-disable-next-line @convex-dev/require-access-control
 export const getPublicPage = query({
   args: {},
   handler: async (ctx) => {
@@ -165,6 +166,8 @@ async function publicEventCard(ctx: QueryCtx, event: Doc<"events">) {
  * stays listed until the next day begins. Ended public Events are not secret,
  * so an earlier `today` exposes nothing.
  */
+// Public events listing: only public events are returned.
+// eslint-disable-next-line @convex-dev/require-access-control
 export const listPublicEvents = query({
   args: { paginationOpts: paginationOptsValidator, today: v.number() },
   handler: async (ctx, { paginationOpts, today }) => {
@@ -203,10 +206,9 @@ export const updateBranding = mutation({
     logoStorageId: v.optional(v.id("_storage")),
   },
   handler: async (ctx, rest) => {
-    const org = await requireOrganization(ctx);
-    await requireAdmin(ctx, org._id);
+    const org = await requireAdminOrganization(ctx);
 
-    const patch: Record<string, unknown> = { updatedAt: Date.now() };
+    const patch: Partial<Doc<"organizations">> = { updatedAt: Date.now() };
     if (rest.name !== undefined) {
       const name = rest.name.trim();
       if (!name) throw new ConvexError("Organisation name is required");
@@ -274,8 +276,7 @@ export const updateBranding = mutation({
 export const generateBrandingUploadUrl = mutation({
   args: { field: v.union(v.literal("icon"), v.literal("logo")) },
   handler: async (ctx, { field }) => {
-    const org = await requireOrganization(ctx);
-    await requireAdmin(ctx, org._id);
+    const org = await requireAdminOrganization(ctx);
     const existing = await getBrandingUpload(ctx, org._id, field);
     if (existing?.pendingStorageId) {
       await ctx.storage.delete(existing.pendingStorageId);
@@ -305,8 +306,7 @@ export const registerBrandingStorage = mutation({
     storageId: v.id("_storage"),
   },
   handler: async (ctx, { uploadId, field, storageId }) => {
-    const org = await requireOrganization(ctx);
-    await requireAdmin(ctx, org._id);
+    const org = await requireAdminOrganization(ctx);
     const upload = await ctx.db.get(uploadId);
     if (!upload || upload.orgId !== org._id || upload.field !== field) {
       throw new ConvexError("Branding upload is not valid for this organisation");
@@ -326,16 +326,14 @@ export const registerBrandingStorage = mutation({
 export const cleanupBrandingUpload = mutation({
   args: { storageId: v.id("_storage") },
   handler: async (ctx, { storageId }) => {
-    const org = await requireOrganization(ctx);
-    await requireAdmin(ctx, org._id);
+    const org = await requireAdminOrganization(ctx);
     if (org.iconStorageId === storageId || org.logoStorageId === storageId) return;
 
-    const uploads = await ctx.db
+    const upload = await ctx.db
       .query("orgBrandingUploads")
-      .withIndex("by_org", (q) => q.eq("orgId", org._id))
-      .collect();
-    const upload = uploads.find((row) => row.pendingStorageId === storageId);
-    if (!upload) return;
+      .withIndex("by_pending_storage", (q) => q.eq("pendingStorageId", storageId))
+      .first();
+    if (!upload || upload.orgId !== org._id) return;
 
     await ctx.storage.delete(storageId);
     await ctx.db.patch(upload._id, {
@@ -346,9 +344,11 @@ export const cleanupBrandingUpload = mutation({
   },
 });
 
-async function removeOrgImage(ctx: MutationCtx, field: "iconStorageId" | "logoStorageId") {
-  const org = await requireOrganization(ctx);
-  await requireAdmin(ctx, org._id);
+async function removeOrgImage(
+  ctx: MutationCtx,
+  org: Doc<"organizations">,
+  field: "iconStorageId" | "logoStorageId",
+) {
   const storageId = org[field];
   if (storageId) await ctx.storage.delete(storageId);
   await ctx.db.patch(org._id, { [field]: undefined, updatedAt: Date.now() });
@@ -357,13 +357,15 @@ async function removeOrgImage(ctx: MutationCtx, field: "iconStorageId" | "logoSt
 export const removeIcon = mutation({
   args: {},
   handler: async (ctx) => {
-    await removeOrgImage(ctx, "iconStorageId");
+    const org = await requireAdminOrganization(ctx);
+    await removeOrgImage(ctx, org, "iconStorageId");
   },
 });
 
 export const removeLogo = mutation({
   args: {},
   handler: async (ctx) => {
-    await removeOrgImage(ctx, "logoStorageId");
+    const org = await requireAdminOrganization(ctx);
+    await removeOrgImage(ctx, org, "logoStorageId");
   },
 });

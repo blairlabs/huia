@@ -2,7 +2,7 @@ import { ConvexError, v } from "convex/values";
 import type { Id } from "./_generated/dataModel";
 import { mutation, query } from "./_generated/server";
 import type { MutationCtx } from "./_generated/server";
-import { getCurrentUser, requireUser } from "./lib/auth";
+import { getCurrentUser, requireIdentity, requireUser } from "./lib/auth";
 import { ICON_MAX_BYTES, validateImageStorage } from "./lib/images";
 import { isStorageInUse, type StorageReferenceExclusion } from "./lib/storageReferences";
 import { applyIdentity } from "./lib/users";
@@ -23,8 +23,7 @@ export const current = query({
 export const ensureCurrent = mutation({
   args: {},
   handler: async (ctx) => {
-    const identity = await ctx.auth.getUserIdentity();
-    if (!identity) throw new ConvexError("Not authenticated");
+    const identity = await requireIdentity(ctx);
     return await applyIdentity(ctx, {
       subject: identity.subject,
       email: identity.email,

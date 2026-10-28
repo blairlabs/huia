@@ -16,7 +16,7 @@ type TemplateField = { _id: string; key: string; label: string };
 
 // Matches `{{ key }}` with optional surrounding whitespace; keys are the
 // slugified variable names stored on participant fields (see participantFields).
-const VARIABLE_PATTERN = /\{\{\s*([a-zA-Z0-9_-]+)\s*\}\}/g;
+const VARIABLE_PATTERN = /\{\{\s*([\w-]+)\s*\}\}/g;
 const RESERVED_VARIABLE_KEYS = new Set(["name", "email"]);
 
 export function isReservedVariableKey(key: string): boolean {
@@ -49,7 +49,7 @@ export function buildVariableMap(
 // Substitute `{{ key }}` placeholders. Unknown keys resolve to an empty string
 // so a stray or removed variable never leaks braces into the output.
 export function interpolate(template: string, vars: Record<string, string>): string {
-  return template.replace(VARIABLE_PATTERN, (_, key: string) => vars[key] ?? "");
+  return template.replaceAll(VARIABLE_PATTERN, (_, key: string) => vars[key] ?? "");
 }
 
 // The variables an organiser can insert, for the compose UI's variable picker.

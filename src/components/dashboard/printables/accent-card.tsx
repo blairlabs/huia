@@ -10,8 +10,9 @@ import { FieldError, UnitField } from "@/components/dashboard/printables/unit-fi
 import {
   MAX_ACCENT_HEIGHT_MM,
   MIN_ACCENT_HEIGHT_MM,
+  isBadgeAccentColorSource,
+  type BadgeConfig,
 } from "@/components/dashboard/printables/types";
-import type { BadgeConfig } from "@/components/dashboard/printables/types";
 import type {
   PrintablesFormApi,
   PrintablesValidationProps,
@@ -55,14 +56,11 @@ function AccentColorSourceSelect({
       <Label htmlFor="accent-colour-source">Accent colour</Label>
       <Select
         value={config.accentColorSource}
-        onValueChange={(value) =>
-          setAccentColorSource(
-            value as BadgeConfig["accentColorSource"],
-            config,
-            form,
-            orgAccentColor,
-          )
-        }
+        onValueChange={(value) => {
+          if (isBadgeAccentColorSource(value)) {
+            setAccentColorSource(value, config, form, orgAccentColor);
+          }
+        }}
       >
         <SelectTrigger id="accent-colour-source" className="w-full">
           <span data-slot="select-value">
@@ -129,7 +127,7 @@ export function AccentCard({
                 aria-label="Accent colour"
                 checked={Boolean(field.state.value)}
                 onBlur={field.handleBlur}
-                onCheckedChange={(checked) => field.handleChange(Boolean(checked))}
+                onCheckedChange={(checked) => field.handleChange(checked)}
               />
             )}
           </form.AppField>

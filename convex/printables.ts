@@ -35,8 +35,8 @@ function normalizeSponsorLogos(logos: SponsorLogoInput[]) {
         order: Math.round(logo.order),
       };
     })
-    .sort((a, b) => a.order - b.order)
-    .map((logo, index) => ({ ...logo, order: index }));
+    .toSorted((a, b) => a.order - b.order)
+    .map((logo, index) => Object.assign(logo, { order: index }));
 }
 
 async function requireTemplateEvent(

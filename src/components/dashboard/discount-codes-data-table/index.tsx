@@ -302,7 +302,7 @@ function buildColumns(
   eventId: Id<"events">,
   ticketPriceCents: number,
   onToggleActive: (discountCodeId: Id<"discountCodes">, active: boolean) => void,
-): ColumnDef<DataTableFeatures, DiscountCode, unknown>[] {
+): ColumnDef<DataTableFeatures, DiscountCode>[] {
   return [
     selectionColumn<DiscountCode>(),
     {

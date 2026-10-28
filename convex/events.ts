@@ -1,5 +1,4 @@
-import { v } from "convex/values";
-import { ConvexError } from "convex/values";
+import { v, ConvexError } from "convex/values";
 import { internal } from "./_generated/api";
 import { internalMutation, mutation, query } from "./_generated/server";
 import type { Doc, Id } from "./_generated/dataModel";
@@ -15,7 +14,8 @@ import { PUBLIC_EVENT_STATUSES, isPublicEventStatus } from "@/convex/lib/eventSt
 import { CAPPED_LIST_READ_LIMIT, toCappedList } from "./lib/cappedList";
 import { imageStoragePreview, validateImageStorage } from "@/convex/lib/images";
 import { LIST_LIMIT, MIN_CHARGE_CENTS, WAITLIST_CONFIRMATION_TEXT_MAX_CHARS } from "./lib/limits";
-import { resend } from "./lib/resend";
+import { listActiveParticipantFields } from "./lib/participantFields";
+import { cancelEmail } from "./lib/resend";
 import { selectOverviewWorkingSet } from "./lib/orgOverview";
 import { uniqueSlug } from "./lib/slug";
 import { pendingUploadExpiresAt } from "./uploads";
@@ -114,13 +114,17 @@ export const getById = query({
   },
 });
 
+// Public event page: returns only public events.
+// eslint-disable-next-line @convex-dev/require-access-control
 export const getPublic = query({
   args: { eventSlug: v.string() },
   handler: async (ctx, { eventSlug }) => {
     const found = await getPublicEventBySlug(ctx, eventSlug);
     if (!found) return null;
     const { org, event } = found;
-    const fields = await activeFields(ctx, event._id);
+    const fields = (await listActiveParticipantFields(ctx, event._id)).toSorted(
+      (a, b) => a.order - b.order,
+    );
     return {
       event: {
         ...event,
@@ -131,14 +135,6 @@ export const getPublic = query({
     };
   },
 });
-
-async function activeFields(ctx: QueryCtx, eventId: Id<"events">) {
-  const fields = await ctx.db
-    .query("participantFields")
-    .withIndex("by_event", (q) => q.eq("eventId", eventId))
-    .collect();
-  return fields.filter((f) => f.archivedAt === undefined).sort((a, b) => a.order - b.order);
-}
 
 type NewEventFields = Pick<Doc<"events">, "orgId" | "name"> &
   Partial<
@@ -210,7 +206,7 @@ export const update = mutation({
   handler: async (ctx, { eventId, slug, ticketPriceCents, waitlistConfirmationText, ...rest }) => {
     const event = await requireEventEditable(ctx, eventId);
 
-    const patch: Record<string, unknown> = { updatedAt: Date.now(), ...rest };
+    const patch: Partial<Doc<"events">> = { updatedAt: Date.now(), ...rest };
     if (rest.startDate !== undefined || rest.endDate !== undefined) {
       patch.lastDaySort = lastDaySort(
         rest.startDate ?? event.startDate,
@@ -454,7 +450,7 @@ export const remove = mutation({
 async function cancelQueuedDelivery(ctx: MutationCtx, delivery: Doc<"emailDeliveries">) {
   if (delivery.status !== "queued" || !delivery.resendEmailId) return;
   try {
-    await resend.cancelEmail(ctx, delivery.resendEmailId);
+    await cancelEmail(ctx, delivery.resendEmailId);
   } catch {
     // Already sent.
   }
@@ -500,7 +496,7 @@ export const cascadeDelete = internalMutation({
 
     const checkoutSessions = await ctx.db
       .query("checkoutSessions")
-      .withIndex("by_event", (q) => q.eq("eventId", eventId))
+      .withIndex("by_event_and_email", (q) => q.eq("eventId", eventId))
       .take(DELETE_BATCH);
     await Promise.all(checkoutSessions.map((checkout) => ctx.db.delete(checkout._id)));
 

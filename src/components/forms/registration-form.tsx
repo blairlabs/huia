@@ -67,7 +67,7 @@ export function RegistrationForm({
       attendeeEmail: z
         .string()
         .trim()
-        .email("A valid email is required")
+        .pipe(z.email("A valid email is required"))
         .transform((email) => email.toLowerCase()),
       answers: z.record(z.string(), answerValueSchema),
       discountCode: z.string(),

@@ -5,8 +5,9 @@ import { api } from "./_generated/api";
 import type { Id } from "./_generated/dataModel";
 import { LIST_LIMIT } from "./lib/limits";
 import schema from "./schema";
+import { insertEvent, insertRegistration } from "./test/lecternFixtures";
 
-const modules = import.meta.glob("./**/*.ts");
+const modules = import.meta.glob(["./**/*.ts", "!./**/*.test.ts"]);
 
 const identity = { subject: "user_list-test" };
 
@@ -106,4 +107,65 @@ test("each listed registration carries its own ticket", async () => {
   for (const registrationId of registrationIds) {
     expect(ticketsByRegistration.get(registrationId)).toBe(registrationId);
   }
+});
+
+test("removeMany deletes the registrations and updates the event counts", async () => {
+  const t = convexTest(schema, modules);
+  const { eventId, registrationIds } = await seedEventWithRegistrations(t, 3);
+
+  await t
+    .withIdentity(identity)
+    .mutation(api.registrations.removeMany, { registrationIds: registrationIds.slice(0, 2) });
+
+  const { event, remaining } = await t.run(async (ctx) => ({
+    event: await ctx.db.get(eventId),
+    remaining: await ctx.db.query("registrations").collect(),
+  }));
+  expect(remaining.map((reg) => reg._id)).toEqual([registrationIds[2]]);
+  expect(event?.registeredCount).toBe(1);
+});
+
+test("removeMany ignores a registration id passed twice", async () => {
+  const t = convexTest(schema, modules);
+  const { eventId, registrationIds } = await seedEventWithRegistrations(t, 3);
+
+  await t.withIdentity(identity).mutation(api.registrations.removeMany, {
+    registrationIds: [registrationIds[0], registrationIds[0]],
+  });
+
+  const event = await t.run(async (ctx) => await ctx.db.get(eventId));
+  expect(event?.registeredCount).toBe(2);
+});
+
+test("removeMany refuses a caller who is not a member", async () => {
+  const t = convexTest(schema, modules);
+  const { registrationIds } = await seedEventWithRegistrations(t, 2);
+
+  await expect(
+    t.withIdentity({ subject: "someone-else" }).mutation(api.registrations.removeMany, {
+      registrationIds,
+    }),
+  ).rejects.toThrow("You do not have access to this organisation");
+  await expect(t.mutation(api.registrations.removeMany, { registrationIds })).rejects.toThrow(
+    "You do not have access to this organisation",
+  );
+});
+
+test("removeMany refuses registrations from different events", async () => {
+  const t = convexTest(schema, modules);
+  const { registrationIds } = await seedEventWithRegistrations(t, 2);
+  const otherRegistrationId = await t.run(async (ctx) => {
+    const first = await ctx.db.get(registrationIds[0]);
+    if (!first) throw new Error("Expected the seeded registration");
+    const event = await ctx.db.get(first.eventId);
+    if (!event) throw new Error("Expected the seeded event");
+    const otherEvent = await insertEvent(ctx, { orgId: event.orgId });
+    return (await insertRegistration(ctx, { event: otherEvent })).registration._id;
+  });
+
+  await expect(
+    t.withIdentity(identity).mutation(api.registrations.removeMany, {
+      registrationIds: [registrationIds[0], otherRegistrationId],
+    }),
+  ).rejects.toThrow("Registrations must belong to the same event");
 });

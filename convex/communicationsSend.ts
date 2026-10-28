@@ -44,7 +44,7 @@ async function renderRecipient(data: BatchSendData, recipient: Recipient) {
     }
     default: {
       const unsupported: never = data.channel;
-      throw new Error(`Unsupported channel: ${unsupported}`);
+      throw new Error(`Unsupported channel: ${String(unsupported)}`);
     }
   }
 }

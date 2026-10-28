@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react";
+import { useState } from "react";
 import {
   InputGroup,
   InputGroupAddon,
@@ -36,10 +36,7 @@ export function UnitInput({
   const [draft, setDraft] = useState(String(value));
 
   const [isEditing, setIsEditing] = useState(false);
-
-  useEffect(() => {
-    if (!isEditing) setDraft(String(value));
-  }, [isEditing, value]);
+  const shownValue = isEditing ? draft : String(value);
 
   function parseDraft(nextDraft: string): number | null {
     const parsed = Number(nextDraft.trim() || Number.NaN);
@@ -71,12 +68,15 @@ export function UnitInput({
         min={min}
         max={max}
         step={step}
-        value={draft}
+        value={shownValue}
         disabled={disabled}
         aria-label={ariaLabel}
         aria-invalid={invalid}
         aria-describedby={ariaDescribedBy}
-        onFocus={() => setIsEditing(true)}
+        onFocus={() => {
+          setDraft(String(value));
+          setIsEditing(true);
+        }}
         onChange={(e) => updateDraft(e.target.value)}
         onBlur={() => {
           setIsEditing(false);

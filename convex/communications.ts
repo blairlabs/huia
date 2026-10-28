@@ -7,6 +7,7 @@ import type { MutationCtx, QueryCtx } from "./_generated/server";
 import { requireAdmin, requireUser } from "./lib/auth";
 import { getEventWithMembership } from "./lib/events";
 import { isPublicEventStatus } from "./lib/eventStatus";
+import { listActiveParticipantFields } from "./lib/participantFields";
 import { LIST_LIMIT, MAX_CAMPAIGN_SCHEDULE_AHEAD_MS } from "./lib/limits";
 import { availableVariables } from "./lib/templateVariables";
 import { deliveryStatus } from "./schema";
@@ -28,7 +29,7 @@ async function requireEventAdmin(ctx: MutationCtx, eventId: Id<"events">): Promi
   return event;
 }
 
-async function getCampaignForEvent(
+async function getCampaignForEventWithMembership(
   ctx: QueryCtx,
   eventId: Id<"events">,
   campaignId: Id<"emailCampaigns">,
@@ -38,15 +39,6 @@ async function getCampaignForEvent(
   const campaign = await ctx.db.get(campaignId);
   if (!campaign || campaign.eventId !== eventId) return null;
   return campaign;
-}
-
-async function activeParticipantFields(ctx: QueryCtx | MutationCtx, eventId: Id<"events">) {
-  return (
-    await ctx.db
-      .query("participantFields")
-      .withIndex("by_event", (q) => q.eq("eventId", eventId))
-      .collect()
-  ).filter((field) => field.archivedAt === undefined);
 }
 
 function validateContent(subject: string, body: string): { subject: string; body: string } {
@@ -85,7 +77,7 @@ export const listForEvent = query({
 export const getCampaignBreadcrumb = query({
   args: { eventId: v.id("events"), campaignId: v.id("emailCampaigns") },
   handler: async (ctx, { eventId, campaignId }) => {
-    const campaign = await getCampaignForEvent(ctx, eventId, campaignId);
+    const campaign = await getCampaignForEventWithMembership(ctx, eventId, campaignId);
     return campaign ? { subject: campaign.subject } : null;
   },
 });
@@ -93,7 +85,7 @@ export const getCampaignBreadcrumb = query({
 export const getCampaign = query({
   args: { eventId: v.id("events"), campaignId: v.id("emailCampaigns") },
   handler: async (ctx, { eventId, campaignId }) => {
-    const campaign = await getCampaignForEvent(ctx, eventId, campaignId);
+    const campaign = await getCampaignForEventWithMembership(ctx, eventId, campaignId);
     if (!campaign) return null;
 
     const problemCounts = await Promise.all(
@@ -127,7 +119,7 @@ export const listDeliveries = query({
     paginationOpts: paginationOptsValidator,
   },
   handler: async (ctx, { eventId, campaignId, status, paginationOpts }) => {
-    const campaign = await getCampaignForEvent(ctx, eventId, campaignId);
+    const campaign = await getCampaignForEventWithMembership(ctx, eventId, campaignId);
     if (!campaign) return { page: [], isDone: true, continueCursor: "" };
 
     // Unfiltered pages use by_campaign so rows come in creation order rather
@@ -169,7 +161,7 @@ export const composeData = query({
   handler: async (ctx, { eventId }) => {
     const event = await getEventWithMembership(ctx, eventId);
     if (!event) return null;
-    const fields = await activeParticipantFields(ctx, eventId);
+    const fields = await listActiveParticipantFields(ctx, eventId);
     return {
       variables: availableVariables(fields),
       recipientCount: event.registeredCount,
@@ -197,7 +189,7 @@ export const createAndSend = mutation({
     const user = await requireUser(ctx);
     const { subject, body } = validateContent(args.subject, args.body);
 
-    const fields = (await activeParticipantFields(ctx, args.eventId)).map((field) => ({
+    const fields = (await listActiveParticipantFields(ctx, args.eventId)).map((field) => ({
       _id: field._id,
       key: field.key,
       label: field.label,

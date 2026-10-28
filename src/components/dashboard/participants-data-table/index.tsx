@@ -1,5 +1,5 @@
 import { useMemo, useState } from "react";
-import { Link, useParams } from "@tanstack/react-router";
+import { Link } from "@tanstack/react-router";
 import { useConvex } from "convex/react";
 import {
   type ColumnDef,
@@ -47,7 +47,7 @@ import {
   participantsCsvFilename,
   type CsvRegistration,
 } from "./participant-csv";
-import type { ParticipantField, Registration } from "./types";
+import type { AnswerValue, ParticipantField, Registration } from "./types";
 
 function ActionsCell({ reg, fields }: { reg: Registration; fields: ParticipantField[] }) {
   const [editOpen, setEditOpen] = useState(false);
@@ -80,26 +80,35 @@ function ActionsCell({ reg, fields }: { reg: Registration; fields: ParticipantFi
   );
 }
 
+function isAnswerValue(value: unknown): value is AnswerValue | undefined {
+  return (
+    value === undefined || value === null || typeof value === "string" || typeof value === "boolean"
+  );
+}
+
 function buildFieldColumns(
   fields: ParticipantField[],
-): ColumnDef<DataTableFeatures, Registration, unknown>[] {
+): ColumnDef<DataTableFeatures, Registration>[] {
   return fields.map((field) => ({
     id: `field_${field._id}`,
     meta: { label: field.label },
     header: field.label,
     accessorFn: (row: Registration) => row.fieldValues[field._id]?.value ?? null,
-    cell: ({ getValue }: { getValue: () => unknown }) => <FieldValueCell value={getValue()} />,
+    cell: ({ getValue }) => {
+      const value = getValue();
+      return <FieldValueCell value={isAnswerValue(value) ? value : undefined} />;
+    },
     enableSorting: false,
   }));
 }
 
-const checkInColumn: ColumnDef<DataTableFeatures, Registration, unknown> = {
+const checkInColumn: ColumnDef<DataTableFeatures, Registration> = {
   id: "checkIn",
   meta: { label: "Check-in" },
   accessorFn: (row: Registration) => Boolean(row.ticket?.checkedInAt),
   header: ({ column }) => <SortableHeader label="Check-in" column={column} />,
   cell: ({ row }) => {
-    const checked = row.getValue("checkIn") as boolean;
+    const checked = Boolean(row.getValue("checkIn"));
     return checked ? <Badge>Checked in</Badge> : <Text variant="muted">—</Text>;
   },
   filterFn: (row, _columnId, filterValue: string) => {
@@ -111,7 +120,7 @@ const checkInColumn: ColumnDef<DataTableFeatures, Registration, unknown> = {
 
 function buildActionsColumn(
   fields: ParticipantField[],
-): ColumnDef<DataTableFeatures, Registration, unknown> {
+): ColumnDef<DataTableFeatures, Registration> {
   return {
     id: "actions",
     meta: { className: "w-12" },
@@ -129,9 +138,11 @@ const statusOptions = [
 
 type StatusFilterValue = (typeof statusOptions)[number]["value"];
 
-const statusLabels: Record<StatusFilterValue, string> = Object.fromEntries(
-  statusOptions.map((option) => [option.value, option.label]),
-) as Record<StatusFilterValue, string>;
+const statusLabels: Record<StatusFilterValue, string> = {
+  all: "All",
+  "checked-in": "Checked in",
+  "not-checked-in": "Not checked in",
+};
 
 export function ParticipantsDataTable({
   eventId,
@@ -151,7 +162,6 @@ export function ParticipantsDataTable({
   const [exportingAll, setExportingAll] = useState(false);
   const [exportedAllCount, setExportedAllCount] = useState(0);
   const [exportingSelected, setExportingSelected] = useState(false);
-  const { event } = useParams({ strict: false }) as { event: string };
 
   const columns = useMemo(
     () => [
@@ -185,7 +195,12 @@ export function ParticipantsDataTable({
 
   const { selectedIds, selectedCount, clearSelection, setSelectedIds } = useBulkSelection(table);
 
-  const activeStatus = getColumnFilterValue(columnFilters, "checkIn", "all" as StatusFilterValue);
+  const activeStatus = getColumnFilterValue(
+    columnFilters,
+    "checkIn",
+    "all",
+    statusOptions.map((option) => option.value),
+  );
   const filteredCount = table.getFilteredRowModel().rows.length;
 
   async function exportAllParticipants() {
@@ -215,7 +230,7 @@ export function ParticipantsDataTable({
       if (csvChunks.length === 0) {
         csvChunks.push(buildParticipantsCsv([], fields));
       }
-      downloadCsv(csvChunks.join("\n"), participantsCsvFilename(event));
+      downloadCsv(csvChunks.join("\n"), participantsCsvFilename(eventId));
     } catch (err) {
       toastError(err, "Could not export participants");
     } finally {
@@ -231,7 +246,7 @@ export function ParticipantsDataTable({
         eventId,
         registrationIds: selectedIds,
       });
-      downloadCsv(buildParticipantsCsv(rows, fields), participantsCsvFilename(event));
+      downloadCsv(buildParticipantsCsv(rows, fields), participantsCsvFilename(eventId));
     } catch (err) {
       toastError(err, "Could not export selected participants");
     } finally {
@@ -280,7 +295,7 @@ export function ParticipantsDataTable({
         <BulkActionsBar selectedCount={selectedCount}>
           <Link
             to="/dashboard/events/$event/printables"
-            params={{ event }}
+            params={{ event: eventId }}
             search={{ ids: selectedIds.join(",") }}
             className={cn(buttonVariants({ variant: "outline", size: "sm" }))}
           >

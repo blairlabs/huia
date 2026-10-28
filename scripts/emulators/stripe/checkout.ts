@@ -107,7 +107,10 @@ function createSession(req: EmulatorRequest): Reply {
       expires_at: expiresAt,
       livemode: false,
       metadata: Object.fromEntries(
-        Object.entries(obj(body.metadata)).map(([key, value]) => [key, String(value)]),
+        Object.entries(obj(body.metadata)).map(([key, value]) => [
+          key,
+          typeof value === "string" ? value : JSON.stringify(value),
+        ]),
       ),
       mode: "payment",
       payment_intent: null,
@@ -236,7 +239,7 @@ export const checkoutRoutes: Route[] = [
   {
     method: "GET",
     pattern: /^\/checkout\/([^/]+)$/,
-    handler: hostedAction(async (stored) => checkoutPage(stored)),
+    handler: hostedAction((stored) => Promise.resolve(checkoutPage(stored))),
   },
   {
     method: "POST",

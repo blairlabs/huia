@@ -1,5 +1,4 @@
-import { v } from "convex/values";
-import { ConvexError } from "convex/values";
+import { v, ConvexError } from "convex/values";
 import { mutation, query } from "./_generated/server";
 import type { Doc, Id } from "./_generated/dataModel";
 import type { MutationCtx, QueryCtx } from "./_generated/server";
@@ -15,13 +14,21 @@ import {
   verifyTotp,
 } from "./lib/totp";
 
+// Holding the ticket's access token is the only credential for the public ticket page.
+async function getTicketForAccessToken(ctx: QueryCtx, accessToken: string) {
+  return await ctx.db
+    .query("tickets")
+    .withIndex("by_access_token", (q) => q.eq("accessToken", accessToken))
+    .unique();
+}
+
+// Public: the unguessable access token is the ticket holder's credential, and
+// the response contains only that ticket's own event and registration.
+// eslint-disable-next-line @convex-dev/require-access-control -- Holding the ticket access token is the only credential for the public ticket page.
 export const getByAccessToken = query({
   args: { accessToken: v.string() },
   handler: async (ctx, { accessToken }) => {
-    const ticket = await ctx.db
-      .query("tickets")
-      .withIndex("by_access_token", (q) => q.eq("accessToken", accessToken))
-      .unique();
+    const ticket = await getTicketForAccessToken(ctx, accessToken);
     if (!ticket) return null;
     const registration = await ctx.db.get(ticket.registrationId);
     const event = registration ? await ctx.db.get(registration.eventId) : null;
@@ -46,13 +53,13 @@ export const getByAccessToken = query({
   },
 });
 
+// Public: the access token is the credential. The payload is only useful to
+// someone already holding the ticket, and check-in verifies it separately.
+// eslint-disable-next-line @convex-dev/require-access-control -- Holding the ticket access token is the only credential for the public ticket page.
 export const issueRollingQrPayload = query({
   args: { accessToken: v.string() },
   handler: async (ctx, { accessToken }) => {
-    const ticket = await ctx.db
-      .query("tickets")
-      .withIndex("by_access_token", (q) => q.eq("accessToken", accessToken))
-      .unique();
+    const ticket = await getTicketForAccessToken(ctx, accessToken);
     if (!ticket) throw new ConvexError("Ticket not found");
     if (ticket.checkedInAt !== undefined) {
       return {
@@ -79,7 +86,11 @@ async function requireOrganiserForTicket(ctx: QueryCtx | MutationCtx, ticket: Do
   return { event, membership };
 }
 
-async function ticketByRollingPayload(ctx: MutationCtx, eventId: Id<"events">, payload: string) {
+async function requireOrganiserForRollingPayload(
+  ctx: MutationCtx,
+  eventId: Id<"events">,
+  payload: string,
+) {
   const parsed = parseRollingTicketPayload(payload);
   const ticketId = ctx.db.normalizeId("tickets", parsed.ticketId);
   if (!ticketId) throw new ConvexError("Invalid ticket QR code");
@@ -98,10 +109,15 @@ async function ticketByRollingPayload(ctx: MutationCtx, eventId: Id<"events">, p
 export const checkInWithRollingQr = mutation({
   args: { eventId: v.id("events"), payload: v.string() },
   handler: async (ctx, { eventId, payload }) => {
-    const { ticket, event, membership } = await ticketByRollingPayload(ctx, eventId, payload);
+    const { ticket, event, membership } = await requireOrganiserForRollingPayload(
+      ctx,
+      eventId,
+      payload,
+    );
     if (ticket.checkedInAt) return { alreadyCheckedIn: true, checkedInAt: ticket.checkedInAt };
     const checkedInAt = await setTicketCheckedIn(ctx, ticket, event, true, membership._id);
-    return { alreadyCheckedIn: false, checkedInAt: checkedInAt! };
+    if (checkedInAt === undefined) throw new ConvexError("Check-in did not record a time");
+    return { alreadyCheckedIn: false, checkedInAt };
   },
 });
 
@@ -115,7 +131,8 @@ export const checkInByTicketId = mutation({
     const { event, membership } = await requireOrganiserForTicket(ctx, ticket);
     if (ticket.checkedInAt) return { alreadyCheckedIn: true, checkedInAt: ticket.checkedInAt };
     const checkedInAt = await setTicketCheckedIn(ctx, ticket, event, true, membership._id);
-    return { alreadyCheckedIn: false, checkedInAt: checkedInAt! };
+    if (checkedInAt === undefined) throw new ConvexError("Check-in did not record a time");
+    return { alreadyCheckedIn: false, checkedInAt };
   },
 });
 

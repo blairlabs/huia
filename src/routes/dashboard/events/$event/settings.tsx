@@ -44,7 +44,7 @@ function EventSettings() {
   const selectedTab = tab ?? "general";
 
   function selectTab(nextTab: SettingsTab) {
-    navigate({
+    void navigate({
       search: (current) => ({ ...current, tab: nextTab === "general" ? undefined : nextTab }),
       replace: true,
     });

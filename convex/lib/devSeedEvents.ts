@@ -106,36 +106,41 @@ const TOPICS = [
 ];
 
 function meetupRegistrations(): SeedRegistration[] {
-  return seedPeopleSlice(0, 16).map((person, i) => ({
-    ...person,
-    answers: {
-      company: i % 5 === 4 ? "" : COMPANIES[i % COMPANIES.length],
-      "dietary-requirements": DIETARY[i % 7 < 4 ? i % 7 : 0],
-      "talk-topics": TOPICS[i % TOPICS.length],
-      "happy-to-be-photographed": i % 3 !== 1,
-    },
-  }));
+  return seedPeopleSlice(0, 16).map((person, i) =>
+    Object.assign({}, person, {
+      answers: {
+        company: i % 5 === 4 ? "" : COMPANIES[i % COMPANIES.length],
+        "dietary-requirements": DIETARY[i % 7 < 4 ? i % 7 : 0],
+        "talk-topics": TOPICS[i % TOPICS.length],
+        "happy-to-be-photographed": i % 3 !== 1,
+      },
+    }),
+  );
 }
 
 function nightMarketRegistrations(): SeedRegistration[] {
   const notCheckedIn = new Set([4, 9, 13]);
-  return seedPeopleSlice(10, 16).map((person, i) => ({
-    ...person,
-    checkedInAtMinute: notCheckedIn.has(i) ? undefined : 17 * 60 + 30 + i * 4,
-  }));
+  return seedPeopleSlice(10, 16).map((person, i) =>
+    Object.assign({}, person, {
+      checkedInAtMinute: notCheckedIn.has(i) ? undefined : 17 * 60 + 30 + i * 4,
+    }),
+  );
+}
+
+// Parents from the people list: Aroha Ngata, James Wilson, Grace Chen, Ana Faleolo.
+function seedPersonEmail(index: number): string {
+  return seedPeople[index].email;
 }
 
 // A parent registering two children shares one email across Registrations.
 function kidsCodingRegistrations(): SeedRegistration[] {
-  // Parents from the people list: Aroha Ngata, James Wilson, Grace Chen, Ana Faleolo.
-  const parent = (index: number) => seedPeople[index].email;
   return [
-    { name: "Kauri Ngata", email: parent(0), answers: { age: "8–9" } },
-    { name: "Moana Ngata", email: parent(0), answers: { age: "12–13" } },
-    { name: "Leo Wilson", email: parent(3), answers: { age: "10–11" } },
-    { name: "Ivy Chen", email: parent(9), answers: { age: "10–11" } },
-    { name: "Finn Chen", email: parent(9), answers: { age: "8–9" } },
-    { name: "Tui Faleolo", email: parent(14), answers: { age: "12–13" } },
+    { name: "Kauri Ngata", email: seedPersonEmail(0), answers: { age: "8–9" } },
+    { name: "Moana Ngata", email: seedPersonEmail(0), answers: { age: "12–13" } },
+    { name: "Leo Wilson", email: seedPersonEmail(3), answers: { age: "10–11" } },
+    { name: "Ivy Chen", email: seedPersonEmail(9), answers: { age: "10–11" } },
+    { name: "Finn Chen", email: seedPersonEmail(9), answers: { age: "8–9" } },
+    { name: "Tui Faleolo", email: seedPersonEmail(14), answers: { age: "12–13" } },
   ];
 }
 

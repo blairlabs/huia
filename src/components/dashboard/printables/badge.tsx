@@ -50,6 +50,7 @@ export function Badge({
     topPlacement,
     bottomPlacement,
   } = computeBadgeLayout({ config, branding, widthPt, heightPt, participant });
+  const logoUrl = branding.logoUrl;
 
   return (
     <View
@@ -94,9 +95,9 @@ export function Badge({
             />
           ) : null}
 
-          {hasPrimaryLogo ? (
+          {hasPrimaryLogo && logoUrl ? (
             <Image
-              src={branding.logoUrl!}
+              src={logoUrl}
               style={{
                 position: "absolute",
                 left: logoObstacle?.x ?? padding,

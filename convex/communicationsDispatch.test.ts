@@ -1,6 +1,6 @@
 /// <reference types="vite/client" />
 import type { EmailEvent, EmailId } from "@convex-dev/resend";
-import { convexTest } from "convex-test";
+import { convexTest, type TestConvex } from "convex-test";
 import { afterEach, beforeEach, expect, test, vi } from "vitest";
 import { internal } from "./_generated/api";
 import type { Doc } from "./_generated/dataModel";
@@ -15,6 +15,11 @@ import {
 const modules = import.meta.glob(["./**/*.ts", "!./**/*.test.ts"]);
 
 const STALLED_BATCH_MS = 30 * 60 * 1000;
+
+function emailId(value: string): EmailId {
+  // eslint-disable-next-line typescript/no-unsafe-type-assertion -- Resend's EmailId is a branded string; the test only needs the component's wire shape.
+  return value as EmailId;
+}
 
 beforeEach(() => {
   vi.useFakeTimers();
@@ -56,7 +61,7 @@ async function setUpCampaign(recipientCount: number) {
   return { t, event, campaignId };
 }
 
-function deliveriesFor(t: ReturnType<typeof convexTest>, campaignId: Doc<"emailCampaigns">["_id"]) {
+function deliveriesFor(t: TestConvex<typeof schema>, campaignId: Doc<"emailCampaigns">["_id"]) {
   return t.run(
     async (ctx) =>
       await ctx.db
@@ -91,11 +96,9 @@ test("each registration gets its own pending delivery", async () => {
 
   const deliveries = await deliveriesFor(t, campaignId);
   expect(deliveries).toHaveLength(3);
-  expect(deliveries.map((delivery) => delivery.toAddress).sort()).toEqual([
-    "participant0@example.com",
-    "participant1@example.com",
-    "participant2@example.com",
-  ]);
+  expect(
+    deliveries.map((delivery) => delivery.toAddress).toSorted((a, b) => a.localeCompare(b)),
+  ).toEqual(["participant0@example.com", "participant1@example.com", "participant2@example.com"]);
   expect(deliveries.every((delivery) => delivery.status === "pending")).toBe(true);
 
   const state = await t.run(async (ctx) => ({
@@ -121,20 +124,20 @@ test("delivery statuses only move forward", async () => {
     async (ctx) =>
       await ctx.db.patch(delivery._id, {
         status: "queued",
-        resendEmailId: "email_1" as EmailId,
+        resendEmailId: emailId("email_1"),
         updatedAt: Date.now(),
       }),
   );
 
   await t.mutation(internal.communicationsDispatch.handleEmailEvent, {
-    id: "email_1" as EmailId,
+    id: emailId("email_1"),
     event: resendEvent("email.delivered"),
   });
   const delivered = await t.run(async (ctx) => await ctx.db.get(delivery._id));
   expect(delivered?.status).toBe("delivered");
 
   await t.mutation(internal.communicationsDispatch.handleEmailEvent, {
-    id: "email_1" as EmailId,
+    id: emailId("email_1"),
     event: resendEvent("email.sent"),
   });
   const afterLateSent = await t.run(async (ctx) => await ctx.db.get(delivery._id));

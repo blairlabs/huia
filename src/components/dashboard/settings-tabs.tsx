@@ -5,6 +5,10 @@ import { Text } from "@/components/text";
 
 type TabDef<TTab extends string> = { value: TTab; label: string; content: ReactNode };
 
+function isTabValue<TTab extends string>(value: string, tabs: TabDef<TTab>[]): value is TTab {
+  return tabs.some((tab) => tab.value === value);
+}
+
 /**
  * Shared "Settings" page shell with tabbed navigation. The `general` tab is the
  * default and is represented as `undefined` in the URL search params; callers
@@ -25,7 +29,9 @@ export function SettingsTabs<TTab extends string>({
 
       <Tabs
         value={selectedTab}
-        onValueChange={(value) => onTabChange(value as TTab)}
+        onValueChange={(value) => {
+          if (isTabValue(value, tabs)) onTabChange(value);
+        }}
         className="gap-6"
       >
         <TabsList className="w-full justify-start overflow-x-auto">

@@ -2,6 +2,7 @@
 import { existsSync, readFileSync, writeFileSync } from "node:fs";
 import path from "node:path";
 import { parseEnv } from "node:util";
+import { isRecord, parseJson } from "./json.ts";
 import { isPortFree } from "./ports.ts";
 import { runCommand } from "./runCommand.ts";
 import { loopbackUrl } from "./urls.ts";
@@ -28,7 +29,7 @@ function configuredDeployment(): string | undefined {
 
 /** The target a CONVEX_DEPLOYMENT value selects. */
 export function convexTargetFor(deployment: string | undefined): ConvexTarget {
-  if (!deployment || /^(anonymous|local):/.test(deployment)) return { kind: "local" };
+  if (!deployment || /^(?:anonymous|local):/.test(deployment)) return { kind: "local" };
   return { kind: "cloud", deployment };
 }
 
@@ -75,7 +76,12 @@ type LocalBackendConfig = { ports: { cloud: number; site: number }; adminKey: st
 
 function readLocalBackendConfig(): LocalBackendConfig | undefined {
   if (!existsSync(LOCAL_BACKEND_CONFIG)) return undefined;
-  return JSON.parse(readFileSync(LOCAL_BACKEND_CONFIG, "utf8")) as LocalBackendConfig;
+  const parsed = parseJson(readFileSync(LOCAL_BACKEND_CONFIG, "utf8"));
+  if (!isRecord(parsed) || !isRecord(parsed.ports)) return undefined;
+  const { cloud, site } = parsed.ports;
+  if (typeof cloud !== "number" || typeof site !== "number") return undefined;
+  if (typeof parsed.adminKey !== "string") return undefined;
+  return { ports: { cloud, site }, adminKey: parsed.adminKey };
 }
 
 /**

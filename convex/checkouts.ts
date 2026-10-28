@@ -1,5 +1,4 @@
-import { v } from "convex/values";
-import { ConvexError } from "convex/values";
+import { v, ConvexError } from "convex/values";
 import { internal } from "./_generated/api";
 import type { Doc, Id } from "./_generated/dataModel";
 import { internalMutation, query } from "./_generated/server";
@@ -11,7 +10,7 @@ import {
   reserveDiscountUse,
   resolveDiscount,
 } from "./discountCodes";
-import { MIN_CHARGE_CENTS } from "./lib/limits";
+import { CHECKOUT_ATTEMPTS_READ_LIMIT, MIN_CHARGE_CENTS } from "./lib/limits";
 import { requirePublicEventBySlug } from "./lib/events";
 import { isAcceptingRegistrations } from "./lib/eventStatus";
 import { isCheckoutAttemptKey } from "./lib/checkoutAttempt";
@@ -169,7 +168,8 @@ export const prepare = internalMutation({
       await ctx.db
         .query("checkoutSessions")
         .withIndex("by_submission_key", (q) => q.eq("submissionKey", submissionKey))
-        .collect()
+        .order("desc")
+        .take(CHECKOUT_ATTEMPTS_READ_LIMIT)
     ).filter((c) => c.eventId === event._id);
 
     const completedAccessToken = await completedAttemptAccessToken(ctx, forSubmission, event._id, {
@@ -208,7 +208,8 @@ export const prepare = internalMutation({
             .withIndex("by_event_and_email", (q) =>
               q.eq("eventId", event._id).eq("attendeeEmail", email),
             )
-            .collect()
+            .order("desc")
+            .take(CHECKOUT_ATTEMPTS_READ_LIMIT)
         ).filter(
           (c) => c.status === "pending" && c.submissionKey !== submissionKey && c.expiresAt > now,
         );
@@ -374,10 +375,11 @@ export const complete = internalMutation({
       .unique();
     if (!checkout) return null;
     if (checkout.status === "completed") {
-      if (!checkout.registrationId) return null;
+      const registrationId = checkout.registrationId;
+      if (!registrationId) return null;
       const ticket = await ctx.db
         .query("tickets")
-        .withIndex("by_registration", (q) => q.eq("registrationId", checkout.registrationId!))
+        .withIndex("by_registration", (q) => q.eq("registrationId", registrationId))
         .unique();
       return ticket ? { accessToken: ticket.accessToken } : null;
     }
@@ -459,6 +461,8 @@ export const sweepExpired = internalMutation({
   },
 });
 
+// Public: the capability is the unguessable Stripe checkout session id.
+// eslint-disable-next-line @convex-dev/require-access-control
 export const statusBySession = query({
   args: { stripeSessionId: v.string() },
   handler: async (ctx, { stripeSessionId }) => {
@@ -469,9 +473,10 @@ export const statusBySession = query({
     if (!checkout) return { status: "not_found" as const };
 
     if (checkout.status === "completed" && checkout.registrationId) {
+      const registrationId = checkout.registrationId;
       const ticket = await ctx.db
         .query("tickets")
-        .withIndex("by_registration", (q) => q.eq("registrationId", checkout.registrationId!))
+        .withIndex("by_registration", (q) => q.eq("registrationId", registrationId))
         .unique();
       return {
         status: "completed" as const,

@@ -1,6 +1,6 @@
 {
   "$schema": "https://raw.githubusercontent.com/oxc-project/oxc/main/npm/oxlint/configuration_schema.json",
-  "plugins": ["react", "typescript", "import"],
+  "plugins": ["react", "typescript", "import", "jsx-a11y", "promise", "vitest", "unicorn", "oxc"],
   "categories": {
     "correctness": "error",
     "suspicious": "warn",
@@ -27,6 +27,321 @@
     "react/no-unknown-property": "off",
     "react/refs": "warn",
     "react/set-state-in-effect": "warn",
-    "import/no-unassigned-import": ["warn", { "allow": ["**/*.css"] }]
-  }
+    "import/no-unassigned-import": [
+      "warn",
+      {
+        "allow": ["**/*.css"]
+      }
+    ],
+    "react/purity": "warn",
+    "react/immutability": "warn",
+    "react/no-unstable-nested-components": "warn",
+    "regexp/no-super-linear-backtracking": "error",
+    "regexp/no-dupe-disjunctions": "error",
+    "regexp/no-unused-capturing-group": "error",
+    "typescript/no-floating-promises": "error",
+    "typescript/no-misused-promises": [
+      "error",
+      {
+        "checksVoidReturn": {
+          "attributes": false
+        }
+      }
+    ],
+    "typescript/await-thenable": "error",
+    "typescript/switch-exhaustiveness-check": [
+      "error",
+      {
+        "considerDefaultExhaustiveForUnions": true
+      }
+    ],
+    "typescript/no-unsafe-type-assertion": "warn",
+    "regexp/confusing-quantifier": "warn",
+    "regexp/control-character-escape": "error",
+    "regexp/match-any": "error",
+    "regexp/negation": "error",
+    "regexp/no-contradiction-with-assertion": "error",
+    "regexp/no-dupe-characters-character-class": "error",
+    "regexp/no-empty-alternative": "warn",
+    "regexp/no-empty-capturing-group": "error",
+    "regexp/no-empty-character-class": "error",
+    "regexp/no-empty-group": "error",
+    "regexp/no-empty-lookarounds-assertion": "error",
+    "regexp/no-empty-string-literal": "error",
+    "regexp/no-escape-backspace": "error",
+    "regexp/no-extra-lookaround-assertions": "error",
+    "regexp/no-invalid-regexp": "error",
+    "regexp/no-invisible-character": "error",
+    "regexp/no-lazy-ends": "warn",
+    "regexp/no-legacy-features": "error",
+    "regexp/no-misleading-capturing-group": "error",
+    "regexp/no-misleading-unicode-character": "error",
+    "regexp/no-missing-g-flag": "error",
+    "regexp/no-non-standard-flag": "error",
+    "regexp/no-obscure-range": "error",
+    "regexp/no-optional-assertion": "error",
+    "regexp/no-potentially-useless-backreference": "warn",
+    "regexp/no-trivially-nested-assertion": "error",
+    "regexp/no-trivially-nested-quantifier": "error",
+    "regexp/no-useless-assertions": "error",
+    "regexp/no-useless-backreference": "error",
+    "regexp/no-useless-character-class": "error",
+    "regexp/no-useless-dollar-replacements": "error",
+    "regexp/no-useless-escape": "error",
+    "regexp/no-useless-flag": "warn",
+    "regexp/no-useless-lazy": "error",
+    "regexp/no-useless-non-capturing-group": "error",
+    "regexp/no-useless-quantifier": "error",
+    "regexp/no-useless-range": "error",
+    "regexp/no-useless-set-operand": "error",
+    "regexp/no-useless-string-literal": "error",
+    "regexp/no-useless-two-nums-quantifier": "error",
+    "regexp/no-zero-quantifier": "error",
+    "regexp/optimal-lookaround-quantifier": "warn",
+    "regexp/optimal-quantifier-concatenation": "error",
+    "regexp/prefer-character-class": "error",
+    "regexp/prefer-d": "error",
+    "regexp/prefer-plus-quantifier": "error",
+    "regexp/prefer-predefined-assertion": "error",
+    "regexp/prefer-question-quantifier": "error",
+    "regexp/prefer-range": "error",
+    "regexp/prefer-set-operation": "error",
+    "regexp/prefer-star-quantifier": "error",
+    "regexp/prefer-unicode-codepoint-escapes": "error",
+    "regexp/prefer-w": "error",
+    "regexp/simplify-set-operations": "error",
+    "regexp/sort-flags": "error",
+    "regexp/strict": "error",
+    "regexp/use-ignore-case": "error",
+    "react/rules-of-hooks": "error",
+    "typescript/no-explicit-any": "error",
+    "typescript/ban-ts-comment": "error",
+    "import/no-cycle": "error",
+    "typescript/only-throw-error": [
+      "error",
+      {
+        "allow": [
+          {
+            "from": "package",
+            "package": "@tanstack/router-core",
+            "name": "NotFoundError"
+          }
+        ]
+      }
+    ],
+    "typescript/no-deprecated": "error",
+    "import/no-duplicates": "error",
+    "eqeqeq": [
+      "error",
+      "always",
+      {
+        "null": "ignore"
+      }
+    ],
+    "typescript/consistent-type-imports": "error",
+    "typescript/prefer-nullish-coalescing": [
+      "error",
+      {
+        "ignorePrimitives": {
+          "string": true,
+          "boolean": true,
+          "number": true
+        }
+      }
+    ],
+    "unicorn/prefer-string-replace-all": "error",
+    "typescript/require-await": "error",
+    "typescript/use-unknown-in-catch-callback-variable": "error",
+    "typescript/no-unnecessary-type-assertion": "error",
+    "jsx-a11y/no-autofocus": [
+      "error",
+      {
+        "ignoreNonDOM": true
+      }
+    ],
+    "unicorn/no-array-sort": "error",
+    "typescript/no-non-null-assertion": "error",
+    "typescript/consistent-return": "off"
+  },
+  "options": {
+    "typeAware": true
+  },
+  "jsPlugins": [
+    "@convex-dev/eslint-plugin",
+    "@tanstack/eslint-plugin-router",
+    "eslint-plugin-react-you-might-not-need-an-effect",
+    "eslint-plugin-regexp",
+    "./tools/oxlint/lectern.mjs"
+  ],
+  "overrides": [
+    {
+      "files": ["convex/**/*.ts"],
+      "rules": {
+        "@convex-dev/no-old-registered-function-syntax": "error",
+        "@convex-dev/require-args-validator": "error",
+        "@convex-dev/no-filter-in-query": "warn",
+        "@convex-dev/no-top-of-hour-crons": "warn",
+        "@convex-dev/no-schema-import-cycle": "error",
+        "@convex-dev/no-duplicate-indexes": "warn",
+        "@convex-dev/no-collect-in-query": "warn",
+        "@convex-dev/import-wrong-runtime": "warn",
+        "@convex-dev/require-access-control": [
+          "error",
+          {
+            "pattern": "^(require|assertLocalDeployment|isLocalDeployment|getMembership|getCurrent(User|Membership)|get\\w*WithMembership)"
+          }
+        ],
+        "lectern/single-email-path": "error",
+        "typescript/no-restricted-types": [
+          "error",
+          {
+            "types": {
+              "Record<string, unknown>": {
+                "message": "Type a ctx.db.patch object as Partial<Doc<\"table\">>; Record<string, unknown> accepts typos and wrong value types."
+              }
+            }
+          }
+        ]
+      }
+    },
+    {
+      "files": ["convex/**/*.test.ts"],
+      "rules": {
+        "@convex-dev/no-collect-in-query": "off",
+        "@convex-dev/require-access-control": "off"
+      }
+    },
+    {
+      "files": ["src/routes/**/*.ts", "src/routes/**/*.tsx"],
+      "rules": {
+        "@tanstack/router/route-param-names": "error",
+        "@tanstack/router/create-route-property-order": "warn"
+      }
+    },
+    {
+      "files": ["src/**/*.ts", "src/**/*.tsx"],
+      "rules": {
+        "lectern/link-not-button": "error",
+        "lectern/render-pure": "error",
+        "react-you-might-not-need-an-effect/no-derived-state": "warn",
+        "react-you-might-not-need-an-effect/no-chain-state-updates": "warn",
+        "react-you-might-not-need-an-effect/no-event-handler": "warn",
+        "react-you-might-not-need-an-effect/no-adjust-state-on-prop-change": "warn",
+        "react-you-might-not-need-an-effect/no-reset-all-state-on-prop-change": "warn",
+        "react-you-might-not-need-an-effect/no-pass-data-to-parent": "warn",
+        "react-you-might-not-need-an-effect/no-pass-live-state-to-parent": "warn",
+        "react-you-might-not-need-an-effect/no-external-store-subscription": "warn",
+        "react-you-might-not-need-an-effect/no-initialize-state": "warn",
+        "no-restricted-globals": [
+          "error",
+          {
+            "name": "Intl",
+            "message": "Format through src/lib/format.ts (APP_LOCALE, shared Intl formatters)."
+          }
+        ],
+        "no-restricted-properties": [
+          "error",
+          {
+            "property": "toLocaleString",
+            "message": "Format through src/lib/format.ts (APP_LOCALE, shared Intl formatters)."
+          },
+          {
+            "property": "toLocaleDateString",
+            "message": "Format through src/lib/format.ts (APP_LOCALE, shared Intl formatters)."
+          },
+          {
+            "property": "toLocaleTimeString",
+            "message": "Format through src/lib/format.ts (APP_LOCALE, shared Intl formatters)."
+          }
+        ],
+        "react/forbid-component-props": [
+          "error",
+          {
+            "forbid": [
+              {
+                "propName": "asChild",
+                "message": "Base UI uses render props, not asChild."
+              },
+              {
+                "propName": "href",
+                "disallowedFor": ["Button"],
+                "message": "A link styled as a button is <Link className={cn(buttonVariants({}))}>, not <Button>."
+              },
+              {
+                "propName": "to",
+                "disallowedFor": ["Button"],
+                "message": "A link styled as a button is <Link className={cn(buttonVariants({}))}>, not <Button>."
+              }
+            ]
+          }
+        ],
+        "react/forbid-dom-props": [
+          "error",
+          {
+            "forbid": [
+              {
+                "propName": "asChild",
+                "message": "Base UI uses render props, not asChild."
+              }
+            ]
+          }
+        ],
+        "no-restricted-imports": [
+          "error",
+          {
+            "patterns": [
+              {
+                "group": ["@/convex/**", "./**/convex/**", "../**/convex/**"],
+                "allowTypeImports": true,
+                "message": "src/ imports values only from convex/_generated and the shared convex/lib modules. Use \"import type\", or add a server-free module to both allowlists in .oxlintrc.json."
+              },
+              {
+                "group": [
+                  "!@/convex/_generated/**",
+                  "!**/convex/_generated/**",
+                  "!@/convex/lib/badge_config",
+                  "!@/convex/lib/badge_geometry",
+                  "!@/convex/lib/badge_template_fields",
+                  "!@/convex/lib/cappedList",
+                  "!@/convex/lib/checkoutAttempt",
+                  "!@/convex/lib/color",
+                  "!@/convex/lib/emulatorUrl",
+                  "!@/convex/lib/eventStatus",
+                  "!@/convex/lib/limits",
+                  "!@/convex/lib/localAuth",
+                  "!@/convex/lib/participantAnswers",
+                  "!@/convex/lib/richTextPlainText",
+                  "!@/convex/lib/templateVariables",
+                  "!@/convex/lib/totpConstants"
+                ]
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "files": ["src/lib/format.ts"],
+      "rules": {
+        "no-restricted-globals": "off"
+      }
+    },
+    {
+      "files": ["src/components/ui/**/*.tsx"],
+      "rules": {
+        "jsx-a11y/prefer-tag-over-role": "off",
+        "jsx-a11y/click-events-have-key-events": "off",
+        "jsx-a11y/no-noninteractive-element-interactions": "off",
+        "jsx-a11y/label-has-associated-control": "off"
+      }
+    },
+    {
+      "files": [
+        "convex/lib/{badge_config,badge_geometry,badge_template_fields,cappedList,checkoutAttempt,color,emulatorUrl,eventStatus,limits,localAuth,participantAnswers,richTextPlainText,templateVariables,totpConstants}.ts"
+      ],
+      "rules": {
+        "lectern/shared-module-purity": "error"
+      }
+    }
+  ]
 }

@@ -8,6 +8,7 @@
 import { existsSync } from "node:fs";
 import path from "node:path";
 import { ROOT } from "./convex.ts";
+import { isRecord, parseJson } from "./json.ts";
 import { runCommand, type CommandResult } from "./runCommand.ts";
 
 const INFISICAL_ENV = "dev";
@@ -63,7 +64,12 @@ function infisicalExportArgs(folder: string): string[] {
 
 /** `infisical export --format=json` prints `[{ "key": …, "value": … }, …]`. */
 function parseInfisicalExport(stdout: string): Record<string, string> {
-  const rows = JSON.parse(stdout) as { key: string; value: string }[];
+  const parsed = parseJson(stdout);
+  if (!Array.isArray(parsed)) return {};
+  const rows = parsed.filter(
+    (row): row is { key: string; value: string } =>
+      isRecord(row) && typeof row.key === "string" && typeof row.value === "string",
+  );
   return Object.fromEntries(rows.map(({ key, value }) => [key, value]));
 }
 

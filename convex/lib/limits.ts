@@ -26,3 +26,8 @@ export const WAITLIST_CONFIRMATION_TEXT_MAX_CHARS = 500;
 
 // How far ahead an organiser may schedule a campaign email.
 export const MAX_CAMPAIGN_SCHEDULE_AHEAD_MS = 365 * 24 * 60 * 60 * 1000;
+
+// Newest checkout attempts read when looking for a submission's or an email's
+// earlier attempts. Real use is a handful; the cap bounds a flood of attempts.
+// Any older pending attempt is expired by the sweep instead.
+export const CHECKOUT_ATTEMPTS_READ_LIMIT = 100;

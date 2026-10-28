@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react";
+import { useState } from "react";
 import { useNavigate } from "@tanstack/react-router";
 import { useMutation } from "convex/react";
 import { z } from "zod";
@@ -17,8 +17,11 @@ import { toast } from "sonner";
 type Variable = { key: string; label: string };
 type ComposeField = "subject" | "body";
 
+function pad(value: number): string {
+  return String(value).padStart(2, "0");
+}
+
 function formatLocalDateTimeInputValue(date: Date): string {
-  const pad = (value: number) => String(value).padStart(2, "0");
   return `${date.getFullYear()}-${pad(date.getMonth() + 1)}-${pad(date.getDate())}T${pad(
     date.getHours(),
   )}:${pad(date.getMinutes())}`;
@@ -59,11 +62,9 @@ export function ComposeForm({
   const createAndSend = useMutation(api.communications.createAndSend);
   const navigate = useNavigate();
   const [activeField, setActiveField] = useState<ComposeField>("body");
-  const [earliestScheduleAt, setEarliestScheduleAt] = useState<string | undefined>(undefined);
-
-  useEffect(() => {
-    setEarliestScheduleAt(formatLocalDateTimeInputValue(new Date(Date.now() + 60_000)));
-  }, []);
+  const [earliestScheduleAt] = useState(() =>
+    formatLocalDateTimeInputValue(new Date(Date.now() + 60_000)),
+  );
 
   const form = useAppForm({
     defaultValues: { subject: "", body: "", schedule: false, scheduledAt: "" },
@@ -92,10 +93,11 @@ export function ComposeForm({
   function insertVariable(key: string) {
     const token = `{{ ${key} }}`;
     const current = form.state.values[activeField] ?? "";
-    const control = document.getElementById(activeField) as
-      | HTMLInputElement
-      | HTMLTextAreaElement
-      | null;
+    const element = document.getElementById(activeField);
+    const control =
+      element instanceof HTMLInputElement || element instanceof HTMLTextAreaElement
+        ? element
+        : null;
     const start = control?.selectionStart ?? current.length;
     const end = control?.selectionEnd ?? start;
     const before = current.slice(0, start);

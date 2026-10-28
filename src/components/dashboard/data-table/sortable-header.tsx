@@ -8,7 +8,7 @@ export function SortableHeader<TData extends RowData>({
   column,
 }: {
   label: string;
-  column: Column<DataTableFeatures, TData, unknown>;
+  column: Column<DataTableFeatures, TData>;
 }) {
   const sorted = column.getIsSorted();
   const icon =

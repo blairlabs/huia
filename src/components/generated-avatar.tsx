@@ -19,7 +19,7 @@ export function GeneratedAvatar({
     const letters = parts.length
       ? parts
           .slice(0, 2)
-          .map((p) => p[0]!.toUpperCase())
+          .map((p) => p[0].toUpperCase())
           .join("")
       : trimmed.slice(0, 2).toUpperCase();
     return {

@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react";
+import { useSyncExternalStore } from "react";
 
 import { WarningBanner } from "@/components/ui/warning-banner";
 
@@ -8,12 +8,14 @@ function isUnsupportedBrowser() {
   return !/Chrome|Chromium|CriOS|Edg|OPR/.test(ua);
 }
 
-export function BrowserWarningBanner() {
-  const [unsupported, setUnsupported] = useState(false);
+function subscribeToNothing(): () => void {
+  return () => {};
+}
 
-  useEffect(() => {
-    setUnsupported(isUnsupportedBrowser());
-  }, []);
+export function BrowserWarningBanner() {
+  // The user agent is a client-only external value: the server snapshot is
+  // "supported", and React re-reads it after hydration without an effect.
+  const unsupported = useSyncExternalStore(subscribeToNothing, isUnsupportedBrowser, () => false);
 
   if (!unsupported) return null;
 

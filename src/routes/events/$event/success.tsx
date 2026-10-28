@@ -39,12 +39,13 @@ const pendingStateByTimeout = {
 
 const paymentStateByStatus = {
   completed: (status) =>
-    completedStateByAccessToken[
-      String("accessToken" in status && status.accessToken !== undefined) as BooleanKey
-    ],
+    "accessToken" in status && status.accessToken !== undefined
+      ? completedStateByAccessToken.true
+      : completedStateByAccessToken.false,
   expired: () => "failed",
   not_found: () => "failed",
-  pending: (_status, timedOut) => pendingStateByTimeout[String(timedOut) as BooleanKey],
+  pending: (_status, timedOut) =>
+    timedOut ? pendingStateByTimeout.true : pendingStateByTimeout.false,
 } satisfies Record<
   CheckoutStatus["status"],
   (status: CheckoutStatus, timedOut: boolean) => PaymentState
@@ -117,7 +118,10 @@ function Success() {
     api.checkouts.statusBySession,
     stripeSessionId ? { stripeSessionId } : "skip",
   );
-  const [timedOut, setTimedOut] = useState(false);
+  const [timedOutSession, setTimedOutSession] = useState<string | null>(null);
+  // Each session starts fresh, so a timeout only applies to the session that
+  // scheduled it. Switching the `cs` param clears it without an effect.
+  const timedOut = timedOutSession === stripeSessionId;
   const registered = status?.status === "completed";
 
   // The attempt produced a registration: the next one in this tab is new.
@@ -127,10 +131,7 @@ function Success() {
 
   useEffect(() => {
     if (!stripeSessionId) return;
-    // Each session starts fresh: reset any prior timeout so switching the `cs`
-    // param doesn't immediately render the new session as timed out.
-    setTimedOut(false);
-    const timer = window.setTimeout(() => setTimedOut(true), 60_000);
+    const timer = window.setTimeout(() => setTimedOutSession(stripeSessionId), 60_000);
     return () => window.clearTimeout(timer);
   }, [stripeSessionId]);
 

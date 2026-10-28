@@ -13,7 +13,13 @@ import {
 import { PUBLIC_EVENT_STATUSES, isPublicEventStatus } from "@/convex/lib/eventStatus";
 import { CAPPED_LIST_READ_LIMIT, toCappedList } from "./lib/cappedList";
 import { imageStoragePreview, validateImageStorage } from "@/convex/lib/images";
-import { LIST_LIMIT, MIN_CHARGE_CENTS, WAITLIST_CONFIRMATION_TEXT_MAX_CHARS } from "./lib/limits";
+import {
+  LIST_LIMIT,
+  MIN_CHARGE_CENTS,
+  EVENT_LOCATION_MAX_CHARS,
+  WAITLIST_CONFIRMATION_TEXT_MAX_CHARS,
+} from "./lib/limits";
+import { assertCoordinates } from "./lib/geo";
 import { spotsRemaining, validateCapacity } from "./lib/capacity";
 import { listActiveParticipantFields } from "./lib/participantFields";
 import { cancelEmail } from "./lib/resend";
@@ -211,7 +217,11 @@ export const update = mutation({
     name: v.optional(v.string()),
     slug: v.optional(v.string()),
     description: v.optional(richTextContent),
-    location: v.optional(v.string()),
+    // null clears the label and its coordinates; undefined leaves both unchanged.
+    location: v.optional(v.union(v.string(), v.null())),
+    // Coordinates are set and cleared together with the label.
+    latitude: v.optional(v.union(v.number(), v.null())),
+    longitude: v.optional(v.union(v.number(), v.null())),
     startDate: v.optional(v.number()),
     endDate: v.optional(v.number()),
     contactEmail: v.optional(v.string()),
@@ -224,11 +234,88 @@ export const update = mutation({
   },
   handler: async (
     ctx,
-    { eventId, slug, ticketPriceCents, capacity, waitlistConfirmationText, ...rest },
+    {
+      eventId,
+      slug,
+      location,
+      latitude,
+      longitude,
+      ticketPriceCents,
+      capacity,
+      waitlistConfirmationText,
+      ...rest
+    },
   ) => {
     const event = await requireEventEditable(ctx, eventId);
 
     const patch: Partial<Doc<"events">> = { updatedAt: Date.now(), ...rest };
+
+    const clearsLocation = location === null || (location !== undefined && location.trim() === "");
+
+    if (clearsLocation) {
+      // Coordinates supplied beside a blank label would be invisible, so reject
+      // them instead of dropping the pin after reporting success.
+      if (
+        (latitude !== undefined && latitude !== null) ||
+        (longitude !== undefined && longitude !== null)
+      ) {
+        throw new ConvexError("Add a location name for the map pin");
+      }
+
+      patch.location = undefined;
+      patch.latitude = undefined;
+      patch.longitude = undefined;
+    } else if (location !== undefined) {
+      const trimmedLocation = location.trim();
+
+      if (trimmedLocation.length > EVENT_LOCATION_MAX_CHARS) {
+        throw new ConvexError(`Location must be ${EVENT_LOCATION_MAX_CHARS} characters or fewer`);
+      }
+
+      patch.location = trimmedLocation;
+
+      // A renamed label without new coordinates would leave the old pin on the
+      // previous place. The coordinate block below re-sets a pin when supplied.
+      if (trimmedLocation !== event.location) {
+        patch.latitude = undefined;
+        patch.longitude = undefined;
+      }
+    }
+
+    if (latitude !== undefined || longitude !== undefined) {
+      const nextLatitude = latitude ?? undefined;
+      const nextLongitude = longitude ?? undefined;
+
+      if (!clearsLocation) {
+        if ((nextLatitude === undefined) !== (nextLongitude === undefined)) {
+          throw new ConvexError("A map pin needs both a latitude and a longitude");
+        }
+
+        if (nextLatitude !== undefined && nextLongitude !== undefined) {
+          assertCoordinates(nextLatitude, nextLongitude);
+          patch.latitude = nextLatitude;
+          patch.longitude = nextLongitude;
+        } else {
+          patch.latitude = undefined;
+          patch.longitude = undefined;
+        }
+      }
+    }
+
+    // A pin without a label is invisible on the public page. Check what the
+    // event will hold after this patch, not only the label supplied here, so a
+    // caller that omits location cannot leave coordinates without a name.
+    const nextLocation = location === undefined ? event.location : patch.location;
+    const nextLatitude = "latitude" in patch ? patch.latitude : event.latitude;
+    const nextLongitude = "longitude" in patch ? patch.longitude : event.longitude;
+
+    if (
+      nextLatitude !== undefined &&
+      nextLongitude !== undefined &&
+      (nextLocation === undefined || nextLocation.trim() === "")
+    ) {
+      throw new ConvexError("Add a location name for the map pin");
+    }
 
     if (rest.startDate !== undefined || rest.endDate !== undefined) {
       patch.lastDaySort = lastDaySort(

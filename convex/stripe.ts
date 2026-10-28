@@ -34,9 +34,17 @@ export const handleWebhook = internalAction({
       case "checkout.session.completed":
         // For delayed/async payment methods this fires while payment_status is
         // still "unpaid"/"processing"; only register once funds are captured.
-        // Async methods are finalised by async_payment_succeeded below.
-        if (event.data.object.payment_status === "paid") {
+        // Async methods are finalised by async_payment_succeeded below, and
+        // keep their seat hold until then.
+        if (
+          event.data.object.payment_status === "paid" ||
+          event.data.object.payment_status === "no_payment_required"
+        ) {
           await ctx.runMutation(internal.checkouts.complete, {
+            stripeSessionId: event.data.object.id,
+          });
+        } else {
+          await ctx.runMutation(internal.checkouts.markProcessing, {
             stripeSessionId: event.data.object.id,
           });
         }

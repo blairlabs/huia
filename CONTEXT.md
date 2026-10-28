@@ -66,6 +66,14 @@ _Avoid_: Published, live, registration open, sales open
 An Event status. The Event keeps its Public page but accepts no new Registrations. It can reopen to Accepting registrations.
 _Avoid_: Ended, archived, unpublished
 
+**Capacity**:
+The most Participants an Event will register. Unlimited by default; when limited, registration stops once it is reached. Paid Checkouts in progress hold their spot against it.
+_Avoid_: Limit, quota, maximum attendees
+
+**Full**:
+An Event whose Capacity is reached. Its Public page says so and accepts no new Registrations, though an Admin frees a spot immediately by deleting a Registration.
+_Avoid_: Sold out, at capacity, closed
+
 **Waitlist Entry**:
 A person's name and email on an Event's Waitlist, to be emailed once when the Event starts accepting registrations. Emails are unique per Event. A Waitlist Entry is not a Registration.
 _Avoid_: Signup, lead, subscriber
@@ -93,8 +101,12 @@ A code that reduces an Event's ticket price by a percentage, by a fixed amount, 
 _Avoid_: Coupon, promo code, voucher
 
 **Checkout**:
-A pending paid Registration while the Participant pays. A Checkout is pending, completed, or expired; it expires if payment does not finish in time, and completing it creates the Registration. Free Registrations skip Checkout. Payments go to the one Stripe account that owns `STRIPE_SECRET_KEY`.
+A pending paid Registration while the Participant pays. A Checkout is pending, completed, expired, or refunded; it expires if payment does not finish in time, and completing it creates the Registration. A payment that arrives after the Event fills up is refunded in full instead. Free Registrations skip Checkout. Payments go to the one Stripe account that owns `STRIPE_SECRET_KEY`.
 _Avoid_: Order, cart, payment
+
+**Seat hold**:
+The spot a pending Checkout keeps for its Participant, so two people cannot pay for the same last place. The hold ends when the Checkout completes, expires, is cancelled, or pays for an Event that has since filled up, in which case the payment is refunded in full.
+_Avoid_: Reservation, lock, pending ticket
 
 ### Attendance
 
@@ -141,6 +153,7 @@ _Avoid_: Integration, bot, notification (generic)
 ## Relationships
 
 - The **Organisation** has many **Memberships** and many **Events**.
+- An **Event** has a **Capacity**, and a pending **Checkout** holds a seat against it.
 - An **Event** has many **Participant Fields**, **Discount Codes**, **Checkouts**, **Registrations**, and **Waitlist Entries**, and at most one **Badge Template**.
 - A **Registration** belongs to one **Participant** and has one **Ticket**.
 - A completed **Checkout** creates one **Registration**.

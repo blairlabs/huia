@@ -16,6 +16,7 @@ import { isAcceptingRegistrations } from "./lib/eventStatus";
 import { setTicketCheckedIn } from "./lib/checkIn";
 import { CAPPED_LIST_READ_LIMIT, toCappedList } from "./lib/cappedList";
 import { answerHasValue, isAnswerEmpty, isTextAnswer } from "./lib/participantAnswers";
+import { assertSeatsAvailable, reclaimLapsedHolds, spotsRemaining } from "./lib/capacity";
 import {
   assertEmailAvailableForEvent,
   buildFieldValuesFromFields,
@@ -65,6 +66,8 @@ export const register = mutation({
     const { name, email } = validateAttendee(args.attendeeName, args.attendeeEmail);
     await assertEmailAvailableForEvent(ctx, event, email);
     const fieldValues = await validateAndBuildFieldValues(ctx, event, args.answers);
+
+    await assertSeatsAvailable(ctx, event);
 
     return confirmRegistration(ctx, { event, name, email, fieldValues });
   },
@@ -225,6 +228,14 @@ export const importBatch = mutation({
     const fieldDeltas = new Map<Id<"participantFields">, number>();
     const successfulCandidates: { name: string; email: string; fieldValues: FieldValues }[] = [];
 
+    // An import is a batch of Registrations like any other, so it stops at the
+    // Event's Capacity too. Rows past the free seats fail individually. Lapsed
+    // holds are reclaimed first, so a sweep backlog cannot turn a batch away
+    // from seats that are already free again.
+    const countedEvent = event.capacity > 0 ? await reclaimLapsedHolds(ctx, event._id) : event;
+
+    let seatsLeft = countedEvent ? (spotsRemaining(countedEvent) ?? Number.POSITIVE_INFINITY) : 0;
+
     for (const row of rows) {
       try {
         const attendee = validateAttendee(row.attendeeName, row.attendeeEmail);
@@ -238,7 +249,10 @@ export const importBatch = mutation({
         }
 
         const fieldValues = buildFieldValuesFromFields(fields, row.answers);
+
+        if (seatsLeft <= 0) throw new ConvexError("Event is full");
         successfulCandidates.push({ name: attendee.name, email: attendee.email, fieldValues });
+        seatsLeft -= 1;
 
         if (enforceUniqueEmails) importedEmails.add(attendee.email);
       } catch (err) {

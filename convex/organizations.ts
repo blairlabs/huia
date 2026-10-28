@@ -13,6 +13,7 @@ import {
   validateImageStorage,
 } from "@/convex/lib/images";
 import { PUBLIC_EVENT_EXCERPT_MAX_CHARS, PUBLIC_EVENT_PAGE_SIZE } from "@/convex/lib/limits";
+import { spotsRemaining } from "@/convex/lib/capacity";
 import { richTextExcerpt, type RichTextPlainTextNode } from "@/convex/lib/richTextPlainText";
 import { canonicalTimeZone } from "@/convex/lib/timeZone";
 import { pendingUploadExpiresAt } from "./uploads";
@@ -171,6 +172,7 @@ async function publicEventCard(ctx: QueryCtx, event: Doc<"events">) {
     endDate: event.endDate,
     location: event.location,
     ticketPriceCents: event.ticketPriceCents,
+    spotsRemaining: spotsRemaining(event),
     imageUrl: event.bannerStorageId ? await ctx.storage.getUrl(event.bannerStorageId) : null,
     excerpt: richTextExcerpt(event.description, PUBLIC_EVENT_EXCERPT_MAX_CHARS),
   };

@@ -194,10 +194,18 @@ export async function confirmRegistration(
     name: string;
     email: string;
     fieldValues: FieldValues;
+    /** The checkout held the seat; converting it frees one held seat. */
+    fromHold?: boolean;
   },
 ): Promise<{ accessToken: string; registrationId: Id<"registrations"> }> {
+  // Counters come from a fresh read: capacity checks in the same mutation may
+  // have released holds, so the caller's event doc can be stale.
+  const event = await ctx.db.get("events", args.event._id);
+
+  if (!event) throw new ConvexError("Event not found");
+
   const result = await insertRegistrationWithTicket(ctx, {
-    event: args.event,
+    event,
     name: args.name,
     email: args.email,
     fieldValues: args.fieldValues,
@@ -205,8 +213,11 @@ export async function confirmRegistration(
     notifyWebhook: true,
   });
 
-  await ctx.db.patch("events", args.event._id, {
-    registeredCount: args.event.registeredCount + 1,
+  const heldCount = args.fromHold ? Math.max(0, event.heldCount - 1) : event.heldCount;
+
+  await ctx.db.patch("events", event._id, {
+    registeredCount: event.registeredCount + 1,
+    heldCount,
     updatedAt: Date.now(),
   });
 

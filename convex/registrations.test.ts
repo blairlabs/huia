@@ -46,10 +46,12 @@ async function seedEventWithRegistrations(
       status: "accepting",
       isPublic: true,
       ticketPriceCents: 0,
+      capacity: 0,
       allowMultipleRegistrationsPerEmail: false,
       registeredCount: count,
       checkedInCount: 0,
       waitlistCount: 0,
+      heldCount: 0,
       lastDaySort: 0,
       updatedAt: Date.now(),
     });

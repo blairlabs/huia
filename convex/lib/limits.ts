@@ -29,3 +29,7 @@ export const MAX_CAMPAIGN_SCHEDULE_AHEAD_MS = 365 * 24 * 60 * 60 * 1000;
 // earlier attempts. Real use is a handful; the cap bounds a flood of attempts.
 // Any older pending attempt is expired by the sweep instead.
 export const CHECKOUT_ATTEMPTS_READ_LIMIT = 100;
+
+// Sanity bound for an Event's Capacity. Large enough for any real gathering,
+// small enough that a typo (an extra digit) is rejected rather than sold.
+export const MAX_EVENT_CAPACITY = 100_000;

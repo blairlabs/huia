@@ -22,6 +22,11 @@ function EventOverview() {
   const { org, isAdmin } = useOrg();
   const { eventId, event } = useEvent();
   const { data: stats } = useQuery(convexQuery(api.analytics.forEvent, { eventId }));
+
+  const { data: refunds } = useQuery(
+    convexQuery(api.checkouts.refundFailuresForEvent, { eventId }),
+  );
+
   const isLoading = event === undefined || org === undefined;
   const isNotFound = !event || !org;
 
@@ -51,8 +56,29 @@ function EventOverview() {
         />
       </Row>
 
+      {refunds && refunds.count > 0 ? (
+        <div
+          role="alert"
+          className="rounded-lg border border-destructive/40 bg-destructive/10 px-4 py-3 text-sm text-destructive"
+        >
+          {refunds.count === 1 && !refunds.capped
+            ? "1 refund for a full event failed. Refund it in Stripe."
+            : `${refunds.count}${refunds.capped ? "+" : ""} refunds for a full event failed. Refund them in Stripe.`}
+        </div>
+      ) : null}
+
       <div className="grid gap-4 sm:grid-cols-3">
-        <StatCard label="Registrations" value={stats?.registrations} loading={isStatsLoading} />
+        <StatCard
+          label="Registrations"
+          value={
+            event.capacity > 0
+              ? stats
+                ? `${stats.registrations} / ${event.capacity}`
+                : undefined
+              : stats?.registrations
+          }
+          loading={isStatsLoading}
+        />
         <StatCard label="Checked in" value={stats?.checkedIn} loading={isStatsLoading} />
         <StatCard
           label="Attendance"

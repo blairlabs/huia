@@ -347,6 +347,7 @@ test("a paid checkout completion notifies once", async () => {
       fieldValues: {},
       amountCents: event.ticketPriceCents,
       status: "pending",
+      seatHeld: false,
       stripeSessionId,
       submissionKey: nextSubmissionKey(),
       stripeExpiresAt: Math.floor(now / 1_000) + 1_800,

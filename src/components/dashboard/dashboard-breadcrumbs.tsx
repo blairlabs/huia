@@ -20,22 +20,6 @@ type Crumb = {
   skeletonClassName?: string;
 };
 
-type DashboardBreadcrumbParams = {
-  orgSlug?: string;
-  eventId?: Id<"events">;
-  campaignId?: Id<"emailCampaigns">;
-};
-
-type BuildCrumbsArgs = DashboardBreadcrumbParams & {
-  pathname: string;
-  orgLabel: string;
-  orgLoading: boolean;
-  eventLabel: string;
-  eventLoading: boolean;
-  campaignLabel: string;
-  campaignLoading: boolean;
-};
-
 const eventSectionLabels: Record<string, string> = {
   "check-in": "Check-in",
   communications: "Communications",
@@ -47,64 +31,58 @@ const eventSectionLabels: Record<string, string> = {
 
 export function DashboardBreadcrumbs() {
   const pathname = useRouterState({ select: (state) => state.location.pathname });
-  const { orgSlug, eventId, campaignId } = useDashboardBreadcrumbParams();
-  const org = useQuery(api.organizations.getBySlug, getOrgQueryArgs(orgSlug));
-  const event = useQuery(api.events.getById, getEventQueryArgs(eventId));
+  const { event, campaignId } = useParams({ strict: false }) as {
+    event?: string;
+    campaignId?: string;
+  };
+  const eventId = event as Id<"events"> | undefined;
+  const org = useQuery(api.organizations.get);
+  const eventDoc = useQuery(api.events.getById, eventId ? { eventId } : "skip");
   const campaign = useQuery(
     api.communications.getCampaignBreadcrumb,
-    getCampaignQueryArgs(eventId, campaignId),
+    eventId && campaignId ? { eventId, campaignId: campaignId as Id<"emailCampaigns"> } : "skip",
   );
 
   const crumbs = buildCrumbs({
-    pathname: normalizePathname(pathname),
-    orgSlug,
-    orgLabel: getLabel(org?.name, "Organisation"),
-    orgLoading: isLoadingDynamicLabel(orgSlug, org),
+    pathname: pathname.replace(/\/$/, ""),
+    orgLabel: org?.name ?? "Organisation",
+    orgLoading: org === undefined,
     eventId,
-    eventLabel: getLabel(event?.name, "Event"),
-    eventLoading: isLoadingDynamicLabel(eventId, event),
-    campaignId,
-    campaignLabel: getLabel(campaign?.subject, "Email"),
-    campaignLoading: isLoadingDynamicLabel(campaignId, campaign),
+    eventLabel: eventDoc?.name ?? "Event",
+    eventLoading: eventId !== undefined && eventDoc === undefined,
+    campaignLabel: campaign?.subject ?? "Email",
+    campaignLoading: campaignId !== undefined && campaign === undefined,
   });
 
-  return <DashboardBreadcrumbNav crumbs={crumbs} />;
-}
-
-function DashboardBreadcrumbNav({ crumbs }: { crumbs: Crumb[] }) {
   if (crumbs.length === 0) return null;
 
   return (
     <Breadcrumb className="min-w-0 overflow-hidden">
       <BreadcrumbList className="min-w-0 flex-nowrap overflow-hidden">
         {crumbs.map((crumb, index) => (
-          <DashboardBreadcrumbEntry
-            key={crumb.to ?? crumb.label}
-            crumb={crumb}
-            isLast={index === crumbs.length - 1}
-          />
+          <Fragment key={crumb.to ?? crumb.label}>
+            <BreadcrumbItem className="min-w-0">
+              <BreadcrumbEntry crumb={crumb} isLast={index === crumbs.length - 1} />
+            </BreadcrumbItem>
+            {index === crumbs.length - 1 ? null : <BreadcrumbSeparator className="shrink-0" />}
+          </Fragment>
         ))}
       </BreadcrumbList>
     </Breadcrumb>
   );
 }
 
-function DashboardBreadcrumbEntry({ crumb, isLast }: { crumb: Crumb; isLast: boolean }) {
-  return (
-    <Fragment>
-      <BreadcrumbItem className="min-w-0">
-        <DashboardBreadcrumbContent crumb={crumb} isLast={isLast} />
-      </BreadcrumbItem>
-      <DashboardBreadcrumbSeparator isLast={isLast} />
-    </Fragment>
-  );
-}
-
-function DashboardBreadcrumbContent({ crumb, isLast }: { crumb: Crumb; isLast: boolean }) {
-  if (crumb.loading) return <DashboardBreadcrumbSkeleton crumb={crumb} />;
-  if (isLast) return <BreadcrumbPage className="truncate">{crumb.label}</BreadcrumbPage>;
-  if (!crumb.to) return <BreadcrumbPage className="truncate">{crumb.label}</BreadcrumbPage>;
-
+function BreadcrumbEntry({ crumb, isLast }: { crumb: Crumb; isLast: boolean }) {
+  if (crumb.loading) {
+    return (
+      <BreadcrumbPage className="flex min-w-0 items-center">
+        <LineSkeleton className={crumb.skeletonClassName ?? "w-20"} />
+      </BreadcrumbPage>
+    );
+  }
+  if (isLast || !crumb.to) {
+    return <BreadcrumbPage className="truncate">{crumb.label}</BreadcrumbPage>;
+  }
   return (
     <BreadcrumbLink render={<Link to={crumb.to} />} className="truncate">
       {crumb.label}
@@ -112,241 +90,66 @@ function DashboardBreadcrumbContent({ crumb, isLast }: { crumb: Crumb; isLast: b
   );
 }
 
-function DashboardBreadcrumbSkeleton({ crumb }: { crumb: Crumb }) {
-  return (
-    <BreadcrumbPage className="flex min-w-0 items-center">
-      <LineSkeleton className={crumb.skeletonClassName ?? "w-20"} />
-    </BreadcrumbPage>
-  );
-}
-
-function DashboardBreadcrumbSeparator({ isLast }: { isLast: boolean }) {
-  if (isLast) return null;
-
-  return <BreadcrumbSeparator className="shrink-0" />;
-}
-
-function useDashboardBreadcrumbParams(): DashboardBreadcrumbParams {
-  const {
-    org: orgSlug,
-    event: eventParam,
-    campaignId: campaignParam,
-  } = useParams({
-    strict: false,
-  }) as {
-    org?: string;
-    event?: string;
-    campaignId?: string;
-  };
-
-  return {
-    orgSlug,
-    eventId: eventParam as Id<"events"> | undefined,
-    campaignId: campaignParam as Id<"emailCampaigns"> | undefined,
-  };
-}
-
-function normalizePathname(pathname: string) {
-  return pathname.replace(/\/$/, "");
-}
-
-function getLabel(label: string | undefined, fallback: string) {
-  return label ?? fallback;
-}
-
-function isLoadingDynamicLabel(input: unknown, value: unknown) {
-  return Boolean(input) && value === undefined;
-}
-
-function getOrgQueryArgs(orgSlug?: string) {
-  return orgSlug ? { slug: orgSlug } : "skip";
-}
-
-function getEventQueryArgs(eventId?: Id<"events">) {
-  return eventId ? { eventId } : "skip";
-}
-
-function getCampaignQueryArgs(eventId?: Id<"events">, campaignId?: Id<"emailCampaigns">) {
-  return eventId && campaignId ? { eventId, campaignId } : "skip";
-}
-
-function buildCrumbs(args: BuildCrumbsArgs): Crumb[] {
-  const settingsCrumbs = buildSettingsCrumbs(args.pathname);
-
-  if (settingsCrumbs) return settingsCrumbs;
-  if (!args.orgSlug) return [];
-
-  return buildOrgCrumbs({ ...args, orgSlug: args.orgSlug });
-}
-
-function buildSettingsCrumbs(pathname: string): Crumb[] | undefined {
-  if (pathname === "/dashboard/settings") {
-    return [{ label: "Settings" }];
-  }
-
-  if (pathname === "/dashboard/settings/account") {
-    return [{ label: "Settings", to: "/dashboard/settings" }, { label: "Account" }];
-  }
-}
-
-function buildOrgCrumbs({
+function buildCrumbs({
   pathname,
-  orgSlug,
   orgLabel,
   orgLoading,
   eventId,
   eventLabel,
   eventLoading,
-  campaignId,
   campaignLabel,
   campaignLoading,
-}: BuildCrumbsArgs & { orgSlug: string }): Crumb[] {
-  const orgPath = `/dashboard/${orgSlug}`;
-  const eventListPath = `${orgPath}/events`;
-  const orgCrumb = buildOrgCrumb({ orgPath, orgLabel, orgLoading });
-  const orgSectionCrumbs = buildOrgSectionCrumbs({ pathname, orgPath, eventListPath, orgCrumb });
-
-  if (orgSectionCrumbs) return orgSectionCrumbs;
-
-  if (!eventId) return [];
-
-  return buildEventCrumbs({
-    pathname,
-    eventListPath,
-    eventId,
-    orgCrumb,
-    eventLabel,
-    eventLoading,
-    campaignId,
-    campaignLabel,
-    campaignLoading,
-  });
-}
-
-function buildOrgCrumb({
-  orgPath,
-  orgLabel,
-  orgLoading,
 }: {
-  orgPath: string;
+  pathname: string;
   orgLabel: string;
   orgLoading: boolean;
-}): Crumb {
-  return {
+  eventId?: Id<"events">;
+  eventLabel: string;
+  eventLoading: boolean;
+  campaignLabel: string;
+  campaignLoading: boolean;
+}): Crumb[] {
+  const org: Crumb = {
     label: orgLabel,
     loading: orgLoading,
     skeletonClassName: "w-24",
-    to: orgPath,
+    to: "/dashboard",
   };
-}
 
-function buildOrgSectionCrumbs({
-  pathname,
-  orgPath,
-  eventListPath,
-  orgCrumb,
-}: {
-  pathname: string;
-  orgPath: string;
-  eventListPath: string;
-  orgCrumb: Crumb;
-}): Crumb[] | undefined {
-  const orgSectionLabels: Record<string, string> = {
-    [eventListPath]: "Events",
-    [`${orgPath}/members`]: "Members",
-    [`${orgPath}/settings`]: "Settings",
+  if (pathname === "/dashboard") return [{ ...org, to: undefined }];
+  if (pathname === "/dashboard/events") return [org, { label: "Events" }];
+  if (pathname === "/dashboard/access") return [org, { label: "Access" }];
+  if (pathname.startsWith("/dashboard/settings")) {
+    if (pathname === "/dashboard/settings") return [org, { label: "Settings" }];
+    if (pathname === "/dashboard/settings/account") {
+      return [org, { label: "Settings", to: "/dashboard/settings" }, { label: "Account" }];
+    }
+    return [org, { label: "Settings", to: "/dashboard/settings" }];
+  }
+
+  if (!eventId) return [org];
+
+  const eventBase = `/dashboard/events/${eventId}`;
+  const eventCrumb: Crumb = {
+    label: eventLabel,
+    loading: eventLoading,
+    skeletonClassName: "w-28",
+    to: eventBase,
   };
-  const orgSectionLabel = orgSectionLabels[pathname];
+  const base = [org, { label: "Events", to: "/dashboard/events" }];
+  if (pathname === eventBase) return [...base, { ...eventCrumb, to: undefined }];
 
-  if (pathname === orgPath) return [removeCrumbLink(orgCrumb)];
-  if (!orgSectionLabel) return undefined;
-
-  return [orgCrumb, { label: orgSectionLabel }];
-}
-
-function buildEventCrumbs({
-  pathname,
-  eventListPath,
-  eventId,
-  orgCrumb,
-  eventLabel,
-  eventLoading,
-  campaignId,
-  campaignLabel,
-  campaignLoading,
-}: {
-  pathname: string;
-  eventListPath: string;
-  eventId: Id<"events">;
-  orgCrumb: Crumb;
-  eventLabel: string;
-  eventLoading: boolean;
-  campaignId?: Id<"emailCampaigns">;
-  campaignLabel: string;
-  campaignLoading: boolean;
-}): Crumb[] {
-  const eventPath = `${eventListPath}/${eventId}`;
-  const eventSection = pathname.slice(eventPath.length + 1);
-  const eventCrumb = buildEventCrumb({ eventPath, eventLabel, eventLoading });
-  const eventCrumbs: Crumb[] = [
-    orgCrumb,
-    { label: "Events", to: eventListPath },
-    removeCrumbLink(eventCrumb),
-  ];
-
-  if (pathname === eventPath) return eventCrumbs;
-  if (eventSection.startsWith("communications")) {
-    return buildCommunicationsCrumbs({
-      eventSectionCrumbs: [orgCrumb, { label: "Events", to: eventListPath }, eventCrumb],
-      eventPath,
-      eventSection,
-      campaignId,
-      campaignLabel,
-      campaignLoading,
-    });
-  }
-
-  const eventSectionLabel = eventSectionLabels[eventSection];
-  if (!eventSectionLabel) return eventCrumbs;
-
-  return [
-    orgCrumb,
-    { label: "Events", to: eventListPath },
-    eventCrumb,
-    { label: eventSectionLabel },
-  ];
-}
-
-function buildCommunicationsCrumbs({
-  eventSectionCrumbs,
-  eventPath,
-  eventSection,
-  campaignId,
-  campaignLabel,
-  campaignLoading,
-}: {
-  eventSectionCrumbs: Crumb[];
-  eventPath: string;
-  eventSection: string;
-  campaignId?: Id<"emailCampaigns">;
-  campaignLabel: string;
-  campaignLoading: boolean;
-}): Crumb[] {
-  const communicationsPath = `${eventPath}/communications`;
-  const communicationsCrumb = { label: "Communications", to: communicationsPath };
-
-  if (eventSection === "communications") {
-    return [...eventSectionCrumbs, { label: "Communications" }];
-  }
-
-  if (eventSection === "communications/new") {
-    return [...eventSectionCrumbs, communicationsCrumb, { label: "New email" }];
-  }
-
-  if (campaignId) {
+  const section = pathname.slice(eventBase.length + 1);
+  if (section.startsWith("communications")) {
+    const communications = { label: "Communications", to: `${eventBase}/communications` };
+    if (section === "communications") return [...base, eventCrumb, { label: "Communications" }];
+    if (section === "communications/new") {
+      return [...base, eventCrumb, communications, { label: "New email" }];
+    }
     return [
-      ...eventSectionCrumbs,
-      communicationsCrumb,
+      ...base,
+      eventCrumb,
+      communications,
       {
         label: campaignLabel,
         loading: campaignLoading,
@@ -355,26 +158,6 @@ function buildCommunicationsCrumbs({
     ];
   }
 
-  return [...eventSectionCrumbs, { label: "Communications" }];
-}
-
-function buildEventCrumb({
-  eventPath,
-  eventLabel,
-  eventLoading,
-}: {
-  eventPath: string;
-  eventLabel: string;
-  eventLoading: boolean;
-}): Crumb {
-  return {
-    label: eventLabel,
-    loading: eventLoading,
-    skeletonClassName: "w-28",
-    to: eventPath,
-  };
-}
-
-function removeCrumbLink(crumb: Crumb): Crumb {
-  return { ...crumb, to: undefined };
+  const sectionLabel = eventSectionLabels[section];
+  return sectionLabel ? [...base, eventCrumb, { label: sectionLabel }] : [...base, eventCrumb];
 }

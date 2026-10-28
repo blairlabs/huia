@@ -20,6 +20,19 @@ type Org = NonNullable<ReturnType<typeof useOrg>["org"]>;
 
 const PUBLIC_DESCRIPTION_MAX_CHARS = 500;
 
+function isHttpsUrl(value: string): boolean {
+  try {
+    return new URL(value).protocol === "https:";
+  } catch {
+    return false;
+  }
+}
+
+const policyUrlSchema = z
+  .string()
+  .trim()
+  .refine((value) => value === "" || isHttpsUrl(value), "Enter an https:// link");
+
 const brandingSchema = z.object({
   name: z.string().trim().min(1, "Organisation name is required"),
   accent: z.string().trim().min(1, "Accent colour is required"),
@@ -31,6 +44,8 @@ const brandingSchema = z.object({
       });
     }
   }),
+  termsUrl: policyUrlSchema,
+  privacyUrl: policyUrlSchema,
 });
 
 function brandingDraft(org: Org): z.input<typeof brandingSchema> {
@@ -38,19 +53,23 @@ function brandingDraft(org: Org): z.input<typeof brandingSchema> {
     name: org.name,
     accent: org.accentColor ?? "#18181b",
     publicDescription: org.publicDescription,
+    termsUrl: org.termsUrl ?? "",
+    privacyUrl: org.privacyUrl ?? "",
   };
 }
 
-export function OrgBrandingCard({ org, isOwner }: { org: Org; isOwner: boolean }) {
+export function OrgBrandingCard({ org, isAdmin }: { org: Org; isAdmin: boolean }) {
   const update = useMutation(api.organizations.updateBranding);
 
   async function save(value: ReturnType<typeof brandingDraft>) {
     const parsed = brandingSchema.parse(value);
     await update({
-      orgId: org._id,
       name: parsed.name,
       accentColor: parsed.accent,
       publicDescription: parsed.publicDescription,
+      // Empty hides the link.
+      termsUrl: parsed.termsUrl || null,
+      privacyUrl: parsed.privacyUrl || null,
     });
     return parsed;
   }
@@ -72,7 +91,7 @@ export function OrgBrandingCard({ org, isOwner }: { org: Org; isOwner: boolean }
 
   useSyncedForm(
     form,
-    `${org.name}::${org.accentColor ?? ""}::${JSON.stringify(org.publicDescription ?? null)}`,
+    `${org.name}::${org.accentColor ?? ""}::${JSON.stringify(org.publicDescription ?? null)}::${org.termsUrl ?? ""}::${org.privacyUrl ?? ""}`,
     org._id,
     () => brandingDraft(org),
   );
@@ -94,28 +113,18 @@ export function OrgBrandingCard({ org, isOwner }: { org: Org; isOwner: boolean }
             <Stack gap={4}>
               <form.AppField name="name">
                 {(field) => (
-                  <field.TextField id="org-name" label="Organisation name" disabled={!isOwner} />
+                  <field.TextField id="org-name" label="Organisation name" disabled={!isAdmin} />
                 )}
               </form.AppField>
-              <LogoUpload
-                kind="icon"
-                orgId={org._id}
-                currentPreview={org.iconPreview}
-                disabled={!isOwner}
-              />
-              <LogoUpload
-                kind="logo"
-                orgId={org._id}
-                currentPreview={org.logoPreview}
-                disabled={!isOwner}
-              />
+              <LogoUpload kind="icon" currentPreview={org.iconPreview} disabled={!isAdmin} />
+              <LogoUpload kind="logo" currentPreview={org.logoPreview} disabled={!isAdmin} />
               <Stack gap={3}>
                 <form.AppField name="accent">
                   {(field) => (
                     <field.ColorPickerField
                       id="accent"
                       label="Accent colour"
-                      disabled={!isOwner}
+                      disabled={!isAdmin}
                       fallbackColor="#18181b"
                       swatchAriaLabel="Accent colour"
                       hexAriaLabel="Accent colour hex code"
@@ -133,16 +142,40 @@ export function OrgBrandingCard({ org, isOwner }: { org: Org; isOwner: boolean }
                     <RichTextEditor
                       value={field.state.value}
                       onChange={field.handleChange}
-                      disabled={!isOwner}
+                      disabled={!isAdmin}
                     />
-                    <Text variant="muted">Shown on your public organisation page.</Text>
+                    <Text variant="muted">Shown on the organisation page.</Text>
                   </Stack>
+                )}
+              </form.AppField>
+              <form.AppField name="termsUrl">
+                {(field) => (
+                  <field.TextField
+                    id="terms-url"
+                    label="Event terms link"
+                    description="Opens in a new tab on public pages. Leave blank to hide it."
+                    type="url"
+                    placeholder="https://docs.example.com/terms"
+                    disabled={!isAdmin}
+                  />
+                )}
+              </form.AppField>
+              <form.AppField name="privacyUrl">
+                {(field) => (
+                  <field.TextField
+                    id="privacy-url"
+                    label="Privacy policy link"
+                    description="Opens in a new tab on public pages. Leave blank to hide it."
+                    type="url"
+                    placeholder="https://docs.example.com/privacy"
+                    disabled={!isAdmin}
+                  />
                 )}
               </form.AppField>
             </Stack>
           </CardContent>
           <CardFooter>
-            {isOwner ? (
+            {isAdmin ? (
               <form.SubmitButton
                 pendingLabel="Saving…"
                 requireDirty
@@ -151,10 +184,10 @@ export function OrgBrandingCard({ org, isOwner }: { org: Org; isOwner: boolean }
                 Save changes
               </form.SubmitButton>
             ) : (
-              <Text variant="muted">Only owners can edit organisation settings.</Text>
+              <Text variant="muted">Only admins can edit organisation settings.</Text>
             )}
           </CardFooter>
-          {isOwner ? (
+          {isAdmin ? (
             <form.Subscribe selector={(state) => !state.isDefaultValue}>
               {(hasChanges) => (
                 <UnsavedChangesGuard when={hasChanges} onDiscard={() => form.reset()} />

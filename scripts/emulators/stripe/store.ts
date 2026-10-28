@@ -7,26 +7,10 @@ import type { Reply } from "./http.ts";
 // Emulator state, persisted to STRIPE_EMULATOR_STATE_FILE.
 const IDEMPOTENCY_TTL_MS = 24 * 60 * 60 * 1000;
 
-export type CapabilityStatus = "active" | "pending" | "restricted" | "unsupported";
-
-/** A v2 account, minus the wire-only `object`/include handling (see accounts.ts). */
-export type StoredAccount = {
-  id: string;
-  created: string;
-  contact_email: string | null;
-  display_name: string | null;
-  dashboard: string | null;
-  identity: { country: string } | null;
-  defaults: unknown;
-  metadata: Record<string, string>;
-  cardPayments: { requested: boolean; status: CapabilityStatus };
-};
-
 export type LineItem = { name: string; currency: string; unitAmount: number; quantity: number };
 
 /** A v1 checkout session in wire shape, plus what the hosted page needs. */
 export type StoredCheckoutSession = {
-  account: string;
   lineItems: LineItem[];
   session: {
     id: string;
@@ -51,36 +35,15 @@ export type StoredCheckoutSession = {
   };
 };
 
-export type StoredAccountLink = {
-  account: string;
-  refreshUrl: string;
-  returnUrl: string;
-  expiresAt: number;
-  used: boolean;
-};
-
-export type V2Event = {
-  id: string;
-  object: "v2.core.event";
-  type: string;
-  created: string;
-  livemode: false;
-  related_object: { id: string; type: string; url: string };
-  data: Record<string, unknown>;
-};
-
 type IdempotentReply = { createdAt: number; status: number; body: unknown };
 
 type State = {
-  accounts: Record<string, StoredAccount>;
   checkoutSessions: Record<string, StoredCheckoutSession>;
-  accountLinks: Record<string, StoredAccountLink>;
-  events: Record<string, V2Event>;
   idempotency: Record<string, IdempotentReply>;
 };
 
 function emptyState(): State {
-  return { accounts: {}, checkoutSessions: {}, accountLinks: {}, events: {}, idempotency: {} };
+  return { checkoutSessions: {}, idempotency: {} };
 }
 
 function load(): State {
@@ -95,7 +58,7 @@ function load(): State {
 
 export const state: State = load();
 
-/** Drops every account, checkout, link, event, and idempotency record. */
+/** Drops every checkout and idempotency record. */
 export function clearState() {
   Object.assign(state, emptyState());
 }
@@ -114,18 +77,16 @@ export function save() {
 
 /**
  * Replays the stored reply for a repeated idempotency key, like Stripe does.
- * Keys are scoped to the account the request acts as. Server errors are not
- * stored, so a retry runs again. The stored body is a snapshot, so paying or
- * expiring the live session does not change a replay. Entries older than 24
- * hours are ignored here. `save()` only drops them when something else writes.
+ * Server errors are not stored, so a retry runs again. The stored body is a
+ * snapshot, so paying or expiring the live session does not change a replay.
+ * Entries older than 24 hours are ignored here. `save()` only drops them when
+ * something else writes.
  */
 export async function withIdempotency(
   key: string | undefined,
-  scope: string,
   run: () => Reply | Promise<Reply>,
 ): Promise<Reply> {
-  const scopedKey = key ? `${scope}:${key}` : undefined;
-  const previous = scopedKey ? state.idempotency[scopedKey] : undefined;
+  const previous = key ? state.idempotency[key] : undefined;
   if (previous && idempotencyCurrent(previous)) {
     return {
       kind: "json",
@@ -135,8 +96,8 @@ export async function withIdempotency(
     };
   }
   const reply = await run();
-  if (scopedKey && reply.kind === "json" && reply.status < 500) {
-    state.idempotency[scopedKey] = {
+  if (key && reply.kind === "json" && reply.status < 500) {
+    state.idempotency[key] = {
       createdAt: Date.now(),
       status: reply.status,
       body: structuredClone(reply.body),

@@ -16,23 +16,20 @@ async function seedEventWithRegistrations(
 ): Promise<{ eventId: Id<"events">; registrationIds: Id<"registrations">[] }> {
   return await t.run(async (ctx) => {
     const orgId = await ctx.db.insert("organizations", {
-      workosOrgId: "org_list-test",
       name: "List Test Events",
-      slug: "list-test-events",
-      publicEventCount: 0,
       updatedAt: Date.now(),
     });
     const userId = await ctx.db.insert("users", {
-      workosUserId: identity.subject,
+      subject: identity.subject,
       email: "list-test@example.com",
+      nameCustomized: false,
+      avatarCustomized: false,
       updatedAt: Date.now(),
     });
     await ctx.db.insert("memberships", {
       orgId,
       userId,
-      workosUserId: identity.subject,
-      workosMembershipId: "membership_list-test",
-      role: "owner",
+      role: "admin",
       status: "active",
       updatedAt: Date.now(),
     });
@@ -47,8 +44,7 @@ async function seedEventWithRegistrations(
       registeredCount: count,
       checkedInCount: 0,
       waitlistCount: 0,
-      startDateSort: 0,
-      creationTimeDescSort: 0,
+      lastDaySort: 0,
       updatedAt: Date.now(),
     });
 

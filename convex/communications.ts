@@ -4,7 +4,7 @@ import { internal } from "./_generated/api";
 import { mutation, query } from "./_generated/server";
 import type { Doc, Id } from "./_generated/dataModel";
 import type { MutationCtx, QueryCtx } from "./_generated/server";
-import { requireOwner, requireUser } from "./lib/auth";
+import { requireAdmin, requireUser } from "./lib/auth";
 import { getEventWithMembership } from "./lib/events";
 import { isPublicEventStatus } from "./lib/eventStatus";
 import { LIST_LIMIT, MAX_CAMPAIGN_SCHEDULE_AHEAD_MS } from "./lib/limits";
@@ -20,12 +20,11 @@ const BODY_MAX = 10_000;
 const PROBLEM_STATUSES = ["failed", "bounced", "complained"] as const;
 const PROBLEM_COUNT_CAP = 100;
 
-// Only organisation owners may send, schedule, or cancel campaign email;
-// members can view.
-async function requireEventOwner(ctx: MutationCtx, eventId: Id<"events">): Promise<Doc<"events">> {
+// Only admins may send, schedule, or cancel campaign email.
+async function requireEventAdmin(ctx: MutationCtx, eventId: Id<"events">): Promise<Doc<"events">> {
   const event = await ctx.db.get(eventId);
   if (!event) throw new ConvexError("Event not found");
-  await requireOwner(ctx, event.orgId);
+  await requireAdmin(ctx, event.orgId);
   return event;
 }
 
@@ -189,7 +188,7 @@ export const createAndSend = mutation({
     scheduledFor: v.optional(v.number()),
   },
   handler: async (ctx, args) => {
-    const event = await requireEventOwner(ctx, args.eventId);
+    const event = await requireEventAdmin(ctx, args.eventId);
     // Drafts are organiser-only; an event can't return to draft, so checking
     // here covers scheduled sends too.
     if (!isPublicEventStatus(event.status)) {
@@ -258,7 +257,7 @@ export const sendScheduledNow = mutation({
   handler: async (ctx, { campaignId }) => {
     const campaign = await ctx.db.get(campaignId);
     if (!campaign) throw new ConvexError("Email not found");
-    await requireEventOwner(ctx, campaign.eventId);
+    await requireEventAdmin(ctx, campaign.eventId);
     if (campaign.status !== "scheduled") {
       throw new ConvexError("Only scheduled emails can be sent now");
     }
@@ -283,7 +282,7 @@ export const cancelScheduled = mutation({
   handler: async (ctx, { campaignId }) => {
     const campaign = await ctx.db.get(campaignId);
     if (!campaign) throw new ConvexError("Email not found");
-    await requireEventOwner(ctx, campaign.eventId);
+    await requireEventAdmin(ctx, campaign.eventId);
     // Dispatch moves the campaign to "sending" in its first mutation, so a
     // cancel that loses the race to a started dispatch is rejected here.
     if (campaign.status !== "scheduled") {

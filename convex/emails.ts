@@ -65,7 +65,7 @@ export const sendWaitlistOpen = internalAction({
 
     try {
       const appUrl = findAppUrl() ?? "";
-      const registrationUrl = `${appUrl}/${data.orgSlug}/${data.eventSlug}/register`;
+      const registrationUrl = `${appUrl}/events/${data.eventSlug}/register`;
       const html = await renderWaitlistOpenEmail({
         recipientName: data.recipientName,
         eventName: data.eventName,

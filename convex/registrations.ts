@@ -9,7 +9,7 @@ import {
   eventCountsAfterDeletes,
   getEventWithMembership,
   requireEventWithMembership,
-  requirePublicEventBySlugs,
+  requirePublicEventBySlug,
 } from "@/convex/lib/events";
 import { isAcceptingRegistrations } from "./lib/eventStatus";
 import { setTicketCheckedIn } from "./lib/checkIn";
@@ -44,14 +44,13 @@ const SEARCHABLE_TERM = /[\p{L}\p{N}]/u;
 
 export const register = mutation({
   args: {
-    orgSlug: v.string(),
     eventSlug: v.string(),
     attendeeName: v.string(),
     attendeeEmail: v.string(),
     answers: v.record(v.string(), answerValue),
   },
   handler: async (ctx, args) => {
-    const { event } = await requirePublicEventBySlugs(ctx, args.orgSlug, args.eventSlug);
+    const { event } = await requirePublicEventBySlug(ctx, args.eventSlug);
     if (!isAcceptingRegistrations(event.status)) {
       throw new ConvexError("Registration is closed for this event");
     }

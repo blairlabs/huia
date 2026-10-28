@@ -2,14 +2,15 @@ import { LineSkeleton } from "@/components/line-skeleton";
 import { Card, CardContent, CardFooter, CardHeader } from "@/components/ui/card";
 import { Skeleton } from "@/components/ui/skeleton";
 import { Row, Stack } from "@/components/layout";
-import { CardTitleSkeleton, FormFieldSkeleton, SettingsTabsHeaderSkeleton } from "./shared";
+import { CardTitleSkeleton, FormFieldSkeleton } from "./shared";
 
-const tabs = ["General", "Payments", "Membership"];
-
-export function OrgSettingsSkeleton({ showDanger = false }: { showDanger?: boolean }) {
+export function OrgSettingsSkeleton() {
   return (
     <Stack gap={6}>
-      <SettingsTabsHeaderSkeleton tabs={tabs} />
+      <Stack gap={1}>
+        <LineSkeleton className="text-2xl font-semibold tracking-tight w-24" />
+        <LineSkeleton className="text-sm text-muted-foreground w-56" />
+      </Stack>
 
       <Card>
         <CardHeader>
@@ -45,17 +46,6 @@ export function OrgSettingsSkeleton({ showDanger = false }: { showDanger?: boole
           <Skeleton className="h-8 w-28 rounded-lg" />
         </CardFooter>
       </Card>
-
-      {showDanger ? (
-        <Card>
-          <CardHeader>
-            <CardTitleSkeleton className="w-24" />
-          </CardHeader>
-          <CardContent>
-            <Skeleton className="h-8 w-36 rounded-lg" />
-          </CardContent>
-        </Card>
-      ) : null}
     </Stack>
   );
 }

@@ -1,4 +1,6 @@
 import { useNavigate } from "@tanstack/react-router";
+import { useQuery } from "convex/react";
+import { api } from "@/convex/_generated/api";
 import {
   DropdownMenu,
   DropdownMenuContent,
@@ -9,14 +11,15 @@ import {
 } from "@/components/ui/dropdown-menu";
 import { SidebarMenu, SidebarMenuButton, SidebarMenuItem } from "@/components/ui/sidebar";
 import { EntityAvatar } from "@/components/entity-avatar";
-import { signOutReturnTo, useAuth } from "@/lib/auth";
+import { useAuth } from "@/lib/auth";
 
 export function UserButton() {
-  const { user, signOut } = useAuth();
+  const user = useQuery(api.users.current);
+  const { signOut } = useAuth();
   const navigate = useNavigate();
   if (!user) return null;
 
-  const name = [user.firstName, user.lastName].filter(Boolean).join(" ") || user.email || "Account";
+  const name = user.name || user.email || "Account";
 
   return (
     <SidebarMenu>
@@ -25,11 +28,7 @@ export function UserButton() {
           <DropdownMenuTrigger
             render={
               <SidebarMenuButton size="lg">
-                <EntityAvatar
-                  seed={user.email ?? user.id}
-                  name={name}
-                  src={user.profilePictureUrl}
-                />
+                <EntityAvatar seed={user.email} name={name} src={user.profilePictureUrl} />
                 <span className="flex-1 truncate text-left text-sm font-medium">{name}</span>
               </SidebarMenuButton>
             }
@@ -39,16 +38,16 @@ export function UserButton() {
             <DropdownMenuSeparator />
             <DropdownMenuItem
               onClick={() => {
-                void navigate({ to: "/dashboard/settings" });
+                void navigate({ to: "/dashboard/settings/account" });
               }}
             >
-              Settings
+              Profile
             </DropdownMenuItem>
             <DropdownMenuSeparator />
             <DropdownMenuItem
               onClick={async () => {
-                signOut({ returnTo: signOutReturnTo });
-                await navigate({ to: "/home" });
+                signOut();
+                await navigate({ to: "/" });
               }}
             >
               Sign out

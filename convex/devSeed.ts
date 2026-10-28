@@ -10,23 +10,14 @@ import { setTicketCheckedIn } from "./lib/checkIn";
 import { normalizeHexColor } from "./lib/color";
 import { seedEvents, type SeedCampaign, type SeedEvent } from "./lib/devSeedEvents";
 import {
-  seedInvitations,
+  seedOrg,
   seedMemberships,
-  seedOrgs,
-  seedStripeAccountId,
   seedUsers,
   type SeedImage,
-  type SeedOrgKey,
   type SeedUserKey,
 } from "./lib/devSeedFixtures";
 import { renderSeedImagePng } from "./lib/devSeedImages";
 import { assertLocalDeployment } from "./lib/localMode";
-import {
-  setOrganizationStripeAccountId,
-  updateOrganizationStripeStatus,
-  upsertMembershipFromWorkos,
-  upsertOrganizationFromWorkos,
-} from "./lib/orgMirror";
 import { incrementFieldAnswerCountsFromValues } from "./lib/participantFieldAnswerCounts";
 import {
   buildFieldValuesFromFields,
@@ -34,8 +25,7 @@ import {
   validateAttendee,
 } from "./lib/registrations";
 import { slugify } from "./lib/slug";
-import { upsertUserFromWorkos } from "./lib/users";
-import schema, { membershipStatus } from "./schema";
+import schema from "./schema";
 
 // Local development data. Run through `pnpm db:seed` and `pnpm db:reset`
 // (scripts/db.ts). Every function here refuses to run on a cloud deployment.
@@ -50,7 +40,7 @@ const APP_TABLES = Object.keys(schema.tables) as TableNames[];
 // Identifies the dataset this module writes, so a rerun is a no-op even after
 // signing in as a seeded user has created their row (users.ensureCurrent).
 const SEED_MARKER = "dataset";
-// Bounds the local state the WorkOS Emulate seed reads. Local development
+// Bounds the local state the local auth issuer seed reads. Local development
 // data, well below this.
 const STATE_LIMIT = 1000;
 
@@ -80,10 +70,10 @@ function richText(paragraphs: readonly string[]) {
 
 /** Every generated image the dataset uses, keyed for `ImageIds`. */
 function imageSpecs(): { key: string; image: SeedImage; size: readonly [number, number] }[] {
-  const orgImages = Object.entries(seedOrgs).flatMap(([org, { branding }]) => [
-    { key: `org-${org}-icon`, image: branding.icon, size: IMAGE_SIZES.icon },
-    { key: `org-${org}-logo`, image: branding.logo, size: IMAGE_SIZES.logo },
-  ]);
+  const orgImages = [
+    { key: "org-icon", image: seedOrg.icon, size: IMAGE_SIZES.icon },
+    { key: "org-logo", image: seedOrg.logo, size: IMAGE_SIZES.logo },
+  ];
   const eventImages = seedEvents.flatMap((event) =>
     event.cover ? [{ key: `event-${event.key}`, image: event.cover, size: IMAGE_SIZES.cover }] : [],
   );
@@ -101,88 +91,92 @@ async function hasSeedMarker(ctx: QueryCtx): Promise<boolean> {
 
 type SeededIds = {
   users: Record<SeedUserKey, Id<"users">>;
-  orgs: Record<SeedOrgKey, Id<"organizations">>;
-  /** Each org's owner membership, used as the Organiser for Check-ins. */
-  ownerMemberships: Record<SeedOrgKey, Doc<"memberships">>;
+  org: Id<"organizations">;
+  /** The admin membership, used as the Organiser for Check-ins. */
+  adminMembership: Doc<"memberships">;
 };
 
-// Users, orgs, and memberships go through the same upserts the WorkOS webhook
-// uses, so seeded rows hold the same invariants as real ones. They are plain
-// helpers rather than nested mutations, keeping the whole dataset in one
-// transaction, and they update rows a sign-in already created.
+// Users, the organisation, and memberships are upserted by subject/name so a rerun (or
+// a sign-in before the seed) updates the existing rows instead of duplicating
+// them. Plain helpers rather than nested mutations, keeping the whole dataset
+// in one transaction.
 async function seedPeople(ctx: MutationCtx): Promise<SeededIds> {
   const users = {} as SeededIds["users"];
   for (const [key, user] of Object.entries(seedUsers)) {
-    users[key as SeedUserKey] = await upsertUserFromWorkos(ctx, user);
-  }
-
-  const orgs = {} as SeededIds["orgs"];
-  for (const [key, org] of Object.entries(seedOrgs)) {
-    orgs[key as SeedOrgKey] = await upsertOrganizationFromWorkos(ctx, {
-      workosOrgId: org.workosOrgId,
-      name: org.name,
-    });
-  }
-
-  const ownerMemberships = {} as SeededIds["ownerMemberships"];
-  for (const membership of seedMemberships) {
-    const membershipId = await upsertMembershipFromWorkos(ctx, {
-      workosMembershipId: membership.workosMembershipId,
-      workosOrgId: seedOrgs[membership.org].workosOrgId,
-      workosUserId: seedUsers[membership.user].workosUserId,
-      role: membership.role,
-      status: "active",
-    });
-    if (membership.role !== "owner") continue;
-    const row = await ctx.db.get(membershipId);
-    if (!row) throw new ConvexError(`Seed membership ${membership.workosMembershipId} missing`);
-    ownerMemberships[membership.org] = row;
-  }
-
-  for (const invitation of seedInvitations) {
-    await upsertUserFromWorkos(ctx, {
-      workosUserId: invitation.workosUserId,
-      email: invitation.email,
-    });
-    await upsertMembershipFromWorkos(ctx, {
-      workosMembershipId: invitation.workosMembershipId,
-      workosOrgId: seedOrgs[invitation.org].workosOrgId,
-      workosUserId: invitation.workosUserId,
-      role: "member",
-      status: "pending",
-    });
-  }
-
-  return { users, orgs, ownerMemberships };
-}
-
-// Links each `stripeConnected` org to the account the Stripe emulator seeds
-// for it, already payments-enabled, through the helpers Connect uses.
-async function linkStripeAccounts(ctx: MutationCtx, orgs: SeededIds["orgs"]) {
-  for (const [key, org] of Object.entries(seedOrgs)) {
-    if (!org.stripeConnected) continue;
-    const stripeAccountId = seedStripeAccountId(key as SeedOrgKey);
-    await setOrganizationStripeAccountId(ctx, {
-      orgId: orgs[key as SeedOrgKey],
-      stripeAccountId,
-    });
-    await updateOrganizationStripeStatus(ctx, {
-      stripeAccountId,
-      paymentsEnabled: true,
-    });
-  }
-}
-
-async function applyBranding(ctx: MutationCtx, orgs: SeededIds["orgs"], images: ImageIds) {
-  for (const [key, { branding }] of Object.entries(seedOrgs)) {
-    await ctx.db.patch(orgs[key as SeedOrgKey], {
-      accentColor: normalizeHexColor(branding.accentColor),
-      publicDescription: richText([branding.publicDescription]),
-      iconStorageId: images[`org-${key}-icon`],
-      logoStorageId: images[`org-${key}-logo`],
+    const subject = user.subject;
+    const existing = await ctx.db
+      .query("users")
+      .withIndex("by_subject", (q) => q.eq("subject", subject))
+      .unique();
+    const name = [user.firstName, user.lastName].filter(Boolean).join(" ");
+    if (existing) {
+      // Leave a customized name or photo alone: the seed must not undo an edit.
+      await ctx.db.patch(existing._id, {
+        email: user.email,
+        name: existing.nameCustomized ? existing.name : name,
+        updatedAt: Date.now(),
+      });
+      users[key as SeedUserKey] = existing._id;
+      continue;
+    }
+    users[key as SeedUserKey] = await ctx.db.insert("users", {
+      subject,
+      email: user.email,
+      name,
+      nameCustomized: false,
+      avatarCustomized: false,
       updatedAt: Date.now(),
     });
   }
+
+  const existingOrg = await ctx.db.query("organizations").first();
+  const org: Id<"organizations"> =
+    existingOrg?._id ??
+    (await ctx.db.insert("organizations", {
+      name: seedOrg.name,
+      updatedAt: Date.now(),
+    }));
+
+  let adminMembership: Doc<"memberships"> | null = null;
+  for (const membership of seedMemberships) {
+    const userId = users[membership.user];
+    const existing = await ctx.db
+      .query("memberships")
+      .withIndex("by_org_and_user", (q) => q.eq("orgId", org).eq("userId", userId))
+      .unique();
+    const membershipId = existing
+      ? (await ctx.db.patch(existing._id, {
+          role: membership.role,
+          status: "active",
+          updatedAt: Date.now(),
+        }),
+        existing._id)
+      : await ctx.db.insert("memberships", {
+          orgId: org,
+          userId,
+          role: membership.role,
+          status: "active",
+          updatedAt: Date.now(),
+        });
+    if (membership.role !== "admin") continue;
+    const row = await ctx.db.get(membershipId);
+    if (!row) throw new ConvexError("Seed admin membership missing");
+    adminMembership = row;
+  }
+  if (!adminMembership) throw new ConvexError("Seed needs an admin membership");
+
+  return { users, org, adminMembership };
+}
+
+async function applyBranding(ctx: MutationCtx, org: Id<"organizations">, images: ImageIds) {
+  await ctx.db.patch(org, {
+    name: seedOrg.name,
+    accentColor: normalizeHexColor(seedOrg.accentColor),
+    publicDescription: richText([seedOrg.publicDescription]),
+    iconStorageId: images["org-icon"],
+    logoStorageId: images["org-logo"],
+    updatedAt: Date.now(),
+  });
 }
 
 async function insertFields(ctx: MutationCtx, eventId: Id<"events">, fixture: SeedEvent) {
@@ -322,7 +316,7 @@ async function seedEvent(ctx: MutationCtx, ids: SeededIds, fixture: SeedEvent, i
   const startDate = utcMidnightInDays(fixture.startInDays);
   const durationDays = fixture.durationDays ?? 1;
   const eventId = await insertEvent(ctx, {
-    orgId: ids.orgs[fixture.org],
+    orgId: ids.org,
     name: fixture.name,
     status: fixture.status,
     ticketPriceCents: fixture.ticketPriceCents,
@@ -341,7 +335,7 @@ async function seedEvent(ctx: MutationCtx, ids: SeededIds, fixture: SeedEvent, i
   if (!event) throw new ConvexError("Seed event missing");
 
   const fields = await insertFields(ctx, eventId, fixture);
-  const organiser = ids.ownerMemberships[fixture.org];
+  const organiser = ids.adminMembership;
   const registrations = await insertRegistrations(ctx, event, fields, fixture, organiser);
 
   for (const person of fixture.waitlist ?? []) {
@@ -377,142 +371,26 @@ export const isSeeded = internalQuery({
 });
 
 /**
- * The WorkOS-affecting rows already in the local database, so the launcher can
- * seed WorkOS Emulate with entities created at runtime before a restart. Runs
- * through `convex run`; a cloud deployment refuses it.
+ * The people already in the local database, so the local auth issuer can list
+ * them in its picker after a restart. Runs through `convex run`; a cloud
+ * deployment refuses it.
  */
-export const workosSeedState = internalQuery({
+export const authAccounts = internalQuery({
   args: {},
   handler: async (ctx) => {
     assertLocalDeployment("Local state is only available on a local Convex backend");
-    const [users, organizations, memberships] = await Promise.all([
-      ctx.db.query("users").take(STATE_LIMIT),
-      ctx.db.query("organizations").take(STATE_LIMIT),
-      ctx.db.query("memberships").take(STATE_LIMIT),
-    ]);
+    const users = await ctx.db.query("users").take(STATE_LIMIT);
     return {
-      // False until `pnpm db:seed` finishes, including when the tables are
-      // still empty. The emulator keeps the fixture memberships in that case
-      // so a later seed lines up with them.
+      // False until `pnpm db:seed` finishes, including when the table is still
+      // empty. The issuer falls back to the fixtures in that case.
       seeded: await hasSeedMarker(ctx),
-      users: users.map(({ workosUserId, email, firstName, lastName }) => ({
-        workosUserId,
+      users: users.map(({ subject, email, name, profilePictureUrl }) => ({
+        subject,
         email,
-        firstName,
-        lastName,
-      })),
-      organizations: organizations.map(({ _id, workosOrgId, name }) => ({
-        id: _id,
-        workosOrgId,
         name,
-      })),
-      memberships: memberships.map(({ orgId, workosUserId, role, status }) => ({
-        orgId,
-        workosUserId,
-        role,
-        status,
+        pictureUrl: profilePictureUrl,
       })),
     };
-  },
-});
-
-type EmulatorMembershipId = {
-  workosOrgId: string;
-  workosUserId: string;
-  workosMembershipId: string;
-  status: "pending" | "active" | "inactive";
-};
-
-// Active outranks pending, which outranks inactive. The emulator can report
-// more than one membership for the same organisation and user; the row Convex
-// keeps is the live one.
-const MEMBERSHIP_STATUS_RANK: Record<EmulatorMembershipId["status"], number> = {
-  active: 0,
-  pending: 1,
-  inactive: 2,
-};
-
-function preferredEmulatorMemberships(
-  memberships: readonly EmulatorMembershipId[],
-): EmulatorMembershipId[] {
-  const best = new Map<string, EmulatorMembershipId>();
-  for (const membership of memberships) {
-    const key = `${membership.workosOrgId}\0${membership.workosUserId}`;
-    const current = best.get(key);
-    if (
-      !current ||
-      MEMBERSHIP_STATUS_RANK[membership.status] < MEMBERSHIP_STATUS_RANK[current.status]
-    ) {
-      best.set(key, membership);
-    }
-  }
-  return [...best.values()];
-}
-
-/**
- * Copies WorkOS Emulate's minted membership ids onto the local rows they
- * belong to. The emulator will not take the ids Convex stored, so after each
- * start those ids no longer match. Matched by organisation and user. An
- * organisation id that starts with `local_` was never created in WorkOS and
- * is left alone. Runs through `convex run` before the app is exposed.
- */
-export const syncWorkosMembershipIds = internalMutation({
-  args: {
-    memberships: v.array(
-      v.object({
-        workosOrgId: v.string(),
-        workosUserId: v.string(),
-        workosMembershipId: v.string(),
-        status: membershipStatus,
-      }),
-    ),
-  },
-  handler: async (ctx, { memberships }): Promise<{ patched: number }> => {
-    assertLocalDeployment("Membership ids are only synced on a local Convex backend");
-    const orgIdByWorkosOrgId = new Map<string, Id<"organizations"> | null>();
-    const pending: { rowId: Id<"memberships">; workosMembershipId: string }[] = [];
-    for (const membership of preferredEmulatorMemberships(memberships)) {
-      if (membership.workosOrgId.startsWith("local_")) continue;
-      let orgId = orgIdByWorkosOrgId.get(membership.workosOrgId);
-      if (orgId === undefined) {
-        const org = await ctx.db
-          .query("organizations")
-          .withIndex("by_workos_id", (q) => q.eq("workosOrgId", membership.workosOrgId))
-          .unique();
-        orgId = org?._id ?? null;
-        orgIdByWorkosOrgId.set(membership.workosOrgId, orgId);
-      }
-      if (!orgId) continue;
-      const resolvedOrgId = orgId;
-      const row = await ctx.db
-        .query("memberships")
-        .withIndex("by_org_and_workos_user", (q) =>
-          q.eq("orgId", resolvedOrgId).eq("workosUserId", membership.workosUserId),
-        )
-        .unique();
-      if (!row || row.workosMembershipId === membership.workosMembershipId) continue;
-      pending.push({ rowId: row._id, workosMembershipId: membership.workosMembershipId });
-    }
-    // A row that is about to leave its id does not block the row that wants
-    // it. Each minted id is written once, so a later lookup cannot see two.
-    const movingIds = new Set(pending.map((item) => item.rowId));
-    const claimed = new Set<string>();
-    let patched = 0;
-    for (const item of pending) {
-      if (claimed.has(item.workosMembershipId)) continue;
-      const holder = await ctx.db
-        .query("memberships")
-        .withIndex("by_workos_id", (q) => q.eq("workosMembershipId", item.workosMembershipId))
-        .unique();
-      if (holder && holder._id !== item.rowId && !movingIds.has(holder._id)) continue;
-      await ctx.db.patch(item.rowId, {
-        workosMembershipId: item.workosMembershipId,
-        updatedAt: Date.now(),
-      });
-      claimed.add(item.workosMembershipId);
-      patched += 1;
-    }
-    return { patched };
   },
 });
 
@@ -527,8 +405,7 @@ export const writeDataset = internalMutation({
       return { seeded: false };
     }
     const ids = await seedPeople(ctx);
-    await linkStripeAccounts(ctx, ids.orgs);
-    await applyBranding(ctx, ids.orgs, images);
+    await applyBranding(ctx, ids.org, images);
     for (const event of seedEvents) {
       await seedEvent(ctx, ids, event, images);
     }

@@ -30,7 +30,6 @@ async function completePaidSession(
 
 export const createCheckout = action({
   args: {
-    orgSlug: v.string(),
     eventSlug: v.string(),
     attendeeName: v.string(),
     attendeeEmail: v.string(),
@@ -44,13 +43,11 @@ export const createCheckout = action({
 
     const stripe = getStripe();
     const appUrl = getAppUrl();
-    const eventUrl = `${appUrl}/${prep.orgSlug}/${prep.eventSlug}`;
+    const eventUrl = `${appUrl}/events/${prep.eventSlug}`;
 
     // A retried submission whose Stripe session already exists resumes it.
     if (prep.stripeSessionId) {
-      const existing = await stripe.checkout.sessions.retrieve(prep.stripeSessionId, undefined, {
-        stripeAccount: prep.stripeAccountId,
-      });
+      const existing = await stripe.checkout.sessions.retrieve(prep.stripeSessionId);
       if (existing.status === "open" && existing.url) return { url: existing.url };
       if (existing.status === "complete") {
         // Paid, but the webhook hasn't confirmed it yet: finalise now so a
@@ -85,10 +82,7 @@ export const createCheckout = action({
         success_url: `${eventUrl}/success?cs={CHECKOUT_SESSION_ID}`,
         cancel_url: `${eventUrl}/register`,
       },
-      {
-        stripeAccount: prep.stripeAccountId,
-        idempotencyKey: prep.checkoutId,
-      },
+      { idempotencyKey: prep.checkoutId },
     );
 
     if (!session.url) throw new ConvexError("Could not create checkout session");
@@ -115,16 +109,15 @@ function isPermanentStripeError(err: unknown): boolean {
 async function expireOpenSession(
   stripe: Stripe,
   stripeSessionId: string,
-  options: Stripe.RequestOptions,
 ): Promise<Stripe.Checkout.Session> {
-  const session = await stripe.checkout.sessions.retrieve(stripeSessionId, undefined, options);
+  const session = await stripe.checkout.sessions.retrieve(stripeSessionId);
   if (session.status !== "open") return session;
   try {
-    return await stripe.checkout.sessions.expire(stripeSessionId, undefined, options);
+    return await stripe.checkout.sessions.expire(stripeSessionId);
   } catch (err) {
     // It may have completed or expired in the meantime; re-read to decide.
     console.warn("Could not expire superseded Stripe session", stripeSessionId, err);
-    return await stripe.checkout.sessions.retrieve(stripeSessionId, undefined, options);
+    return await stripe.checkout.sessions.retrieve(stripeSessionId);
   }
 }
 
@@ -136,7 +129,6 @@ async function expireOpenSession(
 export const expireSupersededSession = internalAction({
   args: {
     stripeSessionId: v.string(),
-    stripeAccountId: v.string(),
     stripeExpiresAt: v.number(),
     attempt: v.optional(v.number()),
   },
@@ -144,9 +136,7 @@ export const expireSupersededSession = internalAction({
     const attempt = args.attempt ?? 0;
     let failure: unknown = "session still open";
     try {
-      const session = await expireOpenSession(getStripe(), args.stripeSessionId, {
-        stripeAccount: args.stripeAccountId,
-      });
+      const session = await expireOpenSession(getStripe(), args.stripeSessionId);
       // Already expired: nothing to do. Async payments still processing are
       // finalised by the async_payment_succeeded webhook.
       await completePaidSession(ctx, session);

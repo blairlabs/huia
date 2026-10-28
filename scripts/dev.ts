@@ -60,7 +60,7 @@ async function main() {
   if (changed.length > 0) group.log("dev", `set Convex env: ${changed.join(", ")}`);
 
   // Against a cloud deployment the app URL comes from the environment
-  // (WorkOS redirect URIs are registered for it), so the port must match.
+  // (Authentik redirect URIs are registered for it), so the port must match.
   const configuredAppUrl = !isLocal && process.env.VITE_APP_URL;
   if (configuredAppUrl && new URL(configuredAppUrl).port !== String(ports.app)) {
     group.log(

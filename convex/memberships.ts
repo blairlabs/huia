@@ -1,117 +1,79 @@
 import { v } from "convex/values";
 import { ConvexError } from "convex/values";
-import { internal } from "./_generated/api";
 import { mutation, query } from "./_generated/server";
-import type { Doc, Id } from "./_generated/dataModel";
-import type { MutationCtx, QueryCtx } from "./_generated/server";
-import { membershipRole } from "./schema";
-import { getMembership, requireMembership, requireOwner, requireUser } from "./lib/auth";
+import type { Doc } from "./_generated/dataModel";
+import { getCurrentMembership, requireAdmin, requireOrganization } from "./lib/auth";
 import { CAPPED_LIST_READ_LIMIT, toCappedList } from "./lib/cappedList";
+import { upsertAdminMembership } from "./lib/memberships";
 
-export const listForOrg = query({
-  args: { orgId: v.id("organizations") },
-  handler: async (ctx, { orgId }) => {
-    await requireMembership(ctx, orgId);
-    const overRead = await ctx.db
-      .query("memberships")
-      .withIndex("by_org", (q) => q.eq("orgId", orgId))
-      .take(CAPPED_LIST_READ_LIMIT);
+/** The caller's role in the organisation, or null when they have no access yet. */
+export const current = query({
+  args: {},
+  handler: async (ctx): Promise<Doc<"memberships">["role"] | null> => {
+    const membership = await getCurrentMembership(ctx);
+    return membership?.role ?? null;
+  },
+});
+
+/**
+ * Everyone who has signed in, with their membership if they have one, newest
+ * first so a just-created account is easy to find. The access screen lists
+ * this, so an admin can grant or revoke. Like the other organiser lists, it is
+ * capped and reports whether more people exist past the cap.
+ */
+export const listPeople = query({
+  args: {},
+  handler: async (ctx) => {
+    const org = await requireOrganization(ctx);
+    await requireAdmin(ctx, org._id);
+    const overRead = await ctx.db.query("users").order("desc").take(CAPPED_LIST_READ_LIMIT);
     const list = toCappedList(overRead);
     return {
       ...list,
       rows: await Promise.all(
-        list.rows.map(async (m) => {
-          const user = await ctx.db.get(m.userId);
-          return { ...m, user };
-        }),
+        list.rows.map(async (user) => ({
+          user,
+          membership: await ctx.db
+            .query("memberships")
+            .withIndex("by_org_and_user", (q) => q.eq("orgId", org._id).eq("userId", user._id))
+            .unique(),
+        })),
       ),
     };
   },
 });
 
-export const myRole = query({
-  args: { orgId: v.id("organizations") },
-  handler: async (ctx, { orgId }) => {
-    const membership = await getMembership(ctx, orgId);
-    return membership?.role ?? null;
+/** Grants access. Anyone with access is an admin, so this makes them one. */
+export const grant = mutation({
+  args: { userId: v.id("users") },
+  handler: async (ctx, { userId }) => {
+    const org = await requireOrganization(ctx);
+    await requireAdmin(ctx, org._id);
+    const user = await ctx.db.get(userId);
+    if (!user) throw new ConvexError("User not found");
+    await upsertAdminMembership(ctx, org._id, userId);
   },
 });
 
-export const changeRole = mutation({
-  args: { membershipId: v.id("memberships"), role: membershipRole },
-  handler: async (ctx, { membershipId, role }) => {
-    const target = await ctx.db.get(membershipId);
-    if (!target) throw new ConvexError("Membership not found");
-    await requireOwner(ctx, target.orgId);
-
-    if (target.role === "owner" && role === "member") {
-      const owners = await countActiveOwners(ctx, target.orgId);
-      if (owners <= 1) throw new ConvexError("An organisation must keep at least one owner");
-    }
-    await ctx.db.patch(membershipId, { role, updatedAt: Date.now() });
-  },
-});
-
-export const remove = mutation({
+/**
+ * Revokes access by marking the membership inactive, so earlier check-ins that
+ * reference it still resolve. The last admin cannot be revoked.
+ */
+export const revoke = mutation({
   args: { membershipId: v.id("memberships") },
   handler: async (ctx, { membershipId }) => {
     const target = await ctx.db.get(membershipId);
     if (!target) throw new ConvexError("Membership not found");
-    const actor = await requireOwner(ctx, target.orgId);
-    if (target._id === actor._id) {
-      throw new ConvexError("Use leave organisation to remove yourself");
-    }
-    if (target.role === "owner") {
-      const owners = await countActiveOwners(ctx, target.orgId);
-      if (owners <= 1) throw new ConvexError("An organisation must keep at least one owner");
-    }
-    await deleteMembership(ctx, target);
+    await requireAdmin(ctx, target.orgId);
+    if (target.status !== "active") return;
+
+    // Two is enough to know whether this is the last active admin.
+    const activeAdmins = await ctx.db
+      .query("memberships")
+      .withIndex("by_org_and_status", (q) => q.eq("orgId", target.orgId).eq("status", "active"))
+      .take(2);
+    if (activeAdmins.length <= 1) throw new ConvexError("The last admin cannot be revoked");
+
+    await ctx.db.patch(membershipId, { status: "inactive", updatedAt: Date.now() });
   },
 });
-
-export const leave = mutation({
-  args: { orgId: v.id("organizations") },
-  handler: async (ctx, { orgId }) => {
-    const membership = await requireMembership(ctx, orgId);
-    const user = await requireUser(ctx);
-    if (membership.userId !== user._id) {
-      throw new ConvexError("Membership does not belong to the current user");
-    }
-    if (membership.role === "owner") {
-      const owners = await countActiveOwners(ctx, orgId);
-      if (owners <= 1) {
-        throw new ConvexError(
-          "Transfer ownership or delete the organisation before leaving as the only owner",
-        );
-      }
-    }
-    await deleteMembership(ctx, membership);
-  },
-});
-
-async function deleteMembership(ctx: MutationCtx, membership: Doc<"memberships">) {
-  const org = await ctx.db.get(membership.orgId);
-  await ctx.db.delete(membership._id);
-  // A `local_` id was never created in WorkOS. The org and user ids let the
-  // action find the emulator's membership when a restart minted a new id.
-  if (
-    !org ||
-    membership.workosMembershipId.startsWith("local_") ||
-    org.workosOrgId.startsWith("local_")
-  ) {
-    return;
-  }
-  await ctx.scheduler.runAfter(0, internal.workos.deleteOrganizationMembershipFromWorkos, {
-    workosMembershipId: membership.workosMembershipId,
-    workosOrgId: org.workosOrgId,
-    workosUserId: membership.workosUserId,
-  });
-}
-
-async function countActiveOwners(ctx: QueryCtx, orgId: Id<"organizations">): Promise<number> {
-  const memberships = await ctx.db
-    .query("memberships")
-    .withIndex("by_org", (q) => q.eq("orgId", orgId))
-    .collect();
-  return memberships.filter((m) => m.role === "owner" && m.status === "active").length;
-}

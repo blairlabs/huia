@@ -16,6 +16,7 @@ import { requirePublicEventBySlugs } from "./lib/events";
 import { isAcceptingRegistrations } from "./lib/eventStatus";
 import { isCheckoutAttemptKey } from "./lib/checkoutAttempt";
 import {
+  assertEmailAvailableForEvent,
   confirmRegistration,
   type FieldValues,
   validateAndBuildFieldValues,
@@ -177,6 +178,12 @@ export const prepare = internalMutation({
     if (completedAccessToken) {
       return { kind: "registered" as const, accessToken: completedAccessToken };
     }
+
+    // Block a new paid attempt when the Event allows one Registration per email
+    // and this email already has one. Completion does not repeat the check, so
+    // a payment that goes through after a competing Registration appears is
+    // still honoured.
+    await assertEmailAvailableForEvent(ctx, event, email);
 
     // Earlier pending checkouts for this same form submission (double-submit,
     // retry, or an edit before resubmitting). At most one is reused below; the

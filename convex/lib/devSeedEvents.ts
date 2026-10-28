@@ -75,6 +75,8 @@ export type SeedEvent = {
   name: string;
   status: "draft" | "waitlist" | "accepting" | "closed";
   ticketPriceCents: number;
+  /** Defaults to false: one Registration per email. */
+  allowMultipleRegistrationsPerEmail?: boolean;
   location: string;
   contactEmail?: string;
   /** Days from the seed date (UTC) to the start date; negative for past events. */
@@ -320,6 +322,8 @@ export const seedEvents: readonly SeedEvent[] = [
     name: "Kids Coding Saturday",
     status: "accepting",
     ticketPriceCents: 0,
+    // Parents register more than one child under their own email.
+    allowMultipleRegistrationsPerEmail: true,
     location: "Tūranga Central Library, Christchurch",
     startInDays: 14,
     description: [

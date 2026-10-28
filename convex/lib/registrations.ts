@@ -101,6 +101,28 @@ export function validateAttendee(name: string, email: string): { name: string; e
   return { name: trimmedName, email: trimmedEmail };
 }
 
+/**
+ * Enforces the Event's one-registration-per-email setting. Callers that create
+ * or change a Registration pass the attendee email through here first. Paid
+ * checkout completion deliberately skips this: a payment that already went
+ * through must register even if another Registration appeared in the meantime.
+ */
+export async function assertEmailAvailableForEvent(
+  ctx: MutationCtx,
+  event: Doc<"events">,
+  email: string,
+  excludeRegistrationId?: Id<"registrations">,
+): Promise<void> {
+  if (event.allowMultipleRegistrationsPerEmail) return;
+  const existing = await ctx.db
+    .query("registrations")
+    .withIndex("by_event_and_email", (q) => q.eq("eventId", event._id).eq("attendeeEmail", email))
+    .first();
+  if (existing && existing._id !== excludeRegistrationId) {
+    throw new ConvexError("This email is already registered for this event");
+  }
+}
+
 export async function confirmRegistration(
   ctx: MutationCtx,
   args: {

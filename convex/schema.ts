@@ -188,6 +188,9 @@ export default defineSchema({
     endDate: v.optional(v.number()),
     contactEmail: v.optional(v.string()),
     ticketPriceCents: v.number(),
+    // When false, an email can register only once per Event. Events for children
+    // often need several Registrations under one parent's email.
+    allowMultipleRegistrationsPerEmail: v.boolean(),
     waitlistConfirmationText: v.optional(v.string()),
     bannerStorageId: v.optional(v.id("_storage")),
     imageUploadId: v.optional(v.id("eventImageUploads")),
@@ -242,7 +245,9 @@ export default defineSchema({
     attendeeEmail: v.string(),
     fieldValues,
     updatedAt: v.number(),
-  }).index("by_event", ["eventId"]),
+  })
+    .index("by_event", ["eventId"])
+    .index("by_event_and_email", ["eventId", "attendeeEmail"]),
 
   discountCodes: defineTable({
     eventId: v.id("events"),

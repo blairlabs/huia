@@ -4,7 +4,7 @@ Event registration and ticketing for one organisation.
 
 ## Getting started
 
-Install Node.js 22 or later and any recent pnpm. pnpm switches itself to the version pinned in `packageManager` in `package.json`. Then:
+Install Node.js 24 or later and any recent pnpm. pnpm switches itself to the version pinned in `packageManager` in `package.json`. Then:
 
 ```bash
 pnpm install

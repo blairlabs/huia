@@ -2,7 +2,7 @@
 
 # Nitro bundles the server and its dependencies into .output, so the runtime
 # stage needs neither pnpm nor node_modules.
-FROM node:22-bookworm-slim AS build
+FROM node:24-bookworm-slim AS build
 ENV PNPM_HOME=/pnpm \
     PATH=/pnpm:$PATH \
     COREPACK_ENABLE_DOWNLOAD_PROMPT=0
@@ -24,7 +24,7 @@ ENV VITE_CONVEX_URL=$VITE_CONVEX_URL \
     VITE_AUTHENTIK_CLIENT_ID=$VITE_AUTHENTIK_CLIENT_ID
 RUN pnpm build
 
-FROM node:22-bookworm-slim AS runtime
+FROM node:24-bookworm-slim AS runtime
 ENV NODE_ENV=production \
     PORT=3000
 WORKDIR /app

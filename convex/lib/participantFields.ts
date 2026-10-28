@@ -14,7 +14,6 @@ export async function listParticipantFields(
   const fields = ctx.db
     .query("participantFields")
     .withIndex("by_event", (q) => q.eq("eventId", eventId));
-  // eslint-disable-next-line @convex-dev/no-collect-in-query
   return limit === undefined ? await fields.collect() : await fields.take(limit);
 }
 

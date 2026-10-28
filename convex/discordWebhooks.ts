@@ -50,13 +50,12 @@ async function brandFor(ctx: QueryCtx, org: Doc<"organizations">) {
 }
 
 async function discordWebhookForOrg(ctx: QueryCtx, orgId: Doc<"organizations">["_id"]) {
-  // `.first()` rather than `.unique()`: a duplicate row from a concurrent first
-  // save must not break every registration or the settings screen. Normal use
-  // keeps exactly one row.
+  // There is one Discord webhook per Organisation. `.unique()` enforces that
+  // invariant and surfaces an unexpected duplicate instead of hiding it.
   return await ctx.db
     .query("discordWebhooks")
     .withIndex("by_org", (q) => q.eq("orgId", orgId))
-    .first();
+    .unique();
 }
 
 /** The admin's webhook and delivery status, or null when none is configured. */

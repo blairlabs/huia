@@ -17,12 +17,12 @@ export async function scheduleDiscordWebhookEvent(
     participantName: string;
   },
 ): Promise<void> {
-  // `.first()` rather than `.unique()`: a duplicate row from a concurrent first
-  // save must not fail the registration that triggers this.
+  // The settings mutation keeps exactly one row per Organisation; `.unique()`
+  // makes an unexpected duplicate explicit rather than silently choosing one.
   const webhook = await ctx.db
     .query("discordWebhooks")
     .withIndex("by_org", (q) => q.eq("orgId", args.orgId))
-    .first();
+    .unique();
 
   if (!webhook || !webhook.enabledEvents.includes(args.kind)) return;
 

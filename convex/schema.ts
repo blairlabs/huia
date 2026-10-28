@@ -225,6 +225,10 @@ export default defineSchema({
     lastDaySort: v.number(),
     contactEmail: v.optional(v.string()),
     ticketPriceCents: v.number(),
+    // The most Participants the Event will register. 0 means unlimited; otherwise
+    // a whole number from 1 to MAX_EVENT_CAPACITY. Registration stops at this
+    // number, and a pending paid Checkout holds a spot against it.
+    capacity: v.number(),
     // When false, an email can register only once per Event. Events for children
     // often need several Registrations under one parent's email.
     allowMultipleRegistrationsPerEmail: v.boolean(),
@@ -237,6 +241,9 @@ export default defineSchema({
     registeredCount: v.number(),
     checkedInCount: v.number(),
     waitlistCount: v.number(),
+    // Seats held by pending paid Checkouts, counted against capacity alongside
+    // registeredCount. Maintained by the checkout mutations in lib/capacity.ts.
+    heldCount: v.number(),
     updatedAt: v.number(),
   })
     // Lists events by creation time; by_org_and_status sorts by status.
@@ -325,9 +332,24 @@ export default defineSchema({
     discountCodeId: v.optional(v.id("discountCodes")),
     discountUseReserved: v.optional(v.boolean()),
     amountCents: v.number(),
-    status: v.union(v.literal("pending"), v.literal("completed"), v.literal("expired")),
+    status: v.union(
+      v.literal("pending"),
+      v.literal("completed"),
+      v.literal("expired"),
+      v.literal("refunded"),
+    ),
+    // True while this pending checkout holds a seat against the Event's capacity.
+    // Cleared when the checkout expires, is refunded, or converts on payment.
+    seatHeld: v.boolean(),
     stripeSessionId: v.optional(v.string()),
     registrationId: v.optional(v.id("registrations")),
+    // Set once Stripe confirms the refund of a payment that arrived after the
+    // Event filled up (a checkout that could no longer hold a seat).
+    refundedAt: v.optional(v.number()),
+    // Set when the refund cannot be completed: Stripe rejected it permanently,
+    // there is no PaymentIntent to refund, or every retry failed. The dashboard
+    // points an Admin at these to refund by hand in Stripe.
+    refundFailedAt: v.optional(v.number()),
     // Client-generated key for one registration form attempt. Retries and
     // double-submits of the same attempt reuse the pending checkout; a new
     // attempt (e.g. a parent registering a second child with the same email)
@@ -342,7 +364,11 @@ export default defineSchema({
     .index("by_event_and_email", ["eventId", "attendeeEmail"])
     .index("by_submission_key", ["submissionKey"])
     .index("by_stripe_session", ["stripeSessionId"])
-    .index("by_status_and_expiry", ["status", "expiresAt"]),
+    .index("by_status_and_expiry", ["status", "expiresAt"])
+    // Reclaims one Event's lapsed seat holds before declaring it full.
+    .index("by_event_and_status_and_expiry", ["eventId", "status", "expiresAt"])
+    // Counts refunds that failed without scanning every successful refund.
+    .index("by_event_and_refund_failed_at", ["eventId", "refundFailedAt"]),
 
   printableTemplates: defineTable({
     eventId: v.id("events"),

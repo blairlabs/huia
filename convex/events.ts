@@ -20,6 +20,7 @@ import {
   WAITLIST_CONFIRMATION_TEXT_MAX_CHARS,
 } from "./lib/limits";
 import { assertCoordinates } from "./lib/geo";
+import { spotsRemaining, validateCapacity } from "./lib/capacity";
 import { listActiveParticipantFields } from "./lib/participantFields";
 import { cancelEmail } from "./lib/resend";
 import { selectOverviewWorkingSet } from "./lib/orgOverview";
@@ -142,6 +143,7 @@ export const getPublic = query({
     return {
       event: {
         ...event,
+        spotsRemaining: spotsRemaining(event),
         imageUrl: event.bannerStorageId ? await ctx.storage.getUrl(event.bannerStorageId) : null,
       },
       org: await toPublicOrg(ctx, org),
@@ -162,6 +164,7 @@ type NewEventFields = Pick<Doc<"events">, "orgId" | "name"> &
       | "contactEmail"
       | "ticketPriceCents"
       | "allowMultipleRegistrationsPerEmail"
+      | "capacity"
     >
   >;
 
@@ -172,6 +175,7 @@ export async function insertEvent(
   {
     ticketPriceCents = 0,
     allowMultipleRegistrationsPerEmail = false,
+    capacity = 0,
     status = "draft",
     ...fields
   }: NewEventFields,
@@ -184,10 +188,12 @@ export async function insertEvent(
     status,
     isPublic,
     ticketPriceCents,
+    capacity,
     allowMultipleRegistrationsPerEmail,
     registeredCount: 0,
     checkedInCount: 0,
     waitlistCount: 0,
+    heldCount: 0,
     lastDaySort: lastDaySort(fields.startDate, fields.endDate),
     updatedAt: Date.now(),
   });
@@ -221,6 +227,8 @@ export const update = mutation({
     contactEmail: v.optional(v.string()),
     ticketPriceCents: v.optional(v.number()),
     allowMultipleRegistrationsPerEmail: v.optional(v.boolean()),
+    // 0 means unlimited. null is not accepted: a missing capacity is unchanged.
+    capacity: v.optional(v.number()),
     // null clears the text; undefined leaves it unchanged.
     waitlistConfirmationText: v.optional(v.union(v.string(), v.null())),
   },
@@ -233,6 +241,7 @@ export const update = mutation({
       latitude,
       longitude,
       ticketPriceCents,
+      capacity,
       waitlistConfirmationText,
       ...rest
     },
@@ -342,6 +351,21 @@ export const update = mutation({
       }
 
       patch.ticketPriceCents = Math.round(ticketPriceCents);
+    }
+
+    if (capacity !== undefined) {
+      const next = validateCapacity(capacity);
+      const committed = event.registeredCount + event.heldCount;
+
+      // Lowering below what is already taken would make the Event overbooked
+      // with no way to honour it. Freeing Registrations first lowers this.
+      if (next > 0 && next < committed) {
+        throw new ConvexError(
+          `Capacity can't be lower than the ${committed} people already registered or checking out`,
+        );
+      }
+
+      patch.capacity = next;
     }
 
     await ctx.db.patch("events", eventId, patch);

@@ -38,13 +38,25 @@ export type StoredCheckoutSession = {
 
 type IdempotentReply = { createdAt: number; status: number; body: JsonValue };
 
+/** A v1 refund in wire shape. */
+export type StoredRefund = {
+  id: string;
+  object: "refund";
+  amount: number;
+  created: number;
+  currency: string;
+  payment_intent: string;
+  status: "succeeded";
+};
+
 type State = {
   checkoutSessions: Record<string, StoredCheckoutSession>;
+  refunds: Record<string, StoredRefund>;
   idempotency: Record<string, IdempotentReply>;
 };
 
 function emptyState(): State {
-  return { checkoutSessions: {}, idempotency: {} };
+  return { checkoutSessions: {}, refunds: {}, idempotency: {} };
 }
 
 function isStoredCheckoutSession(value: unknown): value is StoredCheckoutSession {
@@ -60,6 +72,15 @@ function isIdempotentReply(value: unknown): value is IdempotentReply {
   );
 }
 
+function isStoredRefund(value: unknown): value is StoredRefund {
+  return (
+    isRecord(value) &&
+    typeof value.id === "string" &&
+    typeof value.payment_intent === "string" &&
+    typeof value.amount === "number"
+  );
+}
+
 function load(): State {
   if (!existsSync(STATE_FILE)) return emptyState();
 
@@ -72,6 +93,12 @@ function load(): State {
     if (isRecord(parsed.checkoutSessions)) {
       for (const [id, session] of Object.entries(parsed.checkoutSessions)) {
         if (isStoredCheckoutSession(session)) state.checkoutSessions[id] = session;
+      }
+    }
+
+    if (isRecord(parsed.refunds)) {
+      for (const [id, refund] of Object.entries(parsed.refunds)) {
+        if (isStoredRefund(refund)) state.refunds[id] = refund;
       }
     }
 

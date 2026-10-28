@@ -32,6 +32,7 @@ import type * as lib_badge_config from "../lib/badge_config.js";
 import type * as lib_badge_geometry from "../lib/badge_geometry.js";
 import type * as lib_badge_template_fields from "../lib/badge_template_fields.js";
 import type * as lib_batch from "../lib/batch.js";
+import type * as lib_capacity from "../lib/capacity.js";
 import type * as lib_cappedList from "../lib/cappedList.js";
 import type * as lib_checkIn from "../lib/checkIn.js";
 import type * as lib_checkoutAttempt from "../lib/checkoutAttempt.js";
@@ -111,6 +112,7 @@ declare const fullApi: ApiFromModules<{
   "lib/badge_geometry": typeof lib_badge_geometry;
   "lib/badge_template_fields": typeof lib_badge_template_fields;
   "lib/batch": typeof lib_batch;
+  "lib/capacity": typeof lib_capacity;
   "lib/cappedList": typeof lib_cappedList;
   "lib/checkIn": typeof lib_checkIn;
   "lib/checkoutAttempt": typeof lib_checkoutAttempt;

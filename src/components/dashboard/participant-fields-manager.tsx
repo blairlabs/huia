@@ -416,7 +416,7 @@ function EditFieldDialog({ field }: { field: ParticipantField }) {
   return (
     <FieldFormDialog
       trigger={
-        <Button variant="ghost" size="icon-sm" title="Edit field">
+        <Button variant="ghost" size="icon-sm" aria-label="Edit field" title="Edit field">
           <HugeiconsIcon icon={Edit02Icon} size={16} />
         </Button>
       }

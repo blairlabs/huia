@@ -48,20 +48,19 @@ function fontFaceRules({
 
 /** CSS @font-face rules for badge preview (must live inside SVG foreignObject).
  * Each Latin family carries a second rule scoped to the Latin Extended range, so
- * the browser composes both subsets and macrons keep the selected typeface. */
-export function buildBadgeFontFaceCss(): string {
-  return [
-    ...BADGE_FONTS.flatMap((font) => [
-      fontFaceRules({ family: font.family, weights: font.weights }),
-      fontFaceRules({
-        family: font.family,
-        weights: font.latinExtendedWeights,
-        unicodeRange: BADGE_LATIN_EXTENDED_UNICODE_RANGE,
-      }),
-    ]),
-    ...BADGE_CJK_FONTS.map((font) => fontFaceRules({ family: font.family, weights: font.weights })),
-  ].join("\n");
-}
+ * the browser composes both subsets and macrons keep the selected typeface.
+ * Built once at module load so preview re-renders reuse the same string. */
+export const BADGE_FONT_FACE_CSS = [
+  ...BADGE_FONTS.flatMap((font) => [
+    fontFaceRules({ family: font.family, weights: font.weights }),
+    fontFaceRules({
+      family: font.family,
+      weights: font.latinExtendedWeights,
+      unicodeRange: BADGE_LATIN_EXTENDED_UNICODE_RANGE,
+    }),
+  ]),
+  ...BADGE_CJK_FONTS.map((font) => fontFaceRules({ family: font.family, weights: font.weights })),
+].join("\n");
 
 /** CSS font-family stack with CJK fallbacks for HTML preview. */
 export function badgeFontStack(primary: string): string {

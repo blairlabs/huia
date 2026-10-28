@@ -8,6 +8,7 @@ import {
   LeftToRightListBulletIcon,
 } from "@hugeicons/core-free-icons";
 import { Toggle } from "@/components/ui/toggle";
+import { useTiptapContentSync } from "@/lib/use-tiptap-content-sync";
 import type { JSONContent } from "@tiptap/react";
 
 const proseClass = "prose prose-sm prose-zinc max-w-none focus:outline-none min-h-40";
@@ -30,13 +31,7 @@ export function RichTextEditor({
     immediatelyRender: false,
   });
 
-  useEffect(() => {
-    if (!editor) return;
-    const currentContent = editor.getJSON();
-    if (JSON.stringify(currentContent) !== JSON.stringify(value ?? "")) {
-      editor.commands.setContent(value ?? "", { emitUpdate: false });
-    }
-  }, [editor, value]);
+  useTiptapContentSync(editor, value, { emitUpdate: false });
 
   useEffect(() => {
     editor?.setEditable(!disabled, false);

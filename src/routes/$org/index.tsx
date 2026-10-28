@@ -1,5 +1,5 @@
 import { Link, createFileRoute, notFound } from "@tanstack/react-router";
-import { useQuery } from "convex/react";
+import { usePaginatedQuery, useQuery } from "convex/react";
 import { HugeiconsIcon } from "@hugeicons/react";
 import { Calendar03Icon, Location01Icon } from "@hugeicons/core-free-icons";
 import type { FunctionReturnType } from "convex/server";
@@ -8,6 +8,7 @@ import { Container, Row, Stack } from "@/components/layout";
 import { RichTextRenderer } from "@/components/rich-text-renderer";
 import { PublicOrgBreadcrumb } from "@/components/public/public-breadcrumbs";
 import { Text } from "@/components/text";
+import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardFooter, CardHeader, CardTitle } from "@/components/ui/card";
 import {
   Empty,
@@ -19,17 +20,14 @@ import {
 import { Skeleton } from "@/components/ui/skeleton";
 import { LineSkeleton } from "@/components/line-skeleton";
 import { formatEventDates, formatPrice } from "@/lib/format";
-import { hasRichTextContent, richTextToPlainText } from "@/lib/rich-text-content";
+import { hasRichTextContent } from "@/convex/lib/richTextPlainText";
+import { PUBLIC_EVENT_PAGE_SIZE } from "@/convex/lib/limits";
 
 export const Route = createFileRoute("/$org/")({ component: PublicOrgPage });
 
-type PublicOrgPageData = NonNullable<FunctionReturnType<typeof api.organizations.getPublicPage>>;
-type PublicOrgEvent = PublicOrgPageData["events"][number];
+type PublicOrgEvent = FunctionReturnType<typeof api.organizations.listPublicEvents>["page"][number];
 
 function EventCard({ orgSlug, event }: { orgSlug: string; event: PublicOrgEvent }) {
-  const plainText = richTextToPlainText(event.description);
-  const excerpt = plainText.length > 140 ? `${plainText.slice(0, 140).trimEnd()}…` : plainText;
-
   return (
     <Card className="h-full pt-0 transition-shadow hover:shadow-md">
       <Link to="/$org/$event" params={{ org: orgSlug, event: event.slug }} className="block">
@@ -69,7 +67,9 @@ function EventCard({ orgSlug, event }: { orgSlug: string; event: PublicOrgEvent 
               </Row>
             ) : null}
           </Stack>
-          {excerpt ? <p className="line-clamp-3 text-sm text-muted-foreground">{excerpt}</p> : null}
+          {event.excerpt ? (
+            <p className="line-clamp-3 text-sm text-muted-foreground">{event.excerpt}</p>
+          ) : null}
         </Stack>
       </CardContent>
       <CardFooter className="justify-between">
@@ -129,46 +129,63 @@ function PublicOrgSkeleton() {
 
 function PublicOrgPage() {
   const { org: orgSlug } = Route.useParams();
-  const data = useQuery(api.organizations.getPublicPage, { slug: orgSlug });
+  const page = useQuery(api.organizations.getPublicPage, { slug: orgSlug });
+  const events = usePaginatedQuery(
+    api.organizations.listPublicEvents,
+    { slug: orgSlug },
+    { initialNumItems: PUBLIC_EVENT_PAGE_SIZE },
+  );
 
-  if (data === undefined) return <PublicOrgSkeleton />;
-  if (data === null) throw notFound();
+  if (page === undefined || events.status === "LoadingFirstPage") return <PublicOrgSkeleton />;
+  if (page === null) throw notFound();
 
   return (
     <div className="min-h-svh">
       <Container as="header" size="5xl">
-        <PublicOrgBreadcrumb org={data.org} />
+        <PublicOrgBreadcrumb org={page.org} />
       </Container>
 
       <Container as="main" size="5xl" className="py-0 pb-24">
         <Stack gap={4}>
           <Stack gap={4}>
             <Stack gap={3}>
-              <Text variant="title">{data.org.name}</Text>
-              {hasRichTextContent(data.org.publicDescription) ? (
-                <RichTextRenderer content={data.org.publicDescription} />
+              <Text variant="title">{page.org.name}</Text>
+              {hasRichTextContent(page.org.publicDescription) ? (
+                <RichTextRenderer content={page.org.publicDescription} />
               ) : null}
             </Stack>
             <Row className="justify-between">
               <Text variant="title">Events</Text>
               <span className="rounded-full bg-muted px-3 py-1 text-sm text-muted-foreground">
-                {data.events.length} public
+                {page.publicEventCount} public
               </span>
             </Row>
           </Stack>
 
-          {data.events.length > 0 ? (
-            <div className="grid gap-6 md:grid-cols-2 lg:grid-cols-3">
-              {data.events.map((event) => (
-                <EventCard key={event._id} orgSlug={data.org.slug} event={event} />
-              ))}
-            </div>
+          {events.results.length > 0 ? (
+            <Stack gap={6}>
+              <div className="grid gap-6 md:grid-cols-2 lg:grid-cols-3">
+                {events.results.map((event) => (
+                  <EventCard key={event._id} orgSlug={page.org.slug} event={event} />
+                ))}
+              </div>
+              {events.status === "CanLoadMore" || events.status === "LoadingMore" ? (
+                <Button
+                  variant="outline"
+                  className="w-fit"
+                  disabled={events.status === "LoadingMore"}
+                  onClick={() => events.loadMore(PUBLIC_EVENT_PAGE_SIZE)}
+                >
+                  {events.status === "LoadingMore" ? "Loading…" : "Load more events"}
+                </Button>
+              ) : null}
+            </Stack>
           ) : (
             <Empty>
               <EmptyHeader>
                 <EmptyTitle>No public events yet</EmptyTitle>
                 <EmptyDescription>
-                  Check back soon for upcoming events from {data.org.name}.
+                  Check back soon for upcoming events from {page.org.name}.
                 </EmptyDescription>
               </EmptyHeader>
               <EmptyContent />

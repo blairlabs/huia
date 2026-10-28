@@ -6,6 +6,7 @@ import { AppAuthProvider } from "@/lib/auth";
 import { ThemeProvider } from "@/components/theme-provider";
 import { Toaster } from "@/components/ui/sonner";
 import { NotFound } from "@/components/not-found";
+import { RouteErrorScreen } from "@/components/route-error";
 
 export const Route = createRootRoute({
   head: () => ({
@@ -17,6 +18,7 @@ export const Route = createRootRoute({
     links: [{ rel: "stylesheet", href: appCss }],
   }),
   notFoundComponent: NotFound,
+  errorComponent: RouteErrorScreen,
   shellComponent: RootDocument,
 });
 

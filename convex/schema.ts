@@ -149,6 +149,9 @@ export default defineSchema({
     logoStorageId: v.optional(v.id("_storage")),
     accentColor: v.optional(v.string()),
     publicDescription: v.optional(richTextContent),
+    // Denormalised count of this organisation's public Events, so its public
+    // page can show the total without scanning the events table.
+    publicEventCount: v.number(),
     stripeAccountId: v.optional(v.string()),
     // True once the v2 connected account's merchant `card_payments` capability
     // reaches `active` (the v2 replacement for the deprecated `charges_enabled`).
@@ -180,6 +183,9 @@ export default defineSchema({
     slug: v.string(),
     name: v.string(),
     status: eventStatus,
+    // Denormalised copy of isPublicEventStatus(status) so the public page can
+    // page one index stream across the three public statuses.
+    isPublic: v.boolean(),
     description: v.optional(richTextContent),
     location: v.optional(v.string()),
     startDate: v.optional(v.number()),
@@ -203,9 +209,9 @@ export default defineSchema({
     .index("by_org", ["orgId"])
     .index("by_org_and_slug", ["orgId", "slug"])
     .index("by_org_and_status", ["orgId", "status"])
-    .index("by_org_status_start_date_sort_creation_time_desc_sort", [
+    .index("by_org_is_public_start_date_sort_creation_time_desc_sort", [
       "orgId",
-      "status",
+      "isPublic",
       "startDateSort",
       "creationTimeDescSort",
     ])

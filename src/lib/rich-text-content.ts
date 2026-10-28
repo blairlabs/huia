@@ -12,29 +12,3 @@ export type { RichTextContent };
 export const richTextFieldSchema = z
   .custom<JSONContent | undefined>()
   .transform((content) => content as RichTextContent | undefined);
-
-type PlainTextNode = { text?: string; content?: PlainTextNode[] };
-
-export function richTextToPlainText(content: PlainTextNode | undefined): string {
-  if (!content) return "";
-
-  const parts: string[] = [];
-
-  // Adjacent inline text nodes (e.g. a word split at a mark boundary like
-  // `he` + bold `llo`) must be concatenated without a separator; a space is
-  // only inserted at container/block boundaries so words stay intact.
-  function visit(node: PlainTextNode) {
-    if (node.text !== undefined) parts.push(node.text);
-    if (node.content) {
-      node.content.forEach(visit);
-      parts.push(" ");
-    }
-  }
-
-  visit(content);
-  return parts.join("").replace(/\s+/g, " ").trim();
-}
-
-export function hasRichTextContent(content: PlainTextNode | undefined): boolean {
-  return richTextToPlainText(content).length > 0;
-}

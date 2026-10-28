@@ -1,5 +1,6 @@
 import { v } from "convex/values";
 import { ConvexError } from "convex/values";
+import { paginationOptsValidator } from "convex/server";
 import { internal } from "./_generated/api";
 import type { Doc, Id } from "./_generated/dataModel";
 import { internalMutation, internalQuery, mutation, query } from "./_generated/server";
@@ -7,9 +8,13 @@ import type { MutationCtx, QueryCtx } from "./_generated/server";
 import { membershipRole, membershipStatus, richTextContent, type RichTextContent } from "./schema";
 import { getCurrentWorkosUserId, requireMembership, requireOwner } from "./lib/auth";
 import { normalizeHexColor } from "@/convex/lib/color";
-import { PUBLIC_EVENT_STATUSES } from "@/convex/lib/eventStatus";
 import { imageStoragePreview, validateImageStorage } from "@/convex/lib/images";
-import { LIST_LIMIT } from "@/convex/lib/limits";
+import {
+  LIST_LIMIT,
+  PUBLIC_EVENT_EXCERPT_MAX_CHARS,
+  PUBLIC_EVENT_PAGE_SIZE,
+} from "@/convex/lib/limits";
+import { richTextExcerpt, type RichTextPlainTextNode } from "@/convex/lib/richTextPlainText";
 import {
   setOrganizationStripeAccountId,
   uniqueOrgSlug,
@@ -23,11 +28,9 @@ const ICON_MAX_BYTES = 512 * 1024;
 const LOGO_MAX_BYTES = 4 * 1024 * 1024;
 const PUBLIC_DESCRIPTION_MAX_CHARS = 500;
 
-type RichTextNode = { text?: string; content?: RichTextNode[] };
-
 function richTextPlainTextLength(content: RichTextContent, max: number): number {
   let length = 0;
-  function visit(node: RichTextNode) {
+  function visit(node: RichTextPlainTextNode) {
     if (length > max) return;
     if (node.text !== undefined) length += node.text.length;
     for (const child of node.content ?? []) visit(child);
@@ -106,10 +109,28 @@ export async function getIconUrl(ctx: QueryCtx, org: Doc<"organizations">) {
   return org.iconStorageId ? await ctx.storage.getUrl(org.iconStorageId) : null;
 }
 
-// Same order as the by_org_status_start_date_sort_creation_time_desc_sort index.
-function comparePublicEvents(a: Doc<"events">, b: Doc<"events">) {
-  if (a.startDateSort !== b.startDateSort) return a.startDateSort - b.startDateSort;
-  return a.creationTimeDescSort - b.creationTimeDescSort;
+function orgBySlug(ctx: QueryCtx, slug: string) {
+  return ctx.db
+    .query("organizations")
+    .withIndex("by_slug", (q) => q.eq("slug", slug))
+    .unique();
+}
+
+/**
+ * Moves an organisation's public Event count when one of its Events becomes
+ * public or stops being public. The public page reads the stored count instead
+ * of counting rows.
+ */
+export async function adjustPublicEventCount(
+  ctx: MutationCtx,
+  orgId: Id<"organizations">,
+  delta: 1 | -1,
+) {
+  const org = await ctx.db.get(orgId);
+  if (!org) return;
+  await ctx.db.patch(orgId, {
+    publicEventCount: Math.max(0, org.publicEventCount + delta),
+  });
 }
 
 export const listForCurrentUser = query({
@@ -144,46 +165,66 @@ export const getById = query({
 export const getBySlug = query({
   args: { slug: v.string() },
   handler: async (ctx, { slug }) => {
-    const org = await ctx.db
-      .query("organizations")
-      .withIndex("by_slug", (q) => q.eq("slug", slug))
-      .unique();
+    const org = await orgBySlug(ctx, slug);
     return org ? toPublicOrg(ctx, org) : null;
   },
 });
 
+/** Organisation header for its public page: branding, description, and public Event count. */
 export const getPublicPage = query({
   args: { slug: v.string() },
   handler: async (ctx, { slug }) => {
-    const org = await ctx.db
-      .query("organizations")
-      .withIndex("by_slug", (q) => q.eq("slug", slug))
-      .unique();
+    const org = await orgBySlug(ctx, slug);
     if (!org) return null;
-
-    // Each status stream is read in page order (soonest start, then newest), so
-    // the first LIST_LIMIT of the merged streams is the true first page.
-    const publicEventGroups = await Promise.all(
-      PUBLIC_EVENT_STATUSES.map((status) =>
-        ctx.db
-          .query("events")
-          .withIndex("by_org_status_start_date_sort_creation_time_desc_sort", (q) =>
-            q.eq("orgId", org._id).eq("status", status),
-          )
-          .order("asc")
-          .take(LIST_LIMIT),
-      ),
-    );
-    const publicEvents = publicEventGroups.flat().sort(comparePublicEvents).slice(0, LIST_LIMIT);
-
     return {
       org: await toPublicOrg(ctx, org),
-      events: await Promise.all(
-        publicEvents.map(async (event) => ({
-          ...event,
-          imageUrl: event.bannerStorageId ? await ctx.storage.getUrl(event.bannerStorageId) : null,
-        })),
-      ),
+      publicEventCount: org.publicEventCount,
+    };
+  },
+});
+
+// Card-sized projection of a public Event. The stored description stays in the
+// database; the card gets a plain-text excerpt instead.
+async function publicEventCard(ctx: QueryCtx, event: Doc<"events">) {
+  return {
+    _id: event._id,
+    slug: event.slug,
+    name: event.name,
+    startDate: event.startDate,
+    endDate: event.endDate,
+    location: event.location,
+    ticketPriceCents: event.ticketPriceCents,
+    imageUrl: event.bannerStorageId ? await ctx.storage.getUrl(event.bannerStorageId) : null,
+    excerpt: richTextExcerpt(event.description, PUBLIC_EVENT_EXCERPT_MAX_CHARS),
+  };
+}
+
+/**
+ * One page of an organisation's public Events, soonest start first then newest.
+ * Resolves banner URLs for this page only.
+ */
+export const listPublicEvents = query({
+  args: { slug: v.string(), paginationOpts: paginationOptsValidator },
+  handler: async (ctx, { slug, paginationOpts }) => {
+    if (paginationOpts.numItems > PUBLIC_EVENT_PAGE_SIZE) {
+      throw new ConvexError(
+        `Cannot load more than ${PUBLIC_EVENT_PAGE_SIZE} public events at once`,
+      );
+    }
+    const org = await orgBySlug(ctx, slug);
+    if (!org) return { page: [], isDone: true, continueCursor: "" };
+
+    const page = await ctx.db
+      .query("events")
+      .withIndex("by_org_is_public_start_date_sort_creation_time_desc_sort", (q) =>
+        q.eq("orgId", org._id).eq("isPublic", true),
+      )
+      .order("asc")
+      .paginate(paginationOpts);
+
+    return {
+      ...page,
+      page: await Promise.all(page.page.map((event) => publicEventCard(ctx, event))),
     };
   },
 });
@@ -201,6 +242,7 @@ export const insertPending = internalMutation({
       workosOrgId: `local_${crypto.randomUUID()}`,
       name,
       slug: await uniqueOrgSlug(ctx, name),
+      publicEventCount: 0,
       updatedAt: Date.now(),
     });
     await ctx.db.insert("memberships", {

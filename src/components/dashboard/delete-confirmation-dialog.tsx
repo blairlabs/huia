@@ -1,33 +1,39 @@
 import { ActionConfirmationDialog } from "@/components/dashboard/action-confirmation-dialog";
 
-type DeleteConfirmationDialogBaseProps = {
+type DeleteConfirmationDialogBaseProps<TResult> = {
   title: React.ReactNode;
   description: React.ReactNode;
   confirmLabel: string;
   pendingLabel?: string;
   errorLabel?: string;
-  onConfirm: () => void | Promise<void>;
-  onConfirmed?: () => void;
+  onConfirm: () => TResult | Promise<TResult>;
+  onConfirmed?: (result: TResult) => void;
 };
 
-type UncontrolledDeleteConfirmationDialogProps = DeleteConfirmationDialogBaseProps & {
-  children: React.ReactElement;
-};
+type UncontrolledDeleteConfirmationDialogProps<TResult> =
+  DeleteConfirmationDialogBaseProps<TResult> & {
+    children: React.ReactElement;
+  };
 
-type ControlledDeleteConfirmationDialogProps = DeleteConfirmationDialogBaseProps & {
-  children?: React.ReactElement;
-  open: boolean;
-  onOpenChange: (open: boolean) => void;
-};
+type ControlledDeleteConfirmationDialogProps<TResult> =
+  DeleteConfirmationDialogBaseProps<TResult> & {
+    children?: React.ReactElement;
+    open: boolean;
+    onOpenChange: (open: boolean) => void;
+  };
 
-function isControlledDeleteConfirmationDialog(
-  props: UncontrolledDeleteConfirmationDialogProps | ControlledDeleteConfirmationDialogProps,
-): props is ControlledDeleteConfirmationDialogProps {
+type DeleteConfirmationDialogProps<TResult> =
+  | UncontrolledDeleteConfirmationDialogProps<TResult>
+  | ControlledDeleteConfirmationDialogProps<TResult>;
+
+function isControlledDeleteConfirmationDialog<TResult>(
+  props: DeleteConfirmationDialogProps<TResult>,
+): props is ControlledDeleteConfirmationDialogProps<TResult> {
   return "open" in props;
 }
 
-export function DeleteConfirmationDialog(
-  props: UncontrolledDeleteConfirmationDialogProps | ControlledDeleteConfirmationDialogProps,
+export function DeleteConfirmationDialog<TResult = void>(
+  props: DeleteConfirmationDialogProps<TResult>,
 ) {
   const {
     title,

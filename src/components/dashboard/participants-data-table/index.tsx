@@ -4,7 +4,6 @@ import { useConvex } from "convex/react";
 import {
   type ColumnDef,
   type ColumnFiltersState,
-  type RowSelectionState,
   type SortingState,
   type ColumnVisibilityState,
   useTable,
@@ -16,9 +15,8 @@ import type { Id } from "@/convex/_generated/dataModel";
 import { Badge } from "@/components/ui/badge";
 import { Button, buttonVariants } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
-import { DataTable, type DataTableFeatures } from "@/components/ui/data-table";
+import type { DataTableFeatures } from "@/components/ui/data-table";
 import { Empty, EmptyDescription, EmptyHeader, EmptyTitle } from "@/components/ui/empty";
-import { Row, Stack } from "@/components/layout";
 import { Text } from "@/components/text";
 import { cn } from "@/lib/utils";
 import { toastError } from "@/lib/toast";
@@ -26,7 +24,7 @@ import { answerHasValue } from "@/convex/lib/participantAnswers";
 import { BulkActionsBar } from "@/components/dashboard/data-table/bulk-actions-bar";
 import { ColumnRadioFilter } from "@/components/dashboard/data-table/column-radio-filter";
 import { ColumnVisibilityToggle } from "@/components/dashboard/data-table/column-visibility-toggle";
-import { FilteredCount } from "@/components/dashboard/data-table/filtered-count";
+import { DataTablePage } from "@/components/dashboard/data-table/data-table-page";
 import { getColumnFilterValue } from "@/components/dashboard/data-table/get-column-filter-value";
 import {
   emailColumn,
@@ -36,6 +34,7 @@ import {
 } from "@/components/dashboard/data-table/participant-columns";
 import { selectionColumn } from "@/components/dashboard/data-table/selection-column";
 import { SortableHeader } from "@/components/dashboard/data-table/sortable-header";
+import { useBulkSelection } from "@/components/dashboard/data-table/use-bulk-selection";
 import { editDeleteActions, RowActionsMenu } from "@/components/dashboard/row-actions-menu";
 import { downloadCsv } from "@/lib/csv";
 import { BulkDeleteParticipantsDialog } from "./bulk-delete-participants-dialog";
@@ -148,7 +147,6 @@ export function ParticipantsDataTable({
   const [globalFilter, setGlobalFilter] = useState("");
   const [columnFilters, setColumnFilters] = useState<ColumnFiltersState>([]);
   const [columnVisibility, setColumnVisibility] = useState<ColumnVisibilityState>({});
-  const [rowSelection, setRowSelection] = useState<RowSelectionState>({});
   const [bulkDeleteOpen, setBulkDeleteOpen] = useState(false);
   const [exportingAll, setExportingAll] = useState(false);
   const [exportedAllCount, setExportedAllCount] = useState(0);
@@ -175,23 +173,20 @@ export function ParticipantsDataTable({
       globalFilter,
       columnVisibility,
       columnFilters,
-      rowSelection,
     },
     onSortingChange: setSorting,
     onGlobalFilterChange: setGlobalFilter,
     onColumnVisibilityChange: setColumnVisibility,
     onColumnFiltersChange: setColumnFilters,
-    onRowSelectionChange: setRowSelection,
     ...participantTableOptions,
     globalFilterFn: participantGlobalFilterFnFor<Registration>(),
     getRowId: (row) => row._id,
   });
 
+  const { selectedIds, clearSelection, setSelectedIds } = useBulkSelection(table);
+
   const activeStatus = getColumnFilterValue(columnFilters, "checkIn", "all" as StatusFilterValue);
   const filteredCount = table.getFilteredRowModel().rows.length;
-  const selectedIds = table
-    .getFilteredSelectedRowModel()
-    .rows.map((row) => row.original._id as Id<"registrations">);
 
   async function exportAllParticipants() {
     setExportingAll(true);
@@ -245,98 +240,94 @@ export function ParticipantsDataTable({
   }
 
   return (
-    <Stack gap={4}>
-      <Row gap={2} className="flex-wrap">
-        <Input
-          placeholder="Search by name or email…"
-          value={globalFilter}
-          onChange={(e) => setGlobalFilter(e.target.value)}
-          className="max-w-xs"
-        />
-        <ColumnRadioFilter
-          menuLabel="Check-in status"
-          value={activeStatus}
-          options={statusOptions}
-          labels={statusLabels}
-          onChange={(value) =>
-            table.getColumn("checkIn")?.setFilterValue(value === "all" ? undefined : value)
-          }
-        />
-        <div className="ml-auto flex flex-wrap gap-2">
-          <ImportParticipantsDialog eventId={eventId} fields={fields} />
+    <DataTablePage
+      count={registrations.length}
+      filteredCount={filteredCount}
+      noun="participant(s)"
+      toolbar={
+        <>
+          <Input
+            placeholder="Search by name or email…"
+            value={globalFilter}
+            onChange={(e) => setGlobalFilter(e.target.value)}
+            className="max-w-xs"
+          />
+          <ColumnRadioFilter
+            menuLabel="Check-in status"
+            value={activeStatus}
+            options={statusOptions}
+            labels={statusLabels}
+            onChange={(value) =>
+              table.getColumn("checkIn")?.setFilterValue(value === "all" ? undefined : value)
+            }
+          />
+          <div className="ml-auto flex flex-wrap gap-2">
+            <ImportParticipantsDialog eventId={eventId} fields={fields} />
+            <Button
+              variant="outline"
+              size="sm"
+              onClick={() => void exportAllParticipants()}
+              disabled={exportingAll}
+            >
+              <HugeiconsIcon icon={FileExportIcon} size={16} />
+              {exportingAll ? `Exporting ${exportedAllCount}…` : "Export"}
+            </Button>
+            <ColumnVisibilityToggle table={table} />
+          </div>
+        </>
+      }
+      bulkBar={
+        <BulkActionsBar selectedCount={selectedIds.length}>
+          <Link
+            to="/dashboard/$org/events/$event/printables"
+            params={{ org, event }}
+            search={{ ids: selectedIds.join(",") }}
+            className={cn(buttonVariants({ variant: "outline", size: "sm" }))}
+          >
+            <HugeiconsIcon icon={PrinterIcon} size={16} />
+            Print badges
+          </Link>
           <Button
             variant="outline"
             size="sm"
-            onClick={() => void exportAllParticipants()}
-            disabled={exportingAll}
+            onClick={() => void exportSelectedParticipants()}
+            disabled={exportingSelected}
           >
             <HugeiconsIcon icon={FileExportIcon} size={16} />
-            {exportingAll ? `Exporting ${exportedAllCount}…` : "Export"}
+            {exportingSelected ? "Exporting…" : "Export"}
           </Button>
-          <ColumnVisibilityToggle table={table} />
-        </div>
-      </Row>
-
-      <BulkActionsBar selectedCount={selectedIds.length}>
-        <Link
-          to="/dashboard/$org/events/$event/printables"
-          params={{ org, event }}
-          search={{ ids: selectedIds.join(",") }}
-          className={cn(buttonVariants({ variant: "outline", size: "sm" }))}
-        >
-          <HugeiconsIcon icon={PrinterIcon} size={16} />
-          Print badges
-        </Link>
-        <Button
-          variant="outline"
-          size="sm"
-          onClick={() => void exportSelectedParticipants()}
-          disabled={exportingSelected}
-        >
-          <HugeiconsIcon icon={FileExportIcon} size={16} />
-          {exportingSelected ? "Exporting…" : "Export"}
-        </Button>
-        <Button variant="destructive" size="sm" onClick={() => setBulkDeleteOpen(true)}>
-          <HugeiconsIcon icon={Delete02Icon} size={16} />
-          Delete
-        </Button>
-      </BulkActionsBar>
-
-      <DataTable
-        table={table}
-        emptyState={
-          <Empty className="py-8">
-            <EmptyHeader>
-              {registrations.length === 0 ? (
-                <>
-                  <EmptyTitle>No participants yet</EmptyTitle>
-                  <EmptyDescription>
-                    Participants will appear here once they register.
-                  </EmptyDescription>
-                </>
-              ) : (
-                <>
-                  <EmptyTitle>No matching participants</EmptyTitle>
-                  <EmptyDescription>Try adjusting your search or filters.</EmptyDescription>
-                </>
-              )}
-            </EmptyHeader>
-          </Empty>
-        }
-      />
-
-      <FilteredCount
-        filteredCount={filteredCount}
-        totalCount={registrations.length}
-        noun="participant(s)"
-      />
-
+          <Button variant="destructive" size="sm" onClick={() => setBulkDeleteOpen(true)}>
+            <HugeiconsIcon icon={Delete02Icon} size={16} />
+            Delete
+          </Button>
+        </BulkActionsBar>
+      }
+      table={table}
+      emptyState={
+        <Empty className="py-8">
+          <EmptyHeader>
+            {registrations.length === 0 ? (
+              <>
+                <EmptyTitle>No participants yet</EmptyTitle>
+                <EmptyDescription>Participants will appear here once they register.</EmptyDescription>
+              </>
+            ) : (
+              <>
+                <EmptyTitle>No matching participants</EmptyTitle>
+                <EmptyDescription>Try adjusting your search or filters.</EmptyDescription>
+              </>
+            )}
+          </EmptyHeader>
+        </Empty>
+      }
+    >
       <BulkDeleteParticipantsDialog
         registrationIds={selectedIds}
         open={bulkDeleteOpen}
         onOpenChange={setBulkDeleteOpen}
-        onDeleted={() => setRowSelection({})}
+        onDeleted={clearSelection}
+        onPartial={setSelectedIds}
       />
-    </Stack>
+    </DataTablePage>
   );
 }

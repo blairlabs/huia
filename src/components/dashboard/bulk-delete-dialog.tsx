@@ -1,11 +1,14 @@
+import { toast } from "sonner";
 import { DeleteConfirmationDialog } from "@/components/dashboard/delete-confirmation-dialog";
+import type { BatchedRunResult } from "@/lib/run-batched";
 
 /**
  * Confirmation dialog for deleting a selection of rows. Owns the open/pending
- * state, confirmation UI, and success/error toasts. The caller supplies the
- * actual deletion (typically a batched mutation) via `onDelete`.
+ * state, confirmation UI, and result toasts. The caller supplies the batched
+ * deletion via `onDelete`, and receives the rows still present after a partial
+ * failure so it can keep them selected.
  */
-export function BulkDeleteDialog({
+export function BulkDeleteDialog<TId>({
   count,
   noun,
   description,
@@ -15,6 +18,7 @@ export function BulkDeleteDialog({
   onOpenChange,
   onDelete,
   onDeleted,
+  onPartial,
 }: {
   /** Number of selected rows, used for pluralised title and toast. */
   count: number;
@@ -25,13 +29,17 @@ export function BulkDeleteDialog({
   errorLabel: string;
   open: boolean;
   onOpenChange: (open: boolean) => void;
-  onDelete: () => Promise<void>;
+  /** Runs the batched delete and reports what completed and what remains. */
+  onDelete: () => Promise<BatchedRunResult<TId>>;
+  /** Runs after every selected row is deleted. */
   onDeleted: () => void;
+  /** Runs with the ids still present after a partial delete. */
+  onPartial: (remainingIds: TId[]) => void;
 }) {
   const plural = count === 1 ? noun : `${noun}s`;
 
   return (
-    <DeleteConfirmationDialog
+    <DeleteConfirmationDialog<BatchedRunResult<TId>>
       title={
         <>
           Delete {count} {plural}?
@@ -43,7 +51,18 @@ export function BulkDeleteDialog({
       open={open}
       onOpenChange={onOpenChange}
       onConfirm={onDelete}
-      onConfirmed={onDeleted}
+      onConfirmed={(result) => {
+        if (result.remainingIds.length === 0) {
+          onDeleted();
+          return;
+        }
+
+        onPartial(result.remainingIds);
+        const totalCount = result.completedIds.length + result.remainingIds.length;
+        toast.warning(
+          `${result.completedIds.length} of ${totalCount} ${plural} deleted. ${result.remainingIds.length} still selected.`,
+        );
+      }}
     />
   );
 }

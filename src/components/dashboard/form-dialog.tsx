@@ -1,4 +1,4 @@
-import { useEffect, useRef, type ReactNode } from "react";
+import type { ReactNode } from "react";
 import type { FormValidateOrFn } from "@tanstack/react-form";
 import { useAppForm } from "@/components/forms/form";
 import {
@@ -8,6 +8,7 @@ import {
   DialogHeader,
   DialogTitle,
 } from "@/components/ui/dialog";
+import { useResetFormOnOpen } from "@/hooks/use-reset-form-on-open";
 import { meetsDirtyRequirement } from "@/hooks/use-synced-form";
 import { toastError } from "@/lib/toast";
 
@@ -27,35 +28,6 @@ type FormDialogProps<TFormData> = {
   onSubmit: (args: { value: TFormData }) => Promise<void>;
   children: ReactNode;
 };
-
-// fallow-ignore-next-line complexity
-function resetFormIfNewlyOpened<TFormData>(
-  open: boolean,
-  wasOpen: boolean,
-  form: { reset: (values: TFormData) => void },
-  defaultValues: TFormData,
-  getDefaultValues?: () => TFormData,
-) {
-  if (!open) return;
-  if (wasOpen) return;
-  form.reset(getDefaultValues?.() ?? defaultValues);
-}
-
-function useResetFormOnOpen<TFormData>(
-  open: boolean,
-  form: { reset: (values: TFormData) => void },
-  defaultValues: TFormData,
-  getDefaultValues?: () => TFormData,
-) {
-  const wasOpen = useRef(open);
-  const getDefaultValuesRef = useRef(getDefaultValues);
-  getDefaultValuesRef.current = getDefaultValues;
-
-  useEffect(() => {
-    resetFormIfNewlyOpened(open, wasOpen.current, form, defaultValues, getDefaultValuesRef.current);
-    wasOpen.current = open;
-  }, [open, form, defaultValues]);
-}
 
 /**
  * Dialog wrapping a TanStack Form. Resets on open, handles submit pending state,

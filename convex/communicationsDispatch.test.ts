@@ -1,0 +1,170 @@
+import type { EmailEvent, EmailId } from "@convex-dev/resend";
+import { afterEach, beforeEach, expect, test, vi } from "vitest";
+import { internal } from "./_generated/api";
+import type { Doc } from "./_generated/dataModel";
+import { createTestConvex } from "./lecternTestBackend";
+import {
+  insertEvent,
+  insertOrganization,
+  insertOwner,
+  insertRegistration,
+} from "./test/lecternFixtures";
+
+const STALLED_BATCH_MS = 30 * 60 * 1000;
+
+beforeEach(() => {
+  vi.useFakeTimers();
+  vi.setSystemTime(new Date("2026-10-28T09:00:00.000Z"));
+});
+
+afterEach(() => {
+  vi.useRealTimers();
+});
+
+async function setUpCampaign(recipientCount: number) {
+  const t = createTestConvex();
+  const { event, campaignId } = await t.run(async (ctx) => {
+    const organization = await insertOrganization(ctx);
+    const event = await insertEvent(ctx, { orgId: organization._id });
+    const { user } = await insertOwner(ctx, organization._id);
+
+    for (let index = 0; index < recipientCount; index += 1) {
+      await insertRegistration(ctx, {
+        event,
+        email: `participant${index}@example.com`,
+      });
+    }
+
+    const campaignId = await ctx.db.insert("emailCampaigns", {
+      eventId: event._id,
+      channel: "email",
+      subject: "Event update",
+      body: "Hello {{ name }}",
+      fields: [],
+      status: "scheduled",
+      createdByUserId: user._id,
+      recipientCount: 0,
+      batchesStarted: 0,
+      updatedAt: Date.now(),
+    });
+    return { event, campaignId };
+  });
+  return { t, event, campaignId };
+}
+
+function deliveriesFor(
+  t: ReturnType<typeof createTestConvex>,
+  campaignId: Doc<"emailCampaigns">["_id"],
+) {
+  return t.run(
+    async (ctx) =>
+      await ctx.db
+        .query("emailDeliveries")
+        .withIndex("by_campaign", (q) => q.eq("campaignId", campaignId))
+        .collect(),
+  );
+}
+
+function resendEvent(type: "email.sent" | "email.delivered"): EmailEvent {
+  const timestamp = new Date().toISOString();
+  return {
+    type,
+    created_at: timestamp,
+    data: {
+      email_id: "email_1",
+      created_at: timestamp,
+      from: "tickets@events.local",
+      to: "participant0@example.com",
+      subject: "Event update",
+    },
+  };
+}
+
+test("each registration gets its own pending delivery", async () => {
+  const { t, event, campaignId } = await setUpCampaign(3);
+
+  await t.mutation(internal.communicationsDispatch.dispatch, {
+    campaignId,
+    cursor: null,
+  });
+
+  const deliveries = await deliveriesFor(t, campaignId);
+  expect(deliveries).toHaveLength(3);
+  expect(deliveries.map((delivery) => delivery.toAddress).sort()).toEqual([
+    "participant0@example.com",
+    "participant1@example.com",
+    "participant2@example.com",
+  ]);
+  expect(deliveries.every((delivery) => delivery.status === "pending")).toBe(true);
+
+  const state = await t.run(async (ctx) => ({
+    campaign: await ctx.db.get(campaignId),
+    event: await ctx.db.get(event._id),
+  }));
+  expect(state.campaign?.status).toBe("sending");
+  expect(state.campaign?.recipientCount).toBe(3);
+  expect(state.event?.registeredCount).toBe(3);
+});
+
+test("delivery statuses only move forward", async () => {
+  const { t, campaignId } = await setUpCampaign(1);
+
+  await t.mutation(internal.communicationsDispatch.dispatch, {
+    campaignId,
+    cursor: null,
+  });
+  const [delivery] = await deliveriesFor(t, campaignId);
+  if (!delivery) throw new Error("Expected a delivery");
+
+  await t.run(
+    async (ctx) =>
+      await ctx.db.patch(delivery._id, {
+        status: "queued",
+        resendEmailId: "email_1" as EmailId,
+        updatedAt: Date.now(),
+      }),
+  );
+
+  await t.mutation(internal.communicationsDispatch.handleEmailEvent, {
+    id: "email_1" as EmailId,
+    event: resendEvent("email.delivered"),
+  });
+  const delivered = await t.run(async (ctx) => await ctx.db.get(delivery._id));
+  expect(delivered?.status).toBe("delivered");
+
+  await t.mutation(internal.communicationsDispatch.handleEmailEvent, {
+    id: "email_1" as EmailId,
+    event: resendEvent("email.sent"),
+  });
+  const afterLateSent = await t.run(async (ctx) => await ctx.db.get(delivery._id));
+  expect(afterLateSent?.status).toBe("delivered");
+});
+
+test("a stalled batch fails pending deliveries and advances the campaign", async () => {
+  const { t, campaignId } = await setUpCampaign(2);
+
+  await t.mutation(internal.communicationsDispatch.dispatch, {
+    campaignId,
+    cursor: null,
+  });
+  await t.run(
+    async (ctx) =>
+      await ctx.db.patch(campaignId, {
+        updatedAt: Date.now() - STALLED_BATCH_MS - 60_000,
+      }),
+  );
+
+  await t.mutation(internal.communicationsDispatch.recoverStalledCampaigns, {});
+
+  const deliveries = await deliveriesFor(t, campaignId);
+  expect(deliveries).toHaveLength(2);
+  expect(
+    deliveries.every(
+      (delivery) => delivery.status === "failed" && delivery.error === "Send did not complete",
+    ),
+  ).toBe(true);
+
+  const campaign = await t.run(async (ctx) => await ctx.db.get(campaignId));
+  expect(campaign?.status).toBe("sent");
+  expect(campaign?.activeBatch).toBeUndefined();
+});

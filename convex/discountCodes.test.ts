@@ -1,0 +1,152 @@
+import { afterEach, beforeEach, expect, test, vi } from "vitest";
+import { internal } from "./_generated/api";
+import { createTestConvex } from "./lecternTestBackend";
+import {
+  insertDiscountCode,
+  insertEvent,
+  insertExpiredCheckout,
+  insertOrganization,
+} from "./test/lecternFixtures";
+
+const CHECKOUT_TTL_MS = 35 * 60 * 1000;
+
+beforeEach(() => {
+  vi.useFakeTimers();
+  vi.setSystemTime(new Date("2026-10-28T09:00:00.000Z"));
+});
+
+afterEach(() => {
+  vi.useRealTimers();
+});
+
+async function setUpEventWithCode() {
+  const t = createTestConvex();
+  const { org, event, code } = await t.run(async (ctx) => {
+    const organization = await insertOrganization(ctx);
+    const event = await insertEvent(ctx, {
+      orgId: organization._id,
+      ticketPriceCents: 2_500,
+    });
+    const code = await insertDiscountCode(ctx, {
+      event,
+      code: "SAVE",
+      maxUses: 1,
+    });
+    return { org: organization, event, code };
+  });
+  return { t, org, event, code };
+}
+
+function prepareCheckout(
+  t: ReturnType<typeof createTestConvex>,
+  slugs: { orgSlug: string; eventSlug: string },
+  email: string,
+) {
+  return t.mutation(internal.checkouts.prepare, {
+    orgSlug: slugs.orgSlug,
+    eventSlug: slugs.eventSlug,
+    attendeeName: "Ana Ngata",
+    attendeeEmail: email,
+    answers: {},
+    discountCode: "SAVE",
+  });
+}
+
+test("a discount code cannot exceed maxUses when two checkouts race", async () => {
+  const { t, org, event, code } = await setUpEventWithCode();
+  const slugs = { orgSlug: org.slug, eventSlug: event.slug };
+
+  const first = await prepareCheckout(t, slugs, "ana@example.com");
+  expect(first.kind).toBe("paid");
+
+  await expect(prepareCheckout(t, slugs, "bea@example.com")).rejects.toThrow(
+    "This discount code has reached its usage limit",
+  );
+
+  const stored = await t.run(async (ctx) => await ctx.db.get(code._id));
+  expect(stored?.usedCount).toBe(1);
+});
+
+test("an expired checkout releases its discount reservation", async () => {
+  const { t, org, event, code } = await setUpEventWithCode();
+  const slugs = { orgSlug: org.slug, eventSlug: event.slug };
+
+  const first = await prepareCheckout(t, slugs, "ana@example.com");
+  if (first.kind !== "paid") throw new Error("Expected a paid checkout");
+
+  vi.setSystemTime(new Date(Date.now() + CHECKOUT_TTL_MS + 60_000));
+  await t.mutation(internal.checkouts.sweepExpired, {});
+
+  const expired = await t.run(async (ctx) => ({
+    checkout: await ctx.db.get(first.checkoutId),
+    code: await ctx.db.get(code._id),
+  }));
+  expect(expired.checkout?.status).toBe("expired");
+  expect(expired.code?.usedCount).toBe(0);
+
+  const second = await prepareCheckout(t, slugs, "bea@example.com");
+  expect(second.kind).toBe("paid");
+
+  const reservedAgain = await t.run(async (ctx) => await ctx.db.get(code._id));
+  expect(reservedAgain?.usedCount).toBe(1);
+});
+
+test("sweepExpired releases discounts and only reschedules when the batch is full", async () => {
+  const t = createTestConvex();
+  const { event } = await t.run(async (ctx) => {
+    const organization = await insertOrganization(ctx);
+    const event = await insertEvent(ctx, {
+      orgId: organization._id,
+      ticketPriceCents: 2_500,
+    });
+    for (let index = 0; index < 100; index += 1) {
+      const code = await insertDiscountCode(ctx, {
+        event,
+        code: `SWEEP_${index}`,
+        maxUses: 1,
+        usedCount: 1,
+      });
+      await insertExpiredCheckout(ctx, { event, discountCodeId: code._id });
+    }
+    return { event };
+  });
+
+  await t.mutation(internal.checkouts.sweepExpired, {});
+
+  const afterFullBatch = await t.run(async (ctx) => ({
+    checkouts: await ctx.db.query("checkoutSessions").collect(),
+    codes: await ctx.db.query("discountCodes").collect(),
+    scheduled: (await ctx.db.system.query("_scheduled_functions").collect()).filter(
+      (job) => job.state.kind === "pending",
+    ),
+  }));
+  expect(afterFullBatch.checkouts).toHaveLength(100);
+  expect(afterFullBatch.checkouts.every((checkout) => checkout.status === "expired")).toBe(true);
+  expect(afterFullBatch.codes.every((code) => code.usedCount === 0)).toBe(true);
+  expect(afterFullBatch.scheduled).toHaveLength(1);
+
+  await t.run(async (ctx) => {
+    const code = await insertDiscountCode(ctx, {
+      event,
+      code: "SWEEP_EXTRA",
+      maxUses: 1,
+      usedCount: 1,
+    });
+    await insertExpiredCheckout(ctx, { event, discountCodeId: code._id });
+  });
+  await t.mutation(internal.checkouts.sweepExpired, {});
+
+  const afterShortBatch = await t.run(async (ctx) => ({
+    pendingCheckouts: await ctx.db
+      .query("checkoutSessions")
+      .withIndex("by_status_and_expiry", (q) => q.eq("status", "pending"))
+      .collect(),
+    codes: await ctx.db.query("discountCodes").collect(),
+    scheduled: (await ctx.db.system.query("_scheduled_functions").collect()).filter(
+      (job) => job.state.kind === "pending",
+    ),
+  }));
+  expect(afterShortBatch.pendingCheckouts).toHaveLength(0);
+  expect(afterShortBatch.codes.every((code) => code.usedCount === 0)).toBe(true);
+  expect(afterShortBatch.scheduled).toHaveLength(1);
+});

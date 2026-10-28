@@ -107,6 +107,11 @@ function isReusableCheckout(
   return fingerprintOfCheckout(checkout) === fingerprint;
 }
 const SWEEP_BATCH = 100;
+// A pending checkout created moments ago may still be between `prepare` and
+// `attachSession`. Give session creation a short grace period before treating a
+// missing `stripeSessionId` as permanent, so a competing request cannot expire
+// a Stripe session that is about to be attached.
+const SESSION_ATTACH_GRACE_MS = 2 * 60 * 1000;
 
 async function scheduleStripeSessionExpiry(
   ctx: MutationCtx,
@@ -194,12 +199,12 @@ export const prepare = internalMutation({
     // submission's own use of the code.
     const pendingForSubmission = forSubmission.filter((c) => c.status === "pending");
     // With one Registration per email, only one paid attempt for an email may be
-    // live. A competing checkout that already has a Stripe session is refused
-    // rather than expired: anyone who knows the address could otherwise cancel
-    // that person's payment. A competing checkout with no session cannot be
-    // paid, so it is expired and its hold released below. That also stops a
-    // failed session creation from locking the email for the full checkout
-    // lifetime.
+    // live. A competing checkout that has a Stripe session, or that is still
+    // within the attachment grace period, is refused rather than expired:
+    // anyone who knows the address could otherwise cancel that person's payment.
+    // An older checkout with no session cannot be paid, so it is expired and its
+    // hold released below. That stops a failed session creation from locking the
+    // email for the full checkout lifetime.
     const competing = event.allowMultipleRegistrationsPerEmail
       ? []
       : (
@@ -212,7 +217,9 @@ export const prepare = internalMutation({
         ).filter(
           (c) => c.status === "pending" && c.submissionKey !== submissionKey && c.expiresAt > now,
         );
-    if (competing.some((c) => c.stripeSessionId)) {
+    if (
+      competing.some((c) => c.stripeSessionId || c._creationTime > now - SESSION_ATTACH_GRACE_MS)
+    ) {
       throw new ConvexError(
         "A checkout for this email is already in progress. Complete it or try again shortly.",
       );

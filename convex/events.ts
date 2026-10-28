@@ -13,7 +13,13 @@ import {
 import { PUBLIC_EVENT_STATUSES, isPublicEventStatus } from "@/convex/lib/eventStatus";
 import { CAPPED_LIST_READ_LIMIT, toCappedList } from "./lib/cappedList";
 import { imageStoragePreview, validateImageStorage } from "@/convex/lib/images";
-import { LIST_LIMIT, MIN_CHARGE_CENTS, WAITLIST_CONFIRMATION_TEXT_MAX_CHARS } from "./lib/limits";
+import {
+  LIST_LIMIT,
+  MIN_CHARGE_CENTS,
+  EVENT_LOCATION_MAX_CHARS,
+  WAITLIST_CONFIRMATION_TEXT_MAX_CHARS,
+} from "./lib/limits";
+import { assertCoordinates } from "./lib/geo";
 import { listActiveParticipantFields } from "./lib/participantFields";
 import { cancelEmail } from "./lib/resend";
 import { selectOverviewWorkingSet } from "./lib/orgOverview";
@@ -205,7 +211,11 @@ export const update = mutation({
     name: v.optional(v.string()),
     slug: v.optional(v.string()),
     description: v.optional(richTextContent),
-    location: v.optional(v.string()),
+    // null clears the label and its coordinates; undefined leaves both unchanged.
+    location: v.optional(v.union(v.string(), v.null())),
+    // Coordinates are set and cleared together with the label.
+    latitude: v.optional(v.union(v.number(), v.null())),
+    longitude: v.optional(v.union(v.number(), v.null())),
     startDate: v.optional(v.number()),
     endDate: v.optional(v.number()),
     contactEmail: v.optional(v.string()),
@@ -214,10 +224,58 @@ export const update = mutation({
     // null clears the text; undefined leaves it unchanged.
     waitlistConfirmationText: v.optional(v.union(v.string(), v.null())),
   },
-  handler: async (ctx, { eventId, slug, ticketPriceCents, waitlistConfirmationText, ...rest }) => {
+  handler: async (
+    ctx,
+    {
+      eventId,
+      slug,
+      location,
+      latitude,
+      longitude,
+      ticketPriceCents,
+      waitlistConfirmationText,
+      ...rest
+    },
+  ) => {
     const event = await requireEventEditable(ctx, eventId);
 
     const patch: Partial<Doc<"events">> = { updatedAt: Date.now(), ...rest };
+
+    const clearsLocation = location === null || (location !== undefined && location.trim() === "");
+
+    if (clearsLocation) {
+      patch.location = undefined;
+      patch.latitude = undefined;
+      patch.longitude = undefined;
+    } else if (location !== undefined) {
+      const trimmedLocation = location.trim();
+
+      if (trimmedLocation.length > EVENT_LOCATION_MAX_CHARS) {
+        throw new ConvexError(`Location must be ${EVENT_LOCATION_MAX_CHARS} characters or fewer`);
+      }
+
+      patch.location = trimmedLocation;
+    }
+
+    if (latitude !== undefined || longitude !== undefined) {
+      const nextLatitude = latitude ?? undefined;
+      const nextLongitude = longitude ?? undefined;
+
+      if (!clearsLocation) {
+        if ((nextLatitude === undefined) !== (nextLongitude === undefined)) {
+          throw new ConvexError("A map pin needs both a latitude and a longitude");
+        }
+
+        if (nextLatitude !== undefined && nextLongitude !== undefined) {
+          assertCoordinates(nextLatitude, nextLongitude);
+          patch.latitude = nextLatitude;
+          patch.longitude = nextLongitude;
+        } else {
+          patch.latitude = undefined;
+          patch.longitude = undefined;
+        }
+      }
+    }
 
     if (rest.startDate !== undefined || rest.endDate !== undefined) {
       patch.lastDaySort = lastDaySort(

@@ -10,6 +10,7 @@ import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip
 import { Container, Row, Stack } from "@/components/layout";
 import { Text } from "@/components/text";
 import { RichTextRenderer } from "@/components/rich-text-renderer";
+import { EventMap } from "@/components/map/event-map";
 import { PublicEventBreadcrumb } from "@/components/public/public-breadcrumbs";
 import { PublicPage } from "@/components/public/public-page";
 import { PolicyLinks } from "@/components/public/policy-links";
@@ -77,6 +78,16 @@ function PublicEvent() {
                 <Text variant="muted">{formatPrice(ev.ticketPriceCents)} per ticket</Text>
               ) : null}
             </Stack>
+
+            {ev.latitude !== undefined && ev.longitude !== undefined ? (
+              <EventMap
+                latitude={ev.latitude}
+                longitude={ev.longitude}
+                label={ev.location ?? ev.name}
+                accentColor={org.accentColor}
+                className="mt-2"
+              />
+            ) : null}
 
             {waitlistOpen ? (
               <WaitlistForm event={event} confirmationText={ev.waitlistConfirmationText} />

@@ -4,6 +4,7 @@ import { toast } from "sonner";
 import { z, type RefinementCtx } from "zod";
 import { api } from "@/convex/_generated/api";
 import { useAppForm } from "@/components/forms/form";
+import { EventLocationField } from "@/components/dashboard/event-location-field";
 import { UnsavedChangesGuard } from "@/components/forms/unsaved-changes-guard";
 import { resetIfUnedited, useSyncedForm } from "@/hooks/use-synced-form";
 import { Card, CardContent, CardFooter, CardHeader, CardTitle } from "@/components/ui/card";
@@ -42,6 +43,8 @@ const generalSchema = z.object({
   name: z.string().trim().min(1, "Name is required"),
   slug: z.string().trim().min(1, "URL slug is required"),
   location: z.string(),
+  latitude: z.number().min(-90).max(90).nullable(),
+  longitude: z.number().min(-180).max(180).nullable(),
   contactEmail: z.string(),
   startDate: eventDateInputSchema,
   endDate: eventDateInputSchema,
@@ -100,6 +103,8 @@ function generalDraft(event: EventDoc): z.input<typeof generalSchema> {
     name: event.name,
     slug: event.slug,
     location: event.location ?? "",
+    latitude: event.latitude ?? null,
+    longitude: event.longitude ?? null,
     contactEmail: event.contactEmail ?? "",
     startDate: eventDateToInput(event.startDate),
     endDate: eventDateToInput(event.endDate),
@@ -211,6 +216,8 @@ export function EventDetailsSettingsCard({ event }: { event: EventDoc }) {
       name: parsed.name,
       slug: parsed.slug,
       location: parsed.location.trim(),
+      latitude: parsed.latitude,
+      longitude: parsed.longitude,
       contactEmail: parsed.contactEmail.trim(),
       startDate: parsed.startDate,
       endDate: parsed.endDate,
@@ -221,7 +228,9 @@ export function EventDetailsSettingsCard({ event }: { event: EventDoc }) {
       eventId: event._id,
       name: saved.name,
       slug: saved.slug,
-      location: saved.location || undefined,
+      location: saved.location || null,
+      latitude: saved.latitude,
+      longitude: saved.longitude,
       contactEmail: saved.contactEmail || undefined,
       startDate: eventDateFromInput(parsed.startDate),
       endDate: eventDateFromInput(parsed.endDate),
@@ -279,7 +288,7 @@ export function EventDetailsSettingsCard({ event }: { event: EventDoc }) {
                 </form.AppField>
               </div>
               <form.AppField name="location">
-                {(field) => <field.TextField id="location" label="Location" />}
+                {() => <EventLocationField id="location" />}
               </form.AppField>
               <form.AppField name="contactEmail">
                 {(field) => <field.TextField id="contact" label="Contact email" type="email" />}

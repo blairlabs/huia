@@ -50,6 +50,10 @@ _Avoid_: Listing
 A dated gathering run by the Organisation that people can register for, at `/events/$event`. An Event is all-day and spans its start through end dates inclusive (a single day when only the start is set); it has no start date until one is set. Slugs are unique across the site.
 _Avoid_: Meeting, listing
 
+**Location**:
+An optional place for an Event: a free-text label plus map coordinates chosen from a keyless OpenStreetMap search. Events with coordinates show a map on their Public page.
+_Avoid_: Venue, address
+
 **Draft**:
 An Event status. A draft Event is visible only to Admins.
 _Avoid_: Unpublished, hidden

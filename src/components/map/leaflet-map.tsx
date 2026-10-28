@@ -1,0 +1,128 @@
+import { useEffect, useRef } from "react";
+import type * as Leaflet from "leaflet";
+import "leaflet/dist/leaflet.css";
+import { cn } from "@/lib/utils";
+
+// OSM tile policy requires visible attribution; keep the attribution control.
+const OSM_TILE_URL = "https://tile.openstreetmap.org/{z}/{x}/{y}.png";
+
+const OSM_ATTRIBUTION =
+  '&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a> contributors';
+
+const OSM_MAX_ZOOM = 19;
+const DEFAULT_ACCENT_COLOR = "#2563eb";
+
+export type MapPoint = {
+  latitude: number;
+  longitude: number;
+};
+
+type LeafletMapProps = {
+  point: MapPoint;
+  zoom?: number;
+  accentColor?: string;
+  className?: string;
+  ariaLabel: string;
+  onPick?: (point: MapPoint) => void;
+};
+
+/**
+ * Leaflet is imported inside an effect: its module reads `window` on evaluation
+ * and would throw during server rendering.
+ */
+export function LeafletMap({
+  point,
+  zoom = 15,
+  accentColor = DEFAULT_ACCENT_COLOR,
+  className,
+  ariaLabel,
+  onPick,
+}: LeafletMapProps) {
+  const containerRef = useRef<HTMLElement>(null);
+  const mapRef = useRef<Leaflet.Map | null>(null);
+  const markerRef = useRef<Leaflet.CircleMarker | null>(null);
+  const onPickRef = useRef(onPick);
+  const initialViewRef = useRef({ point, zoom, accentColor });
+
+  useEffect(() => {
+    onPickRef.current = onPick;
+  }, [onPick]);
+
+  // Mount once; later point and zoom changes are applied by the effect below.
+  useEffect(() => {
+    const container = containerRef.current;
+
+    if (!container) return;
+
+    const initial = initialViewRef.current;
+    let cancelled = false;
+    let map: Leaflet.Map | null = null;
+    let resizeObserver: ResizeObserver | null = null;
+
+    void (async () => {
+      const L = await import("leaflet");
+
+      // StrictMode mounts, cleans up, then mounts again: never build the map for
+      // the cancelled mount.
+      if (cancelled) return;
+
+      map = L.map(container, { scrollWheelZoom: false }).setView(
+        [initial.point.latitude, initial.point.longitude],
+        initial.zoom,
+      );
+
+      L.tileLayer(OSM_TILE_URL, {
+        attribution: OSM_ATTRIBUTION,
+        maxZoom: OSM_MAX_ZOOM,
+      }).addTo(map);
+
+      markerRef.current = L.circleMarker([initial.point.latitude, initial.point.longitude], {
+        color: initial.accentColor,
+        fillColor: initial.accentColor,
+        radius: 8,
+        weight: 3,
+        fillOpacity: 0.85,
+      }).addTo(map);
+
+      map.on("click", (event: Leaflet.LeafletMouseEvent) => {
+        onPickRef.current?.({
+          latitude: event.latlng.lat,
+          longitude: event.latlng.lng,
+        });
+      });
+
+      resizeObserver = new ResizeObserver(() => map?.invalidateSize());
+      resizeObserver.observe(container);
+
+      mapRef.current = map;
+    })();
+
+    return () => {
+      cancelled = true;
+      resizeObserver?.disconnect();
+      map?.remove();
+      mapRef.current = null;
+      markerRef.current = null;
+    };
+  }, []);
+
+  useEffect(() => {
+    const map = mapRef.current;
+    const marker = markerRef.current;
+
+    if (!map || !marker) return;
+
+    const latlng: Leaflet.LatLngTuple = [point.latitude, point.longitude];
+
+    marker.setLatLng(latlng);
+    map.setView(latlng, zoom);
+  }, [point.latitude, point.longitude, zoom]);
+
+  return (
+    <section
+      ref={containerRef}
+      className={cn("isolate h-72 w-full rounded-xl border", className)}
+      aria-label={ariaLabel}
+    />
+  );
+}

@@ -214,6 +214,10 @@ export default defineSchema({
     isPublic: v.boolean(),
     description: v.optional(richTextContent),
     location: v.optional(v.string()),
+    // Coordinates for the public map, always present together with each other,
+    // beside the free-text location label.
+    latitude: v.optional(v.number()),
+    longitude: v.optional(v.number()),
     startDate: v.optional(v.number()),
     endDate: v.optional(v.number()),
     // The Event's last day (its end date, else its start date), used to find

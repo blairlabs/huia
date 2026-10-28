@@ -242,6 +242,12 @@ function writeSeed(local: LocalWorkosState | undefined): string {
 const EMULATOR_MEMBERSHIP_STATUSES = ["active", "pending", "inactive"] as const;
 type EmulatorMembershipStatus = (typeof EMULATOR_MEMBERSHIP_STATUSES)[number];
 
+// One `statuses` key per value. The emulator also splits a comma-separated
+// value, which is what the WorkOS Node SDK sends.
+const MEMBERSHIP_STATUS_FILTER = EMULATOR_MEMBERSHIP_STATUSES.map(
+  (status) => `statuses=${status}`,
+).join("&");
+
 type EmulatorMembershipId = {
   workosOrgId: string;
   workosUserId: string;
@@ -333,7 +339,7 @@ async function listEmulatorMembershipIds(origin: string): Promise<EmulatorMember
     const organizationId = parseOrganizationId(organization);
     const listed = await listEmulatorPages(
       origin,
-      `/user_management/organization_memberships?organization_id=${encodeURIComponent(organizationId)}&statuses=active,pending,inactive&limit=100`,
+      `/user_management/organization_memberships?organization_id=${encodeURIComponent(organizationId)}&${MEMBERSHIP_STATUS_FILTER}&limit=100`,
     );
     for (const item of listed) memberships.push(parseEmulatorMembership(item));
   }

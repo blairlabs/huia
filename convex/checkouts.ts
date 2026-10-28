@@ -10,8 +10,16 @@ import {
   reserveDiscountUse,
   resolveDiscount,
 } from "./discountCodes";
-import { CHECKOUT_ATTEMPTS_READ_LIMIT, MIN_CHARGE_CENTS } from "./lib/limits";
-import { requirePublicEventBySlug } from "./lib/events";
+import { CHECKOUT_ATTEMPTS_READ_LIMIT, LIST_LIMIT, MIN_CHARGE_CENTS } from "./lib/limits";
+import {
+  assertSeatsAvailable,
+  expirePendingCheckout,
+  holdSeat,
+  MAX_PENDING_CHECKOUTS_PER_EMAIL,
+  releaseSeat,
+  reserveSeats,
+} from "./lib/capacity";
+import { requireEventWithMembership, requirePublicEventBySlug } from "./lib/events";
 import { isAcceptingRegistrations } from "./lib/eventStatus";
 import { isCheckoutAttemptKey } from "./lib/checkoutAttempt";
 import {
@@ -88,6 +96,11 @@ async function completedAttemptAccessToken(
 
 const CHECKOUT_TTL_MS = 35 * 60 * 1000;
 
+// An async payment method (a bank debit, say) can take days to settle. Once
+// Stripe reports the session complete but not paid, the hold is extended so the
+// sweep does not give the seat away while the funds are in flight.
+const ASYNC_PAYMENT_HOLD_MS = 7 * 24 * 60 * 60 * 1000;
+
 // Stripe requires `expires_at` to be at least 30 minutes ahead at creation.
 // Use a buffer so clock skew / latency can't push it under the minimum. The
 // local checkout TTL is longer still, so the expiry sweep never races Stripe.
@@ -138,23 +151,25 @@ async function scheduleStripeSessionExpiry(
   });
 }
 
-// Marks a pending checkout expired and releases its discount hold. Shared by
-// the Stripe expiry webhook, the sweep, and superseding a resubmission.
-async function expirePendingCheckout(
+// Materialises a seat hold's local expiry: the query that advertises "spots
+// left" reads the counters only, so a scheduled mutation must free the seat
+// when the hold lapses. Queries never read the wall clock.
+async function scheduleHoldRelease(
   ctx: MutationCtx,
-  checkout: Doc<"checkoutSessions">,
-  now: number,
+  checkoutId: Id<"checkoutSessions">,
+  expiresAt: number,
+  seatHeld: boolean,
 ): Promise<void> {
-  if (checkout.discountUseReserved && checkout.discountCodeId) {
-    await releaseDiscountUseById(ctx, checkout.discountCodeId);
-  }
+  if (!seatHeld) return;
 
-  await ctx.db.patch("checkoutSessions", checkout._id, {
-    status: "expired",
-    updatedAt: now,
-    discountUseReserved: false,
+  await ctx.scheduler.runAt(expiresAt, internal.checkouts.releaseIfLapsed, {
+    checkoutId,
   });
 }
+
+// Marks a pending checkout expired and releases its discount and seat holds. It
+// lives in lib/capacity.ts because lazily reclaiming a lapsed hold must use the
+// same release path.
 
 export const prepare = internalMutation({
   args: {
@@ -241,9 +256,38 @@ export const prepare = internalMutation({
       );
     }
 
+    // With several Registrations per email, one person could squat on seats by
+    // opening attempts they never pay for. Each is short-lived (Stripe's session
+    // minimum), but cap the number live at once.
+    if (event.allowMultipleRegistrationsPerEmail) {
+      const liveAttempts = (
+        await ctx.db
+          .query("checkoutSessions")
+          .withIndex("by_event_and_email", (q) =>
+            q.eq("eventId", event._id).eq("attendeeEmail", email),
+          )
+          .order("desc")
+          .take(CHECKOUT_ATTEMPTS_READ_LIMIT)
+      ).filter(
+        (c) => c.status === "pending" && c.submissionKey !== submissionKey && c.expiresAt > now,
+      );
+
+      if (liveAttempts.length >= MAX_PENDING_CHECKOUTS_PER_EMAIL) {
+        throw new ConvexError(
+          `This email already has ${MAX_PENDING_CHECKOUTS_PER_EMAIL} checkouts in progress. Complete one or try again shortly.`,
+        );
+      }
+    }
+
     const releasableHolds = [...pendingForSubmission, ...competing].flatMap((c) =>
       c.discountUseReserved && c.discountCodeId ? [c.discountCodeId] : [],
     );
+
+    // Holds this resubmission supersedes free their seats, so they don't count
+    // against this attempt's own place.
+    const releasedSeatHolds = [...pendingForSubmission, ...competing].filter(
+      (c) => c.seatHeld,
+    ).length;
 
     let discountCodeId: Id<"discountCodes"> | undefined;
     let resolvedCode: Doc<"discountCodes"> | undefined;
@@ -283,6 +327,12 @@ export const prepare = internalMutation({
           )
         : undefined;
 
+    // A reused checkout already holds its seat, so only a fresh attempt checks
+    // capacity. The check runs before Stripe so a full Event creates no session.
+    if (!reusable) {
+      await assertSeatsAvailable(ctx, event, 1, { releasedHolds: releasedSeatHolds });
+    }
+
     for (const superseded of [...pendingForSubmission, ...competing]) {
       if (superseded._id === reusable?._id) continue;
       await expirePendingCheckout(ctx, superseded, now);
@@ -317,6 +367,7 @@ export const prepare = internalMutation({
         discountUseReserved: false,
         amountCents: 0,
         status: "completed",
+        seatHeld: false,
         registrationId,
         submissionKey,
         stripeExpiresAt: Math.floor((now + STRIPE_SESSION_TTL_MS) / 1000),
@@ -346,6 +397,10 @@ export const prepare = internalMutation({
 
     if (resolvedCode) await reserveDiscountUse(ctx, resolvedCode);
     const stripeExpiresAt = Math.floor((now + STRIPE_SESSION_TTL_MS) / 1000);
+    // Only a limited Event contends on heldCount; unlimited Events keep the
+    // checkout path's writes as they were.
+    const seatHeld = event.capacity > 0;
+    const expiresAt = now + CHECKOUT_TTL_MS;
 
     const checkoutId = await ctx.db.insert("checkoutSessions", {
       eventId: event._id,
@@ -356,11 +411,16 @@ export const prepare = internalMutation({
       discountUseReserved: resolvedCode !== undefined,
       amountCents,
       status: "pending",
+      seatHeld,
       submissionKey,
       stripeExpiresAt,
-      expiresAt: now + CHECKOUT_TTL_MS,
+      expiresAt,
       updatedAt: now,
     });
+
+    if (seatHeld) await holdSeat(ctx, event._id);
+
+    await scheduleHoldRelease(ctx, checkoutId, expiresAt, seatHeld);
 
     return {
       ...paidResult,
@@ -394,6 +454,24 @@ export const attachSession = internalMutation({
   },
 });
 
+// Frees a seat hold once its local expiry passes. Scheduled at the checkout's
+// expiry when the hold is taken, and again when an async payment extends it, so
+// a still-pending row found here has really lapsed. The earlier job no-ops when
+// the checkout was extended or already settled.
+export const releaseIfLapsed = internalMutation({
+  args: { checkoutId: v.id("checkoutSessions") },
+  handler: async (ctx, { checkoutId }) => {
+    const checkout = await ctx.db.get("checkoutSessions", checkoutId);
+
+    if (!checkout || checkout.status !== "pending") return;
+
+    const now = Date.now();
+
+    if (checkout.expiresAt > now) return;
+    await expirePendingCheckout(ctx, checkout, now);
+  },
+});
+
 export const complete = internalMutation({
   args: { stripeSessionId: v.string() },
   handler: async (ctx, { stripeSessionId }) => {
@@ -403,6 +481,10 @@ export const complete = internalMutation({
       .unique();
 
     if (!checkout) return null;
+
+    // Already refunded because the Event filled before this payment landed.
+    // Stripe may deliver the webhook again; do not schedule a second refund.
+    if (checkout.status === "refunded") return { refunded: true as const };
 
     if (checkout.status === "completed") {
       const registrationId = checkout.registrationId;
@@ -429,14 +511,31 @@ export const complete = internalMutation({
       return null;
     }
 
+    // A live hold is this payment's own place, so it only loses to a Capacity
+    // already filled by Registrations (never to other holds, which can only
+    // oversubscribe through a reclaimed race). A checkout whose hold lapsed
+    // (superseded, swept, async failure) competes for a seat that is still free.
+    const reserved = checkout.seatHeld
+      ? event.capacity > 0 && event.registeredCount >= event.capacity
+        ? null
+        : event
+      : await reserveSeats(ctx, event);
+
+    if (!reserved) {
+      await refundOverflow(ctx, checkout, stripeSessionId);
+
+      return { refunded: true as const };
+    }
+
     // Field values were validated and snapshotted at checkout creation time, so
     // completion never re-validates against (possibly changed) live fields — a
     // post-payment validation error here would strand a paid customer.
     const { accessToken, registrationId } = await confirmRegistration(ctx, {
-      event,
+      event: reserved,
       name: checkout.attendeeName,
       email: checkout.attendeeEmail,
       fieldValues: checkout.fieldValues,
+      fromHold: checkout.seatHeld,
     });
 
     // The discount use was reserved at checkout creation. If the hold is still
@@ -450,12 +549,43 @@ export const complete = internalMutation({
     await ctx.db.patch("checkoutSessions", checkout._id, {
       status: "completed",
       registrationId,
+      seatHeld: false,
       updatedAt: Date.now(),
     });
 
     return { accessToken };
   },
 });
+
+// Refunds a payment for a seat the Event can no longer give. The customer is
+// never left charged without a Registration. The action retries transient
+// Stripe failures; the idempotency key makes a retried webhook harmless.
+async function refundOverflow(
+  ctx: MutationCtx,
+  checkout: Doc<"checkoutSessions">,
+  stripeSessionId: string,
+): Promise<void> {
+  const now = Date.now();
+  const heldSeat = checkout.seatHeld;
+
+  if (checkout.discountUseReserved && checkout.discountCodeId) {
+    await releaseDiscountUseById(ctx, checkout.discountCodeId);
+  }
+
+  await ctx.db.patch("checkoutSessions", checkout._id, {
+    status: "refunded",
+    discountUseReserved: false,
+    seatHeld: false,
+    updatedAt: now,
+  });
+
+  if (heldSeat) await releaseSeat(ctx, checkout.eventId);
+
+  await ctx.scheduler.runAfter(0, internal.checkoutsActions.refundOverflowPayment, {
+    checkoutId: checkout._id,
+    stripeSessionId,
+  });
+}
 
 export const release = internalMutation({
   args: {
@@ -475,6 +605,86 @@ export const release = internalMutation({
 
     if (!checkout || checkout.status !== "pending") return;
     await expirePendingCheckout(ctx, checkout, Date.now());
+  },
+});
+
+// checkout.session.completed with an unpaid payment_status: Stripe has taken
+// the payment details but the method clears later. Keep the seat hold alive
+// until async_payment_succeeded (completes) or async_payment_failed (releases).
+export const markProcessing = internalMutation({
+  args: { stripeSessionId: v.string() },
+  handler: async (ctx, { stripeSessionId }) => {
+    const checkout = await ctx.db
+      .query("checkoutSessions")
+      .withIndex("by_stripe_session", (q) => q.eq("stripeSessionId", stripeSessionId))
+      .unique();
+
+    if (!checkout || checkout.status !== "pending") return;
+
+    const now = Date.now();
+    const expiresAt = Math.max(checkout.expiresAt, now + ASYNC_PAYMENT_HOLD_MS);
+
+    await ctx.db.patch("checkoutSessions", checkout._id, {
+      expiresAt,
+      updatedAt: now,
+    });
+
+    await scheduleHoldRelease(ctx, checkout._id, expiresAt, checkout.seatHeld);
+  },
+});
+
+// Stripe confirmed the refund of an overflow payment. A later confirmation also
+// clears any earlier failure record, so the Admin notice stops counting it.
+export const markRefunded = internalMutation({
+  args: { checkoutId: v.id("checkoutSessions") },
+  handler: async (ctx, { checkoutId }) => {
+    const checkout = await ctx.db.get("checkoutSessions", checkoutId);
+
+    if (!checkout || checkout.status !== "refunded") return;
+
+    const now = Date.now();
+
+    await ctx.db.patch("checkoutSessions", checkoutId, {
+      refundedAt: now,
+      refundFailedAt: undefined,
+      updatedAt: now,
+    });
+  },
+});
+
+// Records a refund that Stripe rejected, that has no PaymentIntent, or whose
+// retries are exhausted. The money can then only be moved by hand in Stripe, so
+// the dashboard surfaces the count to Admins.
+export const markRefundFailed = internalMutation({
+  args: { checkoutId: v.id("checkoutSessions") },
+  handler: async (ctx, { checkoutId }) => {
+    const checkout = await ctx.db.get("checkoutSessions", checkoutId);
+
+    if (!checkout || checkout.status !== "refunded") return;
+
+    await ctx.db.patch("checkoutSessions", checkoutId, {
+      refundFailedAt: Date.now(),
+      updatedAt: Date.now(),
+    });
+  },
+});
+
+/** Refunded checkouts whose refund to Stripe did not go through. Reads only
+ * rows that recorded a failure, so a long list of successful refunds does not
+ * hide later failures; `capped` tells the UI the count is a floor. */
+export const refundFailuresForEvent = query({
+  args: { eventId: v.id("events") },
+  handler: async (ctx, { eventId }) => {
+    await requireEventWithMembership(ctx, eventId);
+
+    const failed = await ctx.db
+      .query("checkoutSessions")
+      .withIndex("by_event_and_refund_failed_at", (q) =>
+        q.eq("eventId", eventId).gt("refundFailedAt", 0),
+      )
+      .take(LIST_LIMIT);
+
+    return { count: failed.length, capped: failed.length === LIST_LIMIT };
   },
 });
 

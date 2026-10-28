@@ -1,0 +1,682 @@
+/// <reference types="vite/client" />
+import { convexTest } from "convex-test";
+import { afterEach, beforeEach, expect, test, vi } from "vitest";
+import { api, internal } from "./_generated/api";
+import type { Doc, Id } from "./_generated/dataModel";
+import type { MutationCtx } from "./_generated/server";
+import { MAX_PENDING_CHECKOUTS_PER_EMAIL, validateCapacity } from "./lib/capacity";
+import { MAX_EVENT_CAPACITY } from "./lib/limits";
+import schema from "./schema";
+import {
+  insertAdmin,
+  insertDiscountCode,
+  insertEvent,
+  insertOrganization,
+  insertRegistration,
+  nextSubmissionKey,
+} from "./test/lecternFixtures";
+
+const modules = import.meta.glob(["./**/*.ts", "!./**/*.test.ts"]);
+
+const CHECKOUT_TTL_MS = 35 * 60 * 1000;
+
+beforeEach(() => {
+  // Paid checkouts refuse to start without a Stripe key; no request is made.
+  vi.stubEnv("STRIPE_SECRET_KEY", "sk_test_fixture");
+  vi.useFakeTimers();
+  vi.setSystemTime(new Date("2026-10-28T09:00:00.000Z"));
+});
+
+afterEach(() => {
+  vi.unstubAllEnvs();
+  vi.useRealTimers();
+});
+
+async function setUpEvent(
+  args: {
+    ticketPriceCents?: number;
+    capacity?: number;
+    allowMultipleRegistrationsPerEmail?: boolean;
+  } = {},
+) {
+  const t = convexTest(schema, modules);
+
+  const event = await t.run(async (ctx) => {
+    const organization = await insertOrganization(ctx);
+
+    return await insertEvent(ctx, {
+      orgId: organization._id,
+      ticketPriceCents: args.ticketPriceCents ?? 0,
+      capacity: args.capacity ?? 0,
+      allowMultipleRegistrationsPerEmail: args.allowMultipleRegistrationsPerEmail,
+    });
+  });
+
+  return { t, event };
+}
+
+function prepare(
+  t: ReturnType<typeof convexTest>,
+  eventSlug: string,
+  email: string,
+  submissionKey = nextSubmissionKey(),
+  attendeeName = "Ana Ngata",
+) {
+  return t.mutation(internal.checkouts.prepare, {
+    eventSlug,
+    attendeeName,
+    attendeeEmail: email,
+    answers: {},
+    submissionKey,
+  });
+}
+
+async function insertPendingCheckout(
+  ctx: MutationCtx,
+  event: Doc<"events">,
+  args: { stripeSessionId: string; email?: string; seatHeld?: boolean },
+): Promise<Doc<"checkoutSessions">> {
+  const now = Date.now();
+
+  const id = await ctx.db.insert("checkoutSessions", {
+    eventId: event._id,
+    attendeeName: "Overflow Participant",
+    attendeeEmail: args.email ?? "overflow@example.com",
+    fieldValues: {},
+    amountCents: 2_500,
+    status: "pending",
+    seatHeld: args.seatHeld ?? false,
+    stripeSessionId: args.stripeSessionId,
+    submissionKey: nextSubmissionKey(),
+    stripeExpiresAt: Math.floor((now + 60_000) / 1_000),
+    expiresAt: now + 60_000,
+    updatedAt: now,
+  });
+
+  const checkout = await ctx.db.get("checkoutSessions", id);
+
+  if (!checkout) throw new Error("Fixture checkout not inserted");
+
+  return checkout;
+}
+
+async function pendingRefundJobs(t: ReturnType<typeof convexTest>) {
+  return await t.run(async (ctx) =>
+    (await ctx.db.system.query("_scheduled_functions").collect()).filter(
+      (job) => job.state.kind === "pending" && job.name.includes("refundOverflowPayment"),
+    ),
+  );
+}
+
+function paidCheckoutId(result: Awaited<ReturnType<typeof prepare>>): Id<"checkoutSessions"> {
+  if (result.kind !== "paid") throw new Error("Expected a paid checkout");
+
+  return result.checkoutId;
+}
+
+test("free registration fills capacity, and deleting a Registration frees a seat", async () => {
+  const { t, event } = await setUpEvent({ capacity: 1 });
+
+  const first = await t.mutation(api.registrations.register, {
+    eventSlug: event.slug,
+    attendeeName: "Ana Ngata",
+    attendeeEmail: "ana@example.com",
+    answers: {},
+  });
+
+  await expect(
+    t.mutation(api.registrations.register, {
+      eventSlug: event.slug,
+      attendeeName: "Bea Wilson",
+      attendeeEmail: "bea@example.com",
+      answers: {},
+    }),
+  ).rejects.toThrow("This event is full");
+
+  const admin = await t.run(async (ctx) => await insertAdmin(ctx, event.orgId));
+
+  await t
+    .withIdentity({ subject: admin.user.subject })
+    .mutation(api.registrations.remove, { registrationId: first.registrationId });
+
+  const afterDelete = await t.mutation(api.registrations.register, {
+    eventSlug: event.slug,
+    attendeeName: "Bea Wilson",
+    attendeeEmail: "bea@example.com",
+    answers: {},
+  });
+
+  expect(afterDelete.accessToken).toBeTruthy();
+});
+
+test("capacity 0 accepts any number of Registrations", async () => {
+  const { t, event } = await setUpEvent({ capacity: 0 });
+
+  for (const email of ["ana@example.com", "bea@example.com", "cam@example.com"]) {
+    const registered = await t.mutation(api.registrations.register, {
+      eventSlug: event.slug,
+      attendeeName: "Participant",
+      attendeeEmail: email,
+      answers: {},
+    });
+
+    expect(registered.accessToken).toBeTruthy();
+  }
+});
+
+test("validateCapacity accepts 0 and whole numbers up to the bound", () => {
+  expect(validateCapacity(0)).toBe(0);
+  expect(validateCapacity(1)).toBe(1);
+  expect(validateCapacity(MAX_EVENT_CAPACITY)).toBe(MAX_EVENT_CAPACITY);
+
+  for (const invalid of [-1, 1.5, MAX_EVENT_CAPACITY + 1]) {
+    expect(() => validateCapacity(invalid)).toThrow("Capacity must be 0 (unlimited)");
+  }
+});
+
+test("update refuses a capacity below the people already registered or checking out", async () => {
+  const { t, event } = await setUpEvent({ capacity: 5, allowMultipleRegistrationsPerEmail: true });
+
+  const admin = await t.run(async (ctx) => {
+    const created = await insertAdmin(ctx, event.orgId);
+
+    for (let index = 0; index < 3; index += 1) {
+      await insertRegistration(ctx, { event, email: `person${index}@example.com` });
+    }
+
+    return created;
+  });
+
+  await expect(
+    t.withIdentity({ subject: admin.user.subject }).mutation(api.events.update, {
+      eventId: event._id,
+      capacity: 2,
+    }),
+  ).rejects.toThrow("Capacity can't be lower than the 3 people already registered or checking out");
+
+  await t.withIdentity({ subject: admin.user.subject }).mutation(api.events.update, {
+    eventId: event._id,
+    capacity: 3,
+  });
+
+  const updated = await t.run(async (ctx) => await ctx.db.get("events", event._id));
+  expect(updated?.capacity).toBe(3);
+});
+
+test("a paid checkout holds a seat, expiry frees it, and completion converts it", async () => {
+  const { t, event } = await setUpEvent({ capacity: 1, ticketPriceCents: 2_500 });
+
+  const prepared = await prepare(t, event.slug, "ana@example.com");
+  expect(prepared.kind).toBe("paid");
+
+  const held = await t.run(async (ctx) => await ctx.db.get("events", event._id));
+  expect(held?.heldCount).toBe(1);
+
+  await expect(prepare(t, event.slug, "bea@example.com")).rejects.toThrow("This event is full");
+
+  vi.setSystemTime(new Date(Date.now() + CHECKOUT_TTL_MS + 60_000));
+  await t.mutation(internal.checkouts.sweepExpired, {});
+
+  const released = await t.run(async (ctx) => await ctx.db.get("events", event._id));
+  expect(released?.heldCount).toBe(0);
+
+  const second = await prepare(t, event.slug, "bea@example.com");
+
+  if (second.kind !== "paid") throw new Error("Expected a paid checkout");
+
+  await t.mutation(internal.checkouts.attachSession, {
+    checkoutId: second.checkoutId,
+    stripeSessionId: "cs_capacity_paid",
+  });
+
+  const completed = await t.mutation(internal.checkouts.complete, {
+    stripeSessionId: "cs_capacity_paid",
+  });
+
+  expect(completed?.accessToken).toBeTruthy();
+
+  const state = await t.run(async (ctx) => ({
+    event: await ctx.db.get("events", event._id),
+    checkout: await ctx.db.get("checkoutSessions", second.checkoutId),
+    registrations: await ctx.db.query("registrations").collect(),
+  }));
+
+  expect(state.event?.registeredCount).toBe(1);
+  expect(state.event?.heldCount).toBe(0);
+  expect(state.checkout?.status).toBe("completed");
+  expect(state.registrations).toHaveLength(1);
+});
+
+test("completion without a hold registers when a seat is free", async () => {
+  const { t, event } = await setUpEvent({ capacity: 2, ticketPriceCents: 2_500 });
+
+  await t.run(async (ctx) => {
+    await insertRegistration(ctx, { event, email: "seat@example.com" });
+    await insertPendingCheckout(ctx, event, { stripeSessionId: "cs_free_seat" });
+  });
+
+  const completed = await t.mutation(internal.checkouts.complete, {
+    stripeSessionId: "cs_free_seat",
+  });
+
+  expect(completed?.accessToken).toBeTruthy();
+
+  const eventAfter = await t.run(async (ctx) => await ctx.db.get("events", event._id));
+  expect(eventAfter?.registeredCount).toBe(2);
+});
+
+test("completion without a hold refunds an overflow payment instead of overselling", async () => {
+  const { t, event } = await setUpEvent({ capacity: 1, ticketPriceCents: 2_500 });
+
+  const checkoutId = await t.run(async (ctx) => {
+    await insertRegistration(ctx, { event, email: "seat@example.com" });
+    const checkout = await insertPendingCheckout(ctx, event, { stripeSessionId: "cs_overflow" });
+
+    return checkout._id;
+  });
+
+  const completed = await t.mutation(internal.checkouts.complete, {
+    stripeSessionId: "cs_overflow",
+  });
+
+  expect(completed).toEqual({ refunded: true });
+
+  const state = await t.run(async (ctx) => ({
+    event: await ctx.db.get("events", event._id),
+    checkout: await ctx.db.get("checkoutSessions", checkoutId),
+    registrations: await ctx.db.query("registrations").collect(),
+    scheduled: (await ctx.db.system.query("_scheduled_functions").collect()).filter(
+      (job) => job.state.kind === "pending",
+    ),
+  }));
+
+  expect(state.checkout?.status).toBe("refunded");
+  expect(state.registrations).toHaveLength(1);
+  expect(state.event?.registeredCount).toBe(1);
+  expect(state.scheduled.some((job) => job.name.includes("refundOverflowPayment"))).toBe(true);
+
+  // A replayed webhook for the refunded checkout schedules nothing new.
+  const replay = await t.mutation(internal.checkouts.complete, {
+    stripeSessionId: "cs_overflow",
+  });
+
+  expect(replay).toEqual({ refunded: true });
+  expect(await pendingRefundJobs(t)).toHaveLength(1);
+});
+
+test("a superseding resubmission does not double-hold or block on its own hold", async () => {
+  const { t, event } = await setUpEvent({ capacity: 1, ticketPriceCents: 2_500 });
+  const submissionKey = nextSubmissionKey();
+
+  const first = await prepare(t, event.slug, "ana@example.com", submissionKey);
+  expect(first.kind).toBe("paid");
+
+  // Edited details under the same attempt: the old checkout is superseded.
+  const second = await prepare(t, event.slug, "ana@example.com", submissionKey, "Ana N. Ngata");
+  expect(second.kind).toBe("paid");
+
+  const held = await t.run(async (ctx) => await ctx.db.get("events", event._id));
+  expect(held?.heldCount).toBe(1);
+
+  await expect(prepare(t, event.slug, "bea@example.com")).rejects.toThrow("This event is full");
+});
+
+test("lapsed holds are reclaimed before declaring the Event full", async () => {
+  const { t, event } = await setUpEvent({ capacity: 1 });
+
+  const checkoutId = await t.run(async (ctx) => {
+    const now = Date.now();
+
+    const id = await ctx.db.insert("checkoutSessions", {
+      eventId: event._id,
+      attendeeName: "Lapsed Participant",
+      attendeeEmail: "lapsed@example.com",
+      fieldValues: {},
+      amountCents: 2_500,
+      status: "pending",
+      seatHeld: true,
+      submissionKey: nextSubmissionKey(),
+      stripeExpiresAt: Math.floor((now - 60_000) / 1_000),
+      expiresAt: now - 60_000,
+      updatedAt: now - 60_000,
+    });
+
+    await ctx.db.patch("events", event._id, { heldCount: 1, updatedAt: now });
+
+    return id;
+  });
+
+  const registered = await t.mutation(api.registrations.register, {
+    eventSlug: event.slug,
+    attendeeName: "Ana Ngata",
+    attendeeEmail: "ana@example.com",
+    answers: {},
+  });
+
+  expect(registered.accessToken).toBeTruthy();
+
+  const state = await t.run(async (ctx) => ({
+    event: await ctx.db.get("events", event._id),
+    checkout: await ctx.db.get("checkoutSessions", checkoutId),
+  }));
+
+  expect(state.event?.heldCount).toBe(0);
+  expect(state.checkout?.status).toBe("expired");
+});
+
+test("importBatch stops at capacity and reports the rest as full", async () => {
+  const { t, event } = await setUpEvent({ capacity: 2 });
+
+  const admin = await t.run(async (ctx) => await insertAdmin(ctx, event.orgId));
+
+  const result = await t
+    .withIdentity({ subject: admin.user.subject })
+    .mutation(api.registrations.importBatch, {
+      eventId: event._id,
+      sendConfirmationEmails: false,
+      rows: ["ana", "bea", "cam"].map((name, index) => ({
+        rowNumber: index + 2,
+        attendeeName: name,
+        attendeeEmail: `${name}@example.com`,
+        answers: {},
+      })),
+    });
+
+  expect(result.imported).toBe(2);
+  expect(result.failed).toHaveLength(1);
+  expect(result.failed[0]?.reason).toBe("Event is full");
+
+  const after = await t.run(async (ctx) => await ctx.db.get("events", event._id));
+  expect(after?.registeredCount).toBe(2);
+});
+
+test("one email may keep at most MAX_PENDING_CHECKOUTS_PER_EMAIL live checkouts", async () => {
+  const { t, event } = await setUpEvent({
+    capacity: 0,
+    ticketPriceCents: 2_500,
+    allowMultipleRegistrationsPerEmail: true,
+  });
+
+  for (let index = 0; index < MAX_PENDING_CHECKOUTS_PER_EMAIL; index += 1) {
+    const prepared = await prepare(t, event.slug, "parent@example.com");
+    expect(prepared.kind).toBe("paid");
+  }
+
+  await expect(prepare(t, event.slug, "parent@example.com")).rejects.toThrow(
+    `This email already has ${MAX_PENDING_CHECKOUTS_PER_EMAIL} checkouts in progress`,
+  );
+});
+
+test("markProcessing keeps a hold through the sweep and lazy reclamation", async () => {
+  const { t, event } = await setUpEvent({ capacity: 1, ticketPriceCents: 2_500 });
+
+  const checkoutId = paidCheckoutId(await prepare(t, event.slug, "ana@example.com"));
+
+  await t.mutation(internal.checkouts.attachSession, {
+    checkoutId,
+    stripeSessionId: "cs_async_processing",
+  });
+  await t.mutation(internal.checkouts.markProcessing, { stripeSessionId: "cs_async_processing" });
+
+  // Well past the normal 35-minute hold, still inside the async-payment window.
+  vi.setSystemTime(new Date(Date.now() + CHECKOUT_TTL_MS + 60_000));
+  await t.mutation(internal.checkouts.sweepExpired, {});
+
+  const held = await t.run(async (ctx) => ({
+    checkout: await ctx.db.get("checkoutSessions", checkoutId),
+    event: await ctx.db.get("events", event._id),
+  }));
+
+  expect(held.checkout?.status).toBe("pending");
+  expect(held.event?.heldCount).toBe(1);
+
+  // The in-flight payment's seat is not a lapsed hold to reclaim.
+  await expect(prepare(t, event.slug, "bea@example.com")).rejects.toThrow("This event is full");
+});
+
+test("a 100%-off discount cannot register past capacity", async () => {
+  const { t, event } = await setUpEvent({ capacity: 1, ticketPriceCents: 2_500 });
+
+  await t.run(async (ctx) => {
+    await insertRegistration(ctx, { event, email: "seat@example.com" });
+    await insertDiscountCode(ctx, { event, code: "FREE", type: "percent", value: 100 });
+  });
+
+  await expect(
+    t.mutation(internal.checkouts.prepare, {
+      eventSlug: event.slug,
+      attendeeName: "Ana Ngata",
+      attendeeEmail: "ana@example.com",
+      answers: {},
+      discountCode: "FREE",
+      submissionKey: nextSubmissionKey(),
+    }),
+  ).rejects.toThrow("This event is full");
+});
+
+test("a live hold cannot oversell an Event already filled by Registrations", async () => {
+  const { t, event } = await setUpEvent({ capacity: 1, ticketPriceCents: 2_500 });
+
+  const checkoutId = await t.run(async (ctx) => {
+    await insertRegistration(ctx, { event, email: "seat@example.com" });
+
+    const checkout = await insertPendingCheckout(ctx, event, {
+      stripeSessionId: "cs_live_hold",
+      seatHeld: true,
+    });
+
+    // A hold taken while the Event had room, now that a Registration caught up.
+    await ctx.db.patch("events", event._id, { heldCount: 1, updatedAt: Date.now() });
+
+    return checkout._id;
+  });
+
+  const completed = await t.mutation(internal.checkouts.complete, {
+    stripeSessionId: "cs_live_hold",
+  });
+
+  expect(completed).toEqual({ refunded: true });
+
+  const state = await t.run(async (ctx) => ({
+    event: await ctx.db.get("events", event._id),
+    checkout: await ctx.db.get("checkoutSessions", checkoutId),
+    registrations: await ctx.db.query("registrations").collect(),
+  }));
+
+  expect(state.checkout?.status).toBe("refunded");
+  expect(state.registrations).toHaveLength(1);
+  expect(state.event?.registeredCount).toBe(1);
+  expect(state.event?.heldCount).toBe(0);
+  expect(await pendingRefundJobs(t)).toHaveLength(1);
+});
+
+test("raising an unlimited Event to a limit leaves live unheld checkouts to compete", async () => {
+  const { t, event } = await setUpEvent({ capacity: 0, ticketPriceCents: 2_500 });
+
+  const anaCheckoutId = paidCheckoutId(await prepare(t, event.slug, "ana@example.com"));
+  const beaCheckoutId = paidCheckoutId(await prepare(t, event.slug, "bea@example.com"));
+
+  // Unlimited Events do not hold seats, so two live checkouts commit nothing
+  // and a limit of 1 is allowed; whichever pays first takes the seat.
+  const admin = await t.run(async (ctx) => await insertAdmin(ctx, event.orgId));
+
+  await t.withIdentity({ subject: admin.user.subject }).mutation(api.events.update, {
+    eventId: event._id,
+    capacity: 1,
+  });
+
+  await t.mutation(internal.checkouts.attachSession, {
+    checkoutId: anaCheckoutId,
+    stripeSessionId: "cs_unlimited_ana",
+  });
+  await t.mutation(internal.checkouts.attachSession, {
+    checkoutId: beaCheckoutId,
+    stripeSessionId: "cs_unlimited_bea",
+  });
+
+  const first = await t.mutation(internal.checkouts.complete, {
+    stripeSessionId: "cs_unlimited_ana",
+  });
+
+  const second = await t.mutation(internal.checkouts.complete, {
+    stripeSessionId: "cs_unlimited_bea",
+  });
+
+  expect(first?.accessToken).toBeTruthy();
+  expect(second).toEqual({ refunded: true });
+
+  const state = await t.run(async (ctx) => ({
+    event: await ctx.db.get("events", event._id),
+    registrations: await ctx.db.query("registrations").collect(),
+  }));
+
+  expect(state.event?.capacity).toBe(1);
+  expect(state.event?.registeredCount).toBe(1);
+  expect(state.registrations).toHaveLength(1);
+});
+
+test("a lapsed hold is released at its expiry and frees the public spot", async () => {
+  const { t, event } = await setUpEvent({ capacity: 1, ticketPriceCents: 2_500 });
+
+  const checkoutId = paidCheckoutId(await prepare(t, event.slug, "ana@example.com"));
+
+  // The query reads the counters only; the hold is a taken spot until the
+  // scheduled release materialises its expiry.
+  const before = await t.query(api.events.getPublic, { eventSlug: event.slug });
+  expect(before?.event.spotsRemaining).toBe(0);
+
+  await t.finishAllScheduledFunctions(vi.runAllTimers);
+
+  const released = await t.run(async (ctx) => ({
+    event: await ctx.db.get("events", event._id),
+    checkout: await ctx.db.get("checkoutSessions", checkoutId),
+  }));
+
+  expect(released.event?.heldCount).toBe(0);
+  expect(released.checkout?.status).toBe("expired");
+
+  const after = await t.query(api.events.getPublic, { eventSlug: event.slug });
+  expect(after?.event.spotsRemaining).toBe(1);
+
+  const page = await t.query(api.organizations.listPublicEvents, {
+    paginationOpts: { numItems: 10, cursor: null },
+    today: 0,
+  });
+
+  expect(page.page.find((card) => card.slug === event.slug)?.spotsRemaining).toBe(1);
+});
+
+test("markProcessing moves the scheduled release past the async-payment window", async () => {
+  const { t, event } = await setUpEvent({ capacity: 1, ticketPriceCents: 2_500 });
+
+  const checkoutId = paidCheckoutId(await prepare(t, event.slug, "ana@example.com"));
+
+  await t.mutation(internal.checkouts.attachSession, {
+    checkoutId,
+    stripeSessionId: "cs_async_release",
+  });
+  await t.mutation(internal.checkouts.markProcessing, { stripeSessionId: "cs_async_release" });
+
+  // The original job at the 35-minute expiry runs first and must not release
+  // the seat that the in-flight payment still holds.
+  vi.advanceTimersByTime(CHECKOUT_TTL_MS + 60_000);
+  await t.finishInProgressScheduledFunctions();
+
+  const held = await t.run(async (ctx) => ({
+    checkout: await ctx.db.get("checkoutSessions", checkoutId),
+    event: await ctx.db.get("events", event._id),
+  }));
+
+  expect(held.checkout?.status).toBe("pending");
+  expect(held.event?.heldCount).toBe(1);
+
+  // The replacement job releases it when the extended window closes.
+  await t.finishAllScheduledFunctions(vi.runAllTimers);
+
+  const released = await t.run(async (ctx) => ({
+    checkout: await ctx.db.get("checkoutSessions", checkoutId),
+    event: await ctx.db.get("events", event._id),
+  }));
+
+  expect(released.checkout?.status).toBe("expired");
+  expect(released.event?.heldCount).toBe(0);
+});
+
+test("a refund that could not complete is recorded and surfaced to Admins", async () => {
+  const { t, event } = await setUpEvent({ capacity: 1, ticketPriceCents: 2_500 });
+
+  const { admin, checkoutId } = await t.run(async (ctx) => {
+    await insertRegistration(ctx, { event, email: "seat@example.com" });
+
+    const checkout = await insertPendingCheckout(ctx, event, {
+      stripeSessionId: "cs_refund_failed",
+    });
+
+    return { admin: await insertAdmin(ctx, event.orgId), checkoutId: checkout._id };
+  });
+
+  await t.mutation(internal.checkouts.complete, { stripeSessionId: "cs_refund_failed" });
+  await t.mutation(internal.checkouts.markRefundFailed, { checkoutId });
+
+  const failed = await t.run(async (ctx) => await ctx.db.get("checkoutSessions", checkoutId));
+  expect(failed?.status).toBe("refunded");
+  expect(failed?.refundFailedAt).toBeDefined();
+
+  await expect(
+    t.query(api.checkouts.refundFailuresForEvent, { eventId: event._id }),
+  ).rejects.toThrow("You do not have access to this organisation");
+
+  const refunds = await t
+    .withIdentity({ subject: admin.user.subject })
+    .query(api.checkouts.refundFailuresForEvent, { eventId: event._id });
+
+  expect(refunds).toEqual({ count: 1, capped: false });
+});
+
+test("the refund-failure count ignores successful refunds and clears a later success", async () => {
+  const { t, event } = await setUpEvent({ capacity: 1, ticketPriceCents: 2_500 });
+
+  const { admin, failedId, succeededId } = await t.run(async (ctx) => {
+    await insertRegistration(ctx, { event, email: "seat@example.com" });
+
+    const failed = await insertPendingCheckout(ctx, event, {
+      stripeSessionId: "cs_refund_failed_row",
+      email: "failed@example.com",
+    });
+
+    const succeeded = await insertPendingCheckout(ctx, event, {
+      stripeSessionId: "cs_refund_succeeded_row",
+      email: "succeeded@example.com",
+    });
+
+    return {
+      admin: await insertAdmin(ctx, event.orgId),
+      failedId: failed._id,
+      succeededId: succeeded._id,
+    };
+  });
+
+  await t.mutation(internal.checkouts.complete, { stripeSessionId: "cs_refund_failed_row" });
+  await t.mutation(internal.checkouts.complete, { stripeSessionId: "cs_refund_succeeded_row" });
+  await t.mutation(internal.checkouts.markRefundFailed, { checkoutId: failedId });
+  await t.mutation(internal.checkouts.markRefunded, { checkoutId: succeededId });
+
+  const refunds = await t
+    .withIdentity({ subject: admin.user.subject })
+    .query(api.checkouts.refundFailuresForEvent, { eventId: event._id });
+
+  expect(refunds).toEqual({ count: 1, capped: false });
+
+  // A later status check can still succeed; the Admin notice must stop counting it.
+  await t.mutation(internal.checkouts.markRefunded, { checkoutId: failedId });
+
+  const cleared = await t.run(async (ctx) => await ctx.db.get("checkoutSessions", failedId));
+  expect(cleared?.refundedAt).toBeDefined();
+  expect(cleared?.refundFailedAt).toBeUndefined();
+
+  const after = await t
+    .withIdentity({ subject: admin.user.subject })
+    .query(api.checkouts.refundFailuresForEvent, { eventId: event._id });
+
+  expect(after).toEqual({ count: 0, capped: false });
+});

@@ -70,6 +70,8 @@ export type SeedEvent = {
   name: string;
   status: "draft" | "waitlist" | "accepting" | "closed";
   ticketPriceCents: number;
+  /** Defaults to 0: unlimited. */
+  capacity?: number;
   /** Defaults to false: one Registration per email. */
   allowMultipleRegistrationsPerEmail?: boolean;
   location: string;
@@ -318,6 +320,8 @@ export const seedEvents: readonly SeedEvent[] = [
     name: "Kids Coding Saturday",
     status: "accepting",
     ticketPriceCents: 0,
+    // A capped free Event, so "spots left" and a full Event are visible in dev.
+    capacity: 25,
     // Parents register more than one child under their own email.
     allowMultipleRegistrationsPerEmail: true,
     location: "Tūranga Central Library, Christchurch",

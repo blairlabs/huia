@@ -42,6 +42,7 @@ export async function insertEvent(
     slug?: string;
     status?: Doc<"events">["status"];
     ticketPriceCents?: number;
+    capacity?: number;
     allowMultipleRegistrationsPerEmail?: boolean;
   },
 ): Promise<Doc<"events">> {
@@ -52,11 +53,13 @@ export async function insertEvent(
     status: args.status ?? "accepting",
     isPublic: (args.status ?? "accepting") !== "draft",
     ticketPriceCents: args.ticketPriceCents ?? 0,
+    capacity: args.capacity ?? 0,
     allowMultipleRegistrationsPerEmail: args.allowMultipleRegistrationsPerEmail ?? true,
     lastDaySort: 0,
     registeredCount: 0,
     checkedInCount: 0,
     waitlistCount: 0,
+    heldCount: 0,
     updatedAt: Date.now(),
   });
 
@@ -172,6 +175,7 @@ export async function insertExpiredCheckout(
     event: Doc<"events">;
     discountCodeId?: Id<"discountCodes">;
     amountCents?: number;
+    seatHeld?: boolean;
   },
 ): Promise<Doc<"checkoutSessions">> {
   const now = Date.now();
@@ -185,6 +189,7 @@ export async function insertExpiredCheckout(
     discountUseReserved: args.discountCodeId !== undefined,
     amountCents: args.amountCents ?? 500,
     status: "pending",
+    seatHeld: args.seatHeld ?? false,
     submissionKey: nextSubmissionKey(),
     stripeExpiresAt: Math.floor((now - 1_000) / 1_000),
     expiresAt: now - 1_000,

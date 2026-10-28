@@ -107,6 +107,11 @@ export function RegistrationForm({
       try {
         if (isPaid) {
           submissionKeyRef.current ??= crypto.randomUUID();
+          // Save before the request: prepare writes the seat hold before Stripe
+          // is contacted, and the reactive event query can flip this page to
+          // "full" mid-request. The saved key keeps the form mounted and lets a
+          // retry reuse the person's own hold instead of being blocked by it.
+          saveCheckoutAttempt(event, submissionKeyRef.current);
 
           const result = await createCheckout({
             ...payload,
@@ -123,7 +128,6 @@ export function RegistrationForm({
             return;
           }
 
-          saveCheckoutAttempt(event, submissionKeyRef.current);
           window.location.href = result.url;
 
           return;

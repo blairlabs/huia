@@ -2,6 +2,7 @@
   "name": "lectern",
   "private": true,
   "type": "module",
+  "//": "@tanstack/react-query is a direct dependency because @workos-inc/widgets peer-requires it. Removing it breaks the account page.",
   "scripts": {
     "dev": "node scripts/dev.ts",
     "dev:real": "node scripts/devReal.ts",

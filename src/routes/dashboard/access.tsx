@@ -1,5 +1,6 @@
 import { createFileRoute } from "@tanstack/react-router";
-import { useQuery } from "convex/react";
+import { useQuery } from "@tanstack/react-query";
+import { convexQuery } from "@convex-dev/react-query";
 import { api } from "@/convex/_generated/api";
 import { Stack } from "@/components/layout";
 import { Text } from "@/components/text";
@@ -11,8 +12,8 @@ export const Route = createFileRoute("/dashboard/access")({
 });
 
 function Access() {
-  const people = useQuery(api.memberships.listPeople);
-  const currentUser = useQuery(api.users.current);
+  const { data: people } = useQuery(convexQuery(api.memberships.listPeople));
+  const { data: currentUser } = useQuery(convexQuery(api.users.current));
 
   if (people === undefined || !currentUser) return <AccessTableSkeleton />;
 

@@ -1,5 +1,7 @@
 import { useState, type ComponentProps, type ReactElement, type ReactNode } from "react";
-import { useMutation, useQuery } from "convex/react";
+import { useMutation } from "convex/react";
+import { useQuery } from "@tanstack/react-query";
+import { convexQuery } from "@convex-dev/react-query";
 import type { FunctionReturnType } from "convex/server";
 import { z } from "zod";
 import { HugeiconsIcon } from "@hugeicons/react";
@@ -222,7 +224,8 @@ function ParticipantFieldsManagerSkeleton() {
 }
 
 export function ParticipantFieldsManager({ eventId }: { eventId: Id<"events"> }) {
-  const fields = useQuery(api.participantFields.listForEvent, { eventId });
+  const { data: fields } = useQuery(convexQuery(api.participantFields.listForEvent, { eventId }));
+
   const [showArchived, setShowArchived] = useState(false);
 
   if (fields === undefined) return <ParticipantFieldsManagerSkeleton />;

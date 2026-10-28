@@ -1,5 +1,7 @@
 import { createFileRoute, notFound, useNavigate } from "@tanstack/react-router";
-import { useMutation, useQuery } from "convex/react";
+import { useMutation } from "convex/react";
+import { useQuery } from "@tanstack/react-query";
+import { convexQuery } from "@convex-dev/react-query";
 import { HugeiconsIcon } from "@hugeicons/react";
 import { Add01Icon } from "@hugeicons/core-free-icons";
 import { api } from "@/convex/_generated/api";
@@ -18,7 +20,11 @@ export const Route = createFileRoute("/dashboard/events/")({
 
 function EventsList() {
   const { org, isAdmin } = useOrg();
-  const events = useQuery(api.events.listForOrg, org ? { orgId: org._id } : "skip");
+
+  const { data: events } = useQuery(
+    convexQuery(api.events.listForOrg, org ? { orgId: org._id } : "skip"),
+  );
+
   const isLoading = org === undefined || events === undefined;
   const isNotFound = org === null;
 

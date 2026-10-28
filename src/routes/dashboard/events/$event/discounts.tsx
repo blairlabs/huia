@@ -1,5 +1,6 @@
 import { createFileRoute } from "@tanstack/react-router";
-import { useQuery } from "convex/react";
+import { useQuery } from "@tanstack/react-query";
+import { convexQuery } from "@convex-dev/react-query";
 import { api } from "@/convex/_generated/api";
 import { Empty, EmptyDescription, EmptyHeader, EmptyTitle } from "@/components/ui/empty";
 import { Stack } from "@/components/layout";
@@ -14,7 +15,8 @@ export const Route = createFileRoute("/dashboard/events/$event/discounts")({
 
 function Discounts() {
   const { eventId, event } = useEvent();
-  const codes = useQuery(api.discountCodes.listForEvent, { eventId });
+
+  const { data: codes } = useQuery(convexQuery(api.discountCodes.listForEvent, { eventId }));
 
   const isLoading = codes === undefined || event === undefined;
 

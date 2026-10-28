@@ -1,7 +1,9 @@
 import { lazy, Suspense, useCallback, useMemo, useState } from "react";
 import { createFileRoute } from "@tanstack/react-router";
 import { useSelector } from "@tanstack/react-form";
-import { useMutation, useQuery } from "convex/react";
+import { useMutation } from "convex/react";
+import { useQuery } from "@tanstack/react-query";
+import { convexQuery } from "@convex-dev/react-query";
 import type { FunctionReturnType } from "convex/server";
 import { z } from "zod";
 import { toast } from "sonner";
@@ -134,9 +136,15 @@ function Printables() {
   const { ids } = Route.useSearch();
   const { eventId, event } = useEvent();
   const { org } = useOrg();
-  const template = useQuery(api.printables.getTemplate, { eventId });
-  const registrations = useQuery(api.registrations.listForEvent, { eventId });
-  const fields = useQuery(api.participantFields.listForParticipantTable, { eventId });
+  const { data: template } = useQuery(convexQuery(api.printables.getTemplate, { eventId }));
+
+  const { data: registrations } = useQuery(
+    convexQuery(api.registrations.listForEvent, { eventId }),
+  );
+
+  const { data: fields } = useQuery(
+    convexQuery(api.participantFields.listForParticipantTable, { eventId }),
+  );
 
   if (
     event == null ||

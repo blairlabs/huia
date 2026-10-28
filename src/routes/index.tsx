@@ -1,5 +1,7 @@
 import { Link, createFileRoute, notFound } from "@tanstack/react-router";
-import { usePaginatedQuery, usePreloadedQuery, useQuery } from "convex/react";
+import { useSuspenseQuery } from "@tanstack/react-query";
+import { convexQuery } from "@convex-dev/react-query";
+import { usePaginatedQuery } from "convex/react";
 import { HugeiconsIcon } from "@hugeicons/react";
 import { Calendar03Icon, Location01Icon } from "@hugeicons/core-free-icons";
 import type { FunctionReturnType } from "convex/server";
@@ -21,24 +23,34 @@ import {
   EmptyHeader,
   EmptyTitle,
 } from "@/components/ui/empty";
-import { Skeleton } from "@/components/ui/skeleton";
-import { LineSkeleton } from "@/components/line-skeleton";
 import { formatEventDates, formatPrice } from "@/lib/format";
-import { loadPublicOrgPage } from "@/lib/public-page-data";
-import { useToday } from "@/hooks/use-today";
+import { todayAsUtcMidnight, useToday } from "@/hooks/use-today";
+
+const orgPageQuery = convexQuery(api.organizations.getPublicPage, {});
+
+const publicEventsQuery = (today: number) =>
+  convexQuery(api.organizations.listPublicEvents, {
+    paginationOpts: { numItems: PUBLIC_EVENT_PAGE_SIZE, cursor: null },
+    today,
+  });
 
 export const Route = createFileRoute("/")({
-  loader: () => loadPublicOrgPage(),
+  loader: async ({ context }) => {
+    const today = todayAsUtcMidnight();
+
+    const [page] = await Promise.all([
+      context.queryClient.query({ ...orgPageQuery, staleTime: "static" }),
+      context.queryClient.query({ ...publicEventsQuery(today), staleTime: "static" }),
+    ]);
+
+    if (page === null) throw notFound();
+
+    return { today };
+  },
   component: OrgPage,
 });
 
 type PublicEvent = FunctionReturnType<typeof api.organizations.listPublicEvents>["page"][number];
-
-type PublicOrgPage = FunctionReturnType<typeof api.organizations.getPublicPage>;
-
-type PublicEventsPage = FunctionReturnType<typeof api.organizations.listPublicEvents>;
-
-type OrgLoaderData = NonNullable<Awaited<ReturnType<typeof loadPublicOrgPage>>>;
 
 function EventCard({ event }: { event: PublicEvent }) {
   return (
@@ -97,67 +109,11 @@ function EventCard({ event }: { event: PublicEvent }) {
   );
 }
 
-const skeletonCards = ["first", "second", "third"] as const;
-
-function OrgPageSkeleton() {
-  return (
-    <div className="min-h-svh">
-      <Container as="header" size="5xl">
-        <Row gap={2} className="items-center">
-          <Skeleton className="size-5 shrink-0 rounded-full" />
-          <LineSkeleton className="w-24 text-sm" />
-        </Row>
-      </Container>
-      <Container as="main" size="5xl" className="py-0 pb-24">
-        <Stack gap={4}>
-          <Row className="justify-between">
-            <LineSkeleton className="w-20 text-2xl font-semibold tracking-tight" />
-            <Skeleton className="h-7 w-24 rounded-full" />
-          </Row>
-          <div className="grid gap-6 md:grid-cols-2 lg:grid-cols-3">
-            {skeletonCards.map((key) => (
-              <Card key={key} className="pt-0">
-                <Skeleton className="aspect-[16/9] rounded-none" />
-                <CardHeader>
-                  <LineSkeleton className="w-40 text-base font-medium" />
-                </CardHeader>
-                <CardContent>
-                  <Stack gap={2}>
-                    <LineSkeleton className="w-36 text-sm" />
-                    <LineSkeleton className="w-28 text-sm" />
-                  </Stack>
-                </CardContent>
-              </Card>
-            ))}
-          </div>
-        </Stack>
-      </Container>
-    </div>
-  );
-}
-
 function OrgPage() {
-  const preloaded = Route.useLoaderData();
-
-  return preloaded ? <PreloadedOrgPage preloaded={preloaded} /> : <LiveOrgPage />;
-}
-
-function PreloadedOrgPage({ preloaded }: { preloaded: OrgLoaderData }) {
-  return <OrgPageView page={usePreloadedQuery(preloaded.page)} firstPage={preloaded.events} />;
-}
-
-function LiveOrgPage() {
-  return <OrgPageView page={useQuery(api.organizations.getPublicPage)} firstPage={undefined} />;
-}
-
-function OrgPageView({
-  page,
-  firstPage,
-}: {
-  page: PublicOrgPage | undefined;
-  firstPage: PublicEventsPage | undefined;
-}) {
-  const today = useToday();
+  const { today: initialToday } = Route.useLoaderData();
+  const today = useToday(initialToday);
+  const { data: page } = useSuspenseQuery(orgPageQuery);
+  const { data: firstPage } = useSuspenseQuery(publicEventsQuery(today));
 
   const events = usePaginatedQuery(
     api.organizations.listPublicEvents,
@@ -165,18 +121,14 @@ function OrgPageView({
     { initialNumItems: PUBLIC_EVENT_PAGE_SIZE },
   );
 
-  // The preloaded first page keeps the list in the server HTML and covers the
-  // client query until it has loaded; after that the live pages take over.
-  if (page === undefined) return <OrgPageSkeleton />;
-
   if (page === null) throw notFound();
 
-  if (events.status === "LoadingFirstPage" && !firstPage) return <OrgPageSkeleton />;
+  // The loader fills the first page for the server render, then the paginated
+  // query takes over so "Load more" can append pages.
+  const showingFirstPage = events.status === "LoadingFirstPage";
+  const results = showingFirstPage ? firstPage.page : events.results;
 
-  const showingPreloaded = events.status === "LoadingFirstPage" && firstPage !== undefined;
-  const results = showingPreloaded ? firstPage.page : events.results;
-
-  const canLoadMore = showingPreloaded
+  const canLoadMore = showingFirstPage
     ? !firstPage.isDone
     : events.status === "CanLoadMore" || events.status === "LoadingMore";
 

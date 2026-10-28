@@ -1,6 +1,8 @@
 import { useCallback, useEffect, useState } from "react";
 import { createFileRoute, notFound } from "@tanstack/react-router";
-import { useConvex, useQuery } from "convex/react";
+import { useConvex } from "convex/react";
+import { useQuery } from "@tanstack/react-query";
+import { convexQuery } from "@convex-dev/react-query";
 import { api } from "@/convex/_generated/api";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
@@ -79,7 +81,9 @@ function RollingTicketQr({ accessToken }: { accessToken: string }) {
 
 function Ticket() {
   const { token } = Route.useParams();
-  const data = useQuery(api.tickets.getByAccessToken, { accessToken: token });
+
+  const { data } = useQuery(convexQuery(api.tickets.getByAccessToken, { accessToken: token }));
+
   const isLoading = data === undefined;
   const isNotFound = data === null;
 

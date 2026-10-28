@@ -10,8 +10,8 @@ export function todayAsUtcMidnight(now = new Date()) {
  * queries do not re-run as time passes, so a query that depends on the date
  * takes this as an argument instead of reading the clock.
  */
-export function useToday() {
-  const [today, setToday] = useState(todayAsUtcMidnight);
+export function useToday(initialToday = todayAsUtcMidnight()) {
+  const [today, setToday] = useState(initialToday);
 
   useEffect(() => {
     let timer: ReturnType<typeof setTimeout>;

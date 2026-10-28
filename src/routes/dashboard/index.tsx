@@ -1,5 +1,6 @@
 import { createFileRoute, Link, notFound } from "@tanstack/react-router";
-import { useQuery } from "convex/react";
+import { useQuery } from "@tanstack/react-query";
+import { convexQuery } from "@convex-dev/react-query";
 import { HugeiconsIcon } from "@hugeicons/react";
 import { ViewIcon } from "@hugeicons/core-free-icons";
 import { api } from "@/convex/_generated/api";
@@ -19,8 +20,14 @@ export const Route = createFileRoute("/dashboard/")({ component: OrgOverview });
 
 function OrgOverview() {
   const { org } = useOrg();
-  const stats = useQuery(api.analytics.forOrg, org ? { orgId: org._id } : "skip");
-  const workingSet = useQuery(api.events.workingSetForOrg, org ? { orgId: org._id } : "skip");
+
+  const { data: stats } = useQuery(
+    convexQuery(api.analytics.forOrg, org ? { orgId: org._id } : "skip"),
+  );
+
+  const { data: workingSet } = useQuery(
+    convexQuery(api.events.workingSetForOrg, org ? { orgId: org._id } : "skip"),
+  );
 
   const isLoading = org === undefined;
   const isNotFound = org === null;

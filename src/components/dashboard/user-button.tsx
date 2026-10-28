@@ -1,5 +1,6 @@
 import { useNavigate } from "@tanstack/react-router";
-import { useQuery } from "convex/react";
+import { useQuery } from "@tanstack/react-query";
+import { convexQuery } from "@convex-dev/react-query";
 import { api } from "@/convex/_generated/api";
 import {
   DropdownMenu,
@@ -14,7 +15,7 @@ import { EntityAvatar } from "@/components/entity-avatar";
 import { useAuth } from "@/lib/auth";
 
 export function UserButton() {
-  const user = useQuery(api.users.current);
+  const { data: user } = useQuery(convexQuery(api.users.current));
   const { signOut } = useAuth();
   const navigate = useNavigate();
 

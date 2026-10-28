@@ -1,6 +1,8 @@
 import { useState } from "react";
 import { createFileRoute, notFound } from "@tanstack/react-router";
-import { useMutation, useQuery } from "convex/react";
+import { useMutation } from "convex/react";
+import { useQuery } from "@tanstack/react-query";
+import { convexQuery } from "@convex-dev/react-query";
 import type { FunctionReturnType } from "convex/server";
 import { HugeiconsIcon } from "@hugeicons/react";
 import { Delete02Icon, InboxIcon } from "@hugeicons/core-free-icons";
@@ -32,7 +34,7 @@ export const Route = createFileRoute("/dev/mailbox")({
 type MailboxEmail = NonNullable<FunctionReturnType<typeof api.devOutbox.list>>[number];
 
 function Mailbox() {
-  const emails = useQuery(api.devOutbox.list);
+  const { data: emails } = useQuery(convexQuery(api.devOutbox.list));
   const [selectedId, setSelectedId] = useState<Id<"devOutbox"> | null>(null);
   const isLoading = emails === undefined;
   const isNotFound = emails === null;
@@ -151,7 +153,7 @@ function EmailListItem({
 const PREVIEW_BASE = '<base target="_blank">';
 
 function EmailPreview({ id }: { id: Id<"devOutbox"> }) {
-  const email = useQuery(api.devOutbox.get, { id });
+  const { data: email } = useQuery(convexQuery(api.devOutbox.get, { id }));
 
   if (email === undefined) {
     return (

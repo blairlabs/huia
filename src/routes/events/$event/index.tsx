@@ -1,9 +1,9 @@
 import { Link, createFileRoute, notFound } from "@tanstack/react-router";
-import { usePreloadedQuery } from "convex/react";
+import { useSuspenseQuery } from "@tanstack/react-query";
+import { convexQuery } from "@convex-dev/react-query";
 import { HugeiconsIcon } from "@hugeicons/react";
 import { Calendar03Icon, Location01Icon } from "@hugeicons/core-free-icons";
-import type { FunctionReturnType } from "convex/server";
-import type { api } from "@/convex/_generated/api";
+import { api } from "@/convex/_generated/api";
 import { WaitlistForm } from "@/components/forms/waitlist-form";
 import { buttonVariants } from "@/components/ui/button";
 import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip";
@@ -13,56 +13,28 @@ import { RichTextRenderer } from "@/components/rich-text-renderer";
 import { PublicEventBreadcrumb } from "@/components/public/public-breadcrumbs";
 import { PublicPage } from "@/components/public/public-page";
 import { PolicyLinks } from "@/components/public/policy-links";
-import { PublicEventSkeleton } from "@/components/public/skeletons";
 import { cn } from "@/lib/utils";
-import { usePublicEvent } from "@/lib/use-public-event";
-import { loadPublicEventPage } from "@/lib/public-page-data";
 import { formatEventDates, formatPrice } from "@/lib/format";
 import { isAcceptingRegistrations, isWaitlistStatus } from "@/convex/lib/eventStatus";
 import { hasRichTextContent } from "@/convex/lib/richTextPlainText";
 
+const publicEventQuery = (eventSlug: string) => convexQuery(api.events.getPublic, { eventSlug });
+
 export const Route = createFileRoute("/events/$event/")({
-  loader: ({ params }) => loadPublicEventPage({ eventSlug: params.event }),
+  loader: async ({ context, params }) => {
+    const data = await context.queryClient.query({
+      ...publicEventQuery(params.event),
+      staleTime: "static",
+    });
+
+    if (data === null) throw notFound();
+  },
   component: PublicEvent,
 });
 
-type PublicEventPage = FunctionReturnType<typeof api.events.getPublic>;
-
-type EventLoaderData = NonNullable<Awaited<ReturnType<typeof loadPublicEventPage>>>;
-
 function PublicEvent() {
   const { event } = Route.useParams();
-  const preloaded = Route.useLoaderData();
-
-  return preloaded ? (
-    <PreloadedPublicEvent preloaded={preloaded} eventSlug={event} />
-  ) : (
-    <LivePublicEvent eventSlug={event} />
-  );
-}
-
-function PreloadedPublicEvent({
-  preloaded,
-  eventSlug,
-}: {
-  preloaded: EventLoaderData;
-  eventSlug: string;
-}) {
-  return <PublicEventView data={usePreloadedQuery(preloaded)} eventSlug={eventSlug} />;
-}
-
-function LivePublicEvent({ eventSlug }: { eventSlug: string }) {
-  return <PublicEventView data={usePublicEvent(eventSlug)} eventSlug={eventSlug} />;
-}
-
-function PublicEventView({
-  data,
-  eventSlug,
-}: {
-  data: PublicEventPage | undefined;
-  eventSlug: string;
-}) {
-  if (data === undefined) return <PublicEventSkeleton />;
+  const { data } = useSuspenseQuery(publicEventQuery(event));
 
   if (data === null) throw notFound();
 
@@ -109,7 +81,7 @@ function PublicEventView({
             </Stack>
 
             {waitlistOpen ? (
-              <WaitlistForm event={eventSlug} confirmationText={ev.waitlistConfirmationText} />
+              <WaitlistForm event={event} confirmationText={ev.waitlistConfirmationText} />
             ) : null}
 
             {!waitlistOpen && !acceptingRegistrations ? (
@@ -121,7 +93,7 @@ function PublicEventView({
                 {acceptingRegistrations ? (
                   <Link
                     to="/events/$event/register"
-                    params={{ event: eventSlug }}
+                    params={{ event: event }}
                     className={cn(buttonVariants({ size: "lg" }))}
                   >
                     Register

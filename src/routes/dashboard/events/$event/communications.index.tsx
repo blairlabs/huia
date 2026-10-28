@@ -1,5 +1,6 @@
 import { Link, createFileRoute } from "@tanstack/react-router";
-import { useQuery } from "convex/react";
+import { useQuery } from "@tanstack/react-query";
+import { convexQuery } from "@convex-dev/react-query";
 import { HugeiconsIcon } from "@hugeicons/react";
 import { Mail01Icon } from "@hugeicons/core-free-icons";
 import { api } from "@/convex/_generated/api";
@@ -30,7 +31,8 @@ export const Route = createFileRoute("/dashboard/events/$event/communications/")
 function Communications() {
   const { eventId } = useEvent();
   const { isAdmin } = useOrg();
-  const campaigns = useQuery(api.communications.listForEvent, { eventId });
+
+  const { data: campaigns } = useQuery(convexQuery(api.communications.listForEvent, { eventId }));
 
   if (campaigns === undefined) {
     return <CommunicationsSkeleton />;

@@ -1,5 +1,6 @@
 import { createFileRoute } from "@tanstack/react-router";
-import { useQuery } from "convex/react";
+import { useQuery } from "@tanstack/react-query";
+import { convexQuery } from "@convex-dev/react-query";
 import { api } from "@/convex/_generated/api";
 import { Stack } from "@/components/layout";
 import { Text } from "@/components/text";
@@ -15,7 +16,8 @@ export const Route = createFileRoute("/dashboard/events/$event/communications/ne
 function NewEmail() {
   const { eventId } = useEvent();
   const { isAdmin } = useOrg();
-  const composeData = useQuery(api.communications.composeData, { eventId });
+
+  const { data: composeData } = useQuery(convexQuery(api.communications.composeData, { eventId }));
 
   if (composeData === undefined) return <CommunicationComposeSkeleton />;
 

@@ -1,7 +1,8 @@
 import { useEffect, useState } from "react";
 import { createFileRoute, Link, useNavigate } from "@tanstack/react-router";
 import type { FunctionReturnType } from "convex/server";
-import { useQuery } from "convex/react";
+import { useQuery } from "@tanstack/react-query";
+import { convexQuery } from "@convex-dev/react-query";
 import { z } from "zod";
 import { OrgBrand } from "@/components/org-brand";
 import { Container, Stack } from "@/components/layout";
@@ -115,11 +116,11 @@ function Success() {
   const { event } = Route.useParams();
   const { cs: stripeSessionId } = Route.useSearch();
   const navigate = useNavigate();
-  const publicEvent = useQuery(api.events.getPublic, { eventSlug: event });
 
-  const status = useQuery(
-    api.checkouts.statusBySession,
-    stripeSessionId ? { stripeSessionId } : "skip",
+  const { data: publicEvent } = useQuery(convexQuery(api.events.getPublic, { eventSlug: event }));
+
+  const { data: status } = useQuery(
+    convexQuery(api.checkouts.statusBySession, stripeSessionId ? { stripeSessionId } : "skip"),
   );
 
   const [timedOutSession, setTimedOutSession] = useState<string | null>(null);

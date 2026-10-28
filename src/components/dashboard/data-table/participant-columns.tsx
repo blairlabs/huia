@@ -1,10 +1,5 @@
-import {
-  type ColumnDef,
-  type FilterFn,
-  getCoreRowModel,
-  getFilteredRowModel,
-  getSortedRowModel,
-} from "@tanstack/react-table";
+import type { ColumnDef, FilterFn } from "@tanstack/react-table";
+import { dataTableFeatures, type DataTableFeatures } from "@/components/ui/data-table";
 import { SortableHeader } from "@/components/dashboard/data-table/sortable-header";
 
 export type ParticipantRow = {
@@ -13,7 +8,7 @@ export type ParticipantRow = {
   attendeeEmail: string;
 };
 
-export function nameColumn<T extends ParticipantRow>(): ColumnDef<T, unknown> {
+export function nameColumn<T extends ParticipantRow>(): ColumnDef<DataTableFeatures, T, unknown> {
   return {
     accessorKey: "attendeeName",
     meta: { label: "Name" },
@@ -22,7 +17,7 @@ export function nameColumn<T extends ParticipantRow>(): ColumnDef<T, unknown> {
   };
 }
 
-export function emailColumn<T extends ParticipantRow>(): ColumnDef<T, unknown> {
+export function emailColumn<T extends ParticipantRow>(): ColumnDef<DataTableFeatures, T, unknown> {
   return {
     accessorKey: "attendeeEmail",
     meta: { label: "Email" },
@@ -33,7 +28,10 @@ export function emailColumn<T extends ParticipantRow>(): ColumnDef<T, unknown> {
   };
 }
 
-export function participantGlobalFilterFnFor<T extends ParticipantRow>(): FilterFn<T> {
+export function participantGlobalFilterFnFor<T extends ParticipantRow>(): FilterFn<
+  DataTableFeatures,
+  T
+> {
   return (row, _columnId, filterValue) => {
     const search = String(filterValue).toLowerCase();
     return (
@@ -43,9 +41,7 @@ export function participantGlobalFilterFnFor<T extends ParticipantRow>(): Filter
   };
 }
 
-export const participantTableRowModels = {
+export const participantTableOptions = {
+  features: dataTableFeatures,
   enableRowSelection: true as const,
-  getCoreRowModel: getCoreRowModel(),
-  getSortedRowModel: getSortedRowModel(),
-  getFilteredRowModel: getFilteredRowModel(),
 };

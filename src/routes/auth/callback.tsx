@@ -6,6 +6,7 @@ export const Route = createFileRoute("/auth/callback")({ component: Callback });
 
 function Callback() {
   const { isLoading, user } = useAuth();
-  if (!isLoading && user) return <Navigate to="/dashboard" />;
-  return <Splash />;
+  if (isLoading) return <Splash />;
+  // A failed or cancelled sign-in returns here without a session.
+  return <Navigate to={user ? "/dashboard" : "/login"} />;
 }

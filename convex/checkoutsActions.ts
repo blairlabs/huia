@@ -6,7 +6,8 @@ import { internal } from "./_generated/api";
 import Stripe from "stripe";
 import { action, internalAction } from "./_generated/server";
 import type { ActionCtx } from "./_generated/server";
-import { getAppUrl, getStripe } from "./lib/stripe";
+import { getAppUrl } from "./lib/appUrl";
+import { getStripe } from "./lib/stripe";
 
 const answerValue = v.union(v.string(), v.boolean(), v.null());
 

@@ -3,6 +3,7 @@ import { AuthKitProvider, useAuth as useWorkosAuth } from "@workos-inc/authkit-r
 import { ConvexProviderWithAuth, useConvexAuth, useMutation } from "convex/react";
 import type { ReactNode } from "react";
 import { api } from "@/convex/_generated/api";
+import { parseEmulatorUrl } from "@/convex/lib/emulatorUrl";
 import { convex } from "./convex";
 import { env } from "./env";
 
@@ -47,11 +48,29 @@ function EnsureUser({ children }: { children: ReactNode }) {
   return <>{children}</>;
 }
 
+// Only a dev build may talk to WorkOS Emulate, whatever a deployed build's
+// environment holds. `pnpm dev` supplies the URL on a local backend.
+const emulator = import.meta.env.DEV ? parseEmulatorUrl(env.VITE_WORKOS_EMULATOR_URL) : undefined;
+
+/** True when AuthKit talks to WorkOS Emulate (`pnpm dev` on a local backend). */
+export const usesWorkosEmulator = emulator !== undefined;
+
+// The emulator has no dashboard-configured sign-out redirect, so it needs an
+// explicit one; real WorkOS uses the dashboard default.
+export const signOutReturnTo = usesWorkosEmulator ? `${env.VITE_APP_URL}/home` : undefined;
+
+const emulatorHost = emulator && {
+  apiHostname: emulator.host,
+  port: emulator.port,
+  https: emulator.secure,
+};
+
 export function AppAuthProvider({ children }: { children: ReactNode }) {
   return (
     <AuthKitProvider
       clientId={env.VITE_WORKOS_CLIENT_ID}
       redirectUri={`${env.VITE_APP_URL}/auth/callback`}
+      {...emulatorHost}
     >
       <ConvexProviderWithAuth client={convex} useAuth={useConvexAuthFromWorkos}>
         <EnsureUser>{children}</EnsureUser>

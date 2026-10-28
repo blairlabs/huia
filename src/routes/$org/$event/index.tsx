@@ -87,6 +87,7 @@ function PublicEvent() {
                       <Button
                         variant="outline"
                         size="lg"
+                        nativeButton={false}
                         render={<a href={`mailto:${ev.contactEmail}`} />}
                       >
                         Contact

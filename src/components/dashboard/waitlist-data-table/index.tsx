@@ -5,11 +5,8 @@ import {
   type ColumnDef,
   type RowSelectionState,
   type SortingState,
-  type VisibilityState,
-  getCoreRowModel,
-  getFilteredRowModel,
-  getSortedRowModel,
-  useReactTable,
+  type ColumnVisibilityState,
+  useTable,
 } from "@tanstack/react-table";
 import { HugeiconsIcon } from "@hugeicons/react";
 import { Delete02Icon, FileExportIcon } from "@hugeicons/core-free-icons";
@@ -17,7 +14,7 @@ import { api } from "@/convex/_generated/api";
 import type { Doc, Id } from "@/convex/_generated/dataModel";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
-import { DataTable } from "@/components/ui/data-table";
+import { DataTable, type DataTableFeatures, dataTableFeatures } from "@/components/ui/data-table";
 import { Empty, EmptyDescription, EmptyHeader, EmptyTitle } from "@/components/ui/empty";
 import { Input } from "@/components/ui/input";
 import { BulkDeleteDialog } from "@/components/dashboard/bulk-delete-dialog";
@@ -67,7 +64,7 @@ function ActionsCell({ entry }: { entry: WaitlistEntry }) {
   );
 }
 
-function buildColumns(): ColumnDef<WaitlistEntry, unknown>[] {
+function buildColumns(): ColumnDef<DataTableFeatures, WaitlistEntry, unknown>[] {
   return [
     selectionColumn<WaitlistEntry>(),
     {
@@ -131,7 +128,7 @@ export function WaitlistDataTable({
   const removeMany = useMutation(api.waitlist.removeMany);
   const [sorting, setSorting] = useState<SortingState>([]);
   const [globalFilterValue, setGlobalFilterValue] = useState("");
-  const [columnVisibility, setColumnVisibility] = useState<VisibilityState>({});
+  const [columnVisibility, setColumnVisibility] = useState<ColumnVisibilityState>({});
   const [rowSelection, setRowSelection] = useState<RowSelectionState>({});
   const [bulkDeleteOpen, setBulkDeleteOpen] = useState(false);
   const [exportingAll, setExportingAll] = useState(false);
@@ -139,7 +136,8 @@ export function WaitlistDataTable({
   const [exportingSelected, setExportingSelected] = useState(false);
   const columns = useMemo(() => buildColumns(), []);
 
-  const table = useReactTable({
+  const table = useTable({
+    features: dataTableFeatures,
     data: entries,
     columns,
     state: { sorting, globalFilter: globalFilterValue, columnVisibility, rowSelection },
@@ -147,9 +145,6 @@ export function WaitlistDataTable({
     onGlobalFilterChange: setGlobalFilterValue,
     onColumnVisibilityChange: setColumnVisibility,
     onRowSelectionChange: setRowSelection,
-    getCoreRowModel: getCoreRowModel(),
-    getFilteredRowModel: getFilteredRowModel(),
-    getSortedRowModel: getSortedRowModel(),
     globalFilterFn: globalFilter,
     getRowId: (row) => row._id,
   });

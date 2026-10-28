@@ -8,7 +8,7 @@ import { requireEventWithMembership, requirePublicEventBySlugs } from "./lib/eve
 import { isAcceptingRegistrations, isWaitlistStatus } from "./lib/eventStatus";
 import { LIST_LIMIT } from "./lib/limits";
 import { validateAttendee } from "./lib/registrations";
-import { getEmailFromAddress, resend } from "./lib/resend";
+import { sendEmail } from "./lib/resend";
 
 const EXPORT_PAGE_LIMIT = 500;
 const EXPORT_SELECTED_LIMIT = 500;
@@ -309,7 +309,7 @@ export const queueNotificationBatch = internalMutation({
   },
 });
 
-// Queues one "registration is open" email in the Resend component and marks
+// Sends one "registration is open" email through sendEmail and marks
 // the entry notified, in one transaction. Skips if the entry changed since the
 // action read it (email edited, re-queued, or already notified). The
 // idempotency key is per entry and queue run, so a retried action never sends
@@ -334,10 +334,9 @@ export const queueWaitlistOpenEmail = internalMutation({
     ) {
       return;
     }
-    await resend.sendEmail(ctx, {
-      from: getEmailFromAddress(),
+    await sendEmail(ctx, {
       to: args.to,
-      replyTo: args.replyTo ? [args.replyTo] : undefined,
+      replyTo: args.replyTo,
       subject: args.subject,
       html: args.html,
       idempotencyKey: `waitlist-open:${entry._id}:${args.notificationQueuedAt}`,

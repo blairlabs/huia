@@ -135,6 +135,43 @@ async function activeFields(ctx: QueryCtx, eventId: Id<"events">) {
   return fields.filter((f) => f.archivedAt === undefined).sort((a, b) => a.order - b.order);
 }
 
+type NewEventFields = Pick<Doc<"events">, "orgId" | "name"> &
+  Partial<
+    Pick<
+      Doc<"events">,
+      | "status"
+      | "description"
+      | "location"
+      | "startDate"
+      | "endDate"
+      | "contactEmail"
+      | "ticketPriceCents"
+    >
+  >;
+
+// Inserts an event with its slug, sort keys, and counters derived. Callers
+// check authorisation first.
+export async function insertEvent(
+  ctx: MutationCtx,
+  { ticketPriceCents = 0, status = "draft", ...fields }: NewEventFields,
+): Promise<Id<"events">> {
+  const eventId = await ctx.db.insert("events", {
+    ...fields,
+    slug: await uniqueEventSlug(ctx, fields.orgId, fields.name),
+    status,
+    ticketPriceCents,
+    registeredCount: 0,
+    checkedInCount: 0,
+    startDateSort: startDateSort(fields.startDate),
+    creationTimeDescSort: 0,
+    updatedAt: Date.now(),
+  });
+  const event = await ctx.db.get(eventId);
+  if (!event) throw new ConvexError("Event not found");
+  await ctx.db.patch(eventId, { creationTimeDescSort: -event._creationTime });
+  return eventId;
+}
+
 export const create = mutation({
   args: {
     orgId: v.id("organizations"),
@@ -142,22 +179,7 @@ export const create = mutation({
   },
   handler: async (ctx, { orgId, name }) => {
     await requireOwner(ctx, orgId);
-    const eventId = await ctx.db.insert("events", {
-      orgId,
-      name,
-      slug: await uniqueEventSlug(ctx, orgId, name),
-      status: "draft",
-      ticketPriceCents: 0,
-      registeredCount: 0,
-      checkedInCount: 0,
-      startDateSort: startDateSort(undefined),
-      creationTimeDescSort: 0,
-      updatedAt: Date.now(),
-    });
-    const event = await ctx.db.get(eventId);
-    if (!event) throw new ConvexError("Event not found");
-    await ctx.db.patch(eventId, { creationTimeDescSort: -event._creationTime });
-    return eventId;
+    return await insertEvent(ctx, { orgId, name });
   },
 });
 

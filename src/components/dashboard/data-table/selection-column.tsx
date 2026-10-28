@@ -1,7 +1,12 @@
 import type { ColumnDef, RowData } from "@tanstack/react-table";
+import type { DataTableFeatures } from "@/components/ui/data-table";
 import { Checkbox } from "@/components/ui/checkbox";
 
-export function selectionColumn<TData extends RowData>(): ColumnDef<TData, unknown> {
+export function selectionColumn<TData extends RowData>(): ColumnDef<
+  DataTableFeatures,
+  TData,
+  unknown
+> {
   return {
     id: "select",
     meta: { className: "w-10", label: "Select" },

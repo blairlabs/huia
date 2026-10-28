@@ -4,7 +4,8 @@ import { v } from "convex/values";
 import { ConvexError } from "convex/values";
 import { internal } from "./_generated/api";
 import { action } from "./_generated/server";
-import { getAppUrl, getStripe } from "./lib/stripe";
+import { getAppUrl } from "./lib/appUrl";
+import { getStripe } from "./lib/stripe";
 
 export const createAccountLink = action({
   args: { orgId: v.id("organizations") },
@@ -56,7 +57,6 @@ export const createAccountLink = action({
       use_case: {
         type: "account_onboarding",
         account_onboarding: {
-          configurations: ["merchant"],
           refresh_url: `${appUrl}/dashboard/${details.slug}/settings?stripe=refresh`,
           return_url: `${appUrl}/dashboard/${details.slug}/settings?stripe=return`,
         },

@@ -19,6 +19,7 @@ import {
   TableRow,
 } from "@/components/ui/table";
 import { CampaignStatusBadge } from "@/components/dashboard/communications/status-badge";
+import { SendScheduledEmailDialog } from "@/components/dashboard/communications/send-scheduled-email-dialog";
 import { StatCard } from "@/components/dashboard/stat-card";
 import { CommunicationDetailSkeleton } from "@/components/dashboard/skeletons";
 import { formatDateTime } from "@/lib/format";
@@ -183,9 +184,21 @@ function CampaignDetail() {
           <Row gap={2}>
             <CampaignStatusBadge status={campaign.status} />
             {campaign.status === "scheduled" && isOwner ? (
-              <Button variant="outline" size="sm" onClick={() => void cancel()}>
-                Cancel
-              </Button>
+              <>
+                {campaign.scheduledFor ? (
+                  <SendScheduledEmailDialog
+                    campaignId={campaign._id}
+                    scheduledFor={campaign.scheduledFor}
+                  >
+                    <Button variant="outline" size="sm">
+                      Send now
+                    </Button>
+                  </SendScheduledEmailDialog>
+                ) : null}
+                <Button variant="outline" size="sm" onClick={() => void cancel()}>
+                  Cancel
+                </Button>
+              </>
             ) : null}
           </Row>
         </Row>

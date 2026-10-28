@@ -248,6 +248,35 @@ export const createAndSend = mutation({
   },
 });
 
+// Send a scheduled campaign right away instead of waiting for its scheduled
+// time. Marking the campaign "sending" in the same transaction as the
+// immediate dispatch makes this mutually exclusive with cancelScheduled, so a
+// double click cannot send twice and a cancel cannot race it.
+export const sendScheduledNow = mutation({
+  args: { campaignId: v.id("emailCampaigns") },
+  handler: async (ctx, { campaignId }) => {
+    const campaign = await ctx.db.get(campaignId);
+    if (!campaign) throw new ConvexError("Email not found");
+    await requireEventOwner(ctx, campaign.eventId);
+    if (campaign.status !== "scheduled") {
+      throw new ConvexError("Only scheduled emails can be sent now");
+    }
+    if (campaign.dispatchFunctionId) {
+      await ctx.scheduler.cancel(campaign.dispatchFunctionId);
+    }
+    await ctx.db.patch(campaignId, {
+      status: "sending",
+      scheduledFor: undefined,
+      dispatchFunctionId: undefined,
+      updatedAt: Date.now(),
+    });
+    await ctx.scheduler.runAfter(0, internal.communicationsDispatch.dispatch, {
+      campaignId,
+      cursor: null,
+    });
+  },
+});
+
 export const cancelScheduled = mutation({
   args: { campaignId: v.id("emailCampaigns") },
   handler: async (ctx, { campaignId }) => {

@@ -21,7 +21,7 @@ export async function scheduleDiscordWebhookEvent(
   // makes an unexpected duplicate explicit rather than silently choosing one.
   const webhook = await ctx.db
     .query("discordWebhooks")
-    .withIndex("by_org", (q) => q.eq("orgId", args.orgId))
+    .withIndex("by_orgId", (q) => q.eq("orgId", args.orgId))
     .unique();
 
   if (!webhook || !webhook.enabledEvents.includes(args.kind)) return;

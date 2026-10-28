@@ -531,7 +531,7 @@ export default defineSchema({
     lastSuccessAt: v.optional(v.number()),
     lastError: v.optional(v.string()),
     updatedAt: v.number(),
-  }).index("by_org", ["orgId"]),
+  }).index("by_orgId", ["orgId"]),
 
   // Email captured instead of sent, on a local Convex backend without
   // RESEND_API_KEY (convex/devOutbox.ts). Listed newest first by

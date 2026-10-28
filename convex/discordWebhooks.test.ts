@@ -169,7 +169,7 @@ test("an admin can save a webhook in canonical event order", async () => {
   const saved = await t.run((ctx) =>
     ctx.db
       .query("discordWebhooks")
-      .withIndex("by_org", (q) => q.eq("orgId", orgId))
+      .withIndex("by_orgId", (q) => q.eq("orgId", orgId))
       .unique(),
   );
 
@@ -203,7 +203,7 @@ test("a caller who is not an admin cannot read or update the webhook", async () 
   const saved = await t.run((ctx) =>
     ctx.db
       .query("discordWebhooks")
-      .withIndex("by_org", (q) => q.eq("orgId", orgId))
+      .withIndex("by_orgId", (q) => q.eq("orgId", orgId))
       .unique(),
   );
 
@@ -451,7 +451,7 @@ test("a rejected fetch does not fail registration and records a failure", async 
     async (ctx) =>
       await ctx.db
         .query("discordWebhooks")
-        .withIndex("by_org", (q) => q.eq("orgId", orgId))
+        .withIndex("by_orgId", (q) => q.eq("orgId", orgId))
         .first(),
   );
 
@@ -474,7 +474,7 @@ test("a result from a replaced URL does not overwrite the new status", async () 
     async (ctx) =>
       await ctx.db
         .query("discordWebhooks")
-        .withIndex("by_org", (q) => q.eq("orgId", orgId))
+        .withIndex("by_orgId", (q) => q.eq("orgId", orgId))
         .first(),
   );
 
@@ -523,7 +523,7 @@ test("saving an empty URL deletes the webhook", async () => {
     async (ctx) =>
       await ctx.db
         .query("discordWebhooks")
-        .withIndex("by_org", (q) => q.eq("orgId", orgId))
+        .withIndex("by_orgId", (q) => q.eq("orgId", orgId))
         .collect(),
   );
 

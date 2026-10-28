@@ -1,6 +1,6 @@
 import { ConvexError, v } from "convex/values";
 import { internal } from "./_generated/api";
-import type { Doc } from "./_generated/dataModel";
+import type { Doc, Id } from "./_generated/dataModel";
 import {
   action,
   internalAction,
@@ -16,12 +16,37 @@ import {
   buildDiscordTestPayload,
   buildDiscordWebhookPayload,
   parseDiscordWebhookUrl,
+  type DiscordBrand,
   type DiscordWebhookPayload,
 } from "./lib/discordWebhook";
 import {
   normalizeDiscordWebhookEventTypes,
   discordWebhookEventType,
+  type DiscordWebhookEventType,
 } from "./lib/discordWebhookEvents";
+
+type DiscordWebhookTarget = {
+  webhookId: Id<"discordWebhooks">;
+  url: string;
+  brand: DiscordBrand;
+};
+
+type DiscordWebhookDeliveryContext = {
+  webhookId: Id<"discordWebhooks">;
+  url: string;
+  enabledEvents: DiscordWebhookEventType[];
+  brand: DiscordBrand;
+  event: {
+    name: string;
+    startDate?: number;
+    endDate?: number;
+    location?: string;
+    registeredCount: number;
+    waitlistCount: number;
+  };
+  eventId: Id<"events">;
+  appUrl: string | null;
+};
 
 const DELIVERY_ATTEMPTS = 3;
 
@@ -54,7 +79,7 @@ async function discordWebhookForOrg(ctx: QueryCtx, orgId: Doc<"organizations">["
   // invariant and surfaces an unexpected duplicate instead of hiding it.
   return await ctx.db
     .query("discordWebhooks")
-    .withIndex("by_org", (q) => q.eq("orgId", orgId))
+    .withIndex("by_orgId", (q) => q.eq("orgId", orgId))
     .unique();
 }
 
@@ -156,7 +181,10 @@ export const testTarget = internalQuery({
 export const sendTest = action({
   args: {},
   handler: async (ctx) => {
-    const target = await ctx.runQuery(internal.discordWebhooks.testTarget, {});
+    const target: DiscordWebhookTarget | null = await ctx.runQuery(
+      internal.discordWebhooks.testTarget,
+      {},
+    );
 
     if (!target) throw new ConvexError("Save a Discord webhook URL first");
 
@@ -232,10 +260,13 @@ export const deliver = internalAction({
     attempt: v.number(),
   },
   handler: async (ctx, args) => {
-    const context = await ctx.runQuery(internal.discordWebhooks.deliveryContext, {
-      orgId: args.orgId,
-      eventId: args.eventId,
-    });
+    const context: DiscordWebhookDeliveryContext | null = await ctx.runQuery(
+      internal.discordWebhooks.deliveryContext,
+      {
+        orgId: args.orgId,
+        eventId: args.eventId,
+      },
+    );
 
     if (!context || !context.enabledEvents.includes(args.kind)) return;
 

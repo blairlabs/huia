@@ -1,5 +1,4 @@
-import { v } from "convex/values";
-import { ConvexError } from "convex/values";
+import { v, ConvexError } from "convex/values";
 import type { Doc, Id } from "./_generated/dataModel";
 import type { MutationCtx } from "@/convex/_generated/server";
 import { mutation, query } from "@/convex/_generated/server";
@@ -223,7 +222,7 @@ export const update = mutation({
     if (rest.type !== undefined) patch.type = rest.type;
     if (rest.value !== undefined) patch.value = rest.value;
     if (rest.active !== undefined) patch.active = rest.active;
-    if (maxUses !== undefined) patch.maxUses = maxUses === null ? undefined : maxUses;
+    if (maxUses !== undefined) patch.maxUses = maxUses ?? undefined;
     if (nextType === "free") patch.value = 0;
     if (maxUses !== undefined && maxUses !== null && (!Number.isInteger(maxUses) || maxUses < 1)) {
       throw new ConvexError("Max uses must be a whole number of at least 1");
@@ -245,47 +244,40 @@ export const remove = mutation({
 
 const BULK_MUTATION_LIMIT = 100;
 
-// Apply an action to a batch of discount codes that must all belong to one
-// event. Enforces the batch size cap, authorises the caller against that single
-// event (editable) once, and rejects mixed-event batches. Missing codes are
+// The batch of discount codes to change, after the size cap, a single editable
+// check against their event, and the same-event check. Missing codes are
 // skipped. Centralises the auth + same-event invariant shared by every bulk op.
-async function forEachDiscountCodeInSameEvent(
+async function requireEditableDiscountCodes(
   ctx: MutationCtx,
   discountCodeIds: Id<"discountCodes">[],
-  apply: (codeDoc: Doc<"discountCodes">) => Promise<void>,
-): Promise<void> {
-  if (discountCodeIds.length === 0) return;
+): Promise<Doc<"discountCodes">[]> {
   if (discountCodeIds.length > BULK_MUTATION_LIMIT) {
     throw new ConvexError(`Cannot update more than ${BULK_MUTATION_LIMIT} discount codes at once`);
   }
 
-  let eventId: Id<"events"> | null = null;
-  for (const discountCodeId of discountCodeIds) {
-    const codeDoc = await ctx.db.get(discountCodeId);
-    if (!codeDoc) continue;
-    if (!eventId) {
-      eventId = codeDoc.eventId;
-      await requireEventEditable(ctx, eventId);
-    } else if (codeDoc.eventId !== eventId) {
-      throw new ConvexError("Discount codes must belong to the same event");
-    }
-    await apply(codeDoc);
+  const codes = (
+    await Promise.all(
+      [...new Set(discountCodeIds)].map((discountCodeId) => ctx.db.get(discountCodeId)),
+    )
+  ).filter((codeDoc) => codeDoc !== null);
+  if (codes.length === 0) return [];
+
+  const eventId = codes[0].eventId;
+  await requireEventEditable(ctx, eventId);
+  if (codes.some((codeDoc) => codeDoc.eventId !== eventId)) {
+    throw new ConvexError("Discount codes must belong to the same event");
   }
+  return codes;
 }
 
-// Authorisation is in forEachDiscountCodeInSameEvent (requireEventEditable), which the rule cannot see.
-// eslint-disable-next-line @convex-dev/require-access-control
 export const removeMany = mutation({
   args: { discountCodeIds: v.array(v.id("discountCodes")) },
   handler: async (ctx, { discountCodeIds }) => {
-    await forEachDiscountCodeInSameEvent(ctx, discountCodeIds, (codeDoc) =>
-      ctx.db.delete(codeDoc._id),
-    );
+    const codes = await requireEditableDiscountCodes(ctx, discountCodeIds);
+    for (const codeDoc of codes) await ctx.db.delete(codeDoc._id);
   },
 });
 
-// Authorisation is in forEachDiscountCodeInSameEvent (requireEventEditable), which the rule cannot see.
-// eslint-disable-next-line @convex-dev/require-access-control
 export const setActiveMany = mutation({
   args: {
     discountCodeIds: v.array(v.id("discountCodes")),
@@ -293,9 +285,8 @@ export const setActiveMany = mutation({
   },
   handler: async (ctx, { discountCodeIds, active }) => {
     const now = Date.now();
-    await forEachDiscountCodeInSameEvent(ctx, discountCodeIds, (codeDoc) =>
-      ctx.db.patch(codeDoc._id, { active, updatedAt: now }),
-    );
+    const codes = await requireEditableDiscountCodes(ctx, discountCodeIds);
+    for (const codeDoc of codes) await ctx.db.patch(codeDoc._id, { active, updatedAt: now });
   },
 });
 

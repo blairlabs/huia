@@ -129,7 +129,7 @@ export function AccentCard({
                 aria-label="Accent colour"
                 checked={Boolean(field.state.value)}
                 onBlur={field.handleBlur}
-                onCheckedChange={(checked) => field.handleChange(Boolean(checked))}
+                onCheckedChange={(checked) => field.handleChange(checked)}
               />
             )}
           </form.AppField>

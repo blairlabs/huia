@@ -36,7 +36,7 @@ export const html = (body: string, status = 200): Reply => ({ kind: "html", stat
 export const redirect = (location: string): Reply => ({ kind: "redirect", location });
 
 export function randomId(prefix: string, length = 24): string {
-  return `${prefix}_${randomBytes(length).toString("base64url").replace(/[-_]/g, "").slice(0, length)}`;
+  return `${prefix}_${randomBytes(length).toString("base64url").replaceAll(/[-_]/g, "").slice(0, length)}`;
 }
 
 export const nowSeconds = () => Math.floor(Date.now() / 1000);

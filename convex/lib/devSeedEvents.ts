@@ -106,23 +106,25 @@ const TOPICS = [
 ];
 
 function meetupRegistrations(): SeedRegistration[] {
-  return seedPeopleSlice(0, 16).map((person, i) => ({
-    ...person,
-    answers: {
-      company: i % 5 === 4 ? "" : COMPANIES[i % COMPANIES.length],
-      "dietary-requirements": DIETARY[i % 7 < 4 ? i % 7 : 0],
-      "talk-topics": TOPICS[i % TOPICS.length],
-      "happy-to-be-photographed": i % 3 !== 1,
-    },
-  }));
+  return seedPeopleSlice(0, 16).map((person, i) =>
+    Object.assign(person, {
+      answers: {
+        company: i % 5 === 4 ? "" : COMPANIES[i % COMPANIES.length],
+        "dietary-requirements": DIETARY[i % 7 < 4 ? i % 7 : 0],
+        "talk-topics": TOPICS[i % TOPICS.length],
+        "happy-to-be-photographed": i % 3 !== 1,
+      },
+    }),
+  );
 }
 
 function nightMarketRegistrations(): SeedRegistration[] {
   const notCheckedIn = new Set([4, 9, 13]);
-  return seedPeopleSlice(10, 16).map((person, i) => ({
-    ...person,
-    checkedInAtMinute: notCheckedIn.has(i) ? undefined : 17 * 60 + 30 + i * 4,
-  }));
+  return seedPeopleSlice(10, 16).map((person, i) =>
+    Object.assign(person, {
+      checkedInAtMinute: notCheckedIn.has(i) ? undefined : 17 * 60 + 30 + i * 4,
+    }),
+  );
 }
 
 // A parent registering two children shares one email across Registrations.

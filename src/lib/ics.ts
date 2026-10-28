@@ -16,10 +16,10 @@ function addUtcDays(ts: number, days: number): number {
 /** Escape text for ICS SUMMARY / DESCRIPTION / LOCATION values. */
 function escapeIcsText(value: string): string {
   return value
-    .replace(/\\/g, "\\\\")
-    .replace(/;/g, "\\;")
-    .replace(/,/g, "\\,")
-    .replace(/\r?\n/g, "\\n");
+    .replaceAll("\\", "\\\\")
+    .replaceAll(";", "\\;")
+    .replaceAll(",", "\\,")
+    .replaceAll(/\r?\n/g, "\\n");
 }
 
 function icsUtcStamp(ts: number = Date.now()): string {
@@ -80,7 +80,7 @@ export function icsFilename(eventName: string): string {
   const slug =
     eventName
       .toLowerCase()
-      .replace(/[^a-z0-9]+/g, "-")
-      .replace(/^-+|-+$/g, "") || "event";
+      .replaceAll(/[^a-z0-9]+/g, "-")
+      .replaceAll(/^-+|-+$/g, "") || "event";
   return `${slug}.ics`;
 }

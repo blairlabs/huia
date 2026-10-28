@@ -38,17 +38,17 @@ Convex agent skills for common tasks can be installed by running
 
 ## Linting
 
-`pnpm run lint` runs oxlint with the Convex and TanStack Router plugins and the local rules in `tools/oxlint/lectern.mjs`. Each rule's message names the fix. Rules that enforce an invariant:
+`pnpm run lint` runs oxlint (config in `.oxlintrc.json`) with the Convex, TanStack Router, effects and regexp plugins. An unused `eslint-disable` fails the run. Each invariant has a rule whose message names the fix:
 
-- Every public Convex function calls a guard at the top of its handler: a `require*`, `assert*`, `check*`, `ensure*`, `can*`, `has*`, `getCurrent*`, `get*WithMembership` or `get*For*` helper. A function that is public by design gets an inline disable with the reason beside it.
+- Every public Convex function calls a guard at the top of its handler: `require*`, `assert*`, `check*`, `ensure*`, `can*`, `has*`, `getCurrent*`, `get*WithMembership` or `get*For*`. A function that is public by design gets an inline disable with the reason on the line above.
 - Type a `ctx.db.patch` object as `Partial<Doc<"table">>`.
-- Keep `convex/lib` modules that `src/` imports server-free. The list is `SHARED_CONVEX_LIB_MODULES` in the plugin.
+- `src/` imports values only from `convex/_generated` and the server-free `convex/lib` modules; those modules appear in two lists in `.oxlintrc.json` (the `src` override and the shared-module override). Keep both in step.
 - Format dates, numbers and prices through `src/lib/format.ts`.
 - Render a link styled as a button with `Link` and `buttonVariants`; see Conventions.
 - Send all email through `sendEmail` in `convex/lib/resend.ts`.
 - Bound every Convex query with `.take()`, `.paginate()` or `toCappedList`. Disable `no-collect-in-query` only for a child collection that is small by construction, and say why.
 
-Every `eslint-disable-next-line` carries a reason on the line above. Domain terms in UI copy and errors come from [CONTEXT.md](CONTEXT.md).
+Prefer a rule option or a scoped `overrides` entry to an inline disable. Domain terms in UI copy and errors come from [CONTEXT.md](CONTEXT.md).
 
 ## Agent skills
 

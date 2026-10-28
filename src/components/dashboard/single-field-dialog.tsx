@@ -11,7 +11,7 @@ import {
   DialogTitle,
   DialogTrigger,
 } from "@/components/ui/dialog";
-import { Input } from "@/components/ui/input";
+import type { Input } from "@/components/ui/input";
 import { useResetFormOnOpen } from "@/hooks/use-reset-form-on-open";
 import { toastError } from "@/lib/toast";
 
@@ -92,8 +92,6 @@ export function SingleFieldDialog({
                     id={fieldId}
                     label={fieldLabel}
                     required
-                    // The first field of a freshly opened dialog takes focus, as the dialog expects.
-                    // eslint-disable-next-line jsx-a11y/no-autofocus
                     autoFocus
                     {...inputProps}
                   />

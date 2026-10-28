@@ -5,7 +5,7 @@ import type { Readable } from "node:stream";
 
 const COLORS = [34, 35, 36, 33, 32, 31];
 const KILL_AFTER_MS = 5000;
-const useColor = Boolean(process.stdout.isTTY);
+const useColor = process.stdout.isTTY;
 
 /** A stable colour per process name, so a name keeps its colour across runs. */
 function colorIndexFor(name: string): number {

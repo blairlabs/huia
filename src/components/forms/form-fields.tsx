@@ -206,9 +206,9 @@ function CheckboxField({ label, description, required, id, ...props }: CheckboxF
           <Checkbox
             id={fieldId}
             name={field.name}
-            checked={Boolean(field.state.value)}
+            checked={field.state.value}
             onBlur={field.handleBlur}
-            onCheckedChange={(checked) => field.handleChange(Boolean(checked))}
+            onCheckedChange={(checked) => field.handleChange(checked)}
             aria-invalid={isInvalid}
             {...props}
           />
@@ -274,9 +274,9 @@ function SwitchField({ label, description, required, id, inline, ...props }: Swi
   const switchControl = (
     <Switch
       id={fieldId}
-      checked={Boolean(field.state.value)}
+      checked={field.state.value}
       onBlur={field.handleBlur}
-      onCheckedChange={(checked) => field.handleChange(Boolean(checked))}
+      onCheckedChange={(checked) => field.handleChange(checked)}
       aria-invalid={isInvalid}
       {...props}
     />
@@ -364,7 +364,7 @@ function SubmitButton({
         canSubmit: state.canSubmit,
         dirtyRequirementMet: meetsDirtyRequirement(state, requireDirty),
         isSubmitting: state.isSubmitting,
-        values: state.values as Record<string, unknown>,
+        values: state.values,
       })}
     >
       {({ canSubmit, dirtyRequirementMet, isSubmitting, values }) => {

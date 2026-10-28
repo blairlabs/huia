@@ -1,5 +1,6 @@
 import type { Doc } from "@/convex/_generated/dataModel";
-import { Badge, badgeVariants } from "@/components/ui/badge";
+import type { badgeVariants } from "@/components/ui/badge";
+import { Badge } from "@/components/ui/badge";
 import type { VariantProps } from "class-variance-authority";
 
 type CampaignStatus = Doc<"emailCampaigns">["status"];

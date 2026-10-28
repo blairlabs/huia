@@ -304,9 +304,6 @@ export default defineSchema({
     expiresAt: v.number(),
     updatedAt: v.number(),
   })
-    // Lists attempts by creation time; by_event_and_email sorts by email.
-    // eslint-disable-next-line @convex-dev/no-duplicate-indexes
-    .index("by_event", ["eventId"])
     .index("by_event_and_email", ["eventId", "attendeeEmail"])
     .index("by_submission_key", ["submissionKey"])
     .index("by_stripe_session", ["stripeSessionId"])

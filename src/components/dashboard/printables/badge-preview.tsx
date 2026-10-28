@@ -1,4 +1,4 @@
-import { useMemo, useState, type HTMLAttributes } from "react";
+import { useMemo, useState, type HTMLAttributes, type CSSProperties } from "react";
 import {
   alignmentToFlex,
   computeBadgeLayout,
@@ -9,7 +9,6 @@ import { computeBadgeFramePt } from "@/components/dashboard/printables/badge-fra
 import { BADGE_FONT_FACE_CSS } from "@/components/dashboard/printables/badge-font-css";
 import { isBadgeSizeValid, mmToPt } from "@/components/dashboard/printables/types";
 import type { BadgeBranding, BadgeConfig } from "@/components/dashboard/printables/types";
-import type { CSSProperties } from "react";
 
 type BadgePreviewProps = {
   branding: BadgeBranding;

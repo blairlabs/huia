@@ -56,10 +56,9 @@ export const listForEvent = query({
   handler: async (ctx, { eventId }) => {
     const result = await requireEventFields(ctx, eventId);
     if (!result) return [];
-    return sortFields(result.fields).map((field) => ({
-      ...field,
-      hasAnswers: fieldHasStoredAnswers(field),
-    }));
+    return sortFields(result.fields).map((field) =>
+      Object.assign(field, { hasAnswers: fieldHasStoredAnswers(field) }),
+    );
   },
 });
 
@@ -70,10 +69,7 @@ export const listForParticipantTable = query({
     if (!result) return [];
 
     return sortFields(result.fields)
-      .map((field) => ({
-        ...field,
-        hasAnswers: fieldHasStoredAnswers(field),
-      }))
+      .map((field) => Object.assign(field, { hasAnswers: fieldHasStoredAnswers(field) }))
       .filter((field) => field.archivedAt === undefined || field.hasAnswers);
   },
 });

@@ -14,7 +14,7 @@ export type AnswerFieldForValidation = {
 export function answerHasValue(value: ParticipantAnswerValue | undefined): boolean {
   if (value === undefined || value === null) return false;
   if (typeof value === "string") return value.trim() !== "";
-  return value === true;
+  return value;
 }
 
 export function isAnswerEmpty(

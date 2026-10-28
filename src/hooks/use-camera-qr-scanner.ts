@@ -45,7 +45,7 @@ function readVideoFrameCallbackApi(video: HTMLVideoElement): VideoFrameCallbackA
   const candidate = video as HTMLVideoElement & Partial<VideoFrameCallbackApi>;
   if (typeof candidate.requestVideoFrameCallback !== "function") return null;
   if (typeof candidate.cancelVideoFrameCallback !== "function") return null;
-  return candidate as VideoFrameCallbackApi;
+  return candidate;
 }
 
 function createBarcodeDetector(): QrDetector | null {
@@ -97,13 +97,15 @@ function createCanvasQrDetector(): QrDetector | null {
   if (!context) return null;
 
   return {
-    async detect(source) {
+    detect(source) {
       const size = getFallbackScanSize(source);
-      if (!size) return null;
+      if (!size) return Promise.resolve(null);
 
       resizeCanvas(canvas, size);
       context.drawImage(source, 0, 0, size.width, size.height);
-      return decodeQrCode(context.getImageData(0, 0, size.width, size.height), size);
+      return Promise.resolve(
+        decodeQrCode(context.getImageData(0, 0, size.width, size.height), size),
+      );
     },
   };
 }

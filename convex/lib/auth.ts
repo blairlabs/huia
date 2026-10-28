@@ -11,6 +11,13 @@ export async function getCurrentUser(ctx: QueryCtx | MutationCtx): Promise<Doc<"
     .unique();
 }
 
+/** The caller's identity from the auth provider; unlike requireUser, no users row is needed yet. */
+export async function requireIdentity(ctx: QueryCtx | MutationCtx) {
+  const identity = await ctx.auth.getUserIdentity();
+  if (!identity) throw new ConvexError("Not authenticated");
+  return identity;
+}
+
 export async function requireUser(ctx: QueryCtx | MutationCtx): Promise<Doc<"users">> {
   const user = await getCurrentUser(ctx);
   if (!user) throw new ConvexError("Not authenticated");

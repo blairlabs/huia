@@ -50,7 +50,7 @@ function RollingTicketQr({ accessToken }: { accessToken: string }) {
     async function scheduleNextRefresh() {
       const delay = await refresh(() => active);
       if (!active || delay === null) return;
-      timer = setTimeout(scheduleNextRefresh, delay);
+      timer = setTimeout(() => void scheduleNextRefresh(), delay);
     }
 
     void scheduleNextRefresh();

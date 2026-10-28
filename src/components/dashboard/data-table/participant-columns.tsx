@@ -8,7 +8,7 @@ export type ParticipantRow = {
   attendeeEmail: string;
 };
 
-export function nameColumn<T extends ParticipantRow>(): ColumnDef<DataTableFeatures, T, unknown> {
+export function nameColumn<T extends ParticipantRow>(): ColumnDef<DataTableFeatures, T> {
   return {
     accessorKey: "attendeeName",
     meta: { label: "Name" },
@@ -17,7 +17,7 @@ export function nameColumn<T extends ParticipantRow>(): ColumnDef<DataTableFeatu
   };
 }
 
-export function emailColumn<T extends ParticipantRow>(): ColumnDef<DataTableFeatures, T, unknown> {
+export function emailColumn<T extends ParticipantRow>(): ColumnDef<DataTableFeatures, T> {
   return {
     accessorKey: "attendeeEmail",
     meta: { label: "Email" },

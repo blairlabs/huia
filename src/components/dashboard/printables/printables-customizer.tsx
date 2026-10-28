@@ -1,5 +1,5 @@
 import { useMemo } from "react";
-import { useStore } from "@tanstack/react-form";
+import { useSelector } from "@tanstack/react-form";
 import type { Id } from "@/convex/_generated/dataModel";
 import { Stack } from "@/components/layout";
 import { withForm } from "@/components/forms/form";
@@ -7,7 +7,6 @@ import { FloatingFormSubmit } from "@/components/forms/floating-form-submit";
 import { hasUnsavedChanges } from "@/hooks/use-synced-form";
 import { badgeConfigIssuesByPath } from "@/convex/lib/badge_config";
 import { DEFAULT_BADGE_CONFIG } from "./types";
-import type { BadgeConfig } from "./types";
 import type { ParticipantField, PrintablesFormApi, SponsorLogo } from "./printables-form-props";
 import { SheetSettingsCard } from "./sheet-settings-card";
 import { BadgeDimensionsCard } from "./badge-dimensions-card";
@@ -24,7 +23,7 @@ export const PrintablesCustomizer = withForm({
     sponsorLogos: [] as SponsorLogo[],
     templateSaved: false,
     orgAccentColor: "",
-    restoreValues: DEFAULT_BADGE_CONFIG as BadgeConfig,
+    restoreValues: DEFAULT_BADGE_CONFIG,
   },
   render: function PrintablesCustomizerForm({
     form,
@@ -35,7 +34,7 @@ export const PrintablesCustomizer = withForm({
     orgAccentColor,
     restoreValues,
   }) {
-    const config = useStore(form.store, (state) => state.values);
+    const config = useSelector(form.store, (state) => state.values);
     const issues = useMemo(() => badgeConfigIssuesByPath(config), [config]);
     const fieldIssue = (path: string) => issues.get(path);
     const hasIssue = (path: string) => issues.has(path);

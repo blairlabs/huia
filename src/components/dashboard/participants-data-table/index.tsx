@@ -82,7 +82,7 @@ function ActionsCell({ reg, fields }: { reg: Registration; fields: ParticipantFi
 
 function buildFieldColumns(
   fields: ParticipantField[],
-): ColumnDef<DataTableFeatures, Registration, unknown>[] {
+): ColumnDef<DataTableFeatures, Registration>[] {
   return fields.map((field) => ({
     id: `field_${field._id}`,
     meta: { label: field.label },
@@ -93,7 +93,7 @@ function buildFieldColumns(
   }));
 }
 
-const checkInColumn: ColumnDef<DataTableFeatures, Registration, unknown> = {
+const checkInColumn: ColumnDef<DataTableFeatures, Registration> = {
   id: "checkIn",
   meta: { label: "Check-in" },
   accessorFn: (row: Registration) => Boolean(row.ticket?.checkedInAt),
@@ -111,7 +111,7 @@ const checkInColumn: ColumnDef<DataTableFeatures, Registration, unknown> = {
 
 function buildActionsColumn(
   fields: ParticipantField[],
-): ColumnDef<DataTableFeatures, Registration, unknown> {
+): ColumnDef<DataTableFeatures, Registration> {
   return {
     id: "actions",
     meta: { className: "w-12" },
@@ -185,7 +185,7 @@ export function ParticipantsDataTable({
 
   const { selectedIds, selectedCount, clearSelection, setSelectedIds } = useBulkSelection(table);
 
-  const activeStatus = getColumnFilterValue(columnFilters, "checkIn", "all" as StatusFilterValue);
+  const activeStatus = getColumnFilterValue(columnFilters, "checkIn", "all");
   const filteredCount = table.getFilteredRowModel().rows.length;
 
   async function exportAllParticipants() {

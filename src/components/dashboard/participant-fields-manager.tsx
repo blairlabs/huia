@@ -105,8 +105,6 @@ function ParticipantFieldFormFields({
             label="Label"
             placeholder={labelPlaceholder}
             required
-            // The first field of a freshly opened dialog takes focus, as the dialog expects.
-            // eslint-disable-next-line jsx-a11y/no-autofocus
             autoFocus
           />
         )}

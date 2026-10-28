@@ -45,8 +45,8 @@ async function parseWaitlistCsv(file: File): Promise<CsvData> {
     rows: parsed.rows
       .map((row, index) => ({
         rowNumber: index + 2,
-        name: String(row[nameIndex] ?? ""),
-        email: String(row[emailIndex] ?? ""),
+        name: row[nameIndex] ?? "",
+        email: row[emailIndex] ?? "",
       }))
       .filter((row) => row.name.trim() || row.email.trim()),
   };

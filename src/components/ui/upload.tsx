@@ -285,7 +285,7 @@ function CurrentImagePreview({ preview }: { preview: CurrentPreview }) {
   );
 }
 
-async function messageFromUploadError(err: unknown): Promise<string> {
+function messageFromUploadError(err: unknown): string {
   if (err instanceof Error && err.message) return err.message;
   return "Upload failed";
 }
@@ -334,7 +334,7 @@ function useUploadState({
       await onUpload(files);
       setSelectedFiles([]);
     } catch (err) {
-      setErrors([await messageFromUploadError(err)]);
+      setErrors([messageFromUploadError(err)]);
       setSelectedFiles([]);
     } finally {
       setUploading(false);
@@ -381,8 +381,8 @@ export function UploadButton({
     onUpload,
     inputRef,
   });
-  const isBusy = Boolean(busy || uploading);
-  const isDisabled = Boolean(disabled || isBusy);
+  const isBusy = busy || uploading;
+  const isDisabled = disabled || isBusy;
 
   return (
     <Stack gap={2} className={className}>
@@ -451,8 +451,8 @@ export function UploadDropzone({
     inputRef,
   });
   const [dragActive, setDragActive] = useState(false);
-  const isBusy = Boolean(busy || uploading);
-  const isDisabled = Boolean(disabled || isBusy);
+  const isBusy = busy || uploading;
+  const isDisabled = disabled || isBusy;
 
   function openPicker() {
     if (!isDisabled) inputRef.current?.click();
@@ -468,8 +468,6 @@ export function UploadDropzone({
           !isDisabled &&
             "cursor-pointer focus-visible:border-ring focus-visible:ring-3 focus-visible:ring-ring/50",
         )}
-        // The drop zone also holds a file input and a remove control, which cannot nest in a <button>.
-        // eslint-disable-next-line jsx-a11y/prefer-tag-over-role
         role="button"
         tabIndex={isDisabled ? -1 : 0}
         aria-describedby={helpId}

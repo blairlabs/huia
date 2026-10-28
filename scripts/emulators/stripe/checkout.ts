@@ -239,7 +239,7 @@ export const checkoutRoutes: Route[] = [
   {
     method: "GET",
     pattern: /^\/checkout\/([^/]+)$/,
-    handler: hostedAction(async (stored) => checkoutPage(stored)),
+    handler: hostedAction((stored) => Promise.resolve(checkoutPage(stored))),
   },
   {
     method: "POST",

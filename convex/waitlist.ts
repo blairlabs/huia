@@ -268,9 +268,9 @@ export const removeMany = mutation({
       );
     }
 
-    const entries = (await Promise.all(entryIds.map((entryId) => ctx.db.get(entryId)))).filter(
-      (entry) => entry !== null,
-    );
+    const entries = (
+      await Promise.all([...new Set(entryIds)].map((entryId) => ctx.db.get(entryId)))
+    ).filter((entry) => entry !== null);
     if (entries.length === 0) return;
 
     const event = await requireEventWithMembership(ctx, entries[0].eventId);

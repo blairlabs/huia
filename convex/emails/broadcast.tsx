@@ -16,7 +16,7 @@ type Paragraph = { id: string; lines: Line[] };
 // without relying on the array index inside JSX.
 function toParagraphs(bodyText: string): Paragraph[] {
   return bodyText
-    .replace(/\r\n/g, "\n")
+    .replaceAll("\r\n", "\n")
     .split(/\n{2,}/)
     .map((paragraph) => paragraph.split("\n"))
     .filter((lines) => lines.some((line) => line.trim() !== ""))

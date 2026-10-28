@@ -467,7 +467,7 @@ function normalizeLines(lines: BadgeLineInput[]) {
     }))
     .filter((line) => line.template.length > 0)
     .sort((a, b) => a.order - b.order)
-    .map((line, index) => ({ ...line, order: index }));
+    .map((line, index) => Object.assign(line, { order: index }));
 }
 
 function normalizeAccent(config: BadgeConfigInput) {

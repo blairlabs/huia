@@ -11,8 +11,6 @@ function Spinner({ className, ...props }: SpinnerProps) {
       icon={Loading03Icon}
       strokeWidth={2}
       data-slot="spinner"
-      // An SVG icon cannot be an <output> element.
-      // eslint-disable-next-line jsx-a11y/prefer-tag-over-role
       role="status"
       aria-label="Loading"
       className={cn("size-4 animate-spin", className)}

@@ -134,8 +134,6 @@ function DiscountCodeFormFields({ ticketPriceCents }: { ticketPriceCents: number
             id="discount-code"
             label="Code"
             required
-            // The first field of a freshly opened dialog takes focus, as the dialog expects.
-            // eslint-disable-next-line jsx-a11y/no-autofocus
             autoFocus
             autoCapitalize="characters"
           />
@@ -304,7 +302,7 @@ function buildColumns(
   eventId: Id<"events">,
   ticketPriceCents: number,
   onToggleActive: (discountCodeId: Id<"discountCodes">, active: boolean) => void,
-): ColumnDef<DataTableFeatures, DiscountCode, unknown>[] {
+): ColumnDef<DataTableFeatures, DiscountCode>[] {
   return [
     selectionColumn<DiscountCode>(),
     {

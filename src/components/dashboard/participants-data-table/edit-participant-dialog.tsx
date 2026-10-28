@@ -28,7 +28,7 @@ function participantSchema(fields: ParticipantField[]) {
   return z
     .object({
       attendeeName: z.string().trim().min(1, "Name is required"),
-      attendeeEmail: z.string().trim().email("A valid email is required"),
+      attendeeEmail: z.string().trim().pipe(z.email("A valid email is required")),
       checkedIn: z.boolean(),
       answers: z.record(z.string(), answerValueSchema),
     })
@@ -53,8 +53,6 @@ function EditParticipantFields({ reg, fields }: { reg: Registration; fields: Par
     <>
       <form.AppField name="attendeeName">
         {(field) => (
-          // The first field of a freshly opened dialog takes focus, as the dialog expects.
-          // eslint-disable-next-line jsx-a11y/no-autofocus
           <field.TextField id={`participant-${reg._id}-name`} label="Name" required autoFocus />
         )}
       </form.AppField>

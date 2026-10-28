@@ -28,7 +28,7 @@ export function richTextToPlainText(content: RichTextPlainTextNode | undefined):
   }
 
   visit(content);
-  return parts.join("").replace(/\s+/g, " ").trim();
+  return parts.join("").replaceAll(/\s+/g, " ").trim();
 }
 
 /** Whether rich text has any visible text, such as a description holding only an image. */

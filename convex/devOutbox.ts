@@ -85,8 +85,6 @@ export const simulateEvent = internalMutation({
 });
 
 /** The mailbox, newest first, without bodies. Null on a cloud deployment. */
-// Dev only: returns null unless isLocalDeployment().
-// eslint-disable-next-line @convex-dev/require-access-control
 export const list = query({
   args: {},
   handler: async (ctx) => {
@@ -104,8 +102,6 @@ export const list = query({
 });
 
 /** One captured email with its body. Null on a cloud deployment. */
-// Dev only: returns null unless isLocalDeployment().
-// eslint-disable-next-line @convex-dev/require-access-control
 export const get = query({
   args: { id: v.id("devOutbox") },
   handler: async (ctx, { id }) => {

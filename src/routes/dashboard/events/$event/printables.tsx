@@ -1,6 +1,6 @@
 import { lazy, Suspense, useCallback, useMemo, useState } from "react";
 import { createFileRoute } from "@tanstack/react-router";
-import { useStore } from "@tanstack/react-form";
+import { useSelector } from "@tanstack/react-form";
 import { useMutation, useQuery } from "convex/react";
 import type { FunctionReturnType } from "convex/server";
 import { z } from "zod";
@@ -67,8 +67,8 @@ function slugifyFilename(name: string): string {
   return (
     name
       .toLowerCase()
-      .replace(/[^a-z0-9]+/g, "-")
-      .replace(/^-+|-+$/g, "") || "badges"
+      .replaceAll(/[^a-z0-9]+/g, "-")
+      .replaceAll(/^-+|-+$/g, "") || "badges"
   );
 }
 
@@ -233,7 +233,7 @@ function PrintablesEditor({
     [registrations, selected],
   );
 
-  const draftConfig = useStore(form.store, (state) => state.values);
+  const draftConfig = useSelector(form.store, (state) => state.values);
   const draftError = useMemo(() => firstBadgeConfigError(draftConfig), [draftConfig]);
 
   const canGenerate = selectedRegistrations.length > 0 && draftError === null;

@@ -34,7 +34,7 @@ function Callback() {
       setFailure(error_description ?? error ?? "Sign-in was cancelled.");
       return;
     }
-    void completeSignIn(code, state).catch((err) => {
+    void completeSignIn(code, state).catch((err: unknown) => {
       setFailure(err instanceof Error ? err.message : "Sign-in failed.");
     });
   }, [code, state, error, error_description, completeSignIn]);

@@ -7,7 +7,7 @@ import { LIST_LIMIT } from "./lib/limits";
 import schema from "./schema";
 import { insertEvent, insertRegistration } from "./test/lecternFixtures";
 
-const modules = import.meta.glob("./**/*.ts");
+const modules = import.meta.glob(["./**/*.ts", "!./**/*.test.ts"]);
 
 const identity = { subject: "user_list-test" };
 
@@ -123,6 +123,18 @@ test("removeMany deletes the registrations and updates the event counts", async 
   }));
   expect(remaining.map((reg) => reg._id)).toEqual([registrationIds[2]]);
   expect(event?.registeredCount).toBe(1);
+});
+
+test("removeMany ignores a registration id passed twice", async () => {
+  const t = convexTest(schema, modules);
+  const { eventId, registrationIds } = await seedEventWithRegistrations(t, 3);
+
+  await t.withIdentity(identity).mutation(api.registrations.removeMany, {
+    registrationIds: [registrationIds[0], registrationIds[0]],
+  });
+
+  const event = await t.run(async (ctx) => await ctx.db.get(eventId));
+  expect(event?.registeredCount).toBe(2);
 });
 
 test("removeMany refuses a caller who is not a member", async () => {

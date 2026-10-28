@@ -63,9 +63,9 @@ export function LogoUpload({
             field: kind,
             storageId,
           });
-          await updateBranding({
-            ...(kind === "icon" ? { iconStorageId: storageId } : { logoStorageId: storageId }),
-          });
+          await updateBranding(
+            kind === "icon" ? { iconStorageId: storageId } : { logoStorageId: storageId },
+          );
         },
         cleanup: ({ storageId }) => cleanupUpload({ storageId }),
       });

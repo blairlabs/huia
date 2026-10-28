@@ -11,7 +11,7 @@
     "db:reset": "node scripts/db.ts reset",
     "build": "vite build",
     "preview": "vite preview",
-    "lint": "oxlint --report-unused-disable-directives",
+    "lint": "oxlint --report-unused-disable-directives-severity=error",
     "format": "oxfmt . '!**/_generated/**' '!**/routeTree.gen.ts'",
     "check": "pnpm lint && pnpm format --check",
     "typecheck": "tsc --noEmit",

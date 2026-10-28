@@ -9,7 +9,7 @@ import { renderWaitlistOpenEmail } from "./emails/waitlistOpen";
 import { isEmailConfigured, sendEmail } from "./lib/resend";
 
 function formatRecipient(name: string, email: string): string {
-  const safeName = name.replace(/[\r\n"<>]/g, "").trim();
+  const safeName = name.replaceAll(/[\r\n"<>]/g, "").trim();
   return safeName ? `${safeName} <${email}>` : email;
 }
 

@@ -1,5 +1,4 @@
-import { v } from "convex/values";
-import { ConvexError } from "convex/values";
+import { v, ConvexError } from "convex/values";
 import { internal } from "./_generated/api";
 import { internalMutation, mutation, query } from "./_generated/server";
 import type { Doc, Id } from "./_generated/dataModel";
@@ -497,7 +496,7 @@ export const cascadeDelete = internalMutation({
 
     const checkoutSessions = await ctx.db
       .query("checkoutSessions")
-      .withIndex("by_event", (q) => q.eq("eventId", eventId))
+      .withIndex("by_event_and_email", (q) => q.eq("eventId", eventId))
       .take(DELETE_BATCH);
     await Promise.all(checkoutSessions.map((checkout) => ctx.db.delete(checkout._id)));
 

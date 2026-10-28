@@ -1,5 +1,4 @@
-import { v } from "convex/values";
-import { ConvexError } from "convex/values";
+import { v, ConvexError } from "convex/values";
 import { paginationOptsValidator } from "convex/server";
 import { mutation, query } from "./_generated/server";
 import type { Doc, Id } from "./_generated/dataModel";
@@ -111,10 +110,9 @@ export const searchForEvent = query({
       matches.push(registration);
     }
     return await Promise.all(
-      matches.map(async (registration) => ({
-        ...registration,
-        ticket: await ticketForRegistration(ctx, registration._id),
-      })),
+      matches.map(async (registration) =>
+        Object.assign(registration, { ticket: await ticketForRegistration(ctx, registration._id) }),
+      ),
     );
   },
 });
@@ -278,7 +276,9 @@ export const removeMany = mutation({
     }
 
     const registrations = (
-      await Promise.all(registrationIds.map((registrationId) => ctx.db.get(registrationId)))
+      await Promise.all(
+        [...new Set(registrationIds)].map((registrationId) => ctx.db.get(registrationId)),
+      )
     ).filter((reg) => reg !== null);
     if (registrations.length === 0) return;
 

@@ -258,13 +258,13 @@ function stripeRefundClient(): RefundStripe {
   };
 }
 
-type OverflowRefundArgs = {
+export type OverflowRefundArgs = {
   checkoutId: Id<"checkoutSessions">;
   stripeSessionId: string;
   attempt?: number;
 };
 
-type RefundStatusArgs = {
+export type RefundStatusArgs = {
   checkoutId: Id<"checkoutSessions">;
   refundId: string;
   attempt: number;

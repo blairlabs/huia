@@ -202,15 +202,16 @@ export async function completeSignIn(
 export type RefreshResult =
   | { status: "refreshed"; session: Session }
   | { status: "rejected" }
-  | { status: "unavailable" };
+  | { status: "unavailable"; reason: "no_refresh_token" | "transient" };
 
 /**
  * Refreshes a session. `rejected` means the refresh token is dead and the
- * person must sign in again; `unavailable` is transient (no refresh token,
- * network, timeout, server error) and the stored session should be kept.
+ * person must sign in again. `unavailable` carries why: `no_refresh_token`
+ * cannot ever recover once the ID token expires, while `transient` (network,
+ * timeout, server error) should keep the stored session for a later attempt.
  */
 export async function refreshSession(config: AuthConfig, session: Session): Promise<RefreshResult> {
-  if (!session.refreshToken) return { status: "unavailable" };
+  if (!session.refreshToken) return { status: "unavailable", reason: "no_refresh_token" };
   try {
     const token = await requestToken(config, {
       grant_type: "refresh_token",
@@ -226,6 +227,6 @@ export async function refreshSession(config: AuthConfig, session: Session): Prom
     if (err instanceof TokenError && err.code && PERMANENT_OAUTH_ERRORS.has(err.code)) {
       return { status: "rejected" };
     }
-    return { status: "unavailable" };
+    return { status: "unavailable", reason: "transient" };
   }
 }

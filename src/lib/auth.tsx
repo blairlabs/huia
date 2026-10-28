@@ -56,6 +56,9 @@ export function AppAuthProvider({ children }: { children: ReactNode }) {
       if (!session) return null;
       if (!config) return null;
       const stillValid = session.expiresAt - TOKEN_REFRESH_MARGIN_MS > Date.now();
+      // The refresh margin is a prompt to renew early, not proof the token is
+      // rejected: keep using it until it actually expires.
+      const expired = session.expiresAt <= Date.now();
       if (!forceRefresh && stillValid) return session.idToken;
 
       // Collapse concurrent refreshes (Convex can ask from several queries).
@@ -68,16 +71,20 @@ export function AppAuthProvider({ children }: { children: ReactNode }) {
           // The refresh token is dead; signing in again is the only fix.
           writeSession(null);
           setSession(null);
+        } else if (result.reason === "no_refresh_token" && expired) {
+          // Without a refresh token an expired session can never recover.
+          writeSession(null);
+          setSession(null);
         }
-        // "unavailable" is transient: keep the stored session so a later
-        // attempt can succeed instead of signing the person out.
+        // A transient failure keeps the stored session so a later attempt can
+        // succeed instead of signing the person out.
         return result;
       });
 
       const result = await refreshInFlight.current;
       if (result.status === "refreshed") return result.session.idToken;
-      // A transient failure must not discard a token that still works.
-      if (result.status === "unavailable" && stillValid) return session.idToken;
+      // A transient failure must not discard a token Convex would still accept.
+      if (result.status === "unavailable" && !expired) return session.idToken;
       return null;
     },
     [config, session],

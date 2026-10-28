@@ -8,7 +8,7 @@ export function Footer() {
         size="6xl"
         className="flex items-center justify-between text-sm text-muted-foreground"
       >
-        <span>© 2026 Lectern</span>
+        <span>© 2026 UOACYS</span>
         <Row gap={4}>
           <Link className="transition-colors hover:text-foreground" to="/legal/tos">
             Terms

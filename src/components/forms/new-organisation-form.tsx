@@ -37,13 +37,7 @@ export function NewOrganisationForm() {
     >
       <Stack gap={4}>
         <form.AppField name="name">
-          {(field) => (
-            <field.TextField
-              label="Organisation name"
-              placeholder="UN Youth New Zealand"
-              autoFocus
-            />
-          )}
+          {(field) => <field.TextField label="Organisation name" placeholder="UOACYS" autoFocus />}
         </form.AppField>
         <form.AppForm>
           <form.SubmitButton pendingLabel="Creating…" requireNonEmpty={["name"]}>

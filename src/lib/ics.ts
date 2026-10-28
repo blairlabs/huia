@@ -50,7 +50,7 @@ export function buildAllDayEventIcs(input: AllDayEventIcsInput): string {
   const lines = [
     "BEGIN:VCALENDAR",
     "VERSION:2.0",
-    "PRODID:-//Lectern//EN",
+    "PRODID:-//UOACYS//EN",
     "CALSCALE:GREGORIAN",
     "METHOD:PUBLISH",
     "BEGIN:VEVENT",

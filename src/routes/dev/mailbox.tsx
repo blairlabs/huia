@@ -25,7 +25,7 @@ import { cn } from "@/lib/utils";
 // backend without RESEND_API_KEY. The queries return null on a cloud
 // deployment, so the page is a 404 there.
 export const Route = createFileRoute("/dev/mailbox")({
-  head: () => ({ meta: [{ title: "Mailbox · Lectern" }] }),
+  head: () => ({ meta: [{ title: "Mailbox · UOACYS" }] }),
   component: Mailbox,
 });
 

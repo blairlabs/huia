@@ -1,4 +1,4 @@
-# Lectern
+# UOACYS
 
 ## Getting started
 
@@ -50,7 +50,7 @@ Seeding sends no email. `pnpm db:reset` empties the local database, file storage
 
 ### Payments locally
 
-`pnpm dev` also runs a Stripe emulator (`scripts/emulators/stripe/`, port 4200 or the next free one) and points the Stripe SDK at it, so no Stripe account or keys are needed. Paid checkout opens the emulator's checkout page, with **Pay**, **Cancel** and **Let it expire** buttons. "Connect with Stripe" opens its onboarding page, where **Complete onboarding** enables payments. Each action sends the same signed webhooks Stripe would. Harbour Events is seeded with payments already enabled and a NZ$25 event. Kiwi Code Club starts unconnected. Emulator state lives in `.convex/stripe-emulator.json` and `pnpm db:reset` clears it. When Lectern calls a Stripe route the emulator doesn't implement, the emulator logs it and returns a Stripe-style 404.
+`pnpm dev` also runs a Stripe emulator (`scripts/emulators/stripe/`, port 4200 or the next free one) and points the Stripe SDK at it, so no Stripe account or keys are needed. Paid checkout opens the emulator's checkout page, with **Pay**, **Cancel** and **Let it expire** buttons. "Connect with Stripe" opens its onboarding page, where **Complete onboarding** enables payments. Each action sends the same signed webhooks Stripe would. Harbour Events is seeded with payments already enabled and a NZ$25 event. Kiwi Code Club starts unconnected. Emulator state lives in `.convex/stripe-emulator.json` and `pnpm db:reset` clears it. When UOACYS calls a Stripe route the emulator doesn't implement, the emulator logs it and returns a Stripe-style 404.
 
 ### Email locally
 

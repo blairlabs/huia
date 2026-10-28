@@ -10,8 +10,8 @@ export function Hero() {
         Run your events from one place.
       </h1>
       <p className="mx-auto max-w-xl text-lg text-muted-foreground">
-        Lectern brings publishing, registration, ticketing, and check-in together — so your event
-        has a single source of truth.
+        UOACYS brings publishing, registration, ticketing, and check-in together, so your event has
+        a single source of truth.
       </p>
       <Row gap={3} className="justify-center">
         <Link to="/signup" className={cn(buttonVariants({ size: "lg" }))}>

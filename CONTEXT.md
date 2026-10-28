@@ -1,4 +1,4 @@
-# Lectern
+# UOACYS
 
 Event registration and ticketing for organisations.
 

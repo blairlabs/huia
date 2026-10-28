@@ -21,7 +21,7 @@ export function Brand({
       >
         <HugeiconsIcon icon={Calendar03Icon} size={14} />
       </span>
-      <span>Lectern</span>
+      <span>UOACYS</span>
     </Link>
   );
 }

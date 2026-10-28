@@ -12,6 +12,10 @@ const OSM_ATTRIBUTION =
 const OSM_MAX_ZOOM = 19;
 const DEFAULT_ACCENT_COLOR = "#2563eb";
 
+// A fixed dark stroke keeps the pin visible when the accent is pale and on both
+// light and dark basemaps.
+const MARKER_STROKE_COLOR = "#1f2937";
+
 export type MapPoint = {
   latitude: number;
   longitude: number;
@@ -66,10 +70,11 @@ export function LeafletMap({
       // the cancelled mount.
       if (cancelled) return;
 
-      map = L.map(container, { scrollWheelZoom: false }).setView(
-        [initial.point.latitude, initial.point.longitude],
-        initial.zoom,
-      );
+      map = L.map(container, {
+        scrollWheelZoom: false,
+        // On a phone a map drag would trap the page swipe; clicks still place pins.
+        dragging: !L.Browser.mobile,
+      }).setView([initial.point.latitude, initial.point.longitude], initial.zoom);
 
       L.tileLayer(OSM_TILE_URL, {
         attribution: OSM_ATTRIBUTION,
@@ -77,10 +82,10 @@ export function LeafletMap({
       }).addTo(map);
 
       markerRef.current = L.circleMarker([initial.point.latitude, initial.point.longitude], {
-        color: initial.accentColor,
+        color: MARKER_STROKE_COLOR,
         fillColor: initial.accentColor,
         radius: 8,
-        weight: 3,
+        weight: 2,
         fillOpacity: 0.85,
       }).addTo(map);
 

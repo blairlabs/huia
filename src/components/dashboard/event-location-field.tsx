@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useRef, useState } from "react";
 import { useAction } from "convex/react";
 import { useSelector } from "@tanstack/react-form";
 import type { FunctionReturnType } from "convex/server";
@@ -34,6 +34,9 @@ export function EventLocationField({ id }: { id?: string }) {
   const [results, setResults] = useState<PlaceResult[]>([]);
   const [searching, setSearching] = useState(false);
   const [searched, setSearched] = useState(false);
+  // Tokens, not state: they only decide whether a late response still applies.
+  const namingTokenRef = useRef(0);
+  const searchTokenRef = useRef(0);
 
   const fieldId = id ?? field.name;
   const isInvalid = field.state.meta.isTouched && !field.state.meta.isValid;
@@ -44,6 +47,8 @@ export function EventLocationField({ id }: { id?: string }) {
   async function runSearch() {
     if (!canSearch) return;
 
+    const token = ++searchTokenRef.current;
+
     setSearching(true);
     setSearched(false);
 
@@ -53,49 +58,74 @@ export function EventLocationField({ id }: { id?: string }) {
         bias: hasPin ? { latitude, longitude } : undefined,
       });
 
+      if (searchTokenRef.current !== token) return;
+
       setResults(places);
       setSearched(true);
     } catch (err) {
+      if (searchTokenRef.current !== token) return;
+
       setResults([]);
       toastError(err, "Could not search for places");
     } finally {
-      setSearching(false);
+      if (searchTokenRef.current === token) setSearching(false);
     }
   }
 
   function selectPlace(place: PlaceResult) {
+    namingTokenRef.current += 1;
+    searchTokenRef.current += 1;
+
     form.setFieldValue("location", place.label);
     form.setFieldValue("latitude", place.latitude);
     form.setFieldValue("longitude", place.longitude);
     setResults([]);
     setSearched(false);
+    setSearching(false);
   }
 
   function clearPin() {
+    namingTokenRef.current += 1;
+
     form.setFieldValue("latitude", null);
     form.setFieldValue("longitude", null);
   }
 
   function handleLocationChange(next: string) {
+    namingTokenRef.current += 1;
+    searchTokenRef.current += 1;
+
     field.handleChange(next);
     // The pin and the label must never describe different places.
     clearPin();
+    setResults([]);
+    setSearched(false);
+    setSearching(false);
   }
 
   function handlePick(point: PickedPoint) {
+    const token = ++namingTokenRef.current;
+
     form.setFieldValue("latitude", point.latitude);
     form.setFieldValue("longitude", point.longitude);
     setResults([]);
     setSearched(false);
-    void namePickedPoint(point);
+    void namePickedPoint(point, token);
   }
 
-  async function namePickedPoint(point: PickedPoint) {
+  async function namePickedPoint(point: PickedPoint, token: number) {
     try {
       const place = await reverseGeocode(point);
 
-      // Keep the typed label when the provider has no name for the point.
-      if (place) form.setFieldValue("location", place.label);
+      // Keep the typed label when the provider has no name for the point, and
+      // ignore a name that arrives after the pin moved or the text changed.
+      if (!place || namingTokenRef.current !== token) return;
+
+      const current = form.state.values;
+
+      if (current.latitude !== point.latitude || current.longitude !== point.longitude) return;
+
+      form.setFieldValue("location", place.label);
     } catch {
       // The pin still locates the event when reverse geocoding fails.
     }
@@ -116,7 +146,8 @@ export function EventLocationField({ id }: { id?: string }) {
             // Enter searches instead of submitting the settings form.
             if (event.key === "Enter") {
               event.preventDefault();
-              void runSearch();
+
+              if (!searching) void runSearch();
             }
           }}
           aria-invalid={isInvalid}
@@ -142,23 +173,25 @@ export function EventLocationField({ id }: { id?: string }) {
       </FieldDescription>
       {isInvalid ? <FieldError errors={field.state.meta.errors} /> : null}
 
-      {searched && results.length === 0 ? <Text variant="muted">No places found</Text> : null}
+      <div aria-live="polite" aria-atomic="true">
+        {searched && results.length === 0 ? <Text variant="muted">No places found</Text> : null}
 
-      {results.length > 0 ? (
-        <Stack gap={1} className="rounded-xl border p-1">
-          {results.map((place) => (
-            <Button
-              key={`${place.label}-${place.latitude}-${place.longitude}`}
-              type="button"
-              variant="ghost"
-              className="h-auto justify-start py-2 text-left whitespace-normal"
-              onClick={() => selectPlace(place)}
-            >
-              {place.label}
-            </Button>
-          ))}
-        </Stack>
-      ) : null}
+        {results.length > 0 ? (
+          <Stack gap={1} className="rounded-xl border p-1">
+            {results.map((place) => (
+              <Button
+                key={`${place.label}-${place.latitude}-${place.longitude}`}
+                type="button"
+                variant="ghost"
+                className="h-auto justify-start py-2 text-left whitespace-normal"
+                onClick={() => selectPlace(place)}
+              >
+                {place.label}
+              </Button>
+            ))}
+          </Stack>
+        ) : null}
+      </div>
 
       {hasPin ? (
         <Stack gap={2}>

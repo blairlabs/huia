@@ -51,7 +51,7 @@ A dated gathering run by the Organisation that people can register for, at `/eve
 _Avoid_: Meeting, listing
 
 **Location**:
-An optional place for an Event: a free-text label plus map coordinates chosen from a keyless OpenStreetMap search. Events with coordinates show a map on their Public page.
+An optional place for an Event: a name plus the map coordinates to show on its Public page.
 _Avoid_: Venue, address
 
 **Draft**:

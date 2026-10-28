@@ -39,17 +39,28 @@ const eventDateInputSchema = z
   .min(1, "Date is required")
   .refine(isValidEventDateInput, "Enter a valid date");
 
-const generalSchema = z.object({
-  name: z.string().trim().min(1, "Name is required"),
-  slug: z.string().trim().min(1, "URL slug is required"),
-  location: z.string(),
-  latitude: z.number().min(-90).max(90).nullable(),
-  longitude: z.number().min(-180).max(180).nullable(),
-  contactEmail: z.string(),
-  startDate: eventDateInputSchema,
-  endDate: eventDateInputSchema,
-  description: richTextFieldSchema,
-});
+const generalSchema = z
+  .object({
+    name: z.string().trim().min(1, "Name is required"),
+    slug: z.string().trim().min(1, "URL slug is required"),
+    location: z.string(),
+    latitude: z.number().min(-90).max(90).nullable(),
+    longitude: z.number().min(-180).max(180).nullable(),
+    contactEmail: z.string(),
+    startDate: eventDateInputSchema,
+    endDate: eventDateInputSchema,
+    description: richTextFieldSchema,
+  })
+  .superRefine((value, ctx) => {
+    // The server rejects coordinates without a label; surface it beside the field.
+    if (value.latitude !== null && value.longitude !== null && value.location.trim() === "") {
+      ctx.addIssue({
+        code: "custom",
+        path: ["location"],
+        message: "Add a location name for the map pin",
+      });
+    }
+  });
 
 function validateTicketPricing(
   value: { isPaid: boolean; ticketPrice: string },

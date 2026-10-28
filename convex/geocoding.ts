@@ -1,7 +1,7 @@
 import { ConvexError, v } from "convex/values";
 import { internal } from "./_generated/api";
 import { action, internalQuery } from "./_generated/server";
-import { requireAdmin, requireOrganization } from "./lib/auth";
+import { requireAdminOrganization } from "./lib/auth";
 import {
   assertCoordinates,
   buildPlaceReverseUrl,
@@ -11,8 +11,8 @@ import {
   type PlaceResult,
 } from "./lib/geo";
 
-// Photon asks clients to identify themselves, and asks for quick requests to be
-// abandoned rather than retried in a tight loop.
+// The User-Agent identifies Lectern to the provider; the timeout stops a hung
+// provider from tying up the action.
 const USER_AGENT = "Lectern/1.0 (event location search)";
 const REQUEST_TIMEOUT_MS = 8_000;
 const UNAVAILABLE_MESSAGE = "Location search is unavailable right now";
@@ -21,8 +21,7 @@ const UNAVAILABLE_MESSAGE = "Location search is unavailable right now";
 export const assertAdmin = internalQuery({
   args: {},
   handler: async (ctx) => {
-    const org = await requireOrganization(ctx);
-    await requireAdmin(ctx, org._id);
+    await requireAdminOrganization(ctx);
   },
 });
 

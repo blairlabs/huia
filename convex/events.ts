@@ -244,6 +244,15 @@ export const update = mutation({
     const clearsLocation = location === null || (location !== undefined && location.trim() === "");
 
     if (clearsLocation) {
+      // Coordinates without a label would be invisible, so reject them instead
+      // of dropping the pin after reporting success.
+      if (
+        (latitude !== undefined && latitude !== null) ||
+        (longitude !== undefined && longitude !== null)
+      ) {
+        throw new ConvexError("Add a location name for the map pin");
+      }
+
       patch.location = undefined;
       patch.latitude = undefined;
       patch.longitude = undefined;
@@ -255,6 +264,13 @@ export const update = mutation({
       }
 
       patch.location = trimmedLocation;
+
+      // A renamed label without new coordinates would leave the old pin on the
+      // previous place. The coordinate block below re-sets a pin when supplied.
+      if (trimmedLocation !== event.location) {
+        patch.latitude = undefined;
+        patch.longitude = undefined;
+      }
     }
 
     if (latitude !== undefined || longitude !== undefined) {

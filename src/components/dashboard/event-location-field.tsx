@@ -1,4 +1,4 @@
-import { useRef, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { useAction } from "convex/react";
 import { useSelector } from "@tanstack/react-form";
 import type { FunctionReturnType } from "convex/server";
@@ -24,11 +24,16 @@ type PickedPoint = {
   longitude: number;
 };
 
+function droppedPinLabel(point: PickedPoint): string {
+  return `Dropped pin (${point.latitude.toFixed(5)}, ${point.longitude.toFixed(5)})`;
+}
+
 export function EventLocationField({ id }: { id?: string }) {
   const field = useFieldContext<string>();
   const form = field.form;
   const latitude = useSelector(form.store, (state) => state.values.latitude);
   const longitude = useSelector(form.store, (state) => state.values.longitude);
+  const isSubmitting = useSelector(form.store, (state) => state.isSubmitting);
   const searchPlaces = useAction(api.geocoding.search);
   const reverseGeocode = useAction(api.geocoding.reverse);
   const [results, setResults] = useState<PlaceResult[]>([]);
@@ -43,6 +48,12 @@ export function EventLocationField({ id }: { id?: string }) {
   const value = field.state.value ?? "";
   const hasPin = latitude != null && longitude != null;
   const canSearch = value.trim().length >= MIN_SEARCH_CHARS;
+
+  // A save settles any pending reverse lookup, so a late answer cannot rename a
+  // pin that has already been stored.
+  useEffect(() => {
+    if (isSubmitting) namingTokenRef.current += 1;
+  }, [isSubmitting]);
 
   async function runSearch() {
     if (!canSearch) return;
@@ -96,8 +107,7 @@ export function EventLocationField({ id }: { id?: string }) {
     searchTokenRef.current += 1;
 
     field.handleChange(next);
-    // The pin and the label must never describe different places.
-    clearPin();
+    // Naming a pin keeps it: the coordinates still point where the admin chose.
     setResults([]);
     setSearched(false);
     setSearching(false);
@@ -108,9 +118,9 @@ export function EventLocationField({ id }: { id?: string }) {
 
     form.setFieldValue("latitude", point.latitude);
     form.setFieldValue("longitude", point.longitude);
-    // Clear the old label first. Saving before the lookup returns then fails
-    // validation instead of storing an old label beside the new pin.
-    form.setFieldValue("location", "");
+    // A coordinate label makes the pin saveable before the lookup returns and
+    // when the provider has no name for the point.
+    form.setFieldValue("location", droppedPinLabel(point));
     setResults([]);
     setSearched(false);
     void namePickedPoint(point, token);
@@ -172,7 +182,7 @@ export function EventLocationField({ id }: { id?: string }) {
         </Button>
       </Row>
       <FieldDescription>
-        Search for a place and city to show it on a map. Editing the text clears the map pin.
+        Search for a place and city, or click the map to drop a pin. Editing the name keeps the pin.
       </FieldDescription>
       {isInvalid ? <FieldError errors={field.state.meta.errors} /> : null}
 

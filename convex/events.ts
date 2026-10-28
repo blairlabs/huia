@@ -244,8 +244,8 @@ export const update = mutation({
     const clearsLocation = location === null || (location !== undefined && location.trim() === "");
 
     if (clearsLocation) {
-      // Coordinates without a label would be invisible, so reject them instead
-      // of dropping the pin after reporting success.
+      // Coordinates supplied beside a blank label would be invisible, so reject
+      // them instead of dropping the pin after reporting success.
       if (
         (latitude !== undefined && latitude !== null) ||
         (longitude !== undefined && longitude !== null)
@@ -291,6 +291,21 @@ export const update = mutation({
           patch.longitude = undefined;
         }
       }
+    }
+
+    // A pin without a label is invisible on the public page. Check what the
+    // event will hold after this patch, not only the label supplied here, so a
+    // caller that omits location cannot leave coordinates without a name.
+    const nextLocation = location === undefined ? event.location : patch.location;
+    const nextLatitude = "latitude" in patch ? patch.latitude : event.latitude;
+    const nextLongitude = "longitude" in patch ? patch.longitude : event.longitude;
+
+    if (
+      nextLatitude !== undefined &&
+      nextLongitude !== undefined &&
+      (nextLocation === undefined || nextLocation.trim() === "")
+    ) {
+      throw new ConvexError("Add a location name for the map pin");
     }
 
     if (rest.startDate !== undefined || rest.endDate !== undefined) {

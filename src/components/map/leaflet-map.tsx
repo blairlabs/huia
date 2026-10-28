@@ -46,19 +46,23 @@ export function LeafletMap({
   const mapRef = useRef<Leaflet.Map | null>(null);
   const markerRef = useRef<Leaflet.CircleMarker | null>(null);
   const onPickRef = useRef(onPick);
-  const initialViewRef = useRef({ point, zoom, accentColor });
+  // The latest view, so a point change during the Leaflet import is not lost.
+  const viewRef = useRef({ point, zoom, accentColor });
 
   useEffect(() => {
     onPickRef.current = onPick;
   }, [onPick]);
 
-  // Mount once; later point and zoom changes are applied by the effect below.
+  useEffect(() => {
+    viewRef.current = { point, zoom, accentColor };
+  }, [point, zoom, accentColor]);
+
+  // Mount once; later point, zoom and colour changes are applied below.
   useEffect(() => {
     const container = containerRef.current;
 
     if (!container) return;
 
-    const initial = initialViewRef.current;
     let cancelled = false;
     let map: Leaflet.Map | null = null;
     let resizeObserver: ResizeObserver | null = null;
@@ -69,6 +73,9 @@ export function LeafletMap({
       // StrictMode mounts, cleans up, then mounts again: never build the map for
       // the cancelled mount.
       if (cancelled) return;
+
+      // Read the latest view after the import, not the first render's props.
+      const initial = viewRef.current;
 
       map = L.map(container, {
         scrollWheelZoom: false,
@@ -120,8 +127,9 @@ export function LeafletMap({
     const latlng: Leaflet.LatLngTuple = [point.latitude, point.longitude];
 
     marker.setLatLng(latlng);
+    marker.setStyle({ fillColor: accentColor });
     map.setView(latlng, zoom);
-  }, [point.latitude, point.longitude, zoom]);
+  }, [point.latitude, point.longitude, zoom, accentColor]);
 
   return (
     <section

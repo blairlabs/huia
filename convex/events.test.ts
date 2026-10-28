@@ -106,6 +106,23 @@ test("coordinates with an empty label are rejected", async () => {
   ).rejects.toThrow("Add a location name for the map pin");
 });
 
+test("coordinates without any location label are rejected when location is omitted", async () => {
+  const { event, asAdmin } = await setUpEvent();
+
+  await expect(
+    asAdmin.mutation(api.events.update, {
+      eventId: event._id,
+      latitude: TOWN_HALL.latitude,
+      longitude: TOWN_HALL.longitude,
+    }),
+  ).rejects.toThrow("Add a location name for the map pin");
+
+  const updated = await asAdmin.query(api.events.getById, { eventId: event._id });
+
+  expect(updated?.latitude).toBeUndefined();
+  expect(updated?.longitude).toBeUndefined();
+});
+
 test("a changed label without coordinates clears the old coordinates", async () => {
   const { t, event, asAdmin } = await setUpEvent();
 

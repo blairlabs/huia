@@ -108,6 +108,9 @@ export function EventLocationField({ id }: { id?: string }) {
 
     form.setFieldValue("latitude", point.latitude);
     form.setFieldValue("longitude", point.longitude);
+    // Clear the old label first. Saving before the lookup returns then fails
+    // validation instead of storing an old label beside the new pin.
+    form.setFieldValue("location", "");
     setResults([]);
     setSearched(false);
     void namePickedPoint(point, token);

@@ -1,6 +1,7 @@
 import { useState } from "react";
 import { createFileRoute, notFound } from "@tanstack/react-router";
 import { useMutation, useQuery } from "convex/react";
+import type { FunctionReturnType } from "convex/server";
 import { HugeiconsIcon } from "@hugeicons/react";
 import { Delete02Icon, InboxIcon } from "@hugeicons/core-free-icons";
 import { api } from "@/convex/_generated/api";
@@ -28,14 +29,10 @@ export const Route = createFileRoute("/dev/mailbox")({
   component: Mailbox,
 });
 
-type MailboxEmail = NonNullable<ReturnType<typeof useMailbox>>[number];
-
-function useMailbox() {
-  return useQuery(api.devOutbox.list);
-}
+type MailboxEmail = NonNullable<FunctionReturnType<typeof api.devOutbox.list>>[number];
 
 function Mailbox() {
-  const emails = useMailbox();
+  const emails = useQuery(api.devOutbox.list);
   const [selectedId, setSelectedId] = useState<Id<"devOutbox"> | null>(null);
   const isLoading = emails === undefined;
   const isNotFound = emails === null;
@@ -155,11 +152,27 @@ const PREVIEW_BASE = '<base target="_blank">';
 function EmailPreview({ id }: { id: Id<"devOutbox"> }) {
   const email = useQuery(api.devOutbox.get, { id });
 
-  if (!email) {
+  if (email === undefined) {
     return (
       <div className="p-6">
         <Skeleton className="h-full w-full" />
       </div>
+    );
+  }
+
+  if (email === null) {
+    return (
+      <Empty>
+        <EmptyHeader>
+          <EmptyMedia variant="icon">
+            <HugeiconsIcon icon={InboxIcon} />
+          </EmptyMedia>
+          <EmptyTitle>Email not found</EmptyTitle>
+          <EmptyDescription>
+            It may have been cleared from the mailbox since the list loaded.
+          </EmptyDescription>
+        </EmptyHeader>
+      </Empty>
     );
   }
 

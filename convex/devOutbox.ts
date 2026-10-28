@@ -1,10 +1,11 @@
 import type { EmailEvent } from "@convex-dev/resend";
-import { ConvexError, v } from "convex/values";
+import { v } from "convex/values";
 import { internal } from "./_generated/api";
 import type { Doc } from "./_generated/dataModel";
 import { internalMutation, mutation, query, type MutationCtx } from "./_generated/server";
 import { recordEmailEvent } from "./communicationsDispatch";
-import { isLocalDeployment } from "./lib/localMode";
+import { deleteTableBatch } from "./lib/batch";
+import { assertLocalDeployment, isLocalDeployment } from "./lib/localMode";
 
 // The dev outbox: on a local Convex backend without RESEND_API_KEY,
 // `sendEmail` (lib/resend.ts) captures email here instead of sending it, and
@@ -19,16 +20,9 @@ import { isLocalDeployment } from "./lib/localMode";
 const SIMULATED_SENT_AFTER_MS = 1_000;
 const SIMULATED_DELIVERED_AFTER_MS = 3_000;
 const MAILBOX_LIMIT = 200;
-const CLEAR_BATCH = 200;
 
 type OutboxStatus = Doc<"devOutbox">["status"];
 const OUTBOX_STATUS_RANK: Record<OutboxStatus, number> = { queued: 0, sent: 1, delivered: 2 };
-
-function assertLocalDeployment() {
-  if (!isLocalDeployment()) {
-    throw new ConvexError("The dev outbox only exists on a local Convex backend");
-  }
-}
 
 export const capture = internalMutation({
   args: {
@@ -37,11 +31,10 @@ export const capture = internalMutation({
     replyTo: v.optional(v.string()),
     subject: v.string(),
     html: v.string(),
-    text: v.optional(v.string()),
     idempotencyKey: v.string(),
   },
   handler: async (ctx, args) => {
-    assertLocalDeployment();
+    assertLocalDeployment("The dev outbox only exists on a local Convex backend");
     const existing = await ctx.db
       .query("devOutbox")
       .withIndex("by_idempotency_key", (q) => q.eq("idempotencyKey", args.idempotencyKey))
@@ -117,29 +110,29 @@ export const get = query({
   },
 });
 
-/** Deletes one batch. Returns true if more rows may remain. */
-async function clearBatch(ctx: MutationCtx): Promise<boolean> {
-  const emails = await ctx.db.query("devOutbox").take(CLEAR_BATCH);
-  await Promise.all(emails.map((email) => ctx.db.delete(email._id)));
-  return emails.length === CLEAR_BATCH;
+/** Deletes one batch of the mailbox. Returns true once it is empty. */
+function clearBatch(ctx: MutationCtx): Promise<boolean> {
+  return deleteTableBatch(ctx, "devOutbox");
+}
+
+async function clearOutbox(ctx: MutationCtx) {
+  if (!(await clearBatch(ctx))) {
+    await ctx.scheduler.runAfter(0, internal.devOutbox.clearRemaining, {});
+  }
 }
 
 export const clear = mutation({
   args: {},
   handler: async (ctx) => {
-    assertLocalDeployment();
-    if (await clearBatch(ctx)) {
-      await ctx.scheduler.runAfter(0, internal.devOutbox.clearRemaining, {});
-    }
+    assertLocalDeployment("The dev outbox only exists on a local Convex backend");
+    await clearOutbox(ctx);
   },
 });
 
 export const clearRemaining = internalMutation({
   args: {},
   handler: async (ctx) => {
-    assertLocalDeployment();
-    if (await clearBatch(ctx)) {
-      await ctx.scheduler.runAfter(0, internal.devOutbox.clearRemaining, {});
-    }
+    assertLocalDeployment("The dev outbox only exists on a local Convex backend");
+    await clearOutbox(ctx);
   },
 });

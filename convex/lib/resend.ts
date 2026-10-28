@@ -42,7 +42,6 @@ export type OutgoingEmail = {
   replyTo: string | null;
   subject: string;
   html: string;
-  text?: string;
   /** Dedupes the send: a repeat with the same key returns the first email. */
   idempotencyKey: string;
 };
@@ -75,7 +74,6 @@ export async function sendEmail(
           replyTo: email.replyTo ? [email.replyTo] : undefined,
           subject: email.subject,
           html: email.html,
-          text: email.text,
           idempotencyKey: email.idempotencyKey,
         }),
       };
@@ -87,7 +85,6 @@ export async function sendEmail(
           replyTo: email.replyTo ?? undefined,
           subject: email.subject,
           html: email.html,
-          text: email.text,
           idempotencyKey: email.idempotencyKey,
         }),
       };

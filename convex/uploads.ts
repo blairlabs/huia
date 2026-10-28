@@ -99,6 +99,29 @@ async function sweepSponsorLogoUploads(ctx: MutationCtx, now: number) {
   return uploads.length === SWEEP_BATCH;
 }
 
+async function sweepUserAvatarUploads(ctx: MutationCtx, now: number) {
+  const uploads = await ctx.db
+    .query("userAvatarUploads")
+    .withIndex("by_pending_expires_at", (q) =>
+      q.gt("pendingExpiresAt", 0).lt("pendingExpiresAt", now),
+    )
+    .take(SWEEP_BATCH);
+
+  for (const upload of uploads) {
+    const user = await ctx.db.get(upload.userId);
+    const committedStorageIds = new Set<Id<"_storage">>();
+    if (user?.avatarStorageId) committedStorageIds.add(user.avatarStorageId);
+    await deleteUncommittedStorage(ctx, upload.pendingStorageId, committedStorageIds);
+    await ctx.db.patch(upload._id, {
+      pendingStorageId: undefined,
+      pendingExpiresAt: undefined,
+      updatedAt: now,
+    });
+  }
+
+  return uploads.length === SWEEP_BATCH;
+}
+
 export const sweepStaleUploads = internalMutation({
   args: { now: v.optional(v.number()) },
   handler: async (ctx, { now: requestedNow }) => {
@@ -106,6 +129,7 @@ export const sweepStaleUploads = internalMutation({
     const needsMore = [
       await sweepEventImageUploads(ctx, now),
       await sweepOrgBrandingUploads(ctx, now),
+      await sweepUserAvatarUploads(ctx, now),
       await sweepSponsorLogoUploads(ctx, now),
     ].some(Boolean);
 

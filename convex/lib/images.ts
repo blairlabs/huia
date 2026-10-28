@@ -4,6 +4,11 @@ import type { MutationCtx, QueryCtx } from "@/convex/_generated/server";
 
 export const IMAGE_ALLOWED_TYPES = new Set(["image/webp", "image/png", "image/jpeg"]);
 
+// The small square mark beside the club's name, and the profile photo.
+export const ICON_MAX_BYTES = 512 * 1024;
+// Print artwork, so it keeps more detail than an icon.
+export const LOGO_MAX_BYTES = 4 * 1024 * 1024;
+
 export async function imageStoragePreview(
   ctx: QueryCtx,
   storageId: Id<"_storage"> | undefined,

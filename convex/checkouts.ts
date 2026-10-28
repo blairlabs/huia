@@ -12,7 +12,7 @@ import {
   resolveDiscount,
 } from "./discountCodes";
 import { MIN_CHARGE_CENTS } from "./lib/limits";
-import { requirePublicEventBySlugs } from "./lib/events";
+import { requirePublicEventBySlug } from "./lib/events";
 import { isAcceptingRegistrations } from "./lib/eventStatus";
 import { isCheckoutAttemptKey } from "./lib/checkoutAttempt";
 import {
@@ -118,12 +118,8 @@ async function scheduleStripeSessionExpiry(
   checkout: Doc<"checkoutSessions">,
   stripeSessionId: string,
 ): Promise<void> {
-  // Only a checkout that reached Stripe carries an account id. Completed
-  // zero-amount attempts have no session to expire.
-  if (!checkout.stripeAccountId) return;
   await ctx.scheduler.runAfter(0, internal.checkoutsActions.expireSupersededSession, {
     stripeSessionId,
-    stripeAccountId: checkout.stripeAccountId,
     stripeExpiresAt: checkout.stripeExpiresAt,
   });
 }
@@ -147,7 +143,6 @@ async function expirePendingCheckout(
 
 export const prepare = internalMutation({
   args: {
-    orgSlug: v.string(),
     eventSlug: v.string(),
     attendeeName: v.string(),
     attendeeEmail: v.string(),
@@ -158,7 +153,7 @@ export const prepare = internalMutation({
   handler: async (ctx, args) => {
     const submissionKey = args.submissionKey.trim();
     if (!isCheckoutAttemptKey(submissionKey)) throw new ConvexError("Invalid submission");
-    const { org, event } = await requirePublicEventBySlugs(ctx, args.orgSlug, args.eventSlug);
+    const { event } = await requirePublicEventBySlug(ctx, args.eventSlug);
     if (!isAcceptingRegistrations(event.status)) {
       throw new ConvexError("Registration is closed for this event");
     }
@@ -290,7 +285,6 @@ export const prepare = internalMutation({
         discountUseReserved: false,
         amountCents: 0,
         status: "completed",
-        stripeAccountId: org.stripeAccountId,
         registrationId,
         submissionKey,
         stripeExpiresAt: Math.floor((now + STRIPE_SESSION_TTL_MS) / 1000),
@@ -300,15 +294,10 @@ export const prepare = internalMutation({
       return { kind: "registered" as const, accessToken };
     }
 
-    if (!org.stripePaymentsEnabled || !org.stripeAccountId) {
-      throw new ConvexError("This organiser can't accept payments yet");
-    }
-
     const paidResult = {
       kind: "paid" as const,
       attendeeEmail: email,
       eventName: event.name,
-      orgSlug: org.slug,
       eventSlug: event.slug,
     };
     if (reusable) {
@@ -316,7 +305,6 @@ export const prepare = internalMutation({
         ...paidResult,
         checkoutId: reusable._id,
         amountCents: reusable.amountCents,
-        stripeAccountId: reusable.stripeAccountId ?? org.stripeAccountId,
         stripeSessionId: reusable.stripeSessionId ?? null,
         stripeExpiresAt: reusable.stripeExpiresAt,
       };
@@ -333,7 +321,6 @@ export const prepare = internalMutation({
       discountUseReserved: resolvedCode !== undefined,
       amountCents,
       status: "pending",
-      stripeAccountId: org.stripeAccountId,
       submissionKey,
       stripeExpiresAt,
       expiresAt: now + CHECKOUT_TTL_MS,
@@ -344,7 +331,6 @@ export const prepare = internalMutation({
       ...paidResult,
       checkoutId,
       amountCents,
-      stripeAccountId: org.stripeAccountId,
       stripeSessionId: null,
       stripeExpiresAt,
     };

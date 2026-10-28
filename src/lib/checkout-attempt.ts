@@ -8,8 +8,8 @@ import { isCheckoutAttemptKey } from "@/convex/lib/checkoutAttempt";
 // If sessionStorage is unavailable (e.g. some private modes), callers fall back
 // to the in-memory key they already hold.
 
-function storageKey(org: string, event: string): string {
-  return `lectern:checkout-attempt:${org}/${event}`;
+function storageKey(event: string): string {
+  return `lectern:checkout-attempt:${event}`;
 }
 
 function tabStorage(): Storage | null {
@@ -20,20 +20,20 @@ function tabStorage(): Storage | null {
   }
 }
 
-export function takeCheckoutAttempt(org: string, event: string): string | null {
+export function takeCheckoutAttempt(event: string): string | null {
   try {
     const storage = tabStorage();
-    const stored = storage?.getItem(storageKey(org, event)) ?? null;
-    storage?.removeItem(storageKey(org, event));
+    const stored = storage?.getItem(storageKey(event)) ?? null;
+    storage?.removeItem(storageKey(event));
     return stored && isCheckoutAttemptKey(stored) ? stored : null;
   } catch {
     return null;
   }
 }
 
-export function saveCheckoutAttempt(org: string, event: string, key: string): void {
+export function saveCheckoutAttempt(event: string, key: string): void {
   try {
-    tabStorage()?.setItem(storageKey(org, event), key);
+    tabStorage()?.setItem(storageKey(event), key);
   } catch {
     // Storage full or blocked: the in-memory key still covers this page.
   }
@@ -42,9 +42,9 @@ export function saveCheckoutAttempt(org: string, event: string, key: string): vo
 // Called once the attempt has produced a registration (a key stored before the
 // redirect may still be there after a successful payment or a back-forward
 // cache restore), so the next registration in this tab starts a new attempt.
-export function clearCheckoutAttempt(org: string, event: string): void {
+export function clearCheckoutAttempt(event: string): void {
   try {
-    tabStorage()?.removeItem(storageKey(org, event));
+    tabStorage()?.removeItem(storageKey(event));
   } catch {
     // Nothing to clear.
   }

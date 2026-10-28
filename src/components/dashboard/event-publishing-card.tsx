@@ -15,11 +15,11 @@ import { toastError } from "@/lib/toast";
 
 export function EventPublishingCard({
   eventId,
-  isOwner,
+  isAdmin,
   status,
 }: {
   eventId: Id<"events">;
-  isOwner: boolean;
+  isAdmin: boolean;
   status: EventStatus;
 }) {
   const setStatus = useMutation(api.events.setStatus);
@@ -29,7 +29,7 @@ export function EventPublishingCard({
     setNextStatus(status);
   }, [status, eventId]);
   const transitions = nextEventStatuses(status);
-  const canChange = isOwner && nextStatus !== status && transitions.includes(nextStatus);
+  const canChange = isAdmin && nextStatus !== status && transitions.includes(nextStatus);
 
   async function saveStatus() {
     if (!canChange || pending) return;
@@ -65,7 +65,7 @@ export function EventPublishingCard({
               <NativeSelect
                 id="event-status"
                 value={nextStatus}
-                disabled={!isOwner || pending}
+                disabled={!isAdmin || pending}
                 onChange={(e) => setNextStatus(e.target.value as EventStatus)}
                 className="w-full max-w-xs"
               >

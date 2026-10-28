@@ -1,82 +1,159 @@
-import { useCallback, useEffect, useMemo } from "react";
-import { AuthKitProvider, useAuth as useWorkosAuth } from "@workos-inc/authkit-react";
-import { ConvexProviderWithAuth, useConvexAuth, useMutation } from "convex/react";
+import {
+  createContext,
+  useCallback,
+  useContext,
+  useEffect,
+  useMemo,
+  useRef,
+  useState,
+} from "react";
 import type { ReactNode } from "react";
+import { ConvexProviderWithAuth, useConvexAuth, useMutation } from "convex/react";
 import { api } from "@/convex/_generated/api";
-import { parseEmulatorUrl } from "@/convex/lib/emulatorUrl";
 import { convex } from "./convex";
 import { env } from "./env";
+import {
+  beginSignIn,
+  completeSignIn,
+  findAuthConfig,
+  readSession,
+  refreshSession,
+  writeSession,
+  type Session,
+} from "./oidc";
 
-function useConvexAuthFromWorkos() {
-  const { user, isLoading, getAccessToken } = useWorkosAuth();
+type AuthContextValue = {
+  /** True until the stored session has been read. */
+  isLoading: boolean;
+  isAuthenticated: boolean;
+  signIn: () => Promise<void>;
+  signOut: () => void;
+  /** Exchanges the callback's code, then stores the session. */
+  completeSignIn: (code: string, state: string) => Promise<void>;
+  /** A valid ID token, refreshing it when needed. Null when signed out. */
+  getToken: (forceRefresh: boolean) => Promise<string | null>;
+};
 
+const AuthContext = createContext<AuthContextValue | null>(null);
+
+const TOKEN_REFRESH_MARGIN_MS = 60 * 1000;
+
+export function AppAuthProvider({ children }: { children: ReactNode }) {
+  const [session, setSession] = useState<Session | null>(null);
+  const [ready, setReady] = useState(false);
+  const refreshInFlight = useRef<Promise<Session | null> | null>(null);
+  const config = useMemo(() => findAuthConfig(), []);
+
+  // The session lives in localStorage, so it can only be read in the browser.
+  useEffect(() => {
+    setSession(readSession());
+    setReady(true);
+  }, []);
+
+  const getToken = useCallback(
+    async (forceRefresh: boolean): Promise<string | null> => {
+      if (!session) return null;
+      if (!config) return null;
+      if (!forceRefresh && session.expiresAt - TOKEN_REFRESH_MARGIN_MS > Date.now()) {
+        return session.idToken;
+      }
+
+      // Collapse concurrent refreshes (Convex can ask from several queries).
+      refreshInFlight.current ??= refreshSession(config, session).then((next) => {
+        refreshInFlight.current = null;
+        if (next) {
+          writeSession(next);
+          setSession(next);
+        } else {
+          writeSession(null);
+          setSession(null);
+        }
+        return next;
+      });
+      return (await refreshInFlight.current)?.idToken ?? null;
+    },
+    [config, session],
+  );
+
+  const signIn = useCallback(async () => {
+    if (!config) {
+      throw new Error(
+        "Sign-in is not configured. Set VITE_AUTHENTIK_ISSUER and VITE_AUTHENTIK_CLIENT_ID.",
+      );
+    }
+    await beginSignIn(config, `${env.VITE_APP_URL}/auth/callback`);
+  }, [config]);
+
+  const signOut = useCallback(() => {
+    writeSession(null);
+    setSession(null);
+  }, []);
+
+  const complete = useCallback(
+    async (code: string, state: string) => {
+      if (!config) throw new Error("Sign-in is not configured");
+      const next = await completeSignIn(config, code, state);
+      writeSession(next);
+      setSession(next);
+    },
+    [config],
+  );
+
+  const value = useMemo<AuthContextValue>(
+    () => ({
+      isLoading: !ready,
+      isAuthenticated: session !== null,
+      signIn,
+      signOut,
+      completeSignIn: complete,
+      getToken,
+    }),
+    [ready, session, signIn, signOut, complete, getToken],
+  );
+
+  return (
+    <AuthContext.Provider value={value}>
+      <ConvexProviderWithAuth client={convex} useAuth={useConvexAuthFromOidc}>
+        <EnsureUser>{children}</EnsureUser>
+      </ConvexProviderWithAuth>
+    </AuthContext.Provider>
+  );
+}
+
+function useConvexAuthFromOidc() {
+  const auth = useAuth();
   const fetchAccessToken = useCallback(
     async ({ forceRefreshToken }: { forceRefreshToken: boolean }) => {
       try {
-        return await getAccessToken({ forceRefresh: forceRefreshToken });
+        return await auth.getToken(forceRefreshToken);
       } catch {
         return null;
       }
     },
-    [getAccessToken],
+    [auth],
   );
 
   return useMemo(
     () => ({
-      isLoading,
-      isAuthenticated: !isLoading && user !== null && user !== undefined,
+      isLoading: auth.isLoading,
+      isAuthenticated: auth.isAuthenticated,
       fetchAccessToken,
     }),
-    [isLoading, user, fetchAccessToken],
+    [auth.isLoading, auth.isAuthenticated, fetchAccessToken],
   );
 }
 
 function EnsureUser({ children }: { children: ReactNode }) {
   const { isAuthenticated } = useConvexAuth();
-  const { user } = useWorkosAuth();
   const ensureCurrent = useMutation(api.users.ensureCurrent);
   useEffect(() => {
-    if (isAuthenticated && user) {
-      void ensureCurrent({
-        email: user.email ?? undefined,
-        firstName: user.firstName ?? undefined,
-        lastName: user.lastName ?? undefined,
-        profilePictureUrl: user.profilePictureUrl ?? undefined,
-      });
-    }
-  }, [isAuthenticated, user, ensureCurrent]);
+    if (isAuthenticated) void ensureCurrent();
+  }, [isAuthenticated, ensureCurrent]);
   return <>{children}</>;
 }
 
-// Only a dev build may talk to WorkOS Emulate, whatever a deployed build's
-// environment holds. `pnpm dev` supplies the URL on a local backend.
-const emulator = import.meta.env.DEV ? parseEmulatorUrl(env.VITE_WORKOS_EMULATOR_URL) : undefined;
-
-/** True when AuthKit talks to WorkOS Emulate (`pnpm dev` on a local backend). */
-export const usesWorkosEmulator = emulator !== undefined;
-
-// The emulator has no dashboard-configured sign-out redirect, so it needs an
-// explicit one; real WorkOS uses the dashboard default.
-export const signOutReturnTo = usesWorkosEmulator ? `${env.VITE_APP_URL}/home` : undefined;
-
-const emulatorHost = emulator && {
-  apiHostname: emulator.host,
-  port: emulator.port,
-  https: emulator.secure,
-};
-
-export function AppAuthProvider({ children }: { children: ReactNode }) {
-  return (
-    <AuthKitProvider
-      clientId={env.VITE_WORKOS_CLIENT_ID}
-      redirectUri={`${env.VITE_APP_URL}/auth/callback`}
-      {...emulatorHost}
-    >
-      <ConvexProviderWithAuth client={convex} useAuth={useConvexAuthFromWorkos}>
-        <EnsureUser>{children}</EnsureUser>
-      </ConvexProviderWithAuth>
-    </AuthKitProvider>
-  );
+export function useAuth(): AuthContextValue {
+  const value = useContext(AuthContext);
+  if (!value) throw new Error("useAuth must be used inside AppAuthProvider");
+  return value;
 }
-
-export { useWorkosAuth as useAuth };

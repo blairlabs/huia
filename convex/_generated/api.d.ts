@@ -14,8 +14,6 @@ import type * as checkoutsActions from "../checkoutsActions.js";
 import type * as communications from "../communications.js";
 import type * as communicationsDispatch from "../communicationsDispatch.js";
 import type * as communicationsSend from "../communicationsSend.js";
-import type * as connect from "../connect.js";
-import type * as connectActions from "../connectActions.js";
 import type * as crons from "../crons.js";
 import type * as devOutbox from "../devOutbox.js";
 import type * as devSeed from "../devSeed.js";
@@ -46,8 +44,9 @@ import type * as lib_eventStatus from "../lib/eventStatus.js";
 import type * as lib_events from "../lib/events.js";
 import type * as lib_images from "../lib/images.js";
 import type * as lib_limits from "../lib/limits.js";
+import type * as lib_localAuth from "../lib/localAuth.js";
 import type * as lib_localMode from "../lib/localMode.js";
-import type * as lib_orgMirror from "../lib/orgMirror.js";
+import type * as lib_memberships from "../lib/memberships.js";
 import type * as lib_orgOverview from "../lib/orgOverview.js";
 import type * as lib_participantAnswers from "../lib/participantAnswers.js";
 import type * as lib_participantFieldAnswerCounts from "../lib/participantFieldAnswerCounts.js";
@@ -72,7 +71,6 @@ import type * as tickets from "../tickets.js";
 import type * as uploads from "../uploads.js";
 import type * as users from "../users.js";
 import type * as waitlist from "../waitlist.js";
-import type * as workos from "../workos.js";
 
 import type {
   ApiFromModules,
@@ -87,8 +85,6 @@ declare const fullApi: ApiFromModules<{
   communications: typeof communications;
   communicationsDispatch: typeof communicationsDispatch;
   communicationsSend: typeof communicationsSend;
-  connect: typeof connect;
-  connectActions: typeof connectActions;
   crons: typeof crons;
   devOutbox: typeof devOutbox;
   devSeed: typeof devSeed;
@@ -119,8 +115,9 @@ declare const fullApi: ApiFromModules<{
   "lib/events": typeof lib_events;
   "lib/images": typeof lib_images;
   "lib/limits": typeof lib_limits;
+  "lib/localAuth": typeof lib_localAuth;
   "lib/localMode": typeof lib_localMode;
-  "lib/orgMirror": typeof lib_orgMirror;
+  "lib/memberships": typeof lib_memberships;
   "lib/orgOverview": typeof lib_orgOverview;
   "lib/participantAnswers": typeof lib_participantAnswers;
   "lib/participantFieldAnswerCounts": typeof lib_participantFieldAnswerCounts;
@@ -145,7 +142,6 @@ declare const fullApi: ApiFromModules<{
   uploads: typeof uploads;
   users: typeof users;
   waitlist: typeof waitlist;
-  workos: typeof workos;
 }>;
 
 /**

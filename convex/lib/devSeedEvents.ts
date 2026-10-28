@@ -8,7 +8,7 @@
 // stay upcoming and past ones stay past whenever you seed.
 
 import type { BadgeConfigInput } from "./badge_config";
-import type { SeedImage, SeedOrgKey } from "./devSeedFixtures";
+import type { SeedImage } from "./devSeedFixtures";
 import { seedPeople, seedPeopleSlice, type SeedPerson } from "./devSeedPeople";
 
 export type SeedEventKey =
@@ -71,7 +71,6 @@ export type SeedCampaign =
 
 export type SeedEvent = {
   key: SeedEventKey;
-  org: SeedOrgKey;
   name: string;
   status: "draft" | "waitlist" | "accepting" | "closed";
   ticketPriceCents: number;
@@ -201,7 +200,6 @@ const meetupBadge: BadgeConfigInput = {
 export const seedEvents: readonly SeedEvent[] = [
   {
     key: "meetup",
-    org: "harbour",
     name: "Harbour Tech Meetup",
     status: "accepting",
     ticketPriceCents: 0,
@@ -260,7 +258,6 @@ export const seedEvents: readonly SeedEvent[] = [
   },
   {
     key: "workshop",
-    org: "harbour",
     name: "Harbour Design Workshop",
     status: "accepting",
     ticketPriceCents: 2500,
@@ -280,7 +277,6 @@ export const seedEvents: readonly SeedEvent[] = [
   },
   {
     key: "gala",
-    org: "harbour",
     name: "Harbour Winter Gala",
     status: "waitlist",
     ticketPriceCents: 0,
@@ -295,7 +291,6 @@ export const seedEvents: readonly SeedEvent[] = [
   },
   {
     key: "nightMarket",
-    org: "harbour",
     name: "Harbour Night Market",
     status: "closed",
     ticketPriceCents: 0,
@@ -307,7 +302,6 @@ export const seedEvents: readonly SeedEvent[] = [
   },
   {
     key: "hackathon",
-    org: "harbour",
     name: "Harbour Spring Hackathon",
     status: "draft",
     ticketPriceCents: 0,
@@ -318,7 +312,6 @@ export const seedEvents: readonly SeedEvent[] = [
   },
   {
     key: "kidsCoding",
-    org: "kiwi",
     name: "Kids Coding Saturday",
     status: "accepting",
     ticketPriceCents: 0,
@@ -343,7 +336,6 @@ export const seedEvents: readonly SeedEvent[] = [
   },
   {
     key: "python",
-    org: "kiwi",
     name: "Python for Beginners",
     status: "accepting",
     ticketPriceCents: 0,

@@ -57,12 +57,9 @@ export const richTextContent = v.object({
 });
 export type RichTextContent = Infer<typeof richTextContent>;
 
-export const membershipRole = v.union(v.literal("owner"), v.literal("member"));
-export const membershipStatus = v.union(
-  v.literal("pending"),
-  v.literal("active"),
-  v.literal("inactive"),
-);
+// One club, one role. Everyone with an active Membership is an admin.
+export const membershipRole = v.literal("admin");
+export const membershipStatus = v.union(v.literal("active"), v.literal("inactive"));
 export const eventStatus = v.union(
   v.literal("draft"),
   v.literal("waitlist"),
@@ -133,47 +130,46 @@ const cutGuidesConfig = v.object({
 
 export default defineSchema({
   users: defineTable({
-    workosUserId: v.string(),
+    // Authentik's `sub` claim. Stable across email and name changes.
+    subject: v.string(),
     email: v.string(),
-    firstName: v.optional(v.string()),
-    lastName: v.optional(v.string()),
+    name: v.optional(v.string()),
+    // Set once the person saves a name in Lectern, so a later login stops
+    // refreshing it from the identity provider.
+    nameCustomized: v.boolean(),
+    // The effective avatar URL: either the identity provider's `picture` or a
+    // stored upload. `avatarCustomized` freezes it against later logins.
     profilePictureUrl: v.optional(v.string()),
+    avatarStorageId: v.optional(v.id("_storage")),
+    avatarCustomized: v.boolean(),
     updatedAt: v.number(),
-  }).index("by_workos_id", ["workosUserId"]),
+  }).index("by_subject", ["subject"]),
 
+  // The one club this deployment runs. A seeded row; nothing reads a slug.
   organizations: defineTable({
-    workosOrgId: v.string(),
     name: v.string(),
-    slug: v.string(),
     iconStorageId: v.optional(v.id("_storage")),
     logoStorageId: v.optional(v.id("_storage")),
     accentColor: v.optional(v.string()),
     publicDescription: v.optional(richTextContent),
-    stripeAccountId: v.optional(v.string()),
-    // True once the v2 connected account's merchant `card_payments` capability
-    // reaches `active` (the v2 replacement for the deprecated `charges_enabled`).
-    stripePaymentsEnabled: v.optional(v.boolean()),
+    // Optional policy links rendered on public pages. Must be https URLs.
+    termsUrl: v.optional(v.string()),
+    privacyUrl: v.optional(v.string()),
     updatedAt: v.number(),
-  })
-    .index("by_workos_id", ["workosOrgId"])
-    .index("by_slug", ["slug"])
-    .index("by_stripe_account", ["stripeAccountId"]),
+  }),
 
   memberships: defineTable({
     orgId: v.id("organizations"),
     userId: v.id("users"),
-    workosUserId: v.string(),
-    workosMembershipId: v.string(),
     role: membershipRole,
     status: membershipStatus,
     updatedAt: v.number(),
   })
-    .index("by_workos_id", ["workosMembershipId"])
     .index("by_org", ["orgId"])
     .index("by_user", ["userId"])
     .index("by_org_and_user", ["orgId", "userId"])
-    .index("by_workos_user", ["workosUserId"])
-    .index("by_org_and_workos_user", ["orgId", "workosUserId"]),
+    // "Is there any active admin?" and "is this the last one?" read this.
+    .index("by_org_and_status", ["orgId", "status"]),
 
   events: defineTable({
     orgId: v.id("organizations"),
@@ -201,7 +197,8 @@ export default defineSchema({
     updatedAt: v.number(),
   })
     .index("by_org", ["orgId"])
-    .index("by_org_and_slug", ["orgId", "slug"])
+    // Event slugs are unique across the whole site: the public URL is /events/$slug.
+    .index("by_slug", ["slug"])
     .index("by_org_and_status", ["orgId", "status"])
     .index("by_org_status_start_date_sort_creation_time_desc_sort", [
       "orgId",
@@ -272,8 +269,6 @@ export default defineSchema({
     amountCents: v.number(),
     status: v.union(v.literal("pending"), v.literal("completed"), v.literal("expired")),
     stripeSessionId: v.optional(v.string()),
-    // Undefined on a completed zero-amount attempt, which never reaches Stripe.
-    stripeAccountId: v.optional(v.string()),
     registrationId: v.optional(v.id("registrations")),
     // Client-generated key for one registration form attempt. Retries and
     // double-submits of the same attempt reuse the pending checkout; a new
@@ -366,6 +361,17 @@ export default defineSchema({
   })
     .index("by_org", ["orgId"])
     .index("by_org_and_field", ["orgId", "field"])
+    .index("by_pending_expires_at", ["pendingExpiresAt"]),
+
+  // A profile photo upload in progress. Same claim/cleanup lifecycle as
+  // orgBrandingUploads, scoped to the signed-in user.
+  userAvatarUploads: defineTable({
+    userId: v.id("users"),
+    pendingStorageId: v.optional(v.id("_storage")),
+    pendingExpiresAt: v.optional(v.number()),
+    updatedAt: v.number(),
+  })
+    .index("by_user", ["userId"])
     .index("by_pending_expires_at", ["pendingExpiresAt"]),
 
   eventImageUploads: defineTable({

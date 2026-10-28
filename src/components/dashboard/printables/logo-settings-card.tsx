@@ -72,24 +72,22 @@ function LogoAlignmentSelect({
 export function OrgLogoSettingsCard({
   config,
   form,
-  orgSlug,
   fieldIssue,
   hasIssue,
 }: {
   config: BadgeConfig;
   form: PrintablesFormApi;
-  orgSlug: string;
 } & PrintablesValidationProps) {
   return (
     <Card>
       <CardHeader>
-        <CardTitle>Organisation logo</CardTitle>
+        <CardTitle>Club logo</CardTitle>
         <CardAction>
           <form.AppField name="showLogo">
             {(field) => (
               <Switch
                 id="show-logo"
-                aria-label="Organisation logo"
+                aria-label="Club logo"
                 checked={Boolean(field.state.value)}
                 onBlur={field.handleBlur}
                 onCheckedChange={(checked) => field.handleChange(Boolean(checked))}
@@ -101,12 +99,8 @@ export function OrgLogoSettingsCard({
       {config.showLogo ? (
         <CardContent>
           <Stack gap={4}>
-            <Link
-              to="/dashboard/$org/settings"
-              params={{ org: orgSlug }}
-              className={buttonVariants({ variant: "outline" })}
-            >
-              Change organisation logo
+            <Link to="/dashboard/settings" className={buttonVariants({ variant: "outline" })}>
+              Change club logo
             </Link>
             <LogoAlignmentSelect
               id="org-logo-alignment"

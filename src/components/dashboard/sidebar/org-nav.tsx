@@ -8,18 +8,17 @@ import { SidebarGroup, SidebarGroupLabel } from "@/components/ui/sidebar";
 import { NavMenu } from "./nav-menu";
 import type { NavItem } from "./types";
 
-export function OrgNav({ orgSlug }: { orgSlug: string }) {
-  const base = `/dashboard/${orgSlug}`;
+export function OrgNav() {
   const items: NavItem[] = [
-    { label: "Overview", to: base, icon: DashboardSquare01Icon, exact: true },
-    { label: "Events", to: `${base}/events`, icon: Calendar03Icon },
-    { label: "Members", to: `${base}/members`, icon: UserMultiple02Icon },
-    { label: "Settings", to: `${base}/settings`, icon: SettingsIcon },
+    { label: "Overview", to: "/dashboard", icon: DashboardSquare01Icon, exact: true },
+    { label: "Events", to: "/dashboard/events", icon: Calendar03Icon },
+    { label: "Access", to: "/dashboard/access", icon: UserMultiple02Icon },
+    { label: "Settings", to: "/dashboard/settings", icon: SettingsIcon },
   ];
 
   return (
     <SidebarGroup>
-      <SidebarGroupLabel>Organisation</SidebarGroupLabel>
+      <SidebarGroupLabel>Club</SidebarGroupLabel>
       <NavMenu items={items} />
     </SidebarGroup>
   );

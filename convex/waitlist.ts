@@ -4,7 +4,7 @@ import { internal } from "./_generated/api";
 import type { Doc, Id } from "./_generated/dataModel";
 import { internalMutation, mutation, query } from "./_generated/server";
 import type { MutationCtx } from "./_generated/server";
-import { requireEventWithMembership, requirePublicEventBySlugs } from "./lib/events";
+import { requireEventWithMembership, requirePublicEventBySlug } from "./lib/events";
 import { isAcceptingRegistrations, isWaitlistStatus } from "./lib/eventStatus";
 import { LIST_LIMIT } from "./lib/limits";
 import { validateAttendee } from "./lib/registrations";
@@ -56,13 +56,12 @@ async function queueNotificationsIfAccepting(ctx: MutationCtx, event: Doc<"event
 
 export const join = mutation({
   args: {
-    orgSlug: v.string(),
     eventSlug: v.string(),
     name: v.string(),
     email: v.string(),
   },
   handler: async (ctx, args) => {
-    const { event } = await requirePublicEventBySlugs(ctx, args.orgSlug, args.eventSlug);
+    const { event } = await requirePublicEventBySlug(ctx, args.eventSlug);
     if (!isWaitlistStatus(event.status)) {
       throw new ConvexError("Waitlist is not open for this event");
     }

@@ -1,55 +1,65 @@
 # Lectern
 
-Event registration and ticketing for organisations.
+Event registration and ticketing for one club.
 
 ## Conventions
 
-Prose and UI copy use British "organisation". Code identifiers use US "organization" to match WorkOS, Stripe, and the `organizations` table.
+Prose and UI copy use British "organisation" where the `organizations` table is meant in a data-model sense, but the deployment is described as the **Club** in user-facing language. Code identifiers use US "organization" to match the `organizations` table.
 
 ## Language
 
-### Organisations and people
+### The club and people
 
-**Organisation**:
-The group that runs Events and owns branding participants see on Ticket and public pages.
-_Avoid_: Org (in prose), organization (in prose), account, tenant, workspace
+**Club**:
+The single organisation this deployment runs. Its name, icon, logo, accent colour, description, and policy links are the branding participants see on the club page, Events, Tickets, and emails. There is exactly one.
+_Avoid_: Organisation (in prose), tenant, workspace, account
 
 **Membership**:
-A user's place in an Organisation, with a role of owner or member and a status of pending, active, or inactive. Only an active Membership grants access, and owner-only actions need an owner.
-_Avoid_: Seat, team member, admin (owner is the role)
+A person's place in the Club. Every Membership is an **admin**; there is no second role. A Membership is active or inactive. Only an active Membership grants access, and revoking sets it inactive so earlier check-ins still resolve.
+_Avoid_: Seat, team member, owner, role
 
-**Organiser**:
-A user with an active Membership, acting for their Organisation in the dashboard.
-_Avoid_: Admin, host, staff
+**Admin**:
+A person with an active Membership. Admins manage Events, settings, and access.
+_Avoid_: Organiser, owner, host, staff
+
+**Access**:
+The list of people who have signed in, and whether each is an admin. An admin grants or revokes it on the Access screen. There is no email invite, and the last admin cannot be revoked.
 
 **Branding**:
-An Organisation's icon, logo, and accent colour. The icon is the small square mark beside the Organisation's name; the logo and accent colour appear on badges.
+The Club's icon, logo, and accent colour. The icon is the small square mark beside the Club's name; the logo and accent colour appear on badges.
 _Avoid_: Theme, brand kit
 
-**Public Page**:
-A page anyone can view without signing in: the Organisation page listing its public Events, and each public Event's page with its registration or waitlist form. Every status except Draft is public.
-_Avoid_: Landing page, storefront
+**Policy links**:
+Two optional https URLs on the Club: event terms and privacy policy. Empty hides that link. Lectern does not render the policy body; public pages open the Club's own pages in a new tab.
+
+**Club page**:
+The page at `/` anyone can view without signing in: the Club's name, description, policy links, and its public Events.
+_Avoid_: Landing page, storefront, home page
+
+**Public page**:
+An Event's page anyone can view without signing in, at `/events/$event`, with its registration or waitlist form. Every status except Draft is public.
+_Avoid_: Listing
 
 ### Events and registration
 
 **Event**:
-A dated gathering run by an Organisation that people can register for. An Event is all-day and spans its start through end dates inclusive (a single day when only the start is set); it has no start date until one is set.
+A dated gathering run by the Club that people can register for, at `/events/$event`. An Event is all-day and spans its start through end dates inclusive (a single day when only the start is set); it has no start date until one is set. Slugs are unique across the site.
 _Avoid_: Meeting, listing
 
 **Draft**:
-An Event status. A draft Event is visible only to Organisers.
+An Event status. A draft Event is visible only to Admins.
 _Avoid_: Unpublished, hidden
 
 **Waitlist**:
-An Event status. A waitlist Event has a Public Page where people join its Waitlist instead of registering. It can only move to Accepting registrations.
+An Event status. A waitlist Event has a Public page where people join its Waitlist instead of registering. It can only move to Accepting registrations.
 _Avoid_: Pre-registration, interest list
 
 **Accepting registrations**:
-An Event status. The Event has a Public Page and accepts new Registrations. Moving an Event here emails everyone on its Waitlist.
+An Event status. The Event has a Public page and accepts new Registrations. Moving an Event here emails everyone on its Waitlist.
 _Avoid_: Published, live, registration open, sales open
 
 **Closed**:
-An Event status. The Event keeps its Public Page but accepts no new Registrations. It can reopen to Accepting registrations.
+An Event status. The Event keeps its Public page but accepts no new Registrations. It can reopen to Accepting registrations.
 _Avoid_: Ended, archived, unpublished
 
 **Waitlist Entry**:
@@ -65,7 +75,7 @@ The record that a Participant signed up for an Event, holding their name, email,
 _Avoid_: Signup, booking, order
 
 **Participant Field**:
-An extra question an Organiser adds to an Event's registration form: text, long text, select, or checkbox. An archived field is hidden from new Registrations but keeps its existing answers. Each answer stores the field's label and type as they were at registration.
+An extra question an Admin adds to an Event's registration form: text, long text, select, or checkbox. An archived field is hidden from new Registrations but keeps its existing answers. Each answer stores the field's label and type as they were at registration.
 _Avoid_: Custom field, registration field, form field, question
 
 ### Payment
@@ -75,17 +85,17 @@ The amount an Event charges per Registration. Zero means the Event is free.
 _Avoid_: Fee, cost
 
 **Discount Code**:
-A code that reduces an Event's ticket price by a percentage, by a fixed amount, or to free. An Organiser can deactivate it or cap how many times it can be used.
+A code that reduces an Event's ticket price by a percentage, by a fixed amount, or to free. An Admin can deactivate it or cap how many times it can be used.
 _Avoid_: Coupon, promo code, voucher
 
 **Checkout**:
-A pending paid Registration while the Participant pays. A Checkout is pending, completed, or expired; it expires if payment does not finish in time, and completing it creates the Registration. Free Registrations skip Checkout.
+A pending paid Registration while the Participant pays. A Checkout is pending, completed, or expired; it expires if payment does not finish in time, and completing it creates the Registration. Free Registrations skip Checkout. Payments go to the one Stripe account that owns `STRIPE_SECRET_KEY`.
 _Avoid_: Order, cart, payment
 
 ### Attendance
 
 **Ticket**:
-Proof of attendance for a registered participant, accessed via a private link.
+Proof of attendance for a registered participant, accessed via a private link at `/t/$token`.
 _Avoid_: Pass, badge (badge is a printable)
 
 **Rolling QR code**:
@@ -93,13 +103,13 @@ The QR code on a Ticket. It changes every 30 seconds, so a screenshot stops work
 _Avoid_: Static QR, barcode
 
 **Check-in**:
-An Organiser marking a Ticket as attended, by scanning its Rolling QR code or by hand. An Organiser can undo a Check-in.
+An Admin marking a Ticket as attended, by scanning its Rolling QR code or by hand. An Admin can undo a Check-in.
 _Avoid_: Scan (the act), redeem, admit
 
 ### Printables
 
 **Printable**:
-A document an Organiser prints for an Event's Participants. Badges are the only kind so far.
+A document an Admin prints for an Event's Participants. Badges are the only kind so far.
 _Avoid_: Print, export
 
 **Badge**:
@@ -111,18 +121,18 @@ An Event's badge design: sheet layout, badge size, text lines, logos, and accent
 _Avoid_: Badge config, layout
 
 **Sponsor**:
-A third party whose logo an Organiser adds to an Event's badges.
+A third party whose logo an Admin adds to an Event's badges.
 _Avoid_: Partner, supporter
 
 ### Communications
 
 **Campaign**:
-An email an owner sends to an Event's Participants, now or at a scheduled time. A scheduled Campaign can also be sent immediately instead of waiting for its scheduled time. Every Registration gets its own personalised copy, so a parent who registered two children gets one email per child. Campaigns are service messages about an Event the Participant registered (and often paid) for, so there is no unsubscribe; a Draft Event cannot send them. The Waitlist email is separate and goes to Waitlist Entries, not Participants.
+An email an Admin sends to an Event's Participants, now or at a scheduled time. A scheduled Campaign can also be sent immediately instead of waiting for its scheduled time. Every Registration gets its own personalised copy, so a parent who registered two children gets one email per child. Campaigns are service messages about an Event the Participant registered (and often paid) for, so there is no unsubscribe; a Draft Event cannot send them. The Waitlist email is separate and goes to Waitlist Entries, not Participants.
 _Avoid_: Broadcast, newsletter, mailing list, marketing email
 
 ## Relationships
 
-- An **Organisation** has many **Memberships** and many **Events**.
+- The **Club** has many **Memberships** and many **Events**.
 - An **Event** has many **Participant Fields**, **Discount Codes**, **Checkouts**, **Registrations**, and **Waitlist Entries**, and at most one **Badge Template**.
 - A **Registration** belongs to one **Participant** and has one **Ticket**.
 - A completed **Checkout** creates one **Registration**.

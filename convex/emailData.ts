@@ -45,7 +45,6 @@ export const waitlistOpenData = internalQuery({
       eventSlug: event.slug,
       contactEmail: event.contactEmail ?? null,
       orgName: org.name,
-      orgSlug: org.slug,
     };
   },
 });

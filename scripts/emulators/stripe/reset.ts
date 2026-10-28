@@ -1,7 +1,6 @@
 /// <reference types="node" />
 // `pnpm db:reset` empties the database, so it resets the Stripe emulator too:
-// otherwise connected accounts (say, Kiwi Code Club after onboarding) and open
-// checkouts would outlive the rows that point at them.
+// otherwise open checkouts would outlive the rows that point at them.
 import { rmSync } from "node:fs";
 import { ROOT } from "../../lib/convex.ts";
 import { readSavedPorts } from "../../lib/ports.ts";
@@ -14,7 +13,7 @@ const RESET_PATH = "/__emulator/reset";
 // belong to another checkout once ours stopped. It only resets for its own.
 const ROOT_HEADER = "X-Lectern-Root";
 
-/** Served by the emulator. `clearAndReseed` empties its state and restores the fixture accounts. */
+/** Served by the emulator. `clearAndReseed` empties its state. */
 export function resetRoute(clearAndReseed: () => void): Route {
   return {
     method: "POST",
@@ -31,7 +30,7 @@ export function resetRoute(clearAndReseed: () => void): Route {
 
 /**
  * Resets this checkout's emulator in place when it is running, else deletes
- * its state file so the next start begins from the seeded accounts.
+ * its state file so the next start begins empty.
  */
 export async function resetStripeEmulator(): Promise<void> {
   const port = readSavedPorts()[STRIPE_EMULATOR_SERVICE];

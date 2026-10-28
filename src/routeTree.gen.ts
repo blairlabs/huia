@@ -10,51 +10,36 @@
 
 import { Route as rootRouteImport } from './routes/__root'
 import { Route as IndexRouteImport } from './routes/index'
-import { Route as OrgRouteRouteImport } from './routes/$org/route'
 import { Route as AuthRouteImport } from './routes/_auth'
 import { Route as DashboardRouteRouteImport } from './routes/dashboard/route'
-import { Route as HomeRouteImport } from './routes/home'
-import { Route as OrgIndexRouteImport } from './routes/$org/index'
 import { Route as AuthLoginRouteImport } from './routes/_auth/login'
-import { Route as AuthSignupRouteImport } from './routes/_auth/signup'
 import { Route as AuthCallbackRouteImport } from './routes/auth/callback'
 import { Route as DashboardIndexRouteImport } from './routes/dashboard/index'
-import { Route as DashboardOrgRouteRouteImport } from './routes/dashboard/$org/route'
-import { Route as DashboardNewRouteImport } from './routes/dashboard/new'
+import { Route as DashboardAccessRouteImport } from './routes/dashboard/access'
 import { Route as DashboardSettingsRouteRouteImport } from './routes/dashboard/settings/route'
 import { Route as DevMailboxRouteImport } from './routes/dev/mailbox'
-import { Route as LegalPrivacyRouteImport } from './routes/legal/privacy'
-import { Route as LegalTosRouteImport } from './routes/legal/tos'
 import { Route as TTokenRouteImport } from './routes/t/$token'
-import { Route as OrgEventIndexRouteImport } from './routes/$org/$event/index'
-import { Route as OrgEventRegisterRouteImport } from './routes/$org/$event/register'
-import { Route as OrgEventSuccessRouteImport } from './routes/$org/$event/success'
-import { Route as DashboardOrgIndexRouteImport } from './routes/dashboard/$org/index'
-import { Route as DashboardOrgMembersRouteImport } from './routes/dashboard/$org/members'
-import { Route as DashboardOrgSettingsRouteImport } from './routes/dashboard/$org/settings'
+import { Route as DashboardEventsIndexRouteImport } from './routes/dashboard/events/index'
 import { Route as DashboardSettingsIndexRouteImport } from './routes/dashboard/settings/index'
 import { Route as DashboardSettingsAccountRouteImport } from './routes/dashboard/settings/account'
-import { Route as DashboardOrgEventsIndexRouteImport } from './routes/dashboard/$org/events/index'
-import { Route as DashboardOrgEventsEventIndexRouteImport } from './routes/dashboard/$org/events/$event/index'
-import { Route as DashboardOrgEventsEventCheckInRouteImport } from './routes/dashboard/$org/events/$event/check-in'
-import { Route as DashboardOrgEventsEventCommunicationsRouteImport } from './routes/dashboard/$org/events/$event/communications'
-import { Route as DashboardOrgEventsEventDiscountsRouteImport } from './routes/dashboard/$org/events/$event/discounts'
-import { Route as DashboardOrgEventsEventParticipantsRouteImport } from './routes/dashboard/$org/events/$event/participants'
-import { Route as DashboardOrgEventsEventPrintablesRouteImport } from './routes/dashboard/$org/events/$event/printables'
-import { Route as DashboardOrgEventsEventSettingsRouteImport } from './routes/dashboard/$org/events/$event/settings'
-import { Route as DashboardOrgEventsEventWaitlistRouteImport } from './routes/dashboard/$org/events/$event/waitlist'
-import { Route as DashboardOrgEventsEventCommunicationsIndexRouteImport } from './routes/dashboard/$org/events/$event/communications.index'
-import { Route as DashboardOrgEventsEventCommunicationsCampaignIdRouteImport } from './routes/dashboard/$org/events/$event/communications.$campaignId'
-import { Route as DashboardOrgEventsEventCommunicationsNewRouteImport } from './routes/dashboard/$org/events/$event/communications.new'
+import { Route as EventsEventIndexRouteImport } from './routes/events/$event/index'
+import { Route as EventsEventRegisterRouteImport } from './routes/events/$event/register'
+import { Route as EventsEventSuccessRouteImport } from './routes/events/$event/success'
+import { Route as DashboardEventsEventIndexRouteImport } from './routes/dashboard/events/$event/index'
+import { Route as DashboardEventsEventCheckInRouteImport } from './routes/dashboard/events/$event/check-in'
+import { Route as DashboardEventsEventCommunicationsRouteImport } from './routes/dashboard/events/$event/communications'
+import { Route as DashboardEventsEventDiscountsRouteImport } from './routes/dashboard/events/$event/discounts'
+import { Route as DashboardEventsEventParticipantsRouteImport } from './routes/dashboard/events/$event/participants'
+import { Route as DashboardEventsEventPrintablesRouteImport } from './routes/dashboard/events/$event/printables'
+import { Route as DashboardEventsEventSettingsRouteImport } from './routes/dashboard/events/$event/settings'
+import { Route as DashboardEventsEventWaitlistRouteImport } from './routes/dashboard/events/$event/waitlist'
+import { Route as DashboardEventsEventCommunicationsIndexRouteImport } from './routes/dashboard/events/$event/communications.index'
+import { Route as DashboardEventsEventCommunicationsCampaignIdRouteImport } from './routes/dashboard/events/$event/communications.$campaignId'
+import { Route as DashboardEventsEventCommunicationsNewRouteImport } from './routes/dashboard/events/$event/communications.new'
 
 const IndexRoute = IndexRouteImport.update({
   id: '/',
   path: '/',
-  getParentRoute: () => rootRouteImport,
-} as any)
-const OrgRouteRoute = OrgRouteRouteImport.update({
-  id: '/$org',
-  path: '/$org',
   getParentRoute: () => rootRouteImport,
 } as any)
 const AuthRoute = AuthRouteImport.update({
@@ -66,24 +51,9 @@ const DashboardRouteRoute = DashboardRouteRouteImport.update({
   path: '/dashboard',
   getParentRoute: () => rootRouteImport,
 } as any)
-const HomeRoute = HomeRouteImport.update({
-  id: '/home',
-  path: '/home',
-  getParentRoute: () => rootRouteImport,
-} as any)
-const OrgIndexRoute = OrgIndexRouteImport.update({
-  id: '/',
-  path: '/',
-  getParentRoute: () => OrgRouteRoute,
-} as any)
 const AuthLoginRoute = AuthLoginRouteImport.update({
   id: '/login',
   path: '/login',
-  getParentRoute: () => AuthRoute,
-} as any)
-const AuthSignupRoute = AuthSignupRouteImport.update({
-  id: '/signup',
-  path: '/signup',
   getParentRoute: () => AuthRoute,
 } as any)
 const AuthCallbackRoute = AuthCallbackRouteImport.update({
@@ -96,14 +66,9 @@ const DashboardIndexRoute = DashboardIndexRouteImport.update({
   path: '/',
   getParentRoute: () => DashboardRouteRoute,
 } as any)
-const DashboardOrgRouteRoute = DashboardOrgRouteRouteImport.update({
-  id: '/$org',
-  path: '/$org',
-  getParentRoute: () => DashboardRouteRoute,
-} as any)
-const DashboardNewRoute = DashboardNewRouteImport.update({
-  id: '/new',
-  path: '/new',
+const DashboardAccessRoute = DashboardAccessRouteImport.update({
+  id: '/access',
+  path: '/access',
   getParentRoute: () => DashboardRouteRoute,
 } as any)
 const DashboardSettingsRouteRoute = DashboardSettingsRouteRouteImport.update({
@@ -116,50 +81,15 @@ const DevMailboxRoute = DevMailboxRouteImport.update({
   path: '/dev/mailbox',
   getParentRoute: () => rootRouteImport,
 } as any)
-const LegalPrivacyRoute = LegalPrivacyRouteImport.update({
-  id: '/legal/privacy',
-  path: '/legal/privacy',
-  getParentRoute: () => rootRouteImport,
-} as any)
-const LegalTosRoute = LegalTosRouteImport.update({
-  id: '/legal/tos',
-  path: '/legal/tos',
-  getParentRoute: () => rootRouteImport,
-} as any)
 const TTokenRoute = TTokenRouteImport.update({
   id: '/t/$token',
   path: '/t/$token',
   getParentRoute: () => rootRouteImport,
 } as any)
-const OrgEventIndexRoute = OrgEventIndexRouteImport.update({
-  id: '/$event/',
-  path: '/$event/',
-  getParentRoute: () => OrgRouteRoute,
-} as any)
-const OrgEventRegisterRoute = OrgEventRegisterRouteImport.update({
-  id: '/$event/register',
-  path: '/$event/register',
-  getParentRoute: () => OrgRouteRoute,
-} as any)
-const OrgEventSuccessRoute = OrgEventSuccessRouteImport.update({
-  id: '/$event/success',
-  path: '/$event/success',
-  getParentRoute: () => OrgRouteRoute,
-} as any)
-const DashboardOrgIndexRoute = DashboardOrgIndexRouteImport.update({
-  id: '/',
-  path: '/',
-  getParentRoute: () => DashboardOrgRouteRoute,
-} as any)
-const DashboardOrgMembersRoute = DashboardOrgMembersRouteImport.update({
-  id: '/members',
-  path: '/members',
-  getParentRoute: () => DashboardOrgRouteRoute,
-} as any)
-const DashboardOrgSettingsRoute = DashboardOrgSettingsRouteImport.update({
-  id: '/settings',
-  path: '/settings',
-  getParentRoute: () => DashboardOrgRouteRoute,
+const DashboardEventsIndexRoute = DashboardEventsIndexRouteImport.update({
+  id: '/events/',
+  path: '/events/',
+  getParentRoute: () => DashboardRouteRoute,
 } as any)
 const DashboardSettingsIndexRoute = DashboardSettingsIndexRouteImport.update({
   id: '/',
@@ -172,313 +102,266 @@ const DashboardSettingsAccountRoute =
     path: '/account',
     getParentRoute: () => DashboardSettingsRouteRoute,
   } as any)
-const DashboardOrgEventsIndexRoute = DashboardOrgEventsIndexRouteImport.update({
-  id: '/events/',
-  path: '/events/',
-  getParentRoute: () => DashboardOrgRouteRoute,
+const EventsEventIndexRoute = EventsEventIndexRouteImport.update({
+  id: '/events/$event/',
+  path: '/events/$event/',
+  getParentRoute: () => rootRouteImport,
 } as any)
-const DashboardOrgEventsEventIndexRoute =
-  DashboardOrgEventsEventIndexRouteImport.update({
+const EventsEventRegisterRoute = EventsEventRegisterRouteImport.update({
+  id: '/events/$event/register',
+  path: '/events/$event/register',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const EventsEventSuccessRoute = EventsEventSuccessRouteImport.update({
+  id: '/events/$event/success',
+  path: '/events/$event/success',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const DashboardEventsEventIndexRoute =
+  DashboardEventsEventIndexRouteImport.update({
     id: '/events/$event/',
     path: '/events/$event/',
-    getParentRoute: () => DashboardOrgRouteRoute,
+    getParentRoute: () => DashboardRouteRoute,
   } as any)
-const DashboardOrgEventsEventCheckInRoute =
-  DashboardOrgEventsEventCheckInRouteImport.update({
+const DashboardEventsEventCheckInRoute =
+  DashboardEventsEventCheckInRouteImport.update({
     id: '/events/$event/check-in',
     path: '/events/$event/check-in',
-    getParentRoute: () => DashboardOrgRouteRoute,
+    getParentRoute: () => DashboardRouteRoute,
   } as any)
-const DashboardOrgEventsEventCommunicationsRoute =
-  DashboardOrgEventsEventCommunicationsRouteImport.update({
+const DashboardEventsEventCommunicationsRoute =
+  DashboardEventsEventCommunicationsRouteImport.update({
     id: '/events/$event/communications',
     path: '/events/$event/communications',
-    getParentRoute: () => DashboardOrgRouteRoute,
+    getParentRoute: () => DashboardRouteRoute,
   } as any)
-const DashboardOrgEventsEventDiscountsRoute =
-  DashboardOrgEventsEventDiscountsRouteImport.update({
+const DashboardEventsEventDiscountsRoute =
+  DashboardEventsEventDiscountsRouteImport.update({
     id: '/events/$event/discounts',
     path: '/events/$event/discounts',
-    getParentRoute: () => DashboardOrgRouteRoute,
+    getParentRoute: () => DashboardRouteRoute,
   } as any)
-const DashboardOrgEventsEventParticipantsRoute =
-  DashboardOrgEventsEventParticipantsRouteImport.update({
+const DashboardEventsEventParticipantsRoute =
+  DashboardEventsEventParticipantsRouteImport.update({
     id: '/events/$event/participants',
     path: '/events/$event/participants',
-    getParentRoute: () => DashboardOrgRouteRoute,
+    getParentRoute: () => DashboardRouteRoute,
   } as any)
-const DashboardOrgEventsEventPrintablesRoute =
-  DashboardOrgEventsEventPrintablesRouteImport.update({
+const DashboardEventsEventPrintablesRoute =
+  DashboardEventsEventPrintablesRouteImport.update({
     id: '/events/$event/printables',
     path: '/events/$event/printables',
-    getParentRoute: () => DashboardOrgRouteRoute,
+    getParentRoute: () => DashboardRouteRoute,
   } as any)
-const DashboardOrgEventsEventSettingsRoute =
-  DashboardOrgEventsEventSettingsRouteImport.update({
+const DashboardEventsEventSettingsRoute =
+  DashboardEventsEventSettingsRouteImport.update({
     id: '/events/$event/settings',
     path: '/events/$event/settings',
-    getParentRoute: () => DashboardOrgRouteRoute,
+    getParentRoute: () => DashboardRouteRoute,
   } as any)
-const DashboardOrgEventsEventWaitlistRoute =
-  DashboardOrgEventsEventWaitlistRouteImport.update({
+const DashboardEventsEventWaitlistRoute =
+  DashboardEventsEventWaitlistRouteImport.update({
     id: '/events/$event/waitlist',
     path: '/events/$event/waitlist',
-    getParentRoute: () => DashboardOrgRouteRoute,
+    getParentRoute: () => DashboardRouteRoute,
   } as any)
-const DashboardOrgEventsEventCommunicationsIndexRoute =
-  DashboardOrgEventsEventCommunicationsIndexRouteImport.update({
+const DashboardEventsEventCommunicationsIndexRoute =
+  DashboardEventsEventCommunicationsIndexRouteImport.update({
     id: '/',
     path: '/',
-    getParentRoute: () => DashboardOrgEventsEventCommunicationsRoute,
+    getParentRoute: () => DashboardEventsEventCommunicationsRoute,
   } as any)
-const DashboardOrgEventsEventCommunicationsCampaignIdRoute =
-  DashboardOrgEventsEventCommunicationsCampaignIdRouteImport.update({
+const DashboardEventsEventCommunicationsCampaignIdRoute =
+  DashboardEventsEventCommunicationsCampaignIdRouteImport.update({
     id: '/$campaignId',
     path: '/$campaignId',
-    getParentRoute: () => DashboardOrgEventsEventCommunicationsRoute,
+    getParentRoute: () => DashboardEventsEventCommunicationsRoute,
   } as any)
-const DashboardOrgEventsEventCommunicationsNewRoute =
-  DashboardOrgEventsEventCommunicationsNewRouteImport.update({
+const DashboardEventsEventCommunicationsNewRoute =
+  DashboardEventsEventCommunicationsNewRouteImport.update({
     id: '/new',
     path: '/new',
-    getParentRoute: () => DashboardOrgEventsEventCommunicationsRoute,
+    getParentRoute: () => DashboardEventsEventCommunicationsRoute,
   } as any)
 
 export interface FileRoutesByFullPath {
   '/': typeof IndexRoute
-  '/$org': typeof OrgRouteRouteWithChildren
   '/dashboard': typeof DashboardRouteRouteWithChildren
-  '/home': typeof HomeRoute
-  '/dashboard/$org': typeof DashboardOrgRouteRouteWithChildren
   '/dashboard/settings': typeof DashboardSettingsRouteRouteWithChildren
   '/login': typeof AuthLoginRoute
-  '/signup': typeof AuthSignupRoute
   '/auth/callback': typeof AuthCallbackRoute
-  '/dashboard/new': typeof DashboardNewRoute
+  '/dashboard/access': typeof DashboardAccessRoute
   '/dev/mailbox': typeof DevMailboxRoute
-  '/legal/privacy': typeof LegalPrivacyRoute
-  '/legal/tos': typeof LegalTosRoute
   '/t/$token': typeof TTokenRoute
-  '/$org/': typeof OrgIndexRoute
   '/dashboard/': typeof DashboardIndexRoute
-  '/$org/$event/register': typeof OrgEventRegisterRoute
-  '/$org/$event/success': typeof OrgEventSuccessRoute
-  '/dashboard/$org/members': typeof DashboardOrgMembersRoute
-  '/dashboard/$org/settings': typeof DashboardOrgSettingsRoute
   '/dashboard/settings/account': typeof DashboardSettingsAccountRoute
-  '/$org/$event/': typeof OrgEventIndexRoute
-  '/dashboard/$org/': typeof DashboardOrgIndexRoute
+  '/events/$event/register': typeof EventsEventRegisterRoute
+  '/events/$event/success': typeof EventsEventSuccessRoute
+  '/dashboard/events/': typeof DashboardEventsIndexRoute
   '/dashboard/settings/': typeof DashboardSettingsIndexRoute
-  '/dashboard/$org/events/': typeof DashboardOrgEventsIndexRoute
-  '/dashboard/$org/events/$event/check-in': typeof DashboardOrgEventsEventCheckInRoute
-  '/dashboard/$org/events/$event/communications': typeof DashboardOrgEventsEventCommunicationsRouteWithChildren
-  '/dashboard/$org/events/$event/discounts': typeof DashboardOrgEventsEventDiscountsRoute
-  '/dashboard/$org/events/$event/participants': typeof DashboardOrgEventsEventParticipantsRoute
-  '/dashboard/$org/events/$event/printables': typeof DashboardOrgEventsEventPrintablesRoute
-  '/dashboard/$org/events/$event/settings': typeof DashboardOrgEventsEventSettingsRoute
-  '/dashboard/$org/events/$event/waitlist': typeof DashboardOrgEventsEventWaitlistRoute
-  '/dashboard/$org/events/$event/': typeof DashboardOrgEventsEventIndexRoute
-  '/dashboard/$org/events/$event/communications/$campaignId': typeof DashboardOrgEventsEventCommunicationsCampaignIdRoute
-  '/dashboard/$org/events/$event/communications/new': typeof DashboardOrgEventsEventCommunicationsNewRoute
-  '/dashboard/$org/events/$event/communications/': typeof DashboardOrgEventsEventCommunicationsIndexRoute
+  '/events/$event/': typeof EventsEventIndexRoute
+  '/dashboard/events/$event/check-in': typeof DashboardEventsEventCheckInRoute
+  '/dashboard/events/$event/communications': typeof DashboardEventsEventCommunicationsRouteWithChildren
+  '/dashboard/events/$event/discounts': typeof DashboardEventsEventDiscountsRoute
+  '/dashboard/events/$event/participants': typeof DashboardEventsEventParticipantsRoute
+  '/dashboard/events/$event/printables': typeof DashboardEventsEventPrintablesRoute
+  '/dashboard/events/$event/settings': typeof DashboardEventsEventSettingsRoute
+  '/dashboard/events/$event/waitlist': typeof DashboardEventsEventWaitlistRoute
+  '/dashboard/events/$event/': typeof DashboardEventsEventIndexRoute
+  '/dashboard/events/$event/communications/$campaignId': typeof DashboardEventsEventCommunicationsCampaignIdRoute
+  '/dashboard/events/$event/communications/new': typeof DashboardEventsEventCommunicationsNewRoute
+  '/dashboard/events/$event/communications/': typeof DashboardEventsEventCommunicationsIndexRoute
 }
 export interface FileRoutesByTo {
   '/': typeof IndexRoute
-  '/home': typeof HomeRoute
   '/login': typeof AuthLoginRoute
-  '/signup': typeof AuthSignupRoute
   '/auth/callback': typeof AuthCallbackRoute
-  '/dashboard/new': typeof DashboardNewRoute
+  '/dashboard/access': typeof DashboardAccessRoute
   '/dev/mailbox': typeof DevMailboxRoute
-  '/legal/privacy': typeof LegalPrivacyRoute
-  '/legal/tos': typeof LegalTosRoute
   '/t/$token': typeof TTokenRoute
-  '/$org': typeof OrgIndexRoute
   '/dashboard': typeof DashboardIndexRoute
-  '/$org/$event/register': typeof OrgEventRegisterRoute
-  '/$org/$event/success': typeof OrgEventSuccessRoute
-  '/dashboard/$org/members': typeof DashboardOrgMembersRoute
-  '/dashboard/$org/settings': typeof DashboardOrgSettingsRoute
   '/dashboard/settings/account': typeof DashboardSettingsAccountRoute
-  '/$org/$event': typeof OrgEventIndexRoute
-  '/dashboard/$org': typeof DashboardOrgIndexRoute
+  '/events/$event/register': typeof EventsEventRegisterRoute
+  '/events/$event/success': typeof EventsEventSuccessRoute
+  '/dashboard/events': typeof DashboardEventsIndexRoute
   '/dashboard/settings': typeof DashboardSettingsIndexRoute
-  '/dashboard/$org/events': typeof DashboardOrgEventsIndexRoute
-  '/dashboard/$org/events/$event/check-in': typeof DashboardOrgEventsEventCheckInRoute
-  '/dashboard/$org/events/$event/discounts': typeof DashboardOrgEventsEventDiscountsRoute
-  '/dashboard/$org/events/$event/participants': typeof DashboardOrgEventsEventParticipantsRoute
-  '/dashboard/$org/events/$event/printables': typeof DashboardOrgEventsEventPrintablesRoute
-  '/dashboard/$org/events/$event/settings': typeof DashboardOrgEventsEventSettingsRoute
-  '/dashboard/$org/events/$event/waitlist': typeof DashboardOrgEventsEventWaitlistRoute
-  '/dashboard/$org/events/$event': typeof DashboardOrgEventsEventIndexRoute
-  '/dashboard/$org/events/$event/communications/$campaignId': typeof DashboardOrgEventsEventCommunicationsCampaignIdRoute
-  '/dashboard/$org/events/$event/communications/new': typeof DashboardOrgEventsEventCommunicationsNewRoute
-  '/dashboard/$org/events/$event/communications': typeof DashboardOrgEventsEventCommunicationsIndexRoute
+  '/events/$event': typeof EventsEventIndexRoute
+  '/dashboard/events/$event/check-in': typeof DashboardEventsEventCheckInRoute
+  '/dashboard/events/$event/discounts': typeof DashboardEventsEventDiscountsRoute
+  '/dashboard/events/$event/participants': typeof DashboardEventsEventParticipantsRoute
+  '/dashboard/events/$event/printables': typeof DashboardEventsEventPrintablesRoute
+  '/dashboard/events/$event/settings': typeof DashboardEventsEventSettingsRoute
+  '/dashboard/events/$event/waitlist': typeof DashboardEventsEventWaitlistRoute
+  '/dashboard/events/$event': typeof DashboardEventsEventIndexRoute
+  '/dashboard/events/$event/communications/$campaignId': typeof DashboardEventsEventCommunicationsCampaignIdRoute
+  '/dashboard/events/$event/communications/new': typeof DashboardEventsEventCommunicationsNewRoute
+  '/dashboard/events/$event/communications': typeof DashboardEventsEventCommunicationsIndexRoute
 }
 export interface FileRoutesById {
   __root__: typeof rootRouteImport
   '/': typeof IndexRoute
-  '/$org': typeof OrgRouteRouteWithChildren
   '/dashboard': typeof DashboardRouteRouteWithChildren
   '/_auth': typeof AuthRouteWithChildren
-  '/home': typeof HomeRoute
-  '/dashboard/$org': typeof DashboardOrgRouteRouteWithChildren
   '/dashboard/settings': typeof DashboardSettingsRouteRouteWithChildren
   '/_auth/login': typeof AuthLoginRoute
-  '/_auth/signup': typeof AuthSignupRoute
   '/auth/callback': typeof AuthCallbackRoute
-  '/dashboard/new': typeof DashboardNewRoute
+  '/dashboard/access': typeof DashboardAccessRoute
   '/dev/mailbox': typeof DevMailboxRoute
-  '/legal/privacy': typeof LegalPrivacyRoute
-  '/legal/tos': typeof LegalTosRoute
   '/t/$token': typeof TTokenRoute
-  '/$org/': typeof OrgIndexRoute
   '/dashboard/': typeof DashboardIndexRoute
-  '/$org/$event/register': typeof OrgEventRegisterRoute
-  '/$org/$event/success': typeof OrgEventSuccessRoute
-  '/dashboard/$org/members': typeof DashboardOrgMembersRoute
-  '/dashboard/$org/settings': typeof DashboardOrgSettingsRoute
   '/dashboard/settings/account': typeof DashboardSettingsAccountRoute
-  '/$org/$event/': typeof OrgEventIndexRoute
-  '/dashboard/$org/': typeof DashboardOrgIndexRoute
+  '/events/$event/register': typeof EventsEventRegisterRoute
+  '/events/$event/success': typeof EventsEventSuccessRoute
+  '/dashboard/events/': typeof DashboardEventsIndexRoute
   '/dashboard/settings/': typeof DashboardSettingsIndexRoute
-  '/dashboard/$org/events/': typeof DashboardOrgEventsIndexRoute
-  '/dashboard/$org/events/$event/check-in': typeof DashboardOrgEventsEventCheckInRoute
-  '/dashboard/$org/events/$event/communications': typeof DashboardOrgEventsEventCommunicationsRouteWithChildren
-  '/dashboard/$org/events/$event/discounts': typeof DashboardOrgEventsEventDiscountsRoute
-  '/dashboard/$org/events/$event/participants': typeof DashboardOrgEventsEventParticipantsRoute
-  '/dashboard/$org/events/$event/printables': typeof DashboardOrgEventsEventPrintablesRoute
-  '/dashboard/$org/events/$event/settings': typeof DashboardOrgEventsEventSettingsRoute
-  '/dashboard/$org/events/$event/waitlist': typeof DashboardOrgEventsEventWaitlistRoute
-  '/dashboard/$org/events/$event/': typeof DashboardOrgEventsEventIndexRoute
-  '/dashboard/$org/events/$event/communications/$campaignId': typeof DashboardOrgEventsEventCommunicationsCampaignIdRoute
-  '/dashboard/$org/events/$event/communications/new': typeof DashboardOrgEventsEventCommunicationsNewRoute
-  '/dashboard/$org/events/$event/communications/': typeof DashboardOrgEventsEventCommunicationsIndexRoute
+  '/events/$event/': typeof EventsEventIndexRoute
+  '/dashboard/events/$event/check-in': typeof DashboardEventsEventCheckInRoute
+  '/dashboard/events/$event/communications': typeof DashboardEventsEventCommunicationsRouteWithChildren
+  '/dashboard/events/$event/discounts': typeof DashboardEventsEventDiscountsRoute
+  '/dashboard/events/$event/participants': typeof DashboardEventsEventParticipantsRoute
+  '/dashboard/events/$event/printables': typeof DashboardEventsEventPrintablesRoute
+  '/dashboard/events/$event/settings': typeof DashboardEventsEventSettingsRoute
+  '/dashboard/events/$event/waitlist': typeof DashboardEventsEventWaitlistRoute
+  '/dashboard/events/$event/': typeof DashboardEventsEventIndexRoute
+  '/dashboard/events/$event/communications/$campaignId': typeof DashboardEventsEventCommunicationsCampaignIdRoute
+  '/dashboard/events/$event/communications/new': typeof DashboardEventsEventCommunicationsNewRoute
+  '/dashboard/events/$event/communications/': typeof DashboardEventsEventCommunicationsIndexRoute
 }
 export interface FileRouteTypes {
   fileRoutesByFullPath: FileRoutesByFullPath
   fullPaths:
     | '/'
-    | '/$org'
     | '/dashboard'
-    | '/home'
-    | '/dashboard/$org'
     | '/dashboard/settings'
     | '/login'
-    | '/signup'
     | '/auth/callback'
-    | '/dashboard/new'
+    | '/dashboard/access'
     | '/dev/mailbox'
-    | '/legal/privacy'
-    | '/legal/tos'
     | '/t/$token'
-    | '/$org/'
     | '/dashboard/'
-    | '/$org/$event/register'
-    | '/$org/$event/success'
-    | '/dashboard/$org/members'
-    | '/dashboard/$org/settings'
     | '/dashboard/settings/account'
-    | '/$org/$event/'
-    | '/dashboard/$org/'
+    | '/events/$event/register'
+    | '/events/$event/success'
+    | '/dashboard/events/'
     | '/dashboard/settings/'
-    | '/dashboard/$org/events/'
-    | '/dashboard/$org/events/$event/check-in'
-    | '/dashboard/$org/events/$event/communications'
-    | '/dashboard/$org/events/$event/discounts'
-    | '/dashboard/$org/events/$event/participants'
-    | '/dashboard/$org/events/$event/printables'
-    | '/dashboard/$org/events/$event/settings'
-    | '/dashboard/$org/events/$event/waitlist'
-    | '/dashboard/$org/events/$event/'
-    | '/dashboard/$org/events/$event/communications/$campaignId'
-    | '/dashboard/$org/events/$event/communications/new'
-    | '/dashboard/$org/events/$event/communications/'
+    | '/events/$event/'
+    | '/dashboard/events/$event/check-in'
+    | '/dashboard/events/$event/communications'
+    | '/dashboard/events/$event/discounts'
+    | '/dashboard/events/$event/participants'
+    | '/dashboard/events/$event/printables'
+    | '/dashboard/events/$event/settings'
+    | '/dashboard/events/$event/waitlist'
+    | '/dashboard/events/$event/'
+    | '/dashboard/events/$event/communications/$campaignId'
+    | '/dashboard/events/$event/communications/new'
+    | '/dashboard/events/$event/communications/'
   fileRoutesByTo: FileRoutesByTo
   to:
     | '/'
-    | '/home'
     | '/login'
-    | '/signup'
     | '/auth/callback'
-    | '/dashboard/new'
+    | '/dashboard/access'
     | '/dev/mailbox'
-    | '/legal/privacy'
-    | '/legal/tos'
     | '/t/$token'
-    | '/$org'
     | '/dashboard'
-    | '/$org/$event/register'
-    | '/$org/$event/success'
-    | '/dashboard/$org/members'
-    | '/dashboard/$org/settings'
     | '/dashboard/settings/account'
-    | '/$org/$event'
-    | '/dashboard/$org'
+    | '/events/$event/register'
+    | '/events/$event/success'
+    | '/dashboard/events'
     | '/dashboard/settings'
-    | '/dashboard/$org/events'
-    | '/dashboard/$org/events/$event/check-in'
-    | '/dashboard/$org/events/$event/discounts'
-    | '/dashboard/$org/events/$event/participants'
-    | '/dashboard/$org/events/$event/printables'
-    | '/dashboard/$org/events/$event/settings'
-    | '/dashboard/$org/events/$event/waitlist'
-    | '/dashboard/$org/events/$event'
-    | '/dashboard/$org/events/$event/communications/$campaignId'
-    | '/dashboard/$org/events/$event/communications/new'
-    | '/dashboard/$org/events/$event/communications'
+    | '/events/$event'
+    | '/dashboard/events/$event/check-in'
+    | '/dashboard/events/$event/discounts'
+    | '/dashboard/events/$event/participants'
+    | '/dashboard/events/$event/printables'
+    | '/dashboard/events/$event/settings'
+    | '/dashboard/events/$event/waitlist'
+    | '/dashboard/events/$event'
+    | '/dashboard/events/$event/communications/$campaignId'
+    | '/dashboard/events/$event/communications/new'
+    | '/dashboard/events/$event/communications'
   id:
     | '__root__'
     | '/'
-    | '/$org'
     | '/dashboard'
     | '/_auth'
-    | '/home'
-    | '/dashboard/$org'
     | '/dashboard/settings'
     | '/_auth/login'
-    | '/_auth/signup'
     | '/auth/callback'
-    | '/dashboard/new'
+    | '/dashboard/access'
     | '/dev/mailbox'
-    | '/legal/privacy'
-    | '/legal/tos'
     | '/t/$token'
-    | '/$org/'
     | '/dashboard/'
-    | '/$org/$event/register'
-    | '/$org/$event/success'
-    | '/dashboard/$org/members'
-    | '/dashboard/$org/settings'
     | '/dashboard/settings/account'
-    | '/$org/$event/'
-    | '/dashboard/$org/'
+    | '/events/$event/register'
+    | '/events/$event/success'
+    | '/dashboard/events/'
     | '/dashboard/settings/'
-    | '/dashboard/$org/events/'
-    | '/dashboard/$org/events/$event/check-in'
-    | '/dashboard/$org/events/$event/communications'
-    | '/dashboard/$org/events/$event/discounts'
-    | '/dashboard/$org/events/$event/participants'
-    | '/dashboard/$org/events/$event/printables'
-    | '/dashboard/$org/events/$event/settings'
-    | '/dashboard/$org/events/$event/waitlist'
-    | '/dashboard/$org/events/$event/'
-    | '/dashboard/$org/events/$event/communications/$campaignId'
-    | '/dashboard/$org/events/$event/communications/new'
-    | '/dashboard/$org/events/$event/communications/'
+    | '/events/$event/'
+    | '/dashboard/events/$event/check-in'
+    | '/dashboard/events/$event/communications'
+    | '/dashboard/events/$event/discounts'
+    | '/dashboard/events/$event/participants'
+    | '/dashboard/events/$event/printables'
+    | '/dashboard/events/$event/settings'
+    | '/dashboard/events/$event/waitlist'
+    | '/dashboard/events/$event/'
+    | '/dashboard/events/$event/communications/$campaignId'
+    | '/dashboard/events/$event/communications/new'
+    | '/dashboard/events/$event/communications/'
   fileRoutesById: FileRoutesById
 }
 export interface RootRouteChildren {
   IndexRoute: typeof IndexRoute
-  OrgRouteRoute: typeof OrgRouteRouteWithChildren
   DashboardRouteRoute: typeof DashboardRouteRouteWithChildren
   AuthRoute: typeof AuthRouteWithChildren
-  HomeRoute: typeof HomeRoute
   AuthCallbackRoute: typeof AuthCallbackRoute
   DevMailboxRoute: typeof DevMailboxRoute
-  LegalPrivacyRoute: typeof LegalPrivacyRoute
-  LegalTosRoute: typeof LegalTosRoute
   TTokenRoute: typeof TTokenRoute
+  EventsEventRegisterRoute: typeof EventsEventRegisterRoute
+  EventsEventSuccessRoute: typeof EventsEventSuccessRoute
+  EventsEventIndexRoute: typeof EventsEventIndexRoute
 }
 
 declare module '@tanstack/react-router' {
@@ -488,13 +371,6 @@ declare module '@tanstack/react-router' {
       path: '/'
       fullPath: '/'
       preLoaderRoute: typeof IndexRouteImport
-      parentRoute: typeof rootRouteImport
-    }
-    '/$org': {
-      id: '/$org'
-      path: '/$org'
-      fullPath: '/$org'
-      preLoaderRoute: typeof OrgRouteRouteImport
       parentRoute: typeof rootRouteImport
     }
     '/_auth': {
@@ -511,32 +387,11 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof DashboardRouteRouteImport
       parentRoute: typeof rootRouteImport
     }
-    '/home': {
-      id: '/home'
-      path: '/home'
-      fullPath: '/home'
-      preLoaderRoute: typeof HomeRouteImport
-      parentRoute: typeof rootRouteImport
-    }
-    '/$org/': {
-      id: '/$org/'
-      path: '/'
-      fullPath: '/$org/'
-      preLoaderRoute: typeof OrgIndexRouteImport
-      parentRoute: typeof OrgRouteRoute
-    }
     '/_auth/login': {
       id: '/_auth/login'
       path: '/login'
       fullPath: '/login'
       preLoaderRoute: typeof AuthLoginRouteImport
-      parentRoute: typeof AuthRoute
-    }
-    '/_auth/signup': {
-      id: '/_auth/signup'
-      path: '/signup'
-      fullPath: '/signup'
-      preLoaderRoute: typeof AuthSignupRouteImport
       parentRoute: typeof AuthRoute
     }
     '/auth/callback': {
@@ -553,18 +408,11 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof DashboardIndexRouteImport
       parentRoute: typeof DashboardRouteRoute
     }
-    '/dashboard/$org': {
-      id: '/dashboard/$org'
-      path: '/$org'
-      fullPath: '/dashboard/$org'
-      preLoaderRoute: typeof DashboardOrgRouteRouteImport
-      parentRoute: typeof DashboardRouteRoute
-    }
-    '/dashboard/new': {
-      id: '/dashboard/new'
-      path: '/new'
-      fullPath: '/dashboard/new'
-      preLoaderRoute: typeof DashboardNewRouteImport
+    '/dashboard/access': {
+      id: '/dashboard/access'
+      path: '/access'
+      fullPath: '/dashboard/access'
+      preLoaderRoute: typeof DashboardAccessRouteImport
       parentRoute: typeof DashboardRouteRoute
     }
     '/dashboard/settings': {
@@ -581,20 +429,6 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof DevMailboxRouteImport
       parentRoute: typeof rootRouteImport
     }
-    '/legal/privacy': {
-      id: '/legal/privacy'
-      path: '/legal/privacy'
-      fullPath: '/legal/privacy'
-      preLoaderRoute: typeof LegalPrivacyRouteImport
-      parentRoute: typeof rootRouteImport
-    }
-    '/legal/tos': {
-      id: '/legal/tos'
-      path: '/legal/tos'
-      fullPath: '/legal/tos'
-      preLoaderRoute: typeof LegalTosRouteImport
-      parentRoute: typeof rootRouteImport
-    }
     '/t/$token': {
       id: '/t/$token'
       path: '/t/$token'
@@ -602,47 +436,12 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof TTokenRouteImport
       parentRoute: typeof rootRouteImport
     }
-    '/$org/$event/': {
-      id: '/$org/$event/'
-      path: '/$event'
-      fullPath: '/$org/$event/'
-      preLoaderRoute: typeof OrgEventIndexRouteImport
-      parentRoute: typeof OrgRouteRoute
-    }
-    '/$org/$event/register': {
-      id: '/$org/$event/register'
-      path: '/$event/register'
-      fullPath: '/$org/$event/register'
-      preLoaderRoute: typeof OrgEventRegisterRouteImport
-      parentRoute: typeof OrgRouteRoute
-    }
-    '/$org/$event/success': {
-      id: '/$org/$event/success'
-      path: '/$event/success'
-      fullPath: '/$org/$event/success'
-      preLoaderRoute: typeof OrgEventSuccessRouteImport
-      parentRoute: typeof OrgRouteRoute
-    }
-    '/dashboard/$org/': {
-      id: '/dashboard/$org/'
-      path: '/'
-      fullPath: '/dashboard/$org/'
-      preLoaderRoute: typeof DashboardOrgIndexRouteImport
-      parentRoute: typeof DashboardOrgRouteRoute
-    }
-    '/dashboard/$org/members': {
-      id: '/dashboard/$org/members'
-      path: '/members'
-      fullPath: '/dashboard/$org/members'
-      preLoaderRoute: typeof DashboardOrgMembersRouteImport
-      parentRoute: typeof DashboardOrgRouteRoute
-    }
-    '/dashboard/$org/settings': {
-      id: '/dashboard/$org/settings'
-      path: '/settings'
-      fullPath: '/dashboard/$org/settings'
-      preLoaderRoute: typeof DashboardOrgSettingsRouteImport
-      parentRoute: typeof DashboardOrgRouteRoute
+    '/dashboard/events/': {
+      id: '/dashboard/events/'
+      path: '/events'
+      fullPath: '/dashboard/events/'
+      preLoaderRoute: typeof DashboardEventsIndexRouteImport
+      parentRoute: typeof DashboardRouteRoute
     }
     '/dashboard/settings/': {
       id: '/dashboard/settings/'
@@ -658,167 +457,106 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof DashboardSettingsAccountRouteImport
       parentRoute: typeof DashboardSettingsRouteRoute
     }
-    '/dashboard/$org/events/': {
-      id: '/dashboard/$org/events/'
-      path: '/events'
-      fullPath: '/dashboard/$org/events/'
-      preLoaderRoute: typeof DashboardOrgEventsIndexRouteImport
-      parentRoute: typeof DashboardOrgRouteRoute
-    }
-    '/dashboard/$org/events/$event/': {
-      id: '/dashboard/$org/events/$event/'
+    '/events/$event/': {
+      id: '/events/$event/'
       path: '/events/$event'
-      fullPath: '/dashboard/$org/events/$event/'
-      preLoaderRoute: typeof DashboardOrgEventsEventIndexRouteImport
-      parentRoute: typeof DashboardOrgRouteRoute
+      fullPath: '/events/$event/'
+      preLoaderRoute: typeof EventsEventIndexRouteImport
+      parentRoute: typeof rootRouteImport
     }
-    '/dashboard/$org/events/$event/check-in': {
-      id: '/dashboard/$org/events/$event/check-in'
+    '/events/$event/register': {
+      id: '/events/$event/register'
+      path: '/events/$event/register'
+      fullPath: '/events/$event/register'
+      preLoaderRoute: typeof EventsEventRegisterRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/events/$event/success': {
+      id: '/events/$event/success'
+      path: '/events/$event/success'
+      fullPath: '/events/$event/success'
+      preLoaderRoute: typeof EventsEventSuccessRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/dashboard/events/$event/': {
+      id: '/dashboard/events/$event/'
+      path: '/events/$event'
+      fullPath: '/dashboard/events/$event/'
+      preLoaderRoute: typeof DashboardEventsEventIndexRouteImport
+      parentRoute: typeof DashboardRouteRoute
+    }
+    '/dashboard/events/$event/check-in': {
+      id: '/dashboard/events/$event/check-in'
       path: '/events/$event/check-in'
-      fullPath: '/dashboard/$org/events/$event/check-in'
-      preLoaderRoute: typeof DashboardOrgEventsEventCheckInRouteImport
-      parentRoute: typeof DashboardOrgRouteRoute
+      fullPath: '/dashboard/events/$event/check-in'
+      preLoaderRoute: typeof DashboardEventsEventCheckInRouteImport
+      parentRoute: typeof DashboardRouteRoute
     }
-    '/dashboard/$org/events/$event/communications': {
-      id: '/dashboard/$org/events/$event/communications'
+    '/dashboard/events/$event/communications': {
+      id: '/dashboard/events/$event/communications'
       path: '/events/$event/communications'
-      fullPath: '/dashboard/$org/events/$event/communications'
-      preLoaderRoute: typeof DashboardOrgEventsEventCommunicationsRouteImport
-      parentRoute: typeof DashboardOrgRouteRoute
+      fullPath: '/dashboard/events/$event/communications'
+      preLoaderRoute: typeof DashboardEventsEventCommunicationsRouteImport
+      parentRoute: typeof DashboardRouteRoute
     }
-    '/dashboard/$org/events/$event/discounts': {
-      id: '/dashboard/$org/events/$event/discounts'
+    '/dashboard/events/$event/discounts': {
+      id: '/dashboard/events/$event/discounts'
       path: '/events/$event/discounts'
-      fullPath: '/dashboard/$org/events/$event/discounts'
-      preLoaderRoute: typeof DashboardOrgEventsEventDiscountsRouteImport
-      parentRoute: typeof DashboardOrgRouteRoute
+      fullPath: '/dashboard/events/$event/discounts'
+      preLoaderRoute: typeof DashboardEventsEventDiscountsRouteImport
+      parentRoute: typeof DashboardRouteRoute
     }
-    '/dashboard/$org/events/$event/participants': {
-      id: '/dashboard/$org/events/$event/participants'
+    '/dashboard/events/$event/participants': {
+      id: '/dashboard/events/$event/participants'
       path: '/events/$event/participants'
-      fullPath: '/dashboard/$org/events/$event/participants'
-      preLoaderRoute: typeof DashboardOrgEventsEventParticipantsRouteImport
-      parentRoute: typeof DashboardOrgRouteRoute
+      fullPath: '/dashboard/events/$event/participants'
+      preLoaderRoute: typeof DashboardEventsEventParticipantsRouteImport
+      parentRoute: typeof DashboardRouteRoute
     }
-    '/dashboard/$org/events/$event/printables': {
-      id: '/dashboard/$org/events/$event/printables'
+    '/dashboard/events/$event/printables': {
+      id: '/dashboard/events/$event/printables'
       path: '/events/$event/printables'
-      fullPath: '/dashboard/$org/events/$event/printables'
-      preLoaderRoute: typeof DashboardOrgEventsEventPrintablesRouteImport
-      parentRoute: typeof DashboardOrgRouteRoute
+      fullPath: '/dashboard/events/$event/printables'
+      preLoaderRoute: typeof DashboardEventsEventPrintablesRouteImport
+      parentRoute: typeof DashboardRouteRoute
     }
-    '/dashboard/$org/events/$event/settings': {
-      id: '/dashboard/$org/events/$event/settings'
+    '/dashboard/events/$event/settings': {
+      id: '/dashboard/events/$event/settings'
       path: '/events/$event/settings'
-      fullPath: '/dashboard/$org/events/$event/settings'
-      preLoaderRoute: typeof DashboardOrgEventsEventSettingsRouteImport
-      parentRoute: typeof DashboardOrgRouteRoute
+      fullPath: '/dashboard/events/$event/settings'
+      preLoaderRoute: typeof DashboardEventsEventSettingsRouteImport
+      parentRoute: typeof DashboardRouteRoute
     }
-    '/dashboard/$org/events/$event/waitlist': {
-      id: '/dashboard/$org/events/$event/waitlist'
+    '/dashboard/events/$event/waitlist': {
+      id: '/dashboard/events/$event/waitlist'
       path: '/events/$event/waitlist'
-      fullPath: '/dashboard/$org/events/$event/waitlist'
-      preLoaderRoute: typeof DashboardOrgEventsEventWaitlistRouteImport
-      parentRoute: typeof DashboardOrgRouteRoute
+      fullPath: '/dashboard/events/$event/waitlist'
+      preLoaderRoute: typeof DashboardEventsEventWaitlistRouteImport
+      parentRoute: typeof DashboardRouteRoute
     }
-    '/dashboard/$org/events/$event/communications/': {
-      id: '/dashboard/$org/events/$event/communications/'
+    '/dashboard/events/$event/communications/': {
+      id: '/dashboard/events/$event/communications/'
       path: '/'
-      fullPath: '/dashboard/$org/events/$event/communications/'
-      preLoaderRoute: typeof DashboardOrgEventsEventCommunicationsIndexRouteImport
-      parentRoute: typeof DashboardOrgEventsEventCommunicationsRoute
+      fullPath: '/dashboard/events/$event/communications/'
+      preLoaderRoute: typeof DashboardEventsEventCommunicationsIndexRouteImport
+      parentRoute: typeof DashboardEventsEventCommunicationsRoute
     }
-    '/dashboard/$org/events/$event/communications/$campaignId': {
-      id: '/dashboard/$org/events/$event/communications/$campaignId'
+    '/dashboard/events/$event/communications/$campaignId': {
+      id: '/dashboard/events/$event/communications/$campaignId'
       path: '/$campaignId'
-      fullPath: '/dashboard/$org/events/$event/communications/$campaignId'
-      preLoaderRoute: typeof DashboardOrgEventsEventCommunicationsCampaignIdRouteImport
-      parentRoute: typeof DashboardOrgEventsEventCommunicationsRoute
+      fullPath: '/dashboard/events/$event/communications/$campaignId'
+      preLoaderRoute: typeof DashboardEventsEventCommunicationsCampaignIdRouteImport
+      parentRoute: typeof DashboardEventsEventCommunicationsRoute
     }
-    '/dashboard/$org/events/$event/communications/new': {
-      id: '/dashboard/$org/events/$event/communications/new'
+    '/dashboard/events/$event/communications/new': {
+      id: '/dashboard/events/$event/communications/new'
       path: '/new'
-      fullPath: '/dashboard/$org/events/$event/communications/new'
-      preLoaderRoute: typeof DashboardOrgEventsEventCommunicationsNewRouteImport
-      parentRoute: typeof DashboardOrgEventsEventCommunicationsRoute
+      fullPath: '/dashboard/events/$event/communications/new'
+      preLoaderRoute: typeof DashboardEventsEventCommunicationsNewRouteImport
+      parentRoute: typeof DashboardEventsEventCommunicationsRoute
     }
   }
 }
-
-interface OrgRouteRouteChildren {
-  OrgIndexRoute: typeof OrgIndexRoute
-  OrgEventRegisterRoute: typeof OrgEventRegisterRoute
-  OrgEventSuccessRoute: typeof OrgEventSuccessRoute
-  OrgEventIndexRoute: typeof OrgEventIndexRoute
-}
-
-const OrgRouteRouteChildren: OrgRouteRouteChildren = {
-  OrgIndexRoute: OrgIndexRoute,
-  OrgEventRegisterRoute: OrgEventRegisterRoute,
-  OrgEventSuccessRoute: OrgEventSuccessRoute,
-  OrgEventIndexRoute: OrgEventIndexRoute,
-}
-
-const OrgRouteRouteWithChildren = OrgRouteRoute._addFileChildren(
-  OrgRouteRouteChildren,
-)
-
-interface DashboardOrgEventsEventCommunicationsRouteChildren {
-  DashboardOrgEventsEventCommunicationsCampaignIdRoute: typeof DashboardOrgEventsEventCommunicationsCampaignIdRoute
-  DashboardOrgEventsEventCommunicationsNewRoute: typeof DashboardOrgEventsEventCommunicationsNewRoute
-  DashboardOrgEventsEventCommunicationsIndexRoute: typeof DashboardOrgEventsEventCommunicationsIndexRoute
-}
-
-const DashboardOrgEventsEventCommunicationsRouteChildren: DashboardOrgEventsEventCommunicationsRouteChildren =
-  {
-    DashboardOrgEventsEventCommunicationsCampaignIdRoute:
-      DashboardOrgEventsEventCommunicationsCampaignIdRoute,
-    DashboardOrgEventsEventCommunicationsNewRoute:
-      DashboardOrgEventsEventCommunicationsNewRoute,
-    DashboardOrgEventsEventCommunicationsIndexRoute:
-      DashboardOrgEventsEventCommunicationsIndexRoute,
-  }
-
-const DashboardOrgEventsEventCommunicationsRouteWithChildren =
-  DashboardOrgEventsEventCommunicationsRoute._addFileChildren(
-    DashboardOrgEventsEventCommunicationsRouteChildren,
-  )
-
-interface DashboardOrgRouteRouteChildren {
-  DashboardOrgMembersRoute: typeof DashboardOrgMembersRoute
-  DashboardOrgSettingsRoute: typeof DashboardOrgSettingsRoute
-  DashboardOrgIndexRoute: typeof DashboardOrgIndexRoute
-  DashboardOrgEventsIndexRoute: typeof DashboardOrgEventsIndexRoute
-  DashboardOrgEventsEventCheckInRoute: typeof DashboardOrgEventsEventCheckInRoute
-  DashboardOrgEventsEventCommunicationsRoute: typeof DashboardOrgEventsEventCommunicationsRouteWithChildren
-  DashboardOrgEventsEventDiscountsRoute: typeof DashboardOrgEventsEventDiscountsRoute
-  DashboardOrgEventsEventParticipantsRoute: typeof DashboardOrgEventsEventParticipantsRoute
-  DashboardOrgEventsEventPrintablesRoute: typeof DashboardOrgEventsEventPrintablesRoute
-  DashboardOrgEventsEventSettingsRoute: typeof DashboardOrgEventsEventSettingsRoute
-  DashboardOrgEventsEventWaitlistRoute: typeof DashboardOrgEventsEventWaitlistRoute
-  DashboardOrgEventsEventIndexRoute: typeof DashboardOrgEventsEventIndexRoute
-}
-
-const DashboardOrgRouteRouteChildren: DashboardOrgRouteRouteChildren = {
-  DashboardOrgMembersRoute: DashboardOrgMembersRoute,
-  DashboardOrgSettingsRoute: DashboardOrgSettingsRoute,
-  DashboardOrgIndexRoute: DashboardOrgIndexRoute,
-  DashboardOrgEventsIndexRoute: DashboardOrgEventsIndexRoute,
-  DashboardOrgEventsEventCheckInRoute: DashboardOrgEventsEventCheckInRoute,
-  DashboardOrgEventsEventCommunicationsRoute:
-    DashboardOrgEventsEventCommunicationsRouteWithChildren,
-  DashboardOrgEventsEventDiscountsRoute: DashboardOrgEventsEventDiscountsRoute,
-  DashboardOrgEventsEventParticipantsRoute:
-    DashboardOrgEventsEventParticipantsRoute,
-  DashboardOrgEventsEventPrintablesRoute:
-    DashboardOrgEventsEventPrintablesRoute,
-  DashboardOrgEventsEventSettingsRoute: DashboardOrgEventsEventSettingsRoute,
-  DashboardOrgEventsEventWaitlistRoute: DashboardOrgEventsEventWaitlistRoute,
-  DashboardOrgEventsEventIndexRoute: DashboardOrgEventsEventIndexRoute,
-}
-
-const DashboardOrgRouteRouteWithChildren =
-  DashboardOrgRouteRoute._addFileChildren(DashboardOrgRouteRouteChildren)
 
 interface DashboardSettingsRouteRouteChildren {
   DashboardSettingsAccountRoute: typeof DashboardSettingsAccountRoute
@@ -836,18 +574,56 @@ const DashboardSettingsRouteRouteWithChildren =
     DashboardSettingsRouteRouteChildren,
   )
 
+interface DashboardEventsEventCommunicationsRouteChildren {
+  DashboardEventsEventCommunicationsCampaignIdRoute: typeof DashboardEventsEventCommunicationsCampaignIdRoute
+  DashboardEventsEventCommunicationsNewRoute: typeof DashboardEventsEventCommunicationsNewRoute
+  DashboardEventsEventCommunicationsIndexRoute: typeof DashboardEventsEventCommunicationsIndexRoute
+}
+
+const DashboardEventsEventCommunicationsRouteChildren: DashboardEventsEventCommunicationsRouteChildren =
+  {
+    DashboardEventsEventCommunicationsCampaignIdRoute:
+      DashboardEventsEventCommunicationsCampaignIdRoute,
+    DashboardEventsEventCommunicationsNewRoute:
+      DashboardEventsEventCommunicationsNewRoute,
+    DashboardEventsEventCommunicationsIndexRoute:
+      DashboardEventsEventCommunicationsIndexRoute,
+  }
+
+const DashboardEventsEventCommunicationsRouteWithChildren =
+  DashboardEventsEventCommunicationsRoute._addFileChildren(
+    DashboardEventsEventCommunicationsRouteChildren,
+  )
+
 interface DashboardRouteRouteChildren {
-  DashboardOrgRouteRoute: typeof DashboardOrgRouteRouteWithChildren
   DashboardSettingsRouteRoute: typeof DashboardSettingsRouteRouteWithChildren
-  DashboardNewRoute: typeof DashboardNewRoute
+  DashboardAccessRoute: typeof DashboardAccessRoute
   DashboardIndexRoute: typeof DashboardIndexRoute
+  DashboardEventsIndexRoute: typeof DashboardEventsIndexRoute
+  DashboardEventsEventCheckInRoute: typeof DashboardEventsEventCheckInRoute
+  DashboardEventsEventCommunicationsRoute: typeof DashboardEventsEventCommunicationsRouteWithChildren
+  DashboardEventsEventDiscountsRoute: typeof DashboardEventsEventDiscountsRoute
+  DashboardEventsEventParticipantsRoute: typeof DashboardEventsEventParticipantsRoute
+  DashboardEventsEventPrintablesRoute: typeof DashboardEventsEventPrintablesRoute
+  DashboardEventsEventSettingsRoute: typeof DashboardEventsEventSettingsRoute
+  DashboardEventsEventWaitlistRoute: typeof DashboardEventsEventWaitlistRoute
+  DashboardEventsEventIndexRoute: typeof DashboardEventsEventIndexRoute
 }
 
 const DashboardRouteRouteChildren: DashboardRouteRouteChildren = {
-  DashboardOrgRouteRoute: DashboardOrgRouteRouteWithChildren,
   DashboardSettingsRouteRoute: DashboardSettingsRouteRouteWithChildren,
-  DashboardNewRoute: DashboardNewRoute,
+  DashboardAccessRoute: DashboardAccessRoute,
   DashboardIndexRoute: DashboardIndexRoute,
+  DashboardEventsIndexRoute: DashboardEventsIndexRoute,
+  DashboardEventsEventCheckInRoute: DashboardEventsEventCheckInRoute,
+  DashboardEventsEventCommunicationsRoute:
+    DashboardEventsEventCommunicationsRouteWithChildren,
+  DashboardEventsEventDiscountsRoute: DashboardEventsEventDiscountsRoute,
+  DashboardEventsEventParticipantsRoute: DashboardEventsEventParticipantsRoute,
+  DashboardEventsEventPrintablesRoute: DashboardEventsEventPrintablesRoute,
+  DashboardEventsEventSettingsRoute: DashboardEventsEventSettingsRoute,
+  DashboardEventsEventWaitlistRoute: DashboardEventsEventWaitlistRoute,
+  DashboardEventsEventIndexRoute: DashboardEventsEventIndexRoute,
 }
 
 const DashboardRouteRouteWithChildren = DashboardRouteRoute._addFileChildren(
@@ -856,27 +632,24 @@ const DashboardRouteRouteWithChildren = DashboardRouteRoute._addFileChildren(
 
 interface AuthRouteChildren {
   AuthLoginRoute: typeof AuthLoginRoute
-  AuthSignupRoute: typeof AuthSignupRoute
 }
 
 const AuthRouteChildren: AuthRouteChildren = {
   AuthLoginRoute: AuthLoginRoute,
-  AuthSignupRoute: AuthSignupRoute,
 }
 
 const AuthRouteWithChildren = AuthRoute._addFileChildren(AuthRouteChildren)
 
 const rootRouteChildren: RootRouteChildren = {
   IndexRoute: IndexRoute,
-  OrgRouteRoute: OrgRouteRouteWithChildren,
   DashboardRouteRoute: DashboardRouteRouteWithChildren,
   AuthRoute: AuthRouteWithChildren,
-  HomeRoute: HomeRoute,
   AuthCallbackRoute: AuthCallbackRoute,
   DevMailboxRoute: DevMailboxRoute,
-  LegalPrivacyRoute: LegalPrivacyRoute,
-  LegalTosRoute: LegalTosRoute,
   TTokenRoute: TTokenRoute,
+  EventsEventRegisterRoute: EventsEventRegisterRoute,
+  EventsEventSuccessRoute: EventsEventSuccessRoute,
+  EventsEventIndexRoute: EventsEventIndexRoute,
 }
 export const routeTree = rootRouteImport
   ._addFileChildren(rootRouteChildren)

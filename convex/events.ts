@@ -4,11 +4,11 @@ import { internal } from "./_generated/api";
 import { internalMutation, mutation, query } from "./_generated/server";
 import type { Doc, Id } from "./_generated/dataModel";
 import type { MutationCtx, QueryCtx } from "./_generated/server";
-import { requireMembership, requireOwner } from "./lib/auth";
+import { requireAdmin, requireMembership, requireOrganization } from "./lib/auth";
 import {
   assertValidStatusTransition,
   getEventWithMembership,
-  getPublicEventBySlugs,
+  getPublicEventBySlug,
   requireEventEditable,
 } from "@/convex/lib/events";
 import { PUBLIC_EVENT_STATUSES } from "@/convex/lib/eventStatus";
@@ -36,9 +36,10 @@ async function eventImagePreview(
   return { imageUrl: image.url, imagePreview: image.preview };
 }
 
+// Event slugs are unique across the site, because the public URL is
+// /events/$slug.
 function uniqueEventSlug(
   ctx: MutationCtx,
-  orgId: Id<"organizations">,
   base: string,
   excludeId?: Id<"events">,
 ): Promise<string> {
@@ -48,7 +49,7 @@ function uniqueEventSlug(
     (slug) =>
       ctx.db
         .query("events")
-        .withIndex("by_org_and_slug", (q) => q.eq("orgId", orgId).eq("slug", slug))
+        .withIndex("by_slug", (q) => q.eq("slug", slug))
         .unique(),
     excludeId,
   );
@@ -110,9 +111,9 @@ export const getById = query({
 });
 
 export const getPublic = query({
-  args: { orgSlug: v.string(), eventSlug: v.string() },
-  handler: async (ctx, { orgSlug, eventSlug }) => {
-    const found = await getPublicEventBySlugs(ctx, orgSlug, eventSlug);
+  args: { eventSlug: v.string() },
+  handler: async (ctx, { eventSlug }) => {
+    const found = await getPublicEventBySlug(ctx, eventSlug);
     if (!found) return null;
     const { org, event } = found;
     const fields = await activeFields(ctx, event._id);
@@ -163,7 +164,7 @@ export async function insertEvent(
 ): Promise<Id<"events">> {
   const eventId = await ctx.db.insert("events", {
     ...fields,
-    slug: await uniqueEventSlug(ctx, fields.orgId, fields.name),
+    slug: await uniqueEventSlug(ctx, fields.name),
     status,
     ticketPriceCents,
     allowMultipleRegistrationsPerEmail,
@@ -180,13 +181,11 @@ export async function insertEvent(
 }
 
 export const create = mutation({
-  args: {
-    orgId: v.id("organizations"),
-    name: v.string(),
-  },
-  handler: async (ctx, { orgId, name }) => {
-    await requireOwner(ctx, orgId);
-    return await insertEvent(ctx, { orgId, name });
+  args: { name: v.string() },
+  handler: async (ctx, { name }) => {
+    const org = await requireOrganization(ctx);
+    await requireAdmin(ctx, org._id);
+    return await insertEvent(ctx, { orgId: org._id, name });
   },
 });
 
@@ -206,14 +205,14 @@ export const update = mutation({
     waitlistConfirmationText: v.optional(v.union(v.string(), v.null())),
   },
   handler: async (ctx, { eventId, slug, ticketPriceCents, waitlistConfirmationText, ...rest }) => {
-    const event = await requireEventEditable(ctx, eventId);
+    await requireEventEditable(ctx, eventId);
 
     const patch: Record<string, unknown> = { updatedAt: Date.now(), ...rest };
     if (rest.startDate !== undefined) {
       patch.startDateSort = startDateSort(rest.startDate);
     }
     if (slug !== undefined) {
-      patch.slug = await uniqueEventSlug(ctx, event.orgId, slug, eventId);
+      patch.slug = await uniqueEventSlug(ctx, slug, eventId);
     }
     if (waitlistConfirmationText !== undefined) {
       if (
@@ -420,7 +419,7 @@ export const setStatus = mutation({
   handler: async (ctx, { eventId, status }) => {
     const event = await ctx.db.get(eventId);
     if (!event) throw new ConvexError("Event not found");
-    await requireOwner(ctx, event.orgId);
+    await requireAdmin(ctx, event.orgId);
     assertValidStatusTransition(event.status, status);
     await ctx.db.patch(eventId, {
       status,
@@ -437,7 +436,7 @@ export const remove = mutation({
   handler: async (ctx, { eventId }) => {
     const event = await ctx.db.get(eventId);
     if (!event) throw new ConvexError("Event not found");
-    await requireOwner(ctx, event.orgId);
+    await requireAdmin(ctx, event.orgId);
     await ctx.scheduler.runAfter(0, internal.events.cascadeDelete, { eventId });
   },
 });

@@ -4,7 +4,8 @@ import { v } from "convex/values";
 import { ConvexError } from "convex/values";
 import { internal } from "./_generated/api";
 import { action } from "./_generated/server";
-import { getAppUrl, getStripe } from "./lib/stripe";
+import { getAppUrl } from "./lib/appUrl";
+import { getStripe } from "./lib/stripe";
 
 export const createAccountLink = action({
   args: { orgId: v.id("organizations") },

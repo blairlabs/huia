@@ -22,6 +22,7 @@ import { Route as DashboardIndexRouteImport } from './routes/dashboard/index'
 import { Route as DashboardOrgRouteRouteImport } from './routes/dashboard/$org/route'
 import { Route as DashboardNewRouteImport } from './routes/dashboard/new'
 import { Route as DashboardSettingsRouteRouteImport } from './routes/dashboard/settings/route'
+import { Route as DevMailboxRouteImport } from './routes/dev/mailbox'
 import { Route as LegalPrivacyRouteImport } from './routes/legal/privacy'
 import { Route as LegalTosRouteImport } from './routes/legal/tos'
 import { Route as TTokenRouteImport } from './routes/t/$token'
@@ -109,6 +110,11 @@ const DashboardSettingsRouteRoute = DashboardSettingsRouteRouteImport.update({
   id: '/settings',
   path: '/settings',
   getParentRoute: () => DashboardRouteRoute,
+} as any)
+const DevMailboxRoute = DevMailboxRouteImport.update({
+  id: '/dev/mailbox',
+  path: '/dev/mailbox',
+  getParentRoute: () => rootRouteImport,
 } as any)
 const LegalPrivacyRoute = LegalPrivacyRouteImport.update({
   id: '/legal/privacy',
@@ -249,6 +255,7 @@ export interface FileRoutesByFullPath {
   '/signup': typeof AuthSignupRoute
   '/auth/callback': typeof AuthCallbackRoute
   '/dashboard/new': typeof DashboardNewRoute
+  '/dev/mailbox': typeof DevMailboxRoute
   '/legal/privacy': typeof LegalPrivacyRoute
   '/legal/tos': typeof LegalTosRoute
   '/t/$token': typeof TTokenRoute
@@ -282,6 +289,7 @@ export interface FileRoutesByTo {
   '/signup': typeof AuthSignupRoute
   '/auth/callback': typeof AuthCallbackRoute
   '/dashboard/new': typeof DashboardNewRoute
+  '/dev/mailbox': typeof DevMailboxRoute
   '/legal/privacy': typeof LegalPrivacyRoute
   '/legal/tos': typeof LegalTosRoute
   '/t/$token': typeof TTokenRoute
@@ -320,6 +328,7 @@ export interface FileRoutesById {
   '/_auth/signup': typeof AuthSignupRoute
   '/auth/callback': typeof AuthCallbackRoute
   '/dashboard/new': typeof DashboardNewRoute
+  '/dev/mailbox': typeof DevMailboxRoute
   '/legal/privacy': typeof LegalPrivacyRoute
   '/legal/tos': typeof LegalTosRoute
   '/t/$token': typeof TTokenRoute
@@ -359,6 +368,7 @@ export interface FileRouteTypes {
     | '/signup'
     | '/auth/callback'
     | '/dashboard/new'
+    | '/dev/mailbox'
     | '/legal/privacy'
     | '/legal/tos'
     | '/t/$token'
@@ -392,6 +402,7 @@ export interface FileRouteTypes {
     | '/signup'
     | '/auth/callback'
     | '/dashboard/new'
+    | '/dev/mailbox'
     | '/legal/privacy'
     | '/legal/tos'
     | '/t/$token'
@@ -429,6 +440,7 @@ export interface FileRouteTypes {
     | '/_auth/signup'
     | '/auth/callback'
     | '/dashboard/new'
+    | '/dev/mailbox'
     | '/legal/privacy'
     | '/legal/tos'
     | '/t/$token'
@@ -463,6 +475,7 @@ export interface RootRouteChildren {
   AuthRoute: typeof AuthRouteWithChildren
   HomeRoute: typeof HomeRoute
   AuthCallbackRoute: typeof AuthCallbackRoute
+  DevMailboxRoute: typeof DevMailboxRoute
   LegalPrivacyRoute: typeof LegalPrivacyRoute
   LegalTosRoute: typeof LegalTosRoute
   TTokenRoute: typeof TTokenRoute
@@ -560,6 +573,13 @@ declare module '@tanstack/react-router' {
       fullPath: '/dashboard/settings'
       preLoaderRoute: typeof DashboardSettingsRouteRouteImport
       parentRoute: typeof DashboardRouteRoute
+    }
+    '/dev/mailbox': {
+      id: '/dev/mailbox'
+      path: '/dev/mailbox'
+      fullPath: '/dev/mailbox'
+      preLoaderRoute: typeof DevMailboxRouteImport
+      parentRoute: typeof rootRouteImport
     }
     '/legal/privacy': {
       id: '/legal/privacy'
@@ -853,6 +873,7 @@ const rootRouteChildren: RootRouteChildren = {
   AuthRoute: AuthRouteWithChildren,
   HomeRoute: HomeRoute,
   AuthCallbackRoute: AuthCallbackRoute,
+  DevMailboxRoute: DevMailboxRoute,
   LegalPrivacyRoute: LegalPrivacyRoute,
   LegalTosRoute: LegalTosRoute,
   TTokenRoute: TTokenRoute,

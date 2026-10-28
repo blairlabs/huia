@@ -10,7 +10,13 @@ import { normalizeHexColor } from "@/convex/lib/color";
 import { PUBLIC_EVENT_STATUSES } from "@/convex/lib/eventStatus";
 import { imageStoragePreview, validateImageStorage } from "@/convex/lib/images";
 import { LIST_LIMIT } from "@/convex/lib/limits";
-import { uniqueSlug } from "@/convex/lib/slug";
+import {
+  setOrganizationStripeAccountId,
+  uniqueOrgSlug,
+  updateOrganizationStripeStatus,
+  upsertMembershipFromWorkos as mirrorMembershipFromWorkos,
+  upsertOrganizationFromWorkos as mirrorOrganizationFromWorkos,
+} from "@/convex/lib/orgMirror";
 import { pendingUploadExpiresAt } from "./uploads";
 
 const ICON_MAX_BYTES = 512 * 1024;
@@ -104,15 +110,6 @@ export async function getIconUrl(ctx: QueryCtx, org: Doc<"organizations">) {
 function comparePublicEvents(a: Doc<"events">, b: Doc<"events">) {
   if (a.startDateSort !== b.startDateSort) return a.startDateSort - b.startDateSort;
   return a.creationTimeDescSort - b.creationTimeDescSort;
-}
-
-function uniqueOrgSlug(ctx: MutationCtx, base: string): Promise<string> {
-  return uniqueSlug(base, "org", (slug) =>
-    ctx.db
-      .query("organizations")
-      .withIndex("by_slug", (q) => q.eq("slug", slug))
-      .unique(),
-  );
 }
 
 export const listForCurrentUser = query({
@@ -263,6 +260,24 @@ export const getWorkosOrgId = internalQuery({
     const org = await ctx.db.get(orgId);
     if (!org) throw new ConvexError("Organisation not found");
     return org.workosOrgId;
+  },
+});
+
+/** Whether both rows a WorkOS membership event names are mirrored locally. */
+export const membershipLinksExist = internalQuery({
+  args: { workosOrgId: v.string(), workosUserId: v.string() },
+  handler: async (ctx, { workosOrgId, workosUserId }) => {
+    const [org, user] = await Promise.all([
+      ctx.db
+        .query("organizations")
+        .withIndex("by_workos_id", (q) => q.eq("workosOrgId", workosOrgId))
+        .unique(),
+      ctx.db
+        .query("users")
+        .withIndex("by_workos_id", (q) => q.eq("workosUserId", workosUserId))
+        .unique(),
+    ]);
+    return org !== null && user !== null;
   },
 });
 
@@ -479,31 +494,8 @@ export const upsertFromWorkos = internalMutation({
     name: v.string(),
     externalId: v.optional(v.string()),
   },
-  handler: async (ctx, { workosOrgId, name, externalId }) => {
-    const existing = await ctx.db
-      .query("organizations")
-      .withIndex("by_workos_id", (q) => q.eq("workosOrgId", workosOrgId))
-      .unique();
-    if (existing) {
-      await ctx.db.patch(existing._id, { name, updatedAt: Date.now() });
-      return existing._id;
-    }
-
-    if (externalId) {
-      const linked = await ctx.db.get(externalId as Id<"organizations">);
-      if (linked) {
-        await ctx.db.patch(linked._id, { workosOrgId, name, updatedAt: Date.now() });
-        return linked._id;
-      }
-    }
-
-    return await ctx.db.insert("organizations", {
-      workosOrgId,
-      name,
-      slug: await uniqueOrgSlug(ctx, name),
-      updatedAt: Date.now(),
-    });
-  },
+  handler: async (ctx, { workosOrgId, name, externalId }) =>
+    mirrorOrganizationFromWorkos(ctx, { workosOrgId, name, externalId }),
 });
 
 // Number of child documents processed per transaction. Each invocation
@@ -618,49 +610,7 @@ export const upsertMembershipFromWorkos = internalMutation({
     role: membershipRole,
     status: membershipStatus,
   },
-  handler: async (ctx, args) => {
-    const [org, user] = await Promise.all([
-      ctx.db
-        .query("organizations")
-        .withIndex("by_workos_id", (q) => q.eq("workosOrgId", args.workosOrgId))
-        .unique(),
-      ctx.db
-        .query("users")
-        .withIndex("by_workos_id", (q) => q.eq("workosUserId", args.workosUserId))
-        .unique(),
-    ]);
-    if (!org || !user) throw new ConvexError("Cannot mirror membership before org/user exist");
-
-    let existing = await ctx.db
-      .query("memberships")
-      .withIndex("by_workos_id", (q) => q.eq("workosMembershipId", args.workosMembershipId))
-      .unique();
-    if (!existing) {
-      existing = await ctx.db
-        .query("memberships")
-        .withIndex("by_org_and_workos_user", (q) =>
-          q.eq("orgId", org._id).eq("workosUserId", args.workosUserId),
-        )
-        .unique();
-    }
-
-    const patch = {
-      orgId: org._id,
-      userId: user._id,
-      workosUserId: args.workosUserId,
-      workosMembershipId: args.workosMembershipId,
-      // Local role is authoritative once a membership exists; WorkOS role
-      // changes are not mirrored back into Convex.
-      role: existing?.role ?? args.role,
-      status: args.status,
-      updatedAt: Date.now(),
-    };
-    if (existing) {
-      await ctx.db.patch(existing._id, patch);
-      return existing._id;
-    }
-    return await ctx.db.insert("memberships", patch);
-  },
+  handler: async (ctx, args) => mirrorMembershipFromWorkos(ctx, args),
 });
 
 export const deleteMembershipFromWorkos = internalMutation({
@@ -679,17 +629,8 @@ export const setStripeAccountId = internalMutation({
     orgId: v.id("organizations"),
     stripeAccountId: v.string(),
   },
-  handler: async (ctx, { orgId, stripeAccountId }) => {
-    const org = await ctx.db.get(orgId);
-    // Only write when no account id is stored yet; otherwise a concurrent caller
-    // already won, so return the persisted id and discard this duplicate.
-    if (org?.stripeAccountId) return org.stripeAccountId;
-    await ctx.db.patch(orgId, {
-      stripeAccountId,
-      updatedAt: Date.now(),
-    });
-    return stripeAccountId;
-  },
+  handler: async (ctx, { orgId, stripeAccountId }) =>
+    setOrganizationStripeAccountId(ctx, { orgId, stripeAccountId }),
 });
 
 export const updateStripeStatus = internalMutation({
@@ -697,17 +638,7 @@ export const updateStripeStatus = internalMutation({
     stripeAccountId: v.string(),
     paymentsEnabled: v.boolean(),
   },
-  handler: async (ctx, args) => {
-    const org = await ctx.db
-      .query("organizations")
-      .withIndex("by_stripe_account", (q) => q.eq("stripeAccountId", args.stripeAccountId))
-      .unique();
-    if (!org) return;
-    await ctx.db.patch(org._id, {
-      stripePaymentsEnabled: args.paymentsEnabled,
-      updatedAt: Date.now(),
-    });
-  },
+  handler: async (ctx, args) => updateOrganizationStripeStatus(ctx, args),
 });
 
 export const getStripeAccountId = internalQuery({

@@ -8,9 +8,9 @@ export async function setTicketCheckedIn(
   event: Doc<"events">,
   checkedIn: boolean,
   membershipId?: Id<"memberships">,
+  now = Date.now(),
 ): Promise<number | undefined> {
   const wasCheckedIn = ticket.checkedInAt !== undefined;
-  const now = Date.now();
 
   if (checkedIn && !wasCheckedIn) {
     if (membershipId === undefined) {

@@ -249,9 +249,10 @@ export const createAndSend = mutation({
 });
 
 // Send a scheduled campaign right away instead of waiting for its scheduled
-// time. Marking the campaign "sending" in the same transaction as the
-// immediate dispatch makes this mutually exclusive with cancelScheduled, so a
-// double click cannot send twice and a cancel cannot race it.
+// time. Marking the campaign "sending" in the same transaction keeps this
+// mutually exclusive with cancelScheduled and stops a double click sending
+// twice. Cancelling the pending dispatch covers a run that has not started
+// yet; dispatch's dispatchStartedAt claim covers one that already has.
 export const sendScheduledNow = mutation({
   args: { campaignId: v.id("emailCampaigns") },
   handler: async (ctx, { campaignId }) => {

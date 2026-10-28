@@ -34,6 +34,7 @@ import type * as lib_badge_geometry from "../lib/badge_geometry.js";
 import type * as lib_badge_template_fields from "../lib/badge_template_fields.js";
 import type * as lib_batch from "../lib/batch.js";
 import type * as lib_checkIn from "../lib/checkIn.js";
+import type * as lib_checkoutAttempt from "../lib/checkoutAttempt.js";
 import type * as lib_color from "../lib/color.js";
 import type * as lib_devSeedEvents from "../lib/devSeedEvents.js";
 import type * as lib_devSeedFixtures from "../lib/devSeedFixtures.js";
@@ -107,6 +108,7 @@ declare const fullApi: ApiFromModules<{
   "lib/badge_template_fields": typeof lib_badge_template_fields;
   "lib/batch": typeof lib_batch;
   "lib/checkIn": typeof lib_checkIn;
+  "lib/checkoutAttempt": typeof lib_checkoutAttempt;
   "lib/color": typeof lib_color;
   "lib/devSeedEvents": typeof lib_devSeedEvents;
   "lib/devSeedFixtures": typeof lib_devSeedFixtures;

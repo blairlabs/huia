@@ -146,6 +146,7 @@ type NewEventFields = Pick<Doc<"events">, "orgId" | "name"> &
       | "endDate"
       | "contactEmail"
       | "ticketPriceCents"
+      | "allowMultipleRegistrationsPerEmail"
     >
   >;
 
@@ -153,7 +154,12 @@ type NewEventFields = Pick<Doc<"events">, "orgId" | "name"> &
 // check authorisation first.
 export async function insertEvent(
   ctx: MutationCtx,
-  { ticketPriceCents = 0, status = "draft", ...fields }: NewEventFields,
+  {
+    ticketPriceCents = 0,
+    allowMultipleRegistrationsPerEmail = false,
+    status = "draft",
+    ...fields
+  }: NewEventFields,
 ): Promise<Id<"events">> {
   const isPublic = isPublicEventStatus(status);
   const eventId = await ctx.db.insert("events", {
@@ -162,6 +168,7 @@ export async function insertEvent(
     status,
     isPublic,
     ticketPriceCents,
+    allowMultipleRegistrationsPerEmail,
     registeredCount: 0,
     checkedInCount: 0,
     startDateSort: startDateSort(fields.startDate),
@@ -197,6 +204,7 @@ export const update = mutation({
     endDate: v.optional(v.number()),
     contactEmail: v.optional(v.string()),
     ticketPriceCents: v.optional(v.number()),
+    allowMultipleRegistrationsPerEmail: v.optional(v.boolean()),
     // null clears the text; undefined leaves it unchanged.
     waitlistConfirmationText: v.optional(v.union(v.string(), v.null())),
   },

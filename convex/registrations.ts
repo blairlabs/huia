@@ -16,6 +16,7 @@ import { setTicketCheckedIn } from "./lib/checkIn";
 import { LIST_LIMIT } from "./lib/limits";
 import { answerHasValue, isAnswerEmpty } from "./lib/participantAnswers";
 import {
+  assertEmailAvailableForEvent,
   buildFieldValuesFromFields,
   confirmRegistration,
   insertRegistrationWithTicket,
@@ -53,6 +54,7 @@ export const register = mutation({
     }
 
     const { name, email } = validateAttendee(args.attendeeName, args.attendeeEmail);
+    await assertEmailAvailableForEvent(ctx, event, email);
     const fieldValues = await validateAndBuildFieldValues(ctx, event, args.answers);
     return confirmRegistration(ctx, { event, name, email, fieldValues });
   },
@@ -162,66 +164,33 @@ export const importBatch = mutation({
         .withIndex("by_event", (q) => q.eq("eventId", eventId))
         .collect()
     ).filter((field) => field.archivedAt === undefined);
+    // When the Event allows several Registrations per email (e.g. a parent
+    // registering two children), repeated emails are imported as-is. Otherwise
+    // a row is rejected if the CSV or the Event already uses its email.
+    const enforceUniqueEmails = !event.allowMultipleRegistrationsPerEmail;
     const importedEmails = new Set<string>();
     const failed: { rowNumber: number; email: string; reason: string }[] = [];
     const fieldDeltas = new Map<Id<"participantFields">, number>();
-    const candidates: {
-      rowNumber: number;
-      name: string;
-      email: string;
-      fieldValues: FieldValues;
-    }[] = [];
+    const successfulCandidates: { name: string; email: string; fieldValues: FieldValues }[] = [];
 
     for (const row of rows) {
       try {
         const attendee = validateAttendee(row.attendeeName, row.attendeeEmail);
-        if (importedEmails.has(attendee.email)) {
-          throw new ConvexError("Duplicate email in CSV");
+        if (enforceUniqueEmails) {
+          if (importedEmails.has(attendee.email)) {
+            throw new ConvexError("Duplicate email in CSV");
+          }
+          await assertEmailAvailableForEvent(ctx, event, attendee.email);
         }
         const fieldValues = buildFieldValuesFromFields(fields, row.answers);
-        candidates.push({
-          rowNumber: row.rowNumber,
-          name: attendee.name,
-          email: attendee.email,
-          fieldValues,
-        });
-        importedEmails.add(attendee.email);
+        successfulCandidates.push({ name: attendee.name, email: attendee.email, fieldValues });
+        if (enforceUniqueEmails) importedEmails.add(attendee.email);
       } catch (err) {
         failed.push({
           rowNumber: row.rowNumber,
           email: row.attendeeEmail.trim().toLowerCase(),
           reason: importFailureReason(err),
         });
-      }
-    }
-
-    const checked = await Promise.all(
-      candidates.map(async (candidate) => {
-        const existing = await ctx.db
-          .query("registrations")
-          .withIndex("by_event_and_email", (q) =>
-            q.eq("eventId", eventId).eq("attendeeEmail", candidate.email),
-          )
-          .first();
-        if (existing) {
-          return {
-            kind: "failed" as const,
-            failure: {
-              rowNumber: candidate.rowNumber,
-              email: candidate.email,
-              reason: "A registration with this email already exists",
-            },
-          };
-        }
-        return { kind: "success" as const, candidate };
-      }),
-    );
-    const successfulCandidates = [];
-    for (const result of checked) {
-      if (result.kind === "failed") {
-        failed.push(result.failure);
-      } else {
-        successfulCandidates.push(result.candidate);
       }
     }
 
@@ -324,6 +293,12 @@ export const update = mutation({
       args.registrationId,
     );
     const { name, email } = validateAttendee(args.attendeeName, args.attendeeEmail);
+    // An unchanged email is not a new claim on it, so an edit to the name,
+    // answers, or check-in state stays possible when the Event already holds
+    // duplicate Registrations for that address.
+    if (email !== reg.attendeeEmail) {
+      await assertEmailAvailableForEvent(ctx, event, email, reg._id);
+    }
 
     const fields = await ctx.db
       .query("participantFields")

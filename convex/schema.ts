@@ -194,6 +194,9 @@ export default defineSchema({
     endDate: v.optional(v.number()),
     contactEmail: v.optional(v.string()),
     ticketPriceCents: v.number(),
+    // When false, an email can register only once per Event. Events for children
+    // often need several Registrations under one parent's email.
+    allowMultipleRegistrationsPerEmail: v.boolean(),
     waitlistConfirmationText: v.optional(v.string()),
     bannerStorageId: v.optional(v.id("_storage")),
     imageUploadId: v.optional(v.id("eventImageUploads")),
@@ -275,13 +278,23 @@ export default defineSchema({
     amountCents: v.number(),
     status: v.union(v.literal("pending"), v.literal("completed"), v.literal("expired")),
     stripeSessionId: v.optional(v.string()),
-    stripeAccountId: v.string(),
+    // Undefined on a completed zero-amount attempt, which never reaches Stripe.
+    stripeAccountId: v.optional(v.string()),
     registrationId: v.optional(v.id("registrations")),
+    // Client-generated key for one registration form attempt. Retries and
+    // double-submits of the same attempt reuse the pending checkout; a new
+    // attempt (e.g. a parent registering a second child with the same email)
+    // gets its own checkout.
+    submissionKey: v.string(),
+    // Unix seconds passed to Stripe as `expires_at`. Stored so a retried
+    // session create sends identical params under the same idempotency key.
+    stripeExpiresAt: v.number(),
     expiresAt: v.number(),
     updatedAt: v.number(),
   })
     .index("by_event", ["eventId"])
     .index("by_event_and_email", ["eventId", "attendeeEmail"])
+    .index("by_submission_key", ["submissionKey"])
     .index("by_stripe_session", ["stripeSessionId"])
     .index("by_status_and_expiry", ["status", "expiresAt"]),
 

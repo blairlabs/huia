@@ -90,6 +90,10 @@ const waitlistSchema = z.object({
     ),
 });
 
+const registrationSchema = z.object({
+  allowMultipleRegistrationsPerEmail: z.boolean(),
+});
+
 function generalDraft(event: EventDoc): z.input<typeof generalSchema> {
   return {
     name: event.name,
@@ -112,6 +116,12 @@ function pricingDraft(event: EventDoc) {
 function waitlistDraft(event: EventDoc) {
   return {
     confirmationText: event.waitlistConfirmationText ?? "",
+  };
+}
+
+function registrationDraft(event: EventDoc) {
+  return {
+    allowMultipleRegistrationsPerEmail: event.allowMultipleRegistrationsPerEmail,
   };
 }
 
@@ -345,6 +355,74 @@ export function EventWaitlistSettingsCard({ event }: { event: EventDoc }) {
                     label="Confirmation text"
                     description="Shown after someone joins the waitlist. Leave blank for the default message."
                     rows={4}
+                  />
+                )}
+              </form.AppField>
+            </Stack>
+          </CardContent>
+          <CardFooter>
+            <form.SubmitButton pendingLabel="Saving…" requireDirty>
+              Save changes
+            </form.SubmitButton>
+          </CardFooter>
+          <form.Subscribe selector={(state) => !state.isDefaultValue}>
+            {(hasChanges) => (
+              <UnsavedChangesGuard when={hasChanges} onDiscard={() => form.reset()} />
+            )}
+          </form.Subscribe>
+        </form.AppForm>
+      </form>
+    </Card>
+  );
+}
+
+export function EventRegistrationSettingsCard({ event }: { event: EventDoc }) {
+  const update = useMutation(api.events.update);
+
+  async function save(value: z.input<typeof registrationSchema>) {
+    const parsed = registrationSchema.parse(value);
+    await update({ eventId: event._id, ...parsed });
+    return parsed;
+  }
+
+  const form = useAppForm({
+    defaultValues: registrationDraft(event),
+    validators: { onSubmit: registrationSchema },
+    onSubmit: async ({ value }) => {
+      try {
+        const saved = await save(value);
+        resetIfUnedited(form, value, saved);
+        toast.success("Registration settings saved");
+      } catch (err) {
+        toastError(err, "Could not save registration settings");
+      }
+    },
+  });
+
+  useSyncedForm(form, event.updatedAt, event._id, () => registrationDraft(event));
+
+  return (
+    <Card>
+      <CardHeader>
+        <CardTitle>Registration</CardTitle>
+      </CardHeader>
+      <form
+        className="contents"
+        onSubmit={(e) => {
+          e.preventDefault();
+          void form.handleSubmit();
+        }}
+      >
+        <form.AppForm>
+          <CardContent>
+            <Stack gap={4}>
+              <form.AppField name="allowMultipleRegistrationsPerEmail">
+                {(field) => (
+                  <field.SwitchField
+                    id="allow-multiple-registrations-per-email"
+                    label="Allow multiple registrations per email"
+                    description="Let several registrations share one email, such as a parent registering two children. When off, each email can register once."
+                    inline
                   />
                 )}
               </form.AppField>

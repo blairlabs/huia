@@ -1,0 +1,13 @@
+// Fixed credentials shared by the Stripe emulator and the local Convex
+// deployment (`pnpm dev` pushes them as Convex env). Deliberately not
+// Stripe-shaped: real-looking `sk_`/`whsec_` prefixes trip secret scanners,
+// and the SDK never checks the format, only that signatures match.
+export const STRIPE_EMULATOR_SECRET_KEY = "lectern-dev-stripe-key";
+export const STRIPE_EMULATOR_CHECKOUT_WEBHOOK_SECRET = "lectern-dev-stripe-checkout-webhook";
+export const STRIPE_EMULATOR_ACCOUNTS_WEBHOOK_SECRET = "lectern-dev-stripe-accounts-webhook";
+
+/** Environment the launcher passes to the emulator process. */
+export const STRIPE_EMULATOR_PORT_ENV = "STRIPE_EMULATOR_PORT";
+
+/** Stamped on v1 events; the API version `getStripe()` pins in convex/lib/stripe.ts. */
+export const STRIPE_API_VERSION = "2026-06-24.dahlia";

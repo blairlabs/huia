@@ -83,6 +83,14 @@ export const seedOrgs = {
   },
 } as const satisfies Record<SeedOrgKey, SeedOrg>;
 
+/**
+ * The pinned connected account the Stripe emulator seeds for an org with
+ * `stripeConnected`, and `pnpm db:seed` links the org to.
+ */
+export function seedStripeAccountId(org: SeedOrgKey): string {
+  return `acct_lectern_${org}`;
+}
+
 export const seedMemberships = [
   {
     workosMembershipId: "om_01LECTERNOLIVIAHARBOUR0000",
@@ -117,5 +125,14 @@ export const seedEvents: readonly SeedEvent[] = [
     location: "Shed 6, Queens Wharf, Wellington",
     startInDays: 21,
     summary: "An evening of lightning talks and pizza on the waterfront.",
+  },
+  {
+    org: "harbour",
+    name: "Harbour Design Workshop",
+    status: "accepting",
+    ticketPriceCents: 2500,
+    location: "Tapu Te Ranga Room, Te Papa, Wellington",
+    startInDays: 35,
+    summary: "A hands-on afternoon of service design, with a paid ticket to test checkout.",
   },
 ];

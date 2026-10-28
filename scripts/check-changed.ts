@@ -16,6 +16,10 @@ const DOCS = /(?:^|\/)(?:docs|\.agents)\/|\.md$/u;
 const CONTEXT =
   /^(?:AGENTS\.md|CLAUDE\.md|CONTEXT\.md)$|^\.agents\/skills\/[^/]+\/SKILL\.md$|^tools\/agent-context\//u;
 
+// Settings and dependency locks change what every file compiles, lints or tests as.
+const CONFIG =
+  /^(?:package\.json|pnpm-lock\.yaml|pnpm-workspace\.yaml|tsconfig\.json|convex\/tsconfig\.json|\.oxlintrc\.json|\.oxfmtrc\.json|\.fallowrc\.json)$/u;
+
 const FORMAT_IGNORED =
   /^\.agents\/|^\.claude\/|^tools\/oxlint\/anti-slop\/|_generated\/|^src\/routeTree\.gen\.ts$/u;
 
@@ -69,7 +73,9 @@ function inputKey(base: string, files: ReadonlyArray<string>): string {
     { cwd: ROOT, maxBuffer: MAX_BUFFER },
   );
 
-  const hash = createHash("sha256").update(diff);
+  // A rebase onto a newer main keeps the branch diff but changes what it sits on,
+  // so the baseline and the Node version are part of the key.
+  const hash = createHash("sha256").update(`${base}\0${process.version}\0`).update(diff);
 
   for (const file of files) {
     hash.update(`\0${file}\0`);
@@ -168,6 +174,7 @@ async function main(): Promise<void> {
   const formatted = present.filter((file) => FORMATTABLE.test(file) && !FORMAT_IGNORED.test(file));
   const linted = present.filter((file) => CODE.test(file));
   const codeChanged = files.some((file) => CODE.test(file));
+  const configChanged = files.some((file) => CONFIG.test(file));
   const contextChanged = files.some((file) => CONTEXT.test(file));
   const docsOnly = files.every((file) => DOCS.test(file));
   const statuses = git("diff", "--name-status", "--no-renames", base, "--");
@@ -180,7 +187,13 @@ async function main(): Promise<void> {
   const steps: Step[] = [];
   const skipped: string[] = [];
 
-  if (formatted.length > 0) {
+  if (configChanged) {
+    // A settings change can break files this diff never touched, so go repo-wide.
+    steps.push({
+      name: "format (all files; config changed)",
+      args: ["oxfmt", "--check", ".", "!**/_generated/**", "!**/routeTree.gen.ts"],
+    });
+  } else if (formatted.length > 0) {
     steps.push({
       name: `format (${formatted.length} files)`,
       args: ["oxfmt", "--check", ...formatted],
@@ -190,7 +203,12 @@ async function main(): Promise<void> {
   if (docsOnly) {
     skipped.push("lint, typecheck and fallow: documentation only");
   } else {
-    if (linted.length > 0) {
+    if (configChanged) {
+      steps.push({
+        name: "lint (all files; config changed)",
+        args: ["oxlint", "--deny-warnings", "--report-unused-disable-directives-severity=error"],
+      });
+    } else if (linted.length > 0) {
       // The same flags as `pnpm lint`, so this gate fails where CI would.
       steps.push({
         name: `lint (${linted.length} files)`,
@@ -203,7 +221,7 @@ async function main(): Promise<void> {
       });
     }
 
-    if (codeChanged) {
+    if (codeChanged || configChanged) {
       steps.push({
         name: "test (all files; a subset is not faster at this size)",
         args: ["vitest", "run"],
@@ -214,23 +232,24 @@ async function main(): Promise<void> {
       skipped.push("typecheck: no .ts/.tsx changed");
     }
 
-    if (addedOrDeleted) {
+    if (addedOrDeleted || configChanged) {
       steps.push({ name: "fallow dead-code", args: ["fallow", "dead-code"] });
+    } else {
+      skipped.push("fallow: no file added or deleted");
     }
-
-    if (!addedOrDeleted) skipped.push("fallow: no file added or deleted");
   }
 
   // Only the budget test reads the measured docs, so a docs-only diff still runs it.
-  if (contextChanged && !codeChanged) {
+  if (contextChanged && !codeChanged && !configChanged) {
     steps.push({
       name: "test (agent context budget)",
       args: ["vitest", "run", "tools/agent-context/agent-context.test.ts"],
     });
   }
 
-  if (!codeChanged && !contextChanged)
-    skipped.push("tests: no code or measured agent docs changed");
+  if (!codeChanged && !configChanged && !contextChanged) {
+    skipped.push("tests: no code, config or measured agent docs changed");
+  }
 
   const results = await Promise.all(steps.map((step) => runStep(step)));
   const summary = ["check:changed summary"];

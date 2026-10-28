@@ -273,6 +273,15 @@ const SUPPRESSION_DIRECTIVE =
 
 const TS_SUPPRESSION = /^\s*(?:\*\s*)?@ts-(?:expect-error|ignore|nocheck)(?![\w-])(.*)$/su;
 const EMPTY_COMMENT = /^[\s*]*$/u;
+const JUSTIFICATION = /\s-{2,}\s/u;
+
+/** One explanation covers a whole stack, above the run or on a directive in it. */
+function directiveHasReason(comment) {
+  if (JUSTIFICATION.test(comment.value)) return true;
+  const after = TS_SUPPRESSION.exec(comment.value)?.[1];
+
+  return after !== undefined && after.replace(/^[\s:-]+/u, "").trim() !== "";
+}
 
 const requireSuppressionReason = {
   meta: {
@@ -303,16 +312,16 @@ const requireSuppressionReason = {
         const explainedAbove = (directive) => {
           let above = ownLineCommentsByEndLine.get(directive.loc.start.line - 1);
 
-          // Skip the rest of a stacked directive run and blank comment lines, so
-          // one explanation covers the whole stack.
-          while (
-            above !== undefined &&
-            (SUPPRESSION_DIRECTIVE.test(above.value) || EMPTY_COMMENT.test(above.value))
-          ) {
+          while (above !== undefined) {
+            if (!EMPTY_COMMENT.test(above.value)) {
+              if (!SUPPRESSION_DIRECTIVE.test(above.value) || directiveHasReason(above))
+                return true;
+            }
+
             above = ownLineCommentsByEndLine.get(above.loc.start.line - 1);
           }
 
-          return above !== undefined;
+          return false;
         };
 
         for (const directive of sourceCode.getDisableDirectives().directives) {

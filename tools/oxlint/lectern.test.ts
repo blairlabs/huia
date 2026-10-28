@@ -120,6 +120,9 @@ const explained = "ok";
 /* @ts-expect-error */
 // oxlint-disable-next-line lectern/render-pure
 const stacked: number = "text";
+// @ts-expect-error -- the fixture is deliberately invalid
+/* oxlint-disable-next-line lectern/render-pure */
+const sharedReason: number = "text";
 // oxlint-disable-next-line lectern/render-pure // bad
 const unexplained = "bad";
 /* oxlint-disable lectern/render-pure */ // bad

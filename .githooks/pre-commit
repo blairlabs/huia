@@ -30,12 +30,28 @@ for file in "${staged[@]}"; do
   esac
 done
 
+# oxfmt and oxlint read the working tree, so a partially staged file would be
+# checked at the wrong version. Fail rather than report a pass for other bytes.
+unstaged=()
+for file in "${format[@]}"; do
+  if ! git diff --quiet -- "$file"; then
+    unstaged+=("$file")
+  fi
+done
+
+if [ ${#unstaged[@]} -gt 0 ]; then
+  echo "pre-commit: these files have unstaged changes, so the staged version is not what was checked:" >&2
+  printf '  %s\n' "${unstaged[@]}" >&2
+  echo "pre-commit: stage the whole file, or commit with --no-verify." >&2
+  exit 1
+fi
+
 if [ ${#format[@]} -gt 0 ] && ! pnpm exec oxfmt --check "${format[@]}"; then
   echo "pre-commit: format failed. Fix with: pnpm exec oxfmt ${format[*]}" >&2
   exit 1
 fi
 
-if [ ${#code[@]} -gt 0 ] && ! pnpm exec oxlint "${code[@]}"; then
+if [ ${#code[@]} -gt 0 ] && ! pnpm exec oxlint --deny-warnings "${code[@]}"; then
   echo "pre-commit: lint failed. Reproduce with: pnpm exec oxlint ${code[*]}" >&2
   exit 1
 fi

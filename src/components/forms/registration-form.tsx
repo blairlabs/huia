@@ -1,3 +1,4 @@
+import { useEffect, useRef } from "react";
 import { useNavigate } from "@tanstack/react-router";
 import { useAction, useMutation } from "convex/react";
 import type { FunctionArgs, FunctionReturnType } from "convex/server";
@@ -10,6 +11,11 @@ import { Text } from "@/components/text";
 import { Card, CardContent } from "@/components/ui/card";
 import { api } from "@/convex/_generated/api";
 import { validateParticipantAnswers } from "@/convex/lib/participantAnswers";
+import {
+  clearCheckoutAttempt,
+  saveCheckoutAttempt,
+  takeCheckoutAttempt,
+} from "@/lib/checkout-attempt";
 import { formatPrice } from "@/lib/format";
 import { toastError } from "@/lib/toast";
 
@@ -41,6 +47,19 @@ export function RegistrationForm({
   const register = useMutation(api.registrations.register);
   const createCheckout = useAction(api.checkoutsActions.createCheckout);
   const navigate = useNavigate();
+  // Identifies this paid attempt so a retry, double-submit, or return from
+  // Stripe (cancel or browser Back) resumes the same pending checkout. Lives in
+  // memory per form mount; only crosses the redirect via sessionStorage. Rotated
+  // once the attempt registers, so registering again with the same email (e.g.
+  // a second child) gets its own checkout.
+  const submissionKeyRef = useRef<string | null>(null);
+
+  // Returning from Stripe: resume the attempt stored before the redirect, and
+  // remove it so no other tab or later visit picks it up.
+  useEffect(() => {
+    const returning = takeCheckoutAttempt(org, event);
+    if (returning) submissionKeyRef.current = returning;
+  }, [org, event]);
   const isPaid = ticketPriceCents > 0;
 
   const registrationSchema = z
@@ -83,15 +102,20 @@ export function RegistrationForm({
 
       try {
         if (isPaid) {
+          submissionKeyRef.current ??= crypto.randomUUID();
           const result = await createCheckout({
             ...payload,
             discountCode: parsed.discountCode.trim() || undefined,
+            submissionKey: submissionKeyRef.current,
           });
           if ("accessToken" in result) {
+            clearCheckoutAttempt(org, event);
+            submissionKeyRef.current = null;
             toast.success("You're registered!");
             await navigate({ to: "/t/$token", params: { token: result.accessToken } });
             return;
           }
+          saveCheckoutAttempt(org, event, submissionKeyRef.current);
           window.location.href = result.url;
           return;
         }

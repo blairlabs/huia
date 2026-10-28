@@ -52,7 +52,6 @@ const DELIVERY_ATTEMPTS = 3;
 
 // Delays before attempts 2 and 3. A 429 uses Discord's own Retry-After instead.
 const RETRY_DELAYS_MS = [2_000, 10_000] as const;
-const MAX_RETRY_DELAY_MS = 60_000;
 const ERROR_MAX_CHARS = 300;
 const DISCORD_WEBHOOK_IN_TEXT = /https:\/\/(?:ptb\.|canary\.)?discord(?:app)?\.com\/\S+/giu;
 
@@ -390,7 +389,7 @@ async function retryAfterMs(response: Response): Promise<number> {
     // The header is authoritative; don't leave the body unread.
     await discardBody(response);
 
-    return Math.min(header * 1_000, MAX_RETRY_DELAY_MS);
+    return header * 1_000;
   }
 
   let retryAfter: number | undefined;
@@ -405,7 +404,7 @@ async function retryAfterMs(response: Response): Promise<number> {
   await discardBody(response);
 
   if (retryAfter !== undefined && Number.isFinite(retryAfter) && retryAfter > 0) {
-    return Math.min(retryAfter * 1_000, MAX_RETRY_DELAY_MS);
+    return retryAfter * 1_000;
   }
 
   return RETRY_DELAYS_MS[0];

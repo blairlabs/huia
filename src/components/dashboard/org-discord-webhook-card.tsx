@@ -12,9 +12,11 @@ import type { useOrg } from "@/lib/use-org";
 import { useAppForm } from "@/components/forms/form";
 import { resetIfUnedited, useSyncedForm } from "@/hooks/use-synced-form";
 import { OrgSettingsFormCard } from "@/components/dashboard/org-settings-form-card";
+import { FormFieldSkeleton } from "@/components/dashboard/skeletons/shared";
 import { Stack } from "@/components/layout";
 import { Text } from "@/components/text";
 import { Button } from "@/components/ui/button";
+import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { formatDateTime } from "@/lib/format";
 import { toastError } from "@/lib/toast";
 
@@ -55,6 +57,23 @@ function enabledEventsFor(draft: WebhookDraft): DiscordWebhookEventType[] {
   return kinds;
 }
 
+function DiscordWebhookCardSkeleton() {
+  return (
+    <Card>
+      <CardHeader>
+        <CardTitle>Discord webhook</CardTitle>
+      </CardHeader>
+      <CardContent>
+        <Stack gap={4}>
+          <FormFieldSkeleton />
+          <FormFieldSkeleton />
+          <FormFieldSkeleton />
+        </Stack>
+      </CardContent>
+    </Card>
+  );
+}
+
 function DeliveryStatus({ webhook, timeZone }: { webhook: Webhook | undefined; timeZone: string }) {
   if (!webhook) return null;
 
@@ -78,7 +97,9 @@ function DeliveryStatus({ webhook, timeZone }: { webhook: Webhook | undefined; t
 }
 
 export function OrgDiscordWebhookCard({ org, isAdmin }: { org: Org; isAdmin: boolean }) {
-  const { data: webhook } = useQuery(convexQuery(api.discordWebhooks.get, isAdmin ? {} : "skip"));
+  const { data: webhook, isPending } = useQuery(
+    convexQuery(api.discordWebhooks.get, isAdmin ? {} : "skip"),
+  );
 
   const update = useMutation(api.discordWebhooks.update);
   const sendTest = useAction(api.discordWebhooks.sendTest);
@@ -107,6 +128,10 @@ export function OrgDiscordWebhookCard({ org, isAdmin }: { org: Org; isAdmin: boo
   });
 
   useSyncedForm(form, webhookSignature(webhook), org._id, () => webhookDraft(webhook));
+
+  // Do not expose an empty draft while the saved settings are still loading:
+  // an early edit would keep false switches and saving could disable them.
+  if (isAdmin && isPending) return <DiscordWebhookCardSkeleton />;
 
   async function handleSendTest() {
     setSendingTest(true);

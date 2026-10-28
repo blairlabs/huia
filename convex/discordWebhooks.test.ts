@@ -465,6 +465,44 @@ test("a rejected fetch does not fail registration and records a failure", async 
   expect(webhook?.lastSuccessAt).toBeUndefined();
 });
 
+test("a 429 waits for Discord's full retry-after", async () => {
+  const t = convexTest(schema, modules);
+  const { identity, event } = await seedEvent(t);
+
+  vi.stubGlobal("fetch", () =>
+    Promise.resolve(
+      new Response(JSON.stringify({ retry_after: 180 }), {
+        status: 429,
+        headers: { "retry-after": "180", "content-type": "application/json" },
+      }),
+    ),
+  );
+
+  await t.withIdentity(identity).mutation(api.discordWebhooks.update, {
+    url: DISCORD_URL,
+    enabledEvents: ["registration.created"],
+  });
+
+  await t.mutation(api.registrations.register, {
+    eventSlug: event.slug,
+    attendeeName: "Ada Lovelace",
+    attendeeEmail: "ada@example.com",
+    answers: {},
+  });
+
+  const before = Date.now();
+  await t.finishAllScheduledFunctions(() => {});
+
+  const retries = await t.run(async (ctx) =>
+    (await ctx.db.system.query("_scheduled_functions").collect()).filter(
+      (job) => job.state.kind === "pending" && job.name.includes("discordWebhooks:deliver"),
+    ),
+  );
+
+  expect(retries).toHaveLength(1);
+  expect(retries[0]?.scheduledTime).toBeGreaterThanOrEqual(before + 179_000);
+});
+
 test("a result from a replaced URL does not overwrite the new status", async () => {
   const t = convexTest(schema, modules);
   const { orgId, identity } = await seedEvent(t);

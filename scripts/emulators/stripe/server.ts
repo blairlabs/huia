@@ -33,12 +33,13 @@ import {
   type Reply,
   type Route,
 } from "./http.ts";
+import { LOOPBACK_HOST, httpUrl } from "../../lib/urls.ts";
 import { page } from "./pages.ts";
 import { resetRoute } from "./reset.ts";
 import { clearState, state } from "./store.ts";
 
 const EXPIRY_SWEEP_MS = 15_000;
-const HOST = "127.0.0.1";
+const HOST = LOOPBACK_HOST;
 
 // The launcher's readiness probe, and somewhere to land when poking around.
 const indexRoute: Route = {
@@ -114,7 +115,7 @@ if (!Number.isInteger(port) || port <= 0) {
   console.error(`Set ${STRIPE_EMULATOR_PORT_ENV} to the port to listen on.`);
   process.exit(1);
 }
-const origin = `http://${HOST}:${port}`;
+const origin = httpUrl(HOST, port);
 
 seedAccounts();
 

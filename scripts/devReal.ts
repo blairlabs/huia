@@ -10,8 +10,9 @@
 import { spawn } from "node:child_process";
 import { existsSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import path from "node:path";
-import { ROOT, convexTargetFor, syncConvexEnv } from "./lib/convex.ts";
-import { emulatorServices, mergeEnv } from "./lib/devServices.ts";
+import { exitOnError } from "./lib/cli.ts";
+import { ENV_LOCAL, ROOT, convexTargetFor, syncConvexEnv } from "./lib/convex.ts";
+import { emulatorServices } from "./lib/devServices.ts";
 import {
   CONVEX_FOLDER,
   InfisicalSetupError,
@@ -20,31 +21,26 @@ import {
   infisicalRunCommand,
   readInfisicalFolder,
 } from "./lib/infisical.ts";
-import type { Ports } from "./lib/ports.ts";
 
-const ENV_LOCAL = path.join(ROOT, ".env.local");
 // `convex dev` writes the deployment it runs against into .env.local. Keep a
 // copy so this checkout's zero-config local setup comes back afterwards, even
 // after a crash (restored on the next run).
 const ENV_LOCAL_BACKUP = path.join(ROOT, ".env.local.dev-real-backup");
 
-// Every port reads as 0, so an emulator URL shows up as `…:0`.
-const PLACEHOLDER_PORTS: Ports = new Proxy({}, { get: () => 0 });
-
-type EnvField = "convexEnv" | "viteEnv";
+type EnvField = "vite" | "convex";
 
 /**
- * Names of values that would point real services at a local emulator: an
- * emulator-only URL variable, or a value equal to an emulator's fixed
- * credential. Empty when the values are safe to use.
+ * Names of values that would point real services at a local emulator: a
+ * variable an emulator owns outright, or one holding its exact credential.
+ * Empty when the values are safe to use.
  */
 function emulatorValueNames(values: Record<string, string>, field: EnvField): string[] {
-  const emulatorEnv = mergeEnv(emulatorServices, (s) => s[field]?.(PLACEHOLDER_PORTS));
-  return Object.keys(values).filter((name) => {
-    const emulatorValue = emulatorEnv[name];
-    if (emulatorValue === undefined) return false;
-    return emulatorValue.includes(":0") || values[name] === emulatorValue;
-  });
+  return Object.keys(values).filter((name) =>
+    emulatorServices.some((service) => {
+      const marker = service.emulatorEnv?.[field]?.[name];
+      return marker === true || (marker !== undefined && values[name] === marker);
+    }),
+  );
 }
 
 function assertNoEmulatorValues(folder: string, values: Record<string, string>, field: EnvField) {
@@ -58,7 +54,7 @@ function assertNoEmulatorValues(folder: string, values: Record<string, string>, 
 
 async function cloudTargetFromWeb() {
   const web = await readInfisicalFolder(WEB_FOLDER);
-  assertNoEmulatorValues(WEB_FOLDER, web, "viteEnv");
+  assertNoEmulatorValues(WEB_FOLDER, web, "vite");
   const target = convexTargetFor(web.CONVEX_DEPLOYMENT);
   if (target.kind !== "cloud") {
     throw new InfisicalSetupError(
@@ -72,7 +68,7 @@ async function cloudTargetFromWeb() {
 async function syncConvexFolder() {
   const target = await cloudTargetFromWeb();
   const values = await readInfisicalFolder(CONVEX_FOLDER);
-  assertNoEmulatorValues(CONVEX_FOLDER, values, "convexEnv");
+  assertNoEmulatorValues(CONVEX_FOLDER, values, "convex");
   const changed = await syncConvexEnv(target, values);
   console.log(
     changed.length > 0
@@ -126,7 +122,4 @@ async function main() {
   process.exit(await runLauncher());
 }
 
-main().catch((err: unknown) => {
-  console.error(err instanceof Error ? err.message : err);
-  process.exit(1);
-});
+main().catch(exitOnError);

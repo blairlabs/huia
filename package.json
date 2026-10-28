@@ -6,7 +6,6 @@
     "dev": "node scripts/dev.ts",
     "dev:real": "node scripts/devReal.ts",
     "env:sync": "node scripts/devReal.ts sync",
-    "dev:web": "vite dev --port 3000",
     "dev:convex": "convex dev",
     "db:seed": "node scripts/db.ts seed",
     "db:reset": "node scripts/db.ts reset",

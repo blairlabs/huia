@@ -5,6 +5,7 @@
 import { rmSync } from "node:fs";
 import { ROOT } from "../../lib/convex.ts";
 import { readSavedPorts } from "../../lib/ports.ts";
+import { loopbackUrl } from "../../lib/urls.ts";
 import { STRIPE_EMULATOR_SERVICE, STRIPE_EMULATOR_STATE_FILE } from "./config.ts";
 import { header, json, type Route } from "./http.ts";
 
@@ -36,7 +37,7 @@ export async function resetStripeEmulator(): Promise<void> {
   const port = readSavedPorts()[STRIPE_EMULATOR_SERVICE];
   if (port !== undefined) {
     try {
-      const response = await fetch(`http://127.0.0.1:${port}${RESET_PATH}`, {
+      const response = await fetch(`${loopbackUrl(port)}${RESET_PATH}`, {
         method: "POST",
         headers: { [ROOT_HEADER]: ROOT },
         signal: AbortSignal.timeout(2000),

@@ -5,10 +5,10 @@
 // `dev` environment, in two folders:
 //   /web     Vite and server-function env, injected into the launcher
 //   /convex  Convex deployment env, synced with `convex env set`
-import { spawn } from "node:child_process";
 import { existsSync } from "node:fs";
 import path from "node:path";
 import { ROOT } from "./convex.ts";
+import { runCommand, type CommandResult } from "./runCommand.ts";
 
 const INFISICAL_ENV = "dev";
 export const WEB_FOLDER = "/web";
@@ -19,20 +19,8 @@ const INFISICAL_BIN = "infisical";
 /** A setup problem with a message that says how to fix it. */
 export class InfisicalSetupError extends Error {}
 
-type Result = { code: number | null; stdout: string; stderr: string; missing: boolean };
-
-function runInfisical(args: readonly string[]): Promise<Result> {
-  return new Promise((resolve) => {
-    const child = spawn(INFISICAL_BIN, args, { cwd: ROOT, stdio: ["ignore", "pipe", "pipe"] });
-    let stdout = "";
-    let stderr = "";
-    child.stdout.on("data", (chunk: Buffer) => (stdout += chunk));
-    child.stderr.on("data", (chunk: Buffer) => (stderr += chunk));
-    child.on("error", (err: NodeJS.ErrnoException) =>
-      resolve({ code: null, stdout, stderr: err.message, missing: err.code === "ENOENT" }),
-    );
-    child.on("exit", (code) => resolve({ code, stdout, stderr, missing: false }));
-  });
+function runInfisical(args: readonly string[]): Promise<CommandResult> {
+  return runCommand(INFISICAL_BIN, args, { cwd: ROOT });
 }
 
 /** Fails with a fix-it message unless the CLI is installed and the project linked. */

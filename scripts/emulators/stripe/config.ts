@@ -1,6 +1,7 @@
 /// <reference types="node" />
 import path from "node:path";
 import { ROOT } from "../../lib/convex.ts";
+import { STRIPE_API_VERSION } from "../../../convex/lib/stripeApiVersion.ts";
 
 // Fixed credentials shared by the Stripe emulator and the local Convex
 // deployment (`pnpm dev` pushes them as Convex env). Deliberately not
@@ -13,8 +14,8 @@ export const STRIPE_EMULATOR_ACCOUNTS_WEBHOOK_SECRET = "lectern-dev-stripe-accou
 /** Environment the launcher passes to the emulator process. */
 export const STRIPE_EMULATOR_PORT_ENV = "STRIPE_EMULATOR_PORT";
 
-/** Stamped on v1 events; the API version `getStripe()` pins in convex/lib/stripe.ts. */
-export const STRIPE_API_VERSION = "2026-06-24.dahlia";
+/** Stamped on v1 events; the same version `getStripe()` pins. */
+export { STRIPE_API_VERSION };
 
 // Emulator state, persisted next to the local Convex backend's own state so
 // connected accounts and open checkouts survive a `pnpm dev` restart, and go

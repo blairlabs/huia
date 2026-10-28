@@ -4,6 +4,7 @@
 // .env.local this needs no configuration: it creates an anonymous local
 // Convex backend whose state lives in .convex/ inside this checkout.
 import { setTimeout as sleep } from "node:timers/promises";
+import { exitOnError } from "./lib/cli.ts";
 import {
   CONVEX_BIN,
   ROOT,
@@ -48,6 +49,11 @@ async function main() {
         mergeEnv(services, (s) => s.convexEnv?.(ports)),
       )
     : [];
+
+  // Emulator seeds are written before their processes start.
+  for (const service of services) {
+    await service.prepare?.(target);
+  }
 
   const group = new ProcessGroup();
   group.log("dev", isLocal ? "local Convex backend" : `Convex deployment ${target.deployment}`);
@@ -98,7 +104,4 @@ async function main() {
   for (const link of links) group.log("dev", `${link.label.padEnd(labelWidth)}  ${link.url}`);
 }
 
-main().catch((err: unknown) => {
-  console.error(err instanceof Error ? err.message : err);
-  process.exit(1);
-});
+main().catch(exitOnError);

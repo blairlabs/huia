@@ -5,23 +5,22 @@
 // Both work whether or not `pnpm dev` is running, and only against a local
 // Convex backend; the Convex functions refuse anywhere else too.
 import { resetStripeEmulator } from "./emulators/stripe/reset.ts";
+import { exitOnError } from "./lib/cli.ts";
 import { ensureLocalDeployment, readConvexTarget, runConvex } from "./lib/convex.ts";
 
-const command = process.argv[2];
-if (command !== "seed" && command !== "reset") {
-  console.error("Usage: node scripts/db.ts <seed|reset>");
-  process.exit(1);
-}
+async function main() {
+  const command = process.argv[2];
+  if (command !== "seed" && command !== "reset") {
+    throw new Error("Usage: node scripts/db.ts <seed|reset>");
+  }
 
-const target = readConvexTarget();
-if (target.kind !== "local") {
-  console.error(
-    `db:${command} only runs against a local Convex backend; .env.local targets ${target.deployment}.`,
-  );
-  process.exit(1);
-}
+  const target = readConvexTarget();
+  if (target.kind !== "local") {
+    throw new Error(
+      `db:${command} only runs against a local Convex backend; .env.local targets ${target.deployment}.`,
+    );
+  }
 
-try {
   // The first function call pushes the current code, so this works while
   // `pnpm dev` is not running. A just-created deployment is already current.
   const created = await ensureLocalDeployment(target);
@@ -35,7 +34,6 @@ try {
   const result = await run("devSeed:seed", !created && command === "seed");
   const { seeded } = JSON.parse(result) as { seeded: boolean };
   console.log(seeded ? "Seeded local database." : "Local database already seeded.");
-} catch (err) {
-  console.error(err instanceof Error ? err.message : err);
-  process.exit(1);
 }
+
+main().catch(exitOnError);

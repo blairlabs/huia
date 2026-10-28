@@ -1,13 +1,14 @@
 /// <reference types="node" />
-import { spawn } from "node:child_process";
 import { existsSync, readFileSync, writeFileSync } from "node:fs";
 import path from "node:path";
 import { parseEnv } from "node:util";
 import { isPortFree } from "./ports.ts";
+import { runCommand } from "./runCommand.ts";
+import { loopbackUrl } from "./urls.ts";
 
 export const ROOT = path.resolve(import.meta.dirname, "../..");
 export const CONVEX_BIN = path.join(ROOT, "node_modules/.bin/convex");
-const ENV_LOCAL = path.join(ROOT, ".env.local");
+export const ENV_LOCAL = path.join(ROOT, ".env.local");
 const LOCAL_BACKEND_CONFIG = path.join(ROOT, ".convex/local/default/config.json");
 
 /**
@@ -52,28 +53,22 @@ type RunOptions = { input?: string; quiet?: boolean };
  * local deployment the CLI reuses the running backend or starts a temporary
  * one, so this works whether or not `pnpm dev` is running.
  */
-export function runConvex(
+export async function runConvex(
   target: ConvexTarget,
   args: readonly string[],
   { input, quiet = false }: RunOptions = {},
 ): Promise<string> {
-  return new Promise((resolve, reject) => {
-    const child = spawn(CONVEX_BIN, args, {
-      cwd: ROOT,
-      env: convexProcessEnv(target),
-      stdio: [input === undefined ? "ignore" : "pipe", "pipe", quiet ? "pipe" : "inherit"],
-    });
-    let stdout = "";
-    let stderr = "";
-    child.stdout?.on("data", (chunk: Buffer) => (stdout += chunk));
-    child.stderr?.on("data", (chunk: Buffer) => (stderr += chunk));
-    child.on("error", reject);
-    child.on("exit", (code) => {
-      if (code === 0) resolve(stdout);
-      else reject(new Error(`convex ${args.join(" ")} exited with ${code}\n${stderr}`.trim()));
-    });
-    if (input !== undefined) child.stdin?.end(input);
+  const result = await runCommand(CONVEX_BIN, args, {
+    cwd: ROOT,
+    env: convexProcessEnv(target),
+    input,
+    onStderr: quiet ? undefined : (chunk) => process.stderr.write(chunk),
   });
+  if (result.missing) throw new Error(`Convex CLI not found at ${CONVEX_BIN}`);
+  if (result.code !== 0) {
+    throw new Error(`convex ${args.join(" ")} exited with ${result.code}\n${result.stderr}`.trim());
+  }
+  return result.stdout;
 }
 
 type LocalBackendConfig = { ports: { cloud: number; site: number }; adminKey: string };
@@ -89,13 +84,13 @@ function readLocalBackendConfig(): LocalBackendConfig | undefined {
  */
 export function readLocalConvexSiteUrl(): string | undefined {
   const config = readLocalBackendConfig();
-  return config && `http://127.0.0.1:${config.ports.site}`;
+  return config && loopbackUrl(config.ports.site);
 }
 
 async function isOwnBackend(config: LocalBackendConfig): Promise<boolean> {
   try {
     const response = await fetch(
-      `http://127.0.0.1:${config.ports.cloud}/api/v1/list_environment_variables`,
+      `${loopbackUrl(config.ports.cloud)}/api/v1/list_environment_variables`,
       { headers: { Authorization: `Convex ${config.adminKey}` } },
     );
     return response.ok;
@@ -125,8 +120,8 @@ async function moveLocalBackendOffTakenPorts(): Promise<void> {
   writeFileSync(
     ENV_LOCAL,
     readFileSync(ENV_LOCAL, "utf8")
-      .replace(/^VITE_CONVEX_URL=.*$/m, `VITE_CONVEX_URL=http://127.0.0.1:${port}`)
-      .replace(/^VITE_CONVEX_SITE_URL=.*$/m, `VITE_CONVEX_SITE_URL=http://127.0.0.1:${port + 1}`),
+      .replace(/^VITE_CONVEX_URL=.*$/m, `VITE_CONVEX_URL=${loopbackUrl(port)}`)
+      .replace(/^VITE_CONVEX_SITE_URL=.*$/m, `VITE_CONVEX_SITE_URL=${loopbackUrl(port + 1)}`),
   );
   console.log(`Port ${cloud} is taken by another checkout; moved this Convex backend to ${port}.`);
 }

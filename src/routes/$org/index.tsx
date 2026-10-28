@@ -5,7 +5,7 @@ import { Calendar03Icon, Location01Icon } from "@hugeicons/core-free-icons";
 import type { FunctionReturnType } from "convex/server";
 import { api } from "@/convex/_generated/api";
 import { Container, Row, Stack } from "@/components/layout";
-import { RichText } from "@/components/rich-text";
+import { RichTextRenderer } from "@/components/rich-text-renderer";
 import { PublicOrgBreadcrumb } from "@/components/public/public-breadcrumbs";
 import { Text } from "@/components/text";
 import { Button } from "@/components/ui/button";
@@ -151,7 +151,7 @@ function PublicOrgPage() {
             <Stack gap={3}>
               <Text variant="title">{page.org.name}</Text>
               {hasRichTextContent(page.org.publicDescription) ? (
-                <RichText content={page.org.publicDescription} />
+                <RichTextRenderer content={page.org.publicDescription} />
               ) : null}
             </Stack>
             <Row className="justify-between">

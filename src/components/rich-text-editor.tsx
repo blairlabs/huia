@@ -10,9 +10,13 @@ import {
 import { Toggle } from "@/components/ui/toggle";
 import { richTextListClass } from "@/lib/rich-text-content";
 import { useTiptapContentSync } from "@/lib/use-tiptap-content-sync";
+import { cn } from "@/lib/utils";
 import type { JSONContent } from "@tiptap/react";
 
-const proseClass = `prose prose-sm prose-zinc max-w-none focus:outline-none min-h-40 ${richTextListClass}`;
+const proseClass = cn(
+  "prose prose-sm prose-zinc max-w-none focus:outline-none min-h-40",
+  richTextListClass,
+);
 
 export function RichTextEditor({
   value,

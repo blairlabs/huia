@@ -1,6 +1,7 @@
 import { Fragment } from "react";
 import type { ReactNode } from "react";
 import { richTextListClass, type RichTextContent } from "@/lib/rich-text-content";
+import { cn } from "@/lib/utils";
 
 type RichTextNode = NonNullable<RichTextContent["content"]>[number];
 
@@ -11,7 +12,9 @@ type RichTextNode = NonNullable<RichTextContent["content"]>[number];
 export function RichTextRenderer({ content }: { content?: RichTextContent }) {
   if (!content) return null;
   return (
-    <div className={`max-w-none ${richTextListClass}`}>{renderRichTextNodes(content.content)}</div>
+    <div className={cn("max-w-none", richTextListClass)}>
+      {renderRichTextNodes(content.content)}
+    </div>
   );
 }
 

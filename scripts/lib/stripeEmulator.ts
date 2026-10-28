@@ -1,7 +1,6 @@
 /// <reference types="node" />
 import path from "node:path";
 import {
-  STRIPE_EMULATOR_ACCOUNTS_WEBHOOK_SECRET,
   STRIPE_EMULATOR_CHECKOUT_WEBHOOK_SECRET,
   STRIPE_EMULATOR_PORT_ENV,
   STRIPE_EMULATOR_SECRET_KEY,
@@ -12,8 +11,8 @@ import type { DevService } from "./devServices.ts";
 import { loopbackUrl } from "./urls.ts";
 
 /**
- * The local Stripe stand-in (scripts/emulators/stripe). Checkout and Connect
- * onboarding pages, with signed webhooks, against the real `stripe` SDK.
+ * The local Stripe stand-in (scripts/emulators/stripe). Hosted checkout pages,
+ * with signed webhooks, against the real `stripe` SDK.
  */
 export const stripeEmulatorService: DevService = {
   name: STRIPE_EMULATOR_SERVICE,
@@ -27,14 +26,12 @@ export const stripeEmulatorService: DevService = {
   convexEnv: (ports) => ({
     STRIPE_SECRET_KEY: STRIPE_EMULATOR_SECRET_KEY,
     STRIPE_WEBHOOK_SECRET: STRIPE_EMULATOR_CHECKOUT_WEBHOOK_SECRET,
-    STRIPE_ACCOUNT_WEBHOOK_SECRET: STRIPE_EMULATOR_ACCOUNTS_WEBHOOK_SECRET,
     STRIPE_API_BASE_URL: loopbackUrl(ports[STRIPE_EMULATOR_SERVICE]),
   }),
   emulatorEnv: {
     convex: {
       STRIPE_SECRET_KEY: STRIPE_EMULATOR_SECRET_KEY,
       STRIPE_WEBHOOK_SECRET: STRIPE_EMULATOR_CHECKOUT_WEBHOOK_SECRET,
-      STRIPE_ACCOUNT_WEBHOOK_SECRET: STRIPE_EMULATOR_ACCOUNTS_WEBHOOK_SECRET,
       // Any value: the emulator's origin, whichever port the launcher picks.
       STRIPE_API_BASE_URL: true,
     },

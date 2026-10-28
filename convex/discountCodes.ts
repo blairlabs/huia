@@ -4,7 +4,7 @@ import type { Doc, Id } from "./_generated/dataModel";
 import type { MutationCtx } from "@/convex/_generated/server";
 import { mutation, query } from "@/convex/_generated/server";
 import { requireEventEditable, requireEventWithMembership } from "@/convex/lib/events";
-import { LIST_LIMIT } from "./lib/limits";
+import { CAPPED_LIST_READ_LIMIT, toCappedList } from "./lib/cappedList";
 
 function normalizeCode(code: string): string {
   return code.trim().toUpperCase();
@@ -142,11 +142,13 @@ export const listForEvent = query({
   args: { eventId: v.id("events") },
   handler: async (ctx, { eventId }) => {
     await requireEventWithMembership(ctx, eventId);
-    return ctx.db
-      .query("discountCodes")
-      .withIndex("by_event", (q) => q.eq("eventId", eventId))
-      .order("desc")
-      .take(LIST_LIMIT);
+    return toCappedList(
+      await ctx.db
+        .query("discountCodes")
+        .withIndex("by_event", (q) => q.eq("eventId", eventId))
+        .order("desc")
+        .take(CAPPED_LIST_READ_LIMIT),
+    );
   },
 });
 

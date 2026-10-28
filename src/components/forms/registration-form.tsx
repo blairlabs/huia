@@ -5,6 +5,7 @@ import type { FunctionArgs, FunctionReturnType } from "convex/server";
 import { toast } from "sonner";
 import { z } from "zod";
 import { PublicRegisterBreadcrumb } from "@/components/public/public-breadcrumbs";
+import { PolicyLinks } from "@/components/public/policy-links";
 import { useAppForm } from "@/components/forms/form";
 import { Container, Stack } from "@/components/layout";
 import { Text } from "@/components/text";
@@ -30,19 +31,17 @@ type RegistrationField = PublicEvent["fields"][number];
 const answerValueSchema = z.union([z.string(), z.boolean(), z.null()]);
 
 export function RegistrationForm({
-  org,
   event,
   eventName,
   fields,
   ticketPriceCents,
-  organisation,
+  org,
 }: {
-  org: string;
   event: string;
   eventName: string;
   fields: RegistrationField[];
   ticketPriceCents: number;
-  organisation: PublicEvent["org"];
+  org: PublicEvent["org"];
 }) {
   const register = useMutation(api.registrations.register);
   const createCheckout = useAction(api.checkoutsActions.createCheckout);
@@ -57,9 +56,9 @@ export function RegistrationForm({
   // Returning from Stripe: resume the attempt stored before the redirect, and
   // remove it so no other tab or later visit picks it up.
   useEffect(() => {
-    const returning = takeCheckoutAttempt(org, event);
+    const returning = takeCheckoutAttempt(event);
     if (returning) submissionKeyRef.current = returning;
-  }, [org, event]);
+  }, [event]);
   const isPaid = ticketPriceCents > 0;
 
   const registrationSchema = z
@@ -93,7 +92,6 @@ export function RegistrationForm({
     onSubmit: async ({ value }) => {
       const parsed = registrationSchema.parse(value);
       const payload = {
-        orgSlug: org,
         eventSlug: event,
         attendeeName: parsed.attendeeName,
         attendeeEmail: parsed.attendeeEmail,
@@ -109,13 +107,13 @@ export function RegistrationForm({
             submissionKey: submissionKeyRef.current,
           });
           if ("accessToken" in result) {
-            clearCheckoutAttempt(org, event);
+            clearCheckoutAttempt(event);
             submissionKeyRef.current = null;
             toast.success("You're registered!");
             await navigate({ to: "/t/$token", params: { token: result.accessToken } });
             return;
           }
-          saveCheckoutAttempt(org, event, submissionKeyRef.current);
+          saveCheckoutAttempt(event, submissionKeyRef.current);
           window.location.href = result.url;
           return;
         }
@@ -132,7 +130,7 @@ export function RegistrationForm({
   return (
     <Container size="5xl">
       <div className="mb-8">
-        <PublicRegisterBreadcrumb org={organisation} eventSlug={event} eventName={eventName} />
+        <PublicRegisterBreadcrumb org={org} eventSlug={event} eventName={eventName} />
       </div>
       <Stack gap={6}>
         <Stack gap={1}>
@@ -221,6 +219,7 @@ export function RegistrationForm({
             </form>
           </CardContent>
         </Card>
+        <PolicyLinks org={org} className="text-muted-foreground" />
       </Stack>
     </Container>
   );

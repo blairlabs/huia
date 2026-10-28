@@ -2,13 +2,8 @@
 import { createHmac } from "node:crypto";
 import { setTimeout as sleep } from "node:timers/promises";
 import { readLocalConvexSiteUrl } from "../../lib/convex.ts";
-import {
-  STRIPE_API_VERSION,
-  STRIPE_EMULATOR_ACCOUNTS_WEBHOOK_SECRET,
-  STRIPE_EMULATOR_CHECKOUT_WEBHOOK_SECRET,
-} from "./config.ts";
+import { STRIPE_API_VERSION, STRIPE_EMULATOR_CHECKOUT_WEBHOOK_SECRET } from "./config.ts";
 import { nowSeconds, randomId } from "./http.ts";
-import type { V2Event } from "./store.ts";
 
 const ATTEMPTS = 3;
 const RETRY_DELAY_MS = 1000;
@@ -48,15 +43,13 @@ async function deliver(path: string, type: string, payload: string, secret: stri
 }
 
 /**
- * A v1 snapshot event from a connected account, as a Connect webhook endpoint
- * receives it (`account` names the connected account). Lectern's checkout
- * endpoint at /webhooks/stripe is that Connect endpoint.
+ * A v1 snapshot event for a checkout session on the account that owns the API
+ * key, delivered to that account's endpoint at /webhooks/stripe.
  */
-export async function deliverConnectEvent(type: string, account: string, object: object) {
+export async function deliverCheckoutEvent(type: string, object: object) {
   const event = {
     id: randomId("evt", 24),
     object: "event",
-    account,
     api_version: STRIPE_API_VERSION,
     created: nowSeconds(),
     data: { object },
@@ -70,20 +63,5 @@ export async function deliverConnectEvent(type: string, account: string, object:
     type,
     JSON.stringify(event),
     STRIPE_EMULATOR_CHECKOUT_WEBHOOK_SECRET,
-  );
-}
-
-/**
- * A v2 thin event notification, as an event destination for the platform's
- * own events receives it: no object snapshot, just `related_object`, which
- * the handler fetches. The full event stays retrievable at /v2/core/events/:id.
- */
-export async function deliverThinEvent(event: V2Event) {
-  const { data: _data, ...notification } = event;
-  await deliver(
-    "/webhooks/stripe/accounts",
-    event.type,
-    JSON.stringify(notification),
-    STRIPE_EMULATOR_ACCOUNTS_WEBHOOK_SECRET,
   );
 }

@@ -49,12 +49,10 @@ const composeSchema = z
 
 export function ComposeForm({
   eventId,
-  orgSlug,
   variables,
   recipientCount,
 }: {
   eventId: Id<"events">;
-  orgSlug: string;
   variables: Variable[];
   recipientCount: number;
 }) {
@@ -77,8 +75,8 @@ export function ComposeForm({
         });
         toast.success(scheduledFor ? "Email scheduled" : "Email is sending");
         await navigate({
-          to: "/dashboard/$org/events/$event/communications",
-          params: { org: orgSlug, event: eventId },
+          to: "/dashboard/events/$event/communications",
+          params: { event: eventId },
         });
       } catch (err) {
         toastError(err, "Could not send email");

@@ -17,13 +17,13 @@ export function EventOverviewActions({
   publicUrl,
   status,
   isPublic,
-  isOwner,
+  isAdmin,
 }: {
   eventId: Id<"events">;
   publicUrl: string;
   status: EventStatus;
   isPublic: boolean;
-  isOwner: boolean;
+  isAdmin: boolean;
 }) {
   const setStatus = useMutation(api.events.setStatus);
   const [pendingStatus, setPendingStatus] = useState<EventStatus | null>(null);
@@ -42,7 +42,7 @@ export function EventOverviewActions({
 
   const [primaryTransition] = nextEventStatuses(status);
   const showView = isPublic;
-  const showTransition = isOwner && primaryTransition !== undefined;
+  const showTransition = isAdmin && primaryTransition !== undefined;
 
   if (!showView && !showTransition) return null;
 

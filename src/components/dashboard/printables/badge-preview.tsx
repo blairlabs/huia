@@ -1,4 +1,4 @@
-import { useEffect, useState, type HTMLAttributes } from "react";
+import { useEffect, useMemo, useState, type HTMLAttributes } from "react";
 import {
   alignmentToFlex,
   computeBadgeLayout,
@@ -6,7 +6,7 @@ import {
 } from "@/components/dashboard/printables/badge-layout";
 import { LineRegionHtml } from "@/components/dashboard/printables/line-region-html";
 import { computeBadgeFramePt } from "@/components/dashboard/printables/badge-frame";
-import { buildBadgeFontFaceCss } from "@/components/dashboard/printables/badge-font-css";
+import { BADGE_FONT_FACE_CSS } from "@/components/dashboard/printables/badge-font-css";
 import { isBadgeSizeValid, mmToPt } from "@/components/dashboard/printables/types";
 import type { BadgeBranding, BadgeConfig } from "@/components/dashboard/printables/types";
 import type { CSSProperties } from "react";
@@ -28,6 +28,11 @@ function HtmlBadgePreview({
   cornerRadiusPt: number;
 }) {
   const accentHeightPt = mmToPt(config.accentHeightMm);
+  // Layout depends only on these inputs, so unrelated re-renders reuse it.
+  const layout = useMemo(
+    () => computeBadgeLayout({ config, branding, widthPt, heightPt }),
+    [config, branding, widthPt, heightPt],
+  );
   const {
     padding,
     topInset,
@@ -41,7 +46,7 @@ function HtmlBadgePreview({
     sponsors,
     topPlacement,
     bottomPlacement,
-  } = computeBadgeLayout({ config, branding, widthPt, heightPt });
+  } = layout;
 
   const badgeStyle: CSSProperties = {
     position: "relative",
@@ -250,7 +255,7 @@ export function BadgePreview({ branding, config }: BadgePreviewProps) {
                 },
               } as HTMLAttributes<HTMLDivElement> & { xmlns: string })}
             >
-              <style>{buildBadgeFontFaceCss()}</style>
+              <style>{BADGE_FONT_FACE_CSS}</style>
               <div
                 style={{
                   position: "absolute",

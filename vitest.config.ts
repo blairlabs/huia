@@ -1,18 +1,15 @@
-import { fileURLToPath } from "node:url";
+import path from "node:path";
 import { defineConfig } from "vitest/config";
 
-// Convex functions import through the "@/convex" alias, which the app resolves
-// from tsconfig. Vitest needs the same mapping to load those modules.
-const convexDirectory = fileURLToPath(new URL("./convex", import.meta.url));
+const root = import.meta.dirname;
 
 export default defineConfig({
   resolve: {
-    alias: {
-      "@/convex": convexDirectory,
-    },
+    // Matches the "@/convex/*" alias in convex/tsconfig.json, so Convex
+    // modules resolve the same way under test as they do in the app.
+    alias: [{ find: /^@\/convex\//, replacement: `${path.join(root, "convex")}/` }],
   },
   test: {
     environment: "edge-runtime",
-    include: ["convex/**/*.test.ts"],
   },
 });

@@ -7,7 +7,7 @@ export async function getCurrentUser(ctx: QueryCtx | MutationCtx): Promise<Doc<"
   if (!identity) return null;
   return await ctx.db
     .query("users")
-    .withIndex("by_workos_id", (q) => q.eq("workosUserId", identity.subject))
+    .withIndex("by_subject", (q) => q.eq("subject", identity.subject))
     .unique();
 }
 
@@ -17,41 +17,60 @@ export async function requireUser(ctx: QueryCtx | MutationCtx): Promise<Doc<"use
   return user;
 }
 
-export async function getCurrentWorkosUserId(ctx: QueryCtx | MutationCtx): Promise<string | null> {
-  const identity = await ctx.auth.getUserIdentity();
-  return identity?.subject ?? null;
+/** The one organisation row. There is exactly one organisation per deployment. */
+export async function getOrganization(
+  ctx: QueryCtx | MutationCtx,
+): Promise<Doc<"organizations"> | null> {
+  return await ctx.db.query("organizations").first();
+}
+
+export async function requireOrganization(
+  ctx: QueryCtx | MutationCtx,
+): Promise<Doc<"organizations">> {
+  const org = await getOrganization(ctx);
+  if (!org) throw new ConvexError("Organisation is not set up");
+  return org;
 }
 
 export async function getMembership(
   ctx: QueryCtx | MutationCtx,
   orgId: Id<"organizations">,
 ): Promise<Doc<"memberships"> | null> {
-  const workosUserId = await getCurrentWorkosUserId(ctx);
-  if (!workosUserId) return null;
+  const user = await getCurrentUser(ctx);
+  if (!user) return null;
   const membership = await ctx.db
     .query("memberships")
-    .withIndex("by_org_and_workos_user", (q) =>
-      q.eq("orgId", orgId).eq("workosUserId", workosUserId),
-    )
+    .withIndex("by_org_and_user", (q) => q.eq("orgId", orgId).eq("userId", user._id))
     .unique();
   if (!membership || membership.status !== "active") return null;
   return membership;
 }
 
+/** The caller's active membership in the organisation, or null. */
+export async function getCurrentMembership(
+  ctx: QueryCtx | MutationCtx,
+): Promise<Doc<"memberships"> | null> {
+  const org = await getOrganization(ctx);
+  if (!org) return null;
+  return await getMembership(ctx, org._id);
+}
+
 export async function requireMembership(
   ctx: QueryCtx | MutationCtx,
-  orgId: Id<"organizations">,
+  orgId?: Id<"organizations">,
 ): Promise<Doc<"memberships">> {
-  const membership = await getMembership(ctx, orgId);
-  if (!membership) throw new ConvexError("Not a member of this organisation");
+  const membership = orgId ? await getMembership(ctx, orgId) : await getCurrentMembership(ctx);
+  if (!membership) throw new ConvexError("You do not have access to this organisation");
   return membership;
 }
 
-export async function requireOwner(
+/**
+ * Everyone with an active membership is an admin, so this is the same check as
+ * `requireMembership`. It stays a named helper so call sites say what they mean.
+ */
+export async function requireAdmin(
   ctx: QueryCtx | MutationCtx,
-  orgId: Id<"organizations">,
+  orgId?: Id<"organizations">,
 ): Promise<Doc<"memberships">> {
-  const membership = await requireMembership(ctx, orgId);
-  if (membership.role !== "owner") throw new ConvexError("This action requires owner permissions");
-  return membership;
+  return await requireMembership(ctx, orgId);
 }

@@ -1,14 +1,10 @@
-import { useMemo, useRef, useState } from "react";
+import { useMemo, useState } from "react";
 import { useMutation } from "convex/react";
-import { toast } from "sonner";
 import { HugeiconsIcon } from "@hugeicons/react";
 import { FileImportIcon } from "@hugeicons/core-free-icons";
 import { api } from "@/convex/_generated/api";
 import type { Id } from "@/convex/_generated/dataModel";
-import { chunk } from "@/lib/chunk";
 import { normalizeCsvHeader, parseCsvFile, type ParsedCsv } from "@/lib/csv";
-import { getUserErrorMessage } from "@/lib/errors";
-import { toastError } from "@/lib/toast";
 import { Button } from "@/components/ui/button";
 import { Checkbox } from "@/components/ui/checkbox";
 import {
@@ -22,7 +18,6 @@ import {
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { NativeSelect, NativeSelectOption } from "@/components/ui/native-select";
-import { Progress, ProgressLabel, ProgressValue } from "@/components/ui/progress";
 import {
   Table,
   TableBody,
@@ -31,26 +26,15 @@ import {
   TableHeader,
   TableRow,
 } from "@/components/ui/table";
+import { CsvImportProgressBar } from "@/components/dashboard/csv-import-progress";
 import { Row, Stack } from "@/components/layout";
 import { Text } from "@/components/text";
+import { useCsvImport } from "@/hooks/use-csv-import";
 import type { AnswerValue, ParticipantField } from "./types";
 
 const IMPORT_BATCH_SIZE = 50;
 
 type MappingState = Record<string, string>;
-
-type FailedImportRow = {
-  rowNumber: number;
-  email: string;
-  reason: string;
-};
-
-type ImportProgressState = {
-  total: number;
-  processed: number;
-  imported: number;
-  failed: FailedImportRow[];
-};
 
 function targetForField(field: ParticipantField) {
   return `field:${field._id}`;
@@ -122,27 +106,8 @@ function buildRows(csv: ParsedCsv, mappings: MappingState, fields: ParticipantFi
   });
 }
 
-function countLabel(value: number, total: number) {
-  return `${value} / ${total}`;
-}
-
-function partialImportMessage(importedCount: number, failedCount: number) {
-  if (importedCount === 0 && failedCount === 0) return "No rows were imported before the error.";
-  return `Before the error, ${importedCount} participant(s) were imported and ${failedCount} row(s) failed.`;
-}
-
-function ImportProgress({ progress }: { progress: ImportProgressState }) {
-  const percent =
-    progress.total === 0 ? 0 : Math.round((progress.processed / progress.total) * 100);
-  return (
-    <Progress value={percent}>
-      <ProgressLabel>Import progress</ProgressLabel>
-      <ProgressValue>
-        {countLabel(progress.processed, progress.total)} processed · {progress.imported} imported ·{" "}
-        {progress.failed.length} failed
-      </ProgressValue>
-    </Progress>
-  );
+function describeImportedParticipants(count: number) {
+  return `${count} participant(s)`;
 }
 
 export function ImportParticipantsDialog({
@@ -153,106 +118,28 @@ export function ImportParticipantsDialog({
   fields: ParticipantField[];
 }) {
   const importBatch = useMutation(api.registrations.importBatch);
-  const parseRequestRef = useRef(0);
-  const [open, setOpen] = useState(false);
-  const [csv, setCsv] = useState<ParsedCsv | null>(null);
   const [mappings, setMappings] = useState<MappingState>({});
   const [sendConfirmationEmails, setSendConfirmationEmails] = useState(false);
-  const [importing, setImporting] = useState(false);
-  const [progress, setProgress] = useState<ImportProgressState>({
-    total: 0,
-    processed: 0,
-    imported: 0,
-    failed: [],
-  });
 
   const activeFields = useMemo(
     () => fields.filter((field) => field.archivedAt === undefined),
     [fields],
   );
+  const { open, csv, failedRows, progress, importing, handleFile, handleImport, handleOpenChange } =
+    useCsvImport({
+      parse: parseCsvFile,
+      buildRows: (parsed) => buildRows(parsed, mappings, activeFields),
+      runBatch: (rows) => importBatch({ eventId, rows, sendConfirmationEmails }),
+      batchSize: IMPORT_BATCH_SIZE,
+      describeImported: describeImportedParticipants,
+      importErrorFallback: "Could not import CSV",
+      onParsed: (parsed) => setMappings(autoMappings(parsed.headers, activeFields)),
+      onClear: () => {
+        setMappings({});
+        setSendConfirmationEmails(false);
+      },
+    });
   const canImport = Boolean(csv && csv.rows.length > 0 && mappingComplete(mappings, activeFields));
-
-  function clearLoadedCsv() {
-    parseRequestRef.current += 1;
-    setCsv(null);
-    setMappings({});
-    setSendConfirmationEmails(false);
-  }
-
-  function resetImportState() {
-    clearLoadedCsv();
-    setProgress({ total: 0, processed: 0, imported: 0, failed: [] });
-  }
-
-  async function handleFile(file: File | undefined) {
-    if (!file) return;
-    clearLoadedCsv();
-    setProgress({ total: 0, processed: 0, imported: 0, failed: [] });
-    const parseRequest = parseRequestRef.current + 1;
-    parseRequestRef.current = parseRequest;
-    try {
-      const parsed = await parseCsvFile(file);
-      if (parseRequestRef.current !== parseRequest) return;
-      setCsv(parsed);
-      setMappings(autoMappings(parsed.headers, activeFields));
-      setProgress({ total: parsed.rows.length, processed: 0, imported: 0, failed: [] });
-    } catch (err) {
-      if (parseRequestRef.current !== parseRequest) return;
-      toastError(err, "Could not read CSV");
-      resetImportState();
-    }
-  }
-
-  async function handleImport() {
-    if (!csv || !canImport) return;
-    const rows = buildRows(csv, mappings, activeFields);
-    let importedCount = 0;
-    let failedCount = 0;
-    setImporting(true);
-    setProgress({ total: rows.length, processed: 0, imported: 0, failed: [] });
-
-    try {
-      for (const batch of chunk(rows, IMPORT_BATCH_SIZE)) {
-        const result = await importBatch({
-          eventId,
-          rows: batch,
-          sendConfirmationEmails,
-        });
-        importedCount += result.imported;
-        failedCount += result.failed.length;
-        setProgress((current) => ({
-          total: rows.length,
-          processed: current.processed + batch.length,
-          imported: current.imported + result.imported,
-          failed: [...current.failed, ...result.failed],
-        }));
-      }
-      if (importedCount === 0) {
-        toast.warning("No rows were imported");
-      } else if (failedCount > 0) {
-        toast.warning(`Imported ${importedCount} participant(s); ${failedCount} row(s) failed`);
-      } else {
-        toast.success(`Imported ${importedCount} participant(s)`);
-      }
-      clearLoadedCsv();
-    } catch (err) {
-      toast.error(
-        `${getUserErrorMessage(err, "Could not import CSV")} ${partialImportMessage(
-          importedCount,
-          failedCount,
-        )}`,
-      );
-      if (importedCount > 0) clearLoadedCsv();
-    } finally {
-      setImporting(false);
-    }
-  }
-
-  function handleOpenChange(nextOpen: boolean) {
-    if (importing && !nextOpen) return;
-    setOpen(nextOpen);
-    if (!nextOpen) resetImportState();
-  }
 
   return (
     <Dialog open={open} onOpenChange={handleOpenChange}>
@@ -341,9 +228,11 @@ export function ImportParticipantsDialog({
             </Stack>
           ) : null}
 
-          {progress.total > 0 ? <ImportProgress progress={progress} /> : null}
+          {progress.total > 0 ? (
+            <CsvImportProgressBar progress={progress} failedCount={failedRows.length} />
+          ) : null}
 
-          {progress.failed.length > 0 ? (
+          {failedRows.length > 0 ? (
             <div className="max-h-60 overflow-auto rounded-md border">
               <Table>
                 <TableHeader>
@@ -354,7 +243,7 @@ export function ImportParticipantsDialog({
                   </TableRow>
                 </TableHeader>
                 <TableBody>
-                  {progress.failed.map((failure) => (
+                  {failedRows.map((failure) => (
                     <TableRow key={`${failure.rowNumber}-${failure.reason}`}>
                       <TableCell className="tabular-nums">{failure.rowNumber}</TableCell>
                       <TableCell>{failure.email || "—"}</TableCell>

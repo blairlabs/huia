@@ -72,13 +72,11 @@ function LogoAlignmentSelect({
 export function OrgLogoSettingsCard({
   config,
   form,
-  orgSlug,
   fieldIssue,
   hasIssue,
 }: {
   config: BadgeConfig;
   form: PrintablesFormApi;
-  orgSlug: string;
 } & PrintablesValidationProps) {
   return (
     <Card>
@@ -101,11 +99,7 @@ export function OrgLogoSettingsCard({
       {config.showLogo ? (
         <CardContent>
           <Stack gap={4}>
-            <Link
-              to="/dashboard/$org/settings"
-              params={{ org: orgSlug }}
-              className={buttonVariants({ variant: "outline" })}
-            >
+            <Link to="/dashboard/settings" className={buttonVariants({ variant: "outline" })}>
               Change organisation logo
             </Link>
             <LogoAlignmentSelect

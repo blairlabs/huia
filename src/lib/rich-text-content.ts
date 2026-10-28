@@ -15,6 +15,7 @@ export const richTextListClass =
 // shape the Convex mutations accept. StarterKit's root node is always `doc`,
 // and the server validates the full shape.
 export const richTextFieldSchema = z.custom<JSONContent | undefined>().transform((content) => {
+  // SAFETY: Tiptap's JSON is structurally the same as the validator shape; the server validates the full shape.
   // eslint-disable-next-line typescript/no-unsafe-type-assertion -- Tiptap's JSON is structurally the same; the server validates the full shape.
   return content as RichTextContent | undefined;
 });

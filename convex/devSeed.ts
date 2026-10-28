@@ -35,6 +35,7 @@ import schema from "./schema";
 const HOUR_MS = 60 * 60 * 1000;
 const DAY_MS = 24 * HOUR_MS;
 const MINUTE_MS = 60 * 1000;
+
 const APP_TABLES = Object.keys(schema.tables).filter(
   (table): table is TableNames => table in schema.tables,
 );
@@ -42,6 +43,7 @@ const APP_TABLES = Object.keys(schema.tables).filter(
 // Identifies the dataset this module writes, so a rerun is a no-op even after
 // signing in as a seeded user has created their row (users.ensureCurrent).
 const SEED_MARKER = "dataset";
+
 // Bounds the local state the local auth issuer seed reads. Local development
 // data, well below this.
 const STATE_LIMIT = 1000;
@@ -57,6 +59,7 @@ type ImageIds = Record<string, Id<"_storage">>;
 
 function utcMidnightInDays(days: number): number {
   const now = new Date();
+
   return Date.UTC(now.getUTCFullYear(), now.getUTCMonth(), now.getUTCDate()) + days * DAY_MS;
 }
 
@@ -76,9 +79,11 @@ function imageSpecs(): { key: string; image: SeedImage; size: readonly [number, 
     { key: "org-icon", image: seedOrg.icon, size: IMAGE_SIZES.icon },
     { key: "org-logo", image: seedOrg.logo, size: IMAGE_SIZES.logo },
   ];
+
   const eventImages = seedEvents.flatMap((event) =>
     event.cover ? [{ key: `event-${event.key}`, image: event.cover, size: IMAGE_SIZES.cover }] : [],
   );
+
   return [...orgImages, ...eventImages];
 }
 
@@ -103,14 +108,18 @@ type SeededIds = {
 // in one transaction.
 async function seedPeople(ctx: MutationCtx): Promise<SeededIds> {
   const users = new Map<(typeof SEED_USER_KEYS)[number], Id<"users">>();
+
   for (const key of SEED_USER_KEYS) {
     const user = seedUsers[key];
     const subject = user.subject;
+
     const existing = await ctx.db
       .query("users")
       .withIndex("by_subject", (q) => q.eq("subject", subject))
       .unique();
+
     const name = [user.firstName, user.lastName].filter(Boolean).join(" ");
+
     if (existing) {
       // Leave a customized name or photo alone: the seed must not undo an edit.
       await ctx.db.patch("users", existing._id, {
@@ -121,6 +130,7 @@ async function seedPeople(ctx: MutationCtx): Promise<SeededIds> {
       users.set(key, existing._id);
       continue;
     }
+
     users.set(
       key,
       await ctx.db.insert("users", {
@@ -135,6 +145,7 @@ async function seedPeople(ctx: MutationCtx): Promise<SeededIds> {
   }
 
   const existingOrg = await ctx.db.query("organizations").first();
+
   const org: Id<"organizations"> =
     existingOrg?._id ??
     (await ctx.db.insert("organizations", {
@@ -143,13 +154,17 @@ async function seedPeople(ctx: MutationCtx): Promise<SeededIds> {
     }));
 
   let adminMembership: Doc<"memberships"> | null = null;
+
   for (const membership of seedMemberships) {
     const userId = users.get(membership.user);
+
     if (!userId) throw new ConvexError(`Seed user ${membership.user} missing`);
+
     const existing = await ctx.db
       .query("memberships")
       .withIndex("by_org_and_user", (q) => q.eq("orgId", org).eq("userId", userId))
       .unique();
+
     const membershipId = existing
       ? (await ctx.db.patch("memberships", existing._id, {
           role: membership.role,
@@ -164,11 +179,14 @@ async function seedPeople(ctx: MutationCtx): Promise<SeededIds> {
           status: "active",
           updatedAt: Date.now(),
         });
+
     if (membership.role !== "admin") continue;
     const row = await ctx.db.get("memberships", membershipId);
+
     if (!row) throw new ConvexError("Seed admin membership missing");
     adminMembership = row;
   }
+
   if (!adminMembership) throw new ConvexError("Seed needs an admin membership");
 
   return { org, adminMembership };
@@ -187,11 +205,13 @@ async function applyBranding(ctx: MutationCtx, org: Id<"organizations">, images:
 
 async function insertFields(ctx: MutationCtx, eventId: Id<"events">, fixture: SeedEvent) {
   const fields: Doc<"participantFields">[] = [];
+
   for (const [order, field] of (fixture.fields ?? []).entries()) {
     // Keys must match what participantFields.create derives, or templates break.
     if (slugify(field.label) !== field.key) {
       throw new ConvexError(`Seed field key ${field.key} should be ${slugify(field.label)}`);
     }
+
     const fieldId = await ctx.db.insert("participantFields", {
       eventId,
       ...field,
@@ -199,9 +219,12 @@ async function insertFields(ctx: MutationCtx, eventId: Id<"events">, fixture: Se
       answerCount: 0,
       updatedAt: Date.now(),
     });
+
     const doc = await ctx.db.get("participantFields", fieldId);
+
     if (doc) fields.push(doc);
   }
+
   return fields;
 }
 
@@ -222,14 +245,19 @@ async function insertRegistrations(
 
   for (const registration of fixture.registrations ?? []) {
     const { name, email } = validateAttendee(registration.name, registration.email);
+
     const answers = Object.fromEntries(
       Object.entries(registration.answers ?? {}).map(([key, value]) => {
         const fieldId = fieldIdByKey.get(key);
+
         if (!fieldId) throw new ConvexError(`Seed answer for unknown field ${key}`);
+
         return [fieldId, value];
       }),
     );
+
     const fieldValues = buildFieldValuesFromFields(fields, answers);
+
     const { registrationId } = await insertRegistrationWithTicket(ctx, {
       event,
       name,
@@ -237,8 +265,10 @@ async function insertRegistrations(
       fieldValues,
       sendConfirmationEmail: false,
     });
+
     await incrementFieldAnswerCountsFromValues(ctx, fieldValues);
     seeded.push({ registrationId, email });
+
     if (registration.checkedInAtMinute !== undefined && event.startDate !== undefined) {
       checkIns.push({
         registrationId,
@@ -246,6 +276,7 @@ async function insertRegistrations(
       });
     }
   }
+
   await ctx.db.patch("events", event._id, {
     registeredCount: seeded.length,
     updatedAt: Date.now(),
@@ -256,10 +287,13 @@ async function insertRegistrations(
       .query("tickets")
       .withIndex("by_registration", (q) => q.eq("registrationId", registrationId))
       .unique();
+
     const fresh = await ctx.db.get("events", event._id);
+
     if (!ticket || !fresh) throw new ConvexError("Seed ticket missing");
     await setTicketCheckedIn(ctx, ticket, fresh, true, organiser._id, at);
   }
+
   return seeded;
 }
 
@@ -272,6 +306,7 @@ async function insertCampaign(
   createdByUserId: Id<"users">,
 ) {
   const now = Date.now();
+
   const base = {
     eventId: event._id,
     channel: "email" as const,
@@ -284,6 +319,7 @@ async function insertCampaign(
 
   if (campaign.status === "scheduled") {
     const scheduledFor = utcMidnightInDays(0) + campaign.sendInHours * HOUR_MS;
+
     const campaignId = await ctx.db.insert("emailCampaigns", {
       ...base,
       status: "scheduled",
@@ -291,12 +327,15 @@ async function insertCampaign(
       recipientCount: 0,
       batchesStarted: 0,
     });
+
     const dispatchFunctionId = await ctx.scheduler.runAt(
       scheduledFor,
       internal.communicationsDispatch.dispatch,
       { campaignId, cursor: null },
     );
+
     await ctx.db.patch("emailCampaigns", campaignId, { dispatchFunctionId });
+
     return;
   }
 
@@ -307,6 +346,7 @@ async function insertCampaign(
     recipientCount: registrations.length,
     batchesStarted: 1,
   });
+
   for (const [index, { registrationId, email }] of registrations.entries()) {
     const outcome = campaign.outcomes[index] ?? { status: "delivered" };
     await ctx.db.insert("emailDeliveries", {
@@ -324,6 +364,7 @@ async function insertCampaign(
 async function seedEvent(ctx: MutationCtx, ids: SeededIds, fixture: SeedEvent, images: ImageIds) {
   const startDate = utcMidnightInDays(fixture.startInDays);
   const durationDays = fixture.durationDays ?? 1;
+
   const eventId = await insertEvent(ctx, {
     orgId: ids.org,
     name: fixture.name,
@@ -336,11 +377,13 @@ async function seedEvent(ctx: MutationCtx, ids: SeededIds, fixture: SeedEvent, i
     endDate: durationDays > 1 ? startDate + (durationDays - 1) * DAY_MS : undefined,
     description: richText(fixture.description),
   });
+
   await ctx.db.patch("events", eventId, {
     bannerStorageId: images[`event-${fixture.key}`],
     waitlistConfirmationText: fixture.waitlistConfirmationText,
   });
   const event = await ctx.db.get("events", eventId);
+
   if (!event) throw new ConvexError("Seed event missing");
 
   const fields = await insertFields(ctx, eventId, fixture);
@@ -351,6 +394,7 @@ async function seedEvent(ctx: MutationCtx, ids: SeededIds, fixture: SeedEvent, i
     const { name, email } = validateAttendee(person.name, person.email);
     await ctx.db.insert("waitlistEntries", { eventId, name, email, updatedAt: Date.now() });
   }
+
   await ctx.db.patch("events", eventId, { waitlistCount: fixture.waitlist?.length ?? 0 });
 
   for (const code of fixture.discountCodes ?? []) {
@@ -375,6 +419,7 @@ export const isSeeded = internalQuery({
   args: {},
   handler: async (ctx): Promise<boolean> => {
     assertLocalDeployment("Dev seed functions only run on a local Convex backend");
+
     return await hasSeedMarker(ctx);
   },
 });
@@ -389,6 +434,7 @@ export const authAccounts = internalQuery({
   handler: async (ctx) => {
     assertLocalDeployment("Local state is only available on a local Convex backend");
     const users = await ctx.db.query("users").take(STATE_LIMIT);
+
     return {
       // False until `pnpm db:seed` finishes, including when the table is still
       // empty. The issuer falls back to the fixtures in that case.
@@ -408,17 +454,23 @@ export const writeDataset = internalMutation({
   args: { images: v.record(v.string(), v.id("_storage")) },
   handler: async (ctx, { images }): Promise<{ seeded: boolean }> => {
     assertLocalDeployment("Dev seed functions only run on a local Convex backend");
+
     if (await hasSeedMarker(ctx)) {
       // Lost a race with another seed: drop the images this run stored.
       await Promise.all(Object.values(images).map((id) => ctx.storage.delete(id)));
+
       return { seeded: false };
     }
+
     const ids = await seedPeople(ctx);
     await applyBranding(ctx, ids.org, images);
+
     for (const event of seedEvents) {
       await seedEvent(ctx, ids, event, images);
     }
+
     await ctx.db.insert("devSeedState", { key: SEED_MARKER, seededAt: Date.now() });
+
     return { seeded: true };
   },
 });
@@ -432,12 +484,15 @@ export const seed = internalAction({
   args: {},
   handler: async (ctx): Promise<{ seeded: boolean }> => {
     assertLocalDeployment("Dev seed functions only run on a local Convex backend");
+
     if (await ctx.runQuery(internal.devSeed.isSeeded, {})) return { seeded: false };
     const images: ImageIds = {};
+
     for (const { key, image, size } of imageSpecs()) {
       const png = renderSeedImagePng(image, size[0], size[1]);
       images[key] = await ctx.storage.store(new Blob([png], { type: "image/png" }));
     }
+
     return await ctx.runMutation(internal.devSeed.writeDataset, { images });
   },
 });
@@ -448,7 +503,9 @@ export const clearTableBatch = internalMutation({
   handler: async (ctx, { table }): Promise<boolean> => {
     assertLocalDeployment("Dev seed functions only run on a local Convex backend");
     const tableName = APP_TABLES.find((name) => name === table);
+
     if (!tableName) throw new ConvexError(`Unknown table ${table}`);
+
     return await deleteTableBatch(ctx, tableName);
   },
 });
@@ -460,6 +517,7 @@ export const clearStorageBatch = internalMutation({
     assertLocalDeployment("Dev seed functions only run on a local Convex backend");
     const files = await ctx.db.system.query("_storage").take(DELETE_BATCH_SIZE);
     await Promise.all(files.map((file) => ctx.storage.delete(file._id)));
+
     return files.length < DELETE_BATCH_SIZE;
   },
 });
@@ -473,16 +531,21 @@ export const reset = internalAction({
   args: {},
   handler: async (ctx): Promise<null> => {
     assertLocalDeployment("Dev seed functions only run on a local Convex backend");
+
     for (const table of APP_TABLES) {
       let empty = false;
+
       while (!empty) {
         empty = await ctx.runMutation(internal.devSeed.clearTableBatch, { table });
       }
     }
+
     let storageEmpty = false;
+
     while (!storageEmpty) {
       storageEmpty = await ctx.runMutation(internal.devSeed.clearStorageBatch, {});
     }
+
     return null;
   },
 });

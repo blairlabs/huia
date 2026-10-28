@@ -14,9 +14,11 @@ function cutGuideStrokeWidthMm(config: BadgeFrameConfig): number {
 export function computeBadgeFramePt(config: BadgeFrameConfig, widthPt: number, heightPt: number) {
   const cutGuideStrokeWidthPt = mmToPt(cutGuideStrokeWidthMm(config));
   const cutGuideBleedPt = config.cutGuides.enabled ? cutGuideStrokeWidthPt : 0;
+
   const seamOverlapPt = config.cutGuides.enabled
     ? Math.min(cutGuideStrokeWidthPt, SEAM_OVERLAP_MAX_PT)
     : 0;
+
   const cornerRadiusPt = mmToPt(config.badge.cornerRadiusMm);
 
   return {

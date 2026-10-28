@@ -16,6 +16,7 @@ export async function setTicketCheckedIn(
     if (membershipId === undefined) {
       throw new ConvexError("Membership is required to check in");
     }
+
     await ctx.db.patch("tickets", ticket._id, {
       checkedInAt: now,
       checkedInBy: membershipId,
@@ -25,6 +26,7 @@ export async function setTicketCheckedIn(
       checkedInCount: event.checkedInCount + 1,
       updatedAt: now,
     });
+
     return now;
   }
 
@@ -38,6 +40,7 @@ export async function setTicketCheckedIn(
       checkedInCount: Math.max(0, event.checkedInCount - 1),
       updatedAt: now,
     });
+
     return undefined;
   }
 

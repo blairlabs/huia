@@ -14,11 +14,13 @@ async function seedWaitlist(t: ReturnType<typeof convexTest>, entriesPerEvent: n
     const { user } = await insertAdmin(ctx, org._id);
     const events: Doc<"events">[] = [];
     const entryIds = [];
+
     for (const slug of ["first-event", "second-event"]) {
       const event = await insertEvent(ctx, { orgId: org._id, slug, status: "waitlist" });
       await ctx.db.patch("events", event._id, { waitlistCount: entriesPerEvent });
       events.push(event);
       const ids = [];
+
       for (let index = 0; index < entriesPerEvent; index += 1) {
         ids.push(
           await ctx.db.insert("waitlistEntries", {
@@ -29,8 +31,10 @@ async function seedWaitlist(t: ReturnType<typeof convexTest>, entriesPerEvent: n
           }),
         );
       }
+
       entryIds.push(ids);
     }
+
     return { identity: { subject: user.subject }, events, entryIds };
   });
 }
@@ -51,6 +55,7 @@ test("removeMany deletes the entries once each and lowers the waitlist count", a
       .withIndex("by_event", (q) => q.eq("eventId", events[0]._id))
       .take(10),
   }));
+
   expect(remaining).toHaveLength(1);
   expect(event?.waitlistCount).toBe(1);
 });

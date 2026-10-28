@@ -13,5 +13,6 @@ export function normalizeHexColor(value: string): string {
   if (!isValidHexColor(value)) {
     throw new ConvexError("Colour must be a #rrggbb hex value");
   }
+
   return value.toLowerCase();
 }

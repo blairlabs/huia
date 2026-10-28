@@ -28,6 +28,7 @@ export function EventNav({ eventId }: { eventId: Id<"events"> }) {
   const event = useQuery(api.events.getById, { eventId });
   const isLoading = event === undefined;
   const base = `/dashboard/events/${eventId}`;
+
   const items: NavItem[] = [
     { label: "Overview", to: base, icon: DashboardSquare01Icon, exact: true },
     { label: "Participants", to: `${base}/participants`, icon: UserMultiple02Icon },

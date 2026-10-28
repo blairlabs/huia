@@ -9,6 +9,7 @@ import type {
 
 export function FieldError({ id, message }: { id?: string; message: string | undefined }) {
   if (!message) return null;
+
   return (
     <Text id={id} role="alert" variant="muted" className="text-xs text-destructive">
       {message}

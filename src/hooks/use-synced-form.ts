@@ -50,7 +50,7 @@ export function resetIfUnedited<T>(
  */
 export function useSyncedForm<T>(
   form: SyncableForm<T>,
-  signature: unknown,
+  signature: string | number | undefined,
   entityId: string,
   buildDraft: () => T,
 ) {
@@ -60,6 +60,7 @@ export function useSyncedForm<T>(
   useEffect(() => {
     const entityChanged = entityRef.current !== entityId;
     entityRef.current = entityId;
+
     // Syncs the form with its saved entity when the entity or its signature changes.
     // eslint-disable-next-line react-you-might-not-need-an-effect/no-event-handler
     if (entityChanged || !hasUnsavedChanges(form.state)) {

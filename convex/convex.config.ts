@@ -23,6 +23,7 @@ const app = defineApp({
     EMAIL_FROM: v.optional(v.string()),
   },
 });
+
 app.use(resend);
 
 export default app;

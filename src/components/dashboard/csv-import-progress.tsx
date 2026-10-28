@@ -11,6 +11,7 @@ export function CsvImportProgressBar({
 }) {
   const percent =
     progress.total === 0 ? 0 : Math.round((progress.processed / progress.total) * 100);
+
   return (
     <Progress value={percent}>
       <ProgressLabel>Import progress</ProgressLabel>

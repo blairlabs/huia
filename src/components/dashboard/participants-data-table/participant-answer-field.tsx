@@ -117,6 +117,8 @@ export function ParticipantAnswerField({
       answers: {},
     } satisfies ParticipantFormValues,
   });
+
+  // SAFETY: fieldName is built from the answer field id and matches the form's answer path.
   const fieldName = `answers.${participantField._id}` as `answers.${string}`;
   const id = `participant-${regId}-${participantField._id}`;
   const AnswerField = answerFieldByType[participantField.type];

@@ -34,6 +34,7 @@ export function participantGlobalFilterFnFor<T extends ParticipantRow>(): Filter
 > {
   return (row, _columnId, filterValue) => {
     const search = String(filterValue).toLowerCase();
+
     return (
       row.original.attendeeName.toLowerCase().includes(search) ||
       row.original.attendeeEmail.toLowerCase().includes(search)

@@ -15,6 +15,7 @@ export function useToday() {
 
   useEffect(() => {
     let timer: ReturnType<typeof setTimeout>;
+
     const scheduleNextDay = () => {
       const now = new Date();
       const nextMidnight = new Date(now.getFullYear(), now.getMonth(), now.getDate() + 1);
@@ -23,7 +24,9 @@ export function useToday() {
         scheduleNextDay();
       }, nextMidnight.getTime() - now.getTime());
     };
+
     scheduleNextDay();
+
     return () => clearTimeout(timer);
   }, []);
 

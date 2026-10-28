@@ -13,6 +13,7 @@ function OrgSettings() {
   const { org, isAdmin } = useOrg();
 
   if (org === undefined) return <OrgSettingsSkeleton />;
+
   if (org === null) throw notFound();
 
   return (

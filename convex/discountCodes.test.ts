@@ -29,19 +29,24 @@ afterEach(() => {
 
 async function setUpEventWithCode() {
   const t = convexTest(schema, modules);
+
   const { event, code } = await t.run(async (ctx) => {
     const organization = await insertOrganization(ctx);
+
     const seededEvent = await insertEvent(ctx, {
       orgId: organization._id,
       ticketPriceCents: 2_500,
     });
+
     const seededCode = await insertDiscountCode(ctx, {
       event: seededEvent,
       code: "SAVE",
       maxUses: 1,
     });
+
     return { event: seededEvent, code: seededCode };
   });
+
   return { t, event, code };
 }
 
@@ -79,6 +84,7 @@ test("an expired checkout releases its discount reservation", async () => {
   const { t, event, code } = await setUpEventWithCode();
 
   const first = await prepareCheckout(t, event.slug, "ana@example.com", nextSubmissionKey());
+
   if (first.kind !== "paid") throw new Error("Expected a paid checkout");
 
   vi.setSystemTime(new Date(Date.now() + CHECKOUT_TTL_MS + 60_000));
@@ -88,6 +94,7 @@ test("an expired checkout releases its discount reservation", async () => {
     checkout: await ctx.db.get("checkoutSessions", first.checkoutId),
     code: await ctx.db.get("discountCodes", code._id),
   }));
+
   expect(expired.checkout?.status).toBe("expired");
   expect(expired.code?.usedCount).toBe(0);
 
@@ -100,12 +107,15 @@ test("an expired checkout releases its discount reservation", async () => {
 
 test("sweepExpired releases discounts and only reschedules when the batch is full", async () => {
   const t = convexTest(schema, modules);
+
   const { event } = await t.run(async (ctx) => {
     const organization = await insertOrganization(ctx);
+
     const seededEvent = await insertEvent(ctx, {
       orgId: organization._id,
       ticketPriceCents: 2_500,
     });
+
     for (let index = 0; index < 100; index += 1) {
       const code = await insertDiscountCode(ctx, {
         event: seededEvent,
@@ -113,8 +123,10 @@ test("sweepExpired releases discounts and only reschedules when the batch is ful
         maxUses: 1,
         usedCount: 1,
       });
+
       await insertExpiredCheckout(ctx, { event: seededEvent, discountCodeId: code._id });
     }
+
     return { event: seededEvent };
   });
 
@@ -127,6 +139,7 @@ test("sweepExpired releases discounts and only reschedules when the batch is ful
       (job) => job.state.kind === "pending",
     ),
   }));
+
   expect(afterFullBatch.checkouts).toHaveLength(100);
   expect(afterFullBatch.checkouts.every((checkout) => checkout.status === "expired")).toBe(true);
   expect(afterFullBatch.codes.every((code) => code.usedCount === 0)).toBe(true);
@@ -139,6 +152,7 @@ test("sweepExpired releases discounts and only reschedules when the batch is ful
       maxUses: 1,
       usedCount: 1,
     });
+
     await insertExpiredCheckout(ctx, { event, discountCodeId: code._id });
   });
   await t.mutation(internal.checkouts.sweepExpired, {});
@@ -153,6 +167,7 @@ test("sweepExpired releases discounts and only reschedules when the batch is ful
       (job) => job.state.kind === "pending",
     ),
   }));
+
   expect(afterShortBatch.pendingCheckouts).toHaveLength(0);
   expect(afterShortBatch.codes.every((code) => code.usedCount === 0)).toBe(true);
   expect(afterShortBatch.scheduled).toHaveLength(1);

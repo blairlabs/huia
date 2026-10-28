@@ -24,6 +24,7 @@ function PublicEvent() {
   const data = usePublicEvent(event);
 
   if (data === undefined) return <PublicEventSkeleton />;
+
   if (data === null) throw notFound();
 
   const { event: ev, org } = data;

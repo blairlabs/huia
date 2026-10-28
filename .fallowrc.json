@@ -1,8 +1,14 @@
 {
   "$schema": "https://raw.githubusercontent.com/fallow-rs/fallow/main/schema.json",
-  "ignorePatterns": ["convex/_generated/**", "src/routeTree.gen.ts"],
+  "ignorePatterns": [
+    "convex/_generated/**",
+    "src/routeTree.gen.ts",
+    ".agents/**",
+    ".claude/**",
+    "tools/oxlint/anti-slop/**"
+  ],
   "ignoreExportsUsedInFile": true,
-  "ignoreDependencies": [],
+  "ignoreDependencies": ["@oxlint/plugins"],
   "rules": {
     "unused-files": "error",
     "unused-exports": "error",

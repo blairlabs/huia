@@ -5,7 +5,13 @@ import { useFieldContext, useFormContext } from "@/components/forms/form-context
 import { BaseSubmitButton } from "@/components/forms/submit-button";
 import { meetsDirtyRequirement } from "@/hooks/use-synced-form";
 import { Checkbox } from "@/components/ui/checkbox";
-import { Field, FieldDescription, FieldError, FieldLabel } from "@/components/ui/field";
+import {
+  Field,
+  FieldDescription,
+  FieldError,
+  FieldLabel,
+  type FieldErrorValue,
+} from "@/components/ui/field";
 import { Input } from "@/components/ui/input";
 import { NativeSelect, NativeSelectOption } from "@/components/ui/native-select";
 import { Textarea } from "@/components/ui/textarea";
@@ -14,6 +20,10 @@ import { Row, Stack } from "@/components/layout";
 import { Switch } from "@/components/ui/switch";
 
 type FieldValue = string | boolean | null;
+
+function isText(value: unknown): value is string {
+  return typeof value === "string";
+}
 
 type BaseFieldProps = {
   label: React.ReactNode;
@@ -25,6 +35,7 @@ type BaseFieldProps = {
 function useFieldState<TValue extends FieldValue>() {
   const field = useFieldContext<TValue>();
   const isInvalid = field.state.meta.isTouched && !field.state.meta.isValid;
+
   return { field, isInvalid };
 }
 
@@ -45,7 +56,7 @@ function FieldShell({
 }: BaseFieldProps & {
   htmlFor: string;
   isInvalid: boolean;
-  errors: unknown[];
+  errors: FieldErrorValue[];
   /** Replaces the default label node, e.g. an inline checkbox + label row. */
   inlineLabel?: React.ReactNode;
   children: React.ReactNode;
@@ -247,7 +258,7 @@ function InlineSwitchLayout({
   description?: React.ReactNode;
   required?: boolean;
   isInvalid: boolean;
-  errors: unknown[];
+  errors: FieldErrorValue[];
   switchControl: React.ReactNode;
 }) {
   return (
@@ -370,7 +381,8 @@ function SubmitButton({
       {({ canSubmit, dirtyRequirementMet, isSubmitting, values }) => {
         const missing = (requireNonEmpty ?? []).some((path) => {
           const value = getBy(values, path);
-          return typeof value !== "string" || value.trim() === "";
+
+          return !isText(value) || value.trim() === "";
         });
 
         return (

@@ -367,6 +367,7 @@ export function SortableBadgeLine({
 
   const fontSizePath = `lines.${lineIndex}.fontSizePt`;
   const fontSizeIssue = fieldIssue(fontSizePath);
+
   const lineIssue =
     fontSizeIssue ??
     fieldIssue(`lines.${lineIndex}.template`) ??

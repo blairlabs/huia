@@ -7,6 +7,7 @@ const cache = new Map<string, Promise<string>>();
 
 export function rasterizeToPng(url: string): Promise<string> {
   const cached = cache.get(url);
+
   if (cached) return cached;
 
   const promise = new Promise<string>((resolve, reject) => {
@@ -20,10 +21,13 @@ export function rasterizeToPng(url: string): Promise<string> {
           canvas.width = img.naturalWidth;
           canvas.height = img.naturalHeight;
           const ctx = canvas.getContext("2d");
+
           if (!ctx) {
             reject(new Error("Canvas 2D context unavailable"));
+
             return;
           }
+
           ctx.drawImage(img, 0, 0);
           resolve(canvas.toDataURL("image/png"));
         } catch (err) {
@@ -41,5 +45,6 @@ export function rasterizeToPng(url: string): Promise<string> {
   // Don't cache rejections, so a transient load failure can be retried later.
   promise.catch(() => cache.delete(url));
   cache.set(url, promise);
+
   return promise;
 }

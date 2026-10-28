@@ -142,6 +142,7 @@ export const saveTemplateArgsSchema = badgeConfigSchema.extend({
 });
 
 export type BadgeConfigInput = z.infer<typeof badgeConfigSchema>;
+
 export type BadgeLineInput = z.infer<typeof badgeLineSchema>;
 
 function mmOutOfRange(value: number, min: number, max: number): boolean {
@@ -189,11 +190,13 @@ export function validateBadgeConfig(config: BadgeConfigInput, ctx: RefinementCtx
       config.sheetOrientation,
       config.sheetMarginMm,
     );
+
     const maxHeight = maxBadgeHeightMm(
       config.paperSize,
       config.sheetOrientation,
       config.sheetMarginMm,
     );
+
     ctx.addIssue({
       code: "custom",
       message: badgeSizeError(MIN_BADGE_MM, maxWidth, maxHeight, config.paperSize),
@@ -340,25 +343,31 @@ export function validateBadgeConfig(config: BadgeConfigInput, ctx: RefinementCtx
   let printableLines = 0;
   config.lines.forEach((line, index) => {
     const id = line.id.trim();
+
     if (!id) {
       ctx.addIssue({
         code: "custom",
         message: "Each badge line needs an id.",
         path: ["lines", index, "id"],
       });
+
       return;
     }
+
     if (seenLineIds.has(id)) {
       ctx.addIssue({
         code: "custom",
         message: "Badge line ids must be unique.",
         path: ["lines", index, "id"],
       });
+
       return;
     }
+
     seenLineIds.add(id);
 
     const template = line.template.trim();
+
     if (template.length > MAX_LINE_TEMPLATE_LENGTH) {
       ctx.addIssue({
         code: "custom",
@@ -366,9 +375,11 @@ export function validateBadgeConfig(config: BadgeConfigInput, ctx: RefinementCtx
         path: ["lines", index, "template"],
       });
     }
+
     if (template.length > 0) printableLines += 1;
 
     const fontFamily = line.fontFamily.trim();
+
     if (!fontFamily) {
       ctx.addIssue({
         code: "custom",
@@ -410,21 +421,25 @@ export function validateBadgeConfig(config: BadgeConfigInput, ctx: RefinementCtx
   }
 }
 
-export function badgeConfigIssues(value: unknown) {
-  const result = badgeConfigSchema.safeParse(value);
+export function badgeConfigIssues(config: BadgeConfigInput) {
+  const result = badgeConfigSchema.safeParse(config);
+
   return result.success ? [] : result.error.issues;
 }
 
-export function firstBadgeConfigError(value: unknown): string | null {
-  return badgeConfigIssues(value)[0]?.message ?? null;
+export function firstBadgeConfigError(config: BadgeConfigInput): string | null {
+  return badgeConfigIssues(config)[0]?.message ?? null;
 }
 
-export function badgeConfigIssuesByPath(value: unknown): Map<string, string> {
+export function badgeConfigIssuesByPath(config: BadgeConfigInput): Map<string, string> {
   const map = new Map<string, string>();
-  for (const issue of badgeConfigIssues(value)) {
+
+  for (const issue of badgeConfigIssues(config)) {
     const key = issue.path.join(".");
+
     if (!map.has(key)) map.set(key, issue.message);
   }
+
   return map;
 }
 
@@ -442,6 +457,7 @@ function roundMm(value: number): number {
 
 function normalizeFontFamily(fontFamily: string): string {
   const trimmed = fontFamily.trim();
+
   return trimmed || "IBM Plex Sans";
 }
 
@@ -454,18 +470,25 @@ function normalizeLineFontSizePt(fontSizePt: number): number {
 
 function normalizeLines(lines: BadgeLineInput[]) {
   return lines
-    .map((line) => ({
-      id: line.id.trim() || crypto.randomUUID(),
-      template: line.template.trim(),
-      position: line.position,
-      horizontalAlignment: line.horizontalAlignment,
-      fontFamily: normalizeFontFamily(line.fontFamily),
-      fontSizePt: normalizeLineFontSizePt(line.fontSizePt),
-      fontWeight: line.fontWeight,
-      textColor: normalizeHexColor(line.textColor || DEFAULT_LINE_TEXT_COLOR),
-      order: Math.round(line.order),
-    }))
-    .filter((line) => line.template.length > 0)
+    .flatMap((line) => {
+      const template = line.template.trim();
+
+      if (template.length === 0) return [];
+
+      return [
+        {
+          id: line.id.trim() || crypto.randomUUID(),
+          template,
+          position: line.position,
+          horizontalAlignment: line.horizontalAlignment,
+          fontFamily: normalizeFontFamily(line.fontFamily),
+          fontSizePt: normalizeLineFontSizePt(line.fontSizePt),
+          fontWeight: line.fontWeight,
+          textColor: normalizeHexColor(line.textColor || DEFAULT_LINE_TEXT_COLOR),
+          order: Math.round(line.order),
+        },
+      ];
+    })
     .toSorted((a, b) => a.order - b.order)
     .map((line, index) => Object.assign(line, { order: index }));
 }
@@ -473,13 +496,16 @@ function normalizeLines(lines: BadgeLineInput[]) {
 function normalizeAccent(config: BadgeConfigInput) {
   if (!config.accentEnabled || config.accentColorSource !== "custom") return undefined;
   const override = config.accentColorOverride;
+
   if (override === undefined) return undefined;
+
   return normalizeHexColor(override);
 }
 
 /** Round and normalise a Zod-valid badge config for persistence. */
 export function normalizeBadgeConfig(config: BadgeConfigInput) {
   const sheetMarginMm = roundMm(config.sheetMarginMm);
+
   const badge = {
     widthMm: roundBadgeMm(config.badge.widthMm),
     heightMm: roundBadgeMm(config.badge.heightMm),

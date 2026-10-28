@@ -9,6 +9,7 @@ function formatDate(value: number | undefined): string {
 
 export function buildWaitlistCsv(rows: WaitlistCsvEntry[], options?: { includeHeader?: boolean }) {
   const headers = ["Name", "Email", "Joined at", "Notified at", "Notification error"];
+
   const data = rows.map((row) => [
     row.name,
     row.email,
@@ -16,6 +17,7 @@ export function buildWaitlistCsv(rows: WaitlistCsvEntry[], options?: { includeHe
     formatDate(row.notifiedAt),
     row.notificationError ?? "",
   ]);
+
   return buildCsv(options?.includeHeader === false ? data : [headers, ...data]);
 }
 

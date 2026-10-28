@@ -45,7 +45,9 @@ type EmailTransport = "resend" | "devOutbox";
 
 function emailTransport(): EmailTransport | null {
   if (env.RESEND_API_KEY) return "resend";
+
   if (isLocalDeployment()) return "devOutbox";
+
   return null;
 }
 
@@ -53,6 +55,7 @@ function emailTransport(): EmailTransport | null {
 export function isEmailConfigured(): boolean {
   if (emailTransport() !== null) return true;
   console.warn("RESEND_API_KEY not set; skipping email");
+
   return false;
 }
 
@@ -88,6 +91,7 @@ export async function sendEmail(
 ): Promise<SentEmail> {
   const from = getEmailFromAddress();
   const transport = emailTransport();
+
   switch (transport) {
     case "resend":
       return {

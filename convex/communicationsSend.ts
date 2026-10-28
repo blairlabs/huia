@@ -9,6 +9,7 @@ import { isEmailConfigured } from "./lib/resend";
 import { buildVariableMap, interpolate } from "./lib/templateVariables";
 
 type BatchSendData = NonNullable<Awaited<ReturnType<typeof loadBatch>>>;
+
 type Recipient = BatchSendData["recipients"][number];
 
 async function loadBatch(
@@ -34,6 +35,7 @@ async function renderRecipient(data: BatchSendData, recipient: Recipient) {
         orgName: data.orgName,
         eventName: data.eventName,
       });
+
       return {
         deliveryId: recipient.deliveryId,
         toAddress: recipient.registration.attendeeEmail,
@@ -42,6 +44,7 @@ async function renderRecipient(data: BatchSendData, recipient: Recipient) {
         replyTo: data.contactEmail,
       };
     }
+
     default: {
       const unsupported: never = data.channel;
       throw new Error(`Unsupported channel: ${String(unsupported)}`);
@@ -71,24 +74,32 @@ export const sendBatch = internalAction({
     try {
       if (!isEmailConfigured()) {
         await failDeliveries(deliveryIds, "RESEND_API_KEY is not configured");
+
         return;
       }
 
       let remaining = deliveryIds;
+
       for (let round = 0; round < MAX_RENDER_ROUNDS && remaining.length > 0; round += 1) {
         const data = await loadBatch(ctx, campaignId, remaining);
+
         if (!data) {
           await failDeliveries(remaining, "Event no longer available");
+
           return;
         }
+
         const stale: Id<"emailDeliveries">[] = [];
+
         for (const recipient of data.recipients) {
           try {
             const email = await renderRecipient(data, recipient);
+
             const result = await ctx.runMutation(
               internal.communicationsDispatch.enqueueDelivery,
               email,
             );
+
             if (result.kind === "stale") stale.push(recipient.deliveryId);
           } catch (err) {
             console.error("Campaign email could not be queued", {
@@ -101,6 +112,7 @@ export const sendBatch = internalAction({
             );
           }
         }
+
         remaining = stale;
       }
     } catch (err) {

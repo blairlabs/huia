@@ -22,7 +22,9 @@ export function AuthScreen({
   actionLabel: string;
 }) {
   const { isLoading, isAuthenticated } = useAuth();
+
   if (isLoading) return <Splash />;
+
   if (isAuthenticated) return <Navigate to="/dashboard" />;
 
   return (

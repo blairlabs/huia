@@ -26,6 +26,7 @@ function Callback() {
   const [failureState, setFailureState] = useState<string | null>(null);
   const started = useRef(false);
   const missingParams = !code || !state;
+
   const failure =
     failureState ??
     (missingParams ? (error_description ?? error ?? "Sign-in was cancelled.") : null);
@@ -34,8 +35,8 @@ function Callback() {
     // React may run effects twice in development; the code is single-use.
     if (started.current || !code || !state) return;
     started.current = true;
-    void completeSignIn(code, state).catch((err: unknown) => {
-      setFailureState(err instanceof Error ? err.message : "Sign-in failed.");
+    void completeSignIn(code, state).catch((cause: unknown) => {
+      setFailureState(cause instanceof Error ? cause.message : "Sign-in failed.");
     });
   }, [code, state, completeSignIn]);
 
@@ -56,5 +57,6 @@ function Callback() {
   }
 
   if (isLoading || !isAuthenticated) return <Splash />;
+
   return <Navigate to="/dashboard" />;
 }

@@ -96,6 +96,7 @@ export type SeedEvent = {
 
 const DIETARY = ["None", "Vegetarian", "Vegan", "Gluten free"];
 const COMPANIES = ["Xero", "Trade Me", "Datacom", "Freelance", "Victoria University", "Spark"];
+
 const TOPICS = [
   "Accessibility in government services",
   "",
@@ -120,6 +121,7 @@ function meetupRegistrations(): SeedRegistration[] {
 
 function nightMarketRegistrations(): SeedRegistration[] {
   const notCheckedIn = new Set([4, 9, 13]);
+
   return seedPeopleSlice(10, 16).map((person, i) =>
     Object.assign({}, person, {
       checkedInAtMinute: notCheckedIn.has(i) ? undefined : 17 * 60 + 30 + i * 4,

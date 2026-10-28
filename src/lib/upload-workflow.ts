@@ -17,7 +17,7 @@ export type UploadCleanupArgs<TContext> = UploadCommitArgs<TContext>;
 export type UploadWorkflow<TContext, TResult> = {
   prepare: (file: File) => Promise<UploadPrepareResult<TContext>>;
   commit: (args: UploadCommitArgs<TContext>) => Promise<TResult>;
-  cleanup?: (args: UploadCleanupArgs<TContext>) => Promise<unknown>;
+  cleanup?: (args: UploadCleanupArgs<TContext>) => Promise<void>;
 };
 
 export class UploadFilesSequentiallyError<TResult> extends Error {
@@ -52,6 +52,7 @@ export async function uploadFileWithWorkflow<TContext, TResult>(
 ): Promise<TResult> {
   const { uploadUrl, context } = await workflow.prepare(file);
   const storageId = await postToUploadUrl(file, uploadUrl);
+
   try {
     return await workflow.commit({ file, storageId, context });
   } catch (err) {
@@ -65,6 +66,7 @@ export async function uploadFileWithWorkflow<TContext, TResult>(
         cleanupError,
       });
     }
+
     throw err;
   }
 }
@@ -74,6 +76,7 @@ export async function uploadFilesSequentially<TContext, TResult>(
   workflow: UploadWorkflow<TContext, TResult>,
 ): Promise<TResult[]> {
   const results: TResult[] = [];
+
   for (const [failedIndex, file] of files.entries()) {
     try {
       results.push(await uploadFileWithWorkflow(file, workflow));
@@ -86,5 +89,6 @@ export async function uploadFilesSequentially<TContext, TResult>(
       });
     }
   }
+
   return results;
 }

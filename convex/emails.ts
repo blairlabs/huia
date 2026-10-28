@@ -10,6 +10,7 @@ import { isEmailConfigured, sendEmail } from "./lib/resend";
 
 function formatRecipient(name: string, email: string): string {
   const safeName = name.replaceAll(/[\r\n"<>]/g, "").trim();
+
   return safeName ? `${safeName} <${email}>` : email;
 }
 
@@ -18,9 +19,11 @@ export const sendConfirmation = internalAction({
   args: { accessToken: v.string() },
   handler: async (ctx, { accessToken }) => {
     if (!isEmailConfigured()) return;
+
     const data = await ctx.runQuery(internal.emailData.confirmationData, {
       accessToken,
     });
+
     if (!data) return;
 
     const appUrl = findAppUrl() ?? "";
@@ -50,8 +53,10 @@ export const sendWaitlistOpen = internalAction({
   args: { entryId: v.id("waitlistEntries") },
   handler: async (ctx, { entryId }) => {
     const data = await ctx.runQuery(internal.emailData.waitlistOpenData, { entryId });
+
     if (!data) {
       await ctx.runMutation(internal.waitlist.releaseQueuedNotification, { entryId });
+
       return;
     }
 
@@ -60,18 +65,21 @@ export const sendWaitlistOpen = internalAction({
         entryId,
         error: "Email delivery is not configured",
       });
+
       return;
     }
 
     try {
       const appUrl = findAppUrl() ?? "";
       const registrationUrl = `${appUrl}/events/${data.eventSlug}/register`;
+
       const html = await renderWaitlistOpenEmail({
         recipientName: data.recipientName,
         eventName: data.eventName,
         orgName: data.orgName,
         registrationUrl,
       });
+
       await ctx.runMutation(internal.waitlist.queueWaitlistOpenEmail, {
         entryId,
         email: data.recipientEmail,

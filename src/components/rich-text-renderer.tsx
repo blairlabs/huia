@@ -11,6 +11,7 @@ type RichTextNode = NonNullable<RichTextContent["content"]>[number];
  */
 export function RichTextRenderer({ content }: { content?: RichTextContent }) {
   if (!content) return null;
+
   return (
     <div className={cn("max-w-none", richTextListClass)}>
       {renderRichTextNodes(content.content)}
@@ -20,11 +21,13 @@ export function RichTextRenderer({ content }: { content?: RichTextContent }) {
 
 function renderRichTextNodes(nodes: readonly RichTextNode[] | undefined): ReactNode[] | null {
   if (!nodes || nodes.length === 0) return null;
+
   return nodes.map((node, index) => renderRichTextNode(node, index));
 }
 
 function renderRichTextNode(node: RichTextNode, key: number): ReactNode {
   const children = renderRichTextNodes(node.content) ?? node.text;
+
   switch (node.type) {
     case "text":
       return <Fragment key={key}>{renderRichTextMarks(node)}</Fragment>;
@@ -55,11 +58,29 @@ function renderRichTextNode(node: RichTextNode, key: number): ReactNode {
   }
 }
 
+type AttributeValue =
+  | string
+  | number
+  | boolean
+  | null
+  | undefined
+  | AttributeValue[]
+  | { [key: string]: AttributeValue };
+
+function isText(value: AttributeValue): value is string {
+  return typeof value === "string";
+}
+
 // Tiptap stores the first number of an ordered list in `attrs.start`. 1 is the
 // default, so the attribute is only written for integers above 1.
-function orderedListStart(start: unknown): number | undefined {
-  if (typeof start !== "number" || !Number.isInteger(start) || start < 2) return undefined;
+function orderedListStart(start: AttributeValue): number | undefined {
+  if (!isListStart(start)) return undefined;
+
   return start;
+}
+
+function isListStart(value: AttributeValue): value is number {
+  return typeof value === "number" && Number.isInteger(value) && value >= 2;
 }
 
 function PublicHeading({ level, children }: { level: unknown; children: ReactNode }) {
@@ -83,31 +104,41 @@ function PublicHeading({ level, children }: { level: unknown; children: ReactNod
 
 function renderRichTextMarks(node: RichTextNode): ReactNode {
   let content: ReactNode = node.text ?? "";
+
   for (const mark of node.marks ?? []) {
     if (mark.type === "bold") content = <strong>{content}</strong>;
+
     if (mark.type === "italic") content = <em>{content}</em>;
+
     if (mark.type === "link") {
       const href = safePublicLinkHref(mark.attrs?.href);
+
       if (href) content = <a href={href}>{content}</a>;
     }
   }
+
   return content;
 }
 
 // StarterKit stores link marks without a toolbar button. Only http(s), mailto,
 // and same-site paths are written into the page. Anything else stays plain text.
-function safePublicLinkHref(href: unknown): string | null {
-  if (typeof href !== "string") return null;
+function safePublicLinkHref(href: AttributeValue): string | null {
+  if (!isText(href)) return null;
   const trimmed = href.trim();
+
   if (!trimmed || /[\s\\]/.test(trimmed)) return null;
+
   if (trimmed.startsWith("/") && !trimmed.startsWith("//")) return trimmed;
+
   try {
     const url = new URL(trimmed);
+
     if (url.protocol === "http:" || url.protocol === "https:" || url.protocol === "mailto:") {
       return url.href;
     }
   } catch {
     return null;
   }
+
   return null;
 }

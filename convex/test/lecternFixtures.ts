@@ -5,17 +5,20 @@ let fixtureSequence = 0;
 
 function nextFixtureKey(prefix: string): string {
   fixtureSequence += 1;
+
   return `${prefix}_${fixtureSequence}`;
 }
 
 /** A fresh UUID for a checkout submission attempt. */
 export function nextSubmissionKey(): string {
   fixtureSequence += 1;
+
   return `00000000-0000-4000-8000-${String(fixtureSequence).padStart(12, "0")}`;
 }
 
 function requireInserted<T>(document: T | null, label: string): T {
   if (!document) throw new Error(`Fixture ${label} was not inserted`);
+
   return document;
 }
 
@@ -25,6 +28,7 @@ export async function insertOrganization(ctx: MutationCtx): Promise<Doc<"organiz
     name: "Test Organisation",
     updatedAt: Date.now(),
   });
+
   return requireInserted(await ctx.db.get("organizations", id), "organization");
 }
 
@@ -53,6 +57,7 @@ export async function insertEvent(
     waitlistCount: 0,
     updatedAt: Date.now(),
   });
+
   return requireInserted(await ctx.db.get("events", id), "event");
 }
 
@@ -62,6 +67,7 @@ export async function insertAdmin(
   organizationId: Id<"organizations">,
 ): Promise<{ user: Doc<"users">; membership: Doc<"memberships"> }> {
   const subject = nextFixtureKey("user");
+
   const userId = await ctx.db.insert("users", {
     subject,
     email: `${subject}@example.com`,
@@ -69,6 +75,7 @@ export async function insertAdmin(
     avatarCustomized: false,
     updatedAt: Date.now(),
   });
+
   const membershipId = await ctx.db.insert("memberships", {
     orgId: organizationId,
     userId,
@@ -76,6 +83,7 @@ export async function insertAdmin(
     status: "active",
     updatedAt: Date.now(),
   });
+
   return {
     user: requireInserted(await ctx.db.get("users", userId), "user"),
     membership: requireInserted(await ctx.db.get("memberships", membershipId), "membership"),
@@ -94,6 +102,7 @@ export async function insertRegistration(
 ): Promise<{ registration: Doc<"registrations">; ticket: Doc<"tickets"> }> {
   const attendeeEmail = args.email ?? `${nextFixtureKey("participant")}@example.com`;
   const now = Date.now();
+
   const registrationId = await ctx.db.insert("registrations", {
     eventId: args.event._id,
     attendeeName: args.name ?? "Test Participant",
@@ -101,6 +110,7 @@ export async function insertRegistration(
     fieldValues: args.fieldValues ?? {},
     updatedAt: now,
   });
+
   const ticketId = await ctx.db.insert("tickets", {
     registrationId,
     eventId: args.event._id,
@@ -110,6 +120,7 @@ export async function insertRegistration(
   });
 
   const event = await ctx.db.get("events", args.event._id);
+
   if (event) {
     await ctx.db.patch("events", event._id, {
       registeredCount: event.registeredCount + 1,
@@ -148,6 +159,7 @@ export async function insertDiscountCode(
     active: true,
     updatedAt: Date.now(),
   });
+
   return requireInserted(await ctx.db.get("discountCodes", id), "discount code");
 }
 
@@ -161,6 +173,7 @@ export async function insertExpiredCheckout(
   },
 ): Promise<Doc<"checkoutSessions">> {
   const now = Date.now();
+
   const id = await ctx.db.insert("checkoutSessions", {
     eventId: args.event._id,
     attendeeName: "Expired Participant",
@@ -175,5 +188,6 @@ export async function insertExpiredCheckout(
     expiresAt: now - 1_000,
     updatedAt: now - 1_000,
   });
+
   return requireInserted(await ctx.db.get("checkoutSessions", id), "checkout session");
 }

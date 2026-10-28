@@ -26,5 +26,6 @@ export async function listActiveParticipantFields(
   eventId: Id<"events">,
 ): Promise<Doc<"participantFields">[]> {
   const fields = await listParticipantFields(ctx, eventId);
+
   return fields.filter((field) => field.archivedAt === undefined);
 }

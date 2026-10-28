@@ -21,14 +21,17 @@ const READY_TIMEOUT_MS = 120_000;
 
 async function waitUntilReady(url: string): Promise<boolean> {
   const deadline = Date.now() + READY_TIMEOUT_MS;
+
   while (Date.now() < deadline) {
     try {
       await fetch(url, { signal: AbortSignal.timeout(2000) });
+
       return true;
     } catch {
       await sleep(250);
     }
   }
+
   return false;
 }
 
@@ -43,6 +46,7 @@ async function main() {
   // Service env is only injected against a local backend; a cloud deployment
   // keeps using .env.local and its own Convex env, as before.
   const viteEnv = isLocal ? mergeEnv(services, (s) => s.viteEnv?.(ports)) : {};
+
   const changed = isLocal
     ? await syncConvexEnv(
         target,
@@ -57,11 +61,13 @@ async function main() {
 
   const group = new ProcessGroup();
   group.log("dev", isLocal ? "local Convex backend" : `Convex deployment ${target.deployment}`);
+
   if (changed.length > 0) group.log("dev", `set Convex env: ${changed.join(", ")}`);
 
   // Against a cloud deployment the app URL comes from the environment
   // (Authentik redirect URIs are registered for it), so the port must match.
   const configuredAppUrl = !isLocal && process.env.VITE_APP_URL;
+
   if (configuredAppUrl && new URL(configuredAppUrl).port !== String(ports.app)) {
     group.log(
       "dev",
@@ -83,14 +89,16 @@ async function main() {
       name: service.name,
       command,
       args,
-      env: { ...process.env, ...env, ...(isApp ? viteEnv : {}) },
+      env: isApp ? { ...process.env, ...env, ...viteEnv } : { ...process.env, ...env },
       cwd: ROOT,
     });
   };
 
   for (const service of beforeBackend) start(service);
+
   for (const service of beforeBackend) {
     const url = service.readyUrl(ports);
+
     if (await waitUntilReady(url)) {
       group.log(service.name, `ready at ${url}`);
       await service.afterReady?.(ports);
@@ -106,11 +114,13 @@ async function main() {
     env: convexProcessEnv(target),
     cwd: ROOT,
   });
+
   for (const service of withBackend) start(service);
 
   await Promise.all(
     withBackend.map(async (service) => {
       const url = service.readyUrl(ports);
+
       if (await waitUntilReady(url)) group.log(service.name, `ready at ${url}`);
       else group.log(service.name, `not answering at ${url} yet`);
     }),
@@ -119,7 +129,9 @@ async function main() {
   const links = services
     .flatMap((service) => service.links?.(ports) ?? [])
     .filter((link) => isLocal || !link.localOnly);
+
   const labelWidth = Math.max(0, ...links.map((link) => link.label.length));
+
   for (const link of links) group.log("dev", `${link.label.padEnd(labelWidth)}  ${link.url}`);
 }
 

@@ -7,12 +7,13 @@ export const Route = createFileRoute("/_auth/login")({ component: Login });
 
 function Login() {
   const { signIn } = useAuth();
+
   return (
     <AuthScreen
       title="Sign in"
       description="Use your organisation account to manage events."
       action={() => {
-        void signIn().catch((err: unknown) => toastError(err, "Could not sign in"));
+        void signIn().catch((cause: unknown) => toastError(cause, "Could not sign in"));
       }}
       actionLabel="Continue"
     />

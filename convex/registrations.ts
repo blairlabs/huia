@@ -1,5 +1,6 @@
 import { v, ConvexError } from "convex/values";
 import { paginationOptsValidator } from "convex/server";
+import { z } from "zod";
 import { mutation, query } from "./_generated/server";
 import type { Doc, Id } from "./_generated/dataModel";
 import type { MutationCtx, QueryCtx } from "./_generated/server";
@@ -14,7 +15,7 @@ import {
 import { isAcceptingRegistrations } from "./lib/eventStatus";
 import { setTicketCheckedIn } from "./lib/checkIn";
 import { CAPPED_LIST_READ_LIMIT, toCappedList } from "./lib/cappedList";
-import { answerHasValue, isAnswerEmpty } from "./lib/participantAnswers";
+import { answerHasValue, isAnswerEmpty, isTextAnswer } from "./lib/participantAnswers";
 import {
   assertEmailAvailableForEvent,
   buildFieldValuesFromFields,
@@ -38,6 +39,7 @@ const IMPORT_BATCH_LIMIT = 50;
 const EXPORT_SELECTED_LIMIT = 500;
 const EXPORT_PAGE_LIMIT = 500;
 const CHECK_IN_SEARCH_LIMIT = 20;
+
 // Convex search needs at least one letter or digit; a punctuation-only term
 // (the first keystroke of an email, say) would throw.
 const SEARCHABLE_TERM = /[\p{L}\p{N}]/u;
@@ -51,9 +53,11 @@ export const register = mutation({
   },
   handler: async (ctx, args) => {
     const { event } = await requirePublicEventBySlug(ctx, args.eventSlug);
+
     if (!isAcceptingRegistrations(event.status)) {
       throw new ConvexError("Registration is closed for this event");
     }
+
     if (event.ticketPriceCents > 0) {
       throw new ConvexError("This event requires payment; use checkout");
     }
@@ -61,6 +65,7 @@ export const register = mutation({
     const { name, email } = validateAttendee(args.attendeeName, args.attendeeEmail);
     await assertEmailAvailableForEvent(ctx, event, email);
     const fieldValues = await validateAndBuildFieldValues(ctx, event, args.answers);
+
     return confirmRegistration(ctx, { event, name, email, fieldValues });
   },
 });
@@ -69,13 +74,17 @@ export const listForEvent = query({
   args: { eventId: v.id("events") },
   handler: async (ctx, { eventId }) => {
     const event = await getEventWithMembership(ctx, eventId);
+
     if (!event) return toCappedList([]);
+
     const overRead = await ctx.db
       .query("registrations")
       .withIndex("by_event", (q) => q.eq("eventId", eventId))
       .order("desc")
       .take(CAPPED_LIST_READ_LIMIT);
+
     const list = toCappedList(overRead, event.registeredCount);
+
     return { ...list, rows: await joinTicketsForRegistrationPage(ctx, eventId, list.rows) };
   },
 });
@@ -87,7 +96,9 @@ export const searchForEvent = query({
   handler: async (ctx, { eventId, term }) => {
     await requireEventWithMembership(ctx, eventId);
     const search = term.trim();
+
     if (!SEARCHABLE_TERM.test(search)) return [];
+
     const [byName, byEmail] = await Promise.all([
       ctx.db
         .query("registrations")
@@ -102,13 +113,16 @@ export const searchForEvent = query({
         )
         .take(CHECK_IN_SEARCH_LIMIT),
     ]);
+
     const seen = new Set<Id<"registrations">>();
     const matches: Doc<"registrations">[] = [];
+
     for (const registration of [...byName, ...byEmail]) {
       if (seen.has(registration._id)) continue;
       seen.add(registration._id);
       matches.push(registration);
     }
+
     return await Promise.all(
       matches.map(async (registration) =>
         Object.assign(registration, { ticket: await ticketForRegistration(ctx, registration._id) }),
@@ -124,6 +138,7 @@ export const exportPage = query({
   },
   handler: async (ctx, { eventId, paginationOpts }) => {
     const event = await getEventWithMembership(ctx, eventId);
+
     if (!event) {
       return {
         page: [],
@@ -131,6 +146,7 @@ export const exportPage = query({
         continueCursor: "",
       };
     }
+
     if (paginationOpts.numItems > EXPORT_PAGE_LIMIT) {
       throw new ConvexError(`Cannot export more than ${EXPORT_PAGE_LIMIT} registrations at once`);
     }
@@ -155,6 +171,7 @@ export const exportByIds = query({
   },
   handler: async (ctx, { eventId, registrationIds }) => {
     await requireEventWithMembership(ctx, eventId);
+
     if (registrationIds.length > EXPORT_SELECTED_LIMIT) {
       throw new ConvexError(
         `Cannot export more than ${EXPORT_SELECTED_LIMIT} selected registrations at once`,
@@ -162,14 +179,19 @@ export const exportByIds = query({
     }
 
     const rows = [];
+
     for (const registrationId of registrationIds) {
       const reg = await ctx.db.get("registrations", registrationId);
+
       if (!reg) continue;
+
       if (reg.eventId !== eventId) {
         throw new ConvexError("Registrations must belong to the same event");
       }
+
       rows.push(await registrationExportRow(ctx, reg));
     }
+
     return rows;
   },
 });
@@ -206,14 +228,18 @@ export const importBatch = mutation({
     for (const row of rows) {
       try {
         const attendee = validateAttendee(row.attendeeName, row.attendeeEmail);
+
         if (enforceUniqueEmails) {
           if (importedEmails.has(attendee.email)) {
             throw new ConvexError("Duplicate email in CSV");
           }
+
           await assertEmailAvailableForEvent(ctx, event, attendee.email);
         }
+
         const fieldValues = buildFieldValuesFromFields(fields, row.answers);
         successfulCandidates.push({ name: attendee.name, email: attendee.email, fieldValues });
+
         if (enforceUniqueEmails) importedEmails.add(attendee.email);
       } catch (err) {
         failed.push({
@@ -239,6 +265,7 @@ export const importBatch = mutation({
     for (const candidate of successfulCandidates) {
       mergeFieldDeltas(fieldDeltas, answerCountDeltasFromValues(ctx, candidate.fieldValues, 1));
     }
+
     const imported = successfulCandidates.length;
 
     if (imported > 0) {
@@ -272,6 +299,7 @@ export const removeMany = mutation({
   args: { registrationIds: v.array(v.id("registrations")) },
   handler: async (ctx, { registrationIds }) => {
     if (registrationIds.length === 0) return;
+
     if (registrationIds.length > BULK_MUTATION_LIMIT) {
       throw new ConvexError(`Cannot delete more than ${BULK_MUTATION_LIMIT} registrations at once`);
     }
@@ -283,14 +311,17 @@ export const removeMany = mutation({
         ),
       )
     ).filter((reg) => reg !== null);
+
     if (registrations.length === 0) return;
 
     const event = await requireEventWithMembership(ctx, registrations[0].eventId);
     let checkedInDeleted = 0;
+
     for (const reg of registrations) {
       if (reg.eventId !== event._id) {
         throw new ConvexError("Registrations must belong to the same event");
       }
+
       if (await deleteRegistration(ctx, reg)) checkedInDeleted += 1;
     }
 
@@ -318,7 +349,9 @@ export const update = mutation({
       ctx,
       args.registrationId,
     );
+
     const { name, email } = validateAttendee(args.attendeeName, args.attendeeEmail);
+
     // An unchanged email is not a new claim on it, so an edit to the name,
     // answers, or check-in state stays possible when the Event already holds
     // duplicate Registrations for that address.
@@ -328,23 +361,28 @@ export const update = mutation({
 
     const fields = await listParticipantFields(ctx, event._id);
     const fieldValues = { ...reg.fieldValues };
+
     for (const field of fields) {
       const isArchived = field.archivedAt !== undefined;
+
       if (isArchived && !answerHasValue(reg.fieldValues[field._id]?.value)) continue;
 
       const raw = args.answers[field._id];
+
       if (!isArchived && field.required && isAnswerEmpty(raw, field.type)) {
         throw new ConvexError(`${field.label} is required`);
       }
+
       if (
         !isArchived &&
         field.type === "select" &&
-        typeof raw === "string" &&
+        isTextAnswer(raw) &&
         raw.trim() !== "" &&
         !(field.options ?? []).includes(raw)
       ) {
         throw new ConvexError(`Select a valid ${field.label}`);
       }
+
       fieldValues[field._id] = {
         labelSnapshot: field.label,
         typeSnapshot: field.type,
@@ -353,6 +391,7 @@ export const update = mutation({
     }
 
     const ticket = await ticketForRegistration(ctx, reg._id);
+
     if (!ticket) throw new ConvexError("Ticket not found");
 
     const now = Date.now();
@@ -374,15 +413,19 @@ async function requireOrganiserForRegistration(
   registrationId: Id<"registrations">,
 ) {
   const reg = await ctx.db.get("registrations", registrationId);
+
   if (!reg) throw new ConvexError("Registration not found");
   const event = await ctx.db.get("events", reg.eventId);
+
   if (!event) throw new ConvexError("Event not found");
   const membership = await requireMembership(ctx, event.orgId);
+
   return { reg, event, membership };
 }
 
 async function registrationExportRow(ctx: QueryCtx, reg: Doc<"registrations">) {
   const ticket = await ticketForRegistration(ctx, reg._id);
+
   return {
     _id: reg._id,
     attendeeName: reg.attendeeName,
@@ -401,11 +444,10 @@ function mergeFieldDeltas(
   }
 }
 
-function importFailureReason(err: unknown): string {
-  if (err instanceof ConvexError && typeof err.data === "string") {
-    return err.data;
-  }
-  return "Could not import participant";
+function importFailureReason(cause: unknown): string {
+  const data = cause instanceof ConvexError ? z.string().safeParse(cause.data) : null;
+
+  return data?.success && data.data.trim() ? data.data : "Could not import participant";
 }
 
 async function deleteRegistration(
@@ -414,7 +456,9 @@ async function deleteRegistration(
 ): Promise<boolean> {
   const ticket = await ticketForRegistration(ctx, reg._id);
   await decrementFieldAnswerCountsFromValues(ctx, reg.fieldValues);
+
   if (ticket) await ctx.db.delete("tickets", ticket._id);
   await ctx.db.delete("registrations", reg._id);
+
   return Boolean(ticket?.checkedInAt);
 }

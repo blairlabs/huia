@@ -11,11 +11,13 @@ import { isRecord, parseJson } from "./lib/json.ts";
 
 async function main() {
   const command = process.argv[2];
+
   if (command !== "seed" && command !== "reset") {
     throw new Error("Usage: node scripts/db.ts <seed|reset>");
   }
 
   const target = readConvexTarget();
+
   if (target.kind !== "local") {
     throw new Error(
       `db:${command} only runs against a local Convex backend; .env.local targets ${target.deployment}.`,
@@ -25,13 +27,16 @@ async function main() {
   // The first function call pushes the current code, so this works while
   // `pnpm dev` is not running. A just-created deployment is already current.
   const created = await ensureLocalDeployment(target);
+
   const run = (fn: string, push: boolean) =>
     runConvex(target, ["run", fn, ...(push ? ["--push", "--typecheck", "disable"] : [])]);
+
   if (command === "reset") {
     await run("devSeed:reset", !created);
     await resetStripeEmulator();
     console.log("Local database and Stripe emulator reset.");
   }
+
   const result = await run("devSeed:seed", !created && command === "seed");
   const parsed = parseJson(result);
   const seeded = isRecord(parsed) && parsed.seeded === true;

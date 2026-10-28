@@ -63,7 +63,9 @@ export function alignmentToFlex(
   alignment: BadgeHorizontalAlignment,
 ): "flex-start" | "center" | "flex-end" {
   if (alignment === "left") return "flex-start";
+
   if (alignment === "right") return "flex-end";
+
   return "center";
 }
 
@@ -79,8 +81,11 @@ export function alignedX({
   blockWidth: number;
 }): number {
   const availableWidth = Math.max(0, widthPt - padding * 2);
+
   if (alignment === "center") return padding + Math.max(0, (availableWidth - blockWidth) / 2);
+
   if (alignment === "right") return widthPt - padding - blockWidth;
+
   return padding;
 }
 
@@ -123,6 +128,7 @@ function primaryLogoLayout({
 
 function estimateLineWidth(text: string, fontSize: number): number {
   if (text.length === 0) return 0;
+
   return text.length * fontSize * 0.54;
 }
 
@@ -148,6 +154,7 @@ export function measureLineStack({
 
   lines.forEach((line, index) => {
     const value = values[index];
+
     if (!value) return;
 
     const fontSize = fitLineFontSize(value, lineFontSizePt(line), widthPt);
@@ -200,6 +207,7 @@ function constrainSponsorLogos({
   }
 
   effectiveRows = Math.ceil(effectiveCount / logosPerRow);
+
   if (sponsorBlockHeight(effectiveRows, effectiveLogoHeight, gap) > availableHeight) {
     effectiveLogoHeight = (availableHeight - Math.max(0, effectiveRows - 1) * gap) / effectiveRows;
   }
@@ -260,8 +268,10 @@ function sponsorLogoLayout({
   }
 
   const logoSlotWidth = Math.min(maxLogoWidth, availableWidth);
+
   const logosPerRow =
     logoSlotWidth > 0 ? Math.max(1, Math.floor((availableWidth + gap) / (logoSlotWidth + gap))) : 1;
+
   const rows = Math.ceil(count / logosPerRow);
 
   const { effectiveCount, effectiveRows, effectiveLogoHeight } = constrainSponsorLogos({
@@ -275,10 +285,12 @@ function sponsorLogoLayout({
 
   const lastRowCount = effectiveCount - (effectiveRows - 1) * logosPerRow;
   const widestRowCount = effectiveRows > 1 ? logosPerRow : lastRowCount;
+
   const blockWidth = Math.min(
     availableWidth,
     widestRowCount * logoSlotWidth + Math.max(0, widestRowCount - 1) * gap,
   );
+
   const blockHeight = sponsorBlockHeight(effectiveRows, effectiveLogoHeight, gap);
 
   return {
@@ -314,6 +326,7 @@ function shouldUseLeftSide(
   widthPt: number,
 ): boolean {
   const isObstacleOnRight = obstacle.x + obstacle.width / 2 > widthPt / 2;
+
   return horizontalAlignment === "right" || (horizontalAlignment === "center" && isObstacleOnRight);
 }
 
@@ -336,6 +349,7 @@ function obstacleSideWidth(
   if (sideX === padding) {
     return Math.max(0, obstacle.x - obstacleGapPt - padding);
   }
+
   return Math.max(0, widthPt - padding - sideX);
 }
 
@@ -346,6 +360,7 @@ function sidePlacementAlign(
   padding: number,
 ): "flex-start" | "center" | "flex-end" {
   if (horizontalAlignment === "center") return preferredAlign;
+
   return sideX === padding ? "flex-end" : "flex-start";
 }
 
@@ -357,6 +372,7 @@ function belowObstacleY(
   lineStackHeight: number,
 ): number {
   if (edge === "top") return obstacle.y + obstacle.height + obstacleGapPt;
+
   return Math.max(topInset, obstacle.y - obstacleGapPt - lineStackHeight);
 }
 
@@ -447,10 +463,11 @@ function measurePositionedLineStack({
   widthPt: number;
   lineGapMm: number;
   participant?: BadgeParticipant;
-}): { positionedLines: BadgeLine[]; stack: LineStackMeasurement } {
+}) {
   const positionedLines = linesForPosition(lines, position);
   const values = positionedLines.map((line) => resolveBadgeLine(line.template, participant));
   const stack = measureLineStack({ lines: positionedLines, values, widthPt, lineGapMm });
+
   return { positionedLines, stack };
 }
 
@@ -470,6 +487,7 @@ function buildPrimaryLogoObstacle({
   logo: BadgeLogoLayout;
 }): Rect | null {
   if (!hasPrimaryLogo) return null;
+
   return {
     x: alignedX({
       alignment: config.orgLogoAlignment,
@@ -518,7 +536,7 @@ function buildEdgePlacements({
   bottomStack: LineStackMeasurement;
   topLines: BadgeLine[];
   bottomLines: BadgeLine[];
-}): { topPlacement: EdgeLinePlacement; bottomPlacement: EdgeLinePlacement } {
+}) {
   const topPlacement = edgeLinePlacement({
     edge: "top",
     widthPt,
@@ -531,6 +549,7 @@ function buildEdgePlacements({
     logoTextGapMm: config.orgLogoTextGapMm,
     horizontalAlignment: edgeHorizontalAlignment(topLines, "left"),
   });
+
   const bottomPlacement = edgeLinePlacement({
     edge: "bottom",
     widthPt,
@@ -543,6 +562,7 @@ function buildEdgePlacements({
     logoTextGapMm: config.sponsorLogoTextGapMm,
     horizontalAlignment: edgeHorizontalAlignment(bottomLines, "right"),
   });
+
   return { topPlacement, bottomPlacement };
 }
 
@@ -564,12 +584,14 @@ export function computeBadgeLayout({
   const hasAccent = config.accentEnabled && Boolean(branding.accentColor);
   const topInset = contentTopInset({ padding, accentHeightPt, hasAccent });
   const hasPrimaryLogo = primaryLogoVisible(config, branding);
+
   const logo = primaryLogoLayout({
     widthPt,
     padding,
     hasLogo: hasPrimaryLogo,
     logoHeightPt: mmToPt(clampLogoSizeMm(config.orgLogoHeightMm, ORG_LOGO_SIZE_MAX_MM)),
   });
+
   const { positionedLines: topLines, stack: topStack } = measurePositionedLineStack({
     lines: config.lines,
     position: "top",
@@ -577,7 +599,9 @@ export function computeBadgeLayout({
     lineGapMm: config.lineGapMm,
     participant,
   });
+
   const middleLines = linesForPosition(config.lines, "middle");
+
   const { positionedLines: bottomLines, stack: bottomStack } = measurePositionedLineStack({
     lines: config.lines,
     position: "bottom",
@@ -585,6 +609,7 @@ export function computeBadgeLayout({
     lineGapMm: config.lineGapMm,
     participant,
   });
+
   const logoObstacle = buildPrimaryLogoObstacle({
     hasPrimaryLogo,
     config,
@@ -593,6 +618,7 @@ export function computeBadgeLayout({
     topInset,
     logo,
   });
+
   const sponsors = sponsorLogoLayout({
     widthPt,
     heightPt,
@@ -602,6 +628,7 @@ export function computeBadgeLayout({
     sponsorLogoGapMm: config.sponsorLogoGapMm,
     sponsorLogoAlignment: config.sponsorLogoAlignment,
   });
+
   const { topPlacement, bottomPlacement } = buildEdgePlacements({
     config,
     widthPt,
@@ -639,6 +666,7 @@ export function resolveBadgeLine(
   participant: BadgeParticipant | undefined,
 ): string {
   if (!participant) return template;
+
   return interpolate(template, {
     ...participant.answersByKey,
     name: participant.name,
@@ -649,6 +677,7 @@ export function resolveBadgeLine(
 export function fitLineFontSize(text: string, baseSize: number, widthPt: number): number {
   const usableWidth = widthPt - 28;
   const estimated = usableWidth / (Math.max(text.length, 1) * 0.54);
+
   return Math.max(LINE_FONT_SIZE_MIN_PT, Math.min(baseSize, estimated));
 }
 

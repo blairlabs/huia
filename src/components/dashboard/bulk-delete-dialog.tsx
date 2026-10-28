@@ -59,6 +59,7 @@ export function BulkDeleteDialog<TId>({
       onConfirmed={(result) => {
         if (result.remainingIds.length === 0) {
           onDeleted();
+
           return;
         }
 

@@ -1,6 +1,7 @@
 import type { RefinementCtx } from "zod";
 
 export type ParticipantAnswerValue = string | boolean | null;
+
 export type ParticipantFieldType = "text" | "textarea" | "select" | "checkbox";
 
 export type AnswerFieldForValidation = {
@@ -11,22 +12,29 @@ export type AnswerFieldForValidation = {
   options?: string[];
 };
 
+export function isTextAnswer(value: ParticipantAnswerValue | undefined): value is string {
+  return typeof value === "string";
+}
+
 export function answerHasValue(value: ParticipantAnswerValue | undefined): boolean {
-  if (value === undefined || value === null) return false;
-  if (typeof value === "string") return value.trim() !== "";
-  return value;
+  if (value === undefined || value === null || value === false) return false;
+
+  if (value === true) return true;
+
+  return value.trim() !== "";
 }
 
 export function isAnswerEmpty(
   raw: ParticipantAnswerValue | undefined,
   fieldType: ParticipantFieldType,
 ): boolean {
-  return (
-    raw === undefined ||
-    raw === null ||
-    (typeof raw === "string" && raw.trim() === "") ||
-    (fieldType === "checkbox" && raw === false)
-  );
+  if (raw === undefined || raw === null) return true;
+
+  if (raw === false) return fieldType === "checkbox";
+
+  if (raw === true) return false;
+
+  return raw.trim() === "";
 }
 
 function addRequiredAnswerIssue(
@@ -49,7 +57,11 @@ function addSelectAnswerIssue(
   ctx: RefinementCtx,
 ) {
   if (field.type !== "select") return;
-  if (typeof answer !== "string" || answer.trim() === "") return;
+
+  if (answer === undefined || answer === null || answer === true || answer === false) return;
+
+  if (answer.trim() === "") return;
+
   if ((field.options ?? []).includes(answer)) return;
 
   ctx.addIssue({
@@ -68,6 +80,7 @@ export function validateParticipantAnswers(
   for (const field of fields) {
     const answer = answers[field._id];
     addRequiredAnswerIssue(answer, field, ctx);
+
     if (options.validateSelectOptions) {
       addSelectAnswerIssue(answer, field, ctx);
     }

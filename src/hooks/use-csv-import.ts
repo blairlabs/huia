@@ -52,6 +52,7 @@ function partialImportMessage(
   describeImported: (count: number) => string,
 ) {
   if (imported === 0 && failed === 0) return "No rows were imported before the error.";
+
   return `Before the error, imported ${describeImported(imported)} and failed ${failed} row(s).`;
 }
 
@@ -98,8 +99,10 @@ export function useCsvImport<TCsv, TRow>({
     setProgress(EMPTY_PROGRESS);
     const parseRequest = parseRequestRef.current + 1;
     parseRequestRef.current = parseRequest;
+
     try {
       const parsed = await parse(file);
+
       if (parseRequestRef.current !== parseRequest) return;
       setCsv(parsed);
       onParsed?.(parsed);
@@ -142,6 +145,7 @@ export function useCsvImport<TCsv, TRow>({
         toast.warning(`Imported ${describeImported(importedCount)}; ${failedCount} row(s) failed`);
       } else {
         toast.success(`Imported ${describeImported(importedCount)}`);
+
         if (closeOnSuccess) {
           setOpen(false);
           resetImport();
@@ -157,6 +161,7 @@ export function useCsvImport<TCsv, TRow>({
           describeImported,
         )}`,
       );
+
       if (importedCount > 0) clearCsv();
     } finally {
       setImporting(false);
@@ -166,6 +171,7 @@ export function useCsvImport<TCsv, TRow>({
   function handleOpenChange(nextOpen: boolean) {
     if (importing && !nextOpen) return;
     setOpen(nextOpen);
+
     if (!nextOpen) resetImport();
   }
 

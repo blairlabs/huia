@@ -57,9 +57,13 @@ export const Route = createFileRoute("/dashboard/events/$event/printables")({
 });
 
 type EventDoc = NonNullable<FunctionReturnType<typeof api.events.getById>>;
+
 type OrgDoc = NonNullable<FunctionReturnType<typeof api.organizations.get>>;
+
 type Template = FunctionReturnType<typeof api.printables.getTemplate>;
+
 type Registration = FunctionReturnType<typeof api.registrations.listForEvent>["rows"][number];
+
 type ParticipantField = FunctionReturnType<
   typeof api.participantFields.listForParticipantTable
 >[number];
@@ -81,11 +85,14 @@ function initialSelection(
     ?.split(",")
     .filter(Boolean)
     .map((id) => asId<"registrations">(id));
+
   const valid = new Set(registrations.map((r) => r._id));
+
   const initial =
     preselected && preselected.length > 0
       ? preselected.filter((id) => valid.has(id))
       : registrations.map((r) => r._id);
+
   return new Set(initial);
 }
 
@@ -196,8 +203,10 @@ function PrintablesEditor({
     const value = form.state.values;
     badgeConfigSchema.parse(value);
     const saved = await saveTemplate({ eventId, ...value });
+
     if (!saved) return false;
     resetIfUnedited(form, value, templateToConfig(saved));
+
     return true;
   }
 
@@ -210,6 +219,7 @@ function PrintablesEditor({
   const [selected, setSelected] = useState<Set<Id<"registrations">>>(() =>
     initialSelection(registrations, ids),
   );
+
   const [downloading, setDownloading] = useState(false);
   const [printing, setPrinting] = useState(false);
 
@@ -219,6 +229,7 @@ function PrintablesEditor({
     () => template?.sponsorLogos.map((logo) => logo.url) ?? [],
     [template],
   );
+
   const logos = useRasterizedLogos(org.logoUrl, rawSponsorLogoUrls);
 
   // Build branding for a given config: only the accent colour depends on the
@@ -251,12 +262,14 @@ function PrintablesEditor({
     const participants = selectedRegistrations.map((reg) => resolveParticipant(reg, fields));
     const setBusy = action === "download" ? setDownloading : setPrinting;
     setBusy(true);
+
     try {
       const blob = await generateBadgePdfBlob({
         participants,
         branding: brandingFor(config),
         config,
       });
+
       if (action === "download") {
         const url = URL.createObjectURL(blob);
         const link = document.createElement("a");
@@ -282,10 +295,13 @@ function PrintablesEditor({
   function requestExport(action: "download" | "print") {
     if (selectedRegistrations.length === 0) return;
     const error = firstBadgeConfigError(form.state.values);
+
     if (error) {
       toast.error(error);
+
       return;
     }
+
     void exportConfig(action, form.state.values);
   }
 

@@ -17,6 +17,7 @@ import { isRecord, parseJson } from "./json.ts";
 import { loopbackUrl } from "./urls.ts";
 
 const SEED_FILE = path.join(ROOT, ".dev/local-auth.seed.json");
+
 // Generated on first run and kept, so sessions survive a `pnpm dev` restart.
 const KEY_FILE = path.join(ROOT, ".dev/local-auth-signing-key.pem");
 
@@ -48,15 +49,19 @@ type SeedAccount = {
 /** "Olivia Owner" becomes given "Olivia", family "Owner". */
 function splitName(name: string | undefined, email: string): [string, string] {
   const trimmed = name?.trim();
+
   if (trimmed) {
     const [first, ...rest] = trimmed.split(/\s+/);
+
     return [first, rest.join(" ")];
   }
+
   return [email.split("@")[0] ?? "Guest", ""];
 }
 
 function accountForUser(user: LocalUser): SeedAccount {
   const [givenName, familyName] = splitName(user.name, user.email);
+
   return {
     subject: user.subject,
     email: user.email,
@@ -72,6 +77,7 @@ function accountForUser(user: LocalUser): SeedAccount {
  */
 function isLocalUser(value: unknown): value is LocalUser {
   if (!isRecord(value)) return false;
+
   return (
     typeof value.subject === "string" &&
     typeof value.email === "string" &&
@@ -82,28 +88,36 @@ function isLocalUser(value: unknown): value is LocalUser {
 
 function parseLocalAuthState(output: string): LocalAuthState | undefined {
   const parsed = parseJson(output);
+
   if (!isRecord(parsed) || !Array.isArray(parsed.users)) return undefined;
-  if (!parsed.users.every(isLocalUser)) return undefined;
-  return { seeded: parsed.seeded === true, users: parsed.users };
+
+  const users = parsed.users.filter(isLocalUser);
+
+  if (users.length !== parsed.users.length) return undefined;
+
+  return { seeded: parsed.seeded === true, users };
 }
 
 async function readLocalUsers(target: ConvexTarget): Promise<LocalAuthState | undefined> {
   if (target.kind !== "local") return undefined;
+
   try {
     const output = await runConvex(
       target,
       ["run", "devSeed:authAccounts", "--push", "--typecheck", "disable"],
       { quiet: true },
     );
+
     return parseLocalAuthState(output);
   } catch (err) {
     const reason = err instanceof Error ? err.message.split("\n")[0] : String(err);
     console.warn(`Local auth seed: could not read local users (${reason}); seeding fixtures only.`);
+
     return undefined;
   }
 }
 
-function buildSeed(local: LocalAuthState | undefined): { accounts: SeedAccount[] } {
+function buildSeed(local: LocalAuthState | undefined) {
   const accounts = new Map<string, SeedAccount>();
 
   // Fixture people are what `pnpm db:seed` writes. Once that marker is present,

@@ -7,12 +7,14 @@ function pad(value: number): string {
 /** Format a calendar-day timestamp as an all-day ICS date (`YYYYMMDD`) in UTC. */
 function icsDate(ts: number): string {
   const d = new Date(ts);
+
   return `${d.getUTCFullYear()}${pad(d.getUTCMonth() + 1)}${pad(d.getUTCDate())}`;
 }
 
 function addUtcDays(ts: number, days: number): number {
   const d = new Date(ts);
   d.setUTCDate(d.getUTCDate() + days);
+
   return d.getTime();
 }
 
@@ -27,6 +29,7 @@ function escapeIcsText(value: string): string {
 
 function icsUtcStamp(ts: number = Date.now()): string {
   const d = new Date(ts);
+
   return `${d.getUTCFullYear()}${pad(d.getUTCMonth() + 1)}${pad(d.getUTCDate())}T${pad(d.getUTCHours())}${pad(d.getUTCMinutes())}${pad(d.getUTCSeconds())}Z`;
 }
 
@@ -66,11 +69,13 @@ export function buildAllDayEventIcs(input: AllDayEventIcsInput): string {
   if (input.location) {
     lines.push(`LOCATION:${escapeIcsText(input.location)}`);
   }
+
   if (input.description) {
     lines.push(`DESCRIPTION:${escapeIcsText(input.description)}`);
   }
 
   lines.push("END:VEVENT", "END:VCALENDAR", "");
+
   return lines.join("\r\n");
 }
 
@@ -84,5 +89,6 @@ export function icsFilename(eventName: string): string {
       .toLowerCase()
       .replaceAll(/[^a-z0-9]+/g, "-")
       .replaceAll(/^-+|-+$/g, "") || "event";
+
   return `${slug}.ics`;
 }

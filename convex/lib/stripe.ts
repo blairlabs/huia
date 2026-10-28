@@ -14,7 +14,9 @@ type StripeConfig = NonNullable<ConstructorParameters<typeof Stripe>[1]>;
  */
 function emulatorHost(): Pick<StripeConfig, "host" | "port" | "protocol"> {
   const endpoint = isLocalDeployment() ? parseEmulatorUrl(env.STRIPE_API_BASE_URL) : undefined;
+
   if (!endpoint) return {};
+
   return {
     host: endpoint.host,
     port: endpoint.port?.toString(),
@@ -24,7 +26,9 @@ function emulatorHost(): Pick<StripeConfig, "host" | "port" | "protocol"> {
 
 export function getStripe(): Stripe {
   const key = env.STRIPE_SECRET_KEY;
+
   if (!key) throw new ConvexError("Stripe is not configured");
+
   return new Stripe(key, {
     apiVersion: STRIPE_API_VERSION,
     typescript: true,

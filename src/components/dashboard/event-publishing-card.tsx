@@ -25,10 +25,12 @@ export function EventPublishingCard({
   const setStatus = useMutation(api.events.setStatus);
   const [nextStatus, setNextStatus] = useState<EventStatus>(status);
   const [syncedFrom, setSyncedFrom] = useState({ status, eventId });
+
   if (syncedFrom.status !== status || syncedFrom.eventId !== eventId) {
     setSyncedFrom({ status, eventId });
     setNextStatus(status);
   }
+
   const [pending, setPending] = useState(false);
   const transitions = nextEventStatuses(status);
   const canChange = isAdmin && nextStatus !== status && transitions.includes(nextStatus);
@@ -36,6 +38,7 @@ export function EventPublishingCard({
   async function saveStatus() {
     if (!canChange || pending) return;
     setPending(true);
+
     try {
       await setStatus({ eventId, status: nextStatus });
       toast.success("Event status updated");
@@ -70,6 +73,7 @@ export function EventPublishingCard({
                 disabled={!isAdmin || pending}
                 onChange={(e) => {
                   const next = transitions.find((transition) => transition === e.target.value);
+
                   if (next) setNextStatus(next);
                 }}
                 className="w-full max-w-xs"

@@ -61,6 +61,12 @@ function Banner() {
 export default function useWidth() {
   return window.innerWidth; // bad
 }
+export default function () {
+  return <p>{document.title}</p>; // bad
+}
+function Shadowed({ document }: { document: string }) {
+  return <p>{document}</p>;
+}
 function GoodComponent() {
   const [width] = useState(() => window.innerWidth);
   const ssrSafe = typeof window !== "undefined";
@@ -157,6 +163,7 @@ beforeAll(() => {
     JSON.stringify({
       plugins: [],
       categories: { correctness: "off" },
+      env: { browser: true, es2024: true, node: true },
       jsPlugins: [pluginPath],
       rules: Object.fromEntries(RULES.map((rule) => [`lectern/${rule}`, "error"])),
     }),

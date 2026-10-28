@@ -161,7 +161,10 @@ const renderPure = {
       return current !== undefined && current.isRender;
     };
     const enterFunction = (node) => {
-      functionStack.push({ isRender: isComponentOrHookName(declaredFunctionName(node)) });
+      const name = declaredFunctionName(node);
+      // An anonymous default export in a React app is the file's component.
+      const isAnonymousDefault = name === null && node.parent?.type === "ExportDefaultDeclaration";
+      functionStack.push({ isRender: isComponentOrHookName(name) || isAnonymousDefault });
     };
     const exitFunction = () => {
       functionStack.pop();
@@ -177,6 +180,7 @@ const renderPure = {
 
       Identifier(node) {
         if (!inRenderBody() || !BROWSER_GLOBALS.has(node.name)) return;
+        if (!context.sourceCode.isGlobalReference(node)) return;
         const parent = node.parent;
         if (parent.type.startsWith("TS")) return;
         if (parent.type === "MemberExpression" && parent.property === node && !parent.computed) {

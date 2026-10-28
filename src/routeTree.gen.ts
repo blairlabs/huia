@@ -9,47 +9,52 @@
 // Additionally, you should also exclude this file from your linter and/or formatter to prevent it from being checked or modified.
 
 import { Route as rootRouteImport } from './routes/__root'
-import { Route as HomeRouteImport } from './routes/home'
+import { Route as IndexRouteImport } from './routes/index'
+import { Route as OrgRouteRouteImport } from './routes/$org/route'
 import { Route as AuthRouteImport } from './routes/_auth'
 import { Route as DashboardRouteRouteImport } from './routes/dashboard/route'
-import { Route as OrgRouteRouteImport } from './routes/$org/route'
-import { Route as IndexRouteImport } from './routes/index'
-import { Route as DashboardIndexRouteImport } from './routes/dashboard/index'
+import { Route as HomeRouteImport } from './routes/home'
 import { Route as OrgIndexRouteImport } from './routes/$org/index'
-import { Route as TTokenRouteImport } from './routes/t/$token'
-import { Route as LegalTosRouteImport } from './routes/legal/tos'
-import { Route as LegalPrivacyRouteImport } from './routes/legal/privacy'
-import { Route as DevMailboxRouteImport } from './routes/dev/mailbox'
-import { Route as DashboardNewRouteImport } from './routes/dashboard/new'
-import { Route as AuthCallbackRouteImport } from './routes/auth/callback'
-import { Route as AuthSignupRouteImport } from './routes/_auth/signup'
 import { Route as AuthLoginRouteImport } from './routes/_auth/login'
-import { Route as DashboardSettingsRouteRouteImport } from './routes/dashboard/settings/route'
+import { Route as AuthSignupRouteImport } from './routes/_auth/signup'
+import { Route as AuthCallbackRouteImport } from './routes/auth/callback'
+import { Route as DashboardIndexRouteImport } from './routes/dashboard/index'
 import { Route as DashboardOrgRouteRouteImport } from './routes/dashboard/$org/route'
-import { Route as DashboardSettingsIndexRouteImport } from './routes/dashboard/settings/index'
-import { Route as DashboardOrgIndexRouteImport } from './routes/dashboard/$org/index'
+import { Route as DashboardNewRouteImport } from './routes/dashboard/new'
+import { Route as DashboardSettingsRouteRouteImport } from './routes/dashboard/settings/route'
+import { Route as DevMailboxRouteImport } from './routes/dev/mailbox'
+import { Route as LegalPrivacyRouteImport } from './routes/legal/privacy'
+import { Route as LegalTosRouteImport } from './routes/legal/tos'
+import { Route as TTokenRouteImport } from './routes/t/$token'
 import { Route as OrgEventIndexRouteImport } from './routes/$org/$event/index'
-import { Route as DashboardSettingsAccountRouteImport } from './routes/dashboard/settings/account'
-import { Route as DashboardOrgSettingsRouteImport } from './routes/dashboard/$org/settings'
-import { Route as DashboardOrgMembersRouteImport } from './routes/dashboard/$org/members'
-import { Route as OrgEventSuccessRouteImport } from './routes/$org/$event/success'
 import { Route as OrgEventRegisterRouteImport } from './routes/$org/$event/register'
+import { Route as OrgEventSuccessRouteImport } from './routes/$org/$event/success'
+import { Route as DashboardOrgIndexRouteImport } from './routes/dashboard/$org/index'
+import { Route as DashboardOrgMembersRouteImport } from './routes/dashboard/$org/members'
+import { Route as DashboardOrgSettingsRouteImport } from './routes/dashboard/$org/settings'
+import { Route as DashboardSettingsIndexRouteImport } from './routes/dashboard/settings/index'
+import { Route as DashboardSettingsAccountRouteImport } from './routes/dashboard/settings/account'
 import { Route as DashboardOrgEventsIndexRouteImport } from './routes/dashboard/$org/events/index'
 import { Route as DashboardOrgEventsEventIndexRouteImport } from './routes/dashboard/$org/events/$event/index'
-import { Route as DashboardOrgEventsEventWaitlistRouteImport } from './routes/dashboard/$org/events/$event/waitlist'
-import { Route as DashboardOrgEventsEventSettingsRouteImport } from './routes/dashboard/$org/events/$event/settings'
-import { Route as DashboardOrgEventsEventPrintablesRouteImport } from './routes/dashboard/$org/events/$event/printables'
-import { Route as DashboardOrgEventsEventParticipantsRouteImport } from './routes/dashboard/$org/events/$event/participants'
-import { Route as DashboardOrgEventsEventDiscountsRouteImport } from './routes/dashboard/$org/events/$event/discounts'
-import { Route as DashboardOrgEventsEventCommunicationsRouteImport } from './routes/dashboard/$org/events/$event/communications'
 import { Route as DashboardOrgEventsEventCheckInRouteImport } from './routes/dashboard/$org/events/$event/check-in'
+import { Route as DashboardOrgEventsEventCommunicationsRouteImport } from './routes/dashboard/$org/events/$event/communications'
+import { Route as DashboardOrgEventsEventDiscountsRouteImport } from './routes/dashboard/$org/events/$event/discounts'
+import { Route as DashboardOrgEventsEventParticipantsRouteImport } from './routes/dashboard/$org/events/$event/participants'
+import { Route as DashboardOrgEventsEventPrintablesRouteImport } from './routes/dashboard/$org/events/$event/printables'
+import { Route as DashboardOrgEventsEventSettingsRouteImport } from './routes/dashboard/$org/events/$event/settings'
+import { Route as DashboardOrgEventsEventWaitlistRouteImport } from './routes/dashboard/$org/events/$event/waitlist'
 import { Route as DashboardOrgEventsEventCommunicationsIndexRouteImport } from './routes/dashboard/$org/events/$event/communications.index'
-import { Route as DashboardOrgEventsEventCommunicationsNewRouteImport } from './routes/dashboard/$org/events/$event/communications.new'
 import { Route as DashboardOrgEventsEventCommunicationsCampaignIdRouteImport } from './routes/dashboard/$org/events/$event/communications.$campaignId'
+import { Route as DashboardOrgEventsEventCommunicationsNewRouteImport } from './routes/dashboard/$org/events/$event/communications.new'
 
-const HomeRoute = HomeRouteImport.update({
-  id: '/home',
-  path: '/home',
+const IndexRoute = IndexRouteImport.update({
+  id: '/',
+  path: '/',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const OrgRouteRoute = OrgRouteRouteImport.update({
+  id: '/$org',
+  path: '/$org',
   getParentRoute: () => rootRouteImport,
 } as any)
 const AuthRoute = AuthRouteImport.update({
@@ -61,14 +66,29 @@ const DashboardRouteRoute = DashboardRouteRouteImport.update({
   path: '/dashboard',
   getParentRoute: () => rootRouteImport,
 } as any)
-const OrgRouteRoute = OrgRouteRouteImport.update({
-  id: '/$org',
-  path: '/$org',
+const HomeRoute = HomeRouteImport.update({
+  id: '/home',
+  path: '/home',
   getParentRoute: () => rootRouteImport,
 } as any)
-const IndexRoute = IndexRouteImport.update({
+const OrgIndexRoute = OrgIndexRouteImport.update({
   id: '/',
   path: '/',
+  getParentRoute: () => OrgRouteRoute,
+} as any)
+const AuthLoginRoute = AuthLoginRouteImport.update({
+  id: '/login',
+  path: '/login',
+  getParentRoute: () => AuthRoute,
+} as any)
+const AuthSignupRoute = AuthSignupRouteImport.update({
+  id: '/signup',
+  path: '/signup',
+  getParentRoute: () => AuthRoute,
+} as any)
+const AuthCallbackRoute = AuthCallbackRouteImport.update({
+  id: '/auth/callback',
+  path: '/auth/callback',
   getParentRoute: () => rootRouteImport,
 } as any)
 const DashboardIndexRoute = DashboardIndexRouteImport.update({
@@ -76,19 +96,24 @@ const DashboardIndexRoute = DashboardIndexRouteImport.update({
   path: '/',
   getParentRoute: () => DashboardRouteRoute,
 } as any)
-const OrgIndexRoute = OrgIndexRouteImport.update({
-  id: '/',
-  path: '/',
-  getParentRoute: () => OrgRouteRoute,
+const DashboardOrgRouteRoute = DashboardOrgRouteRouteImport.update({
+  id: '/$org',
+  path: '/$org',
+  getParentRoute: () => DashboardRouteRoute,
 } as any)
-const TTokenRoute = TTokenRouteImport.update({
-  id: '/t/$token',
-  path: '/t/$token',
-  getParentRoute: () => rootRouteImport,
+const DashboardNewRoute = DashboardNewRouteImport.update({
+  id: '/new',
+  path: '/new',
+  getParentRoute: () => DashboardRouteRoute,
 } as any)
-const LegalTosRoute = LegalTosRouteImport.update({
-  id: '/legal/tos',
-  path: '/legal/tos',
+const DashboardSettingsRouteRoute = DashboardSettingsRouteRouteImport.update({
+  id: '/settings',
+  path: '/settings',
+  getParentRoute: () => DashboardRouteRoute,
+} as any)
+const DevMailboxRoute = DevMailboxRouteImport.update({
+  id: '/dev/mailbox',
+  path: '/dev/mailbox',
   getParentRoute: () => rootRouteImport,
 } as any)
 const LegalPrivacyRoute = LegalPrivacyRouteImport.update({
@@ -96,75 +121,19 @@ const LegalPrivacyRoute = LegalPrivacyRouteImport.update({
   path: '/legal/privacy',
   getParentRoute: () => rootRouteImport,
 } as any)
-const DevMailboxRoute = DevMailboxRouteImport.update({
-  id: '/dev/mailbox',
-  path: '/dev/mailbox',
+const LegalTosRoute = LegalTosRouteImport.update({
+  id: '/legal/tos',
+  path: '/legal/tos',
   getParentRoute: () => rootRouteImport,
 } as any)
-const DashboardNewRoute = DashboardNewRouteImport.update({
-  id: '/new',
-  path: '/new',
-  getParentRoute: () => DashboardRouteRoute,
-} as any)
-const AuthCallbackRoute = AuthCallbackRouteImport.update({
-  id: '/auth/callback',
-  path: '/auth/callback',
+const TTokenRoute = TTokenRouteImport.update({
+  id: '/t/$token',
+  path: '/t/$token',
   getParentRoute: () => rootRouteImport,
-} as any)
-const AuthSignupRoute = AuthSignupRouteImport.update({
-  id: '/signup',
-  path: '/signup',
-  getParentRoute: () => AuthRoute,
-} as any)
-const AuthLoginRoute = AuthLoginRouteImport.update({
-  id: '/login',
-  path: '/login',
-  getParentRoute: () => AuthRoute,
-} as any)
-const DashboardSettingsRouteRoute = DashboardSettingsRouteRouteImport.update({
-  id: '/settings',
-  path: '/settings',
-  getParentRoute: () => DashboardRouteRoute,
-} as any)
-const DashboardOrgRouteRoute = DashboardOrgRouteRouteImport.update({
-  id: '/$org',
-  path: '/$org',
-  getParentRoute: () => DashboardRouteRoute,
-} as any)
-const DashboardSettingsIndexRoute = DashboardSettingsIndexRouteImport.update({
-  id: '/',
-  path: '/',
-  getParentRoute: () => DashboardSettingsRouteRoute,
-} as any)
-const DashboardOrgIndexRoute = DashboardOrgIndexRouteImport.update({
-  id: '/',
-  path: '/',
-  getParentRoute: () => DashboardOrgRouteRoute,
 } as any)
 const OrgEventIndexRoute = OrgEventIndexRouteImport.update({
   id: '/$event/',
   path: '/$event/',
-  getParentRoute: () => OrgRouteRoute,
-} as any)
-const DashboardSettingsAccountRoute =
-  DashboardSettingsAccountRouteImport.update({
-    id: '/account',
-    path: '/account',
-    getParentRoute: () => DashboardSettingsRouteRoute,
-  } as any)
-const DashboardOrgSettingsRoute = DashboardOrgSettingsRouteImport.update({
-  id: '/settings',
-  path: '/settings',
-  getParentRoute: () => DashboardOrgRouteRoute,
-} as any)
-const DashboardOrgMembersRoute = DashboardOrgMembersRouteImport.update({
-  id: '/members',
-  path: '/members',
-  getParentRoute: () => DashboardOrgRouteRoute,
-} as any)
-const OrgEventSuccessRoute = OrgEventSuccessRouteImport.update({
-  id: '/$event/success',
-  path: '/$event/success',
   getParentRoute: () => OrgRouteRoute,
 } as any)
 const OrgEventRegisterRoute = OrgEventRegisterRouteImport.update({
@@ -172,6 +141,37 @@ const OrgEventRegisterRoute = OrgEventRegisterRouteImport.update({
   path: '/$event/register',
   getParentRoute: () => OrgRouteRoute,
 } as any)
+const OrgEventSuccessRoute = OrgEventSuccessRouteImport.update({
+  id: '/$event/success',
+  path: '/$event/success',
+  getParentRoute: () => OrgRouteRoute,
+} as any)
+const DashboardOrgIndexRoute = DashboardOrgIndexRouteImport.update({
+  id: '/',
+  path: '/',
+  getParentRoute: () => DashboardOrgRouteRoute,
+} as any)
+const DashboardOrgMembersRoute = DashboardOrgMembersRouteImport.update({
+  id: '/members',
+  path: '/members',
+  getParentRoute: () => DashboardOrgRouteRoute,
+} as any)
+const DashboardOrgSettingsRoute = DashboardOrgSettingsRouteImport.update({
+  id: '/settings',
+  path: '/settings',
+  getParentRoute: () => DashboardOrgRouteRoute,
+} as any)
+const DashboardSettingsIndexRoute = DashboardSettingsIndexRouteImport.update({
+  id: '/',
+  path: '/',
+  getParentRoute: () => DashboardSettingsRouteRoute,
+} as any)
+const DashboardSettingsAccountRoute =
+  DashboardSettingsAccountRouteImport.update({
+    id: '/account',
+    path: '/account',
+    getParentRoute: () => DashboardSettingsRouteRoute,
+  } as any)
 const DashboardOrgEventsIndexRoute = DashboardOrgEventsIndexRouteImport.update({
   id: '/events/',
   path: '/events/',
@@ -183,34 +183,10 @@ const DashboardOrgEventsEventIndexRoute =
     path: '/events/$event/',
     getParentRoute: () => DashboardOrgRouteRoute,
   } as any)
-const DashboardOrgEventsEventWaitlistRoute =
-  DashboardOrgEventsEventWaitlistRouteImport.update({
-    id: '/events/$event/waitlist',
-    path: '/events/$event/waitlist',
-    getParentRoute: () => DashboardOrgRouteRoute,
-  } as any)
-const DashboardOrgEventsEventSettingsRoute =
-  DashboardOrgEventsEventSettingsRouteImport.update({
-    id: '/events/$event/settings',
-    path: '/events/$event/settings',
-    getParentRoute: () => DashboardOrgRouteRoute,
-  } as any)
-const DashboardOrgEventsEventPrintablesRoute =
-  DashboardOrgEventsEventPrintablesRouteImport.update({
-    id: '/events/$event/printables',
-    path: '/events/$event/printables',
-    getParentRoute: () => DashboardOrgRouteRoute,
-  } as any)
-const DashboardOrgEventsEventParticipantsRoute =
-  DashboardOrgEventsEventParticipantsRouteImport.update({
-    id: '/events/$event/participants',
-    path: '/events/$event/participants',
-    getParentRoute: () => DashboardOrgRouteRoute,
-  } as any)
-const DashboardOrgEventsEventDiscountsRoute =
-  DashboardOrgEventsEventDiscountsRouteImport.update({
-    id: '/events/$event/discounts',
-    path: '/events/$event/discounts',
+const DashboardOrgEventsEventCheckInRoute =
+  DashboardOrgEventsEventCheckInRouteImport.update({
+    id: '/events/$event/check-in',
+    path: '/events/$event/check-in',
     getParentRoute: () => DashboardOrgRouteRoute,
   } as any)
 const DashboardOrgEventsEventCommunicationsRoute =
@@ -219,10 +195,34 @@ const DashboardOrgEventsEventCommunicationsRoute =
     path: '/events/$event/communications',
     getParentRoute: () => DashboardOrgRouteRoute,
   } as any)
-const DashboardOrgEventsEventCheckInRoute =
-  DashboardOrgEventsEventCheckInRouteImport.update({
-    id: '/events/$event/check-in',
-    path: '/events/$event/check-in',
+const DashboardOrgEventsEventDiscountsRoute =
+  DashboardOrgEventsEventDiscountsRouteImport.update({
+    id: '/events/$event/discounts',
+    path: '/events/$event/discounts',
+    getParentRoute: () => DashboardOrgRouteRoute,
+  } as any)
+const DashboardOrgEventsEventParticipantsRoute =
+  DashboardOrgEventsEventParticipantsRouteImport.update({
+    id: '/events/$event/participants',
+    path: '/events/$event/participants',
+    getParentRoute: () => DashboardOrgRouteRoute,
+  } as any)
+const DashboardOrgEventsEventPrintablesRoute =
+  DashboardOrgEventsEventPrintablesRouteImport.update({
+    id: '/events/$event/printables',
+    path: '/events/$event/printables',
+    getParentRoute: () => DashboardOrgRouteRoute,
+  } as any)
+const DashboardOrgEventsEventSettingsRoute =
+  DashboardOrgEventsEventSettingsRouteImport.update({
+    id: '/events/$event/settings',
+    path: '/events/$event/settings',
+    getParentRoute: () => DashboardOrgRouteRoute,
+  } as any)
+const DashboardOrgEventsEventWaitlistRoute =
+  DashboardOrgEventsEventWaitlistRouteImport.update({
+    id: '/events/$event/waitlist',
+    path: '/events/$event/waitlist',
     getParentRoute: () => DashboardOrgRouteRoute,
   } as any)
 const DashboardOrgEventsEventCommunicationsIndexRoute =
@@ -231,16 +231,16 @@ const DashboardOrgEventsEventCommunicationsIndexRoute =
     path: '/',
     getParentRoute: () => DashboardOrgEventsEventCommunicationsRoute,
   } as any)
-const DashboardOrgEventsEventCommunicationsNewRoute =
-  DashboardOrgEventsEventCommunicationsNewRouteImport.update({
-    id: '/new',
-    path: '/new',
-    getParentRoute: () => DashboardOrgEventsEventCommunicationsRoute,
-  } as any)
 const DashboardOrgEventsEventCommunicationsCampaignIdRoute =
   DashboardOrgEventsEventCommunicationsCampaignIdRouteImport.update({
     id: '/$campaignId',
     path: '/$campaignId',
+    getParentRoute: () => DashboardOrgEventsEventCommunicationsRoute,
+  } as any)
+const DashboardOrgEventsEventCommunicationsNewRoute =
+  DashboardOrgEventsEventCommunicationsNewRouteImport.update({
+    id: '/new',
+    path: '/new',
     getParentRoute: () => DashboardOrgEventsEventCommunicationsRoute,
   } as any)
 
@@ -483,11 +483,18 @@ export interface RootRouteChildren {
 
 declare module '@tanstack/react-router' {
   interface FileRoutesByPath {
-    '/home': {
-      id: '/home'
-      path: '/home'
-      fullPath: '/home'
-      preLoaderRoute: typeof HomeRouteImport
+    '/': {
+      id: '/'
+      path: '/'
+      fullPath: '/'
+      preLoaderRoute: typeof IndexRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/$org': {
+      id: '/$org'
+      path: '/$org'
+      fullPath: '/$org'
+      preLoaderRoute: typeof OrgRouteRouteImport
       parentRoute: typeof rootRouteImport
     }
     '/_auth': {
@@ -504,18 +511,39 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof DashboardRouteRouteImport
       parentRoute: typeof rootRouteImport
     }
-    '/$org': {
-      id: '/$org'
-      path: '/$org'
-      fullPath: '/$org'
-      preLoaderRoute: typeof OrgRouteRouteImport
+    '/home': {
+      id: '/home'
+      path: '/home'
+      fullPath: '/home'
+      preLoaderRoute: typeof HomeRouteImport
       parentRoute: typeof rootRouteImport
     }
-    '/': {
-      id: '/'
+    '/$org/': {
+      id: '/$org/'
       path: '/'
-      fullPath: '/'
-      preLoaderRoute: typeof IndexRouteImport
+      fullPath: '/$org/'
+      preLoaderRoute: typeof OrgIndexRouteImport
+      parentRoute: typeof OrgRouteRoute
+    }
+    '/_auth/login': {
+      id: '/_auth/login'
+      path: '/login'
+      fullPath: '/login'
+      preLoaderRoute: typeof AuthLoginRouteImport
+      parentRoute: typeof AuthRoute
+    }
+    '/_auth/signup': {
+      id: '/_auth/signup'
+      path: '/signup'
+      fullPath: '/signup'
+      preLoaderRoute: typeof AuthSignupRouteImport
+      parentRoute: typeof AuthRoute
+    }
+    '/auth/callback': {
+      id: '/auth/callback'
+      path: '/auth/callback'
+      fullPath: '/auth/callback'
+      preLoaderRoute: typeof AuthCallbackRouteImport
       parentRoute: typeof rootRouteImport
     }
     '/dashboard/': {
@@ -525,25 +553,32 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof DashboardIndexRouteImport
       parentRoute: typeof DashboardRouteRoute
     }
-    '/$org/': {
-      id: '/$org/'
-      path: '/'
-      fullPath: '/$org/'
-      preLoaderRoute: typeof OrgIndexRouteImport
-      parentRoute: typeof OrgRouteRoute
+    '/dashboard/$org': {
+      id: '/dashboard/$org'
+      path: '/$org'
+      fullPath: '/dashboard/$org'
+      preLoaderRoute: typeof DashboardOrgRouteRouteImport
+      parentRoute: typeof DashboardRouteRoute
     }
-    '/t/$token': {
-      id: '/t/$token'
-      path: '/t/$token'
-      fullPath: '/t/$token'
-      preLoaderRoute: typeof TTokenRouteImport
-      parentRoute: typeof rootRouteImport
+    '/dashboard/new': {
+      id: '/dashboard/new'
+      path: '/new'
+      fullPath: '/dashboard/new'
+      preLoaderRoute: typeof DashboardNewRouteImport
+      parentRoute: typeof DashboardRouteRoute
     }
-    '/legal/tos': {
-      id: '/legal/tos'
-      path: '/legal/tos'
-      fullPath: '/legal/tos'
-      preLoaderRoute: typeof LegalTosRouteImport
+    '/dashboard/settings': {
+      id: '/dashboard/settings'
+      path: '/settings'
+      fullPath: '/dashboard/settings'
+      preLoaderRoute: typeof DashboardSettingsRouteRouteImport
+      parentRoute: typeof DashboardRouteRoute
+    }
+    '/dev/mailbox': {
+      id: '/dev/mailbox'
+      path: '/dev/mailbox'
+      fullPath: '/dev/mailbox'
+      preLoaderRoute: typeof DevMailboxRouteImport
       parentRoute: typeof rootRouteImport
     }
     '/legal/privacy': {
@@ -553,68 +588,19 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof LegalPrivacyRouteImport
       parentRoute: typeof rootRouteImport
     }
-    '/dev/mailbox': {
-      id: '/dev/mailbox'
-      path: '/dev/mailbox'
-      fullPath: '/dev/mailbox'
-      preLoaderRoute: typeof DevMailboxRouteImport
+    '/legal/tos': {
+      id: '/legal/tos'
+      path: '/legal/tos'
+      fullPath: '/legal/tos'
+      preLoaderRoute: typeof LegalTosRouteImport
       parentRoute: typeof rootRouteImport
     }
-    '/dashboard/new': {
-      id: '/dashboard/new'
-      path: '/new'
-      fullPath: '/dashboard/new'
-      preLoaderRoute: typeof DashboardNewRouteImport
-      parentRoute: typeof DashboardRouteRoute
-    }
-    '/auth/callback': {
-      id: '/auth/callback'
-      path: '/auth/callback'
-      fullPath: '/auth/callback'
-      preLoaderRoute: typeof AuthCallbackRouteImport
+    '/t/$token': {
+      id: '/t/$token'
+      path: '/t/$token'
+      fullPath: '/t/$token'
+      preLoaderRoute: typeof TTokenRouteImport
       parentRoute: typeof rootRouteImport
-    }
-    '/_auth/signup': {
-      id: '/_auth/signup'
-      path: '/signup'
-      fullPath: '/signup'
-      preLoaderRoute: typeof AuthSignupRouteImport
-      parentRoute: typeof AuthRoute
-    }
-    '/_auth/login': {
-      id: '/_auth/login'
-      path: '/login'
-      fullPath: '/login'
-      preLoaderRoute: typeof AuthLoginRouteImport
-      parentRoute: typeof AuthRoute
-    }
-    '/dashboard/settings': {
-      id: '/dashboard/settings'
-      path: '/settings'
-      fullPath: '/dashboard/settings'
-      preLoaderRoute: typeof DashboardSettingsRouteRouteImport
-      parentRoute: typeof DashboardRouteRoute
-    }
-    '/dashboard/$org': {
-      id: '/dashboard/$org'
-      path: '/$org'
-      fullPath: '/dashboard/$org'
-      preLoaderRoute: typeof DashboardOrgRouteRouteImport
-      parentRoute: typeof DashboardRouteRoute
-    }
-    '/dashboard/settings/': {
-      id: '/dashboard/settings/'
-      path: '/'
-      fullPath: '/dashboard/settings/'
-      preLoaderRoute: typeof DashboardSettingsIndexRouteImport
-      parentRoute: typeof DashboardSettingsRouteRoute
-    }
-    '/dashboard/$org/': {
-      id: '/dashboard/$org/'
-      path: '/'
-      fullPath: '/dashboard/$org/'
-      preLoaderRoute: typeof DashboardOrgIndexRouteImport
-      parentRoute: typeof DashboardOrgRouteRoute
     }
     '/$org/$event/': {
       id: '/$org/$event/'
@@ -623,18 +609,25 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof OrgEventIndexRouteImport
       parentRoute: typeof OrgRouteRoute
     }
-    '/dashboard/settings/account': {
-      id: '/dashboard/settings/account'
-      path: '/account'
-      fullPath: '/dashboard/settings/account'
-      preLoaderRoute: typeof DashboardSettingsAccountRouteImport
-      parentRoute: typeof DashboardSettingsRouteRoute
+    '/$org/$event/register': {
+      id: '/$org/$event/register'
+      path: '/$event/register'
+      fullPath: '/$org/$event/register'
+      preLoaderRoute: typeof OrgEventRegisterRouteImport
+      parentRoute: typeof OrgRouteRoute
     }
-    '/dashboard/$org/settings': {
-      id: '/dashboard/$org/settings'
-      path: '/settings'
-      fullPath: '/dashboard/$org/settings'
-      preLoaderRoute: typeof DashboardOrgSettingsRouteImport
+    '/$org/$event/success': {
+      id: '/$org/$event/success'
+      path: '/$event/success'
+      fullPath: '/$org/$event/success'
+      preLoaderRoute: typeof OrgEventSuccessRouteImport
+      parentRoute: typeof OrgRouteRoute
+    }
+    '/dashboard/$org/': {
+      id: '/dashboard/$org/'
+      path: '/'
+      fullPath: '/dashboard/$org/'
+      preLoaderRoute: typeof DashboardOrgIndexRouteImport
       parentRoute: typeof DashboardOrgRouteRoute
     }
     '/dashboard/$org/members': {
@@ -644,19 +637,26 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof DashboardOrgMembersRouteImport
       parentRoute: typeof DashboardOrgRouteRoute
     }
-    '/$org/$event/success': {
-      id: '/$org/$event/success'
-      path: '/$event/success'
-      fullPath: '/$org/$event/success'
-      preLoaderRoute: typeof OrgEventSuccessRouteImport
-      parentRoute: typeof OrgRouteRoute
+    '/dashboard/$org/settings': {
+      id: '/dashboard/$org/settings'
+      path: '/settings'
+      fullPath: '/dashboard/$org/settings'
+      preLoaderRoute: typeof DashboardOrgSettingsRouteImport
+      parentRoute: typeof DashboardOrgRouteRoute
     }
-    '/$org/$event/register': {
-      id: '/$org/$event/register'
-      path: '/$event/register'
-      fullPath: '/$org/$event/register'
-      preLoaderRoute: typeof OrgEventRegisterRouteImport
-      parentRoute: typeof OrgRouteRoute
+    '/dashboard/settings/': {
+      id: '/dashboard/settings/'
+      path: '/'
+      fullPath: '/dashboard/settings/'
+      preLoaderRoute: typeof DashboardSettingsIndexRouteImport
+      parentRoute: typeof DashboardSettingsRouteRoute
+    }
+    '/dashboard/settings/account': {
+      id: '/dashboard/settings/account'
+      path: '/account'
+      fullPath: '/dashboard/settings/account'
+      preLoaderRoute: typeof DashboardSettingsAccountRouteImport
+      parentRoute: typeof DashboardSettingsRouteRoute
     }
     '/dashboard/$org/events/': {
       id: '/dashboard/$org/events/'
@@ -672,39 +672,11 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof DashboardOrgEventsEventIndexRouteImport
       parentRoute: typeof DashboardOrgRouteRoute
     }
-    '/dashboard/$org/events/$event/waitlist': {
-      id: '/dashboard/$org/events/$event/waitlist'
-      path: '/events/$event/waitlist'
-      fullPath: '/dashboard/$org/events/$event/waitlist'
-      preLoaderRoute: typeof DashboardOrgEventsEventWaitlistRouteImport
-      parentRoute: typeof DashboardOrgRouteRoute
-    }
-    '/dashboard/$org/events/$event/settings': {
-      id: '/dashboard/$org/events/$event/settings'
-      path: '/events/$event/settings'
-      fullPath: '/dashboard/$org/events/$event/settings'
-      preLoaderRoute: typeof DashboardOrgEventsEventSettingsRouteImport
-      parentRoute: typeof DashboardOrgRouteRoute
-    }
-    '/dashboard/$org/events/$event/printables': {
-      id: '/dashboard/$org/events/$event/printables'
-      path: '/events/$event/printables'
-      fullPath: '/dashboard/$org/events/$event/printables'
-      preLoaderRoute: typeof DashboardOrgEventsEventPrintablesRouteImport
-      parentRoute: typeof DashboardOrgRouteRoute
-    }
-    '/dashboard/$org/events/$event/participants': {
-      id: '/dashboard/$org/events/$event/participants'
-      path: '/events/$event/participants'
-      fullPath: '/dashboard/$org/events/$event/participants'
-      preLoaderRoute: typeof DashboardOrgEventsEventParticipantsRouteImport
-      parentRoute: typeof DashboardOrgRouteRoute
-    }
-    '/dashboard/$org/events/$event/discounts': {
-      id: '/dashboard/$org/events/$event/discounts'
-      path: '/events/$event/discounts'
-      fullPath: '/dashboard/$org/events/$event/discounts'
-      preLoaderRoute: typeof DashboardOrgEventsEventDiscountsRouteImport
+    '/dashboard/$org/events/$event/check-in': {
+      id: '/dashboard/$org/events/$event/check-in'
+      path: '/events/$event/check-in'
+      fullPath: '/dashboard/$org/events/$event/check-in'
+      preLoaderRoute: typeof DashboardOrgEventsEventCheckInRouteImport
       parentRoute: typeof DashboardOrgRouteRoute
     }
     '/dashboard/$org/events/$event/communications': {
@@ -714,11 +686,39 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof DashboardOrgEventsEventCommunicationsRouteImport
       parentRoute: typeof DashboardOrgRouteRoute
     }
-    '/dashboard/$org/events/$event/check-in': {
-      id: '/dashboard/$org/events/$event/check-in'
-      path: '/events/$event/check-in'
-      fullPath: '/dashboard/$org/events/$event/check-in'
-      preLoaderRoute: typeof DashboardOrgEventsEventCheckInRouteImport
+    '/dashboard/$org/events/$event/discounts': {
+      id: '/dashboard/$org/events/$event/discounts'
+      path: '/events/$event/discounts'
+      fullPath: '/dashboard/$org/events/$event/discounts'
+      preLoaderRoute: typeof DashboardOrgEventsEventDiscountsRouteImport
+      parentRoute: typeof DashboardOrgRouteRoute
+    }
+    '/dashboard/$org/events/$event/participants': {
+      id: '/dashboard/$org/events/$event/participants'
+      path: '/events/$event/participants'
+      fullPath: '/dashboard/$org/events/$event/participants'
+      preLoaderRoute: typeof DashboardOrgEventsEventParticipantsRouteImport
+      parentRoute: typeof DashboardOrgRouteRoute
+    }
+    '/dashboard/$org/events/$event/printables': {
+      id: '/dashboard/$org/events/$event/printables'
+      path: '/events/$event/printables'
+      fullPath: '/dashboard/$org/events/$event/printables'
+      preLoaderRoute: typeof DashboardOrgEventsEventPrintablesRouteImport
+      parentRoute: typeof DashboardOrgRouteRoute
+    }
+    '/dashboard/$org/events/$event/settings': {
+      id: '/dashboard/$org/events/$event/settings'
+      path: '/events/$event/settings'
+      fullPath: '/dashboard/$org/events/$event/settings'
+      preLoaderRoute: typeof DashboardOrgEventsEventSettingsRouteImport
+      parentRoute: typeof DashboardOrgRouteRoute
+    }
+    '/dashboard/$org/events/$event/waitlist': {
+      id: '/dashboard/$org/events/$event/waitlist'
+      path: '/events/$event/waitlist'
+      fullPath: '/dashboard/$org/events/$event/waitlist'
+      preLoaderRoute: typeof DashboardOrgEventsEventWaitlistRouteImport
       parentRoute: typeof DashboardOrgRouteRoute
     }
     '/dashboard/$org/events/$event/communications/': {
@@ -728,18 +728,18 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof DashboardOrgEventsEventCommunicationsIndexRouteImport
       parentRoute: typeof DashboardOrgEventsEventCommunicationsRoute
     }
-    '/dashboard/$org/events/$event/communications/new': {
-      id: '/dashboard/$org/events/$event/communications/new'
-      path: '/new'
-      fullPath: '/dashboard/$org/events/$event/communications/new'
-      preLoaderRoute: typeof DashboardOrgEventsEventCommunicationsNewRouteImport
-      parentRoute: typeof DashboardOrgEventsEventCommunicationsRoute
-    }
     '/dashboard/$org/events/$event/communications/$campaignId': {
       id: '/dashboard/$org/events/$event/communications/$campaignId'
       path: '/$campaignId'
       fullPath: '/dashboard/$org/events/$event/communications/$campaignId'
       preLoaderRoute: typeof DashboardOrgEventsEventCommunicationsCampaignIdRouteImport
+      parentRoute: typeof DashboardOrgEventsEventCommunicationsRoute
+    }
+    '/dashboard/$org/events/$event/communications/new': {
+      id: '/dashboard/$org/events/$event/communications/new'
+      path: '/new'
+      fullPath: '/dashboard/$org/events/$event/communications/new'
+      preLoaderRoute: typeof DashboardOrgEventsEventCommunicationsNewRouteImport
       parentRoute: typeof DashboardOrgEventsEventCommunicationsRoute
     }
   }

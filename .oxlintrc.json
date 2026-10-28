@@ -25,6 +25,8 @@
     "no-await-in-loop": "off",
     "react/react-in-jsx-scope": "off",
     "react/no-unknown-property": "off",
+    "react/refs": "warn",
+    "react/set-state-in-effect": "warn",
     "import/no-unassigned-import": ["warn", { "allow": ["**/*.css"] }]
   }
 }

@@ -1,15 +1,5 @@
-import {
-  Body,
-  Button,
-  Container,
-  Head,
-  Heading,
-  Html,
-  Preview,
-  Section,
-  Text,
-} from "@react-email/components";
-import { render } from "@react-email/components";
+import { Body, Button, Container, Head, Heading, Html, Preview, Section, Text } from "react-email";
+import { render } from "react-email";
 
 interface WaitlistOpenEmailProps {
   recipientName: string;

@@ -2,19 +2,13 @@ import { useCallback, useMemo, useState } from "react";
 import { useMutation } from "convex/react";
 import { toast } from "sonner";
 import { z } from "zod";
-import {
-  type ColumnDef,
-  type RowSelectionState,
-  getCoreRowModel,
-  getSortedRowModel,
-  useReactTable,
-} from "@tanstack/react-table";
+import { type ColumnDef, type RowSelectionState, useTable } from "@tanstack/react-table";
 import { HugeiconsIcon } from "@hugeicons/react";
 import { Delete02Icon, PlusSignIcon } from "@hugeicons/core-free-icons";
 import { api } from "@/convex/_generated/api";
 import type { Id } from "@/convex/_generated/dataModel";
 import { Button } from "@/components/ui/button";
-import { DataTable } from "@/components/ui/data-table";
+import { DataTable, type DataTableFeatures, dataTableFeatures } from "@/components/ui/data-table";
 import { Switch } from "@/components/ui/switch";
 import { Empty, EmptyDescription, EmptyHeader, EmptyTitle } from "@/components/ui/empty";
 import { Row, Stack } from "@/components/layout";
@@ -348,7 +342,7 @@ function buildColumns(
   eventId: Id<"events">,
   ticketPriceCents: number,
   onToggleActive: (discountCodeId: Id<"discountCodes">, active: boolean) => void,
-): ColumnDef<DiscountCode, unknown>[] {
+): ColumnDef<DataTableFeatures, DiscountCode, unknown>[] {
   return [
     selectionColumn<DiscountCode>(),
     {
@@ -422,14 +416,13 @@ export function DiscountCodesDataTable({
     [eventId, ticketPriceCents, onToggleActive],
   );
 
-  const table = useReactTable({
+  const table = useTable({
+    features: dataTableFeatures,
     data: codes,
     columns,
     state: { rowSelection },
     onRowSelectionChange: setRowSelection,
     enableRowSelection: true,
-    getCoreRowModel: getCoreRowModel(),
-    getSortedRowModel: getSortedRowModel(),
     getRowId: (row) => row._id,
   });
 

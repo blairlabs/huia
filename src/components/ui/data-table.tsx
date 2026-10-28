@@ -1,5 +1,21 @@
 import type { ReactNode } from "react";
-import { type RowData, type Table as TanstackTable, flexRender } from "@tanstack/react-table";
+import {
+  type RowData,
+  type Table as TanstackTable,
+  columnFilteringFeature,
+  columnVisibilityFeature,
+  createFilteredRowModel,
+  createSortedRowModel,
+  flexRender,
+  globalFilteringFeature,
+  metaHelper,
+  rowSelectionFeature,
+  rowSortingFeature,
+  sortFn_alphanumeric,
+  sortFn_datetime,
+  sortFn_text,
+  tableFeatures,
+} from "@tanstack/react-table";
 import {
   Table,
   TableBody,
@@ -10,20 +26,28 @@ import {
 } from "@/components/ui/table";
 import { Empty, EmptyDescription, EmptyHeader, EmptyTitle } from "@/components/ui/empty";
 
-declare module "@tanstack/react-table" {
-  // eslint-disable-next-line @typescript-eslint/no-unused-vars
-  interface ColumnMeta<TData extends RowData, TValue> {
-    className?: string;
-    label?: string;
-  }
-}
+/** Table features shared by every dashboard data table. */
+export const dataTableFeatures = tableFeatures({
+  columnFilteringFeature,
+  columnVisibilityFeature,
+  globalFilteringFeature,
+  rowSelectionFeature,
+  rowSortingFeature,
+  filteredRowModel: createFilteredRowModel(),
+  sortedRowModel: createSortedRowModel(),
+  // The functions `sortFn: "auto"` can pick besides the built-in `basic`.
+  sortFns: { alphanumeric: sortFn_alphanumeric, datetime: sortFn_datetime, text: sortFn_text },
+  columnMeta: metaHelper<{ className?: string; label?: string }>(),
+});
 
-interface DataTableProps<TData> {
-  table: TanstackTable<TData>;
+export type DataTableFeatures = typeof dataTableFeatures;
+
+interface DataTableProps<TData extends RowData> {
+  table: TanstackTable<DataTableFeatures, TData>;
   emptyState?: ReactNode;
 }
 
-export function DataTable<TData>({ table, emptyState }: DataTableProps<TData>) {
+export function DataTable<TData extends RowData>({ table, emptyState }: DataTableProps<TData>) {
   const visibleColumnCount = table.getVisibleLeafColumns().length;
 
   return (

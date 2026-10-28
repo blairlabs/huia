@@ -1,5 +1,5 @@
 import { useMemo, useState } from "react";
-import { type RowSelectionState, type SortingState, useReactTable } from "@tanstack/react-table";
+import { type RowSelectionState, type SortingState, useTable } from "@tanstack/react-table";
 import type { Id } from "@/convex/_generated/dataModel";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
@@ -12,7 +12,7 @@ import {
   emailColumn,
   nameColumn,
   participantGlobalFilterFnFor,
-  participantTableRowModels,
+  participantTableOptions,
 } from "@/components/dashboard/data-table/participant-columns";
 import { selectionColumn } from "@/components/dashboard/data-table/selection-column";
 
@@ -44,7 +44,7 @@ export function ParticipantPicker({
     [],
   );
 
-  const table = useReactTable({
+  const table = useTable({
     data: registrations,
     columns,
     state: { sorting, globalFilter, rowSelection },
@@ -54,7 +54,7 @@ export function ParticipantPicker({
       const next = typeof updater === "function" ? updater(rowSelection) : updater;
       onChange(new Set(Object.keys(next).filter((id) => next[id]) as Id<"registrations">[]));
     },
-    ...participantTableRowModels,
+    ...participantTableOptions,
     globalFilterFn: participantGlobalFilterFnFor<Participant>(),
     getRowId: (row) => row._id,
   });

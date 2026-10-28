@@ -57,7 +57,6 @@ export const createAccountLink = action({
       use_case: {
         type: "account_onboarding",
         account_onboarding: {
-          configurations: ["merchant"],
           refresh_url: `${appUrl}/dashboard/${details.slug}/settings?stripe=refresh`,
           return_url: `${appUrl}/dashboard/${details.slug}/settings?stripe=return`,
         },

@@ -1,14 +1,4 @@
-import {
-  Body,
-  Container,
-  Head,
-  Hr,
-  Html,
-  Preview,
-  Section,
-  Text,
-  render,
-} from "@react-email/components";
+import { Body, Container, Head, Hr, Html, Preview, Section, Text, render } from "react-email";
 
 interface BroadcastEmailProps {
   subject: string;

@@ -6,7 +6,7 @@ import { Button, buttonVariants } from "@/components/ui/button";
 import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip";
 import { Container, Row, Stack } from "@/components/layout";
 import { Text } from "@/components/text";
-import { RichText } from "@/components/rich-text";
+import { RichTextRenderer } from "@/components/rich-text-renderer";
 import { PublicEventBreadcrumb } from "@/components/public/public-breadcrumbs";
 import { PublicPage } from "@/components/public/public-page";
 import { PolicyLinks } from "@/components/public/policy-links";
@@ -107,7 +107,9 @@ function PublicEvent() {
               </Row>
             ) : null}
 
-            {hasRichTextContent(ev.description) ? <RichText content={ev.description} /> : null}
+            {hasRichTextContent(ev.description) ? (
+              <RichTextRenderer content={ev.description} />
+            ) : null}
 
             <PolicyLinks org={club} className="text-muted-foreground" />
           </Stack>

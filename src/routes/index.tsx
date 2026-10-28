@@ -8,7 +8,7 @@ import { PUBLIC_EVENT_PAGE_SIZE } from "@/convex/lib/limits";
 import { hasRichTextContent } from "@/convex/lib/richTextPlainText";
 import { Brand } from "@/components/brand";
 import { Container, Row, Stack } from "@/components/layout";
-import { RichText } from "@/components/rich-text";
+import { RichTextRenderer } from "@/components/rich-text-renderer";
 import { PublicPage } from "@/components/public/public-page";
 import { PolicyLinks } from "@/components/public/policy-links";
 import { Text } from "@/components/text";
@@ -152,7 +152,7 @@ function ClubPage() {
               <Stack gap={3}>
                 <Text variant="title">{page.org.name}</Text>
                 {hasRichTextContent(page.org.publicDescription) ? (
-                  <RichText content={page.org.publicDescription} />
+                  <RichTextRenderer content={page.org.publicDescription} />
                 ) : null}
                 <PolicyLinks org={page.org} className="text-muted-foreground" />
               </Stack>

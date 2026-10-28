@@ -1,6 +1,6 @@
 import { Fragment } from "react";
 import type { ReactNode } from "react";
-import type { RichTextContent } from "@/lib/rich-text-content";
+import { richTextListClass, type RichTextContent } from "@/lib/rich-text-content";
 
 type RichTextNode = NonNullable<RichTextContent["content"]>[number];
 
@@ -10,7 +10,9 @@ type RichTextNode = NonNullable<RichTextContent["content"]>[number];
  */
 export function RichTextRenderer({ content }: { content?: RichTextContent }) {
   if (!content) return null;
-  return <div className="prose prose-zinc max-w-none">{renderRichTextNodes(content.content)}</div>;
+  return (
+    <div className={`max-w-none ${richTextListClass}`}>{renderRichTextNodes(content.content)}</div>
+  );
 }
 
 function renderRichTextNodes(nodes: readonly RichTextNode[] | undefined): ReactNode[] | null {
@@ -33,6 +35,8 @@ function renderRichTextNode(node: RichTextNode, key: number): ReactNode {
       );
     case "bulletList":
       return <ul key={key}>{renderRichTextNodes(node.content)}</ul>;
+    case "orderedList":
+      return <ol key={key}>{renderRichTextNodes(node.content)}</ol>;
     case "listItem":
       return <li key={key}>{renderRichTextNodes(node.content)}</li>;
     case "hardBreak":

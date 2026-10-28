@@ -1,14 +1,10 @@
 /// <reference types="node" />
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import path from "node:path";
-import { ROOT } from "../../lib/convex.ts";
+import { STRIPE_EMULATOR_STATE_FILE as STATE_FILE } from "./config.ts";
 import type { Reply } from "./http.ts";
 
-// Emulator state, persisted next to the local Convex backend's own state so
-// connected accounts and open checkouts survive a `pnpm dev` restart, and go
-// away with the checkout. `pnpm db:reset` leaves it alone: seeded accounts
-// keep their pinned ids, and orphaned ones are simply never referenced again.
-const STATE_FILE = path.join(ROOT, ".convex/stripe-emulator.json");
+// Emulator state, persisted to STRIPE_EMULATOR_STATE_FILE.
 const IDEMPOTENCY_TTL_MS = 24 * 60 * 60 * 1000;
 
 export type CapabilityStatus = "active" | "pending" | "restricted" | "unsupported";
@@ -83,14 +79,12 @@ type State = {
   idempotency: Record<string, IdempotentReply>;
 };
 
+function emptyState(): State {
+  return { accounts: {}, checkoutSessions: {}, accountLinks: {}, events: {}, idempotency: {} };
+}
+
 function load(): State {
-  const empty: State = {
-    accounts: {},
-    checkoutSessions: {},
-    accountLinks: {},
-    events: {},
-    idempotency: {},
-  };
+  const empty = emptyState();
   if (!existsSync(STATE_FILE)) return empty;
   try {
     return { ...empty, ...(JSON.parse(readFileSync(STATE_FILE, "utf8")) as Partial<State>) };
@@ -100,6 +94,11 @@ function load(): State {
 }
 
 export const state: State = load();
+
+/** Drops every account, checkout, link, event, and idempotency record. */
+export function clearState() {
+  Object.assign(state, emptyState());
+}
 
 export function save() {
   const cutoff = Date.now() - IDEMPOTENCY_TTL_MS;

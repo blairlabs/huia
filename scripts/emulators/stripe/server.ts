@@ -34,7 +34,8 @@ import {
   type Route,
 } from "./http.ts";
 import { page } from "./pages.ts";
-import { state } from "./store.ts";
+import { resetRoute } from "./reset.ts";
+import { clearState, state } from "./store.ts";
 
 const EXPIRY_SWEEP_MS = 15_000;
 const HOST = "127.0.0.1";
@@ -54,7 +55,15 @@ const indexRoute: Route = {
     ),
 };
 
-const routes: Route[] = [indexRoute, ...checkoutRoutes, ...accountRoutes];
+const routes: Route[] = [
+  indexRoute,
+  resetRoute(() => {
+    clearState();
+    seedAccounts();
+  }),
+  ...checkoutRoutes,
+  ...accountRoutes,
+];
 
 function apiMode(path: string): ApiMode | undefined {
   if (path.startsWith("/v1/")) return "v1";

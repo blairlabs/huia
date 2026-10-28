@@ -1,4 +1,5 @@
-// The fixed local-development dataset written by `pnpm db:seed`.
+// The people and Organisations in the local-development dataset written by
+// `pnpm db:seed`. Events and everything under them are in devSeedEvents.ts.
 //
 // Plain data with no Convex imports, so Node scripts (such as the WorkOS
 // Emulate seed generator) can import it too. WorkOS ids are pinned: the local
@@ -21,6 +22,7 @@ export type SeedOrg = {
   name: string;
   /** Whether the Stripe emulator seeds a connected account with payments enabled. */
   stripeConnected: boolean;
+  branding: SeedBranding;
 };
 
 export type SeedMembership = {
@@ -42,17 +44,15 @@ export type SeedInvitation = {
   org: SeedOrgKey;
 };
 
-export type SeedEvent = {
-  org: SeedOrgKey;
-  name: string;
-  status: "draft" | "waitlist" | "accepting" | "closed";
-  ticketPriceCents: number;
-  location: string;
-  /** Days from the seed date (UTC) to the start date; negative for past events. */
-  startInDays: number;
-  /** Length in days, inclusive. Defaults to a single day. */
-  durationDays?: number;
-  summary: string;
+/** Two colours for a generated image (see convex/lib/devSeedImages.ts). */
+export type SeedImage = { from: string; to: string };
+
+/** An Organisation's Branding and public description, written by `pnpm db:seed`. */
+export type SeedBranding = {
+  accentColor: string;
+  icon: SeedImage;
+  logo: SeedImage;
+  publicDescription: string;
 };
 
 export const seedUsers = {
@@ -81,11 +81,24 @@ export const seedOrgs = {
     workosOrgId: "org_01LECTERNHARBOUR0000000000",
     name: "Harbour Events",
     stripeConnected: true,
+    branding: {
+      accentColor: "#0e7490",
+      icon: { from: "#0e7490", to: "#164e63" },
+      logo: { from: "#0e7490", to: "#22d3ee" },
+      publicDescription:
+        "Meetups, workshops and community nights around the Wellington waterfront.",
+    },
   },
   kiwi: {
     workosOrgId: "org_01LECTERNKIWI0000000000000",
     name: "Kiwi Code Club",
     stripeConnected: false,
+    branding: {
+      accentColor: "#15803d",
+      icon: { from: "#15803d", to: "#a3e635" },
+      logo: { from: "#14532d", to: "#4ade80" },
+      publicDescription: "Free coding sessions for young people in Ōtautahi Christchurch.",
+    },
   },
 } as const satisfies Record<SeedOrgKey, SeedOrg>;
 
@@ -126,24 +139,3 @@ export const seedInvitations = [
     org: "harbour",
   },
 ] as const satisfies readonly SeedInvitation[];
-
-export const seedEvents: readonly SeedEvent[] = [
-  {
-    org: "harbour",
-    name: "Harbour Tech Meetup",
-    status: "accepting",
-    ticketPriceCents: 0,
-    location: "Shed 6, Queens Wharf, Wellington",
-    startInDays: 21,
-    summary: "An evening of lightning talks and pizza on the waterfront.",
-  },
-  {
-    org: "harbour",
-    name: "Harbour Design Workshop",
-    status: "accepting",
-    ticketPriceCents: 2500,
-    location: "Tapu Te Ranga Room, Te Papa, Wellington",
-    startInDays: 35,
-    summary: "A hands-on afternoon of service design, with a paid ticket to test checkout.",
-  },
-];

@@ -27,7 +27,8 @@ export async function isPortFree(port: number): Promise<boolean> {
   return (await listens(port, "127.0.0.1")) && (await listens(port, "::1"));
 }
 
-function readState(): Record<string, number> {
+/** Ports saved for this checkout by the last `pnpm dev`, by service name. */
+export function readSavedPorts(): Record<string, number> {
   if (!existsSync(STATE_FILE)) return {};
   try {
     return JSON.parse(readFileSync(STATE_FILE, "utf8")) as Record<string, number>;
@@ -41,7 +42,7 @@ function readState(): Record<string, number> {
  * preferred port, else the next free port above it.
  */
 export async function allocatePorts(requests: readonly PortRequest[]): Promise<Ports> {
-  const saved = readState();
+  const saved = readSavedPorts();
   const taken = new Set<number>();
   const ports: Record<string, number> = {};
 

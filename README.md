@@ -38,11 +38,19 @@ Limits of the emulator:
 
 - The account page shows name and email only, because the emulator does not serve the profile and security widgets.
 
-`pnpm db:reset` empties the local database and storage, then seeds it again. Both seed scripts work whether or not `pnpm dev` is running, and refuse to touch a cloud deployment. The dataset lives in `convex/lib/devSeedFixtures.ts`.
+### Dev dataset
+
+`pnpm db:seed` loads a small fixed dataset, enough to see every screen with realistic data. Dates are relative to the day you seed, so upcoming events stay upcoming.
+
+- **Harbour Events** (payments enabled): a free meetup with custom participant fields, answers, a sent campaign with mixed delivery results, a scheduled campaign and a badge template; a NZ$25 workshop with discount codes (`EARLYBIRD` 20% off, `FRIENDS` $5 off, inactive `CREW`); a waitlist event with entries; a past, closed night market with most participants checked in; and a draft hackathon.
+- **Kiwi Code Club** (not connected to Stripe): two free events, one with a parent who registered two children.
+- 50 registrations in total, branding (icon, logo, accent colour) and event images.
+
+Seeding sends no email. `pnpm db:reset` empties the local database, file storage and the Stripe emulator's state, then seeds again. WorkOS Emulate keeps its state in memory, so organisations created while it runs survive a reset until you restart `pnpm dev`. Both scripts work whether or not `pnpm dev` is running, and refuse to touch a cloud deployment. The dataset is data in `convex/lib/devSeedFixtures.ts` (people and organisations) and `convex/lib/devSeedEvents.ts` (everything else).
 
 ### Payments locally
 
-`pnpm dev` also runs a Stripe emulator (`scripts/emulators/stripe/`, port 4200 or the next free one) and points the Stripe SDK at it, so no Stripe account or keys are needed. Paid checkout opens the emulator's checkout page, with **Pay**, **Cancel** and **Let it expire** buttons. "Connect with Stripe" opens its onboarding page, where **Complete onboarding** enables payments. Each action sends the same signed webhooks Stripe would. Harbour Events is seeded with payments already enabled and a NZ$25 event. Kiwi Code Club starts unconnected. Emulator state lives in `.convex/stripe-emulator.json`. When Lectern calls a Stripe route the emulator doesn't implement, the emulator logs it and returns a Stripe-style 404.
+`pnpm dev` also runs a Stripe emulator (`scripts/emulators/stripe/`, port 4200 or the next free one) and points the Stripe SDK at it, so no Stripe account or keys are needed. Paid checkout opens the emulator's checkout page, with **Pay**, **Cancel** and **Let it expire** buttons. "Connect with Stripe" opens its onboarding page, where **Complete onboarding** enables payments. Each action sends the same signed webhooks Stripe would. Harbour Events is seeded with payments already enabled and a NZ$25 event. Kiwi Code Club starts unconnected. Emulator state lives in `.convex/stripe-emulator.json` and `pnpm db:reset` clears it. When Lectern calls a Stripe route the emulator doesn't implement, the emulator logs it and returns a Stripe-style 404.
 
 If `.env.local` sets a cloud `CONVEX_DEPLOYMENT`, `pnpm dev` runs against that deployment as before, using the env vars below.
 

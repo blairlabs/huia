@@ -19,11 +19,18 @@ function renderRichTextNodes(nodes: readonly RichTextNode[] | undefined): ReactN
 }
 
 function renderRichTextNode(node: RichTextNode, key: number): ReactNode {
+  const children = renderRichTextNodes(node.content) ?? node.text;
   switch (node.type) {
     case "text":
       return <Fragment key={key}>{renderRichTextMarks(node)}</Fragment>;
     case "paragraph":
       return <p key={key}>{renderRichTextNodes(node.content) ?? <br />}</p>;
+    case "heading":
+      return (
+        <PublicHeading key={key} level={node.attrs?.level}>
+          {children}
+        </PublicHeading>
+      );
     case "bulletList":
       return <ul key={key}>{renderRichTextNodes(node.content)}</ul>;
     case "listItem":
@@ -33,7 +40,26 @@ function renderRichTextNode(node: RichTextNode, key: number): ReactNode {
     default:
       // Pasting can store nodes the toolbar does not offer. Keep their text
       // visible; the stored schema stays unchanged.
-      return <Fragment key={key}>{renderRichTextNodes(node.content) ?? node.text}</Fragment>;
+      return <Fragment key={key}>{children}</Fragment>;
+  }
+}
+
+function PublicHeading({ level, children }: { level: unknown; children: ReactNode }) {
+  switch (level) {
+    case 1:
+      return <h1>{children}</h1>;
+    case 2:
+      return <h2>{children}</h2>;
+    case 3:
+      return <h3>{children}</h3>;
+    case 4:
+      return <h4>{children}</h4>;
+    case 5:
+      return <h5>{children}</h5>;
+    case 6:
+      return <h6>{children}</h6>;
+    default:
+      return <p>{children}</p>;
   }
 }
 
@@ -42,6 +68,28 @@ function renderRichTextMarks(node: RichTextNode): ReactNode {
   for (const mark of node.marks ?? []) {
     if (mark.type === "bold") content = <strong>{content}</strong>;
     if (mark.type === "italic") content = <em>{content}</em>;
+    if (mark.type === "link") {
+      const href = safePublicLinkHref(mark.attrs?.href);
+      if (href) content = <a href={href}>{content}</a>;
+    }
   }
   return content;
+}
+
+// StarterKit stores link marks without a toolbar button. Only http(s), mailto,
+// and same-site paths are written into the page. Anything else stays plain text.
+function safePublicLinkHref(href: unknown): string | null {
+  if (typeof href !== "string") return null;
+  const trimmed = href.trim();
+  if (!trimmed || /[\s\\]/.test(trimmed)) return null;
+  if (trimmed.startsWith("/") && !trimmed.startsWith("//")) return trimmed;
+  try {
+    const url = new URL(trimmed);
+    if (url.protocol === "http:" || url.protocol === "https:" || url.protocol === "mailto:") {
+      return url.href;
+    }
+  } catch {
+    return null;
+  }
+  return null;
 }

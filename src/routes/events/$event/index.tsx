@@ -43,7 +43,9 @@ function PublicEvent() {
   const { event } = Route.useParams();
   const preloaded = Route.useLoaderData();
   const live = usePublicEvent(event);
-  const data = live === undefined ? preloaded : live;
+  // A null preload means the loader had nothing to add (client navigation or a
+  // failed fetch), not that the event is missing; only the live query decides.
+  const data = live === undefined ? (preloaded ?? undefined) : live;
 
   if (data === undefined) return <PublicEventSkeleton />;
   if (data === null) throw notFound();

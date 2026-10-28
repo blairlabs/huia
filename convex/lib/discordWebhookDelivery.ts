@@ -1,32 +1,32 @@
 import { internal } from "../_generated/api";
 import type { Id } from "../_generated/dataModel";
 import type { MutationCtx } from "../_generated/server";
-import type { WebhookEventType } from "./webhookEvents";
+import type { DiscordWebhookEventType } from "./discordWebhookEvents";
 
 /**
  * Schedules a webhook delivery from the registration/waitlist transaction.
  * Delivery owns retries and status, so a Discord outage never fails the
  * mutation. Only the participant's name is passed — never an email or answer.
  */
-export async function scheduleWebhookEvent(
+export async function scheduleDiscordWebhookEvent(
   ctx: MutationCtx,
   args: {
     orgId: Id<"organizations">;
     eventId: Id<"events">;
-    kind: WebhookEventType;
+    kind: DiscordWebhookEventType;
     participantName: string;
   },
 ): Promise<void> {
   // `.first()` rather than `.unique()`: a duplicate row from a concurrent first
   // save must not fail the registration that triggers this.
   const webhook = await ctx.db
-    .query("webhooks")
+    .query("discordWebhooks")
     .withIndex("by_org", (q) => q.eq("orgId", args.orgId))
     .first();
 
   if (!webhook || !webhook.enabledEvents.includes(args.kind)) return;
 
-  await ctx.scheduler.runAfter(0, internal.webhooks.deliver, {
+  await ctx.scheduler.runAfter(0, internal.discordWebhooks.deliver, {
     orgId: args.orgId,
     eventId: args.eventId,
     kind: args.kind,

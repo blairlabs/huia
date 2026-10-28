@@ -7,7 +7,7 @@ import { isValidEmail } from "./email";
 import { isAnswerEmpty } from "./participantAnswers";
 import { incrementFieldAnswerCountsFromValues } from "@/convex/lib/participantFieldAnswerCounts";
 import { randomToken } from "./tokens";
-import { scheduleWebhookEvent } from "./webhooks";
+import { scheduleDiscordWebhookEvent } from "./discordWebhookDelivery";
 
 type AnswerValue = string | boolean | null;
 
@@ -253,7 +253,7 @@ export async function insertRegistrationWithTicket(
   }
 
   if (args.notifyWebhook) {
-    await scheduleWebhookEvent(ctx, {
+    await scheduleDiscordWebhookEvent(ctx, {
       orgId: args.event.orgId,
       eventId: args.event._id,
       kind: "registration.created",

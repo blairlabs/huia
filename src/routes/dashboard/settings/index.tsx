@@ -6,7 +6,7 @@ import { OrgDetailsCard } from "@/components/dashboard/org-details-card";
 import { OrgBrandingCard } from "@/components/dashboard/org-branding-card";
 import { OrgLegalCard } from "@/components/dashboard/org-legal-card";
 import { OrgTimeZoneCard } from "@/components/dashboard/org-time-zone-card";
-import { OrgWebhooksCard } from "@/components/dashboard/org-webhooks-card";
+import { OrgDiscordWebhookCard } from "@/components/dashboard/org-discord-webhook-card";
 import { useOrg } from "@/lib/use-org";
 
 export const Route = createFileRoute("/dashboard/settings/")({
@@ -25,15 +25,15 @@ function OrgSettings() {
       <Stack gap={1}>
         <Text variant="title">Settings</Text>
         <Text variant="muted">
-          How the organisation appears on its public pages, how it reads dates and times, and where
-          it sends Discord webhook notifications.
+          How the organisation appears on its public pages, how it reads dates and times, and its
+          Discord webhook.
         </Text>
       </Stack>
       <OrgDetailsCard key={`${org._id}-details`} org={org} isAdmin={isAdmin} />
       <OrgBrandingCard key={`${org._id}-branding`} org={org} isAdmin={isAdmin} />
       <OrgLegalCard key={`${org._id}-legal`} org={org} isAdmin={isAdmin} />
       <OrgTimeZoneCard key={`${org._id}-time-zone`} org={org} isAdmin={isAdmin} />
-      <OrgWebhooksCard key={`${org._id}-webhooks`} org={org} isAdmin={isAdmin} />
+      <OrgDiscordWebhookCard key={`${org._id}-discord-webhook`} org={org} isAdmin={isAdmin} />
     </Stack>
   );
 }

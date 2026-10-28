@@ -7,7 +7,7 @@ import { toast } from "sonner";
 import { z } from "zod";
 import { api } from "@/convex/_generated/api";
 import { isDiscordWebhookUrl } from "@/convex/lib/discordWebhook";
-import type { WebhookEventType } from "@/convex/lib/webhookEvents";
+import type { DiscordWebhookEventType } from "@/convex/lib/discordWebhookEvents";
 import type { useOrg } from "@/lib/use-org";
 import { useAppForm } from "@/components/forms/form";
 import { resetIfUnedited, useSyncedForm } from "@/hooks/use-synced-form";
@@ -20,7 +20,7 @@ import { toastError } from "@/lib/toast";
 
 type Org = NonNullable<ReturnType<typeof useOrg>["org"]>;
 
-type Webhook = FunctionReturnType<typeof api.webhooks.get>;
+type Webhook = FunctionReturnType<typeof api.discordWebhooks.get>;
 
 const webhookSchema = z.object({
   url: z
@@ -45,8 +45,8 @@ function webhookSignature(webhook: Webhook | undefined): string {
   return `${webhook?.updatedAt ?? 0}::${webhook?.url ?? ""}::${(webhook?.enabledEvents ?? []).join(",")}`;
 }
 
-function enabledEventsFor(draft: WebhookDraft): WebhookEventType[] {
-  const kinds: WebhookEventType[] = [];
+function enabledEventsFor(draft: WebhookDraft): DiscordWebhookEventType[] {
+  const kinds: DiscordWebhookEventType[] = [];
 
   if (draft.registration) kinds.push("registration.created");
 
@@ -77,11 +77,11 @@ function DeliveryStatus({ webhook, timeZone }: { webhook: Webhook | undefined; t
   return null;
 }
 
-export function OrgWebhooksCard({ org, isAdmin }: { org: Org; isAdmin: boolean }) {
-  const { data: webhook } = useQuery(convexQuery(api.webhooks.get, isAdmin ? {} : "skip"));
+export function OrgDiscordWebhookCard({ org, isAdmin }: { org: Org; isAdmin: boolean }) {
+  const { data: webhook } = useQuery(convexQuery(api.discordWebhooks.get, isAdmin ? {} : "skip"));
 
-  const update = useMutation(api.webhooks.update);
-  const sendTest = useAction(api.webhooks.sendTest);
+  const update = useMutation(api.discordWebhooks.update);
+  const sendTest = useAction(api.discordWebhooks.sendTest);
   const [sendingTest, setSendingTest] = useState(false);
 
   const form = useAppForm({
@@ -99,9 +99,9 @@ export function OrgWebhooksCard({ org, isAdmin }: { org: Org; isAdmin: boolean }
           registration: parsed.registration,
           waitlist: parsed.waitlist,
         });
-        toast.success("Webhooks saved");
+        toast.success("Discord webhook saved");
       } catch (err) {
-        toastError(err, "Could not save the webhook");
+        toastError(err, "Could not save the Discord webhook");
       }
     },
   });
@@ -123,11 +123,11 @@ export function OrgWebhooksCard({ org, isAdmin }: { org: Org; isAdmin: boolean }
 
   return (
     <OrgSettingsFormCard
-      title="Webhooks"
+      title="Discord webhook"
       description="Send a Discord message when someone registers or joins a waitlist. Only names and Event details are sent, never emails."
       form={form}
       isAdmin={isAdmin}
-      submitLabel="Save webhooks"
+      submitLabel="Save Discord webhook"
       requireNonEmpty={[]}
     >
       <form.AppField name="url">
@@ -136,7 +136,7 @@ export function OrgWebhooksCard({ org, isAdmin }: { org: Org; isAdmin: boolean }
             id="discord-webhook-url"
             label="Discord webhook URL"
             placeholder="https://discord.com/api/webhooks/…"
-            description="Find it in the Discord channel's settings → Integrations → Webhooks. Clearing the field removes the webhook."
+            description="Find it in the Discord channel's settings → Integrations → Webhooks. Clearing the field removes the Discord webhook."
             type="url"
             disabled={!isAdmin}
           />
@@ -171,7 +171,7 @@ export function OrgWebhooksCard({ org, isAdmin }: { org: Org; isAdmin: boolean }
             onClick={() => void handleSendTest()}
             disabled={!webhook?.url || sendingTest}
           >
-            {sendingTest ? "Sending…" : "Send test to saved webhook"}
+            {sendingTest ? "Sending…" : "Send test message"}
           </Button>
         ) : null}
       </Stack>

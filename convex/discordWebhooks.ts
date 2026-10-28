@@ -18,7 +18,10 @@ import {
   parseDiscordWebhookUrl,
   type DiscordWebhookPayload,
 } from "./lib/discordWebhook";
-import { normalizeWebhookEventTypes, webhookEventType } from "./lib/webhookEvents";
+import {
+  normalizeDiscordWebhookEventTypes,
+  discordWebhookEventType,
+} from "./lib/discordWebhookEvents";
 
 const DELIVERY_ATTEMPTS = 3;
 
@@ -46,12 +49,12 @@ async function brandFor(ctx: QueryCtx, org: Doc<"organizations">) {
   };
 }
 
-async function webhookForOrg(ctx: QueryCtx, orgId: Doc<"organizations">["_id"]) {
+async function discordWebhookForOrg(ctx: QueryCtx, orgId: Doc<"organizations">["_id"]) {
   // `.first()` rather than `.unique()`: a duplicate row from a concurrent first
   // save must not break every registration or the settings screen. Normal use
   // keeps exactly one row.
   return await ctx.db
-    .query("webhooks")
+    .query("discordWebhooks")
     .withIndex("by_org", (q) => q.eq("orgId", orgId))
     .first();
 }
@@ -62,7 +65,7 @@ export const get = query({
   handler: async (ctx) => {
     const org = await requireAdminOrganization(ctx);
 
-    return await webhookForOrg(ctx, org._id);
+    return await discordWebhookForOrg(ctx, org._id);
   },
 });
 
@@ -74,15 +77,15 @@ export const get = query({
 export const update = mutation({
   args: {
     url: v.string(),
-    enabledEvents: v.array(webhookEventType),
+    enabledEvents: v.array(discordWebhookEventType),
   },
   handler: async (ctx, args) => {
     const org = await requireAdminOrganization(ctx);
-    const existing = await webhookForOrg(ctx, org._id);
+    const existing = await discordWebhookForOrg(ctx, org._id);
     const trimmed = args.url.trim();
 
     if (!trimmed) {
-      if (existing) await ctx.db.delete("webhooks", existing._id);
+      if (existing) await ctx.db.delete("discordWebhooks", existing._id);
 
       return;
     }
@@ -91,11 +94,11 @@ export const update = mutation({
 
     if (!url) throw new ConvexError("Enter a Discord webhook URL");
 
-    const enabledEvents = normalizeWebhookEventTypes(args.enabledEvents);
+    const enabledEvents = normalizeDiscordWebhookEventTypes(args.enabledEvents);
     const now = Date.now();
 
     if (!existing) {
-      await ctx.db.insert("webhooks", {
+      await ctx.db.insert("discordWebhooks", {
         orgId: org._id,
         url,
         enabledEvents,
@@ -106,7 +109,7 @@ export const update = mutation({
     }
 
     if (existing.url !== url) {
-      await ctx.db.patch("webhooks", existing._id, {
+      await ctx.db.patch("discordWebhooks", existing._id, {
         url,
         enabledEvents,
         lastAttemptAt: undefined,
@@ -118,7 +121,7 @@ export const update = mutation({
       return;
     }
 
-    await ctx.db.patch("webhooks", existing._id, { enabledEvents, updatedAt: now });
+    await ctx.db.patch("discordWebhooks", existing._id, { enabledEvents, updatedAt: now });
   },
 });
 
@@ -127,7 +130,7 @@ export const testTarget = internalQuery({
   args: {},
   handler: async (ctx) => {
     const org = await requireAdminOrganization(ctx);
-    const webhook = await webhookForOrg(ctx, org._id);
+    const webhook = await discordWebhookForOrg(ctx, org._id);
 
     if (!webhook) return null;
 
@@ -154,14 +157,14 @@ export const testTarget = internalQuery({
 export const sendTest = action({
   args: {},
   handler: async (ctx) => {
-    const target = await ctx.runQuery(internal.webhooks.testTarget, {});
+    const target = await ctx.runQuery(internal.discordWebhooks.testTarget, {});
 
     if (!target) throw new ConvexError("Save a Discord webhook URL first");
 
     const outcome = await postDiscordWebhook(target.url, buildDiscordTestPayload(target.brand));
 
     if (!outcome.ok) {
-      await ctx.runMutation(internal.webhooks.recordDelivery, {
+      await ctx.runMutation(internal.discordWebhooks.recordDelivery, {
         webhookId: target.webhookId,
         success: false,
         error: outcome.error,
@@ -169,7 +172,7 @@ export const sendTest = action({
       throw new ConvexError(outcome.error);
     }
 
-    await ctx.runMutation(internal.webhooks.recordDelivery, {
+    await ctx.runMutation(internal.discordWebhooks.recordDelivery, {
       webhookId: target.webhookId,
       success: true,
     });
@@ -188,7 +191,7 @@ export const deliveryContext = internalQuery({
   },
   handler: async (ctx, args) => {
     const [webhook, event, org] = await Promise.all([
-      webhookForOrg(ctx, args.orgId),
+      discordWebhookForOrg(ctx, args.orgId),
       ctx.db.get("events", args.eventId),
       ctx.db.get("organizations", args.orgId),
     ]);
@@ -223,12 +226,12 @@ export const deliver = internalAction({
   args: {
     orgId: v.id("organizations"),
     eventId: v.id("events"),
-    kind: webhookEventType,
+    kind: discordWebhookEventType,
     participantName: v.string(),
     attempt: v.number(),
   },
   handler: async (ctx, args) => {
-    const context = await ctx.runQuery(internal.webhooks.deliveryContext, {
+    const context = await ctx.runQuery(internal.discordWebhooks.deliveryContext, {
       orgId: args.orgId,
       eventId: args.eventId,
     });
@@ -256,7 +259,7 @@ export const deliver = internalAction({
     const outcome = await postDiscordWebhook(context.url, payload);
 
     if (outcome.ok) {
-      await ctx.runMutation(internal.webhooks.recordDelivery, {
+      await ctx.runMutation(internal.discordWebhooks.recordDelivery, {
         webhookId: context.webhookId,
         success: true,
       });
@@ -269,7 +272,7 @@ export const deliver = internalAction({
     if (isRetryable && args.attempt + 1 < DELIVERY_ATTEMPTS) {
       // Record the failing attempt now, so the settings screen shows the error
       // during the retry window rather than only after the last attempt.
-      await ctx.runMutation(internal.webhooks.recordDelivery, {
+      await ctx.runMutation(internal.discordWebhooks.recordDelivery, {
         webhookId: context.webhookId,
         success: false,
         error: outcome.error,
@@ -280,7 +283,7 @@ export const deliver = internalAction({
           ? outcome.retryAfterMs
           : (RETRY_DELAYS_MS[args.attempt] ?? RETRY_DELAYS_MS[RETRY_DELAYS_MS.length - 1]);
 
-      await ctx.scheduler.runAfter(delayMs, internal.webhooks.deliver, {
+      await ctx.scheduler.runAfter(delayMs, internal.discordWebhooks.deliver, {
         ...args,
         attempt: args.attempt + 1,
       });
@@ -288,7 +291,7 @@ export const deliver = internalAction({
       return;
     }
 
-    await ctx.runMutation(internal.webhooks.recordDelivery, {
+    await ctx.runMutation(internal.discordWebhooks.recordDelivery, {
       webhookId: context.webhookId,
       success: false,
       error: outcome.error,
@@ -299,19 +302,19 @@ export const deliver = internalAction({
 /** Records the outcome of one attempt. Errors never contain the webhook URL. */
 export const recordDelivery = internalMutation({
   args: {
-    webhookId: v.id("webhooks"),
+    webhookId: v.id("discordWebhooks"),
     success: v.boolean(),
     error: v.optional(v.string()),
   },
   handler: async (ctx, args) => {
-    const webhook = await ctx.db.get("webhooks", args.webhookId);
+    const webhook = await ctx.db.get("discordWebhooks", args.webhookId);
 
     if (!webhook) return;
 
     const now = Date.now();
 
     if (args.success) {
-      await ctx.db.patch("webhooks", args.webhookId, {
+      await ctx.db.patch("discordWebhooks", args.webhookId, {
         lastAttemptAt: now,
         lastSuccessAt: now,
         lastError: undefined,
@@ -324,7 +327,7 @@ export const recordDelivery = internalMutation({
       .replaceAll(DISCORD_WEBHOOK_IN_TEXT, "[Discord webhook]")
       .slice(0, ERROR_MAX_CHARS);
 
-    await ctx.db.patch("webhooks", args.webhookId, {
+    await ctx.db.patch("discordWebhooks", args.webhookId, {
       lastAttemptAt: now,
       lastError: error,
     });

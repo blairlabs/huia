@@ -17,6 +17,7 @@ import type * as communicationsSend from "../communicationsSend.js";
 import type * as crons from "../crons.js";
 import type * as devOutbox from "../devOutbox.js";
 import type * as devSeed from "../devSeed.js";
+import type * as discordWebhooks from "../discordWebhooks.js";
 import type * as discountCodes from "../discountCodes.js";
 import type * as emailData from "../emailData.js";
 import type * as emails from "../emails.js";
@@ -40,6 +41,8 @@ import type * as lib_devSeedFixtures from "../lib/devSeedFixtures.js";
 import type * as lib_devSeedImages from "../lib/devSeedImages.js";
 import type * as lib_devSeedPeople from "../lib/devSeedPeople.js";
 import type * as lib_discordWebhook from "../lib/discordWebhook.js";
+import type * as lib_discordWebhookDelivery from "../lib/discordWebhookDelivery.js";
+import type * as lib_discordWebhookEvents from "../lib/discordWebhookEvents.js";
 import type * as lib_email from "../lib/email.js";
 import type * as lib_emulatorUrl from "../lib/emulatorUrl.js";
 import type * as lib_eventStatus from "../lib/eventStatus.js";
@@ -66,8 +69,6 @@ import type * as lib_tokens from "../lib/tokens.js";
 import type * as lib_totp from "../lib/totp.js";
 import type * as lib_totpConstants from "../lib/totpConstants.js";
 import type * as lib_users from "../lib/users.js";
-import type * as lib_webhookEvents from "../lib/webhookEvents.js";
-import type * as lib_webhooks from "../lib/webhooks.js";
 import type * as lib_zod_mutations from "../lib/zod_mutations.js";
 import type * as memberships from "../memberships.js";
 import type * as organizations from "../organizations.js";
@@ -80,7 +81,6 @@ import type * as tickets from "../tickets.js";
 import type * as uploads from "../uploads.js";
 import type * as users from "../users.js";
 import type * as waitlist from "../waitlist.js";
-import type * as webhooks from "../webhooks.js";
 
 import type {
   ApiFromModules,
@@ -98,6 +98,7 @@ declare const fullApi: ApiFromModules<{
   crons: typeof crons;
   devOutbox: typeof devOutbox;
   devSeed: typeof devSeed;
+  discordWebhooks: typeof discordWebhooks;
   discountCodes: typeof discountCodes;
   emailData: typeof emailData;
   emails: typeof emails;
@@ -121,6 +122,8 @@ declare const fullApi: ApiFromModules<{
   "lib/devSeedImages": typeof lib_devSeedImages;
   "lib/devSeedPeople": typeof lib_devSeedPeople;
   "lib/discordWebhook": typeof lib_discordWebhook;
+  "lib/discordWebhookDelivery": typeof lib_discordWebhookDelivery;
+  "lib/discordWebhookEvents": typeof lib_discordWebhookEvents;
   "lib/email": typeof lib_email;
   "lib/emulatorUrl": typeof lib_emulatorUrl;
   "lib/eventStatus": typeof lib_eventStatus;
@@ -147,8 +150,6 @@ declare const fullApi: ApiFromModules<{
   "lib/totp": typeof lib_totp;
   "lib/totpConstants": typeof lib_totpConstants;
   "lib/users": typeof lib_users;
-  "lib/webhookEvents": typeof lib_webhookEvents;
-  "lib/webhooks": typeof lib_webhooks;
   "lib/zod_mutations": typeof lib_zod_mutations;
   memberships: typeof memberships;
   organizations: typeof organizations;
@@ -161,7 +162,6 @@ declare const fullApi: ApiFromModules<{
   uploads: typeof uploads;
   users: typeof users;
   waitlist: typeof waitlist;
-  webhooks: typeof webhooks;
 }>;
 
 /**

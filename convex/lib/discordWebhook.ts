@@ -1,5 +1,5 @@
 import { HEX_COLOR } from "./color";
-import type { WebhookEventType } from "./webhookEvents";
+import type { DiscordWebhookEventType } from "./discordWebhookEvents";
 
 // The only hosts Discord serves public webhooks from. Anything else is a
 // look-alike host and must never receive a request.
@@ -35,7 +35,7 @@ export type DiscordBrand = {
 };
 
 export type DiscordEventFacts = {
-  kind: WebhookEventType;
+  kind: DiscordWebhookEventType;
   participantName: string;
   name: string;
   startDate?: number | null;

@@ -122,14 +122,14 @@ test("an admin can save a webhook in canonical event order", async () => {
   const t = convexTest(schema, modules);
   const { orgId, identity } = await seedEvent(t);
 
-  await t.withIdentity(identity).mutation(api.webhooks.update, {
+  await t.withIdentity(identity).mutation(api.discordWebhooks.update, {
     url: DISCORD_URL,
     enabledEvents: ["waitlist.joined", "registration.created", "registration.created"],
   });
 
   const saved = await t.run((ctx) =>
     ctx.db
-      .query("webhooks")
+      .query("discordWebhooks")
       .withIndex("by_org", (q) => q.eq("orgId", orgId))
       .unique(),
   );
@@ -137,7 +137,7 @@ test("an admin can save a webhook in canonical event order", async () => {
   expect(saved?.url).toBe(DISCORD_URL);
   expect(saved?.enabledEvents).toEqual(["registration.created", "waitlist.joined"]);
 
-  const read = await t.withIdentity(identity).query(api.webhooks.get, {});
+  const read = await t.withIdentity(identity).query(api.discordWebhooks.get, {});
   expect(read?.url).toBe(DISCORD_URL);
 });
 
@@ -146,16 +146,16 @@ test("a caller who is not an admin cannot read or update the webhook", async () 
   const { orgId, identity } = await seedEvent(t);
   const stranger = { subject: "someone-else" };
 
-  await t.withIdentity(identity).mutation(api.webhooks.update, {
+  await t.withIdentity(identity).mutation(api.discordWebhooks.update, {
     url: DISCORD_URL,
     enabledEvents: ["registration.created"],
   });
 
-  await expect(t.withIdentity(stranger).query(api.webhooks.get, {})).rejects.toThrow(
+  await expect(t.withIdentity(stranger).query(api.discordWebhooks.get, {})).rejects.toThrow(
     "You do not have access to this organisation",
   );
   await expect(
-    t.withIdentity(stranger).mutation(api.webhooks.update, {
+    t.withIdentity(stranger).mutation(api.discordWebhooks.update, {
       url: DISCORD_URL,
       enabledEvents: [],
     }),
@@ -163,7 +163,7 @@ test("a caller who is not an admin cannot read or update the webhook", async () 
 
   const saved = await t.run((ctx) =>
     ctx.db
-      .query("webhooks")
+      .query("discordWebhooks")
       .withIndex("by_org", (q) => q.eq("orgId", orgId))
       .unique(),
   );
@@ -176,7 +176,7 @@ test("the mutation rejects a URL that is not a Discord webhook", async () => {
   const { identity } = await seedEvent(t);
 
   await expect(
-    t.withIdentity(identity).mutation(api.webhooks.update, {
+    t.withIdentity(identity).mutation(api.discordWebhooks.update, {
       url: "https://discord.com.evil.test/api/webhooks/123456789012345678/token",
       enabledEvents: ["registration.created"],
     }),
@@ -194,7 +194,7 @@ test("a free registration notifies with only safe fields and the accent colour",
 
   const requests = captureDiscordRequests();
 
-  await t.withIdentity(identity).mutation(api.webhooks.update, {
+  await t.withIdentity(identity).mutation(api.discordWebhooks.update, {
     url: DISCORD_URL,
     enabledEvents: ["registration.created"],
   });
@@ -237,7 +237,7 @@ test("a disabled event kind schedules no delivery", async () => {
   const { identity, event } = await seedEvent(t);
   const requests = captureDiscordRequests();
 
-  await t.withIdentity(identity).mutation(api.webhooks.update, {
+  await t.withIdentity(identity).mutation(api.discordWebhooks.update, {
     url: DISCORD_URL,
     enabledEvents: ["waitlist.joined"],
   });
@@ -258,7 +258,7 @@ test("a new waitlist join notifies, but a duplicate join does not", async () => 
   const { identity, event } = await seedEvent(t, { status: "waitlist" });
   const requests = captureDiscordRequests();
 
-  await t.withIdentity(identity).mutation(api.webhooks.update, {
+  await t.withIdentity(identity).mutation(api.discordWebhooks.update, {
     url: DISCORD_URL,
     enabledEvents: ["waitlist.joined"],
   });
@@ -294,7 +294,7 @@ test("a paid checkout completion notifies once", async () => {
   const requests = captureDiscordRequests();
   const stripeSessionId = "cs_test_webhook_paid";
 
-  await t.withIdentity(identity).mutation(api.webhooks.update, {
+  await t.withIdentity(identity).mutation(api.discordWebhooks.update, {
     url: DISCORD_URL,
     enabledEvents: ["registration.created"],
   });
@@ -332,7 +332,7 @@ test("a fully discounted checkout registers and notifies once", async () => {
   const requests = captureDiscordRequests();
 
   await t.run(async (ctx) => await insertDiscountCode(ctx, { event, code: "FREE", type: "free" }));
-  await t.withIdentity(identity).mutation(api.webhooks.update, {
+  await t.withIdentity(identity).mutation(api.discordWebhooks.update, {
     url: DISCORD_URL,
     enabledEvents: ["registration.created"],
   });
@@ -359,7 +359,7 @@ test("importing registrations schedules no delivery", async () => {
   const { identity, event } = await seedEvent(t);
   const requests = captureDiscordRequests();
 
-  await t.withIdentity(identity).mutation(api.webhooks.update, {
+  await t.withIdentity(identity).mutation(api.discordWebhooks.update, {
     url: DISCORD_URL,
     enabledEvents: ["registration.created"],
   });
@@ -391,7 +391,7 @@ test("a rejected fetch does not fail registration and records a failure", async 
     throw new TypeError("network down");
   });
 
-  await t.withIdentity(identity).mutation(api.webhooks.update, {
+  await t.withIdentity(identity).mutation(api.discordWebhooks.update, {
     url: DISCORD_URL,
     enabledEvents: ["registration.created"],
   });
@@ -411,7 +411,7 @@ test("a rejected fetch does not fail registration and records a failure", async 
   const webhook = await t.run(
     async (ctx) =>
       await ctx.db
-        .query("webhooks")
+        .query("discordWebhooks")
         .withIndex("by_org", (q) => q.eq("orgId", orgId))
         .first(),
   );
@@ -425,12 +425,12 @@ test("saving an empty URL deletes the webhook", async () => {
   const t = convexTest(schema, modules);
   const { orgId, identity } = await seedEvent(t);
 
-  await t.withIdentity(identity).mutation(api.webhooks.update, {
+  await t.withIdentity(identity).mutation(api.discordWebhooks.update, {
     url: DISCORD_URL,
     enabledEvents: ["registration.created"],
   });
 
-  await t.withIdentity(identity).mutation(api.webhooks.update, {
+  await t.withIdentity(identity).mutation(api.discordWebhooks.update, {
     url: "   ",
     enabledEvents: ["registration.created"],
   });
@@ -438,7 +438,7 @@ test("saving an empty URL deletes the webhook", async () => {
   const rows = await t.run(
     async (ctx) =>
       await ctx.db
-        .query("webhooks")
+        .query("discordWebhooks")
         .withIndex("by_org", (q) => q.eq("orgId", orgId))
         .collect(),
   );
@@ -450,12 +450,12 @@ test("sendTest rejects a caller who is not an admin", async () => {
   const t = convexTest(schema, modules);
   const { identity } = await seedEvent(t);
 
-  await t.withIdentity(identity).mutation(api.webhooks.update, {
+  await t.withIdentity(identity).mutation(api.discordWebhooks.update, {
     url: DISCORD_URL,
     enabledEvents: ["registration.created"],
   });
 
   await expect(
-    t.withIdentity({ subject: "someone-else" }).action(api.webhooks.sendTest, {}),
+    t.withIdentity({ subject: "someone-else" }).action(api.discordWebhooks.sendTest, {}),
   ).rejects.toThrow("You do not have access to this organisation");
 });

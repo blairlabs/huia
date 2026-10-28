@@ -1,7 +1,7 @@
 import { defineSchema, defineTable } from "convex/server";
 import { v, type Infer, type Validator } from "convex/values";
 import { vEmailId } from "@convex-dev/resend";
-import { webhookEventType } from "./lib/webhookEvents";
+import { discordWebhookEventType } from "./lib/discordWebhookEvents";
 
 type JsonValue = string | number | boolean | null | JsonValue[] | { [key: string]: JsonValue };
 
@@ -521,12 +521,12 @@ export default defineSchema({
     .index("by_resend_email_id", ["resendEmailId"])
     .index("by_dev_outbox_id", ["devOutboxId"]),
 
-  // One Discord webhook per Organisation. A future destination or kind adds a
-  // row shape here rather than reshaping the table.
-  webhooks: defineTable({
+  // One Discord webhook per Organisation: the channel Admins connect on
+  // Settings → Discord webhook.
+  discordWebhooks: defineTable({
     orgId: v.id("organizations"),
     url: v.string(),
-    enabledEvents: v.array(webhookEventType),
+    enabledEvents: v.array(discordWebhookEventType),
     lastAttemptAt: v.optional(v.number()),
     lastSuccessAt: v.optional(v.number()),
     lastError: v.optional(v.string()),

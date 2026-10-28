@@ -113,6 +113,9 @@ async function scheduleStripeSessionExpiry(
   checkout: Doc<"checkoutSessions">,
   stripeSessionId: string,
 ): Promise<void> {
+  // Only a checkout that reached Stripe carries an account id. Completed
+  // zero-amount attempts have no session to expire.
+  if (!checkout.stripeAccountId) return;
   await ctx.scheduler.runAfter(0, internal.checkoutsActions.expireSupersededSession, {
     stripeSessionId,
     stripeAccountId: checkout.stripeAccountId,
@@ -190,7 +193,22 @@ export const prepare = internalMutation({
     // rest are superseded, and their discount holds don't count against this
     // submission's own use of the code.
     const pendingForSubmission = forSubmission.filter((c) => c.status === "pending");
-    const releasableHolds = pendingForSubmission.flatMap((c) =>
+    // With one Registration per email, only one paid attempt for an email may be
+    // live. A pending checkout from another form attempt (a second tab, or a new
+    // attempt after the key was lost) is superseded too, so it cannot be paid as
+    // well. When several Registrations per email are allowed, each attempt keeps
+    // its own checkout.
+    const competingPending = event.allowMultipleRegistrationsPerEmail
+      ? []
+      : (
+          await ctx.db
+            .query("checkoutSessions")
+            .withIndex("by_event_and_email", (q) =>
+              q.eq("eventId", event._id).eq("attendeeEmail", email),
+            )
+            .collect()
+        ).filter((c) => c.status === "pending" && c.submissionKey !== submissionKey);
+    const releasableHolds = [...pendingForSubmission, ...competingPending].flatMap((c) =>
       c.discountUseReserved && c.discountCodeId ? [c.discountCodeId] : [],
     );
 
@@ -224,7 +242,7 @@ export const prepare = internalMutation({
             isReusableCheckout(c, event._id, amountCents, fingerprint, now),
           )
         : undefined;
-    for (const superseded of pendingForSubmission) {
+    for (const superseded of [...pendingForSubmission, ...competingPending]) {
       if (superseded._id === reusable?._id) continue;
       await expirePendingCheckout(ctx, superseded, now);
       // Close the old Stripe session too, so it can't be paid after this
@@ -237,13 +255,32 @@ export const prepare = internalMutation({
     // Resolve the price (incl. free/100%-off codes) before requiring payments:
     // a fully-discounted registration needs no Stripe account.
     if (amountCents === 0) {
-      const { accessToken } = await confirmRegistration(ctx, {
+      const { accessToken, registrationId } = await confirmRegistration(ctx, {
         event,
         name,
         email,
         fieldValues,
       });
       if (resolvedCode) await reserveDiscountUse(ctx, resolvedCode);
+      // Store the completed attempt so a retry or double-submit of this form
+      // returns the ticket it already issued instead of registering again and
+      // consuming another discount use.
+      await ctx.db.insert("checkoutSessions", {
+        eventId: event._id,
+        attendeeName: name,
+        attendeeEmail: email,
+        fieldValues,
+        discountCodeId,
+        discountUseReserved: false,
+        amountCents: 0,
+        status: "completed",
+        stripeAccountId: org.stripeAccountId,
+        registrationId,
+        submissionKey,
+        stripeExpiresAt: Math.floor((now + STRIPE_SESSION_TTL_MS) / 1000),
+        expiresAt: now + CHECKOUT_TTL_MS,
+        updatedAt: now,
+      });
       return { kind: "registered" as const, accessToken };
     }
 
@@ -263,7 +300,7 @@ export const prepare = internalMutation({
         ...paidResult,
         checkoutId: reusable._id,
         amountCents: reusable.amountCents,
-        stripeAccountId: reusable.stripeAccountId,
+        stripeAccountId: reusable.stripeAccountId ?? org.stripeAccountId,
         stripeSessionId: reusable.stripeSessionId ?? null,
         stripeExpiresAt: reusable.stripeExpiresAt,
       };

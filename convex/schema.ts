@@ -272,7 +272,8 @@ export default defineSchema({
     amountCents: v.number(),
     status: v.union(v.literal("pending"), v.literal("completed"), v.literal("expired")),
     stripeSessionId: v.optional(v.string()),
-    stripeAccountId: v.string(),
+    // Undefined on a completed zero-amount attempt, which never reaches Stripe.
+    stripeAccountId: v.optional(v.string()),
     registrationId: v.optional(v.id("registrations")),
     // Client-generated key for one registration form attempt. Retries and
     // double-submits of the same attempt reuse the pending checkout; a new
@@ -286,6 +287,7 @@ export default defineSchema({
     updatedAt: v.number(),
   })
     .index("by_event", ["eventId"])
+    .index("by_event_and_email", ["eventId", "attendeeEmail"])
     .index("by_submission_key", ["submissionKey"])
     .index("by_stripe_session", ["stripeSessionId"])
     .index("by_status_and_expiry", ["status", "expiresAt"]),

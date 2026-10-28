@@ -33,7 +33,7 @@ override what you may have learned about Convex from training data.
 
 ### Issue tracker
 
-Issues live in Linear on the Blair Labs (`BLA`) team via Linear MCP. See `docs/agents/issue-tracker.md`.
+Issues live in GitHub Issues on `blairlabs/lectern` via the `gh` CLI. See `docs/agents/issue-tracker.md`.
 
 ### Triage labels
 

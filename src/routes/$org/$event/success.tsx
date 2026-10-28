@@ -10,6 +10,7 @@ import { SuccessSkeleton } from "@/components/public/skeletons";
 import { Button, buttonVariants } from "@/components/ui/button";
 import { Card, CardContent } from "@/components/ui/card";
 import { api } from "@/convex/_generated/api";
+import { clearCheckoutAttempt } from "@/lib/checkout-attempt";
 import { cn } from "@/lib/utils";
 
 const searchSchema = z.object({
@@ -107,7 +108,7 @@ function PaymentStatusContent({
 }
 
 function Success() {
-  const { org } = Route.useParams();
+  const { org, event } = Route.useParams();
   const { cs: stripeSessionId } = Route.useSearch();
   const navigate = useNavigate();
   const organisation = useQuery(api.organizations.getBySlug, { slug: org });
@@ -116,6 +117,12 @@ function Success() {
     stripeSessionId ? { stripeSessionId } : "skip",
   );
   const [timedOut, setTimedOut] = useState(false);
+  const registered = status?.status === "completed";
+
+  // The attempt produced a registration: the next one in this tab is new.
+  useEffect(() => {
+    if (registered) clearCheckoutAttempt(org, event);
+  }, [registered, org, event]);
 
   useEffect(() => {
     if (!stripeSessionId) return;

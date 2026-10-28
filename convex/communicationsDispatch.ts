@@ -145,23 +145,58 @@ async function continueOrFinish(
   await ctx.db.patch(campaignId, { status: "sent", sentAt: now, updatedAt: now });
 }
 
+// How to record the failure of a batch's pending deliveries.
+type PendingDeliveryFailure = {
+  error: string;
+  // When set, a pending delivery whose registration is gone records this
+  // instead, and the batch's registrations are read alongside the deliveries.
+  missingRegistrationError?: string;
+};
+
+// Fails every delivery in `deliveryIds` that is still pending, in the order
+// given: the single rule for settling a batch of deliveries, shared by a batch
+// the send action left behind and a failure the action reports itself. All the
+// reads run concurrently, then the patches run one at a time so each delivery
+// row is written once.
+async function settlePendingDeliveries(
+  ctx: MutationCtx,
+  deliveryIds: Id<"emailDeliveries">[],
+  failure: PendingDeliveryFailure,
+): Promise<void> {
+  const deliveries = await Promise.all(deliveryIds.map((deliveryId) => ctx.db.get(deliveryId)));
+  const pending = deliveries.filter(
+    (delivery): delivery is Doc<"emailDeliveries"> =>
+      delivery !== null && delivery.status === "pending",
+  );
+  const missingRegistrationError = failure.missingRegistrationError;
+  const registrations = missingRegistrationError
+    ? await Promise.all(pending.map((delivery) => ctx.db.get(delivery.registrationId)))
+    : null;
+
+  const now = Date.now();
+  for (const [index, delivery] of pending.entries()) {
+    await ctx.db.patch(delivery._id, {
+      status: "failed",
+      error:
+        registrations?.[index] === null && missingRegistrationError
+          ? missingRegistrationError
+          : failure.error,
+      updatedAt: now,
+    });
+  }
+}
+
 // Closes the campaign's active batch: any of its deliveries the send action
 // left pending is failed (so nothing stays pending once the campaign moves
 // on), and the next page is dispatched.
 async function closeActiveBatch(ctx: MutationCtx, campaign: Doc<"emailCampaigns">) {
   const batch = campaign.activeBatch;
   if (!batch) return;
+  await settlePendingDeliveries(ctx, batch.deliveryIds, {
+    error: SEND_INCOMPLETE_ERROR,
+    missingRegistrationError: "Participant no longer registered",
+  });
   const now = Date.now();
-  for (const deliveryId of batch.deliveryIds) {
-    const delivery = await ctx.db.get(deliveryId);
-    if (!delivery || delivery.status !== "pending") continue;
-    const registration = await ctx.db.get(delivery.registrationId);
-    await ctx.db.patch(delivery._id, {
-      status: "failed",
-      error: registration ? SEND_INCOMPLETE_ERROR : "Participant no longer registered",
-      updatedAt: now,
-    });
-  }
   await ctx.db.patch(campaign._id, {
     activeBatch: undefined,
     updatedAt: now,
@@ -195,14 +230,21 @@ export const batchSendData = internalQuery({
     const org = event ? await ctx.db.get(event.orgId) : null;
     if (!campaign || !event || !org) return null;
 
+    const deliveries = await Promise.all(deliveryIds.map((deliveryId) => ctx.db.get(deliveryId)));
+    const pending = deliveries.filter(
+      (delivery): delivery is Doc<"emailDeliveries"> =>
+        delivery !== null && delivery.status === "pending",
+    );
+    const registrations = await Promise.all(
+      pending.map((delivery) => ctx.db.get(delivery.registrationId)),
+    );
+
     const recipients = [];
-    for (const deliveryId of deliveryIds) {
-      const delivery = await ctx.db.get(deliveryId);
-      if (!delivery || delivery.status !== "pending") continue;
-      const registration = await ctx.db.get(delivery.registrationId);
+    for (const [index, delivery] of pending.entries()) {
+      const registration = registrations[index];
       if (!registration) continue;
       recipients.push({
-        deliveryId,
+        deliveryId: delivery._id,
         registration: {
           attendeeName: registration.attendeeName,
           attendeeEmail: registration.attendeeEmail,
@@ -274,12 +316,7 @@ export const enqueueDelivery = internalMutation({
 export const failDeliveries = internalMutation({
   args: { deliveryIds: v.array(v.id("emailDeliveries")), error: v.string() },
   handler: async (ctx, { deliveryIds, error }) => {
-    const now = Date.now();
-    for (const deliveryId of deliveryIds) {
-      const delivery = await ctx.db.get(deliveryId);
-      if (!delivery || delivery.status !== "pending") continue;
-      await ctx.db.patch(deliveryId, { status: "failed", error, updatedAt: now });
-    }
+    await settlePendingDeliveries(ctx, deliveryIds, { error });
   },
 });
 

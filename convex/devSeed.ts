@@ -326,6 +326,7 @@ async function seedEvent(ctx: MutationCtx, ids: SeededIds, fixture: SeedEvent, i
     name: fixture.name,
     status: fixture.status,
     ticketPriceCents: fixture.ticketPriceCents,
+    allowMultipleRegistrationsPerEmail: fixture.allowMultipleRegistrationsPerEmail,
     location: fixture.location,
     contactEmail: fixture.contactEmail,
     startDate,

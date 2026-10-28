@@ -41,6 +41,7 @@ export function ColorPicker({
   const fieldId = id ?? generatedId;
   const [draft, setDraft] = useState(value);
   const [syncedValue, setSyncedValue] = useState(value);
+
   if (value !== syncedValue) {
     setSyncedValue(value);
     setDraft(value);
@@ -72,6 +73,7 @@ export function ColorPicker({
         onChange={(e) => {
           const next = e.target.value;
           setDraft(next);
+
           if (HEX_COLOR.test(next)) {
             onChange(next);
           }

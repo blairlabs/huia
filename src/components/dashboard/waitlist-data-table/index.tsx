@@ -37,6 +37,7 @@ type WaitlistEntry = Doc<"waitlistEntries">;
 
 function formatDateCell(value: number | undefined) {
   if (!value) return "—";
+
   return formatDateTime(value);
 }
 
@@ -86,8 +87,11 @@ function buildColumns(): ColumnDef<DataTableFeatures, WaitlistEntry>[] {
       header: ({ column }) => <SortableHeader label="Notified" column={column} />,
       cell: ({ row }) => {
         if (row.original.notifiedAt) return <Badge>Notified</Badge>;
+
         if (row.original.notificationError) return <Badge variant="outline">Failed</Badge>;
+
         if (row.original.notificationQueuedAt) return <Badge variant="secondary">Queued</Badge>;
+
         return <Text variant="muted">Not sent</Text>;
       },
     },
@@ -103,7 +107,9 @@ function buildColumns(): ColumnDef<DataTableFeatures, WaitlistEntry>[] {
 
 function globalFilter(row: { original: WaitlistEntry }, _columnId: string, filterValue: string) {
   const needle = filterValue.trim().toLowerCase();
+
   if (!needle) return true;
+
   return [row.original.name, row.original.email].some((value) =>
     value.toLowerCase().includes(needle),
   );
@@ -145,10 +151,12 @@ export function WaitlistDataTable({
   async function exportAll() {
     setExportingAll(true);
     setExportedAllCount(0);
+
     try {
       const csvChunks: string[] = [];
       let cursor: string | null = null;
       let isDone = false;
+
       while (!isDone) {
         const result: FunctionReturnType<typeof api.waitlist.exportPage> = await convex.query(
           api.waitlist.exportPage,
@@ -157,12 +165,15 @@ export function WaitlistDataTable({
             paginationOpts: { numItems: 500, cursor },
           },
         );
+
         const csvChunk = buildWaitlistCsv(result.page, { includeHeader: csvChunks.length === 0 });
+
         if (csvChunk) csvChunks.push(csvChunk);
         setExportedAllCount((count) => count + result.page.length);
         cursor = result.continueCursor;
         isDone = result.isDone;
       }
+
       if (csvChunks.length === 0) csvChunks.push(buildWaitlistCsv([]));
       downloadCsv(csvChunks.join("\n"), waitlistCsvFilename(eventSlug));
     } catch (err) {
@@ -175,6 +186,7 @@ export function WaitlistDataTable({
 
   async function exportSelected() {
     setExportingSelected(true);
+
     try {
       const rows = await convex.query(api.waitlist.exportByIds, { eventId, entryIds: selectedIds });
       downloadCsv(buildWaitlistCsv(rows), waitlistCsvFilename(eventSlug));

@@ -14,13 +14,17 @@ export async function upsertAdminMembership(
     .query("memberships")
     .withIndex("by_org_and_user", (q) => q.eq("orgId", orgId).eq("userId", userId))
     .unique();
+
   if (existing?.status === "active") return existing._id;
 
   const now = Date.now();
+
   if (existing) {
     await ctx.db.patch(existing._id, { role: "admin", status: "active", updatedAt: now });
+
     return existing._id;
   }
+
   return await ctx.db.insert("memberships", {
     orgId,
     userId,

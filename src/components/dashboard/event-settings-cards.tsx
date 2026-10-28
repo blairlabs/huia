@@ -55,12 +55,14 @@ function validateTicketPricing(
   if (!value.isPaid) return;
 
   const ticketPriceCents = parseTicketPriceCents(value.ticketPrice);
+
   if (ticketPriceCents === null) {
     ctx.addIssue({
       code: "custom",
       message: "Enter a valid ticket price, or turn paid tickets off.",
       path: ["ticketPrice"],
     });
+
     return;
   }
 
@@ -143,20 +145,24 @@ function EventImageUpload({
 
   async function handleFiles(files: File[]) {
     const file = files[0];
+
     if (!file) return;
     setUploading(true);
+
     try {
       await uploadFileWithWorkflow(file, {
         prepare: async () => {
           const upload = await generateUploadUrl({ eventId });
+
           return { uploadUrl: upload.uploadUrl, context: upload };
         },
         commit: async ({ storageId, context }) => {
           await registerImageStorage({ eventId, uploadId: context.uploadId, storageId });
           await setImage({ eventId, uploadId: context.uploadId, storageId });
         },
-        cleanup: ({ storageId, context }) =>
-          cleanupImageUpload({ eventId, uploadId: context.uploadId, storageId }),
+        cleanup: async ({ storageId, context }) => {
+          await cleanupImageUpload({ eventId, uploadId: context.uploadId, storageId });
+        },
       });
       toast.success("Event image updated");
     } catch (err) {
@@ -168,6 +174,7 @@ function EventImageUpload({
 
   async function handleRemove() {
     setRemoving(true);
+
     try {
       await removeImage({ eventId });
       toast.success("Event image removed");
@@ -199,6 +206,7 @@ export function EventDetailsSettingsCard({ event }: { event: EventDoc }) {
 
   async function save(value: ReturnType<typeof generalDraft>) {
     const parsed = generalSchema.parse(value);
+
     const saved = {
       name: parsed.name,
       slug: parsed.slug,
@@ -208,6 +216,7 @@ export function EventDetailsSettingsCard({ event }: { event: EventDoc }) {
       endDate: parsed.endDate,
       description: parsed.description,
     };
+
     await update({
       eventId: event._id,
       name: saved.name,
@@ -218,6 +227,7 @@ export function EventDetailsSettingsCard({ event }: { event: EventDoc }) {
       endDate: eventDateFromInput(parsed.endDate),
       description: saved.description,
     });
+
     return saved;
   }
 
@@ -313,6 +323,7 @@ export function EventWaitlistSettingsCard({ event }: { event: EventDoc }) {
       eventId: event._id,
       waitlistConfirmationText: confirmationText || null,
     });
+
     return { confirmationText };
   }
 
@@ -381,6 +392,7 @@ export function EventRegistrationSettingsCard({ event }: { event: EventDoc }) {
   async function save(value: z.input<typeof registrationSchema>) {
     const parsed = registrationSchema.parse(value);
     await update({ eventId: event._id, ...parsed });
+
     return parsed;
   }
 
@@ -450,6 +462,7 @@ export function EventPricingSettingsCard({ event }: { event: EventDoc }) {
     const parsed = pricingSchema.parse(value);
     const ticketPriceCents = parsed.isPaid ? (parseTicketPriceCents(parsed.ticketPrice) ?? 0) : 0;
     await update({ eventId: event._id, ticketPriceCents });
+
     return ticketPriceCents;
   }
 

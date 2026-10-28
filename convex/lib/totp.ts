@@ -2,6 +2,7 @@ import { ConvexError } from "convex/values";
 import { TOTP_STEP_MS } from "./totpConstants";
 
 export { TOTP_STEP_MS } from "./totpConstants";
+
 const TOTP_DIGITS = 8;
 const TOTP_MODULO = 10 ** TOTP_DIGITS;
 const TOTP_TOLERANCE_STEPS = 1;
@@ -18,6 +19,7 @@ async function hotp(secret: string, counter: number): Promise<string> {
     false,
     ["sign"],
   );
+
   const message = new ArrayBuffer(8);
   const view = new DataView(message);
   view.setUint32(0, Math.floor(counter / 0x100000000));
@@ -25,6 +27,7 @@ async function hotp(secret: string, counter: number): Promise<string> {
 
   const digest = new Uint8Array(await crypto.subtle.sign("HMAC", key, message));
   const offset = digest[digest.length - 1] & 0x0f;
+
   const binary =
     ((digest[offset] & 0x7f) << 24) |
     ((digest[offset + 1] & 0xff) << 16) |
@@ -42,19 +45,19 @@ export async function verifyTotp(secret: string, otp: string, now: number): Prom
   if (!/^\d{8}$/.test(otp)) return false;
 
   const currentCounter = Math.floor(now / TOTP_STEP_MS);
+
   for (let offset = -TOTP_TOLERANCE_STEPS; offset <= TOTP_TOLERANCE_STEPS; offset += 1) {
     const expected = await hotp(secret, currentCounter + offset);
+
     if (expected === otp) return true;
   }
 
   return false;
 }
 
-export function parseRollingTicketPayload(payload: string): {
-  ticketId: string;
-  otp: string;
-} {
+export function parseRollingTicketPayload(payload: string) {
   const [prefix, version, ticketId, otp, extra] = payload.trim().split(":");
+
   if (
     prefix !== "events-ticket" ||
     version !== "v1" ||

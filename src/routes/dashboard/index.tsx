@@ -28,6 +28,7 @@ function OrgOverview() {
   const isWorkingSetLoading = workingSet === undefined;
 
   if (isLoading) return <DashboardContentSkeleton />;
+
   if (isNotFound) throw notFound();
 
   const hasWorkingSet = (workingSet?.length ?? 0) > 0;

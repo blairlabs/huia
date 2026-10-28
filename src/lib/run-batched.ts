@@ -16,10 +16,10 @@ export type BatchedRunResult<TId> = {
  * failed rows selected. Throws when the first batch fails, because nothing
  * changed and the caller should show the underlying error.
  */
-export async function runBatched<TId>(
+export async function runBatched<TId, TResult>(
   ids: readonly TId[],
   batchSize: number,
-  runBatch: (batch: TId[]) => Promise<unknown>,
+  runBatch: (batch: TId[]) => Promise<TResult>,
 ): Promise<BatchedRunResult<TId>> {
   const completedIds: TId[] = [];
 
@@ -28,8 +28,10 @@ export async function runBatched<TId>(
       await runBatch(batch);
     } catch (error) {
       if (completedIds.length === 0) throw error;
+
       return { completedIds, remainingIds: ids.slice(completedIds.length) };
     }
+
     completedIds.push(...batch);
   }
 

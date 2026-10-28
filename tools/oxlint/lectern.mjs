@@ -50,6 +50,7 @@ const posixPath = (context) => context.filename.replaceAll("\\", "/");
 
 function isTypeOnlyImport(node) {
   if (node.importKind === "type") return true;
+
   return (
     node.specifiers.length > 0 &&
     node.specifiers.every((specifier) => specifier.importKind === "type")
@@ -59,8 +60,10 @@ function isTypeOnlyImport(node) {
 /** The path inside the convex/ directory an import points at, or null for other packages. */
 function pathInsideConvexDirectory(source) {
   if (source.startsWith("@/convex/")) return source.slice("@/convex/".length);
+
   if (!source.startsWith(".")) return null;
   const index = source.lastIndexOf("/convex/");
+
   return index === -1 ? null : source.slice(index + "/convex/".length);
 }
 
@@ -80,6 +83,7 @@ const sharedModulePurity = {
   create(context) {
     const path = posixPath(context);
     const libModule = /(?:^|\/)convex\/lib\/([^/]+)\.tsx?$/.exec(path)?.[1];
+
     if (libModule === undefined || !SHARED_CONVEX_LIB_MODULES.has(libModule)) return {};
 
     const checkSource = (node, source, verb) => {
@@ -88,14 +92,17 @@ const sharedModulePurity = {
           node,
           message: `convex/lib/${libModule} is imported by src/, so it must not ${verb} "${source}" (server-only). Move the shared part into a server-free module or use a type-only import.`,
         });
+
         return;
       }
 
       const sibling = convexLibModuleName(source) ?? /^\.\/([^/]+)$/.exec(source)?.[1];
+
       if (sibling !== undefined) {
         if (SHARED_CONVEX_LIB_MODULES.has(sibling)) return;
       } else {
         const insideConvex = pathInsideConvexDirectory(source);
+
         if (insideConvex === null || insideConvex.startsWith("_generated/")) return;
       }
 
@@ -109,16 +116,19 @@ const sharedModulePurity = {
       ImportDeclaration(node) {
         if (isTypeOnlyImport(node)) return;
         const source = node.source.value;
+
         if (typeof source === "string") checkSource(node, source, "import");
       },
       ExportNamedDeclaration(node) {
         if (node.exportKind === "type" || node.source === null) return;
         const source = node.source.value;
+
         if (typeof source === "string") checkSource(node, source, "re-export");
       },
       ExportAllDeclaration(node) {
         if (node.exportKind === "type") return;
         const source = node.source.value;
+
         if (typeof source === "string") checkSource(node, source, "re-export");
       },
       ImportExpression(node) {
@@ -137,9 +147,11 @@ function isComponentOrHookName(name) {
 function declaredFunctionName(node) {
   if (node.id?.name) return node.id.name;
   const parent = node.parent;
+
   if (parent?.type === "VariableDeclarator" && parent.id.type === "Identifier") {
     return parent.id.name;
   }
+
   return null;
 }
 
@@ -156,16 +168,20 @@ const renderPure = {
   },
   create(context) {
     const functionStack = [];
+
     const inRenderBody = () => {
       const current = functionStack.at(-1);
+
       return current !== undefined && current.isRender;
     };
+
     const enterFunction = (node) => {
       const name = declaredFunctionName(node);
       // An anonymous default export in a React app is the file's component.
       const isAnonymousDefault = name === null && node.parent?.type === "ExportDefaultDeclaration";
       functionStack.push({ isRender: isComponentOrHookName(name) || isAnonymousDefault });
     };
+
     const exitFunction = () => {
       functionStack.pop();
     };
@@ -180,14 +196,20 @@ const renderPure = {
 
       Identifier(node) {
         if (!inRenderBody() || !BROWSER_GLOBALS.has(node.name)) return;
+
         if (!context.sourceCode.isGlobalReference(node)) return;
         const parent = node.parent;
+
         if (parent.type.startsWith("TS")) return;
+
         if (parent.type === "MemberExpression" && parent.property === node && !parent.computed) {
           return;
         }
+
         if (parent.type === "Property" && parent.key === node && !parent.computed) return;
+
         if (parent.type === "UnaryExpression" && parent.operator === "typeof") return;
+
         if (parent.type === "VariableDeclarator" && parent.id === node) return;
         context.report({
           node,
@@ -210,9 +232,11 @@ const linkNotButton = {
       JSXAttribute(node) {
         if (node.name?.name !== "render" || node.value?.type !== "JSXExpressionContainer") return;
         const element = node.parent;
+
         if (element?.name?.name !== "Button") return;
         const rendered = node.value.expression;
         const tag = rendered?.type === "JSXElement" ? rendered.openingElement.name?.name : null;
+
         if (tag !== "Link" && tag !== "a") return;
         context.report({
           node,
@@ -232,10 +256,13 @@ const singleEmailPath = {
   },
   create(context) {
     if (/(?:^|\/)convex\/lib\/resend\.ts$/.test(posixPath(context))) return {};
+
     return {
       CallExpression(node) {
         const callee = node.callee;
+
         if (callee.type !== "MemberExpression" || callee.computed) return;
+
         if (!EMAIL_METHODS.has(callee.property?.name)) return;
         context.report({
           node,

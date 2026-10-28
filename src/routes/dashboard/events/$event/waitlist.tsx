@@ -17,7 +17,9 @@ function Waitlist() {
   const entries = useQuery(api.waitlist.listForEvent, event ? { eventId } : "skip");
 
   if (event === undefined) return <ParticipantsTableSkeleton />;
+
   if (event === null) throw notFound();
+
   if (entries === undefined) return <ParticipantsTableSkeleton />;
 
   return (

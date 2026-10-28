@@ -30,17 +30,21 @@ import type { DiscountCode } from "./types";
 
 function formatValue(code: DiscountCode): string {
   if (code.type === "free") return "Free";
+
   if (code.type === "percent") return `${code.value}% off`;
+
   return `${formatPrice(code.value)} off`;
 }
 
 function valueToInput(code?: DiscountCode): string {
   if (!code || code.type === "free") return "";
+
   return code.type === "percent" ? String(code.value) : priceToInput(code.value);
 }
 
 function valueFromInput(type: DiscountCode["type"], input: string): number {
   if (type === "free") return 0;
+
   return type === "percent" ? Number(input) : priceFromInput(input);
 }
 
@@ -78,6 +82,7 @@ function discountCodeSchema(ticketPriceCents: number) {
     .superRefine((form, ctx) => {
       if (form.maxUses.trim()) {
         const maxUses = Number(form.maxUses);
+
         if (!Number.isFinite(maxUses) || !Number.isInteger(maxUses) || maxUses < 1) {
           ctx.addIssue({
             code: "custom",
@@ -90,13 +95,16 @@ function discountCodeSchema(ticketPriceCents: number) {
       if (form.type === "free") return;
 
       const trimmedValue = form.value.trim();
+
       if (!trimmedValue) {
         ctx.addIssue({ code: "custom", message: "Value is required", path: ["value"] });
+
         return;
       }
 
       if (form.type === "percent") {
         const percent = Number(trimmedValue);
+
         if (!Number.isFinite(percent) || percent < 1 || percent > 100) {
           ctx.addIssue({
             code: "custom",
@@ -104,10 +112,12 @@ function discountCodeSchema(ticketPriceCents: number) {
             path: ["value"],
           });
         }
+
         return;
       }
 
       const amountCents = priceFromInput(trimmedValue);
+
       if (amountCents <= 0 || amountCents > ticketPriceCents) {
         ctx.addIssue({
           code: "custom",
@@ -120,6 +130,7 @@ function discountCodeSchema(ticketPriceCents: number) {
 
 function formatUses(code: DiscountCode): string {
   const max = code.maxUses ?? "∞";
+
   return `${code.usedCount} / ${max}`;
 }
 
@@ -248,6 +259,7 @@ function DiscountCodeDialog({
             active: parsed.active,
           });
         }
+
         toast.success(code ? "Discount updated" : "Discount created");
       }}
     >
@@ -363,8 +375,8 @@ export function DiscountCodesDataTable({
 
   const onToggleActive = useCallback(
     (discountCodeId: Id<"discountCodes">, active: boolean) => {
-      void toggleActive({ discountCodeId, active }).catch((err: unknown) => {
-        toastError(err, "Could not update discount");
+      void toggleActive({ discountCodeId, active }).catch((cause: unknown) => {
+        toastError(cause, "Could not update discount");
       });
     },
     [toggleActive],
@@ -389,6 +401,7 @@ export function DiscountCodesDataTable({
     const action = active ? "activated" : "deactivated";
 
     setBulkPending(true);
+
     try {
       const result = await runBatched(selectedIds, BULK_ACTION_BATCH_SIZE, (batch) =>
         setActiveMany({ discountCodeIds: batch, active }),
@@ -399,6 +412,7 @@ export function DiscountCodesDataTable({
         toast.warning(
           `${result.completedIds.length} of ${selectedIds.length} discount code(s) ${action}. ${result.remainingIds.length} still selected.`,
         );
+
         return;
       }
 

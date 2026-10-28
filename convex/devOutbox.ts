@@ -22,6 +22,7 @@ const SIMULATED_DELIVERED_AFTER_MS = 3_000;
 const MAILBOX_LIMIT = 200;
 
 type OutboxStatus = Doc<"devOutbox">["status"];
+
 const OUTBOX_STATUS_RANK: Record<OutboxStatus, number> = { queued: 0, sent: 1, delivered: 2 };
 
 export const capture = internalMutation({
@@ -35,10 +36,12 @@ export const capture = internalMutation({
   },
   handler: async (ctx, args) => {
     assertLocalDeployment("The dev outbox only exists on a local Convex backend");
+
     const existing = await ctx.db
       .query("devOutbox")
       .withIndex("by_idempotency_key", (q) => q.eq("idempotencyKey", args.idempotencyKey))
       .first();
+
     if (existing) return existing._id;
 
     const outboxId = await ctx.db.insert("devOutbox", { ...args, status: "queued" });
@@ -50,6 +53,7 @@ export const capture = internalMutation({
       outboxId,
       type: "email.delivered",
     });
+
     return outboxId;
   },
 });
@@ -61,9 +65,11 @@ export const simulateEvent = internalMutation({
   },
   handler: async (ctx, { outboxId, type }) => {
     const email = await ctx.db.get(outboxId);
+
     if (!email) return;
 
     const status: OutboxStatus = type === "email.sent" ? "sent" : "delivered";
+
     if (OUTBOX_STATUS_RANK[status] > OUTBOX_STATUS_RANK[email.status]) {
       await ctx.db.patch(outboxId, { status });
     }
@@ -80,6 +86,7 @@ export const simulateEvent = internalMutation({
         subject: email.subject,
       },
     };
+
     await recordEmailEvent(ctx, { devOutboxId: outboxId }, event);
   },
 });
@@ -90,6 +97,7 @@ export const list = query({
   handler: async (ctx) => {
     if (!isLocalDeployment()) return null;
     const emails = await ctx.db.query("devOutbox").order("desc").take(MAILBOX_LIMIT);
+
     return emails.map(({ _id, _creationTime, from, to, subject, status }) => ({
       _id,
       _creationTime,
@@ -106,6 +114,7 @@ export const get = query({
   args: { id: v.id("devOutbox") },
   handler: async (ctx, { id }) => {
     if (!isLocalDeployment()) return null;
+
     return await ctx.db.get(id);
   },
 });

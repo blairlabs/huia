@@ -15,6 +15,7 @@ import { OrgLogoSettingsCard, SponsorLogosSettingsCard } from "./logo-settings-c
 import { AccentCard } from "./accent-card";
 import { CutGuidesCard } from "./cut-guides-card";
 
+// SAFETY: The route always supplies the real id, fields and sponsor logos; withForm needs typed placeholders before that, and its generic form type is structurally the narrower PrintablesFormApi.
 export const PrintablesCustomizer = withForm({
   defaultValues: DEFAULT_BADGE_CONFIG,
   props: {
@@ -41,6 +42,7 @@ export const PrintablesCustomizer = withForm({
     const fieldIssue = (path: string) => issues.get(path);
     const hasIssue = (path: string) => issues.has(path);
     const validation = { fieldIssue, hasIssue };
+    // SAFETY: withForm's generic form type is structurally this narrower API.
     // eslint-disable-next-line typescript/no-unsafe-type-assertion -- withForm's generic form type is structurally this narrower API.
     const formApi = form as PrintablesFormApi;
 

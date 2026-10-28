@@ -10,6 +10,7 @@ export type ParsedCsv = {
 /** Serialise rows to CSV, neutralising spreadsheet formula injection. */
 export function buildCsv(data: unknown[][]): string {
   if (data.length === 0) return "";
+
   return Papa.unparse(data, { escapeFormulae: true });
 }
 
@@ -24,6 +25,7 @@ export function csvFilename(slug: string, suffix: string) {
       .replaceAll(/[^a-z0-9-]+/gi, "-")
       .replaceAll(/^-+|-+$/g, "")
       .toLowerCase() || "event";
+
   return `${safeSlug}-${suffix}.csv`;
 }
 
@@ -39,17 +41,23 @@ export function parseCsvFile(file: File): Promise<ParsedCsv> {
       skipEmptyLines: "greedy",
       complete: (result) => {
         const [parseError] = result.errors;
+
         if (parseError) {
-          const row = typeof parseError.row === "number" ? ` on row ${parseError.row + 1}` : "";
+          const row = parseError.row === undefined ? "" : ` on row ${parseError.row + 1}`;
           reject(new Error(`CSV parse error${row}: ${parseError.message}`));
+
           return;
         }
+
         const [rawHeaders, ...rows] = result.data;
         const headers = (rawHeaders ?? []).map((header) => (header ?? "").trim());
+
         if (headers.every((header) => header === "")) {
           reject(new Error("CSV must include a header row"));
+
           return;
         }
+
         resolve({
           filename: file.name,
           headers,

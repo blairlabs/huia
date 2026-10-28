@@ -41,22 +41,31 @@ const MAX_FALLBACK_SCAN_SIZE = 800;
 const FALLBACK_SCAN_INTERVAL_MS = 200;
 const NATIVE_SCAN_INTERVAL_MS = 100;
 
+function hasVideoFrameCallbackApi(
+  video: HTMLVideoElement,
+): video is HTMLVideoElement & VideoFrameCallbackApi {
+  return (
+    typeof video.requestVideoFrameCallback === "function" &&
+    typeof video.cancelVideoFrameCallback === "function"
+  );
+}
+
 function readVideoFrameCallbackApi(video: HTMLVideoElement): VideoFrameCallbackApi | null {
-  const candidate = video as HTMLVideoElement & Partial<VideoFrameCallbackApi>;
-  if (typeof candidate.requestVideoFrameCallback !== "function") return null;
-  if (typeof candidate.cancelVideoFrameCallback !== "function") return null;
-  return candidate;
+  return hasVideoFrameCallbackApi(video) ? video : null;
 }
 
 function createBarcodeDetector(): QrDetector | null {
   const Detector = window.BarcodeDetector;
+
   if (!Detector) return null;
 
   try {
     const detector = new Detector({ formats: ["qr_code"] });
+
     return {
       async detect(source) {
         const [code] = await detector.detect(source);
+
         return code?.rawValue ?? null;
       },
     };
@@ -73,9 +82,11 @@ type ScanSize = {
 function getFallbackScanSize(source: HTMLVideoElement): ScanSize | null {
   const sourceWidth = source.videoWidth;
   const sourceHeight = source.videoHeight;
+
   if (!sourceWidth || !sourceHeight) return null;
 
   const scale = Math.min(1, MAX_FALLBACK_SCAN_SIZE / Math.max(sourceWidth, sourceHeight));
+
   return {
     width: Math.max(1, Math.round(sourceWidth * scale)),
     height: Math.max(1, Math.round(sourceHeight * scale)),
@@ -84,6 +95,7 @@ function getFallbackScanSize(source: HTMLVideoElement): ScanSize | null {
 
 function resizeCanvas(canvas: HTMLCanvasElement, { width, height }: ScanSize) {
   if (canvas.width !== width) canvas.width = width;
+
   if (canvas.height !== height) canvas.height = height;
 }
 
@@ -94,15 +106,18 @@ function decodeQrCode(imageData: ImageData, { width, height }: ScanSize) {
 function createCanvasQrDetector(): QrDetector | null {
   const canvas = document.createElement("canvas");
   const context = canvas.getContext("2d", { willReadFrequently: true });
+
   if (!context) return null;
 
   return {
     detect(source) {
       const size = getFallbackScanSize(source);
+
       if (!size) return Promise.resolve(null);
 
       resizeCanvas(canvas, size);
       context.drawImage(source, 0, 0, size.width, size.height);
+
       return Promise.resolve(
         decodeQrCode(context.getImageData(0, 0, size.width, size.height), size),
       );
@@ -131,17 +146,21 @@ export function useCameraQrScanner({
       // Starts and stops the camera device, an external system, when the scanner is enabled.
       // eslint-disable-next-line react-you-might-not-need-an-effect/no-adjust-state-on-prop-change, react/set-state-in-effect
       setSupported(false);
+
       return;
     }
 
     const barcodeDetector = createBarcodeDetector();
     const detector = barcodeDetector ?? createCanvasQrDetector();
+
     if (!detector) {
       // Starts and stops the camera device, an external system, when the scanner is enabled.
       // eslint-disable-next-line react-you-might-not-need-an-effect/no-adjust-state-on-prop-change
       setSupported(false);
+
       return;
     }
+
     const activeDetector = detector;
 
     let stream: MediaStream | null = null;
@@ -162,25 +181,31 @@ export function useCameraQrScanner({
     function shouldEmitScan(value: string) {
       const now = Date.now();
       const lastScan = lastScanRef.current;
+
       if (lastScan && lastScan.value === value && now - lastScan.at <= duplicateCooldownMs) {
         return false;
       }
 
       lastScanRef.current = { value, at: now };
+
       return true;
     }
 
     async function scanFrame() {
       const video = videoRef.current;
+
       if (!video || video.readyState < HTMLMediaElement.HAVE_ENOUGH_DATA || scanning) return;
 
       const now = performance.now();
+
       if (now - lastScanAt < scanIntervalMs) return;
       lastScanAt = now;
 
       scanning = true;
+
       try {
         const value = await activeDetector.detect(video);
+
         if (value && shouldEmitScan(value)) onScanRef.current(value);
       } catch {
         // Detection can fail transiently while the video stream is changing frames.
@@ -191,6 +216,7 @@ export function useCameraQrScanner({
 
     function cancelScheduledFrame() {
       if (frameRequest === null) return;
+
       if (videoFrameApi) videoFrameApi.cancelVideoFrameCallback(frameRequest);
       else window.cancelAnimationFrame(frameRequest);
       frameRequest = null;
@@ -198,6 +224,7 @@ export function useCameraQrScanner({
 
     function scheduleNextFrame() {
       if (cancelled || frameRequest !== null) return;
+
       if (!videoElement || document.visibilityState !== "visible") return;
 
       frameRequest = videoFrameApi
@@ -227,12 +254,15 @@ export function useCameraQrScanner({
 
         if (cancelled) {
           stopStream();
+
           return;
         }
 
         const video = videoRef.current;
+
         if (!video) {
           stopStream();
+
           return;
         }
 
@@ -243,19 +273,25 @@ export function useCameraQrScanner({
         scheduleNextFrame();
       } catch (err) {
         stopStream();
+
         if (cancelled) return;
 
         if (err instanceof DOMException) {
           if (err.name === "NotAllowedError" || err.name === "SecurityError") {
             setError("Camera access was denied.");
+
             return;
           }
+
           if (err.name === "NotFoundError" || err.name === "OverconstrainedError") {
             setError("No usable camera was found.");
+
             return;
           }
+
           if (err.name === "NotReadableError") {
             setError("The camera is already in use.");
+
             return;
           }
         }
@@ -272,6 +308,7 @@ export function useCameraQrScanner({
       document.removeEventListener("visibilitychange", handleVisibilityChange);
       cancelScheduledFrame();
       stopStream();
+
       if (videoElement) videoElement.srcObject = null;
     };
   }, [duplicateCooldownMs]);

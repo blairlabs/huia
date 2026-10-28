@@ -18,7 +18,9 @@ function Register() {
   const data = usePublicEvent(event);
 
   if (data === undefined) return <RegistrationSkeleton />;
+
   if (data === null) throw notFound();
+
   if (!isAcceptingRegistrations(data.event.status)) {
     return (
       <PublicPage org={data.org}>

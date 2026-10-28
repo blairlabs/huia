@@ -15,6 +15,7 @@ import { toastError } from "@/lib/toast";
 import { toast } from "sonner";
 
 type Variable = { key: string; label: string };
+
 type ComposeField = "subject" | "body";
 
 function pad(value: number): string {
@@ -37,6 +38,7 @@ const composeSchema = z
   .superRefine((value, ctx) => {
     if (!value.schedule) return;
     const ts = Date.parse(value.scheduledAt);
+
     if (!value.scheduledAt || Number.isNaN(ts)) {
       ctx.addIssue({ code: "custom", path: ["scheduledAt"], message: "Choose a date and time" });
     } else if (ts <= Date.now()) {
@@ -62,6 +64,7 @@ export function ComposeForm({
   const createAndSend = useMutation(api.communications.createAndSend);
   const navigate = useNavigate();
   const [activeField, setActiveField] = useState<ComposeField>("body");
+
   const [earliestScheduleAt] = useState(() =>
     formatLocalDateTimeInputValue(new Date(Date.now() + 60_000)),
   );
@@ -94,10 +97,12 @@ export function ComposeForm({
     const token = `{{ ${key} }}`;
     const current = form.state.values[activeField] ?? "";
     const element = document.getElementById(activeField);
+
     const control =
       element instanceof HTMLInputElement || element instanceof HTMLTextAreaElement
         ? element
         : null;
+
     const start = control?.selectionStart ?? current.length;
     const end = control?.selectionEnd ?? start;
     const before = current.slice(0, start);

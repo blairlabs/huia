@@ -72,6 +72,7 @@ export function FormDialog<TFormData>({
         <form
           onSubmit={(e) => {
             e.preventDefault();
+
             if (!meetsDirtyRequirement(form.state, requireDirty)) return;
             void form.handleSubmit();
           }}

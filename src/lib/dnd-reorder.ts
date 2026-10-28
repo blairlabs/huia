@@ -9,6 +9,7 @@ function sortableIndexes<T>(
 ): readonly [number, number] | null {
   const oldIndex = items.findIndex((item) => getId(item) === activeId);
   const newIndex = items.findIndex((item) => getId(item) === overId);
+
   return oldIndex >= 0 && newIndex >= 0 ? [oldIndex, newIndex] : null;
 }
 
@@ -18,8 +19,10 @@ export function reorderByDragEvent<T>(
   getId: (item: T) => string | number,
 ): T[] | null {
   const { active, over } = event;
+
   if (!over || active.id === over.id) return null;
 
   const indexes = sortableIndexes(items, active.id, over.id, getId);
+
   return indexes ? arrayMove(items, indexes[0], indexes[1]) : null;
 }

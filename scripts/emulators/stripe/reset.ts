@@ -9,6 +9,7 @@ import { STRIPE_EMULATOR_SERVICE, STRIPE_EMULATOR_STATE_FILE } from "./config.ts
 import { header, json, type Route } from "./http.ts";
 
 const RESET_PATH = "/__emulator/reset";
+
 // Saved ports are per checkout, so the emulator on this checkout's port may
 // belong to another checkout once ours stopped. It only resets for its own.
 const ROOT_HEADER = "X-Lectern-Root";
@@ -22,7 +23,9 @@ export function resetRoute(clearAndReseed: () => void): Route {
       if (header(req, ROOT_HEADER) !== ROOT) {
         return json({ error: "This emulator belongs to another checkout" }, 409);
       }
+
       clearAndReseed();
+
       return json({ reset: true });
     },
   };
@@ -34,6 +37,7 @@ export function resetRoute(clearAndReseed: () => void): Route {
  */
 export async function resetStripeEmulator(): Promise<void> {
   const port = readSavedPorts()[STRIPE_EMULATOR_SERVICE];
+
   if (port !== undefined) {
     try {
       const response = await fetch(`${loopbackUrl(port)}${RESET_PATH}`, {
@@ -41,10 +45,12 @@ export async function resetStripeEmulator(): Promise<void> {
         headers: { [ROOT_HEADER]: ROOT },
         signal: AbortSignal.timeout(2000),
       });
+
       if (response.ok) return;
     } catch {
       // Not running.
     }
   }
+
   rmSync(STRIPE_EMULATOR_STATE_FILE, { force: true });
 }

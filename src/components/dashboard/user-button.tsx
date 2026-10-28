@@ -17,6 +17,7 @@ export function UserButton() {
   const user = useQuery(api.users.current);
   const { signOut } = useAuth();
   const navigate = useNavigate();
+
   if (!user) return null;
 
   const name = user.name || user.email || "Account";

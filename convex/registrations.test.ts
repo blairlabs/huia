@@ -20,6 +20,7 @@ async function seedEventWithRegistrations(
       name: "List Test Events",
       updatedAt: Date.now(),
     });
+
     const userId = await ctx.db.insert("users", {
       subject: identity.subject,
       email: "list-test@example.com",
@@ -27,6 +28,7 @@ async function seedEventWithRegistrations(
       avatarCustomized: false,
       updatedAt: Date.now(),
     });
+
     await ctx.db.insert("memberships", {
       orgId,
       userId,
@@ -34,6 +36,7 @@ async function seedEventWithRegistrations(
       status: "active",
       updatedAt: Date.now(),
     });
+
     const eventId = await ctx.db.insert("events", {
       orgId,
       slug: "list-test-event",
@@ -50,6 +53,7 @@ async function seedEventWithRegistrations(
     });
 
     const registrationIds: Id<"registrations">[] = [];
+
     for (let index = 0; index < count; index += 1) {
       const registrationId = await ctx.db.insert("registrations", {
         eventId,
@@ -58,6 +62,7 @@ async function seedEventWithRegistrations(
         fieldValues: {},
         updatedAt: Date.now(),
       });
+
       await ctx.db.insert("tickets", {
         registrationId,
         eventId,
@@ -67,6 +72,7 @@ async function seedEventWithRegistrations(
       });
       registrationIds.push(registrationId);
     }
+
     return { eventId, registrationIds };
   });
 }
@@ -104,6 +110,7 @@ test("each listed registration carries its own ticket", async () => {
   const ticketsByRegistration = new Map(
     list.rows.map((row) => [row._id, row.ticket?.registrationId]),
   );
+
   for (const registrationId of registrationIds) {
     expect(ticketsByRegistration.get(registrationId)).toBe(registrationId);
   }
@@ -121,6 +128,7 @@ test("removeMany deletes the registrations and updates the event counts", async 
     event: await ctx.db.get(eventId),
     remaining: await ctx.db.query("registrations").collect(),
   }));
+
   expect(remaining.map((reg) => reg._id)).toEqual([registrationIds[2]]);
   expect(event?.registeredCount).toBe(1);
 });
@@ -154,12 +162,16 @@ test("removeMany refuses a caller who is not a member", async () => {
 test("removeMany refuses registrations from different events", async () => {
   const t = convexTest(schema, modules);
   const { registrationIds } = await seedEventWithRegistrations(t, 2);
+
   const otherRegistrationId = await t.run(async (ctx) => {
     const first = await ctx.db.get(registrationIds[0]);
+
     if (!first) throw new Error("Expected the seeded registration");
     const event = await ctx.db.get(first.eventId);
+
     if (!event) throw new Error("Expected the seeded event");
     const otherEvent = await insertEvent(ctx, { orgId: event.orgId });
+
     return (await insertRegistration(ctx, { event: otherEvent })).registration._id;
   });
 

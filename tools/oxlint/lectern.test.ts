@@ -133,11 +133,13 @@ function stdoutOf(error: unknown): string {
   ) {
     return error.stdout;
   }
+
   return "";
 }
 
 function parseDiagnostics(output: string): Diagnostic[] {
   const parsed: unknown = JSON.parse(output);
+
   if (
     typeof parsed !== "object" ||
     parsed === null ||
@@ -146,6 +148,7 @@ function parseDiagnostics(output: string): Diagnostic[] {
   ) {
     return [];
   }
+
   return parsed.diagnostics.filter(isDiagnostic);
 }
 
@@ -154,10 +157,12 @@ let diagnostics: Diagnostic[];
 
 beforeAll(() => {
   workDir = mkdtempSync(path.join(tmpdir(), "lectern-oxlint-"));
+
   for (const [file, { source }] of Object.entries(FIXTURES)) {
     mkdirSync(path.dirname(path.join(workDir, file)), { recursive: true });
     writeFileSync(path.join(workDir, file), source);
   }
+
   writeFileSync(
     path.join(workDir, ".oxlintrc.json"),
     JSON.stringify({
@@ -170,12 +175,14 @@ beforeAll(() => {
   );
 
   let output: string;
+
   try {
     output = execFileSync(oxlintBin, ["--format=json", "."], { cwd: workDir, encoding: "utf8" });
   } catch (error) {
     // oxlint exits 1 when it reports errors; the report is still on stdout.
     output = stdoutOf(error);
   }
+
   diagnostics = parseDiagnostics(output);
 });
 
@@ -210,6 +217,7 @@ describe("lectern oxlint rules", () => {
         ([file, fixture]) => fixture.rule === rule && markedLines(file).length > 0,
       ),
     );
+
     expect(rulesWithPositives).toEqual([...RULES]);
   });
 
@@ -217,6 +225,7 @@ describe("lectern oxlint rules", () => {
     const unexpected = diagnostics.filter(
       (d) => !d.code.startsWith("lectern(") || FIXTURES[d.filename]?.rule !== d.code.slice(8, -1),
     );
+
     expect(unexpected).toEqual([]);
   });
 });

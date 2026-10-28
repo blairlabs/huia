@@ -26,13 +26,15 @@ function isComponent(cell: TableSkeletonCell): cell is ComponentType {
 }
 
 function renderCell(cell: TableSkeletonCell, rowIndex: number): ReactNode {
-  if (typeof cell !== "function") return cell;
   if (isRowRenderer(cell)) return cell(rowIndex);
+
   if (isComponent(cell)) {
     const Cell = cell;
+
     return <Cell />;
   }
-  return null;
+
+  return cell;
 }
 
 export function TableSkeleton({

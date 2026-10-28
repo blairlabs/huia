@@ -3,8 +3,11 @@ import { v, type Infer, type Validator } from "convex/values";
 import { vEmailId } from "@convex-dev/resend";
 
 type JsonValue = string | number | boolean | null | JsonValue[] | { [key: string]: JsonValue };
+
 type RichTextAttrs = Record<string, JsonValue>;
+
 type RichTextMark = { type: string; attrs?: RichTextAttrs };
+
 type RichTextNode = {
   type: string;
   attrs?: RichTextAttrs;
@@ -12,13 +15,20 @@ type RichTextNode = {
   marks?: RichTextMark[];
   text?: string;
 };
+
 type RequiredValidator<T> = Validator<T, "required", string>;
 
 const jsonPrimitive = v.union(v.string(), v.number(), v.boolean(), v.null());
 
 function jsonValue(depth: number): RequiredValidator<JsonValue> {
-  if (depth <= 0) return jsonPrimitive as RequiredValidator<JsonValue>;
+  if (depth <= 0) {
+    // SAFETY: A leaf JSON value is exactly what jsonPrimitive validates; the cast only restores the required-validator type Convex erases on union.
+    return jsonPrimitive as RequiredValidator<JsonValue>;
+  }
+
   const child = jsonValue(depth - 1);
+
+  // SAFETY: The union of the three JSON shapes is exactly JsonValue; the cast restores the required-validator type Convex erases on union.
   return v.union(
     jsonPrimitive,
     v.array(child),
@@ -26,13 +36,17 @@ function jsonValue(depth: number): RequiredValidator<JsonValue> {
   ) as RequiredValidator<JsonValue>;
 }
 
+// SAFETY: The record validator accepts exactly the JsonValue map declared by RichTextAttrs.
 const richTextAttrs = v.record(v.string(), jsonValue(3)) as RequiredValidator<RichTextAttrs>;
+
+// SAFETY: The object validator matches RichTextMark field for field.
 const richTextMark = v.object({
   type: v.string(),
   attrs: v.optional(richTextAttrs),
 }) as RequiredValidator<RichTextMark>;
 
 function richTextNode(depth: number): RequiredValidator<RichTextNode> {
+  // SAFETY: The object validator matches RichTextNode field for field; recursion is bounded by the depth guard.
   return v.object({
     type: v.string(),
     attrs: v.optional(richTextAttrs),
@@ -42,6 +56,7 @@ function richTextNode(depth: number): RequiredValidator<RichTextNode> {
   }) as RequiredValidator<RichTextNode>;
 }
 
+// SAFETY: The leaf object validator matches a RichTextNode without content.
 const richTextLeaf = v.object({
   type: v.string(),
   attrs: v.optional(richTextAttrs),
@@ -55,23 +70,27 @@ export const richTextContent = v.object({
   type: v.literal("doc"),
   content: v.optional(v.array(richTextNode(12))),
 });
+
 export type RichTextContent = Infer<typeof richTextContent>;
 
 // One organisation, one role. Everyone with an active Membership is an admin.
 export const membershipRole = v.literal("admin");
 export const membershipStatus = v.union(v.literal("active"), v.literal("inactive"));
+
 export const eventStatus = v.union(
   v.literal("draft"),
   v.literal("waitlist"),
   v.literal("accepting"),
   v.literal("closed"),
 );
+
 export const fieldType = v.union(
   v.literal("text"),
   v.literal("textarea"),
   v.literal("select"),
   v.literal("checkbox"),
 );
+
 const fieldValues = v.record(
   v.string(),
   v.object({
@@ -80,14 +99,17 @@ const fieldValues = v.record(
     value: v.union(v.string(), v.boolean(), v.null()),
   }),
 );
+
 const templateFieldSnapshot = v.object({
   _id: v.id("participantFields"),
   key: v.string(),
   label: v.string(),
 });
+
 // Communications channel. Email-only for now; a future "sms" literal slots in
 // here without reshaping the campaign or delivery tables.
 export const communicationChannel = v.union(v.literal("email"));
+
 const campaignStatus = v.union(
   v.literal("draft"),
   v.literal("scheduled"),
@@ -95,6 +117,7 @@ const campaignStatus = v.union(
   v.literal("sent"),
   v.literal("canceled"),
 );
+
 // Delivery lifecycle: "pending" until handed to the Resend component, then
 // "queued". Resend webhook events move it to "sent" and on to "delivered",
 // "bounced", "complained", or "failed".
@@ -107,21 +130,26 @@ export const deliveryStatus = v.union(
   v.literal("complained"),
   v.literal("failed"),
 );
+
 const badgeLinePosition = v.union(v.literal("top"), v.literal("middle"), v.literal("bottom"));
+
 const badgeHorizontalAlignment = v.union(
   v.literal("left"),
   v.literal("center"),
   v.literal("right"),
 );
+
 const badgeLineFontWeight = v.union(v.literal(400), v.literal(500), v.literal(600), v.literal(700));
 const badgeAccentColorSource = v.union(v.literal("organization"), v.literal("custom"));
 const sheetOrientation = v.union(v.literal("portrait"), v.literal("landscape"));
+
 const badgeDimensions = v.object({
   widthMm: v.number(),
   heightMm: v.number(),
   cornerRadiusMm: v.number(),
   contentPaddingMm: v.number(),
 });
+
 const cutGuidesConfig = v.object({
   enabled: v.boolean(),
   color: v.string(),

@@ -10,7 +10,9 @@ const useColor = process.stdout.isTTY;
 /** A stable colour per process name, so a name keeps its colour across runs. */
 function colorIndexFor(name: string): number {
   let sum = 0;
+
   for (let index = 0; index < name.length; index += 1) sum += name.charCodeAt(index);
+
   return sum % COLORS.length;
 }
 
@@ -49,6 +51,7 @@ export class ProcessGroup {
 
   start({ name, command, args, env, cwd }: ProcessSpec) {
     if (this.#stopping) return;
+
     const child = spawn(command, args, {
       cwd,
       env: useColor ? { FORCE_COLOR: "1", ...env } : env,
@@ -56,6 +59,7 @@ export class ProcessGroup {
       detached: true,
       stdio: ["ignore", "pipe", "pipe"],
     });
+
     this.#children.set(name, child);
     this.#pipe(name, child.stdout);
     this.#pipe(name, child.stderr);
@@ -65,10 +69,13 @@ export class ProcessGroup {
     });
     child.on("exit", (code, signal) => {
       this.#children.delete(name);
+
       if (this.#stopping) {
         if (this.#children.size === 0) process.exit(this.#exitCode);
+
         return;
       }
+
       this.log(name, `exited (${signal ?? `code ${code}`})`);
       this.stop(code === 0 ? 0 : 1);
     });
@@ -76,9 +83,12 @@ export class ProcessGroup {
 
   stop(exitCode: number) {
     this.#exitCode = Math.max(this.#exitCode, exitCode);
+
     if (this.#stopping) return;
     this.#stopping = true;
+
     if (this.#children.size === 0) process.exit(this.#exitCode);
+
     for (const child of this.#children.values()) signalGroup(child, "SIGTERM");
     setTimeout(() => {
       for (const child of this.#children.values()) signalGroup(child, "SIGKILL");
@@ -93,6 +103,7 @@ export class ProcessGroup {
 
 function signalGroup(child: ChildProcess, signal: NodeJS.Signals) {
   if (child.pid === undefined) return;
+
   try {
     process.kill(-child.pid, signal);
   } catch {

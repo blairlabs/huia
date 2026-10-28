@@ -17,9 +17,12 @@ export async function getPublicEventBySlug(
     .query("events")
     .withIndex("by_slug", (q) => q.eq("slug", eventSlug))
     .unique();
+
   if (!event || !isPublicEventStatus(event.status)) return null;
   const org = await ctx.db.get(event.orgId);
+
   if (!org) return null;
+
   return { org, event };
 }
 
@@ -28,7 +31,9 @@ export async function requirePublicEventBySlug(
   eventSlug: string,
 ): Promise<{ org: Doc<"organizations">; event: Doc<"events"> }> {
   const found = await getPublicEventBySlug(ctx, eventSlug);
+
   if (!found) throw new ConvexError("Event not found");
+
   return found;
 }
 
@@ -46,8 +51,10 @@ export async function getEventWithMembership(
   eventId: Id<"events">,
 ): Promise<Doc<"events"> | null> {
   const event = await ctx.db.get(eventId);
+
   if (!event) return null;
   await requireMembership(ctx, event.orgId);
+
   return event;
 }
 
@@ -58,7 +65,9 @@ export async function requireEventWithMembership(
   eventId: Id<"events">,
 ): Promise<Doc<"events">> {
   const event = await getEventWithMembership(ctx, eventId);
+
   if (!event) throw new ConvexError("Event not found");
+
   return event;
 }
 

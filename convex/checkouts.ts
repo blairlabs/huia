@@ -59,26 +59,35 @@ async function completedAttemptAccessToken(
   details: { name: string; email: string; fieldValues: FieldValues; discountCode?: string },
 ): Promise<string | null> {
   const completed = forSubmission.filter((c) => c.status === "completed" && c.registrationId);
+
   if (completed.length === 0) return null;
   let discountCodeId: Id<"discountCodes"> | undefined;
+
   if (details.discountCode?.trim()) {
     const codeDoc = await findDiscountCode(ctx, eventId, details.discountCode);
+
     if (!codeDoc) return null;
     discountCodeId = codeDoc._id;
   }
+
   const fingerprint = checkoutFingerprint({ ...details, discountCodeId });
+
   const registrationId = completed.find(
     (c) => fingerprintOfCheckout(c) === fingerprint,
   )?.registrationId;
+
   if (!registrationId) return null;
+
   const ticket = await ctx.db
     .query("tickets")
     .withIndex("by_registration", (q) => q.eq("registrationId", registrationId))
     .unique();
+
   return ticket?.accessToken ?? null;
 }
 
 const CHECKOUT_TTL_MS = 35 * 60 * 1000;
+
 // Stripe requires `expires_at` to be at least 30 minutes ahead at creation.
 // Use a buffer so clock skew / latency can't push it under the minimum. The
 // local checkout TTL is longer still, so the expiry sweep never races Stripe.
@@ -95,17 +104,23 @@ function isReusableCheckout(
   now: number,
 ): boolean {
   if (checkout.status !== "pending" || checkout.eventId !== eventId) return false;
+
   if (checkout.expiresAt <= now || checkout.amountCents !== amountCents) return false;
   const stripeRemainingMs = checkout.stripeExpiresAt * 1000 - now;
+
   // Without a Stripe session yet, a retried create must still satisfy Stripe's
   // minimum expiry; with one, it just has to still be open.
   const minRemainingMs = checkout.stripeSessionId
     ? STRIPE_EXPIRY_MARGIN_MS
     : STRIPE_MIN_SESSION_TTL_MS + STRIPE_EXPIRY_MARGIN_MS;
+
   if (stripeRemainingMs < minRemainingMs) return false;
+
   return fingerprintOfCheckout(checkout) === fingerprint;
 }
+
 const SWEEP_BATCH = 100;
+
 // A pending checkout created moments ago may still be between `prepare` and
 // `attachSession`. Give session creation a short grace period before treating a
 // missing `stripeSessionId` as permanent, so a competing request cannot expire
@@ -133,6 +148,7 @@ async function expirePendingCheckout(
   if (checkout.discountUseReserved && checkout.discountCodeId) {
     await releaseDiscountUseById(ctx, checkout.discountCodeId);
   }
+
   await ctx.db.patch(checkout._id, {
     status: "expired",
     updatedAt: now,
@@ -151,11 +167,14 @@ export const prepare = internalMutation({
   },
   handler: async (ctx, args) => {
     const submissionKey = args.submissionKey.trim();
+
     if (!isCheckoutAttemptKey(submissionKey)) throw new ConvexError("Invalid submission");
     const { event } = await requirePublicEventBySlug(ctx, args.eventSlug);
+
     if (!isAcceptingRegistrations(event.status)) {
       throw new ConvexError("Registration is closed for this event");
     }
+
     if (event.ticketPriceCents <= 0) {
       throw new ConvexError("This event does not require payment");
     }
@@ -164,6 +183,7 @@ export const prepare = internalMutation({
     const fieldValues = await validateAndBuildFieldValues(ctx, event, args.answers);
 
     const now = Date.now();
+
     const forSubmission = (
       await ctx.db
         .query("checkoutSessions")
@@ -178,6 +198,7 @@ export const prepare = internalMutation({
       fieldValues,
       discountCode: args.discountCode,
     });
+
     if (completedAccessToken) {
       return { kind: "registered" as const, accessToken: completedAccessToken };
     }
@@ -193,6 +214,7 @@ export const prepare = internalMutation({
     // rest are superseded, and their discount holds don't count against this
     // submission's own use of the code.
     const pendingForSubmission = forSubmission.filter((c) => c.status === "pending");
+
     // With one Registration per email, only one paid attempt for an email may be
     // live. A competing checkout that has a Stripe session, or that is still
     // within the attachment grace period, is refused rather than expired:
@@ -213,6 +235,7 @@ export const prepare = internalMutation({
         ).filter(
           (c) => c.status === "pending" && c.submissionKey !== submissionKey && c.expiresAt > now,
         );
+
     if (
       competing.some((c) => c.stripeSessionId || c._creationTime > now - SESSION_ATTACH_GRACE_MS)
     ) {
@@ -220,6 +243,7 @@ export const prepare = internalMutation({
         "A checkout for this email is already in progress. Complete it or try again shortly.",
       );
     }
+
     const releasableHolds = [...pendingForSubmission, ...competing].flatMap((c) =>
       c.discountUseReserved && c.discountCodeId ? [c.discountCodeId] : [],
     );
@@ -256,15 +280,18 @@ export const prepare = internalMutation({
     // Stripe idempotency key. Match the full snapshot so editing any answer
     // before resubmitting starts a fresh checkout.
     const fingerprint = checkoutFingerprint({ name, email, fieldValues, discountCodeId });
+
     const reusable =
       amountCents > 0
         ? pendingForSubmission.find((c) =>
             isReusableCheckout(c, event._id, amountCents, fingerprint, now),
           )
         : undefined;
+
     for (const superseded of [...pendingForSubmission, ...competing]) {
       if (superseded._id === reusable?._id) continue;
       await expirePendingCheckout(ctx, superseded, now);
+
       // Close the old Stripe session too, so it can't be paid after this
       // resubmission issues its own ticket.
       if (superseded.stripeSessionId) {
@@ -281,6 +308,7 @@ export const prepare = internalMutation({
         email,
         fieldValues,
       });
+
       if (resolvedCode) await reserveDiscountUse(ctx, resolvedCode);
       // Store the completed attempt so a retry or double-submit of this form
       // returns the ticket it already issued instead of registering again and
@@ -300,6 +328,7 @@ export const prepare = internalMutation({
         expiresAt: now + CHECKOUT_TTL_MS,
         updatedAt: now,
       });
+
       return { kind: "registered" as const, accessToken };
     }
 
@@ -309,6 +338,7 @@ export const prepare = internalMutation({
       eventName: event.name,
       eventSlug: event.slug,
     };
+
     if (reusable) {
       return {
         ...paidResult,
@@ -321,6 +351,7 @@ export const prepare = internalMutation({
 
     if (resolvedCode) await reserveDiscountUse(ctx, resolvedCode);
     const stripeExpiresAt = Math.floor((now + STRIPE_SESSION_TTL_MS) / 1000);
+
     const checkoutId = await ctx.db.insert("checkoutSessions", {
       eventId: event._id,
       attendeeName: name,
@@ -353,11 +384,13 @@ export const attachSession = internalMutation({
   },
   handler: async (ctx, { checkoutId, stripeSessionId }) => {
     const checkout = await ctx.db.get(checkoutId);
+
     if (!checkout) return;
     await ctx.db.patch(checkoutId, {
       stripeSessionId,
       updatedAt: Date.now(),
     });
+
     // A resubmission superseded this checkout while its session was being
     // created, so nothing will reuse the session: close it on Stripe.
     if (checkout.status === "expired") {
@@ -373,24 +406,31 @@ export const complete = internalMutation({
       .query("checkoutSessions")
       .withIndex("by_stripe_session", (q) => q.eq("stripeSessionId", stripeSessionId))
       .unique();
+
     if (!checkout) return null;
+
     if (checkout.status === "completed") {
       const registrationId = checkout.registrationId;
+
       if (!registrationId) return null;
+
       const ticket = await ctx.db
         .query("tickets")
         .withIndex("by_registration", (q) => q.eq("registrationId", registrationId))
         .unique();
+
       return ticket ? { accessToken: ticket.accessToken } : null;
     }
 
     // The payment succeeded, so honour it even if the session was already swept
     // to "expired" by the cron/timeout race — the customer has been charged.
     const event = await ctx.db.get(checkout.eventId);
+
     if (!event) {
       // Nothing left to register against; don't throw, or the webhook would
       // return non-200 and Stripe would retry the same payload forever.
       console.error("Checkout completed for a missing event", checkout._id);
+
       return null;
     }
 
@@ -437,6 +477,7 @@ export const release = internalMutation({
             .withIndex("by_stripe_session", (q) => q.eq("stripeSessionId", stripeSessionId))
             .unique()
         : null;
+
     if (!checkout || checkout.status !== "pending") return;
     await expirePendingCheckout(ctx, checkout, Date.now());
   },
@@ -446,6 +487,7 @@ export const sweepExpired = internalMutation({
   args: {},
   handler: async (ctx) => {
     const now = Date.now();
+
     const expired = await ctx.db
       .query("checkoutSessions")
       .withIndex("by_status_and_expiry", (q) => q.eq("status", "pending").lt("expiresAt", now))
@@ -470,14 +512,17 @@ export const statusBySession = query({
       .query("checkoutSessions")
       .withIndex("by_stripe_session", (q) => q.eq("stripeSessionId", stripeSessionId))
       .unique();
+
     if (!checkout) return { status: "not_found" as const };
 
     if (checkout.status === "completed" && checkout.registrationId) {
       const registrationId = checkout.registrationId;
+
       const ticket = await ctx.db
         .query("tickets")
         .withIndex("by_registration", (q) => q.eq("registrationId", registrationId))
         .unique();
+
       return {
         status: "completed" as const,
         accessToken: ticket?.accessToken,

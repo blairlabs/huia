@@ -23,6 +23,7 @@ import { describeListCount } from "@/lib/describe-list-count";
 import { toastError } from "@/lib/toast";
 
 type PeopleList = FunctionReturnType<typeof api.memberships.listPeople>;
+
 type Person = PeopleList["rows"][number];
 
 function personName(person: Person): string {
@@ -60,6 +61,7 @@ function GrantButton({ userId }: { userId: Id<"users"> }) {
       disabled={pending}
       onClick={async () => {
         setPending(true);
+
         try {
           await grant({ userId });
           toast.success("Access granted");
@@ -112,7 +114,9 @@ export function AccessTable({ list, currentUserId }: { list: PeopleList; current
 
   const filtered = useMemo(() => {
     const query = search.trim().toLowerCase();
+
     if (!query) return people;
+
     return people.filter(
       (person) =>
         personName(person).toLowerCase().includes(query) ||
@@ -160,6 +164,7 @@ export function AccessTable({ list, currentUserId }: { list: PeopleList; current
             {filtered.map((person) => {
               const admin = isAdmin(person);
               const name = personName(person);
+
               return (
                 <TableRow key={person.user._id}>
                   <TableCell>

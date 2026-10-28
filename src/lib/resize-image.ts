@@ -10,6 +10,7 @@ export async function resizeImage(
 
   const bitmap = await createImageBitmap(file);
   const longest = Math.max(bitmap.width, bitmap.height);
+
   if (longest === 0) {
     bitmap.close();
     throw new Error("Image has zero dimensions");
@@ -21,6 +22,7 @@ export async function resizeImage(
 
   const canvas = new OffscreenCanvas(width, height);
   const context = canvas.getContext("2d");
+
   if (!context) {
     bitmap.close();
     throw new Error("Canvas 2D context unavailable");
@@ -30,6 +32,8 @@ export async function resizeImage(
   bitmap.close();
 
   const webp = await canvas.convertToBlob({ type: "image/webp", quality });
+
   if (webp.size > 0) return webp;
+
   return canvas.convertToBlob({ type: "image/png" });
 }

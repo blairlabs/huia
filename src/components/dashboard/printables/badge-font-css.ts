@@ -23,6 +23,7 @@ function fontFaceRule({
   unicodeRange?: string;
 }): string {
   const unicodeRangeRule = unicodeRange ? `  unicode-range: ${unicodeRange};\n` : "";
+
   return `@font-face {
   font-family: "${family}";
   src: url("${src}") format("woff");

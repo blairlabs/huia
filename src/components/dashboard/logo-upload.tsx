@@ -18,6 +18,7 @@ async function iconFileForUpload(file: File): Promise<File> {
   const resized = await resizeImage(file);
   const stem = file.name.replace(/\.[^.]*$/, "") || "icon";
   const extension = resized.type === "image/png" ? "png" : "webp";
+
   return new File([resized], `${stem}.${extension}`, {
     type: resized.type,
     lastModified: Date.now(),
@@ -48,13 +49,16 @@ export function LogoUpload({
 
   async function handleFiles(files: File[]) {
     const file = files[0];
+
     if (!file) return;
     setUploading(true);
+
     try {
       const uploadFile = kind === "icon" ? await iconFileForUpload(file) : file;
       await uploadFileWithWorkflow(uploadFile, {
         prepare: async () => {
           const upload = await generateUploadUrl({ field: kind });
+
           return { uploadUrl: upload.uploadUrl, context: upload };
         },
         commit: async ({ storageId, context }) => {
@@ -67,7 +71,9 @@ export function LogoUpload({
             kind === "icon" ? { iconStorageId: storageId } : { logoStorageId: storageId },
           );
         },
-        cleanup: ({ storageId }) => cleanupUpload({ storageId }),
+        cleanup: async ({ storageId }) => {
+          await cleanupUpload({ storageId });
+        },
       });
       toast.success(`${label} updated`);
     } catch (err) {
@@ -79,6 +85,7 @@ export function LogoUpload({
 
   async function handleRemove() {
     setRemoving(true);
+
     try {
       if (kind === "icon") await removeIcon();
       else await removeLogo();

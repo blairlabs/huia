@@ -6,6 +6,7 @@ export const IMAGE_ALLOWED_TYPES = new Set(["image/webp", "image/png", "image/jp
 
 // The small square mark beside the organisation's name, and the profile photo.
 export const ICON_MAX_BYTES = 512 * 1024;
+
 // Print artwork, so it keeps more detail than an icon.
 export const LOGO_MAX_BYTES = 4 * 1024 * 1024;
 
@@ -46,11 +47,14 @@ export async function validateImageStorage(
   allowedTypes: Set<string> = IMAGE_ALLOWED_TYPES,
 ) {
   const metadata = await ctx.db.system.get(storageId);
+
   if (!metadata) throw new ConvexError("Uploaded file not found");
+
   if (metadata.size > maxBytes) {
     await ctx.storage.delete(storageId);
     throw new ConvexError(`Image must be under ${Math.round(maxBytes / 1024)} KB`);
   }
+
   if (!metadata.contentType || !allowedTypes.has(metadata.contentType)) {
     await ctx.storage.delete(storageId);
     throw new ConvexError("File must be a WebP, PNG, or JPEG image");

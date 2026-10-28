@@ -69,12 +69,15 @@ export function AppAuthProvider({ children }: { children: ReactNode }) {
       // replaces the session before React re-renders, and a sign-out or a
       // different sign-in can leave this closure behind.
       const published = currentSession.current;
+
       if (!published) return null;
+
       if (!config) return null;
       const stillValid = published.expiresAt - TOKEN_REFRESH_MARGIN_MS > Date.now();
       // The refresh margin is a prompt to renew early, not proof the token is
       // rejected: keep using it until it actually expires.
       const expired = published.expiresAt <= Date.now();
+
       if (!forceRefresh && stillValid) return published.idToken;
       const epoch = sessionEpoch.current;
 
@@ -82,10 +85,13 @@ export function AppAuthProvider({ children }: { children: ReactNode }) {
       if (!refreshInFlight.current) {
         const run = refreshSession(config, published).then((result) => {
           if (refreshInFlight.current === run) refreshInFlight.current = null;
+
           // A sign-out or a different sign-in replaced this published while the
           // refresh was in flight; never write the old result back.
           if (epoch !== sessionEpoch.current) return result;
+
           if (currentSession.current !== published) return result;
+
           if (result.status === "refreshed") {
             writeSession(result.session);
             currentSession.current = result.session;
@@ -101,18 +107,24 @@ export function AppAuthProvider({ children }: { children: ReactNode }) {
             currentSession.current = null;
             setSession(null);
           }
+
           // A transient failure keeps the stored published so a later attempt can
           // succeed instead of signing the person out.
           return result;
         });
+
         refreshInFlight.current = run;
       }
 
       const result = await refreshInFlight.current;
+
       if (epoch !== sessionEpoch.current) return null;
+
       if (result.status === "refreshed") return result.session.idToken;
+
       // A transient failure must not discard a token Convex would still accept.
       if (result.status === "unavailable" && !expired) return published.idToken;
+
       return null;
     },
     [config],
@@ -124,6 +136,7 @@ export function AppAuthProvider({ children }: { children: ReactNode }) {
         "Sign-in is not configured. Set VITE_AUTHENTIK_ISSUER and VITE_AUTHENTIK_CLIENT_ID.",
       );
     }
+
     await beginSignIn(config, `${env.VITE_APP_URL}/auth/callback`);
   }, [config]);
 
@@ -178,6 +191,7 @@ export function AppAuthProvider({ children }: { children: ReactNode }) {
 
 function useConvexAuthFromOidc() {
   const { isLoading, isAuthenticated, getToken } = useAuth();
+
   // Keep this callback stable across token refreshes. Convex re-authenticates,
   // with a forced refresh, whenever it changes, so depending on the session
   // would refresh in a loop.
@@ -208,11 +222,14 @@ function EnsureUser({ children }: { children: ReactNode }) {
   useEffect(() => {
     if (isAuthenticated) void ensureCurrent();
   }, [isAuthenticated, ensureCurrent]);
+
   return <>{children}</>;
 }
 
 export function useAuth(): AuthContextValue {
   const value = useContext(AuthContext);
+
   if (!value) throw new Error("useAuth must be used inside AppAuthProvider");
+
   return value;
 }

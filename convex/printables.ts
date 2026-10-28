@@ -23,13 +23,17 @@ function normalizeSponsorLogos(logos: SponsorLogoInput[]) {
   if (logos.length > MAX_SPONSOR_LOGOS) {
     throw new ConvexError(`You can add at most ${MAX_SPONSOR_LOGOS} sponsor logos`);
   }
+
   const seenIds = new Set<Id<"_storage">>();
+
   return logos
     .map((logo) => {
       if (seenIds.has(logo.storageId)) throw new ConvexError("Sponsor logos must be unique");
       seenIds.add(logo.storageId);
+
       if (!Number.isFinite(logo.order))
         throw new ConvexError("Sponsor logo order must be a number");
+
       return {
         storageId: logo.storageId,
         order: Math.round(logo.order),
@@ -44,8 +48,10 @@ async function requireTemplateEvent(
   eventId: Id<"events">,
 ): Promise<Doc<"events"> | null> {
   const event = await ctx.db.get(eventId);
+
   if (!event) return null;
   await requireMembership(ctx, event.orgId);
+
   return event;
 }
 
@@ -63,15 +69,18 @@ export const getTemplate = query({
   args: { eventId: v.id("events") },
   handler: async (ctx, { eventId }) => {
     const event = await requireTemplateEvent(ctx, eventId);
+
     if (!event) return null;
 
     const template = await getTemplateForEvent(ctx, eventId);
+
     if (!template) return null;
 
     const sponsorLogos = (
       await Promise.all(
         template.sponsorLogos.map(async (logo) => {
           const url = await ctx.storage.getUrl(logo.storageId);
+
           return url ? { ...logo, url } : null;
         }),
       )
@@ -87,25 +96,31 @@ export const saveTemplate = zMutation({
   args: saveTemplateArgsSchema,
   handler: async (ctx, args) => {
     const event = await ctx.db.get(args.eventId);
+
     if (!event) throw new ConvexError("Event not found");
     await requireMembership(ctx, event.orgId);
 
     const { eventId, ...config } = args;
+
     const patch = {
       ...normalizeBadgeConfig(config),
       updatedAt: Date.now(),
     };
 
     const existing = await getTemplateForEvent(ctx, eventId);
+
     if (existing) {
       await ctx.db.patch(existing._id, patch);
+
       return ctx.db.get(existing._id);
     }
+
     const id = await ctx.db.insert("printableTemplates", {
       eventId,
       sponsorLogos: [],
       ...patch,
     });
+
     return ctx.db.get(id);
   },
 });
@@ -115,10 +130,13 @@ async function requireTemplateForMutation(
   eventId: Id<"events">,
 ): Promise<{ template: Doc<"printableTemplates">; orgId: Id<"organizations"> }> {
   const event = await ctx.db.get(eventId);
+
   if (!event) throw new ConvexError("Event not found");
   await requireMembership(ctx, event.orgId);
   const template = await getTemplateForEvent(ctx, eventId);
+
   if (!template) throw new ConvexError("Save the badge template before adding sponsor logos");
+
   return { template, orgId: event.orgId };
 }
 
@@ -127,6 +145,7 @@ export const generateSponsorUploadUrl = mutation({
   handler: async (ctx, { eventId }) => {
     const { template, orgId } = await requireTemplateForMutation(ctx, eventId);
     const now = Date.now();
+
     const uploadId = await ctx.db.insert("printableSponsorLogoUploads", {
       orgId,
       eventId,
@@ -134,6 +153,7 @@ export const generateSponsorUploadUrl = mutation({
       pendingExpiresAt: pendingUploadExpiresAt(now),
       updatedAt: now,
     });
+
     return { uploadUrl: await ctx.storage.generateUploadUrl(), uploadId };
   },
 });
@@ -147,6 +167,7 @@ export const registerSponsorLogoStorage = mutation({
   handler: async (ctx, { eventId, storageId, uploadId }) => {
     const { template } = await requireTemplateForMutation(ctx, eventId);
     const upload = await ctx.db.get(uploadId);
+
     if (
       !upload ||
       upload.eventId !== eventId ||
@@ -155,9 +176,11 @@ export const registerSponsorLogoStorage = mutation({
     ) {
       throw new ConvexError("Sponsor logo upload is not valid for this template");
     }
+
     if (upload.pendingStorageId && upload.pendingStorageId !== storageId) {
       await ctx.storage.delete(upload.pendingStorageId);
     }
+
     const now = Date.now();
     await ctx.db.patch(uploadId, {
       pendingStorageId: storageId,
@@ -176,6 +199,7 @@ export const addSponsorLogo = mutation({
   handler: async (ctx, { eventId, storageId, uploadId }) => {
     const { template } = await requireTemplateForMutation(ctx, eventId);
     const upload = await ctx.db.get(uploadId);
+
     if (
       !upload ||
       upload.eventId !== eventId ||
@@ -184,14 +208,17 @@ export const addSponsorLogo = mutation({
     ) {
       throw new ConvexError("Sponsor logo upload is not valid for this template");
     }
+
     if (upload.pendingStorageId !== storageId) {
       throw new ConvexError("Sponsor logo upload is not valid for this template");
     }
+
     if (template.sponsorLogos.length >= MAX_SPONSOR_LOGOS) {
       await ctx.storage.delete(storageId);
       await ctx.db.delete(uploadId);
       throw new ConvexError(`You can add at most ${MAX_SPONSOR_LOGOS} sponsor logos`);
     }
+
     await validateImageStorage(ctx, storageId, SPONSOR_LOGO_MAX_BYTES);
     await ctx.db.patch(uploadId, {
       claimedStorageId: storageId,
@@ -218,6 +245,7 @@ export const cleanupSponsorLogoUpload = mutation({
   handler: async (ctx, { eventId, uploadId, storageId }) => {
     const { template } = await requireTemplateForMutation(ctx, eventId);
     const upload = await ctx.db.get(uploadId);
+
     if (
       !upload ||
       upload.eventId !== eventId ||
@@ -226,6 +254,7 @@ export const cleanupSponsorLogoUpload = mutation({
     ) {
       return;
     }
+
     if (!upload.pendingStorageId || upload.pendingStorageId !== storageId) return;
     await ctx.storage.delete(upload.pendingStorageId);
     await ctx.db.patch(uploadId, {
@@ -240,13 +269,16 @@ export const removeSponsorLogo = mutation({
   args: { eventId: v.id("events"), storageId: v.id("_storage") },
   handler: async (ctx, { eventId, storageId }) => {
     const { template } = await requireTemplateForMutation(ctx, eventId);
+
     // Only delete blobs this template owns — never an arbitrary storage id.
     if (!template.sponsorLogos.some((logo) => logo.storageId === storageId)) return;
     await ctx.storage.delete(storageId);
+
     const upload = await ctx.db
       .query("printableSponsorLogoUploads")
       .withIndex("by_claimed_storage", (q) => q.eq("claimedStorageId", storageId))
       .unique();
+
     if (upload?.templateId === template._id) await ctx.db.delete(upload._id);
     await ctx.db.patch(template._id, {
       sponsorLogos: normalizeSponsorLogos(
@@ -266,12 +298,15 @@ export const reorderSponsorLogos = mutation({
     const { template } = await requireTemplateForMutation(ctx, eventId);
     const currentIds = new Set(template.sponsorLogos.map((logo) => logo.storageId));
     const requestedIds = new Set(storageIds);
+
     if (currentIds.size !== storageIds.length || requestedIds.size !== storageIds.length) {
       throw new ConvexError("Sponsor logo order is invalid");
     }
+
     for (const storageId of storageIds) {
       if (!currentIds.has(storageId)) throw new ConvexError("Sponsor logo order is invalid");
     }
+
     await ctx.db.patch(template._id, {
       sponsorLogos: storageIds.map((storageId, order) => ({ storageId, order })),
       updatedAt: Date.now(),

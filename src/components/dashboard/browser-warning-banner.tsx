@@ -5,6 +5,7 @@ import { WarningBanner } from "@/components/ui/warning-banner";
 function isUnsupportedBrowser() {
   // Supported: Chromium-based browsers (Chrome, Edge, Opera, Brave, etc.).
   const ua = navigator.userAgent;
+
   return !/Chrome|Chromium|CriOS|Edg|OPR/.test(ua);
 }
 

@@ -129,6 +129,7 @@ function OrgPageSkeleton() {
 function OrgPage() {
   const page = useQuery(api.organizations.getPublicPage);
   const today = useToday();
+
   const events = usePaginatedQuery(
     api.organizations.listPublicEvents,
     { today },
@@ -136,6 +137,7 @@ function OrgPage() {
   );
 
   if (page === undefined || events.status === "LoadingFirstPage") return <OrgPageSkeleton />;
+
   if (page === null) throw notFound();
 
   return (

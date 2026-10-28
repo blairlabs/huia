@@ -25,6 +25,7 @@ function EventOverview() {
   const isNotFound = !event || !org;
 
   if (isLoading) return <EventOverviewSkeleton />;
+
   if (isNotFound) throw notFound();
 
   const publicUrl = `${env.VITE_APP_URL}/events/${event.slug}`;

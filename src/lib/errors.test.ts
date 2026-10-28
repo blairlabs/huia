@@ -16,6 +16,7 @@ describe("getUserErrorMessage", () => {
   it("cuts at a stack line", () => {
     const message =
       "Uncaught ConvexError: Name is required\n  at handler (../convex/events.ts:1:1)";
+
     expect(getUserErrorMessage({ message }, FALLBACK)).toBe("Name is required");
   });
 

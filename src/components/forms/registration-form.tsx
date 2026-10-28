@@ -21,11 +21,15 @@ import { formatPrice } from "@/lib/format";
 import { toastError } from "@/lib/toast";
 
 type RegisterArgs = FunctionArgs<typeof api.registrations.register>;
+
 type RegistrationFormValues = Pick<RegisterArgs, "attendeeName" | "attendeeEmail" | "answers"> & {
   discountCode: string;
 };
+
 type AnswerValue = RegisterArgs["answers"][string];
+
 type PublicEvent = NonNullable<FunctionReturnType<typeof api.events.getPublic>>;
+
 type RegistrationField = PublicEvent["fields"][number];
 
 const answerValueSchema = z.union([z.string(), z.boolean(), z.null()]);
@@ -57,6 +61,7 @@ export function RegistrationForm({
   // remove it so no other tab or later visit picks it up.
   useEffect(() => {
     const returning = takeCheckoutAttempt(event);
+
     if (returning) submissionKeyRef.current = returning;
   }, [event]);
   const isPaid = ticketPriceCents > 0;
@@ -78,6 +83,7 @@ export function RegistrationForm({
 
   const defaultAnswers = fields.reduce<Record<string, AnswerValue>>((answers, field) => {
     answers[field._id] = field.type === "checkbox" ? false : "";
+
     return answers;
   }, {});
 
@@ -91,6 +97,7 @@ export function RegistrationForm({
     validators: { onSubmit: registrationSchema },
     onSubmit: async ({ value }) => {
       const parsed = registrationSchema.parse(value);
+
       const payload = {
         eventSlug: event,
         attendeeName: parsed.attendeeName,
@@ -101,20 +108,25 @@ export function RegistrationForm({
       try {
         if (isPaid) {
           submissionKeyRef.current ??= crypto.randomUUID();
+
           const result = await createCheckout({
             ...payload,
             discountCode: parsed.discountCode.trim() || undefined,
             submissionKey: submissionKeyRef.current,
           });
+
           if ("accessToken" in result) {
             clearCheckoutAttempt(event);
             submissionKeyRef.current = null;
             toast.success("You're registered!");
             await navigate({ to: "/t/$token", params: { token: result.accessToken } });
+
             return;
           }
+
           saveCheckoutAttempt(event, submissionKeyRef.current);
           window.location.href = result.url;
+
           return;
         }
 
@@ -159,6 +171,7 @@ export function RegistrationForm({
                 </form.AppField>
 
                 {fields.map((participantField) => {
+                  // SAFETY: The field id is a Convex id, so the path is always an answers path.
                   const fieldName = `answers.${participantField._id}` as `answers.${string}`;
                   const id = `field-${participantField._id}`;
 

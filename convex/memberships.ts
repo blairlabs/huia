@@ -10,6 +10,7 @@ export const current = query({
   args: {},
   handler: async (ctx): Promise<Doc<"memberships">["role"] | null> => {
     const membership = await getCurrentMembership(ctx);
+
     return membership?.role ?? null;
   },
 });
@@ -27,6 +28,7 @@ export const listPeople = query({
     await requireAdmin(ctx, org._id);
     const overRead = await ctx.db.query("users").order("desc").take(CAPPED_LIST_READ_LIMIT);
     const list = toCappedList(overRead);
+
     return {
       ...list,
       rows: await Promise.all(
@@ -49,6 +51,7 @@ export const grant = mutation({
     const org = await requireOrganization(ctx);
     await requireAdmin(ctx, org._id);
     const user = await ctx.db.get(userId);
+
     if (!user) throw new ConvexError("User not found");
     await upsertAdminMembership(ctx, org._id, userId);
   },
@@ -62,8 +65,10 @@ export const revoke = mutation({
   args: { membershipId: v.id("memberships") },
   handler: async (ctx, { membershipId }) => {
     const target = await ctx.db.get(membershipId);
+
     if (!target) throw new ConvexError("Membership not found");
     await requireAdmin(ctx, target.orgId);
+
     if (target.status !== "active") return;
 
     // Two is enough to know whether this is the last active admin.
@@ -71,6 +76,7 @@ export const revoke = mutation({
       .query("memberships")
       .withIndex("by_org_and_status", (q) => q.eq("orgId", target.orgId).eq("status", "active"))
       .take(2);
+
     if (activeAdmins.length <= 1) throw new ConvexError("The last admin cannot be revoked");
 
     await ctx.db.patch(membershipId, { status: "inactive", updatedAt: Date.now() });

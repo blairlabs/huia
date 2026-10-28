@@ -43,6 +43,7 @@ export function computeBadgeLines({
 
   return lines.flatMap((line) => {
     const value = resolveBadgeLine(line.template, participant);
+
     if (!value) return [];
 
     return [

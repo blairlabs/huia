@@ -15,15 +15,19 @@ function readLocalOptional(read: () => string | undefined): string | undefined {
 }
 
 const isLocal = isLocalDeployment();
+
 // `pnpm dev` sets LOCAL_AUTH_ISSUER to the in-repo issuer it starts beside the
 // Stripe emulator. `pnpm dev:real` uses the real Authentik issuer instead.
 const localIssuer = isLocal ? readLocalOptional(() => process.env.LOCAL_AUTH_ISSUER) : undefined;
+
 const authentikIssuer = localIssuer
   ? undefined
   : isLocal
     ? readLocalOptional(() => process.env.AUTHENTIK_ISSUER)
     : process.env.AUTHENTIK_ISSUER;
+
 const issuer = localIssuer ?? authentikIssuer;
+
 const applicationID = localIssuer
   ? LOCAL_AUTH_CLIENT_ID
   : isLocal

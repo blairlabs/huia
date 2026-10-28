@@ -22,19 +22,23 @@ export const cleanupResendEmails = internalMutation({
 });
 
 crons.interval("release expired checkouts", { minutes: 15 }, internal.checkouts.sweepExpired, {});
+
 crons.interval("delete stale uploads", { minutes: 30 }, internal.uploads.sweepStaleUploads, {});
+
 crons.interval(
   "reconcile queued campaign deliveries",
   { minutes: 15 },
   internal.communicationsDispatch.reconcileQueuedDeliveries,
   {},
 );
+
 crons.interval(
   "recover stalled campaigns",
   { minutes: 15 },
   internal.communicationsDispatch.recoverStalledCampaigns,
   {},
 );
+
 crons.interval("clean up sent email records", { hours: 6 }, internal.crons.cleanupResendEmails, {});
 
 export default crons;

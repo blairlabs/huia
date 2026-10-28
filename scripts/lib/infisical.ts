@@ -8,7 +8,7 @@
 import { existsSync } from "node:fs";
 import path from "node:path";
 import { ROOT } from "./convex.ts";
-import { isRecord, parseJson } from "./json.ts";
+import { isRecord, isString, parseJson } from "./json.ts";
 import { runCommand, type CommandResult } from "./runCommand.ts";
 
 const INFISICAL_ENV = "dev";
@@ -27,12 +27,14 @@ function runInfisical(args: readonly string[]): Promise<CommandResult> {
 /** Fails with a fix-it message unless the CLI is installed and the project linked. */
 export async function assertInfisicalReady(): Promise<void> {
   const version = await runInfisical(["--version"]);
+
   if (version.missing) {
     throw new InfisicalSetupError(
       "The Infisical CLI is not installed. Enter the Nix shell (`nix develop`, or direnv), " +
         "or install it from https://infisical.com/docs/cli/overview.",
     );
   }
+
   if (!existsSync(CONFIG_FILE)) {
     throw new InfisicalSetupError(
       "This checkout is not linked to an Infisical project. Run `infisical login`, then " +
@@ -48,6 +50,7 @@ export async function assertInfisicalReady(): Promise<void> {
  */
 export async function readInfisicalFolder(folder: string): Promise<Record<string, string>> {
   const result = await runInfisical(infisicalExportArgs(folder));
+
   if (result.code !== 0) {
     const reason = result.stderr.trim().split("\n").at(-1) ?? "";
     throw new InfisicalSetupError(
@@ -55,6 +58,7 @@ export async function readInfisicalFolder(folder: string): Promise<Record<string
         "If you are not logged in, run `infisical login`. Check the folder exists in the project.",
     );
   }
+
   return parseInfisicalExport(result.stdout);
 }
 
@@ -65,19 +69,19 @@ function infisicalExportArgs(folder: string): string[] {
 /** `infisical export --format=json` prints `[{ "key": …, "value": … }, …]`. */
 function parseInfisicalExport(stdout: string): Record<string, string> {
   const parsed = parseJson(stdout);
+
   if (!Array.isArray(parsed)) return {};
+
   const rows = parsed.filter(
     (row): row is { key: string; value: string } =>
-      isRecord(row) && typeof row.key === "string" && typeof row.value === "string",
+      isRecord(row) && isString(row.key) && isString(row.value),
   );
+
   return Object.fromEntries(rows.map(({ key, value }) => [key, value]));
 }
 
 /** The command that runs `command` with the secrets in `folder` as env. */
-export function infisicalRunCommand(
-  folder: string,
-  command: readonly string[],
-): { command: string; args: string[] } {
+export function infisicalRunCommand(folder: string, command: readonly string[]) {
   return {
     command: INFISICAL_BIN,
     args: ["run", `--env=${INFISICAL_ENV}`, `--path=${folder}`, "--silent", "--", ...command],

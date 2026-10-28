@@ -12,6 +12,7 @@ const dismissalListeners = new Set<() => void>();
 function subscribeToDismissal(onChange: () => void): () => void {
   dismissalListeners.add(onChange);
   window.addEventListener("storage", onChange);
+
   return () => {
     dismissalListeners.delete(onChange);
     window.removeEventListener("storage", onChange);
@@ -24,6 +25,7 @@ function notifyDismissal(): void {
 
 function readDismissed(storageKey: string | undefined): boolean {
   if (!storageKey) return false;
+
   try {
     return localStorage.getItem(storageKey) === "true";
   } catch {
@@ -49,6 +51,7 @@ export function WarningBanner({
     () => readDismissed(storageKey),
     () => false,
   );
+
   // Dismissing must hide the banner even when the browser blocks storage.
   const [dismissedKey, setDismissedKey] = useState<string | null>(null);
   const dismissed = storedDismissed || (storageKey !== undefined && dismissedKey === storageKey);
@@ -58,12 +61,14 @@ export function WarningBanner({
   const dismiss = () => {
     if (!storageKey) return;
     setDismissedKey(storageKey);
+
     try {
       localStorage.setItem(storageKey, "true");
     } catch {
       // localStorage may throw SecurityError when storage is blocked. The
       // session fallback above still hides the banner.
     }
+
     notifyDismissal();
   };
 

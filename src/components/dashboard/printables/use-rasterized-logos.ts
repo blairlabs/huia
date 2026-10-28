@@ -20,11 +20,15 @@ export function useRasterizedLogos(
   useEffect(() => {
     if (!orgLogoUrl) return;
     let active = true;
+
     async function rasterize(source: string) {
       const png = await rasterizeToPng(source).catch(() => null);
+
       if (active) setOrgLogo({ source, png });
     }
+
     void rasterize(orgLogoUrl);
+
     return () => {
       active = false;
     };
@@ -33,19 +37,24 @@ export function useRasterizedLogos(
   useEffect(() => {
     if (!sponsorKey) return;
     let active = true;
+
     async function rasterizeAll(source: string) {
       const pngs = await Promise.all(
         source.split("\n").map((url) => rasterizeToPng(url).catch(() => null)),
       );
+
       if (active) setSponsorLogos({ source, pngs: pngs.filter((png) => png !== null) });
     }
+
     void rasterizeAll(sponsorKey);
+
     return () => {
       active = false;
     };
   }, [sponsorKey]);
 
   const orgLogoPng = orgLogoUrl && orgLogo?.source === orgLogoUrl ? orgLogo.png : null;
+
   const sponsorLogoPngs =
     sponsorKey && sponsorLogos?.source === sponsorKey ? sponsorLogos.pngs : NO_LOGOS;
 

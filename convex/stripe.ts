@@ -12,17 +12,21 @@ export const handleWebhook = internalAction({
   args: { payload: v.string(), signature: v.string() },
   handler: async (ctx, { payload, signature }): Promise<boolean> => {
     const secret = process.env.STRIPE_WEBHOOK_SECRET;
+
     if (!secret) {
       console.error("STRIPE_WEBHOOK_SECRET not configured");
+
       return false;
     }
 
     const stripe = getStripe();
     let event;
+
     try {
       event = await stripe.webhooks.constructEventAsync(payload, signature, secret);
     } catch (err) {
       console.error("Invalid Stripe webhook signature", err);
+
       return false;
     }
 
@@ -36,6 +40,7 @@ export const handleWebhook = internalAction({
             stripeSessionId: event.data.object.id,
           });
         }
+
         break;
       case "checkout.session.async_payment_succeeded":
         await ctx.runMutation(internal.checkouts.complete, {

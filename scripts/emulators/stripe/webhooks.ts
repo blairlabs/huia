@@ -3,7 +3,7 @@ import { createHmac } from "node:crypto";
 import { setTimeout as sleep } from "node:timers/promises";
 import { readLocalConvexSiteUrl } from "../../lib/convex.ts";
 import { STRIPE_API_VERSION, STRIPE_EMULATOR_CHECKOUT_WEBHOOK_SECRET } from "./config.ts";
-import { nowSeconds, randomId } from "./http.ts";
+import { nowSeconds, randomId, type Params } from "./http.ts";
 
 const ATTEMPTS = 3;
 const RETRY_DELAY_MS = 1000;
@@ -12,6 +12,7 @@ const RETRY_DELAY_MS = 1000;
 function sign(payload: string, secret: string): string {
   const timestamp = nowSeconds();
   const signature = createHmac("sha256", secret).update(`${timestamp}.${payload}`).digest("hex");
+
   return `t=${timestamp},v1=${signature}`;
 }
 
@@ -22,10 +23,13 @@ function sign(payload: string, secret: string): string {
  */
 async function deliver(path: string, type: string, payload: string, secret: string) {
   const siteUrl = readLocalConvexSiteUrl();
+
   if (!siteUrl) {
     console.error(`webhook ${type} not delivered: no local Convex backend found`);
+
     return;
   }
+
   for (let attempt = 1; attempt <= ATTEMPTS; attempt++) {
     try {
       const response = await fetch(`${siteUrl}${path}`, {
@@ -33,13 +37,16 @@ async function deliver(path: string, type: string, payload: string, secret: stri
         headers: { "Content-Type": "application/json", "Stripe-Signature": sign(payload, secret) },
         body: payload,
       });
+
       console.log(`webhook ${type} → ${path} (${response.status})`);
+
       if (response.ok) return;
     } catch (err) {
       console.error(
         `webhook ${type} → ${path} failed: ${err instanceof Error ? err.message : String(err)}`,
       );
     }
+
     if (attempt < ATTEMPTS) await sleep(RETRY_DELAY_MS * attempt);
   }
 }
@@ -48,7 +55,7 @@ async function deliver(path: string, type: string, payload: string, secret: stri
  * A v1 snapshot event for a checkout session on the account that owns the API
  * key, delivered to that account's endpoint at /webhooks/stripe.
  */
-export async function deliverCheckoutEvent(type: string, object: object) {
+export async function deliverCheckoutEvent(type: string, object: Params) {
   const event = {
     id: randomId("evt", 24),
     object: "event",
@@ -60,6 +67,7 @@ export async function deliverCheckoutEvent(type: string, object: object) {
     request: { id: null, idempotency_key: null },
     type,
   };
+
   await deliver(
     "/webhooks/stripe",
     type,

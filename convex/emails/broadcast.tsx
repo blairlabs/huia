@@ -8,6 +8,7 @@ interface BroadcastEmailProps {
 }
 
 type Line = { id: string; text: string; isLast: boolean };
+
 type Paragraph = { id: string; lines: Line[] };
 
 // Text-only for now: the body is split into paragraphs on blank lines, and each

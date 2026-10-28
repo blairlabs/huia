@@ -8,6 +8,7 @@ import type {
 } from "@/components/dashboard/printables/types";
 
 export type FieldIssueFn = (path: string) => string | undefined;
+
 export type HasIssueFn = (path: string) => boolean;
 
 export type BadgeConfigFieldPath =
@@ -34,4 +35,5 @@ export type PrintablesFormApi = {
 };
 
 export type ParticipantField = { _id: Id<"participantFields">; label: string; key: string };
+
 export type SponsorLogo = { storageId: Id<"_storage">; order: number; url: string };

@@ -24,6 +24,7 @@ export const ensureCurrent = mutation({
   args: {},
   handler: async (ctx) => {
     const identity = await requireIdentity(ctx);
+
     return await applyIdentity(ctx, {
       subject: identity.subject,
       email: identity.email,
@@ -39,10 +40,13 @@ export const updateProfile = mutation({
   handler: async (ctx, { name }) => {
     const user = await requireUser(ctx);
     const trimmed = name.trim();
+
     if (!trimmed) throw new ConvexError("Name is required");
+
     if (trimmed.length > NAME_MAX_CHARS) {
       throw new ConvexError(`Name must be ${NAME_MAX_CHARS} characters or fewer`);
     }
+
     await ctx.db.patch(user._id, {
       name: trimmed,
       nameCustomized: true,
@@ -81,6 +85,7 @@ export const generateAvatarUploadUrl = mutation({
   handler: async (ctx) => {
     const user = await requireUser(ctx);
     const existing = await getAvatarUpload(ctx, user._id);
+
     if (existing?.pendingStorageId) {
       await deleteAvatarStorageIfUnused(
         ctx,
@@ -88,7 +93,9 @@ export const generateAvatarUploadUrl = mutation({
         ownPendingUpload(existing._id),
       );
     }
+
     const now = Date.now();
+
     const uploadId = existing
       ? (await ctx.db.patch(existing._id, {
           pendingStorageId: undefined,
@@ -101,6 +108,7 @@ export const generateAvatarUploadUrl = mutation({
           pendingExpiresAt: pendingUploadExpiresAt(now),
           updatedAt: now,
         });
+
     return { uploadUrl: await ctx.storage.generateUploadUrl(), uploadId };
   },
 });
@@ -110,18 +118,22 @@ export const registerAvatarStorage = mutation({
   handler: async (ctx, { uploadId, storageId }) => {
     const user = await requireUser(ctx);
     const upload = await ctx.db.get(uploadId);
+
     if (!upload || upload.userId !== user._id) {
       throw new ConvexError("Avatar upload is not valid for this user");
     }
+
     // A storage id may already belong to a banner, organisation image, sponsor logo,
     // avatar, or another pending upload. Only this row's own pending id is
     // replaceable; claiming anything else would let a later upload delete it.
     if (await isStorageInUse(ctx, storageId, ownPendingUpload(uploadId))) {
       throw new ConvexError("Avatar upload is not valid for this user");
     }
+
     if (upload.pendingStorageId && upload.pendingStorageId !== storageId) {
       await deleteAvatarStorageIfUnused(ctx, upload.pendingStorageId, ownPendingUpload(uploadId));
     }
+
     const now = Date.now();
     await ctx.db.patch(uploadId, {
       pendingStorageId: storageId,
@@ -136,14 +148,18 @@ export const setAvatar = mutation({
   handler: async (ctx, { uploadId, storageId }) => {
     const user = await requireUser(ctx);
     const upload = await ctx.db.get(uploadId);
+
     if (!upload || upload.userId !== user._id || upload.pendingStorageId !== storageId) {
       throw new ConvexError("Avatar upload is not valid for this user");
     }
+
     if (await isStorageInUse(ctx, storageId, ownPendingUpload(uploadId))) {
       throw new ConvexError("Avatar upload is not valid for this user");
     }
+
     await validateImageStorage(ctx, storageId, ICON_MAX_BYTES);
     const url = await ctx.storage.getUrl(storageId);
+
     if (!url) throw new ConvexError("Uploaded file not found");
     await ctx.db.patch(user._id, {
       profilePictureUrl: url,
@@ -152,6 +168,7 @@ export const setAvatar = mutation({
       updatedAt: Date.now(),
     });
     await ctx.db.delete(uploadId);
+
     if (user.avatarStorageId && user.avatarStorageId !== storageId) {
       await deleteAvatarStorageIfUnused(ctx, user.avatarStorageId, ownAvatar(user._id));
     }
@@ -162,9 +179,11 @@ export const removeAvatar = mutation({
   args: {},
   handler: async (ctx) => {
     const user = await requireUser(ctx);
+
     if (user.avatarStorageId) {
       await deleteAvatarStorageIfUnused(ctx, user.avatarStorageId, ownAvatar(user._id));
     }
+
     await ctx.db.patch(user._id, {
       profilePictureUrl: undefined,
       avatarStorageId: undefined,
@@ -179,9 +198,11 @@ export const cleanupAvatarUpload = mutation({
   args: { storageId: v.id("_storage") },
   handler: async (ctx, { storageId }) => {
     const user = await requireUser(ctx);
+
     if (user.avatarStorageId === storageId) return;
 
     const upload = await getAvatarUpload(ctx, user._id);
+
     if (!upload || upload.pendingStorageId !== storageId) return;
 
     await deleteAvatarStorageIfUnused(ctx, storageId, ownPendingUpload(upload._id));

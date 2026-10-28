@@ -28,6 +28,7 @@ export function Badge({
   heightPt: number;
 }) {
   const accentHeightPt = mmToPt(config.accentHeightMm);
+
   const {
     cornerRadiusPt,
     cutGuideStrokeWidthPt,
@@ -36,6 +37,7 @@ export function Badge({
     cellWidthPt,
     cellHeightPt,
   } = computeBadgeFramePt(config, widthPt, heightPt);
+
   const {
     padding,
     topInset,
@@ -50,6 +52,7 @@ export function Badge({
     topPlacement,
     bottomPlacement,
   } = computeBadgeLayout({ config, branding, widthPt, heightPt, participant });
+
   const logoUrl = branding.logoUrl;
 
   return (

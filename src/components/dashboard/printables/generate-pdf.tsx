@@ -16,5 +16,6 @@ export async function generateBadgePdfBlob(props: {
     import("@react-pdf/renderer"),
     import("@/components/dashboard/printables/badge-document"),
   ]);
+
   return pdf(<BadgeSheetDocument {...props} />).toBlob();
 }

@@ -55,6 +55,7 @@ const fieldFormSchema = z
   .superRefine((value, ctx) => {
     if (value.type !== "select") return;
     const options = parseSelectOptions(value.type, value.optionsText);
+
     if (!options?.length) {
       ctx.addIssue({
         code: "custom",
@@ -66,6 +67,7 @@ const fieldFormSchema = z
 
 function parseSelectOptions(type: FieldType, optionsText: string) {
   if (type !== "select") return undefined;
+
   return optionsText
     .split("\n")
     .map((o) => o.trim())
@@ -326,7 +328,7 @@ function FieldFormDialog({
   open: boolean;
   onOpenChange: (open: boolean) => void;
   form: {
-    handleSubmit: () => unknown;
+    handleSubmit: () => void;
     AppForm: React.ComponentType<{ children?: ReactNode }>;
     SubmitButton: React.ComponentType<{
       pendingLabel: ReactNode;
@@ -350,7 +352,7 @@ function FieldFormDialog({
         <form
           onSubmit={(e) => {
             e.preventDefault();
-            void form.handleSubmit();
+            form.handleSubmit();
           }}
           className="grid gap-4"
         >
@@ -433,6 +435,7 @@ function RestoreFieldButton({ fieldId }: { fieldId: Id<"participantFields"> }) {
 
   async function handleRestore() {
     setPending(true);
+
     try {
       await restore({ fieldId });
     } catch (err) {

@@ -15,5 +15,6 @@ export async function deleteTableBatch(
 ): Promise<boolean> {
   const docs = await ctx.db.query(table).take(limit);
   await Promise.all(docs.map((doc) => ctx.db.delete(doc._id)));
+
   return docs.length < limit;
 }

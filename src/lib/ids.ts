@@ -7,7 +7,8 @@ import type { Id, TableNames } from "@/convex/_generated/dataModel";
  * narrows a route value.
  */
 export function asId<T extends TableNames>(value: string): Id<T> {
-  // eslint-disable-next-line typescript/no-unsafe-type-assertion -- Convex IDs are branded strings; see the comment above.
+  // SAFETY: Convex IDs are branded strings; the server validates the ID when the query runs.
+  // eslint-disable-next-line typescript/no-unsafe-type-assertion -- Convex IDs are branded strings; see above.
   return value as Id<T>;
 }
 
@@ -17,6 +18,7 @@ export function asOptionalId<T extends TableNames>(value: string | undefined): I
 
 /** Storage ids are system-table ids, so they are not part of TableNames. */
 export function asStorageId(value: string): Id<"_storage"> {
+  // SAFETY: _storage is a system table and not in TableNames; the upload URL minted the id.
   // eslint-disable-next-line typescript/no-unsafe-type-assertion -- _storage is a system table and not in TableNames.
   return value as Id<"_storage">;
 }

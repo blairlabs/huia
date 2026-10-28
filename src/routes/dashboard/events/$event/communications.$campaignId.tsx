@@ -33,6 +33,7 @@ export const Route = createFileRoute("/dashboard/events/$event/communications/$c
 });
 
 type DeliveryStatus = Doc<"emailDeliveries">["status"];
+
 type BadgeVariant = "default" | "secondary" | "destructive" | "outline";
 
 const DELIVERY_PAGE_SIZE = 50;
@@ -55,6 +56,7 @@ function isDeliveryStatus(value: string): value is DeliveryStatus {
 
 function DeliveryStatusBadge({ status }: { status: DeliveryStatus }) {
   const { label, variant } = deliveryStatusConfig[status];
+
   return <Badge variant={variant}>{label}</Badge>;
 }
 
@@ -66,6 +68,7 @@ function Deliveries({
   campaignId: Id<"emailCampaigns">;
 }) {
   const [status, setStatus] = useState<DeliveryStatus | undefined>(undefined);
+
   const {
     results,
     status: loadStatus,
@@ -157,13 +160,16 @@ function CampaignDetail() {
   const { event, campaignId } = Route.useParams();
   const eventId = asId<"events">(event);
   const { isAdmin } = useOrg();
+
   const data = useQuery(api.communications.getCampaign, {
     eventId,
     campaignId: asId<"emailCampaigns">(campaignId),
   });
+
   const cancelScheduled = useMutation(api.communications.cancelScheduled);
 
   if (data === undefined) return <CommunicationDetailSkeleton />;
+
   if (data === null) throw notFound();
 
   const { campaign, problemCount, problemCountCapped } = data;

@@ -12,7 +12,10 @@ export function describeListCount(
   noun: ListNoun,
 ): string {
   const count = list.total ?? list.rows.length;
+
   if (!list.truncated) return `${count} ${count === 1 ? noun.singular : noun.plural}`;
+
   if (list.total === null) return `Showing the first ${list.rows.length} ${noun.plural}`;
+
   return `Showing ${list.rows.length} of ${count} ${noun.plural}`;
 }

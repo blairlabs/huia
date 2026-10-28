@@ -13,6 +13,7 @@ export function PublicPage({
   children: ReactNode;
 }) {
   const css = org ? orgAccentCss(org) : null;
+
   return (
     <div data-org-accent>
       {css ? <style>{css}</style> : null}

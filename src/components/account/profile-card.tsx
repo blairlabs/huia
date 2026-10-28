@@ -36,9 +36,11 @@ type ProfileValues = z.infer<typeof profileSchema>;
 
 export function ProfileCard() {
   const user = useQuery(api.users.current);
+
   // Build the form only once the user has loaded, so its defaults are their
   // saved name rather than an empty placeholder.
   if (!user) return null;
+
   return <ProfileForm user={user} />;
 }
 
@@ -71,25 +73,32 @@ function ProfileForm({ user }: { user: Doc<"users"> }) {
   const handleFiles = useCallback(
     async (files: File[]) => {
       const file = files[0];
+
       if (!file) return;
       setUploading(true);
+
       try {
         const resized = await resizeImage(file);
         const extension = resized.type === "image/png" ? "png" : "webp";
+
         const uploadFile = new File([resized], `avatar.${extension}`, {
           type: resized.type,
           lastModified: Date.now(),
         });
+
         await uploadFileWithWorkflow(uploadFile, {
           prepare: async () => {
             const upload = await generateUploadUrl();
+
             return { uploadUrl: upload.uploadUrl, context: upload };
           },
           commit: async ({ storageId, context }) => {
             await registerAvatarStorage({ uploadId: context.uploadId, storageId });
             await setAvatar({ uploadId: context.uploadId, storageId });
           },
-          cleanup: ({ storageId }) => cleanupUpload({ storageId }),
+          cleanup: async ({ storageId }) => {
+            await cleanupUpload({ storageId });
+          },
         });
         toast.success("Photo updated");
       } catch (err) {
@@ -111,6 +120,7 @@ function ProfileForm({ user }: { user: Doc<"users"> }) {
   }, [removeAvatar]);
 
   const displayName = user.name ?? user.email;
+
   const preview: CurrentPreview | null = user.profilePictureUrl
     ? { url: user.profilePictureUrl, alt: `${displayName} photo` }
     : null;

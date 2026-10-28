@@ -1,0 +1,41 @@
+#!/usr/bin/env bash
+# Formats and lints the staged files before a commit. Hooks are a convenience,
+# never CI: run `pnpm check:changed` too. `git commit --no-verify` skips this.
+set -euo pipefail
+
+cd "$(git rev-parse --show-toplevel)"
+
+staged=()
+while IFS= read -r -d '' file; do
+  staged+=("$file")
+done < <(git diff --cached --name-only --diff-filter=ACMR -z)
+
+if [ ${#staged[@]} -eq 0 ]; then
+  exit 0
+fi
+
+format=()
+code=()
+for file in "${staged[@]}"; do
+  case "$file" in
+    _generated/* | */_generated/* | src/routeTree.gen.ts) continue ;;
+  esac
+  case "$file" in
+    *.ts | *.tsx | *.js | *.jsx | *.mjs | *.cjs) code+=("$file") ;;
+  esac
+  case "$file" in
+    *.ts | *.tsx | *.js | *.jsx | *.mjs | *.cjs | *.json | *.jsonc | *.css | *.md | *.html | *.yml | *.yaml)
+      format+=("$file")
+      ;;
+  esac
+done
+
+if [ ${#format[@]} -gt 0 ] && ! pnpm exec oxfmt --check "${format[@]}"; then
+  echo "pre-commit: format failed. Fix with: pnpm exec oxfmt ${format[*]}" >&2
+  exit 1
+fi
+
+if [ ${#code[@]} -gt 0 ] && ! pnpm exec oxlint "${code[@]}"; then
+  echo "pre-commit: lint failed. Reproduce with: pnpm exec oxlint ${code[*]}" >&2
+  exit 1
+fi

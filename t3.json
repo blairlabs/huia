@@ -18,7 +18,7 @@
     },
     {
       "name": "Check",
-      "command": "pnpm run lint && pnpm run format && pnpm run typecheck && pnpm run fallow",
+      "command": "pnpm run check:changed",
       "icon": "lint"
     },
     {

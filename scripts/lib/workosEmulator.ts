@@ -79,8 +79,10 @@ async function readLocalWorkosState(target: ConvexTarget): Promise<LocalWorkosSt
 /**
  * The emulator seed. Lectern maps the WorkOS `admin` role to an org owner and
  * anything else to a member. Seeded memberships cannot pin ids, so the
- * emulator's membership ids differ from the ones `pnpm db:seed` writes; the
- * webhook handler matches memberships by org and user as a fallback.
+ * emulator mints new ones at startup and they differ from the ids Convex
+ * stored. The webhook handler matches a membership by org and user when the
+ * id misses. Removing a member on a local backend does the same when WorkOS
+ * no longer has the stored id.
  */
 function buildSeed(local: LocalWorkosState | undefined) {
   const users = new Map<string, Record<string, unknown>>();

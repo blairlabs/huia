@@ -167,15 +167,50 @@ export const deleteOrganizationFromWorkos = internalAction({
   },
 });
 
-export const deleteOrganizationMembershipFromWorkos = internalAction({
-  args: { workosMembershipId: v.string() },
-  handler: async (_ctx, { workosMembershipId }) => {
-    const workos = getWorkos();
+/**
+ * Deletes the WorkOS membership. On a local backend a 404 is not "already
+ * gone": WorkOS Emulate mints a new membership id at every startup, and the
+ * seed cannot pin the id Convex stored. Look the live membership up by
+ * organisation and user and delete that. A cloud 404 means WorkOS already
+ * removed it, so there is nothing to look up.
+ */
+async function deleteWorkosMembership(
+  workos: WorkOS,
+  workosMembershipId: string,
+  workosOrgId: string,
+  workosUserId: string,
+) {
+  try {
+    await workos.userManagement.deleteOrganizationMembership(workosMembershipId);
+    return;
+  } catch (err) {
+    if (!(err instanceof NotFoundException)) throw err;
+  }
+  if (!isLocalDeployment()) return;
+
+  const listed = await workos.userManagement.listOrganizationMemberships({
+    organizationId: workosOrgId,
+    userId: workosUserId,
+    statuses: ["active", "pending", "inactive"],
+  });
+  const memberships = await listed.autoPagination();
+  for (const membership of memberships) {
     try {
-      await workos.userManagement.deleteOrganizationMembership(workosMembershipId);
+      await workos.userManagement.deleteOrganizationMembership(membership.id);
     } catch (err) {
       if (!(err instanceof NotFoundException)) throw err;
     }
+  }
+}
+
+export const deleteOrganizationMembershipFromWorkos = internalAction({
+  args: {
+    workosMembershipId: v.string(),
+    workosOrgId: v.string(),
+    workosUserId: v.string(),
+  },
+  handler: async (_ctx, { workosMembershipId, workosOrgId, workosUserId }) => {
+    await deleteWorkosMembership(getWorkos(), workosMembershipId, workosOrgId, workosUserId);
   },
 });
 

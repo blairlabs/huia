@@ -100,10 +100,13 @@ export function clearState() {
   Object.assign(state, emptyState());
 }
 
+function idempotencyCurrent(entry: IdempotentReply): boolean {
+  return entry.createdAt >= Date.now() - IDEMPOTENCY_TTL_MS;
+}
+
 export function save() {
-  const cutoff = Date.now() - IDEMPOTENCY_TTL_MS;
   for (const [key, entry] of Object.entries(state.idempotency)) {
-    if (entry.createdAt < cutoff) delete state.idempotency[key];
+    if (!idempotencyCurrent(entry)) delete state.idempotency[key];
   }
   mkdirSync(path.dirname(STATE_FILE), { recursive: true });
   writeFileSync(STATE_FILE, JSON.stringify(state));
@@ -112,7 +115,9 @@ export function save() {
 /**
  * Replays the stored reply for a repeated idempotency key, like Stripe does.
  * Keys are scoped to the account the request acts as. Server errors are not
- * stored, so a retry runs again.
+ * stored, so a retry runs again. The stored body is a snapshot, so paying or
+ * expiring the live session does not change a replay. Entries older than 24
+ * hours are ignored here. `save()` only drops them when something else writes.
  */
 export async function withIdempotency(
   key: string | undefined,
@@ -121,11 +126,11 @@ export async function withIdempotency(
 ): Promise<Reply> {
   const scopedKey = key ? `${scope}:${key}` : undefined;
   const previous = scopedKey ? state.idempotency[scopedKey] : undefined;
-  if (previous) {
+  if (previous && idempotencyCurrent(previous)) {
     return {
       kind: "json",
       status: previous.status,
-      body: previous.body,
+      body: structuredClone(previous.body),
       headers: { "Idempotent-Replayed": "true" },
     };
   }
@@ -134,7 +139,7 @@ export async function withIdempotency(
     state.idempotency[scopedKey] = {
       createdAt: Date.now(),
       status: reply.status,
-      body: reply.body,
+      body: structuredClone(reply.body),
     };
     save();
   }

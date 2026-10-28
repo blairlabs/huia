@@ -90,8 +90,20 @@ function spawnLauncher(): Promise<number> {
   ]);
   return new Promise((resolve) => {
     const child = spawn(command, args, { cwd: ROOT, stdio: "inherit" });
-    // Ctrl+C reaches the whole foreground group; wait for the launcher to stop.
-    for (const signal of ["SIGINT", "SIGTERM"] as const) process.on(signal, () => {});
+    // A listener replaces Node's default exit, which is what lets `finally`
+    // restore `.env.local` after the launcher stops. Ctrl+C already reaches
+    // the foreground group. SIGTERM is delivered only to this process, so
+    // forward it or the launcher keeps running and the restore never runs.
+    for (const signal of ["SIGINT", "SIGTERM"] as const) {
+      process.on(signal, () => {
+        if (child.exitCode !== null || child.signalCode !== null) return;
+        try {
+          child.kill(signal);
+        } catch {
+          // The launcher already exited.
+        }
+      });
+    }
     child.on("error", (err) => {
       console.error(err.message);
       resolve(1);

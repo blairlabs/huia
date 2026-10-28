@@ -61,20 +61,37 @@ function arrayify(value: Param): Param {
   return isList ? entries.map(([, v]) => v) : Object.fromEntries(entries);
 }
 
+// Assigning through these names walks `Object.prototype` on an ordinary object.
+// `/?__proto__[success_url]=https://evil.example` would then stick for every
+// later request, and `parseRequest` runs before the route checks the API key.
+const PROTOTYPE_SEGMENTS = new Set(["__proto__", "constructor", "prototype"]);
+
+function emptyParams(): Params {
+  return Object.create(null);
+}
+
 /** Parses `a[b][0][c]=x` pairs, as the Stripe SDK encodes v1 bodies and queries. */
 function parseBracketed(search: URLSearchParams): Params {
-  const root: Params = {};
+  const root = emptyParams();
   for (const [key, value] of search) {
     const segments = key.match(/[^[\]]+/g) ?? [key];
+    if (segments.some((segment) => PROTOTYPE_SEGMENTS.has(segment))) continue;
     let node = root;
-    segments.forEach((segment, i) => {
+    for (let i = 0; i < segments.length; i++) {
+      const segment = segments[i];
       if (i === segments.length - 1) {
         node[segment] = value;
-        return;
+        break;
       }
       const next = node[segment];
-      node = isParams(next) ? next : (node[segment] = {});
-    });
+      if (Object.prototype.hasOwnProperty.call(node, segment) && isParams(next)) {
+        node = next;
+        continue;
+      }
+      const child = emptyParams();
+      node[segment] = child;
+      node = child;
+    }
   }
   return arrayify(root) as Params;
 }

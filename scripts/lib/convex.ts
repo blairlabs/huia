@@ -150,6 +150,34 @@ function changedEnvNames(
 }
 
 /**
+ * The value half of one `convex env set` assignment.
+ * `env set` with no name parses stdin with dotenv, which only decodes `\n`
+ * and `\r` inside double quotes. `JSON.stringify` therefore stores `\"` and
+ * `\\` literally. Returns null when no dotenv encoding round-trips, so the
+ * caller can pass that one value raw on `env set NAME`'s stdin.
+ */
+function formatDotenvValue(value: string): string | null {
+  if (value === "") return '""';
+  if (isDotenvUnquoted(value)) return value;
+  // Single quotes are literal, including backslashes and `#`. A raw CR is
+  // rewritten to LF before dotenv parses lines, so it cannot travel here.
+  if (!value.includes("'") && !value.includes("\r")) return `'${value}'`;
+  // Double quotes decode only `\n` and `\r`. A value that already contains
+  // those two-character sequences, or a `"`, cannot round-trip this way.
+  if (!value.includes('"') && !value.includes("\\n") && !value.includes("\\r")) {
+    return `"${value.replaceAll("\r", "\\r").replaceAll("\n", "\\n")}"`;
+  }
+  return null;
+}
+
+function isDotenvUnquoted(value: string): boolean {
+  if (value.length === 0 || value !== value.trim()) return false;
+  if (/[\r\n#]/.test(value)) return false;
+  // dotenv unwraps a value that is itself wrapped in matching quotes.
+  return !/^(['"`])[\s\S]*\1$/.test(value);
+}
+
+/**
  * Sets `values` on the target deployment, writing only the ones that differ.
  * Returns the changed names; values are passed on stdin and never printed.
  * Run before `convex dev` starts so its first push (which evaluates
@@ -164,7 +192,23 @@ export async function syncConvexEnv(
   );
   const changed = changedEnvNames(current, values);
   if (changed.length === 0) return [];
-  const input = changed.map((name) => `${name}=${JSON.stringify(values[name])}`).join("\n");
-  await runConvex(target, ["env", "set", "--force"], { input, quiet: true });
+
+  const lines: string[] = [];
+  const raw: string[] = [];
+  for (const name of changed) {
+    const formatted = formatDotenvValue(values[name]);
+    if (formatted === null) raw.push(name);
+    else lines.push(`${name}=${formatted}`);
+  }
+  if (lines.length > 0) {
+    await runConvex(target, ["env", "set", "--force"], {
+      input: `${lines.join("\n")}\n`,
+      quiet: true,
+    });
+  }
+  // `env set NAME` takes stdin as the value and strips one trailing newline.
+  for (const name of raw) {
+    await runConvex(target, ["env", "set", name], { input: `${values[name]}\n`, quiet: true });
+  }
   return changed;
 }

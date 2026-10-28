@@ -5,6 +5,7 @@ import { internalAction, internalMutation, internalQuery } from "./_generated/se
 import type { MutationCtx, QueryCtx } from "./_generated/server";
 import { insertEvent } from "./events";
 import { badgeConfigSchema, normalizeBadgeConfig } from "./lib/badge_config";
+import { DELETE_BATCH_SIZE, deleteTableBatch } from "./lib/batch";
 import { setTicketCheckedIn } from "./lib/checkIn";
 import { normalizeHexColor } from "./lib/color";
 import { seedEvents, type SeedCampaign, type SeedEvent } from "./lib/devSeedEvents";
@@ -19,7 +20,13 @@ import {
   type SeedUserKey,
 } from "./lib/devSeedFixtures";
 import { renderSeedImagePng } from "./lib/devSeedImages";
-import { isLocalDeployment } from "./lib/localMode";
+import { assertLocalDeployment } from "./lib/localMode";
+import {
+  setOrganizationStripeAccountId,
+  updateOrganizationStripeStatus,
+  upsertMembershipFromWorkos,
+  upsertOrganizationFromWorkos,
+} from "./lib/orgMirror";
 import { incrementFieldAnswerCountsFromValues } from "./lib/participantFieldAnswerCounts";
 import {
   buildFieldValuesFromFields,
@@ -27,6 +34,7 @@ import {
   validateAttendee,
 } from "./lib/registrations";
 import { slugify } from "./lib/slug";
+import { upsertUserFromWorkos } from "./lib/users";
 import schema from "./schema";
 
 // Local development data. Run through `pnpm db:seed` and `pnpm db:reset`
@@ -37,8 +45,14 @@ import schema from "./schema";
 const HOUR_MS = 60 * 60 * 1000;
 const DAY_MS = 24 * HOUR_MS;
 const MINUTE_MS = 60 * 1000;
-const CLEAR_BATCH = 200;
 const APP_TABLES = Object.keys(schema.tables) as TableNames[];
+
+// Identifies the dataset this module writes, so a rerun is a no-op even after
+// signing in as a seeded user has created their row (users.ensureCurrent).
+const SEED_MARKER = "dataset";
+// Bounds the local state the WorkOS Emulate seed reads. Local development
+// data, well below this.
+const STATE_LIMIT = 1000;
 
 // Pixel sizes of generated images: square icon, wide logo, 16:9 event image.
 const IMAGE_SIZES = {
@@ -48,12 +62,6 @@ const IMAGE_SIZES = {
 } as const;
 
 type ImageIds = Record<string, Id<"_storage">>;
-
-function assertLocalDeployment() {
-  if (!isLocalDeployment()) {
-    throw new ConvexError("Dev seed functions only run on a local Convex backend");
-  }
-}
 
 function utcMidnightInDays(days: number): number {
   const now = new Date();
@@ -82,11 +90,13 @@ function imageSpecs(): { key: string; image: SeedImage; size: readonly [number, 
   return [...orgImages, ...eventImages];
 }
 
-async function findSeedOwner(ctx: QueryCtx) {
-  return ctx.db
-    .query("users")
-    .withIndex("by_workos_id", (q) => q.eq("workosUserId", seedUsers.olivia.workosUserId))
-    .unique();
+async function hasSeedMarker(ctx: QueryCtx): Promise<boolean> {
+  return (
+    (await ctx.db
+      .query("devSeedState")
+      .withIndex("by_key", (q) => q.eq("key", SEED_MARKER))
+      .unique()) !== null
+  );
 }
 
 type SeededIds = {
@@ -96,17 +106,19 @@ type SeededIds = {
   ownerMemberships: Record<SeedOrgKey, Doc<"memberships">>;
 };
 
-// Users, orgs, and memberships go through the same internal mutations the
-// WorkOS webhook uses, so seeded rows hold the same invariants as real ones.
+// Users, orgs, and memberships go through the same upserts the WorkOS webhook
+// uses, so seeded rows hold the same invariants as real ones. They are plain
+// helpers rather than nested mutations, keeping the whole dataset in one
+// transaction, and they update rows a sign-in already created.
 async function seedPeople(ctx: MutationCtx): Promise<SeededIds> {
   const users = {} as SeededIds["users"];
   for (const [key, user] of Object.entries(seedUsers)) {
-    users[key as SeedUserKey] = await ctx.runMutation(internal.users.upsertFromWorkos, user);
+    users[key as SeedUserKey] = await upsertUserFromWorkos(ctx, user);
   }
 
   const orgs = {} as SeededIds["orgs"];
   for (const [key, org] of Object.entries(seedOrgs)) {
-    orgs[key as SeedOrgKey] = await ctx.runMutation(internal.organizations.upsertFromWorkos, {
+    orgs[key as SeedOrgKey] = await upsertOrganizationFromWorkos(ctx, {
       workosOrgId: org.workosOrgId,
       name: org.name,
     });
@@ -114,7 +126,7 @@ async function seedPeople(ctx: MutationCtx): Promise<SeededIds> {
 
   const ownerMemberships = {} as SeededIds["ownerMemberships"];
   for (const membership of seedMemberships) {
-    await ctx.runMutation(internal.organizations.upsertMembershipFromWorkos, {
+    const membershipId = await upsertMembershipFromWorkos(ctx, {
       workosMembershipId: membership.workosMembershipId,
       workosOrgId: seedOrgs[membership.org].workosOrgId,
       workosUserId: seedUsers[membership.user].workosUserId,
@@ -122,20 +134,17 @@ async function seedPeople(ctx: MutationCtx): Promise<SeededIds> {
       status: "active",
     });
     if (membership.role !== "owner") continue;
-    const row = await ctx.db
-      .query("memberships")
-      .withIndex("by_workos_id", (q) => q.eq("workosMembershipId", membership.workosMembershipId))
-      .unique();
+    const row = await ctx.db.get(membershipId);
     if (!row) throw new ConvexError(`Seed membership ${membership.workosMembershipId} missing`);
     ownerMemberships[membership.org] = row;
   }
 
   for (const invitation of seedInvitations) {
-    await ctx.runMutation(internal.users.upsertFromWorkos, {
+    await upsertUserFromWorkos(ctx, {
       workosUserId: invitation.workosUserId,
       email: invitation.email,
     });
-    await ctx.runMutation(internal.organizations.upsertMembershipFromWorkos, {
+    await upsertMembershipFromWorkos(ctx, {
       workosMembershipId: invitation.workosMembershipId,
       workosOrgId: seedOrgs[invitation.org].workosOrgId,
       workosUserId: invitation.workosUserId,
@@ -148,16 +157,16 @@ async function seedPeople(ctx: MutationCtx): Promise<SeededIds> {
 }
 
 // Links each `stripeConnected` org to the account the Stripe emulator seeds
-// for it, already payments-enabled, through the mutations Connect uses.
+// for it, already payments-enabled, through the helpers Connect uses.
 async function linkStripeAccounts(ctx: MutationCtx, orgs: SeededIds["orgs"]) {
   for (const [key, org] of Object.entries(seedOrgs)) {
     if (!org.stripeConnected) continue;
     const stripeAccountId = seedStripeAccountId(key as SeedOrgKey);
-    await ctx.runMutation(internal.organizations.setStripeAccountId, {
+    await setOrganizationStripeAccountId(ctx, {
       orgId: orgs[key as SeedOrgKey],
       stripeAccountId,
     });
-    await ctx.runMutation(internal.organizations.updateStripeStatus, {
+    await updateOrganizationStripeStatus(ctx, {
       stripeAccountId,
       paymentsEnabled: true,
     });
@@ -360,8 +369,44 @@ async function seedEvent(ctx: MutationCtx, ids: SeededIds, fixture: SeedEvent, i
 export const isSeeded = internalQuery({
   args: {},
   handler: async (ctx): Promise<boolean> => {
-    assertLocalDeployment();
-    return (await findSeedOwner(ctx)) !== null;
+    assertLocalDeployment("Dev seed functions only run on a local Convex backend");
+    return await hasSeedMarker(ctx);
+  },
+});
+
+/**
+ * The WorkOS-affecting rows already in the local database, so the launcher can
+ * seed WorkOS Emulate with entities created at runtime before a restart. Runs
+ * through `convex run`; a cloud deployment refuses it.
+ */
+export const workosSeedState = internalQuery({
+  args: {},
+  handler: async (ctx) => {
+    assertLocalDeployment("Local state is only available on a local Convex backend");
+    const [users, organizations, memberships] = await Promise.all([
+      ctx.db.query("users").take(STATE_LIMIT),
+      ctx.db.query("organizations").take(STATE_LIMIT),
+      ctx.db.query("memberships").take(STATE_LIMIT),
+    ]);
+    return {
+      users: users.map(({ workosUserId, email, firstName, lastName }) => ({
+        workosUserId,
+        email,
+        firstName,
+        lastName,
+      })),
+      organizations: organizations.map(({ _id, workosOrgId, name }) => ({
+        id: _id,
+        workosOrgId,
+        name,
+      })),
+      memberships: memberships.map(({ orgId, workosUserId, role, status }) => ({
+        orgId,
+        workosUserId,
+        role,
+        status,
+      })),
+    };
   },
 });
 
@@ -369,8 +414,8 @@ export const isSeeded = internalQuery({
 export const writeDataset = internalMutation({
   args: { images: v.record(v.string(), v.id("_storage")) },
   handler: async (ctx, { images }): Promise<{ seeded: boolean }> => {
-    assertLocalDeployment();
-    if (await findSeedOwner(ctx)) {
+    assertLocalDeployment("Dev seed functions only run on a local Convex backend");
+    if (await hasSeedMarker(ctx)) {
       // Lost a race with another seed: drop the images this run stored.
       await Promise.all(Object.values(images).map((id) => ctx.storage.delete(id)));
       return { seeded: false };
@@ -381,19 +426,20 @@ export const writeDataset = internalMutation({
     for (const event of seedEvents) {
       await seedEvent(ctx, ids, event, images);
     }
+    await ctx.db.insert("devSeedState", { key: SEED_MARKER, seededAt: Date.now() });
     return { seeded: true };
   },
 });
 
 /**
- * Writes the fixed dataset. Does nothing if the seed owner already exists.
+ * Writes the fixed dataset. Does nothing if the seed marker already exists.
  * Images are generated and stored here, since only actions can store files;
  * everything else is one transaction in `writeDataset`.
  */
 export const seed = internalAction({
   args: {},
   handler: async (ctx): Promise<{ seeded: boolean }> => {
-    assertLocalDeployment();
+    assertLocalDeployment("Dev seed functions only run on a local Convex backend");
     if (await ctx.runQuery(internal.devSeed.isSeeded, {})) return { seeded: false };
     const images: ImageIds = {};
     for (const { key, image, size } of imageSpecs()) {
@@ -408,12 +454,10 @@ export const seed = internalAction({
 export const clearTableBatch = internalMutation({
   args: { table: v.string() },
   handler: async (ctx, { table }): Promise<boolean> => {
-    assertLocalDeployment();
+    assertLocalDeployment("Dev seed functions only run on a local Convex backend");
     const tableName = APP_TABLES.find((name) => name === table);
     if (!tableName) throw new ConvexError(`Unknown table ${table}`);
-    const docs = await ctx.db.query(tableName).take(CLEAR_BATCH);
-    await Promise.all(docs.map((doc) => ctx.db.delete(doc._id)));
-    return docs.length < CLEAR_BATCH;
+    return await deleteTableBatch(ctx, tableName);
   },
 });
 
@@ -421,10 +465,10 @@ export const clearTableBatch = internalMutation({
 export const clearStorageBatch = internalMutation({
   args: {},
   handler: async (ctx): Promise<boolean> => {
-    assertLocalDeployment();
-    const files = await ctx.db.system.query("_storage").take(CLEAR_BATCH);
+    assertLocalDeployment("Dev seed functions only run on a local Convex backend");
+    const files = await ctx.db.system.query("_storage").take(DELETE_BATCH_SIZE);
     await Promise.all(files.map((file) => ctx.storage.delete(file._id)));
-    return files.length < CLEAR_BATCH;
+    return files.length < DELETE_BATCH_SIZE;
   },
 });
 
@@ -436,7 +480,7 @@ export const clearStorageBatch = internalMutation({
 export const reset = internalAction({
   args: {},
   handler: async (ctx): Promise<null> => {
-    assertLocalDeployment();
+    assertLocalDeployment("Dev seed functions only run on a local Convex backend");
     for (const table of APP_TABLES) {
       let empty = false;
       while (!empty) {

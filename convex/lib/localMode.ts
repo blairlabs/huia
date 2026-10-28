@@ -1,3 +1,5 @@
+import { ConvexError } from "convex/values";
+
 const LOOPBACK_HOSTS = new Set(["127.0.0.1", "localhost", "[::1]"]);
 
 // True only on a local Convex backend (`convex dev` with a local or anonymous
@@ -14,4 +16,9 @@ export function isLocalDeployment(): boolean {
   } catch {
     return false;
   }
+}
+
+/** Throws `message` unless this function is running on a local Convex backend. */
+export function assertLocalDeployment(message: string): void {
+  if (!isLocalDeployment()) throw new ConvexError(message);
 }

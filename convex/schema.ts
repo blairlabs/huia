@@ -449,9 +449,15 @@ export default defineSchema({
     replyTo: v.optional(v.string()),
     subject: v.string(),
     html: v.string(),
-    text: v.optional(v.string()),
     idempotencyKey: v.string(),
     // Advanced by the simulated Resend events, like the component's status.
     status: v.union(v.literal("queued"), v.literal("sent"), v.literal("delivered")),
   }).index("by_idempotency_key", ["idempotencyKey"]),
+
+  // Marks the fixed dataset as written (convex/devSeed.ts). Signing in as a
+  // seeded user creates their `users` row, so the marker cannot be a seeded row.
+  devSeedState: defineTable({
+    key: v.string(),
+    seededAt: v.number(),
+  }).index("by_key", ["key"]),
 });

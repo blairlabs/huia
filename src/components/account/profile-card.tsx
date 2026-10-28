@@ -18,7 +18,6 @@ import {
 import { UploadDropzone, type CurrentPreview } from "@/components/ui/upload";
 import { Stack } from "@/components/layout";
 import { Text } from "@/components/text";
-import { EntityAvatar } from "@/components/entity-avatar";
 import { resizeImage } from "@/lib/resize-image";
 import { uploadFileWithWorkflow } from "@/lib/upload-workflow";
 import { toastError } from "@/lib/toast";
@@ -135,27 +134,17 @@ function ProfileForm({ user }: { user: Doc<"users"> }) {
             <Stack gap={4}>
               <Stack gap={2}>
                 <Text className="font-medium text-foreground">Photo</Text>
-                <Stack gap={3} className="flex-row items-center">
-                  <EntityAvatar
-                    className="size-16"
-                    seed={user.email}
-                    name={displayName}
-                    src={user.profilePictureUrl}
-                  />
-                  <div className="flex-1">
-                    <UploadDropzone
-                      accept="image/webp,image/png,image/jpeg"
-                      maxBytes={AVATAR_SOURCE_MAX_BYTES}
-                      disabled={uploading}
-                      busy={uploading}
-                      onUpload={handleFiles}
-                      currentPreview={preview}
-                      chooseLabel={preview ? "Change photo" : "Upload photo"}
-                      onRemove={preview ? handleRemove : undefined}
-                      aria-label="Upload profile photo"
-                    />
-                  </div>
-                </Stack>
+                <UploadDropzone
+                  accept="image/webp,image/png,image/jpeg"
+                  maxBytes={AVATAR_SOURCE_MAX_BYTES}
+                  disabled={uploading}
+                  busy={uploading}
+                  onUpload={handleFiles}
+                  currentPreview={preview}
+                  chooseLabel={preview ? "Change" : "Upload"}
+                  onRemove={preview ? handleRemove : undefined}
+                  aria-label="Upload profile photo"
+                />
               </Stack>
 
               <form.AppField name="name">

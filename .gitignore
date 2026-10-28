@@ -27,3 +27,6 @@ todos.json
 # agents
 .claude/worktrees
 .plans
+
+# local dev: generated emulator seeds
+.dev/

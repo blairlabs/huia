@@ -142,3 +142,9 @@ export async function syncLocalConvexEnv(
   await runConvex(target, ["env", "set", "--force"], { input, quiet: true });
   return changed;
 }
+
+/** The local backend's HTTP actions origin, where webhooks are delivered. */
+export function localConvexSiteUrl(): string {
+  const config = JSON.parse(readFileSync(LOCAL_BACKEND_CONFIG, "utf8")) as LocalBackendConfig;
+  return `http://127.0.0.1:${config.ports.site}`;
+}

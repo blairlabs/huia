@@ -2,6 +2,7 @@
 import path from "node:path";
 import { ROOT } from "./convex.ts";
 import type { Ports } from "./ports.ts";
+import { workosEmulatorService } from "./workosEmulator.ts";
 
 /**
  * A process `pnpm dev` runs next to `convex dev`. The launcher gives each
@@ -43,4 +44,4 @@ export const appService: DevService = {
  * Stand-ins for external services, started only against a local Convex
  * backend. Add an entry here to plug in an emulator.
  */
-export const emulatorServices: readonly DevService[] = [];
+export const emulatorServices: readonly DevService[] = [workosEmulatorService];

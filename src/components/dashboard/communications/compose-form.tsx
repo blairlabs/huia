@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { useNavigate } from "@tanstack/react-router";
 import { useMutation } from "convex/react";
 import { z } from "zod";
@@ -61,6 +61,11 @@ export function ComposeForm({
   const createAndSend = useMutation(api.communications.createAndSend);
   const navigate = useNavigate();
   const [activeField, setActiveField] = useState<ComposeField>("body");
+  const [earliestScheduleAt, setEarliestScheduleAt] = useState<string | undefined>(undefined);
+
+  useEffect(() => {
+    setEarliestScheduleAt(formatLocalDateTimeInputValue(new Date(Date.now() + 60_000)));
+  }, []);
 
   const form = useAppForm({
     defaultValues: { subject: "", body: "", schedule: false, scheduledAt: "" },
@@ -178,7 +183,7 @@ export function ComposeForm({
                       <field.TextField
                         label="Send at"
                         type="datetime-local"
-                        min={formatLocalDateTimeInputValue(new Date(Date.now() + 60_000))}
+                        min={earliestScheduleAt}
                       />
                     )}
                   </form.AppField>

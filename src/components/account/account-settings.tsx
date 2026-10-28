@@ -1,5 +1,5 @@
 import { UserProfile, UserSecurity, WorkOsWidgets } from "@workos-inc/widgets";
-import { useMemo } from "react";
+import { useEffect, useState } from "react";
 import "./workos-widgets.css";
 import { Stack } from "@/components/layout";
 import { Text } from "@/components/text";
@@ -9,11 +9,19 @@ import { useAuth, usesWorkosEmulator } from "@/lib/auth";
 
 function useResolvedAppearance(): "light" | "dark" {
   const { theme } = useTheme();
-  return useMemo(() => {
-    if (theme === "light") return "light";
-    if (theme === "dark") return "dark";
-    return window.matchMedia("(prefers-color-scheme: dark)").matches ? "dark" : "light";
-  }, [theme]);
+  const [systemAppearance, setSystemAppearance] = useState<"light" | "dark">("light");
+
+  useEffect(() => {
+    const media = window.matchMedia("(prefers-color-scheme: dark)");
+    const update = () => setSystemAppearance(media.matches ? "dark" : "light");
+    update();
+    media.addEventListener("change", update);
+    return () => media.removeEventListener("change", update);
+  }, []);
+
+  if (theme === "light") return "light";
+  if (theme === "dark") return "dark";
+  return systemAppearance;
 }
 
 // WorkOS Emulate does not serve the API behind the profile and security

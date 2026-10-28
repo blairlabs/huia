@@ -10,7 +10,7 @@ import { setTicketCheckedIn } from "./lib/checkIn";
 import { normalizeHexColor } from "./lib/color";
 import { seedEvents, type SeedCampaign, type SeedEvent } from "./lib/devSeedEvents";
 import {
-  seedClub,
+  seedOrg,
   seedMemberships,
   seedUsers,
   type SeedImage,
@@ -70,14 +70,14 @@ function richText(paragraphs: readonly string[]) {
 
 /** Every generated image the dataset uses, keyed for `ImageIds`. */
 function imageSpecs(): { key: string; image: SeedImage; size: readonly [number, number] }[] {
-  const clubImages = [
-    { key: "club-icon", image: seedClub.icon, size: IMAGE_SIZES.icon },
-    { key: "club-logo", image: seedClub.logo, size: IMAGE_SIZES.logo },
+  const orgImages = [
+    { key: "org-icon", image: seedOrg.icon, size: IMAGE_SIZES.icon },
+    { key: "org-logo", image: seedOrg.logo, size: IMAGE_SIZES.logo },
   ];
   const eventImages = seedEvents.flatMap((event) =>
     event.cover ? [{ key: `event-${event.key}`, image: event.cover, size: IMAGE_SIZES.cover }] : [],
   );
-  return [...clubImages, ...eventImages];
+  return [...orgImages, ...eventImages];
 }
 
 async function hasSeedMarker(ctx: QueryCtx): Promise<boolean> {
@@ -91,12 +91,12 @@ async function hasSeedMarker(ctx: QueryCtx): Promise<boolean> {
 
 type SeededIds = {
   users: Record<SeedUserKey, Id<"users">>;
-  club: Id<"organizations">;
+  org: Id<"organizations">;
   /** The admin membership, used as the Organiser for Check-ins. */
   adminMembership: Doc<"memberships">;
 };
 
-// Users, the club, and memberships are upserted by subject/name so a rerun (or
+// Users, the organisation, and memberships are upserted by subject/name so a rerun (or
 // a sign-in before the seed) updates the existing rows instead of duplicating
 // them. Plain helpers rather than nested mutations, keeping the whole dataset
 // in one transaction.
@@ -129,11 +129,11 @@ async function seedPeople(ctx: MutationCtx): Promise<SeededIds> {
     });
   }
 
-  const existingClub = await ctx.db.query("organizations").first();
-  const club: Id<"organizations"> =
-    existingClub?._id ??
+  const existingOrg = await ctx.db.query("organizations").first();
+  const org: Id<"organizations"> =
+    existingOrg?._id ??
     (await ctx.db.insert("organizations", {
-      name: seedClub.name,
+      name: seedOrg.name,
       updatedAt: Date.now(),
     }));
 
@@ -142,7 +142,7 @@ async function seedPeople(ctx: MutationCtx): Promise<SeededIds> {
     const userId = users[membership.user];
     const existing = await ctx.db
       .query("memberships")
-      .withIndex("by_org_and_user", (q) => q.eq("orgId", club).eq("userId", userId))
+      .withIndex("by_org_and_user", (q) => q.eq("orgId", org).eq("userId", userId))
       .unique();
     const membershipId = existing
       ? (await ctx.db.patch(existing._id, {
@@ -152,7 +152,7 @@ async function seedPeople(ctx: MutationCtx): Promise<SeededIds> {
         }),
         existing._id)
       : await ctx.db.insert("memberships", {
-          orgId: club,
+          orgId: org,
           userId,
           role: membership.role,
           status: "active",
@@ -165,16 +165,16 @@ async function seedPeople(ctx: MutationCtx): Promise<SeededIds> {
   }
   if (!adminMembership) throw new ConvexError("Seed needs an admin membership");
 
-  return { users, club, adminMembership };
+  return { users, org, adminMembership };
 }
 
-async function applyBranding(ctx: MutationCtx, club: Id<"organizations">, images: ImageIds) {
-  await ctx.db.patch(club, {
-    name: seedClub.name,
-    accentColor: normalizeHexColor(seedClub.accentColor),
-    publicDescription: richText([seedClub.publicDescription]),
-    iconStorageId: images["club-icon"],
-    logoStorageId: images["club-logo"],
+async function applyBranding(ctx: MutationCtx, org: Id<"organizations">, images: ImageIds) {
+  await ctx.db.patch(org, {
+    name: seedOrg.name,
+    accentColor: normalizeHexColor(seedOrg.accentColor),
+    publicDescription: richText([seedOrg.publicDescription]),
+    iconStorageId: images["org-icon"],
+    logoStorageId: images["org-logo"],
     updatedAt: Date.now(),
   });
 }
@@ -316,7 +316,7 @@ async function seedEvent(ctx: MutationCtx, ids: SeededIds, fixture: SeedEvent, i
   const startDate = utcMidnightInDays(fixture.startInDays);
   const durationDays = fixture.durationDays ?? 1;
   const eventId = await insertEvent(ctx, {
-    orgId: ids.club,
+    orgId: ids.org,
     name: fixture.name,
     status: fixture.status,
     ticketPriceCents: fixture.ticketPriceCents,
@@ -405,7 +405,7 @@ export const writeDataset = internalMutation({
       return { seeded: false };
     }
     const ids = await seedPeople(ctx);
-    await applyBranding(ctx, ids.club, images);
+    await applyBranding(ctx, ids.org, images);
     for (const event of seedEvents) {
       await seedEvent(ctx, ids, event, images);
     }

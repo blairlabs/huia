@@ -36,7 +36,7 @@ export function DashboardBreadcrumbs() {
     campaignId?: string;
   };
   const eventId = event as Id<"events"> | undefined;
-  const club = useQuery(api.organizations.get);
+  const org = useQuery(api.organizations.get);
   const eventDoc = useQuery(api.events.getById, eventId ? { eventId } : "skip");
   const campaign = useQuery(
     api.communications.getCampaignBreadcrumb,
@@ -45,8 +45,8 @@ export function DashboardBreadcrumbs() {
 
   const crumbs = buildCrumbs({
     pathname: pathname.replace(/\/$/, ""),
-    clubLabel: club?.name ?? "Club",
-    clubLoading: club === undefined,
+    orgLabel: org?.name ?? "Organisation",
+    orgLoading: org === undefined,
     eventId,
     eventLabel: eventDoc?.name ?? "Event",
     eventLoading: eventId !== undefined && eventDoc === undefined,
@@ -92,8 +92,8 @@ function BreadcrumbEntry({ crumb, isLast }: { crumb: Crumb; isLast: boolean }) {
 
 function buildCrumbs({
   pathname,
-  clubLabel,
-  clubLoading,
+  orgLabel,
+  orgLoading,
   eventId,
   eventLabel,
   eventLoading,
@@ -101,33 +101,33 @@ function buildCrumbs({
   campaignLoading,
 }: {
   pathname: string;
-  clubLabel: string;
-  clubLoading: boolean;
+  orgLabel: string;
+  orgLoading: boolean;
   eventId?: Id<"events">;
   eventLabel: string;
   eventLoading: boolean;
   campaignLabel: string;
   campaignLoading: boolean;
 }): Crumb[] {
-  const club: Crumb = {
-    label: clubLabel,
-    loading: clubLoading,
+  const org: Crumb = {
+    label: orgLabel,
+    loading: orgLoading,
     skeletonClassName: "w-24",
     to: "/dashboard",
   };
 
-  if (pathname === "/dashboard") return [{ ...club, to: undefined }];
-  if (pathname === "/dashboard/events") return [club, { label: "Events" }];
-  if (pathname === "/dashboard/access") return [club, { label: "Access" }];
+  if (pathname === "/dashboard") return [{ ...org, to: undefined }];
+  if (pathname === "/dashboard/events") return [org, { label: "Events" }];
+  if (pathname === "/dashboard/access") return [org, { label: "Access" }];
   if (pathname.startsWith("/dashboard/settings")) {
-    if (pathname === "/dashboard/settings") return [club, { label: "Settings" }];
+    if (pathname === "/dashboard/settings") return [org, { label: "Settings" }];
     if (pathname === "/dashboard/settings/account") {
-      return [club, { label: "Settings", to: "/dashboard/settings" }, { label: "Account" }];
+      return [org, { label: "Settings", to: "/dashboard/settings" }, { label: "Account" }];
     }
-    return [club, { label: "Settings", to: "/dashboard/settings" }];
+    return [org, { label: "Settings", to: "/dashboard/settings" }];
   }
 
-  if (!eventId) return [club];
+  if (!eventId) return [org];
 
   const eventBase = `/dashboard/events/${eventId}`;
   const eventCrumb: Crumb = {
@@ -136,7 +136,7 @@ function buildCrumbs({
     skeletonClassName: "w-28",
     to: eventBase,
   };
-  const base = [club, { label: "Events", to: "/dashboard/events" }];
+  const base = [org, { label: "Events", to: "/dashboard/events" }];
   if (pathname === eventBase) return [...base, { ...eventCrumb, to: undefined }];
 
   const section = pathname.slice(eventBase.length + 1);

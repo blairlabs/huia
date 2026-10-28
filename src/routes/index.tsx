@@ -25,7 +25,7 @@ import { Skeleton } from "@/components/ui/skeleton";
 import { LineSkeleton } from "@/components/line-skeleton";
 import { formatEventDates, formatPrice } from "@/lib/format";
 
-export const Route = createFileRoute("/")({ component: ClubPage });
+export const Route = createFileRoute("/")({ component: OrgPage });
 
 type PublicEvent = FunctionReturnType<typeof api.organizations.listPublicEvents>["page"][number];
 
@@ -88,7 +88,7 @@ function EventCard({ event }: { event: PublicEvent }) {
 
 const skeletonCards = ["first", "second", "third"] as const;
 
-function ClubPageSkeleton() {
+function OrgPageSkeleton() {
   return (
     <div className="min-h-svh">
       <Container as="header" size="5xl">
@@ -125,7 +125,7 @@ function ClubPageSkeleton() {
   );
 }
 
-function ClubPage() {
+function OrgPage() {
   const page = useQuery(api.organizations.getPublicPage);
   const events = usePaginatedQuery(
     api.organizations.listPublicEvents,
@@ -133,7 +133,7 @@ function ClubPage() {
     { initialNumItems: PUBLIC_EVENT_PAGE_SIZE },
   );
 
-  if (page === undefined || events.status === "LoadingFirstPage") return <ClubPageSkeleton />;
+  if (page === undefined || events.status === "LoadingFirstPage") return <OrgPageSkeleton />;
   if (page === null) throw notFound();
 
   return (

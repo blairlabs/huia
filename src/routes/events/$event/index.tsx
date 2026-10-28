@@ -26,15 +26,15 @@ function PublicEvent() {
   if (data === undefined) return <PublicEventSkeleton />;
   if (data === null) throw notFound();
 
-  const { event: ev, org: club } = data;
+  const { event: ev, org } = data;
   const acceptingRegistrations = isAcceptingRegistrations(ev.status);
   const waitlistOpen = isWaitlistStatus(ev.status);
 
   return (
-    <PublicPage org={club}>
+    <PublicPage org={org}>
       <div className="min-h-svh">
         <Container as="header" size="5xl">
-          <PublicEventBreadcrumb org={club} eventName={ev.name} />
+          <PublicEventBreadcrumb org={org} eventName={ev.name} />
         </Container>
 
         <Container as="main" size="5xl" className="py-0 pb-24">
@@ -111,7 +111,7 @@ function PublicEvent() {
               <RichTextRenderer content={ev.description} />
             ) : null}
 
-            <PolicyLinks org={club} className="text-muted-foreground" />
+            <PolicyLinks org={org} className="text-muted-foreground" />
           </Stack>
         </Container>
       </div>

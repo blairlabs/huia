@@ -6,7 +6,7 @@ import type { NavItem } from "./types";
 
 const items: NavItem[] = [
   {
-    label: "Club",
+    label: "Organisation",
     to: "/dashboard/settings",
     icon: Settings02Icon,
     exact: true,

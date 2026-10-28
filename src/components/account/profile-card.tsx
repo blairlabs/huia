@@ -23,7 +23,7 @@ import { uploadFileWithWorkflow } from "@/lib/upload-workflow";
 import { toastError } from "@/lib/toast";
 
 // The client resizes to a small square first; the server then enforces the
-// icon cap (512 KB) on the stored file, matching the club icon pipeline.
+// icon cap (512 KB) on the stored file, matching the organisation icon pipeline.
 const AVATAR_SOURCE_MAX_BYTES = 5 * 1024 * 1024;
 
 const profileSchema = z.object({

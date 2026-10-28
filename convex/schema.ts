@@ -57,7 +57,7 @@ export const richTextContent = v.object({
 });
 export type RichTextContent = Infer<typeof richTextContent>;
 
-// One club, one role. Everyone with an active Membership is an admin.
+// One organisation, one role. Everyone with an active Membership is an admin.
 export const membershipRole = v.literal("admin");
 export const membershipStatus = v.union(v.literal("active"), v.literal("inactive"));
 export const eventStatus = v.union(
@@ -148,7 +148,7 @@ export default defineSchema({
     .index("by_subject", ["subject"])
     .index("by_avatar_storage", ["avatarStorageId"]),
 
-  // The one club this deployment runs. A seeded row; nothing reads a slug.
+  // The one organisation this deployment runs. A seeded row; nothing reads a slug.
   organizations: defineTable({
     name: v.string(),
     iconStorageId: v.optional(v.id("_storage")),

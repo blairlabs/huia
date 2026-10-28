@@ -66,11 +66,11 @@ function AccentColorSourceSelect({
       >
         <SelectTrigger id="accent-colour-source" className="w-full">
           <span data-slot="select-value">
-            {config.accentColorSource === "organization" ? "Club colour" : "Custom colour"}
+            {config.accentColorSource === "organization" ? "Organisation colour" : "Custom colour"}
           </span>
         </SelectTrigger>
         <SelectContent align="start">
-          <SelectItem value="organization">Club colour</SelectItem>
+          <SelectItem value="organization">Organisation colour</SelectItem>
           <SelectItem value="custom">Custom colour</SelectItem>
         </SelectContent>
       </Select>

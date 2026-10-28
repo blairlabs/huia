@@ -3,8 +3,8 @@ import { Row } from "@/components/layout";
 type PolicyOrg = { termsUrl?: string | null; privacyUrl?: string | null };
 
 /**
- * The club's policy links. Lectern does not render the policy body: each link
- * opens the club's own page in a new tab. Empty fields hide their link.
+ * The organisation's policy links. Lectern does not render the policy body: each link
+ * opens the organisation's own page in a new tab. Empty fields hide their link.
  */
 export function PolicyLinks({ org, className }: { org: PolicyOrg; className?: string }) {
   const links = [

@@ -86,7 +86,7 @@ function PaymentStatusContent({
         <Stack gap={1} className="items-center">
           <Text variant="title">We couldn't confirm this payment</Text>
           <Text variant="muted">
-            If you were charged, contact the club with your payment details.
+            If you were charged, contact the organisation with your payment details.
           </Text>
         </Stack>
         <Button variant="outline" onClick={onBack}>
@@ -146,12 +146,12 @@ function Success() {
 
   const state = getPaymentState(status, timedOut);
   const accessToken = status.status === "completed" ? status.accessToken : undefined;
-  const club = publicEvent?.org ?? null;
+  const org = publicEvent?.org ?? null;
 
   return (
-    <PublicPage org={club}>
+    <PublicPage org={org}>
       <Container size="md" className="flex min-h-svh flex-col">
-        {club ? <OrgBrand org={club} className="mb-8" /> : null}
+        {org ? <OrgBrand org={org} className="mb-8" /> : null}
         <Card>
           <CardContent className="py-10">
             <Stack gap={6} className="items-center text-center">

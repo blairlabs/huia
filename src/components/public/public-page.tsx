@@ -2,7 +2,7 @@ import type { ReactNode } from "react";
 import { orgAccentCss } from "@/lib/org-accent";
 
 /**
- * Wraps a public page in the club's accent tokens. The accent cascades to every
+ * Wraps a public page in the organisation's accent tokens. The accent cascades to every
  * primary button, focus ring, and link inside.
  */
 export function PublicPage({

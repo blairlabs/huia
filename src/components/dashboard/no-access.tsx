@@ -20,7 +20,8 @@ export function NoAccess() {
           <Stack gap={2}>
             <Text variant="title">Waiting for access</Text>
             <Text variant="muted">
-              An admin has to grant you access before you can help run the club&apos;s events.
+              An admin has to grant you access before you can help run the organisation&apos;s
+              events.
             </Text>
           </Stack>
           <ProfileCard />

@@ -6,8 +6,8 @@ import { SidebarMenu, SidebarMenuButton, SidebarMenuItem } from "@/components/ui
 import { LineSkeleton } from "@/components/line-skeleton";
 import { Skeleton } from "@/components/ui/skeleton";
 
-/** The club's mark and name at the top of the dashboard sidebar. */
-export function ClubBrand() {
+/** The organisation's mark and name at the top of the dashboard sidebar. */
+export function SidebarOrgBrand() {
   const org = useQuery(api.organizations.get);
 
   if (org === undefined) {

@@ -18,7 +18,7 @@ export function OrgNav() {
 
   return (
     <SidebarGroup>
-      <SidebarGroupLabel>Club</SidebarGroupLabel>
+      <SidebarGroupLabel>Organisation</SidebarGroupLabel>
       <NavMenu items={items} />
     </SidebarGroup>
   );

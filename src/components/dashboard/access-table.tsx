@@ -88,7 +88,7 @@ function RevokeButton({ membershipId, name }: { membershipId: Id<"memberships">;
         title="Revoke access?"
         description={
           <>
-            {name} will no longer be able to manage the club. Their earlier check-ins stay
+            {name} will no longer be able to manage the organisation. Their earlier check-ins stay
             attributed to them, and an admin can grant access again later.
           </>
         }
@@ -141,7 +141,7 @@ export function AccessTable({ list, currentUserId }: { list: PeopleList; current
             </EmptyTitle>
             <EmptyDescription>
               {people.length === 0
-                ? "People appear here once they sign in with their club account."
+                ? "People appear here once they sign in with their organisation account."
                 : "Try a different name or email."}
             </EmptyDescription>
           </EmptyHeader>

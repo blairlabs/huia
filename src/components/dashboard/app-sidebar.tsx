@@ -1,7 +1,7 @@
 import { useParams, useRouterState } from "@tanstack/react-router";
 import type { Id } from "@/convex/_generated/dataModel";
 import { Sidebar, SidebarContent, SidebarFooter, SidebarHeader } from "@/components/ui/sidebar";
-import { ClubBrand } from "./club-brand";
+import { SidebarOrgBrand } from "./sidebar-org-brand";
 import { EventNav } from "./sidebar/event-nav";
 import { OrgNav } from "./sidebar/org-nav";
 import { SettingsNav } from "./sidebar/settings-nav";
@@ -17,7 +17,7 @@ export function AppSidebar() {
   return (
     <Sidebar>
       <SidebarHeader>
-        <ClubBrand />
+        <SidebarOrgBrand />
       </SidebarHeader>
       <SidebarContent>
         {isSettingsPage ? <SettingsNav /> : eventId ? <EventNav eventId={eventId} /> : <OrgNav />}

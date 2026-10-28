@@ -6,7 +6,7 @@ import { getCurrentMembership, requireAdmin, requireOrganization } from "./lib/a
 import { CAPPED_LIST_READ_LIMIT, toCappedList } from "./lib/cappedList";
 import { upsertAdminMembership } from "./lib/memberships";
 
-/** The caller's role in the club, or null when they have no access yet. */
+/** The caller's role in the organisation, or null when they have no access yet. */
 export const current = query({
   args: {},
   handler: async (ctx): Promise<Doc<"memberships">["role"] | null> => {

@@ -2,7 +2,7 @@ import { useQuery } from "convex/react";
 import { api } from "@/convex/_generated/api";
 
 /**
- * The signed-in person's role in the one club, and the club's settings. `org`
+ * The signed-in person's role in the one organisation, and the organisation's settings. `org`
  * is skipped until the caller is an admin, so a person without access never
  * hits the membership-gated query.
  */

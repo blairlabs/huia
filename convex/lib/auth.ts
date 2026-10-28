@@ -17,7 +17,7 @@ export async function requireUser(ctx: QueryCtx | MutationCtx): Promise<Doc<"use
   return user;
 }
 
-/** The one club row. There is exactly one organisation per deployment. */
+/** The one organisation row. There is exactly one organisation per deployment. */
 export async function getOrganization(
   ctx: QueryCtx | MutationCtx,
 ): Promise<Doc<"organizations"> | null> {
@@ -28,7 +28,7 @@ export async function requireOrganization(
   ctx: QueryCtx | MutationCtx,
 ): Promise<Doc<"organizations">> {
   const org = await getOrganization(ctx);
-  if (!org) throw new ConvexError("Club is not set up");
+  if (!org) throw new ConvexError("Organisation is not set up");
   return org;
 }
 
@@ -46,7 +46,7 @@ export async function getMembership(
   return membership;
 }
 
-/** The caller's active membership in the club, or null. */
+/** The caller's active membership in the organisation, or null. */
 export async function getCurrentMembership(
   ctx: QueryCtx | MutationCtx,
 ): Promise<Doc<"memberships"> | null> {
@@ -60,7 +60,7 @@ export async function requireMembership(
   orgId?: Id<"organizations">,
 ): Promise<Doc<"memberships">> {
   const membership = orgId ? await getMembership(ctx, orgId) : await getCurrentMembership(ctx);
-  if (!membership) throw new ConvexError("You do not have access to this club");
+  if (!membership) throw new ConvexError("You do not have access to this organisation");
   return membership;
 }
 

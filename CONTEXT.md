@@ -1,21 +1,21 @@
 # Lectern
 
-Event registration and ticketing for one club.
+Event registration and ticketing for one organisation.
 
 ## Conventions
 
-Prose and UI copy use British "organisation" where the `organizations` table is meant in a data-model sense, but the deployment is described as the **Club** in user-facing language. Code identifiers use US "organization" to match the `organizations` table.
+Prose and UI copy use British "organisation". Code identifiers use US "organization" (or `org`) to match the `organizations` table.
 
 ## Language
 
-### The club and people
+### The organisation and people
 
-**Club**:
-The single organisation this deployment runs. Its name, icon, logo, accent colour, description, and policy links are the branding participants see on the club page, Events, Tickets, and emails. There is exactly one.
-_Avoid_: Organisation (in prose), tenant, workspace, account
+**Organisation**:
+The single group this deployment runs, such as a club or society. Its name, icon, logo, accent colour, description, and policy links are the branding participants see on the Organisation page, Events, Tickets, and emails. There is exactly one.
+_Avoid_: Organisation, tenant, workspace, account
 
 **Membership**:
-A person's place in the Club. Every Membership is an **admin**; there is no second role. A Membership is active or inactive. Only an active Membership grants access, and revoking sets it inactive so earlier check-ins still resolve.
+A person's place in the Organisation. Every Membership is an **admin**; there is no second role. A Membership is active or inactive. Only an active Membership grants access, and revoking sets it inactive so earlier check-ins still resolve.
 _Avoid_: Seat, team member, owner, role
 
 **Admin**:
@@ -26,14 +26,14 @@ _Avoid_: Organiser, owner, host, staff
 The list of people who have signed in, and whether each is an admin. An admin grants or revokes it on the Access screen. There is no email invite, and the last admin cannot be revoked.
 
 **Branding**:
-The Club's icon, logo, and accent colour. The icon is the small square mark beside the Club's name; the logo and accent colour appear on badges.
+The Organisation's icon, logo, and accent colour. The icon is the small square mark beside the Organisation's name; the logo and accent colour appear on badges.
 _Avoid_: Theme, brand kit
 
 **Policy links**:
-Two optional https URLs on the Club: event terms and privacy policy. Empty hides that link. Lectern does not render the policy body; public pages open the Club's own pages in a new tab.
+Two optional https URLs on the Organisation: event terms and privacy policy. Empty hides that link. Lectern does not render the policy body; public pages open the Organisation's own pages in a new tab.
 
-**Club page**:
-The page at `/` anyone can view without signing in: the Club's name, description, policy links, and its public Events.
+**Organisation page**:
+The page at `/` anyone can view without signing in: the Organisation's name, description, policy links, and its public Events.
 _Avoid_: Landing page, storefront, home page
 
 **Public page**:
@@ -43,7 +43,7 @@ _Avoid_: Listing
 ### Events and registration
 
 **Event**:
-A dated gathering run by the Club that people can register for, at `/events/$event`. An Event is all-day and spans its start through end dates inclusive (a single day when only the start is set); it has no start date until one is set. Slugs are unique across the site.
+A dated gathering run by the Organisation that people can register for, at `/events/$event`. An Event is all-day and spans its start through end dates inclusive (a single day when only the start is set); it has no start date until one is set. Slugs are unique across the site.
 _Avoid_: Meeting, listing
 
 **Draft**:
@@ -132,7 +132,7 @@ _Avoid_: Broadcast, newsletter, mailing list, marketing email
 
 ## Relationships
 
-- The **Club** has many **Memberships** and many **Events**.
+- The **Organisation** has many **Memberships** and many **Events**.
 - An **Event** has many **Participant Fields**, **Discount Codes**, **Checkouts**, **Registrations**, and **Waitlist Entries**, and at most one **Badge Template**.
 - A **Registration** belongs to one **Participant** and has one **Ticket**.
 - A completed **Checkout** creates one **Registration**.

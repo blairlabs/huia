@@ -8,7 +8,7 @@ import {
   type EventStatus,
 } from "@/convex/lib/eventStatus";
 
-/** Looks up a public Event by its site-wide slug, with the club it belongs to. */
+/** Looks up a public Event by its site-wide slug, with the organisation it belongs to. */
 export async function getPublicEventBySlug(
   ctx: QueryCtx | MutationCtx,
   eventSlug: string,

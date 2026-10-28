@@ -1,6 +1,6 @@
 # Lectern
 
-Event registration and ticketing for one club.
+Event registration and ticketing for one organisation.
 
 ## Getting started
 
@@ -22,7 +22,7 @@ Open the app and click **Continue**. The issuer's login page lists the seeded ac
 
 | Account               | Sees                                                        |
 | --------------------- | ----------------------------------------------------------- |
-| `olivia@lectern.test` | The club's dashboard. She is the seeded admin.              |
+| `olivia@lectern.test` | The organisation's dashboard. She is the seeded admin.      |
 | `sam@lectern.test`    | The holding screen: he has signed in but has no access yet. |
 
 Sign in as Olivia, open **Access**, and grant Sam access to try both sides.
@@ -33,12 +33,12 @@ The issuer keeps everything but its signing key in memory. The key is generated 
 
 `pnpm db:seed` loads a small fixed dataset, enough to see every screen with realistic data. Dates are relative to the day you seed, so upcoming events stay upcoming.
 
-- **UOACYS**, the one club, with branding (icon, logo, accent colour) and a public description.
+- **UOACYS**, the one organisation, with branding (icon, logo, accent colour) and a public description.
 - Olivia is the admin. Sam has signed in and has no membership.
 - A free meetup with custom participant fields, answers, a sent campaign with mixed delivery results, a scheduled campaign and a badge template; a NZ$25 workshop with discount codes (`EARLYBIRD` 20% off, `FRIENDS` $5 off, inactive `CREW`); a waitlist event with entries; a past, closed night market with most participants checked in; a draft hackathon; and two more free events.
 - 50 registrations in total, plus event images.
 
-Seeding sends no email. `pnpm db:reset` empties the local database, file storage and the Stripe emulator's state, then seeds again. Both scripts work whether or not `pnpm dev` is running, and refuse to touch a cloud deployment. The dataset is data in `convex/lib/devSeedFixtures.ts` (people and the club) and `convex/lib/devSeedEvents.ts` (everything else).
+Seeding sends no email. `pnpm db:reset` empties the local database, file storage and the Stripe emulator's state, then seeds again. Both scripts work whether or not `pnpm dev` is running, and refuse to touch a cloud deployment. The dataset is data in `convex/lib/devSeedFixtures.ts` (people and the organisation) and `convex/lib/devSeedEvents.ts` (everything else).
 
 ### Payments locally
 
@@ -114,7 +114,7 @@ The Authentik provider is a public client using PKCE. Its redirect URI is `<VITE
 
 The first person to sign in becomes the admin. Anyone else who signs in gets a user row and the holding screen until an admin grants them access on **Access**. Authentik groups are not read; Lectern is the list of admins.
 
-On a fresh deployment with no organisation row, `ensureClub` creates a public club named **Club** as part of the first sign-in. It does not fail with "Club is not set up". Rename the club in **Settings** after signing in.
+On a fresh deployment with no organisation row, `ensureOrg` creates a public organisation named **Organisation** as part of the first sign-in. It does not fail with "Organisation is not set up". Rename the organisation in **Settings** after signing in.
 
 ### Webhooks
 

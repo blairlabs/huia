@@ -114,7 +114,7 @@ export const registerAvatarStorage = mutation({
     if (!upload || upload.userId !== user._id) {
       throw new ConvexError("Avatar upload is not valid for this user");
     }
-    // A storage id may already belong to a banner, club image, sponsor logo,
+    // A storage id may already belong to a banner, organisation image, sponsor logo,
     // avatar, or another pending upload. Only this row's own pending id is
     // replaceable; claiming anything else would let a later upload delete it.
     if (await isStorageInUse(ctx, storageId, ownPendingUpload(uploadId))) {

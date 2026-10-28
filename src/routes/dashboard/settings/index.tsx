@@ -6,10 +6,10 @@ import { OrgBrandingCard } from "@/components/dashboard/org-branding-card";
 import { useOrg } from "@/lib/use-org";
 
 export const Route = createFileRoute("/dashboard/settings/")({
-  component: ClubSettings,
+  component: OrgSettings,
 });
 
-function ClubSettings() {
+function OrgSettings() {
   const { org, isAdmin } = useOrg();
 
   if (org === undefined) return <OrgSettingsSkeleton />;
@@ -19,7 +19,7 @@ function ClubSettings() {
     <Stack gap={6}>
       <Stack gap={1}>
         <Text variant="title">Settings</Text>
-        <Text variant="muted">How the club appears on its public pages.</Text>
+        <Text variant="muted">How the organisation appears on its public pages.</Text>
       </Stack>
       <OrgBrandingCard key={org._id} org={org} isAdmin={isAdmin} />
     </Stack>

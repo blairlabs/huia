@@ -81,13 +81,13 @@ export function OrgLogoSettingsCard({
   return (
     <Card>
       <CardHeader>
-        <CardTitle>Club logo</CardTitle>
+        <CardTitle>Organisation logo</CardTitle>
         <CardAction>
           <form.AppField name="showLogo">
             {(field) => (
               <Switch
                 id="show-logo"
-                aria-label="Club logo"
+                aria-label="Organisation logo"
                 checked={Boolean(field.state.value)}
                 onBlur={field.handleBlur}
                 onCheckedChange={(checked) => field.handleChange(Boolean(checked))}
@@ -100,7 +100,7 @@ export function OrgLogoSettingsCard({
         <CardContent>
           <Stack gap={4}>
             <Link to="/dashboard/settings" className={buttonVariants({ variant: "outline" })}>
-              Change club logo
+              Change organisation logo
             </Link>
             <LogoAlignmentSelect
               id="org-logo-alignment"

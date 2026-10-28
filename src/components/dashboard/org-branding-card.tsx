@@ -34,7 +34,7 @@ const policyUrlSchema = z
   .refine((value) => value === "" || isHttpsUrl(value), "Enter an https:// link");
 
 const brandingSchema = z.object({
-  name: z.string().trim().min(1, "Club name is required"),
+  name: z.string().trim().min(1, "Organisation name is required"),
   accent: z.string().trim().min(1, "Accent colour is required"),
   publicDescription: richTextFieldSchema.superRefine((value, ctx) => {
     if (richTextToPlainText(value).length > PUBLIC_DESCRIPTION_MAX_CHARS) {
@@ -84,7 +84,7 @@ export function OrgBrandingCard({ org, isAdmin }: { org: Org; isAdmin: boolean }
         resetIfUnedited(form, value, saved);
         toast.success("Settings saved");
       } catch (err) {
-        toastError(err, "Could not save club settings");
+        toastError(err, "Could not save organisation settings");
       }
     },
   });
@@ -113,7 +113,7 @@ export function OrgBrandingCard({ org, isAdmin }: { org: Org; isAdmin: boolean }
             <Stack gap={4}>
               <form.AppField name="name">
                 {(field) => (
-                  <field.TextField id="club-name" label="Club name" disabled={!isAdmin} />
+                  <field.TextField id="org-name" label="Organisation name" disabled={!isAdmin} />
                 )}
               </form.AppField>
               <LogoUpload kind="icon" currentPreview={org.iconPreview} disabled={!isAdmin} />
@@ -144,7 +144,7 @@ export function OrgBrandingCard({ org, isAdmin }: { org: Org; isAdmin: boolean }
                       onChange={field.handleChange}
                       disabled={!isAdmin}
                     />
-                    <Text variant="muted">Shown on the club page.</Text>
+                    <Text variant="muted">Shown on the organisation page.</Text>
                   </Stack>
                 )}
               </form.AppField>
@@ -184,7 +184,7 @@ export function OrgBrandingCard({ org, isAdmin }: { org: Org; isAdmin: boolean }
                 Save changes
               </form.SubmitButton>
             ) : (
-              <Text variant="muted">Only admins can edit club settings.</Text>
+              <Text variant="muted">Only admins can edit organisation settings.</Text>
             )}
           </CardFooter>
           {isAdmin ? (

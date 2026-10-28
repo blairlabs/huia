@@ -10,7 +10,7 @@ function Login() {
   return (
     <AuthScreen
       title="Sign in"
-      description="Use your club account to manage events."
+      description="Use your organisation account to manage events."
       action={() => {
         void signIn().catch((err) => toastError(err, "Could not sign in"));
       }}

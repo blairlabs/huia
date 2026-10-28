@@ -102,7 +102,7 @@ export function LogoUpload({
         currentPreview={currentPreview}
         chooseLabel={hasImage ? "Change" : "Upload"}
         onRemove={hasImage ? handleRemove : undefined}
-        aria-label={`Upload club ${label.toLowerCase()}`}
+        aria-label={`Upload organisation ${label.toLowerCase()}`}
       />
     </Stack>
   );

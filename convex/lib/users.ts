@@ -71,21 +71,21 @@ export async function applyIdentity(
   return existing._id;
 }
 
-// Used only when a deployment signs someone in before its club row exists, so
-// the first admin can always get in and rename the club in settings. The local
+// Used only when a deployment signs someone in before its organisation row exists, so
+// the first admin can always get in and rename the organisation in settings. The local
 // seed replaces this name and applies the real branding.
-const PLACEHOLDER_CLUB_NAME = "Club";
+const PLACEHOLDER_ORG_NAME = "Organisation";
 
 /**
- * The club row, created on first sign-in if it is missing. Convex retries a
+ * The organisation row, created on first sign-in if it is missing. Convex retries a
  * transaction whose read range another insert changed, so two simultaneous
- * first sign-ins cannot create two clubs.
+ * first sign-ins cannot create two organisations.
  */
-async function ensureClub(ctx: MutationCtx): Promise<Id<"organizations">> {
+async function ensureOrg(ctx: MutationCtx): Promise<Id<"organizations">> {
   const org = await getOrganization(ctx);
   if (org) return org._id;
   return await ctx.db.insert("organizations", {
-    name: PLACEHOLDER_CLUB_NAME,
+    name: PLACEHOLDER_ORG_NAME,
     updatedAt: Date.now(),
   });
 }
@@ -96,7 +96,7 @@ async function ensureClub(ctx: MutationCtx): Promise<Id<"organizations">> {
  * landed first and does not insert a second.
  */
 async function grantFirstAdmin(ctx: MutationCtx, userId: Id<"users">): Promise<void> {
-  const orgId = await ensureClub(ctx);
+  const orgId = await ensureOrg(ctx);
 
   const activeAdmin = await ctx.db
     .query("memberships")

@@ -75,15 +75,15 @@ async function requirePendingBrandingStorage(
 ) {
   const upload = await getBrandingUpload(ctx, orgId, field);
   if (!upload?.pendingStorageId || upload.pendingStorageId !== storageId) {
-    throw new ConvexError("Branding upload is not valid for this club");
+    throw new ConvexError("Branding upload is not valid for this organisation");
   }
   return upload;
 }
 
 export async function withBrandingUrls(ctx: QueryCtx, org: Doc<"organizations">) {
   const [icon, logo] = await Promise.all([
-    imageStoragePreview(ctx, org.iconStorageId, `${org.name} icon`, "Club icon"),
-    imageStoragePreview(ctx, org.logoStorageId, `${org.name} logo`, "Club logo"),
+    imageStoragePreview(ctx, org.iconStorageId, `${org.name} icon`, "Organisation icon"),
+    imageStoragePreview(ctx, org.logoStorageId, `${org.name} logo`, "Organisation logo"),
   ]);
   return {
     ...org,
@@ -96,8 +96,8 @@ export async function withBrandingUrls(ctx: QueryCtx, org: Doc<"organizations">)
 
 export async function toPublicOrg(ctx: QueryCtx, org: Doc<"organizations">) {
   const [icon, logo] = await Promise.all([
-    imageStoragePreview(ctx, org.iconStorageId, `${org.name} icon`, "Club icon"),
-    imageStoragePreview(ctx, org.logoStorageId, `${org.name} logo`, "Club logo"),
+    imageStoragePreview(ctx, org.iconStorageId, `${org.name} icon`, "Organisation icon"),
+    imageStoragePreview(ctx, org.logoStorageId, `${org.name} logo`, "Organisation logo"),
   ]);
   return {
     _id: org._id,
@@ -119,7 +119,7 @@ export async function getIconUrl(ctx: QueryCtx, org: Doc<"organizations">) {
 
 const DAY_MS = 24 * 60 * 60 * 1000;
 
-/** The club's settings, for an admin's dashboard. */
+/** The organisation's settings, for an admin's dashboard. */
 export const get = query({
   args: {},
   handler: async (ctx) => {
@@ -130,7 +130,7 @@ export const get = query({
 });
 
 /**
- * The club page header: branding, description, and policy links.
+ * The organisation page header: branding, description, and policy links.
  */
 export const getPublicPage = query({
   args: {},
@@ -160,7 +160,7 @@ async function publicEventCard(ctx: QueryCtx, event: Doc<"events">) {
 }
 
 /**
- * One page of the club's upcoming public Events, soonest start first. The index
+ * One page of the organisation's upcoming public Events, soonest start first. The index
  * orders by start; the filter keeps ended Events out, so a page only shows what
  * it can order correctly. An Event's last day is inclusive and stored at UTC
  * midnight, so it stays upcoming until the next day begins.
@@ -210,7 +210,7 @@ export const updateBranding = mutation({
     const patch: Record<string, unknown> = { updatedAt: Date.now() };
     if (rest.name !== undefined) {
       const name = rest.name.trim();
-      if (!name) throw new ConvexError("Club name is required");
+      if (!name) throw new ConvexError("Organisation name is required");
       patch.name = name;
     }
     if (rest.accentColor !== undefined) patch.accentColor = normalizeHexColor(rest.accentColor);
@@ -270,7 +270,7 @@ export const updateBranding = mutation({
   },
 });
 
-// Icon and logo uploads are tracked per club/field so only claimed blobs can be
+// Icon and logo uploads are tracked per organisation/field so only claimed blobs can be
 // adopted in `updateBranding` or deleted in `cleanupBrandingUpload`.
 export const generateBrandingUploadUrl = mutation({
   args: { field: v.union(v.literal("icon"), v.literal("logo")) },
@@ -310,7 +310,7 @@ export const registerBrandingStorage = mutation({
     await requireAdmin(ctx, org._id);
     const upload = await ctx.db.get(uploadId);
     if (!upload || upload.orgId !== org._id || upload.field !== field) {
-      throw new ConvexError("Branding upload is not valid for this club");
+      throw new ConvexError("Branding upload is not valid for this organisation");
     }
     if (upload.pendingStorageId && upload.pendingStorageId !== storageId) {
       await ctx.storage.delete(upload.pendingStorageId);

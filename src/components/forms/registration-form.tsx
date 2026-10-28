@@ -35,13 +35,13 @@ export function RegistrationForm({
   eventName,
   fields,
   ticketPriceCents,
-  club,
+  org,
 }: {
   event: string;
   eventName: string;
   fields: RegistrationField[];
   ticketPriceCents: number;
-  club: PublicEvent["org"];
+  org: PublicEvent["org"];
 }) {
   const register = useMutation(api.registrations.register);
   const createCheckout = useAction(api.checkoutsActions.createCheckout);
@@ -130,7 +130,7 @@ export function RegistrationForm({
   return (
     <Container size="5xl">
       <div className="mb-8">
-        <PublicRegisterBreadcrumb org={club} eventSlug={event} eventName={eventName} />
+        <PublicRegisterBreadcrumb org={org} eventSlug={event} eventName={eventName} />
       </div>
       <Stack gap={6}>
         <Stack gap={1}>
@@ -219,7 +219,7 @@ export function RegistrationForm({
             </form>
           </CardContent>
         </Card>
-        <PolicyLinks org={club} className="text-muted-foreground" />
+        <PolicyLinks org={org} className="text-muted-foreground" />
       </Stack>
     </Container>
   );

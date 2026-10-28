@@ -1,4 +1,4 @@
-// The people and club in the local-development dataset written by
+// The people and organisation in the local-development dataset written by
 // `pnpm db:seed`. Events and everything under them are in devSeedEvents.ts.
 //
 // Plain data with no Convex imports, so Node scripts (such as the local auth
@@ -21,7 +21,7 @@ export type SeedUser = {
 /** Two colours for a generated image (see convex/lib/devSeedImages.ts). */
 export type SeedImage = { from: string; to: string };
 
-export type SeedClub = {
+export type SeedOrg = {
   name: string;
   accentColor: string;
   icon: SeedImage;
@@ -51,15 +51,15 @@ export const seedUsers = {
   },
 } as const satisfies Record<SeedUserKey, SeedUser>;
 
-/** The one club. Its name, branding, and description are seeded, not hardcoded. */
-export const seedClub = {
+/** The one organisation. Its name, branding, and description are seeded, not hardcoded. */
+export const seedOrg = {
   name: "UOACYS",
   accentColor: "#0e7490",
   icon: { from: "#0e7490", to: "#164e63" },
   logo: { from: "#0e7490", to: "#22d3ee" },
   publicDescription:
     "The University of Auckland Cyber Security Club. Workshops, CTFs, and talks for students who want to break things responsibly.",
-} as const satisfies SeedClub;
+} as const satisfies SeedOrg;
 
 /**
  * Olivia is the admin. Sam has signed in but has no membership, so the holding

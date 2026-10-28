@@ -157,7 +157,7 @@ function OrgPage() {
                 ) : null}
                 <PolicyLinks org={page.org} className="text-muted-foreground" />
               </Stack>
-              <Text variant="title">Upcoming events</Text>
+              <Text variant="heading">Upcoming events</Text>
             </Stack>
 
             {events.status === "LoadingFirstPage" ? (

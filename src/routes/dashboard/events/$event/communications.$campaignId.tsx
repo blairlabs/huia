@@ -84,9 +84,7 @@ function Deliveries({
   return (
     <Stack gap={2}>
       <Row className="justify-between">
-        <Text variant="title" className="text-lg">
-          Deliveries
-        </Text>
+        <Text variant="subheading">Deliveries</Text>
         <NativeSelect
           size="sm"
           aria-label="Filter deliveries by status"

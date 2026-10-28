@@ -20,7 +20,7 @@
     "typecheck:convex": "tsc -p convex --noEmit",
     "test": "vitest run",
     "fallow": "fallow dead-code",
-    "prepare": "git config core.hooksPath .githooks"
+    "prepare": "git rev-parse --git-dir >/dev/null 2>&1 && git config core.hooksPath .githooks || true"
   },
   "dependencies": {
     "@base-ui/react": "^1.9.0",

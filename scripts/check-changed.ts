@@ -4,7 +4,7 @@
 // untracked files count. An identical rerun prints the last passing summary.
 import { execFileSync, spawn, spawnSync } from "node:child_process";
 import { createHash } from "node:crypto";
-import { existsSync, mkdirSync, readFileSync, renameSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, readFileSync, renameSync, statSync, writeFileSync } from "node:fs";
 import path from "node:path";
 
 const ROOT = path.resolve(import.meta.dirname, "..");
@@ -12,6 +12,9 @@ const REF = process.argv[2] ?? "origin/main";
 const CODE = /\.[cm]?[jt]sx?$/u;
 const FORMATTABLE = /\.[cm]?[jt]sx?$|\.jsonc?$|\.css$|\.md$|\.html$|\.ya?ml$/u;
 const DOCS = /(?:^|\/)(?:docs|\.agents)\/|\.md$/u;
+
+const CONTEXT =
+  /^(?:AGENTS\.md|CLAUDE\.md|CONTEXT\.md)$|^\.agents\/skills\/[^/]+\/SKILL\.md$|^tools\/agent-context\//u;
 
 const FORMAT_IGNORED =
   /^\.agents\/|^\.claude\/|^tools\/oxlint\/anti-slop\/|_generated\/|^src\/routeTree\.gen\.ts$/u;
@@ -58,7 +61,7 @@ function readCache(): CacheEntry | undefined {
   }
 }
 
-/** One hash over the diff and the path list, so the summary matches this tree. */
+/** One hash over the diff and the files on disk, so a summary matches this tree. */
 function inputKey(base: string, files: ReadonlyArray<string>): string {
   const diff = execFileSync(
     "git",
@@ -66,7 +69,18 @@ function inputKey(base: string, files: ReadonlyArray<string>): string {
     { cwd: ROOT, maxBuffer: MAX_BUFFER },
   );
 
-  return createHash("sha256").update(diff).update("\0").update(files.join("\0")).digest("hex");
+  const hash = createHash("sha256").update(diff);
+
+  for (const file of files) {
+    hash.update(`\0${file}\0`);
+    // An untracked file is not in the diff, and editing it must still miss the cache.
+    const absolute = path.join(ROOT, file);
+
+    if (statSync(absolute, { throwIfNoEntry: false })?.isFile())
+      hash.update(readFileSync(absolute));
+  }
+
+  return hash.digest("hex");
 }
 
 function writeCache(key: string, summary: ReadonlyArray<string>): void {
@@ -154,6 +168,7 @@ async function main(): Promise<void> {
   const formatted = present.filter((file) => FORMATTABLE.test(file) && !FORMAT_IGNORED.test(file));
   const linted = present.filter((file) => CODE.test(file));
   const codeChanged = files.some((file) => CODE.test(file));
+  const contextChanged = files.some((file) => CONTEXT.test(file));
   const docsOnly = files.every((file) => DOCS.test(file));
   const statuses = git("diff", "--name-status", "--no-renames", base, "--");
 
@@ -173,10 +188,19 @@ async function main(): Promise<void> {
   }
 
   if (docsOnly) {
-    skipped.push("lint, tests, typecheck and fallow: documentation only");
+    skipped.push("lint, typecheck and fallow: documentation only");
   } else {
     if (linted.length > 0) {
-      steps.push({ name: `lint (${linted.length} files)`, args: ["oxlint", ...linted] });
+      // The same flags as `pnpm lint`, so this gate fails where CI would.
+      steps.push({
+        name: `lint (${linted.length} files)`,
+        args: [
+          "oxlint",
+          "--deny-warnings",
+          "--report-unused-disable-directives-severity=error",
+          ...linted,
+        ],
+      });
     }
 
     if (codeChanged) {
@@ -186,16 +210,27 @@ async function main(): Promise<void> {
       });
       steps.push({ name: "typecheck", args: ["tsc", "--noEmit"] });
       steps.push({ name: "typecheck:convex", args: ["tsc", "-p", "convex", "--noEmit"] });
+    } else if (!contextChanged) {
+      skipped.push("typecheck: no .ts/.tsx changed");
     }
 
     if (addedOrDeleted) {
       steps.push({ name: "fallow dead-code", args: ["fallow", "dead-code"] });
     }
 
-    if (!codeChanged) skipped.push("tests and typecheck: no .ts/.tsx changed");
-
     if (!addedOrDeleted) skipped.push("fallow: no file added or deleted");
   }
+
+  // Only the budget test reads the measured docs, so a docs-only diff still runs it.
+  if (contextChanged && !codeChanged) {
+    steps.push({
+      name: "test (agent context budget)",
+      args: ["vitest", "run", "tools/agent-context/agent-context.test.ts"],
+    });
+  }
+
+  if (!codeChanged && !contextChanged)
+    skipped.push("tests: no code or measured agent docs changed");
 
   const results = await Promise.all(steps.map((step) => runStep(step)));
   const summary = ["check:changed summary"];

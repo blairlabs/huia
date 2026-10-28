@@ -17,10 +17,17 @@ const DEFAULT_ACCENT_COLOR = 0x5865f2;
 
 const TITLE_LIMIT = 256;
 const DESCRIPTION_LIMIT = 4096;
-const FIELD_VALUE_LIMIT = 1024;
 const AUTHOR_LIMIT = 256;
 const FOOTER_LIMIT = 2048;
 const USERNAME_LIMIT = 80;
+
+// Discord also caps the text across a whole embed at 6,000 characters. Keep the
+// variable parts well inside that total: names, Event names and locations are
+// all user input, and the fixed labels still need room.
+const PARTICIPANT_NAME_LIMIT = 256;
+const EVENT_NAME_LIMIT = 256;
+const LOCATION_LIMIT = 256;
+const WHEN_LIMIT = 128;
 
 const eventDateFormat = new Intl.DateTimeFormat("en-NZ", {
   dateStyle: "full",
@@ -113,6 +120,11 @@ export function formatEventDates(start?: number | null, end?: number | null): st
 
     if (isSameUtcCalendarDay(startDate, endDate)) return eventDateFormat.format(startDate);
 
+    // An Event can be saved with its end before its start. `formatRange` throws
+    // on reversed dates, which would silently stop every notification; show the
+    // start day instead so the message still goes out.
+    if (endDate < startDate) return eventDateFormat.format(startDate);
+
     return eventDateFormat.formatRange(startDate, endDate);
   }
 
@@ -190,14 +202,14 @@ export function buildDiscordWebhookPayload(
   const count = event.kind === "registration.created" ? event.registeredCount : event.waitlistCount;
 
   const fields: DiscordEmbed["fields"] = [
-    { name: "Event", value: safeText(event.name, FIELD_VALUE_LIMIT), inline: false },
+    { name: "Event", value: safeText(event.name, EVENT_NAME_LIMIT), inline: false },
   ];
 
   const when = formatEventDates(event.startDate, event.endDate);
 
-  if (when) fields.push({ name: "When", value: safeText(when, FIELD_VALUE_LIMIT), inline: true });
+  if (when) fields.push({ name: "When", value: safeText(when, WHEN_LIMIT), inline: true });
 
-  const where = event.location ? safeText(event.location, FIELD_VALUE_LIMIT) : "";
+  const where = event.location ? safeText(event.location, LOCATION_LIMIT) : "";
 
   if (where) fields.push({ name: "Where", value: where, inline: true });
 
@@ -207,7 +219,7 @@ export function buildDiscordWebhookPayload(
     author: authorFor(brand),
     title: truncate(title, TITLE_LIMIT),
     description: truncate(
-      `**${escapeMarkdown(safeText(event.participantName, DESCRIPTION_LIMIT))}** ${verb}`,
+      `**${escapeMarkdown(safeText(event.participantName, PARTICIPANT_NAME_LIMIT))}** ${verb}`,
       DESCRIPTION_LIMIT,
     ),
     color: accentColorToInt(brand.accentColor),

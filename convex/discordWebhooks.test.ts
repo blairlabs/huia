@@ -3,7 +3,11 @@ import { convexTest } from "convex-test";
 import { afterEach, expect, test, vi } from "vitest";
 import { api, internal } from "./_generated/api";
 import type { Id } from "./_generated/dataModel";
-import { parseDiscordWebhookUrl } from "./lib/discordWebhook";
+import {
+  buildDiscordWebhookPayload,
+  formatEventDates,
+  parseDiscordWebhookUrl,
+} from "./lib/discordWebhook";
 import schema from "./schema";
 import {
   insertAdmin,
@@ -97,6 +101,41 @@ function captureDiscordRequests(): Array<{ url: string; body: string }> {
 
   return requests;
 }
+
+test("reversed Event dates do not stop a notification", () => {
+  const start = Date.UTC(2026, 10, 18);
+  const end = Date.UTC(2026, 10, 11);
+
+  expect(() => formatEventDates(start, end)).not.toThrow();
+  expect(formatEventDates(start, end)).toBe("Wednesday, 18 November 2026");
+});
+
+test("long input stays inside Discord's total embed text limit", () => {
+  const payload = buildDiscordWebhookPayload(
+    { name: "A".repeat(4_000), accentColor: "#0e7490" },
+    {
+      kind: "registration.created",
+      participantName: "N".repeat(4_000),
+      name: "E".repeat(4_000),
+      location: "L".repeat(4_000),
+      registeredCount: 1,
+      waitlistCount: 0,
+    },
+  );
+
+  const embed = payload.embeds[0];
+
+  const total = [
+    embed.author.name,
+    embed.title,
+    embed.description,
+    embed.footer.text,
+    ...embed.fields.flatMap((field) => [field.name, field.value]),
+  ].reduce((length, value) => length + value.length, 0);
+
+  expect(total).toBeLessThanOrEqual(6_000);
+  expect(embed.fields.every((field) => field.value.length <= 1_024)).toBe(true);
+});
 
 test("parseDiscordWebhookUrl accepts a real-shaped Discord webhook URL", () => {
   expect(parseDiscordWebhookUrl(`  ${DISCORD_URL}  `)).toBe(DISCORD_URL);
@@ -419,6 +458,51 @@ test("a rejected fetch does not fail registration and records a failure", async 
   expect(webhook?.lastError).toBe("Could not reach Discord");
   expect(webhook?.lastAttemptAt).toBeTruthy();
   expect(webhook?.lastSuccessAt).toBeUndefined();
+});
+
+test("a result from a replaced URL does not overwrite the new status", async () => {
+  const t = convexTest(schema, modules);
+  const { orgId, identity } = await seedEvent(t);
+  const replacementUrl = DISCORD_URL.replace("123456789012345678", "987654321098765432");
+
+  await t.withIdentity(identity).mutation(api.discordWebhooks.update, {
+    url: DISCORD_URL,
+    enabledEvents: ["registration.created"],
+  });
+
+  const saved = await t.run(
+    async (ctx) =>
+      await ctx.db
+        .query("discordWebhooks")
+        .withIndex("by_org", (q) => q.eq("orgId", orgId))
+        .first(),
+  );
+
+  if (!saved) throw new Error("Expected a saved Discord webhook");
+
+  await t.withIdentity(identity).mutation(api.discordWebhooks.update, {
+    url: replacementUrl,
+    enabledEvents: ["registration.created"],
+  });
+
+  await t.mutation(internal.discordWebhooks.recordDelivery, {
+    webhookId: saved._id,
+    url: DISCORD_URL,
+    success: true,
+  });
+
+  const afterStale = await t.run(async (ctx) => await ctx.db.get("discordWebhooks", saved._id));
+  expect(afterStale?.lastSuccessAt).toBeUndefined();
+  expect(afterStale?.lastAttemptAt).toBeUndefined();
+
+  await t.mutation(internal.discordWebhooks.recordDelivery, {
+    webhookId: saved._id,
+    url: replacementUrl,
+    success: true,
+  });
+
+  const afterCurrent = await t.run(async (ctx) => await ctx.db.get("discordWebhooks", saved._id));
+  expect(afterCurrent?.lastSuccessAt).toBeTruthy();
 });
 
 test("saving an empty URL deletes the webhook", async () => {

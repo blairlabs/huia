@@ -166,6 +166,7 @@ export const sendTest = action({
     if (!outcome.ok) {
       await ctx.runMutation(internal.discordWebhooks.recordDelivery, {
         webhookId: target.webhookId,
+        url: target.url,
         success: false,
         error: outcome.error,
       });
@@ -174,6 +175,7 @@ export const sendTest = action({
 
     await ctx.runMutation(internal.discordWebhooks.recordDelivery, {
       webhookId: target.webhookId,
+      url: target.url,
       success: true,
     });
   },
@@ -261,6 +263,7 @@ export const deliver = internalAction({
     if (outcome.ok) {
       await ctx.runMutation(internal.discordWebhooks.recordDelivery, {
         webhookId: context.webhookId,
+        url: context.url,
         success: true,
       });
 
@@ -274,6 +277,7 @@ export const deliver = internalAction({
       // during the retry window rather than only after the last attempt.
       await ctx.runMutation(internal.discordWebhooks.recordDelivery, {
         webhookId: context.webhookId,
+        url: context.url,
         success: false,
         error: outcome.error,
       });
@@ -293,23 +297,30 @@ export const deliver = internalAction({
 
     await ctx.runMutation(internal.discordWebhooks.recordDelivery, {
       webhookId: context.webhookId,
+      url: context.url,
       success: false,
       error: outcome.error,
     });
   },
 });
 
-/** Records the outcome of one attempt. Errors never contain the webhook URL. */
+/**
+ * Records the outcome of one attempt. Errors never contain the webhook URL.
+ * `url` is the endpoint the attempt used: a save that replaces the URL keeps the
+ * same row, so an older in-flight request must not write its result onto the
+ * new endpoint's status.
+ */
 export const recordDelivery = internalMutation({
   args: {
     webhookId: v.id("discordWebhooks"),
+    url: v.string(),
     success: v.boolean(),
     error: v.optional(v.string()),
   },
   handler: async (ctx, args) => {
     const webhook = await ctx.db.get("discordWebhooks", args.webhookId);
 
-    if (!webhook) return;
+    if (!webhook || parseDiscordWebhookUrl(webhook.url) !== args.url) return;
 
     const now = Date.now();
 

@@ -1,6 +1,6 @@
 import { useState } from "react";
 import { Link, createFileRoute, notFound } from "@tanstack/react-router";
-import { keepPreviousData, useQueries, useQuery, useSuspenseQuery } from "@tanstack/react-query";
+import { useQueries, useQuery, useSuspenseQuery } from "@tanstack/react-query";
 import { convexQuery } from "@convex-dev/react-query";
 import { HugeiconsIcon } from "@hugeicons/react";
 import { Calendar03Icon, Location01Icon } from "@hugeicons/core-free-icons";
@@ -146,12 +146,9 @@ type PublicEventsPage = FunctionReturnType<typeof api.organizations.listPublicEv
  * Convex's client-only paginated hook.
  */
 function usePublicEventPages(today: number) {
-  const { data: firstPage } = useQuery({
-    ...publicEventsQuery(today, null),
-    // The day can change under a mounted page; keep the cards on screen while
-    // the new day's first page loads.
-    placeholderData: keepPreviousData,
-  });
+  // No placeholder data here: a cursor belongs to the query arguments that
+  // returned it, so the previous day's page must not seed this day's list.
+  const { data: firstPage } = useQuery(publicEventsQuery(today, null));
 
   const [more, setMore] = useState<{ today: number; cursors: string[] }>({
     today,

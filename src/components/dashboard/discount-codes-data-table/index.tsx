@@ -26,7 +26,6 @@ import { BulkDeleteDiscountCodesDialog } from "./bulk-delete-discount-codes-dial
 import { DeleteDiscountCodeDialog } from "./delete-discount-code-dialog";
 import type { DiscountCode } from "./types";
 
-
 function formatValue(code: DiscountCode): string {
   if (code.type === "free") return "Free";
   if (code.type === "percent") return `${code.value}% off`;
@@ -382,7 +381,7 @@ export function DiscountCodesDataTable({
     getRowId: (row) => row._id,
   });
 
-  const { selectedIds, clearSelection, setSelectedIds } = useBulkSelection(table);
+  const { selectedIds, selectedCount, clearSelection, setSelectedIds } = useBulkSelection(table);
 
   async function bulkSetActive(active: boolean) {
     const action = active ? "activated" : "deactivated";
@@ -423,7 +422,7 @@ export function DiscountCodesDataTable({
         </Button>
       }
       bulkBar={
-        <BulkActionsBar selectedCount={selectedIds.length}>
+        <BulkActionsBar selectedCount={selectedCount}>
           <Button
             variant="outline"
             size="sm"

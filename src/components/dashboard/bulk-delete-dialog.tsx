@@ -11,6 +11,7 @@ import type { BatchedRunResult } from "@/lib/run-batched";
 export function BulkDeleteDialog<TId>({
   count,
   noun,
+  pluralNoun,
   description,
   confirmLabel,
   errorLabel,
@@ -24,6 +25,8 @@ export function BulkDeleteDialog<TId>({
   count: number;
   /** Singular noun, e.g. "discount code" or "participant". */
   noun: string;
+  /** Plural noun when adding "s" is wrong, e.g. "waitlist entries". */
+  pluralNoun?: string;
   description: React.ReactNode;
   confirmLabel: string;
   errorLabel: string;
@@ -36,7 +39,7 @@ export function BulkDeleteDialog<TId>({
   /** Runs with the ids still present after a partial delete. */
   onPartial: (remainingIds: TId[]) => void;
 }) {
-  const plural = count === 1 ? noun : `${noun}s`;
+  const plural = count === 1 ? noun : (pluralNoun ?? `${noun}s`);
 
   return (
     <DeleteConfirmationDialog<BatchedRunResult<TId>>

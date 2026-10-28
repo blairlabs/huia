@@ -24,22 +24,19 @@ export function BulkDeleteWaitlistEntriesDialog({
     <BulkDeleteDialog
       count={entryIds.length}
       noun="waitlist entry"
+      pluralNoun="waitlist entries"
       description="This will permanently delete the selected waitlist entries. This cannot be undone."
       confirmLabel="Delete entries"
       errorLabel="Could not delete waitlist entries"
       open={open}
       onOpenChange={onOpenChange}
       onDelete={() =>
-        runBatched(entryIds, BULK_ACTION_BATCH_SIZE, (batch) =>
-          removeMany({ entryIds: batch }),
-        )
+        runBatched(entryIds, BULK_ACTION_BATCH_SIZE, (batch) => removeMany({ entryIds: batch }))
       }
       onDeleted={() => {
         onDeleted();
         const count = entryIds.length;
-        toast.success(
-          count === 1 ? "Waitlist entry deleted" : `${count} waitlist entries deleted`,
-        );
+        toast.success(count === 1 ? "Waitlist entry deleted" : `${count} waitlist entries deleted`);
       }}
       onPartial={onPartial}
     />

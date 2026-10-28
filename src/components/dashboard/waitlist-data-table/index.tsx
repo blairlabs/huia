@@ -142,7 +142,7 @@ export function WaitlistDataTable({
     getRowId: (row) => row._id,
   });
 
-  const { selectedIds, clearSelection, setSelectedIds } = useBulkSelection(table);
+  const { selectedIds, selectedCount, clearSelection, setSelectedIds } = useBulkSelection(table);
 
   async function exportAll() {
     setExportingAll(true);
@@ -216,7 +216,7 @@ export function WaitlistDataTable({
         </>
       }
       bulkBar={
-        <BulkActionsBar selectedCount={selectedIds.length}>
+        <BulkActionsBar selectedCount={selectedCount}>
           <Button
             variant="outline"
             size="sm"

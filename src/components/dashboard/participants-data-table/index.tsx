@@ -183,7 +183,7 @@ export function ParticipantsDataTable({
     getRowId: (row) => row._id,
   });
 
-  const { selectedIds, clearSelection, setSelectedIds } = useBulkSelection(table);
+  const { selectedIds, selectedCount, clearSelection, setSelectedIds } = useBulkSelection(table);
 
   const activeStatus = getColumnFilterValue(columnFilters, "checkIn", "all" as StatusFilterValue);
   const filteredCount = table.getFilteredRowModel().rows.length;
@@ -277,7 +277,7 @@ export function ParticipantsDataTable({
         </>
       }
       bulkBar={
-        <BulkActionsBar selectedCount={selectedIds.length}>
+        <BulkActionsBar selectedCount={selectedCount}>
           <Link
             to="/dashboard/$org/events/$event/printables"
             params={{ org, event }}
@@ -309,7 +309,9 @@ export function ParticipantsDataTable({
             {registrations.length === 0 ? (
               <>
                 <EmptyTitle>No participants yet</EmptyTitle>
-                <EmptyDescription>Participants will appear here once they register.</EmptyDescription>
+                <EmptyDescription>
+                  Participants will appear here once they register.
+                </EmptyDescription>
               </>
             ) : (
               <>

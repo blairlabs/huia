@@ -3,6 +3,7 @@ import { useMutation, useQuery } from "convex/react";
 import { toast } from "sonner";
 import { z } from "zod";
 import { api } from "@/convex/_generated/api";
+import type { Doc } from "@/convex/_generated/dataModel";
 import { useAppForm } from "@/components/forms/form";
 import { UnsavedChangesGuard } from "@/components/forms/unsaved-changes-guard";
 import { resetIfUnedited, useSyncedForm } from "@/hooks/use-synced-form";
@@ -34,6 +35,13 @@ type ProfileValues = z.infer<typeof profileSchema>;
 
 export function ProfileCard() {
   const user = useQuery(api.users.current);
+  // Build the form only once the user has loaded, so its defaults are their
+  // saved name rather than an empty placeholder.
+  if (!user) return null;
+  return <ProfileForm user={user} />;
+}
+
+function ProfileForm({ user }: { user: Doc<"users"> }) {
   const updateProfile = useMutation(api.users.updateProfile);
   const generateUploadUrl = useMutation(api.users.generateAvatarUploadUrl);
   const registerAvatarStorage = useMutation(api.users.registerAvatarStorage);
@@ -43,7 +51,7 @@ export function ProfileCard() {
   const [uploading, setUploading] = useState(false);
 
   const form = useAppForm({
-    defaultValues: { name: "" } satisfies ProfileValues,
+    defaultValues: { name: user.name ?? "" } satisfies ProfileValues,
     validators: { onSubmit: profileSchema },
     onSubmit: async ({ value }) => {
       try {
@@ -57,9 +65,7 @@ export function ProfileCard() {
     },
   });
 
-  useSyncedForm(form, user?.updatedAt, user?._id ?? "", () => ({
-    name: user?.name ?? "",
-  }));
+  useSyncedForm(form, user.updatedAt, user._id, () => ({ name: user.name ?? "" }));
 
   const handleFiles = useCallback(
     async (files: File[]) => {
@@ -102,8 +108,6 @@ export function ProfileCard() {
       toastError(err, "Could not remove your photo");
     }
   }, [removeAvatar]);
-
-  if (!user) return null;
 
   const displayName = user.name ?? user.email;
   const preview: CurrentPreview | null = user.profilePictureUrl

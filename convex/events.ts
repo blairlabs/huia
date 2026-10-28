@@ -155,7 +155,8 @@ export async function insertEvent(
   ctx: MutationCtx,
   { ticketPriceCents = 0, status = "draft", ...fields }: NewEventFields,
 ): Promise<Id<"events">> {
-  const eventId = await ctx.db.insert("events", {
+  const now = Date.now();
+  return await ctx.db.insert("events", {
     ...fields,
     slug: await uniqueEventSlug(ctx, fields.orgId, fields.name),
     status,
@@ -163,13 +164,11 @@ export async function insertEvent(
     registeredCount: 0,
     checkedInCount: 0,
     startDateSort: startDateSort(fields.startDate),
-    creationTimeDescSort: 0,
-    updatedAt: Date.now(),
+    // Indexed descending: newest first within a start date. Derived from insert
+    // time so the row is complete on the single insert.
+    creationTimeDescSort: -now,
+    updatedAt: now,
   });
-  const event = await ctx.db.get(eventId);
-  if (!event) throw new ConvexError("Event not found");
-  await ctx.db.patch(eventId, { creationTimeDescSort: -event._creationTime });
-  return eventId;
 }
 
 export const create = mutation({

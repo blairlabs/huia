@@ -1,6 +1,6 @@
 # Triage Labels
 
-The skills speak in terms of five canonical triage roles. This file maps those roles to the actual label strings used in this repo's issue tracker.
+The skills speak in terms of five canonical triage roles. This file maps those roles to the actual label strings used in this repo's issue tracker (GitHub — see `docs/agents/issue-tracker.md`).
 
 | Label in mattpocock/skills | Label in our tracker | Meaning                                  |
 | -------------------------- | -------------------- | ---------------------------------------- |
@@ -12,4 +12,18 @@ The skills speak in terms of five canonical triage roles. This file maps those r
 
 When a skill mentions a role (e.g. "apply the AFK-ready triage label"), use the corresponding label string from this table.
 
-Edit the right-hand column to match whatever vocabulary you actually use.
+The two category roles reuse GitHub's built-in labels: `bug` and `enhancement`.
+
+## Creating the labels
+
+`ready-for-agent` and `wontfix` already exist on `blairlabs/lectern`. The rest still need creating:
+
+```bash
+gh label create needs-triage --description "Maintainer needs to evaluate this issue"
+gh label create needs-info --description "Waiting on reporter for more information"
+gh label create ready-for-human --description "Requires human implementation"
+```
+
+`/wayfinder` creates its own `wayfinder:map` and `wayfinder:<type>` labels on first use.
+
+Edit the middle column to match whatever vocabulary you actually use.

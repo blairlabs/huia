@@ -117,7 +117,7 @@ _Avoid_: Partner, supporter
 ### Communications
 
 **Campaign**:
-An email an owner sends to an Event's Participants, now or at a scheduled time. Every Registration gets its own personalised copy, so a parent who registered two children gets one email per child. Campaigns are service messages about an Event the Participant registered (and often paid) for, so there is no unsubscribe; a Draft Event cannot send them. The Waitlist email is separate and goes to Waitlist Entries, not Participants.
+An email an owner sends to an Event's Participants, now or at a scheduled time. A scheduled Campaign can also be sent immediately instead of waiting for its scheduled time. Every Registration gets its own personalised copy, so a parent who registered two children gets one email per child. Campaigns are service messages about an Event the Participant registered (and often paid) for, so there is no unsubscribe; a Draft Event cannot send them. The Waitlist email is separate and goes to Waitlist Entries, not Participants.
 _Avoid_: Broadcast, newsletter, mailing list, marketing email
 
 ## Relationships

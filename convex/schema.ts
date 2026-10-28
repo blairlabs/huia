@@ -402,6 +402,9 @@ export default defineSchema({
     // counts are derived from the emailDeliveries by_campaign_and_status index.
     recipientCount: v.number(),
     batchesStarted: v.number(),
+    // Set by the campaign's first dispatch. A campaign starts at most once, so
+    // a send-now racing the scheduled run cannot insert duplicate deliveries.
+    dispatchStartedAt: v.optional(v.number()),
     // The batch the send action is working on. Cleared when it finishes; the
     // stalled-campaign cron closes a batch whose action died.
     activeBatch: v.optional(

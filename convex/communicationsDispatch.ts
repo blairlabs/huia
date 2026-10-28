@@ -71,6 +71,10 @@ export const dispatch = internalMutation({
   handler: async (ctx, { campaignId, cursor }) => {
     const campaign = await ctx.db.get(campaignId);
     if (!campaign || campaign.status === "canceled") return;
+    // The first dispatch claims the campaign. A second first dispatch — a
+    // send-now whose cancel lost the race to a scheduled run that had already
+    // started — sees the claim and stops, so nobody is emailed twice.
+    if (cursor === null && campaign.dispatchStartedAt !== undefined) return;
 
     const now = Date.now();
     const page = await ctx.db
@@ -96,7 +100,13 @@ export const dispatch = internalMutation({
     const batchNumber = campaign.batchesStarted + 1;
     const hasBatch = deliveryIds.length > 0;
     await ctx.db.patch(campaignId, {
-      ...(cursor === null ? { status: "sending" as const, dispatchFunctionId: undefined } : {}),
+      ...(cursor === null
+        ? {
+            status: "sending" as const,
+            dispatchFunctionId: undefined,
+            dispatchStartedAt: now,
+          }
+        : {}),
       recipientCount: campaign.recipientCount + deliveryIds.length,
       ...(hasBatch
         ? {

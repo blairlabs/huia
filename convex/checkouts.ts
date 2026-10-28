@@ -194,21 +194,30 @@ export const prepare = internalMutation({
     // submission's own use of the code.
     const pendingForSubmission = forSubmission.filter((c) => c.status === "pending");
     // With one Registration per email, only one paid attempt for an email may be
-    // live. A pending checkout from another form attempt (a second tab, or a new
-    // attempt after the key was lost) is superseded too, so it cannot be paid as
-    // well. When several Registrations per email are allowed, each attempt keeps
-    // its own checkout.
-    const competingPending = event.allowMultipleRegistrationsPerEmail
-      ? []
-      : (
-          await ctx.db
-            .query("checkoutSessions")
-            .withIndex("by_event_and_email", (q) =>
-              q.eq("eventId", event._id).eq("attendeeEmail", email),
-            )
-            .collect()
-        ).filter((c) => c.status === "pending" && c.submissionKey !== submissionKey);
-    const releasableHolds = [...pendingForSubmission, ...competingPending].flatMap((c) =>
+    // live. Reject a new attempt from a different submission key instead of
+    // expiring the existing one: anyone who knows the address could otherwise
+    // cancel that person's checkout by submitting a fresh key. A checkout that
+    // has passed its local expiry is ignored, since its Stripe session has also
+    // expired. When several Registrations per email are allowed, each attempt
+    // keeps its own checkout.
+    if (!event.allowMultipleRegistrationsPerEmail) {
+      const competing = (
+        await ctx.db
+          .query("checkoutSessions")
+          .withIndex("by_event_and_email", (q) =>
+            q.eq("eventId", event._id).eq("attendeeEmail", email),
+          )
+          .collect()
+      ).find(
+        (c) => c.status === "pending" && c.submissionKey !== submissionKey && c.expiresAt > now,
+      );
+      if (competing) {
+        throw new ConvexError(
+          "A checkout for this email is already in progress. Complete it or try again shortly.",
+        );
+      }
+    }
+    const releasableHolds = pendingForSubmission.flatMap((c) =>
       c.discountUseReserved && c.discountCodeId ? [c.discountCodeId] : [],
     );
 
@@ -242,7 +251,7 @@ export const prepare = internalMutation({
             isReusableCheckout(c, event._id, amountCents, fingerprint, now),
           )
         : undefined;
-    for (const superseded of [...pendingForSubmission, ...competingPending]) {
+    for (const superseded of pendingForSubmission) {
       if (superseded._id === reusable?._id) continue;
       await expirePendingCheckout(ctx, superseded, now);
       // Close the old Stripe session too, so it can't be paid after this

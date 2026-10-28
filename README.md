@@ -4,7 +4,7 @@ Event registration and ticketing for one organisation.
 
 ## Getting started
 
-Install Node.js 22 or later and any recent pnpm. pnpm switches itself to the version pinned in `packageManager` in `package.json`. Then:
+Install Node.js 24 or later and any recent pnpm. pnpm switches itself to the version pinned in `packageManager` in `package.json`. Then:
 
 ```bash
 pnpm install
@@ -63,10 +63,15 @@ pnpm env:sync   # copy Infisical /convex to the cloud dev deployment
 pnpm db:seed
 pnpm db:reset
 pnpm build
+pnpm start      # serve .output/server/index.mjs on PORT
 pnpm lint
 pnpm format
 pnpm typecheck
 ```
+
+## Deployment
+
+CI builds the app into a container and pushes it to GHCR. The host runs that image behind Caddy, and the host config lives outside this repo. Convex stays on the Convex-hosted product, so the container carries no secrets.
 
 ## Real integrations
 

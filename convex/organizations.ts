@@ -106,6 +106,15 @@ export async function getIconUrl(ctx: QueryCtx, org: Doc<"organizations">) {
   return org.iconStorageId ? await ctx.storage.getUrl(org.iconStorageId) : null;
 }
 
+/** Picks the membership that stands in for the organisation owner, preferring local rows. */
+function pickOwnerMembership(memberships: Doc<"memberships">[]) {
+  return (
+    memberships.find((membership) => membership.role === "owner") ??
+    memberships.find((membership) => membership.workosMembershipId.startsWith("local_")) ??
+    memberships[0]
+  );
+}
+
 // Same order as the by_org_status_start_date_sort_creation_time_desc_sort index.
 function comparePublicEvents(a: Doc<"events">, b: Doc<"events">) {
   if (a.startDateSort !== b.startDateSort) return a.startDateSort - b.startDateSort;
@@ -232,10 +241,7 @@ export const finalizeWorkosProvision = internalMutation({
       .query("memberships")
       .withIndex("by_org", (q) => q.eq("orgId", orgId))
       .collect();
-    const ownerMembership =
-      memberships.find((m) => m.role === "owner") ??
-      memberships.find((m) => m.workosMembershipId.startsWith("local_")) ??
-      memberships[0];
+    const ownerMembership = pickOwnerMembership(memberships);
     if (ownerMembership) {
       await ctx.db.patch(ownerMembership._id, {
         workosMembershipId,
@@ -291,10 +297,7 @@ export const getProvisionDetails = internalQuery({
       .query("memberships")
       .withIndex("by_org", (q) => q.eq("orgId", orgId))
       .collect();
-    const ownerMembership =
-      memberships.find((m) => m.role === "owner") ??
-      memberships.find((m) => m.workosMembershipId.startsWith("local_")) ??
-      memberships[0];
+    const ownerMembership = pickOwnerMembership(memberships);
     if (!ownerMembership) return null;
 
     return {

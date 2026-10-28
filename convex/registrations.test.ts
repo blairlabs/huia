@@ -118,7 +118,7 @@ test("removeMany deletes the registrations and updates the event counts", async 
     .mutation(api.registrations.removeMany, { registrationIds: registrationIds.slice(0, 2) });
 
   const { event, remaining } = await t.run(async (ctx) => ({
-    event: await ctx.db.get(eventId),
+    event: await ctx.db.get("events", eventId),
     remaining: await ctx.db.query("registrations").collect(),
   }));
   expect(remaining.map((reg) => reg._id)).toEqual([registrationIds[2]]);
@@ -133,7 +133,7 @@ test("removeMany ignores a registration id passed twice", async () => {
     registrationIds: [registrationIds[0], registrationIds[0]],
   });
 
-  const event = await t.run(async (ctx) => await ctx.db.get(eventId));
+  const event = await t.run(async (ctx) => await ctx.db.get("events", eventId));
   expect(event?.registeredCount).toBe(2);
 });
 
@@ -155,9 +155,9 @@ test("removeMany refuses registrations from different events", async () => {
   const t = convexTest(schema, modules);
   const { registrationIds } = await seedEventWithRegistrations(t, 2);
   const otherRegistrationId = await t.run(async (ctx) => {
-    const first = await ctx.db.get(registrationIds[0]);
+    const first = await ctx.db.get("registrations", registrationIds[0]);
     if (!first) throw new Error("Expected the seeded registration");
-    const event = await ctx.db.get(first.eventId);
+    const event = await ctx.db.get("events", first.eventId);
     if (!event) throw new Error("Expected the seeded event");
     const otherEvent = await insertEvent(ctx, { orgId: event.orgId });
     return (await insertRegistration(ctx, { event: otherEvent })).registration._id;

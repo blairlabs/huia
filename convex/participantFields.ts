@@ -109,7 +109,7 @@ export const update = mutation({
     order: v.optional(v.number()),
   },
   handler: async (ctx, { fieldId, ...rest }) => {
-    const field = await ctx.db.get(fieldId);
+    const field = await ctx.db.get("participantFields", fieldId);
     if (!field) throw new ConvexError("Field not found");
     await requireEventEditable(ctx, field.eventId);
 
@@ -131,17 +131,17 @@ export const update = mutation({
       order?: number;
       updatedAt: number;
     } = { ...rest, updatedAt: Date.now() };
-    await ctx.db.patch(fieldId, patch);
+    await ctx.db.patch("participantFields", fieldId, patch);
   },
 });
 
 export const archive = mutation({
   args: { fieldId: v.id("participantFields") },
   handler: async (ctx, { fieldId }) => {
-    const field = await ctx.db.get(fieldId);
+    const field = await ctx.db.get("participantFields", fieldId);
     if (!field) throw new ConvexError("Field not found");
     await requireEventEditable(ctx, field.eventId);
-    await ctx.db.patch(fieldId, {
+    await ctx.db.patch("participantFields", fieldId, {
       archivedAt: Date.now(),
       updatedAt: Date.now(),
     });
@@ -151,10 +151,10 @@ export const archive = mutation({
 export const restore = mutation({
   args: { fieldId: v.id("participantFields") },
   handler: async (ctx, { fieldId }) => {
-    const field = await ctx.db.get(fieldId);
+    const field = await ctx.db.get("participantFields", fieldId);
     if (!field) throw new ConvexError("Field not found");
     await requireEventEditable(ctx, field.eventId);
-    await ctx.db.patch(fieldId, {
+    await ctx.db.patch("participantFields", fieldId, {
       archivedAt: undefined,
       updatedAt: Date.now(),
     });

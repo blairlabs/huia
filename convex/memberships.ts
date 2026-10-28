@@ -48,7 +48,7 @@ export const grant = mutation({
   handler: async (ctx, { userId }) => {
     const org = await requireOrganization(ctx);
     await requireAdmin(ctx, org._id);
-    const user = await ctx.db.get(userId);
+    const user = await ctx.db.get("users", userId);
     if (!user) throw new ConvexError("User not found");
     await upsertAdminMembership(ctx, org._id, userId);
   },
@@ -61,7 +61,7 @@ export const grant = mutation({
 export const revoke = mutation({
   args: { membershipId: v.id("memberships") },
   handler: async (ctx, { membershipId }) => {
-    const target = await ctx.db.get(membershipId);
+    const target = await ctx.db.get("memberships", membershipId);
     if (!target) throw new ConvexError("Membership not found");
     await requireAdmin(ctx, target.orgId);
     if (target.status !== "active") return;
@@ -73,6 +73,6 @@ export const revoke = mutation({
       .take(2);
     if (activeAdmins.length <= 1) throw new ConvexError("The last admin cannot be revoked");
 
-    await ctx.db.patch(membershipId, { status: "inactive", updatedAt: Date.now() });
+    await ctx.db.patch("memberships", membershipId, { status: "inactive", updatedAt: Date.now() });
   },
 });

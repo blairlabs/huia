@@ -10,9 +10,9 @@ export async function applyFieldAnswerCountDeltas(
   await Promise.all(
     [...deltas].map(async ([fieldId, delta]) => {
       if (delta === 0) return;
-      const field = await ctx.db.get(fieldId);
+      const field = await ctx.db.get("participantFields", fieldId);
       if (!field) return;
-      await ctx.db.patch(fieldId, {
+      await ctx.db.patch("participantFields", fieldId, {
         answerCount: Math.max(0, field.answerCount + delta),
         updatedAt: Date.now(),
       });

@@ -24,7 +24,7 @@ function importErrorMessage(err: unknown): string {
 }
 
 async function requireOrganiserForEntry(ctx: MutationCtx, entryId: Id<"waitlistEntries">) {
-  const entry = await ctx.db.get(entryId);
+  const entry = await ctx.db.get("waitlistEntries", entryId);
   if (!entry) throw new ConvexError("Waitlist entry not found");
   const event = await requireEventWithMembership(ctx, entry.eventId);
   return { entry, event };
@@ -83,7 +83,7 @@ export const join = mutation({
       email,
       updatedAt: now,
     });
-    await ctx.db.patch(event._id, { waitlistCount: event.waitlistCount + 1 });
+    await ctx.db.patch("events", event._id, { waitlistCount: event.waitlistCount + 1 });
     return { entryId, alreadyJoined: false };
   },
 });
@@ -133,7 +133,7 @@ export const exportByIds = query({
         `Cannot export more than ${EXPORT_SELECTED_LIMIT} selected waitlist entries at once`,
       );
     }
-    const entries = await Promise.all(entryIds.map((id) => ctx.db.get(id)));
+    const entries = await Promise.all(entryIds.map((id) => ctx.db.get("waitlistEntries", id)));
     const rows: Doc<"waitlistEntries">[] = [];
     for (const entry of entries) {
       if (!entry) continue;
@@ -211,7 +211,7 @@ export const importBatch = mutation({
     }
 
     if (imported > 0) {
-      await ctx.db.patch(event._id, { waitlistCount: event.waitlistCount + imported });
+      await ctx.db.patch("events", event._id, { waitlistCount: event.waitlistCount + imported });
       await queueNotificationsIfAccepting(ctx, event);
     }
 
@@ -230,7 +230,7 @@ export const update = mutation({
     const attendee = validateAttendee(name, email);
     await ensureEmailAvailable(ctx, entry.eventId, attendee.email, entryId);
     const emailChanged = attendee.email !== entry.email;
-    await ctx.db.patch(entryId, {
+    await ctx.db.patch("waitlistEntries", entryId, {
       name: attendee.name,
       email: attendee.email,
       updatedAt: Date.now(),
@@ -250,8 +250,8 @@ export const remove = mutation({
   args: { entryId: v.id("waitlistEntries") },
   handler: async (ctx, { entryId }) => {
     const { event } = await requireOrganiserForEntry(ctx, entryId);
-    await ctx.db.delete(entryId);
-    await ctx.db.patch(event._id, {
+    await ctx.db.delete("waitlistEntries", entryId);
+    await ctx.db.patch("events", event._id, {
       waitlistCount: Math.max(0, event.waitlistCount - 1),
       updatedAt: Date.now(),
     });
@@ -269,7 +269,9 @@ export const removeMany = mutation({
     }
 
     const entries = (
-      await Promise.all([...new Set(entryIds)].map((entryId) => ctx.db.get(entryId)))
+      await Promise.all(
+        [...new Set(entryIds)].map((entryId) => ctx.db.get("waitlistEntries", entryId)),
+      )
     ).filter((entry) => entry !== null);
     if (entries.length === 0) return;
 
@@ -278,10 +280,10 @@ export const removeMany = mutation({
       if (entry.eventId !== event._id) {
         throw new ConvexError("Waitlist entries must belong to the same event");
       }
-      await ctx.db.delete(entry._id);
+      await ctx.db.delete("waitlistEntries", entry._id);
     }
 
-    await ctx.db.patch(event._id, {
+    await ctx.db.patch("events", event._id, {
       waitlistCount: Math.max(0, event.waitlistCount - entries.length),
       updatedAt: Date.now(),
     });
@@ -304,10 +306,12 @@ export const queueNotificationBatch = internalMutation({
       // `notificationQueuedAt === undefined` range and the next batch makes
       // progress. Already-notified rows are only marked, never re-sent.
       if (entry.notifiedAt !== undefined) {
-        await ctx.db.patch(entry._id, { notificationQueuedAt: entry.notifiedAt });
+        await ctx.db.patch("waitlistEntries", entry._id, {
+          notificationQueuedAt: entry.notifiedAt,
+        });
         continue;
       }
-      await ctx.db.patch(entry._id, {
+      await ctx.db.patch("waitlistEntries", entry._id, {
         notificationQueuedAt: now,
         notificationError: undefined,
         updatedAt: now,
@@ -338,7 +342,7 @@ export const queueWaitlistOpenEmail = internalMutation({
     html: v.string(),
   },
   handler: async (ctx, args) => {
-    const entry = await ctx.db.get(args.entryId);
+    const entry = await ctx.db.get("waitlistEntries", args.entryId);
     if (
       !entry ||
       entry.notifiedAt !== undefined ||
@@ -355,7 +359,7 @@ export const queueWaitlistOpenEmail = internalMutation({
       idempotencyKey: `waitlist-open:${entry._id}:${args.notificationQueuedAt}`,
     });
     const now = Date.now();
-    await ctx.db.patch(entry._id, {
+    await ctx.db.patch("waitlistEntries", entry._id, {
       notifiedAt: now,
       notificationError: undefined,
       updatedAt: now,
@@ -366,9 +370,9 @@ export const queueWaitlistOpenEmail = internalMutation({
 export const markNotificationFailed = internalMutation({
   args: { entryId: v.id("waitlistEntries"), error: v.string() },
   handler: async (ctx, { entryId, error }) => {
-    const entry = await ctx.db.get(entryId);
+    const entry = await ctx.db.get("waitlistEntries", entryId);
     if (!entry || entry.notifiedAt !== undefined) return;
-    await ctx.db.patch(entryId, {
+    await ctx.db.patch("waitlistEntries", entryId, {
       notificationQueuedAt: undefined,
       notificationError: error.slice(0, 500),
       updatedAt: Date.now(),
@@ -379,9 +383,9 @@ export const markNotificationFailed = internalMutation({
 export const releaseQueuedNotification = internalMutation({
   args: { entryId: v.id("waitlistEntries") },
   handler: async (ctx, { entryId }) => {
-    const entry = await ctx.db.get(entryId);
+    const entry = await ctx.db.get("waitlistEntries", entryId);
     if (!entry || entry.notifiedAt !== undefined) return;
-    await ctx.db.patch(entryId, {
+    await ctx.db.patch("waitlistEntries", entryId, {
       notificationQueuedAt: undefined,
       updatedAt: Date.now(),
     });

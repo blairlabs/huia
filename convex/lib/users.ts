@@ -65,7 +65,7 @@ export async function applyIdentity(
     existing.email === fields.email &&
     existing.name === fields.name &&
     existing.profilePictureUrl === fields.profilePictureUrl;
-  if (!unchanged) await ctx.db.patch(existing._id, { ...fields, updatedAt: now });
+  if (!unchanged) await ctx.db.patch("users", existing._id, { ...fields, updatedAt: now });
 
   await grantFirstAdmin(ctx, existing._id);
   return existing._id;
@@ -104,6 +104,6 @@ async function grantFirstAdmin(ctx: MutationCtx, userId: Id<"users">): Promise<v
     .first();
   if (activeAdmin) return;
 
-  await ctx.db.patch(orgId, { updatedAt: Date.now() });
+  await ctx.db.patch("organizations", orgId, { updatedAt: Date.now() });
   await upsertAdminMembership(ctx, orgId, userId);
 }

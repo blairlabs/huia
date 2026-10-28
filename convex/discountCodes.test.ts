@@ -71,7 +71,7 @@ test("a discount code cannot exceed maxUses when two checkouts race", async () =
     prepareCheckout(t, event.slug, "bea@example.com", nextSubmissionKey()),
   ).rejects.toThrow("This discount code has reached its usage limit");
 
-  const stored = await t.run(async (ctx) => await ctx.db.get(code._id));
+  const stored = await t.run(async (ctx) => await ctx.db.get("discountCodes", code._id));
   expect(stored?.usedCount).toBe(1);
 });
 
@@ -85,8 +85,8 @@ test("an expired checkout releases its discount reservation", async () => {
   await t.mutation(internal.checkouts.sweepExpired, {});
 
   const expired = await t.run(async (ctx) => ({
-    checkout: await ctx.db.get(first.checkoutId),
-    code: await ctx.db.get(code._id),
+    checkout: await ctx.db.get("checkoutSessions", first.checkoutId),
+    code: await ctx.db.get("discountCodes", code._id),
   }));
   expect(expired.checkout?.status).toBe("expired");
   expect(expired.code?.usedCount).toBe(0);
@@ -94,7 +94,7 @@ test("an expired checkout releases its discount reservation", async () => {
   const second = await prepareCheckout(t, event.slug, "bea@example.com", nextSubmissionKey());
   expect(second.kind).toBe("paid");
 
-  const reservedAgain = await t.run(async (ctx) => await ctx.db.get(code._id));
+  const reservedAgain = await t.run(async (ctx) => await ctx.db.get("discountCodes", code._id));
   expect(reservedAgain?.usedCount).toBe(1);
 });
 

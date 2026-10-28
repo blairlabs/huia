@@ -23,7 +23,7 @@ const PROBLEM_COUNT_CAP = 100;
 
 // Only admins may send, schedule, or cancel campaign email.
 async function requireEventAdmin(ctx: MutationCtx, eventId: Id<"events">): Promise<Doc<"events">> {
-  const event = await ctx.db.get(eventId);
+  const event = await ctx.db.get("events", eventId);
   if (!event) throw new ConvexError("Event not found");
   await requireAdmin(ctx, event.orgId);
   return event;
@@ -36,7 +36,7 @@ async function getCampaignForEventWithMembership(
 ): Promise<Doc<"emailCampaigns"> | null> {
   const event = await getEventWithMembership(ctx, eventId);
   if (!event) return null;
-  const campaign = await ctx.db.get(campaignId);
+  const campaign = await ctx.db.get("emailCampaigns", campaignId);
   if (!campaign || campaign.eventId !== eventId) return null;
   return campaign;
 }
@@ -140,7 +140,7 @@ export const listDeliveries = query({
       ...page,
       page: await Promise.all(
         page.page.map(async (delivery) => {
-          const registration = await ctx.db.get(delivery.registrationId);
+          const registration = await ctx.db.get("registrations", delivery.registrationId);
           return {
             _id: delivery._id,
             toAddress: delivery.toAddress,
@@ -227,7 +227,7 @@ export const createAndSend = mutation({
         internal.communicationsDispatch.dispatch,
         { campaignId, cursor: null },
       );
-      await ctx.db.patch(campaignId, { dispatchFunctionId });
+      await ctx.db.patch("emailCampaigns", campaignId, { dispatchFunctionId });
     } else {
       await ctx.scheduler.runAfter(0, internal.communicationsDispatch.dispatch, {
         campaignId,
@@ -247,7 +247,7 @@ export const createAndSend = mutation({
 export const sendScheduledNow = mutation({
   args: { campaignId: v.id("emailCampaigns") },
   handler: async (ctx, { campaignId }) => {
-    const campaign = await ctx.db.get(campaignId);
+    const campaign = await ctx.db.get("emailCampaigns", campaignId);
     if (!campaign) throw new ConvexError("Email not found");
     await requireEventAdmin(ctx, campaign.eventId);
     if (campaign.status !== "scheduled") {
@@ -256,7 +256,7 @@ export const sendScheduledNow = mutation({
     if (campaign.dispatchFunctionId) {
       await ctx.scheduler.cancel(campaign.dispatchFunctionId);
     }
-    await ctx.db.patch(campaignId, {
+    await ctx.db.patch("emailCampaigns", campaignId, {
       status: "sending",
       scheduledFor: undefined,
       dispatchFunctionId: undefined,
@@ -272,7 +272,7 @@ export const sendScheduledNow = mutation({
 export const cancelScheduled = mutation({
   args: { campaignId: v.id("emailCampaigns") },
   handler: async (ctx, { campaignId }) => {
-    const campaign = await ctx.db.get(campaignId);
+    const campaign = await ctx.db.get("emailCampaigns", campaignId);
     if (!campaign) throw new ConvexError("Email not found");
     await requireEventAdmin(ctx, campaign.eventId);
     // Dispatch moves the campaign to "sending" in its first mutation, so a
@@ -283,7 +283,7 @@ export const cancelScheduled = mutation({
     if (campaign.dispatchFunctionId) {
       await ctx.scheduler.cancel(campaign.dispatchFunctionId);
     }
-    await ctx.db.patch(campaignId, {
+    await ctx.db.patch("emailCampaigns", campaignId, {
       status: "canceled",
       dispatchFunctionId: undefined,
       updatedAt: Date.now(),

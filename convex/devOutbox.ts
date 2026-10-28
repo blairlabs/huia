@@ -60,12 +60,12 @@ export const simulateEvent = internalMutation({
     type: v.union(v.literal("email.sent"), v.literal("email.delivered")),
   },
   handler: async (ctx, { outboxId, type }) => {
-    const email = await ctx.db.get(outboxId);
+    const email = await ctx.db.get("devOutbox", outboxId);
     if (!email) return;
 
     const status: OutboxStatus = type === "email.sent" ? "sent" : "delivered";
     if (OUTBOX_STATUS_RANK[status] > OUTBOX_STATUS_RANK[email.status]) {
-      await ctx.db.patch(outboxId, { status });
+      await ctx.db.patch("devOutbox", outboxId, { status });
     }
 
     const event: EmailEvent = {
@@ -106,7 +106,7 @@ export const get = query({
   args: { id: v.id("devOutbox") },
   handler: async (ctx, { id }) => {
     if (!isLocalDeployment()) return null;
-    return await ctx.db.get(id);
+    return await ctx.db.get("devOutbox", id);
   },
 });
 

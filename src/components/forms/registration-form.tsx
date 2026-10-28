@@ -50,11 +50,10 @@ export function RegistrationForm({
   const register = useMutation(api.registrations.register);
   const createCheckout = useAction(api.checkoutsActions.createCheckout);
   const navigate = useNavigate();
-  // Identifies this paid attempt so a retry, double-submit, or return from
-  // Stripe (cancel or browser Back) resumes the same pending checkout. Lives in
-  // memory per form mount; only crosses the redirect via sessionStorage. Rotated
-  // once the attempt registers, so registering again with the same email (e.g.
-  // a second child) gets its own checkout.
+  // Identifies this paid attempt so a retry, double-submit, or return from Stripe
+  // resumes the same pending checkout. Lives in memory per form mount and crosses
+  // the redirect via sessionStorage. Rotated once the attempt registers, so a
+  // second registration with the same email gets its own checkout.
   const submissionKeyRef = useRef<string | null>(null);
 
   // Returning from Stripe: resume the attempt stored before the redirect, and

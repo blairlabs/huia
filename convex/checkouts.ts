@@ -215,13 +215,10 @@ export const prepare = internalMutation({
     // submission's own use of the code.
     const pendingForSubmission = forSubmission.filter((c) => c.status === "pending");
 
-    // With one Registration per email, only one paid attempt for an email may be
-    // live. A competing checkout that has a Stripe session, or that is still
-    // within the attachment grace period, is refused rather than expired:
-    // anyone who knows the address could otherwise cancel that person's payment.
-    // An older checkout with no session cannot be paid, so it is expired and its
-    // hold released below. That stops a failed session creation from locking the
-    // email for the full checkout lifetime.
+    // With one Registration per email, only one paid attempt per email may be
+    // live. A competing checkout with a session, or in its attachment grace
+    // period, is refused rather than expired so nobody can cancel another
+    // person's payment; an older one with no session is expired and released.
     const competing = event.allowMultipleRegistrationsPerEmail
       ? []
       : (
@@ -273,12 +270,10 @@ export const prepare = internalMutation({
       throw new ConvexError("Stripe is not configured");
     }
 
-    // Reuse an in-flight checkout for the same form submission instead of
-    // creating a duplicate and a second Stripe session. Keyed by the client's
-    // submission key, not the email: several distinct registrations may share
-    // an email and each needs its own checkout. The checkout id is also the
-    // Stripe idempotency key. Match the full snapshot so editing any answer
-    // before resubmitting starts a fresh checkout.
+    // Reuse an in-flight checkout for the same submission instead of opening a
+    // second Stripe session, keyed by the client's submission key so distinct
+    // registrations sharing an email each get one. The full snapshot is matched,
+    // so editing any answer before resubmitting starts a fresh checkout.
     const fingerprint = checkoutFingerprint({ name, email, fieldValues, discountCodeId });
 
     const reusable =

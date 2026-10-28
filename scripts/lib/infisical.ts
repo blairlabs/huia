@@ -1,10 +1,7 @@
 /// <reference types="node" />
-// Secrets for `pnpm dev:real` come from Infisical (https://infisical.com).
-// The project is linked by `infisical init`, which writes .infisical.json
-// (safe to commit: it holds the project id, no secrets). Secrets live in the
-// `dev` environment, in two folders:
-//   /web     Vite and server-function env, injected into the launcher
-//   /convex  Convex deployment env, synced with `convex env set`
+// Secrets for `pnpm dev:real` come from Infisical (https://infisical.com), linked by
+// `infisical init` (which writes .infisical.json, safe to commit). Secrets live in
+// the `dev` environment's /web (Vite and server env) and /convex (deployment) folders.
 import { existsSync } from "node:fs";
 import path from "node:path";
 import { ROOT } from "./convex.ts";

@@ -1,21 +1,9 @@
 /// <reference types="node" />
 /**
- * A local stand-in for the parts of Stripe Lectern uses: hosted Checkout
- * Sessions (v1) and the webhooks they produce. `pnpm dev` runs it against a
- * local Convex backend, where `getStripe()` points the real `stripe` SDK here,
- * so session creation, webhook signature verification, and
- * `checkouts.complete`/`release` all run unchanged.
- *
- * It is stateful rather than a mock: paying, cancelling, or expiring a
- * checkout and completing onboarding change emulator state, and each change
- * is delivered to the Convex HTTP actions as a correctly signed webhook.
- *
- * Fidelity caveat: the payload shapes here are our reading of Stripe's API, so
- * this catches regressions in our own payments code, not a misreading of
- * theirs. Update it from real Stripe payloads whenever we learn something new.
- *
- * Unimplemented routes answer with a Stripe-shaped 404 and a log line naming
- * the route, so a new Stripe call in Lectern shows up here first.
+ * A local stand-in for the Stripe paths Lectern uses: hosted Checkout Sessions and
+ * the signed webhooks they produce, stateful rather than mocked. Unimplemented
+ * routes answer a Stripe-shaped 404 naming the route. The payload shapes are our
+ * reading of Stripe's API, so update them from real payloads.
  */
 import { createServer, type ServerResponse } from "node:http";
 import { checkoutRoutes, expireDueSessions } from "./checkout.ts";

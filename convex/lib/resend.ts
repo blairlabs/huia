@@ -5,11 +5,10 @@ import { env } from "../_generated/server";
 import type { ActionCtx, MutationCtx, QueryCtx } from "../_generated/server";
 import { isLocalDeployment } from "./localMode";
 
-// The Resend component queues, batches, rate-limits and retries sends, and
-// dedupes on `idempotencyKey`. Resend webhook events (routed in http.ts) drive
-// `onEmailEvent`, which records delivery outcomes on campaign deliveries.
-// The client stays private: everything goes through the functions below, so no
-// caller can bypass the dev outbox or send without an idempotency key.
+// The Resend component queues, batches, rate-limits and retries sends, and dedupes
+// on `idempotencyKey`. Resend webhook events (routed in http.ts) drive
+// `onEmailEvent`. The client stays private: everything goes through the functions
+// below, so no caller can bypass the dev outbox or send without an idempotency key.
 const resend: Resend = new Resend(components.resend, {
   testMode: false,
   onEmailEvent: internal.communicationsDispatch.handleEmailEvent,

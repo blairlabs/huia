@@ -174,13 +174,10 @@ function changedEnvNames(
 }
 
 /**
- * The value half of one `convex env set` assignment.
- * `env set` with no name parses stdin with dotenv, which only decodes `\n`
- * and `\r` inside double quotes. Returns null when no dotenv encoding
- * round-trips. The caller then passes that value raw on `env set NAME`'s
- * stdin, which strips one trailing newline and stores the rest unchanged.
- * A raw newline or CR always takes that path. Dotenv rewrites a CR to LF
- * before parsing, and a multiline value is not embedded in the batch.
+ * The value half of one `convex env set` assignment. `env set` with no name
+ * parses stdin with dotenv, which only decodes `\n` and `\r` inside quotes;
+ * returns null when no dotenv encoding round-trips, and the caller passes the
+ * value raw on stdin instead, which strips one trailing newline.
  */
 function formatDotenvValue(value: string): string | null {
   if (value === "") return '""';

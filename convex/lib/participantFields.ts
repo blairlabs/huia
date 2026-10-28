@@ -2,12 +2,10 @@ import type { Doc, Id } from "../_generated/dataModel";
 import type { MutationCtx, QueryCtx } from "../_generated/server";
 
 /**
- * An Event's fields, archived ones included, in creation order.
- *
- * The full set is the uniqueness check for field keys and the source of an
- * Event's order, so a capped read would silently drop fields. An organiser
- * defines these by hand, which keeps one Event's fields a small child
- * collection.
+ * An Event's fields, archived ones included, in creation order. The full set is
+ * the uniqueness check for field keys and the source of the Event's order, so a
+ * capped read would silently drop fields. An organiser defines these by hand,
+ * which keeps one Event's fields a small child collection.
  */
 export async function listParticipantFields(
   ctx: QueryCtx | MutationCtx,

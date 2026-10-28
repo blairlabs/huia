@@ -1,9 +1,7 @@
 /// <reference types="node" />
 // `pnpm db:seed` writes the fixed local dataset (a no-op if already seeded).
-// `pnpm db:reset` empties the local database, storage, and Stripe emulator
-// state, then seeds it.
-// Both work whether or not `pnpm dev` is running, and only against a local
-// Convex backend; the Convex functions refuse anywhere else too.
+// `pnpm db:reset` empties the local database, storage and Stripe emulator state,
+// then seeds. Both work with or without `pnpm dev`, and only against a local backend.
 import { resetStripeEmulator } from "./emulators/stripe/reset.ts";
 import { exitOnError } from "./lib/cli.ts";
 import { ensureLocalDeployment, readConvexTarget, runConvex } from "./lib/convex.ts";

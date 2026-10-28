@@ -1,12 +1,9 @@
 import { isCheckoutAttemptKey } from "@/convex/lib/checkoutAttempt";
 
-// Hands a paid registration attempt's key across the trip to Stripe. The form
-// stores it only immediately before redirecting, and takes it (read + remove)
-// when it mounts again, so Stripe's cancel URL (a same-tab reload of /register)
-// and browser Back resume the same pending checkout. Because the key is removed
-// on read, a tab duplicated or opened from a register page never inherits it.
-// If sessionStorage is unavailable (e.g. some private modes), callers fall back
-// to the in-memory key they already hold.
+// Hands a paid registration attempt's key across the trip to Stripe: the form
+// stores it just before redirecting and takes it (read + remove) on remount, so
+// the cancel URL and browser Back resume the same checkout, and a duplicated tab
+// never inherits it. Without sessionStorage, callers fall back to memory.
 
 function storageKey(event: string): string {
   return `lectern:checkout-attempt:${event}`;

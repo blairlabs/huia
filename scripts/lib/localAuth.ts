@@ -1,13 +1,7 @@
 /// <reference types="node" />
-// A small OpenID Connect issuer for local development
-// (scripts/emulators/localAuth). It stands in for Authentik: its login page
-// lists the seeded accounts, and the ID tokens it mints are checked by the same
-// Convex `customJwt` provider a real Authentik issuer uses.
-//
-// Its account list is rebuilt from convex/lib/devSeedFixtures.ts and the users
-// already in the local Convex database on every start, with pinned subjects, so
-// seeded people line up with `pnpm db:seed` and anyone created at runtime shows
-// up in the picker after a restart.
+// A small OpenID Connect issuer for local development (scripts/emulators/localAuth),
+// standing in for Authentik with the same `customJwt` provider. Its account list is
+// rebuilt each start from the seed fixtures and existing users, with pinned subjects.
 import { mkdirSync, writeFileSync } from "node:fs";
 import path from "node:path";
 import { seedUsers } from "../../convex/lib/devSeedFixtures.ts";

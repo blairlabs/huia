@@ -1,8 +1,7 @@
 // Deterministic placeholder images for the local-development seed: a diagonal
-// gradient between two colours with soft rings, encoded as an 8-bit palette
-// PNG. Deflate uses stored (uncompressed) blocks, so this needs no zlib and
-// runs in the default Convex runtime. Files stay small enough for the
-// branding and event image limits at the sizes devSeed.ts uses.
+// gradient between two colours with soft rings, encoded as an 8-bit palette PNG.
+// Deflate uses stored blocks, so this needs no zlib and runs in the default Convex
+// runtime. Files stay under the branding and event image limits.
 
 import type { SeedImage } from "./devSeedFixtures";
 

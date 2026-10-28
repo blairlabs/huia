@@ -1,8 +1,7 @@
 /// <reference types="node" />
 // `pnpm dev`: runs `convex dev`, the app, and (against a local backend) the
 // emulators in scripts/lib/devServices.ts. With no cloud CONVEX_DEPLOYMENT in
-// .env.local this needs no configuration: it creates an anonymous local
-// Convex backend whose state lives in .convex/ inside this checkout.
+// .env.local it creates an anonymous local backend whose state lives in .convex/.
 import { setTimeout as sleep } from "node:timers/promises";
 import { exitOnError } from "./lib/cli.ts";
 import {

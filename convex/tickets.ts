@@ -47,8 +47,8 @@ export const getByAccessToken = query({
 });
 
 export const issueRollingQrPayload = query({
-  args: { accessToken: v.string(), timeBucket: v.number() },
-  handler: async (ctx, { accessToken, timeBucket }) => {
+  args: { accessToken: v.string() },
+  handler: async (ctx, { accessToken }) => {
     const ticket = await ctx.db
       .query("tickets")
       .withIndex("by_access_token", (q) => q.eq("accessToken", accessToken))
@@ -62,10 +62,6 @@ export const issueRollingQrPayload = query({
       };
     }
 
-    const bucket = Math.floor(timeBucket);
-    if (!Number.isSafeInteger(bucket) || bucket < 0) {
-      throw new ConvexError("Invalid time bucket");
-    }
     const serverTime = Date.now();
     const otp = await generateTotp(ticket.totpSecret, serverTime);
     return {

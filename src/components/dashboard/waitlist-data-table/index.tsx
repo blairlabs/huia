@@ -24,6 +24,7 @@ import { SortableHeader } from "@/components/dashboard/data-table/sortable-heade
 import { useBulkSelection } from "@/components/dashboard/data-table/use-bulk-selection";
 import { editDeleteActions, RowActionsMenu } from "@/components/dashboard/row-actions-menu";
 import { Text } from "@/components/text";
+import { formatDateTime } from "@/lib/format";
 import { toastError } from "@/lib/toast";
 import { BulkDeleteWaitlistEntriesDialog } from "./bulk-delete-waitlist-entries-dialog";
 import { DeleteWaitlistEntryDialog } from "./delete-waitlist-entry-dialog";
@@ -34,12 +35,9 @@ import { buildWaitlistCsv, waitlistCsvFilename } from "./waitlist-csv";
 
 type WaitlistEntry = Doc<"waitlistEntries">;
 
-function formatDate(value: number | undefined) {
+function formatDateCell(value: number | undefined) {
   if (!value) return "—";
-  return new Intl.DateTimeFormat(undefined, {
-    dateStyle: "medium",
-    timeStyle: "short",
-  }).format(value);
+  return formatDateTime(value);
 }
 
 function ActionsCell({ entry }: { entry: WaitlistEntry }) {
@@ -79,7 +77,7 @@ function buildColumns(): ColumnDef<DataTableFeatures, WaitlistEntry, unknown>[] 
       meta: { label: "Joined" },
       accessorFn: (row) => row._creationTime,
       header: ({ column }) => <SortableHeader label="Joined" column={column} />,
-      cell: ({ row }) => formatDate(row.original._creationTime),
+      cell: ({ row }) => formatDateCell(row.original._creationTime),
     },
     {
       id: "notified",

@@ -1,5 +1,5 @@
 import { toast } from "sonner";
-import { DeleteConfirmationDialog } from "@/components/dashboard/delete-confirmation-dialog";
+import { ActionConfirmationDialog } from "@/components/dashboard/action-confirmation-dialog";
 import type { BatchedRunResult } from "@/lib/run-batched";
 
 /**
@@ -42,7 +42,7 @@ export function BulkDeleteDialog<TId>({
   const plural = count === 1 ? noun : (pluralNoun ?? `${noun}s`);
 
   return (
-    <DeleteConfirmationDialog<BatchedRunResult<TId>>
+    <ActionConfirmationDialog<BatchedRunResult<TId>>
       title={
         <>
           Delete {count} {plural}?
@@ -50,6 +50,8 @@ export function BulkDeleteDialog<TId>({
       }
       description={description}
       confirmLabel={confirmLabel}
+      pendingLabel="Deleting…"
+      confirmVariant="destructive"
       errorLabel={errorLabel}
       open={open}
       onOpenChange={onOpenChange}

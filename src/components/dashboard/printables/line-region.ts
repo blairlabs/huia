@@ -1,3 +1,4 @@
+import { closestBadgeFontWeight } from "./badge-font-assets";
 import {
   alignmentToFlex,
   DEFAULT_LINE_TEXT_COLOR,
@@ -51,7 +52,9 @@ export function computeBadgeLines({
         alignSelf: alignmentToFlex(line.horizontalAlignment),
         fontFamily: line.fontFamily,
         fontSize: fitLineFontSize(value, lineFontSizePt(line), fitWidth),
-        fontWeight: line.fontWeight,
+        // Saved lines can hold a weight the family no longer ships (Lato has
+        // no 500/600); render the nearest face it has.
+        fontWeight: closestBadgeFontWeight(line.fontFamily, line.fontWeight),
         color: line.textColor || DEFAULT_LINE_TEXT_COLOR,
         textAlign: line.horizontalAlignment,
       },

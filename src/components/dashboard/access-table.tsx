@@ -18,7 +18,7 @@ import {
 } from "@/components/ui/table";
 import { Row, Stack } from "@/components/layout";
 import { EntityAvatar } from "@/components/entity-avatar";
-import { DeleteConfirmationDialog } from "@/components/dashboard/delete-confirmation-dialog";
+import { ActionConfirmationDialog } from "@/components/dashboard/action-confirmation-dialog";
 import { describeListCount } from "@/lib/describe-list-count";
 import { toastError } from "@/lib/toast";
 
@@ -84,7 +84,7 @@ function RevokeButton({ membershipId, name }: { membershipId: Id<"memberships">;
       <Button variant="outline" size="sm" onClick={() => setOpen(true)}>
         Revoke
       </Button>
-      <DeleteConfirmationDialog
+      <ActionConfirmationDialog
         title="Revoke access?"
         description={
           <>
@@ -93,6 +93,7 @@ function RevokeButton({ membershipId, name }: { membershipId: Id<"memberships">;
           </>
         }
         confirmLabel="Revoke access"
+        confirmVariant="destructive"
         pendingLabel="Revoking…"
         errorLabel="Could not revoke access"
         open={open}

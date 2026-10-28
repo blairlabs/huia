@@ -1,7 +1,7 @@
 import { useMutation } from "convex/react";
 import { api } from "@/convex/_generated/api";
 import type { Doc } from "@/convex/_generated/dataModel";
-import { DeleteConfirmationDialog } from "@/components/dashboard/delete-confirmation-dialog";
+import { ActionConfirmationDialog } from "@/components/dashboard/action-confirmation-dialog";
 
 type WaitlistEntry = Doc<"waitlistEntries">;
 
@@ -17,12 +17,14 @@ export function DeleteWaitlistEntryDialog({
   const remove = useMutation(api.waitlist.remove);
 
   return (
-    <DeleteConfirmationDialog
+    <ActionConfirmationDialog
       title="Delete waitlist entry?"
       description={
         <>This will permanently delete {entry.name}&apos;s waitlist entry. This cannot be undone.</>
       }
       confirmLabel="Delete entry"
+      pendingLabel="Deleting…"
+      confirmVariant="destructive"
       errorLabel="Could not delete waitlist entry"
       open={open}
       onOpenChange={onOpenChange}

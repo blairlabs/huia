@@ -57,8 +57,8 @@ import notoKrBold from "@fontsource/noto-sans-kr/files/noto-sans-kr-korean-700-n
 
 export type BadgeFontWeight = 400 | 500 | 600 | 700;
 
-/** WOFF source URL for each weight of one family in one font subset. */
-export type BadgeFontSources = Record<BadgeFontWeight, string>;
+/** WOFF source URLs for the weights a family actually ships, in one subset. */
+export type BadgeFontSources = Partial<Record<BadgeFontWeight, string>>;
 
 /** A Latin badge font family with both the basic Latin and Latin Extended subsets. */
 export type BadgeFontDefinition = {
@@ -137,14 +137,10 @@ export const BADGE_FONTS: BadgeFontDefinition[] = [
     },
   },
   {
+    // Lato ships only regular and bold, so its picker offers those two alone.
     family: "Lato",
-    weights: { 400: latoRegular, 500: latoBold, 600: latoBold, 700: latoBold },
-    latinExtendedWeights: {
-      400: latoLatinExtendedRegular,
-      500: latoLatinExtendedBold,
-      600: latoLatinExtendedBold,
-      700: latoLatinExtendedBold,
-    },
+    weights: { 400: latoRegular, 700: latoBold },
+    latinExtendedWeights: { 400: latoLatinExtendedRegular, 700: latoLatinExtendedBold },
   },
   {
     family: "Montserrat",
@@ -177,3 +173,20 @@ export const BADGE_CJK_FONTS: BadgeCjkFontDefinition[] = [
     weights: { 400: notoKrRegular, 500: notoKrMedium, 600: notoKrSemibold, 700: notoKrBold },
   },
 ];
+export const ALL_BADGE_FONTS = [...BADGE_FONTS, ...BADGE_CJK_FONTS];
+
+/** Weights the family has a distinct face for, ascending. Falls back to all four. */
+export function badgeFontWeights(family: string): BadgeFontWeight[] {
+  const weights = ALL_BADGE_FONTS.find((font) => font.family === family)?.weights;
+  if (!weights) return [400, 500, 600, 700];
+  return Object.keys(weights)
+    .map(Number)
+    .sort((a, b) => a - b) as BadgeFontWeight[];
+}
+
+/** Nearest weight the family supports, so switching family never leaves a dead selection. */
+export function closestBadgeFontWeight(family: string, weight: BadgeFontWeight): BadgeFontWeight {
+  return badgeFontWeights(family).reduce((closest, candidate) =>
+    Math.abs(candidate - weight) < Math.abs(closest - weight) ? candidate : closest,
+  );
+}

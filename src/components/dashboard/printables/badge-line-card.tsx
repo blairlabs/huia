@@ -38,6 +38,10 @@ import {
   LINE_POSITIONS,
   selectedLinePosition,
 } from "@/components/dashboard/printables/constants";
+import {
+  badgeFontWeights,
+  closestBadgeFontWeight,
+} from "@/components/dashboard/printables/badge-font-assets";
 import type { BadgeLine, BadgeLinePosition } from "@/components/dashboard/printables/types";
 import type { ParticipantField } from "@/components/dashboard/printables/printables-form-props";
 
@@ -182,6 +186,9 @@ function BadgeLineStyleControls({
   onUpdate: (patch: Partial<BadgeLine>) => void;
 }) {
   const activePosition = selectedLinePosition(line.position);
+  const availableWeights = badgeFontWeights(line.fontFamily);
+  // A saved weight the family lacks shows as the nearest face it has.
+  const selectedWeight = closestBadgeFontWeight(line.fontFamily, line.fontWeight);
 
   return (
     <Row gap={3} className="flex-wrap">
@@ -190,7 +197,12 @@ function BadgeLineStyleControls({
         <Select
           value={line.fontFamily}
           onValueChange={(value) => {
-            if (value) onUpdate({ fontFamily: value });
+            if (value) {
+              onUpdate({
+                fontFamily: value,
+                fontWeight: closestBadgeFontWeight(value, line.fontWeight),
+              });
+            }
           }}
         >
           <SelectTrigger aria-label="Line font" size="sm" className="w-40">
@@ -223,24 +235,26 @@ function BadgeLineStyleControls({
       <Stack gap={1}>
         <Label className="text-xs text-muted-foreground">Weight</Label>
         <ButtonGroup>
-          {LINE_FONT_WEIGHTS.map((weight) => (
-            <Button
-              key={weight.value}
-              type="button"
-              variant={line.fontWeight === weight.value ? "default" : "outline"}
-              size="icon-sm"
-              aria-label={weight.label}
-              aria-pressed={line.fontWeight === weight.value}
-              onClick={() => onUpdate({ fontWeight: weight.value })}
-            >
-              <HugeiconsIcon
-                icon={TextBoldIcon}
-                size={14}
-                strokeWidth={weight.strokeWidth}
-                className={cn(line.fontWeight !== weight.value && weight.className)}
-              />
-            </Button>
-          ))}
+          {LINE_FONT_WEIGHTS.filter((weight) => availableWeights.includes(weight.value)).map(
+            (weight) => (
+              <Button
+                key={weight.value}
+                type="button"
+                variant={selectedWeight === weight.value ? "default" : "outline"}
+                size="icon-sm"
+                aria-label={weight.label}
+                aria-pressed={selectedWeight === weight.value}
+                onClick={() => onUpdate({ fontWeight: weight.value })}
+              >
+                <HugeiconsIcon
+                  icon={TextBoldIcon}
+                  size={14}
+                  strokeWidth={weight.strokeWidth}
+                  className={cn(selectedWeight !== weight.value && weight.className)}
+                />
+              </Button>
+            ),
+          )}
         </ButtonGroup>
       </Stack>
       <BadgeLineColorControl line={line} onUpdate={onUpdate} />

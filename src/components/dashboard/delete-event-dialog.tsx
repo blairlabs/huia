@@ -1,7 +1,7 @@
 import { useMutation } from "convex/react";
 import { api } from "@/convex/_generated/api";
 import type { Id } from "@/convex/_generated/dataModel";
-import { DeleteConfirmationDialog } from "@/components/dashboard/delete-confirmation-dialog";
+import { ActionConfirmationDialog } from "@/components/dashboard/action-confirmation-dialog";
 
 export function DeleteEventDialog({
   eventId,
@@ -15,16 +15,19 @@ export function DeleteEventDialog({
   const remove = useMutation(api.events.remove);
 
   return (
-    <DeleteConfirmationDialog
+    <ActionConfirmationDialog
       title="Delete event?"
       description="This will permanently delete this event and all its registrations. This cannot be undone."
       confirmLabel="Delete event"
+      pendingLabel="Deleting…"
+      errorLabel="Could not delete"
+      confirmVariant="destructive"
       onConfirm={async () => {
         await remove({ eventId });
         await onDeleted?.();
       }}
     >
       {children}
-    </DeleteConfirmationDialog>
+    </ActionConfirmationDialog>
   );
 }

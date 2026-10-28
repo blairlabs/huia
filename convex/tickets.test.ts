@@ -48,7 +48,6 @@ async function issueCurrentPayload(
 ): Promise<string> {
   const issued = await t.query(api.tickets.issueRollingQrPayload, {
     accessToken,
-    timeBucket: Math.floor(Date.now() / TOTP_STEP_MS),
   });
   if (!issued.payload) throw new Error("Expected a rolling QR payload");
   return issued.payload;

@@ -1,6 +1,6 @@
 import { useMutation } from "convex/react";
 import { api } from "@/convex/_generated/api";
-import { DeleteConfirmationDialog } from "@/components/dashboard/delete-confirmation-dialog";
+import { ActionConfirmationDialog } from "@/components/dashboard/action-confirmation-dialog";
 import type { Registration } from "./types";
 
 export function DeleteParticipantDialog({
@@ -15,7 +15,7 @@ export function DeleteParticipantDialog({
   const remove = useMutation(api.registrations.remove);
 
   return (
-    <DeleteConfirmationDialog
+    <ActionConfirmationDialog
       title="Delete participant?"
       description={
         <>
@@ -24,6 +24,8 @@ export function DeleteParticipantDialog({
         </>
       }
       confirmLabel="Delete participant"
+      pendingLabel="Deleting…"
+      confirmVariant="destructive"
       errorLabel="Could not delete participant"
       open={open}
       onOpenChange={onOpenChange}

@@ -1,7 +1,7 @@
 import { useMutation } from "convex/react";
 import { toast } from "sonner";
 import { api } from "@/convex/_generated/api";
-import { DeleteConfirmationDialog } from "@/components/dashboard/delete-confirmation-dialog";
+import { ActionConfirmationDialog } from "@/components/dashboard/action-confirmation-dialog";
 import type { DiscountCode } from "./types";
 
 export function DeleteDiscountCodeDialog({
@@ -16,10 +16,12 @@ export function DeleteDiscountCodeDialog({
   const remove = useMutation(api.discountCodes.remove);
 
   return (
-    <DeleteConfirmationDialog
+    <ActionConfirmationDialog
       title="Delete discount code?"
       description={<>This will permanently delete code {code.code}. This cannot be undone.</>}
       confirmLabel="Delete code"
+      pendingLabel="Deleting…"
+      confirmVariant="destructive"
       errorLabel="Could not delete discount"
       open={open}
       onOpenChange={onOpenChange}

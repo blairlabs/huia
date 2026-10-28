@@ -1,6 +1,7 @@
 import { defineSchema, defineTable } from "convex/server";
 import { v, type Infer, type Validator } from "convex/values";
 import { vEmailId } from "@convex-dev/resend";
+import { discordWebhookEventType } from "./lib/discordWebhookEvents";
 
 type JsonValue = string | number | boolean | null | JsonValue[] | { [key: string]: JsonValue };
 
@@ -549,6 +550,18 @@ export default defineSchema({
     .index("by_status_and_updated_at", ["status", "updatedAt"])
     .index("by_resend_email_id", ["resendEmailId"])
     .index("by_dev_outbox_id", ["devOutboxId"]),
+
+  // One Discord webhook per Organisation: the channel Admins connect on
+  // Settings → Discord webhook.
+  discordWebhooks: defineTable({
+    orgId: v.id("organizations"),
+    url: v.string(),
+    enabledEvents: v.array(discordWebhookEventType),
+    lastAttemptAt: v.optional(v.number()),
+    lastSuccessAt: v.optional(v.number()),
+    lastError: v.optional(v.string()),
+    updatedAt: v.number(),
+  }).index("by_orgId", ["orgId"]),
 
   // Email captured instead of sent, on a local Convex backend without
   // RESEND_API_KEY (convex/devOutbox.ts). Listed newest first by

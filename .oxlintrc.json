@@ -345,6 +345,7 @@
                   "!@/convex/lib/participantAnswers",
                   "!@/convex/lib/richTextPlainText",
                   "!@/convex/lib/templateVariables",
+                  "!@/convex/lib/timeZone",
                   "!@/convex/lib/totpConstants"
                 ]
               }
@@ -390,7 +391,7 @@
     },
     {
       "files": [
-        "convex/lib/{badge_config,badge_geometry,badge_template_fields,cappedList,checkoutAttempt,color,emulatorUrl,eventStatus,limits,localAuth,participantAnswers,richTextPlainText,templateVariables,totpConstants}.ts"
+        "convex/lib/{badge_config,badge_geometry,badge_template_fields,cappedList,checkoutAttempt,color,emulatorUrl,eventStatus,limits,localAuth,participantAnswers,richTextPlainText,templateVariables,timeZone,totpConstants}.ts"
       ],
       "rules": {
         "lectern/shared-module-purity": "error"

@@ -2,6 +2,7 @@ import type { Id } from "../_generated/dataModel";
 import type { MutationCtx } from "../_generated/server";
 import { getOrganization } from "./auth";
 import { upsertAdminMembership } from "./memberships";
+import { DEFAULT_TIME_ZONE } from "./timeZone";
 
 export type IdentityProfile = {
   subject: string;
@@ -94,6 +95,7 @@ async function ensureOrg(ctx: MutationCtx): Promise<Id<"organizations">> {
 
   return await ctx.db.insert("organizations", {
     name: PLACEHOLDER_ORG_NAME,
+    timeZone: DEFAULT_TIME_ZONE,
     updatedAt: Date.now(),
   });
 }

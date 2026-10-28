@@ -1,34 +1,37 @@
 import { useEffect, useState } from "react";
-
-/** The local calendar date as UTC midnight, the form Event dates are stored in. */
-function todayAsUtcMidnight(now = new Date()) {
-  return Date.UTC(now.getFullYear(), now.getMonth(), now.getDate());
-}
+import { todayInTimeZone } from "@/convex/lib/timeZone";
 
 /**
- * Today's date as UTC midnight, updated when the local day changes. Convex
- * queries do not re-run as time passes, so a query that depends on the date
- * takes this as an argument instead of reading the clock.
+ * Today's date in the Organisation's time zone as UTC midnight, the form Event
+ * dates are stored in. All-day Event dates have no time, so "today" comes from
+ * the zone the Organisation chose rather than the visitor's clock.
+ *
+ * Convex queries do not re-run as time passes, so a query that depends on the
+ * date takes this as an argument. A per-minute check catches the zone's
+ * midnight, including across daylight saving changes.
  */
-export function useToday() {
-  const [today, setToday] = useState(todayAsUtcMidnight);
+export function useToday(timeZone: string) {
+  const [state, setState] = useState(() => ({
+    timeZone,
+    today: todayInTimeZone(timeZone),
+  }));
+
+  // A changed zone applies immediately rather than at the next minute.
+  const today = state.timeZone === timeZone ? state.today : todayInTimeZone(timeZone);
 
   useEffect(() => {
-    let timer: ReturnType<typeof setTimeout>;
+    const timer = setInterval(() => {
+      setState((previous) => {
+        const next = todayInTimeZone(timeZone);
 
-    const scheduleNextDay = () => {
-      const now = new Date();
-      const nextMidnight = new Date(now.getFullYear(), now.getMonth(), now.getDate() + 1);
-      timer = setTimeout(() => {
-        setToday(todayAsUtcMidnight());
-        scheduleNextDay();
-      }, nextMidnight.getTime() - now.getTime());
-    };
+        return previous.today === next && previous.timeZone === timeZone
+          ? previous
+          : { timeZone, today: next };
+      });
+    }, 60_000);
 
-    scheduleNextDay();
-
-    return () => clearTimeout(timer);
-  }, []);
+    return () => clearInterval(timer);
+  }, [timeZone]);
 
   return today;
 }

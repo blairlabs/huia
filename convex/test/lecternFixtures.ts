@@ -1,5 +1,6 @@
 import type { Doc, Id } from "../_generated/dataModel";
 import type { MutationCtx } from "../_generated/server";
+import { DEFAULT_TIME_ZONE } from "../lib/timeZone";
 
 let fixtureSequence = 0;
 
@@ -26,6 +27,7 @@ function requireInserted<T>(document: T | null, label: string): T {
 export async function insertOrganization(ctx: MutationCtx): Promise<Doc<"organizations">> {
   const id = await ctx.db.insert("organizations", {
     name: "Test Organisation",
+    timeZone: DEFAULT_TIME_ZONE,
     updatedAt: Date.now(),
   });
 

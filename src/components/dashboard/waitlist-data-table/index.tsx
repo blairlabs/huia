@@ -25,6 +25,7 @@ import { useBulkSelection } from "@/components/dashboard/data-table/use-bulk-sel
 import { editDeleteActions, RowActionsMenu } from "@/components/dashboard/row-actions-menu";
 import { Text } from "@/components/text";
 import { formatDateTime } from "@/lib/format";
+import { useOrgTimeZone } from "@/hooks/use-org-time-zone";
 import { toastError } from "@/lib/toast";
 import { BulkDeleteWaitlistEntriesDialog } from "./bulk-delete-waitlist-entries-dialog";
 import { DeleteWaitlistEntryDialog } from "./delete-waitlist-entry-dialog";
@@ -35,10 +36,10 @@ import { buildWaitlistCsv, waitlistCsvFilename } from "./waitlist-csv";
 
 type WaitlistEntry = Doc<"waitlistEntries">;
 
-function formatDateCell(value: number | undefined) {
+function formatDateCell(value: number | undefined, timeZone: string) {
   if (!value) return "—";
 
-  return formatDateTime(value);
+  return formatDateTime(value, timeZone);
 }
 
 function ActionsCell({ entry }: { entry: WaitlistEntry }) {
@@ -59,7 +60,7 @@ function ActionsCell({ entry }: { entry: WaitlistEntry }) {
   );
 }
 
-function buildColumns(): ColumnDef<DataTableFeatures, WaitlistEntry>[] {
+function buildColumns(timeZone: string): ColumnDef<DataTableFeatures, WaitlistEntry>[] {
   return [
     selectionColumn<WaitlistEntry>(),
     {
@@ -78,7 +79,7 @@ function buildColumns(): ColumnDef<DataTableFeatures, WaitlistEntry>[] {
       meta: { label: "Joined" },
       accessorFn: (row) => row._creationTime,
       header: ({ column }) => <SortableHeader label="Joined" column={column} />,
-      cell: ({ row }) => formatDateCell(row.original._creationTime),
+      cell: ({ row }) => formatDateCell(row.original._creationTime, timeZone),
     },
     {
       id: "notified",
@@ -125,6 +126,7 @@ export function WaitlistDataTable({
   entries: WaitlistEntry[];
 }) {
   const convex = useConvex();
+  const timeZone = useOrgTimeZone();
   const [sorting, setSorting] = useState<SortingState>([]);
   const [globalFilterValue, setGlobalFilterValue] = useState("");
   const [columnVisibility, setColumnVisibility] = useState<ColumnVisibilityState>({});
@@ -132,7 +134,7 @@ export function WaitlistDataTable({
   const [exportingAll, setExportingAll] = useState(false);
   const [exportedAllCount, setExportedAllCount] = useState(0);
   const [exportingSelected, setExportingSelected] = useState(false);
-  const columns = useMemo(() => buildColumns(), []);
+  const columns = useMemo(() => buildColumns(timeZone), [timeZone]);
 
   const table = useTable({
     features: dataTableFeatures,

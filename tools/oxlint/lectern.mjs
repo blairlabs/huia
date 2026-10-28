@@ -28,6 +28,7 @@ const SHARED_CONVEX_LIB_MODULES = new Set([
   "participantAnswers",
   "richTextPlainText",
   "templateVariables",
+  "timeZone",
   "totpConstants",
 ]);
 

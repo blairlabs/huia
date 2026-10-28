@@ -27,7 +27,6 @@ type LeafletMapProps = {
   accentColor?: string;
   className?: string;
   ariaLabel: string;
-  onPick?: (point: MapPoint) => void;
 };
 
 /**
@@ -40,18 +39,12 @@ export function LeafletMap({
   accentColor = DEFAULT_ACCENT_COLOR,
   className,
   ariaLabel,
-  onPick,
 }: LeafletMapProps) {
   const containerRef = useRef<HTMLElement>(null);
   const mapRef = useRef<Leaflet.Map | null>(null);
   const markerRef = useRef<Leaflet.CircleMarker | null>(null);
-  const onPickRef = useRef(onPick);
   // The latest view, so a point change during the Leaflet import is not lost.
   const viewRef = useRef({ point, zoom, accentColor });
-
-  useEffect(() => {
-    onPickRef.current = onPick;
-  }, [onPick]);
 
   useEffect(() => {
     viewRef.current = { point, zoom, accentColor };
@@ -95,13 +88,6 @@ export function LeafletMap({
         weight: 2,
         fillOpacity: 0.85,
       }).addTo(map);
-
-      map.on("click", (event: Leaflet.LeafletMouseEvent) => {
-        onPickRef.current?.({
-          latitude: event.latlng.lat,
-          longitude: event.latlng.lng,
-        });
-      });
 
       resizeObserver = new ResizeObserver(() => map?.invalidateSize());
       resizeObserver.observe(container);

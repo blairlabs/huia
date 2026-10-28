@@ -4,7 +4,6 @@ import {
   PLACE_LABEL_MAX_CHARS,
   PLACE_QUERY_MAX_CHARS,
   assertCoordinates,
-  buildPlaceReverseUrl,
   buildPlaceSearchUrl,
   normalisePlaceQuery,
   parsePlaceResults,
@@ -130,26 +129,6 @@ describe("URL building", () => {
     expect(url.searchParams.get("q")).toBe("Symonds Street");
     expect(url.searchParams.get("limit")).toBe("6");
     expect(url.searchParams.get("lang")).toBe("en");
-    expect(url.searchParams.has("lat")).toBe(false);
-    expect(url.searchParams.has("lon")).toBe(false);
-  });
-
-  it("adds a bias only when coordinates are given", () => {
-    const url = new URL(
-      buildPlaceSearchUrl("Symonds Street", { latitude: -36.85, longitude: 174.76 }),
-    );
-
-    expect(url.searchParams.get("lat")).toBe("-36.85");
-    expect(url.searchParams.get("lon")).toBe("174.76");
-  });
-
-  it("builds a reverse lookup for one place", () => {
-    const url = new URL(buildPlaceReverseUrl({ latitude: -36.85, longitude: 174.76 }));
-
-    expect(url.origin + url.pathname).toBe("https://photon.komoot.io/reverse");
-    expect(url.searchParams.get("lat")).toBe("-36.85");
-    expect(url.searchParams.get("lon")).toBe("174.76");
-    expect(url.searchParams.get("limit")).toBe("1");
   });
 });
 

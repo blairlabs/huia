@@ -3,8 +3,6 @@ import { internal } from "./_generated/api";
 import { action, internalQuery } from "./_generated/server";
 import { requireAdminOrganization } from "./lib/auth";
 import {
-  assertCoordinates,
-  buildPlaceReverseUrl,
   buildPlaceSearchUrl,
   normalisePlaceQuery,
   parsePlaceResults,
@@ -50,31 +48,13 @@ async function fetchPhoton(url: string): Promise<string> {
 // inline authorize call.
 // eslint-disable-next-line @convex-dev/require-access-control -- authorisation runs in internal.geocoding.assertAdmin.
 export const search = action({
-  args: {
-    query: v.string(),
-    bias: v.optional(v.object({ latitude: v.number(), longitude: v.number() })),
-  },
+  args: { query: v.string() },
   handler: async (ctx, args): Promise<PlaceResult[]> => {
     await ctx.runQuery(internal.geocoding.assertAdmin, {});
 
     const query = normalisePlaceQuery(args.query);
-    const body = await fetchPhoton(buildPlaceSearchUrl(query, args.bias));
+    const body = await fetchPhoton(buildPlaceSearchUrl(query));
 
     return parsePlaceResults(body);
-  },
-});
-
-// The internalQuery above is the access control; the rule only recognises an
-// inline authorize call.
-// eslint-disable-next-line @convex-dev/require-access-control -- authorisation runs in internal.geocoding.assertAdmin.
-export const reverse = action({
-  args: { latitude: v.number(), longitude: v.number() },
-  handler: async (ctx, args): Promise<PlaceResult | null> => {
-    await ctx.runQuery(internal.geocoding.assertAdmin, {});
-    assertCoordinates(args.latitude, args.longitude);
-
-    const body = await fetchPhoton(buildPlaceReverseUrl(args));
-
-    return parsePlaceResults(body)[0] ?? null;
   },
 });

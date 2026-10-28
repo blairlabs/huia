@@ -8,7 +8,6 @@ export const PLACE_RESULT_LIMIT = 6;
 export const PLACE_LABEL_MAX_CHARS = 200;
 
 const PHOTON_SEARCH_URL = "https://photon.komoot.io/api/";
-const PHOTON_REVERSE_URL = "https://photon.komoot.io/reverse";
 
 export type Coordinates = {
   latitude: number;
@@ -47,30 +46,14 @@ export function assertCoordinates(latitude: number, longitude: number): void {
   if (!inRange) throw new ConvexError("Enter a valid latitude and longitude");
 }
 
-export function buildPlaceSearchUrl(query: string, bias?: Coordinates): string {
+export function buildPlaceSearchUrl(query: string): string {
   const params = new URLSearchParams({
     q: query,
     limit: String(PLACE_RESULT_LIMIT),
     lang: "en",
   });
 
-  if (bias) {
-    params.set("lat", String(bias.latitude));
-    params.set("lon", String(bias.longitude));
-  }
-
   return `${PHOTON_SEARCH_URL}?${params.toString()}`;
-}
-
-export function buildPlaceReverseUrl(point: Coordinates): string {
-  const params = new URLSearchParams({
-    lat: String(point.latitude),
-    lon: String(point.longitude),
-    limit: "1",
-    lang: "en",
-  });
-
-  return `${PHOTON_REVERSE_URL}?${params.toString()}`;
 }
 
 const optionalText = z.string().nullish();

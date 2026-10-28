@@ -24,7 +24,6 @@ export const PrintablesCustomizer = withForm({
     sponsorLogos: [] as SponsorLogo[],
     templateSaved: false,
     orgAccentColor: "",
-    orgSlug: "",
     restoreValues: DEFAULT_BADGE_CONFIG as BadgeConfig,
   },
   render: function PrintablesCustomizerForm({
@@ -34,7 +33,6 @@ export const PrintablesCustomizer = withForm({
     sponsorLogos,
     templateSaved,
     orgAccentColor,
-    orgSlug,
     restoreValues,
   }) {
     const config = useStore(form.store, (state) => state.values);
@@ -57,7 +55,7 @@ export const PrintablesCustomizer = withForm({
             <SheetSettingsCard config={config} form={formApi} {...validation} />
             <BadgeDimensionsCard config={config} form={formApi} {...validation} />
             <BadgeLinesCard config={config} form={formApi} fields={fields} {...validation} />
-            <OrgLogoSettingsCard config={config} form={formApi} orgSlug={orgSlug} {...validation} />
+            <OrgLogoSettingsCard config={config} form={formApi} {...validation} />
             <SponsorLogosSettingsCard
               config={config}
               form={formApi}

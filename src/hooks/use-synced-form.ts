@@ -1,4 +1,4 @@
-import { useEffect, useRef } from "react";
+import { useEffect, useEffectEvent, useRef } from "react";
 
 type SyncableForm<T> = {
   reset: (values: T) => void;
@@ -54,17 +54,16 @@ export function useSyncedForm<T>(
   entityId: string,
   buildDraft: () => T,
 ) {
-  const buildDraftRef = useRef(buildDraft);
-  buildDraftRef.current = buildDraft;
   const entityRef = useRef(entityId);
+  const buildDraftForReset = useEffectEvent(buildDraft);
 
   useEffect(() => {
     const entityChanged = entityRef.current !== entityId;
     entityRef.current = entityId;
     if (entityChanged || !hasUnsavedChanges(form.state)) {
-      form.reset(buildDraftRef.current());
+      form.reset(buildDraftForReset());
     }
-    // buildDraft is read through a ref so it can close over fresh props without
-    // re-running this effect on every render.
+    // buildDraft is read through an effect event so it can close over fresh props
+    // without re-running this effect on every render.
   }, [signature, entityId, form]);
 }

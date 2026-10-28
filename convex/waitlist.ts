@@ -4,9 +4,9 @@ import { internal } from "./_generated/api";
 import type { Doc, Id } from "./_generated/dataModel";
 import { internalMutation, mutation, query } from "./_generated/server";
 import type { MutationCtx } from "./_generated/server";
-import { requireEventWithMembership, requirePublicEventBySlugs } from "./lib/events";
+import { requireEventWithMembership, requirePublicEventBySlug } from "./lib/events";
 import { isAcceptingRegistrations, isWaitlistStatus } from "./lib/eventStatus";
-import { LIST_LIMIT } from "./lib/limits";
+import { CAPPED_LIST_READ_LIMIT, toCappedList } from "./lib/cappedList";
 import { validateAttendee } from "./lib/registrations";
 import { sendEmail } from "./lib/resend";
 
@@ -56,13 +56,12 @@ async function queueNotificationsIfAccepting(ctx: MutationCtx, event: Doc<"event
 
 export const join = mutation({
   args: {
-    orgSlug: v.string(),
     eventSlug: v.string(),
     name: v.string(),
     email: v.string(),
   },
   handler: async (ctx, args) => {
-    const { event } = await requirePublicEventBySlugs(ctx, args.orgSlug, args.eventSlug);
+    const { event } = await requirePublicEventBySlug(ctx, args.eventSlug);
     if (!isWaitlistStatus(event.status)) {
       throw new ConvexError("Waitlist is not open for this event");
     }
@@ -84,6 +83,7 @@ export const join = mutation({
       email,
       updatedAt: now,
     });
+    await ctx.db.patch(event._id, { waitlistCount: event.waitlistCount + 1 });
     return { entryId, alreadyJoined: false };
   },
 });
@@ -91,12 +91,13 @@ export const join = mutation({
 export const listForEvent = query({
   args: { eventId: v.id("events") },
   handler: async (ctx, { eventId }) => {
-    await requireEventWithMembership(ctx, eventId);
-    return await ctx.db
+    const event = await requireEventWithMembership(ctx, eventId);
+    const overRead = await ctx.db
       .query("waitlistEntries")
       .withIndex("by_event", (q) => q.eq("eventId", eventId))
       .order("desc")
-      .take(LIST_LIMIT);
+      .take(CAPPED_LIST_READ_LIMIT);
+    return toCappedList(overRead, event.waitlistCount);
   },
 });
 
@@ -209,7 +210,10 @@ export const importBatch = mutation({
       imported += 1;
     }
 
-    if (imported > 0) await queueNotificationsIfAccepting(ctx, event);
+    if (imported > 0) {
+      await ctx.db.patch(event._id, { waitlistCount: event.waitlistCount + imported });
+      await queueNotificationsIfAccepting(ctx, event);
+    }
 
     return { imported, failed };
   },
@@ -245,8 +249,12 @@ export const update = mutation({
 export const remove = mutation({
   args: { entryId: v.id("waitlistEntries") },
   handler: async (ctx, { entryId }) => {
-    await requireOrganiserForEntry(ctx, entryId);
+    const { event } = await requireOrganiserForEntry(ctx, entryId);
     await ctx.db.delete(entryId);
+    await ctx.db.patch(event._id, {
+      waitlistCount: Math.max(0, event.waitlistCount - 1),
+      updatedAt: Date.now(),
+    });
   },
 });
 
@@ -260,17 +268,25 @@ export const removeMany = mutation({
       );
     }
 
-    let eventId: Id<"events"> | null = null;
+    let event: Doc<"events"> | null = null;
+    let deleted = 0;
     for (const entryId of entryIds) {
       const entry = await ctx.db.get(entryId);
       if (!entry) continue;
-      if (eventId === null) {
-        await requireEventWithMembership(ctx, entry.eventId);
-        eventId = entry.eventId;
-      } else if (entry.eventId !== eventId) {
+      if (event === null) {
+        event = await requireEventWithMembership(ctx, entry.eventId);
+      } else if (entry.eventId !== event._id) {
         throw new ConvexError("Waitlist entries must belong to the same event");
       }
       await ctx.db.delete(entry._id);
+      deleted += 1;
+    }
+
+    if (event && deleted > 0) {
+      await ctx.db.patch(event._id, {
+        waitlistCount: Math.max(0, event.waitlistCount - deleted),
+        updatedAt: Date.now(),
+      });
     }
   },
 });

@@ -8,30 +8,26 @@ import {
   type EventStatus,
 } from "@/convex/lib/eventStatus";
 
-export async function getPublicEventBySlugs(
+/** Looks up a public Event by its site-wide slug, with the organisation it belongs to. */
+export async function getPublicEventBySlug(
   ctx: QueryCtx | MutationCtx,
-  orgSlug: string,
   eventSlug: string,
 ): Promise<{ org: Doc<"organizations">; event: Doc<"events"> } | null> {
-  const org = await ctx.db
-    .query("organizations")
-    .withIndex("by_slug", (q) => q.eq("slug", orgSlug))
-    .unique();
-  if (!org) return null;
   const event = await ctx.db
     .query("events")
-    .withIndex("by_org_and_slug", (q) => q.eq("orgId", org._id).eq("slug", eventSlug))
+    .withIndex("by_slug", (q) => q.eq("slug", eventSlug))
     .unique();
   if (!event || !isPublicEventStatus(event.status)) return null;
+  const org = await ctx.db.get(event.orgId);
+  if (!org) return null;
   return { org, event };
 }
 
-export async function requirePublicEventBySlugs(
+export async function requirePublicEventBySlug(
   ctx: QueryCtx | MutationCtx,
-  orgSlug: string,
   eventSlug: string,
 ): Promise<{ org: Doc<"organizations">; event: Doc<"events"> }> {
-  const found = await getPublicEventBySlugs(ctx, orgSlug, eventSlug);
+  const found = await getPublicEventBySlug(ctx, eventSlug);
   if (!found) throw new ConvexError("Event not found");
   return found;
 }
@@ -77,15 +73,10 @@ export function eventCountsAfterDeletes(
   };
 }
 
+// Every member is an admin, so any member may edit any event.
 export async function requireEventEditable(
   ctx: MutationCtx,
   eventId: Id<"events">,
 ): Promise<Doc<"events">> {
-  const event = await ctx.db.get(eventId);
-  if (!event) throw new ConvexError("Event not found");
-  const membership = await requireMembership(ctx, event.orgId);
-  const isOwner = membership.role === "owner";
-  const isDraft = event.status === "draft";
-  if (!isOwner && !isDraft) throw new ConvexError("Members can only edit draft events");
-  return event;
+  return await requireEventWithMembership(ctx, eventId);
 }

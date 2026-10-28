@@ -1,11 +1,10 @@
 /// <reference types="node" />
 /**
- * A local stand-in for the parts of Stripe Lectern uses: Checkout Sessions on
- * connected accounts (v1), Accounts v2 with hosted onboarding links, and the
- * webhooks both produce. `pnpm dev` runs it against a local Convex backend,
- * where `getStripe()` points the real `stripe` SDK here, so session creation,
- * webhook signature verification, `checkouts.complete`/`release`, and Connect
- * status tracking all run unchanged.
+ * A local stand-in for the parts of Stripe Lectern uses: hosted Checkout
+ * Sessions (v1) and the webhooks they produce. `pnpm dev` runs it against a
+ * local Convex backend, where `getStripe()` points the real `stripe` SDK here,
+ * so session creation, webhook signature verification, and
+ * `checkouts.complete`/`release` all run unchanged.
  *
  * It is stateful rather than a mock: paying, cancelling, or expiring a
  * checkout and completing onboarding change emulator state, and each change
@@ -19,7 +18,6 @@
  * the route, so a new Stripe call in Lectern shows up here first.
  */
 import { createServer, type ServerResponse } from "node:http";
-import { accountRoutes, seedAccounts } from "./accounts.ts";
 import { checkoutRoutes, expireDueSessions } from "./checkout.ts";
 import { STRIPE_EMULATOR_PORT_ENV, STRIPE_EMULATOR_SECRET_KEY } from "./config.ts";
 import {
@@ -50,8 +48,7 @@ const indexRoute: Route = {
       page(
         "Stripe emulator",
         `<h1>Stripe emulator</h1>
-        <p class="muted">${Object.keys(state.accounts).length} connected accounts,
-        ${Object.keys(state.checkoutSessions).length} checkout sessions.</p>`,
+        <p class="muted">${Object.keys(state.checkoutSessions).length} checkout sessions.</p>`,
       ),
     ),
 };
@@ -60,10 +57,8 @@ const routes: Route[] = [
   indexRoute,
   resetRoute(() => {
     clearState();
-    seedAccounts();
   }),
   ...checkoutRoutes,
-  ...accountRoutes,
 ];
 
 function apiMode(path: string): ApiMode | undefined {
@@ -116,8 +111,6 @@ if (!Number.isInteger(port) || port <= 0) {
   process.exit(1);
 }
 const origin = httpUrl(HOST, port);
-
-seedAccounts();
 
 const server = createServer((req, res) => {
   void (async () => {

@@ -1,80 +1,195 @@
-import { v } from "convex/values";
-import { ConvexError } from "convex/values";
-import { internalMutation, mutation, query } from "./_generated/server";
-import { getCurrentUser } from "./lib/auth";
-import { upsertUserFromWorkos } from "./lib/users";
+import { ConvexError, v } from "convex/values";
+import type { Id } from "./_generated/dataModel";
+import { mutation, query } from "./_generated/server";
+import type { MutationCtx } from "./_generated/server";
+import { getCurrentUser, requireUser } from "./lib/auth";
+import { ICON_MAX_BYTES, validateImageStorage } from "./lib/images";
+import { isStorageInUse, type StorageReferenceExclusion } from "./lib/storageReferences";
+import { applyIdentity } from "./lib/users";
+import { pendingUploadExpiresAt } from "./uploads";
+
+const NAME_MAX_CHARS = 80;
 
 export const current = query({
   args: {},
   handler: async (ctx) => getCurrentUser(ctx),
 });
 
+/**
+ * Called on every authenticated client mount. Creates the user row on first
+ * sign-in (granting the first admin), and refreshes the identity-provided name
+ * and photo while the person has not customized them.
+ */
 export const ensureCurrent = mutation({
-  args: {
-    email: v.optional(v.string()),
-    firstName: v.optional(v.string()),
-    lastName: v.optional(v.string()),
-    profilePictureUrl: v.optional(v.string()),
-  },
-  handler: async (ctx, profile) => {
+  args: {},
+  handler: async (ctx) => {
     const identity = await ctx.auth.getUserIdentity();
     if (!identity) throw new ConvexError("Not authenticated");
-    const existing = await ctx.db
-      .query("users")
-      .withIndex("by_workos_id", (q) => q.eq("workosUserId", identity.subject))
-      .unique();
-    const fields = {
-      workosUserId: identity.subject,
-      email: profile.email ?? identity.email ?? existing?.email ?? "",
-      firstName: profile.firstName ?? identity.givenName ?? existing?.firstName,
-      lastName: profile.lastName ?? identity.familyName ?? existing?.lastName,
-      profilePictureUrl:
-        profile.profilePictureUrl ?? identity.pictureUrl ?? existing?.profilePictureUrl,
-    };
-    if (existing) {
-      // This runs on every authenticated client mount. Skip the write when
-      // nothing changed so concurrent mounts (multiple tabs/refreshes) don't
-      // contend on the same user document and trigger OCC retries.
-      const unchanged =
-        existing.email === fields.email &&
-        existing.firstName === fields.firstName &&
-        existing.lastName === fields.lastName &&
-        existing.profilePictureUrl === fields.profilePictureUrl;
-      if (!unchanged) {
-        await ctx.db.patch(existing._id, { ...fields, updatedAt: Date.now() });
-      }
-      return existing._id;
+    return await applyIdentity(ctx, {
+      subject: identity.subject,
+      email: identity.email,
+      givenName: identity.givenName,
+      familyName: identity.familyName,
+      pictureUrl: identity.pictureUrl,
+    });
+  },
+});
+
+export const updateProfile = mutation({
+  args: { name: v.string() },
+  handler: async (ctx, { name }) => {
+    const user = await requireUser(ctx);
+    const trimmed = name.trim();
+    if (!trimmed) throw new ConvexError("Name is required");
+    if (trimmed.length > NAME_MAX_CHARS) {
+      throw new ConvexError(`Name must be ${NAME_MAX_CHARS} characters or fewer`);
     }
-    return await ctx.db.insert("users", { ...fields, updatedAt: Date.now() });
+    await ctx.db.patch(user._id, {
+      name: trimmed,
+      nameCustomized: true,
+      updatedAt: Date.now(),
+    });
   },
 });
 
-export const upsertFromWorkos = internalMutation({
-  args: {
-    workosUserId: v.string(),
-    email: v.string(),
-    firstName: v.optional(v.string()),
-    lastName: v.optional(v.string()),
-    profilePictureUrl: v.optional(v.string()),
+async function getAvatarUpload(ctx: MutationCtx, userId: Id<"users">) {
+  return ctx.db
+    .query("userAvatarUploads")
+    .withIndex("by_user", (q) => q.eq("userId", userId))
+    .unique();
+}
+
+/** Deletes an avatar blob only when no committed or other pending row uses it. */
+async function deleteAvatarStorageIfUnused(
+  ctx: MutationCtx,
+  storageId: Id<"_storage">,
+  exclusion: StorageReferenceExclusion,
+) {
+  if (await isStorageInUse(ctx, storageId, exclusion)) return;
+  await ctx.storage.delete(storageId);
+}
+
+function ownPendingUpload(uploadId: Id<"userAvatarUploads">): StorageReferenceExclusion {
+  return { kind: "pendingUpload", upload: { table: "userAvatarUploads", id: uploadId } };
+}
+
+function ownAvatar(userId: Id<"users">): StorageReferenceExclusion {
+  return { kind: "userAvatar", userId };
+}
+
+export const generateAvatarUploadUrl = mutation({
+  args: {},
+  handler: async (ctx) => {
+    const user = await requireUser(ctx);
+    const existing = await getAvatarUpload(ctx, user._id);
+    if (existing?.pendingStorageId) {
+      await deleteAvatarStorageIfUnused(
+        ctx,
+        existing.pendingStorageId,
+        ownPendingUpload(existing._id),
+      );
+    }
+    const now = Date.now();
+    const uploadId = existing
+      ? (await ctx.db.patch(existing._id, {
+          pendingStorageId: undefined,
+          pendingExpiresAt: pendingUploadExpiresAt(now),
+          updatedAt: now,
+        }),
+        existing._id)
+      : await ctx.db.insert("userAvatarUploads", {
+          userId: user._id,
+          pendingExpiresAt: pendingUploadExpiresAt(now),
+          updatedAt: now,
+        });
+    return { uploadUrl: await ctx.storage.generateUploadUrl(), uploadId };
   },
-  handler: async (ctx, args) => upsertUserFromWorkos(ctx, args),
 });
 
-export const deleteFromWorkos = internalMutation({
-  args: { workosUserId: v.string() },
-  handler: async (ctx, args) => {
-    const existing = await ctx.db
-      .query("users")
-      .withIndex("by_workos_id", (q) => q.eq("workosUserId", args.workosUserId))
-      .unique();
-    if (!existing) return;
-    // Remove the user's memberships so they are not left dangling (later reads
-    // resolve membership.userId to a deleted user).
-    const memberships = await ctx.db
-      .query("memberships")
-      .withIndex("by_user", (q) => q.eq("userId", existing._id))
-      .collect();
-    await Promise.all(memberships.map((m) => ctx.db.delete(m._id)));
-    await ctx.db.delete(existing._id);
+export const registerAvatarStorage = mutation({
+  args: { uploadId: v.id("userAvatarUploads"), storageId: v.id("_storage") },
+  handler: async (ctx, { uploadId, storageId }) => {
+    const user = await requireUser(ctx);
+    const upload = await ctx.db.get(uploadId);
+    if (!upload || upload.userId !== user._id) {
+      throw new ConvexError("Avatar upload is not valid for this user");
+    }
+    // A storage id may already belong to a banner, organisation image, sponsor logo,
+    // avatar, or another pending upload. Only this row's own pending id is
+    // replaceable; claiming anything else would let a later upload delete it.
+    if (await isStorageInUse(ctx, storageId, ownPendingUpload(uploadId))) {
+      throw new ConvexError("Avatar upload is not valid for this user");
+    }
+    if (upload.pendingStorageId && upload.pendingStorageId !== storageId) {
+      await deleteAvatarStorageIfUnused(ctx, upload.pendingStorageId, ownPendingUpload(uploadId));
+    }
+    const now = Date.now();
+    await ctx.db.patch(uploadId, {
+      pendingStorageId: storageId,
+      pendingExpiresAt: pendingUploadExpiresAt(now),
+      updatedAt: now,
+    });
+  },
+});
+
+export const setAvatar = mutation({
+  args: { uploadId: v.id("userAvatarUploads"), storageId: v.id("_storage") },
+  handler: async (ctx, { uploadId, storageId }) => {
+    const user = await requireUser(ctx);
+    const upload = await ctx.db.get(uploadId);
+    if (!upload || upload.userId !== user._id || upload.pendingStorageId !== storageId) {
+      throw new ConvexError("Avatar upload is not valid for this user");
+    }
+    if (await isStorageInUse(ctx, storageId, ownPendingUpload(uploadId))) {
+      throw new ConvexError("Avatar upload is not valid for this user");
+    }
+    await validateImageStorage(ctx, storageId, ICON_MAX_BYTES);
+    const url = await ctx.storage.getUrl(storageId);
+    if (!url) throw new ConvexError("Uploaded file not found");
+    await ctx.db.patch(user._id, {
+      profilePictureUrl: url,
+      avatarStorageId: storageId,
+      avatarCustomized: true,
+      updatedAt: Date.now(),
+    });
+    await ctx.db.delete(uploadId);
+    if (user.avatarStorageId && user.avatarStorageId !== storageId) {
+      await deleteAvatarStorageIfUnused(ctx, user.avatarStorageId, ownAvatar(user._id));
+    }
+  },
+});
+
+export const removeAvatar = mutation({
+  args: {},
+  handler: async (ctx) => {
+    const user = await requireUser(ctx);
+    if (user.avatarStorageId) {
+      await deleteAvatarStorageIfUnused(ctx, user.avatarStorageId, ownAvatar(user._id));
+    }
+    await ctx.db.patch(user._id, {
+      profilePictureUrl: undefined,
+      avatarStorageId: undefined,
+      // The photo stays removed through later logins.
+      avatarCustomized: true,
+      updatedAt: Date.now(),
+    });
+  },
+});
+
+export const cleanupAvatarUpload = mutation({
+  args: { storageId: v.id("_storage") },
+  handler: async (ctx, { storageId }) => {
+    const user = await requireUser(ctx);
+    if (user.avatarStorageId === storageId) return;
+
+    const upload = await getAvatarUpload(ctx, user._id);
+    if (!upload || upload.pendingStorageId !== storageId) return;
+
+    await deleteAvatarStorageIfUnused(ctx, storageId, ownPendingUpload(upload._id));
+    await ctx.db.patch(upload._id, {
+      pendingStorageId: undefined,
+      pendingExpiresAt: undefined,
+      updatedAt: Date.now(),
+    });
   },
 });

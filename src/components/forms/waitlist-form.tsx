@@ -20,11 +20,9 @@ const waitlistSchema = z.object({
 const DEFAULT_CONFIRMATION = "You're on the waitlist. We'll email you when registration opens.";
 
 export function WaitlistForm({
-  org,
   event,
   confirmationText,
 }: {
-  org: string;
   event: string;
   confirmationText?: string;
 }) {
@@ -36,7 +34,7 @@ export function WaitlistForm({
     onSubmit: async ({ value }) => {
       try {
         const parsed = waitlistSchema.parse(value);
-        await join({ orgSlug: org, eventSlug: event, name: parsed.name, email: parsed.email });
+        await join({ eventSlug: event, name: parsed.name, email: parsed.email });
         setJoinedName(parsed.name);
         form.reset();
       } catch (err) {

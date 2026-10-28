@@ -1,5 +1,7 @@
 # Lectern
 
+Event registration and ticketing for one organisation.
+
 ## Getting started
 
 Install Node.js 22 or later and any recent pnpm. pnpm switches itself to the version pinned in `packageManager` in `package.json`. Then:
@@ -14,43 +16,35 @@ pnpm db:seed   # load the fixed dev dataset (no-op if already seeded)
 
 ### Local sign-in
 
-`pnpm dev` also runs [WorkOS Emulate](https://workos.com/docs/cli/emulate) on the first free port from 4100. AuthKit, the WorkOS SDK and the webhook handler talk to it instead of WorkOS. Its seed is rebuilt on each start from `convex/lib/devSeedFixtures.ts` plus the users, organisations and memberships already in the local Convex database, with the same ids `pnpm db:seed` uses. A fresh database therefore still lines up with a later `pnpm db:seed`, and organisations created at runtime survive an emulator restart.
+`pnpm dev` runs a small OpenID Connect issuer from this repo (`scripts/emulators/localAuth/`) on the first free port from 4100. It speaks the same shape as Authentik: authorization code with PKCE, RS256 ID tokens, and a JWKS endpoint. Convex checks its tokens with the same `customJwt` provider a real Authentik issuer uses, so there is no Authentik process and no passwords.
 
-Click **Continue with WorkOS**, then type an email or pick an account under **Pick an account**. There are no passwords. To switch users, sign out and sign in again.
+Open the app and click **Continue**. The issuer's login page lists the seeded accounts; pick one. To switch, sign out and pick again. Its account list is rebuilt on each start from `convex/lib/devSeedFixtures.ts` plus the users already in the local Convex database, with pinned subjects, so a fresh database still lines up with a later `pnpm db:seed`, and people created at runtime show up after a restart.
 
-| Account               | Sees                                                   |
-| --------------------- | ------------------------------------------------------ |
-| `olivia@lectern.test` | Owner of Harbour Events and Kiwi Code Club (picks one) |
-| `sam@lectern.test`    | Member of Harbour Events                               |
-| `nora@lectern.test`   | No organisation, so the create-organisation screen     |
-| `priya@lectern.test`  | Invited to Harbour Events, not yet a member            |
+| Account               | Sees                                                        |
+| --------------------- | ----------------------------------------------------------- |
+| `olivia@lectern.test` | The organisation's dashboard. She is the seeded admin.      |
+| `sam@lectern.test`    | The holding screen: he has signed in but has no access yet. |
 
-Limits of the emulator:
+Sign in as Olivia, open **Access**, and grant Sam access to try both sides.
 
-- It keeps state in memory. The seeded users and orgs, plus anything already in the local Convex database, come back on restart; other WorkOS state created while it runs (such as an SSO connection) is lost.
-- Its login page only signs in existing accounts, so sign-up with a new email returns to the login page.
-- It cannot accept invitations in the browser. To accept one, call the API, then sign in as the invitee:
-
-  ```bash
-  curl -s -H "Authorization: Bearer sk_test_default" "http://localhost:4100/user_management/invitations?email=priya@lectern.test"
-  curl -s -X POST -H "Authorization: Bearer sk_test_default" http://localhost:4100/user_management/invitations/<id>/accept
-  ```
-
-- The account page shows name and email only, because the emulator does not serve the profile and security widgets.
+The issuer keeps everything but its signing key in memory. The key is generated on first run under `.dev/` so sessions survive a restart. Never use this issuer anywhere real.
 
 ### Dev dataset
 
 `pnpm db:seed` loads a small fixed dataset, enough to see every screen with realistic data. Dates are relative to the day you seed, so upcoming events stay upcoming.
 
-- **Harbour Events** (payments enabled): a free meetup with custom participant fields, answers, a sent campaign with mixed delivery results, a scheduled campaign and a badge template; a NZ$25 workshop with discount codes (`EARLYBIRD` 20% off, `FRIENDS` $5 off, inactive `CREW`); a waitlist event with entries; a past, closed night market with most participants checked in; and a draft hackathon.
-- **Kiwi Code Club** (not connected to Stripe): two free events, one with a parent who registered two children.
-- 50 registrations in total, branding (icon, logo, accent colour) and event images.
+- **UOACYS**, the one organisation, with branding (icon, logo, accent colour) and a public description.
+- Olivia is the admin. Sam has signed in and has no membership.
+- A free meetup with custom participant fields, answers, a sent campaign with mixed delivery results, a scheduled campaign and a badge template; a NZ$25 workshop with discount codes (`EARLYBIRD` 20% off, `FRIENDS` $5 off, inactive `CREW`); a waitlist event with entries; a past, closed night market with most participants checked in; a draft hackathon; and two more free events.
+- 50 registrations in total, plus event images.
 
-Seeding sends no email. `pnpm db:reset` empties the local database, file storage and the Stripe emulator's state, then seeds again. WorkOS Emulate keeps its state in memory, so organisations created while it runs survive a reset until you restart `pnpm dev`. Both scripts work whether or not `pnpm dev` is running, and refuse to touch a cloud deployment. The dataset is data in `convex/lib/devSeedFixtures.ts` (people and organisations) and `convex/lib/devSeedEvents.ts` (everything else).
+Seeding sends no email. `pnpm db:reset` empties the local database, file storage and the Stripe emulator's state, then seeds again. Both scripts work whether or not `pnpm dev` is running, and refuse to touch a cloud deployment. The dataset is data in `convex/lib/devSeedFixtures.ts` (people and the organisation) and `convex/lib/devSeedEvents.ts` (everything else).
 
 ### Payments locally
 
-`pnpm dev` also runs a Stripe emulator (`scripts/emulators/stripe/`, port 4200 or the next free one) and points the Stripe SDK at it, so no Stripe account or keys are needed. Paid checkout opens the emulator's checkout page, with **Pay**, **Cancel** and **Let it expire** buttons. "Connect with Stripe" opens its onboarding page, where **Complete onboarding** enables payments. Each action sends the same signed webhooks Stripe would. Harbour Events is seeded with payments already enabled and a NZ$25 event. Kiwi Code Club starts unconnected. Emulator state lives in `.convex/stripe-emulator.json` and `pnpm db:reset` clears it. When Lectern calls a Stripe route the emulator doesn't implement, the emulator logs it and returns a Stripe-style 404.
+`pnpm dev` also runs a Stripe emulator (`scripts/emulators/stripe/`, port 4200 or the next free one) and points the Stripe SDK at it, so no Stripe account or keys are needed. Paid checkout opens the emulator's checkout page, with **Pay**, **Cancel** and **Let it expire** buttons. Each action sends the same signed webhooks Stripe would. The NZ$25 workshop exercises paid checkout. Emulator state lives in `.convex/stripe-emulator.json` and `pnpm db:reset` clears it. When Lectern calls a Stripe route the emulator doesn't implement, the emulator logs it and returns a Stripe-style 404.
+
+There is one Stripe account: the one that owns `STRIPE_SECRET_KEY`. There is no Connect onboarding.
 
 ### Email locally
 
@@ -76,12 +70,12 @@ pnpm typecheck
 
 ## Real integrations
 
-`pnpm dev:real` runs the app against a cloud dev Convex deployment, WorkOS, Stripe and Resend, with secrets from [Infisical](https://infisical.com). No emulators run in this mode.
+`pnpm dev:real` runs the app against a cloud dev Convex deployment, Authentik, Stripe and Resend, with secrets from [Infisical](https://infisical.com). No emulators run in this mode.
 
 ### One-time setup
 
 1. Log in to Convex (`npx convex login`) and create a dev deployment for the project.
-2. Log in to Infisical: `infisical login`. The Nix shell includes the CLI.
+2. Log in to Infisical: `infisical login`.
 3. Link the repo: run `infisical init` in the repo root and pick the project. Commit the `.infisical.json` it writes; it holds the project id, not secrets.
 4. In the project's `dev` environment, create two folders and add the variables below.
 
@@ -90,34 +84,37 @@ pnpm typecheck
 ```
 CONVEX_DEPLOYMENT=dev:<deployment-name>
 VITE_CONVEX_URL=https://<deployment-name>.convex.cloud
-VITE_WORKOS_CLIENT_ID=
 VITE_APP_URL=http://localhost:3000
-WORKOS_API_KEY=
-WORKOS_CLIENT_ID=
-WORKOS_REDIRECT_URI=http://localhost:3000/auth/callback
+VITE_AUTHENTIK_ISSUER=https://<authentik>/application/o/<slug>/
+VITE_AUTHENTIK_CLIENT_ID=
 ```
 
 `/convex` is copied to the Convex deployment's env:
 
 ```
-WORKOS_JWT_ISSUER=   # access-token `iss`: https://api.workos.com/user_management/client_xxx
-WORKOS_CLIENT_ID=
-WORKOS_API_KEY=
-WORKOS_WEBHOOK_SECRET=
+AUTHENTIK_ISSUER=https://<authentik>/application/o/<slug>/   # trailing slash required
+AUTHENTIK_CLIENT_ID=
 STRIPE_SECRET_KEY=
-STRIPE_WEBHOOK_SECRET=           # Connect webhook endpoint signing secret (checkout.session.*, see below)
-STRIPE_ACCOUNT_WEBHOOK_SECRET=   # v2 account event destination signing secret (capability status, see below)
+STRIPE_WEBHOOK_SECRET=
 RESEND_API_KEY=
 RESEND_WEBHOOK_SECRET=           # Resend webhook signing secret (delivery events, see below)
 EMAIL_FROM=
 APP_URL=http://localhost:3000
 ```
 
+The Authentik provider is a public client using PKCE. Its redirect URI is `<VITE_APP_URL>/auth/callback`, and it must allow the `offline_access` scope so the app can refresh an ID token without sending the person back to sign in. The issuer string must be identical in both folders, including the trailing slash.
+
 ### Running
 
 `pnpm dev:real` sets any `/convex` value that differs on the deployment named by `CONVEX_DEPLOYMENT`, then starts the app and `convex dev` with `/web` in the environment. It prints variable names, never values. It refuses to start if `CONVEX_DEPLOYMENT` is not a cloud deployment or if either folder holds a local emulator value. Run `pnpm env:sync` after changing `/convex` secrets while the app is running.
 
-The app must run on the port in `VITE_APP_URL`, since WorkOS redirects there; the launcher warns if it had to pick another. `convex dev` writes the cloud deployment into `.env.local`; `pnpm dev:real` restores the file when it exits, so `pnpm dev` stays local.
+`convex dev` writes the cloud deployment into `.env.local`; `pnpm dev:real` restores the file when it exits, so `pnpm dev` stays local.
+
+### First admin
+
+The first person to sign in becomes the admin. Anyone else who signs in gets a user row and the holding screen until an admin grants them access on **Access**. Authentik groups are not read; Lectern is the list of admins.
+
+On a fresh deployment with no organisation row, `ensureOrg` creates a public organisation named **Organisation** as part of the first sign-in. It does not fail with "Organisation is not set up". Rename the organisation in **Settings** after signing in.
 
 ### Webhooks
 
@@ -130,18 +127,11 @@ All email goes through the [`@convex-dev/resend`](https://www.npmjs.com/package/
 - Enable all `email.*` events
 - Set the signing secret as `RESEND_WEBHOOK_SECRET`
 
-#### Stripe webhooks
+#### Stripe webhook
 
-Register two webhook endpoints in the [Stripe dashboard](https://dashboard.stripe.com/webhooks).
+Register one webhook endpoint in the [Stripe dashboard](https://dashboard.stripe.com/webhooks) on the account that owns `STRIPE_SECRET_KEY`.
 
 **Checkout** — `https://<deployment>.convex.site/webhooks/stripe`
 
-- Events from connected accounts
 - Listen for `checkout.session.*`
 - Set the signing secret as `STRIPE_WEBHOOK_SECRET`
-
-**Accounts** — `https://<deployment>.convex.site/webhooks/stripe/accounts`
-
-- Events from your account
-- Listen for `v2.core.account[configuration.merchant].capability_status_updated`
-- Set the signing secret as `STRIPE_ACCOUNT_WEBHOOK_SECRET`

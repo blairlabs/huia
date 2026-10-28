@@ -1,7 +1,6 @@
 // Checkout Sessions (v1), as Lectern uses them: hosted, `mode: "payment"`,
-// inline `price_data` line items, created on a connected account through the
-// `Stripe-Account` header (direct charges). Paying or expiring a session
-// delivers the matching checkout.session.* Connect event.
+// inline `price_data` line items, created on the account that owns the API key.
+// Paying or expiring a session delivers the matching checkout.session.* event.
 import {
   header,
   html,
@@ -26,7 +25,7 @@ import {
   type LineItem,
   type StoredCheckoutSession,
 } from "./store.ts";
-import { deliverConnectEvent } from "./webhooks.ts";
+import { deliverCheckoutEvent } from "./webhooks.ts";
 
 // Stripe's bounds for `expires_at`: 30 minutes to 24 hours from creation.
 const MIN_EXPIRY_SECONDS = 30 * 60;
@@ -68,24 +67,6 @@ function parseLineItems(body: Params): LineItem[] | Reply {
 }
 
 function createSession(req: EmulatorRequest): Reply {
-  const account = header(req, "Stripe-Account");
-  if (!account) {
-    return invalid(
-      "Stripe emulator: only direct charges (a Stripe-Account header) are implemented.",
-    );
-  }
-  const connected = state.accounts[account];
-  if (!connected) {
-    return stripeError("v1", 403, {
-      type: "invalid_request_error",
-      code: "account_invalid",
-      message: `The provided key does not have access to account '${account}' (or that account does not exist).`,
-    });
-  }
-  if (connected.cardPayments.status !== "active") {
-    return invalid("This account cannot currently make charges: card_payments is not active.");
-  }
-
   const { body } = req;
   if (str(body, "mode") !== "payment") {
     return invalid("Stripe emulator: only mode=payment is implemented.", "mode");
@@ -111,7 +92,6 @@ function createSession(req: EmulatorRequest): Reply {
   const amount = lineItems.reduce((sum, item) => sum + item.unitAmount * item.quantity, 0);
   const id = randomId("cs_test", 58);
   const stored: StoredCheckoutSession = {
-    account,
     lineItems,
     session: {
       id,
@@ -142,11 +122,9 @@ function createSession(req: EmulatorRequest): Reply {
   return json(stored.session);
 }
 
-function retrieveSession(req: EmulatorRequest, id: string): Reply {
+function retrieveSession(id: string): Reply {
   const stored = state.checkoutSessions[id];
-  // Direct-charge sessions live on the connected account, so retrieving one
-  // needs the same Stripe-Account header it was created with.
-  if (!stored || stored.account !== header(req, "Stripe-Account")) return noSuchSession(id);
+  if (!stored) return noSuchSession(id);
   return json(stored.session);
 }
 
@@ -155,7 +133,7 @@ async function expire(stored: StoredCheckoutSession) {
   stored.session.url = null;
   save();
   console.log(`checkout ${stored.session.id} expired`);
-  await deliverConnectEvent("checkout.session.expired", stored.account, stored.session);
+  await deliverCheckoutEvent("checkout.session.expired", stored.session);
 }
 
 /** Expires open sessions past `expires_at`, as Stripe does on its own. */
@@ -175,7 +153,7 @@ async function pay(stored: StoredCheckoutSession) {
   session.url = null;
   save();
   console.log(`checkout ${session.id} paid`);
-  await deliverConnectEvent("checkout.session.completed", stored.account, session);
+  await deliverCheckoutEvent("checkout.session.completed", session);
 }
 
 function successRedirect(stored: StoredCheckoutSession): Reply {
@@ -217,7 +195,7 @@ function checkoutPage(stored: StoredCheckoutSession): Reply {
     page(
       "Checkout",
       `<h1>Pay ${formatAmount(session.amount_total, session.currency)}</h1>
-      <p class="muted">${escapeHtml(session.customer_email ?? "No email")} · on ${escapeHtml(stored.account)}</p>
+      <p class="muted">${escapeHtml(session.customer_email ?? "No email")}</p>
       <div style="margin-top:16px">${rows}
         <div class="row total"><span>Total</span><span>${formatAmount(session.amount_total, session.currency)}</span></div>
       </div>
@@ -248,15 +226,12 @@ export const checkoutRoutes: Route[] = [
   {
     method: "POST",
     pattern: /^\/v1\/checkout\/sessions$/,
-    handler: (req) =>
-      withIdempotency(header(req, "Idempotency-Key"), header(req, "Stripe-Account") ?? "", () =>
-        createSession(req),
-      ),
+    handler: (req) => withIdempotency(header(req, "Idempotency-Key"), () => createSession(req)),
   },
   {
     method: "GET",
     pattern: /^\/v1\/checkout\/sessions\/([^/]+)$/,
-    handler: (req, [id]) => retrieveSession(req, id),
+    handler: (_req, [id]) => retrieveSession(id),
   },
   {
     method: "GET",

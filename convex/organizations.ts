@@ -118,22 +118,13 @@ export async function getIconUrl(ctx: QueryCtx, org: Doc<"organizations">) {
   return org.iconStorageId ? await ctx.storage.getUrl(org.iconStorageId) : null;
 }
 
-// Same order as the by_org_status_start_date_sort_creation_time_desc_sort index.
+// Soonest start first, then newest.
 function comparePublicEvents(a: Doc<"events">, b: Doc<"events">) {
   if (a.startDateSort !== b.startDateSort) return a.startDateSort - b.startDateSort;
   return a.creationTimeDescSort - b.creationTimeDescSort;
 }
 
 const DAY_MS = 24 * 60 * 60 * 1000;
-
-/**
- * The club page lists upcoming Events. An Event's last day is inclusive and
- * stored at UTC midnight, so it stays upcoming until the next day begins.
- */
-function isUpcoming(event: Doc<"events">, now: number): boolean {
-  const lastDay = event.endDate ?? event.startDate;
-  return lastDay === undefined || lastDay + DAY_MS > now;
-}
 
 /** The club's settings, for an admin's dashboard. */
 export const get = query({
@@ -152,25 +143,27 @@ export const getPublic = query({
     const org = await ctx.db.query("organizations").first();
     if (!org) return null;
 
-    // Each status stream is read in page order (soonest start, then newest), so
-    // the first LIST_LIMIT of the merged streams is the true first page.
+    // Each status stream is read in page order (soonest start, then newest),
+    // already limited to Events that have not ended, so the first LIST_LIMIT of
+    // the merged streams is the true first page. An Event's last day is
+    // inclusive and stored at UTC midnight, so it stays upcoming until the next
+    // day begins.
+    const now = Date.now();
     const publicEventGroups = await Promise.all(
       PUBLIC_EVENT_STATUSES.map((status) =>
         ctx.db
           .query("events")
-          .withIndex("by_org_status_start_date_sort_creation_time_desc_sort", (q) =>
-            q.eq("orgId", org._id).eq("status", status),
+          .withIndex("by_org_status_last_day_sort_creation_time_desc_sort", (q) =>
+            q
+              .eq("orgId", org._id)
+              .eq("status", status)
+              .gt("lastDaySort", now - DAY_MS),
           )
           .order("asc")
           .take(LIST_LIMIT),
       ),
     );
-    const now = Date.now();
-    const publicEvents = publicEventGroups
-      .flat()
-      .filter((event) => isUpcoming(event, now))
-      .sort(comparePublicEvents)
-      .slice(0, LIST_LIMIT);
+    const publicEvents = publicEventGroups.flat().sort(comparePublicEvents).slice(0, LIST_LIMIT);
 
     return {
       org: await toPublicOrg(ctx, org),

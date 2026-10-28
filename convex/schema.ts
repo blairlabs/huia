@@ -182,6 +182,9 @@ export default defineSchema({
     startDateSort: v.number(),
     creationTimeDescSort: v.number(),
     endDate: v.optional(v.number()),
+    // The Event's last day (its end date, else its start date), used to find
+    // events that have not ended without scanning the table.
+    lastDaySort: v.number(),
     contactEmail: v.optional(v.string()),
     ticketPriceCents: v.number(),
     // When false, an email can register only once per Event. Events for children
@@ -200,10 +203,10 @@ export default defineSchema({
     // Event slugs are unique across the whole site: the public URL is /events/$slug.
     .index("by_slug", ["slug"])
     .index("by_org_and_status", ["orgId", "status"])
-    .index("by_org_status_start_date_sort_creation_time_desc_sort", [
+    .index("by_org_status_last_day_sort_creation_time_desc_sort", [
       "orgId",
       "status",
-      "startDateSort",
+      "lastDaySort",
       "creationTimeDescSort",
     ])
     .index("by_banner_storage", ["bannerStorageId"]),

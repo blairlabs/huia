@@ -27,6 +27,11 @@ function startDateSort(startDate: number | undefined) {
   return startDate ?? Number.MAX_SAFE_INTEGER;
 }
 
+/** The last calendar day an Event covers; a single-day Event ends when it starts. */
+function lastDaySort(startDate: number | undefined, endDate: number | undefined) {
+  return endDate ?? startDate ?? Number.MAX_SAFE_INTEGER;
+}
+
 async function eventImagePreview(
   ctx: QueryCtx,
   storageId: Id<"_storage"> | undefined,
@@ -171,6 +176,7 @@ export async function insertEvent(
     registeredCount: 0,
     checkedInCount: 0,
     startDateSort: startDateSort(fields.startDate),
+    lastDaySort: lastDaySort(fields.startDate, fields.endDate),
     creationTimeDescSort: 0,
     updatedAt: Date.now(),
   });
@@ -205,9 +211,15 @@ export const update = mutation({
     waitlistConfirmationText: v.optional(v.union(v.string(), v.null())),
   },
   handler: async (ctx, { eventId, slug, ticketPriceCents, waitlistConfirmationText, ...rest }) => {
-    await requireEventEditable(ctx, eventId);
+    const event = await requireEventEditable(ctx, eventId);
 
     const patch: Record<string, unknown> = { updatedAt: Date.now(), ...rest };
+    if (rest.startDate !== undefined || rest.endDate !== undefined) {
+      patch.lastDaySort = lastDaySort(
+        rest.startDate ?? event.startDate,
+        rest.endDate ?? event.endDate,
+      );
+    }
     if (rest.startDate !== undefined) {
       patch.startDateSort = startDateSort(rest.startDate);
     }

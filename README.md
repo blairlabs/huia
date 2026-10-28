@@ -102,7 +102,7 @@ EMAIL_FROM=
 APP_URL=http://localhost:3000
 ```
 
-The Authentik provider is a public client using PKCE. Its redirect URI is `<VITE_APP_URL>/auth/callback`. The issuer string must be identical in both folders, including the trailing slash.
+The Authentik provider is a public client using PKCE. Its redirect URI is `<VITE_APP_URL>/auth/callback`, and it must allow the `offline_access` scope so the app can refresh an ID token without sending the person back to sign in. The issuer string must be identical in both folders, including the trailing slash.
 
 ### Running
 

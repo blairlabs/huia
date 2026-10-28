@@ -49,6 +49,21 @@ const tokenResponseSchema = z.object({
 
 type TokenResponse = z.infer<typeof tokenResponseSchema>;
 
+/** A token-endpoint rejection that carries the OAuth error code, if any. */
+class TokenError extends Error {
+  readonly code: string | undefined;
+
+  constructor(message: string, code: string | undefined) {
+    super(message);
+    this.name = "TokenError";
+    this.code = code;
+  }
+}
+
+// These mean the refresh token itself is no longer usable; signing in again is
+// the only fix. Network, timeout, and 5xx failures are transient.
+const PERMANENT_OAUTH_ERRORS = new Set(["invalid_grant", "invalid_client", "unauthorized_client"]);
+
 const SESSION_KEY = "lectern.session";
 const PKCE_KEY = "lectern.pkce";
 
@@ -125,7 +140,7 @@ export async function beginSignIn(config: AuthConfig, redirectUri: string): Prom
   url.searchParams.set("client_id", config.clientId);
   url.searchParams.set("redirect_uri", redirectUri);
   url.searchParams.set("response_type", "code");
-  url.searchParams.set("scope", "openid profile email");
+  url.searchParams.set("scope", "openid profile email offline_access");
   url.searchParams.set("state", state);
   url.searchParams.set("nonce", nonce);
   url.searchParams.set("code_challenge", await pkceChallenge(verifier));
@@ -146,7 +161,10 @@ async function requestToken(
   const parsed = tokenResponseSchema.safeParse(await response.json());
   if (!parsed.success) throw new Error("The sign-in response was not understood");
   if (!response.ok) {
-    throw new Error(parsed.data.error_description ?? parsed.data.error ?? "Sign-in failed");
+    throw new TokenError(
+      parsed.data.error_description ?? parsed.data.error ?? "Sign-in failed",
+      parsed.data.error,
+    );
   }
   return parsed.data;
 }
@@ -181,12 +199,18 @@ export async function completeSignIn(
   return sessionFromToken(token);
 }
 
-/** Refreshes an expired session, or returns null when it cannot. */
-export async function refreshSession(
-  config: AuthConfig,
-  session: Session,
-): Promise<Session | null> {
-  if (!session.refreshToken) return null;
+export type RefreshResult =
+  | { status: "refreshed"; session: Session }
+  | { status: "rejected" }
+  | { status: "unavailable" };
+
+/**
+ * Refreshes a session. `rejected` means the refresh token is dead and the
+ * person must sign in again; `unavailable` is transient (no refresh token,
+ * network, timeout, server error) and the stored session should be kept.
+ */
+export async function refreshSession(config: AuthConfig, session: Session): Promise<RefreshResult> {
+  if (!session.refreshToken) return { status: "unavailable" };
   try {
     const token = await requestToken(config, {
       grant_type: "refresh_token",
@@ -194,8 +218,14 @@ export async function refreshSession(
     });
     const next = sessionFromToken(token);
     // Some issuers omit a new refresh token on refresh; keep the old one.
-    return { ...next, refreshToken: next.refreshToken ?? session.refreshToken };
-  } catch {
-    return null;
+    return {
+      status: "refreshed",
+      session: { ...next, refreshToken: next.refreshToken ?? session.refreshToken },
+    };
+  } catch (err) {
+    if (err instanceof TokenError && err.code && PERMANENT_OAUTH_ERRORS.has(err.code)) {
+      return { status: "rejected" };
+    }
+    return { status: "unavailable" };
   }
 }

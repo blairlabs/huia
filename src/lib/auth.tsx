@@ -19,6 +19,7 @@ import {
   readSession,
   refreshSession,
   writeSession,
+  type RefreshResult,
   type Session,
 } from "./oidc";
 
@@ -41,7 +42,7 @@ const TOKEN_REFRESH_MARGIN_MS = 60 * 1000;
 export function AppAuthProvider({ children }: { children: ReactNode }) {
   const [session, setSession] = useState<Session | null>(null);
   const [ready, setReady] = useState(false);
-  const refreshInFlight = useRef<Promise<Session | null> | null>(null);
+  const refreshInFlight = useRef<Promise<RefreshResult> | null>(null);
   const config = useMemo(() => findAuthConfig(), []);
 
   // The session lives in localStorage, so it can only be read in the browser.
@@ -54,23 +55,30 @@ export function AppAuthProvider({ children }: { children: ReactNode }) {
     async (forceRefresh: boolean): Promise<string | null> => {
       if (!session) return null;
       if (!config) return null;
-      if (!forceRefresh && session.expiresAt - TOKEN_REFRESH_MARGIN_MS > Date.now()) {
-        return session.idToken;
-      }
+      const stillValid = session.expiresAt - TOKEN_REFRESH_MARGIN_MS > Date.now();
+      if (!forceRefresh && stillValid) return session.idToken;
 
       // Collapse concurrent refreshes (Convex can ask from several queries).
-      refreshInFlight.current ??= refreshSession(config, session).then((next) => {
+      refreshInFlight.current ??= refreshSession(config, session).then((result) => {
         refreshInFlight.current = null;
-        if (next) {
-          writeSession(next);
-          setSession(next);
-        } else {
+        if (result.status === "refreshed") {
+          writeSession(result.session);
+          setSession(result.session);
+        } else if (result.status === "rejected") {
+          // The refresh token is dead; signing in again is the only fix.
           writeSession(null);
           setSession(null);
         }
-        return next;
+        // "unavailable" is transient: keep the stored session so a later
+        // attempt can succeed instead of signing the person out.
+        return result;
       });
-      return (await refreshInFlight.current)?.idToken ?? null;
+
+      const result = await refreshInFlight.current;
+      if (result.status === "refreshed") return result.session.idToken;
+      // A transient failure must not discard a token that still works.
+      if (result.status === "unavailable" && stillValid) return session.idToken;
+      return null;
     },
     [config, session],
   );

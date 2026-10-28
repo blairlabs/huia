@@ -1,20 +1,10 @@
 import { UserProfile, UserSecurity, WorkOsWidgets } from "@workos-inc/widgets";
-import { useMemo } from "react";
 import "./workos-widgets.css";
 import { Stack } from "@/components/layout";
 import { Text } from "@/components/text";
 import { useTheme } from "@/components/theme-provider";
 import { Card, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { useAuth, usesWorkosEmulator } from "@/lib/auth";
-
-function useResolvedAppearance(): "light" | "dark" {
-  const { theme } = useTheme();
-  return useMemo(() => {
-    if (theme === "light") return "light";
-    if (theme === "dark") return "dark";
-    return window.matchMedia("(prefers-color-scheme: dark)").matches ? "dark" : "light";
-  }, [theme]);
-}
 
 // WorkOS Emulate does not serve the API behind the profile and security
 // widgets, so a local sign-in shows who you are instead.
@@ -49,13 +39,13 @@ export function AccountSettings() {
 
 function AccountWidgets() {
   const { getAccessToken } = useAuth();
-  const appearance = useResolvedAppearance();
+  const { resolvedTheme } = useTheme();
 
   return (
     <WorkOsWidgets
       className="w-full"
       theme={{
-        appearance,
+        appearance: resolvedTheme,
         hasBackground: false,
         panelBackground: "solid",
         radius: "large",

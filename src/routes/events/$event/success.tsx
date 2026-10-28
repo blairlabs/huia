@@ -26,7 +26,7 @@ export const Route = createFileRoute("/events/$event/success")({
 
 type CheckoutStatus = FunctionReturnType<typeof api.checkouts.statusBySession>;
 
-type PaymentState = "completed" | "failed" | "pending";
+type PaymentState = "completed" | "failed" | "pending" | "refunded";
 
 type BooleanKey = "true" | "false";
 
@@ -49,6 +49,7 @@ const paymentStateByStatus = {
   not_found: () => "failed",
   pending: (_status, timedOut) =>
     timedOut ? pendingStateByTimeout.true : pendingStateByTimeout.false,
+  refunded: () => "refunded",
 } satisfies Record<
   CheckoutStatus["status"],
   (status: CheckoutStatus, timedOut: boolean) => PaymentState
@@ -91,6 +92,19 @@ function PaymentStatusContent({
           <Text variant="title">We couldn't confirm this payment</Text>
           <Text variant="muted">
             If you were charged, contact the organisation with your payment details.
+          </Text>
+        </Stack>
+        <Button variant="outline" onClick={onBack}>
+          Back to event
+        </Button>
+      </>
+    ),
+    refunded: (
+      <>
+        <Stack gap={1} className="items-center">
+          <Text variant="title">This event is full</Text>
+          <Text variant="muted">
+            It filled up before your payment finished, so we've refunded you in full.
           </Text>
         </Stack>
         <Button variant="outline" onClick={onBack}>

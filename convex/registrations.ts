@@ -16,6 +16,7 @@ import { isAcceptingRegistrations } from "./lib/eventStatus";
 import { setTicketCheckedIn } from "./lib/checkIn";
 import { CAPPED_LIST_READ_LIMIT, toCappedList } from "./lib/cappedList";
 import { answerHasValue, isAnswerEmpty, isTextAnswer } from "./lib/participantAnswers";
+import { assertSeatsAvailable, spotsRemaining } from "./lib/capacity";
 import {
   assertEmailAvailableForEvent,
   buildFieldValuesFromFields,
@@ -65,6 +66,8 @@ export const register = mutation({
     const { name, email } = validateAttendee(args.attendeeName, args.attendeeEmail);
     await assertEmailAvailableForEvent(ctx, event, email);
     const fieldValues = await validateAndBuildFieldValues(ctx, event, args.answers);
+
+    await assertSeatsAvailable(ctx, event);
 
     return confirmRegistration(ctx, { event, name, email, fieldValues });
   },
@@ -224,6 +227,9 @@ export const importBatch = mutation({
     const failed: { rowNumber: number; email: string; reason: string }[] = [];
     const fieldDeltas = new Map<Id<"participantFields">, number>();
     const successfulCandidates: { name: string; email: string; fieldValues: FieldValues }[] = [];
+    // An import is a batch of Registrations like any other, so it stops at the
+    // Event's Capacity too. Rows past the free seats fail individually.
+    let seatsLeft = spotsRemaining(event) ?? Number.POSITIVE_INFINITY;
 
     for (const row of rows) {
       try {
@@ -238,7 +244,10 @@ export const importBatch = mutation({
         }
 
         const fieldValues = buildFieldValuesFromFields(fields, row.answers);
+
+        if (seatsLeft <= 0) throw new ConvexError("Event is full");
         successfulCandidates.push({ name: attendee.name, email: attendee.email, fieldValues });
+        seatsLeft -= 1;
 
         if (enforceUniqueEmails) importedEmails.add(attendee.email);
       } catch (err) {

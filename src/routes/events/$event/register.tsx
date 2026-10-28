@@ -52,6 +52,29 @@ function Register() {
     );
   }
 
+  if (data.event.spotsRemaining === 0) {
+    return (
+      <PublicPage org={data.org}>
+        <Container size="5xl">
+          <div className="mb-8">
+            <PublicRegisterBreadcrumb
+              org={data.org}
+              eventSlug={event}
+              eventName={data.event.name}
+            />
+          </div>
+          <Stack gap={3}>
+            <Text variant="title">This event is full</Text>
+            <Text variant="muted">
+              Every spot for {data.event.name} has been taken, so registration is closed.
+            </Text>
+            <PolicyLinks org={data.org} className="text-muted-foreground" />
+          </Stack>
+        </Container>
+      </PublicPage>
+    );
+  }
+
   return (
     <PublicPage org={data.org}>
       <RegistrationForm

@@ -41,6 +41,7 @@ function PublicEvent() {
   const { event: ev, org } = data;
   const acceptingRegistrations = isAcceptingRegistrations(ev.status);
   const waitlistOpen = isWaitlistStatus(ev.status);
+  const isFull = ev.spotsRemaining === 0;
 
   return (
     <PublicPage org={org}>
@@ -76,6 +77,11 @@ function PublicEvent() {
               {ev.ticketPriceCents > 0 ? (
                 <Text variant="muted">{formatPrice(ev.ticketPriceCents)} per ticket</Text>
               ) : null}
+              {acceptingRegistrations && ev.spotsRemaining !== null && !isFull ? (
+                <Text variant="muted">
+                  {ev.spotsRemaining === 1 ? "1 spot left" : `${ev.spotsRemaining} spots left`}
+                </Text>
+              ) : null}
             </Stack>
 
             {waitlistOpen ? (
@@ -88,7 +94,7 @@ function PublicEvent() {
 
             {acceptingRegistrations || ev.contactEmail ? (
               <Row gap={3}>
-                {acceptingRegistrations ? (
+                {acceptingRegistrations && !isFull ? (
                   <Link
                     to="/events/$event/register"
                     params={{ event: event }}
@@ -96,6 +102,9 @@ function PublicEvent() {
                   >
                     Register
                   </Link>
+                ) : null}
+                {acceptingRegistrations && isFull ? (
+                  <Text variant="muted">This event is full.</Text>
                 ) : null}
                 {ev.contactEmail ? (
                   <Tooltip>

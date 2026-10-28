@@ -15,6 +15,7 @@ import { RichTextRenderer } from "@/components/rich-text-renderer";
 import { PublicPage } from "@/components/public/public-page";
 import { PolicyLinks } from "@/components/public/policy-links";
 import { Text } from "@/components/text";
+import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardFooter, CardHeader, CardTitle } from "@/components/ui/card";
 import {
@@ -78,11 +79,14 @@ function EventCard({ event }: { event: PublicEvent }) {
         </div>
       </Link>
       <CardHeader>
-        <CardTitle>
-          <Link to="/events/$event" params={{ event: event.slug }}>
-            {event.name}
-          </Link>
-        </CardTitle>
+        <Row className="items-start justify-between gap-2">
+          <CardTitle>
+            <Link to="/events/$event" params={{ event: event.slug }}>
+              {event.name}
+            </Link>
+          </CardTitle>
+          {event.spotsRemaining === 0 ? <Badge variant="secondary">Full</Badge> : null}
+        </Row>
       </CardHeader>
       <CardContent className="flex-1">
         <Stack gap={3}>

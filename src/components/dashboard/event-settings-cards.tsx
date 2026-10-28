@@ -23,7 +23,7 @@ import {
 import { toastError } from "@/lib/toast";
 import { uploadFileWithWorkflow } from "@/lib/upload-workflow";
 import type { Id } from "@/convex/_generated/dataModel";
-import { WAITLIST_CONFIRMATION_TEXT_MAX_CHARS } from "@/convex/lib/limits";
+import { MAX_EVENT_CAPACITY, WAITLIST_CONFIRMATION_TEXT_MAX_CHARS } from "@/convex/lib/limits";
 import type { useEvent } from "@/lib/use-event";
 
 type EventDoc = NonNullable<ReturnType<typeof useEvent>["event"]>;
@@ -91,9 +91,25 @@ const waitlistSchema = z.object({
     ),
 });
 
-const registrationSchema = z.object({
-  allowMultipleRegistrationsPerEmail: z.boolean(),
-});
+const registrationSchema = z
+  .object({
+    allowMultipleRegistrationsPerEmail: z.boolean(),
+    limitCapacity: z.boolean(),
+    capacity: z.string(),
+  })
+  .superRefine((value, ctx) => {
+    if (!value.limitCapacity) return;
+
+    const capacity = Number(value.capacity);
+
+    if (!Number.isInteger(capacity) || capacity < 1 || capacity > MAX_EVENT_CAPACITY) {
+      ctx.addIssue({
+        code: "custom",
+        message: `Enter a whole number from 1 to ${MAX_EVENT_CAPACITY}.`,
+        path: ["capacity"],
+      });
+    }
+  });
 
 function generalDraft(event: EventDoc): z.input<typeof generalSchema> {
   return {
@@ -123,6 +139,8 @@ function waitlistDraft(event: EventDoc) {
 function registrationDraft(event: EventDoc) {
   return {
     allowMultipleRegistrationsPerEmail: event.allowMultipleRegistrationsPerEmail,
+    limitCapacity: event.capacity > 0,
+    capacity: event.capacity > 0 ? String(event.capacity) : "",
   };
 }
 
@@ -391,9 +409,17 @@ export function EventRegistrationSettingsCard({ event }: { event: EventDoc }) {
 
   async function save(value: z.input<typeof registrationSchema>) {
     const parsed = registrationSchema.parse(value);
-    await update({ eventId: event._id, ...parsed });
+    const capacity = parsed.limitCapacity ? Number(parsed.capacity) : 0;
+    await update({
+      eventId: event._id,
+      allowMultipleRegistrationsPerEmail: parsed.allowMultipleRegistrationsPerEmail,
+      capacity,
+    });
 
-    return parsed;
+    return {
+      ...parsed,
+      capacity: capacity > 0 ? String(capacity) : "",
+    };
   }
 
   const form = useAppForm({
@@ -437,6 +463,38 @@ export function EventRegistrationSettingsCard({ event }: { event: EventDoc }) {
                   />
                 )}
               </form.AppField>
+
+              <form.AppField name="limitCapacity">
+                {(field) => (
+                  <field.SwitchField
+                    id="limit-capacity"
+                    label="Limit capacity"
+                    description="The most people who can register. Paid checkouts in progress hold a spot for up to 30 minutes."
+                    inline
+                  />
+                )}
+              </form.AppField>
+
+              <form.Subscribe selector={(state) => state.values.limitCapacity}>
+                {(limitCapacity) =>
+                  limitCapacity ? (
+                    <form.AppField name="capacity">
+                      {(field) => (
+                        <field.TextField
+                          id="capacity"
+                          label="Capacity"
+                          type="number"
+                          min={1}
+                          max={MAX_EVENT_CAPACITY}
+                          step={1}
+                          inputMode="numeric"
+                          required
+                        />
+                      )}
+                    </form.AppField>
+                  ) : null
+                }
+              </form.Subscribe>
             </Stack>
           </CardContent>
           <CardFooter>

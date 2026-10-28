@@ -52,7 +52,17 @@ function EventOverview() {
       </Row>
 
       <div className="grid gap-4 sm:grid-cols-3">
-        <StatCard label="Registrations" value={stats?.registrations} loading={isStatsLoading} />
+        <StatCard
+          label="Registrations"
+          value={
+            event.capacity > 0
+              ? stats
+                ? `${stats.registrations} / ${event.capacity}`
+                : undefined
+              : stats?.registrations
+          }
+          loading={isStatsLoading}
+        />
         <StatCard label="Checked in" value={stats?.checkedIn} loading={isStatsLoading} />
         <StatCard
           label="Attendance"

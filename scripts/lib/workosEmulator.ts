@@ -14,7 +14,13 @@ import {
   seedOrgs,
   seedUsers,
 } from "../../convex/lib/devSeedFixtures.ts";
-import { ROOT, readLocalConvexSiteUrl, runConvex, type ConvexTarget } from "./convex.ts";
+import {
+  ROOT,
+  readConvexTarget,
+  readLocalConvexSiteUrl,
+  runConvex,
+  type ConvexTarget,
+} from "./convex.ts";
 import type { DevService } from "./devServices.ts";
 import { localUrl } from "./urls.ts";
 
@@ -33,6 +39,8 @@ const SIGNING_KEY = path.join(import.meta.dirname, "workos-emulate-dev-signing-k
 const SEED_FILE = path.join(ROOT, ".dev/workos-emulate.seed.json");
 
 type LocalWorkosState = {
+  /** True once `pnpm db:seed` has written its marker. Absent when the read predates that field. */
+  seeded?: boolean;
   users: {
     workosUserId: string;
     email: string;
@@ -52,6 +60,21 @@ type Seat = { workosOrgId: string; email: string; role: "admin" | "member"; stat
 
 function roleFor(role: "owner" | "member"): "admin" | "member" {
   return role === "owner" ? "admin" : "member";
+}
+
+/**
+ * The emulator rejects two organizations with the same name. The suffix stays
+ * in this seed; Convex keeps the name the organisation was given.
+ */
+function uniqueEmulatorOrganizationName(name: string, used: Set<string>): string {
+  let candidate = name;
+  let suffix = 2;
+  while (used.has(candidate)) {
+    candidate = `${name} (${suffix})`;
+    suffix += 1;
+  }
+  used.add(candidate);
+  return candidate;
 }
 
 /**
@@ -78,11 +101,11 @@ async function readLocalWorkosState(target: ConvexTarget): Promise<LocalWorkosSt
 
 /**
  * The emulator seed. Lectern maps the WorkOS `admin` role to an org owner and
- * anything else to a member. Seeded memberships cannot pin ids, so the
- * emulator mints new ones at startup and they differ from the ids Convex
- * stored. The webhook handler matches a membership by org and user when the
- * id misses. Removing a member on a local backend does the same when WorkOS
- * no longer has the stored id.
+ * anything else to a member. The emulator mints membership ids and will not
+ * take the ones Convex stored. Once this process is ready, and before the
+ * app is exposed, `syncEmulatorMembershipIds` copies the minted ids back.
+ * Removing a member still looks the membership up by organisation and user
+ * when the stored id is already gone.
  */
 function buildSeed(local: LocalWorkosState | undefined) {
   const users = new Map<string, Record<string, unknown>>();
@@ -140,13 +163,18 @@ function buildSeed(local: LocalWorkosState | undefined) {
   const addSeat = (seat: Seat) => {
     seats.set(`${seat.workosOrgId}:${seat.email}`, seat);
   };
-  for (const membership of seedMemberships) {
-    addSeat({
-      workosOrgId: seedOrgs[membership.org].workosOrgId,
-      email: seedUsers[membership.user].email,
-      role: roleFor(membership.role),
-      status: "active",
-    });
+  // Fixture seats are what `pnpm db:seed` will write. Once that marker is
+  // present, Convex is the list: a membership removed there must not come
+  // back on the next emulator start. A failed read still uses the fixtures.
+  if (local?.seeded !== true) {
+    for (const membership of seedMemberships) {
+      addSeat({
+        workosOrgId: seedOrgs[membership.org].workosOrgId,
+        email: seedUsers[membership.user].email,
+        role: roleFor(membership.role),
+        status: "active",
+      });
+    }
   }
   // Memberships created at runtime, including pending invitations.
   for (const membership of local?.memberships ?? []) {
@@ -161,19 +189,23 @@ function buildSeed(local: LocalWorkosState | undefined) {
     });
   }
 
+  const usedOrganizationNames = new Set<string>();
   const seededOrganizations = [...organizations.values()].map((org) => ({
-    ...org,
+    id: org.id,
+    name: uniqueEmulatorOrganizationName(org.name, usedOrganizationNames),
     memberships: [...seats.values()]
       .filter((seat) => seat.workosOrgId === org.id)
       .map(({ email, role, status }) => ({ email, role, status })),
   }));
 
   const invitations = new Map<string, { email: string; organization_id: string }>();
-  for (const invitation of seedInvitations) {
-    invitations.set(`${seedOrgs[invitation.org].workosOrgId}:${invitation.email}`, {
-      email: invitation.email,
-      organization_id: seedOrgs[invitation.org].workosOrgId,
-    });
+  if (local?.seeded !== true) {
+    for (const invitation of seedInvitations) {
+      invitations.set(`${seedOrgs[invitation.org].workosOrgId}:${invitation.email}`, {
+        email: invitation.email,
+        organization_id: seedOrgs[invitation.org].workosOrgId,
+      });
+    }
   }
   for (const seat of seats.values()) {
     if (seat.status !== "pending") continue;
@@ -207,6 +239,149 @@ function writeSeed(local: LocalWorkosState | undefined): string {
   return SEED_FILE;
 }
 
+const EMULATOR_MEMBERSHIP_STATUSES = ["active", "pending", "inactive"] as const;
+type EmulatorMembershipStatus = (typeof EMULATOR_MEMBERSHIP_STATUSES)[number];
+
+type EmulatorMembershipId = {
+  workosOrgId: string;
+  workosUserId: string;
+  workosMembershipId: string;
+  status: EmulatorMembershipStatus;
+};
+
+function isRecord(value: unknown): value is Record<string, unknown> {
+  return typeof value === "object" && value !== null && !Array.isArray(value);
+}
+
+function isEmulatorMembershipStatus(value: unknown): value is EmulatorMembershipStatus {
+  return EMULATOR_MEMBERSHIP_STATUSES.some((status) => status === value);
+}
+
+function parseEmulatorPage(body: unknown): { data: unknown[]; after: string | null } {
+  if (!isRecord(body) || !Array.isArray(body.data) || !isRecord(body.list_metadata)) {
+    throw new Error("WorkOS Emulate list failed: response was not a page");
+  }
+  const after = body.list_metadata.after;
+  if (after !== null && typeof after !== "string") {
+    throw new Error("WorkOS Emulate list failed: response was not a page");
+  }
+  return { data: body.data, after };
+}
+
+function parseOrganizationId(item: unknown): string {
+  if (!isRecord(item) || typeof item.id !== "string" || item.id === "") {
+    throw new Error("WorkOS Emulate list failed: organization had no id");
+  }
+  return item.id;
+}
+
+function parseEmulatorMembership(item: unknown): EmulatorMembershipId {
+  if (
+    !isRecord(item) ||
+    typeof item.id !== "string" ||
+    item.id === "" ||
+    typeof item.user_id !== "string" ||
+    item.user_id === "" ||
+    typeof item.organization_id !== "string" ||
+    item.organization_id === "" ||
+    !isEmulatorMembershipStatus(item.status)
+  ) {
+    throw new Error("WorkOS Emulate list failed: membership was missing an id");
+  }
+  return {
+    workosOrgId: item.organization_id,
+    workosUserId: item.user_id,
+    workosMembershipId: item.id,
+    status: item.status,
+  };
+}
+
+async function emulatorJson(origin: string, pathAndQuery: string): Promise<unknown> {
+  const response = await fetch(`${origin}${pathAndQuery}`, {
+    headers: { Authorization: `Bearer ${API_KEY}` },
+  });
+  if (!response.ok) {
+    throw new Error(`WorkOS Emulate list failed: ${response.status}`);
+  }
+  return await response.json();
+}
+
+/** Follows `list_metadata.after`. The emulator pages at 100. */
+async function listEmulatorPages(origin: string, pathAndQuery: string): Promise<unknown[]> {
+  const items: unknown[] = [];
+  const seenCursors = new Set<string>();
+  let after: string | null = null;
+  for (let page = 0; page < 50; page += 1) {
+    const joiner = pathAndQuery.includes("?") ? "&" : "?";
+    const cursor = after === null ? "" : `${joiner}after=${encodeURIComponent(after)}`;
+    const body = parseEmulatorPage(await emulatorJson(origin, `${pathAndQuery}${cursor}`));
+    items.push(...body.data);
+    if (body.after === null) return items;
+    if (seenCursors.has(body.after)) {
+      throw new Error("WorkOS Emulate list failed: a page cursor repeated");
+    }
+    seenCursors.add(body.after);
+    after = body.after;
+  }
+  throw new Error("WorkOS Emulate list failed: the list did not end");
+}
+
+async function listEmulatorMembershipIds(origin: string): Promise<EmulatorMembershipId[]> {
+  const organizations = await listEmulatorPages(origin, "/organizations?limit=100");
+  const memberships: EmulatorMembershipId[] = [];
+  for (const organization of organizations) {
+    const organizationId = parseOrganizationId(organization);
+    const listed = await listEmulatorPages(
+      origin,
+      `/user_management/organization_memberships?organization_id=${encodeURIComponent(organizationId)}&statuses=active,pending,inactive&limit=100`,
+    );
+    for (const item of listed) memberships.push(parseEmulatorMembership(item));
+  }
+  return memberships;
+}
+
+function readPatchedCount(output: string): number {
+  try {
+    const parsed: unknown = JSON.parse(output);
+    if (!isRecord(parsed) || typeof parsed.patched !== "number") return 0;
+    return parsed.patched;
+  } catch {
+    return 0;
+  }
+}
+
+/**
+ * Writes the membership ids the emulator minted into the local database.
+ * Failure leaves removal working by organisation and user, so dev still starts.
+ */
+async function syncEmulatorMembershipIds(origin: string): Promise<void> {
+  const target = readConvexTarget();
+  if (target.kind !== "local") return;
+  try {
+    const memberships = await listEmulatorMembershipIds(origin);
+    if (memberships.length === 0) return;
+    const output = await runConvex(
+      target,
+      [
+        "run",
+        "devSeed:syncWorkosMembershipIds",
+        JSON.stringify({ memberships }),
+        "--push",
+        "--typecheck",
+        "disable",
+      ],
+      { quiet: true },
+    );
+    const patched = readPatchedCount(output);
+    if (patched > 0) console.log(`WorkOS Emulate: synced ${patched} membership ids.`);
+  } catch (err) {
+    const reason = err instanceof Error ? err.message.split("\n")[0] : String(err);
+    console.warn(
+      `WorkOS Emulate: could not sync membership ids (${reason}). Removing a member still looks them up by organisation and user.`,
+    );
+  }
+}
+
 export const workosEmulatorService: DevService = {
   name: "workos",
   preferredPort: 4100,
@@ -230,6 +405,7 @@ export const workosEmulatorService: DevService = {
     env: { NO_UPDATE_NOTIFIER: "1" },
   }),
   readyUrl: (ports) => `${localUrl(ports.workos)}/health`,
+  afterReady: (ports) => syncEmulatorMembershipIds(localUrl(ports.workos)),
   viteEnv: (ports) => ({
     VITE_WORKOS_CLIENT_ID: CLIENT_ID,
     VITE_WORKOS_EMULATOR_URL: localUrl(ports.workos),

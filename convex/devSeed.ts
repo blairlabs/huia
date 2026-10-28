@@ -35,7 +35,7 @@ import {
 } from "./lib/registrations";
 import { slugify } from "./lib/slug";
 import { upsertUserFromWorkos } from "./lib/users";
-import schema from "./schema";
+import schema, { membershipStatus } from "./schema";
 
 // Local development data. Run through `pnpm db:seed` and `pnpm db:reset`
 // (scripts/db.ts). Every function here refuses to run on a cloud deployment.
@@ -389,6 +389,10 @@ export const workosSeedState = internalQuery({
       ctx.db.query("memberships").take(STATE_LIMIT),
     ]);
     return {
+      // False until `pnpm db:seed` finishes, including when the tables are
+      // still empty. The emulator keeps the fixture memberships in that case
+      // so a later seed lines up with them.
+      seeded: await hasSeedMarker(ctx),
       users: users.map(({ workosUserId, email, firstName, lastName }) => ({
         workosUserId,
         email,
@@ -407,6 +411,106 @@ export const workosSeedState = internalQuery({
         status,
       })),
     };
+  },
+});
+
+type EmulatorMembershipId = {
+  workosOrgId: string;
+  workosUserId: string;
+  workosMembershipId: string;
+  status: "pending" | "active" | "inactive";
+};
+
+// Active outranks pending, which outranks inactive. The emulator can report
+// more than one membership for the same organisation and user; the row Convex
+// keeps is the live one.
+const MEMBERSHIP_STATUS_RANK: Record<EmulatorMembershipId["status"], number> = {
+  active: 0,
+  pending: 1,
+  inactive: 2,
+};
+
+function preferredEmulatorMemberships(
+  memberships: readonly EmulatorMembershipId[],
+): EmulatorMembershipId[] {
+  const best = new Map<string, EmulatorMembershipId>();
+  for (const membership of memberships) {
+    const key = `${membership.workosOrgId}\0${membership.workosUserId}`;
+    const current = best.get(key);
+    if (
+      !current ||
+      MEMBERSHIP_STATUS_RANK[membership.status] < MEMBERSHIP_STATUS_RANK[current.status]
+    ) {
+      best.set(key, membership);
+    }
+  }
+  return [...best.values()];
+}
+
+/**
+ * Copies WorkOS Emulate's minted membership ids onto the local rows they
+ * belong to. The emulator will not take the ids Convex stored, so after each
+ * start those ids no longer match. Matched by organisation and user. An
+ * organisation id that starts with `local_` was never created in WorkOS and
+ * is left alone. Runs through `convex run` before the app is exposed.
+ */
+export const syncWorkosMembershipIds = internalMutation({
+  args: {
+    memberships: v.array(
+      v.object({
+        workosOrgId: v.string(),
+        workosUserId: v.string(),
+        workosMembershipId: v.string(),
+        status: membershipStatus,
+      }),
+    ),
+  },
+  handler: async (ctx, { memberships }): Promise<{ patched: number }> => {
+    assertLocalDeployment("Membership ids are only synced on a local Convex backend");
+    const orgIdByWorkosOrgId = new Map<string, Id<"organizations"> | null>();
+    const pending: { rowId: Id<"memberships">; workosMembershipId: string }[] = [];
+    for (const membership of preferredEmulatorMemberships(memberships)) {
+      if (membership.workosOrgId.startsWith("local_")) continue;
+      let orgId = orgIdByWorkosOrgId.get(membership.workosOrgId);
+      if (orgId === undefined) {
+        const org = await ctx.db
+          .query("organizations")
+          .withIndex("by_workos_id", (q) => q.eq("workosOrgId", membership.workosOrgId))
+          .unique();
+        orgId = org?._id ?? null;
+        orgIdByWorkosOrgId.set(membership.workosOrgId, orgId);
+      }
+      if (!orgId) continue;
+      const resolvedOrgId = orgId;
+      const row = await ctx.db
+        .query("memberships")
+        .withIndex("by_org_and_workos_user", (q) =>
+          q.eq("orgId", resolvedOrgId).eq("workosUserId", membership.workosUserId),
+        )
+        .unique();
+      if (!row || row.workosMembershipId === membership.workosMembershipId) continue;
+      pending.push({ rowId: row._id, workosMembershipId: membership.workosMembershipId });
+    }
+    // A row that is about to leave its id does not block the row that wants
+    // it. Each minted id is written once, so a later lookup cannot see two.
+    const movingIds = new Set(pending.map((item) => item.rowId));
+    const claimed = new Set<string>();
+    let patched = 0;
+    for (const item of pending) {
+      if (claimed.has(item.workosMembershipId)) continue;
+      const holder = await ctx.db
+        .query("memberships")
+        .withIndex("by_workos_id", (q) => q.eq("workosMembershipId", item.workosMembershipId))
+        .unique();
+      if (holder && holder._id !== item.rowId && !movingIds.has(holder._id)) continue;
+      await ctx.db.patch(item.rowId, {
+        workosMembershipId: item.workosMembershipId,
+        updatedAt: Date.now(),
+      });
+      claimed.add(item.workosMembershipId);
+      patched += 1;
+    }
+    return { patched };
   },
 });
 

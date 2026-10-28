@@ -152,20 +152,22 @@ function changedEnvNames(
 /**
  * The value half of one `convex env set` assignment.
  * `env set` with no name parses stdin with dotenv, which only decodes `\n`
- * and `\r` inside double quotes. `JSON.stringify` therefore stores `\"` and
- * `\\` literally. Returns null when no dotenv encoding round-trips, so the
- * caller can pass that one value raw on `env set NAME`'s stdin.
+ * and `\r` inside double quotes. Returns null when no dotenv encoding
+ * round-trips. The caller then passes that value raw on `env set NAME`'s
+ * stdin, which strips one trailing newline and stores the rest unchanged.
+ * A raw newline or CR always takes that path. Dotenv rewrites a CR to LF
+ * before parsing, and a multiline value is not embedded in the batch.
  */
 function formatDotenvValue(value: string): string | null {
   if (value === "") return '""';
+  if (value.includes("\n") || value.includes("\r")) return null;
   if (isDotenvUnquoted(value)) return value;
-  // Single quotes are literal, including backslashes and `#`. A raw CR is
-  // rewritten to LF before dotenv parses lines, so it cannot travel here.
-  if (!value.includes("'") && !value.includes("\r")) return `'${value}'`;
-  // Double quotes decode only `\n` and `\r`. A value that already contains
-  // those two-character sequences, or a `"`, cannot round-trip this way.
+  // Single quotes are literal, including backslashes and `#`.
+  if (!value.includes("'")) return `'${value}'`;
+  // Double quotes decode `\n` and `\r`. A value that already contains those
+  // two-character sequences, or a `"`, cannot round-trip this way.
   if (!value.includes('"') && !value.includes("\\n") && !value.includes("\\r")) {
-    return `"${value.replaceAll("\r", "\\r").replaceAll("\n", "\\n")}"`;
+    return `"${value}"`;
   }
   return null;
 }

@@ -23,6 +23,11 @@ export type DevService = {
   process(ports: Ports): { command: string; args: string[]; env?: Record<string, string> };
   /** Polled until it returns any HTTP response. */
   readyUrl(ports: Ports): string;
+  /**
+   * Runs after `readyUrl` answers and before `convex dev` starts, so the
+   * service can use the local backend without sharing its port.
+   */
+  afterReady?(ports: Ports): Promise<void>;
   /** Variables for the Vite dev server (client `VITE_*` and SSR). */
   viteEnv?(ports: Ports): Record<string, string>;
   /** Variables set on the local Convex deployment. */

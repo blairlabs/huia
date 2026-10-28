@@ -70,14 +70,13 @@ async function main() {
     );
   }
 
-  group.start({
-    name: "convex",
-    command: CONVEX_BIN,
-    args: ["dev"],
-    env: convexProcessEnv(target),
-    cwd: ROOT,
-  });
-  for (const service of services) {
+  // A service with `afterReady` has to finish that step before `convex dev`
+  // starts. Both want the local backend port, and the app must not be
+  // exposed until the step has copied whatever the service just minted.
+  const beforeBackend = services.filter((service) => service.afterReady);
+  const withBackend = services.filter((service) => !service.afterReady);
+
+  const start = (service: (typeof services)[number]) => {
     const { command, args, env } = service.process(ports);
     const isApp = service === appService;
     group.start({
@@ -87,10 +86,30 @@ async function main() {
       env: { ...process.env, ...env, ...(isApp ? viteEnv : {}) },
       cwd: ROOT,
     });
+  };
+
+  for (const service of beforeBackend) start(service);
+  for (const service of beforeBackend) {
+    const url = service.readyUrl(ports);
+    if (await waitUntilReady(url)) {
+      group.log(service.name, `ready at ${url}`);
+      await service.afterReady?.(ports);
+    } else {
+      group.log(service.name, `not answering at ${url} yet`);
+    }
   }
 
+  group.start({
+    name: "convex",
+    command: CONVEX_BIN,
+    args: ["dev"],
+    env: convexProcessEnv(target),
+    cwd: ROOT,
+  });
+  for (const service of withBackend) start(service);
+
   await Promise.all(
-    services.map(async (service) => {
+    withBackend.map(async (service) => {
       const url = service.readyUrl(ports);
       if (await waitUntilReady(url)) group.log(service.name, `ready at ${url}`);
       else group.log(service.name, `not answering at ${url} yet`);

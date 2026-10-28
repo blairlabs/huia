@@ -24,8 +24,10 @@ import {
 
 // `convex dev` writes the deployment it runs against into .env.local. Keep a
 // copy so this checkout's zero-config local setup comes back afterwards, even
-// after a crash (restored on the next run).
+// after a crash (restored on the next run). When .env.local did not exist,
+// the absence marker tells the next run to delete the file this command created.
 const ENV_LOCAL_BACKUP = path.join(ROOT, ".env.local.dev-real-backup");
+const ENV_LOCAL_ABSENT = path.join(ROOT, ".env.local.dev-real-absent");
 
 type EnvField = "vite" | "convex";
 
@@ -78,9 +80,17 @@ async function syncConvexFolder() {
 }
 
 function restoreEnvLocal() {
-  if (!existsSync(ENV_LOCAL_BACKUP)) return;
-  writeFileSync(ENV_LOCAL, readFileSync(ENV_LOCAL_BACKUP));
-  rmSync(ENV_LOCAL_BACKUP);
+  // A backup is the previous file contents and wins over the absence marker
+  // if a crashed run left both.
+  if (existsSync(ENV_LOCAL_BACKUP)) {
+    writeFileSync(ENV_LOCAL, readFileSync(ENV_LOCAL_BACKUP));
+    rmSync(ENV_LOCAL_BACKUP);
+    if (existsSync(ENV_LOCAL_ABSENT)) rmSync(ENV_LOCAL_ABSENT);
+    return;
+  }
+  if (!existsSync(ENV_LOCAL_ABSENT)) return;
+  if (existsSync(ENV_LOCAL)) rmSync(ENV_LOCAL);
+  rmSync(ENV_LOCAL_ABSENT);
 }
 
 function spawnLauncher(): Promise<number> {
@@ -115,6 +125,7 @@ function spawnLauncher(): Promise<number> {
 async function runLauncher(): Promise<number> {
   restoreEnvLocal();
   if (existsSync(ENV_LOCAL)) writeFileSync(ENV_LOCAL_BACKUP, readFileSync(ENV_LOCAL));
+  else writeFileSync(ENV_LOCAL_ABSENT, "");
   try {
     return await spawnLauncher();
   } finally {

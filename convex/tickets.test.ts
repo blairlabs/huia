@@ -7,7 +7,7 @@ import schema from "./schema";
 import {
   insertEvent,
   insertOrganization,
-  insertOwner,
+  insertAdmin,
   insertRegistration,
 } from "./test/lecternFixtures";
 
@@ -27,18 +27,18 @@ async function setUpTicket() {
   const { event, user, ticket } = await t.run(async (ctx) => {
     const organization = await insertOrganization(ctx);
     const seededEvent = await insertEvent(ctx, { orgId: organization._id });
-    const { user: seededOwner } = await insertOwner(ctx, organization._id);
+    const { user: seededAdmin } = await insertAdmin(ctx, organization._id);
     const { ticket: seededTicket } = await insertRegistration(ctx, {
       event: seededEvent,
       email: "ana@example.com",
     });
-    return { event: seededEvent, user: seededOwner, ticket: seededTicket };
+    return { event: seededEvent, user: seededAdmin, ticket: seededTicket };
   });
   return {
     t,
     event,
     ticket,
-    asOwner: t.withIdentity({ subject: user.workosUserId }),
+    asAdmin: t.withIdentity({ subject: user.subject }),
   };
 }
 
@@ -55,10 +55,10 @@ async function issueCurrentPayload(
 }
 
 test("a current rolling QR code checks the ticket in", async () => {
-  const { t, event, ticket, asOwner } = await setUpTicket();
+  const { t, event, ticket, asAdmin } = await setUpTicket();
 
   const payload = await issueCurrentPayload(t, ticket.accessToken);
-  const checkedIn = await asOwner.mutation(api.tickets.checkInWithRollingQr, {
+  const checkedIn = await asAdmin.mutation(api.tickets.checkInWithRollingQr, {
     eventId: event._id,
     payload,
   });
@@ -73,13 +73,13 @@ test("a current rolling QR code checks the ticket in", async () => {
 });
 
 test("an expired rolling QR code is rejected", async () => {
-  const { t, event, ticket, asOwner } = await setUpTicket();
+  const { t, event, ticket, asAdmin } = await setUpTicket();
 
   const payload = await issueCurrentPayload(t, ticket.accessToken);
   vi.setSystemTime(new Date(Date.now() + TOTP_STEP_MS * 2));
 
   await expect(
-    asOwner.mutation(api.tickets.checkInWithRollingQr, {
+    asAdmin.mutation(api.tickets.checkInWithRollingQr, {
       eventId: event._id,
       payload,
     }),
@@ -94,13 +94,13 @@ test("an expired rolling QR code is rejected", async () => {
 });
 
 test("checking in twice is idempotent and counts the participant once", async () => {
-  const { t, event, ticket, asOwner } = await setUpTicket();
+  const { t, event, ticket, asAdmin } = await setUpTicket();
 
-  const first = await asOwner.mutation(api.tickets.checkInByTicketId, {
+  const first = await asAdmin.mutation(api.tickets.checkInByTicketId, {
     eventId: event._id,
     ticketId: ticket._id,
   });
-  const second = await asOwner.mutation(api.tickets.checkInByTicketId, {
+  const second = await asAdmin.mutation(api.tickets.checkInByTicketId, {
     eventId: event._id,
     ticketId: ticket._id,
   });

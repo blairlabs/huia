@@ -19,19 +19,10 @@ function requireInserted<T>(document: T | null, label: string): T {
   return document;
 }
 
-/** Inserts an organisation; payments are enabled unless the caller opts out. */
-export async function insertOrganization(
-  ctx: MutationCtx,
-  args: { slug?: string; paymentsEnabled?: boolean } = {},
-): Promise<Doc<"organizations">> {
-  const paymentsEnabled = args.paymentsEnabled ?? true;
-  const slug = args.slug ?? nextFixtureKey("org");
+/** Inserts the deployment's organisation. */
+export async function insertOrganization(ctx: MutationCtx): Promise<Doc<"organizations">> {
   const id = await ctx.db.insert("organizations", {
-    workosOrgId: nextFixtureKey("workos_org"),
     name: "Test Organisation",
-    slug,
-    stripeAccountId: paymentsEnabled ? nextFixtureKey("acct") : undefined,
-    stripePaymentsEnabled: paymentsEnabled,
     updatedAt: Date.now(),
   });
   return requireInserted(await ctx.db.get(id), "organization");
@@ -53,34 +44,35 @@ export async function insertEvent(
     slug: args.slug ?? nextFixtureKey("event"),
     name: "Test Event",
     status: args.status ?? "accepting",
+    isPublic: (args.status ?? "accepting") !== "draft",
     ticketPriceCents: args.ticketPriceCents ?? 0,
     allowMultipleRegistrationsPerEmail: args.allowMultipleRegistrationsPerEmail ?? true,
-    startDateSort: 0,
-    creationTimeDescSort: 0,
+    lastDaySort: 0,
     registeredCount: 0,
     checkedInCount: 0,
+    waitlistCount: 0,
     updatedAt: Date.now(),
   });
   return requireInserted(await ctx.db.get(id), "event");
 }
 
-/** Inserts an active owner of `organizationId` with a matching user row. */
-export async function insertOwner(
+/** Inserts an active admin of `organizationId` with a matching user row. */
+export async function insertAdmin(
   ctx: MutationCtx,
   organizationId: Id<"organizations">,
 ): Promise<{ user: Doc<"users">; membership: Doc<"memberships"> }> {
-  const workosUserId = nextFixtureKey("workos_user");
+  const subject = nextFixtureKey("user");
   const userId = await ctx.db.insert("users", {
-    workosUserId,
-    email: `${workosUserId}@example.com`,
+    subject,
+    email: `${subject}@example.com`,
+    nameCustomized: false,
+    avatarCustomized: false,
     updatedAt: Date.now(),
   });
   const membershipId = await ctx.db.insert("memberships", {
     orgId: organizationId,
     userId,
-    workosUserId,
-    workosMembershipId: nextFixtureKey("workos_membership"),
-    role: "owner",
+    role: "admin",
     status: "active",
     updatedAt: Date.now(),
   });
@@ -175,7 +167,6 @@ export async function insertExpiredCheckout(
     discountUseReserved: args.discountCodeId !== undefined,
     amountCents: args.amountCents ?? 500,
     status: "pending",
-    stripeAccountId: nextFixtureKey("acct"),
     submissionKey: nextSubmissionKey(),
     stripeExpiresAt: Math.floor((now - 1_000) / 1_000),
     expiresAt: now - 1_000,

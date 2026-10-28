@@ -8,7 +8,7 @@ import schema from "./schema";
 import {
   insertEvent,
   insertOrganization,
-  insertOwner,
+  insertAdmin,
   insertRegistration,
 } from "./test/lecternFixtures";
 
@@ -30,7 +30,7 @@ async function setUpCampaign(recipientCount: number) {
   const { event, campaignId } = await t.run(async (ctx) => {
     const organization = await insertOrganization(ctx);
     const seededEvent = await insertEvent(ctx, { orgId: organization._id });
-    const { user } = await insertOwner(ctx, organization._id);
+    const { user } = await insertAdmin(ctx, organization._id);
 
     for (let index = 0; index < recipientCount; index += 1) {
       await insertRegistration(ctx, {

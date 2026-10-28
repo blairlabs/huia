@@ -16,17 +16,20 @@ const modules = import.meta.glob(["./**/*.ts", "!./**/*.test.ts"]);
 const CHECKOUT_TTL_MS = 35 * 60 * 1000;
 
 beforeEach(() => {
+  // Paid checkouts refuse to start without a Stripe key; no request is made.
+  vi.stubEnv("STRIPE_SECRET_KEY", "sk_test_fixture");
   vi.useFakeTimers();
   vi.setSystemTime(new Date("2026-10-28T09:00:00.000Z"));
 });
 
 afterEach(() => {
+  vi.unstubAllEnvs();
   vi.useRealTimers();
 });
 
 async function setUpEventWithCode() {
   const t = convexTest(schema, modules);
-  const { org, event, code } = await t.run(async (ctx) => {
+  const { event, code } = await t.run(async (ctx) => {
     const organization = await insertOrganization(ctx);
     const seededEvent = await insertEvent(ctx, {
       orgId: organization._id,
@@ -37,20 +40,19 @@ async function setUpEventWithCode() {
       code: "SAVE",
       maxUses: 1,
     });
-    return { org: organization, event: seededEvent, code: seededCode };
+    return { event: seededEvent, code: seededCode };
   });
-  return { t, org, event, code };
+  return { t, event, code };
 }
 
 function prepareCheckout(
   t: ReturnType<typeof convexTest>,
-  slugs: { orgSlug: string; eventSlug: string },
+  eventSlug: string,
   email: string,
   submissionKey: string,
 ) {
   return t.mutation(internal.checkouts.prepare, {
-    orgSlug: slugs.orgSlug,
-    eventSlug: slugs.eventSlug,
+    eventSlug,
     attendeeName: "Ana Ngata",
     attendeeEmail: email,
     answers: {},
@@ -60,25 +62,23 @@ function prepareCheckout(
 }
 
 test("a discount code cannot exceed maxUses when two checkouts race", async () => {
-  const { t, org, event, code } = await setUpEventWithCode();
-  const slugs = { orgSlug: org.slug, eventSlug: event.slug };
+  const { t, event, code } = await setUpEventWithCode();
 
-  const first = await prepareCheckout(t, slugs, "ana@example.com", nextSubmissionKey());
+  const first = await prepareCheckout(t, event.slug, "ana@example.com", nextSubmissionKey());
   expect(first.kind).toBe("paid");
 
-  await expect(prepareCheckout(t, slugs, "bea@example.com", nextSubmissionKey())).rejects.toThrow(
-    "This discount code has reached its usage limit",
-  );
+  await expect(
+    prepareCheckout(t, event.slug, "bea@example.com", nextSubmissionKey()),
+  ).rejects.toThrow("This discount code has reached its usage limit");
 
   const stored = await t.run(async (ctx) => await ctx.db.get(code._id));
   expect(stored?.usedCount).toBe(1);
 });
 
 test("an expired checkout releases its discount reservation", async () => {
-  const { t, org, event, code } = await setUpEventWithCode();
-  const slugs = { orgSlug: org.slug, eventSlug: event.slug };
+  const { t, event, code } = await setUpEventWithCode();
 
-  const first = await prepareCheckout(t, slugs, "ana@example.com", nextSubmissionKey());
+  const first = await prepareCheckout(t, event.slug, "ana@example.com", nextSubmissionKey());
   if (first.kind !== "paid") throw new Error("Expected a paid checkout");
 
   vi.setSystemTime(new Date(Date.now() + CHECKOUT_TTL_MS + 60_000));
@@ -91,7 +91,7 @@ test("an expired checkout releases its discount reservation", async () => {
   expect(expired.checkout?.status).toBe("expired");
   expect(expired.code?.usedCount).toBe(0);
 
-  const second = await prepareCheckout(t, slugs, "bea@example.com", nextSubmissionKey());
+  const second = await prepareCheckout(t, event.slug, "bea@example.com", nextSubmissionKey());
   expect(second.kind).toBe("paid");
 
   const reservedAgain = await t.run(async (ctx) => await ctx.db.get(code._id));

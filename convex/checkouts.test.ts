@@ -8,27 +8,28 @@ import { insertEvent, insertOrganization, nextSubmissionKey } from "./test/lecte
 const modules = import.meta.glob(["./**/*.ts", "!./**/*.test.ts"]);
 
 beforeEach(() => {
+  // Paid checkouts refuse to start without a Stripe key; no request is made.
+  vi.stubEnv("STRIPE_SECRET_KEY", "sk_test_fixture");
   vi.useFakeTimers();
   vi.setSystemTime(new Date("2026-10-28T09:00:00.000Z"));
 });
 
 afterEach(() => {
+  vi.unstubAllEnvs();
   vi.useRealTimers();
 });
 
 async function preparePaidCheckout(email: string) {
   const t = convexTest(schema, modules);
-  const { org, event } = await t.run(async (ctx) => {
+  const event = await t.run(async (ctx) => {
     const organization = await insertOrganization(ctx);
-    const seededEvent = await insertEvent(ctx, {
+    return await insertEvent(ctx, {
       orgId: organization._id,
       ticketPriceCents: 2_500,
     });
-    return { org: organization, event: seededEvent };
   });
 
   const prepared = await t.mutation(internal.checkouts.prepare, {
-    orgSlug: org.slug,
     eventSlug: event.slug,
     attendeeName: "Ana Ngata",
     attendeeEmail: email,

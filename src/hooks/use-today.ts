@@ -1,7 +1,7 @@
 import { useEffect, useState } from "react";
 
 /** The local calendar date as UTC midnight, the form Event dates are stored in. */
-function todayAsUtcMidnight(now = new Date()) {
+export function todayAsUtcMidnight(now = new Date()) {
   return Date.UTC(now.getFullYear(), now.getMonth(), now.getDate());
 }
 

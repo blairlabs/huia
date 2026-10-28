@@ -1,4 +1,4 @@
-import { Link, createFileRoute, notFound } from "@tanstack/react-router";
+import { Link, createFileRoute, isNotFound, notFound } from "@tanstack/react-router";
 import { usePaginatedQuery, useQuery } from "convex/react";
 import { HugeiconsIcon } from "@hugeicons/react";
 import { Calendar03Icon, Location01Icon } from "@hugeicons/core-free-icons";
@@ -24,9 +24,33 @@ import {
 import { Skeleton } from "@/components/ui/skeleton";
 import { LineSkeleton } from "@/components/line-skeleton";
 import { formatEventDates, formatPrice } from "@/lib/format";
-import { useToday } from "@/hooks/use-today";
+import { todayAsUtcMidnight, useToday } from "@/hooks/use-today";
 
-export const Route = createFileRoute("/")({ component: OrgPage });
+export const Route = createFileRoute("/")({
+  loader: async () => {
+    // The client query renders the page on navigation; only the server render
+    // needs the preload, and importing the server module here keeps it out of
+    // the client bundle.
+    if (!import.meta.env.SSR) return null;
+    try {
+      const { loadPublicEventsPage, loadPublicOrgPage } =
+        await import("@/lib/public-page-data.server");
+      const [page, events] = await Promise.all([
+        loadPublicOrgPage(),
+        loadPublicEventsPage({ today: todayAsUtcMidnight() }),
+      ]);
+      if (page === null) throw notFound();
+      return { page, events };
+    } catch (error) {
+      if (isNotFound(error)) throw error;
+      // The client query renders the page either way; losing the preload only
+      // costs the server-rendered description.
+      console.error("Failed to preload the public organisation page", error);
+      return null;
+    }
+  },
+  component: OrgPage,
+});
 
 type PublicEvent = FunctionReturnType<typeof api.organizations.listPublicEvents>["page"][number];
 
@@ -127,7 +151,9 @@ function OrgPageSkeleton() {
 }
 
 function OrgPage() {
-  const page = useQuery(api.organizations.getPublicPage);
+  const preloaded = Route.useLoaderData();
+  const livePage = useQuery(api.organizations.getPublicPage);
+  const page = livePage === undefined ? preloaded?.page : livePage;
   const today = useToday();
   const events = usePaginatedQuery(
     api.organizations.listPublicEvents,
@@ -135,8 +161,18 @@ function OrgPage() {
     { initialNumItems: PUBLIC_EVENT_PAGE_SIZE },
   );
 
-  if (page === undefined || events.status === "LoadingFirstPage") return <OrgPageSkeleton />;
+  // The preloaded first page keeps the list in the server HTML and covers the
+  // client query until it has loaded; after that the live pages take over.
+  const firstPage = preloaded?.events ?? undefined;
+  if (page === undefined) return <OrgPageSkeleton />;
   if (page === null) throw notFound();
+  if (events.status === "LoadingFirstPage" && !firstPage) return <OrgPageSkeleton />;
+
+  const showingPreloaded = events.status === "LoadingFirstPage" && firstPage !== undefined;
+  const results = showingPreloaded ? firstPage.page : events.results;
+  const canLoadMore = showingPreloaded
+    ? !firstPage.isDone
+    : events.status === "CanLoadMore" || events.status === "LoadingMore";
 
   return (
     <PublicPage org={page.org}>
@@ -161,14 +197,14 @@ function OrgPage() {
               <Text variant="title">Upcoming events</Text>
             </Stack>
 
-            {events.results.length > 0 ? (
+            {results.length > 0 ? (
               <Stack gap={6}>
                 <div className="grid gap-6 md:grid-cols-2 lg:grid-cols-3">
-                  {events.results.map((event) => (
+                  {results.map((event) => (
                     <EventCard key={event._id} event={event} />
                   ))}
                 </div>
-                {events.status === "CanLoadMore" || events.status === "LoadingMore" ? (
+                {canLoadMore ? (
                   <Button
                     variant="outline"
                     className="w-fit"

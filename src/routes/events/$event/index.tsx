@@ -1,4 +1,4 @@
-import { Link, createFileRoute, notFound } from "@tanstack/react-router";
+import { Link, createFileRoute, isNotFound, notFound } from "@tanstack/react-router";
 import { HugeiconsIcon } from "@hugeicons/react";
 import { Calendar03Icon, Location01Icon } from "@hugeicons/core-free-icons";
 import { WaitlistForm } from "@/components/forms/waitlist-form";
@@ -17,11 +17,33 @@ import { formatEventDates, formatPrice } from "@/lib/format";
 import { isAcceptingRegistrations, isWaitlistStatus } from "@/convex/lib/eventStatus";
 import { hasRichTextContent } from "@/convex/lib/richTextPlainText";
 
-export const Route = createFileRoute("/events/$event/")({ component: PublicEvent });
+export const Route = createFileRoute("/events/$event/")({
+  loader: async ({ params }) => {
+    // The client query renders the event on navigation; only the server render
+    // needs the preload, and importing the server module here keeps it out of
+    // the client bundle.
+    if (!import.meta.env.SSR) return null;
+    try {
+      const { loadPublicEventPage } = await import("@/lib/public-page-data.server");
+      const data = await loadPublicEventPage({ eventSlug: params.event });
+      if (data === null) throw notFound();
+      return data;
+    } catch (error) {
+      if (isNotFound(error)) throw error;
+      // The client query renders the event either way; losing the preload only
+      // costs the server-rendered description.
+      console.error(`Failed to preload the public event ${params.event}`, error);
+      return null;
+    }
+  },
+  component: PublicEvent,
+});
 
 function PublicEvent() {
   const { event } = Route.useParams();
-  const data = usePublicEvent(event);
+  const preloaded = Route.useLoaderData();
+  const live = usePublicEvent(event);
+  const data = live === undefined ? preloaded : live;
 
   if (data === undefined) return <PublicEventSkeleton />;
   if (data === null) throw notFound();

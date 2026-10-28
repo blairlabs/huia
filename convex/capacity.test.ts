@@ -535,30 +535,28 @@ test("raising an unlimited Event to a limit leaves live unheld checkouts to comp
   expect(state.registrations).toHaveLength(1);
 });
 
-test("public queries count lapsed holds as free spots", async () => {
-  const { t, event } = await setUpEvent({ capacity: 1 });
+test("a lapsed hold is released at its expiry and frees the public spot", async () => {
+  const { t, event } = await setUpEvent({ capacity: 1, ticketPriceCents: 2_500 });
 
-  await t.run(async (ctx) => {
-    const now = Date.now();
+  const checkoutId = paidCheckoutId(await prepare(t, event.slug, "ana@example.com"));
 
-    await ctx.db.insert("checkoutSessions", {
-      eventId: event._id,
-      attendeeName: "Lapsed Participant",
-      attendeeEmail: "lapsed@example.com",
-      fieldValues: {},
-      amountCents: 2_500,
-      status: "pending",
-      seatHeld: true,
-      submissionKey: nextSubmissionKey(),
-      stripeExpiresAt: Math.floor((now - 60_000) / 1_000),
-      expiresAt: now - 60_000,
-      updatedAt: now - 60_000,
-    });
-    await ctx.db.patch("events", event._id, { heldCount: 1, updatedAt: now });
-  });
+  // The query reads the counters only; the hold is a taken spot until the
+  // scheduled release materialises its expiry.
+  const before = await t.query(api.events.getPublic, { eventSlug: event.slug });
+  expect(before?.event.spotsRemaining).toBe(0);
 
-  const publicEvent = await t.query(api.events.getPublic, { eventSlug: event.slug });
-  expect(publicEvent?.event.spotsRemaining).toBe(1);
+  await t.finishAllScheduledFunctions(vi.runAllTimers);
+
+  const released = await t.run(async (ctx) => ({
+    event: await ctx.db.get("events", event._id),
+    checkout: await ctx.db.get("checkoutSessions", checkoutId),
+  }));
+
+  expect(released.event?.heldCount).toBe(0);
+  expect(released.checkout?.status).toBe("expired");
+
+  const after = await t.query(api.events.getPublic, { eventSlug: event.slug });
+  expect(after?.event.spotsRemaining).toBe(1);
 
   const page = await t.query(api.organizations.listPublicEvents, {
     paginationOpts: { numItems: 10, cursor: null },
@@ -566,6 +564,42 @@ test("public queries count lapsed holds as free spots", async () => {
   });
 
   expect(page.page.find((card) => card.slug === event.slug)?.spotsRemaining).toBe(1);
+});
+
+test("markProcessing moves the scheduled release past the async-payment window", async () => {
+  const { t, event } = await setUpEvent({ capacity: 1, ticketPriceCents: 2_500 });
+
+  const checkoutId = paidCheckoutId(await prepare(t, event.slug, "ana@example.com"));
+
+  await t.mutation(internal.checkouts.attachSession, {
+    checkoutId,
+    stripeSessionId: "cs_async_release",
+  });
+  await t.mutation(internal.checkouts.markProcessing, { stripeSessionId: "cs_async_release" });
+
+  // The original job at the 35-minute expiry runs first and must not release
+  // the seat that the in-flight payment still holds.
+  vi.advanceTimersByTime(CHECKOUT_TTL_MS + 60_000);
+  await t.finishInProgressScheduledFunctions();
+
+  const held = await t.run(async (ctx) => ({
+    checkout: await ctx.db.get("checkoutSessions", checkoutId),
+    event: await ctx.db.get("events", event._id),
+  }));
+
+  expect(held.checkout?.status).toBe("pending");
+  expect(held.event?.heldCount).toBe(1);
+
+  // The replacement job releases it when the extended window closes.
+  await t.finishAllScheduledFunctions(vi.runAllTimers);
+
+  const released = await t.run(async (ctx) => ({
+    checkout: await ctx.db.get("checkoutSessions", checkoutId),
+    event: await ctx.db.get("events", event._id),
+  }));
+
+  expect(released.checkout?.status).toBe("expired");
+  expect(released.event?.heldCount).toBe(0);
 });
 
 test("a refund that could not complete is recorded and surfaced to Admins", async () => {
@@ -596,5 +630,53 @@ test("a refund that could not complete is recorded and surfaced to Admins", asyn
     .withIdentity({ subject: admin.user.subject })
     .query(api.checkouts.refundFailuresForEvent, { eventId: event._id });
 
-  expect(refunds.failed).toBe(1);
+  expect(refunds).toEqual({ count: 1, capped: false });
+});
+
+test("the refund-failure count ignores successful refunds and clears a later success", async () => {
+  const { t, event } = await setUpEvent({ capacity: 1, ticketPriceCents: 2_500 });
+
+  const { admin, failedId, succeededId } = await t.run(async (ctx) => {
+    await insertRegistration(ctx, { event, email: "seat@example.com" });
+
+    const failed = await insertPendingCheckout(ctx, event, {
+      stripeSessionId: "cs_refund_failed_row",
+      email: "failed@example.com",
+    });
+
+    const succeeded = await insertPendingCheckout(ctx, event, {
+      stripeSessionId: "cs_refund_succeeded_row",
+      email: "succeeded@example.com",
+    });
+
+    return {
+      admin: await insertAdmin(ctx, event.orgId),
+      failedId: failed._id,
+      succeededId: succeeded._id,
+    };
+  });
+
+  await t.mutation(internal.checkouts.complete, { stripeSessionId: "cs_refund_failed_row" });
+  await t.mutation(internal.checkouts.complete, { stripeSessionId: "cs_refund_succeeded_row" });
+  await t.mutation(internal.checkouts.markRefundFailed, { checkoutId: failedId });
+  await t.mutation(internal.checkouts.markRefunded, { checkoutId: succeededId });
+
+  const refunds = await t
+    .withIdentity({ subject: admin.user.subject })
+    .query(api.checkouts.refundFailuresForEvent, { eventId: event._id });
+
+  expect(refunds).toEqual({ count: 1, capped: false });
+
+  // A later status check can still succeed; the Admin notice must stop counting it.
+  await t.mutation(internal.checkouts.markRefunded, { checkoutId: failedId });
+
+  const cleared = await t.run(async (ctx) => await ctx.db.get("checkoutSessions", failedId));
+  expect(cleared?.refundedAt).toBeDefined();
+  expect(cleared?.refundFailedAt).toBeUndefined();
+
+  const after = await t
+    .withIdentity({ subject: admin.user.subject })
+    .query(api.checkouts.refundFailuresForEvent, { eventId: event._id });
+
+  expect(after).toEqual({ count: 0, capped: false });
 });

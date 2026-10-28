@@ -14,7 +14,7 @@ import { PUBLIC_EVENT_STATUSES, isPublicEventStatus } from "@/convex/lib/eventSt
 import { CAPPED_LIST_READ_LIMIT, toCappedList } from "./lib/cappedList";
 import { imageStoragePreview, validateImageStorage } from "@/convex/lib/images";
 import { LIST_LIMIT, MIN_CHARGE_CENTS, WAITLIST_CONFIRMATION_TEXT_MAX_CHARS } from "./lib/limits";
-import { publicSpotsRemaining, validateCapacity } from "./lib/capacity";
+import { spotsRemaining, validateCapacity } from "./lib/capacity";
 import { listActiveParticipantFields } from "./lib/participantFields";
 import { cancelEmail } from "./lib/resend";
 import { selectOverviewWorkingSet } from "./lib/orgOverview";
@@ -137,7 +137,7 @@ export const getPublic = query({
     return {
       event: {
         ...event,
-        spotsRemaining: await publicSpotsRemaining(ctx, event),
+        spotsRemaining: spotsRemaining(event),
         imageUrl: event.bannerStorageId ? await ctx.storage.getUrl(event.bannerStorageId) : null,
       },
       org: await toPublicOrg(ctx, org),

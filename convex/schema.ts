@@ -362,7 +362,9 @@ export default defineSchema({
     .index("by_stripe_session", ["stripeSessionId"])
     .index("by_status_and_expiry", ["status", "expiresAt"])
     // Reclaims one Event's lapsed seat holds before declaring it full.
-    .index("by_event_and_status_and_expiry", ["eventId", "status", "expiresAt"]),
+    .index("by_event_and_status_and_expiry", ["eventId", "status", "expiresAt"])
+    // Counts refunds that failed without scanning every successful refund.
+    .index("by_event_and_refund_failed_at", ["eventId", "refundFailedAt"]),
 
   printableTemplates: defineTable({
     eventId: v.id("events"),

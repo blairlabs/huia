@@ -56,14 +56,14 @@ function EventOverview() {
         />
       </Row>
 
-      {refunds && refunds.failed > 0 ? (
+      {refunds && refunds.count > 0 ? (
         <div
           role="alert"
           className="rounded-lg border border-destructive/40 bg-destructive/10 px-4 py-3 text-sm text-destructive"
         >
-          {refunds.failed === 1
+          {refunds.count === 1 && !refunds.capped
             ? "1 refund for a full event failed. Refund it in Stripe."
-            : `${refunds.failed} refunds for a full event failed. Refund them in Stripe.`}
+            : `${refunds.count}${refunds.capped ? "+" : ""} refunds for a full event failed. Refund them in Stripe.`}
         </div>
       ) : null}
 

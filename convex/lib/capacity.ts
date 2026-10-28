@@ -4,7 +4,7 @@
 // the last place conflict at the event document and Convex retries one of them.
 import { ConvexError } from "convex/values";
 import type { Doc, Id } from "../_generated/dataModel";
-import type { MutationCtx, QueryCtx } from "../_generated/server";
+import type { MutationCtx } from "../_generated/server";
 import { releaseDiscountUseById } from "../discountCodes";
 import { MAX_EVENT_CAPACITY } from "./limits";
 
@@ -39,31 +39,6 @@ export function spotsRemaining(event: CountedEvent): number | null {
 // than as having room. Callers comparing against a seat count use this.
 function freeSeats(event: CountedEvent): number {
   return event.capacity - event.registeredCount - event.heldCount;
-}
-
-/**
- * Seats a public page may advertise: a query cannot release a lapsed hold, so
- * count up to the reclaim bound of them as free again. Skips unlimited Events
- * and Events already advertising seats; `Date.now()` makes the query's cache
- * coarse (it re-runs on writes, not time), which is fine for "spots left".
- */
-export async function publicSpotsRemaining(
-  ctx: QueryCtx,
-  event: CountedEvent & { _id: Id<"events"> },
-): Promise<number | null> {
-  const remaining = spotsRemaining(event);
-
-  // Unlimited, or already advertising free seats: no read needed.
-  if (remaining === null || remaining > 0) return remaining;
-
-  const lapsed = await ctx.db
-    .query("checkoutSessions")
-    .withIndex("by_event_and_status_and_expiry", (q) =>
-      q.eq("eventId", event._id).eq("status", "pending").lt("expiresAt", Date.now()),
-    )
-    .take(LAPSED_HOLD_RECLAIM_LIMIT);
-
-  return Math.max(0, freeSeats(event) + lapsed.filter((checkout) => checkout.seatHeld).length);
 }
 
 /** Expires a pending checkout, releasing its discount and seat holds. Re-reads
@@ -118,8 +93,8 @@ export async function releaseSeat(ctx: MutationCtx, eventId: Id<"events">): Prom
 
 // Local expiry is later than the Stripe session's, so a hold whose expiresAt
 // has passed can no longer be paid for. Expiring it here, before declaring the
-// Event full, frees seats the 15-minute sweep has not reached yet. Mutation-only:
-// queries use publicSpotsRemaining instead, which cannot write.
+// Event full, frees seats the scheduled release or the 15-minute sweep has not
+// reached yet. Mutation-only: queries use the materialised counters.
 export async function reclaimLapsedHolds(
   ctx: MutationCtx,
   eventId: Id<"events">,

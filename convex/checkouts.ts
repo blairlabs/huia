@@ -151,6 +151,22 @@ async function scheduleStripeSessionExpiry(
   });
 }
 
+// Materialises a seat hold's local expiry: the query that advertises "spots
+// left" reads the counters only, so a scheduled mutation must free the seat
+// when the hold lapses. Queries never read the wall clock.
+async function scheduleHoldRelease(
+  ctx: MutationCtx,
+  checkoutId: Id<"checkoutSessions">,
+  expiresAt: number,
+  seatHeld: boolean,
+): Promise<void> {
+  if (!seatHeld) return;
+
+  await ctx.scheduler.runAt(expiresAt, internal.checkouts.releaseIfLapsed, {
+    checkoutId,
+  });
+}
+
 // Marks a pending checkout expired and releases its discount and seat holds. It
 // lives in lib/capacity.ts because lazily reclaiming a lapsed hold must use the
 // same release path.
@@ -384,6 +400,7 @@ export const prepare = internalMutation({
     // Only a limited Event contends on heldCount; unlimited Events keep the
     // checkout path's writes as they were.
     const seatHeld = event.capacity > 0;
+    const expiresAt = now + CHECKOUT_TTL_MS;
 
     const checkoutId = await ctx.db.insert("checkoutSessions", {
       eventId: event._id,
@@ -397,11 +414,13 @@ export const prepare = internalMutation({
       seatHeld,
       submissionKey,
       stripeExpiresAt,
-      expiresAt: now + CHECKOUT_TTL_MS,
+      expiresAt,
       updatedAt: now,
     });
 
     if (seatHeld) await holdSeat(ctx, event._id);
+
+    await scheduleHoldRelease(ctx, checkoutId, expiresAt, seatHeld);
 
     return {
       ...paidResult,
@@ -432,6 +451,24 @@ export const attachSession = internalMutation({
     if (checkout.status === "expired") {
       await scheduleStripeSessionExpiry(ctx, checkout, stripeSessionId);
     }
+  },
+});
+
+// Frees a seat hold once its local expiry passes. Scheduled at the checkout's
+// expiry when the hold is taken, and again when an async payment extends it, so
+// a still-pending row found here has really lapsed. The earlier job no-ops when
+// the checkout was extended or already settled.
+export const releaseIfLapsed = internalMutation({
+  args: { checkoutId: v.id("checkoutSessions") },
+  handler: async (ctx, { checkoutId }) => {
+    const checkout = await ctx.db.get("checkoutSessions", checkoutId);
+
+    if (!checkout || checkout.status !== "pending") return;
+
+    const now = Date.now();
+
+    if (checkout.expiresAt > now) return;
+    await expirePendingCheckout(ctx, checkout, now);
   },
 });
 
@@ -585,15 +622,19 @@ export const markProcessing = internalMutation({
     if (!checkout || checkout.status !== "pending") return;
 
     const now = Date.now();
+    const expiresAt = Math.max(checkout.expiresAt, now + ASYNC_PAYMENT_HOLD_MS);
 
     await ctx.db.patch("checkoutSessions", checkout._id, {
-      expiresAt: Math.max(checkout.expiresAt, now + ASYNC_PAYMENT_HOLD_MS),
+      expiresAt,
       updatedAt: now,
     });
+
+    await scheduleHoldRelease(ctx, checkout._id, expiresAt, checkout.seatHeld);
   },
 });
 
-// Stripe confirmed the refund of an overflow payment.
+// Stripe confirmed the refund of an overflow payment. A later confirmation also
+// clears any earlier failure record, so the Admin notice stops counting it.
 export const markRefunded = internalMutation({
   args: { checkoutId: v.id("checkoutSessions") },
   handler: async (ctx, { checkoutId }) => {
@@ -601,9 +642,12 @@ export const markRefunded = internalMutation({
 
     if (!checkout || checkout.status !== "refunded") return;
 
+    const now = Date.now();
+
     await ctx.db.patch("checkoutSessions", checkoutId, {
-      refundedAt: Date.now(),
-      updatedAt: Date.now(),
+      refundedAt: now,
+      refundFailedAt: undefined,
+      updatedAt: now,
     });
   },
 });
@@ -625,20 +669,22 @@ export const markRefundFailed = internalMutation({
   },
 });
 
-/** Refunded checkouts whose refund to Stripe did not go through. */
+/** Refunded checkouts whose refund to Stripe did not go through. Reads only
+ * rows that recorded a failure, so a long list of successful refunds does not
+ * hide later failures; `capped` tells the UI the count is a floor. */
 export const refundFailuresForEvent = query({
   args: { eventId: v.id("events") },
   handler: async (ctx, { eventId }) => {
     await requireEventWithMembership(ctx, eventId);
 
-    const refunded = await ctx.db
+    const failed = await ctx.db
       .query("checkoutSessions")
-      .withIndex("by_event_and_status_and_expiry", (q) =>
-        q.eq("eventId", eventId).eq("status", "refunded"),
+      .withIndex("by_event_and_refund_failed_at", (q) =>
+        q.eq("eventId", eventId).gt("refundFailedAt", 0),
       )
       .take(LIST_LIMIT);
 
-    return { failed: refunded.filter((checkout) => checkout.refundFailedAt !== undefined).length };
+    return { count: failed.length, capped: failed.length === LIST_LIMIT };
   },
 });
 

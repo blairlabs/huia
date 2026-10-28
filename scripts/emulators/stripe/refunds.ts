@@ -66,4 +66,25 @@ export const refundRoutes: Route[] = [
     pattern: /^\/v1\/refunds$/,
     handler: (req) => withIdempotency(header(req, "Idempotency-Key"), () => createRefund(req)),
   },
+  {
+    method: "GET",
+    pattern: /^\/v1\/refunds\/([^/]+)$/,
+    handler: (_req, [id]) => retrieveRefund(id),
+  },
 ];
+
+// The refund status follow-up reads a refund it created; a refund the emulator
+// never stored does not exist.
+function retrieveRefund(id: string): Reply {
+  const refund = state.refunds[id];
+
+  if (!refund) {
+    return stripeError("v1", 404, {
+      code: "resource_missing",
+      param: "refund",
+      message: `No such refund: '${id}'`,
+    });
+  }
+
+  return json(refund);
+}

@@ -52,8 +52,6 @@ Seeding sends no email. `pnpm db:reset` empties the local database, file storage
 
 `pnpm dev` also runs a Stripe emulator (`scripts/emulators/stripe/`, port 4200 or the next free one) and points the Stripe SDK at it, so no Stripe account or keys are needed. Paid checkout opens the emulator's checkout page, with **Pay**, **Cancel** and **Let it expire** buttons. "Connect with Stripe" opens its onboarding page, where **Complete onboarding** enables payments. Each action sends the same signed webhooks Stripe would. Harbour Events is seeded with payments already enabled and a NZ$25 event. Kiwi Code Club starts unconnected. Emulator state lives in `.convex/stripe-emulator.json` and `pnpm db:reset` clears it. When Lectern calls a Stripe route the emulator doesn't implement, the emulator logs it and returns a Stripe-style 404.
 
-If `.env.local` sets a cloud `CONVEX_DEPLOYMENT`, `pnpm dev` runs against that deployment as before, using the env vars below.
-
 ### Email locally
 
 Against a local backend with no `RESEND_API_KEY`, email is not sent. It lands in a dev outbox you can read at `/dev/mailbox` (`pnpm dev` prints the URL). Each captured email is then marked sent and delivered through the same code that handles Resend webhooks, so campaign delivery stats move as they would in production. To send real email locally, set `RESEND_API_KEY` (and `EMAIL_FROM`) on the local deployment with `npx convex env set`.
@@ -65,7 +63,9 @@ Against a local backend with no `RESEND_API_KEY`, email is not sent. It lands in
 ## Scripts
 
 ```bash
-pnpm dev
+pnpm dev        # local backend and emulators, no env vars
+pnpm dev:real   # real services, secrets from Infisical
+pnpm env:sync   # copy Infisical /convex to the cloud dev deployment
 pnpm db:seed
 pnpm db:reset
 pnpm build
@@ -76,27 +76,28 @@ pnpm typecheck
 
 ## Real integrations
 
-These apply when `.env.local` targets a cloud Convex deployment.
+`pnpm dev:real` runs the app against a cloud dev Convex deployment, WorkOS, Stripe and Resend, with secrets from [Infisical](https://infisical.com). No emulators run in this mode.
 
-### Frontend / TanStack Start (`.env.local`)
+### One-time setup
+
+1. Log in to Convex (`npx convex login`) and create a dev deployment for the project.
+2. Log in to Infisical: `infisical login`. The Nix shell includes the CLI.
+3. Link the repo: run `infisical init` in the repo root and pick the project. Commit the `.infisical.json` it writes; it holds the project id, not secrets.
+4. In the project's `dev` environment, create two folders and add the variables below.
+
+`/web` is injected into the app (Vite and server functions):
 
 ```
-VITE_CONVEX_URL=
+CONVEX_DEPLOYMENT=dev:<deployment-name>
+VITE_CONVEX_URL=https://<deployment-name>.convex.cloud
 VITE_WORKOS_CLIENT_ID=
 VITE_APP_URL=http://localhost:3000
-```
-
-### Server functions (never bundled into the client)
-
-Set these in `.env.local` alongside the frontend vars:
-
-```
 WORKOS_API_KEY=
 WORKOS_CLIENT_ID=
 WORKOS_REDIRECT_URI=http://localhost:3000/auth/callback
 ```
 
-### Convex deployment (`npx convex env set …`)
+`/convex` is copied to the Convex deployment's env:
 
 ```
 WORKOS_JWT_ISSUER=   # access-token `iss`: https://api.workos.com/user_management/client_xxx
@@ -109,8 +110,16 @@ STRIPE_ACCOUNT_WEBHOOK_SECRET=   # v2 account event destination signing secret (
 RESEND_API_KEY=
 RESEND_WEBHOOK_SECRET=           # Resend webhook signing secret (delivery events, see below)
 EMAIL_FROM=
-APP_URL=
+APP_URL=http://localhost:3000
 ```
+
+### Running
+
+`pnpm dev:real` sets any `/convex` value that differs on the deployment named by `CONVEX_DEPLOYMENT`, then starts the app and `convex dev` with `/web` in the environment. It prints variable names, never values. It refuses to start if `CONVEX_DEPLOYMENT` is not a cloud deployment or if either folder holds a local emulator value. Run `pnpm env:sync` after changing `/convex` secrets while the app is running.
+
+The app must run on the port in `VITE_APP_URL`, since WorkOS redirects there; the launcher warns if it had to pick another. `convex dev` writes the cloud deployment into `.env.local`; `pnpm dev:real` restores the file when it exits, so `pnpm dev` stays local.
+
+### Webhooks
 
 #### Resend webhook
 

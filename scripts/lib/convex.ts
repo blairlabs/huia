@@ -25,15 +25,24 @@ function configuredDeployment(): string | undefined {
   return process.env.CONVEX_DEPLOYMENT || readEnvLocal().CONVEX_DEPLOYMENT || undefined;
 }
 
-export function readConvexTarget(): ConvexTarget {
-  const deployment = configuredDeployment();
+/** The target a CONVEX_DEPLOYMENT value selects. */
+export function convexTargetFor(deployment: string | undefined): ConvexTarget {
   if (!deployment || /^(anonymous|local):/.test(deployment)) return { kind: "local" };
   return { kind: "cloud", deployment };
 }
 
-/** Environment for Convex CLI processes. Local mode never prompts for a login. */
+export function readConvexTarget(): ConvexTarget {
+  return convexTargetFor(configuredDeployment());
+}
+
+/**
+ * Environment for Convex CLI processes. Local mode never prompts for a login;
+ * cloud mode names its deployment explicitly, whatever .env.local says.
+ */
 export function convexProcessEnv(target: ConvexTarget): NodeJS.ProcessEnv {
-  return target.kind === "local" ? { ...process.env, CONVEX_AGENT_MODE: "anonymous" } : process.env;
+  return target.kind === "local"
+    ? { ...process.env, CONVEX_AGENT_MODE: "anonymous" }
+    : { ...process.env, CONVEX_DEPLOYMENT: target.deployment };
 }
 
 type RunOptions = { input?: string; quiet?: boolean };
@@ -137,20 +146,28 @@ export async function ensureLocalDeployment(target: ConvexTarget): Promise<boole
   return true;
 }
 
+/** Names in `desired` whose value differs from `current`. */
+function changedEnvNames(
+  current: Record<string, string | undefined>,
+  desired: Record<string, string>,
+): string[] {
+  return Object.keys(desired).filter((name) => current[name] !== desired[name]);
+}
+
 /**
- * Sets `values` on the local deployment, skipping the write when every value
- * already matches. Run before `convex dev` starts so its first push (which
- * evaluates auth.config.ts) already sees the new values.
+ * Sets `values` on the target deployment, writing only the ones that differ.
+ * Returns the changed names; values are passed on stdin and never printed.
+ * Run before `convex dev` starts so its first push (which evaluates
+ * auth.config.ts) already sees the new values.
  */
-export async function syncLocalConvexEnv(
+export async function syncConvexEnv(
   target: ConvexTarget,
   values: Record<string, string>,
 ): Promise<string[]> {
-  if (target.kind !== "local") return [];
   const current = parseEnv(
     await runConvex(target, ["env", "list", "--include-values"], { quiet: true }),
   );
-  const changed = Object.keys(values).filter((name) => current[name] !== values[name]);
+  const changed = changedEnvNames(current, values);
   if (changed.length === 0) return [];
   const input = changed.map((name) => `${name}=${JSON.stringify(values[name])}`).join("\n");
   await runConvex(target, ["env", "set", "--force"], { input, quiet: true });

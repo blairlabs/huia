@@ -31,6 +31,7 @@
             nodejs_24
             pnpm
             git
+            infisical
           ];
 
           shellHook = ''

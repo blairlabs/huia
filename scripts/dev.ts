@@ -10,20 +10,13 @@ import {
   convexProcessEnv,
   ensureLocalDeployment,
   readConvexTarget,
-  syncLocalConvexEnv,
+  syncConvexEnv,
 } from "./lib/convex.ts";
-import { appService, emulatorServices, type DevService } from "./lib/devServices.ts";
+import { appService, emulatorServices, mergeEnv } from "./lib/devServices.ts";
 import { allocatePorts, type Ports } from "./lib/ports.ts";
 import { ProcessGroup } from "./lib/processes.ts";
 
 const READY_TIMEOUT_MS = 120_000;
-
-function mergeEnv(
-  services: readonly DevService[],
-  pick: (service: DevService) => Record<string, string> | undefined,
-): Record<string, string> {
-  return Object.assign({}, ...services.map(pick));
-}
 
 async function waitUntilReady(url: string): Promise<boolean> {
   const deadline = Date.now() + READY_TIMEOUT_MS;
@@ -49,14 +42,27 @@ async function main() {
   // Service env is only injected against a local backend; a cloud deployment
   // keeps using .env.local and its own Convex env, as before.
   const viteEnv = isLocal ? mergeEnv(services, (s) => s.viteEnv?.(ports)) : {};
-  const changed = await syncLocalConvexEnv(
-    target,
-    mergeEnv(services, (s) => s.convexEnv?.(ports)),
-  );
+  const changed = isLocal
+    ? await syncConvexEnv(
+        target,
+        mergeEnv(services, (s) => s.convexEnv?.(ports)),
+      )
+    : [];
 
   const group = new ProcessGroup();
   group.log("dev", isLocal ? "local Convex backend" : `Convex deployment ${target.deployment}`);
   if (changed.length > 0) group.log("dev", `set Convex env: ${changed.join(", ")}`);
+
+  // Against a cloud deployment the app URL comes from the environment
+  // (WorkOS redirect URIs are registered for it), so the port must match.
+  const configuredAppUrl = !isLocal && process.env.VITE_APP_URL;
+  if (configuredAppUrl && new URL(configuredAppUrl).port !== String(ports.app)) {
+    group.log(
+      "dev",
+      `warning: the app is on port ${ports.app} but VITE_APP_URL is ${configuredAppUrl}; ` +
+        "sign-in redirects will fail until that port is free.",
+    );
+  }
 
   group.start({
     name: "convex",

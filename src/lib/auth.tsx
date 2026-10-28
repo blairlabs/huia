@@ -62,25 +62,27 @@ export function AppAuthProvider({ children }: { children: ReactNode }) {
 
   const getToken = useCallback(
     async (forceRefresh: boolean): Promise<string | null> => {
-      // A sign-out or a different sign-in can leave this closure behind. Never
-      // act on a session the provider no longer publishes.
-      if (!session || currentSession.current !== session) return null;
+      // Read the published session, not this closure's snapshot: a refresh
+      // replaces the session before React re-renders, and a sign-out or a
+      // different sign-in can leave this closure behind.
+      const published = currentSession.current;
+      if (!published) return null;
       if (!config) return null;
-      const stillValid = session.expiresAt - TOKEN_REFRESH_MARGIN_MS > Date.now();
+      const stillValid = published.expiresAt - TOKEN_REFRESH_MARGIN_MS > Date.now();
       // The refresh margin is a prompt to renew early, not proof the token is
       // rejected: keep using it until it actually expires.
-      const expired = session.expiresAt <= Date.now();
-      if (!forceRefresh && stillValid) return session.idToken;
+      const expired = published.expiresAt <= Date.now();
+      if (!forceRefresh && stillValid) return published.idToken;
       const epoch = sessionEpoch.current;
 
       // Collapse concurrent refreshes (Convex can ask from several queries).
       if (!refreshInFlight.current) {
-        const run = refreshSession(config, session).then((result) => {
+        const run = refreshSession(config, published).then((result) => {
           if (refreshInFlight.current === run) refreshInFlight.current = null;
-          // A sign-out or a different sign-in replaced this session while the
+          // A sign-out or a different sign-in replaced this published while the
           // refresh was in flight; never write the old result back.
           if (epoch !== sessionEpoch.current) return result;
-          if (currentSession.current !== session) return result;
+          if (currentSession.current !== published) return result;
           if (result.status === "refreshed") {
             writeSession(result.session);
             currentSession.current = result.session;
@@ -91,12 +93,12 @@ export function AppAuthProvider({ children }: { children: ReactNode }) {
             currentSession.current = null;
             setSession(null);
           } else if (result.reason === "no_refresh_token" && expired) {
-            // Without a refresh token an expired session can never recover.
+            // Without a refresh token an expired published can never recover.
             writeSession(null);
             currentSession.current = null;
             setSession(null);
           }
-          // A transient failure keeps the stored session so a later attempt can
+          // A transient failure keeps the stored published so a later attempt can
           // succeed instead of signing the person out.
           return result;
         });
@@ -107,10 +109,10 @@ export function AppAuthProvider({ children }: { children: ReactNode }) {
       if (epoch !== sessionEpoch.current) return null;
       if (result.status === "refreshed") return result.session.idToken;
       // A transient failure must not discard a token Convex would still accept.
-      if (result.status === "unavailable" && !expired) return session.idToken;
+      if (result.status === "unavailable" && !expired) return published.idToken;
       return null;
     },
-    [config, session],
+    [config],
   );
 
   const signIn = useCallback(async () => {

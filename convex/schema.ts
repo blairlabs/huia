@@ -185,7 +185,6 @@ export default defineSchema({
     description: v.optional(richTextContent),
     location: v.optional(v.string()),
     startDate: v.optional(v.number()),
-    startDateSort: v.number(),
     endDate: v.optional(v.number()),
     // The Event's last day (its end date, else its start date), used to find
     // events that have not ended without scanning the table.
@@ -210,9 +209,9 @@ export default defineSchema({
     // Event slugs are unique across the whole site: the public URL is /events/$slug.
     .index("by_slug", ["slug"])
     .index("by_org_and_status", ["orgId", "status"])
-    // The public page orders upcoming Events by their start. Ended Events are
-    // filtered out of the query, so this one index drives both.
-    .index("by_org_is_public_start_date_sort", ["orgId", "isPublic", "startDateSort"])
+    // The public page lists Events that have not ended, soonest last day first,
+    // as one index range.
+    .index("by_org_is_public_last_day_sort", ["orgId", "isPublic", "lastDaySort"])
     .index("by_banner_storage", ["bannerStorageId"]),
 
   participantFields: defineTable({

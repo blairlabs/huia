@@ -24,10 +24,6 @@ import { eventStatus, richTextContent } from "./schema";
 
 const EVENT_IMAGE_MAX_BYTES = 4 * 1024 * 1024;
 
-function startDateSort(startDate: number | undefined) {
-  return startDate ?? Number.MAX_SAFE_INTEGER;
-}
-
 /** The last calendar day an Event covers; a single-day Event ends when it starts. */
 function lastDaySort(startDate: number | undefined, endDate: number | undefined) {
   return endDate ?? startDate ?? Number.MAX_SAFE_INTEGER;
@@ -181,7 +177,6 @@ export async function insertEvent(
     registeredCount: 0,
     checkedInCount: 0,
     waitlistCount: 0,
-    startDateSort: startDateSort(fields.startDate),
     lastDaySort: lastDaySort(fields.startDate, fields.endDate),
     updatedAt: Date.now(),
   });
@@ -221,9 +216,6 @@ export const update = mutation({
         rest.startDate ?? event.startDate,
         rest.endDate ?? event.endDate,
       );
-    }
-    if (rest.startDate !== undefined) {
-      patch.startDateSort = startDateSort(rest.startDate);
     }
     if (slug !== undefined) {
       patch.slug = await uniqueEventSlug(ctx, slug, eventId);

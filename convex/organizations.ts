@@ -117,8 +117,6 @@ export async function getIconUrl(ctx: QueryCtx, org: Doc<"organizations">) {
   return org.iconStorageId ? await ctx.storage.getUrl(org.iconStorageId) : null;
 }
 
-const DAY_MS = 24 * 60 * 60 * 1000;
-
 /** The organisation's settings, for an admin's dashboard. */
 export const get = query({
   args: {},
@@ -160,14 +158,16 @@ async function publicEventCard(ctx: QueryCtx, event: Doc<"events">) {
 }
 
 /**
- * One page of the organisation's upcoming public Events, soonest start first. The index
- * orders by start; the filter keeps ended Events out, so a page only shows what
- * it can order correctly. An Event's last day is inclusive and stored at UTC
- * midnight, so it stays upcoming until the next day begins.
+ * One page of the organisation's public Events that have not ended, soonest last
+ * day first. `today` is the caller's current UTC midnight: a query does not
+ * re-run as the clock moves, so the client passes the day and changes it at
+ * midnight. An Event's last day is inclusive and stored at UTC midnight, so it
+ * stays listed until the next day begins. Ended public Events are not secret,
+ * so an earlier `today` exposes nothing.
  */
 export const listPublicEvents = query({
-  args: { paginationOpts: paginationOptsValidator },
-  handler: async (ctx, { paginationOpts }) => {
+  args: { paginationOpts: paginationOptsValidator, today: v.number() },
+  handler: async (ctx, { paginationOpts, today }) => {
     if (paginationOpts.numItems > PUBLIC_EVENT_PAGE_SIZE) {
       throw new ConvexError(
         `Cannot load more than ${PUBLIC_EVENT_PAGE_SIZE} public events at once`,
@@ -178,11 +178,10 @@ export const listPublicEvents = query({
 
     const page = await ctx.db
       .query("events")
-      .withIndex("by_org_is_public_start_date_sort", (q) =>
-        q.eq("orgId", org._id).eq("isPublic", true),
+      .withIndex("by_org_is_public_last_day_sort", (q) =>
+        q.eq("orgId", org._id).eq("isPublic", true).gte("lastDaySort", today),
       )
       .order("asc")
-      .filter((q) => q.gt(q.field("lastDaySort"), Date.now() - DAY_MS))
       .paginate(paginationOpts);
 
     return {

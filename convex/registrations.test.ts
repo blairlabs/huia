@@ -44,7 +44,6 @@ async function seedEventWithRegistrations(
       registeredCount: count,
       checkedInCount: 0,
       waitlistCount: 0,
-      startDateSort: 0,
       lastDaySort: 0,
       updatedAt: Date.now(),
     });

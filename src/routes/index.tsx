@@ -24,6 +24,7 @@ import {
 import { Skeleton } from "@/components/ui/skeleton";
 import { LineSkeleton } from "@/components/line-skeleton";
 import { formatEventDates, formatPrice } from "@/lib/format";
+import { useToday } from "@/hooks/use-today";
 
 export const Route = createFileRoute("/")({ component: OrgPage });
 
@@ -127,9 +128,10 @@ function OrgPageSkeleton() {
 
 function OrgPage() {
   const page = useQuery(api.organizations.getPublicPage);
+  const today = useToday();
   const events = usePaginatedQuery(
     api.organizations.listPublicEvents,
-    {},
+    { today },
     { initialNumItems: PUBLIC_EVENT_PAGE_SIZE },
   );
 

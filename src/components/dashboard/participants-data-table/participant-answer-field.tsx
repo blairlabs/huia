@@ -12,7 +12,7 @@ type ParticipantFormValues = {
 type AnswerFieldRenderer = {
   TextField: (props: { id: string; label: string; required?: boolean }) => ReactNode;
   TextareaField: (props: { id: string; label: string; required?: boolean }) => ReactNode;
-  NativeSelectField: (props: {
+  SelectField: (props: {
     id: string;
     label: string;
     required?: boolean;
@@ -64,7 +64,7 @@ function SelectAnswerField({
   id: string;
 }) {
   return (
-    <field.NativeSelectField
+    <field.SelectField
       id={id}
       label={participantField.label}
       required={participantField.required}

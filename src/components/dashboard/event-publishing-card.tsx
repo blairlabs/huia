@@ -6,7 +6,13 @@ import type { Id } from "@/convex/_generated/dataModel";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Label } from "@/components/ui/label";
-import { NativeSelect, NativeSelectOption } from "@/components/ui/native-select";
+import {
+  Select,
+  SelectContent,
+  SelectItem,
+  SelectTrigger,
+  SelectValue,
+} from "@/components/ui/select";
 import { Row, Stack } from "@/components/layout";
 import { Text } from "@/components/text";
 import { nextEventStatuses, type EventStatus } from "@/convex/lib/eventStatus";
@@ -33,6 +39,12 @@ export function EventPublishingCard({
 
   const [pending, setPending] = useState(false);
   const transitions = nextEventStatuses(status);
+
+  const statusOptions = [status, ...transitions].map((value) => ({
+    value,
+    label: eventStatusLabel(value),
+  }));
+
   const canChange = isAdmin && nextStatus !== status && transitions.includes(nextStatus);
 
   async function saveStatus() {
@@ -55,42 +67,37 @@ export function EventPublishingCard({
         <CardTitle>Lifecycle</CardTitle>
       </CardHeader>
       <CardContent>
-        <Stack gap={4}>
-          <Stack gap={1}>
-            <Label>Current status</Label>
-            <Text>{eventStatusLabel(status)}</Text>
-            <Text variant="muted">
-              Draft events are private. Waitlist, accepting, and closed events are public.
-            </Text>
-          </Stack>
+        <Stack gap={2}>
+          <Label htmlFor="event-status">Status</Label>
+          <Row gap={2}>
+            <Select
+              items={statusOptions}
+              value={nextStatus}
+              disabled={!isAdmin || pending}
+              onValueChange={(value) => {
+                const next = statusOptions.find((option) => option.value === value);
 
-          <Row gap={2} className="items-end">
-            <Stack gap={2} className="flex-1">
-              <Label htmlFor="event-status">Move to</Label>
-              <NativeSelect
-                id="event-status"
-                value={nextStatus}
-                disabled={!isAdmin || pending}
-                onChange={(e) => {
-                  const next = transitions.find((transition) => transition === e.target.value);
-
-                  if (next) setNextStatus(next);
-                }}
-                className="w-full max-w-xs"
-              >
-                <NativeSelectOption value={status}>{eventStatusLabel(status)}</NativeSelectOption>
-                {transitions.map((transition) => (
-                  <NativeSelectOption key={transition} value={transition}>
-                    {eventStatusLabel(transition)}
-                  </NativeSelectOption>
+                if (next) setNextStatus(next.value);
+              }}
+            >
+              <SelectTrigger id="event-status" className="w-full max-w-xs">
+                <SelectValue />
+              </SelectTrigger>
+              <SelectContent align="start">
+                {statusOptions.map((option) => (
+                  <SelectItem key={option.value} value={option.value}>
+                    {option.label}
+                  </SelectItem>
                 ))}
-              </NativeSelect>
-            </Stack>
+              </SelectContent>
+            </Select>
             <Button onClick={() => void saveStatus()} disabled={!canChange || pending}>
               {pending ? "Updating…" : "Update status"}
             </Button>
           </Row>
-
+          <Text variant="muted">
+            Draft events are private. Waitlist, accepting, and closed events are public.
+          </Text>
           {status === "waitlist" ? (
             <Text variant="muted">Waitlist events can only move to accepting registrations.</Text>
           ) : null}

@@ -1,6 +1,9 @@
-import { Link, createFileRoute, isNotFound, notFound } from "@tanstack/react-router";
+import { Link, createFileRoute, notFound } from "@tanstack/react-router";
+import { usePreloadedQuery } from "convex/react";
 import { HugeiconsIcon } from "@hugeicons/react";
 import { Calendar03Icon, Location01Icon } from "@hugeicons/core-free-icons";
+import type { FunctionReturnType } from "convex/server";
+import type { api } from "@/convex/_generated/api";
 import { WaitlistForm } from "@/components/forms/waitlist-form";
 import { buttonVariants } from "@/components/ui/button";
 import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip";
@@ -13,44 +16,52 @@ import { PolicyLinks } from "@/components/public/policy-links";
 import { PublicEventSkeleton } from "@/components/public/skeletons";
 import { cn } from "@/lib/utils";
 import { usePublicEvent } from "@/lib/use-public-event";
+import { loadPublicEventPage } from "@/lib/public-page-data";
 import { formatEventDates, formatPrice } from "@/lib/format";
 import { isAcceptingRegistrations, isWaitlistStatus } from "@/convex/lib/eventStatus";
 import { hasRichTextContent } from "@/convex/lib/richTextPlainText";
 
 export const Route = createFileRoute("/events/$event/")({
-  loader: async ({ params }) => {
-    // The client query renders the event on navigation; only the server render
-    // needs the preload, and importing the server module here keeps it out of
-    // the client bundle.
-    if (!import.meta.env.SSR) return null;
-
-    try {
-      const { loadPublicEventPage } = await import("@/lib/public-page-data.server");
-      const data = await loadPublicEventPage({ eventSlug: params.event });
-
-      if (data === null) throw notFound();
-
-      return data;
-    } catch (error) {
-      if (isNotFound(error)) throw error;
-      // The client query renders the event either way; losing the preload only
-      // costs the server-rendered description.
-      console.error(`Failed to preload the public event ${params.event}`, error);
-
-      return null;
-    }
-  },
+  loader: ({ params }) => loadPublicEventPage({ eventSlug: params.event }),
   component: PublicEvent,
 });
+
+type PublicEventPage = FunctionReturnType<typeof api.events.getPublic>;
+
+type EventLoaderData = NonNullable<Awaited<ReturnType<typeof loadPublicEventPage>>>;
 
 function PublicEvent() {
   const { event } = Route.useParams();
   const preloaded = Route.useLoaderData();
-  const live = usePublicEvent(event);
-  // A null preload means the loader had nothing to add (client navigation or a
-  // failed fetch), not that the event is missing; only the live query decides.
-  const data = live === undefined ? (preloaded ?? undefined) : live;
 
+  return preloaded ? (
+    <PreloadedPublicEvent preloaded={preloaded} eventSlug={event} />
+  ) : (
+    <LivePublicEvent eventSlug={event} />
+  );
+}
+
+function PreloadedPublicEvent({
+  preloaded,
+  eventSlug,
+}: {
+  preloaded: EventLoaderData;
+  eventSlug: string;
+}) {
+  return <PublicEventView data={usePreloadedQuery(preloaded)} eventSlug={eventSlug} />;
+}
+
+function LivePublicEvent({ eventSlug }: { eventSlug: string }) {
+  return <PublicEventView data={usePublicEvent(eventSlug)} eventSlug={eventSlug} />;
+}
+
+function PublicEventView({
+  data,
+  eventSlug,
+}: {
+  data: PublicEventPage | undefined;
+  eventSlug: string;
+}) {
   if (data === undefined) return <PublicEventSkeleton />;
 
   if (data === null) throw notFound();
@@ -98,7 +109,7 @@ function PublicEvent() {
             </Stack>
 
             {waitlistOpen ? (
-              <WaitlistForm event={event} confirmationText={ev.waitlistConfirmationText} />
+              <WaitlistForm event={eventSlug} confirmationText={ev.waitlistConfirmationText} />
             ) : null}
 
             {!waitlistOpen && !acceptingRegistrations ? (
@@ -110,7 +121,7 @@ function PublicEvent() {
                 {acceptingRegistrations ? (
                   <Link
                     to="/events/$event/register"
-                    params={{ event }}
+                    params={{ event: eventSlug }}
                     className={cn(buttonVariants({ size: "lg" }))}
                   >
                     Register

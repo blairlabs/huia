@@ -10,7 +10,7 @@ import { Text } from "@/components/text";
 import { EventListRow } from "@/components/dashboard/event-list-row";
 import { StatCard } from "@/components/dashboard/stat-card";
 import { DashboardContentSkeleton, EventRowsSkeleton } from "@/components/dashboard/skeletons";
-import { appUrl } from "@/lib/env";
+import { env } from "@/lib/env";
 import { formatEventDates } from "@/lib/format";
 import { cn } from "@/lib/utils";
 import { useOrg } from "@/lib/use-org";
@@ -30,7 +30,7 @@ function OrgOverview() {
   if (isLoading) return <DashboardContentSkeleton />;
   if (isNotFound) throw notFound();
 
-  const publicUrl = `${appUrl}/${org.slug}`;
+  const publicUrl = `${env.VITE_APP_URL}/${org.slug}`;
   const hasWorkingSet = (workingSet?.length ?? 0) > 0;
 
   return (

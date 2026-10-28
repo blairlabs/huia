@@ -250,7 +250,11 @@ export const deliveryContext = internalQuery({
   },
 });
 
-/** Sends one webhook delivery, retrying transient failures up to three attempts. */
+/**
+ * Sends one webhook delivery. Only confirmed rejections (429/5xx) are retried;
+ * a timeout or network failure has an unknown outcome and is reported instead,
+ * because Discord may already have posted the message.
+ */
 export const deliver = internalAction({
   args: {
     orgId: v.id("organizations"),
@@ -300,7 +304,7 @@ export const deliver = internalAction({
       return;
     }
 
-    const isRetryable = outcome.status === 0 || outcome.status === 429 || outcome.status >= 500;
+    const isRetryable = outcome.status === 429 || outcome.status >= 500;
 
     if (isRetryable && args.attempt + 1 < DELIVERY_ATTEMPTS) {
       // Record the failing attempt now, so the settings screen shows the error
@@ -426,6 +430,9 @@ async function postDiscordWebhook(
       signal: AbortSignal.timeout(10_000),
     });
   } catch {
+    // The request may have reached Discord before the timeout or connection
+    // failure. Retrying could post the same signup twice, so leave the outcome
+    // unknown and let the admin retry with the test button.
     return {
       ok: false,
       status: 0,

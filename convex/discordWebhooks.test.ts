@@ -427,9 +427,11 @@ test("a rejected fetch does not fail registration and records a failure", async 
   const t = convexTest(schema, modules);
   const { orgId, identity, event } = await seedEvent(t);
 
-  vi.stubGlobal("fetch", () => {
+  const fetchMock = vi.fn<typeof fetch>(() => {
     throw new TypeError("network down");
   });
+
+  vi.stubGlobal("fetch", fetchMock);
 
   await t.withIdentity(identity).mutation(api.discordWebhooks.update, {
     url: DISCORD_URL,
@@ -456,6 +458,8 @@ test("a rejected fetch does not fail registration and records a failure", async 
         .first(),
   );
 
+  // An unknown outcome is not retried: Discord may already have the message.
+  expect(fetchMock).toHaveBeenCalledTimes(1);
   expect(webhook?.lastError).toBe("Could not reach Discord");
   expect(webhook?.lastAttemptAt).toBeTruthy();
   expect(webhook?.lastSuccessAt).toBeUndefined();

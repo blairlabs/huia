@@ -17,7 +17,13 @@ import {
 } from "@/components/ui/dialog";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
-import { NativeSelect, NativeSelectOption } from "@/components/ui/native-select";
+import {
+  Select,
+  SelectContent,
+  SelectItem,
+  SelectTrigger,
+  SelectValue,
+} from "@/components/ui/select";
 import {
   Table,
   TableBody,
@@ -295,11 +301,14 @@ function MappingSelect({
   disabled?: boolean;
   onChange: (value: string) => void;
 }) {
-  const options = headers.map((header, index) => ({
-    key: `${header}-${index}`,
-    label: header || `Column ${index + 1}`,
-    value: String(index),
-  }));
+  const options = [
+    { key: "skip", label: "Do not import", value: "" },
+    ...headers.map((header, index) => ({
+      key: `${header}-${index}`,
+      label: header || `Column ${index + 1}`,
+      value: String(index),
+    })),
+  ];
 
   return (
     <div className="grid gap-2 border-b p-3 last:border-b-0 sm:grid-cols-[minmax(0,1fr)_minmax(14rem,1.25fr)] sm:items-center">
@@ -307,20 +316,23 @@ function MappingSelect({
         <span className="font-medium">{label}</span>
         {required ? <span className="text-destructive"> *</span> : null}
       </Label>
-      <NativeSelect
-        id={id}
+      <Select
+        items={options}
         value={value}
         disabled={disabled}
-        className="w-full"
-        onChange={(event) => onChange(event.target.value)}
+        onValueChange={(next) => onChange(next ?? "")}
       >
-        <NativeSelectOption value="">Do not import</NativeSelectOption>
-        {options.map((option) => (
-          <NativeSelectOption key={option.key} value={option.value}>
-            {option.label}
-          </NativeSelectOption>
-        ))}
-      </NativeSelect>
+        <SelectTrigger id={id} className="w-full">
+          <SelectValue />
+        </SelectTrigger>
+        <SelectContent align="start">
+          {options.map((option) => (
+            <SelectItem key={option.key} value={option.value}>
+              {option.label}
+            </SelectItem>
+          ))}
+        </SelectContent>
+      </Select>
     </div>
   );
 }

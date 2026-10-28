@@ -152,7 +152,7 @@ function DiscountCodeFormFields({ ticketPriceCents }: { ticketPriceCents: number
       </form.AppField>
       <form.AppField name="type">
         {(field) => (
-          <field.NativeSelectField
+          <field.SelectField
             id="discount-type"
             label="Type"
             placeholder="Select type"

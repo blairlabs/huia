@@ -13,7 +13,13 @@ import {
   type FieldErrorValue,
 } from "@/components/ui/field";
 import { Input } from "@/components/ui/input";
-import { NativeSelect, NativeSelectOption } from "@/components/ui/native-select";
+import {
+  Select,
+  SelectContent,
+  SelectItem,
+  SelectTrigger,
+  SelectValue,
+} from "@/components/ui/select";
 import { Textarea } from "@/components/ui/textarea";
 import { ColorPicker, type ColorPickerProps } from "@/components/ui/color-picker";
 import { Row, Stack } from "@/components/layout";
@@ -142,24 +148,21 @@ function TextareaField({ label, description, required, id, ...props }: TextareaF
   );
 }
 
-type NativeSelectFieldProps = BaseFieldProps &
-  Omit<
-    React.ComponentProps<typeof NativeSelect>,
-    "name" | "value" | "onBlur" | "onChange" | "aria-invalid"
-  > & {
-    placeholder?: string;
-    options: Array<{ label: React.ReactNode; value: string }>;
-  };
+type SelectFieldProps = BaseFieldProps & {
+  placeholder?: string;
+  disabled?: boolean;
+  options: Array<{ label: string; value: string }>;
+};
 
-function NativeSelectField({
+function SelectField({
   label,
   description,
   required,
   id,
   placeholder = "Select…",
+  disabled,
   options,
-  ...props
-}: NativeSelectFieldProps) {
+}: SelectFieldProps) {
   const { field, isInvalid } = useFieldState<string>();
   const fieldId = id ?? field.name;
 
@@ -172,24 +175,29 @@ function NativeSelectField({
       isInvalid={isInvalid}
       errors={field.state.meta.errors}
     >
-      <NativeSelect
-        id={fieldId}
+      <Select
         name={field.name}
-        value={field.state.value ?? ""}
-        onBlur={field.handleBlur}
-        onChange={(e) => field.handleChange(e.target.value)}
-        aria-invalid={isInvalid}
-        {...props}
+        items={options}
+        value={field.state.value || null}
+        disabled={disabled}
+        onValueChange={(value) => field.handleChange(value ?? "")}
       >
-        <NativeSelectOption value="" disabled>
-          {placeholder}
-        </NativeSelectOption>
-        {options.map((option) => (
-          <NativeSelectOption key={option.value} value={option.value}>
-            {option.label}
-          </NativeSelectOption>
-        ))}
-      </NativeSelect>
+        <SelectTrigger
+          id={fieldId}
+          className="w-full"
+          onBlur={field.handleBlur}
+          aria-invalid={isInvalid}
+        >
+          <SelectValue placeholder={placeholder} />
+        </SelectTrigger>
+        <SelectContent align="start">
+          {options.map((option) => (
+            <SelectItem key={option.value} value={option.value}>
+              {option.label}
+            </SelectItem>
+          ))}
+        </SelectContent>
+      </Select>
     </FieldShell>
   );
 }
@@ -403,7 +411,7 @@ function SubmitButton({
 export {
   CheckboxField,
   ColorPickerField,
-  NativeSelectField,
+  SelectField,
   SubmitButton,
   SwitchField,
   TextareaField,

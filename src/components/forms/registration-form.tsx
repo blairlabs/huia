@@ -190,7 +190,7 @@ export function RegistrationForm({
                             required={participantField.required}
                           />
                         ) : participantField.type === "select" ? (
-                          <field.NativeSelectField
+                          <field.SelectField
                             id={id}
                             label={participantField.label}
                             required={participantField.required}

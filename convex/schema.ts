@@ -169,7 +169,6 @@ export default defineSchema({
     publicDescription: v.optional(richTextContent),
     termsUrl: v.optional(v.string()),
     privacyUrl: v.optional(v.string()),
-    firstAdminGrantedAt: v.optional(v.number()),
     updatedAt: v.number(),
   }),
 

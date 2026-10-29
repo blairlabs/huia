@@ -13,10 +13,10 @@ import {
   DialogTrigger,
 } from "@/components/ui/dialog";
 import { Input } from "@/components/ui/input";
-import { CsvImportProgressBar } from "@/components/dashboard/csv-import-progress";
+import { CsvImportProgressBar } from "@/components/csv-import/csv-import-progress";
 import { Stack } from "@/components/layout";
 import { Text } from "@/components/text";
-import { useCsvImport } from "@/hooks/use-csv-import";
+import { useCsvImport } from "@/components/csv-import/use-csv-import";
 import { normalizeCsvHeader, parseCsvFile } from "@/lib/csv";
 
 const IMPORT_BATCH_SIZE = 100;

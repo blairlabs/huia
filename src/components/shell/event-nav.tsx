@@ -23,7 +23,7 @@ import {
 } from "@/components/ui/sidebar";
 import { LineSkeleton } from "@/components/line-skeleton";
 import { NavMenu } from "./nav-menu";
-import type { NavItem } from "./types";
+import type { NavItem } from "./nav-types";
 
 export function EventNav({ eventId }: { eventId: Id<"events"> }) {
   const { data: event } = useQuery(convexQuery(api.events.getById, { eventId }));

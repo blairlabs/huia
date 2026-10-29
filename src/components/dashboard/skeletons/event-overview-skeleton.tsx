@@ -1,7 +1,7 @@
 import { LineSkeleton } from "@/components/line-skeleton";
 import { Skeleton } from "@/components/ui/skeleton";
 import { Row, Stack } from "@/components/layout";
-import { StatGridSkeleton } from "./shared";
+import { StatGridSkeleton } from "@/components/skeletons/skeleton-parts";
 
 export function EventOverviewSkeleton() {
   return (

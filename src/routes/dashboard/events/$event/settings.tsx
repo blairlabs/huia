@@ -4,7 +4,7 @@ import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Stack } from "@/components/layout";
 import { SettingsTabs } from "@/components/dashboard/settings-tabs";
-import { EventSettingsSkeleton } from "@/components/dashboard/skeletons";
+import { EventSettingsSkeleton } from "@/components/dashboard/skeletons/event-settings-skeleton";
 import { DeleteEventDialog } from "@/components/dashboard/delete-event-dialog";
 import { EventPublishingCard } from "@/components/dashboard/event-publishing-card";
 import {

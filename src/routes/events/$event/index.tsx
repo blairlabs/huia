@@ -6,7 +6,7 @@ import { buttonVariants } from "@/components/ui/button";
 import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip";
 import { Container, Row, Stack } from "@/components/layout";
 import { Text } from "@/components/text";
-import { RichTextRenderer } from "@/components/rich-text-renderer";
+import { RichTextRenderer } from "@/components/rich-text/rich-text-renderer";
 import { EventMap } from "@/components/map/event-map";
 import { PublicEventBreadcrumb } from "@/components/public/public-breadcrumbs";
 import { PublicPage } from "@/components/public/public-page";

@@ -1,7 +1,7 @@
 import { useMutation } from "convex/react";
 import { api } from "@/convex/_generated/api";
 import type { Id } from "@/convex/_generated/dataModel";
-import { ActionConfirmationDialog } from "@/components/dashboard/action-confirmation-dialog";
+import { ActionConfirmationDialog } from "@/components/action-confirmation-dialog";
 
 export function DeleteParticipantFieldDialog({
   fieldId,

@@ -1,7 +1,7 @@
 import { Link } from "@tanstack/react-router";
 import { HugeiconsIcon } from "@hugeicons/react";
 import { SidebarMenu, SidebarMenuButton, SidebarMenuItem } from "@/components/ui/sidebar";
-import type { NavItem } from "./types";
+import type { NavItem } from "./nav-types";
 
 export function NavMenu({ items }: { items: NavItem[] }) {
   return (

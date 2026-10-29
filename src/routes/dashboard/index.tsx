@@ -9,8 +9,9 @@ import { Empty, EmptyDescription, EmptyHeader, EmptyTitle } from "@/components/u
 import { Row, Stack } from "@/components/layout";
 import { Text } from "@/components/text";
 import { EventListRow } from "@/components/dashboard/event-list-row";
-import { StatCard } from "@/components/dashboard/stat-card";
-import { DashboardContentSkeleton, EventRowsSkeleton } from "@/components/dashboard/skeletons";
+import { StatCard } from "@/components/stat-card";
+import { DashboardContentSkeleton } from "@/components/skeletons/dashboard-content-skeleton";
+import { EventRowsSkeleton } from "@/components/skeletons/skeleton-parts";
 import { env } from "@/lib/env";
 import { formatEventDates } from "@/lib/format";
 import { cn } from "@/lib/utils";

@@ -2,7 +2,7 @@ import { LineSkeleton } from "@/components/line-skeleton";
 import { Card, CardContent, CardHeader } from "@/components/ui/card";
 import { Skeleton } from "@/components/ui/skeleton";
 import { Stack } from "@/components/layout";
-import { CardTitleSkeleton, FormFieldSkeleton } from "@/components/dashboard/skeletons/shared";
+import { CardTitleSkeleton, FormFieldSkeleton } from "@/components/skeletons/skeleton-parts";
 
 export function NotificationsSkeleton() {
   return (

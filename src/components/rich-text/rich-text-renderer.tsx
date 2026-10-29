@@ -1,6 +1,6 @@
 import { Fragment } from "react";
 import type { ReactNode } from "react";
-import { richTextListClass, type RichTextContent } from "@/lib/rich-text-content";
+import { richTextListClass, type RichTextContent } from "@/components/rich-text/rich-text-content";
 import { cn } from "@/lib/utils";
 
 type RichTextNode = NonNullable<RichTextContent["content"]>[number];

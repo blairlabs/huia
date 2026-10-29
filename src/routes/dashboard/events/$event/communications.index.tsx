@@ -17,7 +17,7 @@ import {
   TableRow,
 } from "@/components/ui/table";
 import { CampaignStatusBadge } from "@/components/dashboard/communications/status-badge";
-import { CommunicationsSkeleton } from "@/components/dashboard/skeletons";
+import { CommunicationsSkeleton } from "@/components/dashboard/skeletons/communications-skeleton";
 import { cn } from "@/lib/utils";
 import { LIST_LIMIT } from "@/shared/limits";
 import { formatDateTime } from "@/lib/format";

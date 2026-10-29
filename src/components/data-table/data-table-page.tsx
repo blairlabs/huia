@@ -3,7 +3,7 @@ import type { RowData, Table as TanstackTable } from "@tanstack/react-table";
 import { DataTable, type DataTableFeatures } from "@/components/ui/data-table";
 import { Row, Stack } from "@/components/layout";
 import { Text } from "@/components/text";
-import { FilteredCount } from "@/components/dashboard/data-table/filtered-count";
+import { FilteredCount } from "@/components/data-table/filtered-count";
 
 export function DataTablePage<TData extends RowData>({
   title,

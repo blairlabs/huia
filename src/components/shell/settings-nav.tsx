@@ -2,7 +2,7 @@ import { Notification03Icon, Settings02Icon, UserIcon } from "@hugeicons/core-fr
 import { SidebarGroup, SidebarGroupLabel, SidebarMenu } from "@/components/ui/sidebar";
 import { DashboardBackLink } from "./dashboard-back-link";
 import { NavMenu } from "./nav-menu";
-import type { NavItem } from "./types";
+import type { NavItem } from "./nav-types";
 
 const items: NavItem[] = [
   {

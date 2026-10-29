@@ -5,7 +5,7 @@ import { api } from "@/convex/_generated/api";
 import { Stack } from "@/components/layout";
 import { Text } from "@/components/text";
 import { AccessTable } from "@/components/dashboard/access-table";
-import { AccessTableSkeleton } from "@/components/dashboard/skeletons";
+import { AccessTableSkeleton } from "@/components/dashboard/skeletons/access-table-skeleton";
 
 export const Route = createFileRoute("/dashboard/access")({
   component: Access,

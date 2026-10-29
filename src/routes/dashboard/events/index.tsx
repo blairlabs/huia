@@ -10,7 +10,7 @@ import { Empty, EmptyDescription, EmptyHeader, EmptyTitle } from "@/components/u
 import { Row, Stack } from "@/components/layout";
 import { Text } from "@/components/text";
 import { EventListRow } from "@/components/dashboard/event-list-row";
-import { EventsListSkeleton } from "@/components/dashboard/skeletons";
+import { EventsListSkeleton } from "@/components/dashboard/skeletons/events-list-skeleton";
 import { SingleFieldDialog } from "@/components/dashboard/single-field-dialog";
 import { useOrg } from "@/lib/use-org";
 

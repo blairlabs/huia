@@ -27,7 +27,7 @@ import { Row, Stack } from "@/components/layout";
 import { Skeleton } from "@/components/ui/skeleton";
 import { Text } from "@/components/text";
 import { DeleteParticipantFieldDialog } from "@/components/dashboard/delete-participant-field-dialog";
-import { CardTitleSkeleton } from "@/components/dashboard/skeletons/shared";
+import { CardTitleSkeleton } from "@/components/skeletons/skeleton-parts";
 import { useResetFormOnOpen } from "@/hooks/use-reset-form-on-open";
 import { toastError } from "@/lib/toast";
 import { MAX_PARTICIPANT_FIELDS } from "@/shared/limits";

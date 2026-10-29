@@ -1,6 +1,6 @@
 import { useMutation } from "convex/react";
 import { api } from "@/convex/_generated/api";
-import { ActionConfirmationDialog } from "@/components/dashboard/action-confirmation-dialog";
+import { ActionConfirmationDialog } from "@/components/action-confirmation-dialog";
 import type { Registration } from "./types";
 
 export function DeleteParticipantDialog({

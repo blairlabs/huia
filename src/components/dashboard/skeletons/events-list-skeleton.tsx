@@ -1,7 +1,7 @@
 import { LineSkeleton } from "@/components/line-skeleton";
 import { Skeleton } from "@/components/ui/skeleton";
 import { Row, Stack } from "@/components/layout";
-import { EventRowsSkeleton } from "./shared";
+import { EventRowsSkeleton } from "@/components/skeletons/skeleton-parts";
 
 export function EventsListSkeleton({ showAction = true }: { showAction?: boolean }) {
   return (

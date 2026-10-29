@@ -1,7 +1,11 @@
 import { Card, CardContent, CardFooter, CardHeader } from "@/components/ui/card";
 import { Skeleton } from "@/components/ui/skeleton";
 import { Stack } from "@/components/layout";
-import { CardTitleSkeleton, FormFieldSkeleton, SettingsTabsHeaderSkeleton } from "./shared";
+import {
+  CardTitleSkeleton,
+  FormFieldSkeleton,
+  SettingsTabsHeaderSkeleton,
+} from "@/components/skeletons/skeleton-parts";
 
 function RichTextEditorSkeleton() {
   return (

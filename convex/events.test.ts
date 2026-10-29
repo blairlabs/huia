@@ -13,6 +13,10 @@ const TOWN_HALL = {
   longitude: 151.2093,
 };
 
+const START_DATE = Date.UTC(2026, 10, 18);
+const END_DATE = Date.UTC(2026, 10, 20);
+const DAY_MS = 24 * 60 * 60 * 1000;
+
 async function setUpEvent() {
   const t = convexTest(schema, modules);
 
@@ -34,6 +38,16 @@ async function seedLocation(
 ) {
   await t.run(async (ctx) => {
     await ctx.db.patch("events", eventId, location);
+  });
+}
+
+async function seedEventFields(
+  t: ReturnType<typeof convexTest>,
+  eventId: Awaited<ReturnType<typeof setUpEvent>>["event"]["_id"],
+  fields: { startDate?: number; endDate?: number; contactEmail?: string },
+) {
+  await t.run(async (ctx) => {
+    await ctx.db.patch("events", eventId, fields);
   });
 }
 
@@ -160,4 +174,142 @@ test("a location label over the character cap is rejected", async () => {
       location: "a".repeat(201),
     }),
   ).rejects.toThrow("Location must be 200 characters or fewer");
+});
+
+test("a name is trimmed before it is saved", async () => {
+  const { event, asAdmin } = await setUpEvent();
+
+  await asAdmin.mutation(api.events.update, { eventId: event._id, name: "  Autumn Meetup  " });
+
+  const updated = await asAdmin.query(api.events.getById, { eventId: event._id });
+
+  expect(updated?.name).toBe("Autumn Meetup");
+});
+
+test("a blank name is rejected", async () => {
+  const { event, asAdmin } = await setUpEvent();
+
+  await expect(
+    asAdmin.mutation(api.events.update, { eventId: event._id, name: "   " }),
+  ).rejects.toThrow("Name is required");
+});
+
+test("an invalid contact email is rejected", async () => {
+  const { event, asAdmin } = await setUpEvent();
+
+  await expect(
+    asAdmin.mutation(api.events.update, {
+      eventId: event._id,
+      contactEmail: "not-an-email",
+    }),
+  ).rejects.toThrow("Enter a valid contact email");
+});
+
+test("a contact email is trimmed before it is saved", async () => {
+  const { event, asAdmin } = await setUpEvent();
+
+  await asAdmin.mutation(api.events.update, {
+    eventId: event._id,
+    contactEmail: "  hello@example.com  ",
+  });
+
+  const updated = await asAdmin.query(api.events.getById, { eventId: event._id });
+
+  expect(updated?.contactEmail).toBe("hello@example.com");
+});
+
+test("an end date before the start date is rejected", async () => {
+  const { event, asAdmin } = await setUpEvent();
+
+  await expect(
+    asAdmin.mutation(api.events.update, {
+      eventId: event._id,
+      startDate: END_DATE,
+      endDate: START_DATE,
+    }),
+  ).rejects.toThrow("End date can't be before the start date");
+});
+
+test("moving only the end date before the start date is rejected", async () => {
+  const { t, event, asAdmin } = await setUpEvent();
+
+  await seedEventFields(t, event._id, { startDate: START_DATE, endDate: END_DATE });
+
+  await expect(
+    asAdmin.mutation(api.events.update, {
+      eventId: event._id,
+      endDate: START_DATE - DAY_MS,
+    }),
+  ).rejects.toThrow("End date can't be before the start date");
+});
+
+test("moving only the start date after the end date is rejected", async () => {
+  const { t, event, asAdmin } = await setUpEvent();
+
+  await seedEventFields(t, event._id, { startDate: START_DATE, endDate: END_DATE });
+
+  await expect(
+    asAdmin.mutation(api.events.update, {
+      eventId: event._id,
+      startDate: END_DATE + DAY_MS,
+    }),
+  ).rejects.toThrow("End date can't be before the start date");
+});
+
+test("clearing the end date keeps the event on its start date", async () => {
+  const { t, event, asAdmin } = await setUpEvent();
+
+  await seedEventFields(t, event._id, { startDate: START_DATE, endDate: END_DATE });
+
+  await asAdmin.mutation(api.events.update, { eventId: event._id, endDate: null });
+
+  const updated = await asAdmin.query(api.events.getById, { eventId: event._id });
+
+  expect(updated?.startDate).toBe(START_DATE);
+  expect(updated?.endDate).toBeUndefined();
+  expect(updated?.lastDaySort).toBe(START_DATE);
+});
+
+test("clearing the start date keeps the event on its end date", async () => {
+  const { t, event, asAdmin } = await setUpEvent();
+
+  await seedEventFields(t, event._id, { startDate: START_DATE, endDate: END_DATE });
+
+  await asAdmin.mutation(api.events.update, { eventId: event._id, startDate: null });
+
+  const updated = await asAdmin.query(api.events.getById, { eventId: event._id });
+
+  expect(updated?.startDate).toBeUndefined();
+  expect(updated?.endDate).toBe(END_DATE);
+  expect(updated?.lastDaySort).toBe(END_DATE);
+});
+
+test("clearing both dates removes the event from dated listings", async () => {
+  const { t, event, asAdmin } = await setUpEvent();
+
+  await seedEventFields(t, event._id, { startDate: START_DATE, endDate: END_DATE });
+
+  await asAdmin.mutation(api.events.update, {
+    eventId: event._id,
+    startDate: null,
+    endDate: null,
+  });
+
+  const updated = await asAdmin.query(api.events.getById, { eventId: event._id });
+
+  expect(updated?.startDate).toBeUndefined();
+  expect(updated?.endDate).toBeUndefined();
+  expect(updated?.lastDaySort).toBe(Number.MAX_SAFE_INTEGER);
+});
+
+test("clearing the contact email removes it", async () => {
+  const { t, event, asAdmin } = await setUpEvent();
+
+  await seedEventFields(t, event._id, { contactEmail: "hello@example.com" });
+
+  await asAdmin.mutation(api.events.update, { eventId: event._id, contactEmail: null });
+
+  const updated = await asAdmin.query(api.events.getById, { eventId: event._id });
+
+  expect(updated?.contactEmail).toBeUndefined();
 });

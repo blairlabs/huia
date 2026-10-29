@@ -20,6 +20,7 @@ import {
   EVENT_LOCATION_MAX_CHARS,
   WAITLIST_CONFIRMATION_TEXT_MAX_CHARS,
 } from "./lib/limits";
+import { isValidEmail } from "./lib/email";
 import { assertCoordinates } from "./lib/geo";
 import { spotsRemaining, validateCapacity } from "./lib/capacity";
 import { listActiveParticipantFields } from "./lib/participantFields";
@@ -212,9 +213,9 @@ export const update = mutation({
     location: v.optional(v.union(v.string(), v.null())),
     latitude: v.optional(v.union(v.number(), v.null())),
     longitude: v.optional(v.union(v.number(), v.null())),
-    startDate: v.optional(v.number()),
-    endDate: v.optional(v.number()),
-    contactEmail: v.optional(v.string()),
+    startDate: v.optional(v.union(v.number(), v.null())),
+    endDate: v.optional(v.union(v.number(), v.null())),
+    contactEmail: v.optional(v.union(v.string(), v.null())),
     ticketPriceCents: v.optional(v.number()),
     allowMultipleRegistrationsPerEmail: v.optional(v.boolean()),
     capacity: v.optional(v.number()),
@@ -224,19 +225,67 @@ export const update = mutation({
     ctx,
     {
       eventId,
+      name,
       slug,
+      description,
       location,
       latitude,
       longitude,
+      startDate,
+      endDate,
+      contactEmail,
       ticketPriceCents,
+      allowMultipleRegistrationsPerEmail,
       capacity,
       waitlistConfirmationText,
-      ...rest
     },
   ) => {
     const event = await requireEventEditable(ctx, eventId);
 
-    const patch: Partial<Doc<"events">> = { updatedAt: Date.now(), ...rest };
+    const patch: Partial<Doc<"events">> = { updatedAt: Date.now() };
+
+    if (name !== undefined) {
+      const trimmedName = name.trim();
+
+      if (trimmedName === "") throw new ConvexError("Name is required");
+
+      patch.name = trimmedName;
+    }
+
+    if (description !== undefined) {
+      patch.description = description;
+    }
+
+    if (allowMultipleRegistrationsPerEmail !== undefined) {
+      patch.allowMultipleRegistrationsPerEmail = allowMultipleRegistrationsPerEmail;
+    }
+
+    if (contactEmail !== undefined) {
+      if (contactEmail === null) {
+        patch.contactEmail = undefined;
+      } else {
+        const trimmedContactEmail = contactEmail.trim();
+
+        if (!isValidEmail(trimmedContactEmail)) {
+          throw new ConvexError("Enter a valid contact email");
+        }
+
+        patch.contactEmail = trimmedContactEmail;
+      }
+    }
+
+    if (startDate !== undefined || endDate !== undefined) {
+      const nextStartDate = startDate === undefined ? event.startDate : (startDate ?? undefined);
+      const nextEndDate = endDate === undefined ? event.endDate : (endDate ?? undefined);
+
+      if (nextStartDate !== undefined && nextEndDate !== undefined && nextEndDate < nextStartDate) {
+        throw new ConvexError("End date can't be before the start date");
+      }
+
+      patch.startDate = nextStartDate;
+      patch.endDate = nextEndDate;
+      patch.lastDaySort = lastDaySort(nextStartDate, nextEndDate);
+    }
 
     const clearsLocation = location === null || (location !== undefined && location.trim() === "");
 
@@ -296,13 +345,6 @@ export const update = mutation({
       (nextLocation === undefined || nextLocation.trim() === "")
     ) {
       throw new ConvexError("Add a location name for the map pin");
-    }
-
-    if (rest.startDate !== undefined || rest.endDate !== undefined) {
-      patch.lastDaySort = lastDaySort(
-        rest.startDate ?? event.startDate,
-        rest.endDate ?? event.endDate,
-      );
     }
 
     if (slug !== undefined) {

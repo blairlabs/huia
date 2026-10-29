@@ -349,8 +349,8 @@ export function NotificationDialog({
   onOpenChange: (open: boolean) => void;
   notification?: NotificationRecord;
 }) {
-  const create = useMutation(api.notifications.create);
-  const update = useMutation(api.notifications.update);
+  const create = useMutation(api.notifications.manage.create);
+  const update = useMutation(api.notifications.manage.update);
 
   return (
     <FormDialog

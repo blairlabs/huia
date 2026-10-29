@@ -1,17 +1,17 @@
 /// <reference types="vite/client" />
 import { convexTest } from "convex-test";
 import { afterEach, beforeEach, expect, test, vi } from "vitest";
-import { api, internal } from "./_generated/api";
+import { api, internal } from "../_generated/api";
 import { SESSION_ATTACH_LEASE_MS, TICKET_HANDOFF_WINDOW_MS } from "@/shared/limits";
-import schema from "./schema";
+import schema from "../schema";
 import {
   insertDiscountCode,
   insertEvent,
   insertOrganization,
   nextSubmissionKey,
-} from "./test/lecternFixtures";
+} from "../test/lecternFixtures";
 
-const modules = import.meta.glob(["./**/*.ts", "!./**/*.test.ts"]);
+const modules = import.meta.glob(["/convex/**/*.ts", "!/convex/**/*.test.ts"]);
 
 beforeEach(() => {
   vi.stubEnv("STRIPE_SECRET_KEY", "sk_test_fixture");
@@ -42,7 +42,7 @@ async function preparePaidCheckout(
 
   const submissionKey = nextSubmissionKey();
 
-  const prepared = await t.mutation(internal.checkouts.prepare, {
+  const prepared = await t.mutation(internal.checkouts.lifecycle.prepare, {
     eventSlug: event.slug,
     attendeeName: "Ana Ngata",
     attendeeEmail: email,
@@ -61,7 +61,7 @@ function prepareForEvent(
   email: string,
   submissionKey = nextSubmissionKey(),
 ) {
-  return t.mutation(internal.checkouts.prepare, {
+  return t.mutation(internal.checkouts.lifecycle.prepare, {
     eventSlug,
     attendeeName: "Ana Ngata",
     attendeeEmail: email,
@@ -89,12 +89,12 @@ async function scheduledJobs(t: ReturnType<typeof convexTest>, name: string) {
 test("a paid checkout creates exactly one registration and one ticket", async () => {
   const { t, event, prepared } = await preparePaidCheckout("ana@example.com");
 
-  await t.mutation(internal.checkouts.attachSession, {
+  await t.mutation(internal.checkouts.lifecycle.attachSession, {
     checkoutId: prepared.checkoutId,
     stripeSessionId: "cs_test_paid",
   });
 
-  const completed = await t.mutation(internal.checkouts.complete, {
+  const completed = await t.mutation(internal.checkouts.lifecycle.complete, {
     stripeSessionId: "cs_test_paid",
   });
 
@@ -116,16 +116,16 @@ test("a paid checkout creates exactly one registration and one ticket", async ()
 test("a replayed webhook returns the original ticket without registering twice", async () => {
   const { t, event, prepared } = await preparePaidCheckout("ana@example.com");
 
-  await t.mutation(internal.checkouts.attachSession, {
+  await t.mutation(internal.checkouts.lifecycle.attachSession, {
     checkoutId: prepared.checkoutId,
     stripeSessionId: "cs_test_replayed",
   });
 
-  const first = await t.mutation(internal.checkouts.complete, {
+  const first = await t.mutation(internal.checkouts.lifecycle.complete, {
     stripeSessionId: "cs_test_replayed",
   });
 
-  const replay = await t.mutation(internal.checkouts.complete, {
+  const replay = await t.mutation(internal.checkouts.lifecycle.complete, {
     stripeSessionId: "cs_test_replayed",
   });
 
@@ -145,16 +145,16 @@ test("a replayed webhook returns the original ticket without registering twice",
 test("the success page hands over the Ticket while the Checkout is recent", async () => {
   const { t, prepared } = await preparePaidCheckout("ana@example.com");
 
-  await t.mutation(internal.checkouts.attachSession, {
+  await t.mutation(internal.checkouts.lifecycle.attachSession, {
     checkoutId: prepared.checkoutId,
     stripeSessionId: "cs_test_handoff_open",
   });
 
-  const completed = await t.mutation(internal.checkouts.complete, {
+  const completed = await t.mutation(internal.checkouts.lifecycle.complete, {
     stripeSessionId: "cs_test_handoff_open",
   });
 
-  const status = await t.query(api.checkouts.statusBySession, {
+  const status = await t.query(api.checkouts.lifecycle.statusBySession, {
     stripeSessionId: "cs_test_handoff_open",
   });
 
@@ -164,19 +164,19 @@ test("the success page hands over the Ticket while the Checkout is recent", asyn
 test("the Stripe session id stops returning the Ticket once the handoff window closes", async () => {
   const { t, prepared } = await preparePaidCheckout("ana@example.com");
 
-  await t.mutation(internal.checkouts.attachSession, {
+  await t.mutation(internal.checkouts.lifecycle.attachSession, {
     checkoutId: prepared.checkoutId,
     stripeSessionId: "cs_test_handoff_closed",
   });
 
-  await t.mutation(internal.checkouts.complete, {
+  await t.mutation(internal.checkouts.lifecycle.complete, {
     stripeSessionId: "cs_test_handoff_closed",
   });
 
   vi.advanceTimersByTime(TICKET_HANDOFF_WINDOW_MS + 1);
   await t.finishInProgressScheduledFunctions();
 
-  const status = await t.query(api.checkouts.statusBySession, {
+  const status = await t.query(api.checkouts.lifecycle.statusBySession, {
     stripeSessionId: "cs_test_handoff_closed",
   });
 
@@ -228,7 +228,7 @@ test("a session attached to a superseded Checkout reports superseded and expires
   vi.advanceTimersByTime(SESSION_ATTACH_LEASE_MS);
   await prepareForEvent(t, event.slug, "ana@example.com");
 
-  const attached = await t.mutation(internal.checkouts.attachSession, {
+  const attached = await t.mutation(internal.checkouts.lifecycle.attachSession, {
     checkoutId: prepared.checkoutId,
     stripeSessionId: "cs_superseded",
   });
@@ -272,7 +272,7 @@ function prepareDiscounted(
   eventSlug: string,
   discountCode = "REDUCED",
 ) {
-  return t.mutation(internal.checkouts.prepare, {
+  return t.mutation(internal.checkouts.lifecycle.prepare, {
     eventSlug,
     attendeeName: "Ana Ngata",
     attendeeEmail: "ana@example.com",
@@ -336,12 +336,12 @@ test("retrying a completed submission returns the original ticket", async () => 
     allowMultipleRegistrationsPerEmail: false,
   });
 
-  await t.mutation(internal.checkouts.attachSession, {
+  await t.mutation(internal.checkouts.lifecycle.attachSession, {
     checkoutId: prepared.checkoutId,
     stripeSessionId: "cs_completed_retry",
   });
 
-  const completed = await t.mutation(internal.checkouts.complete, {
+  const completed = await t.mutation(internal.checkouts.lifecycle.complete, {
     stripeSessionId: "cs_completed_retry",
   });
 

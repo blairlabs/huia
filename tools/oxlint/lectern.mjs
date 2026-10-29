@@ -1,6 +1,6 @@
 const SHARED_FILE_PATH = /(?:^|\/)shared\/(?:[^/]+\/)*[^/]+\.tsx?$/;
 const SERVER_PACKAGE = /^(?:node:|@convex-dev\/|stripe(?:\/|$)|resend(?:\/|$))/;
-const TYPE_ONLY_CONVEX_IMPORT = /^(?:convex\/(?:_generated|lib)\/|@\/convex\/(?:_generated|lib)\/)/;
+const TYPE_ONLY_CONVEX_IMPORT = /^(?:convex\/(?:_generated|lib)\/|@\/convex\/)/;
 
 const BROWSER_GLOBALS = new Set([
   "window",
@@ -58,8 +58,7 @@ const sharedModulePurity = {
 
     const pointsAtTypeOnlyConvex = (source) =>
       TYPE_ONLY_CONVEX_IMPORT.test(source) ||
-      (source.startsWith(".") &&
-        /(?:^|\/)convex\/(?:_generated|lib)\//.test(resolveRelativePath(path, source)));
+      (source.startsWith(".") && /(?:^|\/)convex\//.test(resolveRelativePath(path, source)));
 
     const isAllowed = (source) => {
       if (!source.startsWith(".")) {

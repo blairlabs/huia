@@ -6,7 +6,7 @@ import { normalizeBadgeConfig, saveTemplateArgsSchema } from "@/shared/badge-con
 import { requireAdmin } from "./lib/auth";
 import { validateImageStorage } from "./lib/images";
 import { SPONSOR_LOGO_MAX_BYTES } from "@/shared/limits";
-import { zMutation } from "./lib/zod_mutations";
+import { zMutation } from "./lib/zodMutations";
 import { pendingUploadExpiresAt } from "./uploads";
 
 const MAX_SPONSOR_LOGOS = 10;

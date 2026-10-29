@@ -1,7 +1,7 @@
 /// <reference types="node" />
 import { mkdirSync, writeFileSync } from "node:fs";
 import path from "node:path";
-import { seedUsers } from "../../convex/lib/devSeedFixtures.ts";
+import { seedUsers } from "../../convex/dev/seedFixtures.ts";
 import { ROOT, runConvex, type ConvexTarget } from "./convex.ts";
 import type { DevService } from "./devServices.ts";
 import { isRecord, parseJson } from "./json.ts";
@@ -86,7 +86,7 @@ async function readLocalUsers(target: ConvexTarget): Promise<LocalAuthState | un
   try {
     const output = await runConvex(
       target,
-      ["run", "devSeed:authAccounts", "--push", "--typecheck", "disable"],
+      ["run", "dev/seed:authAccounts", "--push", "--typecheck", "disable"],
       { quiet: true },
     );
 

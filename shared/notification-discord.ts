@@ -4,7 +4,7 @@ import {
   truncate,
   type NotificationBrand,
 } from "./notification-content";
-import type { NotificationMessage } from "@/convex/lib/notificationMessage";
+import type { NotificationMessage } from "@/convex/notifications/notificationMessage";
 
 const DISCORD_WEBHOOK_HOSTS = new Set([
   "discord.com",

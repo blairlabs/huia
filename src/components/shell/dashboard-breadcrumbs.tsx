@@ -43,7 +43,7 @@ export function DashboardBreadcrumbs() {
 
   const { data: campaign } = useQuery(
     convexQuery(
-      api.communications.getCampaignBreadcrumb,
+      api.communications.campaigns.getCampaignBreadcrumb,
       eventId && emailCampaignId ? { eventId, campaignId: emailCampaignId } : "skip",
     ),
   );

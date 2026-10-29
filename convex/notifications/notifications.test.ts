@@ -1,10 +1,10 @@
 /// <reference types="vite/client" />
 import { convexTest, type TestConvex } from "convex-test";
 import { afterEach, expect, test, vi } from "vitest";
-import { api, internal } from "./_generated/api";
-import type { Id } from "./_generated/dataModel";
+import { api, internal } from "../_generated/api";
+import type { Id } from "../_generated/dataModel";
 import { buildDiscordNotification, parseDiscordWebhookUrl } from "@/shared/notification-discord";
-import { reserveDiscountUse } from "./discountCodes";
+import { reserveDiscountUse } from "../discountCodes";
 import {
   NOTIFICATION_EVENT_DEFINITIONS,
   NOTIFICATION_EVENT_GROUPS,
@@ -12,25 +12,25 @@ import {
   recommendedNotificationEvents,
   type NotificationEventType,
 } from "@/shared/notification-events";
-import { buildNotificationMessage, type NotificationEventSummary } from "./lib/notificationMessage";
+import { buildNotificationMessage, type NotificationEventSummary } from "./notificationMessage";
 import { formatEventDates } from "@/shared/notification-content";
-import { notificationFingerprint } from "./lib/notificationConnection";
+import { notificationFingerprint } from "./notificationConnection";
 import {
   buildPushoverNotification,
   PUSHOVER_ENDPOINT,
   parsePushoverAppToken,
   parsePushoverUserKey,
 } from "@/shared/notification-pushover";
-import schema from "./schema";
+import schema from "../schema";
 import {
   insertAdmin,
   insertDiscountCode,
   insertEvent,
   insertOrganization,
   nextSubmissionKey,
-} from "./test/lecternFixtures";
+} from "../test/lecternFixtures";
 
-const modules = import.meta.glob(["./**/*.ts", "!./**/*.test.ts"]);
+const modules = import.meta.glob(["/convex/**/*.ts", "!/convex/**/*.test.ts"]);
 
 const DISCORD_URL =
   "https://discord.com/api/webhooks/123456789012345678/abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789_-";
@@ -140,7 +140,7 @@ async function createDiscordNotification(
   events: NotificationEventType[] = ["registration.created"],
   url = DISCORD_URL,
 ): Promise<Id<"notifications">> {
-  return await t.withIdentity(identity).mutation(api.notifications.create, {
+  return await t.withIdentity(identity).mutation(api.notifications.manage.create, {
     channel: "discord",
     webhookUrl: url,
     enabledEvents: events,
@@ -152,7 +152,7 @@ async function createPushoverNotification(
   identity: { subject: string },
   events: NotificationEventType[] = ["registration.created"],
 ): Promise<Id<"notifications">> {
-  return await t.withIdentity(identity).mutation(api.notifications.create, {
+  return await t.withIdentity(identity).mutation(api.notifications.manage.create, {
     channel: "pushover",
     appToken: PUSHOVER_APP_TOKEN,
     userKey: PUSHOVER_USER_KEY,
@@ -292,7 +292,7 @@ test("an admin can create a Discord Notification in canonical event order", asyn
   const t = convexTest(schema, modules);
   const { orgId, identity } = await seedEvent(t);
 
-  const notificationId = await t.withIdentity(identity).mutation(api.notifications.create, {
+  const notificationId = await t.withIdentity(identity).mutation(api.notifications.manage.create, {
     channel: "discord",
     label: "  Events channel  ",
     webhookUrl: DISCORD_URL,
@@ -306,7 +306,7 @@ test("an admin can create a Discord Notification in canonical event order", asyn
   expect(saved?.label).toBe("Events channel");
   expect(saved?.enabledEvents).toEqual(["registration.created", "waitlist.joined"]);
 
-  const read = await t.withIdentity(identity).query(api.notifications.list, {});
+  const read = await t.withIdentity(identity).query(api.notifications.manage.list, {});
   expect(read[0]?._id).toBe(notificationId);
 });
 
@@ -329,18 +329,18 @@ test("a caller who is not an admin cannot list, create, update, or remove", asyn
   const notificationId = await createDiscordNotification(t, identity);
   const stranger = { subject: "someone-else" };
 
-  await expect(t.withIdentity(stranger).query(api.notifications.list, {})).rejects.toThrow(
+  await expect(t.withIdentity(stranger).query(api.notifications.manage.list, {})).rejects.toThrow(
     "You do not have access to this organisation",
   );
   await expect(
-    t.withIdentity(stranger).mutation(api.notifications.create, {
+    t.withIdentity(stranger).mutation(api.notifications.manage.create, {
       channel: "discord",
       webhookUrl: DISCORD_URL,
       enabledEvents: ["registration.created"],
     }),
   ).rejects.toThrow("You do not have access to this organisation");
   await expect(
-    t.withIdentity(stranger).mutation(api.notifications.update, {
+    t.withIdentity(stranger).mutation(api.notifications.manage.update, {
       notificationId,
       channel: "discord",
       webhookUrl: REPLACEMENT_DISCORD_URL,
@@ -348,7 +348,7 @@ test("a caller who is not an admin cannot list, create, update, or remove", asyn
     }),
   ).rejects.toThrow("You do not have access to this organisation");
   await expect(
-    t.withIdentity(stranger).mutation(api.notifications.remove, { notificationId }),
+    t.withIdentity(stranger).mutation(api.notifications.manage.remove, { notificationId }),
   ).rejects.toThrow("You do not have access to this organisation");
 
   const [saved] = await notificationRows(t, orgId);
@@ -362,7 +362,7 @@ test("create rejects a URL that is not a Discord webhook", async () => {
   const { identity } = await seedEvent(t);
 
   await expect(
-    t.withIdentity(identity).mutation(api.notifications.create, {
+    t.withIdentity(identity).mutation(api.notifications.manage.create, {
       channel: "discord",
       webhookUrl: "https://discord.com.evil.test/api/webhooks/123456789012345678/token",
       enabledEvents: ["registration.created"],
@@ -375,7 +375,7 @@ test("create rejects a Notification with no events", async () => {
   const { identity } = await seedEvent(t);
 
   await expect(
-    t.withIdentity(identity).mutation(api.notifications.create, {
+    t.withIdentity(identity).mutation(api.notifications.manage.create, {
       channel: "discord",
       webhookUrl: DISCORD_URL,
       enabledEvents: [],
@@ -388,7 +388,7 @@ test("create rejects invalid Pushover credentials", async () => {
   const { identity } = await seedEvent(t);
 
   await expect(
-    t.withIdentity(identity).mutation(api.notifications.create, {
+    t.withIdentity(identity).mutation(api.notifications.manage.create, {
       channel: "pushover",
       appToken: "short",
       userKey: PUSHOVER_USER_KEY,
@@ -397,7 +397,7 @@ test("create rejects invalid Pushover credentials", async () => {
   ).rejects.toThrow("Enter a Pushover application token");
 
   await expect(
-    t.withIdentity(identity).mutation(api.notifications.create, {
+    t.withIdentity(identity).mutation(api.notifications.manage.create, {
       channel: "pushover",
       appToken: PUSHOVER_APP_TOKEN,
       userKey: "short",
@@ -526,7 +526,7 @@ test("a paid checkout completion notifies once", async () => {
     });
   });
 
-  await t.mutation(internal.checkouts.complete, { stripeSessionId });
+  await t.mutation(internal.checkouts.lifecycle.complete, { stripeSessionId });
   await t.finishAllScheduledFunctions(() => {});
 
   expect(requests).toHaveLength(1);
@@ -544,7 +544,7 @@ test("a fully discounted checkout registers and notifies once", async () => {
   await t.run(async (ctx) => await insertDiscountCode(ctx, { event, code: "FREE", type: "free" }));
   await createDiscordNotification(t, identity, ["registration.created"]);
 
-  const result = await t.mutation(internal.checkouts.prepare, {
+  const result = await t.mutation(internal.checkouts.lifecycle.prepare, {
     eventSlug: event.slug,
     attendeeName: "Bea Tane",
     attendeeEmail: "bea@example.com",
@@ -649,7 +649,7 @@ test("a 429 waits for Discord's full retry-after", async () => {
 
   const retries = await t.run(async (ctx) =>
     (await ctx.db.system.query("_scheduled_functions").collect()).filter(
-      (job) => job.state.kind === "pending" && job.name.includes("notifications:deliver"),
+      (job) => job.state.kind === "pending" && job.name.includes("notifications/delivery:deliver"),
     ),
   );
 
@@ -666,14 +666,14 @@ test("a result from a replaced URL does not overwrite the new status", async () 
 
   if (!saved) throw new Error("Expected a saved Notification");
 
-  await t.withIdentity(identity).mutation(api.notifications.update, {
+  await t.withIdentity(identity).mutation(api.notifications.manage.update, {
     notificationId,
     channel: "discord",
     webhookUrl: REPLACEMENT_DISCORD_URL,
     enabledEvents: ["registration.created"],
   });
 
-  await t.mutation(internal.notifications.recordDelivery, {
+  await t.mutation(internal.notifications.delivery.recordDelivery, {
     notificationId: saved._id,
     fingerprint: notificationFingerprint({ channel: "discord", webhookUrl: DISCORD_URL }),
     success: true,
@@ -683,7 +683,7 @@ test("a result from a replaced URL does not overwrite the new status", async () 
   expect(afterStale?.lastSuccessAt).toBeUndefined();
   expect(afterStale?.lastAttemptAt).toBeUndefined();
 
-  await t.mutation(internal.notifications.recordDelivery, {
+  await t.mutation(internal.notifications.delivery.recordDelivery, {
     notificationId: saved._id,
     fingerprint: notificationFingerprint({
       channel: "discord",
@@ -802,7 +802,7 @@ test("removing a Notification stops its deliveries", async () => {
 
   const notificationId = await createDiscordNotification(t, identity);
 
-  await t.withIdentity(identity).mutation(api.notifications.remove, { notificationId });
+  await t.withIdentity(identity).mutation(api.notifications.manage.remove, { notificationId });
   await t.mutation(api.registrations.register, {
     eventSlug: event.slug,
     attendeeName: "Ada Lovelace",
@@ -822,7 +822,7 @@ test("sendTest sends the selected Notification's test message", async () => {
 
   const notificationId = await createPushoverNotification(t, identity);
 
-  await t.withIdentity(identity).action(api.notifications.sendTest, { notificationId });
+  await t.withIdentity(identity).action(api.notifications.manage.sendTest, { notificationId });
 
   expect(requests).toHaveLength(1);
   const payload: PushoverPayload = JSON.parse(requests[0].body);
@@ -840,7 +840,7 @@ test("sendTest rejects a caller who is not an admin", async () => {
   await expect(
     t
       .withIdentity({ subject: "someone-else" })
-      .action(api.notifications.sendTest, { notificationId }),
+      .action(api.notifications.manage.sendTest, { notificationId }),
   ).rejects.toThrow("You do not have access to this organisation");
 });
 
@@ -867,7 +867,7 @@ test("sendTest rejects a Notification from another Organisation", async () => {
   await expect(
     t
       .withIdentity(identity)
-      .action(api.notifications.sendTest, { notificationId: otherNotificationId }),
+      .action(api.notifications.manage.sendTest, { notificationId: otherNotificationId }),
   ).rejects.toThrow("Notification not found");
 });
 
@@ -877,7 +877,7 @@ test("a Notification cannot be updated or removed through another Organisation's
   const otherNotificationId = await insertNotificationForOtherOrg(t);
 
   await expect(
-    t.withIdentity(identity).mutation(api.notifications.update, {
+    t.withIdentity(identity).mutation(api.notifications.manage.update, {
       notificationId: otherNotificationId,
       channel: "discord",
       webhookUrl: DISCORD_URL,
@@ -886,7 +886,7 @@ test("a Notification cannot be updated or removed through another Organisation's
   ).rejects.toThrow("Notification not found");
 
   await expect(
-    t.withIdentity(identity).mutation(api.notifications.remove, {
+    t.withIdentity(identity).mutation(api.notifications.manage.remove, {
       notificationId: otherNotificationId,
     }),
   ).rejects.toThrow("Notification not found");
@@ -898,7 +898,7 @@ test("switching a Notification's channel replaces its connection fields", async 
 
   const notificationId = await createDiscordNotification(t, identity);
 
-  await t.withIdentity(identity).mutation(api.notifications.update, {
+  await t.withIdentity(identity).mutation(api.notifications.manage.update, {
     notificationId,
     channel: "pushover",
     appToken: PUSHOVER_APP_TOKEN,
@@ -1133,7 +1133,7 @@ test("a paid checkout notifies with the amount", async () => {
     });
   });
 
-  await t.mutation(internal.checkouts.complete, { stripeSessionId });
+  await t.mutation(internal.checkouts.lifecycle.complete, { stripeSessionId });
   await t.finishAllScheduledFunctions(() => {});
 
   expect(requests).toHaveLength(1);
@@ -1170,13 +1170,13 @@ test("refunds notify once and failed refunds are distinguishable", async () => {
   });
 
   await createDiscordNotification(t, identity, ["payment.refunded", "payment.refund_failed"]);
-  await t.mutation(internal.checkouts.markRefunded, { checkoutId });
+  await t.mutation(internal.checkouts.lifecycle.markRefunded, { checkoutId });
   await t.finishAllScheduledFunctions(() => {});
 
   expect(requests).toHaveLength(1);
   expect(JSON.parse(requests[0].body).embeds[0].title).toBe("Payment refunded");
 
-  await t.mutation(internal.checkouts.markRefundFailed, { checkoutId });
+  await t.mutation(internal.checkouts.lifecycle.markRefundFailed, { checkoutId });
   await t.finishAllScheduledFunctions(() => {});
 
   expect(requests).toHaveLength(2);
@@ -1237,12 +1237,14 @@ test("a scheduled campaign and a finished campaign notify", async () => {
 
   await createDiscordNotification(t, identity, ["campaign.scheduled", "campaign.sent"]);
 
-  const campaignId = await t.withIdentity(identity).mutation(api.communications.createAndSend, {
-    eventId: event._id,
-    subject: "A scheduled update",
-    body: "Hello",
-    scheduledFor: Date.now() + 60_000,
-  });
+  const campaignId = await t
+    .withIdentity(identity)
+    .mutation(api.communications.campaigns.createAndSend, {
+      eventId: event._id,
+      subject: "A scheduled update",
+      body: "Hello",
+      scheduledFor: Date.now() + 60_000,
+    });
 
   await t.finishAllScheduledFunctions(() => {});
   expect(requests).toHaveLength(1);
@@ -1260,7 +1262,7 @@ test("a scheduled campaign and a finished campaign notify", async () => {
     });
   });
 
-  await t.mutation(internal.communicationsDispatch.dispatch, { campaignId, cursor: null });
+  await t.mutation(internal.communications.campaignDispatch.dispatch, { campaignId, cursor: null });
   await t.finishAllScheduledFunctions(() => {});
 
   expect(requests).toHaveLength(2);
@@ -1375,7 +1377,7 @@ test("a failed Campaign delivery sends one Campaign failure notice", async () =>
   });
 
   await createDiscordNotification(t, identity, ["campaign.failed"]);
-  await t.mutation(internal.communicationsDispatch.failDeliveries, {
+  await t.mutation(internal.communications.campaignDispatch.failDeliveries, {
     deliveryIds,
     error: "Could not render the email",
   });

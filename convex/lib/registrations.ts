@@ -8,7 +8,10 @@ import { isAnswerEmpty } from "@/shared/participant-answers";
 import { incrementFieldAnswerCountsFromValues } from "@/convex/lib/participantFieldAnswerCounts";
 import { randomToken } from "./tokens";
 import { isEventFull } from "./capacity";
-import { eventDashboardUrl, scheduleEventNotification } from "./notificationTriggers";
+import {
+  eventDashboardUrl,
+  scheduleEventNotification,
+} from "../notifications/notificationTriggers";
 
 type AnswerValue = string | boolean | null;
 
@@ -266,7 +269,7 @@ export async function insertRegistrationWithTicket(
   });
 
   if (args.sendConfirmationEmail) {
-    await ctx.scheduler.runAfter(0, internal.emails.sendConfirmation, {
+    await ctx.scheduler.runAfter(0, internal.communications.emails.sendConfirmation, {
       accessToken,
     });
   }

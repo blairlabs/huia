@@ -25,12 +25,12 @@ async function main() {
     runConvex(target, ["run", fn, ...(push ? ["--push", "--typecheck", "disable"] : [])]);
 
   if (command === "reset") {
-    await run("devSeed:reset", !created);
+    await run("dev/seed:reset", !created);
     await resetStripeEmulator();
     console.log("Local database and Stripe emulator reset.");
   }
 
-  const result = await run("devSeed:seed", !created && command === "seed");
+  const result = await run("dev/seed:seed", !created && command === "seed");
   const parsed = parseJson(result);
   const seeded = isRecord(parsed) && parsed.seeded === true;
   console.log(seeded ? "Seeded local database." : "Local database already seeded.");

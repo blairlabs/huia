@@ -1,9 +1,9 @@
 import { Stripe } from "stripe";
 import { ConvexError } from "convex/values";
 import { env } from "../_generated/server";
-import { parseEmulatorUrl } from "./emulatorUrl";
-import { isLocalDeployment } from "./localMode";
-import { STRIPE_API_VERSION } from "./stripeApiVersion";
+import { parseEmulatorUrl } from "../lib/emulatorUrl";
+import { isLocalDeployment } from "../lib/localMode";
+import { STRIPE_API_VERSION } from "../lib/stripeApiVersion";
 
 type StripeConfig = NonNullable<ConstructorParameters<typeof Stripe>[1]>;
 

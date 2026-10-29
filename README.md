@@ -18,7 +18,7 @@ pnpm db:seed   # load the fixed dev dataset (no-op if already seeded)
 
 `pnpm dev` runs a small OpenID Connect issuer from this repo (`scripts/emulators/localAuth/`) on the first free port from 4100. It speaks the same shape as Authentik: authorization code with PKCE, RS256 ID tokens, and a JWKS endpoint. Convex checks its tokens with the same `customJwt` provider a real Authentik issuer uses, so there is no Authentik process and no passwords.
 
-Open the app and click **Continue**. The issuer's login page lists the seeded accounts; pick one. To switch, sign out and pick again. Its account list is rebuilt on each start from `convex/lib/devSeedFixtures.ts` plus the users already in the local Convex database, with pinned subjects, so a fresh database still lines up with a later `pnpm db:seed`, and people created at runtime show up after a restart.
+Open the app and click **Continue**. The issuer's login page lists the seeded accounts; pick one. To switch, sign out and pick again. Its account list is rebuilt on each start from `convex/dev/seedFixtures.ts` plus the users already in the local Convex database, with pinned subjects, so a fresh database still lines up with a later `pnpm db:seed`, and people created at runtime show up after a restart.
 
 | Account               | Sees                                                        |
 | --------------------- | ----------------------------------------------------------- |
@@ -38,7 +38,7 @@ The issuer keeps everything but its signing key in memory. The key is generated 
 - A free meetup with custom participant fields, answers, a sent campaign with mixed delivery results, a scheduled campaign and a badge template; a NZ$25 workshop with discount codes (`EARLYBIRD` 20% off, `FRIENDS` $5 off, inactive `CREW`); a waitlist event with entries; a past, closed night market with most participants checked in; a draft hackathon; and two more free events.
 - 50 registrations in total, plus event images.
 
-Seeding sends no email. `pnpm db:reset` empties the local database, file storage and the Stripe emulator's state, then seeds again. Both scripts work whether or not `pnpm dev` is running, and refuse to touch a cloud deployment. The dataset is data in `convex/lib/devSeedFixtures.ts` (people and the organisation) and `convex/lib/devSeedEvents.ts` (everything else).
+Seeding sends no email. `pnpm db:reset` empties the local database, file storage and the Stripe emulator's state, then seeds again. Both scripts work whether or not `pnpm dev` is running, and refuse to touch a cloud deployment. The dataset is data in `convex/dev/seedFixtures.ts` (people and the organisation) and `convex/dev/seedEvents.ts` (everything else).
 
 ### Payments locally
 

@@ -1,11 +1,11 @@
 import type { EmailEvent } from "@convex-dev/resend";
 import { v } from "convex/values";
-import { internal } from "./_generated/api";
-import type { Doc } from "./_generated/dataModel";
-import { internalMutation, mutation, query, type MutationCtx } from "./_generated/server";
-import { recordEmailEvent } from "./communicationsDispatch";
-import { deleteTableBatch } from "./lib/batch";
-import { assertLocalDeployment, isLocalDeployment } from "./lib/localMode";
+import { internal } from "../_generated/api";
+import type { Doc } from "../_generated/dataModel";
+import { internalMutation, mutation, query, type MutationCtx } from "../_generated/server";
+import { recordEmailEvent } from "../communications/campaignDispatch";
+import { deleteTableBatch } from "../lib/batch";
+import { assertLocalDeployment, isLocalDeployment } from "../lib/localMode";
 
 const SIMULATED_SENT_AFTER_MS = 1_000;
 const SIMULATED_DELIVERED_AFTER_MS = 3_000;
@@ -35,11 +35,11 @@ export const capture = internalMutation({
     if (existing) return existing._id;
 
     const outboxId = await ctx.db.insert("devOutbox", { ...args, status: "queued" });
-    await ctx.scheduler.runAfter(SIMULATED_SENT_AFTER_MS, internal.devOutbox.simulateEvent, {
+    await ctx.scheduler.runAfter(SIMULATED_SENT_AFTER_MS, internal.dev.outbox.simulateEvent, {
       outboxId,
       type: "email.sent",
     });
-    await ctx.scheduler.runAfter(SIMULATED_DELIVERED_AFTER_MS, internal.devOutbox.simulateEvent, {
+    await ctx.scheduler.runAfter(SIMULATED_DELIVERED_AFTER_MS, internal.dev.outbox.simulateEvent, {
       outboxId,
       type: "email.delivered",
     });
@@ -113,7 +113,7 @@ function clearBatch(ctx: MutationCtx): Promise<boolean> {
 
 async function clearOutbox(ctx: MutationCtx) {
   if (!(await clearBatch(ctx))) {
-    await ctx.scheduler.runAfter(0, internal.devOutbox.clearRemaining, {});
+    await ctx.scheduler.runAfter(0, internal.dev.outbox.clearRemaining, {});
   }
 }
 

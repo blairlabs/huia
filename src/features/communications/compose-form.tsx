@@ -61,7 +61,7 @@ export function ComposeForm({
   variables: Variable[];
   recipientCount: number;
 }) {
-  const createAndSend = useMutation(api.communications.createAndSend);
+  const createAndSend = useMutation(api.communications.campaigns.createAndSend);
   const navigate = useNavigate();
   const [activeField, setActiveField] = useState<ComposeField>("body");
 

@@ -3,7 +3,10 @@ import type { Doc, Id } from "../_generated/dataModel";
 import type { MutationCtx } from "../_generated/server";
 import { releaseDiscountUseById } from "../discountCodes";
 import { MAX_EVENT_CAPACITY } from "@/shared/limits";
-import { eventDashboardUrl, scheduleEventNotification } from "./notificationTriggers";
+import {
+  eventDashboardUrl,
+  scheduleEventNotification,
+} from "../notifications/notificationTriggers";
 
 export const MAX_PENDING_CHECKOUTS_PER_EMAIL = 5;
 

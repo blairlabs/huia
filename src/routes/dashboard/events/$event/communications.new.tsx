@@ -17,7 +17,9 @@ function NewEmail() {
   const { eventId } = useEvent();
   const { isAdmin } = useOrg();
 
-  const { data: composeData } = useQuery(convexQuery(api.communications.composeData, { eventId }));
+  const { data: composeData } = useQuery(
+    convexQuery(api.communications.campaigns.composeData, { eventId }),
+  );
 
   if (composeData === undefined) return <CommunicationComposeSkeleton />;
 

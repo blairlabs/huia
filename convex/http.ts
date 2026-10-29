@@ -12,7 +12,7 @@ http.route({
     const payload = await request.text();
     const signature = request.headers.get("stripe-signature") ?? "";
 
-    const ok = await ctx.runAction(internal.stripe.handleWebhook, {
+    const ok = await ctx.runAction(internal.checkouts.stripeWebhook.handleWebhook, {
       payload,
       signature,
     });

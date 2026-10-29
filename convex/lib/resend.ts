@@ -7,7 +7,7 @@ import { isLocalDeployment } from "./localMode";
 
 const resend: Resend = new Resend(components.resend, {
   testMode: false,
-  onEmailEvent: internal.communicationsDispatch.handleEmailEvent,
+  onEmailEvent: internal.communications.campaignDispatch.handleEmailEvent,
 });
 
 export async function getEmailStatus(
@@ -86,7 +86,7 @@ export async function sendEmail(
       };
     case "devOutbox":
       return {
-        devOutboxId: await ctx.runMutation(internal.devOutbox.capture, {
+        devOutboxId: await ctx.runMutation(internal.dev.outbox.capture, {
           from,
           to: email.to,
           replyTo: email.replyTo ?? undefined,

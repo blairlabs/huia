@@ -1,32 +1,32 @@
 import { ConvexError, v } from "convex/values";
-import { internal } from "./_generated/api";
-import type { Doc, Id, TableNames } from "./_generated/dataModel";
-import { internalAction, internalMutation, internalQuery } from "./_generated/server";
-import type { MutationCtx, QueryCtx } from "./_generated/server";
-import { insertEvent } from "./events";
+import { internal } from "../_generated/api";
+import type { Doc, Id, TableNames } from "../_generated/dataModel";
+import { internalAction, internalMutation, internalQuery } from "../_generated/server";
+import type { MutationCtx, QueryCtx } from "../_generated/server";
+import { insertEvent } from "../events";
 import { badgeConfigSchema, normalizeBadgeConfig } from "@/shared/badge-config";
-import { DELETE_BATCH_SIZE, deleteTableBatch } from "./lib/batch";
-import { setTicketCheckedIn } from "./lib/checkIn";
+import { DELETE_BATCH_SIZE, deleteTableBatch } from "../lib/batch";
+import { setTicketCheckedIn } from "../lib/checkIn";
 import { normalizeHexColor } from "@/shared/color";
-import { seedEvents, type SeedCampaign, type SeedEvent } from "./lib/devSeedEvents";
+import { seedEvents, type SeedCampaign, type SeedEvent } from "./seedEvents";
 import {
   SEED_USER_KEYS,
   seedOrg,
   seedMemberships,
   seedUsers,
   type SeedImage,
-} from "./lib/devSeedFixtures";
-import { renderSeedImagePng } from "./lib/devSeedImages";
-import { assertLocalDeployment } from "./lib/localMode";
-import { incrementFieldAnswerCountsFromValues } from "./lib/participantFieldAnswerCounts";
+} from "./seedFixtures";
+import { renderSeedImagePng } from "./seedImages";
+import { assertLocalDeployment } from "../lib/localMode";
+import { incrementFieldAnswerCountsFromValues } from "../lib/participantFieldAnswerCounts";
 import {
   buildFieldValuesFromFields,
   insertRegistrationWithTicket,
   validateAttendee,
-} from "./lib/registrations";
-import { slugify } from "./lib/slug";
+} from "../lib/registrations";
+import { slugify } from "../lib/slug";
 import { DEFAULT_TIME_ZONE } from "@/shared/time-zone";
-import schema from "./schema";
+import schema from "../schema";
 
 const HOUR_MS = 60 * 60 * 1000;
 const DAY_MS = 24 * HOUR_MS;
@@ -308,7 +308,7 @@ async function insertCampaign(
 
     const dispatchFunctionId = await ctx.scheduler.runAt(
       scheduledFor,
-      internal.communicationsDispatch.dispatch,
+      internal.communications.campaignDispatch.dispatch,
       { campaignId, cursor: null },
     );
 
@@ -450,7 +450,7 @@ export const seed = internalAction({
   handler: async (ctx): Promise<{ seeded: boolean }> => {
     assertLocalDeployment("Dev seed functions only run on a local Convex backend");
 
-    if (await ctx.runQuery(internal.devSeed.isSeeded, {})) return { seeded: false };
+    if (await ctx.runQuery(internal.dev.seed.isSeeded, {})) return { seeded: false };
     const images: ImageIds = {};
 
     for (const { key, image, size } of imageSpecs()) {
@@ -458,7 +458,7 @@ export const seed = internalAction({
       images[key] = await ctx.storage.store(new Blob([png], { type: "image/png" }));
     }
 
-    return await ctx.runMutation(internal.devSeed.writeDataset, { images });
+    return await ctx.runMutation(internal.dev.seed.writeDataset, { images });
   },
 });
 
@@ -494,14 +494,14 @@ export const reset = internalAction({
       let empty = false;
 
       while (!empty) {
-        empty = await ctx.runMutation(internal.devSeed.clearTableBatch, { table });
+        empty = await ctx.runMutation(internal.dev.seed.clearTableBatch, { table });
       }
     }
 
     let storageEmpty = false;
 
     while (!storageEmpty) {
-      storageEmpty = await ctx.runMutation(internal.devSeed.clearStorageBatch, {});
+      storageEmpty = await ctx.runMutation(internal.dev.seed.clearStorageBatch, {});
     }
 
     return null;

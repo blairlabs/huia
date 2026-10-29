@@ -3,18 +3,18 @@ import { convexTest } from "convex-test";
 import { ConvexError } from "convex/values";
 import { afterEach, beforeEach, expect, test, vi } from "vitest";
 import { z } from "zod";
-import type { Id } from "./_generated/dataModel";
+import type { Id } from "../_generated/dataModel";
 import {
   runOverflowRefund,
   runRefundStatusCheck,
   type OverflowRefundArgs,
   type RefundStatusArgs,
   type RefundStripe,
-} from "./checkoutsActions";
-import schema from "./schema";
-import { insertEvent, insertOrganization, nextSubmissionKey } from "./test/lecternFixtures";
+} from "./actions";
+import schema from "../schema";
+import { insertEvent, insertOrganization, nextSubmissionKey } from "../test/lecternFixtures";
 
-const modules = import.meta.glob(["./**/*.ts", "!./**/*.test.ts"]);
+const modules = import.meta.glob(["/convex/**/*.ts", "!/convex/**/*.test.ts"]);
 
 const STRIPE_SESSION_ID = "cs_overflow_refund";
 

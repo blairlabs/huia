@@ -84,7 +84,7 @@ function Deliveries({
     status: loadStatus,
     loadMore,
   } = usePaginatedQuery(
-    api.communications.listDeliveries,
+    api.communications.campaigns.listDeliveries,
     { eventId, campaignId, status },
     { initialNumItems: DELIVERY_PAGE_SIZE },
   );
@@ -173,13 +173,13 @@ export function CampaignPage({ event, campaignId }: { event: string; campaignId:
   const timeZone = useOrgTimeZone();
 
   const { data } = useQuery(
-    convexQuery(api.communications.getCampaign, {
+    convexQuery(api.communications.campaigns.getCampaign, {
       eventId,
       campaignId: asId<"emailCampaigns">(campaignId),
     }),
   );
 
-  const cancelScheduled = useMutation(api.communications.cancelScheduled);
+  const cancelScheduled = useMutation(api.communications.campaigns.cancelScheduled);
 
   if (data === undefined) return <CommunicationDetailSkeleton />;
 

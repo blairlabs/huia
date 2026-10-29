@@ -1,5 +1,5 @@
 import { safeText, truncate, type NotificationBrand } from "./notification-content";
-import type { NotificationMessage } from "@/convex/lib/notificationMessage";
+import type { NotificationMessage } from "@/convex/notifications/notificationMessage";
 
 export const PUSHOVER_ENDPOINT = "https://api.pushover.net/1/messages.json";
 

@@ -1,4 +1,4 @@
-import type { SeedImage } from "./devSeedFixtures";
+import type { SeedImage } from "./seedFixtures";
 
 const PALETTE_SIZE = 256;
 const STORED_BLOCK_MAX = 0xffff;

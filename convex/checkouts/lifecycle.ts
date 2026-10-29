@@ -1,15 +1,15 @@
 import { v, ConvexError } from "convex/values";
-import { internal } from "./_generated/api";
-import type { Doc, Id } from "./_generated/dataModel";
-import { env, internalMutation, query } from "./_generated/server";
-import type { MutationCtx } from "./_generated/server";
+import { internal } from "../_generated/api";
+import type { Doc, Id } from "../_generated/dataModel";
+import { env, internalMutation, query } from "../_generated/server";
+import type { MutationCtx } from "../_generated/server";
 import {
   consumeDiscountUseById,
   findDiscountCode,
   releaseDiscountUseById,
   reserveDiscountUse,
   resolveDiscount,
-} from "./discountCodes";
+} from "../discountCodes";
 import {
   CHECKOUT_ATTEMPTS_READ_LIMIT,
   LIST_LIMIT,
@@ -24,9 +24,12 @@ import {
   MAX_PENDING_CHECKOUTS_PER_EMAIL,
   releaseSeat,
   reserveSeats,
-} from "./lib/capacity";
-import { requireEventWithMembership, requirePublicEventBySlug } from "./lib/events";
-import { eventDashboardUrl, scheduleEventNotification } from "./lib/notificationTriggers";
+} from "../lib/capacity";
+import { requireEventWithMembership, requirePublicEventBySlug } from "../lib/events";
+import {
+  eventDashboardUrl,
+  scheduleEventNotification,
+} from "../notifications/notificationTriggers";
 import { isAcceptingRegistrations } from "@/shared/event-status";
 import { isCheckoutAttemptKey } from "@/shared/checkout-attempt";
 import {
@@ -35,7 +38,7 @@ import {
   type FieldValues,
   validateAndBuildFieldValues,
   validateAttendee,
-} from "./lib/registrations";
+} from "../lib/registrations";
 
 const answerValue = v.union(v.string(), v.boolean(), v.null());
 
@@ -134,7 +137,7 @@ async function scheduleStripeSessionExpiry(
   checkout: Doc<"checkoutSessions">,
   stripeSessionId: string,
 ): Promise<void> {
-  await ctx.scheduler.runAfter(0, internal.checkoutsActions.expireSupersededSession, {
+  await ctx.scheduler.runAfter(0, internal.checkouts.actions.expireSupersededSession, {
     stripeSessionId,
     stripeExpiresAt: checkout.stripeExpiresAt,
   });
@@ -148,7 +151,7 @@ async function scheduleHoldRelease(
 ): Promise<void> {
   if (!seatHeld) return;
 
-  await ctx.scheduler.runAt(expiresAt, internal.checkouts.releaseIfLapsed, {
+  await ctx.scheduler.runAt(expiresAt, internal.checkouts.lifecycle.releaseIfLapsed, {
     checkoutId,
   });
 }
@@ -653,9 +656,13 @@ export const complete = internalMutation({
       updatedAt: completedAt,
     });
 
-    await ctx.scheduler.runAfter(TICKET_HANDOFF_WINDOW_MS, internal.checkouts.closeTicketHandoff, {
-      checkoutId: checkout._id,
-    });
+    await ctx.scheduler.runAfter(
+      TICKET_HANDOFF_WINDOW_MS,
+      internal.checkouts.lifecycle.closeTicketHandoff,
+      {
+        checkoutId: checkout._id,
+      },
+    );
 
     return { accessToken };
   },
@@ -671,7 +678,7 @@ export const closeTicketHandoff = internalMutation({
     const remainingMs = checkout.completedAt + TICKET_HANDOFF_WINDOW_MS - Date.now();
 
     if (remainingMs > 0) {
-      await ctx.scheduler.runAfter(remainingMs, internal.checkouts.closeTicketHandoff, {
+      await ctx.scheduler.runAfter(remainingMs, internal.checkouts.lifecycle.closeTicketHandoff, {
         checkoutId,
       });
 
@@ -703,7 +710,7 @@ async function refundOverflow(
 
   if (heldSeat) await releaseSeat(ctx, checkout.eventId);
 
-  await ctx.scheduler.runAfter(0, internal.checkoutsActions.refundOverflowPayment, {
+  await ctx.scheduler.runAfter(0, internal.checkouts.actions.refundOverflowPayment, {
     checkoutId: checkout._id,
     stripeSessionId,
   });
@@ -841,7 +848,7 @@ export const sweepExpired = internalMutation({
     }
 
     if (expired.length === SWEEP_BATCH) {
-      await ctx.scheduler.runAfter(0, internal.checkouts.sweepExpired, {});
+      await ctx.scheduler.runAfter(0, internal.checkouts.lifecycle.sweepExpired, {});
     }
   },
 });

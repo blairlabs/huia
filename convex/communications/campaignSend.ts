@@ -1,11 +1,11 @@
 "use node";
 
 import { v } from "convex/values";
-import { internal } from "./_generated/api";
-import type { Id } from "./_generated/dataModel";
-import { internalAction, type ActionCtx } from "./_generated/server";
+import { internal } from "../_generated/api";
+import type { Id } from "../_generated/dataModel";
+import { internalAction, type ActionCtx } from "../_generated/server";
 import { renderBroadcastEmail } from "./emails/broadcast";
-import { isEmailConfigured } from "./lib/resend";
+import { isEmailConfigured } from "../lib/resend";
 import { buildVariableMap, interpolate } from "@/shared/template-variables";
 
 type BatchSendData = NonNullable<Awaited<ReturnType<typeof loadBatch>>>;
@@ -17,7 +17,7 @@ async function loadBatch(
   campaignId: Id<"emailCampaigns">,
   deliveryIds: Id<"emailDeliveries">[],
 ) {
-  return await ctx.runQuery(internal.communicationsDispatch.batchSendData, {
+  return await ctx.runQuery(internal.communications.campaignDispatch.batchSendData, {
     campaignId,
     deliveryIds,
   });
@@ -53,7 +53,10 @@ export const sendBatch = internalAction({
   },
   handler: async (ctx, { campaignId, batchNumber, deliveryIds }) => {
     const failDeliveries = (ids: Id<"emailDeliveries">[], error: string) =>
-      ctx.runMutation(internal.communicationsDispatch.failDeliveries, { deliveryIds: ids, error });
+      ctx.runMutation(internal.communications.campaignDispatch.failDeliveries, {
+        deliveryIds: ids,
+        error,
+      });
 
     try {
       if (!isEmailConfigured()) {
@@ -80,7 +83,7 @@ export const sendBatch = internalAction({
             const email = await renderRecipient(data, recipient);
 
             const result = await ctx.runMutation(
-              internal.communicationsDispatch.enqueueDelivery,
+              internal.communications.campaignDispatch.enqueueDelivery,
               email,
             );
 
@@ -102,7 +105,7 @@ export const sendBatch = internalAction({
     } catch (err) {
       console.error("Campaign batch failed", { campaignId, batchNumber, err });
     } finally {
-      await ctx.runMutation(internal.communicationsDispatch.finishCampaignBatch, {
+      await ctx.runMutation(internal.communications.campaignDispatch.finishCampaignBatch, {
         campaignId,
         batchNumber,
       });

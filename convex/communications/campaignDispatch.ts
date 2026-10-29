@@ -1,10 +1,13 @@
 import { v } from "convex/values";
 import { vOnEmailEventArgs, type EmailEvent, type EmailStatus } from "@convex-dev/resend";
-import { internal } from "./_generated/api";
-import type { Doc, Id } from "./_generated/dataModel";
-import { internalMutation, internalQuery, type MutationCtx } from "./_generated/server";
-import { getEmailStatus, sendEmail, type SentEmail } from "./lib/resend";
-import { eventDashboardUrl, scheduleEventNotification } from "./lib/notificationTriggers";
+import { internal } from "../_generated/api";
+import type { Doc, Id } from "../_generated/dataModel";
+import { internalMutation, internalQuery, type MutationCtx } from "../_generated/server";
+import { getEmailStatus, sendEmail, type SentEmail } from "../lib/resend";
+import {
+  eventDashboardUrl,
+  scheduleEventNotification,
+} from "../notifications/notificationTriggers";
 
 const DISPATCH_BATCH = 100;
 
@@ -108,7 +111,7 @@ export const dispatch = internalMutation({
       return;
     }
 
-    await ctx.scheduler.runAfter(0, internal.communicationsSend.sendBatch, {
+    await ctx.scheduler.runAfter(0, internal.communications.campaignSend.sendBatch, {
       campaignId,
       batchNumber,
       deliveryIds,
@@ -122,7 +125,7 @@ async function continueOrFinish(
   nextCursor: string | null,
 ) {
   if (nextCursor !== null) {
-    await ctx.scheduler.runAfter(0, internal.communicationsDispatch.dispatch, {
+    await ctx.scheduler.runAfter(0, internal.communications.campaignDispatch.dispatch, {
       campaignId,
       cursor: nextCursor,
     });
@@ -460,7 +463,7 @@ export const reconcileQueuedDeliveries = internalMutation({
     if (stale.length === RECONCILE_BATCH) {
       await ctx.scheduler.runAfter(
         0,
-        internal.communicationsDispatch.reconcileQueuedDeliveries,
+        internal.communications.campaignDispatch.reconcileQueuedDeliveries,
         {},
       );
     }

@@ -55,7 +55,7 @@ function prepareCheckout(
   email: string,
   submissionKey: string,
 ) {
-  return t.mutation(internal.checkouts.prepare, {
+  return t.mutation(internal.checkouts.lifecycle.prepare, {
     eventSlug,
     attendeeName: "Ana Ngata",
     attendeeEmail: email,
@@ -87,7 +87,7 @@ test("an expired checkout releases its discount reservation", async () => {
   if (first.kind !== "paid") throw new Error("Expected a paid checkout");
 
   vi.setSystemTime(new Date(Date.now() + CHECKOUT_TTL_MS + 60_000));
-  await t.mutation(internal.checkouts.sweepExpired, {});
+  await t.mutation(internal.checkouts.lifecycle.sweepExpired, {});
 
   const expired = await t.run(async (ctx) => ({
     checkout: await ctx.db.get("checkoutSessions", first.checkoutId),
@@ -129,7 +129,7 @@ test("sweepExpired releases discounts and only reschedules when the batch is ful
     return { event: seededEvent };
   });
 
-  await t.mutation(internal.checkouts.sweepExpired, {});
+  await t.mutation(internal.checkouts.lifecycle.sweepExpired, {});
 
   const afterFullBatch = await t.run(async (ctx) => ({
     checkouts: await ctx.db.query("checkoutSessions").collect(),
@@ -154,7 +154,7 @@ test("sweepExpired releases discounts and only reschedules when the batch is ful
 
     await insertExpiredCheckout(ctx, { event, discountCodeId: code._id });
   });
-  await t.mutation(internal.checkouts.sweepExpired, {});
+  await t.mutation(internal.checkouts.lifecycle.sweepExpired, {});
 
   const afterShortBatch = await t.run(async (ctx) => ({
     pendingCheckouts: await ctx.db

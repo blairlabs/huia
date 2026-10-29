@@ -1,12 +1,12 @@
 "use node";
 
 import { v } from "convex/values";
-import { internal } from "./_generated/api";
-import { internalAction } from "./_generated/server";
-import { findAppUrl } from "./lib/appUrl";
+import { internal } from "../_generated/api";
+import { internalAction } from "../_generated/server";
+import { findAppUrl } from "../lib/appUrl";
 import { renderConfirmationEmail } from "./emails/confirmation";
 import { renderWaitlistOpenEmail } from "./emails/waitlistOpen";
-import { isEmailConfigured, sendEmail } from "./lib/resend";
+import { isEmailConfigured, sendEmail } from "../lib/resend";
 
 function formatRecipient(name: string, email: string): string {
   const safeName = name.replaceAll(/[\r\n"<>]/g, "").trim();
@@ -19,7 +19,7 @@ export const sendConfirmation = internalAction({
   handler: async (ctx, { accessToken }) => {
     if (!isEmailConfigured()) return;
 
-    const data = await ctx.runQuery(internal.emailData.confirmationData, {
+    const data = await ctx.runQuery(internal.communications.emailData.confirmationData, {
       accessToken,
     });
 
@@ -48,7 +48,9 @@ export const sendConfirmation = internalAction({
 export const sendWaitlistOpen = internalAction({
   args: { entryId: v.id("waitlistEntries") },
   handler: async (ctx, { entryId }) => {
-    const data = await ctx.runQuery(internal.emailData.waitlistOpenData, { entryId });
+    const data = await ctx.runQuery(internal.communications.emailData.waitlistOpenData, {
+      entryId,
+    });
 
     if (!data) {
       await ctx.runMutation(internal.waitlist.releaseQueuedNotification, { entryId });

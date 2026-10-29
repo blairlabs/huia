@@ -1,6 +1,6 @@
 import type { BadgeConfigInput } from "@/shared/badge-config";
-import type { SeedImage } from "./devSeedFixtures";
-import { seedPeople, seedPeopleSlice, type SeedPerson } from "./devSeedPeople";
+import type { SeedImage } from "./seedFixtures";
+import { seedPeople, seedPeopleSlice, type SeedPerson } from "./seedPeople";
 
 export type SeedEventKey =
   | "meetup"

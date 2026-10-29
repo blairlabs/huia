@@ -24,7 +24,7 @@ function EventOverview() {
   const { data: stats } = useQuery(convexQuery(api.analytics.forEvent, { eventId }));
 
   const { data: refunds } = useQuery(
-    convexQuery(api.checkouts.refundFailuresForEvent, { eventId }),
+    convexQuery(api.checkouts.lifecycle.refundFailuresForEvent, { eventId }),
   );
 
   const isLoading = event === undefined || org === undefined;

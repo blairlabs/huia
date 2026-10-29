@@ -65,8 +65,8 @@ export function NotificationCard({
   timeZone: string;
   onEdit: (notification: NotificationRecord) => void;
 }) {
-  const sendTest = useAction(api.notifications.sendTest);
-  const remove = useMutation(api.notifications.remove);
+  const sendTest = useAction(api.notifications.manage.sendTest);
+  const remove = useMutation(api.notifications.manage.remove);
   const [sendingTest, setSendingTest] = useState(false);
 
   async function handleSendTest() {

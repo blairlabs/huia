@@ -1,13 +1,13 @@
 "use node";
 
 import { v, ConvexError } from "convex/values";
-import { internal } from "./_generated/api";
+import { internal } from "../_generated/api";
 import { Stripe } from "stripe";
-import { action, internalAction } from "./_generated/server";
-import type { ActionCtx } from "./_generated/server";
-import type { Id } from "./_generated/dataModel";
-import { getAppUrl } from "./lib/appUrl";
-import { getStripe } from "./lib/stripe";
+import { action, internalAction } from "../_generated/server";
+import type { ActionCtx } from "../_generated/server";
+import type { Id } from "../_generated/dataModel";
+import { getAppUrl } from "../lib/appUrl";
+import { getStripe } from "./stripe";
 
 const answerValue = v.union(v.string(), v.boolean(), v.null());
 
@@ -24,10 +24,12 @@ async function completePaidSession(
 ): Promise<{ accessToken: string } | { refunded: true } | null> {
   if (!isPaidSession(session)) return null;
 
-  return await ctx.runMutation(internal.checkouts.complete, { stripeSessionId: session.id });
+  return await ctx.runMutation(internal.checkouts.lifecycle.complete, {
+    stripeSessionId: session.id,
+  });
 }
 
-// eslint-disable-next-line @convex-dev/require-access-control -- Event validation happens in internal.checkouts.prepare.
+// eslint-disable-next-line @convex-dev/require-access-control -- Event validation happens in internal.checkouts.lifecycle.prepare.
 export const createCheckout = action({
   args: {
     eventSlug: v.string(),
@@ -38,7 +40,7 @@ export const createCheckout = action({
     submissionKey: v.string(),
   },
   handler: async (ctx, args): Promise<{ accessToken: string } | { url: string }> => {
-    const prep = await ctx.runMutation(internal.checkouts.prepare, args);
+    const prep = await ctx.runMutation(internal.checkouts.lifecycle.prepare, args);
 
     if (prep.kind === "registered") return { accessToken: prep.accessToken };
 
@@ -91,7 +93,7 @@ export const createCheckout = action({
 
     if (!session.url) throw new ConvexError("Could not create checkout session");
 
-    const attached = await ctx.runMutation(internal.checkouts.attachSession, {
+    const attached = await ctx.runMutation(internal.checkouts.lifecycle.attachSession, {
       checkoutId: prep.checkoutId,
       stripeSessionId: session.id,
     });
@@ -171,7 +173,7 @@ export const expireSupersededSession = internalAction({
       return;
     }
 
-    await ctx.scheduler.runAfter(delayMs, internal.checkoutsActions.expireSupersededSession, {
+    await ctx.scheduler.runAfter(delayMs, internal.checkouts.actions.expireSupersededSession, {
       ...args,
       attempt: attempt + 1,
     });
@@ -245,12 +247,12 @@ async function scheduleRefundCheck(
   if (delayMs === undefined) {
     console.error("Gave up waiting for an overflow refund to settle", checkoutId, refundId);
 
-    await ctx.runMutation(internal.checkouts.markRefundFailed, { checkoutId });
+    await ctx.runMutation(internal.checkouts.lifecycle.markRefundFailed, { checkoutId });
 
     return;
   }
 
-  await ctx.scheduler.runAfter(delayMs, internal.checkoutsActions.checkRefundStatus, {
+  await ctx.scheduler.runAfter(delayMs, internal.checkouts.actions.checkRefundStatus, {
     checkoutId,
     refundId,
     attempt: attempt + 1,
@@ -264,7 +266,7 @@ async function recordRefundStatus(
   attempt: number,
 ): Promise<void> {
   if (refund.status === "succeeded") {
-    await ctx.runMutation(internal.checkouts.markRefunded, { checkoutId });
+    await ctx.runMutation(internal.checkouts.lifecycle.markRefunded, { checkoutId });
 
     return;
   }
@@ -275,7 +277,7 @@ async function recordRefundStatus(
       status: refund.status,
     });
 
-    await ctx.runMutation(internal.checkouts.markRefundFailed, { checkoutId });
+    await ctx.runMutation(internal.checkouts.lifecycle.markRefundFailed, { checkoutId });
 
     return;
   }
@@ -301,7 +303,7 @@ export async function runOverflowRefund(
         args.checkoutId,
       );
 
-      await ctx.runMutation(internal.checkouts.markRefundFailed, {
+      await ctx.runMutation(internal.checkouts.lifecycle.markRefundFailed, {
         checkoutId: args.checkoutId,
       });
 
@@ -315,7 +317,9 @@ export async function runOverflowRefund(
     return;
   } catch (err) {
     if (isAlreadyRefundedError(err)) {
-      await ctx.runMutation(internal.checkouts.markRefunded, { checkoutId: args.checkoutId });
+      await ctx.runMutation(internal.checkouts.lifecycle.markRefunded, {
+        checkoutId: args.checkoutId,
+      });
 
       return;
     }
@@ -323,7 +327,7 @@ export async function runOverflowRefund(
     if (isPermanentStripeError(err)) {
       console.error("Giving up refunding an overflow payment", args.checkoutId, err);
 
-      await ctx.runMutation(internal.checkouts.markRefundFailed, {
+      await ctx.runMutation(internal.checkouts.lifecycle.markRefundFailed, {
         checkoutId: args.checkoutId,
       });
 
@@ -341,14 +345,14 @@ export async function runOverflowRefund(
       failure,
     });
 
-    await ctx.runMutation(internal.checkouts.markRefundFailed, {
+    await ctx.runMutation(internal.checkouts.lifecycle.markRefundFailed, {
       checkoutId: args.checkoutId,
     });
 
     return;
   }
 
-  await ctx.scheduler.runAfter(delayMs, internal.checkoutsActions.refundOverflowPayment, {
+  await ctx.scheduler.runAfter(delayMs, internal.checkouts.actions.refundOverflowPayment, {
     ...args,
     attempt: attempt + 1,
   });
@@ -376,7 +380,7 @@ export async function runRefundStatusCheck(
     if (isPermanentStripeError(err)) {
       console.error("Cannot check an overflow refund", args.refundId, err);
 
-      await ctx.runMutation(internal.checkouts.markRefundFailed, {
+      await ctx.runMutation(internal.checkouts.lifecycle.markRefundFailed, {
         checkoutId: args.checkoutId,
       });
 

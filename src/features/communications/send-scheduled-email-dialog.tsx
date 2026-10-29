@@ -15,7 +15,7 @@ export function SendScheduledEmailDialog({
   scheduledFor: number;
   children: React.ReactElement;
 }) {
-  const sendScheduledNow = useMutation(api.communications.sendScheduledNow);
+  const sendScheduledNow = useMutation(api.communications.campaigns.sendScheduledNow);
   const timeZone = useOrgTimeZone();
 
   return (

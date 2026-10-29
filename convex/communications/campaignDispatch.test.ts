@@ -2,17 +2,17 @@
 import type { EmailEvent, EmailId } from "@convex-dev/resend";
 import { convexTest, type TestConvex } from "convex-test";
 import { afterEach, beforeEach, expect, test, vi } from "vitest";
-import { internal } from "./_generated/api";
-import type { Doc } from "./_generated/dataModel";
-import schema from "./schema";
+import { internal } from "../_generated/api";
+import type { Doc } from "../_generated/dataModel";
+import schema from "../schema";
 import {
   insertEvent,
   insertOrganization,
   insertAdmin,
   insertRegistration,
-} from "./test/lecternFixtures";
+} from "../test/lecternFixtures";
 
-const modules = import.meta.glob(["./**/*.ts", "!./**/*.test.ts"]);
+const modules = import.meta.glob(["/convex/**/*.ts", "!/convex/**/*.test.ts"]);
 
 const STALLED_BATCH_MS = 30 * 60 * 1000;
 
@@ -93,7 +93,7 @@ function resendEvent(type: "email.sent" | "email.delivered"): EmailEvent {
 test("each registration gets its own pending delivery", async () => {
   const { t, event, campaignId } = await setUpCampaign(3);
 
-  await t.mutation(internal.communicationsDispatch.dispatch, {
+  await t.mutation(internal.communications.campaignDispatch.dispatch, {
     campaignId,
     cursor: null,
   });
@@ -118,7 +118,7 @@ test("each registration gets its own pending delivery", async () => {
 test("delivery statuses only move forward", async () => {
   const { t, campaignId } = await setUpCampaign(1);
 
-  await t.mutation(internal.communicationsDispatch.dispatch, {
+  await t.mutation(internal.communications.campaignDispatch.dispatch, {
     campaignId,
     cursor: null,
   });
@@ -135,14 +135,14 @@ test("delivery statuses only move forward", async () => {
       }),
   );
 
-  await t.mutation(internal.communicationsDispatch.handleEmailEvent, {
+  await t.mutation(internal.communications.campaignDispatch.handleEmailEvent, {
     id: emailId("email_1"),
     event: resendEvent("email.delivered"),
   });
   const delivered = await t.run(async (ctx) => await ctx.db.get("emailDeliveries", delivery._id));
   expect(delivered?.status).toBe("delivered");
 
-  await t.mutation(internal.communicationsDispatch.handleEmailEvent, {
+  await t.mutation(internal.communications.campaignDispatch.handleEmailEvent, {
     id: emailId("email_1"),
     event: resendEvent("email.sent"),
   });
@@ -157,7 +157,7 @@ test("delivery statuses only move forward", async () => {
 test("a stalled batch fails pending deliveries and advances the campaign", async () => {
   const { t, campaignId } = await setUpCampaign(2);
 
-  await t.mutation(internal.communicationsDispatch.dispatch, {
+  await t.mutation(internal.communications.campaignDispatch.dispatch, {
     campaignId,
     cursor: null,
   });
@@ -168,7 +168,7 @@ test("a stalled batch fails pending deliveries and advances the campaign", async
       }),
   );
 
-  await t.mutation(internal.communicationsDispatch.recoverStalledCampaigns, {});
+  await t.mutation(internal.communications.campaignDispatch.recoverStalledCampaigns, {});
 
   const deliveries = await deliveriesFor(t, campaignId);
   expect(deliveries).toHaveLength(2);

@@ -47,7 +47,7 @@ export function RegistrationForm({
   org: PublicEvent["org"];
 }) {
   const register = useMutation(api.registrations.register);
-  const createCheckout = useAction(api.checkoutsActions.createCheckout);
+  const createCheckout = useAction(api.checkouts.actions.createCheckout);
   const navigate = useNavigate();
   const submissionKeyRef = useRef<string | null>(null);
 

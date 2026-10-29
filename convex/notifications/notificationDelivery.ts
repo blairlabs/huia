@@ -21,7 +21,7 @@ export async function scheduleNotificationEvent(
   for (const notification of notifications) {
     if (!notification.enabledEvents.includes(args.kind)) continue;
 
-    await ctx.scheduler.runAfter(0, internal.notifications.deliver, {
+    await ctx.scheduler.runAfter(0, internal.notifications.delivery.deliver, {
       notificationId: notification._id,
       kind: args.kind,
       message: args.message,

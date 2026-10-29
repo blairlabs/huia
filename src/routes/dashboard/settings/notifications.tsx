@@ -22,7 +22,7 @@ function NotificationsSettings() {
   const [editing, setEditing] = useState<NotificationRecord | null>(null);
 
   const { data: notifications, isPending } = useQuery(
-    convexQuery(api.notifications.list, isAdmin ? {} : "skip"),
+    convexQuery(api.notifications.manage.list, isAdmin ? {} : "skip"),
   );
 
   if (!isAdmin) {

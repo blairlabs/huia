@@ -34,7 +34,9 @@ function Communications() {
   const { isAdmin } = useOrg();
   const timeZone = useOrgTimeZone();
 
-  const { data: campaigns } = useQuery(convexQuery(api.communications.listForEvent, { eventId }));
+  const { data: campaigns } = useQuery(
+    convexQuery(api.communications.campaigns.listForEvent, { eventId }),
+  );
 
   if (campaigns === undefined) {
     return <CommunicationsSkeleton />;

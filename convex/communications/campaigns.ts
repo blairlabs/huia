@@ -1,17 +1,20 @@
 import { ConvexError, v } from "convex/values";
 import { paginationOptsValidator } from "convex/server";
-import { internal } from "./_generated/api";
-import { mutation, query } from "./_generated/server";
-import type { Doc, Id } from "./_generated/dataModel";
-import type { MutationCtx, QueryCtx } from "./_generated/server";
-import { requireAdmin, requireUser } from "./lib/auth";
-import { getEventWithMembership } from "./lib/events";
+import { internal } from "../_generated/api";
+import { mutation, query } from "../_generated/server";
+import type { Doc, Id } from "../_generated/dataModel";
+import type { MutationCtx, QueryCtx } from "../_generated/server";
+import { requireAdmin, requireUser } from "../lib/auth";
+import { getEventWithMembership } from "../lib/events";
 import { isPublicEventStatus } from "@/shared/event-status";
-import { listActiveParticipantFields } from "./lib/participantFields";
+import { listActiveParticipantFields } from "../lib/participantFields";
 import { LIST_LIMIT, MAX_CAMPAIGN_SCHEDULE_AHEAD_MS } from "@/shared/limits";
 import { availableVariables } from "@/shared/template-variables";
-import { eventDashboardUrl, scheduleEventNotification } from "./lib/notificationTriggers";
-import { deliveryStatus } from "./schema";
+import {
+  eventDashboardUrl,
+  scheduleEventNotification,
+} from "../notifications/notificationTriggers";
+import { deliveryStatus } from "../schema";
 
 const SUBJECT_MAX = 200;
 const BODY_MAX = 10_000;
@@ -237,7 +240,7 @@ export const createAndSend = mutation({
     if (isScheduled && args.scheduledFor !== undefined) {
       const dispatchFunctionId = await ctx.scheduler.runAt(
         args.scheduledFor,
-        internal.communicationsDispatch.dispatch,
+        internal.communications.campaignDispatch.dispatch,
         { campaignId, cursor: null },
       );
 
@@ -251,7 +254,7 @@ export const createAndSend = mutation({
         url: eventDashboardUrl(event._id, "communications"),
       });
     } else {
-      await ctx.scheduler.runAfter(0, internal.communicationsDispatch.dispatch, {
+      await ctx.scheduler.runAfter(0, internal.communications.campaignDispatch.dispatch, {
         campaignId,
         cursor: null,
       });
@@ -283,7 +286,7 @@ export const sendScheduledNow = mutation({
       dispatchFunctionId: undefined,
       updatedAt: Date.now(),
     });
-    await ctx.scheduler.runAfter(0, internal.communicationsDispatch.dispatch, {
+    await ctx.scheduler.runAfter(0, internal.communications.campaignDispatch.dispatch, {
       campaignId,
       cursor: null,
     });

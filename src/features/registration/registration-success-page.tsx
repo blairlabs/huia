@@ -15,7 +15,7 @@ import { clearCheckoutAttempt } from "@/features/registration/checkout-attempt";
 import { publicEventQuery } from "@/features/public-event/use-public-event";
 import { cn } from "@/lib/utils";
 
-type CheckoutStatus = FunctionReturnType<typeof api.checkouts.statusBySession>;
+type CheckoutStatus = FunctionReturnType<typeof api.checkouts.lifecycle.statusBySession>;
 
 type PaymentState = "completed" | "emailed" | "failed" | "pending" | "refunded";
 
@@ -150,7 +150,10 @@ export function RegistrationSuccessPage({
   const { data: publicEvent } = useQuery(publicEventQuery(event));
 
   const { data: status } = useQuery(
-    convexQuery(api.checkouts.statusBySession, stripeSessionId ? { stripeSessionId } : "skip"),
+    convexQuery(
+      api.checkouts.lifecycle.statusBySession,
+      stripeSessionId ? { stripeSessionId } : "skip",
+    ),
   );
 
   const [timedOutSession, setTimedOutSession] = useState<string | null>(null);

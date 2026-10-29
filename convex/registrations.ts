@@ -22,7 +22,7 @@ import {
   reclaimLapsedHolds,
   spotsRemaining,
 } from "./lib/capacity";
-import { eventDashboardUrl, scheduleEventNotification } from "./lib/notificationTriggers";
+import { eventDashboardUrl, scheduleEventNotification } from "./notifications/notificationTriggers";
 import {
   assertEmailAvailableForEvent,
   buildFieldValuesFromFields,

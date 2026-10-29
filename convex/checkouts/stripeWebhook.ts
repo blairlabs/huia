@@ -1,9 +1,9 @@
 "use node";
 
 import { v } from "convex/values";
-import { internal } from "./_generated/api";
-import { env, internalAction } from "./_generated/server";
-import { getStripe } from "./lib/stripe";
+import { internal } from "../_generated/api";
+import { env, internalAction } from "../_generated/server";
+import { getStripe } from "./stripe";
 
 export const handleWebhook = internalAction({
   args: { payload: v.string(), signature: v.string() },
@@ -33,29 +33,29 @@ export const handleWebhook = internalAction({
           event.data.object.payment_status === "paid" ||
           event.data.object.payment_status === "no_payment_required"
         ) {
-          await ctx.runMutation(internal.checkouts.complete, {
+          await ctx.runMutation(internal.checkouts.lifecycle.complete, {
             stripeSessionId: event.data.object.id,
           });
         } else {
-          await ctx.runMutation(internal.checkouts.markProcessing, {
+          await ctx.runMutation(internal.checkouts.lifecycle.markProcessing, {
             stripeSessionId: event.data.object.id,
           });
         }
 
         break;
       case "checkout.session.async_payment_succeeded":
-        await ctx.runMutation(internal.checkouts.complete, {
+        await ctx.runMutation(internal.checkouts.lifecycle.complete, {
           stripeSessionId: event.data.object.id,
         });
         break;
       case "checkout.session.expired":
-        await ctx.runMutation(internal.checkouts.release, {
+        await ctx.runMutation(internal.checkouts.lifecycle.release, {
           stripeSessionId: event.data.object.id,
           reason: "expired",
         });
         break;
       case "checkout.session.async_payment_failed":
-        await ctx.runMutation(internal.checkouts.release, {
+        await ctx.runMutation(internal.checkouts.lifecycle.release, {
           stripeSessionId: event.data.object.id,
           reason: "async_payment_failed",
         });

@@ -41,6 +41,7 @@ import { readFileSync } from "node:fs"; // bad
 import { cronJobs } from "convex/server"; // bad
 import { api } from "@/convex/_generated/api"; // bad
 import { requireUser } from "@/convex/lib/auth"; // bad
+import { seedUsers } from "@/convex/dev/seedFixtures"; // bad
 import { events } from "../convex/events"; // bad
 import { slugify } from "@/lib/slug"; // bad
 import { serverOnly } from "@/lib/server-only"; // bad
@@ -49,8 +50,9 @@ import Stripe from "stripe"; // bad
 import { vEmailId } from "@convex-dev/resend"; // bad
 import type { Doc } from "@/convex/_generated/dataModel";
 import type { QueryCtx } from "@/convex/_generated/server";
-import type { NotificationMessage } from "@/convex/lib/notificationMessage";
+import type { NotificationMessage } from "@/convex/notifications/notificationMessage";
 import type { Id } from "../convex/_generated/dataModel";
+import type { SeedPerson } from "../convex/dev/seedPeople";
 import type { GenericQueryCtx } from "convex/server"; // bad
 export { schema } from "@/convex/schema"; // bad
 export * from "@/convex/schema"; // bad

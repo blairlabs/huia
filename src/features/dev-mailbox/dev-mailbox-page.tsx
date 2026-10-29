@@ -24,10 +24,10 @@ import { useOrgTimeZone } from "@/hooks/use-org-time-zone";
 import { toastError } from "@/lib/toast";
 import { cn } from "@/lib/utils";
 
-type MailboxEmail = NonNullable<FunctionReturnType<typeof api.devOutbox.list>>[number];
+type MailboxEmail = NonNullable<FunctionReturnType<typeof api.dev.outbox.list>>[number];
 
 export function DevMailboxPage() {
-  const { data: emails } = useQuery(convexQuery(api.devOutbox.list));
+  const { data: emails } = useQuery(convexQuery(api.dev.outbox.list));
   const timeZone = useOrgTimeZone();
   const [selectedId, setSelectedId] = useState<Id<"devOutbox"> | null>(null);
   const isLoading = emails === undefined;
@@ -84,7 +84,7 @@ export function DevMailboxPage() {
 }
 
 function ClearMailboxButton({ disabled }: { disabled: boolean }) {
-  const clear = useMutation(api.devOutbox.clear);
+  const clear = useMutation(api.dev.outbox.clear);
   const [isClearing, setIsClearing] = useState(false);
 
   async function handleClear() {
@@ -149,7 +149,7 @@ function EmailListItem({
 const PREVIEW_BASE = '<base target="_blank">';
 
 function EmailPreview({ id, timeZone }: { id: Id<"devOutbox">; timeZone: string }) {
-  const { data: email } = useQuery(convexQuery(api.devOutbox.get, { id }));
+  const { data: email } = useQuery(convexQuery(api.dev.outbox.get, { id }));
 
   if (email === undefined) {
     return (

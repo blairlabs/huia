@@ -23,7 +23,7 @@ import {
 import { isValidEmail } from "./lib/email";
 import { assertCoordinates } from "./lib/geo";
 import { isEventFull, spotsRemaining, validateCapacity } from "./lib/capacity";
-import { eventDashboardUrl, scheduleEventNotification } from "./lib/notificationTriggers";
+import { eventDashboardUrl, scheduleEventNotification } from "./notifications/notificationTriggers";
 import { countOwnSeatHolds } from "@/shared/checkout-attempt";
 import { listActiveParticipantFields } from "./lib/participantFields";
 import { cancelEmail, isEmailAlreadySentError } from "./lib/resend";

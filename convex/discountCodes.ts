@@ -4,7 +4,7 @@ import type { MutationCtx } from "@/convex/_generated/server";
 import { mutation, query } from "@/convex/_generated/server";
 import { requireEventEditable, requireEventWithMembership } from "@/convex/lib/events";
 import { CAPPED_LIST_READ_LIMIT, toCappedList } from "@/shared/capped-list";
-import { eventDashboardUrl, scheduleEventNotification } from "./lib/notificationTriggers";
+import { eventDashboardUrl, scheduleEventNotification } from "./notifications/notificationTriggers";
 
 function normalizeCode(code: string): string {
   return code.trim().toUpperCase();

@@ -10,7 +10,7 @@ import { isAcceptingRegistrations, isWaitlistStatus } from "@/shared/event-statu
 import { CAPPED_LIST_READ_LIMIT, toCappedList } from "@/shared/capped-list";
 import { validateAttendee } from "./lib/registrations";
 import { sendEmail } from "./lib/resend";
-import { eventDashboardUrl, scheduleEventNotification } from "./lib/notificationTriggers";
+import { eventDashboardUrl, scheduleEventNotification } from "./notifications/notificationTriggers";
 
 const EXPORT_PAGE_LIMIT = 500;
 const EXPORT_SELECTED_LIMIT = 500;
@@ -394,7 +394,9 @@ export const queueNotificationBatch = internalMutation({
         notificationError: undefined,
         updatedAt: now,
       });
-      await ctx.scheduler.runAfter(0, internal.emails.sendWaitlistOpen, { entryId: entry._id });
+      await ctx.scheduler.runAfter(0, internal.communications.emails.sendWaitlistOpen, {
+        entryId: entry._id,
+      });
     }
 
     if (entries.length === NOTIFICATION_BATCH_LIMIT) {

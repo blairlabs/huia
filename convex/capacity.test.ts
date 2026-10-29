@@ -61,7 +61,7 @@ function prepare(
   submissionKey = nextSubmissionKey(),
   attendeeName = "Ana Ngata",
 ) {
-  return t.mutation(internal.checkouts.prepare, {
+  return t.mutation(internal.checkouts.lifecycle.prepare, {
     eventSlug,
     attendeeName,
     attendeeEmail: email,
@@ -214,7 +214,7 @@ test("a paid checkout holds a seat, expiry frees it, and completion converts it"
   await expect(prepare(t, event.slug, "bea@example.com")).rejects.toThrow("This event is full");
 
   vi.setSystemTime(new Date(Date.now() + CHECKOUT_TTL_MS + 60_000));
-  await t.mutation(internal.checkouts.sweepExpired, {});
+  await t.mutation(internal.checkouts.lifecycle.sweepExpired, {});
 
   const released = await t.run(async (ctx) => await ctx.db.get("events", event._id));
   expect(released?.heldCount).toBe(0);
@@ -223,12 +223,12 @@ test("a paid checkout holds a seat, expiry frees it, and completion converts it"
 
   if (second.kind !== "paid") throw new Error("Expected a paid checkout");
 
-  await t.mutation(internal.checkouts.attachSession, {
+  await t.mutation(internal.checkouts.lifecycle.attachSession, {
     checkoutId: second.checkoutId,
     stripeSessionId: "cs_capacity_paid",
   });
 
-  const completed = await t.mutation(internal.checkouts.complete, {
+  const completed = await t.mutation(internal.checkouts.lifecycle.complete, {
     stripeSessionId: "cs_capacity_paid",
   });
 
@@ -254,7 +254,7 @@ test("completion without a hold registers when a seat is free", async () => {
     await insertPendingCheckout(ctx, event, { stripeSessionId: "cs_free_seat" });
   });
 
-  const completed = await t.mutation(internal.checkouts.complete, {
+  const completed = await t.mutation(internal.checkouts.lifecycle.complete, {
     stripeSessionId: "cs_free_seat",
   });
 
@@ -274,7 +274,7 @@ test("completion without a hold refunds an overflow payment instead of overselli
     return checkout._id;
   });
 
-  const completed = await t.mutation(internal.checkouts.complete, {
+  const completed = await t.mutation(internal.checkouts.lifecycle.complete, {
     stripeSessionId: "cs_overflow",
   });
 
@@ -294,7 +294,7 @@ test("completion without a hold refunds an overflow payment instead of overselli
   expect(state.event?.registeredCount).toBe(1);
   expect(state.scheduled.some((job) => job.name.includes("refundOverflowPayment"))).toBe(true);
 
-  const replay = await t.mutation(internal.checkouts.complete, {
+  const replay = await t.mutation(internal.checkouts.lifecycle.complete, {
     stripeSessionId: "cs_overflow",
   });
 
@@ -409,14 +409,16 @@ test("markProcessing keeps a hold through the sweep and lazy reclamation", async
 
   const checkoutId = paidCheckoutId(await prepare(t, event.slug, "ana@example.com"));
 
-  await t.mutation(internal.checkouts.attachSession, {
+  await t.mutation(internal.checkouts.lifecycle.attachSession, {
     checkoutId,
     stripeSessionId: "cs_async_processing",
   });
-  await t.mutation(internal.checkouts.markProcessing, { stripeSessionId: "cs_async_processing" });
+  await t.mutation(internal.checkouts.lifecycle.markProcessing, {
+    stripeSessionId: "cs_async_processing",
+  });
 
   vi.setSystemTime(new Date(Date.now() + CHECKOUT_TTL_MS + 60_000));
-  await t.mutation(internal.checkouts.sweepExpired, {});
+  await t.mutation(internal.checkouts.lifecycle.sweepExpired, {});
 
   const held = await t.run(async (ctx) => ({
     checkout: await ctx.db.get("checkoutSessions", checkoutId),
@@ -438,7 +440,7 @@ test("a 100%-off discount cannot register past capacity", async () => {
   });
 
   await expect(
-    t.mutation(internal.checkouts.prepare, {
+    t.mutation(internal.checkouts.lifecycle.prepare, {
       eventSlug: event.slug,
       attendeeName: "Ana Ngata",
       attendeeEmail: "ana@example.com",
@@ -465,7 +467,7 @@ test("a live hold cannot oversell an Event already filled by Registrations", asy
     return checkout._id;
   });
 
-  const completed = await t.mutation(internal.checkouts.complete, {
+  const completed = await t.mutation(internal.checkouts.lifecycle.complete, {
     stripeSessionId: "cs_live_hold",
   });
 
@@ -497,20 +499,20 @@ test("raising an unlimited Event to a limit leaves live unheld checkouts to comp
     capacity: 1,
   });
 
-  await t.mutation(internal.checkouts.attachSession, {
+  await t.mutation(internal.checkouts.lifecycle.attachSession, {
     checkoutId: anaCheckoutId,
     stripeSessionId: "cs_unlimited_ana",
   });
-  await t.mutation(internal.checkouts.attachSession, {
+  await t.mutation(internal.checkouts.lifecycle.attachSession, {
     checkoutId: beaCheckoutId,
     stripeSessionId: "cs_unlimited_bea",
   });
 
-  const first = await t.mutation(internal.checkouts.complete, {
+  const first = await t.mutation(internal.checkouts.lifecycle.complete, {
     stripeSessionId: "cs_unlimited_ana",
   });
 
-  const second = await t.mutation(internal.checkouts.complete, {
+  const second = await t.mutation(internal.checkouts.lifecycle.complete, {
     stripeSessionId: "cs_unlimited_bea",
   });
 
@@ -620,11 +622,13 @@ test("markProcessing moves the scheduled release past the async-payment window",
 
   const checkoutId = paidCheckoutId(await prepare(t, event.slug, "ana@example.com"));
 
-  await t.mutation(internal.checkouts.attachSession, {
+  await t.mutation(internal.checkouts.lifecycle.attachSession, {
     checkoutId,
     stripeSessionId: "cs_async_release",
   });
-  await t.mutation(internal.checkouts.markProcessing, { stripeSessionId: "cs_async_release" });
+  await t.mutation(internal.checkouts.lifecycle.markProcessing, {
+    stripeSessionId: "cs_async_release",
+  });
 
   vi.advanceTimersByTime(CHECKOUT_TTL_MS + 60_000);
   await t.finishInProgressScheduledFunctions();
@@ -661,20 +665,20 @@ test("a refund that could not complete is recorded and surfaced to Admins", asyn
     return { admin: await insertAdmin(ctx, event.orgId), checkoutId: checkout._id };
   });
 
-  await t.mutation(internal.checkouts.complete, { stripeSessionId: "cs_refund_failed" });
-  await t.mutation(internal.checkouts.markRefundFailed, { checkoutId });
+  await t.mutation(internal.checkouts.lifecycle.complete, { stripeSessionId: "cs_refund_failed" });
+  await t.mutation(internal.checkouts.lifecycle.markRefundFailed, { checkoutId });
 
   const failed = await t.run(async (ctx) => await ctx.db.get("checkoutSessions", checkoutId));
   expect(failed?.status).toBe("refunded");
   expect(failed?.refundFailedAt).toBeDefined();
 
   await expect(
-    t.query(api.checkouts.refundFailuresForEvent, { eventId: event._id }),
+    t.query(api.checkouts.lifecycle.refundFailuresForEvent, { eventId: event._id }),
   ).rejects.toThrow("You do not have access to this organisation");
 
   const refunds = await t
     .withIdentity({ subject: admin.user.subject })
-    .query(api.checkouts.refundFailuresForEvent, { eventId: event._id });
+    .query(api.checkouts.lifecycle.refundFailuresForEvent, { eventId: event._id });
 
   expect(refunds).toEqual({ count: 1, capped: false });
 });
@@ -702,18 +706,22 @@ test("the refund-failure count ignores successful refunds and clears a later suc
     };
   });
 
-  await t.mutation(internal.checkouts.complete, { stripeSessionId: "cs_refund_failed_row" });
-  await t.mutation(internal.checkouts.complete, { stripeSessionId: "cs_refund_succeeded_row" });
-  await t.mutation(internal.checkouts.markRefundFailed, { checkoutId: failedId });
-  await t.mutation(internal.checkouts.markRefunded, { checkoutId: succeededId });
+  await t.mutation(internal.checkouts.lifecycle.complete, {
+    stripeSessionId: "cs_refund_failed_row",
+  });
+  await t.mutation(internal.checkouts.lifecycle.complete, {
+    stripeSessionId: "cs_refund_succeeded_row",
+  });
+  await t.mutation(internal.checkouts.lifecycle.markRefundFailed, { checkoutId: failedId });
+  await t.mutation(internal.checkouts.lifecycle.markRefunded, { checkoutId: succeededId });
 
   const refunds = await t
     .withIdentity({ subject: admin.user.subject })
-    .query(api.checkouts.refundFailuresForEvent, { eventId: event._id });
+    .query(api.checkouts.lifecycle.refundFailuresForEvent, { eventId: event._id });
 
   expect(refunds).toEqual({ count: 1, capped: false });
 
-  await t.mutation(internal.checkouts.markRefunded, { checkoutId: failedId });
+  await t.mutation(internal.checkouts.lifecycle.markRefunded, { checkoutId: failedId });
 
   const cleared = await t.run(async (ctx) => await ctx.db.get("checkoutSessions", failedId));
   expect(cleared?.refundedAt).toBeDefined();
@@ -721,7 +729,7 @@ test("the refund-failure count ignores successful refunds and clears a later suc
 
   const after = await t
     .withIdentity({ subject: admin.user.subject })
-    .query(api.checkouts.refundFailuresForEvent, { eventId: event._id });
+    .query(api.checkouts.lifecycle.refundFailuresForEvent, { eventId: event._id });
 
   expect(after).toEqual({ count: 0, capped: false });
 });

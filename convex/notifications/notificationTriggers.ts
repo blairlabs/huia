@@ -1,6 +1,6 @@
 import type { Doc, Id } from "../_generated/dataModel";
 import type { MutationCtx } from "../_generated/server";
-import { findAppUrl } from "./appUrl";
+import { findAppUrl } from "../lib/appUrl";
 import { notificationEventSummary } from "./notificationEventSummary";
 import { scheduleNotificationEvent } from "./notificationDelivery";
 import type { NotificationEventType } from "@/shared/notification-events";

@@ -1,4 +1,4 @@
-export const HEX_COLOR = /^#[0-9a-f]{6}$/i;
+export { HEX_COLOR } from "@/convex/lib/color";
 
 export type Oklch = { l: number; c: number; h: number };
 

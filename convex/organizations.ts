@@ -6,13 +6,12 @@ import type { MutationCtx, QueryCtx } from "./_generated/server";
 import { richTextContent, type RichTextContent } from "./schema";
 import { requireAdminOrganization, requireMembership, requireOrganization } from "./lib/auth";
 import { normalizeHexColor } from "@/convex/lib/color";
+import { ICON_MAX_BYTES, imageStoragePreview, validateImageStorage } from "@/convex/lib/images";
 import {
-  ICON_MAX_BYTES,
   LOGO_MAX_BYTES,
-  imageStoragePreview,
-  validateImageStorage,
-} from "@/convex/lib/images";
-import { PUBLIC_EVENT_EXCERPT_MAX_CHARS, PUBLIC_EVENT_PAGE_SIZE } from "@/convex/lib/limits";
+  PUBLIC_EVENT_EXCERPT_MAX_CHARS,
+  PUBLIC_EVENT_PAGE_SIZE,
+} from "@/convex/lib/limits";
 import { spotsRemaining } from "@/convex/lib/capacity";
 import { richTextExcerpt, type RichTextPlainTextNode } from "@/convex/lib/richTextPlainText";
 import { canonicalTimeZone } from "@/convex/lib/timeZone";

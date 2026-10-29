@@ -24,12 +24,14 @@ import {
 import { toastError } from "@/lib/toast";
 import { uploadFileWithWorkflow } from "@/lib/upload-workflow";
 import type { Id } from "@/convex/_generated/dataModel";
-import { MAX_EVENT_CAPACITY, WAITLIST_CONFIRMATION_TEXT_MAX_CHARS } from "@/convex/lib/limits";
+import {
+  EVENT_IMAGE_MAX_BYTES,
+  MAX_EVENT_CAPACITY,
+  WAITLIST_CONFIRMATION_TEXT_MAX_CHARS,
+} from "@/convex/lib/limits";
 import type { useEvent } from "@/lib/use-event";
 
 type EventDoc = NonNullable<ReturnType<typeof useEvent>["event"]>;
-
-const EVENT_IMAGE_MAX_BYTES = 4 * 1024 * 1024;
 
 const eventDateInputSchema = z
   .string()

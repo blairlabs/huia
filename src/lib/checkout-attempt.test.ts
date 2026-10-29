@@ -1,48 +1,60 @@
-import { describe, expect, it, vi } from "vitest";
-import {
-  clearCheckoutAttempt,
-  hasSavedCheckoutAttempt,
-  saveCheckoutAttempt,
-  subscribeCheckoutAttempt,
-} from "./checkout-attempt";
+import { afterEach, describe, expect, it, vi } from "vitest";
+import { clearCheckoutAttempt, readCheckoutAttempt, saveCheckoutAttempt } from "./checkout-attempt";
 
 const ATTEMPT_KEY = "00000000-0000-4000-8000-000000000000";
+const OTHER_ATTEMPT_KEY = "11111111-1111-4111-8111-111111111111";
 
-describe("checkout attempt listeners", () => {
-  it("notifies subscribers when an attempt is saved and cleared", () => {
-    const event = "listener-save-clear";
-    const listener = vi.fn<() => void>();
-    const unsubscribe = subscribeCheckoutAttempt(event, listener);
+function stubSessionStorage(): void {
+  const items = new Map<string, string>();
 
-    expect(hasSavedCheckoutAttempt(event)).toBe(false);
+  vi.stubGlobal("window", {
+    sessionStorage: {
+      getItem: (key: string) => items.get(key) ?? null,
+      setItem: (key: string, value: string) => items.set(key, value),
+      removeItem: (key: string) => items.delete(key),
+    },
+  });
+}
 
-    saveCheckoutAttempt(event, ATTEMPT_KEY);
-    expect(hasSavedCheckoutAttempt(event)).toBe(true);
-    expect(listener).toHaveBeenCalledTimes(1);
+afterEach(() => {
+  vi.unstubAllGlobals();
+});
 
-    clearCheckoutAttempt(event);
-    expect(hasSavedCheckoutAttempt(event)).toBe(false);
-    expect(listener).toHaveBeenCalledTimes(2);
+describe("checkout attempt storage", () => {
+  it("reads a saved attempt for its own Event without consuming it", () => {
+    stubSessionStorage();
 
-    unsubscribe();
-    saveCheckoutAttempt(event, ATTEMPT_KEY);
-    expect(listener).toHaveBeenCalledTimes(2);
+    saveCheckoutAttempt("event-a", ATTEMPT_KEY);
+
+    expect(readCheckoutAttempt("event-a")).toBe(ATTEMPT_KEY);
+    expect(readCheckoutAttempt("event-a")).toBe(ATTEMPT_KEY);
+    expect(readCheckoutAttempt("event-b")).toBeNull();
   });
 
-  it("notifies only the Event's subscribers", () => {
-    const savedEvent = "listener-event-a";
-    const otherEvent = "listener-event-b";
-    const savedListener = vi.fn<() => void>();
-    const otherListener = vi.fn<() => void>();
-    const unsubscribeSaved = subscribeCheckoutAttempt(savedEvent, savedListener);
-    const unsubscribeOther = subscribeCheckoutAttempt(otherEvent, otherListener);
+  it("keeps attempts separate per Event", () => {
+    stubSessionStorage();
 
-    saveCheckoutAttempt(savedEvent, ATTEMPT_KEY);
+    saveCheckoutAttempt("event-a", ATTEMPT_KEY);
+    saveCheckoutAttempt("event-b", OTHER_ATTEMPT_KEY);
 
-    expect(savedListener).toHaveBeenCalledTimes(1);
-    expect(otherListener).not.toHaveBeenCalled();
+    expect(readCheckoutAttempt("event-a")).toBe(ATTEMPT_KEY);
+    expect(readCheckoutAttempt("event-b")).toBe(OTHER_ATTEMPT_KEY);
+  });
 
-    unsubscribeSaved();
-    unsubscribeOther();
+  it("ignores stored values that are not submission keys", () => {
+    stubSessionStorage();
+
+    saveCheckoutAttempt("event-a", "not-a-submission-key");
+
+    expect(readCheckoutAttempt("event-a")).toBeNull();
+  });
+
+  it("clears a saved attempt", () => {
+    stubSessionStorage();
+
+    saveCheckoutAttempt("event-a", ATTEMPT_KEY);
+    clearCheckoutAttempt("event-a");
+
+    expect(readCheckoutAttempt("event-a")).toBeNull();
   });
 });

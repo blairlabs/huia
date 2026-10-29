@@ -527,6 +527,34 @@ test("raising an unlimited Event to a limit leaves live unheld checkouts to comp
   expect(state.registrations).toHaveLength(1);
 });
 
+test("a visitor's own Seat hold is not counted against their spots remaining", async () => {
+  const { t, event } = await setUpEvent({ capacity: 1, ticketPriceCents: 2_500 });
+  const submissionKey = nextSubmissionKey();
+
+  const prepared = await prepare(t, event.slug, "ana@example.com", submissionKey);
+  expect(prepared.kind).toBe("paid");
+
+  const mine = await t.query(api.events.getPublic, { eventSlug: event.slug, submissionKey });
+  expect(mine?.event.spotsRemaining).toBe(1);
+
+  const anonymous = await t.query(api.events.getPublic, { eventSlug: event.slug });
+  expect(anonymous?.event.spotsRemaining).toBe(0);
+
+  const otherSubmission = await t.query(api.events.getPublic, {
+    eventSlug: event.slug,
+    submissionKey: nextSubmissionKey(),
+  });
+
+  expect(otherSubmission?.event.spotsRemaining).toBe(0);
+
+  const invalidKey = await t.query(api.events.getPublic, {
+    eventSlug: event.slug,
+    submissionKey: "not-a-submission-key",
+  });
+
+  expect(invalidKey?.event.spotsRemaining).toBe(0);
+});
+
 test("a lapsed hold is released at its expiry and frees the public spot", async () => {
   const { t, event } = await setUpEvent({ capacity: 1, ticketPriceCents: 2_500 });
 

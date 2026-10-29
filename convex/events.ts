@@ -22,6 +22,7 @@ import {
 } from "./lib/limits";
 import { assertCoordinates } from "./lib/geo";
 import { spotsRemaining, validateCapacity } from "./lib/capacity";
+import { countOwnSeatHolds } from "./lib/checkoutAttempt";
 import { listActiveParticipantFields } from "./lib/participantFields";
 import { cancelEmail, isEmailAlreadySentError } from "./lib/resend";
 import { selectOverviewWorkingSet } from "./lib/orgOverview";
@@ -123,8 +124,8 @@ export const getById = query({
 
 // eslint-disable-next-line @convex-dev/require-access-control -- The public event page returns only public events.
 export const getPublic = query({
-  args: { eventSlug: v.string() },
-  handler: async (ctx, { eventSlug }) => {
+  args: { eventSlug: v.string(), submissionKey: v.optional(v.string()) },
+  handler: async (ctx, { eventSlug, submissionKey }) => {
     const found = await getPublicEventBySlug(ctx, eventSlug);
 
     if (!found) return null;
@@ -134,10 +135,13 @@ export const getPublic = query({
       (a, b) => a.order - b.order,
     );
 
+    const remaining = spotsRemaining(event);
+    const ownSeatHolds = await countOwnSeatHolds(ctx, event._id, submissionKey);
+
     return {
       event: {
         ...event,
-        spotsRemaining: spotsRemaining(event),
+        spotsRemaining: remaining === null ? null : remaining + ownSeatHolds,
         imageUrl: event.bannerStorageId ? await ctx.storage.getUrl(event.bannerStorageId) : null,
       },
       org: await toPublicOrg(ctx, org),

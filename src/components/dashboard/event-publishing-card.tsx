@@ -15,7 +15,7 @@ import {
 } from "@/components/ui/select";
 import { Row, Stack } from "@/components/layout";
 import { Text } from "@/components/text";
-import { nextEventStatuses, type EventStatus } from "@/convex/lib/eventStatus";
+import { nextEventStatuses, type EventStatus } from "@/shared/event-status";
 import { eventStatusLabel } from "@/lib/event-status";
 import { toastError } from "@/lib/toast";
 

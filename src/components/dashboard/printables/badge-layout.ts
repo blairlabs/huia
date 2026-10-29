@@ -13,15 +13,15 @@ import {
   SPONSOR_LOGO_SIZE_MAX_MM,
 } from "@/components/dashboard/printables/types";
 
-import { LINE_FONT_SIZE_MIN_PT } from "@/convex/lib/badge_config";
-import { interpolate } from "@/convex/lib/templateVariables";
+import { LINE_FONT_SIZE_MIN_PT } from "@/shared/badge-config";
+import { interpolate } from "@/shared/template-variables";
 
 export {
   DEFAULT_LINE_TEXT_COLOR,
   LINE_FONT_SIZE_MIN_PT,
   LINE_FONT_SIZE_MAX_PT,
   LINE_FONT_SIZE_STEP_PT,
-} from "@/convex/lib/badge_config";
+} from "@/shared/badge-config";
 
 export type BadgeLogoLayout = {
   width: number;

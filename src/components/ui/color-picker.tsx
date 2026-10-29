@@ -2,8 +2,8 @@ import { useId, useState } from "react";
 
 import { Row } from "@/components/layout";
 import { Input } from "@/components/ui/input";
-import { HEX_COLOR } from "@/lib/color";
 import { cn } from "@/lib/utils";
+import { HEX_COLOR } from "@/shared/color";
 
 const swatchClassName =
   "size-8 shrink-0 cursor-pointer overflow-hidden rounded-md border bg-transparent p-0 disabled:cursor-not-allowed disabled:opacity-50 [&::-moz-color-swatch]:border-none [&::-webkit-color-swatch-wrapper]:p-0 [&::-webkit-color-swatch]:border-none";

@@ -1,6 +1,6 @@
 import type { Id } from "@/convex/_generated/dataModel";
 import type { MutationCtx } from "@/convex/_generated/server";
-import { answerHasValue } from "@/convex/lib/participantAnswers";
+import { answerHasValue } from "@/shared/participant-answers";
 import type { FieldValues } from "@/convex/lib/registrations";
 
 export async function applyFieldAnswerCountDeltas(

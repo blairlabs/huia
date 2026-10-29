@@ -1,5 +1,5 @@
 import type { Doc } from "@/convex/_generated/dataModel";
-import { isPublicEventStatus } from "./eventStatus";
+import { isPublicEventStatus } from "@/shared/event-status";
 
 export const OVERVIEW_WORKING_SET_LIMIT = 5;
 

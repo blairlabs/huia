@@ -1,6 +1,6 @@
 import { v } from "convex/values";
 import { internalQuery } from "./_generated/server";
-import { isAcceptingRegistrations } from "./lib/eventStatus";
+import { isAcceptingRegistrations } from "@/shared/event-status";
 
 export const confirmationData = internalQuery({
   args: { accessToken: v.string() },

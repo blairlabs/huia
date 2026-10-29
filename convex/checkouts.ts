@@ -16,7 +16,7 @@ import {
   MIN_CHARGE_CENTS,
   SESSION_ATTACH_LEASE_MS,
   TICKET_HANDOFF_WINDOW_MS,
-} from "./lib/limits";
+} from "@/shared/limits";
 import {
   assertSeatsAvailable,
   expirePendingCheckout,
@@ -27,8 +27,8 @@ import {
 } from "./lib/capacity";
 import { requireEventWithMembership, requirePublicEventBySlug } from "./lib/events";
 import { eventDashboardUrl, scheduleEventNotification } from "./lib/notificationTriggers";
-import { isAcceptingRegistrations } from "./lib/eventStatus";
-import { isCheckoutAttemptKey } from "./lib/checkoutAttempt";
+import { isAcceptingRegistrations } from "@/shared/event-status";
+import { isCheckoutAttemptKey } from "@/shared/checkout-attempt";
 import {
   assertEmailAvailableForEvent,
   confirmRegistration,

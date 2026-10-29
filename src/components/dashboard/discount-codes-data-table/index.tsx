@@ -23,7 +23,7 @@ import { describeListCount } from "@/lib/describe-list-count";
 import { BULK_ACTION_BATCH_SIZE, runBatched } from "@/lib/run-batched";
 import { formatPrice, priceFromInput, priceToInput } from "@/lib/format";
 import { toastError } from "@/lib/toast";
-import type { CappedList } from "@/convex/lib/cappedList";
+import type { CappedList } from "@/shared/capped-list";
 import { BulkDeleteDiscountCodesDialog } from "./bulk-delete-discount-codes-dialog";
 import { DeleteDiscountCodeDialog } from "./delete-discount-code-dialog";
 import type { DiscountCode } from "./types";

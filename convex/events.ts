@@ -10,8 +10,8 @@ import {
   getPublicEventBySlug,
   requireEventEditable,
 } from "@/convex/lib/events";
-import { PUBLIC_EVENT_STATUSES, isPublicEventStatus } from "@/convex/lib/eventStatus";
-import { CAPPED_LIST_READ_LIMIT, toCappedList } from "./lib/cappedList";
+import { PUBLIC_EVENT_STATUSES, isPublicEventStatus } from "@/shared/event-status";
+import { CAPPED_LIST_READ_LIMIT, toCappedList } from "@/shared/capped-list";
 import { imageStoragePreview, validateImageStorage } from "@/convex/lib/images";
 import {
   LIST_LIMIT,
@@ -19,12 +19,12 @@ import {
   EVENT_IMAGE_MAX_BYTES,
   EVENT_LOCATION_MAX_CHARS,
   WAITLIST_CONFIRMATION_TEXT_MAX_CHARS,
-} from "./lib/limits";
+} from "@/shared/limits";
 import { isValidEmail } from "./lib/email";
 import { assertCoordinates } from "./lib/geo";
 import { isEventFull, spotsRemaining, validateCapacity } from "./lib/capacity";
 import { eventDashboardUrl, scheduleEventNotification } from "./lib/notificationTriggers";
-import { countOwnSeatHolds } from "./lib/checkoutAttempt";
+import { countOwnSeatHolds } from "@/shared/checkout-attempt";
 import { listActiveParticipantFields } from "./lib/participantFields";
 import { cancelEmail, isEmailAlreadySentError } from "./lib/resend";
 import { selectOverviewWorkingSet } from "./lib/orgOverview";

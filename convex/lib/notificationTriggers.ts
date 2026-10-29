@@ -3,7 +3,7 @@ import type { MutationCtx } from "../_generated/server";
 import { findAppUrl } from "./appUrl";
 import { notificationEventSummary } from "./notificationEventSummary";
 import { scheduleNotificationEvent } from "./notificationDelivery";
-import type { NotificationEventType } from "./notificationEvents";
+import type { NotificationEventType } from "@/shared/notification-events";
 import { buildNotificationMessage, type NotificationFacts } from "./notificationMessage";
 
 type EventDashboardSection = "participants" | "waitlist" | "settings" | "communications";

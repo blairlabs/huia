@@ -5,7 +5,7 @@ import { api, internal } from "./_generated/api";
 import type { Doc, Id } from "./_generated/dataModel";
 import type { MutationCtx } from "./_generated/server";
 import { MAX_PENDING_CHECKOUTS_PER_EMAIL, validateCapacity } from "./lib/capacity";
-import { CHECKOUT_ATTEMPTS_READ_LIMIT, MAX_EVENT_CAPACITY } from "./lib/limits";
+import { CHECKOUT_ATTEMPTS_READ_LIMIT, MAX_EVENT_CAPACITY } from "@/shared/limits";
 import schema from "./schema";
 import {
   insertAdmin,

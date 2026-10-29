@@ -10,9 +10,9 @@ import {
   NOTIFICATION_EVENT_ORDER,
   notificationEventDefinition,
   type NotificationEventType,
-} from "@/convex/lib/notificationEvents";
-import { isDiscordWebhookUrl } from "@/convex/lib/notificationDiscord";
-import { isPushoverAppToken, isPushoverUserKey } from "@/convex/lib/notificationPushover";
+} from "@/shared/notification-events";
+import { isDiscordWebhookUrl } from "@/shared/notification-discord";
+import { isPushoverAppToken, isPushoverUserKey } from "@/shared/notification-pushover";
 import { useAppFormContext } from "@/components/forms/form";
 import { FormDialog } from "@/components/dashboard/form-dialog";
 import { Stack } from "@/components/layout";

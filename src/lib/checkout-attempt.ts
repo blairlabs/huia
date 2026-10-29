@@ -1,4 +1,4 @@
-import { isCheckoutAttemptKey } from "@/convex/lib/checkoutAttempt";
+import { isCheckoutAttemptKey } from "@/shared/checkout-attempt";
 
 function storageKey(event: string): string {
   return `lectern:checkout-attempt:${event}`;

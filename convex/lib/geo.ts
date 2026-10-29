@@ -5,7 +5,7 @@ import {
   PLACE_QUERY_MAX_CHARS,
   PLACE_QUERY_MIN_CHARS,
   PLACE_RESULT_LIMIT,
-} from "./limits";
+} from "@/shared/limits";
 
 const PHOTON_SEARCH_URL = "https://photon.komoot.io/api/";
 

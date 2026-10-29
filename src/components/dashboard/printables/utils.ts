@@ -1,6 +1,6 @@
 import type { Doc, Id } from "@/convex/_generated/dataModel";
-import type { BadgeTemplateConfigKey } from "@/convex/lib/badge_template_fields";
-import { formatAnswer, isReservedVariableKey } from "@/convex/lib/templateVariables";
+import type { BadgeTemplateConfigKey } from "@/shared/badge-template-fields";
+import { formatAnswer, isReservedVariableKey } from "@/shared/template-variables";
 import { DEFAULT_BADGE_CONFIG } from "@/components/dashboard/printables/types";
 import type {
   BadgeConfig,

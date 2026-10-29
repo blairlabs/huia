@@ -11,7 +11,7 @@ import {
   MAX_PARTICIPANT_FIELD_OPTIONS,
   PARTICIPANT_FIELD_LABEL_MAX_CHARS,
   PARTICIPANT_FIELD_OPTION_MAX_CHARS,
-} from "./lib/limits";
+} from "@/shared/limits";
 import { insertAdmin, insertEvent, insertOrganization } from "./test/lecternFixtures";
 
 const modules = import.meta.glob(["./**/*.ts", "!./**/*.test.ts"]);

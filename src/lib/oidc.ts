@@ -1,5 +1,5 @@
 import { z } from "zod";
-import { LOCAL_AUTH_CLIENT_ID } from "@/convex/lib/localAuth";
+import { LOCAL_AUTH_CLIENT_ID } from "@/shared/local-auth";
 import { env } from "./env";
 
 export type AuthConfig = { issuer: string; clientId: string };

@@ -1,7 +1,7 @@
 import { defineSchema, defineTable } from "convex/server";
 import { v, type Infer, type Validator } from "convex/values";
 import { vEmailId } from "@convex-dev/resend";
-import { notificationEventType } from "./lib/notificationEvents";
+import { notificationEventType } from "@/shared/notification-events";
 
 type JsonValue = string | number | boolean | null | JsonValue[] | { [key: string]: JsonValue };
 

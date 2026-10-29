@@ -1,7 +1,7 @@
 import { internal } from "../_generated/api";
 import type { Id } from "../_generated/dataModel";
 import type { MutationCtx } from "../_generated/server";
-import type { NotificationEventType } from "./notificationEvents";
+import type { NotificationEventType } from "@/shared/notification-events";
 import { MAX_NOTIFICATIONS_PER_ORG } from "./notificationLimits";
 import type { NotificationMessage } from "./notificationMessage";
 

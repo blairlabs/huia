@@ -6,7 +6,7 @@ import type { Id } from "./_generated/dataModel";
 import { internalAction, type ActionCtx } from "./_generated/server";
 import { renderBroadcastEmail } from "./emails/broadcast";
 import { isEmailConfigured } from "./lib/resend";
-import { buildVariableMap, interpolate } from "./lib/templateVariables";
+import { buildVariableMap, interpolate } from "@/shared/template-variables";
 
 type BatchSendData = NonNullable<Awaited<ReturnType<typeof loadBatch>>>;
 

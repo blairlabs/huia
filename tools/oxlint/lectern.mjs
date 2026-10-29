@@ -1,28 +1,6 @@
-const SHARED_CONVEX_LIB_MODULES = new Set([
-  "badge_config",
-  "badge_geometry",
-  "badge_template_fields",
-  "cappedList",
-  "checkoutAttempt",
-  "color",
-  "emulatorUrl",
-  "eventStatus",
-  "limits",
-  "localAuth",
-  "notificationChannels",
-  "notificationContent",
-  "notificationDiscord",
-  "notificationEvents",
-  "notificationPushover",
-  "participantAnswers",
-  "richTextPlainText",
-  "templateVariables",
-  "timeZone",
-  "totpConstants",
-]);
-
-const SERVER_ONLY_IMPORT =
-  /^(?:convex\/server|node:.*|(?:.*\/)?_generated\/(?:server|api)|(?:\.\/|@\/convex\/lib\/)auth|\.\.\/(?!_generated\/dataModel$).*)$/;
+const SHARED_FILE_PATH = /(?:^|\/)shared\/(?:[^/]+\/)*[^/]+\.tsx?$/;
+const SERVER_PACKAGE = /^(?:node:|@convex-dev\/|stripe(?:\/|$)|resend(?:\/|$))/;
+const TYPE_ONLY_CONVEX_IMPORT = /^(?:convex\/(?:_generated|lib)\/|@\/convex\/(?:_generated|lib)\/)/;
 
 const BROWSER_GLOBALS = new Set([
   "window",
@@ -37,6 +15,8 @@ const EMAIL_METHODS = new Set(["sendEmail", "sendEmailManually"]);
 const posixPath = (context) => context.filename.replaceAll("\\", "/");
 
 function isTypeOnlyImport(node) {
+  if (node.type !== "ImportDeclaration") return false;
+
   if (node.importKind === "type") return true;
 
   return (
@@ -45,17 +25,17 @@ function isTypeOnlyImport(node) {
   );
 }
 
-function pathInsideConvexDirectory(source) {
-  if (source.startsWith("@/convex/")) return source.slice("@/convex/".length);
+function resolveRelativePath(filePath, source) {
+  const segments = filePath.split("/").slice(0, -1);
 
-  if (!source.startsWith(".")) return null;
-  const index = source.lastIndexOf("/convex/");
+  for (const segment of source.split("/")) {
+    if (segment === "" || segment === ".") continue;
 
-  return index === -1 ? null : source.slice(index + "/convex/".length);
-}
+    if (segment === "..") segments.pop();
+    else segments.push(segment);
+  }
 
-function convexLibModuleName(source) {
-  return /^lib\/([^/]+)$/.exec(pathInsideConvexDirectory(source) ?? "")?.[1] ?? null;
+  return segments.join("/");
 }
 
 const sharedModulePurity = {
@@ -63,63 +43,67 @@ const sharedModulePurity = {
     type: "problem",
     docs: {
       description:
-        "Shared convex/lib modules may import only allowlisted server-free modules, because src/ bundles them.",
+        "shared/ is bundled into both the browser and the Convex backend, so it may import only server-free code.",
     },
   },
   create(context) {
     const path = posixPath(context);
-    const libModule = /(?:^|\/)convex\/lib\/([^/]+)\.tsx?$/.exec(path)?.[1];
 
-    if (libModule === undefined || !SHARED_CONVEX_LIB_MODULES.has(libModule)) return {};
+    const matched = SHARED_FILE_PATH.exec(path);
 
-    const checkSource = (node, source, verb) => {
-      if (SERVER_ONLY_IMPORT.test(source)) {
-        context.report({
-          node,
-          message: `convex/lib/${libModule} is imported by src/, so it must not ${verb} "${source}" (server-only). Move the shared part into a server-free module or use a type-only import.`,
-        });
+    if (matched === null) return {};
 
-        return;
+    const rest = path.slice(matched.index);
+    const sharedRoot = `${path.slice(0, matched.index)}${rest.startsWith("/") ? "/" : ""}shared/`;
+
+    const pointsAtTypeOnlyConvex = (source) =>
+      TYPE_ONLY_CONVEX_IMPORT.test(source) ||
+      (source.startsWith(".") &&
+        /(?:^|\/)convex\/(?:_generated|lib)\//.test(resolveRelativePath(path, source)));
+
+    const isAllowed = (source) => {
+      if (!source.startsWith(".")) {
+        if (source.startsWith("@/")) return source.startsWith("@/shared/");
+
+        if (source.startsWith("convex/")) return source === "convex/values";
+
+        return !SERVER_PACKAGE.test(source);
       }
 
-      const sibling = convexLibModuleName(source) ?? /^\.\/([^/]+)$/.exec(source)?.[1];
+      return resolveRelativePath(path, source).startsWith(sharedRoot);
+    };
 
-      if (sibling !== undefined) {
-        if (SHARED_CONVEX_LIB_MODULES.has(sibling)) return;
-      } else {
-        const insideConvex = pathInsideConvexDirectory(source);
+    const check = (node, source, verb) => {
+      if (isAllowed(source)) return;
 
-        if (insideConvex === null || insideConvex.startsWith("_generated/")) return;
-      }
-
+      if (isTypeOnlyImport(node) && pointsAtTypeOnlyConvex(source)) return;
       context.report({
         node,
-        message: `convex/lib/${libModule} is imported by src/, so it may ${verb} only allowlisted convex/lib modules, not "${source}". Add the module to SHARED_CONVEX_LIB_MODULES in tools/oxlint/lectern.mjs after checking it is server-free.`,
+        message: `shared/ is bundled into the browser and the Convex backend, so it must not ${verb} "${source}". Keep shared code server-free in shared/, or make it a type-only import.`,
       });
     };
 
     return {
       ImportDeclaration(node) {
-        if (isTypeOnlyImport(node)) return;
         const source = node.source.value;
 
-        if (typeof source === "string") checkSource(node, source, "import");
+        if (typeof source === "string") check(node, source, "import");
       },
       ExportNamedDeclaration(node) {
         if (node.exportKind === "type" || node.source === null) return;
         const source = node.source.value;
 
-        if (typeof source === "string") checkSource(node, source, "re-export");
+        if (typeof source === "string") check(node, source, "re-export");
       },
       ExportAllDeclaration(node) {
         if (node.exportKind === "type") return;
         const source = node.source.value;
 
-        if (typeof source === "string") checkSource(node, source, "re-export");
+        if (typeof source === "string") check(node, source, "re-export");
       },
       ImportExpression(node) {
         if (node.source.type !== "Literal" || typeof node.source.value !== "string") return;
-        checkSource(node, node.source.value, "import");
+        check(node, node.source.value, "import");
       },
     };
   },

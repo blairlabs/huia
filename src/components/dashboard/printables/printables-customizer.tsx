@@ -5,7 +5,7 @@ import { Stack } from "@/components/layout";
 import { withForm } from "@/components/forms/form";
 import { FloatingFormSubmit } from "@/components/forms/floating-form-submit";
 import { hasUnsavedChanges } from "@/hooks/use-synced-form";
-import { badgeConfigIssuesByPath } from "@/convex/lib/badge_config";
+import { badgeConfigIssuesByPath } from "@/shared/badge-config";
 import { DEFAULT_BADGE_CONFIG } from "./types";
 import type { ParticipantField, PrintablesFormApi, SponsorLogo } from "./printables-form-props";
 import { SheetSettingsCard } from "./sheet-settings-card";

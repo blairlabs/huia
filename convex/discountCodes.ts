@@ -3,7 +3,7 @@ import type { Doc, Id } from "./_generated/dataModel";
 import type { MutationCtx } from "@/convex/_generated/server";
 import { mutation, query } from "@/convex/_generated/server";
 import { requireEventEditable, requireEventWithMembership } from "@/convex/lib/events";
-import { CAPPED_LIST_READ_LIMIT, toCappedList } from "./lib/cappedList";
+import { CAPPED_LIST_READ_LIMIT, toCappedList } from "@/shared/capped-list";
 import { eventDashboardUrl, scheduleEventNotification } from "./lib/notificationTriggers";
 
 function normalizeCode(code: string): string {

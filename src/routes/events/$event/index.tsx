@@ -13,8 +13,8 @@ import { PublicPage } from "@/components/public/public-page";
 import { PolicyLinks } from "@/components/public/policy-links";
 import { cn } from "@/lib/utils";
 import { formatEventDates, formatPrice } from "@/lib/format";
-import { isAcceptingRegistrations, isWaitlistStatus } from "@/convex/lib/eventStatus";
-import { hasRichTextContent } from "@/convex/lib/richTextPlainText";
+import { isAcceptingRegistrations, isWaitlistStatus } from "@/shared/event-status";
+import { hasRichTextContent } from "@/shared/rich-text-plain-text";
 import { publicEventQuery, usePublicEvent } from "@/lib/use-public-event";
 
 export const Route = createFileRoute("/events/$event/")({

@@ -1,5 +1,5 @@
 import { useEffect, useState } from "react";
-import { todayInTimeZone } from "@/convex/lib/timeZone";
+import { todayInTimeZone } from "@/shared/time-zone";
 
 export function useToday(timeZone: string) {
   const [state, setState] = useState(() => ({

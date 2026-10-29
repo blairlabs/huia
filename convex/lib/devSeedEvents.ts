@@ -1,4 +1,4 @@
-import type { BadgeConfigInput } from "./badge_config";
+import type { BadgeConfigInput } from "@/shared/badge-config";
 import type { SeedImage } from "./devSeedFixtures";
 import { seedPeople, seedPeopleSlice, type SeedPerson } from "./devSeedPeople";
 

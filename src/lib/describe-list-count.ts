@@ -1,4 +1,4 @@
-import type { CappedList } from "@/convex/lib/cappedList";
+import type { CappedList } from "@/shared/capped-list";
 
 type ListNoun = { singular: string; plural: string };
 

@@ -10,7 +10,7 @@ import { Text } from "@/components/text";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent } from "@/components/ui/card";
 import { FieldDescription, FieldLabel } from "@/components/ui/field";
-import { MAX_CAMPAIGN_SCHEDULE_AHEAD_MS } from "@/convex/lib/limits";
+import { MAX_CAMPAIGN_SCHEDULE_AHEAD_MS } from "@/shared/limits";
 import { toastError } from "@/lib/toast";
 import { toast } from "sonner";
 

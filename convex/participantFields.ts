@@ -10,10 +10,10 @@ import {
   MAX_PARTICIPANT_FIELD_OPTIONS,
   PARTICIPANT_FIELD_LABEL_MAX_CHARS,
   PARTICIPANT_FIELD_OPTION_MAX_CHARS,
-} from "@/convex/lib/limits";
+} from "@/shared/limits";
 import { listParticipantFields } from "@/convex/lib/participantFields";
 import { slugify } from "@/convex/lib/slug";
-import { isReservedVariableKey } from "@/convex/lib/templateVariables";
+import { isReservedVariableKey } from "@/shared/template-variables";
 
 async function requireEventFields(
   ctx: QueryCtx,

@@ -1,7 +1,7 @@
 import { v, ConvexError } from "convex/values";
 import { mutation, query } from "./_generated/server";
 import { getCurrentMembership, requireAdmin, requireOrganization } from "./lib/auth";
-import { CAPPED_LIST_READ_LIMIT, toCappedList } from "./lib/cappedList";
+import { CAPPED_LIST_READ_LIMIT, toCappedList } from "@/shared/capped-list";
 import { upsertAdminMembership } from "./lib/memberships";
 import { accessDashboardUrl, scheduleEventNotification } from "./lib/notificationTriggers";
 

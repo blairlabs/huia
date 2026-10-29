@@ -55,7 +55,7 @@ function fingerprintOfCheckout(checkout: Doc<"checkoutSessions">): string {
   });
 }
 
-// fallow-ignore-next-line complexity
+// fallow-ignore-next-line complexity -- the branch sequence mirrors the Checkout states that can still reuse a completed Registration.
 async function completedAttemptAccessToken(
   ctx: MutationCtx,
   forSubmission: Doc<"checkoutSessions">[],
@@ -98,7 +98,7 @@ const STRIPE_SESSION_TTL_MS = 32 * 60 * 1000;
 const STRIPE_MIN_SESSION_TTL_MS = 30 * 60 * 1000;
 const STRIPE_EXPIRY_MARGIN_MS = 30 * 1000;
 
-// fallow-ignore-next-line complexity
+// fallow-ignore-next-line complexity -- each early return rejects one way a saved Checkout can no longer be reused.
 function isReusableCheckout(
   checkout: Doc<"checkoutSessions">,
   eventId: Id<"events">,

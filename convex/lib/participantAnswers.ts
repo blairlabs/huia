@@ -50,7 +50,7 @@ function addRequiredAnswerIssue(
   });
 }
 
-// fallow-ignore-next-line complexity
+// fallow-ignore-next-line complexity -- each early return rejects one answer shape the select field cannot hold.
 function addSelectAnswerIssue(
   answer: ParticipantAnswerValue | undefined,
   field: AnswerFieldForValidation,

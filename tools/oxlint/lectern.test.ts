@@ -127,6 +127,12 @@ const tsLine: number = "text";
 // @ts-nocheck -- the fixture deliberately disables checking
 const tsExplained: number = "text";
 const second = 2; // oxlint-disable-line lectern/render-pure // bad
+// fallow-ignore-next-line complexity -- the fixture needs the directive.
+const fallowExplained = "ok";
+// fallow-ignore-next-line complexity // bad
+const fallowUnexplained = "bad";
+// fallow-ignore-file unused-file // bad
+const fallowFile = "bad";
 `,
   },
   "src/no-comments.ts": {
@@ -142,17 +148,33 @@ const three = 3; // narration // bad
 const four = 3;
 // https://github.com/blairlabs/lectern/issues/1
 const linked = 4;
+// Upstream bug: https://github.com/blairlabs/lectern/issues/2
+const linkedWithLabel = 5;
+// The retry loop backs off because the emulator rejects bursts, see https://github.com/blairlabs/lectern/issues/3. // bad
+const proseWithUrl = 6;
 // SPDX-License-Identifier: MIT
 // @license MIT
-const licensed = 5;
+const licensed = 7;
 /// <reference types="node" />
 // @vitest-environment node
 // oxlint-disable-next-line lectern/no-comments -- the fixture needs the directive.
 // eslint-disable-next-line lectern/no-comments -- the fixture needs the directive.
 // @ts-expect-error -- the fixture is deliberately invalid
 // prettier-ignore
-// fallow-ignore-next-line complexity
+// fallow-ignore-next-line complexity -- the fixture needs the directive.
 // SAFETY: the fixture marks an allowlisted comment.
+const asserted = { safe: true } as { readonly safe: true };
+declare const maybeDefined: string | undefined;
+// SAFETY: the non-null assertion is safe after the guard.
+const definite = maybeDefined!;
+const sameLine = 1 as number; // SAFETY: the fixture marks an allowlisted comment.
+// SAFETY: the fixture spans a directive.
+// eslint-disable-next-line typescript/no-unsafe-type-assertion -- the fixture needs the directive.
+const afterDirective = "ok" as string;
+// SAFETY: a const assertion is not a type assertion. // bad
+const constant = [1] as const;
+// SAFETY: no assertion follows this comment. // bad
+const plain = 8;
 /**
  * @vitest-environment jsdom
  */
@@ -161,7 +183,21 @@ const licensed = 5;
  */
 /* @vitest-environment node */
 /** narration in a doc block */ // bad
-const allowed = [one, two, three, four, linked, licensed];
+const allowed = [
+  one,
+  two,
+  three,
+  four,
+  linked,
+  linkedWithLabel,
+  licensed,
+  asserted,
+  definite,
+  sameLine,
+  afterDirective,
+  constant,
+  plain,
+];
 `,
   },
 };

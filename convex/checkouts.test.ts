@@ -75,7 +75,7 @@ async function checkoutsForEmail(t: ReturnType<typeof convexTest>, email: string
 
 async function scheduledJobs(t: ReturnType<typeof convexTest>, name: string) {
   return await t.run(async (ctx) =>
-    (await ctx.db.system.query("_scheduled_functions").collect()).filter(
+    (await ctx.db.system.query("_scheduled_functions").take(100)).filter(
       (job) => job.state.kind === "pending" && job.name.includes(name),
     ),
   );

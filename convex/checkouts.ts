@@ -152,6 +152,336 @@ async function scheduleHoldRelease(
   });
 }
 
+type CheckoutDraft = {
+  event: Doc<"events">;
+  name: string;
+  email: string;
+  fieldValues: FieldValues;
+  submissionKey: string;
+};
+
+type CheckoutPrice = {
+  amountCents: number;
+  discountCodeId: Id<"discountCodes"> | undefined;
+  resolvedCode: Doc<"discountCodes"> | undefined;
+};
+
+type CheckoutAttempts = {
+  pendingForSubmission: Doc<"checkoutSessions">[];
+  competing: Doc<"checkoutSessions">[];
+};
+
+async function loadCheckoutDraft(
+  ctx: MutationCtx,
+  args: {
+    eventSlug: string;
+    attendeeName: string;
+    attendeeEmail: string;
+    answers: Record<string, string | boolean | null>;
+  },
+  submissionKey: string,
+): Promise<CheckoutDraft> {
+  const { event } = await requirePublicEventBySlug(ctx, args.eventSlug);
+
+  if (!isAcceptingRegistrations(event.status)) {
+    throw new ConvexError("Registration is closed for this event");
+  }
+
+  if (event.ticketPriceCents <= 0) {
+    throw new ConvexError("This event does not require payment");
+  }
+
+  const { name, email } = validateAttendee(args.attendeeName, args.attendeeEmail);
+  const fieldValues = await validateAndBuildFieldValues(ctx, event, args.answers);
+
+  return { event, name, email, fieldValues, submissionKey };
+}
+
+async function loadAttemptsForSubmission(
+  ctx: MutationCtx,
+  eventId: Id<"events">,
+  submissionKey: string,
+): Promise<Doc<"checkoutSessions">[]> {
+  return (
+    await ctx.db
+      .query("checkoutSessions")
+      .withIndex("by_submission_key", (q) => q.eq("submissionKey", submissionKey))
+      .order("desc")
+      .take(CHECKOUT_ATTEMPTS_READ_LIMIT)
+  ).filter((c) => c.eventId === eventId);
+}
+
+async function loadLiveAttemptsForEmail(
+  ctx: MutationCtx,
+  eventId: Id<"events">,
+  email: string,
+  submissionKey: string,
+  now: number,
+): Promise<Doc<"checkoutSessions">[]> {
+  return (
+    await ctx.db
+      .query("checkoutSessions")
+      .withIndex("by_event_and_email", (q) => q.eq("eventId", eventId).eq("attendeeEmail", email))
+      .order("desc")
+      .take(CHECKOUT_ATTEMPTS_READ_LIMIT)
+  ).filter((c) => c.status === "pending" && c.submissionKey !== submissionKey && c.expiresAt > now);
+}
+
+function assertNoAttachedCheckout(competing: Doc<"checkoutSessions">[], now: number): void {
+  if (
+    competing.some(
+      (c) => c.stripeSessionId || (c.attachingUntil !== undefined && c.attachingUntil > now),
+    )
+  ) {
+    throw new ConvexError(
+      "A checkout for this email is already in progress. Complete it or try again shortly.",
+    );
+  }
+}
+
+function assertUnderAttemptCap(liveAttempts: Doc<"checkoutSessions">[]): void {
+  if (liveAttempts.length >= MAX_PENDING_CHECKOUTS_PER_EMAIL) {
+    throw new ConvexError(
+      `This email already has ${MAX_PENDING_CHECKOUTS_PER_EMAIL} checkouts in progress. Complete one or try again shortly.`,
+    );
+  }
+}
+
+async function loadAllowedAttempts(
+  ctx: MutationCtx,
+  draft: CheckoutDraft,
+  forSubmission: Doc<"checkoutSessions">[],
+  now: number,
+): Promise<CheckoutAttempts> {
+  await assertEmailAvailableForEvent(ctx, draft.event, draft.email);
+
+  const pendingForSubmission = forSubmission.filter((c) => c.status === "pending");
+
+  const pendingForEmail = await loadLiveAttemptsForEmail(
+    ctx,
+    draft.event._id,
+    draft.email,
+    draft.submissionKey,
+    now,
+  );
+
+  const competing = draft.event.allowMultipleRegistrationsPerEmail ? [] : pendingForEmail;
+
+  assertNoAttachedCheckout(competing, now);
+
+  if (draft.event.allowMultipleRegistrationsPerEmail) assertUnderAttemptCap(pendingForEmail);
+
+  return { pendingForSubmission, competing };
+}
+
+function supersededAttempts(attempts: CheckoutAttempts): Doc<"checkoutSessions">[] {
+  return [...attempts.pendingForSubmission, ...attempts.competing];
+}
+
+function discountHoldsToRelease(attempts: CheckoutAttempts): Id<"discountCodes">[] {
+  return supersededAttempts(attempts).flatMap((c) =>
+    c.discountUseReserved && c.discountCodeId ? [c.discountCodeId] : [],
+  );
+}
+
+function seatHoldCount(attempts: CheckoutAttempts): number {
+  return supersededAttempts(attempts).filter((c) => c.seatHeld).length;
+}
+
+function clampToMinimumCharge(amountCents: number): number {
+  return amountCents > 0 && amountCents < MIN_CHARGE_CENTS ? 0 : amountCents;
+}
+
+async function resolveCheckoutPrice(
+  ctx: MutationCtx,
+  event: Doc<"events">,
+  discountCode: string | undefined,
+  releasableHolds: readonly Id<"discountCodes">[],
+): Promise<CheckoutPrice> {
+  if (!discountCode?.trim()) {
+    return {
+      amountCents: clampToMinimumCharge(event.ticketPriceCents),
+      discountCodeId: undefined,
+      resolvedCode: undefined,
+    };
+  }
+
+  const resolved = await resolveDiscount(ctx, event, discountCode, releasableHolds);
+
+  return {
+    amountCents: clampToMinimumCharge(resolved.finalAmountCents),
+    discountCodeId: resolved.codeDoc._id,
+    resolvedCode: resolved.codeDoc,
+  };
+}
+
+function assertStripeConfigured(amountCents: number): void {
+  if (amountCents > 0 && !env.STRIPE_SECRET_KEY) {
+    throw new ConvexError("Stripe is not configured");
+  }
+}
+
+function findReusableCheckout(
+  pendingForSubmission: Doc<"checkoutSessions">[],
+  eventId: Id<"events">,
+  amountCents: number,
+  fingerprint: string,
+  now: number,
+): Doc<"checkoutSessions"> | undefined {
+  if (amountCents === 0) return undefined;
+
+  return pendingForSubmission.find((c) =>
+    isReusableCheckout(c, eventId, amountCents, fingerprint, now),
+  );
+}
+
+async function expireSupersededAttempts(
+  ctx: MutationCtx,
+  attempts: Doc<"checkoutSessions">[],
+  reusableId: Id<"checkoutSessions"> | undefined,
+  now: number,
+): Promise<void> {
+  for (const superseded of attempts) {
+    if (superseded._id === reusableId) continue;
+
+    await expirePendingCheckout(ctx, superseded, now);
+
+    if (superseded.stripeSessionId) {
+      await scheduleStripeSessionExpiry(ctx, superseded, superseded.stripeSessionId);
+    }
+  }
+}
+
+async function chooseCheckoutAttempt(
+  ctx: MutationCtx,
+  draft: CheckoutDraft,
+  price: CheckoutPrice,
+  attempts: CheckoutAttempts,
+  now: number,
+): Promise<Doc<"checkoutSessions"> | undefined> {
+  const fingerprint = checkoutFingerprint({
+    name: draft.name,
+    email: draft.email,
+    fieldValues: draft.fieldValues,
+    discountCodeId: price.discountCodeId,
+  });
+
+  const reusable = findReusableCheckout(
+    attempts.pendingForSubmission,
+    draft.event._id,
+    price.amountCents,
+    fingerprint,
+    now,
+  );
+
+  if (!reusable) {
+    await assertSeatsAvailable(ctx, draft.event, 1, { releasedHolds: seatHoldCount(attempts) });
+  }
+
+  await expireSupersededAttempts(ctx, supersededAttempts(attempts), reusable?._id, now);
+
+  return reusable;
+}
+
+async function completeFreeCheckout(
+  ctx: MutationCtx,
+  draft: CheckoutDraft,
+  price: CheckoutPrice,
+  now: number,
+): Promise<string> {
+  const { accessToken, registrationId } = await confirmRegistration(ctx, {
+    event: draft.event,
+    name: draft.name,
+    email: draft.email,
+    fieldValues: draft.fieldValues,
+  });
+
+  if (price.resolvedCode) await reserveDiscountUse(ctx, price.resolvedCode);
+
+  await ctx.db.insert("checkoutSessions", {
+    eventId: draft.event._id,
+    attendeeName: draft.name,
+    attendeeEmail: draft.email,
+    fieldValues: draft.fieldValues,
+    discountCodeId: price.discountCodeId,
+    discountUseReserved: false,
+    amountCents: 0,
+    status: "completed",
+    seatHeld: false,
+    registrationId,
+    submissionKey: draft.submissionKey,
+    stripeExpiresAt: Math.floor((now + STRIPE_SESSION_TTL_MS) / 1000),
+    expiresAt: now + CHECKOUT_TTL_MS,
+    updatedAt: now,
+  });
+
+  return accessToken;
+}
+
+function paidCheckoutResult(event: Doc<"events">, email: string) {
+  return {
+    kind: "paid" as const,
+    attendeeEmail: email,
+    eventName: event.name,
+    eventSlug: event.slug,
+  };
+}
+
+function reusedPaidCheckout(
+  reusable: Doc<"checkoutSessions">,
+  event: Doc<"events">,
+  email: string,
+) {
+  return {
+    ...paidCheckoutResult(event, email),
+    checkoutId: reusable._id,
+    amountCents: reusable.amountCents,
+    stripeSessionId: reusable.stripeSessionId ?? null,
+    stripeExpiresAt: reusable.stripeExpiresAt,
+  };
+}
+
+async function createPaidCheckout(
+  ctx: MutationCtx,
+  draft: CheckoutDraft,
+  price: CheckoutPrice,
+  now: number,
+) {
+  if (price.resolvedCode) await reserveDiscountUse(ctx, price.resolvedCode);
+
+  const stripeExpiresAt = Math.floor((now + STRIPE_SESSION_TTL_MS) / 1000);
+  const seatHeld = draft.event.capacity > 0;
+  const expiresAt = now + CHECKOUT_TTL_MS;
+
+  const checkoutId = await ctx.db.insert("checkoutSessions", {
+    eventId: draft.event._id,
+    attendeeName: draft.name,
+    attendeeEmail: draft.email,
+    fieldValues: draft.fieldValues,
+    discountCodeId: price.discountCodeId,
+    discountUseReserved: price.resolvedCode !== undefined,
+    amountCents: price.amountCents,
+    status: "pending",
+    seatHeld,
+    submissionKey: draft.submissionKey,
+    stripeExpiresAt,
+    attachingUntil: now + SESSION_ATTACH_LEASE_MS,
+    expiresAt,
+    updatedAt: now,
+  });
+
+  if (seatHeld) await holdSeat(ctx, draft.event._id);
+
+  await scheduleHoldRelease(ctx, checkoutId, expiresAt, seatHeld);
+
+  return {
+    checkoutId,
+    amountCents: price.amountCents,
+    stripeSessionId: null,
+    stripeExpiresAt,
+  };
+}
+
 export const prepare = internalMutation({
   args: {
     eventSlug: v.string(),
@@ -165,214 +495,51 @@ export const prepare = internalMutation({
     const submissionKey = args.submissionKey.trim();
 
     if (!isCheckoutAttemptKey(submissionKey)) throw new ConvexError("Invalid submission");
-    const { event } = await requirePublicEventBySlug(ctx, args.eventSlug);
 
-    if (!isAcceptingRegistrations(event.status)) {
-      throw new ConvexError("Registration is closed for this event");
-    }
-
-    if (event.ticketPriceCents <= 0) {
-      throw new ConvexError("This event does not require payment");
-    }
-
-    const { name, email } = validateAttendee(args.attendeeName, args.attendeeEmail);
-    const fieldValues = await validateAndBuildFieldValues(ctx, event, args.answers);
-
+    const draft = await loadCheckoutDraft(ctx, args, submissionKey);
     const now = Date.now();
+    const forSubmission = await loadAttemptsForSubmission(ctx, draft.event._id, submissionKey);
 
-    const forSubmission = (
-      await ctx.db
-        .query("checkoutSessions")
-        .withIndex("by_submission_key", (q) => q.eq("submissionKey", submissionKey))
-        .order("desc")
-        .take(CHECKOUT_ATTEMPTS_READ_LIMIT)
-    ).filter((c) => c.eventId === event._id);
-
-    const completedAccessToken = await completedAttemptAccessToken(ctx, forSubmission, event._id, {
-      name,
-      email,
-      fieldValues,
-      discountCode: args.discountCode,
-    });
+    const completedAccessToken = await completedAttemptAccessToken(
+      ctx,
+      forSubmission,
+      draft.event._id,
+      {
+        name: draft.name,
+        email: draft.email,
+        fieldValues: draft.fieldValues,
+        discountCode: args.discountCode,
+      },
+    );
 
     if (completedAccessToken) {
       return { kind: "registered" as const, accessToken: completedAccessToken };
     }
 
-    await assertEmailAvailableForEvent(ctx, event, email);
+    const attempts = await loadAllowedAttempts(ctx, draft, forSubmission, now);
 
-    const pendingForSubmission = forSubmission.filter((c) => c.status === "pending");
-
-    const competing = event.allowMultipleRegistrationsPerEmail
-      ? []
-      : (
-          await ctx.db
-            .query("checkoutSessions")
-            .withIndex("by_event_and_email", (q) =>
-              q.eq("eventId", event._id).eq("attendeeEmail", email),
-            )
-            .order("desc")
-            .take(CHECKOUT_ATTEMPTS_READ_LIMIT)
-        ).filter(
-          (c) => c.status === "pending" && c.submissionKey !== submissionKey && c.expiresAt > now,
-        );
-
-    if (
-      competing.some(
-        (c) => c.stripeSessionId || (c.attachingUntil !== undefined && c.attachingUntil > now),
-      )
-    ) {
-      throw new ConvexError(
-        "A checkout for this email is already in progress. Complete it or try again shortly.",
-      );
-    }
-
-    if (event.allowMultipleRegistrationsPerEmail) {
-      const liveAttempts = (
-        await ctx.db
-          .query("checkoutSessions")
-          .withIndex("by_event_and_email", (q) =>
-            q.eq("eventId", event._id).eq("attendeeEmail", email),
-          )
-          .order("desc")
-          .take(CHECKOUT_ATTEMPTS_READ_LIMIT)
-      ).filter(
-        (c) => c.status === "pending" && c.submissionKey !== submissionKey && c.expiresAt > now,
-      );
-
-      if (liveAttempts.length >= MAX_PENDING_CHECKOUTS_PER_EMAIL) {
-        throw new ConvexError(
-          `This email already has ${MAX_PENDING_CHECKOUTS_PER_EMAIL} checkouts in progress. Complete one or try again shortly.`,
-        );
-      }
-    }
-
-    const releasableHolds = [...pendingForSubmission, ...competing].flatMap((c) =>
-      c.discountUseReserved && c.discountCodeId ? [c.discountCodeId] : [],
+    const price = await resolveCheckoutPrice(
+      ctx,
+      draft.event,
+      args.discountCode,
+      discountHoldsToRelease(attempts),
     );
 
-    const releasedSeatHolds = [...pendingForSubmission, ...competing].filter(
-      (c) => c.seatHeld,
-    ).length;
+    assertStripeConfigured(price.amountCents);
 
-    let discountCodeId: Id<"discountCodes"> | undefined;
-    let resolvedCode: Doc<"discountCodes"> | undefined;
-    let amountCents = event.ticketPriceCents;
+    const reusable = await chooseCheckoutAttempt(ctx, draft, price, attempts, now);
 
-    if (args.discountCode?.trim()) {
-      const resolved = await resolveDiscount(ctx, event, args.discountCode, releasableHolds);
-      amountCents = resolved.finalAmountCents;
-      discountCodeId = resolved.codeDoc._id;
-      resolvedCode = resolved.codeDoc;
-    }
-
-    if (amountCents > 0 && amountCents < MIN_CHARGE_CENTS) amountCents = 0;
-
-    if (amountCents > 0 && !env.STRIPE_SECRET_KEY) {
-      throw new ConvexError("Stripe is not configured");
-    }
-
-    const fingerprint = checkoutFingerprint({ name, email, fieldValues, discountCodeId });
-
-    const reusable =
-      amountCents > 0
-        ? pendingForSubmission.find((c) =>
-            isReusableCheckout(c, event._id, amountCents, fingerprint, now),
-          )
-        : undefined;
-
-    if (!reusable) {
-      await assertSeatsAvailable(ctx, event, 1, { releasedHolds: releasedSeatHolds });
-    }
-
-    for (const superseded of [...pendingForSubmission, ...competing]) {
-      if (superseded._id === reusable?._id) continue;
-      await expirePendingCheckout(ctx, superseded, now);
-
-      if (superseded.stripeSessionId) {
-        await scheduleStripeSessionExpiry(ctx, superseded, superseded.stripeSessionId);
-      }
-    }
-
-    if (amountCents === 0) {
-      const { accessToken, registrationId } = await confirmRegistration(ctx, {
-        event,
-        name,
-        email,
-        fieldValues,
-      });
-
-      if (resolvedCode) await reserveDiscountUse(ctx, resolvedCode);
-      await ctx.db.insert("checkoutSessions", {
-        eventId: event._id,
-        attendeeName: name,
-        attendeeEmail: email,
-        fieldValues,
-        discountCodeId,
-        discountUseReserved: false,
-        amountCents: 0,
-        status: "completed",
-        seatHeld: false,
-        registrationId,
-        submissionKey,
-        stripeExpiresAt: Math.floor((now + STRIPE_SESSION_TTL_MS) / 1000),
-        expiresAt: now + CHECKOUT_TTL_MS,
-        updatedAt: now,
-      });
+    if (price.amountCents === 0) {
+      const accessToken = await completeFreeCheckout(ctx, draft, price, now);
 
       return { kind: "registered" as const, accessToken };
     }
 
-    const paidResult = {
-      kind: "paid" as const,
-      attendeeEmail: email,
-      eventName: event.name,
-      eventSlug: event.slug,
-    };
+    if (reusable) return reusedPaidCheckout(reusable, draft.event, draft.email);
 
-    if (reusable) {
-      return {
-        ...paidResult,
-        checkoutId: reusable._id,
-        amountCents: reusable.amountCents,
-        stripeSessionId: reusable.stripeSessionId ?? null,
-        stripeExpiresAt: reusable.stripeExpiresAt,
-      };
-    }
+    const created = await createPaidCheckout(ctx, draft, price, now);
 
-    if (resolvedCode) await reserveDiscountUse(ctx, resolvedCode);
-    const stripeExpiresAt = Math.floor((now + STRIPE_SESSION_TTL_MS) / 1000);
-    const seatHeld = event.capacity > 0;
-    const expiresAt = now + CHECKOUT_TTL_MS;
-
-    const checkoutId = await ctx.db.insert("checkoutSessions", {
-      eventId: event._id,
-      attendeeName: name,
-      attendeeEmail: email,
-      fieldValues,
-      discountCodeId,
-      discountUseReserved: resolvedCode !== undefined,
-      amountCents,
-      status: "pending",
-      seatHeld,
-      submissionKey,
-      stripeExpiresAt,
-      attachingUntil: now + SESSION_ATTACH_LEASE_MS,
-      expiresAt,
-      updatedAt: now,
-    });
-
-    if (seatHeld) await holdSeat(ctx, event._id);
-
-    await scheduleHoldRelease(ctx, checkoutId, expiresAt, seatHeld);
-
-    return {
-      ...paidResult,
-      checkoutId,
-      amountCents,
-      stripeSessionId: null,
-      stripeExpiresAt,
-    };
+    return { ...paidCheckoutResult(draft.event, draft.email), ...created };
   },
 });
 

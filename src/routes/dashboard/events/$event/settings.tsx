@@ -85,14 +85,7 @@ function EventSettings() {
         {
           value: "publishing",
           label: "Lifecycle",
-          content: (
-            <EventPublishingCard
-              key={event._id}
-              eventId={eventId}
-              isAdmin={isAdmin}
-              status={event.status}
-            />
-          ),
+          content: <EventPublishingCard key={event._id} event={event} isAdmin={isAdmin} />,
         },
         {
           value: "pricing",

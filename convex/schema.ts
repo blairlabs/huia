@@ -202,6 +202,7 @@ export default defineSchema({
     waitlistConfirmationText: v.optional(v.string()),
     bannerStorageId: v.optional(v.id("_storage")),
     imageUploadId: v.optional(v.id("eventImageUploads")),
+    previewToken: v.optional(v.string()),
     registeredCount: v.number(),
     checkedInCount: v.number(),
     waitlistCount: v.number(),
@@ -213,7 +214,8 @@ export default defineSchema({
     .index("by_slug", ["slug"])
     .index("by_org_and_status", ["orgId", "status"])
     .index("by_org_is_public_last_day_sort", ["orgId", "isPublic", "lastDaySort"])
-    .index("by_banner_storage", ["bannerStorageId"]),
+    .index("by_banner_storage", ["bannerStorageId"])
+    .index("by_preview_token", ["previewToken"]),
 
   participantFields: defineTable({
     eventId: v.id("events"),

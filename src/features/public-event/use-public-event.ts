@@ -14,6 +14,10 @@ export function publicEventQuery(eventSlug: string, submissionKey?: string) {
   );
 }
 
+export function previewEventQuery(eventSlug: string, token: string) {
+  return convexQuery(api.events.getPreview, { eventSlug, token });
+}
+
 export function usePublicEvent(eventSlug: string) {
   const submissionKey = useCheckoutSubmissionKey(eventSlug);
   const { data: serverData } = useSuspenseQuery(publicEventQuery(eventSlug));
@@ -33,6 +37,21 @@ export function usePublicEvent(eventSlug: string) {
         spotsRemaining: publicEvent.event.spotsRemaining,
         hasSubmissionKey: submissionKey !== undefined,
         keyedResultPending: isPlaceholderData,
+      }),
+  };
+}
+
+export function usePreviewEvent(eventSlug: string, token: string) {
+  const { data: publicEvent } = useSuspenseQuery(previewEventQuery(eventSlug, token));
+
+  return {
+    publicEvent,
+    isFull:
+      publicEvent !== null &&
+      isEventFullForVisitor({
+        spotsRemaining: publicEvent.event.spotsRemaining,
+        hasSubmissionKey: false,
+        keyedResultPending: false,
       }),
   };
 }

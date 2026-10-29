@@ -15,16 +15,40 @@ import { cn } from "@/lib/utils";
 import { formatEventDates, formatPrice } from "@/lib/format";
 import { isAcceptingRegistrations, isWaitlistStatus } from "@/shared/event-status";
 import { hasRichTextContent } from "@/shared/rich-text-plain-text";
-import { usePublicEvent } from "@/features/public-event/use-public-event";
+import {
+  usePreviewEvent,
+  usePublicEvent,
+  type PublicEvent,
+} from "@/features/public-event/use-public-event";
 
 export function PublicEventPage({ event }: { event: string }) {
-  const { publicEvent: data, isFull } = usePublicEvent(event);
+  const { publicEvent, isFull } = usePublicEvent(event);
 
+  return <PublicEventView eventSlug={event} data={publicEvent} isFull={isFull} />;
+}
+
+export function PublicEventPreviewPage({ event, token }: { event: string; token: string }) {
+  const { publicEvent, isFull } = usePreviewEvent(event, token);
+
+  return <PublicEventView eventSlug={event} data={publicEvent} isFull={isFull} preview />;
+}
+
+function PublicEventView({
+  eventSlug,
+  data,
+  isFull,
+  preview = false,
+}: {
+  eventSlug: string;
+  data: PublicEvent | null;
+  isFull: boolean;
+  preview?: boolean;
+}) {
   if (data === null) throw notFound();
 
   const { event: ev, org } = data;
-  const acceptingRegistrations = isAcceptingRegistrations(ev.status);
-  const waitlistOpen = isWaitlistStatus(ev.status);
+  const acceptingRegistrations = !preview && isAcceptingRegistrations(ev.status);
+  const waitlistOpen = !preview && isWaitlistStatus(ev.status);
 
   return (
     <PublicPage org={org}>
@@ -35,6 +59,15 @@ export function PublicEventPage({ event }: { event: string }) {
 
         <Container as="main" size="5xl" className="py-0 pb-24">
           <Stack gap={6}>
+            {preview ? (
+              <Stack gap={1} className="rounded-xl border border-dashed px-4 py-3">
+                <Text variant="subheading">Preview</Text>
+                <Text variant="muted">
+                  This is a Draft. Registration is disabled and the page is not public.
+                </Text>
+              </Stack>
+            ) : null}
+
             {ev.imageUrl ? (
               <div className="overflow-hidden rounded-2xl border bg-muted">
                 <img
@@ -81,10 +114,10 @@ export function PublicEventPage({ event }: { event: string }) {
             ) : null}
 
             {waitlistOpen ? (
-              <WaitlistForm event={event} confirmationText={ev.waitlistConfirmationText} />
+              <WaitlistForm event={eventSlug} confirmationText={ev.waitlistConfirmationText} />
             ) : null}
 
-            {!waitlistOpen && !acceptingRegistrations ? (
+            {!preview && !waitlistOpen && !acceptingRegistrations ? (
               <Text variant="muted">Registration is currently closed.</Text>
             ) : null}
 
@@ -93,7 +126,7 @@ export function PublicEventPage({ event }: { event: string }) {
                 {acceptingRegistrations && !isFull ? (
                   <Link
                     to="/events/$event/register"
-                    params={{ event: event }}
+                    params={{ event: eventSlug }}
                     className={cn(buttonVariants({ size: "lg" }))}
                   >
                     Register

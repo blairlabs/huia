@@ -30,6 +30,8 @@ export const CHECKOUT_ATTEMPTS_READ_LIMIT = 100;
 
 export const SESSION_ATTACH_LEASE_MS = 5 * 60 * 1000;
 
+export const TICKET_HANDOFF_WINDOW_MS = 60 * 60 * 1000;
+
 export const MAX_EVENT_CAPACITY = 100_000;
 
 export const MAX_PARTICIPANT_FIELDS = 50;

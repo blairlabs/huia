@@ -1,8 +1,8 @@
 /// <reference types="vite/client" />
 import { convexTest } from "convex-test";
 import { afterEach, beforeEach, expect, test, vi } from "vitest";
-import { internal } from "./_generated/api";
-import { SESSION_ATTACH_LEASE_MS } from "./lib/limits";
+import { api, internal } from "./_generated/api";
+import { SESSION_ATTACH_LEASE_MS, TICKET_HANDOFF_WINDOW_MS } from "./lib/limits";
 import schema from "./schema";
 import { insertEvent, insertOrganization, nextSubmissionKey } from "./test/lecternFixtures";
 
@@ -135,6 +135,47 @@ test("a replayed webhook returns the original ticket without registering twice",
   expect(state.registrations).toHaveLength(1);
   expect(state.tickets).toHaveLength(1);
   expect(state.event?.registeredCount).toBe(1);
+});
+
+test("the success page hands over the Ticket while the Checkout is recent", async () => {
+  const { t, prepared } = await preparePaidCheckout("ana@example.com");
+
+  await t.mutation(internal.checkouts.attachSession, {
+    checkoutId: prepared.checkoutId,
+    stripeSessionId: "cs_test_handoff_open",
+  });
+
+  const completed = await t.mutation(internal.checkouts.complete, {
+    stripeSessionId: "cs_test_handoff_open",
+  });
+
+  const status = await t.query(api.checkouts.statusBySession, {
+    stripeSessionId: "cs_test_handoff_open",
+  });
+
+  expect(status).toEqual({ status: "completed", accessToken: completed?.accessToken });
+});
+
+test("the Stripe session id stops returning the Ticket once the handoff window closes", async () => {
+  const { t, prepared } = await preparePaidCheckout("ana@example.com");
+
+  await t.mutation(internal.checkouts.attachSession, {
+    checkoutId: prepared.checkoutId,
+    stripeSessionId: "cs_test_handoff_closed",
+  });
+
+  await t.mutation(internal.checkouts.complete, {
+    stripeSessionId: "cs_test_handoff_closed",
+  });
+
+  vi.advanceTimersByTime(TICKET_HANDOFF_WINDOW_MS + 1);
+  await t.finishInProgressScheduledFunctions();
+
+  const status = await t.query(api.checkouts.statusBySession, {
+    stripeSessionId: "cs_test_handoff_closed",
+  });
+
+  expect(status).toEqual({ status: "completed" });
 });
 
 test("a competing attempt inside the attach lease is refused", async () => {

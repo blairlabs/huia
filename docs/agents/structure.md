@@ -24,12 +24,12 @@ Features: `access`, `account`, `auth`, `check-in`, `communications`, `dev-mailbo
 - Files inside a feature are flat. No `components/`, `hooks/` or `lib/` subfolders. The one exception is `printables/pdf/`, which holds the lazily loaded PDF code.
 - No barrels. Do not add `index.ts` or `index.tsx` re-export files anywhere. Import from the file that defines the thing.
 - Name files after what they export, with the domain in the name: `participants-table.tsx`, not `table.tsx` or `index.tsx`.
-- A feature may import from another feature's file when it needs one thing from it (printables uses participants' columns). If two features need the same thing, move it to `src/components/`, `src/hooks/` or `src/lib/`.
+- A module about one domain stays in that domain's feature, even when another feature imports it: printables imports `features/participants/participant-columns.tsx` directly. Domain-neutral code (a generic dialog, table helper or formatter) used by two or more features moves to `src/components/`, `src/hooks/` or `src/lib/`.
 - Tests sit beside the module they test: `participant-csv.test.ts` next to `participant-csv.ts`.
 
 ## Shared code in `src/`
 
-Code goes in `src/components/`, `src/hooks/` or `src/lib/` only when two or more features use it, or when it is app setup (`convex.ts`, `env.ts`, `router-context.ts`, `auth.tsx`). Code with one consumer moves into that feature.
+Code goes in `src/components/`, `src/hooks/` or `src/lib/` only when it is domain-neutral and two or more features use it, or when it is app setup (`convex.ts`, `env.ts`, `router-context.ts`, `auth.tsx`). Code with one consumer moves into that feature.
 
 `src/components/` groups the shared kit by purpose: `ui/` (shadcn, never edited by hand), `data-table/`, `csv-import/`, `forms/`, `shell/` (dashboard layout, sidebar, breadcrumbs), `public/` (public page chrome), `rich-text/`, `skeletons/`, `map/`.
 

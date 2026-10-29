@@ -150,13 +150,16 @@ _Avoid_: Partner, supporter
 An email an Admin sends to an Event's Participants, now or at a scheduled time. A scheduled Campaign can also be sent immediately instead of waiting for its scheduled time. Every Registration gets its own personalised copy, so a parent who registered two children gets one email per child. Campaigns are service messages about an Event the Participant registered (and often paid) for, so there is no unsubscribe; a Draft Event cannot send them. The Waitlist email is separate and goes to Waitlist Entries, not Participants.
 _Avoid_: Broadcast, newsletter, mailing list, marketing email
 
-**Discord webhook**:
-A Discord channel webhook an Admin connects on Settings → Discord webhook. Lectern posts a message when a Participant registers or a person joins a Waitlist. The message carries only the person's name, the Event's name, date and location, and a count; it never carries an email address, Participant Field answer, or Ticket link.
-_Avoid_: Integration, bot, notification (generic)
+**Notification**:
+A destination an Admin connects on Settings → Notifications. Each Notification has a channel, its connection details, and the events it reports, such as a registration, check-in, payment, Campaign, or Event change. The message carries only the safe facts for that event and never includes an email address, Participant Field answer, or Ticket link.
+_Avoid_: Webhook, integration, alert, bot
+
+**Notification channel**:
+The service a Notification delivers through. Discord webhooks and Pushover are supported; email is not a channel yet.
 
 ## Relationships
 
-- The **Organisation** has many **Memberships** and many **Events**.
+- The **Organisation** has many **Memberships**, many **Events**, and many **Notifications**.
 - An **Event** has a **Capacity**, and a pending **Checkout** holds a seat against it.
 - An **Event** has many **Participant Fields**, **Discount Codes**, **Checkouts**, **Registrations**, and **Waitlist Entries**, and at most one **Badge Template**.
 - A **Registration** belongs to one **Participant** and has one **Ticket**.

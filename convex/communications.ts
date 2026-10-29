@@ -10,6 +10,7 @@ import { isPublicEventStatus } from "./lib/eventStatus";
 import { listActiveParticipantFields } from "./lib/participantFields";
 import { LIST_LIMIT, MAX_CAMPAIGN_SCHEDULE_AHEAD_MS } from "./lib/limits";
 import { availableVariables } from "./lib/templateVariables";
+import { eventDashboardUrl, scheduleEventNotification } from "./lib/notificationTriggers";
 import { deliveryStatus } from "./schema";
 
 const SUBJECT_MAX = 200;
@@ -241,6 +242,14 @@ export const createAndSend = mutation({
       );
 
       await ctx.db.patch("emailCampaigns", campaignId, { dispatchFunctionId });
+
+      await scheduleEventNotification(ctx, {
+        orgId: event.orgId,
+        kind: "campaign.scheduled",
+        event,
+        campaign: { subject, recipientCount: 0 },
+        url: eventDashboardUrl(event._id, "communications"),
+      });
     } else {
       await ctx.scheduler.runAfter(0, internal.communicationsDispatch.dispatch, {
         campaignId,

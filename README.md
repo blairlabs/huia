@@ -125,7 +125,18 @@ The first person to sign in becomes the admin. Anyone else who signs in gets a u
 
 On a fresh deployment with no organisation row, `ensureOrg` creates a public organisation named **Organisation** as part of the first sign-in. It does not fail with "Organisation is not set up". Rename the organisation in **Settings** after signing in.
 
+### Notifications
+
+Outbound Notifications live on **Settings → Notifications**. Add as many destinations as needed, each with its own event toggles:
+
+- **Discord webhook** — paste the channel webhook URL from the channel's settings → Integrations → Webhooks.
+- **Pushover** — create a Pushover application for its application token, and copy your user key from Pushover's dashboard. Each Notification stores both credentials.
+
+Lectern posts when something happens, such as a registration, check-in, payment, Campaign, or Event change. Each Notification chooses which events it receives. Messages include the person's name where relevant, Event details, a count, and a dashboard link; they never include email addresses, Participant Field answers, or Ticket links. Email notifications are not supported yet.
+
 ### Webhooks
+
+Inbound webhooks for email delivery and payments:
 
 #### Resend webhook
 

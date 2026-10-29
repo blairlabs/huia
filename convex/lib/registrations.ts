@@ -7,7 +7,8 @@ import { isValidEmail } from "./email";
 import { isAnswerEmpty } from "./participantAnswers";
 import { incrementFieldAnswerCountsFromValues } from "@/convex/lib/participantFieldAnswerCounts";
 import { randomToken } from "./tokens";
-import { scheduleDiscordWebhookEvent } from "./discordWebhookDelivery";
+import { isEventFull } from "./capacity";
+import { eventDashboardUrl, scheduleEventNotification } from "./notificationTriggers";
 
 type AnswerValue = string | boolean | null;
 
@@ -173,11 +174,14 @@ export async function confirmRegistration(
     email: string;
     fieldValues: FieldValues;
     fromHold?: boolean;
+    amountCents?: number;
   },
 ): Promise<{ accessToken: string; registrationId: Id<"registrations"> }> {
   const event = await ctx.db.get("events", args.event._id);
 
   if (!event) throw new ConvexError("Event not found");
+
+  const wasFull = isEventFull(event);
 
   const result = await insertRegistrationWithTicket(ctx, {
     event,
@@ -185,7 +189,6 @@ export async function confirmRegistration(
     email: args.email,
     fieldValues: args.fieldValues,
     sendConfirmationEmail: true,
-    notifyWebhook: true,
   });
 
   const heldCount = args.fromHold ? Math.max(0, event.heldCount - 1) : event.heldCount;
@@ -198,6 +201,38 @@ export async function confirmRegistration(
 
   await incrementFieldAnswerCountsFromValues(ctx, args.fieldValues);
 
+  const updated = await ctx.db.get("events", event._id);
+
+  if (updated) {
+    await scheduleEventNotification(ctx, {
+      orgId: event.orgId,
+      kind: "registration.created",
+      event: updated,
+      person: args.name,
+      url: eventDashboardUrl(event._id, "participants"),
+    });
+
+    if ((args.amountCents ?? 0) > 0) {
+      await scheduleEventNotification(ctx, {
+        orgId: event.orgId,
+        kind: "payment.received",
+        event: updated,
+        person: args.name,
+        amountCents: args.amountCents,
+        url: eventDashboardUrl(event._id, "participants"),
+      });
+    }
+
+    if (wasFull !== isEventFull(updated)) {
+      await scheduleEventNotification(ctx, {
+        orgId: event.orgId,
+        kind: isEventFull(updated) ? "event.full" : "event.space_available",
+        event: updated,
+        url: eventDashboardUrl(event._id, "participants"),
+      });
+    }
+  }
+
   return result;
 }
 
@@ -209,7 +244,6 @@ export async function insertRegistrationWithTicket(
     email: string;
     fieldValues: FieldValues;
     sendConfirmationEmail: boolean;
-    notifyWebhook?: boolean;
   },
 ): Promise<{ accessToken: string; registrationId: Id<"registrations"> }> {
   const now = Date.now();
@@ -234,15 +268,6 @@ export async function insertRegistrationWithTicket(
   if (args.sendConfirmationEmail) {
     await ctx.scheduler.runAfter(0, internal.emails.sendConfirmation, {
       accessToken,
-    });
-  }
-
-  if (args.notifyWebhook) {
-    await scheduleDiscordWebhookEvent(ctx, {
-      orgId: args.event.orgId,
-      eventId: args.event._id,
-      kind: "registration.created",
-      participantName: args.name,
     });
   }
 

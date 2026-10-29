@@ -22,6 +22,7 @@ import { Route as TTokenRouteImport } from './routes/t/$token'
 import { Route as DashboardEventsIndexRouteImport } from './routes/dashboard/events/index'
 import { Route as DashboardSettingsIndexRouteImport } from './routes/dashboard/settings/index'
 import { Route as DashboardSettingsAccountRouteImport } from './routes/dashboard/settings/account'
+import { Route as DashboardSettingsNotificationsRouteImport } from './routes/dashboard/settings/notifications'
 import { Route as EventsEventIndexRouteImport } from './routes/events/$event/index'
 import { Route as EventsEventRegisterRouteImport } from './routes/events/$event/register'
 import { Route as EventsEventSuccessRouteImport } from './routes/events/$event/success'
@@ -100,6 +101,12 @@ const DashboardSettingsAccountRoute =
   DashboardSettingsAccountRouteImport.update({
     id: '/account',
     path: '/account',
+    getParentRoute: () => DashboardSettingsRouteRoute,
+  } as any)
+const DashboardSettingsNotificationsRoute =
+  DashboardSettingsNotificationsRouteImport.update({
+    id: '/notifications',
+    path: '/notifications',
     getParentRoute: () => DashboardSettingsRouteRoute,
   } as any)
 const EventsEventIndexRoute = EventsEventIndexRouteImport.update({
@@ -195,6 +202,7 @@ export interface FileRoutesByFullPath {
   '/t/$token': typeof TTokenRoute
   '/dashboard/': typeof DashboardIndexRoute
   '/dashboard/settings/account': typeof DashboardSettingsAccountRoute
+  '/dashboard/settings/notifications': typeof DashboardSettingsNotificationsRoute
   '/events/$event/register': typeof EventsEventRegisterRoute
   '/events/$event/success': typeof EventsEventSuccessRoute
   '/dashboard/events/': typeof DashboardEventsIndexRoute
@@ -221,6 +229,7 @@ export interface FileRoutesByTo {
   '/t/$token': typeof TTokenRoute
   '/dashboard': typeof DashboardIndexRoute
   '/dashboard/settings/account': typeof DashboardSettingsAccountRoute
+  '/dashboard/settings/notifications': typeof DashboardSettingsNotificationsRoute
   '/events/$event/register': typeof EventsEventRegisterRoute
   '/events/$event/success': typeof EventsEventSuccessRoute
   '/dashboard/events': typeof DashboardEventsIndexRoute
@@ -250,6 +259,7 @@ export interface FileRoutesById {
   '/t/$token': typeof TTokenRoute
   '/dashboard/': typeof DashboardIndexRoute
   '/dashboard/settings/account': typeof DashboardSettingsAccountRoute
+  '/dashboard/settings/notifications': typeof DashboardSettingsNotificationsRoute
   '/events/$event/register': typeof EventsEventRegisterRoute
   '/events/$event/success': typeof EventsEventSuccessRoute
   '/dashboard/events/': typeof DashboardEventsIndexRoute
@@ -280,6 +290,7 @@ export interface FileRouteTypes {
     | '/t/$token'
     | '/dashboard/'
     | '/dashboard/settings/account'
+    | '/dashboard/settings/notifications'
     | '/events/$event/register'
     | '/events/$event/success'
     | '/dashboard/events/'
@@ -306,6 +317,7 @@ export interface FileRouteTypes {
     | '/t/$token'
     | '/dashboard'
     | '/dashboard/settings/account'
+    | '/dashboard/settings/notifications'
     | '/events/$event/register'
     | '/events/$event/success'
     | '/dashboard/events'
@@ -334,6 +346,7 @@ export interface FileRouteTypes {
     | '/t/$token'
     | '/dashboard/'
     | '/dashboard/settings/account'
+    | '/dashboard/settings/notifications'
     | '/events/$event/register'
     | '/events/$event/success'
     | '/dashboard/events/'
@@ -457,6 +470,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof DashboardSettingsAccountRouteImport
       parentRoute: typeof DashboardSettingsRouteRoute
     }
+    '/dashboard/settings/notifications': {
+      id: '/dashboard/settings/notifications'
+      path: '/notifications'
+      fullPath: '/dashboard/settings/notifications'
+      preLoaderRoute: typeof DashboardSettingsNotificationsRouteImport
+      parentRoute: typeof DashboardSettingsRouteRoute
+    }
     '/events/$event/': {
       id: '/events/$event/'
       path: '/events/$event'
@@ -560,12 +580,14 @@ declare module '@tanstack/react-router' {
 
 interface DashboardSettingsRouteRouteChildren {
   DashboardSettingsAccountRoute: typeof DashboardSettingsAccountRoute
+  DashboardSettingsNotificationsRoute: typeof DashboardSettingsNotificationsRoute
   DashboardSettingsIndexRoute: typeof DashboardSettingsIndexRoute
 }
 
 const DashboardSettingsRouteRouteChildren: DashboardSettingsRouteRouteChildren =
   {
     DashboardSettingsAccountRoute: DashboardSettingsAccountRoute,
+    DashboardSettingsNotificationsRoute: DashboardSettingsNotificationsRoute,
     DashboardSettingsIndexRoute: DashboardSettingsIndexRoute,
   }
 

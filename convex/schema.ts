@@ -1,7 +1,7 @@
 import { defineSchema, defineTable } from "convex/server";
 import { v, type Infer, type Validator } from "convex/values";
 import { vEmailId } from "@convex-dev/resend";
-import { discordWebhookEventType } from "./lib/discordWebhookEvents";
+import { notificationEventType } from "./lib/notificationEvents";
 
 type JsonValue = string | number | boolean | null | JsonValue[] | { [key: string]: JsonValue };
 
@@ -429,6 +429,7 @@ export default defineSchema({
     recipientCount: v.number(),
     batchesStarted: v.number(),
     dispatchStartedAt: v.optional(v.number()),
+    failureNotifiedAt: v.optional(v.number()),
     activeBatch: v.optional(
       v.object({
         number: v.number(),
@@ -460,10 +461,21 @@ export default defineSchema({
     .index("by_resend_email_id", ["resendEmailId"])
     .index("by_dev_outbox_id", ["devOutboxId"]),
 
-  discordWebhooks: defineTable({
+  notifications: defineTable({
     orgId: v.id("organizations"),
-    url: v.string(),
-    enabledEvents: v.array(discordWebhookEventType),
+    label: v.optional(v.string()),
+    enabledEvents: v.array(notificationEventType),
+    connection: v.union(
+      v.object({
+        channel: v.literal("discord"),
+        webhookUrl: v.string(),
+      }),
+      v.object({
+        channel: v.literal("pushover"),
+        appToken: v.string(),
+        userKey: v.string(),
+      }),
+    ),
     lastAttemptAt: v.optional(v.number()),
     lastSuccessAt: v.optional(v.number()),
     lastError: v.optional(v.string()),

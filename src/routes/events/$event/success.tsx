@@ -97,7 +97,7 @@ function PaymentStatusContent({
         <Stack gap={1} className="items-center">
           <Text variant="title">You're registered!</Text>
           <Text variant="muted">
-            Your confirmation email has the link to your Ticket. Open it any time to see your QR
+            Your confirmation email has the link to your ticket. Open it any time to see your QR
             code for check-in.
           </Text>
         </Stack>

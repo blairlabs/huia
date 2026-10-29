@@ -7,7 +7,7 @@ import { isValidEmail } from "./email";
 import { isAnswerEmpty } from "./participantAnswers";
 import { incrementFieldAnswerCountsFromValues } from "@/convex/lib/participantFieldAnswerCounts";
 import { randomToken } from "./tokens";
-import { scheduleDiscordWebhookEvent } from "./discordWebhookDelivery";
+import { scheduleNotificationEvent } from "./notificationDelivery";
 
 type AnswerValue = string | boolean | null;
 
@@ -185,7 +185,7 @@ export async function confirmRegistration(
     email: args.email,
     fieldValues: args.fieldValues,
     sendConfirmationEmail: true,
-    notifyWebhook: true,
+    notify: true,
   });
 
   const heldCount = args.fromHold ? Math.max(0, event.heldCount - 1) : event.heldCount;
@@ -209,7 +209,7 @@ export async function insertRegistrationWithTicket(
     email: string;
     fieldValues: FieldValues;
     sendConfirmationEmail: boolean;
-    notifyWebhook?: boolean;
+    notify?: boolean;
   },
 ): Promise<{ accessToken: string; registrationId: Id<"registrations"> }> {
   const now = Date.now();
@@ -237,8 +237,8 @@ export async function insertRegistrationWithTicket(
     });
   }
 
-  if (args.notifyWebhook) {
-    await scheduleDiscordWebhookEvent(ctx, {
+  if (args.notify) {
+    await scheduleNotificationEvent(ctx, {
       orgId: args.event.orgId,
       eventId: args.event._id,
       kind: "registration.created",

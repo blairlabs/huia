@@ -1,5 +1,15 @@
-import { HEX_COLOR } from "./color";
-import type { DiscordWebhookEventType } from "./discordWebhookEvents";
+import {
+  accentColorToInt,
+  formatEventDates,
+  notificationCount,
+  notificationCountLabel,
+  notificationHeading,
+  notificationVerb,
+  safeText,
+  truncate,
+  type NotificationBrand,
+  type NotificationEventFacts,
+} from "./notificationContent";
 
 const DISCORD_WEBHOOK_HOSTS = new Set([
   "discord.com",
@@ -10,43 +20,16 @@ const DISCORD_WEBHOOK_HOSTS = new Set([
 
 const DISCORD_WEBHOOK_PATH = /^\/api\/(?:v\d+\/)?webhooks\/\d+\/[\w-]+$/;
 
-const DEFAULT_ACCENT_COLOR = 0x5865f2;
-
 const TITLE_LIMIT = 256;
-const DESCRIPTION_LIMIT = 4096;
+const DESCRIPTION_LIMIT = 4_096;
 const AUTHOR_LIMIT = 256;
-const FOOTER_LIMIT = 2048;
+const FOOTER_LIMIT = 2_048;
 const USERNAME_LIMIT = 80;
 
 const PARTICIPANT_NAME_LIMIT = 256;
 const EVENT_NAME_LIMIT = 256;
 const LOCATION_LIMIT = 256;
 const WHEN_LIMIT = 128;
-
-const eventDateFormat = new Intl.DateTimeFormat("en-NZ", {
-  dateStyle: "full",
-  timeZone: "UTC",
-});
-
-export type DiscordBrand = {
-  name: string;
-  accentColor?: string | null;
-  iconUrl?: string | null;
-  logoUrl?: string | null;
-};
-
-export type DiscordEventFacts = {
-  kind: DiscordWebhookEventType;
-  participantName: string;
-  name: string;
-  startDate?: number | null;
-  endDate?: number | null;
-  location?: string | null;
-  registeredCount: number;
-  waitlistCount: number;
-  url?: string;
-  timestamp?: number;
-};
 
 export type DiscordEmbed = {
   author: { name: string; icon_url?: string };
@@ -67,60 +50,21 @@ export type DiscordWebhookPayload = {
   embeds: DiscordEmbed[];
 };
 
-function truncate(value: string, maxLength: number): string {
-  if (value.length <= maxLength) return value;
-
-  return `${value.slice(0, maxLength - 1)}…`;
-}
-
-function clean(value: string): string {
-  let cleaned = "";
-
-  for (const character of value) {
-    const code = character.codePointAt(0) ?? 0;
-    cleaned += code < 32 || code === 127 ? " " : character;
-  }
-
-  return cleaned.trim();
-}
-
 function escapeMarkdown(value: string): string {
   return value.replaceAll(/[\\*_~`|>()[\]<]/g, "\\$&");
 }
 
-function safeText(value: string, maxLength: number): string {
-  return truncate(clean(value), maxLength);
+function avatarUrl(brand: NotificationBrand): string | undefined {
+  return brand.iconUrl ?? brand.logoUrl ?? undefined;
 }
 
-function isSameUtcCalendarDay(a: Date, b: Date): boolean {
-  return (
-    a.getUTCFullYear() === b.getUTCFullYear() &&
-    a.getUTCMonth() === b.getUTCMonth() &&
-    a.getUTCDate() === b.getUTCDate()
-  );
-}
+function authorFor(brand: NotificationBrand) {
+  const iconUrl = avatarUrl(brand);
+  const author: DiscordEmbed["author"] = { name: safeText(brand.name, AUTHOR_LIMIT) };
 
-export function formatEventDates(start?: number | null, end?: number | null): string | null {
-  if (start && end) {
-    const startDate = new Date(start);
-    const endDate = new Date(end);
+  if (iconUrl) author.icon_url = iconUrl;
 
-    if (isSameUtcCalendarDay(startDate, endDate)) return eventDateFormat.format(startDate);
-
-    if (endDate < startDate) return eventDateFormat.format(startDate);
-
-    return eventDateFormat.formatRange(startDate, endDate);
-  }
-
-  const only = start ?? end;
-
-  return only ? eventDateFormat.format(new Date(only)) : null;
-}
-
-export function accentColorToInt(accent?: string | null): number {
-  if (!accent || !HEX_COLOR.test(accent)) return DEFAULT_ACCENT_COLOR;
-
-  return Number.parseInt(accent.slice(1), 16);
+  return author;
 }
 
 export function parseDiscordWebhookUrl(value: string): string | null {
@@ -153,31 +97,10 @@ export function isDiscordWebhookUrl(value: string): boolean {
   return parseDiscordWebhookUrl(value) !== null;
 }
 
-function avatarUrl(brand: DiscordBrand): string | undefined {
-  return brand.iconUrl ?? brand.logoUrl ?? undefined;
-}
-
-function authorFor(brand: DiscordBrand) {
-  const iconUrl = avatarUrl(brand);
-  const author: DiscordEmbed["author"] = { name: safeText(brand.name, AUTHOR_LIMIT) };
-
-  if (iconUrl) author.icon_url = iconUrl;
-
-  return author;
-}
-
-export function buildDiscordWebhookPayload(
-  brand: DiscordBrand,
-  event: DiscordEventFacts,
+export function buildDiscordNotification(
+  brand: NotificationBrand,
+  event: NotificationEventFacts,
 ): DiscordWebhookPayload {
-  const title = event.kind === "registration.created" ? "New registration" : "New waitlist signup";
-
-  const verb = event.kind === "registration.created" ? "registered" : "joined the waitlist";
-
-  const countLabel = event.kind === "registration.created" ? "Registrations" : "Waitlist";
-
-  const count = event.kind === "registration.created" ? event.registeredCount : event.waitlistCount;
-
   const fields: DiscordEmbed["fields"] = [
     { name: "Event", value: safeText(event.name, EVENT_NAME_LIMIT), inline: false },
   ];
@@ -190,13 +113,17 @@ export function buildDiscordWebhookPayload(
 
   if (where) fields.push({ name: "Where", value: where, inline: true });
 
-  fields.push({ name: countLabel, value: String(count), inline: true });
+  fields.push({
+    name: notificationCountLabel(event.kind),
+    value: String(notificationCount(event)),
+    inline: true,
+  });
 
   const embed: DiscordEmbed = {
     author: authorFor(brand),
-    title: truncate(title, TITLE_LIMIT),
+    title: truncate(notificationHeading(event.kind), TITLE_LIMIT),
     description: truncate(
-      `**${escapeMarkdown(safeText(event.participantName, PARTICIPANT_NAME_LIMIT))}** ${verb}`,
+      `**${escapeMarkdown(safeText(event.participantName, PARTICIPANT_NAME_LIMIT))}** ${notificationVerb(event.kind)}`,
       DESCRIPTION_LIMIT,
     ),
     color: accentColorToInt(brand.accentColor),
@@ -222,8 +149,8 @@ export function buildDiscordWebhookPayload(
   return payload;
 }
 
-export function buildDiscordTestPayload(
-  brand: DiscordBrand,
+export function buildDiscordTestNotification(
+  brand: NotificationBrand,
   timestamp = Date.now(),
 ): DiscordWebhookPayload {
   const embed: DiscordEmbed = {

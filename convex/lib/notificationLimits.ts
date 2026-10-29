@@ -1,0 +1,1 @@
+export const MAX_NOTIFICATIONS_PER_ORG = 20;

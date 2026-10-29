@@ -10,7 +10,7 @@ import { isAcceptingRegistrations, isWaitlistStatus } from "./lib/eventStatus";
 import { CAPPED_LIST_READ_LIMIT, toCappedList } from "./lib/cappedList";
 import { validateAttendee } from "./lib/registrations";
 import { sendEmail } from "./lib/resend";
-import { scheduleDiscordWebhookEvent } from "./lib/discordWebhookDelivery";
+import { scheduleNotificationEvent } from "./lib/notificationDelivery";
 
 const EXPORT_PAGE_LIMIT = 500;
 const EXPORT_SELECTED_LIMIT = 500;
@@ -92,7 +92,7 @@ export const join = mutation({
 
     await ctx.db.patch("events", event._id, { waitlistCount: event.waitlistCount + 1 });
 
-    await scheduleDiscordWebhookEvent(ctx, {
+    await scheduleNotificationEvent(ctx, {
       orgId: event.orgId,
       eventId: event._id,
       kind: "waitlist.joined",

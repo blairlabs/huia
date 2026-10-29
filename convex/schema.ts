@@ -292,6 +292,7 @@ export default defineSchema({
     ),
     seatHeld: v.boolean(),
     stripeSessionId: v.optional(v.string()),
+    attachingUntil: v.optional(v.number()),
     registrationId: v.optional(v.id("registrations")),
     completedAt: v.optional(v.number()),
     ticketHandoffOpen: v.optional(v.boolean()),

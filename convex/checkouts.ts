@@ -14,6 +14,7 @@ import {
   CHECKOUT_ATTEMPTS_READ_LIMIT,
   LIST_LIMIT,
   MIN_CHARGE_CENTS,
+  SESSION_ATTACH_LEASE_MS,
   TICKET_HANDOFF_WINDOW_MS,
 } from "./lib/limits";
 import {
@@ -127,8 +128,6 @@ function isReusableCheckout(
 
 const SWEEP_BATCH = 100;
 
-const SESSION_ATTACH_GRACE_MS = 2 * 60 * 1000;
-
 async function scheduleStripeSessionExpiry(
   ctx: MutationCtx,
   checkout: Doc<"checkoutSessions">,
@@ -219,7 +218,9 @@ export const prepare = internalMutation({
         );
 
     if (
-      competing.some((c) => c.stripeSessionId || c._creationTime > now - SESSION_ATTACH_GRACE_MS)
+      competing.some(
+        (c) => c.stripeSessionId || (c.attachingUntil !== undefined && c.attachingUntil > now),
+      )
     ) {
       throw new ConvexError(
         "A checkout for this email is already in progress. Complete it or try again shortly.",
@@ -356,6 +357,7 @@ export const prepare = internalMutation({
       seatHeld,
       submissionKey,
       stripeExpiresAt,
+      attachingUntil: now + SESSION_ATTACH_LEASE_MS,
       expiresAt,
       updatedAt: now,
     });
@@ -382,15 +384,21 @@ export const attachSession = internalMutation({
   handler: async (ctx, { checkoutId, stripeSessionId }) => {
     const checkout = await ctx.db.get("checkoutSessions", checkoutId);
 
-    if (!checkout) return;
+    if (!checkout) return { superseded: true };
+
     await ctx.db.patch("checkoutSessions", checkoutId, {
       stripeSessionId,
+      attachingUntil: undefined,
       updatedAt: Date.now(),
     });
 
     if (checkout.status === "expired") {
       await scheduleStripeSessionExpiry(ctx, checkout, stripeSessionId);
+
+      return { superseded: true };
     }
+
+    return { superseded: false };
   },
 });
 

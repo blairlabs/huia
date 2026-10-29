@@ -124,12 +124,12 @@ function SidebarProvider({
     [state, open, setOpen, isMobile, openMobile, setOpenMobile, toggleSidebar],
   );
 
-  // SAFETY: Custom CSS variables are valid style values but are not part of React.CSSProperties.
   return (
     <SidebarContext.Provider value={contextValue}>
       <div
         data-slot="sidebar-wrapper"
         style={
+          // SAFETY: Custom CSS variables are valid style values but are not part of React.CSSProperties.
           {
             "--sidebar-width": SIDEBAR_WIDTH,
             "--sidebar-width-icon": SIDEBAR_WIDTH_ICON,

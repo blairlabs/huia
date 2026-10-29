@@ -251,6 +251,8 @@ const singleEmailPath = {
 };
 
 const TS_SUPPRESSION = /^\s*(?:\*\s*)?@ts-(?:expect-error|ignore|nocheck)(?![\w-])(.*)$/su;
+const FALLOW_SUPPRESSION = /^\s*fallow-ignore(?:-(?:next-line|file))?\b(.*)$/su;
+const REASON = /--\s*\S/u;
 
 const requireSuppressionReason = {
   meta: {
@@ -273,7 +275,20 @@ const requireSuppressionReason = {
         }
 
         for (const comment of sourceCode.getAllComments()) {
-          const after = TS_SUPPRESSION.exec(comment.value)?.[1];
+          const text = commentText(comment);
+          const fallow = FALLOW_SUPPRESSION.exec(text);
+
+          if (fallow !== null) {
+            if (REASON.test(fallow[1])) continue;
+            context.report({
+              loc: comment.loc,
+              message: 'Say why: end the directive with "-- reason".',
+            });
+
+            continue;
+          }
+
+          const after = TS_SUPPRESSION.exec(text)?.[1];
 
           if (after === undefined || after.replace(/^[\s:-]+/u, "").trim() !== "") continue;
           context.report({
@@ -288,14 +303,43 @@ const requireSuppressionReason = {
 
 const ALLOWED_COMMENT = [
   /^\/ <reference\b/u,
-  /https?:\/\/\S+/u,
   /@license|\bcopyright\b|\bSPDX-License-Identifier\b/iu,
   /^\s*(?:oxlint|eslint)-(?:disable|enable)\b/u,
   /^\s*@ts-(?:expect-error|ignore|nocheck)\b/u,
   /^\s*(?:prettier-ignore|biome-ignore|fallow-ignore)\b/u,
   /^\s*@(?:vitest|jest)-environment\b/u,
-  /^\s*SAFETY\s*:/u,
 ];
+
+const SAFETY_COMMENT = /^\s*SAFETY\s*:/u;
+const URL = /https?:\/\/\S+/gu;
+const SENTENCE_PUNCTUATION = /[.!?]/u;
+const MAX_URL_LABEL_WORDS = 8;
+
+function isUpstreamUrlComment(text) {
+  const matches = [...text.matchAll(URL)];
+
+  if (matches.length === 0) return false;
+
+  for (const match of matches) {
+    const after = text.slice(match.index + match[0].length).replaceAll(URL, " ");
+    const trailing = /[.!?]+$/u.exec(match[0])?.[0] ?? "";
+
+    if (trailing !== "" || SENTENCE_PUNCTUATION.test(after)) return false;
+  }
+
+  const label = text.replaceAll(URL, " ").trim();
+
+  return label === "" || label.split(/\s+/u).length <= MAX_URL_LABEL_WORDS;
+}
+
+function isConstAssertion(node) {
+  return (
+    (node.type === "TSAsExpression" || node.type === "TSTypeAssertion") &&
+    node.typeAnnotation.type === "TSTypeReference" &&
+    node.typeAnnotation.typeName.type === "Identifier" &&
+    node.typeAnnotation.typeName.name === "const"
+  );
+}
 
 function commentText(comment) {
   if (comment.type === "Line") return comment.value;
@@ -316,13 +360,81 @@ const noComments = {
   },
   create(context) {
     const { sourceCode } = context;
+    const assertionLines = new Set();
+
+    const recordAssertion = (node) => {
+      assertionLines.add(node.loc.start.line);
+      assertionLines.add(node.loc.end.line);
+      let ancestor = node.parent;
+
+      while (ancestor && ancestor.type !== "Program") {
+        if (/(?:Statement|Declaration)$/u.test(ancestor.type)) {
+          assertionLines.add(ancestor.loc.start.line);
+
+          return;
+        }
+
+        ancestor = ancestor.parent;
+      }
+    };
 
     return {
-      Program() {
+      TSAsExpression(node) {
+        if (!isConstAssertion(node)) recordAssertion(node);
+      },
+      TSTypeAssertion(node) {
+        if (!isConstAssertion(node)) recordAssertion(node);
+      },
+      TSNonNullExpression(node) {
+        recordAssertion(node);
+      },
+      "Program:exit"() {
+        const comments = sourceCode.getAllComments();
+        const masked = sourceCode.text.split("");
+
+        for (const comment of comments) {
+          for (let index = comment.start; index < comment.end; index += 1) {
+            if (masked[index] !== "\n" && masked[index] !== "\r") masked[index] = " ";
+          }
+        }
+
+        const maskedText = masked.join("");
+        const commentOnlyLines = new Set();
+
+        for (let line = 1; line <= sourceCode.lines.length; line += 1) {
+          const start = sourceCode.lineStartIndices[line - 1];
+          const end = sourceCode.lineStartIndices[line] ?? maskedText.length;
+
+          if (
+            sourceCode.text.slice(start, end).trim() !== "" &&
+            maskedText.slice(start, end).trim() === ""
+          ) {
+            commentOnlyLines.add(line);
+          }
+        }
+
+        const nextCodeLine = (comment) => {
+          let line = comment.loc.end.line + 1;
+
+          while (commentOnlyLines.has(line)) line += 1;
+
+          return line;
+        };
+
+        const allowsSafety = (comment) =>
+          assertionLines.has(comment.loc.end.line) || assertionLines.has(nextCodeLine(comment));
+
         const groups = [];
 
-        for (const comment of sourceCode.getAllComments()) {
-          if (ALLOWED_COMMENT.some((pattern) => pattern.test(commentText(comment)))) continue;
+        for (const comment of comments) {
+          const text = commentText(comment);
+
+          const allowed =
+            ALLOWED_COMMENT.some((pattern) => pattern.test(text)) ||
+            isUpstreamUrlComment(text) ||
+            (SAFETY_COMMENT.test(text) && allowsSafety(comment));
+
+          if (allowed) continue;
           const previous = groups.at(-1)?.at(-1);
 
           const continues =

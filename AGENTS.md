@@ -17,7 +17,7 @@ Run `pnpm check:changed` before a task is complete: it formats and lints the cha
 
 ## Linting
 
-Every oxlint rule message names the fix, so read it before adding a suppression, and a suppression says why inline with `-- reason`. Comments are banned: keep only an upstream URL, a licence header, a tool directive, or a `SAFETY:` justification for a type assertion. The code says what it does; a test says why it matters. The `require-readable-spacing` autofix needs the order `pnpm exec oxlint --fix`, `pnpm run format`, `pnpm run lint`.
+Every oxlint rule message names the fix, so read it before adding a suppression, and a suppression says why inline with `-- reason`. Comments are banned: keep only a short label and an upstream URL, a licence header, a tool directive, or a `SAFETY:` justification beside a type assertion. The code says what it does; a test says why it matters. The `require-readable-spacing` autofix needs the order `pnpm exec oxlint --fix`, `pnpm run format`, `pnpm run lint`.
 
 Three scoped exceptions keep the anti-slop rules out of code whose whole job is dynamic input (`src/components/dashboard/printables/printables-form-props.ts`, `tools/oxlint/lectern.mjs` and its test). Do not widen them.
 

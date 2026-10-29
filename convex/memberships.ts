@@ -3,6 +3,7 @@ import { mutation, query } from "./_generated/server";
 import { getCurrentMembership, requireAdmin, requireOrganization } from "./lib/auth";
 import { CAPPED_LIST_READ_LIMIT, toCappedList } from "./lib/cappedList";
 import { upsertAdminMembership } from "./lib/memberships";
+import { accessDashboardUrl, scheduleEventNotification } from "./lib/notificationTriggers";
 
 export const current = query({
   args: {},
@@ -44,7 +45,22 @@ export const grant = mutation({
     const user = await ctx.db.get("users", userId);
 
     if (!user) throw new ConvexError("User not found");
+
+    const existing = await ctx.db
+      .query("memberships")
+      .withIndex("by_org_and_user", (q) => q.eq("orgId", org._id).eq("userId", userId))
+      .unique();
+
     await upsertAdminMembership(ctx, org._id, userId);
+
+    if (existing?.status === "active") return;
+
+    await scheduleEventNotification(ctx, {
+      orgId: org._id,
+      kind: "membership.granted",
+      person: user.name,
+      url: accessDashboardUrl(),
+    });
   },
 });
 
@@ -66,5 +82,16 @@ export const revoke = mutation({
     if (activeAdmins.length <= 1) throw new ConvexError("The last admin cannot be revoked");
 
     await ctx.db.patch("memberships", membershipId, { status: "inactive", updatedAt: Date.now() });
+
+    const user = await ctx.db.get("users", target.userId);
+
+    if (!user) return;
+
+    await scheduleEventNotification(ctx, {
+      orgId: target.orgId,
+      kind: "membership.revoked",
+      person: user.name,
+      url: accessDashboardUrl(),
+    });
   },
 });

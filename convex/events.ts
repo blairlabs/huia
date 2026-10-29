@@ -22,7 +22,8 @@ import {
 } from "./lib/limits";
 import { isValidEmail } from "./lib/email";
 import { assertCoordinates } from "./lib/geo";
-import { spotsRemaining, validateCapacity } from "./lib/capacity";
+import { isEventFull, spotsRemaining, validateCapacity } from "./lib/capacity";
+import { eventDashboardUrl, scheduleEventNotification } from "./lib/notificationTriggers";
 import { countOwnSeatHolds } from "./lib/checkoutAttempt";
 import { listActiveParticipantFields } from "./lib/participantFields";
 import { cancelEmail, isEmailAlreadySentError } from "./lib/resend";
@@ -391,7 +392,33 @@ export const update = mutation({
       patch.capacity = next;
     }
 
+    const wasFull = isEventFull(event);
+
     await ctx.db.patch("events", eventId, patch);
+
+    const updated = await ctx.db.get("events", eventId);
+
+    if (!updated) return;
+
+    const meaningfulChange = Object.keys(patch).some((key) => key !== "updatedAt");
+
+    if (meaningfulChange) {
+      await scheduleEventNotification(ctx, {
+        orgId: updated.orgId,
+        kind: "event.updated",
+        event: updated,
+        url: eventDashboardUrl(eventId, "settings"),
+      });
+    }
+
+    if (wasFull !== isEventFull(updated)) {
+      await scheduleEventNotification(ctx, {
+        orgId: updated.orgId,
+        kind: isEventFull(updated) ? "event.full" : "event.space_available",
+        event: updated,
+        url: eventDashboardUrl(eventId, "participants"),
+      });
+    }
   },
 });
 
@@ -599,6 +626,7 @@ export const setStatus = mutation({
     if (!event) throw new ConvexError("Event not found");
     await requireAdmin(ctx, event.orgId);
     assertValidStatusTransition(event.status, status);
+    const previousStatus = event.status;
     const isPublic = isPublicEventStatus(status);
     await ctx.db.patch("events", eventId, {
       status,
@@ -608,6 +636,38 @@ export const setStatus = mutation({
 
     if (event.status !== "accepting" && status === "accepting") {
       await ctx.scheduler.runAfter(0, internal.waitlist.queueNotificationBatch, { eventId });
+    }
+
+    const updated = await ctx.db.get("events", eventId);
+
+    if (!updated) return;
+
+    if (previousStatus !== status && status === "closed") {
+      await scheduleEventNotification(ctx, {
+        orgId: updated.orgId,
+        kind: "event.closed",
+        event: updated,
+        url: eventDashboardUrl(eventId, "settings"),
+      });
+    }
+
+    if (previousStatus !== status && status === "accepting") {
+      await scheduleEventNotification(ctx, {
+        orgId: updated.orgId,
+        kind: "event.registration_opened",
+        event: updated,
+        previousStatus,
+        url: eventDashboardUrl(eventId, "settings"),
+      });
+    }
+
+    if (previousStatus === "draft" && (status === "waitlist" || status === "accepting")) {
+      await scheduleEventNotification(ctx, {
+        orgId: updated.orgId,
+        kind: "event.published",
+        event: updated,
+        url: eventDashboardUrl(eventId, "settings"),
+      });
     }
   },
 });

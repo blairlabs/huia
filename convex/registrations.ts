@@ -16,7 +16,13 @@ import { isAcceptingRegistrations } from "./lib/eventStatus";
 import { setTicketCheckedIn } from "./lib/checkIn";
 import { CAPPED_LIST_READ_LIMIT, toCappedList } from "./lib/cappedList";
 import { answerHasValue, isAnswerEmpty, isTextAnswer } from "./lib/participantAnswers";
-import { assertSeatsAvailable, reclaimLapsedHolds, spotsRemaining } from "./lib/capacity";
+import {
+  assertSeatsAvailable,
+  isEventFull,
+  reclaimLapsedHolds,
+  spotsRemaining,
+} from "./lib/capacity";
+import { eventDashboardUrl, scheduleEventNotification } from "./lib/notificationTriggers";
 import {
   assertEmailAvailableForEvent,
   buildFieldValuesFromFields,
@@ -272,11 +278,34 @@ export const importBatch = mutation({
     const imported = successfulCandidates.length;
 
     if (imported > 0) {
+      const wasFull = isEventFull(event);
+
       await ctx.db.patch("events", event._id, {
         registeredCount: event.registeredCount + imported,
         updatedAt: Date.now(),
       });
       await applyFieldAnswerCountDeltas(ctx, fieldDeltas);
+
+      const updated = await ctx.db.get("events", event._id);
+
+      if (updated) {
+        await scheduleEventNotification(ctx, {
+          orgId: event.orgId,
+          kind: "registration.imported",
+          event: updated,
+          count: imported,
+          url: eventDashboardUrl(event._id, "participants"),
+        });
+
+        if (wasFull !== isEventFull(updated)) {
+          await scheduleEventNotification(ctx, {
+            orgId: event.orgId,
+            kind: isEventFull(updated) ? "event.full" : "event.space_available",
+            event: updated,
+            url: eventDashboardUrl(event._id, "participants"),
+          });
+        }
+      }
     }
 
     return { imported, failed };
@@ -287,12 +316,34 @@ export const remove = mutation({
   args: { registrationId: v.id("registrations") },
   handler: async (ctx, { registrationId }) => {
     const { reg, event } = await requireOrganiserForRegistration(ctx, registrationId);
+    const wasFull = isEventFull(event);
     const wasCheckedIn = await deleteRegistration(ctx, reg);
     await ctx.db.patch(
       "events",
       event._id,
       eventCountsAfterDeletes(event, { registrations: 1, checkedIn: wasCheckedIn ? 1 : 0 }),
     );
+
+    const updated = await ctx.db.get("events", event._id);
+
+    if (updated) {
+      await scheduleEventNotification(ctx, {
+        orgId: event.orgId,
+        kind: "registration.deleted",
+        event: updated,
+        person: reg.attendeeName,
+        url: eventDashboardUrl(event._id, "participants"),
+      });
+
+      if (wasFull !== isEventFull(updated)) {
+        await scheduleEventNotification(ctx, {
+          orgId: event.orgId,
+          kind: isEventFull(updated) ? "event.full" : "event.space_available",
+          event: updated,
+          url: eventDashboardUrl(event._id, "participants"),
+        });
+      }
+    }
   },
 });
 
@@ -318,6 +369,7 @@ export const removeMany = mutation({
     if (registrations.length === 0) return;
 
     const event = await requireEventWithMembership(ctx, registrations[0].eventId);
+    const wasFull = isEventFull(event);
     let checkedInDeleted = 0;
 
     for (const reg of registrations) {
@@ -336,6 +388,28 @@ export const removeMany = mutation({
         checkedIn: checkedInDeleted,
       }),
     );
+
+    const updated = await ctx.db.get("events", event._id);
+
+    if (updated) {
+      await scheduleEventNotification(ctx, {
+        orgId: event.orgId,
+        kind: "registration.deleted",
+        event: updated,
+        person: registrations.length === 1 ? registrations[0].attendeeName : undefined,
+        count: registrations.length,
+        url: eventDashboardUrl(event._id, "participants"),
+      });
+
+      if (wasFull !== isEventFull(updated)) {
+        await scheduleEventNotification(ctx, {
+          orgId: event.orgId,
+          kind: isEventFull(updated) ? "event.full" : "event.space_available",
+          event: updated,
+          url: eventDashboardUrl(event._id, "participants"),
+        });
+      }
+    }
   },
 });
 
@@ -404,7 +478,19 @@ export const update = mutation({
 
     await syncFieldAnswerCountsOnUpdate(ctx, reg.fieldValues, fieldValues);
 
-    await setTicketCheckedIn(ctx, ticket, event, args.checkedIn, membership._id);
+    await setTicketCheckedIn(ctx, ticket, event, args.checkedIn, membership._id, false);
+
+    const updated = await ctx.db.get("events", event._id);
+
+    if (updated) {
+      await scheduleEventNotification(ctx, {
+        orgId: event.orgId,
+        kind: "registration.updated",
+        event: updated,
+        person: name,
+        url: eventDashboardUrl(event._id, "participants"),
+      });
+    }
   },
 });
 

@@ -2,11 +2,21 @@ import { useMutation } from "convex/react";
 import { toast } from "sonner";
 import { z } from "zod";
 import { api } from "@/convex/_generated/api";
+import {
+  NOTIFICATION_EVENT_GROUPS,
+  NOTIFICATION_EVENT_KEYS,
+  NOTIFICATION_EVENT_ORDER,
+  notificationEventDefinition,
+  type NotificationEventType,
+} from "@/convex/lib/notificationEvents";
 import { isDiscordWebhookUrl } from "@/convex/lib/notificationDiscord";
 import { isPushoverAppToken, isPushoverUserKey } from "@/convex/lib/notificationPushover";
-import type { NotificationEventType } from "@/convex/lib/notificationEvents";
 import { useAppFormContext } from "@/components/forms/form";
 import { FormDialog } from "@/components/dashboard/form-dialog";
+import { Stack } from "@/components/layout";
+import { Text } from "@/components/text";
+import { Button } from "@/components/ui/button";
+import { Checkbox } from "@/components/ui/checkbox";
 import type { NotificationRecord } from "./types";
 
 const notificationSchema = z
@@ -16,8 +26,7 @@ const notificationSchema = z
     webhookUrl: z.string().trim(),
     appToken: z.string().trim(),
     userKey: z.string().trim(),
-    registration: z.boolean(),
-    waitlist: z.boolean(),
+    events: z.record(z.enum(NOTIFICATION_EVENT_KEYS), z.boolean()),
   })
   .superRefine((value, ctx) => {
     if (value.channel === "discord" && !isDiscordWebhookUrl(value.webhookUrl)) {
@@ -46,16 +55,30 @@ const notificationSchema = z
       }
     }
 
-    if (!value.registration && !value.waitlist) {
+    if (!Object.values(value.events).some(Boolean)) {
       ctx.addIssue({
         code: "custom",
-        path: ["registration"],
+        path: ["events"],
         message: "Choose at least one event",
       });
     }
   });
 
 type NotificationDraft = z.input<typeof notificationSchema>;
+
+type EventSelection = Record<NotificationEventType, boolean>;
+
+function isEventSelection(value: Record<string, boolean | undefined>): value is EventSelection {
+  return NOTIFICATION_EVENT_KEYS.every((kind) => value[kind] !== undefined);
+}
+
+function eventSelection(source: (kind: NotificationEventType) => boolean): EventSelection {
+  const record = Object.fromEntries(NOTIFICATION_EVENT_KEYS.map((kind) => [kind, source(kind)]));
+
+  if (!isEventSelection(record)) throw new Error("Notification event selection is incomplete");
+
+  return record;
+}
 
 function notificationDraft(notification: NotificationRecord | undefined): NotificationDraft {
   if (!notification) {
@@ -65,8 +88,7 @@ function notificationDraft(notification: NotificationRecord | undefined): Notifi
       webhookUrl: "",
       appToken: "",
       userKey: "",
-      registration: true,
-      waitlist: true,
+      events: eventSelection((kind) => notificationEventDefinition(kind).recommended),
     };
   }
 
@@ -78,117 +100,220 @@ function notificationDraft(notification: NotificationRecord | undefined): Notifi
     webhookUrl: connection.channel === "discord" ? connection.webhookUrl : "",
     appToken: connection.channel === "pushover" ? connection.appToken : "",
     userKey: connection.channel === "pushover" ? connection.userKey : "",
-    registration: notification.enabledEvents.includes("registration.created"),
-    waitlist: notification.enabledEvents.includes("waitlist.joined"),
+    events: eventSelection((kind) => notification.enabledEvents.includes(kind)),
   };
 }
 
-function enabledEventsFor(draft: z.output<typeof notificationSchema>): NotificationEventType[] {
-  const kinds: NotificationEventType[] = [];
+function EventPicker({
+  events,
+  onChange,
+}: {
+  events: EventSelection;
+  onChange: (events: EventSelection) => void;
+}) {
+  const selectedCount = NOTIFICATION_EVENT_ORDER.filter((kind) => events[kind]).length;
+  const total = NOTIFICATION_EVENT_ORDER.length;
 
-  if (draft.registration) kinds.push("registration.created");
+  function update(kind: NotificationEventType, selected: boolean) {
+    onChange({ ...events, [kind]: selected });
+  }
 
-  if (draft.waitlist) kinds.push("waitlist.joined");
+  function updateGroup(kinds: readonly NotificationEventType[], selected: boolean) {
+    const next = { ...events };
 
-  return kinds;
+    for (const kind of kinds) next[kind] = selected;
+
+    onChange(next);
+  }
+
+  function selectAll(selected: boolean) {
+    onChange(eventSelection(() => selected));
+  }
+
+  return (
+    <Stack gap={2}>
+      <div className="flex flex-wrap items-center justify-between gap-2">
+        <div>
+          <Text className="text-sm font-medium">Events</Text>
+          <Text variant="muted" className="text-xs">
+            {selectedCount} of {total} selected
+          </Text>
+        </div>
+        <div className="flex items-center gap-1">
+          <Button
+            type="button"
+            variant="ghost"
+            size="sm"
+            className="h-7 px-2 text-xs"
+            onClick={() => selectAll(true)}
+          >
+            Select all
+          </Button>
+          <Button
+            type="button"
+            variant="ghost"
+            size="sm"
+            className="h-7 px-2 text-xs"
+            onClick={() => selectAll(false)}
+          >
+            Clear
+          </Button>
+        </div>
+      </div>
+
+      <div className="max-h-[min(60vh,26rem)] overflow-y-auto rounded-lg border bg-card p-3">
+        {NOTIFICATION_EVENT_GROUPS.map((group, index) => {
+          const groupKinds = group.definitions.map((definition) => definition.kind);
+          const groupSelected = groupKinds.filter((kind) => events[kind]).length;
+
+          return (
+            <section key={group.key} className={index === 0 ? undefined : "mt-3 border-t pt-3"}>
+              <div className="mb-1.5 flex items-center justify-between gap-2">
+                <Text className="text-[11px] font-semibold tracking-wide text-muted-foreground uppercase">
+                  {group.label}
+                </Text>
+                <div className="flex items-center gap-1">
+                  <Button
+                    type="button"
+                    variant="ghost"
+                    size="sm"
+                    className="h-6 px-1.5 text-[11px]"
+                    onClick={() => updateGroup(groupKinds, true)}
+                  >
+                    All
+                  </Button>
+                  <Button
+                    type="button"
+                    variant="ghost"
+                    size="sm"
+                    className="h-6 px-1.5 text-[11px]"
+                    onClick={() => updateGroup(groupKinds, false)}
+                    disabled={groupSelected === 0}
+                  >
+                    None
+                  </Button>
+                </div>
+              </div>
+              <div className="grid gap-x-4 gap-y-0.5 sm:grid-cols-2">
+                {group.definitions.map((definition) => {
+                  const id = `notification-event-${definition.kind}`;
+
+                  return (
+                    <div key={definition.kind} className="flex items-center gap-2 py-0.5">
+                      <Checkbox
+                        id={id}
+                        checked={events[definition.kind]}
+                        onCheckedChange={(checked) => update(definition.kind, checked)}
+                      />
+                      <label
+                        htmlFor={id}
+                        className="cursor-pointer text-sm leading-snug"
+                        title={definition.description}
+                      >
+                        {definition.label}
+                      </label>
+                    </div>
+                  );
+                })}
+              </div>
+            </section>
+          );
+        })}
+      </div>
+
+      {selectedCount === 0 ? (
+        <Text variant="muted" className="text-xs text-destructive">
+          Choose at least one event.
+        </Text>
+      ) : null}
+    </Stack>
+  );
 }
 
 function NotificationFormFields() {
   const form = useAppFormContext({ defaultValues: notificationDraft(undefined) });
 
   return (
-    <>
-      <form.AppField name="channel">
-        {(field) => (
-          <field.SelectField
-            id="notification-channel"
-            label="Channel"
-            description="Choose where messages are delivered."
-            options={[
-              { label: "Discord webhook", value: "discord" },
-              { label: "Pushover", value: "pushover" },
-            ]}
-          />
-        )}
-      </form.AppField>
+    <div className="grid gap-5 sm:grid-cols-[minmax(0,15rem)_minmax(0,1fr)]">
+      <Stack gap={4}>
+        <form.AppField name="channel">
+          {(field) => (
+            <field.SelectField
+              id="notification-channel"
+              label="Channel"
+              description="Choose where messages are delivered."
+              options={[
+                { label: "Discord webhook", value: "discord" },
+                { label: "Pushover", value: "pushover" },
+              ]}
+            />
+          )}
+        </form.AppField>
 
-      <form.AppField name="label">
-        {(field) => (
-          <field.TextField
-            id="notification-label"
-            label="Label"
-            placeholder="For example, Events channel"
-            description="Optional. Useful when you have more than one."
-            maxLength={80}
-          />
-        )}
-      </form.AppField>
+        <form.AppField name="label">
+          {(field) => (
+            <field.TextField
+              id="notification-label"
+              label="Label"
+              placeholder="For example, Events channel"
+              description="Optional. Useful when you have more than one."
+              maxLength={80}
+            />
+          )}
+        </form.AppField>
 
-      <form.Subscribe selector={(state) => state.values.channel}>
-        {(channel) =>
-          channel === "discord" ? (
-            <form.AppField name="webhookUrl">
-              {(field) => (
-                <field.TextField
-                  id="notification-webhook-url"
-                  label="Discord webhook URL"
-                  placeholder="https://discord.com/api/webhooks/…"
-                  description="Find it in the Discord channel's settings → Integrations → Webhooks."
-                  type="url"
-                />
-              )}
-            </form.AppField>
-          ) : (
-            <>
-              <form.AppField name="appToken">
+        <form.Subscribe selector={(state) => state.values.channel}>
+          {(channel) =>
+            channel === "discord" ? (
+              <form.AppField name="webhookUrl">
                 {(field) => (
                   <field.TextField
-                    id="notification-pushover-app-token"
-                    label="Pushover application token"
-                    placeholder="30 characters"
-                    description="Create an application in Pushover to get its application token."
-                    type="password"
-                    maxLength={30}
+                    id="notification-webhook-url"
+                    label="Discord webhook URL"
+                    placeholder="https://discord.com/api/webhooks/…"
+                    description="Find it in the Discord channel's settings → Integrations → Webhooks."
+                    type="url"
                   />
                 )}
               </form.AppField>
-              <form.AppField name="userKey">
-                {(field) => (
-                  <field.TextField
-                    id="notification-pushover-user-key"
-                    label="Pushover user key"
-                    placeholder="30 characters"
-                    description="Find your user key on Pushover's dashboard after signing in."
-                    type="password"
-                    maxLength={30}
-                  />
-                )}
-              </form.AppField>
-            </>
-          )
-        }
+            ) : (
+              <>
+                <form.AppField name="appToken">
+                  {(field) => (
+                    <field.TextField
+                      id="notification-pushover-app-token"
+                      label="Pushover application token"
+                      placeholder="30 characters"
+                      description="Create an application in Pushover to get its application token."
+                      type="password"
+                      maxLength={30}
+                    />
+                  )}
+                </form.AppField>
+                <form.AppField name="userKey">
+                  {(field) => (
+                    <field.TextField
+                      id="notification-pushover-user-key"
+                      label="Pushover user key"
+                      placeholder="30 characters"
+                      description="Find your user key on Pushover's dashboard after signing in."
+                      type="password"
+                      maxLength={30}
+                    />
+                  )}
+                </form.AppField>
+              </>
+            )
+          }
+        </form.Subscribe>
+      </Stack>
+
+      <form.Subscribe selector={(state) => state.values.events}>
+        {(events) => (
+          <EventPicker events={events} onChange={(next) => form.setFieldValue("events", next)} />
+        )}
       </form.Subscribe>
-
-      <form.AppField name="registration">
-        {(field) => (
-          <field.SwitchField
-            id="notification-registrations"
-            label="New registrations"
-            description="Send when someone registers for an Event."
-          />
-        )}
-      </form.AppField>
-
-      <form.AppField name="waitlist">
-        {(field) => (
-          <field.SwitchField
-            id="notification-waitlist"
-            label="Waitlist signups"
-            description="Send when someone joins an Event's Waitlist."
-          />
-        )}
-      </form.AppField>
-    </>
+    </div>
   );
 }
 
@@ -209,7 +334,7 @@ export function NotificationDialog({
       open={open}
       onOpenChange={onOpenChange}
       title={notification ? "Edit notification" : "Add notification"}
-      contentClassName="sm:max-w-lg"
+      contentClassName="sm:max-w-3xl"
       submitLabel={notification ? "Save notification" : "Add notification"}
       errorLabel="Could not save the notification"
       requireDirty={Boolean(notification)}
@@ -222,7 +347,7 @@ export function NotificationDialog({
         const args = {
           channel: parsed.channel,
           label: parsed.label || undefined,
-          enabledEvents: enabledEventsFor(parsed),
+          enabledEvents: NOTIFICATION_EVENT_ORDER.filter((kind) => parsed.events[kind]),
           webhookUrl: parsed.channel === "discord" ? parsed.webhookUrl : undefined,
           appToken: parsed.channel === "pushover" ? parsed.appToken : undefined,
           userKey: parsed.channel === "pushover" ? parsed.userKey : undefined,

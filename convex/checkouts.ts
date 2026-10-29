@@ -26,6 +26,7 @@ import {
   reserveSeats,
 } from "./lib/capacity";
 import { requireEventWithMembership, requirePublicEventBySlug } from "./lib/events";
+import { eventDashboardUrl, scheduleEventNotification } from "./lib/notificationTriggers";
 import { isAcceptingRegistrations } from "./lib/eventStatus";
 import { isCheckoutAttemptKey } from "./lib/checkoutAttempt";
 import {
@@ -634,6 +635,7 @@ export const complete = internalMutation({
       email: checkout.attendeeEmail,
       fieldValues: checkout.fieldValues,
       fromHold: checkout.seatHeld,
+      amountCents: checkout.amountCents,
     });
 
     if (checkout.discountCodeId && !checkout.discountUseReserved) {
@@ -755,7 +757,7 @@ export const markRefunded = internalMutation({
   handler: async (ctx, { checkoutId }) => {
     const checkout = await ctx.db.get("checkoutSessions", checkoutId);
 
-    if (!checkout || checkout.status !== "refunded") return;
+    if (!checkout || checkout.status !== "refunded" || checkout.refundedAt !== undefined) return;
 
     const now = Date.now();
 
@@ -764,6 +766,19 @@ export const markRefunded = internalMutation({
       refundFailedAt: undefined,
       updatedAt: now,
     });
+
+    const event = await ctx.db.get("events", checkout.eventId);
+
+    if (event) {
+      await scheduleEventNotification(ctx, {
+        orgId: event.orgId,
+        kind: "payment.refunded",
+        event,
+        person: checkout.attendeeName,
+        amountCents: checkout.amountCents,
+        url: eventDashboardUrl(event._id, "participants"),
+      });
+    }
   },
 });
 
@@ -772,12 +787,26 @@ export const markRefundFailed = internalMutation({
   handler: async (ctx, { checkoutId }) => {
     const checkout = await ctx.db.get("checkoutSessions", checkoutId);
 
-    if (!checkout || checkout.status !== "refunded") return;
+    if (!checkout || checkout.status !== "refunded" || checkout.refundFailedAt !== undefined)
+      return;
 
     await ctx.db.patch("checkoutSessions", checkoutId, {
       refundFailedAt: Date.now(),
       updatedAt: Date.now(),
     });
+
+    const event = await ctx.db.get("events", checkout.eventId);
+
+    if (event) {
+      await scheduleEventNotification(ctx, {
+        orgId: event.orgId,
+        kind: "payment.refund_failed",
+        event,
+        person: checkout.attendeeName,
+        amountCents: checkout.amountCents,
+        url: eventDashboardUrl(event._id, "participants"),
+      });
+    }
   },
 });
 

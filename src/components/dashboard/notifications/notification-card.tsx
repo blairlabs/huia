@@ -4,6 +4,7 @@ import { toast } from "sonner";
 import { HugeiconsIcon } from "@hugeicons/react";
 import { Notification03Icon } from "@hugeicons/core-free-icons";
 import { api } from "@/convex/_generated/api";
+import { notificationEventLabel } from "@/convex/lib/notificationEvents";
 import { ActionConfirmationDialog } from "@/components/dashboard/action-confirmation-dialog";
 import { Stack, Row } from "@/components/layout";
 import { Text } from "@/components/text";
@@ -15,12 +16,15 @@ import { toastError } from "@/lib/toast";
 import { notificationChannelLabel, type NotificationRecord } from "./types";
 
 function eventSummary(notification: NotificationRecord): string {
-  const registration = notification.enabledEvents.includes("registration.created");
-  const waitlist = notification.enabledEvents.includes("waitlist.joined");
+  const count = notification.enabledEvents.length;
 
-  if (registration && waitlist) return "New registrations and waitlist signups";
+  if (count === 1) return notificationEventLabel(notification.enabledEvents[0]);
 
-  return registration ? "New registrations" : "Waitlist signups";
+  return `${count} events`;
+}
+
+function eventTitle(notification: NotificationRecord): string {
+  return notification.enabledEvents.map((kind) => notificationEventLabel(kind)).join(", ");
 }
 
 function DeliveryStatus({
@@ -97,7 +101,9 @@ export function NotificationCard({
                 </Badge>
               ) : null}
             </Row>
-            <CardDescription>{eventSummary(notification)}</CardDescription>
+            <CardDescription title={eventTitle(notification)}>
+              {eventSummary(notification)}
+            </CardDescription>
           </Stack>
           <Row gap={2} className="shrink-0 flex-wrap justify-end">
             <Button
@@ -124,7 +130,7 @@ export function NotificationCard({
                 toast.success("Notification deleted");
               }}
             >
-              <Button type="button" variant="ghost" size="sm">
+              <Button type="button" variant="destructive" size="sm">
                 Delete
               </Button>
             </ActionConfirmationDialog>

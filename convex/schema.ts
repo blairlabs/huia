@@ -429,6 +429,7 @@ export default defineSchema({
     recipientCount: v.number(),
     batchesStarted: v.number(),
     dispatchStartedAt: v.optional(v.number()),
+    failureNotifiedAt: v.optional(v.number()),
     activeBatch: v.optional(
       v.object({
         number: v.number(),

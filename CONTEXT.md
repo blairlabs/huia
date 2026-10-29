@@ -151,7 +151,7 @@ An email an Admin sends to an Event's Participants, now or at a scheduled time. 
 _Avoid_: Broadcast, newsletter, mailing list, marketing email
 
 **Notification**:
-A destination an Admin connects on Settings → Notifications. Each Notification has a channel, its connection details, and the Event activity it reports. Lectern posts a message when a Participant registers or a person joins a Waitlist. The message carries only the person's name, the Event's name, date and location, and a count; it never carries an email address, Participant Field answer, or Ticket link.
+A destination an Admin connects on Settings → Notifications. Each Notification has a channel, its connection details, and the events it reports, such as a registration, check-in, payment, Campaign, or Event change. The message carries only the safe facts for that event and never includes an email address, Participant Field answer, or Ticket link.
 _Avoid_: Webhook, integration, alert, bot
 
 **Notification channel**:

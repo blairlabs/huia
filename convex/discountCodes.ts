@@ -4,6 +4,7 @@ import type { MutationCtx } from "@/convex/_generated/server";
 import { mutation, query } from "@/convex/_generated/server";
 import { requireEventEditable, requireEventWithMembership } from "@/convex/lib/events";
 import { CAPPED_LIST_READ_LIMIT, toCappedList } from "./lib/cappedList";
+import { eventDashboardUrl, scheduleEventNotification } from "./lib/notificationTriggers";
 
 function normalizeCode(code: string): string {
   return code.trim().toUpperCase();
@@ -107,6 +108,10 @@ export async function reserveDiscountUse(
     usedCount: fresh.usedCount + 1,
     updatedAt: Date.now(),
   });
+
+  if (fresh.maxUses !== undefined && fresh.usedCount + 1 >= fresh.maxUses) {
+    await notifyDiscountDepleted(ctx, fresh._id);
+  }
 }
 
 export async function reserveDiscountUseById(
@@ -130,6 +135,10 @@ export async function consumeDiscountUseById(
     usedCount: codeDoc.usedCount + 1,
     updatedAt: Date.now(),
   });
+
+  if (codeDoc.maxUses !== undefined && codeDoc.usedCount + 1 >= codeDoc.maxUses) {
+    await notifyDiscountDepleted(ctx, codeDoc._id);
+  }
 }
 
 export async function releaseDiscountUseById(
@@ -255,6 +264,15 @@ export const update = mutation({
     }
 
     await ctx.db.patch("discountCodes", discountCodeId, patch);
+
+    await scheduleEventNotification(ctx, {
+      orgId: event.orgId,
+      kind: "discount_code.updated",
+      event,
+      discount: { code: patch.code ?? codeDoc.code, maxUses: patch.maxUses ?? codeDoc.maxUses },
+      count: 1,
+      url: eventDashboardUrl(event._id, "settings", "?tab=pricing"),
+    });
   },
 });
 
@@ -319,6 +337,21 @@ export const setActiveMany = mutation({
 
     for (const codeDoc of codes)
       await ctx.db.patch("discountCodes", codeDoc._id, { active, updatedAt: now });
+
+    if (codes.length > 0) {
+      const event = await ctx.db.get("events", codes[0].eventId);
+
+      if (event) {
+        await scheduleEventNotification(ctx, {
+          orgId: event.orgId,
+          kind: "discount_code.updated",
+          event,
+          discount: { code: codes[0].code, maxUses: codes[0].maxUses },
+          count: codes.length,
+          url: eventDashboardUrl(event._id, "settings", "?tab=pricing"),
+        });
+      }
+    }
   },
 });
 
@@ -328,7 +361,37 @@ export const toggleActive = mutation({
     const codeDoc = await ctx.db.get("discountCodes", discountCodeId);
 
     if (!codeDoc) throw new ConvexError("Discount code not found");
-    await requireEventEditable(ctx, codeDoc.eventId);
+    const event = await requireEventEditable(ctx, codeDoc.eventId);
     await ctx.db.patch("discountCodes", discountCodeId, { active, updatedAt: Date.now() });
+
+    await scheduleEventNotification(ctx, {
+      orgId: event.orgId,
+      kind: "discount_code.updated",
+      event,
+      discount: { code: codeDoc.code, maxUses: codeDoc.maxUses },
+      count: 1,
+      url: eventDashboardUrl(event._id, "settings", "?tab=pricing"),
+    });
   },
 });
+
+async function notifyDiscountDepleted(
+  ctx: MutationCtx,
+  discountCodeId: Id<"discountCodes">,
+): Promise<void> {
+  const codeDoc = await ctx.db.get("discountCodes", discountCodeId);
+
+  if (!codeDoc) return;
+
+  const event = await ctx.db.get("events", codeDoc.eventId);
+
+  if (!event) return;
+
+  await scheduleEventNotification(ctx, {
+    orgId: event.orgId,
+    kind: "discount_code.depleted",
+    event,
+    discount: { code: codeDoc.code, maxUses: codeDoc.maxUses },
+    url: eventDashboardUrl(event._id, "settings", "?tab=pricing"),
+  });
+}

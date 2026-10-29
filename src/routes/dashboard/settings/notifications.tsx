@@ -51,8 +51,8 @@ function NotificationsSettings() {
         <Stack gap={1}>
           <Text variant="title">Notifications</Text>
           <Text variant="muted">
-            Get notified in Discord or Pushover when someone registers or joins a waitlist. Messages
-            include the person's name, Event details, and a dashboard link.
+            Get notified in Discord or Pushover when people register, check in, or an Event changes.
+            Choose exactly what each Notification covers.
           </Text>
         </Stack>
         <Button type="button" onClick={openCreate}>

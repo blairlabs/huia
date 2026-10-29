@@ -56,10 +56,13 @@ import type * as lib_notificationConnection from "../lib/notificationConnection.
 import type * as lib_notificationContent from "../lib/notificationContent.js";
 import type * as lib_notificationDelivery from "../lib/notificationDelivery.js";
 import type * as lib_notificationDiscord from "../lib/notificationDiscord.js";
+import type * as lib_notificationEventSummary from "../lib/notificationEventSummary.js";
 import type * as lib_notificationEvents from "../lib/notificationEvents.js";
 import type * as lib_notificationHttp from "../lib/notificationHttp.js";
 import type * as lib_notificationLimits from "../lib/notificationLimits.js";
+import type * as lib_notificationMessage from "../lib/notificationMessage.js";
 import type * as lib_notificationPushover from "../lib/notificationPushover.js";
+import type * as lib_notificationTriggers from "../lib/notificationTriggers.js";
 import type * as lib_orgOverview from "../lib/orgOverview.js";
 import type * as lib_participantAnswers from "../lib/participantAnswers.js";
 import type * as lib_participantFieldAnswerCounts from "../lib/participantFieldAnswerCounts.js";
@@ -146,10 +149,13 @@ declare const fullApi: ApiFromModules<{
   "lib/notificationContent": typeof lib_notificationContent;
   "lib/notificationDelivery": typeof lib_notificationDelivery;
   "lib/notificationDiscord": typeof lib_notificationDiscord;
+  "lib/notificationEventSummary": typeof lib_notificationEventSummary;
   "lib/notificationEvents": typeof lib_notificationEvents;
   "lib/notificationHttp": typeof lib_notificationHttp;
   "lib/notificationLimits": typeof lib_notificationLimits;
+  "lib/notificationMessage": typeof lib_notificationMessage;
   "lib/notificationPushover": typeof lib_notificationPushover;
+  "lib/notificationTriggers": typeof lib_notificationTriggers;
   "lib/orgOverview": typeof lib_orgOverview;
   "lib/participantAnswers": typeof lib_participantAnswers;
   "lib/participantFieldAnswerCounts": typeof lib_participantFieldAnswerCounts;

@@ -1,15 +1,10 @@
 import {
   accentColorToInt,
-  formatEventDates,
-  notificationCount,
-  notificationCountLabel,
-  notificationHeading,
-  notificationVerb,
   safeText,
   truncate,
   type NotificationBrand,
-  type NotificationEventFacts,
 } from "./notificationContent";
+import type { NotificationMessage } from "./notificationMessage";
 
 const DISCORD_WEBHOOK_HOSTS = new Set([
   "discord.com",
@@ -25,11 +20,6 @@ const DESCRIPTION_LIMIT = 4_096;
 const AUTHOR_LIMIT = 256;
 const FOOTER_LIMIT = 2_048;
 const USERNAME_LIMIT = 80;
-
-const PARTICIPANT_NAME_LIMIT = 256;
-const EVENT_NAME_LIMIT = 256;
-const LOCATION_LIMIT = 256;
-const WHEN_LIMIT = 128;
 
 export type DiscordEmbed = {
   author: { name: string; icon_url?: string };
@@ -99,40 +89,27 @@ export function isDiscordWebhookUrl(value: string): boolean {
 
 export function buildDiscordNotification(
   brand: NotificationBrand,
-  event: NotificationEventFacts,
+  message: NotificationMessage,
 ): DiscordWebhookPayload {
-  const fields: DiscordEmbed["fields"] = [
-    { name: "Event", value: safeText(event.name, EVENT_NAME_LIMIT), inline: false },
-  ];
-
-  const when = formatEventDates(event.startDate, event.endDate);
-
-  if (when) fields.push({ name: "When", value: safeText(when, WHEN_LIMIT), inline: true });
-
-  const where = event.location ? safeText(event.location, LOCATION_LIMIT) : "";
-
-  if (where) fields.push({ name: "Where", value: where, inline: true });
-
-  fields.push({
-    name: notificationCountLabel(event.kind),
-    value: String(notificationCount(event)),
-    inline: true,
-  });
+  const description = message.person
+    ? `**${escapeMarkdown(message.person)}** ${message.summary}`
+    : message.summary;
 
   const embed: DiscordEmbed = {
     author: authorFor(brand),
-    title: truncate(notificationHeading(event.kind), TITLE_LIMIT),
-    description: truncate(
-      `**${escapeMarkdown(safeText(event.participantName, PARTICIPANT_NAME_LIMIT))}** ${notificationVerb(event.kind)}`,
-      DESCRIPTION_LIMIT,
-    ),
+    title: truncate(message.title, TITLE_LIMIT),
+    description: truncate(description, DESCRIPTION_LIMIT),
     color: accentColorToInt(brand.accentColor),
-    fields,
+    fields: message.fields.map((field) => ({
+      name: safeText(field.label, 256),
+      value: safeText(field.value, 1_024),
+      inline: field.inline,
+    })),
     footer: { text: truncate("Lectern", FOOTER_LIMIT) },
-    timestamp: new Date(event.timestamp ?? Date.now()).toISOString(),
+    timestamp: new Date(message.timestamp).toISOString(),
   };
 
-  if (event.url) embed.url = event.url;
+  if (message.url) embed.url = message.url;
 
   if (brand.logoUrl) embed.thumbnail = { url: brand.logoUrl };
 
@@ -153,30 +130,10 @@ export function buildDiscordTestNotification(
   brand: NotificationBrand,
   timestamp = Date.now(),
 ): DiscordWebhookPayload {
-  const embed: DiscordEmbed = {
-    author: authorFor(brand),
-    title: truncate("Test message", TITLE_LIMIT),
-    description: truncate(
-      `Discord is connected to **${escapeMarkdown(safeText(brand.name, AUTHOR_LIMIT))}**.`,
-      DESCRIPTION_LIMIT,
-    ),
-    color: accentColorToInt(brand.accentColor),
+  return buildDiscordNotification(brand, {
+    title: "Test message",
+    summary: `Discord is connected to ${safeText(brand.name, AUTHOR_LIMIT)}.`,
     fields: [],
-    footer: { text: truncate("Lectern", FOOTER_LIMIT) },
-    timestamp: new Date(timestamp).toISOString(),
-  };
-
-  const payload: DiscordWebhookPayload = {
-    username: safeText(brand.name, USERNAME_LIMIT),
-    allowed_mentions: { parse: [] },
-    embeds: [embed],
-  };
-
-  const avatar = avatarUrl(brand);
-
-  if (avatar) payload.avatar_url = avatar;
-
-  if (brand.logoUrl) embed.thumbnail = { url: brand.logoUrl };
-
-  return payload;
+    timestamp,
+  });
 }

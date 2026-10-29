@@ -10,7 +10,6 @@ import {
   query,
 } from "./_generated/server";
 import type { QueryCtx } from "./_generated/server";
-import { findAppUrl } from "./lib/appUrl";
 import { requireAdminOrganization } from "./lib/auth";
 import { notificationChannel } from "./lib/notificationChannels";
 import {
@@ -20,13 +19,14 @@ import {
   type NotificationConnection,
   type NotificationConnectionInput,
 } from "./lib/notificationConnection";
-import type { NotificationBrand, NotificationEventFacts } from "./lib/notificationContent";
+import type { NotificationBrand } from "./lib/notificationContent";
 import { buildDiscordNotification, buildDiscordTestNotification } from "./lib/notificationDiscord";
 import {
   normalizeNotificationEvents,
   notificationEventType,
   type NotificationEventType,
 } from "./lib/notificationEvents";
+import type { NotificationMessage } from "./lib/notificationMessage";
 import {
   isRetryableNotificationOutcome,
   notificationRetryDelayMs,
@@ -54,17 +54,22 @@ type NotificationTarget = {
 
 type NotificationDeliveryContext = NotificationTarget & {
   enabledEvents: NotificationEventType[];
-  event: {
-    name: string;
-    startDate?: number;
-    endDate?: number;
-    location?: string;
-    registeredCount: number;
-    waitlistCount: number;
-  };
-  eventId: Id<"events">;
-  appUrl: string | null;
 };
+
+const notificationMessageValidator = v.object({
+  title: v.string(),
+  person: v.optional(v.string()),
+  summary: v.string(),
+  fields: v.array(
+    v.object({
+      label: v.string(),
+      value: v.string(),
+      inline: v.boolean(),
+    }),
+  ),
+  url: v.optional(v.string()),
+  timestamp: v.number(),
+});
 
 async function brandFor(ctx: QueryCtx, org: Doc<"organizations">) {
   const [iconUrl, logoUrl] = await Promise.all([
@@ -120,49 +125,22 @@ function redactError(notification: Doc<"notifications">, value: string): string 
   return error.slice(0, ERROR_MAX_CHARS);
 }
 
-function dashboardUrl(context: NotificationDeliveryContext, kind: NotificationEventType) {
-  if (!context.appUrl) return undefined;
-
-  const path = kind === "registration.created" ? "participants" : "waitlist";
-
-  return `${context.appUrl}/dashboard/events/${context.eventId}/${path}`;
-}
-
-function eventFacts(
-  context: NotificationDeliveryContext,
-  kind: NotificationEventType,
-  participantName: string,
-): NotificationEventFacts {
-  return {
-    kind,
-    participantName,
-    name: context.event.name,
-    startDate: context.event.startDate,
-    endDate: context.event.endDate,
-    location: context.event.location,
-    registeredCount: context.event.registeredCount,
-    waitlistCount: context.event.waitlistCount,
-    url: dashboardUrl(context, kind),
-    timestamp: Date.now(),
-  };
-}
-
 async function sendNotification(
   connection: NotificationConnection,
   brand: NotificationBrand,
-  facts: NotificationEventFacts,
+  message: NotificationMessage,
 ): Promise<NotificationDeliveryOutcome> {
   switch (connection.channel) {
     case "discord":
       return await postNotificationJson(
         connection.webhookUrl,
-        buildDiscordNotification(brand, facts),
+        buildDiscordNotification(brand, message),
         "Discord",
       );
     case "pushover":
       return await postNotificationJson(
         PUSHOVER_ENDPOINT,
-        buildPushoverNotification(connection, brand, facts),
+        buildPushoverNotification(connection, brand, message),
         "Pushover",
       );
   }
@@ -345,15 +323,11 @@ export const sendTest = action({
 export const deliveryContext = internalQuery({
   args: {
     notificationId: v.id("notifications"),
-    eventId: v.id("events"),
   },
   handler: async (ctx, args) => {
-    const [notification, event] = await Promise.all([
-      ctx.db.get("notifications", args.notificationId),
-      ctx.db.get("events", args.eventId),
-    ]);
+    const notification = await ctx.db.get("notifications", args.notificationId);
 
-    if (!notification || !event || event.orgId !== notification.orgId) return null;
+    if (!notification) return null;
 
     const org = await ctx.db.get("organizations", notification.orgId);
     const connection = connectionFromNotification(notification);
@@ -366,16 +340,6 @@ export const deliveryContext = internalQuery({
       enabledEvents: notification.enabledEvents,
       brand: await brandFor(ctx, org),
       fingerprint: notificationFingerprint(connection),
-      event: {
-        name: event.name,
-        startDate: event.startDate,
-        endDate: event.endDate,
-        location: event.location,
-        registeredCount: event.registeredCount,
-        waitlistCount: event.waitlistCount,
-      },
-      eventId: event._id,
-      appUrl: findAppUrl() ?? null,
     };
   },
 });
@@ -383,9 +347,8 @@ export const deliveryContext = internalQuery({
 export const deliver = internalAction({
   args: {
     notificationId: v.id("notifications"),
-    eventId: v.id("events"),
     kind: notificationEventType,
-    participantName: v.string(),
+    message: notificationMessageValidator,
     attempt: v.number(),
   },
   handler: async (ctx, args) => {
@@ -393,17 +356,12 @@ export const deliver = internalAction({
       internal.notifications.deliveryContext,
       {
         notificationId: args.notificationId,
-        eventId: args.eventId,
       },
     );
 
     if (!context || !context.enabledEvents.includes(args.kind)) return;
 
-    const outcome = await sendNotification(
-      context.connection,
-      context.brand,
-      eventFacts(context, args.kind, args.participantName),
-    );
+    const outcome = await sendNotification(context.connection, context.brand, args.message);
 
     if (outcome.ok) {
       await ctx.runMutation(internal.notifications.recordDelivery, {

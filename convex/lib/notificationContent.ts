@@ -1,5 +1,4 @@
 import { HEX_COLOR } from "./color";
-import type { NotificationEventType } from "./notificationEvents";
 
 const DEFAULT_ACCENT_COLOR = 0x5865f2;
 
@@ -13,19 +12,6 @@ export type NotificationBrand = {
   accentColor?: string | null;
   iconUrl?: string | null;
   logoUrl?: string | null;
-};
-
-export type NotificationEventFacts = {
-  kind: NotificationEventType;
-  participantName: string;
-  name: string;
-  startDate?: number | null;
-  endDate?: number | null;
-  location?: string | null;
-  registeredCount: number;
-  waitlistCount: number;
-  url?: string;
-  timestamp?: number;
 };
 
 export function truncate(value: string, maxLength: number): string {
@@ -78,20 +64,4 @@ export function accentColorToInt(accent?: string | null): number {
   if (!accent || !HEX_COLOR.test(accent)) return DEFAULT_ACCENT_COLOR;
 
   return Number.parseInt(accent.slice(1), 16);
-}
-
-export function notificationHeading(kind: NotificationEventType): string {
-  return kind === "registration.created" ? "New registration" : "New waitlist signup";
-}
-
-export function notificationVerb(kind: NotificationEventType): string {
-  return kind === "registration.created" ? "registered" : "joined the waitlist";
-}
-
-export function notificationCountLabel(kind: NotificationEventType): string {
-  return kind === "registration.created" ? "Registrations" : "Waitlist";
-}
-
-export function notificationCount(facts: NotificationEventFacts): number {
-  return facts.kind === "registration.created" ? facts.registeredCount : facts.waitlistCount;
 }

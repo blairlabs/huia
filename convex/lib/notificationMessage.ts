@@ -1,0 +1,284 @@
+import type { EventStatus } from "./eventStatus";
+import { formatEventDates, safeText, truncate } from "./notificationContent";
+import type { NotificationEventType } from "./notificationEvents";
+
+const SUMMARY_LIMIT = 1_024;
+const FIELD_LIMIT = 512;
+const PERSON_LIMIT = 256;
+const SUBJECT_LIMIT = 256;
+
+const nzdFormat = new Intl.NumberFormat("en-NZ", { style: "currency", currency: "NZD" });
+
+export type NotificationMessageField = {
+  label: string;
+  value: string;
+  inline: boolean;
+};
+
+export type NotificationMessage = {
+  title: string;
+  person?: string;
+  summary: string;
+  fields: NotificationMessageField[];
+  url?: string;
+  timestamp: number;
+};
+
+export type NotificationEventSummary = {
+  name: string;
+  startDate?: number | null;
+  endDate?: number | null;
+  location?: string | null;
+  registeredCount: number;
+  waitlistCount: number;
+  checkedInCount: number;
+  heldCount: number;
+  capacity: number;
+  status: EventStatus;
+};
+
+export type NotificationFacts = {
+  kind: NotificationEventType;
+  event?: NotificationEventSummary;
+  person?: string;
+  count?: number;
+  amountCents?: number;
+  campaign?: { subject: string; recipientCount: number };
+  discount?: { code: string; maxUses?: number };
+  previousStatus?: EventStatus;
+  url?: string;
+  timestamp?: number;
+};
+
+function field(label: string, value: string, inline: boolean): NotificationMessageField {
+  return {
+    label: safeText(label, 256),
+    value: safeText(value, FIELD_LIMIT),
+    inline,
+  };
+}
+
+function eventFields(event: NotificationEventSummary): NotificationMessageField[] {
+  const fields = [field("Event", event.name, false)];
+  const when = formatEventDates(event.startDate, event.endDate);
+
+  if (when) fields.push(field("When", when, true));
+
+  if (event.location) fields.push(field("Where", event.location, true));
+
+  return fields;
+}
+
+function registrationFields(event: NotificationEventSummary): NotificationMessageField[] {
+  return [...eventFields(event), field("Registrations", String(event.registeredCount), true)];
+}
+
+function waitlistFields(event: NotificationEventSummary): NotificationMessageField[] {
+  return [...eventFields(event), field("Waitlist", String(event.waitlistCount), true)];
+}
+
+function checkedInFields(event: NotificationEventSummary): NotificationMessageField[] {
+  return [...eventFields(event), field("Checked in", String(event.checkedInCount), true)];
+}
+
+function fullFields(event: NotificationEventSummary): NotificationMessageField[] {
+  return [
+    ...eventFields(event),
+    field("Registrations", String(event.registeredCount), true),
+    field("Capacity", String(event.capacity), true),
+  ];
+}
+
+function spaceAvailableFields(event: NotificationEventSummary): NotificationMessageField[] {
+  return [
+    ...eventFields(event),
+    field(
+      "Spots left",
+      String(Math.max(0, event.capacity - event.registeredCount - event.heldCount)),
+      true,
+    ),
+    field("Capacity", String(event.capacity), true),
+  ];
+}
+
+function amountLabel(amountCents: number): string {
+  return nzdFormat.format(amountCents / 100);
+}
+
+function personName(facts: NotificationFacts): string | undefined {
+  return facts.person ? safeText(facts.person, PERSON_LIMIT) : undefined;
+}
+
+export function buildNotificationMessage(facts: NotificationFacts): NotificationMessage {
+  const timestamp = facts.timestamp ?? Date.now();
+  const event = facts.event;
+  const person = personName(facts);
+  const count = facts.count ?? 1;
+  const amount = facts.amountCents === undefined ? "" : amountLabel(facts.amountCents);
+  let title = "Notification";
+  let summary = "";
+  let fields = event ? eventFields(event) : [];
+
+  switch (facts.kind) {
+    case "registration.created":
+      title = "New registration";
+      summary = "registered.";
+      fields = event ? registrationFields(event) : fields;
+      break;
+    case "registration.deleted":
+      title = "Registration deleted";
+      summary = person ? "was removed from the Event." : `${count} registrations were deleted.`;
+      fields = event ? registrationFields(event) : fields;
+      break;
+    case "registration.checked_in":
+      title = "Checked in";
+      summary = "checked in.";
+      fields = event ? checkedInFields(event) : fields;
+      break;
+    case "registration.check_in_undone":
+      title = "Check-in undone";
+      summary = "had their Check-in undone.";
+      fields = event ? checkedInFields(event) : fields;
+      break;
+    case "registration.imported":
+      title = "Registrations imported";
+      summary = `${count} registrations imported.`;
+      fields = event ? registrationFields(event) : fields;
+      break;
+    case "registration.updated":
+      title = "Registration updated";
+      summary = "was updated.";
+      break;
+    case "waitlist.joined":
+      title = "New waitlist signup";
+      summary = "joined the waitlist.";
+      fields = event ? waitlistFields(event) : fields;
+      break;
+    case "waitlist.entry_deleted":
+      title = "Waitlist entry deleted";
+      summary = person
+        ? "was removed from the waitlist."
+        : `${count} waitlist entries were deleted.`;
+      fields = event ? waitlistFields(event) : fields;
+      break;
+    case "waitlist.imported":
+      title = "Waitlist entries imported";
+      summary = `${count} waitlist entries imported.`;
+      fields = event ? waitlistFields(event) : fields;
+      break;
+    case "event.published":
+      title = "Event published";
+      summary = "The Event is now public.";
+      break;
+    case "event.updated":
+      title = "Event updated";
+      summary = "Event details were updated.";
+      break;
+    case "event.registration_opened":
+      title = facts.previousStatus === "closed" ? "Registration reopened" : "Registration opened";
+      summary =
+        facts.previousStatus === "closed"
+          ? "Registration is open again."
+          : "Registration is now open.";
+      break;
+    case "event.closed":
+      title = "Registration closed";
+      summary = "The Event is no longer accepting registrations.";
+      break;
+    case "event.full":
+      title = "Event full";
+      summary = "The Event reached its Capacity.";
+      fields = event ? fullFields(event) : fields;
+      break;
+    case "event.space_available":
+      title = "Space available";
+      summary = "A spot opened up on the Event.";
+      fields = event ? spaceAvailableFields(event) : fields;
+      break;
+    case "payment.received":
+      title = "Payment received";
+      summary = `paid ${amount}.`;
+      fields = event
+        ? [...registrationFields(event), field("Amount", amount, true)]
+        : [field("Amount", amount, true)];
+      break;
+    case "payment.refunded":
+      title = "Payment refunded";
+      summary = `had ${amount} refunded.`;
+      fields = event ? [...eventFields(event), field("Amount", amount, true)] : [];
+      break;
+    case "payment.refund_failed":
+      title = "Refund failed";
+      summary = `had a refund fail for ${amount}.`;
+      fields = event ? [...eventFields(event), field("Amount", amount, true)] : [];
+      break;
+    case "discount_code.depleted":
+      title = "Discount code used up";
+      summary = `Discount code ${safeText(facts.discount?.code ?? "", 80)} reached its usage cap.`;
+      fields = event
+        ? [...eventFields(event), field("Discount code", facts.discount?.code ?? "", true)]
+        : [];
+      break;
+    case "discount_code.updated":
+      title = "Discount code updated";
+      summary =
+        count > 1
+          ? `${count} discount codes were updated.`
+          : `Discount code ${safeText(facts.discount?.code ?? "", 80)} was updated.`;
+      fields =
+        event && count === 1
+          ? [...eventFields(event), field("Discount code", facts.discount?.code ?? "", true)]
+          : event
+            ? eventFields(event)
+            : [];
+      break;
+    case "campaign.scheduled":
+      title = "Campaign scheduled";
+      summary = `Campaign "${safeText(facts.campaign?.subject ?? "", SUBJECT_LIMIT)}" is scheduled.`;
+      fields = event
+        ? [...eventFields(event), field("Campaign", facts.campaign?.subject ?? "", true)]
+        : [];
+      break;
+    case "campaign.sent":
+      title = "Campaign sent";
+      summary = `Campaign "${safeText(facts.campaign?.subject ?? "", SUBJECT_LIMIT)}" was sent.`;
+      fields = event
+        ? [
+            ...eventFields(event),
+            field("Campaign", facts.campaign?.subject ?? "", true),
+            field("Recipients", String(facts.campaign?.recipientCount ?? 0), true),
+          ]
+        : [];
+      break;
+    case "campaign.failed":
+      title = "Campaign delivery failed";
+      summary = `A delivery for Campaign "${safeText(facts.campaign?.subject ?? "", SUBJECT_LIMIT)}" failed.`;
+      fields = event
+        ? [...eventFields(event), field("Campaign", facts.campaign?.subject ?? "", true)]
+        : [];
+      break;
+    case "membership.granted":
+      title = "Access granted";
+      summary = "was granted access.";
+      fields = [];
+      break;
+    case "membership.revoked":
+      title = "Access revoked";
+      summary = "had access revoked.";
+      fields = [];
+      break;
+  }
+
+  const message: NotificationMessage = {
+    title,
+    summary: truncate(summary, SUMMARY_LIMIT),
+    fields,
+    timestamp,
+  };
+
+  if (person) message.person = person;
+
+  if (facts.url) message.url = facts.url;
+
+  return message;
+}

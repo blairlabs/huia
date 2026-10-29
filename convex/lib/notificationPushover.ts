@@ -1,14 +1,5 @@
-import {
-  formatEventDates,
-  notificationCount,
-  notificationCountLabel,
-  notificationHeading,
-  notificationVerb,
-  safeText,
-  truncate,
-  type NotificationBrand,
-  type NotificationEventFacts,
-} from "./notificationContent";
+import { safeText, truncate, type NotificationBrand } from "./notificationContent";
+import type { NotificationMessage } from "./notificationMessage";
 
 export const PUSHOVER_ENDPOINT = "https://api.pushover.net/1/messages.json";
 
@@ -19,10 +10,7 @@ const MESSAGE_LIMIT = 1_024;
 const URL_LIMIT = 512;
 const URL_TITLE_LIMIT = 100;
 const BRAND_LIMIT = 256;
-const PARTICIPANT_NAME_LIMIT = 256;
-const EVENT_NAME_LIMIT = 256;
-const LOCATION_LIMIT = 256;
-const WHEN_LIMIT = 128;
+const PERSON_LIMIT = 256;
 
 export type PushoverCredentials = {
   appToken: string;
@@ -62,53 +50,36 @@ export function isPushoverUserKey(value: string): boolean {
   return parsePushoverUserKey(value) !== null;
 }
 
-function testTitle(brand: NotificationBrand): string {
-  return truncate(`${safeText(brand.name, BRAND_LIMIT)}: test notification`, TITLE_LIMIT);
-}
+function messageBody(message: NotificationMessage): string {
+  const intro = message.person
+    ? `${safeText(message.person, PERSON_LIMIT)} ${message.summary}`
+    : message.summary;
 
-function eventTitle(brand: NotificationBrand, kind: NotificationEventFacts["kind"]): string {
-  return truncate(
-    `${safeText(brand.name, BRAND_LIMIT)}: ${notificationHeading(kind)}`,
-    TITLE_LIMIT,
-  );
+  if (message.fields.length === 0) return intro;
+
+  return [intro, "", ...message.fields.map((field) => `${field.label}: ${field.value}`)].join("\n");
 }
 
 export function buildPushoverNotification(
   credentials: PushoverCredentials,
   brand: NotificationBrand,
-  event: NotificationEventFacts,
+  message: NotificationMessage,
 ): PushoverMessage {
-  const lines = [
-    `${safeText(event.participantName, PARTICIPANT_NAME_LIMIT)} ${notificationVerb(event.kind)}.`,
-    "",
-    `Event: ${safeText(event.name, EVENT_NAME_LIMIT)}`,
-  ];
-
-  const when = formatEventDates(event.startDate, event.endDate);
-
-  if (when) lines.push(`When: ${safeText(when, WHEN_LIMIT)}`);
-
-  const where = event.location ? safeText(event.location, LOCATION_LIMIT) : "";
-
-  if (where) lines.push(`Where: ${where}`);
-
-  lines.push(`${notificationCountLabel(event.kind)}: ${notificationCount(event)}`);
-
-  const message: PushoverMessage = {
+  const payload: PushoverMessage = {
     token: credentials.appToken,
     user: credentials.userKey,
-    title: eventTitle(brand, event.kind),
-    message: truncate(cleanLines(lines), MESSAGE_LIMIT),
-    timestamp: Math.floor((event.timestamp ?? Date.now()) / 1_000),
+    title: truncate(`${safeText(brand.name, BRAND_LIMIT)}: ${message.title}`, TITLE_LIMIT),
+    message: truncate(messageBody(message), MESSAGE_LIMIT),
+    timestamp: Math.floor(message.timestamp / 1_000),
     priority: 0,
   };
 
-  if (event.url) {
-    message.url = truncate(event.url, URL_LIMIT);
-    message.url_title = truncate("Open dashboard", URL_TITLE_LIMIT);
+  if (message.url) {
+    payload.url = truncate(message.url, URL_LIMIT);
+    payload.url_title = truncate("Open dashboard", URL_TITLE_LIMIT);
   }
 
-  return message;
+  return payload;
 }
 
 export function buildPushoverTestNotification(
@@ -116,22 +87,10 @@ export function buildPushoverTestNotification(
   brand: NotificationBrand,
   timestamp = Date.now(),
 ): PushoverMessage {
-  return {
-    token: credentials.appToken,
-    user: credentials.userKey,
-    title: testTitle(brand),
-    message: truncate(
-      `Pushover is connected to ${safeText(brand.name, BRAND_LIMIT)}.`,
-      MESSAGE_LIMIT,
-    ),
-    timestamp: Math.floor(timestamp / 1_000),
-    priority: 0,
-  };
-}
-
-function cleanLines(lines: readonly string[]): string {
-  return lines
-    .map((line) => line.trimEnd())
-    .join("\n")
-    .trim();
+  return buildPushoverNotification(credentials, brand, {
+    title: "test notification",
+    summary: `Pushover is connected to ${safeText(brand.name, BRAND_LIMIT)}.`,
+    fields: [],
+    timestamp,
+  });
 }

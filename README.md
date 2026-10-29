@@ -132,7 +132,7 @@ Outbound Notifications live on **Settings → Notifications**. Add as many desti
 - **Discord webhook** — paste the channel webhook URL from the channel's settings → Integrations → Webhooks.
 - **Pushover** — create a Pushover application for its application token, and copy your user key from Pushover's dashboard. Each Notification stores both credentials.
 
-Lectern posts when a Participant registers or a person joins a Waitlist. Messages include the person's name, Event details, a count, and a dashboard link. Email addresses, Participant Field answers, and Ticket links are never included. Email notifications are not supported yet.
+Lectern posts when something happens, such as a registration, check-in, payment, Campaign, or Event change. Each Notification chooses which events it receives. Messages include the person's name where relevant, Event details, a count, and a dashboard link; they never include email addresses, Participant Field answers, or Ticket links. Email notifications are not supported yet.
 
 ### Webhooks
 

@@ -4,6 +4,7 @@ import { internal } from "./_generated/api";
 import type { Doc, Id } from "./_generated/dataModel";
 import { internalMutation, internalQuery, type MutationCtx } from "./_generated/server";
 import { getEmailStatus, sendEmail, type SentEmail } from "./lib/resend";
+import { eventDashboardUrl, scheduleEventNotification } from "./lib/notificationTriggers";
 
 const DISPATCH_BATCH = 100;
 
@@ -39,6 +40,8 @@ async function applyDeliveryUpdate(
     error: update.error,
     updatedAt: Date.now(),
   });
+
+  if (update.status === "failed") await notifyCampaignFailureOnce(ctx, delivery.campaignId);
 
   return true;
 }
@@ -129,6 +132,45 @@ async function continueOrFinish(
 
   const now = Date.now();
   await ctx.db.patch("emailCampaigns", campaignId, { status: "sent", sentAt: now, updatedAt: now });
+
+  const campaign = await ctx.db.get("emailCampaigns", campaignId);
+
+  if (!campaign) return;
+
+  const event = await ctx.db.get("events", campaign.eventId);
+
+  if (!event) return;
+
+  await scheduleEventNotification(ctx, {
+    orgId: event.orgId,
+    kind: "campaign.sent",
+    event,
+    campaign: { subject: campaign.subject, recipientCount: campaign.recipientCount },
+    url: eventDashboardUrl(event._id, "communications"),
+  });
+}
+
+async function notifyCampaignFailureOnce(
+  ctx: MutationCtx,
+  campaignId: Id<"emailCampaigns">,
+): Promise<void> {
+  const campaign = await ctx.db.get("emailCampaigns", campaignId);
+
+  if (!campaign || campaign.failureNotifiedAt !== undefined) return;
+
+  const event = await ctx.db.get("events", campaign.eventId);
+
+  if (!event) return;
+
+  await ctx.db.patch("emailCampaigns", campaignId, { failureNotifiedAt: Date.now() });
+
+  await scheduleEventNotification(ctx, {
+    orgId: event.orgId,
+    kind: "campaign.failed",
+    event,
+    campaign: { subject: campaign.subject, recipientCount: campaign.recipientCount },
+    url: eventDashboardUrl(event._id, "communications"),
+  });
 }
 
 type PendingDeliveryFailure = {

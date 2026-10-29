@@ -18,7 +18,8 @@ export function NotificationList({
         <EmptyHeader>
           <EmptyTitle>No notifications</EmptyTitle>
           <EmptyDescription>
-            Add Discord or Pushover to get a message when someone registers or joins a waitlist.
+            Add Discord or Pushover to get a message about registrations, check-ins, payments, and
+            Event changes.
           </EmptyDescription>
         </EmptyHeader>
       </Empty>

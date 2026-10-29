@@ -4,6 +4,15 @@ import { afterEach, expect, test, vi } from "vitest";
 import { api, internal } from "./_generated/api";
 import type { Id } from "./_generated/dataModel";
 import { buildDiscordNotification, parseDiscordWebhookUrl } from "./lib/notificationDiscord";
+import { reserveDiscountUse } from "./discountCodes";
+import {
+  NOTIFICATION_EVENT_DEFINITIONS,
+  NOTIFICATION_EVENT_GROUPS,
+  NOTIFICATION_EVENT_KEYS,
+  recommendedNotificationEvents,
+  type NotificationEventType,
+} from "./lib/notificationEvents";
+import { buildNotificationMessage, type NotificationEventSummary } from "./lib/notificationMessage";
 import { formatEventDates } from "./lib/notificationContent";
 import { notificationFingerprint } from "./lib/notificationConnection";
 import {
@@ -36,6 +45,7 @@ type CapturedRequest = { url: string; body: string };
 type DiscordPayload = {
   username: string;
   embeds: Array<{
+    title: string;
     color: number;
     description: string;
     fields: Array<{ name: string; value: string }>;
@@ -78,9 +88,10 @@ function captureRequests(): CapturedRequest[] {
 async function seedEvent(
   t: TestConvex<typeof schema>,
   options: {
-    status?: "accepting" | "waitlist";
+    status?: "draft" | "waitlist" | "accepting" | "closed";
     accentColor?: string;
     ticketPriceCents?: number;
+    capacity?: number;
   } = {},
 ) {
   return await t.run(async (ctx) => {
@@ -97,6 +108,7 @@ async function seedEvent(
       slug: "notification-event",
       status: options.status ?? "accepting",
       ticketPriceCents: options.ticketPriceCents,
+      capacity: options.capacity,
     });
 
     return { orgId: org._id, identity: { subject: user.subject }, event };
@@ -125,7 +137,7 @@ async function addTextParticipantField(
 async function createDiscordNotification(
   t: TestConvex<typeof schema>,
   identity: { subject: string },
-  events: Array<"registration.created" | "waitlist.joined"> = ["registration.created"],
+  events: NotificationEventType[] = ["registration.created"],
   url = DISCORD_URL,
 ): Promise<Id<"notifications">> {
   return await t.withIdentity(identity).mutation(api.notifications.create, {
@@ -138,7 +150,7 @@ async function createDiscordNotification(
 async function createPushoverNotification(
   t: TestConvex<typeof schema>,
   identity: { subject: string },
-  events: Array<"registration.created" | "waitlist.joined"> = ["registration.created"],
+  events: NotificationEventType[] = ["registration.created"],
 ): Promise<Id<"notifications">> {
   return await t.withIdentity(identity).mutation(api.notifications.create, {
     channel: "pushover",
@@ -157,6 +169,19 @@ async function notificationRows(t: TestConvex<typeof schema>, orgId: Id<"organiz
   );
 }
 
+function eventSummary(overrides: Partial<NotificationEventSummary> = {}): NotificationEventSummary {
+  return {
+    name: "Test Event",
+    registeredCount: 1,
+    waitlistCount: 0,
+    checkedInCount: 0,
+    heldCount: 0,
+    capacity: 0,
+    status: "accepting",
+    ...overrides,
+  };
+}
+
 test("reversed Event dates do not stop a notification", () => {
   const start = Date.UTC(2026, 10, 18);
   const end = Date.UTC(2026, 10, 11);
@@ -166,16 +191,15 @@ test("reversed Event dates do not stop a notification", () => {
 });
 
 test("long input stays inside Discord's total embed text limit", () => {
+  const message = buildNotificationMessage({
+    kind: "registration.created",
+    person: "N".repeat(4_000),
+    event: eventSummary({ name: "E".repeat(4_000), location: "L".repeat(4_000) }),
+  });
+
   const payload = buildDiscordNotification(
     { name: "A".repeat(4_000), accentColor: "#0e7490" },
-    {
-      kind: "registration.created",
-      participantName: "N".repeat(4_000),
-      name: "E".repeat(4_000),
-      location: "L".repeat(4_000),
-      registeredCount: 1,
-      waitlistCount: 0,
-    },
+    message,
   );
 
   const embed = payload.embeds[0];
@@ -193,17 +217,21 @@ test("long input stays inside Discord's total embed text limit", () => {
 });
 
 test("long input stays inside Pushover's message and title limits", () => {
-  const payload = buildPushoverNotification(
-    { appToken: PUSHOVER_APP_TOKEN, userKey: PUSHOVER_USER_KEY },
-    { name: "A".repeat(4_000) },
-    {
-      kind: "waitlist.joined",
-      participantName: "N".repeat(4_000),
+  const message = buildNotificationMessage({
+    kind: "waitlist.joined",
+    person: "N".repeat(4_000),
+    event: eventSummary({
       name: "E".repeat(4_000),
       location: "L".repeat(4_000),
       registeredCount: 0,
       waitlistCount: 1,
-    },
+    }),
+  });
+
+  const payload = buildPushoverNotification(
+    { appToken: PUSHOVER_APP_TOKEN, userKey: PUSHOVER_USER_KEY },
+    { name: "A".repeat(4_000) },
+    message,
   );
 
   expect(payload.title.length).toBeLessThanOrEqual(250);
@@ -215,17 +243,17 @@ test("long input stays inside Pushover's message and title limits", () => {
 test("a Pushover message carries the dashboard link", () => {
   const url = "https://app.test/dashboard/events/event1/participants";
 
+  const message = buildNotificationMessage({
+    kind: "registration.created",
+    person: "Ada Lovelace",
+    event: eventSummary(),
+    url,
+  });
+
   const payload = buildPushoverNotification(
     { appToken: PUSHOVER_APP_TOKEN, userKey: PUSHOVER_USER_KEY },
     { name: "Test Organisation" },
-    {
-      kind: "registration.created",
-      participantName: "Ada Lovelace",
-      name: "Test Event",
-      registeredCount: 1,
-      waitlistCount: 0,
-      url,
-    },
+    message,
   );
 
   expect(payload.url).toBe(url);
@@ -902,4 +930,367 @@ test("the per-organisation Notification limit is enforced", async () => {
   await expect(createDiscordNotification(t, identity)).rejects.toThrow(
     "You can add up to 20 Notifications",
   );
+});
+
+test("the catalogue covers every event once and exposes groups", () => {
+  expect(new Set(NOTIFICATION_EVENT_KEYS).size).toBe(NOTIFICATION_EVENT_KEYS.length);
+  expect(NOTIFICATION_EVENT_DEFINITIONS.map((definition) => definition.kind).toSorted()).toEqual(
+    [...NOTIFICATION_EVENT_KEYS].toSorted(),
+  );
+  expect(NOTIFICATION_EVENT_GROUPS.flatMap((group) => group.definitions)).toHaveLength(
+    NOTIFICATION_EVENT_KEYS.length,
+  );
+  expect(recommendedNotificationEvents().length).toBeGreaterThan(0);
+});
+
+test("a check-in notifies with the checked-in count", async () => {
+  const t = convexTest(schema, modules);
+  const { identity, event } = await seedEvent(t);
+
+  await t.mutation(api.registrations.register, {
+    eventSlug: event.slug,
+    attendeeName: "Ada Lovelace",
+    attendeeEmail: "ada@example.com",
+    answers: {},
+  });
+
+  const ticket = await t.run(async (ctx) => await ctx.db.query("tickets").first());
+
+  if (!ticket) throw new Error("Expected a Ticket");
+
+  const requests = captureRequests();
+
+  await createDiscordNotification(t, identity, ["registration.checked_in"]);
+  await t.withIdentity(identity).mutation(api.tickets.checkInByTicketId, {
+    eventId: event._id,
+    ticketId: ticket._id,
+  });
+  await t.finishAllScheduledFunctions(() => {});
+
+  expect(requests).toHaveLength(1);
+  const payload: DiscordPayload = JSON.parse(requests[0].body);
+
+  expect(payload.embeds[0].title).toBe("Checked in");
+  expect(payload.embeds[0].description).toContain("Ada Lovelace");
+  expect(payload.embeds[0].fields.find((field) => field.name === "Checked in")?.value).toBe("1");
+});
+
+test("deleting a registration notifies and frees the spot", async () => {
+  const t = convexTest(schema, modules);
+  const { identity, event } = await seedEvent(t, { capacity: 1 });
+
+  await t.mutation(api.registrations.register, {
+    eventSlug: event.slug,
+    attendeeName: "Ada Lovelace",
+    attendeeEmail: "ada@example.com",
+    answers: {},
+  });
+
+  const reg = await t.run(async (ctx) => await ctx.db.query("registrations").first());
+
+  if (!reg) throw new Error("Expected a Registration");
+
+  const requests = captureRequests();
+
+  await createDiscordNotification(t, identity, ["registration.deleted", "event.space_available"]);
+  await t.withIdentity(identity).mutation(api.registrations.remove, {
+    registrationId: reg._id,
+  });
+  await t.finishAllScheduledFunctions(() => {});
+
+  expect(requests).toHaveLength(2);
+  const deleted: DiscordPayload = JSON.parse(requests[0].body);
+  const space: DiscordPayload = JSON.parse(requests[1].body);
+
+  expect(deleted.embeds[0].title).toBe("Registration deleted");
+  expect(deleted.embeds[0].description).toContain("Ada Lovelace");
+  expect(space.embeds[0].title).toBe("Space available");
+});
+
+test("closing an event notifies", async () => {
+  const t = convexTest(schema, modules);
+  const { identity, event } = await seedEvent(t);
+  const requests = captureRequests();
+
+  await createDiscordNotification(t, identity, ["event.closed"]);
+  await t.withIdentity(identity).mutation(api.events.setStatus, {
+    eventId: event._id,
+    status: "closed",
+  });
+  await t.finishAllScheduledFunctions(() => {});
+
+  expect(requests).toHaveLength(1);
+  const payload: DiscordPayload = JSON.parse(requests[0].body);
+  expect(payload.embeds[0].title).toBe("Registration closed");
+});
+
+test("publishing a draft notifies", async () => {
+  const t = convexTest(schema, modules);
+  const { identity, event } = await seedEvent(t, { status: "draft" });
+  const requests = captureRequests();
+
+  await createDiscordNotification(t, identity, ["event.published"]);
+  await t.withIdentity(identity).mutation(api.events.setStatus, {
+    eventId: event._id,
+    status: "accepting",
+  });
+  await t.finishAllScheduledFunctions(() => {});
+
+  expect(requests).toHaveLength(1);
+  const payload: DiscordPayload = JSON.parse(requests[0].body);
+  expect(payload.embeds[0].title).toBe("Event published");
+});
+
+test("opening registration from the waitlist notifies", async () => {
+  const t = convexTest(schema, modules);
+  const { identity, event } = await seedEvent(t, { status: "waitlist" });
+  const requests = captureRequests();
+
+  await createDiscordNotification(t, identity, ["event.registration_opened"]);
+  await t.withIdentity(identity).mutation(api.events.setStatus, {
+    eventId: event._id,
+    status: "accepting",
+  });
+  await t.finishAllScheduledFunctions(() => {});
+
+  expect(requests).toHaveLength(1);
+  const payload: DiscordPayload = JSON.parse(requests[0].body);
+  expect(payload.embeds[0].title).toBe("Registration opened");
+});
+
+test("editing an event notifies only when details change", async () => {
+  const t = convexTest(schema, modules);
+  const { identity, event } = await seedEvent(t);
+  const requests = captureRequests();
+
+  await createDiscordNotification(t, identity, ["event.updated"]);
+  await t.withIdentity(identity).mutation(api.events.update, {
+    eventId: event._id,
+    name: "Updated Event",
+  });
+  await t.finishAllScheduledFunctions(() => {});
+
+  expect(requests).toHaveLength(1);
+  const payload: DiscordPayload = JSON.parse(requests[0].body);
+  expect(payload.embeds[0].title).toBe("Event updated");
+});
+
+test("a full event notifies and later frees a spot", async () => {
+  const t = convexTest(schema, modules);
+  const { identity, event } = await seedEvent(t, { capacity: 1 });
+  const requests = captureRequests();
+
+  await createDiscordNotification(t, identity, ["event.full", "event.space_available"]);
+  await t.mutation(api.registrations.register, {
+    eventSlug: event.slug,
+    attendeeName: "Ada Lovelace",
+    attendeeEmail: "ada@example.com",
+    answers: {},
+  });
+  await t.finishAllScheduledFunctions(() => {});
+
+  expect(requests).toHaveLength(1);
+  let payload: DiscordPayload = JSON.parse(requests[0].body);
+  expect(payload.embeds[0].title).toBe("Event full");
+
+  const reg = await t.run(async (ctx) => await ctx.db.query("registrations").first());
+
+  if (!reg) throw new Error("Expected a Registration");
+
+  await t.withIdentity(identity).mutation(api.registrations.remove, {
+    registrationId: reg._id,
+  });
+  await t.finishAllScheduledFunctions(() => {});
+
+  expect(requests).toHaveLength(2);
+  payload = JSON.parse(requests[1].body);
+  expect(payload.embeds[0].title).toBe("Space available");
+});
+
+test("a paid checkout notifies with the amount", async () => {
+  const t = convexTest(schema, modules);
+  const { identity, event } = await seedEvent(t, { ticketPriceCents: 2_500 });
+  const requests = captureRequests();
+  const stripeSessionId = "cs_test_notification_payment";
+
+  await createDiscordNotification(t, identity, ["payment.received"]);
+  await t.run(async (ctx) => {
+    const now = Date.now();
+
+    await ctx.db.insert("checkoutSessions", {
+      eventId: event._id,
+      attendeeName: "Ana Ngata",
+      attendeeEmail: "ana@example.com",
+      fieldValues: {},
+      amountCents: event.ticketPriceCents,
+      status: "pending",
+      seatHeld: false,
+      stripeSessionId,
+      submissionKey: nextSubmissionKey(),
+      stripeExpiresAt: Math.floor(now / 1_000) + 1_800,
+      expiresAt: now + 35 * 60 * 1_000,
+      updatedAt: now,
+    });
+  });
+
+  await t.mutation(internal.checkouts.complete, { stripeSessionId });
+  await t.finishAllScheduledFunctions(() => {});
+
+  expect(requests).toHaveLength(1);
+  const payload: DiscordPayload = JSON.parse(requests[0].body);
+  expect(payload.embeds[0].title).toBe("Payment received");
+  expect(payload.embeds[0].description).toContain("paid");
+  expect(payload.embeds[0].fields.find((field) => field.name === "Amount")?.value).toContain(
+    "25.00",
+  );
+});
+
+test("refunds notify once and failed refunds are distinguishable", async () => {
+  const t = convexTest(schema, modules);
+  const { identity, event } = await seedEvent(t, { ticketPriceCents: 2_500 });
+  const requests = captureRequests();
+
+  const checkoutId = await t.run(async (ctx) => {
+    const now = Date.now();
+
+    return await ctx.db.insert("checkoutSessions", {
+      eventId: event._id,
+      attendeeName: "Ana Ngata",
+      attendeeEmail: "ana@example.com",
+      fieldValues: {},
+      amountCents: 2_500,
+      status: "refunded",
+      seatHeld: false,
+      stripeSessionId: "cs_test_refund",
+      submissionKey: nextSubmissionKey(),
+      stripeExpiresAt: Math.floor(now / 1_000) + 1_800,
+      expiresAt: now + 35 * 60 * 1_000,
+      updatedAt: now,
+    });
+  });
+
+  await createDiscordNotification(t, identity, ["payment.refunded", "payment.refund_failed"]);
+  await t.mutation(internal.checkouts.markRefunded, { checkoutId });
+  await t.finishAllScheduledFunctions(() => {});
+
+  expect(requests).toHaveLength(1);
+  expect(JSON.parse(requests[0].body).embeds[0].title).toBe("Payment refunded");
+
+  await t.mutation(internal.checkouts.markRefundFailed, { checkoutId });
+  await t.finishAllScheduledFunctions(() => {});
+
+  expect(requests).toHaveLength(2);
+  expect(JSON.parse(requests[1].body).embeds[0].title).toBe("Refund failed");
+});
+
+test("granting and revoking access notifies", async () => {
+  const t = convexTest(schema, modules);
+  const { orgId, identity } = await seedEvent(t);
+  const requests = captureRequests();
+
+  const userId = await t.run(
+    async (ctx) =>
+      await ctx.db.insert("users", {
+        subject: "new-admin",
+        email: "new-admin@example.com",
+        name: "New Admin",
+        nameCustomized: true,
+        avatarCustomized: false,
+        updatedAt: Date.now(),
+      }),
+  );
+
+  await createDiscordNotification(t, identity, ["membership.granted", "membership.revoked"]);
+  await t.withIdentity(identity).mutation(api.memberships.grant, { userId });
+  await t.finishAllScheduledFunctions(() => {});
+
+  expect(requests).toHaveLength(1);
+  expect(JSON.parse(requests[0].body).embeds[0].title).toBe("Access granted");
+
+  const membership = await t.run(
+    async (ctx) =>
+      await ctx.db
+        .query("memberships")
+        .withIndex("by_org_and_user", (q) => q.eq("orgId", orgId).eq("userId", userId))
+        .unique(),
+  );
+
+  if (!membership) throw new Error("Expected a Membership");
+
+  await t.withIdentity(identity).mutation(api.memberships.revoke, {
+    membershipId: membership._id,
+  });
+  await t.finishAllScheduledFunctions(() => {});
+
+  expect(requests).toHaveLength(2);
+  expect(JSON.parse(requests[1].body).embeds[0].title).toBe("Access revoked");
+});
+
+test("a scheduled campaign and a finished campaign notify", async () => {
+  const t = convexTest(schema, modules);
+  const { identity, event } = await seedEvent(t);
+  const requests = captureRequests();
+
+  const user = await t.run(async (ctx) => await ctx.db.query("users").first());
+
+  if (!user) throw new Error("Expected a user");
+
+  await createDiscordNotification(t, identity, ["campaign.scheduled", "campaign.sent"]);
+
+  const campaignId = await t.withIdentity(identity).mutation(api.communications.createAndSend, {
+    eventId: event._id,
+    subject: "A scheduled update",
+    body: "Hello",
+    scheduledFor: Date.now() + 60_000,
+  });
+
+  await t.finishAllScheduledFunctions(() => {});
+  expect(requests).toHaveLength(1);
+  expect(JSON.parse(requests[0].body).embeds[0].title).toBe("Campaign scheduled");
+
+  await t.run(async (ctx) => {
+    await ctx.db.patch("emailCampaigns", campaignId, {
+      status: "sending",
+      scheduledFor: undefined,
+      dispatchFunctionId: undefined,
+      dispatchStartedAt: undefined,
+      recipientCount: 0,
+      batchesStarted: 0,
+      activeBatch: undefined,
+    });
+  });
+
+  await t.mutation(internal.communicationsDispatch.dispatch, { campaignId, cursor: null });
+  await t.finishAllScheduledFunctions(() => {});
+
+  expect(requests).toHaveLength(2);
+  expect(JSON.parse(requests[1].body).embeds[0].title).toBe("Campaign sent");
+});
+
+test("a depleted discount code notifies", async () => {
+  const t = convexTest(schema, modules);
+  const { identity, event } = await seedEvent(t);
+  const requests = captureRequests();
+
+  const code = await t.run(
+    async (ctx) =>
+      await insertDiscountCode(ctx, {
+        event,
+        code: "LASTONE",
+        type: "percent",
+        value: 10,
+        maxUses: 1,
+      }),
+  );
+
+  await createDiscordNotification(t, identity, ["discount_code.depleted"]);
+  await t.run(async (ctx) => {
+    const fresh = await ctx.db.get("discountCodes", code._id);
+
+    if (fresh) await reserveDiscountUse(ctx, fresh);
+  });
+  await t.finishAllScheduledFunctions(() => {});
+
+  expect(requests).toHaveLength(1);
+  expect(JSON.parse(requests[0].body).embeds[0].title).toBe("Discount code used up");
 });

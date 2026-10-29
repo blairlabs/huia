@@ -270,7 +270,7 @@ async function insertRegistrations(
     const fresh = await ctx.db.get("events", event._id);
 
     if (!ticket || !fresh) throw new ConvexError("Seed ticket missing");
-    await setTicketCheckedIn(ctx, ticket, fresh, true, organiser._id, at);
+    await setTicketCheckedIn(ctx, ticket, fresh, true, organiser._id, false, at);
   }
 
   return seeded;

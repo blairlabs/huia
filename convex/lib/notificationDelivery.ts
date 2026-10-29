@@ -3,14 +3,14 @@ import type { Id } from "../_generated/dataModel";
 import type { MutationCtx } from "../_generated/server";
 import type { NotificationEventType } from "./notificationEvents";
 import { MAX_NOTIFICATIONS_PER_ORG } from "./notificationLimits";
+import type { NotificationMessage } from "./notificationMessage";
 
 export async function scheduleNotificationEvent(
   ctx: MutationCtx,
   args: {
     orgId: Id<"organizations">;
-    eventId: Id<"events">;
     kind: NotificationEventType;
-    participantName: string;
+    message: NotificationMessage;
   },
 ): Promise<void> {
   const notifications = await ctx.db
@@ -23,9 +23,8 @@ export async function scheduleNotificationEvent(
 
     await ctx.scheduler.runAfter(0, internal.notifications.deliver, {
       notificationId: notification._id,
-      eventId: args.eventId,
       kind: args.kind,
-      participantName: args.participantName,
+      message: args.message,
       attempt: 0,
     });
   }

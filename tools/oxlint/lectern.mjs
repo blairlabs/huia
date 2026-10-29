@@ -290,12 +290,18 @@ const ALLOWED_COMMENT = [
   /^\/ <reference\b/u,
   /https?:\/\/\S+/u,
   /@license|\bcopyright\b|\bSPDX-License-Identifier\b/iu,
-  /^\s*(?:\*\s*)?(?:oxlint|eslint)-(?:disable|enable)\b/u,
-  /^\s*(?:\*\s*)?@ts-(?:expect-error|ignore|nocheck)\b/u,
-  /^\s*(?:\*\s*)?(?:prettier-ignore|biome-ignore|fallow-ignore)\b/u,
-  /^\s*(?:\*\s*)?@(?:vitest|jest)-environment\b/u,
-  /^\s*(?:\*\s*)?SAFETY\s*:/u,
+  /^\s*(?:oxlint|eslint)-(?:disable|enable)\b/u,
+  /^\s*@ts-(?:expect-error|ignore|nocheck)\b/u,
+  /^\s*(?:prettier-ignore|biome-ignore|fallow-ignore)\b/u,
+  /^\s*@(?:vitest|jest)-environment\b/u,
+  /^\s*SAFETY\s*:/u,
 ];
+
+function commentText(comment) {
+  if (comment.type === "Line") return comment.value;
+
+  return comment.value.replaceAll(/^\s*\*+/gmu, "");
+}
 
 const NO_COMMENTS_MESSAGE =
   "Delete this comment. Comments are banned: keep only an upstream URL, a licence header, a tool directive, or a SAFETY justification for a type assertion.";
@@ -316,7 +322,7 @@ const noComments = {
         const groups = [];
 
         for (const comment of sourceCode.getAllComments()) {
-          if (ALLOWED_COMMENT.some((pattern) => pattern.test(comment.value))) continue;
+          if (ALLOWED_COMMENT.some((pattern) => pattern.test(commentText(comment)))) continue;
           const previous = groups.at(-1)?.at(-1);
 
           const continues =

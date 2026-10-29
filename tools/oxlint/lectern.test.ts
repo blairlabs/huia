@@ -153,6 +153,14 @@ const licensed = 5;
 // prettier-ignore
 // fallow-ignore-next-line complexity
 // SAFETY: the fixture marks an allowlisted comment.
+/**
+ * @vitest-environment jsdom
+ */
+/**
+ * @jest-environment node
+ */
+/* @vitest-environment node */
+/** narration in a doc block */ // bad
 const allowed = [one, two, three, four, linked, licensed];
 `,
   },

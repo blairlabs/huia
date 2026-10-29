@@ -10,7 +10,12 @@ import {
   reserveDiscountUse,
   resolveDiscount,
 } from "./discountCodes";
-import { CHECKOUT_ATTEMPTS_READ_LIMIT, LIST_LIMIT, MIN_CHARGE_CENTS } from "./lib/limits";
+import {
+  CHECKOUT_ATTEMPTS_READ_LIMIT,
+  LIST_LIMIT,
+  MIN_CHARGE_CENTS,
+  TICKET_HANDOFF_WINDOW_MS,
+} from "./lib/limits";
 import {
   assertSeatsAvailable,
   expirePendingCheckout,
@@ -460,14 +465,43 @@ export const complete = internalMutation({
       await consumeDiscountUseById(ctx, checkout.discountCodeId);
     }
 
+    const completedAt = Date.now();
+
     await ctx.db.patch("checkoutSessions", checkout._id, {
       status: "completed",
       registrationId,
       seatHeld: false,
-      updatedAt: Date.now(),
+      completedAt,
+      ticketHandoffOpen: true,
+      updatedAt: completedAt,
+    });
+
+    await ctx.scheduler.runAfter(TICKET_HANDOFF_WINDOW_MS, internal.checkouts.closeTicketHandoff, {
+      checkoutId: checkout._id,
     });
 
     return { accessToken };
+  },
+});
+
+export const closeTicketHandoff = internalMutation({
+  args: { checkoutId: v.id("checkoutSessions") },
+  handler: async (ctx, { checkoutId }) => {
+    const checkout = await ctx.db.get("checkoutSessions", checkoutId);
+
+    if (!checkout?.ticketHandoffOpen || checkout.completedAt === undefined) return;
+
+    const remainingMs = checkout.completedAt + TICKET_HANDOFF_WINDOW_MS - Date.now();
+
+    if (remainingMs > 0) {
+      await ctx.scheduler.runAfter(remainingMs, internal.checkouts.closeTicketHandoff, {
+        checkoutId,
+      });
+
+      return;
+    }
+
+    await ctx.db.patch("checkoutSessions", checkoutId, { ticketHandoffOpen: false });
   },
 });
 
@@ -619,7 +653,7 @@ export const statusBySession = query({
 
     if (!checkout) return { status: "not_found" as const };
 
-    if (checkout.status === "completed" && checkout.registrationId) {
+    if (checkout.status === "completed" && checkout.registrationId && checkout.ticketHandoffOpen) {
       const registrationId = checkout.registrationId;
 
       const ticket = await ctx.db

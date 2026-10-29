@@ -1,7 +1,7 @@
 import { LineSkeleton } from "@/components/line-skeleton";
 import { Skeleton } from "@/components/ui/skeleton";
 import { Row, Stack } from "@/components/layout";
-import { TableSkeleton } from "./table-skeleton";
+import { TableSkeleton } from "@/components/skeletons/table-skeleton";
 
 function ParticipantActionsCellSkeleton() {
   return (

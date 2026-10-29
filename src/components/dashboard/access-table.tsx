@@ -18,7 +18,7 @@ import {
 } from "@/components/ui/table";
 import { Row, Stack } from "@/components/layout";
 import { EntityAvatar } from "@/components/entity-avatar";
-import { ActionConfirmationDialog } from "@/components/dashboard/action-confirmation-dialog";
+import { ActionConfirmationDialog } from "@/components/action-confirmation-dialog";
 import { describeFilteredListCount, describeListCount } from "@/lib/describe-list-count";
 import { toastError } from "@/lib/toast";
 

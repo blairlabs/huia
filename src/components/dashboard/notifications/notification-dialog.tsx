@@ -14,7 +14,7 @@ import {
 import { isDiscordWebhookUrl } from "@/shared/notification-discord";
 import { isPushoverAppToken, isPushoverUserKey } from "@/shared/notification-pushover";
 import { useAppFormContext } from "@/components/forms/form";
-import { FormDialog } from "@/components/dashboard/form-dialog";
+import { FormDialog } from "@/components/form-dialog";
 import { Stack } from "@/components/layout";
 import { Text } from "@/components/text";
 import { Button } from "@/components/ui/button";

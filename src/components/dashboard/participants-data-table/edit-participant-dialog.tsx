@@ -3,7 +3,7 @@ import { z } from "zod";
 import { api } from "@/convex/_generated/api";
 import { validateParticipantAnswers } from "@/shared/participant-answers";
 import { useAppFormContext } from "@/components/forms/form";
-import { FormDialog } from "@/components/dashboard/form-dialog";
+import { FormDialog } from "@/components/form-dialog";
 import { ParticipantAnswerField } from "./participant-answer-field";
 import type { AnswerValue, ParticipantField, Registration } from "./types";
 

@@ -3,7 +3,7 @@ import { toast } from "sonner";
 import { z } from "zod";
 import { api } from "@/convex/_generated/api";
 import type { Doc } from "@/convex/_generated/dataModel";
-import { FormDialog } from "@/components/dashboard/form-dialog";
+import { FormDialog } from "@/components/form-dialog";
 import { useAppFormContext } from "@/components/forms/form";
 
 type WaitlistEntry = Doc<"waitlistEntries">;

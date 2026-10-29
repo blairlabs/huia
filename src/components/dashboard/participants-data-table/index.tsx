@@ -21,21 +21,21 @@ import { Text } from "@/components/text";
 import { cn } from "@/lib/utils";
 import { toastError } from "@/lib/toast";
 import { answerHasValue } from "@/shared/participant-answers";
-import { BulkActionsBar } from "@/components/dashboard/data-table/bulk-actions-bar";
-import { ColumnRadioFilter } from "@/components/dashboard/data-table/column-radio-filter";
-import { ColumnVisibilityToggle } from "@/components/dashboard/data-table/column-visibility-toggle";
-import { DataTablePage } from "@/components/dashboard/data-table/data-table-page";
-import { getColumnFilterValue } from "@/components/dashboard/data-table/get-column-filter-value";
+import { BulkActionsBar } from "@/components/data-table/bulk-actions-bar";
+import { ColumnRadioFilter } from "@/components/data-table/column-radio-filter";
+import { ColumnVisibilityToggle } from "@/components/data-table/column-visibility-toggle";
+import { DataTablePage } from "@/components/data-table/data-table-page";
+import { getColumnFilterValue } from "@/components/data-table/get-column-filter-value";
 import {
   emailColumn,
   nameColumn,
   participantGlobalFilterFnFor,
   participantTableOptions,
 } from "@/components/dashboard/data-table/participant-columns";
-import { selectionColumn } from "@/components/dashboard/data-table/selection-column";
-import { SortableHeader } from "@/components/dashboard/data-table/sortable-header";
-import { useBulkSelection } from "@/components/dashboard/data-table/use-bulk-selection";
-import { editDeleteActions, RowActionsMenu } from "@/components/dashboard/row-actions-menu";
+import { selectionColumn } from "@/components/data-table/selection-column";
+import { SortableHeader } from "@/components/data-table/sortable-header";
+import { useBulkSelection } from "@/components/data-table/use-bulk-selection";
+import { editDeleteActions, RowActionsMenu } from "@/components/row-actions-menu";
 import { downloadCsv } from "@/lib/csv";
 import { BulkDeleteParticipantsDialog } from "./bulk-delete-participants-dialog";
 import { DeleteParticipantDialog } from "./delete-participant-dialog";

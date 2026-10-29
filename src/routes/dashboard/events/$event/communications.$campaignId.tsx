@@ -29,8 +29,8 @@ import {
 } from "@/components/ui/table";
 import { CampaignStatusBadge } from "@/components/dashboard/communications/status-badge";
 import { SendScheduledEmailDialog } from "@/components/dashboard/communications/send-scheduled-email-dialog";
-import { StatCard } from "@/components/dashboard/stat-card";
-import { CommunicationDetailSkeleton } from "@/components/dashboard/skeletons";
+import { StatCard } from "@/components/stat-card";
+import { CommunicationDetailSkeleton } from "@/components/dashboard/skeletons/communications-skeleton";
 import { formatDateTime } from "@/lib/format";
 import { toastError } from "@/lib/toast";
 import { useOrg } from "@/lib/use-org";

@@ -1,5 +1,5 @@
 import { toast } from "sonner";
-import { ActionConfirmationDialog } from "@/components/dashboard/action-confirmation-dialog";
+import { ActionConfirmationDialog } from "@/components/action-confirmation-dialog";
 import type { BatchedRunResult } from "@/lib/run-batched";
 
 export function BulkDeleteDialog<TId>({

@@ -3,8 +3,8 @@ import { Row, Stack } from "@/components/layout";
 import { Card, CardContent } from "@/components/ui/card";
 import { Skeleton } from "@/components/ui/skeleton";
 import { cn } from "@/lib/utils";
-import { FormFieldSkeleton } from "./shared";
-import { TableSkeleton } from "./table-skeleton";
+import { FormFieldSkeleton } from "@/components/skeletons/skeleton-parts";
+import { TableSkeleton } from "@/components/skeletons/table-skeleton";
 
 const campaignSubjectWidths = ["w-56", "w-44", "w-64", "w-36"];
 const dateWidths = ["w-32", "w-28", "w-36", "w-24"];

@@ -32,10 +32,10 @@ import {
   TableHeader,
   TableRow,
 } from "@/components/ui/table";
-import { CsvImportProgressBar } from "@/components/dashboard/csv-import-progress";
+import { CsvImportProgressBar } from "@/components/csv-import/csv-import-progress";
 import { Row, Stack } from "@/components/layout";
 import { Text } from "@/components/text";
-import { useCsvImport } from "@/hooks/use-csv-import";
+import { useCsvImport } from "@/components/csv-import/use-csv-import";
 import type { AnswerValue, ParticipantField } from "./types";
 
 const IMPORT_BATCH_SIZE = 50;

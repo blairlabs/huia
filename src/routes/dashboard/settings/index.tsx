@@ -1,7 +1,7 @@
 import { createFileRoute, notFound } from "@tanstack/react-router";
 import { Stack } from "@/components/layout";
 import { Text } from "@/components/text";
-import { OrgSettingsSkeleton } from "@/components/dashboard/skeletons";
+import { OrgSettingsSkeleton } from "@/components/dashboard/skeletons/org-settings-skeleton";
 import { OrgDetailsCard } from "@/components/dashboard/org-details-card";
 import { OrgBrandingCard } from "@/components/dashboard/org-branding-card";
 import { OrgLegalCard } from "@/components/dashboard/org-legal-card";

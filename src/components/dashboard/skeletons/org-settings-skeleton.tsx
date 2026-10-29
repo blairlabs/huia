@@ -3,7 +3,7 @@ import { Card, CardContent, CardFooter, CardHeader } from "@/components/ui/card"
 import { Skeleton } from "@/components/ui/skeleton";
 import { Row, Stack } from "@/components/layout";
 import type { ReactNode } from "react";
-import { CardTitleSkeleton, FormFieldSkeleton } from "./shared";
+import { CardTitleSkeleton, FormFieldSkeleton } from "@/components/skeletons/skeleton-parts";
 
 function ImageFieldSkeleton({ previewClassName }: { previewClassName: string }) {
   return (

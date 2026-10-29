@@ -8,8 +8,8 @@ import {
   LeftToRightListBulletIcon,
 } from "@hugeicons/core-free-icons";
 import { Toggle } from "@/components/ui/toggle";
-import { richTextListClass } from "@/lib/rich-text-content";
-import { useTiptapContentSync } from "@/lib/use-tiptap-content-sync";
+import { richTextListClass } from "@/components/rich-text/rich-text-content";
+import { useTiptapContentSync } from "@/components/rich-text/use-tiptap-content-sync";
 import { cn } from "@/lib/utils";
 import type { JSONContent } from "@tiptap/react";
 

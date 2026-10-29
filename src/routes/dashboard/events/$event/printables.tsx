@@ -24,7 +24,7 @@ import {
 import { Spinner } from "@/components/ui/spinner";
 import { Row, Stack } from "@/components/layout";
 import { Text } from "@/components/text";
-import { PrintablesSkeleton } from "@/components/dashboard/skeletons";
+import { PrintablesSkeleton } from "@/components/dashboard/skeletons/printables-skeleton";
 import { ParticipantPicker } from "@/components/dashboard/printables/participant-picker";
 import { PrintablesCustomizer } from "@/components/dashboard/printables/printables-customizer";
 import { generateBadgePdfBlob } from "@/components/dashboard/printables/generate-pdf";

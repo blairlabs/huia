@@ -8,14 +8,14 @@ import { DataTable } from "@/components/ui/data-table";
 import { Empty, EmptyDescription, EmptyHeader, EmptyTitle } from "@/components/ui/empty";
 import { Row, Stack } from "@/components/layout";
 import { Text } from "@/components/text";
-import { FilteredCount } from "@/components/dashboard/data-table/filtered-count";
+import { FilteredCount } from "@/components/data-table/filtered-count";
 import {
   emailColumn,
   nameColumn,
   participantGlobalFilterFnFor,
   participantTableOptions,
 } from "@/components/dashboard/data-table/participant-columns";
-import { selectionColumn } from "@/components/dashboard/data-table/selection-column";
+import { selectionColumn } from "@/components/data-table/selection-column";
 
 type Participant = {
   _id: Id<"registrations">;

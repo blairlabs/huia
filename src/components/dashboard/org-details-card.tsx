@@ -8,8 +8,8 @@ import { resetIfUnedited, useSyncedForm } from "@/hooks/use-synced-form";
 import { OrgSettingsFormCard } from "@/components/dashboard/org-settings-form-card";
 import { Stack } from "@/components/layout";
 import { Text } from "@/components/text";
-import { RichTextEditor } from "@/components/rich-text-editor";
-import { richTextFieldSchema } from "@/lib/rich-text-content";
+import { RichTextEditor } from "@/components/rich-text/rich-text-editor";
+import { richTextFieldSchema } from "@/components/rich-text/rich-text-content";
 import { richTextToPlainText } from "@/shared/rich-text-plain-text";
 import { toastError } from "@/lib/toast";
 

@@ -2,7 +2,7 @@ import { Card, CardAction, CardContent, CardFooter, CardHeader } from "@/compone
 import { Skeleton } from "@/components/ui/skeleton";
 import { LineSkeleton } from "@/components/line-skeleton";
 import { Stack } from "@/components/layout";
-import { CardTitleSkeleton } from "@/components/dashboard/skeletons/shared";
+import { CardTitleSkeleton } from "@/components/skeletons/skeleton-parts";
 
 function ControlCardSkeleton({
   titleWidth,

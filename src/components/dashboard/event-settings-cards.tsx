@@ -12,8 +12,8 @@ import { Label } from "@/components/ui/label";
 import { UploadDropzone, type CurrentPreview } from "@/components/ui/upload";
 import { Stack } from "@/components/layout";
 import { Text } from "@/components/text";
-import { RichTextEditor } from "@/components/rich-text-editor";
-import { richTextFieldSchema } from "@/lib/rich-text-content";
+import { RichTextEditor } from "@/components/rich-text/rich-text-editor";
+import { richTextFieldSchema } from "@/components/rich-text/rich-text-content";
 import {
   eventDateFromInput,
   eventDateToInput,

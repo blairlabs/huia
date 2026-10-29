@@ -5,8 +5,8 @@ import { convexQuery } from "@convex-dev/react-query";
 import { api } from "@/convex/_generated/api";
 import { useAuth } from "@/lib/auth";
 import { Splash } from "@/components/splash";
-import { DashboardLayout } from "@/components/dashboard/dashboard-layout";
-import { NoAccess } from "@/components/dashboard/no-access";
+import { DashboardLayout } from "@/components/shell/dashboard-layout";
+import { NoAccess } from "@/components/shell/no-access";
 import { orgAccentCss } from "@/lib/org-accent";
 
 export const Route = createFileRoute("/dashboard")({ component: DashboardRoot });

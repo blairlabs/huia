@@ -11,7 +11,7 @@ import { hasRichTextContent } from "@/shared/rich-text-plain-text";
 import { todayInTimeZone } from "@/shared/time-zone";
 import { Brand } from "@/components/brand";
 import { Container, Row, Stack } from "@/components/layout";
-import { RichTextRenderer } from "@/components/rich-text-renderer";
+import { RichTextRenderer } from "@/components/rich-text/rich-text-renderer";
 import { PublicPage } from "@/components/public/public-page";
 import { PolicyLinks } from "@/components/public/policy-links";
 import { Text } from "@/components/text";

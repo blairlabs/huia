@@ -6,7 +6,7 @@ import {
 } from "@hugeicons/core-free-icons";
 import { SidebarGroup, SidebarGroupLabel } from "@/components/ui/sidebar";
 import { NavMenu } from "./nav-menu";
-import type { NavItem } from "./types";
+import type { NavItem } from "./nav-types";
 
 export function OrgNav() {
   const items: NavItem[] = [

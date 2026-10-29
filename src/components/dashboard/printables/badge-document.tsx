@@ -12,7 +12,6 @@ import { chunk } from "@/lib/chunk";
 
 registerBadgeFonts();
 
-// Pack as many fixed-size badges onto each sheet as fit, minimising wasted paper.
 function computeLayout(config: BadgeConfig) {
   const paper =
     config.sheetOrientation === "landscape"

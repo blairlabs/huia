@@ -2,10 +2,6 @@ import { Row } from "@/components/layout";
 
 type PolicyOrg = { termsUrl?: string | null; privacyUrl?: string | null };
 
-/**
- * The organisation's policy links. Lectern does not render the policy body: each link
- * opens the organisation's own page in a new tab. Empty fields hide their link.
- */
 export function PolicyLinks({ org, className }: { org: PolicyOrg; className?: string }) {
   const links = [
     org.termsUrl ? { href: org.termsUrl, label: "Event terms and conditions" } : null,

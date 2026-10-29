@@ -13,7 +13,6 @@ function getSnapshot() {
   return window.innerWidth < MOBILE_BREAKPOINT;
 }
 
-// The server cannot measure the window, so it renders the desktop layout.
 function getServerSnapshot() {
   return false;
 }

@@ -2,10 +2,8 @@ import { z } from "zod";
 
 const CONVEX_ERROR_MARKER = "Uncaught ConvexError:";
 
-// Text Convex appends after the message: an inline trailer, or a stack line.
 const CONVEX_ERROR_INLINE_TRAILERS = [" at handler ", " Called by client"];
 
-/** The message after `Uncaught ConvexError:`, cut at the first trailer. Not trimmed. */
 function extractConvexErrorMessage(text: string) {
   let start = text.indexOf(CONVEX_ERROR_MARKER);
 
@@ -22,7 +20,6 @@ function extractConvexErrorMessage(text: string) {
   return end.length > 0 ? body.slice(0, Math.min(...end)) : body;
 }
 
-/** Offset of the line break before the first line that starts with `at `, or -1. */
 function indexOfStackLine(text: string) {
   let offset = 0;
 
@@ -39,7 +36,6 @@ type ErrorWithData = {
   message?: unknown;
 };
 
-/** Whether the error carries a Convex message written for the user, such as an access denial. */
 export function isUserFacingConvexError(cause: unknown) {
   return getConvexErrorData(cause) !== null || getConvexErrorMessage(cause) !== null;
 }

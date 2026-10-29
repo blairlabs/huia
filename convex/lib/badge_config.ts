@@ -502,7 +502,6 @@ function normalizeAccent(config: BadgeConfigInput) {
   return normalizeHexColor(override);
 }
 
-/** Round and normalise a Zod-valid badge config for persistence. */
 export function normalizeBadgeConfig(config: BadgeConfigInput) {
   const sheetMarginMm = roundMm(config.sheetMarginMm);
 

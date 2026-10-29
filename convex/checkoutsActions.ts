@@ -18,8 +18,6 @@ function isPaidSession(session: Stripe.Checkout.Session): boolean {
   );
 }
 
-// Registers a paid session through the same idempotent mutation the webhook
-// uses, so a payment is never dropped whichever path sees it first.
 async function completePaidSession(
   ctx: ActionCtx,
   session: Stripe.Checkout.Session,
@@ -29,8 +27,7 @@ async function completePaidSession(
   return await ctx.runMutation(internal.checkouts.complete, { stripeSessionId: session.id });
 }
 
-// Public registration flow: event validation happens in internal.checkouts.prepare.
-// eslint-disable-next-line @convex-dev/require-access-control
+// eslint-disable-next-line @convex-dev/require-access-control -- Event validation happens in internal.checkouts.prepare.
 export const createCheckout = action({
   args: {
     eventSlug: v.string(),
@@ -49,26 +46,20 @@ export const createCheckout = action({
     const appUrl = getAppUrl();
     const eventUrl = `${appUrl}/events/${prep.eventSlug}`;
 
-    // A retried submission whose Stripe session already exists resumes it.
     if (prep.stripeSessionId) {
       const existing = await stripe.checkout.sessions.retrieve(prep.stripeSessionId);
 
       if (existing.status === "open" && existing.url) return { url: existing.url };
 
       if (existing.status === "complete") {
-        // Paid, but the webhook hasn't confirmed it yet: finalise now so a
-        // retry never starts a second payment for the same submission.
         const completed = await completePaidSession(ctx, existing);
 
-        // The Event filled before this payment landed; the success page shows
-        // the refund instead of a ticket.
         if (completed && "refunded" in completed) {
           return { url: `${eventUrl}/success?cs=${existing.id}` };
         }
 
         if (completed) return completed;
 
-        // Async payment still processing: the success page waits for it.
         return { url: `${eventUrl}/success?cs=${existing.id}` };
       }
 
@@ -91,8 +82,6 @@ export const createCheckout = action({
         customer_email: prep.attendeeEmail,
         client_reference_id: prep.checkoutId,
         metadata: { checkoutId: prep.checkoutId },
-        // Fixed when the checkout was prepared, so a retry under the same
-        // idempotency key sends identical params.
         expires_at: prep.stripeExpiresAt,
         success_url: `${eventUrl}/success?cs={CHECKOUT_SESSION_ID}`,
         cancel_url: `${eventUrl}/register`,
@@ -111,18 +100,12 @@ export const createCheckout = action({
   },
 });
 
-// Delays before each retry of a failed expiry; five attempts in total.
 const EXPIRE_RETRY_DELAYS_MS = [30_000, 2 * 60_000, 5 * 60_000, 10 * 60_000];
 
-// A rejected request (e.g. resource_missing, or a session that can no longer
-// be expired) won't succeed on retry. Network, rate-limit, API and auth errors
-// might, so those are retried.
 function isPermanentStripeError(err: unknown): err is Stripe.errors.StripeInvalidRequestError {
   return err instanceof Stripe.errors.StripeInvalidRequestError;
 }
 
-// Stripe reports this when the PaymentIntent is already fully refunded (for
-// example a refund that landed but whose response was lost). That is success.
 function isAlreadyRefundedError(err: unknown): err is Stripe.errors.StripeInvalidRequestError {
   return (
     err instanceof Stripe.errors.StripeInvalidRequestError && err.code === "charge_already_refunded"
@@ -140,17 +123,12 @@ async function expireOpenSession(
   try {
     return await stripe.checkout.sessions.expire(stripeSessionId);
   } catch (err) {
-    // It may have completed or expired in the meantime; re-read to decide.
     console.warn("Could not expire superseded Stripe session", stripeSessionId, err);
 
     return await stripe.checkout.sessions.retrieve(stripeSessionId);
   }
 }
 
-// Closes the Stripe session of a checkout that a resubmission superseded. If the
-// customer paid it first, register them anyway: a successful payment must never be
-// dropped. `checkouts.complete` honours a locally expired checkout, and a session
-// left open by a transient failure is retried until Stripe would expire it.
 export const expireSupersededSession = internalAction({
   args: {
     stripeSessionId: v.string(),
@@ -163,8 +141,6 @@ export const expireSupersededSession = internalAction({
 
     try {
       const session = await expireOpenSession(getStripe(), args.stripeSessionId);
-      // Already expired: nothing to do. Async payments still processing are
-      // finalised by the async_payment_succeeded webhook.
       await completePaidSession(ctx, session);
 
       if (session.status !== "open") return;
@@ -198,14 +174,8 @@ export const expireSupersededSession = internalAction({
   },
 });
 
-// Delays before each retry of a failed refund; five attempts in total, matching
-// the expiry retries. Stripe's idempotency key makes the repeat safe.
 const REFUND_RETRY_DELAYS_MS = [30_000, 2 * 60_000, 5 * 60_000, 10 * 60_000];
 
-// Stripe can accept a refund and settle it later ("pending" or
-// "requires_action"), so only a follow-up status check can record the outcome.
-// Wait 1 hour, 6 hours, then daily for about nine more days before treating an
-// unsettled refund as failed.
 const HOUR_MS = 60 * 60 * 1000;
 
 const REFUND_STATUS_CHECK_DELAYS_MS = [
@@ -223,28 +193,18 @@ const REFUND_STATUS_CHECK_DELAYS_MS = [
   24 * HOUR_MS,
 ];
 
-// A Checkout Session's `payment_intent` is an id, an expanded object, or null.
-// Refunds take the id.
 function isPaymentIntentId(value: string | Stripe.PaymentIntent | null): value is string {
   return typeof value === "string";
 }
 
-// Stripe's refund status, narrowed to what the follow-up checks need.
 type RefundOutcome = { id: string; status: string | null };
 
-/**
- * The Stripe calls the overflow-refund flow needs, as a narrow interface so a
- * test can supply a faithful fake through dependency injection.
- */
 export type RefundStripe = {
   retrievePaymentIntent(stripeSessionId: string): Promise<string | null>;
   createRefund(paymentIntent: string, idempotencyKey: string): Promise<RefundOutcome>;
   retrieveRefund(refundId: string): Promise<RefundOutcome>;
 };
 
-// Builds the Stripe client on each call rather than up front, so a missing
-// STRIPE_SECRET_KEY throws inside the refund flow's retry guard: the job retries
-// and, if the key never returns, records refundFailedAt instead of dying silently.
 function stripeRefundClient(): RefundStripe {
   return {
     retrievePaymentIntent: async (stripeSessionId) => {
@@ -270,8 +230,6 @@ export type RefundStatusArgs = {
   attempt: number;
 };
 
-// Waits for the next scheduled status check, or records the refund as failed
-// once Stripe has had long enough to settle it.
 async function scheduleRefundCheck(
   ctx: ActionCtx,
   checkoutId: Id<"checkoutSessions">,
@@ -295,8 +253,6 @@ async function scheduleRefundCheck(
   });
 }
 
-// Records what Stripe says about a refund: only "succeeded" counts as refunded,
-// "failed"/"canceled" as failed, and anything else waits for the next check.
 async function recordRefundStatus(
   ctx: ActionCtx,
   checkoutId: Id<"checkoutSessions">,
@@ -323,10 +279,6 @@ async function recordRefundStatus(
   await scheduleRefundCheck(ctx, checkoutId, refund.id, attempt);
 }
 
-// Refunds, in full, a payment that arrived after the Event filled up. The
-// checkout is already marked "refunded"; this only moves money and records the
-// outcome Stripe reports. A retried webhook cannot double-refund because the
-// idempotency key is the checkout.
 export async function runOverflowRefund(
   ctx: ActionCtx,
   stripe: RefundStripe,
@@ -407,8 +359,6 @@ export const refundOverflowPayment = internalAction({
   handler: async (ctx, args) => await runOverflowRefund(ctx, stripeRefundClient(), args),
 });
 
-// Re-reads a refund Stripe had not settled, recording success or failure once it
-// has. Scheduled by scheduleRefundCheck; a transient Stripe error waits again.
 export async function runRefundStatusCheck(
   ctx: ActionCtx,
   stripe: RefundStripe,

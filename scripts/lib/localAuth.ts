@@ -1,7 +1,4 @@
 /// <reference types="node" />
-// A small OpenID Connect issuer for local development (scripts/emulators/localAuth),
-// standing in for Authentik with the same `customJwt` provider. Its account list is
-// rebuilt each start from the seed fixtures and existing users, with pinned subjects.
 import { mkdirSync, writeFileSync } from "node:fs";
 import path from "node:path";
 import { seedUsers } from "../../convex/lib/devSeedFixtures.ts";
@@ -12,10 +9,8 @@ import { loopbackUrl } from "./urls.ts";
 
 const SEED_FILE = path.join(ROOT, ".dev/local-auth.seed.json");
 
-// Generated on first run and kept, so sessions survive a `pnpm dev` restart.
 const KEY_FILE = path.join(ROOT, ".dev/local-auth-signing-key.pem");
 
-/** Port name in .dev-ports.json, shared with the launcher's service entry. */
 const SERVICE = "auth";
 
 type LocalUser = {
@@ -26,7 +21,6 @@ type LocalUser = {
 };
 
 type LocalAuthState = {
-  /** True once `pnpm db:seed` has written its marker. */
   seeded?: boolean;
   users: LocalUser[];
 };
@@ -36,11 +30,9 @@ type SeedAccount = {
   email: string;
   givenName: string;
   familyName: string;
-  /** Served by the issuer itself, so it never points at a stale port. */
   picturePath?: string;
 };
 
-/** "Olivia Owner" becomes given "Olivia", family "Owner". */
 function splitName(name: string | undefined, email: string): [string, string] {
   const trimmed = name?.trim();
 
@@ -65,10 +57,6 @@ function accountForUser(user: LocalUser): SeedAccount {
   };
 }
 
-/**
- * The users already in the local database. An empty or unreachable deployment
- * just means fixtures only.
- */
 function isLocalUser(value: unknown): value is LocalUser {
   if (!isRecord(value)) return false;
 
@@ -114,8 +102,6 @@ async function readLocalUsers(target: ConvexTarget): Promise<LocalAuthState | un
 function buildSeed(local: LocalAuthState | undefined) {
   const accounts = new Map<string, SeedAccount>();
 
-  // Fixture people are what `pnpm db:seed` writes. Once that marker is present,
-  // Convex is the list: someone deleted there must not come back on restart.
   if (local?.seeded !== true) {
     for (const user of Object.values(seedUsers)) {
       const [givenName, familyName] = [user.firstName, user.lastName];
@@ -129,7 +115,6 @@ function buildSeed(local: LocalAuthState | undefined) {
     }
   }
 
-  // Anyone who has signed in, including people created at runtime.
   for (const user of local?.users ?? []) {
     if (!user.email) continue;
     accounts.set(user.subject, accountForUser(user));
@@ -143,7 +128,6 @@ function writeSeed(local: LocalAuthState | undefined): void {
   writeFileSync(SEED_FILE, `${JSON.stringify(buildSeed(local), null, 2)}\n`);
 }
 
-/** The issuer URL, with the trailing slash `jwks` resolves beside. */
 function issuerUrl(ports: Readonly<Record<string, number>>): string {
   return `${loopbackUrl(ports[SERVICE])}/`;
 }

@@ -24,10 +24,6 @@ type SingleFieldInputProps = Omit<
   "id" | "name" | "value" | "onBlur" | "onChange" | "aria-invalid"
 >;
 
-/**
- * Dialog with a single required text input and an async submit action.
- * Shared by the create-event and invite-member flows.
- */
 export function SingleFieldDialog({
   trigger,
   title,
@@ -49,7 +45,6 @@ export function SingleFieldDialog({
   submitLabel: ReactNode;
   pendingLabel: ReactNode;
   errorMessage: string;
-  /** Receives the trimmed value; throw to keep the dialog open. */
   onSubmit: (value: string) => Promise<void>;
 }) {
   const [open, setOpen] = useState(false);

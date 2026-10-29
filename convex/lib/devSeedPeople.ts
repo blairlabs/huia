@@ -1,8 +1,3 @@
-// Fixed Participants for the local-development dataset (see devSeedFixtures.ts).
-//
-// Plain data with no Convex imports. Emails are derived from the name, so the
-// list stays readable; every address is on a reserved example domain.
-
 export type SeedPerson = { name: string; email: string };
 
 const NAMES = [
@@ -75,7 +70,6 @@ export const seedPeople: readonly SeedPerson[] = NAMES.map((name, index) => ({
   email: emailFor(name, index),
 }));
 
-/** `count` people starting at `start`, in list order. */
 export function seedPeopleSlice(start: number, count: number): SeedPerson[] {
   return seedPeople.slice(start, start + count);
 }

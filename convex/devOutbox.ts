@@ -7,13 +7,6 @@ import { recordEmailEvent } from "./communicationsDispatch";
 import { deleteTableBatch } from "./lib/batch";
 import { assertLocalDeployment, isLocalDeployment } from "./lib/localMode";
 
-// The dev outbox: on a local backend without RESEND_API_KEY, `sendEmail`
-// (lib/resend.ts) captures email here for /dev/mailbox, then records the
-// `email.sent` and `email.delivered` events the Resend webhook would, through
-// `recordEmailEvent`. Nothing here touches a cloud deployment.
-
-// Delays before the simulated events, so outcomes arrive after the send like
-// real webhooks do.
 const SIMULATED_SENT_AFTER_MS = 1_000;
 const SIMULATED_DELIVERED_AFTER_MS = 3_000;
 const MAILBOX_LIMIT = 200;
@@ -88,7 +81,6 @@ export const simulateEvent = internalMutation({
   },
 });
 
-/** The mailbox, newest first, without bodies. Null on a cloud deployment. */
 export const list = query({
   args: {},
   handler: async (ctx) => {
@@ -106,7 +98,6 @@ export const list = query({
   },
 });
 
-/** One captured email with its body. Null on a cloud deployment. */
 export const get = query({
   args: { id: v.id("devOutbox") },
   handler: async (ctx, { id }) => {
@@ -116,7 +107,6 @@ export const get = query({
   },
 });
 
-/** Deletes one batch of the mailbox. Returns true once it is empty. */
 function clearBatch(ctx: MutationCtx): Promise<boolean> {
   return deleteTableBatch(ctx, "devOutbox");
 }

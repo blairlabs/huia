@@ -26,8 +26,6 @@ import { resizeImage } from "@/lib/resize-image";
 import { uploadFileWithWorkflow } from "@/lib/upload-workflow";
 import { toastError } from "@/lib/toast";
 
-// The client resizes to a small square first; the server then enforces the
-// icon cap (512 KB) on the stored file, matching the organisation icon pipeline.
 const AVATAR_SOURCE_MAX_BYTES = 5 * 1024 * 1024;
 
 const profileSchema = z.object({
@@ -39,8 +37,6 @@ type ProfileValues = z.infer<typeof profileSchema>;
 export function ProfileCard() {
   const { data: user } = useQuery(convexQuery(api.users.current));
 
-  // Build the form only once the user has loaded, so its defaults are their
-  // saved name rather than an empty placeholder.
   if (!user) return null;
 
   return <ProfileForm user={user} />;

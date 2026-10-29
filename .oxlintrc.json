@@ -48,7 +48,7 @@
     "anti-slop/require-readable-spacing": "error",
     "anti-slop/require-safety-comment-for-type-assertion": "error",
     "lectern/require-suppression-reason": "error",
-    "lectern/no-low-value-comments": "error",
+    "lectern/no-comments": "error",
     "no-unused-vars": "warn",
     "no-underscore-dangle": "off",
     "no-await-in-loop": "off",

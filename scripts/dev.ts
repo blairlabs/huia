@@ -1,7 +1,4 @@
 /// <reference types="node" />
-// `pnpm dev`: runs `convex dev`, the app, and (against a local backend) the
-// emulators in scripts/lib/devServices.ts. With no cloud CONVEX_DEPLOYMENT in
-// .env.local it creates an anonymous local backend whose state lives in .convex/.
 import { setTimeout as sleep } from "node:timers/promises";
 import { exitOnError } from "./lib/cli.ts";
 import {
@@ -42,8 +39,6 @@ async function main() {
   await ensureLocalDeployment(target);
   const ports: Ports = await allocatePorts(services);
 
-  // Service env is only injected against a local backend; a cloud deployment
-  // keeps using .env.local and its own Convex env, as before.
   const viteEnv = isLocal ? mergeEnv(services, (s) => s.viteEnv?.(ports)) : {};
 
   const changed = isLocal
@@ -53,7 +48,6 @@ async function main() {
       )
     : [];
 
-  // Emulator seeds are written before their processes start.
   for (const service of services) {
     await service.prepare?.(target);
   }
@@ -63,8 +57,6 @@ async function main() {
 
   if (changed.length > 0) group.log("dev", `set Convex env: ${changed.join(", ")}`);
 
-  // Against a cloud deployment the app URL comes from the environment
-  // (Authentik redirect URIs are registered for it), so the port must match.
   const configuredAppUrl = !isLocal && process.env.VITE_APP_URL;
 
   if (configuredAppUrl && new URL(configuredAppUrl).port !== String(ports.app)) {
@@ -75,9 +67,6 @@ async function main() {
     );
   }
 
-  // A service with `afterReady` has to finish that step before `convex dev`
-  // starts. Both want the local backend port, and the app must not be
-  // exposed until the step has copied whatever the service just minted.
   const beforeBackend = services.filter((service) => service.afterReady !== undefined);
   const withBackend = services.filter((service) => service.afterReady === undefined);
 

@@ -44,7 +44,6 @@ function validateLogoStorage(ctx: MutationCtx, storageId: Id<"_storage">) {
   return validateImageStorage(ctx, storageId, LOGO_MAX_BYTES);
 }
 
-/** An empty policy link hides it; anything else must be an https URL. */
 function normalizePolicyUrl(value: string, label: string): string | undefined {
   const trimmed = value.trim();
 
@@ -132,7 +131,6 @@ export async function getIconUrl(ctx: QueryCtx, org: Doc<"organizations">) {
   return org.iconStorageId ? await ctx.storage.getUrl(org.iconStorageId) : null;
 }
 
-/** The organisation's settings, for an admin's dashboard. */
 export const get = query({
   args: {},
   handler: async (ctx) => {
@@ -143,11 +141,7 @@ export const get = query({
   },
 });
 
-/**
- * The organisation page header: branding, description, and policy links.
- */
-// Public organisation page.
-// eslint-disable-next-line @convex-dev/require-access-control
+// eslint-disable-next-line @convex-dev/require-access-control -- The public page returns only public branding.
 export const getPublicPage = query({
   args: {},
   handler: async (ctx) => {
@@ -161,8 +155,6 @@ export const getPublicPage = query({
   },
 });
 
-// Card-sized projection of a public Event. The stored description stays in the
-// database; the card gets a plain-text excerpt instead.
 async function publicEventCard(ctx: QueryCtx, event: Doc<"events">) {
   return {
     _id: event._id,
@@ -178,14 +170,7 @@ async function publicEventCard(ctx: QueryCtx, event: Doc<"events">) {
   };
 }
 
-/**
- * One page of the organisation's public Events that have not ended, soonest last
- * day first. `today` is the current UTC midnight in the organisation's time zone,
- * passed by the client because a query does not re-run as the clock moves. An
- * Event's last day is inclusive, and an earlier `today` exposes nothing secret.
- */
-// Public events listing: only public events are returned.
-// eslint-disable-next-line @convex-dev/require-access-control
+// eslint-disable-next-line @convex-dev/require-access-control -- The public listing returns only public events.
 export const listPublicEvents = query({
   args: { paginationOpts: paginationOptsValidator, today: v.number() },
   handler: async (ctx, { paginationOpts, today }) => {
@@ -219,7 +204,6 @@ export const updateBranding = mutation({
     name: v.optional(v.string()),
     accentColor: v.optional(v.string()),
     publicDescription: v.optional(richTextContent),
-    // null clears the link; undefined leaves it unchanged.
     termsUrl: v.optional(v.union(v.string(), v.null())),
     privacyUrl: v.optional(v.union(v.string(), v.null())),
     iconStorageId: v.optional(v.id("_storage")),
@@ -262,8 +246,6 @@ export const updateBranding = mutation({
         rest.privacyUrl === null ? undefined : normalizePolicyUrl(rest.privacyUrl, "Privacy link");
     }
 
-    // Replacing an image deletes the previous blob, so read the org once if
-    // either image field is changing rather than per-field.
     const current =
       rest.iconStorageId !== undefined || rest.logoStorageId !== undefined
         ? await ctx.db.get("organizations", org._id)
@@ -303,11 +285,6 @@ export const updateBranding = mutation({
   },
 });
 
-/**
- * The IANA time zone used for "today" on the public list and for timestamps.
- * `Intl.DateTimeFormat` both validates the identifier and canonicalises it, so
- * aliases such as "utc" cannot be stored as different values.
- */
 export const updateTimeZone = mutation({
   args: { timeZone: v.string() },
   handler: async (ctx, { timeZone }) => {
@@ -320,8 +297,6 @@ export const updateTimeZone = mutation({
   },
 });
 
-// Icon and logo uploads are tracked per organisation/field so only claimed blobs can be
-// adopted in `updateBranding` or deleted in `cleanupBrandingUpload`.
 export const generateBrandingUploadUrl = mutation({
   args: { field: v.union(v.literal("icon"), v.literal("logo")) },
   handler: async (ctx, { field }) => {

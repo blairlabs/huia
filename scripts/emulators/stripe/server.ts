@@ -1,10 +1,4 @@
 /// <reference types="node" />
-/**
- * A local stand-in for the Stripe paths Lectern uses: hosted Checkout Sessions and
- * the signed webhooks they produce, stateful rather than mocked. Unimplemented
- * routes answer a Stripe-shaped 404 naming the route. The payload shapes are our
- * reading of Stripe's API, so update them from real payloads.
- */
 import { createServer, type ServerResponse } from "node:http";
 import { checkoutRoutes, expireDueSessions } from "./checkout.ts";
 import { STRIPE_EMULATOR_PORT_ENV, STRIPE_EMULATOR_SECRET_KEY } from "./config.ts";
@@ -28,7 +22,6 @@ import { clearState, state } from "./store.ts";
 const EXPIRY_SWEEP_MS = 15_000;
 const HOST = LOOPBACK_HOST;
 
-// The launcher's readiness probe, and somewhere to land when poking around.
 const indexRoute: Route = {
   method: "GET",
   pattern: /^\/$/,

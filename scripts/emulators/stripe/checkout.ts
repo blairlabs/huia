@@ -1,6 +1,3 @@
-// Checkout Sessions (v1), as Lectern uses them: hosted, `mode: "payment"`,
-// inline `price_data` line items, created on the account that owns the API key.
-// Paying or expiring a session delivers the matching checkout.session.* event.
 import { isString } from "../../lib/json.ts";
 import {
   header,
@@ -28,7 +25,6 @@ import {
 } from "./store.ts";
 import { deliverCheckoutEvent } from "./webhooks.ts";
 
-// Stripe's bounds for `expires_at`: 30 minutes to 24 hours from creation.
 const MIN_EXPIRY_SECONDS = 30 * 60;
 const MAX_EXPIRY_SECONDS = 24 * 60 * 60;
 
@@ -157,7 +153,6 @@ async function expire(stored: StoredCheckoutSession) {
   await deliverCheckoutEvent("checkout.session.expired", stored.session);
 }
 
-/** Expires open sessions past `expires_at`, as Stripe does on its own. */
 export async function expireDueSessions() {
   const now = nowSeconds();
 
@@ -237,7 +232,6 @@ function checkoutPage(stored: StoredCheckoutSession): Reply {
   );
 }
 
-/** Runs `act` on an open session, else shows the page for its current state. */
 function hostedAction(act: (stored: StoredCheckoutSession) => Promise<Reply>): Route["handler"] {
   return async (_req, [id]) => {
     const stored = state.checkoutSessions[id];

@@ -5,12 +5,10 @@ import { isRecord, parseJson, type JsonValue } from "../../lib/json.ts";
 import { STRIPE_EMULATOR_STATE_FILE as STATE_FILE } from "./config.ts";
 import type { Reply } from "./http.ts";
 
-// Emulator state, persisted to STRIPE_EMULATOR_STATE_FILE.
 const IDEMPOTENCY_TTL_MS = 24 * 60 * 60 * 1000;
 
 export type LineItem = { name: string; currency: string; unitAmount: number; quantity: number };
 
-/** A v1 checkout session in wire shape, plus what the hosted page needs. */
 export type StoredCheckoutSession = {
   lineItems: LineItem[];
   session: {
@@ -38,7 +36,6 @@ export type StoredCheckoutSession = {
 
 type IdempotentReply = { createdAt: number; status: number; body: JsonValue };
 
-/** A v1 refund in wire shape. */
 export type StoredRefund = {
   id: string;
   object: "refund";
@@ -116,7 +113,6 @@ function load(): State {
 
 export const state: State = load();
 
-/** Drops every checkout and idempotency record. */
 export function clearState() {
   Object.assign(state, emptyState());
 }
@@ -134,12 +130,6 @@ export function save() {
   writeFileSync(STATE_FILE, JSON.stringify(state));
 }
 
-/**
- * Replays the stored reply for a repeated idempotency key, like Stripe does.
- * Server errors are not stored, so a retry runs again, and the stored body is a
- * snapshot, so paying or expiring the live session does not change a replay.
- * Entries older than 24 hours are ignored here; `save()` drops them.
- */
 export async function withIdempotency(
   key: string | undefined,
   run: () => Reply | Promise<Reply>,

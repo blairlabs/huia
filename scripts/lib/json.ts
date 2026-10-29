@@ -1,6 +1,5 @@
 import { z } from "zod";
 
-/** A decoded JSON value from an external process or file. */
 export type JsonValue =
   | string
   | number
@@ -20,7 +19,6 @@ const jsonValueSchema: z.ZodType<JsonValue> = z.lazy(() =>
   ]),
 );
 
-/** JSON from an external process, decoded before use. */
 export function parseJson(text: string): JsonValue {
   return jsonValueSchema.parse(JSON.parse(text));
 }

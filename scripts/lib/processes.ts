@@ -7,7 +7,6 @@ const COLORS = [34, 35, 36, 33, 32, 31];
 const KILL_AFTER_MS = 5000;
 const useColor = process.stdout.isTTY;
 
-/** A stable colour per process name, so a name keeps its colour across runs. */
 function colorIndexFor(name: string): number {
   let sum = 0;
 
@@ -24,11 +23,6 @@ export type ProcessSpec = {
   cwd: string;
 };
 
-/**
- * Runs long-lived child processes with prefixed output. When any child exits,
- * or the launcher gets SIGINT/SIGTERM, every other child is stopped and the
- * launcher exits: non-zero if a child failed.
- */
 export class ProcessGroup {
   #children = new Map<string, ChildProcess>();
   #labelWidth = 0;
@@ -55,7 +49,6 @@ export class ProcessGroup {
     const child = spawn(command, args, {
       cwd,
       env: useColor ? { FORCE_COLOR: "1", ...env } : env,
-      // Own process group, so stopping a child also stops whatever it spawned.
       detached: true,
       stdio: ["ignore", "pipe", "pipe"],
     });
@@ -106,7 +99,5 @@ function signalGroup(child: ChildProcess, signal: NodeJS.Signals) {
 
   try {
     process.kill(-child.pid, signal);
-  } catch {
-    // Already gone.
-  }
+  } catch {}
 }

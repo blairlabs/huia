@@ -28,11 +28,6 @@ import { slugify } from "./lib/slug";
 import { DEFAULT_TIME_ZONE } from "./lib/timeZone";
 import schema from "./schema";
 
-// Local development data. Run through `pnpm db:seed` and `pnpm db:reset`
-// (scripts/db.ts). Every function here refuses to run on a cloud deployment.
-// The dataset itself is data in lib/devSeedFixtures.ts and lib/devSeedEvents.ts;
-// this module only interprets it, through the helpers the app uses.
-
 const HOUR_MS = 60 * 60 * 1000;
 const DAY_MS = 24 * HOUR_MS;
 const MINUTE_MS = 60 * 1000;
@@ -41,15 +36,10 @@ const APP_TABLES = Object.keys(schema.tables).filter(
   (table): table is TableNames => table in schema.tables,
 );
 
-// Identifies the dataset this module writes, so a rerun is a no-op even after
-// signing in as a seeded user has created their row (users.ensureCurrent).
 const SEED_MARKER = "dataset";
 
-// Bounds the local state the local auth issuer seed reads. Local development
-// data, well below this.
 const STATE_LIMIT = 1000;
 
-// Pixel sizes of generated images: square icon, wide logo, 16:9 event image.
 const IMAGE_SIZES = {
   icon: [256, 256],
   logo: [800, 200],
@@ -74,7 +64,6 @@ function richText(paragraphs: readonly string[]) {
   };
 }
 
-/** Every generated image the dataset uses, keyed for `ImageIds`. */
 function imageSpecs(): { key: string; image: SeedImage; size: readonly [number, number] }[] {
   const orgImages = [
     { key: "org-icon", image: seedOrg.icon, size: IMAGE_SIZES.icon },
@@ -99,14 +88,9 @@ async function hasSeedMarker(ctx: QueryCtx): Promise<boolean> {
 
 type SeededIds = {
   org: Id<"organizations">;
-  /** The admin membership, used as the Organiser for Check-ins. */
   adminMembership: Doc<"memberships">;
 };
 
-// Users, the organisation, and memberships are upserted by subject/name so a rerun (or
-// a sign-in before the seed) updates the existing rows instead of duplicating
-// them. Plain helpers rather than nested mutations, keeping the whole dataset
-// in one transaction.
 async function seedPeople(ctx: MutationCtx): Promise<SeededIds> {
   const users = new Map<(typeof SEED_USER_KEYS)[number], Id<"users">>();
 
@@ -122,7 +106,6 @@ async function seedPeople(ctx: MutationCtx): Promise<SeededIds> {
     const name = [user.firstName, user.lastName].filter(Boolean).join(" ");
 
     if (existing) {
-      // Leave a customized name or photo alone: the seed must not undo an edit.
       await ctx.db.patch("users", existing._id, {
         email: user.email,
         name: existing.nameCustomized ? existing.name : name,
@@ -209,7 +192,6 @@ async function insertFields(ctx: MutationCtx, eventId: Id<"events">, fixture: Se
   const fields: Doc<"participantFields">[] = [];
 
   for (const [order, field] of (fixture.fields ?? []).entries()) {
-    // Keys must match what participantFields.create derives, or templates break.
     if (slugify(field.label) !== field.key) {
       throw new ConvexError(`Seed field key ${field.key} should be ${slugify(field.label)}`);
     }
@@ -232,8 +214,6 @@ async function insertFields(ctx: MutationCtx, eventId: Id<"events">, fixture: Se
 
 type SeededRegistration = { registrationId: Id<"registrations">; email: string };
 
-// Registrations skip confirmation email; counters are maintained here the
-// way confirmRegistration does, then Check-ins go through the shared helper.
 async function insertRegistrations(
   ctx: MutationCtx,
   event: Doc<"events">,
@@ -427,11 +407,6 @@ export const isSeeded = internalQuery({
   },
 });
 
-/**
- * The people already in the local database, so the local auth issuer can list
- * them in its picker after a restart. Runs through `convex run`; a cloud
- * deployment refuses it.
- */
 export const authAccounts = internalQuery({
   args: {},
   handler: async (ctx) => {
@@ -439,8 +414,6 @@ export const authAccounts = internalQuery({
     const users = await ctx.db.query("users").take(STATE_LIMIT);
 
     return {
-      // False until `pnpm db:seed` finishes, including when the table is still
-      // empty. The issuer falls back to the fixtures in that case.
       seeded: await hasSeedMarker(ctx),
       users: users.map(({ subject, email, name, profilePictureUrl }) => ({
         subject,
@@ -452,14 +425,12 @@ export const authAccounts = internalQuery({
   },
 });
 
-/** Writes the dataset, given the stored images. Does nothing if already seeded. */
 export const writeDataset = internalMutation({
   args: { images: v.record(v.string(), v.id("_storage")) },
   handler: async (ctx, { images }): Promise<{ seeded: boolean }> => {
     assertLocalDeployment("Dev seed functions only run on a local Convex backend");
 
     if (await hasSeedMarker(ctx)) {
-      // Lost a race with another seed: drop the images this run stored.
       await Promise.all(Object.values(images).map((id) => ctx.storage.delete(id)));
 
       return { seeded: false };
@@ -478,11 +449,6 @@ export const writeDataset = internalMutation({
   },
 });
 
-/**
- * Writes the fixed dataset. Does nothing if the seed marker already exists.
- * Images are generated and stored here, since only actions can store files;
- * everything else is one transaction in `writeDataset`.
- */
 export const seed = internalAction({
   args: {},
   handler: async (ctx): Promise<{ seeded: boolean }> => {
@@ -500,7 +466,6 @@ export const seed = internalAction({
   },
 });
 
-/** Deletes up to one batch from `table`. Returns true once the table is empty. */
 export const clearTableBatch = internalMutation({
   args: { table: v.string() },
   handler: async (ctx, { table }): Promise<boolean> => {
@@ -513,7 +478,6 @@ export const clearTableBatch = internalMutation({
   },
 });
 
-/** Deletes up to one batch of stored files. Returns true once storage is empty. */
 export const clearStorageBatch = internalMutation({
   args: {},
   handler: async (ctx): Promise<boolean> => {
@@ -525,11 +489,6 @@ export const clearStorageBatch = internalMutation({
   },
 });
 
-/**
- * Empties every app table and file storage, one batch per transaction.
- * Component data (the Resend queue) is left alone. The seeded scheduled
- * Campaign's dispatch stays scheduled and does nothing once its row is gone.
- */
 export const reset = internalAction({
   args: {},
   handler: async (ctx): Promise<null> => {

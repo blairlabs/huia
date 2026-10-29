@@ -12,11 +12,6 @@ export const CONVEX_BIN = path.join(ROOT, "node_modules/.bin/convex");
 export const ENV_LOCAL = path.join(ROOT, ".env.local");
 const LOCAL_BACKEND_CONFIG = path.join(ROOT, ".convex/local/default/config.json");
 
-/**
- * Which Convex deployment `convex dev` targets. With no configured deployment
- * (or an anonymous/local one) we run a local backend whose state lives in
- * `.convex/local/default`. A cloud deployment in `.env.local` is used as is.
- */
 export type ConvexTarget = { kind: "local" } | { kind: "cloud"; deployment: string };
 
 function readEnvLocal(): Record<string, string | undefined> {
@@ -27,7 +22,6 @@ function configuredDeployment(): string | undefined {
   return process.env.CONVEX_DEPLOYMENT || readEnvLocal().CONVEX_DEPLOYMENT || undefined;
 }
 
-/** The target a CONVEX_DEPLOYMENT value selects. */
 export function convexTargetFor(deployment: string | undefined): ConvexTarget {
   if (!deployment || /^(?:anonymous|local):/.test(deployment)) return { kind: "local" };
 
@@ -38,10 +32,6 @@ export function readConvexTarget(): ConvexTarget {
   return convexTargetFor(configuredDeployment());
 }
 
-/**
- * Environment for Convex CLI processes. Local mode never prompts for a login;
- * cloud mode names its deployment explicitly, whatever .env.local says.
- */
 export function convexProcessEnv(target: ConvexTarget): NodeJS.ProcessEnv {
   return target.kind === "local"
     ? { ...process.env, CONVEX_AGENT_MODE: "anonymous" }
@@ -50,11 +40,6 @@ export function convexProcessEnv(target: ConvexTarget): NodeJS.ProcessEnv {
 
 type RunOptions = { input?: string; quiet?: boolean };
 
-/**
- * Runs a one-off Convex CLI command and resolves with its stdout. Against a
- * local deployment the CLI reuses the running backend or starts a temporary
- * one, so this works whether or not `pnpm dev` is running.
- */
 export async function runConvex(
   target: ConvexTarget,
   args: readonly string[],
@@ -92,10 +77,6 @@ function readLocalBackendConfig(): LocalBackendConfig | undefined {
   return { ports: { cloud, site }, adminKey: parsed.adminKey };
 }
 
-/**
- * Origin of the local backend's HTTP actions (webhook endpoints). Read on
- * each call: the launcher may move the backend to other ports at startup.
- */
 export function readLocalConvexSiteUrl(): string | undefined {
   const config = readLocalBackendConfig();
 
@@ -115,12 +96,6 @@ async function isOwnBackend(config: LocalBackendConfig): Promise<boolean> {
   }
 }
 
-/**
- * Every anonymous deployment is named `anonymous-agent`, so when another
- * checkout's backend holds this checkout's saved ports, the Convex CLI takes
- * it for its own and refuses to start. Move this checkout's backend to free
- * ports first. A backend that accepts our admin key is our own and stays put.
- */
 async function moveLocalBackendOffTakenPorts(): Promise<void> {
   const config = readLocalBackendConfig();
 
@@ -136,7 +111,6 @@ async function moveLocalBackendOffTakenPorts(): Promise<void> {
   while (!((await isPortFree(port)) && (await isPortFree(port + 1)))) port += 2;
   config.ports = { cloud: port, site: port + 1 };
   writeFileSync(LOCAL_BACKEND_CONFIG, JSON.stringify(config));
-  // `convex dev` rewrites these too, but only after Vite has read them.
   writeFileSync(
     ENV_LOCAL,
     readFileSync(ENV_LOCAL, "utf8")
@@ -146,10 +120,6 @@ async function moveLocalBackendOffTakenPorts(): Promise<void> {
   console.log(`Port ${cloud} is taken by another checkout; moved this Convex backend to ${port}.`);
 }
 
-/**
- * Creates the anonymous local deployment on first use (writing `.env.local`)
- * and pushes the functions once. Returns false if one was already configured.
- */
 export async function ensureLocalDeployment(target: ConvexTarget): Promise<boolean> {
   if (target.kind !== "local") return false;
 
@@ -165,7 +135,6 @@ export async function ensureLocalDeployment(target: ConvexTarget): Promise<boole
   return true;
 }
 
-/** Names in `desired` whose value differs from `current`. */
 function changedEnvNames(
   current: Record<string, string | undefined>,
   desired: Record<string, string>,
@@ -173,12 +142,6 @@ function changedEnvNames(
   return Object.keys(desired).filter((name) => current[name] !== desired[name]);
 }
 
-/**
- * The value half of one `convex env set` assignment. `env set` with no name
- * parses stdin with dotenv, which only decodes `\n` and `\r` inside quotes;
- * returns null when no dotenv encoding round-trips, and the caller passes the
- * value raw on stdin instead, which strips one trailing newline.
- */
 function formatDotenvValue(value: string): string | null {
   if (value === "") return '""';
 
@@ -186,11 +149,8 @@ function formatDotenvValue(value: string): string | null {
 
   if (isDotenvUnquoted(value)) return value;
 
-  // Single quotes are literal, including backslashes and `#`.
   if (!value.includes("'")) return `'${value}'`;
 
-  // Double quotes decode `\n` and `\r`. A value that already contains those
-  // two-character sequences, or a `"`, cannot round-trip this way.
   if (!value.includes('"') && !value.includes("\\n") && !value.includes("\\r")) {
     return `"${value}"`;
   }
@@ -203,16 +163,9 @@ function isDotenvUnquoted(value: string): boolean {
 
   if (/[\r\n#]/.test(value)) return false;
 
-  // dotenv unwraps a value that is itself wrapped in matching quotes.
   return !/^(['"`])[\s\S]*\1$/.test(value);
 }
 
-/**
- * Sets `values` on the target deployment, writing only the ones that differ.
- * Returns the changed names; values are passed on stdin and never printed.
- * Run before `convex dev` starts so its first push (which evaluates
- * auth.config.ts) already sees the new values.
- */
 export async function syncConvexEnv(
   target: ConvexTarget,
   values: Record<string, string>,
@@ -242,7 +195,6 @@ export async function syncConvexEnv(
     });
   }
 
-  // `env set NAME` takes stdin as the value and strips one trailing newline.
   for (const name of raw) {
     await runConvex(target, ["env", "set", name], { input: `${values[name]}\n`, quiet: true });
   }

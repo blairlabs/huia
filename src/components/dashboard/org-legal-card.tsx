@@ -42,11 +42,9 @@ export function OrgLegalCard({ org, isAdmin }: { org: Org; isAdmin: boolean }) {
       try {
         const parsed = legalSchema.parse(value);
         await update({
-          // Empty hides the link.
           termsUrl: parsed.termsUrl || null,
           privacyUrl: parsed.privacyUrl || null,
         });
-        // Clear the dirty state so normalised server values sync back in.
         resetIfUnedited(form, value, parsed);
         toast.success("Legal links saved");
       } catch (err) {

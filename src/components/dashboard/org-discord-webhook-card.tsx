@@ -129,8 +129,6 @@ export function OrgDiscordWebhookCard({ org, isAdmin }: { org: Org; isAdmin: boo
 
   useSyncedForm(form, webhookSignature(webhook), org._id, () => webhookDraft(webhook));
 
-  // Do not expose an empty draft while the saved settings are still loading:
-  // an early edit would keep false switches and saving could disable them.
   if (isAdmin && isPending) return <DiscordWebhookCardSkeleton />;
 
   async function handleSendTest() {

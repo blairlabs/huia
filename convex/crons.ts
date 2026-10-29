@@ -4,9 +4,6 @@ import { internalMutation } from "./_generated/server";
 
 const crons = cronJobs();
 
-// The Resend component keeps every email (including its HTML) until cleaned
-// up. Delivery outcomes we care about are already copied onto campaign
-// deliveries well within this window.
 const RESEND_EMAIL_RETENTION_MS = 30 * 24 * 60 * 60 * 1000;
 
 export const cleanupResendEmails = internalMutation({

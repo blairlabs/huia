@@ -20,13 +20,11 @@ type ActionConfirmationDialogBaseProps<TResult> = {
   confirmVariant?: "default" | "destructive";
   errorLabel?: string;
   onConfirm: () => TResult | Promise<TResult>;
-  /** Runs after a successful confirm and after the dialog closes, with the confirm result. */
   onConfirmed?: (result: TResult) => void;
 };
 
 type UncontrolledActionConfirmationDialogProps<TResult> =
   ActionConfirmationDialogBaseProps<TResult> & {
-    /** Trigger element. Omit when driving the dialog with `open`/`onOpenChange`. */
     children: React.ReactElement;
   };
 

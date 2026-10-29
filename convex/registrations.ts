@@ -41,8 +41,6 @@ const EXPORT_SELECTED_LIMIT = 500;
 const EXPORT_PAGE_LIMIT = 500;
 const CHECK_IN_SEARCH_LIMIT = 20;
 
-// Convex search needs at least one letter or digit; a punctuation-only term
-// (the first keystroke of an email, say) would throw.
 const SEARCHABLE_TERM = /[\p{L}\p{N}]/u;
 
 export const register = mutation({
@@ -92,8 +90,6 @@ export const listForEvent = query({
   },
 });
 
-// Manual check-in lookup. Search indexes cover the whole Event, so a
-// participant outside the capped participants page is still findable.
 export const searchForEvent = query({
   args: { eventId: v.id("events"), term: v.string() },
   handler: async (ctx, { eventId, term }) => {
@@ -219,19 +215,12 @@ export const importBatch = mutation({
 
     const event = await requireEventWithMembership(ctx, eventId);
     const fields = await listActiveParticipantFields(ctx, eventId);
-    // When the Event allows several Registrations per email (e.g. a parent
-    // registering two children), repeated emails are imported as-is. Otherwise
-    // a row is rejected if the CSV or the Event already uses its email.
     const enforceUniqueEmails = !event.allowMultipleRegistrationsPerEmail;
     const importedEmails = new Set<string>();
     const failed: { rowNumber: number; email: string; reason: string }[] = [];
     const fieldDeltas = new Map<Id<"participantFields">, number>();
     const successfulCandidates: { name: string; email: string; fieldValues: FieldValues }[] = [];
 
-    // An import is a batch of Registrations like any other, so it stops at the
-    // Event's Capacity too. Rows past the free seats fail individually. Lapsed
-    // holds are reclaimed first, so a sweep backlog cannot turn a batch away
-    // from seats that are already free again.
     const countedEvent = event.capacity > 0 ? await reclaimLapsedHolds(ctx, event._id) : event;
 
     let seatsLeft = countedEvent ? (spotsRemaining(countedEvent) ?? Number.POSITIVE_INFINITY) : 0;
@@ -366,9 +355,6 @@ export const update = mutation({
 
     const { name, email } = validateAttendee(args.attendeeName, args.attendeeEmail);
 
-    // An unchanged email is not a new claim on it, so an edit to the name,
-    // answers, or check-in state stays possible when the Event already holds
-    // duplicate Registrations for that address.
     if (email !== reg.attendeeEmail) {
       await assertEmailAvailableForEvent(ctx, event, email, reg._id);
     }

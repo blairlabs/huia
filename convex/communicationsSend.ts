@@ -52,15 +52,8 @@ async function renderRecipient(data: BatchSendData, recipient: Recipient) {
   }
 }
 
-// A participant can change their email between render and enqueue; the
-// enqueue then reports "stale" and the delivery is rendered again from fresh
-// data. Bounded so a constantly changing row can't loop forever.
 const MAX_RENDER_ROUNDS = 3;
 
-// Queues one batch of deliveries: renders each email (React Email needs Node)
-// and hands it to the Resend component, which owns batching, rate limiting
-// and retries. Always reports back via finishCampaignBatch, which fails any
-// delivery this action left pending before the dispatcher moves on.
 export const sendBatch = internalAction({
   args: {
     campaignId: v.id("emailCampaigns"),

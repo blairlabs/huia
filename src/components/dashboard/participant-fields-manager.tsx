@@ -155,7 +155,6 @@ function ParticipantFieldFormFields({
 
 type ParticipantField = FunctionReturnType<typeof api.participantFields.listForEvent>[number];
 
-/** A single field row: label, type/required/data badges, and trailing actions. */
 function FieldCard({
   field,
   showHasData,

@@ -10,7 +10,6 @@ function nextFixtureKey(prefix: string): string {
   return `${prefix}_${fixtureSequence}`;
 }
 
-/** A fresh UUID for a checkout submission attempt. */
 export function nextSubmissionKey(): string {
   fixtureSequence += 1;
 
@@ -23,7 +22,6 @@ function requireInserted<T>(document: T | null, label: string): T {
   return document;
 }
 
-/** Inserts the deployment's organisation. */
 export async function insertOrganization(ctx: MutationCtx): Promise<Doc<"organizations">> {
   const id = await ctx.db.insert("organizations", {
     name: "Test Organisation",
@@ -34,7 +32,6 @@ export async function insertOrganization(ctx: MutationCtx): Promise<Doc<"organiz
   return requireInserted(await ctx.db.get("organizations", id), "organization");
 }
 
-/** Inserts an event owned by `orgId`, accepting registrations by default. */
 export async function insertEvent(
   ctx: MutationCtx,
   args: {
@@ -66,7 +63,6 @@ export async function insertEvent(
   return requireInserted(await ctx.db.get("events", id), "event");
 }
 
-/** Inserts an active admin of `organizationId` with a matching user row. */
 export async function insertAdmin(
   ctx: MutationCtx,
   organizationId: Id<"organizations">,
@@ -95,7 +91,6 @@ export async function insertAdmin(
   };
 }
 
-/** Inserts a registration and its ticket, keeping the event count in step. */
 export async function insertRegistration(
   ctx: MutationCtx,
   args: {
@@ -142,7 +137,6 @@ export async function insertRegistration(
   };
 }
 
-/** Inserts an active discount code with a half-price default. */
 export async function insertDiscountCode(
   ctx: MutationCtx,
   args: {
@@ -168,7 +162,6 @@ export async function insertDiscountCode(
   return requireInserted(await ctx.db.get("discountCodes", id), "discount code");
 }
 
-/** Inserts a pending checkout that is already past its expiry. */
 export async function insertExpiredCheckout(
   ctx: MutationCtx,
   args: {

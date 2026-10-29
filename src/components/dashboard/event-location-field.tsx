@@ -18,12 +18,8 @@ import { Spinner } from "@/components/ui/spinner";
 import { api } from "@/convex/_generated/api";
 import { toastError } from "@/lib/toast";
 
-// Mirrors PLACE_QUERY_MIN_CHARS in convex/lib/geo.ts so the lookup only runs for
-// queries the server would accept.
 const MIN_SEARCH_CHARS = 2;
 
-// Photon is a shared service, so wait for a pause in typing rather than
-// searching on every keystroke.
 const SEARCH_DEBOUNCE_MS = 350;
 
 type PlaceResult = Awaited<FunctionReturnType<typeof api.geocoding.search>>[number];
@@ -37,7 +33,6 @@ export function EventLocationField({ id }: { id?: string }) {
   const [places, setPlaces] = useState<PlaceResult[]>([]);
   const [searching, setSearching] = useState(false);
   const [open, setOpen] = useState(false);
-  // Tokens, not state: they only decide whether a late response still applies.
   const searchTokenRef = useRef(0);
   const searchTimerRef = useRef<number | undefined>(undefined);
   const anchorRef = useRef<HTMLDivElement>(null);
@@ -90,8 +85,6 @@ export function EventLocationField({ id }: { id?: string }) {
   }
 
   function scheduleSearch(query: string) {
-    // Drop results and invalidate the request for the previous text before the
-    // debounce starts, so an old response cannot open under the new query.
     cancelSearch();
 
     if (query.trim().length < MIN_SEARCH_CHARS) return;
@@ -109,12 +102,9 @@ export function EventLocationField({ id }: { id?: string }) {
   }
 
   function handleInput(next: string, reason: string) {
-    // Selecting an item already sets the label and coordinates.
     if (reason === "item-press") return;
 
     field.handleChange(next);
-    // Typed text is not a place, so a pin from the previous selection no
-    // longer describes it.
     clearPin();
     scheduleSearch(next);
   }
@@ -148,8 +138,6 @@ export function EventLocationField({ id }: { id?: string }) {
                 if (places.length > 0) setOpen(true);
               }}
               onKeyDown={(event) => {
-                // Enter picks a result; with none to pick, it must not submit the
-                // settings form.
                 if (event.key === "Enter" && (!open || places.length === 0)) event.preventDefault();
               }}
               aria-invalid={isInvalid}

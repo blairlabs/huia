@@ -7,7 +7,6 @@ import { SidebarMenu, SidebarMenuButton, SidebarMenuItem } from "@/components/ui
 import { LineSkeleton } from "@/components/line-skeleton";
 import { Skeleton } from "@/components/ui/skeleton";
 
-/** The organisation's mark and name at the top of the dashboard sidebar. */
 export function SidebarOrgBrand() {
   const { data: org } = useQuery(convexQuery(api.organizations.get));
 

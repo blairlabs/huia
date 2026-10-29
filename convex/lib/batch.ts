@@ -1,13 +1,8 @@
 import type { TableNames } from "../_generated/dataModel";
 import type { MutationCtx } from "../_generated/server";
 
-/** Rows deleted per transaction; well inside Convex's mutation limits. */
 export const DELETE_BATCH_SIZE = 200;
 
-/**
- * Deletes up to `limit` documents from `table`. Returns true once the table is
- * empty, so a caller can stop instead of scheduling another batch.
- */
 export async function deleteTableBatch(
   ctx: MutationCtx,
   table: TableNames,

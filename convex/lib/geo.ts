@@ -1,7 +1,6 @@
 import { ConvexError } from "convex/values";
 import { z } from "zod";
 
-// Place search limits, shared by the server action, the admin field and tests.
 export const PLACE_QUERY_MIN_CHARS = 2;
 export const PLACE_QUERY_MAX_CHARS = 200;
 export const PLACE_RESULT_LIMIT = 6;
@@ -18,7 +17,6 @@ export type PlaceResult = Coordinates & {
   label: string;
 };
 
-/** Trim and collapse whitespace, rejecting queries the provider should not receive. */
 export function normalisePlaceQuery(value: string): string {
   const query = value.trim().replaceAll(/\s+/gu, " ");
 
@@ -33,7 +31,6 @@ export function normalisePlaceQuery(value: string): string {
   return query;
 }
 
-/** Reject coordinates no map can place, including NaN and Infinity. */
 export function assertCoordinates(latitude: number, longitude: number): void {
   const inRange =
     Number.isFinite(latitude) &&
@@ -58,8 +55,6 @@ export function buildPlaceSearchUrl(query: string): string {
 
 const optionalText = z.string().nullish();
 
-// Photon's FeatureCollection, narrowed to the fields the label uses. Unknown
-// properties are stripped, and features that do not match are dropped.
 const photonPlace = z.object({
   geometry: z.object({
     coordinates: z.tuple([z.number(), z.number()]),
@@ -96,7 +91,6 @@ function collapseConsecutive(parts: string[]): string[] {
   return collapsed;
 }
 
-/** "Engineering 405, 20 Symonds Street, Waitematā, New Zealand / Aotearoa". */
 function placeLabel(properties: PhotonProperties): string {
   const name = properties.name?.trim();
 
@@ -130,7 +124,6 @@ function toPlaceResult(feature: z.infer<typeof photonFeatureCollection>["feature
 
   if (!parsed.success) return null;
 
-  // Photon returns [longitude, latitude].
   const [longitude, latitude] = parsed.data.geometry.coordinates;
 
   try {
@@ -153,10 +146,6 @@ function placeKey(place: PlaceResult): string {
   return `${place.label}|${roundedLatitude}|${roundedLongitude}`;
 }
 
-/**
- * Parse a Photon response at the network boundary. A provider change returns no
- * places rather than throwing, so a search never fails the page.
- */
 export function parsePlaceResults(body: string): PlaceResult[] {
   let payload: unknown;
 

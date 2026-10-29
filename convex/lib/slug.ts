@@ -22,12 +22,6 @@ export function isReservedSlug(slug: string): boolean {
   return RESERVED_SLUGS.has(slug);
 }
 
-/**
- * Derive a unique slug from `base`, appending numeric suffixes until
- * `findBySlug` reports no conflict (ignoring `excludeId`, the row being
- * updated). `fallback` is used both when the slug would be empty and to
- * disambiguate reserved slugs.
- */
 export async function uniqueSlug(
   base: string,
   fallback: string,

@@ -25,8 +25,6 @@ declare global {
   }
 }
 
-// `requestVideoFrameCallback` is missing from some TypeScript DOM libraries
-// and absent in some browsers, so the hook probes for it structurally.
 type VideoFrameCallbackApi = {
   requestVideoFrameCallback: (callback: () => void) => number;
   cancelVideoFrameCallback: (handle: number) => void;
@@ -143,8 +141,7 @@ export function useCameraQrScanner({
     if (typeof window === "undefined") return;
 
     if (!navigator.mediaDevices?.getUserMedia) {
-      // Starts and stops the camera device, an external system, when the scanner is enabled.
-      // eslint-disable-next-line react-you-might-not-need-an-effect/no-adjust-state-on-prop-change, react/set-state-in-effect
+      // eslint-disable-next-line react-you-might-not-need-an-effect/no-adjust-state-on-prop-change, react/set-state-in-effect -- Camera support is an external-system check.
       setSupported(false);
 
       return;
@@ -154,8 +151,7 @@ export function useCameraQrScanner({
     const detector = barcodeDetector ?? createCanvasQrDetector();
 
     if (!detector) {
-      // Starts and stops the camera device, an external system, when the scanner is enabled.
-      // eslint-disable-next-line react-you-might-not-need-an-effect/no-adjust-state-on-prop-change
+      // eslint-disable-next-line react-you-might-not-need-an-effect/no-adjust-state-on-prop-change -- Detector support is an external-system check.
       setSupported(false);
 
       return;
@@ -208,7 +204,6 @@ export function useCameraQrScanner({
 
         if (value && shouldEmitScan(value)) onScanRef.current(value);
       } catch {
-        // Detection can fail transiently while the video stream is changing frames.
       } finally {
         scanning = false;
       }
@@ -238,7 +233,6 @@ export function useCameraQrScanner({
       scheduleNextFrame();
     }
 
-    // Backgrounding the tab stops scanning; returning to it resumes the loop.
     function handleVisibilityChange() {
       if (document.visibilityState === "visible") scheduleNextFrame();
       else cancelScheduledFrame();

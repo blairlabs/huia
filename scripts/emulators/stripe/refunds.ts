@@ -1,7 +1,4 @@
 /// <reference types="node" />
-// Refunds (v1), as Lectern uses them: a full refund of the PaymentIntent behind
-// a Checkout Session whose Event filled up before payment finished. Honours the
-// Idempotency-Key header, so a retried refund returns the first result.
 import {
   header,
   json,
@@ -73,8 +70,6 @@ export const refundRoutes: Route[] = [
   },
 ];
 
-// The refund status follow-up reads a refund it created; a refund the emulator
-// never stored does not exist.
 function retrieveRefund(id: string): Reply {
   const refund = state.refunds[id];
 

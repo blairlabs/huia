@@ -45,11 +45,6 @@ function useFieldState<TValue extends FieldValue>() {
   return { field, isInvalid };
 }
 
-/**
- * Shared wrapper for all field renderers: handles the Field container, label
- * (with optional required marker), description and validation error. Pass the
- * label inline (e.g. checkbox) via `inlineLabel` to override default placement.
- */
 function FieldShell({
   label,
   description,
@@ -63,7 +58,6 @@ function FieldShell({
   htmlFor: string;
   isInvalid: boolean;
   errors: FieldErrorValue[];
-  /** Replaces the default label node, e.g. an inline checkbox + label row. */
   inlineLabel?: React.ReactNode;
   children: React.ReactNode;
 }) {
@@ -248,7 +242,6 @@ type SwitchFieldProps = BaseFieldProps &
     React.ComponentProps<typeof Switch>,
     "name" | "checked" | "onBlur" | "onCheckedChange" | "aria-invalid"
   > & {
-    /** Label on the left with the switch on the right. */
     inline?: boolean;
   };
 
@@ -360,11 +353,8 @@ type SubmitButtonProps = Omit<
   React.ComponentProps<typeof BaseSubmitButton>,
   "disabled" | "pending"
 > & {
-  /** Label shown while the form is submitting. */
   pendingLabel?: React.ReactNode;
-  /** Also disable the button until the current values differ from defaults. */
   requireDirty?: boolean;
-  /** Also disable the button until these field paths are non-empty strings. */
   requireNonEmpty?: string[];
 };
 

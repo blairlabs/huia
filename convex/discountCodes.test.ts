@@ -16,7 +16,6 @@ const modules = import.meta.glob(["./**/*.ts", "!./**/*.test.ts"]);
 const CHECKOUT_TTL_MS = 35 * 60 * 1000;
 
 beforeEach(() => {
-  // Paid checkouts refuse to start without a Stripe key; no request is made.
   vi.stubEnv("STRIPE_SECRET_KEY", "sk_test_fixture");
   vi.useFakeTimers();
   vi.setSystemTime(new Date("2026-10-28T09:00:00.000Z"));

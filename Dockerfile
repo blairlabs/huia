@@ -1,7 +1,5 @@
 # syntax=docker/dockerfile:1
 
-# Nitro bundles the server and its dependencies into .output, so the runtime
-# stage needs neither pnpm nor node_modules.
 FROM node:24-bookworm-slim AS build
 ENV PNPM_HOME=/pnpm \
     PATH=/pnpm:$PATH \
@@ -12,8 +10,6 @@ COPY package.json pnpm-lock.yaml pnpm-workspace.yaml ./
 RUN pnpm install --frozen-lockfile
 COPY . .
 
-# Vite inlines these into both bundles, so they are build arguments rather
-# than runtime environment.
 ARG VITE_CONVEX_URL
 ARG VITE_APP_URL
 ARG VITE_AUTHENTIK_ISSUER

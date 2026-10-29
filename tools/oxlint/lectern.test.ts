@@ -5,11 +5,6 @@ import { tmpdir } from "node:os";
 import path from "node:path";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 
-// Each fixture marks the lines its rule must report with a trailing `// bad`.
-// All fixtures are linted in one oxlint run; a test then compares the reported
-// lines of one fixture with its markers. The marker is stripped before linting,
-// so a rule that reads comment text sees only the fixture.
-
 const repoRoot = path.resolve(import.meta.dirname, "../..");
 const pluginPath = path.join(repoRoot, "tools/oxlint/lectern.mjs");
 const oxlintBin = path.join(repoRoot, "node_modules/.bin/oxlint");
@@ -20,7 +15,7 @@ const RULES = [
   "link-not-button",
   "single-email-path",
   "require-suppression-reason",
-  "no-low-value-comments",
+  "no-comments",
 ] as const;
 
 const FIXTURES: Record<string, { rule: (typeof RULES)[number]; source: string }> = {
@@ -113,80 +108,52 @@ await resend.cancelEmail(ctx, id);
   "src/suppressions.ts": {
     rule: "require-suppression-reason",
     source: `
-// Positions are stable for a given string.
-// oxlint-disable-next-line lectern/render-pure
+// oxlint-disable-next-line lectern/render-pure -- the fixture needs the directive.
 const explained = "ok";
-// The fixture is invalid on purpose.
-/* @ts-expect-error */
-// oxlint-disable-next-line lectern/render-pure
-const stacked: number = "text";
-// @ts-expect-error -- the fixture is deliberately invalid
-/* oxlint-disable-next-line lectern/render-pure */
+/* @ts-expect-error -- the fixture is deliberately invalid */
+const typed: number = "text";
+// oxlint-disable-next-line lectern/render-pure -- one reason covers the stack.
+/* @ts-expect-error -- the fixture is deliberately invalid */
 const sharedReason: number = "text";
 // oxlint-disable-next-line lectern/render-pure // bad
 const unexplained = "bad";
 /* oxlint-disable lectern/render-pure */ // bad
 const fileWide = "bad";
 /* oxlint-enable lectern/render-pure */
-const enabled = "ok";
 /* @ts-expect-error */ // bad
 const tsBlock: number = "text";
 // @ts-ignore // bad
 const tsLine: number = "text";
-// The fixture passes a string on purpose.
-// @ts-nocheck
+// @ts-nocheck -- the fixture deliberately disables checking
 const tsExplained: number = "text";
-//
-/* */
-// oxlint-disable-next-line lectern/render-pure // bad
-const blankAbove = "bad";
-// A reason the blank line separates from the directive.
-
-/* oxlint-disable-next-line lectern/render-pure */ // bad
-const separated = "bad";
-const first = 1; // the first value
 const second = 2; // oxlint-disable-line lectern/render-pure // bad
 `,
   },
-  "src/low-value-comments.ts": {
-    rule: "no-low-value-comments",
+  "src/no-comments.ts": {
+    rule: "no-comments",
     source: `
-// @license MIT
-// TODO(#123): replace the placeholder fixtures when the real ones land.
-
-// ---------------- helpers ---------------- // bad
+// narration // bad
 const one = 1;
-// Arrange // bad
-one.toFixed();
-// const total = one + 1; // bad
-const total = 2;
-// const alpha = total + 1; // bad
-// const beta = alpha + 1;
-const gamma = 2;
-// The total count value // bad
-const totalCount = total + gamma;
+/* narration */ // bad
+const two = 2;
+const three = 3; // narration // bad
 // The retry loop backs off because the emulator rejects bursts. // bad
 // A request that fails twice is retried with a doubled delay.
-// Anything after the third failure surfaces to the caller.
-// The ceiling keeps a broken emulator from hanging the suite.
-// Keep this in step with the retry policy in lib/backoff.ts.
-const retryLimit = 3;
-// @param {number} count
-// @returns {string}
-function describe(count: number) {
-  return String(count);
-}
-/* eslint-disable-next-line typescript/no-unsafe-type-assertion -- the fixture needs a cast */
-const cast = one as unknown as string;
-// regression: #123 the count is stable across restarts
-const regressionCheck = total + cast.length + describe(retryLimit).length;
-// The handler reads the cached value once, then writes it back to the
-// store. A second read would race the write, so the value is captured
-// before the await. The cache is per-request and never shared.
-// Keep this comment short enough to pass the limit check.
-const cached = regressionCheck;
-// Doubles the value.
-const doubled = cached * 2;
+const four = 3;
+// https://github.com/blairlabs/lectern/issues/1
+const linked = 4;
+// SPDX-License-Identifier: MIT
+// @license MIT
+const licensed = 5;
+/// <reference types="node" />
+// @vitest-environment node
+// oxlint-disable-next-line lectern/no-comments -- the fixture needs the directive.
+// eslint-disable-next-line lectern/no-comments -- the fixture needs the directive.
+// @ts-expect-error -- the fixture is deliberately invalid
+// prettier-ignore
+// fallow-ignore-next-line complexity
+// SAFETY: the fixture marks an allowlisted comment.
+const allowed = [one, two, three, four, linked, licensed];
 `,
   },
 };
@@ -261,7 +228,6 @@ beforeAll(() => {
   try {
     output = execFileSync(oxlintBin, ["--format=json", "."], { cwd: workDir, encoding: "utf8" });
   } catch (error) {
-    // oxlint exits 1 when it reports errors; the report is still on stdout.
     output = stdoutOf(error);
   }
 

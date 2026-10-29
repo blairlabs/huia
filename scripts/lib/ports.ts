@@ -4,8 +4,6 @@ import { createServer } from "node:net";
 import path from "node:path";
 import { isNumber, isRecord, parseJson } from "./json.ts";
 
-// Ports chosen for this checkout, reused on the next run while still free so
-// URLs stay stable. Gitignored; deleting it just re-picks from the defaults.
 const STATE_FILE = path.resolve(import.meta.dirname, "../../.dev-ports.json");
 const MAX_SCAN = 100;
 
@@ -17,19 +15,16 @@ function listens(port: number, host: string): Promise<boolean> {
   return new Promise((resolve) => {
     const server = createServer();
     server.once("error", (err: NodeJS.ErrnoException) => {
-      // A host this machine lacks (IPv6 disabled) cannot conflict.
       resolve(err.code === "EADDRNOTAVAIL" || err.code === "EAFNOSUPPORT");
     });
     server.listen({ port, host, exclusive: true }, () => server.close(() => resolve(true)));
   });
 }
 
-// `localhost` may resolve to either loopback address, so both must be free.
 export async function isPortFree(port: number): Promise<boolean> {
   return (await listens(port, "127.0.0.1")) && (await listens(port, "::1"));
 }
 
-/** Ports saved for this checkout by the last `pnpm dev`, by service name. */
 export function readSavedPorts(): Record<string, number> {
   if (!existsSync(STATE_FILE)) return {};
 
@@ -46,10 +41,6 @@ export function readSavedPorts(): Record<string, number> {
   }
 }
 
-/**
- * Picks a free port per request: the one saved for this checkout, else the
- * preferred port, else the next free port above it.
- */
 export async function allocatePorts(requests: readonly PortRequest[]): Promise<Ports> {
   const saved = readSavedPorts();
   const taken = new Set<number>();

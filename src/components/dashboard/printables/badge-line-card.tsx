@@ -187,7 +187,6 @@ function BadgeLineStyleControls({
 }) {
   const activePosition = selectedLinePosition(line.position);
   const availableWeights = badgeFontWeights(line.fontFamily);
-  // A saved weight the family lacks shows as the nearest face it has.
   const selectedWeight = closestBadgeFontWeight(line.fontFamily, line.fontWeight);
 
   return (

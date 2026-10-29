@@ -6,10 +6,6 @@ import { Text } from "@/components/text";
 import { Splash } from "@/components/splash";
 import { useAuth } from "@/lib/auth";
 
-/**
- * Shared layout for the sign-in route: brand, heading, copy, and a single
- * action button. Redirects signed-in people to the dashboard.
- */
 export function AuthScreen({
   title,
   description,

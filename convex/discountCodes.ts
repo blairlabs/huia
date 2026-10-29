@@ -55,7 +55,6 @@ function validateDiscountValue(
   if (type !== "free") throw new ConvexError("Invalid discount type");
 }
 
-// Looks a code up by its text without checking that it is usable.
 export async function findDiscountCode(
   ctx: MutationCtx,
   eventId: Id<"events">,
@@ -69,9 +68,6 @@ export async function findDiscountCode(
     .unique();
 }
 
-// `releasableHolds` lists the codes held by checkouts this submission is about
-// to supersede; those holds are released before reserving again, so they don't
-// count against maxUses here.
 export async function resolveDiscount(
   ctx: MutationCtx,
   event: Doc<"events">,
@@ -123,9 +119,6 @@ export async function reserveDiscountUseById(
   await reserveDiscountUse(ctx, codeDoc);
 }
 
-// Count a discount use without enforcing maxUses. Used when honouring a late
-// payment whose hold was already released by expiry/sweep: the customer has
-// paid, so a now-exhausted code must not reject and strand them.
 export async function consumeDiscountUseById(
   ctx: MutationCtx,
   discountCodeId: Id<"discountCodes">,
@@ -278,9 +271,6 @@ export const remove = mutation({
 
 const BULK_MUTATION_LIMIT = 100;
 
-// The batch of discount codes to change, after the size cap, a single editable
-// check against their event, and the same-event check. Missing codes are
-// skipped. Centralises the auth + same-event invariant shared by every bulk op.
 async function requireEditableDiscountCodes(
   ctx: MutationCtx,
   discountCodeIds: Id<"discountCodes">[],

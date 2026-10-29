@@ -14,7 +14,6 @@ function formatRecipient(name: string, email: string): string {
   return safeName ? `${safeName} <${email}>` : email;
 }
 
-// Renders the confirmation email (React Email needs Node) and sends it.
 export const sendConfirmation = internalAction({
   args: { accessToken: v.string() },
   handler: async (ctx, { accessToken }) => {
@@ -46,9 +45,6 @@ export const sendConfirmation = internalAction({
   },
 });
 
-// Renders the "registration is open" email and queues it through
-// waitlist.queueWaitlistOpenEmail, which re-checks the entry and sends it in
-// one transaction.
 export const sendWaitlistOpen = internalAction({
   args: { entryId: v.id("waitlistEntries") },
   handler: async (ctx, { entryId }) => {

@@ -29,8 +29,6 @@ import type { useEvent } from "@/lib/use-event";
 
 type EventDoc = NonNullable<ReturnType<typeof useEvent>["event"]>;
 
-// Mirrors the server-side `EVENT_IMAGE_MAX_BYTES` limit in convex/events.ts so
-// oversized files are rejected before an upload URL is requested.
 const EVENT_IMAGE_MAX_BYTES = 4 * 1024 * 1024;
 
 const eventDateInputSchema = z
@@ -52,7 +50,6 @@ const generalSchema = z
     description: richTextFieldSchema,
   })
   .superRefine((value, ctx) => {
-    // The server rejects coordinates without a label; surface it beside the field.
     if (value.latitude !== null && value.longitude !== null && value.location.trim() === "") {
       ctx.addIssue({
         code: "custom",
@@ -275,8 +272,6 @@ export function EventDetailsSettingsCard({ event }: { event: EventDoc }) {
     onSubmit: async ({ value }) => {
       try {
         const saved = await save(value);
-        // Clear the dirty state so the normalised server values (slugified URL,
-        // trimmed text) can sync back into the inputs once the query updates.
         resetIfUnedited(form, value, saved);
         toast.success("General settings saved");
       } catch (err) {
@@ -550,8 +545,6 @@ export function EventPricingSettingsCard({ event }: { event: EventDoc }) {
     onSubmit: async ({ value }) => {
       try {
         const ticketPriceCents = await save(value);
-        // Reset to the canonical, normalised values so the input reflects what
-        // was saved (e.g. "20" becomes "20.00") instead of the raw entry.
         resetIfUnedited(form, value, {
           isPaid: ticketPriceCents > 0,
           ticketPrice: priceToInput(ticketPriceCents),

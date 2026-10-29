@@ -238,8 +238,6 @@ function PreviewCard({
         )}
       >
         {url ? (
-          // Never scale past natural size: icons and avatars are stored small and
-          // blur when stretched to fill the box.
           <img src={url} alt={alt} className="max-h-full max-w-full object-contain" />
         ) : (
           <HugeiconsIcon

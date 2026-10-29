@@ -12,18 +12,10 @@ export type IdentityProfile = {
   pictureUrl?: string;
 };
 
-/** "Olivia" + "Owner" becomes "Olivia Owner"; a missing half is just the other. */
 export function nameFromIdentity(identity: IdentityProfile): string | undefined {
   return [identity.givenName, identity.familyName].filter(Boolean).join(" ") || undefined;
 }
 
-/**
- * Applies a signed-in identity to the user row.
- *
- * Name and photo start from the identity provider and keep tracking it until
- * the person edits them in Lectern (`nameCustomized` / `avatarCustomized`).
- * Email always follows the token: signing in is the email change.
- */
 export async function applyIdentity(
   ctx: MutationCtx,
   identity: IdentityProfile,
@@ -56,16 +48,11 @@ export async function applyIdentity(
   const fields = {
     email,
     name: existing.nameCustomized ? existing.name : (name ?? existing.name),
-    // Keep the last known photo when the token omits `picture`, matching the
-    // name rule. A token with a picture still refreshes it.
     profilePictureUrl: existing.avatarCustomized
       ? existing.profilePictureUrl
       : (identity.pictureUrl ?? existing.profilePictureUrl),
   };
 
-  // This runs on every authenticated client mount. Skip the write when nothing
-  // changed so concurrent mounts (multiple tabs/refreshes) don't contend on the
-  // same user document and trigger OCC retries.
   const unchanged =
     existing.email === fields.email &&
     existing.name === fields.name &&
@@ -78,16 +65,8 @@ export async function applyIdentity(
   return existing._id;
 }
 
-// Used only when a deployment signs someone in before its organisation row exists, so
-// the first admin can always get in and rename the organisation in settings. The local
-// seed replaces this name and applies the real branding.
 const PLACEHOLDER_ORG_NAME = "Organisation";
 
-/**
- * The organisation row, created on first sign-in if it is missing. Convex retries a
- * transaction whose read range another insert changed, so two simultaneous
- * first sign-ins cannot create two organisations.
- */
 async function ensureOrg(ctx: MutationCtx): Promise<Id<"organizations">> {
   const org = await getOrganization(ctx);
 
@@ -100,11 +79,6 @@ async function ensureOrg(ctx: MutationCtx): Promise<Id<"organizations">> {
   });
 }
 
-/**
- * The first person to sign in becomes the admin. Patching the organisation row
- * makes two simultaneous first sign-ins retry: the retry sees the admin that
- * landed first and does not insert a second.
- */
 async function grantFirstAdmin(ctx: MutationCtx, userId: Id<"users">): Promise<void> {
   const orgId = await ensureOrg(ctx);
 

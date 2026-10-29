@@ -1,6 +1,4 @@
 #!/usr/bin/env bash
-# Formats and lints the staged files before a commit. Hooks are a convenience,
-# never CI: run `pnpm check:changed` too. `git commit --no-verify` skips this.
 set -euo pipefail
 
 cd "$(git rev-parse --show-toplevel)"
@@ -30,8 +28,6 @@ for file in "${staged[@]}"; do
   esac
 done
 
-# oxfmt and oxlint read the working tree, so a partially staged file would be
-# checked at the wrong version. Fail rather than report a pass for other bytes.
 unstaged=()
 for file in "${format[@]}"; do
   if ! git diff --quiet -- "$file"; then

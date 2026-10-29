@@ -1,6 +1,3 @@
-// Shared HTML for the emulator's hosted checkout pages.
-// A dev tool, so plain HTML with inline CSS and no client-side script.
-
 export function escapeHtml(value: string): string {
   return value
     .replaceAll("&", "&amp;")
@@ -35,7 +32,6 @@ const STYLES = `
   .primary { background: #635bff; border-color: #635bff; color: #fff; }
 `;
 
-/** A full page with the "emulator" badge, so it is never mistaken for Stripe. */
 export function page(title: string, body: string): string {
   return `<!doctype html>
 <html lang="en">

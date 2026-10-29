@@ -7,17 +7,14 @@ export type Params = { [key: string]: Param };
 
 export type Param = string | number | boolean | null | Param[] | Params;
 
-/** Stripe has two wire formats: v1 (form-encoded) and v2 (JSON, different errors). */
 export type ApiMode = "v1" | "v2";
 
 export type EmulatorRequest = {
   method: string;
   path: string;
   query: Params;
-  /** Form or JSON body, parsed into nested values. */
   body: Params;
   headers: IncomingHttpHeaders;
-  /** The emulator's own origin, for URLs it hands out. */
   origin: string;
 };
 
@@ -28,7 +25,6 @@ export type Reply =
 
 export type Route = {
   method: "GET" | "POST";
-  /** Matched against the whole path; capture groups become `params`. */
   pattern: RegExp;
   handler(req: EmulatorRequest, params: string[]): Reply | Promise<Reply>;
 };
@@ -47,7 +43,6 @@ type ErrorDetails = { type?: string; code?: string; message: string; param?: str
 
 type StripeErrorBody = { type: string; code?: string; param?: string; message: string };
 
-/** A Stripe-shaped error response in the given API mode's format. */
 export function stripeError(mode: ApiMode, status: number, details: ErrorDetails): Reply {
   const type = details.type ?? "invalid_request_error";
 
@@ -68,7 +63,6 @@ export function stripeError(mode: ApiMode, status: number, details: ErrorDetails
   return json(body, status);
 }
 
-/** Collapses objects keyed 0..n-1 (from `a[0]=…`) into arrays. */
 function arrayify(value: Param): Param {
   if (!isParams(value)) return value;
   const entries = Object.entries(value).map(([k, v]) => [k, arrayify(v)] as const);
@@ -77,16 +71,12 @@ function arrayify(value: Param): Param {
   return isList ? entries.map(([, v]) => v) : Object.fromEntries(entries);
 }
 
-// Assigning through these names walks `Object.prototype` on an ordinary object.
-// `/?__proto__[success_url]=https://evil.example` would then stick for every
-// later request, and `parseRequest` runs before the route checks the API key.
 const PROTOTYPE_SEGMENTS = new Set(["__proto__", "constructor", "prototype"]);
 
 function emptyParams(): Params {
   return Object.create(null);
 }
 
-/** Parses `a[b][0][c]=x` pairs, as the Stripe SDK encodes v1 bodies and queries. */
 function parseBracketed(search: URLSearchParams): Params {
   const root = emptyParams();
 
@@ -167,7 +157,6 @@ function isParams(value: Param | undefined): value is Params {
   return typeof value === "object" && value !== null && !Array.isArray(value);
 }
 
-/** Reads a nested string param, like `str(body, "product_data", "name")`. */
 export function str(params: Params | undefined, ...path: string[]): string | undefined {
   let node: Param | undefined = params;
 

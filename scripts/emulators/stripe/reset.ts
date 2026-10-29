@@ -1,6 +1,4 @@
 /// <reference types="node" />
-// `pnpm db:reset` empties the database, so it resets the Stripe emulator too:
-// otherwise open checkouts would outlive the rows that point at them.
 import { rmSync } from "node:fs";
 import { ROOT } from "../../lib/convex.ts";
 import { readSavedPorts } from "../../lib/ports.ts";
@@ -10,11 +8,8 @@ import { header, json, type Route } from "./http.ts";
 
 const RESET_PATH = "/__emulator/reset";
 
-// Saved ports are per checkout, so the emulator on this checkout's port may
-// belong to another checkout once ours stopped. It only resets for its own.
 const ROOT_HEADER = "X-Lectern-Root";
 
-/** Served by the emulator. `clearAndReseed` empties its state. */
 export function resetRoute(clearAndReseed: () => void): Route {
   return {
     method: "POST",
@@ -31,10 +26,6 @@ export function resetRoute(clearAndReseed: () => void): Route {
   };
 }
 
-/**
- * Resets this checkout's emulator in place when it is running, else deletes
- * its state file so the next start begins empty.
- */
 export async function resetStripeEmulator(): Promise<void> {
   const port = readSavedPorts()[STRIPE_EMULATOR_SERVICE];
 
@@ -47,9 +38,7 @@ export async function resetStripeEmulator(): Promise<void> {
       });
 
       if (response.ok) return;
-    } catch {
-      // Not running.
-    }
+    } catch {}
   }
 
   rmSync(STRIPE_EMULATOR_STATE_FILE, { force: true });

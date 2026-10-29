@@ -1,4 +1,3 @@
-/** Top-level printable template fields that round-trip through the customiser form. */
 export const BADGE_TEMPLATE_CONFIG_KEYS = [
   "paperSize",
   "sheetOrientation",

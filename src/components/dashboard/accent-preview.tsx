@@ -8,14 +8,10 @@ import {
   oklchToHex,
 } from "@/lib/color";
 
-// Mirror the page backgrounds from src/styles.css so the previews and the
-// contrast checks reflect what an org actually sees in each theme.
-const LIGHT_BG = "#ffffff"; // --background (light)
-const DARK_BG = oklchToHex({ l: 0.141, c: 0.005, h: 285.823 }); // --background (dark)
-const DARK_CARD = oklchToHex({ l: 0.21, c: 0.006, h: 285.885 }); // --card (dark)
+const LIGHT_BG = "#ffffff";
+const DARK_BG = oklchToHex({ l: 0.141, c: 0.005, h: 285.823 });
+const DARK_CARD = oklchToHex({ l: 0.21, c: 0.006, h: 285.885 });
 
-// Below this WCAG ratio a filled button struggles to stand out from the page
-// (the 3:1 threshold for UI components / large text).
 const MIN_UI_CONTRAST = 3;
 
 function ModeCard({

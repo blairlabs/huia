@@ -50,7 +50,6 @@ type DiscordWebhookDeliveryContext = {
 
 const DELIVERY_ATTEMPTS = 3;
 
-// Delays before attempts 2 and 3. A 429 uses Discord's own Retry-After instead.
 const RETRY_DELAYS_MS = [2_000, 10_000] as const;
 const ERROR_MAX_CHARS = 300;
 const DISCORD_WEBHOOK_IN_TEXT = /https:\/\/(?:ptb\.|canary\.)?discord(?:app)?\.com\/\S+/giu;
@@ -74,15 +73,12 @@ async function brandFor(ctx: QueryCtx, org: Doc<"organizations">) {
 }
 
 async function discordWebhookForOrg(ctx: QueryCtx, orgId: Doc<"organizations">["_id"]) {
-  // There is one Discord webhook per Organisation. `.unique()` enforces that
-  // invariant and surfaces an unexpected duplicate instead of hiding it.
   return await ctx.db
     .query("discordWebhooks")
     .withIndex("by_orgId", (q) => q.eq("orgId", orgId))
     .unique();
 }
 
-/** The admin's webhook and delivery status, or null when none is configured. */
 export const get = query({
   args: {},
   handler: async (ctx) => {
@@ -92,11 +88,6 @@ export const get = query({
   },
 });
 
-/**
- * Saves the Organisation's one webhook. An empty URL removes it; changing the
- * URL clears the old delivery status so the UI never shows another endpoint's
- * result.
- */
 export const update = mutation({
   args: {
     url: v.string(),
@@ -148,7 +139,6 @@ export const update = mutation({
   },
 });
 
-/** The webhook URL and brand for the admin-only test action, or null. */
 export const testTarget = internalQuery({
   args: {},
   handler: async (ctx) => {
@@ -171,12 +161,7 @@ export const testTarget = internalQuery({
   },
 });
 
-/**
- * Posts a test message to the saved URL without retrying. The admin sees the
- * failure, and the delivery status records it like a real delivery.
- */
-// testTarget authorises the admin before returning the URL.
-// eslint-disable-next-line @convex-dev/require-access-control
+// eslint-disable-next-line @convex-dev/require-access-control -- sendTest authorises the admin before minting the URL.
 export const sendTest = action({
   args: {},
   handler: async (ctx) => {
@@ -207,11 +192,6 @@ export const sendTest = action({
   },
 });
 
-/**
- * The safe facts a delivery needs. It deliberately omits attendee emails,
- * contact emails, Participant Field answers, ticket tokens and registrations'
- * stored values.
- */
 export const deliveryContext = internalQuery({
   args: {
     orgId: v.id("organizations"),
@@ -249,11 +229,6 @@ export const deliveryContext = internalQuery({
   },
 });
 
-/**
- * Sends one webhook delivery. Only confirmed rejections (429/5xx) are retried;
- * a timeout or network failure has an unknown outcome and is reported instead,
- * because Discord may already have posted the message.
- */
 export const deliver = internalAction({
   args: {
     orgId: v.id("organizations"),
@@ -306,8 +281,6 @@ export const deliver = internalAction({
     const isRetryable = outcome.status === 429 || outcome.status >= 500;
 
     if (isRetryable && args.attempt + 1 < DELIVERY_ATTEMPTS) {
-      // Record the failing attempt now, so the settings screen shows the error
-      // during the retry window rather than only after the last attempt.
       await ctx.runMutation(internal.discordWebhooks.recordDelivery, {
         webhookId: context.webhookId,
         url: context.url,
@@ -337,12 +310,6 @@ export const deliver = internalAction({
   },
 });
 
-/**
- * Records the outcome of one attempt. Errors never contain the webhook URL.
- * `url` is the endpoint the attempt used: a save that replaces the URL keeps the
- * same row, so an older in-flight request must not write its result onto the
- * new endpoint's status.
- */
 export const recordDelivery = internalMutation({
   args: {
     webhookId: v.id("discordWebhooks"),
@@ -386,7 +353,6 @@ async function retryAfterMs(response: Response): Promise<number> {
   const header = Number.parseFloat(response.headers.get("retry-after") ?? "");
 
   if (Number.isFinite(header) && header > 0) {
-    // The header is authoritative; don't leave the body unread.
     await discardBody(response);
 
     return header * 1_000;
@@ -397,9 +363,7 @@ async function retryAfterMs(response: Response): Promise<number> {
   try {
     const body: { retry_after?: number } = await response.json();
     retryAfter = body.retry_after;
-  } catch {
-    // A 429 without a readable body still retries after the default delay.
-  }
+  } catch {}
 
   await discardBody(response);
 
@@ -421,17 +385,10 @@ async function postDiscordWebhook(
       method: "POST",
       headers: { "content-type": "application/json" },
       body: JSON.stringify(payload),
-      // A Discord webhook never redirects; refusing one keeps a compromised
-      // response from steering the request to another host.
       redirect: "error",
-      // A stalled Discord response must become a retryable failure, not an
-      // action that runs until Convex's own timeout.
       signal: AbortSignal.timeout(10_000),
     });
   } catch {
-    // The request may have reached Discord before the timeout or connection
-    // failure. Retrying could post the same signup twice, so leave the outcome
-    // unknown and let the admin retry with the test button.
     return {
       ok: false,
       status: 0,

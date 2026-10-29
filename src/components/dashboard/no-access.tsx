@@ -5,10 +5,6 @@ import { Button } from "@/components/ui/button";
 import { ProfileCard } from "@/components/account/profile-card";
 import { useAuth } from "@/lib/auth";
 
-/**
- * Shown to someone who has signed in but whose access an admin has not granted
- * yet. They can still edit their profile and sign out.
- */
 export function NoAccess() {
   const { signOut } = useAuth();
 

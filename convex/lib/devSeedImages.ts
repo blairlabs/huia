@@ -1,8 +1,3 @@
-// Deterministic placeholder images for the local-development seed: a diagonal
-// gradient between two colours with soft rings, encoded as an 8-bit palette PNG.
-// Deflate uses stored blocks, so this needs no zlib and runs in the default Convex
-// runtime. Files stay under the branding and event image limits.
-
 import type { SeedImage } from "./devSeedFixtures";
 
 const PALETTE_SIZE = 256;
@@ -74,7 +69,6 @@ function chunk(type: string, data: Uint8Array): Uint8Array {
   return concat([uint32(data.length), typed, uint32(crc32(typed))]);
 }
 
-/** A zlib stream of stored deflate blocks. */
 function zlibStored(raw: Uint8Array): Uint8Array {
   const parts: Uint8Array[] = [new Uint8Array([0x78, 0x01])];
   let offset = 0;
@@ -95,7 +89,6 @@ function zlibStored(raw: Uint8Array): Uint8Array {
   return concat(parts);
 }
 
-/** Renders `image` at `width` x `height` as PNG bytes. Same input, same bytes. */
 export function renderSeedImagePng(
   image: SeedImage,
   width: number,
@@ -109,7 +102,6 @@ export function renderSeedImagePng(
     palette.set(mix(from, to, i / (PALETTE_SIZE - 1)), i * 3);
   }
 
-  // Each row is a filter byte (0, none) followed by one palette index per pixel.
   const raw = new Uint8Array((width + 1) * height);
   const cx = width * 0.78;
   const cy = height * 0.3;

@@ -14,8 +14,6 @@ export function getRouter() {
       queries: {
         queryKeyHashFn: convexQueryClient.hashFn(),
         queryFn: convexQueryClient.queryFn(),
-        // Convex retries subscriptions itself; surface failures to the route
-        // error boundary the way the Convex hooks did.
         retry: false,
         throwOnError: true,
       },

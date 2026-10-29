@@ -5,7 +5,6 @@ import { getCurrentMembership, requireAdmin, requireOrganization } from "./lib/a
 import { CAPPED_LIST_READ_LIMIT, toCappedList } from "./lib/cappedList";
 import { upsertAdminMembership } from "./lib/memberships";
 
-/** The caller's role in the organisation, or null when they have no access yet. */
 export const current = query({
   args: {},
   handler: async (ctx): Promise<Doc<"memberships">["role"] | null> => {
@@ -15,12 +14,6 @@ export const current = query({
   },
 });
 
-/**
- * Everyone who has signed in, with their membership if they have one, newest
- * first so a just-created account is easy to find. The access screen lists
- * this, so an admin can grant or revoke. Like the other organiser lists, it is
- * capped and reports whether more people exist past the cap.
- */
 export const listPeople = query({
   args: {},
   handler: async (ctx) => {
@@ -44,7 +37,6 @@ export const listPeople = query({
   },
 });
 
-/** Grants access. Anyone with access is an admin, so this makes them one. */
 export const grant = mutation({
   args: { userId: v.id("users") },
   handler: async (ctx, { userId }) => {
@@ -57,10 +49,6 @@ export const grant = mutation({
   },
 });
 
-/**
- * Revokes access by marking the membership inactive, so earlier check-ins that
- * reference it still resolve. The last admin cannot be revoked.
- */
 export const revoke = mutation({
   args: { membershipId: v.id("memberships") },
   handler: async (ctx, { membershipId }) => {
@@ -71,7 +59,6 @@ export const revoke = mutation({
 
     if (target.status !== "active") return;
 
-    // Two is enough to know whether this is the last active admin.
     const activeAdmins = await ctx.db
       .query("memberships")
       .withIndex("by_org_and_status", (q) => q.eq("orgId", target.orgId).eq("status", "active"))

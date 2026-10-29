@@ -14,7 +14,6 @@ export async function getCurrentUser(ctx: QueryCtx | MutationCtx): Promise<Doc<"
     .unique();
 }
 
-/** The caller's identity from the auth provider; unlike requireUser, no users row is needed yet. */
 export async function requireIdentity(ctx: QueryCtx | MutationCtx): Promise<UserIdentity> {
   const identity = await ctx.auth.getUserIdentity();
 
@@ -31,7 +30,6 @@ export async function requireUser(ctx: QueryCtx | MutationCtx): Promise<Doc<"use
   return user;
 }
 
-/** The one organisation row. There is exactly one organisation per deployment. */
 export async function getOrganization(
   ctx: QueryCtx | MutationCtx,
 ): Promise<Doc<"organizations"> | null> {
@@ -66,7 +64,6 @@ export async function getMembership(
   return membership;
 }
 
-/** The caller's active membership in the organisation, or null. */
 export async function getCurrentMembership(
   ctx: QueryCtx | MutationCtx,
 ): Promise<Doc<"memberships"> | null> {
@@ -88,10 +85,6 @@ export async function requireMembership(
   return membership;
 }
 
-/**
- * Everyone with an active membership is an admin, so this is the same check as
- * `requireMembership`. It stays a named helper so call sites say what they mean.
- */
 export async function requireAdmin(
   ctx: QueryCtx | MutationCtx,
   orgId?: Id<"organizations">,
@@ -99,7 +92,6 @@ export async function requireAdmin(
   return await requireMembership(ctx, orgId);
 }
 
-/** The organisation, after checking the caller is one of its admins. */
 export async function requireAdminOrganization(
   ctx: QueryCtx | MutationCtx,
 ): Promise<Doc<"organizations">> {

@@ -1,7 +1,4 @@
 /// <reference types="node" />
-// `pnpm check:changed`: the fast checks CI would run, scoped to the files this
-// branch changed since the merge base with origin/main (or the given ref);
-// untracked files count. An identical rerun prints the last passing summary.
 import { execFileSync, spawn, spawnSync } from "node:child_process";
 import { createHash } from "node:crypto";
 import { existsSync, mkdirSync, readFileSync, renameSync, statSync, writeFileSync } from "node:fs";
@@ -16,7 +13,6 @@ const DOCS = /(?:^|\/)(?:docs|\.agents)\/|\.md$/u;
 const CONTEXT =
   /^(?:AGENTS\.md|CLAUDE\.md|CONTEXT\.md)$|^\.agents\/skills\/[^/]+\/SKILL\.md$|^tools\/agent-context\//u;
 
-// Settings and dependency locks change what every file compiles, lints or tests as.
 const CONFIG =
   /^(?:package\.json|pnpm-lock\.yaml|pnpm-workspace\.yaml|tsconfig\.json|convex\/tsconfig\.json|\.oxlintrc\.json|\.oxfmtrc\.json|\.fallowrc\.json)$/u;
 
@@ -32,7 +28,6 @@ type Result = { name: string; ok: boolean; seconds: string };
 
 type CacheEntry = { key: string; summary: ReadonlyArray<string> };
 
-// quotePath=false keeps non-ASCII paths as real paths instead of quoted escapes.
 function git(...args: ReadonlyArray<string>): string[] {
   return execFileSync("git", ["-c", "core.quotePath=false", ...args], {
     cwd: ROOT,
@@ -54,7 +49,6 @@ function isCacheEntry(value: unknown): value is CacheEntry {
   );
 }
 
-// A missing or unreadable cache is a miss, never a failure.
 function readCache(): CacheEntry | undefined {
   try {
     const parsed: unknown = JSON.parse(readFileSync(CACHE, "utf8"));
@@ -65,7 +59,6 @@ function readCache(): CacheEntry | undefined {
   }
 }
 
-/** One hash over the diff and the files on disk, so a summary matches this tree. */
 function inputKey(base: string, files: ReadonlyArray<string>): string {
   const diff = execFileSync(
     "git",
@@ -73,13 +66,10 @@ function inputKey(base: string, files: ReadonlyArray<string>): string {
     { cwd: ROOT, maxBuffer: MAX_BUFFER },
   );
 
-  // A rebase onto a newer main keeps the branch diff but changes what it sits on,
-  // so the baseline and the Node version are part of the key.
   const hash = createHash("sha256").update(`${base}\0${process.version}\0`).update(diff);
 
   for (const file of files) {
     hash.update(`\0${file}\0`);
-    // An untracked file is not in the diff, and editing it must still miss the cache.
     const absolute = path.join(ROOT, file);
 
     if (statSync(absolute, { throwIfNoEntry: false })?.isFile())
@@ -93,7 +83,6 @@ function writeCache(key: string, summary: ReadonlyArray<string>): void {
   const temp = `${CACHE}.${process.pid}`;
 
   try {
-    // Write then rename, so a concurrent run never reads half a file.
     mkdirSync(path.dirname(CACHE), { recursive: true });
     writeFileSync(temp, JSON.stringify({ key, summary }));
     renameSync(temp, CACHE);
@@ -179,7 +168,6 @@ async function main(): Promise<void> {
   const docsOnly = files.every((file) => DOCS.test(file));
   const statuses = git("diff", "--name-status", "--no-renames", base, "--");
 
-  // Removing a file can strand an export; adding one can strand a dependency.
   const addedOrDeleted =
     untracked.length > 0 ||
     statuses.some((line) => line.startsWith("A\t") || line.startsWith("D\t"));
@@ -188,7 +176,6 @@ async function main(): Promise<void> {
   const skipped: string[] = [];
 
   if (configChanged) {
-    // A settings change can break files this diff never touched, so go repo-wide.
     steps.push({
       name: "format (all files; config changed)",
       args: ["oxfmt", "--check", ".", "!**/_generated/**", "!**/routeTree.gen.ts"],
@@ -209,7 +196,6 @@ async function main(): Promise<void> {
         args: ["oxlint", "--deny-warnings", "--report-unused-disable-directives-severity=error"],
       });
     } else if (linted.length > 0) {
-      // The same flags as `pnpm lint`, so this gate fails where CI would.
       steps.push({
         name: `lint (${linted.length} files)`,
         args: [
@@ -239,7 +225,6 @@ async function main(): Promise<void> {
     }
   }
 
-  // Only the budget test reads the measured docs, so a docs-only diff still runs it.
   if (contextChanged && !codeChanged && !configChanged) {
     steps.push({
       name: "test (agent context budget)",

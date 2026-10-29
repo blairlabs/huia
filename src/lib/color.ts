@@ -1,5 +1,3 @@
-// Matches the `#rrggbb` form emitted by the native colour input. Keep in sync
-// with `HEX_COLOR` in convex/lib/color.ts.
 export const HEX_COLOR = /^#[0-9a-f]{6}$/i;
 
 export type Oklch = { l: number; c: number; h: number };
@@ -22,15 +20,12 @@ function srgbChannel(value: number): number {
   return c <= 0.03928 ? c / 12.92 : ((c + 0.055) / 1.055) ** 2.4;
 }
 
-// Relative luminance per WCAG, used to choose a readable foreground colour for
-// text sitting on top of the accent and to compute contrast ratios.
 export function relativeLuminance(hex: string): number {
   const { r, g, b } = hexToRgb(hex);
 
   return 0.2126 * srgbChannel(r) + 0.7152 * srgbChannel(g) + 0.0722 * srgbChannel(b);
 }
 
-// WCAG contrast ratio between two `#rrggbb` colours (1..21).
 export function contrastRatio(a: string, b: string): number {
   const la = relativeLuminance(a);
   const lb = relativeLuminance(b);
@@ -40,8 +35,6 @@ export function contrastRatio(a: string, b: string): number {
   return (lighter + 0.05) / (darker + 0.05);
 }
 
-// Pick the readable foreground with the stronger WCAG contrast against the
-// accent. Falls back to white for any value that isn't a parseable `#rrggbb` hex.
 export function accentForeground(accentColor: string): string {
   const dark = "#18181b";
   const light = "#ffffff";
@@ -61,7 +54,6 @@ function linearToSrgb(value: number): number {
   return Math.round(clamp01(c) * 255);
 }
 
-// sRGB hex → OKLCH. Conversion matrices per Björn Ottosson's OKLab spec.
 export function hexToOklch(hex: string): Oklch {
   const { r, g, b } = hexToRgb(hex);
   const lr = srgbToLinear(r);
@@ -84,7 +76,6 @@ export function hexToOklch(hex: string): Oklch {
   return { l: L, c, h };
 }
 
-// OKLCH → sRGB hex, clipped back into gamut on the way out.
 export function oklchToHex({ l, c, h }: Oklch): string {
   const hr = (h * Math.PI) / 180;
   const a = c * Math.cos(hr);
@@ -105,9 +96,6 @@ function linearToHex(value: number): string {
   return linearToSrgb(value).toString(16).padStart(2, "0");
 }
 
-// Lift the accent's lightness so it stays visible on the dark-mode background,
-// keeping hue and chroma. Light accents are already bright enough and pass
-// through unchanged.
 export function deriveDarkAccent(hex: string): string {
   const { l, c, h } = hexToOklch(hex);
 

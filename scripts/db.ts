@@ -1,7 +1,4 @@
 /// <reference types="node" />
-// `pnpm db:seed` writes the fixed local dataset (a no-op if already seeded).
-// `pnpm db:reset` empties the local database, storage and Stripe emulator state,
-// then seeds. Both work with or without `pnpm dev`, and only against a local backend.
 import { resetStripeEmulator } from "./emulators/stripe/reset.ts";
 import { exitOnError } from "./lib/cli.ts";
 import { ensureLocalDeployment, readConvexTarget, runConvex } from "./lib/convex.ts";
@@ -22,8 +19,6 @@ async function main() {
     );
   }
 
-  // The first function call pushes the current code, so this works while
-  // `pnpm dev` is not running. A just-created deployment is already current.
   const created = await ensureLocalDeployment(target);
 
   const run = (fn: string, push: boolean) =>

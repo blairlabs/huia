@@ -1,10 +1,4 @@
 /// <reference types="node" />
-/**
- * A small OpenID Connect issuer for local development, started by `pnpm dev`.
- * It speaks Authentik's shape (authorization code with PKCE, RS256 ID tokens, a
- * JWKS endpoint), so Convex checks its tokens with the same `customJwt` provider.
- * State is in memory except the key under `.dev/`. Never use this anywhere real.
- */
 import {
   createHash,
   createPrivateKey,
@@ -232,8 +226,6 @@ function page(title: string, body: string): string {
 </html>`;
 }
 
-// The app is a different origin from the issuer, so the browser needs CORS on
-// the discovery document and the token exchange.
 const CORS_HEADERS = {
   "Access-Control-Allow-Origin": "*",
   "Access-Control-Allow-Methods": "GET, POST, OPTIONS",
@@ -262,7 +254,6 @@ async function readBody(req: IncomingMessage): Promise<URLSearchParams> {
   return new URLSearchParams(Buffer.concat(chunks).toString("utf8"));
 }
 
-/** Only the app on this machine may be a redirect target. */
 function isAllowedRedirect(uri: string): boolean {
   try {
     const url = new URL(uri);

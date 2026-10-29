@@ -2,16 +2,13 @@ import { expect, test } from "vitest";
 import { canonicalTimeZone, isValidTimeZone, todayInTimeZone } from "./timeZone";
 
 test("today follows the zone's calendar day, not UTC", () => {
-  // 23:00 on 1 January in Auckland (UTC+13 during daylight saving).
   expect(todayInTimeZone("Pacific/Auckland", Date.UTC(2026, 0, 1, 10))).toBe(Date.UTC(2026, 0, 1));
-  // 00:01 on 2 January in Auckland.
   expect(todayInTimeZone("Pacific/Auckland", Date.UTC(2026, 0, 1, 11, 1))).toBe(
     Date.UTC(2026, 0, 2),
   );
 });
 
 test("today stays correct across a daylight saving change", () => {
-  // Auckland is UTC+12 in July.
   expect(todayInTimeZone("Pacific/Auckland", Date.UTC(2026, 6, 1, 11, 59))).toBe(
     Date.UTC(2026, 6, 1),
   );

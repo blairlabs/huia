@@ -17,10 +17,6 @@ function DashboardRoot() {
 
   if (!isLoading && !isAuthenticated) return <Navigate to="/login" />;
 
-  // The dashboard subtree is client-only: on the server Convex reports
-  // isAuthenticated as false, so this renders Splash and the children never
-  // server-render, and browser-only reads below this gate depend on that. Waiting
-  // also stops membership-gated queries firing before the token resolves.
   if (!convexAuth.isAuthenticated) return <Splash />;
 
   return <DashboardSession />;
@@ -34,11 +30,8 @@ function DashboardSession() {
     convexQuery(api.organizations.get, role === "admin" ? {} : "skip"),
   );
 
-  // Wait for users.ensureCurrent to create the row on first sign-in, so an
-  // admin never flashes the holding screen before their membership lands.
   if (!user || role === undefined) return <Splash />;
 
-  // Signed in, but no admin has granted access yet.
   if (role === null) return <NoAccess />;
 
   return (

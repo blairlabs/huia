@@ -21,9 +21,6 @@ http.route({
   }),
 });
 
-// Resend delivery events (sent, delivered, bounced, complained, failed) for
-// every email sent through the Resend component. Verified with
-// RESEND_WEBHOOK_SECRET.
 http.route({
   path: "/webhooks/resend",
   method: "POST",

@@ -9,11 +9,6 @@ function isTabValue<TTab extends string>(value: string, tabs: TabDef<TTab>[]): v
   return tabs.some((tab) => tab.value === value);
 }
 
-/**
- * Shared "Settings" page shell with tabbed navigation. The `general` tab is the
- * default and is represented as `undefined` in the URL search params; callers
- * supply `onTabChange` to persist the selection however their route requires.
- */
 export function SettingsTabs<TTab extends string>({
   selectedTab,
   tabs,

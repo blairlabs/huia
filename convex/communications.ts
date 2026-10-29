@@ -6,10 +6,10 @@ import type { Doc, Id } from "./_generated/dataModel";
 import type { MutationCtx, QueryCtx } from "./_generated/server";
 import { requireAdmin, requireUser } from "./lib/auth";
 import { getEventWithMembership } from "./lib/events";
-import { isPublicEventStatus } from "./lib/eventStatus";
+import { isPublicEventStatus } from "@/shared/event-status";
 import { listActiveParticipantFields } from "./lib/participantFields";
-import { LIST_LIMIT, MAX_CAMPAIGN_SCHEDULE_AHEAD_MS } from "./lib/limits";
-import { availableVariables } from "./lib/templateVariables";
+import { LIST_LIMIT, MAX_CAMPAIGN_SCHEDULE_AHEAD_MS } from "@/shared/limits";
+import { availableVariables } from "@/shared/template-variables";
 import { eventDashboardUrl, scheduleEventNotification } from "./lib/notificationTriggers";
 import { deliveryStatus } from "./schema";
 

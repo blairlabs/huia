@@ -1,7 +1,7 @@
 import type { Doc } from "../_generated/dataModel";
 import type { NotificationChannel } from "./notificationChannels";
-import { parseDiscordWebhookUrl } from "./notificationDiscord";
-import { parsePushoverAppToken, parsePushoverUserKey } from "./notificationPushover";
+import { parseDiscordWebhookUrl } from "@/shared/notification-discord";
+import { parsePushoverAppToken, parsePushoverUserKey } from "@/shared/notification-pushover";
 
 export type NotificationConnection =
   | { channel: "discord"; webhookUrl: string }

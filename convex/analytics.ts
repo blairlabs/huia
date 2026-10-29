@@ -2,8 +2,8 @@ import { v } from "convex/values";
 import { query } from "./_generated/server";
 import { requireAdmin } from "./lib/auth";
 import { getEventWithMembership } from "@/convex/lib/events";
-import { isPublicEventStatus } from "./lib/eventStatus";
-import { LIST_LIMIT } from "./lib/limits";
+import { isPublicEventStatus } from "@/shared/event-status";
+import { LIST_LIMIT } from "@/shared/limits";
 
 export const forEvent = query({
   args: { eventId: v.id("events") },

@@ -11,7 +11,7 @@ import {
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { createServer, type IncomingMessage, type ServerResponse } from "node:http";
 import path from "node:path";
-import { LOCAL_AUTH_CLIENT_ID } from "../../../convex/lib/localAuth.ts";
+import { LOCAL_AUTH_CLIENT_ID } from "../../../shared/local-auth.ts";
 import { isRecord, parseJson, type JsonValue } from "../../lib/json.ts";
 
 const TOKEN_TTL_SECONDS = 60 * 60;

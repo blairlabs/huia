@@ -2,7 +2,7 @@ import { useState } from "react";
 import { useAction, useMutation } from "convex/react";
 import { toast } from "sonner";
 import { api } from "@/convex/_generated/api";
-import { notificationEventLabel } from "@/convex/lib/notificationEvents";
+import { notificationEventLabel } from "@/shared/notification-events";
 import { ActionConfirmationDialog } from "@/components/dashboard/action-confirmation-dialog";
 import { Stack, Row } from "@/components/layout";
 import { Text } from "@/components/text";

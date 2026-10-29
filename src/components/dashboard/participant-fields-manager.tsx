@@ -30,7 +30,7 @@ import { DeleteParticipantFieldDialog } from "@/components/dashboard/delete-part
 import { CardTitleSkeleton } from "@/components/dashboard/skeletons/shared";
 import { useResetFormOnOpen } from "@/hooks/use-reset-form-on-open";
 import { toastError } from "@/lib/toast";
-import { MAX_PARTICIPANT_FIELDS } from "@/convex/lib/limits";
+import { MAX_PARTICIPANT_FIELDS } from "@/shared/limits";
 
 type FieldType = "text" | "textarea" | "select" | "checkbox";
 

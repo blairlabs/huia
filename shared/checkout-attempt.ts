@@ -1,5 +1,5 @@
-import type { Id } from "../_generated/dataModel";
-import type { QueryCtx } from "../_generated/server";
+import type { Id } from "@/convex/_generated/dataModel";
+import type { QueryCtx } from "@/convex/_generated/server";
 import { CHECKOUT_ATTEMPTS_READ_LIMIT } from "./limits";
 
 const UUID_PATTERN = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;

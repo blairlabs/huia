@@ -3,7 +3,7 @@ import { useMutation } from "convex/react";
 import { toast } from "sonner";
 import { z } from "zod";
 import { api } from "@/convex/_generated/api";
-import { isValidTimeZone } from "@/convex/lib/timeZone";
+import { isValidTimeZone } from "@/shared/time-zone";
 import type { useOrg } from "@/lib/use-org";
 import { useAppForm } from "@/components/forms/form";
 import { resetIfUnedited, useSyncedForm } from "@/hooks/use-synced-form";

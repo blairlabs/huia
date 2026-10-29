@@ -1,5 +1,3 @@
-export { HEX_COLOR } from "@/convex/lib/color";
-
 export type Oklch = { l: number; c: number; h: number };
 
 function clamp01(value: number): number {

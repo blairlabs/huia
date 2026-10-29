@@ -16,7 +16,7 @@ import {
 } from "@/components/ui/input-group";
 import { Spinner } from "@/components/ui/spinner";
 import { api } from "@/convex/_generated/api";
-import { PLACE_QUERY_MIN_CHARS } from "@/convex/lib/limits";
+import { PLACE_QUERY_MIN_CHARS } from "@/shared/limits";
 import { toastError } from "@/lib/toast";
 
 const SEARCH_DEBOUNCE_MS = 350;

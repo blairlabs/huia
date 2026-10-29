@@ -12,10 +12,10 @@ import {
   requireEventWithMembership,
   requirePublicEventBySlug,
 } from "@/convex/lib/events";
-import { isAcceptingRegistrations } from "./lib/eventStatus";
+import { isAcceptingRegistrations } from "@/shared/event-status";
 import { setTicketCheckedIn } from "./lib/checkIn";
-import { CAPPED_LIST_READ_LIMIT, toCappedList } from "./lib/cappedList";
-import { answerHasValue, isAnswerEmpty, isTextAnswer } from "./lib/participantAnswers";
+import { CAPPED_LIST_READ_LIMIT, toCappedList } from "@/shared/capped-list";
+import { answerHasValue, isAnswerEmpty, isTextAnswer } from "@/shared/participant-answers";
 import {
   assertSeatsAvailable,
   isEventFull,

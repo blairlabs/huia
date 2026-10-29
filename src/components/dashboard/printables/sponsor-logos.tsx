@@ -20,7 +20,7 @@ import { HugeiconsIcon } from "@hugeicons/react";
 import { Cancel01Icon, ImageAdd02Icon } from "@hugeicons/core-free-icons";
 import { api } from "@/convex/_generated/api";
 import type { Id } from "@/convex/_generated/dataModel";
-import { SPONSOR_LOGO_MAX_BYTES } from "@/convex/lib/limits";
+import { SPONSOR_LOGO_MAX_BYTES } from "@/shared/limits";
 import { UploadButton } from "@/components/ui/upload";
 import { Row, Stack } from "@/components/layout";
 import { Text } from "@/components/text";

@@ -10,7 +10,7 @@ import { Stack } from "@/components/layout";
 import { Text } from "@/components/text";
 import { RichTextEditor } from "@/components/rich-text-editor";
 import { richTextFieldSchema } from "@/lib/rich-text-content";
-import { richTextToPlainText } from "@/convex/lib/richTextPlainText";
+import { richTextToPlainText } from "@/shared/rich-text-plain-text";
 import { toastError } from "@/lib/toast";
 
 type Org = NonNullable<ReturnType<typeof useOrg>["org"]>;

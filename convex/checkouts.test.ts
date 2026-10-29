@@ -2,7 +2,7 @@
 import { convexTest } from "convex-test";
 import { afterEach, beforeEach, expect, test, vi } from "vitest";
 import { api, internal } from "./_generated/api";
-import { SESSION_ATTACH_LEASE_MS, TICKET_HANDOFF_WINDOW_MS } from "./lib/limits";
+import { SESSION_ATTACH_LEASE_MS, TICKET_HANDOFF_WINDOW_MS } from "@/shared/limits";
 import schema from "./schema";
 import {
   insertDiscountCode,

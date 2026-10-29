@@ -5,7 +5,7 @@ import { Switch } from "@/components/ui/switch";
 import { Stack } from "@/components/layout";
 import { DEFAULT_LINE_TEXT_COLOR } from "@/components/dashboard/printables/badge-layout";
 import { ColorPicker, colorPickerSwatchValue } from "@/components/ui/color-picker";
-import { HEX_COLOR } from "@/lib/color";
+import { HEX_COLOR } from "@/shared/color";
 import { FieldError, UnitField } from "@/components/dashboard/printables/unit-field";
 import {
   MAX_ACCENT_HEIGHT_MM,

@@ -20,7 +20,7 @@ import { Empty, EmptyDescription, EmptyHeader, EmptyTitle } from "@/components/u
 import { Text } from "@/components/text";
 import { cn } from "@/lib/utils";
 import { toastError } from "@/lib/toast";
-import { answerHasValue } from "@/convex/lib/participantAnswers";
+import { answerHasValue } from "@/shared/participant-answers";
 import { BulkActionsBar } from "@/components/dashboard/data-table/bulk-actions-bar";
 import { ColumnRadioFilter } from "@/components/dashboard/data-table/column-radio-filter";
 import { ColumnVisibilityToggle } from "@/components/dashboard/data-table/column-visibility-toggle";

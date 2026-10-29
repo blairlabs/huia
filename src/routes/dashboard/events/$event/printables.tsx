@@ -34,7 +34,7 @@ import { DEFAULT_BADGE_CONFIG } from "@/components/dashboard/printables/types";
 import type { BadgeBranding, BadgeConfig } from "@/components/dashboard/printables/types";
 import { DEFAULT_LINE_TEXT_COLOR } from "@/components/dashboard/printables/badge-layout";
 import { resolveParticipant, templateToConfig } from "@/components/dashboard/printables/utils";
-import { badgeConfigSchema, firstBadgeConfigError } from "@/convex/lib/badge_config";
+import { badgeConfigSchema, firstBadgeConfigError } from "@/shared/badge-config";
 import { useAppForm } from "@/components/forms/form";
 import { UnsavedChangesGuard } from "@/components/forms/unsaved-changes-guard";
 import { resetIfUnedited, useSyncedForm } from "@/hooks/use-synced-form";

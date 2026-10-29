@@ -1,5 +1,5 @@
-import type { DiscordWebhookPayload } from "./notificationDiscord";
-import type { PushoverMessage } from "./notificationPushover";
+import type { DiscordWebhookPayload } from "@/shared/notification-discord";
+import type { PushoverMessage } from "@/shared/notification-pushover";
 
 export const NOTIFICATION_DELIVERY_ATTEMPTS = 3;
 

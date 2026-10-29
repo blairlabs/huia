@@ -6,7 +6,7 @@ import {
   isPublicEventStatus,
   isValidStatusTransition,
   type EventStatus,
-} from "@/convex/lib/eventStatus";
+} from "@/shared/event-status";
 
 export async function getPublicEventBySlug(
   ctx: QueryCtx | MutationCtx,

@@ -4,10 +4,10 @@ import type { Doc, Id, TableNames } from "./_generated/dataModel";
 import { internalAction, internalMutation, internalQuery } from "./_generated/server";
 import type { MutationCtx, QueryCtx } from "./_generated/server";
 import { insertEvent } from "./events";
-import { badgeConfigSchema, normalizeBadgeConfig } from "./lib/badge_config";
+import { badgeConfigSchema, normalizeBadgeConfig } from "@/shared/badge-config";
 import { DELETE_BATCH_SIZE, deleteTableBatch } from "./lib/batch";
 import { setTicketCheckedIn } from "./lib/checkIn";
-import { normalizeHexColor } from "./lib/color";
+import { normalizeHexColor } from "@/shared/color";
 import { seedEvents, type SeedCampaign, type SeedEvent } from "./lib/devSeedEvents";
 import {
   SEED_USER_KEYS,
@@ -25,7 +25,7 @@ import {
   validateAttendee,
 } from "./lib/registrations";
 import { slugify } from "./lib/slug";
-import { DEFAULT_TIME_ZONE } from "./lib/timeZone";
+import { DEFAULT_TIME_ZONE } from "@/shared/time-zone";
 import schema from "./schema";
 
 const HOUR_MS = 60 * 60 * 1000;

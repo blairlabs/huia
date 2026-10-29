@@ -11,7 +11,7 @@ import { Container, Stack } from "@/components/layout";
 import { Text } from "@/components/text";
 import { Card, CardContent } from "@/components/ui/card";
 import { api } from "@/convex/_generated/api";
-import { validateParticipantAnswers } from "@/convex/lib/participantAnswers";
+import { validateParticipantAnswers } from "@/shared/participant-answers";
 import {
   clearCheckoutAttempt,
   currentCheckoutAttempt,

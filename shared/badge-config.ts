@@ -26,7 +26,7 @@ import {
   maxBadgeCornerRadiusMm,
   maxBadgeHeightMm,
   maxBadgeWidthMm,
-} from "./badge_geometry";
+} from "./badge-geometry";
 import { isValidHexColor, normalizeHexColor } from "./color";
 
 export const LINE_FONT_SIZE_MIN_PT = 1;

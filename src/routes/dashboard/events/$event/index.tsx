@@ -11,7 +11,7 @@ import { EventOverviewSkeleton } from "@/components/dashboard/skeletons";
 import { useEvent } from "@/lib/use-event";
 import { useOrg } from "@/lib/use-org";
 import { env } from "@/lib/env";
-import { isPublicEventStatus } from "@/convex/lib/eventStatus";
+import { isPublicEventStatus } from "@/shared/event-status";
 import { eventStatusBadgeVariant, eventStatusLabel } from "@/lib/event-status";
 
 export const Route = createFileRoute("/dashboard/events/$event/")({

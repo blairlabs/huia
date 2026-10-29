@@ -2,10 +2,10 @@ import { ConvexError, v } from "convex/values";
 import { mutation, query } from "./_generated/server";
 import type { Doc, Id } from "./_generated/dataModel";
 import type { MutationCtx, QueryCtx } from "./_generated/server";
-import { normalizeBadgeConfig, saveTemplateArgsSchema } from "./lib/badge_config";
+import { normalizeBadgeConfig, saveTemplateArgsSchema } from "@/shared/badge-config";
 import { requireAdmin } from "./lib/auth";
 import { validateImageStorage } from "./lib/images";
-import { SPONSOR_LOGO_MAX_BYTES } from "./lib/limits";
+import { SPONSOR_LOGO_MAX_BYTES } from "@/shared/limits";
 import { zMutation } from "./lib/zod_mutations";
 import { pendingUploadExpiresAt } from "./uploads";
 

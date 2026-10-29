@@ -1,6 +1,6 @@
-import type { EventStatus } from "./eventStatus";
-import { formatEventDates, safeText, truncate } from "./notificationContent";
-import type { NotificationEventType } from "./notificationEvents";
+import type { EventStatus } from "@/shared/event-status";
+import { formatEventDates, safeText, truncate } from "@/shared/notification-content";
+import type { NotificationEventType } from "@/shared/notification-events";
 
 const SUMMARY_LIMIT = 1_024;
 const FIELD_LIMIT = 512;

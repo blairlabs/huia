@@ -2,7 +2,7 @@ import type { Id } from "../_generated/dataModel";
 import type { MutationCtx } from "../_generated/server";
 import { getOrganization } from "./auth";
 import { upsertAdminMembership } from "./memberships";
-import { DEFAULT_TIME_ZONE } from "./timeZone";
+import { DEFAULT_TIME_ZONE } from "@/shared/time-zone";
 
 export type IdentityProfile = {
   subject: string;

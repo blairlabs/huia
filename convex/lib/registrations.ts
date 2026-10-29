@@ -4,7 +4,7 @@ import { internal } from "../_generated/api";
 import type { Doc, Id } from "../_generated/dataModel";
 import type { MutationCtx, QueryCtx } from "../_generated/server";
 import { isValidEmail } from "./email";
-import { isAnswerEmpty } from "./participantAnswers";
+import { isAnswerEmpty } from "@/shared/participant-answers";
 import { incrementFieldAnswerCountsFromValues } from "@/convex/lib/participantFieldAnswerCounts";
 import { randomToken } from "./tokens";
 import { isEventFull } from "./capacity";

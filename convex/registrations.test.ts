@@ -3,8 +3,8 @@ import { convexTest } from "convex-test";
 import { expect, test } from "vitest";
 import { api } from "./_generated/api";
 import type { Id } from "./_generated/dataModel";
-import { LIST_LIMIT } from "./lib/limits";
-import { DEFAULT_TIME_ZONE } from "./lib/timeZone";
+import { LIST_LIMIT } from "@/shared/limits";
+import { DEFAULT_TIME_ZONE } from "@/shared/time-zone";
 import schema from "./schema";
 import { insertEvent, insertRegistration } from "./test/lecternFixtures";
 

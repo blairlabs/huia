@@ -19,13 +19,16 @@ import {
   type NotificationConnection,
   type NotificationConnectionInput,
 } from "./lib/notificationConnection";
-import type { NotificationBrand } from "./lib/notificationContent";
-import { buildDiscordNotification, buildDiscordTestNotification } from "./lib/notificationDiscord";
+import type { NotificationBrand } from "@/shared/notification-content";
+import {
+  buildDiscordNotification,
+  buildDiscordTestNotification,
+} from "@/shared/notification-discord";
 import {
   normalizeNotificationEvents,
   notificationEventType,
   type NotificationEventType,
-} from "./lib/notificationEvents";
+} from "@/shared/notification-events";
 import type { NotificationMessage } from "./lib/notificationMessage";
 import {
   isRetryableNotificationOutcome,
@@ -39,7 +42,7 @@ import {
   buildPushoverNotification,
   buildPushoverTestNotification,
   PUSHOVER_ENDPOINT,
-} from "./lib/notificationPushover";
+} from "@/shared/notification-pushover";
 
 const LABEL_LIMIT = 80;
 const ERROR_MAX_CHARS = 300;

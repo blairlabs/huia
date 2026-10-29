@@ -3,8 +3,8 @@ import {
   safeText,
   truncate,
   type NotificationBrand,
-} from "./notificationContent";
-import type { NotificationMessage } from "./notificationMessage";
+} from "./notification-content";
+import type { NotificationMessage } from "@/convex/lib/notificationMessage";
 
 const DISCORD_WEBHOOK_HOSTS = new Set([
   "discord.com",

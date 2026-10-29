@@ -5,7 +5,10 @@ const root = import.meta.dirname;
 
 export default defineConfig({
   resolve: {
-    alias: [{ find: /^@\/convex\//, replacement: `${path.join(root, "convex")}/` }],
+    alias: [
+      { find: /^@\/convex\//, replacement: `${path.join(root, "convex")}/` },
+      { find: /^@\/shared\//, replacement: `${path.join(root, "shared")}/` },
+    ],
   },
   test: {
     environment: "edge-runtime",

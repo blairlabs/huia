@@ -1,12 +1,7 @@
 import { Row, Stack } from "@/components/layout";
 import { Text } from "@/components/text";
-import {
-  HEX_COLOR,
-  accentForeground,
-  contrastRatio,
-  deriveDarkAccent,
-  oklchToHex,
-} from "@/lib/color";
+import { accentForeground, contrastRatio, deriveDarkAccent, oklchToHex } from "@/lib/color";
+import { HEX_COLOR } from "@/shared/color";
 import { THEME_DARK_BACKGROUND, THEME_DARK_CARD, THEME_LIGHT_BACKGROUND } from "@/lib/theme-colors";
 
 const LIGHT_BG = oklchToHex(THEME_LIGHT_BACKGROUND);

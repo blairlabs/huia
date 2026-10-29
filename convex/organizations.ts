@@ -5,16 +5,16 @@ import { mutation, query } from "./_generated/server";
 import type { MutationCtx, QueryCtx } from "./_generated/server";
 import { richTextContent, type RichTextContent } from "./schema";
 import { requireAdmin, requireAdminOrganization, requireOrganization } from "./lib/auth";
-import { normalizeHexColor } from "@/convex/lib/color";
+import { normalizeHexColor } from "@/shared/color";
 import { ICON_MAX_BYTES, imageStoragePreview, validateImageStorage } from "@/convex/lib/images";
 import {
   LOGO_MAX_BYTES,
   PUBLIC_EVENT_EXCERPT_MAX_CHARS,
   PUBLIC_EVENT_PAGE_SIZE,
-} from "@/convex/lib/limits";
+} from "@/shared/limits";
 import { spotsRemaining } from "@/convex/lib/capacity";
-import { richTextExcerpt, type RichTextPlainTextNode } from "@/convex/lib/richTextPlainText";
-import { canonicalTimeZone } from "@/convex/lib/timeZone";
+import { richTextExcerpt, type RichTextPlainTextNode } from "@/shared/rich-text-plain-text";
+import { canonicalTimeZone } from "@/shared/time-zone";
 import { pendingUploadExpiresAt } from "./uploads";
 
 const PUBLIC_DESCRIPTION_MAX_CHARS = 500;

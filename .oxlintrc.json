@@ -326,34 +326,15 @@
           {
             "patterns": [
               {
-                "group": ["@/convex/**", "./**/convex/**", "../**/convex/**"],
-                "allowTypeImports": true,
-                "message": "src/ imports values only from convex/_generated and the shared convex/lib modules. Use \"import type\", or add a server-free module to both allowlists in .oxlintrc.json."
-              },
-              {
                 "group": [
+                  "@/convex/**",
+                  "./**/convex/**",
+                  "../**/convex/**",
                   "!@/convex/_generated/**",
-                  "!**/convex/_generated/**",
-                  "!@/convex/lib/badge_config",
-                  "!@/convex/lib/badge_geometry",
-                  "!@/convex/lib/badge_template_fields",
-                  "!@/convex/lib/cappedList",
-                  "!@/convex/lib/checkoutAttempt",
-                  "!@/convex/lib/color",
-                  "!@/convex/lib/emulatorUrl",
-                  "!@/convex/lib/eventStatus",
-                  "!@/convex/lib/limits",
-                  "!@/convex/lib/localAuth",
-                  "!@/convex/lib/notificationContent",
-                  "!@/convex/lib/notificationDiscord",
-                  "!@/convex/lib/notificationEvents",
-                  "!@/convex/lib/notificationPushover",
-                  "!@/convex/lib/participantAnswers",
-                  "!@/convex/lib/richTextPlainText",
-                  "!@/convex/lib/templateVariables",
-                  "!@/convex/lib/timeZone",
-                  "!@/convex/lib/totpConstants"
-                ]
+                  "!**/convex/_generated/**"
+                ],
+                "allowTypeImports": true,
+                "message": "src/ bundles only server-free code: values come from \"@/shared/...\" and \"@/convex/_generated/...\" only. Move the server-free part of this module into shared/, or use \"import type\"."
               }
             ]
           }
@@ -396,9 +377,7 @@
       }
     },
     {
-      "files": [
-        "convex/lib/{badge_config,badge_geometry,badge_template_fields,cappedList,checkoutAttempt,color,emulatorUrl,eventStatus,limits,localAuth,notificationChannels,notificationContent,notificationDiscord,notificationEvents,notificationPushover,participantAnswers,richTextPlainText,templateVariables,timeZone,totpConstants}.ts"
-      ],
+      "files": ["shared/**/*.ts", "shared/**/*.tsx"],
       "rules": {
         "lectern/shared-module-purity": "error"
       }

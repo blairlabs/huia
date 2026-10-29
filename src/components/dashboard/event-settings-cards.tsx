@@ -28,7 +28,7 @@ import {
   EVENT_IMAGE_MAX_BYTES,
   MAX_EVENT_CAPACITY,
   WAITLIST_CONFIRMATION_TEXT_MAX_CHARS,
-} from "@/convex/lib/limits";
+} from "@/shared/limits";
 import type { useEvent } from "@/lib/use-event";
 
 type EventDoc = NonNullable<ReturnType<typeof useEvent>["event"]>;

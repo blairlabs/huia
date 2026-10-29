@@ -4,7 +4,7 @@ import {
   DEFAULT_SHEET_MARGIN_MM,
   type PaperSize,
   type SheetOrientation,
-} from "@/convex/lib/badge_geometry";
+} from "@/shared/badge-geometry";
 
 export type { PaperSize, SheetOrientation };
 
@@ -192,7 +192,7 @@ export {
   maxBadgeHeightMm,
   maxBadgeCornerRadiusMm,
   isBadgeSizeValid,
-} from "@/convex/lib/badge_geometry";
+} from "@/shared/badge-geometry";
 
 export function mmToPt(mm: number): number {
   return mm * 2.834645669;

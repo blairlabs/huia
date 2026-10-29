@@ -1,7 +1,8 @@
 {
   "compilerOptions": {
     "paths": {
-      "@/convex/*": ["./*"]
+      "@/convex/*": ["./*"],
+      "@/shared/*": ["../shared/*"]
     },
     "allowJs": true,
     "strict": true,
@@ -17,6 +18,6 @@
     "isolatedModules": true,
     "noEmit": true
   },
-  "include": ["./**/*"],
+  "include": ["./**/*", "../shared/**/*"],
   "exclude": ["./_generated"]
 }

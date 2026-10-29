@@ -1,4 +1,4 @@
-import type { EventStatus } from "@/convex/lib/eventStatus";
+import type { EventStatus } from "@/shared/event-status";
 
 export function eventStatusLabel(status: EventStatus): string {
   switch (status) {

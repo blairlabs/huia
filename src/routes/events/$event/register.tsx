@@ -5,7 +5,7 @@ import { PublicRegisterBreadcrumb } from "@/components/public/public-breadcrumbs
 import { PublicPage } from "@/components/public/public-page";
 import { PolicyLinks } from "@/components/public/policy-links";
 import { Text } from "@/components/text";
-import { isAcceptingRegistrations } from "@/convex/lib/eventStatus";
+import { isAcceptingRegistrations } from "@/shared/event-status";
 import { publicEventQuery, usePublicEvent } from "@/lib/use-public-event";
 
 export const Route = createFileRoute("/events/$event/register")({

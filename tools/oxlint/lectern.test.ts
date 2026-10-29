@@ -19,30 +19,40 @@ const RULES = [
 ] as const;
 
 const FIXTURES: Record<string, { rule: (typeof RULES)[number]; source: string }> = {
-  "convex/lib/limits.ts": {
+  "shared/limits.ts": {
     rule: "shared-module-purity",
     source: `
-import { query } from "../_generated/server"; // bad
-import { api } from "../_generated/api"; // bad
-import { cronJobs } from "convex/server"; // bad
-import { readFileSync } from "node:fs"; // bad
-import { requireUser } from "./auth"; // bad
-import { events } from "../events"; // bad
-import { slugify } from "./slug"; // bad
-import { slugify as slug2 } from "@/convex/lib/slug"; // bad
-import { schema } from "@/convex/schema"; // bad
-export { schema as reexportedSchema } from "@/convex/schema"; // bad
-export * from "@/convex/schema"; // bad
-const dynamicSchema = import("@/convex/schema"); // bad
-import type { Doc } from "../_generated/dataModel";
-import type { MutationCtx } from "../_generated/server";
-import type { Doc as SchemaDoc } from "@/convex/schema";
-export type { Doc as ReexportedDoc } from "@/convex/schema";
-const dynamicData = import("../_generated/dataModel");
-import { LIST_LIMIT } from "./cappedList";
-import { isValidHexColor } from "./color";
-import { z } from "zod";
+import { LIST_LIMIT } from "./limits-labels";
 import { ConvexError } from "convex/values";
+import { zid } from "convex-helpers/server/zod4";
+import { z } from "zod";
+import { readFileSync } from "node:fs"; // bad
+import { cronJobs } from "convex/server"; // bad
+import { api } from "@/convex/_generated/api"; // bad
+import { requireUser } from "@/convex/lib/auth"; // bad
+import { events } from "../convex/events"; // bad
+import { slugify } from "@/lib/slug"; // bad
+import { serverOnly } from "@/lib/server-only"; // bad
+import { Resend } from "resend"; // bad
+import Stripe from "stripe"; // bad
+import { vEmailId } from "@convex-dev/resend"; // bad
+import type { Doc } from "@/convex/_generated/dataModel";
+import type { QueryCtx } from "@/convex/_generated/server";
+import type { NotificationMessage } from "@/convex/lib/notificationMessage";
+import type { Id } from "../convex/_generated/dataModel";
+import type { GenericQueryCtx } from "convex/server"; // bad
+export { schema } from "@/convex/schema"; // bad
+export * from "@/convex/schema"; // bad
+const dynamicServer = import("node:fs"); // bad
+`,
+  },
+  "shared/a/b.ts": {
+    rule: "shared-module-purity",
+    source: `
+import { z } from "zod";
+import { HEX_COLOR } from "../color";
+import { readFileSync } from "node:fs"; // bad
+import { api } from "@/convex/_generated/api"; // bad
 `,
   },
   "src/render.tsx": {

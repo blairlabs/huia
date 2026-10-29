@@ -3,7 +3,7 @@ import { convexTest, type TestConvex } from "convex-test";
 import { afterEach, expect, test, vi } from "vitest";
 import { api, internal } from "./_generated/api";
 import type { Id } from "./_generated/dataModel";
-import { buildDiscordNotification, parseDiscordWebhookUrl } from "./lib/notificationDiscord";
+import { buildDiscordNotification, parseDiscordWebhookUrl } from "@/shared/notification-discord";
 import { reserveDiscountUse } from "./discountCodes";
 import {
   NOTIFICATION_EVENT_DEFINITIONS,
@@ -11,16 +11,16 @@ import {
   NOTIFICATION_EVENT_KEYS,
   recommendedNotificationEvents,
   type NotificationEventType,
-} from "./lib/notificationEvents";
+} from "@/shared/notification-events";
 import { buildNotificationMessage, type NotificationEventSummary } from "./lib/notificationMessage";
-import { formatEventDates } from "./lib/notificationContent";
+import { formatEventDates } from "@/shared/notification-content";
 import { notificationFingerprint } from "./lib/notificationConnection";
 import {
   buildPushoverNotification,
   PUSHOVER_ENDPOINT,
   parsePushoverAppToken,
   parsePushoverUserKey,
-} from "./lib/notificationPushover";
+} from "@/shared/notification-pushover";
 import schema from "./schema";
 import {
   insertAdmin,

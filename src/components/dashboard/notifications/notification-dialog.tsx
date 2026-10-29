@@ -187,7 +187,7 @@ function EventPicker({
         </div>
       </div>
 
-      <div className="max-h-[min(60vh,26rem)] overflow-y-auto pr-1">
+      <div className="sm:max-h-[min(60vh,26rem)] sm:overflow-y-auto sm:pr-1">
         {NOTIFICATION_EVENT_GROUPS.map((group, index) => {
           const groupKinds = group.definitions.map((definition) => definition.kind);
           const groupSelected = groupKinds.filter((kind) => events[kind]).length;

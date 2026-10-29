@@ -278,7 +278,7 @@ export const importBatch = mutation({
     const imported = successfulCandidates.length;
 
     if (imported > 0) {
-      const wasFull = isEventFull(event);
+      const wasFull = isEventFull(countedEvent ?? event);
 
       await ctx.db.patch("events", event._id, {
         registeredCount: event.registeredCount + imported,

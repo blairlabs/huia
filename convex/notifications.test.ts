@@ -1384,3 +1384,52 @@ test("a failed Campaign delivery sends one Campaign failure notice", async () =>
   expect(requests).toHaveLength(1);
   expect(JSON.parse(requests[0].body).embeds[0].title).toBe("Campaign delivery failed");
 });
+
+test("importing into a reclaimed last seat sends both space and full notices", async () => {
+  const t = convexTest(schema, modules);
+  const { identity, event } = await seedEvent(t, { capacity: 1 });
+  const requests = captureRequests();
+
+  await t.run(async (ctx) => {
+    const now = Date.now();
+
+    await ctx.db.patch("events", event._id, { heldCount: 1 });
+    await ctx.db.insert("checkoutSessions", {
+      eventId: event._id,
+      attendeeName: "Held Seat",
+      attendeeEmail: "held@example.com",
+      fieldValues: {},
+      amountCents: 0,
+      status: "pending",
+      seatHeld: true,
+      stripeSessionId: "cs_expired_hold",
+      submissionKey: nextSubmissionKey(),
+      stripeExpiresAt: Math.floor(now / 1_000) - 1,
+      expiresAt: now - 1_000,
+      updatedAt: now,
+    });
+  });
+
+  await createDiscordNotification(t, identity, ["event.space_available", "event.full"]);
+  await t.withIdentity(identity).mutation(api.registrations.importBatch, {
+    eventId: event._id,
+    rows: [
+      {
+        rowNumber: 1,
+        attendeeName: "Ada Lovelace",
+        attendeeEmail: "ada@example.com",
+        answers: {},
+      },
+    ],
+    sendConfirmationEmails: false,
+  });
+  await t.finishAllScheduledFunctions(() => {});
+
+  const titles = requests.map((request) => {
+    const payload: DiscordPayload = JSON.parse(request.body);
+
+    return payload.embeds[0].title;
+  });
+
+  expect(titles.toSorted((a, b) => a.localeCompare(b))).toEqual(["Event full", "Space available"]);
+});

@@ -24,15 +24,15 @@ import { SortableHeader } from "@/components/data-table/sortable-header";
 import { useBulkSelection } from "@/components/data-table/use-bulk-selection";
 import { editDeleteActions, RowActionsMenu } from "@/components/row-actions-menu";
 import { Text } from "@/components/text";
+import { downloadCsv } from "@/lib/csv";
 import { formatDateTime } from "@/lib/format";
 import { useOrgTimeZone } from "@/hooks/use-org-time-zone";
 import { toastError } from "@/lib/toast";
-import { BulkDeleteWaitlistEntriesDialog } from "./bulk-delete-waitlist-entries-dialog";
-import { DeleteWaitlistEntryDialog } from "./delete-waitlist-entry-dialog";
-import { EditWaitlistEntryDialog } from "./edit-waitlist-entry-dialog";
-import { ImportWaitlistDialog } from "./import-waitlist-dialog";
-import { downloadCsv } from "@/lib/csv";
-import { buildWaitlistCsv, waitlistCsvFilename } from "./waitlist-csv";
+import { BulkDeleteWaitlistEntriesDialog } from "@/features/waitlist/bulk-delete-waitlist-entries-dialog";
+import { DeleteWaitlistEntryDialog } from "@/features/waitlist/delete-waitlist-entry-dialog";
+import { EditWaitlistEntryDialog } from "@/features/waitlist/edit-waitlist-entry-dialog";
+import { ImportWaitlistDialog } from "@/features/waitlist/import-waitlist-dialog";
+import { buildWaitlistCsv, waitlistCsvFilename } from "@/features/waitlist/waitlist-csv";
 
 type WaitlistEntry = Doc<"waitlistEntries">;
 

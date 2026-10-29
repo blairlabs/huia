@@ -4,8 +4,8 @@ import { convexQuery } from "@convex-dev/react-query";
 import { api } from "@/convex/_generated/api";
 import { Stack } from "@/components/layout";
 import { Text } from "@/components/text";
-import { ComposeForm } from "@/components/dashboard/communications/compose-form";
-import { CommunicationComposeSkeleton } from "@/components/dashboard/skeletons/communications-skeleton";
+import { ComposeForm } from "@/features/communications/compose-form";
+import { CommunicationComposeSkeleton } from "@/features/communications/communications-skeleton";
 import { useEvent } from "@/lib/use-event";
 import { useOrg } from "@/lib/use-org";
 

@@ -16,11 +16,11 @@ import {
   TableHeader,
   TableRow,
 } from "@/components/ui/table";
-import { CampaignStatusBadge } from "@/components/dashboard/communications/status-badge";
-import { CommunicationsSkeleton } from "@/components/dashboard/skeletons/communications-skeleton";
+import { CampaignStatusBadge } from "@/features/communications/status-badge";
+import { CommunicationsSkeleton } from "@/features/communications/communications-skeleton";
+import { formatDateTime } from "@/lib/format";
 import { cn } from "@/lib/utils";
 import { LIST_LIMIT } from "@/shared/limits";
-import { formatDateTime } from "@/lib/format";
 import { useEvent } from "@/lib/use-event";
 import { useOrg } from "@/lib/use-org";
 import { useOrgTimeZone } from "@/hooks/use-org-time-zone";

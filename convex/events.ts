@@ -3,7 +3,7 @@ import { internal } from "./_generated/api";
 import { internalMutation, mutation, query } from "./_generated/server";
 import type { Doc, Id } from "./_generated/dataModel";
 import type { MutationCtx, QueryCtx } from "./_generated/server";
-import { requireAdmin, requireMembership, requireOrganization } from "./lib/auth";
+import { requireAdmin, requireOrganization } from "./lib/auth";
 import {
   assertValidStatusTransition,
   getEventWithMembership,
@@ -65,7 +65,7 @@ function uniqueEventSlug(
 export const listForOrg = query({
   args: { orgId: v.id("organizations") },
   handler: async (ctx, { orgId }) => {
-    await requireMembership(ctx, orgId);
+    await requireAdmin(ctx, orgId);
 
     return toCappedList(
       await ctx.db
@@ -80,7 +80,7 @@ export const listForOrg = query({
 export const workingSetForOrg = query({
   args: { orgId: v.id("organizations") },
   handler: async (ctx, { orgId }) => {
-    await requireMembership(ctx, orgId);
+    await requireAdmin(ctx, orgId);
 
     const [publicGroups, drafts] = await Promise.all([
       Promise.all(
@@ -548,7 +548,7 @@ export const cleanupImageUpload = mutation({
       return;
     }
 
-    await requireMembership(ctx, event.orgId);
+    await requireAdmin(ctx, event.orgId);
     await ctx.storage.delete(storageId);
     await ctx.db.patch("eventImageUploads", uploadId, {
       pendingStorageId: undefined,

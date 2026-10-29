@@ -80,7 +80,6 @@ export async function insertAdmin(
   const membershipId = await ctx.db.insert("memberships", {
     orgId: organizationId,
     userId,
-    role: "admin",
     status: "active",
     updatedAt: Date.now(),
   });

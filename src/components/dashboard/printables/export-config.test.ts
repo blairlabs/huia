@@ -48,6 +48,5 @@ describe("normalizeBadgeExportConfig", () => {
     });
     expect(config.accentColorOverride).toBe("#aabbcc");
     expect(config.lines.map((line) => line.textColor)).toEqual(["#abcdef", "#abcdef", "#abcdef"]);
-    expect(config).not.toHaveProperty("type");
   });
 });

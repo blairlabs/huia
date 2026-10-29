@@ -3,7 +3,7 @@ import { Tick02Icon } from "@hugeicons/core-free-icons";
 import { Text } from "@/components/text";
 import type { AnswerValue } from "./types";
 
-// fallow-ignore-next-line complexity
+// fallow-ignore-next-line complexity -- each branch renders one Participant answer shape.
 export function FieldValueCell({ value }: { value: AnswerValue | undefined }) {
   if (value === null || value === undefined) return <Text variant="muted">—</Text>;
 

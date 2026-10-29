@@ -35,7 +35,7 @@ function validateTextAnswer(
   }
 }
 
-// fallow-ignore-next-line complexity
+// fallow-ignore-next-line complexity -- the select branch validates text and field options in one pass.
 function validateSelectAnswer(field: Doc<"participantFields">, raw: AnswerValue): void {
   validateTextAnswer(field, raw);
 
@@ -44,7 +44,7 @@ function validateSelectAnswer(field: Doc<"participantFields">, raw: AnswerValue)
   }
 }
 
-// fallow-ignore-next-line complexity
+// fallow-ignore-next-line complexity -- the switch has one arm per Participant Field type.
 function validateAnswerType(field: Doc<"participantFields">, raw: AnswerValue): void {
   switch (field.type) {
     case "checkbox":

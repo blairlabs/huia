@@ -161,7 +161,7 @@ export const testTarget = internalQuery({
   },
 });
 
-// eslint-disable-next-line @convex-dev/require-access-control -- sendTest authorises the admin before minting the URL.
+// eslint-disable-next-line @convex-dev/require-access-control -- internal.discordWebhooks.testTarget authorises the Admin before returning the URL.
 export const sendTest = action({
   args: {},
   handler: async (ctx) => {

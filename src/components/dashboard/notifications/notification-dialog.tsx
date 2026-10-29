@@ -77,15 +77,17 @@ function HelpTip({ label, description }: { label: string; description: string })
       <Tooltip>
         <TooltipTrigger
           render={
-            <button
+            <Button
               type="button"
+              variant="ghost"
+              size="icon-xs"
               aria-label={`About ${label}`}
-              className="inline-grid size-5 shrink-0 place-items-center rounded-full text-muted-foreground transition-colors hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none"
-            >
-              <HugeiconsIcon icon={InformationCircleIcon} size={14} />
-            </button>
+              className="size-5 rounded-full text-muted-foreground hover:text-foreground"
+            />
           }
-        />
+        >
+          <HugeiconsIcon icon={InformationCircleIcon} size={14} />
+        </TooltipTrigger>
         <TooltipContent side="top" className="max-w-64">
           {description}
         </TooltipContent>

@@ -40,7 +40,7 @@ function assertActiveFieldCapacity(fields: Doc<"participantFields">[]): void {
 
   if (activeCount >= MAX_PARTICIPANT_FIELDS) {
     throw new ConvexError(
-      `An Event can have at most ${MAX_PARTICIPANT_FIELDS} active Participant Fields. Archive one first.`,
+      `An event can have at most ${MAX_PARTICIPANT_FIELDS} active participant fields. Archive one first.`,
     );
   }
 }
@@ -50,7 +50,7 @@ function assertFieldCapacity(fields: Doc<"participantFields">[]): void {
 
   if (fields.length >= MAX_PARTICIPANT_FIELDS_TOTAL) {
     throw new ConvexError(
-      `An Event can have at most ${MAX_PARTICIPANT_FIELDS_TOTAL} Participant Fields, including archived ones.`,
+      `An event can have at most ${MAX_PARTICIPANT_FIELDS_TOTAL} participant fields, including archived ones.`,
     );
   }
 }
@@ -58,7 +58,7 @@ function assertFieldCapacity(fields: Doc<"participantFields">[]): void {
 function assertFieldLabel(label: string): void {
   if (label.length > PARTICIPANT_FIELD_LABEL_MAX_CHARS) {
     throw new ConvexError(
-      `Participant Field labels can be at most ${PARTICIPANT_FIELD_LABEL_MAX_CHARS} characters.`,
+      `Participant field labels can be at most ${PARTICIPANT_FIELD_LABEL_MAX_CHARS} characters.`,
     );
   }
 }
@@ -68,13 +68,13 @@ function assertFieldOptions(options: string[] | undefined): void {
 
   if (options.length > MAX_PARTICIPANT_FIELD_OPTIONS) {
     throw new ConvexError(
-      `A Participant Field can have at most ${MAX_PARTICIPANT_FIELD_OPTIONS} options.`,
+      `A participant field can have at most ${MAX_PARTICIPANT_FIELD_OPTIONS} options.`,
     );
   }
 
   if (options.some((option) => option.length > PARTICIPANT_FIELD_OPTION_MAX_CHARS)) {
     throw new ConvexError(
-      `Participant Field options can be at most ${PARTICIPANT_FIELD_OPTION_MAX_CHARS} characters.`,
+      `Participant field options can be at most ${PARTICIPANT_FIELD_OPTION_MAX_CHARS} characters.`,
     );
   }
 }

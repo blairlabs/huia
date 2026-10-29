@@ -79,7 +79,7 @@ test("an Event keeps at most the active Participant Field cap", async () => {
       required: false,
     }),
   ).rejects.toThrow(
-    `An Event can have at most ${MAX_PARTICIPANT_FIELDS} active Participant Fields`,
+    `An event can have at most ${MAX_PARTICIPANT_FIELDS} active participant fields`,
   );
 });
 
@@ -108,7 +108,7 @@ test("archived Participant Fields do not count against the active cap", async ()
       required: false,
     }),
   ).rejects.toThrow(
-    `An Event can have at most ${MAX_PARTICIPANT_FIELDS} active Participant Fields`,
+    `An event can have at most ${MAX_PARTICIPANT_FIELDS} active participant fields`,
   );
 
   await asAdmin.mutation(api.participantFields.archive, { fieldId: fields[0]._id });
@@ -142,7 +142,7 @@ test("archived Participant Fields still count against the total cap", async () =
       required: false,
     }),
   ).rejects.toThrow(
-    `An Event can have at most ${MAX_PARTICIPANT_FIELDS_TOTAL} Participant Fields, including archived ones`,
+    `An event can have at most ${MAX_PARTICIPANT_FIELDS_TOTAL} participant fields, including archived ones`,
   );
 });
 
@@ -157,7 +157,7 @@ test("Participant Field labels are capped on create and update", async () => {
       required: false,
     }),
   ).rejects.toThrow(
-    `Participant Field labels can be at most ${PARTICIPANT_FIELD_LABEL_MAX_CHARS} characters`,
+    `Participant field labels can be at most ${PARTICIPANT_FIELD_LABEL_MAX_CHARS} characters`,
   );
 
   const fieldId = await asAdmin.mutation(api.participantFields.create, {
@@ -173,7 +173,7 @@ test("Participant Field labels are capped on create and update", async () => {
       label: "x".repeat(PARTICIPANT_FIELD_LABEL_MAX_CHARS + 1),
     }),
   ).rejects.toThrow(
-    `Participant Field labels can be at most ${PARTICIPANT_FIELD_LABEL_MAX_CHARS} characters`,
+    `Participant field labels can be at most ${PARTICIPANT_FIELD_LABEL_MAX_CHARS} characters`,
   );
 });
 
@@ -194,7 +194,7 @@ test("Participant Field options are capped on create and update", async () => {
       options,
     }),
   ).rejects.toThrow(
-    `A Participant Field can have at most ${MAX_PARTICIPANT_FIELD_OPTIONS} options`,
+    `A participant field can have at most ${MAX_PARTICIPANT_FIELD_OPTIONS} options`,
   );
 
   const fieldId = await asAdmin.mutation(api.participantFields.create, {
@@ -211,7 +211,7 @@ test("Participant Field options are capped on create and update", async () => {
       options,
     }),
   ).rejects.toThrow(
-    `A Participant Field can have at most ${MAX_PARTICIPANT_FIELD_OPTIONS} options`,
+    `A participant field can have at most ${MAX_PARTICIPANT_FIELD_OPTIONS} options`,
   );
 });
 
@@ -228,7 +228,7 @@ test("Participant Field option text is capped on create and update", async () =>
       options: [longOption],
     }),
   ).rejects.toThrow(
-    `Participant Field options can be at most ${PARTICIPANT_FIELD_OPTION_MAX_CHARS} characters`,
+    `Participant field options can be at most ${PARTICIPANT_FIELD_OPTION_MAX_CHARS} characters`,
   );
 
   const fieldId = await asAdmin.mutation(api.participantFields.create, {
@@ -245,7 +245,7 @@ test("Participant Field option text is capped on create and update", async () =>
       options: [longOption],
     }),
   ).rejects.toThrow(
-    `Participant Field options can be at most ${PARTICIPANT_FIELD_OPTION_MAX_CHARS} characters`,
+    `Participant field options can be at most ${PARTICIPANT_FIELD_OPTION_MAX_CHARS} characters`,
   );
 });
 
@@ -263,6 +263,6 @@ test("archived Participant Fields cannot be restored over the active cap", async
   await expect(
     asAdmin.mutation(api.participantFields.restore, { fieldId: archived._id }),
   ).rejects.toThrow(
-    `An Event can have at most ${MAX_PARTICIPANT_FIELDS} active Participant Fields`,
+    `An event can have at most ${MAX_PARTICIPANT_FIELDS} active participant fields`,
   );
 });

@@ -490,7 +490,7 @@ function AddFieldDialog({ eventId, disabled }: { eventId: Id<"events">; disabled
           disabled={disabled}
           title={
             disabled
-              ? `An Event can have at most ${MAX_PARTICIPANT_FIELDS} active Participant Fields.`
+              ? `An event can have at most ${MAX_PARTICIPANT_FIELDS} active participant fields.`
               : undefined
           }
         >

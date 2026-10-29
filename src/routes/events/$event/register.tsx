@@ -1,21 +1,17 @@
 import { createFileRoute, notFound } from "@tanstack/react-router";
-import { convexQuery } from "@convex-dev/react-query";
-import { api } from "@/convex/_generated/api";
 import { RegistrationForm } from "@/components/forms/registration-form";
 import { Container, Stack } from "@/components/layout";
 import { PublicRegisterBreadcrumb } from "@/components/public/public-breadcrumbs";
 import { PublicPage } from "@/components/public/public-page";
 import { PolicyLinks } from "@/components/public/policy-links";
 import { Text } from "@/components/text";
-import { RegistrationSkeleton } from "@/components/public/skeletons";
 import { isAcceptingRegistrations } from "@/convex/lib/eventStatus";
-import { useHasCheckoutAttempt } from "@/lib/use-checkout-attempt";
-import { usePublicEvent } from "@/lib/use-public-event";
+import { publicEventQuery, usePublicEvent } from "@/lib/use-public-event";
 
 export const Route = createFileRoute("/events/$event/register")({
   loader: async ({ context, params }) => {
     const data = await context.queryClient.query({
-      ...convexQuery(api.events.getPublic, { eventSlug: params.event }),
+      ...publicEventQuery(params.event),
       staleTime: "static",
     });
 
@@ -26,10 +22,7 @@ export const Route = createFileRoute("/events/$event/register")({
 
 function Register() {
   const { event } = Route.useParams();
-  const data = usePublicEvent(event);
-  const hasSavedAttempt = useHasCheckoutAttempt(event);
-
-  if (data === undefined) return <RegistrationSkeleton />;
+  const { publicEvent: data, isFull } = usePublicEvent(event);
 
   if (data === null) throw notFound();
 
@@ -54,7 +47,7 @@ function Register() {
     );
   }
 
-  if (data.event.spotsRemaining === 0 && !hasSavedAttempt) {
+  if (isFull) {
     return (
       <PublicPage org={data.org}>
         <Container size="5xl">

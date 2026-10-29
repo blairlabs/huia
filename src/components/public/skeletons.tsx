@@ -4,15 +4,6 @@ import { Container, Row, Stack } from "@/components/layout";
 import { Card, CardContent } from "@/components/ui/card";
 import { Skeleton } from "@/components/ui/skeleton";
 
-function FormFieldSkeleton() {
-  return (
-    <Stack gap={2}>
-      <LineSkeleton className="text-sm leading-none font-medium w-28" />
-      <Skeleton className="h-8 w-full rounded-lg" />
-    </Stack>
-  );
-}
-
 function PublicBreadcrumbSkeleton({ className }: { className?: string }) {
   return (
     <Row gap={2} className={className}>
@@ -21,32 +12,6 @@ function PublicBreadcrumbSkeleton({ className }: { className?: string }) {
       <LineSkeleton className="w-3 text-sm" />
       <LineSkeleton className="w-32 text-sm" />
     </Row>
-  );
-}
-
-export function RegistrationSkeleton() {
-  return (
-    <Container size="5xl">
-      <PublicBreadcrumbSkeleton className="mb-8 items-center" />
-      <Stack gap={6}>
-        <Stack gap={1}>
-          <LineSkeleton className="text-2xl font-semibold tracking-tight w-64" />
-          <LineSkeleton className="text-sm text-muted-foreground w-72" />
-        </Stack>
-
-        <Card>
-          <CardContent>
-            <Stack gap={4}>
-              <FormFieldSkeleton />
-              <FormFieldSkeleton />
-              <FormFieldSkeleton />
-              <FormFieldSkeleton />
-              <Skeleton className="h-8 w-44 rounded-lg" />
-            </Stack>
-          </CardContent>
-        </Card>
-      </Stack>
-    </Container>
   );
 }
 

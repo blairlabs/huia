@@ -1,9 +1,6 @@
 import { Link, createFileRoute, notFound } from "@tanstack/react-router";
-import { useSuspenseQuery } from "@tanstack/react-query";
-import { convexQuery } from "@convex-dev/react-query";
 import { HugeiconsIcon } from "@hugeicons/react";
 import { Calendar03Icon, Location01Icon } from "@hugeicons/core-free-icons";
-import { api } from "@/convex/_generated/api";
 import { WaitlistForm } from "@/components/forms/waitlist-form";
 import { buttonVariants } from "@/components/ui/button";
 import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip";
@@ -18,9 +15,7 @@ import { cn } from "@/lib/utils";
 import { formatEventDates, formatPrice } from "@/lib/format";
 import { isAcceptingRegistrations, isWaitlistStatus } from "@/convex/lib/eventStatus";
 import { hasRichTextContent } from "@/convex/lib/richTextPlainText";
-import { useHasCheckoutAttempt } from "@/lib/use-checkout-attempt";
-
-const publicEventQuery = (eventSlug: string) => convexQuery(api.events.getPublic, { eventSlug });
+import { publicEventQuery, usePublicEvent } from "@/lib/use-public-event";
 
 export const Route = createFileRoute("/events/$event/")({
   loader: async ({ context, params }) => {
@@ -36,15 +31,13 @@ export const Route = createFileRoute("/events/$event/")({
 
 function PublicEvent() {
   const { event } = Route.useParams();
-  const { data } = useSuspenseQuery(publicEventQuery(event));
+  const { publicEvent: data, isFull } = usePublicEvent(event);
 
   if (data === null) throw notFound();
 
   const { event: ev, org } = data;
   const acceptingRegistrations = isAcceptingRegistrations(ev.status);
   const waitlistOpen = isWaitlistStatus(ev.status);
-  const hasSavedAttempt = useHasCheckoutAttempt(event);
-  const isFull = ev.spotsRemaining === 0 && !hasSavedAttempt;
 
   return (
     <PublicPage org={org}>
@@ -80,7 +73,10 @@ function PublicEvent() {
               {ev.ticketPriceCents > 0 ? (
                 <Text variant="muted">{formatPrice(ev.ticketPriceCents)} per ticket</Text>
               ) : null}
-              {acceptingRegistrations && ev.spotsRemaining !== null && !isFull ? (
+              {acceptingRegistrations &&
+              ev.spotsRemaining !== null &&
+              ev.spotsRemaining > 0 &&
+              !isFull ? (
                 <Text variant="muted">
                   {ev.spotsRemaining === 1 ? "1 spot left" : `${ev.spotsRemaining} spots left`}
                 </Text>

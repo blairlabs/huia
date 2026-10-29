@@ -1,7 +1,7 @@
 import { useEffect, useRef } from "react";
 import { useNavigate } from "@tanstack/react-router";
 import { useAction, useMutation } from "convex/react";
-import type { FunctionArgs, FunctionReturnType } from "convex/server";
+import type { FunctionArgs } from "convex/server";
 import { toast } from "sonner";
 import { z } from "zod";
 import { PublicRegisterBreadcrumb } from "@/components/public/public-breadcrumbs";
@@ -17,6 +17,7 @@ import {
   currentCheckoutAttempt,
   saveCheckoutAttempt,
 } from "@/features/registration/checkout-attempt";
+import type { PublicEvent } from "@/features/public-event/use-public-event";
 import { formatPrice } from "@/lib/format";
 import { toastError } from "@/lib/toast";
 
@@ -27,8 +28,6 @@ type RegistrationFormValues = Pick<RegisterArgs, "attendeeName" | "attendeeEmail
 };
 
 type AnswerValue = RegisterArgs["answers"][string];
-
-type PublicEvent = NonNullable<FunctionReturnType<typeof api.events.getPublic>>;
 
 type RegistrationField = PublicEvent["fields"][number];
 

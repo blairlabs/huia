@@ -447,6 +447,42 @@ const noComments = {
   },
 };
 
+const ROUTE_MAX_LINES = 120;
+
+function lineCount(text) {
+  const lines = text.split(/\r\n|[\r\n\u2028\u2029]/u);
+
+  if (lines.at(-1) === "") lines.pop();
+
+  return lines.length;
+}
+
+const routeMaxLines = {
+  meta: {
+    type: "suggestion",
+    docs: {
+      description:
+        "A route file holds createFileRoute and its config, not a page body, so it stays at or under 120 lines.",
+    },
+  },
+  create(context) {
+    const { sourceCode } = context;
+
+    return {
+      Program(node) {
+        const count = lineCount(sourceCode.text);
+
+        if (count <= ROUTE_MAX_LINES) return;
+        context.report({
+          node,
+          loc: { line: ROUTE_MAX_LINES + 1, column: 0 },
+          message: `This route file is ${count} lines. Keep it at or under ${ROUTE_MAX_LINES}: move the page body into src/features/<domain>/ and render it from the route.`,
+        });
+      },
+    };
+  },
+};
+
 export default {
   meta: { name: "lectern" },
   rules: {
@@ -456,5 +492,6 @@ export default {
     "single-email-path": singleEmailPath,
     "require-suppression-reason": requireSuppressionReason,
     "no-comments": noComments,
+    "route-max-lines": routeMaxLines,
   },
 };

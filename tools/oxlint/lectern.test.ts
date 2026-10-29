@@ -16,7 +16,18 @@ const RULES = [
   "single-email-path",
   "require-suppression-reason",
   "no-comments",
+  "route-max-lines",
 ] as const;
+
+const longRouteSource = [
+  ...Array.from({ length: 120 }, (_, index) => `const line${index + 1} = ${index + 1};`),
+  "const line121 = 121; // bad",
+].join("\n");
+
+const boundaryRouteSource = Array.from(
+  { length: 120 },
+  (_, index) => `const line${index + 1} = ${index + 1};`,
+).join("\n");
 
 const FIXTURES: Record<string, { rule: (typeof RULES)[number]; source: string }> = {
   "shared/limits.ts": {
@@ -217,6 +228,14 @@ const allowed = [
   plain,
 ];
 `,
+  },
+  "src/routes/long.ts": {
+    rule: "route-max-lines",
+    source: longRouteSource,
+  },
+  "src/routes/boundary.ts": {
+    rule: "route-max-lines",
+    source: boundaryRouteSource,
   },
 };
 

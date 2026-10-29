@@ -6,6 +6,7 @@ import { Stack } from "@/components/layout";
 import { Text } from "@/components/text";
 import { AccessTable } from "@/features/access/access-table";
 import { AccessTableSkeleton } from "@/features/access/access-table-skeleton";
+import { currentUserQuery } from "@/lib/convex-queries";
 
 export const Route = createFileRoute("/dashboard/access")({
   component: Access,
@@ -13,7 +14,7 @@ export const Route = createFileRoute("/dashboard/access")({
 
 function Access() {
   const { data: people } = useQuery(convexQuery(api.memberships.listPeople));
-  const { data: currentUser } = useQuery(convexQuery(api.users.current));
+  const { data: currentUser } = useQuery(currentUserQuery());
 
   if (people === undefined || !currentUser) return <AccessTableSkeleton />;
 

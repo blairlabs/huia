@@ -250,7 +250,8 @@
       "files": ["src/routes/**/*.ts", "src/routes/**/*.tsx"],
       "rules": {
         "@tanstack/router/route-param-names": "error",
-        "@tanstack/router/create-route-property-order": "warn"
+        "@tanstack/router/create-route-property-order": "warn",
+        "lectern/route-max-lines": "error"
       }
     },
     {

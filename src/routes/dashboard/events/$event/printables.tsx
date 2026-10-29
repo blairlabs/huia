@@ -28,6 +28,7 @@ import { PrintablesSkeleton } from "@/components/dashboard/skeletons";
 import { ParticipantPicker } from "@/components/dashboard/printables/participant-picker";
 import { PrintablesCustomizer } from "@/components/dashboard/printables/printables-customizer";
 import { generateBadgePdfBlob } from "@/components/dashboard/printables/generate-pdf";
+import { normalizeBadgeExportConfig } from "@/components/dashboard/printables/export-config";
 import { useRasterizedLogos } from "@/components/dashboard/printables/use-rasterized-logos";
 import { DEFAULT_BADGE_CONFIG } from "@/components/dashboard/printables/types";
 import type { BadgeBranding, BadgeConfig } from "@/components/dashboard/printables/types";
@@ -249,9 +250,10 @@ function PrintablesEditor({
 
   const canGenerate = selectedRegistrations.length > 0 && draftError === null;
 
-  async function exportConfig(action: "download" | "print", config: BadgeConfig) {
+  async function exportConfig(action: "download" | "print", draft: BadgeConfig) {
     if (selectedRegistrations.length === 0) return;
     const participants = selectedRegistrations.map((reg) => resolveParticipant(reg, fields));
+    const config = normalizeBadgeExportConfig(draft);
     const setBusy = action === "download" ? setDownloading : setPrinting;
     setBusy(true);
 

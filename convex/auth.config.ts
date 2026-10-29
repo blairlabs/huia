@@ -2,6 +2,7 @@ import { env } from "./_generated/server";
 import { LOCAL_AUTH_CLIENT_ID } from "./lib/localAuth";
 import { isLocalDeployment } from "./lib/localMode";
 
+// Unset env reads throw while auth.config.ts is evaluated: https://github.com/get-convex/convex-backend/issues/309
 function readLocalOptional(read: () => string | undefined): string | undefined {
   try {
     return read();

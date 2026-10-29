@@ -1,10 +1,11 @@
 import { ConvexError } from "convex/values";
 import { z } from "zod";
-
-export const PLACE_QUERY_MIN_CHARS = 2;
-export const PLACE_QUERY_MAX_CHARS = 200;
-export const PLACE_RESULT_LIMIT = 6;
-export const PLACE_LABEL_MAX_CHARS = 200;
+import {
+  PLACE_LABEL_MAX_CHARS,
+  PLACE_QUERY_MAX_CHARS,
+  PLACE_QUERY_MIN_CHARS,
+  PLACE_RESULT_LIMIT,
+} from "./limits";
 
 const PHOTON_SEARCH_URL = "https://photon.komoot.io/api/";
 

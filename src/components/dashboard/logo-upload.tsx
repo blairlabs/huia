@@ -2,6 +2,7 @@ import { useState } from "react";
 import { useMutation } from "convex/react";
 import { toast } from "sonner";
 import { api } from "@/convex/_generated/api";
+import { LOGO_MAX_BYTES } from "@/convex/lib/limits";
 import { UploadDropzone, type CurrentPreview } from "@/components/ui/upload";
 import { Stack } from "@/components/layout";
 import { Label } from "@/components/ui/label";
@@ -12,7 +13,6 @@ import { resizeImage } from "@/lib/resize-image";
 type OrgImageKind = "icon" | "logo";
 
 const ICON_SOURCE_MAX_BYTES = 5 * 1024 * 1024;
-const LOGO_MAX_BYTES = 4 * 1024 * 1024;
 
 async function iconFileForUpload(file: File): Promise<File> {
   const resized = await resizeImage(file);

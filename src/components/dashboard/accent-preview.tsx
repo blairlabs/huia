@@ -7,10 +7,11 @@ import {
   deriveDarkAccent,
   oklchToHex,
 } from "@/lib/color";
+import { THEME_DARK_BACKGROUND, THEME_DARK_CARD, THEME_LIGHT_BACKGROUND } from "@/lib/theme-colors";
 
-const LIGHT_BG = "#ffffff";
-const DARK_BG = oklchToHex({ l: 0.141, c: 0.005, h: 285.823 });
-const DARK_CARD = oklchToHex({ l: 0.21, c: 0.006, h: 285.885 });
+const LIGHT_BG = oklchToHex(THEME_LIGHT_BACKGROUND);
+const DARK_BG = oklchToHex(THEME_DARK_BACKGROUND);
+const DARK_CARD = oklchToHex(THEME_DARK_CARD);
 
 const MIN_UI_CONTRAST = 3;
 

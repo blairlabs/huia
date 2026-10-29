@@ -16,9 +16,8 @@ import {
 } from "@/components/ui/input-group";
 import { Spinner } from "@/components/ui/spinner";
 import { api } from "@/convex/_generated/api";
+import { PLACE_QUERY_MIN_CHARS } from "@/convex/lib/limits";
 import { toastError } from "@/lib/toast";
-
-const MIN_SEARCH_CHARS = 2;
 
 const SEARCH_DEBOUNCE_MS = 350;
 
@@ -87,7 +86,7 @@ export function EventLocationField({ id }: { id?: string }) {
   function scheduleSearch(query: string) {
     cancelSearch();
 
-    if (query.trim().length < MIN_SEARCH_CHARS) return;
+    if (query.trim().length < PLACE_QUERY_MIN_CHARS) return;
 
     searchTimerRef.current = window.setTimeout(() => void runSearch(query), SEARCH_DEBOUNCE_MS);
   }

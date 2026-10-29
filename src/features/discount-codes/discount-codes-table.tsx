@@ -24,9 +24,9 @@ import { BULK_ACTION_BATCH_SIZE, runBatched } from "@/lib/run-batched";
 import { formatPrice, priceFromInput, priceToInput } from "@/lib/format";
 import { toastError } from "@/lib/toast";
 import type { CappedList } from "@/shared/capped-list";
-import { BulkDeleteDiscountCodesDialog } from "./bulk-delete-discount-codes-dialog";
-import { DeleteDiscountCodeDialog } from "./delete-discount-code-dialog";
-import type { DiscountCode } from "./types";
+import { BulkDeleteDiscountCodesDialog } from "@/features/discount-codes/bulk-delete-discount-codes-dialog";
+import { DeleteDiscountCodeDialog } from "@/features/discount-codes/delete-discount-code-dialog";
+import type { DiscountCode } from "@/features/discount-codes/discount-code-types";
 
 function formatValue(code: DiscountCode): string {
   if (code.type === "free") return "Free";

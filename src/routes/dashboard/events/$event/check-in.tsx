@@ -12,8 +12,8 @@ import { Empty, EmptyDescription, EmptyHeader, EmptyTitle } from "@/components/u
 import { Input } from "@/components/ui/input";
 import { Row, Stack } from "@/components/layout";
 import { Text } from "@/components/text";
-import { UndoCheckInDialog } from "@/components/dashboard/undo-check-in-dialog";
-import { QrScanner } from "@/components/dashboard/qr-scanner";
+import { UndoCheckInDialog } from "@/features/check-in/undo-check-in-dialog";
+import { QrScanner } from "@/features/check-in/qr-scanner";
 import { toastError } from "@/lib/toast";
 import { useDebouncedValue } from "@/lib/use-debounced-value";
 import { useEvent } from "@/lib/use-event";

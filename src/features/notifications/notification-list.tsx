@@ -1,7 +1,7 @@
 import { Empty, EmptyDescription, EmptyHeader, EmptyTitle } from "@/components/ui/empty";
 import { Stack } from "@/components/layout";
-import { NotificationCard } from "./notification-card";
-import type { NotificationRecord } from "./types";
+import { NotificationCard } from "@/features/notifications/notification-card";
+import type { NotificationRecord } from "@/features/notifications/notification-types";
 
 export function NotificationList({
   notifications,

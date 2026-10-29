@@ -6,12 +6,10 @@ import { api } from "@/convex/_generated/api";
 import { Row, Stack } from "@/components/layout";
 import { Text } from "@/components/text";
 import { Button } from "@/components/ui/button";
-import {
-  NotificationDialog,
-  NotificationList,
-  NotificationsSkeleton,
-  type NotificationRecord,
-} from "@/components/dashboard/notifications";
+import { NotificationDialog } from "@/features/notifications/notification-dialog";
+import { NotificationList } from "@/features/notifications/notification-list";
+import { NotificationsSkeleton } from "@/features/notifications/notifications-skeleton";
+import type { NotificationRecord } from "@/features/notifications/notification-types";
 import { useOrg } from "@/lib/use-org";
 
 export const Route = createFileRoute("/dashboard/settings/notifications")({

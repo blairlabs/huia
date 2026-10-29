@@ -11,7 +11,10 @@ import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { formatDateTime } from "@/lib/format";
 import { toastError } from "@/lib/toast";
-import { notificationChannelLabel, type NotificationRecord } from "./types";
+import {
+  notificationChannelLabel,
+  type NotificationRecord,
+} from "@/features/notifications/notification-types";
 
 function eventSummary(notification: NotificationRecord): string {
   const count = notification.enabledEvents.length;

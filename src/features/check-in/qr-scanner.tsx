@@ -1,5 +1,5 @@
 import { Text } from "@/components/text";
-import { useCameraQrScanner } from "@/hooks/use-camera-qr-scanner";
+import { useCameraQrScanner } from "@/features/check-in/use-camera-qr-scanner";
 
 export function QrScanner({ onScan }: { onScan: (value: string) => void }) {
   const { error, supported, videoRef } = useCameraQrScanner({ onScan });

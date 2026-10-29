@@ -4,7 +4,12 @@ import { afterEach, beforeEach, expect, test, vi } from "vitest";
 import { internal } from "./_generated/api";
 import { SESSION_ATTACH_LEASE_MS } from "./lib/limits";
 import schema from "./schema";
-import { insertEvent, insertOrganization, nextSubmissionKey } from "./test/lecternFixtures";
+import {
+  insertDiscountCode,
+  insertEvent,
+  insertOrganization,
+  nextSubmissionKey,
+} from "./test/lecternFixtures";
 
 const modules = import.meta.glob(["./**/*.ts", "!./**/*.test.ts"]);
 
@@ -200,6 +205,108 @@ test("a session attached to a superseded Checkout reports superseded and expires
   const expiryJobs = await scheduledJobs(t, "expireSupersededSession");
   expect(expiryJobs).toHaveLength(1);
   expect(expiryJobs[0]?.args[0]).toMatchObject({ stripeSessionId: "cs_superseded" });
+});
+
+async function eventWithDiscount(type: "percent" | "amount" | "free", value?: number) {
+  const t = convexTest(schema, modules);
+
+  const event = await t.run(async (ctx) => {
+    const organization = await insertOrganization(ctx);
+
+    const seeded = await insertEvent(ctx, {
+      orgId: organization._id,
+      ticketPriceCents: 2_500,
+    });
+
+    await insertDiscountCode(ctx, { event: seeded, code: "REDUCED", type, value });
+
+    return seeded;
+  });
+
+  return { t, event };
+}
+
+function prepareDiscounted(
+  t: ReturnType<typeof convexTest>,
+  eventSlug: string,
+  discountCode = "REDUCED",
+) {
+  return t.mutation(internal.checkouts.prepare, {
+    eventSlug,
+    attendeeName: "Ana Ngata",
+    attendeeEmail: "ana@example.com",
+    answers: {},
+    discountCode,
+    submissionKey: nextSubmissionKey(),
+  });
+}
+
+test("a 100%-off discount completes the Registration without payment", async () => {
+  const { t, event } = await eventWithDiscount("percent", 100);
+
+  const prepared = await prepareDiscounted(t, event.slug);
+  expect(prepared.kind).toBe("registered");
+
+  const state = await t.run(async (ctx) => ({
+    registrations: await ctx.db.query("registrations").collect(),
+    tickets: await ctx.db.query("tickets").collect(),
+    checkouts: await ctx.db.query("checkoutSessions").collect(),
+    codes: await ctx.db.query("discountCodes").collect(),
+  }));
+
+  expect(state.registrations).toHaveLength(1);
+  expect(state.tickets).toHaveLength(1);
+  expect(state.checkouts).toHaveLength(1);
+  expect(state.checkouts[0]?.status).toBe("completed");
+  expect(state.checkouts[0]?.amountCents).toBe(0);
+  expect(state.codes[0]?.usedCount).toBe(1);
+});
+
+test("a charge below the minimum becomes a free Registration", async () => {
+  const { t, event } = await eventWithDiscount("amount", 2_470);
+
+  const prepared = await prepareDiscounted(t, event.slug);
+  expect(prepared.kind).toBe("registered");
+
+  const [checkout] = await t.run(async (ctx) => await ctx.db.query("checkoutSessions").collect());
+
+  expect(checkout?.amountCents).toBe(0);
+  expect(checkout?.status).toBe("completed");
+});
+
+test("a paid Checkout is refused without a Stripe key, while a free one still registers", async () => {
+  vi.stubEnv("STRIPE_SECRET_KEY", "");
+
+  const { t, event } = await eventWithDiscount("percent", 50);
+
+  await expect(prepareDiscounted(t, event.slug)).rejects.toThrow("Stripe is not configured");
+
+  const afterRefusal = await t.run(async (ctx) => await ctx.db.query("checkoutSessions").collect());
+  expect(afterRefusal).toHaveLength(0);
+
+  await t.run(async (ctx) => await insertDiscountCode(ctx, { event, code: "FREE", type: "free" }));
+
+  const free = await prepareDiscounted(t, event.slug, "FREE");
+  expect(free.kind).toBe("registered");
+});
+
+test("retrying a completed submission returns the original ticket", async () => {
+  const { t, event, prepared, submissionKey } = await preparePaidCheckout("ana@example.com", {
+    allowMultipleRegistrationsPerEmail: false,
+  });
+
+  await t.mutation(internal.checkouts.attachSession, {
+    checkoutId: prepared.checkoutId,
+    stripeSessionId: "cs_completed_retry",
+  });
+
+  const completed = await t.mutation(internal.checkouts.complete, {
+    stripeSessionId: "cs_completed_retry",
+  });
+
+  const retry = await prepareForEvent(t, event.slug, "ana@example.com", submissionKey);
+
+  expect(retry).toEqual({ kind: "registered", accessToken: completed?.accessToken });
 });
 
 test("retrying the same submission reuses its Checkout inside the attach lease", async () => {

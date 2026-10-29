@@ -34,8 +34,7 @@ const EVENT_IMAGE_MAX_BYTES = 4 * 1024 * 1024;
 const eventDateInputSchema = z
   .string()
   .trim()
-  .min(1, "Date is required")
-  .refine(isValidEventDateInput, "Enter a valid date");
+  .refine((value) => value === "" || isValidEventDateInput(value), "Enter a valid date");
 
 const generalSchema = z
   .object({
@@ -55,6 +54,17 @@ const generalSchema = z
         code: "custom",
         path: ["location"],
         message: "Add a location name for the map pin",
+      });
+    }
+
+    const startDate = eventDateFromInput(value.startDate);
+    const endDate = eventDateFromInput(value.endDate);
+
+    if (startDate !== undefined && endDate !== undefined && endDate < startDate) {
+      ctx.addIssue({
+        code: "custom",
+        path: ["endDate"],
+        message: "End date can't be before the start date",
       });
     }
   });
@@ -257,9 +267,9 @@ export function EventDetailsSettingsCard({ event }: { event: EventDoc }) {
       location: saved.location || null,
       latitude: saved.latitude,
       longitude: saved.longitude,
-      contactEmail: saved.contactEmail || undefined,
-      startDate: eventDateFromInput(parsed.startDate),
-      endDate: eventDateFromInput(parsed.endDate),
+      contactEmail: saved.contactEmail || null,
+      startDate: eventDateFromInput(saved.startDate) ?? null,
+      endDate: eventDateFromInput(saved.endDate) ?? null,
       description: saved.description,
     });
 
@@ -305,10 +315,10 @@ export function EventDetailsSettingsCard({ event }: { event: EventDoc }) {
               </form.AppField>
               <div className="grid gap-4 sm:grid-cols-2">
                 <form.AppField name="startDate">
-                  {(field) => <field.TextField id="start" label="Start" type="date" required />}
+                  {(field) => <field.TextField id="start" label="Start" type="date" />}
                 </form.AppField>
                 <form.AppField name="endDate">
-                  {(field) => <field.TextField id="end" label="End" type="date" required />}
+                  {(field) => <field.TextField id="end" label="End" type="date" />}
                 </form.AppField>
               </div>
               <form.AppField name="location">

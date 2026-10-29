@@ -28,8 +28,41 @@ export function subscribeCheckoutAttempt(listener: () => void): () => void {
   };
 }
 
+function writeRememberedAttempts(): void {
+  for (const [event, key] of pageAttempts) {
+    if (key === null) continue;
+
+    try {
+      tabStorage()?.setItem(storageKey(event), key);
+    } catch {}
+  }
+}
+
+function takeRememberedAttempts(transition: PageTransitionEvent): void {
+  if (!transition.persisted) return;
+
+  for (const [event, key] of pageAttempts) {
+    if (key === null) continue;
+
+    try {
+      tabStorage()?.removeItem(storageKey(event));
+    } catch {}
+  }
+}
+
+let pageLifecycleBound = false;
+
+function bindPageLifecycle(): void {
+  if (pageLifecycleBound) return;
+  pageLifecycleBound = true;
+  window.addEventListener("pagehide", writeRememberedAttempts);
+  window.addEventListener("pageshow", takeRememberedAttempts);
+}
+
 export function currentCheckoutAttempt(event: string): string | null {
   if (pageAttempts.has(event)) return pageAttempts.get(event) ?? null;
+
+  bindPageLifecycle();
 
   let stored: string | null = null;
 
@@ -49,6 +82,7 @@ export function currentCheckoutAttempt(event: string): string | null {
 }
 
 export function saveCheckoutAttempt(event: string, key: string): void {
+  bindPageLifecycle();
   pageAttempts.set(event, key);
 
   try {

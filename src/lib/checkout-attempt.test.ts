@@ -3,14 +3,26 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 const ATTEMPT_KEY = "00000000-0000-4000-8000-000000000000";
 const STORAGE_KEY = "lectern:checkout-attempt:event-a";
 
+type PageTransitionListener = (transition: { persisted: boolean }) => void;
+
+const pageListeners = new Map<string, PageTransitionListener[]>();
+
+function dispatchPageTransition(type: "pagehide" | "pageshow", persisted = false): void {
+  for (const listener of pageListeners.get(type) ?? []) listener({ persisted });
+}
+
 function stubSessionStorage(initial: Record<string, string> = {}): Map<string, string> {
   const items = new Map<string, string>(Object.entries(initial));
 
+  pageListeners.clear();
   vi.stubGlobal("window", {
     sessionStorage: {
       getItem: (key: string) => items.get(key) ?? null,
       setItem: (key: string, value: string) => items.set(key, value),
       removeItem: (key: string) => items.delete(key),
+    },
+    addEventListener: (type: string, listener: PageTransitionListener) => {
+      pageListeners.set(type, [...(pageListeners.get(type) ?? []), listener]);
     },
   });
 
@@ -28,6 +40,53 @@ afterEach(() => {
 });
 
 describe("checkout attempt storage", () => {
+  it("writes the key back when the page unloads, so a reload resumes it", async () => {
+    const items = stubSessionStorage({ [STORAGE_KEY]: ATTEMPT_KEY });
+    const firstPage = await loadCheckoutAttempt();
+
+    expect(firstPage.currentCheckoutAttempt("event-a")).toBe(ATTEMPT_KEY);
+    expect(items.size).toBe(0);
+
+    dispatchPageTransition("pagehide");
+    expect(items.get(STORAGE_KEY)).toBe(ATTEMPT_KEY);
+
+    const reloaded = await loadCheckoutAttempt();
+
+    expect(reloaded.currentCheckoutAttempt("event-a")).toBe(ATTEMPT_KEY);
+  });
+
+  it("leaves no key in storage for a duplicated tab to copy while the page is open", async () => {
+    const items = stubSessionStorage({ [STORAGE_KEY]: ATTEMPT_KEY });
+    const { currentCheckoutAttempt } = await loadCheckoutAttempt();
+
+    currentCheckoutAttempt("event-a");
+
+    expect(new Map(items).has(STORAGE_KEY)).toBe(false);
+  });
+
+  it("takes the key out of storage again when the page returns from the back-forward cache", async () => {
+    const items = stubSessionStorage({ [STORAGE_KEY]: ATTEMPT_KEY });
+    const { currentCheckoutAttempt } = await loadCheckoutAttempt();
+
+    currentCheckoutAttempt("event-a");
+    dispatchPageTransition("pagehide");
+    dispatchPageTransition("pageshow", true);
+
+    expect(items.size).toBe(0);
+    expect(currentCheckoutAttempt("event-a")).toBe(ATTEMPT_KEY);
+  });
+
+  it("does not write back an attempt that was cleared", async () => {
+    const items = stubSessionStorage({ [STORAGE_KEY]: ATTEMPT_KEY });
+    const { clearCheckoutAttempt, currentCheckoutAttempt } = await loadCheckoutAttempt();
+
+    currentCheckoutAttempt("event-a");
+    clearCheckoutAttempt("event-a");
+    dispatchPageTransition("pagehide");
+
+    expect(items.size).toBe(0);
+  });
+
   it("consumes the stored key on the first read and remembers it", async () => {
     const items = stubSessionStorage({ [STORAGE_KEY]: ATTEMPT_KEY });
     const { currentCheckoutAttempt } = await loadCheckoutAttempt();

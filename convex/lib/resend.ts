@@ -17,6 +17,12 @@ export async function getEmailStatus(
   return await resend.status(ctx, emailId);
 }
 
+const EMAIL_ALREADY_SENT = "Email has already been sent";
+
+export function isEmailAlreadySentError(error: Error): boolean {
+  return error.message.includes(EMAIL_ALREADY_SENT);
+}
+
 export async function cancelEmail(ctx: MutationCtx | ActionCtx, emailId: EmailId): Promise<void> {
   await resend.cancelEmail(ctx, emailId);
 }

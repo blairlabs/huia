@@ -23,7 +23,7 @@ import {
 import { assertCoordinates } from "./lib/geo";
 import { spotsRemaining, validateCapacity } from "./lib/capacity";
 import { listActiveParticipantFields } from "./lib/participantFields";
-import { cancelEmail } from "./lib/resend";
+import { cancelEmail, isEmailAlreadySentError } from "./lib/resend";
 import { selectOverviewWorkingSet } from "./lib/orgOverview";
 import { uniqueSlug } from "./lib/slug";
 import { pendingUploadExpiresAt } from "./uploads";
@@ -582,7 +582,14 @@ async function cancelQueuedDelivery(ctx: MutationCtx, delivery: Doc<"emailDelive
 
   try {
     await cancelEmail(ctx, delivery.resendEmailId);
-  } catch {}
+  } catch (error) {
+    if (error instanceof Error && isEmailAlreadySentError(error)) return;
+
+    console.error("Could not cancel a queued email while deleting an event", {
+      deliveryId: delivery._id,
+      err: error,
+    });
+  }
 }
 
 const DELETE_BATCH = 100;

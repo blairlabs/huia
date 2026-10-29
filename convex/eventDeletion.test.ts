@@ -1,0 +1,109 @@
+/// <reference types="vite/client" />
+import type { EmailId } from "@convex-dev/resend";
+import * as resendTest from "@convex-dev/resend/test";
+import { convexTest } from "convex-test";
+import { afterEach, expect, test, vi } from "vitest";
+import { components, internal } from "./_generated/api";
+import type { Doc } from "./_generated/dataModel";
+import schema from "./schema";
+import {
+  insertAdmin,
+  insertEvent,
+  insertOrganization,
+  insertRegistration,
+} from "./test/lecternFixtures";
+
+const modules = import.meta.glob(["./**/*.ts", "!./**/*.test.ts"]);
+
+type TestApp = ReturnType<typeof setUpApp>;
+
+function emailId(value: string): EmailId {
+  // SAFETY: Resend's EmailId is a branded string; the test only needs the component's wire shape.
+  // eslint-disable-next-line typescript/no-unsafe-type-assertion -- Resend's EmailId is a branded string; the test only needs the component's wire shape.
+  return value as EmailId;
+}
+
+function setUpApp() {
+  const t = convexTest(schema, modules);
+  resendTest.register(t);
+
+  return t;
+}
+
+async function seedQueuedDelivery(t: TestApp, resendEmailId: EmailId) {
+  return await t.run(async (ctx) => {
+    const organization = await insertOrganization(ctx);
+    const event = await insertEvent(ctx, { orgId: organization._id });
+    const { user } = await insertAdmin(ctx, organization._id);
+    const { registration } = await insertRegistration(ctx, { event });
+
+    const campaignId = await ctx.db.insert("emailCampaigns", {
+      eventId: event._id,
+      channel: "email",
+      subject: "Event update",
+      body: "Hello {{ name }}",
+      fields: [],
+      status: "sent",
+      createdByUserId: user._id,
+      recipientCount: 1,
+      batchesStarted: 1,
+      updatedAt: Date.now(),
+    });
+
+    const deliveryId = await ctx.db.insert("emailDeliveries", {
+      campaignId,
+      eventId: event._id,
+      registrationId: registration._id,
+      toAddress: registration.attendeeEmail,
+      status: "queued",
+      resendEmailId,
+      updatedAt: Date.now(),
+    });
+
+    return { event, deliveryId };
+  });
+}
+
+function eventById(t: TestApp, eventId: Doc<"events">["_id"]) {
+  return t.run(async (ctx) => await ctx.db.get("events", eventId));
+}
+
+afterEach(() => {
+  vi.restoreAllMocks();
+});
+
+test("deleting an event logs a queued email it could not cancel and keeps deleting", async () => {
+  const t = setUpApp();
+  const { event, deliveryId } = await seedQueuedDelivery(t, emailId("email_missing"));
+  const logged = vi.spyOn(console, "error").mockImplementation(() => {});
+
+  await t.mutation(internal.events.cascadeDelete, { eventId: event._id });
+
+  expect(logged).toHaveBeenCalledWith(
+    "Could not cancel a queued email while deleting an event",
+    expect.objectContaining({ deliveryId }),
+  );
+  expect(await eventById(t, event._id)).toBeNull();
+});
+
+test("deleting an event ignores a queued email that already left the queue", async () => {
+  const t = setUpApp();
+
+  const sentEmailId = await t.mutation(components.resend.lib.createManualEmail, {
+    from: "tickets@events.local",
+    to: "participant@example.com",
+    subject: "Event update",
+  });
+
+  await t.mutation(components.resend.lib.updateManualEmail, {
+    emailId: sentEmailId,
+    status: "sent",
+  });
+  const { event } = await seedQueuedDelivery(t, emailId(sentEmailId));
+  const logged = vi.spyOn(console, "error").mockImplementation(() => {});
+
+  await t.mutation(internal.events.cascadeDelete, { eventId: event._id });
+
+  expect(logged).not.toHaveBeenCalled();
+  expect(await eventById(t, event._id)).toBeNull();
+});

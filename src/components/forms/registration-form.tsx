@@ -50,14 +50,8 @@ export function RegistrationForm({
   const register = useMutation(api.registrations.register);
   const createCheckout = useAction(api.checkoutsActions.createCheckout);
   const navigate = useNavigate();
-  // Identifies this paid attempt so a retry, double-submit, or return from Stripe
-  // resumes the same pending checkout. Lives in memory per form mount and crosses
-  // the redirect via sessionStorage. Rotated once the attempt registers, so a
-  // second registration with the same email gets its own checkout.
   const submissionKeyRef = useRef<string | null>(null);
 
-  // Returning from Stripe: resume the attempt stored before the redirect, and
-  // remove it so no other tab or later visit picks it up.
   useEffect(() => {
     const returning = takeCheckoutAttempt(event);
 
@@ -107,10 +101,6 @@ export function RegistrationForm({
       try {
         if (isPaid) {
           submissionKeyRef.current ??= crypto.randomUUID();
-          // Save before the request: prepare writes the seat hold before Stripe
-          // is contacted, and the reactive event query can flip this page to
-          // "full" mid-request. The saved key keeps the form mounted and lets a
-          // retry reuse the person's own hold instead of being blocked by it.
           saveCheckoutAttempt(event, submissionKeyRef.current);
 
           const result = await createCheckout({

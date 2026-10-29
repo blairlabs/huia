@@ -1,5 +1,3 @@
-// Pure event status rules shared by Convex functions and the frontend.
-// Keep this module free of server imports so `src/` can bundle it.
 import type { Doc } from "@/convex/_generated/dataModel";
 
 export type EventStatus = Doc<"events">["status"];

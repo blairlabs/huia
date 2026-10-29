@@ -57,17 +57,14 @@ import notoKrBold from "@fontsource/noto-sans-kr/files/noto-sans-kr-korean-700-n
 
 export type BadgeFontWeight = 400 | 500 | 600 | 700;
 
-/** WOFF source URLs for the weights a family actually ships, in one subset. */
 export type BadgeFontSources = Partial<Record<BadgeFontWeight, string>>;
 
-/** A Latin badge font family with both the basic Latin and Latin Extended subsets. */
 export type BadgeFontDefinition = {
   family: string;
   weights: BadgeFontSources;
   latinExtendedWeights: BadgeFontSources;
 };
 
-/** A CJK fallback family. These files carry no Latin Extended subset. */
 export type BadgeCjkFontDefinition = {
   family: string;
   weights: BadgeFontSources;
@@ -84,8 +81,6 @@ export const BADGE_FONT_FAMILIES = [
 
 export const BADGE_CJK_FONT_FAMILIES = ["Noto Sans SC", "Noto Sans JP", "Noto Sans KR"] as const;
 
-/** Family name for a font's Latin Extended subset: macrons and other diacritics the
- * basic Latin files omit. React-pdf needs a separate family to fall back per glyph. */
 export function badgeLatinExtendedFontFamily(family: string): string {
   return `${family} Latin Extended`;
 }
@@ -137,7 +132,6 @@ export const BADGE_FONTS: BadgeFontDefinition[] = [
     },
   },
   {
-    // Lato ships only regular and bold, so its picker offers those two alone.
     family: "Lato",
     weights: { 400: latoRegular, 700: latoBold },
     latinExtendedWeights: { 400: latoLatinExtendedRegular, 700: latoLatinExtendedBold },
@@ -178,7 +172,6 @@ export const ALL_BADGE_FONTS = [...BADGE_FONTS, ...BADGE_CJK_FONTS];
 
 const BADGE_FONT_WEIGHTS = [400, 500, 600, 700] as const;
 
-/** Weights the family has a distinct face for, ascending. Falls back to all four. */
 export function badgeFontWeights(family: string): BadgeFontWeight[] {
   const weights = ALL_BADGE_FONTS.find((font) => font.family === family)?.weights;
 
@@ -187,7 +180,6 @@ export function badgeFontWeights(family: string): BadgeFontWeight[] {
   return BADGE_FONT_WEIGHTS.filter((weight) => weights[weight] !== undefined);
 }
 
-/** Nearest weight the family supports, so switching family never leaves a dead selection. */
 export function closestBadgeFontWeight(family: string, weight: BadgeFontWeight): BadgeFontWeight {
   return badgeFontWeights(family).reduce((closest, candidate) =>
     Math.abs(candidate - weight) < Math.abs(closest - weight) ? candidate : closest,

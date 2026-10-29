@@ -3,10 +3,6 @@ import { rasterizeToPng } from "@/lib/rasterize-image";
 
 const NO_LOGOS: string[] = [];
 
-// Convert org/sponsor logo URLs (which may be WebP) into PNG data URLs the PDF
-// renderer can embed; logos are omitted until their conversion resolves, so the
-// renderer never sees an unsupported source. Each result remembers its source,
-// so a result for an earlier URL is ignored rather than cleared by an effect.
 export function useRasterizedLogos(
   orgLogoUrl: string | null | undefined,
   sponsorLogoUrls: string[],

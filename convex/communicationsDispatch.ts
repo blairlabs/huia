@@ -5,21 +5,10 @@ import type { Doc, Id } from "./_generated/dataModel";
 import { internalMutation, internalQuery, type MutationCtx } from "./_generated/server";
 import { getEmailStatus, sendEmail, type SentEmail } from "./lib/resend";
 
-// Recipients per batch. Each batch is one dispatch mutation, one Node action and
-// one finishCampaignBatch mutation, run one after another, so the campaign
-// document has a single writer and takes a couple of writes per batch rather than
-// one per delivery.
 const DISPATCH_BATCH = 100;
 
-// The send action runs for at most 10 minutes. A batch still active well past
-// that lost its action, so the stalled-campaign sweep fails what it left
-// pending and moves the campaign on.
 const STALLED_BATCH_MS = 30 * 60 * 1000;
 
-// The Resend component retries a failed send 5 times with exponential backoff
-// from 30s (about 15 minutes in total) and emits no event when it gives up.
-// Deliveries still "queued" after this long are reconciled from the
-// component's own status.
 const QUEUED_RECONCILE_AFTER_MS = 60 * 60 * 1000;
 const RECONCILE_BATCH = 100;
 
@@ -27,9 +16,6 @@ const SEND_INCOMPLETE_ERROR = "Send did not complete";
 
 type DeliveryStatus = Doc<"emailDeliveries">["status"];
 
-// Statuses only move forward. Resend webhook events can arrive out of order
-// (e.g. delivered before sent), so a lower-ranked event never overwrites a
-// higher one.
 const DELIVERY_STATUS_RANK: Record<DeliveryStatus, number> = {
   pending: 0,
   queued: 1,
@@ -57,10 +43,6 @@ async function applyDeliveryUpdate(
   return true;
 }
 
-// Walks one page of the event's registrations, inserting a pending delivery for
-// every registration (service messages, no opt-out: one email per registration),
-// then hands the page to the send action. The first invocation moves the campaign
-// to "sending"; cancelScheduled only accepts "scheduled", so a racing cancel fails.
 export const dispatch = internalMutation({
   args: {
     campaignId: v.id("emailCampaigns"),
@@ -71,9 +53,6 @@ export const dispatch = internalMutation({
 
     if (!campaign || campaign.status === "canceled") return;
 
-    // The first dispatch claims the campaign. A second first dispatch — a
-    // send-now whose cancel lost the race to a scheduled run that had already
-    // started — sees the claim and stops, so nobody is emailed twice.
     if (cursor === null && campaign.dispatchStartedAt !== undefined) return;
 
     const now = Date.now();
@@ -152,18 +131,11 @@ async function continueOrFinish(
   await ctx.db.patch("emailCampaigns", campaignId, { status: "sent", sentAt: now, updatedAt: now });
 }
 
-// How to record the failure of a batch's pending deliveries.
 type PendingDeliveryFailure = {
   error: string;
-  // When set, a pending delivery whose registration is gone records this
-  // instead, and the batch's registrations are read alongside the deliveries.
   missingRegistrationError?: string;
 };
 
-// Fails every delivery in `deliveryIds` that is still pending, in the given order:
-// the single rule for settling a batch, shared by a batch the send action left
-// behind and a failure the action reports itself. Reads run concurrently, then
-// patches run one at a time so each delivery row is written once.
 async function settlePendingDeliveries(
   ctx: MutationCtx,
   deliveryIds: Id<"emailDeliveries">[],
@@ -200,9 +172,6 @@ async function settlePendingDeliveries(
   }
 }
 
-// Closes the campaign's active batch: any of its deliveries the send action
-// left pending is failed (so nothing stays pending once the campaign moves
-// on), and the next page is dispatched.
 async function closeActiveBatch(ctx: MutationCtx, campaign: Doc<"emailCampaigns">) {
   const batch = campaign.activeBatch;
 
@@ -219,9 +188,6 @@ async function closeActiveBatch(ctx: MutationCtx, campaign: Doc<"emailCampaigns"
   await continueOrFinish(ctx, campaign._id, batch.nextCursor);
 }
 
-// Called by the send action when its batch is done. Guarded on the batch
-// number so a late call for a batch the stalled sweep already closed does
-// nothing.
 export const finishCampaignBatch = internalMutation({
   args: { campaignId: v.id("emailCampaigns"), batchNumber: v.number() },
   handler: async (ctx, { campaignId, batchNumber }) => {
@@ -232,9 +198,6 @@ export const finishCampaignBatch = internalMutation({
   },
 });
 
-// Everything the send action needs to render a batch, read in one query.
-// Deliveries that are no longer pending or whose registration is gone are
-// left out; finishCampaignBatch settles them.
 export const batchSendData = internalQuery({
   args: {
     campaignId: v.id("emailCampaigns"),
@@ -289,10 +252,6 @@ export const batchSendData = internalQuery({
   },
 });
 
-// Sends one rendered email through `sendEmail`. The registration re-check, the
-// enqueue and the status change happen in one transaction: a participant removed
-// mid-campaign is never queued, and the address must still be current (else
-// "stale"). The pending guard plus the idempotency key queue a delivery at most once.
 export const enqueueDelivery = internalMutation({
   args: {
     deliveryId: v.id("emailDeliveries"),
@@ -378,10 +337,6 @@ async function findDeliveryForEmail(ctx: MutationCtx, sent: SentEmail) {
     .unique();
 }
 
-// Records a Resend event on the campaign delivery for the email; events for other
-// email (confirmations, waitlist) have no delivery and are ignored. Touches only
-// the delivery row, never the campaign. Driven by Resend webhooks through
-// handleEmailEvent and, for dev outbox email, by the simulated events in devOutbox.ts.
 export async function recordEmailEvent(ctx: MutationCtx, sent: SentEmail, event: EmailEvent) {
   const update = deliveryUpdateFromEvent(event);
 
@@ -392,7 +347,6 @@ export async function recordEmailEvent(ctx: MutationCtx, sent: SentEmail, event:
   await applyDeliveryUpdate(ctx, delivery, update);
 }
 
-// Resend component `onEmailEvent` callback.
 export const handleEmailEvent = internalMutation({
   args: vOnEmailEventArgs,
   handler: async (ctx, { id, event }) => {
@@ -421,7 +375,6 @@ function deliveryUpdateFromStatus(status: EmailStatus | null): DeliveryUpdate | 
   }
 }
 
-// The email's current outcome, read from wherever it was sent.
 async function deliveryUpdateFromEmail(
   ctx: MutationCtx,
   delivery: Doc<"emailDeliveries">,
@@ -441,10 +394,6 @@ async function deliveryUpdateFromEmail(
   return { status: "failed", error: SEND_INCOMPLETE_ERROR };
 }
 
-// Cron: the component gives up on a send without emitting an event, so read
-// its status for deliveries still "queued" well after the retry window and
-// persist the outcome. Rows still in flight are touched so the next run moves
-// on to older ones instead of rescanning them.
 export const reconcileQueuedDeliveries = internalMutation({
   args: {},
   handler: async (ctx) => {
@@ -474,9 +423,6 @@ export const reconcileQueuedDeliveries = internalMutation({
   },
 });
 
-// Cron: a send action that died (timeout, crash) never calls
-// finishCampaignBatch, leaving the campaign "sending". Close any batch that
-// has been active far longer than an action can run.
 export const recoverStalledCampaigns = internalMutation({
   args: {},
   handler: async (ctx) => {

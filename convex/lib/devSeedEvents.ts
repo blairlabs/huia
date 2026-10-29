@@ -1,8 +1,3 @@
-// The Events in the local-development dataset written by `pnpm db:seed`, and
-// everything under them. Plain data: convex/devSeed.ts interprets it through the
-// same helpers the app uses, so denormalised counts and tallies stay consistent.
-// Dates are days from the seed date (UTC), so upcoming Events stay upcoming.
-
 import type { BadgeConfigInput } from "./badge_config";
 import type { SeedImage } from "./devSeedFixtures";
 import { seedPeople, seedPeopleSlice, type SeedPerson } from "./devSeedPeople";
@@ -19,7 +14,6 @@ export type SeedEventKey =
 type SeedAnswer = string | boolean;
 
 export type SeedParticipantField = {
-  /** Must equal the key the app derives from the label (slugified). */
   key: string;
   label: string;
   type: "text" | "textarea" | "select" | "checkbox";
@@ -28,16 +22,13 @@ export type SeedParticipantField = {
 };
 
 export type SeedRegistration = SeedPerson & {
-  /** Answers by Participant Field key. */
   answers?: Record<string, SeedAnswer>;
-  /** Minutes after the Event's start date (UTC midnight) the Ticket was checked in. */
   checkedInAtMinute?: number;
 };
 
 export type SeedDiscountCode = {
   code: string;
   type: "percent" | "amount" | "free";
-  /** Percent off, or cents off for `amount`. Ignored for `free`. */
   value: number;
   maxUses?: number;
   usedCount: number;
@@ -54,14 +45,12 @@ export type SeedCampaign =
       subject: string;
       body: string;
       daysBeforeSeed: number;
-      /** Delivery outcomes by Registration index; every other delivery is delivered. */
       outcomes: Record<number, DeliveryOutcome>;
     }
   | {
       status: "scheduled";
       subject: string;
       body: string;
-      /** Hours after the seed date (UTC midnight) the Campaign sends. */
       sendInHours: number;
     };
 
@@ -70,17 +59,12 @@ export type SeedEvent = {
   name: string;
   status: "draft" | "waitlist" | "accepting" | "closed";
   ticketPriceCents: number;
-  /** Defaults to 0: unlimited. */
   capacity?: number;
-  /** Defaults to false: one Registration per email. */
   allowMultipleRegistrationsPerEmail?: boolean;
   location: string;
   contactEmail?: string;
-  /** Days from the seed date (UTC) to the start date; negative for past events. */
   startInDays: number;
-  /** Length in days, inclusive. Defaults to a single day. */
   durationDays?: number;
-  /** Description paragraphs. */
   description: string[];
   cover?: SeedImage;
   waitlistConfirmationText?: string;
@@ -127,12 +111,10 @@ function nightMarketRegistrations(): SeedRegistration[] {
   );
 }
 
-// Parents from the people list: Aroha Ngata, James Wilson, Grace Chen, Ana Faleolo.
 function seedPersonEmail(index: number): string {
   return seedPeople[index].email;
 }
 
-// A parent registering two children shares one email across Registrations.
 function kidsCodingRegistrations(): SeedRegistration[] {
   return [
     { name: "Kauri Ngata", email: seedPersonEmail(0), answers: { age: "8–9" } },
@@ -320,9 +302,7 @@ export const seedEvents: readonly SeedEvent[] = [
     name: "Kids Coding Saturday",
     status: "accepting",
     ticketPriceCents: 0,
-    // A capped free Event, so "spots left" and a full Event are visible in dev.
     capacity: 25,
-    // Parents register more than one child under their own email.
     allowMultipleRegistrationsPerEmail: true,
     location: "Tūranga Central Library, Christchurch",
     startInDays: 14,

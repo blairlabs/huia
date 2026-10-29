@@ -1,4 +1,3 @@
-/** Event dates are calendar days stored as UTC midnight of that day. */
 export const APP_LOCALE = "en-NZ";
 
 const eventDateFormat = new Intl.DateTimeFormat(APP_LOCALE, {
@@ -55,7 +54,6 @@ export function eventDateFromInput(value: string): number | undefined {
   return Number.isNaN(ts) ? undefined : ts;
 }
 
-/** True when `value` is a real calendar date in `YYYY-MM-DD` form. */
 export function isValidEventDateInput(value: string): boolean {
   const match = /^(\d{4})-(\d{2})-(\d{2})$/.exec(value);
 
@@ -88,11 +86,6 @@ function dateTimeFormat(timeZone: string): Intl.DateTimeFormat {
   return formatter;
 }
 
-/**
- * Human-readable date and time in the Organisation's time zone, e.g. for
- * scheduled/sent email timestamps. Event dates use `formatEventDates`, which
- * stays in UTC because they are calendar days.
- */
 export function formatDateTime(ts: number, timeZone: string): string {
   return dateTimeFormat(timeZone).format(new Date(ts));
 }
@@ -117,12 +110,10 @@ export function priceFromInput(value: string): number {
   return Math.round(parsed * 100);
 }
 
-/** Every IANA time zone the runtime knows, for the Organisation settings picker. */
 export function supportedTimeZones(): string[] {
   return Intl.supportedValuesOf("timeZone");
 }
 
-/** Strict decimal-dollar parser for ticket prices. Rejects scientific notation. */
 export function parseTicketPriceCents(value: string): number | null {
   const trimmed = value.trim();
 

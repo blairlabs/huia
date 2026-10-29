@@ -29,7 +29,6 @@ function readDismissed(storageKey: string | undefined): boolean {
   try {
     return localStorage.getItem(storageKey) === "true";
   } catch {
-    // localStorage may throw SecurityError when storage is blocked.
     return false;
   }
 }
@@ -40,19 +39,15 @@ export function WarningBanner({
   className,
 }: {
   children: ReactNode;
-  /** When set, the banner is dismissable and the dismissal persists in localStorage. */
   storageKey?: string;
   className?: string;
 }) {
-  // localStorage is a browser-only external store: the server snapshot is
-  // "not dismissed", and React re-reads it after hydration without an effect.
   const storedDismissed = useSyncExternalStore(
     subscribeToDismissal,
     () => readDismissed(storageKey),
     () => false,
   );
 
-  // Dismissing must hide the banner even when the browser blocks storage.
   const [dismissedKey, setDismissedKey] = useState<string | null>(null);
   const dismissed = storedDismissed || (storageKey !== undefined && dismissedKey === storageKey);
 
@@ -64,10 +59,7 @@ export function WarningBanner({
 
     try {
       localStorage.setItem(storageKey, "true");
-    } catch {
-      // localStorage may throw SecurityError when storage is blocked. The
-      // session fallback above still hides the banner.
-    }
+    } catch {}
 
     notifyDismissal();
   };

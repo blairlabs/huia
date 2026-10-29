@@ -63,7 +63,6 @@ async function seedEvent(
   });
 }
 
-/** Adds one optional text Participant Field and returns its id, the answer key. */
 async function addTextParticipantField(
   t: ReturnType<typeof convexTest>,
   eventId: Id<"events">,
@@ -83,7 +82,6 @@ async function addTextParticipantField(
   );
 }
 
-/** Stubs fetch, returning 204, and records every request body. */
 function captureDiscordRequests(): Array<{ url: string; body: string }> {
   const requests: Array<{ url: string; body: string }> = [];
 
@@ -262,8 +260,6 @@ test("a free registration notifies with only safe fields and the accent colour",
   const ticket = await t.run(async (ctx) => await ctx.db.query("tickets").first());
   expect(ticket?.accessToken).toBeTruthy();
 
-  // Hard privacy rule: an email address, field answer or ticket token never
-  // leaves Lectern.
   const sent = JSON.stringify(payload);
   expect(sent).not.toContain("ada@example.com");
   expect(sent).not.toContain("organiser-secret@example.com");
@@ -447,7 +443,6 @@ test("a rejected fetch does not fail registration and records a failure", async 
     }),
   ).resolves.toBeDefined();
 
-  // The delivery action swallows the failure rather than throwing.
   await t.finishAllScheduledFunctions(() => {});
 
   const webhook = await t.run(
@@ -458,7 +453,6 @@ test("a rejected fetch does not fail registration and records a failure", async 
         .first(),
   );
 
-  // An unknown outcome is not retried: Discord may already have the message.
   expect(fetchMock).toHaveBeenCalledTimes(1);
   expect(webhook?.lastError).toBe("Could not reach Discord");
   expect(webhook?.lastAttemptAt).toBeTruthy();

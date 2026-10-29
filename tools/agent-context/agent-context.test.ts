@@ -3,11 +3,6 @@ import { readdirSync, readFileSync } from "node:fs";
 import path from "node:path";
 import { describe, expect, it } from "vitest";
 
-// The model pays for every injected byte on every turn, so growth is a decision,
-// not a refactor side effect: recompute the numbers here and update budget.json.
-// AGENTS.md, CLAUDE.md and CONTEXT.md are injected; so are each skill's name and
-// description. Skill bodies are read on demand, so they are not counted.
-
 const repoRoot = path.resolve(import.meta.dirname, "../..");
 const skillsDirectory = path.join(repoRoot, ".agents/skills");
 
@@ -25,7 +20,6 @@ const budget: Budget = JSON.parse(
 const utf8Bytes = (text: string) => Buffer.byteLength(text, "utf8");
 const bytesOf = (file: string) => utf8Bytes(readFileSync(path.join(repoRoot, file), "utf8"));
 
-/** One frontmatter value, with a folded or quoted block flattened to one line. */
 function frontmatterValue(source: string, field: string): string {
   const frontmatter = /^---\n([\s\S]*?)\n---/u.exec(source)?.[1];
 

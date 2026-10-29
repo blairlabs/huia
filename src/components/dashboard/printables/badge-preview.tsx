@@ -28,7 +28,6 @@ function HtmlBadgePreview({
 }) {
   const accentHeightPt = mmToPt(config.accentHeightMm);
 
-  // Layout depends only on these inputs, so unrelated re-renders reuse it.
   const layout = useMemo(
     () => computeBadgeLayout({ config, branding, widthPt, heightPt }),
     [config, branding, widthPt, heightPt],
@@ -214,8 +213,6 @@ function sameGeometry(a: PageGeometry, b: PageGeometry): boolean {
 export function BadgePreview({ branding, config }: BadgePreviewProps) {
   const [lastValidGeometry, setLastValidGeometry] = useState(() => pageGeometryOf(config));
 
-  // Out-of-bounds dimensions can create absurd preview geometry, so freeze the
-  // preview on the last valid size while the user types an invalid value.
   const valid = isBadgeSizeValid(config);
   const geometry = pageGeometryOf(config);
 
@@ -251,8 +248,7 @@ export function BadgePreview({ branding, config }: BadgePreviewProps) {
       <div className="w-full max-w-sm" style={{ aspectRatio: cellAspectRatio }}>
         <svg
           aria-label="Badge preview"
-          // An inline SVG cannot be an <img>.
-          // eslint-disable-next-line jsx-a11y/prefer-tag-over-role
+          // eslint-disable-next-line jsx-a11y/prefer-tag-over-role -- An inline SVG cannot be an img.
           role="img"
           viewBox={`0 0 ${cellWidthPt} ${cellHeightPt}`}
           className="block size-full select-none"

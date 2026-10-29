@@ -8,9 +8,6 @@ import { validateImageStorage } from "./lib/images";
 import { zMutation } from "./lib/zod_mutations";
 import { pendingUploadExpiresAt } from "./uploads";
 
-// Sponsor logos are uploaded full-resolution (no client-side optimisation for
-// v1), so allow a larger ceiling than the org logo while still rejecting files
-// that are too big.
 const SPONSOR_LOGO_MAX_BYTES = 4 * 1024 * 1024;
 const MAX_SPONSOR_LOGOS = 10;
 
@@ -270,7 +267,6 @@ export const removeSponsorLogo = mutation({
   handler: async (ctx, { eventId, storageId }) => {
     const { template } = await requireTemplateForMutation(ctx, eventId);
 
-    // Only delete blobs this template owns — never an arbitrary storage id.
     if (!template.sponsorLogos.some((logo) => logo.storageId === storageId)) return;
     await ctx.storage.delete(storageId);
 

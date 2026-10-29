@@ -29,10 +29,6 @@ function OrgSettingsUnsavedGuard() {
   );
 }
 
-/**
- * One card of the organisation settings page: its own form, Save button and
- * unsaved-changes guard, so saving a card never carries another card's edits.
- */
 export function OrgSettingsFormCard({
   title,
   description,

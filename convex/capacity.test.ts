@@ -21,7 +21,6 @@ const modules = import.meta.glob(["./**/*.ts", "!./**/*.test.ts"]);
 const CHECKOUT_TTL_MS = 35 * 60 * 1000;
 
 beforeEach(() => {
-  // Paid checkouts refuse to start without a Stripe key; no request is made.
   vi.stubEnv("STRIPE_SECRET_KEY", "sk_test_fixture");
   vi.useFakeTimers();
   vi.setSystemTime(new Date("2026-10-28T09:00:00.000Z"));
@@ -295,7 +294,6 @@ test("completion without a hold refunds an overflow payment instead of overselli
   expect(state.event?.registeredCount).toBe(1);
   expect(state.scheduled.some((job) => job.name.includes("refundOverflowPayment"))).toBe(true);
 
-  // A replayed webhook for the refunded checkout schedules nothing new.
   const replay = await t.mutation(internal.checkouts.complete, {
     stripeSessionId: "cs_overflow",
   });
@@ -311,7 +309,6 @@ test("a superseding resubmission does not double-hold or block on its own hold",
   const first = await prepare(t, event.slug, "ana@example.com", submissionKey);
   expect(first.kind).toBe("paid");
 
-  // Edited details under the same attempt: the old checkout is superseded.
   const second = await prepare(t, event.slug, "ana@example.com", submissionKey, "Ana N. Ngata");
   expect(second.kind).toBe("paid");
 
@@ -418,7 +415,6 @@ test("markProcessing keeps a hold through the sweep and lazy reclamation", async
   });
   await t.mutation(internal.checkouts.markProcessing, { stripeSessionId: "cs_async_processing" });
 
-  // Well past the normal 35-minute hold, still inside the async-payment window.
   vi.setSystemTime(new Date(Date.now() + CHECKOUT_TTL_MS + 60_000));
   await t.mutation(internal.checkouts.sweepExpired, {});
 
@@ -430,7 +426,6 @@ test("markProcessing keeps a hold through the sweep and lazy reclamation", async
   expect(held.checkout?.status).toBe("pending");
   expect(held.event?.heldCount).toBe(1);
 
-  // The in-flight payment's seat is not a lapsed hold to reclaim.
   await expect(prepare(t, event.slug, "bea@example.com")).rejects.toThrow("This event is full");
 });
 
@@ -465,7 +460,6 @@ test("a live hold cannot oversell an Event already filled by Registrations", asy
       seatHeld: true,
     });
 
-    // A hold taken while the Event had room, now that a Registration caught up.
     await ctx.db.patch("events", event._id, { heldCount: 1, updatedAt: Date.now() });
 
     return checkout._id;
@@ -496,8 +490,6 @@ test("raising an unlimited Event to a limit leaves live unheld checkouts to comp
   const anaCheckoutId = paidCheckoutId(await prepare(t, event.slug, "ana@example.com"));
   const beaCheckoutId = paidCheckoutId(await prepare(t, event.slug, "bea@example.com"));
 
-  // Unlimited Events do not hold seats, so two live checkouts commit nothing
-  // and a limit of 1 is allowed; whichever pays first takes the seat.
   const admin = await t.run(async (ctx) => await insertAdmin(ctx, event.orgId));
 
   await t.withIdentity({ subject: admin.user.subject }).mutation(api.events.update, {
@@ -540,8 +532,6 @@ test("a lapsed hold is released at its expiry and frees the public spot", async 
 
   const checkoutId = paidCheckoutId(await prepare(t, event.slug, "ana@example.com"));
 
-  // The query reads the counters only; the hold is a taken spot until the
-  // scheduled release materialises its expiry.
   const before = await t.query(api.events.getPublic, { eventSlug: event.slug });
   expect(before?.event.spotsRemaining).toBe(0);
 
@@ -577,8 +567,6 @@ test("markProcessing moves the scheduled release past the async-payment window",
   });
   await t.mutation(internal.checkouts.markProcessing, { stripeSessionId: "cs_async_release" });
 
-  // The original job at the 35-minute expiry runs first and must not release
-  // the seat that the in-flight payment still holds.
   vi.advanceTimersByTime(CHECKOUT_TTL_MS + 60_000);
   await t.finishInProgressScheduledFunctions();
 
@@ -590,7 +578,6 @@ test("markProcessing moves the scheduled release past the async-payment window",
   expect(held.checkout?.status).toBe("pending");
   expect(held.event?.heldCount).toBe(1);
 
-  // The replacement job releases it when the extended window closes.
   await t.finishAllScheduledFunctions(vi.runAllTimers);
 
   const released = await t.run(async (ctx) => ({
@@ -667,7 +654,6 @@ test("the refund-failure count ignores successful refunds and clears a later suc
 
   expect(refunds).toEqual({ count: 1, capped: false });
 
-  // A later status check can still succeed; the Admin notice must stop counting it.
   await t.mutation(internal.checkouts.markRefunded, { checkoutId: failedId });
 
   const cleared = await t.run(async (ctx) => await ctx.db.get("checkoutSessions", failedId));

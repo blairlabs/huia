@@ -17,7 +17,6 @@ const timeZoneSchema = z.object({
   timeZone: z.string().refine(isValidTimeZone, "Choose a valid time zone"),
 });
 
-/** Every IANA zone, keeping the saved one selectable when the runtime omits it. */
 function timeZoneOptions(current: string) {
   const zones = supportedTimeZones();
 

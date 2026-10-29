@@ -8,7 +8,6 @@ import { nowSeconds, randomId, type Params } from "./http.ts";
 const ATTEMPTS = 3;
 const RETRY_DELAY_MS = 1000;
 
-/** The `Stripe-Signature` header: HMAC-SHA256 of `${t}.${payload}` keyed with the secret. */
 function sign(payload: string, secret: string): string {
   const timestamp = nowSeconds();
   const signature = createHmac("sha256", secret).update(`${timestamp}.${payload}`).digest("hex");
@@ -16,11 +15,6 @@ function sign(payload: string, secret: string): string {
   return `t=${timestamp},v1=${signature}`;
 }
 
-/**
- * POSTs a signed payload to a Convex HTTP action. Retries a few times (Stripe
- * retries for days) and logs, but never throws: like Stripe, a failed
- * delivery does not undo the state change that caused it.
- */
 async function deliver(path: string, type: string, payload: string, secret: string) {
   const siteUrl = readLocalConvexSiteUrl();
 
@@ -51,10 +45,6 @@ async function deliver(path: string, type: string, payload: string, secret: stri
   }
 }
 
-/**
- * A v1 snapshot event for a checkout session on the account that owns the API
- * key, delivered to that account's endpoint at /webhooks/stripe.
- */
 export async function deliverCheckoutEvent(type: string, object: Params) {
   const event = {
     id: randomId("evt", 24),

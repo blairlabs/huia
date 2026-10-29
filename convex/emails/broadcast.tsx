@@ -11,10 +11,6 @@ type Line = { id: string; text: string; isLast: boolean };
 
 type Paragraph = { id: string; lines: Line[] };
 
-// Text-only for now: the body is split into paragraphs on blank lines, and each
-// paragraph's single newlines become soft line breaks. Positional ids are
-// assigned here (not at render time) so repeated lines still get stable keys
-// without relying on the array index inside JSX.
 function toParagraphs(bodyText: string): Paragraph[] {
   return bodyText
     .replaceAll("\r\n", "\n")

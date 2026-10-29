@@ -1,20 +1,12 @@
-// Shared badge sizing rules, imported by both the Convex mutation (server-side
-// enforcement) and the client customiser (live validation) so the two can never
-// drift. Keep this module free of server-only imports.
-
 export type PaperSize = "a4" | "a3";
 
 export type SheetOrientation = "portrait" | "landscape";
 
-// Minimum disallows degenerate sizes; a zero/empty dimension produces a 0×0 PDF
-// page that crashes the renderer.
 export const MIN_BADGE_MM = 30;
 export const LOGO_SIZE_MIN_MM = 3;
 export const ORG_LOGO_SIZE_MAX_MM = 30;
 export const SPONSOR_LOGO_SIZE_MAX_MM = 20;
 
-// Layout spacing bounds, shared between the client customiser and the Convex
-// mutation so validation never drifts.
 export const MIN_CONTENT_PADDING_MM = 0;
 export const MAX_CONTENT_PADDING_MM = 20;
 export const MIN_ACCENT_HEIGHT_MM = 0;
@@ -34,13 +26,11 @@ export const MAX_CUT_GUIDE_STROKE_WIDTH_MM = 2;
 export const MIN_BADGE_CORNER_RADIUS_MM = 0;
 export const MAX_BADGE_CORNER_RADIUS_MM = 50;
 
-// Sheet dimensions in millimetres.
 export const SHEET_MM: Record<PaperSize, { width: number; height: number }> = {
   a4: { width: 210, height: 297 },
   a3: { width: 297, height: 420 },
 };
 
-// Default margin reserved on each edge so a badge (plus cut guides) always fits.
 export const DEFAULT_SHEET_MARGIN_MM = 8;
 
 export function sheetDimensionsMm(

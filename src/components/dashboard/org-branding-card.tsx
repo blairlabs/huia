@@ -31,7 +31,6 @@ export function OrgBrandingCard({ org, isAdmin }: { org: Org; isAdmin: boolean }
       try {
         const parsed = brandingSchema.parse(value);
         await update({ accentColor: parsed.accent });
-        // Clear the dirty state so normalised server values sync back in.
         resetIfUnedited(form, value, parsed);
         toast.success("Branding saved");
       } catch (err) {

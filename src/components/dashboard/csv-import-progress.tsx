@@ -1,7 +1,6 @@
 import { Progress, ProgressLabel, ProgressValue } from "@/components/ui/progress";
 import type { CsvImportProgress } from "@/hooks/use-csv-import";
 
-/** Progress bar shared by the CSV import dialogs. */
 export function CsvImportProgressBar({
   progress,
   failedCount,

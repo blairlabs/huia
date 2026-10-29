@@ -3,44 +3,32 @@ import { toast } from "sonner";
 import { chunk } from "@/lib/chunk";
 import { getUserErrorMessage } from "@/lib/errors";
 
-/** One row the import mutation rejected, with the reason shown in the dialog. */
 export type CsvImportFailure = {
   rowNumber: number;
   email: string;
   reason: string;
 };
 
-/** Batch counts for the progress bar. `processed` includes imported and failed rows. */
 export type CsvImportProgress = {
   total: number;
   processed: number;
   imported: number;
 };
 
-/** What one import mutation call reports back. */
 export type CsvImportBatchResult = {
   imported: number;
   failed: CsvImportFailure[];
 };
 
 type CsvImportOptions<TCsv, TRow> = {
-  /** Read the chosen file into the dialog's own CSV shape. */
   parse: (file: File) => Promise<TCsv>;
-  /** Build mutation rows from the parsed CSV. The caller owns column mapping. */
   buildRows: (csv: TCsv) => TRow[];
-  /** Send one batch to the import mutation. */
   runBatch: (rows: TRow[]) => Promise<CsvImportBatchResult>;
-  /** Maximum rows per mutation call. */
   batchSize: number;
-  /** Wording for a count, such as "3 participant(s)" or "1 waitlist entry". */
   describeImported: (count: number) => string;
-  /** Toast fallback when the mutation fails without a readable message. */
   importErrorFallback: string;
-  /** Close the dialog after every row imports. Partial failures keep it open. */
   closeOnSuccess?: boolean;
-  /** Caller state to seed from a newly parsed CSV, such as column mappings. */
   onParsed?: (csv: TCsv) => void;
-  /** Caller state to drop when the loaded CSV clears, such as column mappings. */
   onClear?: () => void;
 };
 
@@ -56,12 +44,6 @@ function partialImportMessage(
   return `Before the error, imported ${describeImported(imported)} and failed ${failed} row(s).`;
 }
 
-/**
- * Shared state for the CSV import dialogs: the stale-parse guard, the
- * do-not-close-mid-import guard, batching, progress, and partial-failure
- * reporting. Callers own parsing, column mapping, row building, and batching
- * hooks because those differ per import.
- */
 export function useCsvImport<TCsv, TRow>({
   parse,
   buildRows,
@@ -106,7 +88,6 @@ export function useCsvImport<TCsv, TRow>({
       if (parseRequestRef.current !== parseRequest) return;
       setCsv(parsed);
       onParsed?.(parsed);
-      // Row count comes from buildRows so the bar knows the total before import.
       setProgress({ total: buildRows(parsed).length, processed: 0, imported: 0 });
     } catch (err) {
       if (parseRequestRef.current !== parseRequest) return;

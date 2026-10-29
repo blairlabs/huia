@@ -26,7 +26,6 @@ import {
 } from "@/components/ui/table";
 import { Empty, EmptyDescription, EmptyHeader, EmptyTitle } from "@/components/ui/empty";
 
-/** Table features shared by every dashboard data table. */
 export const dataTableFeatures = tableFeatures({
   columnFilteringFeature,
   columnVisibilityFeature,
@@ -35,7 +34,6 @@ export const dataTableFeatures = tableFeatures({
   rowSortingFeature,
   filteredRowModel: createFilteredRowModel(),
   sortedRowModel: createSortedRowModel(),
-  // The functions `sortFn: "auto"` can pick besides the built-in `basic`.
   sortFns: { alphanumeric: sortFn_alphanumeric, datetime: sortFn_datetime, text: sortFn_text },
   columnMeta: metaHelper<{ className?: string; label?: string }>(),
 });

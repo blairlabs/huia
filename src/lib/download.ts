@@ -1,4 +1,3 @@
-/** Trigger a browser download for the given blob. */
 export function downloadBlob(blob: Blob, filename: string) {
   const url = URL.createObjectURL(blob);
   const link = document.createElement("a");

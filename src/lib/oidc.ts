@@ -4,11 +4,6 @@ import { env } from "./env";
 
 export type AuthConfig = { issuer: string; clientId: string };
 
-/**
- * Authentik in production, or the in-repo issuer `pnpm dev` starts. The browser
- * reads the local issuer only from a dev build, whatever a deployed build's
- * environment holds.
- */
 export function findAuthConfig(): AuthConfig | null {
   const localIssuer = import.meta.env.DEV ? env.VITE_LOCAL_AUTH_ISSUER : undefined;
 
@@ -22,7 +17,6 @@ export function findAuthConfig(): AuthConfig | null {
 const sessionSchema = z.object({
   idToken: z.string(),
   refreshToken: z.string().optional(),
-  /** Unix milliseconds at which the ID token expires. */
   expiresAt: z.number(),
 });
 
@@ -52,7 +46,6 @@ const tokenResponseSchema = z.object({
 
 type TokenResponse = z.infer<typeof tokenResponseSchema>;
 
-/** A token-endpoint rejection that carries the OAuth error code, if any. */
 class TokenError extends Error {
   readonly code: string | undefined;
 
@@ -63,14 +56,11 @@ class TokenError extends Error {
   }
 }
 
-// These mean the refresh token itself is no longer usable; signing in again is
-// the only fix. Network, timeout, and 5xx failures are transient.
 const PERMANENT_OAUTH_ERRORS = new Set(["invalid_grant", "invalid_client", "unauthorized_client"]);
 
 const SESSION_KEY = "lectern.session";
 const PKCE_KEY = "lectern.pkce";
 
-/** Reads JSON written by this app, discarding anything that no longer parses. */
 function readJson<T>(storage: Storage, key: string, schema: z.ZodType<T>): T | null {
   try {
     const raw = storage.getItem(key);
@@ -113,9 +103,6 @@ async function pkceChallenge(verifier: string): Promise<string> {
 
 type OidcEndpoints = { authorizationEndpoint: string; tokenEndpoint: string };
 
-// Authentik serves its authorization and token endpoints at shared paths that
-// do not sit beside the per-provider issuer, so read them from the discovery
-// document rather than deriving them.
 let discovery: Promise<OidcEndpoints> | null = null;
 
 function discoverEndpoints(config: AuthConfig): Promise<OidcEndpoints> {
@@ -141,7 +128,6 @@ function discoverEndpoints(config: AuthConfig): Promise<OidcEndpoints> {
   return promise;
 }
 
-/** Redirects the browser to the issuer's login page. */
 export async function beginSignIn(config: AuthConfig, redirectUri: string): Promise<void> {
   const verifier = randomToken(48);
   const state = randomToken(16);
@@ -197,7 +183,6 @@ function sessionFromToken(token: TokenResponse): Session {
   };
 }
 
-/** Exchanges the authorization code for an ID token, checking `state`. */
 export async function completeSignIn(
   config: AuthConfig,
   code: string,
@@ -225,12 +210,6 @@ export type RefreshResult =
   | { status: "rejected" }
   | { status: "unavailable"; reason: "no_refresh_token" | "transient" };
 
-/**
- * Refreshes a session. `rejected` means the refresh token is dead and the
- * person must sign in again. `unavailable` carries why: `no_refresh_token`
- * cannot ever recover once the ID token expires, while `transient` (network,
- * timeout, server error) should keep the stored session for a later attempt.
- */
 export async function refreshSession(config: AuthConfig, session: Session): Promise<RefreshResult> {
   if (!session.refreshToken) return { status: "unavailable", reason: "no_refresh_token" };
 
@@ -242,7 +221,6 @@ export async function refreshSession(config: AuthConfig, session: Session): Prom
 
     const next = sessionFromToken(token);
 
-    // Some issuers omit a new refresh token on refresh; keep the old one.
     return {
       status: "refreshed",
       session: { ...next, refreshToken: next.refreshToken ?? session.refreshToken },

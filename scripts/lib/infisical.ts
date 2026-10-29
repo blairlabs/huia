@@ -1,7 +1,4 @@
 /// <reference types="node" />
-// Secrets for `pnpm dev:real` come from Infisical (https://infisical.com), linked by
-// `infisical init` (which writes .infisical.json, safe to commit). Secrets live in
-// the `dev` environment's /web (Vite and server env) and /convex (deployment) folders.
 import { existsSync } from "node:fs";
 import path from "node:path";
 import { ROOT } from "./convex.ts";
@@ -14,14 +11,12 @@ export const CONVEX_FOLDER = "/convex";
 const CONFIG_FILE = path.join(ROOT, ".infisical.json");
 const INFISICAL_BIN = "infisical";
 
-/** A setup problem with a message that says how to fix it. */
 export class InfisicalSetupError extends Error {}
 
 function runInfisical(args: readonly string[]): Promise<CommandResult> {
   return runCommand(INFISICAL_BIN, args, { cwd: ROOT });
 }
 
-/** Fails with a fix-it message unless the CLI is installed and the project linked. */
 export async function assertInfisicalReady(): Promise<void> {
   const version = await runInfisical(["--version"]);
 
@@ -41,10 +36,6 @@ export async function assertInfisicalReady(): Promise<void> {
   }
 }
 
-/**
- * Reads every secret in `folder` of the dev environment. Values stay in
- * memory: nothing here prints them, and errors carry only Infisical's message.
- */
 export async function readInfisicalFolder(folder: string): Promise<Record<string, string>> {
   const result = await runInfisical(infisicalExportArgs(folder));
 
@@ -63,7 +54,6 @@ function infisicalExportArgs(folder: string): string[] {
   return ["export", `--env=${INFISICAL_ENV}`, `--path=${folder}`, "--format=json", "--silent"];
 }
 
-/** `infisical export --format=json` prints `[{ "key": …, "value": … }, …]`. */
 function parseInfisicalExport(stdout: string): Record<string, string> {
   const parsed = parseJson(stdout);
 
@@ -77,7 +67,6 @@ function parseInfisicalExport(stdout: string): Record<string, string> {
   return Object.fromEntries(rows.map(({ key, value }) => [key, value]));
 }
 
-/** The command that runs `command` with the secrets in `folder` as env. */
 export function infisicalRunCommand(folder: string, command: readonly string[]) {
   return {
     command: INFISICAL_BIN,

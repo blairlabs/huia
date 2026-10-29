@@ -8,7 +8,6 @@ type ResolvedTheme = "dark" | "light";
 
 type ThemeProviderState = {
   theme: Theme;
-  /** The light or dark theme the app is using after resolving "system". */
   resolvedTheme: ResolvedTheme;
   setTheme: (theme: Theme) => void;
 };
@@ -76,7 +75,6 @@ function applyTheme(resolved: ResolvedTheme) {
   root.style.colorScheme = resolved;
 }
 
-/** Supplies the app theme choice and the light or dark theme currently applied. */
 export function ThemeProvider({
   children,
   defaultTheme = "system",
@@ -124,7 +122,6 @@ export function ThemeProvider({
   );
 }
 
-/** Reads the app theme choice and the light or dark theme currently applied. */
 export function useTheme() {
   const context = use(ThemeProviderContext);
 

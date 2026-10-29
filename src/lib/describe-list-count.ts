@@ -8,11 +8,6 @@ function nounFor(count: number, noun: ListNoun): string {
   return count === 1 ? noun.singular : noun.plural;
 }
 
-/**
- * Header text for a bounded list, so a capped page never reads as the whole
- * list. Truncated with a known total gives "Showing 500 of 812 registrations";
- * truncated without one gives "Showing the first 500 registrations".
- */
 export function describeListCount(list: ListCount, noun: ListNoun): string {
   const count = list.total ?? list.rows.length;
 
@@ -23,11 +18,6 @@ export function describeListCount(list: ListCount, noun: ListNoun): string {
   return `Showing ${list.rows.length} of ${count} ${noun.plural}`;
 }
 
-/**
- * Count text for a filtered view of a bounded list. A capped page can only
- * search the rows it loaded, so the text names that page instead of calling it
- * the whole list. Show `describeListCount` alongside it for the real total.
- */
 export function describeFilteredListCount(
   list: ListCount,
   matched: number,

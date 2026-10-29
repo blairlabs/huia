@@ -27,8 +27,6 @@ export const Route = createFileRoute("/events/$event/register")({
 function Register() {
   const { event } = Route.useParams();
   const data = usePublicEvent(event);
-  // Returning from Stripe's cancel URL with this tab's own pending Checkout:
-  // its hold is the seat, so the form must stay reachable even when it reads full.
   const hasSavedAttempt = useHasCheckoutAttempt(event);
 
   if (data === undefined) return <RegistrationSkeleton />;

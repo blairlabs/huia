@@ -1,17 +1,10 @@
-// Local oxlint rules for repo invariants that no off-the-shelf rule covers.
-// Native rules handle the rest of .oxlintrc.json. Each rule's message names the
-// fix, so it is also the documentation an agent finds by searching the report.
-
-// Convex modules that src/ may import as values. They are bundled into the
-// browser, so each must stay free of server-only imports. Keep the list short
-// and add a module only after checking it imports nothing server-only.
 const SHARED_CONVEX_LIB_MODULES = new Set([
   "badge_config",
   "badge_geometry",
   "badge_template_fields",
   "cappedList",
   "checkoutAttempt",
-  "color", // imported by badge_config
+  "color",
   "emulatorUrl",
   "eventStatus",
   "limits",
@@ -23,8 +16,6 @@ const SHARED_CONVEX_LIB_MODULES = new Set([
   "totpConstants",
 ]);
 
-// Value imports a shared module must not make: they pull the Convex server
-// runtime, Node built-ins, or function modules into the browser bundle.
 const SERVER_ONLY_IMPORT =
   /^(?:convex\/server|node:.*|(?:.*\/)?_generated\/(?:server|api)|(?:\.\/|@\/convex\/lib\/)auth|\.\.\/(?!_generated\/dataModel$).*)$/;
 
@@ -49,7 +40,6 @@ function isTypeOnlyImport(node) {
   );
 }
 
-/** The path inside the convex/ directory an import points at, or null for other packages. */
 function pathInsideConvexDirectory(source) {
   if (source.startsWith("@/convex/")) return source.slice("@/convex/".length);
 
@@ -59,7 +49,6 @@ function pathInsideConvexDirectory(source) {
   return index === -1 ? null : source.slice(index + "/convex/".length);
 }
 
-/** The `convex/lib` module name an import source points at, or null. */
 function convexLibModuleName(source) {
   return /^lib\/([^/]+)$/.exec(pathInsideConvexDirectory(source) ?? "")?.[1] ?? null;
 }
@@ -135,7 +124,6 @@ function isComponentOrHookName(name) {
   return typeof name === "string" && /^(?:[A-Z]|use[A-Z0-9])/.test(name);
 }
 
-/** The name a function is declared under: `function Name`, `const Name = () =>`, or null. */
 function declaredFunctionName(node) {
   if (node.id?.name) return node.id.name;
   const parent = node.parent;
@@ -147,9 +135,6 @@ function declaredFunctionName(node) {
   return null;
 }
 
-// Limitation: only code that runs directly in a component or hook body is
-// checked. Nested functions (effects, handlers, lazy initialisers) are skipped,
-// as are components wrapped inline in memo()/forwardRef().
 const renderPure = {
   meta: {
     type: "suggestion",
@@ -169,7 +154,6 @@ const renderPure = {
 
     const enterFunction = (node) => {
       const name = declaredFunctionName(node);
-      // An anonymous default export in a React app is the file's component.
       const isAnonymousDefault = name === null && node.parent?.type === "ExportDefaultDeclaration";
       functionStack.push({ isRender: isComponentOrHookName(name) || isAnonymousDefault });
     };
@@ -266,22 +250,7 @@ const singleEmailPath = {
   },
 };
 
-// A suppression hides a rule, so the reader needs the reason the rule is wrong
-// here. Directives stack: one explanation above a run of them covers each.
-const SUPPRESSION_DIRECTIVE =
-  /^\s*(?:\*\s*)?(?:(?:oxlint|eslint)-(?:disable|enable)|@ts-(?:expect-error|ignore|nocheck))/u;
-
 const TS_SUPPRESSION = /^\s*(?:\*\s*)?@ts-(?:expect-error|ignore|nocheck)(?![\w-])(.*)$/su;
-const EMPTY_COMMENT = /^[\s*]*$/u;
-const JUSTIFICATION = /\s-{2,}\s/u;
-
-/** One explanation covers a whole stack, above the run or on a directive in it. */
-function directiveHasReason(comment) {
-  if (JUSTIFICATION.test(comment.value)) return true;
-  const after = TS_SUPPRESSION.exec(comment.value)?.[1];
-
-  return after !== undefined && after.replace(/^[\s:-]+/u, "").trim() !== "";
-}
 
 const requireSuppressionReason = {
   meta: {
@@ -295,56 +264,21 @@ const requireSuppressionReason = {
 
     return {
       Program() {
-        const comments = sourceCode.getAllComments();
-
-        // Only a comment alone on its line can explain the line below it; a
-        // trailing comment explains the code it sits on.
-        const ownLineCommentsByEndLine = new Map();
-
-        for (const comment of comments) {
-          const { line, column } = comment.loc.start;
-
-          if ((sourceCode.lines[line - 1] ?? "").slice(0, column).trim() === "") {
-            ownLineCommentsByEndLine.set(comment.loc.end.line, comment);
-          }
-        }
-
-        const explainedAbove = (directive) => {
-          let above = ownLineCommentsByEndLine.get(directive.loc.start.line - 1);
-
-          while (above !== undefined) {
-            if (!EMPTY_COMMENT.test(above.value)) {
-              if (!SUPPRESSION_DIRECTIVE.test(above.value) || directiveHasReason(above))
-                return true;
-            }
-
-            above = ownLineCommentsByEndLine.get(above.loc.start.line - 1);
-          }
-
-          return false;
-        };
-
         for (const directive of sourceCode.getDisableDirectives().directives) {
           if (directive.type === "enable" || directive.justification.trim() !== "") continue;
-
-          if (explainedAbove(directive.node)) continue;
           context.report({
             loc: directive.node.loc,
-            message:
-              'Say why: end the directive with "-- reason" or put a comment on the line above.',
+            message: 'Say why: end the directive with "-- reason".',
           });
         }
 
-        for (const comment of comments) {
+        for (const comment of sourceCode.getAllComments()) {
           const after = TS_SUPPRESSION.exec(comment.value)?.[1];
 
           if (after === undefined || after.replace(/^[\s:-]+/u, "").trim() !== "") continue;
-
-          if (explainedAbove(comment)) continue;
           context.report({
             loc: comment.loc,
-            message:
-              "Say why: write the reason after the directive or in a comment on the line above.",
+            message: "Say why: write the reason after the directive.",
           });
         }
       },
@@ -352,115 +286,32 @@ const requireSuppressionReason = {
   },
 };
 
-const COMMENT_EXEMPTION =
-  /^\s*(?:(?:oxlint|eslint)-|@ts-|prettier-ignore|biome-ignore|fallow-ignore|c8 |istanbul |#(?:end)?region|(?:TODO|FIXME|XXX|HACK)\b)/u;
-
-const DIVIDER_START = /^[-=*#~_/+]{3}/u;
-const DIVIDER_END = /[-=*#~_]{3}$/u;
-const TEST_STEP = /^(?:arrange|act|assert|given|when|then)\s*[:.]?$/iu;
-
-// `regression: #123` and `quarantine: #123` exist to carry the number.
-const TEST_MARKER = /^\s*(?:regression|quarantine):/u;
-const JSDOC_TYPE = /^@(?:param|returns?|type|typedef)\s+\{/u;
-
-const COMMENTED_CODE = [
-  /^(?:const|let|var) [\w${}[\]]+ = /u,
-  /^import .+ from ["'].+["'];$/u,
-  /^(?:await |return )?[$.\w]+\(.*\);$/u,
-  /^(?:if|for|while|switch) \(.*\) \{$/u,
-  /^\}(?: else \{)?/u,
+const ALLOWED_COMMENT = [
+  /^\/ <reference\b/u,
+  /https?:\/\/\S+/u,
+  /@license|\bcopyright\b|\bSPDX-License-Identifier\b/iu,
+  /^\s*(?:oxlint|eslint)-(?:disable|enable)\b/u,
+  /^\s*@ts-(?:expect-error|ignore|nocheck)\b/u,
+  /^\s*(?:prettier-ignore|biome-ignore|fallow-ignore)\b/u,
+  /^\s*@(?:vitest|jest)-environment\b/u,
+  /^\s*SAFETY\s*:/u,
 ];
 
-const DECLARATION =
-  /^\s*(?:export\s+)?(?:default\s+)?(?:declare\s+)?(?:async\s+)?(?:static\s+)?(?:readonly\s+)?(?:(?:const|let|var|function\*?|class|interface|type|enum)\s+)?([A-Za-z_$][\w$]*)\s*(?:[?!]\s*)?[:=(<{]/u;
+function commentText(comment) {
+  if (comment.type === "Line") return comment.value;
 
-const FILLER_WORDS = new Set(
-  "a an the of for to in on at by with from and or is are be this that it its as get set return create new current value given whether".split(
-    " ",
-  ),
-);
-
-// Comments grow back as long why-blocks; past this the reason needs cutting.
-const MAX_COMMENT_LINES = 4;
-const LICENSE = /^!|@license|\bcopyright\b|\bSPDX-License-Identifier\b/iu;
-
-const stem = (word) => (word.length > 3 ? word.replace(/([^s])s$/u, "$1") : word);
-
-const words = (text) =>
-  (text.toLowerCase().match(/[a-z0-9]+/gu) ?? [])
-    .filter((word) => !FILLER_WORDS.has(word))
-    .map(stem)
-    .filter((word) => !FILLER_WORDS.has(word));
-
-const identifierWords = (name) =>
-  words(
-    name.replaceAll(/([a-z0-9])([A-Z])/gu, "$1 $2").replaceAll(/([A-Z]+)([A-Z][a-z])/gu, "$1 $2"),
-  );
-
-const commentLines = (comment) =>
-  comment.value
-    .split("\n")
-    .map((line) => line.replace(/^\s*\*?\s?/u, "").trim())
-    .filter((line) => line !== "");
-
-/** The comment only repeats the name of the declaration on the line below it. */
-function restatesNextName(fileLines, lastLine, lines) {
-  if (lines.some((line) => line.startsWith("@"))) return false;
-  const name = DECLARATION.exec(fileLines[lastLine] ?? "")?.[1];
-
-  if (name === undefined) return false;
-  const content = words(lines.join(" "));
-
-  if (content.length === 0 || content.length > 6) return false;
-  const nameWords = new Set(identifierWords(name));
-
-  return content.every((word) => nameWords.has(word));
+  return comment.value.replaceAll(/^\s*\*+/gmu, "");
 }
 
-/** Why this comment group is noise, or undefined when it says something. */
-function commentProblem(fileLines, comments, lines) {
-  const text = comments.map((comment) => comment.value).join("\n");
+const NO_COMMENTS_MESSAGE =
+  "Delete this comment. Comments are banned: keep only an upstream URL, a licence header, a tool directive, or a SAFETY justification for a type assertion.";
 
-  if (
-    lines.length === 0 ||
-    comments.some((comment) => COMMENT_EXEMPTION.test(comment.value)) ||
-    lines.some((line) => JSDOC_TYPE.test(line)) ||
-    TEST_MARKER.test(text) ||
-    LICENSE.test(text)
-  ) {
-    return undefined;
-  }
-
-  const isLine = comments[0].type === "Line";
-
-  if (lines.some((line) => DIVIDER_START.test(line) || DIVIDER_END.test(line))) {
-    return "Drop the section divider; split the file or let the code's structure show the grouping.";
-  }
-
-  if (isLine && lines.length === 1 && TEST_STEP.test(lines[0])) {
-    return "Drop the test step label; the assertions say what the step is.";
-  }
-
-  if (isLine && lines.every((line) => COMMENTED_CODE.some((pattern) => pattern.test(line)))) {
-    return "Delete commented-out code; git keeps the history.";
-  }
-
-  if (restatesNextName(fileLines, comments.at(-1).loc.end.line, lines)) {
-    return "Drop the comment; it only repeats the name below it. Say why, or say nothing.";
-  }
-
-  if (lines.length > MAX_COMMENT_LINES) {
-    return `Cut this to ${MAX_COMMENT_LINES} lines or fewer: keep the constraint, drop the background.`;
-  }
-
-  return undefined;
-}
-
-const noLowValueComments = {
+const noComments = {
   meta: {
     type: "suggestion",
     docs: {
-      description: "Reject comments that only repeat the code, divide sections, or narrate tests.",
+      description:
+        "Ban comments except upstream URLs, licence headers, tool directives, and SAFETY justifications.",
     },
   },
   create(context) {
@@ -468,11 +319,11 @@ const noLowValueComments = {
 
     return {
       Program() {
-        // Consecutive `//` lines at one indent read as one comment.
         const groups = [];
 
         for (const comment of sourceCode.getAllComments()) {
-          const previous = groups.at(-1)?.comments.at(-1);
+          if (ALLOWED_COMMENT.some((pattern) => pattern.test(commentText(comment)))) continue;
+          const previous = groups.at(-1)?.at(-1);
 
           const continues =
             comment.type === "Line" &&
@@ -480,21 +331,14 @@ const noLowValueComments = {
             previous.loc.end.line === comment.loc.start.line - 1 &&
             previous.loc.start.column === comment.loc.start.column;
 
-          if (continues) {
-            groups.at(-1).comments.push(comment);
-            groups.at(-1).lines.push(...commentLines(comment));
-          } else {
-            groups.push({ comments: [comment], lines: commentLines(comment) });
-          }
+          if (continues) groups.at(-1).push(comment);
+          else groups.push([comment]);
         }
 
-        for (const { comments, lines } of groups) {
-          const message = commentProblem(sourceCode.lines, comments, lines);
-
-          if (message === undefined) continue;
+        for (const group of groups) {
           context.report({
-            loc: { start: comments[0].loc.start, end: comments.at(-1).loc.end },
-            message,
+            loc: { start: group[0].loc.start, end: group.at(-1).loc.end },
+            message: NO_COMMENTS_MESSAGE,
           });
         }
       },
@@ -510,6 +354,6 @@ export default {
     "link-not-button": linkNotButton,
     "single-email-path": singleEmailPath,
     "require-suppression-reason": requireSuppressionReason,
-    "no-low-value-comments": noLowValueComments,
+    "no-comments": noComments,
   },
 };

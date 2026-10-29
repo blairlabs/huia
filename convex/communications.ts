@@ -15,13 +15,9 @@ import { deliveryStatus } from "./schema";
 const SUBJECT_MAX = 200;
 const BODY_MAX = 10_000;
 
-// Delivery outcomes surfaced as counts on the campaign page. Counted by reading
-// the by_campaign_and_status index up to a cap, so the campaign document never
-// takes a write per delivery. Problems are rare, so the reads stay small.
 const PROBLEM_STATUSES = ["failed", "bounced", "complained"] as const;
 const PROBLEM_COUNT_CAP = 100;
 
-// Only admins may send, schedule, or cancel campaign email.
 async function requireEventAdmin(ctx: MutationCtx, eventId: Id<"events">): Promise<Doc<"events">> {
   const event = await ctx.db.get("events", eventId);
 
@@ -127,8 +123,6 @@ export const getCampaign = query({
   },
 });
 
-// Paginated so organisers can page through every delivery; the optional
-// status filter uses the by_campaign_and_status index to find failures.
 export const listDeliveries = query({
   args: {
     eventId: v.id("events"),
@@ -141,8 +135,6 @@ export const listDeliveries = query({
 
     if (!campaign) return { page: [], isDone: true, continueCursor: "" };
 
-    // Unfiltered pages use by_campaign so rows come in creation order rather
-    // than grouped by status.
     const deliveries =
       status === undefined
         ? ctx.db
@@ -175,8 +167,6 @@ export const listDeliveries = query({
   },
 });
 
-// Variables an organiser can insert and the current count of participants who will
-// receive the email: every registration gets its own copy.
 export const composeData = query({
   args: { eventId: v.id("events") },
   handler: async (ctx, { eventId }) => {
@@ -193,8 +183,6 @@ export const composeData = query({
   },
 });
 
-// Compose an email and either send it immediately or schedule it. A scheduled
-// send stores the scheduled dispatch id so it can be cancelled.
 export const createAndSend = mutation({
   args: {
     eventId: v.id("events"),
@@ -205,8 +193,6 @@ export const createAndSend = mutation({
   handler: async (ctx, args) => {
     const event = await requireEventAdmin(ctx, args.eventId);
 
-    // Drafts are organiser-only; an event can't return to draft, so checking
-    // here covers scheduled sends too.
     if (!isPublicEventStatus(event.status)) {
       throw new ConvexError("Publish the event before emailing participants");
     }
@@ -267,10 +253,6 @@ export const createAndSend = mutation({
   },
 });
 
-// Sends a scheduled campaign now instead of waiting. Marking it "sending" in the
-// same transaction keeps this mutually exclusive with cancelScheduled and stops a
-// double click sending twice. Cancelling the pending dispatch covers a run that has
-// not started; dispatch's dispatchStartedAt claim covers one that already has.
 export const sendScheduledNow = mutation({
   args: { campaignId: v.id("emailCampaigns") },
   handler: async (ctx, { campaignId }) => {
@@ -308,8 +290,6 @@ export const cancelScheduled = mutation({
     if (!campaign) throw new ConvexError("Email not found");
     await requireEventAdmin(ctx, campaign.eventId);
 
-    // Dispatch moves the campaign to "sending" in its first mutation, so a
-    // cancel that loses the race to a started dispatch is rejected here.
     if (campaign.status !== "scheduled") {
       throw new ConvexError("Only scheduled emails can be cancelled");
     }

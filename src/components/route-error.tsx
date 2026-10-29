@@ -6,7 +6,6 @@ import { cn } from "@/lib/utils";
 const UNEXPECTED_ERROR_MESSAGE =
   "An unexpected error stopped this page from loading. Try again, or go back to your dashboard.";
 
-/** Renders a readable message and recovery actions when a route throws. */
 export function RouteErrorScreen({ error, reset }: ErrorComponentProps) {
   const router = useRouter();
   const isExpected = isUserFacingConvexError(error);

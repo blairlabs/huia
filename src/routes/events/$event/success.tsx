@@ -139,12 +139,9 @@ function Success() {
   );
 
   const [timedOutSession, setTimedOutSession] = useState<string | null>(null);
-  // Each session starts fresh, so a timeout only applies to the session that
-  // scheduled it. Switching the `cs` param clears it without an effect.
   const timedOut = timedOutSession === stripeSessionId;
   const registered = status?.status === "completed";
 
-  // The attempt produced a registration: the next one in this tab is new.
   useEffect(() => {
     if (registered) clearCheckoutAttempt(event);
   }, [registered, event]);

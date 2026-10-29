@@ -24,9 +24,6 @@ import { useOrgTimeZone } from "@/hooks/use-org-time-zone";
 import { toastError } from "@/lib/toast";
 import { cn } from "@/lib/utils";
 
-// Email captured by the dev outbox (convex/devOutbox.ts) on a local Convex
-// backend without RESEND_API_KEY. The queries return null on a cloud
-// deployment, so the page is a 404 there.
 export const Route = createFileRoute("/dev/mailbox")({
   head: () => ({ meta: [{ title: "Mailbox · Lectern" }] }),
   component: Mailbox,
@@ -154,7 +151,6 @@ function EmailListItem({
   );
 }
 
-// Links open in a new tab; the sandbox allows no scripts.
 const PREVIEW_BASE = '<base target="_blank">';
 
 function EmailPreview({ id, timeZone }: { id: Id<"devOutbox">; timeZone: string }) {

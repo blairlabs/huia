@@ -19,7 +19,6 @@ import { CutGuidesCard } from "./cut-guides-card";
 export const PrintablesCustomizer = withForm({
   defaultValues: DEFAULT_BADGE_CONFIG,
   props: {
-    // Placeholder default; the route always supplies the real Event id.
     // eslint-disable-next-line typescript/no-unsafe-type-assertion -- withForm needs a typed default before the route provides the id.
     eventId: "" as Id<"events">,
     fields: [] as ParticipantField[],

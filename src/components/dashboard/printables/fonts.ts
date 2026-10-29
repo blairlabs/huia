@@ -19,10 +19,6 @@ function registerFontFamily(family: string, weights: BadgeFontSources) {
   Font.register({ family, fonts: registeredFontSources(weights) });
 }
 
-// Register embedded fonts so the generated PDF never depends on fonts installed in
-// the user's browser/OS — this keeps output identical across Firefox, Chromium, etc.
-// Each Latin family also registers its Latin Extended subset, because the basic Latin
-// files omit macrons and react-pdf has no OS fallback to reach for.
 export function registerBadgeFonts() {
   if (registered) return;
   registered = true;
@@ -36,6 +32,5 @@ export function registerBadgeFonts() {
     registerFontFamily(font.family, font.weights);
   }
 
-  // Names should never be hyphen-broken across lines on a badge.
   Font.registerHyphenationCallback((word) => [word]);
 }

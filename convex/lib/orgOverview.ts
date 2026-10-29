@@ -48,7 +48,6 @@ function byMostRecentlyUpdated(a: OverviewEvent, b: OverviewEvent): number {
   return b.updatedAt - a.updatedAt;
 }
 
-/** Current → upcoming → drafts, capped for the org Overview working set. */
 export function selectOverviewWorkingSet(
   events: OverviewEvent[],
   now: number,

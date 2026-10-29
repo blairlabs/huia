@@ -39,8 +39,6 @@ jobs:
           images: ${{ env.IMAGE }}
           tags: type=sha,prefix=sha-,format=short
 
-      # Pull requests build the image to prove the Dockerfile works and never
-      # push it.
       - name: Build and push
         uses: docker/build-push-action@v7
         with:

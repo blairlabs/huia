@@ -4,7 +4,6 @@ function pad(value: number): string {
   return String(value).padStart(2, "0");
 }
 
-/** Format a calendar-day timestamp as an all-day ICS date (`YYYYMMDD`) in UTC. */
 function icsDate(ts: number): string {
   const d = new Date(ts);
 
@@ -18,7 +17,6 @@ function addUtcDays(ts: number, days: number): number {
   return d.getTime();
 }
 
-/** Escape text for ICS SUMMARY / DESCRIPTION / LOCATION values. */
 function escapeIcsText(value: string): string {
   return value
     .replaceAll("\\", "\\\\")
@@ -37,17 +35,11 @@ export type AllDayEventIcsInput = {
   uid: string;
   title: string;
   startDate: number;
-  /** Inclusive last day; omit for a single-day Event. */
   endDate?: number;
   location?: string;
   description?: string;
 };
 
-/**
- * Build a VCALENDAR with one all-day VEVENT.
- * `endDate` is inclusive; ICS DTEND is the next UTC calendar day (exclusive).
- * Event dates are UTC midnights of calendar days (see `eventDateFromInput`).
- */
 export function buildAllDayEventIcs(input: AllDayEventIcsInput): string {
   const inclusiveEnd = input.endDate ?? input.startDate;
   const dtEnd = addUtcDays(inclusiveEnd, 1);

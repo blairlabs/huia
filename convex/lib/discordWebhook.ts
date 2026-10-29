@@ -1,8 +1,6 @@
 import { HEX_COLOR } from "./color";
 import type { DiscordWebhookEventType } from "./discordWebhookEvents";
 
-// The only hosts Discord serves public webhooks from. Anything else is a
-// look-alike host and must never receive a request.
 const DISCORD_WEBHOOK_HOSTS = new Set([
   "discord.com",
   "discordapp.com",
@@ -12,7 +10,6 @@ const DISCORD_WEBHOOK_HOSTS = new Set([
 
 const DISCORD_WEBHOOK_PATH = /^\/api\/(?:v\d+\/)?webhooks\/\d+\/[\w-]+$/;
 
-// Discord's default "blurple".
 const DEFAULT_ACCENT_COLOR = 0x5865f2;
 
 const TITLE_LIMIT = 256;
@@ -21,9 +18,6 @@ const AUTHOR_LIMIT = 256;
 const FOOTER_LIMIT = 2048;
 const USERNAME_LIMIT = 80;
 
-// Discord also caps the text across a whole embed at 6,000 characters. Keep the
-// variable parts well inside that total: names, Event names and locations are
-// all user input, and the fixed labels still need room.
 const PARTICIPANT_NAME_LIMIT = 256;
 const EVENT_NAME_LIMIT = 256;
 const LOCATION_LIMIT = 256;
@@ -73,14 +67,12 @@ export type DiscordWebhookPayload = {
   embeds: DiscordEmbed[];
 };
 
-/** Discord's declared limits, applied after cleaning the value. */
 function truncate(value: string, maxLength: number): string {
   if (value.length <= maxLength) return value;
 
   return `${value.slice(0, maxLength - 1)}…`;
 }
 
-/** Drops control characters and trims, so a pasted name cannot break the embed. */
 function clean(value: string): string {
   let cleaned = "";
 
@@ -92,7 +84,6 @@ function clean(value: string): string {
   return cleaned.trim();
 }
 
-/** Escapes Discord markdown so a name cannot style, link or mask the message. */
 function escapeMarkdown(value: string): string {
   return value.replaceAll(/[\\*_~`|>()[\]<]/g, "\\$&");
 }
@@ -109,10 +100,6 @@ function isSameUtcCalendarDay(a: Date, b: Date): boolean {
   );
 }
 
-/**
- * Formats an Event's inclusive date range as UTC calendar days. Event dates are
- * timezone-free, so the Organisation's time zone must not shift them.
- */
 export function formatEventDates(start?: number | null, end?: number | null): string | null {
   if (start && end) {
     const startDate = new Date(start);
@@ -120,9 +107,6 @@ export function formatEventDates(start?: number | null, end?: number | null): st
 
     if (isSameUtcCalendarDay(startDate, endDate)) return eventDateFormat.format(startDate);
 
-    // An Event can be saved with its end before its start. `formatRange` throws
-    // on reversed dates, which would silently stop every notification; show the
-    // start day instead so the message still goes out.
     if (endDate < startDate) return eventDateFormat.format(startDate);
 
     return eventDateFormat.formatRange(startDate, endDate);
@@ -133,18 +117,12 @@ export function formatEventDates(start?: number | null, end?: number | null): st
   return only ? eventDateFormat.format(new Date(only)) : null;
 }
 
-/** A `#rrggbb` accent as Discord's integer colour, or Discord blurple. */
 export function accentColorToInt(accent?: string | null): number {
   if (!accent || !HEX_COLOR.test(accent)) return DEFAULT_ACCENT_COLOR;
 
   return Number.parseInt(accent.slice(1), 16);
 }
 
-/**
- * Validates and normalises a Discord webhook URL. This is both the settings
- * form check and the server-side SSRF guard: only Discord's own webhook path
- * may receive a request.
- */
 export function parseDiscordWebhookUrl(value: string): string | null {
   const trimmed = value.trim();
 
@@ -188,7 +166,6 @@ function authorFor(brand: DiscordBrand) {
   return author;
 }
 
-/** The safe embed for one registration or waitlist join. */
 export function buildDiscordWebhookPayload(
   brand: DiscordBrand,
   event: DiscordEventFacts,
@@ -245,7 +222,6 @@ export function buildDiscordWebhookPayload(
   return payload;
 }
 
-/** The "Send test message" embed. It carries no Event or participant data. */
 export function buildDiscordTestPayload(
   brand: DiscordBrand,
   timestamp = Date.now(),

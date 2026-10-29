@@ -8,7 +8,6 @@ import {
   type EventStatus,
 } from "@/convex/lib/eventStatus";
 
-/** Looks up a public Event by its site-wide slug, with the organisation it belongs to. */
 export async function getPublicEventBySlug(
   ctx: QueryCtx | MutationCtx,
   eventSlug: string,
@@ -43,9 +42,6 @@ export function assertValidStatusTransition(from: EventStatus, to: EventStatus):
   }
 }
 
-// Load an event and authorise the caller as a member of its organisation.
-// Returns null when the event does not exist, for read paths that surface a
-// "not found" by returning empty rather than throwing.
 export async function getEventWithMembership(
   ctx: QueryCtx | MutationCtx,
   eventId: Id<"events">,
@@ -58,8 +54,6 @@ export async function getEventWithMembership(
   return event;
 }
 
-// Same as getEventWithMembership but throws when the event is missing, for
-// write paths that must fail loudly.
 export async function requireEventWithMembership(
   ctx: QueryCtx | MutationCtx,
   eventId: Id<"events">,
@@ -82,7 +76,6 @@ export function eventCountsAfterDeletes(
   };
 }
 
-// Every member is an admin, so any member may edit any event.
 export async function requireEventEditable(
   ctx: MutationCtx,
   eventId: Id<"events">,

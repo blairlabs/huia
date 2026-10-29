@@ -86,8 +86,6 @@ export function buildFieldValuesFromFields(
       throw new ConvexError(`${field.label} is required`);
     }
 
-    // Only persist a value whose runtime type matches the field definition, so
-    // a malformed client payload can't slip an invalid type into the snapshot.
     if (raw !== undefined && raw !== null) {
       validateAnswerType(field, raw);
     }
@@ -113,12 +111,6 @@ export function validateAttendee(name: string, email: string) {
   return { name: trimmedName, email: trimmedEmail };
 }
 
-/**
- * Enforces the Event's one-registration-per-email setting. Callers that create
- * a Registration pass the attendee email through here first. Paid checkout
- * completion deliberately skips this: a payment that already went through must
- * register even if another Registration appeared in the meantime.
- */
 export async function assertEmailAvailableForEvent(
   ctx: MutationCtx,
   event: Doc<"events">,
@@ -131,10 +123,6 @@ export async function assertEmailAvailableForEvent(
     .query("registrations")
     .withIndex("by_event_and_email", (q) => q.eq("eventId", event._id).eq("attendeeEmail", email));
 
-  // Filter out the registration being edited before taking the first match.
-  // Turning the setting off can leave several Registrations on one email, and
-  // an unfiltered first() could return the registration being edited while
-  // another duplicate exists.
   if (excludeRegistrationId) {
     query = query.filter((q) => q.neq(q.field("_id"), excludeRegistrationId));
   }
@@ -146,10 +134,6 @@ export async function assertEmailAvailableForEvent(
   }
 }
 
-/**
- * The one Ticket a Registration owns, or null. Every Registration gets its
- * Ticket in the same mutation, so a missing Ticket means the data is broken.
- */
 export async function ticketForRegistration(
   ctx: QueryCtx,
   registrationId: Id<"registrations">,
@@ -160,12 +144,6 @@ export async function ticketForRegistration(
     .unique();
 }
 
-/**
- * Joins Tickets onto a newest-first page of Registrations with one indexed
- * read instead of one query per row. Tickets are inserted with their
- * Registration and deleted with it, so the newest page of Tickets belongs to
- * the newest page of Registrations.
- */
 export async function joinTicketsForRegistrationPage<T extends Doc<"registrations">>(
   ctx: QueryCtx,
   eventId: Id<"events">,
@@ -194,12 +172,9 @@ export async function confirmRegistration(
     name: string;
     email: string;
     fieldValues: FieldValues;
-    /** The checkout held the seat; converting it frees one held seat. */
     fromHold?: boolean;
   },
 ): Promise<{ accessToken: string; registrationId: Id<"registrations"> }> {
-  // Counters come from a fresh read: capacity checks in the same mutation may
-  // have released holds, so the caller's event doc can be stale.
   const event = await ctx.db.get("events", args.event._id);
 
   if (!event) throw new ConvexError("Event not found");
@@ -234,7 +209,6 @@ export async function insertRegistrationWithTicket(
     email: string;
     fieldValues: FieldValues;
     sendConfirmationEmail: boolean;
-    /** Opt-in: imports, seeds and edits must stay silent. */
     notifyWebhook?: boolean;
   },
 ): Promise<{ accessToken: string; registrationId: Id<"registrations"> }> {

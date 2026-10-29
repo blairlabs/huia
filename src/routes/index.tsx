@@ -44,9 +44,6 @@ export const Route = createFileRoute("/")({
 
     if (page === null) throw notFound();
 
-    // The server and the visitor both read "today" from the Organisation's
-    // zone, so the first page is the same one the client renders and can be
-    // part of the server HTML.
     const today = todayInTimeZone(page.org.timeZone);
 
     await context.queryClient.query({
@@ -144,14 +141,7 @@ function EventCardsSkeleton() {
 
 type PublicEventsPage = FunctionReturnType<typeof api.organizations.listPublicEvents>;
 
-/**
- * The loader supplies the first page in the server HTML. Later pages follow the
- * cursors it returns, so the list keeps the same live query behaviour without
- * Convex's client-only paginated hook.
- */
 function usePublicEventPages(today: number) {
-  // No placeholder data here: a cursor belongs to the query arguments that
-  // returned it, so the previous day's page must not seed this day's list.
   const { data: firstPage } = useQuery(publicEventsQuery(today, null));
 
   const [more, setMore] = useState<{ today: number; cursors: string[] }>({
@@ -159,8 +149,6 @@ function usePublicEventPages(today: number) {
     cursors: [],
   });
 
-  // A new day changes which Events qualify, so the previous day's cursors no
-  // longer describe this list.
   const cursors = more.today === today ? more.cursors : [];
 
   const extraPages = useQueries({

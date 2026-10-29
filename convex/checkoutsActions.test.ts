@@ -27,7 +27,6 @@ afterEach(() => {
   vi.useRealTimers();
 });
 
-// A faithful fake of the narrow Stripe port the refund flow depends on.
 function stripeDouble(overrides: Partial<RefundStripe> = {}): RefundStripe {
   return {
     retrievePaymentIntent: () => Promise.resolve("pi_overflow"),
@@ -122,8 +121,6 @@ test("waits for a pending refund, then records the later success", async () => {
 
   const pending = await readCheckout(t, checkoutId);
 
-  // Pending is not done: neither a success nor a failure is recorded yet, and
-  // the first follow-up check is an hour away.
   expect(pending?.refundedAt).toBeUndefined();
   expect(pending?.refundFailedAt).toBeUndefined();
 
@@ -203,7 +200,6 @@ test("records a refund Stripe rejects outright", async () => {
   expect(await pendingStatusChecks(t)).toHaveLength(0);
 });
 
-// What getStripe() throws when STRIPE_SECRET_KEY is missing.
 function stripeNotConfigured(): Promise<never> {
   return Promise.reject(new ConvexError("Stripe is not configured"));
 }
@@ -228,8 +224,6 @@ test("retries a refund while Stripe is not configured instead of dropping it", a
 
 const scheduledRunArgs = z.object({ attempt: z.number().optional() });
 
-// The newest job the code scheduled under `name`: its raw args, its attempt
-// number, and when it runs. Lets a test walk a retry chain as the scheduler would.
 async function latestScheduledRun(t: ReturnType<typeof convexTest>, name: string) {
   const runs = (await pendingJobs(t, name)).map((job) => ({
     args: job.args[0],
@@ -263,8 +257,6 @@ test("gives up on a refund still pending after the last status check", async () 
   );
 
   let checks = 0;
-  // The clock is frozen, so each job's delay is its offset from `start`; their
-  // sum is how long the real scheduler would wait before giving up.
   let waitedMs = 0;
   let next = await latestScheduledRun(t, "checkRefundStatus");
 
@@ -274,7 +266,6 @@ test("gives up on a refund still pending after the last status check", async () 
     const statusCheck: RefundStatusArgs = { checkoutId, refundId: "re_stuck", attempt: checks };
 
     expect(next.args).toEqual(statusCheck);
-    // Every check before the last leaves the outcome open.
     expect((await readCheckout(t, checkoutId))?.refundFailedAt).toBeUndefined();
 
     await t.action(async (ctx) => await runRefundStatusCheck(ctx, stuck, statusCheck));
@@ -286,7 +277,6 @@ test("gives up on a refund still pending after the last status check", async () 
   expect(gaveUp?.refundFailedAt).toBeDefined();
   expect(gaveUp?.refundedAt).toBeUndefined();
   expect(checks).toBeGreaterThan(3);
-  // Stripe gets roughly ten days to settle before an Admin is warned.
   expect(waitedMs).toBeGreaterThanOrEqual(9 * 24 * 60 * 60 * 1000);
   expect(waitedMs).toBeLessThanOrEqual(11 * 24 * 60 * 60 * 1000);
 });
@@ -327,7 +317,6 @@ test("retries a refund through transient Stripe errors, then records the failure
 
     if (!next || next.attempt <= (run.attempt ?? 0)) break;
 
-    // A retry is pending, so nothing is recorded yet.
     expect((await readCheckout(t, checkoutId))?.refundFailedAt).toBeUndefined();
     args = { checkoutId, stripeSessionId: STRIPE_SESSION_ID, attempt: next.attempt };
     expect(next.args).toEqual(args);

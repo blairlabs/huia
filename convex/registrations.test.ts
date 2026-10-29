@@ -92,8 +92,6 @@ test("a list of exactly LIST_LIMIT rows is complete, not truncated", async () =>
   expect(list.truncated).toBe(false);
 });
 
-// A query that caps with .take(LIST_LIMIT) returns exactly LIST_LIMIT rows and
-// reports it as the whole list, so this test fails if the cap goes silent.
 test("a list past LIST_LIMIT reports its true total and that it is capped", async () => {
   const t = convexTest(schema, modules);
   const { eventId } = await seedEventWithRegistrations(t, LIST_LIMIT + 1);

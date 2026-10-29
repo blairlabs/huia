@@ -22,17 +22,12 @@ type FormDialogProps<TFormData> = {
   errorLabel?: string;
   requireDirty?: boolean;
   defaultValues: TFormData;
-  /** Called when the dialog opens to seed reset values (e.g. from props). */
   getDefaultValues?: () => TFormData;
   validators?: { onSubmit?: FormValidateOrFn<TFormData> };
   onSubmit: (args: { value: TFormData }) => Promise<void>;
   children: ReactNode;
 };
 
-/**
- * Dialog wrapping a TanStack Form. Resets on open, handles submit pending state,
- * error toast, and closes on success.
- */
 export function FormDialog<TFormData>({
   open,
   onOpenChange,

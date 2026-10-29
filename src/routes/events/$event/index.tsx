@@ -43,8 +43,6 @@ function PublicEvent() {
   const { event: ev, org } = data;
   const acceptingRegistrations = isAcceptingRegistrations(ev.status);
   const waitlistOpen = isWaitlistStatus(ev.status);
-  // A saved attempt means this tab already holds a seat through its pending
-  // Checkout, so the way back to it must stay open even when the Event is full.
   const hasSavedAttempt = useHasCheckoutAttempt(event);
   const isFull = ev.spotsRemaining === 0 && !hasSavedAttempt;
 

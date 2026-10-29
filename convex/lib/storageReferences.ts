@@ -10,10 +10,6 @@ export type PendingUploadRow =
 
 type PendingUploadTable = PendingUploadRow["table"];
 
-/**
- * A reference the caller is allowed to replace: the same pending upload row, or
- * the avatar it is already using. Every other reference still counts as in use.
- */
 export type StorageReferenceExclusion =
   | { kind: "pendingUpload"; upload: PendingUploadRow }
   | { kind: "userAvatar"; userId: Id<"users"> };
@@ -113,12 +109,6 @@ const PENDING_UPLOAD_TABLES: readonly PendingUploadTable[] = [
   "printableSponsorLogoUploads",
 ];
 
-/**
- * True when a storage id is committed anywhere, or pending on an upload row the
- * caller is not replacing. Callers must check this before claiming an id and
- * before deleting one, so a user who names another file's storage id cannot
- * have it removed.
- */
 export async function isStorageInUse(
   ctx: MutationCtx,
   storageId: Id<"_storage">,

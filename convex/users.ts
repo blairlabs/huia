@@ -15,11 +15,6 @@ export const current = query({
   handler: async (ctx) => getCurrentUser(ctx),
 });
 
-/**
- * Called on every authenticated client mount. Creates the user row on first
- * sign-in (granting the first admin), and refreshes the identity-provided name
- * and photo while the person has not customized them.
- */
 export const ensureCurrent = mutation({
   args: {},
   handler: async (ctx) => {
@@ -62,7 +57,6 @@ async function getAvatarUpload(ctx: MutationCtx, userId: Id<"users">) {
     .unique();
 }
 
-/** Deletes an avatar blob only when no committed or other pending row uses it. */
 async function deleteAvatarStorageIfUnused(
   ctx: MutationCtx,
   storageId: Id<"_storage">,
@@ -123,9 +117,6 @@ export const registerAvatarStorage = mutation({
       throw new ConvexError("Avatar upload is not valid for this user");
     }
 
-    // A storage id may already belong to a banner, organisation image, sponsor logo,
-    // avatar, or another pending upload. Only this row's own pending id is
-    // replaceable; claiming anything else would let a later upload delete it.
     if (await isStorageInUse(ctx, storageId, ownPendingUpload(uploadId))) {
       throw new ConvexError("Avatar upload is not valid for this user");
     }
@@ -187,7 +178,6 @@ export const removeAvatar = mutation({
     await ctx.db.patch("users", user._id, {
       profilePictureUrl: undefined,
       avatarStorageId: undefined,
-      // The photo stays removed through later logins.
       avatarCustomized: true,
       updatedAt: Date.now(),
     });

@@ -51,8 +51,6 @@ async function ensureEmailAvailable(
   }
 }
 
-// Entries added or re-addressed after the event opened would otherwise never be
-// told; queue them the same way the waitlist -> accepting transition does.
 async function queueNotificationsIfAccepting(ctx: MutationCtx, event: Doc<"events">) {
   if (!isAcceptingRegistrations(event.status)) return;
   await ctx.scheduler.runAfter(0, internal.waitlist.queueNotificationBatch, {
@@ -342,9 +340,6 @@ export const queueNotificationBatch = internalMutation({
       .take(NOTIFICATION_BATCH_LIMIT);
 
     for (const entry of entries) {
-      // Every scanned row gets a queued marker so it leaves the
-      // `notificationQueuedAt === undefined` range and the next batch makes
-      // progress. Already-notified rows are only marked, never re-sent.
       if (entry.notifiedAt !== undefined) {
         await ctx.db.patch("waitlistEntries", entry._id, {
           notificationQueuedAt: entry.notifiedAt,
@@ -360,17 +355,12 @@ export const queueNotificationBatch = internalMutation({
       await ctx.scheduler.runAfter(0, internal.emails.sendWaitlistOpen, { entryId: entry._id });
     }
 
-    // Continue on the scanned count: a full page means more rows may remain.
     if (entries.length === NOTIFICATION_BATCH_LIMIT) {
       await ctx.scheduler.runAfter(0, internal.waitlist.queueNotificationBatch, { eventId });
     }
   },
 });
 
-// Sends one "registration is open" email and marks the entry notified in one
-// transaction, skipping if the entry changed since the action read it. The
-// idempotency key is per entry and queue run, so a retry never sends twice while
-// a re-queue after an email change sends again.
 export const queueWaitlistOpenEmail = internalMutation({
   args: {
     entryId: v.id("waitlistEntries"),

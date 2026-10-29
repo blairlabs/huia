@@ -41,8 +41,6 @@ import { toastError } from "@/lib/toast";
 import { useEvent } from "@/lib/use-event";
 import { useOrg } from "@/lib/use-org";
 
-// Lazy-load the preview so `@react-pdf/renderer` + embedded fonts stay out of
-// the route's initial bundle and load after first paint.
 const BadgePreview = lazy(() =>
   import("@/components/dashboard/printables/badge-preview").then((m) => ({
     default: m.BadgePreview,
@@ -190,7 +188,6 @@ function PrintablesEditor({
   const savedConfig = useMemo(() => savedTemplateConfig(template), [template]);
 
   const form = useAppForm({
-    // The saved template is already loaded, so seed the draft synchronously.
     defaultValues: savedConfig,
     validators: { onSubmit: badgeConfigSchema },
     onSubmit: async () => {
@@ -202,10 +199,6 @@ function PrintablesEditor({
     },
   });
 
-  // Persist the draft and adopt server-normalised values (rounded dimensions,
-  // lowercased hex, pruned field ids) unless the user kept editing mid-save.
-  // Export/print use the live draft as WYSIWYG and do not re-run
-  // normalizeBadgeConfig, so unsaved rounding can appear until the user saves.
   async function saveAndGetConfig(): Promise<boolean> {
     const value = form.state.values;
     badgeConfigSchema.parse(value);
@@ -217,12 +210,8 @@ function PrintablesEditor({
     return true;
   }
 
-  // Pull server-normalised values back into the draft once the user has no
-  // unsaved edits.
   useSyncedForm(form, template?.updatedAt, eventId, () => savedConfig);
 
-  // Keep the persisted config around for undo. Preview and export both read the
-  // live draft (WYSIWYG); only preview freezes badge dimensions while size is invalid.
   const [selected, setSelected] = useState<Set<Id<"registrations">>>(() =>
     initialSelection(registrations, ids),
   );
@@ -230,8 +219,6 @@ function PrintablesEditor({
   const [downloading, setDownloading] = useState(false);
   const [printing, setPrinting] = useState(false);
 
-  // The PDF renderer only embeds JPEG/PNG/SVG, so rasterise the (possibly WebP)
-  // logos to PNG before they reach the badge document.
   const rawSponsorLogoUrls = useMemo(
     () => template?.sponsorLogos.map((logo) => logo.url) ?? [],
     [template],
@@ -239,8 +226,6 @@ function PrintablesEditor({
 
   const logos = useRasterizedLogos(org.logoUrl, rawSponsorLogoUrls);
 
-  // Build branding for a given config: only the accent colour depends on the
-  // config; sponsor/org logos come from the (separately managed) template.
   const brandingFor = useCallback(
     (cfg: BadgeConfig): BadgeBranding => ({
       accentColor: !cfg.accentEnabled
@@ -297,8 +282,6 @@ function PrintablesEditor({
     }
   }
 
-  // Draft-as-WYSIWYG: validate the live form values, then pass them straight to
-  // PDF generation without saving or client-side normalization.
   function requestExport(action: "download" | "print") {
     if (selectedRegistrations.length === 0) return;
     const error = firstBadgeConfigError(form.state.values);
@@ -349,9 +332,6 @@ function PrintablesEditor({
               <CardTitle>Preview</CardTitle>
             </CardHeader>
             <CardContent>
-              {/* Live preview: subscribe to the draft here (not in the editor) so
-                  only this card re-renders per keystroke. The renderer debounces
-                  regeneration internally, so typing stays cheap. */}
               <form.Subscribe selector={(state) => state.values}>
                 {(liveConfig) => (
                   <Suspense

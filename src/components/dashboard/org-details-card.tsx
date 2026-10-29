@@ -43,7 +43,6 @@ export function OrgDetailsCard({ org, isAdmin }: { org: Org; isAdmin: boolean })
       try {
         const parsed = detailsSchema.parse(value);
         await update({ name: parsed.name, publicDescription: parsed.publicDescription });
-        // Clear the dirty state so normalised server values sync back in.
         resetIfUnedited(form, value, parsed);
         toast.success("Organisation saved");
       } catch (err) {

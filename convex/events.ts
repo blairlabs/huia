@@ -31,7 +31,6 @@ import { eventStatus, richTextContent } from "./schema";
 
 const EVENT_IMAGE_MAX_BYTES = 4 * 1024 * 1024;
 
-/** The last calendar day an Event covers; a single-day Event ends when it starts. */
 function lastDaySort(startDate: number | undefined, endDate: number | undefined) {
   return endDate ?? startDate ?? Number.MAX_SAFE_INTEGER;
 }
@@ -46,8 +45,6 @@ async function eventImagePreview(
   return { imageUrl: image.url, imagePreview: image.preview };
 }
 
-// Event slugs are unique across the site, because the public URL is
-// /events/$slug.
 function uniqueEventSlug(
   ctx: MutationCtx,
   base: string,
@@ -80,7 +77,6 @@ export const listForOrg = query({
   },
 });
 
-/** Current, upcoming, and draft events for the org Overview (ended excluded, capped). */
 export const workingSetForOrg = query({
   args: { orgId: v.id("organizations") },
   handler: async (ctx, { orgId }) => {
@@ -126,8 +122,7 @@ export const getById = query({
   },
 });
 
-// Public event page: returns only public events.
-// eslint-disable-next-line @convex-dev/require-access-control
+// eslint-disable-next-line @convex-dev/require-access-control -- The public event page returns only public events.
 export const getPublic = query({
   args: { eventSlug: v.string() },
   handler: async (ctx, { eventSlug }) => {
@@ -168,8 +163,6 @@ type NewEventFields = Pick<Doc<"events">, "orgId" | "name"> &
     >
   >;
 
-// Inserts an event with its slug, sort keys, and counters derived. Callers
-// check authorisation first.
 export async function insertEvent(
   ctx: MutationCtx,
   {
@@ -217,9 +210,7 @@ export const update = mutation({
     name: v.optional(v.string()),
     slug: v.optional(v.string()),
     description: v.optional(richTextContent),
-    // null clears the label and its coordinates; undefined leaves both unchanged.
     location: v.optional(v.union(v.string(), v.null())),
-    // Coordinates are set and cleared together with the label.
     latitude: v.optional(v.union(v.number(), v.null())),
     longitude: v.optional(v.union(v.number(), v.null())),
     startDate: v.optional(v.number()),
@@ -227,9 +218,7 @@ export const update = mutation({
     contactEmail: v.optional(v.string()),
     ticketPriceCents: v.optional(v.number()),
     allowMultipleRegistrationsPerEmail: v.optional(v.boolean()),
-    // 0 means unlimited. null is not accepted: a missing capacity is unchanged.
     capacity: v.optional(v.number()),
-    // null clears the text; undefined leaves it unchanged.
     waitlistConfirmationText: v.optional(v.union(v.string(), v.null())),
   },
   handler: async (
@@ -253,8 +242,6 @@ export const update = mutation({
     const clearsLocation = location === null || (location !== undefined && location.trim() === "");
 
     if (clearsLocation) {
-      // Coordinates supplied beside a blank label would be invisible, so reject
-      // them instead of dropping the pin after reporting success.
       if (
         (latitude !== undefined && latitude !== null) ||
         (longitude !== undefined && longitude !== null)
@@ -274,8 +261,6 @@ export const update = mutation({
 
       patch.location = trimmedLocation;
 
-      // A renamed label without new coordinates would leave the old pin on the
-      // previous place. The coordinate block below re-sets a pin when supplied.
       if (trimmedLocation !== event.location) {
         patch.latitude = undefined;
         patch.longitude = undefined;
@@ -302,9 +287,6 @@ export const update = mutation({
       }
     }
 
-    // A pin without a label is invisible on the public page. Check what the
-    // event will hold after this patch, not only the label supplied here, so a
-    // caller that omits location cannot leave coordinates without a name.
     const nextLocation = location === undefined ? event.location : patch.location;
     const nextLatitude = "latitude" in patch ? patch.latitude : event.latitude;
     const nextLongitude = "longitude" in patch ? patch.longitude : event.longitude;
@@ -344,8 +326,6 @@ export const update = mutation({
     if (ticketPriceCents !== undefined) {
       if (ticketPriceCents < 0) throw new ConvexError("Ticket price cannot be negative");
 
-      // Validate the raw value before rounding: a positive sub-cent price would
-      // otherwise round down to 0 and silently become a free ticket.
       if (ticketPriceCents > 0 && ticketPriceCents < MIN_CHARGE_CENTS) {
         throw new ConvexError("Ticket price must be at least $0.50 or free");
       }
@@ -357,8 +337,6 @@ export const update = mutation({
       const next = validateCapacity(capacity);
       const committed = event.registeredCount + event.heldCount;
 
-      // Lowering below what is already taken would make the Event overbooked
-      // with no way to honour it. Freeing Registrations first lowers this.
       if (next > 0 && next < committed) {
         throw new ConvexError(
           `Capacity can't be lower than the ${committed} people already registered or checking out`,
@@ -447,10 +425,6 @@ export const registerImageStorage = mutation({
       throw new ConvexError("Event image upload is not valid for this event");
     }
 
-    // A freshly uploaded blob is never yet referenced as a banner. Rejecting a
-    // storageId that is already some event's live banner stops a member (who can
-    // edit any draft) from claiming another event's banner blob and then having
-    // it deleted via cleanup/re-upload.
     if (await isReferencedBanner(ctx, storageId)) {
       throw new ConvexError("Event image upload is not valid for this event");
     }
@@ -604,21 +578,14 @@ export const remove = mutation({
   },
 });
 
-// Best effort: drop a queued campaign email the Resend component has not sent
-// yet. The component throws once the email has gone to Resend; that is fine.
 async function cancelQueuedDelivery(ctx: MutationCtx, delivery: Doc<"emailDeliveries">) {
   if (delivery.status !== "queued" || !delivery.resendEmailId) return;
 
   try {
     await cancelEmail(ctx, delivery.resendEmailId);
-  } catch {
-    // Already sent.
-  }
+  } catch {}
 }
 
-// Number of child documents deleted per transaction. Each invocation reschedules
-// itself until the event and all of its children are gone, keeping every
-// transaction within Convex's read/write limits regardless of event size.
 const DELETE_BATCH = 100;
 
 export const cascadeDelete = internalMutation({
@@ -698,8 +665,6 @@ export const cascadeDelete = internalMutation({
       }),
     );
 
-    // At most one printable template per event; remove it and its sponsor
-    // logo assets alongside the other children.
     const templates = await ctx.db
       .query("printableTemplates")
       .withIndex("by_event", (q) => q.eq("eventId", eventId))
@@ -712,8 +677,6 @@ export const cascadeDelete = internalMutation({
       }),
     );
 
-    // Stop scheduled campaigns from firing. A campaign already sending stops on
-    // its own: each dispatch step exits once the campaign is gone.
     const campaigns = await ctx.db
       .query("emailCampaigns")
       .withIndex("by_event", (q) => q.eq("eventId", eventId))

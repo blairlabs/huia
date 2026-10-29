@@ -32,7 +32,6 @@ function Callback() {
     (missingParams ? (error_description ?? error ?? "Sign-in was cancelled.") : null);
 
   useEffect(() => {
-    // React may run effects twice in development; the code is single-use.
     if (started.current || !code || !state) return;
     started.current = true;
     void completeSignIn(code, state).catch((cause: unknown) => {

@@ -5,10 +5,6 @@ import { cn } from "@/lib/utils";
 
 type RichTextNode = NonNullable<RichTextContent["content"]>[number];
 
-/**
- * Renders stored rich text as React elements, so a public page shows the text
- * on its first render without loading Tiptap or ProseMirror.
- */
 export function RichTextRenderer({ content }: { content?: RichTextContent }) {
   if (!content) return null;
 
@@ -52,8 +48,6 @@ function renderRichTextNode(node: RichTextNode, key: number): ReactNode {
     case "hardBreak":
       return <br key={key} />;
     default:
-      // Pasting can store nodes the toolbar does not offer. Keep their text
-      // visible; the stored schema stays unchanged.
       return <Fragment key={key}>{children}</Fragment>;
   }
 }
@@ -71,8 +65,6 @@ function isText(value: AttributeValue): value is string {
   return typeof value === "string";
 }
 
-// Tiptap stores the first number of an ordered list in `attrs.start`. 1 is the
-// default, so the attribute is only written for integers above 1.
 function orderedListStart(start: AttributeValue): number | undefined {
   if (!isListStart(start)) return undefined;
 
@@ -120,8 +112,6 @@ function renderRichTextMarks(node: RichTextNode): ReactNode {
   return content;
 }
 
-// StarterKit stores link marks without a toolbar button. Only http(s), mailto,
-// and same-site paths are written into the page. Anything else stays plain text.
 function safePublicLinkHref(href: AttributeValue): string | null {
   if (!isText(href)) return null;
   const trimmed = href.trim();

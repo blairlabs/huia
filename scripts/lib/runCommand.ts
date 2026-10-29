@@ -5,24 +5,16 @@ export type CommandResult = {
   code: number | null;
   stdout: string;
   stderr: string;
-  /** True when the executable does not exist (spawn failed with ENOENT). */
   missing: boolean;
 };
 
 type RunCommandOptions = {
   cwd?: string;
   env?: NodeJS.ProcessEnv;
-  /** Text to write to stdin, then close it. */
   input?: string;
-  /** Also forward stderr chunks here while collecting them. */
   onStderr?: (chunk: string) => void;
 };
 
-/**
- * Runs a command to completion and collects its output. Resolves for every
- * exit code, including a missing executable, so callers decide what failure
- * means.
- */
 export function runCommand(
   command: string,
   args: readonly string[],

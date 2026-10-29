@@ -50,7 +50,6 @@ export function RegistrationSkeleton() {
   );
 }
 
-/** Centered single-card skeleton with org brand header, used post-registration. */
 function CenteredCardSkeleton({
   contentClassName,
   children,

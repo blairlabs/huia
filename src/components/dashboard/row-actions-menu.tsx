@@ -18,10 +18,6 @@ export type RowAction = {
   destructive?: boolean;
 };
 
-/**
- * The standard Edit/Delete pair used by most data-table row menus. The caller
- * supplies the handlers that open its own edit and delete dialogs.
- */
 export function editDeleteActions(onEdit: () => void, onDelete: () => void): RowAction[] {
   return [
     { label: "Edit", icon: Edit02Icon, onClick: onEdit },
@@ -29,11 +25,6 @@ export function editDeleteActions(onEdit: () => void, onDelete: () => void): Row
   ];
 }
 
-/**
- * The "…" overflow menu shown in a data-table row's actions column. Renders the
- * trigger button and a labelled list of actions; the caller owns any dialogs the
- * actions open.
- */
 export function RowActionsMenu({ actions }: { actions: RowAction[] }) {
   return (
     <DropdownMenu>

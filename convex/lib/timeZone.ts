@@ -1,10 +1,3 @@
-/**
- * The Organisation's time zone. It decides when "today" starts for the public
- * Events list and how timestamps are shown. Event dates themselves are
- * timezone-free calendar days stored at UTC midnight.
- *
- * This module is imported by src/, so it must stay server-free.
- */
 export const DEFAULT_TIME_ZONE = "Pacific/Auckland";
 
 const formatters = new Map<string, Intl.DateTimeFormat>();
@@ -26,10 +19,6 @@ function formatterFor(timeZone: string): Intl.DateTimeFormat {
   return formatter;
 }
 
-/**
- * True when `timeZone` is an IANA identifier the runtime understands.
- * `Intl.DateTimeFormat` accepts aliases such as "UTC" and rejects invented IDs.
- */
 export function isValidTimeZone(timeZone: string): boolean {
   if (!timeZone) return false;
 
@@ -42,18 +31,12 @@ export function isValidTimeZone(timeZone: string): boolean {
   }
 }
 
-/** The canonical IANA identifier for `timeZone`, or undefined when it is not valid. */
 export function canonicalTimeZone(timeZone: string): string | undefined {
   if (!isValidTimeZone(timeZone)) return undefined;
 
   return formatterFor(timeZone).resolvedOptions().timeZone;
 }
 
-/**
- * The current calendar date in `timeZone`, as UTC midnight of that day, the
- * form Event dates are stored in. An unknown zone falls back to the default so
- * a bad stored value cannot break the public page.
- */
 export function todayInTimeZone(timeZone: string, now: number = Date.now()): number {
   const formatter = formatterFor(isValidTimeZone(timeZone) ? timeZone : DEFAULT_TIME_ZONE);
   let year = 0;

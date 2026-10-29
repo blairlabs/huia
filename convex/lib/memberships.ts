@@ -1,10 +1,6 @@
 import type { Id } from "../_generated/dataModel";
 import type { MutationCtx } from "../_generated/server";
 
-/**
- * Inserts or reactivates the one admin membership for a user. Shared by the
- * first-sign-in grant and the access screen's grant action.
- */
 export async function upsertAdminMembership(
   ctx: MutationCtx,
   orgId: Id<"organizations">,

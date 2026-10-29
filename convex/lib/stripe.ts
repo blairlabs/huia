@@ -7,11 +7,6 @@ import { STRIPE_API_VERSION } from "./stripeApiVersion";
 
 type StripeConfig = NonNullable<ConstructorParameters<typeof Stripe>[1]>;
 
-/**
- * `pnpm dev` sets STRIPE_API_BASE_URL to the in-repo Stripe emulator
- * (scripts/emulators/stripe). Honoured only on a local backend, so a cloud
- * deployment always talks to Stripe.
- */
 function emulatorHost(): Pick<StripeConfig, "host" | "port" | "protocol"> {
   const endpoint = isLocalDeployment() ? parseEmulatorUrl(env.STRIPE_API_BASE_URL) : undefined;
 

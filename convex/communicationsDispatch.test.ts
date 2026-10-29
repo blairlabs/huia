@@ -48,7 +48,6 @@ async function setUpCampaign(recipientCount: number) {
 
     const seededCampaignId = await ctx.db.insert("emailCampaigns", {
       eventId: seededEvent._id,
-      channel: "email",
       subject: "Event update",
       body: "Hello {{ name }}",
       fields: [],

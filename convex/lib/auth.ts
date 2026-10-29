@@ -74,7 +74,7 @@ export async function getCurrentMembership(
   return await getMembership(ctx, org._id);
 }
 
-export async function requireMembership(
+export async function requireAdmin(
   ctx: QueryCtx | MutationCtx,
   orgId?: Id<"organizations">,
 ): Promise<Doc<"memberships">> {
@@ -83,13 +83,6 @@ export async function requireMembership(
   if (!membership) throw new ConvexError("You do not have access to this organisation");
 
   return membership;
-}
-
-export async function requireAdmin(
-  ctx: QueryCtx | MutationCtx,
-  orgId?: Id<"organizations">,
-): Promise<Doc<"memberships">> {
-  return await requireMembership(ctx, orgId);
 }
 
 export async function requireAdminOrganization(

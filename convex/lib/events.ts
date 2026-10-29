@@ -1,7 +1,7 @@
 import { ConvexError } from "convex/values";
 import type { Doc, Id } from "@/convex/_generated/dataModel";
 import type { MutationCtx, QueryCtx } from "@/convex/_generated/server";
-import { requireMembership } from "@/convex/lib/auth";
+import { requireAdmin } from "@/convex/lib/auth";
 import {
   isPublicEventStatus,
   isValidStatusTransition,
@@ -49,7 +49,7 @@ export async function getEventWithMembership(
   const event = await ctx.db.get("events", eventId);
 
   if (!event) return null;
-  await requireMembership(ctx, event.orgId);
+  await requireAdmin(ctx, event.orgId);
 
   return event;
 }

@@ -4,6 +4,13 @@ import type { Doc, Id } from "./_generated/dataModel";
 import type { QueryCtx } from "./_generated/server";
 import { fieldType } from "./schema";
 import { getEventWithMembership, requireEventEditable } from "@/convex/lib/events";
+import {
+  MAX_PARTICIPANT_FIELDS,
+  MAX_PARTICIPANT_FIELDS_TOTAL,
+  MAX_PARTICIPANT_FIELD_OPTIONS,
+  PARTICIPANT_FIELD_LABEL_MAX_CHARS,
+  PARTICIPANT_FIELD_OPTION_MAX_CHARS,
+} from "@/convex/lib/limits";
 import { listParticipantFields } from "@/convex/lib/participantFields";
 import { slugify } from "@/convex/lib/slug";
 import { isReservedVariableKey } from "@/convex/lib/templateVariables";
@@ -26,6 +33,50 @@ function sortFields(fields: Doc<"participantFields">[]) {
 
 function fieldHasStoredAnswers(field: Doc<"participantFields">): boolean {
   return field.answerCount > 0;
+}
+
+function assertActiveFieldCapacity(fields: Doc<"participantFields">[]): void {
+  const activeCount = fields.filter((field) => field.archivedAt === undefined).length;
+
+  if (activeCount >= MAX_PARTICIPANT_FIELDS) {
+    throw new ConvexError(
+      `An Event can have at most ${MAX_PARTICIPANT_FIELDS} active Participant Fields. Archive one first.`,
+    );
+  }
+}
+
+function assertFieldCapacity(fields: Doc<"participantFields">[]): void {
+  assertActiveFieldCapacity(fields);
+
+  if (fields.length >= MAX_PARTICIPANT_FIELDS_TOTAL) {
+    throw new ConvexError(
+      `An Event can have at most ${MAX_PARTICIPANT_FIELDS_TOTAL} Participant Fields, including archived ones.`,
+    );
+  }
+}
+
+function assertFieldLabel(label: string): void {
+  if (label.length > PARTICIPANT_FIELD_LABEL_MAX_CHARS) {
+    throw new ConvexError(
+      `Participant Field labels can be at most ${PARTICIPANT_FIELD_LABEL_MAX_CHARS} characters.`,
+    );
+  }
+}
+
+function assertFieldOptions(options: string[] | undefined): void {
+  if (options === undefined) return;
+
+  if (options.length > MAX_PARTICIPANT_FIELD_OPTIONS) {
+    throw new ConvexError(
+      `A Participant Field can have at most ${MAX_PARTICIPANT_FIELD_OPTIONS} options.`,
+    );
+  }
+
+  if (options.some((option) => option.length > PARTICIPANT_FIELD_OPTION_MAX_CHARS)) {
+    throw new ConvexError(
+      `Participant Field options can be at most ${PARTICIPANT_FIELD_OPTION_MAX_CHARS} characters.`,
+    );
+  }
 }
 
 function uniqueFieldKey(label: string, existing: Doc<"participantFields">[], fallback: string) {
@@ -95,6 +146,11 @@ export const create = mutation({
   handler: async (ctx, { eventId, label, type, required, options }) => {
     await requireEventEditable(ctx, eventId);
     const existing = await listParticipantFields(ctx, eventId);
+
+    assertFieldCapacity(existing);
+    assertFieldLabel(label);
+    assertFieldOptions(options);
+
     const order = existing.length;
     const key = uniqueFieldKey(label, existing, `field-${order + 1}`);
 
@@ -126,6 +182,10 @@ export const update = mutation({
 
     if (!field) throw new ConvexError("Field not found");
     await requireEventEditable(ctx, field.eventId);
+
+    if (rest.label !== undefined) assertFieldLabel(rest.label);
+
+    if (rest.options !== undefined) assertFieldOptions(rest.options);
 
     if (rest.type !== undefined && rest.type !== field.type) {
       if (fieldHasStoredAnswers(field)) {
@@ -166,6 +226,11 @@ export const restore = mutation({
 
     if (!field) throw new ConvexError("Field not found");
     await requireEventEditable(ctx, field.eventId);
+
+    if (field.archivedAt !== undefined) {
+      assertActiveFieldCapacity(await listParticipantFields(ctx, field.eventId));
+    }
+
     await ctx.db.patch("participantFields", fieldId, {
       archivedAt: undefined,
       updatedAt: Date.now(),

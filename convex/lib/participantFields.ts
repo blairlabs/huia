@@ -5,7 +5,7 @@ export async function listParticipantFields(
   ctx: QueryCtx | MutationCtx,
   eventId: Id<"events">,
 ): Promise<Doc<"participantFields">[]> {
-  // eslint-disable-next-line @convex-dev/no-collect-in-query -- Fields are a small child collection by construction, and the full set is the key-uniqueness check.
+  // eslint-disable-next-line @convex-dev/no-collect-in-query -- Participant Fields are capped at MAX_PARTICIPANT_FIELDS_TOTAL per Event, and the full set is the key-uniqueness check.
   return await ctx.db
     .query("participantFields")
     .withIndex("by_event", (q) => q.eq("eventId", eventId))

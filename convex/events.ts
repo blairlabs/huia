@@ -16,6 +16,7 @@ import { imageStoragePreview, validateImageStorage } from "@/convex/lib/images";
 import {
   LIST_LIMIT,
   MIN_CHARGE_CENTS,
+  EVENT_IMAGE_MAX_BYTES,
   EVENT_LOCATION_MAX_CHARS,
   WAITLIST_CONFIRMATION_TEXT_MAX_CHARS,
 } from "./lib/limits";
@@ -28,8 +29,6 @@ import { uniqueSlug } from "./lib/slug";
 import { pendingUploadExpiresAt } from "./uploads";
 import { toPublicOrg } from "./organizations";
 import { eventStatus, richTextContent } from "./schema";
-
-const EVENT_IMAGE_MAX_BYTES = 4 * 1024 * 1024;
 
 function lastDaySort(startDate: number | undefined, endDate: number | undefined) {
   return endDate ?? startDate ?? Number.MAX_SAFE_INTEGER;

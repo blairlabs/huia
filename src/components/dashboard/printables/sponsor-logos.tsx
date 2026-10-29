@@ -20,6 +20,7 @@ import { HugeiconsIcon } from "@hugeicons/react";
 import { Cancel01Icon, ImageAdd02Icon } from "@hugeicons/core-free-icons";
 import { api } from "@/convex/_generated/api";
 import type { Id } from "@/convex/_generated/dataModel";
+import { SPONSOR_LOGO_MAX_BYTES } from "@/convex/lib/limits";
 import { UploadButton } from "@/components/ui/upload";
 import { Row, Stack } from "@/components/layout";
 import { Text } from "@/components/text";
@@ -29,8 +30,6 @@ import { toastError } from "@/lib/toast";
 import { UploadFilesSequentiallyError, uploadFilesSequentially } from "@/lib/upload-workflow";
 
 type SponsorLogo = { storageId: Id<"_storage">; order: number; url: string };
-
-const SPONSOR_LOGO_MAX_BYTES = 4 * 1024 * 1024;
 
 function sponsorLogoCount(count: number) {
   return `${count} sponsor ${count === 1 ? "logo" : "logos"}`;

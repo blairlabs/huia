@@ -1,7 +1,7 @@
 import { Link, createFileRoute, notFound } from "@tanstack/react-router";
 import { HugeiconsIcon } from "@hugeicons/react";
 import { Calendar03Icon, Location01Icon } from "@hugeicons/core-free-icons";
-import { WaitlistForm } from "@/components/forms/waitlist-form";
+import { WaitlistForm } from "@/features/public-event/waitlist-form";
 import { buttonVariants } from "@/components/ui/button";
 import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip";
 import { Container, Row, Stack } from "@/components/layout";
@@ -15,7 +15,7 @@ import { cn } from "@/lib/utils";
 import { formatEventDates, formatPrice } from "@/lib/format";
 import { isAcceptingRegistrations, isWaitlistStatus } from "@/shared/event-status";
 import { hasRichTextContent } from "@/shared/rich-text-plain-text";
-import { publicEventQuery, usePublicEvent } from "@/lib/use-public-event";
+import { publicEventQuery, usePublicEvent } from "@/features/public-event/use-public-event";
 
 export const Route = createFileRoute("/events/$event/")({
   loader: async ({ context, params }) => {

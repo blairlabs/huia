@@ -11,10 +11,10 @@ import { Container, Stack } from "@/components/layout";
 import { Text } from "@/components/text";
 import { OrgBrand } from "@/components/org-brand";
 import { EntityAvatar } from "@/components/entity-avatar";
-import { QrCode } from "@/components/qr-code";
-import { TicketSkeleton } from "@/components/public/skeletons";
+import { QrCode } from "@/features/tickets/qr-code";
+import { TicketSkeleton } from "@/components/public/public-page-skeletons";
 import { formatEventDates } from "@/lib/format";
-import { buildAllDayEventIcs, downloadIcs, icsFilename } from "@/lib/ics";
+import { buildAllDayEventIcs, downloadIcs, icsFilename } from "@/features/tickets/ics";
 
 export const Route = createFileRoute("/t/$token")({ component: Ticket });
 

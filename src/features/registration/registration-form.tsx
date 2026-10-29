@@ -16,7 +16,7 @@ import {
   clearCheckoutAttempt,
   currentCheckoutAttempt,
   saveCheckoutAttempt,
-} from "@/lib/checkout-attempt";
+} from "@/features/registration/checkout-attempt";
 import { formatPrice } from "@/lib/format";
 import { toastError } from "@/lib/toast";
 

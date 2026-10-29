@@ -1,12 +1,12 @@
 import { createFileRoute, notFound } from "@tanstack/react-router";
-import { RegistrationForm } from "@/components/forms/registration-form";
+import { RegistrationForm } from "@/features/registration/registration-form";
 import { Container, Stack } from "@/components/layout";
 import { PublicRegisterBreadcrumb } from "@/components/public/public-breadcrumbs";
 import { PublicPage } from "@/components/public/public-page";
 import { PolicyLinks } from "@/components/public/policy-links";
 import { Text } from "@/components/text";
 import { isAcceptingRegistrations } from "@/shared/event-status";
-import { publicEventQuery, usePublicEvent } from "@/lib/use-public-event";
+import { publicEventQuery, usePublicEvent } from "@/features/public-event/use-public-event";
 
 export const Route = createFileRoute("/events/$event/register")({
   loader: async ({ context, params }) => {

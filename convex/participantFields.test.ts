@@ -249,15 +249,20 @@ test("Participant Field option text is capped on create and update", async () =>
   );
 });
 
-test("archived Participant Fields cannot be restored over the active cap", async () => {
+test("archived Participant Fields are restored only while the active cap has room", async () => {
   const { t, event, asAdmin } = await setUpEvent();
 
-  const archived = await t.run(async (ctx) => {
-    for (let order = 0; order < MAX_PARTICIPANT_FIELDS; order += 1) {
+  const { firstActive, archived } = await t.run(async (ctx) => {
+    const first = await insertField(ctx, event._id, 0);
+
+    for (let order = 1; order < MAX_PARTICIPANT_FIELDS; order += 1) {
       await insertField(ctx, event._id, order);
     }
 
-    return await insertField(ctx, event._id, MAX_PARTICIPANT_FIELDS, Date.now());
+    return {
+      firstActive: first,
+      archived: await insertField(ctx, event._id, MAX_PARTICIPANT_FIELDS, Date.now()),
+    };
   });
 
   await expect(
@@ -265,4 +270,11 @@ test("archived Participant Fields cannot be restored over the active cap", async
   ).rejects.toThrow(
     `An event can have at most ${MAX_PARTICIPANT_FIELDS} active participant fields`,
   );
+
+  await asAdmin.mutation(api.participantFields.archive, { fieldId: firstActive._id });
+  await asAdmin.mutation(api.participantFields.restore, { fieldId: archived._id });
+
+  const restored = await t.run(async (ctx) => await ctx.db.get("participantFields", archived._id));
+
+  expect(restored?.archivedAt).toBeUndefined();
 });

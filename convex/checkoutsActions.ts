@@ -91,10 +91,14 @@ export const createCheckout = action({
 
     if (!session.url) throw new ConvexError("Could not create checkout session");
 
-    await ctx.runMutation(internal.checkouts.attachSession, {
+    const attached = await ctx.runMutation(internal.checkouts.attachSession, {
       checkoutId: prep.checkoutId,
       stripeSessionId: session.id,
     });
+
+    if (attached.superseded) {
+      throw new ConvexError("This checkout is no longer available. Reload the page to try again.");
+    }
 
     return { url: session.url };
   },

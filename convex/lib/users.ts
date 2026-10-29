@@ -89,6 +89,5 @@ async function grantFirstAdmin(ctx: MutationCtx, userId: Id<"users">): Promise<v
 
   if (activeAdmin) return;
 
-  await ctx.db.patch("organizations", orgId, { firstAdminGrantedAt: Date.now() });
   await upsertAdminMembership(ctx, orgId, userId);
 }

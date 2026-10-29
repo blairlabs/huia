@@ -362,15 +362,31 @@ const noComments = {
     const { sourceCode } = context;
     const assertionLines = new Set();
 
+    const recordAssertion = (node) => {
+      assertionLines.add(node.loc.start.line);
+      assertionLines.add(node.loc.end.line);
+      let ancestor = node.parent;
+
+      while (ancestor && ancestor.type !== "Program") {
+        if (/(?:Statement|Declaration)$/u.test(ancestor.type)) {
+          assertionLines.add(ancestor.loc.start.line);
+
+          return;
+        }
+
+        ancestor = ancestor.parent;
+      }
+    };
+
     return {
       TSAsExpression(node) {
-        if (!isConstAssertion(node)) assertionLines.add(node.loc.start.line);
+        if (!isConstAssertion(node)) recordAssertion(node);
       },
       TSTypeAssertion(node) {
-        if (!isConstAssertion(node)) assertionLines.add(node.loc.start.line);
+        if (!isConstAssertion(node)) recordAssertion(node);
       },
       TSNonNullExpression(node) {
-        assertionLines.add(node.loc.start.line);
+        recordAssertion(node);
       },
       "Program:exit"() {
         const comments = sourceCode.getAllComments();

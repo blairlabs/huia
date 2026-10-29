@@ -171,6 +171,12 @@ const sameLine = 1 as number; // SAFETY: the fixture marks an allowlisted commen
 // SAFETY: the fixture spans a directive.
 // eslint-disable-next-line typescript/no-unsafe-type-assertion -- the fixture needs the directive.
 const afterDirective = "ok" as string;
+// SAFETY: the fixture's assertion starts on the next line of the statement.
+const spansLines =
+  maybeDefined as string;
+const closesLater = (
+  maybeDefined
+)!; // SAFETY: the fixture closes a multi-line assertion.
 // SAFETY: a const assertion is not a type assertion. // bad
 const constant = [1] as const;
 // SAFETY: no assertion follows this comment. // bad
@@ -195,6 +201,8 @@ const allowed = [
   definite,
   sameLine,
   afterDirective,
+  spansLines,
+  closesLater,
   constant,
   plain,
 ];

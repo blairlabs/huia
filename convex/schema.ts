@@ -169,6 +169,7 @@ export default defineSchema({
     publicDescription: v.optional(richTextContent),
     termsUrl: v.optional(v.string()),
     privacyUrl: v.optional(v.string()),
+    refundPolicyUrl: v.optional(v.string()),
     updatedAt: v.number(),
   }),
 

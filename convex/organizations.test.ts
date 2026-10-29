@@ -51,3 +51,46 @@ test("updateTimeZone refuses a caller who is not a member", async () => {
   const org = await t.run((ctx) => ctx.db.get("organizations", orgId));
   expect(org?.timeZone).toBe("Pacific/Auckland");
 });
+
+test("an admin can save and clear the organisation refund policy link", async () => {
+  const t = convexTest(schema, modules);
+  const { orgId, identity } = await seedOrgWithAdmin(t);
+
+  await t.withIdentity(identity).mutation(api.organizations.updateBranding, {
+    refundPolicyUrl: " https://example.com/refunds ",
+  });
+
+  const saved = await t.run((ctx) => ctx.db.get("organizations", orgId));
+  expect(saved?.refundPolicyUrl).toBe("https://example.com/refunds");
+
+  await t.withIdentity(identity).mutation(api.organizations.updateBranding, {
+    refundPolicyUrl: null,
+  });
+
+  const cleared = await t.run((ctx) => ctx.db.get("organizations", orgId));
+  expect(cleared?.refundPolicyUrl).toBeUndefined();
+});
+
+test("updateBranding rejects a refund policy link that is not https", async () => {
+  const t = convexTest(schema, modules);
+  const { identity } = await seedOrgWithAdmin(t);
+
+  await expect(
+    t.withIdentity(identity).mutation(api.organizations.updateBranding, {
+      refundPolicyUrl: "http://example.com/refunds",
+    }),
+  ).rejects.toThrow("Refund policy link must start with https://");
+});
+
+test("the public organisation page exposes the refund policy link", async () => {
+  const t = convexTest(schema, modules);
+  const { identity } = await seedOrgWithAdmin(t);
+
+  await t.withIdentity(identity).mutation(api.organizations.updateBranding, {
+    refundPolicyUrl: "https://example.com/refunds",
+  });
+
+  const page = await t.query(api.organizations.getPublicPage);
+
+  expect(page?.org.refundPolicyUrl).toBe("https://example.com/refunds");
+});

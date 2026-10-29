@@ -43,6 +43,12 @@ function validateLogoStorage(ctx: MutationCtx, storageId: Id<"_storage">) {
   return validateImageStorage(ctx, storageId, LOGO_MAX_BYTES);
 }
 
+const POLICY_URL_FIELDS = [
+  ["termsUrl", "Terms link"],
+  ["privacyUrl", "Privacy link"],
+  ["refundPolicyUrl", "Refund policy link"],
+] as const;
+
 function normalizePolicyUrl(value: string, label: string): string | undefined {
   const trimmed = value.trim();
 
@@ -119,6 +125,7 @@ export async function toPublicOrg(ctx: QueryCtx, org: Doc<"organizations">) {
     publicDescription: org.publicDescription,
     termsUrl: org.termsUrl,
     privacyUrl: org.privacyUrl,
+    refundPolicyUrl: org.refundPolicyUrl,
     iconUrl: icon.url,
     logoUrl: logo.url,
     iconPreview: icon.preview,
@@ -205,6 +212,7 @@ export const updateBranding = mutation({
     publicDescription: v.optional(richTextContent),
     termsUrl: v.optional(v.union(v.string(), v.null())),
     privacyUrl: v.optional(v.union(v.string(), v.null())),
+    refundPolicyUrl: v.optional(v.union(v.string(), v.null())),
     iconStorageId: v.optional(v.id("_storage")),
     logoStorageId: v.optional(v.id("_storage")),
   },
@@ -235,14 +243,11 @@ export const updateBranding = mutation({
       patch.publicDescription = rest.publicDescription;
     }
 
-    if (rest.termsUrl !== undefined) {
-      patch.termsUrl =
-        rest.termsUrl === null ? undefined : normalizePolicyUrl(rest.termsUrl, "Terms link");
-    }
+    for (const [field, label] of POLICY_URL_FIELDS) {
+      const value = rest[field];
 
-    if (rest.privacyUrl !== undefined) {
-      patch.privacyUrl =
-        rest.privacyUrl === null ? undefined : normalizePolicyUrl(rest.privacyUrl, "Privacy link");
+      if (value === undefined) continue;
+      patch[field] = value === null ? undefined : normalizePolicyUrl(value, label);
     }
 
     const current =

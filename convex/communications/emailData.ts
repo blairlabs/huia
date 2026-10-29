@@ -27,6 +27,7 @@ export const confirmationData = internalQuery({
       eventName: event.name,
       contactEmail: event.contactEmail ?? null,
       orgName: org.name,
+      refundPolicyUrl: org.refundPolicyUrl ?? null,
     };
   },
 });

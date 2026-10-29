@@ -5,6 +5,7 @@ import {
   Head,
   Heading,
   Html,
+  Link,
   Preview,
   Section,
   Text,
@@ -15,6 +16,7 @@ interface ConfirmationEmailProps {
   attendeeName: string;
   eventName: string;
   orgName: string;
+  refundPolicyUrl: string | null;
   ticketUrl: string;
 }
 
@@ -22,6 +24,7 @@ function ConfirmationEmail({
   attendeeName,
   eventName,
   orgName,
+  refundPolicyUrl,
   ticketUrl,
 }: ConfirmationEmailProps) {
   return (
@@ -53,6 +56,11 @@ function ConfirmationEmail({
           <Text style={{ color: "#71717a", fontSize: "12px" }}>
             If the button doesn't work, copy this link: {ticketUrl}
           </Text>
+          {refundPolicyUrl ? (
+            <Text style={{ color: "#71717a", fontSize: "12px" }}>
+              Refund policy: <Link href={refundPolicyUrl}>{refundPolicyUrl}</Link>
+            </Text>
+          ) : null}
         </Container>
       </Body>
     </Html>

@@ -11,6 +11,18 @@ import { getStripe } from "./stripe";
 
 const answerValue = v.union(v.string(), v.boolean(), v.null());
 
+const CUSTOM_TEXT_MAX_CHARS = 1200;
+
+export function checkoutCustomText(
+  refundPolicyUrl: string | null,
+): Stripe.Checkout.SessionCreateParams.CustomText | undefined {
+  if (!refundPolicyUrl) return undefined;
+
+  const message = `Refund policy: ${refundPolicyUrl}`;
+
+  return message.length <= CUSTOM_TEXT_MAX_CHARS ? { submit: { message } } : undefined;
+}
+
 function isPaidSession(session: Stripe.Checkout.Session): boolean {
   return (
     session.status === "complete" &&
@@ -84,6 +96,7 @@ export const createCheckout = action({
         customer_email: prep.attendeeEmail,
         client_reference_id: prep.checkoutId,
         metadata: { checkoutId: prep.checkoutId },
+        custom_text: checkoutCustomText(prep.refundPolicyUrl),
         expires_at: prep.stripeExpiresAt,
         success_url: `${eventUrl}/success?cs={CHECKOUT_SESSION_ID}`,
         cancel_url: `${eventUrl}/register`,

@@ -10,7 +10,7 @@ import { RichTextRenderer } from "@/components/rich-text/rich-text-renderer";
 import { EventMap } from "@/components/map/event-map";
 import { PublicEventBreadcrumb } from "@/components/public/public-breadcrumbs";
 import { PublicPage } from "@/components/public/public-page";
-import { PolicyLinks } from "@/components/public/policy-links";
+import { PolicyLink, PolicyLinks } from "@/components/public/policy-links";
 import { cn } from "@/lib/utils";
 import { formatEventDates, formatPrice } from "@/lib/format";
 import { isAcceptingRegistrations, isWaitlistStatus } from "@/shared/event-status";
@@ -58,7 +58,15 @@ export function PublicEventPage({ event }: { event: string }) {
                 </Row>
               ) : null}
               {ev.ticketPriceCents > 0 ? (
-                <Text variant="muted">{formatPrice(ev.ticketPriceCents)} per ticket</Text>
+                <Text variant="muted">
+                  {formatPrice(ev.ticketPriceCents)} per ticket
+                  {org.refundPolicyUrl ? (
+                    <>
+                      {" · "}
+                      <PolicyLink href={org.refundPolicyUrl}>Refund policy</PolicyLink>
+                    </>
+                  ) : null}
+                </Text>
               ) : null}
               {acceptingRegistrations &&
               ev.spotsRemaining !== null &&

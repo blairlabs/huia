@@ -32,6 +32,7 @@ export const sendConfirmation = internalAction({
       attendeeName: data.attendeeName,
       eventName: data.eventName,
       orgName: data.orgName,
+      refundPolicyUrl: data.refundPolicyUrl,
       ticketUrl,
     });
 

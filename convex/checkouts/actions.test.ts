@@ -5,6 +5,7 @@ import { afterEach, beforeEach, expect, test, vi } from "vitest";
 import { z } from "zod";
 import type { Id } from "../_generated/dataModel";
 import {
+  checkoutCustomText,
   runOverflowRefund,
   runRefundStatusCheck,
   type OverflowRefundArgs,
@@ -86,6 +87,16 @@ async function pendingJobs(t: ReturnType<typeof convexTest>, name: string) {
 async function pendingStatusChecks(t: ReturnType<typeof convexTest>) {
   return await pendingJobs(t, "checkRefundStatus");
 }
+
+test("shows the organisation refund policy on the Stripe Checkout page", () => {
+  expect(checkoutCustomText("https://example.com/refunds")).toEqual({
+    submit: { message: "Refund policy: https://example.com/refunds" },
+  });
+});
+
+test("leaves the Stripe Checkout page unchanged without a refund policy", () => {
+  expect(checkoutCustomText(null)).toBeUndefined();
+});
 
 test("records a refund Stripe settles immediately", async () => {
   const { t, checkoutId } = await setUpRefundedCheckout();

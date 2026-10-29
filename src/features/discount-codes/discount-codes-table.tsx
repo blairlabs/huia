@@ -16,7 +16,7 @@ import { DataTablePage } from "@/components/data-table/data-table-page";
 import { selectionColumn } from "@/components/data-table/selection-column";
 import { SortableHeader } from "@/components/data-table/sortable-header";
 import { useBulkSelection } from "@/components/data-table/use-bulk-selection";
-import { editDeleteActions, RowActionsMenu } from "@/components/row-actions-menu";
+import { RowActionsCell } from "@/components/data-table/row-actions-cell";
 import { FormDialog } from "@/components/form-dialog";
 import { useAppFormContext } from "@/components/forms/form";
 import { describeListCount } from "@/lib/describe-list-count";
@@ -277,26 +277,21 @@ function ActionsCell({
   eventId: Id<"events">;
   ticketPriceCents: number;
 }) {
-  const [editOpen, setEditOpen] = useState(false);
-  const [deleteOpen, setDeleteOpen] = useState(false);
-
   return (
-    <div className="flex justify-end">
-      <RowActionsMenu
-        actions={editDeleteActions(
-          () => setEditOpen(true),
-          () => setDeleteOpen(true),
-        )}
-      />
-      <DiscountCodeDialog
-        eventId={eventId}
-        ticketPriceCents={ticketPriceCents}
-        code={code}
-        open={editOpen}
-        onOpenChange={setEditOpen}
-      />
-      <DeleteDiscountCodeDialog code={code} open={deleteOpen} onOpenChange={setDeleteOpen} />
-    </div>
+    <RowActionsCell
+      renderEdit={({ open, onOpenChange }) => (
+        <DiscountCodeDialog
+          eventId={eventId}
+          ticketPriceCents={ticketPriceCents}
+          code={code}
+          open={open}
+          onOpenChange={onOpenChange}
+        />
+      )}
+      renderDelete={({ open, onOpenChange }) => (
+        <DeleteDiscountCodeDialog code={code} open={open} onOpenChange={onOpenChange} />
+      )}
+    />
   );
 }
 

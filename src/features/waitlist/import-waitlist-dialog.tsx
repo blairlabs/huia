@@ -1,6 +1,4 @@
 import { useMutation } from "convex/react";
-import { HugeiconsIcon } from "@hugeicons/react";
-import { FileImportIcon } from "@hugeicons/core-free-icons";
 import { api } from "@/convex/_generated/api";
 import type { Id } from "@/convex/_generated/dataModel";
 import { Button } from "@/components/ui/button";
@@ -10,10 +8,10 @@ import {
   DialogFooter,
   DialogHeader,
   DialogTitle,
-  DialogTrigger,
 } from "@/components/ui/dialog";
-import { Input } from "@/components/ui/input";
+import { CsvFileInput } from "@/components/csv-import/csv-file-input";
 import { CsvImportProgressBar } from "@/components/csv-import/csv-import-progress";
+import { CsvImportTrigger } from "@/components/csv-import/csv-import-trigger";
 import { Stack } from "@/components/layout";
 import { Text } from "@/components/text";
 import { useCsvImport } from "@/components/csv-import/use-csv-import";
@@ -76,30 +74,14 @@ export function ImportWaitlistDialog({ eventId }: { eventId: Id<"events"> }) {
 
   return (
     <Dialog open={open} onOpenChange={handleOpenChange}>
-      <DialogTrigger
-        render={
-          <Button variant="outline" size="sm">
-            <HugeiconsIcon icon={FileImportIcon} size={16} />
-            Import
-          </Button>
-        }
-      />
+      <CsvImportTrigger />
       <DialogContent showCloseButton={!importing}>
         <DialogHeader>
           <DialogTitle>Import waitlist CSV</DialogTitle>
         </DialogHeader>
         <Stack gap={4}>
           <Text variant="muted">Upload a CSV with Name and Email columns.</Text>
-          <Input
-            type="file"
-            accept=".csv,text/csv"
-            disabled={importing}
-            onChange={(event) => {
-              const file = event.currentTarget.files?.[0];
-              event.currentTarget.value = "";
-              void handleFile(file);
-            }}
-          />
+          <CsvFileInput disabled={importing} onFile={(file) => void handleFile(file)} />
           {csv ? (
             <Text variant="muted">
               {csv.filename}: {csv.rows.length} row(s) ready to import.

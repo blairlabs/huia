@@ -8,6 +8,7 @@ export default defineConfig({
     alias: [
       { find: /^@\/convex\//, replacement: `${path.join(root, "convex")}/` },
       { find: /^@\/shared\//, replacement: `${path.join(root, "shared")}/` },
+      { find: /^@\//, replacement: `${path.join(root, "src")}/` },
     ],
   },
   test: {

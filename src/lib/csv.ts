@@ -13,6 +13,16 @@ export function buildCsv(data: unknown[][]): string {
   return Papa.unparse(data, { escapeFormulae: true });
 }
 
+export function buildCsvTable(
+  headers: readonly string[],
+  rows: readonly unknown[][],
+  options: { includeHeader?: boolean } = {},
+): string {
+  const data = rows.map((row) => [...row]);
+
+  return buildCsv(options.includeHeader === false ? data : [[...headers], ...data]);
+}
+
 export function downloadCsv(csv: string, filename: string) {
   downloadBlob(new Blob([csv], { type: "text/csv;charset=utf-8" }), filename);
 }

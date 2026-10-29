@@ -1,4 +1,4 @@
-import { buildCsv, csvFilename } from "@/lib/csv";
+import { buildCsvTable, csvFilename } from "@/lib/csv";
 
 type CsvField = {
   _id: string;
@@ -39,9 +39,7 @@ export function buildParticipantsCsv(
     ...fields.map((field) => csvValue(reg.fieldValues[field._id]?.value)),
   ]);
 
-  const data = options.includeHeader === false ? rows : [headers, ...rows];
-
-  return buildCsv(data);
+  return buildCsvTable(headers, rows, options);
 }
 
 export function participantsCsvFilename(slug: string) {

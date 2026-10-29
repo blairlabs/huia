@@ -1,6 +1,5 @@
 import { useMemo, useState } from "react";
 import { useConvex } from "convex/react";
-import type { FunctionReturnType } from "convex/server";
 import {
   type ColumnDef,
   type SortingState,
@@ -8,31 +7,35 @@ import {
   useTable,
 } from "@tanstack/react-table";
 import { HugeiconsIcon } from "@hugeicons/react";
-import { Delete02Icon, FileExportIcon } from "@hugeicons/core-free-icons";
+import { Delete02Icon } from "@hugeicons/core-free-icons";
 import { api } from "@/convex/_generated/api";
 import type { Doc, Id } from "@/convex/_generated/dataModel";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { type DataTableFeatures, dataTableFeatures } from "@/components/ui/data-table";
-import { Empty, EmptyDescription, EmptyHeader, EmptyTitle } from "@/components/ui/empty";
 import { Input } from "@/components/ui/input";
 import { BulkActionsBar } from "@/components/data-table/bulk-actions-bar";
 import { ColumnVisibilityToggle } from "@/components/data-table/column-visibility-toggle";
+import { CsvExportButton } from "@/components/data-table/csv-export-button";
+import { DataTableEmptyState } from "@/components/data-table/data-table-empty-state";
 import { DataTablePage } from "@/components/data-table/data-table-page";
+import { RowActionsCell } from "@/components/data-table/row-actions-cell";
 import { selectionColumn } from "@/components/data-table/selection-column";
 import { SortableHeader } from "@/components/data-table/sortable-header";
 import { useBulkSelection } from "@/components/data-table/use-bulk-selection";
-import { editDeleteActions, RowActionsMenu } from "@/components/row-actions-menu";
 import { Text } from "@/components/text";
-import { downloadCsv } from "@/lib/csv";
 import { formatDateTime } from "@/lib/format";
 import { useOrgTimeZone } from "@/hooks/use-org-time-zone";
-import { toastError } from "@/lib/toast";
+import { useCsvExport } from "@/hooks/use-csv-export";
 import { BulkDeleteWaitlistEntriesDialog } from "@/features/waitlist/bulk-delete-waitlist-entries-dialog";
 import { DeleteWaitlistEntryDialog } from "@/features/waitlist/delete-waitlist-entry-dialog";
 import { EditWaitlistEntryDialog } from "@/features/waitlist/edit-waitlist-entry-dialog";
 import { ImportWaitlistDialog } from "@/features/waitlist/import-waitlist-dialog";
-import { buildWaitlistCsv, waitlistCsvFilename } from "@/features/waitlist/waitlist-csv";
+import {
+  buildWaitlistCsv,
+  waitlistCsvFilename,
+  type WaitlistCsvEntry,
+} from "@/features/waitlist/waitlist-csv";
 
 type WaitlistEntry = Doc<"waitlistEntries">;
 
@@ -43,20 +46,15 @@ function formatDateCell(value: number | undefined, timeZone: string) {
 }
 
 function ActionsCell({ entry }: { entry: WaitlistEntry }) {
-  const [editOpen, setEditOpen] = useState(false);
-  const [deleteOpen, setDeleteOpen] = useState(false);
-
   return (
-    <div className="flex justify-end">
-      <RowActionsMenu
-        actions={editDeleteActions(
-          () => setEditOpen(true),
-          () => setDeleteOpen(true),
-        )}
-      />
-      <EditWaitlistEntryDialog entry={entry} open={editOpen} onOpenChange={setEditOpen} />
-      <DeleteWaitlistEntryDialog entry={entry} open={deleteOpen} onOpenChange={setDeleteOpen} />
-    </div>
+    <RowActionsCell
+      renderEdit={({ open, onOpenChange }) => (
+        <EditWaitlistEntryDialog entry={entry} open={open} onOpenChange={onOpenChange} />
+      )}
+      renderDelete={({ open, onOpenChange }) => (
+        <DeleteWaitlistEntryDialog entry={entry} open={open} onOpenChange={onOpenChange} />
+      )}
+    />
   );
 }
 
@@ -131,9 +129,6 @@ export function WaitlistDataTable({
   const [globalFilterValue, setGlobalFilterValue] = useState("");
   const [columnVisibility, setColumnVisibility] = useState<ColumnVisibilityState>({});
   const [bulkDeleteOpen, setBulkDeleteOpen] = useState(false);
-  const [exportingAll, setExportingAll] = useState(false);
-  const [exportedAllCount, setExportedAllCount] = useState(0);
-  const [exportingSelected, setExportingSelected] = useState(false);
   const columns = useMemo(() => buildColumns(timeZone), [timeZone]);
 
   const table = useTable({
@@ -150,54 +145,18 @@ export function WaitlistDataTable({
 
   const { selectedIds, selectedCount, clearSelection, setSelectedIds } = useBulkSelection(table);
 
-  async function exportAll() {
-    setExportingAll(true);
-    setExportedAllCount(0);
-
-    try {
-      const csvChunks: string[] = [];
-      let cursor: string | null = null;
-      let isDone = false;
-
-      while (!isDone) {
-        const result: FunctionReturnType<typeof api.waitlist.exportPage> = await convex.query(
-          api.waitlist.exportPage,
-          {
-            eventId,
-            paginationOpts: { numItems: 500, cursor },
-          },
-        );
-
-        const csvChunk = buildWaitlistCsv(result.page, { includeHeader: csvChunks.length === 0 });
-
-        if (csvChunk) csvChunks.push(csvChunk);
-        setExportedAllCount((count) => count + result.page.length);
-        cursor = result.continueCursor;
-        isDone = result.isDone;
-      }
-
-      if (csvChunks.length === 0) csvChunks.push(buildWaitlistCsv([]));
-      downloadCsv(csvChunks.join("\n"), waitlistCsvFilename(eventSlug));
-    } catch (err) {
-      toastError(err, "Could not export waitlist");
-    } finally {
-      setExportingAll(false);
-      setExportedAllCount(0);
-    }
-  }
-
-  async function exportSelected() {
-    setExportingSelected(true);
-
-    try {
-      const rows = await convex.query(api.waitlist.exportByIds, { eventId, entryIds: selectedIds });
-      downloadCsv(buildWaitlistCsv(rows), waitlistCsvFilename(eventSlug));
-    } catch (err) {
-      toastError(err, "Could not export selected waitlist entries");
-    } finally {
-      setExportingSelected(false);
-    }
-  }
+  const { exportingAll, exportedAllCount, exportingSelected, exportAll, exportSelected } =
+    useCsvExport<WaitlistCsvEntry, Id<"waitlistEntries">>({
+      fetchPage: (paginationOpts) =>
+        convex.query(api.waitlist.exportPage, { eventId, paginationOpts }),
+      fetchSelected: (entryIds) => convex.query(api.waitlist.exportByIds, { eventId, entryIds }),
+      buildCsv: (rows, options) => buildWaitlistCsv(rows, options),
+      filename: waitlistCsvFilename(eventSlug),
+      errorMessages: {
+        all: "Could not export waitlist",
+        selected: "Could not export selected waitlist entries",
+      },
+    });
 
   return (
     <DataTablePage
@@ -214,30 +173,21 @@ export function WaitlistDataTable({
           />
           <div className="ml-auto flex flex-wrap gap-2">
             <ImportWaitlistDialog eventId={eventId} />
-            <Button
-              variant="outline"
-              size="sm"
+            <CsvExportButton
               onClick={() => void exportAll()}
-              disabled={exportingAll}
-            >
-              <HugeiconsIcon icon={FileExportIcon} size={16} />
-              {exportingAll ? `Exporting ${exportedAllCount}…` : "Export"}
-            </Button>
+              exporting={exportingAll}
+              count={exportedAllCount}
+            />
             <ColumnVisibilityToggle table={table} />
           </div>
         </>
       }
       bulkBar={
         <BulkActionsBar selectedCount={selectedCount}>
-          <Button
-            variant="outline"
-            size="sm"
-            onClick={() => void exportSelected()}
-            disabled={exportingSelected}
-          >
-            <HugeiconsIcon icon={FileExportIcon} size={16} />
-            {exportingSelected ? "Exporting…" : "Export"}
-          </Button>
+          <CsvExportButton
+            onClick={() => void exportSelected(selectedIds)}
+            exporting={exportingSelected}
+          />
           <Button variant="destructive" size="sm" onClick={() => setBulkDeleteOpen(true)}>
             <HugeiconsIcon icon={Delete02Icon} size={16} />
             Delete
@@ -246,23 +196,13 @@ export function WaitlistDataTable({
       }
       table={table}
       emptyState={
-        <Empty className="py-8">
-          <EmptyHeader>
-            {entries.length === 0 ? (
-              <>
-                <EmptyTitle>No waitlist entries yet</EmptyTitle>
-                <EmptyDescription>
-                  Entries will appear here when people join the waitlist.
-                </EmptyDescription>
-              </>
-            ) : (
-              <>
-                <EmptyTitle>No matching waitlist entries</EmptyTitle>
-                <EmptyDescription>Try adjusting your search.</EmptyDescription>
-              </>
-            )}
-          </EmptyHeader>
-        </Empty>
+        <DataTableEmptyState
+          isEmpty={entries.length === 0}
+          emptyTitle="No waitlist entries yet"
+          emptyDescription="Entries will appear here when people join the waitlist."
+          noMatchTitle="No matching waitlist entries"
+          noMatchDescription="Try adjusting your search."
+        />
       }
     >
       <BulkDeleteWaitlistEntriesDialog

@@ -1,0 +1,31 @@
+import { describe, expect, it } from "vitest";
+import { buildCsvTable } from "./csv";
+
+describe("buildCsvTable", () => {
+  it("puts the headers above the rows", () => {
+    expect(
+      buildCsvTable(
+        ["Name", "Email"],
+        [
+          ["Ada", "ada@example.com"],
+          ["Grace", "grace@example.com"],
+        ],
+      ),
+    ).toBe("Name,Email\r\nAda,ada@example.com\r\nGrace,grace@example.com");
+  });
+
+  it("repeats the headers only in the first chunk", () => {
+    expect(buildCsvTable(["Name"], [["Ada"]], { includeHeader: false })).toBe("Ada");
+  });
+
+  it("keeps a header-only file for an empty table", () => {
+    expect(buildCsvTable(["Name", "Email"], [])).toBe("Name,Email");
+    expect(buildCsvTable(["Name", "Email"], [], { includeHeader: false })).toBe("");
+  });
+
+  it("escapes values a spreadsheet would run as a formula", () => {
+    expect(buildCsvTable(["Name"], [['=HYPERLINK("https://example.com")']])).toBe(
+      'Name\r\n"\'=HYPERLINK(""https://example.com"")"',
+    );
+  });
+});

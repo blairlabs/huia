@@ -14,4 +14,6 @@ export const MAX_CAMPAIGN_SCHEDULE_AHEAD_MS = 365 * 24 * 60 * 60 * 1000;
 
 export const CHECKOUT_ATTEMPTS_READ_LIMIT = 100;
 
+export const SESSION_ATTACH_LEASE_MS = 5 * 60 * 1000;
+
 export const MAX_EVENT_CAPACITY = 100_000;

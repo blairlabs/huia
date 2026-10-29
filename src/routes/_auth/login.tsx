@@ -1,5 +1,5 @@
 import { createFileRoute } from "@tanstack/react-router";
-import { AuthScreen } from "@/components/auth-screen";
+import { AuthScreen } from "@/features/auth/auth-screen";
 import { useAuth } from "@/lib/auth";
 import { toastError } from "@/lib/toast";
 

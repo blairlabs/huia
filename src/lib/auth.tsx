@@ -21,7 +21,7 @@ import {
   writeSession,
   type RefreshResult,
   type Session,
-} from "./oidc";
+} from "@/features/auth/oidc";
 
 type AuthContextValue = {
   isLoading: boolean;

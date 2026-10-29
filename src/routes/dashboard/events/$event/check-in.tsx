@@ -15,7 +15,7 @@ import { Text } from "@/components/text";
 import { UndoCheckInDialog } from "@/features/check-in/undo-check-in-dialog";
 import { QrScanner } from "@/features/check-in/qr-scanner";
 import { toastError } from "@/lib/toast";
-import { useDebouncedValue } from "@/lib/use-debounced-value";
+import { useDebouncedValue } from "@/features/check-in/use-debounced-value";
 import { useEvent } from "@/lib/use-event";
 
 export const Route = createFileRoute("/dashboard/events/$event/check-in")({

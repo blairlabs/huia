@@ -1,8 +1,8 @@
 import { useQuery, useSuspenseQuery } from "@tanstack/react-query";
 import { convexQuery } from "@convex-dev/react-query";
 import { api } from "@/convex/_generated/api";
-import { isEventFullForVisitor } from "@/lib/public-event";
-import { useCheckoutSubmissionKey } from "@/lib/use-checkout-submission-key";
+import { isEventFullForVisitor } from "@/features/public-event/public-event";
+import { useCheckoutSubmissionKey } from "@/features/registration/use-checkout-submission-key";
 
 export function publicEventQuery(eventSlug: string, submissionKey?: string) {
   return convexQuery(

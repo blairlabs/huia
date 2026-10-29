@@ -8,11 +8,11 @@ import { OrgBrand } from "@/components/org-brand";
 import { Container, Stack } from "@/components/layout";
 import { PublicPage } from "@/components/public/public-page";
 import { Text } from "@/components/text";
-import { SuccessSkeleton } from "@/components/public/skeletons";
+import { SuccessSkeleton } from "@/components/public/public-page-skeletons";
 import { Button, buttonVariants } from "@/components/ui/button";
 import { Card, CardContent } from "@/components/ui/card";
 import { api } from "@/convex/_generated/api";
-import { clearCheckoutAttempt } from "@/lib/checkout-attempt";
+import { clearCheckoutAttempt } from "@/features/registration/checkout-attempt";
 import { cn } from "@/lib/utils";
 
 const searchSchema = z.object({

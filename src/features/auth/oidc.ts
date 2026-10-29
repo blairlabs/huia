@@ -1,6 +1,6 @@
 import { z } from "zod";
 import { LOCAL_AUTH_CLIENT_ID } from "@/shared/local-auth";
-import { env } from "./env";
+import { env } from "@/lib/env";
 
 export type AuthConfig = { issuer: string; clientId: string };
 

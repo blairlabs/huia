@@ -3,17 +3,17 @@ import { z } from "zod";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Stack } from "@/components/layout";
-import { SettingsTabs } from "@/components/dashboard/settings-tabs";
-import { EventSettingsSkeleton } from "@/components/dashboard/skeletons/event-settings-skeleton";
-import { DeleteEventDialog } from "@/components/dashboard/delete-event-dialog";
-import { EventPublishingCard } from "@/components/dashboard/event-publishing-card";
+import { SettingsTabs } from "@/features/events/settings-tabs";
+import { EventSettingsSkeleton } from "@/features/events/event-settings-skeleton";
+import { DeleteEventDialog } from "@/features/events/delete-event-dialog";
+import { EventPublishingCard } from "@/features/events/event-publishing-card";
 import {
   EventDetailsSettingsCard,
   EventPricingSettingsCard,
   EventRegistrationSettingsCard,
   EventWaitlistSettingsCard,
-} from "@/components/dashboard/event-settings-cards";
-import { ParticipantFieldsManager } from "@/components/dashboard/participant-fields-manager";
+} from "@/features/events/event-settings-cards";
+import { ParticipantFieldsManager } from "@/features/events/participant-fields-manager";
 import { useEvent } from "@/lib/use-event";
 import { useOrg } from "@/lib/use-org";
 

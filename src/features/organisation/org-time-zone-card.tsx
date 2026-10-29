@@ -7,7 +7,7 @@ import { isValidTimeZone } from "@/shared/time-zone";
 import type { useOrg } from "@/lib/use-org";
 import { useAppForm } from "@/components/forms/form";
 import { resetIfUnedited, useSyncedForm } from "@/hooks/use-synced-form";
-import { OrgSettingsFormCard } from "@/components/dashboard/org-settings-form-card";
+import { OrgSettingsFormCard } from "@/features/organisation/org-settings-form-card";
 import { supportedTimeZones } from "@/lib/format";
 import { toastError } from "@/lib/toast";
 

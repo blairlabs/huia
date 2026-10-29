@@ -5,7 +5,7 @@ import { api } from "@/convex/_generated/api";
 import type { useOrg } from "@/lib/use-org";
 import { useAppForm } from "@/components/forms/form";
 import { resetIfUnedited, useSyncedForm } from "@/hooks/use-synced-form";
-import { OrgSettingsFormCard } from "@/components/dashboard/org-settings-form-card";
+import { OrgSettingsFormCard } from "@/features/organisation/org-settings-form-card";
 import { Stack } from "@/components/layout";
 import { Text } from "@/components/text";
 import { RichTextEditor } from "@/components/rich-text/rich-text-editor";

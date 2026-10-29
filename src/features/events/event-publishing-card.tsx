@@ -16,7 +16,7 @@ import {
 import { Row, Stack } from "@/components/layout";
 import { Text } from "@/components/text";
 import { nextEventStatuses, type EventStatus } from "@/shared/event-status";
-import { eventStatusLabel } from "@/lib/event-status";
+import { eventStatusLabel } from "@/features/events/event-status";
 import { toastError } from "@/lib/toast";
 
 export function EventPublishingCard({

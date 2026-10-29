@@ -8,7 +8,7 @@ import { buttonVariants } from "@/components/ui/button";
 import { Empty, EmptyDescription, EmptyHeader, EmptyTitle } from "@/components/ui/empty";
 import { Row, Stack } from "@/components/layout";
 import { Text } from "@/components/text";
-import { EventListRow } from "@/components/dashboard/event-list-row";
+import { EventListRow } from "@/features/events/event-list-row";
 import { StatCard } from "@/components/stat-card";
 import { DashboardContentSkeleton } from "@/components/skeletons/dashboard-content-skeleton";
 import { EventRowsSkeleton } from "@/components/skeletons/skeleton-parts";

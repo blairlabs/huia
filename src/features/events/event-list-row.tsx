@@ -5,7 +5,7 @@ import { CardContent } from "@/components/ui/card";
 import { Stack } from "@/components/layout";
 import { Text } from "@/components/text";
 import type { EventStatus } from "@/shared/event-status";
-import { eventStatusBadgeVariant, eventStatusLabel } from "@/lib/event-status";
+import { eventStatusBadgeVariant, eventStatusLabel } from "@/features/events/event-status";
 import { cn } from "@/lib/utils";
 
 export function EventListRow({

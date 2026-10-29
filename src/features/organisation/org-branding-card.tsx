@@ -5,10 +5,10 @@ import { api } from "@/convex/_generated/api";
 import type { useOrg } from "@/lib/use-org";
 import { useAppForm } from "@/components/forms/form";
 import { resetIfUnedited, useSyncedForm } from "@/hooks/use-synced-form";
-import { OrgSettingsFormCard } from "@/components/dashboard/org-settings-form-card";
+import { OrgSettingsFormCard } from "@/features/organisation/org-settings-form-card";
 import { Stack } from "@/components/layout";
-import { LogoUpload } from "@/components/dashboard/logo-upload";
-import { AccentPreview } from "@/components/dashboard/accent-preview";
+import { LogoUpload } from "@/features/organisation/logo-upload";
+import { AccentPreview } from "@/features/organisation/accent-preview";
 import { toastError } from "@/lib/toast";
 
 type Org = NonNullable<ReturnType<typeof useOrg>["org"]>;

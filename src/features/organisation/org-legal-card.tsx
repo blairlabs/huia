@@ -5,7 +5,7 @@ import { api } from "@/convex/_generated/api";
 import type { useOrg } from "@/lib/use-org";
 import { useAppForm } from "@/components/forms/form";
 import { resetIfUnedited, useSyncedForm } from "@/hooks/use-synced-form";
-import { OrgSettingsFormCard } from "@/components/dashboard/org-settings-form-card";
+import { OrgSettingsFormCard } from "@/features/organisation/org-settings-form-card";
 import { toastError } from "@/lib/toast";
 
 type Org = NonNullable<ReturnType<typeof useOrg>["org"]>;

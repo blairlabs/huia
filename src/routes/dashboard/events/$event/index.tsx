@@ -6,13 +6,13 @@ import { Badge } from "@/components/ui/badge";
 import { Row, Stack } from "@/components/layout";
 import { Text } from "@/components/text";
 import { StatCard } from "@/components/stat-card";
-import { EventOverviewActions } from "@/components/dashboard/event-overview-actions";
-import { EventOverviewSkeleton } from "@/components/dashboard/skeletons/event-overview-skeleton";
+import { EventOverviewActions } from "@/features/events/event-overview-actions";
+import { EventOverviewSkeleton } from "@/features/events/event-overview-skeleton";
 import { useEvent } from "@/lib/use-event";
 import { useOrg } from "@/lib/use-org";
 import { env } from "@/lib/env";
 import { isPublicEventStatus } from "@/shared/event-status";
-import { eventStatusBadgeVariant, eventStatusLabel } from "@/lib/event-status";
+import { eventStatusBadgeVariant, eventStatusLabel } from "@/features/events/event-status";
 
 export const Route = createFileRoute("/dashboard/events/$event/")({
   component: EventOverview,

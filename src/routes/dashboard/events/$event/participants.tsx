@@ -4,8 +4,8 @@ import { convexQuery } from "@convex-dev/react-query";
 import { api } from "@/convex/_generated/api";
 import { Stack } from "@/components/layout";
 import { Text } from "@/components/text";
-import { ParticipantsTableSkeleton } from "@/components/dashboard/skeletons/participants-table-skeleton";
-import { ParticipantsDataTable } from "@/components/dashboard/participants-data-table";
+import { ParticipantsTableSkeleton } from "@/features/participants/participants-table-skeleton";
+import { ParticipantsDataTable } from "@/features/participants/participants-table";
 import { describeListCount } from "@/lib/describe-list-count";
 import { useEvent } from "@/lib/use-event";
 

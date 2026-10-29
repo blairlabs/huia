@@ -24,16 +24,16 @@ import {
 import { Spinner } from "@/components/ui/spinner";
 import { Row, Stack } from "@/components/layout";
 import { Text } from "@/components/text";
-import { PrintablesSkeleton } from "@/components/dashboard/skeletons/printables-skeleton";
-import { ParticipantPicker } from "@/components/dashboard/printables/participant-picker";
-import { PrintablesCustomizer } from "@/components/dashboard/printables/printables-customizer";
-import { generateBadgePdfBlob } from "@/components/dashboard/printables/generate-pdf";
-import { normalizeBadgeExportConfig } from "@/components/dashboard/printables/export-config";
-import { useRasterizedLogos } from "@/components/dashboard/printables/use-rasterized-logos";
-import { DEFAULT_BADGE_CONFIG } from "@/components/dashboard/printables/types";
-import type { BadgeBranding, BadgeConfig } from "@/components/dashboard/printables/types";
-import { DEFAULT_LINE_TEXT_COLOR } from "@/components/dashboard/printables/badge-layout";
-import { resolveParticipant, templateToConfig } from "@/components/dashboard/printables/utils";
+import { PrintablesSkeleton } from "@/features/printables/printables-skeleton";
+import { ParticipantPicker } from "@/features/printables/participant-picker";
+import { PrintablesCustomizer } from "@/features/printables/printables-customizer";
+import { generateBadgePdfBlob } from "@/features/printables/pdf/generate-pdf";
+import { normalizeBadgeExportConfig } from "@/features/printables/export-config";
+import { useRasterizedLogos } from "@/features/printables/use-rasterized-logos";
+import { DEFAULT_BADGE_CONFIG } from "@/features/printables/printable-types";
+import type { BadgeBranding, BadgeConfig } from "@/features/printables/printable-types";
+import { DEFAULT_LINE_TEXT_COLOR } from "@/features/printables/badge-layout";
+import { resolveParticipant, templateToConfig } from "@/features/printables/badge-template-config";
 import { badgeConfigSchema, firstBadgeConfigError } from "@/shared/badge-config";
 import { useAppForm } from "@/components/forms/form";
 import { UnsavedChangesGuard } from "@/components/forms/unsaved-changes-guard";
@@ -43,7 +43,7 @@ import { useEvent } from "@/lib/use-event";
 import { useOrg } from "@/lib/use-org";
 
 const BadgePreview = lazy(() =>
-  import("@/components/dashboard/printables/badge-preview").then((m) => ({
+  import("@/features/printables/badge-preview").then((m) => ({
     default: m.BadgePreview,
   })),
 );

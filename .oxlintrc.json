@@ -357,7 +357,7 @@
       }
     },
     {
-      "files": ["src/components/dashboard/printables/printables-form-props.ts"],
+      "files": ["src/features/printables/printables-form-props.ts"],
       "rules": {
         "anti-slop/no-unknown-parameters": "off"
       }

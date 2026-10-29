@@ -1,7 +1,6 @@
 import { useCallback, useState } from "react";
 import { useMutation } from "convex/react";
 import { useQuery } from "@tanstack/react-query";
-import { convexQuery } from "@convex-dev/react-query";
 import { toast } from "sonner";
 import { z } from "zod";
 import { api } from "@/convex/_generated/api";
@@ -25,6 +24,7 @@ import { Text } from "@/components/text";
 import { resizeImage } from "@/lib/resize-image";
 import { uploadFileWithWorkflow } from "@/lib/upload-workflow";
 import { toastError } from "@/lib/toast";
+import { currentUserQuery } from "@/lib/convex-queries";
 
 const AVATAR_SOURCE_MAX_BYTES = 5 * 1024 * 1024;
 
@@ -35,7 +35,7 @@ const profileSchema = z.object({
 type ProfileValues = z.infer<typeof profileSchema>;
 
 export function ProfileCard() {
-  const { data: user } = useQuery(convexQuery(api.users.current));
+  const { data: user } = useQuery(currentUserQuery());
 
   if (!user) return null;
 

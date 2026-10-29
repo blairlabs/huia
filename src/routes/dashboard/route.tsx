@@ -4,6 +4,7 @@ import { useQuery } from "@tanstack/react-query";
 import { convexQuery } from "@convex-dev/react-query";
 import { api } from "@/convex/_generated/api";
 import { useAuth } from "@/lib/auth";
+import { currentUserQuery, organisationQuery } from "@/lib/convex-queries";
 import { Splash } from "@/components/splash";
 import { DashboardLayout } from "@/components/shell/dashboard-layout";
 import { NoAccess } from "@/components/shell/no-access";
@@ -23,10 +24,10 @@ function DashboardRoot() {
 }
 
 function DashboardSession() {
-  const { data: user } = useQuery(convexQuery(api.users.current));
+  const { data: user } = useQuery(currentUserQuery());
   const { data: isAdmin } = useQuery(convexQuery(api.memberships.current));
 
-  const { data: org } = useQuery(convexQuery(api.organizations.get, isAdmin ? {} : "skip"));
+  const { data: org } = useQuery(organisationQuery(isAdmin === true));
 
   if (!user || isAdmin === undefined) return <Splash />;
 

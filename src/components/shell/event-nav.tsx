@@ -1,6 +1,5 @@
 import { Link } from "@tanstack/react-router";
 import { useQuery } from "@tanstack/react-query";
-import { convexQuery } from "@convex-dev/react-query";
 import { HugeiconsIcon } from "@hugeicons/react";
 import {
   ArrowLeft01Icon,
@@ -12,8 +11,8 @@ import {
   Settings01Icon as SettingsIcon,
   UserMultiple02Icon,
 } from "@hugeicons/core-free-icons";
-import { api } from "@/convex/_generated/api";
 import type { Id } from "@/convex/_generated/dataModel";
+import { eventByIdQuery } from "@/lib/convex-queries";
 import {
   SidebarGroup,
   SidebarGroupLabel,
@@ -26,7 +25,7 @@ import { NavMenu } from "./nav-menu";
 import type { NavItem } from "./nav-types";
 
 export function EventNav({ eventId }: { eventId: Id<"events"> }) {
-  const { data: event } = useQuery(convexQuery(api.events.getById, { eventId }));
+  const { data: event } = useQuery(eventByIdQuery(eventId));
   const isLoading = event === undefined;
   const base = `/dashboard/events/${eventId}`;
 

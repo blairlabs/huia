@@ -1,0 +1,20 @@
+import { convexQuery } from "@convex-dev/react-query";
+import type { FunctionReturnType } from "convex/server";
+import { api } from "@/convex/_generated/api";
+import type { Id } from "@/convex/_generated/dataModel";
+
+export type EventDoc = NonNullable<FunctionReturnType<typeof api.events.getById>>;
+
+export type OrgDoc = NonNullable<FunctionReturnType<typeof api.organizations.get>>;
+
+export function eventByIdQuery(eventId: Id<"events"> | undefined) {
+  return convexQuery(api.events.getById, eventId ? { eventId } : "skip");
+}
+
+export function currentUserQuery() {
+  return convexQuery(api.users.current);
+}
+
+export function organisationQuery(enabled = true) {
+  return convexQuery(api.organizations.get, enabled ? {} : "skip");
+}

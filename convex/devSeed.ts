@@ -152,7 +152,6 @@ async function seedPeople(ctx: MutationCtx): Promise<SeededIds> {
 
     const membershipId = existing
       ? (await ctx.db.patch("memberships", existing._id, {
-          role: membership.role,
           status: "active",
           updatedAt: Date.now(),
         }),
@@ -160,12 +159,10 @@ async function seedPeople(ctx: MutationCtx): Promise<SeededIds> {
       : await ctx.db.insert("memberships", {
           orgId: org,
           userId,
-          role: membership.role,
           status: "active",
           updatedAt: Date.now(),
         });
 
-    if (membership.role !== "admin") continue;
     const row = await ctx.db.get("memberships", membershipId);
 
     if (!row) throw new ConvexError("Seed admin membership missing");
@@ -291,7 +288,6 @@ async function insertCampaign(
 
   const base = {
     eventId: event._id,
-    channel: "email" as const,
     subject: campaign.subject,
     body: campaign.body,
     fields: fields.map(({ _id, key, label }) => ({ _id, key, label })),

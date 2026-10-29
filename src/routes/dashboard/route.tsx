@@ -24,15 +24,13 @@ function DashboardRoot() {
 
 function DashboardSession() {
   const { data: user } = useQuery(convexQuery(api.users.current));
-  const { data: role } = useQuery(convexQuery(api.memberships.current));
+  const { data: isAdmin } = useQuery(convexQuery(api.memberships.current));
 
-  const { data: org } = useQuery(
-    convexQuery(api.organizations.get, role === "admin" ? {} : "skip"),
-  );
+  const { data: org } = useQuery(convexQuery(api.organizations.get, isAdmin ? {} : "skip"));
 
-  if (!user || role === undefined) return <Splash />;
+  if (!user || isAdmin === undefined) return <Splash />;
 
-  if (role === null) return <NoAccess />;
+  if (!isAdmin) return <NoAccess />;
 
   return (
     <DashboardLayout accentCss={org ? orgAccentCss(org) : null}>

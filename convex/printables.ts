@@ -3,7 +3,7 @@ import { mutation, query } from "./_generated/server";
 import type { Doc, Id } from "./_generated/dataModel";
 import type { MutationCtx, QueryCtx } from "./_generated/server";
 import { normalizeBadgeConfig, saveTemplateArgsSchema } from "./lib/badge_config";
-import { requireMembership } from "./lib/auth";
+import { requireAdmin } from "./lib/auth";
 import { validateImageStorage } from "./lib/images";
 import { SPONSOR_LOGO_MAX_BYTES } from "./lib/limits";
 import { zMutation } from "./lib/zod_mutations";
@@ -47,7 +47,7 @@ async function requireTemplateEvent(
   const event = await ctx.db.get("events", eventId);
 
   if (!event) return null;
-  await requireMembership(ctx, event.orgId);
+  await requireAdmin(ctx, event.orgId);
 
   return event;
 }
@@ -95,7 +95,7 @@ export const saveTemplate = zMutation({
     const event = await ctx.db.get("events", args.eventId);
 
     if (!event) throw new ConvexError("Event not found");
-    await requireMembership(ctx, event.orgId);
+    await requireAdmin(ctx, event.orgId);
 
     const { eventId, ...config } = args;
 
@@ -129,7 +129,7 @@ async function requireTemplateForMutation(
   const event = await ctx.db.get("events", eventId);
 
   if (!event) throw new ConvexError("Event not found");
-  await requireMembership(ctx, event.orgId);
+  await requireAdmin(ctx, event.orgId);
   const template = await getTemplateForEvent(ctx, eventId);
 
   if (!template) throw new ConvexError("Save the badge template before adding sponsor logos");

@@ -513,7 +513,6 @@ export function normalizeBadgeConfig(config: BadgeConfigInput) {
   };
 
   return {
-    type: "badge" as const,
     paperSize: config.paperSize,
     sheetOrientation: config.sheetOrientation,
     sheetMarginMm,

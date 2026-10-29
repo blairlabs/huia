@@ -4,7 +4,7 @@ import { z } from "zod";
 import { mutation, query } from "./_generated/server";
 import type { Doc, Id } from "./_generated/dataModel";
 import type { MutationCtx, QueryCtx } from "./_generated/server";
-import { requireMembership } from "./lib/auth";
+import { requireAdmin } from "./lib/auth";
 import { listActiveParticipantFields, listParticipantFields } from "./lib/participantFields";
 import {
   eventCountsAfterDeletes,
@@ -418,7 +418,7 @@ async function requireOrganiserForRegistration(
   const event = await ctx.db.get("events", reg.eventId);
 
   if (!event) throw new ConvexError("Event not found");
-  const membership = await requireMembership(ctx, event.orgId);
+  const membership = await requireAdmin(ctx, event.orgId);
 
   return { reg, event, membership };
 }

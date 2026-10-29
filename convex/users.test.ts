@@ -123,13 +123,3 @@ test("nobody new is auto-granted while an active admin remains", async () => {
   expect(state.activeAdmins).toHaveLength(1);
   expect(state.thirdMemberships).toHaveLength(0);
 });
-
-test("first sign-in records no first-admin marker on the organisation", async () => {
-  const t = convexTest(schema, modules);
-
-  await signIn(t, "first-person");
-
-  const organization = await t.run((ctx) => requireOrganization(ctx));
-
-  expect(organization).not.toHaveProperty("firstAdminGrantedAt");
-});

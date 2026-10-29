@@ -22,7 +22,7 @@ export const Route = createFileRoute("/events/$event/register")({
 
 function Register() {
   const { event } = Route.useParams();
-  const data = usePublicEvent(event);
+  const { publicEvent: data, isFull } = usePublicEvent(event);
 
   if (data === null) throw notFound();
 
@@ -47,7 +47,7 @@ function Register() {
     );
   }
 
-  if (data.event.spotsRemaining === 0) {
+  if (isFull) {
     return (
       <PublicPage org={data.org}>
         <Container size="5xl">

@@ -1,14 +1,12 @@
-import { useSyncExternalStore } from "react";
-import { readCheckoutAttempt } from "@/lib/checkout-attempt";
-
-function subscribeToNothing(): () => void {
-  return () => {};
-}
+import { useCallback, useSyncExternalStore } from "react";
+import { currentCheckoutAttempt, subscribeCheckoutAttempt } from "@/lib/checkout-attempt";
 
 export function useCheckoutSubmissionKey(event: string): string | undefined {
+  const subscribe = useCallback((listener: () => void) => subscribeCheckoutAttempt(listener), []);
+
   return useSyncExternalStore(
-    subscribeToNothing,
-    () => readCheckoutAttempt(event) ?? undefined,
+    subscribe,
+    () => currentCheckoutAttempt(event) ?? undefined,
     () => undefined,
   );
 }

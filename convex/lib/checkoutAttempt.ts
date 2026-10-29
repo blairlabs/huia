@@ -18,6 +18,7 @@ export async function countOwnSeatHolds(
   const checkouts = await ctx.db
     .query("checkoutSessions")
     .withIndex("by_submission_key", (q) => q.eq("submissionKey", submissionKey))
+    .order("desc")
     .take(CHECKOUT_ATTEMPTS_READ_LIMIT);
 
   return checkouts.filter(

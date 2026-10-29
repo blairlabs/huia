@@ -31,14 +31,13 @@ export const Route = createFileRoute("/events/$event/")({
 
 function PublicEvent() {
   const { event } = Route.useParams();
-  const data = usePublicEvent(event);
+  const { publicEvent: data, isFull } = usePublicEvent(event);
 
   if (data === null) throw notFound();
 
   const { event: ev, org } = data;
   const acceptingRegistrations = isAcceptingRegistrations(ev.status);
   const waitlistOpen = isWaitlistStatus(ev.status);
-  const isFull = ev.spotsRemaining === 0;
 
   return (
     <PublicPage org={org}>
@@ -74,7 +73,10 @@ function PublicEvent() {
               {ev.ticketPriceCents > 0 ? (
                 <Text variant="muted">{formatPrice(ev.ticketPriceCents)} per ticket</Text>
               ) : null}
-              {acceptingRegistrations && ev.spotsRemaining !== null && !isFull ? (
+              {acceptingRegistrations &&
+              ev.spotsRemaining !== null &&
+              ev.spotsRemaining > 0 &&
+              !isFull ? (
                 <Text variant="muted">
                   {ev.spotsRemaining === 1 ? "1 spot left" : `${ev.spotsRemaining} spots left`}
                 </Text>

@@ -14,7 +14,7 @@ import { api } from "@/convex/_generated/api";
 import { validateParticipantAnswers } from "@/convex/lib/participantAnswers";
 import {
   clearCheckoutAttempt,
-  readCheckoutAttempt,
+  currentCheckoutAttempt,
   saveCheckoutAttempt,
 } from "@/lib/checkout-attempt";
 import { formatPrice } from "@/lib/format";
@@ -53,7 +53,7 @@ export function RegistrationForm({
   const submissionKeyRef = useRef<string | null>(null);
 
   useEffect(() => {
-    const returning = readCheckoutAttempt(event);
+    const returning = currentCheckoutAttempt(event);
 
     if (returning) submissionKeyRef.current = returning;
   }, [event]);

@@ -1,11 +1,10 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { clearCheckoutAttempt, readCheckoutAttempt, saveCheckoutAttempt } from "./checkout-attempt";
 
 const ATTEMPT_KEY = "00000000-0000-4000-8000-000000000000";
-const OTHER_ATTEMPT_KEY = "11111111-1111-4111-8111-111111111111";
+const STORAGE_KEY = "lectern:checkout-attempt:event-a";
 
-function stubSessionStorage(): void {
-  const items = new Map<string, string>();
+function stubSessionStorage(initial: Record<string, string> = {}): Map<string, string> {
+  const items = new Map<string, string>(Object.entries(initial));
 
   vi.stubGlobal("window", {
     sessionStorage: {
@@ -14,6 +13,14 @@ function stubSessionStorage(): void {
       removeItem: (key: string) => items.delete(key),
     },
   });
+
+  return items;
+}
+
+async function loadCheckoutAttempt() {
+  vi.resetModules();
+
+  return await import("./checkout-attempt");
 }
 
 afterEach(() => {
@@ -21,40 +28,77 @@ afterEach(() => {
 });
 
 describe("checkout attempt storage", () => {
-  it("reads a saved attempt for its own Event without consuming it", () => {
-    stubSessionStorage();
+  it("consumes the stored key on the first read and remembers it", async () => {
+    const items = stubSessionStorage({ [STORAGE_KEY]: ATTEMPT_KEY });
+    const { currentCheckoutAttempt } = await loadCheckoutAttempt();
 
-    saveCheckoutAttempt("event-a", ATTEMPT_KEY);
-
-    expect(readCheckoutAttempt("event-a")).toBe(ATTEMPT_KEY);
-    expect(readCheckoutAttempt("event-a")).toBe(ATTEMPT_KEY);
-    expect(readCheckoutAttempt("event-b")).toBeNull();
+    expect(currentCheckoutAttempt("event-a")).toBe(ATTEMPT_KEY);
+    expect(items.size).toBe(0);
+    expect(currentCheckoutAttempt("event-a")).toBe(ATTEMPT_KEY);
   });
 
-  it("keeps attempts separate per Event", () => {
+  it("has no attempt on a fresh page with empty storage", async () => {
     stubSessionStorage();
 
-    saveCheckoutAttempt("event-a", ATTEMPT_KEY);
-    saveCheckoutAttempt("event-b", OTHER_ATTEMPT_KEY);
+    const { currentCheckoutAttempt } = await loadCheckoutAttempt();
 
-    expect(readCheckoutAttempt("event-a")).toBe(ATTEMPT_KEY);
-    expect(readCheckoutAttempt("event-b")).toBe(OTHER_ATTEMPT_KEY);
+    expect(currentCheckoutAttempt("event-a")).toBeNull();
   });
 
-  it("ignores stored values that are not submission keys", () => {
-    stubSessionStorage();
+  it("survives a page load and is consumed by the next one", async () => {
+    const items = stubSessionStorage();
+    const firstPage = await loadCheckoutAttempt();
 
-    saveCheckoutAttempt("event-a", "not-a-submission-key");
+    firstPage.saveCheckoutAttempt("event-a", ATTEMPT_KEY);
+    expect(items.get(STORAGE_KEY)).toBe(ATTEMPT_KEY);
 
-    expect(readCheckoutAttempt("event-a")).toBeNull();
+    const nextPage = await loadCheckoutAttempt();
+
+    expect(nextPage.currentCheckoutAttempt("event-a")).toBe(ATTEMPT_KEY);
+    expect(items.size).toBe(0);
   });
 
-  it("clears a saved attempt", () => {
+  it("ignores stored values that are not submission keys", async () => {
+    const items = stubSessionStorage({ [STORAGE_KEY]: "not-a-submission-key" });
+    const { currentCheckoutAttempt } = await loadCheckoutAttempt();
+
+    expect(currentCheckoutAttempt("event-a")).toBeNull();
+    expect(items.size).toBe(0);
+  });
+
+  it("clears the remembered and stored attempt", async () => {
     stubSessionStorage();
+
+    const { clearCheckoutAttempt, currentCheckoutAttempt, saveCheckoutAttempt } =
+      await loadCheckoutAttempt();
 
     saveCheckoutAttempt("event-a", ATTEMPT_KEY);
     clearCheckoutAttempt("event-a");
 
-    expect(readCheckoutAttempt("event-a")).toBeNull();
+    expect(currentCheckoutAttempt("event-a")).toBeNull();
+
+    const nextPage = await loadCheckoutAttempt();
+
+    expect(nextPage.currentCheckoutAttempt("event-a")).toBeNull();
+  });
+
+  it("notifies subscribers when an attempt is saved and cleared", async () => {
+    stubSessionStorage();
+
+    const { clearCheckoutAttempt, saveCheckoutAttempt, subscribeCheckoutAttempt } =
+      await loadCheckoutAttempt();
+
+    const listener = vi.fn<() => void>();
+    const unsubscribe = subscribeCheckoutAttempt(listener);
+
+    saveCheckoutAttempt("event-a", ATTEMPT_KEY);
+    expect(listener).toHaveBeenCalledTimes(1);
+
+    clearCheckoutAttempt("event-a");
+    expect(listener).toHaveBeenCalledTimes(2);
+
+    unsubscribe();
+    saveCheckoutAttempt("event-a", ATTEMPT_KEY);
+    expect(listener).toHaveBeenCalledTimes(2);
   });
 });

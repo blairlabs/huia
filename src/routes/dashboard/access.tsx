@@ -4,8 +4,8 @@ import { convexQuery } from "@convex-dev/react-query";
 import { api } from "@/convex/_generated/api";
 import { Stack } from "@/components/layout";
 import { Text } from "@/components/text";
-import { AccessTable } from "@/components/dashboard/access-table";
-import { AccessTableSkeleton } from "@/components/dashboard/skeletons/access-table-skeleton";
+import { AccessTable } from "@/features/access/access-table";
+import { AccessTableSkeleton } from "@/features/access/access-table-skeleton";
 
 export const Route = createFileRoute("/dashboard/access")({
   component: Access,

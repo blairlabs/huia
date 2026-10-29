@@ -9,9 +9,9 @@ import { Button } from "@/components/ui/button";
 import { Empty, EmptyDescription, EmptyHeader, EmptyTitle } from "@/components/ui/empty";
 import { Row, Stack } from "@/components/layout";
 import { Text } from "@/components/text";
-import { EventListRow } from "@/components/dashboard/event-list-row";
-import { EventsListSkeleton } from "@/components/dashboard/skeletons/events-list-skeleton";
-import { SingleFieldDialog } from "@/components/dashboard/single-field-dialog";
+import { EventListRow } from "@/features/events/event-list-row";
+import { EventsListSkeleton } from "@/features/events/events-list-skeleton";
+import { SingleFieldDialog } from "@/features/events/single-field-dialog";
 import { useOrg } from "@/lib/use-org";
 
 export const Route = createFileRoute("/dashboard/events/")({

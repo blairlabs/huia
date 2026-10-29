@@ -4,7 +4,7 @@ import { toast } from "sonner";
 import { z, type RefinementCtx } from "zod";
 import { api } from "@/convex/_generated/api";
 import { useAppForm } from "@/components/forms/form";
-import { EventLocationField } from "@/components/dashboard/event-location-field";
+import { EventLocationField } from "@/features/events/event-location-field";
 import { UnsavedChangesGuard } from "@/components/forms/unsaved-changes-guard";
 import { resetIfUnedited, useSyncedForm } from "@/hooks/use-synced-form";
 import { Card, CardContent, CardFooter, CardHeader, CardTitle } from "@/components/ui/card";

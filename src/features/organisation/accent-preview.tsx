@@ -2,7 +2,11 @@ import { Row, Stack } from "@/components/layout";
 import { Text } from "@/components/text";
 import { accentForeground, contrastRatio, deriveDarkAccent, oklchToHex } from "@/lib/color";
 import { HEX_COLOR } from "@/shared/color";
-import { THEME_DARK_BACKGROUND, THEME_DARK_CARD, THEME_LIGHT_BACKGROUND } from "@/lib/theme-colors";
+import {
+  THEME_DARK_BACKGROUND,
+  THEME_DARK_CARD,
+  THEME_LIGHT_BACKGROUND,
+} from "@/features/organisation/theme-colors";
 
 const LIGHT_BG = oklchToHex(THEME_LIGHT_BACKGROUND);
 const DARK_BG = oklchToHex(THEME_DARK_BACKGROUND);

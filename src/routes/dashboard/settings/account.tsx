@@ -2,8 +2,8 @@ import { createFileRoute } from "@tanstack/react-router";
 import { Stack } from "@/components/layout";
 import { Text } from "@/components/text";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
-import { ProfileCard } from "@/components/account/profile-card";
-import { ThemeSelector } from "@/components/settings/theme-selector";
+import { ProfileCard } from "@/features/account/profile-card";
+import { ThemeSelector } from "@/features/account/theme-selector";
 
 export const Route = createFileRoute("/dashboard/settings/account")({
   component: AccountSettings,

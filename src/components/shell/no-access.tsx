@@ -2,7 +2,7 @@ import { Brand } from "@/components/brand";
 import { Container, Row, Stack } from "@/components/layout";
 import { Text } from "@/components/text";
 import { Button } from "@/components/ui/button";
-import { ProfileCard } from "@/components/account/profile-card";
+import { ProfileCard } from "@/features/account/profile-card";
 import { useAuth } from "@/lib/auth";
 
 export function NoAccess() {

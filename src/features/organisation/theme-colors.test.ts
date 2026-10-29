@@ -1,10 +1,10 @@
 /// <reference types="node" />
 import { readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
-import type { Oklch } from "./color";
+import type { Oklch } from "@/lib/color";
 import { THEME_DARK_BACKGROUND, THEME_DARK_CARD, THEME_LIGHT_BACKGROUND } from "./theme-colors";
 
-const STYLES = readFileSync(new URL("../styles.css", import.meta.url), "utf8");
+const STYLES = readFileSync(new URL("../../styles.css", import.meta.url), "utf8");
 
 const ROOT_BLOCK = /(?:^|\n):root \{([^}]*)\}/u;
 const DARK_BLOCK = /(?:^|\n)\.dark \{([^}]*)\}/u;

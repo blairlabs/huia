@@ -1,8 +1,6 @@
 import { useState } from "react";
 import { useAction, useMutation } from "convex/react";
 import { toast } from "sonner";
-import { HugeiconsIcon } from "@hugeicons/react";
-import { Notification03Icon } from "@hugeicons/core-free-icons";
 import { api } from "@/convex/_generated/api";
 import { notificationEventLabel } from "@/convex/lib/notificationEvents";
 import { ActionConfirmationDialog } from "@/components/dashboard/action-confirmation-dialog";
@@ -52,7 +50,7 @@ function DeliveryStatus({
     );
   }
 
-  return <Text variant="muted">No messages sent yet.</Text>;
+  return null;
 }
 
 export function NotificationCard({
@@ -87,11 +85,6 @@ export function NotificationCard({
         <Row className="items-start justify-between gap-4 flex-wrap">
           <Stack gap={1}>
             <Row gap={2} className="items-center">
-              <HugeiconsIcon
-                icon={Notification03Icon}
-                size={16}
-                className="text-muted-foreground"
-              />
               <CardTitle>
                 {notification.label ?? notificationChannelLabel(notification.connection.channel)}
               </CardTitle>
@@ -137,9 +130,11 @@ export function NotificationCard({
           </Row>
         </Row>
       </CardHeader>
-      <CardContent>
-        <DeliveryStatus notification={notification} timeZone={timeZone} />
-      </CardContent>
+      {notification.lastError || notification.lastSuccessAt ? (
+        <CardContent>
+          <DeliveryStatus notification={notification} timeZone={timeZone} />
+        </CardContent>
+      ) : null}
     </Card>
   );
 }

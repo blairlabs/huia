@@ -1,6 +1,8 @@
 import { useMutation } from "convex/react";
 import { toast } from "sonner";
 import { z } from "zod";
+import { HugeiconsIcon } from "@hugeicons/react";
+import { InformationCircleIcon } from "@hugeicons/core-free-icons";
 import { api } from "@/convex/_generated/api";
 import {
   NOTIFICATION_EVENT_GROUPS,
@@ -17,6 +19,7 @@ import { Stack } from "@/components/layout";
 import { Text } from "@/components/text";
 import { Button } from "@/components/ui/button";
 import { Checkbox } from "@/components/ui/checkbox";
+import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from "@/components/ui/tooltip";
 import type { NotificationRecord } from "./types";
 
 const notificationSchema = z
@@ -68,6 +71,29 @@ type NotificationDraft = z.input<typeof notificationSchema>;
 
 type EventSelection = Record<NotificationEventType, boolean>;
 
+function HelpTip({ label, description }: { label: string; description: string }) {
+  return (
+    <TooltipProvider delay={150}>
+      <Tooltip>
+        <TooltipTrigger
+          render={
+            <button
+              type="button"
+              aria-label={`About ${label}`}
+              className="inline-grid size-5 shrink-0 place-items-center rounded-full text-muted-foreground transition-colors hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none"
+            >
+              <HugeiconsIcon icon={InformationCircleIcon} size={14} />
+            </button>
+          }
+        />
+        <TooltipContent side="top" className="max-w-64">
+          {description}
+        </TooltipContent>
+      </Tooltip>
+    </TooltipProvider>
+  );
+}
+
 function isEventSelection(value: Record<string, boolean | undefined>): value is EventSelection {
   return NOTIFICATION_EVENT_KEYS.every((kind) => value[kind] !== undefined);
 }
@@ -112,7 +138,6 @@ function EventPicker({
   onChange: (events: EventSelection) => void;
 }) {
   const selectedCount = NOTIFICATION_EVENT_ORDER.filter((kind) => events[kind]).length;
-  const total = NOTIFICATION_EVENT_ORDER.length;
 
   function update(kind: NotificationEventType, selected: boolean) {
     onChange({ ...events, [kind]: selected });
@@ -133,11 +158,12 @@ function EventPicker({
   return (
     <Stack gap={2}>
       <div className="flex flex-wrap items-center justify-between gap-2">
-        <div>
-          <Text className="text-sm font-medium">Events</Text>
-          <Text variant="muted" className="text-xs">
-            {selectedCount} of {total} selected
-          </Text>
+        <div className="flex items-center gap-1">
+          <Text className="text-sm font-medium text-foreground">Events</Text>
+          <HelpTip
+            label="Events"
+            description="Choose which activity sends a message to this Notification."
+          />
         </div>
         <div className="flex items-center gap-1">
           <Button
@@ -161,23 +187,21 @@ function EventPicker({
         </div>
       </div>
 
-      <div className="max-h-[min(60vh,26rem)] overflow-y-auto rounded-lg border bg-card p-3">
+      <div className="max-h-[min(60vh,26rem)] overflow-y-auto pr-1">
         {NOTIFICATION_EVENT_GROUPS.map((group, index) => {
           const groupKinds = group.definitions.map((definition) => definition.kind);
           const groupSelected = groupKinds.filter((kind) => events[kind]).length;
 
           return (
-            <section key={group.key} className={index === 0 ? undefined : "mt-3 border-t pt-3"}>
+            <section key={group.key} className={index === 0 ? undefined : "mt-4"}>
               <div className="mb-1.5 flex items-center justify-between gap-2">
-                <Text className="text-[11px] font-semibold tracking-wide text-muted-foreground uppercase">
-                  {group.label}
-                </Text>
+                <Text className="text-xs font-medium text-muted-foreground">{group.label}</Text>
                 <div className="flex items-center gap-1">
                   <Button
                     type="button"
                     variant="ghost"
                     size="sm"
-                    className="h-6 px-1.5 text-[11px]"
+                    className="h-6 px-1.5 text-xs"
                     onClick={() => updateGroup(groupKinds, true)}
                   >
                     All
@@ -186,7 +210,7 @@ function EventPicker({
                     type="button"
                     variant="ghost"
                     size="sm"
-                    className="h-6 px-1.5 text-[11px]"
+                    className="h-6 px-1.5 text-xs"
                     onClick={() => updateGroup(groupKinds, false)}
                     disabled={groupSelected === 0}
                   >
@@ -199,19 +223,16 @@ function EventPicker({
                   const id = `notification-event-${definition.kind}`;
 
                   return (
-                    <div key={definition.kind} className="flex items-center gap-2 py-0.5">
+                    <div key={definition.kind} className="flex items-center gap-1.5 py-0.5">
                       <Checkbox
                         id={id}
                         checked={events[definition.kind]}
                         onCheckedChange={(checked) => update(definition.kind, checked)}
                       />
-                      <label
-                        htmlFor={id}
-                        className="cursor-pointer text-sm leading-snug"
-                        title={definition.description}
-                      >
+                      <label htmlFor={id} className="cursor-pointer text-sm leading-snug">
                         {definition.label}
                       </label>
+                      <HelpTip label={definition.label} description={definition.description} />
                     </div>
                   );
                 })}
@@ -255,7 +276,7 @@ function NotificationFormFields() {
             <field.TextField
               id="notification-label"
               label="Label"
-              placeholder="For example, Events channel"
+              placeholder="Events channel"
               description="Optional. Useful when you have more than one."
               maxLength={80}
             />

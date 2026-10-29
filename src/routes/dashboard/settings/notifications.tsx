@@ -51,8 +51,8 @@ function NotificationsSettings() {
         <Stack gap={1}>
           <Text variant="title">Notifications</Text>
           <Text variant="muted">
-            Get notified in Discord or Pushover when people register, check in, or an Event changes.
-            Choose exactly what each Notification covers.
+            Get notified when people register, check in, or an Event changes. Choose exactly what
+            each Notification covers.
           </Text>
         </Stack>
         <Button type="button" onClick={openCreate}>

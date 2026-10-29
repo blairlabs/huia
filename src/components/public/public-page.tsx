@@ -11,7 +11,7 @@ export function PublicPage({
   const css = org ? orgAccentCss(org) : null;
 
   return (
-    <div data-org-accent>
+    <div>
       {css ? <style>{css}</style> : null}
       {children}
     </div>

@@ -15,5 +15,5 @@ export function orgAccentCss(org: { accentColor?: string | null }): string | nul
   if (!light) return null;
   const dark = deriveDarkAccent(light);
 
-  return `[data-org-accent]{${accentVars(light)}} .dark [data-org-accent]{${accentVars(dark)}}`;
+  return `:root{${accentVars(light)}} .dark{${accentVars(dark)}}`;
 }

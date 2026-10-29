@@ -14,7 +14,7 @@ export function DashboardLayout({
   accentCss?: string | null;
 }) {
   return (
-    <SidebarProvider data-org-accent>
+    <SidebarProvider>
       {accentCss ? <style>{accentCss}</style> : null}
       <AppSidebar />
       <SidebarInset>

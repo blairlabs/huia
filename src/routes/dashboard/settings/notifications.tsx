@@ -19,15 +19,13 @@ export const Route = createFileRoute("/dashboard/settings/notifications")({
 });
 
 function NotificationsSettings() {
-  const { org, role, isAdmin } = useOrg();
+  const { org, isAdmin } = useOrg();
   const [dialogOpen, setDialogOpen] = useState(false);
   const [editing, setEditing] = useState<NotificationRecord | null>(null);
 
   const { data: notifications, isPending } = useQuery(
     convexQuery(api.notifications.list, isAdmin ? {} : "skip"),
   );
-
-  if (role === undefined) return <NotificationsSkeleton />;
 
   if (!isAdmin) {
     return <Text variant="muted">Only admins can manage Notifications.</Text>;

@@ -1,16 +1,15 @@
 import { v, ConvexError } from "convex/values";
 import { mutation, query } from "./_generated/server";
-import type { Doc } from "./_generated/dataModel";
 import { getCurrentMembership, requireAdmin, requireOrganization } from "./lib/auth";
 import { CAPPED_LIST_READ_LIMIT, toCappedList } from "./lib/cappedList";
 import { upsertAdminMembership } from "./lib/memberships";
 
 export const current = query({
   args: {},
-  handler: async (ctx): Promise<Doc<"memberships">["role"] | null> => {
+  handler: async (ctx): Promise<boolean> => {
     const membership = await getCurrentMembership(ctx);
 
-    return membership?.role ?? null;
+    return membership !== null;
   },
 });
 

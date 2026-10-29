@@ -240,7 +240,6 @@ export const batchSendData = internalQuery({
     }
 
     return {
-      channel: campaign.channel,
       subject: campaign.subject,
       body: campaign.body,
       fields: campaign.fields,

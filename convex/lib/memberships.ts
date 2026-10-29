@@ -17,7 +17,6 @@ export async function upsertAdminMembership(
 
   if (existing) {
     await ctx.db.patch("memberships", existing._id, {
-      role: "admin",
       status: "active",
       updatedAt: now,
     });
@@ -28,7 +27,6 @@ export async function upsertAdminMembership(
   return await ctx.db.insert("memberships", {
     orgId,
     userId,
-    role: "admin",
     status: "active",
     updatedAt: now,
   });

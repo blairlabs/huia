@@ -3,7 +3,7 @@ import { internal } from "./_generated/api";
 import { internalMutation, mutation, query } from "./_generated/server";
 import type { Doc, Id } from "./_generated/dataModel";
 import type { MutationCtx, QueryCtx } from "./_generated/server";
-import { requireAdmin, requireMembership, requireOrganization } from "./lib/auth";
+import { requireAdmin, requireOrganization } from "./lib/auth";
 import {
   assertValidStatusTransition,
   getEventWithMembership,
@@ -23,6 +23,7 @@ import {
 import { isValidEmail } from "./lib/email";
 import { assertCoordinates } from "./lib/geo";
 import { spotsRemaining, validateCapacity } from "./lib/capacity";
+import { countOwnSeatHolds } from "./lib/checkoutAttempt";
 import { listActiveParticipantFields } from "./lib/participantFields";
 import { cancelEmail, isEmailAlreadySentError } from "./lib/resend";
 import { selectOverviewWorkingSet } from "./lib/orgOverview";
@@ -65,7 +66,7 @@ function uniqueEventSlug(
 export const listForOrg = query({
   args: { orgId: v.id("organizations") },
   handler: async (ctx, { orgId }) => {
-    await requireMembership(ctx, orgId);
+    await requireAdmin(ctx, orgId);
 
     return toCappedList(
       await ctx.db
@@ -80,7 +81,7 @@ export const listForOrg = query({
 export const workingSetForOrg = query({
   args: { orgId: v.id("organizations") },
   handler: async (ctx, { orgId }) => {
-    await requireMembership(ctx, orgId);
+    await requireAdmin(ctx, orgId);
 
     const [publicGroups, drafts] = await Promise.all([
       Promise.all(
@@ -124,8 +125,8 @@ export const getById = query({
 
 // eslint-disable-next-line @convex-dev/require-access-control -- The public event page returns only public events.
 export const getPublic = query({
-  args: { eventSlug: v.string() },
-  handler: async (ctx, { eventSlug }) => {
+  args: { eventSlug: v.string(), submissionKey: v.optional(v.string()) },
+  handler: async (ctx, { eventSlug, submissionKey }) => {
     const found = await getPublicEventBySlug(ctx, eventSlug);
 
     if (!found) return null;
@@ -135,10 +136,13 @@ export const getPublic = query({
       (a, b) => a.order - b.order,
     );
 
+    const remaining = spotsRemaining(event);
+    const ownSeatHolds = await countOwnSeatHolds(ctx, event._id, submissionKey);
+
     return {
       event: {
         ...event,
-        spotsRemaining: spotsRemaining(event),
+        spotsRemaining: remaining === null ? null : remaining + ownSeatHolds,
         imageUrl: event.bannerStorageId ? await ctx.storage.getUrl(event.bannerStorageId) : null,
       },
       org: await toPublicOrg(ctx, org),
@@ -548,7 +552,7 @@ export const cleanupImageUpload = mutation({
       return;
     }
 
-    await requireMembership(ctx, event.orgId);
+    await requireAdmin(ctx, event.orgId);
     await ctx.storage.delete(storageId);
     await ctx.db.patch("eventImageUploads", uploadId, {
       pendingStorageId: undefined,

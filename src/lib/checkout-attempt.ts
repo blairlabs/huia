@@ -12,75 +12,92 @@ function tabStorage(): Storage | null {
   }
 }
 
-export function takeCheckoutAttempt(event: string): string | null {
-  try {
-    const storage = tabStorage();
-    const stored = storage?.getItem(storageKey(event)) ?? null;
-    storage?.removeItem(storageKey(event));
+const pageAttempts = new Map<string, string | null>();
 
-    return stored && isCheckoutAttemptKey(stored) ? stored : null;
-  } catch {
-    return null;
-  }
+const attemptListeners = new Set<() => void>();
+
+function notifyCheckoutAttempt(): void {
+  for (const listener of attemptListeners) listener();
 }
 
-function hasCheckoutAttempt(event: string): boolean {
-  try {
-    const stored = tabStorage()?.getItem(storageKey(event)) ?? null;
-
-    return stored !== null && isCheckoutAttemptKey(stored);
-  } catch {
-    return false;
-  }
-}
-
-const savedAttempts = new Map<string, boolean>();
-
-const attemptListeners = new Map<string, Set<() => void>>();
-
-export function subscribeCheckoutAttempt(event: string, listener: () => void): () => void {
-  const listeners = attemptListeners.get(event) ?? new Set<() => void>();
-
-  listeners.add(listener);
-  attemptListeners.set(event, listeners);
+export function subscribeCheckoutAttempt(listener: () => void): () => void {
+  attemptListeners.add(listener);
 
   return () => {
-    listeners.delete(listener);
-
-    if (listeners.size === 0) attemptListeners.delete(event);
+    attemptListeners.delete(listener);
   };
 }
 
-function notifyCheckoutAttempt(event: string): void {
-  for (const listener of attemptListeners.get(event) ?? []) listener();
+function writeRememberedAttempts(): void {
+  for (const [event, key] of pageAttempts) {
+    if (key === null) continue;
+
+    try {
+      tabStorage()?.setItem(storageKey(event), key);
+    } catch {}
+  }
 }
 
-export function hasSavedCheckoutAttempt(event: string): boolean {
-  const remembered = savedAttempts.get(event);
+function takeRememberedAttempts(transition: PageTransitionEvent): void {
+  if (!transition.persisted) return;
 
-  if (remembered !== undefined) return remembered;
+  for (const [event, key] of pageAttempts) {
+    if (key === null) continue;
 
-  const saved = hasCheckoutAttempt(event);
+    try {
+      tabStorage()?.removeItem(storageKey(event));
+    } catch {}
+  }
+}
 
-  savedAttempts.set(event, saved);
+let pageLifecycleBound = false;
 
-  return saved;
+function bindPageLifecycle(): void {
+  if (pageLifecycleBound) return;
+  pageLifecycleBound = true;
+  window.addEventListener("pagehide", writeRememberedAttempts);
+  window.addEventListener("pageshow", takeRememberedAttempts);
+}
+
+export function currentCheckoutAttempt(event: string): string | null {
+  if (pageAttempts.has(event)) return pageAttempts.get(event) ?? null;
+
+  bindPageLifecycle();
+
+  let stored: string | null = null;
+
+  try {
+    const storage = tabStorage();
+    const value = storage?.getItem(storageKey(event)) ?? null;
+
+    storage?.removeItem(storageKey(event));
+    stored = value && isCheckoutAttemptKey(value) ? value : null;
+  } catch {
+    stored = null;
+  }
+
+  pageAttempts.set(event, stored);
+
+  return stored;
 }
 
 export function saveCheckoutAttempt(event: string, key: string): void {
+  bindPageLifecycle();
+  pageAttempts.set(event, key);
+
   try {
     tabStorage()?.setItem(storageKey(event), key);
   } catch {}
 
-  savedAttempts.set(event, true);
-  notifyCheckoutAttempt(event);
+  notifyCheckoutAttempt();
 }
 
 export function clearCheckoutAttempt(event: string): void {
+  pageAttempts.set(event, null);
+
   try {
     tabStorage()?.removeItem(storageKey(event));
   } catch {}
 
-  savedAttempts.set(event, false);
-  notifyCheckoutAttempt(event);
+  notifyCheckoutAttempt();
 }

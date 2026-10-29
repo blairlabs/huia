@@ -52,7 +52,7 @@ export async function decrementFieldAnswerCountsFromValues(
   await applyFieldAnswerCountDeltas(ctx, answerCountDeltasFromValues(ctx, fieldValues, -1));
 }
 
-// fallow-ignore-next-line complexity
+// fallow-ignore-next-line complexity -- the loop computes one delta per Participant Field touched by the update.
 export async function syncFieldAnswerCountsOnUpdate(
   ctx: MutationCtx,
   before: FieldValues,

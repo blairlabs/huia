@@ -5,7 +5,7 @@ import { api, internal } from "./_generated/api";
 import type { Doc, Id } from "./_generated/dataModel";
 import type { MutationCtx } from "./_generated/server";
 import { MAX_PENDING_CHECKOUTS_PER_EMAIL, validateCapacity } from "./lib/capacity";
-import { MAX_EVENT_CAPACITY } from "./lib/limits";
+import { CHECKOUT_ATTEMPTS_READ_LIMIT, MAX_EVENT_CAPACITY } from "./lib/limits";
 import schema from "./schema";
 import {
   insertAdmin,
@@ -525,6 +525,65 @@ test("raising an unlimited Event to a limit leaves live unheld checkouts to comp
   expect(state.event?.capacity).toBe(1);
   expect(state.event?.registeredCount).toBe(1);
   expect(state.registrations).toHaveLength(1);
+});
+
+test("a visitor's own Seat hold is not counted against their spots remaining", async () => {
+  const { t, event } = await setUpEvent({ capacity: 1, ticketPriceCents: 2_500 });
+  const submissionKey = nextSubmissionKey();
+
+  const prepared = await prepare(t, event.slug, "ana@example.com", submissionKey);
+  expect(prepared.kind).toBe("paid");
+
+  const mine = await t.query(api.events.getPublic, { eventSlug: event.slug, submissionKey });
+  expect(mine?.event.spotsRemaining).toBe(1);
+
+  const anonymous = await t.query(api.events.getPublic, { eventSlug: event.slug });
+  expect(anonymous?.event.spotsRemaining).toBe(0);
+
+  const otherSubmission = await t.query(api.events.getPublic, {
+    eventSlug: event.slug,
+    submissionKey: nextSubmissionKey(),
+  });
+
+  expect(otherSubmission?.event.spotsRemaining).toBe(0);
+
+  const invalidKey = await t.query(api.events.getPublic, {
+    eventSlug: event.slug,
+    submissionKey: "not-a-submission-key",
+  });
+
+  expect(invalidKey?.event.spotsRemaining).toBe(0);
+});
+
+test("an old pile of attempts does not hide the submission's current Seat hold", async () => {
+  const { t, event } = await setUpEvent({ capacity: 1, ticketPriceCents: 2_500 });
+  const submissionKey = nextSubmissionKey();
+  const now = Date.now();
+
+  await t.run(async (ctx) => {
+    for (let index = 0; index < CHECKOUT_ATTEMPTS_READ_LIMIT; index += 1) {
+      await ctx.db.insert("checkoutSessions", {
+        eventId: event._id,
+        attendeeName: "Old Attempt",
+        attendeeEmail: `old-${index}@example.com`,
+        fieldValues: {},
+        amountCents: 2_500,
+        status: "expired",
+        seatHeld: false,
+        submissionKey,
+        stripeExpiresAt: Math.floor((now - 60_000) / 1_000),
+        expiresAt: now - 60_000,
+        updatedAt: now - 60_000,
+      });
+    }
+  });
+
+  const prepared = await prepare(t, event.slug, "ana@example.com", submissionKey);
+  expect(prepared.kind).toBe("paid");
+
+  const mine = await t.query(api.events.getPublic, { eventSlug: event.slug, submissionKey });
+
+  expect(mine?.event.spotsRemaining).toBe(1);
 });
 
 test("a lapsed hold is released at its expiry and frees the public spot", async () => {

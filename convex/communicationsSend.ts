@@ -27,29 +27,20 @@ async function renderRecipient(data: BatchSendData, recipient: Recipient) {
   const vars = buildVariableMap(recipient.registration, data.fields);
   const subject = interpolate(data.subject, vars);
 
-  switch (data.channel) {
-    case "email": {
-      const html = await renderBroadcastEmail({
-        subject,
-        bodyText: interpolate(data.body, vars),
-        orgName: data.orgName,
-        eventName: data.eventName,
-      });
+  const html = await renderBroadcastEmail({
+    subject,
+    bodyText: interpolate(data.body, vars),
+    orgName: data.orgName,
+    eventName: data.eventName,
+  });
 
-      return {
-        deliveryId: recipient.deliveryId,
-        toAddress: recipient.registration.attendeeEmail,
-        subject,
-        html,
-        replyTo: data.contactEmail,
-      };
-    }
-
-    default: {
-      const unsupported: never = data.channel;
-      throw new Error(`Unsupported channel: ${String(unsupported)}`);
-    }
-  }
+  return {
+    deliveryId: recipient.deliveryId,
+    toAddress: recipient.registration.attendeeEmail,
+    subject,
+    html,
+    replyTo: data.contactEmail,
+  };
 }
 
 const MAX_RENDER_ROUNDS = 3;

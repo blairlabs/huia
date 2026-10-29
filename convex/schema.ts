@@ -72,7 +72,6 @@ export const richTextContent = v.object({
 
 export type RichTextContent = Infer<typeof richTextContent>;
 
-export const membershipRole = v.literal("admin");
 export const membershipStatus = v.union(v.literal("active"), v.literal("inactive"));
 
 export const eventStatus = v.union(
@@ -103,8 +102,6 @@ const templateFieldSnapshot = v.object({
   key: v.string(),
   label: v.string(),
 });
-
-export const communicationChannel = v.union(v.literal("email"));
 
 const campaignStatus = v.union(
   v.literal("draft"),
@@ -178,7 +175,6 @@ export default defineSchema({
   memberships: defineTable({
     orgId: v.id("organizations"),
     userId: v.id("users"),
-    role: membershipRole,
     status: membershipStatus,
     updatedAt: v.number(),
   })
@@ -296,7 +292,10 @@ export default defineSchema({
     ),
     seatHeld: v.boolean(),
     stripeSessionId: v.optional(v.string()),
+    attachingUntil: v.optional(v.number()),
     registrationId: v.optional(v.id("registrations")),
+    completedAt: v.optional(v.number()),
+    ticketHandoffOpen: v.optional(v.boolean()),
     refundedAt: v.optional(v.number()),
     refundFailedAt: v.optional(v.number()),
     submissionKey: v.string(),
@@ -313,7 +312,6 @@ export default defineSchema({
 
   printableTemplates: defineTable({
     eventId: v.id("events"),
-    type: v.union(v.literal("badge")),
     paperSize: v.union(v.literal("a4"), v.literal("a3")),
     sheetOrientation,
     sheetMarginMm: v.number(),
@@ -420,7 +418,6 @@ export default defineSchema({
 
   emailCampaigns: defineTable({
     eventId: v.id("events"),
-    channel: communicationChannel,
     subject: v.string(),
     body: v.string(),
     fields: v.array(templateFieldSnapshot),

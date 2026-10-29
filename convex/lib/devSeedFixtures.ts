@@ -22,7 +22,6 @@ export type SeedOrg = {
 
 export type SeedMembership = {
   user: SeedUserKey;
-  role: "admin";
 };
 
 export const seedUsers = {
@@ -51,6 +50,4 @@ export const seedOrg = {
     "The University of Auckland Cyber Security Club. Workshops, CTFs, and talks for students who want to break things responsibly.",
 } as const satisfies SeedOrg;
 
-export const seedMemberships = [
-  { user: "olivia", role: "admin" },
-] as const satisfies readonly SeedMembership[];
+export const seedMemberships = [{ user: "olivia" }] as const satisfies readonly SeedMembership[];

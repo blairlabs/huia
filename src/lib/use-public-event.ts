@@ -1,7 +1,35 @@
-import { useQuery } from "@tanstack/react-query";
+import { useQuery, useSuspenseQuery } from "@tanstack/react-query";
 import { convexQuery } from "@convex-dev/react-query";
 import { api } from "@/convex/_generated/api";
+import { isEventFullForVisitor } from "@/lib/public-event";
+import { useCheckoutSubmissionKey } from "@/lib/use-checkout-submission-key";
+
+export function publicEventQuery(eventSlug: string, submissionKey?: string) {
+  return convexQuery(
+    api.events.getPublic,
+    submissionKey ? { eventSlug, submissionKey } : { eventSlug },
+  );
+}
 
 export function usePublicEvent(eventSlug: string) {
-  return useQuery(convexQuery(api.events.getPublic, { eventSlug })).data;
+  const submissionKey = useCheckoutSubmissionKey(eventSlug);
+  const { data: serverData } = useSuspenseQuery(publicEventQuery(eventSlug));
+
+  const { data, isPlaceholderData } = useQuery({
+    ...publicEventQuery(eventSlug, submissionKey),
+    placeholderData: serverData,
+  });
+
+  const publicEvent = data === undefined ? serverData : data;
+
+  return {
+    publicEvent,
+    isFull:
+      publicEvent !== null &&
+      isEventFullForVisitor({
+        spotsRemaining: publicEvent.event.spotsRemaining,
+        hasSubmissionKey: submissionKey !== undefined,
+        keyedResultPending: isPlaceholderData,
+      }),
+  };
 }

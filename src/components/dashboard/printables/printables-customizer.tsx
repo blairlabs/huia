@@ -15,13 +15,15 @@ import { OrgLogoSettingsCard, SponsorLogosSettingsCard } from "./logo-settings-c
 import { AccentCard } from "./accent-card";
 import { CutGuidesCard } from "./cut-guides-card";
 
-// SAFETY: The route always supplies the real id, fields and sponsor logos; withForm needs typed placeholders before that, and its generic form type is structurally the narrower PrintablesFormApi.
 export const PrintablesCustomizer = withForm({
   defaultValues: DEFAULT_BADGE_CONFIG,
   props: {
+    // SAFETY: The route always supplies the real id; withForm needs a typed placeholder before that.
     // eslint-disable-next-line typescript/no-unsafe-type-assertion -- withForm needs a typed default before the route provides the id.
     eventId: "" as Id<"events">,
+    // SAFETY: The route always supplies the real fields; withForm needs a typed placeholder before that.
     fields: [] as ParticipantField[],
+    // SAFETY: The route always supplies the real sponsor logos; withForm needs a typed placeholder before that.
     sponsorLogos: [] as SponsorLogo[],
     templateSaved: false,
     orgAccentColor: "",

@@ -4,7 +4,7 @@ import type { Doc, Id } from "./_generated/dataModel";
 import { mutation, query } from "./_generated/server";
 import type { MutationCtx, QueryCtx } from "./_generated/server";
 import { richTextContent, type RichTextContent } from "./schema";
-import { requireAdminOrganization, requireMembership, requireOrganization } from "./lib/auth";
+import { requireAdmin, requireAdminOrganization, requireOrganization } from "./lib/auth";
 import { normalizeHexColor } from "@/convex/lib/color";
 import { ICON_MAX_BYTES, imageStoragePreview, validateImageStorage } from "@/convex/lib/images";
 import {
@@ -134,7 +134,7 @@ export const get = query({
   args: {},
   handler: async (ctx) => {
     const org = await requireOrganization(ctx);
-    await requireMembership(ctx, org._id);
+    await requireAdmin(ctx, org._id);
 
     return await withBrandingUrls(ctx, org);
   },

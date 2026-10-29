@@ -10,7 +10,13 @@ import {
   reserveDiscountUse,
   resolveDiscount,
 } from "./discountCodes";
-import { CHECKOUT_ATTEMPTS_READ_LIMIT, LIST_LIMIT, MIN_CHARGE_CENTS } from "./lib/limits";
+import {
+  CHECKOUT_ATTEMPTS_READ_LIMIT,
+  LIST_LIMIT,
+  MIN_CHARGE_CENTS,
+  SESSION_ATTACH_LEASE_MS,
+  TICKET_HANDOFF_WINDOW_MS,
+} from "./lib/limits";
 import {
   assertSeatsAvailable,
   expirePendingCheckout,
@@ -55,7 +61,7 @@ function fingerprintOfCheckout(checkout: Doc<"checkoutSessions">): string {
   });
 }
 
-// fallow-ignore-next-line complexity
+// fallow-ignore-next-line complexity -- the branch sequence mirrors the Checkout states that can still reuse a completed Registration.
 async function completedAttemptAccessToken(
   ctx: MutationCtx,
   forSubmission: Doc<"checkoutSessions">[],
@@ -98,7 +104,7 @@ const STRIPE_SESSION_TTL_MS = 32 * 60 * 1000;
 const STRIPE_MIN_SESSION_TTL_MS = 30 * 60 * 1000;
 const STRIPE_EXPIRY_MARGIN_MS = 30 * 1000;
 
-// fallow-ignore-next-line complexity
+// fallow-ignore-next-line complexity -- each early return rejects one way a saved Checkout can no longer be reused.
 function isReusableCheckout(
   checkout: Doc<"checkoutSessions">,
   eventId: Id<"events">,
@@ -121,8 +127,6 @@ function isReusableCheckout(
 }
 
 const SWEEP_BATCH = 100;
-
-const SESSION_ATTACH_GRACE_MS = 2 * 60 * 1000;
 
 async function scheduleStripeSessionExpiry(
   ctx: MutationCtx,
@@ -214,7 +218,9 @@ export const prepare = internalMutation({
         );
 
     if (
-      competing.some((c) => c.stripeSessionId || c._creationTime > now - SESSION_ATTACH_GRACE_MS)
+      competing.some(
+        (c) => c.stripeSessionId || (c.attachingUntil !== undefined && c.attachingUntil > now),
+      )
     ) {
       throw new ConvexError(
         "A checkout for this email is already in progress. Complete it or try again shortly.",
@@ -351,6 +357,7 @@ export const prepare = internalMutation({
       seatHeld,
       submissionKey,
       stripeExpiresAt,
+      attachingUntil: now + SESSION_ATTACH_LEASE_MS,
       expiresAt,
       updatedAt: now,
     });
@@ -377,15 +384,21 @@ export const attachSession = internalMutation({
   handler: async (ctx, { checkoutId, stripeSessionId }) => {
     const checkout = await ctx.db.get("checkoutSessions", checkoutId);
 
-    if (!checkout) return;
+    if (!checkout) return { superseded: true };
+
     await ctx.db.patch("checkoutSessions", checkoutId, {
       stripeSessionId,
+      attachingUntil: undefined,
       updatedAt: Date.now(),
     });
 
     if (checkout.status === "expired") {
       await scheduleStripeSessionExpiry(ctx, checkout, stripeSessionId);
+
+      return { superseded: true };
     }
+
+    return { superseded: false };
   },
 });
 
@@ -460,14 +473,43 @@ export const complete = internalMutation({
       await consumeDiscountUseById(ctx, checkout.discountCodeId);
     }
 
+    const completedAt = Date.now();
+
     await ctx.db.patch("checkoutSessions", checkout._id, {
       status: "completed",
       registrationId,
       seatHeld: false,
-      updatedAt: Date.now(),
+      completedAt,
+      ticketHandoffOpen: true,
+      updatedAt: completedAt,
+    });
+
+    await ctx.scheduler.runAfter(TICKET_HANDOFF_WINDOW_MS, internal.checkouts.closeTicketHandoff, {
+      checkoutId: checkout._id,
     });
 
     return { accessToken };
+  },
+});
+
+export const closeTicketHandoff = internalMutation({
+  args: { checkoutId: v.id("checkoutSessions") },
+  handler: async (ctx, { checkoutId }) => {
+    const checkout = await ctx.db.get("checkoutSessions", checkoutId);
+
+    if (!checkout?.ticketHandoffOpen || checkout.completedAt === undefined) return;
+
+    const remainingMs = checkout.completedAt + TICKET_HANDOFF_WINDOW_MS - Date.now();
+
+    if (remainingMs > 0) {
+      await ctx.scheduler.runAfter(remainingMs, internal.checkouts.closeTicketHandoff, {
+        checkoutId,
+      });
+
+      return;
+    }
+
+    await ctx.db.patch("checkoutSessions", checkoutId, { ticketHandoffOpen: false });
   },
 });
 
@@ -619,7 +661,7 @@ export const statusBySession = query({
 
     if (!checkout) return { status: "not_found" as const };
 
-    if (checkout.status === "completed" && checkout.registrationId) {
+    if (checkout.status === "completed" && checkout.registrationId && checkout.ticketHandoffOpen) {
       const registrationId = checkout.registrationId;
 
       const ticket = await ctx.db

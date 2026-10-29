@@ -1,6 +1,6 @@
 import { v } from "convex/values";
 import { query } from "./_generated/server";
-import { requireMembership } from "./lib/auth";
+import { requireAdmin } from "./lib/auth";
 import { getEventWithMembership } from "@/convex/lib/events";
 import { isPublicEventStatus } from "./lib/eventStatus";
 import { LIST_LIMIT } from "./lib/limits";
@@ -26,7 +26,7 @@ export const forEvent = query({
 export const forOrg = query({
   args: { orgId: v.id("organizations") },
   handler: async (ctx, { orgId }) => {
-    await requireMembership(ctx, orgId);
+    await requireAdmin(ctx, orgId);
 
     const events = await ctx.db
       .query("events")

@@ -2,7 +2,7 @@ import { v, ConvexError } from "convex/values";
 import { mutation, query } from "./_generated/server";
 import type { Doc, Id } from "./_generated/dataModel";
 import type { MutationCtx, QueryCtx } from "./_generated/server";
-import { requireMembership } from "./lib/auth";
+import { requireAdmin } from "./lib/auth";
 import { requireEventWithMembership } from "@/convex/lib/events";
 import { setTicketCheckedIn } from "./lib/checkIn";
 import { getIconUrl } from "@/convex/organizations";
@@ -84,7 +84,7 @@ async function requireOrganiserForTicket(ctx: QueryCtx | MutationCtx, ticket: Do
   const event = await ctx.db.get("events", ticket.eventId);
 
   if (!event) throw new ConvexError("Ticket not found");
-  const membership = await requireMembership(ctx, event.orgId);
+  const membership = await requireAdmin(ctx, event.orgId);
 
   return { event, membership };
 }

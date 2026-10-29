@@ -39,7 +39,6 @@ async function seedQueuedDelivery(t: TestApp, resendEmailId: EmailId) {
 
     const campaignId = await ctx.db.insert("emailCampaigns", {
       eventId: event._id,
-      channel: "email",
       subject: "Event update",
       body: "Hello {{ name }}",
       fields: [],

@@ -30,6 +30,7 @@ import { DeleteParticipantFieldDialog } from "@/components/dashboard/delete-part
 import { CardTitleSkeleton } from "@/components/dashboard/skeletons/shared";
 import { useResetFormOnOpen } from "@/hooks/use-reset-form-on-open";
 import { toastError } from "@/lib/toast";
+import { MAX_PARTICIPANT_FIELDS } from "@/convex/lib/limits";
 
 type FieldType = "text" | "textarea" | "select" | "checkbox";
 
@@ -246,7 +247,7 @@ export function ParticipantFieldsManager({ eventId }: { eventId: Id<"events"> })
               <Label>Active fields</Label>
               <Text variant="muted">Questions participants answer when they register.</Text>
             </Stack>
-            <AddFieldDialog eventId={eventId} />
+            <AddFieldDialog eventId={eventId} disabled={active.length >= MAX_PARTICIPANT_FIELDS} />
           </Row>
 
           {hasActiveFields ? (
@@ -454,7 +455,7 @@ function RestoreFieldButton({ fieldId }: { fieldId: Id<"participantFields"> }) {
   );
 }
 
-function AddFieldDialog({ eventId }: { eventId: Id<"events"> }) {
+function AddFieldDialog({ eventId, disabled }: { eventId: Id<"events">; disabled?: boolean }) {
   const create = useMutation(api.participantFields.create);
   const [open, setOpen] = useState(false);
 
@@ -483,7 +484,16 @@ function AddFieldDialog({ eventId }: { eventId: Id<"events"> }) {
   return (
     <FieldFormDialog
       trigger={
-        <Button variant="outline" size="sm">
+        <Button
+          variant="outline"
+          size="sm"
+          disabled={disabled}
+          title={
+            disabled
+              ? `An event can have at most ${MAX_PARTICIPANT_FIELDS} active participant fields.`
+              : undefined
+          }
+        >
           <HugeiconsIcon icon={Add01Icon} size={16} />
           Add field
         </Button>

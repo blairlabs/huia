@@ -222,7 +222,6 @@ export const createAndSend = mutation({
 
     const campaignId = await ctx.db.insert("emailCampaigns", {
       eventId: args.eventId,
-      channel: "email",
       subject,
       body,
       fields,

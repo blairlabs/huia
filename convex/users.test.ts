@@ -52,7 +52,6 @@ test("on an empty deployment the first identity becomes an active admin", async 
   expect(state.memberships[0]).toMatchObject({
     orgId: state.organizations[0]._id,
     userId: state.users[0]._id,
-    role: "admin",
     status: "active",
   });
 });

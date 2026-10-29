@@ -26,13 +26,13 @@ export const Route = createFileRoute("/events/$event/success")({
 
 type CheckoutStatus = FunctionReturnType<typeof api.checkouts.statusBySession>;
 
-type PaymentState = "completed" | "failed" | "pending" | "refunded";
+type PaymentState = "completed" | "emailed" | "failed" | "pending" | "refunded";
 
 type BooleanKey = "true" | "false";
 
 const completedStateByAccessToken = {
   true: "completed",
-  false: "pending",
+  false: "emailed",
 } satisfies Record<BooleanKey, PaymentState>;
 
 const pendingStateByTimeout = {
@@ -57,6 +57,12 @@ const paymentStateByStatus = {
 
 function getPaymentState(status: CheckoutStatus, timedOut: boolean): PaymentState {
   return paymentStateByStatus[status.status](status, timedOut);
+}
+
+function ticketToken(status: CheckoutStatus): string | undefined {
+  if (status.status !== "completed") return undefined;
+
+  return "accessToken" in status ? status.accessToken : undefined;
 }
 
 function PaymentStatusContent({
@@ -84,6 +90,20 @@ function PaymentStatusContent({
         >
           View your ticket
         </Link>
+      </>
+    ),
+    emailed: (
+      <>
+        <Stack gap={1} className="items-center">
+          <Text variant="title">You're registered!</Text>
+          <Text variant="muted">
+            Your confirmation email has the link to your ticket. Open it any time to see your QR
+            code for check-in.
+          </Text>
+        </Stack>
+        <Button variant="outline" onClick={onBack}>
+          Back to event
+        </Button>
       </>
     ),
     failed: (
@@ -164,7 +184,7 @@ function Success() {
   if (status === undefined || publicEvent === undefined) return <SuccessSkeleton />;
 
   const state = getPaymentState(status, timedOut);
-  const accessToken = status.status === "completed" ? status.accessToken : undefined;
+  const accessToken = ticketToken(status);
   const org = publicEvent?.org ?? null;
 
   return (

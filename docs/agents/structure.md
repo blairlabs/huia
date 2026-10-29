@@ -31,27 +31,26 @@ Features: `access`, `account`, `auth`, `check-in`, `communications`, `dev-mailbo
 
 Code goes in `src/components/`, `src/hooks/` or `src/lib/` only when two or more features use it, or when it is app setup (`convex.ts`, `env.ts`, `router-context.ts`, `auth.tsx`). Code with one consumer moves into that feature.
 
-`src/components/` groups the shared kit by purpose: `ui/` (shadcn, never edited by hand), `data-table/`, `csv-import/`, `forms/`, `shell/` (dashboard layout, sidebar, breadcrumbs), `rich-text/`, `skeletons/`, `map/`.
+`src/components/` groups the shared kit by purpose: `ui/` (shadcn, never edited by hand), `data-table/`, `csv-import/`, `forms/`, `shell/` (dashboard layout, sidebar, breadcrumbs), `public/` (public page chrome), `rich-text/`, `skeletons/`, `map/`.
 
 ## Routes
 
-A route file holds `createFileRoute`, its loader, and a component that renders a page from a feature. Keep it under 120 lines. Above that, move the page body into the feature.
+A route file holds `createFileRoute`, its loader and route config, and a component that reads params or search and renders a page from a feature, such as `features/printables/printables-page.tsx`. Pages take plain props and never import `Route`. `lectern/route-max-lines` keeps route files at or under 120 lines.
 
-When a loader and a component run the same Convex query, define the query options once in the feature's `queries.ts` and use them in both:
+When the same Convex query is written in two or more places, define its options once and use them in both the loader and the component:
 
 ```ts
-loader: ({ context, params }) =>
-  context.queryClient.query({ ...eventQuery(params.event), staleTime: "static" }),
+loader: ({ context }) => context.queryClient.query({ ...orgPageQuery, staleTime: "static" }),
 ```
 
-Add `queries.ts` only when the same query is written in two or more places.
+Put query options used by one feature in that feature's `queries.ts` (`features/organisation/queries.ts`) and those used across features in `src/lib/convex-queries.ts` (`eventByIdQuery`, `currentUserQuery`, `organisationQuery`). Do not add a factory for a query written once.
 
 ## `shared/`
 
 Server-free code imported by both `src/` and `convex/`: validators, limits, badge geometry, time zone helpers, notification event metadata. Flat, kebab-case file names.
 
 - `src/` imports values only from `@/shared/*` and `@/convex/_generated/*`. Type-only imports from `convex/` are fine.
-- `shared/` imports values only from `shared/` and from packages that run in the browser. It never imports `convex/server`, `node:*`, or anything under `convex/` except types from `convex/_generated/dataModel`.
+- `shared/` imports values only from `shared/` and from packages that run in the browser (`convex/values` is fine). It never imports values from `convex/server`, `node:*`, `@convex-dev/*`, `stripe`, `resend`, `src/`, or anything under `convex/`. Type-only imports from `convex/` are fine.
 - `lectern/shared-module-purity` enforces both. If the linter rejects an import, split the server-free part into `shared/`.
 
 ## `convex/`
@@ -59,9 +58,10 @@ Server-free code imported by both `src/` and `convex/`: validators, limits, badg
 Single-file domains stay flat (`convex/events.ts`). Large domains get a folder: `convex/notifications/`, `convex/communications/`, `convex/checkouts/`, `convex/dev/`.
 
 - Convex file names are camelCase. Hyphens are not allowed in Convex paths.
-- Every folder segment is part of the function path: `convex/checkouts/lifecycle.ts` exports `internal.checkouts.lifecycle.complete`. Never name a module `index.ts`, because it becomes `api.<folder>.index.<fn>`.
+- Every folder segment is part of the function path: `convex/checkouts/lifecycle.ts` exports `internal.checkouts.lifecycle.complete`, and the CLI name is `checkouts/lifecycle:complete`. Never name a module `index.ts`, because it becomes `api.<folder>.index.<fn>`.
+- String function names (`pnpm exec convex run dev/seed:seed`, scheduled job names in tests) are not typechecked. Grep for them when you move a module.
 - Server-only helpers stay in `convex/lib/`, or in the domain folder when only that domain uses them.
 
 ## Lazy loading
 
-`src/features/printables/pdf/badge-document.tsx` and `@react-pdf/*` are loaded only through `import()` in `generate-pdf.tsx`. Never import them statically. `.fallowrc.json` lists `badge-document.tsx` as an entry for this reason.
+`src/features/printables/pdf/` holds the modules only the PDF export uses. `pdf/badge-document.tsx` and `@react-pdf/*` are loaded only through `import()` in `pdf/generate-pdf.tsx`. Never import them statically. Modules the HTML preview also uses stay in `features/printables/`. `.fallowrc.json` lists `badge-document.tsx` as an entry for this reason.

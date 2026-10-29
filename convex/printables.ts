@@ -5,10 +5,10 @@ import type { MutationCtx, QueryCtx } from "./_generated/server";
 import { normalizeBadgeConfig, saveTemplateArgsSchema } from "./lib/badge_config";
 import { requireMembership } from "./lib/auth";
 import { validateImageStorage } from "./lib/images";
+import { SPONSOR_LOGO_MAX_BYTES } from "./lib/limits";
 import { zMutation } from "./lib/zod_mutations";
 import { pendingUploadExpiresAt } from "./uploads";
 
-const SPONSOR_LOGO_MAX_BYTES = 4 * 1024 * 1024;
 const MAX_SPONSOR_LOGOS = 10;
 
 type SponsorLogoInput = {

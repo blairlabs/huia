@@ -478,7 +478,7 @@ export const update = mutation({
 
     await syncFieldAnswerCountsOnUpdate(ctx, reg.fieldValues, fieldValues);
 
-    await setTicketCheckedIn(ctx, ticket, event, args.checkedIn, membership._id, false);
+    await setTicketCheckedIn(ctx, ticket, event, args.checkedIn, membership._id);
 
     const updated = await ctx.db.get("events", event._id);
 

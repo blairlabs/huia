@@ -212,6 +212,8 @@ async function settlePendingDeliveries(
       updatedAt: now,
     });
   }
+
+  if (pending.length > 0) await notifyCampaignFailureOnce(ctx, pending[0].campaignId);
 }
 
 async function closeActiveBatch(ctx: MutationCtx, campaign: Doc<"emailCampaigns">) {
@@ -315,6 +317,7 @@ export const enqueueDelivery = internalMutation({
         error: "Participant no longer registered",
         updatedAt: now,
       });
+      await notifyCampaignFailureOnce(ctx, delivery.campaignId);
 
       return { kind: "done" as const };
     }

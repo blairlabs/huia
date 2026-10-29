@@ -1294,3 +1294,93 @@ test("a depleted discount code notifies", async () => {
   expect(requests).toHaveLength(1);
   expect(JSON.parse(requests[0].body).embeds[0].title).toBe("Discount code used up");
 });
+
+test("editing a participant's check-in sends the check-in notification", async () => {
+  const t = convexTest(schema, modules);
+  const { identity, event } = await seedEvent(t);
+
+  await t.mutation(api.registrations.register, {
+    eventSlug: event.slug,
+    attendeeName: "Ada Lovelace",
+    attendeeEmail: "ada@example.com",
+    answers: {},
+  });
+
+  const reg = await t.run(async (ctx) => await ctx.db.query("registrations").first());
+
+  if (!reg) throw new Error("Expected a Registration");
+
+  const requests = captureRequests();
+
+  await createDiscordNotification(t, identity, ["registration.checked_in"]);
+  await t.withIdentity(identity).mutation(api.registrations.update, {
+    registrationId: reg._id,
+    attendeeName: reg.attendeeName,
+    attendeeEmail: reg.attendeeEmail,
+    answers: {},
+    checkedIn: true,
+  });
+  await t.finishAllScheduledFunctions(() => {});
+
+  expect(requests).toHaveLength(1);
+  expect(JSON.parse(requests[0].body).embeds[0].title).toBe("Checked in");
+});
+
+test("a failed Campaign delivery sends one Campaign failure notice", async () => {
+  const t = convexTest(schema, modules);
+  const { identity, event } = await seedEvent(t);
+
+  await t.mutation(api.registrations.register, {
+    eventSlug: event.slug,
+    attendeeName: "Ada Lovelace",
+    attendeeEmail: "ada@example.com",
+    answers: {},
+  });
+
+  const requests = captureRequests();
+
+  const deliveryIds = await t.run(async (ctx) => {
+    const user = await ctx.db.query("users").first();
+    const reg = await ctx.db.query("registrations").first();
+
+    if (!user || !reg) throw new Error("Expected a user and Registration");
+
+    const now = Date.now();
+
+    const campaignId = await ctx.db.insert("emailCampaigns", {
+      eventId: event._id,
+      subject: "Venue details",
+      body: "Hello",
+      fields: [],
+      status: "sending",
+      createdByUserId: user._id,
+      recipientCount: 2,
+      batchesStarted: 1,
+      updatedAt: now,
+    });
+
+    return await Promise.all(
+      [reg._id, reg._id].map(
+        async (registrationId) =>
+          await ctx.db.insert("emailDeliveries", {
+            campaignId,
+            eventId: event._id,
+            registrationId,
+            toAddress: "ada@example.com",
+            status: "pending",
+            updatedAt: now,
+          }),
+      ),
+    );
+  });
+
+  await createDiscordNotification(t, identity, ["campaign.failed"]);
+  await t.mutation(internal.communicationsDispatch.failDeliveries, {
+    deliveryIds,
+    error: "Could not render the email",
+  });
+  await t.finishAllScheduledFunctions(() => {});
+
+  expect(requests).toHaveLength(1);
+  expect(JSON.parse(requests[0].body).embeds[0].title).toBe("Campaign delivery failed");
+});

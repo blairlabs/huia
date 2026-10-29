@@ -2,6 +2,12 @@ import { toast } from "sonner";
 import { ActionConfirmationDialog } from "@/components/action-confirmation-dialog";
 import type { BatchedRunResult } from "@/lib/run-batched";
 
+function deleteSuccessMessage(count: number, noun: string, plural: string) {
+  if (count === 1) return `${noun.charAt(0).toUpperCase()}${noun.slice(1)} deleted`;
+
+  return `${count} ${plural} deleted`;
+}
+
 export function BulkDeleteDialog<TId>({
   count,
   noun,
@@ -46,6 +52,7 @@ export function BulkDeleteDialog<TId>({
       onConfirm={onDelete}
       onConfirmed={(result) => {
         if (result.remainingIds.length === 0) {
+          toast.success(deleteSuccessMessage(count, noun, plural));
           onDeleted();
 
           return;

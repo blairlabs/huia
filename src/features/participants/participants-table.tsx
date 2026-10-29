@@ -9,21 +9,21 @@ import {
   useTable,
 } from "@tanstack/react-table";
 import { HugeiconsIcon } from "@hugeicons/react";
-import { Delete02Icon, FileExportIcon, PrinterIcon } from "@hugeicons/core-free-icons";
+import { Delete02Icon, PrinterIcon } from "@hugeicons/core-free-icons";
 import { api } from "@/convex/_generated/api";
 import type { Id } from "@/convex/_generated/dataModel";
 import { Badge } from "@/components/ui/badge";
 import { Button, buttonVariants } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import type { DataTableFeatures } from "@/components/ui/data-table";
-import { Empty, EmptyDescription, EmptyHeader, EmptyTitle } from "@/components/ui/empty";
 import { Text } from "@/components/text";
 import { cn } from "@/lib/utils";
-import { toastError } from "@/lib/toast";
 import { answerHasValue } from "@/shared/participant-answers";
 import { BulkActionsBar } from "@/components/data-table/bulk-actions-bar";
 import { ColumnRadioFilter } from "@/components/data-table/column-radio-filter";
 import { ColumnVisibilityToggle } from "@/components/data-table/column-visibility-toggle";
+import { CsvExportButton } from "@/components/data-table/csv-export-button";
+import { DataTableEmptyState } from "@/components/data-table/data-table-empty-state";
 import { DataTablePage } from "@/components/data-table/data-table-page";
 import { getColumnFilterValue } from "@/components/data-table/get-column-filter-value";
 import {
@@ -32,11 +32,11 @@ import {
   participantGlobalFilterFnFor,
   participantTableOptions,
 } from "@/features/participants/participant-columns";
+import { RowActionsCell } from "@/components/data-table/row-actions-cell";
 import { selectionColumn } from "@/components/data-table/selection-column";
 import { SortableHeader } from "@/components/data-table/sortable-header";
 import { useBulkSelection } from "@/components/data-table/use-bulk-selection";
-import { editDeleteActions, RowActionsMenu } from "@/components/row-actions-menu";
-import { downloadCsv } from "@/lib/csv";
+import { useCsvExport } from "@/hooks/use-csv-export";
 import { BulkDeleteParticipantsDialog } from "@/features/participants/bulk-delete-participants-dialog";
 import { DeleteParticipantDialog } from "@/features/participants/delete-participant-dialog";
 import { EditParticipantDialog } from "@/features/participants/edit-participant-dialog";
@@ -54,9 +54,6 @@ import type {
 } from "@/features/participants/participant-types";
 
 function ActionsCell({ reg, fields }: { reg: Registration; fields: ParticipantField[] }) {
-  const [editOpen, setEditOpen] = useState(false);
-  const [deleteOpen, setDeleteOpen] = useState(false);
-
   const editableFields = useMemo(
     () =>
       fields.filter(
@@ -67,21 +64,19 @@ function ActionsCell({ reg, fields }: { reg: Registration; fields: ParticipantFi
   );
 
   return (
-    <div className="flex justify-end">
-      <RowActionsMenu
-        actions={editDeleteActions(
-          () => setEditOpen(true),
-          () => setDeleteOpen(true),
-        )}
-      />
-      <EditParticipantDialog
-        reg={reg}
-        fields={editableFields}
-        open={editOpen}
-        onOpenChange={setEditOpen}
-      />
-      <DeleteParticipantDialog reg={reg} open={deleteOpen} onOpenChange={setDeleteOpen} />
-    </div>
+    <RowActionsCell
+      renderEdit={({ open, onOpenChange }) => (
+        <EditParticipantDialog
+          reg={reg}
+          fields={editableFields}
+          open={open}
+          onOpenChange={onOpenChange}
+        />
+      )}
+      renderDelete={({ open, onOpenChange }) => (
+        <DeleteParticipantDialog reg={reg} open={open} onOpenChange={onOpenChange} />
+      )}
+    />
   );
 }
 
@@ -167,9 +162,6 @@ export function ParticipantsDataTable({
   const [columnFilters, setColumnFilters] = useState<ColumnFiltersState>([]);
   const [columnVisibility, setColumnVisibility] = useState<ColumnVisibilityState>({});
   const [bulkDeleteOpen, setBulkDeleteOpen] = useState(false);
-  const [exportingAll, setExportingAll] = useState(false);
-  const [exportedAllCount, setExportedAllCount] = useState(0);
-  const [exportingSelected, setExportingSelected] = useState(false);
 
   const columns = useMemo(
     () => [
@@ -212,64 +204,19 @@ export function ParticipantsDataTable({
 
   const filteredCount = table.getFilteredRowModel().rows.length;
 
-  async function exportAllParticipants() {
-    setExportingAll(true);
-    setExportedAllCount(0);
-
-    try {
-      const csvChunks: string[] = [];
-      let cursor: string | null = null;
-      let isDone = false;
-
-      while (!isDone) {
-        const result: {
-          page: CsvRegistration[];
-          continueCursor: string;
-          isDone: boolean;
-        } = await convex.query(api.registrations.exportPage, {
-          eventId,
-          paginationOpts: { numItems: 500, cursor },
-        });
-
-        const csvChunk = buildParticipantsCsv(result.page, fields, {
-          includeHeader: csvChunks.length === 0,
-        });
-
-        if (csvChunk) csvChunks.push(csvChunk);
-        setExportedAllCount((count) => count + result.page.length);
-        cursor = result.continueCursor;
-        isDone = result.isDone;
-      }
-
-      if (csvChunks.length === 0) {
-        csvChunks.push(buildParticipantsCsv([], fields));
-      }
-
-      downloadCsv(csvChunks.join("\n"), participantsCsvFilename(eventId));
-    } catch (err) {
-      toastError(err, "Could not export participants");
-    } finally {
-      setExportingAll(false);
-      setExportedAllCount(0);
-    }
-  }
-
-  async function exportSelectedParticipants() {
-    setExportingSelected(true);
-
-    try {
-      const rows = await convex.query(api.registrations.exportByIds, {
-        eventId,
-        registrationIds: selectedIds,
-      });
-
-      downloadCsv(buildParticipantsCsv(rows, fields), participantsCsvFilename(eventId));
-    } catch (err) {
-      toastError(err, "Could not export selected participants");
-    } finally {
-      setExportingSelected(false);
-    }
-  }
+  const { exportingAll, exportedAllCount, exportingSelected, exportAll, exportSelected } =
+    useCsvExport<CsvRegistration, Id<"registrations">>({
+      fetchPage: (paginationOpts) =>
+        convex.query(api.registrations.exportPage, { eventId, paginationOpts }),
+      fetchSelected: (registrationIds) =>
+        convex.query(api.registrations.exportByIds, { eventId, registrationIds }),
+      buildCsv: (rows, options) => buildParticipantsCsv(rows, fields, options),
+      filename: participantsCsvFilename(eventId),
+      errorMessages: {
+        all: "Could not export participants",
+        selected: "Could not export selected participants",
+      },
+    });
 
   return (
     <DataTablePage
@@ -295,15 +242,11 @@ export function ParticipantsDataTable({
           />
           <div className="ml-auto flex flex-wrap gap-2">
             <ImportParticipantsDialog eventId={eventId} fields={fields} />
-            <Button
-              variant="outline"
-              size="sm"
-              onClick={() => void exportAllParticipants()}
-              disabled={exportingAll}
-            >
-              <HugeiconsIcon icon={FileExportIcon} size={16} />
-              {exportingAll ? `Exporting ${exportedAllCount}…` : "Export"}
-            </Button>
+            <CsvExportButton
+              onClick={() => void exportAll()}
+              exporting={exportingAll}
+              count={exportedAllCount}
+            />
             <ColumnVisibilityToggle table={table} />
           </div>
         </>
@@ -319,15 +262,10 @@ export function ParticipantsDataTable({
             <HugeiconsIcon icon={PrinterIcon} size={16} />
             Print badges
           </Link>
-          <Button
-            variant="outline"
-            size="sm"
-            onClick={() => void exportSelectedParticipants()}
-            disabled={exportingSelected}
-          >
-            <HugeiconsIcon icon={FileExportIcon} size={16} />
-            {exportingSelected ? "Exporting…" : "Export"}
-          </Button>
+          <CsvExportButton
+            onClick={() => void exportSelected(selectedIds)}
+            exporting={exportingSelected}
+          />
           <Button variant="destructive" size="sm" onClick={() => setBulkDeleteOpen(true)}>
             <HugeiconsIcon icon={Delete02Icon} size={16} />
             Delete
@@ -336,23 +274,13 @@ export function ParticipantsDataTable({
       }
       table={table}
       emptyState={
-        <Empty className="py-8">
-          <EmptyHeader>
-            {registrations.length === 0 ? (
-              <>
-                <EmptyTitle>No participants yet</EmptyTitle>
-                <EmptyDescription>
-                  Participants will appear here once they register.
-                </EmptyDescription>
-              </>
-            ) : (
-              <>
-                <EmptyTitle>No matching participants</EmptyTitle>
-                <EmptyDescription>Try adjusting your search or filters.</EmptyDescription>
-              </>
-            )}
-          </EmptyHeader>
-        </Empty>
+        <DataTableEmptyState
+          isEmpty={registrations.length === 0}
+          emptyTitle="No participants yet"
+          emptyDescription="Participants will appear here once they register."
+          noMatchTitle="No matching participants"
+          noMatchDescription="Try adjusting your search or filters."
+        />
       }
     >
       <BulkDeleteParticipantsDialog

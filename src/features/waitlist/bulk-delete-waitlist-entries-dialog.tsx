@@ -1,5 +1,4 @@
 import { useMutation } from "convex/react";
-import { toast } from "sonner";
 import { api } from "@/convex/_generated/api";
 import type { Id } from "@/convex/_generated/dataModel";
 import { BULK_ACTION_BATCH_SIZE, runBatched } from "@/lib/run-batched";
@@ -33,11 +32,7 @@ export function BulkDeleteWaitlistEntriesDialog({
       onDelete={() =>
         runBatched(entryIds, BULK_ACTION_BATCH_SIZE, (batch) => removeMany({ entryIds: batch }))
       }
-      onDeleted={() => {
-        onDeleted();
-        const count = entryIds.length;
-        toast.success(count === 1 ? "Waitlist entry deleted" : `${count} waitlist entries deleted`);
-      }}
+      onDeleted={onDeleted}
       onPartial={onPartial}
     />
   );

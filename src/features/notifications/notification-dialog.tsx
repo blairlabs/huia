@@ -20,7 +20,7 @@ import { Text } from "@/components/text";
 import { Button } from "@/components/ui/button";
 import { Checkbox } from "@/components/ui/checkbox";
 import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from "@/components/ui/tooltip";
-import type { NotificationRecord } from "./types";
+import type { NotificationRecord } from "@/features/notifications/notification-types";
 
 const notificationSchema = z
   .object({

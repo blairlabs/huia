@@ -5,8 +5,8 @@ import { api } from "@/convex/_generated/api";
 import { Empty, EmptyDescription, EmptyHeader, EmptyTitle } from "@/components/ui/empty";
 import { Stack } from "@/components/layout";
 import { Text } from "@/components/text";
-import { DiscountCodesTableSkeleton } from "@/components/dashboard/skeletons/discount-codes-table-skeleton";
-import { DiscountCodesDataTable } from "@/components/dashboard/discount-codes-data-table";
+import { DiscountCodesTableSkeleton } from "@/features/discount-codes/discount-codes-table-skeleton";
+import { DiscountCodesDataTable } from "@/features/discount-codes/discount-codes-table";
 import { useEvent } from "@/lib/use-event";
 
 export const Route = createFileRoute("/dashboard/events/$event/discounts")({

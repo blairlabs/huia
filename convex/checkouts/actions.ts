@@ -9,18 +9,20 @@ import type { Id } from "../_generated/dataModel";
 import { getAppUrl } from "../lib/appUrl";
 import { getStripe } from "./stripe";
 
-const answerValue = v.union(v.string(), v.boolean(), v.null());
+import { REFUND_POLICY_CUSTOM_TEXT_PREFIX } from "@/shared/limits";
 
-const CUSTOM_TEXT_MAX_CHARS = 1200;
+const answerValue = v.union(v.string(), v.boolean(), v.null());
 
 export function checkoutCustomText(
   refundPolicyUrl: string | null,
 ): Stripe.Checkout.SessionCreateParams.CustomText | undefined {
-  if (!refundPolicyUrl) return undefined;
-
-  const message = `Refund policy: ${refundPolicyUrl}`;
-
-  return message.length <= CUSTOM_TEXT_MAX_CHARS ? { submit: { message } } : undefined;
+  return refundPolicyUrl
+    ? {
+        submit: {
+          message: `${REFUND_POLICY_CUSTOM_TEXT_PREFIX}${refundPolicyUrl}`,
+        },
+      }
+    : undefined;
 }
 
 function isPaidSession(session: Stripe.Checkout.Session): boolean {

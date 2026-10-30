@@ -9,6 +9,7 @@ import { normalizeHexColor } from "@/shared/color";
 import { ICON_MAX_BYTES, imageStoragePreview, validateImageStorage } from "@/convex/lib/images";
 import {
   LOGO_MAX_BYTES,
+  POLICY_URL_MAX_CHARS,
   PUBLIC_EVENT_EXCERPT_MAX_CHARS,
   PUBLIC_EVENT_PAGE_SIZE,
 } from "@/shared/limits";
@@ -65,7 +66,13 @@ function normalizePolicyUrl(value: string, label: string): string | undefined {
     throw new ConvexError(`${label} must start with https://`);
   }
 
-  return url.toString();
+  const normalized = url.toString();
+
+  if (normalized.length > POLICY_URL_MAX_CHARS) {
+    throw new ConvexError(`${label} must be ${POLICY_URL_MAX_CHARS} characters or fewer`);
+  }
+
+  return normalized;
 }
 
 type BrandingField = "icon" | "logo";

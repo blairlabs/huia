@@ -7,6 +7,7 @@ import { useAppForm } from "@/components/forms/form";
 import { resetIfUnedited, useSyncedForm } from "@/hooks/use-synced-form";
 import { OrgSettingsFormCard } from "@/features/organisation/org-settings-form-card";
 import { toastError } from "@/lib/toast";
+import { POLICY_URL_MAX_CHARS } from "@/shared/limits";
 
 type Org = NonNullable<ReturnType<typeof useOrg>["org"]>;
 
@@ -21,6 +22,7 @@ function isHttpsUrl(value: string): boolean {
 const policyUrlSchema = z
   .string()
   .trim()
+  .max(POLICY_URL_MAX_CHARS, `Shorten the link to ${POLICY_URL_MAX_CHARS} characters or fewer`)
   .refine((value) => value === "" || isHttpsUrl(value), "Enter an https:// link");
 
 const legalSchema = z.object({

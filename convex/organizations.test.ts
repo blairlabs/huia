@@ -2,6 +2,7 @@ import { convexTest } from "convex-test";
 import { expect, test } from "vitest";
 import { api } from "./_generated/api";
 import schema from "./schema";
+import { POLICY_URL_MAX_CHARS } from "@/shared/limits";
 import { insertAdmin, insertOrganization } from "./test/lecternFixtures";
 
 const modules = import.meta.glob(["./**/*.ts", "!./**/*.test.ts"]);
@@ -80,6 +81,16 @@ test("updateBranding rejects a refund policy link that is not https", async () =
       refundPolicyUrl: "http://example.com/refunds",
     }),
   ).rejects.toThrow("Refund policy link must start with https://");
+});
+
+test("updateBranding rejects a refund policy link too long for Stripe Checkout", async () => {
+  const t = convexTest(schema, modules);
+  const { identity } = await seedOrgWithAdmin(t);
+  const refundPolicyUrl = `https://example.com/${"a".repeat(POLICY_URL_MAX_CHARS)}`;
+
+  await expect(
+    t.withIdentity(identity).mutation(api.organizations.updateBranding, { refundPolicyUrl }),
+  ).rejects.toThrow(`Refund policy link must be ${POLICY_URL_MAX_CHARS} characters or fewer`);
 });
 
 test("the public organisation page exposes the refund policy link", async () => {

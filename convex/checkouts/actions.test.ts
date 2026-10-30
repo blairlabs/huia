@@ -13,6 +13,11 @@ import {
   type RefundStripe,
 } from "./actions";
 import schema from "../schema";
+import {
+  POLICY_URL_MAX_CHARS,
+  REFUND_POLICY_CUSTOM_TEXT_PREFIX,
+  STRIPE_CUSTOM_TEXT_MAX_CHARS,
+} from "@/shared/limits";
 import { insertEvent, insertOrganization, nextSubmissionKey } from "../test/lecternFixtures";
 
 const modules = import.meta.glob(["/convex/**/*.ts", "!/convex/**/*.test.ts"]);
@@ -96,6 +101,16 @@ test("shows the organisation refund policy on the Stripe Checkout page", () => {
 
 test("leaves the Stripe Checkout page unchanged without a refund policy", () => {
   expect(checkoutCustomText(null)).toBeUndefined();
+});
+
+test("a refund policy saved at the limit still fits Stripe's custom text", () => {
+  const prefix = "https://example.com/";
+  const refundPolicyUrl = `${prefix}${"a".repeat(POLICY_URL_MAX_CHARS - prefix.length)}`;
+  const expectedMessage = `${REFUND_POLICY_CUSTOM_TEXT_PREFIX}${refundPolicyUrl}`;
+
+  expect(refundPolicyUrl).toHaveLength(POLICY_URL_MAX_CHARS);
+  expect(checkoutCustomText(refundPolicyUrl)).toEqual({ submit: { message: expectedMessage } });
+  expect(expectedMessage).toHaveLength(STRIPE_CUSTOM_TEXT_MAX_CHARS);
 });
 
 test("records a refund Stripe settles immediately", async () => {

@@ -717,13 +717,6 @@ export const cascadeDelete = internalMutation({
 
     await Promise.all(tickets.map((ticket) => ctx.db.delete("tickets", ticket._id)));
 
-    const badgeReprints = await ctx.db
-      .query("badgeReprints")
-      .withIndex("by_event", (q) => q.eq("eventId", eventId))
-      .take(DELETE_BATCH);
-
-    await Promise.all(badgeReprints.map((reprint) => ctx.db.delete("badgeReprints", reprint._id)));
-
     const fields = await ctx.db
       .query("participantFields")
       .withIndex("by_event", (q) => q.eq("eventId", eventId))
@@ -824,7 +817,6 @@ export const cascadeDelete = internalMutation({
       campaigns.length === DELETE_BATCH ||
       deliveries.length === DELETE_BATCH ||
       tickets.length === DELETE_BATCH ||
-      badgeReprints.length === DELETE_BATCH ||
       fields.length === DELETE_BATCH ||
       discountCodes.length === DELETE_BATCH ||
       waitlistEntries.length === DELETE_BATCH ||

@@ -46,17 +46,9 @@ export const getByAccessToken = query({
         _id: org._id,
         name: org.name,
         accentColor: org.accentColor,
-        timeZone: org.timeZone,
         iconUrl: await getIconUrl(ctx, org),
       },
       checkedInAt: ticket.checkedInAt ?? null,
-      badgeReprint:
-        ticket.badgeReprintCount > 0 && ticket.lastBadgeReprintedAt !== undefined
-          ? {
-              count: ticket.badgeReprintCount,
-              lastReprintedAt: ticket.lastBadgeReprintedAt,
-            }
-          : null,
     };
   },
 });

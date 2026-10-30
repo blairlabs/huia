@@ -16,7 +16,7 @@ import { printPdfBlob } from "@/features/printables/print-pdf";
 import { reprintBadgeConfig } from "@/features/printables/reprint-config";
 import { rasterizeLogoSet } from "@/features/printables/use-rasterized-logos";
 
-export function useBadgeReprint(eventId: Id<"events">) {
+export function useBadgePrint(eventId: Id<"events">) {
   const convex = useConvex();
   const { org } = useOrg();
 
@@ -56,10 +56,6 @@ export function useBadgeReprint(eventId: Id<"events">) {
           config,
         });
 
-        await convex.mutation(api.printables.recordBadgeReprint, {
-          eventId,
-          registrationId: registration._id,
-        });
         printPdfBlob(blob);
         toast.success(`Printing badge for ${registration.attendeeName}`);
       } catch (err) {

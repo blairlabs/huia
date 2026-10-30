@@ -410,23 +410,11 @@ export default defineSchema({
     totpSecret: v.string(),
     checkedInAt: v.optional(v.number()),
     checkedInBy: v.optional(v.id("memberships")),
-    badgeReprintCount: v.number(),
-    lastBadgeReprintedAt: v.optional(v.number()),
-    lastBadgeReprintedBy: v.optional(v.id("memberships")),
     updatedAt: v.number(),
   })
     .index("by_registration", ["registrationId"])
     .index("by_event", ["eventId"])
     .index("by_access_token", ["accessToken"]),
-
-  badgeReprints: defineTable({
-    eventId: v.id("events"),
-    registrationId: v.id("registrations"),
-    membershipId: v.id("memberships"),
-    reprintedAt: v.number(),
-  })
-    .index("by_event", ["eventId"])
-    .index("by_registration", ["registrationId"]),
 
   emailCampaigns: defineTable({
     eventId: v.id("events"),

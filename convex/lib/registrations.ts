@@ -8,7 +8,6 @@ import { isAnswerEmpty } from "@/shared/participant-answers";
 import { incrementFieldAnswerCountsFromValues } from "@/convex/lib/participantFieldAnswerCounts";
 import { randomToken } from "./tokens";
 import { isEventFull } from "./capacity";
-import { attachBadgeReprintSummaries, type BadgeReprintSummary } from "./badgeReprints";
 import {
   eventDashboardUrl,
   scheduleEventNotification,
@@ -153,12 +152,7 @@ export async function joinTicketsForRegistrationPage<T extends Doc<"registration
   ctx: QueryCtx,
   eventId: Id<"events">,
   registrations: T[],
-): Promise<
-  (T & {
-    ticket: Doc<"tickets"> | null;
-    badgeReprint: BadgeReprintSummary | null;
-  })[]
-> {
+): Promise<(T & { ticket: Doc<"tickets"> | null })[]> {
   if (registrations.length === 0) return [];
 
   const tickets = await ctx.db
@@ -169,13 +163,10 @@ export async function joinTicketsForRegistrationPage<T extends Doc<"registration
 
   const ticketByRegistration = new Map(tickets.map((ticket) => [ticket.registrationId, ticket]));
 
-  return attachBadgeReprintSummaries(
-    ctx,
-    registrations.map((registration) => ({
-      ...registration,
-      ticket: ticketByRegistration.get(registration._id) ?? null,
-    })),
-  );
+  return registrations.map((registration) => ({
+    ...registration,
+    ticket: ticketByRegistration.get(registration._id) ?? null,
+  }));
 }
 
 export async function confirmRegistration(
@@ -274,7 +265,6 @@ export async function insertRegistrationWithTicket(
     eventId: args.event._id,
     accessToken,
     totpSecret: randomToken(),
-    badgeReprintCount: 0,
     updatedAt: now,
   });
 

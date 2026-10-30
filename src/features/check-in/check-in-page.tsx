@@ -15,12 +15,10 @@ import { Row, Stack } from "@/components/layout";
 import { Text } from "@/components/text";
 import { UndoCheckInDialog } from "@/features/check-in/undo-check-in-dialog";
 import { QrScanner } from "@/features/check-in/qr-scanner";
-import { BadgeReprintNote } from "@/features/printables/badge-reprint-note";
-import { useBadgeReprint } from "@/features/printables/use-badge-reprint";
+import { useBadgePrint } from "@/features/printables/use-badge-print";
 import { toastError } from "@/lib/toast";
 import { useDebouncedValue } from "@/features/check-in/use-debounced-value";
 import { useEvent } from "@/lib/use-event";
-import { useOrg } from "@/lib/use-org";
 
 function ManualLookupEmptyState({ searching }: { searching: boolean }) {
   if (searching) {
@@ -48,8 +46,7 @@ function ManualLookupEmptyState({ searching }: { searching: boolean }) {
 
 export function CheckInPage() {
   const { eventId } = useEvent();
-  const { org } = useOrg();
-  const { printBadge, printingRegistrationId } = useBadgeReprint(eventId);
+  const { printBadge, printingRegistrationId } = useBadgePrint(eventId);
   const [search, setSearch] = useState("");
   const debouncedSearch = useDebouncedValue(search.trim(), 250);
 
@@ -129,9 +126,6 @@ export function CheckInPage() {
                       <Stack gap={0} className="min-w-0">
                         <span className="text-sm font-medium">{reg.attendeeName}</span>
                         <span className="text-xs text-muted-foreground">{reg.attendeeEmail}</span>
-                        {reg.badgeReprint ? (
-                          <BadgeReprintNote summary={reg.badgeReprint} timeZone={org?.timeZone} />
-                        ) : null}
                       </Stack>
                       <Row gap={2} className="shrink-0">
                         <Button

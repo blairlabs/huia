@@ -286,51 +286,6 @@ export const removeSponsorLogo = mutation({
   },
 });
 
-export const recordBadgeReprint = mutation({
-  args: {
-    eventId: v.id("events"),
-    registrationId: v.id("registrations"),
-  },
-  handler: async (ctx, { eventId, registrationId }) => {
-    const registration = await ctx.db.get("registrations", registrationId);
-
-    if (!registration || registration.eventId !== eventId) {
-      throw new ConvexError("Participant not found");
-    }
-
-    const event = await ctx.db.get("events", eventId);
-
-    if (!event) throw new ConvexError("Event not found");
-
-    const membership = await requireAdmin(ctx, event.orgId);
-
-    const ticket = await ctx.db
-      .query("tickets")
-      .withIndex("by_registration", (q) => q.eq("registrationId", registrationId))
-      .unique();
-
-    if (!ticket) throw new ConvexError("Ticket not found");
-
-    const now = Date.now();
-    const count = ticket.badgeReprintCount + 1;
-
-    await ctx.db.insert("badgeReprints", {
-      eventId,
-      registrationId,
-      membershipId: membership._id,
-      reprintedAt: now,
-    });
-    await ctx.db.patch("tickets", ticket._id, {
-      badgeReprintCount: count,
-      lastBadgeReprintedAt: now,
-      lastBadgeReprintedBy: membership._id,
-      updatedAt: now,
-    });
-
-    return { reprintedAt: now, count };
-  },
-});
-
 export const reorderSponsorLogos = mutation({
   args: {
     eventId: v.id("events"),

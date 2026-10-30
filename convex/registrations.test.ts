@@ -71,7 +71,6 @@ async function seedEventWithRegistrations(
         eventId,
         accessToken: `token-${index}`,
         totpSecret: `secret-${index}`,
-        badgeReprintCount: 0,
         updatedAt: Date.now(),
       });
       registrationIds.push(registrationId);

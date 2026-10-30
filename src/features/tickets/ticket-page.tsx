@@ -13,7 +13,7 @@ import { OrgBrand } from "@/components/org-brand";
 import { EntityAvatar } from "@/components/entity-avatar";
 import { QrCode } from "@/features/tickets/qr-code";
 import { TicketSkeleton } from "@/components/public/public-page-skeletons";
-import { formatDateTime, formatEventDates } from "@/lib/format";
+import { formatEventDates } from "@/lib/format";
 import { buildAllDayEventIcs, downloadIcs, icsFilename } from "@/features/tickets/ics";
 
 const QR_REFRESH_BUFFER_MS = 250;
@@ -87,7 +87,7 @@ export function TicketPage({ token }: { token: string }) {
 
   if (isNotFound) throw notFound();
 
-  const { registration, event, org, checkedInAt, badgeReprint } = data;
+  const { registration, event, org, checkedInAt } = data;
   const isCheckedIn = checkedInAt !== null;
   const canAddToCalendar = event.startDate != null;
 
@@ -121,13 +121,6 @@ export function TicketPage({ token }: { token: string }) {
             </Stack>
 
             {isCheckedIn ? <Badge>Checked in</Badge> : <RollingTicketQr accessToken={token} />}
-
-            {badgeReprint ? (
-              <Text variant="muted">
-                Badge reprinted {badgeReprint.count}× ·{" "}
-                {formatDateTime(badgeReprint.lastReprintedAt, org.timeZone)}
-              </Text>
-            ) : null}
 
             <Stack gap={0}>
               <span className="font-medium">{registration.attendeeName}</span>

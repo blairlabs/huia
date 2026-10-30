@@ -1,4 +1,5 @@
 import type { Id } from "../_generated/dataModel";
+import { internal } from "../_generated/api";
 import type { MutationCtx } from "../_generated/server";
 import { isEmailConfigured, sendEmail } from "../lib/resend";
 import type { NotificationBrand } from "@/shared/notification-content";
@@ -13,7 +14,10 @@ export const EMAIL_VERIFICATION_TTL_MS = 30 * 60 * 1_000;
 export type EmailVerificationState = {
   emailVerificationCode: string;
   emailVerificationExpiresAt: number;
+  emailVerificationAttempts: number;
 };
+
+export type VerificationEmailResult = { ok: true } | { ok: false; error: string };
 
 function newVerificationCode(): string {
   const bytes = crypto.getRandomValues(new Uint8Array(4));
@@ -26,6 +30,7 @@ export function newEmailVerificationState(now = Date.now()): EmailVerificationSt
   return {
     emailVerificationCode: newVerificationCode(),
     emailVerificationExpiresAt: now + EMAIL_VERIFICATION_TTL_MS,
+    emailVerificationAttempts: 0,
   };
 }
 
@@ -37,12 +42,13 @@ export async function sendNotificationVerificationEmail(
   ctx: MutationCtx,
   args: {
     notificationId: Id<"notifications">;
+    fingerprint: string;
     address: string;
     code: string;
     expiresAt: number;
     brand: NotificationBrand;
   },
-): Promise<void> {
+): Promise<VerificationEmailResult> {
   try {
     if (!isEmailConfigured()) throw new Error("Email delivery is not configured");
 
@@ -53,7 +59,7 @@ export async function sendNotificationVerificationEmail(
       expiresInMinutes: Math.max(1, Math.round((args.expiresAt - Date.now()) / 60_000)),
     });
 
-    await sendEmail(ctx, {
+    const sent = await sendEmail(ctx, {
       to: args.address,
       replyTo: null,
       subject: email.subject,
@@ -61,15 +67,31 @@ export async function sendNotificationVerificationEmail(
       idempotencyKey: `notification-verification:${args.notificationId}:${args.code}`,
     });
 
+    await ctx.runMutation(internal.notifications.emailDelivery.recordSent, {
+      notificationId: args.notificationId,
+      fingerprint: args.fingerprint,
+      purpose: "verification",
+      ...("resendEmailId" in sent
+        ? { resendEmailId: sent.resendEmailId }
+        : { devOutboxId: sent.devOutboxId }),
+    });
+
     await ctx.db.patch("notifications", args.notificationId, {
       emailVerificationSentAt: Date.now(),
       emailVerificationError: undefined,
     });
+
+    return { ok: true };
   } catch (err) {
-    const message = err instanceof Error ? err.message : "Verification email could not be sent";
+    const error = redactAddress(
+      args.address,
+      err instanceof Error ? err.message : "Verification email could not be sent",
+    );
 
     await ctx.db.patch("notifications", args.notificationId, {
-      emailVerificationError: redactAddress(args.address, message),
+      emailVerificationError: error,
     });
+
+    return { ok: false, error };
   }
 }

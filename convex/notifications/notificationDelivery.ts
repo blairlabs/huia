@@ -29,6 +29,7 @@ export async function scheduleNotificationEvent(
       kind: args.kind,
       message: args.message,
       attempt: 0,
+      deliveryId: crypto.randomUUID(),
     });
   }
 }

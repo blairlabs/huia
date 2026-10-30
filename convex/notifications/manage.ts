@@ -1,6 +1,6 @@
 import { ConvexError, v } from "convex/values";
 import { internal } from "../_generated/api";
-import type { Id } from "../_generated/dataModel";
+import type { Doc, Id } from "../_generated/dataModel";
 import { action, internalQuery, mutation, query } from "../_generated/server";
 import type { ActionCtx, MutationCtx, QueryCtx } from "../_generated/server";
 import { requireAdminOrganization } from "../lib/auth";
@@ -27,6 +27,7 @@ import { newEmailVerificationState, sendNotificationVerificationEmail } from "./
 import { brandFor, storedFingerprint, type NotificationTarget } from "./targets";
 
 const LABEL_LIMIT = 80;
+const EMAIL_VERIFICATION_MAX_ATTEMPTS = 5;
 
 function normalizeLabel(value: string | undefined): string | undefined {
   const trimmed = value?.trim() ?? "";
@@ -80,12 +81,21 @@ async function sendTestNotification(
       try {
         const email = buildNotificationTestEmail(target.brand);
 
-        await sendEmail(ctx, {
+        const sent = await sendEmail(ctx, {
           to: target.connection.address,
           replyTo: null,
           subject: email.subject,
           html: email.html,
-          idempotencyKey: `notification-test:${target.notificationId}:${Date.now()}`,
+          idempotencyKey: `notification-test:${crypto.randomUUID()}`,
+        });
+
+        await ctx.runMutation(internal.notifications.emailDelivery.recordSent, {
+          notificationId: target.notificationId,
+          fingerprint: target.fingerprint,
+          purpose: "test",
+          ...("resendEmailId" in sent
+            ? { resendEmailId: sent.resendEmailId }
+            : { devOutboxId: sent.devOutboxId }),
         });
 
         return { ok: true };
@@ -108,12 +118,22 @@ async function notificationsForOrg(ctx: QueryCtx, orgId: Id<"organizations">) {
     .take(MAX_NOTIFICATIONS_PER_ORG);
 }
 
+function clientNotification(notification: Doc<"notifications">) {
+  const visible = { ...notification };
+
+  delete visible.emailVerificationCode;
+  delete visible.emailVerificationAttempts;
+
+  return visible;
+}
+
 export const list = query({
   args: {},
   handler: async (ctx) => {
     const org = await requireAdminOrganization(ctx);
+    const notifications = await notificationsForOrg(ctx, org._id);
 
-    return await notificationsForOrg(ctx, org._id);
+    return notifications.map(clientNotification);
   },
 });
 
@@ -153,6 +173,7 @@ export const create = mutation({
     if (verification && connection.channel === "email") {
       await sendNotificationVerificationEmail(ctx, {
         notificationId,
+        fingerprint: notificationFingerprint(connection),
         address: connection.address,
         code: verification.emailVerificationCode,
         expiresAt: verification.emailVerificationExpiresAt,
@@ -212,6 +233,7 @@ export const update = mutation({
               emailVerificationCode: existing.emailVerificationCode,
               emailVerificationSentAt: existing.emailVerificationSentAt,
               emailVerificationExpiresAt: existing.emailVerificationExpiresAt,
+              emailVerificationAttempts: existing.emailVerificationAttempts,
               emailVerificationError: existing.emailVerificationError,
             }
           : (verification ?? {});
@@ -229,6 +251,7 @@ export const update = mutation({
     if (verification && connection.channel === "email") {
       await sendNotificationVerificationEmail(ctx, {
         notificationId: existing._id,
+        fingerprint: notificationFingerprint(connection),
         address: connection.address,
         code: verification.emailVerificationCode,
         expiresAt: verification.emailVerificationExpiresAt,
@@ -262,29 +285,54 @@ export const verifyEmail = mutation({
     const org = await requireAdminOrganization(ctx);
     const { notification } = await emailNotificationForAdmin(ctx, org._id, args.notificationId);
 
-    if (notification.emailVerifiedAt !== undefined) return;
+    if (notification.emailVerifiedAt !== undefined) return { ok: true as const };
 
     if (!notification.emailVerificationCode) {
-      throw new ConvexError("Request a new verification code");
+      return { ok: false as const, error: "Request a new verification code" };
     }
 
     if (
       !notification.emailVerificationExpiresAt ||
       Date.now() > notification.emailVerificationExpiresAt
     ) {
-      throw new ConvexError("That verification code has expired. Send a new one.");
+      return {
+        ok: false as const,
+        error: "That verification code has expired. Send a new one.",
+      };
     }
 
     if (args.code.trim() !== notification.emailVerificationCode) {
-      throw new ConvexError("That verification code is not correct");
+      const attempts = (notification.emailVerificationAttempts ?? 0) + 1;
+
+      if (attempts >= EMAIL_VERIFICATION_MAX_ATTEMPTS) {
+        await ctx.db.patch("notifications", notification._id, {
+          emailVerificationCode: undefined,
+          emailVerificationExpiresAt: undefined,
+          emailVerificationAttempts: 0,
+        });
+
+        return {
+          ok: false as const,
+          error: "Too many incorrect attempts. Send a new code.",
+        };
+      }
+
+      await ctx.db.patch("notifications", notification._id, {
+        emailVerificationAttempts: attempts,
+      });
+
+      return { ok: false as const, error: "That verification code is not correct" };
     }
 
     await ctx.db.patch("notifications", notification._id, {
       emailVerifiedAt: Date.now(),
       emailVerificationCode: undefined,
       emailVerificationExpiresAt: undefined,
+      emailVerificationAttempts: undefined,
       emailVerificationError: undefined,
     });
+
+    return { ok: true as const };
   },
 });
 
@@ -299,7 +347,7 @@ export const resendEmailVerification = mutation({
       args.notificationId,
     );
 
-    if (notification.emailVerifiedAt !== undefined) return;
+    if (notification.emailVerifiedAt !== undefined) return { ok: true as const };
 
     const verification = newEmailVerificationState();
 
@@ -308,8 +356,9 @@ export const resendEmailVerification = mutation({
       emailVerificationError: undefined,
     });
 
-    await sendNotificationVerificationEmail(ctx, {
+    return await sendNotificationVerificationEmail(ctx, {
       notificationId: notification._id,
+      fingerprint: notificationFingerprint(notification.connection),
       address,
       code: verification.emailVerificationCode,
       expiresAt: verification.emailVerificationExpiresAt,

@@ -1,6 +1,5 @@
 import { v } from "convex/values";
 import { internal } from "../_generated/api";
-import type { Doc } from "../_generated/dataModel";
 import { internalAction, internalMutation, internalQuery } from "../_generated/server";
 import type { ActionCtx } from "../_generated/server";
 import { isEmailConfigured, sendEmail } from "../lib/resend";
@@ -22,9 +21,7 @@ import {
   notificationFingerprint,
 } from "./notificationConnection";
 import { brandFor, storedFingerprint, type NotificationTarget } from "./targets";
-
-const ERROR_MAX_CHARS = 300;
-const DISCORD_WEBHOOK_IN_TEXT = /https:\/\/(?:ptb\.|canary\.)?discord(?:app)?\.com\/\S+/giu;
+import { redactNotificationError } from "./notificationError";
 
 type NotificationDeliveryContext = NotificationTarget & {
   enabledEvents: NotificationEventType[];
@@ -45,26 +42,11 @@ const notificationMessageValidator = v.object({
   timestamp: v.number(),
 });
 
-function redactError(notification: Doc<"notifications">, value: string): string {
-  let error = value.replaceAll(DISCORD_WEBHOOK_IN_TEXT, "[Discord webhook]");
-
-  if (notification.connection.channel === "pushover") {
-    error = error
-      .replaceAll(notification.connection.appToken, "[Pushover application token]")
-      .replaceAll(notification.connection.userKey, "[Pushover user key]");
-  }
-
-  if (notification.connection.channel === "email") {
-    error = error.replaceAll(notification.connection.address, "[email address]");
-  }
-
-  return error.slice(0, ERROR_MAX_CHARS);
-}
-
 async function sendNotification(
   ctx: ActionCtx,
   target: NotificationTarget,
   message: NotificationMessage,
+  deliveryId: string,
 ): Promise<NotificationDeliveryOutcome> {
   switch (target.connection.channel) {
     case "discord":
@@ -92,16 +74,21 @@ async function sendNotification(
       try {
         const email = buildNotificationEmail(target.brand, message);
 
-        await sendEmail(ctx, {
+        const sent = await sendEmail(ctx, {
           to: target.connection.address,
           replyTo: null,
           subject: email.subject,
           html: email.html,
-          idempotencyKey:
-            `notification-email:${target.notificationId}:${message.timestamp}:${message.title}`.slice(
-              0,
-              200,
-            ),
+          idempotencyKey: `notification-email:${deliveryId}`,
+        });
+
+        await ctx.runMutation(internal.notifications.emailDelivery.recordSent, {
+          notificationId: target.notificationId,
+          fingerprint: target.fingerprint,
+          purpose: "notification",
+          ...("resendEmailId" in sent
+            ? { resendEmailId: sent.resendEmailId }
+            : { devOutboxId: sent.devOutboxId }),
         });
 
         return { ok: true };
@@ -148,6 +135,7 @@ export const deliver = internalAction({
     kind: notificationEventType,
     message: notificationMessageValidator,
     attempt: v.number(),
+    deliveryId: v.string(),
   },
   handler: async (ctx, args) => {
     const context: NotificationDeliveryContext | null = await ctx.runQuery(
@@ -159,7 +147,7 @@ export const deliver = internalAction({
 
     if (!context || !context.enabledEvents.includes(args.kind)) return;
 
-    const outcome = await sendNotification(ctx, context, args.message);
+    const outcome = await sendNotification(ctx, context, args.message, args.deliveryId);
 
     if (outcome.ok) {
       await ctx.runMutation(internal.notifications.delivery.recordDelivery, {
@@ -227,7 +215,10 @@ export const recordDelivery = internalMutation({
       return;
     }
 
-    const error = redactError(notification, args.error ?? "Notification delivery failed");
+    const error = redactNotificationError(
+      notification,
+      args.error ?? "Notification delivery failed",
+    );
 
     await ctx.db.patch("notifications", args.notificationId, {
       lastAttemptAt: now,

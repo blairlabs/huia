@@ -58,7 +58,14 @@ export function NotificationVerificationDialog({
     setResending(true);
 
     try {
-      await resend({ notificationId: notification._id });
+      const result = await resend({ notificationId: notification._id });
+
+      if (!result.ok) {
+        toast.error(result.error);
+
+        return;
+      }
+
       toast.success("Verification email sent");
     } catch (err) {
       toastError(err, "Could not send the verification email");
@@ -80,8 +87,10 @@ export function NotificationVerificationDialog({
       validators={{ onSubmit: verificationSchema }}
       onSubmit={async ({ value }) => {
         const parsed = verificationSchema.parse(value);
+        const result = await verify({ notificationId: notification._id, code: parsed.code });
 
-        await verify({ notificationId: notification._id, code: parsed.code });
+        if (!result.ok) throw new Error(result.error);
+
         toast.success("Email verified");
       }}
     >

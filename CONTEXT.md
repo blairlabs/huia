@@ -133,7 +133,7 @@ A document an Admin prints for an Event's Participants, such as Badges or a Chec
 _Avoid_: Print, export
 
 **Check-in list**:
-A Printable listing an Event's Participants in surname order with a tick column, for checking people in at the door without a connection. It lists everyone, only those not yet arrived, or only those already checked in.
+A Printable listing an Event's Participants in surname order with a tick column, for checking people in at the door without a connection.
 _Avoid_: Attendance sheet, door list
 
 **Badge**:

@@ -25,14 +25,13 @@ import { Text } from "@/components/text";
 import { PrintablesSkeleton } from "@/features/printables/printables-skeleton";
 import { ParticipantPicker } from "@/features/printables/participant-picker";
 import { PrintablesCustomizer } from "@/features/printables/printables-customizer";
-import { CheckInListCard } from "@/features/printables/check-in-list-card";
 import { generateBadgePdfBlob } from "@/features/printables/pdf/generate-pdf";
 import { downloadPdfBlob, pdfFilename, printPdfBlob } from "@/features/printables/print-pdf";
 import { normalizeBadgeExportConfig } from "@/features/printables/export-config";
 import { useRasterizedLogos } from "@/features/printables/use-rasterized-logos";
 import { DEFAULT_BADGE_CONFIG } from "@/features/printables/printable-types";
 import type { BadgeBranding, BadgeConfig } from "@/features/printables/printable-types";
-import type { RegistrationList } from "@/features/participants/participant-types";
+import type { Registration } from "@/features/participants/participant-types";
 import { DEFAULT_LINE_TEXT_COLOR } from "@/features/printables/badge-layout";
 import { badgeBrandingFor } from "@/features/printables/badge-branding";
 import { resolveParticipant, templateToConfig } from "@/features/printables/badge-template-config";
@@ -58,7 +57,7 @@ type ParticipantField = FunctionReturnType<
 >[number];
 
 function initialSelection(
-  registrations: RegistrationList["rows"],
+  registrations: Registration[],
   ids: string | undefined,
 ): Set<Id<"registrations">> {
   const preselected = ids
@@ -109,7 +108,7 @@ export function PrintablesPage({ ids }: { ids: string | undefined }) {
       event={event}
       org={org}
       template={template}
-      registrations={registrations}
+      registrations={registrations.rows}
       fields={fields}
       ids={ids}
     />
@@ -129,7 +128,7 @@ function PrintablesEditor({
   event: EventDoc;
   org: OrgDoc;
   template: Template;
-  registrations: RegistrationList;
+  registrations: Registration[];
   fields: ParticipantField[];
   ids: string | undefined;
 }) {
@@ -162,7 +161,7 @@ function PrintablesEditor({
   useSyncedForm(form, template?.updatedAt, eventId, () => savedConfig);
 
   const [selected, setSelected] = useState<Set<Id<"registrations">>>(() =>
-    initialSelection(registrations.rows, ids),
+    initialSelection(registrations, ids),
   );
 
   const [downloading, setDownloading] = useState(false);
@@ -181,7 +180,7 @@ function PrintablesEditor({
   );
 
   const selectedRegistrations = useMemo(
-    () => registrations.rows.filter((reg) => selected.has(reg._id)),
+    () => registrations.filter((reg) => selected.has(reg._id)),
     [registrations, selected],
   );
 
@@ -239,7 +238,7 @@ function PrintablesEditor({
       <div className="grid items-start gap-6 lg:grid-cols-[1fr_22rem]">
         <Stack gap={6}>
           <ParticipantPicker
-            registrations={registrations.rows}
+            registrations={registrations}
             selected={selected}
             onChange={setSelected}
           />
@@ -314,8 +313,6 @@ function PrintablesEditor({
               </Row>
             </CardFooter>
           </Card>
-
-          <CheckInListCard event={event} registrations={registrations} fields={fields} />
         </Stack>
       </div>
     </Stack>

@@ -19,15 +19,10 @@ const styles = StyleSheet.create({
     fontWeight: 700,
     marginBottom: 2,
   },
-  titleRow: {
-    flexDirection: "row",
-    alignItems: "baseline",
-    justifyContent: "space-between",
-    marginBottom: 2,
-  },
   title: {
     fontSize: 11,
     fontWeight: 600,
+    marginBottom: 2,
   },
   meta: {
     fontSize: 8,
@@ -145,13 +140,11 @@ function ParticipantRow({
 
 export function CheckInListDocument({
   eventName,
-  variantLabel,
   generatedAtLabel,
   fields,
   entries,
 }: {
   eventName: string;
-  variantLabel: string;
   generatedAtLabel: string;
   fields: readonly { id: string; label: string }[];
   entries: readonly CheckInListEntry[];
@@ -174,10 +167,7 @@ export function CheckInListDocument({
         >
           <View style={styles.header}>
             <Text style={styles.eventName}>{eventName}</Text>
-            <View style={styles.titleRow}>
-              <Text style={styles.title}>Check-in list</Text>
-              <Text style={styles.meta}>{variantLabel}</Text>
-            </View>
+            <Text style={styles.title}>Check-in list</Text>
             <Text style={styles.meta}>
               {entries.length} {entries.length === 1 ? "participant" : "participants"} · Generated{" "}
               {generatedAtLabel}

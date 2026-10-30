@@ -2,7 +2,7 @@ import { useMemo, useState } from "react";
 import { useConvex } from "convex/react";
 import type { FunctionReturnType } from "convex/server";
 import { HugeiconsIcon } from "@hugeicons/react";
-import { Download04Icon, FileExportIcon, PrinterIcon } from "@hugeicons/core-free-icons";
+import { Download04Icon, PrinterIcon } from "@hugeicons/core-free-icons";
 import { api } from "@/convex/_generated/api";
 import { Button } from "@/components/ui/button";
 import {
@@ -13,38 +13,23 @@ import {
   CardHeader,
   CardTitle,
 } from "@/components/ui/card";
-import {
-  Select,
-  SelectContent,
-  SelectItem,
-  SelectTrigger,
-  SelectValue,
-} from "@/components/ui/select";
+import { Checkbox } from "@/components/ui/checkbox";
 import { Row, Stack } from "@/components/layout";
 import { Text } from "@/components/text";
-import { downloadCsv } from "@/lib/csv";
 import { fetchAllPages } from "@/lib/fetch-all-pages";
 import { formatLocalDateTime } from "@/lib/format";
 import { toastError } from "@/lib/toast";
 import type { EventDoc } from "@/lib/convex-queries";
 import type { ParticipantField, RegistrationList } from "@/features/participants/participant-types";
-import {
-  buildParticipantsCsv,
-  participantsCsvFilename,
-} from "@/features/participants/participant-csv";
+import { sortBySurname } from "@/features/participants/participant-surname";
 import {
   buildCheckInListEntries,
-  CHECK_IN_LIST_VARIANTS,
-  checkInListRows,
-  checkInListVariantLabel,
-  isCheckedIn,
-  isCheckInListVariant,
-  type CheckInListVariant,
+  type CheckInListField,
 } from "@/features/printables/check-in-list";
 import { generateCheckInListPdfBlob } from "@/features/printables/pdf/generate-pdf";
 import { downloadPdfBlob, pdfFilename, printPdfBlob } from "@/features/printables/print-pdf";
 
-type BusyAction = "print" | "download" | "csv" | null;
+type BusyAction = "print" | "download" | null;
 
 type ExportRow = FunctionReturnType<typeof api.registrations.exportPage>["page"][number];
 
@@ -64,15 +49,30 @@ export function CheckInListCard({
   fields: ParticipantField[];
 }) {
   const convex = useConvex();
-  const [variant, setVariant] = useState<CheckInListVariant>("all");
   const [busy, setBusy] = useState<BusyAction>(null);
+  const [deselectedFieldIds, setDeselectedFieldIds] = useState<Set<string>>(() => new Set());
 
-  const visibleRows = useMemo(
-    () => checkInListRows(registrations.rows, variant),
-    [registrations.rows, variant],
+  const selectedFields = useMemo<CheckInListField[]>(
+    () =>
+      fields
+        .filter((field) => !deselectedFieldIds.has(field._id))
+        .map((field) => ({ _id: field._id, label: field.label })),
+    [fields, deselectedFieldIds],
   );
 
-  const canExport = (visibleRows.length > 0 || registrations.truncated) && busy === null;
+  const participantCount = registrations.total ?? registrations.rows.length;
+  const canExport = participantCount > 0 && busy === null;
+
+  function toggleField(fieldId: string, checked: boolean) {
+    setDeselectedFieldIds((current) => {
+      const next = new Set(current);
+
+      if (checked) next.delete(fieldId);
+      else next.add(fieldId);
+
+      return next;
+    });
+  }
 
   async function fetchRegistrationRows(): Promise<ExportRow[]> {
     return fetchAllPages((cursor) =>
@@ -87,15 +87,14 @@ export function CheckInListCard({
     setBusy(action);
 
     try {
-      const rows = checkInListRows(await fetchRegistrationRows(), variant);
-      const pdfFields = fields.map((field) => ({ id: field._id, label: field.label }));
+      const rows = sortBySurname(await fetchRegistrationRows());
+      const pdfFields = selectedFields.map((field) => ({ id: field._id, label: field.label }));
 
       const blob = await generateCheckInListPdfBlob({
         eventName: event.name,
-        variantLabel: checkInListVariantLabel(variant),
         generatedAtLabel: generatedAtLabel(),
         fields: pdfFields,
-        entries: buildCheckInListEntries(rows, fields),
+        entries: buildCheckInListEntries(rows, selectedFields),
       });
 
       if (action === "download") downloadPdfBlob(blob, pdfFilename(event.name, "check-in-list"));
@@ -112,30 +111,6 @@ export function CheckInListCard({
     }
   }
 
-  async function exportCsv() {
-    setBusy("csv");
-
-    try {
-      const rows = checkInListRows(await fetchRegistrationRows(), variant);
-
-      const csv = buildParticipantsCsv(
-        rows.map((row) => ({
-          attendeeName: row.attendeeName,
-          attendeeEmail: row.attendeeEmail,
-          checkedIn: isCheckedIn(row),
-          fieldValues: row.fieldValues,
-        })),
-        fields,
-      );
-
-      downloadCsv(csv, participantsCsvFilename(event.slug));
-    } catch (err) {
-      toastError(err, "Could not export the check-in list");
-    } finally {
-      setBusy(null);
-    }
-  }
-
   return (
     <Card>
       <CardHeader>
@@ -145,34 +120,32 @@ export function CheckInListCard({
         </CardDescription>
       </CardHeader>
       <CardContent>
-        <Stack gap={2}>
-          <Select
-            items={CHECK_IN_LIST_VARIANTS}
-            value={variant}
-            onValueChange={(value) => {
-              if (isCheckInListVariant(value)) setVariant(value);
-            }}
-          >
-            <SelectTrigger aria-label="Participants to include">
-              <SelectValue />
-            </SelectTrigger>
-            <SelectContent align="start">
-              {CHECK_IN_LIST_VARIANTS.map((option) => (
-                <SelectItem key={option.value} value={option.value}>
-                  {option.label}
-                </SelectItem>
-              ))}
-            </SelectContent>
-          </Select>
+        <Stack gap={3}>
           <Text variant="muted">
-            {visibleRows.length} {visibleRows.length === 1 ? "participant" : "participants"}
+            {participantCount} {participantCount === 1 ? "participant" : "participants"}
           </Text>
-          {registrations.truncated ? (
-            <Text variant="muted">
-              Only the first {registrations.rows.length} participants are shown here; exports
-              include all
-              {registrations.total === null ? "" : ` ${registrations.total}`} participants.
-            </Text>
+          {fields.length > 0 ? (
+            <Stack gap={2}>
+              <Text variant="muted">Participant Fields on the sheet</Text>
+              <div className="flex flex-wrap gap-x-4 gap-y-2">
+                {fields.map((field) => {
+                  const id = `check-in-list-field-${field._id}`;
+
+                  return (
+                    <div key={field._id} className="flex items-center gap-1.5">
+                      <Checkbox
+                        id={id}
+                        checked={!deselectedFieldIds.has(field._id)}
+                        onCheckedChange={(checked) => toggleField(field._id, checked)}
+                      />
+                      <label htmlFor={id} className="cursor-pointer text-sm leading-snug">
+                        {field.label}
+                      </label>
+                    </div>
+                  );
+                })}
+              </div>
+            </Stack>
           ) : null}
         </Stack>
       </CardContent>
@@ -196,10 +169,6 @@ export function CheckInListCard({
             {busy === "download" ? "Generating…" : "Download PDF"}
           </Button>
         </Row>
-        <Button variant="outline" disabled={!canExport} onClick={() => void exportCsv()}>
-          <HugeiconsIcon icon={FileExportIcon} size={16} />
-          {busy === "csv" ? "Exporting…" : "Download CSV"}
-        </Button>
       </CardFooter>
     </Card>
   );

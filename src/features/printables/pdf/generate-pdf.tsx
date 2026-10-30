@@ -20,7 +20,6 @@ export async function generateBadgePdfBlob(props: {
 
 export async function generateCheckInListPdfBlob(props: {
   eventName: string;
-  variantLabel: string;
   generatedAtLabel: string;
   fields: readonly { id: string; label: string }[];
   entries: readonly CheckInListEntry[];

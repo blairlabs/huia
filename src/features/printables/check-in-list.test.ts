@@ -1,8 +1,6 @@
 import { describe, expect, it } from "vitest";
 import {
   buildCheckInListEntries,
-  checkInListRows,
-  checkInListVariantLabel,
   isCheckedIn,
   type CheckInListRegistration,
 } from "./check-in-list";
@@ -30,54 +28,6 @@ describe("isCheckedIn", () => {
   it("uses the flag carried by the paginated export rows", () => {
     expect(isCheckedIn({ checkedIn: true })).toBe(true);
     expect(isCheckedIn({ checkedIn: false, ticket: { checkedInAt: 1 } })).toBe(false);
-  });
-});
-
-describe("checkInListRows", () => {
-  const participants = [
-    registration("Ada Lovelace", { checkedIn: true }),
-    registration("Grace Hopper"),
-    registration("Alan Turing", { checkedIn: true }),
-  ];
-
-  it("includes everyone and sorts the check-in list by surname", () => {
-    expect(checkInListRows(participants, "all").map((row) => row.attendeeName)).toEqual([
-      "Grace Hopper",
-      "Ada Lovelace",
-      "Alan Turing",
-    ]);
-  });
-
-  it("leaves out people who have already arrived for a not-yet-arrived reprint", () => {
-    expect(checkInListRows(participants, "not-arrived").map((row) => row.attendeeName)).toEqual([
-      "Grace Hopper",
-    ]);
-  });
-
-  it("leaves out people who have not arrived for a checked-in reprint", () => {
-    expect(checkInListRows(participants, "checked-in").map((row) => row.attendeeName)).toEqual([
-      "Ada Lovelace",
-      "Alan Turing",
-    ]);
-  });
-
-  it("filters export rows that carry checkedIn instead of a ticket", () => {
-    const exported = [
-      { ...registration("Ada Lovelace"), checkedIn: true },
-      { ...registration("Grace Hopper"), checkedIn: false },
-    ];
-
-    expect(checkInListRows(exported, "checked-in").map((row) => row.attendeeName)).toEqual([
-      "Ada Lovelace",
-    ]);
-  });
-});
-
-describe("checkInListVariantLabel", () => {
-  it("names the variant printed on the sheet", () => {
-    expect(checkInListVariantLabel("all")).toBe("All participants");
-    expect(checkInListVariantLabel("not-arrived")).toBe("Not yet arrived");
-    expect(checkInListVariantLabel("checked-in")).toBe("Checked in only");
   });
 });
 
@@ -110,5 +60,21 @@ describe("buildCheckInListEntries", () => {
         answers: ["Vegan", "Yes", "No"],
       },
     ]);
+  });
+
+  it("only includes the Participant Fields chosen for the sheet", () => {
+    const entries = buildCheckInListEntries(
+      [
+        registration("Ada Lovelace", {
+          fieldValues: {
+            diet: { value: "Vegan" },
+            shirt: { value: true },
+          },
+        }),
+      ],
+      [{ _id: "diet", label: "Diet" }],
+    );
+
+    expect(entries[0]?.answers).toEqual(["Vegan"]);
   });
 });

@@ -12,6 +12,7 @@ import {
   type NotificationEventType,
 } from "@/shared/notification-events";
 import { isDiscordWebhookUrl } from "@/shared/notification-discord";
+import { isNotificationEmailAddress } from "@/shared/notification-email";
 import { isPushoverAppToken, isPushoverUserKey } from "@/shared/notification-pushover";
 import { useAppFormContext } from "@/components/forms/form";
 import { FormDialog } from "@/components/form-dialog";
@@ -24,11 +25,12 @@ import type { NotificationRecord } from "@/features/notifications/notification-t
 
 const notificationSchema = z
   .object({
-    channel: z.enum(["discord", "pushover"]),
+    channel: z.enum(["discord", "pushover", "email"]),
     label: z.string().trim().max(80, "Keep the label under 80 characters"),
     webhookUrl: z.string().trim(),
     appToken: z.string().trim(),
     userKey: z.string().trim(),
+    address: z.string().trim(),
     events: z.record(z.enum(NOTIFICATION_EVENT_KEYS), z.boolean()),
   })
   .superRefine((value, ctx) => {
@@ -56,6 +58,14 @@ const notificationSchema = z
           message: "Enter a 30-character Pushover user key",
         });
       }
+    }
+
+    if (value.channel === "email" && !isNotificationEmailAddress(value.address)) {
+      ctx.addIssue({
+        code: "custom",
+        path: ["address"],
+        message: "Enter an email address",
+      });
     }
 
     if (!Object.values(value.events).some(Boolean)) {
@@ -116,6 +126,7 @@ function notificationDraft(notification: NotificationRecord | undefined): Notifi
       webhookUrl: "",
       appToken: "",
       userKey: "",
+      address: "",
       events: eventSelection((kind) => notificationEventDefinition(kind).recommended),
     };
   }
@@ -128,6 +139,7 @@ function notificationDraft(notification: NotificationRecord | undefined): Notifi
     webhookUrl: connection.channel === "discord" ? connection.webhookUrl : "",
     appToken: connection.channel === "pushover" ? connection.appToken : "",
     userKey: connection.channel === "pushover" ? connection.userKey : "",
+    address: connection.channel === "email" ? connection.address : "",
     events: eventSelection((kind) => notification.enabledEvents.includes(kind)),
   };
 }
@@ -268,6 +280,7 @@ function NotificationFormFields() {
               options={[
                 { label: "Discord webhook", value: "discord" },
                 { label: "Pushover", value: "pushover" },
+                { label: "Email", value: "email" },
               ]}
             />
           )}
@@ -299,7 +312,7 @@ function NotificationFormFields() {
                   />
                 )}
               </form.AppField>
-            ) : (
+            ) : channel === "pushover" ? (
               <>
                 <form.AppField name="appToken">
                   {(field) => (
@@ -326,6 +339,18 @@ function NotificationFormFields() {
                   )}
                 </form.AppField>
               </>
+            ) : (
+              <form.AppField name="address">
+                {(field) => (
+                  <field.TextField
+                    id="notification-email-address"
+                    label="Email address"
+                    placeholder="organiser@example.com"
+                    description="We email a verification code to this address before sending notifications."
+                    type="email"
+                  />
+                )}
+              </form.AppField>
             )
           }
         </form.Subscribe>
@@ -374,6 +399,7 @@ export function NotificationDialog({
           webhookUrl: parsed.channel === "discord" ? parsed.webhookUrl : undefined,
           appToken: parsed.channel === "pushover" ? parsed.appToken : undefined,
           userKey: parsed.channel === "pushover" ? parsed.userKey : undefined,
+          address: parsed.channel === "email" ? parsed.address : undefined,
         };
 
         if (notification) {

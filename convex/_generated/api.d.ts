@@ -59,6 +59,7 @@ import type * as lib_users from "../lib/users.js";
 import type * as lib_zodMutations from "../lib/zodMutations.js";
 import type * as memberships from "../memberships.js";
 import type * as notifications_delivery from "../notifications/delivery.js";
+import type * as notifications_emailVerification from "../notifications/emailVerification.js";
 import type * as notifications_manage from "../notifications/manage.js";
 import type * as notifications_notificationChannels from "../notifications/notificationChannels.js";
 import type * as notifications_notificationConnection from "../notifications/notificationConnection.js";
@@ -137,6 +138,7 @@ declare const fullApi: ApiFromModules<{
   "lib/zodMutations": typeof lib_zodMutations;
   memberships: typeof memberships;
   "notifications/delivery": typeof notifications_delivery;
+  "notifications/emailVerification": typeof notifications_emailVerification;
   "notifications/manage": typeof notifications_manage;
   "notifications/notificationChannels": typeof notifications_notificationChannels;
   "notifications/notificationConnection": typeof notifications_notificationConnection;

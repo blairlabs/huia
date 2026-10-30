@@ -15,6 +15,7 @@ import {
   notificationChannelLabel,
   type NotificationRecord,
 } from "@/features/notifications/notification-types";
+import { NotificationVerificationDialog } from "@/features/notifications/notification-verification-dialog";
 
 function eventSummary(notification: NotificationRecord): string {
   const count = notification.enabledEvents.length;
@@ -68,6 +69,14 @@ export function NotificationCard({
   const sendTest = useAction(api.notifications.manage.sendTest);
   const remove = useMutation(api.notifications.manage.remove);
   const [sendingTest, setSendingTest] = useState(false);
+  const [verifyOpen, setVerifyOpen] = useState(false);
+
+  const unverifiedEmailAddress =
+    notification.connection.channel === "email" && notification.emailVerifiedAt === undefined
+      ? notification.connection.address
+      : null;
+
+  const emailUnverified = unverifiedEmailAddress !== null;
 
   async function handleSendTest() {
     setSendingTest(true);
@@ -107,10 +116,15 @@ export function NotificationCard({
               variant="outline"
               size="sm"
               onClick={() => void handleSendTest()}
-              disabled={sendingTest}
+              disabled={sendingTest || emailUnverified}
             >
               {sendingTest ? "Sending…" : "Send test"}
             </Button>
+            {emailUnverified ? (
+              <Button type="button" variant="outline" size="sm" onClick={() => setVerifyOpen(true)}>
+                Verify email
+              </Button>
+            ) : null}
             <Button type="button" variant="outline" size="sm" onClick={() => onEdit(notification)}>
               Edit
             </Button>
@@ -133,10 +147,29 @@ export function NotificationCard({
           </Row>
         </Row>
       </CardHeader>
-      {notification.lastError || notification.lastSuccessAt ? (
+      {notification.lastError || notification.lastSuccessAt || emailUnverified ? (
         <CardContent>
-          <DeliveryStatus notification={notification} timeZone={timeZone} />
+          <Stack gap={1}>
+            {emailUnverified ? (
+              <Text
+                variant="muted"
+                className={notification.emailVerificationError ? "text-destructive" : undefined}
+              >
+                {notification.emailVerificationError
+                  ? `Could not send the verification email: ${notification.emailVerificationError}`
+                  : `Verify ${unverifiedEmailAddress} before notifications are delivered.`}
+              </Text>
+            ) : null}
+            <DeliveryStatus notification={notification} timeZone={timeZone} />
+          </Stack>
         </CardContent>
+      ) : null}
+      {emailUnverified ? (
+        <NotificationVerificationDialog
+          open={verifyOpen}
+          onOpenChange={setVerifyOpen}
+          notification={notification}
+        />
       ) : null}
     </Card>
   );

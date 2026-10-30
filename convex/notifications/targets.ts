@@ -12,6 +12,7 @@ export type NotificationTarget = {
   connection: NotificationConnection;
   brand: NotificationBrand;
   fingerprint: string;
+  verified: boolean;
 };
 
 export async function brandFor(ctx: QueryCtx, org: Doc<"organizations">) {

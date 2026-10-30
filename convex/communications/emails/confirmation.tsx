@@ -54,7 +54,7 @@ function ConfirmationEmail({
             </Button>
           </Section>
           <Text style={{ color: "#71717a", fontSize: "12px" }}>
-            If the button doesn't work, copy this link: {ticketUrl}
+            If the button doesn't work, copy this link: <Link href={ticketUrl}>{ticketUrl}</Link>
           </Text>
           {refundPolicyUrl ? (
             <Text style={{ color: "#71717a", fontSize: "12px" }}>

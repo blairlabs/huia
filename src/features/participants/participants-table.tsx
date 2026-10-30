@@ -19,6 +19,7 @@ import type { DataTableFeatures } from "@/components/ui/data-table";
 import { Text } from "@/components/text";
 import { cn } from "@/lib/utils";
 import { answerHasValue } from "@/shared/participant-answers";
+import { useBadgePrint } from "@/features/printables/use-badge-print";
 import { BulkActionsBar } from "@/components/data-table/bulk-actions-bar";
 import { ColumnRadioFilter } from "@/components/data-table/column-radio-filter";
 import { ColumnVisibilityToggle } from "@/components/data-table/column-visibility-toggle";
@@ -53,7 +54,17 @@ import type {
   Registration,
 } from "@/features/participants/participant-types";
 
-function ActionsCell({ reg, fields }: { reg: Registration; fields: ParticipantField[] }) {
+function ActionsCell({
+  reg,
+  fields,
+  onPrint,
+  printing,
+}: {
+  reg: Registration;
+  fields: ParticipantField[];
+  onPrint: (reg: Registration) => void;
+  printing: boolean;
+}) {
   const editableFields = useMemo(
     () =>
       fields.filter(
@@ -65,6 +76,15 @@ function ActionsCell({ reg, fields }: { reg: Registration; fields: ParticipantFi
 
   return (
     <RowActionsCell
+      extraActions={[
+        {
+          label: printing ? "Printing…" : "Print badge",
+          icon: PrinterIcon,
+          onClick: () => {
+            if (!printing) onPrint(reg);
+          },
+        },
+      ]}
       renderEdit={({ open, onOpenChange }) => (
         <EditParticipantDialog
           reg={reg}
@@ -123,13 +143,22 @@ const checkInColumn: ColumnDef<DataTableFeatures, Registration> = {
 
 function buildActionsColumn(
   fields: ParticipantField[],
+  onPrint: (reg: Registration) => void,
+  printingRegistrationId: Id<"registrations"> | null,
 ): ColumnDef<DataTableFeatures, Registration> {
   return {
     id: "actions",
     meta: { className: "w-12" },
     enableHiding: false,
     enableSorting: false,
-    cell: ({ row }) => <ActionsCell reg={row.original} fields={fields} />,
+    cell: ({ row }) => (
+      <ActionsCell
+        reg={row.original}
+        fields={fields}
+        onPrint={onPrint}
+        printing={printingRegistrationId === row.original._id}
+      />
+    ),
   };
 }
 
@@ -157,6 +186,7 @@ export function ParticipantsDataTable({
   fields: ParticipantField[];
 }) {
   const convex = useConvex();
+  const { printBadge, printingRegistrationId } = useBadgePrint(eventId);
   const [sorting, setSorting] = useState<SortingState>([]);
   const [globalFilter, setGlobalFilter] = useState("");
   const [columnFilters, setColumnFilters] = useState<ColumnFiltersState>([]);
@@ -170,9 +200,9 @@ export function ParticipantsDataTable({
       emailColumn<Registration>(),
       ...buildFieldColumns(fields),
       checkInColumn,
-      buildActionsColumn(fields),
+      buildActionsColumn(fields, (reg) => void printBadge(reg), printingRegistrationId),
     ],
-    [fields],
+    [fields, printBadge, printingRegistrationId],
   );
 
   const table = useTable({

@@ -130,7 +130,9 @@ export const searchForEvent = query({
 
     return await Promise.all(
       matches.map(async (registration) =>
-        Object.assign(registration, { ticket: await ticketForRegistration(ctx, registration._id) }),
+        Object.assign(registration, {
+          ticket: await ticketForRegistration(ctx, registration._id),
+        }),
       ),
     );
   },

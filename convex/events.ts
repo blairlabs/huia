@@ -299,18 +299,25 @@ export const duplicate = mutation({
       });
     }
 
-    const discountCodes = await ctx.db
-      .query("discountCodes")
-      .withIndex("by_event", (q) => q.eq("eventId", eventId))
-      .take(LIST_LIMIT);
+    let discountCodeCursor: string | null = null;
 
-    for (const discountCode of discountCodes) {
-      await ctx.db.insert("discountCodes", {
-        ...withoutSystemFields(discountCode),
-        eventId: duplicatedEventId,
-        usedCount: 0,
-        updatedAt: now,
-      });
+    while (true) {
+      const page = await ctx.db
+        .query("discountCodes")
+        .withIndex("by_event", (q) => q.eq("eventId", eventId))
+        .paginate({ numItems: LIST_LIMIT, cursor: discountCodeCursor });
+
+      for (const discountCode of page.page) {
+        await ctx.db.insert("discountCodes", {
+          ...withoutSystemFields(discountCode),
+          eventId: duplicatedEventId,
+          usedCount: 0,
+          updatedAt: now,
+        });
+      }
+
+      if (page.isDone) break;
+      discountCodeCursor = page.continueCursor;
     }
 
     const template = await ctx.db

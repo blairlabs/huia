@@ -302,6 +302,48 @@ test("duplicating an event copies its reusable setup into a fresh draft", async 
   expect(children.deliveries).toHaveLength(0);
 });
 
+test("duplicating copies Discount Codes past the first read batch", async () => {
+  const t = setUpApp();
+
+  const { event, user } = await t.run(async (ctx) => {
+    const organization = await insertOrganization(ctx);
+    const seededEvent = await insertEvent(ctx, { orgId: organization._id });
+    const { user: seededAdmin } = await insertAdmin(ctx, organization._id);
+
+    for (let index = 0; index <= 500; index += 1) {
+      await ctx.db.insert("discountCodes", {
+        eventId: seededEvent._id,
+        code: `BULK-${index}`,
+        type: "percent",
+        value: 10,
+        usedCount: 1,
+        active: true,
+        updatedAt: Date.now(),
+      });
+    }
+
+    return { event: seededEvent, user: seededAdmin };
+  });
+
+  const asAdmin = t.withIdentity({ subject: user.subject });
+
+  const duplicatedEventId = await asAdmin.mutation(api.events.duplicate, {
+    eventId: event._id,
+    name: "Bulk Code Copy",
+  });
+
+  const copiedCodes = await t.run(
+    async (ctx) =>
+      await ctx.db
+        .query("discountCodes")
+        .withIndex("by_event", (q) => q.eq("eventId", duplicatedEventId))
+        .take(600),
+  );
+
+  expect(copiedCodes).toHaveLength(501);
+  expect(copiedCodes.every((discountCode) => discountCode.usedCount === 0)).toBe(true);
+});
+
 test("only an admin can duplicate an event", async () => {
   const t = setUpApp();
   const seeded = await seedOriginal(t);

@@ -876,10 +876,20 @@ export const cascadeDelete = internalMutation({
     await Promise.all(deliveries.map((delivery) => cancelQueuedDelivery(ctx, delivery)));
     await Promise.all(deliveries.map((delivery) => ctx.db.delete("emailDeliveries", delivery._id)));
 
+    const confirmationResends = await ctx.db
+      .query("confirmationResends")
+      .withIndex("by_event", (q) => q.eq("eventId", eventId))
+      .take(DELETE_BATCH);
+
+    await Promise.all(
+      confirmationResends.map((resend) => ctx.db.delete("confirmationResends", resend._id)),
+    );
+
     if (
       regs.length === DELETE_BATCH ||
       campaigns.length === DELETE_BATCH ||
       deliveries.length === DELETE_BATCH ||
+      confirmationResends.length === DELETE_BATCH ||
       tickets.length === DELETE_BATCH ||
       fields.length === DELETE_BATCH ||
       discountCodes.length === DELETE_BATCH ||

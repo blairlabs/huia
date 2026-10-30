@@ -3,6 +3,8 @@
 import { v } from "convex/values";
 import { internal } from "../_generated/api";
 import { internalAction } from "../_generated/server";
+import type { ActionCtx } from "../_generated/server";
+import type { ConfirmationSendResult } from "@/shared/confirmation-email";
 import { findAppUrl } from "../lib/appUrl";
 import { renderConfirmationEmail } from "./emails/confirmation";
 import { renderWaitlistOpenEmail } from "./emails/waitlistOpen";
@@ -14,36 +16,45 @@ function formatRecipient(name: string, email: string): string {
   return safeName ? `${safeName} <${email}>` : email;
 }
 
+export async function sendConfirmationEmail(
+  ctx: ActionCtx,
+  args: { accessToken: string; idempotencyKey?: string },
+): Promise<ConfirmationSendResult> {
+  const { accessToken, idempotencyKey } = args;
+
+  if (!isEmailConfigured()) return { status: "skipped" };
+
+  const data = await ctx.runQuery(internal.communications.emailData.confirmationData, {
+    accessToken,
+  });
+
+  if (!data) return { status: "missing" };
+
+  const appUrl = findAppUrl() ?? "";
+  const ticketUrl = `${appUrl}/t/${accessToken}`;
+
+  const html = await renderConfirmationEmail({
+    attendeeName: data.attendeeName,
+    eventName: data.eventName,
+    orgName: data.orgName,
+    refundPolicyUrl: data.refundPolicyUrl,
+    ticketUrl,
+  });
+
+  await sendEmail(ctx, {
+    to: data.attendeeEmail,
+    replyTo: data.contactEmail,
+    subject: `You're registered for ${data.eventName}`,
+    html,
+    idempotencyKey: idempotencyKey ?? `confirmation:${accessToken}`,
+  });
+
+  return { status: "sent" };
+}
+
 export const sendConfirmation = internalAction({
   args: { accessToken: v.string(), idempotencyKey: v.optional(v.string()) },
-  handler: async (ctx, { accessToken, idempotencyKey }) => {
-    if (!isEmailConfigured()) return;
-
-    const data = await ctx.runQuery(internal.communications.emailData.confirmationData, {
-      accessToken,
-    });
-
-    if (!data) return;
-
-    const appUrl = findAppUrl() ?? "";
-    const ticketUrl = `${appUrl}/t/${accessToken}`;
-
-    const html = await renderConfirmationEmail({
-      attendeeName: data.attendeeName,
-      eventName: data.eventName,
-      orgName: data.orgName,
-      refundPolicyUrl: data.refundPolicyUrl,
-      ticketUrl,
-    });
-
-    await sendEmail(ctx, {
-      to: data.attendeeEmail,
-      replyTo: data.contactEmail,
-      subject: `You're registered for ${data.eventName}`,
-      html,
-      idempotencyKey: idempotencyKey ?? `confirmation:${accessToken}`,
-    });
-  },
+  handler: async (ctx, args) => await sendConfirmationEmail(ctx, args),
 });
 
 export const sendWaitlistOpen = internalAction({

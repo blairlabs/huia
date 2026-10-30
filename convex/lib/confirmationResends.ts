@@ -1,14 +1,16 @@
-import { ConvexError } from "convex/values";
+import { ConvexError, v } from "convex/values";
 import { internal } from "../_generated/api";
 import type { Id } from "../_generated/dataModel";
-import type { MutationCtx } from "../_generated/server";
+import { internalMutation } from "../_generated/server";
+import type { ActionCtx, MutationCtx } from "../_generated/server";
+import type { ConfirmationSendResult } from "@/shared/confirmation-email";
 import {
   CONFIRMATION_RESEND_COOLDOWN_MS,
   CONFIRMATION_RESEND_DAILY_LIMIT,
   CONFIRMATION_RESEND_WINDOW_MS,
 } from "@/shared/limits";
 
-type ConfirmationResendTarget = {
+export type ConfirmationResendTarget = {
   eventId: Id<"events">;
   email: string;
   accessToken: string;
@@ -36,8 +38,7 @@ async function reserveConfirmationResend(
       eventId,
       email,
       lastRequestedAt: now,
-      windowStartedAt: now,
-      windowCount: 1,
+      recentRequestTimes: [now],
       totalCount: 1,
     });
 
@@ -48,9 +49,11 @@ async function reserveConfirmationResend(
 
   if (now < cooldownEndsAt) throw new ConvexError(cooldownMessage(cooldownEndsAt - now));
 
-  const windowExpired = now - existing.windowStartedAt >= CONFIRMATION_RESEND_WINDOW_MS;
+  const recentRequestTimes = existing.recentRequestTimes.filter(
+    (requestedAt) => now - requestedAt <= CONFIRMATION_RESEND_WINDOW_MS,
+  );
 
-  if (!windowExpired && existing.windowCount >= CONFIRMATION_RESEND_DAILY_LIMIT) {
+  if (recentRequestTimes.length >= CONFIRMATION_RESEND_DAILY_LIMIT) {
     throw new ConvexError(
       "This ticket has been emailed too many times in the last 24 hours. Try again later.",
     );
@@ -60,26 +63,34 @@ async function reserveConfirmationResend(
 
   await ctx.db.patch("confirmationResends", existing._id, {
     lastRequestedAt: now,
-    windowStartedAt: windowExpired ? now : existing.windowStartedAt,
-    windowCount: windowExpired ? 1 : existing.windowCount + 1,
+    recentRequestTimes: [...recentRequestTimes, now],
     totalCount,
   });
 
   return totalCount;
 }
 
+export const reserve = internalMutation({
+  args: { eventId: v.id("events"), email: v.string() },
+  returns: v.number(),
+  handler: async (ctx, { eventId, email }) =>
+    await reserveConfirmationResend(ctx, eventId, email.trim().toLowerCase(), Date.now()),
+});
+
 export function confirmationResendIdempotencyKey(accessToken: string, resendNumber: number) {
   return `confirmation:${accessToken}:resend:${resendNumber}`;
 }
 
-export async function scheduleConfirmationResend(
-  ctx: MutationCtx,
+export async function sendConfirmationResend(
+  ctx: ActionCtx,
   target: ConfirmationResendTarget,
-): Promise<void> {
-  const email = target.email.trim().toLowerCase();
-  const resendNumber = await reserveConfirmationResend(ctx, target.eventId, email, Date.now());
+): Promise<ConfirmationSendResult> {
+  const resendNumber: number = await ctx.runMutation(internal.lib.confirmationResends.reserve, {
+    eventId: target.eventId,
+    email: target.email,
+  });
 
-  await ctx.scheduler.runAfter(0, internal.communications.emails.sendConfirmation, {
+  return await ctx.runAction(internal.communications.emails.sendConfirmation, {
     accessToken: target.accessToken,
     idempotencyKey: confirmationResendIdempotencyKey(target.accessToken, resendNumber),
   });

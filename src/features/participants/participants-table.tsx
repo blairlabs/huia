@@ -1,6 +1,6 @@
 import { useMemo, useState } from "react";
 import { Link } from "@tanstack/react-router";
-import { useConvex, useMutation } from "convex/react";
+import { useConvex, useAction } from "convex/react";
 import { toast } from "sonner";
 import { toastError } from "@/lib/toast";
 import {
@@ -67,7 +67,7 @@ function ActionsCell({
   onPrint: (reg: Registration) => void;
   printing: boolean;
 }) {
-  const resendConfirmation = useMutation(api.registrations.resendConfirmation);
+  const resendConfirmation = useAction(api.registrations.resendConfirmation);
   const [resending, setResending] = useState(false);
 
   const editableFields = useMemo(
@@ -85,8 +85,15 @@ function ActionsCell({
     setResending(true);
 
     try {
-      await resendConfirmation({ registrationId: reg._id });
-      toast.success(`Confirmation email sent to ${reg.attendeeEmail}`);
+      const result = await resendConfirmation({ registrationId: reg._id });
+
+      if (result.status === "sent") {
+        toast.success(`Confirmation email sent to ${reg.attendeeEmail}`);
+      } else if (result.status === "skipped") {
+        toast.warning("Email delivery is not configured, so no confirmation was sent.");
+      } else {
+        toast.error("We could not find the details for this ticket.");
+      }
     } catch (err) {
       toastError(err, "Could not resend confirmation");
     } finally {

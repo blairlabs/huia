@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useState } from "react";
 import { notFound } from "@tanstack/react-router";
-import { useConvex, useMutation } from "convex/react";
+import { useConvex, useAction } from "convex/react";
 import { useQuery } from "@tanstack/react-query";
 import { convexQuery } from "@convex-dev/react-query";
 import { toast } from "sonner";
@@ -81,7 +81,7 @@ function RollingTicketQr({ accessToken }: { accessToken: string }) {
 
 export function TicketPage({ token }: { token: string }) {
   const { data } = useQuery(convexQuery(api.tickets.getByAccessToken, { accessToken: token }));
-  const resendConfirmation = useMutation(api.tickets.resendConfirmation);
+  const resendConfirmation = useAction(api.tickets.resendConfirmation);
   const [resending, setResending] = useState(false);
 
   const isLoading = data === undefined;
@@ -101,8 +101,15 @@ export function TicketPage({ token }: { token: string }) {
     setResending(true);
 
     try {
-      await resendConfirmation({ accessToken: token });
-      toast.success(`We've emailed your ticket to ${registration.attendeeEmail}.`);
+      const result = await resendConfirmation({ accessToken: token });
+
+      if (result.status === "sent") {
+        toast.success(`We've emailed your ticket to ${registration.attendeeEmail}.`);
+      } else if (result.status === "skipped") {
+        toast.warning("Email delivery is not configured, so we could not send your ticket.");
+      } else {
+        toast.error("We could not find the details for this ticket.");
+      }
     } catch (err) {
       toastError(err, "Could not email your ticket");
     } finally {

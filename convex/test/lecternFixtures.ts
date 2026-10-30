@@ -115,6 +115,7 @@ export async function insertRegistration(
     eventId: args.event._id,
     accessToken: nextFixtureKey("token"),
     totpSecret: nextFixtureKey("secret"),
+    badgeReprintCount: 0,
     updatedAt: now,
   });
 

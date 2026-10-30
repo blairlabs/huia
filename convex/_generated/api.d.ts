@@ -34,6 +34,7 @@ import type * as geocoding from "../geocoding.js";
 import type * as http from "../http.js";
 import type * as lib_appUrl from "../lib/appUrl.js";
 import type * as lib_auth from "../lib/auth.js";
+import type * as lib_badgeReprints from "../lib/badgeReprints.js";
 import type * as lib_batch from "../lib/batch.js";
 import type * as lib_capacity from "../lib/capacity.js";
 import type * as lib_checkIn from "../lib/checkIn.js";
@@ -112,6 +113,7 @@ declare const fullApi: ApiFromModules<{
   http: typeof http;
   "lib/appUrl": typeof lib_appUrl;
   "lib/auth": typeof lib_auth;
+  "lib/badgeReprints": typeof lib_badgeReprints;
   "lib/batch": typeof lib_batch;
   "lib/capacity": typeof lib_capacity;
   "lib/checkIn": typeof lib_checkIn;

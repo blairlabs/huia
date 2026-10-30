@@ -40,6 +40,10 @@ import {
   decrementFieldAnswerCountsFromValues,
   syncFieldAnswerCountsOnUpdate,
 } from "@/convex/lib/participantFieldAnswerCounts";
+import {
+  attachBadgeReprintSummaries,
+  deleteBadgeReprintsForRegistration,
+} from "@/convex/lib/badgeReprints";
 
 const answerValue = v.union(v.string(), v.boolean(), v.null());
 const IMPORT_BATCH_LIMIT = 50;
@@ -128,9 +132,14 @@ export const searchForEvent = query({
       matches.push(registration);
     }
 
-    return await Promise.all(
-      matches.map(async (registration) =>
-        Object.assign(registration, { ticket: await ticketForRegistration(ctx, registration._id) }),
+    return await attachBadgeReprintSummaries(
+      ctx,
+      await Promise.all(
+        matches.map(async (registration) =>
+          Object.assign(registration, {
+            ticket: await ticketForRegistration(ctx, registration._id),
+          }),
+        ),
       ),
     );
   },
@@ -542,6 +551,7 @@ async function deleteRegistration(
 ): Promise<boolean> {
   const ticket = await ticketForRegistration(ctx, reg._id);
   await decrementFieldAnswerCountsFromValues(ctx, reg.fieldValues);
+  await deleteBadgeReprintsForRegistration(ctx, reg._id);
 
   if (ticket) await ctx.db.delete("tickets", ticket._id);
   await ctx.db.delete("registrations", reg._id);

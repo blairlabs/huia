@@ -3,10 +3,30 @@ import { rasterizeToPng } from "@/features/printables/rasterize-image";
 
 const NO_LOGOS: string[] = [];
 
+export type RasterizedLogos = {
+  orgLogoUrl: string | null;
+  sponsorLogoUrls: string[];
+};
+
+export async function rasterizeLogoSet(
+  orgLogoUrl: string | null | undefined,
+  sponsorLogoUrls: string[],
+): Promise<RasterizedLogos> {
+  const [orgLogoPng, sponsorLogoPngs] = await Promise.all([
+    orgLogoUrl ? rasterizeToPng(orgLogoUrl).catch(() => null) : null,
+    Promise.all(sponsorLogoUrls.map((url) => rasterizeToPng(url).catch(() => null))),
+  ]);
+
+  return {
+    orgLogoUrl: orgLogoPng,
+    sponsorLogoUrls: sponsorLogoPngs.filter((png) => png !== null),
+  };
+}
+
 export function useRasterizedLogos(
   orgLogoUrl: string | null | undefined,
   sponsorLogoUrls: string[],
-): { orgLogoUrl: string | null; sponsorLogoUrls: string[] } {
+): RasterizedLogos {
   const sponsorKey = sponsorLogoUrls.join("\n");
   const [orgLogo, setOrgLogo] = useState<{ source: string; png: string | null } | null>(null);
   const [sponsorLogos, setSponsorLogos] = useState<{ source: string; pngs: string[] } | null>(null);
@@ -16,9 +36,9 @@ export function useRasterizedLogos(
     let active = true;
 
     async function rasterize(source: string) {
-      const png = await rasterizeToPng(source).catch(() => null);
+      const logos = await rasterizeLogoSet(source, []);
 
-      if (active) setOrgLogo({ source, png });
+      if (active) setOrgLogo({ source, png: logos.orgLogoUrl });
     }
 
     void rasterize(orgLogoUrl);
@@ -33,11 +53,9 @@ export function useRasterizedLogos(
     let active = true;
 
     async function rasterizeAll(source: string) {
-      const pngs = await Promise.all(
-        source.split("\n").map((url) => rasterizeToPng(url).catch(() => null)),
-      );
+      const logos = await rasterizeLogoSet(undefined, source.split("\n"));
 
-      if (active) setSponsorLogos({ source, pngs: pngs.filter((png) => png !== null) });
+      if (active) setSponsorLogos({ source, pngs: logos.sponsorLogoUrls });
     }
 
     void rasterizeAll(sponsorKey);

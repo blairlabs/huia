@@ -24,6 +24,10 @@ function ParticipantCheckedInCell() {
   return <Skeleton className="h-5 w-16 rounded-4xl" />;
 }
 
+function ParticipantBadgeReprintCell() {
+  return <LineSkeleton className="text-sm w-28" />;
+}
+
 export function ParticipantsTableSkeleton() {
   return (
     <Stack gap={6}>
@@ -58,6 +62,11 @@ export function ParticipantsTableSkeleton() {
               id: "checked-in",
               header: <LineSkeleton className="text-sm font-medium w-16" />,
               cell: ParticipantCheckedInCell,
+            },
+            {
+              id: "badge-reprint",
+              header: <LineSkeleton className="text-sm font-medium w-24" />,
+              cell: ParticipantBadgeReprintCell,
             },
             {
               id: "actions",

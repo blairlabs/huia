@@ -1,6 +1,6 @@
 import { useState } from "react";
 import type { ReactNode } from "react";
-import { editDeleteActions, RowActionsMenu } from "@/components/row-actions-menu";
+import { editDeleteActions, RowActionsMenu, type RowAction } from "@/components/row-actions-menu";
 
 type RowActionDialogProps = {
   open: boolean;
@@ -10,9 +10,11 @@ type RowActionDialogProps = {
 export function RowActionsCell({
   renderEdit,
   renderDelete,
+  extraActions,
 }: {
   renderEdit: (props: RowActionDialogProps) => ReactNode;
   renderDelete: (props: RowActionDialogProps) => ReactNode;
+  extraActions?: RowAction[];
 }) {
   const [editOpen, setEditOpen] = useState(false);
   const [deleteOpen, setDeleteOpen] = useState(false);
@@ -20,10 +22,13 @@ export function RowActionsCell({
   return (
     <div className="flex justify-end">
       <RowActionsMenu
-        actions={editDeleteActions(
-          () => setEditOpen(true),
-          () => setDeleteOpen(true),
-        )}
+        actions={[
+          ...(extraActions ?? []),
+          ...editDeleteActions(
+            () => setEditOpen(true),
+            () => setDeleteOpen(true),
+          ),
+        ]}
       />
       {renderEdit({ open: editOpen, onOpenChange: setEditOpen })}
       {renderDelete({ open: deleteOpen, onOpenChange: setDeleteOpen })}

@@ -8,7 +8,7 @@ import { api } from "@/convex/_generated/api";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent } from "@/components/ui/card";
-import { Container, Stack } from "@/components/layout";
+import { Container, Row, Stack } from "@/components/layout";
 import { Text } from "@/components/text";
 import { OrgBrand } from "@/components/org-brand";
 import { EntityAvatar } from "@/components/entity-avatar";
@@ -157,20 +157,22 @@ export function TicketPage({ token }: { token: string }) {
               <Text variant="muted">Show this QR code at the door to check in.</Text>
             ) : null}
 
-            <Button
-              type="button"
-              variant="outline"
-              disabled={resending}
-              onClick={() => void handleResend()}
-            >
-              {resending ? "Emailing…" : "Email me my ticket again"}
-            </Button>
-
-            {canAddToCalendar ? (
-              <Button type="button" variant="outline" onClick={handleAddToCalendar}>
-                Add to calendar
+            <Row gap={2} className="flex-wrap justify-center">
+              <Button
+                type="button"
+                variant="outline"
+                disabled={resending}
+                onClick={() => void handleResend()}
+              >
+                {resending ? "Emailing…" : "Email me my ticket again"}
               </Button>
-            ) : null}
+
+              {canAddToCalendar ? (
+                <Button type="button" variant="outline" onClick={handleAddToCalendar}>
+                  Add to calendar
+                </Button>
+              ) : null}
+            </Row>
           </Stack>
         </CardContent>
       </Card>

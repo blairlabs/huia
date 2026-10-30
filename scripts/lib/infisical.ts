@@ -31,7 +31,7 @@ export async function assertInfisicalReady(): Promise<void> {
     throw new InfisicalSetupError(
       "This checkout is not linked to an Infisical project. Run `infisical login`, then " +
         "`infisical init` in the repo root and commit the .infisical.json it writes. " +
-        "See README.md, Real integrations.",
+        "See docs/real-integrations.md.",
     );
   }
 }

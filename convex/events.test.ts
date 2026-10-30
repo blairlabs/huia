@@ -330,6 +330,23 @@ test("a preview link returns a draft event's public page", async () => {
   expect(preview?.event.previewToken).toBeUndefined();
 });
 
+test("a new draft gets a working preview link without regeneration", async () => {
+  const { t, asAdmin } = await setUpEvent("draft");
+
+  const eventId = await asAdmin.mutation(api.events.create, { name: "Fresh Draft" });
+  const created = await asAdmin.query(api.events.getById, { eventId });
+
+  if (!created?.previewToken) throw new Error("Expected a new draft to have a preview token");
+
+  const preview = await t.query(api.events.getPreview, {
+    eventSlug: created.slug,
+    token: created.previewToken,
+  });
+
+  expect(preview?.event.name).toBe("Fresh Draft");
+  expect(preview?.event.status).toBe("draft");
+});
+
 test("an invalid preview token returns nothing", async () => {
   const { t, event, asAdmin } = await setUpEvent("draft");
 

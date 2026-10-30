@@ -1,8 +1,9 @@
 import { useCallback, useEffect, useState } from "react";
 import { notFound } from "@tanstack/react-router";
-import { useConvex } from "convex/react";
+import { useConvex, useMutation } from "convex/react";
 import { useQuery } from "@tanstack/react-query";
 import { convexQuery } from "@convex-dev/react-query";
+import { toast } from "sonner";
 import { api } from "@/convex/_generated/api";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
@@ -14,6 +15,7 @@ import { EntityAvatar } from "@/components/entity-avatar";
 import { QrCode } from "@/features/tickets/qr-code";
 import { TicketSkeleton } from "@/components/public/public-page-skeletons";
 import { formatEventDates } from "@/lib/format";
+import { toastError } from "@/lib/toast";
 import { buildAllDayEventIcs, downloadIcs, icsFilename } from "@/features/tickets/ics";
 
 const QR_REFRESH_BUFFER_MS = 250;
@@ -79,6 +81,8 @@ function RollingTicketQr({ accessToken }: { accessToken: string }) {
 
 export function TicketPage({ token }: { token: string }) {
   const { data } = useQuery(convexQuery(api.tickets.getByAccessToken, { accessToken: token }));
+  const resendConfirmation = useMutation(api.tickets.resendConfirmation);
+  const [resending, setResending] = useState(false);
 
   const isLoading = data === undefined;
   const isNotFound = data === null;
@@ -90,6 +94,21 @@ export function TicketPage({ token }: { token: string }) {
   const { registration, event, org, checkedInAt } = data;
   const isCheckedIn = checkedInAt !== null;
   const canAddToCalendar = event.startDate != null;
+
+  async function handleResend() {
+    if (resending) return;
+
+    setResending(true);
+
+    try {
+      await resendConfirmation({ accessToken: token });
+      toast.success(`We've emailed your ticket to ${registration.attendeeEmail}.`);
+    } catch (err) {
+      toastError(err, "Could not email your ticket");
+    } finally {
+      setResending(false);
+    }
+  }
 
   function handleAddToCalendar() {
     if (event.startDate == null) return;
@@ -130,6 +149,15 @@ export function TicketPage({ token }: { token: string }) {
             {!isCheckedIn ? (
               <Text variant="muted">Show this QR code at the door to check in.</Text>
             ) : null}
+
+            <Button
+              type="button"
+              variant="outline"
+              disabled={resending}
+              onClick={() => void handleResend()}
+            >
+              {resending ? "Emailing…" : "Email me my ticket again"}
+            </Button>
 
             {canAddToCalendar ? (
               <Button type="button" variant="outline" onClick={handleAddToCalendar}>

@@ -15,8 +15,8 @@ function formatRecipient(name: string, email: string): string {
 }
 
 export const sendConfirmation = internalAction({
-  args: { accessToken: v.string() },
-  handler: async (ctx, { accessToken }) => {
+  args: { accessToken: v.string(), idempotencyKey: v.optional(v.string()) },
+  handler: async (ctx, { accessToken, idempotencyKey }) => {
     if (!isEmailConfigured()) return;
 
     const data = await ctx.runQuery(internal.communications.emailData.confirmationData, {
@@ -41,7 +41,7 @@ export const sendConfirmation = internalAction({
       replyTo: data.contactEmail,
       subject: `You're registered for ${data.eventName}`,
       html,
-      idempotencyKey: `confirmation:${accessToken}`,
+      idempotencyKey: idempotencyKey ?? `confirmation:${accessToken}`,
     });
   },
 });

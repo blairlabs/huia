@@ -421,6 +421,15 @@ export default defineSchema({
     .index("by_event", ["eventId"])
     .index("by_access_token", ["accessToken"]),
 
+  confirmationResends: defineTable({
+    eventId: v.id("events"),
+    email: v.string(),
+    lastRequestedAt: v.number(),
+    windowStartedAt: v.number(),
+    windowCount: v.number(),
+    totalCount: v.number(),
+  }).index("by_event_and_email", ["eventId", "email"]),
+
   emailCampaigns: defineTable({
     eventId: v.id("events"),
     subject: v.string(),

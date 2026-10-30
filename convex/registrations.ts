@@ -14,6 +14,7 @@ import {
 } from "@/convex/lib/events";
 import { isAcceptingRegistrations } from "@/shared/event-status";
 import { setTicketCheckedIn } from "./lib/checkIn";
+import { scheduleConfirmationResend } from "./lib/confirmationResends";
 import { CAPPED_LIST_READ_LIMIT, toCappedList } from "@/shared/capped-list";
 import { answerHasValue, isAnswerEmpty, isTextAnswer } from "@/shared/participant-answers";
 import {
@@ -493,6 +494,22 @@ export const update = mutation({
         url: eventDashboardUrl(event._id, "participants"),
       });
     }
+  },
+});
+
+export const resendConfirmation = mutation({
+  args: { registrationId: v.id("registrations") },
+  handler: async (ctx, { registrationId }) => {
+    const { reg } = await requireOrganiserForRegistration(ctx, registrationId);
+    const ticket = await ticketForRegistration(ctx, reg._id);
+
+    if (!ticket) throw new ConvexError("Ticket not found");
+
+    await scheduleConfirmationResend(ctx, {
+      eventId: reg.eventId,
+      email: reg.attendeeEmail,
+      accessToken: ticket.accessToken,
+    });
   },
 });
 

@@ -27,21 +27,21 @@ Open the app, click **Continue**, and pick `olivia@lectern.test` to sign in as t
 
 ## Why
 
-Lectern started as a hosted product for many organisations. The deployment we wanted was one club: UOACYS, a cybersecurity club at the University of Auckland, running its own events.
+I ran events for WaiMUN, Waikato Model United Nations, with about 120 students at each. Our tools were scattered. Email went out from one tool, registrations lived in a spreadsheet, and I made the badges in Affinity Publisher, which only I knew how to use. At check-in, the team searched the spreadsheet for each name and hoped nobody had deleted a column.
 
-A multi-tenant product was the wrong shape for that. It needed Stripe Connect, which makes Lectern a payments platform and the club a connected account. It put WorkOS in front of the club's existing Authentik login, at $125 a month for a production SSO connection.
+I built our website too, with my own form builder and Stripe payments. It worked, but I never trusted it. I worried that a payment would go through and the ticket would never be confirmed. Most student organisations can't build that, so they pay an event platform or fall back to payment links and bank transfers.
 
-So Lectern runs one Organisation. One Stripe account and one secret key take the payments. The club's own Authentik signs people in. Registration data stays in the club's Convex deployment.
+Price mattered most. Even with sponsors, we charged students about $40 a ticket, and some drove an hour to come. Mailchimp, Adobe or an all-in-one platform like Eventbrite would have pushed that price up.
+
+Lectern puts it all in one place that anyone on the team can use. It runs on a $5 server, and the only other cost per ticket is [Stripe's card fee](https://stripe.com/nz/pricing).
 
 ## What it does
 
-- Public Event pages with registration forms and custom Participant Fields
-- Paid Checkout through Stripe, with Discount Codes
-- A Waitlist for Events that are not yet open
-- Email Campaigns with delivery status
-- Tickets with a Rolling QR code that a screenshot can't reuse, and Check-in by scanner or by hand
-- Printable Badges
-- Discord and Pushover Notifications for registrations, payments and check-ins
+- Registration forms with your own questions, and paid Checkout through Stripe with Discount Codes
+- Email Campaigns to participants, with delivery status
+- Badges designed in the browser, printed for everyone or reprinted one at a time
+- Tickets with a QR code that changes every 30 seconds, scanned at the door for Check-in
+- A Discord or Pushover message for every registration, so the team sees each person who believed in the event enough to buy a ticket
 
 ## Docs
 

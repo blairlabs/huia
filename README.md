@@ -47,10 +47,6 @@ Lectern puts it all in one place that anyone on the team can use. It runs on a $
 
 ## Docs
 
-- [Local development](docs/local-development.md): emulators, seeded accounts, the dev dataset and scripts
-- [Real integrations](docs/real-integrations.md): `pnpm dev:real` with Convex cloud, Authentik, Stripe and Resend, plus their webhooks
-- [Deployment](docs/deployment.md): the container and the first admin
-- [Notifications](docs/notifications.md): Discord and Pushover destinations
-- [CONTEXT.md](CONTEXT.md): the domain language
+[CONTEXT.md](CONTEXT.md) defines the domain language.
 
 Banner photo by [Headway](https://unsplash.com/photos/crowd-of-people-sitting-on-chairs-inside-room-F2KRf_QfCqw) on Unsplash.

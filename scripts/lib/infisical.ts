@@ -30,8 +30,7 @@ export async function assertInfisicalReady(): Promise<void> {
   if (!existsSync(CONFIG_FILE)) {
     throw new InfisicalSetupError(
       "This checkout is not linked to an Infisical project. Run `infisical login`, then " +
-        "`infisical init` in the repo root and commit the .infisical.json it writes. " +
-        "See docs/real-integrations.md.",
+        "`infisical init` in the repo root and commit the .infisical.json it writes.",
     );
   }
 }

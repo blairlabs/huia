@@ -4,7 +4,7 @@ import {
   OrientationImagePotraitToLandscapeIcon,
 } from "@hugeicons/core-free-icons";
 import { Button } from "@/components/ui/button";
-import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
+import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { Label } from "@/components/ui/label";
 import { Row, Stack } from "@/components/layout";
 import { FieldError, UnitField } from "@/features/printables/unit-field";
@@ -23,6 +23,7 @@ import type {
   PrintablesValidationProps,
 } from "@/features/printables/printables-form-props";
 import { UnitInput } from "@/features/printables/unit-input";
+import { printableKindPreset } from "@/shared/printable-kinds";
 
 export function BadgeDimensionsCard({
   config,
@@ -44,6 +45,39 @@ export function BadgeDimensionsCard({
   );
 
   const badgeCornerRadiusMax = maxBadgeCornerRadiusMm(badge.widthMm, badge.heightMm);
+  const isBadge = config.kind === "badge";
+
+  const paddingField = (
+    <UnitField
+      label="Padding"
+      path="badge.contentPaddingMm"
+      id="badge-padding"
+      unit="mm"
+      min={MIN_CONTENT_PADDING_MM}
+      max={MAX_CONTENT_PADDING_MM}
+      step={0.5}
+      value={badge.contentPaddingMm}
+      onChange={(value) => form.setFieldValue("badge.contentPaddingMm", value)}
+      fieldIssue={fieldIssue}
+      hasIssue={hasIssue}
+    />
+  );
+
+  if (!isBadge) {
+    return (
+      <Card>
+        <CardHeader>
+          <CardTitle>Margins</CardTitle>
+          <CardDescription>
+            {printableKindPreset(config.kind)?.folded
+              ? "Keeps content clear of the fold and the edge your printer cannot reach."
+              : "Keeps content clear of the edge your printer cannot reach."}
+          </CardDescription>
+        </CardHeader>
+        <CardContent>{paddingField}</CardContent>
+      </Card>
+    );
+  }
 
   return (
     <Card>
@@ -118,19 +152,7 @@ export function BadgeDimensionsCard({
             hasIssue={hasIssue}
           />
 
-          <UnitField
-            label="Padding"
-            path="badge.contentPaddingMm"
-            id="badge-padding"
-            unit="mm"
-            min={MIN_CONTENT_PADDING_MM}
-            max={MAX_CONTENT_PADDING_MM}
-            step={0.5}
-            value={badge.contentPaddingMm}
-            onChange={(value) => form.setFieldValue("badge.contentPaddingMm", value)}
-            fieldIssue={fieldIssue}
-            hasIssue={hasIssue}
-          />
+          {paddingField}
         </Stack>
       </CardContent>
     </Card>

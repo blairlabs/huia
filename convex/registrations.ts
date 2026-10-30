@@ -15,7 +15,13 @@ import {
 import { isAcceptingRegistrations } from "@/shared/event-status";
 import { setTicketCheckedIn } from "./lib/checkIn";
 import { CAPPED_LIST_READ_LIMIT, toCappedList } from "@/shared/capped-list";
-import { answerHasValue, isAnswerEmpty, isTextAnswer } from "@/shared/participant-answers";
+import { FIELD_VALUES_IMPORT_LIMIT } from "@/shared/limits";
+import {
+  answerHasValue,
+  isAnswerEmpty,
+  isTextAnswer,
+  isValidChoiceAnswer,
+} from "@/shared/participant-answers";
 import {
   assertSeatsAvailable,
   isEventFull,
@@ -36,12 +42,16 @@ import {
 } from "@/convex/lib/registrations";
 import {
   answerCountDeltasFromValues,
+  answerCountDeltasOnUpdate,
   applyFieldAnswerCountDeltas,
   decrementFieldAnswerCountsFromValues,
   syncFieldAnswerCountsOnUpdate,
 } from "@/convex/lib/participantFieldAnswerCounts";
 
 const answerValue = v.union(v.string(), v.boolean(), v.null());
+
+type AnswerValue = string | boolean | null;
+
 const IMPORT_BATCH_LIMIT = 50;
 const EXPORT_SELECTED_LIMIT = 500;
 const EXPORT_PAGE_LIMIT = 500;
@@ -413,6 +423,88 @@ export const removeMany = mutation({
   },
 });
 
+type FieldValuesImportRow = {
+  rowNumber: number;
+  registrationId: string;
+  answers: Record<string, AnswerValue>;
+};
+
+async function resolveFieldValuesImportRow(
+  ctx: MutationCtx,
+  eventId: Id<"events">,
+  fields: Doc<"participantFields">[],
+  row: FieldValuesImportRow,
+) {
+  const registrationId = ctx.db.normalizeId("registrations", row.registrationId.trim());
+  const reg = registrationId ? await ctx.db.get("registrations", registrationId) : null;
+
+  if (!reg || reg.eventId !== eventId) throw new ConvexError("Registration not found");
+
+  const answeredFields = fields.filter((field) => row.answers[field._id] !== undefined);
+
+  return {
+    reg,
+    fieldValues: { ...reg.fieldValues, ...buildFieldValuesFromFields(answeredFields, row.answers) },
+  };
+}
+
+export const importFieldValues = mutation({
+  args: {
+    eventId: v.id("events"),
+    rows: v.array(
+      v.object({
+        rowNumber: v.number(),
+        registrationId: v.string(),
+        answers: v.record(v.string(), answerValue),
+      }),
+    ),
+  },
+  handler: async (ctx, { eventId, rows }) => {
+    if (rows.length > FIELD_VALUES_IMPORT_LIMIT) {
+      throw new ConvexError(
+        `Cannot update more than ${FIELD_VALUES_IMPORT_LIMIT} registrations at once`,
+      );
+    }
+
+    await requireEventWithMembership(ctx, eventId);
+    const fields = await listActiveParticipantFields(ctx, eventId);
+    const seen = new Set<string>();
+    const updates: Awaited<ReturnType<typeof resolveFieldValuesImportRow>>[] = [];
+    const failed: { rowNumber: number; email: string; reason: string }[] = [];
+
+    for (const row of rows) {
+      try {
+        if (seen.has(row.registrationId.trim())) {
+          throw new ConvexError("Duplicate Registration ID in CSV");
+        }
+
+        seen.add(row.registrationId.trim());
+        updates.push(await resolveFieldValuesImportRow(ctx, eventId, fields, row));
+      } catch (err) {
+        failed.push({
+          rowNumber: row.rowNumber,
+          email: row.registrationId.trim(),
+          reason: importFailureReason(err),
+        });
+      }
+    }
+
+    if (failed.length > 0) return { imported: 0, failed };
+
+    const now = Date.now();
+    const fieldDeltas = new Map<Id<"participantFields">, number>();
+
+    for (const { reg, fieldValues } of updates) {
+      await ctx.db.patch("registrations", reg._id, { fieldValues, updatedAt: now });
+      mergeFieldDeltas(fieldDeltas, answerCountDeltasOnUpdate(ctx, reg.fieldValues, fieldValues));
+    }
+
+    await applyFieldAnswerCountDeltas(ctx, fieldDeltas);
+
+    return { imported: updates.length, failed };
+  },
+});
+
 export const update = mutation({
   args: {
     registrationId: v.id("registrations"),
@@ -447,13 +539,7 @@ export const update = mutation({
         throw new ConvexError(`${field.label} is required`);
       }
 
-      if (
-        !isArchived &&
-        field.type === "select" &&
-        isTextAnswer(raw) &&
-        raw.trim() !== "" &&
-        !(field.options ?? []).includes(raw)
-      ) {
+      if (!isArchived && isTextAnswer(raw) && !isValidChoiceAnswer(field, raw)) {
         throw new ConvexError(`Select a valid ${field.label}`);
       }
 

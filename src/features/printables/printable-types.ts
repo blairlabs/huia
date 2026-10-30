@@ -6,7 +6,14 @@ import {
   type SheetOrientation,
 } from "@/shared/badge-geometry";
 
-export type { PaperSize, SheetOrientation };
+import {
+  applyPrintableKindPreset,
+  PRINTABLE_KIND_PRESETS,
+  type PresetPrintableKind,
+  type PrintableKind,
+} from "@/shared/printable-kinds";
+
+export type { PaperSize, PrintableKind, SheetOrientation };
 
 export type BadgeLinePosition = "top" | "middle" | "bottom";
 
@@ -56,6 +63,7 @@ export type BadgeLine = {
 };
 
 export type BadgeConfig = {
+  kind: PrintableKind;
   paperSize: PaperSize;
   sheetOrientation: SheetOrientation;
   sheetMarginMm: number;
@@ -77,10 +85,13 @@ export type BadgeConfig = {
   sponsorLogoGapMm: number;
   orgLogoTextGapMm: number;
   sponsorLogoTextGapMm: number;
+  flagFieldKey?: string;
+  flagHeightMm: number;
   lines: BadgeLine[];
 };
 
 export type BadgeBranding = {
+  assetOrigin?: string;
   accentColor?: string;
   logoUrl?: string | null;
   sponsorLogoUrls: string[];
@@ -91,6 +102,7 @@ export type BadgeParticipant = {
   name: string;
   email?: string | null;
   answersByKey: Record<string, string>;
+  flagCodesByKey: Record<string, string>;
 };
 
 export const PAPER_SIZES: Record<PaperSize, { widthPt: number; heightPt: number }> = {
@@ -99,6 +111,7 @@ export const PAPER_SIZES: Record<PaperSize, { widthPt: number; heightPt: number 
 };
 
 export const DEFAULT_BADGE_CONFIG: BadgeConfig = {
+  kind: "badge",
   paperSize: "a3",
   sheetOrientation: "landscape",
   sheetMarginMm: DEFAULT_SHEET_MARGIN_MM,
@@ -128,6 +141,7 @@ export const DEFAULT_BADGE_CONFIG: BadgeConfig = {
   sponsorLogoGapMm: 4,
   orgLogoTextGapMm: 4,
   sponsorLogoTextGapMm: 4,
+  flagHeightMm: 20,
   lines: [
     {
       id: "name",
@@ -164,6 +178,37 @@ export const DEFAULT_BADGE_CONFIG: BadgeConfig = {
     },
   ],
 };
+
+function presetDefaultConfig(kind: PresetPrintableKind): BadgeConfig {
+  const large = kind !== "tentA5";
+
+  return applyPrintableKindPreset({
+    ...DEFAULT_BADGE_CONFIG,
+    kind,
+    badge: { ...DEFAULT_BADGE_CONFIG.badge, contentPaddingMm: large ? 15 : 12 },
+    orgLogoHeightMm: large ? 18 : 12,
+    accentHeightMm: large ? 10 : 8,
+    flagHeightMm: large ? 60 : 40,
+    cutGuides: { ...DEFAULT_BADGE_CONFIG.cutGuides, enabled: PRINTABLE_KIND_PRESETS[kind].folded },
+    lines: [
+      {
+        id: "name",
+        template: "{{ name }}",
+        position: "middle",
+        horizontalAlignment: "center",
+        fontFamily: "IBM Plex Sans",
+        fontSizePt: large ? 72 : 48,
+        fontWeight: 700,
+        textColor: "#000000",
+        order: 0,
+      },
+    ],
+  });
+}
+
+export function defaultConfigForKind(kind: PrintableKind): BadgeConfig {
+  return kind === "badge" ? DEFAULT_BADGE_CONFIG : presetDefaultConfig(kind);
+}
 
 export const BADGE_MIN_MM = MIN_BADGE_MM;
 

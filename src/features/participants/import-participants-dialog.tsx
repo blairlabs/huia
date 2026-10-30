@@ -35,6 +35,9 @@ import { Row, Stack } from "@/components/layout";
 import { Text } from "@/components/text";
 import { useCsvImport } from "@/components/csv-import/use-csv-import";
 import type { AnswerValue, ParticipantField } from "@/features/participants/participant-types";
+import { REGISTRATION_ID_HEADER } from "@/features/participants/participant-csv";
+import { findCountry } from "@/shared/country";
+import { FIELD_VALUES_IMPORT_LIMIT } from "@/shared/limits";
 
 const IMPORT_BATCH_SIZE = 50;
 
@@ -66,6 +69,8 @@ function checkboxValue(raw: string): AnswerValue {
 function answerValue(field: ParticipantField, raw: string): AnswerValue {
   if (field.type === "checkbox") return checkboxValue(raw);
 
+  if (field.type === "country") return findCountry(raw)?.code ?? raw.trim();
+
   return raw.trim();
 }
 
@@ -80,6 +85,7 @@ function autoMappings(headers: string[], fields: ParticipantField[]) {
 
   const mappings: MappingState = {};
 
+  mappings.registrationId = findHeader([normalizeCsvHeader(REGISTRATION_ID_HEADER)]);
   mappings.name = findHeader(["name", "fullname", "attendeename", "participantname"]);
   mappings.email = findHeader(["email", "emailaddress", "attendeeemail", "participantemail"]);
 
@@ -93,23 +99,41 @@ function autoMappings(headers: string[], fields: ParticipantField[]) {
   return mappings;
 }
 
+function isUpdateMode(mappings: MappingState) {
+  return Boolean(mappings.registrationId);
+}
+
 function mappingComplete(mappings: MappingState, fields: ParticipantField[]) {
+  if (isUpdateMode(mappings)) return fields.some((field) => mappings[targetForField(field)]);
+
   if (!mappings.name || !mappings.email) return false;
 
   return fields.every((field) => !field.required || Boolean(mappings[targetForField(field)]));
 }
 
+function mappedAnswers(row: string[], mappings: MappingState, fields: ParticipantField[]) {
+  return fields.reduce<Record<string, AnswerValue>>((acc, field) => {
+    const mappedHeader = mappings[targetForField(field)];
+
+    if (mappedHeader) {
+      acc[field._id] = answerValue(field, headerValue(row, mappedHeader));
+    }
+
+    return acc;
+  }, {});
+}
+
+function buildUpdateRows(csv: ParsedCsv, mappings: MappingState, fields: ParticipantField[]) {
+  return csv.rows.map((row, index) => ({
+    rowNumber: index + 2,
+    registrationId: headerValue(row, mappings.registrationId),
+    answers: mappedAnswers(row, mappings, fields),
+  }));
+}
+
 function buildRows(csv: ParsedCsv, mappings: MappingState, fields: ParticipantField[]) {
   return csv.rows.map((row, index) => {
-    const answers = fields.reduce<Record<string, AnswerValue>>((acc, field) => {
-      const mappedHeader = mappings[targetForField(field)];
-
-      if (mappedHeader) {
-        acc[field._id] = answerValue(field, headerValue(row, mappedHeader));
-      }
-
-      return acc;
-    }, {});
+    const answers = mappedAnswers(row, mappings, fields);
 
     return {
       rowNumber: index + 2,
@@ -118,6 +142,16 @@ function buildRows(csv: ParsedCsv, mappings: MappingState, fields: ParticipantFi
       answers,
     };
   });
+}
+
+type ImportRow = ReturnType<typeof buildRows>[number] | ReturnType<typeof buildUpdateRows>[number];
+
+function isUpdateRow(row: ImportRow): row is ReturnType<typeof buildUpdateRows>[number] {
+  return "registrationId" in row;
+}
+
+function isCreateRow(row: ImportRow): row is ReturnType<typeof buildRows>[number] {
+  return "attendeeEmail" in row;
 }
 
 function describeImportedParticipants(count: number) {
@@ -132,6 +166,7 @@ export function ImportParticipantsDialog({
   fields: ParticipantField[];
 }) {
   const importBatch = useMutation(api.registrations.importBatch);
+  const importFieldValues = useMutation(api.registrations.importFieldValues);
   const [mappings, setMappings] = useState<MappingState>({});
   const [sendConfirmationEmails, setSendConfirmationEmails] = useState(false);
 
@@ -140,12 +175,24 @@ export function ImportParticipantsDialog({
     [fields],
   );
 
+  const updateMode = isUpdateMode(mappings);
+
   const { open, csv, failedRows, progress, importing, handleFile, handleImport, handleOpenChange } =
     useCsvImport({
       parse: parseCsvFile,
-      buildRows: (parsed) => buildRows(parsed, mappings, activeFields),
-      runBatch: (rows) => importBatch({ eventId, rows, sendConfirmationEmails }),
-      batchSize: IMPORT_BATCH_SIZE,
+      buildRows: (parsed): ImportRow[] =>
+        updateMode
+          ? buildUpdateRows(parsed, mappings, activeFields)
+          : buildRows(parsed, mappings, activeFields),
+      runBatch: (rows) =>
+        updateMode
+          ? importFieldValues({ eventId, rows: rows.filter(isUpdateRow) })
+          : importBatch({
+              eventId,
+              rows: rows.filter(isCreateRow),
+              sendConfirmationEmails,
+            }),
+      batchSize: updateMode ? FIELD_VALUES_IMPORT_LIMIT : IMPORT_BATCH_SIZE,
       describeImported: describeImportedParticipants,
       importErrorFallback: "Could not import CSV",
       onParsed: (parsed) => setMappings(autoMappings(parsed.headers, activeFields)),
@@ -155,7 +202,11 @@ export function ImportParticipantsDialog({
       },
     });
 
-  const canImport = Boolean(csv && csv.rows.length > 0 && mappingComplete(mappings, activeFields));
+  const tooManyUpdates = updateMode && (csv?.rows.length ?? 0) > FIELD_VALUES_IMPORT_LIMIT;
+
+  const canImport = Boolean(
+    csv && csv.rows.length > 0 && !tooManyUpdates && mappingComplete(mappings, activeFields),
+  );
 
   return (
     <Dialog open={open} onOpenChange={handleOpenChange}>
@@ -185,29 +236,43 @@ export function ImportParticipantsDialog({
               <Text className="text-sm font-medium">Column mappings</Text>
               <div className="overflow-hidden rounded-md border">
                 <MappingSelect
-                  id="csv-map-name"
-                  label="Name"
-                  required
+                  id="csv-map-registration-id"
+                  label={REGISTRATION_ID_HEADER}
                   headers={csv.headers}
-                  value={mappings.name ?? ""}
+                  value={mappings.registrationId ?? ""}
                   disabled={importing}
-                  onChange={(value) => setMappings((current) => ({ ...current, name: value }))}
+                  onChange={(value) =>
+                    setMappings((current) => ({ ...current, registrationId: value }))
+                  }
                 />
-                <MappingSelect
-                  id="csv-map-email"
-                  label="Email"
-                  required
-                  headers={csv.headers}
-                  value={mappings.email ?? ""}
-                  disabled={importing}
-                  onChange={(value) => setMappings((current) => ({ ...current, email: value }))}
-                />
+                {updateMode ? null : (
+                  <>
+                    <MappingSelect
+                      id="csv-map-name"
+                      label="Name"
+                      required
+                      headers={csv.headers}
+                      value={mappings.name ?? ""}
+                      disabled={importing}
+                      onChange={(value) => setMappings((current) => ({ ...current, name: value }))}
+                    />
+                    <MappingSelect
+                      id="csv-map-email"
+                      label="Email"
+                      required
+                      headers={csv.headers}
+                      value={mappings.email ?? ""}
+                      disabled={importing}
+                      onChange={(value) => setMappings((current) => ({ ...current, email: value }))}
+                    />
+                  </>
+                )}
                 {activeFields.map((field) => (
                   <MappingSelect
                     key={field._id}
                     id={`csv-map-${field._id}`}
                     label={field.label}
-                    required={field.required}
+                    required={!updateMode && field.required}
                     headers={csv.headers}
                     value={mappings[targetForField(field)] ?? ""}
                     disabled={importing}
@@ -217,17 +282,29 @@ export function ImportParticipantsDialog({
                   />
                 ))}
               </div>
-              <Row gap={2}>
-                <Checkbox
-                  id="send-confirmation-emails"
-                  checked={sendConfirmationEmails}
-                  disabled={importing}
-                  onCheckedChange={(checked) => setSendConfirmationEmails(checked)}
-                />
-                <Label htmlFor="send-confirmation-emails" className="font-normal">
-                  Send registration and ticket emails to imported participants
-                </Label>
-              </Row>
+              <Text variant="muted">
+                {updateMode
+                  ? "Updates the mapped fields on existing participants. Nothing changes unless every row matches a Registration ID."
+                  : `Map ${REGISTRATION_ID_HEADER} from a participants export to update existing participants instead.`}
+              </Text>
+              {tooManyUpdates ? (
+                <Text variant="muted" className="text-destructive">
+                  You can update at most {FIELD_VALUES_IMPORT_LIMIT} participants at once.
+                </Text>
+              ) : null}
+              {updateMode ? null : (
+                <Row gap={2}>
+                  <Checkbox
+                    id="send-confirmation-emails"
+                    checked={sendConfirmationEmails}
+                    disabled={importing}
+                    onCheckedChange={(checked) => setSendConfirmationEmails(checked)}
+                  />
+                  <Label htmlFor="send-confirmation-emails" className="font-normal">
+                    Send registration and ticket emails to imported participants
+                  </Label>
+                </Row>
+              )}
             </Stack>
           ) : null}
 
@@ -241,7 +318,7 @@ export function ImportParticipantsDialog({
                 <TableHeader>
                   <TableRow>
                     <TableHead className="w-20">Row</TableHead>
-                    <TableHead>Email</TableHead>
+                    <TableHead>{updateMode ? REGISTRATION_ID_HEADER : "Email"}</TableHead>
                     <TableHead>Reason</TableHead>
                   </TableRow>
                 </TableHeader>
@@ -261,7 +338,7 @@ export function ImportParticipantsDialog({
 
         <DialogFooter showCloseButton={!importing}>
           <Button onClick={() => void handleImport()} disabled={!canImport || importing}>
-            {importing ? "Importing…" : "Import"}
+            {importing ? "Importing…" : updateMode ? "Update" : "Import"}
           </Button>
         </DialogFooter>
       </DialogContent>

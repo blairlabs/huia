@@ -31,19 +31,28 @@ import { CardTitleSkeleton } from "@/components/skeletons/skeleton-parts";
 import { useResetFormOnOpen } from "@/hooks/use-reset-form-on-open";
 import { toastError } from "@/lib/toast";
 import { MAX_PARTICIPANT_FIELDS } from "@/shared/limits";
-
-type FieldType = "text" | "textarea" | "select" | "checkbox";
+import type { ParticipantFieldFilledBy, ParticipantFieldType } from "@/shared/participant-answers";
 
 type FieldFormValues = {
   label: string;
-  type: FieldType;
+  type: ParticipantFieldType;
+  filledBy: ParticipantFieldFilledBy;
   required: boolean;
   optionsText: string;
+};
+
+const FIELD_TYPE_LABELS: Record<ParticipantFieldType, string> = {
+  text: "Short text",
+  textarea: "Long text",
+  select: "Dropdown",
+  checkbox: "Checkbox",
+  country: "Country",
 };
 
 const emptyFieldForm = (): FieldFormValues => ({
   label: "",
   type: "text",
+  filledBy: "participant",
   required: false,
   optionsText: "",
 });
@@ -51,7 +60,8 @@ const emptyFieldForm = (): FieldFormValues => ({
 const fieldFormSchema = z
   .object({
     label: z.string().trim().min(1, "Label is required"),
-    type: z.enum(["text", "textarea", "select", "checkbox"]),
+    type: z.enum(["text", "textarea", "select", "checkbox", "country"]),
+    filledBy: z.enum(["participant", "admin"]),
     required: z.boolean(),
     optionsText: z.string(),
   })
@@ -68,7 +78,7 @@ const fieldFormSchema = z
     }
   });
 
-function parseSelectOptions(type: FieldType, optionsText: string) {
+function parseSelectOptions(type: ParticipantFieldType, optionsText: string) {
   if (type !== "select") return undefined;
 
   return optionsText
@@ -81,6 +91,7 @@ function fieldFormValues(field: ParticipantField): FieldFormValues {
   return {
     label: field.label,
     type: field.type,
+    filledBy: field.filledBy,
     required: field.required,
     optionsText: (field.options ?? []).join("\n"),
   };
@@ -121,12 +132,10 @@ function ParticipantFieldFormFields({
             label="Type"
             disabled={typeDisabled}
             placeholder="Select type"
-            options={[
-              { label: "Short text", value: "text" },
-              { label: "Long text", value: "textarea" },
-              { label: "Dropdown", value: "select" },
-              { label: "Checkbox", value: "checkbox" },
-            ]}
+            options={Object.entries(FIELD_TYPE_LABELS).map(([value, label]) => ({
+              label,
+              value,
+            }))}
           />
         )}
       </form.AppField>
@@ -147,9 +156,32 @@ function ParticipantFieldFormFields({
           ) : null
         }
       </form.Subscribe>
-      <form.AppField name="required">
-        {(field) => <field.CheckboxField id={`${idPrefix}-required`} label="Required" />}
+      <form.AppField name="filledBy">
+        {(field) => (
+          <field.SelectField
+            id={`${idPrefix}-filled-by`}
+            label="Filled in by"
+            options={[
+              { label: "Participant, when they register", value: "participant" },
+              { label: "Admins only", value: "admin" },
+            ]}
+            description={
+              field.state.value === "admin"
+                ? "Hidden from the registration form and Ticket. Set it on each participant or by CSV import."
+                : undefined
+            }
+          />
+        )}
       </form.AppField>
+      <form.Subscribe selector={(state) => state.values.filledBy}>
+        {(filledBy) =>
+          filledBy === "participant" ? (
+            <form.AppField name="required">
+              {(field) => <field.CheckboxField id={`${idPrefix}-required`} label="Required" />}
+            </form.AppField>
+          ) : null
+        }
+      </form.Subscribe>
     </Stack>
   );
 }
@@ -170,7 +202,8 @@ function FieldCard({
       <CardContent className="flex items-center justify-between py-3">
         <Row gap={2}>
           <Text className="font-medium text-foreground">{field.label}</Text>
-          <Badge variant="outline">{field.type}</Badge>
+          <Badge variant="outline">{FIELD_TYPE_LABELS[field.type].toLowerCase()}</Badge>
+          {field.filledBy === "admin" ? <Badge variant="secondary">admins only</Badge> : null}
           {field.required ? <Badge variant="secondary">required</Badge> : null}
           {showHasData && field.hasAnswers ? <Badge variant="secondary">has data</Badge> : null}
         </Row>
@@ -245,7 +278,9 @@ export function ParticipantFieldsManager({ eventId }: { eventId: Id<"events"> })
           <Row className="justify-between">
             <Stack gap={0}>
               <Label>Active fields</Label>
-              <Text variant="muted">Questions participants answer when they register.</Text>
+              <Text variant="muted">
+                Questions participants answer when they register, or details admins fill in.
+              </Text>
             </Stack>
             <AddFieldDialog eventId={eventId} disabled={active.length >= MAX_PARTICIPANT_FIELDS} />
           </Row>
@@ -391,6 +426,7 @@ function EditFieldDialog({ field }: { field: ParticipantField }) {
           fieldId: field._id,
           label: parsed.label,
           type: field.hasAnswers ? undefined : parsed.type,
+          filledBy: parsed.filledBy,
           required: parsed.required,
           options:
             field.hasAnswers && field.type === "select"
@@ -469,6 +505,7 @@ function AddFieldDialog({ eventId, disabled }: { eventId: Id<"events">; disabled
           eventId,
           label: parsed.label,
           type: parsed.type,
+          filledBy: parsed.filledBy,
           required: parsed.required,
           options: parseSelectOptions(parsed.type, parsed.optionsText),
         });

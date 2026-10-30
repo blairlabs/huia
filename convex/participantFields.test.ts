@@ -41,6 +41,7 @@ async function insertField(
     key: `field-${order}`,
     label: `Field ${order}`,
     type: "text",
+    filledBy: "participant",
     required: false,
     order,
     answerCount: 0,
@@ -68,6 +69,7 @@ test("an Event keeps at most the active Participant Field cap", async () => {
     eventId: event._id,
     label: "Last allowed field",
     type: "text",
+    filledBy: "participant",
     required: false,
   });
 
@@ -76,6 +78,7 @@ test("an Event keeps at most the active Participant Field cap", async () => {
       eventId: event._id,
       label: "One field too many",
       type: "text",
+      filledBy: "participant",
       required: false,
     }),
   ).rejects.toThrow(
@@ -105,6 +108,7 @@ test("archived Participant Fields do not count against the active cap", async ()
       eventId: event._id,
       label: "Blocked while full",
       type: "text",
+      filledBy: "participant",
       required: false,
     }),
   ).rejects.toThrow(
@@ -118,6 +122,7 @@ test("archived Participant Fields do not count against the active cap", async ()
       eventId: event._id,
       label: "Allowed after archiving",
       type: "text",
+      filledBy: "participant",
       required: false,
     }),
   ).resolves.toBeDefined();
@@ -139,6 +144,7 @@ test("archived Participant Fields still count against the total cap", async () =
       eventId: event._id,
       label: "Beyond the total cap",
       type: "text",
+      filledBy: "participant",
       required: false,
     }),
   ).rejects.toThrow(
@@ -154,6 +160,7 @@ test("Participant Field labels are capped on create and update", async () => {
       eventId: event._id,
       label: "x".repeat(PARTICIPANT_FIELD_LABEL_MAX_CHARS + 1),
       type: "text",
+      filledBy: "participant",
       required: false,
     }),
   ).rejects.toThrow(
@@ -164,6 +171,7 @@ test("Participant Field labels are capped on create and update", async () => {
     eventId: event._id,
     label: "x".repeat(PARTICIPANT_FIELD_LABEL_MAX_CHARS),
     type: "text",
+    filledBy: "participant",
     required: false,
   });
 
@@ -190,6 +198,7 @@ test("Participant Field options are capped on create and update", async () => {
       eventId: event._id,
       label: "Too many options",
       type: "select",
+      filledBy: "participant",
       required: false,
       options,
     }),
@@ -201,6 +210,7 @@ test("Participant Field options are capped on create and update", async () => {
     eventId: event._id,
     label: "Close to the option cap",
     type: "select",
+    filledBy: "participant",
     required: false,
     options: options.slice(0, MAX_PARTICIPANT_FIELD_OPTIONS),
   });
@@ -224,6 +234,7 @@ test("Participant Field option text is capped on create and update", async () =>
       eventId: event._id,
       label: "Too long an option",
       type: "select",
+      filledBy: "participant",
       required: false,
       options: [longOption],
     }),
@@ -235,6 +246,7 @@ test("Participant Field option text is capped on create and update", async () =>
     eventId: event._id,
     label: "Short enough options",
     type: "select",
+    filledBy: "participant",
     required: false,
     options: ["x".repeat(PARTICIPANT_FIELD_OPTION_MAX_CHARS)],
   });

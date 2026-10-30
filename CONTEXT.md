@@ -91,7 +91,7 @@ The record that a Participant signed up for an Event, holding their name, email,
 _Avoid_: Signup, booking, order
 
 **Participant Field**:
-An extra question an Admin adds to an Event's registration form: text, long text, select, or checkbox. An archived field is hidden from new Registrations but keeps its existing answers. Each answer stores the field's label and type as they were at registration.
+An extra detail an Event keeps for each Registration: text, long text, select, checkbox, or country. A Participant fills it in on the registration form, unless it is admin-only: then only Admins set it, per Registration or by CSV import matched on Registration ID, and it never appears on the registration form or the Ticket. A country answer is an ISO 3166-1 alpha-2 code shown as the country's name and flag. An archived field is hidden from new Registrations but keeps its existing answers. Each answer stores the field's label and type as they were at registration.
 _Avoid_: Custom field, registration field, form field, question
 
 ### Payment
@@ -129,19 +129,27 @@ _Avoid_: Scan (the act), redeem, admit
 ### Printables
 
 **Printable**:
-A document an Admin prints for an Event's Participants. Badges are the only kind so far.
+A document an Admin prints for an Event's Participants, one per Registration. The kinds are Badges, Placards, and Table tents.
 _Avoid_: Print, export
 
 **Badge**:
 A Printable name tag for one Participant, tiled onto a paper sheet with others.
 _Avoid_: Name tag, lanyard, Ticket
 
-**Badge Template**:
-An Event's badge design: sheet layout, badge size, text lines, logos, and accent. Each text line pulls Participant details such as name or email.
+**Placard**:
+A Printable that fills one A4 landscape sheet, unfolded.
+_Avoid_: Sign, poster
+
+**Table tent**:
+A Printable printed on one sheet and folded in half to stand on a table: A3 folds to A4, A4 folds to A5. The top half prints upside down so both sides read upright.
+_Avoid_: Tent card, name plate
+
+**Printable Template**:
+An Event's design for one kind of Printable: sheet layout, size, text lines, flag, logos, and accent. Each text line pulls Participant details such as name, email, or a Participant Field; the flag comes from a country Participant Field.
 _Avoid_: Badge config, layout
 
 **Sponsor**:
-A third party whose logo an Admin adds to an Event's badges.
+A third party whose logo an Admin adds to an Event's Printables.
 _Avoid_: Partner, supporter
 
 ### Communications
@@ -161,7 +169,7 @@ The service a Notification delivers through. Discord webhooks and Pushover are s
 
 - The **Organisation** has many **Memberships**, many **Events**, and many **Notifications**.
 - An **Event** has a **Capacity**, and a pending **Checkout** holds a seat against it.
-- An **Event** has many **Participant Fields**, **Discount Codes**, **Checkouts**, **Registrations**, and **Waitlist Entries**, and at most one **Badge Template**.
+- An **Event** has many **Participant Fields**, **Discount Codes**, **Checkouts**, **Registrations**, and **Waitlist Entries**, and at most one **Printable Template** per kind of Printable.
 - A **Registration** belongs to one **Participant** and has one **Ticket**.
 - A completed **Checkout** creates one **Registration**.
 - A **Check-in** records which **Membership** checked the **Ticket** in.

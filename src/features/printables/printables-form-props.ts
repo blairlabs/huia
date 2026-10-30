@@ -6,6 +6,7 @@ import type {
   BadgeDimensions,
   CutGuidesConfig,
 } from "@/features/printables/printable-types";
+import type { ParticipantFieldType } from "@/shared/participant-answers";
 
 export type FieldIssueFn = (path: string) => string | undefined;
 
@@ -34,6 +35,11 @@ export type PrintablesFormApi = {
   }) => ReactNode;
 };
 
-export type ParticipantField = { _id: Id<"participantFields">; label: string; key: string };
+export type ParticipantField = {
+  _id: Id<"participantFields">;
+  label: string;
+  key: string;
+  type: ParticipantFieldType;
+};
 
 export type SponsorLogo = { storageId: Id<"_storage">; order: number; url: string };

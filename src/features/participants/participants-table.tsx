@@ -97,7 +97,7 @@ function buildFieldColumns(
     cell: ({ getValue }) => {
       const value = getValue();
 
-      return <FieldValueCell value={isAnswerValue(value) ? value : undefined} />;
+      return <FieldValueCell value={isAnswerValue(value) ? value : undefined} type={field.type} />;
     },
     enableSorting: false,
   }));

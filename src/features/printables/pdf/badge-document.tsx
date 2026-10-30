@@ -1,4 +1,7 @@
-import { Document, Page, View } from "@react-pdf/renderer";
+import { Document, Line, Page, Svg, View } from "@react-pdf/renderer";
+import { printableFaceConfig } from "@/features/printables/badge-layout";
+import { presetSheetLayout } from "@/features/printables/preset-sheet-layout";
+import { printableKindPreset, type PrintableKindPreset } from "@/shared/printable-kinds";
 import { Badge } from "@/features/printables/pdf/badge-pdf";
 import { computeBadgeFramePt } from "@/features/printables/badge-frame";
 import { registerBadgeFonts } from "@/features/printables/pdf/badge-fonts";
@@ -44,6 +47,79 @@ function computeLayout(config: BadgeConfig) {
   };
 }
 
+function PresetSheetDocument({
+  participants,
+  branding,
+  config,
+  preset,
+}: {
+  participants: BadgeParticipant[];
+  branding: BadgeBranding;
+  config: BadgeConfig;
+  preset: PrintableKindPreset;
+}) {
+  const layout = presetSheetLayout(preset);
+  const faceConfig = printableFaceConfig(config);
+  const foldStrokePt = mmToPt(config.cutGuides.strokeWidthMm);
+
+  return (
+    <Document>
+      {participants.map((participant) => (
+        <Page
+          key={participant.id}
+          size={[layout.pageWidthPt, layout.pageHeightPt]}
+          style={{ position: "relative", backgroundColor: "#ffffff" }}
+        >
+          {layout.faces.map((face) => (
+            <View
+              key={face.yPt}
+              style={{
+                position: "absolute",
+                left: face.xPt,
+                top: face.yPt,
+                width: layout.faceWidthPt,
+                height: layout.faceHeightPt,
+                transformOrigin: "50% 50%",
+                transform: face.rotated ? "rotate(180deg)" : undefined,
+              }}
+            >
+              <Badge
+                participant={participant}
+                branding={branding}
+                config={faceConfig}
+                widthPt={layout.faceWidthPt}
+                heightPt={layout.faceHeightPt}
+              />
+            </View>
+          ))}
+          {layout.foldYPt !== null && config.cutGuides.enabled ? (
+            <Svg
+              viewBox={`0 0 ${layout.pageWidthPt} ${layout.pageHeightPt}`}
+              style={{
+                position: "absolute",
+                top: 0,
+                left: 0,
+                width: layout.pageWidthPt,
+                height: layout.pageHeightPt,
+              }}
+            >
+              <Line
+                x1={0}
+                y1={layout.foldYPt}
+                x2={layout.pageWidthPt}
+                y2={layout.foldYPt}
+                stroke={config.cutGuides.color}
+                strokeWidth={foldStrokePt}
+                strokeDasharray={`${foldStrokePt * 8} ${foldStrokePt * 6}`}
+              />
+            </Svg>
+          ) : null}
+        </Page>
+      ))}
+    </Document>
+  );
+}
+
 export function BadgeSheetDocument({
   participants,
   branding,
@@ -53,6 +129,19 @@ export function BadgeSheetDocument({
   branding: BadgeBranding;
   config: BadgeConfig;
 }) {
+  const preset = printableKindPreset(config.kind);
+
+  if (preset) {
+    return (
+      <PresetSheetDocument
+        participants={participants}
+        branding={branding}
+        config={config}
+        preset={preset}
+      />
+    );
+  }
+
   const layout = computeLayout(config);
   const pages = chunk(participants, layout.perPage);
 

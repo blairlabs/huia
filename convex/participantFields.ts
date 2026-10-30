@@ -2,7 +2,7 @@ import { ConvexError, v } from "convex/values";
 import { mutation, query } from "./_generated/server";
 import type { Doc, Id } from "./_generated/dataModel";
 import type { QueryCtx } from "./_generated/server";
-import { fieldType } from "./schema";
+import { fieldFilledBy, fieldType } from "./schema";
 import { getEventWithMembership, requireEventEditable } from "@/convex/lib/events";
 import {
   MAX_PARTICIPANT_FIELDS,
@@ -140,10 +140,11 @@ export const create = mutation({
     eventId: v.id("events"),
     label: v.string(),
     type: fieldType,
+    filledBy: fieldFilledBy,
     required: v.boolean(),
     options: v.optional(v.array(v.string())),
   },
-  handler: async (ctx, { eventId, label, type, required, options }) => {
+  handler: async (ctx, { eventId, label, type, filledBy, required, options }) => {
     await requireEventEditable(ctx, eventId);
     const existing = await listParticipantFields(ctx, eventId);
 
@@ -159,8 +160,9 @@ export const create = mutation({
       key,
       label,
       type,
-      required,
-      options,
+      filledBy,
+      required: filledBy === "participant" && required,
+      options: type === "select" ? options : undefined,
       order,
       answerCount: 0,
       updatedAt: Date.now(),
@@ -173,6 +175,7 @@ export const update = mutation({
     fieldId: v.id("participantFields"),
     label: v.optional(v.string()),
     type: v.optional(fieldType),
+    filledBy: v.optional(fieldFilledBy),
     required: v.optional(v.boolean()),
     options: v.optional(v.array(v.string())),
     order: v.optional(v.number()),
@@ -199,7 +202,13 @@ export const update = mutation({
       }
     }
 
-    const patch = { ...rest, updatedAt: Date.now() } satisfies Partial<Doc<"participantFields">>;
+    const filledBy = rest.filledBy ?? field.filledBy;
+
+    const patch = {
+      ...rest,
+      required: filledBy === "participant" && (rest.required ?? field.required),
+      updatedAt: Date.now(),
+    } satisfies Partial<Doc<"participantFields">>;
 
     await ctx.db.patch("participantFields", fieldId, patch);
   },

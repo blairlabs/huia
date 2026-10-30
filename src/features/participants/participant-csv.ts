@@ -6,6 +6,7 @@ type CsvField = {
 };
 
 export type CsvRegistration = {
+  _id: string;
   attendeeName: string;
   attendeeEmail: string;
   checkedIn: boolean;
@@ -16,6 +17,8 @@ export type CsvRegistration = {
     }
   >;
 };
+
+export const REGISTRATION_ID_HEADER = "Registration ID";
 
 function csvValue(value: string | boolean | null | undefined): string {
   if (value === true) return "TRUE";
@@ -30,9 +33,16 @@ export function buildParticipantsCsv(
   fields: CsvField[],
   options: { includeHeader?: boolean } = {},
 ) {
-  const headers = ["Name", "Email", "Checked in", ...fields.map((field) => field.label)];
+  const headers = [
+    REGISTRATION_ID_HEADER,
+    "Name",
+    "Email",
+    "Checked in",
+    ...fields.map((field) => field.label),
+  ];
 
   const rows = registrations.map((reg) => [
+    reg._id,
     reg.attendeeName,
     reg.attendeeEmail,
     reg.checkedIn ? "TRUE" : "FALSE",

@@ -96,6 +96,12 @@ export function formatPrice(cents: number): string {
   return nzdFormat.format(cents / 100);
 }
 
+const millimetreFormat = new Intl.NumberFormat(APP_LOCALE, { maximumFractionDigits: 1 });
+
+export function formatMillimetres(value: number): string {
+  return `${millimetreFormat.format(value)} mm`;
+}
+
 export function priceToInput(cents: number): string {
   if (cents <= 0) return "";
 

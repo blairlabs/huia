@@ -28,7 +28,14 @@ import { PrintablesCustomizer } from "@/features/printables/printables-customize
 import { generateBadgePdfBlob } from "@/features/printables/pdf/generate-pdf";
 import { normalizeBadgeExportConfig } from "@/features/printables/export-config";
 import { useRasterizedLogos } from "@/features/printables/use-rasterized-logos";
-import { DEFAULT_BADGE_CONFIG } from "@/features/printables/printable-types";
+import { defaultConfigForKind } from "@/features/printables/printable-types";
+import { Tabs, TabsList, TabsTrigger } from "@/components/ui/tabs";
+import {
+  isPrintableKind,
+  PRINTABLE_KIND_LABELS,
+  PRINTABLE_KINDS,
+  type PrintableKind,
+} from "@/shared/printable-kinds";
 import type { BadgeBranding, BadgeConfig } from "@/features/printables/printable-types";
 import { DEFAULT_LINE_TEXT_COLOR } from "@/features/printables/badge-layout";
 import { resolveParticipant, templateToConfig } from "@/features/printables/badge-template-config";
@@ -54,6 +61,13 @@ type Registration = FunctionReturnType<typeof api.registrations.listForEvent>["r
 type ParticipantField = FunctionReturnType<
   typeof api.participantFields.listForParticipantTable
 >[number];
+
+const PRINTABLE_FILE_SUFFIX: Record<PrintableKind, string> = {
+  badge: "badges",
+  placard: "placards",
+  tentA4: "a4-table-tents",
+  tentA5: "a5-table-tents",
+};
 
 function slugifyFilename(name: string): string {
   return (
@@ -83,8 +97,8 @@ function initialSelection(
   return new Set(initial);
 }
 
-function savedTemplateConfig(template: Template): BadgeConfig {
-  return template ? templateToConfig(template) : DEFAULT_BADGE_CONFIG;
+function savedTemplateConfig(template: Template, kind: PrintableKind): BadgeConfig {
+  return template ? templateToConfig(template) : defaultConfigForKind(kind);
 }
 
 function printPdfBlob(blob: Blob) {
@@ -117,10 +131,46 @@ function printPdfBlob(blob: Blob) {
   );
 }
 
-export function PrintablesPage({ ids }: { ids: string | undefined }) {
+export function PrintablesPage({
+  ids,
+  kind,
+  onKindChange,
+}: {
+  ids: string | undefined;
+  kind: PrintableKind;
+  onKindChange: (kind: PrintableKind) => void;
+}) {
+  return (
+    <Stack gap={6}>
+      <Stack gap={1}>
+        <Text variant="title">Printables</Text>
+        <Text variant="muted">Design badges, placards and table tents for your participants.</Text>
+      </Stack>
+
+      <Tabs
+        value={kind}
+        onValueChange={(value) => {
+          if (isPrintableKind(value)) onKindChange(value);
+        }}
+      >
+        <TabsList className="w-full justify-start overflow-x-auto">
+          {PRINTABLE_KINDS.map((item) => (
+            <TabsTrigger key={item} value={item}>
+              {PRINTABLE_KIND_LABELS[item]}
+            </TabsTrigger>
+          ))}
+        </TabsList>
+      </Tabs>
+
+      <PrintablesKindPage key={kind} ids={ids} kind={kind} />
+    </Stack>
+  );
+}
+
+function PrintablesKindPage({ ids, kind }: { ids: string | undefined; kind: PrintableKind }) {
   const { eventId, event } = useEvent();
   const { org } = useOrg();
-  const { data: template } = useQuery(convexQuery(api.printables.getTemplate, { eventId }));
+  const { data: template } = useQuery(convexQuery(api.printables.getTemplate, { eventId, kind }));
 
   const { data: registrations } = useQuery(
     convexQuery(api.registrations.listForEvent, { eventId }),
@@ -142,6 +192,7 @@ export function PrintablesPage({ ids }: { ids: string | undefined }) {
 
   return (
     <PrintablesEditor
+      kind={kind}
       eventId={eventId}
       event={event}
       org={org}
@@ -154,6 +205,7 @@ export function PrintablesPage({ ids }: { ids: string | undefined }) {
 }
 
 function PrintablesEditor({
+  kind,
   eventId,
   event,
   org,
@@ -162,6 +214,7 @@ function PrintablesEditor({
   fields,
   ids,
 }: {
+  kind: PrintableKind;
   eventId: Id<"events">;
   event: EventDoc;
   org: OrgDoc;
@@ -171,7 +224,7 @@ function PrintablesEditor({
   ids: string | undefined;
 }) {
   const saveTemplate = useMutation(api.printables.saveTemplate);
-  const savedConfig = useMemo(() => savedTemplateConfig(template), [template]);
+  const savedConfig = useMemo(() => savedTemplateConfig(template, kind), [template, kind]);
 
   const form = useAppForm({
     defaultValues: savedConfig,
@@ -245,7 +298,7 @@ function PrintablesEditor({
     try {
       const blob = await generateBadgePdfBlob({
         participants,
-        branding: brandingFor(config),
+        branding: { ...brandingFor(config), assetOrigin: window.location.origin },
         config,
       });
 
@@ -253,17 +306,14 @@ function PrintablesEditor({
         const url = URL.createObjectURL(blob);
         const link = document.createElement("a");
         link.href = url;
-        link.download = `${slugifyFilename(event.name)}-badges.pdf`;
+        link.download = `${slugifyFilename(event.name)}-${PRINTABLE_FILE_SUFFIX[kind]}.pdf`;
         link.click();
         URL.revokeObjectURL(url);
       } else {
         printPdfBlob(blob);
       }
     } catch (err) {
-      toastError(
-        err,
-        action === "download" ? "Could not generate badges" : "Could not print badges",
-      );
+      toastError(err, action === "download" ? "Could not generate the PDF" : "Could not print");
     } finally {
       setBusy(false);
     }
@@ -283,92 +333,83 @@ function PrintablesEditor({
   }
 
   return (
-    <Stack gap={6}>
-      <Stack gap={1}>
-        <Text variant="title">Printables</Text>
-        <Text variant="muted">Generate name badges for your participants.</Text>
+    <div className="grid items-start gap-6 lg:grid-cols-[1fr_22rem]">
+      <Stack gap={6}>
+        <ParticipantPicker
+          registrations={registrations}
+          selected={selected}
+          onChange={setSelected}
+        />
+
+        <PrintablesCustomizer
+          form={form}
+          eventId={eventId}
+          fields={fields}
+          sponsorLogos={template?.sponsorLogos ?? []}
+          templateSaved={template !== null}
+          orgAccentColor={org.accentColor ?? DEFAULT_LINE_TEXT_COLOR}
+          restoreValues={savedConfig}
+        />
+        <form.Subscribe selector={(state) => !state.isDefaultValue}>
+          {(hasChanges) => <UnsavedChangesGuard when={hasChanges} onDiscard={() => form.reset()} />}
+        </form.Subscribe>
       </Stack>
 
-      <div className="grid items-start gap-6 lg:grid-cols-[1fr_22rem]">
-        <Stack gap={6}>
-          <ParticipantPicker
-            registrations={registrations}
-            selected={selected}
-            onChange={setSelected}
-          />
-
-          <PrintablesCustomizer
-            form={form}
-            eventId={eventId}
-            fields={fields}
-            sponsorLogos={template?.sponsorLogos ?? []}
-            templateSaved={template !== null}
-            orgAccentColor={org.accentColor ?? DEFAULT_LINE_TEXT_COLOR}
-            restoreValues={savedConfig}
-          />
-          <form.Subscribe selector={(state) => !state.isDefaultValue}>
-            {(hasChanges) => (
-              <UnsavedChangesGuard when={hasChanges} onDiscard={() => form.reset()} />
-            )}
-          </form.Subscribe>
-        </Stack>
-
-        <Stack gap={6} className="lg:sticky lg:top-6 self-start">
-          <Card>
-            <CardHeader>
-              <CardTitle>Preview</CardTitle>
-            </CardHeader>
-            <CardContent>
-              <form.Subscribe selector={(state) => state.values}>
-                {(liveConfig) => (
-                  <Suspense
-                    fallback={
-                      <div className="flex justify-center py-8">
-                        <Spinner />
-                      </div>
-                    }
-                  >
-                    <BadgePreview branding={brandingFor(liveConfig)} config={liveConfig} />
-                  </Suspense>
-                )}
-              </form.Subscribe>
-            </CardContent>
-          </Card>
-
-          <Card>
-            <CardHeader>
-              <CardTitle>Download</CardTitle>
-              <CardDescription>Generate a print-ready PDF.</CardDescription>
-            </CardHeader>
-            <CardFooter className="flex-col items-stretch gap-3">
-              {draftError && selectedRegistrations.length > 0 ? (
-                <Text variant="muted" className="text-destructive text-sm">
-                  {draftError}
-                </Text>
-              ) : null}
-              <Row gap={2} className="w-full">
-                <Button
-                  variant="outline"
-                  className="flex-1"
-                  onClick={() => requestExport("print")}
-                  disabled={printing || downloading || !canGenerate}
+      <Stack gap={6} className="lg:sticky lg:top-6 self-start">
+        <Card>
+          <CardHeader>
+            <CardTitle>Preview</CardTitle>
+          </CardHeader>
+          <CardContent>
+            <form.Subscribe selector={(state) => state.values}>
+              {(liveConfig) => (
+                <Suspense
+                  fallback={
+                    <div className="flex justify-center py-8">
+                      <Spinner />
+                    </div>
+                  }
                 >
-                  <HugeiconsIcon icon={PrinterIcon} size={16} />
-                  {printing ? "Printing…" : "Print"}
-                </Button>
-                <Button
-                  className="flex-1"
-                  onClick={() => requestExport("download")}
-                  disabled={downloading || printing || !canGenerate}
-                >
-                  <HugeiconsIcon icon={Download04Icon} size={16} />
-                  {downloading ? "Generating…" : "Download PDF"}
-                </Button>
-              </Row>
-            </CardFooter>
-          </Card>
-        </Stack>
-      </div>
-    </Stack>
+                  <BadgePreview branding={brandingFor(liveConfig)} config={liveConfig} />
+                </Suspense>
+              )}
+            </form.Subscribe>
+          </CardContent>
+        </Card>
+
+        <Card>
+          <CardHeader>
+            <CardTitle>Download</CardTitle>
+            <CardDescription>Generate a print-ready PDF.</CardDescription>
+          </CardHeader>
+          <CardFooter className="flex-col items-stretch gap-3">
+            {draftError && selectedRegistrations.length > 0 ? (
+              <Text variant="muted" className="text-destructive text-sm">
+                {draftError}
+              </Text>
+            ) : null}
+            <Row gap={2} className="w-full">
+              <Button
+                variant="outline"
+                className="flex-1"
+                onClick={() => requestExport("print")}
+                disabled={printing || downloading || !canGenerate}
+              >
+                <HugeiconsIcon icon={PrinterIcon} size={16} />
+                {printing ? "Printing…" : "Print"}
+              </Button>
+              <Button
+                className="flex-1"
+                onClick={() => requestExport("download")}
+                disabled={downloading || printing || !canGenerate}
+              >
+                <HugeiconsIcon icon={Download04Icon} size={16} />
+                {downloading ? "Generating…" : "Download PDF"}
+              </Button>
+            </Row>
+          </CardFooter>
+        </Card>
+      </Stack>
+    </div>
   );
 }

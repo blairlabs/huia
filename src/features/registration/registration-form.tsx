@@ -182,6 +182,12 @@ export function RegistrationForm({
                             label={participantField.label}
                             required={participantField.required}
                           />
+                        ) : participantField.type === "country" ? (
+                          <field.CountryField
+                            id={id}
+                            label={participantField.label}
+                            required={participantField.required}
+                          />
                         ) : participantField.type === "select" ? (
                           <field.SelectField
                             id={id}

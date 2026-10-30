@@ -126,6 +126,7 @@ async function addTextParticipantField(
         key: "dietary",
         label: "Dietary requirements",
         type: "text",
+        filledBy: "participant",
         required: false,
         order: 0,
         answerCount: 0,

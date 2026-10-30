@@ -28,14 +28,18 @@ import {
   maxBadgeWidthMm,
 } from "./badge-geometry";
 import { isValidHexColor, normalizeHexColor } from "./color";
+import { applyPrintableKindPreset, PRINTABLE_KINDS } from "./printable-kinds";
 
 export const LINE_FONT_SIZE_MIN_PT = 1;
-export const LINE_FONT_SIZE_MAX_PT = 72;
+export const LINE_FONT_SIZE_MAX_PT = 144;
 export const LINE_FONT_SIZE_STEP_PT = 0.5;
 export const MAX_BADGE_LINES = 12;
 export const MAX_LINE_TEMPLATE_LENGTH = 120;
 export const MAX_FONT_FAMILY_LENGTH = 80;
 export const DEFAULT_LINE_TEXT_COLOR = "#18181b";
+export const MIN_FLAG_HEIGHT_MM = 5;
+export const MAX_FLAG_HEIGHT_MM = 150;
+export const MAX_FLAG_FIELD_KEY_LENGTH = 80;
 
 export const BADGE_FIELD_LABELS = {
   sheetMargin: "Sheet margin",
@@ -54,6 +58,7 @@ export const BADGE_FIELD_LABELS = {
   cutGuideColour: "Cut guide colour",
   customAccentColour: "Custom accent colour",
   lineFontSize: "Line font size",
+  flagHeight: "Flag height",
   lineTextColour: "Line text colour",
 } as const;
 
@@ -112,6 +117,7 @@ const cutGuidesConfigSchema = z.object({
 
 export const badgeConfigSchema = z
   .object({
+    kind: z.enum(PRINTABLE_KINDS),
     paperSize: z.enum(["a4", "a3"]),
     sheetOrientation: z.enum(["portrait", "landscape"]),
     sheetMarginMm: z.number(),
@@ -133,6 +139,8 @@ export const badgeConfigSchema = z
     sponsorLogoGapMm: z.number(),
     orgLogoTextGapMm: z.number(),
     sponsorLogoTextGapMm: z.number(),
+    flagFieldKey: z.string().optional(),
+    flagHeightMm: z.number(),
     lines: z.array(badgeLineSchema),
   })
   .superRefine(validateBadgeConfig);
@@ -310,6 +318,19 @@ export function validateBadgeConfig(config: BadgeConfigInput, ctx: RefinementCtx
     MIN_BADGE_CORNER_RADIUS_MM,
     badgeCornerRadiusMax,
   );
+
+  addMmRangeIssue(
+    ctx,
+    ["flagHeightMm"],
+    BADGE_FIELD_LABELS.flagHeight,
+    config.flagHeightMm,
+    MIN_FLAG_HEIGHT_MM,
+    MAX_FLAG_HEIGHT_MM,
+  );
+
+  if ((config.flagFieldKey ?? "").length > MAX_FLAG_FIELD_KEY_LENGTH) {
+    ctx.addIssue({ code: "custom", message: "Flag field is not valid.", path: ["flagFieldKey"] });
+  }
 
   if (config.cutGuides.enabled && !isValidHexColor(config.cutGuides.color)) {
     ctx.addIssue({
@@ -512,7 +533,8 @@ export function normalizeBadgeConfig(config: BadgeConfigInput) {
     contentPaddingMm: roundMm(config.badge.contentPaddingMm),
   };
 
-  return {
+  return applyPrintableKindPreset({
+    kind: config.kind,
     paperSize: config.paperSize,
     sheetOrientation: config.sheetOrientation,
     sheetMarginMm,
@@ -538,6 +560,8 @@ export function normalizeBadgeConfig(config: BadgeConfigInput) {
     sponsorLogoGapMm: roundMm(config.sponsorLogoGapMm),
     orgLogoTextGapMm: roundMm(config.orgLogoTextGapMm),
     sponsorLogoTextGapMm: roundMm(config.sponsorLogoTextGapMm),
+    flagFieldKey: config.flagFieldKey?.trim() || undefined,
+    flagHeightMm: roundMm(config.flagHeightMm),
     lines: normalizeLines(config.lines),
-  };
+  });
 }

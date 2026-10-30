@@ -1,4 +1,5 @@
 export const BADGE_TEMPLATE_CONFIG_KEYS = [
+  "kind",
   "paperSize",
   "sheetOrientation",
   "sheetMarginMm",
@@ -20,6 +21,8 @@ export const BADGE_TEMPLATE_CONFIG_KEYS = [
   "sponsorLogoGapMm",
   "orgLogoTextGapMm",
   "sponsorLogoTextGapMm",
+  "flagFieldKey",
+  "flagHeightMm",
   "lines",
 ] as const;
 

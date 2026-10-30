@@ -3,7 +3,9 @@ import {
   alignmentToFlex,
   computeBadgeLayout,
   DEFAULT_LINE_TEXT_COLOR,
+  flagPlacement,
 } from "@/features/printables/badge-layout";
+import { flagUrl } from "@/shared/country";
 import { LineRegionPdf } from "@/features/printables/pdf/line-region-pdf";
 import { computeBadgeFramePt } from "@/features/printables/badge-frame";
 import { exteriorCutGuidePath } from "@/features/printables/pdf/cut-guide-path";
@@ -52,6 +54,8 @@ export function Badge({
     topPlacement,
     bottomPlacement,
   } = computeBadgeLayout({ config, branding, widthPt, heightPt, participant });
+
+  const flag = flagPlacement({ config, participant, availableWidthPt: widthPt - padding * 2 });
 
   const logoUrl = branding.logoUrl;
 
@@ -143,6 +147,17 @@ export function Badge({
               justifyContent: "center",
             }}
           >
+            {flag?.code ? (
+              <Image
+                src={`${branding.assetOrigin ?? ""}${flagUrl(flag.code)}`}
+                style={{
+                  alignSelf: "center",
+                  width: flag.widthPt,
+                  height: flag.heightPt,
+                  marginBottom: middleLines.length > 0 ? flag.gapPt : 0,
+                }}
+              />
+            ) : null}
             <LineRegionPdf
               lines={middleLines}
               participant={participant}

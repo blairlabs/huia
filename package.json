@@ -9,6 +9,7 @@
     "dev:convex": "convex dev",
     "db:seed": "node scripts/db.ts seed",
     "db:reset": "node scripts/db.ts reset",
+    "flags": "node scripts/flags.ts",
     "build": "vite build",
     "preview": "vite preview",
     "start": "node .output/server/index.mjs",

@@ -237,6 +237,7 @@ export function SponsorLogosSettingsCard({
             </Stack>
             <SponsorLogos
               eventId={eventId}
+              kind={config.kind}
               logos={sponsorLogos}
               templateSaved={templateSaved}
               labelledBy="sponsor-logos-heading"

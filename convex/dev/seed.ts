@@ -196,6 +196,7 @@ async function insertFields(ctx: MutationCtx, eventId: Id<"events">, fixture: Se
     const fieldId = await ctx.db.insert("participantFields", {
       eventId,
       ...field,
+      filledBy: field.filledBy ?? "participant",
       order,
       answerCount: 0,
       updatedAt: Date.now(),

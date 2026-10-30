@@ -10,6 +10,7 @@ import {
   MIN_CUT_GUIDE_STROKE_WIDTH_MM,
 } from "@/features/printables/printable-types";
 import type { BadgeConfig } from "@/features/printables/printable-types";
+import { printableKindPreset } from "@/shared/printable-kinds";
 import type {
   PrintablesFormApi,
   PrintablesValidationProps,
@@ -25,17 +26,22 @@ export function CutGuidesCard({
   form: PrintablesFormApi;
 } & PrintablesValidationProps) {
   const { cutGuides } = config;
+  const preset = printableKindPreset(config.kind);
+
+  if (preset && !preset.folded) return null;
+
+  const title = preset ? "Fold line" : "Cut guides";
 
   return (
     <Card>
       <CardHeader>
-        <CardTitle>Cut guides</CardTitle>
+        <CardTitle>{title}</CardTitle>
         <CardAction>
           <form.AppField name="cutGuides.enabled">
             {(field) => (
               <Switch
                 id="cut-guides"
-                aria-label="Cut guides"
+                aria-label={title}
                 checked={Boolean(field.state.value)}
                 onBlur={field.handleBlur}
                 onCheckedChange={(checked) => field.handleChange(checked)}
@@ -54,8 +60,8 @@ export function CutGuidesCard({
                 value={cutGuides.color}
                 fallbackColor={DEFAULT_BADGE_CONFIG.cutGuides.color}
                 onChange={(next) => form.setFieldValue("cutGuides.color", next)}
-                swatchAriaLabel="Cut guide colour"
-                hexAriaLabel="Cut guide colour hex code"
+                swatchAriaLabel={`${title} colour`}
+                hexAriaLabel={`${title} colour hex code`}
               />
             </Stack>
             <UnitField

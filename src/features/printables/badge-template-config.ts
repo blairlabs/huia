@@ -1,6 +1,8 @@
 import type { Doc, Id } from "@/convex/_generated/dataModel";
 import type { BadgeTemplateConfigKey } from "@/shared/badge-template-fields";
 import { formatAnswer, isReservedVariableKey } from "@/shared/template-variables";
+import { isTextAnswer, type ParticipantFieldType } from "@/shared/participant-answers";
+import { isCountryCode } from "@/shared/country";
 import { DEFAULT_BADGE_CONFIG } from "@/features/printables/printable-types";
 import type {
   BadgeConfig,
@@ -31,6 +33,7 @@ function lineToConfig(line: TemplateConfigSource["lines"][number]): BadgeLine {
 
 function pickTemplateConfig(template: TemplateConfigSource): BadgeConfig {
   return {
+    kind: template.kind,
     paperSize: template.paperSize,
     sheetOrientation: template.sheetOrientation,
     sheetMarginMm: template.sheetMarginMm,
@@ -53,6 +56,8 @@ function pickTemplateConfig(template: TemplateConfigSource): BadgeConfig {
     sponsorLogoGapMm: template.sponsorLogoGapMm,
     orgLogoTextGapMm: template.orgLogoTextGapMm,
     sponsorLogoTextGapMm: template.sponsorLogoTextGapMm,
+    flagFieldKey: template.flagFieldKey,
+    flagHeightMm: template.flagHeightMm,
     lines: template.lines.map(lineToConfig),
   };
 }
@@ -63,20 +68,28 @@ export function templateToConfig(template: TemplateConfigSource): BadgeConfig {
 
 export function resolveParticipant(
   registration: Registration,
-  fields: { _id: Id<"participantFields">; key: string }[],
+  fields: { _id: Id<"participantFields">; key: string; type: ParticipantFieldType }[],
 ): BadgeParticipant {
-  const answersByKey = fields.reduce<Record<string, string>>((answers, field) => {
-    const value = formatAnswer(registration.fieldValues[field._id]?.value ?? null);
+  const answersByKey: Record<string, string> = {};
+  const flagCodesByKey: Record<string, string> = {};
 
-    if (value && !isReservedVariableKey(field.key)) answers[field.key] = value;
+  for (const field of fields) {
+    if (isReservedVariableKey(field.key)) continue;
+    const entry = registration.fieldValues[field._id];
+    const value = formatAnswer(entry);
 
-    return answers;
-  }, {});
+    if (value) answersByKey[field.key] = value;
+
+    if (field.type === "country" && isTextAnswer(entry?.value) && isCountryCode(entry.value)) {
+      flagCodesByKey[field.key] = entry.value;
+    }
+  }
 
   return {
     id: registration._id,
     name: registration.attendeeName,
     email: registration.attendeeEmail,
     answersByKey,
+    flagCodesByKey,
   };
 }

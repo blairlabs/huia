@@ -4,6 +4,7 @@ import { fieldContext, formContext } from "@/components/forms/form-context";
 import {
   CheckboxField,
   ColorPickerField,
+  CountryField,
   SelectField,
   SubmitButton,
   SwitchField,
@@ -15,6 +16,7 @@ const fieldComponents = {
   TextField,
   TextareaField,
   SelectField,
+  CountryField,
   CheckboxField,
   SwitchField,
   ColorPickerField,

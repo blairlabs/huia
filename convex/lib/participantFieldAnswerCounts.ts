@@ -53,11 +53,11 @@ export async function decrementFieldAnswerCountsFromValues(
 }
 
 // fallow-ignore-next-line complexity -- the loop computes one delta per Participant Field touched by the update.
-export async function syncFieldAnswerCountsOnUpdate(
+export function answerCountDeltasOnUpdate(
   ctx: MutationCtx,
   before: FieldValues,
   after: FieldValues,
-) {
+): Map<Id<"participantFields">, number> {
   const deltas = new Map<Id<"participantFields">, number>();
 
   for (const rawFieldId of new Set([...Object.keys(before), ...Object.keys(after)])) {
@@ -71,5 +71,13 @@ export async function syncFieldAnswerCountsOnUpdate(
     if (fieldId) deltas.set(fieldId, delta);
   }
 
-  await applyFieldAnswerCountDeltas(ctx, deltas);
+  return deltas;
+}
+
+export async function syncFieldAnswerCountsOnUpdate(
+  ctx: MutationCtx,
+  before: FieldValues,
+  after: FieldValues,
+) {
+  await applyFieldAnswerCountDeltas(ctx, answerCountDeltasOnUpdate(ctx, before, after));
 }

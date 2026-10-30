@@ -25,7 +25,7 @@ import { assertCoordinates } from "./lib/geo";
 import { isEventFull, spotsRemaining, validateCapacity } from "./lib/capacity";
 import { eventDashboardUrl, scheduleEventNotification } from "./notifications/notificationTriggers";
 import { countOwnSeatHolds } from "@/shared/checkout-attempt";
-import { listActiveParticipantFields } from "./lib/participantFields";
+import { listParticipantFilledFields } from "./lib/participantFields";
 import { cancelEmail, isEmailAlreadySentError } from "./lib/resend";
 import { selectOverviewWorkingSet } from "./lib/orgOverview";
 import { uniqueSlug } from "./lib/slug";
@@ -133,7 +133,7 @@ export const getPublic = query({
     if (!found) return null;
     const { org, event } = found;
 
-    const fields = (await listActiveParticipantFields(ctx, event._id)).toSorted(
+    const fields = (await listParticipantFilledFields(ctx, event._id)).toSorted(
       (a, b) => a.order - b.order,
     );
 
@@ -779,7 +779,7 @@ export const cascadeDelete = internalMutation({
 
     const templates = await ctx.db
       .query("printableTemplates")
-      .withIndex("by_event", (q) => q.eq("eventId", eventId))
+      .withIndex("by_event_and_kind", (q) => q.eq("eventId", eventId))
       .take(DELETE_BATCH);
 
     await Promise.all(

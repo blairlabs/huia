@@ -20,3 +20,12 @@ export async function listActiveParticipantFields(
 
   return fields.filter((field) => field.archivedAt === undefined);
 }
+
+export async function listParticipantFilledFields(
+  ctx: QueryCtx | MutationCtx,
+  eventId: Id<"events">,
+): Promise<Doc<"participantFields">[]> {
+  const fields = await listActiveParticipantFields(ctx, eventId);
+
+  return fields.filter((field) => field.filledBy === "participant");
+}

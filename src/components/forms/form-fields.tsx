@@ -24,6 +24,7 @@ import { Textarea } from "@/components/ui/textarea";
 import { ColorPicker, type ColorPickerProps } from "@/components/ui/color-picker";
 import { Row, Stack } from "@/components/layout";
 import { Switch } from "@/components/ui/switch";
+import { CountrySelect } from "@/components/country-select";
 
 type FieldValue = string | boolean | null;
 
@@ -137,6 +138,30 @@ function TextareaField({ label, description, required, id, ...props }: TextareaF
         onChange={(e) => field.handleChange(e.target.value)}
         aria-invalid={isInvalid}
         {...props}
+      />
+    </FieldShell>
+  );
+}
+
+function CountryField({ label, description, required, id }: BaseFieldProps) {
+  const { field, isInvalid } = useFieldState<string>();
+  const fieldId = id ?? field.name;
+
+  return (
+    <FieldShell
+      label={label}
+      description={description}
+      required={required}
+      htmlFor={fieldId}
+      isInvalid={isInvalid}
+      errors={field.state.meta.errors}
+    >
+      <CountrySelect
+        id={fieldId}
+        value={field.state.value ?? ""}
+        invalid={isInvalid}
+        onBlur={field.handleBlur}
+        onChange={(code) => field.handleChange(code)}
       />
     </FieldShell>
   );
@@ -401,6 +426,7 @@ function SubmitButton({
 export {
   CheckboxField,
   ColorPickerField,
+  CountryField,
   SelectField,
   SubmitButton,
   SwitchField,

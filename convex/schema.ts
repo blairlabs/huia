@@ -86,7 +86,10 @@ export const fieldType = v.union(
   v.literal("textarea"),
   v.literal("select"),
   v.literal("checkbox"),
+  v.literal("country"),
 );
+
+export const fieldFilledBy = v.union(v.literal("participant"), v.literal("admin"));
 
 const fieldValues = v.record(
   v.string(),
@@ -131,6 +134,14 @@ const badgeHorizontalAlignment = v.union(
 
 const badgeLineFontWeight = v.union(v.literal(400), v.literal(500), v.literal(600), v.literal(700));
 const badgeAccentColorSource = v.union(v.literal("organization"), v.literal("custom"));
+
+export const printableKind = v.union(
+  v.literal("badge"),
+  v.literal("placard"),
+  v.literal("tentA4"),
+  v.literal("tentA5"),
+);
+
 const sheetOrientation = v.union(v.literal("portrait"), v.literal("landscape"));
 
 const badgeDimensions = v.object({
@@ -220,6 +231,7 @@ export default defineSchema({
     key: v.string(),
     label: v.string(),
     type: fieldType,
+    filledBy: fieldFilledBy,
     required: v.boolean(),
     options: v.optional(v.array(v.string())),
     order: v.number(),
@@ -312,6 +324,7 @@ export default defineSchema({
 
   printableTemplates: defineTable({
     eventId: v.id("events"),
+    kind: printableKind,
     paperSize: v.union(v.literal("a4"), v.literal("a3")),
     sheetOrientation,
     sheetMarginMm: v.number(),
@@ -333,6 +346,8 @@ export default defineSchema({
     sponsorLogoGapMm: v.number(),
     orgLogoTextGapMm: v.number(),
     sponsorLogoTextGapMm: v.number(),
+    flagFieldKey: v.optional(v.string()),
+    flagHeightMm: v.number(),
     lines: v.array(
       v.object({
         id: v.string(),
@@ -353,7 +368,7 @@ export default defineSchema({
       }),
     ),
     updatedAt: v.number(),
-  }).index("by_event", ["eventId"]),
+  }).index("by_event_and_kind", ["eventId", "kind"]),
 
   printableSponsorLogoUploads: defineTable({
     orgId: v.id("organizations"),

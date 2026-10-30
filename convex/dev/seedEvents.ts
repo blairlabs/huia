@@ -1,4 +1,5 @@
 import type { BadgeConfigInput } from "@/shared/badge-config";
+import type { ParticipantFieldFilledBy, ParticipantFieldType } from "@/shared/participant-answers";
 import type { SeedImage } from "./seedFixtures";
 import { seedPeople, seedPeopleSlice, type SeedPerson } from "./seedPeople";
 
@@ -16,7 +17,8 @@ type SeedAnswer = string | boolean;
 export type SeedParticipantField = {
   key: string;
   label: string;
-  type: "text" | "textarea" | "select" | "checkbox";
+  type: ParticipantFieldType;
+  filledBy?: ParticipantFieldFilledBy;
   required: boolean;
   options?: string[];
 };
@@ -88,6 +90,25 @@ const TOPICS = [
   "",
 ];
 
+const COUNTRY_CODES = [
+  "NP",
+  "BT",
+  "BR",
+  "SA",
+  "MX",
+  "KI",
+  "CH",
+  "VA",
+  "NZ",
+  "JP",
+  "GB",
+  "US",
+  "ZA",
+  "LK",
+  "CA",
+  "KR",
+];
+
 function meetupRegistrations(): SeedRegistration[] {
   return seedPeopleSlice(0, 16).map((person, i) =>
     Object.assign({}, person, {
@@ -96,6 +117,7 @@ function meetupRegistrations(): SeedRegistration[] {
         "dietary-requirements": DIETARY[i % 7 < 4 ? i % 7 : 0],
         "talk-topics": TOPICS[i % TOPICS.length],
         "happy-to-be-photographed": i % 3 !== 1,
+        country: COUNTRY_CODES[i % COUNTRY_CODES.length],
       },
     }),
   );
@@ -127,6 +149,7 @@ function kidsCodingRegistrations(): SeedRegistration[] {
 }
 
 const meetupBadge: BadgeConfigInput = {
+  kind: "badge",
   paperSize: "a4",
   sheetOrientation: "portrait",
   sheetMarginMm: 8,
@@ -147,6 +170,8 @@ const meetupBadge: BadgeConfigInput = {
   sponsorLogoGapMm: 4,
   orgLogoTextGapMm: 4,
   sponsorLogoTextGapMm: 4,
+  flagFieldKey: "country",
+  flagHeightMm: 14,
   lines: [
     {
       id: "name",
@@ -219,6 +244,7 @@ export const seedEvents: readonly SeedEvent[] = [
         type: "checkbox",
         required: false,
       },
+      { key: "country", label: "Country", type: "country", filledBy: "admin", required: false },
     ],
     registrations: meetupRegistrations(),
     campaigns: [

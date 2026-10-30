@@ -3,7 +3,12 @@ import {
   alignmentToFlex,
   computeBadgeLayout,
   DEFAULT_LINE_TEXT_COLOR,
+  flagPlacement,
+  printableFaceConfig,
+  type FlagPlacement,
 } from "@/features/printables/badge-layout";
+import { flagUrl } from "@/shared/country";
+import { PRINTABLE_KIND_LABELS } from "@/shared/printable-kinds";
 import { LineRegionHtml } from "@/features/printables/line-region-html";
 import { computeBadgeFramePt } from "@/features/printables/badge-frame";
 import { BADGE_FONT_FACE_CSS } from "@/features/printables/badge-font-css";
@@ -14,6 +19,31 @@ type BadgePreviewProps = {
   branding: BadgeBranding;
   config: BadgeConfig;
 };
+
+function FlagPreview({ flag, style }: { flag: FlagPlacement; style: CSSProperties }) {
+  const size = { width: flag.widthPt, height: flag.heightPt, alignSelf: "center", ...style };
+
+  if (flag.code) return <img src={flagUrl(flag.code)} alt="" draggable={false} style={size} />;
+
+  return (
+    <div
+      style={{
+        ...size,
+        display: "flex",
+        alignItems: "center",
+        justifyContent: "center",
+        boxSizing: "border-box",
+        border: "1px dashed #a1a1aa",
+        borderRadius: 2,
+        backgroundColor: "#f4f4f5",
+        color: "#71717a",
+        fontSize: Math.max(6, Math.min(flag.heightPt / 4, 14)),
+      }}
+    >
+      Flag
+    </div>
+  );
+}
 
 function HtmlBadgePreview({
   branding,
@@ -34,6 +64,7 @@ function HtmlBadgePreview({
   );
 
   const logoUrl = branding.logoUrl;
+  const flag = flagPlacement({ config, availableWidthPt: widthPt - layout.padding * 2 });
 
   const {
     padding,
@@ -124,6 +155,12 @@ function HtmlBadgePreview({
           justifyContent: "center",
         }}
       >
+        {flag ? (
+          <FlagPreview
+            flag={flag}
+            style={{ marginBottom: middleLines.length > 0 ? flag.gapPt : 0 }}
+          />
+        ) : null}
         <LineRegionHtml
           lines={middleLines}
           widthPt={widthPt - padding * 2}
@@ -220,15 +257,17 @@ export function BadgePreview({ branding, config }: BadgePreviewProps) {
     setLastValidGeometry(geometry);
   }
 
-  const renderedConfig = valid
-    ? config
-    : {
-        ...config,
-        paperSize: lastValidGeometry.paperSize,
-        sheetOrientation: lastValidGeometry.sheetOrientation,
-        sheetMarginMm: lastValidGeometry.sheetMarginMm,
-        badge: { ...config.badge, ...lastValidGeometry.badge },
-      };
+  const renderedConfig = printableFaceConfig(
+    valid
+      ? config
+      : {
+          ...config,
+          paperSize: lastValidGeometry.paperSize,
+          sheetOrientation: lastValidGeometry.sheetOrientation,
+          sheetMarginMm: lastValidGeometry.sheetMarginMm,
+          badge: { ...config.badge, ...lastValidGeometry.badge },
+        },
+  );
 
   const widthPt = mmToPt(renderedConfig.badge.widthMm);
   const heightPt = mmToPt(renderedConfig.badge.heightMm);
@@ -247,7 +286,7 @@ export function BadgePreview({ branding, config }: BadgePreviewProps) {
     <div className="flex justify-center">
       <div className="w-full max-w-sm" style={{ aspectRatio: cellAspectRatio }}>
         <svg
-          aria-label="Badge preview"
+          aria-label={`${PRINTABLE_KIND_LABELS[config.kind]} preview`}
           // eslint-disable-next-line jsx-a11y/prefer-tag-over-role -- An inline SVG cannot be an img.
           role="img"
           viewBox={`0 0 ${cellWidthPt} ${cellHeightPt}`}

@@ -1,8 +1,11 @@
 import type { RefinementCtx } from "zod";
+import { isCountryCode } from "./country";
 
 export type ParticipantAnswerValue = string | boolean | null;
 
-export type ParticipantFieldType = "text" | "textarea" | "select" | "checkbox";
+export type ParticipantFieldType = "text" | "textarea" | "select" | "checkbox" | "country";
+
+export type ParticipantFieldFilledBy = "participant" | "admin";
 
 export type AnswerFieldForValidation = {
   _id: string;
@@ -50,19 +53,25 @@ function addRequiredAnswerIssue(
   });
 }
 
-// fallow-ignore-next-line complexity -- each early return rejects one answer shape the select field cannot hold.
-function addSelectAnswerIssue(
+export function isValidChoiceAnswer(
+  field: Pick<AnswerFieldForValidation, "type" | "options">,
+  answer: string,
+): boolean {
+  if (answer.trim() === "") return true;
+
+  if (field.type === "select") return (field.options ?? []).includes(answer);
+
+  if (field.type === "country") return isCountryCode(answer);
+
+  return true;
+}
+
+function addChoiceAnswerIssue(
   answer: ParticipantAnswerValue | undefined,
   field: AnswerFieldForValidation,
   ctx: RefinementCtx,
 ) {
-  if (field.type !== "select") return;
-
-  if (answer === undefined || answer === null || answer === true || answer === false) return;
-
-  if (answer.trim() === "") return;
-
-  if ((field.options ?? []).includes(answer)) return;
+  if (!isTextAnswer(answer) || isValidChoiceAnswer(field, answer)) return;
 
   ctx.addIssue({
     code: "custom",
@@ -82,7 +91,7 @@ export function validateParticipantAnswers(
     addRequiredAnswerIssue(answer, field, ctx);
 
     if (options.validateSelectOptions) {
-      addSelectAnswerIssue(answer, field, ctx);
+      addChoiceAnswerIssue(answer, field, ctx);
     }
   }
 }

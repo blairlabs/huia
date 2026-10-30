@@ -1,10 +1,10 @@
-import { listActiveParticipantFields } from "./participantFields";
+import { listParticipantFilledFields } from "./participantFields";
 import { ConvexError } from "convex/values";
 import { internal } from "../_generated/api";
 import type { Doc, Id } from "../_generated/dataModel";
 import type { MutationCtx, QueryCtx } from "../_generated/server";
 import { isValidEmail } from "./email";
-import { isAnswerEmpty } from "@/shared/participant-answers";
+import { isAnswerEmpty, isValidChoiceAnswer } from "@/shared/participant-answers";
 import { incrementFieldAnswerCountsFromValues } from "@/convex/lib/participantFieldAnswerCounts";
 import { randomToken } from "./tokens";
 import { isEventFull } from "./capacity";
@@ -39,13 +39,10 @@ function validateTextAnswer(
   }
 }
 
-// fallow-ignore-next-line complexity -- the select branch validates text and field options in one pass.
-function validateSelectAnswer(field: Doc<"participantFields">, raw: AnswerValue): void {
+function validateChoiceAnswer(field: Doc<"participantFields">, raw: AnswerValue): void {
   validateTextAnswer(field, raw);
 
-  if (raw.trim() !== "" && !(field.options ?? []).includes(raw)) {
-    throw new ConvexError(`Select a valid ${field.label}`);
-  }
+  if (!isValidChoiceAnswer(field, raw)) throw new ConvexError(`Select a valid ${field.label}`);
 }
 
 // fallow-ignore-next-line complexity -- the switch has one arm per Participant Field type.
@@ -61,7 +58,8 @@ function validateAnswerType(field: Doc<"participantFields">, raw: AnswerValue): 
 
       return;
     case "select":
-      validateSelectAnswer(field, raw);
+    case "country":
+      validateChoiceAnswer(field, raw);
 
       return;
   }
@@ -72,7 +70,7 @@ export async function validateAndBuildFieldValues(
   event: Doc<"events">,
   answers: Record<string, AnswerValue>,
 ): Promise<FieldValues> {
-  const fields = await listActiveParticipantFields(ctx, event._id);
+  const fields = await listParticipantFilledFields(ctx, event._id);
 
   return buildFieldValuesFromFields(fields, answers);
 }

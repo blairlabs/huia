@@ -15,6 +15,7 @@ import {
 
 import { LINE_FONT_SIZE_MIN_PT } from "@/shared/badge-config";
 import { interpolate } from "@/shared/template-variables";
+import { countryByCode } from "@/shared/country";
 
 export {
   DEFAULT_LINE_TEXT_COLOR,
@@ -681,4 +682,47 @@ export function fitLineFontSize(text: string, baseSize: number, widthPt: number)
 
 export function linesForPosition(lines: BadgeLine[], position: BadgeLinePosition): BadgeLine[] {
   return lines.filter((line) => line.position === position).toSorted((a, b) => a.order - b.order);
+}
+
+const FLAG_TEXT_GAP_MM = 4;
+const PLACEHOLDER_FLAG_ASPECT_RATIO = 1.5;
+
+export type FlagPlacement = {
+  code: string | null;
+  widthPt: number;
+  heightPt: number;
+  gapPt: number;
+};
+
+export function flagPlacement({
+  config,
+  participant,
+  availableWidthPt,
+}: {
+  config: BadgeConfig;
+  participant?: BadgeParticipant;
+  availableWidthPt: number;
+}): FlagPlacement | null {
+  if (!config.flagFieldKey) return null;
+  const code = participant ? participant.flagCodesByKey[config.flagFieldKey] : null;
+
+  if (code === undefined) return null;
+
+  const aspectRatio =
+    (code ? countryByCode(code)?.aspectRatio : undefined) ?? PLACEHOLDER_FLAG_ASPECT_RATIO;
+
+  const heightPt = Math.min(mmToPt(config.flagHeightMm), availableWidthPt / aspectRatio);
+
+  return {
+    code,
+    widthPt: heightPt * aspectRatio,
+    heightPt,
+    gapPt: mmToPt(FLAG_TEXT_GAP_MM),
+  };
+}
+
+export function printableFaceConfig(config: BadgeConfig): BadgeConfig {
+  if (config.kind === "badge") return config;
+
+  return { ...config, cutGuides: { ...config.cutGuides, enabled: false } };
 }

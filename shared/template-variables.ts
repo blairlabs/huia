@@ -1,6 +1,8 @@
+import { countryName } from "./country";
+
 type AnswerValue = string | boolean | null;
 
-type FieldValueEntry = { value: AnswerValue };
+type FieldValueEntry = { value: AnswerValue; typeSnapshot?: string };
 
 type TemplateRegistration = {
   attendeeName: string;
@@ -17,14 +19,16 @@ export function isReservedVariableKey(key: string): boolean {
   return RESERVED_VARIABLE_KEYS.has(key);
 }
 
-export function formatAnswer(value: AnswerValue): string {
+export function formatAnswer(entry: FieldValueEntry | undefined): string {
+  const value = entry?.value ?? null;
+
   if (value === true) return "Yes";
 
   if (value === false) return "No";
 
   if (value === null) return "";
 
-  return value;
+  return entry?.typeSnapshot === "country" && value ? countryName(value) : value;
 }
 
 export function buildVariableMap(
@@ -38,7 +42,7 @@ export function buildVariableMap(
 
   for (const field of fields) {
     if (isReservedVariableKey(field.key)) continue;
-    vars[field.key] = formatAnswer(registration.fieldValues[field._id]?.value ?? null);
+    vars[field.key] = formatAnswer(registration.fieldValues[field._id]);
   }
 
   return vars;

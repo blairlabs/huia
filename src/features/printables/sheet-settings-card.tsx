@@ -3,7 +3,7 @@ import {
   OrientationImageLandscapeToPotraitIcon,
   OrientationImagePotraitToLandscapeIcon,
 } from "@hugeicons/core-free-icons";
-import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
+import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { Label } from "@/components/ui/label";
 import { Select, SelectContent, SelectItem, SelectTrigger } from "@/components/ui/select";
 import { Row, Stack } from "@/components/layout";
@@ -15,10 +15,57 @@ import {
   MIN_SHEET_MARGIN_MM,
 } from "@/features/printables/printable-types";
 import type { BadgeConfig } from "@/features/printables/printable-types";
+import { sheetDimensionsMm } from "@/shared/badge-geometry";
+import { formatMillimetres } from "@/lib/format";
+import { printableKindPreset, type PrintableKindPreset } from "@/shared/printable-kinds";
 import type {
   PrintablesFormApi,
   PrintablesValidationProps,
 } from "@/features/printables/printables-form-props";
+
+export function presetSheetSummary(preset: PrintableKindPreset): string {
+  const paper = preset.paperSize.toUpperCase();
+  const orientation = preset.sheetOrientation === "portrait" ? "portrait" : "landscape";
+
+  if (!preset.folded) return `One per ${paper} ${orientation} sheet.`;
+
+  return `One per ${paper} ${orientation} sheet, folded in half across the middle.`;
+}
+
+function PresetSheetCard({ preset }: { preset: PrintableKindPreset }) {
+  const sheet = sheetDimensionsMm(preset.paperSize, preset.sheetOrientation);
+
+  return (
+    <Card>
+      <CardHeader>
+        <CardTitle>Sheet</CardTitle>
+        <CardDescription>{presetSheetSummary(preset)}</CardDescription>
+      </CardHeader>
+      <CardContent>
+        <dl className="grid grid-cols-[auto_1fr] gap-x-6 gap-y-2 text-sm">
+          <dt className="text-muted-foreground">Sheet</dt>
+          <dd className="tabular-nums">
+            {formatMillimetres(sheet.width)} × {formatMillimetres(sheet.height)}
+          </dd>
+          <dt className="text-muted-foreground">{preset.folded ? "Each side" : "Size"}</dt>
+          <dd className="tabular-nums">
+            {formatMillimetres(preset.faceWidthMm)} × {formatMillimetres(preset.faceHeightMm)}
+          </dd>
+          {preset.folded ? (
+            <>
+              <dt className="text-muted-foreground">Fold</dt>
+              <dd className="tabular-nums">
+                {formatMillimetres(preset.faceHeightMm)} from the top
+              </dd>
+              <dt className="text-muted-foreground">Back</dt>
+              <dd>The top half prints upside down so both sides read upright.</dd>
+            </>
+          ) : null}
+        </dl>
+      </CardContent>
+    </Card>
+  );
+}
 
 export function SheetSettingsCard({
   config,
@@ -29,6 +76,10 @@ export function SheetSettingsCard({
   config: BadgeConfig;
   form: PrintablesFormApi;
 } & PrintablesValidationProps) {
+  const preset = printableKindPreset(config.kind);
+
+  if (preset) return <PresetSheetCard preset={preset} />;
+
   return (
     <Card>
       <CardHeader>

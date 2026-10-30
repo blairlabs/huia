@@ -20,6 +20,7 @@ type AnswerFieldRenderer = {
     options: Array<{ label: string; value: string }>;
   }) => ReactNode;
   CheckboxField: (props: { id: string; label: string; required?: boolean }) => ReactNode;
+  CountryField: (props: { id: string; label: string; required?: boolean }) => ReactNode;
 };
 
 function TextAnswerField({
@@ -95,11 +96,30 @@ function CheckboxAnswerField({
   );
 }
 
+function CountryAnswerField({
+  field,
+  participantField,
+  id,
+}: {
+  field: AnswerFieldRenderer;
+  participantField: ParticipantField;
+  id: string;
+}) {
+  return (
+    <field.CountryField
+      id={id}
+      label={participantField.label}
+      required={participantField.required}
+    />
+  );
+}
+
 const answerFieldByType = {
   text: TextAnswerField,
   textarea: TextareaAnswerField,
   select: SelectAnswerField,
   checkbox: CheckboxAnswerField,
+  country: CountryAnswerField,
 } as const;
 
 export function ParticipantAnswerField({

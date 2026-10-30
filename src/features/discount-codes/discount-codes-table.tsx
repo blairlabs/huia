@@ -21,11 +21,22 @@ import { FormDialog } from "@/components/form-dialog";
 import { useAppFormContext } from "@/components/forms/form";
 import { describeListCount } from "@/lib/describe-list-count";
 import { BULK_ACTION_BATCH_SIZE, runBatched } from "@/lib/run-batched";
-import { formatPrice, priceFromInput, priceToInput } from "@/lib/format";
+import {
+  dateTimeInputToTimestamp,
+  formatDateTime,
+  formatPrice,
+  priceFromInput,
+  priceToInput,
+} from "@/lib/format";
 import { toastError } from "@/lib/toast";
+import { useOrgTimeZone } from "@/hooks/use-org-time-zone";
 import type { CappedList } from "@/shared/capped-list";
 import { BulkDeleteDiscountCodesDialog } from "@/features/discount-codes/bulk-delete-discount-codes-dialog";
 import { DeleteDiscountCodeDialog } from "@/features/discount-codes/delete-discount-code-dialog";
+import {
+  timestampFromInput,
+  timestampToInput,
+} from "@/features/discount-codes/discount-code-window";
 import type { DiscountCode } from "@/features/discount-codes/discount-code-types";
 
 function formatValue(code: DiscountCode): string {
@@ -53,6 +64,8 @@ type DiscountCodeFormValues = {
   type: DiscountCode["type"];
   value: string;
   maxUses: string;
+  validFrom: string;
+  validUntil: string;
   active: boolean;
 };
 
@@ -62,6 +75,8 @@ function formStateForCode(code?: DiscountCode): DiscountCodeFormValues {
     type: code?.type ?? "percent",
     value: valueToInput(code),
     maxUses: code?.maxUses ? String(code.maxUses) : "",
+    validFrom: timestampToInput(code?.validFrom),
+    validUntil: timestampToInput(code?.validUntil),
     active: code?.active ?? true,
   };
 }
@@ -77,9 +92,38 @@ function discountCodeSchema(ticketPriceCents: number) {
       type: z.enum(["percent", "amount", "free"]),
       value: z.string(),
       maxUses: z.string(),
+      validFrom: z.string(),
+      validUntil: z.string(),
       active: z.boolean(),
     })
     .superRefine((form, ctx) => {
+      const validFrom = dateTimeInputToTimestamp(form.validFrom);
+      const validUntil = dateTimeInputToTimestamp(form.validUntil);
+
+      if (form.validFrom.trim() && validFrom === undefined) {
+        ctx.addIssue({
+          code: "custom",
+          message: "Choose a valid start date and time",
+          path: ["validFrom"],
+        });
+      }
+
+      if (form.validUntil.trim() && validUntil === undefined) {
+        ctx.addIssue({
+          code: "custom",
+          message: "Choose a valid end date and time",
+          path: ["validUntil"],
+        });
+      }
+
+      if (validFrom !== undefined && validUntil !== undefined && validFrom >= validUntil) {
+        ctx.addIssue({
+          code: "custom",
+          message: "End must be after the start",
+          path: ["validUntil"],
+        });
+      }
+
       if (form.maxUses.trim()) {
         const maxUses = Number(form.maxUses);
 
@@ -129,9 +173,21 @@ function discountCodeSchema(ticketPriceCents: number) {
 }
 
 function formatUses(code: DiscountCode): string {
-  const max = code.maxUses ?? "∞";
+  if (code.maxUses === undefined) return `${code.usedCount} used`;
 
-  return `${code.usedCount} / ${max}`;
+  return `${Math.max(0, code.maxUses - code.usedCount)} of ${code.maxUses} left`;
+}
+
+function formatWindow(code: DiscountCode, timeZone: string): string {
+  if (code.validFrom === undefined && code.validUntil === undefined) return "Always";
+
+  if (code.validFrom !== undefined && code.validUntil !== undefined) {
+    return `${formatDateTime(code.validFrom, timeZone)} – ${formatDateTime(code.validUntil, timeZone)}`;
+  }
+
+  if (code.validFrom !== undefined) return `From ${formatDateTime(code.validFrom, timeZone)}`;
+
+  return `Until ${formatDateTime(code.validUntil ?? 0, timeZone)}`;
 }
 
 function DiscountCodeFormFields({ ticketPriceCents }: { ticketPriceCents: number }) {
@@ -198,6 +254,26 @@ function DiscountCodeFormFields({ ticketPriceCents }: { ticketPriceCents: number
           />
         )}
       </form.AppField>
+      <form.AppField name="validFrom">
+        {(field) => (
+          <field.TextField
+            id="discount-valid-from"
+            label="Valid from (optional)"
+            type="datetime-local"
+            description="Leave blank to open immediately."
+          />
+        )}
+      </form.AppField>
+      <form.AppField name="validUntil">
+        {(field) => (
+          <field.TextField
+            id="discount-valid-until"
+            label="Valid until (optional)"
+            type="datetime-local"
+            description="Leave blank to never expire."
+          />
+        )}
+      </form.AppField>
       <form.AppField name="active">
         {(field) => <field.SwitchField id="discount-active" label="Active" inline />}
       </form.AppField>
@@ -239,6 +315,8 @@ function DiscountCodeDialog({
         const type = parsed.type;
         const discountValue = valueFromInput(type, parsed.value);
         const maxUses = parsed.maxUses.trim() ? Number(parsed.maxUses) : undefined;
+        const validFrom = timestampFromInput(parsed.validFrom, code?.validFrom);
+        const validUntil = timestampFromInput(parsed.validUntil, code?.validUntil);
 
         if (code) {
           await update({
@@ -247,6 +325,8 @@ function DiscountCodeDialog({
             type,
             value: discountValue,
             maxUses: maxUses ?? null,
+            validFrom: validFrom ?? null,
+            validUntil: validUntil ?? null,
             active: parsed.active,
           });
         } else {
@@ -256,6 +336,8 @@ function DiscountCodeDialog({
             type,
             value: discountValue,
             maxUses,
+            validFrom,
+            validUntil,
             active: parsed.active,
           });
         }
@@ -308,6 +390,7 @@ function ActiveCell({
 function buildColumns(
   eventId: Id<"events">,
   ticketPriceCents: number,
+  timeZone: string,
   onToggleActive: (discountCodeId: Id<"discountCodes">, active: boolean) => void,
 ): ColumnDef<DataTableFeatures, DiscountCode>[] {
   return [
@@ -331,9 +414,15 @@ function buildColumns(
       cell: ({ row }) => <span className="text-sm">{formatValue(row.original)}</span>,
     },
     {
+      id: "window",
+      meta: { label: "Window" },
+      header: "Window",
+      cell: ({ row }) => <span className="text-sm">{formatWindow(row.original, timeZone)}</span>,
+    },
+    {
       id: "uses",
-      meta: { label: "Uses" },
-      header: "Uses",
+      meta: { label: "Uses left" },
+      header: "Uses left",
       cell: ({ row }) => <span className="text-sm tabular-nums">{formatUses(row.original)}</span>,
     },
     {
@@ -364,6 +453,7 @@ export function DiscountCodesDataTable({
 }) {
   const toggleActive = useMutation(api.discountCodes.toggleActive);
   const setActiveMany = useMutation(api.discountCodes.setActiveMany);
+  const timeZone = useOrgTimeZone();
   const [createOpen, setCreateOpen] = useState(false);
   const [bulkDeleteOpen, setBulkDeleteOpen] = useState(false);
   const [bulkPending, setBulkPending] = useState(false);
@@ -378,8 +468,8 @@ export function DiscountCodesDataTable({
   );
 
   const columns = useMemo(
-    () => buildColumns(eventId, ticketPriceCents, onToggleActive),
-    [eventId, ticketPriceCents, onToggleActive],
+    () => buildColumns(eventId, ticketPriceCents, timeZone, onToggleActive),
+    [eventId, ticketPriceCents, timeZone, onToggleActive],
   );
 
   const table = useTable({

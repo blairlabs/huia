@@ -56,6 +56,34 @@ function validateDiscountValue(
   if (type !== "free") throw new ConvexError("Invalid discount type");
 }
 
+function isValidTimestamp(value: number): boolean {
+  return Number.isFinite(value) && !Number.isNaN(new Date(value).getTime());
+}
+
+function validateValidityWindow(validFrom?: number, validUntil?: number): void {
+  if (validFrom !== undefined && !isValidTimestamp(validFrom)) {
+    throw new ConvexError("The validity window start must be a valid date and time");
+  }
+
+  if (validUntil !== undefined && !isValidTimestamp(validUntil)) {
+    throw new ConvexError("The validity window end must be a valid date and time");
+  }
+
+  if (validFrom !== undefined && validUntil !== undefined && validFrom >= validUntil) {
+    throw new ConvexError("The validity window must end after it starts");
+  }
+}
+
+function assertDiscountWindowOpen(codeDoc: Doc<"discountCodes">, now: number): void {
+  if (codeDoc.validFrom !== undefined && now < codeDoc.validFrom) {
+    throw new ConvexError("This discount code is not yet open");
+  }
+
+  if (codeDoc.validUntil !== undefined && now >= codeDoc.validUntil) {
+    throw new ConvexError("This discount code has expired");
+  }
+}
+
 export async function findDiscountCode(
   ctx: MutationCtx,
   eventId: Id<"events">,
@@ -80,6 +108,9 @@ export async function resolveDiscount(
   const codeDoc = await findDiscountCode(ctx, event._id, codeString);
 
   if (!codeDoc || !codeDoc.active) throw new ConvexError("Invalid or inactive discount code");
+
+  assertDiscountWindowOpen(codeDoc, Date.now());
+
   const ownHolds = releasableHolds.filter((id) => id === codeDoc._id).length;
 
   if (codeDoc.maxUses !== undefined && codeDoc.usedCount - ownHolds >= codeDoc.maxUses) {
@@ -176,6 +207,8 @@ export const create = mutation({
     type: v.union(v.literal("percent"), v.literal("amount"), v.literal("free")),
     value: v.number(),
     maxUses: v.optional(v.number()),
+    validFrom: v.optional(v.number()),
+    validUntil: v.optional(v.number()),
     active: v.boolean(),
   },
   handler: async (ctx, args) => {
@@ -190,6 +223,8 @@ export const create = mutation({
       throw new ConvexError("Max uses must be a whole number of at least 1");
     }
 
+    validateValidityWindow(args.validFrom, args.validUntil);
+
     const existing = await ctx.db
       .query("discountCodes")
       .withIndex("by_event_and_code", (q) => q.eq("eventId", args.eventId).eq("code", code))
@@ -203,6 +238,8 @@ export const create = mutation({
       type: args.type,
       value: args.type === "free" ? 0 : args.value,
       maxUses: args.maxUses,
+      validFrom: args.validFrom,
+      validUntil: args.validUntil,
       usedCount: 0,
       active: args.active,
       updatedAt: Date.now(),
@@ -217,9 +254,11 @@ export const update = mutation({
     type: v.optional(v.union(v.literal("percent"), v.literal("amount"), v.literal("free"))),
     value: v.optional(v.number()),
     maxUses: v.optional(v.union(v.number(), v.null())),
+    validFrom: v.optional(v.union(v.number(), v.null())),
+    validUntil: v.optional(v.union(v.number(), v.null())),
     active: v.optional(v.boolean()),
   },
-  handler: async (ctx, { discountCodeId, maxUses, ...rest }) => {
+  handler: async (ctx, { discountCodeId, maxUses, validFrom, validUntil, ...rest }) => {
     const codeDoc = await ctx.db.get("discountCodes", discountCodeId);
 
     if (!codeDoc) throw new ConvexError("Discount code not found");
@@ -227,8 +266,14 @@ export const update = mutation({
 
     const nextType = rest.type ?? codeDoc.type;
     const nextValue = rest.value ?? codeDoc.value;
+    const nextValidFrom = validFrom === undefined ? codeDoc.validFrom : (validFrom ?? undefined);
+
+    const nextValidUntil =
+      validUntil === undefined ? codeDoc.validUntil : (validUntil ?? undefined);
 
     if (nextType !== "free") validateDiscountValue(nextType, nextValue, event.ticketPriceCents);
+
+    validateValidityWindow(nextValidFrom, nextValidUntil);
 
     const patch: Partial<Doc<"discountCodes">> = { updatedAt: Date.now() };
 
@@ -256,6 +301,10 @@ export const update = mutation({
     if (rest.active !== undefined) patch.active = rest.active;
 
     if (maxUses !== undefined) patch.maxUses = maxUses ?? undefined;
+
+    if (validFrom !== undefined) patch.validFrom = validFrom ?? undefined;
+
+    if (validUntil !== undefined) patch.validUntil = validUntil ?? undefined;
 
     if (nextType === "free") patch.value = 0;
 

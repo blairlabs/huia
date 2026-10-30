@@ -101,7 +101,7 @@ The amount an Event charges per Registration. Zero means the Event is free.
 _Avoid_: Fee, cost
 
 **Discount Code**:
-A code that reduces an Event's ticket price by a percentage, by a fixed amount, or to free. An Admin can deactivate it or cap how many times it can be used.
+A code that reduces an Event's ticket price by a percentage, by a fixed amount, or to free. An Admin can deactivate it, cap how many times it can be used, or restrict it to a validity window.
 _Avoid_: Coupon, promo code, voucher
 
 **Checkout**:

@@ -1,5 +1,20 @@
 export const APP_LOCALE = "en-NZ";
 
+const textCollator = new Intl.Collator(APP_LOCALE, { sensitivity: "base" });
+
+export function compareText(a: string, b: string): number {
+  return textCollator.compare(a, b);
+}
+
+const localDateTimeFormat = new Intl.DateTimeFormat(APP_LOCALE, {
+  dateStyle: "medium",
+  timeStyle: "short",
+});
+
+export function formatLocalDateTime(ts: number): string {
+  return localDateTimeFormat.format(new Date(ts));
+}
+
 const eventDateFormat = new Intl.DateTimeFormat(APP_LOCALE, {
   dateStyle: "full",
   timeZone: "UTC",

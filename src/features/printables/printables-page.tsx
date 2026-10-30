@@ -25,9 +25,10 @@ import { Text } from "@/components/text";
 import { PrintablesSkeleton } from "@/features/printables/printables-skeleton";
 import { ParticipantPicker } from "@/features/printables/participant-picker";
 import { PrintablesCustomizer } from "@/features/printables/printables-customizer";
+import { CheckInListCard } from "@/features/printables/check-in-list-card";
 import { generateBadgePdfBlob } from "@/features/printables/pdf/generate-pdf";
+import { downloadPdfBlob, pdfFilename, printPdfBlob } from "@/features/printables/print-pdf";
 import { normalizeBadgeExportConfig } from "@/features/printables/export-config";
-import { printPdfBlob } from "@/features/printables/print-pdf";
 import { useRasterizedLogos } from "@/features/printables/use-rasterized-logos";
 import { DEFAULT_BADGE_CONFIG } from "@/features/printables/printable-types";
 import type { BadgeBranding, BadgeConfig } from "@/features/printables/printable-types";
@@ -56,15 +57,6 @@ type Registration = FunctionReturnType<typeof api.registrations.listForEvent>["r
 type ParticipantField = FunctionReturnType<
   typeof api.participantFields.listForParticipantTable
 >[number];
-
-function slugifyFilename(name: string): string {
-  return (
-    name
-      .toLowerCase()
-      .replaceAll(/[^a-z0-9]+/g, "-")
-      .replaceAll(/^-+|-+$/g, "") || "badges"
-  );
-}
 
 function initialSelection(
   registrations: Registration[],
@@ -213,16 +205,8 @@ function PrintablesEditor({
         config,
       });
 
-      if (action === "download") {
-        const url = URL.createObjectURL(blob);
-        const link = document.createElement("a");
-        link.href = url;
-        link.download = `${slugifyFilename(event.name)}-badges.pdf`;
-        link.click();
-        URL.revokeObjectURL(url);
-      } else {
-        printPdfBlob(blob);
-      }
+      if (action === "download") downloadPdfBlob(blob, pdfFilename(event.name, "badges"));
+      else printPdfBlob(blob);
     } catch (err) {
       toastError(
         err,
@@ -331,6 +315,8 @@ function PrintablesEditor({
               </Row>
             </CardFooter>
           </Card>
+
+          <CheckInListCard event={event} registrations={registrations} fields={fields} />
         </Stack>
       </div>
     </Stack>

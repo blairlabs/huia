@@ -1,3 +1,25 @@
+export function slugifyFilename(name: string): string {
+  return (
+    name
+      .toLowerCase()
+      .replaceAll(/[^a-z0-9]+/g, "-")
+      .replaceAll(/^-+|-+$/g, "") || "event"
+  );
+}
+
+export function pdfFilename(name: string, suffix: string): string {
+  return `${slugifyFilename(name)}-${suffix}.pdf`;
+}
+
+export function downloadPdfBlob(blob: Blob, filename: string) {
+  const url = URL.createObjectURL(blob);
+  const link = document.createElement("a");
+  link.href = url;
+  link.download = filename;
+  link.click();
+  URL.revokeObjectURL(url);
+}
+
 export function printPdfBlob(blob: Blob) {
   const url = URL.createObjectURL(blob);
   const iframe = document.createElement("iframe");

@@ -15,6 +15,7 @@ import { Row, Stack } from "@/components/layout";
 import { Text } from "@/components/text";
 import { UndoCheckInDialog } from "@/features/check-in/undo-check-in-dialog";
 import { QrScanner } from "@/features/check-in/qr-scanner";
+import { CheckInListCard } from "@/features/printables/check-in-list-card";
 import { useBadgePrint } from "@/features/printables/use-badge-print";
 import { toastError } from "@/lib/toast";
 import { useDebouncedValue } from "@/features/check-in/use-debounced-value";
@@ -45,7 +46,7 @@ function ManualLookupEmptyState({ searching }: { searching: boolean }) {
 }
 
 export function CheckInPage() {
-  const { eventId } = useEvent();
+  const { eventId, event } = useEvent();
   const { printBadge, printingRegistrationId } = useBadgePrint(eventId);
   const [search, setSearch] = useState("");
   const debouncedSearch = useDebouncedValue(search.trim(), 250);
@@ -55,6 +56,14 @@ export function CheckInPage() {
       api.registrations.searchForEvent,
       debouncedSearch ? { eventId, term: debouncedSearch } : "skip",
     ),
+  );
+
+  const { data: registrations } = useQuery(
+    convexQuery(api.registrations.listForEvent, { eventId }),
+  );
+
+  const { data: fields } = useQuery(
+    convexQuery(api.participantFields.listForParticipantTable, { eventId }),
   );
 
   const checkInWithRollingQr = useMutation(api.tickets.checkInWithRollingQr);
@@ -171,6 +180,10 @@ export function CheckInPage() {
           </CardContent>
         </Card>
       </div>
+
+      {event && registrations && fields ? (
+        <CheckInListCard event={event} registrations={registrations.rows} fields={fields} />
+      ) : null}
     </Stack>
   );
 }

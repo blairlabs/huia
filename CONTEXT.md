@@ -129,8 +129,12 @@ _Avoid_: Scan (the act), redeem, admit
 ### Printables
 
 **Printable**:
-A document an Admin prints for an Event's Participants. Badges are the only kind so far.
+A document an Admin prints for an Event's Participants, such as Badges or a Check-in list.
 _Avoid_: Print, export
+
+**Check-in list**:
+A Printable listing an Event's Participants in surname order with a tick column, for checking people in at the door without a connection. It lists everyone, only those not yet arrived, or only those already checked in.
+_Avoid_: Attendance sheet, door list
 
 **Badge**:
 A Printable name tag for one Participant, tiled onto a paper sheet with others.

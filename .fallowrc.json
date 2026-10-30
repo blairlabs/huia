@@ -22,6 +22,7 @@
     "nitro.config.ts",
     "src/components/ui/*.tsx",
     "src/features/printables/pdf/badge-document.tsx",
+    "src/features/printables/pdf/check-in-list-document.tsx",
     "scripts/emulators/stripe/server.ts",
     "scripts/emulators/localAuth/server.ts"
   ]

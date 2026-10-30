@@ -263,6 +263,64 @@ export const create = mutation({
   },
 });
 
+const DUPLICATE_BATCH = 100;
+
+async function copyDiscountCodeBatch(
+  ctx: MutationCtx,
+  {
+    sourceEventId,
+    duplicatedEventId,
+    cursor,
+  }: {
+    sourceEventId: Id<"events">;
+    duplicatedEventId: Id<"events">;
+    cursor: string | null;
+  },
+): Promise<string | null> {
+  const page = await ctx.db
+    .query("discountCodes")
+    .withIndex("by_event", (q) => q.eq("eventId", sourceEventId))
+    .paginate({ numItems: DUPLICATE_BATCH, cursor });
+
+  const now = Date.now();
+
+  for (const discountCode of page.page) {
+    await ctx.db.insert("discountCodes", {
+      ...withoutSystemFields(discountCode),
+      eventId: duplicatedEventId,
+      usedCount: 0,
+      updatedAt: now,
+    });
+  }
+
+  return page.isDone ? null : page.continueCursor;
+}
+
+export const copyRemainingDiscountCodes = internalMutation({
+  args: {
+    sourceEventId: v.id("events"),
+    duplicatedEventId: v.id("events"),
+    cursor: v.string(),
+  },
+  handler: async (ctx, { sourceEventId, duplicatedEventId, cursor }) => {
+    if (!(await ctx.db.get("events", duplicatedEventId))) return;
+
+    const nextCursor = await copyDiscountCodeBatch(ctx, {
+      sourceEventId,
+      duplicatedEventId,
+      cursor,
+    });
+
+    if (nextCursor) {
+      await ctx.scheduler.runAfter(0, internal.events.copyRemainingDiscountCodes, {
+        sourceEventId,
+        duplicatedEventId,
+        cursor: nextCursor,
+      });
+    }
+  },
+});
+
 export const duplicate = mutation({
   args: { eventId: v.id("events"), name: v.string() },
   handler: async (ctx, { eventId, name }) => {
@@ -299,25 +357,18 @@ export const duplicate = mutation({
       });
     }
 
-    let discountCodeCursor: string | null = null;
+    const nextCursor = await copyDiscountCodeBatch(ctx, {
+      sourceEventId: eventId,
+      duplicatedEventId,
+      cursor: null,
+    });
 
-    while (true) {
-      const page = await ctx.db
-        .query("discountCodes")
-        .withIndex("by_event", (q) => q.eq("eventId", eventId))
-        .paginate({ numItems: LIST_LIMIT, cursor: discountCodeCursor });
-
-      for (const discountCode of page.page) {
-        await ctx.db.insert("discountCodes", {
-          ...withoutSystemFields(discountCode),
-          eventId: duplicatedEventId,
-          usedCount: 0,
-          updatedAt: now,
-        });
-      }
-
-      if (page.isDone) break;
-      discountCodeCursor = page.continueCursor;
+    if (nextCursor) {
+      await ctx.scheduler.runAfter(0, internal.events.copyRemainingDiscountCodes, {
+        sourceEventId: eventId,
+        duplicatedEventId,
+        cursor: nextCursor,
+      });
     }
 
     const template = await ctx.db

@@ -332,6 +332,18 @@ test("duplicating copies Discount Codes past the first read batch", async () => 
     name: "Bulk Code Copy",
   });
 
+  const codesBeforeContinuation = await t.run(
+    async (ctx) =>
+      await ctx.db
+        .query("discountCodes")
+        .withIndex("by_event", (q) => q.eq("eventId", duplicatedEventId))
+        .take(600),
+  );
+
+  expect(codesBeforeContinuation.length).toBeLessThan(501);
+
+  await t.finishAllScheduledFunctions(() => {});
+
   const copiedCodes = await t.run(
     async (ctx) =>
       await ctx.db

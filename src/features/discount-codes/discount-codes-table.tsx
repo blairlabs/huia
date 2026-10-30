@@ -24,7 +24,6 @@ import { BULK_ACTION_BATCH_SIZE, runBatched } from "@/lib/run-batched";
 import {
   dateTimeInputToTimestamp,
   formatDateTime,
-  formatDateTimeInputValue,
   formatPrice,
   priceFromInput,
   priceToInput,
@@ -34,6 +33,10 @@ import { useOrgTimeZone } from "@/hooks/use-org-time-zone";
 import type { CappedList } from "@/shared/capped-list";
 import { BulkDeleteDiscountCodesDialog } from "@/features/discount-codes/bulk-delete-discount-codes-dialog";
 import { DeleteDiscountCodeDialog } from "@/features/discount-codes/delete-discount-code-dialog";
+import {
+  timestampFromInput,
+  timestampToInput,
+} from "@/features/discount-codes/discount-code-window";
 import type { DiscountCode } from "@/features/discount-codes/discount-code-types";
 
 function formatValue(code: DiscountCode): string {
@@ -54,10 +57,6 @@ function valueFromInput(type: DiscountCode["type"], input: string): number {
   if (type === "free") return 0;
 
   return type === "percent" ? Number(input) : priceFromInput(input);
-}
-
-function timestampToInput(ts?: number): string {
-  return ts === undefined ? "" : formatDateTimeInputValue(new Date(ts));
 }
 
 type DiscountCodeFormValues = {
@@ -316,8 +315,8 @@ function DiscountCodeDialog({
         const type = parsed.type;
         const discountValue = valueFromInput(type, parsed.value);
         const maxUses = parsed.maxUses.trim() ? Number(parsed.maxUses) : undefined;
-        const validFrom = dateTimeInputToTimestamp(parsed.validFrom);
-        const validUntil = dateTimeInputToTimestamp(parsed.validUntil);
+        const validFrom = timestampFromInput(parsed.validFrom, code?.validFrom);
+        const validUntil = timestampFromInput(parsed.validUntil, code?.validUntil);
 
         if (code) {
           await update({

@@ -27,7 +27,7 @@ afterEach(() => {
   vi.useRealTimers();
 });
 
-async function setUpEventWithCode() {
+async function setUpEventWithCode(window: { validFrom?: number; validUntil?: number } = {}) {
   const t = convexTest(schema, modules);
 
   const { event, code } = await t.run(async (ctx) => {
@@ -42,12 +42,32 @@ async function setUpEventWithCode() {
       event: seededEvent,
       code: "SAVE",
       maxUses: 1,
+      ...window,
     });
 
     return { event: seededEvent, code: seededCode };
   });
 
   return { t, event, code };
+}
+
+async function setUpEventWithAdmin() {
+  const t = convexTest(schema, modules);
+
+  const seeded = await t.run(async (ctx) => {
+    const organization = await insertOrganization(ctx);
+
+    const seededEvent = await insertEvent(ctx, {
+      orgId: organization._id,
+      ticketPriceCents: 2_500,
+    });
+
+    const { user } = await insertAdmin(ctx, organization._id);
+
+    return { event: seededEvent, user };
+  });
+
+  return { t, event: seeded.event, asAdmin: t.withIdentity({ subject: seeded.user.subject }) };
 }
 
 function prepareCheckout(
@@ -106,23 +126,8 @@ test("an expired checkout releases its discount reservation", async () => {
 });
 
 test("a discount code cannot be used before its validity window opens", async () => {
-  const t = convexTest(schema, modules);
-
-  const { event, code } = await t.run(async (ctx) => {
-    const organization = await insertOrganization(ctx);
-
-    const seededEvent = await insertEvent(ctx, {
-      orgId: organization._id,
-      ticketPriceCents: 2_500,
-    });
-
-    const seededCode = await insertDiscountCode(ctx, {
-      event: seededEvent,
-      code: "SAVE",
-      validFrom: Date.parse("2026-10-29T09:00:00.000Z"),
-    });
-
-    return { event: seededEvent, code: seededCode };
+  const { t, event, code } = await setUpEventWithCode({
+    validFrom: Date.parse("2026-10-29T09:00:00.000Z"),
   });
 
   await expect(
@@ -133,24 +138,17 @@ test("a discount code cannot be used before its validity window opens", async ()
   expect(stored?.usedCount).toBe(0);
 });
 
+test("a discount code is open at its validFrom instant", async () => {
+  const { t, event } = await setUpEventWithCode({ validFrom: Date.now() });
+
+  const prepared = await prepareCheckout(t, event.slug, "ana@example.com", nextSubmissionKey());
+
+  expect(prepared.kind).toBe("paid");
+});
+
 test("a discount code cannot be used after its validity window closes", async () => {
-  const t = convexTest(schema, modules);
-
-  const { event, code } = await t.run(async (ctx) => {
-    const organization = await insertOrganization(ctx);
-
-    const seededEvent = await insertEvent(ctx, {
-      orgId: organization._id,
-      ticketPriceCents: 2_500,
-    });
-
-    const seededCode = await insertDiscountCode(ctx, {
-      event: seededEvent,
-      code: "SAVE",
-      validUntil: Date.parse("2026-10-27T09:00:00.000Z"),
-    });
-
-    return { event: seededEvent, code: seededCode };
+  const { t, event, code } = await setUpEventWithCode({
+    validUntil: Date.parse("2026-10-27T09:00:00.000Z"),
   });
 
   await expect(
@@ -161,25 +159,18 @@ test("a discount code cannot be used after its validity window closes", async ()
   expect(stored?.usedCount).toBe(0);
 });
 
+test("a discount code expires at its validUntil instant", async () => {
+  const { t, event } = await setUpEventWithCode({ validUntil: Date.now() });
+
+  await expect(
+    prepareCheckout(t, event.slug, "ana@example.com", nextSubmissionKey()),
+  ).rejects.toThrow("This discount code has expired");
+});
+
 test("a discount code inside its validity window can be used", async () => {
-  const t = convexTest(schema, modules);
-
-  const { event } = await t.run(async (ctx) => {
-    const organization = await insertOrganization(ctx);
-
-    const seededEvent = await insertEvent(ctx, {
-      orgId: organization._id,
-      ticketPriceCents: 2_500,
-    });
-
-    await insertDiscountCode(ctx, {
-      event: seededEvent,
-      code: "SAVE",
-      validFrom: Date.parse("2026-10-28T08:00:00.000Z"),
-      validUntil: Date.parse("2026-10-28T10:00:00.000Z"),
-    });
-
-    return { event: seededEvent };
+  const { t, event } = await setUpEventWithCode({
+    validFrom: Date.parse("2026-10-28T08:00:00.000Z"),
+    validUntil: Date.parse("2026-10-28T10:00:00.000Z"),
   });
 
   const prepared = await prepareCheckout(t, event.slug, "ana@example.com", nextSubmissionKey());
@@ -188,26 +179,11 @@ test("a discount code inside its validity window can be used", async () => {
 });
 
 test("an admin cannot save a validity window that ends before it starts", async () => {
-  const t = convexTest(schema, modules);
-
-  const seeded = await t.run(async (ctx) => {
-    const organization = await insertOrganization(ctx);
-
-    const seededEvent = await insertEvent(ctx, {
-      orgId: organization._id,
-      ticketPriceCents: 2_500,
-    });
-
-    const { user } = await insertAdmin(ctx, organization._id);
-
-    return { event: seededEvent, user };
-  });
-
-  const asAdmin = t.withIdentity({ subject: seeded.user.subject });
+  const { event, asAdmin } = await setUpEventWithAdmin();
 
   await expect(
     asAdmin.mutation(api.discountCodes.create, {
-      eventId: seeded.event._id,
+      eventId: event._id,
       code: "SAVE",
       type: "percent",
       value: 20,
@@ -216,6 +192,78 @@ test("an admin cannot save a validity window that ends before it starts", async 
       active: true,
     }),
   ).rejects.toThrow("The validity window must end after it starts");
+});
+
+test("an admin cannot save a validity window with timestamps that are not dates", async () => {
+  const { event, asAdmin } = await setUpEventWithAdmin();
+
+  await expect(
+    asAdmin.mutation(api.discountCodes.create, {
+      eventId: event._id,
+      code: "SAVE",
+      type: "percent",
+      value: 20,
+      validFrom: 1e20,
+      active: true,
+    }),
+  ).rejects.toThrow("The validity window start must be a valid date and time");
+
+  await expect(
+    asAdmin.mutation(api.discountCodes.create, {
+      eventId: event._id,
+      code: "SAVE",
+      type: "percent",
+      value: 20,
+      validUntil: 1e20,
+      active: true,
+    }),
+  ).rejects.toThrow("The validity window end must be a valid date and time");
+});
+
+test("updating one edge validates against the stored other edge", async () => {
+  const { t, event, asAdmin } = await setUpEventWithAdmin();
+
+  const code = await t.run(
+    async (ctx) =>
+      await insertDiscountCode(ctx, {
+        event,
+        code: "SAVE",
+        validFrom: Date.parse("2026-11-01T00:00:00.000Z"),
+        validUntil: Date.parse("2026-11-03T00:00:00.000Z"),
+      }),
+  );
+
+  await expect(
+    asAdmin.mutation(api.discountCodes.update, {
+      discountCodeId: code._id,
+      validUntil: Date.parse("2026-10-31T00:00:00.000Z"),
+    }),
+  ).rejects.toThrow("The validity window must end after it starts");
+});
+
+test("clearing one edge with null keeps the other edge", async () => {
+  const { t, event, asAdmin } = await setUpEventWithAdmin();
+
+  const validUntil = Date.parse("2026-11-03T00:00:00.000Z");
+
+  const code = await t.run(
+    async (ctx) =>
+      await insertDiscountCode(ctx, {
+        event,
+        code: "SAVE",
+        validFrom: Date.parse("2026-11-01T00:00:00.000Z"),
+        validUntil,
+      }),
+  );
+
+  await asAdmin.mutation(api.discountCodes.update, {
+    discountCodeId: code._id,
+    validFrom: null,
+  });
+
+  const stored = await t.run(async (ctx) => await ctx.db.get("discountCodes", code._id));
+  expect(stored?.validFrom).toBeUndefined();
+  expect(stored?.validUntil).toBe(validUntil);
 });
 
 test("sweepExpired releases discounts and only reschedules when the batch is full", async () => {

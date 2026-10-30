@@ -56,7 +56,19 @@ function validateDiscountValue(
   if (type !== "free") throw new ConvexError("Invalid discount type");
 }
 
+function isValidTimestamp(value: number): boolean {
+  return Number.isFinite(value) && !Number.isNaN(new Date(value).getTime());
+}
+
 function validateValidityWindow(validFrom?: number, validUntil?: number): void {
+  if (validFrom !== undefined && !isValidTimestamp(validFrom)) {
+    throw new ConvexError("The validity window start must be a valid date and time");
+  }
+
+  if (validUntil !== undefined && !isValidTimestamp(validUntil)) {
+    throw new ConvexError("The validity window end must be a valid date and time");
+  }
+
   if (validFrom !== undefined && validUntil !== undefined && validFrom >= validUntil) {
     throw new ConvexError("The validity window must end after it starts");
   }

@@ -6,6 +6,7 @@ import { toast } from "sonner";
 import { z } from "zod";
 import { PublicRegisterBreadcrumb } from "@/components/public/public-breadcrumbs";
 import { PolicyLinks } from "@/components/public/policy-links";
+import { EventSummary } from "@/features/public-event/event-summary";
 import { useAppForm } from "@/components/forms/form";
 import { Container, Stack } from "@/components/layout";
 import { Text } from "@/components/text";
@@ -18,7 +19,6 @@ import {
   saveCheckoutAttempt,
 } from "@/features/registration/checkout-attempt";
 import type { PublicEvent } from "@/features/public-event/use-public-event";
-import { formatPrice } from "@/lib/format";
 import { toastError } from "@/lib/toast";
 
 type RegisterArgs = FunctionArgs<typeof api.registrations.register>;
@@ -35,15 +35,11 @@ const answerValueSchema = z.union([z.string(), z.boolean(), z.null()]);
 
 export function RegistrationForm({
   event,
-  eventName,
   fields,
-  ticketPriceCents,
   org,
 }: {
-  event: string;
-  eventName: string;
+  event: PublicEvent["event"];
   fields: RegistrationField[];
-  ticketPriceCents: number;
   org: PublicEvent["org"];
 }) {
   const register = useMutation(api.registrations.register);
@@ -52,11 +48,11 @@ export function RegistrationForm({
   const submissionKeyRef = useRef<string | null>(null);
 
   useEffect(() => {
-    const returning = currentCheckoutAttempt(event);
+    const returning = currentCheckoutAttempt(event.slug);
 
     if (returning) submissionKeyRef.current = returning;
-  }, [event]);
-  const isPaid = ticketPriceCents > 0;
+  }, [event.slug]);
+  const isPaid = event.ticketPriceCents > 0;
 
   const registrationSchema = z
     .object({
@@ -91,7 +87,7 @@ export function RegistrationForm({
       const parsed = registrationSchema.parse(value);
 
       const payload = {
-        eventSlug: event,
+        eventSlug: event.slug,
         attendeeName: parsed.attendeeName,
         attendeeEmail: parsed.attendeeEmail,
         answers: parsed.answers,
@@ -100,7 +96,7 @@ export function RegistrationForm({
       try {
         if (isPaid) {
           submissionKeyRef.current ??= crypto.randomUUID();
-          saveCheckoutAttempt(event, submissionKeyRef.current);
+          saveCheckoutAttempt(event.slug, submissionKeyRef.current);
 
           const result = await createCheckout({
             ...payload,
@@ -109,7 +105,7 @@ export function RegistrationForm({
           });
 
           if ("accessToken" in result) {
-            clearCheckoutAttempt(event);
+            clearCheckoutAttempt(event.slug);
             submissionKeyRef.current = null;
             toast.success("You're registered!");
             await navigate({ to: "/t/$token", params: { token: result.accessToken } });
@@ -134,17 +130,10 @@ export function RegistrationForm({
   return (
     <Container size="5xl">
       <div className="mb-8">
-        <PublicRegisterBreadcrumb org={org} eventSlug={event} eventName={eventName} />
+        <PublicRegisterBreadcrumb org={org} eventSlug={event.slug} eventName={event.name} />
       </div>
       <Stack gap={6}>
-        <Stack gap={1}>
-          <Text variant="title">Register for {eventName}</Text>
-          <Text variant="muted">
-            {isPaid
-              ? `${formatPrice(ticketPriceCents)} · you'll complete payment on Stripe`
-              : "Free registration · a ticket will be emailed to you."}
-          </Text>
-        </Stack>
+        <EventSummary event={event} org={org} />
 
         <Card>
           <CardContent>
@@ -220,6 +209,11 @@ export function RegistrationForm({
                     {isPaid ? "Continue to payment" : "Complete registration"}
                   </form.SubmitButton>
                 </form.AppForm>
+                <Text variant="muted">
+                  {isPaid
+                    ? "You'll complete payment on Stripe."
+                    : "A ticket will be emailed to you."}
+                </Text>
               </Stack>
             </form>
           </CardContent>

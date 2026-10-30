@@ -70,13 +70,7 @@ function Register() {
 
   return (
     <PublicPage org={data.org}>
-      <RegistrationForm
-        event={event}
-        eventName={data.event.name}
-        fields={data.fields}
-        ticketPriceCents={data.event.ticketPriceCents}
-        org={data.org}
-      />
+      <RegistrationForm event={data.event} fields={data.fields} org={data.org} />
     </PublicPage>
   );
 }

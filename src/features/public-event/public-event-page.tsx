@@ -1,7 +1,6 @@
 import { Link, notFound } from "@tanstack/react-router";
-import { HugeiconsIcon } from "@hugeicons/react";
-import { Calendar03Icon, Location01Icon } from "@hugeicons/core-free-icons";
 import { WaitlistForm } from "@/features/public-event/waitlist-form";
+import { EventSummary } from "@/features/public-event/event-summary";
 import { buttonVariants } from "@/components/ui/button";
 import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip";
 import { Container, Row, Stack } from "@/components/layout";
@@ -10,9 +9,8 @@ import { RichTextRenderer } from "@/components/rich-text/rich-text-renderer";
 import { EventMap } from "@/components/map/event-map";
 import { PublicEventBreadcrumb } from "@/components/public/public-breadcrumbs";
 import { PublicPage } from "@/components/public/public-page";
-import { PolicyLink, PolicyLinks } from "@/components/public/policy-links";
+import { PolicyLinks } from "@/components/public/policy-links";
 import { cn } from "@/lib/utils";
-import { formatEventDates, formatPrice } from "@/lib/format";
 import { isAcceptingRegistrations, isWaitlistStatus } from "@/shared/event-status";
 import { hasRichTextContent } from "@/shared/rich-text-plain-text";
 import { usePublicEvent } from "@/features/public-event/use-public-event";
@@ -45,29 +43,7 @@ export function PublicEventPage({ event }: { event: string }) {
               </div>
             ) : null}
 
-            <Stack gap={2}>
-              <Text variant="display">{ev.name}</Text>
-              <Row gap={2} className="text-sm text-muted-foreground">
-                <HugeiconsIcon icon={Calendar03Icon} size={16} />
-                <span>{formatEventDates(ev.startDate, ev.endDate)}</span>
-              </Row>
-              {ev.location ? (
-                <Row gap={2} className="text-sm text-muted-foreground">
-                  <HugeiconsIcon icon={Location01Icon} size={16} />
-                  <span>{ev.location}</span>
-                </Row>
-              ) : null}
-              {ev.ticketPriceCents > 0 ? (
-                <Text variant="muted">
-                  {formatPrice(ev.ticketPriceCents)} per ticket
-                  {org.refundPolicyUrl ? (
-                    <>
-                      {" · "}
-                      <PolicyLink href={org.refundPolicyUrl}>Refund policy</PolicyLink>
-                    </>
-                  ) : null}
-                </Text>
-              ) : null}
+            <EventSummary event={ev} org={org}>
               {acceptingRegistrations &&
               ev.spotsRemaining !== null &&
               ev.spotsRemaining > 0 &&
@@ -76,7 +52,7 @@ export function PublicEventPage({ event }: { event: string }) {
                   {ev.spotsRemaining === 1 ? "1 spot left" : `${ev.spotsRemaining} spots left`}
                 </Text>
               ) : null}
-            </Stack>
+            </EventSummary>
 
             {ev.latitude !== undefined && ev.longitude !== undefined ? (
               <EventMap
@@ -132,7 +108,7 @@ export function PublicEventPage({ event }: { event: string }) {
               <RichTextRenderer content={ev.description} />
             ) : null}
 
-            <PolicyLinks org={org} className="text-muted-foreground" />
+            <PolicyLinks org={org} className="text-muted-foreground" showRefundPolicy={false} />
           </Stack>
         </Container>
       </div>

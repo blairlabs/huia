@@ -31,7 +31,9 @@ I ran events for WaiMUN, Waikato Model United Nations, with about 120 students a
 
 I built our website too, with my own form builder and Stripe payments. It worked, but I never trusted it. I worried that a payment would go through and the ticket would never be confirmed. Most student organisations can't build that, so they pay an event platform or fall back to payment links and bank transfers.
 
-Price mattered most. Even with sponsors, we charged students about $40 a ticket, and some drove an hour to come. Mailchimp, Adobe or an all-in-one platform like Eventbrite would have pushed that price up.
+Price mattered most. Even with sponsors, we charged students about $40 a ticket. Mailchimp, Adobe or an all-in-one platform like Eventbrite would have pushed that price up.
+
+Every registration meant a lot to us. These were students giving up a weekend for an academic debate event, and some drove an hour to get there.
 
 Lectern puts it all in one place that anyone on the team can use. It runs on a $5 server. Beyond that, each ticket costs [Stripe's card fee](https://stripe.com/nz/pricing), and email costs cents once [Amazon SES support](https://github.com/blairlabs/lectern/issues/184) lands.
 
@@ -41,7 +43,7 @@ Lectern puts it all in one place that anyone on the team can use. It runs on a $
 - Email Campaigns to participants, with delivery status
 - Badges designed in the browser, printed for everyone or reprinted one at a time
 - Tickets with a QR code that changes every 30 seconds, scanned at the door for Check-in
-- A Discord or Pushover message for every registration, so the team sees each person who believed in the event enough to buy a ticket
+- A Discord or Pushover message for every registration, so the whole team sees each one come in
 
 ## Docs
 

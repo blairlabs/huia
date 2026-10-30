@@ -302,7 +302,7 @@ test("duplicating an event copies its reusable setup into a fresh draft", async 
   expect(children.deliveries).toHaveLength(0);
 });
 
-test("duplicating copies Discount Codes past the first read batch", async () => {
+test("duplicating rejects an Event with more Discount Codes than it can copy atomically", async () => {
   const t = setUpApp();
 
   const { event, user } = await t.run(async (ctx) => {
@@ -327,33 +327,12 @@ test("duplicating copies Discount Codes past the first read batch", async () => 
 
   const asAdmin = t.withIdentity({ subject: user.subject });
 
-  const duplicatedEventId = await asAdmin.mutation(api.events.duplicate, {
-    eventId: event._id,
-    name: "Bulk Code Copy",
-  });
-
-  const codesBeforeContinuation = await t.run(
-    async (ctx) =>
-      await ctx.db
-        .query("discountCodes")
-        .withIndex("by_event", (q) => q.eq("eventId", duplicatedEventId))
-        .take(600),
-  );
-
-  expect(codesBeforeContinuation.length).toBeLessThan(501);
-
-  await t.finishAllScheduledFunctions(() => {});
-
-  const copiedCodes = await t.run(
-    async (ctx) =>
-      await ctx.db
-        .query("discountCodes")
-        .withIndex("by_event", (q) => q.eq("eventId", duplicatedEventId))
-        .take(600),
-  );
-
-  expect(copiedCodes).toHaveLength(501);
-  expect(copiedCodes.every((discountCode) => discountCode.usedCount === 0)).toBe(true);
+  await expect(
+    asAdmin.mutation(api.events.duplicate, {
+      eventId: event._id,
+      name: "Bulk Code Copy",
+    }),
+  ).rejects.toThrow("This Event has more than 500 Discount Codes and can't be duplicated");
 });
 
 test("only an admin can duplicate an event", async () => {

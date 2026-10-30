@@ -263,64 +263,6 @@ export const create = mutation({
   },
 });
 
-const DUPLICATE_BATCH = 100;
-
-async function copyDiscountCodeBatch(
-  ctx: MutationCtx,
-  {
-    sourceEventId,
-    duplicatedEventId,
-    cursor,
-  }: {
-    sourceEventId: Id<"events">;
-    duplicatedEventId: Id<"events">;
-    cursor: string | null;
-  },
-): Promise<string | null> {
-  const page = await ctx.db
-    .query("discountCodes")
-    .withIndex("by_event", (q) => q.eq("eventId", sourceEventId))
-    .paginate({ numItems: DUPLICATE_BATCH, cursor });
-
-  const now = Date.now();
-
-  for (const discountCode of page.page) {
-    await ctx.db.insert("discountCodes", {
-      ...withoutSystemFields(discountCode),
-      eventId: duplicatedEventId,
-      usedCount: 0,
-      updatedAt: now,
-    });
-  }
-
-  return page.isDone ? null : page.continueCursor;
-}
-
-export const copyRemainingDiscountCodes = internalMutation({
-  args: {
-    sourceEventId: v.id("events"),
-    duplicatedEventId: v.id("events"),
-    cursor: v.string(),
-  },
-  handler: async (ctx, { sourceEventId, duplicatedEventId, cursor }) => {
-    if (!(await ctx.db.get("events", duplicatedEventId))) return;
-
-    const nextCursor = await copyDiscountCodeBatch(ctx, {
-      sourceEventId,
-      duplicatedEventId,
-      cursor,
-    });
-
-    if (nextCursor) {
-      await ctx.scheduler.runAfter(0, internal.events.copyRemainingDiscountCodes, {
-        sourceEventId,
-        duplicatedEventId,
-        cursor: nextCursor,
-      });
-    }
-  },
-});
-
 export const duplicate = mutation({
   args: { eventId: v.id("events"), name: v.string() },
   handler: async (ctx, { eventId, name }) => {
@@ -328,6 +270,17 @@ export const duplicate = mutation({
     const trimmedName = name.trim();
 
     if (trimmedName === "") throw new ConvexError("Name is required");
+
+    const discountCodes = await ctx.db
+      .query("discountCodes")
+      .withIndex("by_event", (q) => q.eq("eventId", eventId))
+      .take(CAPPED_LIST_READ_LIMIT);
+
+    if (discountCodes.length > LIST_LIMIT) {
+      throw new ConvexError(
+        `This Event has more than ${LIST_LIMIT} Discount Codes and can't be duplicated`,
+      );
+    }
 
     const now = Date.now();
 
@@ -357,17 +310,12 @@ export const duplicate = mutation({
       });
     }
 
-    const nextCursor = await copyDiscountCodeBatch(ctx, {
-      sourceEventId: eventId,
-      duplicatedEventId,
-      cursor: null,
-    });
-
-    if (nextCursor) {
-      await ctx.scheduler.runAfter(0, internal.events.copyRemainingDiscountCodes, {
-        sourceEventId: eventId,
-        duplicatedEventId,
-        cursor: nextCursor,
+    for (const discountCode of discountCodes) {
+      await ctx.db.insert("discountCodes", {
+        ...withoutSystemFields(discountCode),
+        eventId: duplicatedEventId,
+        usedCount: 0,
+        updatedAt: now,
       });
     }
 

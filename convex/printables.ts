@@ -241,7 +241,11 @@ export const deleteTemplate = mutation({
 
     await ctx.db.delete("printableTemplates", templateId);
     await Promise.all(
-      uploads.map((upload) => ctx.db.delete("printableSponsorLogoUploads", upload._id)),
+      uploads.map(async (upload) => {
+        if (upload.pendingStorageId) await ctx.storage.delete(upload.pendingStorageId);
+
+        await ctx.db.delete("printableSponsorLogoUploads", upload._id);
+      }),
     );
     await releaseSponsorLogoStorage(
       ctx,

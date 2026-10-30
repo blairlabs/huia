@@ -119,3 +119,39 @@ test("a printable name cannot be blank", async () => {
     }),
   ).rejects.toThrow("Give the printable a name");
 });
+
+test("deleting a printable also deletes its unfinished sponsor logo uploads", async () => {
+  const { t, event, asAdmin } = await setUpEvent();
+
+  const templateId = await asAdmin.mutation(api.printables.createTemplate, {
+    eventId: event._id,
+    name: "Badges",
+    ...defaultConfigForKind("badge"),
+  });
+
+  const pendingStorageId = await t.run(async (ctx) => {
+    const id = await ctx.storage.store(new Blob(["logo"], { type: "image/png" }));
+    await ctx.db.insert("printableSponsorLogoUploads", {
+      orgId: event.orgId,
+      eventId: event._id,
+      templateId,
+      pendingStorageId: id,
+      pendingExpiresAt: Date.now() + 60_000,
+      updatedAt: Date.now(),
+    });
+
+    return id;
+  });
+
+  await asAdmin.mutation(api.printables.deleteTemplate, { templateId });
+
+  const remaining = await t.run(async (ctx) => ({
+    file: await ctx.storage.getUrl(pendingStorageId),
+    uploads: await ctx.db
+      .query("printableSponsorLogoUploads")
+      .withIndex("by_template", (q) => q.eq("templateId", templateId))
+      .take(1),
+  }));
+
+  expect(remaining).toEqual({ file: null, uploads: [] });
+});

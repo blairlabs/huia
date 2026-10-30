@@ -268,6 +268,8 @@ export default defineSchema({
     type: v.union(v.literal("percent"), v.literal("amount"), v.literal("free")),
     value: v.number(),
     maxUses: v.optional(v.number()),
+    validFrom: v.optional(v.number()),
+    validUntil: v.optional(v.number()),
     usedCount: v.number(),
     active: v.boolean(),
     updatedAt: v.number(),

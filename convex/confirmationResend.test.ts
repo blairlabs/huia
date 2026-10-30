@@ -143,9 +143,28 @@ test("the cooldown lifts after ten minutes and every resend gets a fresh idempot
   });
 
   expect((await readResend(t, event._id))?.totalCount).toBe(2);
-  expect(confirmationResendIdempotencyKey(first.ticket.accessToken, 1)).not.toBe(
-    confirmationResendIdempotencyKey(first.ticket.accessToken, 2),
+  expect(confirmationResendIdempotencyKey(first.ticket.accessToken, "resend_a", 1)).not.toBe(
+    confirmationResendIdempotencyKey(first.ticket.accessToken, "resend_a", 2),
   );
+});
+
+test("a corrected email gets a different key for its first resend", async () => {
+  const { t, event } = await setUpConfirmationResends();
+
+  const first = await t.mutation(internal.lib.confirmationResends.reserve, {
+    eventId: event._id,
+    email: "old@example.com",
+  });
+
+  const corrected = await t.mutation(internal.lib.confirmationResends.reserve, {
+    eventId: event._id,
+    email: "new@example.com",
+  });
+
+  expect(corrected.resendId).not.toBe(first.resendId);
+  expect(
+    confirmationResendIdempotencyKey("token", corrected.resendId, corrected.resendNumber),
+  ).not.toBe(confirmationResendIdempotencyKey("token", first.resendId, first.resendNumber));
 });
 
 test("the daily cap slides instead of resetting at a fixed boundary", async () => {

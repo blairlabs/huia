@@ -16,6 +16,11 @@ export type ConfirmationResendTarget = {
   accessToken: string;
 };
 
+type ConfirmationReservation = {
+  resendId: Id<"confirmationResends">;
+  resendNumber: number;
+};
+
 function cooldownMessage(remainingMs: number): string {
   const minutes = Math.max(1, Math.ceil(remainingMs / 60_000));
 
@@ -27,7 +32,7 @@ async function reserveConfirmationResend(
   eventId: Id<"events">,
   email: string,
   now: number,
-): Promise<number> {
+): Promise<ConfirmationReservation> {
   const event = await ctx.db.get("events", eventId);
 
   if (!event) throw new ConvexError("Event not found");
@@ -38,7 +43,7 @@ async function reserveConfirmationResend(
     .unique();
 
   if (!existing) {
-    await ctx.db.insert("confirmationResends", {
+    const resendId = await ctx.db.insert("confirmationResends", {
       eventId,
       email,
       lastRequestedAt: now,
@@ -46,7 +51,7 @@ async function reserveConfirmationResend(
       totalCount: 1,
     });
 
-    return 1;
+    return { resendId, resendNumber: 1 };
   }
 
   const cooldownEndsAt = existing.lastRequestedAt + CONFIRMATION_RESEND_COOLDOWN_MS;
@@ -71,31 +76,42 @@ async function reserveConfirmationResend(
     totalCount,
   });
 
-  return totalCount;
+  return { resendId: existing._id, resendNumber: totalCount };
 }
 
 export const reserve = internalMutation({
   args: { eventId: v.id("events"), email: v.string() },
-  returns: v.number(),
+  returns: v.object({ resendId: v.id("confirmationResends"), resendNumber: v.number() }),
   handler: async (ctx, { eventId, email }) =>
     await reserveConfirmationResend(ctx, eventId, email.trim().toLowerCase(), Date.now()),
 });
 
-export function confirmationResendIdempotencyKey(accessToken: string, resendNumber: number) {
-  return `confirmation:${accessToken}:resend:${resendNumber}`;
+export function confirmationResendIdempotencyKey(
+  accessToken: string,
+  resendId: string,
+  resendNumber: number,
+) {
+  return `confirmation:${accessToken}:resend:${resendId}:${resendNumber}`;
 }
 
 export async function sendConfirmationResend(
   ctx: ActionCtx,
   target: ConfirmationResendTarget,
 ): Promise<ConfirmationSendResult> {
-  const resendNumber: number = await ctx.runMutation(internal.lib.confirmationResends.reserve, {
-    eventId: target.eventId,
-    email: target.email,
-  });
+  const reservation: ConfirmationReservation = await ctx.runMutation(
+    internal.lib.confirmationResends.reserve,
+    {
+      eventId: target.eventId,
+      email: target.email,
+    },
+  );
 
   return await ctx.runAction(internal.communications.emails.sendConfirmation, {
     accessToken: target.accessToken,
-    idempotencyKey: confirmationResendIdempotencyKey(target.accessToken, resendNumber),
+    idempotencyKey: confirmationResendIdempotencyKey(
+      target.accessToken,
+      reservation.resendId,
+      reservation.resendNumber,
+    ),
   });
 }

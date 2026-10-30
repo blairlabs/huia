@@ -28,6 +28,10 @@ async function reserveConfirmationResend(
   email: string,
   now: number,
 ): Promise<number> {
+  const event = await ctx.db.get("events", eventId);
+
+  if (!event) throw new ConvexError("Event not found");
+
   const existing = await ctx.db
     .query("confirmationResends")
     .withIndex("by_event_and_email", (q) => q.eq("eventId", eventId).eq("email", email))

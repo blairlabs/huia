@@ -1,7 +1,7 @@
 /// <reference types="vite/client" />
 import { convexTest } from "convex-test";
 import { afterEach, beforeEach, expect, test, vi } from "vitest";
-import { api } from "./_generated/api";
+import { api, internal } from "./_generated/api";
 import type { Id } from "./_generated/dataModel";
 import schema from "./schema";
 import {
@@ -178,4 +178,25 @@ test("an unknown ticket token cannot send an email", async () => {
   await expect(
     t.action(api.tickets.resendConfirmation, { accessToken: "missing-token" }),
   ).rejects.toThrow("Ticket not found");
+});
+
+test("a resend reserved after its event is deleted leaves no record behind", async () => {
+  const { t, event, first } = await setUpConfirmationResends();
+
+  const target = await t.query(internal.tickets.resendTarget, {
+    accessToken: first.ticket.accessToken,
+  });
+
+  await t.mutation(internal.events.cascadeDelete, { eventId: event._id });
+
+  await expect(
+    t.mutation(internal.lib.confirmationResends.reserve, {
+      eventId: target.eventId,
+      email: target.email,
+    }),
+  ).rejects.toThrow("Event not found");
+
+  const remaining = await t.run(async (ctx) => await ctx.db.query("confirmationResends").take(10));
+
+  expect(remaining).toHaveLength(0);
 });

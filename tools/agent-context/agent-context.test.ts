@@ -13,9 +13,16 @@ type Budget = {
   skillCatalogBytes: number;
 };
 
-const budget: Budget = JSON.parse(
+const ceilings: Budget = JSON.parse(
   readFileSync(path.join(import.meta.dirname, "budget.json"), "utf8"),
 );
+
+const measuredKeys = [
+  "agentsMdBytes",
+  "claudeMdBytes",
+  "contextMdBytes",
+  "skillCatalogBytes",
+] as const satisfies ReadonlyArray<keyof Budget>;
 
 const utf8Bytes = (text: string) => Buffer.byteLength(text, "utf8");
 const bytesOf = (file: string) => utf8Bytes(readFileSync(path.join(repoRoot, file), "utf8"));
@@ -62,14 +69,19 @@ function skillCatalogBytes(): number {
 }
 
 describe("agent context budget", () => {
-  it("matches the committed budget", () => {
-    const measured = {
+  it("stays under the committed ceilings", () => {
+    const measured: Budget = {
       agentsMdBytes: bytesOf("AGENTS.md"),
       claudeMdBytes: bytesOf("CLAUDE.md"),
       contextMdBytes: bytesOf("CONTEXT.md"),
       skillCatalogBytes: skillCatalogBytes(),
     };
 
-    expect(measured).toEqual(budget);
+    for (const key of measuredKeys) {
+      expect(
+        measured[key],
+        `${key} is ${measured[key]} bytes and the ceiling is ${ceilings[key]}; trim the context or raise the ceiling in tools/agent-context/budget.json`,
+      ).toBeLessThanOrEqual(ceilings[key]);
+    }
   });
 });

@@ -47,4 +47,4 @@ Run `pnpm db:reset` to empty the database, file storage and Stripe emulator stat
 
 ## Detail
 
-See the README: "Local sign-in", "Dev dataset", "Payments locally", "Email locally".
+See `docs/local-development.md`: "Sign-in", "Dev dataset", "Payments", "Email".

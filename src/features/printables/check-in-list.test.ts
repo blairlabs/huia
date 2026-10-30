@@ -26,6 +26,11 @@ describe("isCheckedIn", () => {
     expect(isCheckedIn(registration("Ada Lovelace"))).toBe(false);
     expect(isCheckedIn({ ticket: null })).toBe(false);
   });
+
+  it("uses the flag carried by the paginated export rows", () => {
+    expect(isCheckedIn({ checkedIn: true })).toBe(true);
+    expect(isCheckedIn({ checkedIn: false, ticket: { checkedInAt: 1 } })).toBe(false);
+  });
 });
 
 describe("checkInListRows", () => {
@@ -35,7 +40,7 @@ describe("checkInListRows", () => {
     registration("Alan Turing", { checkedIn: true }),
   ];
 
-  it("includes everyone and sorts the door list by surname", () => {
+  it("includes everyone and sorts the check-in list by surname", () => {
     expect(checkInListRows(participants, "all").map((row) => row.attendeeName)).toEqual([
       "Grace Hopper",
       "Ada Lovelace",
@@ -53,6 +58,17 @@ describe("checkInListRows", () => {
     expect(checkInListRows(participants, "checked-in").map((row) => row.attendeeName)).toEqual([
       "Ada Lovelace",
       "Alan Turing",
+    ]);
+  });
+
+  it("filters export rows that carry checkedIn instead of a ticket", () => {
+    const exported = [
+      { ...registration("Ada Lovelace"), checkedIn: true },
+      { ...registration("Grace Hopper"), checkedIn: false },
+    ];
+
+    expect(checkInListRows(exported, "checked-in").map((row) => row.attendeeName)).toEqual([
+      "Ada Lovelace",
     ]);
   });
 });

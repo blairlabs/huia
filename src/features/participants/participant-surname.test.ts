@@ -2,7 +2,7 @@ import { describe, expect, it } from "vitest";
 import { participantSurname, sortBySurname } from "./participant-surname";
 
 describe("participantSurname", () => {
-  it("uses the final word so the door list reads by surname", () => {
+  it("uses the final word so the check-in list reads by surname", () => {
     expect(participantSurname("Ada Lovelace")).toBe("Lovelace");
     expect(participantSurname("Grace Brewster Murray Hopper")).toBe("Hopper");
   });

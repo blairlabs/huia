@@ -182,7 +182,7 @@ export function CheckInPage() {
       </div>
 
       {event && registrations && fields ? (
-        <CheckInListCard event={event} registrations={registrations.rows} fields={fields} />
+        <CheckInListCard event={event} registrations={registrations} fields={fields} />
       ) : null}
     </Stack>
   );

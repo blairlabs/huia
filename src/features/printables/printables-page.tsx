@@ -32,6 +32,7 @@ import { normalizeBadgeExportConfig } from "@/features/printables/export-config"
 import { useRasterizedLogos } from "@/features/printables/use-rasterized-logos";
 import { DEFAULT_BADGE_CONFIG } from "@/features/printables/printable-types";
 import type { BadgeBranding, BadgeConfig } from "@/features/printables/printable-types";
+import type { RegistrationList } from "@/features/participants/participant-types";
 import { DEFAULT_LINE_TEXT_COLOR } from "@/features/printables/badge-layout";
 import { badgeBrandingFor } from "@/features/printables/badge-branding";
 import { resolveParticipant, templateToConfig } from "@/features/printables/badge-template-config";
@@ -52,14 +53,12 @@ const BadgePreview = lazy(() =>
 
 type Template = FunctionReturnType<typeof api.printables.getTemplate>;
 
-type Registration = FunctionReturnType<typeof api.registrations.listForEvent>["rows"][number];
-
 type ParticipantField = FunctionReturnType<
   typeof api.participantFields.listForParticipantTable
 >[number];
 
 function initialSelection(
-  registrations: Registration[],
+  registrations: RegistrationList["rows"],
   ids: string | undefined,
 ): Set<Id<"registrations">> {
   const preselected = ids
@@ -110,7 +109,7 @@ export function PrintablesPage({ ids }: { ids: string | undefined }) {
       event={event}
       org={org}
       template={template}
-      registrations={registrations.rows}
+      registrations={registrations}
       fields={fields}
       ids={ids}
     />
@@ -130,7 +129,7 @@ function PrintablesEditor({
   event: EventDoc;
   org: OrgDoc;
   template: Template;
-  registrations: Registration[];
+  registrations: RegistrationList;
   fields: ParticipantField[];
   ids: string | undefined;
 }) {
@@ -163,7 +162,7 @@ function PrintablesEditor({
   useSyncedForm(form, template?.updatedAt, eventId, () => savedConfig);
 
   const [selected, setSelected] = useState<Set<Id<"registrations">>>(() =>
-    initialSelection(registrations, ids),
+    initialSelection(registrations.rows, ids),
   );
 
   const [downloading, setDownloading] = useState(false);
@@ -182,7 +181,7 @@ function PrintablesEditor({
   );
 
   const selectedRegistrations = useMemo(
-    () => registrations.filter((reg) => selected.has(reg._id)),
+    () => registrations.rows.filter((reg) => selected.has(reg._id)),
     [registrations, selected],
   );
 
@@ -240,7 +239,7 @@ function PrintablesEditor({
       <div className="grid items-start gap-6 lg:grid-cols-[1fr_22rem]">
         <Stack gap={6}>
           <ParticipantPicker
-            registrations={registrations}
+            registrations={registrations.rows}
             selected={selected}
             onChange={setSelected}
           />

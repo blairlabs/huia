@@ -1,6 +1,9 @@
 import { useMemo, useState } from "react";
+import { useConvex } from "convex/react";
+import type { FunctionReturnType } from "convex/server";
 import { HugeiconsIcon } from "@hugeicons/react";
 import { Download04Icon, FileExportIcon, PrinterIcon } from "@hugeicons/core-free-icons";
+import { api } from "@/convex/_generated/api";
 import { Button } from "@/components/ui/button";
 import {
   Card,
@@ -20,10 +23,11 @@ import {
 import { Row, Stack } from "@/components/layout";
 import { Text } from "@/components/text";
 import { downloadCsv } from "@/lib/csv";
+import { fetchAllPages } from "@/lib/fetch-all-pages";
 import { formatLocalDateTime } from "@/lib/format";
 import { toastError } from "@/lib/toast";
 import type { EventDoc } from "@/lib/convex-queries";
-import type { ParticipantField, Registration } from "@/features/participants/participant-types";
+import type { ParticipantField, RegistrationList } from "@/features/participants/participant-types";
 import {
   buildParticipantsCsv,
   participantsCsvFilename,
@@ -42,6 +46,10 @@ import { downloadPdfBlob, pdfFilename, printPdfBlob } from "@/features/printable
 
 type BusyAction = "print" | "download" | "csv" | null;
 
+type ExportRow = FunctionReturnType<typeof api.registrations.exportPage>["page"][number];
+
+const EXPORT_PAGE_SIZE = 500;
+
 function generatedAtLabel() {
   return formatLocalDateTime(Date.now());
 }
@@ -51,21 +59,35 @@ export function CheckInListCard({
   registrations,
   fields,
 }: {
-  event: Pick<EventDoc, "name" | "slug">;
-  registrations: Registration[];
+  event: Pick<EventDoc, "_id" | "name" | "slug">;
+  registrations: RegistrationList;
   fields: ParticipantField[];
 }) {
+  const convex = useConvex();
   const [variant, setVariant] = useState<CheckInListVariant>("all");
   const [busy, setBusy] = useState<BusyAction>(null);
 
-  const rows = useMemo(() => checkInListRows(registrations, variant), [registrations, variant]);
+  const visibleRows = useMemo(
+    () => checkInListRows(registrations.rows, variant),
+    [registrations.rows, variant],
+  );
 
-  const canExport = rows.length > 0 && busy === null;
+  const canExport = (visibleRows.length > 0 || registrations.truncated) && busy === null;
+
+  async function fetchRegistrationRows(): Promise<ExportRow[]> {
+    return fetchAllPages((cursor) =>
+      convex.query(api.registrations.exportPage, {
+        eventId: event._id,
+        paginationOpts: { numItems: EXPORT_PAGE_SIZE, cursor },
+      }),
+    );
+  }
 
   async function exportPdf(action: "print" | "download") {
     setBusy(action);
 
     try {
+      const rows = checkInListRows(await fetchRegistrationRows(), variant);
       const pdfFields = fields.map((field) => ({ id: field._id, label: field.label }));
 
       const blob = await generateCheckInListPdfBlob({
@@ -90,10 +112,12 @@ export function CheckInListCard({
     }
   }
 
-  function exportCsv() {
+  async function exportCsv() {
     setBusy("csv");
 
     try {
+      const rows = checkInListRows(await fetchRegistrationRows(), variant);
+
       const csv = buildParticipantsCsv(
         rows.map((row) => ({
           attendeeName: row.attendeeName,
@@ -117,7 +141,7 @@ export function CheckInListCard({
       <CardHeader>
         <CardTitle>Check-in list</CardTitle>
         <CardDescription>
-          A printable door list with a tick column, for when the wifi does not cooperate.
+          A printable check-in list with a tick column, for when the wifi does not cooperate.
         </CardDescription>
       </CardHeader>
       <CardContent>
@@ -141,8 +165,15 @@ export function CheckInListCard({
             </SelectContent>
           </Select>
           <Text variant="muted">
-            {rows.length} {rows.length === 1 ? "participant" : "participants"}
+            {visibleRows.length} {visibleRows.length === 1 ? "participant" : "participants"}
           </Text>
+          {registrations.truncated ? (
+            <Text variant="muted">
+              Only the first {registrations.rows.length} participants are shown here; exports
+              include all
+              {registrations.total === null ? "" : ` ${registrations.total}`} participants.
+            </Text>
+          ) : null}
         </Stack>
       </CardContent>
       <CardFooter className="flex-col items-stretch gap-2">
@@ -165,7 +196,7 @@ export function CheckInListCard({
             {busy === "download" ? "Generating…" : "Download PDF"}
           </Button>
         </Row>
-        <Button variant="outline" disabled={!canExport} onClick={exportCsv}>
+        <Button variant="outline" disabled={!canExport} onClick={() => void exportCsv()}>
           <HugeiconsIcon icon={FileExportIcon} size={16} />
           {busy === "csv" ? "Exporting…" : "Download CSV"}
         </Button>

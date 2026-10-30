@@ -1,5 +1,6 @@
 import { useState } from "react";
 import { downloadCsv } from "@/lib/csv";
+import { fetchAllPages } from "@/lib/fetch-all-pages";
 import { toastError } from "@/lib/toast";
 
 const EXPORT_PAGE_SIZE = 500;
@@ -39,22 +40,12 @@ export function useCsvExport<TRow, TId>({
     setExportedAllCount(0);
 
     try {
-      const csvChunks: string[] = [];
-      let cursor: string | null = null;
-      let isDone = false;
+      const rows = await fetchAllPages(
+        (cursor) => fetchPage({ numItems: EXPORT_PAGE_SIZE, cursor }),
+        (allRows) => setExportedAllCount(allRows.length),
+      );
 
-      while (!isDone) {
-        const result = await fetchPage({ numItems: EXPORT_PAGE_SIZE, cursor });
-        const csvChunk = buildCsv(result.page, { includeHeader: csvChunks.length === 0 });
-
-        if (csvChunk) csvChunks.push(csvChunk);
-        setExportedAllCount((count) => count + result.page.length);
-        cursor = result.continueCursor;
-        isDone = result.isDone;
-      }
-
-      if (csvChunks.length === 0) csvChunks.push(buildCsv([], { includeHeader: true }));
-      downloadCsv(csvChunks.join("\n"), filename);
+      downloadCsv(buildCsv(rows, { includeHeader: true }), filename);
     } catch (err) {
       toastError(err, errorMessages.all);
     } finally {

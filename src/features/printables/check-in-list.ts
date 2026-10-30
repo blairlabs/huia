@@ -14,7 +14,8 @@ export type CheckInListRegistration = {
   attendeeName: string;
   attendeeEmail: string;
   fieldValues: Record<string, { value: string | boolean | null }>;
-  ticket: { checkedInAt?: number } | null;
+  ticket?: { checkedInAt?: number } | null;
+  checkedIn?: boolean;
 };
 
 export type CheckInListField = {
@@ -38,8 +39,10 @@ export function checkInListVariantLabel(variant: CheckInListVariant): string {
   return CHECK_IN_LIST_VARIANTS.find((option) => option.value === variant)?.label ?? variant;
 }
 
-export function isCheckedIn(registration: Pick<CheckInListRegistration, "ticket">): boolean {
-  return Boolean(registration.ticket?.checkedInAt);
+export function isCheckedIn(
+  registration: Pick<CheckInListRegistration, "ticket" | "checkedIn">,
+): boolean {
+  return registration.checkedIn ?? Boolean(registration.ticket?.checkedInAt);
 }
 
 export function checkInListRows<T extends CheckInListRegistration>(

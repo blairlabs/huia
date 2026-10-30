@@ -6,7 +6,7 @@
 
 # Lectern
 
-Event registration and ticketing for one organisation.
+Event registration and ticketing for your organisation.
 
 </div>
 

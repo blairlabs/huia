@@ -9,6 +9,7 @@ import {
   getEventWithMembership,
   getPublicEventBySlug,
   requireEventEditable,
+  requireEventWithMembership,
 } from "@/convex/lib/events";
 import { PUBLIC_EVENT_STATUSES, isPublicEventStatus } from "@/shared/event-status";
 import { CAPPED_LIST_READ_LIMIT, toCappedList } from "@/shared/capped-list";
@@ -25,7 +26,7 @@ import { assertCoordinates } from "./lib/geo";
 import { isEventFull, spotsRemaining, validateCapacity } from "./lib/capacity";
 import { eventDashboardUrl, scheduleEventNotification } from "./notifications/notificationTriggers";
 import { countOwnSeatHolds } from "@/shared/checkout-attempt";
-import { listActiveParticipantFields } from "./lib/participantFields";
+import { listActiveParticipantFields, listParticipantFields } from "./lib/participantFields";
 import { cancelEmail, isEmailAlreadySentError } from "./lib/resend";
 import { selectOverviewWorkingSet } from "./lib/orgOverview";
 import { uniqueSlug } from "./lib/slug";
@@ -33,9 +34,23 @@ import { randomToken } from "./lib/tokens";
 import { pendingUploadExpiresAt } from "./uploads";
 import { toPublicOrg } from "./organizations";
 import { eventStatus, richTextContent } from "./schema";
+import { claimSponsorLogoStorage, isStorageInUse } from "./lib/storageReferences";
 
 function lastDaySort(startDate: number | undefined, endDate: number | undefined) {
   return endDate ?? startDate ?? Number.MAX_SAFE_INTEGER;
+}
+
+function withoutSystemFields<T extends { _id: unknown; _creationTime: number }>(
+  document: T,
+): Omit<T, "_id" | "_creationTime"> {
+  const fields: Omit<T, "_id" | "_creationTime"> & Partial<Pick<T, "_id" | "_creationTime">> = {
+    ...document,
+  };
+
+  delete fields._id;
+  delete fields._creationTime;
+
+  return fields;
 }
 
 async function eventImagePreview(
@@ -245,6 +260,90 @@ export const create = mutation({
     await requireAdmin(ctx, org._id);
 
     return await insertEvent(ctx, { orgId: org._id, name });
+  },
+});
+
+export const duplicate = mutation({
+  args: { eventId: v.id("events"), name: v.string() },
+  handler: async (ctx, { eventId, name }) => {
+    const source = await requireEventWithMembership(ctx, eventId);
+    const trimmedName = name.trim();
+
+    if (trimmedName === "") throw new ConvexError("Name is required");
+
+    const now = Date.now();
+
+    const duplicatedEventId = await ctx.db.insert("events", {
+      ...withoutSystemFields(source),
+      name: trimmedName,
+      slug: await uniqueEventSlug(ctx, trimmedName),
+      status: "draft",
+      isPublic: false,
+      previewToken: randomToken(),
+      imageUploadId: undefined,
+      registeredCount: 0,
+      checkedInCount: 0,
+      waitlistCount: 0,
+      heldCount: 0,
+      updatedAt: now,
+    });
+
+    const fields = await listParticipantFields(ctx, eventId);
+
+    for (const field of fields) {
+      await ctx.db.insert("participantFields", {
+        ...withoutSystemFields(field),
+        eventId: duplicatedEventId,
+        answerCount: 0,
+        updatedAt: now,
+      });
+    }
+
+    const discountCodes = await ctx.db
+      .query("discountCodes")
+      .withIndex("by_event", (q) => q.eq("eventId", eventId))
+      .take(LIST_LIMIT);
+
+    for (const discountCode of discountCodes) {
+      await ctx.db.insert("discountCodes", {
+        ...withoutSystemFields(discountCode),
+        eventId: duplicatedEventId,
+        usedCount: 0,
+        updatedAt: now,
+      });
+    }
+
+    const template = await ctx.db
+      .query("printableTemplates")
+      .withIndex("by_event", (q) => q.eq("eventId", eventId))
+      .unique();
+
+    if (template) {
+      const duplicatedTemplateId = await ctx.db.insert("printableTemplates", {
+        ...withoutSystemFields(template),
+        eventId: duplicatedEventId,
+        updatedAt: now,
+      });
+
+      await Promise.all(
+        template.sponsorLogos.flatMap((logo) => [
+          claimSponsorLogoStorage(ctx, {
+            orgId: source.orgId,
+            eventId,
+            templateId: template._id,
+            storageId: logo.storageId,
+          }),
+          claimSponsorLogoStorage(ctx, {
+            orgId: source.orgId,
+            eventId: duplicatedEventId,
+            templateId: duplicatedTemplateId,
+            storageId: logo.storageId,
+          }),
+        ]),
+      );
+    }
+
+    return duplicatedEventId;
   },
 });
 
@@ -606,7 +705,11 @@ export const setImage = mutation({
     });
     await ctx.db.delete("eventImageUploads", uploadId);
 
-    if (event.bannerStorageId && event.bannerStorageId !== storageId) {
+    if (
+      event.bannerStorageId &&
+      event.bannerStorageId !== storageId &&
+      !(await isStorageInUse(ctx, event.bannerStorageId))
+    ) {
       await ctx.storage.delete(event.bannerStorageId);
     }
   },
@@ -650,10 +753,6 @@ export const removeImage = mutation({
   handler: async (ctx, { eventId }) => {
     const event = await requireEventEditable(ctx, eventId);
 
-    if (event.bannerStorageId) {
-      await ctx.storage.delete(event.bannerStorageId);
-    }
-
     if (event.imageUploadId) {
       const upload = await ctx.db.get("eventImageUploads", event.imageUploadId);
 
@@ -671,6 +770,10 @@ export const removeImage = mutation({
       imageUploadId: undefined,
       updatedAt: Date.now(),
     });
+
+    if (event.bannerStorageId && !(await isStorageInUse(ctx, event.bannerStorageId))) {
+      await ctx.storage.delete(event.bannerStorageId);
+    }
   },
 });
 
@@ -848,7 +951,13 @@ export const cascadeDelete = internalMutation({
 
     await Promise.all(
       templates.map(async (template) => {
-        await Promise.all(template.sponsorLogos.map((logo) => ctx.storage.delete(logo.storageId)));
+        await Promise.all(
+          template.sponsorLogos.map(async (logo) => {
+            if (!(await isStorageInUse(ctx, logo.storageId))) {
+              await ctx.storage.delete(logo.storageId);
+            }
+          }),
+        );
         await ctx.db.delete("printableTemplates", template._id);
       }),
     );
@@ -895,11 +1004,12 @@ export const cascadeDelete = internalMutation({
     }
 
     const event = await ctx.db.get("events", eventId);
-
-    if (event?.bannerStorageId) {
-      await ctx.storage.delete(event.bannerStorageId);
-    }
+    const bannerStorageId = event?.bannerStorageId;
 
     await ctx.db.delete("events", eventId);
+
+    if (bannerStorageId && !(await isStorageInUse(ctx, bannerStorageId))) {
+      await ctx.storage.delete(bannerStorageId);
+    }
   },
 });

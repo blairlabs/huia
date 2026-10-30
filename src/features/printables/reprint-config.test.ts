@@ -40,3 +40,14 @@ test("a badge too tall for portrait A4 turns the page sideways", () => {
   expect(config.paperSize).toBe("a4");
   expect(config.sheetOrientation).toBe("landscape");
 });
+
+test("a badge that cannot fit A4 either way is rejected before printing", () => {
+  expect(() =>
+    reprintBadgeConfig({
+      ...DEFAULT_BADGE_CONFIG,
+      paperSize: "a3",
+      sheetOrientation: "landscape",
+      badge: { widthMm: 250, heightMm: 250, cornerRadiusMm: 6, contentPaddingMm: 8 },
+    }),
+  ).toThrow("This badge is too large for an A4 page");
+});

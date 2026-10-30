@@ -1,6 +1,10 @@
-import { CAPPED_LIST_READ_LIMIT } from "@/shared/capped-list";
+import { v } from "convex/values";
+import { internal } from "../_generated/api";
 import type { Doc, Id } from "../_generated/dataModel";
+import { internalMutation } from "../_generated/server";
 import type { MutationCtx, QueryCtx } from "../_generated/server";
+
+const BADGE_REPRINT_DELETE_BATCH = 100;
 
 export type BadgeReprintSummary = {
   count: number;
@@ -21,17 +25,39 @@ async function membershipDisplayName(
   return user?.name ?? user?.email ?? "An admin";
 }
 
+async function deleteBadgeReprintsBatch(
+  ctx: MutationCtx,
+  registrationId: Id<"registrations">,
+): Promise<boolean> {
+  const reprints = await ctx.db
+    .query("badgeReprints")
+    .withIndex("by_registration", (q) => q.eq("registrationId", registrationId))
+    .take(BADGE_REPRINT_DELETE_BATCH);
+
+  await Promise.all(reprints.map((reprint) => ctx.db.delete("badgeReprints", reprint._id)));
+
+  return reprints.length === BADGE_REPRINT_DELETE_BATCH;
+}
+
 export async function deleteBadgeReprintsForRegistration(
   ctx: MutationCtx,
   registrationId: Id<"registrations">,
 ): Promise<void> {
-  const reprints = await ctx.db
-    .query("badgeReprints")
-    .withIndex("by_registration", (q) => q.eq("registrationId", registrationId))
-    .take(CAPPED_LIST_READ_LIMIT);
-
-  await Promise.all(reprints.map((reprint) => ctx.db.delete("badgeReprints", reprint._id)));
+  if (await deleteBadgeReprintsBatch(ctx, registrationId)) {
+    await ctx.scheduler.runAfter(
+      0,
+      internal.lib.badgeReprints.deleteRegistrationBadgeReprintBatch,
+      { registrationId },
+    );
+  }
 }
+
+export const deleteRegistrationBadgeReprintBatch = internalMutation({
+  args: { registrationId: v.id("registrations") },
+  handler: async (ctx, { registrationId }) => {
+    await deleteBadgeReprintsForRegistration(ctx, registrationId);
+  },
+});
 
 export async function attachBadgeReprintSummaries<T extends { ticket: Doc<"tickets"> | null }>(
   ctx: QueryCtx,

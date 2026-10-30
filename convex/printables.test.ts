@@ -149,6 +149,47 @@ test("deleting a participant removes their reprint history", async () => {
   expect(reprints).toEqual([]);
 });
 
+test("deleting a participant continues cleanup past the first reprint batch", async () => {
+  const { t, event, ticket, membership, asAdmin } = await setUpReprint();
+
+  await t.run(async (ctx) => {
+    for (let index = 0; index < 101; index += 1) {
+      await ctx.db.insert("badgeReprints", {
+        eventId: event._id,
+        registrationId: ticket.registrationId,
+        membershipId: membership._id,
+        reprintedAt: Date.now() + index,
+      });
+    }
+  });
+
+  await asAdmin.mutation(api.registrations.remove, {
+    registrationId: ticket.registrationId,
+  });
+
+  const afterFirstBatch = await t.run(
+    async (ctx) =>
+      await ctx.db
+        .query("badgeReprints")
+        .withIndex("by_registration", (q) => q.eq("registrationId", ticket.registrationId))
+        .take(200),
+  );
+
+  expect(afterFirstBatch).toHaveLength(1);
+
+  await t.finishAllScheduledFunctions(() => {});
+
+  const afterScheduledBatch = await t.run(
+    async (ctx) =>
+      await ctx.db
+        .query("badgeReprints")
+        .withIndex("by_registration", (q) => q.eq("registrationId", ticket.registrationId))
+        .take(200),
+  );
+
+  expect(afterScheduledBatch).toEqual([]);
+});
+
 test("a participant from another event cannot be reprinted through this event", async () => {
   const { t, event, ticket, user } = await setUpReprint();
 

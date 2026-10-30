@@ -133,7 +133,7 @@ export function RegistrationForm({
         <PublicRegisterBreadcrumb org={org} eventSlug={event.slug} eventName={event.name} />
       </div>
       <Stack gap={6}>
-        <EventSummary event={event} org={org} />
+        <EventSummary event={event} />
 
         <Card>
           <CardContent>

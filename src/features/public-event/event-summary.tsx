@@ -3,17 +3,14 @@ import { HugeiconsIcon } from "@hugeicons/react";
 import { Calendar03Icon, Location01Icon } from "@hugeicons/core-free-icons";
 import { Row, Stack } from "@/components/layout";
 import { Text } from "@/components/text";
-import { PolicyLink } from "@/components/public/policy-links";
 import { formatEventDates, formatPrice } from "@/lib/format";
 import type { PublicEvent } from "@/features/public-event/use-public-event";
 
 export function EventSummary({
   event,
-  org,
   children,
 }: {
   event: PublicEvent["event"];
-  org: PublicEvent["org"];
   children?: ReactNode;
 }) {
   return (
@@ -30,15 +27,7 @@ export function EventSummary({
         </Row>
       ) : null}
       {event.ticketPriceCents > 0 ? (
-        <Text variant="muted">
-          {formatPrice(event.ticketPriceCents)} per ticket
-          {org.refundPolicyUrl ? (
-            <>
-              {" · "}
-              <PolicyLink href={org.refundPolicyUrl}>Refund policy</PolicyLink>
-            </>
-          ) : null}
-        </Text>
+        <Text variant="muted">{formatPrice(event.ticketPriceCents)} per ticket</Text>
       ) : null}
       {children}
     </Stack>

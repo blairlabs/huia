@@ -32,21 +32,11 @@ export function PolicyLink({
   );
 }
 
-export function PolicyLinks({
-  org,
-  className,
-  showRefundPolicy = true,
-}: {
-  org: PolicyOrg;
-  className?: string;
-  showRefundPolicy?: boolean;
-}) {
+export function PolicyLinks({ org, className }: { org: PolicyOrg; className?: string }) {
   const links = [
     org.termsUrl ? { href: org.termsUrl, label: "Event terms and conditions" } : null,
     org.privacyUrl ? { href: org.privacyUrl, label: "Events privacy policy" } : null,
-    showRefundPolicy && org.refundPolicyUrl
-      ? { href: org.refundPolicyUrl, label: "Refund policy" }
-      : null,
+    org.refundPolicyUrl ? { href: org.refundPolicyUrl, label: "Refund policy" } : null,
   ].filter((link): link is { href: string; label: string } => link !== null);
 
   if (links.length === 0) return null;

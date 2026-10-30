@@ -43,7 +43,7 @@ export function PublicEventPage({ event }: { event: string }) {
               </div>
             ) : null}
 
-            <EventSummary event={ev} org={org}>
+            <EventSummary event={ev}>
               {acceptingRegistrations &&
               ev.spotsRemaining !== null &&
               ev.spotsRemaining > 0 &&
@@ -108,7 +108,7 @@ export function PublicEventPage({ event }: { event: string }) {
               <RichTextRenderer content={ev.description} />
             ) : null}
 
-            <PolicyLinks org={org} className="text-muted-foreground" showRefundPolicy={false} />
+            <PolicyLinks org={org} className="text-muted-foreground" />
           </Stack>
         </Container>
       </div>

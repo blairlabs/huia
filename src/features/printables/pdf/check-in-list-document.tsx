@@ -53,6 +53,8 @@ const styles = StyleSheet.create({
   cell: {
     paddingHorizontal: 4,
     fontSize: 8,
+    maxLines: 2,
+    textOverflow: "ellipsis",
   },
   headerCell: {
     fontWeight: 700,

@@ -33,7 +33,7 @@ I built our website too, with my own form builder and Stripe payments. It worked
 
 Price mattered most. Even with sponsors, we charged students about $40 a ticket, and some drove an hour to come. Mailchimp, Adobe or an all-in-one platform like Eventbrite would have pushed that price up.
 
-Lectern puts it all in one place that anyone on the team can use. It runs on a $5 server, and the only other cost per ticket is [Stripe's card fee](https://stripe.com/nz/pricing).
+Lectern puts it all in one place that anyone on the team can use. It runs on a $5 server. Beyond that, each ticket costs [Stripe's card fee](https://stripe.com/nz/pricing), and email costs cents once [Amazon SES support](https://github.com/blairlabs/lectern/issues/184) lands.
 
 ## What it does
 

@@ -29,6 +29,7 @@ import { listParticipantFilledFields } from "./lib/participantFields";
 import { cancelEmail, isEmailAlreadySentError } from "./lib/resend";
 import { selectOverviewWorkingSet } from "./lib/orgOverview";
 import { uniqueSlug } from "./lib/slug";
+import { randomToken } from "./lib/tokens";
 import { pendingUploadExpiresAt } from "./uploads";
 import { toPublicOrg } from "./organizations";
 import { eventStatus, richTextContent } from "./schema";
@@ -124,6 +125,40 @@ export const getById = query({
   },
 });
 
+function withoutPreviewToken(event: Doc<"events">) {
+  const publicEvent = { ...event };
+
+  delete publicEvent.previewToken;
+
+  return publicEvent;
+}
+
+async function publicEventPayload(
+  ctx: QueryCtx,
+  {
+    org,
+    event,
+    submissionKey,
+  }: { org: Doc<"organizations">; event: Doc<"events">; submissionKey?: string },
+) {
+  const fields = (await listParticipantFilledFields(ctx, event._id)).toSorted(
+    (a, b) => a.order - b.order,
+  );
+
+  const remaining = spotsRemaining(event);
+  const ownSeatHolds = await countOwnSeatHolds(ctx, event._id, submissionKey);
+
+  return {
+    event: {
+      ...withoutPreviewToken(event),
+      spotsRemaining: remaining === null ? null : remaining + ownSeatHolds,
+      imageUrl: event.bannerStorageId ? await ctx.storage.getUrl(event.bannerStorageId) : null,
+    },
+    org: await toPublicOrg(ctx, org),
+    fields,
+  };
+}
+
 // eslint-disable-next-line @convex-dev/require-access-control -- The public event page returns only public events.
 export const getPublic = query({
   args: { eventSlug: v.string(), submissionKey: v.optional(v.string()) },
@@ -131,24 +166,27 @@ export const getPublic = query({
     const found = await getPublicEventBySlug(ctx, eventSlug);
 
     if (!found) return null;
-    const { org, event } = found;
 
-    const fields = (await listParticipantFilledFields(ctx, event._id)).toSorted(
-      (a, b) => a.order - b.order,
-    );
+    return await publicEventPayload(ctx, { ...found, submissionKey });
+  },
+});
 
-    const remaining = spotsRemaining(event);
-    const ownSeatHolds = await countOwnSeatHolds(ctx, event._id, submissionKey);
+// eslint-disable-next-line @convex-dev/require-access-control -- The preview returns only the draft event whose token matches.
+export const getPreview = query({
+  args: { eventSlug: v.string(), token: v.string() },
+  handler: async (ctx, { eventSlug, token }) => {
+    const event = await ctx.db
+      .query("events")
+      .withIndex("by_preview_token", (q) => q.eq("previewToken", token))
+      .unique();
 
-    return {
-      event: {
-        ...event,
-        spotsRemaining: remaining === null ? null : remaining + ownSeatHolds,
-        imageUrl: event.bannerStorageId ? await ctx.storage.getUrl(event.bannerStorageId) : null,
-      },
-      org: await toPublicOrg(ctx, org),
-      fields,
-    };
+    if (!event || event.slug !== eventSlug || event.status !== "draft") return null;
+
+    const org = await ctx.db.get("organizations", event.orgId);
+
+    if (!org) return null;
+
+    return await publicEventPayload(ctx, { org, event });
   },
 });
 
@@ -185,6 +223,7 @@ export async function insertEvent(
     slug: await uniqueEventSlug(ctx, fields.name),
     status,
     isPublic,
+    previewToken: status === "draft" ? randomToken() : undefined,
     ticketPriceCents,
     capacity,
     allowMultipleRegistrationsPerEmail,
@@ -422,6 +461,23 @@ export const update = mutation({
   },
 });
 
+export const regeneratePreviewToken = mutation({
+  args: { eventId: v.id("events") },
+  handler: async (ctx, { eventId }) => {
+    const event = await requireEventEditable(ctx, eventId);
+
+    if (event.status !== "draft") {
+      throw new ConvexError("Preview links are only available for draft events");
+    }
+
+    const previewToken = randomToken();
+
+    await ctx.db.patch("events", eventId, { previewToken, updatedAt: Date.now() });
+
+    return previewToken;
+  },
+});
+
 export const generateImageUploadUrl = mutation({
   args: { eventId: v.id("events") },
   handler: async (ctx, { eventId }) => {
@@ -626,13 +682,21 @@ export const setStatus = mutation({
     if (!event) throw new ConvexError("Event not found");
     await requireAdmin(ctx, event.orgId);
     assertValidStatusTransition(event.status, status);
+
     const previousStatus = event.status;
     const isPublic = isPublicEventStatus(status);
-    await ctx.db.patch("events", eventId, {
+
+    const patch: Partial<Doc<"events">> = {
       status,
       isPublic,
       updatedAt: Date.now(),
-    });
+    };
+
+    if (previousStatus === "draft" && status !== "draft") {
+      patch.previewToken = undefined;
+    }
+
+    await ctx.db.patch("events", eventId, patch);
 
     if (event.status !== "accepting" && status === "accepting") {
       await ctx.scheduler.runAfter(0, internal.waitlist.queueNotificationBatch, { eventId });

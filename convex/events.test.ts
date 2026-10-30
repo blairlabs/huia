@@ -2,6 +2,7 @@
 import { convexTest } from "convex-test";
 import { expect, test } from "vitest";
 import { api } from "./_generated/api";
+import type { Doc } from "./_generated/dataModel";
 import schema from "./schema";
 import { insertAdmin, insertEvent, insertOrganization } from "./test/lecternFixtures";
 
@@ -17,12 +18,12 @@ const START_DATE = Date.UTC(2026, 10, 18);
 const END_DATE = Date.UTC(2026, 10, 20);
 const DAY_MS = 24 * 60 * 60 * 1000;
 
-async function setUpEvent() {
+async function setUpEvent(status: Doc<"events">["status"] = "accepting") {
   const t = convexTest(schema, modules);
 
   const { event, user } = await t.run(async (ctx) => {
     const organization = await insertOrganization(ctx);
-    const seededEvent = await insertEvent(ctx, { orgId: organization._id });
+    const seededEvent = await insertEvent(ctx, { orgId: organization._id, status });
     const { user: seededAdmin } = await insertAdmin(ctx, organization._id);
 
     return { event: seededEvent, user: seededAdmin };
@@ -312,4 +313,125 @@ test("clearing the contact email removes it", async () => {
   const updated = await asAdmin.query(api.events.getById, { eventId: event._id });
 
   expect(updated?.contactEmail).toBeUndefined();
+});
+
+test("a preview link returns a draft event's public page", async () => {
+  const { t, event, asAdmin } = await setUpEvent("draft");
+
+  const token = await asAdmin.mutation(api.events.regeneratePreviewToken, {
+    eventId: event._id,
+  });
+
+  const preview = await t.query(api.events.getPreview, { eventSlug: event.slug, token });
+
+  expect(preview?.event.name).toBe("Test Event");
+  expect(preview?.event.status).toBe("draft");
+  expect(preview?.org.name).toBe("Test Organisation");
+  expect(preview?.event.previewToken).toBeUndefined();
+});
+
+test("a new draft gets a working preview link without regeneration", async () => {
+  const { t, asAdmin } = await setUpEvent("draft");
+
+  const eventId = await asAdmin.mutation(api.events.create, { name: "Fresh Draft" });
+  const created = await asAdmin.query(api.events.getById, { eventId });
+
+  if (!created?.previewToken) throw new Error("Expected a new draft to have a preview token");
+
+  const preview = await t.query(api.events.getPreview, {
+    eventSlug: created.slug,
+    token: created.previewToken,
+  });
+
+  expect(preview?.event.name).toBe("Fresh Draft");
+  expect(preview?.event.status).toBe("draft");
+});
+
+test("an invalid preview token returns nothing", async () => {
+  const { t, event, asAdmin } = await setUpEvent("draft");
+
+  await asAdmin.mutation(api.events.regeneratePreviewToken, { eventId: event._id });
+
+  const preview = await t.query(api.events.getPreview, {
+    eventSlug: event.slug,
+    token: "not-the-preview-token",
+  });
+
+  expect(preview).toBeNull();
+});
+
+test("a preview token only unlocks its own event", async () => {
+  const { t, event, asAdmin } = await setUpEvent("draft");
+
+  const other = await t.run(async (ctx) => {
+    const organization = await insertOrganization(ctx);
+
+    return await insertEvent(ctx, { orgId: organization._id, status: "draft" });
+  });
+
+  const token = await asAdmin.mutation(api.events.regeneratePreviewToken, {
+    eventId: event._id,
+  });
+
+  const preview = await t.query(api.events.getPreview, {
+    eventSlug: other.slug,
+    token,
+  });
+
+  expect(preview).toBeNull();
+});
+
+test("regenerating a preview link replaces the previous token", async () => {
+  const { t, event, asAdmin } = await setUpEvent("draft");
+
+  const first = await asAdmin.mutation(api.events.regeneratePreviewToken, {
+    eventId: event._id,
+  });
+
+  const second = await asAdmin.mutation(api.events.regeneratePreviewToken, {
+    eventId: event._id,
+  });
+
+  expect(second).not.toBe(first);
+  expect(await t.query(api.events.getPreview, { eventSlug: event.slug, token: first })).toBeNull();
+  expect(
+    await t.query(api.events.getPreview, { eventSlug: event.slug, token: second }),
+  ).not.toBeNull();
+});
+
+test("publishing an event turns off its preview link", async () => {
+  const { t, event, asAdmin } = await setUpEvent("draft");
+
+  const token = await asAdmin.mutation(api.events.regeneratePreviewToken, {
+    eventId: event._id,
+  });
+
+  await asAdmin.mutation(api.events.setStatus, { eventId: event._id, status: "accepting" });
+
+  const stored = await t.run(async (ctx) => await ctx.db.get("events", event._id));
+
+  expect(stored?.previewToken).toBeUndefined();
+  expect(await t.query(api.events.getPreview, { eventSlug: event.slug, token })).toBeNull();
+});
+
+test("only an admin can generate a preview link", async () => {
+  const { t, event } = await setUpEvent("draft");
+
+  await expect(
+    t.mutation(api.events.regeneratePreviewToken, { eventId: event._id }),
+  ).rejects.toThrow("You do not have access to this organisation");
+});
+
+test("a public event page never exposes a preview token", async () => {
+  const { t, event } = await setUpEvent();
+
+  await t.run(async (ctx) => {
+    await ctx.db.patch("events", event._id, { previewToken: "stale-preview-token" });
+  });
+
+  const publicEvent = await t.query(api.events.getPublic, { eventSlug: event.slug });
+
+  if (!publicEvent) throw new Error("Expected the public event page to load");
+
+  expect("previewToken" in publicEvent.event).toBe(false);
 });

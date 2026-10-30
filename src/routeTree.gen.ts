@@ -24,6 +24,7 @@ import { Route as DashboardSettingsIndexRouteImport } from './routes/dashboard/s
 import { Route as DashboardSettingsAccountRouteImport } from './routes/dashboard/settings/account'
 import { Route as DashboardSettingsNotificationsRouteImport } from './routes/dashboard/settings/notifications'
 import { Route as EventsEventIndexRouteImport } from './routes/events/$event/index'
+import { Route as EventsEventPreviewRouteImport } from './routes/events/$event/preview'
 import { Route as EventsEventRegisterRouteImport } from './routes/events/$event/register'
 import { Route as EventsEventSuccessRouteImport } from './routes/events/$event/success'
 import { Route as DashboardEventsEventIndexRouteImport } from './routes/dashboard/events/$event/index'
@@ -112,6 +113,11 @@ const DashboardSettingsNotificationsRoute =
 const EventsEventIndexRoute = EventsEventIndexRouteImport.update({
   id: '/events/$event/',
   path: '/events/$event/',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const EventsEventPreviewRoute = EventsEventPreviewRouteImport.update({
+  id: '/events/$event/preview',
+  path: '/events/$event/preview',
   getParentRoute: () => rootRouteImport,
 } as any)
 const EventsEventRegisterRoute = EventsEventRegisterRouteImport.update({
@@ -203,6 +209,7 @@ export interface FileRoutesByFullPath {
   '/dashboard/': typeof DashboardIndexRoute
   '/dashboard/settings/account': typeof DashboardSettingsAccountRoute
   '/dashboard/settings/notifications': typeof DashboardSettingsNotificationsRoute
+  '/events/$event/preview': typeof EventsEventPreviewRoute
   '/events/$event/register': typeof EventsEventRegisterRoute
   '/events/$event/success': typeof EventsEventSuccessRoute
   '/dashboard/events/': typeof DashboardEventsIndexRoute
@@ -230,6 +237,7 @@ export interface FileRoutesByTo {
   '/dashboard': typeof DashboardIndexRoute
   '/dashboard/settings/account': typeof DashboardSettingsAccountRoute
   '/dashboard/settings/notifications': typeof DashboardSettingsNotificationsRoute
+  '/events/$event/preview': typeof EventsEventPreviewRoute
   '/events/$event/register': typeof EventsEventRegisterRoute
   '/events/$event/success': typeof EventsEventSuccessRoute
   '/dashboard/events': typeof DashboardEventsIndexRoute
@@ -260,6 +268,7 @@ export interface FileRoutesById {
   '/dashboard/': typeof DashboardIndexRoute
   '/dashboard/settings/account': typeof DashboardSettingsAccountRoute
   '/dashboard/settings/notifications': typeof DashboardSettingsNotificationsRoute
+  '/events/$event/preview': typeof EventsEventPreviewRoute
   '/events/$event/register': typeof EventsEventRegisterRoute
   '/events/$event/success': typeof EventsEventSuccessRoute
   '/dashboard/events/': typeof DashboardEventsIndexRoute
@@ -291,6 +300,7 @@ export interface FileRouteTypes {
     | '/dashboard/'
     | '/dashboard/settings/account'
     | '/dashboard/settings/notifications'
+    | '/events/$event/preview'
     | '/events/$event/register'
     | '/events/$event/success'
     | '/dashboard/events/'
@@ -318,6 +328,7 @@ export interface FileRouteTypes {
     | '/dashboard'
     | '/dashboard/settings/account'
     | '/dashboard/settings/notifications'
+    | '/events/$event/preview'
     | '/events/$event/register'
     | '/events/$event/success'
     | '/dashboard/events'
@@ -347,6 +358,7 @@ export interface FileRouteTypes {
     | '/dashboard/'
     | '/dashboard/settings/account'
     | '/dashboard/settings/notifications'
+    | '/events/$event/preview'
     | '/events/$event/register'
     | '/events/$event/success'
     | '/dashboard/events/'
@@ -372,6 +384,7 @@ export interface RootRouteChildren {
   AuthCallbackRoute: typeof AuthCallbackRoute
   DevMailboxRoute: typeof DevMailboxRoute
   TTokenRoute: typeof TTokenRoute
+  EventsEventPreviewRoute: typeof EventsEventPreviewRoute
   EventsEventRegisterRoute: typeof EventsEventRegisterRoute
   EventsEventSuccessRoute: typeof EventsEventSuccessRoute
   EventsEventIndexRoute: typeof EventsEventIndexRoute
@@ -482,6 +495,13 @@ declare module '@tanstack/react-router' {
       path: '/events/$event'
       fullPath: '/events/$event/'
       preLoaderRoute: typeof EventsEventIndexRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/events/$event/preview': {
+      id: '/events/$event/preview'
+      path: '/events/$event/preview'
+      fullPath: '/events/$event/preview'
+      preLoaderRoute: typeof EventsEventPreviewRouteImport
       parentRoute: typeof rootRouteImport
     }
     '/events/$event/register': {
@@ -669,6 +689,7 @@ const rootRouteChildren: RootRouteChildren = {
   AuthCallbackRoute: AuthCallbackRoute,
   DevMailboxRoute: DevMailboxRoute,
   TTokenRoute: TTokenRoute,
+  EventsEventPreviewRoute: EventsEventPreviewRoute,
   EventsEventRegisterRoute: EventsEventRegisterRoute,
   EventsEventSuccessRoute: EventsEventSuccessRoute,
   EventsEventIndexRoute: EventsEventIndexRoute,

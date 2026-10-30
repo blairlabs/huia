@@ -26,23 +26,21 @@ import { FlagCard } from "@/features/printables/flag-card";
 export const PrintablesCustomizer = withForm({
   defaultValues: DEFAULT_BADGE_CONFIG,
   props: {
-    // SAFETY: The route always supplies the real id; withForm needs a typed placeholder before that.
-    // eslint-disable-next-line typescript/no-unsafe-type-assertion -- withForm needs a typed default before the route provides the id.
-    eventId: "" as Id<"events">,
     // SAFETY: The route always supplies the real fields; withForm needs a typed placeholder before that.
     fields: [] as ParticipantField[],
     // SAFETY: The route always supplies the real sponsor logos; withForm needs a typed placeholder before that.
     sponsorLogos: [] as SponsorLogo[],
-    templateSaved: false,
+    // SAFETY: The route always supplies the real template id; withForm needs a typed placeholder before that.
+    // eslint-disable-next-line typescript/no-unsafe-type-assertion -- withForm needs a typed default before the route provides the id.
+    templateId: "" as Id<"printableTemplates">,
     orgAccentColor: "",
     restoreValues: DEFAULT_BADGE_CONFIG,
   },
   render: function PrintablesCustomizerForm({
     form,
-    eventId,
     fields,
     sponsorLogos,
-    templateSaved,
+    templateId,
     orgAccentColor,
     restoreValues,
   }) {
@@ -73,9 +71,8 @@ export const PrintablesCustomizer = withForm({
             <SponsorLogosSettingsCard
               config={config}
               form={formApi}
-              eventId={eventId}
+              templateId={templateId}
               sponsorLogos={sponsorLogos}
-              templateSaved={templateSaved}
               {...validation}
             />
             <AccentCard

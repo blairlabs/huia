@@ -26,6 +26,7 @@ import { isEventFull, spotsRemaining, validateCapacity } from "./lib/capacity";
 import { eventDashboardUrl, scheduleEventNotification } from "./notifications/notificationTriggers";
 import { countOwnSeatHolds } from "@/shared/checkout-attempt";
 import { listParticipantFilledFields } from "./lib/participantFields";
+import { releaseSponsorLogoStorage } from "./lib/printableTemplates";
 import { cancelEmail, isEmailAlreadySentError } from "./lib/resend";
 import { selectOverviewWorkingSet } from "./lib/orgOverview";
 import { uniqueSlug } from "./lib/slug";
@@ -843,14 +844,16 @@ export const cascadeDelete = internalMutation({
 
     const templates = await ctx.db
       .query("printableTemplates")
-      .withIndex("by_event_and_kind", (q) => q.eq("eventId", eventId))
+      .withIndex("by_event", (q) => q.eq("eventId", eventId))
       .take(DELETE_BATCH);
 
     await Promise.all(
-      templates.map(async (template) => {
-        await Promise.all(template.sponsorLogos.map((logo) => ctx.storage.delete(logo.storageId)));
-        await ctx.db.delete("printableTemplates", template._id);
-      }),
+      templates.map((template) => ctx.db.delete("printableTemplates", template._id)),
+    );
+    await releaseSponsorLogoStorage(
+      ctx,
+      eventId,
+      templates.flatMap((template) => template.sponsorLogos.map((logo) => logo.storageId)),
     );
 
     const campaigns = await ctx.db

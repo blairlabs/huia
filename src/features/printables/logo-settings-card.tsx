@@ -147,17 +147,15 @@ export function OrgLogoSettingsCard({
 export function SponsorLogosSettingsCard({
   config,
   form,
-  eventId,
+  templateId,
   sponsorLogos,
-  templateSaved,
   fieldIssue,
   hasIssue,
 }: {
   config: BadgeConfig;
   form: PrintablesFormApi;
-  eventId: Id<"events">;
+  templateId: Id<"printableTemplates">;
   sponsorLogos: SponsorLogo[];
-  templateSaved: boolean;
 } & PrintablesValidationProps) {
   return (
     <Card>
@@ -236,10 +234,8 @@ export function SponsorLogosSettingsCard({
               <FieldError message={fieldIssue("sponsorLogoTextGapMm")} />
             </Stack>
             <SponsorLogos
-              eventId={eventId}
-              kind={config.kind}
+              templateId={templateId}
               logos={sponsorLogos}
-              templateSaved={templateSaved}
               labelledBy="sponsor-logos-heading"
             />
           </Stack>

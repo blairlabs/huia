@@ -145,7 +145,7 @@ A Printable printed on one sheet and folded in half to stand on a table: A3 fold
 _Avoid_: Tent card, name plate
 
 **Printable Template**:
-An Event's design for one kind of Printable: sheet layout, size, text lines, flag, logos, and accent. Each text line pulls Participant details such as name, email, or a Participant Field; the flag comes from a country Participant Field.
+A named design an Admin saves for an Event, of one kind of Printable: sheet layout, size, text lines, flag, logos, and accent. Each text line pulls Participant details such as name, email, or a Participant Field; the flag comes from a country Participant Field. An Event can have many, including several of the same kind, and a duplicate shares the original's Sponsor logos.
 _Avoid_: Badge config, layout
 
 **Sponsor**:
@@ -169,7 +169,7 @@ The service a Notification delivers through. Discord webhooks and Pushover are s
 
 - The **Organisation** has many **Memberships**, many **Events**, and many **Notifications**.
 - An **Event** has a **Capacity**, and a pending **Checkout** holds a seat against it.
-- An **Event** has many **Participant Fields**, **Discount Codes**, **Checkouts**, **Registrations**, and **Waitlist Entries**, and at most one **Printable Template** per kind of Printable.
+- An **Event** has many **Participant Fields**, **Discount Codes**, **Checkouts**, **Registrations**, and **Waitlist Entries**, and many **Printable Templates**.
 - A **Registration** belongs to one **Participant** and has one **Ticket**.
 - A completed **Checkout** creates one **Registration**.
 - A **Check-in** records which **Membership** checked the **Ticket** in.

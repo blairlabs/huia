@@ -145,8 +145,15 @@ export const badgeConfigSchema = z
   })
   .superRefine(validateBadgeConfig);
 
+export const MAX_PRINTABLE_NAME_LENGTH = 80;
+
 export const saveTemplateArgsSchema = badgeConfigSchema.extend({
+  templateId: zid("printableTemplates"),
+});
+
+export const createTemplateArgsSchema = badgeConfigSchema.extend({
   eventId: zid("events"),
+  name: z.string(),
 });
 
 export type BadgeConfigInput = z.infer<typeof badgeConfigSchema>;

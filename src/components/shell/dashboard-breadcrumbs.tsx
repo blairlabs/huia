@@ -34,9 +34,10 @@ const eventSectionLabels = new Map<string, string>([
 
 export function DashboardBreadcrumbs() {
   const pathname = useRouterState({ select: (state) => state.location.pathname });
-  const { event, campaignId } = useRouteParams();
+  const { event, campaignId, template } = useRouteParams();
   const eventId = asOptionalId<"events">(event);
   const emailCampaignId = asOptionalId<"emailCampaigns">(campaignId);
+  const templateId = asOptionalId<"printableTemplates">(template);
   const { data: org } = useQuery(organisationQuery());
 
   const { data: eventDoc } = useQuery(eventByIdQuery(eventId));
@@ -48,6 +49,10 @@ export function DashboardBreadcrumbs() {
     ),
   );
 
+  const { data: printable } = useQuery(
+    convexQuery(api.printables.getTemplateBreadcrumb, templateId ? { templateId } : "skip"),
+  );
+
   const crumbs = buildCrumbs({
     pathname: pathname.replace(/\/$/, ""),
     orgLabel: org?.name ?? "Organisation",
@@ -57,6 +62,8 @@ export function DashboardBreadcrumbs() {
     eventLoading: eventId !== undefined && eventDoc === undefined,
     campaignLabel: campaign?.subject ?? "Email",
     campaignLoading: campaignId !== undefined && campaign === undefined,
+    printableLabel: printable?.name ?? "Printable",
+    printableLoading: templateId !== undefined && printable === undefined,
   });
 
   if (crumbs.length === 0) return null;
@@ -106,6 +113,8 @@ function buildCrumbs({
   eventLoading,
   campaignLabel,
   campaignLoading,
+  printableLabel,
+  printableLoading,
 }: {
   pathname: string;
   orgLabel: string;
@@ -115,6 +124,8 @@ function buildCrumbs({
   eventLoading: boolean;
   campaignLabel: string;
   campaignLoading: boolean;
+  printableLabel: string;
+  printableLoading: boolean;
 }): Crumb[] {
   const org: Crumb = {
     label: orgLabel,
@@ -174,6 +185,15 @@ function buildCrumbs({
         loading: campaignLoading,
         skeletonClassName: "w-32",
       },
+    ];
+  }
+
+  if (section.startsWith("printables/")) {
+    return [
+      ...base,
+      eventCrumb,
+      { label: "Printables", to: `${eventBase}/printables` },
+      { label: printableLabel, loading: printableLoading, skeletonClassName: "w-32" },
     ];
   }
 

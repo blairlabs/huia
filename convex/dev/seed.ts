@@ -388,6 +388,7 @@ async function seedEvent(ctx: MutationCtx, ids: SeededIds, fixture: SeedEvent, i
   if (fixture.badgeTemplate) {
     await ctx.db.insert("printableTemplates", {
       eventId,
+      name: "Name badges",
       sponsorLogos: [],
       ...normalizeBadgeConfig(badgeConfigSchema.parse(fixture.badgeTemplate)),
       updatedAt: Date.now(),

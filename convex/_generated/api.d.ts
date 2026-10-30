@@ -47,6 +47,7 @@ import type * as lib_memberships from "../lib/memberships.js";
 import type * as lib_orgOverview from "../lib/orgOverview.js";
 import type * as lib_participantFieldAnswerCounts from "../lib/participantFieldAnswerCounts.js";
 import type * as lib_participantFields from "../lib/participantFields.js";
+import type * as lib_printableTemplates from "../lib/printableTemplates.js";
 import type * as lib_registrations from "../lib/registrations.js";
 import type * as lib_resend from "../lib/resend.js";
 import type * as lib_slug from "../lib/slug.js";
@@ -125,6 +126,7 @@ declare const fullApi: ApiFromModules<{
   "lib/orgOverview": typeof lib_orgOverview;
   "lib/participantFieldAnswerCounts": typeof lib_participantFieldAnswerCounts;
   "lib/participantFields": typeof lib_participantFields;
+  "lib/printableTemplates": typeof lib_printableTemplates;
   "lib/registrations": typeof lib_registrations;
   "lib/resend": typeof lib_resend;
   "lib/slug": typeof lib_slug;

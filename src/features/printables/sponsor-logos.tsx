@@ -23,12 +23,10 @@ import type { Id } from "@/convex/_generated/dataModel";
 import { SPONSOR_LOGO_MAX_BYTES } from "@/shared/limits";
 import { UploadButton } from "@/components/ui/upload";
 import { Row, Stack } from "@/components/layout";
-import { Text } from "@/components/text";
 import { cn } from "@/lib/utils";
 import { reorderByDragEvent } from "@/features/printables/dnd-reorder";
 import { toastError } from "@/lib/toast";
 import { UploadFilesSequentiallyError, uploadFilesSequentially } from "@/lib/upload-workflow";
-import type { PrintableKind } from "@/shared/printable-kinds";
 
 type SponsorLogo = { storageId: Id<"_storage">; order: number; url: string };
 
@@ -79,16 +77,12 @@ function SortableSponsorLogo({ logo, onRemove }: { logo: SponsorLogo; onRemove: 
 }
 
 export function SponsorLogos({
-  eventId,
-  kind,
+  templateId,
   logos,
-  templateSaved,
   labelledBy,
 }: {
-  eventId: Id<"events">;
-  kind: PrintableKind;
+  templateId: Id<"printableTemplates">;
   logos: SponsorLogo[];
-  templateSaved: boolean;
   labelledBy: string;
 }) {
   const generateUploadUrl = useMutation(api.printables.generateSponsorUploadUrl);
@@ -98,11 +92,8 @@ export function SponsorLogos({
   const removeSponsorLogo = useMutation(api.printables.removeSponsorLogo);
 
   const reorderSponsorLogos = useMutation(api.printables.reorderSponsorLogos).withOptimisticUpdate(
-    (localStore, { eventId: id, kind: templateKind, storageIds }) => {
-      const current = localStore.getQuery(api.printables.getTemplate, {
-        eventId: id,
-        kind: templateKind,
-      });
+    (localStore, { templateId: id, storageIds }) => {
+      const current = localStore.getQuery(api.printables.getTemplate, { templateId: id });
 
       if (!current) return;
       const byId = new Map(current.sponsorLogos.map((logo) => [logo.storageId, logo]));
@@ -123,7 +114,7 @@ export function SponsorLogos({
 
       localStore.setQuery(
         api.printables.getTemplate,
-        { eventId: id, kind: templateKind },
+        { templateId: id },
         { ...current, sponsorLogos },
       );
     },
@@ -138,21 +129,16 @@ export function SponsorLogos({
     try {
       const results = await uploadFilesSequentially(files, {
         prepare: async () => {
-          const upload = await generateUploadUrl({ eventId, kind });
+          const upload = await generateUploadUrl({ templateId });
 
           return { uploadUrl: upload.uploadUrl, context: upload };
         },
         commit: async ({ storageId, context }) => {
-          await registerSponsorLogoStorage({
-            eventId,
-            kind,
-            storageId,
-            uploadId: context.uploadId,
-          });
-          await addSponsorLogo({ eventId, kind, storageId, uploadId: context.uploadId });
+          await registerSponsorLogoStorage({ templateId, storageId, uploadId: context.uploadId });
+          await addSponsorLogo({ templateId, storageId, uploadId: context.uploadId });
         },
         cleanup: async ({ storageId, context }) => {
-          await cleanupSponsorLogoUpload({ eventId, kind, storageId, uploadId: context.uploadId });
+          await cleanupSponsorLogoUpload({ templateId, storageId, uploadId: context.uploadId });
         },
       });
 
@@ -178,7 +164,7 @@ export function SponsorLogos({
 
   async function handleRemove(storageId: Id<"_storage">) {
     try {
-      await removeSponsorLogo({ eventId, kind, storageId });
+      await removeSponsorLogo({ templateId, storageId });
     } catch (err) {
       toastError(err, "Could not remove sponsor logo");
     }
@@ -191,8 +177,7 @@ export function SponsorLogos({
 
     try {
       await reorderSponsorLogos({
-        eventId,
-        kind,
+        templateId,
         storageIds: reordered.map((item) => item.storageId),
       });
     } catch (err) {
@@ -202,9 +187,6 @@ export function SponsorLogos({
 
   return (
     <Stack gap={4}>
-      {!templateSaved ? (
-        <Text variant="muted">Save the template before adding sponsor logos.</Text>
-      ) : null}
       <DndContext sensors={sensors} collisionDetection={closestCenter} onDragEnd={handleDragEnd}>
         <SortableContext
           items={logos.map((logo) => logo.storageId)}
@@ -222,7 +204,6 @@ export function SponsorLogos({
               accept="image/webp,image/png,image/jpeg"
               maxBytes={SPONSOR_LOGO_MAX_BYTES}
               multiple
-              disabled={!templateSaved}
               onUpload={handleFiles}
               size="icon-lg"
               buttonClassName="size-16"

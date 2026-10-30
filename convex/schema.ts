@@ -326,6 +326,7 @@ export default defineSchema({
 
   printableTemplates: defineTable({
     eventId: v.id("events"),
+    name: v.string(),
     kind: printableKind,
     paperSize: v.union(v.literal("a4"), v.literal("a3")),
     sheetOrientation,
@@ -370,7 +371,7 @@ export default defineSchema({
       }),
     ),
     updatedAt: v.number(),
-  }).index("by_event_and_kind", ["eventId", "kind"]),
+  }).index("by_event", ["eventId"]),
 
   printableSponsorLogoUploads: defineTable({
     orgId: v.id("organizations"),

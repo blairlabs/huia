@@ -38,6 +38,8 @@ import { Route as DashboardEventsEventWaitlistRouteImport } from './routes/dashb
 import { Route as DashboardEventsEventCommunicationsIndexRouteImport } from './routes/dashboard/events/$event/communications.index'
 import { Route as DashboardEventsEventCommunicationsCampaignIdRouteImport } from './routes/dashboard/events/$event/communications.$campaignId'
 import { Route as DashboardEventsEventCommunicationsNewRouteImport } from './routes/dashboard/events/$event/communications.new'
+import { Route as DashboardEventsEventPrintablesIndexRouteImport } from './routes/dashboard/events/$event/printables.index'
+import { Route as DashboardEventsEventPrintablesTemplateRouteImport } from './routes/dashboard/events/$event/printables.$template'
 
 const IndexRoute = IndexRouteImport.update({
   id: '/',
@@ -196,6 +198,18 @@ const DashboardEventsEventCommunicationsNewRoute =
     path: '/new',
     getParentRoute: () => DashboardEventsEventCommunicationsRoute,
   } as any)
+const DashboardEventsEventPrintablesIndexRoute =
+  DashboardEventsEventPrintablesIndexRouteImport.update({
+    id: '/',
+    path: '/',
+    getParentRoute: () => DashboardEventsEventPrintablesRoute,
+  } as any)
+const DashboardEventsEventPrintablesTemplateRoute =
+  DashboardEventsEventPrintablesTemplateRouteImport.update({
+    id: '/$template',
+    path: '/$template',
+    getParentRoute: () => DashboardEventsEventPrintablesRoute,
+  } as any)
 
 export interface FileRoutesByFullPath {
   '/': typeof IndexRoute
@@ -219,13 +233,15 @@ export interface FileRoutesByFullPath {
   '/dashboard/events/$event/communications': typeof DashboardEventsEventCommunicationsRouteWithChildren
   '/dashboard/events/$event/discounts': typeof DashboardEventsEventDiscountsRoute
   '/dashboard/events/$event/participants': typeof DashboardEventsEventParticipantsRoute
-  '/dashboard/events/$event/printables': typeof DashboardEventsEventPrintablesRoute
+  '/dashboard/events/$event/printables': typeof DashboardEventsEventPrintablesRouteWithChildren
   '/dashboard/events/$event/settings': typeof DashboardEventsEventSettingsRoute
   '/dashboard/events/$event/waitlist': typeof DashboardEventsEventWaitlistRoute
   '/dashboard/events/$event/': typeof DashboardEventsEventIndexRoute
   '/dashboard/events/$event/communications/$campaignId': typeof DashboardEventsEventCommunicationsCampaignIdRoute
   '/dashboard/events/$event/communications/new': typeof DashboardEventsEventCommunicationsNewRoute
+  '/dashboard/events/$event/printables/$template': typeof DashboardEventsEventPrintablesTemplateRoute
   '/dashboard/events/$event/communications/': typeof DashboardEventsEventCommunicationsIndexRoute
+  '/dashboard/events/$event/printables/': typeof DashboardEventsEventPrintablesIndexRoute
 }
 export interface FileRoutesByTo {
   '/': typeof IndexRoute
@@ -246,13 +262,14 @@ export interface FileRoutesByTo {
   '/dashboard/events/$event/check-in': typeof DashboardEventsEventCheckInRoute
   '/dashboard/events/$event/discounts': typeof DashboardEventsEventDiscountsRoute
   '/dashboard/events/$event/participants': typeof DashboardEventsEventParticipantsRoute
-  '/dashboard/events/$event/printables': typeof DashboardEventsEventPrintablesRoute
   '/dashboard/events/$event/settings': typeof DashboardEventsEventSettingsRoute
   '/dashboard/events/$event/waitlist': typeof DashboardEventsEventWaitlistRoute
   '/dashboard/events/$event': typeof DashboardEventsEventIndexRoute
   '/dashboard/events/$event/communications/$campaignId': typeof DashboardEventsEventCommunicationsCampaignIdRoute
   '/dashboard/events/$event/communications/new': typeof DashboardEventsEventCommunicationsNewRoute
+  '/dashboard/events/$event/printables/$template': typeof DashboardEventsEventPrintablesTemplateRoute
   '/dashboard/events/$event/communications': typeof DashboardEventsEventCommunicationsIndexRoute
+  '/dashboard/events/$event/printables': typeof DashboardEventsEventPrintablesIndexRoute
 }
 export interface FileRoutesById {
   __root__: typeof rootRouteImport
@@ -278,13 +295,15 @@ export interface FileRoutesById {
   '/dashboard/events/$event/communications': typeof DashboardEventsEventCommunicationsRouteWithChildren
   '/dashboard/events/$event/discounts': typeof DashboardEventsEventDiscountsRoute
   '/dashboard/events/$event/participants': typeof DashboardEventsEventParticipantsRoute
-  '/dashboard/events/$event/printables': typeof DashboardEventsEventPrintablesRoute
+  '/dashboard/events/$event/printables': typeof DashboardEventsEventPrintablesRouteWithChildren
   '/dashboard/events/$event/settings': typeof DashboardEventsEventSettingsRoute
   '/dashboard/events/$event/waitlist': typeof DashboardEventsEventWaitlistRoute
   '/dashboard/events/$event/': typeof DashboardEventsEventIndexRoute
   '/dashboard/events/$event/communications/$campaignId': typeof DashboardEventsEventCommunicationsCampaignIdRoute
   '/dashboard/events/$event/communications/new': typeof DashboardEventsEventCommunicationsNewRoute
+  '/dashboard/events/$event/printables/$template': typeof DashboardEventsEventPrintablesTemplateRoute
   '/dashboard/events/$event/communications/': typeof DashboardEventsEventCommunicationsIndexRoute
+  '/dashboard/events/$event/printables/': typeof DashboardEventsEventPrintablesIndexRoute
 }
 export interface FileRouteTypes {
   fileRoutesByFullPath: FileRoutesByFullPath
@@ -316,7 +335,9 @@ export interface FileRouteTypes {
     | '/dashboard/events/$event/'
     | '/dashboard/events/$event/communications/$campaignId'
     | '/dashboard/events/$event/communications/new'
+    | '/dashboard/events/$event/printables/$template'
     | '/dashboard/events/$event/communications/'
+    | '/dashboard/events/$event/printables/'
   fileRoutesByTo: FileRoutesByTo
   to:
     | '/'
@@ -337,13 +358,14 @@ export interface FileRouteTypes {
     | '/dashboard/events/$event/check-in'
     | '/dashboard/events/$event/discounts'
     | '/dashboard/events/$event/participants'
-    | '/dashboard/events/$event/printables'
     | '/dashboard/events/$event/settings'
     | '/dashboard/events/$event/waitlist'
     | '/dashboard/events/$event'
     | '/dashboard/events/$event/communications/$campaignId'
     | '/dashboard/events/$event/communications/new'
+    | '/dashboard/events/$event/printables/$template'
     | '/dashboard/events/$event/communications'
+    | '/dashboard/events/$event/printables'
   id:
     | '__root__'
     | '/'
@@ -374,7 +396,9 @@ export interface FileRouteTypes {
     | '/dashboard/events/$event/'
     | '/dashboard/events/$event/communications/$campaignId'
     | '/dashboard/events/$event/communications/new'
+    | '/dashboard/events/$event/printables/$template'
     | '/dashboard/events/$event/communications/'
+    | '/dashboard/events/$event/printables/'
   fileRoutesById: FileRoutesById
 }
 export interface RootRouteChildren {
@@ -595,6 +619,20 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof DashboardEventsEventCommunicationsNewRouteImport
       parentRoute: typeof DashboardEventsEventCommunicationsRoute
     }
+    '/dashboard/events/$event/printables/': {
+      id: '/dashboard/events/$event/printables/'
+      path: '/'
+      fullPath: '/dashboard/events/$event/printables/'
+      preLoaderRoute: typeof DashboardEventsEventPrintablesIndexRouteImport
+      parentRoute: typeof DashboardEventsEventPrintablesRoute
+    }
+    '/dashboard/events/$event/printables/$template': {
+      id: '/dashboard/events/$event/printables/$template'
+      path: '/$template'
+      fullPath: '/dashboard/events/$event/printables/$template'
+      preLoaderRoute: typeof DashboardEventsEventPrintablesTemplateRouteImport
+      parentRoute: typeof DashboardEventsEventPrintablesRoute
+    }
   }
 }
 
@@ -637,6 +675,24 @@ const DashboardEventsEventCommunicationsRouteWithChildren =
     DashboardEventsEventCommunicationsRouteChildren,
   )
 
+interface DashboardEventsEventPrintablesRouteChildren {
+  DashboardEventsEventPrintablesTemplateRoute: typeof DashboardEventsEventPrintablesTemplateRoute
+  DashboardEventsEventPrintablesIndexRoute: typeof DashboardEventsEventPrintablesIndexRoute
+}
+
+const DashboardEventsEventPrintablesRouteChildren: DashboardEventsEventPrintablesRouteChildren =
+  {
+    DashboardEventsEventPrintablesTemplateRoute:
+      DashboardEventsEventPrintablesTemplateRoute,
+    DashboardEventsEventPrintablesIndexRoute:
+      DashboardEventsEventPrintablesIndexRoute,
+  }
+
+const DashboardEventsEventPrintablesRouteWithChildren =
+  DashboardEventsEventPrintablesRoute._addFileChildren(
+    DashboardEventsEventPrintablesRouteChildren,
+  )
+
 interface DashboardRouteRouteChildren {
   DashboardSettingsRouteRoute: typeof DashboardSettingsRouteRouteWithChildren
   DashboardAccessRoute: typeof DashboardAccessRoute
@@ -646,7 +702,7 @@ interface DashboardRouteRouteChildren {
   DashboardEventsEventCommunicationsRoute: typeof DashboardEventsEventCommunicationsRouteWithChildren
   DashboardEventsEventDiscountsRoute: typeof DashboardEventsEventDiscountsRoute
   DashboardEventsEventParticipantsRoute: typeof DashboardEventsEventParticipantsRoute
-  DashboardEventsEventPrintablesRoute: typeof DashboardEventsEventPrintablesRoute
+  DashboardEventsEventPrintablesRoute: typeof DashboardEventsEventPrintablesRouteWithChildren
   DashboardEventsEventSettingsRoute: typeof DashboardEventsEventSettingsRoute
   DashboardEventsEventWaitlistRoute: typeof DashboardEventsEventWaitlistRoute
   DashboardEventsEventIndexRoute: typeof DashboardEventsEventIndexRoute
@@ -662,7 +718,8 @@ const DashboardRouteRouteChildren: DashboardRouteRouteChildren = {
     DashboardEventsEventCommunicationsRouteWithChildren,
   DashboardEventsEventDiscountsRoute: DashboardEventsEventDiscountsRoute,
   DashboardEventsEventParticipantsRoute: DashboardEventsEventParticipantsRoute,
-  DashboardEventsEventPrintablesRoute: DashboardEventsEventPrintablesRoute,
+  DashboardEventsEventPrintablesRoute:
+    DashboardEventsEventPrintablesRouteWithChildren,
   DashboardEventsEventSettingsRoute: DashboardEventsEventSettingsRoute,
   DashboardEventsEventWaitlistRoute: DashboardEventsEventWaitlistRoute,
   DashboardEventsEventIndexRoute: DashboardEventsEventIndexRoute,

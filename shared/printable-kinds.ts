@@ -39,15 +39,11 @@ export const PRINTABLE_KIND_PRESETS: Record<PresetPrintableKind, PrintableKindPr
 };
 
 export const PRINTABLE_KIND_LABELS: Record<PrintableKind, string> = {
-  badge: "Badges",
-  placard: "Placards",
-  tentA4: "A4 table tents",
-  tentA5: "A5 table tents",
+  badge: "Badge",
+  placard: "A4 placard",
+  tentA4: "A4 table tent",
+  tentA5: "A5 table tent",
 };
-
-export function isPrintableKind(value: string): value is PrintableKind {
-  return PRINTABLE_KINDS.some((kind) => kind === value);
-}
 
 export function printableKindPreset(kind: PrintableKind): PrintableKindPreset | null {
   return kind === "badge" ? null : PRINTABLE_KIND_PRESETS[kind];

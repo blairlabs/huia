@@ -28,14 +28,10 @@ import { PrintablesCustomizer } from "@/features/printables/printables-customize
 import { generateBadgePdfBlob } from "@/features/printables/pdf/generate-pdf";
 import { normalizeBadgeExportConfig } from "@/features/printables/export-config";
 import { useRasterizedLogos } from "@/features/printables/use-rasterized-logos";
-import { defaultConfigForKind } from "@/features/printables/printable-types";
-import { Tabs, TabsList, TabsTrigger } from "@/components/ui/tabs";
-import {
-  isPrintableKind,
-  PRINTABLE_KIND_LABELS,
-  PRINTABLE_KINDS,
-  type PrintableKind,
-} from "@/shared/printable-kinds";
+import { Empty, EmptyDescription, EmptyHeader, EmptyTitle } from "@/components/ui/empty";
+import { LineSkeleton } from "@/components/line-skeleton";
+import { Link } from "@tanstack/react-router";
+import { PRINTABLE_KIND_LABELS } from "@/shared/printable-kinds";
 import type { BadgeBranding, BadgeConfig } from "@/features/printables/printable-types";
 import { DEFAULT_LINE_TEXT_COLOR } from "@/features/printables/badge-layout";
 import { resolveParticipant, templateToConfig } from "@/features/printables/badge-template-config";
@@ -61,13 +57,6 @@ type Registration = FunctionReturnType<typeof api.registrations.listForEvent>["r
 type ParticipantField = FunctionReturnType<
   typeof api.participantFields.listForParticipantTable
 >[number];
-
-const PRINTABLE_FILE_SUFFIX: Record<PrintableKind, string> = {
-  badge: "badges",
-  placard: "placards",
-  tentA4: "a4-table-tents",
-  tentA5: "a5-table-tents",
-};
 
 function slugifyFilename(name: string): string {
   return (
@@ -95,10 +84,6 @@ function initialSelection(
       : registrations.map((r) => r._id);
 
   return new Set(initial);
-}
-
-function savedTemplateConfig(template: Template, kind: PrintableKind): BadgeConfig {
-  return template ? templateToConfig(template) : defaultConfigForKind(kind);
 }
 
 function printPdfBlob(blob: Blob) {
@@ -131,46 +116,16 @@ function printPdfBlob(blob: Blob) {
   );
 }
 
-export function PrintablesPage({
+export function PrintablePage({
   ids,
-  kind,
-  onKindChange,
+  templateId,
 }: {
   ids: string | undefined;
-  kind: PrintableKind;
-  onKindChange: (kind: PrintableKind) => void;
+  templateId: Id<"printableTemplates">;
 }) {
-  return (
-    <Stack gap={6}>
-      <Stack gap={1}>
-        <Text variant="title">Printables</Text>
-        <Text variant="muted">Design badges, placards and table tents for your participants.</Text>
-      </Stack>
-
-      <Tabs
-        value={kind}
-        onValueChange={(value) => {
-          if (isPrintableKind(value)) onKindChange(value);
-        }}
-      >
-        <TabsList className="w-full justify-start overflow-x-auto">
-          {PRINTABLE_KINDS.map((item) => (
-            <TabsTrigger key={item} value={item}>
-              {PRINTABLE_KIND_LABELS[item]}
-            </TabsTrigger>
-          ))}
-        </TabsList>
-      </Tabs>
-
-      <PrintablesKindPage key={kind} ids={ids} kind={kind} />
-    </Stack>
-  );
-}
-
-function PrintablesKindPage({ ids, kind }: { ids: string | undefined; kind: PrintableKind }) {
   const { eventId, event } = useEvent();
   const { org } = useOrg();
-  const { data: template } = useQuery(convexQuery(api.printables.getTemplate, { eventId, kind }));
+  const { data: template } = useQuery(convexQuery(api.printables.getTemplate, { templateId }));
 
   const { data: registrations } = useQuery(
     convexQuery(api.registrations.listForEvent, { eventId }),
@@ -180,33 +135,58 @@ function PrintablesKindPage({ ids, kind }: { ids: string | undefined; kind: Prin
     convexQuery(api.participantFields.listForParticipantTable, { eventId }),
   );
 
-  if (
-    event == null ||
-    org == null ||
-    template === undefined ||
-    registrations === undefined ||
-    fields === undefined
-  ) {
-    return <PrintablesSkeleton />;
+  if (template === null) {
+    return (
+      <Empty className="border">
+        <EmptyHeader>
+          <EmptyTitle>Printable not found</EmptyTitle>
+          <EmptyDescription>
+            It may have been deleted.{" "}
+            <Link to="/dashboard/events/$event/printables" params={{ event: eventId }} search={{}}>
+              Back to printables
+            </Link>
+          </EmptyDescription>
+        </EmptyHeader>
+      </Empty>
+    );
   }
 
   return (
-    <PrintablesEditor
-      kind={kind}
-      eventId={eventId}
-      event={event}
-      org={org}
-      template={template}
-      registrations={registrations.rows}
-      fields={fields}
-      ids={ids}
-    />
+    <Stack gap={6}>
+      <Stack gap={1}>
+        {template ? (
+          <>
+            <Text variant="title">{template.name}</Text>
+            <Text variant="muted">{PRINTABLE_KIND_LABELS[template.kind]}</Text>
+          </>
+        ) : (
+          <>
+            <LineSkeleton className="text-2xl font-semibold tracking-tight w-48" />
+            <LineSkeleton className="text-sm text-muted-foreground w-24" />
+          </>
+        )}
+      </Stack>
+      {event == null ||
+      org == null ||
+      template === undefined ||
+      registrations === undefined ||
+      fields === undefined ? (
+        <PrintablesSkeleton />
+      ) : (
+        <PrintablesEditor
+          event={event}
+          org={org}
+          template={template}
+          registrations={registrations.rows}
+          fields={fields}
+          ids={ids}
+        />
+      )}
+    </Stack>
   );
 }
 
 function PrintablesEditor({
-  kind,
-  eventId,
   event,
   org,
   template,
@@ -214,26 +194,24 @@ function PrintablesEditor({
   fields,
   ids,
 }: {
-  kind: PrintableKind;
-  eventId: Id<"events">;
   event: EventDoc;
   org: OrgDoc;
-  template: Template;
+  template: NonNullable<Template>;
   registrations: Registration[];
   fields: ParticipantField[];
   ids: string | undefined;
 }) {
   const saveTemplate = useMutation(api.printables.saveTemplate);
-  const savedConfig = useMemo(() => savedTemplateConfig(template, kind), [template, kind]);
+  const savedConfig = useMemo(() => templateToConfig(template), [template]);
 
   const form = useAppForm({
     defaultValues: savedConfig,
     validators: { onSubmit: badgeConfigSchema },
     onSubmit: async () => {
       try {
-        if (await saveAndGetConfig()) toast.success("Template saved");
+        if (await saveAndGetConfig()) toast.success("Printable saved");
       } catch (err) {
-        toastError(err, "Could not save template");
+        toastError(err, "Could not save printable");
       }
     },
   });
@@ -241,7 +219,7 @@ function PrintablesEditor({
   async function saveAndGetConfig(): Promise<boolean> {
     const value = form.state.values;
     badgeConfigSchema.parse(value);
-    const saved = await saveTemplate({ eventId, ...value });
+    const saved = await saveTemplate({ templateId: template._id, ...value });
 
     if (!saved) return false;
     resetIfUnedited(form, value, templateToConfig(saved));
@@ -249,7 +227,7 @@ function PrintablesEditor({
     return true;
   }
 
-  useSyncedForm(form, template?.updatedAt, eventId, () => savedConfig);
+  useSyncedForm(form, template.updatedAt, template._id, () => savedConfig);
 
   const [selected, setSelected] = useState<Set<Id<"registrations">>>(() =>
     initialSelection(registrations, ids),
@@ -259,7 +237,7 @@ function PrintablesEditor({
   const [printing, setPrinting] = useState(false);
 
   const rawSponsorLogoUrls = useMemo(
-    () => template?.sponsorLogos.map((logo) => logo.url) ?? [],
+    () => template.sponsorLogos.map((logo) => logo.url) ?? [],
     [template],
   );
 
@@ -306,7 +284,7 @@ function PrintablesEditor({
         const url = URL.createObjectURL(blob);
         const link = document.createElement("a");
         link.href = url;
-        link.download = `${slugifyFilename(event.name)}-${PRINTABLE_FILE_SUFFIX[kind]}.pdf`;
+        link.download = `${slugifyFilename(event.name)}-${slugifyFilename(template.name)}.pdf`;
         link.click();
         URL.revokeObjectURL(url);
       } else {
@@ -343,10 +321,9 @@ function PrintablesEditor({
 
         <PrintablesCustomizer
           form={form}
-          eventId={eventId}
           fields={fields}
-          sponsorLogos={template?.sponsorLogos ?? []}
-          templateSaved={template !== null}
+          templateId={template._id}
+          sponsorLogos={template.sponsorLogos}
           orgAccentColor={org.accentColor ?? DEFAULT_LINE_TEXT_COLOR}
           restoreValues={savedConfig}
         />

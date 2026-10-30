@@ -26,12 +26,21 @@ afterEach(() => {
 
 async function preparePaidCheckout(
   email: string,
-  options: { allowMultipleRegistrationsPerEmail?: boolean } = {},
+  options: {
+    allowMultipleRegistrationsPerEmail?: boolean;
+    refundPolicyUrl?: string;
+  } = {},
 ) {
   const t = convexTest(schema, modules);
 
   const event = await t.run(async (ctx) => {
     const organization = await insertOrganization(ctx);
+
+    if (options.refundPolicyUrl) {
+      await ctx.db.patch("organizations", organization._id, {
+        refundPolicyUrl: options.refundPolicyUrl,
+      });
+    }
 
     return await insertEvent(ctx, {
       orgId: organization._id,
@@ -111,6 +120,20 @@ test("a paid checkout creates exactly one registration and one ticket", async ()
   expect(state.tickets).toHaveLength(1);
   expect(state.tickets[0]?.accessToken).toBe(completed?.accessToken);
   expect(state.event?.registeredCount).toBe(1);
+});
+
+test("a paid checkout carries the organisation refund policy link", async () => {
+  const { prepared } = await preparePaidCheckout("ana@example.com", {
+    refundPolicyUrl: "https://example.com/refunds",
+  });
+
+  expect(prepared.refundPolicyUrl).toBe("https://example.com/refunds");
+});
+
+test("a paid checkout has no refund policy link when the organisation sets none", async () => {
+  const { prepared } = await preparePaidCheckout("ana@example.com");
+
+  expect(prepared.refundPolicyUrl).toBeNull();
 });
 
 test("a replayed webhook returns the original ticket without registering twice", async () => {

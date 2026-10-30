@@ -7,6 +7,7 @@ import { useAppForm } from "@/components/forms/form";
 import { resetIfUnedited, useSyncedForm } from "@/hooks/use-synced-form";
 import { OrgSettingsFormCard } from "@/features/organisation/org-settings-form-card";
 import { toastError } from "@/lib/toast";
+import { POLICY_URL_MAX_CHARS } from "@/shared/limits";
 
 type Org = NonNullable<ReturnType<typeof useOrg>["org"]>;
 
@@ -21,15 +22,21 @@ function isHttpsUrl(value: string): boolean {
 const policyUrlSchema = z
   .string()
   .trim()
+  .max(POLICY_URL_MAX_CHARS, `Shorten the link to ${POLICY_URL_MAX_CHARS} characters or fewer`)
   .refine((value) => value === "" || isHttpsUrl(value), "Enter an https:// link");
 
 const legalSchema = z.object({
   termsUrl: policyUrlSchema,
   privacyUrl: policyUrlSchema,
+  refundPolicyUrl: policyUrlSchema,
 });
 
 function legalDraft(org: Org): z.input<typeof legalSchema> {
-  return { termsUrl: org.termsUrl ?? "", privacyUrl: org.privacyUrl ?? "" };
+  return {
+    termsUrl: org.termsUrl ?? "",
+    privacyUrl: org.privacyUrl ?? "",
+    refundPolicyUrl: org.refundPolicyUrl ?? "",
+  };
 }
 
 export function OrgLegalCard({ org, isAdmin }: { org: Org; isAdmin: boolean }) {
@@ -44,6 +51,7 @@ export function OrgLegalCard({ org, isAdmin }: { org: Org; isAdmin: boolean }) {
         await update({
           termsUrl: parsed.termsUrl || null,
           privacyUrl: parsed.privacyUrl || null,
+          refundPolicyUrl: parsed.refundPolicyUrl || null,
         });
         resetIfUnedited(form, value, parsed);
         toast.success("Legal links saved");
@@ -53,8 +61,11 @@ export function OrgLegalCard({ org, isAdmin }: { org: Org; isAdmin: boolean }) {
     },
   });
 
-  useSyncedForm(form, `${org.termsUrl ?? ""}::${org.privacyUrl ?? ""}`, org._id, () =>
-    legalDraft(org),
+  useSyncedForm(
+    form,
+    `${org.termsUrl ?? ""}::${org.privacyUrl ?? ""}::${org.refundPolicyUrl ?? ""}`,
+    org._id,
+    () => legalDraft(org),
   );
 
   return (
@@ -85,6 +96,18 @@ export function OrgLegalCard({ org, isAdmin }: { org: Org; isAdmin: boolean }) {
             description="Opens in a new tab on public pages. Leave blank to hide it."
             type="url"
             placeholder="https://docs.example.com/privacy"
+            disabled={!isAdmin}
+          />
+        )}
+      </form.AppField>
+      <form.AppField name="refundPolicyUrl">
+        {(field) => (
+          <field.TextField
+            id="refund-policy-url"
+            label="Refund policy link"
+            description="Opens in a new tab on public pages and beside the price at checkout. Leave blank to hide it."
+            type="url"
+            placeholder="https://docs.example.com/refunds"
             disabled={!isAdmin}
           />
         )}

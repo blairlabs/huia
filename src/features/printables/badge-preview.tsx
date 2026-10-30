@@ -3,7 +3,6 @@ import {
   alignmentToFlex,
   computeBadgeLayout,
   DEFAULT_LINE_TEXT_COLOR,
-  flagPlacement,
   printableFaceConfig,
   type FlagPlacement,
 } from "@/features/printables/badge-layout";
@@ -64,7 +63,6 @@ function HtmlBadgePreview({
   );
 
   const logoUrl = branding.logoUrl;
-  const flag = flagPlacement({ config, availableWidthPt: widthPt - layout.padding * 2 });
 
   const {
     padding,
@@ -79,6 +77,7 @@ function HtmlBadgePreview({
     sponsors,
     topPlacement,
     bottomPlacement,
+    flag,
   } = layout;
 
   const badgeStyle: CSSProperties = {
@@ -155,12 +154,7 @@ function HtmlBadgePreview({
           justifyContent: "center",
         }}
       >
-        {flag ? (
-          <FlagPreview
-            flag={flag}
-            style={{ marginBottom: middleLines.length > 0 ? flag.gapPt : 0 }}
-          />
-        ) : null}
+        {flag ? <FlagPreview flag={flag} style={{ marginBottom: flag.gapPt }} /> : null}
         <LineRegionHtml
           lines={middleLines}
           widthPt={widthPt - padding * 2}

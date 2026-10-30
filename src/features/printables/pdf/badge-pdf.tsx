@@ -3,7 +3,6 @@ import {
   alignmentToFlex,
   computeBadgeLayout,
   DEFAULT_LINE_TEXT_COLOR,
-  flagPlacement,
 } from "@/features/printables/badge-layout";
 import { flagUrl } from "@/shared/country";
 import { LineRegionPdf } from "@/features/printables/pdf/line-region-pdf";
@@ -53,9 +52,8 @@ export function Badge({
     sponsors,
     topPlacement,
     bottomPlacement,
+    flag,
   } = computeBadgeLayout({ config, branding, widthPt, heightPt, participant });
-
-  const flag = flagPlacement({ config, participant, availableWidthPt: widthPt - padding * 2 });
 
   const logoUrl = branding.logoUrl;
 
@@ -154,7 +152,7 @@ export function Badge({
                   alignSelf: "center",
                   width: flag.widthPt,
                   height: flag.heightPt,
-                  marginBottom: middleLines.length > 0 ? flag.gapPt : 0,
+                  marginBottom: flag.gapPt,
                 }}
               />
             ) : null}

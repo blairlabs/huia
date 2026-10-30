@@ -40,6 +40,7 @@ export type ParticipantField = {
   label: string;
   key: string;
   type: ParticipantFieldType;
+  archivedAt?: number;
 };
 
 export type SponsorLogo = { storageId: Id<"_storage">; order: number; url: string };

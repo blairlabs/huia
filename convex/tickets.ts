@@ -35,7 +35,10 @@ export const getByAccessToken = query({
     if (!registration || !event || !org) return null;
 
     return {
-      registration,
+      registration: {
+        attendeeName: registration.attendeeName,
+        attendeeEmail: registration.attendeeEmail,
+      },
       event: {
         name: event.name,
         location: event.location,

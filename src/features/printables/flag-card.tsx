@@ -9,7 +9,7 @@ import {
 } from "@/components/ui/select";
 import { Stack } from "@/components/layout";
 import { Text } from "@/components/text";
-import { UnitField } from "@/features/printables/unit-field";
+import { FieldError, UnitField } from "@/features/printables/unit-field";
 import type { BadgeConfig } from "@/features/printables/printable-types";
 import type {
   ParticipantField,
@@ -31,11 +31,20 @@ export function FlagCard({
   form: PrintablesFormApi;
   fields: ParticipantField[];
 } & PrintablesValidationProps) {
-  const countryFields = fields.filter((field) => field.type === "country");
+  const countryFields = fields.filter(
+    (field) => field.type === "country" && field.archivedAt === undefined,
+  );
+
+  const savedFieldUnavailable =
+    config.flagFieldKey !== undefined &&
+    !countryFields.some((field) => field.key === config.flagFieldKey);
 
   const options = [
     { label: "No flag", value: NO_FLAG },
     ...countryFields.map((field) => ({ label: field.label, value: field.key })),
+    ...(savedFieldUnavailable && config.flagFieldKey
+      ? [{ label: "Archived or deleted field", value: config.flagFieldKey }]
+      : []),
   ];
 
   return (
@@ -45,7 +54,7 @@ export function FlagCard({
         <CardDescription>Prints each participant’s flag above the middle lines.</CardDescription>
       </CardHeader>
       <CardContent>
-        {countryFields.length === 0 ? (
+        {countryFields.length === 0 && !savedFieldUnavailable ? (
           <Text variant="muted">Add a Country participant field to print flags.</Text>
         ) : (
           <Stack gap={4}>
@@ -70,7 +79,10 @@ export function FlagCard({
                 </SelectContent>
               </Select>
             </Stack>
-            {config.flagFieldKey ? (
+            {savedFieldUnavailable ? (
+              <FieldError message="This field is no longer active. Choose another field or No flag before saving." />
+            ) : null}
+            {config.flagFieldKey && !savedFieldUnavailable ? (
               <UnitField
                 label="Height"
                 path="flagHeightMm"

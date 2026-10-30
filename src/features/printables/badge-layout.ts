@@ -450,6 +450,7 @@ export type BadgeLayout = {
   sponsors: SponsorLogoLayout;
   topPlacement: EdgeLinePlacement;
   bottomPlacement: EdgeLinePlacement;
+  flag: FlagPlacement | null;
 };
 
 function measurePositionedLineStack({
@@ -601,7 +602,23 @@ export function computeBadgeLayout({
     participant,
   });
 
-  const middleLines = linesForPosition(config.lines, "middle");
+  const { positionedLines: middleLines, stack: middleStack } = measurePositionedLineStack({
+    lines: config.lines,
+    position: "middle",
+    widthPt: widthPt - padding * 2,
+    lineGapMm: config.lineGapMm,
+    participant,
+  });
+
+  const flagGapPt = middleStack.height > 0 ? mmToPt(FLAG_TEXT_GAP_MM) : 0;
+
+  const flag = flagPlacement({
+    config,
+    participant,
+    availableWidthPt: widthPt - padding * 2,
+    availableHeightPt: heightPt - topInset - padding - middleStack.height - flagGapPt,
+    gapPt: flagGapPt,
+  });
 
   const { positionedLines: bottomLines, stack: bottomStack } = measurePositionedLineStack({
     lines: config.lines,
@@ -657,6 +674,7 @@ export function computeBadgeLayout({
     sponsors,
     topPlacement,
     bottomPlacement,
+    flag,
   };
 }
 
@@ -694,14 +712,18 @@ export type FlagPlacement = {
   gapPt: number;
 };
 
-export function flagPlacement({
+function flagPlacement({
   config,
   participant,
   availableWidthPt,
+  availableHeightPt,
+  gapPt,
 }: {
   config: BadgeConfig;
   participant?: BadgeParticipant;
   availableWidthPt: number;
+  availableHeightPt: number;
+  gapPt: number;
 }): FlagPlacement | null {
   if (!config.flagFieldKey) return null;
   const code = participant ? participant.flagCodesByKey[config.flagFieldKey] : null;
@@ -711,14 +733,15 @@ export function flagPlacement({
   const aspectRatio =
     (code ? countryByCode(code)?.aspectRatio : undefined) ?? PLACEHOLDER_FLAG_ASPECT_RATIO;
 
-  const heightPt = Math.min(mmToPt(config.flagHeightMm), availableWidthPt / aspectRatio);
+  const heightPt = Math.min(
+    mmToPt(config.flagHeightMm),
+    availableWidthPt / aspectRatio,
+    availableHeightPt,
+  );
 
-  return {
-    code,
-    widthPt: heightPt * aspectRatio,
-    heightPt,
-    gapPt: mmToPt(FLAG_TEXT_GAP_MM),
-  };
+  if (heightPt <= 0) return null;
+
+  return { code, widthPt: heightPt * aspectRatio, heightPt, gapPt };
 }
 
 export function printableFaceConfig(config: BadgeConfig): BadgeConfig {

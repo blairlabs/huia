@@ -146,3 +146,29 @@ test("a CSV update rejects a Registration ID from another Event", async () => {
     }),
   ).rejects.toThrow("You do not have access");
 });
+
+test("the public Ticket never returns Participant Field answers", async () => {
+  const { t, event, asAdmin, registrations, countryFieldId } = await setUpEventWithCountryField();
+  const [first] = registrations;
+
+  await asAdmin.mutation(api.registrations.importFieldValues, {
+    eventId: event._id,
+    rows: [{ rowNumber: 2, registrationId: first._id, answers: { [countryFieldId]: "NP" } }],
+  });
+
+  const ticket = await t.run(async (ctx) =>
+    ctx.db
+      .query("tickets")
+      .withIndex("by_registration", (q) => q.eq("registrationId", first._id))
+      .unique(),
+  );
+
+  const publicTicket = await t.query(api.tickets.getByAccessToken, {
+    accessToken: ticket?.accessToken ?? "",
+  });
+
+  expect(publicTicket?.registration).toEqual({
+    attendeeName: first.attendeeName,
+    attendeeEmail: first.attendeeEmail,
+  });
+});

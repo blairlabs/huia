@@ -2,10 +2,7 @@ import { useMutation } from "convex/react";
 import { z } from "zod";
 import { api } from "@/convex/_generated/api";
 import { attendeeEmailSchema, attendeeNameSchema } from "@/shared/attendee";
-import {
-  participantAnswerValueSchema,
-  validateParticipantAnswers,
-} from "@/shared/participant-answers";
+import { participantAnswersSchema, validateParticipantAnswers } from "@/shared/participant-answers";
 import { useAppFormContext } from "@/components/forms/form";
 import { FormDialog } from "@/components/form-dialog";
 import { ParticipantAnswerField } from "@/features/participants/participant-answer-field";
@@ -37,7 +34,7 @@ function participantSchema(fields: ParticipantField[]) {
       attendeeName: attendeeNameSchema,
       attendeeEmail: attendeeEmailSchema,
       checkedIn: z.boolean(),
-      answers: z.record(z.string(), participantAnswerValueSchema),
+      answers: participantAnswersSchema,
     })
     .superRefine((value, ctx) => {
       validateParticipantAnswers(value.answers, fields, ctx);

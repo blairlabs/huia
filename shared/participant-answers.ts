@@ -5,6 +5,8 @@ export const participantAnswerValueSchema = z.union([z.string(), z.boolean(), z.
 
 export type ParticipantAnswerValue = z.infer<typeof participantAnswerValueSchema>;
 
+export const participantAnswersSchema = z.record(z.string(), participantAnswerValueSchema);
+
 export type AnswerFieldForValidation = {
   _id: string;
   label: string;
@@ -52,7 +54,7 @@ function answerTypeSchema(
   );
 }
 
-function participantAnswerSchema(
+export function participantAnswerSchema(
   field: AnswerFieldForValidation,
   { archived = false }: { archived?: boolean } = {},
 ) {

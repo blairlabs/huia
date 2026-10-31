@@ -4,7 +4,10 @@ import { vEmailId } from "@convex-dev/resend";
 import { zodToConvex } from "convex-helpers/server/zod4";
 import { discountCodeTypeSchema } from "@/shared/discount-codes";
 import { notificationEventType } from "@/shared/notification-events";
-import { participantAnswerValueSchema } from "@/shared/participant-answers";
+import {
+  participantAnswersSchema,
+  participantAnswerValueSchema,
+} from "@/shared/participant-answers";
 import { participantFieldTypeSchema } from "@/shared/participant-fields";
 
 type JsonValue = string | number | boolean | null | JsonValue[] | { [key: string]: JsonValue };
@@ -89,7 +92,7 @@ const fieldType = zodToConvex(participantFieldTypeSchema);
 
 const participantAnswerValue = zodToConvex(participantAnswerValueSchema);
 
-export const participantAnswers = v.record(v.string(), participantAnswerValue);
+export const participantAnswers = zodToConvex(participantAnswersSchema);
 
 const fieldValues = v.record(
   v.string(),

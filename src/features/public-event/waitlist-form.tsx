@@ -1,15 +1,12 @@
 import { useState } from "react";
 import { useMutation } from "convex/react";
-import { z } from "zod";
 import { api } from "@/convex/_generated/api";
 import { useAppForm } from "@/components/forms/form";
 import { Stack } from "@/components/layout";
 import { Text } from "@/components/text";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { toastError } from "@/lib/toast";
-import { attendeeEmailSchema, attendeeNameSchema } from "@/shared/attendee";
-
-const waitlistSchema = z.object({ name: attendeeNameSchema, email: attendeeEmailSchema });
+import { attendeeSchema } from "@/shared/attendee";
 
 const DEFAULT_CONFIRMATION = "You're on the waitlist. We'll email you when registration opens.";
 
@@ -25,10 +22,10 @@ export function WaitlistForm({
 
   const form = useAppForm({
     defaultValues: { name: "", email: "" },
-    validators: { onSubmit: waitlistSchema },
+    validators: { onSubmit: attendeeSchema },
     onSubmit: async ({ value }) => {
       try {
-        const parsed = waitlistSchema.parse(value);
+        const parsed = attendeeSchema.parse(value);
         await join({ eventSlug: event, name: parsed.name, email: parsed.email });
         setJoinedName(parsed.name);
         form.reset();

@@ -38,8 +38,9 @@ import {
   confirmRegistration,
   type FieldValues,
   validateAndBuildFieldValues,
-  validateAttendee,
 } from "../lib/registrations";
+import { attendeeSchema } from "@/shared/attendee";
+import { parseOrThrow } from "../lib/zodMutations";
 
 function checkoutFingerprint(input: {
   name: string;
@@ -194,7 +195,11 @@ async function loadCheckoutDraft(
     throw new ConvexError("This event does not require payment");
   }
 
-  const { name, email } = validateAttendee(args.attendeeName, args.attendeeEmail);
+  const { name, email } = parseOrThrow(attendeeSchema, {
+    name: args.attendeeName,
+    email: args.attendeeEmail,
+  });
+
   const fieldValues = await validateAndBuildFieldValues(ctx, event, args.answers);
 
   return { event, name, email, fieldValues, submissionKey };

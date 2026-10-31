@@ -8,3 +8,5 @@ export const attendeeEmailSchema = z
   .trim()
   .toLowerCase()
   .refine(isValidEmail, "A valid email is required");
+
+export const attendeeSchema = z.object({ name: attendeeNameSchema, email: attendeeEmailSchema });

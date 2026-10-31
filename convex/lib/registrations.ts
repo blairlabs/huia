@@ -1,11 +1,10 @@
 import { listActiveParticipantFields } from "./participantFields";
 import { ConvexError } from "convex/values";
-import type { z } from "zod";
-import { attendeeEmailSchema, attendeeNameSchema } from "@/shared/attendee";
 import { internal } from "../_generated/api";
 import type { Doc, Id } from "../_generated/dataModel";
 import type { MutationCtx, QueryCtx } from "../_generated/server";
-import { type ParticipantAnswerValue, participantAnswerError } from "@/shared/participant-answers";
+import { type ParticipantAnswerValue, participantAnswerSchema } from "@/shared/participant-answers";
+import { parseOrThrow } from "./zodMutations";
 import { incrementFieldAnswerCountsFromValues } from "@/convex/lib/participantFieldAnswerCounts";
 import { randomToken } from "./tokens";
 import { isEventFull } from "./capacity";
@@ -38,9 +37,7 @@ export function assertParticipantAnswer(
   raw: ParticipantAnswerValue | undefined,
   options?: { archived?: boolean },
 ): void {
-  const message = participantAnswerError(field, raw, options);
-
-  if (message) throw new ConvexError(message);
+  parseOrThrow(participantAnswerSchema(field, options), raw);
 }
 
 export function buildFieldValuesFromFields(
@@ -62,21 +59,6 @@ export function buildFieldValuesFromFields(
   }
 
   return fieldValues;
-}
-
-function parseOrThrow<Output>(schema: z.ZodType<Output, string>, value: string): Output {
-  const parsed = schema.safeParse(value);
-
-  if (!parsed.success) throw new ConvexError(parsed.error.issues[0]?.message ?? "Invalid value");
-
-  return parsed.data;
-}
-
-export function validateAttendee(name: string, email: string) {
-  return {
-    name: parseOrThrow(attendeeNameSchema, name),
-    email: parseOrThrow(attendeeEmailSchema, email),
-  };
 }
 
 export async function assertEmailAvailableForEvent(

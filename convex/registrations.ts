@@ -19,7 +19,11 @@ import { setTicketCheckedIn } from "./lib/checkIn";
 import { sendConfirmationResend, type ConfirmationResendTarget } from "./lib/confirmationResends";
 import type { ConfirmationSendResult } from "@/shared/confirmation-email";
 import { CAPPED_LIST_READ_LIMIT, toCappedList } from "@/shared/capped-list";
-import { answerHasValue } from "@/shared/participant-answers";
+import { answerHasValue, participantAnswersSchema } from "@/shared/participant-answers";
+import { attendeeEmailSchema, attendeeNameSchema, attendeeSchema } from "@/shared/attendee";
+import { convexErrorMessageSchema } from "@/shared/convex-error";
+import { zid } from "convex-helpers/server/zod4";
+import { parseOrThrow, zMutation } from "./lib/zodMutations";
 import {
   assertSeatsAvailable,
   isEventFull,
@@ -35,7 +39,6 @@ import {
   joinTicketsForRegistrationPage,
   ticketForRegistration,
   validateAndBuildFieldValues,
-  validateAttendee,
   assertParticipantAnswer,
   type FieldValues,
 } from "@/convex/lib/registrations";
@@ -53,13 +56,13 @@ const CHECK_IN_SEARCH_LIMIT = 20;
 
 const SEARCHABLE_TERM = /[\p{L}\p{N}]/u;
 
-export const register = mutation({
-  args: {
-    eventSlug: v.string(),
-    attendeeName: v.string(),
-    attendeeEmail: v.string(),
-    answers: participantAnswers,
-  },
+export const register = zMutation({
+  args: z.object({
+    eventSlug: z.string(),
+    attendeeName: attendeeNameSchema,
+    attendeeEmail: attendeeEmailSchema,
+    answers: participantAnswersSchema,
+  }),
   handler: async (ctx, args) => {
     const { event } = await requirePublicEventBySlug(ctx, args.eventSlug);
 
@@ -71,13 +74,17 @@ export const register = mutation({
       throw new ConvexError("This event requires payment; use checkout");
     }
 
-    const { name, email } = validateAttendee(args.attendeeName, args.attendeeEmail);
-    await assertEmailAvailableForEvent(ctx, event, email);
+    await assertEmailAvailableForEvent(ctx, event, args.attendeeEmail);
     const fieldValues = await validateAndBuildFieldValues(ctx, event, args.answers);
 
     await assertSeatsAvailable(ctx, event);
 
-    return confirmRegistration(ctx, { event, name, email, fieldValues });
+    return confirmRegistration(ctx, {
+      event,
+      name: args.attendeeName,
+      email: args.attendeeEmail,
+      fieldValues,
+    });
   },
 });
 
@@ -239,7 +246,10 @@ export const importBatch = mutation({
 
     for (const row of rows) {
       try {
-        const attendee = validateAttendee(row.attendeeName, row.attendeeEmail);
+        const attendee = parseOrThrow(attendeeSchema, {
+          name: row.attendeeName,
+          email: row.attendeeEmail,
+        });
 
         if (enforceUniqueEmails) {
           if (importedEmails.has(attendee.email)) {
@@ -419,21 +429,21 @@ export const removeMany = mutation({
   },
 });
 
-export const update = mutation({
-  args: {
-    registrationId: v.id("registrations"),
-    attendeeName: v.string(),
-    attendeeEmail: v.string(),
-    answers: participantAnswers,
-    checkedIn: v.boolean(),
-  },
+export const update = zMutation({
+  args: z.object({
+    registrationId: zid("registrations"),
+    attendeeName: attendeeNameSchema,
+    attendeeEmail: attendeeEmailSchema,
+    answers: participantAnswersSchema,
+    checkedIn: z.boolean(),
+  }),
   handler: async (ctx, args) => {
     const { reg, event, membership } = await requireOrganiserForRegistration(
       ctx,
       args.registrationId,
     );
 
-    const { name, email } = validateAttendee(args.attendeeName, args.attendeeEmail);
+    const { attendeeName: name, attendeeEmail: email } = args;
 
     if (email !== reg.attendeeEmail) {
       await assertEmailAvailableForEvent(ctx, event, email, reg._id);
@@ -554,7 +564,7 @@ function mergeFieldDeltas(
 }
 
 function importFailureReason(cause: unknown): string {
-  const data = cause instanceof ConvexError ? z.string().safeParse(cause.data) : null;
+  const data = cause instanceof ConvexError ? convexErrorMessageSchema.safeParse(cause.data) : null;
 
   return data?.success && data.data.trim() ? data.data : "Could not import participant";
 }

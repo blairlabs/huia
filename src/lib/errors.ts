@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { convexErrorMessageSchema } from "@/shared/convex-error";
 
 const CONVEX_ERROR_MARKER = "Uncaught ConvexError:";
 
@@ -52,16 +53,9 @@ export function getUserErrorMessage(cause: unknown, fallback: string) {
   return fallback;
 }
 
-const convexErrorDataSchema = z.union([
-  z.string(),
-  z
-    .object({ ZodError: z.array(z.object({ message: z.string() })).min(1) })
-    .transform(({ ZodError: [first] }) => first?.message ?? ""),
-]);
-
 function getConvexErrorData(cause: unknown) {
   const payload = errorWithData(cause);
-  const parsed = payload === null ? null : convexErrorDataSchema.safeParse(payload.data);
+  const parsed = payload === null ? null : convexErrorMessageSchema.safeParse(payload.data);
 
   return parsed?.success ? trimNonEmptyString(parsed.data) : null;
 }

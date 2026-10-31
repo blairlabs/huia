@@ -13,10 +13,7 @@ import { Text } from "@/components/text";
 import { Card, CardContent } from "@/components/ui/card";
 import { api } from "@/convex/_generated/api";
 import { attendeeEmailSchema, attendeeNameSchema } from "@/shared/attendee";
-import {
-  participantAnswerValueSchema,
-  validateParticipantAnswers,
-} from "@/shared/participant-answers";
+import { participantAnswersSchema, validateParticipantAnswers } from "@/shared/participant-answers";
 import {
   clearCheckoutAttempt,
   currentCheckoutAttempt,
@@ -60,7 +57,7 @@ export function RegistrationForm({
     .object({
       attendeeName: attendeeNameSchema,
       attendeeEmail: attendeeEmailSchema,
-      answers: z.record(z.string(), participantAnswerValueSchema),
+      answers: participantAnswersSchema,
       discountCode: z.string(),
     })
     .superRefine((value, ctx) => {

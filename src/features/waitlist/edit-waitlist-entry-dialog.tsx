@@ -1,17 +1,15 @@
 import { useMutation } from "convex/react";
 import { toast } from "sonner";
-import { z } from "zod";
+import type { z } from "zod";
 import { api } from "@/convex/_generated/api";
 import type { Doc } from "@/convex/_generated/dataModel";
 import { FormDialog } from "@/components/form-dialog";
 import { useAppFormContext } from "@/components/forms/form";
-import { attendeeEmailSchema, attendeeNameSchema } from "@/shared/attendee";
+import { attendeeSchema } from "@/shared/attendee";
 
 type WaitlistEntry = Doc<"waitlistEntries">;
 
-const editSchema = z.object({ name: attendeeNameSchema, email: attendeeEmailSchema });
-
-type EditWaitlistFormValues = z.input<typeof editSchema>;
+type EditWaitlistFormValues = z.input<typeof attendeeSchema>;
 
 function defaultValues(entry: WaitlistEntry): EditWaitlistFormValues {
   return { name: entry.name, email: entry.email };
@@ -55,9 +53,9 @@ export function EditWaitlistEntryDialog({
       errorLabel="Could not update waitlist entry"
       defaultValues={defaultValues(entry)}
       getDefaultValues={() => defaultValues(entry)}
-      validators={{ onSubmit: editSchema }}
+      validators={{ onSubmit: attendeeSchema }}
       onSubmit={async ({ value }) => {
-        const parsed = editSchema.parse(value);
+        const parsed = attendeeSchema.parse(value);
         await update({ entryId: entry._id, name: parsed.name, email: parsed.email });
         toast.success("Waitlist entry updated");
       }}

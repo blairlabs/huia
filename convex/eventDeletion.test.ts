@@ -71,6 +71,37 @@ afterEach(() => {
   vi.restoreAllMocks();
 });
 
+test("deleting an event removes its confirmation resend records", async () => {
+  const t = setUpApp();
+
+  const event = await t.run(async (ctx) => {
+    const organization = await insertOrganization(ctx);
+    const seededEvent = await insertEvent(ctx, { orgId: organization._id });
+
+    await ctx.db.insert("confirmationResends", {
+      eventId: seededEvent._id,
+      email: "ana@example.com",
+      lastRequestedAt: Date.now(),
+      recentRequestTimes: [Date.now()],
+      totalCount: 1,
+    });
+
+    return seededEvent;
+  });
+
+  await t.mutation(internal.events.cascadeDelete, { eventId: event._id });
+
+  const remaining = await t.run(
+    async (ctx) =>
+      await ctx.db
+        .query("confirmationResends")
+        .withIndex("by_event", (q) => q.eq("eventId", event._id))
+        .take(10),
+  );
+
+  expect(remaining).toHaveLength(0);
+});
+
 test("deleting an event logs a queued email it could not cancel and keeps deleting", async () => {
   const t = setUpApp();
   const { event, deliveryId } = await seedQueuedDelivery(t, emailId("email_missing"));

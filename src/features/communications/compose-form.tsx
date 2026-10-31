@@ -11,22 +11,13 @@ import { Button } from "@/components/ui/button";
 import { Card, CardContent } from "@/components/ui/card";
 import { FieldDescription, FieldLabel } from "@/components/ui/field";
 import { MAX_CAMPAIGN_SCHEDULE_AHEAD_MS } from "@/shared/limits";
+import { formatDateTimeInputValue } from "@/lib/format";
 import { toastError } from "@/lib/toast";
 import { toast } from "sonner";
 
 type Variable = { key: string; label: string };
 
 type ComposeField = "subject" | "body";
-
-function pad(value: number): string {
-  return String(value).padStart(2, "0");
-}
-
-function formatLocalDateTimeInputValue(date: Date): string {
-  return `${date.getFullYear()}-${pad(date.getMonth() + 1)}-${pad(date.getDate())}T${pad(
-    date.getHours(),
-  )}:${pad(date.getMinutes())}`;
-}
 
 const composeSchema = z
   .object({
@@ -66,7 +57,7 @@ export function ComposeForm({
   const [activeField, setActiveField] = useState<ComposeField>("body");
 
   const [earliestScheduleAt] = useState(() =>
-    formatLocalDateTimeInputValue(new Date(Date.now() + 60_000)),
+    formatDateTimeInputValue(new Date(Date.now() + 60_000)),
   );
 
   const form = useAppForm({

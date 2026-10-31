@@ -27,10 +27,12 @@ import { ParticipantPicker } from "@/features/printables/participant-picker";
 import { PrintablesCustomizer } from "@/features/printables/printables-customizer";
 import { generateBadgePdfBlob } from "@/features/printables/pdf/generate-pdf";
 import { normalizeBadgeExportConfig } from "@/features/printables/export-config";
+import { printPdfBlob } from "@/features/printables/print-pdf";
 import { useRasterizedLogos } from "@/features/printables/use-rasterized-logos";
 import { DEFAULT_BADGE_CONFIG } from "@/features/printables/printable-types";
 import type { BadgeBranding, BadgeConfig } from "@/features/printables/printable-types";
 import { DEFAULT_LINE_TEXT_COLOR } from "@/features/printables/badge-layout";
+import { badgeBrandingFor } from "@/features/printables/badge-branding";
 import { resolveParticipant, templateToConfig } from "@/features/printables/badge-template-config";
 import { badgeConfigSchema, firstBadgeConfigError } from "@/shared/badge-config";
 import { useAppForm } from "@/components/forms/form";
@@ -85,36 +87,6 @@ function initialSelection(
 
 function savedTemplateConfig(template: Template): BadgeConfig {
   return template ? templateToConfig(template) : DEFAULT_BADGE_CONFIG;
-}
-
-function printPdfBlob(blob: Blob) {
-  const url = URL.createObjectURL(blob);
-  const iframe = document.createElement("iframe");
-  iframe.style.position = "fixed";
-  iframe.style.right = "0";
-  iframe.style.bottom = "0";
-  iframe.style.width = "0";
-  iframe.style.height = "0";
-  iframe.style.border = "0";
-  iframe.src = url;
-  document.body.appendChild(iframe);
-
-  const cleanup = () => {
-    window.setTimeout(() => {
-      URL.revokeObjectURL(url);
-      iframe.remove();
-    }, 1000);
-  };
-
-  iframe.addEventListener(
-    "load",
-    () => {
-      iframe.contentWindow?.focus();
-      iframe.contentWindow?.print();
-      cleanup();
-    },
-    { once: true },
-  );
 }
 
 export function PrintablesPage({ ids }: { ids: string | undefined }) {
@@ -213,15 +185,7 @@ function PrintablesEditor({
   const logos = useRasterizedLogos(org.logoUrl, rawSponsorLogoUrls);
 
   const brandingFor = useCallback(
-    (cfg: BadgeConfig): BadgeBranding => ({
-      accentColor: !cfg.accentEnabled
-        ? undefined
-        : cfg.accentColorSource === "custom"
-          ? (cfg.accentColorOverride ?? org.accentColor ?? DEFAULT_LINE_TEXT_COLOR)
-          : (org.accentColor ?? DEFAULT_LINE_TEXT_COLOR),
-      logoUrl: logos.orgLogoUrl,
-      sponsorLogoUrls: cfg.showSponsorLogos ? logos.sponsorLogoUrls : [],
-    }),
+    (cfg: BadgeConfig): BadgeBranding => badgeBrandingFor(cfg, org.accentColor, logos),
     [org.accentColor, logos],
   );
 

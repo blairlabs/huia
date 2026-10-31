@@ -1,0 +1,36 @@
+import { createFileRoute, notFound } from "@tanstack/react-router";
+import { z } from "zod";
+import { PublicEventPreviewPage } from "@/features/public-event/public-event-page";
+import { previewEventQuery } from "@/features/public-event/use-public-event";
+
+const searchSchema = z.object({
+  token: z.string().min(1).optional().catch(undefined),
+});
+
+export const Route = createFileRoute("/events/$event/preview")({
+  validateSearch: searchSchema,
+  loaderDeps: ({ search }) => ({ token: search.token }),
+  loader: async ({ context, params, deps }) => {
+    if (!deps.token) throw notFound();
+
+    const data = await context.queryClient.query({
+      ...previewEventQuery(params.event, deps.token),
+      staleTime: "static",
+    });
+
+    if (data === null) throw notFound();
+  },
+  head: () => ({
+    meta: [{ name: "robots", content: "noindex, nofollow" }, { title: "Preview · Lectern" }],
+  }),
+  component: PreviewRoute,
+});
+
+function PreviewRoute() {
+  const { event } = Route.useParams();
+  const { token } = Route.useSearch();
+
+  if (!token) throw notFound();
+
+  return <PublicEventPreviewPage event={event} token={token} />;
+}

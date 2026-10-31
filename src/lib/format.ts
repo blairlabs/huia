@@ -36,6 +36,19 @@ function pad(value: number): string {
   return String(value).padStart(2, "0");
 }
 
+export function formatDateTimeInputValue(date: Date): string {
+  return `${date.getFullYear()}-${pad(date.getMonth() + 1)}-${pad(date.getDate())}T${pad(
+    date.getHours(),
+  )}:${pad(date.getMinutes())}`;
+}
+
+export function dateTimeInputToTimestamp(value: string): number | undefined {
+  if (!value.trim()) return undefined;
+  const ts = Date.parse(value);
+
+  return Number.isNaN(ts) ? undefined : ts;
+}
+
 export function eventDateToInput(ts?: number): string {
   if (!ts) return "";
   const d = new Date(ts);

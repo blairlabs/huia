@@ -30,7 +30,7 @@ The Organisation's icon, logo, and accent colour. The icon is the small square m
 _Avoid_: Theme, brand kit
 
 **Policy links**:
-Two optional https URLs on the Organisation: event terms and privacy policy. Empty hides that link. Lectern does not render the policy body; public pages open the Organisation's own pages in a new tab.
+Three optional https URLs on the Organisation: event terms, privacy policy, and refund policy. Empty hides that link. Lectern does not render the policy body; public pages open the Organisation's own pages in a new tab, and a paid Checkout shows the refund policy beside the price and on Stripe's payment page.
 
 **Time zone**:
 The Organisation's IANA time zone. It decides when "today" begins for the public Events list and how scheduled and sent times are shown. It does not change Event dates: those are all-day calendar days.
@@ -101,7 +101,7 @@ The amount an Event charges per Registration. Zero means the Event is free.
 _Avoid_: Fee, cost
 
 **Discount Code**:
-A code that reduces an Event's ticket price by a percentage, by a fixed amount, or to free. An Admin can deactivate it or cap how many times it can be used.
+A code that reduces an Event's ticket price by a percentage, by a fixed amount, or to free. An Admin can deactivate it, cap how many times it can be used, or restrict it to a validity window.
 _Avoid_: Coupon, promo code, voucher
 
 **Checkout**:

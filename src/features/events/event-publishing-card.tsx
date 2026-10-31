@@ -2,7 +2,6 @@ import { useState } from "react";
 import { useMutation } from "convex/react";
 import { toast } from "sonner";
 import { api } from "@/convex/_generated/api";
-import type { Id } from "@/convex/_generated/dataModel";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Label } from "@/components/ui/label";
@@ -17,20 +16,16 @@ import { Row, Stack } from "@/components/layout";
 import { Text } from "@/components/text";
 import { nextEventStatuses, type EventStatus } from "@/shared/event-status";
 import { eventStatusLabel } from "@/features/events/event-status";
+import { EventPreviewLink } from "@/features/events/event-preview-link";
 import { toastError } from "@/lib/toast";
+import type { EventDoc } from "@/lib/convex-queries";
 
-export function EventPublishingCard({
-  eventId,
-  isAdmin,
-  status,
-}: {
-  eventId: Id<"events">;
-  isAdmin: boolean;
-  status: EventStatus;
-}) {
+export function EventPublishingCard({ event, isAdmin }: { event: EventDoc; isAdmin: boolean }) {
   const setStatus = useMutation(api.events.setStatus);
-  const [nextStatus, setNextStatus] = useState<EventStatus>(status);
-  const [syncedFrom, setSyncedFrom] = useState({ status, eventId });
+  const [nextStatus, setNextStatus] = useState<EventStatus>(event.status);
+  const [syncedFrom, setSyncedFrom] = useState({ status: event.status, eventId: event._id });
+  const eventId = event._id;
+  const status = event.status;
 
   if (syncedFrom.status !== status || syncedFrom.eventId !== eventId) {
     setSyncedFrom({ status, eventId });
@@ -100,6 +95,13 @@ export function EventPublishingCard({
           </Text>
           {status === "waitlist" ? (
             <Text variant="muted">Waitlist events can only move to accepting registrations.</Text>
+          ) : null}
+          {isAdmin && status === "draft" ? (
+            <EventPreviewLink
+              eventId={eventId}
+              eventSlug={event.slug}
+              previewToken={event.previewToken}
+            />
           ) : null}
         </Stack>
       </CardContent>

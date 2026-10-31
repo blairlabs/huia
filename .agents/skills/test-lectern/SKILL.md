@@ -44,7 +44,3 @@ Read captured email at `/dev/mailbox` on the app's port. Without `RESEND_API_KEY
 ## Reset
 
 Run `pnpm db:reset` to empty the database, file storage and Stripe emulator state, then seed again. It refuses cloud deployments; never work around that refusal.
-
-## Detail
-
-See the README: "Local sign-in", "Dev dataset", "Payments locally", "Email locally".

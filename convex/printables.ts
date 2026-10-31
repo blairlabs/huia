@@ -5,9 +5,10 @@ import type { MutationCtx, QueryCtx } from "./_generated/server";
 import { normalizeBadgeConfig, saveTemplateArgsSchema } from "@/shared/badge-config";
 import { requireAdmin } from "./lib/auth";
 import { validateImageStorage } from "./lib/images";
-import { SPONSOR_LOGO_MAX_BYTES } from "@/shared/limits";
+import { LIST_LIMIT, SPONSOR_LOGO_MAX_BYTES } from "@/shared/limits";
 import { zMutation } from "./lib/zodMutations";
 import { pendingUploadExpiresAt } from "./uploads";
+import { isStorageInUse } from "./lib/storageReferences";
 
 const MAX_SPONSOR_LOGOS = 10;
 
@@ -268,21 +269,28 @@ export const removeSponsorLogo = mutation({
     const { template } = await requireTemplateForMutation(ctx, eventId);
 
     if (!template.sponsorLogos.some((logo) => logo.storageId === storageId)) return;
-    await ctx.storage.delete(storageId);
 
-    const upload = await ctx.db
+    const uploads = await ctx.db
       .query("printableSponsorLogoUploads")
-      .withIndex("by_claimed_storage", (q) => q.eq("claimedStorageId", storageId))
-      .unique();
+      .withIndex("by_template", (q) => q.eq("templateId", template._id))
+      .take(LIST_LIMIT);
 
-    if (upload?.templateId === template._id)
-      await ctx.db.delete("printableSponsorLogoUploads", upload._id);
+    await Promise.all(
+      uploads
+        .filter((upload) => upload.claimedStorageId === storageId)
+        .map((upload) => ctx.db.delete("printableSponsorLogoUploads", upload._id)),
+    );
+
     await ctx.db.patch("printableTemplates", template._id, {
       sponsorLogos: normalizeSponsorLogos(
         template.sponsorLogos.filter((logo) => logo.storageId !== storageId),
       ),
       updatedAt: Date.now(),
     });
+
+    if (!(await isStorageInUse(ctx, storageId))) {
+      await ctx.storage.delete(storageId);
+    }
   },
 });
 

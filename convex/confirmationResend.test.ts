@@ -1,0 +1,221 @@
+/// <reference types="vite/client" />
+import { convexTest } from "convex-test";
+import { afterEach, beforeEach, expect, test, vi } from "vitest";
+import { api, internal } from "./_generated/api";
+import type { Id } from "./_generated/dataModel";
+import schema from "./schema";
+import {
+  insertAdmin,
+  insertEvent,
+  insertOrganization,
+  insertRegistration,
+} from "./test/lecternFixtures";
+import { confirmationResendIdempotencyKey } from "./lib/confirmationResends";
+import { CONFIRMATION_RESEND_COOLDOWN_MS } from "@/shared/limits";
+
+const modules = import.meta.glob(["./**/*.ts", "!./**/*.test.ts"]);
+
+beforeEach(() => {
+  vi.useFakeTimers();
+  vi.setSystemTime(new Date("2026-10-28T09:00:00.000Z"));
+});
+
+afterEach(() => {
+  vi.useRealTimers();
+});
+
+async function setUpConfirmationResends() {
+  const t = convexTest(schema, modules);
+
+  const seeded = await t.run(async (ctx) => {
+    const organization = await insertOrganization(ctx);
+    const event = await insertEvent(ctx, { orgId: organization._id });
+    const otherEvent = await insertEvent(ctx, { orgId: organization._id });
+    const { user } = await insertAdmin(ctx, organization._id);
+
+    const first = await insertRegistration(ctx, { event, email: "ana@example.com" });
+    const second = await insertRegistration(ctx, { event, email: "ana@example.com" });
+    const other = await insertRegistration(ctx, { event: otherEvent, email: "ana@example.com" });
+
+    return { event, otherEvent, user, first, second, other };
+  });
+
+  return { t, ...seeded, asAdmin: t.withIdentity({ subject: seeded.user.subject }) };
+}
+
+async function readResend(
+  t: Awaited<ReturnType<typeof setUpConfirmationResends>>["t"],
+  eventId: Id<"events">,
+) {
+  return await t.run(
+    async (ctx) =>
+      await ctx.db
+        .query("confirmationResends")
+        .withIndex("by_event_and_email", (q) =>
+          q.eq("eventId", eventId).eq("email", "ana@example.com"),
+        )
+        .unique(),
+  );
+}
+
+test("the ticket page reserves a resend and reports when email delivery is unavailable", async () => {
+  const { t, event, first } = await setUpConfirmationResends();
+
+  const result = await t.action(api.tickets.resendConfirmation, {
+    accessToken: first.ticket.accessToken,
+  });
+
+  expect(result).toEqual({ status: "skipped" });
+  expect(await readResend(t, event._id)).toMatchObject({
+    email: "ana@example.com",
+    totalCount: 1,
+  });
+});
+
+test("an admin can resend from a participant row, but a stranger cannot", async () => {
+  const { t, first, asAdmin } = await setUpConfirmationResends();
+
+  await expect(
+    t.action(api.registrations.resendConfirmation, {
+      registrationId: first.registration._id,
+    }),
+  ).rejects.toThrow("access");
+
+  const result = await asAdmin.action(api.registrations.resendConfirmation, {
+    registrationId: first.registration._id,
+  });
+
+  expect(result).toEqual({ status: "skipped" });
+});
+
+test("the cooldown shares one limit across every ticket for the same email and event", async () => {
+  const { t, first, second, asAdmin } = await setUpConfirmationResends();
+
+  await t.action(api.tickets.resendConfirmation, {
+    accessToken: first.ticket.accessToken,
+  });
+
+  await expect(
+    t.action(api.tickets.resendConfirmation, {
+      accessToken: second.ticket.accessToken,
+    }),
+  ).rejects.toThrow("Please wait 10 minutes");
+
+  await expect(
+    asAdmin.action(api.registrations.resendConfirmation, {
+      registrationId: second.registration._id,
+    }),
+  ).rejects.toThrow("Please wait 10 minutes");
+});
+
+test("a different event has its own cooldown", async () => {
+  const { t, event, otherEvent, first, other } = await setUpConfirmationResends();
+
+  await t.action(api.tickets.resendConfirmation, {
+    accessToken: first.ticket.accessToken,
+  });
+  await t.action(api.tickets.resendConfirmation, {
+    accessToken: other.ticket.accessToken,
+  });
+
+  expect((await readResend(t, event._id))?.totalCount).toBe(1);
+  expect((await readResend(t, otherEvent._id))?.totalCount).toBe(1);
+});
+
+test("the cooldown lifts after ten minutes and every resend gets a fresh idempotency key", async () => {
+  const { t, event, first } = await setUpConfirmationResends();
+
+  await t.action(api.tickets.resendConfirmation, {
+    accessToken: first.ticket.accessToken,
+  });
+
+  vi.advanceTimersByTime(CONFIRMATION_RESEND_COOLDOWN_MS - 1);
+
+  await expect(
+    t.action(api.tickets.resendConfirmation, {
+      accessToken: first.ticket.accessToken,
+    }),
+  ).rejects.toThrow("Please wait 1 minute");
+
+  vi.advanceTimersByTime(1);
+  await t.action(api.tickets.resendConfirmation, {
+    accessToken: first.ticket.accessToken,
+  });
+
+  expect((await readResend(t, event._id))?.totalCount).toBe(2);
+  expect(confirmationResendIdempotencyKey(first.ticket.accessToken, "resend_a", 1)).not.toBe(
+    confirmationResendIdempotencyKey(first.ticket.accessToken, "resend_a", 2),
+  );
+});
+
+test("a corrected email gets a different key for its first resend", async () => {
+  const { t, event } = await setUpConfirmationResends();
+
+  const first = await t.mutation(internal.lib.confirmationResends.reserve, {
+    eventId: event._id,
+    email: "old@example.com",
+  });
+
+  const corrected = await t.mutation(internal.lib.confirmationResends.reserve, {
+    eventId: event._id,
+    email: "new@example.com",
+  });
+
+  expect(corrected.resendId).not.toBe(first.resendId);
+  expect(
+    confirmationResendIdempotencyKey("token", corrected.resendId, corrected.resendNumber),
+  ).not.toBe(confirmationResendIdempotencyKey("token", first.resendId, first.resendNumber));
+});
+
+test("the daily cap slides instead of resetting at a fixed boundary", async () => {
+  const { t, event, first } = await setUpConfirmationResends();
+
+  const resend = () =>
+    t.action(api.tickets.resendConfirmation, {
+      accessToken: first.ticket.accessToken,
+    });
+
+  await resend();
+  vi.advanceTimersByTime(23 * 60 * 60 * 1000 + 20 * 60 * 1000);
+
+  for (let send = 0; send < 4; send += 1) {
+    await resend();
+    vi.advanceTimersByTime(CONFIRMATION_RESEND_COOLDOWN_MS);
+  }
+
+  await expect(resend()).rejects.toThrow("too many times in the last 24 hours");
+
+  vi.advanceTimersByTime(60_000);
+  await resend();
+
+  expect((await readResend(t, event._id))?.totalCount).toBe(6);
+});
+
+test("an unknown ticket token cannot send an email", async () => {
+  const { t } = await setUpConfirmationResends();
+
+  await expect(
+    t.action(api.tickets.resendConfirmation, { accessToken: "missing-token" }),
+  ).rejects.toThrow("Ticket not found");
+});
+
+test("a resend reserved after its event is deleted leaves no record behind", async () => {
+  const { t, event, first } = await setUpConfirmationResends();
+
+  const target = await t.query(internal.tickets.resendTarget, {
+    accessToken: first.ticket.accessToken,
+  });
+
+  await t.mutation(internal.events.cascadeDelete, { eventId: event._id });
+
+  await expect(
+    t.mutation(internal.lib.confirmationResends.reserve, {
+      eventId: target.eventId,
+      email: target.email,
+    }),
+  ).rejects.toThrow("Event not found");
+
+  const remaining = await t.run(async (ctx) => await ctx.db.query("confirmationResends").take(10));
+
+  expect(remaining).toHaveLength(0);
+});

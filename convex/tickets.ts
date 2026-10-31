@@ -1,10 +1,13 @@
 import { v, ConvexError } from "convex/values";
-import { mutation, query } from "./_generated/server";
+import { internal } from "./_generated/api";
+import { action, internalQuery, mutation, query } from "./_generated/server";
 import type { Doc, Id } from "./_generated/dataModel";
 import type { MutationCtx, QueryCtx } from "./_generated/server";
 import { requireAdmin } from "./lib/auth";
 import { requireEventWithMembership } from "@/convex/lib/events";
 import { setTicketCheckedIn } from "./lib/checkIn";
+import { sendConfirmationResend, type ConfirmationResendTarget } from "./lib/confirmationResends";
+import type { ConfirmationSendResult } from "@/shared/confirmation-email";
 import { getIconUrl } from "@/convex/organizations";
 import {
   generateTotp,
@@ -50,6 +53,36 @@ export const getByAccessToken = query({
       },
       checkedInAt: ticket.checkedInAt ?? null,
     };
+  },
+});
+
+export const resendTarget = internalQuery({
+  args: { accessToken: v.string() },
+  handler: async (ctx, { accessToken }) => {
+    const ticket = await getTicketForAccessToken(ctx, accessToken);
+
+    if (!ticket) throw new ConvexError("Ticket not found");
+    const registration = await ctx.db.get("registrations", ticket.registrationId);
+
+    if (!registration) throw new ConvexError("Registration not found");
+
+    return {
+      eventId: ticket.eventId,
+      email: registration.attendeeEmail,
+      accessToken,
+    };
+  },
+});
+
+// eslint-disable-next-line @convex-dev/require-access-control -- Holding the ticket access token is the only credential for the public ticket page.
+export const resendConfirmation = action({
+  args: { accessToken: v.string() },
+  handler: async (ctx, { accessToken }): Promise<ConfirmationSendResult> => {
+    const target: ConfirmationResendTarget = await ctx.runQuery(internal.tickets.resendTarget, {
+      accessToken,
+    });
+
+    return await sendConfirmationResend(ctx, target);
   },
 });
 

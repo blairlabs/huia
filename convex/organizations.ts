@@ -9,6 +9,7 @@ import { normalizeHexColor } from "@/shared/color";
 import { ICON_MAX_BYTES, imageStoragePreview, validateImageStorage } from "@/convex/lib/images";
 import {
   LOGO_MAX_BYTES,
+  POLICY_URL_MAX_CHARS,
   PUBLIC_EVENT_EXCERPT_MAX_CHARS,
   PUBLIC_EVENT_PAGE_SIZE,
 } from "@/shared/limits";
@@ -43,6 +44,12 @@ function validateLogoStorage(ctx: MutationCtx, storageId: Id<"_storage">) {
   return validateImageStorage(ctx, storageId, LOGO_MAX_BYTES);
 }
 
+const POLICY_URL_FIELDS = [
+  ["termsUrl", "Terms link"],
+  ["privacyUrl", "Privacy link"],
+  ["refundPolicyUrl", "Refund policy link"],
+] as const;
+
 function normalizePolicyUrl(value: string, label: string): string | undefined {
   const trimmed = value.trim();
 
@@ -59,7 +66,13 @@ function normalizePolicyUrl(value: string, label: string): string | undefined {
     throw new ConvexError(`${label} must start with https://`);
   }
 
-  return url.toString();
+  const normalized = url.toString();
+
+  if (normalized.length > POLICY_URL_MAX_CHARS) {
+    throw new ConvexError(`${label} must be ${POLICY_URL_MAX_CHARS} characters or fewer`);
+  }
+
+  return normalized;
 }
 
 type BrandingField = "icon" | "logo";
@@ -119,6 +132,7 @@ export async function toPublicOrg(ctx: QueryCtx, org: Doc<"organizations">) {
     publicDescription: org.publicDescription,
     termsUrl: org.termsUrl,
     privacyUrl: org.privacyUrl,
+    refundPolicyUrl: org.refundPolicyUrl,
     iconUrl: icon.url,
     logoUrl: logo.url,
     iconPreview: icon.preview,
@@ -205,6 +219,7 @@ export const updateBranding = mutation({
     publicDescription: v.optional(richTextContent),
     termsUrl: v.optional(v.union(v.string(), v.null())),
     privacyUrl: v.optional(v.union(v.string(), v.null())),
+    refundPolicyUrl: v.optional(v.union(v.string(), v.null())),
     iconStorageId: v.optional(v.id("_storage")),
     logoStorageId: v.optional(v.id("_storage")),
   },
@@ -235,14 +250,11 @@ export const updateBranding = mutation({
       patch.publicDescription = rest.publicDescription;
     }
 
-    if (rest.termsUrl !== undefined) {
-      patch.termsUrl =
-        rest.termsUrl === null ? undefined : normalizePolicyUrl(rest.termsUrl, "Terms link");
-    }
+    for (const [field, label] of POLICY_URL_FIELDS) {
+      const value = rest[field];
 
-    if (rest.privacyUrl !== undefined) {
-      patch.privacyUrl =
-        rest.privacyUrl === null ? undefined : normalizePolicyUrl(rest.privacyUrl, "Privacy link");
+      if (value === undefined) continue;
+      patch[field] = value === null ? undefined : normalizePolicyUrl(value, label);
     }
 
     const current =

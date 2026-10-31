@@ -9,6 +9,7 @@ import {
   getEventWithMembership,
   getPublicEventBySlug,
   requireEventEditable,
+  requireEventWithMembership,
 } from "@/convex/lib/events";
 import { PUBLIC_EVENT_STATUSES, isPublicEventStatus } from "@/shared/event-status";
 import { CAPPED_LIST_READ_LIMIT, toCappedList } from "@/shared/capped-list";
@@ -25,16 +26,31 @@ import { assertCoordinates } from "./lib/geo";
 import { isEventFull, spotsRemaining, validateCapacity } from "./lib/capacity";
 import { eventDashboardUrl, scheduleEventNotification } from "./notifications/notificationTriggers";
 import { countOwnSeatHolds } from "@/shared/checkout-attempt";
-import { listActiveParticipantFields } from "./lib/participantFields";
+import { listActiveParticipantFields, listParticipantFields } from "./lib/participantFields";
 import { cancelEmail, isEmailAlreadySentError } from "./lib/resend";
 import { selectOverviewWorkingSet } from "./lib/orgOverview";
 import { uniqueSlug } from "./lib/slug";
+import { randomToken } from "./lib/tokens";
 import { pendingUploadExpiresAt } from "./uploads";
 import { toPublicOrg } from "./organizations";
 import { eventStatus, richTextContent } from "./schema";
+import { claimSponsorLogoStorage, isStorageInUse } from "./lib/storageReferences";
 
 function lastDaySort(startDate: number | undefined, endDate: number | undefined) {
   return endDate ?? startDate ?? Number.MAX_SAFE_INTEGER;
+}
+
+function withoutSystemFields<T extends { _id: unknown; _creationTime: number }>(
+  document: T,
+): Omit<T, "_id" | "_creationTime"> {
+  const fields: Omit<T, "_id" | "_creationTime"> & Partial<Pick<T, "_id" | "_creationTime">> = {
+    ...document,
+  };
+
+  delete fields._id;
+  delete fields._creationTime;
+
+  return fields;
 }
 
 async function eventImagePreview(
@@ -124,6 +140,40 @@ export const getById = query({
   },
 });
 
+function withoutPreviewToken(event: Doc<"events">) {
+  const publicEvent = { ...event };
+
+  delete publicEvent.previewToken;
+
+  return publicEvent;
+}
+
+async function publicEventPayload(
+  ctx: QueryCtx,
+  {
+    org,
+    event,
+    submissionKey,
+  }: { org: Doc<"organizations">; event: Doc<"events">; submissionKey?: string },
+) {
+  const fields = (await listActiveParticipantFields(ctx, event._id)).toSorted(
+    (a, b) => a.order - b.order,
+  );
+
+  const remaining = spotsRemaining(event);
+  const ownSeatHolds = await countOwnSeatHolds(ctx, event._id, submissionKey);
+
+  return {
+    event: {
+      ...withoutPreviewToken(event),
+      spotsRemaining: remaining === null ? null : remaining + ownSeatHolds,
+      imageUrl: event.bannerStorageId ? await ctx.storage.getUrl(event.bannerStorageId) : null,
+    },
+    org: await toPublicOrg(ctx, org),
+    fields,
+  };
+}
+
 // eslint-disable-next-line @convex-dev/require-access-control -- The public event page returns only public events.
 export const getPublic = query({
   args: { eventSlug: v.string(), submissionKey: v.optional(v.string()) },
@@ -131,24 +181,27 @@ export const getPublic = query({
     const found = await getPublicEventBySlug(ctx, eventSlug);
 
     if (!found) return null;
-    const { org, event } = found;
 
-    const fields = (await listActiveParticipantFields(ctx, event._id)).toSorted(
-      (a, b) => a.order - b.order,
-    );
+    return await publicEventPayload(ctx, { ...found, submissionKey });
+  },
+});
 
-    const remaining = spotsRemaining(event);
-    const ownSeatHolds = await countOwnSeatHolds(ctx, event._id, submissionKey);
+// eslint-disable-next-line @convex-dev/require-access-control -- The preview returns only the draft event whose token matches.
+export const getPreview = query({
+  args: { eventSlug: v.string(), token: v.string() },
+  handler: async (ctx, { eventSlug, token }) => {
+    const event = await ctx.db
+      .query("events")
+      .withIndex("by_preview_token", (q) => q.eq("previewToken", token))
+      .unique();
 
-    return {
-      event: {
-        ...event,
-        spotsRemaining: remaining === null ? null : remaining + ownSeatHolds,
-        imageUrl: event.bannerStorageId ? await ctx.storage.getUrl(event.bannerStorageId) : null,
-      },
-      org: await toPublicOrg(ctx, org),
-      fields,
-    };
+    if (!event || event.slug !== eventSlug || event.status !== "draft") return null;
+
+    const org = await ctx.db.get("organizations", event.orgId);
+
+    if (!org) return null;
+
+    return await publicEventPayload(ctx, { org, event });
   },
 });
 
@@ -185,6 +238,7 @@ export async function insertEvent(
     slug: await uniqueEventSlug(ctx, fields.name),
     status,
     isPublic,
+    previewToken: status === "draft" ? randomToken() : undefined,
     ticketPriceCents,
     capacity,
     allowMultipleRegistrationsPerEmail,
@@ -206,6 +260,96 @@ export const create = mutation({
     await requireAdmin(ctx, org._id);
 
     return await insertEvent(ctx, { orgId: org._id, name });
+  },
+});
+
+export const duplicate = mutation({
+  args: { eventId: v.id("events"), name: v.string() },
+  handler: async (ctx, { eventId, name }) => {
+    const source = await requireEventWithMembership(ctx, eventId);
+    const trimmedName = name.trim();
+
+    if (trimmedName === "") throw new ConvexError("Name is required");
+
+    const discountCodes = await ctx.db
+      .query("discountCodes")
+      .withIndex("by_event", (q) => q.eq("eventId", eventId))
+      .take(CAPPED_LIST_READ_LIMIT);
+
+    if (discountCodes.length > LIST_LIMIT) {
+      throw new ConvexError(
+        `This Event has more than ${LIST_LIMIT} Discount Codes and can't be duplicated`,
+      );
+    }
+
+    const now = Date.now();
+
+    const duplicatedEventId = await ctx.db.insert("events", {
+      ...withoutSystemFields(source),
+      name: trimmedName,
+      slug: await uniqueEventSlug(ctx, trimmedName),
+      status: "draft",
+      isPublic: false,
+      previewToken: randomToken(),
+      imageUploadId: undefined,
+      registeredCount: 0,
+      checkedInCount: 0,
+      waitlistCount: 0,
+      heldCount: 0,
+      updatedAt: now,
+    });
+
+    const fields = await listParticipantFields(ctx, eventId);
+
+    for (const field of fields) {
+      await ctx.db.insert("participantFields", {
+        ...withoutSystemFields(field),
+        eventId: duplicatedEventId,
+        answerCount: 0,
+        updatedAt: now,
+      });
+    }
+
+    for (const discountCode of discountCodes) {
+      await ctx.db.insert("discountCodes", {
+        ...withoutSystemFields(discountCode),
+        eventId: duplicatedEventId,
+        usedCount: 0,
+        updatedAt: now,
+      });
+    }
+
+    const template = await ctx.db
+      .query("printableTemplates")
+      .withIndex("by_event", (q) => q.eq("eventId", eventId))
+      .unique();
+
+    if (template) {
+      const duplicatedTemplateId = await ctx.db.insert("printableTemplates", {
+        ...withoutSystemFields(template),
+        eventId: duplicatedEventId,
+        updatedAt: now,
+      });
+
+      await Promise.all(
+        template.sponsorLogos.flatMap((logo) => [
+          claimSponsorLogoStorage(ctx, {
+            orgId: source.orgId,
+            eventId,
+            templateId: template._id,
+            storageId: logo.storageId,
+          }),
+          claimSponsorLogoStorage(ctx, {
+            orgId: source.orgId,
+            eventId: duplicatedEventId,
+            templateId: duplicatedTemplateId,
+            storageId: logo.storageId,
+          }),
+        ]),
+      );
+    }
+
+    return duplicatedEventId;
   },
 });
 
@@ -422,6 +566,23 @@ export const update = mutation({
   },
 });
 
+export const regeneratePreviewToken = mutation({
+  args: { eventId: v.id("events") },
+  handler: async (ctx, { eventId }) => {
+    const event = await requireEventEditable(ctx, eventId);
+
+    if (event.status !== "draft") {
+      throw new ConvexError("Preview links are only available for draft events");
+    }
+
+    const previewToken = randomToken();
+
+    await ctx.db.patch("events", eventId, { previewToken, updatedAt: Date.now() });
+
+    return previewToken;
+  },
+});
+
 export const generateImageUploadUrl = mutation({
   args: { eventId: v.id("events") },
   handler: async (ctx, { eventId }) => {
@@ -550,7 +711,11 @@ export const setImage = mutation({
     });
     await ctx.db.delete("eventImageUploads", uploadId);
 
-    if (event.bannerStorageId && event.bannerStorageId !== storageId) {
+    if (
+      event.bannerStorageId &&
+      event.bannerStorageId !== storageId &&
+      !(await isStorageInUse(ctx, event.bannerStorageId))
+    ) {
       await ctx.storage.delete(event.bannerStorageId);
     }
   },
@@ -594,10 +759,6 @@ export const removeImage = mutation({
   handler: async (ctx, { eventId }) => {
     const event = await requireEventEditable(ctx, eventId);
 
-    if (event.bannerStorageId) {
-      await ctx.storage.delete(event.bannerStorageId);
-    }
-
     if (event.imageUploadId) {
       const upload = await ctx.db.get("eventImageUploads", event.imageUploadId);
 
@@ -615,6 +776,10 @@ export const removeImage = mutation({
       imageUploadId: undefined,
       updatedAt: Date.now(),
     });
+
+    if (event.bannerStorageId && !(await isStorageInUse(ctx, event.bannerStorageId))) {
+      await ctx.storage.delete(event.bannerStorageId);
+    }
   },
 });
 
@@ -626,13 +791,21 @@ export const setStatus = mutation({
     if (!event) throw new ConvexError("Event not found");
     await requireAdmin(ctx, event.orgId);
     assertValidStatusTransition(event.status, status);
+
     const previousStatus = event.status;
     const isPublic = isPublicEventStatus(status);
-    await ctx.db.patch("events", eventId, {
+
+    const patch: Partial<Doc<"events">> = {
       status,
       isPublic,
       updatedAt: Date.now(),
-    });
+    };
+
+    if (previousStatus === "draft" && status !== "draft") {
+      patch.previewToken = undefined;
+    }
+
+    await ctx.db.patch("events", eventId, patch);
 
     if (event.status !== "accepting" && status === "accepting") {
       await ctx.scheduler.runAfter(0, internal.waitlist.queueNotificationBatch, { eventId });
@@ -784,7 +957,13 @@ export const cascadeDelete = internalMutation({
 
     await Promise.all(
       templates.map(async (template) => {
-        await Promise.all(template.sponsorLogos.map((logo) => ctx.storage.delete(logo.storageId)));
+        await Promise.all(
+          template.sponsorLogos.map(async (logo) => {
+            if (!(await isStorageInUse(ctx, logo.storageId))) {
+              await ctx.storage.delete(logo.storageId);
+            }
+          }),
+        );
         await ctx.db.delete("printableTemplates", template._id);
       }),
     );
@@ -812,10 +991,20 @@ export const cascadeDelete = internalMutation({
     await Promise.all(deliveries.map((delivery) => cancelQueuedDelivery(ctx, delivery)));
     await Promise.all(deliveries.map((delivery) => ctx.db.delete("emailDeliveries", delivery._id)));
 
+    const confirmationResends = await ctx.db
+      .query("confirmationResends")
+      .withIndex("by_event", (q) => q.eq("eventId", eventId))
+      .take(DELETE_BATCH);
+
+    await Promise.all(
+      confirmationResends.map((resend) => ctx.db.delete("confirmationResends", resend._id)),
+    );
+
     if (
       regs.length === DELETE_BATCH ||
       campaigns.length === DELETE_BATCH ||
       deliveries.length === DELETE_BATCH ||
+      confirmationResends.length === DELETE_BATCH ||
       tickets.length === DELETE_BATCH ||
       fields.length === DELETE_BATCH ||
       discountCodes.length === DELETE_BATCH ||
@@ -831,11 +1020,12 @@ export const cascadeDelete = internalMutation({
     }
 
     const event = await ctx.db.get("events", eventId);
-
-    if (event?.bannerStorageId) {
-      await ctx.storage.delete(event.bannerStorageId);
-    }
+    const bannerStorageId = event?.bannerStorageId;
 
     await ctx.db.delete("events", eventId);
+
+    if (bannerStorageId && !(await isStorageInUse(ctx, bannerStorageId))) {
+      await ctx.storage.delete(bannerStorageId);
+    }
   },
 });

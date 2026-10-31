@@ -1,5 +1,6 @@
 import type { Id } from "../_generated/dataModel";
 import type { MutationCtx } from "../_generated/server";
+import { LIST_LIMIT } from "@/shared/limits";
 import { getOrganization } from "./auth";
 
 export type PendingUploadRow =
@@ -108,6 +109,37 @@ const PENDING_UPLOAD_TABLES: readonly PendingUploadTable[] = [
   "userAvatarUploads",
   "printableSponsorLogoUploads",
 ];
+
+export async function claimSponsorLogoStorage(
+  ctx: MutationCtx,
+  {
+    orgId,
+    eventId,
+    templateId,
+    storageId,
+  }: {
+    orgId: Id<"organizations">;
+    eventId: Id<"events">;
+    templateId: Id<"printableTemplates">;
+    storageId: Id<"_storage">;
+  },
+): Promise<void> {
+  const uploads = await ctx.db
+    .query("printableSponsorLogoUploads")
+    .withIndex("by_template", (q) => q.eq("templateId", templateId))
+    .take(LIST_LIMIT);
+
+  if (uploads.some((upload) => upload.claimedStorageId === storageId)) return;
+
+  const now = Date.now();
+  await ctx.db.insert("printableSponsorLogoUploads", {
+    orgId,
+    eventId,
+    templateId,
+    claimedStorageId: storageId,
+    updatedAt: now,
+  });
+}
 
 export async function isStorageInUse(
   ctx: MutationCtx,

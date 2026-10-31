@@ -169,6 +169,7 @@ export default defineSchema({
     publicDescription: v.optional(richTextContent),
     termsUrl: v.optional(v.string()),
     privacyUrl: v.optional(v.string()),
+    refundPolicyUrl: v.optional(v.string()),
     updatedAt: v.number(),
   }),
 
@@ -202,6 +203,7 @@ export default defineSchema({
     waitlistConfirmationText: v.optional(v.string()),
     bannerStorageId: v.optional(v.id("_storage")),
     imageUploadId: v.optional(v.id("eventImageUploads")),
+    previewToken: v.optional(v.string()),
     registeredCount: v.number(),
     checkedInCount: v.number(),
     waitlistCount: v.number(),
@@ -213,7 +215,8 @@ export default defineSchema({
     .index("by_slug", ["slug"])
     .index("by_org_and_status", ["orgId", "status"])
     .index("by_org_is_public_last_day_sort", ["orgId", "isPublic", "lastDaySort"])
-    .index("by_banner_storage", ["bannerStorageId"]),
+    .index("by_banner_storage", ["bannerStorageId"])
+    .index("by_preview_token", ["previewToken"]),
 
   participantFields: defineTable({
     eventId: v.id("events"),
@@ -268,6 +271,8 @@ export default defineSchema({
     type: v.union(v.literal("percent"), v.literal("amount"), v.literal("free")),
     value: v.number(),
     maxUses: v.optional(v.number()),
+    validFrom: v.optional(v.number()),
+    validUntil: v.optional(v.number()),
     usedCount: v.number(),
     active: v.boolean(),
     updatedAt: v.number(),
@@ -415,6 +420,17 @@ export default defineSchema({
     .index("by_registration", ["registrationId"])
     .index("by_event", ["eventId"])
     .index("by_access_token", ["accessToken"]),
+
+  confirmationResends: defineTable({
+    eventId: v.id("events"),
+    email: v.string(),
+    lastRequestedAt: v.number(),
+    recentRequestTimes: v.array(v.number()),
+    totalCount: v.number(),
+  })
+    // eslint-disable-next-line @convex-dev/no-duplicate-indexes -- by_event finds every record for event deletion; by_event_and_email enforces the per-email limit.
+    .index("by_event", ["eventId"])
+    .index("by_event_and_email", ["eventId", "email"]),
 
   emailCampaigns: defineTable({
     eventId: v.id("events"),

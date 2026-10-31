@@ -9,7 +9,21 @@ import type { Id } from "../_generated/dataModel";
 import { getAppUrl } from "../lib/appUrl";
 import { getStripe } from "./stripe";
 
+import { REFUND_POLICY_CUSTOM_TEXT_PREFIX } from "@/shared/limits";
+
 const answerValue = v.union(v.string(), v.boolean(), v.null());
+
+export function checkoutCustomText(
+  refundPolicyUrl: string | null,
+): Stripe.Checkout.SessionCreateParams.CustomText | undefined {
+  return refundPolicyUrl
+    ? {
+        submit: {
+          message: `${REFUND_POLICY_CUSTOM_TEXT_PREFIX}${refundPolicyUrl}`,
+        },
+      }
+    : undefined;
+}
 
 function isPaidSession(session: Stripe.Checkout.Session): boolean {
   return (
@@ -84,6 +98,7 @@ export const createCheckout = action({
         customer_email: prep.attendeeEmail,
         client_reference_id: prep.checkoutId,
         metadata: { checkoutId: prep.checkoutId },
+        custom_text: checkoutCustomText(prep.refundPolicyUrl),
         expires_at: prep.stripeExpiresAt,
         success_url: `${eventUrl}/success?cs={CHECKOUT_SESSION_ID}`,
         cancel_url: `${eventUrl}/register`,

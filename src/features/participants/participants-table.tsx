@@ -1,6 +1,8 @@
 import { useMemo, useState } from "react";
 import { Link } from "@tanstack/react-router";
-import { useConvex } from "convex/react";
+import { useConvex, useAction } from "convex/react";
+import { toast } from "sonner";
+import { toastError } from "@/lib/toast";
 import {
   type ColumnDef,
   type ColumnFiltersState,
@@ -9,7 +11,7 @@ import {
   useTable,
 } from "@tanstack/react-table";
 import { HugeiconsIcon } from "@hugeicons/react";
-import { Delete02Icon, PrinterIcon } from "@hugeicons/core-free-icons";
+import { Delete02Icon, Mail01Icon, PrinterIcon } from "@hugeicons/core-free-icons";
 import { api } from "@/convex/_generated/api";
 import type { Id } from "@/convex/_generated/dataModel";
 import { Badge } from "@/components/ui/badge";
@@ -65,6 +67,9 @@ function ActionsCell({
   onPrint: (reg: Registration) => void;
   printing: boolean;
 }) {
+  const resendConfirmation = useAction(api.registrations.resendConfirmation);
+  const [resending, setResending] = useState(false);
+
   const editableFields = useMemo(
     () =>
       fields.filter(
@@ -73,6 +78,28 @@ function ActionsCell({
       ),
     [fields, reg.fieldValues],
   );
+
+  async function handleResend() {
+    if (resending) return;
+
+    setResending(true);
+
+    try {
+      const result = await resendConfirmation({ registrationId: reg._id });
+
+      if (result.status === "sent") {
+        toast.success(`Confirmation email sent to ${reg.attendeeEmail}`);
+      } else if (result.status === "skipped") {
+        toast.warning("Email delivery is not configured, so no confirmation was sent.");
+      } else {
+        toast.error("We could not find the details for this ticket.");
+      }
+    } catch (err) {
+      toastError(err, "Could not resend confirmation");
+    } finally {
+      setResending(false);
+    }
+  }
 
   return (
     <RowActionsCell
@@ -83,6 +110,11 @@ function ActionsCell({
           onClick: () => {
             if (!printing) onPrint(reg);
           },
+        },
+        {
+          label: resending ? "Sending confirmation…" : "Resend confirmation",
+          icon: Mail01Icon,
+          onClick: () => void handleResend(),
         },
       ]}
       renderEdit={({ open, onOpenChange }) => (

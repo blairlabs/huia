@@ -1,7 +1,6 @@
 import { useCallback, useMemo, useState } from "react";
 import { useMutation } from "convex/react";
 import { toast } from "sonner";
-import { z } from "zod";
 import { type ColumnDef, useTable } from "@tanstack/react-table";
 import { HugeiconsIcon } from "@hugeicons/react";
 import { Delete02Icon, PlusSignIcon } from "@hugeicons/core-free-icons";
@@ -21,22 +20,17 @@ import { FormDialog } from "@/components/form-dialog";
 import { useAppFormContext } from "@/components/forms/form";
 import { describeListCount } from "@/lib/describe-list-count";
 import { BULK_ACTION_BATCH_SIZE, runBatched } from "@/lib/run-batched";
-import {
-  dateTimeInputToTimestamp,
-  formatDateTime,
-  formatPrice,
-  priceFromInput,
-  priceToInput,
-} from "@/lib/format";
+import { formatDateTime, formatPrice } from "@/lib/format";
 import { toastError } from "@/lib/toast";
 import { useOrgTimeZone } from "@/hooks/use-org-time-zone";
 import type { CappedList } from "@/shared/capped-list";
 import { BulkDeleteDiscountCodesDialog } from "@/features/discount-codes/bulk-delete-discount-codes-dialog";
 import { DeleteDiscountCodeDialog } from "@/features/discount-codes/delete-discount-code-dialog";
 import {
-  timestampFromInput,
-  timestampToInput,
-} from "@/features/discount-codes/discount-code-window";
+  type DiscountCodeFormValues,
+  discountCodeFormSchema,
+  formStateForCode,
+} from "@/features/discount-codes/discount-code-form";
 import type { DiscountCode } from "@/features/discount-codes/discount-code-types";
 
 function formatValue(code: DiscountCode): string {
@@ -45,131 +39,6 @@ function formatValue(code: DiscountCode): string {
   if (code.type === "percent") return `${code.value}% off`;
 
   return `${formatPrice(code.value)} off`;
-}
-
-function valueToInput(code?: DiscountCode): string {
-  if (!code || code.type === "free") return "";
-
-  return code.type === "percent" ? String(code.value) : priceToInput(code.value);
-}
-
-function valueFromInput(type: DiscountCode["type"], input: string): number {
-  if (type === "free") return 0;
-
-  return type === "percent" ? Number(input) : priceFromInput(input);
-}
-
-type DiscountCodeFormValues = {
-  code: string;
-  type: DiscountCode["type"];
-  value: string;
-  maxUses: string;
-  validFrom: string;
-  validUntil: string;
-  active: boolean;
-};
-
-function formStateForCode(code?: DiscountCode): DiscountCodeFormValues {
-  return {
-    code: code?.code ?? "",
-    type: code?.type ?? "percent",
-    value: valueToInput(code),
-    maxUses: code?.maxUses ? String(code.maxUses) : "",
-    validFrom: timestampToInput(code?.validFrom),
-    validUntil: timestampToInput(code?.validUntil),
-    active: code?.active ?? true,
-  };
-}
-
-function discountCodeSchema(ticketPriceCents: number) {
-  return z
-    .object({
-      code: z
-        .string()
-        .trim()
-        .min(1, "Code is required")
-        .transform((value) => value.toUpperCase()),
-      type: z.enum(["percent", "amount", "free"]),
-      value: z.string(),
-      maxUses: z.string(),
-      validFrom: z.string(),
-      validUntil: z.string(),
-      active: z.boolean(),
-    })
-    .superRefine((form, ctx) => {
-      const validFrom = dateTimeInputToTimestamp(form.validFrom);
-      const validUntil = dateTimeInputToTimestamp(form.validUntil);
-
-      if (form.validFrom.trim() && validFrom === undefined) {
-        ctx.addIssue({
-          code: "custom",
-          message: "Choose a valid start date and time",
-          path: ["validFrom"],
-        });
-      }
-
-      if (form.validUntil.trim() && validUntil === undefined) {
-        ctx.addIssue({
-          code: "custom",
-          message: "Choose a valid end date and time",
-          path: ["validUntil"],
-        });
-      }
-
-      if (validFrom !== undefined && validUntil !== undefined && validFrom >= validUntil) {
-        ctx.addIssue({
-          code: "custom",
-          message: "End must be after the start",
-          path: ["validUntil"],
-        });
-      }
-
-      if (form.maxUses.trim()) {
-        const maxUses = Number(form.maxUses);
-
-        if (!Number.isFinite(maxUses) || !Number.isInteger(maxUses) || maxUses < 1) {
-          ctx.addIssue({
-            code: "custom",
-            message: "Max uses must be at least 1",
-            path: ["maxUses"],
-          });
-        }
-      }
-
-      if (form.type === "free") return;
-
-      const trimmedValue = form.value.trim();
-
-      if (!trimmedValue) {
-        ctx.addIssue({ code: "custom", message: "Value is required", path: ["value"] });
-
-        return;
-      }
-
-      if (form.type === "percent") {
-        const percent = Number(trimmedValue);
-
-        if (!Number.isFinite(percent) || percent < 1 || percent > 100) {
-          ctx.addIssue({
-            code: "custom",
-            message: "Enter a percent between 1 and 100",
-            path: ["value"],
-          });
-        }
-
-        return;
-      }
-
-      const amountCents = priceFromInput(trimmedValue);
-
-      if (amountCents <= 0 || amountCents > ticketPriceCents) {
-        ctx.addIssue({
-          code: "custom",
-          message: `Amount must be between $0.01 and ${formatPrice(ticketPriceCents)}`,
-          path: ["value"],
-        });
-      }
-    });
 }
 
 function formatUses(code: DiscountCode): string {
@@ -296,7 +165,7 @@ function DiscountCodeDialog({
 }) {
   const create = useMutation(api.discountCodes.create);
   const update = useMutation(api.discountCodes.update);
-  const schema = discountCodeSchema(ticketPriceCents);
+  const schema = discountCodeFormSchema(ticketPriceCents, code);
 
   return (
     <FormDialog<DiscountCodeFormValues>
@@ -312,34 +181,17 @@ function DiscountCodeDialog({
       validators={{ onSubmit: schema }}
       onSubmit={async ({ value }) => {
         const parsed = schema.parse(value);
-        const type = parsed.type;
-        const discountValue = valueFromInput(type, parsed.value);
-        const maxUses = parsed.maxUses.trim() ? Number(parsed.maxUses) : undefined;
-        const validFrom = timestampFromInput(parsed.validFrom, code?.validFrom);
-        const validUntil = timestampFromInput(parsed.validUntil, code?.validUntil);
 
         if (code) {
           await update({
+            ...parsed,
             discountCodeId: code._id,
-            code: parsed.code,
-            type,
-            value: discountValue,
-            maxUses: maxUses ?? null,
-            validFrom: validFrom ?? null,
-            validUntil: validUntil ?? null,
-            active: parsed.active,
+            maxUses: parsed.maxUses ?? null,
+            validFrom: parsed.validFrom ?? null,
+            validUntil: parsed.validUntil ?? null,
           });
         } else {
-          await create({
-            eventId,
-            code: parsed.code,
-            type,
-            value: discountValue,
-            maxUses,
-            validFrom,
-            validUntil,
-            active: parsed.active,
-          });
+          await create({ ...parsed, eventId });
         }
 
         toast.success(code ? "Discount updated" : "Discount created");

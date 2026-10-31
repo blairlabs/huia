@@ -31,12 +31,18 @@ import { CardTitleSkeleton } from "@/components/skeletons/skeleton-parts";
 import { useResetFormOnOpen } from "@/hooks/use-reset-form-on-open";
 import { toastError } from "@/lib/toast";
 import { MAX_PARTICIPANT_FIELDS } from "@/shared/limits";
-
-type FieldType = "text" | "textarea" | "select" | "checkbox";
+import {
+  type ParticipantFieldType,
+  SELECT_OPTIONS_REQUIRED_MESSAGE,
+  participantFieldLabelSchema,
+  participantFieldOptionsSchema,
+  participantFieldTypeSchema,
+  selectOptionsMissing,
+} from "@/shared/participant-fields";
 
 type FieldFormValues = {
   label: string;
-  type: FieldType;
+  type: ParticipantFieldType;
   required: boolean;
   optionsText: string;
 };
@@ -50,32 +56,26 @@ const emptyFieldForm = (): FieldFormValues => ({
 
 const fieldFormSchema = z
   .object({
-    label: z.string().trim().min(1, "Label is required"),
-    type: z.enum(["text", "textarea", "select", "checkbox"]),
+    label: participantFieldLabelSchema,
+    type: participantFieldTypeSchema,
     required: z.boolean(),
-    optionsText: z.string(),
+    optionsText: z
+      .string()
+      .transform((text) => text.split("\n"))
+      .pipe(participantFieldOptionsSchema),
   })
   .superRefine((value, ctx) => {
-    if (value.type !== "select") return;
-    const options = parseSelectOptions(value.type, value.optionsText);
-
-    if (!options?.length) {
-      ctx.addIssue({
-        code: "custom",
-        message: "Add at least one option",
-        path: ["optionsText"],
-      });
-    }
-  });
-
-function parseSelectOptions(type: FieldType, optionsText: string) {
-  if (type !== "select") return undefined;
-
-  return optionsText
-    .split("\n")
-    .map((o) => o.trim())
-    .filter(Boolean);
-}
+    if (!selectOptionsMissing(value.type, value.optionsText)) return;
+    ctx.addIssue({
+      code: "custom",
+      message: SELECT_OPTIONS_REQUIRED_MESSAGE,
+      path: ["optionsText"],
+    });
+  })
+  .transform(({ optionsText, ...field }) => ({
+    ...field,
+    options: field.type === "select" ? optionsText : undefined,
+  }));
 
 function fieldFormValues(field: ParticipantField): FieldFormValues {
   return {
@@ -392,10 +392,7 @@ function EditFieldDialog({ field }: { field: ParticipantField }) {
           label: parsed.label,
           type: field.hasAnswers ? undefined : parsed.type,
           required: parsed.required,
-          options:
-            field.hasAnswers && field.type === "select"
-              ? undefined
-              : parseSelectOptions(parsed.type, parsed.optionsText),
+          options: field.hasAnswers && field.type === "select" ? undefined : parsed.options,
         });
         setOpen(false);
       } catch (err) {
@@ -465,13 +462,7 @@ function AddFieldDialog({ eventId, disabled }: { eventId: Id<"events">; disabled
     onSubmit: async ({ value }) => {
       try {
         const parsed = fieldFormSchema.parse(value);
-        await create({
-          eventId,
-          label: parsed.label,
-          type: parsed.type,
-          required: parsed.required,
-          options: parseSelectOptions(parsed.type, parsed.optionsText),
-        });
+        await create({ ...parsed, eventId });
         setOpen(false);
       } catch (err) {
         toastError(err, "Could not add field");

@@ -3,6 +3,7 @@ import { internal } from "../_generated/api";
 import type { Doc, Id } from "../_generated/dataModel";
 import { env, internalMutation, query } from "../_generated/server";
 import type { MutationCtx } from "../_generated/server";
+import { participantAnswers } from "../schema";
 import {
   consumeDiscountUseById,
   findDiscountCode,
@@ -39,8 +40,6 @@ import {
   validateAndBuildFieldValues,
   validateAttendee,
 } from "../lib/registrations";
-
-const answerValue = v.union(v.string(), v.boolean(), v.null());
 
 function checkoutFingerprint(input: {
   name: string;
@@ -493,7 +492,7 @@ export const prepare = internalMutation({
     eventSlug: v.string(),
     attendeeName: v.string(),
     attendeeEmail: v.string(),
-    answers: v.record(v.string(), answerValue),
+    answers: participantAnswers,
     discountCode: v.optional(v.string()),
     submissionKey: v.string(),
   },

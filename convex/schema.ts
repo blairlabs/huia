@@ -1,7 +1,11 @@
 import { defineSchema, defineTable } from "convex/server";
 import { v, type Infer, type Validator } from "convex/values";
 import { vEmailId } from "@convex-dev/resend";
+import { zodToConvex } from "convex-helpers/server/zod4";
+import { discountCodeTypeSchema } from "@/shared/discount-codes";
 import { notificationEventType } from "@/shared/notification-events";
+import { participantAnswerValueSchema } from "@/shared/participant-answers";
+import { participantFieldTypeSchema } from "@/shared/participant-fields";
 
 type JsonValue = string | number | boolean | null | JsonValue[] | { [key: string]: JsonValue };
 
@@ -81,19 +85,18 @@ export const eventStatus = v.union(
   v.literal("closed"),
 );
 
-export const fieldType = v.union(
-  v.literal("text"),
-  v.literal("textarea"),
-  v.literal("select"),
-  v.literal("checkbox"),
-);
+const fieldType = zodToConvex(participantFieldTypeSchema);
+
+const participantAnswerValue = zodToConvex(participantAnswerValueSchema);
+
+export const participantAnswers = v.record(v.string(), participantAnswerValue);
 
 const fieldValues = v.record(
   v.string(),
   v.object({
     labelSnapshot: v.string(),
     typeSnapshot: fieldType,
-    value: v.union(v.string(), v.boolean(), v.null()),
+    value: participantAnswerValue,
   }),
 );
 
@@ -268,7 +271,7 @@ export default defineSchema({
   discountCodes: defineTable({
     eventId: v.id("events"),
     code: v.string(),
-    type: v.union(v.literal("percent"), v.literal("amount"), v.literal("free")),
+    type: zodToConvex(discountCodeTypeSchema),
     value: v.number(),
     maxUses: v.optional(v.number()),
     validFrom: v.optional(v.number()),

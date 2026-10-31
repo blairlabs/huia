@@ -5,6 +5,13 @@ import { mutation, query } from "@/convex/_generated/server";
 import { requireEventEditable, requireEventWithMembership } from "@/convex/lib/events";
 import { CAPPED_LIST_READ_LIMIT, toCappedList } from "@/shared/capped-list";
 import { eventDashboardUrl, scheduleEventNotification } from "./notifications/notificationTriggers";
+import {
+  createDiscountCodeArgs,
+  discountValueError,
+  updateDiscountCodeArgs,
+  validityWindowError,
+} from "@/shared/discount-codes";
+import { zMutation } from "./lib/zodMutations";
 
 function normalizeCode(code: string): string {
   return code.trim().toUpperCase();
@@ -25,53 +32,20 @@ function computeFinalAmountCents(
   }
 }
 
-function validateDiscountValue(
+function assertDiscountValue(
   type: Doc<"discountCodes">["type"],
   value: number,
   ticketPriceCents: number,
 ): void {
-  if (type === "percent") {
-    if (!Number.isInteger(value)) throw new ConvexError("Percent discount must be a whole number");
+  const message = discountValueError(type, value, ticketPriceCents);
 
-    if (value < 1 || value > 100) {
-      throw new ConvexError("Percent discount must be between 1 and 100");
-    }
-
-    return;
-  }
-
-  if (type === "amount") {
-    if (!Number.isInteger(value))
-      throw new ConvexError("Amount discount must be a whole number of cents");
-
-    if (value < 1) throw new ConvexError("Amount discount must be at least $0.01");
-
-    if (value > ticketPriceCents) {
-      throw new ConvexError("Amount discount cannot exceed the ticket price");
-    }
-
-    return;
-  }
-
-  if (type !== "free") throw new ConvexError("Invalid discount type");
+  if (message) throw new ConvexError(message);
 }
 
-function isValidTimestamp(value: number): boolean {
-  return Number.isFinite(value) && !Number.isNaN(new Date(value).getTime());
-}
+function assertValidityWindow(validFrom?: number, validUntil?: number): void {
+  const issue = validityWindowError(validFrom, validUntil);
 
-function validateValidityWindow(validFrom?: number, validUntil?: number): void {
-  if (validFrom !== undefined && !isValidTimestamp(validFrom)) {
-    throw new ConvexError("The validity window start must be a valid date and time");
-  }
-
-  if (validUntil !== undefined && !isValidTimestamp(validUntil)) {
-    throw new ConvexError("The validity window end must be a valid date and time");
-  }
-
-  if (validFrom !== undefined && validUntil !== undefined && validFrom >= validUntil) {
-    throw new ConvexError("The validity window must end after it starts");
-  }
+  if (issue) throw new ConvexError(issue.message);
 }
 
 function assertDiscountWindowOpen(codeDoc: Doc<"discountCodes">, now: number): void {
@@ -200,41 +174,24 @@ export const listForEvent = query({
   },
 });
 
-export const create = mutation({
-  args: {
-    eventId: v.id("events"),
-    code: v.string(),
-    type: v.union(v.literal("percent"), v.literal("amount"), v.literal("free")),
-    value: v.number(),
-    maxUses: v.optional(v.number()),
-    validFrom: v.optional(v.number()),
-    validUntil: v.optional(v.number()),
-    active: v.boolean(),
-  },
+export const create = zMutation({
+  args: createDiscountCodeArgs,
   handler: async (ctx, args) => {
     const event = await requireEventEditable(ctx, args.eventId);
-    const code = normalizeCode(args.code);
 
-    if (!code) throw new ConvexError("Code is required");
-
-    if (args.type !== "free") validateDiscountValue(args.type, args.value, event.ticketPriceCents);
-
-    if (args.maxUses !== undefined && (!Number.isInteger(args.maxUses) || args.maxUses < 1)) {
-      throw new ConvexError("Max uses must be a whole number of at least 1");
-    }
-
-    validateValidityWindow(args.validFrom, args.validUntil);
+    assertDiscountValue(args.type, args.value, event.ticketPriceCents);
+    assertValidityWindow(args.validFrom, args.validUntil);
 
     const existing = await ctx.db
       .query("discountCodes")
-      .withIndex("by_event_and_code", (q) => q.eq("eventId", args.eventId).eq("code", code))
+      .withIndex("by_event_and_code", (q) => q.eq("eventId", args.eventId).eq("code", args.code))
       .unique();
 
     if (existing) throw new ConvexError("A discount code with this name already exists");
 
     return ctx.db.insert("discountCodes", {
       eventId: args.eventId,
-      code,
+      code: args.code,
       type: args.type,
       value: args.type === "free" ? 0 : args.value,
       maxUses: args.maxUses,
@@ -247,17 +204,8 @@ export const create = mutation({
   },
 });
 
-export const update = mutation({
-  args: {
-    discountCodeId: v.id("discountCodes"),
-    code: v.optional(v.string()),
-    type: v.optional(v.union(v.literal("percent"), v.literal("amount"), v.literal("free"))),
-    value: v.optional(v.number()),
-    maxUses: v.optional(v.union(v.number(), v.null())),
-    validFrom: v.optional(v.union(v.number(), v.null())),
-    validUntil: v.optional(v.union(v.number(), v.null())),
-    active: v.optional(v.boolean()),
-  },
+export const update = zMutation({
+  args: updateDiscountCodeArgs,
   handler: async (ctx, { discountCodeId, maxUses, validFrom, validUntil, ...rest }) => {
     const codeDoc = await ctx.db.get("discountCodes", discountCodeId);
 
@@ -271,17 +219,14 @@ export const update = mutation({
     const nextValidUntil =
       validUntil === undefined ? codeDoc.validUntil : (validUntil ?? undefined);
 
-    if (nextType !== "free") validateDiscountValue(nextType, nextValue, event.ticketPriceCents);
-
-    validateValidityWindow(nextValidFrom, nextValidUntil);
+    assertDiscountValue(nextType, nextValue, event.ticketPriceCents);
+    assertValidityWindow(nextValidFrom, nextValidUntil);
 
     const patch: Partial<Doc<"discountCodes">> = { updatedAt: Date.now() };
 
-    if (rest.code !== undefined) {
-      const code = normalizeCode(rest.code);
+    const { code } = rest;
 
-      if (!code) throw new ConvexError("Code is required");
-
+    if (code !== undefined) {
       const existing = await ctx.db
         .query("discountCodes")
         .withIndex("by_event_and_code", (q) => q.eq("eventId", codeDoc.eventId).eq("code", code))
@@ -307,10 +252,6 @@ export const update = mutation({
     if (validUntil !== undefined) patch.validUntil = validUntil ?? undefined;
 
     if (nextType === "free") patch.value = 0;
-
-    if (maxUses !== undefined && maxUses !== null && (!Number.isInteger(maxUses) || maxUses < 1)) {
-      throw new ConvexError("Max uses must be a whole number of at least 1");
-    }
 
     await ctx.db.patch("discountCodes", discountCodeId, patch);
 

@@ -21,7 +21,7 @@ import {
   EVENT_LOCATION_MAX_CHARS,
   WAITLIST_CONFIRMATION_TEXT_MAX_CHARS,
 } from "@/shared/limits";
-import { isValidEmail } from "./lib/email";
+import { isValidEmail } from "@/shared/email";
 import { assertCoordinates } from "./lib/geo";
 import { isEventFull, spotsRemaining, validateCapacity } from "./lib/capacity";
 import { eventDashboardUrl, scheduleEventNotification } from "./notifications/notificationTriggers";

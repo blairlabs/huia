@@ -8,6 +8,12 @@ describe("getUserErrorMessage", () => {
     expect(getUserErrorMessage({ data: " Not allowed " }, FALLBACK)).toBe("Not allowed");
   });
 
+  it("reads the first issue of a zod argument error", () => {
+    const data = { ZodError: [{ path: ["maxUses"], message: "Max uses must be a whole number" }] };
+    expect(getUserErrorMessage({ data }, FALLBACK)).toBe("Max uses must be a whole number");
+    expect(isUserFacingConvexError({ data })).toBe(true);
+  });
+
   it("reads the message after Uncaught ConvexError", () => {
     const message = "[CONVEX M(events:update)] Server Error Uncaught ConvexError: Name is required";
     expect(getUserErrorMessage({ message }, FALLBACK)).toBe("Name is required");

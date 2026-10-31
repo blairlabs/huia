@@ -7,15 +7,9 @@ import { Stack } from "@/components/layout";
 import { Text } from "@/components/text";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { toastError } from "@/lib/toast";
+import { attendeeEmailSchema, attendeeNameSchema } from "@/shared/attendee";
 
-const waitlistSchema = z.object({
-  name: z.string().trim().min(1, "Name is required"),
-  email: z
-    .string()
-    .trim()
-    .pipe(z.email("A valid email is required"))
-    .transform((email) => email.toLowerCase()),
-});
+const waitlistSchema = z.object({ name: attendeeNameSchema, email: attendeeEmailSchema });
 
 const DEFAULT_CONFIRMATION = "You're on the waitlist. We'll email you when registration opens.";
 

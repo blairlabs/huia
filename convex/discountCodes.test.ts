@@ -333,3 +333,30 @@ test("sweepExpired releases discounts and only reschedules when the batch is ful
   expect(afterShortBatch.codes.every((code) => code.usedCount === 0)).toBe(true);
   expect(afterShortBatch.scheduled).toHaveLength(1);
 });
+
+test("an admin cannot save a fractional maxUses", async () => {
+  const { event, asAdmin } = await setUpEventWithAdmin();
+
+  await expect(
+    asAdmin.mutation(api.discountCodes.create, {
+      eventId: event._id,
+      code: "SAVE",
+      type: "percent",
+      value: 20,
+      maxUses: 1.5,
+      active: true,
+    }),
+  ).rejects.toThrow("Max uses must be a whole number of at least 1");
+
+  const codeId = await asAdmin.mutation(api.discountCodes.create, {
+    eventId: event._id,
+    code: "SAVE",
+    type: "percent",
+    value: 20,
+    active: true,
+  });
+
+  await expect(
+    asAdmin.mutation(api.discountCodes.update, { discountCodeId: codeId, maxUses: 1.5 }),
+  ).rejects.toThrow("Max uses must be a whole number of at least 1");
+});

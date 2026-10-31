@@ -2,15 +2,15 @@ import { ConvexError, v } from "convex/values";
 import { mutation, query } from "./_generated/server";
 import type { Doc, Id } from "./_generated/dataModel";
 import type { QueryCtx } from "./_generated/server";
-import { fieldType } from "./schema";
 import { getEventWithMembership, requireEventEditable } from "@/convex/lib/events";
+import { MAX_PARTICIPANT_FIELDS, MAX_PARTICIPANT_FIELDS_TOTAL } from "@/shared/limits";
 import {
-  MAX_PARTICIPANT_FIELDS,
-  MAX_PARTICIPANT_FIELDS_TOTAL,
-  MAX_PARTICIPANT_FIELD_OPTIONS,
-  PARTICIPANT_FIELD_LABEL_MAX_CHARS,
-  PARTICIPANT_FIELD_OPTION_MAX_CHARS,
-} from "@/shared/limits";
+  SELECT_OPTIONS_REQUIRED_MESSAGE,
+  createParticipantFieldArgs,
+  selectOptionsMissing,
+  updateParticipantFieldArgs,
+} from "@/shared/participant-fields";
+import { zMutation } from "./lib/zodMutations";
 import { listParticipantFields } from "@/convex/lib/participantFields";
 import { slugify } from "@/convex/lib/slug";
 import { isReservedVariableKey } from "@/shared/template-variables";
@@ -51,30 +51,6 @@ function assertFieldCapacity(fields: Doc<"participantFields">[]): void {
   if (fields.length >= MAX_PARTICIPANT_FIELDS_TOTAL) {
     throw new ConvexError(
       `An event can have at most ${MAX_PARTICIPANT_FIELDS_TOTAL} participant fields, including archived ones.`,
-    );
-  }
-}
-
-function assertFieldLabel(label: string): void {
-  if (label.length > PARTICIPANT_FIELD_LABEL_MAX_CHARS) {
-    throw new ConvexError(
-      `Participant field labels can be at most ${PARTICIPANT_FIELD_LABEL_MAX_CHARS} characters.`,
-    );
-  }
-}
-
-function assertFieldOptions(options: string[] | undefined): void {
-  if (options === undefined) return;
-
-  if (options.length > MAX_PARTICIPANT_FIELD_OPTIONS) {
-    throw new ConvexError(
-      `A participant field can have at most ${MAX_PARTICIPANT_FIELD_OPTIONS} options.`,
-    );
-  }
-
-  if (options.some((option) => option.length > PARTICIPANT_FIELD_OPTION_MAX_CHARS)) {
-    throw new ConvexError(
-      `Participant field options can be at most ${PARTICIPANT_FIELD_OPTION_MAX_CHARS} characters.`,
     );
   }
 }
@@ -135,21 +111,13 @@ export const listForParticipantTable = query({
   },
 });
 
-export const create = mutation({
-  args: {
-    eventId: v.id("events"),
-    label: v.string(),
-    type: fieldType,
-    required: v.boolean(),
-    options: v.optional(v.array(v.string())),
-  },
+export const create = zMutation({
+  args: createParticipantFieldArgs,
   handler: async (ctx, { eventId, label, type, required, options }) => {
     await requireEventEditable(ctx, eventId);
     const existing = await listParticipantFields(ctx, eventId);
 
     assertFieldCapacity(existing);
-    assertFieldLabel(label);
-    assertFieldOptions(options);
 
     const order = existing.length;
     const key = uniqueFieldKey(label, existing, `field-${order + 1}`);
@@ -168,24 +136,17 @@ export const create = mutation({
   },
 });
 
-export const update = mutation({
-  args: {
-    fieldId: v.id("participantFields"),
-    label: v.optional(v.string()),
-    type: v.optional(fieldType),
-    required: v.optional(v.boolean()),
-    options: v.optional(v.array(v.string())),
-    order: v.optional(v.number()),
-  },
+export const update = zMutation({
+  args: updateParticipantFieldArgs,
   handler: async (ctx, { fieldId, ...rest }) => {
     const field = await ctx.db.get("participantFields", fieldId);
 
     if (!field) throw new ConvexError("Field not found");
     await requireEventEditable(ctx, field.eventId);
 
-    if (rest.label !== undefined) assertFieldLabel(rest.label);
-
-    if (rest.options !== undefined) assertFieldOptions(rest.options);
+    if (selectOptionsMissing(rest.type ?? field.type, rest.options ?? field.options)) {
+      throw new ConvexError(SELECT_OPTIONS_REQUIRED_MESSAGE);
+    }
 
     if (rest.type !== undefined && rest.type !== field.type) {
       if (fieldHasStoredAnswers(field)) {

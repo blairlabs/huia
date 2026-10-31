@@ -12,7 +12,11 @@ import { Container, Stack } from "@/components/layout";
 import { Text } from "@/components/text";
 import { Card, CardContent } from "@/components/ui/card";
 import { api } from "@/convex/_generated/api";
-import { validateParticipantAnswers } from "@/shared/participant-answers";
+import { attendeeEmailSchema, attendeeNameSchema } from "@/shared/attendee";
+import {
+  participantAnswerValueSchema,
+  validateParticipantAnswers,
+} from "@/shared/participant-answers";
 import {
   clearCheckoutAttempt,
   currentCheckoutAttempt,
@@ -30,8 +34,6 @@ type RegistrationFormValues = Pick<RegisterArgs, "attendeeName" | "attendeeEmail
 type AnswerValue = RegisterArgs["answers"][string];
 
 type RegistrationField = PublicEvent["fields"][number];
-
-const answerValueSchema = z.union([z.string(), z.boolean(), z.null()]);
 
 export function RegistrationForm({
   event,
@@ -56,17 +58,13 @@ export function RegistrationForm({
 
   const registrationSchema = z
     .object({
-      attendeeName: z.string().trim().min(1, "Full name is required"),
-      attendeeEmail: z
-        .string()
-        .trim()
-        .pipe(z.email("A valid email is required"))
-        .transform((email) => email.toLowerCase()),
-      answers: z.record(z.string(), answerValueSchema),
+      attendeeName: attendeeNameSchema,
+      attendeeEmail: attendeeEmailSchema,
+      answers: z.record(z.string(), participantAnswerValueSchema),
       discountCode: z.string(),
     })
     .superRefine((value, ctx) => {
-      validateParticipantAnswers(value.answers, fields, ctx, { validateSelectOptions: true });
+      validateParticipantAnswers(value.answers, fields, ctx);
     });
 
   const defaultAnswers = fields.reduce<Record<string, AnswerValue>>((answers, field) => {

@@ -5,6 +5,7 @@ import { internal } from "./_generated/api";
 import { action, internalQuery, mutation, query } from "./_generated/server";
 import type { Doc, Id } from "./_generated/dataModel";
 import type { MutationCtx, QueryCtx } from "./_generated/server";
+import { participantAnswers } from "./schema";
 import { requireAdmin } from "./lib/auth";
 import { listActiveParticipantFields, listParticipantFields } from "./lib/participantFields";
 import {
@@ -18,7 +19,7 @@ import { setTicketCheckedIn } from "./lib/checkIn";
 import { sendConfirmationResend, type ConfirmationResendTarget } from "./lib/confirmationResends";
 import type { ConfirmationSendResult } from "@/shared/confirmation-email";
 import { CAPPED_LIST_READ_LIMIT, toCappedList } from "@/shared/capped-list";
-import { answerHasValue, isAnswerEmpty, isTextAnswer } from "@/shared/participant-answers";
+import { answerHasValue } from "@/shared/participant-answers";
 import {
   assertSeatsAvailable,
   isEventFull,
@@ -35,6 +36,7 @@ import {
   ticketForRegistration,
   validateAndBuildFieldValues,
   validateAttendee,
+  assertParticipantAnswer,
   type FieldValues,
 } from "@/convex/lib/registrations";
 import {
@@ -44,7 +46,6 @@ import {
   syncFieldAnswerCountsOnUpdate,
 } from "@/convex/lib/participantFieldAnswerCounts";
 
-const answerValue = v.union(v.string(), v.boolean(), v.null());
 const IMPORT_BATCH_LIMIT = 50;
 const EXPORT_SELECTED_LIMIT = 500;
 const EXPORT_PAGE_LIMIT = 500;
@@ -57,7 +58,7 @@ export const register = mutation({
     eventSlug: v.string(),
     attendeeName: v.string(),
     attendeeEmail: v.string(),
-    answers: v.record(v.string(), answerValue),
+    answers: participantAnswers,
   },
   handler: async (ctx, args) => {
     const { event } = await requirePublicEventBySlug(ctx, args.eventSlug);
@@ -214,7 +215,7 @@ export const importBatch = mutation({
         rowNumber: v.number(),
         attendeeName: v.string(),
         attendeeEmail: v.string(),
-        answers: v.record(v.string(), answerValue),
+        answers: participantAnswers,
       }),
     ),
     sendConfirmationEmails: v.boolean(),
@@ -423,7 +424,7 @@ export const update = mutation({
     registrationId: v.id("registrations"),
     attendeeName: v.string(),
     attendeeEmail: v.string(),
-    answers: v.record(v.string(), answerValue),
+    answers: participantAnswers,
     checkedIn: v.boolean(),
   },
   handler: async (ctx, args) => {
@@ -448,19 +449,7 @@ export const update = mutation({
 
       const raw = args.answers[field._id];
 
-      if (!isArchived && field.required && isAnswerEmpty(raw, field.type)) {
-        throw new ConvexError(`${field.label} is required`);
-      }
-
-      if (
-        !isArchived &&
-        field.type === "select" &&
-        isTextAnswer(raw) &&
-        raw.trim() !== "" &&
-        !(field.options ?? []).includes(raw)
-      ) {
-        throw new ConvexError(`Select a valid ${field.label}`);
-      }
+      assertParticipantAnswer(field, raw, { archived: isArchived });
 
       fieldValues[field._id] = {
         labelSnapshot: field.label,

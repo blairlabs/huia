@@ -5,17 +5,11 @@ import { api } from "@/convex/_generated/api";
 import type { Doc } from "@/convex/_generated/dataModel";
 import { FormDialog } from "@/components/form-dialog";
 import { useAppFormContext } from "@/components/forms/form";
+import { attendeeEmailSchema, attendeeNameSchema } from "@/shared/attendee";
 
 type WaitlistEntry = Doc<"waitlistEntries">;
 
-const editSchema = z.object({
-  name: z.string().trim().min(1, "Name is required"),
-  email: z
-    .string()
-    .trim()
-    .pipe(z.email("A valid email is required"))
-    .transform((email) => email.toLowerCase()),
-});
+const editSchema = z.object({ name: attendeeNameSchema, email: attendeeEmailSchema });
 
 type EditWaitlistFormValues = z.input<typeof editSchema>;
 

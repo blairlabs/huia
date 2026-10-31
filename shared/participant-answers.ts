@@ -1,8 +1,9 @@
-import type { RefinementCtx } from "zod";
+import { z, type RefinementCtx } from "zod";
+import type { ParticipantFieldType } from "./participant-fields";
 
-export type ParticipantAnswerValue = string | boolean | null;
+export const participantAnswerValueSchema = z.union([z.string(), z.boolean(), z.null()]);
 
-export type ParticipantFieldType = "text" | "textarea" | "select" | "checkbox";
+export type ParticipantAnswerValue = z.infer<typeof participantAnswerValueSchema>;
 
 export type AnswerFieldForValidation = {
   _id: string;
@@ -11,10 +12,6 @@ export type AnswerFieldForValidation = {
   required: boolean;
   options?: string[];
 };
-
-export function isTextAnswer(value: ParticipantAnswerValue | undefined): value is string {
-  return typeof value === "string";
-}
 
 export function answerHasValue(value: ParticipantAnswerValue | undefined): boolean {
   if (value === undefined || value === null || value === false) return false;
@@ -37,52 +34,53 @@ export function isAnswerEmpty(
   return raw.trim() === "";
 }
 
-function addRequiredAnswerIssue(
-  answer: ParticipantAnswerValue | undefined,
+function answerTypeSchema(
   field: AnswerFieldForValidation,
-  ctx: RefinementCtx,
-) {
-  if (!field.required || !isAnswerEmpty(answer, field.type)) return;
-  ctx.addIssue({
-    code: "custom",
-    message: `${field.label} is required`,
-    path: ["answers", field._id],
-  });
+  archived: boolean,
+): z.ZodType<string | boolean> {
+  if (field.type === "checkbox") {
+    return z.boolean({ error: `${field.label} must be a yes/no value` });
+  }
+
+  const text = z.string({ error: `${field.label} must be text` });
+
+  if (field.type !== "select" || archived) return text;
+
+  return text.refine(
+    (answer) => answer.trim() === "" || (field.options ?? []).includes(answer),
+    `Select a valid ${field.label}`,
+  );
 }
 
-// fallow-ignore-next-line complexity -- each early return rejects one answer shape the select field cannot hold.
-function addSelectAnswerIssue(
-  answer: ParticipantAnswerValue | undefined,
+function participantAnswerSchema(
   field: AnswerFieldForValidation,
-  ctx: RefinementCtx,
+  { archived = false }: { archived?: boolean } = {},
 ) {
-  if (field.type !== "select") return;
+  const answer = answerTypeSchema(field, archived).nullable().optional();
 
-  if (answer === undefined || answer === null || answer === true || answer === false) return;
+  if (archived || !field.required) return answer;
 
-  if (answer.trim() === "") return;
+  return answer.refine((raw) => !isAnswerEmpty(raw, field.type), `${field.label} is required`);
+}
 
-  if ((field.options ?? []).includes(answer)) return;
+export function participantAnswerError(
+  field: AnswerFieldForValidation,
+  raw: ParticipantAnswerValue | undefined,
+  options?: { archived?: boolean },
+): string | null {
+  const result = participantAnswerSchema(field, options).safeParse(raw);
 
-  ctx.addIssue({
-    code: "custom",
-    message: `Select a valid ${field.label}`,
-    path: ["answers", field._id],
-  });
+  return result.success ? null : (result.error.issues[0]?.message ?? `${field.label} is invalid`);
 }
 
 export function validateParticipantAnswers(
   answers: Record<string, ParticipantAnswerValue>,
   fields: AnswerFieldForValidation[],
   ctx: RefinementCtx,
-  options: { validateSelectOptions?: boolean } = {},
 ) {
   for (const field of fields) {
-    const answer = answers[field._id];
-    addRequiredAnswerIssue(answer, field, ctx);
+    const message = participantAnswerError(field, answers[field._id]);
 
-    if (options.validateSelectOptions) {
-      addSelectAnswerIssue(answer, field, ctx);
-    }
+    if (message) ctx.addIssue({ code: "custom", message, path: ["answers", field._id] });
   }
 }

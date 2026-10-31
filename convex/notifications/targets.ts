@@ -1,3 +1,4 @@
+import { v } from "convex/values";
 import type { Doc, Id } from "../_generated/dataModel";
 import type { QueryCtx } from "../_generated/server";
 import type { NotificationBrand } from "@/shared/notification-content";
@@ -6,6 +7,13 @@ import {
   notificationFingerprint,
   type NotificationConnection,
 } from "./notificationConnection";
+
+export const notificationBrandValidator = v.object({
+  name: v.string(),
+  accentColor: v.optional(v.union(v.string(), v.null())),
+  iconUrl: v.optional(v.union(v.string(), v.null())),
+  logoUrl: v.optional(v.union(v.string(), v.null())),
+});
 
 export type NotificationTarget = {
   notificationId: Id<"notifications">;

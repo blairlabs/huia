@@ -1,0 +1,108 @@
+import { expect, test } from "vitest";
+import { renderBroadcastEmail } from "./broadcast";
+import { renderConfirmationEmail } from "./confirmation";
+import {
+  renderNotificationEmail,
+  renderNotificationTestEmail,
+  renderNotificationVerificationEmail,
+} from "./notification";
+import { renderWaitlistOpenEmail } from "./waitlistOpen";
+
+const BRAND = { name: "Test Organisation" };
+
+function expectButtonWithFallbackLink(html: string, url: string) {
+  const href = `href="${url.replaceAll("&", "&amp;")}"`;
+
+  expect(html.split(href)).toHaveLength(3);
+  expect(html).toContain("If the button doesn&#x27;t work, copy this link:");
+}
+
+function expectSharedShell(html: string) {
+  expect(html).toContain("max-width:480px");
+  expect(html).toContain("background-color:#f4f4f5");
+}
+
+test("the confirmation email links its button and fallback to the ticket", async () => {
+  const ticketUrl = "https://lectern.test/t/token";
+
+  const html = await renderConfirmationEmail({
+    attendeeName: "Ada",
+    eventName: "Test Event",
+    orgName: "Test Organisation",
+    refundPolicyUrl: "https://lectern.test/refunds",
+    ticketUrl,
+  });
+
+  expectSharedShell(html);
+  expectButtonWithFallbackLink(html, ticketUrl);
+  expect(html).toContain('href="https://lectern.test/refunds"');
+});
+
+test("the waitlist open email links its fallback instead of printing the URL", async () => {
+  const registrationUrl = "https://lectern.test/events/test-event/register";
+
+  const html = await renderWaitlistOpenEmail({
+    recipientName: "Ada",
+    eventName: "Test Event",
+    orgName: "Test Organisation",
+    registrationUrl,
+  });
+
+  expectSharedShell(html);
+  expectButtonWithFallbackLink(html, registrationUrl);
+  expect(html).toContain("Register now");
+});
+
+test("the campaign email ends with why the person is receiving it", async () => {
+  const html = await renderBroadcastEmail({
+    subject: "Hello",
+    bodyText: "First line\nSecond line\n\nNext paragraph",
+    orgName: "Test Organisation",
+    eventName: "Test Event",
+  });
+
+  expectSharedShell(html);
+  expect(html).toContain("<hr");
+  expect(html).toMatch(/registered for (?:<!-- -->)?Test Event(?:<!-- -->)? with/u);
+});
+
+test("a notification email links its button and fallback to the dashboard", async () => {
+  const url = "https://lectern.test/dashboard?event=1&tab=registrations";
+
+  const email = await renderNotificationEmail(BRAND, {
+    title: "New registration",
+    person: "Bea Tane",
+    summary: "registered.",
+    fields: [{ label: "Event", value: "Test Event", inline: false }],
+    url,
+    timestamp: 0,
+  });
+
+  expect(email.subject).toBe("Test Organisation: New registration");
+  expectSharedShell(email.html);
+  expectButtonWithFallbackLink(email.html, url);
+  expect(email.html).toContain("Bea Tane registered.");
+  expect(email.html).toContain(
+    "You&#x27;re receiving this because email notifications are on for Test Organisation.",
+  );
+});
+
+test("the notification test and verification emails carry their footers", async () => {
+  const testEmail = await renderNotificationTestEmail(BRAND);
+
+  const verification = await renderNotificationVerificationEmail({
+    brand: BRAND,
+    address: "organiser@example.com",
+    code: "123456",
+    expiresInMinutes: 30,
+  });
+
+  expect(testEmail.html).toContain("Email is connected to Test Organisation.");
+  expect(testEmail.html).toContain("email notifications are on for Test Organisation.");
+  expect(verification.subject).toBe("Test Organisation: Verify your email");
+  expect(verification.html).toContain("123456");
+  expect(verification.html).toContain("The code expires in 30 minutes.");
+  expect(verification.html).toContain(
+    "this address was added to notifications for Test Organisation.",
+  );
+});

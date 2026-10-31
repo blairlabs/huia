@@ -1,3 +1,4 @@
+import { v } from "convex/values";
 import type { EventStatus } from "@/shared/event-status";
 import { formatEventDates, safeText, truncate } from "@/shared/notification-content";
 import type { NotificationEventType } from "@/shared/notification-events";
@@ -8,6 +9,21 @@ const PERSON_LIMIT = 256;
 const SUBJECT_LIMIT = 256;
 
 const nzdFormat = new Intl.NumberFormat("en-NZ", { style: "currency", currency: "NZD" });
+
+export const notificationMessageValidator = v.object({
+  title: v.string(),
+  person: v.optional(v.string()),
+  summary: v.string(),
+  fields: v.array(
+    v.object({
+      label: v.string(),
+      value: v.string(),
+      inline: v.boolean(),
+    }),
+  ),
+  url: v.optional(v.string()),
+  timestamp: v.number(),
+});
 
 export type NotificationMessageField = {
   label: string;

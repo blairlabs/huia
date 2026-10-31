@@ -4,7 +4,6 @@ import type { Doc, Id } from "../_generated/dataModel";
 import { action, internalQuery, mutation, query } from "../_generated/server";
 import type { ActionCtx, MutationCtx, QueryCtx } from "../_generated/server";
 import { requireAdminOrganization } from "../lib/auth";
-import { isEmailConfigured, sendEmail } from "../lib/resend";
 import { notificationChannel } from "./notificationChannels";
 import {
   connectionFromNotification,
@@ -14,7 +13,6 @@ import {
   type NotificationConnectionInput,
 } from "./notificationConnection";
 import { buildDiscordTestNotification } from "@/shared/notification-discord";
-import { buildNotificationTestEmail } from "@/shared/notification-email";
 import {
   normalizeNotificationEvents,
   notificationEventType,
@@ -23,7 +21,10 @@ import {
 import { postNotificationJson, type NotificationDeliveryOutcome } from "./notificationHttp";
 import { MAX_NOTIFICATIONS_PER_ORG } from "./notificationLimits";
 import { buildPushoverTestNotification, PUSHOVER_ENDPOINT } from "@/shared/notification-pushover";
-import { newEmailVerificationState, sendNotificationVerificationEmail } from "./emailVerification";
+import {
+  newEmailVerificationState,
+  scheduleNotificationVerificationEmail,
+} from "./emailVerification";
 import { brandFor, storedFingerprint, type NotificationTarget } from "./targets";
 
 const LABEL_LIMIT = 80;
@@ -68,46 +69,13 @@ async function sendTestNotification(
         buildPushoverTestNotification(target.connection, target.brand),
         "Pushover",
       );
-    case "email": {
-      if (!isEmailConfigured()) {
-        return {
-          ok: false,
-          status: 0,
-          retryAfterMs: 0,
-          error: "Email delivery is not configured",
-        };
-      }
-
-      try {
-        const email = buildNotificationTestEmail(target.brand);
-
-        const sent = await sendEmail(ctx, {
-          to: target.connection.address,
-          replyTo: null,
-          subject: email.subject,
-          html: email.html,
-          idempotencyKey: `notification-test:${crypto.randomUUID()}`,
-        });
-
-        await ctx.runMutation(internal.notifications.emailDelivery.recordSent, {
-          notificationId: target.notificationId,
-          fingerprint: target.fingerprint,
-          purpose: "test",
-          ...("resendEmailId" in sent
-            ? { resendEmailId: sent.resendEmailId }
-            : { devOutboxId: sent.devOutboxId }),
-        });
-
-        return { ok: true };
-      } catch (err) {
-        return {
-          ok: false,
-          status: 0,
-          retryAfterMs: 0,
-          error: err instanceof Error ? err.message : "Test email failed",
-        };
-      }
-    }
+    case "email":
+      return await ctx.runAction(internal.notifications.emailSend.sendTestEmail, {
+        notificationId: target.notificationId,
+        fingerprint: target.fingerprint,
+        address: target.connection.address,
+        brand: target.brand,
+      });
   }
 }
 
@@ -170,16 +138,7 @@ export const create = mutation({
       updatedAt: now,
     });
 
-    if (verification && connection.channel === "email") {
-      await sendNotificationVerificationEmail(ctx, {
-        notificationId,
-        fingerprint: notificationFingerprint(connection),
-        address: connection.address,
-        code: verification.emailVerificationCode,
-        expiresAt: verification.emailVerificationExpiresAt,
-        brand: await brandFor(ctx, org),
-      });
-    }
+    if (verification) await scheduleNotificationVerificationEmail(ctx, notificationId);
 
     return notificationId;
   },
@@ -248,16 +207,7 @@ export const update = mutation({
       ...emailFields,
     });
 
-    if (verification && connection.channel === "email") {
-      await sendNotificationVerificationEmail(ctx, {
-        notificationId: existing._id,
-        fingerprint: notificationFingerprint(connection),
-        address: connection.address,
-        code: verification.emailVerificationCode,
-        expiresAt: verification.emailVerificationExpiresAt,
-        brand: await brandFor(ctx, org),
-      });
-    }
+    if (verification) await scheduleNotificationVerificationEmail(ctx, existing._id);
   },
 });
 
@@ -276,14 +226,14 @@ async function emailNotificationForAdmin(
     throw new ConvexError("This Notification does not use email");
   }
 
-  return { notification, address: notification.connection.address };
+  return notification;
 }
 
 export const verifyEmail = mutation({
   args: { notificationId: v.id("notifications"), code: v.string() },
   handler: async (ctx, args) => {
     const org = await requireAdminOrganization(ctx);
-    const { notification } = await emailNotificationForAdmin(ctx, org._id, args.notificationId);
+    const notification = await emailNotificationForAdmin(ctx, org._id, args.notificationId);
 
     if (notification.emailVerifiedAt !== undefined) return { ok: true as const };
 
@@ -341,29 +291,16 @@ export const resendEmailVerification = mutation({
   handler: async (ctx, args) => {
     const org = await requireAdminOrganization(ctx);
 
-    const { notification, address } = await emailNotificationForAdmin(
-      ctx,
-      org._id,
-      args.notificationId,
-    );
+    const notification = await emailNotificationForAdmin(ctx, org._id, args.notificationId);
 
-    if (notification.emailVerifiedAt !== undefined) return { ok: true as const };
-
-    const verification = newEmailVerificationState();
+    if (notification.emailVerifiedAt !== undefined) return;
 
     await ctx.db.patch("notifications", notification._id, {
-      ...verification,
+      ...newEmailVerificationState(),
       emailVerificationError: undefined,
     });
 
-    return await sendNotificationVerificationEmail(ctx, {
-      notificationId: notification._id,
-      fingerprint: notificationFingerprint(notification.connection),
-      address,
-      code: verification.emailVerificationCode,
-      expiresAt: verification.emailVerificationExpiresAt,
-      brand: await brandFor(ctx, org),
-    });
+    await scheduleNotificationVerificationEmail(ctx, notification._id);
   },
 });
 

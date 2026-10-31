@@ -2,9 +2,7 @@ import { v } from "convex/values";
 import { internal } from "../_generated/api";
 import { internalAction, internalMutation, internalQuery } from "../_generated/server";
 import type { ActionCtx } from "../_generated/server";
-import { isEmailConfigured, sendEmail } from "../lib/resend";
 import { buildDiscordNotification } from "@/shared/notification-discord";
-import { buildNotificationEmail } from "@/shared/notification-email";
 import { notificationEventType, type NotificationEventType } from "@/shared/notification-events";
 import {
   isRetryableNotificationOutcome,
@@ -14,7 +12,7 @@ import {
   type NotificationDeliveryOutcome,
 } from "./notificationHttp";
 import { buildPushoverNotification, PUSHOVER_ENDPOINT } from "@/shared/notification-pushover";
-import type { NotificationMessage } from "./notificationMessage";
+import { notificationMessageValidator, type NotificationMessage } from "./notificationMessage";
 import {
   connectionFromNotification,
   isNotificationReadyToDeliver,
@@ -26,21 +24,6 @@ import { redactNotificationError } from "./notificationError";
 type NotificationDeliveryContext = NotificationTarget & {
   enabledEvents: NotificationEventType[];
 };
-
-const notificationMessageValidator = v.object({
-  title: v.string(),
-  person: v.optional(v.string()),
-  summary: v.string(),
-  fields: v.array(
-    v.object({
-      label: v.string(),
-      value: v.string(),
-      inline: v.boolean(),
-    }),
-  ),
-  url: v.optional(v.string()),
-  timestamp: v.number(),
-});
 
 async function sendNotification(
   ctx: ActionCtx,
@@ -61,46 +44,15 @@ async function sendNotification(
         buildPushoverNotification(target.connection, target.brand, message),
         "Pushover",
       );
-    case "email": {
-      if (!isEmailConfigured()) {
-        return {
-          ok: false,
-          status: 0,
-          retryAfterMs: 0,
-          error: "Email delivery is not configured",
-        };
-      }
-
-      try {
-        const email = buildNotificationEmail(target.brand, message);
-
-        const sent = await sendEmail(ctx, {
-          to: target.connection.address,
-          replyTo: null,
-          subject: email.subject,
-          html: email.html,
-          idempotencyKey: `notification-email:${deliveryId}`,
-        });
-
-        await ctx.runMutation(internal.notifications.emailDelivery.recordSent, {
-          notificationId: target.notificationId,
-          fingerprint: target.fingerprint,
-          purpose: "notification",
-          ...("resendEmailId" in sent
-            ? { resendEmailId: sent.resendEmailId }
-            : { devOutboxId: sent.devOutboxId }),
-        });
-
-        return { ok: true };
-      } catch (err) {
-        return {
-          ok: false,
-          status: 0,
-          retryAfterMs: 0,
-          error: err instanceof Error ? err.message : "Email delivery failed",
-        };
-      }
-    }
+    case "email":
+      return await ctx.runAction(internal.notifications.emailSend.sendNotificationEmail, {
+        notificationId: target.notificationId,
+        fingerprint: target.fingerprint,
+        address: target.connection.address,
+        brand: target.brand,
+        message,
+        deliveryId,
+      });
   }
 }
 

@@ -212,11 +212,15 @@ async function createEmailNotification(
   address = EMAIL_ADDRESS,
   events: NotificationEventType[] = ["registration.created"],
 ): Promise<Id<"notifications">> {
-  return await t.withIdentity(identity).mutation(api.notifications.manage.create, {
+  const notificationId = await t.withIdentity(identity).mutation(api.notifications.manage.create, {
     channel: "email",
     address,
     enabledEvents: events,
   });
+
+  await t.finishAllScheduledFunctions(() => {});
+
+  return notificationId;
 }
 
 async function emailNotification(
@@ -1606,6 +1610,15 @@ test("an email Notification verifies its address and delivers only safe facts", 
   expect(saved?.lastAttemptAt).toBeTruthy();
   expect(saved?.lastSuccessAt).toBeTruthy();
   expect(saved?.lastError).toBeUndefined();
+
+  const deliveries = await t.run(
+    async (ctx) => await ctx.db.query("notificationEmailDeliveries").collect(),
+  );
+
+  expect(deliveries.map((delivery) => delivery.purpose).toSorted()).toEqual([
+    "notification",
+    "verification",
+  ]);
 });
 
 test("list never returns the email verification code", async () => {
@@ -1763,11 +1776,17 @@ test("email verification locks out repeated wrong guesses", async () => {
     }),
   ).resolves.toEqual({ ok: false, error: "Request a new verification code" });
 
-  const resend = await t
+  await t
     .withIdentity(identity)
     .mutation(api.notifications.manage.resendEmailVerification, { notificationId });
+  await t.finishAllScheduledFunctions(() => {});
 
-  expect(resend).toEqual({ ok: true });
+  const resent = await emailNotification(t, notificationId);
+  const emails = await outboxEmailsTo(t, EMAIL_ADDRESS);
+
+  expect(resent?.emailVerificationCode).toMatch(/^\d{6}$/u);
+  expect(emails).toHaveLength(2);
+  expect(emails[1]?.html).toContain(resent?.emailVerificationCode ?? "missing");
 });
 
 test("editing an email Notification keeps verification unless the address changes", async () => {
@@ -1798,8 +1817,11 @@ test("editing an email Notification keeps verification unless the address change
   expect(changed?.emailVerifiedAt).toBeUndefined();
   expect(changed?.emailVerificationCode).toMatch(/^\d{6}$/u);
 
+  await t.finishAllScheduledFunctions(() => {});
+
   const emails = await outboxEmailsTo(t, REPLACEMENT_EMAIL_ADDRESS);
-  expect(emails[emails.length - 1]?.to).toBe(REPLACEMENT_EMAIL_ADDRESS);
+  expect(emails).toHaveLength(1);
+  expect(emails[0]?.html).toContain(changed?.emailVerificationCode ?? "missing");
 });
 
 test("sendTest waits for the email address to be verified", async () => {

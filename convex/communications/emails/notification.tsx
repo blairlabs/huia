@@ -1,0 +1,118 @@
+import { render, Text } from "react-email";
+import { EmailLayout, FooterText, Paragraph, PrimaryButton } from "./layout";
+import type { NotificationMessage } from "../../notifications/notificationMessage";
+import { safeText, truncate, type NotificationBrand } from "@/shared/notification-content";
+
+const SUBJECT_LIMIT = 200;
+const BRAND_LIMIT = 256;
+const PERSON_LIMIT = 256;
+
+export type NotificationEmail = {
+  subject: string;
+  html: string;
+};
+
+function brandName(brand: NotificationBrand): string {
+  return safeText(brand.name, BRAND_LIMIT);
+}
+
+function notificationSubject(brand: NotificationBrand, title: string): string {
+  return truncate(`${brandName(brand)}: ${title}`, SUBJECT_LIMIT);
+}
+
+function NotificationFooter({ brand }: { brand: NotificationBrand }) {
+  return (
+    <FooterText>
+      {`You're receiving this because email notifications are on for ${brandName(brand)}.`}
+    </FooterText>
+  );
+}
+
+function NotificationEmailBody({
+  brand,
+  message,
+}: {
+  brand: NotificationBrand;
+  message: NotificationMessage;
+}) {
+  const summary = message.person
+    ? `${safeText(message.person, PERSON_LIMIT)} ${message.summary}`
+    : message.summary;
+
+  return (
+    <EmailLayout
+      preview={summary}
+      heading={message.title}
+      footer={<NotificationFooter brand={brand} />}
+    >
+      <Paragraph>{summary}</Paragraph>
+      {message.fields.map((field) => (
+        <Paragraph key={field.label}>
+          <strong>{field.label}:</strong> {field.value}
+        </Paragraph>
+      ))}
+      {message.url ? <PrimaryButton href={message.url}>Open dashboard</PrimaryButton> : null}
+    </EmailLayout>
+  );
+}
+
+export async function renderNotificationEmail(
+  brand: NotificationBrand,
+  message: NotificationMessage,
+): Promise<NotificationEmail> {
+  return {
+    subject: notificationSubject(brand, message.title),
+    html: await render(<NotificationEmailBody brand={brand} message={message} />),
+  };
+}
+
+export async function renderNotificationTestEmail(
+  brand: NotificationBrand,
+): Promise<NotificationEmail> {
+  const name = brandName(brand);
+
+  return {
+    subject: notificationSubject(brand, "test notification"),
+    html: await render(
+      <EmailLayout
+        preview={`Email is connected to ${name}.`}
+        heading="Test notification"
+        footer={<NotificationFooter brand={brand} />}
+      >
+        <Paragraph>{`Email is connected to ${name}.`}</Paragraph>
+      </EmailLayout>,
+    ),
+  };
+}
+
+export async function renderNotificationVerificationEmail(args: {
+  brand: NotificationBrand;
+  address: string;
+  code: string;
+  expiresInMinutes: number;
+}): Promise<NotificationEmail> {
+  const name = brandName(args.brand);
+
+  return {
+    subject: notificationSubject(args.brand, "Verify your email"),
+    html: await render(
+      <EmailLayout
+        preview={`Verify your email for ${name}`}
+        heading="Verify your email"
+        footer={
+          <FooterText>
+            {`You're receiving this because this address was added to notifications for ${name}. If you didn't expect it, ignore this email.`}
+          </FooterText>
+        }
+      >
+        <Paragraph>
+          {`Enter this code in Lectern to start receiving notifications for ${name} at ${args.address}.`}
+        </Paragraph>
+        <Text style={{ fontSize: "28px", letterSpacing: "6px", fontWeight: 700, margin: "16px 0" }}>
+          {args.code}
+        </Text>
+        <Paragraph>{`The code expires in ${args.expiresInMinutes} minutes.`}</Paragraph>
+      </EmailLayout>,
+    ),
+  };
+}

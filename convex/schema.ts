@@ -491,12 +491,33 @@ export default defineSchema({
         appToken: v.string(),
         userKey: v.string(),
       }),
+      v.object({
+        channel: v.literal("email"),
+        address: v.string(),
+      }),
     ),
+    emailVerifiedAt: v.optional(v.number()),
+    emailVerificationCode: v.optional(v.string()),
+    emailVerificationSentAt: v.optional(v.number()),
+    emailVerificationExpiresAt: v.optional(v.number()),
+    emailVerificationAttempts: v.optional(v.number()),
+    emailVerificationError: v.optional(v.string()),
     lastAttemptAt: v.optional(v.number()),
     lastSuccessAt: v.optional(v.number()),
     lastError: v.optional(v.string()),
     updatedAt: v.number(),
   }).index("by_orgId", ["orgId"]),
+
+  notificationEmailDeliveries: defineTable({
+    notificationId: v.id("notifications"),
+    fingerprint: v.string(),
+    purpose: v.union(v.literal("notification"), v.literal("test"), v.literal("verification")),
+    resendEmailId: v.optional(vEmailId),
+    devOutboxId: v.optional(v.id("devOutbox")),
+    createdAt: v.number(),
+  })
+    .index("by_resend_email_id", ["resendEmailId"])
+    .index("by_dev_outbox_id", ["devOutboxId"]),
 
   devOutbox: defineTable({
     from: v.string(),

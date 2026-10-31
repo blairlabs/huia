@@ -1,4 +1,5 @@
 /// <reference types="vite/client" />
+import type { EmailEvent, EmailId } from "@convex-dev/resend";
 import { convexTest, type TestConvex } from "convex-test";
 import { afterEach, expect, test, vi } from "vitest";
 import { api, internal } from "../_generated/api";
@@ -21,6 +22,7 @@ import {
   parsePushoverAppToken,
   parsePushoverUserKey,
 } from "@/shared/notification-pushover";
+import { parseNotificationEmailAddress } from "@/shared/notification-email";
 import schema from "../schema";
 import {
   insertAdmin,
@@ -39,6 +41,41 @@ const REPLACEMENT_DISCORD_URL = DISCORD_URL.replace("123456789012345678", "98765
 
 const PUSHOVER_APP_TOKEN = "a".repeat(30);
 const PUSHOVER_USER_KEY = "u".repeat(30);
+
+function emailId(value: string): EmailId {
+  // SAFETY: Resend's EmailId is a branded string; the test only needs the component's wire shape.
+  // eslint-disable-next-line typescript/no-unsafe-type-assertion -- Resend's EmailId is a branded string; the test only needs the component's wire shape.
+  return value as EmailId;
+}
+
+function resendEvent(
+  type: "email.failed" | "email.bounced" | "email.complained",
+  id: EmailId,
+  reason = "Mailbox does not exist",
+): EmailEvent {
+  const created_at = new Date().toISOString();
+
+  const data = {
+    email_id: id,
+    created_at,
+    from: "tickets@events.local",
+    to: EMAIL_ADDRESS,
+    subject: "UOACYS: New registration",
+  };
+
+  switch (type) {
+    case "email.failed":
+      return { type, created_at, data: { ...data, failed: { reason } } };
+    case "email.bounced":
+      return {
+        type,
+        created_at,
+        data: { ...data, bounce: { type: "permanent", message: reason, subType: "mailbox" } },
+      };
+    case "email.complained":
+      return { type, created_at, data };
+  }
+}
 
 type CapturedRequest = { url: string; body: string };
 
@@ -65,6 +102,7 @@ type PushoverPayload = {
 
 afterEach(() => {
   vi.unstubAllGlobals();
+  vi.unstubAllEnvs();
 });
 
 function captureRequests(): CapturedRequest[] {
@@ -158,6 +196,61 @@ async function createPushoverNotification(
     userKey: PUSHOVER_USER_KEY,
     enabledEvents: events,
   });
+}
+
+const EMAIL_ADDRESS = "organiser@example.com";
+const REPLACEMENT_EMAIL_ADDRESS = "second@example.com";
+
+function useLocalEmailTransport() {
+  vi.stubEnv("CONVEX_CLOUD_URL", "http://127.0.0.1:3210");
+  vi.stubEnv("RESEND_API_KEY", "");
+}
+
+async function createEmailNotification(
+  t: TestConvex<typeof schema>,
+  identity: { subject: string },
+  address = EMAIL_ADDRESS,
+  events: NotificationEventType[] = ["registration.created"],
+): Promise<Id<"notifications">> {
+  return await t.withIdentity(identity).mutation(api.notifications.manage.create, {
+    channel: "email",
+    address,
+    enabledEvents: events,
+  });
+}
+
+async function emailNotification(
+  t: TestConvex<typeof schema>,
+  notificationId: Id<"notifications">,
+) {
+  return await t.run(async (ctx) => await ctx.db.get("notifications", notificationId));
+}
+
+async function outboxEmails(t: TestConvex<typeof schema>) {
+  return await t.run(async (ctx) => await ctx.db.query("devOutbox").collect());
+}
+
+async function outboxEmailsTo(t: TestConvex<typeof schema>, to: string) {
+  return (await outboxEmails(t)).filter((email) => email.to === to);
+}
+
+async function verifyEmailNotification(
+  t: TestConvex<typeof schema>,
+  identity: { subject: string },
+  notificationId: Id<"notifications">,
+) {
+  const notification = await emailNotification(t, notificationId);
+
+  if (!notification?.emailVerificationCode) {
+    throw new Error("Expected a verification code");
+  }
+
+  const result = await t.withIdentity(identity).mutation(api.notifications.manage.verifyEmail, {
+    notificationId,
+    code: notification.emailVerificationCode,
+  });
+
+  if (!result.ok) throw new Error(result.error);
 }
 
 async function notificationRows(t: TestConvex<typeof schema>, orgId: Id<"organizations">) {
@@ -1434,4 +1527,306 @@ test("importing into a reclaimed last seat sends both space and full notices", a
   });
 
   expect(titles.toSorted((a, b) => a.localeCompare(b))).toEqual(["Event full", "Space available"]);
+});
+
+test("an email Notification verifies its address and delivers only safe facts", async () => {
+  useLocalEmailTransport();
+  const t = convexTest(schema, modules);
+  const { orgId, identity, event } = await seedEvent(t);
+  const fieldId = await addTextParticipantField(t, event._id);
+
+  await t.run(async (ctx) => {
+    await ctx.db.patch("events", event._id, { contactEmail: "organiser-secret@example.com" });
+  });
+
+  const notificationId = await createEmailNotification(t, identity);
+  const created = await emailNotification(t, notificationId);
+
+  expect(created?.emailVerificationCode).toMatch(/^\d{6}$/u);
+  expect(created?.emailVerifiedAt).toBeUndefined();
+  expect(created?.emailVerificationSentAt).toBeTruthy();
+
+  const verificationInbox = await outboxEmailsTo(t, EMAIL_ADDRESS);
+  expect(verificationInbox).toHaveLength(1);
+  expect(verificationInbox[0]?.to).toBe(EMAIL_ADDRESS);
+  expect(verificationInbox[0]?.subject).toContain("Verify your email");
+  expect(verificationInbox[0]?.html).toContain(created?.emailVerificationCode ?? "missing");
+  expect(verificationInbox[0]?.html).toContain(
+    "this address was added to notifications for Test Organisation",
+  );
+
+  await t.mutation(api.registrations.register, {
+    eventSlug: event.slug,
+    attendeeName: "Ada Lovelace",
+    attendeeEmail: "ada@example.com",
+    answers: { [fieldId]: "vegan-secret-answer" },
+  });
+  await t.finishAllScheduledFunctions(() => {});
+
+  expect(await outboxEmailsTo(t, EMAIL_ADDRESS)).toHaveLength(1);
+
+  await verifyEmailNotification(t, identity, notificationId);
+
+  const verified = await emailNotification(t, notificationId);
+  expect(verified?.emailVerifiedAt).toBeTruthy();
+  expect(verified?.emailVerificationCode).toBeUndefined();
+
+  const ticket = await t.run(async (ctx) => await ctx.db.query("tickets").first());
+
+  await t.mutation(api.registrations.register, {
+    eventSlug: event.slug,
+    attendeeName: "Bea Tane",
+    attendeeEmail: "bea@example.com",
+    answers: { [fieldId]: "vegan-secret-answer" },
+  });
+  await t.finishAllScheduledFunctions(() => {});
+
+  const emails = await outboxEmailsTo(t, EMAIL_ADDRESS);
+  expect(emails).toHaveLength(2);
+  const delivered = emails[1];
+
+  if (!delivered) throw new Error("Expected a delivered notification email");
+
+  expect(delivered.to).toBe(EMAIL_ADDRESS);
+  expect(delivered.subject).toContain("Test Organisation: New registration");
+  expect(delivered.html).toContain("Bea Tane");
+  expect(delivered.html).toContain("Test Event");
+  expect(delivered.html).toContain("email notifications are on for Test Organisation");
+
+  const sent = `${delivered.subject} ${delivered.html}`;
+  expect(sent).not.toContain("bea@example.com");
+  expect(sent).not.toContain("ada@example.com");
+  expect(sent).not.toContain("organiser@example.com");
+  expect(sent).not.toContain("organiser-secret@example.com");
+  expect(sent).not.toContain("vegan-secret-answer");
+  expect(sent).not.toContain(ticket?.accessToken ?? "missing-ticket-token");
+
+  const [saved] = await notificationRows(t, orgId);
+  expect(saved?._id).toBe(notificationId);
+  expect(saved?.lastAttemptAt).toBeTruthy();
+  expect(saved?.lastSuccessAt).toBeTruthy();
+  expect(saved?.lastError).toBeUndefined();
+});
+
+test("list never returns the email verification code", async () => {
+  useLocalEmailTransport();
+  const t = convexTest(schema, modules);
+  const { identity } = await seedEvent(t);
+  const notificationId = await createEmailNotification(t, identity);
+
+  const [listed] = await t.withIdentity(identity).query(api.notifications.manage.list, {});
+  const stored = await emailNotification(t, notificationId);
+
+  expect(listed?._id).toBe(notificationId);
+  expect(listed).not.toHaveProperty("emailVerificationCode");
+  expect(listed).not.toHaveProperty("emailVerificationAttempts");
+  expect(stored?.emailVerificationCode).toMatch(/^\d{6}$/u);
+});
+
+test("a Resend failure event is recorded on the email Notification", async () => {
+  const t = convexTest(schema, modules);
+  const { identity } = await seedEvent(t);
+  const notificationId = await createEmailNotification(t, identity);
+  const resendEmailId = emailId("email_notification_failure");
+
+  await t.mutation(internal.notifications.emailDelivery.recordSent, {
+    notificationId,
+    fingerprint: notificationFingerprint({ channel: "email", address: EMAIL_ADDRESS }),
+    purpose: "notification",
+    resendEmailId,
+  });
+
+  await t.mutation(internal.communications.campaignDispatch.handleEmailEvent, {
+    id: resendEmailId,
+    event: resendEvent("email.failed", resendEmailId),
+  });
+
+  const saved = await emailNotification(t, notificationId);
+  expect(saved?.lastError).toBe("Mailbox does not exist");
+  expect(saved?.lastAttemptAt).toBeTruthy();
+});
+
+test("a failed verification email event is recorded on the Notification", async () => {
+  const t = convexTest(schema, modules);
+  const { identity } = await seedEvent(t);
+  const notificationId = await createEmailNotification(t, identity);
+  const resendEmailId = emailId("email_verification_failure");
+
+  await t.mutation(internal.notifications.emailDelivery.recordSent, {
+    notificationId,
+    fingerprint: notificationFingerprint({ channel: "email", address: EMAIL_ADDRESS }),
+    purpose: "verification",
+    resendEmailId,
+  });
+
+  await t.mutation(internal.communications.campaignDispatch.handleEmailEvent, {
+    id: resendEmailId,
+    event: resendEvent("email.bounced", resendEmailId, "No such mailbox"),
+  });
+
+  const saved = await emailNotification(t, notificationId);
+  expect(saved?.emailVerificationError).toBe("Email bounced: No such mailbox");
+});
+
+test("a failed email delivery is recorded on the Notification", async () => {
+  vi.stubEnv("CONVEX_CLOUD_URL", "");
+  vi.stubEnv("RESEND_API_KEY", "");
+
+  const t = convexTest(schema, modules);
+  const { identity, event } = await seedEvent(t);
+  const notificationId = await createEmailNotification(t, identity);
+  const created = await emailNotification(t, notificationId);
+
+  expect(created?.emailVerificationError).toBe("Email delivery is not configured");
+
+  await verifyEmailNotification(t, identity, notificationId);
+  await t.mutation(api.registrations.register, {
+    eventSlug: event.slug,
+    attendeeName: "Ada Lovelace",
+    attendeeEmail: "ada@example.com",
+    answers: {},
+  });
+  await t.finishAllScheduledFunctions(() => {});
+
+  const saved = await emailNotification(t, notificationId);
+  expect(saved?.lastError).toBe("Email delivery is not configured");
+  expect(saved?.lastAttemptAt).toBeTruthy();
+  expect(saved?.lastSuccessAt).toBeUndefined();
+});
+
+test("email verification rejects a wrong or expired code", async () => {
+  useLocalEmailTransport();
+  const t = convexTest(schema, modules);
+  const { identity } = await seedEvent(t);
+  const notificationId = await createEmailNotification(t, identity);
+  const created = await emailNotification(t, notificationId);
+  const wrongCode = created?.emailVerificationCode === "000000" ? "111111" : "000000";
+
+  await expect(
+    t.withIdentity(identity).mutation(api.notifications.manage.verifyEmail, {
+      notificationId,
+      code: wrongCode,
+    }),
+  ).resolves.toEqual({ ok: false, error: "That verification code is not correct" });
+
+  await t.run(async (ctx) => {
+    await ctx.db.patch("notifications", notificationId, {
+      emailVerificationExpiresAt: Date.now() - 1,
+    });
+  });
+
+  await expect(
+    t.withIdentity(identity).mutation(api.notifications.manage.verifyEmail, {
+      notificationId,
+      code: created?.emailVerificationCode ?? "missing",
+    }),
+  ).resolves.toEqual({
+    ok: false,
+    error: "That verification code has expired. Send a new one.",
+  });
+});
+
+test("email verification locks out repeated wrong guesses", async () => {
+  useLocalEmailTransport();
+  const t = convexTest(schema, modules);
+  const { identity } = await seedEvent(t);
+  const notificationId = await createEmailNotification(t, identity);
+  const created = await emailNotification(t, notificationId);
+  const wrongCode = created?.emailVerificationCode === "000000" ? "111111" : "000000";
+
+  for (let attempt = 0; attempt < 4; attempt += 1) {
+    await expect(
+      t.withIdentity(identity).mutation(api.notifications.manage.verifyEmail, {
+        notificationId,
+        code: wrongCode,
+      }),
+    ).resolves.toEqual({ ok: false, error: "That verification code is not correct" });
+  }
+
+  await expect(
+    t.withIdentity(identity).mutation(api.notifications.manage.verifyEmail, {
+      notificationId,
+      code: wrongCode,
+    }),
+  ).resolves.toEqual({
+    ok: false,
+    error: "Too many incorrect attempts. Send a new code.",
+  });
+
+  const locked = await emailNotification(t, notificationId);
+  expect(locked?.emailVerificationCode).toBeUndefined();
+
+  await expect(
+    t.withIdentity(identity).mutation(api.notifications.manage.verifyEmail, {
+      notificationId,
+      code: created?.emailVerificationCode ?? "missing",
+    }),
+  ).resolves.toEqual({ ok: false, error: "Request a new verification code" });
+
+  const resend = await t
+    .withIdentity(identity)
+    .mutation(api.notifications.manage.resendEmailVerification, { notificationId });
+
+  expect(resend).toEqual({ ok: true });
+});
+
+test("editing an email Notification keeps verification unless the address changes", async () => {
+  useLocalEmailTransport();
+  const t = convexTest(schema, modules);
+  const { identity } = await seedEvent(t);
+  const notificationId = await createEmailNotification(t, identity);
+
+  await verifyEmailNotification(t, identity, notificationId);
+
+  await t.withIdentity(identity).mutation(api.notifications.manage.update, {
+    notificationId,
+    channel: "email",
+    address: EMAIL_ADDRESS,
+    enabledEvents: ["waitlist.joined"],
+  });
+
+  expect((await emailNotification(t, notificationId))?.emailVerifiedAt).toBeTruthy();
+
+  await t.withIdentity(identity).mutation(api.notifications.manage.update, {
+    notificationId,
+    channel: "email",
+    address: REPLACEMENT_EMAIL_ADDRESS,
+    enabledEvents: ["waitlist.joined"],
+  });
+
+  const changed = await emailNotification(t, notificationId);
+  expect(changed?.emailVerifiedAt).toBeUndefined();
+  expect(changed?.emailVerificationCode).toMatch(/^\d{6}$/u);
+
+  const emails = await outboxEmailsTo(t, REPLACEMENT_EMAIL_ADDRESS);
+  expect(emails[emails.length - 1]?.to).toBe(REPLACEMENT_EMAIL_ADDRESS);
+});
+
+test("sendTest waits for the email address to be verified", async () => {
+  useLocalEmailTransport();
+  const t = convexTest(schema, modules);
+  const { identity } = await seedEvent(t);
+  const notificationId = await createEmailNotification(t, identity);
+
+  await expect(
+    t.withIdentity(identity).action(api.notifications.manage.sendTest, { notificationId }),
+  ).rejects.toThrow("Verify the email address before sending a test message");
+
+  await verifyEmailNotification(t, identity, notificationId);
+  await t.withIdentity(identity).action(api.notifications.manage.sendTest, { notificationId });
+
+  const emails = await outboxEmailsTo(t, EMAIL_ADDRESS);
+  const testEmail = emails[emails.length - 1];
+
+  expect(testEmail?.to).toBe(EMAIL_ADDRESS);
+  expect(testEmail?.subject).toContain("test notification");
+  expect(testEmail?.html).toContain("Email is connected to Test Organisation");
+});
+
+test("notification email addresses are trimmed and must have a domain", () => {
+  expect(parseNotificationEmailAddress(`  ${EMAIL_ADDRESS}  `)).toBe(EMAIL_ADDRESS);
+  expect(parseNotificationEmailAddress("not-an-address")).toBeNull();
+  expect(parseNotificationEmailAddress("person@localhost")).toBeNull();
+  expect(parseNotificationEmailAddress("Person <person@example.com>")).toBeNull();
+  expect(parseNotificationEmailAddress(`${"a".repeat(250)}@example.com`)).toBeNull();
 });

@@ -155,7 +155,7 @@ A destination an Admin connects on Settings → Notifications. Each Notification
 _Avoid_: Webhook, integration, alert, bot
 
 **Notification channel**:
-The service a Notification delivers through. Discord webhooks and Pushover are supported; email is not a channel yet.
+The service a Notification delivers through. Discord webhooks, Pushover, and email are supported. An email Notification carries one address and starts delivering only after an Admin verifies it with a code sent to that address.
 
 ## Relationships
 

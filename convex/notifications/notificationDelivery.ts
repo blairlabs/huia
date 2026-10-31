@@ -3,6 +3,7 @@ import type { Id } from "../_generated/dataModel";
 import type { MutationCtx } from "../_generated/server";
 import type { NotificationEventType } from "@/shared/notification-events";
 import { MAX_NOTIFICATIONS_PER_ORG } from "./notificationLimits";
+import { isNotificationReadyToDeliver } from "./notificationConnection";
 import type { NotificationMessage } from "./notificationMessage";
 
 export async function scheduleNotificationEvent(
@@ -21,11 +22,14 @@ export async function scheduleNotificationEvent(
   for (const notification of notifications) {
     if (!notification.enabledEvents.includes(args.kind)) continue;
 
+    if (!isNotificationReadyToDeliver(notification)) continue;
+
     await ctx.scheduler.runAfter(0, internal.notifications.delivery.deliver, {
       notificationId: notification._id,
       kind: args.kind,
       message: args.message,
       attempt: 0,
+      deliveryId: crypto.randomUUID(),
     });
   }
 }

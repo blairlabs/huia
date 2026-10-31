@@ -8,6 +8,7 @@ import {
   eventDashboardUrl,
   scheduleEventNotification,
 } from "../notifications/notificationTriggers";
+import { recordNotificationEmailEvent } from "../notifications/emailDelivery";
 
 const DISPATCH_BATCH = 100;
 
@@ -385,13 +386,16 @@ async function findDeliveryForEmail(ctx: MutationCtx, sent: SentEmail) {
 }
 
 export async function recordEmailEvent(ctx: MutationCtx, sent: SentEmail, event: EmailEvent) {
+  const delivery = await findDeliveryForEmail(ctx, sent);
   const update = deliveryUpdateFromEvent(event);
 
-  if (!update) return;
-  const delivery = await findDeliveryForEmail(ctx, sent);
+  if (delivery) {
+    if (update) await applyDeliveryUpdate(ctx, delivery, update);
 
-  if (!delivery) return;
-  await applyDeliveryUpdate(ctx, delivery, update);
+    return;
+  }
+
+  await recordNotificationEmailEvent(ctx, sent, event);
 }
 
 export const handleEmailEvent = internalMutation({

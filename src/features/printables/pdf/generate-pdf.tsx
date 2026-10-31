@@ -3,7 +3,8 @@ import type {
   BadgeConfig,
   BadgeParticipant,
 } from "@/features/printables/printable-types";
-import type { CheckInListEntry } from "@/features/printables/check-in-list";
+import type { ComponentProps } from "react";
+import type { CheckInListDocument } from "@/features/printables/pdf/check-in-list-document";
 
 export async function generateBadgePdfBlob(props: {
   participants: BadgeParticipant[];
@@ -18,12 +19,9 @@ export async function generateBadgePdfBlob(props: {
   return pdf(<BadgeSheetDocument {...props} />).toBlob();
 }
 
-export async function generateCheckInListPdfBlob(props: {
-  eventName: string;
-  generatedAtLabel: string;
-  fields: readonly { id: string; label: string }[];
-  entries: readonly CheckInListEntry[];
-}): Promise<Blob> {
+export async function generateCheckInListPdfBlob(
+  props: ComponentProps<typeof CheckInListDocument>,
+): Promise<Blob> {
   const [{ pdf }, { CheckInListDocument }] = await Promise.all([
     import("@react-pdf/renderer"),
     import("@/features/printables/pdf/check-in-list-document"),

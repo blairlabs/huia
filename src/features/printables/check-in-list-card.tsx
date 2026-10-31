@@ -13,11 +13,24 @@ import {
   CardHeader,
   CardTitle,
 } from "@/components/ui/card";
-import { Checkbox } from "@/components/ui/checkbox";
+import {
+  Combobox,
+  ComboboxChip,
+  ComboboxChips,
+  ComboboxChipsInput,
+  ComboboxContent,
+  ComboboxEmpty,
+  ComboboxItem,
+  ComboboxList,
+  ComboboxValue,
+  useComboboxAnchor,
+} from "@/components/ui/combobox";
+import { Field, FieldLabel } from "@/components/ui/field";
 import { Row, Stack } from "@/components/layout";
 import { Text } from "@/components/text";
 import { fetchAllPages } from "@/lib/fetch-all-pages";
-import { formatLocalDateTime } from "@/lib/format";
+import { formatEventDates, formatLocalDateTime } from "@/lib/format";
+import { useOrg } from "@/lib/use-org";
 import { toastError } from "@/lib/toast";
 import type { EventDoc } from "@/lib/convex-queries";
 import type { ParticipantField, RegistrationList } from "@/features/participants/participant-types";
@@ -44,34 +57,29 @@ export function CheckInListCard({
   registrations,
   fields,
 }: {
-  event: Pick<EventDoc, "_id" | "name" | "slug">;
+  event: Pick<EventDoc, "_id" | "name" | "slug" | "startDate" | "endDate" | "location">;
   registrations: RegistrationList;
   fields: ParticipantField[];
 }) {
   const convex = useConvex();
+  const { org } = useOrg();
+  const columnsAnchor = useComboboxAnchor();
   const [busy, setBusy] = useState<BusyAction>(null);
   const [deselectedFieldIds, setDeselectedFieldIds] = useState<Set<string>>(() => new Set());
 
-  const selectedFields = useMemo<CheckInListField[]>(
-    () =>
-      fields
-        .filter((field) => !deselectedFieldIds.has(field._id))
-        .map((field) => ({ _id: field._id, label: field.label })),
+  const selectedFields = useMemo(
+    () => fields.filter((field) => !deselectedFieldIds.has(field._id)),
     [fields, deselectedFieldIds],
   );
 
   const participantCount = registrations.total ?? registrations.rows.length;
   const canExport = participantCount > 0 && busy === null;
 
-  function toggleField(fieldId: string, checked: boolean) {
-    setDeselectedFieldIds((current) => {
-      const next = new Set(current);
-
-      if (checked) next.delete(fieldId);
-      else next.add(fieldId);
-
-      return next;
-    });
+  function selectFields(next: ParticipantField[]) {
+    const nextIds = new Set(next.map((field) => field._id));
+    setDeselectedFieldIds(
+      new Set(fields.filter((field) => !nextIds.has(field._id)).map((field) => field._id)),
+    );
   }
 
   async function fetchRegistrationRows(): Promise<ExportRow[]> {
@@ -88,13 +96,21 @@ export function CheckInListCard({
 
     try {
       const rows = sortBySurname(await fetchRegistrationRows());
-      const pdfFields = selectedFields.map((field) => ({ id: field._id, label: field.label }));
+
+      const listFields = selectedFields.map<CheckInListField>((field) => ({
+        _id: field._id,
+        label: field.label,
+      }));
 
       const blob = await generateCheckInListPdfBlob({
+        organisationName: org?.name ?? "",
+        accentColor: org?.accentColor ?? null,
         eventName: event.name,
+        eventDates: formatEventDates(event.startDate, event.endDate),
+        location: event.location ?? null,
         generatedAtLabel: generatedAtLabel(),
-        fields: pdfFields,
-        entries: buildCheckInListEntries(rows, selectedFields),
+        fields: listFields,
+        entries: buildCheckInListEntries(rows, listFields),
       });
 
       if (action === "download") downloadPdfBlob(blob, pdfFilename(event.name, "check-in-list"));
@@ -125,27 +141,46 @@ export function CheckInListCard({
             {participantCount} {participantCount === 1 ? "participant" : "participants"}
           </Text>
           {fields.length > 0 ? (
-            <Stack gap={2}>
-              <Text variant="muted">Participant Fields on the sheet</Text>
-              <div className="flex flex-wrap gap-x-4 gap-y-2">
-                {fields.map((field) => {
-                  const id = `check-in-list-field-${field._id}`;
-
-                  return (
-                    <div key={field._id} className="flex items-center gap-1.5">
-                      <Checkbox
-                        id={id}
-                        checked={!deselectedFieldIds.has(field._id)}
-                        onCheckedChange={(checked) => toggleField(field._id, checked)}
-                      />
-                      <label htmlFor={id} className="cursor-pointer text-sm leading-snug">
+            <Field>
+              <FieldLabel htmlFor="check-in-list-columns">Columns</FieldLabel>
+              <Combobox
+                multiple
+                autoHighlight
+                items={fields}
+                value={selectedFields}
+                onValueChange={selectFields}
+                itemToStringLabel={(field: ParticipantField) => field.label}
+                isItemEqualToValue={(item: ParticipantField, value: ParticipantField) =>
+                  item._id === value._id
+                }
+              >
+                <ComboboxChips ref={columnsAnchor}>
+                  <ComboboxValue>
+                    {(values: ParticipantField[]) => (
+                      <>
+                        {values.map((field) => (
+                          <ComboboxChip key={field._id}>{field.label}</ComboboxChip>
+                        ))}
+                        <ComboboxChipsInput
+                          id="check-in-list-columns"
+                          placeholder={values.length === 0 ? "Name and email only" : undefined}
+                        />
+                      </>
+                    )}
+                  </ComboboxValue>
+                </ComboboxChips>
+                <ComboboxContent anchor={columnsAnchor}>
+                  <ComboboxEmpty>No matching Participant Field.</ComboboxEmpty>
+                  <ComboboxList>
+                    {(field: ParticipantField) => (
+                      <ComboboxItem key={field._id} value={field}>
                         {field.label}
-                      </label>
-                    </div>
-                  );
-                })}
-              </div>
-            </Stack>
+                      </ComboboxItem>
+                    )}
+                  </ComboboxList>
+                </ComboboxContent>
+              </Combobox>
+            </Field>
           ) : null}
         </Stack>
       </CardContent>

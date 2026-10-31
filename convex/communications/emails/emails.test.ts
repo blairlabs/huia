@@ -7,6 +7,7 @@ import {
   renderNotificationVerificationEmail,
 } from "./notification";
 import { renderWaitlistOpenEmail } from "./waitlistOpen";
+import { emailDesignTokens } from "./emailTheme";
 
 const BRAND = { name: "Test Organisation" };
 
@@ -17,9 +18,17 @@ function expectButtonWithFallbackLink(html: string, url: string) {
   expect(html).toContain("If the button doesn&#x27;t work, copy this link:");
 }
 
+function rgb(hex: string): string {
+  const channels = [1, 3, 5].map((start) => Number.parseInt(hex.slice(start, start + 2), 16));
+
+  return `rgb(${channels.join(",")})`;
+}
+
 function expectSharedShell(html: string) {
+  expect(html).not.toContain("class=");
   expect(html).toContain("max-width:480px");
-  expect(html).toContain("background-color:#f4f4f5");
+  expect(html).toContain(`background-color:${rgb(emailDesignTokens.colors.muted)}`);
+  expect(html).toContain(`color:${rgb(emailDesignTokens.colors.foreground)}`);
 }
 
 test("the confirmation email links its button and fallback to the ticket", async () => {
@@ -97,6 +106,8 @@ test("the notification test and verification emails carry their footers", async 
     expiresInMinutes: 30,
   });
 
+  expectSharedShell(testEmail.html);
+  expectSharedShell(verification.html);
   expect(testEmail.html).toContain("Email is connected to Test Organisation.");
   expect(testEmail.html).toContain("email notifications are on for Test Organisation.");
   expect(verification.subject).toBe("Test Organisation: Verify your email");

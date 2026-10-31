@@ -10,16 +10,10 @@ import {
   Link,
   Preview,
   Section,
+  Tailwind,
   Text,
 } from "react-email";
-
-const BACKGROUND = "#f4f4f5";
-const INK = "#18181b";
-const MUTED = "#71717a";
-const RULE = "#e4e4e7";
-const CONTAINER_WIDTH = "480px";
-
-const mutedText = { color: MUTED, fontSize: "12px", lineHeight: "20px", margin: "0 0 8px" };
+import { emailTailwindConfig } from "./emailTheme";
 
 export function EmailLayout({
   preview,
@@ -34,53 +28,44 @@ export function EmailLayout({
 }) {
   return (
     <Html lang="en">
-      <Head />
-      <Preview>{preview}</Preview>
-      <Body style={{ backgroundColor: BACKGROUND, color: INK, fontFamily: "sans-serif" }}>
-        <Container style={{ padding: "24px", maxWidth: CONTAINER_WIDTH }}>
-          {heading ? (
-            <Heading as="h1" style={{ fontSize: "20px", lineHeight: "28px", margin: "0 0 16px" }}>
-              {heading}
-            </Heading>
-          ) : null}
-          {children}
-          {footer ? (
-            <>
-              <Hr style={{ borderColor: RULE, margin: "24px 0 16px" }} />
-              {footer}
-            </>
-          ) : null}
-        </Container>
-      </Body>
+      <Tailwind config={emailTailwindConfig}>
+        <Head />
+        <Preview>{preview}</Preview>
+        <Body className="bg-muted font-sans text-foreground">
+          <Container className="max-w-email p-6">
+            {heading ? (
+              <Heading as="h1" className="m-0 mb-4 text-xl">
+                {heading}
+              </Heading>
+            ) : null}
+            {children}
+            {footer ? (
+              <>
+                <Hr className="mt-6 mb-4 border-t-border" />
+                {footer}
+              </>
+            ) : null}
+          </Container>
+        </Body>
+      </Tailwind>
     </Html>
   );
 }
 
 export function Paragraph({ children }: { children: ReactNode }) {
-  return (
-    <Text style={{ color: INK, fontSize: "15px", lineHeight: "24px", margin: "0 0 12px" }}>
-      {children}
-    </Text>
-  );
+  return <Text className="m-0 mb-3 text-base text-foreground">{children}</Text>;
 }
 
 export function PrimaryButton({ href, children }: { href: string; children: ReactNode }) {
   return (
-    <Section style={{ margin: "24px 0" }}>
+    <Section className="my-6">
       <Button
         href={href}
-        style={{
-          backgroundColor: INK,
-          color: "#ffffff",
-          fontSize: "15px",
-          padding: "12px 20px",
-          borderRadius: "8px",
-          textDecoration: "none",
-        }}
+        className="rounded-lg bg-foreground px-5 py-3 text-base text-background no-underline"
       >
         {children}
       </Button>
-      <Text style={{ ...mutedText, margin: "16px 0 0" }}>
+      <Text className="m-0 mt-4 text-xs leading-5 text-muted-foreground">
         If the button doesn&apos;t work, copy this link: <MutedLink href={href} />
       </Text>
     </Section>
@@ -88,12 +73,12 @@ export function PrimaryButton({ href, children }: { href: string; children: Reac
 }
 
 export function FooterText({ children }: { children: ReactNode }) {
-  return <Text style={mutedText}>{children}</Text>;
+  return <Text className="m-0 mb-2 text-xs leading-5 text-muted-foreground">{children}</Text>;
 }
 
 export function MutedLink({ href }: { href: string }) {
   return (
-    <Link href={href} style={{ color: MUTED, textDecoration: "underline", wordBreak: "break-all" }}>
+    <Link href={href} className="text-xs break-all text-muted-foreground underline">
       {href}
     </Link>
   );

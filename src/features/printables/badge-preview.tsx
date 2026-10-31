@@ -4,9 +4,7 @@ import {
   computeBadgeLayout,
   DEFAULT_LINE_TEXT_COLOR,
   printableFaceConfig,
-  type FlagPlacement,
 } from "@/features/printables/badge-layout";
-import { flagUrl } from "@/shared/country";
 import { PRINTABLE_KIND_LABELS } from "@/shared/printable-kinds";
 import { LineRegionHtml } from "@/features/printables/line-region-html";
 import { computeBadgeFramePt } from "@/features/printables/badge-frame";
@@ -18,31 +16,6 @@ type BadgePreviewProps = {
   branding: BadgeBranding;
   config: BadgeConfig;
 };
-
-function FlagPreview({ flag, style }: { flag: FlagPlacement; style: CSSProperties }) {
-  const size = { width: flag.widthPt, height: flag.heightPt, alignSelf: "center", ...style };
-
-  if (flag.code) return <img src={flagUrl(flag.code)} alt="" draggable={false} style={size} />;
-
-  return (
-    <div
-      style={{
-        ...size,
-        display: "flex",
-        alignItems: "center",
-        justifyContent: "center",
-        boxSizing: "border-box",
-        border: "1px dashed #a1a1aa",
-        borderRadius: 2,
-        backgroundColor: "#f4f4f5",
-        color: "#71717a",
-        fontSize: Math.max(6, Math.min(flag.heightPt / 4, 14)),
-      }}
-    >
-      Flag
-    </div>
-  );
-}
 
 function HtmlBadgePreview({
   branding,
@@ -64,21 +37,8 @@ function HtmlBadgePreview({
 
   const logoUrl = branding.logoUrl;
 
-  const {
-    padding,
-    topInset,
-    hasAccent,
-    hasPrimaryLogo,
-    logo,
-    logoObstacle,
-    topLines,
-    middleLines,
-    bottomLines,
-    sponsors,
-    topPlacement,
-    bottomPlacement,
-    flag,
-  } = layout;
+  const { padding, topInset, hasAccent, hasPrimaryLogo, logo, logoObstacle, sponsors, regions } =
+    layout;
 
   const badgeStyle: CSSProperties = {
     position: "relative",
@@ -123,64 +83,9 @@ function HtmlBadgePreview({
         />
       ) : null}
 
-      {topLines.length > 0 ? (
-        <div
-          style={{
-            position: "absolute",
-            left: topPlacement.x,
-            top: topPlacement.y,
-            width: topPlacement.width,
-          }}
-        >
-          <LineRegionHtml
-            lines={topLines}
-            widthPt={widthPt}
-            maxWidthPt={topPlacement.width}
-            lineGapMm={config.lineGapMm}
-            align={topPlacement.align}
-          />
-        </div>
-      ) : null}
-
-      <div
-        style={{
-          position: "absolute",
-          right: padding,
-          bottom: padding,
-          left: padding,
-          top: topInset,
-          display: "flex",
-          flexDirection: "column",
-          justifyContent: "center",
-        }}
-      >
-        {flag ? <FlagPreview flag={flag} style={{ marginBottom: flag.gapPt }} /> : null}
-        <LineRegionHtml
-          lines={middleLines}
-          widthPt={widthPt - padding * 2}
-          maxWidthPt={widthPt - padding * 2}
-          lineGapMm={config.lineGapMm}
-        />
-      </div>
-
-      {bottomLines.length > 0 ? (
-        <div
-          style={{
-            position: "absolute",
-            left: bottomPlacement.x,
-            top: bottomPlacement.y,
-            width: bottomPlacement.width,
-          }}
-        >
-          <LineRegionHtml
-            lines={bottomLines}
-            widthPt={widthPt}
-            maxWidthPt={bottomPlacement.width}
-            lineGapMm={config.lineGapMm}
-            align={bottomPlacement.align}
-          />
-        </div>
-      ) : null}
+      <LineRegionHtml region={regions.top} />
+      <LineRegionHtml region={regions.middle} />
+      <LineRegionHtml region={regions.bottom} />
 
       {sponsors.rect ? (
         <div

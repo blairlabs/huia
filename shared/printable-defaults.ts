@@ -38,9 +38,9 @@ export const DEFAULT_BADGE_CONFIG: BadgeConfigInput = {
   sponsorLogoGapMm: 4,
   orgLogoTextGapMm: 4,
   sponsorLogoTextGapMm: 4,
-  flagHeightMm: 20,
   lines: [
     {
+      kind: "text",
       id: "name",
       template: "{{ name }}",
       position: "middle",
@@ -52,6 +52,7 @@ export const DEFAULT_BADGE_CONFIG: BadgeConfigInput = {
       order: 0,
     },
     {
+      kind: "text",
       id: "email",
       template: "{{ email }}",
       position: "middle",
@@ -63,6 +64,7 @@ export const DEFAULT_BADGE_CONFIG: BadgeConfigInput = {
       order: 1,
     },
     {
+      kind: "text",
       id: "year",
       template: "Event 2026",
       position: "bottom",
@@ -85,10 +87,10 @@ function presetDefaultConfig(kind: PresetPrintableKind): BadgeConfigInput {
     badge: { ...DEFAULT_BADGE_CONFIG.badge, contentPaddingMm: large ? 15 : 12 },
     orgLogoHeightMm: large ? 18 : 12,
     accentHeightMm: large ? 10 : 8,
-    flagHeightMm: large ? 60 : 40,
     cutGuides: { ...DEFAULT_BADGE_CONFIG.cutGuides, enabled: PRINTABLE_KIND_PRESETS[kind].folded },
     lines: [
       {
+        kind: "text",
         id: "name",
         template: "{{ name }}",
         position: "middle",
@@ -105,4 +107,10 @@ function presetDefaultConfig(kind: PresetPrintableKind): BadgeConfigInput {
 
 export function defaultConfigForKind(kind: PrintableKind): BadgeConfigInput {
   return kind === "badge" ? DEFAULT_BADGE_CONFIG : presetDefaultConfig(kind);
+}
+
+export function defaultFlagHeightMm(kind: PrintableKind): number {
+  if (kind === "badge") return 20;
+
+  return kind === "tentA5" ? 40 : 60;
 }

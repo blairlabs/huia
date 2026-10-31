@@ -5,9 +5,11 @@ import {
   BracketsIcon,
   CustomizeIcon,
   Delete02Icon,
+  Flag01Icon,
   GripVerticalIcon,
   TextBoldIcon,
 } from "@hugeicons/core-free-icons";
+import type { ReactNode } from "react";
 import type { DraggableAttributes } from "@dnd-kit/core";
 import { Button, buttonVariants } from "@/components/ui/button";
 import { ButtonGroup } from "@/components/ui/button-group";
@@ -20,7 +22,13 @@ import {
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
-import { Select, SelectContent, SelectItem, SelectTrigger } from "@/components/ui/select";
+import {
+  Select,
+  SelectContent,
+  SelectItem,
+  SelectTrigger,
+  SelectValue,
+} from "@/components/ui/select";
 import { Row, Stack } from "@/components/layout";
 import { Text } from "@/components/text";
 import { cn } from "@/lib/utils";
@@ -39,8 +47,14 @@ import {
   selectedLinePosition,
 } from "@/features/printables/badge-constants";
 import { badgeFontWeights, closestBadgeFontWeight } from "@/features/printables/badge-font-assets";
-import { isBadgeLinePosition, type BadgeLine } from "@/features/printables/printable-types";
-import type { ParticipantField } from "@/features/printables/printables-form-props";
+import {
+  isBadgeLinePosition,
+  type BadgeCountryFlagLine,
+  type BadgeLine,
+  type BadgeTextLine,
+} from "@/features/printables/printable-types";
+import { MAX_FLAG_HEIGHT_MM, MIN_FLAG_HEIGHT_MM } from "@/shared/badge-config";
+import type { FieldIssueFn, ParticipantField } from "@/features/printables/printables-form-props";
 
 type Field = ParticipantField;
 
@@ -99,62 +113,121 @@ function BadgeLineVariableMenu({
   );
 }
 
-function BadgeLineHeaderRow({
+function TextLineRow({
   line,
   fields,
   fontOptions,
   fontSizeIssue,
-  dragAttributes,
-  dragListeners,
-  onUpdate,
-  onDelete,
-  onAppendVariable,
+  onChange,
 }: {
-  line: BadgeLine;
+  line: BadgeTextLine;
   fields: Field[];
   fontOptions: readonly string[];
   fontSizeIssue?: string;
-  dragAttributes: DraggableAttributes;
-  dragListeners: ReturnType<typeof useSortable>["listeners"];
-  onUpdate: (patch: Partial<BadgeLine>) => void;
-  onDelete: () => void;
-  onAppendVariable: (variable: string) => void;
+  onChange: (line: BadgeTextLine) => void;
 }) {
+  function appendVariable(variable: string) {
+    const separator = line.template.endsWith(" ") || line.template === "" ? "" : " ";
+    onChange({ ...line, template: `${line.template}${separator}{{ ${variable} }}` });
+  }
+
   return (
-    <Row gap={2} className="items-center">
-      <BadgeLineDragHandle attributes={dragAttributes} listeners={dragListeners} />
+    <>
       <Input
         value={line.template}
-        onChange={(e) => onUpdate({ template: e.target.value })}
+        onChange={(e) => onChange({ ...line, template: e.target.value })}
         aria-label="Line text"
         className="flex-1"
       />
-      <BadgeLineVariableMenu fields={fields} onAppendVariable={onAppendVariable} />
-      <BadgeLineAppearancePopover
-        line={line}
-        fontOptions={fontOptions}
-        fontSizeIssue={fontSizeIssue}
-        onUpdate={onUpdate}
-      />
-      <Button
-        type="button"
-        variant="ghost"
-        size="icon-sm"
-        aria-label="Remove line"
-        onClick={onDelete}
+      <BadgeLineVariableMenu fields={fields} onAppendVariable={appendVariable} />
+      <LineAppearancePopover>
+        <TextLineStyleControls
+          line={line}
+          fontOptions={fontOptions}
+          fontSizeIssue={fontSizeIssue}
+          onChange={onChange}
+        />
+        <LinePlacementControls line={line} onChange={onChange} />
+      </LineAppearancePopover>
+    </>
+  );
+}
+
+const NO_FIELD = "";
+
+function CountryFlagLineRow({
+  line,
+  fields,
+  heightIssue,
+  onChange,
+}: {
+  line: BadgeCountryFlagLine;
+  fields: Field[];
+  heightIssue?: string;
+  onChange: (line: BadgeCountryFlagLine) => void;
+}) {
+  const countryFields = fields.filter(
+    (field) => field.type === "country" && field.archivedAt === undefined,
+  );
+
+  const savedFieldUnavailable =
+    line.fieldKey !== NO_FIELD && !countryFields.some((field) => field.key === line.fieldKey);
+
+  const options = [
+    ...(line.fieldKey === NO_FIELD ? [{ label: "Choose a country field", value: NO_FIELD }] : []),
+    ...countryFields.map((field) => ({ label: `${field.label} flag`, value: field.key })),
+    ...(savedFieldUnavailable
+      ? [{ label: "Archived or deleted field", value: line.fieldKey }]
+      : []),
+  ];
+
+  return (
+    <>
+      <HugeiconsIcon icon={Flag01Icon} size={16} className="shrink-0 text-muted-foreground" />
+      <Select
+        items={options}
+        value={line.fieldKey}
+        onValueChange={(value) => onChange({ ...line, fieldKey: value ?? NO_FIELD })}
       >
-        <HugeiconsIcon icon={Delete02Icon} size={16} />
-      </Button>
-    </Row>
+        <SelectTrigger aria-label="Flag country field" className="flex-1">
+          <SelectValue />
+        </SelectTrigger>
+        <SelectContent align="start">
+          {options.map((option) => (
+            <SelectItem key={option.value} value={option.value}>
+              {option.label}
+            </SelectItem>
+          ))}
+        </SelectContent>
+      </Select>
+      <LineAppearancePopover>
+        <Stack gap={1}>
+          <Label className="text-xs text-muted-foreground">Height</Label>
+          <div className="w-24">
+            <UnitInput
+              unit="mm"
+              min={MIN_FLAG_HEIGHT_MM}
+              max={MAX_FLAG_HEIGHT_MM}
+              step={1}
+              value={line.heightMm}
+              invalid={Boolean(heightIssue)}
+              ariaLabel="Flag height"
+              onChange={(heightMm) => onChange({ ...line, heightMm })}
+            />
+          </div>
+        </Stack>
+        <LinePlacementControls line={line} onChange={onChange} />
+      </LineAppearancePopover>
+    </>
   );
 }
 
 function BadgeLineColorControl({
   line,
-  onUpdate,
+  onChange,
 }: {
-  line: BadgeLine;
-  onUpdate: (patch: Partial<BadgeLine>) => void;
+  line: BadgeTextLine;
+  onChange: (line: BadgeTextLine) => void;
 }) {
   return (
     <Stack gap={1}>
@@ -162,7 +235,7 @@ function BadgeLineColorControl({
       <ColorPicker
         value={line.textColor}
         fallbackColor={DEFAULT_LINE_TEXT_COLOR}
-        onChange={(textColor) => onUpdate({ textColor })}
+        onChange={(textColor) => onChange({ ...line, textColor })}
         swatchAriaLabel="Line text colour"
         hexAriaLabel="Line text colour hex code"
         hexInputClassName="w-24"
@@ -171,18 +244,17 @@ function BadgeLineColorControl({
   );
 }
 
-function BadgeLineStyleControls({
+function TextLineStyleControls({
   line,
   fontOptions,
   fontSizeIssue,
-  onUpdate,
+  onChange,
 }: {
-  line: BadgeLine;
+  line: BadgeTextLine;
   fontOptions: readonly string[];
   fontSizeIssue?: string;
-  onUpdate: (patch: Partial<BadgeLine>) => void;
+  onChange: (line: BadgeTextLine) => void;
 }) {
-  const activePosition = selectedLinePosition(line.position);
   const availableWeights = badgeFontWeights(line.fontFamily);
   const selectedWeight = closestBadgeFontWeight(line.fontFamily, line.fontWeight);
 
@@ -194,7 +266,8 @@ function BadgeLineStyleControls({
           value={line.fontFamily}
           onValueChange={(value) => {
             if (value) {
-              onUpdate({
+              onChange({
+                ...line,
                 fontFamily: value,
                 fontWeight: closestBadgeFontWeight(value, line.fontWeight),
               });
@@ -224,7 +297,7 @@ function BadgeLineStyleControls({
             value={line.fontSizePt}
             invalid={Boolean(fontSizeIssue)}
             ariaLabel="Line font size"
-            onChange={(value) => onUpdate({ fontSizePt: value })}
+            onChange={(value) => onChange({ ...line, fontSizePt: value })}
           />
         </div>
       </Stack>
@@ -240,7 +313,7 @@ function BadgeLineStyleControls({
                 size="icon-sm"
                 aria-label={weight.label}
                 aria-pressed={selectedWeight === weight.value}
-                onClick={() => onUpdate({ fontWeight: weight.value })}
+                onClick={() => onChange({ ...line, fontWeight: weight.value })}
               >
                 <HugeiconsIcon
                   icon={TextBoldIcon}
@@ -253,13 +326,28 @@ function BadgeLineStyleControls({
           )}
         </ButtonGroup>
       </Stack>
-      <BadgeLineColorControl line={line} onUpdate={onUpdate} />
+      <BadgeLineColorControl line={line} onChange={onChange} />
+    </Row>
+  );
+}
+
+function LinePlacementControls<Line extends BadgeLine>({
+  line,
+  onChange,
+}: {
+  line: Line;
+  onChange: (line: Line) => void;
+}) {
+  const activePosition = selectedLinePosition(line.position);
+
+  return (
+    <Row gap={3} className="flex-wrap">
       <Stack gap={1}>
         <Label className="text-xs text-muted-foreground">Position</Label>
         <Select
           value={line.position}
           onValueChange={(value) => {
-            if (isBadgeLinePosition(value)) onUpdate({ position: value });
+            if (isBadgeLinePosition(value)) onChange({ ...line, position: value });
           }}
         >
           <SelectTrigger aria-label="Line position" size="sm" className="w-28">
@@ -289,7 +377,7 @@ function BadgeLineStyleControls({
               size="icon-sm"
               aria-label={alignment.label}
               aria-pressed={line.horizontalAlignment === alignment.value}
-              onClick={() => onUpdate({ horizontalAlignment: alignment.value })}
+              onClick={() => onChange({ ...line, horizontalAlignment: alignment.value })}
             >
               <HugeiconsIcon icon={alignment.textIcon} size={14} />
             </Button>
@@ -300,17 +388,7 @@ function BadgeLineStyleControls({
   );
 }
 
-function BadgeLineAppearancePopover({
-  line,
-  fontOptions,
-  fontSizeIssue,
-  onUpdate,
-}: {
-  line: BadgeLine;
-  fontOptions: readonly string[];
-  fontSizeIssue?: string;
-  onUpdate: (patch: Partial<BadgeLine>) => void;
-}) {
+function LineAppearancePopover({ children }: { children: ReactNode }) {
   return (
     <Popover>
       <PopoverTrigger
@@ -322,15 +400,18 @@ function BadgeLineAppearancePopover({
         Appearance
       </PopoverTrigger>
       <PopoverContent align="end" className="w-80 p-3">
-        <BadgeLineStyleControls
-          line={line}
-          fontOptions={fontOptions}
-          fontSizeIssue={fontSizeIssue}
-          onUpdate={onUpdate}
-        />
+        <Stack gap={3}>{children}</Stack>
       </PopoverContent>
     </Popover>
   );
+}
+
+function lineIssueFor(line: BadgeLine, lineIndex: number, fieldIssue: FieldIssueFn) {
+  const path = (key: string) => fieldIssue(`lines.${lineIndex}.${key}`);
+
+  if (line.kind === "countryFlag") return path("fieldKey") ?? path("heightMm");
+
+  return path("fontSizePt") ?? path("template") ?? path("fontFamily") ?? path("textColor");
 }
 
 export function SortableBadgeLine({
@@ -339,18 +420,16 @@ export function SortableBadgeLine({
   fieldIssue,
   fields,
   fontOptions,
-  onUpdate,
+  onChange,
   onDelete,
-  onAppendVariable,
 }: {
   line: BadgeLine;
   lineIndex: number;
-  fieldIssue: (path: string) => string | undefined;
+  fieldIssue: FieldIssueFn;
   fields: Field[];
   fontOptions: readonly string[];
-  onUpdate: (patch: Partial<BadgeLine>) => void;
+  onChange: (line: BadgeLine) => void;
   onDelete: () => void;
-  onAppendVariable: (variable: string) => void;
 }) {
   const { attributes, listeners, setNodeRef, transform, transition, isDragging } = useSortable({
     id: line.id,
@@ -361,14 +440,7 @@ export function SortableBadgeLine({
     transition,
   };
 
-  const fontSizePath = `lines.${lineIndex}.fontSizePt`;
-  const fontSizeIssue = fieldIssue(fontSizePath);
-
-  const lineIssue =
-    fontSizeIssue ??
-    fieldIssue(`lines.${lineIndex}.template`) ??
-    fieldIssue(`lines.${lineIndex}.fontFamily`) ??
-    fieldIssue(`lines.${lineIndex}.textColor`);
+  const lineIssue = lineIssueFor(line, lineIndex, fieldIssue);
 
   return (
     <Stack
@@ -377,17 +449,34 @@ export function SortableBadgeLine({
       gap={2}
       className={cn("rounded-lg border p-2", isDragging && "z-10 shadow-lg")}
     >
-      <BadgeLineHeaderRow
-        line={line}
-        fields={fields}
-        fontOptions={fontOptions}
-        fontSizeIssue={fontSizeIssue}
-        dragAttributes={attributes}
-        dragListeners={listeners}
-        onUpdate={onUpdate}
-        onDelete={onDelete}
-        onAppendVariable={onAppendVariable}
-      />
+      <Row gap={2} className="items-center">
+        <BadgeLineDragHandle attributes={attributes} listeners={listeners} />
+        {line.kind === "countryFlag" ? (
+          <CountryFlagLineRow
+            line={line}
+            fields={fields}
+            heightIssue={fieldIssue(`lines.${lineIndex}.heightMm`)}
+            onChange={onChange}
+          />
+        ) : (
+          <TextLineRow
+            line={line}
+            fields={fields}
+            fontOptions={fontOptions}
+            fontSizeIssue={fieldIssue(`lines.${lineIndex}.fontSizePt`)}
+            onChange={onChange}
+          />
+        )}
+        <Button
+          type="button"
+          variant="ghost"
+          size="icon-sm"
+          aria-label="Remove line"
+          onClick={onDelete}
+        >
+          <HugeiconsIcon icon={Delete02Icon} size={16} />
+        </Button>
+      </Row>
       {lineIssue ? (
         <Text variant="muted" className="text-xs text-destructive">
           {lineIssue}

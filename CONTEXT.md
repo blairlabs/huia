@@ -145,8 +145,12 @@ A Printable printed on one sheet and folded in half to stand on a table: A3 fold
 _Avoid_: Tent card, name plate
 
 **Printable Template**:
-A named design an Admin saves for an Event, of one kind of Printable: sheet layout, size, text lines, flag, logos, and accent. Each text line pulls Participant details such as name, email, or a Participant Field; the flag comes from a country Participant Field. An Event can have many, including several of the same kind, and a duplicate shares the original's Sponsor logos.
+A named design an Admin saves for an Event, of one kind of Printable: sheet layout, size, Lines, logos, and accent. An Event can have many, including several of the same kind, and a duplicate shares the original's Sponsor logos.
 _Avoid_: Badge config, layout
+
+**Line**:
+One ordered item on a Printable Template, placed at the top, middle, or bottom and aligned left, centre, or right. A text Line pulls Participant details such as name, email, or a Participant Field into styled text. A Country flag Line prints the flag from a country Participant Field at a set height, and is left out for a Participant with no country.
+_Avoid_: Row, element, block
 
 **Sponsor**:
 A third party whose logo an Admin adds to an Event's Printables.

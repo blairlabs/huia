@@ -1,10 +1,12 @@
 import type {
   BadgeBranding,
   BadgeConfig,
+  BadgeCountryFlagLine,
   BadgeHorizontalAlignment,
   BadgeLine,
   BadgeLinePosition,
   BadgeParticipant,
+  BadgeTextLine,
 } from "@/features/printables/printable-types";
 import {
   clampLogoSizeMm,
@@ -13,7 +15,8 @@ import {
   SPONSOR_LOGO_SIZE_MAX_MM,
 } from "@/features/printables/printable-types";
 
-import { LINE_FONT_SIZE_MIN_PT } from "@/shared/badge-config";
+import { DEFAULT_LINE_TEXT_COLOR, LINE_FONT_SIZE_MIN_PT } from "@/shared/badge-config";
+import { closestBadgeFontWeight } from "@/features/printables/badge-font-assets";
 import { interpolate } from "@/shared/template-variables";
 import { countryByCode } from "@/shared/country";
 
@@ -90,10 +93,6 @@ export function alignedX({
   return padding;
 }
 
-export function lineFontSizePt(line: BadgeLine): number {
-  return line.fontSizePt;
-}
-
 function contentTopInset({
   padding,
   accentHeightPt,
@@ -137,36 +136,162 @@ function estimateLineHeight(fontSize: number): number {
   return fontSize * 1.1;
 }
 
-export function measureLineStack({
-  lines,
-  values,
-  widthPt,
-  lineGapMm,
-}: {
-  lines: BadgeLine[];
-  values: string[];
+export type LineRegionAlign = "flex-start" | "center" | "flex-end";
+
+export type BadgeTextItem = {
+  kind: "text";
+  key: string;
+  value: string;
+  alignSelf: LineRegionAlign;
+  fontFamily: string;
+  fontSize: number;
+  fontWeight: number;
+  color: string;
+  textAlign: BadgeHorizontalAlignment;
   widthPt: number;
-  lineGapMm: number;
-}): LineStackMeasurement {
-  const lineGapPt = mmToPt(lineGapMm);
-  let maxWidth = 0;
-  let totalHeight = 0;
-  let renderedLines = 0;
+  heightPt: number;
+};
 
-  lines.forEach((line, index) => {
-    const value = values[index];
+export type BadgeCountryFlagItem = {
+  kind: "countryFlag";
+  key: string;
+  code: string | null;
+  alignSelf: LineRegionAlign;
+  widthPt: number;
+  heightPt: number;
+};
 
-    if (!value) return;
+export type BadgeRegionItem = BadgeTextItem | BadgeCountryFlagItem;
 
-    const fontSize = fitLineFontSize(value, lineFontSizePt(line), widthPt);
-    maxWidth = Math.max(maxWidth, estimateLineWidth(value, fontSize));
-    totalHeight += estimateLineHeight(fontSize);
-    renderedLines += 1;
-  });
+export type BadgeLineRegion = {
+  x: number;
+  y: number;
+  width: number;
+  height?: number;
+  align: LineRegionAlign;
+  gapPt: number;
+  items: BadgeRegionItem[];
+};
+
+const PLACEHOLDER_FLAG_ASPECT_RATIO = 1.5;
+
+function lineKey(line: BadgeLine): string {
+  return `${line.id}:${line.order}`;
+}
+
+function textItem(
+  line: BadgeTextLine,
+  participant: BadgeParticipant | undefined,
+  textWidthPt: number,
+): BadgeTextItem | null {
+  const value = resolveBadgeLine(line.template, participant);
+
+  if (!value) return null;
+  const fontSize = fitLineFontSize(value, line.fontSizePt, textWidthPt + 28);
 
   return {
-    width: maxWidth,
-    height: totalHeight + Math.max(0, renderedLines - 1) * lineGapPt,
+    kind: "text",
+    key: lineKey(line),
+    value,
+    alignSelf: alignmentToFlex(line.horizontalAlignment),
+    fontFamily: line.fontFamily,
+    fontSize,
+    fontWeight: closestBadgeFontWeight(line.fontFamily, line.fontWeight),
+    color: line.textColor || DEFAULT_LINE_TEXT_COLOR,
+    textAlign: line.horizontalAlignment,
+    widthPt: estimateLineWidth(value, fontSize),
+    heightPt: estimateLineHeight(fontSize),
+  };
+}
+
+function countryFlagItem(
+  line: BadgeCountryFlagLine,
+  participant: BadgeParticipant | undefined,
+  textWidthPt: number,
+): BadgeCountryFlagItem | null {
+  const code = participant ? participant.flagCodesByKey[line.fieldKey] : null;
+
+  if (code === undefined) return null;
+
+  const aspectRatio =
+    (code ? countryByCode(code)?.aspectRatio : undefined) ?? PLACEHOLDER_FLAG_ASPECT_RATIO;
+
+  const heightPt = Math.min(mmToPt(line.heightMm), textWidthPt / aspectRatio);
+
+  if (heightPt <= 0) return null;
+
+  return {
+    kind: "countryFlag",
+    key: lineKey(line),
+    code,
+    alignSelf: alignmentToFlex(line.horizontalAlignment),
+    widthPt: heightPt * aspectRatio,
+    heightPt,
+  };
+}
+
+function regionItem(
+  line: BadgeLine,
+  participant: BadgeParticipant | undefined,
+  textWidthPt: number,
+): BadgeRegionItem | null {
+  return line.kind === "countryFlag"
+    ? countryFlagItem(line, participant, textWidthPt)
+    : textItem(line, participant, textWidthPt);
+}
+
+function stackHeight(items: BadgeRegionItem[], gapPt: number): number {
+  return (
+    items.reduce((total, item) => total + item.heightPt, 0) + Math.max(0, items.length - 1) * gapPt
+  );
+}
+
+function shrinkFlagsToFit(
+  items: BadgeRegionItem[],
+  gapPt: number,
+  maxHeightPt: number,
+): BadgeRegionItem[] {
+  const flagHeight = items.reduce(
+    (total, item) => total + (item.kind === "countryFlag" ? item.heightPt : 0),
+    0,
+  );
+
+  const overflow = stackHeight(items, gapPt) - maxHeightPt;
+
+  if (flagHeight === 0 || overflow <= 0) return items;
+  const scale = Math.max(0, (flagHeight - overflow) / flagHeight);
+
+  return items.flatMap((item): BadgeRegionItem[] => {
+    if (item.kind !== "countryFlag") return [item];
+
+    if (scale === 0) return [];
+
+    return [{ ...item, widthPt: item.widthPt * scale, heightPt: item.heightPt * scale }];
+  });
+}
+
+export function resolveRegionItems({
+  lines,
+  participant,
+  textWidthPt,
+  gapPt,
+  maxHeightPt,
+}: {
+  lines: BadgeLine[];
+  participant?: BadgeParticipant;
+  textWidthPt: number;
+  gapPt: number;
+  maxHeightPt: number;
+}): BadgeRegionItem[] {
+  const items = lines.flatMap((line) => regionItem(line, participant, textWidthPt) ?? []);
+
+  return shrinkFlagsToFit(items, gapPt, maxHeightPt);
+}
+
+function measureRegionItems(items: BadgeRegionItem[], gapPt: number): LineStackMeasurement {
+  return {
+    width: items.reduce((widest, item) => Math.max(widest, item.widthPt), 0),
+    height: stackHeight(items, gapPt),
   };
 }
 
@@ -444,34 +569,13 @@ export type BadgeLayout = {
   hasPrimaryLogo: boolean;
   logo: BadgeLogoLayout;
   logoObstacle: Rect | null;
-  topLines: BadgeLine[];
-  middleLines: BadgeLine[];
-  bottomLines: BadgeLine[];
   sponsors: SponsorLogoLayout;
-  topPlacement: EdgeLinePlacement;
-  bottomPlacement: EdgeLinePlacement;
-  flag: FlagPlacement | null;
+  regions: {
+    top: BadgeLineRegion;
+    middle: BadgeLineRegion;
+    bottom: BadgeLineRegion;
+  };
 };
-
-function measurePositionedLineStack({
-  lines,
-  position,
-  widthPt,
-  lineGapMm,
-  participant,
-}: {
-  lines: BadgeLine[];
-  position: BadgeLinePosition;
-  widthPt: number;
-  lineGapMm: number;
-  participant?: BadgeParticipant;
-}) {
-  const positionedLines = linesForPosition(lines, position);
-  const values = positionedLines.map((line) => resolveBadgeLine(line.template, participant));
-  const stack = measureLineStack({ lines: positionedLines, values, widthPt, lineGapMm });
-
-  return { positionedLines, stack };
-}
 
 function buildPrimaryLogoObstacle({
   hasPrimaryLogo,
@@ -586,6 +690,9 @@ export function computeBadgeLayout({
   const hasAccent = config.accentEnabled && Boolean(branding.accentColor);
   const topInset = contentTopInset({ padding, accentHeightPt, hasAccent });
   const hasPrimaryLogo = primaryLogoVisible(config, branding);
+  const innerWidth = Math.max(0, widthPt - padding * 2);
+  const innerHeight = Math.max(0, heightPt - topInset - padding);
+  const gapPt = mmToPt(config.lineGapMm);
 
   const logo = primaryLogoLayout({
     widthPt,
@@ -594,39 +701,12 @@ export function computeBadgeLayout({
     logoHeightPt: mmToPt(clampLogoSizeMm(config.orgLogoHeightMm, ORG_LOGO_SIZE_MAX_MM)),
   });
 
-  const { positionedLines: topLines, stack: topStack } = measurePositionedLineStack({
-    lines: config.lines,
-    position: "top",
-    widthPt,
-    lineGapMm: config.lineGapMm,
-    participant,
-  });
+  const topLines = linesForPosition(config.lines, "top");
+  const middleLines = linesForPosition(config.lines, "middle");
+  const bottomLines = linesForPosition(config.lines, "bottom");
 
-  const { positionedLines: middleLines, stack: middleStack } = measurePositionedLineStack({
-    lines: config.lines,
-    position: "middle",
-    widthPt: widthPt - padding * 2,
-    lineGapMm: config.lineGapMm,
-    participant,
-  });
-
-  const flagGapPt = middleStack.height > 0 ? mmToPt(FLAG_TEXT_GAP_MM) : 0;
-
-  const flag = flagPlacement({
-    config,
-    participant,
-    availableWidthPt: widthPt - padding * 2,
-    availableHeightPt: heightPt - topInset - padding - middleStack.height - flagGapPt,
-    gapPt: flagGapPt,
-  });
-
-  const { positionedLines: bottomLines, stack: bottomStack } = measurePositionedLineStack({
-    lines: config.lines,
-    position: "bottom",
-    widthPt,
-    lineGapMm: config.lineGapMm,
-    participant,
-  });
+  const itemsFor = (lines: BadgeLine[], textWidthPt: number) =>
+    resolveRegionItems({ lines, participant, textWidthPt, gapPt, maxHeightPt: innerHeight });
 
   const logoObstacle = buildPrimaryLogoObstacle({
     hasPrimaryLogo,
@@ -655,10 +735,19 @@ export function computeBadgeLayout({
     topInset,
     logoObstacle,
     sponsors,
-    topStack,
-    bottomStack,
+    topStack: measureRegionItems(itemsFor(topLines, innerWidth), gapPt),
+    bottomStack: measureRegionItems(itemsFor(bottomLines, innerWidth), gapPt),
     topLines,
     bottomLines,
+  });
+
+  const edgeRegion = (lines: BadgeLine[], placement: EdgeLinePlacement): BadgeLineRegion => ({
+    x: placement.x,
+    y: placement.y,
+    width: placement.width,
+    align: placement.align,
+    gapPt,
+    items: itemsFor(lines, placement.width),
   });
 
   return {
@@ -668,13 +757,20 @@ export function computeBadgeLayout({
     hasPrimaryLogo,
     logo,
     logoObstacle,
-    topLines,
-    middleLines,
-    bottomLines,
     sponsors,
-    topPlacement,
-    bottomPlacement,
-    flag,
+    regions: {
+      top: edgeRegion(topLines, topPlacement),
+      middle: {
+        x: padding,
+        y: topInset,
+        width: innerWidth,
+        height: innerHeight,
+        align: "center",
+        gapPt,
+        items: itemsFor(middleLines, innerWidth),
+      },
+      bottom: edgeRegion(bottomLines, bottomPlacement),
+    },
   };
 }
 
@@ -698,50 +794,8 @@ export function fitLineFontSize(text: string, baseSize: number, widthPt: number)
   return Math.max(LINE_FONT_SIZE_MIN_PT, Math.min(baseSize, estimated));
 }
 
-export function linesForPosition(lines: BadgeLine[], position: BadgeLinePosition): BadgeLine[] {
+function linesForPosition(lines: BadgeLine[], position: BadgeLinePosition): BadgeLine[] {
   return lines.filter((line) => line.position === position).toSorted((a, b) => a.order - b.order);
-}
-
-const FLAG_TEXT_GAP_MM = 4;
-const PLACEHOLDER_FLAG_ASPECT_RATIO = 1.5;
-
-export type FlagPlacement = {
-  code: string | null;
-  widthPt: number;
-  heightPt: number;
-  gapPt: number;
-};
-
-function flagPlacement({
-  config,
-  participant,
-  availableWidthPt,
-  availableHeightPt,
-  gapPt,
-}: {
-  config: BadgeConfig;
-  participant?: BadgeParticipant;
-  availableWidthPt: number;
-  availableHeightPt: number;
-  gapPt: number;
-}): FlagPlacement | null {
-  if (!config.flagFieldKey) return null;
-  const code = participant ? participant.flagCodesByKey[config.flagFieldKey] : null;
-
-  if (code === undefined) return null;
-
-  const aspectRatio =
-    (code ? countryByCode(code)?.aspectRatio : undefined) ?? PLACEHOLDER_FLAG_ASPECT_RATIO;
-
-  const heightPt = Math.min(
-    mmToPt(config.flagHeightMm),
-    availableWidthPt / aspectRatio,
-    availableHeightPt,
-  );
-
-  if (heightPt <= 0) return null;
-
-  return { code, widthPt: heightPt * aspectRatio, heightPt, gapPt };
 }
 
 export function printableFaceConfig(config: BadgeConfig): BadgeConfig {

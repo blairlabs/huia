@@ -13,8 +13,14 @@ import {
   verticalListSortingStrategy,
 } from "@dnd-kit/sortable";
 import { HugeiconsIcon } from "@hugeicons/react";
-import { PlusSignIcon } from "@hugeicons/core-free-icons";
-import { Button } from "@/components/ui/button";
+import { Flag01Icon, PlusSignIcon, TextIcon } from "@hugeicons/core-free-icons";
+import { buttonVariants } from "@/components/ui/button";
+import {
+  DropdownMenu,
+  DropdownMenuContent,
+  DropdownMenuItem,
+  DropdownMenuTrigger,
+} from "@/components/ui/dropdown-menu";
 import { Card, CardAction, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Stack } from "@/components/layout";
 import { reorderByDragEvent } from "@/features/printables/dnd-reorder";
@@ -22,8 +28,17 @@ import { SortableBadgeLine } from "@/features/printables/badge-line-card";
 import { DEFAULT_LINE_TEXT_COLOR } from "@/features/printables/badge-layout";
 import { BADGE_FONT_FAMILIES } from "@/features/printables/badge-font-assets";
 import { FieldError, UnitField } from "@/features/printables/unit-field";
-import { MAX_LINE_GAP_MM, MIN_LINE_GAP_MM } from "@/features/printables/printable-types";
-import type { BadgeConfig, BadgeLine } from "@/features/printables/printable-types";
+import {
+  defaultFlagHeightMm,
+  MAX_LINE_GAP_MM,
+  MIN_LINE_GAP_MM,
+} from "@/features/printables/printable-types";
+import type {
+  BadgeConfig,
+  BadgeCountryFlagLine,
+  BadgeLine,
+  BadgeTextLine,
+} from "@/features/printables/printable-types";
 import type {
   ParticipantField,
   PrintablesFormApi,
@@ -34,18 +49,43 @@ function lineId() {
   return crypto.randomUUID();
 }
 
-function newLine(order: number, lastFontFamily?: string): BadgeLine {
+function newTextLine(order: number, fontFamily: string | undefined): BadgeTextLine {
   return {
+    kind: "text",
     id: lineId(),
     template: "{{ name }}",
     position: "middle",
     horizontalAlignment: "center",
-    fontFamily: lastFontFamily ?? "IBM Plex Sans",
+    fontFamily: fontFamily ?? "IBM Plex Sans",
     fontSizePt: 14,
     fontWeight: 400,
     textColor: DEFAULT_LINE_TEXT_COLOR,
     order,
   };
+}
+
+function newCountryFlagLine(
+  order: number,
+  config: BadgeConfig,
+  fields: ParticipantField[],
+): BadgeCountryFlagLine {
+  const countryField = fields.find(
+    (field) => field.type === "country" && field.archivedAt === undefined,
+  );
+
+  return {
+    kind: "countryFlag",
+    id: lineId(),
+    fieldKey: countryField?.key ?? "",
+    position: "middle",
+    horizontalAlignment: "center",
+    heightMm: defaultFlagHeightMm(config.kind),
+    order,
+  };
+}
+
+function lastFontFamily(lines: BadgeLine[]): string | undefined {
+  return lines.findLast((line) => line.kind === "text")?.fontFamily;
 }
 
 function reorderLines(lines: BadgeLine[]) {
@@ -68,18 +108,20 @@ export function BadgeLinesCard({
     useSensor(KeyboardSensor, { coordinateGetter: sortableKeyboardCoordinates }),
   );
 
+  const hasCountryField = fields.some(
+    (field) => field.type === "country" && field.archivedAt === undefined,
+  );
+
   function setLines(lines: BadgeLine[]) {
     form.setFieldValue("lines", reorderLines(lines));
   }
 
-  function updateLine(targetLineId: string, patch: Partial<BadgeLine>) {
-    setLines(config.lines.map((line) => (line.id === targetLineId ? { ...line, ...patch } : line)));
+  function replaceLine(next: BadgeLine) {
+    setLines(config.lines.map((line) => (line.id === next.id ? next : line)));
   }
 
-  function appendVariable(line: BadgeLine, variable: string) {
-    updateLine(line.id, {
-      template: `${line.template}${line.template.endsWith(" ") || line.template === "" ? "" : " "}{{ ${variable} }}`,
-    });
+  function addLine(line: BadgeLine) {
+    setLines([...config.lines, line]);
   }
 
   function handleLineDragEnd(event: DragEndEvent) {
@@ -94,18 +136,32 @@ export function BadgeLinesCard({
       <CardHeader>
         <CardTitle>Lines</CardTitle>
         <CardAction>
-          <Button
-            type="button"
-            variant="outline"
-            size="sm"
-            onClick={() => {
-              const lastFont = config.lines.at(-1)?.fontFamily;
-              setLines([...config.lines, newLine(config.lines.length, lastFont)]);
-            }}
-          >
-            <HugeiconsIcon icon={PlusSignIcon} size={14} />
-            Add line
-          </Button>
+          <DropdownMenu>
+            <DropdownMenuTrigger
+              type="button"
+              className={buttonVariants({ variant: "outline", size: "sm" })}
+            >
+              <HugeiconsIcon icon={PlusSignIcon} size={14} />
+              Add line
+            </DropdownMenuTrigger>
+            <DropdownMenuContent align="end">
+              <DropdownMenuItem
+                onClick={() =>
+                  addLine(newTextLine(config.lines.length, lastFontFamily(config.lines)))
+                }
+              >
+                <HugeiconsIcon icon={TextIcon} size={16} />
+                Text
+              </DropdownMenuItem>
+              <DropdownMenuItem
+                disabled={!hasCountryField}
+                onClick={() => addLine(newCountryFlagLine(config.lines.length, config, fields))}
+              >
+                <HugeiconsIcon icon={Flag01Icon} size={16} />
+                {hasCountryField ? "Country flag" : "Country flag (add a Country field first)"}
+              </DropdownMenuItem>
+            </DropdownMenuContent>
+          </DropdownMenu>
         </CardAction>
       </CardHeader>
       <CardContent>
@@ -143,11 +199,10 @@ export function BadgeLinesCard({
                     fieldIssue={fieldIssue}
                     fields={fields}
                     fontOptions={BADGE_FONT_FAMILIES}
-                    onUpdate={(patch) => updateLine(line.id, patch)}
+                    onChange={replaceLine}
                     onDelete={() =>
                       setLines(config.lines.filter((current) => current.id !== line.id))
                     }
-                    onAppendVariable={(variable) => appendVariable(line, variable)}
                   />
                 ))}
               </Stack>

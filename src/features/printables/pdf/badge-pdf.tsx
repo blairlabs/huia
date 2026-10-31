@@ -4,7 +4,6 @@ import {
   computeBadgeLayout,
   DEFAULT_LINE_TEXT_COLOR,
 } from "@/features/printables/badge-layout";
-import { flagUrl } from "@/shared/country";
 import { LineRegionPdf } from "@/features/printables/pdf/line-region-pdf";
 import { computeBadgeFramePt } from "@/features/printables/badge-frame";
 import { exteriorCutGuidePath } from "@/features/printables/pdf/cut-guide-path";
@@ -39,21 +38,8 @@ export function Badge({
     cellHeightPt,
   } = computeBadgeFramePt(config, widthPt, heightPt);
 
-  const {
-    padding,
-    topInset,
-    hasAccent,
-    hasPrimaryLogo,
-    logo,
-    logoObstacle,
-    topLines,
-    middleLines,
-    bottomLines,
-    sponsors,
-    topPlacement,
-    bottomPlacement,
-    flag,
-  } = computeBadgeLayout({ config, branding, widthPt, heightPt, participant });
+  const { padding, topInset, hasAccent, hasPrimaryLogo, logo, logoObstacle, sponsors, regions } =
+    computeBadgeLayout({ config, branding, widthPt, heightPt, participant });
 
   const logoUrl = branding.logoUrl;
 
@@ -115,75 +101,9 @@ export function Badge({
             />
           ) : null}
 
-          {topLines.length > 0 ? (
-            <View
-              style={{
-                position: "absolute",
-                left: topPlacement.x,
-                top: topPlacement.y,
-                width: topPlacement.width,
-              }}
-            >
-              <LineRegionPdf
-                lines={topLines}
-                participant={participant}
-                widthPt={widthPt}
-                maxWidthPt={topPlacement.width}
-                lineGapMm={config.lineGapMm}
-                align={topPlacement.align}
-              />
-            </View>
-          ) : null}
-
-          <View
-            style={{
-              position: "absolute",
-              left: padding,
-              right: padding,
-              top: topInset,
-              bottom: padding,
-              justifyContent: "center",
-            }}
-          >
-            {flag?.code ? (
-              <Image
-                src={`${branding.assetOrigin ?? ""}${flagUrl(flag.code)}`}
-                style={{
-                  alignSelf: "center",
-                  width: flag.widthPt,
-                  height: flag.heightPt,
-                  marginBottom: flag.gapPt,
-                }}
-              />
-            ) : null}
-            <LineRegionPdf
-              lines={middleLines}
-              participant={participant}
-              widthPt={widthPt - padding * 2}
-              maxWidthPt={widthPt - padding * 2}
-              lineGapMm={config.lineGapMm}
-            />
-          </View>
-
-          {bottomLines.length > 0 ? (
-            <View
-              style={{
-                position: "absolute",
-                left: bottomPlacement.x,
-                top: bottomPlacement.y,
-                width: bottomPlacement.width,
-              }}
-            >
-              <LineRegionPdf
-                lines={bottomLines}
-                participant={participant}
-                widthPt={widthPt}
-                maxWidthPt={bottomPlacement.width}
-                lineGapMm={config.lineGapMm}
-                align={bottomPlacement.align}
-              />
-            </View>
-          ) : null}
+          <LineRegionPdf region={regions.top} assetOrigin={branding.assetOrigin} />
+          <LineRegionPdf region={regions.middle} assetOrigin={branding.assetOrigin} />
+          <LineRegionPdf region={regions.bottom} assetOrigin={branding.assetOrigin} />
 
           {sponsors.rect ? (
             <View

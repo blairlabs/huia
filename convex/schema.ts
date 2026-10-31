@@ -133,6 +133,32 @@ const badgeHorizontalAlignment = v.union(
 );
 
 const badgeLineFontWeight = v.union(v.literal(400), v.literal(500), v.literal(600), v.literal(700));
+
+const printableLinePlacement = {
+  id: v.string(),
+  position: badgeLinePosition,
+  horizontalAlignment: badgeHorizontalAlignment,
+  order: v.number(),
+};
+
+const printableLine = v.union(
+  v.object({
+    kind: v.literal("text"),
+    ...printableLinePlacement,
+    template: v.string(),
+    fontFamily: v.string(),
+    fontSizePt: v.number(),
+    fontWeight: badgeLineFontWeight,
+    textColor: v.string(),
+  }),
+  v.object({
+    kind: v.literal("countryFlag"),
+    ...printableLinePlacement,
+    fieldKey: v.string(),
+    heightMm: v.number(),
+  }),
+);
+
 const badgeAccentColorSource = v.union(v.literal("organization"), v.literal("custom"));
 
 export const printableKind = v.union(
@@ -352,21 +378,7 @@ export default defineSchema({
     sponsorLogoGapMm: v.number(),
     orgLogoTextGapMm: v.number(),
     sponsorLogoTextGapMm: v.number(),
-    flagFieldKey: v.optional(v.string()),
-    flagHeightMm: v.number(),
-    lines: v.array(
-      v.object({
-        id: v.string(),
-        template: v.string(),
-        position: badgeLinePosition,
-        horizontalAlignment: v.optional(badgeHorizontalAlignment),
-        fontFamily: v.string(),
-        fontSizePt: v.number(),
-        fontWeight: badgeLineFontWeight,
-        textColor: v.string(),
-        order: v.number(),
-      }),
-    ),
+    lines: v.array(printableLine),
     sponsorLogos: v.array(
       v.object({
         storageId: v.id("_storage"),

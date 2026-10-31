@@ -90,17 +90,34 @@ const badgeLineFontWeightSchema = z.union([
   z.literal(700),
 ]);
 
-export const badgeLineSchema = z.object({
+const linePlacementFields = {
   id: z.string(),
-  template: z.string(),
   position: z.enum(["top", "middle", "bottom"]),
   horizontalAlignment: z.enum(["left", "center", "right"]),
+  order: z.number(),
+};
+
+const textLineSchema = z.object({
+  kind: z.literal("text"),
+  ...linePlacementFields,
+  template: z.string(),
   fontFamily: z.string(),
   fontSizePt: z.number(),
   fontWeight: badgeLineFontWeightSchema,
   textColor: z.string(),
-  order: z.number(),
 });
+
+const countryFlagLineSchema = z.object({
+  kind: z.literal("countryFlag"),
+  ...linePlacementFields,
+  fieldKey: z.string(),
+  heightMm: z.number(),
+});
+
+export const badgeLineSchema = z.discriminatedUnion("kind", [
+  textLineSchema,
+  countryFlagLineSchema,
+]);
 
 const badgeDimensionsSchema = z.object({
   widthMm: z.number(),
@@ -139,8 +156,6 @@ export const badgeConfigSchema = z
     sponsorLogoGapMm: z.number(),
     orgLogoTextGapMm: z.number(),
     sponsorLogoTextGapMm: z.number(),
-    flagFieldKey: z.string().optional(),
-    flagHeightMm: z.number(),
     lines: z.array(badgeLineSchema),
   })
   .superRefine(validateBadgeConfig);
@@ -159,6 +174,10 @@ export const createTemplateArgsSchema = badgeConfigSchema.extend({
 export type BadgeConfigInput = z.infer<typeof badgeConfigSchema>;
 
 export type BadgeLineInput = z.infer<typeof badgeLineSchema>;
+
+type TextLineInput = z.infer<typeof textLineSchema>;
+
+type CountryFlagLineInput = z.infer<typeof countryFlagLineSchema>;
 
 function mmOutOfRange(value: number, min: number, max: number): boolean {
   return !Number.isFinite(value) || value < min || value > max;
@@ -326,19 +345,6 @@ export function validateBadgeConfig(config: BadgeConfigInput, ctx: RefinementCtx
     badgeCornerRadiusMax,
   );
 
-  addMmRangeIssue(
-    ctx,
-    ["flagHeightMm"],
-    BADGE_FIELD_LABELS.flagHeight,
-    config.flagHeightMm,
-    MIN_FLAG_HEIGHT_MM,
-    MAX_FLAG_HEIGHT_MM,
-  );
-
-  if ((config.flagFieldKey ?? "").length > MAX_FLAG_FIELD_KEY_LENGTH) {
-    ctx.addIssue({ code: "custom", message: "Flag field is not valid.", path: ["flagFieldKey"] });
-  }
-
   if (config.cutGuides.enabled && !isValidHexColor(config.cutGuides.color)) {
     ctx.addIssue({
       code: "custom",
@@ -394,50 +400,14 @@ export function validateBadgeConfig(config: BadgeConfigInput, ctx: RefinementCtx
 
     seenLineIds.add(id);
 
-    const template = line.template.trim();
+    if (line.kind === "countryFlag") {
+      validateCountryFlagLine(ctx, line, index);
 
-    if (template.length > MAX_LINE_TEMPLATE_LENGTH) {
-      ctx.addIssue({
-        code: "custom",
-        message: "Badge line templates are too long.",
-        path: ["lines", index, "template"],
-      });
+      return;
     }
 
-    if (template.length > 0) printableLines += 1;
-
-    const fontFamily = line.fontFamily.trim();
-
-    if (!fontFamily) {
-      ctx.addIssue({
-        code: "custom",
-        message: "Each badge line needs a font.",
-        path: ["lines", index, "fontFamily"],
-      });
-    } else if (fontFamily.length > MAX_FONT_FAMILY_LENGTH) {
-      ctx.addIssue({
-        code: "custom",
-        message: "Font family is too long.",
-        path: ["lines", index, "fontFamily"],
-      });
-    }
-
-    addPtRangeIssue(
-      ctx,
-      ["lines", index, "fontSizePt"],
-      BADGE_FIELD_LABELS.lineFontSize,
-      line.fontSizePt,
-      LINE_FONT_SIZE_MIN_PT,
-      LINE_FONT_SIZE_MAX_PT,
-    );
-
-    if (!isValidHexColor(line.textColor)) {
-      ctx.addIssue({
-        code: "custom",
-        message: hexColorError(BADGE_FIELD_LABELS.lineTextColour),
-        path: ["lines", index, "textColor"],
-      });
-    }
+    if (line.template.trim().length > 0) printableLines += 1;
+    validateTextLine(ctx, line, index);
   });
 
   if (printableLines === 0) {
@@ -447,6 +417,78 @@ export function validateBadgeConfig(config: BadgeConfigInput, ctx: RefinementCtx
       path: ["lines"],
     });
   }
+}
+
+function validateTextLine(ctx: RefinementCtx, line: TextLineInput, index: number) {
+  const template = line.template.trim();
+
+  if (template.length > MAX_LINE_TEMPLATE_LENGTH) {
+    ctx.addIssue({
+      code: "custom",
+      message: "Badge line templates are too long.",
+      path: ["lines", index, "template"],
+    });
+  }
+
+  const fontFamily = line.fontFamily.trim();
+
+  if (!fontFamily) {
+    ctx.addIssue({
+      code: "custom",
+      message: "Each badge line needs a font.",
+      path: ["lines", index, "fontFamily"],
+    });
+  } else if (fontFamily.length > MAX_FONT_FAMILY_LENGTH) {
+    ctx.addIssue({
+      code: "custom",
+      message: "Font family is too long.",
+      path: ["lines", index, "fontFamily"],
+    });
+  }
+
+  addPtRangeIssue(
+    ctx,
+    ["lines", index, "fontSizePt"],
+    BADGE_FIELD_LABELS.lineFontSize,
+    line.fontSizePt,
+    LINE_FONT_SIZE_MIN_PT,
+    LINE_FONT_SIZE_MAX_PT,
+  );
+
+  if (!isValidHexColor(line.textColor)) {
+    ctx.addIssue({
+      code: "custom",
+      message: hexColorError(BADGE_FIELD_LABELS.lineTextColour),
+      path: ["lines", index, "textColor"],
+    });
+  }
+}
+
+function validateCountryFlagLine(ctx: RefinementCtx, line: CountryFlagLineInput, index: number) {
+  const fieldKey = line.fieldKey.trim();
+
+  if (!fieldKey) {
+    ctx.addIssue({
+      code: "custom",
+      message: "Choose a Country Participant Field for the flag.",
+      path: ["lines", index, "fieldKey"],
+    });
+  } else if (fieldKey.length > MAX_FLAG_FIELD_KEY_LENGTH) {
+    ctx.addIssue({
+      code: "custom",
+      message: "Flag field is not valid.",
+      path: ["lines", index, "fieldKey"],
+    });
+  }
+
+  addMmRangeIssue(
+    ctx,
+    ["lines", index, "heightMm"],
+    BADGE_FIELD_LABELS.flagHeight,
+    line.heightMm,
+    MIN_FLAG_HEIGHT_MM,
+    MAX_FLAG_HEIGHT_MM,
+  );
 }
 
 export function badgeConfigIssues(config: BadgeConfigInput) {
@@ -496,29 +538,49 @@ function normalizeLineFontSizePt(fontSizePt: number): number {
   );
 }
 
-function normalizeLines(lines: BadgeLineInput[]) {
+function normalizeLine(line: BadgeLineInput): BadgeLineInput | null {
+  const placement = {
+    id: line.id.trim() || crypto.randomUUID(),
+    position: line.position,
+    horizontalAlignment: line.horizontalAlignment,
+    order: Math.round(line.order),
+  };
+
+  if (line.kind === "countryFlag") {
+    return {
+      kind: "countryFlag",
+      ...placement,
+      fieldKey: line.fieldKey.trim(),
+      heightMm: roundMm(line.heightMm),
+    };
+  }
+
+  const template = line.template.trim();
+
+  if (template.length === 0) return null;
+
+  return {
+    kind: "text",
+    ...placement,
+    template,
+    fontFamily: normalizeFontFamily(line.fontFamily),
+    fontSizePt: normalizeLineFontSizePt(line.fontSizePt),
+    fontWeight: line.fontWeight,
+    textColor: normalizeHexColor(line.textColor || DEFAULT_LINE_TEXT_COLOR),
+  };
+}
+
+function normalizeLines(lines: BadgeLineInput[]): BadgeLineInput[] {
   return lines
-    .flatMap((line) => {
-      const template = line.template.trim();
-
-      if (template.length === 0) return [];
-
-      return [
-        {
-          id: line.id.trim() || crypto.randomUUID(),
-          template,
-          position: line.position,
-          horizontalAlignment: line.horizontalAlignment,
-          fontFamily: normalizeFontFamily(line.fontFamily),
-          fontSizePt: normalizeLineFontSizePt(line.fontSizePt),
-          fontWeight: line.fontWeight,
-          textColor: normalizeHexColor(line.textColor || DEFAULT_LINE_TEXT_COLOR),
-          order: Math.round(line.order),
-        },
-      ];
-    })
+    .flatMap((line) => normalizeLine(line) ?? [])
     .toSorted((a, b) => a.order - b.order)
     .map((line, index) => Object.assign(line, { order: index }));
+}
+
+export function countryFlagFieldKeys(lines: BadgeLineInput[]): string[] {
+  return [
+    ...new Set(lines.flatMap((line) => (line.kind === "countryFlag" ? [line.fieldKey] : []))),
+  ];
 }
 
 function normalizeAccent(config: BadgeConfigInput) {
@@ -567,8 +629,6 @@ export function normalizeBadgeConfig(config: BadgeConfigInput) {
     sponsorLogoGapMm: roundMm(config.sponsorLogoGapMm),
     orgLogoTextGapMm: roundMm(config.orgLogoTextGapMm),
     sponsorLogoTextGapMm: roundMm(config.sponsorLogoTextGapMm),
-    flagFieldKey: config.flagFieldKey?.trim() || undefined,
-    flagHeightMm: roundMm(config.flagHeightMm),
     lines: normalizeLines(config.lines),
   });
 }

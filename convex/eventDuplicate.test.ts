@@ -126,7 +126,6 @@ async function seedOriginal(t: TestApp) {
       eventId: event._id,
       name: "Badges",
       kind: "badge",
-      flagHeightMm: 12,
       paperSize: "a4",
       sheetOrientation: "portrait",
       sheetMarginMm: 10,
@@ -147,9 +146,11 @@ async function seedOriginal(t: TestApp) {
       sponsorLogoTextGapMm: 2,
       lines: [
         {
+          kind: "text",
           id: "name-line",
           template: "{{ name }}",
           position: "middle",
+          horizontalAlignment: "center",
           fontFamily: "Inter",
           fontSizePt: 24,
           fontWeight: 700,

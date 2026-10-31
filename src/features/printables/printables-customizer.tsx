@@ -21,7 +21,6 @@ import {
 } from "@/features/printables/logo-settings-card";
 import { AccentCard } from "@/features/printables/accent-card";
 import { CutGuidesCard } from "@/features/printables/cut-guides-card";
-import { FlagCard } from "@/features/printables/flag-card";
 
 export const PrintablesCustomizer = withForm({
   defaultValues: DEFAULT_BADGE_CONFIG,
@@ -66,7 +65,6 @@ export const PrintablesCustomizer = withForm({
             <SheetSettingsCard config={config} form={formApi} {...validation} />
             <BadgeDimensionsCard config={config} form={formApi} {...validation} />
             <BadgeLinesCard config={config} form={formApi} fields={fields} {...validation} />
-            <FlagCard config={config} form={formApi} fields={fields} {...validation} />
             <OrgLogoSettingsCard config={config} form={formApi} {...validation} />
             <SponsorLogosSettingsCard
               config={config}

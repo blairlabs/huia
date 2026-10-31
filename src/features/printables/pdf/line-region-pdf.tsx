@@ -1,54 +1,59 @@
-import { Text, View } from "@react-pdf/renderer";
-import type { BadgeLine, BadgeParticipant } from "@/features/printables/printable-types";
+import { Image, Text, View } from "@react-pdf/renderer";
+import type { BadgeLineRegion } from "@/features/printables/badge-layout";
 import { badgeFontFamiliesPdf } from "@/features/printables/badge-font-css";
-import {
-  computeBadgeLines,
-  computeLineRegionGapPt,
-  computeLineRegionTextWidth,
-  type LineRegionAlign,
-} from "@/features/printables/line-region";
+import { flagUrl } from "@/shared/country";
 
 export function LineRegionPdf({
-  lines,
-  participant,
-  widthPt,
-  maxWidthPt,
-  lineGapMm,
-  align = "center",
+  region,
+  assetOrigin = "",
 }: {
-  lines: BadgeLine[];
-  participant?: BadgeParticipant;
-  widthPt: number;
-  maxWidthPt?: number;
-  lineGapMm: number;
-  align?: LineRegionAlign;
+  region: BadgeLineRegion;
+  assetOrigin?: string;
 }) {
-  if (lines.length === 0) return <View />;
-
-  const textWidth = computeLineRegionTextWidth(widthPt, maxWidthPt);
-  const computedLines = computeBadgeLines({ lines, participant, textWidth });
+  if (region.items.length === 0) return null;
 
   return (
     <View
-      key={lines.map((line) => `${line.id}:${line.order}`).join(",")}
-      style={{ gap: computeLineRegionGapPt(lineGapMm), alignItems: align }}
+      key={region.items.map((item) => item.key).join(",")}
+      style={{
+        position: "absolute",
+        left: region.x,
+        top: region.y,
+        width: region.width,
+        height: region.height,
+        justifyContent: "center",
+        gap: region.gapPt,
+        alignItems: region.align,
+      }}
     >
-      {computedLines.map((line) => (
-        <Text
-          key={line.key}
-          style={{
-            maxWidth: textWidth,
-            alignSelf: line.alignSelf,
-            fontFamily: badgeFontFamiliesPdf(line.fontFamily),
-            fontSize: line.fontSize,
-            fontWeight: line.fontWeight,
-            color: line.color,
-            textAlign: line.textAlign,
-          }}
-        >
-          {line.value}
-        </Text>
-      ))}
+      {region.items.map((item) => {
+        if (item.kind === "countryFlag") {
+          return item.code ? (
+            <Image
+              key={item.key}
+              src={`${assetOrigin}${flagUrl(item.code)}`}
+              style={{ alignSelf: item.alignSelf, width: item.widthPt, height: item.heightPt }}
+            />
+          ) : null;
+        }
+
+        return (
+          <Text
+            key={item.key}
+            style={{
+              maxWidth: region.width,
+              alignSelf: item.alignSelf,
+              fontFamily: badgeFontFamiliesPdf(item.fontFamily),
+              fontSize: item.fontSize,
+              fontWeight: item.fontWeight,
+              color: item.color,
+              textAlign: item.textAlign,
+            }}
+          >
+            {item.value}
+          </Text>
+        );
+      })}
     </View>
   );
 }

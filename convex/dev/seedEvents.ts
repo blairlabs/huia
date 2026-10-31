@@ -170,10 +170,9 @@ const meetupBadge: BadgeConfigInput = {
   sponsorLogoGapMm: 4,
   orgLogoTextGapMm: 4,
   sponsorLogoTextGapMm: 4,
-  flagFieldKey: "country",
-  flagHeightMm: 14,
   lines: [
     {
+      kind: "text",
       id: "name",
       template: "{{ name }}",
       position: "middle",
@@ -185,6 +184,16 @@ const meetupBadge: BadgeConfigInput = {
       order: 0,
     },
     {
+      kind: "countryFlag",
+      id: "flag",
+      fieldKey: "country",
+      position: "middle",
+      horizontalAlignment: "center",
+      heightMm: 14,
+      order: 1,
+    },
+    {
+      kind: "text",
       id: "company",
       template: "{{ company }}",
       position: "middle",
@@ -193,9 +202,10 @@ const meetupBadge: BadgeConfigInput = {
       fontSizePt: 14,
       fontWeight: 400,
       textColor: "#333333",
-      order: 1,
+      order: 2,
     },
     {
+      kind: "text",
       id: "event",
       template: "Harbour Tech Meetup",
       position: "bottom",
@@ -204,7 +214,7 @@ const meetupBadge: BadgeConfigInput = {
       fontSizePt: 10,
       fontWeight: 500,
       textColor: "#0e7490",
-      order: 2,
+      order: 3,
     },
   ],
 };

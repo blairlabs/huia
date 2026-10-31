@@ -11,6 +11,8 @@ import {
   defaultConfigForKind as sharedDefaultConfigForKind,
 } from "@/shared/printable-defaults";
 
+export { defaultFlagHeightMm } from "@/shared/printable-defaults";
+
 export type { PaperSize, PrintableKind, SheetOrientation };
 
 export type BadgeLinePosition = "top" | "middle" | "bottom";
@@ -48,17 +50,29 @@ export type CutGuidesConfig = {
   strokeWidthMm: number;
 };
 
-export type BadgeLine = {
+type BadgeLinePlacement = {
   id: string;
-  template: string;
   position: BadgeLinePosition;
   horizontalAlignment: BadgeHorizontalAlignment;
+  order: number;
+};
+
+export type BadgeTextLine = BadgeLinePlacement & {
+  kind: "text";
+  template: string;
   fontFamily: string;
   fontSizePt: number;
   fontWeight: BadgeLineFontWeight;
   textColor: string;
-  order: number;
 };
+
+export type BadgeCountryFlagLine = BadgeLinePlacement & {
+  kind: "countryFlag";
+  fieldKey: string;
+  heightMm: number;
+};
+
+export type BadgeLine = BadgeTextLine | BadgeCountryFlagLine;
 
 export type BadgeConfig = {
   kind: PrintableKind;
@@ -83,8 +97,6 @@ export type BadgeConfig = {
   sponsorLogoGapMm: number;
   orgLogoTextGapMm: number;
   sponsorLogoTextGapMm: number;
-  flagFieldKey?: string;
-  flagHeightMm: number;
   lines: BadgeLine[];
 };
 

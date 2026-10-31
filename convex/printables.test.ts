@@ -2,6 +2,7 @@
 import { convexTest } from "convex-test";
 import { expect, test } from "vitest";
 import { api } from "./_generated/api";
+import type { Id } from "./_generated/dataModel";
 import schema from "./schema";
 import { defaultConfigForKind } from "@/shared/printable-defaults";
 import { insertAdmin, insertEvent, insertOrganization } from "./test/lecternFixtures";
@@ -154,4 +155,118 @@ test("deleting a printable also deletes its unfinished sponsor logo uploads", as
   }));
 
   expect(remaining).toEqual({ file: null, uploads: [] });
+});
+
+async function insertField(
+  t: Awaited<ReturnType<typeof setUpEvent>>["t"],
+  eventId: Id<"events">,
+  field: { key: string; type: "country" | "text"; archivedAt?: number },
+) {
+  await t.run((ctx) =>
+    ctx.db.insert("participantFields", {
+      eventId,
+      label: field.key,
+      required: false,
+      filledBy: "admin",
+      order: 0,
+      answerCount: 0,
+      updatedAt: Date.now(),
+      ...field,
+    }),
+  );
+}
+
+function withCountryFlagBetweenLines(fieldKey: string) {
+  const config = defaultConfigForKind("placard");
+  const [nameLine] = config.lines;
+
+  if (!nameLine) throw new Error("The placard default needs a name line");
+
+  return {
+    ...config,
+    lines: [
+      { ...nameLine, order: 0 },
+      {
+        kind: "countryFlag" as const,
+        id: "flag",
+        fieldKey,
+        position: "middle" as const,
+        horizontalAlignment: "right" as const,
+        heightMm: 40.04,
+        order: 1,
+      },
+      {
+        ...nameLine,
+        id: "country-name",
+        template: "{{ country }}",
+        order: 2,
+      },
+    ],
+  };
+}
+
+test("a country flag is saved as a line in list order", async () => {
+  const { t, event, asAdmin } = await setUpEvent();
+  await insertField(t, event._id, { key: "country", type: "country" });
+
+  const templateId = await asAdmin.mutation(api.printables.createTemplate, {
+    eventId: event._id,
+    name: "Placards",
+    ...withCountryFlagBetweenLines("country"),
+  });
+
+  const template = await asAdmin.query(api.printables.getTemplate, { templateId });
+
+  expect(template?.lines.map((line) => [line.kind, line.id, line.order])).toEqual([
+    ["text", "name", 0],
+    ["countryFlag", "flag", 1],
+    ["text", "country-name", 2],
+  ]);
+  expect(template?.lines[1]).toMatchObject({ horizontalAlignment: "right", heightMm: 40 });
+});
+
+test.each([
+  { label: "a text field", field: { key: "country", type: "text" as const } },
+  {
+    label: "an archived country field",
+    field: { key: "country", type: "country" as const, archivedAt: 1 },
+  },
+  { label: "a missing field", field: null },
+])("a country flag line cannot use $label", async ({ field }) => {
+  const { t, event, asAdmin } = await setUpEvent();
+
+  if (field) await insertField(t, event._id, field);
+
+  await expect(
+    asAdmin.mutation(api.printables.createTemplate, {
+      eventId: event._id,
+      name: "Placards",
+      ...withCountryFlagBetweenLines("country"),
+    }),
+  ).rejects.toThrow("Choose an active Country Participant Field for each flag");
+});
+
+test("a country flag line needs a field", async () => {
+  const { event, asAdmin } = await setUpEvent();
+
+  await expect(
+    asAdmin.mutation(api.printables.createTemplate, {
+      eventId: event._id,
+      name: "Placards",
+      ...withCountryFlagBetweenLines(" "),
+    }),
+  ).rejects.toThrow("Choose a Country Participant Field for the flag.");
+});
+
+test("saving checks the whole printable config on the server", async () => {
+  const { event, asAdmin } = await setUpEvent();
+
+  await expect(
+    asAdmin.mutation(api.printables.createTemplate, {
+      eventId: event._id,
+      name: "Badges",
+      ...defaultConfigForKind("badge"),
+      lineGapMm: 999,
+    }),
+  ).rejects.toThrow("Line gap must be");
 });

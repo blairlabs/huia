@@ -3,7 +3,11 @@ import { mutation, query } from "./_generated/server";
 import type { Doc, Id } from "./_generated/dataModel";
 import type { QueryCtx } from "./_generated/server";
 import {
+  type BadgeLineInput,
+  type BadgeConfigInput,
+  countryFlagFieldKeys,
   createTemplateArgsSchema,
+  firstBadgeConfigError,
   MAX_PRINTABLE_NAME_LENGTH,
   normalizeBadgeConfig,
   saveTemplateArgsSchema,
@@ -102,16 +106,36 @@ async function assertTemplateCapacity(ctx: QueryCtx, eventId: Id<"events">): Pro
   }
 }
 
-async function assertFlagField(
+async function validatedBadgeConfig(
   ctx: QueryCtx,
   eventId: Id<"events">,
-  flagFieldKey: string | undefined,
+  config: BadgeConfigInput,
+) {
+  const error = firstBadgeConfigError(config);
+
+  if (error) throw new ConvexError(error);
+  const normalized = normalizeBadgeConfig(config);
+  await assertCountryFlagFields(ctx, eventId, normalized.lines);
+
+  return normalized;
+}
+
+async function assertCountryFlagFields(
+  ctx: QueryCtx,
+  eventId: Id<"events">,
+  lines: BadgeLineInput[],
 ): Promise<void> {
-  if (flagFieldKey === undefined) return;
+  const fieldKeys = countryFlagFieldKeys(lines);
+
+  if (fieldKeys.length === 0) return;
   const fields = await listActiveParticipantFields(ctx, eventId);
 
-  if (!fields.some((field) => field.key === flagFieldKey && field.type === "country")) {
-    throw new ConvexError("Choose a Country Participant Field for the flag");
+  const countryKeys = new Set(
+    fields.flatMap((field) => (field.type === "country" ? [field.key] : [])),
+  );
+
+  if (fieldKeys.some((fieldKey) => !countryKeys.has(fieldKey))) {
+    throw new ConvexError("Choose an active Country Participant Field for each flag");
   }
 }
 
@@ -187,8 +211,7 @@ export const createTemplate = zMutation({
     if (!event) throw new ConvexError("Event not found");
     await assertTemplateCapacity(ctx, eventId);
 
-    const normalized = normalizeBadgeConfig(config);
-    await assertFlagField(ctx, eventId, normalized.flagFieldKey);
+    const normalized = await validatedBadgeConfig(ctx, eventId, config);
 
     return ctx.db.insert("printableTemplates", {
       eventId,
@@ -204,13 +227,12 @@ export const saveTemplate = zMutation({
   args: saveTemplateArgsSchema,
   handler: async (ctx, { templateId, ...config }) => {
     const { template } = await requireTemplate(ctx, templateId);
-    const normalized = normalizeBadgeConfig(config);
 
-    if (normalized.kind !== template.kind) {
+    if (config.kind !== template.kind) {
       throw new ConvexError("A printable cannot change its kind");
     }
 
-    await assertFlagField(ctx, template.eventId, normalized.flagFieldKey);
+    const normalized = await validatedBadgeConfig(ctx, template.eventId, config);
     await ctx.db.patch("printableTemplates", templateId, {
       ...normalized,
       updatedAt: Date.now(),

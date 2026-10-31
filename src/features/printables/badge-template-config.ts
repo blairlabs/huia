@@ -4,12 +4,7 @@ import { formatAnswer, isReservedVariableKey } from "@/shared/template-variables
 import { isTextAnswer, type ParticipantFieldType } from "@/shared/participant-answers";
 import { isCountryCode } from "@/shared/country";
 import { DEFAULT_BADGE_CONFIG } from "@/features/printables/printable-types";
-import type {
-  BadgeConfig,
-  BadgeHorizontalAlignment,
-  BadgeLine,
-  BadgeParticipant,
-} from "@/features/printables/printable-types";
+import type { BadgeConfig, BadgeParticipant } from "@/features/printables/printable-types";
 import type { FunctionReturnType } from "convex/server";
 import type { api } from "@/convex/_generated/api";
 
@@ -19,20 +14,6 @@ export type BadgeRegistration = Pick<
 >;
 
 type TemplateConfigSource = Pick<Doc<"printableTemplates">, BadgeTemplateConfigKey>;
-
-function defaultLineAlignment(
-  line: Pick<TemplateConfigSource["lines"][number], "id" | "horizontalAlignment">,
-): BadgeHorizontalAlignment {
-  return (
-    line.horizontalAlignment ??
-    DEFAULT_BADGE_CONFIG.lines.find((item) => item.id === line.id)?.horizontalAlignment ??
-    "center"
-  );
-}
-
-function lineToConfig(line: TemplateConfigSource["lines"][number]): BadgeLine {
-  return { ...line, horizontalAlignment: defaultLineAlignment(line) };
-}
 
 function pickTemplateConfig(template: TemplateConfigSource): BadgeConfig {
   return {
@@ -59,9 +40,7 @@ function pickTemplateConfig(template: TemplateConfigSource): BadgeConfig {
     sponsorLogoGapMm: template.sponsorLogoGapMm,
     orgLogoTextGapMm: template.orgLogoTextGapMm,
     sponsorLogoTextGapMm: template.sponsorLogoTextGapMm,
-    flagFieldKey: template.flagFieldKey,
-    flagHeightMm: template.flagHeightMm,
-    lines: template.lines.map(lineToConfig),
+    lines: template.lines,
   };
 }
 

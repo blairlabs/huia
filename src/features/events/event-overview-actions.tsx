@@ -9,17 +9,20 @@ import { Button, buttonVariants } from "@/components/ui/button";
 import { Row } from "@/components/layout";
 import { nextEventStatuses, type EventStatus } from "@/shared/event-status";
 import { eventStatusLabel } from "@/features/events/event-status";
+import { DuplicateEventDialog } from "@/features/events/duplicate-event-dialog";
 import { toastError } from "@/lib/toast";
 import { cn } from "@/lib/utils";
 
 export function EventOverviewActions({
   eventId,
+  eventName,
   publicUrl,
   status,
   isPublic,
   isAdmin,
 }: {
   eventId: Id<"events">;
+  eventName: string;
   publicUrl: string;
   status: EventStatus;
   isPublic: boolean;
@@ -45,10 +48,11 @@ export function EventOverviewActions({
   const showView = isPublic;
   const showTransition = isAdmin && primaryTransition !== undefined;
 
-  if (!showView && !showTransition) return null;
+  if (!showView && !showTransition && !isAdmin) return null;
 
   return (
     <Row gap={2} className="flex-wrap justify-end">
+      {isAdmin ? <DuplicateEventDialog eventId={eventId} eventName={eventName} /> : null}
       {showView ? (
         <a
           href={publicUrl}

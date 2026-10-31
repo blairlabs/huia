@@ -34,6 +34,7 @@ export function SingleFieldDialog({
   submitLabel,
   pendingLabel,
   errorMessage,
+  initialValue = "",
   onSubmit,
 }: {
   trigger: ReactElement;
@@ -45,12 +46,13 @@ export function SingleFieldDialog({
   submitLabel: ReactNode;
   pendingLabel: ReactNode;
   errorMessage: string;
+  initialValue?: string;
   onSubmit: (value: string) => Promise<void>;
 }) {
   const [open, setOpen] = useState(false);
 
   const form = useAppForm({
-    defaultValues: { value: "" },
+    defaultValues: { value: initialValue },
     validators: { onSubmit: singleFieldSchema },
     onSubmit: async ({ value }) => {
       try {
@@ -62,7 +64,7 @@ export function SingleFieldDialog({
     },
   });
 
-  useResetFormOnOpen(open, form, { value: "" });
+  useResetFormOnOpen(open, form, { value: initialValue });
 
   return (
     <Dialog open={open} onOpenChange={setOpen}>

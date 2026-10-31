@@ -1551,6 +1551,9 @@ test("an email Notification verifies its address and delivers only safe facts", 
   expect(verificationInbox[0]?.to).toBe(EMAIL_ADDRESS);
   expect(verificationInbox[0]?.subject).toContain("Verify your email");
   expect(verificationInbox[0]?.html).toContain(created?.emailVerificationCode ?? "missing");
+  expect(verificationInbox[0]?.html).toContain(
+    "this address was added to notifications for Test Organisation",
+  );
 
   await t.mutation(api.registrations.register, {
     eventSlug: event.slug,
@@ -1588,6 +1591,7 @@ test("an email Notification verifies its address and delivers only safe facts", 
   expect(delivered.subject).toContain("Test Organisation: New registration");
   expect(delivered.html).toContain("Bea Tane");
   expect(delivered.html).toContain("Test Event");
+  expect(delivered.html).toContain("email notifications are on for Test Organisation");
 
   const sent = `${delivered.subject} ${delivered.html}`;
   expect(sent).not.toContain("bea@example.com");

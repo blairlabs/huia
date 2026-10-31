@@ -68,7 +68,7 @@ function fieldRow(label: string, value: string): string {
 function link(url: string): string {
   const safeUrl = escapeHtml(url);
 
-  return `<p style="font-size:15px;line-height:24px;margin:16px 0 0"><a href="${safeUrl}">Open dashboard</a></p>`;
+  return `<p style="margin:24px 0 0"><a href="${safeUrl}" style="display:inline-block;background-color:#18181b;color:#ffffff;padding:12px 20px;border-radius:8px;text-decoration:none">Open dashboard</a></p>`;
 }
 
 function notificationFooter(brand: NotificationBrand): string {

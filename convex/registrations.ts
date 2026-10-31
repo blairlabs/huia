@@ -1,7 +1,8 @@
 import { v, ConvexError } from "convex/values";
 import { paginationOptsValidator } from "convex/server";
 import { z } from "zod";
-import { mutation, query } from "./_generated/server";
+import { internal } from "./_generated/api";
+import { action, internalQuery, mutation, query } from "./_generated/server";
 import type { Doc, Id } from "./_generated/dataModel";
 import type { MutationCtx, QueryCtx } from "./_generated/server";
 import { requireAdmin } from "./lib/auth";
@@ -14,6 +15,8 @@ import {
 } from "@/convex/lib/events";
 import { isAcceptingRegistrations } from "@/shared/event-status";
 import { setTicketCheckedIn } from "./lib/checkIn";
+import { sendConfirmationResend, type ConfirmationResendTarget } from "./lib/confirmationResends";
+import type { ConfirmationSendResult } from "@/shared/confirmation-email";
 import { CAPPED_LIST_READ_LIMIT, toCappedList } from "@/shared/capped-list";
 import { FIELD_VALUES_IMPORT_LIMIT } from "@/shared/limits";
 import {
@@ -140,7 +143,9 @@ export const searchForEvent = query({
 
     return await Promise.all(
       matches.map(async (registration) =>
-        Object.assign(registration, { ticket: await ticketForRegistration(ctx, registration._id) }),
+        Object.assign(registration, {
+          ticket: await ticketForRegistration(ctx, registration._id),
+        }),
       ),
     );
   },
@@ -580,8 +585,37 @@ export const update = mutation({
   },
 });
 
+export const resendTarget = internalQuery({
+  args: { registrationId: v.id("registrations") },
+  handler: async (ctx, { registrationId }) => {
+    const { reg } = await requireOrganiserForRegistration(ctx, registrationId);
+    const ticket = await ticketForRegistration(ctx, reg._id);
+
+    if (!ticket) throw new ConvexError("Ticket not found");
+
+    return {
+      eventId: reg.eventId,
+      email: reg.attendeeEmail,
+      accessToken: ticket.accessToken,
+    };
+  },
+});
+
+// eslint-disable-next-line @convex-dev/require-access-control -- resendTarget runs requireAdmin before this action sends anything.
+export const resendConfirmation = action({
+  args: { registrationId: v.id("registrations") },
+  handler: async (ctx, { registrationId }): Promise<ConfirmationSendResult> => {
+    const target: ConfirmationResendTarget = await ctx.runQuery(
+      internal.registrations.resendTarget,
+      { registrationId },
+    );
+
+    return await sendConfirmationResend(ctx, target);
+  },
+});
+
 async function requireOrganiserForRegistration(
-  ctx: MutationCtx,
+  ctx: QueryCtx | MutationCtx,
   registrationId: Id<"registrations">,
 ) {
   const reg = await ctx.db.get("registrations", registrationId);

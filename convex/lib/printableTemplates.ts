@@ -1,5 +1,6 @@
 import type { Id } from "../_generated/dataModel";
 import type { MutationCtx } from "../_generated/server";
+import { isStorageInUse } from "./storageReferences";
 
 export const MAX_PRINTABLE_TEMPLATES = 50;
 export const MAX_SPONSOR_UPLOAD_RECORDS = 100;
@@ -16,13 +17,15 @@ export async function releaseSponsorLogoStorage(
     .withIndex("by_event", (q) => q.eq("eventId", eventId))
     .take(MAX_PRINTABLE_TEMPLATES);
 
-  const inUse = new Set(
+  const usedOnEvent = new Set(
     templates.flatMap((template) => template.sponsorLogos.map((logo) => logo.storageId)),
   );
 
   await Promise.all(
-    [...new Set(storageIds)].flatMap((storageId) =>
-      inUse.has(storageId) ? [] : [ctx.storage.delete(storageId)],
-    ),
+    [...new Set(storageIds)].map(async (storageId) => {
+      if (usedOnEvent.has(storageId) || (await isStorageInUse(ctx, storageId))) return;
+
+      await ctx.storage.delete(storageId);
+    }),
   );
 }

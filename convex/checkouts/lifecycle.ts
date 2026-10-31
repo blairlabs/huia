@@ -422,12 +422,13 @@ async function completeFreeCheckout(
   return accessToken;
 }
 
-function paidCheckoutResult(event: Doc<"events">, email: string) {
+function paidCheckoutResult(event: Doc<"events">, email: string, refundPolicyUrl: string | null) {
   return {
     kind: "paid" as const,
     attendeeEmail: email,
     eventName: event.name,
     eventSlug: event.slug,
+    refundPolicyUrl,
   };
 }
 
@@ -435,9 +436,10 @@ function reusedPaidCheckout(
   reusable: Doc<"checkoutSessions">,
   event: Doc<"events">,
   email: string,
+  refundPolicyUrl: string | null,
 ) {
   return {
-    ...paidCheckoutResult(event, email),
+    ...paidCheckoutResult(event, email, refundPolicyUrl),
     checkoutId: reusable._id,
     amountCents: reusable.amountCents,
     stripeSessionId: reusable.stripeSessionId ?? null,
@@ -503,6 +505,8 @@ export const prepare = internalMutation({
     const draft = await loadCheckoutDraft(ctx, args, submissionKey);
     const now = Date.now();
     const forSubmission = await loadAttemptsForSubmission(ctx, draft.event._id, submissionKey);
+    const org = await ctx.db.get("organizations", draft.event.orgId);
+    const refundPolicyUrl = org?.refundPolicyUrl ?? null;
 
     const completedAccessToken = await completedAttemptAccessToken(
       ctx,
@@ -539,11 +543,11 @@ export const prepare = internalMutation({
       return { kind: "registered" as const, accessToken };
     }
 
-    if (reusable) return reusedPaidCheckout(reusable, draft.event, draft.email);
+    if (reusable) return reusedPaidCheckout(reusable, draft.event, draft.email, refundPolicyUrl);
 
     const created = await createPaidCheckout(ctx, draft, price, now);
 
-    return { ...paidCheckoutResult(draft.event, draft.email), ...created };
+    return { ...paidCheckoutResult(draft.event, draft.email, refundPolicyUrl), ...created };
   },
 });
 

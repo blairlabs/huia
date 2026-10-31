@@ -13,7 +13,10 @@ import type {
 import type { FunctionReturnType } from "convex/server";
 import type { api } from "@/convex/_generated/api";
 
-type Registration = FunctionReturnType<typeof api.registrations.listForEvent>["rows"][number];
+export type BadgeRegistration = Pick<
+  FunctionReturnType<typeof api.registrations.listForEvent>["rows"][number],
+  "_id" | "attendeeName" | "attendeeEmail" | "fieldValues"
+>;
 
 type TemplateConfigSource = Pick<Doc<"printableTemplates">, BadgeTemplateConfigKey>;
 
@@ -67,7 +70,7 @@ export function templateToConfig(template: TemplateConfigSource): BadgeConfig {
 }
 
 export function resolveParticipant(
-  registration: Registration,
+  registration: BadgeRegistration,
   fields: { _id: Id<"participantFields">; key: string; type: ParticipantFieldType }[],
 ): BadgeParticipant {
   const answersByKey: Record<string, string> = {};

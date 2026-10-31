@@ -180,6 +180,7 @@ export default defineSchema({
     publicDescription: v.optional(richTextContent),
     termsUrl: v.optional(v.string()),
     privacyUrl: v.optional(v.string()),
+    refundPolicyUrl: v.optional(v.string()),
     updatedAt: v.number(),
   }),
 
@@ -282,6 +283,8 @@ export default defineSchema({
     type: v.union(v.literal("percent"), v.literal("amount"), v.literal("free")),
     value: v.number(),
     maxUses: v.optional(v.number()),
+    validFrom: v.optional(v.number()),
+    validUntil: v.optional(v.number()),
     usedCount: v.number(),
     active: v.boolean(),
     updatedAt: v.number(),
@@ -433,6 +436,17 @@ export default defineSchema({
     .index("by_registration", ["registrationId"])
     .index("by_event", ["eventId"])
     .index("by_access_token", ["accessToken"]),
+
+  confirmationResends: defineTable({
+    eventId: v.id("events"),
+    email: v.string(),
+    lastRequestedAt: v.number(),
+    recentRequestTimes: v.array(v.number()),
+    totalCount: v.number(),
+  })
+    // eslint-disable-next-line @convex-dev/no-duplicate-indexes -- by_event finds every record for event deletion; by_event_and_email enforces the per-email limit.
+    .index("by_event", ["eventId"])
+    .index("by_event_and_email", ["eventId", "email"]),
 
   emailCampaigns: defineTable({
     eventId: v.id("events"),

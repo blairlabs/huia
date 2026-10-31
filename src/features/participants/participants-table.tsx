@@ -1,6 +1,8 @@
 import { useMemo, useState } from "react";
 import { Link } from "@tanstack/react-router";
-import { useConvex } from "convex/react";
+import { useConvex, useAction } from "convex/react";
+import { toast } from "sonner";
+import { toastError } from "@/lib/toast";
 import {
   type ColumnDef,
   type ColumnFiltersState,
@@ -9,7 +11,7 @@ import {
   useTable,
 } from "@tanstack/react-table";
 import { HugeiconsIcon } from "@hugeicons/react";
-import { Delete02Icon, PrinterIcon } from "@hugeicons/core-free-icons";
+import { Delete02Icon, Mail01Icon, PrinterIcon } from "@hugeicons/core-free-icons";
 import { api } from "@/convex/_generated/api";
 import type { Id } from "@/convex/_generated/dataModel";
 import { Badge } from "@/components/ui/badge";
@@ -19,6 +21,7 @@ import type { DataTableFeatures } from "@/components/ui/data-table";
 import { Text } from "@/components/text";
 import { cn } from "@/lib/utils";
 import { answerHasValue } from "@/shared/participant-answers";
+import { useBadgePrint } from "@/features/printables/use-badge-print";
 import { BulkActionsBar } from "@/components/data-table/bulk-actions-bar";
 import { ColumnRadioFilter } from "@/components/data-table/column-radio-filter";
 import { ColumnVisibilityToggle } from "@/components/data-table/column-visibility-toggle";
@@ -53,7 +56,20 @@ import type {
   Registration,
 } from "@/features/participants/participant-types";
 
-function ActionsCell({ reg, fields }: { reg: Registration; fields: ParticipantField[] }) {
+function ActionsCell({
+  reg,
+  fields,
+  onPrint,
+  printing,
+}: {
+  reg: Registration;
+  fields: ParticipantField[];
+  onPrint: (reg: Registration) => void;
+  printing: boolean;
+}) {
+  const resendConfirmation = useAction(api.registrations.resendConfirmation);
+  const [resending, setResending] = useState(false);
+
   const editableFields = useMemo(
     () =>
       fields.filter(
@@ -63,8 +79,44 @@ function ActionsCell({ reg, fields }: { reg: Registration; fields: ParticipantFi
     [fields, reg.fieldValues],
   );
 
+  async function handleResend() {
+    if (resending) return;
+
+    setResending(true);
+
+    try {
+      const result = await resendConfirmation({ registrationId: reg._id });
+
+      if (result.status === "sent") {
+        toast.success(`Confirmation email sent to ${reg.attendeeEmail}`);
+      } else if (result.status === "skipped") {
+        toast.warning("Email delivery is not configured, so no confirmation was sent.");
+      } else {
+        toast.error("We could not find the details for this ticket.");
+      }
+    } catch (err) {
+      toastError(err, "Could not resend confirmation");
+    } finally {
+      setResending(false);
+    }
+  }
+
   return (
     <RowActionsCell
+      extraActions={[
+        {
+          label: printing ? "Printing…" : "Print badge",
+          icon: PrinterIcon,
+          onClick: () => {
+            if (!printing) onPrint(reg);
+          },
+        },
+        {
+          label: resending ? "Sending confirmation…" : "Resend confirmation",
+          icon: Mail01Icon,
+          onClick: () => void handleResend(),
+        },
+      ]}
       renderEdit={({ open, onOpenChange }) => (
         <EditParticipantDialog
           reg={reg}
@@ -123,13 +175,22 @@ const checkInColumn: ColumnDef<DataTableFeatures, Registration> = {
 
 function buildActionsColumn(
   fields: ParticipantField[],
+  onPrint: (reg: Registration) => void,
+  printingRegistrationId: Id<"registrations"> | null,
 ): ColumnDef<DataTableFeatures, Registration> {
   return {
     id: "actions",
     meta: { className: "w-12" },
     enableHiding: false,
     enableSorting: false,
-    cell: ({ row }) => <ActionsCell reg={row.original} fields={fields} />,
+    cell: ({ row }) => (
+      <ActionsCell
+        reg={row.original}
+        fields={fields}
+        onPrint={onPrint}
+        printing={printingRegistrationId === row.original._id}
+      />
+    ),
   };
 }
 
@@ -157,6 +218,7 @@ export function ParticipantsDataTable({
   fields: ParticipantField[];
 }) {
   const convex = useConvex();
+  const { printBadge, printingRegistrationId } = useBadgePrint(eventId);
   const [sorting, setSorting] = useState<SortingState>([]);
   const [globalFilter, setGlobalFilter] = useState("");
   const [columnFilters, setColumnFilters] = useState<ColumnFiltersState>([]);
@@ -170,9 +232,9 @@ export function ParticipantsDataTable({
       emailColumn<Registration>(),
       ...buildFieldColumns(fields),
       checkInColumn,
-      buildActionsColumn(fields),
+      buildActionsColumn(fields, (reg) => void printBadge(reg), printingRegistrationId),
     ],
-    [fields],
+    [fields, printBadge, printingRegistrationId],
   );
 
   const table = useTable({

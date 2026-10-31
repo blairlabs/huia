@@ -1,19 +1,21 @@
 import { useCallback, useEffect, useState } from "react";
 import { notFound } from "@tanstack/react-router";
-import { useConvex } from "convex/react";
+import { useConvex, useAction } from "convex/react";
 import { useQuery } from "@tanstack/react-query";
 import { convexQuery } from "@convex-dev/react-query";
+import { toast } from "sonner";
 import { api } from "@/convex/_generated/api";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent } from "@/components/ui/card";
-import { Container, Stack } from "@/components/layout";
+import { Container, Row, Stack } from "@/components/layout";
 import { Text } from "@/components/text";
 import { OrgBrand } from "@/components/org-brand";
 import { EntityAvatar } from "@/components/entity-avatar";
 import { QrCode } from "@/features/tickets/qr-code";
 import { TicketSkeleton } from "@/components/public/public-page-skeletons";
 import { formatEventDates } from "@/lib/format";
+import { toastError } from "@/lib/toast";
 import { buildAllDayEventIcs, downloadIcs, icsFilename } from "@/features/tickets/ics";
 
 const QR_REFRESH_BUFFER_MS = 250;
@@ -79,6 +81,8 @@ function RollingTicketQr({ accessToken }: { accessToken: string }) {
 
 export function TicketPage({ token }: { token: string }) {
   const { data } = useQuery(convexQuery(api.tickets.getByAccessToken, { accessToken: token }));
+  const resendConfirmation = useAction(api.tickets.resendConfirmation);
+  const [resending, setResending] = useState(false);
 
   const isLoading = data === undefined;
   const isNotFound = data === null;
@@ -90,6 +94,28 @@ export function TicketPage({ token }: { token: string }) {
   const { registration, event, org, checkedInAt } = data;
   const isCheckedIn = checkedInAt !== null;
   const canAddToCalendar = event.startDate != null;
+
+  async function handleResend() {
+    if (resending) return;
+
+    setResending(true);
+
+    try {
+      const result = await resendConfirmation({ accessToken: token });
+
+      if (result.status === "sent") {
+        toast.success(`We've emailed your ticket to ${registration.attendeeEmail}.`);
+      } else if (result.status === "skipped") {
+        toast.warning("Email delivery is not configured, so we could not send your ticket.");
+      } else {
+        toast.error("We could not find the details for this ticket.");
+      }
+    } catch (err) {
+      toastError(err, "Could not email your ticket");
+    } finally {
+      setResending(false);
+    }
+  }
 
   function handleAddToCalendar() {
     if (event.startDate == null) return;
@@ -131,11 +157,22 @@ export function TicketPage({ token }: { token: string }) {
               <Text variant="muted">Show this QR code at the door to check in.</Text>
             ) : null}
 
-            {canAddToCalendar ? (
-              <Button type="button" variant="outline" onClick={handleAddToCalendar}>
-                Add to calendar
+            <Row gap={2} className="flex-wrap justify-center">
+              <Button
+                type="button"
+                variant="outline"
+                disabled={resending}
+                onClick={() => void handleResend()}
+              >
+                {resending ? "Emailing…" : "Email me my ticket again"}
               </Button>
-            ) : null}
+
+              {canAddToCalendar ? (
+                <Button type="button" variant="outline" onClick={handleAddToCalendar}>
+                  Add to calendar
+                </Button>
+              ) : null}
+            </Row>
           </Stack>
         </CardContent>
       </Card>

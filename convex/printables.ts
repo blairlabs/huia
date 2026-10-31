@@ -15,7 +15,7 @@ import {
 } from "./lib/printableTemplates";
 import { requireAdmin } from "./lib/auth";
 import { validateImageStorage } from "./lib/images";
-import { SPONSOR_LOGO_MAX_BYTES } from "@/shared/limits";
+import { LIST_LIMIT, SPONSOR_LOGO_MAX_BYTES } from "@/shared/limits";
 import { zMutation } from "./lib/zodMutations";
 import { pendingUploadExpiresAt } from "./uploads";
 import { listActiveParticipantFields } from "./lib/participantFields";
@@ -146,21 +146,38 @@ export const getTemplate = query({
 
     if (!template || !(await requireEventAdmin(ctx, template.eventId))) return null;
 
-    const sponsorLogos = (
-      await Promise.all(
-        template.sponsorLogos.map(async (logo) => {
-          const url = await ctx.storage.getUrl(logo.storageId);
-
-          return url ? { ...logo, url } : null;
-        }),
-      )
-    ).filter(
-      (logo): logo is { storageId: Id<"_storage">; order: number; url: string } => logo !== null,
-    );
-
-    return { ...template, sponsorLogos };
+    return withSponsorLogoUrls(ctx, template);
   },
 });
+
+export const getReprintBadgeTemplate = query({
+  args: { eventId: v.id("events") },
+  handler: async (ctx, { eventId }) => {
+    if (!(await requireEventAdmin(ctx, eventId))) return null;
+
+    const [template] = (await listEventTemplates(ctx, eventId))
+      .filter((candidate) => candidate.kind === "badge")
+      .toSorted((a, b) => b.updatedAt - a.updatedAt);
+
+    return template ? withSponsorLogoUrls(ctx, template) : null;
+  },
+});
+
+async function withSponsorLogoUrls(ctx: QueryCtx, template: Doc<"printableTemplates">) {
+  const sponsorLogos = (
+    await Promise.all(
+      template.sponsorLogos.map(async (logo) => {
+        const url = await ctx.storage.getUrl(logo.storageId);
+
+        return url ? { ...logo, url } : null;
+      }),
+    )
+  ).filter(
+    (logo): logo is { storageId: Id<"_storage">; order: number; url: string } => logo !== null,
+  );
+
+  return { ...template, sponsorLogos };
+}
 
 export const createTemplate = zMutation({
   args: createTemplateArgsSchema,
@@ -387,13 +404,17 @@ export const removeSponsorLogo = mutation({
 
     if (!template.sponsorLogos.some((logo) => logo.storageId === storageId)) return;
 
-    const upload = await ctx.db
+    const uploads = await ctx.db
       .query("printableSponsorLogoUploads")
-      .withIndex("by_claimed_storage", (q) => q.eq("claimedStorageId", storageId))
-      .unique();
+      .withIndex("by_template", (q) => q.eq("templateId", template._id))
+      .take(LIST_LIMIT);
 
-    if (upload?.templateId === template._id)
-      await ctx.db.delete("printableSponsorLogoUploads", upload._id);
+    await Promise.all(
+      uploads
+        .filter((upload) => upload.claimedStorageId === storageId)
+        .map((upload) => ctx.db.delete("printableSponsorLogoUploads", upload._id)),
+    );
+
     await ctx.db.patch("printableTemplates", template._id, {
       sponsorLogos: normalizeSponsorLogos(
         template.sponsorLogos.filter((logo) => logo.storageId !== storageId),

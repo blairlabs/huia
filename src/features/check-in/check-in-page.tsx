@@ -3,6 +3,8 @@ import { useMutation } from "convex/react";
 import { useQuery } from "@tanstack/react-query";
 import { convexQuery } from "@convex-dev/react-query";
 import { toast } from "sonner";
+import { HugeiconsIcon } from "@hugeicons/react";
+import { PrinterIcon } from "@hugeicons/core-free-icons";
 import { api } from "@/convex/_generated/api";
 import type { Id } from "@/convex/_generated/dataModel";
 import { Button } from "@/components/ui/button";
@@ -13,6 +15,7 @@ import { Row, Stack } from "@/components/layout";
 import { Text } from "@/components/text";
 import { UndoCheckInDialog } from "@/features/check-in/undo-check-in-dialog";
 import { QrScanner } from "@/features/check-in/qr-scanner";
+import { useBadgePrint } from "@/features/printables/use-badge-print";
 import { toastError } from "@/lib/toast";
 import { useDebouncedValue } from "@/features/check-in/use-debounced-value";
 import { useEvent } from "@/lib/use-event";
@@ -43,6 +46,7 @@ function ManualLookupEmptyState({ searching }: { searching: boolean }) {
 
 export function CheckInPage() {
   const { eventId } = useEvent();
+  const { printBadge, printingRegistrationId } = useBadgePrint(eventId);
   const [search, setSearch] = useState("");
   const debouncedSearch = useDebouncedValue(search.trim(), 250);
 
@@ -119,28 +123,39 @@ export function CheckInPage() {
 
                   return (
                     <Row key={reg._id} className="justify-between rounded-md border p-2">
-                      <Stack gap={0}>
+                      <Stack gap={0} className="min-w-0">
                         <span className="text-sm font-medium">{reg.attendeeName}</span>
                         <span className="text-xs text-muted-foreground">{reg.attendeeEmail}</span>
                       </Stack>
-                      {isCheckedIn && reg.ticket ? (
-                        <UndoCheckInDialog
-                          ticketId={reg.ticket._id}
-                          attendeeName={reg.attendeeName}
-                        >
-                          <Button variant="outline" size="sm">
-                            Undo
-                          </Button>
-                        </UndoCheckInDialog>
-                      ) : (
+                      <Row gap={2} className="shrink-0">
                         <Button
+                          variant="outline"
                           size="sm"
-                          disabled={!reg.ticket}
-                          onClick={() => reg.ticket && handleManualCheckIn(reg.ticket._id)}
+                          disabled={!reg.ticket || printingRegistrationId === reg._id}
+                          onClick={() => void printBadge(reg)}
                         >
-                          Check in
+                          <HugeiconsIcon icon={PrinterIcon} size={14} />
+                          {printingRegistrationId === reg._id ? "Printing…" : "Print badge"}
                         </Button>
-                      )}
+                        {isCheckedIn && reg.ticket ? (
+                          <UndoCheckInDialog
+                            ticketId={reg.ticket._id}
+                            attendeeName={reg.attendeeName}
+                          >
+                            <Button variant="outline" size="sm">
+                              Undo
+                            </Button>
+                          </UndoCheckInDialog>
+                        ) : (
+                          <Button
+                            size="sm"
+                            disabled={!reg.ticket}
+                            onClick={() => reg.ticket && handleManualCheckIn(reg.ticket._id)}
+                          >
+                            Check in
+                          </Button>
+                        )}
+                      </Row>
                     </Row>
                   );
                 })}

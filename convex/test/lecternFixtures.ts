@@ -144,6 +144,8 @@ export async function insertDiscountCode(
     type?: Doc<"discountCodes">["type"];
     value?: number;
     maxUses?: number;
+    validFrom?: number;
+    validUntil?: number;
     usedCount?: number;
   },
 ): Promise<Doc<"discountCodes">> {
@@ -153,6 +155,8 @@ export async function insertDiscountCode(
     type: args.type ?? "percent",
     value: args.value ?? 50,
     maxUses: args.maxUses,
+    validFrom: args.validFrom,
+    validUntil: args.validUntil,
     usedCount: args.usedCount ?? 0,
     active: true,
     updatedAt: Date.now(),

@@ -8,7 +8,7 @@ import type { Doc, Id } from "@/convex/_generated/dataModel";
 import { asId } from "@/lib/ids";
 import { Row, Stack } from "@/components/layout";
 import { Text } from "@/components/text";
-import { Badge } from "@/components/ui/badge";
+import { Badge, type BadgeProps } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent } from "@/components/ui/card";
 import { Empty, EmptyDescription, EmptyHeader, EmptyTitle } from "@/components/ui/empty";
@@ -39,18 +39,18 @@ import { toast } from "sonner";
 
 type DeliveryStatus = Doc<"emailDeliveries">["status"];
 
-type BadgeVariant = "default" | "secondary" | "destructive" | "outline";
+type BadgeVariant = BadgeProps["variant"];
 
 const DELIVERY_PAGE_SIZE = 50;
 
 const deliveryStatusConfig: Record<DeliveryStatus, { label: string; variant: BadgeVariant }> = {
   pending: { label: "Pending", variant: "secondary" },
   queued: { label: "Queued", variant: "secondary" },
-  sent: { label: "Sent", variant: "default" },
-  delivered: { label: "Delivered", variant: "default" },
-  bounced: { label: "Bounced", variant: "destructive" },
-  complained: { label: "Marked as spam", variant: "destructive" },
-  failed: { label: "Failed", variant: "destructive" },
+  sent: { label: "Sent", variant: "info" },
+  delivered: { label: "Delivered", variant: "success" },
+  bounced: { label: "Bounced", variant: "error" },
+  complained: { label: "Marked as spam", variant: "error" },
+  failed: { label: "Failed", variant: "error" },
 };
 
 const deliveryStatuses = Object.keys(deliveryStatusConfig).filter(isDeliveryStatus);

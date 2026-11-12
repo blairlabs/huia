@@ -181,7 +181,9 @@ function EmailPreview({ id, timeZone }: { id: Id<"devOutbox">; timeZone: string 
         <dt className="text-muted-foreground">Subject</dt>
         <dd className="flex items-center gap-2 font-medium">
           {email.subject}
-          <Badge variant="secondary">{email.status}</Badge>
+          <Badge variant="secondary" className="capitalize">
+            {email.status}
+          </Badge>
         </dd>
         <dt className="text-muted-foreground">From</dt>
         <dd>{email.from}</dd>

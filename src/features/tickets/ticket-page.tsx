@@ -146,7 +146,11 @@ export function TicketPage({ token }: { token: string }) {
               {event.location ? <Text variant="muted">{event.location}</Text> : null}
             </Stack>
 
-            {isCheckedIn ? <Badge>Checked in</Badge> : <RollingTicketQr accessToken={token} />}
+            {isCheckedIn ? (
+              <Badge variant="success">Checked in</Badge>
+            ) : (
+              <RollingTicketQr accessToken={token} />
+            )}
 
             <Stack gap={0}>
               <span className="font-medium">{registration.attendeeName}</span>

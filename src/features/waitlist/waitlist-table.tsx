@@ -85,11 +85,11 @@ function buildColumns(timeZone: string): ColumnDef<DataTableFeatures, WaitlistEn
       accessorFn: (row) => Boolean(row.notifiedAt),
       header: ({ column }) => <SortableHeader label="Notified" column={column} />,
       cell: ({ row }) => {
-        if (row.original.notifiedAt) return <Badge>Notified</Badge>;
+        if (row.original.notifiedAt) return <Badge variant="success">Notified</Badge>;
 
-        if (row.original.notificationError) return <Badge variant="outline">Failed</Badge>;
+        if (row.original.notificationError) return <Badge variant="error">Failed</Badge>;
 
-        if (row.original.notificationQueuedAt) return <Badge variant="secondary">Queued</Badge>;
+        if (row.original.notificationQueuedAt) return <Badge variant="info">Queued</Badge>;
 
         return <Text variant="muted">Not sent</Text>;
       },

@@ -163,7 +163,7 @@ const checkInColumn: ColumnDef<DataTableFeatures, Registration> = {
   cell: ({ row }) => {
     const checked = Boolean(row.getValue("checkIn"));
 
-    return checked ? <Badge>Checked in</Badge> : <Text variant="muted">—</Text>;
+    return checked ? <Badge variant="success">Checked in</Badge> : <Text variant="muted">—</Text>;
   },
   filterFn: (row, _columnId, filterValue: string) => {
     if (filterValue === "all") return true;

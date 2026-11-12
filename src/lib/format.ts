@@ -103,7 +103,9 @@ export function formatDateTime(ts: number, timeZone: string): string {
   return dateTimeFormat(timeZone).format(new Date(ts));
 }
 
-const nzdFormat = new Intl.NumberFormat(APP_LOCALE, { style: "currency", currency: "NZD" });
+export const NZD_INPUT_FORMAT: Intl.NumberFormatOptions = { style: "currency", currency: "NZD" };
+
+const nzdFormat = new Intl.NumberFormat(APP_LOCALE, NZD_INPUT_FORMAT);
 
 export function formatPrice(cents: number): string {
   return nzdFormat.format(cents / 100);

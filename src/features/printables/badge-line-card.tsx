@@ -216,6 +216,7 @@ function BadgeLineStyleControls({
         <div className="w-24">
           <UnitInput
             unit="pt"
+            steppers={false}
             min={LINE_FONT_SIZE_MIN_PT}
             max={LINE_FONT_SIZE_MAX_PT}
             step={LINE_FONT_SIZE_STEP_PT}

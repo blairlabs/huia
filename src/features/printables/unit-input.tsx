@@ -1,10 +1,10 @@
-import { useState } from "react";
 import {
-  InputGroup,
-  InputGroupAddon,
-  InputGroupInput,
-  InputGroupText,
-} from "@/components/ui/input-group";
+  NumberField,
+  NumberFieldDecrement,
+  NumberFieldGroup,
+  NumberFieldIncrement,
+  NumberFieldInput,
+} from "@/components/ui/number-field";
 
 export type UnitInputUnit = "mm" | "pt";
 
@@ -17,6 +17,7 @@ export function UnitInput({
   unit,
   disabled,
   invalid,
+  steppers = true,
   ariaLabel,
   ariaDescribedBy,
   onChange,
@@ -29,74 +30,39 @@ export function UnitInput({
   unit: UnitInputUnit;
   disabled?: boolean;
   invalid?: boolean;
+  steppers?: boolean;
   ariaLabel?: string;
   ariaDescribedBy?: string;
   onChange: (value: number) => void;
 }) {
-  const [draft, setDraft] = useState(String(value));
-
-  const [isEditing, setIsEditing] = useState(false);
-  const shownValue = isEditing ? draft : String(value);
-
-  function parseDraft(nextDraft: string): number | null {
-    const parsed = Number(nextDraft.trim() || Number.NaN);
-
-    if (!Number.isFinite(parsed)) return null;
-
-    return Math.min(max, Math.max(min, parsed)) === parsed ? parsed : null;
-  }
-
-  function updateDraft(nextDraft: string) {
-    setDraft(nextDraft);
-    const parsed = parseDraft(nextDraft);
-
-    if (parsed !== null) onChange(parsed);
-  }
-
-  function commitDraft(nextDraft: string) {
-    const parsed = parseDraft(nextDraft);
-
-    if (parsed === null) {
-      setDraft(String(value));
-
-      return;
-    }
-
-    onChange(parsed);
-    setDraft(String(parsed));
-  }
-
   return (
-    <InputGroup>
-      <InputGroupInput
-        id={id}
-        type="number"
-        min={min}
-        max={max}
-        step={step}
-        value={shownValue}
-        disabled={disabled}
-        aria-label={ariaLabel}
-        aria-invalid={invalid || undefined}
-        aria-describedby={ariaDescribedBy}
-        onFocus={() => {
-          setDraft(String(value));
-          setIsEditing(true);
-        }}
-        onChange={(e) => updateDraft(e.target.value)}
-        onBlur={() => {
-          setIsEditing(false);
-          commitDraft(draft);
-        }}
-        onKeyDown={(e) => {
-          if (e.key === "Enter") {
-            e.currentTarget.blur();
-          }
-        }}
-      />
-      <InputGroupAddon align="inline-end">
-        <InputGroupText>{unit}</InputGroupText>
-      </InputGroupAddon>
-    </InputGroup>
+    <NumberField
+      id={id}
+      value={value}
+      min={min}
+      max={max}
+      step={step}
+      disabled={disabled}
+      onValueChange={(next) => {
+        if (next !== null && next >= min && next <= max) onChange(next);
+      }}
+    >
+      <NumberFieldGroup>
+        {steppers ? <NumberFieldDecrement /> : null}
+        <NumberFieldInput
+          aria-label={ariaLabel}
+          aria-invalid={invalid || undefined}
+          aria-describedby={ariaDescribedBy}
+          className={steppers ? undefined : "text-start"}
+        />
+        <span
+          className="flex shrink-0 items-center pe-2 text-muted-foreground text-sm"
+          aria-hidden="true"
+        >
+          {unit}
+        </span>
+        {steppers ? <NumberFieldIncrement /> : null}
+      </NumberFieldGroup>
+    </NumberField>
   );
 }

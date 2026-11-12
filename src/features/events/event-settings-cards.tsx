@@ -20,6 +20,7 @@ import {
   isValidEventDateInput,
   parseTicketPriceCents,
   priceToInput,
+  NZD_INPUT_FORMAT,
 } from "@/lib/format";
 import { uploadFileWithWorkflow } from "@/lib/upload-workflow";
 import type { Id } from "@/convex/_generated/dataModel";
@@ -506,14 +507,12 @@ export function EventRegistrationSettingsCard({ event }: { event: EventDoc }) {
                   limitCapacity ? (
                     <form.AppField name="capacity">
                       {(field) => (
-                        <field.TextField
+                        <field.NumberInputField
                           id="capacity"
                           label="Capacity"
-                          type="number"
                           min={1}
                           max={MAX_EVENT_CAPACITY}
                           step={1}
-                          inputMode="numeric"
                           required
                         />
                       )}
@@ -601,14 +600,13 @@ export function EventPricingSettingsCard({ event }: { event: EventDoc }) {
                     <form.AppField name="ticketPrice">
                       {(field) => (
                         <Stack gap={2}>
-                          <field.TextField
+                          <field.NumberInputField
                             id="ticket-price"
                             label="Price (NZD)"
-                            type="number"
                             min={0.5}
                             step={0.01}
-                            inputMode="decimal"
-                            placeholder="25.00"
+                            format={NZD_INPUT_FORMAT}
+                            placeholder="$25.00"
                             required
                           />
                           <Text variant="muted">Paid tickets must be at least $0.50.</Text>

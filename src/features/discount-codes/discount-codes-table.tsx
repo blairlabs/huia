@@ -26,6 +26,7 @@ import {
   formatPrice,
   priceFromInput,
   priceToInput,
+  NZD_INPUT_FORMAT,
 } from "@/lib/format";
 import { useOrgTimeZone } from "@/hooks/use-org-time-zone";
 import type { CappedList } from "@/shared/capped-list";
@@ -223,17 +224,17 @@ function DiscountCodeFormFields({ ticketPriceCents }: { ticketPriceCents: number
           type === "free" ? null : (
             <form.AppField name="value">
               {(field) => (
-                <field.TextField
+                <field.NumberInputField
                   id="discount-value"
                   label={
                     type === "percent"
                       ? "Percent (1–100)"
                       : `Amount off (max ${formatPrice(ticketPriceCents)})`
                   }
-                  type="number"
                   min={type === "percent" ? 1 : 0.01}
                   max={type === "percent" ? 100 : ticketPriceCents / 100}
                   step={type === "percent" ? 1 : 0.01}
+                  format={type === "percent" ? undefined : NZD_INPUT_FORMAT}
                   required
                 />
               )}
@@ -243,11 +244,11 @@ function DiscountCodeFormFields({ ticketPriceCents }: { ticketPriceCents: number
       </form.Subscribe>
       <form.AppField name="maxUses">
         {(field) => (
-          <field.TextField
+          <field.NumberInputField
             id="discount-max-uses"
             label="Max uses (optional)"
-            type="number"
             min={1}
+            step={1}
             placeholder="Unlimited"
           />
         )}

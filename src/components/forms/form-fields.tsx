@@ -8,6 +8,14 @@ import { Checkbox } from "@/components/ui/checkbox";
 import { Field, FieldDescription, FieldLabel } from "@/components/ui/field";
 import { FieldErrors } from "@/components/forms/field-errors";
 import { Input } from "@/components/ui/input";
+import { APP_LOCALE } from "@/lib/format";
+import {
+  NumberField,
+  NumberFieldDecrement,
+  NumberFieldGroup,
+  NumberFieldIncrement,
+  NumberFieldInput,
+} from "@/components/ui/number-field";
 import {
   Select,
   SelectPopup,
@@ -103,6 +111,64 @@ function TextField({ label, description, required, id, ...props }: TextFieldProp
         aria-invalid={isInvalid}
         {...props}
       />
+    </FieldShell>
+  );
+}
+
+type NumberInputFieldProps = BaseFieldProps & {
+  min?: number;
+  max?: number;
+  step?: number;
+  format?: Intl.NumberFormatOptions;
+  placeholder?: string;
+  disabled?: boolean;
+};
+
+function numberFromInput(value: string): number | null {
+  if (value.trim() === "") return null;
+  const parsed = Number(value);
+
+  return Number.isFinite(parsed) ? parsed : null;
+}
+
+function NumberInputField({
+  label,
+  description,
+  required,
+  id,
+  placeholder,
+  ...props
+}: NumberInputFieldProps) {
+  const { field, isInvalid } = useFieldState<string>();
+  const fieldId = id ?? field.name;
+
+  return (
+    <FieldShell
+      label={label}
+      description={description}
+      required={required}
+      htmlFor={fieldId}
+      isInvalid={isInvalid}
+      errors={field.state.meta.errors}
+    >
+      <NumberField
+        id={fieldId}
+        name={field.name}
+        locale={APP_LOCALE}
+        value={numberFromInput(field.state.value ?? "")}
+        onValueChange={(next) => field.handleChange(next === null ? "" : String(next))}
+        {...props}
+      >
+        <NumberFieldGroup>
+          <NumberFieldDecrement />
+          <NumberFieldInput
+            placeholder={placeholder}
+            onBlur={field.handleBlur}
+            aria-invalid={isInvalid || undefined}
+          />
+          <NumberFieldIncrement />
+        </NumberFieldGroup>
+      </NumberField>
     </FieldShell>
   );
 }
@@ -398,6 +464,7 @@ function SubmitButton({
 export {
   CheckboxField,
   ColorPickerField,
+  NumberInputField,
   SelectField,
   SubmitButton,
   SwitchField,

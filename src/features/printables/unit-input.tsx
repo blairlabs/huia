@@ -77,7 +77,7 @@ export function UnitInput({
         value={shownValue}
         disabled={disabled}
         aria-label={ariaLabel}
-        aria-invalid={invalid}
+        aria-invalid={invalid || undefined}
         aria-describedby={ariaDescribedBy}
         onFocus={() => {
           setDraft(String(value));

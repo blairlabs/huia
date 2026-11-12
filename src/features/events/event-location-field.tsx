@@ -123,7 +123,7 @@ export function EventLocationField({ id }: { id?: string }) {
           a.label === b.label && a.latitude === b.latitude && a.longitude === b.longitude
         }
       >
-        <div ref={anchorRef}>
+        <div ref={anchorRef} className="w-full">
           <InputGroup>
             <Combobox.Input
               id={fieldId}
@@ -136,7 +136,7 @@ export function EventLocationField({ id }: { id?: string }) {
               onKeyDown={(event) => {
                 if (event.key === "Enter" && (!open || places.length === 0)) event.preventDefault();
               }}
-              aria-invalid={isInvalid}
+              aria-invalid={isInvalid || undefined}
               render={<InputGroupInput />}
             />
             <InputGroupAddon align="inline-end">

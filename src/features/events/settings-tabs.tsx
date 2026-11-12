@@ -1,5 +1,5 @@
 import type { ReactNode } from "react";
-import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
+import { Tabs, TabsPanel, TabsList, TabsTab } from "@/components/ui/tabs";
 import { Stack } from "@/components/layout";
 import { Text } from "@/components/text";
 
@@ -31,16 +31,16 @@ export function SettingsTabs<TTab extends string>({
       >
         <TabsList className="w-full justify-start overflow-x-auto">
           {tabs.map((tab) => (
-            <TabsTrigger key={tab.value} value={tab.value}>
+            <TabsTab key={tab.value} value={tab.value}>
               {tab.label}
-            </TabsTrigger>
+            </TabsTab>
           ))}
         </TabsList>
 
         {tabs.map((tab) => (
-          <TabsContent key={tab.value} value={tab.value}>
+          <TabsPanel key={tab.value} value={tab.value}>
             {tab.content}
-          </TabsContent>
+          </TabsPanel>
         ))}
       </Tabs>
     </Stack>

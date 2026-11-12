@@ -4,9 +4,11 @@ import type { Id } from "@/convex/_generated/dataModel";
 import { Button } from "@/components/ui/button";
 import {
   Dialog,
-  DialogContent,
+  DialogClose,
   DialogFooter,
   DialogHeader,
+  DialogPanel,
+  DialogPopup,
   DialogTitle,
 } from "@/components/ui/dialog";
 import { CsvFileInput } from "@/components/csv-import/csv-file-input";
@@ -75,41 +77,44 @@ export function ImportWaitlistDialog({ eventId }: { eventId: Id<"events"> }) {
   return (
     <Dialog open={open} onOpenChange={handleOpenChange}>
       <CsvImportTrigger />
-      <DialogContent showCloseButton={!importing}>
+      <DialogPopup showCloseButton={!importing}>
         <DialogHeader>
           <DialogTitle>Import waitlist CSV</DialogTitle>
         </DialogHeader>
-        <Stack gap={4}>
-          <Text variant="muted">Upload a CSV with Name and Email columns.</Text>
-          <CsvFileInput disabled={importing} onFile={(file) => void handleFile(file)} />
-          {csv ? (
-            <Text variant="muted">
-              {csv.filename}: {csv.rows.length} row(s) ready to import.
-            </Text>
-          ) : null}
-          {progress.total > 0 ? (
-            <CsvImportProgressBar progress={progress} failedCount={failedRows.length} />
-          ) : null}
-          {failedRows.length > 0 ? (
-            <Stack gap={1} className="max-h-48 overflow-auto rounded-md border p-3">
-              <Text className="text-sm font-medium">
-                {failedRows.length} row(s) could not be imported
+        <DialogPanel>
+          <Stack gap={4}>
+            <Text variant="muted">Upload a CSV with Name and Email columns.</Text>
+            <CsvFileInput disabled={importing} onFile={(file) => void handleFile(file)} />
+            {csv ? (
+              <Text variant="muted">
+                {csv.filename}: {csv.rows.length} row(s) ready to import.
               </Text>
-              {failedRows.map((row) => (
-                <Text key={`${row.rowNumber}-${row.email}-${row.reason}`} variant="muted">
-                  Row {row.rowNumber}
-                  {row.email ? ` (${row.email})` : ""}: {row.reason}
+            ) : null}
+            {progress.total > 0 ? (
+              <CsvImportProgressBar progress={progress} failedCount={failedRows.length} />
+            ) : null}
+            {failedRows.length > 0 ? (
+              <Stack gap={1} className="max-h-48 overflow-auto rounded-md border p-3">
+                <Text className="text-sm font-medium">
+                  {failedRows.length} row(s) could not be imported
                 </Text>
-              ))}
-            </Stack>
-          ) : null}
-        </Stack>
-        <DialogFooter showCloseButton={!importing}>
+                {failedRows.map((row) => (
+                  <Text key={`${row.rowNumber}-${row.email}-${row.reason}`} variant="muted">
+                    Row {row.rowNumber}
+                    {row.email ? ` (${row.email})` : ""}: {row.reason}
+                  </Text>
+                ))}
+              </Stack>
+            ) : null}
+          </Stack>
+        </DialogPanel>
+        <DialogFooter>
+          {importing ? null : <DialogClose render={<Button variant="ghost" />}>Close</DialogClose>}
           <Button onClick={() => void handleImport()} disabled={!csv || importing}>
             {importing ? "Importing…" : "Import CSV"}
           </Button>
         </DialogFooter>
-      </DialogContent>
+      </DialogPopup>
     </Dialog>
   );
 }

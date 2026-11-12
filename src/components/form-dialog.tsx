@@ -1,11 +1,14 @@
 import type { ReactNode } from "react";
 import type { FormValidateOrFn } from "@tanstack/react-form";
 import { useAppForm } from "@/components/forms/form";
+import { Button } from "@/components/ui/button";
 import {
   Dialog,
-  DialogContent,
+  DialogClose,
   DialogFooter,
   DialogHeader,
+  DialogPanel,
+  DialogPopup,
   DialogTitle,
 } from "@/components/ui/dialog";
 import { useResetFormOnOpen } from "@/hooks/use-reset-form-on-open";
@@ -60,7 +63,7 @@ export function FormDialog<TFormData>({
 
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
-      <DialogContent className={contentClassName}>
+      <DialogPopup className={contentClassName}>
         <DialogHeader>
           <DialogTitle>{title}</DialogTitle>
         </DialogHeader>
@@ -71,18 +74,19 @@ export function FormDialog<TFormData>({
             if (!meetsDirtyRequirement(form.state, requireDirty)) return;
             void form.handleSubmit();
           }}
-          className="grid gap-4"
+          className="contents"
         >
           <form.AppForm>
-            {children}
+            <DialogPanel>{children}</DialogPanel>
             <DialogFooter>
+              <DialogClose render={<Button variant="ghost" />}>Cancel</DialogClose>
               <form.SubmitButton pendingLabel={pendingLabel} requireDirty={requireDirty}>
                 {submitLabel}
               </form.SubmitButton>
             </DialogFooter>
           </form.AppForm>
         </form>
-      </DialogContent>
+      </DialogPopup>
     </Dialog>
   );
 }

@@ -14,9 +14,11 @@ import { Card, CardPanel, CardHeader, CardTitle } from "@/components/ui/card";
 import { Empty, EmptyDescription, EmptyHeader, EmptyTitle } from "@/components/ui/empty";
 import {
   Dialog,
-  DialogContent,
+  DialogClose,
   DialogFooter,
   DialogHeader,
+  DialogPanel,
+  DialogPopup,
   DialogTitle,
   DialogTrigger,
 } from "@/components/ui/dialog";
@@ -348,7 +350,7 @@ function FieldFormDialog({
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
       <DialogTrigger render={trigger} />
-      <DialogContent>
+      <DialogPopup>
         <DialogHeader>
           <DialogTitle>{title}</DialogTitle>
         </DialogHeader>
@@ -357,11 +359,14 @@ function FieldFormDialog({
             e.preventDefault();
             form.handleSubmit();
           }}
-          className="grid gap-4"
+          className="contents"
         >
           <form.AppForm>
-            <ParticipantFieldFormFields {...fieldFormProps} />
+            <DialogPanel>
+              <ParticipantFieldFormFields {...fieldFormProps} />
+            </DialogPanel>
             <DialogFooter>
+              <DialogClose render={<Button variant="ghost" />}>Cancel</DialogClose>
               <form.SubmitButton
                 pendingLabel={pendingLabel}
                 requireDirty={requireDirty}
@@ -372,7 +377,7 @@ function FieldFormDialog({
             </DialogFooter>
           </form.AppForm>
         </form>
-      </DialogContent>
+      </DialogPopup>
     </Dialog>
   );
 }

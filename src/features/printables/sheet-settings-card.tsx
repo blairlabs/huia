@@ -5,7 +5,13 @@ import {
 } from "@hugeicons/core-free-icons";
 import { Card, CardPanel, CardHeader, CardTitle } from "@/components/ui/card";
 import { Label } from "@/components/ui/label";
-import { Select, SelectContent, SelectItem, SelectTrigger } from "@/components/ui/select";
+import {
+  Select,
+  SelectItem,
+  SelectPopup,
+  SelectTrigger,
+  SelectValue,
+} from "@/components/ui/select";
 import { Row, Stack } from "@/components/layout";
 import { FieldError, UnitField } from "@/features/printables/unit-field";
 import {
@@ -19,6 +25,11 @@ import type {
   PrintablesFormApi,
   PrintablesValidationProps,
 } from "@/features/printables/printables-form-props";
+
+const PAPER_SIZE_OPTIONS = [
+  { label: "A4", value: "a4" },
+  { label: "A3", value: "a3" },
+] as const;
 
 export function SheetSettingsCard({
   config,
@@ -39,16 +50,20 @@ export function SheetSettingsCard({
           <Stack gap={2}>
             <Label htmlFor="paper-size">Size</Label>
             <Select
+              items={PAPER_SIZE_OPTIONS}
               value={config.paperSize}
               onValueChange={(value) => form.setFieldValue("paperSize", value)}
             >
               <SelectTrigger id="paper-size" className="w-full">
-                <span data-slot="select-value">{config.paperSize.toUpperCase()}</span>
+                <SelectValue />
               </SelectTrigger>
-              <SelectContent align="start">
-                <SelectItem value="a4">A4</SelectItem>
-                <SelectItem value="a3">A3</SelectItem>
-              </SelectContent>
+              <SelectPopup align="start">
+                {PAPER_SIZE_OPTIONS.map((option) => (
+                  <SelectItem key={option.value} value={option.value}>
+                    {option.label}
+                  </SelectItem>
+                ))}
+              </SelectPopup>
             </Select>
           </Stack>
 
@@ -59,19 +74,23 @@ export function SheetSettingsCard({
               onValueChange={(value) => form.setFieldValue("sheetOrientation", value)}
             >
               <SelectTrigger id="sheet-orientation" className="w-full">
-                <span data-slot="select-value">
-                  <HugeiconsIcon
-                    icon={
-                      config.sheetOrientation === "portrait"
-                        ? OrientationImagePotraitToLandscapeIcon
-                        : OrientationImageLandscapeToPotraitIcon
-                    }
-                    size={16}
-                  />
-                  {config.sheetOrientation === "portrait" ? "Portrait" : "Landscape"}
-                </span>
+                <SelectValue className="flex items-center gap-2">
+                  {() => (
+                    <>
+                      <HugeiconsIcon
+                        icon={
+                          config.sheetOrientation === "portrait"
+                            ? OrientationImagePotraitToLandscapeIcon
+                            : OrientationImageLandscapeToPotraitIcon
+                        }
+                        size={16}
+                      />
+                      {config.sheetOrientation === "portrait" ? "Portrait" : "Landscape"}
+                    </>
+                  )}
+                </SelectValue>
               </SelectTrigger>
-              <SelectContent align="start">
+              <SelectPopup align="start">
                 <SelectItem value="portrait">
                   <HugeiconsIcon icon={OrientationImagePotraitToLandscapeIcon} size={16} />
                   Portrait
@@ -80,7 +99,7 @@ export function SheetSettingsCard({
                   <HugeiconsIcon icon={OrientationImageLandscapeToPotraitIcon} size={16} />
                   Landscape
                 </SelectItem>
-              </SelectContent>
+              </SelectPopup>
             </Select>
           </Stack>
 

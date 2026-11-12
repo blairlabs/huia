@@ -14,7 +14,7 @@ import { Card, CardPanel } from "@/components/ui/card";
 import { Empty, EmptyDescription, EmptyHeader, EmptyTitle } from "@/components/ui/empty";
 import {
   Select,
-  SelectContent,
+  SelectPopup,
   SelectItem,
   SelectTrigger,
   SelectValue,
@@ -101,13 +101,13 @@ function Deliveries({
           <SelectTrigger size="sm" aria-label="Filter deliveries by status">
             <SelectValue />
           </SelectTrigger>
-          <SelectContent align="end">
+          <SelectPopup align="end">
             {statusFilterOptions.map((option) => (
               <SelectItem key={option.value} value={option.value}>
                 {option.label}
               </SelectItem>
             ))}
-          </SelectContent>
+          </SelectPopup>
         </Select>
       </Row>
       {loadStatus === "LoadingFirstPage" ? null : results.length === 0 ? (

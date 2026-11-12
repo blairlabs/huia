@@ -15,7 +15,7 @@ import {
 import { Label } from "@/components/ui/label";
 import {
   Select,
-  SelectContent,
+  SelectPopup,
   SelectItem,
   SelectTrigger,
   SelectValue,
@@ -310,13 +310,13 @@ function MappingSelect({
         <SelectTrigger id={id} className="w-full">
           <SelectValue />
         </SelectTrigger>
-        <SelectContent align="start">
+        <SelectPopup align="start">
           {options.map((option) => (
             <SelectItem key={option.key} value={option.value}>
               {option.label}
             </SelectItem>
           ))}
-        </SelectContent>
+        </SelectPopup>
       </Select>
     </div>
   );

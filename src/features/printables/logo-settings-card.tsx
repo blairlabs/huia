@@ -4,7 +4,13 @@ import type { Id } from "@/convex/_generated/dataModel";
 import { buttonVariants } from "@/components/ui/button";
 import { Card, CardAction, CardPanel, CardHeader, CardTitle } from "@/components/ui/card";
 import { Label } from "@/components/ui/label";
-import { Select, SelectContent, SelectItem, SelectTrigger } from "@/components/ui/select";
+import {
+  Select,
+  SelectItem,
+  SelectPopup,
+  SelectTrigger,
+  SelectValue,
+} from "@/components/ui/select";
 import { Switch } from "@/components/ui/switch";
 import { Row, Stack } from "@/components/layout";
 import { SponsorLogos } from "@/features/printables/sponsor-logos";
@@ -52,19 +58,23 @@ function LogoAlignmentSelect({
         }}
       >
         <SelectTrigger id={id} className="w-full">
-          <span data-slot="select-value">
-            <HugeiconsIcon icon={selected.textIcon} size={16} />
-            {selected.label}
-          </span>
+          <SelectValue className="flex items-center gap-2">
+            {() => (
+              <>
+                <HugeiconsIcon icon={selected.textIcon} size={16} />
+                {selected.label}
+              </>
+            )}
+          </SelectValue>
         </SelectTrigger>
-        <SelectContent align="start">
+        <SelectPopup align="start">
           {HORIZONTAL_ALIGNMENTS.map((alignment) => (
             <SelectItem key={alignment.value} value={alignment.value}>
               <HugeiconsIcon icon={alignment.textIcon} size={16} />
               {alignment.label}
             </SelectItem>
           ))}
-        </SelectContent>
+        </SelectPopup>
       </Select>
     </Stack>
   );

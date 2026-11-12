@@ -7,7 +7,7 @@ import { Card, CardPanel, CardHeader, CardTitle } from "@/components/ui/card";
 import { Label } from "@/components/ui/label";
 import {
   Select,
-  SelectContent,
+  SelectPopup,
   SelectItem,
   SelectTrigger,
   SelectValue,
@@ -78,13 +78,13 @@ export function EventPublishingCard({ event, isAdmin }: { event: EventDoc; isAdm
               <SelectTrigger id="event-status" className="w-full max-w-xs">
                 <SelectValue />
               </SelectTrigger>
-              <SelectContent align="start">
+              <SelectPopup align="start">
                 {statusOptions.map((option) => (
                   <SelectItem key={option.value} value={option.value}>
                     {option.label}
                   </SelectItem>
                 ))}
-              </SelectContent>
+              </SelectPopup>
             </Select>
             <Button onClick={() => void saveStatus()} disabled={!canChange || pending}>
               {pending ? "Updating…" : "Update status"}

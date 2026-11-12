@@ -20,7 +20,13 @@ import {
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Popover, PopoverPopup, PopoverTrigger } from "@/components/ui/popover";
-import { Select, SelectContent, SelectItem, SelectTrigger } from "@/components/ui/select";
+import {
+  Select,
+  SelectItem,
+  SelectPopup,
+  SelectTrigger,
+  SelectValue,
+} from "@/components/ui/select";
 import { Row, Stack } from "@/components/layout";
 import { Text } from "@/components/text";
 import { cn } from "@/lib/utils";
@@ -202,15 +208,15 @@ function BadgeLineStyleControls({
           }}
         >
           <SelectTrigger aria-label="Line font" size="sm" className="w-40">
-            <span data-slot="select-value">{line.fontFamily}</span>
+            <SelectValue />
           </SelectTrigger>
-          <SelectContent align="start">
+          <SelectPopup align="start">
             {fontOptions.map((font) => (
               <SelectItem key={font} value={font}>
                 {font}
               </SelectItem>
             ))}
-          </SelectContent>
+          </SelectPopup>
         </Select>
       </Stack>
       <Stack gap={1}>
@@ -263,19 +269,23 @@ function BadgeLineStyleControls({
           }}
         >
           <SelectTrigger aria-label="Line position" size="sm" className="w-28">
-            <span data-slot="select-value">
-              <HugeiconsIcon icon={activePosition.icon} size={16} />
-              {activePosition.label}
-            </span>
+            <SelectValue className="flex items-center gap-2">
+              {() => (
+                <>
+                  <HugeiconsIcon icon={activePosition.icon} size={16} />
+                  {activePosition.label}
+                </>
+              )}
+            </SelectValue>
           </SelectTrigger>
-          <SelectContent align="start">
+          <SelectPopup align="start">
             {LINE_POSITIONS.map((position) => (
               <SelectItem key={position.value} value={position.value}>
                 <HugeiconsIcon icon={position.icon} size={16} />
                 {position.label}
               </SelectItem>
             ))}
-          </SelectContent>
+          </SelectPopup>
         </Select>
       </Stack>
       <Stack gap={1}>

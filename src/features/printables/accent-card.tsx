@@ -1,6 +1,12 @@
 import { Card, CardAction, CardPanel, CardHeader, CardTitle } from "@/components/ui/card";
 import { Label } from "@/components/ui/label";
-import { Select, SelectContent, SelectItem, SelectTrigger } from "@/components/ui/select";
+import {
+  Select,
+  SelectItem,
+  SelectPopup,
+  SelectTrigger,
+  SelectValue,
+} from "@/components/ui/select";
 import { Switch } from "@/components/ui/switch";
 import { Stack } from "@/components/layout";
 import { DEFAULT_LINE_TEXT_COLOR } from "@/features/printables/badge-layout";
@@ -17,6 +23,11 @@ import type {
   PrintablesFormApi,
   PrintablesValidationProps,
 } from "@/features/printables/printables-form-props";
+
+const ACCENT_SOURCE_OPTIONS = [
+  { label: "Organisation colour", value: "organization" },
+  { label: "Custom colour", value: "custom" },
+] as const;
 
 function seedCustomAccentOverride(
   config: BadgeConfig,
@@ -57,6 +68,7 @@ function AccentColorSourceSelect({
     <Stack gap={2}>
       <Label htmlFor="accent-colour-source">Accent colour</Label>
       <Select
+        items={ACCENT_SOURCE_OPTIONS}
         value={config.accentColorSource}
         onValueChange={(value) => {
           if (isBadgeAccentColorSource(value)) {
@@ -65,14 +77,15 @@ function AccentColorSourceSelect({
         }}
       >
         <SelectTrigger id="accent-colour-source" className="w-full">
-          <span data-slot="select-value">
-            {config.accentColorSource === "organization" ? "Organisation colour" : "Custom colour"}
-          </span>
+          <SelectValue />
         </SelectTrigger>
-        <SelectContent align="start">
-          <SelectItem value="organization">Organisation colour</SelectItem>
-          <SelectItem value="custom">Custom colour</SelectItem>
-        </SelectContent>
+        <SelectPopup align="start">
+          {ACCENT_SOURCE_OPTIONS.map((option) => (
+            <SelectItem key={option.value} value={option.value}>
+              {option.label}
+            </SelectItem>
+          ))}
+        </SelectPopup>
       </Select>
     </Stack>
   );

@@ -1,5 +1,4 @@
-import { Fragment } from "react";
-import { ToggleGroup, ToggleGroupItem, ToggleGroupSeparator } from "@/components/ui/toggle-group";
+import { SegmentedChoice } from "@/components/forms/segmented-choice";
 import { Label } from "@/components/ui/label";
 import { Stack } from "@/components/layout";
 import { useTheme } from "@/components/theme-provider";
@@ -16,23 +15,12 @@ export function ThemeSelector() {
   return (
     <Stack gap={2}>
       <Label id="theme-label">Theme</Label>
-      <ToggleGroup
+      <SegmentedChoice
         aria-labelledby="theme-label"
-        variant="outline"
-        value={[theme]}
-        onValueChange={(next) => {
-          const option = themeOptions.find((candidate) => candidate.value === next[0]);
-
-          if (option) setTheme(option.value);
-        }}
-      >
-        {themeOptions.map((option, index) => (
-          <Fragment key={option.value}>
-            {index > 0 ? <ToggleGroupSeparator /> : null}
-            <ToggleGroupItem value={option.value}>{option.label}</ToggleGroupItem>
-          </Fragment>
-        ))}
-      </ToggleGroup>
+        options={themeOptions}
+        value={theme}
+        onValueChange={setTheme}
+      />
     </Stack>
   );
 }

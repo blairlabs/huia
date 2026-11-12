@@ -1,4 +1,3 @@
-import { Fragment } from "react";
 import { useSortable } from "@dnd-kit/sortable";
 import { CSS } from "@dnd-kit/utilities";
 import {
@@ -10,7 +9,7 @@ import {
 } from "lucide-react";
 import type { DraggableAttributes } from "@dnd-kit/core";
 import { Button } from "@/components/ui/button";
-import { ToggleGroup, ToggleGroupItem, ToggleGroupSeparator } from "@/components/ui/toggle-group";
+import { SegmentedChoice } from "@/components/forms/segmented-choice";
 import { Menu, MenuPopup, MenuItem, MenuTrigger } from "@/components/ui/menu";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
@@ -229,34 +228,25 @@ function BadgeLineStyleControls({
       </Stack>
       <Stack gap={1}>
         <Label className="text-xs text-muted-foreground">Weight</Label>
-        <ToggleGroup
+        <SegmentedChoice
           aria-label="Line font weight"
-          variant="outline"
           size="sm"
-          value={[String(selectedWeight)]}
-          onValueChange={(next) => {
-            const weight = LINE_FONT_WEIGHTS.find(
-              (candidate) => String(candidate.value) === next[0],
-            );
-
-            if (weight) onUpdate({ fontWeight: weight.value });
-          }}
-        >
-          {LINE_FONT_WEIGHTS.filter((weight) => availableWeights.includes(weight.value)).map(
-            (weight, index) => (
-              <Fragment key={weight.value}>
-                {index > 0 ? <ToggleGroupSeparator /> : null}
-                <ToggleGroupItem value={String(weight.value)} aria-label={weight.label}>
-                  <BoldIcon
-                    size={14}
-                    strokeWidth={weight.strokeWidth}
-                    className={cn(selectedWeight !== weight.value && weight.className)}
-                  />
-                </ToggleGroupItem>
-              </Fragment>
+          value={selectedWeight}
+          onValueChange={(fontWeight) => onUpdate({ fontWeight })}
+          options={LINE_FONT_WEIGHTS.filter((weight) =>
+            availableWeights.includes(weight.value),
+          ).map((weight) => ({
+            value: weight.value,
+            label: weight.label,
+            content: (
+              <BoldIcon
+                size={14}
+                strokeWidth={weight.strokeWidth}
+                className={cn(selectedWeight !== weight.value && weight.className)}
+              />
             ),
-          )}
-        </ToggleGroup>
+          }))}
+        />
       </Stack>
       <BadgeLineColorControl line={line} onUpdate={onUpdate} />
       <Stack gap={1}>
@@ -289,28 +279,17 @@ function BadgeLineStyleControls({
       </Stack>
       <Stack gap={1}>
         <Label className="text-xs text-muted-foreground">Alignment</Label>
-        <ToggleGroup
+        <SegmentedChoice
           aria-label="Line alignment"
-          variant="outline"
           size="sm"
-          value={[line.horizontalAlignment]}
-          onValueChange={(next) => {
-            const alignment = HORIZONTAL_ALIGNMENTS.find(
-              (candidate) => candidate.value === next[0],
-            );
-
-            if (alignment) onUpdate({ horizontalAlignment: alignment.value });
-          }}
-        >
-          {HORIZONTAL_ALIGNMENTS.map((alignment, index) => (
-            <Fragment key={alignment.value}>
-              {index > 0 ? <ToggleGroupSeparator /> : null}
-              <ToggleGroupItem value={alignment.value} aria-label={alignment.label}>
-                <alignment.textIcon size={14} />
-              </ToggleGroupItem>
-            </Fragment>
-          ))}
-        </ToggleGroup>
+          value={line.horizontalAlignment}
+          onValueChange={(horizontalAlignment) => onUpdate({ horizontalAlignment })}
+          options={HORIZONTAL_ALIGNMENTS.map((alignment) => ({
+            value: alignment.value,
+            label: alignment.label,
+            content: <alignment.textIcon size={14} />,
+          }))}
+        />
       </Stack>
     </Row>
   );

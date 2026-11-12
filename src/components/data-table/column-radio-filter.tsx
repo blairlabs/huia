@@ -2,14 +2,13 @@ import { HugeiconsIcon } from "@hugeicons/react";
 import { FilterIcon } from "@hugeicons/core-free-icons";
 import { Button } from "@/components/ui/button";
 import {
-  DropdownMenu,
-  DropdownMenuContent,
-  DropdownMenuLabel,
-  DropdownMenuRadioGroup,
-  DropdownMenuRadioItem,
-  DropdownMenuSeparator,
-  DropdownMenuTrigger,
-} from "@/components/ui/dropdown-menu";
+  Menu,
+  MenuPopup,
+  MenuGroupLabel,
+  MenuRadioGroup,
+  MenuRadioItem,
+  MenuTrigger,
+} from "@/components/ui/menu";
 
 type FilterOption<T extends string> = { value: T; label: string };
 
@@ -30,8 +29,8 @@ export function ColumnRadioFilter<T extends string>({
     options.some((option) => option.value === candidate);
 
   return (
-    <DropdownMenu>
-      <DropdownMenuTrigger
+    <Menu>
+      <MenuTrigger
         render={
           <Button variant="outline" size="sm">
             <HugeiconsIcon icon={FilterIcon} size={14} />
@@ -39,26 +38,21 @@ export function ColumnRadioFilter<T extends string>({
           </Button>
         }
       />
-      <DropdownMenuContent align="start" className="w-max min-w-44">
-        <DropdownMenuLabel>{menuLabel}</DropdownMenuLabel>
-        <DropdownMenuSeparator />
-        <DropdownMenuRadioGroup
+      <MenuPopup align="start" className="w-max min-w-44">
+        <MenuRadioGroup
           value={value}
           onValueChange={(nextValue) => {
             if (isOptionValue(nextValue)) onChange(nextValue);
           }}
         >
+          <MenuGroupLabel>{menuLabel}</MenuGroupLabel>
           {options.map((option) => (
-            <DropdownMenuRadioItem
-              key={option.value}
-              value={option.value}
-              className="whitespace-nowrap"
-            >
+            <MenuRadioItem key={option.value} value={option.value} className="whitespace-nowrap">
               {option.label}
-            </DropdownMenuRadioItem>
+            </MenuRadioItem>
           ))}
-        </DropdownMenuRadioGroup>
-      </DropdownMenuContent>
-    </DropdownMenu>
+        </MenuRadioGroup>
+      </MenuPopup>
+    </Menu>
   );
 }

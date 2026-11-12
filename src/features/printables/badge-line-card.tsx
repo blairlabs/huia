@@ -9,14 +9,9 @@ import {
   TextBoldIcon,
 } from "@hugeicons/core-free-icons";
 import type { DraggableAttributes } from "@dnd-kit/core";
-import { Button, buttonVariants } from "@/components/ui/button";
+import { Button } from "@/components/ui/button";
 import { ButtonGroup } from "@/components/ui/button-group";
-import {
-  DropdownMenu,
-  DropdownMenuContent,
-  DropdownMenuItem,
-  DropdownMenuTrigger,
-} from "@/components/ui/dropdown-menu";
+import { Menu, MenuPopup, MenuItem, MenuTrigger } from "@/components/ui/menu";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Popover, PopoverPopup, PopoverTrigger } from "@/components/ui/popover";
@@ -78,30 +73,28 @@ function BadgeLineVariableMenu({
   onAppendVariable: (variable: string) => void;
 }) {
   return (
-    <DropdownMenu>
-      <DropdownMenuTrigger
-        type="button"
-        className={cn(
-          buttonVariants({ variant: "ghost", size: "icon-sm" }),
-          "shrink-0 text-muted-foreground",
-        )}
+    <Menu>
+      <MenuTrigger
+        render={
+          <Button variant="ghost" size="icon-sm" className="shrink-0 text-muted-foreground" />
+        }
         aria-label="Insert variable"
       >
         <HugeiconsIcon icon={BracketsIcon} size={16} />
-      </DropdownMenuTrigger>
-      <DropdownMenuContent align="end">
+      </MenuTrigger>
+      <MenuPopup align="end">
         {["name", "email"].map((variable) => (
-          <DropdownMenuItem key={variable} onClick={() => onAppendVariable(variable)}>
+          <MenuItem key={variable} onClick={() => onAppendVariable(variable)}>
             <span className="font-mono text-xs">{`{{ ${variable} }}`}</span>
-          </DropdownMenuItem>
+          </MenuItem>
         ))}
         {fields.map((field) => (
-          <DropdownMenuItem key={field._id} onClick={() => onAppendVariable(field.key)}>
+          <MenuItem key={field._id} onClick={() => onAppendVariable(field.key)}>
             <span className="font-mono text-xs">{`{{ ${field.key} }}`}</span>
-          </DropdownMenuItem>
+          </MenuItem>
         ))}
-      </DropdownMenuContent>
-    </DropdownMenu>
+      </MenuPopup>
+    </Menu>
   );
 }
 

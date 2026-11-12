@@ -4,7 +4,7 @@ import { TriangleAlertIcon, XIcon } from "lucide-react";
 
 import { cn } from "@/lib/utils";
 import { Button } from "@/components/ui/button";
-import { Row } from "@/components/layout";
+import { Alert, AlertAction, AlertDescription } from "@/components/ui/alert";
 
 const dismissalListeners = new Set<() => void>();
 
@@ -64,27 +64,16 @@ export function WarningBanner({
   };
 
   return (
-    <Row
-      gap={3}
-      role="alert"
-      className={cn(
-        "border-b border-warning/32 bg-warning/8 px-4 py-2 text-sm text-warning-foreground",
-        className,
-      )}
-    >
-      <TriangleAlertIcon className="size-4 shrink-0 text-warning" />
-      <p className="flex-1">{children}</p>
-      {storageKey && (
-        <Button
-          variant="ghost"
-          size="icon-sm"
-          onClick={dismiss}
-          className="shrink-0 text-warning-foreground hover:bg-warning/16"
-        >
-          <XIcon />
-          <span className="sr-only">Dismiss</span>
-        </Button>
-      )}
-    </Row>
+    <Alert variant="warning" className={cn("rounded-none border-x-0 border-t-0", className)}>
+      <TriangleAlertIcon />
+      <AlertDescription className="text-foreground">{children}</AlertDescription>
+      {storageKey ? (
+        <AlertAction>
+          <Button variant="ghost" size="icon-sm" aria-label="Dismiss" onClick={dismiss}>
+            <XIcon />
+          </Button>
+        </AlertAction>
+      ) : null}
+    </Alert>
   );
 }

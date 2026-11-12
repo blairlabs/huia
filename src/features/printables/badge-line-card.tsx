@@ -1,3 +1,4 @@
+import { Fragment } from "react";
 import { useSortable } from "@dnd-kit/sortable";
 import { CSS } from "@dnd-kit/utilities";
 import { HugeiconsIcon } from "@hugeicons/react";
@@ -10,7 +11,7 @@ import {
 } from "@hugeicons/core-free-icons";
 import type { DraggableAttributes } from "@dnd-kit/core";
 import { Button } from "@/components/ui/button";
-import { ButtonGroup } from "@/components/ui/button-group";
+import { ToggleGroup, ToggleGroupItem, ToggleGroupSeparator } from "@/components/ui/toggle-group";
 import { Menu, MenuPopup, MenuItem, MenuTrigger } from "@/components/ui/menu";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
@@ -229,28 +230,35 @@ function BadgeLineStyleControls({
       </Stack>
       <Stack gap={1}>
         <Label className="text-xs text-muted-foreground">Weight</Label>
-        <ButtonGroup>
+        <ToggleGroup
+          aria-label="Line font weight"
+          variant="outline"
+          size="sm"
+          value={[String(selectedWeight)]}
+          onValueChange={(next) => {
+            const weight = LINE_FONT_WEIGHTS.find(
+              (candidate) => String(candidate.value) === next[0],
+            );
+
+            if (weight) onUpdate({ fontWeight: weight.value });
+          }}
+        >
           {LINE_FONT_WEIGHTS.filter((weight) => availableWeights.includes(weight.value)).map(
-            (weight) => (
-              <Button
-                key={weight.value}
-                type="button"
-                variant={selectedWeight === weight.value ? "default" : "outline"}
-                size="icon-sm"
-                aria-label={weight.label}
-                aria-pressed={selectedWeight === weight.value}
-                onClick={() => onUpdate({ fontWeight: weight.value })}
-              >
-                <HugeiconsIcon
-                  icon={TextBoldIcon}
-                  size={14}
-                  strokeWidth={weight.strokeWidth}
-                  className={cn(selectedWeight !== weight.value && weight.className)}
-                />
-              </Button>
+            (weight, index) => (
+              <Fragment key={weight.value}>
+                {index > 0 ? <ToggleGroupSeparator /> : null}
+                <ToggleGroupItem value={String(weight.value)} aria-label={weight.label}>
+                  <HugeiconsIcon
+                    icon={TextBoldIcon}
+                    size={14}
+                    strokeWidth={weight.strokeWidth}
+                    className={cn(selectedWeight !== weight.value && weight.className)}
+                  />
+                </ToggleGroupItem>
+              </Fragment>
             ),
           )}
-        </ButtonGroup>
+        </ToggleGroup>
       </Stack>
       <BadgeLineColorControl line={line} onUpdate={onUpdate} />
       <Stack gap={1}>
@@ -283,21 +291,28 @@ function BadgeLineStyleControls({
       </Stack>
       <Stack gap={1}>
         <Label className="text-xs text-muted-foreground">Alignment</Label>
-        <ButtonGroup>
-          {HORIZONTAL_ALIGNMENTS.map((alignment) => (
-            <Button
-              key={alignment.value}
-              type="button"
-              variant={line.horizontalAlignment === alignment.value ? "default" : "outline"}
-              size="icon-sm"
-              aria-label={alignment.label}
-              aria-pressed={line.horizontalAlignment === alignment.value}
-              onClick={() => onUpdate({ horizontalAlignment: alignment.value })}
-            >
-              <HugeiconsIcon icon={alignment.textIcon} size={14} />
-            </Button>
+        <ToggleGroup
+          aria-label="Line alignment"
+          variant="outline"
+          size="sm"
+          value={[line.horizontalAlignment]}
+          onValueChange={(next) => {
+            const alignment = HORIZONTAL_ALIGNMENTS.find(
+              (candidate) => candidate.value === next[0],
+            );
+
+            if (alignment) onUpdate({ horizontalAlignment: alignment.value });
+          }}
+        >
+          {HORIZONTAL_ALIGNMENTS.map((alignment, index) => (
+            <Fragment key={alignment.value}>
+              {index > 0 ? <ToggleGroupSeparator /> : null}
+              <ToggleGroupItem value={alignment.value} aria-label={alignment.label}>
+                <HugeiconsIcon icon={alignment.textIcon} size={14} />
+              </ToggleGroupItem>
+            </Fragment>
           ))}
-        </ButtonGroup>
+        </ToggleGroup>
       </Stack>
     </Row>
   );

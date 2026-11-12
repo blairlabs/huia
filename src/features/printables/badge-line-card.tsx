@@ -19,7 +19,7 @@ import {
 } from "@/components/ui/dropdown-menu";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
-import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
+import { Popover, PopoverPopup, PopoverTrigger } from "@/components/ui/popover";
 import { Select, SelectContent, SelectItem, SelectTrigger } from "@/components/ui/select";
 import { Row, Stack } from "@/components/layout";
 import { Text } from "@/components/text";
@@ -314,21 +314,20 @@ function BadgeLineAppearancePopover({
   return (
     <Popover>
       <PopoverTrigger
-        type="button"
-        className={cn(buttonVariants({ variant: "outline", size: "sm" }), "shrink-0")}
+        render={<Button variant="outline" size="sm" className="shrink-0" />}
         aria-label="Line appearance settings"
       >
         <HugeiconsIcon icon={CustomizeIcon} size={16} />
         Appearance
       </PopoverTrigger>
-      <PopoverContent align="end" className="w-80 p-3">
+      <PopoverPopup align="end" className="w-80">
         <BadgeLineStyleControls
           line={line}
           fontOptions={fontOptions}
           fontSizeIssue={fontSizeIssue}
           onUpdate={onUpdate}
         />
-      </PopoverContent>
+      </PopoverPopup>
     </Popover>
   );
 }

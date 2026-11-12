@@ -2,7 +2,7 @@ import { Link, notFound } from "@tanstack/react-router";
 import { WaitlistForm } from "@/features/public-event/waitlist-form";
 import { EventSummary } from "@/features/public-event/event-summary";
 import { buttonVariants } from "@/components/ui/button";
-import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip";
+import { Tooltip, TooltipPopup, TooltipTrigger } from "@/components/ui/tooltip";
 import { Container, Row, Stack } from "@/components/layout";
 import { Text } from "@/components/text";
 import { RichTextRenderer } from "@/components/rich-text/rich-text-renderer";
@@ -131,7 +131,7 @@ function PublicEventView({
                         </a>
                       }
                     />
-                    <TooltipContent>{ev.contactEmail}</TooltipContent>
+                    <TooltipPopup>{ev.contactEmail}</TooltipPopup>
                   </Tooltip>
                 ) : null}
               </Row>

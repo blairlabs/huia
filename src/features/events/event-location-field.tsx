@@ -1,24 +1,21 @@
 import { useEffect, useRef, useState } from "react";
 import { useAction } from "convex/react";
 import { useSelector } from "@tanstack/react-form";
-import { XIcon } from "lucide-react";
+import { MapPinIcon } from "lucide-react";
 import type { FunctionReturnType } from "convex/server";
 import { useFieldContext } from "@/components/forms/form-context";
 import { EventMap } from "@/components/map/event-map";
 import { Field, FieldLabel } from "@/components/ui/field";
 import { FieldErrors } from "@/components/forms/field-errors";
 import {
-  Combobox,
-  ComboboxClear,
-  ComboboxEmpty,
-  ComboboxItem,
-  ComboboxList,
-  ComboboxPopup,
-  ComboboxPrimitive,
-  ComboboxStatus,
-} from "@/components/ui/combobox";
-import { InputGroup, InputGroupAddon, InputGroupInput } from "@/components/ui/input-group";
-import { Button } from "@/components/ui/button";
+  Autocomplete,
+  AutocompleteEmpty,
+  AutocompleteInput,
+  AutocompleteItem,
+  AutocompleteList,
+  AutocompletePopup,
+  AutocompleteStatus,
+} from "@/components/ui/autocomplete";
 import { Spinner } from "@/components/ui/spinner";
 import { api } from "@/convex/_generated/api";
 import { PLACE_QUERY_MIN_CHARS } from "@/shared/limits";
@@ -39,7 +36,7 @@ export function EventLocationField({ id }: { id?: string }) {
   const [open, setOpen] = useState(false);
   const searchTokenRef = useRef(0);
   const searchTimerRef = useRef<number | undefined>(undefined);
-  const anchorRef = useRef<HTMLDivElement>(null);
+  const highlightedRef = useRef<PlaceResult | undefined>(undefined);
 
   const fieldId = id ?? field.name;
   const isInvalid = field.state.meta.isTouched && !field.state.meta.isValid;
@@ -106,7 +103,16 @@ export function EventLocationField({ id }: { id?: string }) {
   }
 
   function handleInput(next: string, reason: string) {
-    if (reason === "item-press") return;
+    if (reason === "item-press") {
+      const place =
+        highlightedRef.current?.label === next
+          ? highlightedRef.current
+          : places.find((candidate) => candidate.label === next);
+
+      if (place) selectPlace(place);
+
+      return;
+    }
 
     field.handleChange(next);
     clearPin();
@@ -116,65 +122,49 @@ export function EventLocationField({ id }: { id?: string }) {
   return (
     <Field invalid={isInvalid}>
       <FieldLabel htmlFor={fieldId}>Location</FieldLabel>
-      <Combobox<PlaceResult>
+      <Autocomplete<PlaceResult>
         items={places}
         filter={null}
-        inputValue={value}
-        onInputValueChange={(next, details) => handleInput(next, details.reason)}
-        onValueChange={(place) => {
-          if (place) selectPlace(place);
+        value={value}
+        itemToStringValue={(place) => place.label}
+        onValueChange={(next, details) => handleInput(next, details.reason)}
+        onItemHighlighted={(place) => {
+          highlightedRef.current = place;
         }}
         onOpenChange={(next) => setOpen(next && (searching || places.length > 0))}
         open={open}
-        itemToStringLabel={(place) => place.label}
-        isItemEqualToValue={(a, b) =>
-          a.label === b.label && a.latitude === b.latitude && a.longitude === b.longitude
-        }
       >
-        <div ref={anchorRef} className="w-full">
-          <InputGroup>
-            <ComboboxPrimitive.Input
-              id={fieldId}
-              name={field.name}
-              placeholder="Search for a place and city"
-              onBlur={field.handleBlur}
-              onFocus={() => {
-                if (places.length > 0) setOpen(true);
-              }}
-              onKeyDown={(event) => {
-                if (event.key === "Enter" && (!open || places.length === 0)) event.preventDefault();
-              }}
-              aria-invalid={isInvalid || undefined}
-              render={<InputGroupInput />}
-            />
-            <InputGroupAddon align="inline-end">
-              {searching ? <Spinner /> : null}
-              {value ? (
-                <ComboboxClear
-                  aria-label="Clear location"
-                  render={<Button variant="ghost" size="icon-xs" />}
-                >
-                  <XIcon />
-                </ComboboxClear>
-              ) : null}
-            </InputGroupAddon>
-          </InputGroup>
-        </div>
-        <ComboboxPopup anchor={anchorRef} sideOffset={6}>
-          {searching ? <ComboboxStatus>Searching for places…</ComboboxStatus> : null}
-          <ComboboxEmpty>No places found</ComboboxEmpty>
-          <ComboboxList>
+        <AutocompleteInput
+          id={fieldId}
+          name={field.name}
+          placeholder="Search for a place and city"
+          showClear={Boolean(value)}
+          clearProps={{ "aria-label": "Clear location" }}
+          startAddon={searching ? <Spinner /> : <MapPinIcon />}
+          onBlur={field.handleBlur}
+          onFocus={() => {
+            if (places.length > 0) setOpen(true);
+          }}
+          onKeyDown={(event) => {
+            if (event.key === "Enter" && (!open || places.length === 0)) event.preventDefault();
+          }}
+          aria-invalid={isInvalid || undefined}
+        />
+        <AutocompletePopup sideOffset={6}>
+          {searching ? <AutocompleteStatus>Searching for places…</AutocompleteStatus> : null}
+          <AutocompleteEmpty>No places found</AutocompleteEmpty>
+          <AutocompleteList>
             {(place: PlaceResult) => (
-              <ComboboxItem
+              <AutocompleteItem
                 key={`${place.label}-${place.latitude}-${place.longitude}`}
                 value={place}
               >
                 {place.label}
-              </ComboboxItem>
+              </AutocompleteItem>
             )}
-          </ComboboxList>
-        </ComboboxPopup>
-      </Combobox>
+          </AutocompleteList>
+        </AutocompletePopup>
+      </Autocomplete>
       {isInvalid ? <FieldErrors errors={field.state.meta.errors} /> : null}
 
       {hasPin ? (

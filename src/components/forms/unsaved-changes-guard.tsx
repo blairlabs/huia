@@ -2,8 +2,8 @@ import { useBlocker } from "@tanstack/react-router";
 import { Button } from "@/components/ui/button";
 import {
   AlertDialog,
-  AlertDialogCancel,
-  AlertDialogContent,
+  AlertDialogClose,
+  AlertDialogPopup,
   AlertDialogDescription,
   AlertDialogFooter,
   AlertDialogHeader,
@@ -50,18 +50,20 @@ export function UnsavedChangesGuard({
         if (!open) blocker.reset?.();
       }}
     >
-      <AlertDialogContent>
+      <AlertDialogPopup>
         <AlertDialogHeader>
           <AlertDialogTitle>{title}</AlertDialogTitle>
           <AlertDialogDescription>{description}</AlertDialogDescription>
         </AlertDialogHeader>
         <AlertDialogFooter>
-          <AlertDialogCancel>{keepEditingLabel}</AlertDialogCancel>
+          <AlertDialogClose render={<Button variant="ghost" />}>
+            {keepEditingLabel}
+          </AlertDialogClose>
           <Button variant="destructive" onClick={discardAndLeave}>
             {discardLabel}
           </Button>
         </AlertDialogFooter>
-      </AlertDialogContent>
+      </AlertDialogPopup>
     </AlertDialog>
   );
 }

@@ -8,12 +8,8 @@ import type { FunctionReturnType } from "convex/server";
 import { useFieldContext } from "@/components/forms/form-context";
 import { EventMap } from "@/components/map/event-map";
 import { Field, FieldError, FieldLabel } from "@/components/ui/field";
-import {
-  InputGroup,
-  InputGroupAddon,
-  InputGroupButton,
-  InputGroupInput,
-} from "@/components/ui/input-group";
+import { InputGroup, InputGroupAddon, InputGroupInput } from "@/components/ui/input-group";
+import { Button } from "@/components/ui/button";
 import { Spinner } from "@/components/ui/spinner";
 import { api } from "@/convex/_generated/api";
 import { PLACE_QUERY_MIN_CHARS } from "@/shared/limits";
@@ -147,7 +143,7 @@ export function EventLocationField({ id }: { id?: string }) {
               {value ? (
                 <Combobox.Clear
                   aria-label="Clear location"
-                  render={<InputGroupButton variant="ghost" size="icon-xs" />}
+                  render={<Button variant="ghost" size="icon-xs" />}
                 >
                   <HugeiconsIcon icon={Cancel01Icon} strokeWidth={2} />
                 </Combobox.Clear>

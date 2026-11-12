@@ -9,7 +9,7 @@ import { Row, Stack } from "@/components/layout";
 import { Text } from "@/components/text";
 import { Button } from "@/components/ui/button";
 import { Card, CardPanel } from "@/components/ui/card";
-import { FieldDescription, FieldLabel } from "@/components/ui/field";
+import { FormFieldset } from "@/components/forms/form-fieldset";
 import { MAX_CAMPAIGN_SCHEDULE_AHEAD_MS } from "@/shared/limits";
 import { formatDateTimeInputValue } from "@/lib/format";
 import { toast, toastError } from "@/lib/toast";
@@ -145,12 +145,11 @@ export function ComposeForm({
               )}
             </form.AppField>
 
-            <Stack gap={2}>
-              <FieldLabel>Insert a variable</FieldLabel>
-              <FieldDescription>
+            <FormFieldset legend="Insert a variable" className="gap-2">
+              <Text variant="muted">
                 Adds to the {activeField === "subject" ? "subject" : "message"}. Each is replaced
                 with the participant&apos;s details when sent.
-              </FieldDescription>
+              </Text>
               <Row gap={2} className="flex-wrap">
                 {variables.map((variable) => (
                   <Button
@@ -164,7 +163,7 @@ export function ComposeForm({
                   </Button>
                 ))}
               </Row>
-            </Stack>
+            </FormFieldset>
 
             <form.AppField name="schedule">
               {(field) => <field.SwitchField label="Schedule for later" inline />}

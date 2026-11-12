@@ -91,6 +91,7 @@ function EventOverview() {
             event.capacity > 0 && stats ? (
               <Meter
                 aria-label="Registrations against capacity"
+                getAriaValueText={() => `${stats.registrations} of ${event.capacity} places taken`}
                 value={Math.min(stats.registrations, event.capacity)}
                 max={event.capacity}
               />

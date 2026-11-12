@@ -255,20 +255,18 @@ function DiscountCodeFormFields({ ticketPriceCents }: { ticketPriceCents: number
       </form.AppField>
       <form.AppField name="validFrom">
         {(field) => (
-          <field.TextField
+          <field.DateTimeField
             id="discount-valid-from"
             label="Valid from (optional)"
-            type="datetime-local"
             description="Leave blank to open immediately."
           />
         )}
       </form.AppField>
       <form.AppField name="validUntil">
         {(field) => (
-          <field.TextField
+          <field.DateTimeField
             id="discount-valid-until"
             label="Valid until (optional)"
-            type="datetime-local"
             description="Leave blank to never expire."
           />
         )}

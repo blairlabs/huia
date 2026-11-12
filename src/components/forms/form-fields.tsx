@@ -7,6 +7,7 @@ import { meetsDirtyRequirement } from "@/hooks/use-synced-form";
 import { Checkbox } from "@/components/ui/checkbox";
 import { Field, FieldDescription, FieldLabel } from "@/components/ui/field";
 import { FieldErrors } from "@/components/forms/field-errors";
+import { DatePicker, DateTimePicker } from "@/components/date-picker";
 import { Input } from "@/components/ui/input";
 import { APP_LOCALE } from "@/lib/format";
 import {
@@ -169,6 +170,58 @@ function NumberInputField({
           <NumberFieldIncrement />
         </NumberFieldGroup>
       </NumberField>
+    </FieldShell>
+  );
+}
+
+type DateFieldProps = BaseFieldProps & { min?: string; disabled?: boolean };
+
+function DateField({ label, description, required, id, ...props }: DateFieldProps) {
+  const { field, isInvalid } = useFieldState<string>();
+  const fieldId = id ?? field.name;
+
+  return (
+    <FieldShell
+      label={label}
+      description={description}
+      required={required}
+      htmlFor={fieldId}
+      isInvalid={isInvalid}
+      errors={field.state.meta.errors}
+    >
+      <DatePicker
+        id={fieldId}
+        value={field.state.value ?? ""}
+        onValueChange={(next) => field.handleChange(next)}
+        onBlur={field.handleBlur}
+        invalid={isInvalid}
+        {...props}
+      />
+    </FieldShell>
+  );
+}
+
+function DateTimeField({ label, description, required, id, ...props }: DateFieldProps) {
+  const { field, isInvalid } = useFieldState<string>();
+  const fieldId = id ?? field.name;
+
+  return (
+    <FieldShell
+      label={label}
+      description={description}
+      required={required}
+      htmlFor={fieldId}
+      isInvalid={isInvalid}
+      errors={field.state.meta.errors}
+    >
+      <DateTimePicker
+        id={fieldId}
+        value={field.state.value ?? ""}
+        onValueChange={(next) => field.handleChange(next)}
+        onBlur={field.handleBlur}
+        invalid={isInvalid}
+        {...props}
+      />
     </FieldShell>
   );
 }
@@ -464,6 +517,8 @@ function SubmitButton({
 export {
   CheckboxField,
   ColorPickerField,
+  DateField,
+  DateTimeField,
   NumberInputField,
   SelectField,
   SubmitButton,

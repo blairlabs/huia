@@ -317,10 +317,10 @@ export function EventDetailsSettingsCard({ event }: { event: EventDoc }) {
               </form.AppField>
               <div className="grid gap-4 sm:grid-cols-2">
                 <form.AppField name="startDate">
-                  {(field) => <field.TextField id="start" label="Start" type="date" />}
+                  {(field) => <field.DateField id="start" label="Start" />}
                 </form.AppField>
                 <form.AppField name="endDate">
-                  {(field) => <field.TextField id="end" label="End" type="date" />}
+                  {(field) => <field.DateField id="end" label="End" />}
                 </form.AppField>
               </div>
               <form.AppField name="location">

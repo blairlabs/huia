@@ -174,13 +174,7 @@ export function ComposeForm({
               {(schedule) =>
                 schedule ? (
                   <form.AppField name="scheduledAt">
-                    {(field) => (
-                      <field.TextField
-                        label="Send at"
-                        type="datetime-local"
-                        min={earliestScheduleAt}
-                      />
-                    )}
+                    {(field) => <field.DateTimeField label="Send at" min={earliestScheduleAt} />}
                   </form.AppField>
                 ) : null
               }

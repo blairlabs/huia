@@ -1,3 +1,4 @@
+import { FormFieldset } from "@/components/forms/form-fieldset";
 import { useCallback, useMemo, useState } from "react";
 import { useMutation } from "convex/react";
 import { toast, toastError } from "@/lib/toast";
@@ -253,24 +254,26 @@ function DiscountCodeFormFields({ ticketPriceCents }: { ticketPriceCents: number
           />
         )}
       </form.AppField>
-      <form.AppField name="validFrom">
-        {(field) => (
-          <field.DateTimeField
-            id="discount-valid-from"
-            label="Valid from (optional)"
-            description="Leave blank to open immediately."
-          />
-        )}
-      </form.AppField>
-      <form.AppField name="validUntil">
-        {(field) => (
-          <field.DateTimeField
-            id="discount-valid-until"
-            label="Valid until (optional)"
-            description="Leave blank to never expire."
-          />
-        )}
-      </form.AppField>
+      <FormFieldset legend="Validity">
+        <form.AppField name="validFrom">
+          {(field) => (
+            <field.DateTimeField
+              id="discount-valid-from"
+              label="From (optional)"
+              description="Leave blank to open immediately."
+            />
+          )}
+        </form.AppField>
+        <form.AppField name="validUntil">
+          {(field) => (
+            <field.DateTimeField
+              id="discount-valid-until"
+              label="Until (optional)"
+              description="Leave blank to never expire."
+            />
+          )}
+        </form.AppField>
+      </FormFieldset>
       <form.AppField name="active">
         {(field) => <field.SwitchField id="discount-active" label="Active" inline />}
       </form.AppField>

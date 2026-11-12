@@ -1,3 +1,4 @@
+import { FormFieldset } from "@/components/forms/form-fieldset";
 import { RectangleHorizontalIcon, RectangleVerticalIcon } from "lucide-react";
 import { Card, CardPanel, CardHeader, CardTitle } from "@/components/ui/card";
 import { Label } from "@/components/ui/label";
@@ -96,53 +97,55 @@ export function SheetSettingsCard({
             </Select>
           </Stack>
 
-          <UnitField
-            label="Margin"
-            path="sheetMarginMm"
-            id="sheet-margin"
-            unit="mm"
-            min={MIN_SHEET_MARGIN_MM}
-            max={MAX_SHEET_MARGIN_MM}
-            step={0.5}
-            value={config.sheetMarginMm}
-            hideError
-            onChange={(value) => form.setFieldValue("sheetMarginMm", value)}
-            fieldIssue={fieldIssue}
-            hasIssue={hasIssue}
-          />
+          <FormFieldset legend="Spacing">
+            <UnitField
+              label="Margin"
+              path="sheetMarginMm"
+              id="sheet-margin"
+              unit="mm"
+              min={MIN_SHEET_MARGIN_MM}
+              max={MAX_SHEET_MARGIN_MM}
+              step={0.5}
+              value={config.sheetMarginMm}
+              hideError
+              onChange={(value) => form.setFieldValue("sheetMarginMm", value)}
+              fieldIssue={fieldIssue}
+              hasIssue={hasIssue}
+            />
 
-          <Row gap={4}>
-            <UnitField
-              label="Horizontal gap"
-              path="sheetBadgeGapXMm"
-              id="sheet-badge-gap-x"
-              className="flex-1"
-              unit="mm"
-              min={MIN_SHEET_BADGE_GAP_MM}
-              max={MAX_SHEET_BADGE_GAP_MM}
-              step={0.5}
-              value={config.sheetBadgeGapXMm}
-              hideError
-              onChange={(value) => form.setFieldValue("sheetBadgeGapXMm", value)}
-              fieldIssue={fieldIssue}
-              hasIssue={hasIssue}
-            />
-            <UnitField
-              label="Vertical gap"
-              path="sheetBadgeGapYMm"
-              id="sheet-badge-gap-y"
-              className="flex-1"
-              unit="mm"
-              min={MIN_SHEET_BADGE_GAP_MM}
-              max={MAX_SHEET_BADGE_GAP_MM}
-              step={0.5}
-              value={config.sheetBadgeGapYMm}
-              hideError
-              onChange={(value) => form.setFieldValue("sheetBadgeGapYMm", value)}
-              fieldIssue={fieldIssue}
-              hasIssue={hasIssue}
-            />
-          </Row>
+            <Row gap={4}>
+              <UnitField
+                label="Horizontal gap"
+                path="sheetBadgeGapXMm"
+                id="sheet-badge-gap-x"
+                className="flex-1"
+                unit="mm"
+                min={MIN_SHEET_BADGE_GAP_MM}
+                max={MAX_SHEET_BADGE_GAP_MM}
+                step={0.5}
+                value={config.sheetBadgeGapXMm}
+                hideError
+                onChange={(value) => form.setFieldValue("sheetBadgeGapXMm", value)}
+                fieldIssue={fieldIssue}
+                hasIssue={hasIssue}
+              />
+              <UnitField
+                label="Vertical gap"
+                path="sheetBadgeGapYMm"
+                id="sheet-badge-gap-y"
+                className="flex-1"
+                unit="mm"
+                min={MIN_SHEET_BADGE_GAP_MM}
+                max={MAX_SHEET_BADGE_GAP_MM}
+                step={0.5}
+                value={config.sheetBadgeGapYMm}
+                hideError
+                onChange={(value) => form.setFieldValue("sheetBadgeGapYMm", value)}
+                fieldIssue={fieldIssue}
+                hasIssue={hasIssue}
+              />
+            </Row>
+          </FormFieldset>
           <FieldError message={fieldIssue("sheetMarginMm")} />
           <FieldError message={fieldIssue("sheetBadgeGapXMm")} />
           <FieldError message={fieldIssue("sheetBadgeGapYMm")} />

@@ -1,3 +1,4 @@
+import { FormFieldset } from "@/components/forms/form-fieldset";
 import { useState } from "react";
 import { useMutation } from "convex/react";
 import { toast, toastError } from "@/lib/toast";
@@ -315,14 +316,14 @@ export function EventDetailsSettingsCard({ event }: { event: EventDoc }) {
               <form.AppField name="slug">
                 {(field) => <field.TextField id="slug" label="URL slug" required />}
               </form.AppField>
-              <div className="grid gap-4 sm:grid-cols-2">
+              <FormFieldset legend="Dates" className="grid gap-4 sm:grid-cols-2">
                 <form.AppField name="startDate">
                   {(field) => <field.DateField id="start" label="Start" />}
                 </form.AppField>
                 <form.AppField name="endDate">
                   {(field) => <field.DateField id="end" label="End" />}
                 </form.AppField>
-              </div>
+              </FormFieldset>
               <form.AppField name="location">
                 {() => <EventLocationField id="location" />}
               </form.AppField>

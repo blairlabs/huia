@@ -1,16 +1,16 @@
+import { Link } from "@tanstack/react-router";
 import { useState } from "react";
 import { useMutation } from "convex/react";
 import { toast, toastError } from "@/lib/toast";
 import { EyeIcon } from "lucide-react";
 import { api } from "@/convex/_generated/api";
 import type { Id } from "@/convex/_generated/dataModel";
-import { Button, buttonVariants } from "@/components/ui/button";
+import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Row, Stack } from "@/components/layout";
 import { Text } from "@/components/text";
 import { env } from "@/lib/env";
-import { cn } from "@/lib/utils";
 
 export function EventPreviewLink({
   eventId,
@@ -57,15 +57,13 @@ export function EventPreviewLink({
             onFocus={(event) => event.currentTarget.select()}
           />
           <Row gap={2} className="flex-wrap">
-            <a
-              href={previewUrl}
-              target="_blank"
-              rel="noreferrer"
-              className={cn(buttonVariants({ variant: "outline" }))}
+            <Button
+              variant="outline"
+              render={<Link to={previewUrl} target="_blank" rel="noreferrer" />}
             >
               <EyeIcon size={16} />
               Open preview
-            </a>
+            </Button>
             <Button variant="outline" onClick={() => void regenerate()} disabled={regenerating}>
               {regenerating ? "Regenerating…" : "Regenerate link"}
             </Button>

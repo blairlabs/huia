@@ -13,11 +13,10 @@ import { MailIcon, PrinterIcon, Trash2Icon } from "lucide-react";
 import { api } from "@/convex/_generated/api";
 import type { Id } from "@/convex/_generated/dataModel";
 import { Badge } from "@/components/ui/badge";
-import { Button, buttonVariants } from "@/components/ui/button";
+import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import type { DataTableFeatures } from "@/components/ui/data-table";
 import { Text } from "@/components/text";
-import { cn } from "@/lib/utils";
 import { answerHasValue } from "@/shared/participant-answers";
 import { useBadgePrint } from "@/features/printables/use-badge-print";
 import { BulkActionsBar } from "@/components/data-table/bulk-actions-bar";
@@ -313,15 +312,20 @@ export function ParticipantsDataTable({
       }
       bulkBar={
         <BulkActionsBar selectedCount={selectedCount}>
-          <Link
-            to="/dashboard/events/$event/printables"
-            params={{ event: eventId }}
-            search={{ ids: selectedIds.join(",") }}
-            className={cn(buttonVariants({ variant: "outline", size: "sm" }))}
+          <Button
+            variant="outline"
+            size="sm"
+            render={
+              <Link
+                to="/dashboard/events/$event/printables"
+                params={{ event: eventId }}
+                search={{ ids: selectedIds.join(",") }}
+              />
+            }
           >
             <PrinterIcon size={16} />
             Print badges
-          </Link>
+          </Button>
           <CsvExportButton
             onClick={() => void exportSelected(selectedIds)}
             exporting={exportingSelected}

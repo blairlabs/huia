@@ -5,7 +5,7 @@ import { MailIcon } from "lucide-react";
 import { api } from "@/convex/_generated/api";
 import { Row, Stack } from "@/components/layout";
 import { Text } from "@/components/text";
-import { buttonVariants } from "@/components/ui/button";
+import { Button } from "@/components/ui/button";
 import { Empty, EmptyDescription, EmptyHeader, EmptyTitle } from "@/components/ui/empty";
 import {
   Table,
@@ -18,7 +18,6 @@ import {
 import { CampaignStatusBadge } from "@/features/communications/status-badge";
 import { CommunicationsSkeleton } from "@/features/communications/communications-skeleton";
 import { formatDateTime } from "@/lib/format";
-import { cn } from "@/lib/utils";
 import { LIST_LIMIT } from "@/shared/limits";
 import { useEvent } from "@/lib/use-event";
 import { useOrg } from "@/lib/use-org";
@@ -49,14 +48,14 @@ function Communications() {
           <Text variant="muted">Email your participants, now or scheduled.</Text>
         </Stack>
         {isAdmin ? (
-          <Link
-            to="/dashboard/events/$event/communications/new"
-            params={{ event: eventId }}
-            className={cn(buttonVariants({}))}
+          <Button
+            render={
+              <Link to="/dashboard/events/$event/communications/new" params={{ event: eventId }} />
+            }
           >
             <MailIcon size={16} />
             New email
-          </Link>
+          </Button>
         ) : null}
       </Row>
 

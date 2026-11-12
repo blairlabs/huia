@@ -3,7 +3,7 @@ import { useQuery } from "@tanstack/react-query";
 import { convexQuery } from "@convex-dev/react-query";
 import { EyeIcon } from "lucide-react";
 import { api } from "@/convex/_generated/api";
-import { buttonVariants } from "@/components/ui/button";
+import { Button } from "@/components/ui/button";
 import { Empty, EmptyDescription, EmptyHeader, EmptyTitle } from "@/components/ui/empty";
 import { Row, Stack } from "@/components/layout";
 import { Text } from "@/components/text";
@@ -13,7 +13,6 @@ import { DashboardContentSkeleton } from "@/components/skeletons/dashboard-conte
 import { EventRowsSkeleton } from "@/components/skeletons/skeleton-parts";
 import { env } from "@/lib/env";
 import { formatEventDates } from "@/lib/format";
-import { cn } from "@/lib/utils";
 import { useOrg } from "@/lib/use-org";
 
 export const Route = createFileRoute("/dashboard/")({ component: OrgOverview });
@@ -44,15 +43,10 @@ function OrgOverview() {
     <Stack gap={6}>
       <Row className="items-start justify-between">
         <Text variant="title">{org.name}</Text>
-        <a
-          href={env.VITE_APP_URL}
-          target="_blank"
-          rel="noreferrer"
-          className={cn(buttonVariants({ size: "lg" }))}
-        >
+        <Button size="lg" render={<Link to={env.VITE_APP_URL} target="_blank" rel="noreferrer" />}>
           <EyeIcon size={16} />
           View public page
-        </a>
+        </Button>
       </Row>
 
       <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">

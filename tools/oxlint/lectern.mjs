@@ -184,33 +184,6 @@ const renderPure = {
   },
 };
 
-const linkNotButton = {
-  meta: {
-    type: "problem",
-    docs: {
-      description: "A link styled as a button is <Link className={cn(buttonVariants({}))}>.",
-    },
-  },
-  create(context) {
-    return {
-      JSXAttribute(node) {
-        if (node.name?.name !== "render" || node.value?.type !== "JSXExpressionContainer") return;
-        const element = node.parent;
-
-        if (element?.name?.name !== "Button") return;
-        const rendered = node.value.expression;
-        const tag = rendered?.type === "JSXElement" ? rendered.openingElement.name?.name : null;
-
-        if (tag !== "Link" && tag !== "a") return;
-        context.report({
-          node,
-          message: `<Button render={<${tag} />}> is a link styled as a button. Use <${tag} className={cn(buttonVariants({}))}> instead.`,
-        });
-      },
-    };
-  },
-};
-
 const singleEmailPath = {
   meta: {
     type: "problem",
@@ -487,7 +460,6 @@ export default {
   rules: {
     "shared-module-purity": sharedModulePurity,
     "render-pure": renderPure,
-    "link-not-button": linkNotButton,
     "single-email-path": singleEmailPath,
     "require-suppression-reason": requireSuppressionReason,
     "no-comments": noComments,

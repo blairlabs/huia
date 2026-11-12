@@ -8,12 +8,11 @@ import { Container, Stack } from "@/components/layout";
 import { PublicPage } from "@/components/public/public-page";
 import { Text } from "@/components/text";
 import { SuccessSkeleton } from "@/components/public/public-page-skeletons";
-import { Button, buttonVariants } from "@/components/ui/button";
+import { Button } from "@/components/ui/button";
 import { Card, CardPanel } from "@/components/ui/card";
 import { api } from "@/convex/_generated/api";
 import { clearCheckoutAttempt } from "@/features/registration/checkout-attempt";
 import { publicEventQuery } from "@/features/public-event/use-public-event";
-import { cn } from "@/lib/utils";
 
 type CheckoutStatus = FunctionReturnType<typeof api.checkouts.lifecycle.statusBySession>;
 
@@ -74,13 +73,9 @@ function PaymentStatusContent({
             Payment received. Your ticket is ready and a confirmation email is on its way.
           </Text>
         </Stack>
-        <Link
-          to="/t/$token"
-          params={{ token: accessToken ?? "" }}
-          className={cn(buttonVariants({ size: "lg" }))}
-        >
+        <Button size="lg" render={<Link to="/t/$token" params={{ token: accessToken ?? "" }} />}>
           View your ticket
-        </Link>
+        </Button>
       </>
     ),
     emailed: (

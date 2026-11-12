@@ -1,6 +1,6 @@
 import { Link } from "@tanstack/react-router";
 import type { Id } from "@/convex/_generated/dataModel";
-import { buttonVariants } from "@/components/ui/button";
+import { Button } from "@/components/ui/button";
 import { Card, CardAction, CardPanel, CardHeader, CardTitle } from "@/components/ui/card";
 import { Label } from "@/components/ui/label";
 import {
@@ -109,9 +109,9 @@ export function OrgLogoSettingsCard({
       {config.showLogo ? (
         <CardPanel>
           <Stack gap={4}>
-            <Link to="/dashboard/settings" className={buttonVariants({ variant: "outline" })}>
+            <Button variant="outline" render={<Link to="/dashboard/settings" />}>
               Change organisation logo
-            </Link>
+            </Button>
             <LogoAlignmentSelect
               id="org-logo-alignment"
               value={config.orgLogoAlignment}

@@ -71,7 +71,13 @@ function RollingTicketQr({ accessToken }: { accessToken: string }) {
   if (payload) {
     return (
       <div className="rounded-xl bg-white p-3">
-        <QRCode value={payload} size={220} fgColor="#000000" bgColor="#ffffff" />
+        <QRCode
+          aria-label="Ticket QR code"
+          value={payload}
+          size={220}
+          fgColor="#000000"
+          bgColor="#ffffff"
+        />
       </div>
     );
   }

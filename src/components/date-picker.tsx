@@ -60,6 +60,7 @@ export function DatePicker({
       <PopoverPopup align="start" className="w-auto">
         <Calendar
           mode="single"
+          weekStartsOn={1}
           selected={selected}
           defaultMonth={selected ?? minDate}
           disabled={minDate ? { before: minDate } : undefined}
@@ -131,16 +132,23 @@ function TimeInput({
     setDraft(value);
   }
 
+  function commit(text: string) {
+    const time = parseTime(text);
+
+    setDraft(time ?? value);
+
+    if (time && time !== value) onValueChange(time);
+  }
+
   return (
     <Autocomplete
       items={TIME_OPTIONS}
       value={draft}
       filter={matchesTime}
-      onValueChange={(next) => {
+      onValueChange={(next, details) => {
         setDraft(next);
-        const time = parseTime(next);
 
-        if (time) onValueChange(time);
+        if (details.reason === "item-press") commit(next);
       }}
     >
       <AutocompleteInput
@@ -150,8 +158,9 @@ function TimeInput({
         placeholder="HH:MM"
         showTrigger={false}
         startAddon={<ClockIcon />}
+        onFocus={(event) => event.currentTarget.select()}
         onBlur={() => {
-          setDraft(parseTime(draft) ?? value);
+          commit(draft);
           onBlur?.();
         }}
       />

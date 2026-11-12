@@ -12,9 +12,9 @@ export function FormFieldset({
   children: ReactNode;
 }) {
   return (
-    <Fieldset className={cn("flex flex-col gap-3", className)}>
-      <FieldsetLegend className="mb-1 text-sm">{legend}</FieldsetLegend>
-      {children}
+    <Fieldset className="flex flex-col gap-3">
+      <FieldsetLegend className="text-sm">{legend}</FieldsetLegend>
+      <div className={cn("flex flex-col gap-4", className)}>{children}</div>
     </Fieldset>
   );
 }

@@ -74,7 +74,7 @@ function EventSettings() {
                       eventId={eventId}
                       onDeleted={() => navigate({ to: "/dashboard/events" })}
                     >
-                      <Button variant="destructive">Delete event</Button>
+                      <Button variant="destructive-outline">Delete event</Button>
                     </DeleteEventDialog>
                   </CardPanel>
                 </Card>

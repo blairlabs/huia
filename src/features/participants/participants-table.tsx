@@ -327,7 +327,7 @@ export function ParticipantsDataTable({
             onClick={() => void exportSelected(selectedIds)}
             exporting={exportingSelected}
           />
-          <Button variant="destructive" size="sm" onClick={() => setBulkDeleteOpen(true)}>
+          <Button variant="destructive-outline" size="sm" onClick={() => setBulkDeleteOpen(true)}>
             <HugeiconsIcon icon={Delete02Icon} size={16} />
             Delete
           </Button>

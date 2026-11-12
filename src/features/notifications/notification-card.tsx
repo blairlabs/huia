@@ -139,7 +139,7 @@ export function NotificationCard({
                 toast.success("Notification deleted");
               }}
             >
-              <Button type="button" variant="destructive" size="sm">
+              <Button type="button" variant="destructive-outline" size="sm">
                 Delete
               </Button>
             </ActionConfirmationDialog>

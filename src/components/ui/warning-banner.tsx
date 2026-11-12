@@ -69,20 +69,20 @@ export function WarningBanner({
       gap={3}
       role="alert"
       className={cn(
-        "border-b border-amber-300 bg-amber-100 px-4 py-2 text-sm text-amber-900 dark:border-amber-900 dark:bg-amber-950 dark:text-amber-50",
+        "border-b border-warning/32 bg-warning/8 px-4 py-2 text-sm text-warning-foreground",
         className,
       )}
     >
-      <HugeiconsIcon icon={Alert02Icon} strokeWidth={2} className="size-5 shrink-0" />
+      <HugeiconsIcon icon={Alert02Icon} strokeWidth={2} className="size-4 shrink-0 text-warning" />
       <p className="flex-1">{children}</p>
       {storageKey && (
         <Button
           variant="ghost"
           size="icon-sm"
           onClick={dismiss}
-          className="shrink-0 hover:bg-amber-100 dark:hover:bg-amber-900"
+          className="shrink-0 text-warning-foreground hover:bg-warning/16"
         >
-          <HugeiconsIcon icon={Cancel01Icon} strokeWidth={2} className="size-4" />
+          <HugeiconsIcon icon={Cancel01Icon} strokeWidth={2} />
           <span className="sr-only">Dismiss</span>
         </Button>
       )}

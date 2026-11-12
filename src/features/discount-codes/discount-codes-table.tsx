@@ -540,7 +540,7 @@ export function DiscountCodesDataTable({
             Deactivate
           </Button>
           <Button
-            variant="destructive"
+            variant="destructive-outline"
             size="sm"
             disabled={bulkPending}
             onClick={() => setBulkDeleteOpen(true)}

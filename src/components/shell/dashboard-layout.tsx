@@ -1,3 +1,6 @@
+import { Kbd, KbdGroup } from "@/components/ui/kbd";
+import { Tooltip, TooltipPopup, TooltipTrigger } from "@/components/ui/tooltip";
+import { useModifierKeyLabel } from "@/hooks/use-modifier-key-label";
 import type { ReactNode } from "react";
 import { Separator } from "@/components/ui/separator";
 import { SidebarInset, SidebarProvider, SidebarTrigger } from "@/components/ui/sidebar";
@@ -13,6 +16,8 @@ export function DashboardLayout({
   children: ReactNode;
   accentCss?: string | null;
 }) {
+  const modifierKey = useModifierKeyLabel();
+
   return (
     <SidebarProvider>
       {accentCss ? <style>{accentCss}</style> : null}
@@ -20,7 +25,16 @@ export function DashboardLayout({
       <SidebarInset>
         <BrowserWarningBanner />
         <header className="flex h-14 shrink-0 items-center gap-2 border-b px-4">
-          <SidebarTrigger className="-ml-1" />
+          <Tooltip>
+            <TooltipTrigger render={<SidebarTrigger className="-ml-1" />} />
+            <TooltipPopup>
+              Toggle sidebar{" "}
+              <KbdGroup>
+                <Kbd>{modifierKey}</Kbd>
+                <Kbd>B</Kbd>
+              </KbdGroup>
+            </TooltipPopup>
+          </Tooltip>
           <Separator orientation="vertical" className="mx-1 my-auto h-4" />
           <DashboardBreadcrumbs />
         </header>

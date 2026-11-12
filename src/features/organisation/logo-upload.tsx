@@ -1,12 +1,11 @@
 import { useState } from "react";
 import { useMutation } from "convex/react";
-import { toast } from "sonner";
+import { toast, toastError } from "@/lib/toast";
 import { api } from "@/convex/_generated/api";
 import { LOGO_MAX_BYTES } from "@/shared/limits";
 import { UploadDropzone, type CurrentPreview } from "@/components/ui/upload";
 import { Stack } from "@/components/layout";
 import { Label } from "@/components/ui/label";
-import { toastError } from "@/lib/toast";
 import { uploadFileWithWorkflow } from "@/lib/upload-workflow";
 import { resizeImage } from "@/lib/resize-image";
 

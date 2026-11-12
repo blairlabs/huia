@@ -1,5 +1,5 @@
 import { useMutation } from "convex/react";
-import { toast } from "sonner";
+import { toast } from "@/lib/toast";
 import { api } from "@/convex/_generated/api";
 import { ActionConfirmationDialog } from "@/components/action-confirmation-dialog";
 import type { DiscountCode } from "@/features/discount-codes/discount-code-types";

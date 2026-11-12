@@ -1,6 +1,6 @@
 import { useMemo, useState } from "react";
 import { useMutation } from "convex/react";
-import { toast } from "sonner";
+import { toast, toastError } from "@/lib/toast";
 import type { FunctionReturnType } from "convex/server";
 import { api } from "@/convex/_generated/api";
 import type { Id } from "@/convex/_generated/dataModel";
@@ -20,7 +20,6 @@ import { Row, Stack } from "@/components/layout";
 import { EntityAvatar } from "@/components/entity-avatar";
 import { ActionConfirmationDialog } from "@/components/action-confirmation-dialog";
 import { describeFilteredListCount, describeListCount } from "@/lib/describe-list-count";
-import { toastError } from "@/lib/toast";
 
 type PeopleList = FunctionReturnType<typeof api.memberships.listPeople>;
 

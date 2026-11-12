@@ -32,10 +32,9 @@ import { CommunicationDetailSkeleton } from "@/features/communications/communica
 import { SendScheduledEmailDialog } from "@/features/communications/send-scheduled-email-dialog";
 import { CampaignStatusBadge } from "@/features/communications/status-badge";
 import { formatDateTime } from "@/lib/format";
-import { toastError } from "@/lib/toast";
+import { toast, toastError } from "@/lib/toast";
 import { useOrg } from "@/lib/use-org";
 import { useOrgTimeZone } from "@/hooks/use-org-time-zone";
-import { toast } from "sonner";
 
 type DeliveryStatus = Doc<"emailDeliveries">["status"];
 

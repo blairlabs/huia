@@ -12,8 +12,7 @@ import { Card, CardPanel } from "@/components/ui/card";
 import { FieldDescription, FieldLabel } from "@/components/ui/field";
 import { MAX_CAMPAIGN_SCHEDULE_AHEAD_MS } from "@/shared/limits";
 import { formatDateTimeInputValue } from "@/lib/format";
-import { toastError } from "@/lib/toast";
-import { toast } from "sonner";
+import { toast, toastError } from "@/lib/toast";
 
 type Variable = { key: string; label: string };
 

@@ -1,5 +1,5 @@
 import { useMutation } from "convex/react";
-import { toast } from "sonner";
+import { toast, toastError } from "@/lib/toast";
 import { z } from "zod";
 import { api } from "@/convex/_generated/api";
 import type { useOrg } from "@/lib/use-org";
@@ -9,7 +9,6 @@ import { OrgSettingsFormCard } from "@/features/organisation/org-settings-form-c
 import { Stack } from "@/components/layout";
 import { LogoUpload } from "@/features/organisation/logo-upload";
 import { AccentPreview } from "@/features/organisation/accent-preview";
-import { toastError } from "@/lib/toast";
 
 type Org = NonNullable<ReturnType<typeof useOrg>["org"]>;
 

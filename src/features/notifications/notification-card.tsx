@@ -1,6 +1,6 @@
 import { useState } from "react";
 import { useAction, useMutation } from "convex/react";
-import { toast } from "sonner";
+import { toast, toastError } from "@/lib/toast";
 import { api } from "@/convex/_generated/api";
 import { notificationEventLabel } from "@/shared/notification-events";
 import { ActionConfirmationDialog } from "@/components/action-confirmation-dialog";
@@ -10,7 +10,6 @@ import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Card, CardPanel, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { formatDateTime } from "@/lib/format";
-import { toastError } from "@/lib/toast";
 import {
   notificationChannelLabel,
   type NotificationRecord,

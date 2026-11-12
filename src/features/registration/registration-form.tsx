@@ -2,7 +2,7 @@ import { useEffect, useRef } from "react";
 import { useNavigate } from "@tanstack/react-router";
 import { useAction, useMutation } from "convex/react";
 import type { FunctionArgs } from "convex/server";
-import { toast } from "sonner";
+import { toast, toastError } from "@/lib/toast";
 import { z } from "zod";
 import { PublicRegisterBreadcrumb } from "@/components/public/public-breadcrumbs";
 import { PolicyLinks } from "@/components/public/policy-links";
@@ -19,7 +19,6 @@ import {
   saveCheckoutAttempt,
 } from "@/features/registration/checkout-attempt";
 import type { PublicEvent } from "@/features/public-event/use-public-event";
-import { toastError } from "@/lib/toast";
 
 type RegisterArgs = FunctionArgs<typeof api.registrations.register>;
 

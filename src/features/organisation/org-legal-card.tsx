@@ -1,12 +1,11 @@
 import { useMutation } from "convex/react";
-import { toast } from "sonner";
+import { toast, toastError } from "@/lib/toast";
 import { z } from "zod";
 import { api } from "@/convex/_generated/api";
 import type { useOrg } from "@/lib/use-org";
 import { useAppForm } from "@/components/forms/form";
 import { resetIfUnedited, useSyncedForm } from "@/hooks/use-synced-form";
 import { OrgSettingsFormCard } from "@/features/organisation/org-settings-form-card";
-import { toastError } from "@/lib/toast";
 import { POLICY_URL_MAX_CHARS } from "@/shared/limits";
 
 type Org = NonNullable<ReturnType<typeof useOrg>["org"]>;

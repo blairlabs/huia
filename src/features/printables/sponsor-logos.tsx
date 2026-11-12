@@ -1,5 +1,5 @@
 import { useMutation } from "convex/react";
-import { toast } from "sonner";
+import { toast, toastError } from "@/lib/toast";
 import {
   DndContext,
   closestCenter,
@@ -26,7 +26,6 @@ import { Row, Stack } from "@/components/layout";
 import { Text } from "@/components/text";
 import { cn } from "@/lib/utils";
 import { reorderByDragEvent } from "@/features/printables/dnd-reorder";
-import { toastError } from "@/lib/toast";
 import { UploadFilesSequentiallyError, uploadFilesSequentially } from "@/lib/upload-workflow";
 
 type SponsorLogo = { storageId: Id<"_storage">; order: number; url: string };

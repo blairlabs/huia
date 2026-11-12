@@ -4,7 +4,7 @@ import { useMutation } from "convex/react";
 import { useQuery } from "@tanstack/react-query";
 import { convexQuery } from "@convex-dev/react-query";
 import type { FunctionReturnType } from "convex/server";
-import { toast } from "sonner";
+import { toast, toastError } from "@/lib/toast";
 import { HugeiconsIcon } from "@hugeicons/react";
 import { Download04Icon, PrinterIcon } from "@hugeicons/core-free-icons";
 import { api } from "@/convex/_generated/api";
@@ -38,7 +38,6 @@ import { badgeConfigSchema, firstBadgeConfigError } from "@/shared/badge-config"
 import { useAppForm } from "@/components/forms/form";
 import { UnsavedChangesGuard } from "@/components/forms/unsaved-changes-guard";
 import { resetIfUnedited, useSyncedForm } from "@/hooks/use-synced-form";
-import { toastError } from "@/lib/toast";
 import type { EventDoc, OrgDoc } from "@/lib/convex-queries";
 import { useEvent } from "@/lib/use-event";
 import { useOrg } from "@/lib/use-org";

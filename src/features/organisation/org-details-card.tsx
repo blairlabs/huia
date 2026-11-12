@@ -1,5 +1,5 @@
 import { useMutation } from "convex/react";
-import { toast } from "sonner";
+import { toast, toastError } from "@/lib/toast";
 import { z } from "zod";
 import { api } from "@/convex/_generated/api";
 import type { useOrg } from "@/lib/use-org";
@@ -11,7 +11,6 @@ import { Text } from "@/components/text";
 import { RichTextEditor } from "@/components/rich-text/rich-text-editor";
 import { richTextFieldSchema } from "@/components/rich-text/rich-text-content";
 import { richTextToPlainText } from "@/shared/rich-text-plain-text";
-import { toastError } from "@/lib/toast";
 
 type Org = NonNullable<ReturnType<typeof useOrg>["org"]>;
 

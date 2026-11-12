@@ -2,7 +2,7 @@ import { useCallback, useState } from "react";
 import { useMutation } from "convex/react";
 import { useQuery } from "@tanstack/react-query";
 import { convexQuery } from "@convex-dev/react-query";
-import { toast } from "sonner";
+import { toast, toastError } from "@/lib/toast";
 import { HugeiconsIcon } from "@hugeicons/react";
 import { PrinterIcon } from "@hugeicons/core-free-icons";
 import { api } from "@/convex/_generated/api";
@@ -16,7 +16,6 @@ import { Text } from "@/components/text";
 import { UndoCheckInDialog } from "@/features/check-in/undo-check-in-dialog";
 import { QrScanner } from "@/features/check-in/qr-scanner";
 import { useBadgePrint } from "@/features/printables/use-badge-print";
-import { toastError } from "@/lib/toast";
 import { useDebouncedValue } from "@/features/check-in/use-debounced-value";
 import { useEvent } from "@/lib/use-event";
 

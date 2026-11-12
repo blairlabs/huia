@@ -1,8 +1,7 @@
 import { useMemo, useState } from "react";
 import { Link } from "@tanstack/react-router";
 import { useConvex, useAction } from "convex/react";
-import { toast } from "sonner";
-import { toastError } from "@/lib/toast";
+import { toast, toastError } from "@/lib/toast";
 import {
   type ColumnDef,
   type ColumnFiltersState,

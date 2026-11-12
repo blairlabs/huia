@@ -1,6 +1,6 @@
 import { useMemo } from "react";
 import { useMutation } from "convex/react";
-import { toast } from "sonner";
+import { toast, toastError } from "@/lib/toast";
 import { z } from "zod";
 import { api } from "@/convex/_generated/api";
 import { isValidTimeZone } from "@/shared/time-zone";
@@ -9,7 +9,6 @@ import { useAppForm } from "@/components/forms/form";
 import { resetIfUnedited, useSyncedForm } from "@/hooks/use-synced-form";
 import { OrgSettingsFormCard } from "@/features/organisation/org-settings-form-card";
 import { supportedTimeZones } from "@/lib/format";
-import { toastError } from "@/lib/toast";
 
 type Org = NonNullable<ReturnType<typeof useOrg>["org"]>;
 

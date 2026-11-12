@@ -1,6 +1,6 @@
 import { useCallback, useMemo, useState } from "react";
 import { useMutation } from "convex/react";
-import { toast } from "sonner";
+import { toast, toastError } from "@/lib/toast";
 import { z } from "zod";
 import { type ColumnDef, useTable } from "@tanstack/react-table";
 import { HugeiconsIcon } from "@hugeicons/react";
@@ -28,7 +28,6 @@ import {
   priceFromInput,
   priceToInput,
 } from "@/lib/format";
-import { toastError } from "@/lib/toast";
 import { useOrgTimeZone } from "@/hooks/use-org-time-zone";
 import type { CappedList } from "@/shared/capped-list";
 import { BulkDeleteDiscountCodesDialog } from "@/features/discount-codes/bulk-delete-discount-codes-dialog";

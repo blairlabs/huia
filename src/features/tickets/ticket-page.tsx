@@ -3,7 +3,7 @@ import { notFound } from "@tanstack/react-router";
 import { useConvex, useAction } from "convex/react";
 import { useQuery } from "@tanstack/react-query";
 import { convexQuery } from "@convex-dev/react-query";
-import { toast } from "sonner";
+import { toast, toastError } from "@/lib/toast";
 import { api } from "@/convex/_generated/api";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
@@ -15,7 +15,6 @@ import { EntityAvatar } from "@/components/entity-avatar";
 import { QrCode } from "@/features/tickets/qr-code";
 import { TicketSkeleton } from "@/components/public/public-page-skeletons";
 import { formatEventDates } from "@/lib/format";
-import { toastError } from "@/lib/toast";
 import { buildAllDayEventIcs, downloadIcs, icsFilename } from "@/features/tickets/ics";
 
 const QR_REFRESH_BUFFER_MS = 250;

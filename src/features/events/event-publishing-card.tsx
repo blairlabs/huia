@@ -1,6 +1,6 @@
 import { useState } from "react";
 import { useMutation } from "convex/react";
-import { toast } from "sonner";
+import { toast, toastError } from "@/lib/toast";
 import { api } from "@/convex/_generated/api";
 import { Button } from "@/components/ui/button";
 import { Card, CardPanel, CardHeader, CardTitle } from "@/components/ui/card";
@@ -17,7 +17,6 @@ import { Text } from "@/components/text";
 import { nextEventStatuses, type EventStatus } from "@/shared/event-status";
 import { eventStatusLabel } from "@/features/events/event-status";
 import { EventPreviewLink } from "@/features/events/event-preview-link";
-import { toastError } from "@/lib/toast";
 import type { EventDoc } from "@/lib/convex-queries";
 
 export function EventPublishingCard({ event, isAdmin }: { event: EventDoc; isAdmin: boolean }) {

@@ -1,7 +1,7 @@
 import { useCallback, useState } from "react";
 import { useMutation } from "convex/react";
 import { useQuery } from "@tanstack/react-query";
-import { toast } from "sonner";
+import { toast, toastError } from "@/lib/toast";
 import { z } from "zod";
 import { api } from "@/convex/_generated/api";
 import type { Doc } from "@/convex/_generated/dataModel";
@@ -23,7 +23,6 @@ import { Input } from "@/components/ui/input";
 import { Text } from "@/components/text";
 import { resizeImage } from "@/lib/resize-image";
 import { uploadFileWithWorkflow } from "@/lib/upload-workflow";
-import { toastError } from "@/lib/toast";
 import { currentUserQuery } from "@/lib/convex-queries";
 
 const AVATAR_SOURCE_MAX_BYTES = 5 * 1024 * 1024;

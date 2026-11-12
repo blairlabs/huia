@@ -1,6 +1,6 @@
 import { useState } from "react";
 import { useMutation } from "convex/react";
-import { toast } from "sonner";
+import { toast, toastError } from "@/lib/toast";
 import { HugeiconsIcon } from "@hugeicons/react";
 import { ViewIcon, GlobeIcon } from "@hugeicons/core-free-icons";
 import { api } from "@/convex/_generated/api";
@@ -10,7 +10,6 @@ import { Row } from "@/components/layout";
 import { nextEventStatuses, type EventStatus } from "@/shared/event-status";
 import { eventStatusLabel } from "@/features/events/event-status";
 import { DuplicateEventDialog } from "@/features/events/duplicate-event-dialog";
-import { toastError } from "@/lib/toast";
 import { cn } from "@/lib/utils";
 
 export function EventOverviewActions({

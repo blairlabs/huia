@@ -1,6 +1,6 @@
 import { useState } from "react";
 import { useMutation } from "convex/react";
-import { toast } from "sonner";
+import { toast, toastError } from "@/lib/toast";
 import { HugeiconsIcon } from "@hugeicons/react";
 import { ViewIcon } from "@hugeicons/core-free-icons";
 import { api } from "@/convex/_generated/api";
@@ -11,7 +11,6 @@ import { Label } from "@/components/ui/label";
 import { Row, Stack } from "@/components/layout";
 import { Text } from "@/components/text";
 import { env } from "@/lib/env";
-import { toastError } from "@/lib/toast";
 import { cn } from "@/lib/utils";
 
 export function EventPreviewLink({

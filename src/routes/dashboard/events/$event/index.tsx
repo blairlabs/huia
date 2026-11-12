@@ -1,3 +1,4 @@
+import { Meter } from "@/components/ui/meter";
 import { CircleAlertIcon } from "lucide-react";
 import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
 import { createFileRoute, notFound } from "@tanstack/react-router";
@@ -86,6 +87,15 @@ function EventOverview() {
               : stats?.registrations
           }
           loading={isStatsLoading}
+          footer={
+            event.capacity > 0 && stats ? (
+              <Meter
+                aria-label="Registrations against capacity"
+                value={Math.min(stats.registrations, event.capacity)}
+                max={event.capacity}
+              />
+            ) : null
+          }
         />
         <StatCard label="Checked in" value={stats?.checkedIn} loading={isStatsLoading} />
         <StatCard

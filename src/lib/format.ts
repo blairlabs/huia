@@ -139,3 +139,26 @@ export function parseTicketPriceCents(value: string): number | null {
 
   return cents;
 }
+
+const monthShortFormat = new Intl.DateTimeFormat(APP_LOCALE, { month: "short" });
+
+export function formatMonthShort(date: Date): string {
+  return monthShortFormat.format(date);
+}
+
+const pickerDateFormat = new Intl.DateTimeFormat(APP_LOCALE, { dateStyle: "medium" });
+
+export function formatPickerDate(date: Date): string {
+  return pickerDateFormat.format(date);
+}
+
+export function dateInputToLocalDate(value: string): Date | undefined {
+  if (!isValidEventDateInput(value)) return undefined;
+  const [year, month, day] = value.split("-").map(Number);
+
+  return new Date(year, month - 1, day);
+}
+
+export function localDateToDateInput(date: Date): string {
+  return `${date.getFullYear()}-${pad(date.getMonth() + 1)}-${pad(date.getDate())}`;
+}

@@ -3,8 +3,7 @@ import { useMutation } from "convex/react";
 import { useQuery } from "@tanstack/react-query";
 import { convexQuery } from "@convex-dev/react-query";
 import { toast, toastError } from "@/lib/toast";
-import { HugeiconsIcon } from "@hugeicons/react";
-import { PrinterIcon } from "@hugeicons/core-free-icons";
+import { PrinterIcon } from "lucide-react";
 import { api } from "@/convex/_generated/api";
 import type { Id } from "@/convex/_generated/dataModel";
 import { Button } from "@/components/ui/button";
@@ -133,7 +132,7 @@ export function CheckInPage() {
                           disabled={!reg.ticket || printingRegistrationId === reg._id}
                           onClick={() => void printBadge(reg)}
                         >
-                          <HugeiconsIcon icon={PrinterIcon} size={14} />
+                          <PrinterIcon size={14} />
                           {printingRegistrationId === reg._id ? "Printing…" : "Print badge"}
                         </Button>
                         {isCheckedIn && reg.ticket ? (

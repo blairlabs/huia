@@ -1,4 +1,4 @@
-import { Notification03Icon, Settings02Icon, UserIcon } from "@hugeicons/core-free-icons";
+import { BellIcon, Building2Icon, UserIcon } from "lucide-react";
 import { SidebarGroup, SidebarGroupLabel, SidebarMenu } from "@/components/ui/sidebar";
 import { DashboardBackLink } from "./dashboard-back-link";
 import { NavMenu } from "./nav-menu";
@@ -8,13 +8,13 @@ const items: NavItem[] = [
   {
     label: "Organisation",
     to: "/dashboard/settings",
-    icon: Settings02Icon,
+    icon: Building2Icon,
     exact: true,
   },
   {
     label: "Notifications",
     to: "/dashboard/settings/notifications",
-    icon: Notification03Icon,
+    icon: BellIcon,
   },
   { label: "Account", to: "/dashboard/settings/account", icon: UserIcon },
 ];

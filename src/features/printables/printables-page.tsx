@@ -5,8 +5,7 @@ import { useQuery } from "@tanstack/react-query";
 import { convexQuery } from "@convex-dev/react-query";
 import type { FunctionReturnType } from "convex/server";
 import { toast, toastError } from "@/lib/toast";
-import { HugeiconsIcon } from "@hugeicons/react";
-import { Download04Icon, PrinterIcon } from "@hugeicons/core-free-icons";
+import { DownloadIcon, PrinterIcon } from "lucide-react";
 import { api } from "@/convex/_generated/api";
 import type { Id } from "@/convex/_generated/dataModel";
 import { asId } from "@/lib/ids";
@@ -316,7 +315,7 @@ function PrintablesEditor({
                   onClick={() => requestExport("print")}
                   disabled={printing || downloading || !canGenerate}
                 >
-                  <HugeiconsIcon icon={PrinterIcon} size={16} />
+                  <PrinterIcon size={16} />
                   {printing ? "Printing…" : "Print"}
                 </Button>
                 <Button
@@ -324,7 +323,7 @@ function PrintablesEditor({
                   onClick={() => requestExport("download")}
                   disabled={downloading || printing || !canGenerate}
                 >
-                  <HugeiconsIcon icon={Download04Icon} size={16} />
+                  <DownloadIcon size={16} />
                   {downloading ? "Generating…" : "Download PDF"}
                 </Button>
               </Row>

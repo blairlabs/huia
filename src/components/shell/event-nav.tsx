@@ -1,16 +1,16 @@
 import { Link } from "@tanstack/react-router";
 import { useQuery } from "@tanstack/react-query";
-import { HugeiconsIcon } from "@hugeicons/react";
 import {
-  ArrowLeft01Icon,
-  CheckmarkBadge01Icon,
-  DashboardSquare01Icon,
-  DiscountTag01Icon,
-  Mail01Icon,
+  BadgeCheckIcon,
+  ChevronLeftIcon,
+  LayoutDashboardIcon,
+  HourglassIcon,
+  MailIcon,
   PrinterIcon,
-  Settings01Icon as SettingsIcon,
-  UserMultiple02Icon,
-} from "@hugeicons/core-free-icons";
+  SettingsIcon,
+  TicketPercentIcon,
+  UsersIcon,
+} from "lucide-react";
 import type { Id } from "@/convex/_generated/dataModel";
 import { eventByIdQuery } from "@/lib/convex-queries";
 import {
@@ -30,13 +30,13 @@ export function EventNav({ eventId }: { eventId: Id<"events"> }) {
   const base = `/dashboard/events/${eventId}`;
 
   const items: NavItem[] = [
-    { label: "Overview", to: base, icon: DashboardSquare01Icon, exact: true },
-    { label: "Participants", to: `${base}/participants`, icon: UserMultiple02Icon },
-    { label: "Waitlist", to: `${base}/waitlist`, icon: UserMultiple02Icon },
-    { label: "Communications", to: `${base}/communications`, icon: Mail01Icon },
-    { label: "Discounts", to: `${base}/discounts`, icon: DiscountTag01Icon },
+    { label: "Overview", to: base, icon: LayoutDashboardIcon, exact: true },
+    { label: "Participants", to: `${base}/participants`, icon: UsersIcon },
+    { label: "Waitlist", to: `${base}/waitlist`, icon: HourglassIcon },
+    { label: "Communications", to: `${base}/communications`, icon: MailIcon },
+    { label: "Discounts", to: `${base}/discounts`, icon: TicketPercentIcon },
     { label: "Printables", to: `${base}/printables`, icon: PrinterIcon },
-    { label: "Check-in", to: `${base}/check-in`, icon: CheckmarkBadge01Icon },
+    { label: "Check-in", to: `${base}/check-in`, icon: BadgeCheckIcon },
     { label: "Settings", to: `${base}/settings`, icon: SettingsIcon },
   ];
 
@@ -47,7 +47,7 @@ export function EventNav({ eventId }: { eventId: Id<"events"> }) {
           <SidebarMenuItem>
             <Link to="/dashboard/events">
               <SidebarMenuButton render={<span />}>
-                <HugeiconsIcon icon={ArrowLeft01Icon} size={16} />
+                <ChevronLeftIcon size={16} />
                 <span>All events</span>
               </SidebarMenuButton>
             </Link>

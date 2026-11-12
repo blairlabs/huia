@@ -1,8 +1,7 @@
 import { Link, createFileRoute } from "@tanstack/react-router";
 import { useQuery } from "@tanstack/react-query";
 import { convexQuery } from "@convex-dev/react-query";
-import { HugeiconsIcon } from "@hugeicons/react";
-import { Mail01Icon } from "@hugeicons/core-free-icons";
+import { MailIcon } from "lucide-react";
 import { api } from "@/convex/_generated/api";
 import { Row, Stack } from "@/components/layout";
 import { Text } from "@/components/text";
@@ -55,7 +54,7 @@ function Communications() {
             params={{ event: eventId }}
             className={cn(buttonVariants({}))}
           >
-            <HugeiconsIcon icon={Mail01Icon} size={16} />
+            <MailIcon size={16} />
             New email
           </Link>
         ) : null}

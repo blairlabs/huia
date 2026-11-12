@@ -4,8 +4,7 @@ import { useQuery } from "@tanstack/react-query";
 import { convexQuery } from "@convex-dev/react-query";
 import type { FunctionReturnType } from "convex/server";
 import { z } from "zod";
-import { HugeiconsIcon } from "@hugeicons/react";
-import { Add01Icon, Delete02Icon, Edit02Icon } from "@hugeicons/core-free-icons";
+import { PencilIcon, PlusIcon, Trash2Icon } from "lucide-react";
 import { api } from "@/convex/_generated/api";
 import type { Id } from "@/convex/_generated/dataModel";
 import { useAppForm, useAppFormContext } from "@/components/forms/form";
@@ -263,7 +262,7 @@ export function ParticipantFieldsManager({ eventId }: { eventId: Id<"events"> })
                       <EditFieldDialog field={field} />
                       <DeleteParticipantFieldDialog fieldId={field._id} fieldLabel={field.label}>
                         <Button variant="ghost" size="icon-sm">
-                          <HugeiconsIcon icon={Delete02Icon} size={16} />
+                          <Trash2Icon size={16} />
                         </Button>
                       </DeleteParticipantFieldDialog>
                     </Row>
@@ -415,7 +414,7 @@ function EditFieldDialog({ field }: { field: ParticipantField }) {
     <FieldFormDialog
       trigger={
         <Button variant="ghost" size="icon-sm" aria-label="Edit field" title="Edit field">
-          <HugeiconsIcon icon={Edit02Icon} size={16} />
+          <PencilIcon size={16} />
         </Button>
       }
       title="Edit participant field"
@@ -499,7 +498,7 @@ function AddFieldDialog({ eventId, disabled }: { eventId: Id<"events">; disabled
               : undefined
           }
         >
-          <HugeiconsIcon icon={Add01Icon} size={16} />
+          <PlusIcon size={16} />
           Add field
         </Button>
       }

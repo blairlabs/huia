@@ -1,19 +1,16 @@
-import { Loading03Icon } from "@hugeicons/core-free-icons";
-import { HugeiconsIcon, type HugeiconsIconProps } from "@hugeicons/react";
+import { LoaderCircleIcon } from "lucide-react";
 import type React from "react";
 import { cn } from "@/lib/utils";
 
 export function Spinner({
   className,
   ...props
-}: Omit<HugeiconsIconProps, "icon" | "altIcon">): React.ReactElement {
+}: React.ComponentProps<typeof LoaderCircleIcon>): React.ReactElement {
   return (
-    <HugeiconsIcon
+    <LoaderCircleIcon
       aria-label="Loading"
       className={cn("animate-spin", className)}
-      icon={Loading03Icon}
       role="status"
-      strokeWidth={2}
       {...props}
     />
   );

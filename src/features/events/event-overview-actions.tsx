@@ -1,8 +1,7 @@
 import { useState } from "react";
 import { useMutation } from "convex/react";
 import { toast, toastError } from "@/lib/toast";
-import { HugeiconsIcon } from "@hugeicons/react";
-import { ViewIcon, GlobeIcon } from "@hugeicons/core-free-icons";
+import { EyeIcon, GlobeIcon } from "lucide-react";
 import { api } from "@/convex/_generated/api";
 import type { Id } from "@/convex/_generated/dataModel";
 import { Button, buttonVariants } from "@/components/ui/button";
@@ -59,7 +58,7 @@ export function EventOverviewActions({
           rel="noreferrer"
           className={cn(buttonVariants({ size: "lg" }))}
         >
-          <HugeiconsIcon icon={ViewIcon} size={16} />
+          <EyeIcon size={16} />
           View
         </a>
       ) : null}
@@ -69,7 +68,7 @@ export function EventOverviewActions({
           onClick={() => void transition(primaryTransition)}
           disabled={pendingStatus !== null}
         >
-          <HugeiconsIcon icon={GlobeIcon} size={16} />
+          <GlobeIcon size={16} />
           {pendingStatus ? "Updating…" : `Move to ${eventStatusLabel(primaryTransition)}`}
         </Button>
       ) : null}

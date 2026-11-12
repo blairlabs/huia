@@ -1,8 +1,7 @@
 import { useState } from "react";
 import { useMutation } from "convex/react";
 import { toast, toastError } from "@/lib/toast";
-import { HugeiconsIcon } from "@hugeicons/react";
-import { ViewIcon } from "@hugeicons/core-free-icons";
+import { EyeIcon } from "lucide-react";
 import { api } from "@/convex/_generated/api";
 import type { Id } from "@/convex/_generated/dataModel";
 import { Button, buttonVariants } from "@/components/ui/button";
@@ -64,7 +63,7 @@ export function EventPreviewLink({
               rel="noreferrer"
               className={cn(buttonVariants({ variant: "outline" }))}
             >
-              <HugeiconsIcon icon={ViewIcon} size={16} />
+              <EyeIcon size={16} />
               Open preview
             </a>
             <Button variant="outline" onClick={() => void regenerate()} disabled={regenerating}>

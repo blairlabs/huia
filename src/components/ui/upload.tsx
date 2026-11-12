@@ -1,6 +1,5 @@
 import { useEffect, useId, useRef, useState, type ReactNode } from "react";
-import { HugeiconsIcon } from "@hugeicons/react";
-import { Cancel01Icon, CloudUploadIcon, File01Icon } from "@hugeicons/core-free-icons";
+import { CloudUploadIcon, FileIcon, XIcon } from "lucide-react";
 import { Button, type buttonVariants } from "@/components/ui/button";
 import { Spinner } from "@/components/ui/spinner";
 import { Row, Stack } from "@/components/layout";
@@ -243,11 +242,7 @@ function PreviewCard({
         {url ? (
           <img src={url} alt={alt} className="max-h-full max-w-full object-contain" />
         ) : (
-          <HugeiconsIcon
-            icon={File01Icon}
-            size={large ? 32 : 24}
-            className="text-muted-foreground"
-          />
+          <FileIcon size={large ? 32 : 24} className="text-muted-foreground" />
         )}
       </div>
       <div className="min-w-0 border-t px-2 py-1.5">
@@ -537,7 +532,7 @@ export function UploadDropzone({
         <Stack gap={4}>
           <div className="flex flex-col items-center gap-3 text-center sm:flex-row sm:text-left">
             <span className="relative flex size-9 shrink-0 items-center justify-center rounded-md border bg-card text-foreground shadow-sm/5">
-              {isBusy ? <Spinner /> : <HugeiconsIcon icon={CloudUploadIcon} size={22} />}
+              {isBusy ? <Spinner /> : <CloudUploadIcon size={22} />}
             </span>
             <Stack gap={1} className="min-w-0 flex-1">
               <p className="text-sm font-medium">Choose files or drag and drop</p>
@@ -588,7 +583,7 @@ export function UploadDropzone({
                   }}
                   disabled={isBusy}
                 >
-                  <HugeiconsIcon icon={Cancel01Icon} size={14} />
+                  <XIcon size={14} />
                   Reset
                 </button>
               </Row>

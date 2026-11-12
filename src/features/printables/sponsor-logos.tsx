@@ -16,8 +16,7 @@ import {
   horizontalListSortingStrategy,
 } from "@dnd-kit/sortable";
 import { CSS } from "@dnd-kit/utilities";
-import { HugeiconsIcon } from "@hugeicons/react";
-import { Cancel01Icon, ImageAdd02Icon } from "@hugeicons/core-free-icons";
+import { ImagePlusIcon, XIcon } from "lucide-react";
 import { api } from "@/convex/_generated/api";
 import type { Id } from "@/convex/_generated/dataModel";
 import { SPONSOR_LOGO_MAX_BYTES } from "@/shared/limits";
@@ -70,7 +69,7 @@ function SortableSponsorLogo({ logo, onRemove }: { logo: SponsorLogo; onRemove: 
         aria-label="Remove sponsor logo"
         className="absolute -top-2 -right-2 flex size-5 items-center justify-center rounded-full border bg-background text-muted-foreground shadow-sm transition-colors hover:text-foreground"
       >
-        <HugeiconsIcon icon={Cancel01Icon} size={12} />
+        <XIcon size={12} />
       </button>
     </div>
   );
@@ -215,7 +214,7 @@ export function SponsorLogos({
               buttonClassName="size-16"
               aria-labelledby={labelledBy}
             >
-              <HugeiconsIcon icon={ImageAdd02Icon} size={20} />
+              <ImagePlusIcon size={20} />
             </UploadButton>
           </Row>
         </SortableContext>

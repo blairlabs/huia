@@ -12,8 +12,7 @@ import {
   sortableKeyboardCoordinates,
   verticalListSortingStrategy,
 } from "@dnd-kit/sortable";
-import { HugeiconsIcon } from "@hugeicons/react";
-import { PlusSignIcon } from "@hugeicons/core-free-icons";
+import { PlusIcon } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Card, CardAction, CardPanel, CardHeader, CardTitle } from "@/components/ui/card";
 import { Stack } from "@/components/layout";
@@ -103,7 +102,7 @@ export function BadgeLinesCard({
               setLines([...config.lines, newLine(config.lines.length, lastFont)]);
             }}
           >
-            <HugeiconsIcon icon={PlusSignIcon} size={14} />
+            <PlusIcon size={14} />
             Add line
           </Button>
         </CardAction>

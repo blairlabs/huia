@@ -1,8 +1,7 @@
 import { createFileRoute, Link, notFound } from "@tanstack/react-router";
 import { useQuery } from "@tanstack/react-query";
 import { convexQuery } from "@convex-dev/react-query";
-import { HugeiconsIcon } from "@hugeicons/react";
-import { ViewIcon } from "@hugeicons/core-free-icons";
+import { EyeIcon } from "lucide-react";
 import { api } from "@/convex/_generated/api";
 import { buttonVariants } from "@/components/ui/button";
 import { Empty, EmptyDescription, EmptyHeader, EmptyTitle } from "@/components/ui/empty";
@@ -51,7 +50,7 @@ function OrgOverview() {
           rel="noreferrer"
           className={cn(buttonVariants({ size: "lg" }))}
         >
-          <HugeiconsIcon icon={ViewIcon} size={16} />
+          <EyeIcon size={16} />
           View public page
         </a>
       </Row>

@@ -1,8 +1,7 @@
 import { useMutation } from "convex/react";
 import { toast } from "@/lib/toast";
 import { z } from "zod";
-import { HugeiconsIcon } from "@hugeicons/react";
-import { InformationCircleIcon } from "@hugeicons/core-free-icons";
+import { InfoIcon } from "lucide-react";
 import { api } from "@/convex/_generated/api";
 import {
   NOTIFICATION_EVENT_GROUPS,
@@ -96,7 +95,7 @@ function HelpTip({ label, description }: { label: string; description: string })
             />
           }
         >
-          <HugeiconsIcon icon={InformationCircleIcon} size={14} />
+          <InfoIcon size={14} />
         </TooltipTrigger>
         <TooltipPopup side="top" className="max-w-64">
           {description}

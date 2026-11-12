@@ -1,8 +1,7 @@
 "use client";
 
 import { Combobox as ComboboxPrimitive } from "@base-ui/react/combobox";
-import { Cancel01Icon, UnfoldMoreIcon } from "@hugeicons/core-free-icons";
-import { HugeiconsIcon } from "@hugeicons/react";
+import { ChevronsUpDownIcon, XIcon } from "lucide-react";
 import * as React from "react";
 import { cn } from "@/lib/utils";
 import { Input } from "@/components/ui/input";
@@ -66,7 +65,7 @@ export function ComboboxInput({
           {...triggerProps}
         >
           <ComboboxPrimitive.Icon data-slot="combobox-icon">
-            <HugeiconsIcon icon={UnfoldMoreIcon} strokeWidth={2} />
+            <ChevronsUpDownIcon />
           </ComboboxPrimitive.Icon>
         </ComboboxTrigger>
       )}
@@ -78,7 +77,7 @@ export function ComboboxInput({
           )}
           {...clearProps}
         >
-          <HugeiconsIcon icon={Cancel01Icon} strokeWidth={2} />
+          <XIcon />
         </ComboboxClear>
       )}
     </ComboboxPrimitive.InputGroup>

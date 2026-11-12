@@ -1,8 +1,7 @@
 import { useEffect, useRef, useState } from "react";
 import { useAction } from "convex/react";
 import { useSelector } from "@tanstack/react-form";
-import { HugeiconsIcon } from "@hugeicons/react";
-import { Cancel01Icon } from "@hugeicons/core-free-icons";
+import { XIcon } from "lucide-react";
 import type { FunctionReturnType } from "convex/server";
 import { useFieldContext } from "@/components/forms/form-context";
 import { EventMap } from "@/components/map/event-map";
@@ -155,7 +154,7 @@ export function EventLocationField({ id }: { id?: string }) {
                   aria-label="Clear location"
                   render={<Button variant="ghost" size="icon-xs" />}
                 >
-                  <HugeiconsIcon icon={Cancel01Icon} strokeWidth={2} />
+                  <XIcon />
                 </ComboboxClear>
               ) : null}
             </InputGroupAddon>

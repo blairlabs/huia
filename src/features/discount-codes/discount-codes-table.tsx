@@ -3,8 +3,7 @@ import { useMutation } from "convex/react";
 import { toast, toastError } from "@/lib/toast";
 import { z } from "zod";
 import { type ColumnDef, useTable } from "@tanstack/react-table";
-import { HugeiconsIcon } from "@hugeicons/react";
-import { Delete02Icon, PlusSignIcon } from "@hugeicons/core-free-icons";
+import { PlusIcon, Trash2Icon } from "lucide-react";
 import { api } from "@/convex/_generated/api";
 import type { Id } from "@/convex/_generated/dataModel";
 import { Button } from "@/components/ui/button";
@@ -517,7 +516,7 @@ export function DiscountCodesDataTable({
       noun="code(s)"
       toolbar={
         <Button className="ml-auto" onClick={() => setCreateOpen(true)}>
-          <HugeiconsIcon icon={PlusSignIcon} size={16} />
+          <PlusIcon size={16} />
           Add code
         </Button>
       }
@@ -545,7 +544,7 @@ export function DiscountCodesDataTable({
             disabled={bulkPending}
             onClick={() => setBulkDeleteOpen(true)}
           >
-            <HugeiconsIcon icon={Delete02Icon} size={16} />
+            <Trash2Icon size={16} />
             Delete
           </Button>
         </BulkActionsBar>

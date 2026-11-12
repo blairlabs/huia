@@ -1,18 +1,13 @@
-import {
-  Calendar03Icon,
-  DashboardSquare01Icon,
-  Settings01Icon as SettingsIcon,
-  UserMultiple02Icon,
-} from "@hugeicons/core-free-icons";
+import { CalendarIcon, LayoutDashboardIcon, SettingsIcon, UsersIcon } from "lucide-react";
 import { SidebarGroup, SidebarGroupLabel } from "@/components/ui/sidebar";
 import { NavMenu } from "./nav-menu";
 import type { NavItem } from "./nav-types";
 
 export function OrgNav() {
   const items: NavItem[] = [
-    { label: "Overview", to: "/dashboard", icon: DashboardSquare01Icon, exact: true },
-    { label: "Events", to: "/dashboard/events", icon: Calendar03Icon },
-    { label: "Access", to: "/dashboard/access", icon: UserMultiple02Icon },
+    { label: "Overview", to: "/dashboard", icon: LayoutDashboardIcon, exact: true },
+    { label: "Events", to: "/dashboard/events", icon: CalendarIcon },
+    { label: "Access", to: "/dashboard/access", icon: UsersIcon },
     { label: "Settings", to: "/dashboard/settings", icon: SettingsIcon },
   ];
 

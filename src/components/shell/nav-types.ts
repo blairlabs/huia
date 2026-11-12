@@ -1,8 +1,8 @@
-import type { IconSvgElement } from "@hugeicons/react";
+import type { LucideIcon } from "lucide-react";
 
 export type NavItem = {
   label: string;
   to: string;
-  icon: IconSvgElement;
+  icon: LucideIcon;
   exact?: boolean;
 };

@@ -4,8 +4,7 @@ import { useMutation } from "convex/react";
 import { useQuery } from "@tanstack/react-query";
 import { convexQuery } from "@convex-dev/react-query";
 import type { FunctionReturnType } from "convex/server";
-import { HugeiconsIcon } from "@hugeicons/react";
-import { Delete02Icon, InboxIcon } from "@hugeicons/core-free-icons";
+import { InboxIcon, Trash2Icon } from "lucide-react";
 import { api } from "@/convex/_generated/api";
 import type { Id } from "@/convex/_generated/dataModel";
 import { Brand } from "@/components/brand";
@@ -54,7 +53,7 @@ export function DevMailboxPage() {
         <Empty>
           <EmptyHeader>
             <EmptyMedia variant="icon">
-              <HugeiconsIcon icon={InboxIcon} />
+              <InboxIcon />
             </EmptyMedia>
             <EmptyTitle>No email yet</EmptyTitle>
             <EmptyDescription>
@@ -108,7 +107,7 @@ function ClearMailboxButton({ disabled }: { disabled: boolean }) {
       disabled={disabled || isClearing}
       onClick={handleClear}
     >
-      <HugeiconsIcon icon={Delete02Icon} data-icon="inline-start" />
+      <Trash2Icon data-icon="inline-start" />
       Clear mailbox
     </Button>
   );
@@ -164,7 +163,7 @@ function EmailPreview({ id, timeZone }: { id: Id<"devOutbox">; timeZone: string 
       <Empty>
         <EmptyHeader>
           <EmptyMedia variant="icon">
-            <HugeiconsIcon icon={InboxIcon} />
+            <InboxIcon />
           </EmptyMedia>
           <EmptyTitle>Email not found</EmptyTitle>
           <EmptyDescription>

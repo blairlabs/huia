@@ -1,5 +1,4 @@
-import { HugeiconsIcon } from "@hugeicons/react";
-import { SaveIcon, Undo02Icon } from "@hugeicons/core-free-icons";
+import { SaveIcon, Undo2Icon } from "lucide-react";
 import type { ComponentProps, ReactNode } from "react";
 
 import { BaseSubmitButton } from "@/components/forms/submit-button";
@@ -37,7 +36,7 @@ function FloatingFormRestoreButton({
       disabled={disabled || isSubmitting}
       onClick={onRestore}
     >
-      <HugeiconsIcon icon={Undo02Icon} size={16} />
+      <Undo2Icon size={16} />
       {restoreLabel}
     </Button>
   );
@@ -61,7 +60,7 @@ function FloatingFormSaveButton({
       disabled={disabled}
       pending={isSubmitting}
       pendingLabel={pendingLabel}
-      icon={<HugeiconsIcon icon={SaveIcon} size={16} />}
+      icon={<SaveIcon size={16} />}
       {...props}
     >
       {label}

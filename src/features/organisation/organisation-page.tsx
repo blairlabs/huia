@@ -2,8 +2,7 @@ import { useState } from "react";
 import { Link, notFound } from "@tanstack/react-router";
 import { useQueries, useQuery, useSuspenseQuery } from "@tanstack/react-query";
 import type { FunctionReturnType } from "convex/server";
-import { HugeiconsIcon } from "@hugeicons/react";
-import { Calendar03Icon, Location01Icon } from "@hugeicons/core-free-icons";
+import { CalendarIcon, MapPinIcon } from "lucide-react";
 import type { api } from "@/convex/_generated/api";
 import { hasRichTextContent } from "@/shared/rich-text-plain-text";
 import { Brand } from "@/components/brand";
@@ -63,12 +62,12 @@ function EventCard({ event }: { event: PublicEvent }) {
         <Stack gap={3}>
           <Stack gap={2} className="text-sm text-muted-foreground">
             <Row gap={2}>
-              <HugeiconsIcon icon={Calendar03Icon} size={16} />
+              <CalendarIcon size={16} />
               <span>{formatEventDates(event.startDate, event.endDate)}</span>
             </Row>
             {event.location ? (
               <Row gap={2}>
-                <HugeiconsIcon icon={Location01Icon} size={16} />
+                <MapPinIcon size={16} />
                 <span>{event.location}</span>
               </Row>
             ) : null}

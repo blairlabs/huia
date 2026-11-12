@@ -1,8 +1,4 @@
-import { HugeiconsIcon } from "@hugeicons/react";
-import {
-  OrientationImageLandscapeToPotraitIcon,
-  OrientationImagePotraitToLandscapeIcon,
-} from "@hugeicons/core-free-icons";
+import { RectangleHorizontalIcon, RectangleVerticalIcon } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Card, CardPanel, CardHeader, CardTitle } from "@/components/ui/card";
 import { Label } from "@/components/ui/label";
@@ -90,14 +86,11 @@ export function BadgeDimensionsCard({
                   form.setFieldValue("badge.heightMm", badge.widthMm);
                 }}
               >
-                <HugeiconsIcon
-                  icon={
-                    isLandscape
-                      ? OrientationImagePotraitToLandscapeIcon
-                      : OrientationImageLandscapeToPotraitIcon
-                  }
-                  size={18}
-                />
+                {isLandscape ? (
+                  <RectangleVerticalIcon size={18} />
+                ) : (
+                  <RectangleHorizontalIcon size={18} />
+                )}
               </Button>
             </Row>
             <FieldError id="badge-width-error" message={fieldIssue("badge.widthMm")} />

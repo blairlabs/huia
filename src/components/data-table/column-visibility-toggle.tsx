@@ -1,7 +1,6 @@
 import type { RowData, Table } from "@tanstack/react-table";
 import type { DataTableFeatures } from "@/components/ui/data-table";
-import { HugeiconsIcon } from "@hugeicons/react";
-import { ViewIcon } from "@hugeicons/core-free-icons";
+import { EyeIcon } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import {
   Menu,
@@ -27,7 +26,7 @@ export function ColumnVisibilityToggle<TData extends RowData>({
       <MenuTrigger
         render={
           <Button variant="outline" size="sm">
-            <HugeiconsIcon icon={ViewIcon} size={14} />
+            <EyeIcon size={14} />
             Columns
           </Button>
         }

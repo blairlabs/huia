@@ -1,7 +1,6 @@
 import type { ReactNode } from "react";
 import { useState, useSyncExternalStore } from "react";
-import { Alert02Icon, Cancel01Icon } from "@hugeicons/core-free-icons";
-import { HugeiconsIcon } from "@hugeicons/react";
+import { TriangleAlertIcon, XIcon } from "lucide-react";
 
 import { cn } from "@/lib/utils";
 import { Button } from "@/components/ui/button";
@@ -73,7 +72,7 @@ export function WarningBanner({
         className,
       )}
     >
-      <HugeiconsIcon icon={Alert02Icon} strokeWidth={2} className="size-4 shrink-0 text-warning" />
+      <TriangleAlertIcon className="size-4 shrink-0 text-warning" />
       <p className="flex-1">{children}</p>
       {storageKey && (
         <Button
@@ -82,7 +81,7 @@ export function WarningBanner({
           onClick={dismiss}
           className="shrink-0 text-warning-foreground hover:bg-warning/16"
         >
-          <HugeiconsIcon icon={Cancel01Icon} strokeWidth={2} />
+          <XIcon />
           <span className="sr-only">Dismiss</span>
         </Button>
       )}

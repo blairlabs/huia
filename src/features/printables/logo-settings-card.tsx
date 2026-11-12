@@ -1,5 +1,4 @@
 import { Link } from "@tanstack/react-router";
-import { HugeiconsIcon } from "@hugeicons/react";
 import type { Id } from "@/convex/_generated/dataModel";
 import { buttonVariants } from "@/components/ui/button";
 import { Card, CardAction, CardPanel, CardHeader, CardTitle } from "@/components/ui/card";
@@ -61,7 +60,7 @@ function LogoAlignmentSelect({
           <SelectValue className="flex items-center gap-2">
             {() => (
               <>
-                <HugeiconsIcon icon={selected.textIcon} size={16} />
+                <selected.textIcon size={16} />
                 {selected.label}
               </>
             )}
@@ -70,7 +69,7 @@ function LogoAlignmentSelect({
         <SelectPopup align="start">
           {HORIZONTAL_ALIGNMENTS.map((alignment) => (
             <SelectItem key={alignment.value} value={alignment.value}>
-              <HugeiconsIcon icon={alignment.textIcon} size={16} />
+              <alignment.textIcon size={16} />
               {alignment.label}
             </SelectItem>
           ))}

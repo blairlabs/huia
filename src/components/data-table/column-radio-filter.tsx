@@ -1,5 +1,4 @@
-import { HugeiconsIcon } from "@hugeicons/react";
-import { FilterIcon } from "@hugeicons/core-free-icons";
+import { FunnelIcon } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import {
   Menu,
@@ -33,7 +32,7 @@ export function ColumnRadioFilter<T extends string>({
       <MenuTrigger
         render={
           <Button variant="outline" size="sm">
-            <HugeiconsIcon icon={FilterIcon} size={14} />
+            <FunnelIcon size={14} />
             {labels[value]}
           </Button>
         }

@@ -1,8 +1,7 @@
 import { useNavigate } from "@tanstack/react-router";
 import { useMutation } from "convex/react";
 import { toast } from "@/lib/toast";
-import { HugeiconsIcon } from "@hugeicons/react";
-import { Copy01Icon } from "@hugeicons/core-free-icons";
+import { CopyIcon } from "lucide-react";
 import { api } from "@/convex/_generated/api";
 import type { Id } from "@/convex/_generated/dataModel";
 import { Button } from "@/components/ui/button";
@@ -22,7 +21,7 @@ export function DuplicateEventDialog({
     <SingleFieldDialog
       trigger={
         <Button variant="outline" size="lg">
-          <HugeiconsIcon icon={Copy01Icon} size={16} />
+          <CopyIcon size={16} />
           Duplicate
         </Button>
       }

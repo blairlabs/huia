@@ -9,8 +9,7 @@ import {
   type ColumnVisibilityState,
   useTable,
 } from "@tanstack/react-table";
-import { HugeiconsIcon } from "@hugeicons/react";
-import { Delete02Icon, Mail01Icon, PrinterIcon } from "@hugeicons/core-free-icons";
+import { MailIcon, PrinterIcon, Trash2Icon } from "lucide-react";
 import { api } from "@/convex/_generated/api";
 import type { Id } from "@/convex/_generated/dataModel";
 import { Badge } from "@/components/ui/badge";
@@ -112,7 +111,7 @@ function ActionsCell({
         },
         {
           label: resending ? "Sending confirmation…" : "Resend confirmation",
-          icon: Mail01Icon,
+          icon: MailIcon,
           onClick: () => void handleResend(),
         },
       ]}
@@ -320,7 +319,7 @@ export function ParticipantsDataTable({
             search={{ ids: selectedIds.join(",") }}
             className={cn(buttonVariants({ variant: "outline", size: "sm" }))}
           >
-            <HugeiconsIcon icon={PrinterIcon} size={16} />
+            <PrinterIcon size={16} />
             Print badges
           </Link>
           <CsvExportButton
@@ -328,7 +327,7 @@ export function ParticipantsDataTable({
             exporting={exportingSelected}
           />
           <Button variant="destructive-outline" size="sm" onClick={() => setBulkDeleteOpen(true)}>
-            <HugeiconsIcon icon={Delete02Icon} size={16} />
+            <Trash2Icon size={16} />
             Delete
           </Button>
         </BulkActionsBar>

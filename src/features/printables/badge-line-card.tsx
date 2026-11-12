@@ -1,14 +1,13 @@
 import { Fragment } from "react";
 import { useSortable } from "@dnd-kit/sortable";
 import { CSS } from "@dnd-kit/utilities";
-import { HugeiconsIcon } from "@hugeicons/react";
 import {
-  BracketsIcon,
-  CustomizeIcon,
-  Delete02Icon,
+  BoldIcon,
+  BracesIcon,
   GripVerticalIcon,
-  TextBoldIcon,
-} from "@hugeicons/core-free-icons";
+  SlidersHorizontalIcon,
+  Trash2Icon,
+} from "lucide-react";
 import type { DraggableAttributes } from "@dnd-kit/core";
 import { Button } from "@/components/ui/button";
 import { ToggleGroup, ToggleGroupItem, ToggleGroupSeparator } from "@/components/ui/toggle-group";
@@ -61,7 +60,7 @@ function BadgeLineDragHandle({
       {...attributes}
       {...listeners}
     >
-      <HugeiconsIcon icon={GripVerticalIcon} size={16} />
+      <GripVerticalIcon size={16} />
     </button>
   );
 }
@@ -81,7 +80,7 @@ function BadgeLineVariableMenu({
         }
         aria-label="Insert variable"
       >
-        <HugeiconsIcon icon={BracketsIcon} size={16} />
+        <BracesIcon size={16} />
       </MenuTrigger>
       <MenuPopup align="end">
         {["name", "email"].map((variable) => (
@@ -143,7 +142,7 @@ function BadgeLineHeaderRow({
         aria-label="Remove line"
         onClick={onDelete}
       >
-        <HugeiconsIcon icon={Delete02Icon} size={16} />
+        <Trash2Icon size={16} />
       </Button>
     </Row>
   );
@@ -248,8 +247,7 @@ function BadgeLineStyleControls({
               <Fragment key={weight.value}>
                 {index > 0 ? <ToggleGroupSeparator /> : null}
                 <ToggleGroupItem value={String(weight.value)} aria-label={weight.label}>
-                  <HugeiconsIcon
-                    icon={TextBoldIcon}
+                  <BoldIcon
                     size={14}
                     strokeWidth={weight.strokeWidth}
                     className={cn(selectedWeight !== weight.value && weight.className)}
@@ -273,7 +271,7 @@ function BadgeLineStyleControls({
             <SelectValue className="flex items-center gap-2">
               {() => (
                 <>
-                  <HugeiconsIcon icon={activePosition.icon} size={16} />
+                  <activePosition.icon size={16} />
                   {activePosition.label}
                 </>
               )}
@@ -282,7 +280,7 @@ function BadgeLineStyleControls({
           <SelectPopup align="start">
             {LINE_POSITIONS.map((position) => (
               <SelectItem key={position.value} value={position.value}>
-                <HugeiconsIcon icon={position.icon} size={16} />
+                <position.icon size={16} />
                 {position.label}
               </SelectItem>
             ))}
@@ -308,7 +306,7 @@ function BadgeLineStyleControls({
             <Fragment key={alignment.value}>
               {index > 0 ? <ToggleGroupSeparator /> : null}
               <ToggleGroupItem value={alignment.value} aria-label={alignment.label}>
-                <HugeiconsIcon icon={alignment.textIcon} size={14} />
+                <alignment.textIcon size={14} />
               </ToggleGroupItem>
             </Fragment>
           ))}
@@ -335,7 +333,7 @@ function BadgeLineAppearancePopover({
         render={<Button variant="outline" size="sm" className="shrink-0" />}
         aria-label="Line appearance settings"
       >
-        <HugeiconsIcon icon={CustomizeIcon} size={16} />
+        <SlidersHorizontalIcon size={16} />
         Appearance
       </PopoverTrigger>
       <PopoverPopup align="end" className="w-80">

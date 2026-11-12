@@ -1,12 +1,7 @@
 import { useEffect } from "react";
 import { EditorContent, useEditor } from "@tiptap/react";
 import { StarterKit } from "@tiptap/starter-kit";
-import { HugeiconsIcon } from "@hugeicons/react";
-import {
-  TextBoldIcon,
-  TextItalicIcon,
-  LeftToRightListBulletIcon,
-} from "@hugeicons/core-free-icons";
+import { BoldIcon, ItalicIcon, ListIcon } from "lucide-react";
 import { Toggle } from "@/components/ui/toggle";
 import { richTextListClass } from "@/components/rich-text/rich-text-content";
 import { useTiptapContentSync } from "@/components/rich-text/use-tiptap-content-sync";
@@ -53,7 +48,7 @@ export function RichTextEditor({
           disabled={disabled}
           onPressedChange={() => editor.chain().focus().toggleBold().run()}
         >
-          <HugeiconsIcon icon={TextBoldIcon} size={16} />
+          <BoldIcon size={16} />
         </Toggle>
         <Toggle
           size="sm"
@@ -61,7 +56,7 @@ export function RichTextEditor({
           disabled={disabled}
           onPressedChange={() => editor.chain().focus().toggleItalic().run()}
         >
-          <HugeiconsIcon icon={TextItalicIcon} size={16} />
+          <ItalicIcon size={16} />
         </Toggle>
         <Toggle
           size="sm"
@@ -69,7 +64,7 @@ export function RichTextEditor({
           disabled={disabled}
           onPressedChange={() => editor.chain().focus().toggleBulletList().run()}
         >
-          <HugeiconsIcon icon={LeftToRightListBulletIcon} size={16} />
+          <ListIcon size={16} />
         </Toggle>
       </div>
       <div className="p-3">

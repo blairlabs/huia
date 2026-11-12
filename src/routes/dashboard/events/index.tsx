@@ -2,8 +2,7 @@ import { createFileRoute, notFound, useNavigate } from "@tanstack/react-router";
 import { useMutation } from "convex/react";
 import { useQuery } from "@tanstack/react-query";
 import { convexQuery } from "@convex-dev/react-query";
-import { HugeiconsIcon } from "@hugeicons/react";
-import { Add01Icon } from "@hugeicons/core-free-icons";
+import { PlusIcon } from "lucide-react";
 import { api } from "@/convex/_generated/api";
 import { Button } from "@/components/ui/button";
 import { Empty, EmptyDescription, EmptyHeader, EmptyTitle } from "@/components/ui/empty";
@@ -73,7 +72,7 @@ function CreateEventDialog() {
     <SingleFieldDialog
       trigger={
         <Button>
-          <HugeiconsIcon icon={Add01Icon} size={16} />
+          <PlusIcon size={16} />
           New event
         </Button>
       }

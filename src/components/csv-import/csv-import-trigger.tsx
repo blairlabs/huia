@@ -1,5 +1,4 @@
-import { HugeiconsIcon } from "@hugeicons/react";
-import { FileImportIcon } from "@hugeicons/core-free-icons";
+import { UploadIcon } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { DialogTrigger } from "@/components/ui/dialog";
 
@@ -8,7 +7,7 @@ export function CsvImportTrigger() {
     <DialogTrigger
       render={
         <Button variant="outline" size="sm">
-          <HugeiconsIcon icon={FileImportIcon} size={16} />
+          <UploadIcon size={16} />
           Import
         </Button>
       }

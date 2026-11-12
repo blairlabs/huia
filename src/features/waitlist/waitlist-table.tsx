@@ -6,8 +6,7 @@ import {
   type ColumnVisibilityState,
   useTable,
 } from "@tanstack/react-table";
-import { HugeiconsIcon } from "@hugeicons/react";
-import { Delete02Icon } from "@hugeicons/core-free-icons";
+import { Trash2Icon } from "lucide-react";
 import { api } from "@/convex/_generated/api";
 import type { Doc, Id } from "@/convex/_generated/dataModel";
 import { Badge } from "@/components/ui/badge";
@@ -189,7 +188,7 @@ export function WaitlistDataTable({
             exporting={exportingSelected}
           />
           <Button variant="destructive-outline" size="sm" onClick={() => setBulkDeleteOpen(true)}>
-            <HugeiconsIcon icon={Delete02Icon} size={16} />
+            <Trash2Icon size={16} />
             Delete
           </Button>
         </BulkActionsBar>

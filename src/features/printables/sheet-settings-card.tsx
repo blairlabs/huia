@@ -1,8 +1,4 @@
-import { HugeiconsIcon } from "@hugeicons/react";
-import {
-  OrientationImageLandscapeToPotraitIcon,
-  OrientationImagePotraitToLandscapeIcon,
-} from "@hugeicons/core-free-icons";
+import { RectangleHorizontalIcon, RectangleVerticalIcon } from "lucide-react";
 import { Card, CardPanel, CardHeader, CardTitle } from "@/components/ui/card";
 import { Label } from "@/components/ui/label";
 import {
@@ -77,14 +73,11 @@ export function SheetSettingsCard({
                 <SelectValue className="flex items-center gap-2">
                   {() => (
                     <>
-                      <HugeiconsIcon
-                        icon={
-                          config.sheetOrientation === "portrait"
-                            ? OrientationImagePotraitToLandscapeIcon
-                            : OrientationImageLandscapeToPotraitIcon
-                        }
-                        size={16}
-                      />
+                      {config.sheetOrientation === "portrait" ? (
+                        <RectangleVerticalIcon size={16} />
+                      ) : (
+                        <RectangleHorizontalIcon size={16} />
+                      )}
                       {config.sheetOrientation === "portrait" ? "Portrait" : "Landscape"}
                     </>
                   )}
@@ -92,11 +85,11 @@ export function SheetSettingsCard({
               </SelectTrigger>
               <SelectPopup align="start">
                 <SelectItem value="portrait">
-                  <HugeiconsIcon icon={OrientationImagePotraitToLandscapeIcon} size={16} />
+                  <RectangleVerticalIcon size={16} />
                   Portrait
                 </SelectItem>
                 <SelectItem value="landscape">
-                  <HugeiconsIcon icon={OrientationImageLandscapeToPotraitIcon} size={16} />
+                  <RectangleHorizontalIcon size={16} />
                   Landscape
                 </SelectItem>
               </SelectPopup>

@@ -39,7 +39,7 @@ function PersonCell({ person }: { person: Person }) {
   return (
     <Row gap={2}>
       <EntityAvatar
-        className="size-7"
+        size={28}
         seed={person.user.email}
         name={personName(person)}
         src={person.user.profilePictureUrl}

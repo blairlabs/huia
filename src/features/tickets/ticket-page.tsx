@@ -12,7 +12,7 @@ import { Container, Row, Stack } from "@/components/layout";
 import { Text } from "@/components/text";
 import { OrgBrand } from "@/components/org-brand";
 import { EntityAvatar } from "@/components/entity-avatar";
-import { QrCode } from "@/features/tickets/qr-code";
+import { QRCode } from "@/components/qr-code";
 import { TicketSkeleton } from "@/components/public/public-page-skeletons";
 import { formatEventDates } from "@/lib/format";
 import { buildAllDayEventIcs, downloadIcs, icsFilename } from "@/features/tickets/ics";
@@ -68,11 +68,17 @@ function RollingTicketQr({ accessToken }: { accessToken: string }) {
     };
   }, [refresh]);
 
-  if (payload) return <QrCode value={payload} />;
+  if (payload) {
+    return (
+      <div className="rounded-xl bg-white p-3">
+        <QRCode value={payload} size={220} fgColor="#000000" bgColor="#ffffff" />
+      </div>
+    );
+  }
 
   return (
     <Stack gap={2} className="items-center">
-      <div className="size-[220px] animate-pulse rounded-lg bg-muted" />
+      <div className="size-[244px] animate-pulse rounded-xl bg-muted" />
       {error ? <Text variant="muted">Could not refresh QR code. Retrying...</Text> : null}
     </Stack>
   );
@@ -138,7 +144,7 @@ export function TicketPage({ token }: { token: string }) {
         <CardPanel className="py-8">
           <Stack gap={6} className="items-center text-center">
             <Stack gap={1} className="items-center">
-              <EntityAvatar seed={org._id} name={org.name} src={org.iconUrl} className="size-8" />
+              <EntityAvatar seed={org._id} name={org.name} src={org.iconUrl} />
               <Text variant="muted">{org.name}</Text>
               <Text variant="title">{event.name}</Text>
               <Text variant="muted">{formatEventDates(event.startDate, event.endDate)}</Text>

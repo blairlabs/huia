@@ -41,7 +41,7 @@ export function QRCode({
   const moduleCount = qrData.modules.size;
   const moduleSize = size / moduleCount;
   const totalSize = size;
-  const moduleRadius = moduleSize * 0.35;
+  const circleRadius = moduleSize * (1 / 3);
 
   const finderPositions: [number, number][] = [
     [0, 0],
@@ -54,14 +54,14 @@ export function QRCode({
   const innerWhiteSize = 5 * moduleSize;
   const innerBlackSize = 3 * moduleSize;
 
-  const modules: { x: number; y: number }[] = [];
+  const circles: { cx: number; cy: number }[] = [];
 
   for (let row = 0; row < moduleCount; row++) {
     for (let col = 0; col < moduleCount; col++) {
       if (qrData.modules.get(row, col) && !isInFinderPattern(row, col, moduleCount)) {
-        modules.push({
-          x: col * moduleSize,
-          y: row * moduleSize,
+        circles.push({
+          cx: (col + 0.5) * moduleSize,
+          cy: (row + 0.5) * moduleSize,
         });
       }
     }
@@ -114,16 +114,8 @@ export function QRCode({
           </g>
         );
       })}
-      {modules.map(({ x, y }) => (
-        <rect
-          key={`${x}-${y}`}
-          x={x}
-          y={y}
-          width={moduleSize}
-          height={moduleSize}
-          rx={moduleRadius}
-          fill={fgColor}
-        />
+      {circles.map(({ cx, cy }) => (
+        <circle key={`${cx}-${cy}`} cx={cx} cy={cy} r={circleRadius} fill={fgColor} />
       ))}
     </svg>
   );

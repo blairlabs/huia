@@ -68,23 +68,11 @@ function RollingTicketQr({ accessToken }: { accessToken: string }) {
     };
   }, [refresh]);
 
-  if (payload) {
-    return (
-      <div className="rounded-xl bg-white p-3">
-        <QRCode
-          aria-label="Ticket QR code"
-          value={payload}
-          size={220}
-          fgColor="#000000"
-          bgColor="#ffffff"
-        />
-      </div>
-    );
-  }
+  if (payload) return <QRCode aria-label="Ticket QR code" value={payload} size={220} />;
 
   return (
     <Stack gap={2} className="items-center">
-      <div className="size-[244px] animate-pulse rounded-xl bg-muted" />
+      <div className="size-[220px] animate-pulse rounded-xl bg-muted" />
       {error ? <Text variant="muted">Could not refresh QR code. Retrying...</Text> : null}
     </Stack>
   );

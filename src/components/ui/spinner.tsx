@@ -1,22 +1,20 @@
-import { cn } from "@/lib/utils";
 import { Loading03Icon } from "@hugeicons/core-free-icons";
-import { HugeiconsIcon } from "@hugeicons/react";
-import type { HugeiconsIconProps } from "@hugeicons/react";
+import { HugeiconsIcon, type HugeiconsIconProps } from "@hugeicons/react";
+import type React from "react";
+import { cn } from "@/lib/utils";
 
-type SpinnerProps = Omit<HugeiconsIconProps, "icon" | "altIcon">;
-
-function Spinner({ className, ...props }: SpinnerProps) {
+export function Spinner({
+  className,
+  ...props
+}: Omit<HugeiconsIconProps, "icon" | "altIcon">): React.ReactElement {
   return (
     <HugeiconsIcon
-      icon={Loading03Icon}
-      strokeWidth={2}
-      data-slot="spinner"
-      role="status"
       aria-label="Loading"
-      className={cn("size-4 animate-spin", className)}
+      className={cn("animate-spin", className)}
+      icon={Loading03Icon}
+      role="status"
+      strokeWidth={2}
       {...props}
     />
   );
 }
-
-export { Spinner };

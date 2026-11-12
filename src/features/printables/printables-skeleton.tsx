@@ -1,4 +1,4 @@
-import { Card, CardAction, CardContent, CardFooter, CardHeader } from "@/components/ui/card";
+import { Card, CardAction, CardPanel, CardFooter, CardHeader } from "@/components/ui/card";
 import { Skeleton } from "@/components/ui/skeleton";
 import { LineSkeleton } from "@/components/line-skeleton";
 import { Stack } from "@/components/layout";
@@ -27,14 +27,14 @@ function ControlCardSkeleton({
           </CardAction>
         ) : null}
       </CardHeader>
-      <CardContent>
+      <CardPanel>
         <Stack gap={4}>
           {Array.from({ length: count }, (_, i) => (
             <Skeleton key={`${keyPrefix}-${i}`} className="h-8 w-full rounded-lg" />
           ))}
           {children}
         </Stack>
-      </CardContent>
+      </CardPanel>
     </Card>
   );
 }
@@ -53,13 +53,13 @@ export function PrintablesSkeleton() {
             <CardHeader>
               <CardTitleSkeleton className="w-28" />
             </CardHeader>
-            <CardContent>
+            <CardPanel>
               <Stack gap={2}>
                 {Array.from({ length: 4 }, (_, i) => (
                   <Skeleton key={`participant-${i}`} className="h-10 w-full rounded-lg" />
                 ))}
               </Stack>
-            </CardContent>
+            </CardPanel>
           </Card>
 
           <ControlCardSkeleton titleWidth="w-14" count={4} keyPrefix="sheet" />
@@ -69,7 +69,7 @@ export function PrintablesSkeleton() {
             <CardHeader>
               <CardTitleSkeleton className="w-12" />
             </CardHeader>
-            <CardContent>
+            <CardPanel>
               <Stack gap={4}>
                 <div className="flex items-center justify-between gap-3">
                   <LineSkeleton className="text-sm text-muted-foreground w-40" />
@@ -79,7 +79,7 @@ export function PrintablesSkeleton() {
                   <Skeleton key={`line-control-${i}`} className="h-24 w-full rounded-lg" />
                 ))}
               </Stack>
-            </CardContent>
+            </CardPanel>
           </Card>
 
           <ControlCardSkeleton titleWidth="w-32" count={4} keyPrefix="org-logo" toggle />
@@ -95,9 +95,9 @@ export function PrintablesSkeleton() {
             <CardHeader>
               <CardTitleSkeleton className="w-20" />
             </CardHeader>
-            <CardContent>
+            <CardPanel>
               <Skeleton className="mx-auto aspect-[90/54] w-full max-w-sm rounded-lg" />
-            </CardContent>
+            </CardPanel>
           </Card>
 
           <Card>

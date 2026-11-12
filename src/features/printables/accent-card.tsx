@@ -1,4 +1,4 @@
-import { Card, CardAction, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
+import { Card, CardAction, CardPanel, CardHeader, CardTitle } from "@/components/ui/card";
 import { Label } from "@/components/ui/label";
 import { Select, SelectContent, SelectItem, SelectTrigger } from "@/components/ui/select";
 import { Switch } from "@/components/ui/switch";
@@ -136,7 +136,7 @@ export function AccentCard({
         </CardAction>
       </CardHeader>
       {config.accentEnabled ? (
-        <CardContent>
+        <CardPanel>
           <Stack gap={4}>
             <AccentColorSourceSelect config={config} form={form} orgAccentColor={orgAccentColor} />
             <AccentCustomColorPicker config={config} form={form} orgAccentColor={orgAccentColor} />
@@ -158,7 +158,7 @@ export function AccentCard({
             <FieldError message={fieldIssue("accentColorOverride")} />
             <FieldError message={fieldIssue("accentHeightMm")} />
           </Stack>
-        </CardContent>
+        </CardPanel>
       ) : null}
     </Card>
   );

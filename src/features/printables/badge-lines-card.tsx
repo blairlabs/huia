@@ -15,7 +15,7 @@ import {
 import { HugeiconsIcon } from "@hugeicons/react";
 import { PlusSignIcon } from "@hugeicons/core-free-icons";
 import { Button } from "@/components/ui/button";
-import { Card, CardAction, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
+import { Card, CardAction, CardPanel, CardHeader, CardTitle } from "@/components/ui/card";
 import { Stack } from "@/components/layout";
 import { reorderByDragEvent } from "@/features/printables/dnd-reorder";
 import { SortableBadgeLine } from "@/features/printables/badge-line-card";
@@ -108,7 +108,7 @@ export function BadgeLinesCard({
           </Button>
         </CardAction>
       </CardHeader>
-      <CardContent>
+      <CardPanel>
         <Stack gap={4}>
           <UnitField
             label="Line gap"
@@ -154,7 +154,7 @@ export function BadgeLinesCard({
             </SortableContext>
           </DndContext>
         </Stack>
-      </CardContent>
+      </CardPanel>
     </Card>
   );
 }

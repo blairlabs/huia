@@ -8,7 +8,7 @@ import { useAppForm } from "@/components/forms/form";
 import { Row, Stack } from "@/components/layout";
 import { Text } from "@/components/text";
 import { Button } from "@/components/ui/button";
-import { Card, CardContent } from "@/components/ui/card";
+import { Card, CardPanel } from "@/components/ui/card";
 import { FieldDescription, FieldLabel } from "@/components/ui/field";
 import { MAX_CAMPAIGN_SCHEDULE_AHEAD_MS } from "@/shared/limits";
 import { formatDateTimeInputValue } from "@/lib/format";
@@ -111,7 +111,7 @@ export function ComposeForm({
 
   return (
     <Card>
-      <CardContent>
+      <CardPanel>
         <form
           onSubmit={(e) => {
             e.preventDefault();
@@ -198,7 +198,7 @@ export function ComposeForm({
             </form.AppForm>
           </Stack>
         </form>
-      </CardContent>
+      </CardPanel>
     </Card>
   );
 }

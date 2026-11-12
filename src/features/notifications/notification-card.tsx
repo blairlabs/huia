@@ -8,7 +8,7 @@ import { Stack, Row } from "@/components/layout";
 import { Text } from "@/components/text";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
-import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
+import { Card, CardPanel, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { formatDateTime } from "@/lib/format";
 import { toastError } from "@/lib/toast";
 import {
@@ -148,7 +148,7 @@ export function NotificationCard({
         </Row>
       </CardHeader>
       {notification.lastError || notification.lastSuccessAt || emailUnverified ? (
-        <CardContent>
+        <CardPanel>
           <Stack gap={1}>
             {emailUnverified ? (
               <Text
@@ -162,7 +162,7 @@ export function NotificationCard({
             ) : null}
             <DeliveryStatus notification={notification} timeZone={timeZone} />
           </Stack>
-        </CardContent>
+        </CardPanel>
       ) : null}
       {emailUnverified ? (
         <NotificationVerificationDialog

@@ -1,4 +1,4 @@
-import { Card, CardContent, CardHeader } from "@/components/ui/card";
+import { Card, CardPanel, CardHeader } from "@/components/ui/card";
 import { Skeleton } from "@/components/ui/skeleton";
 import { LineSkeleton } from "@/components/line-skeleton";
 import { Stack } from "@/components/layout";
@@ -40,9 +40,9 @@ function StatCardSkeleton() {
       <CardHeader>
         <LineSkeleton className="text-sm font-medium text-muted-foreground w-20" />
       </CardHeader>
-      <CardContent>
+      <CardPanel>
         <LineSkeleton className="text-3xl font-semibold tabular-nums w-16" />
-      </CardContent>
+      </CardPanel>
     </Card>
   );
 }
@@ -68,13 +68,13 @@ export function EventRowsSkeleton({ count = 3 }: { count?: number }) {
     <Stack gap={2}>
       {Array.from({ length: count }, (_, i) => (
         <Card key={i} className="py-0">
-          <CardContent className="flex items-center justify-between py-4">
+          <CardPanel className="flex items-center justify-between py-4">
             <Stack gap={1}>
               <LineSkeleton className="text-sm font-medium w-48" />
               <LineSkeleton className="text-sm text-muted-foreground w-36" />
             </Stack>
             <Skeleton className="h-5 w-16 rounded-4xl" />
-          </CardContent>
+          </CardPanel>
         </Card>
       ))}
     </Stack>

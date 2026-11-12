@@ -10,7 +10,7 @@ import { UnsavedChangesGuard } from "@/components/forms/unsaved-changes-guard";
 import { resetIfUnedited, useSyncedForm } from "@/hooks/use-synced-form";
 import {
   Card,
-  CardContent,
+  CardPanel,
   CardDescription,
   CardFooter,
   CardHeader,
@@ -140,7 +140,7 @@ function ProfileForm({ user }: { user: Doc<"users"> }) {
         }}
       >
         <form.AppForm>
-          <CardContent>
+          <CardPanel>
             <Stack gap={4}>
               <Stack gap={2}>
                 <Text className="font-medium text-foreground">Photo</Text>
@@ -170,7 +170,7 @@ function ProfileForm({ user }: { user: Doc<"users"> }) {
                 </FieldDescription>
               </Field>
             </Stack>
-          </CardContent>
+          </CardPanel>
           <CardFooter>
             <form.SubmitButton pendingLabel="Saving…" requireDirty requireNonEmpty={["name"]}>
               Save changes

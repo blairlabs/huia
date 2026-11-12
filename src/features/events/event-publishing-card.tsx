@@ -3,7 +3,7 @@ import { useMutation } from "convex/react";
 import { toast } from "sonner";
 import { api } from "@/convex/_generated/api";
 import { Button } from "@/components/ui/button";
-import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
+import { Card, CardPanel, CardHeader, CardTitle } from "@/components/ui/card";
 import { Label } from "@/components/ui/label";
 import {
   Select,
@@ -61,7 +61,7 @@ export function EventPublishingCard({ event, isAdmin }: { event: EventDoc; isAdm
       <CardHeader>
         <CardTitle>Lifecycle</CardTitle>
       </CardHeader>
-      <CardContent>
+      <CardPanel>
         <Stack gap={2}>
           <Label htmlFor="event-status">Status</Label>
           <Row gap={2}>
@@ -104,7 +104,7 @@ export function EventPublishingCard({ event, isAdmin }: { event: EventDoc; isAdm
             />
           ) : null}
         </Stack>
-      </CardContent>
+      </CardPanel>
     </Card>
   );
 }

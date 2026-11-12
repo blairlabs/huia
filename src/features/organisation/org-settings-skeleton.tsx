@@ -1,5 +1,5 @@
 import { LineSkeleton } from "@/components/line-skeleton";
-import { Card, CardContent, CardFooter, CardHeader } from "@/components/ui/card";
+import { Card, CardPanel, CardFooter, CardHeader } from "@/components/ui/card";
 import { Skeleton } from "@/components/ui/skeleton";
 import { Row, Stack } from "@/components/layout";
 import type { ReactNode } from "react";
@@ -31,9 +31,9 @@ function SettingsCardSkeleton({
       <CardHeader>
         <CardTitleSkeleton className={titleClassName} />
       </CardHeader>
-      <CardContent>
+      <CardPanel>
         <Stack gap={4}>{children}</Stack>
-      </CardContent>
+      </CardPanel>
       <CardFooter>
         <Skeleton className={`h-8 rounded-lg ${saveClassName}`} />
       </CardFooter>

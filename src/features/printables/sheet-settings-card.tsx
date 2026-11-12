@@ -3,7 +3,7 @@ import {
   OrientationImageLandscapeToPotraitIcon,
   OrientationImagePotraitToLandscapeIcon,
 } from "@hugeicons/core-free-icons";
-import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
+import { Card, CardPanel, CardHeader, CardTitle } from "@/components/ui/card";
 import { Label } from "@/components/ui/label";
 import { Select, SelectContent, SelectItem, SelectTrigger } from "@/components/ui/select";
 import { Row, Stack } from "@/components/layout";
@@ -34,7 +34,7 @@ export function SheetSettingsCard({
       <CardHeader>
         <CardTitle>Sheet</CardTitle>
       </CardHeader>
-      <CardContent>
+      <CardPanel>
         <Stack gap={4}>
           <Stack gap={2}>
             <Label htmlFor="paper-size">Size</Label>
@@ -135,7 +135,7 @@ export function SheetSettingsCard({
           <FieldError message={fieldIssue("sheetBadgeGapXMm")} />
           <FieldError message={fieldIssue("sheetBadgeGapYMm")} />
         </Stack>
-      </CardContent>
+      </CardPanel>
     </Card>
   );
 }

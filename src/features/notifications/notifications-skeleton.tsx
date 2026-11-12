@@ -1,5 +1,5 @@
 import { LineSkeleton } from "@/components/line-skeleton";
-import { Card, CardContent, CardHeader } from "@/components/ui/card";
+import { Card, CardPanel, CardHeader } from "@/components/ui/card";
 import { Skeleton } from "@/components/ui/skeleton";
 import { Stack } from "@/components/layout";
 import { CardTitleSkeleton, FormFieldSkeleton } from "@/components/skeletons/skeleton-parts";
@@ -20,12 +20,12 @@ export function NotificationsSkeleton() {
               <LineSkeleton className="text-sm text-muted-foreground w-64" />
             </Stack>
           </CardHeader>
-          <CardContent>
+          <CardPanel>
             <Stack gap={4}>
               <FormFieldSkeleton />
               <Skeleton className="h-8 w-28 rounded-lg" />
             </Stack>
-          </CardContent>
+          </CardPanel>
         </Card>
       ))}
     </Stack>

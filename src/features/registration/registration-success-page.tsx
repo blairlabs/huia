@@ -9,7 +9,7 @@ import { PublicPage } from "@/components/public/public-page";
 import { Text } from "@/components/text";
 import { SuccessSkeleton } from "@/components/public/public-page-skeletons";
 import { Button, buttonVariants } from "@/components/ui/button";
-import { Card, CardContent } from "@/components/ui/card";
+import { Card, CardPanel } from "@/components/ui/card";
 import { api } from "@/convex/_generated/api";
 import { clearCheckoutAttempt } from "@/features/registration/checkout-attempt";
 import { publicEventQuery } from "@/features/public-event/use-public-event";
@@ -190,7 +190,7 @@ export function RegistrationSuccessPage({
       <Container size="md" className="flex min-h-svh flex-col">
         {org ? <OrgBrand org={org} className="mb-8" /> : null}
         <Card>
-          <CardContent className="py-10">
+          <CardPanel className="py-10">
             <Stack gap={6} className="items-center text-center">
               <PaymentStatusContent
                 state={state}
@@ -198,7 +198,7 @@ export function RegistrationSuccessPage({
                 onBack={() => navigate({ to: "/events/$event", params: { event } })}
               />
             </Stack>
-          </CardContent>
+          </CardPanel>
         </Card>
       </Container>
     </PublicPage>

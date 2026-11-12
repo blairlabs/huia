@@ -1,7 +1,7 @@
 import { createFileRoute, notFound } from "@tanstack/react-router";
 import { z } from "zod";
 import { Button } from "@/components/ui/button";
-import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
+import { Card, CardPanel, CardHeader, CardTitle } from "@/components/ui/card";
 import { Stack } from "@/components/layout";
 import { SettingsTabs } from "@/features/events/settings-tabs";
 import { EventSettingsSkeleton } from "@/features/events/event-settings-skeleton";
@@ -69,14 +69,14 @@ function EventSettings() {
                   <CardHeader>
                     <CardTitle className="text-destructive">Danger zone</CardTitle>
                   </CardHeader>
-                  <CardContent>
+                  <CardPanel>
                     <DeleteEventDialog
                       eventId={eventId}
                       onDeleted={() => navigate({ to: "/dashboard/events" })}
                     >
                       <Button variant="destructive">Delete event</Button>
                     </DeleteEventDialog>
-                  </CardContent>
+                  </CardPanel>
                 </Card>
               ) : null}
             </Stack>

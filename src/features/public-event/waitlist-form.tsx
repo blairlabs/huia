@@ -5,7 +5,7 @@ import { api } from "@/convex/_generated/api";
 import { useAppForm } from "@/components/forms/form";
 import { Stack } from "@/components/layout";
 import { Text } from "@/components/text";
-import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
+import { Card, CardPanel, CardHeader, CardTitle } from "@/components/ui/card";
 import { toastError } from "@/lib/toast";
 
 const waitlistSchema = z.object({
@@ -49,7 +49,7 @@ export function WaitlistForm({
       <CardHeader>
         <CardTitle>Join the waitlist</CardTitle>
       </CardHeader>
-      <CardContent>
+      <CardPanel>
         {joinedName ? (
           <Stack gap={2}>
             <Text className="font-medium">Thanks, {joinedName}.</Text>
@@ -78,7 +78,7 @@ export function WaitlistForm({
             </Stack>
           </form>
         )}
-      </CardContent>
+      </CardPanel>
     </Card>
   );
 }

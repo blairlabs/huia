@@ -10,7 +10,7 @@ import { api } from "@/convex/_generated/api";
 import type { Id } from "@/convex/_generated/dataModel";
 import { useAppForm, useAppFormContext } from "@/components/forms/form";
 import { Button } from "@/components/ui/button";
-import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
+import { Card, CardPanel, CardHeader, CardTitle } from "@/components/ui/card";
 import { Empty, EmptyDescription, EmptyHeader, EmptyTitle } from "@/components/ui/empty";
 import {
   Dialog,
@@ -166,8 +166,8 @@ function FieldCard({
   actions: ReactNode;
 }) {
   return (
-    <Card className="py-0">
-      <CardContent className="flex items-center justify-between py-3">
+    <Card>
+      <CardPanel className="flex items-center justify-between py-3">
         <Row gap={2}>
           <Text className="font-medium text-foreground">{field.label}</Text>
           <Badge variant="outline">{field.type}</Badge>
@@ -175,15 +175,15 @@ function FieldCard({
           {showHasData && field.hasAnswers ? <Badge variant="secondary">has data</Badge> : null}
         </Row>
         {actions}
-      </CardContent>
+      </CardPanel>
     </Card>
   );
 }
 
 function FieldCardSkeleton({ showRequiredBadge = false }: { showRequiredBadge?: boolean }) {
   return (
-    <Card className="py-0">
-      <CardContent className="flex items-center justify-between py-3">
+    <Card>
+      <CardPanel className="flex items-center justify-between py-3">
         <Row gap={2}>
           <LineSkeleton className="text-sm font-medium w-36" />
           <Skeleton className="h-5 w-12 rounded-4xl" />
@@ -193,7 +193,7 @@ function FieldCardSkeleton({ showRequiredBadge = false }: { showRequiredBadge?: 
           <Skeleton className="size-7 rounded-[min(var(--radius-md),12px)]" />
           <Skeleton className="size-7 rounded-[min(var(--radius-md),12px)]" />
         </Row>
-      </CardContent>
+      </CardPanel>
     </Card>
   );
 }
@@ -204,7 +204,7 @@ function ParticipantFieldsManagerSkeleton() {
       <CardHeader>
         <CardTitleSkeleton className="w-28" />
       </CardHeader>
-      <CardContent>
+      <CardPanel>
         <Stack gap={4}>
           <Row className="justify-between">
             <Stack gap={0}>
@@ -218,7 +218,7 @@ function ParticipantFieldsManagerSkeleton() {
             <FieldCardSkeleton />
           </Stack>
         </Stack>
-      </CardContent>
+      </CardPanel>
     </Card>
   );
 }
@@ -240,7 +240,7 @@ export function ParticipantFieldsManager({ eventId }: { eventId: Id<"events"> })
       <CardHeader>
         <CardTitle>Participant fields</CardTitle>
       </CardHeader>
-      <CardContent>
+      <CardPanel>
         <Stack gap={4}>
           <Row className="justify-between">
             <Stack gap={0}>
@@ -310,7 +310,7 @@ export function ParticipantFieldsManager({ eventId }: { eventId: Id<"events"> })
             </Stack>
           ) : null}
         </Stack>
-      </CardContent>
+      </CardPanel>
     </Card>
   );
 }

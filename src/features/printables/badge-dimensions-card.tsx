@@ -4,7 +4,7 @@ import {
   OrientationImagePotraitToLandscapeIcon,
 } from "@hugeicons/core-free-icons";
 import { Button } from "@/components/ui/button";
-import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
+import { Card, CardPanel, CardHeader, CardTitle } from "@/components/ui/card";
 import { Label } from "@/components/ui/label";
 import { Row, Stack } from "@/components/layout";
 import { FieldError, UnitField } from "@/features/printables/unit-field";
@@ -50,7 +50,7 @@ export function BadgeDimensionsCard({
       <CardHeader>
         <CardTitle>Badge</CardTitle>
       </CardHeader>
-      <CardContent>
+      <CardPanel>
         <Stack gap={4}>
           <Stack gap={2}>
             <Row gap={4} className="items-end">
@@ -132,7 +132,7 @@ export function BadgeDimensionsCard({
             hasIssue={hasIssue}
           />
         </Stack>
-      </CardContent>
+      </CardPanel>
     </Card>
   );
 }

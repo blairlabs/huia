@@ -1,4 +1,4 @@
-import { Card, CardContent, CardFooter, CardHeader } from "@/components/ui/card";
+import { Card, CardPanel, CardFooter, CardHeader } from "@/components/ui/card";
 import { Skeleton } from "@/components/ui/skeleton";
 import { Stack } from "@/components/layout";
 import {
@@ -35,7 +35,7 @@ export function EventSettingsSkeleton({ showDanger = false }: { showDanger?: boo
         <CardHeader>
           <CardTitleSkeleton className="w-16" />
         </CardHeader>
-        <CardContent>
+        <CardPanel>
           <Stack gap={4}>
             <FormFieldSkeleton />
             <FormFieldSkeleton />
@@ -50,7 +50,7 @@ export function EventSettingsSkeleton({ showDanger = false }: { showDanger?: boo
               <RichTextEditorSkeleton />
             </Stack>
           </Stack>
-        </CardContent>
+        </CardPanel>
         <CardFooter>
           <Skeleton className="h-8 w-28 rounded-lg" />
         </CardFooter>

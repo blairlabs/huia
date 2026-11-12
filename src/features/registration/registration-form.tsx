@@ -10,7 +10,7 @@ import { EventSummary } from "@/features/public-event/event-summary";
 import { useAppForm } from "@/components/forms/form";
 import { Container, Stack } from "@/components/layout";
 import { Text } from "@/components/text";
-import { Card, CardContent } from "@/components/ui/card";
+import { Card, CardPanel } from "@/components/ui/card";
 import { api } from "@/convex/_generated/api";
 import { validateParticipantAnswers } from "@/shared/participant-answers";
 import {
@@ -136,7 +136,7 @@ export function RegistrationForm({
         <EventSummary event={event} />
 
         <Card>
-          <CardContent>
+          <CardPanel>
             <form
               onSubmit={(e) => {
                 e.preventDefault();
@@ -216,7 +216,7 @@ export function RegistrationForm({
                 </Text>
               </Stack>
             </form>
-          </CardContent>
+          </CardPanel>
         </Card>
         <PolicyLinks org={org} className="text-muted-foreground" />
       </Stack>

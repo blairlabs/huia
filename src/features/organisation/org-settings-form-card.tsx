@@ -4,7 +4,7 @@ import { SubmitButton } from "@/components/forms/form-fields";
 import { UnsavedChangesGuard } from "@/components/forms/unsaved-changes-guard";
 import {
   Card,
-  CardContent,
+  CardPanel,
   CardDescription,
   CardFooter,
   CardHeader,
@@ -60,9 +60,9 @@ export function OrgSettingsFormCard({
         }}
       >
         <form.AppForm>
-          <CardContent>
+          <CardPanel>
             <Stack gap={4}>{children}</Stack>
-          </CardContent>
+          </CardPanel>
           <CardFooter>
             {isAdmin ? (
               <SubmitButton pendingLabel="Saving…" requireDirty requireNonEmpty={requireNonEmpty}>

@@ -14,7 +14,7 @@ import { PolicyLinks } from "@/components/public/policy-links";
 import { Text } from "@/components/text";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
-import { Card, CardContent, CardFooter, CardHeader, CardTitle } from "@/components/ui/card";
+import { Card, CardPanel, CardFooter, CardHeader, CardTitle } from "@/components/ui/card";
 import {
   Empty,
   EmptyContent,
@@ -32,7 +32,7 @@ type PublicEvent = FunctionReturnType<typeof api.organizations.listPublicEvents>
 
 function EventCard({ event }: { event: PublicEvent }) {
   return (
-    <Card className="h-full pt-0 transition-shadow hover:shadow-md">
+    <Card className="h-full overflow-hidden transition-shadow hover:shadow-md">
       <Link to="/events/$event" params={{ event: event.slug }} className="block">
         <div className="aspect-[16/9] bg-muted">
           {event.imageUrl ? (
@@ -59,7 +59,7 @@ function EventCard({ event }: { event: PublicEvent }) {
           {event.spotsRemaining === 0 ? <Badge variant="secondary">Full</Badge> : null}
         </Row>
       </CardHeader>
-      <CardContent className="flex-1">
+      <CardPanel className="flex-1">
         <Stack gap={3}>
           <Stack gap={2} className="text-sm text-muted-foreground">
             <Row gap={2}>
@@ -77,7 +77,7 @@ function EventCard({ event }: { event: PublicEvent }) {
             <p className="line-clamp-3 text-sm text-muted-foreground">{event.excerpt}</p>
           ) : null}
         </Stack>
-      </CardContent>
+      </CardPanel>
       <CardFooter className="justify-between">
         <span className="text-sm text-muted-foreground">
           {event.ticketPriceCents > 0 ? formatPrice(event.ticketPriceCents) : "Free"}
@@ -101,12 +101,12 @@ function EventCardsSkeleton() {
           <CardHeader>
             <LineSkeleton className="w-40 text-base font-medium" />
           </CardHeader>
-          <CardContent>
+          <CardPanel>
             <Stack gap={2}>
               <LineSkeleton className="w-36 text-sm" />
               <LineSkeleton className="w-28 text-sm" />
             </Stack>
-          </CardContent>
+          </CardPanel>
         </Card>
       ))}
     </div>

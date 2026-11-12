@@ -7,7 +7,7 @@ import { useAppForm } from "@/components/forms/form";
 import { EventLocationField } from "@/features/events/event-location-field";
 import { UnsavedChangesGuard } from "@/components/forms/unsaved-changes-guard";
 import { resetIfUnedited, useSyncedForm } from "@/hooks/use-synced-form";
-import { Card, CardContent, CardFooter, CardHeader, CardTitle } from "@/components/ui/card";
+import { Card, CardPanel, CardFooter, CardHeader, CardTitle } from "@/components/ui/card";
 import { Label } from "@/components/ui/label";
 import { UploadDropzone, type CurrentPreview } from "@/components/ui/upload";
 import { Stack } from "@/components/layout";
@@ -307,7 +307,7 @@ export function EventDetailsSettingsCard({ event }: { event: EventDoc }) {
         }}
       >
         <form.AppForm>
-          <CardContent>
+          <CardPanel>
             <Stack gap={4}>
               <form.AppField name="name">
                 {(field) => <field.TextField id="name" label="Name" required />}
@@ -341,7 +341,7 @@ export function EventDetailsSettingsCard({ event }: { event: EventDoc }) {
                 )}
               </form.AppField>
             </Stack>
-          </CardContent>
+          </CardPanel>
           <CardFooter>
             <form.SubmitButton pendingLabel="Saving…" requireDirty>
               Save changes
@@ -401,7 +401,7 @@ export function EventWaitlistSettingsCard({ event }: { event: EventDoc }) {
         }}
       >
         <form.AppForm>
-          <CardContent>
+          <CardPanel>
             <Stack gap={4}>
               <form.AppField name="confirmationText">
                 {(field) => (
@@ -414,7 +414,7 @@ export function EventWaitlistSettingsCard({ event }: { event: EventDoc }) {
                 )}
               </form.AppField>
             </Stack>
-          </CardContent>
+          </CardPanel>
           <CardFooter>
             <form.SubmitButton pendingLabel="Saving…" requireDirty>
               Save changes
@@ -478,7 +478,7 @@ export function EventRegistrationSettingsCard({ event }: { event: EventDoc }) {
         }}
       >
         <form.AppForm>
-          <CardContent>
+          <CardPanel>
             <Stack gap={4}>
               <form.AppField name="allowMultipleRegistrationsPerEmail">
                 {(field) => (
@@ -523,7 +523,7 @@ export function EventRegistrationSettingsCard({ event }: { event: EventDoc }) {
                 }
               </form.Subscribe>
             </Stack>
-          </CardContent>
+          </CardPanel>
           <CardFooter>
             <form.SubmitButton pendingLabel="Saving…" requireDirty>
               Save changes
@@ -583,7 +583,7 @@ export function EventPricingSettingsCard({ event }: { event: EventDoc }) {
         }}
       >
         <form.AppForm>
-          <CardContent>
+          <CardPanel>
             <Stack gap={4}>
               <form.AppField name="isPaid">
                 {(field) => (
@@ -622,7 +622,7 @@ export function EventPricingSettingsCard({ event }: { event: EventDoc }) {
                 }
               </form.Subscribe>
             </Stack>
-          </CardContent>
+          </CardPanel>
           <CardFooter>
             <form.SubmitButton pendingLabel="Saving…" requireDirty>
               Save changes

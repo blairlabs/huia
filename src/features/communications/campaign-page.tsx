@@ -10,7 +10,7 @@ import { Row, Stack } from "@/components/layout";
 import { Text } from "@/components/text";
 import { Badge, type BadgeProps } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
-import { Card, CardContent } from "@/components/ui/card";
+import { Card, CardPanel } from "@/components/ui/card";
 import { Empty, EmptyDescription, EmptyHeader, EmptyTitle } from "@/components/ui/empty";
 import {
   Select,
@@ -240,11 +240,11 @@ export function CampaignPage({ event, campaignId }: { event: string; campaignId:
       </div>
 
       <Card>
-        <CardContent>
+        <CardPanel>
           <Text variant="muted" className="whitespace-pre-wrap">
             {campaign.body}
           </Text>
-        </CardContent>
+        </CardPanel>
       </Card>
 
       <Deliveries eventId={eventId} campaignId={campaign._id} />

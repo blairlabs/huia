@@ -1,7 +1,7 @@
 import type { ReactNode } from "react";
 import { LineSkeleton } from "@/components/line-skeleton";
 import { Container, Row, Stack } from "@/components/layout";
-import { Card, CardContent } from "@/components/ui/card";
+import { Card, CardPanel } from "@/components/ui/card";
 import { Skeleton } from "@/components/ui/skeleton";
 
 function PublicBreadcrumbSkeleton({ className }: { className?: string }) {
@@ -26,11 +26,11 @@ function CenteredCardSkeleton({
     <Container size="md" className="flex min-h-svh flex-col">
       <PublicBreadcrumbSkeleton className="mb-8 items-center" />
       <Card>
-        <CardContent className={contentClassName}>
+        <CardPanel className={contentClassName}>
           <Stack gap={6} className="items-center text-center">
             {children}
           </Stack>
-        </CardContent>
+        </CardPanel>
       </Card>
     </Container>
   );

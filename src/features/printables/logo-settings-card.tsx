@@ -2,7 +2,7 @@ import { Link } from "@tanstack/react-router";
 import { HugeiconsIcon } from "@hugeicons/react";
 import type { Id } from "@/convex/_generated/dataModel";
 import { buttonVariants } from "@/components/ui/button";
-import { Card, CardAction, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
+import { Card, CardAction, CardPanel, CardHeader, CardTitle } from "@/components/ui/card";
 import { Label } from "@/components/ui/label";
 import { Select, SelectContent, SelectItem, SelectTrigger } from "@/components/ui/select";
 import { Switch } from "@/components/ui/switch";
@@ -98,7 +98,7 @@ export function OrgLogoSettingsCard({
         </CardAction>
       </CardHeader>
       {config.showLogo ? (
-        <CardContent>
+        <CardPanel>
           <Stack gap={4}>
             <Link to="/dashboard/settings" className={buttonVariants({ variant: "outline" })}>
               Change organisation logo
@@ -138,7 +138,7 @@ export function OrgLogoSettingsCard({
             <FieldError message={fieldIssue("orgLogoHeightMm")} />
             <FieldError message={fieldIssue("orgLogoTextGapMm")} />
           </Stack>
-        </CardContent>
+        </CardPanel>
       ) : null}
     </Card>
   );
@@ -178,7 +178,7 @@ export function SponsorLogosSettingsCard({
         </CardAction>
       </CardHeader>
       {config.showSponsorLogos ? (
-        <CardContent>
+        <CardPanel>
           <Stack gap={4}>
             <Stack gap={4}>
               <Row gap={4}>
@@ -242,7 +242,7 @@ export function SponsorLogosSettingsCard({
               labelledBy="sponsor-logos-heading"
             />
           </Stack>
-        </CardContent>
+        </CardPanel>
       ) : null}
     </Card>
   );

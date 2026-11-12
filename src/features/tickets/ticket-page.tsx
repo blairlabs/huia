@@ -7,7 +7,7 @@ import { toast } from "sonner";
 import { api } from "@/convex/_generated/api";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
-import { Card, CardContent } from "@/components/ui/card";
+import { Card, CardPanel } from "@/components/ui/card";
 import { Container, Row, Stack } from "@/components/layout";
 import { Text } from "@/components/text";
 import { OrgBrand } from "@/components/org-brand";
@@ -136,7 +136,7 @@ export function TicketPage({ token }: { token: string }) {
     <Container size="md" className="flex min-h-svh flex-col">
       <OrgBrand org={org} className="mb-8" />
       <Card>
-        <CardContent className="py-8">
+        <CardPanel className="py-8">
           <Stack gap={6} className="items-center text-center">
             <Stack gap={1} className="items-center">
               <EntityAvatar seed={org._id} name={org.name} src={org.iconUrl} className="size-8" />
@@ -178,7 +178,7 @@ export function TicketPage({ token }: { token: string }) {
               ) : null}
             </Row>
           </Stack>
-        </CardContent>
+        </CardPanel>
       </Card>
     </Container>
   );

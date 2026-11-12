@@ -8,7 +8,7 @@ import { PrinterIcon } from "@hugeicons/core-free-icons";
 import { api } from "@/convex/_generated/api";
 import type { Id } from "@/convex/_generated/dataModel";
 import { Button } from "@/components/ui/button";
-import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
+import { Card, CardPanel, CardHeader, CardTitle } from "@/components/ui/card";
 import { Empty, EmptyDescription, EmptyHeader, EmptyTitle } from "@/components/ui/empty";
 import { Input } from "@/components/ui/input";
 import { Row, Stack } from "@/components/layout";
@@ -101,16 +101,16 @@ export function CheckInPage() {
           <CardHeader>
             <CardTitle>Scan QR code</CardTitle>
           </CardHeader>
-          <CardContent>
+          <CardPanel>
             <QrScanner onScan={handleScan} />
-          </CardContent>
+          </CardPanel>
         </Card>
 
         <Card>
           <CardHeader>
             <CardTitle>Manual lookup</CardTitle>
           </CardHeader>
-          <CardContent>
+          <CardPanel>
             <Stack gap={3}>
               <Input
                 placeholder="Search by name or email"
@@ -168,7 +168,7 @@ export function CheckInPage() {
                 ) : null}
               </Stack>
             </Stack>
-          </CardContent>
+          </CardPanel>
         </Card>
       </div>
     </Stack>

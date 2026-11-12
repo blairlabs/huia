@@ -13,7 +13,7 @@ import { asId } from "@/lib/ids";
 import { Button } from "@/components/ui/button";
 import {
   Card,
-  CardContent,
+  CardPanel,
   CardDescription,
   CardFooter,
   CardHeader,
@@ -282,7 +282,7 @@ function PrintablesEditor({
             <CardHeader>
               <CardTitle>Preview</CardTitle>
             </CardHeader>
-            <CardContent>
+            <CardPanel>
               <form.Subscribe selector={(state) => state.values}>
                 {(liveConfig) => (
                   <Suspense
@@ -296,7 +296,7 @@ function PrintablesEditor({
                   </Suspense>
                 )}
               </form.Subscribe>
-            </CardContent>
+            </CardPanel>
           </Card>
 
           <Card>

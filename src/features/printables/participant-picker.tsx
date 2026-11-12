@@ -2,7 +2,7 @@ import { useMemo, useState } from "react";
 import { type RowSelectionState, type SortingState, useTable } from "@tanstack/react-table";
 import type { Id } from "@/convex/_generated/dataModel";
 import { asId } from "@/lib/ids";
-import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
+import { Card, CardPanel, CardHeader, CardTitle } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
 import { DataTable } from "@/components/ui/data-table";
 import { Empty, EmptyDescription, EmptyHeader, EmptyTitle } from "@/components/ui/empty";
@@ -77,7 +77,7 @@ export function ParticipantPicker({
       <CardHeader>
         <CardTitle>Participants</CardTitle>
       </CardHeader>
-      <CardContent>
+      <CardPanel>
         {registrations.length === 0 ? (
           <Empty className="border">
             <EmptyHeader>
@@ -121,7 +121,7 @@ export function ParticipantPicker({
             />
           </Stack>
         )}
-      </CardContent>
+      </CardPanel>
     </Card>
   );
 }

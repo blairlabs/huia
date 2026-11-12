@@ -380,7 +380,7 @@ function InlineSwitchLayout({
 }) {
   return (
     <Field invalid={isInvalid}>
-      <Row className="justify-between">
+      <Row className="w-full justify-between">
         <Stack gap={0}>
           <FieldLabel htmlFor={fieldId}>
             {label}

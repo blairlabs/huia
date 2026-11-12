@@ -361,7 +361,7 @@ function FieldFormDialog({
           className="contents"
         >
           <form.AppForm>
-            <DialogPanel>
+            <DialogPanel className="flex flex-col gap-4">
               <ParticipantFieldFormFields {...fieldFormProps} />
             </DialogPanel>
             <DialogFooter>

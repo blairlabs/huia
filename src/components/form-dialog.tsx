@@ -77,7 +77,7 @@ export function FormDialog<TFormData>({
           className="contents"
         >
           <form.AppForm>
-            <DialogPanel>{children}</DialogPanel>
+            <DialogPanel className="flex flex-col gap-4">{children}</DialogPanel>
             <DialogFooter>
               <DialogClose render={<Button variant="ghost" />}>Cancel</DialogClose>
               <form.SubmitButton pendingLabel={pendingLabel} requireDirty={requireDirty}>

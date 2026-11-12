@@ -84,7 +84,7 @@ export function SingleFieldDialog({
           className="contents"
         >
           <form.AppForm>
-            <DialogPanel>
+            <DialogPanel className="flex flex-col gap-4">
               <form.AppField name="value">
                 {(field) => (
                   <field.TextField

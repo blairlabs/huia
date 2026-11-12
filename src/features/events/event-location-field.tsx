@@ -7,7 +7,8 @@ import { Cancel01Icon } from "@hugeicons/core-free-icons";
 import type { FunctionReturnType } from "convex/server";
 import { useFieldContext } from "@/components/forms/form-context";
 import { EventMap } from "@/components/map/event-map";
-import { Field, FieldError, FieldLabel } from "@/components/ui/field";
+import { Field, FieldLabel } from "@/components/ui/field";
+import { FieldErrors } from "@/components/forms/field-errors";
 import { InputGroup, InputGroupAddon, InputGroupInput } from "@/components/ui/input-group";
 import { Button } from "@/components/ui/button";
 import { Spinner } from "@/components/ui/spinner";
@@ -105,7 +106,7 @@ export function EventLocationField({ id }: { id?: string }) {
   }
 
   return (
-    <Field data-invalid={isInvalid}>
+    <Field invalid={isInvalid}>
       <FieldLabel htmlFor={fieldId}>Location</FieldLabel>
       <Combobox.Root<PlaceResult>
         items={places}
@@ -184,7 +185,7 @@ export function EventLocationField({ id }: { id?: string }) {
           </Combobox.Positioner>
         </Combobox.Portal>
       </Combobox.Root>
-      {isInvalid ? <FieldError errors={field.state.meta.errors} /> : null}
+      {isInvalid ? <FieldErrors errors={field.state.meta.errors} /> : null}
 
       {hasPin ? (
         <EventMap latitude={latitude} longitude={longitude} label={value || "the event"} />

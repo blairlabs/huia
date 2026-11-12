@@ -5,13 +5,8 @@ import { useFieldContext, useFormContext } from "@/components/forms/form-context
 import { BaseSubmitButton } from "@/components/forms/submit-button";
 import { meetsDirtyRequirement } from "@/hooks/use-synced-form";
 import { Checkbox } from "@/components/ui/checkbox";
-import {
-  Field,
-  FieldDescription,
-  FieldError,
-  FieldLabel,
-  type FieldErrorValue,
-} from "@/components/ui/field";
+import { Field, FieldDescription, FieldLabel } from "@/components/ui/field";
+import { FieldErrors } from "@/components/forms/field-errors";
 import { Input } from "@/components/ui/input";
 import {
   Select,
@@ -26,6 +21,8 @@ import { Row, Stack } from "@/components/layout";
 import { Switch } from "@/components/ui/switch";
 
 type FieldValue = string | boolean | null;
+
+type FieldErrorValue = React.ComponentProps<typeof FieldErrors>["errors"][number];
 
 function isText(value: unknown): value is string {
   return typeof value === "string";
@@ -57,7 +54,7 @@ function FieldShell({
 }: BaseFieldProps & {
   htmlFor: string;
   isInvalid: boolean;
-  errors: FieldErrorValue[];
+  errors: ReadonlyArray<FieldErrorValue>;
   inlineLabel?: React.ReactNode;
   children: React.ReactNode;
 }) {
@@ -69,11 +66,11 @@ function FieldShell({
   );
 
   return (
-    <Field data-invalid={isInvalid}>
+    <Field invalid={isInvalid}>
       {inlineLabel ?? labelNode}
       {children}
       {description ? <FieldDescription>{description}</FieldDescription> : null}
-      {isInvalid ? <FieldError errors={errors} /> : null}
+      {isInvalid ? <FieldErrors errors={errors} /> : null}
     </Field>
   );
 }
@@ -259,11 +256,11 @@ function InlineSwitchLayout({
   description?: React.ReactNode;
   required?: boolean;
   isInvalid: boolean;
-  errors: FieldErrorValue[];
+  errors: ReadonlyArray<FieldErrorValue>;
   switchControl: React.ReactNode;
 }) {
   return (
-    <Field data-invalid={isInvalid}>
+    <Field invalid={isInvalid}>
       <Row className="justify-between">
         <Stack gap={0}>
           <FieldLabel htmlFor={fieldId}>
@@ -274,7 +271,7 @@ function InlineSwitchLayout({
         </Stack>
         {switchControl}
       </Row>
-      {isInvalid ? <FieldError errors={errors} /> : null}
+      {isInvalid ? <FieldErrors errors={errors} /> : null}
     </Field>
   );
 }

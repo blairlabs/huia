@@ -14,11 +14,9 @@ export function EntityAvatar({
   className?: string;
 }) {
   return (
-    <Avatar
-      className={cn("@container size-8 overflow-hidden rounded-full bg-transparent", className)}
-    >
+    <Avatar className={cn("@container", className)}>
       {src ? <AvatarImage src={src} alt={name ?? seed} /> : null}
-      <AvatarFallback className="p-0">
+      <AvatarFallback>
         <GeneratedAvatar seed={seed} name={name} />
       </AvatarFallback>
     </Avatar>

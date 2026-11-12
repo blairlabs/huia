@@ -6,16 +6,19 @@ import { cn } from "@/lib/utils";
 
 export type InputProps = Omit<
   InputPrimitive.Props & React.RefAttributes<HTMLInputElement>,
-  "size"
+  "size" | "style"
 > & {
   size?: "sm" | "default" | "lg";
+  style?: React.CSSProperties;
   unstyled?: boolean;
+  nativeInput?: boolean;
 };
 
 export function Input({
   className,
   size = "default",
   unstyled = false,
+  nativeInput = false,
   ...props
 }: InputProps): React.ReactElement {
   const inputClassName = cn(
@@ -40,7 +43,11 @@ export function Input({
       data-size={size}
       data-slot="input-control"
     >
-      <InputPrimitive className={inputClassName} data-slot="input" {...props} />
+      {nativeInput ? (
+        <input className={inputClassName} data-slot="input" {...props} />
+      ) : (
+        <InputPrimitive className={inputClassName} data-slot="input" {...props} />
+      )}
     </span>
   );
 }

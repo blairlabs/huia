@@ -1,7 +1,6 @@
 import { useEffect, useRef, useState } from "react";
 import { useAction } from "convex/react";
 import { useSelector } from "@tanstack/react-form";
-import { Combobox } from "@base-ui/react/combobox";
 import { HugeiconsIcon } from "@hugeicons/react";
 import { Cancel01Icon } from "@hugeicons/core-free-icons";
 import type { FunctionReturnType } from "convex/server";
@@ -9,6 +8,16 @@ import { useFieldContext } from "@/components/forms/form-context";
 import { EventMap } from "@/components/map/event-map";
 import { Field, FieldLabel } from "@/components/ui/field";
 import { FieldErrors } from "@/components/forms/field-errors";
+import {
+  Combobox,
+  ComboboxClear,
+  ComboboxEmpty,
+  ComboboxItem,
+  ComboboxList,
+  ComboboxPopup,
+  ComboboxPrimitive,
+  ComboboxStatus,
+} from "@/components/ui/combobox";
 import { InputGroup, InputGroupAddon, InputGroupInput } from "@/components/ui/input-group";
 import { Button } from "@/components/ui/button";
 import { Spinner } from "@/components/ui/spinner";
@@ -108,7 +117,7 @@ export function EventLocationField({ id }: { id?: string }) {
   return (
     <Field invalid={isInvalid}>
       <FieldLabel htmlFor={fieldId}>Location</FieldLabel>
-      <Combobox.Root<PlaceResult>
+      <Combobox<PlaceResult>
         items={places}
         filter={null}
         inputValue={value}
@@ -125,7 +134,7 @@ export function EventLocationField({ id }: { id?: string }) {
       >
         <div ref={anchorRef} className="w-full">
           <InputGroup>
-            <Combobox.Input
+            <ComboboxPrimitive.Input
               id={fieldId}
               name={field.name}
               placeholder="Search for a place and city"
@@ -142,49 +151,31 @@ export function EventLocationField({ id }: { id?: string }) {
             <InputGroupAddon align="inline-end">
               {searching ? <Spinner /> : null}
               {value ? (
-                <Combobox.Clear
+                <ComboboxClear
                   aria-label="Clear location"
                   render={<Button variant="ghost" size="icon-xs" />}
                 >
                   <HugeiconsIcon icon={Cancel01Icon} strokeWidth={2} />
-                </Combobox.Clear>
+                </ComboboxClear>
               ) : null}
             </InputGroupAddon>
           </InputGroup>
         </div>
-        <Combobox.Portal>
-          <Combobox.Positioner anchor={anchorRef} sideOffset={6} className="isolate z-50">
-            <Combobox.Popup
-              data-slot="combobox-content"
-              className="w-(--anchor-width) max-w-(--available-width) overflow-hidden rounded-lg bg-popover p-1 text-popover-foreground shadow-md ring-1 ring-foreground/10"
-            >
-              {searching ? (
-                <Combobox.Status className="px-2 py-1.5 text-sm text-muted-foreground">
-                  Searching for places…
-                </Combobox.Status>
-              ) : null}
-              <Combobox.Empty>
-                <div className="px-2 py-1.5 text-sm text-muted-foreground">No places found</div>
-              </Combobox.Empty>
-              <Combobox.List
-                data-slot="combobox-list"
-                className="max-h-72 overflow-y-auto overscroll-contain"
+        <ComboboxPopup anchor={anchorRef} sideOffset={6}>
+          {searching ? <ComboboxStatus>Searching for places…</ComboboxStatus> : null}
+          <ComboboxEmpty>No places found</ComboboxEmpty>
+          <ComboboxList>
+            {(place: PlaceResult) => (
+              <ComboboxItem
+                key={`${place.label}-${place.latitude}-${place.longitude}`}
+                value={place}
               >
-                {(place) => (
-                  <Combobox.Item
-                    key={`${place.label}-${place.latitude}-${place.longitude}`}
-                    value={place}
-                    data-slot="combobox-item"
-                    className="flex w-full cursor-default items-center rounded-md px-2 py-1.5 text-sm outline-hidden select-none data-highlighted:bg-accent data-highlighted:text-accent-foreground"
-                  >
-                    {place.label}
-                  </Combobox.Item>
-                )}
-              </Combobox.List>
-            </Combobox.Popup>
-          </Combobox.Positioner>
-        </Combobox.Portal>
-      </Combobox.Root>
+                {place.label}
+              </ComboboxItem>
+            )}
+          </ComboboxList>
+        </ComboboxPopup>
+      </Combobox>
       {isInvalid ? <FieldErrors errors={field.state.meta.errors} /> : null}
 
       {hasPin ? (

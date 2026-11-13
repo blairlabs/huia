@@ -1,3 +1,4 @@
+import { PendingLabel } from "@/components/pending-label";
 import { useCallback, useEffect, useState } from "react";
 import { notFound } from "@tanstack/react-router";
 import { useConvex, useAction } from "convex/react";
@@ -143,7 +144,14 @@ export function TicketPage({ token }: { token: string }) {
             </Stack>
 
             {isCheckedIn ? (
-              <Badge variant="success">Checked in</Badge>
+              <span className="inline-flex transition-[opacity,scale] duration-250 ease-out starting:scale-95 starting:opacity-0 motion-reduce:starting:scale-100">
+                <Badge
+                  variant="success"
+                  className="animate-toast-success-odd motion-reduce:animate-none"
+                >
+                  Checked in
+                </Badge>
+              </span>
             ) : (
               <Stack gap={3} className="items-center">
                 <RollingTicketQr accessToken={token} />
@@ -164,7 +172,11 @@ export function TicketPage({ token }: { token: string }) {
                 disabled={resending}
                 onClick={() => void handleResend()}
               >
-                {resending ? "Emailing…" : "Email me my ticket again"}
+                <PendingLabel
+                  pending={resending}
+                  label="Email me my ticket again"
+                  pendingLabel="Emailing…"
+                />
               </Button>
 
               {canAddToCalendar ? (

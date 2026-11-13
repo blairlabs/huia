@@ -187,11 +187,17 @@ export function RegistrationSuccessPage({
         <Card>
           <CardPanel className="py-10">
             <Stack gap={6} className="items-center text-center">
-              <PaymentStatusContent
-                state={state}
-                accessToken={accessToken}
-                onBack={() => navigate({ to: "/events/$event", params: { event } })}
-              />
+              <Stack
+                key={state}
+                gap={6}
+                className="items-center transition-[opacity,translate] duration-300 ease-out starting:translate-y-2 starting:opacity-0 motion-reduce:starting:translate-y-0"
+              >
+                <PaymentStatusContent
+                  state={state}
+                  accessToken={accessToken}
+                  onBack={() => navigate({ to: "/events/$event", params: { event } })}
+                />
+              </Stack>
             </Stack>
           </CardPanel>
         </Card>

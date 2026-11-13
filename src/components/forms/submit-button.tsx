@@ -1,38 +1,15 @@
 import type { ComponentProps, ReactNode } from "react";
 
+import { PendingLabel } from "@/components/pending-label";
 import { Button } from "@/components/ui/button";
 import { Spinner } from "@/components/ui/spinner";
 
-type BaseSubmitButtonProps = Omit<ComponentProps<typeof Button>, "type"> & {
+type BaseSubmitButtonProps = Omit<ComponentProps<typeof Button>, "type" | "children"> & {
+  children: string;
   pending?: boolean;
-  pendingLabel?: ReactNode;
+  pendingLabel?: string;
   icon?: ReactNode;
 };
-
-type SubmitButtonContentProps = Pick<
-  BaseSubmitButtonProps,
-  "children" | "icon" | "pendingLabel"
-> & {
-  pending: boolean;
-};
-
-function SubmitButtonContent({ children, icon, pending, pendingLabel }: SubmitButtonContentProps) {
-  if (pending) {
-    return (
-      <>
-        <Spinner />
-        {pendingLabel ?? children}
-      </>
-    );
-  }
-
-  return (
-    <>
-      {icon}
-      {children}
-    </>
-  );
-}
 
 function BaseSubmitButton({
   children,
@@ -44,9 +21,8 @@ function BaseSubmitButton({
 }: BaseSubmitButtonProps) {
   return (
     <Button type="submit" disabled={pending || disabled} {...props}>
-      <SubmitButtonContent icon={icon} pending={pending} pendingLabel={pendingLabel}>
-        {children}
-      </SubmitButtonContent>
+      {icon && pending ? <Spinner /> : icon}
+      <PendingLabel pending={pending} label={children} pendingLabel={pendingLabel ?? children} />
     </Button>
   );
 }

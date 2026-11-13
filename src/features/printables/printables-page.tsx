@@ -1,3 +1,4 @@
+import { PendingLabel } from "@/components/pending-label";
 import { lazy, Suspense, useCallback, useMemo, useState } from "react";
 import { useSelector } from "@tanstack/react-form";
 import { useMutation } from "convex/react";
@@ -309,7 +310,7 @@ function PrintablesEditor({
                   disabled={printing || downloading || !canGenerate}
                 >
                   <PrinterIcon size={16} />
-                  {printing ? "Printing…" : "Print"}
+                  <PendingLabel pending={printing} label="Print" pendingLabel="Printing…" />
                 </Button>
                 <Button
                   className="flex-1"
@@ -317,7 +318,11 @@ function PrintablesEditor({
                   disabled={downloading || printing || !canGenerate}
                 >
                   <DownloadIcon size={16} />
-                  {downloading ? "Generating…" : "Download PDF"}
+                  <PendingLabel
+                    pending={downloading}
+                    label="Download PDF"
+                    pendingLabel="Generating…"
+                  />
                 </Button>
               </Row>
             </CardPanel>

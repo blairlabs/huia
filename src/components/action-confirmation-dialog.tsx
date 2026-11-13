@@ -1,3 +1,4 @@
+import { PendingLabel } from "@/components/pending-label";
 import { useState } from "react";
 import { Button } from "@/components/ui/button";
 import { toastError } from "@/lib/toast";
@@ -94,7 +95,7 @@ export function ActionConfirmationDialog<TResult = void>(
             Cancel
           </AlertDialogClose>
           <Button variant={confirmVariant} onClick={confirm} disabled={pending}>
-            {pending ? pendingLabel : confirmLabel}
+            <PendingLabel pending={pending} label={confirmLabel} pendingLabel={pendingLabel} />
           </Button>
         </AlertDialogFooter>
       </AlertDialogPopup>

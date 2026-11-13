@@ -1,3 +1,4 @@
+import { PendingLabel } from "@/components/pending-label";
 import { useState } from "react";
 import { useMutation } from "convex/react";
 import { api } from "@/convex/_generated/api";
@@ -329,7 +330,7 @@ function EventStatusControl({ event, isAdmin }: { event: EventDoc; isAdmin: bool
         </SelectPopup>
       </Select>
       <Button size="sm" onClick={() => void saveStatus()} disabled={!canChange || pending}>
-        {pending ? "Updating…" : "Update"}
+        <PendingLabel pending={pending} label="Update" pendingLabel="Updating…" />
       </Button>
     </div>
   );

@@ -56,7 +56,10 @@ export function WaitlistForm({
       </CardHeader>
       <CardPanel>
         {joinedName ? (
-          <Stack gap={2}>
+          <Stack
+            gap={2}
+            className="transition-[opacity,translate] duration-250 ease-out starting:translate-y-1 starting:opacity-0 motion-reduce:starting:translate-y-0"
+          >
             <Text className="font-medium">Thanks, {joinedName}.</Text>
             <Text variant="muted">{confirmationText?.trim() || DEFAULT_CONFIRMATION}</Text>
           </Stack>

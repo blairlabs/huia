@@ -11,8 +11,8 @@ type FloatingFormSubmitProps = Omit<
 > & {
   dirty: boolean;
   isSubmitting?: boolean;
-  label?: ReactNode;
-  pendingLabel?: ReactNode;
+  label?: string;
+  pendingLabel?: string;
   restoreLabel?: ReactNode;
   onRestore?: () => void;
 };
@@ -51,8 +51,8 @@ function FloatingFormSaveButton({
   ...props
 }: Omit<ComponentProps<typeof BaseSubmitButton>, "children" | "icon" | "pending"> & {
   isSubmitting: boolean;
-  label: ReactNode;
-  pendingLabel: ReactNode;
+  label: string;
+  pendingLabel: string;
 }) {
   return (
     <BaseSubmitButton
@@ -72,7 +72,7 @@ export function FloatingFormSubmit({
   dirty,
   isSubmitting = false,
   label = "Save changes",
-  pendingLabel = "Saving...",
+  pendingLabel = "Saving…",
   restoreLabel = "Undo changes",
   onRestore,
   className,

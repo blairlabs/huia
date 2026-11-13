@@ -135,16 +135,18 @@ export function OrgBrandingSettings({ org, isAdmin }: { org: Org; isAdmin: boole
     >
       <SettingsSection title="Images">
         <SettingsGroup>
-          <SettingsRow
-            label="Icon"
+          <LogoUpload
+            kind="icon"
             description="A square mark shown beside the organisation name in the dashboard and on public pages."
-            control="block"
-          >
-            <LogoUpload kind="icon" currentPreview={org.iconPreview} disabled={!isAdmin} />
-          </SettingsRow>
-          <SettingsRow label="Logo" description="Printed on name badges." control="block">
-            <LogoUpload kind="logo" currentPreview={org.logoPreview} disabled={!isAdmin} />
-          </SettingsRow>
+            currentPreview={org.iconPreview}
+            disabled={!isAdmin}
+          />
+          <LogoUpload
+            kind="logo"
+            description="Printed on name badges."
+            currentPreview={org.logoPreview}
+            disabled={!isAdmin}
+          />
         </SettingsGroup>
       </SettingsSection>
 

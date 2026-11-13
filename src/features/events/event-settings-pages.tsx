@@ -4,7 +4,8 @@ import { api } from "@/convex/_generated/api";
 import type { Id } from "@/convex/_generated/dataModel";
 import { Button } from "@/components/ui/button";
 import { Switch } from "@/components/ui/switch";
-import { UploadDropzone, type CurrentPreview } from "@/components/ui/upload";
+import type { CurrentPreview } from "@/components/ui/upload";
+import { ImageSettingRow, ImageThumbnail } from "@/components/settings/image-setting-row";
 import {
   Select,
   SelectItem,
@@ -109,15 +110,23 @@ function EventImageUpload({
   }
 
   return (
-    <UploadDropzone
-      accept="image/webp,image/png,image/jpeg"
+    <ImageSettingRow
+      label="Event image"
+      description="Shown at the top of the public page and on the organisation page."
+      preview={
+        <ImageThumbnail
+          src={currentPreview?.url}
+          alt={currentPreview?.alt ?? "Event image"}
+          aspect="wide"
+        />
+      }
+      hasImage={hasImage}
       maxBytes={EVENT_IMAGE_MAX_BYTES}
+      uploading={uploading}
+      removing={removing}
       onUpload={handleFiles}
-      currentPreview={currentPreview}
-      chooseLabel={hasImage ? "Change image" : "Choose files"}
-      onRemove={hasImage ? handleRemove : undefined}
-      disabled={removing || uploading}
-      aria-label="Upload event image"
+      onRemove={handleRemove}
+      uploadAriaLabel="Upload event image"
     />
   );
 }
@@ -246,13 +255,7 @@ export function EventGeneralSettings({
 
       <SettingsSection title="Public page">
         <SettingsGroup>
-          <SettingsRow
-            label="Event image"
-            description="Shown at the top of the public page and on the organisation page."
-            control="block"
-          >
-            <EventImageUpload eventId={eventId} currentPreview={event.imagePreview} />
-          </SettingsRow>
+          <EventImageUpload eventId={eventId} currentPreview={event.imagePreview} />
           <SettingsRow
             label="Public content"
             description="Everything people read about the Event before they register."

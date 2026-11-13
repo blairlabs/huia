@@ -14,8 +14,7 @@ import {
 } from "@/components/settings/settings-layout";
 import { SettingsPageSkeleton } from "@/components/settings/settings-skeleton";
 import { useTheme } from "@/components/theme-provider";
-import { Button } from "@/components/ui/button";
-import { UploadButton } from "@/components/ui/upload";
+import { ImageSettingRow } from "@/components/settings/image-setting-row";
 import { currentUserQuery } from "@/lib/convex-queries";
 import { resizeImage } from "@/lib/resize-image";
 import { toast, toastError } from "@/lib/toast";
@@ -90,37 +89,20 @@ function ProfilePhoto({ user }: { user: Doc<"users"> }) {
   }
 
   return (
-    <div className="flex items-center justify-between gap-4 px-5 py-4 sm:px-6">
-      <div className="flex min-w-0 items-center gap-3">
+    <ImageSettingRow
+      label="Photo"
+      description="Square images look best."
+      preview={
         <EntityAvatar seed={user._id} name={displayName} src={user.profilePictureUrl} size={40} />
-        <div className="flex min-w-0 flex-col gap-0.5">
-          <span className="font-medium text-base/4.5 sm:text-sm/4">Photo</span>
-          <span className="text-xs text-muted-foreground">Square images look best.</span>
-        </div>
-      </div>
-      <div className="flex shrink-0 items-center gap-2">
-        {user.profilePictureUrl ? (
-          <Button
-            variant="ghost"
-            size="sm"
-            disabled={removing || uploading}
-            onClick={() => void handleRemove()}
-          >
-            {removing ? "Removing…" : "Remove"}
-          </Button>
-        ) : null}
-        <UploadButton
-          accept="image/webp,image/png,image/jpeg"
-          maxBytes={AVATAR_SOURCE_MAX_BYTES}
-          busy={uploading}
-          disabled={removing}
-          onUpload={handleFiles}
-          aria-label="Upload profile photo"
-        >
-          Upload
-        </UploadButton>
-      </div>
-    </div>
+      }
+      hasImage={Boolean(user.profilePictureUrl)}
+      maxBytes={AVATAR_SOURCE_MAX_BYTES}
+      uploading={uploading}
+      removing={removing}
+      onUpload={handleFiles}
+      onRemove={handleRemove}
+      uploadAriaLabel="Upload profile photo"
+    />
   );
 }
 

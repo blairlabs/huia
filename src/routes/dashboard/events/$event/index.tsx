@@ -54,7 +54,6 @@ function EventOverview() {
           eventId={eventId}
           eventName={event.name}
           publicUrl={publicUrl}
-          status={event.status}
           isPublic={isPublic}
           isAdmin={isAdmin}
         />

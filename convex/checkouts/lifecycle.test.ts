@@ -13,6 +13,8 @@ import {
 
 const modules = import.meta.glob(["/convex/**/*.ts", "!/convex/**/*.test.ts"]);
 
+const CHECKOUT_TTL_MS = 35 * 60 * 1000;
+
 beforeEach(() => {
   vi.stubEnv("STRIPE_SECRET_KEY", "sk_test_fixture");
   vi.useFakeTimers();
@@ -387,4 +389,179 @@ test("retrying the same submission reuses its Checkout inside the attach lease",
   const checkouts = await checkoutsForEmail(t, "ana@example.com");
   expect(checkouts).toHaveLength(1);
   expect(checkouts[0]?.status).toBe("pending");
+});
+
+test("a payment that arrives after the Checkout expired still registers when a seat is free", async () => {
+  const { t, event, prepared } = await preparePaidCheckout("ana@example.com");
+
+  await t.mutation(internal.checkouts.lifecycle.attachSession, {
+    checkoutId: prepared.checkoutId,
+    stripeSessionId: "cs_late_payment",
+  });
+
+  vi.setSystemTime(new Date(Date.now() + CHECKOUT_TTL_MS + 60_000));
+  await t.mutation(internal.checkouts.lifecycle.sweepExpired, {});
+
+  const expired = await t.run(
+    async (ctx) => await ctx.db.get("checkoutSessions", prepared.checkoutId),
+  );
+
+  expect(expired?.status).toBe("expired");
+  expect(expired?.seatHeld).toBe(false);
+
+  const completed = await t.mutation(internal.checkouts.lifecycle.complete, {
+    stripeSessionId: "cs_late_payment",
+  });
+
+  expect(completed?.accessToken).toBeTruthy();
+
+  const state = await t.run(async (ctx) => ({
+    checkout: await ctx.db.get("checkoutSessions", prepared.checkoutId),
+    registrations: await ctx.db.query("registrations").collect(),
+    event: await ctx.db.get("events", event._id),
+  }));
+
+  expect(state.checkout?.status).toBe("completed");
+  expect(state.checkout?.registrationId).toBeDefined();
+  expect(state.checkout?.seatHeld).toBe(false);
+  expect(state.registrations).toHaveLength(1);
+  expect(state.event?.registeredCount).toBe(1);
+  expect(state.event?.heldCount).toBe(0);
+});
+
+test("a discounted Checkout that expired and then paid consumes one use", async () => {
+  const { t, event } = await eventWithDiscount("percent", 50);
+
+  const prepared = await prepareDiscounted(t, event.slug);
+
+  if (prepared.kind !== "paid") throw new Error("Expected a paid checkout");
+
+  await t.mutation(internal.checkouts.lifecycle.attachSession, {
+    checkoutId: prepared.checkoutId,
+    stripeSessionId: "cs_expired_discount_paid",
+  });
+
+  vi.setSystemTime(new Date(Date.now() + CHECKOUT_TTL_MS + 60_000));
+  await t.mutation(internal.checkouts.lifecycle.sweepExpired, {});
+
+  const afterExpiry = await t.run(async (ctx) => ({
+    checkout: await ctx.db.get("checkoutSessions", prepared.checkoutId),
+    code: await ctx.db.query("discountCodes").first(),
+  }));
+
+  expect(afterExpiry.checkout?.status).toBe("expired");
+  expect(afterExpiry.checkout?.discountUseReserved).toBe(false);
+  expect(afterExpiry.code?.usedCount).toBe(0);
+
+  const completed = await t.mutation(internal.checkouts.lifecycle.complete, {
+    stripeSessionId: "cs_expired_discount_paid",
+  });
+
+  expect(completed?.accessToken).toBeTruthy();
+
+  const afterPayment = await t.run(async (ctx) => ({
+    checkout: await ctx.db.get("checkoutSessions", prepared.checkoutId),
+    code: await ctx.db.query("discountCodes").first(),
+    registrations: await ctx.db.query("registrations").collect(),
+  }));
+
+  expect(afterPayment.checkout?.status).toBe("completed");
+  expect(afterPayment.code?.usedCount).toBe(1);
+  expect(afterPayment.registrations).toHaveLength(1);
+});
+
+test("a completed Checkout ignores a later expiry sweep and an async-payment notice", async () => {
+  const { t, prepared } = await preparePaidCheckout("ana@example.com");
+
+  await t.mutation(internal.checkouts.lifecycle.attachSession, {
+    checkoutId: prepared.checkoutId,
+    stripeSessionId: "cs_completed_terminal",
+  });
+
+  const completed = await t.mutation(internal.checkouts.lifecycle.complete, {
+    stripeSessionId: "cs_completed_terminal",
+  });
+
+  expect(completed?.accessToken).toBeTruthy();
+
+  const before = await t.run(
+    async (ctx) => await ctx.db.get("checkoutSessions", prepared.checkoutId),
+  );
+
+  await t.mutation(internal.checkouts.lifecycle.markProcessing, {
+    stripeSessionId: "cs_completed_terminal",
+  });
+
+  vi.setSystemTime(new Date(Date.now() + CHECKOUT_TTL_MS + 60_000));
+  await t.mutation(internal.checkouts.lifecycle.sweepExpired, {});
+
+  const state = await t.run(async (ctx) => ({
+    checkout: await ctx.db.get("checkoutSessions", prepared.checkoutId),
+    registrations: await ctx.db.query("registrations").collect(),
+  }));
+
+  expect(state.checkout?.status).toBe("completed");
+  expect(state.checkout?.expiresAt).toBe(before?.expiresAt);
+  expect(state.checkout?.ticketHandoffOpen).toBe(true);
+  expect(state.registrations).toHaveLength(1);
+});
+
+test("a late Stripe session attach leaves a completed Checkout completed", async () => {
+  const { t, prepared } = await preparePaidCheckout("ana@example.com");
+
+  await t.mutation(internal.checkouts.lifecycle.attachSession, {
+    checkoutId: prepared.checkoutId,
+    stripeSessionId: "cs_completed_attach",
+  });
+  await t.mutation(internal.checkouts.lifecycle.complete, {
+    stripeSessionId: "cs_completed_attach",
+  });
+
+  const attached = await t.mutation(internal.checkouts.lifecycle.attachSession, {
+    checkoutId: prepared.checkoutId,
+    stripeSessionId: "cs_late_attach",
+  });
+
+  expect(attached).toEqual({ superseded: false });
+
+  const checkout = await t.run(
+    async (ctx) => await ctx.db.get("checkoutSessions", prepared.checkoutId),
+  );
+
+  expect(checkout?.status).toBe("completed");
+  expect(checkout?.stripeSessionId).toBe("cs_late_attach");
+  expect(checkout?.ticketHandoffOpen).toBe(true);
+});
+
+test("a completed discounted Checkout keeps its consumed use and closes its Ticket handoff", async () => {
+  const { t, event } = await eventWithDiscount("percent", 50);
+
+  const prepared = await prepareDiscounted(t, event.slug);
+
+  if (prepared.kind !== "paid") throw new Error("Expected a paid checkout");
+
+  await t.mutation(internal.checkouts.lifecycle.attachSession, {
+    checkoutId: prepared.checkoutId,
+    stripeSessionId: "cs_discounted_complete",
+  });
+
+  const completed = await t.mutation(internal.checkouts.lifecycle.complete, {
+    stripeSessionId: "cs_discounted_complete",
+  });
+
+  expect(completed?.accessToken).toBeTruthy();
+
+  vi.advanceTimersByTime(TICKET_HANDOFF_WINDOW_MS + 1);
+  await t.finishInProgressScheduledFunctions();
+
+  const state = await t.run(async (ctx) => ({
+    checkout: await ctx.db.get("checkoutSessions", prepared.checkoutId),
+    code: await ctx.db.query("discountCodes").first(),
+  }));
+
+  expect(state.checkout?.status).toBe("completed");
+  expect(state.checkout?.seatHeld).toBe(false);
+  expect(state.checkout?.discountUseReserved).toBe(true);
+  expect(state.checkout?.ticketHandoffOpen).toBe(false);
+  expect(state.code?.usedCount).toBe(1);
 });

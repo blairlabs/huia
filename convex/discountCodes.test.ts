@@ -2,6 +2,12 @@
 import { convexTest } from "convex-test";
 import { afterEach, beforeEach, expect, test, vi } from "vitest";
 import { api, internal } from "./_generated/api";
+import {
+  canRedeemDiscountCode,
+  DISCOUNT_CODE_MESSAGES,
+  discountCodeState,
+  type DiscountCodeCounters,
+} from "@/shared/discount-codes";
 import schema from "./schema";
 import {
   insertAdmin,
@@ -15,6 +21,12 @@ import {
 const modules = import.meta.glob(["./**/*.ts", "!./**/*.test.ts"]);
 
 const CHECKOUT_TTL_MS = 35 * 60 * 1000;
+
+const NOW = Date.parse("2026-10-28T09:00:00.000Z");
+
+function counters(overrides: Partial<DiscountCodeCounters> = {}): DiscountCodeCounters {
+  return { active: true, usedCount: 0, ...overrides };
+}
 
 beforeEach(() => {
   vi.stubEnv("STRIPE_SECRET_KEY", "sk_test_fixture");
@@ -359,4 +371,84 @@ test("an admin cannot save a fractional maxUses", async () => {
   await expect(
     asAdmin.mutation(api.discountCodes.update, { discountCodeId: codeId, maxUses: 1.5 }),
   ).rejects.toThrow("Max uses must be a whole number of at least 1");
+});
+
+test("discountCodeState names every validity and usage boundary", () => {
+  expect(discountCodeState(counters(), NOW)).toEqual({ kind: "active" });
+  expect(
+    discountCodeState(
+      counters({ active: false, validFrom: NOW + 1, maxUses: 1, usedCount: 1 }),
+      NOW,
+    ),
+  ).toEqual({ kind: "inactive" });
+  expect(discountCodeState(counters({ validFrom: NOW + 1 }), NOW)).toEqual({
+    kind: "scheduled",
+    validFrom: NOW + 1,
+  });
+  expect(discountCodeState(counters({ validFrom: NOW }), NOW)).toEqual({ kind: "active" });
+  expect(discountCodeState(counters({ validUntil: NOW }), NOW)).toEqual({
+    kind: "expired",
+    validUntil: NOW,
+  });
+  expect(
+    discountCodeState(counters({ validUntil: NOW - 1, maxUses: 1, usedCount: 1 }), NOW),
+  ).toEqual({ kind: "expired", validUntil: NOW - 1 });
+  expect(discountCodeState(counters({ validUntil: NOW + 1 }), NOW)).toEqual({ kind: "active" });
+  expect(discountCodeState(counters({ maxUses: 2, usedCount: 2 }), NOW)).toEqual({
+    kind: "exhausted",
+    maxUses: 2,
+  });
+  expect(discountCodeState(counters({ maxUses: 2, usedCount: 2 }), NOW, 1)).toEqual({
+    kind: "active",
+  });
+  expect(discountCodeState(counters({ maxUses: 2, usedCount: 3 }), NOW, 0)).toEqual({
+    kind: "exhausted",
+    maxUses: 2,
+  });
+});
+
+test("canRedeemDiscountCode maps each unusable state to its message", () => {
+  expect(canRedeemDiscountCode(counters(), NOW)).toEqual({
+    redeemable: true,
+    state: { kind: "active" },
+  });
+  expect(canRedeemDiscountCode(counters({ active: false }), NOW)).toEqual({
+    redeemable: false,
+    state: { kind: "inactive" },
+    message: DISCOUNT_CODE_MESSAGES.inactive,
+  });
+  expect(canRedeemDiscountCode(counters({ validFrom: NOW + 1 }), NOW)).toEqual({
+    redeemable: false,
+    state: { kind: "scheduled", validFrom: NOW + 1 },
+    message: DISCOUNT_CODE_MESSAGES.scheduled,
+  });
+  expect(canRedeemDiscountCode(counters({ validUntil: NOW }), NOW)).toEqual({
+    redeemable: false,
+    state: { kind: "expired", validUntil: NOW },
+    message: DISCOUNT_CODE_MESSAGES.expired,
+  });
+  expect(canRedeemDiscountCode(counters({ maxUses: 1, usedCount: 1 }), NOW)).toEqual({
+    redeemable: false,
+    state: { kind: "exhausted", maxUses: 1 },
+    message: DISCOUNT_CODE_MESSAGES.exhausted,
+  });
+  expect(canRedeemDiscountCode(counters({ maxUses: 1, usedCount: 1 }), NOW, 1).redeemable).toBe(
+    true,
+  );
+});
+
+test("a retry of a discounted Checkout reuses its own reserved use", async () => {
+  const { t, event, code } = await setUpEventWithCode();
+  const submissionKey = nextSubmissionKey();
+
+  const first = await prepareCheckout(t, event.slug, "ana@example.com", submissionKey);
+
+  if (first.kind !== "paid") throw new Error("Expected a paid checkout");
+
+  const retry = await prepareCheckout(t, event.slug, "ana@example.com", submissionKey);
+
+  expect(retry).toMatchObject({ kind: "paid", checkoutId: first.checkoutId });
+
+  const stored = await t.run(async (ctx) => await ctx.db.get("discountCodes", code._id));
+  expect(stored?.usedCount).toBe(1);
 });

@@ -6,9 +6,7 @@ import { Row, Stack } from "@/components/layout";
 import { FieldError, UnitField } from "@/features/printables/unit-field";
 import {
   BADGE_MIN_MM,
-  MAX_CONTENT_PADDING_MM,
   MIN_BADGE_CORNER_RADIUS_MM,
-  MIN_CONTENT_PADDING_MM,
   maxBadgeCornerRadiusMm,
   maxBadgeHeightMm,
   maxBadgeWidthMm,
@@ -31,13 +29,8 @@ export function BadgeDimensionsCard({
 } & PrintablesValidationProps) {
   const { badge } = config;
   const isLandscape = badge.widthMm >= badge.heightMm;
-  const maxWidth = maxBadgeWidthMm(config.paperSize, config.sheetOrientation, config.sheetMarginMm);
-
-  const maxHeight = maxBadgeHeightMm(
-    config.paperSize,
-    config.sheetOrientation,
-    config.sheetMarginMm,
-  );
+  const maxWidth = maxBadgeWidthMm(config.paperSize, config.sheetOrientation);
+  const maxHeight = maxBadgeHeightMm(config.paperSize, config.sheetOrientation);
 
   const badgeCornerRadiusMax = maxBadgeCornerRadiusMm(badge.widthMm, badge.heightMm);
 
@@ -107,20 +100,6 @@ export function BadgeDimensionsCard({
             step={0.5}
             value={badge.cornerRadiusMm}
             onChange={(value) => form.setFieldValue("badge.cornerRadiusMm", value)}
-            fieldIssue={fieldIssue}
-            hasIssue={hasIssue}
-          />
-
-          <UnitField
-            label="Padding"
-            path="badge.contentPaddingMm"
-            id="badge-padding"
-            unit="mm"
-            min={MIN_CONTENT_PADDING_MM}
-            max={MAX_CONTENT_PADDING_MM}
-            step={0.5}
-            value={badge.contentPaddingMm}
-            onChange={(value) => form.setFieldValue("badge.contentPaddingMm", value)}
             fieldIssue={fieldIssue}
             hasIssue={hasIssue}
           />

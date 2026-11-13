@@ -41,7 +41,6 @@ function newLine(order: number, lastFontFamily?: string): BadgeLine {
     id: lineId(),
     template: "{{ name }}",
     position: "middle",
-    horizontalAlignment: "center",
     fontFamily: lastFontFamily ?? DEFAULT_BADGE_FONT_FAMILY,
     fontSizePt: 14,
     fontWeight: 400,

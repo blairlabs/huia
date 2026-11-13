@@ -3,23 +3,9 @@ import { zid } from "convex-helpers/server/zod4";
 import {
   MIN_BADGE_MM,
   LOGO_SIZE_MIN_MM,
-  MAX_ACCENT_HEIGHT_MM,
-  MAX_CONTENT_PADDING_MM,
-  MAX_CUT_GUIDE_STROKE_WIDTH_MM,
   MAX_LINE_GAP_MM,
-  MAX_LOGO_TEXT_GAP_MM,
-  MAX_SHEET_BADGE_GAP_MM,
-  MAX_SHEET_MARGIN_MM,
-  MAX_SPONSOR_LOGO_GAP_MM,
-  MIN_ACCENT_HEIGHT_MM,
-  MIN_CONTENT_PADDING_MM,
   MIN_BADGE_CORNER_RADIUS_MM,
-  MIN_CUT_GUIDE_STROKE_WIDTH_MM,
   MIN_LINE_GAP_MM,
-  MIN_LOGO_TEXT_GAP_MM,
-  MIN_SHEET_BADGE_GAP_MM,
-  MIN_SHEET_MARGIN_MM,
-  MIN_SPONSOR_LOGO_GAP_MM,
   ORG_LOGO_SIZE_MAX_MM,
   SPONSOR_LOGO_SIZE_MAX_MM,
   isBadgeSizeValid,
@@ -39,20 +25,10 @@ export const DEFAULT_LINE_TEXT_COLOR = "#18181b";
 export const DEFAULT_BADGE_FONT_FAMILY = "Geist";
 
 export const BADGE_FIELD_LABELS = {
-  sheetMargin: "Sheet margin",
-  sheetBadgeGapX: "Horizontal badge gap",
-  sheetBadgeGapY: "Vertical badge gap",
-  contentPadding: "Padding",
   lineGap: "Line gap",
   orgLogoHeight: "Organisation logo height",
-  orgLogoTextGap: "Organisation logo text gap",
   sponsorLogoHeight: "Sponsor logo height",
-  sponsorLogoGap: "Sponsor logo gap",
-  sponsorLogoTextGap: "Sponsor logo text gap",
-  accentHeight: "Accent height",
-  cutGuideStroke: "Line thickness",
   badgeCornerRadius: "Corner radius",
-  cutGuideColour: "Cut guide colour",
   customAccentColour: "Custom accent colour",
   lineFontSize: "Line font size",
   lineTextColour: "Line text colour",
@@ -81,8 +57,6 @@ export function badgeSizeError(
 
 const badgeLinePositionSchema = z.enum(["top", "middle", "bottom"]);
 
-const badgeHorizontalAlignmentSchema = z.enum(["left", "center", "right"]);
-
 const badgeAccentColorSourceSchema = z.enum(["organization", "custom"]);
 
 const badgeLineFontWeightSchema = z.union([
@@ -94,8 +68,6 @@ const badgeLineFontWeightSchema = z.union([
 
 export type BadgeLinePosition = z.infer<typeof badgeLinePositionSchema>;
 
-export type BadgeHorizontalAlignment = z.infer<typeof badgeHorizontalAlignmentSchema>;
-
 export type BadgeAccentColorSource = z.infer<typeof badgeAccentColorSourceSchema>;
 
 export type BadgeLineFontWeight = z.infer<typeof badgeLineFontWeightSchema>;
@@ -104,7 +76,6 @@ export const badgeLineSchema = z.object({
   id: z.string(),
   template: z.string(),
   position: badgeLinePositionSchema,
-  horizontalAlignment: badgeHorizontalAlignmentSchema,
   fontFamily: z.string(),
   fontSizePt: z.number(),
   fontWeight: badgeLineFontWeightSchema,
@@ -118,42 +89,23 @@ const badgeDimensionsSchema = z.object({
   widthMm: z.number(),
   heightMm: z.number(),
   cornerRadiusMm: z.number(),
-  contentPaddingMm: z.number(),
 });
 
 export type BadgeDimensions = z.infer<typeof badgeDimensionsSchema>;
-
-const cutGuidesConfigSchema = z.object({
-  enabled: z.boolean(),
-  color: z.string(),
-  strokeWidthMm: z.number(),
-});
-
-export type CutGuidesConfig = z.infer<typeof cutGuidesConfigSchema>;
 
 export const badgeConfigSchema = z
   .object({
     paperSize: z.enum(["a4", "a3"]),
     sheetOrientation: z.enum(["portrait", "landscape"]),
-    sheetMarginMm: z.number(),
-    sheetBadgeGapXMm: z.number(),
-    sheetBadgeGapYMm: z.number(),
     badge: badgeDimensionsSchema,
     orgLogoHeightMm: z.number(),
-    orgLogoAlignment: badgeHorizontalAlignmentSchema,
     sponsorLogoHeightMm: z.number(),
-    sponsorLogoAlignment: badgeHorizontalAlignmentSchema,
     showLogo: z.boolean(),
     showSponsorLogos: z.boolean(),
-    cutGuides: cutGuidesConfigSchema,
     accentEnabled: z.boolean(),
     accentColorSource: badgeAccentColorSourceSchema,
     accentColorOverride: z.string().optional(),
-    accentHeightMm: z.number(),
     lineGapMm: z.number(),
-    sponsorLogoGapMm: z.number(),
-    orgLogoTextGapMm: z.number(),
-    sponsorLogoTextGapMm: z.number(),
     lines: z.array(badgeLineSchema),
   })
   .superRefine(validateBadgeConfig);
@@ -204,17 +156,8 @@ function addPtRangeIssue(
 
 export function validateBadgeConfig(config: BadgeConfig, ctx: RefinementCtx) {
   if (!isBadgeSizeValid(config)) {
-    const maxWidth = maxBadgeWidthMm(
-      config.paperSize,
-      config.sheetOrientation,
-      config.sheetMarginMm,
-    );
-
-    const maxHeight = maxBadgeHeightMm(
-      config.paperSize,
-      config.sheetOrientation,
-      config.sheetMarginMm,
-    );
+    const maxWidth = maxBadgeWidthMm(config.paperSize, config.sheetOrientation);
+    const maxHeight = maxBadgeHeightMm(config.paperSize, config.sheetOrientation);
 
     ctx.addIssue({
       code: "custom",
@@ -225,75 +168,11 @@ export function validateBadgeConfig(config: BadgeConfig, ctx: RefinementCtx) {
 
   addMmRangeIssue(
     ctx,
-    ["sheetMarginMm"],
-    BADGE_FIELD_LABELS.sheetMargin,
-    config.sheetMarginMm,
-    MIN_SHEET_MARGIN_MM,
-    MAX_SHEET_MARGIN_MM,
-  );
-  addMmRangeIssue(
-    ctx,
-    ["sheetBadgeGapXMm"],
-    BADGE_FIELD_LABELS.sheetBadgeGapX,
-    config.sheetBadgeGapXMm,
-    MIN_SHEET_BADGE_GAP_MM,
-    MAX_SHEET_BADGE_GAP_MM,
-  );
-  addMmRangeIssue(
-    ctx,
-    ["sheetBadgeGapYMm"],
-    BADGE_FIELD_LABELS.sheetBadgeGapY,
-    config.sheetBadgeGapYMm,
-    MIN_SHEET_BADGE_GAP_MM,
-    MAX_SHEET_BADGE_GAP_MM,
-  );
-  addMmRangeIssue(
-    ctx,
-    ["badge", "contentPaddingMm"],
-    BADGE_FIELD_LABELS.contentPadding,
-    config.badge.contentPaddingMm,
-    MIN_CONTENT_PADDING_MM,
-    MAX_CONTENT_PADDING_MM,
-  );
-  addMmRangeIssue(
-    ctx,
-    ["accentHeightMm"],
-    BADGE_FIELD_LABELS.accentHeight,
-    config.accentHeightMm,
-    MIN_ACCENT_HEIGHT_MM,
-    MAX_ACCENT_HEIGHT_MM,
-  );
-  addMmRangeIssue(
-    ctx,
     ["lineGapMm"],
     BADGE_FIELD_LABELS.lineGap,
     config.lineGapMm,
     MIN_LINE_GAP_MM,
     MAX_LINE_GAP_MM,
-  );
-  addMmRangeIssue(
-    ctx,
-    ["sponsorLogoGapMm"],
-    BADGE_FIELD_LABELS.sponsorLogoGap,
-    config.sponsorLogoGapMm,
-    MIN_SPONSOR_LOGO_GAP_MM,
-    MAX_SPONSOR_LOGO_GAP_MM,
-  );
-  addMmRangeIssue(
-    ctx,
-    ["orgLogoTextGapMm"],
-    BADGE_FIELD_LABELS.orgLogoTextGap,
-    config.orgLogoTextGapMm,
-    MIN_LOGO_TEXT_GAP_MM,
-    MAX_LOGO_TEXT_GAP_MM,
-  );
-  addMmRangeIssue(
-    ctx,
-    ["sponsorLogoTextGapMm"],
-    BADGE_FIELD_LABELS.sponsorLogoTextGap,
-    config.sponsorLogoTextGapMm,
-    MIN_LOGO_TEXT_GAP_MM,
-    MAX_LOGO_TEXT_GAP_MM,
   );
   addMmRangeIssue(
     ctx,
@@ -311,14 +190,6 @@ export function validateBadgeConfig(config: BadgeConfig, ctx: RefinementCtx) {
     LOGO_SIZE_MIN_MM,
     SPONSOR_LOGO_SIZE_MAX_MM,
   );
-  addMmRangeIssue(
-    ctx,
-    ["cutGuides", "strokeWidthMm"],
-    BADGE_FIELD_LABELS.cutGuideStroke,
-    config.cutGuides.strokeWidthMm,
-    MIN_CUT_GUIDE_STROKE_WIDTH_MM,
-    MAX_CUT_GUIDE_STROKE_WIDTH_MM,
-  );
 
   const badgeCornerRadiusMax = maxBadgeCornerRadiusMm(config.badge.widthMm, config.badge.heightMm);
   addMmRangeIssue(
@@ -329,14 +200,6 @@ export function validateBadgeConfig(config: BadgeConfig, ctx: RefinementCtx) {
     MIN_BADGE_CORNER_RADIUS_MM,
     badgeCornerRadiusMax,
   );
-
-  if (config.cutGuides.enabled && !isValidHexColor(config.cutGuides.color)) {
-    ctx.addIssue({
-      code: "custom",
-      message: hexColorError(BADGE_FIELD_LABELS.cutGuideColour),
-      path: ["cutGuides", "color"],
-    });
-  }
 
   if (
     config.accentEnabled &&
@@ -499,7 +362,6 @@ function normalizeLines(lines: BadgeLine[]) {
           id: line.id.trim() || crypto.randomUUID(),
           template,
           position: line.position,
-          horizontalAlignment: line.horizontalAlignment,
           fontFamily: normalizeFontFamily(line.fontFamily),
           fontSizePt: normalizeLineFontSizePt(line.fontSizePt),
           fontWeight: line.fontWeight,
@@ -522,41 +384,22 @@ function normalizeAccent(config: BadgeConfig) {
 }
 
 export function normalizeBadgeConfig(config: BadgeConfig) {
-  const sheetMarginMm = roundMm(config.sheetMarginMm);
-
-  const badge = {
-    widthMm: roundBadgeMm(config.badge.widthMm),
-    heightMm: roundBadgeMm(config.badge.heightMm),
-    cornerRadiusMm: roundMm(config.badge.cornerRadiusMm),
-    contentPaddingMm: roundMm(config.badge.contentPaddingMm),
-  };
-
   return {
     paperSize: config.paperSize,
     sheetOrientation: config.sheetOrientation,
-    sheetMarginMm,
-    sheetBadgeGapXMm: roundMm(config.sheetBadgeGapXMm),
-    sheetBadgeGapYMm: roundMm(config.sheetBadgeGapYMm),
-    badge,
+    badge: {
+      widthMm: roundBadgeMm(config.badge.widthMm),
+      heightMm: roundBadgeMm(config.badge.heightMm),
+      cornerRadiusMm: roundMm(config.badge.cornerRadiusMm),
+    },
     orgLogoHeightMm: roundLogoMm(config.orgLogoHeightMm),
-    orgLogoAlignment: config.orgLogoAlignment,
     sponsorLogoHeightMm: roundLogoMm(config.sponsorLogoHeightMm),
-    sponsorLogoAlignment: config.sponsorLogoAlignment,
     showLogo: config.showLogo,
     showSponsorLogos: config.showSponsorLogos,
-    cutGuides: {
-      enabled: config.cutGuides.enabled,
-      color: normalizeHexColor(config.cutGuides.color),
-      strokeWidthMm: roundMm(config.cutGuides.strokeWidthMm),
-    },
     accentEnabled: config.accentEnabled,
     accentColorSource: config.accentColorSource,
     accentColorOverride: normalizeAccent(config),
-    accentHeightMm: roundMm(config.accentHeightMm),
     lineGapMm: roundMm(config.lineGapMm),
-    sponsorLogoGapMm: roundMm(config.sponsorLogoGapMm),
-    orgLogoTextGapMm: roundMm(config.orgLogoTextGapMm),
-    sponsorLogoTextGapMm: roundMm(config.sponsorLogoTextGapMm),
     lines: normalizeLines(config.lines),
   };
 }

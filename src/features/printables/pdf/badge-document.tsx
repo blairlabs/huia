@@ -1,89 +1,59 @@
-import { Document, Page, View } from "@react-pdf/renderer";
-import { Badge } from "@/features/printables/pdf/badge-pdf";
-import { computeBadgeFramePt } from "@/features/printables/badge-frame";
+import { Document, Page, Path, Svg } from "@react-pdf/renderer";
+import { BadgePdf } from "@/features/printables/pdf/badge-pdf";
 import { registerBadgeFonts } from "@/features/printables/pdf/badge-fonts";
-import { mmToPt, PAPER_SIZES } from "@/features/printables/printable-types";
+import { computeBadgeLayout } from "@/features/printables/badge-layout";
+import { badgeSheet } from "@/features/printables/badge-sheet";
+import { CUT_GUIDE_COLOR, CUT_GUIDE_STROKE_PT } from "@/features/printables/badge-outline";
+import type { BadgeTextMeasurer } from "@/features/printables/badge-text-metrics";
 import type {
   BadgeBranding,
   BadgeConfig,
   BadgeParticipant,
 } from "@/features/printables/printable-types";
-import { chunk } from "@/lib/chunk";
 
 registerBadgeFonts();
-
-function computeLayout(config: BadgeConfig) {
-  const paper =
-    config.sheetOrientation === "landscape"
-      ? {
-          widthPt: PAPER_SIZES[config.paperSize].heightPt,
-          heightPt: PAPER_SIZES[config.paperSize].widthPt,
-        }
-      : PAPER_SIZES[config.paperSize];
-
-  const badgeWidthPt = mmToPt(config.badge.widthMm);
-  const badgeHeightPt = mmToPt(config.badge.heightMm);
-  const { cellWidthPt, cellHeightPt } = computeBadgeFramePt(config, badgeWidthPt, badgeHeightPt);
-  const sheetMarginPt = mmToPt(config.sheetMarginMm);
-  const gapXPt = mmToPt(config.sheetBadgeGapXMm);
-  const gapYPt = mmToPt(config.sheetBadgeGapYMm);
-  const contentWidth = paper.widthPt - sheetMarginPt * 2;
-  const contentHeight = paper.heightPt - sheetMarginPt * 2;
-  const cols = Math.max(1, Math.floor((contentWidth + gapXPt) / (cellWidthPt + gapXPt)));
-  const rows = Math.max(1, Math.floor((contentHeight + gapYPt) / (cellHeightPt + gapYPt)));
-
-  return {
-    pageSize: [paper.widthPt, paper.heightPt] satisfies [number, number],
-    badgeWidthPt,
-    badgeHeightPt,
-    sheetMarginPt,
-    gapXPt,
-    gapYPt,
-    contentWidth: cols * cellWidthPt + Math.max(0, cols - 1) * gapXPt,
-    perPage: cols * rows,
-  };
-}
 
 export function BadgeSheetDocument({
   participants,
   branding,
   config,
+  measure,
 }: {
   participants: BadgeParticipant[];
   branding: BadgeBranding;
   config: BadgeConfig;
+  measure: BadgeTextMeasurer;
 }) {
-  const layout = computeLayout(config);
-  const pages = chunk(participants, layout.perPage);
+  const sheet = badgeSheet(config, participants, (participant) => participant.id);
 
   return (
     <Document>
-      {pages.map((pageParticipants) => (
-        <Page
-          key={pageParticipants[0]?.id ?? "page"}
-          size={layout.pageSize}
-          style={{ padding: layout.sheetMarginPt, backgroundColor: "#ffffff" }}
-        >
-          <View
+      {sheet.pages.map((page) => (
+        <Page key={page.key} size={[sheet.widthPt, sheet.heightPt]}>
+          {page.badges.map(({ item: participant, rect }) => (
+            <BadgePdf
+              key={participant.id}
+              rect={rect}
+              layout={computeBadgeLayout({ config, branding, participant, measure })}
+            />
+          ))}
+          <Svg
+            viewBox={`0 0 ${sheet.widthPt} ${sheet.heightPt}`}
             style={{
-              flexDirection: "row",
-              flexWrap: "wrap",
-              width: layout.contentWidth,
-              columnGap: layout.gapXPt,
-              rowGap: layout.gapYPt,
+              position: "absolute",
+              left: 0,
+              top: 0,
+              width: sheet.widthPt,
+              height: sheet.heightPt,
             }}
           >
-            {pageParticipants.map((participant) => (
-              <Badge
-                key={participant.id}
-                participant={participant}
-                branding={branding}
-                config={config}
-                widthPt={layout.badgeWidthPt}
-                heightPt={layout.badgeHeightPt}
-              />
-            ))}
-          </View>
+            <Path
+              d={page.cutGuidePath}
+              fill="none"
+              stroke={CUT_GUIDE_COLOR}
+              strokeWidth={CUT_GUIDE_STROKE_PT}
+            />
+          </Svg>
         </Page>
       ))}
     </Document>

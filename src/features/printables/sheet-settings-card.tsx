@@ -1,6 +1,5 @@
-import { FormFieldset } from "@/components/forms/form-fieldset";
 import { RectangleHorizontalIcon, RectangleVerticalIcon } from "lucide-react";
-import { Card, CardPanel, CardHeader, CardTitle } from "@/components/ui/card";
+import { Card, CardDescription, CardPanel, CardHeader, CardTitle } from "@/components/ui/card";
 import { Label } from "@/components/ui/label";
 import {
   Select,
@@ -9,38 +8,38 @@ import {
   SelectTrigger,
   SelectValue,
 } from "@/components/ui/select";
-import { Row, Stack } from "@/components/layout";
-import { FieldError, UnitField } from "@/features/printables/unit-field";
-import {
-  MAX_SHEET_BADGE_GAP_MM,
-  MAX_SHEET_MARGIN_MM,
-  MIN_SHEET_BADGE_GAP_MM,
-  MIN_SHEET_MARGIN_MM,
-} from "@/features/printables/printable-types";
-import type { BadgeConfig } from "@/features/printables/printable-types";
-import type {
-  PrintablesFormApi,
-  PrintablesValidationProps,
-} from "@/features/printables/printables-form-props";
+import { Stack } from "@/components/layout";
+import { isBadgeSizeValid, type BadgeConfig } from "@/features/printables/printable-types";
+import type { PrintablesFormApi } from "@/features/printables/printables-form-props";
+import { sheetGrid } from "@/shared/badge-geometry";
 
 const PAPER_SIZE_OPTIONS = [
   { label: "A4", value: "a4" },
   { label: "A3", value: "a3" },
 ] as const;
 
+function badgesPerSheetLabel(config: BadgeConfig): string | null {
+  if (!isBadgeSizeValid(config)) return null;
+
+  const { perSheet } = sheetGrid(config);
+
+  return perSheet === 1 ? "1 badge per sheet" : `${perSheet} badges per sheet`;
+}
+
 export function SheetSettingsCard({
   config,
   form,
-  fieldIssue,
-  hasIssue,
 }: {
   config: BadgeConfig;
   form: PrintablesFormApi;
-} & PrintablesValidationProps) {
+}) {
+  const perSheet = badgesPerSheetLabel(config);
+
   return (
     <Card>
       <CardHeader>
         <CardTitle>Sheet</CardTitle>
+        {perSheet ? <CardDescription>{perSheet}</CardDescription> : null}
       </CardHeader>
       <CardPanel>
         <Stack gap={4}>
@@ -96,59 +95,6 @@ export function SheetSettingsCard({
               </SelectPopup>
             </Select>
           </Stack>
-
-          <FormFieldset legend="Spacing">
-            <UnitField
-              label="Margin"
-              path="sheetMarginMm"
-              id="sheet-margin"
-              unit="mm"
-              min={MIN_SHEET_MARGIN_MM}
-              max={MAX_SHEET_MARGIN_MM}
-              step={0.5}
-              value={config.sheetMarginMm}
-              hideError
-              onChange={(value) => form.setFieldValue("sheetMarginMm", value)}
-              fieldIssue={fieldIssue}
-              hasIssue={hasIssue}
-            />
-
-            <Row gap={4}>
-              <UnitField
-                label="Horizontal gap"
-                path="sheetBadgeGapXMm"
-                id="sheet-badge-gap-x"
-                className="flex-1"
-                unit="mm"
-                min={MIN_SHEET_BADGE_GAP_MM}
-                max={MAX_SHEET_BADGE_GAP_MM}
-                step={0.5}
-                value={config.sheetBadgeGapXMm}
-                hideError
-                onChange={(value) => form.setFieldValue("sheetBadgeGapXMm", value)}
-                fieldIssue={fieldIssue}
-                hasIssue={hasIssue}
-              />
-              <UnitField
-                label="Vertical gap"
-                path="sheetBadgeGapYMm"
-                id="sheet-badge-gap-y"
-                className="flex-1"
-                unit="mm"
-                min={MIN_SHEET_BADGE_GAP_MM}
-                max={MAX_SHEET_BADGE_GAP_MM}
-                step={0.5}
-                value={config.sheetBadgeGapYMm}
-                hideError
-                onChange={(value) => form.setFieldValue("sheetBadgeGapYMm", value)}
-                fieldIssue={fieldIssue}
-                hasIssue={hasIssue}
-              />
-            </Row>
-          </FormFieldset>
-          <FieldError message={fieldIssue("sheetMarginMm")} />
-          <FieldError message={fieldIssue("sheetBadgeGapXMm")} />
-          <FieldError message={fieldIssue("sheetBadgeGapYMm")} />
         </Stack>
       </CardPanel>
     </Card>

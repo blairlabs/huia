@@ -7,7 +7,7 @@ test("a reprint uses an A4 page but keeps the template's badge size and design",
     ...DEFAULT_BADGE_CONFIG,
     paperSize: "a3" as const,
     sheetOrientation: "landscape" as const,
-    badge: { widthMm: 100, heightMm: 140, cornerRadiusMm: 6, contentPaddingMm: 7 },
+    badge: { widthMm: 100, heightMm: 140, cornerRadiusMm: 6 },
     lines: DEFAULT_BADGE_CONFIG.lines.slice(0, 1),
   };
 
@@ -34,7 +34,7 @@ test("a badge too tall for portrait A4 turns the page sideways", () => {
     ...DEFAULT_BADGE_CONFIG,
     paperSize: "a3",
     sheetOrientation: "landscape",
-    badge: { widthMm: 270, heightMm: 180, cornerRadiusMm: 6, contentPaddingMm: 8 },
+    badge: { widthMm: 270, heightMm: 180, cornerRadiusMm: 6 },
   });
 
   expect(config.paperSize).toBe("a4");
@@ -47,7 +47,7 @@ test("a badge that cannot fit A4 either way is rejected before printing", () => 
       ...DEFAULT_BADGE_CONFIG,
       paperSize: "a3",
       sheetOrientation: "landscape",
-      badge: { widthMm: 250, heightMm: 250, cornerRadiusMm: 6, contentPaddingMm: 8 },
+      badge: { widthMm: 250, heightMm: 250, cornerRadiusMm: 6 },
     }),
   ).toThrow("This badge is too large for an A4 page");
 });

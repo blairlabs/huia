@@ -13,7 +13,7 @@ export function badgeBrandingFor(
       : config.accentColorSource === "custom"
         ? (config.accentColorOverride ?? orgAccentColor ?? DEFAULT_LINE_TEXT_COLOR)
         : (orgAccentColor ?? DEFAULT_LINE_TEXT_COLOR),
-    logoUrl: logos.orgLogoUrl,
-    sponsorLogoUrls: config.showSponsorLogos ? logos.sponsorLogoUrls : [],
+    logo: logos.orgLogo,
+    sponsorLogos: config.showSponsorLogos ? logos.sponsorLogos : [],
   };
 }

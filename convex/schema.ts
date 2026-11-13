@@ -123,12 +123,6 @@ export const deliveryStatus = v.union(
 
 const badgeLinePosition = v.union(v.literal("top"), v.literal("middle"), v.literal("bottom"));
 
-const badgeHorizontalAlignment = v.union(
-  v.literal("left"),
-  v.literal("center"),
-  v.literal("right"),
-);
-
 const badgeLineFontWeight = v.union(v.literal(400), v.literal(500), v.literal(600), v.literal(700));
 const badgeAccentColorSource = v.union(v.literal("organization"), v.literal("custom"));
 const sheetOrientation = v.union(v.literal("portrait"), v.literal("landscape"));
@@ -137,13 +131,6 @@ const badgeDimensions = v.object({
   widthMm: v.number(),
   heightMm: v.number(),
   cornerRadiusMm: v.number(),
-  contentPaddingMm: v.number(),
-});
-
-const cutGuidesConfig = v.object({
-  enabled: v.boolean(),
-  color: v.string(),
-  strokeWidthMm: v.number(),
 });
 
 export default defineSchema({
@@ -319,31 +306,20 @@ export default defineSchema({
     eventId: v.id("events"),
     paperSize: v.union(v.literal("a4"), v.literal("a3")),
     sheetOrientation,
-    sheetMarginMm: v.number(),
-    sheetBadgeGapXMm: v.number(),
-    sheetBadgeGapYMm: v.number(),
     badge: badgeDimensions,
     orgLogoHeightMm: v.number(),
-    orgLogoAlignment: v.optional(badgeHorizontalAlignment),
     sponsorLogoHeightMm: v.number(),
-    sponsorLogoAlignment: v.optional(badgeHorizontalAlignment),
     showLogo: v.boolean(),
     showSponsorLogos: v.boolean(),
-    cutGuides: cutGuidesConfig,
     accentEnabled: v.boolean(),
     accentColorSource: badgeAccentColorSource,
     accentColorOverride: v.optional(v.string()),
-    accentHeightMm: v.number(),
     lineGapMm: v.number(),
-    sponsorLogoGapMm: v.number(),
-    orgLogoTextGapMm: v.number(),
-    sponsorLogoTextGapMm: v.number(),
     lines: v.array(
       v.object({
         id: v.string(),
         template: v.string(),
         position: badgeLinePosition,
-        horizontalAlignment: v.optional(badgeHorizontalAlignment),
         fontFamily: v.string(),
         fontSizePt: v.number(),
         fontWeight: badgeLineFontWeight,

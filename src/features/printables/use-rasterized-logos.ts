@@ -1,11 +1,16 @@
 import { useEffect, useMemo, useState } from "react";
 import { rasterizeToPng } from "@/features/printables/rasterize-image";
+import type { BadgeImage } from "@/features/printables/printable-types";
 
-const NO_LOGOS: string[] = [];
+const NO_LOGOS: BadgeImage[] = [];
+
+type RasterizedOrgLogo = { source: string; png: BadgeImage | null };
+
+type RasterizedSponsorLogos = { source: string; pngs: BadgeImage[] };
 
 export type RasterizedLogos = {
-  orgLogoUrl: string | null;
-  sponsorLogoUrls: string[];
+  orgLogo: BadgeImage | null;
+  sponsorLogos: BadgeImage[];
 };
 
 export async function rasterizeLogoSet(
@@ -18,8 +23,8 @@ export async function rasterizeLogoSet(
   ]);
 
   return {
-    orgLogoUrl: orgLogoPng,
-    sponsorLogoUrls: sponsorLogoPngs.filter((png) => png !== null),
+    orgLogo: orgLogoPng,
+    sponsorLogos: sponsorLogoPngs.filter((png) => png !== null),
   };
 }
 
@@ -28,8 +33,8 @@ export function useRasterizedLogos(
   sponsorLogoUrls: string[],
 ): RasterizedLogos {
   const sponsorKey = sponsorLogoUrls.join("\n");
-  const [orgLogo, setOrgLogo] = useState<{ source: string; png: string | null } | null>(null);
-  const [sponsorLogos, setSponsorLogos] = useState<{ source: string; pngs: string[] } | null>(null);
+  const [orgLogo, setOrgLogo] = useState<RasterizedOrgLogo | null>(null);
+  const [sponsorLogos, setSponsorLogos] = useState<RasterizedSponsorLogos | null>(null);
 
   useEffect(() => {
     if (!orgLogoUrl) return;
@@ -38,7 +43,7 @@ export function useRasterizedLogos(
     async function rasterize(source: string) {
       const logos = await rasterizeLogoSet(source, []);
 
-      if (active) setOrgLogo({ source, png: logos.orgLogoUrl });
+      if (active) setOrgLogo({ source, png: logos.orgLogo });
     }
 
     void rasterize(orgLogoUrl);
@@ -55,7 +60,7 @@ export function useRasterizedLogos(
     async function rasterizeAll(source: string) {
       const logos = await rasterizeLogoSet(undefined, source.split("\n"));
 
-      if (active) setSponsorLogos({ source, pngs: logos.sponsorLogoUrls });
+      if (active) setSponsorLogos({ source, pngs: logos.sponsorLogos });
     }
 
     void rasterizeAll(sponsorKey);
@@ -71,7 +76,7 @@ export function useRasterizedLogos(
     sponsorKey && sponsorLogos?.source === sponsorKey ? sponsorLogos.pngs : NO_LOGOS;
 
   return useMemo(
-    () => ({ orgLogoUrl: orgLogoPng, sponsorLogoUrls: sponsorLogoPngs }),
+    () => ({ orgLogo: orgLogoPng, sponsorLogos: sponsorLogoPngs }),
     [orgLogoPng, sponsorLogoPngs],
   );
 }

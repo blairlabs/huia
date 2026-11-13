@@ -3,8 +3,14 @@ set -euo pipefail
 
 cd "$(git rev-parse --show-toplevel)"
 
+if ! command -v pnpm >/dev/null 2>&1 && [ -n "${SHELL:-}" ]; then
+  PATH="$("$SHELL" -lc 'printenv PATH' </dev/null 2>/dev/null || true):$PATH"
+  export PATH
+fi
+
 if ! command -v pnpm >/dev/null 2>&1; then
-  echo "setup-worktree: pnpm not found. Install pnpm, then run 'pnpm install'." >&2
+  echo "setup-worktree: pnpm not found on PATH or in your login shell ($PATH)." >&2
+  echo "setup-worktree: install pnpm, then run 'pnpm install && pnpm db:seed'." >&2
   exit 1
 fi
 

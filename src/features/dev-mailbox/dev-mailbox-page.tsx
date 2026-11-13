@@ -4,27 +4,26 @@ import { useMutation } from "convex/react";
 import { useQuery } from "@tanstack/react-query";
 import { convexQuery } from "@convex-dev/react-query";
 import type { FunctionReturnType } from "convex/server";
-import { HugeiconsIcon } from "@hugeicons/react";
-import { Delete02Icon, InboxIcon } from "@hugeicons/core-free-icons";
+import { InboxIcon, Trash2Icon } from "lucide-react";
 import { api } from "@/convex/_generated/api";
 import type { Id } from "@/convex/_generated/dataModel";
 import { Brand } from "@/components/brand";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
-import {
-  Empty,
-  EmptyDescription,
-  EmptyHeader,
-  EmptyMedia,
-  EmptyTitle,
-} from "@/components/ui/empty";
 import { Skeleton } from "@/components/ui/skeleton";
 import { formatDateTime } from "@/lib/format";
 import { useOrgTimeZone } from "@/hooks/use-org-time-zone";
 import { toastError } from "@/lib/toast";
 import { cn } from "@/lib/utils";
+import { EmptyState } from "@/components/empty-state";
 
 type MailboxEmail = NonNullable<FunctionReturnType<typeof api.dev.outbox.list>>[number];
+
+const mailboxStatusLabels: Record<MailboxEmail["status"], string> = {
+  queued: "Queued",
+  sent: "Sent",
+  delivered: "Delivered",
+};
 
 export function DevMailboxPage() {
   const { data: emails } = useQuery(convexQuery(api.dev.outbox.list));
@@ -51,17 +50,12 @@ export function DevMailboxPage() {
       {isLoading ? (
         <MailboxSkeleton />
       ) : emails.length === 0 ? (
-        <Empty>
-          <EmptyHeader>
-            <EmptyMedia variant="icon">
-              <HugeiconsIcon icon={InboxIcon} />
-            </EmptyMedia>
-            <EmptyTitle>No email yet</EmptyTitle>
-            <EmptyDescription>
-              Email the app sends from this local backend shows up here instead of going out.
-            </EmptyDescription>
-          </EmptyHeader>
-        </Empty>
+        <EmptyState
+          icon={InboxIcon}
+          title="No email yet"
+          description="Email the app sends from this local backend shows up here instead of going out."
+          className="flex-1 justify-center"
+        />
       ) : (
         <div className="grid min-h-0 flex-1 grid-cols-[minmax(16rem,22rem)_1fr]">
           <ul className="min-h-0 overflow-y-auto border-r">
@@ -108,7 +102,7 @@ function ClearMailboxButton({ disabled }: { disabled: boolean }) {
       disabled={disabled || isClearing}
       onClick={handleClear}
     >
-      <HugeiconsIcon icon={Delete02Icon} data-icon="inline-start" />
+      <Trash2Icon data-icon="inline-start" />
       Clear mailbox
     </Button>
   );
@@ -161,17 +155,12 @@ function EmailPreview({ id, timeZone }: { id: Id<"devOutbox">; timeZone: string 
 
   if (email === null) {
     return (
-      <Empty>
-        <EmptyHeader>
-          <EmptyMedia variant="icon">
-            <HugeiconsIcon icon={InboxIcon} />
-          </EmptyMedia>
-          <EmptyTitle>Email not found</EmptyTitle>
-          <EmptyDescription>
-            It may have been cleared from the mailbox since the list loaded.
-          </EmptyDescription>
-        </EmptyHeader>
-      </Empty>
+      <EmptyState
+        icon={InboxIcon}
+        title="Email not found"
+        description="It may have been cleared from the mailbox since the list loaded."
+        className="flex-1 justify-center"
+      />
     );
   }
 
@@ -181,7 +170,7 @@ function EmailPreview({ id, timeZone }: { id: Id<"devOutbox">; timeZone: string 
         <dt className="text-muted-foreground">Subject</dt>
         <dd className="flex items-center gap-2 font-medium">
           {email.subject}
-          <Badge variant="secondary">{email.status}</Badge>
+          <Badge variant="secondary">{mailboxStatusLabels[email.status]}</Badge>
         </dd>
         <dt className="text-muted-foreground">From</dt>
         <dd>{email.from}</dd>

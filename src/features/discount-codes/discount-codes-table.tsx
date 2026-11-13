@@ -1,16 +1,15 @@
+import { FormFieldset } from "@/components/forms/form-fieldset";
 import { useCallback, useMemo, useState } from "react";
 import { useMutation } from "convex/react";
-import { toast } from "sonner";
+import { toast, toastError } from "@/lib/toast";
 import { z } from "zod";
 import { type ColumnDef, useTable } from "@tanstack/react-table";
-import { HugeiconsIcon } from "@hugeicons/react";
-import { Delete02Icon, PlusSignIcon } from "@hugeicons/core-free-icons";
+import { PlusIcon, TicketPercentIcon } from "lucide-react";
 import { api } from "@/convex/_generated/api";
 import type { Id } from "@/convex/_generated/dataModel";
 import { Button } from "@/components/ui/button";
 import { type DataTableFeatures, dataTableFeatures } from "@/components/ui/data-table";
 import { Switch } from "@/components/ui/switch";
-import { Empty, EmptyDescription, EmptyHeader, EmptyTitle } from "@/components/ui/empty";
 import { BulkActionsBar } from "@/components/data-table/bulk-actions-bar";
 import { DataTablePage } from "@/components/data-table/data-table-page";
 import { selectionColumn } from "@/components/data-table/selection-column";
@@ -27,8 +26,8 @@ import {
   formatPrice,
   priceFromInput,
   priceToInput,
+  NZD_INPUT_FORMAT,
 } from "@/lib/format";
-import { toastError } from "@/lib/toast";
 import { useOrgTimeZone } from "@/hooks/use-org-time-zone";
 import type { CappedList } from "@/shared/capped-list";
 import { BulkDeleteDiscountCodesDialog } from "@/features/discount-codes/bulk-delete-discount-codes-dialog";
@@ -38,6 +37,7 @@ import {
   timestampToInput,
 } from "@/features/discount-codes/discount-code-window";
 import type { DiscountCode } from "@/features/discount-codes/discount-code-types";
+import { EmptyState } from "@/components/empty-state";
 
 function formatValue(code: DiscountCode): string {
   if (code.type === "free") return "Free";
@@ -225,17 +225,17 @@ function DiscountCodeFormFields({ ticketPriceCents }: { ticketPriceCents: number
           type === "free" ? null : (
             <form.AppField name="value">
               {(field) => (
-                <field.TextField
+                <field.NumberInputField
                   id="discount-value"
                   label={
                     type === "percent"
                       ? "Percent (1–100)"
                       : `Amount off (max ${formatPrice(ticketPriceCents)})`
                   }
-                  type="number"
                   min={type === "percent" ? 1 : 0.01}
                   max={type === "percent" ? 100 : ticketPriceCents / 100}
                   step={type === "percent" ? 1 : 0.01}
+                  format={type === "percent" ? undefined : NZD_INPUT_FORMAT}
                   required
                 />
               )}
@@ -245,35 +245,35 @@ function DiscountCodeFormFields({ ticketPriceCents }: { ticketPriceCents: number
       </form.Subscribe>
       <form.AppField name="maxUses">
         {(field) => (
-          <field.TextField
+          <field.NumberInputField
             id="discount-max-uses"
             label="Max uses (optional)"
-            type="number"
             min={1}
+            step={1}
             placeholder="Unlimited"
           />
         )}
       </form.AppField>
-      <form.AppField name="validFrom">
-        {(field) => (
-          <field.TextField
-            id="discount-valid-from"
-            label="Valid from (optional)"
-            type="datetime-local"
-            description="Leave blank to open immediately."
-          />
-        )}
-      </form.AppField>
-      <form.AppField name="validUntil">
-        {(field) => (
-          <field.TextField
-            id="discount-valid-until"
-            label="Valid until (optional)"
-            type="datetime-local"
-            description="Leave blank to never expire."
-          />
-        )}
-      </form.AppField>
+      <FormFieldset legend="Validity">
+        <form.AppField name="validFrom">
+          {(field) => (
+            <field.DateTimeField
+              id="discount-valid-from"
+              label="From (optional)"
+              description="Leave blank to open immediately."
+            />
+          )}
+        </form.AppField>
+        <form.AppField name="validUntil">
+          {(field) => (
+            <field.DateTimeField
+              id="discount-valid-until"
+              label="Until (optional)"
+              description="Leave blank to never expire."
+            />
+          )}
+        </form.AppField>
+      </FormFieldset>
       <form.AppField name="active">
         {(field) => <field.SwitchField id="discount-active" label="Active" inline />}
       </form.AppField>
@@ -518,12 +518,16 @@ export function DiscountCodesDataTable({
       noun="code(s)"
       toolbar={
         <Button className="ml-auto" onClick={() => setCreateOpen(true)}>
-          <HugeiconsIcon icon={PlusSignIcon} size={16} />
+          <PlusIcon size={16} />
           Add code
         </Button>
       }
       bulkBar={
-        <BulkActionsBar selectedCount={selectedCount}>
+        <BulkActionsBar
+          selectedCount={selectedCount}
+          onDelete={() => setBulkDeleteOpen(true)}
+          deleteDisabled={bulkPending}
+        >
           <Button
             variant="outline"
             size="sm"
@@ -540,27 +544,21 @@ export function DiscountCodesDataTable({
           >
             Deactivate
           </Button>
-          <Button
-            variant="destructive"
-            size="sm"
-            disabled={bulkPending}
-            onClick={() => setBulkDeleteOpen(true)}
-          >
-            <HugeiconsIcon icon={Delete02Icon} size={16} />
-            Delete
-          </Button>
         </BulkActionsBar>
       }
       table={table}
       emptyState={
-        <Empty className="py-8">
-          <EmptyHeader>
-            <EmptyTitle>No discount codes yet</EmptyTitle>
-            <EmptyDescription>
-              Add your first code to offer percent, amount, or free ticket discounts at checkout.
-            </EmptyDescription>
-          </EmptyHeader>
-        </Empty>
+        <EmptyState
+          icon={TicketPercentIcon}
+          title="No discount codes yet"
+          description="Add your first code to offer percent, amount, or free ticket discounts at checkout."
+          action={
+            <Button size="sm" variant="outline" onClick={() => setCreateOpen(true)}>
+              <PlusIcon size={16} />
+              Add code
+            </Button>
+          }
+        />
       }
     >
       <DiscountCodeDialog

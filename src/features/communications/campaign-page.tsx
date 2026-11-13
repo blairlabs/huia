@@ -1,3 +1,5 @@
+import { PendingLabel } from "@/components/pending-label";
+import { MailIcon } from "lucide-react";
 import { useState } from "react";
 import { notFound } from "@tanstack/react-router";
 import { useMutation, usePaginatedQuery } from "convex/react";
@@ -8,13 +10,12 @@ import type { Doc, Id } from "@/convex/_generated/dataModel";
 import { asId } from "@/lib/ids";
 import { Row, Stack } from "@/components/layout";
 import { Text } from "@/components/text";
-import { Badge } from "@/components/ui/badge";
+import { Badge, type BadgeProps } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
-import { Card, CardContent } from "@/components/ui/card";
-import { Empty, EmptyDescription, EmptyHeader, EmptyTitle } from "@/components/ui/empty";
+import { Card, CardPanel } from "@/components/ui/card";
 import {
   Select,
-  SelectContent,
+  SelectPopup,
   SelectItem,
   SelectTrigger,
   SelectValue,
@@ -32,25 +33,25 @@ import { CommunicationDetailSkeleton } from "@/features/communications/communica
 import { SendScheduledEmailDialog } from "@/features/communications/send-scheduled-email-dialog";
 import { CampaignStatusBadge } from "@/features/communications/status-badge";
 import { formatDateTime } from "@/lib/format";
-import { toastError } from "@/lib/toast";
+import { toast, toastError } from "@/lib/toast";
 import { useOrg } from "@/lib/use-org";
 import { useOrgTimeZone } from "@/hooks/use-org-time-zone";
-import { toast } from "sonner";
+import { EmptyState } from "@/components/empty-state";
 
 type DeliveryStatus = Doc<"emailDeliveries">["status"];
 
-type BadgeVariant = "default" | "secondary" | "destructive" | "outline";
+type BadgeVariant = BadgeProps["variant"];
 
 const DELIVERY_PAGE_SIZE = 50;
 
 const deliveryStatusConfig: Record<DeliveryStatus, { label: string; variant: BadgeVariant }> = {
   pending: { label: "Pending", variant: "secondary" },
   queued: { label: "Queued", variant: "secondary" },
-  sent: { label: "Sent", variant: "default" },
-  delivered: { label: "Delivered", variant: "default" },
-  bounced: { label: "Bounced", variant: "destructive" },
-  complained: { label: "Marked as spam", variant: "destructive" },
-  failed: { label: "Failed", variant: "destructive" },
+  sent: { label: "Sent", variant: "info" },
+  delivered: { label: "Delivered", variant: "success" },
+  bounced: { label: "Bounced", variant: "error" },
+  complained: { label: "Marked as spam", variant: "error" },
+  failed: { label: "Failed", variant: "error" },
 };
 
 const deliveryStatuses = Object.keys(deliveryStatusConfig).filter(isDeliveryStatus);
@@ -90,7 +91,7 @@ function Deliveries({
   );
 
   return (
-    <Stack gap={2}>
+    <Stack gap={3}>
       <Row className="justify-between">
         <Text variant="subheading">Deliveries</Text>
         <Select
@@ -98,29 +99,29 @@ function Deliveries({
           value={status ?? ""}
           onValueChange={(value) => setStatus(value && isDeliveryStatus(value) ? value : undefined)}
         >
-          <SelectTrigger size="sm" aria-label="Filter deliveries by status">
+          <SelectTrigger size="sm" className="w-44" aria-label="Filter deliveries by status">
             <SelectValue />
           </SelectTrigger>
-          <SelectContent align="end">
+          <SelectPopup align="end">
             {statusFilterOptions.map((option) => (
               <SelectItem key={option.value} value={option.value}>
                 {option.label}
               </SelectItem>
             ))}
-          </SelectContent>
+          </SelectPopup>
         </Select>
       </Row>
       {loadStatus === "LoadingFirstPage" ? null : results.length === 0 ? (
-        <Empty className="border">
-          <EmptyHeader>
-            <EmptyTitle>No deliveries.</EmptyTitle>
-            <EmptyDescription>
-              {status === undefined
-                ? "Deliveries will appear here once this email starts sending."
-                : "No deliveries have this status."}
-            </EmptyDescription>
-          </EmptyHeader>
-        </Empty>
+        <EmptyState
+          bordered
+          icon={MailIcon}
+          title="No deliveries"
+          description={
+            status === undefined
+              ? "Deliveries will appear here once this email starts sending."
+              : "No deliveries have this status."
+          }
+        />
       ) : (
         <Table>
           <TableHeader>
@@ -160,7 +161,11 @@ function Deliveries({
           disabled={loadStatus === "LoadingMore"}
           onClick={() => loadMore(DELIVERY_PAGE_SIZE)}
         >
-          {loadStatus === "LoadingMore" ? "Loading…" : "Load more"}
+          <PendingLabel
+            pending={loadStatus === "LoadingMore"}
+            label="Load more"
+            pendingLabel="Loading…"
+          />
         </Button>
       ) : null}
     </Stack>
@@ -235,16 +240,17 @@ export function CampaignPage({ event, campaignId }: { event: string; campaignId:
         <StatCard label="Recipients" value={campaign.recipientCount} />
         <StatCard
           label="Failed, bounced or spam"
-          value={problemCountCapped ? `${problemCount}+` : problemCount}
+          value={problemCount}
+          suffix={problemCountCapped ? "+" : undefined}
         />
       </div>
 
       <Card>
-        <CardContent>
+        <CardPanel>
           <Text variant="muted" className="whitespace-pre-wrap">
             {campaign.body}
           </Text>
-        </CardContent>
+        </CardPanel>
       </Card>
 
       <Deliveries eventId={eventId} campaignId={campaign._id} />

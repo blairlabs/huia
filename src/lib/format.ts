@@ -103,7 +103,9 @@ export function formatDateTime(ts: number, timeZone: string): string {
   return dateTimeFormat(timeZone).format(new Date(ts));
 }
 
-const nzdFormat = new Intl.NumberFormat(APP_LOCALE, { style: "currency", currency: "NZD" });
+export const NZD_INPUT_FORMAT: Intl.NumberFormatOptions = { style: "currency", currency: "NZD" };
+
+const nzdFormat = new Intl.NumberFormat(APP_LOCALE, NZD_INPUT_FORMAT);
 
 export function formatPrice(cents: number): string {
   return nzdFormat.format(cents / 100);
@@ -127,15 +129,25 @@ export function supportedTimeZones(): string[] {
   return Intl.supportedValuesOf("timeZone");
 }
 
-export function parseTicketPriceCents(value: string): number | null {
-  const trimmed = value.trim();
+const monthShortFormat = new Intl.DateTimeFormat(APP_LOCALE, { month: "short" });
 
-  if (!trimmed || !/^\d+(?:\.\d{1,2})?$/.test(trimmed)) return null;
+export function formatMonthShort(date: Date): string {
+  return monthShortFormat.format(date);
+}
 
-  const [whole, fraction = ""] = trimmed.split(".");
-  const cents = Number(whole) * 100 + Number((fraction + "00").slice(0, 2));
+const pickerDateFormat = new Intl.DateTimeFormat(APP_LOCALE, { dateStyle: "medium" });
 
-  if (!Number.isSafeInteger(cents) || cents <= 0) return null;
+export function formatPickerDate(date: Date): string {
+  return pickerDateFormat.format(date);
+}
 
-  return cents;
+export function dateInputToLocalDate(value: string): Date | undefined {
+  if (!isValidEventDateInput(value)) return undefined;
+  const [year, month, day] = value.split("-").map(Number);
+
+  return new Date(year, month - 1, day);
+}
+
+export function localDateToDateInput(date: Date): string {
+  return `${date.getFullYear()}-${pad(date.getMonth() + 1)}-${pad(date.getDate())}`;
 }

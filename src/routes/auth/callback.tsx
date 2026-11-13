@@ -4,8 +4,7 @@ import { z } from "zod";
 import { Splash } from "@/components/splash";
 import { Container, Stack } from "@/components/layout";
 import { Text } from "@/components/text";
-import { buttonVariants } from "@/components/ui/button";
-import { cn } from "@/lib/utils";
+import { Button } from "@/components/ui/button";
 import { useAuth } from "@/lib/auth";
 
 const searchSchema = z.object({
@@ -47,9 +46,9 @@ function Callback() {
             <Text variant="title">Could not sign you in</Text>
             <Text variant="muted">{failure}</Text>
           </Stack>
-          <Link to="/login" className={cn(buttonVariants(), "w-fit")}>
+          <Button className="w-fit" render={<Link to="/login" />}>
             Try again
-          </Link>
+          </Button>
         </Stack>
       </Container>
     );

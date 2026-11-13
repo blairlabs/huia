@@ -2,7 +2,7 @@ import { ConvexError, v } from "convex/values";
 import { internal } from "../_generated/api";
 import type { Doc, Id } from "../_generated/dataModel";
 import { action, internalQuery, mutation, query } from "../_generated/server";
-import type { ActionCtx, MutationCtx, QueryCtx } from "../_generated/server";
+import type { MutationCtx, QueryCtx } from "../_generated/server";
 import { requireAdminOrganization } from "../lib/auth";
 import { notificationChannel } from "./notificationChannels";
 import {
@@ -12,19 +12,17 @@ import {
   validateNotificationConnection,
   type NotificationConnectionInput,
 } from "./notificationConnection";
-import { buildDiscordTestNotification } from "@/shared/notification-discord";
 import {
   normalizeNotificationEvents,
   notificationEventType,
   type NotificationEventType,
 } from "@/shared/notification-events";
-import { postNotificationJson, type NotificationDeliveryOutcome } from "./notificationHttp";
 import { MAX_NOTIFICATIONS_PER_ORG } from "./notificationLimits";
-import { buildPushoverTestNotification, PUSHOVER_ENDPOINT } from "@/shared/notification-pushover";
 import {
   newEmailVerificationState,
   scheduleNotificationVerificationEmail,
 } from "./emailVerification";
+import { sendNotification } from "./delivery";
 import { brandFor, storedFingerprint, type NotificationTarget } from "./targets";
 
 const LABEL_LIMIT = 80;
@@ -50,33 +48,6 @@ function connectionOrThrow(input: NotificationConnectionInput) {
   if (!validation.ok) throw new ConvexError(validation.error);
 
   return validation.connection;
-}
-
-async function sendTestNotification(
-  ctx: ActionCtx,
-  target: NotificationTarget,
-): Promise<NotificationDeliveryOutcome> {
-  switch (target.connection.channel) {
-    case "discord":
-      return await postNotificationJson(
-        target.connection.webhookUrl,
-        buildDiscordTestNotification(target.brand),
-        "Discord",
-      );
-    case "pushover":
-      return await postNotificationJson(
-        PUSHOVER_ENDPOINT,
-        buildPushoverTestNotification(target.connection, target.brand),
-        "Pushover",
-      );
-    case "email":
-      return await ctx.runAction(internal.notifications.emailSend.sendTestEmail, {
-        notificationId: target.notificationId,
-        fingerprint: target.fingerprint,
-        address: target.connection.address,
-        brand: target.brand,
-      });
-  }
 }
 
 async function notificationsForOrg(ctx: QueryCtx, orgId: Id<"organizations">) {
@@ -355,7 +326,16 @@ export const sendTest = action({
       throw new ConvexError("Verify the email address before sending a test message");
     }
 
-    const outcome = await sendTestNotification(ctx, target);
+    const outcome = await sendNotification(
+      ctx,
+      target,
+      { kind: "test" },
+      {
+        purpose: "test",
+        idempotencyKey: `notification-test:${crypto.randomUUID()}`,
+        emailErrorLabel: "Test email failed",
+      },
+    );
 
     if (!outcome.ok) {
       await ctx.runMutation(internal.notifications.delivery.recordDelivery, {

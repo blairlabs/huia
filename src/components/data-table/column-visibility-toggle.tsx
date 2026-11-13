@@ -1,16 +1,15 @@
 import type { RowData, Table } from "@tanstack/react-table";
 import type { DataTableFeatures } from "@/components/ui/data-table";
-import { HugeiconsIcon } from "@hugeicons/react";
-import { ViewIcon } from "@hugeicons/core-free-icons";
+import { EyeIcon } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import {
-  DropdownMenu,
-  DropdownMenuCheckboxItem,
-  DropdownMenuContent,
-  DropdownMenuLabel,
-  DropdownMenuSeparator,
-  DropdownMenuTrigger,
-} from "@/components/ui/dropdown-menu";
+  Menu,
+  MenuCheckboxItem,
+  MenuPopup,
+  MenuGroupLabel,
+  MenuGroup,
+  MenuTrigger,
+} from "@/components/ui/menu";
 
 export function ColumnVisibilityToggle<TData extends RowData>({
   table,
@@ -23,28 +22,29 @@ export function ColumnVisibilityToggle<TData extends RowData>({
   if (!hasToggleableColumns) return null;
 
   return (
-    <DropdownMenu>
-      <DropdownMenuTrigger
+    <Menu>
+      <MenuTrigger
         render={
           <Button variant="outline" size="sm">
-            <HugeiconsIcon icon={ViewIcon} size={14} />
+            <EyeIcon size={14} />
             Columns
           </Button>
         }
       />
-      <DropdownMenuContent align="end">
-        <DropdownMenuLabel>Toggle columns</DropdownMenuLabel>
-        <DropdownMenuSeparator />
-        {toggleableColumns.map((column) => (
-          <DropdownMenuCheckboxItem
-            key={column.id}
-            checked={column.getIsVisible()}
-            onCheckedChange={(checked) => column.toggleVisibility(checked)}
-          >
-            {column.columnDef.meta?.label ?? column.id}
-          </DropdownMenuCheckboxItem>
-        ))}
-      </DropdownMenuContent>
-    </DropdownMenu>
+      <MenuPopup align="end">
+        <MenuGroup>
+          <MenuGroupLabel>Toggle columns</MenuGroupLabel>
+          {toggleableColumns.map((column) => (
+            <MenuCheckboxItem
+              key={column.id}
+              checked={column.getIsVisible()}
+              onCheckedChange={(checked) => column.toggleVisibility(checked)}
+            >
+              {column.columnDef.meta?.label ?? column.id}
+            </MenuCheckboxItem>
+          ))}
+        </MenuGroup>
+      </MenuPopup>
+    </Menu>
   );
 }

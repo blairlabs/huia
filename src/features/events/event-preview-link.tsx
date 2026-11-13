@@ -1,18 +1,15 @@
+import { PendingLabel } from "@/components/pending-label";
+import { Link } from "@tanstack/react-router";
 import { useState } from "react";
 import { useMutation } from "convex/react";
-import { toast } from "sonner";
-import { HugeiconsIcon } from "@hugeicons/react";
-import { ViewIcon } from "@hugeicons/core-free-icons";
+import { toast, toastError } from "@/lib/toast";
+import { EyeIcon } from "lucide-react";
 import { api } from "@/convex/_generated/api";
 import type { Id } from "@/convex/_generated/dataModel";
-import { Button, buttonVariants } from "@/components/ui/button";
+import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
-import { Label } from "@/components/ui/label";
 import { Row, Stack } from "@/components/layout";
-import { Text } from "@/components/text";
 import { env } from "@/lib/env";
-import { toastError } from "@/lib/toast";
-import { cn } from "@/lib/utils";
 
 export function EventPreviewLink({
   eventId,
@@ -45,42 +42,51 @@ export function EventPreviewLink({
 
   return (
     <Stack gap={2}>
-      <Label>Preview link</Label>
-      <Text variant="muted">
-        Share this link with anyone who needs to see the Draft before it goes live. Publishing the
-        Event turns it off.
-      </Text>
       {previewUrl ? (
         <>
           <Input
+            size="sm"
             readOnly
             value={previewUrl}
             aria-label="Preview link"
             onFocus={(event) => event.currentTarget.select()}
           />
           <Row gap={2} className="flex-wrap">
-            <a
-              href={previewUrl}
-              target="_blank"
-              rel="noreferrer"
-              className={cn(buttonVariants({ variant: "outline" }))}
+            <Button
+              size="sm"
+              variant="outline"
+              render={<Link to={previewUrl} target="_blank" rel="noreferrer" />}
             >
-              <HugeiconsIcon icon={ViewIcon} size={16} />
+              <EyeIcon size={16} />
               Open preview
-            </a>
-            <Button variant="outline" onClick={() => void regenerate()} disabled={regenerating}>
-              {regenerating ? "Regenerating…" : "Regenerate link"}
+            </Button>
+            <Button
+              size="sm"
+              variant="outline"
+              onClick={() => void regenerate()}
+              disabled={regenerating}
+            >
+              <PendingLabel
+                pending={regenerating}
+                label="Regenerate link"
+                pendingLabel="Regenerating…"
+              />
             </Button>
           </Row>
         </>
       ) : (
         <Button
+          size="sm"
           variant="outline"
           className="w-fit"
           onClick={() => void regenerate()}
           disabled={regenerating}
         >
-          {regenerating ? "Generating…" : "Generate preview link"}
+          <PendingLabel
+            pending={regenerating}
+            label="Generate preview link"
+            pendingLabel="Generating…"
+          />
         </Button>
       )}
     </Stack>

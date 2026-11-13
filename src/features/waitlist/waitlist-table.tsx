@@ -6,12 +6,10 @@ import {
   type ColumnVisibilityState,
   useTable,
 } from "@tanstack/react-table";
-import { HugeiconsIcon } from "@hugeicons/react";
-import { Delete02Icon } from "@hugeicons/core-free-icons";
+import { HourglassIcon } from "lucide-react";
 import { api } from "@/convex/_generated/api";
 import type { Doc, Id } from "@/convex/_generated/dataModel";
 import { Badge } from "@/components/ui/badge";
-import { Button } from "@/components/ui/button";
 import { type DataTableFeatures, dataTableFeatures } from "@/components/ui/data-table";
 import { Input } from "@/components/ui/input";
 import { BulkActionsBar } from "@/components/data-table/bulk-actions-bar";
@@ -85,11 +83,11 @@ function buildColumns(timeZone: string): ColumnDef<DataTableFeatures, WaitlistEn
       accessorFn: (row) => Boolean(row.notifiedAt),
       header: ({ column }) => <SortableHeader label="Notified" column={column} />,
       cell: ({ row }) => {
-        if (row.original.notifiedAt) return <Badge>Notified</Badge>;
+        if (row.original.notifiedAt) return <Badge variant="success">Notified</Badge>;
 
-        if (row.original.notificationError) return <Badge variant="outline">Failed</Badge>;
+        if (row.original.notificationError) return <Badge variant="error">Failed</Badge>;
 
-        if (row.original.notificationQueuedAt) return <Badge variant="secondary">Queued</Badge>;
+        if (row.original.notificationQueuedAt) return <Badge variant="info">Queued</Badge>;
 
         return <Text variant="muted">Not sent</Text>;
       },
@@ -166,6 +164,7 @@ export function WaitlistDataTable({
       toolbar={
         <>
           <Input
+            size="sm"
             placeholder="Search by name or email…"
             value={globalFilterValue}
             onChange={(e) => setGlobalFilterValue(e.target.value)}
@@ -183,20 +182,17 @@ export function WaitlistDataTable({
         </>
       }
       bulkBar={
-        <BulkActionsBar selectedCount={selectedCount}>
-          <CsvExportButton
-            onClick={() => void exportSelected(selectedIds)}
-            exporting={exportingSelected}
-          />
-          <Button variant="destructive" size="sm" onClick={() => setBulkDeleteOpen(true)}>
-            <HugeiconsIcon icon={Delete02Icon} size={16} />
-            Delete
-          </Button>
-        </BulkActionsBar>
+        <BulkActionsBar
+          selectedCount={selectedCount}
+          onExportSelected={() => void exportSelected(selectedIds)}
+          exportingSelected={exportingSelected}
+          onDelete={() => setBulkDeleteOpen(true)}
+        />
       }
       table={table}
       emptyState={
         <DataTableEmptyState
+          icon={HourglassIcon}
           isEmpty={entries.length === 0}
           emptyTitle="No waitlist entries yet"
           emptyDescription="Entries will appear here when people join the waitlist."

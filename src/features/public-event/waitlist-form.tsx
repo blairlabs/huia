@@ -5,7 +5,7 @@ import { api } from "@/convex/_generated/api";
 import { useAppForm } from "@/components/forms/form";
 import { Stack } from "@/components/layout";
 import { Text } from "@/components/text";
-import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
+import { Card, CardDescription, CardHeader, CardPanel, CardTitle } from "@/components/ui/card";
 import { toastError } from "@/lib/toast";
 
 const waitlistSchema = z.object({
@@ -48,10 +48,18 @@ export function WaitlistForm({
     <Card>
       <CardHeader>
         <CardTitle>Join the waitlist</CardTitle>
+        {joinedName ? null : (
+          <CardDescription>
+            Leave your details and we'll email you when registration opens.
+          </CardDescription>
+        )}
       </CardHeader>
-      <CardContent>
+      <CardPanel>
         {joinedName ? (
-          <Stack gap={2}>
+          <Stack
+            gap={2}
+            className="transition-[opacity,translate] duration-250 ease-out starting:translate-y-1 starting:opacity-0 motion-reduce:starting:translate-y-0"
+          >
             <Text className="font-medium">Thanks, {joinedName}.</Text>
             <Text variant="muted">{confirmationText?.trim() || DEFAULT_CONFIRMATION}</Text>
           </Stack>
@@ -63,9 +71,6 @@ export function WaitlistForm({
             }}
           >
             <Stack gap={4}>
-              <Text variant="muted">
-                Leave your details and we'll email you when registration opens.
-              </Text>
               <form.AppField name="name">
                 {(field) => <field.TextField label="Name" required />}
               </form.AppField>
@@ -78,7 +83,7 @@ export function WaitlistForm({
             </Stack>
           </form>
         )}
-      </CardContent>
+      </CardPanel>
     </Card>
   );
 }

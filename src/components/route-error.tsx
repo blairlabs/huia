@@ -1,7 +1,6 @@
 import { Link, useRouter, type ErrorComponentProps } from "@tanstack/react-router";
-import { Button, buttonVariants } from "@/components/ui/button";
+import { Button } from "@/components/ui/button";
 import { getUserErrorMessage, isUserFacingConvexError } from "@/lib/errors";
-import { cn } from "@/lib/utils";
 
 const UNEXPECTED_ERROR_MESSAGE =
   "An unexpected error stopped this page from loading. Try again, or go back to your dashboard.";
@@ -24,9 +23,9 @@ export function RouteErrorScreen({ error, reset }: ErrorComponentProps) {
       <p className="max-w-md text-sm text-muted-foreground">{message}</p>
       <div className="mt-2 flex items-center gap-2">
         <Button onClick={retry}>Try again</Button>
-        <Link to="/dashboard" className={cn(buttonVariants({ variant: "outline" }))}>
+        <Button variant="outline" render={<Link to="/dashboard" />}>
           Back to dashboard
-        </Link>
+        </Button>
       </div>
     </div>
   );

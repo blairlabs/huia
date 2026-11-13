@@ -1,11 +1,11 @@
 import {
-  AlignBoxBottomCenterIcon,
-  AlignBoxMiddleCenterIcon,
-  AlignBoxTopCenterIcon,
-  TextAlignCenterIcon,
-  TextAlignLeftIcon,
-  TextAlignRightIcon,
-} from "@hugeicons/core-free-icons";
+  AlignCenterHorizontalIcon,
+  AlignCenterIcon,
+  AlignEndHorizontalIcon,
+  AlignLeftIcon,
+  AlignRightIcon,
+  AlignStartHorizontalIcon,
+} from "lucide-react";
 import type {
   BadgeHorizontalAlignment,
   BadgeLineFontWeight,
@@ -15,21 +15,21 @@ import type {
 export const HORIZONTAL_ALIGNMENTS: {
   value: BadgeHorizontalAlignment;
   label: string;
-  textIcon: typeof TextAlignLeftIcon;
+  textIcon: typeof AlignLeftIcon;
 }[] = [
-  { value: "left", label: "Left", textIcon: TextAlignLeftIcon },
-  { value: "center", label: "Center", textIcon: TextAlignCenterIcon },
-  { value: "right", label: "Right", textIcon: TextAlignRightIcon },
+  { value: "left", label: "Left", textIcon: AlignLeftIcon },
+  { value: "center", label: "Center", textIcon: AlignCenterIcon },
+  { value: "right", label: "Right", textIcon: AlignRightIcon },
 ];
 
 export const LINE_POSITIONS: {
   value: BadgeLinePosition;
   label: string;
-  icon: typeof AlignBoxTopCenterIcon;
+  icon: typeof AlignStartHorizontalIcon;
 }[] = [
-  { value: "top", label: "Top", icon: AlignBoxTopCenterIcon },
-  { value: "middle", label: "Middle", icon: AlignBoxMiddleCenterIcon },
-  { value: "bottom", label: "Bottom", icon: AlignBoxBottomCenterIcon },
+  { value: "top", label: "Top", icon: AlignStartHorizontalIcon },
+  { value: "middle", label: "Middle", icon: AlignCenterHorizontalIcon },
+  { value: "bottom", label: "Bottom", icon: AlignEndHorizontalIcon },
 ];
 
 export const LINE_FONT_WEIGHTS: {

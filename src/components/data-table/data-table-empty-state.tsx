@@ -1,12 +1,15 @@
-import { Empty, EmptyDescription, EmptyHeader, EmptyTitle } from "@/components/ui/empty";
+import { SearchIcon, type LucideIcon } from "lucide-react";
+import { EmptyState } from "@/components/empty-state";
 
 export function DataTableEmptyState({
+  icon,
   isEmpty,
   emptyTitle,
   emptyDescription,
   noMatchTitle,
   noMatchDescription,
 }: {
+  icon: LucideIcon;
   isEmpty: boolean;
   emptyTitle: string;
   emptyDescription: string;
@@ -14,11 +17,10 @@ export function DataTableEmptyState({
   noMatchDescription: string;
 }) {
   return (
-    <Empty className="py-8">
-      <EmptyHeader>
-        <EmptyTitle>{isEmpty ? emptyTitle : noMatchTitle}</EmptyTitle>
-        <EmptyDescription>{isEmpty ? emptyDescription : noMatchDescription}</EmptyDescription>
-      </EmptyHeader>
-    </Empty>
+    <EmptyState
+      icon={isEmpty ? icon : SearchIcon}
+      title={isEmpty ? emptyTitle : noMatchTitle}
+      description={isEmpty ? emptyDescription : noMatchDescription}
+    />
   );
 }

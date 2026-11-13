@@ -1,7 +1,7 @@
 import type { ReactNode } from "react";
 import { LineSkeleton } from "@/components/line-skeleton";
 import { Container, Row, Stack } from "@/components/layout";
-import { Card, CardContent } from "@/components/ui/card";
+import { Card, CardPanel } from "@/components/ui/card";
 import { Skeleton } from "@/components/ui/skeleton";
 
 function PublicBreadcrumbSkeleton({ className }: { className?: string }) {
@@ -26,11 +26,11 @@ function CenteredCardSkeleton({
     <Container size="md" className="flex min-h-svh flex-col">
       <PublicBreadcrumbSkeleton className="mb-8 items-center" />
       <Card>
-        <CardContent className={contentClassName}>
+        <CardPanel className={contentClassName}>
           <Stack gap={6} className="items-center text-center">
             {children}
           </Stack>
-        </CardContent>
+        </CardPanel>
       </Card>
     </Container>
   );
@@ -52,18 +52,18 @@ export function TicketSkeleton() {
   return (
     <CenteredCardSkeleton contentClassName="py-8">
       <Stack gap={1} className="items-center">
-        <Skeleton className="size-8 shrink-0 rounded-full" />
-        <LineSkeleton className="text-sm text-muted-foreground w-24" />
         <LineSkeleton className="text-2xl font-semibold tracking-tight w-48" />
         <LineSkeleton className="text-sm text-muted-foreground w-40" />
         <LineSkeleton className="text-sm text-muted-foreground w-36" />
       </Stack>
-      <Skeleton className="size-[220px] max-w-full rounded-lg" />
+      <Stack gap={3} className="items-center">
+        <Skeleton className="size-[220px] max-w-full rounded-lg" />
+        <LineSkeleton className="text-xs text-muted-foreground w-56" />
+      </Stack>
       <Stack gap={0} className="items-center">
         <LineSkeleton className="text-sm font-medium w-32" />
         <LineSkeleton className="text-sm text-muted-foreground w-44" />
       </Stack>
-      <LineSkeleton className="text-sm text-muted-foreground w-56" />
     </CenteredCardSkeleton>
   );
 }

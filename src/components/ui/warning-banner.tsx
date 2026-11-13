@@ -1,11 +1,10 @@
 import type { ReactNode } from "react";
 import { useState, useSyncExternalStore } from "react";
-import { Alert02Icon, Cancel01Icon } from "@hugeicons/core-free-icons";
-import { HugeiconsIcon } from "@hugeicons/react";
+import { TriangleAlertIcon, XIcon } from "lucide-react";
 
 import { cn } from "@/lib/utils";
 import { Button } from "@/components/ui/button";
-import { Row } from "@/components/layout";
+import { Alert, AlertAction, AlertDescription } from "@/components/ui/alert";
 
 const dismissalListeners = new Set<() => void>();
 
@@ -65,27 +64,16 @@ export function WarningBanner({
   };
 
   return (
-    <Row
-      gap={3}
-      role="alert"
-      className={cn(
-        "border-b border-amber-300 bg-amber-100 px-4 py-2 text-sm text-amber-900 dark:border-amber-900 dark:bg-amber-950 dark:text-amber-50",
-        className,
-      )}
-    >
-      <HugeiconsIcon icon={Alert02Icon} strokeWidth={2} className="size-5 shrink-0" />
-      <p className="flex-1">{children}</p>
-      {storageKey && (
-        <Button
-          variant="ghost"
-          size="icon-sm"
-          onClick={dismiss}
-          className="shrink-0 hover:bg-amber-100 dark:hover:bg-amber-900"
-        >
-          <HugeiconsIcon icon={Cancel01Icon} strokeWidth={2} className="size-4" />
-          <span className="sr-only">Dismiss</span>
-        </Button>
-      )}
-    </Row>
+    <Alert variant="warning" className={cn("rounded-none border-x-0 border-t-0", className)}>
+      <TriangleAlertIcon />
+      <AlertDescription className="text-foreground">{children}</AlertDescription>
+      {storageKey ? (
+        <AlertAction>
+          <Button variant="ghost" size="icon-sm" aria-label="Dismiss" onClick={dismiss}>
+            <XIcon />
+          </Button>
+        </AlertAction>
+      ) : null}
+    </Alert>
   );
 }

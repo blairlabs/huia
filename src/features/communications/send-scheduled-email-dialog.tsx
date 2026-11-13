@@ -4,7 +4,7 @@ import type { Id } from "@/convex/_generated/dataModel";
 import { ActionConfirmationDialog } from "@/components/action-confirmation-dialog";
 import { formatDateTime } from "@/lib/format";
 import { useOrgTimeZone } from "@/hooks/use-org-time-zone";
-import { toast } from "sonner";
+import { toast } from "@/lib/toast";
 
 export function SendScheduledEmailDialog({
   campaignId,

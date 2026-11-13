@@ -1,38 +1,49 @@
+import { PendingLabel } from "@/components/pending-label";
 import { useState, type ComponentProps, type ReactElement, type ReactNode } from "react";
 import { useMutation } from "convex/react";
 import { useQuery } from "@tanstack/react-query";
 import { convexQuery } from "@convex-dev/react-query";
 import type { FunctionReturnType } from "convex/server";
 import { z } from "zod";
-import { HugeiconsIcon } from "@hugeicons/react";
-import { Add01Icon, Delete02Icon, Edit02Icon } from "@hugeicons/core-free-icons";
+import { ListPlusIcon, PencilIcon, PlusIcon, Trash2Icon } from "lucide-react";
 import { api } from "@/convex/_generated/api";
 import type { Id } from "@/convex/_generated/dataModel";
 import { useAppForm, useAppFormContext } from "@/components/forms/form";
 import { Button } from "@/components/ui/button";
-import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
-import { Empty, EmptyDescription, EmptyHeader, EmptyTitle } from "@/components/ui/empty";
+import { SettingsGroup, SettingsSection } from "@/components/settings/settings-layout";
 import {
   Dialog,
-  DialogContent,
+  DialogClose,
   DialogFooter,
   DialogHeader,
+  DialogPanel,
+  DialogPopup,
   DialogTitle,
   DialogTrigger,
 } from "@/components/ui/dialog";
-import { Label } from "@/components/ui/label";
 import { Badge } from "@/components/ui/badge";
 import { LineSkeleton } from "@/components/line-skeleton";
 import { Row, Stack } from "@/components/layout";
 import { Skeleton } from "@/components/ui/skeleton";
-import { Text } from "@/components/text";
 import { DeleteParticipantFieldDialog } from "@/features/events/delete-participant-field-dialog";
-import { CardTitleSkeleton } from "@/components/skeletons/skeleton-parts";
 import { useResetFormOnOpen } from "@/hooks/use-reset-form-on-open";
 import { toastError } from "@/lib/toast";
 import { MAX_PARTICIPANT_FIELDS } from "@/shared/limits";
+import { EmptyState } from "@/components/empty-state";
 
 type FieldType = "text" | "textarea" | "select" | "checkbox";
+
+const fieldTypeLabels: Record<FieldType, string> = {
+  text: "Short text",
+  textarea: "Long text",
+  select: "Dropdown",
+  checkbox: "Checkbox",
+};
+
+const fieldTypeOptions = Object.entries(fieldTypeLabels).map(([value, label]) => ({
+  value,
+  label,
+}));
 
 type FieldFormValues = {
   label: string;
@@ -119,18 +130,13 @@ function ParticipantFieldFormFields({
           <field.SelectField
             id={`${idPrefix}-type`}
             label="Type"
+            description={typeDisabledHint}
             disabled={typeDisabled}
             placeholder="Select type"
-            options={[
-              { label: "Short text", value: "text" },
-              { label: "Long text", value: "textarea" },
-              { label: "Dropdown", value: "select" },
-              { label: "Checkbox", value: "checkbox" },
-            ]}
+            options={fieldTypeOptions}
           />
         )}
       </form.AppField>
-      {typeDisabledHint ? <Text variant="muted">{typeDisabledHint}</Text> : null}
       <form.Subscribe selector={(state) => state.values.type}>
         {(type) =>
           type === "select" ? (
@@ -156,7 +162,7 @@ function ParticipantFieldFormFields({
 
 type ParticipantField = FunctionReturnType<typeof api.participantFields.listForEvent>[number];
 
-function FieldCard({
+function FieldRow({
   field,
   showHasData,
   actions,
@@ -166,60 +172,51 @@ function FieldCard({
   actions: ReactNode;
 }) {
   return (
-    <Card className="py-0">
-      <CardContent className="flex items-center justify-between py-3">
-        <Row gap={2}>
-          <Text className="font-medium text-foreground">{field.label}</Text>
-          <Badge variant="outline">{field.type}</Badge>
-          {field.required ? <Badge variant="secondary">required</Badge> : null}
-          {showHasData && field.hasAnswers ? <Badge variant="secondary">has data</Badge> : null}
-        </Row>
-        {actions}
-      </CardContent>
-    </Card>
+    <div className="flex items-center justify-between gap-4 px-4 py-3">
+      <Row gap={2} className="min-w-0 flex-wrap">
+        <span className="truncate text-sm font-medium">{field.label}</span>
+        <Badge variant="outline">{fieldTypeLabels[field.type]}</Badge>
+        {field.required ? <Badge variant="secondary">Required</Badge> : null}
+        {showHasData && field.hasAnswers ? <Badge variant="secondary">Has data</Badge> : null}
+      </Row>
+      {actions}
+    </div>
   );
 }
 
-function FieldCardSkeleton({ showRequiredBadge = false }: { showRequiredBadge?: boolean }) {
+function FieldRowSkeleton({ showRequiredBadge = false }: { showRequiredBadge?: boolean }) {
   return (
-    <Card className="py-0">
-      <CardContent className="flex items-center justify-between py-3">
-        <Row gap={2}>
-          <LineSkeleton className="text-sm font-medium w-36" />
-          <Skeleton className="h-5 w-12 rounded-4xl" />
-          {showRequiredBadge ? <Skeleton className="h-5 w-16 rounded-4xl" /> : null}
-        </Row>
-        <Row gap={1}>
-          <Skeleton className="size-7 rounded-[min(var(--radius-md),12px)]" />
-          <Skeleton className="size-7 rounded-[min(var(--radius-md),12px)]" />
-        </Row>
-      </CardContent>
-    </Card>
+    <div className="flex items-center justify-between gap-4 px-4 py-3">
+      <Row gap={2}>
+        <LineSkeleton className="text-sm font-medium w-36" />
+        <Skeleton className="h-5 w-12 rounded-4xl" />
+        {showRequiredBadge ? <Skeleton className="h-5 w-16 rounded-4xl" /> : null}
+      </Row>
+      <Row gap={1}>
+        <Skeleton className="size-7 rounded-[min(var(--radius-md),12px)]" />
+        <Skeleton className="size-7 rounded-[min(var(--radius-md),12px)]" />
+      </Row>
+    </div>
   );
 }
+
+const FIELDS_TITLE = "Participant fields";
+const FIELDS_DESCRIPTION = "Questions participants answer when they register.";
 
 function ParticipantFieldsManagerSkeleton() {
   return (
-    <Card>
-      <CardHeader>
-        <CardTitleSkeleton className="w-28" />
-      </CardHeader>
-      <CardContent>
-        <Stack gap={4}>
-          <Row className="justify-between">
-            <Stack gap={0}>
-              <LineSkeleton className="text-sm leading-none font-medium w-36" />
-              <LineSkeleton className="text-sm text-muted-foreground w-80 max-w-full" />
-            </Stack>
-            <Skeleton className="h-7 w-[5.75rem] shrink-0 rounded-[min(var(--radius-md),12px)]" />
-          </Row>
-          <Stack gap={2}>
-            <FieldCardSkeleton showRequiredBadge />
-            <FieldCardSkeleton />
-          </Stack>
-        </Stack>
-      </CardContent>
-    </Card>
+    <SettingsSection
+      title={FIELDS_TITLE}
+      description={FIELDS_DESCRIPTION}
+      action={
+        <Skeleton className="h-7 w-[5.75rem] shrink-0 rounded-[min(var(--radius-md),12px)]" />
+      }
+    >
+      <SettingsGroup>
+        <FieldRowSkeleton showRequiredBadge />
+        <FieldRowSkeleton />
+      </SettingsGroup>
+    </SettingsSection>
   );
 }
 
@@ -232,86 +229,71 @@ export function ParticipantFieldsManager({ eventId }: { eventId: Id<"events"> })
 
   const active = fields.filter((f) => f.archivedAt === undefined);
   const archived = fields.filter((f) => f.archivedAt !== undefined);
-  const hasActiveFields = active.length > 0;
-  const hasArchivedFields = archived.length > 0;
 
   return (
-    <Card>
-      <CardHeader>
-        <CardTitle>Participant fields</CardTitle>
-      </CardHeader>
-      <CardContent>
-        <Stack gap={4}>
-          <Row className="justify-between">
-            <Stack gap={0}>
-              <Label>Active fields</Label>
-              <Text variant="muted">Questions participants answer when they register.</Text>
-            </Stack>
-            <AddFieldDialog eventId={eventId} disabled={active.length >= MAX_PARTICIPANT_FIELDS} />
-          </Row>
+    <>
+      <SettingsSection
+        title={FIELDS_TITLE}
+        description={FIELDS_DESCRIPTION}
+        action={
+          <AddFieldDialog eventId={eventId} disabled={active.length >= MAX_PARTICIPANT_FIELDS} />
+        }
+      >
+        {active.length > 0 ? (
+          <SettingsGroup>
+            {active.map((field) => (
+              <FieldRow
+                key={field._id}
+                field={field}
+                actions={
+                  <Row gap={1} className="shrink-0">
+                    <EditFieldDialog field={field} />
+                    <DeleteParticipantFieldDialog fieldId={field._id} fieldLabel={field.label}>
+                      <Button variant="ghost" size="icon-sm" aria-label="Delete field">
+                        <Trash2Icon size={16} />
+                      </Button>
+                    </DeleteParticipantFieldDialog>
+                  </Row>
+                }
+              />
+            ))}
+          </SettingsGroup>
+        ) : (
+          <EmptyState
+            bordered
+            icon={ListPlusIcon}
+            title="No participant fields yet"
+            description="Add a field to collect extra details when participants register."
+            action={<AddFieldDialog eventId={eventId} />}
+          />
+        )}
+      </SettingsSection>
 
-          {hasActiveFields ? (
-            <Stack gap={2}>
-              {active.map((field) => (
-                <FieldCard
+      {archived.length > 0 ? (
+        <SettingsSection
+          title="Archived fields"
+          description={`${archived.length} archived field(s). Recover one to ask it again.`}
+          action={
+            <Button variant="outline" size="sm" onClick={() => setShowArchived((show) => !show)}>
+              {showArchived ? "Hide archived" : "Show archived"}
+            </Button>
+          }
+        >
+          {showArchived ? (
+            <SettingsGroup>
+              {archived.map((field) => (
+                <FieldRow
                   key={field._id}
                   field={field}
-                  actions={
-                    <Row gap={1}>
-                      <EditFieldDialog field={field} />
-                      <DeleteParticipantFieldDialog fieldId={field._id} fieldLabel={field.label}>
-                        <Button variant="ghost" size="icon-sm">
-                          <HugeiconsIcon icon={Delete02Icon} size={16} />
-                        </Button>
-                      </DeleteParticipantFieldDialog>
-                    </Row>
-                  }
+                  showHasData
+                  actions={<RestoreFieldButton fieldId={field._id} />}
                 />
               ))}
-            </Stack>
-          ) : (
-            <Empty className="border">
-              <EmptyHeader>
-                <EmptyTitle>No participant fields yet</EmptyTitle>
-                <EmptyDescription>
-                  Add a field to collect extra details when participants register.
-                </EmptyDescription>
-              </EmptyHeader>
-            </Empty>
-          )}
-
-          {hasArchivedFields ? (
-            <Stack gap={2}>
-              <Row className="justify-between">
-                <Stack gap={0}>
-                  <Label>Archived fields</Label>
-                  <Text variant="muted">
-                    <span className="tabular-nums">{archived.length}</span> archived field(s)
-                  </Text>
-                </Stack>
-                <Button
-                  variant="outline"
-                  size="sm"
-                  onClick={() => setShowArchived((show) => !show)}
-                >
-                  {showArchived ? "Hide archived" : "Show archived"}
-                </Button>
-              </Row>
-              {showArchived
-                ? archived.map((field) => (
-                    <FieldCard
-                      key={field._id}
-                      field={field}
-                      showHasData
-                      actions={<RestoreFieldButton fieldId={field._id} />}
-                    />
-                  ))
-                : null}
-            </Stack>
+            </SettingsGroup>
           ) : null}
-        </Stack>
-      </CardContent>
-    </Card>
+        </SettingsSection>
+      ) : null}
+    </>
   );
 }
 
@@ -334,21 +316,21 @@ function FieldFormDialog({
     handleSubmit: () => void;
     AppForm: React.ComponentType<{ children?: ReactNode }>;
     SubmitButton: React.ComponentType<{
-      pendingLabel: ReactNode;
+      pendingLabel: string;
       requireDirty?: boolean;
       requireNonEmpty?: string[];
-      children: ReactNode;
+      children: string;
     }>;
   };
-  submitLabel: ReactNode;
-  pendingLabel: ReactNode;
+  submitLabel: string;
+  pendingLabel: string;
   requireDirty?: boolean;
   fieldFormProps: ComponentProps<typeof ParticipantFieldFormFields>;
 }) {
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
       <DialogTrigger render={trigger} />
-      <DialogContent>
+      <DialogPopup>
         <DialogHeader>
           <DialogTitle>{title}</DialogTitle>
         </DialogHeader>
@@ -357,11 +339,14 @@ function FieldFormDialog({
             e.preventDefault();
             form.handleSubmit();
           }}
-          className="grid gap-4"
+          className="contents"
         >
           <form.AppForm>
-            <ParticipantFieldFormFields {...fieldFormProps} />
+            <DialogPanel className="flex flex-col gap-4">
+              <ParticipantFieldFormFields {...fieldFormProps} />
+            </DialogPanel>
             <DialogFooter>
+              <DialogClose render={<Button variant="ghost" />}>Cancel</DialogClose>
               <form.SubmitButton
                 pendingLabel={pendingLabel}
                 requireDirty={requireDirty}
@@ -372,7 +357,7 @@ function FieldFormDialog({
             </DialogFooter>
           </form.AppForm>
         </form>
-      </DialogContent>
+      </DialogPopup>
     </Dialog>
   );
 }
@@ -410,7 +395,7 @@ function EditFieldDialog({ field }: { field: ParticipantField }) {
     <FieldFormDialog
       trigger={
         <Button variant="ghost" size="icon-sm" aria-label="Edit field" title="Edit field">
-          <HugeiconsIcon icon={Edit02Icon} size={16} />
+          <PencilIcon size={16} />
         </Button>
       }
       title="Edit participant field"
@@ -450,7 +435,7 @@ function RestoreFieldButton({ fieldId }: { fieldId: Id<"participantFields"> }) {
 
   return (
     <Button variant="outline" size="sm" onClick={handleRestore} disabled={pending}>
-      {pending ? "Recovering…" : "Recover"}
+      <PendingLabel pending={pending} label="Recover" pendingLabel="Recovering…" />
     </Button>
   );
 }
@@ -494,7 +479,7 @@ function AddFieldDialog({ eventId, disabled }: { eventId: Id<"events">; disabled
               : undefined
           }
         >
-          <HugeiconsIcon icon={Add01Icon} size={16} />
+          <PlusIcon size={16} />
           Add field
         </Button>
       }

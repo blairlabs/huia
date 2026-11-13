@@ -3,18 +3,27 @@ import {
   MIN_BADGE_MM,
   DEFAULT_SHEET_MARGIN_MM,
   type PaperSize,
-  type SheetOrientation,
 } from "@/shared/badge-geometry";
+import {
+  DEFAULT_BADGE_FONT_FAMILY,
+  type BadgeAccentColorSource,
+  type BadgeConfig,
+  type BadgeHorizontalAlignment,
+  type BadgeLinePosition,
+} from "@/shared/badge-config";
 
-export type { PaperSize, SheetOrientation };
+export type {
+  BadgeAccentColorSource,
+  BadgeConfig,
+  BadgeDimensions,
+  BadgeHorizontalAlignment,
+  BadgeLine,
+  BadgeLineFontWeight,
+  BadgeLinePosition,
+  CutGuidesConfig,
+} from "@/shared/badge-config";
 
-export type BadgeLinePosition = "top" | "middle" | "bottom";
-
-export type BadgeLineFontWeight = 400 | 500 | 600 | 700;
-
-export type BadgeAccentColorSource = "organization" | "custom";
-
-export type BadgeHorizontalAlignment = "left" | "center" | "right";
+export type { PaperSize };
 
 export function isBadgeLinePosition(value: string | null): value is BadgeLinePosition {
   return value === "top" || value === "middle" || value === "bottom";
@@ -29,56 +38,6 @@ export function isBadgeHorizontalAlignment(
 ): value is BadgeHorizontalAlignment {
   return value === "left" || value === "center" || value === "right";
 }
-
-export type BadgeDimensions = {
-  widthMm: number;
-  heightMm: number;
-  cornerRadiusMm: number;
-  contentPaddingMm: number;
-};
-
-export type CutGuidesConfig = {
-  enabled: boolean;
-  color: string;
-  strokeWidthMm: number;
-};
-
-export type BadgeLine = {
-  id: string;
-  template: string;
-  position: BadgeLinePosition;
-  horizontalAlignment: BadgeHorizontalAlignment;
-  fontFamily: string;
-  fontSizePt: number;
-  fontWeight: BadgeLineFontWeight;
-  textColor: string;
-  order: number;
-};
-
-export type BadgeConfig = {
-  paperSize: PaperSize;
-  sheetOrientation: SheetOrientation;
-  sheetMarginMm: number;
-  sheetBadgeGapXMm: number;
-  sheetBadgeGapYMm: number;
-  badge: BadgeDimensions;
-  orgLogoHeightMm: number;
-  orgLogoAlignment: BadgeHorizontalAlignment;
-  sponsorLogoHeightMm: number;
-  sponsorLogoAlignment: BadgeHorizontalAlignment;
-  showSponsorLogos: boolean;
-  cutGuides: CutGuidesConfig;
-  showLogo: boolean;
-  accentEnabled: boolean;
-  accentColorSource: BadgeAccentColorSource;
-  accentColorOverride?: string;
-  accentHeightMm: number;
-  lineGapMm: number;
-  sponsorLogoGapMm: number;
-  orgLogoTextGapMm: number;
-  sponsorLogoTextGapMm: number;
-  lines: BadgeLine[];
-};
 
 export type BadgeBranding = {
   accentColor?: string;
@@ -134,7 +93,7 @@ export const DEFAULT_BADGE_CONFIG: BadgeConfig = {
       template: "{{ name }}",
       position: "middle",
       horizontalAlignment: "center",
-      fontFamily: "IBM Plex Sans",
+      fontFamily: DEFAULT_BADGE_FONT_FAMILY,
       fontSizePt: 28,
       fontWeight: 600,
       textColor: "#000000",
@@ -145,7 +104,7 @@ export const DEFAULT_BADGE_CONFIG: BadgeConfig = {
       template: "{{ email }}",
       position: "middle",
       horizontalAlignment: "center",
-      fontFamily: "IBM Plex Sans",
+      fontFamily: DEFAULT_BADGE_FONT_FAMILY,
       fontSizePt: 24,
       fontWeight: 400,
       textColor: "#333333",
@@ -156,7 +115,7 @@ export const DEFAULT_BADGE_CONFIG: BadgeConfig = {
       template: "Event 2026",
       position: "bottom",
       horizontalAlignment: "center",
-      fontFamily: "IBM Plex Sans",
+      fontFamily: DEFAULT_BADGE_FONT_FAMILY,
       fontSizePt: 14,
       fontWeight: 400,
       textColor: "#000000",

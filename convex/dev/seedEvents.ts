@@ -1,4 +1,4 @@
-import type { BadgeConfigInput } from "@/shared/badge-config";
+import { DEFAULT_BADGE_FONT_FAMILY, type BadgeConfig } from "@/shared/badge-config";
 import type { SeedImage } from "./seedFixtures";
 import { seedPeople, seedPeopleSlice, type SeedPerson } from "./seedPeople";
 
@@ -73,7 +73,7 @@ export type SeedEvent = {
   waitlist?: SeedPerson[];
   discountCodes?: SeedDiscountCode[];
   campaigns?: SeedCampaign[];
-  badgeTemplate?: BadgeConfigInput;
+  badgeTemplate?: BadgeConfig;
 };
 
 const DIETARY = ["None", "Vegetarian", "Vegan", "Gluten free"];
@@ -126,7 +126,7 @@ function kidsCodingRegistrations(): SeedRegistration[] {
   ];
 }
 
-const meetupBadge: BadgeConfigInput = {
+const meetupBadge: BadgeConfig = {
   paperSize: "a4",
   sheetOrientation: "portrait",
   sheetMarginMm: 8,
@@ -153,7 +153,7 @@ const meetupBadge: BadgeConfigInput = {
       template: "{{ name }}",
       position: "middle",
       horizontalAlignment: "center",
-      fontFamily: "IBM Plex Sans",
+      fontFamily: DEFAULT_BADGE_FONT_FAMILY,
       fontSizePt: 24,
       fontWeight: 600,
       textColor: "#000000",
@@ -164,7 +164,7 @@ const meetupBadge: BadgeConfigInput = {
       template: "{{ company }}",
       position: "middle",
       horizontalAlignment: "center",
-      fontFamily: "IBM Plex Sans",
+      fontFamily: DEFAULT_BADGE_FONT_FAMILY,
       fontSizePt: 14,
       fontWeight: 400,
       textColor: "#333333",
@@ -175,7 +175,7 @@ const meetupBadge: BadgeConfigInput = {
       template: "Harbour Tech Meetup",
       position: "bottom",
       horizontalAlignment: "center",
-      fontFamily: "IBM Plex Sans",
+      fontFamily: DEFAULT_BADGE_FONT_FAMILY,
       fontSizePt: 10,
       fontWeight: 500,
       textColor: "#0e7490",

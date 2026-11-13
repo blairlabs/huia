@@ -1,3 +1,4 @@
+import { PendingLabel } from "@/components/pending-label";
 import { useMemo, useState } from "react";
 import { useMutation } from "convex/react";
 import { api } from "@/convex/_generated/api";
@@ -7,15 +8,17 @@ import { Button } from "@/components/ui/button";
 import { Checkbox } from "@/components/ui/checkbox";
 import {
   Dialog,
-  DialogContent,
+  DialogClose,
   DialogFooter,
   DialogHeader,
+  DialogPanel,
+  DialogPopup,
   DialogTitle,
 } from "@/components/ui/dialog";
 import { Label } from "@/components/ui/label";
 import {
   Select,
-  SelectContent,
+  SelectPopup,
   SelectItem,
   SelectTrigger,
   SelectValue,
@@ -160,111 +163,114 @@ export function ImportParticipantsDialog({
   return (
     <Dialog open={open} onOpenChange={handleOpenChange}>
       <CsvImportTrigger />
-      <DialogContent className="sm:max-w-3xl" showCloseButton={!importing}>
+      <DialogPopup className="sm:max-w-3xl" showCloseButton={!importing}>
         <DialogHeader>
           <DialogTitle>Import participants</DialogTitle>
         </DialogHeader>
 
-        <Stack gap={4}>
-          <Stack gap={2}>
-            <Label htmlFor="participants-csv">CSV file</Label>
-            <CsvFileInput
-              id="participants-csv"
-              disabled={importing}
-              onFile={(file) => void handleFile(file)}
-            />
+        <DialogPanel>
+          <Stack gap={4}>
+            <Stack gap={2}>
+              <Label htmlFor="participants-csv">CSV file</Label>
+              <CsvFileInput
+                id="participants-csv"
+                disabled={importing}
+                onFile={(file) => void handleFile(file)}
+              />
+              {csv ? (
+                <Text variant="caption">
+                  {csv.filename} · <span className="tabular-nums">{csv.rows.length}</span> row(s)
+                </Text>
+              ) : null}
+            </Stack>
+
             {csv ? (
-              <Text variant="muted">
-                {csv.filename} · <span className="tabular-nums">{csv.rows.length}</span> row(s)
-              </Text>
+              <Stack gap={3}>
+                <Text className="text-sm font-medium">Column mappings</Text>
+                <div className="overflow-hidden rounded-md border">
+                  <MappingSelect
+                    id="csv-map-name"
+                    label="Name"
+                    required
+                    headers={csv.headers}
+                    value={mappings.name ?? ""}
+                    disabled={importing}
+                    onChange={(value) => setMappings((current) => ({ ...current, name: value }))}
+                  />
+                  <MappingSelect
+                    id="csv-map-email"
+                    label="Email"
+                    required
+                    headers={csv.headers}
+                    value={mappings.email ?? ""}
+                    disabled={importing}
+                    onChange={(value) => setMappings((current) => ({ ...current, email: value }))}
+                  />
+                  {activeFields.map((field) => (
+                    <MappingSelect
+                      key={field._id}
+                      id={`csv-map-${field._id}`}
+                      label={field.label}
+                      required={field.required}
+                      headers={csv.headers}
+                      value={mappings[targetForField(field)] ?? ""}
+                      disabled={importing}
+                      onChange={(value) =>
+                        setMappings((current) => ({ ...current, [targetForField(field)]: value }))
+                      }
+                    />
+                  ))}
+                </div>
+                <Row gap={2}>
+                  <Checkbox
+                    id="send-confirmation-emails"
+                    checked={sendConfirmationEmails}
+                    disabled={importing}
+                    onCheckedChange={(checked) => setSendConfirmationEmails(checked)}
+                  />
+                  <Label htmlFor="send-confirmation-emails" className="font-normal">
+                    Send registration and ticket emails to imported participants
+                  </Label>
+                </Row>
+              </Stack>
+            ) : null}
+
+            {progress.total > 0 ? (
+              <CsvImportProgressBar progress={progress} failedCount={failedRows.length} />
+            ) : null}
+
+            {failedRows.length > 0 ? (
+              <div className="max-h-60 overflow-auto rounded-md border">
+                <Table>
+                  <TableHeader>
+                    <TableRow>
+                      <TableHead className="w-20">Row</TableHead>
+                      <TableHead>Email</TableHead>
+                      <TableHead>Reason</TableHead>
+                    </TableRow>
+                  </TableHeader>
+                  <TableBody>
+                    {failedRows.map((failure) => (
+                      <TableRow key={`${failure.rowNumber}-${failure.reason}`}>
+                        <TableCell className="tabular-nums">{failure.rowNumber}</TableCell>
+                        <TableCell>{failure.email || "—"}</TableCell>
+                        <TableCell>{failure.reason}</TableCell>
+                      </TableRow>
+                    ))}
+                  </TableBody>
+                </Table>
+              </div>
             ) : null}
           </Stack>
+        </DialogPanel>
 
-          {csv ? (
-            <Stack gap={3}>
-              <Text className="text-sm font-medium">Column mappings</Text>
-              <div className="overflow-hidden rounded-md border">
-                <MappingSelect
-                  id="csv-map-name"
-                  label="Name"
-                  required
-                  headers={csv.headers}
-                  value={mappings.name ?? ""}
-                  disabled={importing}
-                  onChange={(value) => setMappings((current) => ({ ...current, name: value }))}
-                />
-                <MappingSelect
-                  id="csv-map-email"
-                  label="Email"
-                  required
-                  headers={csv.headers}
-                  value={mappings.email ?? ""}
-                  disabled={importing}
-                  onChange={(value) => setMappings((current) => ({ ...current, email: value }))}
-                />
-                {activeFields.map((field) => (
-                  <MappingSelect
-                    key={field._id}
-                    id={`csv-map-${field._id}`}
-                    label={field.label}
-                    required={field.required}
-                    headers={csv.headers}
-                    value={mappings[targetForField(field)] ?? ""}
-                    disabled={importing}
-                    onChange={(value) =>
-                      setMappings((current) => ({ ...current, [targetForField(field)]: value }))
-                    }
-                  />
-                ))}
-              </div>
-              <Row gap={2}>
-                <Checkbox
-                  id="send-confirmation-emails"
-                  checked={sendConfirmationEmails}
-                  disabled={importing}
-                  onCheckedChange={(checked) => setSendConfirmationEmails(checked)}
-                />
-                <Label htmlFor="send-confirmation-emails" className="font-normal">
-                  Send registration and ticket emails to imported participants
-                </Label>
-              </Row>
-            </Stack>
-          ) : null}
-
-          {progress.total > 0 ? (
-            <CsvImportProgressBar progress={progress} failedCount={failedRows.length} />
-          ) : null}
-
-          {failedRows.length > 0 ? (
-            <div className="max-h-60 overflow-auto rounded-md border">
-              <Table>
-                <TableHeader>
-                  <TableRow>
-                    <TableHead className="w-20">Row</TableHead>
-                    <TableHead>Email</TableHead>
-                    <TableHead>Reason</TableHead>
-                  </TableRow>
-                </TableHeader>
-                <TableBody>
-                  {failedRows.map((failure) => (
-                    <TableRow key={`${failure.rowNumber}-${failure.reason}`}>
-                      <TableCell className="tabular-nums">{failure.rowNumber}</TableCell>
-                      <TableCell>{failure.email || "—"}</TableCell>
-                      <TableCell>{failure.reason}</TableCell>
-                    </TableRow>
-                  ))}
-                </TableBody>
-              </Table>
-            </div>
-          ) : null}
-        </Stack>
-
-        <DialogFooter showCloseButton={!importing}>
+        <DialogFooter>
+          {importing ? null : <DialogClose render={<Button variant="ghost" />}>Close</DialogClose>}
           <Button onClick={() => void handleImport()} disabled={!canImport || importing}>
-            {importing ? "Importing…" : "Import"}
+            <PendingLabel pending={importing} label="Import" pendingLabel="Importing…" />
           </Button>
         </DialogFooter>
-      </DialogContent>
+      </DialogPopup>
     </Dialog>
   );
 }
@@ -310,13 +316,13 @@ function MappingSelect({
         <SelectTrigger id={id} className="w-full">
           <SelectValue />
         </SelectTrigger>
-        <SelectContent align="start">
+        <SelectPopup align="start">
           {options.map((option) => (
             <SelectItem key={option.key} value={option.value}>
               {option.label}
             </SelectItem>
           ))}
-        </SelectContent>
+        </SelectPopup>
       </Select>
     </div>
   );

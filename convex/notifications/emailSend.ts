@@ -12,7 +12,10 @@ import {
 } from "../communications/emails/notification";
 import { isEmailConfigured, sendEmail } from "../lib/resend";
 import type { NotificationDeliveryOutcome } from "./notificationHttp";
-import { notificationMessageValidator } from "./notificationMessage";
+import {
+  notificationContentValidator,
+  notificationDeliveryRequestValidator,
+} from "./notificationMessage";
 import { notificationBrandValidator } from "./targets";
 
 type NotificationEmailSend = {
@@ -71,28 +74,17 @@ const notificationEmailTarget = {
 export const sendNotificationEmail = internalAction({
   args: {
     ...notificationEmailTarget,
-    message: notificationMessageValidator,
-    deliveryId: v.string(),
+    content: notificationContentValidator,
+    ...notificationDeliveryRequestValidator,
   },
-  handler: async (ctx, args) =>
+  handler: async (ctx, { content, emailErrorLabel, ...args }) =>
     await sendRenderedNotificationEmail(ctx, {
       ...args,
-      purpose: "notification",
-      idempotencyKey: `notification-email:${args.deliveryId}`,
-      fallbackError: "Email delivery failed",
-      render: () => renderNotificationEmail(args.brand, args.message),
-    }),
-});
-
-export const sendTestEmail = internalAction({
-  args: notificationEmailTarget,
-  handler: async (ctx, args) =>
-    await sendRenderedNotificationEmail(ctx, {
-      ...args,
-      purpose: "test",
-      idempotencyKey: `notification-test:${crypto.randomUUID()}`,
-      fallbackError: "Test email failed",
-      render: () => renderNotificationTestEmail(args.brand),
+      fallbackError: emailErrorLabel,
+      render: () =>
+        content.kind === "test"
+          ? renderNotificationTestEmail(args.brand)
+          : renderNotificationEmail(args.brand, content.message),
     }),
 });
 

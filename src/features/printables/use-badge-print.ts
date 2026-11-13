@@ -1,10 +1,9 @@
 import { useCallback, useState } from "react";
 import { useConvex } from "convex/react";
-import { toast } from "sonner";
+import { toast, toastError } from "@/lib/toast";
 import { api } from "@/convex/_generated/api";
 import type { Id } from "@/convex/_generated/dataModel";
 import { useOrg } from "@/lib/use-org";
-import { toastError } from "@/lib/toast";
 import {
   resolveParticipant,
   templateToConfig,

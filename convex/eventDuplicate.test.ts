@@ -145,7 +145,7 @@ async function seedOriginal(t: TestApp) {
           id: "name-line",
           template: "{{ name }}",
           position: "middle",
-          fontFamily: "Inter",
+          fontFamily: "Geist Mono",
           fontSizePt: 24,
           fontWeight: 700,
           textColor: "#18181b",

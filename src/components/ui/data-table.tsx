@@ -1,3 +1,4 @@
+import { SearchIcon } from "lucide-react";
 import type { ReactNode } from "react";
 import {
   type RowData,
@@ -24,7 +25,8 @@ import {
   TableHeader,
   TableRow,
 } from "@/components/ui/table";
-import { Empty, EmptyDescription, EmptyHeader, EmptyTitle } from "@/components/ui/empty";
+import { Frame } from "@/components/ui/frame";
+import { EmptyState } from "@/components/empty-state";
 
 export const dataTableFeatures = tableFeatures({
   columnFilteringFeature,
@@ -49,8 +51,8 @@ export function DataTable<TData extends RowData>({ table, emptyState }: DataTabl
   const visibleColumnCount = table.getVisibleLeafColumns().length;
 
   return (
-    <div className="overflow-hidden rounded-md border">
-      <Table>
+    <Frame>
+      <Table variant="card">
         <TableHeader>
           {table.getHeaderGroups().map((headerGroup) => (
             <TableRow key={headerGroup.id}>
@@ -67,7 +69,7 @@ export function DataTable<TData extends RowData>({ table, emptyState }: DataTabl
         <TableBody>
           {table.getRowModel().rows.length ? (
             table.getRowModel().rows.map((row) => (
-              <TableRow key={row.id}>
+              <TableRow key={row.id} data-state={row.getIsSelected() ? "selected" : undefined}>
                 {row.getVisibleCells().map((cell) => (
                   <TableCell key={cell.id}>
                     {flexRender(cell.column.columnDef.cell, cell.getContext())}
@@ -79,18 +81,17 @@ export function DataTable<TData extends RowData>({ table, emptyState }: DataTabl
             <TableRow>
               <TableCell colSpan={visibleColumnCount}>
                 {emptyState ?? (
-                  <Empty className="py-8">
-                    <EmptyHeader>
-                      <EmptyTitle>No results</EmptyTitle>
-                      <EmptyDescription>Try adjusting your filters or search.</EmptyDescription>
-                    </EmptyHeader>
-                  </Empty>
+                  <EmptyState
+                    icon={SearchIcon}
+                    title="No results"
+                    description="Try adjusting your filters or search."
+                  />
                 )}
               </TableCell>
             </TableRow>
           )}
         </TableBody>
       </Table>
-    </div>
+    </Frame>
   );
 }

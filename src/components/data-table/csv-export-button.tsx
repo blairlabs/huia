@@ -1,5 +1,4 @@
-import { HugeiconsIcon } from "@hugeicons/react";
-import { FileExportIcon } from "@hugeicons/core-free-icons";
+import { DownloadIcon } from "lucide-react";
 import { Button } from "@/components/ui/button";
 
 export function CsvExportButton({
@@ -15,7 +14,7 @@ export function CsvExportButton({
 
   return (
     <Button variant="outline" size="sm" onClick={onClick} disabled={exporting}>
-      <HugeiconsIcon icon={FileExportIcon} size={16} />
+      <DownloadIcon size={16} />
       {label}
     </Button>
   );

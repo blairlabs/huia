@@ -1,21 +1,20 @@
+import { PendingLabel } from "@/components/pending-label";
 import { useCallback, useEffect, useState } from "react";
 import { notFound } from "@tanstack/react-router";
 import { useConvex, useAction } from "convex/react";
 import { useQuery } from "@tanstack/react-query";
 import { convexQuery } from "@convex-dev/react-query";
-import { toast } from "sonner";
+import { toast, toastError } from "@/lib/toast";
 import { api } from "@/convex/_generated/api";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
-import { Card, CardContent } from "@/components/ui/card";
+import { Card, CardPanel } from "@/components/ui/card";
 import { Container, Row, Stack } from "@/components/layout";
 import { Text } from "@/components/text";
 import { OrgBrand } from "@/components/org-brand";
-import { EntityAvatar } from "@/components/entity-avatar";
-import { QrCode } from "@/features/tickets/qr-code";
+import { QRCode } from "@/components/qr-code";
 import { TicketSkeleton } from "@/components/public/public-page-skeletons";
 import { formatEventDates } from "@/lib/format";
-import { toastError } from "@/lib/toast";
 import { buildAllDayEventIcs, downloadIcs, icsFilename } from "@/features/tickets/ics";
 
 const QR_REFRESH_BUFFER_MS = 250;
@@ -69,11 +68,11 @@ function RollingTicketQr({ accessToken }: { accessToken: string }) {
     };
   }, [refresh]);
 
-  if (payload) return <QrCode value={payload} />;
+  if (payload) return <QRCode aria-label="Ticket QR code" value={payload} size={220} />;
 
   return (
     <Stack gap={2} className="items-center">
-      <div className="size-[220px] animate-pulse rounded-lg bg-muted" />
+      <div className="size-[220px] animate-pulse rounded-xl bg-muted" />
       {error ? <Text variant="muted">Could not refresh QR code. Retrying...</Text> : null}
     </Stack>
   );
@@ -136,45 +135,63 @@ export function TicketPage({ token }: { token: string }) {
     <Container size="md" className="flex min-h-svh flex-col">
       <OrgBrand org={org} className="mb-8" />
       <Card>
-        <CardContent className="py-8">
+        <CardPanel className="py-8">
           <Stack gap={6} className="items-center text-center">
             <Stack gap={1} className="items-center">
-              <EntityAvatar seed={org._id} name={org.name} src={org.iconUrl} className="size-8" />
-              <Text variant="muted">{org.name}</Text>
               <Text variant="title">{event.name}</Text>
               <Text variant="muted">{formatEventDates(event.startDate, event.endDate)}</Text>
               {event.location ? <Text variant="muted">{event.location}</Text> : null}
             </Stack>
 
-            {isCheckedIn ? <Badge>Checked in</Badge> : <RollingTicketQr accessToken={token} />}
+            {isCheckedIn ? (
+              <span className="inline-flex transition-[opacity,scale] duration-250 ease-out starting:scale-95 starting:opacity-0 motion-reduce:starting:scale-100">
+                <Badge
+                  variant="success"
+                  className="animate-toast-success-odd motion-reduce:animate-none"
+                >
+                  Checked in
+                </Badge>
+              </span>
+            ) : (
+              <Stack gap={3} className="items-center">
+                <RollingTicketQr accessToken={token} />
+                <Text variant="caption">Show this QR code at the door to check in.</Text>
+              </Stack>
+            )}
 
             <Stack gap={0}>
               <span className="font-medium">{registration.attendeeName}</span>
               <Text variant="muted">{registration.attendeeEmail}</Text>
             </Stack>
 
-            {!isCheckedIn ? (
-              <Text variant="muted">Show this QR code at the door to check in.</Text>
-            ) : null}
-
-            <Row gap={2} className="flex-wrap justify-center">
+            <Row gap={2} className="w-full flex-col justify-center sm:flex-row">
               <Button
                 type="button"
                 variant="outline"
+                className="w-full sm:w-auto"
                 disabled={resending}
                 onClick={() => void handleResend()}
               >
-                {resending ? "Emailing…" : "Email me my ticket again"}
+                <PendingLabel
+                  pending={resending}
+                  label="Email me my ticket again"
+                  pendingLabel="Emailing…"
+                />
               </Button>
 
               {canAddToCalendar ? (
-                <Button type="button" variant="outline" onClick={handleAddToCalendar}>
+                <Button
+                  type="button"
+                  variant="outline"
+                  className="w-full sm:w-auto"
+                  onClick={handleAddToCalendar}
+                >
                   Add to calendar
                 </Button>
               ) : null}
             </Row>
           </Stack>
-        </CardContent>
+        </CardPanel>
       </Card>
     </Container>
   );

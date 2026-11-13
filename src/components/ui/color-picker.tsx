@@ -6,7 +6,7 @@ import { cn } from "@/lib/utils";
 import { HEX_COLOR } from "@/shared/color";
 
 const swatchClassName =
-  "size-8 shrink-0 cursor-pointer overflow-hidden rounded-md border bg-transparent p-0 disabled:cursor-not-allowed disabled:opacity-50 [&::-moz-color-swatch]:border-none [&::-webkit-color-swatch-wrapper]:p-0 [&::-webkit-color-swatch]:border-none";
+  "size-9 shrink-0 cursor-pointer overflow-hidden rounded-lg border border-input bg-background p-0 shadow-xs/5 outline-none ring-ring/24 focus-visible:border-ring focus-visible:ring-[3px] disabled:cursor-not-allowed disabled:opacity-64 sm:size-8 dark:bg-input/32 [&::-moz-color-swatch]:border-none [&::-webkit-color-swatch-wrapper]:p-0 [&::-webkit-color-swatch]:border-none";
 
 export function colorPickerSwatchValue(value: string, fallback: string): string {
   return HEX_COLOR.test(value) ? value : fallback;

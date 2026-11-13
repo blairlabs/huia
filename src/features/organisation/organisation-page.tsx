@@ -184,49 +184,50 @@ function OrgPageContent({
         </Container>
 
         <Container as="main" size="5xl" className="py-0 pb-24">
-          <Stack gap={4}>
-            <Stack gap={4}>
-              <Stack gap={3}>
-                <Text variant="title">{page.org.name}</Text>
-                {hasRichTextContent(page.org.publicDescription) ? (
-                  <RichTextRenderer content={page.org.publicDescription} />
-                ) : null}
-                <PolicyLinks org={page.org} className="text-muted-foreground" />
-              </Stack>
-              <Text variant="heading">Upcoming events</Text>
+          <Stack gap={8}>
+            <Stack gap={3}>
+              <Text variant="title">{page.org.name}</Text>
+              {hasRichTextContent(page.org.publicDescription) ? (
+                <RichTextRenderer content={page.org.publicDescription} />
+              ) : null}
+              <PolicyLinks org={page.org} className="text-muted-foreground" />
             </Stack>
 
-            {events.status === "LoadingFirstPage" ? (
-              <EventCardsSkeleton />
-            ) : events.results.length > 0 ? (
-              <Stack gap={6}>
-                <div className="grid gap-6 md:grid-cols-2 lg:grid-cols-3">
-                  {events.results.map((event) => (
-                    <EventCard key={event._id} event={event} />
-                  ))}
-                </div>
-                {canLoadMore ? (
-                  <Button
-                    variant="outline"
-                    className="w-fit"
-                    disabled={events.status === "LoadingMore"}
-                    onClick={events.loadMore}
-                  >
-                    {events.status === "LoadingMore" ? "Loading…" : "Load more events"}
-                  </Button>
-                ) : null}
-              </Stack>
-            ) : (
-              <Empty>
-                <EmptyHeader>
-                  <EmptyTitle>No upcoming events yet</EmptyTitle>
-                  <EmptyDescription>
-                    Check back soon for upcoming events from {page.org.name}.
-                  </EmptyDescription>
-                </EmptyHeader>
-                <EmptyContent />
-              </Empty>
-            )}
+            <Stack gap={4}>
+              <Text variant="heading">Upcoming events</Text>
+
+              {events.status === "LoadingFirstPage" ? (
+                <EventCardsSkeleton />
+              ) : events.results.length > 0 ? (
+                <Stack gap={6}>
+                  <div className="grid gap-6 md:grid-cols-2 lg:grid-cols-3">
+                    {events.results.map((event) => (
+                      <EventCard key={event._id} event={event} />
+                    ))}
+                  </div>
+                  {canLoadMore ? (
+                    <Button
+                      variant="outline"
+                      className="w-fit"
+                      disabled={events.status === "LoadingMore"}
+                      onClick={events.loadMore}
+                    >
+                      {events.status === "LoadingMore" ? "Loading…" : "Load more events"}
+                    </Button>
+                  ) : null}
+                </Stack>
+              ) : (
+                <Empty>
+                  <EmptyHeader>
+                    <EmptyTitle>No upcoming events yet</EmptyTitle>
+                    <EmptyDescription>
+                      Check back soon for upcoming events from {page.org.name}.
+                    </EmptyDescription>
+                  </EmptyHeader>
+                  <EmptyContent />
+                </Empty>
+              )}
+            </Stack>
           </Stack>
         </Container>
       </div>

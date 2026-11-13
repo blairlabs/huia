@@ -269,7 +269,7 @@ export function ParticipantFieldsManager({ eventId }: { eventId: Id<"events"> })
               ))}
             </Stack>
           ) : (
-            <Empty className="border">
+            <Empty className="rounded-2xl border">
               <EmptyHeader>
                 <EmptyTitle>No participant fields yet</EmptyTitle>
                 <EmptyDescription>

@@ -79,7 +79,7 @@ export function ParticipantPicker({
       </CardHeader>
       <CardPanel>
         {registrations.length === 0 ? (
-          <Empty className="border">
+          <Empty className="rounded-2xl border">
             <EmptyHeader>
               <EmptyTitle>No participants yet</EmptyTitle>
               <EmptyDescription>

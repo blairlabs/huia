@@ -53,7 +53,7 @@ function EventsList() {
           ))}
         </Stack>
       ) : (
-        <Empty className="border">
+        <Empty className="rounded-2xl border">
           <EmptyHeader>
             <EmptyTitle>No events yet</EmptyTitle>
             <EmptyDescription>Create your first event to get started.</EmptyDescription>

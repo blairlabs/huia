@@ -78,7 +78,7 @@ function OrgOverview() {
             ))}
           </Stack>
         ) : (
-          <Empty className="border">
+          <Empty className="rounded-2xl border">
             <EmptyHeader>
               <EmptyTitle>No active events</EmptyTitle>
               <EmptyDescription>

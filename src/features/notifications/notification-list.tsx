@@ -14,7 +14,7 @@ export function NotificationList({
 }) {
   if (notifications.length === 0) {
     return (
-      <Empty className="border">
+      <Empty className="rounded-2xl border">
         <EmptyHeader>
           <EmptyTitle>No notifications</EmptyTitle>
           <EmptyDescription>

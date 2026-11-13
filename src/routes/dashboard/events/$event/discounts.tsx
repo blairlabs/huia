@@ -29,11 +29,7 @@ function Discounts() {
     <Stack gap={6}>
       <Stack gap={1}>
         <Text variant="title">Discount codes</Text>
-        <Text variant="muted">
-          {ticketPriceCents > 0
-            ? "Offer percent, amount, or free ticket codes at checkout."
-            : "Set a ticket price in settings before discount codes apply at checkout."}
-        </Text>
+        <Text variant="muted">Offer percent, amount, or free ticket codes at checkout.</Text>
       </Stack>
 
       {ticketPriceCents > 0 || hasCodes ? (
@@ -43,7 +39,7 @@ function Discounts() {
           list={codes}
         />
       ) : (
-        <Empty className="border">
+        <Empty className="rounded-2xl border">
           <EmptyHeader>
             <EmptyTitle>Set a ticket price first</EmptyTitle>
             <EmptyDescription>

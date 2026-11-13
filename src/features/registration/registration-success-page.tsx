@@ -73,7 +73,7 @@ function PaymentStatusContent({
             Payment received. Your ticket is ready and a confirmation email is on its way.
           </Text>
         </Stack>
-        <Button size="lg" render={<Link to="/t/$token" params={{ token: accessToken ?? "" }} />}>
+        <Button render={<Link to="/t/$token" params={{ token: accessToken ?? "" }} />}>
           View your ticket
         </Button>
       </>

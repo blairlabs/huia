@@ -150,7 +150,7 @@ export function AccessTable({ list, currentUserId }: { list: PeopleList; current
       </Row>
 
       {filtered.length === 0 ? (
-        <Empty className="border">
+        <Empty className="rounded-2xl border">
           <EmptyHeader>
             <EmptyTitle>
               {people.length === 0 ? "No one has signed in yet" : "No matches"}

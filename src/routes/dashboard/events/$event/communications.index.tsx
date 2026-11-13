@@ -60,7 +60,7 @@ function Communications() {
       </Row>
 
       {campaigns.items.length === 0 ? (
-        <Empty className="border">
+        <Empty className="rounded-2xl border">
           <EmptyHeader>
             <EmptyTitle>No emails yet</EmptyTitle>
             <EmptyDescription>

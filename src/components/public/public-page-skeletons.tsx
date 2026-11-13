@@ -52,18 +52,18 @@ export function TicketSkeleton() {
   return (
     <CenteredCardSkeleton contentClassName="py-8">
       <Stack gap={1} className="items-center">
-        <Skeleton className="size-8 shrink-0 rounded-full" />
-        <LineSkeleton className="text-sm text-muted-foreground w-24" />
         <LineSkeleton className="text-2xl font-semibold tracking-tight w-48" />
         <LineSkeleton className="text-sm text-muted-foreground w-40" />
         <LineSkeleton className="text-sm text-muted-foreground w-36" />
       </Stack>
-      <Skeleton className="size-[220px] max-w-full rounded-lg" />
+      <Stack gap={3} className="items-center">
+        <Skeleton className="size-[220px] max-w-full rounded-lg" />
+        <LineSkeleton className="text-xs text-muted-foreground w-56" />
+      </Stack>
       <Stack gap={0} className="items-center">
         <LineSkeleton className="text-sm font-medium w-32" />
         <LineSkeleton className="text-sm text-muted-foreground w-44" />
       </Stack>
-      <LineSkeleton className="text-sm text-muted-foreground w-56" />
     </CenteredCardSkeleton>
   );
 }

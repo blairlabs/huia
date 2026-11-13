@@ -89,7 +89,7 @@ function Deliveries({
   );
 
   return (
-    <Stack gap={2}>
+    <Stack gap={3}>
       <Row className="justify-between">
         <Text variant="subheading">Deliveries</Text>
         <Select
@@ -97,7 +97,7 @@ function Deliveries({
           value={status ?? ""}
           onValueChange={(value) => setStatus(value && isDeliveryStatus(value) ? value : undefined)}
         >
-          <SelectTrigger size="sm" aria-label="Filter deliveries by status">
+          <SelectTrigger size="sm" className="w-44" aria-label="Filter deliveries by status">
             <SelectValue />
           </SelectTrigger>
           <SelectPopup align="end">
@@ -110,7 +110,7 @@ function Deliveries({
         </Select>
       </Row>
       {loadStatus === "LoadingFirstPage" ? null : results.length === 0 ? (
-        <Empty className="border">
+        <Empty className="rounded-2xl border">
           <EmptyHeader>
             <EmptyTitle>No deliveries.</EmptyTitle>
             <EmptyDescription>

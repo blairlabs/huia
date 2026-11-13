@@ -177,7 +177,7 @@ export function ImportParticipantsDialog({
                 onFile={(file) => void handleFile(file)}
               />
               {csv ? (
-                <Text variant="muted">
+                <Text variant="caption">
                   {csv.filename} · <span className="tabular-nums">{csv.rows.length}</span> row(s)
                 </Text>
               ) : null}

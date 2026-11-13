@@ -11,7 +11,6 @@ import { Card, CardPanel } from "@/components/ui/card";
 import { Container, Row, Stack } from "@/components/layout";
 import { Text } from "@/components/text";
 import { OrgBrand } from "@/components/org-brand";
-import { EntityAvatar } from "@/components/entity-avatar";
 import { QRCode } from "@/components/qr-code";
 import { TicketSkeleton } from "@/components/public/public-page-skeletons";
 import { formatEventDates } from "@/lib/format";
@@ -138,8 +137,6 @@ export function TicketPage({ token }: { token: string }) {
         <CardPanel className="py-8">
           <Stack gap={6} className="items-center text-center">
             <Stack gap={1} className="items-center">
-              <EntityAvatar seed={org._id} name={org.name} src={org.iconUrl} />
-              <Text variant="muted">{org.name}</Text>
               <Text variant="title">{event.name}</Text>
               <Text variant="muted">{formatEventDates(event.startDate, event.endDate)}</Text>
               {event.location ? <Text variant="muted">{event.location}</Text> : null}
@@ -148,7 +145,10 @@ export function TicketPage({ token }: { token: string }) {
             {isCheckedIn ? (
               <Badge variant="success">Checked in</Badge>
             ) : (
-              <RollingTicketQr accessToken={token} />
+              <Stack gap={3} className="items-center">
+                <RollingTicketQr accessToken={token} />
+                <Text variant="caption">Show this QR code at the door to check in.</Text>
+              </Stack>
             )}
 
             <Stack gap={0}>
@@ -156,14 +156,11 @@ export function TicketPage({ token }: { token: string }) {
               <Text variant="muted">{registration.attendeeEmail}</Text>
             </Stack>
 
-            {!isCheckedIn ? (
-              <Text variant="muted">Show this QR code at the door to check in.</Text>
-            ) : null}
-
-            <Row gap={2} className="flex-wrap justify-center">
+            <Row gap={2} className="w-full flex-col justify-center sm:flex-row">
               <Button
                 type="button"
                 variant="outline"
+                className="w-full sm:w-auto"
                 disabled={resending}
                 onClick={() => void handleResend()}
               >
@@ -171,7 +168,12 @@ export function TicketPage({ token }: { token: string }) {
               </Button>
 
               {canAddToCalendar ? (
-                <Button type="button" variant="outline" onClick={handleAddToCalendar}>
+                <Button
+                  type="button"
+                  variant="outline"
+                  className="w-full sm:w-auto"
+                  onClick={handleAddToCalendar}
+                >
                   Add to calendar
                 </Button>
               ) : null}

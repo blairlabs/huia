@@ -5,6 +5,7 @@ import { Button } from "@/components/ui/button";
 import {
   Dialog,
   DialogClose,
+  DialogDescription,
   DialogFooter,
   DialogHeader,
   DialogPanel,
@@ -16,6 +17,7 @@ import { CsvImportProgressBar } from "@/components/csv-import/csv-import-progres
 import { CsvImportTrigger } from "@/components/csv-import/csv-import-trigger";
 import { Stack } from "@/components/layout";
 import { Text } from "@/components/text";
+import { Label } from "@/components/ui/label";
 import { useCsvImport } from "@/components/csv-import/use-csv-import";
 import { normalizeCsvHeader, parseCsvFile } from "@/lib/csv";
 
@@ -80,16 +82,23 @@ export function ImportWaitlistDialog({ eventId }: { eventId: Id<"events"> }) {
       <DialogPopup showCloseButton={!importing}>
         <DialogHeader>
           <DialogTitle>Import waitlist CSV</DialogTitle>
+          <DialogDescription>Upload a CSV with Name and Email columns.</DialogDescription>
         </DialogHeader>
         <DialogPanel>
           <Stack gap={4}>
-            <Text variant="muted">Upload a CSV with Name and Email columns.</Text>
-            <CsvFileInput disabled={importing} onFile={(file) => void handleFile(file)} />
-            {csv ? (
-              <Text variant="muted">
-                {csv.filename}: {csv.rows.length} row(s) ready to import.
-              </Text>
-            ) : null}
+            <Stack gap={2}>
+              <Label htmlFor="waitlist-csv">CSV file</Label>
+              <CsvFileInput
+                id="waitlist-csv"
+                disabled={importing}
+                onFile={(file) => void handleFile(file)}
+              />
+              {csv ? (
+                <Text variant="caption">
+                  {csv.filename} · <span className="tabular-nums">{csv.rows.length}</span> row(s)
+                </Text>
+              ) : null}
+            </Stack>
             {progress.total > 0 ? (
               <CsvImportProgressBar progress={progress} failedCount={failedRows.length} />
             ) : null}

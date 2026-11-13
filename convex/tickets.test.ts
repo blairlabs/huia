@@ -2,7 +2,9 @@
 import { convexTest } from "convex-test";
 import { afterEach, beforeEach, expect, test, vi } from "vitest";
 import { api } from "./_generated/api";
+import type { Id } from "./_generated/dataModel";
 import { TOTP_STEP_MS } from "./lib/totpConstants";
+import { deriveTicketCheckInState, transitionTicketCheckIn } from "./lib/checkIn";
 import schema from "./schema";
 import {
   insertEvent,
@@ -120,4 +122,124 @@ test("checking in twice is idempotent and counts the participant once", async ()
 
   const state = await t.run(async (ctx) => await ctx.db.get("events", event._id));
   expect(state?.checkedInCount).toBe(1);
+});
+
+async function seededMembershipId(): Promise<Id<"memberships">> {
+  const t = convexTest(schema, modules);
+
+  return await t.run(async (ctx) => {
+    const org = await insertOrganization(ctx);
+    const { membership } = await insertAdmin(ctx, org._id);
+
+    return membership._id;
+  });
+}
+
+test("check-in states derive from the ticket", async () => {
+  const membershipId = await seededMembershipId();
+
+  expect(deriveTicketCheckInState({ checkedInAt: undefined, checkedInBy: undefined })).toEqual({
+    kind: "not-checked-in",
+  });
+  expect(deriveTicketCheckInState({ checkedInAt: 5, checkedInBy: membershipId })).toEqual({
+    kind: "checked-in",
+    checkedInAt: 5,
+    checkedInBy: membershipId,
+  });
+});
+
+test("check-in moves a fresh ticket to checked in", async () => {
+  const membershipId = await seededMembershipId();
+
+  expect(
+    transitionTicketCheckIn(
+      { kind: "not-checked-in" },
+      { type: "check-in-requested", at: 10, membershipId },
+    ),
+  ).toEqual({ kind: "checked-in", checkedInAt: 10, membershipId });
+});
+
+test("check-in on an already checked-in ticket is an idempotent result", async () => {
+  const membershipId = await seededMembershipId();
+
+  expect(
+    transitionTicketCheckIn(
+      { kind: "checked-in", checkedInAt: 5, checkedInBy: membershipId },
+      { type: "check-in-requested", at: 10, membershipId },
+    ),
+  ).toEqual({ kind: "already-checked-in", checkedInAt: 5 });
+});
+
+test("undo returns a checked-in ticket and ignores a fresh one", async () => {
+  const membershipId = await seededMembershipId();
+
+  expect(
+    transitionTicketCheckIn(
+      { kind: "checked-in", checkedInAt: 5, checkedInBy: membershipId },
+      { type: "undo-requested", at: 10 },
+    ),
+  ).toEqual({ kind: "undone", previousCheckedInAt: 5 });
+  expect(
+    transitionTicketCheckIn({ kind: "not-checked-in" }, { type: "undo-requested", at: 10 }),
+  ).toEqual({
+    kind: "not-checked-in",
+  });
+});
+
+test("undoing a check-in clears the ticket and decrements the counter", async () => {
+  const { t, event, ticket, asAdmin } = await setUpTicket();
+
+  await asAdmin.mutation(api.tickets.checkInByTicketId, {
+    eventId: event._id,
+    ticketId: ticket._id,
+  });
+  await asAdmin.mutation(api.tickets.undoCheckIn, { ticketId: ticket._id });
+
+  const state = await t.run(async (ctx) => ({
+    event: await ctx.db.get("events", event._id),
+    ticket: await ctx.db.get("tickets", ticket._id),
+  }));
+
+  expect(state.event?.checkedInCount).toBe(0);
+  expect(state.ticket?.checkedInAt).toBeUndefined();
+  expect(state.ticket?.checkedInBy).toBeUndefined();
+});
+
+test("undoing a check-in that never happened changes nothing", async () => {
+  const { t, event, ticket, asAdmin } = await setUpTicket();
+
+  await asAdmin.mutation(api.tickets.undoCheckIn, { ticketId: ticket._id });
+
+  const state = await t.run(async (ctx) => ({
+    event: await ctx.db.get("events", event._id),
+    ticket: await ctx.db.get("tickets", ticket._id),
+  }));
+
+  expect(state.event?.checkedInCount).toBe(0);
+  expect(state.ticket?.checkedInAt).toBeUndefined();
+});
+
+test("a ticket can be checked in again after an undo", async () => {
+  const { t, event, ticket, asAdmin } = await setUpTicket();
+
+  await asAdmin.mutation(api.tickets.checkInByTicketId, {
+    eventId: event._id,
+    ticketId: ticket._id,
+  });
+  await asAdmin.mutation(api.tickets.undoCheckIn, { ticketId: ticket._id });
+
+  const checkedIn = await asAdmin.mutation(api.tickets.checkInByTicketId, {
+    eventId: event._id,
+    ticketId: ticket._id,
+  });
+
+  expect(checkedIn.alreadyCheckedIn).toBe(false);
+
+  const state = await t.run(async (ctx) => ({
+    event: await ctx.db.get("events", event._id),
+    ticket: await ctx.db.get("tickets", ticket._id),
+  }));
+
+  expect(state.event?.checkedInCount).toBe(1);
+  expect(state.ticket?.checkedInAt).toBe(checkedIn.checkedInAt);
 });

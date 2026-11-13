@@ -1,5 +1,5 @@
 import { PendingLabel } from "@/components/pending-label";
-import { useCallback, useEffect, useState } from "react";
+import { useEffect, useState } from "react";
 import { notFound } from "@tanstack/react-router";
 import { useConvex, useAction } from "convex/react";
 import { useQuery } from "@tanstack/react-query";
@@ -16,64 +16,65 @@ import { QRCode } from "@/components/qr-code";
 import { TicketSkeleton } from "@/components/public/public-page-skeletons";
 import { formatEventDates } from "@/lib/format";
 import { buildAllDayEventIcs, downloadIcs, icsFilename } from "@/features/tickets/ics";
-
-const QR_REFRESH_BUFFER_MS = 250;
-const QR_RETRY_DELAY_MS = 5_000;
+import {
+  initialRollingQrState,
+  transitionRollingQr,
+  type RollingQrState,
+  type RollingQrTransition,
+} from "@/features/tickets/rolling-qr";
 
 function RollingTicketQr({ accessToken }: { accessToken: string }) {
   const convex = useConvex();
-  const [payload, setPayload] = useState<string | null>(null);
-  const [error, setError] = useState(false);
-
-  const refresh = useCallback(
-    async (isCurrent: () => boolean): Promise<number | null> => {
-      try {
-        const next = await convex.query(api.tickets.issueRollingQrPayload, { accessToken });
-
-        if (!isCurrent()) return null;
-        setError(false);
-        setPayload(next.payload);
-
-        if (next.payload === null || next.expiresAt === null) return null;
-
-        return Math.max(1_000, next.expiresAt - next.serverTime + QR_REFRESH_BUFFER_MS);
-      } catch {
-        if (!isCurrent()) return null;
-        setError(true);
-        setPayload(null);
-
-        return QR_RETRY_DELAY_MS;
-      }
-    },
-    [accessToken, convex],
-  );
+  const [qr, setQr] = useState<RollingQrState>(initialRollingQrState);
 
   useEffect(() => {
     let active = true;
     let timer: ReturnType<typeof setTimeout> | null = null;
 
-    async function scheduleNextRefresh() {
-      const delay = await refresh(() => active);
+    async function loadTransition(): Promise<RollingQrTransition> {
+      try {
+        const issued = await convex.query(api.tickets.issueRollingQrPayload, { accessToken });
 
-      if (!active || delay === null) return;
-      timer = setTimeout(() => void scheduleNextRefresh(), delay);
+        return transitionRollingQr({
+          type: "payload-received",
+          payload: issued.payload,
+          expiresAt: issued.expiresAt,
+          serverTime: issued.serverTime,
+        });
+      } catch {
+        return transitionRollingQr({ type: "refresh-failed" });
+      }
     }
 
-    void scheduleNextRefresh();
+    async function refresh() {
+      const transition = await loadTransition();
+
+      if (!active) return;
+      setQr(transition.state);
+
+      for (const effect of transition.effects ?? []) {
+        timer = setTimeout(() => void refresh(), effect.delayMs);
+      }
+    }
+
+    void refresh();
 
     return () => {
       active = false;
 
       if (timer) clearTimeout(timer);
     };
-  }, [refresh]);
+  }, [accessToken, convex]);
 
-  if (payload) return <QRCode aria-label="Ticket QR code" value={payload} size={220} />;
+  if (qr.kind === "ready")
+    return <QRCode aria-label="Ticket QR code" value={qr.payload} size={220} />;
 
   return (
     <Stack gap={2} className="items-center">
       <div className="size-[220px] animate-pulse rounded-xl bg-muted" />
-      {error ? <Text variant="muted">Could not refresh QR code. Retrying...</Text> : null}
+      {qr.kind === "refresh-error-retrying" ? (
+        <Text variant="muted">Could not refresh QR code. Retrying...</Text>
+      ) : null}
     </Stack>
   );
 }

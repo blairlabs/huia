@@ -6,6 +6,7 @@ import { internalMutation, mutation, query, type MutationCtx } from "../_generat
 import { recordEmailEvent } from "../communications/campaignDispatch";
 import { deleteTableBatch } from "../lib/batch";
 import { assertLocalDeployment, isLocalDeployment } from "../lib/localMode";
+import { defineStatusMachine } from "@/shared/status-machine";
 
 const SIMULATED_SENT_AFTER_MS = 1_000;
 const SIMULATED_DELIVERED_AFTER_MS = 3_000;
@@ -13,7 +14,15 @@ const MAILBOX_LIMIT = 200;
 
 type OutboxStatus = Doc<"devOutbox">["status"];
 
-const OUTBOX_STATUS_RANK: Record<OutboxStatus, number> = { queued: 0, sent: 1, delivered: 2 };
+type OutboxEvent = "sent" | "delivered";
+
+const outboxMachine = defineStatusMachine<OutboxStatus, OutboxEvent>({
+  queued: { sent: "sent", delivered: "delivered" },
+  sent: { delivered: "delivered" },
+  delivered: {},
+});
+
+export const nextOutboxStatus = outboxMachine.next;
 
 export const capture = internalMutation({
   args: {
@@ -58,12 +67,6 @@ export const simulateEvent = internalMutation({
 
     if (!email) return;
 
-    const status: OutboxStatus = type === "email.sent" ? "sent" : "delivered";
-
-    if (OUTBOX_STATUS_RANK[status] > OUTBOX_STATUS_RANK[email.status]) {
-      await ctx.db.patch("devOutbox", outboxId, { status });
-    }
-
     const event: EmailEvent = {
       type,
       created_at: new Date().toISOString(),
@@ -76,6 +79,12 @@ export const simulateEvent = internalMutation({
         subject: email.subject,
       },
     };
+
+    const next = nextOutboxStatus(email.status, type === "email.sent" ? "sent" : "delivered");
+
+    if (next !== null) {
+      await ctx.db.patch("devOutbox", outboxId, { status: next });
+    }
 
     await recordEmailEvent(ctx, { devOutboxId: outboxId }, event);
   },

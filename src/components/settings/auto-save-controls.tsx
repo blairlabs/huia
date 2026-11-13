@@ -10,6 +10,12 @@ import {
 } from "react";
 import type { JSONContent } from "@tiptap/react";
 import { useAutoSave } from "@/components/settings/auto-save";
+import {
+  initialCommitOnBlurState,
+  initialDebouncedSaveState,
+  transitionCommitOnBlur,
+  transitionDebouncedSave,
+} from "@/components/settings/auto-save-field-state";
 import { DatePicker } from "@/components/date-picker";
 import { RichTextEditor } from "@/components/rich-text/rich-text-editor";
 import { ColorPicker } from "@/components/ui/color-picker";
@@ -67,66 +73,42 @@ export function useCommitOnBlur<T>(
   },
 ) {
   const save = useAutoSave();
-  const [draft, setDraft] = useState(value);
-  const [synced, setSynced] = useState(value);
-  const [editing, setEditing] = useState(false);
-  const [error, setError] = useState<string | undefined>(undefined);
-  const [submitted, setSubmitted] = useState<{ value: T } | null>(null);
+  const rules = { equals, validate };
+  const [state, setState] = useState(() => initialCommitOnBlurState(value));
 
-  if (!equals(synced, value)) {
-    setSynced(value);
-    setSubmitted(null);
-
-    if (!editing) {
-      setDraft(value);
-      setError(undefined);
-    }
+  if (!equals(state.synced, value)) {
+    setState(transitionCommitOnBlur(state, { type: "server-value-changed", value }, rules).state);
   }
 
-  async function commit(next: T = draft) {
-    setEditing(false);
-    const normalized = normalize ? normalize(next) : next;
+  async function commit(next: T = state.draft) {
+    const transition = transitionCommitOnBlur(
+      state,
+      { type: "commit-requested", draft: next, value: normalize ? normalize(next) : next },
+      rules,
+    );
 
-    if (equals(normalized, value)) {
-      setDraft(value);
-      setError(undefined);
+    setState(transition.state);
 
-      return;
+    for (const effect of transition.effects ?? []) {
+      const result = await save(() => onSave(effect.value), { errorLabel, inlineError: true });
+
+      setState(
+        (current) => transitionCommitOnBlur(current, { type: "save-settled", result }, rules).state,
+      );
     }
-
-    const message = validate?.(normalized);
-
-    if (message) {
-      setError(message);
-
-      return;
-    }
-
-    if (submitted && equals(submitted.value, normalized)) return;
-
-    setDraft(normalized);
-    setSubmitted({ value: normalized });
-    const result = await save(() => onSave(normalized), { errorLabel, inlineError: true });
-
-    if (!result.ok) setSubmitted(null);
-    setError(result.ok ? undefined : result.message);
-  }
-
-  function revert() {
-    setDraft(value);
-    setError(undefined);
-    setEditing(false);
   }
 
   return {
-    draft,
-    error,
-    change: (next: T) => {
-      setEditing(true);
-      setDraft(next);
-    },
+    draft: state.draft,
+    error: state.error,
+    change: (next: T) =>
+      setState(
+        (current) =>
+          transitionCommitOnBlur(current, { type: "draft-changed", value: next }, rules).state,
+      ),
     commit,
-    revert,
+    revert: () =>
+      setState((current) => transitionCommitOnBlur(current, { type: "reverted" }, rules).state),
   };
 }
 
@@ -135,18 +117,13 @@ function useDebouncedSave<T>(
   { onSave, errorLabel, validate, equals = sameValue }: SaveOptions<T>,
 ) {
   const save = useAutoSave();
-  const [draft, setDraft] = useState(value);
-  const [error, setError] = useState<string | undefined>(undefined);
-  const [dirty, setDirty] = useState(false);
-  const versionRef = useRef(0);
+  const rules = { equals, validate };
+  const [state, setState] = useState(() => initialDebouncedSaveState(value));
   const timerRef = useRef<number | undefined>(undefined);
   const flushRef = useRef<(() => void) | undefined>(undefined);
-  const [synced, setSynced] = useState(value);
 
-  if (!equals(synced, value)) {
-    setSynced(value);
-
-    if (!dirty) setDraft(value);
+  if (!equals(state.synced, value)) {
+    setState(transitionDebouncedSave(state, { type: "server-value-changed", value }, rules).state);
   }
 
   useEffect(
@@ -158,35 +135,39 @@ function useDebouncedSave<T>(
   );
 
   function change(next: T) {
-    setDraft(next);
-    setDirty(true);
-    versionRef.current += 1;
-    const version = versionRef.current;
+    const transition = transitionDebouncedSave(
+      state,
+      { type: "draft-changed", value: next },
+      rules,
+    );
+
+    setState(transition.state);
     window.clearTimeout(timerRef.current);
+    flushRef.current = undefined;
 
-    const message = validate?.(next);
-    setError(message);
+    for (const effect of transition.effects ?? []) {
+      const flush = () => {
+        flushRef.current = undefined;
+        void (async () => {
+          const result = await save(() => onSave(effect.value), { errorLabel });
 
-    if (message) {
-      flushRef.current = undefined;
+          setState(
+            (current) =>
+              transitionDebouncedSave(
+                current,
+                { type: "save-settled", version: effect.version, result },
+                rules,
+              ).state,
+          );
+        })();
+      };
 
-      return;
+      flushRef.current = flush;
+      timerRef.current = window.setTimeout(flush, DEBOUNCED_SAVE_MS);
     }
-
-    const flush = () => {
-      flushRef.current = undefined;
-      void (async () => {
-        const result = await save(() => onSave(next), { errorLabel });
-
-        if (versionRef.current === version && result.ok) setDirty(false);
-      })();
-    };
-
-    flushRef.current = flush;
-    timerRef.current = window.setTimeout(flush, DEBOUNCED_SAVE_MS);
   }
 
-  return { draft, error, change };
+  return { draft: state.draft, error: state.error, change };
 }
 
 function useOptimisticSave<T>(value: T, { onSave, errorLabel }: SaveOptions<T>) {

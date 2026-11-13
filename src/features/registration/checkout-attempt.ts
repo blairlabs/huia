@@ -1,4 +1,11 @@
-import { isCheckoutAttemptKey } from "@/shared/checkout-attempt";
+import {
+  checkoutAttemptKey,
+  hasCheckoutAttempt,
+  transitionCheckoutAttempts,
+  type CheckoutAttemptEffect,
+  type CheckoutAttemptEvent,
+  type CheckoutAttempts,
+} from "@/features/registration/checkout-attempt-machine";
 
 function storageKey(event: string): string {
   return `lectern:checkout-attempt:${event}`;
@@ -12,7 +19,7 @@ function tabStorage(): Storage | null {
   }
 }
 
-const pageAttempts = new Map<string, string | null>();
+let attempts: CheckoutAttempts = new Map();
 
 const attemptListeners = new Set<() => void>();
 
@@ -28,26 +35,41 @@ export function subscribeCheckoutAttempt(listener: () => void): () => void {
   };
 }
 
-function writeRememberedAttempts(): void {
-  for (const [event, key] of pageAttempts) {
-    if (key === null) continue;
+function applyEffect(effect: CheckoutAttemptEffect): void {
+  try {
+    const storage = tabStorage();
 
-    try {
-      tabStorage()?.setItem(storageKey(event), key);
-    } catch {}
+    if (effect.type === "store") storage?.setItem(storageKey(effect.event), effect.key);
+    else storage?.removeItem(storageKey(effect.event));
+  } catch {}
+}
+
+function send(event: CheckoutAttemptEvent): CheckoutAttempts {
+  const transition = transitionCheckoutAttempts(attempts, event);
+
+  attempts = transition.state;
+
+  for (const effect of transition.effects ?? []) applyEffect(effect);
+
+  return attempts;
+}
+
+function readStoredAttempt(event: string): string | null {
+  try {
+    return tabStorage()?.getItem(storageKey(event)) ?? null;
+  } catch {
+    return null;
   }
 }
 
-function takeRememberedAttempts(transition: PageTransitionEvent): void {
-  if (!transition.persisted) return;
+function handlePageHide(): void {
+  send({ type: "page-hidden" });
+}
 
-  for (const [event, key] of pageAttempts) {
-    if (key === null) continue;
+function handlePageShow(pageTransition: PageTransitionEvent): void {
+  if (!pageTransition.persisted) return;
 
-    try {
-      tabStorage()?.removeItem(storageKey(event));
-    } catch {}
-  }
+  send({ type: "page-restored" });
 }
 
 let pageLifecycleBound = false;
@@ -55,49 +77,28 @@ let pageLifecycleBound = false;
 function bindPageLifecycle(): void {
   if (pageLifecycleBound) return;
   pageLifecycleBound = true;
-  window.addEventListener("pagehide", writeRememberedAttempts);
-  window.addEventListener("pageshow", takeRememberedAttempts);
+  window.addEventListener("pagehide", handlePageHide);
+  window.addEventListener("pageshow", handlePageShow);
 }
 
 export function currentCheckoutAttempt(event: string): string | null {
-  if (pageAttempts.has(event)) return pageAttempts.get(event) ?? null;
+  if (hasCheckoutAttempt(attempts, event)) return checkoutAttemptKey(attempts, event);
 
   bindPageLifecycle();
 
-  let stored: string | null = null;
-
-  try {
-    const storage = tabStorage();
-    const value = storage?.getItem(storageKey(event)) ?? null;
-
-    storage?.removeItem(storageKey(event));
-    stored = value && isCheckoutAttemptKey(value) ? value : null;
-  } catch {
-    stored = null;
-  }
-
-  pageAttempts.set(event, stored);
-
-  return stored;
+  return checkoutAttemptKey(
+    send({ type: "stored-attempt-read", event, stored: readStoredAttempt(event) }),
+    event,
+  );
 }
 
 export function saveCheckoutAttempt(event: string, key: string): void {
   bindPageLifecycle();
-  pageAttempts.set(event, key);
-
-  try {
-    tabStorage()?.setItem(storageKey(event), key);
-  } catch {}
-
+  send({ type: "attempt-saved", event, key });
   notifyCheckoutAttempt();
 }
 
 export function clearCheckoutAttempt(event: string): void {
-  pageAttempts.set(event, null);
-
-  try {
-    tabStorage()?.removeItem(storageKey(event));
-  } catch {}
-
+  send({ type: "attempt-cleared", event });
   notifyCheckoutAttempt();
 }

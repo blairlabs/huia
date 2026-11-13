@@ -1,6 +1,7 @@
 import { useState } from "react";
 import { downloadCsv } from "@/lib/csv";
 import { toastError } from "@/lib/toast";
+import { useExclusiveTask } from "@/hooks/use-exclusive-task";
 
 const EXPORT_PAGE_SIZE = 500;
 
@@ -30,51 +31,54 @@ export function useCsvExport<TRow, TId>({
   filename,
   errorMessages,
 }: CsvExportOptions<TRow, TId>) {
-  const [exportingAll, setExportingAll] = useState(false);
+  const { state, run } = useExclusiveTask<"exporting-all" | "exporting-selected">();
   const [exportedAllCount, setExportedAllCount] = useState(0);
-  const [exportingSelected, setExportingSelected] = useState(false);
 
   async function exportAll() {
-    setExportingAll(true);
-    setExportedAllCount(0);
-
-    try {
-      const csvChunks: string[] = [];
-      let cursor: string | null = null;
-      let isDone = false;
-
-      while (!isDone) {
-        const result = await fetchPage({ numItems: EXPORT_PAGE_SIZE, cursor });
-        const csvChunk = buildCsv(result.page, { includeHeader: csvChunks.length === 0 });
-
-        if (csvChunk) csvChunks.push(csvChunk);
-        setExportedAllCount((count) => count + result.page.length);
-        cursor = result.continueCursor;
-        isDone = result.isDone;
-      }
-
-      if (csvChunks.length === 0) csvChunks.push(buildCsv([], { includeHeader: true }));
-      downloadCsv(csvChunks.join("\n"), filename);
-    } catch (err) {
-      toastError(err, errorMessages.all);
-    } finally {
-      setExportingAll(false);
+    await run("exporting-all", async () => {
       setExportedAllCount(0);
-    }
+
+      try {
+        const csvChunks: string[] = [];
+        let cursor: string | null = null;
+        let isDone = false;
+
+        while (!isDone) {
+          const result = await fetchPage({ numItems: EXPORT_PAGE_SIZE, cursor });
+          const csvChunk = buildCsv(result.page, { includeHeader: csvChunks.length === 0 });
+
+          if (csvChunk) csvChunks.push(csvChunk);
+          setExportedAllCount((count) => count + result.page.length);
+          cursor = result.continueCursor;
+          isDone = result.isDone;
+        }
+
+        if (csvChunks.length === 0) csvChunks.push(buildCsv([], { includeHeader: true }));
+        downloadCsv(csvChunks.join("\n"), filename);
+      } catch (err) {
+        toastError(err, errorMessages.all);
+      } finally {
+        setExportedAllCount(0);
+      }
+    });
   }
 
   async function exportSelected(ids: TId[]) {
-    setExportingSelected(true);
-
-    try {
-      const rows = await fetchSelected(ids);
-      downloadCsv(buildCsv(rows, { includeHeader: true }), filename);
-    } catch (err) {
-      toastError(err, errorMessages.selected);
-    } finally {
-      setExportingSelected(false);
-    }
+    await run("exporting-selected", async () => {
+      try {
+        const rows = await fetchSelected(ids);
+        downloadCsv(buildCsv(rows, { includeHeader: true }), filename);
+      } catch (err) {
+        toastError(err, errorMessages.selected);
+      }
+    });
   }
 
-  return { exportingAll, exportedAllCount, exportingSelected, exportAll, exportSelected };
+  return {
+    exportingAll: state.kind === "exporting-all",
+    exportedAllCount,
+    exportingSelected: state.kind === "exporting-selected",
+    exportAll,
+    exportSelected,
+  };
 }

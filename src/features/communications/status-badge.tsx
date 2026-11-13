@@ -6,7 +6,6 @@ type CampaignStatus = Doc<"emailCampaigns">["status"];
 type BadgeVariant = BadgeProps["variant"];
 
 const statusConfig: Record<CampaignStatus, { label: string; variant: BadgeVariant }> = {
-  draft: { label: "Draft", variant: "outline" },
   scheduled: { label: "Scheduled", variant: "info" },
   sending: { label: "Sending", variant: "info" },
   sent: { label: "Sent", variant: "success" },

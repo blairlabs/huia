@@ -3,8 +3,60 @@ import { v } from "convex/values";
 import type { Doc } from "../_generated/dataModel";
 import { internalMutation, type MutationCtx } from "../_generated/server";
 import type { SentEmail } from "../lib/resend";
+import {
+  notificationDeliveryFields,
+  deriveNotificationDeliveryState,
+  transitionNotificationDelivery,
+} from "@/shared/notification-delivery";
+import { applyEmailVerificationEvent } from "./emailVerification";
 import { redactNotificationError } from "./notificationError";
 import { storedFingerprint } from "./targets";
+
+export type NotificationEmailDeliveryState =
+  | { kind: "untracked" }
+  | { kind: "tracking" }
+  | { kind: "delivered" }
+  | { kind: "failed"; error: string };
+
+export type NotificationEmailDeliveryEvent =
+  | { type: "sent" }
+  | { type: "provider-event"; event: EmailEvent };
+
+export function deriveNotificationEmailDeliveryState(
+  delivery: Doc<"notificationEmailDeliveries"> | null,
+): NotificationEmailDeliveryState {
+  return delivery === null ? { kind: "untracked" } : { kind: "tracking" };
+}
+
+export function transitionNotificationEmailDelivery(
+  state: NotificationEmailDeliveryState,
+  event: NotificationEmailDeliveryEvent,
+): NotificationEmailDeliveryState {
+  if (state.kind === "delivered" || state.kind === "failed") return state;
+
+  if (event.type === "sent") return { kind: "tracking" };
+
+  if (state.kind === "untracked") return state;
+
+  if (event.event.type === "email.delivered") return { kind: "delivered" };
+
+  const error = emailFailure(event.event);
+
+  return error === null ? state : { kind: "failed", error };
+}
+
+function emailFailure(event: EmailEvent): string | null {
+  switch (event.type) {
+    case "email.bounced":
+      return `Email bounced: ${event.data.bounce.message}`;
+    case "email.failed":
+      return event.data.failed.reason;
+    case "email.complained":
+      return "Recipient marked the email as spam";
+    default:
+      return null;
+  }
+}
 
 async function deliveryForReference(
   ctx: MutationCtx,
@@ -36,7 +88,16 @@ export const recordSent = internalMutation({
     devOutboxId: v.optional(v.id("devOutbox")),
   },
   handler: async (ctx, args) => {
-    if (await deliveryForReference(ctx, args)) return;
+    const existing = await deliveryForReference(ctx, args);
+
+    const state = transitionNotificationEmailDelivery(
+      deriveNotificationEmailDeliveryState(existing),
+      {
+        type: "sent",
+      },
+    );
+
+    if (state.kind !== "tracking" || existing !== null) return;
 
     await ctx.db.insert("notificationEmailDeliveries", {
       notificationId: args.notificationId,
@@ -49,52 +110,60 @@ export const recordSent = internalMutation({
   },
 });
 
-function emailFailure(event: EmailEvent): string | null {
-  switch (event.type) {
-    case "email.bounced":
-      return `Email bounced: ${event.data.bounce.message}`;
-    case "email.failed":
-      return event.data.failed.reason;
-    case "email.complained":
-      return "Recipient marked the email as spam";
-    default:
-      return null;
+async function recordEmailFailure(
+  ctx: MutationCtx,
+  delivery: Doc<"notificationEmailDeliveries">,
+  failure: string,
+): Promise<void> {
+  const notification = await ctx.db.get("notifications", delivery.notificationId);
+
+  if (!notification || storedFingerprint(notification) !== delivery.fingerprint) return;
+
+  const error = redactNotificationError(notification, failure);
+  const now = Date.now();
+
+  if (delivery.purpose === "verification") {
+    await applyEmailVerificationEvent(ctx, notification, { type: "send-failed", error }, now);
+
+    return;
   }
+
+  const health = transitionNotificationDelivery(deriveNotificationDeliveryState(notification), {
+    type: "failed",
+    at: now,
+    error,
+  });
+
+  await ctx.db.patch("notifications", notification._id, notificationDeliveryFields(health));
 }
 
-export async function recordNotificationEmailEvent(
+export async function applyNotificationEmailDeliveryEvent(
   ctx: MutationCtx,
   sent: SentEmail,
   event: EmailEvent,
 ): Promise<void> {
   const delivery = await deliveryForReference(ctx, sent);
 
-  if (!delivery) return;
+  if (delivery === null) return;
 
-  if (event.type === "email.delivered") {
-    await ctx.db.delete("notificationEmailDeliveries", delivery._id);
+  const state = transitionNotificationEmailDelivery(
+    deriveNotificationEmailDeliveryState(delivery),
+    {
+      type: "provider-event",
+      event,
+    },
+  );
 
-    return;
+  switch (state.kind) {
+    case "untracked":
+    case "tracking":
+      return;
+    case "delivered":
+      await ctx.db.delete("notificationEmailDeliveries", delivery._id);
+
+      return;
+    case "failed":
+      await recordEmailFailure(ctx, delivery, state.error);
+      await ctx.db.delete("notificationEmailDeliveries", delivery._id);
   }
-
-  const failure = emailFailure(event);
-
-  if (!failure) return;
-
-  const notification = await ctx.db.get("notifications", delivery.notificationId);
-
-  if (notification && storedFingerprint(notification) === delivery.fingerprint) {
-    const error = redactNotificationError(notification, failure);
-
-    if (delivery.purpose === "verification") {
-      await ctx.db.patch("notifications", notification._id, { emailVerificationError: error });
-    } else {
-      await ctx.db.patch("notifications", notification._id, {
-        lastAttemptAt: Date.now(),
-        lastError: error,
-      });
-    }
-  }
-
-  await ctx.db.delete("notificationEmailDeliveries", delivery._id);
 }

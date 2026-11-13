@@ -1,10 +1,16 @@
 /// <reference types="vite/client" />
 import { convexTest } from "convex-test";
 import { expect, test } from "vitest";
-import { api } from "./_generated/api";
+import { api, internal } from "./_generated/api";
 import type { Doc } from "./_generated/dataModel";
 import schema from "./schema";
 import { insertAdmin, insertEvent, insertOrganization } from "./test/lecternFixtures";
+import {
+  deriveWaitlistNotificationState,
+  NOTIFICATION_BATCH_LIMIT,
+  transitionWaitlistNotification,
+  type WaitlistNotificationState,
+} from "./waitlist";
 
 const modules = import.meta.glob(["./**/*.ts", "!./**/*.test.ts"]);
 
@@ -109,4 +115,309 @@ test("join rejects an invalid email with the shared Zod error shape", async () =
   ).rejects.toMatchObject({
     data: { ZodError: [{ path: ["email"], message: "A valid email is required" }] },
   });
+});
+
+const idleNotification: WaitlistNotificationState = { kind: "idle" };
+const queuedNotification: WaitlistNotificationState = { kind: "queued", queuedAt: 10 };
+
+const notifiedNotification: WaitlistNotificationState = {
+  kind: "notified",
+  queuedAt: 10,
+  notifiedAt: 20,
+};
+
+const failedNotification: WaitlistNotificationState = { kind: "failed", error: "Bounced" };
+
+test("notification states derive from the entry fields with notified winning", () => {
+  expect(deriveWaitlistNotificationState({})).toEqual(idleNotification);
+  expect(deriveWaitlistNotificationState({ notificationError: "Bounced" })).toEqual(
+    failedNotification,
+  );
+  expect(
+    deriveWaitlistNotificationState({ notificationQueuedAt: 10, notificationError: "Bounced" }),
+  ).toEqual(queuedNotification);
+  expect(deriveWaitlistNotificationState({ notificationQueuedAt: 10, notifiedAt: 20 })).toEqual(
+    notifiedNotification,
+  );
+});
+
+test("queue moves idle and failed entries to queued", () => {
+  for (const state of [idleNotification, failedNotification]) {
+    expect(transitionWaitlistNotification(state, { type: "notification-queued", at: 30 })).toEqual({
+      outcome: "applied",
+      state: { kind: "queued", queuedAt: 30 },
+      fields: {
+        notificationQueuedAt: 30,
+        notifiedAt: undefined,
+        notificationError: undefined,
+        updatedAt: 30,
+      },
+    });
+  }
+});
+
+test("queue ignores entries that are queued or notified", () => {
+  for (const state of [queuedNotification, notifiedNotification]) {
+    expect(transitionWaitlistNotification(state, { type: "notification-queued", at: 30 })).toEqual({
+      outcome: "ignored",
+      state,
+    });
+  }
+});
+
+test("email-handed-off moves a matching queued entry to notified", () => {
+  expect(
+    transitionWaitlistNotification(queuedNotification, {
+      type: "email-handed-off",
+      at: 40,
+      queuedAt: 10,
+    }),
+  ).toEqual({
+    outcome: "applied",
+    state: { kind: "notified", queuedAt: 10, notifiedAt: 40 },
+    fields: {
+      notificationQueuedAt: 10,
+      notifiedAt: 40,
+      notificationError: undefined,
+      updatedAt: 40,
+    },
+  });
+});
+
+test("email-handed-off ignores a stale queue stamp or an entry that is not queued", () => {
+  const stale = { type: "email-handed-off", at: 40, queuedAt: 11 } as const;
+
+  expect(transitionWaitlistNotification(queuedNotification, stale)).toEqual({
+    outcome: "ignored",
+    state: queuedNotification,
+  });
+  expect(
+    transitionWaitlistNotification(notifiedNotification, {
+      type: "email-handed-off",
+      at: 40,
+      queuedAt: 10,
+    }),
+  ).toEqual({ outcome: "ignored", state: notifiedNotification });
+  expect(
+    transitionWaitlistNotification(idleNotification, {
+      type: "email-handed-off",
+      at: 40,
+      queuedAt: 10,
+    }),
+  ).toEqual({ outcome: "ignored", state: idleNotification });
+});
+
+test("send-failed records a trimmed error unless the entry was already notified", () => {
+  const error = "x".repeat(600);
+  const trimmed = "x".repeat(500);
+
+  expect(
+    transitionWaitlistNotification(queuedNotification, { type: "send-failed", at: 50, error }),
+  ).toEqual({
+    outcome: "applied",
+    state: { kind: "failed", error: trimmed },
+    fields: {
+      notificationQueuedAt: undefined,
+      notifiedAt: undefined,
+      notificationError: trimmed,
+      updatedAt: 50,
+    },
+  });
+  expect(
+    transitionWaitlistNotification(notifiedNotification, { type: "send-failed", at: 50, error }),
+  ).toEqual({ outcome: "ignored", state: notifiedNotification });
+});
+
+test("release returns a queued entry to idle and ignores every other state", () => {
+  expect(
+    transitionWaitlistNotification(queuedNotification, { type: "queue-released", at: 60 }),
+  ).toEqual({
+    outcome: "applied",
+    state: idleNotification,
+    fields: {
+      notificationQueuedAt: undefined,
+      notifiedAt: undefined,
+      notificationError: undefined,
+      updatedAt: 60,
+    },
+  });
+
+  for (const state of [idleNotification, notifiedNotification, failedNotification]) {
+    expect(transitionWaitlistNotification(state, { type: "queue-released", at: 60 })).toEqual({
+      outcome: "ignored",
+      state,
+    });
+  }
+});
+
+test("email-changed resets every notification state to idle", () => {
+  for (const state of [
+    idleNotification,
+    queuedNotification,
+    notifiedNotification,
+    failedNotification,
+  ]) {
+    expect(transitionWaitlistNotification(state, { type: "email-changed", at: 70 })).toEqual({
+      outcome: "applied",
+      state: idleNotification,
+      fields: {
+        notificationQueuedAt: undefined,
+        notifiedAt: undefined,
+        notificationError: undefined,
+        updatedAt: 70,
+      },
+    });
+  }
+});
+
+test("queueNotificationBatch skips an already-notified entry without rewriting it", async () => {
+  const t = convexTest(schema, modules);
+
+  const seeded = await t.run(async (ctx) => {
+    const org = await insertOrganization(ctx);
+    const event = await insertEvent(ctx, { orgId: org._id, status: "accepting" });
+
+    const notifiedId = await ctx.db.insert("waitlistEntries", {
+      eventId: event._id,
+      name: "Notified",
+      email: "notified@example.com",
+      notifiedAt: 1_000,
+      updatedAt: 1_000,
+    });
+
+    const idleId = await ctx.db.insert("waitlistEntries", {
+      eventId: event._id,
+      name: "Idle",
+      email: "idle@example.com",
+      updatedAt: 1_000,
+    });
+
+    return { event, notifiedId, idleId };
+  });
+
+  await t.mutation(internal.waitlist.queueNotificationBatch, { eventId: seeded.event._id });
+
+  const state = await t.run(async (ctx) => ({
+    notified: await ctx.db.get("waitlistEntries", seeded.notifiedId),
+    idle: await ctx.db.get("waitlistEntries", seeded.idleId),
+  }));
+
+  expect(state.notified?.notificationQueuedAt).toBeUndefined();
+  expect(state.notified?.notifiedAt).toBe(1_000);
+  expect(state.notified?.updatedAt).toBe(1_000);
+  expect(state.idle?.notificationQueuedAt).toBeTypeOf("number");
+});
+
+test("queueNotificationBatch reaches an idle entry behind a full batch of notified entries", async () => {
+  const t = convexTest(schema, modules);
+
+  const seeded = await t.run(async (ctx) => {
+    const org = await insertOrganization(ctx);
+    const event = await insertEvent(ctx, { orgId: org._id, status: "accepting" });
+
+    for (let index = 0; index < NOTIFICATION_BATCH_LIMIT; index += 1) {
+      await ctx.db.insert("waitlistEntries", {
+        eventId: event._id,
+        name: `Notified ${index}`,
+        email: `notified-${index}@example.com`,
+        notifiedAt: 1_000,
+        updatedAt: 1_000,
+      });
+    }
+
+    const idleId = await ctx.db.insert("waitlistEntries", {
+      eventId: event._id,
+      name: "Idle",
+      email: "idle@example.com",
+      updatedAt: 1_000,
+    });
+
+    return { event, idleId };
+  });
+
+  await t.mutation(internal.waitlist.queueNotificationBatch, { eventId: seeded.event._id });
+
+  const idle = await t.run(async (ctx) => await ctx.db.get("waitlistEntries", seeded.idleId));
+
+  expect(idle?.notificationQueuedAt).toBeTypeOf("number");
+});
+
+test("queueNotificationBatch retries a failed entry and clears its error", async () => {
+  const t = convexTest(schema, modules);
+
+  const seeded = await t.run(async (ctx) => {
+    const org = await insertOrganization(ctx);
+    const event = await insertEvent(ctx, { orgId: org._id, status: "accepting" });
+
+    const entryId = await ctx.db.insert("waitlistEntries", {
+      eventId: event._id,
+      name: "Failed",
+      email: "failed@example.com",
+      notificationError: "Bounced",
+      updatedAt: 1_000,
+    });
+
+    return { event, entryId };
+  });
+
+  await t.mutation(internal.waitlist.queueNotificationBatch, { eventId: seeded.event._id });
+
+  const entry = await t.run(async (ctx) => await ctx.db.get("waitlistEntries", seeded.entryId));
+
+  expect(entry?.notificationQueuedAt).toBeTypeOf("number");
+  expect(entry?.notificationError).toBeUndefined();
+});
+
+test("changing an entry's email resets a notified entry to idle", async () => {
+  const t = convexTest(schema, modules);
+  const { identity, entryIds } = await seedWaitlist(t, 1);
+  const [entryId] = entryIds[0];
+
+  await t.run(async (ctx) => {
+    await ctx.db.patch("waitlistEntries", entryId, {
+      notificationQueuedAt: 1_000,
+      notifiedAt: 2_000,
+      notificationError: "Bounced",
+      updatedAt: 2_000,
+    });
+  });
+
+  await t.withIdentity(identity).mutation(api.waitlist.update, {
+    entryId,
+    name: "Entry 0",
+    email: "renamed@example.com",
+  });
+
+  const entry = await t.run(async (ctx) => await ctx.db.get("waitlistEntries", entryId));
+
+  expect(entry?.email).toBe("renamed@example.com");
+  expect(entry?.notificationQueuedAt).toBeUndefined();
+  expect(entry?.notifiedAt).toBeUndefined();
+  expect(entry?.notificationError).toBeUndefined();
+});
+
+test("renaming an entry keeps its notification state", async () => {
+  const t = convexTest(schema, modules);
+  const { identity, entryIds } = await seedWaitlist(t, 1);
+  const [entryId] = entryIds[0];
+
+  await t.run(async (ctx) => {
+    await ctx.db.patch("waitlistEntries", entryId, {
+      notificationQueuedAt: 1_000,
+      notifiedAt: 2_000,
+      updatedAt: 2_000,
+    });
+  });
+
+  await t.withIdentity(identity).mutation(api.waitlist.update, {
+    entryId,
+    name: "Renamed Entry",
+    email: "first-event-0@example.com",
+  });
+
+  const entry = await t.run(async (ctx) => await ctx.db.get("waitlistEntries", entryId));
+
+  expect(entry?.name).toBe("Renamed Entry");
+  expect(entry?.notificationQueuedAt).toBe(1_000);
+  expect(entry?.notifiedAt).toBe(2_000);
 });

@@ -56,6 +56,77 @@ export function discountValueError(
     : `Amount must be between ${formatPrice(1)} and the ticket price`;
 }
 
+export type DiscountCodeCounters = {
+  active: boolean;
+  maxUses?: number;
+  usedCount: number;
+  validFrom?: number;
+  validUntil?: number;
+};
+
+export type DiscountCodeState =
+  | { kind: "inactive" }
+  | { kind: "scheduled"; validFrom: number }
+  | { kind: "active" }
+  | { kind: "exhausted"; maxUses: number }
+  | { kind: "expired"; validUntil: number };
+
+export const DISCOUNT_CODE_MESSAGES = {
+  inactive: "Invalid or inactive discount code",
+  scheduled: "This discount code is not yet open",
+  expired: "This discount code has expired",
+  exhausted: "This discount code has reached its usage limit",
+} as const;
+
+export function isDiscountCodeExhausted(
+  code: Pick<DiscountCodeCounters, "maxUses" | "usedCount">,
+  ownHolds = 0,
+): boolean {
+  return code.maxUses !== undefined && code.usedCount - ownHolds >= code.maxUses;
+}
+
+export function deriveDiscountCodeState(
+  code: DiscountCodeCounters,
+  now: number,
+  ownHolds = 0,
+): DiscountCodeState {
+  if (!code.active) return { kind: "inactive" };
+
+  if (code.validFrom !== undefined && now < code.validFrom) {
+    return { kind: "scheduled", validFrom: code.validFrom };
+  }
+
+  if (code.validUntil !== undefined && now >= code.validUntil) {
+    return { kind: "expired", validUntil: code.validUntil };
+  }
+
+  if (isDiscountCodeExhausted(code, ownHolds) && code.maxUses !== undefined) {
+    return { kind: "exhausted", maxUses: code.maxUses };
+  }
+
+  return { kind: "active" };
+}
+
+export type DiscountCodeRedemption =
+  | { redeemable: true; state: { kind: "active" } }
+  | {
+      redeemable: false;
+      state: Exclude<DiscountCodeState, { kind: "active" }>;
+      message: string;
+    };
+
+export function canRedeemDiscountCode(
+  code: DiscountCodeCounters,
+  now: number,
+  ownHolds = 0,
+): DiscountCodeRedemption {
+  const state = deriveDiscountCodeState(code, now, ownHolds);
+
+  if (state.kind === "active") return { redeemable: true, state };
+
+  return { redeemable: false, state, message: DISCOUNT_CODE_MESSAGES[state.kind] };
+}
+
 export const VALIDITY_WINDOW_MESSAGES = {
   validFrom: "The validity window start must be a valid date and time",
   validUntil: "The validity window end must be a valid date and time",

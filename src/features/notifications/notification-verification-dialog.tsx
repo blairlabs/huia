@@ -1,3 +1,4 @@
+import { ConvexError } from "convex/values";
 import { PendingLabel } from "@/components/pending-label";
 import { useState } from "react";
 import { useMutation } from "convex/react";
@@ -81,7 +82,7 @@ export function NotificationVerificationDialog({
         const parsed = verificationSchema.parse(value);
         const result = await verify({ notificationId: notification._id, code: parsed.code });
 
-        if (!result.ok) throw new Error(result.error);
+        if (!result.ok) throw new ConvexError(result.error);
 
         toast.success("Email verified");
       }}

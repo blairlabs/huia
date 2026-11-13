@@ -8,7 +8,16 @@ import {
   eventDashboardUrl,
   scheduleEventNotification,
 } from "../notifications/notificationTriggers";
-import { recordNotificationEmailEvent } from "../notifications/emailDelivery";
+import { applyNotificationEmailDeliveryEvent } from "../notifications/emailDelivery";
+import { nextDeliveryStatus, type DeliveryEvent } from "@/shared/delivery-status";
+import { commitTransition } from "../lib/commitTransition";
+import {
+  deriveCampaignState,
+  transitionCampaign,
+  type CampaignEffect,
+  type CampaignEvent,
+  type CampaignTransition,
+} from "./campaignState";
 
 const DISPATCH_BATCH = 100;
 
@@ -19,33 +28,24 @@ const RECONCILE_BATCH = 100;
 
 const SEND_INCOMPLETE_ERROR = "Send did not complete";
 
-type DeliveryStatus = Doc<"emailDeliveries">["status"];
-
-const DELIVERY_STATUS_RANK: Record<DeliveryStatus, number> = {
-  pending: 0,
-  queued: 1,
-  sent: 2,
-  delivered: 3,
-  bounced: 4,
-  complained: 4,
-  failed: 4,
-};
-
-type DeliveryUpdate = { status: DeliveryStatus; error?: string };
+type DeliveryUpdate = { event: DeliveryEvent; error?: string };
 
 async function applyDeliveryUpdate(
   ctx: MutationCtx,
   delivery: Doc<"emailDeliveries">,
   update: DeliveryUpdate,
 ): Promise<boolean> {
-  if (DELIVERY_STATUS_RANK[update.status] <= DELIVERY_STATUS_RANK[delivery.status]) return false;
+  const next = nextDeliveryStatus(delivery.status, update.event);
+
+  if (next === null) return false;
+
   await ctx.db.patch("emailDeliveries", delivery._id, {
-    status: update.status,
+    status: next,
     error: update.error,
     updatedAt: Date.now(),
   });
 
-  if (update.status === "failed") await notifyCampaignFailureOnce(ctx, delivery.campaignId);
+  if (next === "failed") await notifyCampaignFailureOnce(ctx, delivery.campaignId);
 
   return true;
 }
@@ -58,11 +58,20 @@ export const dispatch = internalMutation({
   handler: async (ctx, { campaignId, cursor }) => {
     const campaign = await ctx.db.get("emailCampaigns", campaignId);
 
-    if (!campaign || campaign.status === "canceled") return;
-
-    if (cursor === null && campaign.dispatchStartedAt !== undefined) return;
+    if (!campaign) return;
 
     const now = Date.now();
+
+    if (cursor === null) {
+      const transition = await applyCampaignEvent(ctx, campaign, {
+        type: "dispatch-started",
+        now,
+      });
+
+      if (transition.outcome !== "applied") return;
+    } else if (campaign.status !== "sending") {
+      return;
+    }
 
     const page = await ctx.db
       .query("registrations")
@@ -92,12 +101,6 @@ export const dispatch = internalMutation({
       recipientCount: campaign.recipientCount + deliveryIds.length,
       updatedAt: now,
     };
-
-    if (cursor === null) {
-      patch.status = "sending";
-      patch.dispatchFunctionId = undefined;
-      patch.dispatchStartedAt = now;
-    }
 
     if (hasBatch) {
       patch.batchesStarted = batchNumber;
@@ -134,12 +137,16 @@ async function continueOrFinish(
     return;
   }
 
-  const now = Date.now();
-  await ctx.db.patch("emailCampaigns", campaignId, { status: "sent", sentAt: now, updatedAt: now });
-
   const campaign = await ctx.db.get("emailCampaigns", campaignId);
 
   if (!campaign) return;
+
+  const transition = await applyCampaignEvent(ctx, campaign, {
+    type: "dispatch-finished",
+    now: Date.now(),
+  });
+
+  if (transition.outcome !== "applied") return;
 
   const event = await ctx.db.get("events", campaign.eventId);
 
@@ -207,8 +214,12 @@ async function settlePendingDeliveries(
   const now = Date.now();
 
   for (const [index, delivery] of pending.entries()) {
+    const failedStatus = nextDeliveryStatus(delivery.status, "failed");
+
+    if (failedStatus === null) continue;
+
     await ctx.db.patch("emailDeliveries", delivery._id, {
-      status: "failed",
+      status: failedStatus,
       error:
         registrations?.[index] === null && missingRegistrationError
           ? missingRegistrationError
@@ -220,20 +231,45 @@ async function settlePendingDeliveries(
   if (pending.length > 0) await notifyCampaignFailureOnce(ctx, pending[0].campaignId);
 }
 
-async function closeActiveBatch(ctx: MutationCtx, campaign: Doc<"emailCampaigns">) {
-  const batch = campaign.activeBatch;
+async function runCampaignEffect(
+  ctx: MutationCtx,
+  campaign: Doc<"emailCampaigns">,
+  effect: CampaignEffect,
+): Promise<void> {
+  switch (effect.type) {
+    case "cancelScheduledDispatch":
+      if (campaign.dispatchFunctionId) await ctx.scheduler.cancel(campaign.dispatchFunctionId);
 
-  if (!batch) return;
-  await settlePendingDeliveries(ctx, batch.deliveryIds, {
-    error: SEND_INCOMPLETE_ERROR,
-    missingRegistrationError: "Participant no longer registered",
-  });
-  const now = Date.now();
-  await ctx.db.patch("emailCampaigns", campaign._id, {
-    activeBatch: undefined,
-    updatedAt: now,
-  });
-  await continueOrFinish(ctx, campaign._id, batch.nextCursor);
+      return;
+    case "startDispatch":
+      await ctx.scheduler.runAfter(0, internal.communications.campaignDispatch.dispatch, {
+        campaignId: campaign._id,
+        cursor: null,
+      });
+
+      return;
+    case "settleBatch":
+      await settlePendingDeliveries(ctx, effect.deliveryIds, {
+        error: SEND_INCOMPLETE_ERROR,
+        missingRegistrationError: "Participant no longer registered",
+      });
+
+      return;
+    case "continueDispatch":
+      await continueOrFinish(ctx, campaign._id, effect.nextCursor);
+  }
+}
+
+export async function applyCampaignEvent(
+  ctx: MutationCtx,
+  campaign: Doc<"emailCampaigns">,
+  event: CampaignEvent,
+): Promise<CampaignTransition> {
+  return await commitTransition(
+    transitionCampaign(deriveCampaignState(campaign), event),
+    async (fields) => await ctx.db.patch("emailCampaigns", campaign._id, fields),
+    async (effect) => await runCampaignEffect(ctx, campaign, effect),
+  );
 }
 
 export const finishCampaignBatch = internalMutation({
@@ -242,7 +278,12 @@ export const finishCampaignBatch = internalMutation({
     const campaign = await ctx.db.get("emailCampaigns", campaignId);
 
     if (!campaign || campaign.activeBatch?.number !== batchNumber) return;
-    await closeActiveBatch(ctx, campaign);
+
+    await applyCampaignEvent(ctx, campaign, {
+      type: "batch-finished",
+      now: Date.now(),
+      batch: campaign.activeBatch,
+    });
   },
 });
 
@@ -310,17 +351,27 @@ export const enqueueDelivery = internalMutation({
   handler: async (ctx, args) => {
     const delivery = await ctx.db.get("emailDeliveries", args.deliveryId);
 
-    if (!delivery || delivery.status !== "pending") return { kind: "done" as const };
+    if (!delivery) return { kind: "done" as const };
+
+    const queuedStatus = nextDeliveryStatus(delivery.status, "queued");
+
+    if (queuedStatus === null) return { kind: "done" as const };
+
     const now = Date.now();
 
     const registration = await ctx.db.get("registrations", delivery.registrationId);
 
     if (!registration) {
-      await ctx.db.patch("emailDeliveries", delivery._id, {
-        status: "failed",
-        error: "Participant no longer registered",
-        updatedAt: now,
-      });
+      const failedStatus = nextDeliveryStatus(delivery.status, "failed");
+
+      if (failedStatus !== null) {
+        await ctx.db.patch("emailDeliveries", delivery._id, {
+          status: failedStatus,
+          error: "Participant no longer registered",
+          updatedAt: now,
+        });
+      }
+
       await notifyCampaignFailureOnce(ctx, delivery.campaignId);
 
       return { kind: "done" as const };
@@ -337,7 +388,7 @@ export const enqueueDelivery = internalMutation({
     });
 
     await ctx.db.patch("emailDeliveries", delivery._id, {
-      status: "queued",
+      status: queuedStatus,
       toAddress: args.toAddress,
       ...sent,
       updatedAt: now,
@@ -357,15 +408,15 @@ export const failDeliveries = internalMutation({
 function deliveryUpdateFromEvent(event: EmailEvent): DeliveryUpdate | null {
   switch (event.type) {
     case "email.sent":
-      return { status: "sent" };
+      return { event: "sent" };
     case "email.delivered":
-      return { status: "delivered" };
+      return { event: "delivered" };
     case "email.bounced":
-      return { status: "bounced", error: event.data.bounce.message };
+      return { event: "bounced", error: event.data.bounce.message };
     case "email.complained":
-      return { status: "complained" };
+      return { event: "complained" };
     case "email.failed":
-      return { status: "failed", error: event.data.failed.reason };
+      return { event: "failed", error: event.data.failed.reason };
     default:
       return null;
   }
@@ -395,7 +446,7 @@ export async function recordEmailEvent(ctx: MutationCtx, sent: SentEmail, event:
     return;
   }
 
-  await recordNotificationEmailEvent(ctx, sent, event);
+  await applyNotificationEmailDeliveryEvent(ctx, sent, event);
 }
 
 export const handleEmailEvent = internalMutation({
@@ -406,21 +457,21 @@ export const handleEmailEvent = internalMutation({
 });
 
 function deliveryUpdateFromStatus(status: EmailStatus | null): DeliveryUpdate | null {
-  if (!status) return { status: "failed", error: "Email record not found" };
+  if (!status) return { event: "failed", error: "Email record not found" };
 
-  if (status.complained) return { status: "complained" };
+  if (status.complained) return { event: "complained" };
 
   switch (status.status) {
     case "failed":
-      return { status: "failed", error: status.errorMessage ?? "Send failed" };
+      return { event: "failed", error: status.errorMessage ?? "Send failed" };
     case "cancelled":
-      return { status: "failed", error: "Send was cancelled" };
+      return { event: "failed", error: "Send was cancelled" };
     case "bounced":
-      return { status: "bounced", error: status.errorMessage ?? undefined };
+      return { event: "bounced", error: status.errorMessage ?? undefined };
     case "delivered":
-      return { status: "delivered" };
+      return { event: "delivered" };
     case "sent":
-      return { status: "sent" };
+      return { event: "sent" };
     default:
       return null;
   }
@@ -437,12 +488,12 @@ async function deliveryUpdateFromEmail(
   if (delivery.devOutboxId) {
     const email = await ctx.db.get("devOutbox", delivery.devOutboxId);
 
-    if (!email) return { status: "failed", error: "Email record not found" };
+    if (!email) return { event: "failed", error: "Email record not found" };
 
-    return email.status === "queued" ? null : { status: email.status };
+    return email.status === "queued" ? null : { event: email.status };
   }
 
-  return { status: "failed", error: SEND_INCOMPLETE_ERROR };
+  return { event: "failed", error: SEND_INCOMPLETE_ERROR };
 }
 
 export const reconcileQueuedDeliveries = internalMutation({
@@ -488,11 +539,19 @@ export const recoverStalledCampaigns = internalMutation({
 
     for (const campaign of sending) {
       if (!campaign.activeBatch) continue;
+
+      const transition = await applyCampaignEvent(ctx, campaign, {
+        type: "batch-finished",
+        now: Date.now(),
+        batch: campaign.activeBatch,
+      });
+
+      if (transition.outcome !== "applied") continue;
+
       console.warn("Recovering stalled campaign batch", {
         campaignId: campaign._id,
         batch: campaign.activeBatch.number,
       });
-      await closeActiveBatch(ctx, campaign);
     }
   },
 });

@@ -4,13 +4,7 @@ import type { Doc, Id } from "../_generated/dataModel";
 import { env, internalMutation, query } from "../_generated/server";
 import type { MutationCtx } from "../_generated/server";
 import { participantAnswers } from "../schema";
-import {
-  consumeDiscountUseById,
-  findDiscountCode,
-  releaseDiscountUseById,
-  reserveDiscountUse,
-  resolveDiscount,
-} from "../discountCodes";
+import { findDiscountCode, reserveDiscountUse, resolveDiscount } from "../discountCodes";
 import {
   CHECKOUT_ATTEMPTS_READ_LIMIT,
   LIST_LIMIT,
@@ -20,19 +14,15 @@ import {
 } from "@/shared/limits";
 import {
   assertSeatsAvailable,
-  expirePendingCheckout,
-  holdSeat,
   MAX_PENDING_CHECKOUTS_PER_EMAIL,
-  releaseSeat,
   reserveSeats,
 } from "../lib/capacity";
+import { applyCheckoutEvent, applyCheckoutEventById, scheduleHoldRelease } from "./transitions";
+import { deriveCheckoutState } from "./state";
+import { holdSeat } from "./seatHold";
 import { requireEventWithMembership, requirePublicEventBySlug } from "../lib/events";
-import {
-  eventDashboardUrl,
-  scheduleEventNotification,
-} from "../notifications/notificationTriggers";
 import { isAcceptingRegistrations } from "@/shared/event-status";
-import { isCheckoutAttemptKey } from "@/shared/checkout-attempt";
+import { checkoutHoldsSeat, isCheckoutAttemptKey } from "@/shared/checkout-attempt";
 import {
   assertEmailAvailableForEvent,
   confirmRegistration,
@@ -71,8 +61,13 @@ async function completedAttemptAccessToken(
   forSubmission: Doc<"checkoutSessions">[],
   eventId: Id<"events">,
   details: { name: string; email: string; fieldValues: FieldValues; discountCode?: string },
+  now: number,
 ): Promise<string | null> {
-  const completed = forSubmission.filter((c) => c.status === "completed" && c.registrationId);
+  const completed = forSubmission.filter((checkout) => {
+    const state = deriveCheckoutState(checkout, now);
+
+    return state.kind === "completed" && state.registrationId !== null;
+  });
 
   if (completed.length === 0) return null;
   let discountCodeId: Id<"discountCodes"> | undefined;
@@ -116,14 +111,18 @@ function isReusableCheckout(
   fingerprint: string,
   now: number,
 ): boolean {
-  if (checkout.status !== "pending" || checkout.eventId !== eventId) return false;
+  const state = deriveCheckoutState(checkout, now);
 
-  if (checkout.expiresAt <= now || checkout.amountCents !== amountCents) return false;
+  if (state.kind !== "pending" || checkout.eventId !== eventId) return false;
+
+  if (state.lapsed || checkout.amountCents !== amountCents) return false;
+
   const stripeRemainingMs = checkout.stripeExpiresAt * 1000 - now;
 
-  const minRemainingMs = checkout.stripeSessionId
-    ? STRIPE_EXPIRY_MARGIN_MS
-    : STRIPE_MIN_SESSION_TTL_MS + STRIPE_EXPIRY_MARGIN_MS;
+  const minRemainingMs =
+    state.stripeSession.kind === "attached"
+      ? STRIPE_EXPIRY_MARGIN_MS
+      : STRIPE_MIN_SESSION_TTL_MS + STRIPE_EXPIRY_MARGIN_MS;
 
   if (stripeRemainingMs < minRemainingMs) return false;
 
@@ -131,30 +130,6 @@ function isReusableCheckout(
 }
 
 const SWEEP_BATCH = 100;
-
-async function scheduleStripeSessionExpiry(
-  ctx: MutationCtx,
-  checkout: Doc<"checkoutSessions">,
-  stripeSessionId: string,
-): Promise<void> {
-  await ctx.scheduler.runAfter(0, internal.checkouts.actions.expireSupersededSession, {
-    stripeSessionId,
-    stripeExpiresAt: checkout.stripeExpiresAt,
-  });
-}
-
-async function scheduleHoldRelease(
-  ctx: MutationCtx,
-  checkoutId: Id<"checkoutSessions">,
-  expiresAt: number,
-  seatHeld: boolean,
-): Promise<void> {
-  if (!seatHeld) return;
-
-  await ctx.scheduler.runAt(expiresAt, internal.checkouts.lifecycle.releaseIfLapsed, {
-    checkoutId,
-  });
-}
 
 type CheckoutDraft = {
   event: Doc<"events">;
@@ -232,14 +207,20 @@ async function loadLiveAttemptsForEmail(
       .withIndex("by_event_and_email", (q) => q.eq("eventId", eventId).eq("attendeeEmail", email))
       .order("desc")
       .take(CHECKOUT_ATTEMPTS_READ_LIMIT)
-  ).filter((c) => c.status === "pending" && c.submissionKey !== submissionKey && c.expiresAt > now);
+  ).filter((checkout) => {
+    const state = deriveCheckoutState(checkout, now);
+
+    return state.kind === "pending" && !state.lapsed && checkout.submissionKey !== submissionKey;
+  });
 }
 
 function assertNoAttachedCheckout(competing: Doc<"checkoutSessions">[], now: number): void {
   if (
-    competing.some(
-      (c) => c.stripeSessionId || (c.attachingUntil !== undefined && c.attachingUntil > now),
-    )
+    competing.some((checkout) => {
+      const state = deriveCheckoutState(checkout, now);
+
+      return state.kind === "pending" && state.stripeSession.kind !== "unattached";
+    })
   ) {
     throw new ConvexError(
       "A checkout for this email is already in progress. Complete it or try again shortly.",
@@ -263,7 +244,9 @@ async function loadAllowedAttempts(
 ): Promise<CheckoutAttempts> {
   await assertEmailAvailableForEvent(ctx, draft.event, draft.email);
 
-  const pendingForSubmission = forSubmission.filter((c) => c.status === "pending");
+  const pendingForSubmission = forSubmission.filter(
+    (checkout) => deriveCheckoutState(checkout, now).kind === "pending",
+  );
 
   const pendingForEmail = await loadLiveAttemptsForEmail(
     ctx,
@@ -286,14 +269,18 @@ function supersededAttempts(attempts: CheckoutAttempts): Doc<"checkoutSessions">
   return [...attempts.pendingForSubmission, ...attempts.competing];
 }
 
-function discountHoldsToRelease(attempts: CheckoutAttempts): Id<"discountCodes">[] {
-  return supersededAttempts(attempts).flatMap((c) =>
-    c.discountUseReserved && c.discountCodeId ? [c.discountCodeId] : [],
-  );
+function discountHoldsToRelease(attempts: CheckoutAttempts, now: number): Id<"discountCodes">[] {
+  return supersededAttempts(attempts).flatMap((checkout) => {
+    const state = deriveCheckoutState(checkout, now);
+
+    return state.kind === "pending" && state.discountReserved && state.discountCodeId !== null
+      ? [state.discountCodeId]
+      : [];
+  });
 }
 
 function seatHoldCount(attempts: CheckoutAttempts): number {
-  return supersededAttempts(attempts).filter((c) => c.seatHeld).length;
+  return supersededAttempts(attempts).filter((checkout) => checkoutHoldsSeat(checkout)).length;
 }
 
 function clampToMinimumCharge(amountCents: number): number {
@@ -352,11 +339,7 @@ async function expireSupersededAttempts(
   for (const superseded of attempts) {
     if (superseded._id === reusableId) continue;
 
-    await expirePendingCheckout(ctx, superseded, now);
-
-    if (superseded.stripeSessionId) {
-      await scheduleStripeSessionExpiry(ctx, superseded, superseded.stripeSessionId);
-    }
+    await applyCheckoutEventById(ctx, superseded._id, { type: "checkout-superseded", now });
   }
 }
 
@@ -482,7 +465,7 @@ async function createPaidCheckout(
 
   if (seatHeld) await holdSeat(ctx, draft.event._id);
 
-  await scheduleHoldRelease(ctx, checkoutId, expiresAt, seatHeld);
+  if (seatHeld) await scheduleHoldRelease(ctx, checkoutId, expiresAt);
 
   return {
     checkoutId,
@@ -522,6 +505,7 @@ export const prepare = internalMutation({
         fieldValues: draft.fieldValues,
         discountCode: args.discountCode,
       },
+      now,
     );
 
     if (completedAccessToken) {
@@ -534,7 +518,7 @@ export const prepare = internalMutation({
       ctx,
       draft.event,
       args.discountCode,
-      discountHoldsToRelease(attempts),
+      discountHoldsToRelease(attempts, now),
     );
 
     assertStripeConfigured(price.amountCents);
@@ -565,19 +549,16 @@ export const attachSession = internalMutation({
 
     if (!checkout) return { superseded: true };
 
-    await ctx.db.patch("checkoutSessions", checkoutId, {
+    const now = Date.now();
+    const state = deriveCheckoutState(checkout, now);
+
+    await applyCheckoutEvent(ctx, checkout, {
+      type: "stripe-session-attached",
+      now,
       stripeSessionId,
-      attachingUntil: undefined,
-      updatedAt: Date.now(),
     });
 
-    if (checkout.status === "expired") {
-      await scheduleStripeSessionExpiry(ctx, checkout, stripeSessionId);
-
-      return { superseded: true };
-    }
-
-    return { superseded: false };
+    return { superseded: state.kind === "expired" };
   },
 });
 
@@ -586,12 +567,14 @@ export const releaseIfLapsed = internalMutation({
   handler: async (ctx, { checkoutId }) => {
     const checkout = await ctx.db.get("checkoutSessions", checkoutId);
 
-    if (!checkout || checkout.status !== "pending") return;
+    if (!checkout) return;
 
     const now = Date.now();
+    const state = deriveCheckoutState(checkout, now);
 
-    if (checkout.expiresAt > now) return;
-    await expirePendingCheckout(ctx, checkout, now);
+    if (state.kind !== "pending" || !state.lapsed) return;
+
+    await applyCheckoutEvent(ctx, checkout, { type: "checkout-expired", now });
   },
 });
 
@@ -605,10 +588,13 @@ export const complete = internalMutation({
 
     if (!checkout) return null;
 
-    if (checkout.status === "refunded") return { refunded: true as const };
+    const now = Date.now();
+    const state = deriveCheckoutState(checkout, now);
 
-    if (checkout.status === "completed") {
-      const registrationId = checkout.registrationId;
+    if (state.kind === "refunded") return { refunded: true as const };
+
+    if (state.kind === "completed") {
+      const registrationId = state.registrationId;
 
       if (!registrationId) return null;
 
@@ -628,14 +614,16 @@ export const complete = internalMutation({
       return null;
     }
 
-    const reserved = checkout.seatHeld
+    const seatHeld = state.kind === "pending" && state.seatHeld;
+
+    const reserved = seatHeld
       ? event.capacity > 0 && event.registeredCount >= event.capacity
         ? null
         : event
       : await reserveSeats(ctx, event);
 
     if (!reserved) {
-      await refundOverflow(ctx, checkout, stripeSessionId);
+      await applyCheckoutEvent(ctx, checkout, { type: "checkout-refunded", now, stripeSessionId });
 
       return { refunded: true as const };
     }
@@ -645,32 +633,15 @@ export const complete = internalMutation({
       name: checkout.attendeeName,
       email: checkout.attendeeEmail,
       fieldValues: checkout.fieldValues,
-      fromHold: checkout.seatHeld,
+      fromHold: seatHeld,
       amountCents: checkout.amountCents,
     });
 
-    if (checkout.discountCodeId && !checkout.discountUseReserved) {
-      await consumeDiscountUseById(ctx, checkout.discountCodeId);
-    }
-
-    const completedAt = Date.now();
-
-    await ctx.db.patch("checkoutSessions", checkout._id, {
-      status: "completed",
+    await applyCheckoutEvent(ctx, checkout, {
+      type: "checkout-completed",
+      now: Date.now(),
       registrationId,
-      seatHeld: false,
-      completedAt,
-      ticketHandoffOpen: true,
-      updatedAt: completedAt,
     });
-
-    await ctx.scheduler.runAfter(
-      TICKET_HANDOFF_WINDOW_MS,
-      internal.checkouts.lifecycle.closeTicketHandoff,
-      {
-        checkoutId: checkout._id,
-      },
-    );
 
     return { accessToken };
   },
@@ -693,36 +664,9 @@ export const closeTicketHandoff = internalMutation({
       return;
     }
 
-    await ctx.db.patch("checkoutSessions", checkoutId, { ticketHandoffOpen: false });
+    await applyCheckoutEvent(ctx, checkout, { type: "ticket-handoff-closed", now: Date.now() });
   },
 });
-
-async function refundOverflow(
-  ctx: MutationCtx,
-  checkout: Doc<"checkoutSessions">,
-  stripeSessionId: string,
-): Promise<void> {
-  const now = Date.now();
-  const heldSeat = checkout.seatHeld;
-
-  if (checkout.discountUseReserved && checkout.discountCodeId) {
-    await releaseDiscountUseById(ctx, checkout.discountCodeId);
-  }
-
-  await ctx.db.patch("checkoutSessions", checkout._id, {
-    status: "refunded",
-    discountUseReserved: false,
-    seatHeld: false,
-    updatedAt: now,
-  });
-
-  if (heldSeat) await releaseSeat(ctx, checkout.eventId);
-
-  await ctx.scheduler.runAfter(0, internal.checkouts.actions.refundOverflowPayment, {
-    checkoutId: checkout._id,
-    stripeSessionId,
-  });
-}
 
 export const release = internalMutation({
   args: {
@@ -740,8 +684,9 @@ export const release = internalMutation({
             .unique()
         : null;
 
-    if (!checkout || checkout.status !== "pending") return;
-    await expirePendingCheckout(ctx, checkout, Date.now());
+    if (!checkout) return;
+
+    await applyCheckoutEvent(ctx, checkout, { type: "checkout-expired", now: Date.now() });
   },
 });
 
@@ -753,17 +698,13 @@ export const markProcessing = internalMutation({
       .withIndex("by_stripe_session", (q) => q.eq("stripeSessionId", stripeSessionId))
       .unique();
 
-    if (!checkout || checkout.status !== "pending") return;
+    if (!checkout) return;
 
-    const now = Date.now();
-    const expiresAt = Math.max(checkout.expiresAt, now + ASYNC_PAYMENT_HOLD_MS);
-
-    await ctx.db.patch("checkoutSessions", checkout._id, {
-      expiresAt,
-      updatedAt: now,
+    await applyCheckoutEvent(ctx, checkout, {
+      type: "async-payment-started",
+      now: Date.now(),
+      holdMs: ASYNC_PAYMENT_HOLD_MS,
     });
-
-    await scheduleHoldRelease(ctx, checkout._id, expiresAt, checkout.seatHeld);
   },
 });
 
@@ -772,28 +713,9 @@ export const markRefunded = internalMutation({
   handler: async (ctx, { checkoutId }) => {
     const checkout = await ctx.db.get("checkoutSessions", checkoutId);
 
-    if (!checkout || checkout.status !== "refunded" || checkout.refundedAt !== undefined) return;
+    if (!checkout) return;
 
-    const now = Date.now();
-
-    await ctx.db.patch("checkoutSessions", checkoutId, {
-      refundedAt: now,
-      refundFailedAt: undefined,
-      updatedAt: now,
-    });
-
-    const event = await ctx.db.get("events", checkout.eventId);
-
-    if (event) {
-      await scheduleEventNotification(ctx, {
-        orgId: event.orgId,
-        kind: "payment.refunded",
-        event,
-        person: checkout.attendeeName,
-        amountCents: checkout.amountCents,
-        url: eventDashboardUrl(event._id, "participants"),
-      });
-    }
+    await applyCheckoutEvent(ctx, checkout, { type: "refund-succeeded", now: Date.now() });
   },
 });
 
@@ -802,26 +724,9 @@ export const markRefundFailed = internalMutation({
   handler: async (ctx, { checkoutId }) => {
     const checkout = await ctx.db.get("checkoutSessions", checkoutId);
 
-    if (!checkout || checkout.status !== "refunded" || checkout.refundFailedAt !== undefined)
-      return;
+    if (!checkout) return;
 
-    await ctx.db.patch("checkoutSessions", checkoutId, {
-      refundFailedAt: Date.now(),
-      updatedAt: Date.now(),
-    });
-
-    const event = await ctx.db.get("events", checkout.eventId);
-
-    if (event) {
-      await scheduleEventNotification(ctx, {
-        orgId: event.orgId,
-        kind: "payment.refund_failed",
-        event,
-        person: checkout.attendeeName,
-        amountCents: checkout.amountCents,
-        url: eventDashboardUrl(event._id, "participants"),
-      });
-    }
+    await applyCheckoutEvent(ctx, checkout, { type: "refund-failed", now: Date.now() });
   },
 });
 
@@ -852,7 +757,7 @@ export const sweepExpired = internalMutation({
       .take(SWEEP_BATCH);
 
     for (const checkout of expired) {
-      await expirePendingCheckout(ctx, checkout, now);
+      await applyCheckoutEventById(ctx, checkout._id, { type: "checkout-expired", now });
     }
 
     if (expired.length === SWEEP_BATCH) {
@@ -872,8 +777,10 @@ export const statusBySession = query({
 
     if (!checkout) return { status: "not_found" as const };
 
-    if (checkout.status === "completed" && checkout.registrationId && checkout.ticketHandoffOpen) {
-      const registrationId = checkout.registrationId;
+    const state = deriveCheckoutState(checkout, checkout.expiresAt);
+
+    if (state.kind === "completed" && state.registrationId && state.ticketHandoff === "open") {
+      const registrationId = state.registrationId;
 
       const ticket = await ctx.db
         .query("tickets")
@@ -886,6 +793,6 @@ export const statusBySession = query({
       };
     }
 
-    return { status: checkout.status };
+    return { status: state.kind };
   },
 });

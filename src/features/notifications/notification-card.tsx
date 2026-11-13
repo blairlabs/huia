@@ -4,6 +4,11 @@ import { useAction, useMutation } from "convex/react";
 import { toast, toastError } from "@/lib/toast";
 import { api } from "@/convex/_generated/api";
 import { notificationEventLabel } from "@/shared/notification-events";
+import {
+  deriveNotificationDeliveryState,
+  type NotificationDeliveryState,
+} from "@/shared/notification-delivery";
+import { deriveEmailVerificationState } from "@/shared/notification-verification";
 import { ActionConfirmationDialog } from "@/components/action-confirmation-dialog";
 import { Stack, Row } from "@/components/layout";
 import { Text } from "@/components/text";
@@ -15,6 +20,21 @@ import {
   type NotificationRecord,
 } from "@/features/notifications/notification-types";
 import { NotificationVerificationDialog } from "@/features/notifications/notification-verification-dialog";
+
+type UnverifiedEmail = { address: string; error: string | null };
+
+function unverifiedEmail(notification: NotificationRecord): UnverifiedEmail | null {
+  if (notification.connection.channel !== "email") return null;
+
+  const verification = deriveEmailVerificationState(notification, Date.now());
+
+  if (verification.kind === "verified") return null;
+
+  return {
+    address: notification.connection.address,
+    error: verification.kind === "send-failed" ? verification.error : null,
+  };
+}
 
 function eventSummary(notification: NotificationRecord): string {
   const count = notification.enabledEvents.length;
@@ -28,32 +48,54 @@ function eventTitle(notification: NotificationRecord): string {
   return notification.enabledEvents.map((kind) => notificationEventLabel(kind)).join(", ");
 }
 
+function deliveryFailureText(
+  state: { error: string; attemptedAt: number | null },
+  timeZone: string,
+): string {
+  if (state.attemptedAt === null) return `Last delivery failed: ${state.error}`;
+
+  return `Last delivery attempt ${formatDateTime(state.attemptedAt, timeZone)} failed: ${state.error}`;
+}
+
+function VerificationStatus({ unverified }: { unverified: UnverifiedEmail }) {
+  if (unverified.error === null) {
+    return (
+      <Text variant="caption">Verify {unverified.address} before notifications are delivered.</Text>
+    );
+  }
+
+  return (
+    <Text variant="caption" className="text-destructive-foreground">
+      Could not send the verification email: {unverified.error}
+    </Text>
+  );
+}
+
 function DeliveryStatus({
-  notification,
+  delivery,
   timeZone,
 }: {
-  notification: NotificationRecord;
+  delivery: NotificationDeliveryState;
   timeZone: string;
 }) {
-  if (notification.lastError) {
-    return (
-      <Text variant="caption" className="text-destructive-foreground">
-        {notification.lastAttemptAt
-          ? `Last delivery attempt ${formatDateTime(notification.lastAttemptAt, timeZone)} failed: ${notification.lastError}`
-          : `Last delivery failed: ${notification.lastError}`}
-      </Text>
-    );
-  }
+  switch (delivery.kind) {
+    case "never-attempted":
+      return null;
 
-  if (notification.lastSuccessAt) {
-    return (
-      <Text variant="caption">
-        Last delivered {formatDateTime(notification.lastSuccessAt, timeZone)}.
-      </Text>
-    );
-  }
+    case "failing":
+      return (
+        <Text variant="caption" className="text-destructive-foreground">
+          {deliveryFailureText(delivery, timeZone)}
+        </Text>
+      );
 
-  return null;
+    case "delivered":
+      return (
+        <Text variant="caption">
+          Last delivered {formatDateTime(delivery.deliveredAt, timeZone)}.
+        </Text>
+      );
+  }
 }
 
 export function NotificationCard({
@@ -70,12 +112,9 @@ export function NotificationCard({
   const [sendingTest, setSendingTest] = useState(false);
   const [verifyOpen, setVerifyOpen] = useState(false);
 
-  const unverifiedEmailAddress =
-    notification.connection.channel === "email" && notification.emailVerifiedAt === undefined
-      ? notification.connection.address
-      : null;
-
-  const emailUnverified = unverifiedEmailAddress !== null;
+  const unverified = unverifiedEmail(notification);
+  const emailUnverified = unverified !== null;
+  const delivery = deriveNotificationDeliveryState(notification);
 
   async function handleSendTest() {
     setSendingTest(true);
@@ -89,10 +128,6 @@ export function NotificationCard({
       setSendingTest(false);
     }
   }
-
-  const hasStatus = Boolean(
-    notification.lastError || notification.lastSuccessAt || emailUnverified,
-  );
 
   return (
     <div className="flex flex-col gap-3 px-4 py-3.5 sm:flex-row sm:items-start sm:justify-between sm:gap-6">
@@ -110,23 +145,12 @@ export function NotificationCard({
         <Text variant="caption" title={eventTitle(notification)}>
           {eventSummary(notification)}
         </Text>
-        {hasStatus ? (
+        {unverified === null && delivery.kind === "never-attempted" ? null : (
           <Stack gap={0} className="pt-1">
-            {emailUnverified ? (
-              <Text
-                variant="caption"
-                className={
-                  notification.emailVerificationError ? "text-destructive-foreground" : undefined
-                }
-              >
-                {notification.emailVerificationError
-                  ? `Could not send the verification email: ${notification.emailVerificationError}`
-                  : `Verify ${unverifiedEmailAddress} before notifications are delivered.`}
-              </Text>
-            ) : null}
-            <DeliveryStatus notification={notification} timeZone={timeZone} />
+            {unverified === null ? null : <VerificationStatus unverified={unverified} />}
+            <DeliveryStatus delivery={delivery} timeZone={timeZone} />
           </Stack>
-        ) : null}
+        )}
       </div>
       <Row gap={2} className="shrink-0 flex-wrap sm:justify-end">
         <Button

@@ -1,11 +1,11 @@
-import { useEffect, useRef, useState } from "react";
+import { useEffect } from "react";
 import { Navigate, createFileRoute, Link } from "@tanstack/react-router";
 import { z } from "zod";
 import { Splash } from "@/components/splash";
 import { Container, Stack } from "@/components/layout";
 import { Text } from "@/components/text";
 import { Button } from "@/components/ui/button";
-import { useAuth } from "@/lib/auth";
+import { useAuth, useAuthSessionState } from "@/lib/auth";
 
 const searchSchema = z.object({
   code: z.string().optional(),
@@ -21,22 +21,19 @@ export const Route = createFileRoute("/auth/callback")({
 
 function Callback() {
   const { completeSignIn, isLoading, isAuthenticated } = useAuth();
+  const authState = useAuthSessionState();
   const { code, state, error, error_description } = Route.useSearch();
-  const [failureState, setFailureState] = useState<string | null>(null);
-  const started = useRef(false);
   const missingParams = !code || !state;
 
   const failure =
-    failureState ??
-    (missingParams ? (error_description ?? error ?? "Sign-in was cancelled.") : null);
+    (missingParams ? (error_description ?? error ?? "Sign-in was cancelled.") : null) ??
+    (authState.kind === "rejected" ? authState.message : null);
 
   useEffect(() => {
-    if (started.current || !code || !state) return;
-    started.current = true;
-    void completeSignIn(code, state).catch((cause: unknown) => {
-      setFailureState(cause instanceof Error ? cause.message : "Sign-in failed.");
-    });
-  }, [code, state, completeSignIn]);
+    if (isLoading || !code || !state) return;
+
+    void completeSignIn(code, state).catch(() => undefined);
+  }, [isLoading, code, state, completeSignIn]);
 
   if (failure) {
     return (

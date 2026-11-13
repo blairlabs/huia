@@ -1,3 +1,4 @@
+import { ConvexError } from "convex/values";
 import { describe, expect, it } from "vitest";
 import { getUserErrorMessage, isUserFacingConvexError } from "./errors";
 
@@ -6,6 +7,16 @@ const FALLBACK = "Something went wrong";
 describe("getUserErrorMessage", () => {
   it("prefers ConvexError data", () => {
     expect(getUserErrorMessage({ data: " Not allowed " }, FALLBACK)).toBe("Not allowed");
+  });
+
+  it("shows the reason from a ConvexError thrown in the client", () => {
+    expect(
+      getUserErrorMessage(new ConvexError("That verification code is not correct"), FALLBACK),
+    ).toBe("That verification code is not correct");
+  });
+
+  it("hides a plain Error message behind the fallback", () => {
+    expect(getUserErrorMessage(new Error("internal detail"), FALLBACK)).toBe(FALLBACK);
   });
 
   it("reads the first issue of a zod argument error", () => {

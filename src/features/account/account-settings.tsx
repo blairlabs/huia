@@ -1,6 +1,5 @@
 import { userNameSchema } from "@/shared/users";
 import { schemaValidator } from "@/lib/schema-validator";
-import { useState } from "react";
 import { useMutation } from "convex/react";
 import { useQuery } from "@tanstack/react-query";
 import { api } from "@/convex/_generated/api";
@@ -20,8 +19,8 @@ import { Input } from "@/components/ui/input";
 import { ImageSettingRow } from "@/components/settings/image-setting-row";
 import { currentUserQuery } from "@/lib/convex-queries";
 import { resizeImage } from "@/lib/resize-image";
-import { toast, toastError } from "@/lib/toast";
 import { uploadFileWithWorkflow } from "@/lib/upload-workflow";
+import { useImageSlot } from "@/hooks/use-image-slot";
 
 const AVATAR_SOURCE_MAX_BYTES = 5 * 1024 * 1024;
 
@@ -37,17 +36,10 @@ function ProfilePhoto({ user }: { user: Doc<"users"> }) {
   const setAvatar = useMutation(api.users.setAvatar);
   const removeAvatar = useMutation(api.users.removeAvatar);
   const cleanupUpload = useMutation(api.users.cleanupAvatarUpload);
-  const [uploading, setUploading] = useState(false);
-  const [removing, setRemoving] = useState(false);
   const displayName = user.name ?? user.email;
 
-  async function handleFiles(files: File[]) {
-    const file = files[0];
-
-    if (!file) return;
-    setUploading(true);
-
-    try {
+  const { uploading, removing, handleFiles, handleRemove } = useImageSlot({
+    upload: async (file) => {
       const resized = await resizeImage(file);
       const extension = resized.type === "image/png" ? "png" : "webp";
 
@@ -70,26 +62,17 @@ function ProfilePhoto({ user }: { user: Doc<"users"> }) {
           await cleanupUpload({ storageId });
         },
       });
-      toast.success("Photo updated");
-    } catch (err) {
-      toastError(err, "Could not upload your photo");
-    } finally {
-      setUploading(false);
-    }
-  }
-
-  async function handleRemove() {
-    setRemoving(true);
-
-    try {
+    },
+    remove: async () => {
       await removeAvatar();
-      toast.success("Photo removed");
-    } catch (err) {
-      toastError(err, "Could not remove your photo");
-    } finally {
-      setRemoving(false);
-    }
-  }
+    },
+    messages: {
+      uploaded: "Photo updated",
+      uploadFailed: "Could not upload your photo",
+      removed: "Photo removed",
+      removeFailed: "Could not remove your photo",
+    },
+  });
 
   return (
     <ImageSettingRow

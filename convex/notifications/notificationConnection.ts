@@ -1,5 +1,6 @@
 import type { Doc } from "../_generated/dataModel";
 import type { NotificationConnection } from "@/shared/notification-settings";
+import { isEmailVerified } from "@/shared/notification-verification";
 import { parseDiscordWebhookUrl } from "@/shared/notification-discord";
 import { parseNotificationEmailAddress } from "@/shared/notification-email";
 import { parsePushoverAppToken, parsePushoverUserKey } from "@/shared/notification-pushover";
@@ -30,7 +31,7 @@ export function connectionFromNotification(
 }
 
 export function isNotificationReadyToDeliver(notification: Doc<"notifications">): boolean {
-  return notification.connection.channel !== "email" || notification.emailVerifiedAt !== undefined;
+  return notification.connection.channel !== "email" || isEmailVerified(notification);
 }
 
 export function notificationFingerprint(connection: NotificationConnection): string {

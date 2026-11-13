@@ -6,7 +6,7 @@ import type { MutationCtx, QueryCtx } from "../_generated/server";
 import { insertEvent } from "../events";
 import { badgeConfigSchema, normalizeBadgeConfig } from "@/shared/badge-config";
 import { DELETE_BATCH_SIZE, deleteTableBatch } from "../lib/batch";
-import { setTicketCheckedIn } from "../lib/checkIn";
+import { checkInTicket } from "../lib/checkIn";
 import { normalizeHexColor } from "@/shared/color";
 import { seedEvents, type SeedCampaign, type SeedEvent } from "./seedEvents";
 import {
@@ -268,7 +268,7 @@ async function insertRegistrations(
     const fresh = await ctx.db.get("events", event._id);
 
     if (!ticket || !fresh) throw new ConvexError("Seed ticket missing");
-    await setTicketCheckedIn(ctx, ticket, fresh, true, organiser._id, false, at);
+    await checkInTicket(ctx, ticket, fresh, organiser._id, { notify: false, now: at });
   }
 
   return seeded;

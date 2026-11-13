@@ -52,6 +52,7 @@ import type {
   ParticipantField,
   Registration,
 } from "@/features/participants/participant-types";
+import { isActiveParticipantField } from "@/shared/participant-field-state";
 
 function ActionsCell({
   reg,
@@ -71,7 +72,7 @@ function ActionsCell({
     () =>
       fields.filter(
         (field) =>
-          field.archivedAt === undefined || answerHasValue(reg.fieldValues[field._id]?.value),
+          isActiveParticipantField(field) || answerHasValue(reg.fieldValues[field._id]?.value),
       ),
     [fields, reg.fieldValues],
   );
@@ -305,6 +306,7 @@ export function ParticipantsDataTable({
             <CsvExportButton
               onClick={() => void exportAll()}
               exporting={exportingAll}
+              disabled={exportingSelected}
               count={exportedAllCount}
             />
             <ColumnVisibilityToggle table={table} />
@@ -316,6 +318,7 @@ export function ParticipantsDataTable({
           selectedCount={selectedCount}
           onExportSelected={() => void exportSelected(selectedIds)}
           exportingSelected={exportingSelected}
+          exportDisabled={exportingAll}
           onDelete={() => setBulkDeleteOpen(true)}
         >
           <Button

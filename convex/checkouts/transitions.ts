@@ -1,0 +1,126 @@
+import { internal } from "../_generated/api";
+import type { Doc, Id } from "../_generated/dataModel";
+import type { MutationCtx } from "../_generated/server";
+import { consumeDiscountUseById, releaseDiscountUseById } from "../discountCodes";
+import {
+  eventDashboardUrl,
+  scheduleEventNotification,
+} from "../notifications/notificationTriggers";
+import { releaseSeat } from "./seatHold";
+import { commitTransition } from "../lib/commitTransition";
+import {
+  assertCheckoutInvariants,
+  deriveCheckoutState,
+  transitionCheckout,
+  type CheckoutEffect,
+  type CheckoutEvent,
+  type CheckoutTransition,
+} from "./state";
+
+export async function scheduleHoldRelease(
+  ctx: MutationCtx,
+  checkoutId: Id<"checkoutSessions">,
+  at: number,
+): Promise<void> {
+  await ctx.scheduler.runAt(at, internal.checkouts.lifecycle.releaseIfLapsed, { checkoutId });
+}
+
+export async function scheduleStripeSessionExpiry(
+  ctx: MutationCtx,
+  args: { stripeSessionId: string; stripeExpiresAt: number },
+): Promise<void> {
+  await ctx.scheduler.runAfter(0, internal.checkouts.actions.expireSupersededSession, args);
+}
+
+async function notifyRefund(
+  ctx: MutationCtx,
+  checkout: Doc<"checkoutSessions">,
+  outcome: "refunded" | "refund_failed",
+): Promise<void> {
+  const event = await ctx.db.get("events", checkout.eventId);
+
+  if (!event) return;
+
+  await scheduleEventNotification(ctx, {
+    orgId: event.orgId,
+    kind: outcome === "refunded" ? "payment.refunded" : "payment.refund_failed",
+    event,
+    person: checkout.attendeeName,
+    amountCents: checkout.amountCents,
+    url: eventDashboardUrl(event._id, "participants"),
+  });
+}
+
+async function runEffect(
+  ctx: MutationCtx,
+  checkout: Doc<"checkoutSessions">,
+  effect: CheckoutEffect,
+): Promise<void> {
+  switch (effect.type) {
+    case "releaseSeat":
+      await releaseSeat(ctx, effect.eventId);
+
+      return;
+    case "releaseDiscountUse":
+      await releaseDiscountUseById(ctx, effect.discountCodeId);
+
+      return;
+    case "consumeDiscountUse":
+      await consumeDiscountUseById(ctx, effect.discountCodeId);
+
+      return;
+    case "scheduleHoldRelease":
+      await scheduleHoldRelease(ctx, effect.checkoutId, effect.at);
+
+      return;
+    case "scheduleTicketHandoffClose":
+      await ctx.scheduler.runAfter(
+        effect.delayMs,
+        internal.checkouts.lifecycle.closeTicketHandoff,
+        { checkoutId: effect.checkoutId },
+      );
+
+      return;
+    case "scheduleOverflowRefund":
+      await ctx.scheduler.runAfter(0, internal.checkouts.actions.refundOverflowPayment, {
+        checkoutId: effect.checkoutId,
+        stripeSessionId: effect.stripeSessionId,
+      });
+
+      return;
+    case "expireStripeSession":
+      await scheduleStripeSessionExpiry(ctx, {
+        stripeSessionId: effect.stripeSessionId,
+        stripeExpiresAt: checkout.stripeExpiresAt,
+      });
+
+      return;
+    case "notifyRefund":
+      await notifyRefund(ctx, checkout, effect.outcome);
+  }
+}
+
+export async function applyCheckoutEvent(
+  ctx: MutationCtx,
+  checkout: Doc<"checkoutSessions">,
+  event: CheckoutEvent,
+): Promise<CheckoutTransition> {
+  return await commitTransition(
+    transitionCheckout(deriveCheckoutState(checkout, event.now), event),
+    async (fields) => {
+      assertCheckoutInvariants({ ...checkout, ...fields });
+      await ctx.db.patch("checkoutSessions", checkout._id, fields);
+    },
+    async (effect) => await runEffect(ctx, checkout, effect),
+  );
+}
+
+export async function applyCheckoutEventById(
+  ctx: MutationCtx,
+  checkoutId: Id<"checkoutSessions">,
+  event: CheckoutEvent,
+): Promise<CheckoutTransition | null> {
+  const checkout = await ctx.db.get("checkoutSessions", checkoutId);
+
+  return checkout ? await applyCheckoutEvent(ctx, checkout, event) : null;
+}

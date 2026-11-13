@@ -38,6 +38,7 @@ import { Row, Stack } from "@/components/layout";
 import { Text } from "@/components/text";
 import { useCsvImport } from "@/components/csv-import/use-csv-import";
 import type { AnswerValue, ParticipantField } from "@/features/participants/participant-types";
+import { isActiveParticipantField } from "@/shared/participant-field-state";
 
 const IMPORT_BATCH_SIZE = 50;
 
@@ -138,27 +139,43 @@ export function ImportParticipantsDialog({
   const [mappings, setMappings] = useState<MappingState>({});
   const [sendConfirmationEmails, setSendConfirmationEmails] = useState(false);
 
-  const activeFields = useMemo(
-    () => fields.filter((field) => field.archivedAt === undefined),
-    [fields],
-  );
+  const activeFields = useMemo(() => fields.filter(isActiveParticipantField), [fields]);
 
-  const { open, csv, failedRows, progress, importing, handleFile, handleImport, handleOpenChange } =
-    useCsvImport({
-      parse: parseCsvFile,
-      buildRows: (parsed) => buildRows(parsed, mappings, activeFields),
-      runBatch: (rows) => importBatch({ eventId, rows, sendConfirmationEmails }),
-      batchSize: IMPORT_BATCH_SIZE,
-      describeImported: describeImportedParticipants,
-      importErrorFallback: "Could not import CSV",
-      onParsed: (parsed) => setMappings(autoMappings(parsed.headers, activeFields)),
-      onClear: () => {
-        setMappings({});
-        setSendConfirmationEmails(false);
-      },
-    });
+  const {
+    open,
+    csv,
+    failedRows,
+    progress,
+    importing,
+    mapped,
+    handleFile,
+    handleImport,
+    handleMappingChange,
+    handleOpenChange,
+  } = useCsvImport({
+    parse: parseCsvFile,
+    buildRows: (parsed) => buildRows(parsed, mappings, activeFields),
+    runBatch: (rows) => importBatch({ eventId, rows, sendConfirmationEmails }),
+    batchSize: IMPORT_BATCH_SIZE,
+    describeImported: describeImportedParticipants,
+    importErrorFallback: "Could not import CSV",
+    onParsed: (parsed) => {
+      const next = autoMappings(parsed.headers, activeFields);
+      setMappings(next);
 
-  const canImport = Boolean(csv && csv.rows.length > 0 && mappingComplete(mappings, activeFields));
+      return parsed.rows.length > 0 && mappingComplete(next, activeFields);
+    },
+    onClear: () => {
+      setMappings({});
+      setSendConfirmationEmails(false);
+    },
+  });
+
+  function updateMapping(target: string, value: string) {
+    const next = { ...mappings, [target]: value };
+    setMappings(next);
+    handleMappingChange(Boolean(csv?.rows.length) && mappingComplete(next, activeFields));
+  }
 
   return (
     <Dialog open={open} onOpenChange={handleOpenChange}>
@@ -195,7 +212,7 @@ export function ImportParticipantsDialog({
                     headers={csv.headers}
                     value={mappings.name ?? ""}
                     disabled={importing}
-                    onChange={(value) => setMappings((current) => ({ ...current, name: value }))}
+                    onChange={(value) => updateMapping("name", value)}
                   />
                   <MappingSelect
                     id="csv-map-email"
@@ -204,7 +221,7 @@ export function ImportParticipantsDialog({
                     headers={csv.headers}
                     value={mappings.email ?? ""}
                     disabled={importing}
-                    onChange={(value) => setMappings((current) => ({ ...current, email: value }))}
+                    onChange={(value) => updateMapping("email", value)}
                   />
                   {activeFields.map((field) => (
                     <MappingSelect
@@ -215,9 +232,7 @@ export function ImportParticipantsDialog({
                       headers={csv.headers}
                       value={mappings[targetForField(field)] ?? ""}
                       disabled={importing}
-                      onChange={(value) =>
-                        setMappings((current) => ({ ...current, [targetForField(field)]: value }))
-                      }
+                      onChange={(value) => updateMapping(targetForField(field), value)}
                     />
                   ))}
                 </div>
@@ -266,7 +281,7 @@ export function ImportParticipantsDialog({
 
         <DialogFooter>
           {importing ? null : <DialogClose render={<Button variant="ghost" />}>Close</DialogClose>}
-          <Button onClick={() => void handleImport()} disabled={!canImport || importing}>
+          <Button onClick={() => void handleImport()} disabled={!mapped || importing}>
             <PendingLabel pending={importing} label="Import" pendingLabel="Importing…" />
           </Button>
         </DialogFooter>

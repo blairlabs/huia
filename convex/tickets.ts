@@ -5,7 +5,7 @@ import type { Doc, Id } from "./_generated/dataModel";
 import type { MutationCtx, QueryCtx } from "./_generated/server";
 import { requireAdmin } from "./lib/auth";
 import { requireEventWithMembership } from "@/convex/lib/events";
-import { setTicketCheckedIn } from "./lib/checkIn";
+import { checkInTicket, undoTicketCheckIn, type CheckInOutcome } from "./lib/checkIn";
 import { sendConfirmationResend, type ConfirmationResendTarget } from "./lib/confirmationResends";
 import type { ConfirmationSendResult } from "@/shared/confirmation-email";
 import { getIconUrl } from "@/convex/organizations";
@@ -146,6 +146,13 @@ async function requireOrganiserForRollingPayload(
   return { ticket, event, membership };
 }
 
+function checkInResponse(outcome: CheckInOutcome) {
+  return {
+    alreadyCheckedIn: outcome.kind === "already-checked-in",
+    checkedInAt: outcome.checkedInAt,
+  };
+}
+
 export const checkInWithRollingQr = mutation({
   args: { eventId: v.id("events"), payload: v.string() },
   handler: async (ctx, { eventId, payload }) => {
@@ -155,12 +162,9 @@ export const checkInWithRollingQr = mutation({
       payload,
     );
 
-    if (ticket.checkedInAt) return { alreadyCheckedIn: true, checkedInAt: ticket.checkedInAt };
-    const checkedInAt = await setTicketCheckedIn(ctx, ticket, event, true, membership._id);
+    const transition = await checkInTicket(ctx, ticket, event, membership._id);
 
-    if (checkedInAt === undefined) throw new ConvexError("Check-in did not record a time");
-
-    return { alreadyCheckedIn: false, checkedInAt };
+    return checkInResponse(transition);
   },
 });
 
@@ -174,13 +178,9 @@ export const checkInByTicketId = mutation({
     if (ticket.eventId !== eventId) throw new ConvexError("Ticket is for another event");
 
     const { event, membership } = await requireOrganiserForTicket(ctx, ticket);
+    const transition = await checkInTicket(ctx, ticket, event, membership._id);
 
-    if (ticket.checkedInAt) return { alreadyCheckedIn: true, checkedInAt: ticket.checkedInAt };
-    const checkedInAt = await setTicketCheckedIn(ctx, ticket, event, true, membership._id);
-
-    if (checkedInAt === undefined) throw new ConvexError("Check-in did not record a time");
-
-    return { alreadyCheckedIn: false, checkedInAt };
+    return checkInResponse(transition);
   },
 });
 
@@ -191,6 +191,6 @@ export const undoCheckIn = mutation({
 
     if (!ticket) throw new ConvexError("Ticket not found");
     const event = await requireEventWithMembership(ctx, ticket.eventId);
-    await setTicketCheckedIn(ctx, ticket, event, false);
+    await undoTicketCheckIn(ctx, ticket, event);
   },
 });

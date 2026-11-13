@@ -1,7 +1,7 @@
 import { v } from "convex/values";
 import { internal } from "./_generated/api";
 import { internalMutation } from "./_generated/server";
-import type { Doc, Id } from "./_generated/dataModel";
+import type { Id } from "./_generated/dataModel";
 import type { MutationCtx } from "./_generated/server";
 import { isStorageInUse } from "./lib/storageReferences";
 
@@ -12,13 +12,84 @@ export function pendingUploadExpiresAt(now = Date.now()) {
   return now + PENDING_UPLOAD_TTL_MS;
 }
 
-async function deleteUncommittedStorage(
+type UploadStagingFields = {
+  pendingStorageId?: Id<"_storage">;
+  pendingExpiresAt?: number;
+  claimedStorageId?: Id<"_storage">;
+};
+
+export type UploadStagingState =
+  | { kind: "empty" }
+  | {
+      kind: "pending";
+      storageId: Id<"_storage"> | undefined;
+      expiresAt: number | undefined;
+      claimedStorageId: Id<"_storage"> | undefined;
+    }
+  | { kind: "claimed"; storageId: Id<"_storage"> };
+
+export function deriveUploadStagingState(upload: UploadStagingFields): UploadStagingState {
+  if (upload.pendingStorageId !== undefined || upload.pendingExpiresAt !== undefined) {
+    return {
+      kind: "pending",
+      storageId: upload.pendingStorageId,
+      expiresAt: upload.pendingExpiresAt,
+      claimedStorageId: upload.claimedStorageId,
+    };
+  }
+
+  if (upload.claimedStorageId !== undefined) {
+    return { kind: "claimed", storageId: upload.claimedStorageId };
+  }
+
+  return { kind: "empty" };
+}
+
+export type UploadStagingRetention = "delete-row" | "clear-pending" | "keep-claimed";
+
+export type UploadStagingSweepAction = Exclude<UploadStagingRetention, "keep-claimed"> | "keep-row";
+
+export function uploadSweepAction(
+  state: UploadStagingState,
+  retention: UploadStagingRetention,
+): UploadStagingSweepAction {
+  if (state.kind !== "pending") return "keep-row";
+
+  if (retention !== "keep-claimed") return retention;
+
+  return state.claimedStorageId === undefined ? "delete-row" : "clear-pending";
+}
+
+type UploadSweepPolicy = {
+  retention: UploadStagingRetention;
+  isStorageCommitted: (storageId: Id<"_storage">) => boolean | Promise<boolean>;
+  retainRow: () => Promise<void>;
+  removeRow: () => Promise<void>;
+};
+
+async function applyUploadSweep(
   ctx: MutationCtx,
-  storageId: Id<"_storage"> | undefined,
-  committedStorageIds: Set<Id<"_storage">>,
-) {
-  if (!storageId || committedStorageIds.has(storageId)) return;
-  await ctx.storage.delete(storageId);
+  state: UploadStagingState,
+  policy: UploadSweepPolicy,
+): Promise<boolean> {
+  const action = uploadSweepAction(state, policy.retention);
+
+  if (action === "keep-row") return false;
+
+  if (state.kind === "pending" && state.storageId !== undefined) {
+    const committed = await policy.isStorageCommitted(state.storageId);
+
+    if (!committed) await ctx.storage.delete(state.storageId);
+  }
+
+  if (action === "delete-row") await policy.removeRow();
+  else await policy.retainRow();
+
+  return true;
+}
+
+function clearedPendingUpload(now: number) {
+  return { pendingStorageId: undefined, pendingExpiresAt: undefined, updatedAt: now };
 }
 
 async function sweepEventImageUploads(ctx: MutationCtx, now: number) {
@@ -31,16 +102,19 @@ async function sweepEventImageUploads(ctx: MutationCtx, now: number) {
 
   for (const upload of uploads) {
     const event = await ctx.db.get("events", upload.eventId);
-    const committedStorageIds = new Set<Id<"_storage">>();
 
-    if (event?.bannerStorageId) committedStorageIds.add(event.bannerStorageId);
-    await deleteUncommittedStorage(ctx, upload.pendingStorageId, committedStorageIds);
+    await applyUploadSweep(ctx, deriveUploadStagingState(upload), {
+      retention: "delete-row",
+      isStorageCommitted: (storageId) => event?.bannerStorageId === storageId,
+      retainRow: async () => {},
+      removeRow: async () => {
+        if (event?.imageUploadId === upload._id) {
+          await ctx.db.patch("events", event._id, { imageUploadId: undefined, updatedAt: now });
+        }
 
-    if (event?.imageUploadId === upload._id) {
-      await ctx.db.patch("events", event._id, { imageUploadId: undefined, updatedAt: now });
-    }
-
-    await ctx.db.delete("eventImageUploads", upload._id);
+        await ctx.db.delete("eventImageUploads", upload._id);
+      },
+    });
   }
 
   return uploads.length === SWEEP_BATCH;
@@ -56,24 +130,19 @@ async function sweepOrgBrandingUploads(ctx: MutationCtx, now: number) {
 
   for (const upload of uploads) {
     const org = await ctx.db.get("organizations", upload.orgId);
-    const committedStorageIds = new Set<Id<"_storage">>();
 
-    if (org?.iconStorageId) committedStorageIds.add(org.iconStorageId);
-
-    if (org?.logoStorageId) committedStorageIds.add(org.logoStorageId);
-    await deleteUncommittedStorage(ctx, upload.pendingStorageId, committedStorageIds);
-    await ctx.db.patch("orgBrandingUploads", upload._id, {
-      pendingStorageId: undefined,
-      pendingExpiresAt: undefined,
-      updatedAt: now,
+    await applyUploadSweep(ctx, deriveUploadStagingState(upload), {
+      retention: "clear-pending",
+      isStorageCommitted: (storageId) =>
+        org?.iconStorageId === storageId || org?.logoStorageId === storageId,
+      retainRow: async () => {
+        await ctx.db.patch("orgBrandingUploads", upload._id, clearedPendingUpload(now));
+      },
+      removeRow: async () => {},
     });
   }
 
   return uploads.length === SWEEP_BATCH;
-}
-
-function committedSponsorStorageIds(template: Doc<"printableTemplates"> | null) {
-  return new Set(template?.sponsorLogos.map((logo) => logo.storageId) ?? []);
 }
 
 async function sweepSponsorLogoUploads(ctx: MutationCtx, now: number) {
@@ -86,21 +155,18 @@ async function sweepSponsorLogoUploads(ctx: MutationCtx, now: number) {
 
   for (const upload of uploads) {
     const template = await ctx.db.get("printableTemplates", upload.templateId);
-    await deleteUncommittedStorage(
-      ctx,
-      upload.pendingStorageId,
-      committedSponsorStorageIds(template),
-    );
 
-    if (upload.claimedStorageId) {
-      await ctx.db.patch("printableSponsorLogoUploads", upload._id, {
-        pendingStorageId: undefined,
-        pendingExpiresAt: undefined,
-        updatedAt: now,
-      });
-    } else {
-      await ctx.db.delete("printableSponsorLogoUploads", upload._id);
-    }
+    await applyUploadSweep(ctx, deriveUploadStagingState(upload), {
+      retention: "keep-claimed",
+      isStorageCommitted: (storageId) =>
+        template?.sponsorLogos.some((logo) => logo.storageId === storageId) ?? false,
+      retainRow: async () => {
+        await ctx.db.patch("printableSponsorLogoUploads", upload._id, clearedPendingUpload(now));
+      },
+      removeRow: async () => {
+        await ctx.db.delete("printableSponsorLogoUploads", upload._id);
+      },
+    });
   }
 
   return uploads.length === SWEEP_BATCH;
@@ -115,19 +181,17 @@ async function sweepUserAvatarUploads(ctx: MutationCtx, now: number) {
     .take(SWEEP_BATCH);
 
   for (const upload of uploads) {
-    if (upload.pendingStorageId) {
-      const inUse = await isStorageInUse(ctx, upload.pendingStorageId, {
-        kind: "pendingUpload",
-        upload: { table: "userAvatarUploads", id: upload._id },
-      });
-
-      if (!inUse) await ctx.storage.delete(upload.pendingStorageId);
-    }
-
-    await ctx.db.patch("userAvatarUploads", upload._id, {
-      pendingStorageId: undefined,
-      pendingExpiresAt: undefined,
-      updatedAt: now,
+    await applyUploadSweep(ctx, deriveUploadStagingState(upload), {
+      retention: "clear-pending",
+      isStorageCommitted: async (storageId) =>
+        await isStorageInUse(ctx, storageId, {
+          kind: "pendingUpload",
+          upload: { table: "userAvatarUploads", id: upload._id },
+        }),
+      retainRow: async () => {
+        await ctx.db.patch("userAvatarUploads", upload._id, clearedPendingUpload(now));
+      },
+      removeRow: async () => {},
     });
   }
 

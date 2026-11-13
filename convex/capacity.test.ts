@@ -74,15 +74,23 @@ function prepare(
 async function insertPendingCheckout(
   ctx: MutationCtx,
   event: Doc<"events">,
-  args: { stripeSessionId: string; email?: string; seatHeld?: boolean },
+  args: {
+    stripeSessionId: string;
+    email?: string;
+    seatHeld?: boolean;
+    discountCodeId?: Id<"discountCodes">;
+  },
 ): Promise<Doc<"checkoutSessions">> {
   const now = Date.now();
+  const discountCodeId = args.discountCodeId;
 
   const id = await ctx.db.insert("checkoutSessions", {
     eventId: event._id,
     attendeeName: "Overflow Participant",
     attendeeEmail: args.email ?? "overflow@example.com",
     fieldValues: {},
+    discountCodeId,
+    discountUseReserved: discountCodeId !== undefined,
     amountCents: 2_500,
     status: "pending",
     seatHeld: args.seatHeld ?? false,
@@ -735,4 +743,48 @@ test("the refund-failure count ignores successful refunds and clears a later suc
     .query(api.checkouts.lifecycle.refundFailuresForEvent, { eventId: event._id });
 
   expect(after).toEqual({ count: 0, capped: false });
+});
+
+test("an overflow refund releases the Seat hold and the reserved Discount Code use", async () => {
+  const { t, event } = await setUpEvent({ capacity: 1, ticketPriceCents: 2_500 });
+
+  const { codeId, checkoutId } = await t.run(async (ctx) => {
+    await insertRegistration(ctx, { event, email: "seat@example.com" });
+
+    const code = await insertDiscountCode(ctx, {
+      event,
+      code: "RESERVED",
+      maxUses: 1,
+      usedCount: 1,
+    });
+
+    const checkout = await insertPendingCheckout(ctx, event, {
+      stripeSessionId: "cs_overflow_discount",
+      seatHeld: true,
+      discountCodeId: code._id,
+    });
+
+    await ctx.db.patch("events", event._id, { heldCount: 1, updatedAt: Date.now() });
+
+    return { codeId: code._id, checkoutId: checkout._id };
+  });
+
+  const completed = await t.mutation(internal.checkouts.lifecycle.complete, {
+    stripeSessionId: "cs_overflow_discount",
+  });
+
+  expect(completed).toEqual({ refunded: true });
+
+  const state = await t.run(async (ctx) => ({
+    event: await ctx.db.get("events", event._id),
+    checkout: await ctx.db.get("checkoutSessions", checkoutId),
+    code: await ctx.db.get("discountCodes", codeId),
+  }));
+
+  expect(state.checkout?.status).toBe("refunded");
+  expect(state.checkout?.seatHeld).toBe(false);
+  expect(state.checkout?.discountUseReserved).toBe(false);
+  expect(state.event?.heldCount).toBe(0);
+  expect(state.code?.usedCount).toBe(0);
+  expect(await pendingRefundJobs(t)).toHaveLength(1);
 });

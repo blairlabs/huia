@@ -35,6 +35,7 @@ import {
   participantFieldFormValues,
 } from "@/features/events/participant-field-form";
 import { EmptyState } from "@/components/empty-state";
+import { isActiveParticipantField } from "@/shared/participant-field-state";
 
 const fieldTypeLabels: Record<ParticipantFieldType, string> = {
   text: "Short text",
@@ -178,8 +179,8 @@ export function ParticipantFieldsManager({ eventId }: { eventId: Id<"events"> })
 
   if (fields === undefined) return <ParticipantFieldsManagerSkeleton />;
 
-  const active = fields.filter((f) => f.archivedAt === undefined);
-  const archived = fields.filter((f) => f.archivedAt !== undefined);
+  const active = fields.filter(isActiveParticipantField);
+  const archived = fields.filter((field) => !isActiveParticipantField(field));
 
   return (
     <>

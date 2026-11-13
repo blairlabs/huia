@@ -1,3 +1,4 @@
+import { isActiveParticipantField } from "@/shared/participant-field-state";
 import { v, ConvexError } from "convex/values";
 import { paginationOptsValidator } from "convex/server";
 import { z } from "zod";
@@ -15,7 +16,7 @@ import {
   requirePublicEventBySlug,
 } from "@/convex/lib/events";
 import { isAcceptingRegistrations } from "@/shared/event-status";
-import { setTicketCheckedIn } from "./lib/checkIn";
+import { checkInTicket, undoTicketCheckIn } from "./lib/checkIn";
 import { sendConfirmationResend, type ConfirmationResendTarget } from "./lib/confirmationResends";
 import type { ConfirmationSendResult } from "@/shared/confirmation-email";
 import { CAPPED_LIST_READ_LIMIT, toCappedList } from "@/shared/capped-list";
@@ -23,12 +24,8 @@ import { answerHasValue, participantAnswersSchema } from "@/shared/participant-a
 import { personEmailSchema, personNameSchema, personSchema } from "@/shared/person";
 import { zid } from "convex-helpers/server/zod4";
 import { parseOrThrow, userFacingErrorMessage, zMutation } from "./lib/zodMutations";
-import {
-  assertSeatsAvailable,
-  isEventFull,
-  reclaimLapsedHolds,
-  spotsRemaining,
-} from "./lib/capacity";
+import { assertSeatsAvailable, reclaimLapsedHolds } from "./lib/capacity";
+import { isEventFull, spotsRemaining } from "./lib/seats";
 import { eventDashboardUrl, scheduleEventNotification } from "./notifications/notificationTriggers";
 import {
   assertEmailAvailableForEvent,
@@ -452,7 +449,7 @@ export const update = zMutation({
     const fieldValues = { ...reg.fieldValues };
 
     for (const field of fields) {
-      const isArchived = field.archivedAt !== undefined;
+      const isArchived = !isActiveParticipantField(field);
 
       if (isArchived && !answerHasValue(reg.fieldValues[field._id]?.value)) continue;
 
@@ -481,7 +478,8 @@ export const update = zMutation({
 
     await syncFieldAnswerCountsOnUpdate(ctx, reg.fieldValues, fieldValues);
 
-    await setTicketCheckedIn(ctx, ticket, event, args.checkedIn, membership._id);
+    if (args.checkedIn) await checkInTicket(ctx, ticket, event, membership._id);
+    else await undoTicketCheckIn(ctx, ticket, event);
 
     const updated = await ctx.db.get("events", event._id);
 

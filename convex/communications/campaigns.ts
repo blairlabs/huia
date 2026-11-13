@@ -17,8 +17,10 @@ import {
   scheduleEventNotification,
 } from "../notifications/notificationTriggers";
 import { deliveryStatus } from "../schema";
+import { PROBLEM_DELIVERY_STATUSES } from "@/shared/delivery-status";
+import { applyCampaignEvent } from "./campaignDispatch";
+import { initialCampaignState } from "./campaignState";
 
-const PROBLEM_STATUSES = ["failed", "bounced", "complained"] as const;
 const PROBLEM_COUNT_CAP = 100;
 
 async function requireEventAdmin(ctx: MutationCtx, eventId: Id<"events">): Promise<Doc<"events">> {
@@ -85,7 +87,7 @@ export const getCampaign = query({
     if (!campaign) return null;
 
     const problemCounts = await Promise.all(
-      PROBLEM_STATUSES.map(async (status) => {
+      PROBLEM_DELIVERY_STATUSES.map(async (status) => {
         const rows = await ctx.db
           .query("emailDeliveries")
           .withIndex("by_campaign_and_status", (q) =>
@@ -193,7 +195,7 @@ export const createAndSend = zMutation({
       subject,
       body,
       fields,
-      status: isScheduled ? "scheduled" : "sending",
+      status: initialCampaignState(isScheduled).kind,
       scheduledFor: isScheduled ? args.scheduledFor : undefined,
       createdByUserId: user._id,
       recipientCount: 0,
@@ -236,24 +238,7 @@ export const sendScheduledNow = mutation({
     if (!campaign) throw new ConvexError("Email not found");
     await requireEventAdmin(ctx, campaign.eventId);
 
-    if (campaign.status !== "scheduled") {
-      throw new ConvexError("Only scheduled emails can be sent now");
-    }
-
-    if (campaign.dispatchFunctionId) {
-      await ctx.scheduler.cancel(campaign.dispatchFunctionId);
-    }
-
-    await ctx.db.patch("emailCampaigns", campaignId, {
-      status: "sending",
-      scheduledFor: undefined,
-      dispatchFunctionId: undefined,
-      updatedAt: Date.now(),
-    });
-    await ctx.scheduler.runAfter(0, internal.communications.campaignDispatch.dispatch, {
-      campaignId,
-      cursor: null,
-    });
+    await applyCampaignEvent(ctx, campaign, { type: "send-requested", now: Date.now() });
   },
 });
 
@@ -265,18 +250,6 @@ export const cancelScheduled = mutation({
     if (!campaign) throw new ConvexError("Email not found");
     await requireEventAdmin(ctx, campaign.eventId);
 
-    if (campaign.status !== "scheduled") {
-      throw new ConvexError("Only scheduled emails can be cancelled");
-    }
-
-    if (campaign.dispatchFunctionId) {
-      await ctx.scheduler.cancel(campaign.dispatchFunctionId);
-    }
-
-    await ctx.db.patch("emailCampaigns", campaignId, {
-      status: "canceled",
-      dispatchFunctionId: undefined,
-      updatedAt: Date.now(),
-    });
+    await applyCampaignEvent(ctx, campaign, { type: "cancellation-requested", now: Date.now() });
   },
 });

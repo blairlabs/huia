@@ -20,8 +20,14 @@ import {
   refreshSession,
   writeSession,
   type RefreshResult,
-  type Session,
 } from "@/features/auth/oidc";
+import {
+  initialAuthSessionState,
+  sessionOf,
+  transitionAuthSession,
+  type AuthSessionEvent,
+  type AuthSessionState,
+} from "@/features/auth/session-state";
 
 type AuthContextValue = {
   isLoading: boolean;
@@ -33,29 +39,36 @@ type AuthContextValue = {
 };
 
 const AuthContext = createContext<AuthContextValue | null>(null);
+const AuthSessionContext = createContext<AuthSessionState | null>(null);
 
 const TOKEN_REFRESH_MARGIN_MS = 60 * 1000;
 
 export function AppAuthProvider({ children }: { children: ReactNode }) {
-  const [session, setSession] = useState<Session | null>(null);
-  const [ready, setReady] = useState(false);
+  const [state, setState] = useState<AuthSessionState>(initialAuthSessionState);
+  const stateRef = useRef<AuthSessionState>(initialAuthSessionState);
   const refreshInFlight = useRef<Promise<RefreshResult> | null>(null);
-  const currentSession = useRef<Session | null>(null);
-  const sessionEpoch = useRef(0);
   const config = useMemo(() => findAuthConfig(), []);
 
-  /* eslint-disable react/set-state-in-effect, react-you-might-not-need-an-effect/no-initialize-state -- Browser-only storage cannot be read during render without a hydration mismatch. */
-  useEffect(() => {
-    const stored = readSession();
-    currentSession.current = stored;
-    setSession(stored);
-    setReady(true);
+  const dispatch = useCallback((event: AuthSessionEvent): boolean => {
+    const current = stateRef.current;
+    const next = transitionAuthSession(current, event);
+
+    if (next === current) return false;
+
+    stateRef.current = next;
+    setState(next);
+
+    return true;
   }, []);
-  /* eslint-enable react/set-state-in-effect, react-you-might-not-need-an-effect/no-initialize-state */
+
+  useEffect(() => {
+    dispatch({ type: "session-restored", session: readSession() });
+  }, [dispatch]);
 
   const getToken = useCallback(
     async (forceRefresh: boolean): Promise<string | null> => {
-      const published = currentSession.current;
+      const current = stateRef.current;
+      const published = sessionOf(current);
 
       if (!published) return null;
 
@@ -64,28 +77,37 @@ export function AppAuthProvider({ children }: { children: ReactNode }) {
       const expired = published.expiresAt <= Date.now();
 
       if (!forceRefresh && stillValid) return published.idToken;
-      const epoch = sessionEpoch.current;
+      const epoch = current.epoch;
 
       if (!refreshInFlight.current) {
+        dispatch({ type: "refresh-started", epoch });
+
         const run = refreshSession(config, published).then((result) => {
           if (refreshInFlight.current === run) refreshInFlight.current = null;
 
-          if (epoch !== sessionEpoch.current) return result;
+          if (epoch !== stateRef.current.epoch) return result;
 
-          if (currentSession.current !== published) return result;
+          switch (result.status) {
+            case "refreshed":
+              if (dispatch({ type: "refresh-succeeded", epoch, session: result.session })) {
+                writeSession(result.session);
+              }
 
-          if (result.status === "refreshed") {
-            writeSession(result.session);
-            currentSession.current = result.session;
-            setSession(result.session);
-          } else if (result.status === "rejected") {
-            writeSession(null);
-            currentSession.current = null;
-            setSession(null);
-          } else if (result.reason === "no_refresh_token" && expired) {
-            writeSession(null);
-            currentSession.current = null;
-            setSession(null);
+              break;
+            case "rejected":
+              if (dispatch({ type: "refresh-rejected", epoch })) writeSession(null);
+
+              break;
+            case "unavailable":
+              if (
+                dispatch({ type: "refresh-unavailable", epoch, reason: result.reason, expired }) &&
+                result.reason === "no_refresh_token" &&
+                expired
+              ) {
+                writeSession(null);
+              }
+
+              break;
           }
 
           return result;
@@ -96,7 +118,7 @@ export function AppAuthProvider({ children }: { children: ReactNode }) {
 
       const result = await refreshInFlight.current;
 
-      if (epoch !== sessionEpoch.current) return null;
+      if (epoch !== stateRef.current.epoch) return null;
 
       if (result.status === "refreshed") return result.session.idToken;
 
@@ -104,7 +126,7 @@ export function AppAuthProvider({ children }: { children: ReactNode }) {
 
       return null;
     },
-    [config],
+    [config, dispatch],
   );
 
   const signIn = useCallback(async () => {
@@ -115,47 +137,58 @@ export function AppAuthProvider({ children }: { children: ReactNode }) {
     }
 
     await beginSignIn(config, `${env.VITE_APP_URL}/auth/callback`);
-  }, [config]);
-
-  const replaceSession = useCallback((next: Session | null) => {
-    sessionEpoch.current += 1;
-    refreshInFlight.current = null;
-    writeSession(next);
-    currentSession.current = next;
-    setSession(next);
-  }, []);
+    dispatch({ type: "sign-in-started" });
+  }, [config, dispatch]);
 
   const signOut = useCallback(() => {
-    replaceSession(null);
-  }, [replaceSession]);
+    refreshInFlight.current = null;
+    writeSession(null);
+    dispatch({ type: "signed-out" });
+  }, [dispatch]);
 
   const complete = useCallback(
-    async (code: string, state: string) => {
+    async (code: string, returnedState: string) => {
       if (!config) throw new Error("Sign-in is not configured");
-      const next = await completeSignIn(config, code, state);
-      replaceSession(next);
+
+      if (!dispatch({ type: "callback-started" })) return;
+
+      try {
+        const next = await completeSignIn(config, code, returnedState);
+
+        refreshInFlight.current = null;
+        writeSession(next);
+        dispatch({ type: "callback-succeeded", session: next });
+      } catch (cause: unknown) {
+        dispatch({
+          type: "callback-failed",
+          message: cause instanceof Error ? cause.message : "Sign-in failed.",
+        });
+        throw cause;
+      }
     },
-    [config, replaceSession],
+    [config, dispatch],
   );
 
   const value = useMemo<AuthContextValue>(
     () => ({
-      isLoading: !ready,
-      isAuthenticated: session !== null,
+      isLoading: state.kind === "booting",
+      isAuthenticated: sessionOf(state) !== null,
       signIn,
       signOut,
       completeSignIn: complete,
       getToken,
     }),
-    [ready, session, signIn, signOut, complete, getToken],
+    [state, signIn, signOut, complete, getToken],
   );
 
   /* eslint-disable react/hooks -- The provider needs the hook function, not its result. */
   return (
     <AuthContext.Provider value={value}>
-      <ConvexProviderWithAuth client={convex} useAuth={useConvexAuthFromOidc}>
-        <EnsureUser>{children}</EnsureUser>
-      </ConvexProviderWithAuth>
+      <AuthSessionContext.Provider value={state}>
+        <ConvexProviderWithAuth client={convex} useAuth={useConvexAuthFromOidc}>
+          <EnsureUser>{children}</EnsureUser>
+        </ConvexProviderWithAuth>
+      </AuthSessionContext.Provider>
     </AuthContext.Provider>
   );
   /* eslint-enable react/hooks */
@@ -199,6 +232,14 @@ export function useAuth(): AuthContextValue {
   const value = useContext(AuthContext);
 
   if (!value) throw new Error("useAuth must be used inside AppAuthProvider");
+
+  return value;
+}
+
+export function useAuthSessionState(): AuthSessionState {
+  const value = useContext(AuthSessionContext);
+
+  if (!value) throw new Error("useAuthSessionState must be used inside AppAuthProvider");
 
   return value;
 }

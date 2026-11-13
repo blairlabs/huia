@@ -19,13 +19,23 @@ import {
 import { validationError, zMutation } from "../lib/zodMutations";
 import { MAX_NOTIFICATIONS_PER_ORG } from "./notificationLimits";
 import {
-  newEmailVerificationState,
+  applyEmailVerificationEvent,
+  newVerificationCode,
   scheduleNotificationVerificationEmail,
 } from "./emailVerification";
 import { sendNotification } from "./delivery";
 import { brandFor, storedFingerprint, type NotificationTarget } from "./targets";
-
-const EMAIL_VERIFICATION_MAX_ATTEMPTS = 5;
+import {
+  EMAIL_VERIFICATION_REJECTION_MESSAGES,
+  emailVerificationFields,
+  deriveEmailVerificationState,
+  transitionEmailVerification,
+} from "@/shared/notification-verification";
+import {
+  notificationDeliveryFields,
+  deriveNotificationDeliveryState,
+  transitionNotificationDelivery,
+} from "@/shared/notification-delivery";
 
 function connectionOrThrow(input: NotificationConnectionInput) {
   const validation = validateNotificationConnection(input);
@@ -75,7 +85,16 @@ export const create = zMutation({
     const { enabledEvents } = args;
     const label = args.label || undefined;
     const now = Date.now();
-    const verification = connection.channel === "email" ? newEmailVerificationState(now) : null;
+
+    const verification =
+      connection.channel === "email"
+        ? emailVerificationFields(
+            transitionEmailVerification(
+              { kind: "awaiting-code" },
+              { type: "address-changed", code: newVerificationCode(), now },
+            ).state,
+          )
+        : null;
 
     const notificationId = await ctx.db.insert("notifications", {
       orgId: org._id,
@@ -111,30 +130,26 @@ export const update = zMutation({
       existing.connection.channel === "email" &&
       existing.connection.address === connection.address;
 
-    const verification =
-      connection.channel === "email" && !keepsVerification ? newEmailVerificationState(now) : null;
+    const health = deriveNotificationDeliveryState(existing);
 
-    const status = changed
-      ? {}
-      : {
-          lastAttemptAt: existing.lastAttemptAt,
-          lastSuccessAt: existing.lastSuccessAt,
-          lastError: existing.lastError,
-        };
+    const delivery = changed
+      ? transitionNotificationDelivery(health, { type: "connection-changed" })
+      : health;
 
-    const emailFields =
+    const verification = deriveEmailVerificationState(existing, now);
+
+    const verificationFields =
       connection.channel !== "email"
-        ? {}
-        : keepsVerification
-          ? {
-              emailVerifiedAt: existing.emailVerifiedAt,
-              emailVerificationCode: existing.emailVerificationCode,
-              emailVerificationSentAt: existing.emailVerificationSentAt,
-              emailVerificationExpiresAt: existing.emailVerificationExpiresAt,
-              emailVerificationAttempts: existing.emailVerificationAttempts,
-              emailVerificationError: existing.emailVerificationError,
-            }
-          : (verification ?? {});
+        ? emailVerificationFields({ kind: "awaiting-code" })
+        : emailVerificationFields(
+            keepsVerification
+              ? verification
+              : transitionEmailVerification(verification, {
+                  type: "address-changed",
+                  code: newVerificationCode(),
+                  now,
+                }).state,
+          );
 
     await ctx.db.replace("notifications", existing._id, {
       orgId: org._id,
@@ -142,11 +157,13 @@ export const update = zMutation({
       enabledEvents,
       connection,
       updatedAt: now,
-      ...status,
-      ...emailFields,
+      ...notificationDeliveryFields(delivery),
+      ...verificationFields,
     });
 
-    if (verification) await scheduleNotificationVerificationEmail(ctx, existing._id);
+    if (connection.channel === "email" && !keepsVerification) {
+      await scheduleNotificationVerificationEmail(ctx, existing._id);
+    }
   },
 });
 
@@ -173,53 +190,21 @@ export const verifyEmail = zMutation({
   handler: async (ctx, args) => {
     const org = await requireAdminOrganization(ctx);
     const notification = await emailNotificationForAdmin(ctx, org._id, args.notificationId);
+    const now = Date.now();
 
-    if (notification.emailVerifiedAt !== undefined) return { ok: true as const };
+    const transition = await applyEmailVerificationEvent(
+      ctx,
+      notification,
+      { type: "code-entered", code: args.code, now },
+      now,
+    );
 
-    if (!notification.emailVerificationCode) {
-      return { ok: false as const, error: "Request a new verification code" };
-    }
-
-    if (
-      !notification.emailVerificationExpiresAt ||
-      Date.now() > notification.emailVerificationExpiresAt
-    ) {
+    if (transition.outcome === "rejected") {
       return {
         ok: false as const,
-        error: "That verification code has expired. Send a new one.",
+        error: EMAIL_VERIFICATION_REJECTION_MESSAGES[transition.reason],
       };
     }
-
-    if (args.code !== notification.emailVerificationCode) {
-      const attempts = (notification.emailVerificationAttempts ?? 0) + 1;
-
-      if (attempts >= EMAIL_VERIFICATION_MAX_ATTEMPTS) {
-        await ctx.db.patch("notifications", notification._id, {
-          emailVerificationCode: undefined,
-          emailVerificationExpiresAt: undefined,
-          emailVerificationAttempts: 0,
-        });
-
-        return {
-          ok: false as const,
-          error: "Too many incorrect attempts. Send a new code.",
-        };
-      }
-
-      await ctx.db.patch("notifications", notification._id, {
-        emailVerificationAttempts: attempts,
-      });
-
-      return { ok: false as const, error: "That verification code is not correct" };
-    }
-
-    await ctx.db.patch("notifications", notification._id, {
-      emailVerifiedAt: Date.now(),
-      emailVerificationCode: undefined,
-      emailVerificationExpiresAt: undefined,
-      emailVerificationAttempts: undefined,
-      emailVerificationError: undefined,
-    });
 
     return { ok: true as const };
   },
@@ -231,13 +216,16 @@ export const resendEmailVerification = mutation({
     const org = await requireAdminOrganization(ctx);
 
     const notification = await emailNotificationForAdmin(ctx, org._id, args.notificationId);
+    const now = Date.now();
 
-    if (notification.emailVerifiedAt !== undefined) return;
+    const transition = await applyEmailVerificationEvent(
+      ctx,
+      notification,
+      { type: "code-resent", code: newVerificationCode(), now },
+      now,
+    );
 
-    await ctx.db.patch("notifications", notification._id, {
-      ...newEmailVerificationState(),
-      emailVerificationError: undefined,
-    });
+    if (transition.outcome !== "applied") return;
 
     await scheduleNotificationVerificationEmail(ctx, notification._id);
   },

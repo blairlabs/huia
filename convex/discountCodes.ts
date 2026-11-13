@@ -6,8 +6,11 @@ import { requireEventEditable, requireEventWithMembership } from "@/convex/lib/e
 import { CAPPED_LIST_READ_LIMIT, toCappedList } from "@/shared/capped-list";
 import { eventDashboardUrl, scheduleEventNotification } from "./notifications/notificationTriggers";
 import {
+  canRedeemDiscountCode,
   createDiscountCodeArgs,
+  DISCOUNT_CODE_MESSAGES,
   discountValueError,
+  isDiscountCodeExhausted,
   updateDiscountCodeArgs,
   validityWindowError,
 } from "@/shared/discount-codes";
@@ -48,16 +51,6 @@ function assertValidityWindow(validFrom?: number, validUntil?: number): void {
   if (issue) throw validationError([issue.path], issue.message);
 }
 
-function assertDiscountWindowOpen(codeDoc: Doc<"discountCodes">, now: number): void {
-  if (codeDoc.validFrom !== undefined && now < codeDoc.validFrom) {
-    throw new ConvexError("This discount code is not yet open");
-  }
-
-  if (codeDoc.validUntil !== undefined && now >= codeDoc.validUntil) {
-    throw new ConvexError("This discount code has expired");
-  }
-}
-
 export async function findDiscountCode(
   ctx: MutationCtx,
   eventId: Id<"events">,
@@ -81,15 +74,12 @@ export async function resolveDiscount(
 
   const codeDoc = await findDiscountCode(ctx, event._id, codeString);
 
-  if (!codeDoc || !codeDoc.active) throw new ConvexError("Invalid or inactive discount code");
-
-  assertDiscountWindowOpen(codeDoc, Date.now());
+  if (!codeDoc) throw new ConvexError(DISCOUNT_CODE_MESSAGES.inactive);
 
   const ownHolds = releasableHolds.filter((id) => id === codeDoc._id).length;
+  const redemption = canRedeemDiscountCode(codeDoc, Date.now(), ownHolds);
 
-  if (codeDoc.maxUses !== undefined && codeDoc.usedCount - ownHolds >= codeDoc.maxUses) {
-    throw new ConvexError("This discount code has reached its usage limit");
-  }
+  if (!redemption.redeemable) throw new ConvexError(redemption.message);
 
   return {
     codeDoc,
@@ -105,8 +95,8 @@ export async function reserveDiscountUse(
 
   if (!fresh) return;
 
-  if (fresh.maxUses !== undefined && fresh.usedCount >= fresh.maxUses) {
-    throw new ConvexError("This discount code has reached its usage limit");
+  if (isDiscountCodeExhausted(fresh)) {
+    throw new ConvexError(DISCOUNT_CODE_MESSAGES.exhausted);
   }
 
   await ctx.db.patch("discountCodes", fresh._id, {

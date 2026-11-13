@@ -5,13 +5,18 @@ import type { Doc, Id } from "./_generated/dataModel";
 import type { MutationCtx, QueryCtx } from "./_generated/server";
 import { requireAdmin, requireOrganization } from "./lib/auth";
 import {
-  assertValidStatusTransition,
+  assertEventLifecycle,
   getEventWithMembership,
   getPublicEventBySlug,
   requireEventEditable,
   requireEventWithMembership,
 } from "@/convex/lib/events";
-import { PUBLIC_EVENT_STATUSES, isPublicEventStatus } from "@/shared/event-status";
+import {
+  PUBLIC_EVENT_STATUSES,
+  deriveEventLifecycle,
+  eventStatusTransition,
+  type EventStatus,
+} from "@/shared/event-status";
 import { CAPPED_LIST_READ_LIMIT, toCappedList } from "@/shared/capped-list";
 import { imageStoragePreview, validateImageStorage } from "@/convex/lib/images";
 import { LIST_LIMIT, EVENT_IMAGE_MAX_BYTES } from "@/shared/limits";
@@ -23,7 +28,7 @@ import {
 } from "@/shared/events";
 import { validationError, zMutation } from "./lib/zodMutations";
 import { assertCoordinates } from "./lib/geo";
-import { isEventFull, spotsRemaining } from "./lib/capacity";
+import { isEventFull, spotsRemaining } from "./lib/seats";
 import { eventDashboardUrl, scheduleEventNotification } from "./notifications/notificationTriggers";
 import { countOwnSeatHolds } from "@/shared/checkout-attempt";
 import { listActiveParticipantFields, listParticipantFields } from "./lib/participantFields";
@@ -38,6 +43,19 @@ import { claimSponsorLogoStorage, isStorageInUse } from "./lib/storageReferences
 
 function lastDaySort(startDate: number | undefined, endDate: number | undefined) {
   return endDate ?? startDate ?? Number.MAX_SAFE_INTEGER;
+}
+
+function eventStatusFields(
+  status: EventStatus,
+  previewToken?: string,
+): Pick<Doc<"events">, "status" | "isPublic" | "previewToken"> {
+  const lifecycle = deriveEventLifecycle(status);
+
+  return {
+    status,
+    isPublic: lifecycle.isPublic,
+    previewToken: lifecycle.previewLinkAvailable ? (previewToken ?? randomToken()) : undefined,
+  };
 }
 
 function withoutSystemFields<T extends { _id: unknown; _creationTime: number }>(
@@ -195,7 +213,9 @@ export const getPreview = query({
       .withIndex("by_preview_token", (q) => q.eq("previewToken", token))
       .unique();
 
-    if (!event || event.slug !== eventSlug || event.status !== "draft") return null;
+    if (!event || event.slug !== eventSlug) return null;
+
+    if (!deriveEventLifecycle(event.status).previewLinkAvailable) return null;
 
     const org = await ctx.db.get("organizations", event.orgId);
 
@@ -231,14 +251,10 @@ export async function insertEvent(
     ...fields
   }: NewEventFields,
 ): Promise<Id<"events">> {
-  const isPublic = isPublicEventStatus(status);
-
   const eventId = await ctx.db.insert("events", {
     ...fields,
+    ...eventStatusFields(status),
     slug: await uniqueEventSlug(ctx, fields.name),
-    status,
-    isPublic,
-    previewToken: status === "draft" ? randomToken() : undefined,
     ticketPriceCents,
     capacity,
     allowMultipleRegistrationsPerEmail,
@@ -285,9 +301,7 @@ export const duplicate = zMutation({
       ...withoutSystemFields(source),
       name: trimmedName,
       slug: await uniqueEventSlug(ctx, trimmedName),
-      status: "draft",
-      isPublic: false,
-      previewToken: randomToken(),
+      ...eventStatusFields("draft"),
       imageUploadId: undefined,
       registeredCount: 0,
       checkedInCount: 0,
@@ -516,7 +530,7 @@ export const regeneratePreviewToken = mutation({
   handler: async (ctx, { eventId }) => {
     const event = await requireEventEditable(ctx, eventId);
 
-    if (event.status !== "draft") {
+    if (!deriveEventLifecycle(event.status).previewLinkAvailable) {
       throw new ConvexError("Preview links are only available for draft events");
     }
 
@@ -735,24 +749,24 @@ export const setStatus = mutation({
 
     if (!event) throw new ConvexError("Event not found");
     await requireAdmin(ctx, event.orgId);
-    assertValidStatusTransition(event.status, status);
+    assertEventLifecycle(event);
 
-    const previousStatus = event.status;
-    const isPublic = isPublicEventStatus(status);
+    const transition = eventStatusTransition(event.status, status);
 
-    const patch: Partial<Doc<"events">> = {
-      status,
-      isPublic,
-      updatedAt: Date.now(),
-    };
-
-    if (previousStatus === "draft" && status !== "draft") {
-      patch.previewToken = undefined;
+    if (transition.kind === "illegal") {
+      throw new ConvexError(
+        `Cannot change event status from ${transition.from} to ${transition.to}`,
+      );
     }
 
-    await ctx.db.patch("events", eventId, patch);
+    if (transition.kind === "unchanged") return;
 
-    if (event.status !== "accepting" && status === "accepting") {
+    await ctx.db.patch("events", eventId, {
+      ...eventStatusFields(transition.to, event.previewToken),
+      updatedAt: Date.now(),
+    });
+
+    if (transition.to === "accepting") {
       await ctx.scheduler.runAfter(0, internal.waitlist.queueNotificationBatch, { eventId });
     }
 
@@ -760,7 +774,7 @@ export const setStatus = mutation({
 
     if (!updated) return;
 
-    if (previousStatus !== status && status === "closed") {
+    if (transition.to === "closed") {
       await scheduleEventNotification(ctx, {
         orgId: updated.orgId,
         kind: "event.closed",
@@ -769,17 +783,17 @@ export const setStatus = mutation({
       });
     }
 
-    if (previousStatus !== status && status === "accepting") {
+    if (transition.to === "accepting") {
       await scheduleEventNotification(ctx, {
         orgId: updated.orgId,
         kind: "event.registration_opened",
         event: updated,
-        previousStatus,
+        previousStatus: transition.from,
         url: eventDashboardUrl(eventId, "settings"),
       });
     }
 
-    if (previousStatus === "draft" && (status === "waitlist" || status === "accepting")) {
+    if (transition.event === "publish-to-waitlist" || transition.event === "publish-accepting") {
       await scheduleEventNotification(ctx, {
         orgId: updated.orgId,
         kind: "event.published",

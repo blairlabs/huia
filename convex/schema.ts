@@ -113,7 +113,6 @@ const templateFieldSnapshot = v.object({
 });
 
 const campaignStatus = v.union(
-  v.literal("draft"),
   v.literal("scheduled"),
   v.literal("sending"),
   v.literal("sent"),
@@ -237,7 +236,7 @@ export default defineSchema({
     // eslint-disable-next-line @convex-dev/no-duplicate-indexes -- by_event lists entries by creation time; by_event_and_email filters by email.
     .index("by_event", ["eventId"])
     .index("by_event_and_email", ["eventId", "email"])
-    .index("by_event_and_notification_queued_at", ["eventId", "notificationQueuedAt"])
+    .index("by_event_and_pending_notification", ["eventId", "notificationQueuedAt", "notifiedAt"])
     .index("by_event_and_notified_at", ["eventId", "notifiedAt"]),
 
   registrations: defineTable({

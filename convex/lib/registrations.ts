@@ -7,7 +7,7 @@ import { type ParticipantAnswerValue, participantAnswerError } from "@/shared/pa
 import { validationError } from "./zodMutations";
 import { incrementFieldAnswerCountsFromValues } from "@/convex/lib/participantFieldAnswerCounts";
 import { randomToken } from "./tokens";
-import { isEventFull } from "./capacity";
+import { isEventFull } from "./seats";
 import {
   eventDashboardUrl,
   scheduleEventNotification,

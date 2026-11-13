@@ -72,7 +72,7 @@ export function transitionCampaign(
             },
             [{ type: "cancelScheduledDispatch" }, { type: "startDispatch" }],
           )
-        : rejected(current, "Only scheduled emails can be sent now");
+        : rejected(current, "Only a scheduled Campaign can be sent now");
     case "cancellation-requested":
       return current.kind === "scheduled"
         ? applied(
@@ -80,7 +80,7 @@ export function transitionCampaign(
             { status: "canceled", dispatchFunctionId: undefined, updatedAt: event.now },
             [{ type: "cancelScheduledDispatch" }],
           )
-        : rejected(current, "Only scheduled emails can be cancelled");
+        : rejected(current, "Only a scheduled Campaign can be cancelled");
     case "dispatch-started":
       return current.kind === "scheduled" ||
         (current.kind === "sending" && !current.dispatchStarted)

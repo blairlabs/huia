@@ -14,15 +14,10 @@ import {
 } from "@/shared/limits";
 import {
   assertSeatsAvailable,
-  expirePendingCheckout,
   MAX_PENDING_CHECKOUTS_PER_EMAIL,
   reserveSeats,
 } from "../lib/capacity";
-import {
-  applyCheckoutEvent,
-  scheduleHoldRelease,
-  scheduleStripeSessionExpiry,
-} from "./transitions";
+import { applyCheckoutEvent, applyCheckoutEventById, scheduleHoldRelease } from "./transitions";
 import { deriveCheckoutState } from "./state";
 import { holdSeat } from "./seatHold";
 import { requireEventWithMembership, requirePublicEventBySlug } from "../lib/events";
@@ -344,14 +339,7 @@ async function expireSupersededAttempts(
   for (const superseded of attempts) {
     if (superseded._id === reusableId) continue;
 
-    await expirePendingCheckout(ctx, superseded, now);
-
-    if (superseded.stripeSessionId) {
-      await scheduleStripeSessionExpiry(ctx, {
-        stripeSessionId: superseded.stripeSessionId,
-        stripeExpiresAt: superseded.stripeExpiresAt,
-      });
-    }
+    await applyCheckoutEventById(ctx, superseded._id, { type: "checkout-superseded", now });
   }
 }
 
@@ -769,7 +757,7 @@ export const sweepExpired = internalMutation({
       .take(SWEEP_BATCH);
 
     for (const checkout of expired) {
-      await expirePendingCheckout(ctx, checkout, now);
+      await applyCheckoutEventById(ctx, checkout._id, { type: "checkout-expired", now });
     }
 
     if (expired.length === SWEEP_BATCH) {

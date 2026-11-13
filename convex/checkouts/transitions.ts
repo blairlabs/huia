@@ -105,8 +105,6 @@ export async function applyCheckoutEvent(
   checkout: Doc<"checkoutSessions">,
   event: CheckoutEvent,
 ): Promise<CheckoutTransition> {
-  assertCheckoutInvariants(checkout);
-
   return await commitTransition(
     transitionCheckout(deriveCheckoutState(checkout, event.now), event),
     async (fields) => {
@@ -115,4 +113,14 @@ export async function applyCheckoutEvent(
     },
     async (effect) => await runEffect(ctx, checkout, effect),
   );
+}
+
+export async function applyCheckoutEventById(
+  ctx: MutationCtx,
+  checkoutId: Id<"checkoutSessions">,
+  event: CheckoutEvent,
+): Promise<CheckoutTransition | null> {
+  const checkout = await ctx.db.get("checkoutSessions", checkoutId);
+
+  return checkout ? await applyCheckoutEvent(ctx, checkout, event) : null;
 }

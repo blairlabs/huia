@@ -165,10 +165,10 @@ test("queue ignores entries that are queued or notified", () => {
   }
 });
 
-test("send-succeeded moves a matching queued entry to notified", () => {
+test("email-handed-off moves a matching queued entry to notified", () => {
   expect(
     transitionWaitlistNotification(queuedNotification, {
-      type: "send-succeeded",
+      type: "email-handed-off",
       at: 40,
       queuedAt: 10,
     }),
@@ -184,8 +184,8 @@ test("send-succeeded moves a matching queued entry to notified", () => {
   });
 });
 
-test("send-succeeded ignores a stale queue stamp or an entry that is not queued", () => {
-  const stale = { type: "send-succeeded", at: 40, queuedAt: 11 } as const;
+test("email-handed-off ignores a stale queue stamp or an entry that is not queued", () => {
+  const stale = { type: "email-handed-off", at: 40, queuedAt: 11 } as const;
 
   expect(transitionWaitlistNotification(queuedNotification, stale)).toEqual({
     outcome: "ignored",
@@ -193,14 +193,14 @@ test("send-succeeded ignores a stale queue stamp or an entry that is not queued"
   });
   expect(
     transitionWaitlistNotification(notifiedNotification, {
-      type: "send-succeeded",
+      type: "email-handed-off",
       at: 40,
       queuedAt: 10,
     }),
   ).toEqual({ outcome: "ignored", state: notifiedNotification });
   expect(
     transitionWaitlistNotification(idleNotification, {
-      type: "send-succeeded",
+      type: "email-handed-off",
       at: 40,
       queuedAt: 10,
     }),

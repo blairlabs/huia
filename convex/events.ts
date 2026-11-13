@@ -28,7 +28,7 @@ import {
 } from "@/shared/events";
 import { validationError, zMutation } from "./lib/zodMutations";
 import { assertCoordinates } from "./lib/geo";
-import { isEventFull, spotsRemaining } from "./lib/capacity";
+import { isEventFull, spotsRemaining } from "./lib/seats";
 import { eventDashboardUrl, scheduleEventNotification } from "./notifications/notificationTriggers";
 import { countOwnSeatHolds } from "@/shared/checkout-attempt";
 import { listActiveParticipantFields, listParticipantFields } from "./lib/participantFields";
@@ -47,13 +47,14 @@ function lastDaySort(startDate: number | undefined, endDate: number | undefined)
 
 function eventStatusFields(
   status: EventStatus,
+  previewToken?: string,
 ): Pick<Doc<"events">, "status" | "isPublic" | "previewToken"> {
   const lifecycle = deriveEventLifecycle(status);
 
   return {
     status,
     isPublic: lifecycle.isPublic,
-    previewToken: lifecycle.previewLinkAvailable ? randomToken() : undefined,
+    previewToken: lifecycle.previewLinkAvailable ? (previewToken ?? randomToken()) : undefined,
   };
 }
 
@@ -760,12 +761,8 @@ export const setStatus = mutation({
 
     if (transition.kind === "unchanged") return;
 
-    const lifecycle = deriveEventLifecycle(transition.to);
-
     await ctx.db.patch("events", eventId, {
-      status: transition.to,
-      isPublic: lifecycle.isPublic,
-      previewToken: lifecycle.previewLinkAvailable ? event.previewToken : undefined,
+      ...eventStatusFields(transition.to, event.previewToken),
       updatedAt: Date.now(),
     });
 

@@ -54,6 +54,7 @@ export type CheckoutEvent =
   | { type: "async-payment-started"; now: number; holdMs: number }
   | { type: "checkout-completed"; now: number; registrationId: Id<"registrations"> }
   | { type: "checkout-expired"; now: number }
+  | { type: "checkout-superseded"; now: number }
   | { type: "checkout-refunded"; now: number; stripeSessionId: string }
   | { type: "ticket-handoff-closed"; now: number }
   | { type: "refund-succeeded"; now: number }
@@ -284,6 +285,23 @@ function refundCheckout(
   );
 }
 
+function expireCheckout(
+  state: PendingCheckoutState,
+  now: number,
+  stripeEffects: CheckoutEffect[],
+): CheckoutTransition {
+  return applied(
+    {
+      kind: "expired",
+      checkoutId: state.checkoutId,
+      eventId: state.eventId,
+      discountCodeId: state.discountCodeId,
+    },
+    { status: "expired", discountUseReserved: false, seatHeld: false, updatedAt: now },
+    [...reservationEffects(state), ...stripeEffects],
+  );
+}
+
 function transitionPending(state: PendingCheckoutState, event: CheckoutEvent): CheckoutTransition {
   switch (event.type) {
     case "stripe-session-attached":
@@ -303,20 +321,14 @@ function transitionPending(state: PendingCheckoutState, event: CheckoutEvent): C
     case "checkout-completed":
       return completeCheckout(state, event, !state.discountReserved);
     case "checkout-expired":
-      return applied(
-        {
-          kind: "expired",
-          checkoutId: state.checkoutId,
-          eventId: state.eventId,
-          discountCodeId: state.discountCodeId,
-        },
-        {
-          status: "expired",
-          discountUseReserved: false,
-          seatHeld: false,
-          updatedAt: event.now,
-        },
-        reservationEffects(state),
+      return expireCheckout(state, event.now, []);
+    case "checkout-superseded":
+      return expireCheckout(
+        state,
+        event.now,
+        state.stripeSession.kind === "attached"
+          ? [{ type: "expireStripeSession", stripeSessionId: state.stripeSession.id }]
+          : [],
       );
     case "checkout-refunded":
       return refundCheckout(state, event, reservationEffects(state));
@@ -341,6 +353,7 @@ function transitionCompleted(
         : applied({ ...state, ticketHandoff: "closed" }, { ticketHandoffOpen: false }, []);
     case "async-payment-started":
     case "checkout-expired":
+    case "checkout-superseded":
     case "refund-succeeded":
     case "refund-failed":
       return ignored(state);
@@ -360,6 +373,7 @@ function transitionExpired(state: ExpiredCheckoutState, event: CheckoutEvent): C
       return refundCheckout(state, event, []);
     case "async-payment-started":
     case "checkout-expired":
+    case "checkout-superseded":
     case "refund-succeeded":
     case "refund-failed":
       return ignored(state);
@@ -393,6 +407,7 @@ function transitionRefunded(
           );
     case "async-payment-started":
     case "checkout-expired":
+    case "checkout-superseded":
       return ignored(state);
     case "checkout-completed":
     case "checkout-refunded":

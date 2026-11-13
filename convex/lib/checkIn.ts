@@ -1,4 +1,3 @@
-import { ConvexError } from "convex/values";
 import type { Doc, Id } from "../_generated/dataModel";
 import type { MutationCtx } from "../_generated/server";
 import {
@@ -10,15 +9,21 @@ export type TicketCheckInState =
   | { kind: "not-checked-in" }
   | { kind: "checked-in"; checkedInAt: number; checkedInBy: Id<"memberships"> | undefined };
 
-export type TicketCheckInEvent =
-  | { type: "check-in-requested"; at: number; membershipId: Id<"memberships"> }
-  | { type: "undo-requested"; at: number };
+type CheckInRequested = { type: "check-in-requested"; at: number; membershipId: Id<"memberships"> };
 
-export type TicketCheckInTransition =
+type UndoRequested = { type: "undo-requested"; at: number };
+
+export type TicketCheckInEvent = CheckInRequested | UndoRequested;
+
+export type CheckInOutcome =
   | { kind: "checked-in"; checkedInAt: number; membershipId: Id<"memberships"> }
+  | { kind: "already-checked-in"; checkedInAt: number };
+
+export type UndoCheckInOutcome =
   | { kind: "undone"; previousCheckedInAt: number }
-  | { kind: "already-checked-in"; checkedInAt: number }
   | { kind: "not-checked-in" };
+
+export type TicketCheckInTransition = CheckInOutcome | UndoCheckInOutcome;
 
 export type TicketCheckInOptions = {
   notify?: boolean;
@@ -33,6 +38,18 @@ export function deriveTicketCheckInState(
   return { kind: "checked-in", checkedInAt: ticket.checkedInAt, checkedInBy: ticket.checkedInBy };
 }
 
+export function transitionTicketCheckIn(
+  state: TicketCheckInState,
+  event: CheckInRequested,
+): CheckInOutcome;
+export function transitionTicketCheckIn(
+  state: TicketCheckInState,
+  event: UndoRequested,
+): UndoCheckInOutcome;
+export function transitionTicketCheckIn(
+  state: TicketCheckInState,
+  event: TicketCheckInEvent,
+): TicketCheckInTransition;
 export function transitionTicketCheckIn(
   state: TicketCheckInState,
   event: TicketCheckInEvent,
@@ -54,6 +71,20 @@ export function transitionTicketCheckIn(
   }
 }
 
+async function applyTicketCheckInEvent(
+  ctx: MutationCtx,
+  ticket: Doc<"tickets">,
+  event: Doc<"events">,
+  checkInEvent: CheckInRequested,
+  notify: boolean,
+): Promise<CheckInOutcome>;
+async function applyTicketCheckInEvent(
+  ctx: MutationCtx,
+  ticket: Doc<"tickets">,
+  event: Doc<"events">,
+  checkInEvent: UndoRequested,
+  notify: boolean,
+): Promise<UndoCheckInOutcome>;
 async function applyTicketCheckInEvent(
   ctx: MutationCtx,
   ticket: Doc<"tickets">,
@@ -107,11 +138,9 @@ export async function checkInTicket(
   ctx: MutationCtx,
   ticket: Doc<"tickets">,
   event: Doc<"events">,
-  membershipId: Id<"memberships"> | undefined,
+  membershipId: Id<"memberships">,
   options: TicketCheckInOptions = {},
-): Promise<TicketCheckInTransition> {
-  if (membershipId === undefined) throw new ConvexError("Membership is required to check in");
-
+): Promise<CheckInOutcome> {
   return await applyTicketCheckInEvent(
     ctx,
     ticket,
@@ -126,7 +155,7 @@ export async function undoTicketCheckIn(
   ticket: Doc<"tickets">,
   event: Doc<"events">,
   options: TicketCheckInOptions = {},
-): Promise<TicketCheckInTransition> {
+): Promise<UndoCheckInOutcome> {
   return await applyTicketCheckInEvent(
     ctx,
     ticket,
@@ -134,26 +163,6 @@ export async function undoTicketCheckIn(
     { type: "undo-requested", at: options.now ?? Date.now() },
     options.notify ?? true,
   );
-}
-
-export async function setTicketCheckedIn(
-  ctx: MutationCtx,
-  ticket: Doc<"tickets">,
-  event: Doc<"events">,
-  checkedIn: boolean,
-  membershipId?: Id<"memberships">,
-  notify = true,
-  now = Date.now(),
-): Promise<number | undefined> {
-  const transition = checkedIn
-    ? await checkInTicket(ctx, ticket, event, membershipId, { notify, now })
-    : await undoTicketCheckIn(ctx, ticket, event, { notify, now });
-
-  if (transition.kind === "checked-in" || transition.kind === "already-checked-in") {
-    return transition.checkedInAt;
-  }
-
-  return undefined;
 }
 
 async function notifyCheckIn(

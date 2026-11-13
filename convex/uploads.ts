@@ -88,6 +88,10 @@ async function applyUploadSweep(
   return true;
 }
 
+function clearedPendingUpload(now: number) {
+  return { pendingStorageId: undefined, pendingExpiresAt: undefined, updatedAt: now };
+}
+
 async function sweepEventImageUploads(ctx: MutationCtx, now: number) {
   const uploads = await ctx.db
     .query("eventImageUploads")
@@ -132,11 +136,7 @@ async function sweepOrgBrandingUploads(ctx: MutationCtx, now: number) {
       isStorageCommitted: (storageId) =>
         org?.iconStorageId === storageId || org?.logoStorageId === storageId,
       retainRow: async () => {
-        await ctx.db.patch("orgBrandingUploads", upload._id, {
-          pendingStorageId: undefined,
-          pendingExpiresAt: undefined,
-          updatedAt: now,
-        });
+        await ctx.db.patch("orgBrandingUploads", upload._id, clearedPendingUpload(now));
       },
       removeRow: async () => {},
     });
@@ -161,11 +161,7 @@ async function sweepSponsorLogoUploads(ctx: MutationCtx, now: number) {
       isStorageCommitted: (storageId) =>
         template?.sponsorLogos.some((logo) => logo.storageId === storageId) ?? false,
       retainRow: async () => {
-        await ctx.db.patch("printableSponsorLogoUploads", upload._id, {
-          pendingStorageId: undefined,
-          pendingExpiresAt: undefined,
-          updatedAt: now,
-        });
+        await ctx.db.patch("printableSponsorLogoUploads", upload._id, clearedPendingUpload(now));
       },
       removeRow: async () => {
         await ctx.db.delete("printableSponsorLogoUploads", upload._id);
@@ -193,11 +189,7 @@ async function sweepUserAvatarUploads(ctx: MutationCtx, now: number) {
           upload: { table: "userAvatarUploads", id: upload._id },
         }),
       retainRow: async () => {
-        await ctx.db.patch("userAvatarUploads", upload._id, {
-          pendingStorageId: undefined,
-          pendingExpiresAt: undefined,
-          updatedAt: now,
-        });
+        await ctx.db.patch("userAvatarUploads", upload._id, clearedPendingUpload(now));
       },
       removeRow: async () => {},
     });

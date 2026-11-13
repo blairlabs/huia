@@ -36,7 +36,7 @@ export type WaitlistNotificationState =
 
 export type WaitlistNotificationEvent =
   | { type: "notification-queued"; at: number }
-  | { type: "send-succeeded"; at: number; queuedAt: number }
+  | { type: "email-handed-off"; at: number; queuedAt: number }
   | { type: "send-failed"; at: number; error: string }
   | { type: "queue-released"; at: number }
   | { type: "email-changed"; at: number };
@@ -103,7 +103,7 @@ export function transitionWaitlistNotification(
       return state.kind === "queued" || state.kind === "notified"
         ? ignored(state)
         : moveTo({ kind: "queued", queuedAt: event.at }, event.at);
-    case "send-succeeded":
+    case "email-handed-off":
       return state.kind === "queued" && state.queuedAt === event.queuedAt
         ? moveTo({ kind: "notified", queuedAt: state.queuedAt, notifiedAt: event.at }, event.at)
         : ignored(state);
@@ -517,7 +517,7 @@ export const queueWaitlistOpenEmail = internalMutation({
     if (!entry || entry.email !== args.email) return;
 
     const transition = await applyWaitlistNotificationEvent(ctx, entry, {
-      type: "send-succeeded",
+      type: "email-handed-off",
       at: Date.now(),
       queuedAt: args.notificationQueuedAt,
     });

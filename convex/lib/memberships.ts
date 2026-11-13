@@ -73,16 +73,6 @@ export async function grantAdminMembership(
   return { membershipId, transition };
 }
 
-export async function upsertAdminMembership(
-  ctx: MutationCtx,
-  orgId: Id<"organizations">,
-  userId: Id<"users">,
-): Promise<Id<"memberships">> {
-  const { membershipId } = await grantAdminMembership(ctx, orgId, userId);
-
-  return membershipId;
-}
-
 export async function revokeAdminMembership(
   ctx: MutationCtx,
   membership: Doc<"memberships">,

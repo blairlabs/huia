@@ -1,7 +1,7 @@
 import type { Id } from "../_generated/dataModel";
 import type { MutationCtx } from "../_generated/server";
 import { getOrganization } from "./auth";
-import { upsertAdminMembership } from "./memberships";
+import { grantAdminMembership } from "./memberships";
 import { DEFAULT_TIME_ZONE } from "@/shared/time-zone";
 
 export type IdentityProfile = {
@@ -89,5 +89,5 @@ async function grantFirstAdmin(ctx: MutationCtx, userId: Id<"users">): Promise<v
 
   if (activeAdmin) return;
 
-  await upsertAdminMembership(ctx, orgId, userId);
+  await grantAdminMembership(ctx, orgId, userId);
 }

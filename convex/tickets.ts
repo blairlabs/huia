@@ -5,7 +5,7 @@ import type { Doc, Id } from "./_generated/dataModel";
 import type { MutationCtx, QueryCtx } from "./_generated/server";
 import { requireAdmin } from "./lib/auth";
 import { requireEventWithMembership } from "@/convex/lib/events";
-import { checkInTicket, undoTicketCheckIn } from "./lib/checkIn";
+import { checkInTicket, undoTicketCheckIn, type CheckInOutcome } from "./lib/checkIn";
 import { sendConfirmationResend, type ConfirmationResendTarget } from "./lib/confirmationResends";
 import type { ConfirmationSendResult } from "@/shared/confirmation-email";
 import { getIconUrl } from "@/convex/organizations";
@@ -146,6 +146,13 @@ async function requireOrganiserForRollingPayload(
   return { ticket, event, membership };
 }
 
+function checkInResponse(outcome: CheckInOutcome) {
+  return {
+    alreadyCheckedIn: outcome.kind === "already-checked-in",
+    checkedInAt: outcome.checkedInAt,
+  };
+}
+
 export const checkInWithRollingQr = mutation({
   args: { eventId: v.id("events"), payload: v.string() },
   handler: async (ctx, { eventId, payload }) => {
@@ -157,13 +164,7 @@ export const checkInWithRollingQr = mutation({
 
     const transition = await checkInTicket(ctx, ticket, event, membership._id);
 
-    if (transition.kind === "already-checked-in") {
-      return { alreadyCheckedIn: true, checkedInAt: transition.checkedInAt };
-    }
-
-    if (transition.kind !== "checked-in") throw new ConvexError("Check-in did not record a time");
-
-    return { alreadyCheckedIn: false, checkedInAt: transition.checkedInAt };
+    return checkInResponse(transition);
   },
 });
 
@@ -179,13 +180,7 @@ export const checkInByTicketId = mutation({
     const { event, membership } = await requireOrganiserForTicket(ctx, ticket);
     const transition = await checkInTicket(ctx, ticket, event, membership._id);
 
-    if (transition.kind === "already-checked-in") {
-      return { alreadyCheckedIn: true, checkedInAt: transition.checkedInAt };
-    }
-
-    if (transition.kind !== "checked-in") throw new ConvexError("Check-in did not record a time");
-
-    return { alreadyCheckedIn: false, checkedInAt: transition.checkedInAt };
+    return checkInResponse(transition);
   },
 });
 

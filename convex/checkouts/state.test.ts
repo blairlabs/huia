@@ -101,6 +101,7 @@ function events(ids: CheckoutIds): Record<CheckoutEventType, CheckoutEvent> {
       registrationId: ids.registrationId,
     },
     "checkout-expired": { type: "checkout-expired", now: NOW },
+    "checkout-superseded": { type: "checkout-superseded", now: NOW },
     "checkout-refunded": { type: "checkout-refunded", now: NOW, stripeSessionId: "cs_test" },
     "ticket-handoff-closed": { type: "ticket-handoff-closed", now: NOW },
     "refund-succeeded": { type: "refund-succeeded", now: NOW },
@@ -207,6 +208,7 @@ const EXPECTED_OUTCOMES: Record<
     "stripe-session-attached": "applied",
     "async-payment-started": "applied",
     "checkout-completed": "applied",
+    "checkout-superseded": "applied",
     "checkout-expired": "applied",
     "checkout-refunded": "applied",
     "ticket-handoff-closed": "rejected",
@@ -217,6 +219,7 @@ const EXPECTED_OUTCOMES: Record<
     "stripe-session-attached": "applied",
     "async-payment-started": "ignored",
     "checkout-completed": "rejected",
+    "checkout-superseded": "ignored",
     "checkout-expired": "ignored",
     "checkout-refunded": "rejected",
     "ticket-handoff-closed": "applied",
@@ -227,6 +230,7 @@ const EXPECTED_OUTCOMES: Record<
     "stripe-session-attached": "applied",
     "async-payment-started": "ignored",
     "checkout-completed": "applied",
+    "checkout-superseded": "ignored",
     "checkout-expired": "ignored",
     "checkout-refunded": "applied",
     "ticket-handoff-closed": "rejected",
@@ -237,6 +241,7 @@ const EXPECTED_OUTCOMES: Record<
     "stripe-session-attached": "applied",
     "async-payment-started": "ignored",
     "checkout-completed": "rejected",
+    "checkout-superseded": "ignored",
     "checkout-expired": "ignored",
     "checkout-refunded": "rejected",
     "ticket-handoff-closed": "rejected",
@@ -262,6 +267,30 @@ test("every state applies, ignores or rejects every event", async () => {
       );
     }
   }
+});
+
+test("superseding a Checkout expires its Stripe session as well", async () => {
+  const ids = await checkoutIds();
+
+  const superseded = allowedTransition(
+    transitionCheckout(
+      deriveCheckoutState(checkoutDoc(ids, { stripeSessionId: "cs_superseded" }), NOW),
+      events(ids)["checkout-superseded"],
+    ),
+  );
+
+  expect(superseded.fields).toMatchObject({ status: "expired" });
+  expect(superseded.effects).toEqual([
+    { type: "expireStripeSession", stripeSessionId: "cs_superseded" },
+  ]);
+  expect(
+    allowedTransition(
+      transitionCheckout(
+        deriveCheckoutState(checkoutDoc(ids), NOW),
+        events(ids)["checkout-superseded"],
+      ),
+    ).effects,
+  ).toEqual([]);
 });
 
 test("a rejection names the state and the event", async () => {

@@ -143,7 +143,7 @@ export function CardHeader({
 }: useRender.ComponentProps<"div">): React.ReactElement {
   const defaultProps = {
     className: cn(
-      "grid auto-rows-min grid-rows-[auto_auto] items-start gap-1.5 p-6 in-[[data-slot=card]:has(>[data-slot=card-panel])]:pb-4 has-data-[slot=card-action]:grid-cols-[1fr_auto]",
+      "grid auto-rows-min items-start gap-1.5 p-6 in-[[data-slot=card]:has(>[data-slot=card-panel])]:pb-4 has-data-[slot=card-action]:grid-cols-[1fr_auto]",
       className,
     ),
     "data-slot": "card-header",
@@ -197,7 +197,7 @@ export function CardAction({
 }: useRender.ComponentProps<"div">): React.ReactElement {
   const defaultProps = {
     className: cn(
-      "col-start-2 row-span-2 row-start-1 inline-flex self-start justify-self-end",
+      "col-start-2 row-start-1 inline-flex self-start justify-self-end in-[[data-slot=card-header]:has(>[data-slot=card-description])]:row-span-2",
       className,
     ),
     "data-slot": "card-action",

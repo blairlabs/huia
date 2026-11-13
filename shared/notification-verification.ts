@@ -5,15 +5,24 @@ export const EMAIL_VERIFICATION_TTL_MS = 30 * 60 * 1_000;
 
 export const EMAIL_VERIFICATION_MAX_ATTEMPTS = 5;
 
-export type EmailVerificationSource = Pick<
-  Doc<"notifications">,
-  | "emailVerifiedAt"
-  | "emailVerificationCode"
-  | "emailVerificationSentAt"
-  | "emailVerificationExpiresAt"
-  | "emailVerificationAttempts"
-  | "emailVerificationError"
->;
+export type StoredVerification = Doc<"notifications">["verification"];
+
+export type EmailVerificationView =
+  | { kind: "none" }
+  | { kind: "code-sent"; expiresAt: number; sentAt?: number; attempts: number }
+  | {
+      kind: "send-failed";
+      expiresAt: number;
+      sentAt?: number;
+      attempts: number;
+      error: string;
+    }
+  | { kind: "locked-out" }
+  | { kind: "verified"; verifiedAt: number };
+
+export type EmailVerificationSource = {
+  verification: StoredVerification;
+};
 
 export type EmailVerificationCode = {
   code: string;
@@ -46,15 +55,6 @@ export type EmailVerificationTransition = TransitionResult<
   EmailVerificationRejection
 >;
 
-export type EmailVerificationFields = {
-  emailVerifiedAt: number | undefined;
-  emailVerificationCode: string | undefined;
-  emailVerificationSentAt: number | undefined;
-  emailVerificationExpiresAt: number | undefined;
-  emailVerificationAttempts: number | undefined;
-  emailVerificationError: string | undefined;
-};
-
 export const EMAIL_VERIFICATION_REJECTION_MESSAGES: Record<EmailVerificationRejection, string> = {
   "no-code": "Request a new verification code",
   expired: "That verification code has expired. Send a new one.",
@@ -63,30 +63,34 @@ export const EMAIL_VERIFICATION_REJECTION_MESSAGES: Record<EmailVerificationReje
 };
 
 export function isEmailVerified(source: EmailVerificationSource): boolean {
-  return source.emailVerifiedAt !== undefined;
+  return source.verification.kind === "verified";
 }
 
 export function deriveEmailVerificationState(
   source: EmailVerificationSource,
   now: number,
 ): EmailVerificationState {
-  if (source.emailVerifiedAt !== undefined) {
-    return { kind: "verified", verifiedAt: source.emailVerifiedAt };
+  const verification = source.verification;
+
+  switch (verification.kind) {
+    case "none":
+      return { kind: "awaiting-code" };
+    case "verified":
+      return { kind: "verified", verifiedAt: verification.verifiedAt };
+    case "locked-out":
+      return { kind: "locked-out" };
+    case "send-failed":
+      return {
+        kind: "send-failed",
+        code: verificationCode(verification),
+        error: verification.error,
+      };
+    case "code-sent": {
+      const code = verificationCode(verification);
+
+      return now > code.expiresAt ? { kind: "expired", code } : { kind: "code-sent", code };
+    }
   }
-
-  const code = outstandingCode(source);
-
-  if (code === null) {
-    return source.emailVerificationAttempts === undefined
-      ? { kind: "awaiting-code" }
-      : { kind: "locked-out" };
-  }
-
-  if (source.emailVerificationError !== undefined) {
-    return { kind: "send-failed", code, error: source.emailVerificationError };
-  }
-
-  return now > code.expiresAt ? { kind: "expired", code } : { kind: "code-sent", code };
 }
 
 export function outstandingVerificationCode(state: EmailVerificationState): string | null {
@@ -123,50 +127,70 @@ export function transitionEmailVerification(
   }
 }
 
-export function emailVerificationFields(state: EmailVerificationState): EmailVerificationFields {
+export function emailVerificationValue(state: EmailVerificationState): StoredVerification {
   switch (state.kind) {
     case "awaiting-code":
-      return clearedFields();
+      return { kind: "none" };
     case "locked-out":
-      return { ...clearedFields(), emailVerificationAttempts: 0 };
+      return { kind: "locked-out" };
     case "code-sent":
+      return codeSentValue(state.code);
     case "expired":
+      return codeSentValue(state.code);
     case "send-failed":
-      return {
-        ...clearedFields(),
-        emailVerificationCode: state.code.code,
-        emailVerificationSentAt: state.code.sentAt ?? undefined,
-        emailVerificationExpiresAt: state.code.expiresAt,
-        emailVerificationAttempts: state.code.attempts,
-        emailVerificationError: state.kind === "send-failed" ? state.error : undefined,
-      };
+      return { ...codeSentValue(state.code), kind: "send-failed", error: state.error };
     case "verified":
-      return { ...clearedFields(), emailVerifiedAt: state.verifiedAt };
+      return { kind: "verified", verifiedAt: state.verifiedAt };
   }
 }
 
-function outstandingCode(source: EmailVerificationSource): EmailVerificationCode | null {
-  const code = source.emailVerificationCode;
-  const expiresAt = source.emailVerificationExpiresAt;
+export function redactedEmailVerification(verification: StoredVerification): EmailVerificationView {
+  switch (verification.kind) {
+    case "code-sent":
+      return {
+        kind: "code-sent",
+        expiresAt: verification.expiresAt,
+        sentAt: verification.sentAt,
+        attempts: verification.attempts,
+      };
+    case "send-failed":
+      return {
+        kind: "send-failed",
+        expiresAt: verification.expiresAt,
+        sentAt: verification.sentAt,
+        attempts: verification.attempts,
+        error: verification.error,
+      };
+    case "none":
+    case "locked-out":
+    case "verified":
+      return verification;
+  }
+}
 
-  if (code === undefined || expiresAt === undefined) return null;
-
+function verificationCode(stored: {
+  code: string;
+  expiresAt: number;
+  sentAt?: number;
+  attempts: number;
+}): EmailVerificationCode {
   return {
-    code,
-    expiresAt,
-    sentAt: source.emailVerificationSentAt ?? null,
-    attempts: source.emailVerificationAttempts ?? 0,
+    code: stored.code,
+    expiresAt: stored.expiresAt,
+    sentAt: stored.sentAt ?? null,
+    attempts: stored.attempts,
   };
 }
 
-function clearedFields(): EmailVerificationFields {
+function codeSentValue(
+  code: EmailVerificationCode,
+): Extract<StoredVerification, { kind: "code-sent" }> {
   return {
-    emailVerifiedAt: undefined,
-    emailVerificationCode: undefined,
-    emailVerificationSentAt: undefined,
-    emailVerificationExpiresAt: undefined,
-    emailVerificationAttempts: undefined,
-    emailVerificationError: undefined,
+    kind: "code-sent",
+    code: code.code,
+    expiresAt: code.expiresAt,
+    sentAt: code.sentAt ?? undefined,
+    attempts: code.attempts,
   };
 }
 

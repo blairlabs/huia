@@ -129,6 +129,27 @@ export const deliveryStatus = v.union(
   v.literal("failed"),
 );
 
+const notificationVerification = v.union(
+  v.object({ kind: v.literal("none") }),
+  v.object({
+    kind: v.literal("code-sent"),
+    code: v.string(),
+    expiresAt: v.number(),
+    sentAt: v.optional(v.number()),
+    attempts: v.number(),
+  }),
+  v.object({
+    kind: v.literal("send-failed"),
+    code: v.string(),
+    expiresAt: v.number(),
+    sentAt: v.optional(v.number()),
+    attempts: v.number(),
+    error: v.string(),
+  }),
+  v.object({ kind: v.literal("locked-out") }),
+  v.object({ kind: v.literal("verified"), verifiedAt: v.number() }),
+);
+
 const badgeLinePosition = v.union(v.literal("top"), v.literal("middle"), v.literal("bottom"));
 
 const badgeLineFontWeight = v.union(v.literal(400), v.literal(500), v.literal(600), v.literal(700));
@@ -477,12 +498,7 @@ export default defineSchema({
         address: v.string(),
       }),
     ),
-    emailVerifiedAt: v.optional(v.number()),
-    emailVerificationCode: v.optional(v.string()),
-    emailVerificationSentAt: v.optional(v.number()),
-    emailVerificationExpiresAt: v.optional(v.number()),
-    emailVerificationAttempts: v.optional(v.number()),
-    emailVerificationError: v.optional(v.string()),
+    verification: notificationVerification,
     lastAttemptAt: v.optional(v.number()),
     lastSuccessAt: v.optional(v.number()),
     lastError: v.optional(v.string()),

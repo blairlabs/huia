@@ -1,3 +1,4 @@
+import type { BadgeProps } from "@/components/ui/badge";
 import type { EventStatus } from "@/shared/event-status";
 
 export function eventStatusLabel(status: EventStatus): string {
@@ -13,12 +14,12 @@ export function eventStatusLabel(status: EventStatus): string {
   }
 }
 
-export function eventStatusBadgeVariant(status: EventStatus): "default" | "secondary" | "outline" {
+export function eventStatusBadgeVariant(status: EventStatus): BadgeProps["variant"] {
   switch (status) {
     case "accepting":
-      return "default";
+      return "success";
     case "waitlist":
-      return "secondary";
+      return "warning";
     case "closed":
     case "draft":
       return "outline";

@@ -1,3 +1,6 @@
+import { Meter } from "@/components/ui/meter";
+import { CircleAlertIcon } from "lucide-react";
+import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
 import { createFileRoute, notFound } from "@tanstack/react-router";
 import { useQuery } from "@tanstack/react-query";
 import { convexQuery } from "@convex-dev/react-query";
@@ -58,14 +61,19 @@ function EventOverview() {
       </Row>
 
       {refunds && refunds.count > 0 ? (
-        <div
-          role="alert"
-          className="rounded-lg border border-destructive/40 bg-destructive/10 px-4 py-3 text-sm text-destructive"
-        >
-          {refunds.count === 1 && !refunds.capped
-            ? "1 refund for a full event failed. Refund it in Stripe."
-            : `${refunds.count}${refunds.capped ? "+" : ""} refunds for a full event failed. Refund them in Stripe.`}
-        </div>
+        <Alert variant="error">
+          <CircleAlertIcon />
+          <AlertTitle>
+            {refunds.count === 1 && !refunds.capped
+              ? "1 refund for a full event failed"
+              : `${refunds.count}${refunds.capped ? "+" : ""} refunds for a full event failed`}
+          </AlertTitle>
+          <AlertDescription>
+            {refunds.count === 1 && !refunds.capped
+              ? "Refund it in Stripe."
+              : "Refund them in Stripe."}
+          </AlertDescription>
+        </Alert>
       ) : null}
 
       <div className="grid gap-4 sm:grid-cols-3">
@@ -79,6 +87,16 @@ function EventOverview() {
               : stats?.registrations
           }
           loading={isStatsLoading}
+          footer={
+            event.capacity > 0 && stats ? (
+              <Meter
+                aria-label="Registrations against capacity"
+                getAriaValueText={() => `${stats.registrations} of ${event.capacity} places taken`}
+                value={Math.min(stats.registrations, event.capacity)}
+                max={event.capacity}
+              />
+            ) : null
+          }
         />
         <StatCard label="Checked in" value={stats?.checkedIn} loading={isStatsLoading} />
         <StatCard

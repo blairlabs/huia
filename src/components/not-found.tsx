@@ -1,6 +1,5 @@
 import { Link } from "@tanstack/react-router";
-import { buttonVariants } from "@/components/ui/button";
-import { cn } from "@/lib/utils";
+import { Button } from "@/components/ui/button";
 
 export function NotFound() {
   return (
@@ -9,9 +8,9 @@ export function NotFound() {
       <p className="text-sm text-muted-foreground">
         The page you're looking for could not be found.
       </p>
-      <Link to="/" className={cn(buttonVariants(), "mt-2")}>
+      <Button className="mt-2" render={<Link to="/" />}>
         Back to home
-      </Link>
+      </Button>
     </div>
   );
 }

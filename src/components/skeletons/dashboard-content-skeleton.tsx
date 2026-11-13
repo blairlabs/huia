@@ -8,7 +8,7 @@ export function DashboardContentSkeleton() {
     <Stack gap={6}>
       <Row className="items-start justify-between">
         <LineSkeleton className="text-2xl font-semibold tracking-tight w-48" />
-        <Skeleton className="h-9 w-36 shrink-0 rounded-lg" />
+        <Skeleton className="h-9 sm:h-8 w-36 shrink-0 rounded-lg" />
       </Row>
       <StatGridSkeleton />
       <Stack gap={3}>

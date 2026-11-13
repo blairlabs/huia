@@ -8,12 +8,11 @@ import { Container, Stack } from "@/components/layout";
 import { PublicPage } from "@/components/public/public-page";
 import { Text } from "@/components/text";
 import { SuccessSkeleton } from "@/components/public/public-page-skeletons";
-import { Button, buttonVariants } from "@/components/ui/button";
-import { Card, CardContent } from "@/components/ui/card";
+import { Button } from "@/components/ui/button";
+import { Card, CardPanel } from "@/components/ui/card";
 import { api } from "@/convex/_generated/api";
 import { clearCheckoutAttempt } from "@/features/registration/checkout-attempt";
 import { publicEventQuery } from "@/features/public-event/use-public-event";
-import { cn } from "@/lib/utils";
 
 type CheckoutStatus = FunctionReturnType<typeof api.checkouts.lifecycle.statusBySession>;
 
@@ -74,13 +73,9 @@ function PaymentStatusContent({
             Payment received. Your ticket is ready and a confirmation email is on its way.
           </Text>
         </Stack>
-        <Link
-          to="/t/$token"
-          params={{ token: accessToken ?? "" }}
-          className={cn(buttonVariants({ size: "lg" }))}
-        >
+        <Button render={<Link to="/t/$token" params={{ token: accessToken ?? "" }} />}>
           View your ticket
-        </Link>
+        </Button>
       </>
     ),
     emailed: (
@@ -190,7 +185,7 @@ export function RegistrationSuccessPage({
       <Container size="md" className="flex min-h-svh flex-col">
         {org ? <OrgBrand org={org} className="mb-8" /> : null}
         <Card>
-          <CardContent className="py-10">
+          <CardPanel className="py-10">
             <Stack gap={6} className="items-center text-center">
               <PaymentStatusContent
                 state={state}
@@ -198,7 +193,7 @@ export function RegistrationSuccessPage({
                 onBack={() => navigate({ to: "/events/$event", params: { event } })}
               />
             </Stack>
-          </CardContent>
+          </CardPanel>
         </Card>
       </Container>
     </PublicPage>

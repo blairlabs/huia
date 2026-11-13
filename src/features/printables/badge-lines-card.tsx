@@ -12,10 +12,9 @@ import {
   sortableKeyboardCoordinates,
   verticalListSortingStrategy,
 } from "@dnd-kit/sortable";
-import { HugeiconsIcon } from "@hugeicons/react";
-import { PlusSignIcon } from "@hugeicons/core-free-icons";
+import { PlusIcon } from "lucide-react";
 import { Button } from "@/components/ui/button";
-import { Card, CardAction, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
+import { Card, CardAction, CardPanel, CardHeader, CardTitle } from "@/components/ui/card";
 import { Stack } from "@/components/layout";
 import { reorderByDragEvent } from "@/features/printables/dnd-reorder";
 import { SortableBadgeLine } from "@/features/printables/badge-line-card";
@@ -103,12 +102,12 @@ export function BadgeLinesCard({
               setLines([...config.lines, newLine(config.lines.length, lastFont)]);
             }}
           >
-            <HugeiconsIcon icon={PlusSignIcon} size={14} />
+            <PlusIcon size={14} />
             Add line
           </Button>
         </CardAction>
       </CardHeader>
-      <CardContent>
+      <CardPanel>
         <Stack gap={4}>
           <UnitField
             label="Line gap"
@@ -154,7 +153,7 @@ export function BadgeLinesCard({
             </SortableContext>
           </DndContext>
         </Stack>
-      </CardContent>
+      </CardPanel>
     </Card>
   );
 }

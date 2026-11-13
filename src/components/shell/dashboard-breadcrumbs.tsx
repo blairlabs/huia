@@ -32,6 +32,20 @@ const eventSectionLabels = new Map<string, string>([
   ["settings", "Settings"],
 ]);
 
+const eventSettingsLabels = new Map<string, string>([
+  ["lifecycle", "Lifecycle"],
+  ["pricing", "Pricing"],
+  ["waitlist", "Waitlist"],
+  ["registration", "Registration"],
+]);
+
+const orgSettingsLabels = new Map<string, string>([
+  ["branding", "Branding"],
+  ["policies", "Policy links"],
+  ["notifications", "Notifications"],
+  ["account", "Account"],
+]);
+
 export function DashboardBreadcrumbs() {
   const pathname = useRouterState({ select: (state) => state.location.pathname });
   const { event, campaignId } = useRouteParams();
@@ -62,8 +76,8 @@ export function DashboardBreadcrumbs() {
   if (crumbs.length === 0) return null;
 
   return (
-    <Breadcrumb className="min-w-0 overflow-hidden">
-      <BreadcrumbList className="min-w-0 flex-nowrap overflow-hidden">
+    <Breadcrumb className="min-w-0 overflow-hidden text-xs">
+      <BreadcrumbList className="min-w-0 flex-nowrap overflow-hidden text-xs">
         {crumbs.map((crumb, index) => (
           <Fragment key={crumb.to ?? crumb.label}>
             <BreadcrumbItem className="min-w-0">
@@ -132,11 +146,10 @@ function buildCrumbs({
   if (pathname.startsWith("/dashboard/settings")) {
     if (pathname === "/dashboard/settings") return [org, { label: "Settings" }];
 
-    if (pathname === "/dashboard/settings/account") {
-      return [org, { label: "Settings", to: "/dashboard/settings" }, { label: "Account" }];
-    }
+    const settingsPage = orgSettingsLabels.get(pathname.slice("/dashboard/settings/".length));
+    const settings = { label: "Settings", to: "/dashboard/settings" };
 
-    return [org, { label: "Settings", to: "/dashboard/settings" }];
+    return settingsPage ? [org, settings, { label: settingsPage }] : [org, settings];
   }
 
   if (!eventId) return [org];
@@ -175,6 +188,15 @@ function buildCrumbs({
         skeletonClassName: "w-32",
       },
     ];
+  }
+
+  if (section.startsWith("settings/")) {
+    const settingsPage = eventSettingsLabels.get(section.slice("settings/".length));
+    const settings = { label: "Settings", to: `${eventBase}/settings` };
+
+    return settingsPage
+      ? [...base, eventCrumb, settings, { label: settingsPage }]
+      : [...base, eventCrumb, settings];
   }
 
   const sectionLabel = eventSectionLabels.get(section);

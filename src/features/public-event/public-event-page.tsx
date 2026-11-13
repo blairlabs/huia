@@ -1,8 +1,8 @@
 import { Link, notFound } from "@tanstack/react-router";
 import { WaitlistForm } from "@/features/public-event/waitlist-form";
 import { EventSummary } from "@/features/public-event/event-summary";
-import { buttonVariants } from "@/components/ui/button";
-import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip";
+import { Button } from "@/components/ui/button";
+import { Tooltip, TooltipPopup, TooltipTrigger } from "@/components/ui/tooltip";
 import { Container, Row, Stack } from "@/components/layout";
 import { Text } from "@/components/text";
 import { RichTextRenderer } from "@/components/rich-text/rich-text-renderer";
@@ -10,7 +10,6 @@ import { EventMap } from "@/components/map/event-map";
 import { PublicEventBreadcrumb } from "@/components/public/public-breadcrumbs";
 import { PublicPage } from "@/components/public/public-page";
 import { PolicyLinks } from "@/components/public/policy-links";
-import { cn } from "@/lib/utils";
 import { isAcceptingRegistrations, isWaitlistStatus } from "@/shared/event-status";
 import { hasRichTextContent } from "@/shared/rich-text-plain-text";
 import {
@@ -18,6 +17,10 @@ import {
   usePublicEvent,
   type PublicEvent,
 } from "@/features/public-event/use-public-event";
+
+function mailtoHref(email: string): string {
+  return `mailto:${email}`;
+}
 
 export function PublicEventPage({ event }: { event: string }) {
   const { publicEvent, isFull } = usePublicEvent(event);
@@ -108,13 +111,12 @@ function PublicEventView({
             {acceptingRegistrations || ev.contactEmail ? (
               <Row gap={3}>
                 {acceptingRegistrations && !isFull ? (
-                  <Link
-                    to="/events/$event/register"
-                    params={{ event: eventSlug }}
-                    className={cn(buttonVariants({ size: "lg" }))}
+                  <Button
+                    size="lg"
+                    render={<Link to="/events/$event/register" params={{ event: eventSlug }} />}
                   >
                     Register
-                  </Link>
+                  </Button>
                 ) : null}
                 {acceptingRegistrations && isFull ? (
                   <Text variant="muted">This event is full.</Text>
@@ -123,15 +125,16 @@ function PublicEventView({
                   <Tooltip>
                     <TooltipTrigger
                       render={
-                        <a
-                          href={`mailto:${ev.contactEmail}`}
-                          className={cn(buttonVariants({ variant: "outline", size: "lg" }))}
+                        <Button
+                          variant="outline"
+                          size="lg"
+                          render={<Link to={mailtoHref(ev.contactEmail)} />}
                         >
                           Contact
-                        </a>
+                        </Button>
                       }
                     />
-                    <TooltipContent>{ev.contactEmail}</TooltipContent>
+                    <TooltipPopup>{ev.contactEmail}</TooltipPopup>
                   </Tooltip>
                 ) : null}
               </Row>

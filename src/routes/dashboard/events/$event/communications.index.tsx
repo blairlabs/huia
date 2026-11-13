@@ -1,13 +1,11 @@
 import { Link, createFileRoute } from "@tanstack/react-router";
 import { useQuery } from "@tanstack/react-query";
 import { convexQuery } from "@convex-dev/react-query";
-import { HugeiconsIcon } from "@hugeicons/react";
-import { Mail01Icon } from "@hugeicons/core-free-icons";
+import { MailIcon } from "lucide-react";
 import { api } from "@/convex/_generated/api";
 import { Row, Stack } from "@/components/layout";
 import { Text } from "@/components/text";
-import { buttonVariants } from "@/components/ui/button";
-import { Empty, EmptyDescription, EmptyHeader, EmptyTitle } from "@/components/ui/empty";
+import { Button } from "@/components/ui/button";
 import {
   Table,
   TableBody,
@@ -19,11 +17,11 @@ import {
 import { CampaignStatusBadge } from "@/features/communications/status-badge";
 import { CommunicationsSkeleton } from "@/features/communications/communications-skeleton";
 import { formatDateTime } from "@/lib/format";
-import { cn } from "@/lib/utils";
 import { LIST_LIMIT } from "@/shared/limits";
 import { useEvent } from "@/lib/use-event";
 import { useOrg } from "@/lib/use-org";
 import { useOrgTimeZone } from "@/hooks/use-org-time-zone";
+import { NoEmailsEmptyState } from "@/features/communications/no-emails-empty-state";
 
 export const Route = createFileRoute("/dashboard/events/$event/communications/")({
   component: Communications,
@@ -44,34 +42,25 @@ function Communications() {
 
   return (
     <Stack gap={6}>
-      <Row className="justify-between">
+      <Row className="items-start justify-between">
         <Stack gap={1}>
           <Text variant="title">Communications</Text>
           <Text variant="muted">Email your participants, now or scheduled.</Text>
         </Stack>
         {isAdmin ? (
-          <Link
-            to="/dashboard/events/$event/communications/new"
-            params={{ event: eventId }}
-            className={cn(buttonVariants({}))}
+          <Button
+            render={
+              <Link to="/dashboard/events/$event/communications/new" params={{ event: eventId }} />
+            }
           >
-            <HugeiconsIcon icon={Mail01Icon} size={16} />
+            <MailIcon size={16} />
             New email
-          </Link>
+          </Button>
         ) : null}
       </Row>
 
       {campaigns.items.length === 0 ? (
-        <Empty className="border">
-          <EmptyHeader>
-            <EmptyTitle>No emails yet</EmptyTitle>
-            <EmptyDescription>
-              {isAdmin
-                ? "Compose an email to send to everyone registered for this event."
-                : "Only admins can send emails."}
-            </EmptyDescription>
-          </EmptyHeader>
-        </Empty>
+        <NoEmailsEmptyState eventId={eventId} isAdmin={isAdmin} />
       ) : (
         <Table>
           <TableHeader>

@@ -1,6 +1,6 @@
 import { useState } from "react";
 import { useAction, useMutation } from "convex/react";
-import { toast } from "sonner";
+import { toast, toastError } from "@/lib/toast";
 import { api } from "@/convex/_generated/api";
 import { notificationEventLabel } from "@/shared/notification-events";
 import { ActionConfirmationDialog } from "@/components/action-confirmation-dialog";
@@ -8,9 +8,7 @@ import { Stack, Row } from "@/components/layout";
 import { Text } from "@/components/text";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
-import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { formatDateTime } from "@/lib/format";
-import { toastError } from "@/lib/toast";
 import {
   notificationChannelLabel,
   type NotificationRecord,
@@ -38,7 +36,7 @@ function DeliveryStatus({
 }) {
   if (notification.lastError) {
     return (
-      <Text variant="muted" className="text-destructive">
+      <Text variant="caption" className="text-destructive-foreground">
         {notification.lastAttemptAt
           ? `Last delivery attempt ${formatDateTime(notification.lastAttemptAt, timeZone)} failed: ${notification.lastError}`
           : `Last delivery failed: ${notification.lastError}`}
@@ -48,7 +46,7 @@ function DeliveryStatus({
 
   if (notification.lastSuccessAt) {
     return (
-      <Text variant="muted">
+      <Text variant="caption">
         Last delivered {formatDateTime(notification.lastSuccessAt, timeZone)}.
       </Text>
     );
@@ -91,69 +89,34 @@ export function NotificationCard({
     }
   }
 
+  const hasStatus = Boolean(
+    notification.lastError || notification.lastSuccessAt || emailUnverified,
+  );
+
   return (
-    <Card>
-      <CardHeader>
-        <Row className="items-start justify-between gap-4 flex-wrap">
-          <Stack gap={1}>
-            <Row gap={2} className="items-center">
-              <CardTitle>
-                {notification.label ?? notificationChannelLabel(notification.connection.channel)}
-              </CardTitle>
-              {notification.label ? (
-                <Badge variant="secondary">
-                  {notificationChannelLabel(notification.connection.channel)}
-                </Badge>
-              ) : null}
-            </Row>
-            <CardDescription title={eventTitle(notification)}>
-              {eventSummary(notification)}
-            </CardDescription>
-          </Stack>
-          <Row gap={2} className="shrink-0 flex-wrap justify-end">
-            <Button
-              type="button"
-              variant="outline"
-              size="sm"
-              onClick={() => void handleSendTest()}
-              disabled={sendingTest || emailUnverified}
-            >
-              {sendingTest ? "Sending…" : "Send test"}
-            </Button>
-            {emailUnverified ? (
-              <Button type="button" variant="outline" size="sm" onClick={() => setVerifyOpen(true)}>
-                Verify email
-              </Button>
-            ) : null}
-            <Button type="button" variant="outline" size="sm" onClick={() => onEdit(notification)}>
-              Edit
-            </Button>
-            <ActionConfirmationDialog
-              title="Delete notification?"
-              description="This stops all messages to this destination. This cannot be undone."
-              confirmLabel="Delete notification"
-              pendingLabel="Deleting…"
-              errorLabel="Could not delete the Notification"
-              confirmVariant="destructive"
-              onConfirm={async () => {
-                await remove({ notificationId: notification._id });
-                toast.success("Notification deleted");
-              }}
-            >
-              <Button type="button" variant="destructive" size="sm">
-                Delete
-              </Button>
-            </ActionConfirmationDialog>
-          </Row>
+    <div className="flex flex-col gap-3 px-4 py-3.5 sm:flex-row sm:items-start sm:justify-between sm:gap-6">
+      <div className="flex min-w-0 flex-1 flex-col gap-0.5">
+        <Row gap={2} className="items-center">
+          <span className="truncate text-sm font-medium">
+            {notification.label ?? notificationChannelLabel(notification.connection.channel)}
+          </span>
+          {notification.label ? (
+            <Badge variant="secondary">
+              {notificationChannelLabel(notification.connection.channel)}
+            </Badge>
+          ) : null}
         </Row>
-      </CardHeader>
-      {notification.lastError || notification.lastSuccessAt || emailUnverified ? (
-        <CardContent>
-          <Stack gap={1}>
+        <Text variant="caption" title={eventTitle(notification)}>
+          {eventSummary(notification)}
+        </Text>
+        {hasStatus ? (
+          <Stack gap={0} className="pt-1">
             {emailUnverified ? (
               <Text
-                variant="muted"
-                className={notification.emailVerificationError ? "text-destructive" : undefined}
+                variant="caption"
+                className={
+                  notification.emailVerificationError ? "text-destructive-foreground" : undefined
+                }
               >
                 {notification.emailVerificationError
                   ? `Could not send the verification email: ${notification.emailVerificationError}`
@@ -162,8 +125,43 @@ export function NotificationCard({
             ) : null}
             <DeliveryStatus notification={notification} timeZone={timeZone} />
           </Stack>
-        </CardContent>
-      ) : null}
+        ) : null}
+      </div>
+      <Row gap={2} className="shrink-0 flex-wrap sm:justify-end">
+        <Button
+          type="button"
+          variant="outline"
+          size="sm"
+          onClick={() => void handleSendTest()}
+          disabled={sendingTest || emailUnverified}
+        >
+          {sendingTest ? "Sending…" : "Send test"}
+        </Button>
+        {emailUnverified ? (
+          <Button type="button" variant="outline" size="sm" onClick={() => setVerifyOpen(true)}>
+            Verify email
+          </Button>
+        ) : null}
+        <Button type="button" variant="outline" size="sm" onClick={() => onEdit(notification)}>
+          Edit
+        </Button>
+        <ActionConfirmationDialog
+          title="Delete notification?"
+          description="This stops all messages to this destination. This cannot be undone."
+          confirmLabel="Delete notification"
+          pendingLabel="Deleting…"
+          errorLabel="Could not delete the Notification"
+          confirmVariant="destructive"
+          onConfirm={async () => {
+            await remove({ notificationId: notification._id });
+            toast.success("Notification deleted");
+          }}
+        >
+          <Button type="button" variant="destructive-outline" size="sm">
+            Delete
+          </Button>
+        </ActionConfirmationDialog>
+      </Row>
       {emailUnverified ? (
         <NotificationVerificationDialog
           open={verifyOpen}
@@ -171,6 +169,6 @@ export function NotificationCard({
           notification={notification}
         />
       ) : null}
-    </Card>
+    </div>
   );
 }

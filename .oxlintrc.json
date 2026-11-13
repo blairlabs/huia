@@ -257,7 +257,6 @@
     {
       "files": ["src/**/*.ts", "src/**/*.tsx"],
       "rules": {
-        "lectern/link-not-button": "error",
         "lectern/render-pure": "error",
         "react-you-might-not-need-an-effect/no-derived-state": "warn",
         "react-you-might-not-need-an-effect/no-chain-state-updates": "warn",

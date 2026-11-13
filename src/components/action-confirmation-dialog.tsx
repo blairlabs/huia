@@ -3,8 +3,8 @@ import { Button } from "@/components/ui/button";
 import { toastError } from "@/lib/toast";
 import {
   AlertDialog,
-  AlertDialogCancel,
-  AlertDialogContent,
+  AlertDialogClose,
+  AlertDialogPopup,
   AlertDialogDescription,
   AlertDialogFooter,
   AlertDialogHeader,
@@ -84,18 +84,20 @@ export function ActionConfirmationDialog<TResult = void>(
   return (
     <AlertDialog open={open} onOpenChange={setOpen}>
       {children ? <AlertDialogTrigger render={children} /> : null}
-      <AlertDialogContent>
+      <AlertDialogPopup>
         <AlertDialogHeader>
           <AlertDialogTitle>{title}</AlertDialogTitle>
           <AlertDialogDescription>{description}</AlertDialogDescription>
         </AlertDialogHeader>
         <AlertDialogFooter>
-          <AlertDialogCancel disabled={pending}>Cancel</AlertDialogCancel>
+          <AlertDialogClose disabled={pending} render={<Button variant="ghost" />}>
+            Cancel
+          </AlertDialogClose>
           <Button variant={confirmVariant} onClick={confirm} disabled={pending}>
             {pending ? pendingLabel : confirmLabel}
           </Button>
         </AlertDialogFooter>
-      </AlertDialogContent>
+      </AlertDialogPopup>
     </AlertDialog>
   );
 }

@@ -1,6 +1,5 @@
 import { Link } from "@tanstack/react-router";
-import { HugeiconsIcon } from "@hugeicons/react";
-import { ArrowLeft01Icon } from "@hugeicons/core-free-icons";
+import { ChevronLeftIcon } from "lucide-react";
 import { SidebarMenuButton, SidebarMenuItem } from "@/components/ui/sidebar";
 
 export function DashboardBackLink() {
@@ -8,7 +7,7 @@ export function DashboardBackLink() {
     <SidebarMenuItem>
       <Link to="/dashboard">
         <SidebarMenuButton render={<span />}>
-          <HugeiconsIcon icon={ArrowLeft01Icon} size={16} />
+          <ChevronLeftIcon size={16} />
           <span>Dashboard</span>
         </SidebarMenuButton>
       </Link>

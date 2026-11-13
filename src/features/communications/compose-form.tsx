@@ -8,12 +8,11 @@ import { useAppForm } from "@/components/forms/form";
 import { Row, Stack } from "@/components/layout";
 import { Text } from "@/components/text";
 import { Button } from "@/components/ui/button";
-import { Card, CardContent } from "@/components/ui/card";
-import { FieldDescription, FieldLabel } from "@/components/ui/field";
+import { Card, CardPanel } from "@/components/ui/card";
+import { FormFieldset } from "@/components/forms/form-fieldset";
 import { MAX_CAMPAIGN_SCHEDULE_AHEAD_MS } from "@/shared/limits";
 import { formatDateTimeInputValue } from "@/lib/format";
-import { toastError } from "@/lib/toast";
-import { toast } from "sonner";
+import { toast, toastError } from "@/lib/toast";
 
 type Variable = { key: string; label: string };
 
@@ -111,7 +110,7 @@ export function ComposeForm({
 
   return (
     <Card>
-      <CardContent>
+      <CardPanel>
         <form
           onSubmit={(e) => {
             e.preventDefault();
@@ -146,12 +145,11 @@ export function ComposeForm({
               )}
             </form.AppField>
 
-            <Stack gap={2}>
-              <FieldLabel>Insert a variable</FieldLabel>
-              <FieldDescription>
+            <FormFieldset legend="Insert a variable" className="gap-2">
+              <Text variant="caption">
                 Adds to the {activeField === "subject" ? "subject" : "message"}. Each is replaced
                 with the participant&apos;s details when sent.
-              </FieldDescription>
+              </Text>
               <Row gap={2} className="flex-wrap">
                 {variables.map((variable) => (
                   <Button
@@ -165,7 +163,7 @@ export function ComposeForm({
                   </Button>
                 ))}
               </Row>
-            </Stack>
+            </FormFieldset>
 
             <form.AppField name="schedule">
               {(field) => <field.SwitchField label="Schedule for later" inline />}
@@ -175,13 +173,7 @@ export function ComposeForm({
               {(schedule) =>
                 schedule ? (
                   <form.AppField name="scheduledAt">
-                    {(field) => (
-                      <field.TextField
-                        label="Send at"
-                        type="datetime-local"
-                        min={earliestScheduleAt}
-                      />
-                    )}
+                    {(field) => <field.DateTimeField label="Send at" min={earliestScheduleAt} />}
                   </form.AppField>
                 ) : null
               }
@@ -198,7 +190,7 @@ export function ComposeForm({
             </form.AppForm>
           </Stack>
         </form>
-      </CardContent>
+      </CardPanel>
     </Card>
   );
 }

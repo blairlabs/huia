@@ -1,13 +1,15 @@
 import { useState, type ReactElement, type ReactNode } from "react";
 import { z } from "zod";
 import { useAppForm } from "@/components/forms/form";
-import { Stack } from "@/components/layout";
+import { Button } from "@/components/ui/button";
 import {
   Dialog,
-  DialogContent,
+  DialogClose,
   DialogDescription,
   DialogFooter,
   DialogHeader,
+  DialogPanel,
+  DialogPopup,
   DialogTitle,
   DialogTrigger,
 } from "@/components/ui/dialog";
@@ -69,7 +71,7 @@ export function SingleFieldDialog({
   return (
     <Dialog open={open} onOpenChange={setOpen}>
       <DialogTrigger render={trigger} />
-      <DialogContent>
+      <DialogPopup>
         <DialogHeader>
           <DialogTitle>{title}</DialogTitle>
           <DialogDescription>{description}</DialogDescription>
@@ -79,10 +81,10 @@ export function SingleFieldDialog({
             e.preventDefault();
             void form.handleSubmit();
           }}
-          className="grid gap-4"
+          className="contents"
         >
           <form.AppForm>
-            <Stack gap={2}>
+            <DialogPanel className="flex flex-col gap-4">
               <form.AppField name="value">
                 {(field) => (
                   <field.TextField
@@ -94,15 +96,16 @@ export function SingleFieldDialog({
                   />
                 )}
               </form.AppField>
-            </Stack>
+            </DialogPanel>
             <DialogFooter>
+              <DialogClose render={<Button variant="ghost" />}>Cancel</DialogClose>
               <form.SubmitButton pendingLabel={pendingLabel} requireNonEmpty={["value"]}>
                 {submitLabel}
               </form.SubmitButton>
             </DialogFooter>
           </form.AppForm>
         </form>
-      </DialogContent>
+      </DialogPopup>
     </Dialog>
   );
 }

@@ -1,13 +1,13 @@
+import { SearchIcon, UsersIcon } from "lucide-react";
 import { useMemo, useState } from "react";
 import { useMutation } from "convex/react";
-import { toast } from "sonner";
+import { toast, toastError } from "@/lib/toast";
 import type { FunctionReturnType } from "convex/server";
 import { api } from "@/convex/_generated/api";
 import type { Id } from "@/convex/_generated/dataModel";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
-import { Empty, EmptyDescription, EmptyHeader, EmptyTitle } from "@/components/ui/empty";
 import {
   Table,
   TableBody,
@@ -20,7 +20,7 @@ import { Row, Stack } from "@/components/layout";
 import { EntityAvatar } from "@/components/entity-avatar";
 import { ActionConfirmationDialog } from "@/components/action-confirmation-dialog";
 import { describeFilteredListCount, describeListCount } from "@/lib/describe-list-count";
-import { toastError } from "@/lib/toast";
+import { EmptyState } from "@/components/empty-state";
 
 type PeopleList = FunctionReturnType<typeof api.memberships.listPeople>;
 
@@ -40,7 +40,7 @@ function PersonCell({ person }: { person: Person }) {
   return (
     <Row gap={2}>
       <EntityAvatar
-        className="size-7"
+        size={28}
         seed={person.user.email}
         name={personName(person)}
         src={person.user.profilePictureUrl}
@@ -132,6 +132,7 @@ export function AccessTable({ list, currentUserId }: { list: PeopleList; current
     <Stack gap={4}>
       <Row className="justify-between">
         <Input
+          size="sm"
           placeholder="Search by name or email…"
           value={search}
           onChange={(e) => setSearch(e.target.value)}
@@ -150,18 +151,16 @@ export function AccessTable({ list, currentUserId }: { list: PeopleList; current
       </Row>
 
       {filtered.length === 0 ? (
-        <Empty className="border">
-          <EmptyHeader>
-            <EmptyTitle>
-              {people.length === 0 ? "No one has signed in yet" : "No matches"}
-            </EmptyTitle>
-            <EmptyDescription>
-              {people.length === 0
-                ? "People appear here once they sign in with their organisation account."
-                : "Try a different name or email."}
-            </EmptyDescription>
-          </EmptyHeader>
-        </Empty>
+        <EmptyState
+          bordered
+          icon={people.length === 0 ? UsersIcon : SearchIcon}
+          title={people.length === 0 ? "No one has signed in yet" : "No matches"}
+          description={
+            people.length === 0
+              ? "People appear here once they sign in with their organisation account."
+              : "Try a different name or email."
+          }
+        />
       ) : (
         <Table>
           <TableHeader>

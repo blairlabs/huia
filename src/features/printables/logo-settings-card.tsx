@@ -1,10 +1,15 @@
 import { Link } from "@tanstack/react-router";
-import { HugeiconsIcon } from "@hugeicons/react";
 import type { Id } from "@/convex/_generated/dataModel";
-import { buttonVariants } from "@/components/ui/button";
-import { Card, CardAction, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
+import { Button } from "@/components/ui/button";
+import { Card, CardAction, CardPanel, CardHeader, CardTitle } from "@/components/ui/card";
 import { Label } from "@/components/ui/label";
-import { Select, SelectContent, SelectItem, SelectTrigger } from "@/components/ui/select";
+import {
+  Select,
+  SelectItem,
+  SelectPopup,
+  SelectTrigger,
+  SelectValue,
+} from "@/components/ui/select";
 import { Switch } from "@/components/ui/switch";
 import { Row, Stack } from "@/components/layout";
 import { SponsorLogos } from "@/features/printables/sponsor-logos";
@@ -52,19 +57,23 @@ function LogoAlignmentSelect({
         }}
       >
         <SelectTrigger id={id} className="w-full">
-          <span data-slot="select-value">
-            <HugeiconsIcon icon={selected.textIcon} size={16} />
-            {selected.label}
-          </span>
+          <SelectValue className="flex items-center gap-2">
+            {() => (
+              <>
+                <selected.textIcon size={16} />
+                {selected.label}
+              </>
+            )}
+          </SelectValue>
         </SelectTrigger>
-        <SelectContent align="start">
+        <SelectPopup align="start">
           {HORIZONTAL_ALIGNMENTS.map((alignment) => (
             <SelectItem key={alignment.value} value={alignment.value}>
-              <HugeiconsIcon icon={alignment.textIcon} size={16} />
+              <alignment.textIcon size={16} />
               {alignment.label}
             </SelectItem>
           ))}
-        </SelectContent>
+        </SelectPopup>
       </Select>
     </Stack>
   );
@@ -98,11 +107,11 @@ export function OrgLogoSettingsCard({
         </CardAction>
       </CardHeader>
       {config.showLogo ? (
-        <CardContent>
+        <CardPanel>
           <Stack gap={4}>
-            <Link to="/dashboard/settings" className={buttonVariants({ variant: "outline" })}>
+            <Button variant="outline" render={<Link to="/dashboard/settings/branding" />}>
               Change organisation logo
-            </Link>
+            </Button>
             <LogoAlignmentSelect
               id="org-logo-alignment"
               value={config.orgLogoAlignment}
@@ -138,7 +147,7 @@ export function OrgLogoSettingsCard({
             <FieldError message={fieldIssue("orgLogoHeightMm")} />
             <FieldError message={fieldIssue("orgLogoTextGapMm")} />
           </Stack>
-        </CardContent>
+        </CardPanel>
       ) : null}
     </Card>
   );
@@ -178,7 +187,7 @@ export function SponsorLogosSettingsCard({
         </CardAction>
       </CardHeader>
       {config.showSponsorLogos ? (
-        <CardContent>
+        <CardPanel>
           <Stack gap={4}>
             <Stack gap={4}>
               <Row gap={4}>
@@ -242,7 +251,7 @@ export function SponsorLogosSettingsCard({
               labelledBy="sponsor-logos-heading"
             />
           </Stack>
-        </CardContent>
+        </CardPanel>
       ) : null}
     </Card>
   );

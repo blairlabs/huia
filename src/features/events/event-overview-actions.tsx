@@ -1,17 +1,15 @@
+import { Link } from "@tanstack/react-router";
 import { useState } from "react";
 import { useMutation } from "convex/react";
-import { toast } from "sonner";
-import { HugeiconsIcon } from "@hugeicons/react";
-import { ViewIcon, GlobeIcon } from "@hugeicons/core-free-icons";
+import { toast, toastError } from "@/lib/toast";
+import { EyeIcon, GlobeIcon } from "lucide-react";
 import { api } from "@/convex/_generated/api";
 import type { Id } from "@/convex/_generated/dataModel";
-import { Button, buttonVariants } from "@/components/ui/button";
+import { Button } from "@/components/ui/button";
 import { Row } from "@/components/layout";
 import { nextEventStatuses, type EventStatus } from "@/shared/event-status";
 import { eventStatusLabel } from "@/features/events/event-status";
 import { DuplicateEventDialog } from "@/features/events/duplicate-event-dialog";
-import { toastError } from "@/lib/toast";
-import { cn } from "@/lib/utils";
 
 export function EventOverviewActions({
   eventId,
@@ -54,23 +52,17 @@ export function EventOverviewActions({
     <Row gap={2} className="flex-wrap justify-end">
       {isAdmin ? <DuplicateEventDialog eventId={eventId} eventName={eventName} /> : null}
       {showView ? (
-        <a
-          href={publicUrl}
-          target="_blank"
-          rel="noreferrer"
-          className={cn(buttonVariants({ size: "lg" }))}
-        >
-          <HugeiconsIcon icon={ViewIcon} size={16} />
+        <Button render={<Link to={publicUrl} target="_blank" rel="noreferrer" />}>
+          <EyeIcon size={16} />
           View
-        </a>
+        </Button>
       ) : null}
       {showTransition && primaryTransition ? (
         <Button
-          size="lg"
           onClick={() => void transition(primaryTransition)}
           disabled={pendingStatus !== null}
         >
-          <HugeiconsIcon icon={GlobeIcon} size={16} />
+          <GlobeIcon size={16} />
           {pendingStatus ? "Updating…" : `Move to ${eventStatusLabel(primaryTransition)}`}
         </Button>
       ) : null}

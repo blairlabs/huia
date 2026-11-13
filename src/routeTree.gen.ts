@@ -22,7 +22,9 @@ import { Route as TTokenRouteImport } from './routes/t/$token'
 import { Route as DashboardEventsIndexRouteImport } from './routes/dashboard/events/index'
 import { Route as DashboardSettingsIndexRouteImport } from './routes/dashboard/settings/index'
 import { Route as DashboardSettingsAccountRouteImport } from './routes/dashboard/settings/account'
+import { Route as DashboardSettingsBrandingRouteImport } from './routes/dashboard/settings/branding'
 import { Route as DashboardSettingsNotificationsRouteImport } from './routes/dashboard/settings/notifications'
+import { Route as DashboardSettingsPoliciesRouteImport } from './routes/dashboard/settings/policies'
 import { Route as EventsEventIndexRouteImport } from './routes/events/$event/index'
 import { Route as EventsEventPreviewRouteImport } from './routes/events/$event/preview'
 import { Route as EventsEventRegisterRouteImport } from './routes/events/$event/register'
@@ -38,6 +40,11 @@ import { Route as DashboardEventsEventWaitlistRouteImport } from './routes/dashb
 import { Route as DashboardEventsEventCommunicationsIndexRouteImport } from './routes/dashboard/events/$event/communications.index'
 import { Route as DashboardEventsEventCommunicationsCampaignIdRouteImport } from './routes/dashboard/events/$event/communications.$campaignId'
 import { Route as DashboardEventsEventCommunicationsNewRouteImport } from './routes/dashboard/events/$event/communications.new'
+import { Route as DashboardEventsEventSettingsIndexRouteImport } from './routes/dashboard/events/$event/settings.index'
+import { Route as DashboardEventsEventSettingsLifecycleRouteImport } from './routes/dashboard/events/$event/settings.lifecycle'
+import { Route as DashboardEventsEventSettingsPricingRouteImport } from './routes/dashboard/events/$event/settings.pricing'
+import { Route as DashboardEventsEventSettingsRegistrationRouteImport } from './routes/dashboard/events/$event/settings.registration'
+import { Route as DashboardEventsEventSettingsWaitlistRouteImport } from './routes/dashboard/events/$event/settings.waitlist'
 
 const IndexRoute = IndexRouteImport.update({
   id: '/',
@@ -104,10 +111,22 @@ const DashboardSettingsAccountRoute =
     path: '/account',
     getParentRoute: () => DashboardSettingsRouteRoute,
   } as any)
+const DashboardSettingsBrandingRoute =
+  DashboardSettingsBrandingRouteImport.update({
+    id: '/branding',
+    path: '/branding',
+    getParentRoute: () => DashboardSettingsRouteRoute,
+  } as any)
 const DashboardSettingsNotificationsRoute =
   DashboardSettingsNotificationsRouteImport.update({
     id: '/notifications',
     path: '/notifications',
+    getParentRoute: () => DashboardSettingsRouteRoute,
+  } as any)
+const DashboardSettingsPoliciesRoute =
+  DashboardSettingsPoliciesRouteImport.update({
+    id: '/policies',
+    path: '/policies',
     getParentRoute: () => DashboardSettingsRouteRoute,
   } as any)
 const EventsEventIndexRoute = EventsEventIndexRouteImport.update({
@@ -196,6 +215,36 @@ const DashboardEventsEventCommunicationsNewRoute =
     path: '/new',
     getParentRoute: () => DashboardEventsEventCommunicationsRoute,
   } as any)
+const DashboardEventsEventSettingsIndexRoute =
+  DashboardEventsEventSettingsIndexRouteImport.update({
+    id: '/',
+    path: '/',
+    getParentRoute: () => DashboardEventsEventSettingsRoute,
+  } as any)
+const DashboardEventsEventSettingsLifecycleRoute =
+  DashboardEventsEventSettingsLifecycleRouteImport.update({
+    id: '/lifecycle',
+    path: '/lifecycle',
+    getParentRoute: () => DashboardEventsEventSettingsRoute,
+  } as any)
+const DashboardEventsEventSettingsPricingRoute =
+  DashboardEventsEventSettingsPricingRouteImport.update({
+    id: '/pricing',
+    path: '/pricing',
+    getParentRoute: () => DashboardEventsEventSettingsRoute,
+  } as any)
+const DashboardEventsEventSettingsRegistrationRoute =
+  DashboardEventsEventSettingsRegistrationRouteImport.update({
+    id: '/registration',
+    path: '/registration',
+    getParentRoute: () => DashboardEventsEventSettingsRoute,
+  } as any)
+const DashboardEventsEventSettingsWaitlistRoute =
+  DashboardEventsEventSettingsWaitlistRouteImport.update({
+    id: '/waitlist',
+    path: '/waitlist',
+    getParentRoute: () => DashboardEventsEventSettingsRoute,
+  } as any)
 
 export interface FileRoutesByFullPath {
   '/': typeof IndexRoute
@@ -208,7 +257,9 @@ export interface FileRoutesByFullPath {
   '/t/$token': typeof TTokenRoute
   '/dashboard/': typeof DashboardIndexRoute
   '/dashboard/settings/account': typeof DashboardSettingsAccountRoute
+  '/dashboard/settings/branding': typeof DashboardSettingsBrandingRoute
   '/dashboard/settings/notifications': typeof DashboardSettingsNotificationsRoute
+  '/dashboard/settings/policies': typeof DashboardSettingsPoliciesRoute
   '/events/$event/preview': typeof EventsEventPreviewRoute
   '/events/$event/register': typeof EventsEventRegisterRoute
   '/events/$event/success': typeof EventsEventSuccessRoute
@@ -220,12 +271,17 @@ export interface FileRoutesByFullPath {
   '/dashboard/events/$event/discounts': typeof DashboardEventsEventDiscountsRoute
   '/dashboard/events/$event/participants': typeof DashboardEventsEventParticipantsRoute
   '/dashboard/events/$event/printables': typeof DashboardEventsEventPrintablesRoute
-  '/dashboard/events/$event/settings': typeof DashboardEventsEventSettingsRoute
+  '/dashboard/events/$event/settings': typeof DashboardEventsEventSettingsRouteWithChildren
   '/dashboard/events/$event/waitlist': typeof DashboardEventsEventWaitlistRoute
   '/dashboard/events/$event/': typeof DashboardEventsEventIndexRoute
   '/dashboard/events/$event/communications/$campaignId': typeof DashboardEventsEventCommunicationsCampaignIdRoute
   '/dashboard/events/$event/communications/new': typeof DashboardEventsEventCommunicationsNewRoute
+  '/dashboard/events/$event/settings/lifecycle': typeof DashboardEventsEventSettingsLifecycleRoute
+  '/dashboard/events/$event/settings/pricing': typeof DashboardEventsEventSettingsPricingRoute
+  '/dashboard/events/$event/settings/registration': typeof DashboardEventsEventSettingsRegistrationRoute
+  '/dashboard/events/$event/settings/waitlist': typeof DashboardEventsEventSettingsWaitlistRoute
   '/dashboard/events/$event/communications/': typeof DashboardEventsEventCommunicationsIndexRoute
+  '/dashboard/events/$event/settings/': typeof DashboardEventsEventSettingsIndexRoute
 }
 export interface FileRoutesByTo {
   '/': typeof IndexRoute
@@ -236,7 +292,9 @@ export interface FileRoutesByTo {
   '/t/$token': typeof TTokenRoute
   '/dashboard': typeof DashboardIndexRoute
   '/dashboard/settings/account': typeof DashboardSettingsAccountRoute
+  '/dashboard/settings/branding': typeof DashboardSettingsBrandingRoute
   '/dashboard/settings/notifications': typeof DashboardSettingsNotificationsRoute
+  '/dashboard/settings/policies': typeof DashboardSettingsPoliciesRoute
   '/events/$event/preview': typeof EventsEventPreviewRoute
   '/events/$event/register': typeof EventsEventRegisterRoute
   '/events/$event/success': typeof EventsEventSuccessRoute
@@ -247,12 +305,16 @@ export interface FileRoutesByTo {
   '/dashboard/events/$event/discounts': typeof DashboardEventsEventDiscountsRoute
   '/dashboard/events/$event/participants': typeof DashboardEventsEventParticipantsRoute
   '/dashboard/events/$event/printables': typeof DashboardEventsEventPrintablesRoute
-  '/dashboard/events/$event/settings': typeof DashboardEventsEventSettingsRoute
   '/dashboard/events/$event/waitlist': typeof DashboardEventsEventWaitlistRoute
   '/dashboard/events/$event': typeof DashboardEventsEventIndexRoute
   '/dashboard/events/$event/communications/$campaignId': typeof DashboardEventsEventCommunicationsCampaignIdRoute
   '/dashboard/events/$event/communications/new': typeof DashboardEventsEventCommunicationsNewRoute
+  '/dashboard/events/$event/settings/lifecycle': typeof DashboardEventsEventSettingsLifecycleRoute
+  '/dashboard/events/$event/settings/pricing': typeof DashboardEventsEventSettingsPricingRoute
+  '/dashboard/events/$event/settings/registration': typeof DashboardEventsEventSettingsRegistrationRoute
+  '/dashboard/events/$event/settings/waitlist': typeof DashboardEventsEventSettingsWaitlistRoute
   '/dashboard/events/$event/communications': typeof DashboardEventsEventCommunicationsIndexRoute
+  '/dashboard/events/$event/settings': typeof DashboardEventsEventSettingsIndexRoute
 }
 export interface FileRoutesById {
   __root__: typeof rootRouteImport
@@ -267,7 +329,9 @@ export interface FileRoutesById {
   '/t/$token': typeof TTokenRoute
   '/dashboard/': typeof DashboardIndexRoute
   '/dashboard/settings/account': typeof DashboardSettingsAccountRoute
+  '/dashboard/settings/branding': typeof DashboardSettingsBrandingRoute
   '/dashboard/settings/notifications': typeof DashboardSettingsNotificationsRoute
+  '/dashboard/settings/policies': typeof DashboardSettingsPoliciesRoute
   '/events/$event/preview': typeof EventsEventPreviewRoute
   '/events/$event/register': typeof EventsEventRegisterRoute
   '/events/$event/success': typeof EventsEventSuccessRoute
@@ -279,12 +343,17 @@ export interface FileRoutesById {
   '/dashboard/events/$event/discounts': typeof DashboardEventsEventDiscountsRoute
   '/dashboard/events/$event/participants': typeof DashboardEventsEventParticipantsRoute
   '/dashboard/events/$event/printables': typeof DashboardEventsEventPrintablesRoute
-  '/dashboard/events/$event/settings': typeof DashboardEventsEventSettingsRoute
+  '/dashboard/events/$event/settings': typeof DashboardEventsEventSettingsRouteWithChildren
   '/dashboard/events/$event/waitlist': typeof DashboardEventsEventWaitlistRoute
   '/dashboard/events/$event/': typeof DashboardEventsEventIndexRoute
   '/dashboard/events/$event/communications/$campaignId': typeof DashboardEventsEventCommunicationsCampaignIdRoute
   '/dashboard/events/$event/communications/new': typeof DashboardEventsEventCommunicationsNewRoute
+  '/dashboard/events/$event/settings/lifecycle': typeof DashboardEventsEventSettingsLifecycleRoute
+  '/dashboard/events/$event/settings/pricing': typeof DashboardEventsEventSettingsPricingRoute
+  '/dashboard/events/$event/settings/registration': typeof DashboardEventsEventSettingsRegistrationRoute
+  '/dashboard/events/$event/settings/waitlist': typeof DashboardEventsEventSettingsWaitlistRoute
   '/dashboard/events/$event/communications/': typeof DashboardEventsEventCommunicationsIndexRoute
+  '/dashboard/events/$event/settings/': typeof DashboardEventsEventSettingsIndexRoute
 }
 export interface FileRouteTypes {
   fileRoutesByFullPath: FileRoutesByFullPath
@@ -299,7 +368,9 @@ export interface FileRouteTypes {
     | '/t/$token'
     | '/dashboard/'
     | '/dashboard/settings/account'
+    | '/dashboard/settings/branding'
     | '/dashboard/settings/notifications'
+    | '/dashboard/settings/policies'
     | '/events/$event/preview'
     | '/events/$event/register'
     | '/events/$event/success'
@@ -316,7 +387,12 @@ export interface FileRouteTypes {
     | '/dashboard/events/$event/'
     | '/dashboard/events/$event/communications/$campaignId'
     | '/dashboard/events/$event/communications/new'
+    | '/dashboard/events/$event/settings/lifecycle'
+    | '/dashboard/events/$event/settings/pricing'
+    | '/dashboard/events/$event/settings/registration'
+    | '/dashboard/events/$event/settings/waitlist'
     | '/dashboard/events/$event/communications/'
+    | '/dashboard/events/$event/settings/'
   fileRoutesByTo: FileRoutesByTo
   to:
     | '/'
@@ -327,7 +403,9 @@ export interface FileRouteTypes {
     | '/t/$token'
     | '/dashboard'
     | '/dashboard/settings/account'
+    | '/dashboard/settings/branding'
     | '/dashboard/settings/notifications'
+    | '/dashboard/settings/policies'
     | '/events/$event/preview'
     | '/events/$event/register'
     | '/events/$event/success'
@@ -338,12 +416,16 @@ export interface FileRouteTypes {
     | '/dashboard/events/$event/discounts'
     | '/dashboard/events/$event/participants'
     | '/dashboard/events/$event/printables'
-    | '/dashboard/events/$event/settings'
     | '/dashboard/events/$event/waitlist'
     | '/dashboard/events/$event'
     | '/dashboard/events/$event/communications/$campaignId'
     | '/dashboard/events/$event/communications/new'
+    | '/dashboard/events/$event/settings/lifecycle'
+    | '/dashboard/events/$event/settings/pricing'
+    | '/dashboard/events/$event/settings/registration'
+    | '/dashboard/events/$event/settings/waitlist'
     | '/dashboard/events/$event/communications'
+    | '/dashboard/events/$event/settings'
   id:
     | '__root__'
     | '/'
@@ -357,7 +439,9 @@ export interface FileRouteTypes {
     | '/t/$token'
     | '/dashboard/'
     | '/dashboard/settings/account'
+    | '/dashboard/settings/branding'
     | '/dashboard/settings/notifications'
+    | '/dashboard/settings/policies'
     | '/events/$event/preview'
     | '/events/$event/register'
     | '/events/$event/success'
@@ -374,7 +458,12 @@ export interface FileRouteTypes {
     | '/dashboard/events/$event/'
     | '/dashboard/events/$event/communications/$campaignId'
     | '/dashboard/events/$event/communications/new'
+    | '/dashboard/events/$event/settings/lifecycle'
+    | '/dashboard/events/$event/settings/pricing'
+    | '/dashboard/events/$event/settings/registration'
+    | '/dashboard/events/$event/settings/waitlist'
     | '/dashboard/events/$event/communications/'
+    | '/dashboard/events/$event/settings/'
   fileRoutesById: FileRoutesById
 }
 export interface RootRouteChildren {
@@ -483,11 +572,25 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof DashboardSettingsAccountRouteImport
       parentRoute: typeof DashboardSettingsRouteRoute
     }
+    '/dashboard/settings/branding': {
+      id: '/dashboard/settings/branding'
+      path: '/branding'
+      fullPath: '/dashboard/settings/branding'
+      preLoaderRoute: typeof DashboardSettingsBrandingRouteImport
+      parentRoute: typeof DashboardSettingsRouteRoute
+    }
     '/dashboard/settings/notifications': {
       id: '/dashboard/settings/notifications'
       path: '/notifications'
       fullPath: '/dashboard/settings/notifications'
       preLoaderRoute: typeof DashboardSettingsNotificationsRouteImport
+      parentRoute: typeof DashboardSettingsRouteRoute
+    }
+    '/dashboard/settings/policies': {
+      id: '/dashboard/settings/policies'
+      path: '/policies'
+      fullPath: '/dashboard/settings/policies'
+      preLoaderRoute: typeof DashboardSettingsPoliciesRouteImport
       parentRoute: typeof DashboardSettingsRouteRoute
     }
     '/events/$event/': {
@@ -595,19 +698,58 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof DashboardEventsEventCommunicationsNewRouteImport
       parentRoute: typeof DashboardEventsEventCommunicationsRoute
     }
+    '/dashboard/events/$event/settings/': {
+      id: '/dashboard/events/$event/settings/'
+      path: '/'
+      fullPath: '/dashboard/events/$event/settings/'
+      preLoaderRoute: typeof DashboardEventsEventSettingsIndexRouteImport
+      parentRoute: typeof DashboardEventsEventSettingsRoute
+    }
+    '/dashboard/events/$event/settings/lifecycle': {
+      id: '/dashboard/events/$event/settings/lifecycle'
+      path: '/lifecycle'
+      fullPath: '/dashboard/events/$event/settings/lifecycle'
+      preLoaderRoute: typeof DashboardEventsEventSettingsLifecycleRouteImport
+      parentRoute: typeof DashboardEventsEventSettingsRoute
+    }
+    '/dashboard/events/$event/settings/pricing': {
+      id: '/dashboard/events/$event/settings/pricing'
+      path: '/pricing'
+      fullPath: '/dashboard/events/$event/settings/pricing'
+      preLoaderRoute: typeof DashboardEventsEventSettingsPricingRouteImport
+      parentRoute: typeof DashboardEventsEventSettingsRoute
+    }
+    '/dashboard/events/$event/settings/registration': {
+      id: '/dashboard/events/$event/settings/registration'
+      path: '/registration'
+      fullPath: '/dashboard/events/$event/settings/registration'
+      preLoaderRoute: typeof DashboardEventsEventSettingsRegistrationRouteImport
+      parentRoute: typeof DashboardEventsEventSettingsRoute
+    }
+    '/dashboard/events/$event/settings/waitlist': {
+      id: '/dashboard/events/$event/settings/waitlist'
+      path: '/waitlist'
+      fullPath: '/dashboard/events/$event/settings/waitlist'
+      preLoaderRoute: typeof DashboardEventsEventSettingsWaitlistRouteImport
+      parentRoute: typeof DashboardEventsEventSettingsRoute
+    }
   }
 }
 
 interface DashboardSettingsRouteRouteChildren {
   DashboardSettingsAccountRoute: typeof DashboardSettingsAccountRoute
+  DashboardSettingsBrandingRoute: typeof DashboardSettingsBrandingRoute
   DashboardSettingsNotificationsRoute: typeof DashboardSettingsNotificationsRoute
+  DashboardSettingsPoliciesRoute: typeof DashboardSettingsPoliciesRoute
   DashboardSettingsIndexRoute: typeof DashboardSettingsIndexRoute
 }
 
 const DashboardSettingsRouteRouteChildren: DashboardSettingsRouteRouteChildren =
   {
     DashboardSettingsAccountRoute: DashboardSettingsAccountRoute,
+    DashboardSettingsBrandingRoute: DashboardSettingsBrandingRoute,
     DashboardSettingsNotificationsRoute: DashboardSettingsNotificationsRoute,
+    DashboardSettingsPoliciesRoute: DashboardSettingsPoliciesRoute,
     DashboardSettingsIndexRoute: DashboardSettingsIndexRoute,
   }
 
@@ -637,6 +779,33 @@ const DashboardEventsEventCommunicationsRouteWithChildren =
     DashboardEventsEventCommunicationsRouteChildren,
   )
 
+interface DashboardEventsEventSettingsRouteChildren {
+  DashboardEventsEventSettingsLifecycleRoute: typeof DashboardEventsEventSettingsLifecycleRoute
+  DashboardEventsEventSettingsPricingRoute: typeof DashboardEventsEventSettingsPricingRoute
+  DashboardEventsEventSettingsRegistrationRoute: typeof DashboardEventsEventSettingsRegistrationRoute
+  DashboardEventsEventSettingsWaitlistRoute: typeof DashboardEventsEventSettingsWaitlistRoute
+  DashboardEventsEventSettingsIndexRoute: typeof DashboardEventsEventSettingsIndexRoute
+}
+
+const DashboardEventsEventSettingsRouteChildren: DashboardEventsEventSettingsRouteChildren =
+  {
+    DashboardEventsEventSettingsLifecycleRoute:
+      DashboardEventsEventSettingsLifecycleRoute,
+    DashboardEventsEventSettingsPricingRoute:
+      DashboardEventsEventSettingsPricingRoute,
+    DashboardEventsEventSettingsRegistrationRoute:
+      DashboardEventsEventSettingsRegistrationRoute,
+    DashboardEventsEventSettingsWaitlistRoute:
+      DashboardEventsEventSettingsWaitlistRoute,
+    DashboardEventsEventSettingsIndexRoute:
+      DashboardEventsEventSettingsIndexRoute,
+  }
+
+const DashboardEventsEventSettingsRouteWithChildren =
+  DashboardEventsEventSettingsRoute._addFileChildren(
+    DashboardEventsEventSettingsRouteChildren,
+  )
+
 interface DashboardRouteRouteChildren {
   DashboardSettingsRouteRoute: typeof DashboardSettingsRouteRouteWithChildren
   DashboardAccessRoute: typeof DashboardAccessRoute
@@ -647,7 +816,7 @@ interface DashboardRouteRouteChildren {
   DashboardEventsEventDiscountsRoute: typeof DashboardEventsEventDiscountsRoute
   DashboardEventsEventParticipantsRoute: typeof DashboardEventsEventParticipantsRoute
   DashboardEventsEventPrintablesRoute: typeof DashboardEventsEventPrintablesRoute
-  DashboardEventsEventSettingsRoute: typeof DashboardEventsEventSettingsRoute
+  DashboardEventsEventSettingsRoute: typeof DashboardEventsEventSettingsRouteWithChildren
   DashboardEventsEventWaitlistRoute: typeof DashboardEventsEventWaitlistRoute
   DashboardEventsEventIndexRoute: typeof DashboardEventsEventIndexRoute
 }
@@ -663,7 +832,8 @@ const DashboardRouteRouteChildren: DashboardRouteRouteChildren = {
   DashboardEventsEventDiscountsRoute: DashboardEventsEventDiscountsRoute,
   DashboardEventsEventParticipantsRoute: DashboardEventsEventParticipantsRoute,
   DashboardEventsEventPrintablesRoute: DashboardEventsEventPrintablesRoute,
-  DashboardEventsEventSettingsRoute: DashboardEventsEventSettingsRoute,
+  DashboardEventsEventSettingsRoute:
+    DashboardEventsEventSettingsRouteWithChildren,
   DashboardEventsEventWaitlistRoute: DashboardEventsEventWaitlistRoute,
   DashboardEventsEventIndexRoute: DashboardEventsEventIndexRoute,
 }

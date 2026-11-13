@@ -6,8 +6,7 @@ import {
   type ColumnVisibilityState,
   useTable,
 } from "@tanstack/react-table";
-import { HugeiconsIcon } from "@hugeicons/react";
-import { Delete02Icon } from "@hugeicons/core-free-icons";
+import { HourglassIcon, Trash2Icon } from "lucide-react";
 import { api } from "@/convex/_generated/api";
 import type { Doc, Id } from "@/convex/_generated/dataModel";
 import { Badge } from "@/components/ui/badge";
@@ -85,11 +84,11 @@ function buildColumns(timeZone: string): ColumnDef<DataTableFeatures, WaitlistEn
       accessorFn: (row) => Boolean(row.notifiedAt),
       header: ({ column }) => <SortableHeader label="Notified" column={column} />,
       cell: ({ row }) => {
-        if (row.original.notifiedAt) return <Badge>Notified</Badge>;
+        if (row.original.notifiedAt) return <Badge variant="success">Notified</Badge>;
 
-        if (row.original.notificationError) return <Badge variant="outline">Failed</Badge>;
+        if (row.original.notificationError) return <Badge variant="error">Failed</Badge>;
 
-        if (row.original.notificationQueuedAt) return <Badge variant="secondary">Queued</Badge>;
+        if (row.original.notificationQueuedAt) return <Badge variant="info">Queued</Badge>;
 
         return <Text variant="muted">Not sent</Text>;
       },
@@ -166,6 +165,7 @@ export function WaitlistDataTable({
       toolbar={
         <>
           <Input
+            size="sm"
             placeholder="Search by name or email…"
             value={globalFilterValue}
             onChange={(e) => setGlobalFilterValue(e.target.value)}
@@ -188,8 +188,8 @@ export function WaitlistDataTable({
             onClick={() => void exportSelected(selectedIds)}
             exporting={exportingSelected}
           />
-          <Button variant="destructive" size="sm" onClick={() => setBulkDeleteOpen(true)}>
-            <HugeiconsIcon icon={Delete02Icon} size={16} />
+          <Button variant="destructive-outline" size="sm" onClick={() => setBulkDeleteOpen(true)}>
+            <Trash2Icon size={16} />
             Delete
           </Button>
         </BulkActionsBar>
@@ -197,6 +197,7 @@ export function WaitlistDataTable({
       table={table}
       emptyState={
         <DataTableEmptyState
+          icon={HourglassIcon}
           isEmpty={entries.length === 0}
           emptyTitle="No waitlist entries yet"
           emptyDescription="Entries will appear here when people join the waitlist."

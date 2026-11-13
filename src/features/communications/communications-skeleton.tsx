@@ -1,6 +1,6 @@
 import { LineSkeleton } from "@/components/line-skeleton";
 import { Row, Stack } from "@/components/layout";
-import { Card, CardContent } from "@/components/ui/card";
+import { Card, CardPanel } from "@/components/ui/card";
 import { Skeleton } from "@/components/ui/skeleton";
 import { cn } from "@/lib/utils";
 import { FormFieldSkeleton } from "@/components/skeletons/skeleton-parts";
@@ -18,7 +18,7 @@ function HeaderSkeleton({ showAction = true }: { showAction?: boolean }) {
         <LineSkeleton className="w-48 text-2xl font-semibold tracking-tight" />
         <LineSkeleton className="w-72 text-sm text-muted-foreground" />
       </Stack>
-      {showAction ? <Skeleton className="h-9 w-28 shrink-0 rounded-lg" /> : null}
+      {showAction ? <Skeleton className="h-9 sm:h-8 w-28 shrink-0 rounded-lg" /> : null}
     </Row>
   );
 }
@@ -137,7 +137,7 @@ export function CommunicationComposeSkeleton() {
       <LineSkeleton className="w-32 text-2xl font-semibold tracking-tight" />
 
       <Card>
-        <CardContent>
+        <CardPanel>
           <Stack gap={4}>
             <LineSkeleton className="w-72 text-sm text-muted-foreground" />
             <FormFieldSkeleton />
@@ -152,7 +152,7 @@ export function CommunicationComposeSkeleton() {
             </Row>
             <Skeleton className="h-8 w-24 rounded-lg" />
           </Stack>
-        </CardContent>
+        </CardPanel>
       </Card>
     </Stack>
   );
@@ -161,12 +161,12 @@ export function CommunicationComposeSkeleton() {
 function StatCardSkeleton({ labelWidth, valueWidth }: { labelWidth: string; valueWidth: string }) {
   return (
     <Card>
-      <CardContent>
+      <CardPanel>
         <Stack gap={0}>
           <LineSkeleton className={cn("text-sm text-muted-foreground", labelWidth)} />
           <LineSkeleton className={cn("text-2xl font-semibold tabular-nums", valueWidth)} />
         </Stack>
-      </CardContent>
+      </CardPanel>
     </Card>
   );
 }
@@ -216,14 +216,14 @@ export function CommunicationDetailSkeleton() {
       </div>
 
       <Card>
-        <CardContent>
+        <CardPanel>
           <Stack gap={2}>
             <LineSkeleton className="w-full text-sm text-muted-foreground" />
             <LineSkeleton className="w-11/12 text-sm text-muted-foreground" />
             <LineSkeleton className="w-10/12 text-sm text-muted-foreground" />
             <LineSkeleton className="w-8/12 text-sm text-muted-foreground" />
           </Stack>
-        </CardContent>
+        </CardPanel>
       </Card>
 
       <Stack gap={2}>

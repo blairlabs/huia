@@ -1,33 +1,40 @@
-import { Empty, EmptyDescription, EmptyHeader, EmptyTitle } from "@/components/ui/empty";
-import { Stack } from "@/components/layout";
+import { BellIcon, PlusIcon } from "lucide-react";
+import { Button } from "@/components/ui/button";
+import { SettingsGroup } from "@/components/settings/settings-layout";
 import { NotificationCard } from "@/features/notifications/notification-card";
 import type { NotificationRecord } from "@/features/notifications/notification-types";
+import { EmptyState } from "@/components/empty-state";
 
 export function NotificationList({
   notifications,
   timeZone,
   onEdit,
+  onCreate,
 }: {
   notifications: NotificationRecord[];
   timeZone: string;
   onEdit: (notification: NotificationRecord) => void;
+  onCreate: () => void;
 }) {
   if (notifications.length === 0) {
     return (
-      <Empty className="border">
-        <EmptyHeader>
-          <EmptyTitle>No notifications</EmptyTitle>
-          <EmptyDescription>
-            Add a Notification to get a message about registrations, check-ins, payments, and Event
-            changes.
-          </EmptyDescription>
-        </EmptyHeader>
-      </Empty>
+      <EmptyState
+        bordered
+        icon={BellIcon}
+        title="No notifications"
+        action={
+          <Button type="button" size="sm" variant="outline" onClick={onCreate}>
+            <PlusIcon size={16} />
+            Add notification
+          </Button>
+        }
+        description="Add a Notification to get a message about registrations, check-ins, payments, and Event changes."
+      />
     );
   }
 
   return (
-    <Stack gap={4}>
+    <SettingsGroup>
       {notifications.map((notification) => (
         <NotificationCard
           key={notification._id}
@@ -36,6 +43,6 @@ export function NotificationList({
           onEdit={onEdit}
         />
       ))}
-    </Stack>
+    </SettingsGroup>
   );
 }

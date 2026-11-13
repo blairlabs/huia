@@ -1,54 +1,54 @@
-import { HugeiconsIcon } from "@hugeicons/react";
-import { Delete02Icon, Edit02Icon, MoreHorizontalIcon } from "@hugeicons/core-free-icons";
-import type { IconSvgElement } from "@hugeicons/react";
+import type { LucideIcon } from "lucide-react";
+import { EllipsisIcon, PencilIcon, Trash2Icon } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import {
-  DropdownMenu,
-  DropdownMenuContent,
-  DropdownMenuItem,
-  DropdownMenuLabel,
-  DropdownMenuSeparator,
-  DropdownMenuTrigger,
-} from "@/components/ui/dropdown-menu";
+  Menu,
+  MenuPopup,
+  MenuItem,
+  MenuGroupLabel,
+  MenuGroup,
+  MenuTrigger,
+} from "@/components/ui/menu";
 
 export type RowAction = {
   label: string;
-  icon: IconSvgElement;
+  icon: LucideIcon;
   onClick: () => void;
   destructive?: boolean;
 };
 
 export function editDeleteActions(onEdit: () => void, onDelete: () => void): RowAction[] {
   return [
-    { label: "Edit", icon: Edit02Icon, onClick: onEdit },
-    { label: "Delete", icon: Delete02Icon, destructive: true, onClick: onDelete },
+    { label: "Edit", icon: PencilIcon, onClick: onEdit },
+    { label: "Delete", icon: Trash2Icon, destructive: true, onClick: onDelete },
   ];
 }
 
 export function RowActionsMenu({ actions }: { actions: RowAction[] }) {
   return (
-    <DropdownMenu>
-      <DropdownMenuTrigger
+    <Menu>
+      <MenuTrigger
         render={
           <Button variant="ghost" size="icon-sm" title="Actions" aria-label="Actions">
-            <HugeiconsIcon icon={MoreHorizontalIcon} size={16} />
+            <EllipsisIcon size={16} />
           </Button>
         }
       />
-      <DropdownMenuContent align="end" className="w-48">
-        <DropdownMenuLabel>Actions</DropdownMenuLabel>
-        <DropdownMenuSeparator />
-        {actions.map((action) => (
-          <DropdownMenuItem
-            key={action.label}
-            variant={action.destructive ? "destructive" : "default"}
-            onClick={action.onClick}
-          >
-            <HugeiconsIcon icon={action.icon} size={16} />
-            {action.label}
-          </DropdownMenuItem>
-        ))}
-      </DropdownMenuContent>
-    </DropdownMenu>
+      <MenuPopup align="end" className="w-48">
+        <MenuGroup>
+          <MenuGroupLabel>Actions</MenuGroupLabel>
+          {actions.map((action) => (
+            <MenuItem
+              key={action.label}
+              variant={action.destructive ? "destructive" : "default"}
+              onClick={action.onClick}
+            >
+              <action.icon size={16} />
+              {action.label}
+            </MenuItem>
+          ))}
+        </MenuGroup>
+      </MenuPopup>
+    </Menu>
   );
 }

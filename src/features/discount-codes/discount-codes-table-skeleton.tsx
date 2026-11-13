@@ -1,5 +1,5 @@
 import { LineSkeleton } from "@/components/line-skeleton";
-import { Card, CardContent } from "@/components/ui/card";
+import { Card, CardPanel } from "@/components/ui/card";
 import { Skeleton } from "@/components/ui/skeleton";
 import { Row, Stack } from "@/components/layout";
 
@@ -15,13 +15,13 @@ export function DiscountCodesTableSkeleton() {
         <Skeleton className="h-8 w-24 rounded-lg" />
       </Row>
       <Card>
-        <CardContent className="py-4">
+        <CardPanel className="py-4">
           <Stack gap={2}>
             {Array.from({ length: 4 }, (_, i) => (
               <Skeleton key={i} className="h-10 w-full rounded-lg" />
             ))}
           </Stack>
-        </CardContent>
+        </CardPanel>
       </Card>
     </Stack>
   );

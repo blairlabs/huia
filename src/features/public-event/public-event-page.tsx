@@ -10,46 +10,51 @@ import { EventMap } from "@/components/map/event-map";
 import { PublicEventBreadcrumb } from "@/components/public/public-breadcrumbs";
 import { PublicPage } from "@/components/public/public-page";
 import { PolicyLinks } from "@/components/public/policy-links";
-import { isAcceptingRegistrations, isWaitlistStatus } from "@/shared/event-status";
 import { hasRichTextContent } from "@/shared/rich-text-plain-text";
 import {
   usePreviewEvent,
   usePublicEvent,
   type PublicEvent,
 } from "@/features/public-event/use-public-event";
+import type { PublicEventAvailability } from "@/features/public-event/public-event";
 
 function mailtoHref(email: string): string {
   return `mailto:${email}`;
 }
 
 export function PublicEventPage({ event }: { event: string }) {
-  const { publicEvent, isFull } = usePublicEvent(event);
+  const view = usePublicEvent(event);
 
-  return <PublicEventView eventSlug={event} data={publicEvent} isFull={isFull} />;
+  if (view === null) throw notFound();
+
+  return (
+    <PublicEventView eventSlug={event} data={view.publicEvent} availability={view.availability} />
+  );
 }
 
 export function PublicEventPreviewPage({ event, token }: { event: string; token: string }) {
-  const { publicEvent, isFull } = usePreviewEvent(event, token);
+  const view = usePreviewEvent(event, token);
 
-  return <PublicEventView eventSlug={event} data={publicEvent} isFull={isFull} preview />;
+  if (view === null) throw notFound();
+
+  return (
+    <PublicEventView eventSlug={event} data={view.publicEvent} availability={view.availability} />
+  );
 }
 
 function PublicEventView({
   eventSlug,
   data,
-  isFull,
-  preview = false,
+  availability,
 }: {
   eventSlug: string;
-  data: PublicEvent | null;
-  isFull: boolean;
-  preview?: boolean;
+  data: PublicEvent;
+  availability: PublicEventAvailability;
 }) {
-  if (data === null) throw notFound();
-
   const { event: ev, org } = data;
-  const acceptingRegistrations = !preview && isAcceptingRegistrations(ev.status);
-  const waitlistOpen = !preview && isWaitlistStatus(ev.status);
+
+  const accepting =
+    availability.kind === "accepting-available" || availability.kind === "accepting-full";
 
   return (
     <PublicPage org={org}>
@@ -60,7 +65,7 @@ function PublicEventView({
 
         <Container as="main" size="5xl" className="py-0 pb-24">
           <Stack gap={6}>
-            {preview ? (
+            {availability.kind === "preview" ? (
               <Stack gap={1} className="rounded-xl border border-dashed px-4 py-3">
                 <Text variant="subheading">Preview</Text>
                 <Text variant="muted">
@@ -80,10 +85,9 @@ function PublicEventView({
             ) : null}
 
             <EventSummary event={ev}>
-              {acceptingRegistrations &&
+              {availability.kind === "accepting-available" &&
               ev.spotsRemaining !== null &&
-              ev.spotsRemaining > 0 &&
-              !isFull ? (
+              ev.spotsRemaining > 0 ? (
                 <Text variant="muted">
                   {ev.spotsRemaining === 1 ? "1 spot left" : `${ev.spotsRemaining} spots left`}
                 </Text>
@@ -100,17 +104,17 @@ function PublicEventView({
               />
             ) : null}
 
-            {waitlistOpen ? (
+            {availability.kind === "waitlist-open" ? (
               <WaitlistForm event={eventSlug} confirmationText={ev.waitlistConfirmationText} />
             ) : null}
 
-            {!preview && !waitlistOpen && !acceptingRegistrations ? (
+            {availability.kind === "closed" ? (
               <Text variant="muted">Registration is currently closed.</Text>
             ) : null}
 
-            {acceptingRegistrations || ev.contactEmail ? (
+            {accepting || ev.contactEmail ? (
               <Row gap={3}>
-                {acceptingRegistrations && !isFull ? (
+                {availability.kind === "accepting-available" ? (
                   <Button
                     size="lg"
                     render={<Link to="/events/$event/register" params={{ event: eventSlug }} />}
@@ -118,7 +122,7 @@ function PublicEventView({
                     Register
                   </Button>
                 ) : null}
-                {acceptingRegistrations && isFull ? (
+                {availability.kind === "accepting-full" ? (
                   <Text variant="muted">This event is full.</Text>
                 ) : null}
                 {ev.contactEmail ? (

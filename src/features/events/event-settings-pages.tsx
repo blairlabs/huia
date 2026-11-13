@@ -1,5 +1,5 @@
 import { PendingLabel } from "@/components/pending-label";
-import { useState } from "react";
+import { useReducer, useState } from "react";
 import { useMutation } from "convex/react";
 import { api } from "@/convex/_generated/api";
 import type { Id } from "@/convex/_generated/dataModel";
@@ -34,13 +34,19 @@ import { EventLocationField } from "@/features/events/event-location-field";
 import { DeleteEventDialog } from "@/features/events/delete-event-dialog";
 import { EventPreviewLink } from "@/features/events/event-preview-link";
 import { ParticipantFieldsManager } from "@/features/events/participant-fields-manager";
-import { eventStatusLabel } from "@/features/events/event-status";
+import {
+  eventStatusEditorCanSave,
+  eventStatusEditorOptions,
+  eventStatusEditorReducer,
+  eventStatusLabel,
+  initialEventStatusEditorState,
+} from "@/features/events/event-status";
 import { eventDateFromInput, eventDateToInput } from "@/lib/format";
 import { centsToPrice, NZD_INPUT_FORMAT, priceToCents } from "@/shared/money";
 import { toast, toastError } from "@/lib/toast";
 import { uploadFileWithWorkflow } from "@/lib/upload-workflow";
 import type { EventDoc } from "@/lib/convex-queries";
-import { nextEventStatuses, type EventStatus } from "@/shared/event-status";
+import { deriveEventLifecycle } from "@/shared/event-status";
 import { EVENT_IMAGE_MAX_BYTES, MAX_EVENT_CAPACITY, MIN_CHARGE_CENTS } from "@/shared/limits";
 import {
   capacityLimitSchema,
@@ -284,36 +290,32 @@ export function EventGeneralSettings({
 
 function EventStatusControl({ event, isAdmin }: { event: EventDoc; isAdmin: boolean }) {
   const setStatus = useMutation(api.events.setStatus);
-  const [nextStatus, setNextStatus] = useState<EventStatus>(event.status);
-  const [syncedStatus, setSyncedStatus] = useState(event.status);
-  const [pending, setPending] = useState(false);
-  const status = event.status;
 
-  if (syncedStatus !== status) {
-    setSyncedStatus(status);
-    setNextStatus(status);
-  }
+  const [state, dispatch] = useReducer(
+    eventStatusEditorReducer,
+    event.status,
+    initialEventStatusEditorState,
+  );
 
-  const transitions = nextEventStatuses(status);
-
-  const options = [status, ...transitions].map((value) => ({
+  const options = eventStatusEditorOptions(state).map((value) => ({
     value,
     label: eventStatusLabel(value),
   }));
 
-  const canChange = isAdmin && nextStatus !== status && transitions.includes(nextStatus);
+  const canSave = isAdmin && eventStatusEditorCanSave(state);
 
   async function saveStatus() {
-    if (!canChange || pending) return;
-    setPending(true);
+    if (!canSave) return;
+
+    dispatch({ type: "save-started" });
 
     try {
-      await setStatus({ eventId: event._id, status: nextStatus });
+      await setStatus({ eventId: event._id, status: state.selectedStatus });
       toast.success("Event status updated");
     } catch (err) {
       toastError(err, "Could not update event status");
     } finally {
-      setPending(false);
+      dispatch({ type: "save-finished" });
     }
   }
 
@@ -321,12 +323,12 @@ function EventStatusControl({ event, isAdmin }: { event: EventDoc; isAdmin: bool
     <div className="flex w-full gap-2">
       <Select
         items={options}
-        value={nextStatus}
-        disabled={!isAdmin || pending}
+        value={state.selectedStatus}
+        disabled={!isAdmin || state.saving}
         onValueChange={(value) => {
           const next = options.find((option) => option.value === value);
 
-          if (next) setNextStatus(next.value);
+          if (next) dispatch({ type: "option-picked", status: next.value });
         }}
       >
         <SelectTrigger id="event-status" size="sm" className="min-w-0 flex-1">
@@ -340,14 +342,16 @@ function EventStatusControl({ event, isAdmin }: { event: EventDoc; isAdmin: bool
           ))}
         </SelectPopup>
       </Select>
-      <Button size="sm" onClick={() => void saveStatus()} disabled={!canChange || pending}>
-        <PendingLabel pending={pending} label="Update" pendingLabel="Updating…" />
+      <Button size="sm" onClick={() => void saveStatus()} disabled={!canSave}>
+        <PendingLabel pending={state.saving} label="Update" pendingLabel="Updating…" />
       </Button>
     </div>
   );
 }
 
 export function EventLifecycleSettings({ event, isAdmin }: { event: EventDoc; isAdmin: boolean }) {
+  const lifecycle = deriveEventLifecycle(event.status);
+
   const statusDescription =
     event.status === "waitlist"
       ? "Waitlist events can only move to accepting registrations."
@@ -362,9 +366,9 @@ export function EventLifecycleSettings({ event, isAdmin }: { event: EventDoc; is
       <SettingsSection title="Status">
         <SettingsGroup>
           <SettingsRow label="Status" htmlFor="event-status" description={statusDescription}>
-            <EventStatusControl event={event} isAdmin={isAdmin} />
+            <EventStatusControl key={event.status} event={event} isAdmin={isAdmin} />
           </SettingsRow>
-          {isAdmin && event.status === "draft" ? (
+          {isAdmin && lifecycle.previewLinkAvailable ? (
             <SettingsRow
               label="Preview link"
               description="Share this link with anyone who needs to see the Draft before it goes live. Publishing the Event turns it off."

@@ -1,44 +1,103 @@
 import { describe, expect, it } from "vitest";
-import { isEventFullForVisitor } from "./public-event";
+import { publicEventAvailability } from "./public-event";
 
-describe("isEventFullForVisitor", () => {
-  it("is Full when there is no submission key and no spots remain", () => {
+describe("publicEventAvailability", () => {
+  it("is a preview for a Draft seen through its preview link", () => {
     expect(
-      isEventFullForVisitor({
-        spotsRemaining: 0,
-        hasSubmissionKey: false,
-        keyedResultPending: false,
+      publicEventAvailability({
+        mode: "preview",
+        status: "draft",
+        spotsRemaining: null,
+        ownSeatHoldsCounted: true,
       }),
-    ).toBe(true);
+    ).toEqual({ kind: "preview" });
   });
 
-  it("is not Full while the visitor's keyed result is still loading", () => {
+  it("is a preview for a Draft that reached the public route without a preview flag", () => {
     expect(
-      isEventFullForVisitor({
-        spotsRemaining: 0,
-        hasSubmissionKey: true,
-        keyedResultPending: true,
+      publicEventAvailability({
+        mode: "public",
+        status: "draft",
+        spotsRemaining: null,
+        ownSeatHoldsCounted: true,
       }),
-    ).toBe(false);
+    ).toEqual({ kind: "preview" });
   });
 
-  it("is Full when the keyed result has loaded with no spots remaining", () => {
+  it("opens the waitlist while the Event is on the waiting list", () => {
     expect(
-      isEventFullForVisitor({
-        spotsRemaining: 0,
-        hasSubmissionKey: true,
-        keyedResultPending: false,
+      publicEventAvailability({
+        mode: "public",
+        status: "waitlist",
+        spotsRemaining: null,
+        ownSeatHoldsCounted: true,
       }),
-    ).toBe(true);
+    ).toEqual({ kind: "waitlist-open" });
   });
 
-  it("is not Full when the keyed result has loaded with a spot left", () => {
+  it("offers registration when the Event has unlimited capacity", () => {
     expect(
-      isEventFullForVisitor({
+      publicEventAvailability({
+        mode: "public",
+        status: "accepting",
+        spotsRemaining: null,
+        ownSeatHoldsCounted: true,
+      }),
+    ).toEqual({ kind: "accepting-available" });
+  });
+
+  it("offers registration while spots remain", () => {
+    expect(
+      publicEventAvailability({
+        mode: "public",
+        status: "accepting",
+        spotsRemaining: 2,
+        ownSeatHoldsCounted: true,
+      }),
+    ).toEqual({ kind: "accepting-available" });
+  });
+
+  it("is full when no spots remain and the visitor's own seat holds are counted", () => {
+    expect(
+      publicEventAvailability({
+        mode: "public",
+        status: "accepting",
+        spotsRemaining: 0,
+        ownSeatHoldsCounted: true,
+      }),
+    ).toEqual({ kind: "accepting-full" });
+  });
+
+  it("stays available while the visitor's keyed result is still a placeholder", () => {
+    expect(
+      publicEventAvailability({
+        mode: "public",
+        status: "accepting",
+        spotsRemaining: 0,
+        ownSeatHoldsCounted: false,
+      }),
+    ).toEqual({ kind: "accepting-available" });
+  });
+
+  it("is available to a visitor whose own seat hold is already counted back in", () => {
+    expect(
+      publicEventAvailability({
+        mode: "public",
+        status: "accepting",
         spotsRemaining: 1,
-        hasSubmissionKey: true,
-        keyedResultPending: false,
+        ownSeatHoldsCounted: true,
       }),
-    ).toBe(false);
+    ).toEqual({ kind: "accepting-available" });
+  });
+
+  it("is closed after the Event stops taking registrations", () => {
+    expect(
+      publicEventAvailability({
+        mode: "public",
+        status: "closed",
+        spotsRemaining: null,
+        ownSeatHoldsCounted: true,
+      }),
+    ).toEqual({ kind: "closed" });
   });
 });

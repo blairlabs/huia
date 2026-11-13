@@ -2,10 +2,18 @@ import { useQuery, useSuspenseQuery } from "@tanstack/react-query";
 import { convexQuery } from "@convex-dev/react-query";
 import type { FunctionReturnType } from "convex/server";
 import { api } from "@/convex/_generated/api";
-import { isEventFullForVisitor } from "@/features/public-event/public-event";
+import {
+  publicEventAvailability,
+  type PublicEventAvailability,
+} from "@/features/public-event/public-event";
 import { useCheckoutSubmissionKey } from "@/features/registration/use-checkout-submission-key";
 
 export type PublicEvent = NonNullable<FunctionReturnType<typeof api.events.getPublic>>;
+
+export type PublicEventView = {
+  readonly publicEvent: PublicEvent;
+  readonly availability: PublicEventAvailability;
+};
 
 export function publicEventQuery(eventSlug: string, submissionKey?: string) {
   return convexQuery(
@@ -18,7 +26,7 @@ export function previewEventQuery(eventSlug: string, token: string) {
   return convexQuery(api.events.getPreview, { eventSlug, token });
 }
 
-export function usePublicEvent(eventSlug: string) {
+export function usePublicEvent(eventSlug: string): PublicEventView | null {
   const submissionKey = useCheckoutSubmissionKey(eventSlug);
   const { data: serverData } = useSuspenseQuery(publicEventQuery(eventSlug));
 
@@ -29,29 +37,31 @@ export function usePublicEvent(eventSlug: string) {
 
   const publicEvent = data === undefined ? serverData : data;
 
+  if (publicEvent === null) return null;
+
   return {
     publicEvent,
-    isFull:
-      publicEvent !== null &&
-      isEventFullForVisitor({
-        spotsRemaining: publicEvent.event.spotsRemaining,
-        hasSubmissionKey: submissionKey !== undefined,
-        keyedResultPending: isPlaceholderData,
-      }),
+    availability: publicEventAvailability({
+      mode: "public",
+      status: publicEvent.event.status,
+      spotsRemaining: publicEvent.event.spotsRemaining,
+      ownSeatHoldsCounted: submissionKey === undefined || !isPlaceholderData,
+    }),
   };
 }
 
-export function usePreviewEvent(eventSlug: string, token: string) {
+export function usePreviewEvent(eventSlug: string, token: string): PublicEventView | null {
   const { data: publicEvent } = useSuspenseQuery(previewEventQuery(eventSlug, token));
+
+  if (publicEvent === null) return null;
 
   return {
     publicEvent,
-    isFull:
-      publicEvent !== null &&
-      isEventFullForVisitor({
-        spotsRemaining: publicEvent.event.spotsRemaining,
-        hasSubmissionKey: false,
-        keyedResultPending: false,
-      }),
+    availability: publicEventAvailability({
+      mode: "preview",
+      status: publicEvent.event.status,
+      spotsRemaining: publicEvent.event.spotsRemaining,
+      ownSeatHoldsCounted: true,
+    }),
   };
 }

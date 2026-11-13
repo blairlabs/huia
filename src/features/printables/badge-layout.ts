@@ -12,7 +12,6 @@ import {
   ORG_LOGO_SIZE_MAX_MM,
   SPONSOR_LOGO_SIZE_MAX_MM,
 } from "@/features/printables/printable-types";
-import type { Rect } from "@/features/printables/badge-outline";
 import {
   resolveBadgeFontFamily,
   resolveBadgeFontWeight,
@@ -34,6 +33,13 @@ export {
   LINE_FONT_SIZE_STEP_PT,
 } from "@/shared/badge-config";
 
+export type Rect = {
+  x: number;
+  y: number;
+  width: number;
+  height: number;
+};
+
 export type BadgePlacedImage = {
   key: string;
   src: string;
@@ -50,7 +56,6 @@ export type BadgeText = {
   baselineY: number;
   lineTopY: number;
   centerX: number;
-  maxWidth: number;
 };
 
 export type BadgeLayout = {
@@ -85,6 +90,16 @@ type ContentBox = {
   width: number;
   centerX: number;
 };
+
+type StackEdge = { position: number; occupied: boolean };
+
+function startBelow(edge: StackEdge, spacing: number): number {
+  return edge.occupied ? edge.position + spacing : edge.position;
+}
+
+function endAbove(edge: StackEdge, spacing: number): number {
+  return edge.occupied ? edge.position - spacing : edge.position;
+}
 
 export function resolveBadgeLine(
   template: string,
@@ -132,7 +147,7 @@ function fitLine(
   maxWidth: number,
   measure: BadgeTextMeasurer,
 ): FittedLine {
-  const natural = measure(text, style);
+  const natural = measure.measure(text, style);
 
   if (natural.widthPt <= maxWidth) return { style, metrics: natural };
 
@@ -143,7 +158,7 @@ function fitLine(
 
   const fitted = { ...style, fontSizePt: fittedSize };
 
-  return { style: fitted, metrics: measure(text, fitted) };
+  return { style: fitted, metrics: measure.measure(text, fitted) };
 }
 
 function prepareLines(
@@ -153,11 +168,12 @@ function prepareLines(
   measure: BadgeTextMeasurer,
 ): PreparedLine[] {
   return lines.flatMap((line) => {
-    const text = resolveBadgeLine(line.template, participant);
+    const naturalStyle = lineTextStyle(line);
+    const text = measure.printableText(resolveBadgeLine(line.template, participant), naturalStyle);
 
     if (!text) return [];
 
-    const { style, metrics } = fitLine(text, lineTextStyle(line), maxWidth, measure);
+    const { style, metrics } = fitLine(text, naturalStyle, maxWidth, measure);
 
     return [
       {
@@ -215,7 +231,6 @@ function placeTextBlock(
       baselineY,
       lineTopY: baselineY - line.metrics.ascentPt,
       centerX: content.centerX,
-      maxWidth: content.width,
     };
   });
 }
@@ -342,8 +357,7 @@ export function computeBadgeLayout({
     centerX: widthPt / 2,
   };
 
-  let topEdge = content.top;
-  let topOccupied = false;
+  let topEdge: StackEdge = { position: content.top, occupied: false };
   let orgLogo: BadgePlacedImage | null = null;
 
   if (config.showLogo && branding.logo) {
@@ -356,8 +370,7 @@ export function computeBadgeLayout({
       rect: { x: content.centerX - size.width / 2, y: content.top, ...size },
     };
 
-    topEdge = content.top + size.height;
-    topOccupied = true;
+    topEdge = { position: content.top + size.height, occupied: true };
   }
 
   const sponsors = placeSponsorLogos(
@@ -367,8 +380,7 @@ export function computeBadgeLayout({
     content,
   );
 
-  let bottomEdge = sponsors.top;
-  let bottomOccupied = sponsors.logos.length > 0;
+  let bottomEdge: StackEdge = { position: sponsors.top, occupied: sponsors.logos.length > 0 };
   const texts: BadgeText[] = [];
 
   const prepare = (position: BadgeLinePosition) =>
@@ -377,27 +389,24 @@ export function computeBadgeLayout({
   const topLines = prepare("top");
 
   if (topLines.length > 0) {
-    const top = topOccupied ? topEdge + spacing : topEdge;
+    const top = startBelow(topEdge, spacing);
     texts.push(...placeTextBlock(topLines, top, lineGapPt, content));
-    topEdge = top + textBlockHeight(topLines, lineGapPt);
-    topOccupied = true;
+    topEdge = { position: top + textBlockHeight(topLines, lineGapPt), occupied: true };
   }
 
   const bottomLines = prepare("bottom");
 
   if (bottomLines.length > 0) {
-    const bottom = bottomOccupied ? bottomEdge - spacing : bottomEdge;
-    const top = bottom - textBlockHeight(bottomLines, lineGapPt);
+    const top = endAbove(bottomEdge, spacing) - textBlockHeight(bottomLines, lineGapPt);
     texts.push(...placeTextBlock(bottomLines, top, lineGapPt, content));
-    bottomEdge = top;
-    bottomOccupied = true;
+    bottomEdge = { position: top, occupied: true };
   }
 
   const middleLines = prepare("middle");
 
   if (middleLines.length > 0) {
-    const regionTop = topOccupied ? topEdge + spacing : topEdge;
-    const regionBottom = bottomOccupied ? bottomEdge - spacing : bottomEdge;
+    const regionTop = startBelow(topEdge, spacing);
+    const regionBottom = endAbove(bottomEdge, spacing);
     const blockHeight = textBlockHeight(middleLines, lineGapPt);
     const top = regionTop + Math.max(0, (regionBottom - regionTop - blockHeight) / 2);
     texts.push(...placeTextBlock(middleLines, top, lineGapPt, content));

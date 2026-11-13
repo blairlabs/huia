@@ -3,7 +3,7 @@ import { BadgePdf } from "@/features/printables/pdf/badge-pdf";
 import { registerBadgeFonts } from "@/features/printables/pdf/badge-fonts";
 import { computeBadgeLayout } from "@/features/printables/badge-layout";
 import { badgeSheet } from "@/features/printables/badge-sheet";
-import { CUT_GUIDE_COLOR, CUT_GUIDE_STROKE_PT } from "@/features/printables/badge-outline";
+import { RING_COLOR_HEX, CUT_GUIDE_STROKE_PT } from "@/features/printables/badge-cut-guides";
 import type { BadgeTextMeasurer } from "@/features/printables/badge-text-metrics";
 import type {
   BadgeBranding,
@@ -50,7 +50,7 @@ export function BadgeSheetDocument({
             <Path
               d={page.cutGuidePath}
               fill="none"
-              stroke={CUT_GUIDE_COLOR}
+              stroke={RING_COLOR_HEX}
               strokeWidth={CUT_GUIDE_STROKE_PT}
             />
           </Svg>

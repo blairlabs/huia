@@ -45,13 +45,16 @@ async function layoutFor(
   config: BadgeConfig,
   branding: BadgeBranding,
   participant?: BadgeParticipant,
-): Promise<{ layout: BadgeLayout; measure: BadgeTextMeasurer }> {
-  const measure = await loadMeasurer(badgeTextRequests(config, [participant]));
+): Promise<{ layout: BadgeLayout; measure: BadgeTextMeasurer["measure"] }> {
+  const measurer = await loadMeasurer(badgeTextRequests(config, [participant]));
 
-  return { layout: computeBadgeLayout({ config, branding, participant, measure }), measure };
+  return {
+    layout: computeBadgeLayout({ config, branding, participant, measure: measurer }),
+    measure: measurer.measure,
+  };
 }
 
-function capTop(layout: BadgeLayout, measure: BadgeTextMeasurer, index: number): number {
+function capTop(layout: BadgeLayout, measure: BadgeTextMeasurer["measure"], index: number): number {
   const text = layout.texts[index];
 
   return text.baselineY - measure(text.text, { ...text, fontSizePt: text.fontSizePt }).capHeightPt;
@@ -66,9 +69,10 @@ describe("badge layout", () => {
     const width = measure(text.text, text).widthPt;
 
     expect(text.fontSizePt).toBeLessThan(40);
-    expect(text.maxWidth).toBeCloseTo(mmToPt(110 - 2 * 8), 9);
-    expect(width).toBeLessThanOrEqual(text.maxWidth);
-    expect(width).toBeGreaterThan(text.maxWidth * 0.995);
+    const contentWidth = mmToPt(110 - 2 * 8);
+
+    expect(width).toBeLessThanOrEqual(contentWidth);
+    expect(width).toBeGreaterThan(contentWidth * 0.995);
   });
 
   it("keeps a short name at its chosen size", async () => {
@@ -79,7 +83,7 @@ describe("badge layout", () => {
   });
 
   it("measures with the font's kerning, like react-pdf", async () => {
-    const measure = await loadMeasurer([
+    const { measure } = await loadMeasurer([
       { fontFamily: "Geist", fontWeight: 400, texts: ["AV", "A", "V"] },
     ]);
 
@@ -88,6 +92,46 @@ describe("badge layout", () => {
     const apart = measure("A", style).widthPt + measure("V", style).widthPt;
 
     expect(pair).toBeLessThan(apart);
+  });
+
+  it("drops characters no badge font can draw so the PDF never prints a missing glyph", async () => {
+    const config = { ...DEFAULT_BADGE_CONFIG, lines: [line({})] };
+    const { layout } = await layoutFor(config, NO_BRANDING, person("Zoë 🎉 Smith"));
+
+    expect(layout.texts[0].text).toBe("Zoë Smith");
+  });
+
+  it("drops a whole emoji sequence and keeps accents typed as combining marks", async () => {
+    const config = { ...DEFAULT_BADGE_CONFIG, lines: [line({})] };
+    const family = "\u{1f468}\u200d\u{1f469}\u200d\u{1f467}";
+    const thumbsUp = "\u{1f44d}\u{1f3fd}";
+    const name = `Rene\u0301e ${family}${thumbsUp} Lee`;
+    const { layout } = await layoutFor(config, NO_BRANDING, person(name));
+
+    expect(layout.texts[0].text).toBe("Renée Lee");
+  });
+
+  it("collapses whitespace and soft hyphens the way react-pdf lays out a single line", async () => {
+    const config = { ...DEFAULT_BADGE_CONFIG, lines: [line({})] };
+    const { layout } = await layoutFor(config, NO_BRANDING, person("  Ana\n\tWil\u00adliams  "));
+
+    expect(layout.texts[0].text).toBe("Ana Williams");
+  });
+
+  it("only downloads the CJK fonts for CJK text", async () => {
+    const loaded: string[] = [];
+
+    const load = createBadgeFontLoader(async (src) => {
+      loaded.push(src);
+
+      return new Uint8Array(await readFile(`${PROJECT_ROOT}${src.replace(/^\//u, "")}`));
+    });
+
+    await load([{ fontFamily: "Geist", fontWeight: 400, texts: ["Zoë 🎉 Smith"] }]);
+    expect(loaded.some((src) => src.includes("noto-sans"))).toBe(false);
+
+    await load([{ fontFamily: "Geist", fontWeight: 400, texts: ["山田太郎"] }]);
+    expect(loaded.filter((src) => src.includes("noto-sans"))).toHaveLength(1);
   });
 
   it("falls back to the CJK fonts for names the Latin fonts cannot set", async () => {

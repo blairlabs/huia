@@ -2,10 +2,10 @@ import { useId, useMemo, useState } from "react";
 import { Spinner } from "@/components/ui/spinner";
 import { computeBadgeLayout, type BadgeLayout } from "@/features/printables/badge-layout";
 import {
-  CUT_GUIDE_COLOR,
+  RING_COLOR_HEX,
   CUT_GUIDE_STROKE_PT,
   rectPath,
-} from "@/features/printables/badge-outline";
+} from "@/features/printables/badge-cut-guides";
 import { BADGE_FONT_FACE_CSS, badgeFontStack } from "@/features/printables/badge-font-css";
 import { useMeasuredBadgeConfig } from "@/features/printables/use-badge-text-measurer";
 import { isBadgeSizeValid } from "@/features/printables/printable-types";
@@ -62,7 +62,7 @@ function BadgeSvg({ layout }: { layout: BadgeLayout }) {
           </text>
         ))}
       </g>
-      <path d={outline} fill="none" stroke={CUT_GUIDE_COLOR} strokeWidth={CUT_GUIDE_STROKE_PT} />
+      <path d={outline} fill="none" stroke={RING_COLOR_HEX} strokeWidth={CUT_GUIDE_STROKE_PT} />
     </svg>
   );
 }

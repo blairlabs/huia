@@ -1,6 +1,5 @@
 import { Image, Text, View } from "@react-pdf/renderer";
-import type { BadgeLayout } from "@/features/printables/badge-layout";
-import type { Rect } from "@/features/printables/badge-outline";
+import type { BadgeLayout, Rect } from "@/features/printables/badge-layout";
 import { badgeFontFamiliesPdf } from "@/features/printables/badge-font-css";
 
 function absolute(rect: Rect) {

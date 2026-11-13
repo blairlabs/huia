@@ -1,5 +1,6 @@
 import type { BadgeConfig } from "@/features/printables/printable-types";
-import { cutGuidePath, type Rect } from "@/features/printables/badge-outline";
+import { cutGuidePath } from "@/features/printables/badge-cut-guides";
+import type { Rect } from "@/features/printables/badge-layout";
 import { mmToPt, sheetGrid, sheetSlotOriginMm } from "@/shared/badge-geometry";
 import { chunk } from "@/lib/chunk";
 

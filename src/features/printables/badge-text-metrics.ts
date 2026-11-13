@@ -1,4 +1,5 @@
 import type { Font } from "fontkit";
+import { splitGraphemes } from "@/lib/format";
 import {
   BADGE_CJK_FONTS,
   BADGE_FONTS,
@@ -19,7 +20,10 @@ export type BadgeTextMetrics = {
   capHeightPt: number;
 };
 
-export type BadgeTextMeasurer = (text: string, style: BadgeTextStyle) => BadgeTextMetrics;
+export type BadgeTextMeasurer = {
+  printableText: (text: string, style: BadgeTextStyle) => string;
+  measure: (text: string, style: BadgeTextStyle) => BadgeTextMetrics;
+};
 
 export type BadgeTextRequest = {
   fontFamily: string;
@@ -65,18 +69,37 @@ function hasGlyph(fonts: Font[], codePoint: number): boolean {
   return fonts.some((font) => font.hasGlyphForCodePoint(codePoint));
 }
 
-function uncoveredCodePoints(fonts: Font[], texts: string[]): number[] {
-  const missing = new Set<number>();
+const CJK_TEXT =
+  /[\p{Script=Han}\p{Script=Hiragana}\p{Script=Katakana}\p{Script=Hangul}\u3000-\u303f\uff00-\uffef]/u;
 
-  for (const text of texts) {
-    for (const char of text) {
-      const codePoint = char.codePointAt(0);
+const SOFT_HYPHEN = "\u00ad";
 
-      if (codePoint !== undefined && !hasGlyph(fonts, codePoint)) missing.add(codePoint);
-    }
-  }
+function codePoints(text: string): number[] {
+  const points: number[] = [];
 
-  return [...missing];
+  for (const char of text) points.push(char.codePointAt(0) ?? 0);
+
+  return points;
+}
+
+function isDrawable(fonts: Font[], grapheme: string): boolean {
+  return codePoints(grapheme).every((codePoint) => hasGlyph(fonts, codePoint));
+}
+
+function hasUncoveredCjk(fonts: Font[], texts: string[]): boolean {
+  return texts.some((text) =>
+    splitGraphemes(text.normalize("NFC")).some(
+      (grapheme) => CJK_TEXT.test(grapheme) && !isDrawable(fonts, grapheme),
+    ),
+  );
+}
+
+function printableText(stack: Font[], text: string): string {
+  const drawable = splitGraphemes(text.normalize("NFC").replaceAll(SOFT_HYPHEN, "")).filter(
+    (grapheme) => /^\s+$/u.test(grapheme) || isDrawable(stack, grapheme),
+  );
+
+  return drawable.join("").replaceAll(/\s+/gu, " ").trim();
 }
 
 const fetchFontBytes: FontBytesLoader = async (src) => {
@@ -110,7 +133,7 @@ export function createBadgeFontLoader(loadBytes: FontBytesLoader = fetchFontByte
     const stack = await Promise.all(latinFontSources(request.fontFamily, weight).map(loadFont));
 
     for (const src of cjkFontSources(weight)) {
-      if (uncoveredCodePoints(stack, request.texts).length === 0) break;
+      if (!hasUncoveredCjk(stack, request.texts)) break;
       stack.push(await loadFont(src));
     }
 
@@ -134,38 +157,38 @@ export function createBadgeFontLoader(loadBytes: FontBytesLoader = fetchFontByte
       ),
     );
 
-    return (text, style) => {
+    function stackFor(style: BadgeTextStyle): Font[] {
       const stack = stacks.get(stackKey(style.fontFamily, style.fontWeight));
 
       if (!stack) {
         throw new Error(`Badge font ${style.fontFamily} ${style.fontWeight} was not loaded`);
       }
 
-      return measureText(stack, text, style.fontSizePt);
+      return stack;
+    }
+
+    return {
+      printableText: (text, style) => printableText(stackFor(style), text),
+      measure: (text, style) => measureText(stackFor(style), text, style.fontSizePt),
     };
   };
 }
 
 type FontRun = { font: Font; text: string };
 
-function pickFont(stack: Font[], codePoint: number, lastFont: Font | null): Font {
-  const candidates = lastFont ? [...stack, lastFont] : stack;
-
-  return candidates.find((font) => font.hasGlyphForCodePoint(codePoint)) ?? stack[0];
+function pickFont(stack: Font[], codePoint: number): Font {
+  return stack.find((font) => font.hasGlyphForCodePoint(codePoint)) ?? stack[0];
 }
 
 function fontRuns(stack: Font[], text: string): FontRun[] {
   const runs: FontRun[] = [];
-  let lastFont: Font | null = null;
 
   for (const char of text) {
-    const font = pickFont(stack, char.codePointAt(0) ?? 0, lastFont);
+    const font = pickFont(stack, char.codePointAt(0) ?? 0);
     const current = runs.at(-1);
 
     if (current && current.font === font) current.text += char;
     else runs.push({ font, text: char });
-
-    lastFont = font;
   }
 
   return runs;

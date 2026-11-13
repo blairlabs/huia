@@ -2,82 +2,21 @@ import { Link } from "@tanstack/react-router";
 import type { Id } from "@/convex/_generated/dataModel";
 import { Button } from "@/components/ui/button";
 import { Card, CardAction, CardPanel, CardHeader, CardTitle } from "@/components/ui/card";
-import { Label } from "@/components/ui/label";
-import {
-  Select,
-  SelectItem,
-  SelectPopup,
-  SelectTrigger,
-  SelectValue,
-} from "@/components/ui/select";
 import { Switch } from "@/components/ui/switch";
-import { Row, Stack } from "@/components/layout";
+import { Stack } from "@/components/layout";
 import { SponsorLogos } from "@/features/printables/sponsor-logos";
-import {
-  HORIZONTAL_ALIGNMENTS,
-  selectedHorizontalAlignment,
-} from "@/features/printables/badge-constants";
 import { FieldError, UnitField } from "@/features/printables/unit-field";
 import {
   LOGO_SIZE_MIN_MM,
-  MAX_LOGO_TEXT_GAP_MM,
-  MAX_SPONSOR_LOGO_GAP_MM,
-  MIN_LOGO_TEXT_GAP_MM,
-  MIN_SPONSOR_LOGO_GAP_MM,
   ORG_LOGO_SIZE_MAX_MM,
   SPONSOR_LOGO_SIZE_MAX_MM,
-  isBadgeHorizontalAlignment,
   type BadgeConfig,
-  type BadgeHorizontalAlignment,
 } from "@/features/printables/printable-types";
 import type {
   PrintablesFormApi,
   PrintablesValidationProps,
   SponsorLogo,
 } from "@/features/printables/printables-form-props";
-
-function LogoAlignmentSelect({
-  id,
-  value,
-  onValueChange,
-}: {
-  id: string;
-  value: BadgeHorizontalAlignment;
-  onValueChange: (value: BadgeHorizontalAlignment) => void;
-}) {
-  const selected = selectedHorizontalAlignment(value);
-
-  return (
-    <Stack gap={2}>
-      <Label htmlFor={id}>Alignment</Label>
-      <Select
-        value={value}
-        onValueChange={(next) => {
-          if (isBadgeHorizontalAlignment(next)) onValueChange(next);
-        }}
-      >
-        <SelectTrigger id={id} className="w-full">
-          <SelectValue className="flex items-center gap-2">
-            {() => (
-              <>
-                <selected.textIcon size={16} />
-                {selected.label}
-              </>
-            )}
-          </SelectValue>
-        </SelectTrigger>
-        <SelectPopup align="start">
-          {HORIZONTAL_ALIGNMENTS.map((alignment) => (
-            <SelectItem key={alignment.value} value={alignment.value}>
-              <alignment.textIcon size={16} />
-              {alignment.label}
-            </SelectItem>
-          ))}
-        </SelectPopup>
-      </Select>
-    </Stack>
-  );
-}
 
 export function OrgLogoSettingsCard({
   config,
@@ -112,11 +51,6 @@ export function OrgLogoSettingsCard({
             <Button variant="outline" render={<Link to="/dashboard/settings/branding" />}>
               Change organisation logo
             </Button>
-            <LogoAlignmentSelect
-              id="org-logo-alignment"
-              value={config.orgLogoAlignment}
-              onValueChange={(value) => form.setFieldValue("orgLogoAlignment", value)}
-            />
             <UnitField
               label="Height"
               path="orgLogoHeightMm"
@@ -130,22 +64,7 @@ export function OrgLogoSettingsCard({
               fieldIssue={fieldIssue}
               hasIssue={hasIssue}
             />
-            <UnitField
-              label="Text gap"
-              path="orgLogoTextGapMm"
-              id="org-logo-text-gap"
-              unit="mm"
-              min={MIN_LOGO_TEXT_GAP_MM}
-              max={MAX_LOGO_TEXT_GAP_MM}
-              step={0.1}
-              value={config.orgLogoTextGapMm}
-              hideError
-              onChange={(value) => form.setFieldValue("orgLogoTextGapMm", value)}
-              fieldIssue={fieldIssue}
-              hasIssue={hasIssue}
-            />
             <FieldError message={fieldIssue("orgLogoHeightMm")} />
-            <FieldError message={fieldIssue("orgLogoTextGapMm")} />
           </Stack>
         </CardPanel>
       ) : null}
@@ -189,61 +108,20 @@ export function SponsorLogosSettingsCard({
       {config.showSponsorLogos ? (
         <CardPanel>
           <Stack gap={4}>
-            <Stack gap={4}>
-              <Row gap={4}>
-                <UnitField
-                  label="Height"
-                  path="sponsorLogoHeightMm"
-                  id="sponsor-logo-height"
-                  className="flex-1"
-                  unit="mm"
-                  min={LOGO_SIZE_MIN_MM}
-                  max={SPONSOR_LOGO_SIZE_MAX_MM}
-                  value={config.sponsorLogoHeightMm}
-                  hideError
-                  onChange={(value) => form.setFieldValue("sponsorLogoHeightMm", value)}
-                  fieldIssue={fieldIssue}
-                  hasIssue={hasIssue}
-                />
-                <UnitField
-                  label="Gap"
-                  path="sponsorLogoGapMm"
-                  id="sponsor-gap"
-                  className="flex-1"
-                  unit="mm"
-                  min={MIN_SPONSOR_LOGO_GAP_MM}
-                  max={MAX_SPONSOR_LOGO_GAP_MM}
-                  step={0.1}
-                  value={config.sponsorLogoGapMm}
-                  hideError
-                  onChange={(value) => form.setFieldValue("sponsorLogoGapMm", value)}
-                  fieldIssue={fieldIssue}
-                  hasIssue={hasIssue}
-                />
-              </Row>
-              <LogoAlignmentSelect
-                id="sponsor-logo-alignment"
-                value={config.sponsorLogoAlignment}
-                onValueChange={(value) => form.setFieldValue("sponsorLogoAlignment", value)}
-              />
-              <UnitField
-                label="Text gap"
-                path="sponsorLogoTextGapMm"
-                id="sponsor-logo-text-gap"
-                unit="mm"
-                min={MIN_LOGO_TEXT_GAP_MM}
-                max={MAX_LOGO_TEXT_GAP_MM}
-                step={0.1}
-                value={config.sponsorLogoTextGapMm}
-                hideError
-                onChange={(value) => form.setFieldValue("sponsorLogoTextGapMm", value)}
-                fieldIssue={fieldIssue}
-                hasIssue={hasIssue}
-              />
-              <FieldError message={fieldIssue("sponsorLogoHeightMm")} />
-              <FieldError message={fieldIssue("sponsorLogoGapMm")} />
-              <FieldError message={fieldIssue("sponsorLogoTextGapMm")} />
-            </Stack>
+            <UnitField
+              label="Height"
+              path="sponsorLogoHeightMm"
+              id="sponsor-logo-height"
+              unit="mm"
+              min={LOGO_SIZE_MIN_MM}
+              max={SPONSOR_LOGO_SIZE_MAX_MM}
+              value={config.sponsorLogoHeightMm}
+              hideError
+              onChange={(value) => form.setFieldValue("sponsorLogoHeightMm", value)}
+              fieldIssue={fieldIssue}
+              hasIssue={hasIssue}
+            />
+            <FieldError message={fieldIssue("sponsorLogoHeightMm")} />
             <SponsorLogos
               eventId={eventId}
               logos={sponsorLogos}

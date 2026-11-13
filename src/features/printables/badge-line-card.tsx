@@ -33,7 +33,6 @@ import {
 import { ColorPicker } from "@/components/ui/color-picker";
 import { UnitInput } from "@/features/printables/unit-input";
 import {
-  HORIZONTAL_ALIGNMENTS,
   LINE_FONT_WEIGHTS,
   LINE_POSITIONS,
   selectedLinePosition,
@@ -277,20 +276,6 @@ function BadgeLineStyleControls({
             ))}
           </SelectPopup>
         </Select>
-      </Stack>
-      <Stack gap={1}>
-        <Label className="text-xs text-muted-foreground">Alignment</Label>
-        <SegmentedChoice
-          aria-label="Line alignment"
-          size="sm"
-          value={line.horizontalAlignment}
-          onValueChange={(horizontalAlignment) => onUpdate({ horizontalAlignment })}
-          options={HORIZONTAL_ALIGNMENTS.map((alignment) => ({
-            value: alignment.value,
-            label: alignment.label,
-            content: <alignment.textIcon size={14} />,
-          }))}
-        />
       </Stack>
     </Row>
   );

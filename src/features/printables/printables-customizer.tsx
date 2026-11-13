@@ -20,7 +20,6 @@ import {
   SponsorLogosSettingsCard,
 } from "@/features/printables/logo-settings-card";
 import { AccentCard } from "@/features/printables/accent-card";
-import { CutGuidesCard } from "@/features/printables/cut-guides-card";
 
 export const PrintablesCustomizer = withForm({
   defaultValues: DEFAULT_BADGE_CONFIG,
@@ -64,7 +63,7 @@ export const PrintablesCustomizer = withForm({
       >
         <form.AppForm>
           <Stack gap={6}>
-            <SheetSettingsCard config={config} form={formApi} {...validation} />
+            <SheetSettingsCard config={config} form={formApi} />
             <BadgeDimensionsCard config={config} form={formApi} {...validation} />
             <BadgeLinesCard config={config} form={formApi} fields={fields} {...validation} />
             <OrgLogoSettingsCard config={config} form={formApi} {...validation} />
@@ -82,7 +81,6 @@ export const PrintablesCustomizer = withForm({
               orgAccentColor={orgAccentColor}
               {...validation}
             />
-            <CutGuidesCard config={config} form={formApi} {...validation} />
 
             <form.Subscribe
               selector={(state) => ({

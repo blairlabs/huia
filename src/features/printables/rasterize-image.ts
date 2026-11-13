@@ -1,11 +1,13 @@
-const cache = new Map<string, Promise<string>>();
+import type { BadgeImage } from "@/features/printables/printable-types";
 
-export function rasterizeToPng(url: string): Promise<string> {
+const cache = new Map<string, Promise<BadgeImage>>();
+
+export function rasterizeToPng(url: string): Promise<BadgeImage> {
   const cached = cache.get(url);
 
   if (cached) return cached;
 
-  const promise = new Promise<string>((resolve, reject) => {
+  const promise = new Promise<BadgeImage>((resolve, reject) => {
     const img = new Image();
     img.crossOrigin = "anonymous";
     img.addEventListener(
@@ -24,7 +26,11 @@ export function rasterizeToPng(url: string): Promise<string> {
           }
 
           ctx.drawImage(img, 0, 0);
-          resolve(canvas.toDataURL("image/png"));
+          resolve({
+            src: canvas.toDataURL("image/png"),
+            widthPx: img.naturalWidth,
+            heightPx: img.naturalHeight,
+          });
         } catch (err) {
           reject(err);
         }

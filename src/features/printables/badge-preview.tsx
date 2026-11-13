@@ -1,13 +1,14 @@
-import { useMemo, useState, type HTMLAttributes, type CSSProperties } from "react";
+import { useId, useMemo, useState } from "react";
+import { Spinner } from "@/components/ui/spinner";
+import { computeBadgeLayout, type BadgeLayout } from "@/features/printables/badge-layout";
 import {
-  alignmentToFlex,
-  computeBadgeLayout,
-  DEFAULT_LINE_TEXT_COLOR,
-} from "@/features/printables/badge-layout";
-import { LineRegionHtml } from "@/features/printables/line-region-html";
-import { computeBadgeFramePt } from "@/features/printables/badge-frame";
-import { BADGE_FONT_FACE_CSS } from "@/features/printables/badge-font-css";
-import { isBadgeSizeValid, mmToPt } from "@/features/printables/printable-types";
+  RING_COLOR_HEX,
+  CUT_GUIDE_STROKE_PT,
+  rectPath,
+} from "@/features/printables/badge-cut-guides";
+import { BADGE_FONT_FACE_CSS, badgeFontStack } from "@/features/printables/badge-font-css";
+import { useMeasuredBadgeConfig } from "@/features/printables/use-badge-text-measurer";
+import { isBadgeSizeValid } from "@/features/printables/printable-types";
 import type { BadgeBranding, BadgeConfig } from "@/features/printables/printable-types";
 
 type BadgePreviewProps = {
@@ -15,287 +16,104 @@ type BadgePreviewProps = {
   config: BadgeConfig;
 };
 
-function HtmlBadgePreview({
-  branding,
-  config,
-  widthPt,
-  heightPt,
-  cornerRadiusPt,
-}: BadgePreviewProps & {
-  widthPt: number;
-  heightPt: number;
-  cornerRadiusPt: number;
-}) {
-  const accentHeightPt = mmToPt(config.accentHeightMm);
+const PAPER_COLOR = "#ffffff";
 
-  const layout = useMemo(
-    () => computeBadgeLayout({ config, branding, widthPt, heightPt }),
-    [config, branding, widthPt, heightPt],
-  );
+function BadgeSvg({ layout }: { layout: BadgeLayout }) {
+  const clipId = useId();
+  const bleed = CUT_GUIDE_STROKE_PT / 2;
 
-  const logoUrl = branding.logoUrl;
-
-  const {
-    padding,
-    topInset,
-    hasAccent,
-    hasPrimaryLogo,
-    logo,
-    logoObstacle,
-    topLines,
-    middleLines,
-    bottomLines,
-    sponsors,
-    topPlacement,
-    bottomPlacement,
-  } = layout;
-
-  const badgeStyle: CSSProperties = {
-    position: "relative",
-    boxSizing: "border-box",
-    width: widthPt,
-    height: heightPt,
-    overflow: "hidden",
-    borderRadius: cornerRadiusPt,
-    color: DEFAULT_LINE_TEXT_COLOR,
-    backgroundColor: "#ffffff",
-  };
+  const outline = rectPath({ x: 0, y: 0, width: layout.widthPt, height: layout.heightPt });
 
   return (
-    <div style={badgeStyle}>
-      {hasAccent ? (
-        <div
-          style={{
-            position: "absolute",
-            top: 0,
-            right: 0,
-            left: 0,
-            height: accentHeightPt,
-            backgroundColor: branding.accentColor,
-          }}
-        />
-      ) : null}
-
-      {hasPrimaryLogo && logoUrl ? (
-        <img
-          src={logoUrl}
-          alt=""
-          draggable={false}
-          style={{
-            position: "absolute",
-            left: logoObstacle?.x ?? padding,
-            top: topInset,
-            width: logo.width,
-            height: logo.height,
-            objectFit: "contain",
-            objectPosition: `${config.orgLogoAlignment} center`,
-          }}
-        />
-      ) : null}
-
-      {topLines.length > 0 ? (
-        <div
-          style={{
-            position: "absolute",
-            left: topPlacement.x,
-            top: topPlacement.y,
-            width: topPlacement.width,
-          }}
-        >
-          <LineRegionHtml
-            lines={topLines}
-            widthPt={widthPt}
-            maxWidthPt={topPlacement.width}
-            lineGapMm={config.lineGapMm}
-            align={topPlacement.align}
-          />
-        </div>
-      ) : null}
-
-      <div
-        style={{
-          position: "absolute",
-          right: padding,
-          bottom: padding,
-          left: padding,
-          top: topInset,
-          display: "flex",
-          flexDirection: "column",
-          justifyContent: "center",
-        }}
-      >
-        <LineRegionHtml
-          lines={middleLines}
-          widthPt={widthPt - padding * 2}
-          maxWidthPt={widthPt - padding * 2}
-          lineGapMm={config.lineGapMm}
-        />
-      </div>
-
-      {bottomLines.length > 0 ? (
-        <div
-          style={{
-            position: "absolute",
-            left: bottomPlacement.x,
-            top: bottomPlacement.y,
-            width: bottomPlacement.width,
-          }}
-        >
-          <LineRegionHtml
-            lines={bottomLines}
-            widthPt={widthPt}
-            maxWidthPt={bottomPlacement.width}
-            lineGapMm={config.lineGapMm}
-            align={bottomPlacement.align}
-          />
-        </div>
-      ) : null}
-
-      {sponsors.rect ? (
-        <div
-          style={{
-            position: "absolute",
-            left: sponsors.rect.x,
-            top: sponsors.rect.y,
-            display: "flex",
-            width: sponsors.rect.width,
-            height: sponsors.rect.height,
-            flexDirection: "row",
-            flexWrap: "wrap",
-            alignItems: "center",
-            justifyContent: alignmentToFlex(config.sponsorLogoAlignment),
-            gap: sponsors.gap,
-          }}
-        >
-          {branding.sponsorLogoUrls.slice(0, sponsors.visibleCount).map((url) => (
-            <img
-              key={url}
-              src={url}
-              alt=""
-              draggable={false}
-              style={{
-                height: sponsors.logoHeight,
-                maxWidth: sponsors.maxLogoWidth,
-                objectFit: "contain",
-              }}
-            />
-          ))}
-        </div>
-      ) : null}
-    </div>
+    <svg
+      aria-label="Badge preview"
+      // eslint-disable-next-line jsx-a11y/prefer-tag-over-role -- An inline SVG cannot be an img.
+      role="img"
+      viewBox={`${-bleed} ${-bleed} ${layout.widthPt + bleed * 2} ${layout.heightPt + bleed * 2}`}
+      className="block h-auto w-full select-none"
+    >
+      <style>{BADGE_FONT_FACE_CSS}</style>
+      <defs>
+        <clipPath id={clipId}>
+          <path d={outline} />
+        </clipPath>
+      </defs>
+      <g clipPath={`url(#${clipId})`}>
+        <path d={outline} fill={PAPER_COLOR} />
+        {layout.accent ? <rect {...layout.accent.rect} fill={layout.accent.color} /> : null}
+        {[layout.orgLogo, ...layout.sponsorLogos].map((image) =>
+          image ? (
+            <image key={image.key} href={image.src} {...image.rect} preserveAspectRatio="none" />
+          ) : null,
+        )}
+        {layout.texts.map((text) => (
+          <text
+            key={text.key}
+            x={text.centerX}
+            y={text.baselineY}
+            textAnchor="middle"
+            fontFamily={badgeFontStack(text.fontFamily)}
+            fontWeight={text.fontWeight}
+            fontSize={text.fontSizePt}
+            fill={text.color}
+            style={{ whiteSpace: "pre" }}
+          >
+            {text.text}
+          </text>
+        ))}
+      </g>
+      <path d={outline} fill="none" stroke={RING_COLOR_HEX} strokeWidth={CUT_GUIDE_STROKE_PT} />
+    </svg>
   );
 }
 
-function pageGeometryOf(config: BadgePreviewProps["config"]) {
-  return {
-    paperSize: config.paperSize,
-    sheetOrientation: config.sheetOrientation,
-    sheetMarginMm: config.sheetMarginMm,
-    badge: {
-      widthMm: config.badge.widthMm,
-      heightMm: config.badge.heightMm,
-    },
-  };
-}
+function useLastValidConfig(config: BadgeConfig): BadgeConfig {
+  const [lastValid, setLastValid] = useState(config);
+  const valid = isBadgeSizeValid(config);
 
-type PageGeometry = ReturnType<typeof pageGeometryOf>;
+  if (valid && lastValid !== config) setLastValid(config);
 
-function sameGeometry(a: PageGeometry, b: PageGeometry): boolean {
-  return (
-    a.paperSize === b.paperSize &&
-    a.sheetOrientation === b.sheetOrientation &&
-    a.sheetMarginMm === b.sheetMarginMm &&
-    a.badge.widthMm === b.badge.widthMm &&
-    a.badge.heightMm === b.badge.heightMm
+  return useMemo(
+    () =>
+      valid
+        ? config
+        : {
+            ...config,
+            paperSize: lastValid.paperSize,
+            badge: {
+              ...config.badge,
+              widthMm: lastValid.badge.widthMm,
+              heightMm: lastValid.badge.heightMm,
+            },
+          },
+    [valid, config, lastValid],
   );
 }
 
 export function BadgePreview({ branding, config }: BadgePreviewProps) {
-  const [lastValidGeometry, setLastValidGeometry] = useState(() => pageGeometryOf(config));
+  const renderedConfig = useLastValidConfig(config);
+  const measured = useMeasuredBadgeConfig(renderedConfig);
 
-  const valid = isBadgeSizeValid(config);
-  const geometry = pageGeometryOf(config);
+  const layout = useMemo(
+    () =>
+      measured
+        ? computeBadgeLayout({ config: measured.config, branding, measure: measured.measure })
+        : null,
+    [measured, branding],
+  );
 
-  if (valid && !sameGeometry(geometry, lastValidGeometry)) {
-    setLastValidGeometry(geometry);
+  if (!layout) {
+    return (
+      <div className="flex justify-center py-8">
+        <Spinner />
+      </div>
+    );
   }
-
-  const renderedConfig = valid
-    ? config
-    : {
-        ...config,
-        paperSize: lastValidGeometry.paperSize,
-        sheetOrientation: lastValidGeometry.sheetOrientation,
-        sheetMarginMm: lastValidGeometry.sheetMarginMm,
-        badge: { ...config.badge, ...lastValidGeometry.badge },
-      };
-
-  const widthPt = mmToPt(renderedConfig.badge.widthMm);
-  const heightPt = mmToPt(renderedConfig.badge.heightMm);
-
-  const {
-    cornerRadiusPt: cornerRadius,
-    cutGuideStrokeWidthPt,
-    cutGuideBleedPt,
-    cellWidthPt,
-    cellHeightPt,
-  } = computeBadgeFramePt(renderedConfig, widthPt, heightPt);
-
-  const cellAspectRatio = cellWidthPt / cellHeightPt;
 
   return (
     <div className="flex justify-center">
-      <div className="w-full max-w-sm" style={{ aspectRatio: cellAspectRatio }}>
-        <svg
-          aria-label="Badge preview"
-          // eslint-disable-next-line jsx-a11y/prefer-tag-over-role -- An inline SVG cannot be an img.
-          role="img"
-          viewBox={`0 0 ${cellWidthPt} ${cellHeightPt}`}
-          className="block size-full select-none"
-        >
-          <foreignObject x={0} y={0} width={cellWidthPt} height={cellHeightPt}>
-            <div
-              {...({
-                xmlns: "http://www.w3.org/1999/xhtml",
-                style: {
-                  position: "relative",
-                  width: cellWidthPt,
-                  height: cellHeightPt,
-                  backgroundColor: "transparent",
-                },
-              } satisfies HTMLAttributes<HTMLDivElement> & { xmlns: string })}
-            >
-              <style>{BADGE_FONT_FACE_CSS}</style>
-              <div
-                style={{
-                  position: "absolute",
-                  top: cutGuideBleedPt,
-                  left: cutGuideBleedPt,
-                }}
-              >
-                <HtmlBadgePreview
-                  branding={branding}
-                  config={renderedConfig}
-                  widthPt={widthPt}
-                  heightPt={heightPt}
-                  cornerRadiusPt={cornerRadius}
-                />
-              </div>
-              {renderedConfig.cutGuides.enabled ? (
-                <div
-                  style={{
-                    position: "absolute",
-                    inset: 0,
-                    boxSizing: "border-box",
-                    pointerEvents: "none",
-                    border: `${cutGuideStrokeWidthPt}px solid ${renderedConfig.cutGuides.color}`,
-                    borderRadius: cornerRadius + cutGuideStrokeWidthPt,
-                  }}
-                />
-              ) : null}
-            </div>
-          </foreignObject>
-        </svg>
+      <div className="w-full max-w-sm">
+        <BadgeSvg layout={layout} />
       </div>
     </div>
   );

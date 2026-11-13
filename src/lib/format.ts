@@ -129,3 +129,9 @@ export function dateInputToLocalDate(value: string): Date | undefined {
 export function localDateToDateInput(date: Date): string {
   return `${date.getFullYear()}-${pad(date.getMonth() + 1)}-${pad(date.getDate())}`;
 }
+
+const graphemeSegmenter = new Intl.Segmenter(APP_LOCALE, { granularity: "grapheme" });
+
+export function splitGraphemes(text: string): string[] {
+  return Array.from(graphemeSegmenter.segment(text), (part) => part.segment);
+}

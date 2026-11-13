@@ -1,4 +1,5 @@
 import type { Doc } from "@/convex/_generated/dataModel";
+import { defineStatusMachine } from "./status-machine";
 
 export type DeliveryStatus = Doc<"emailDeliveries">["status"];
 
@@ -20,12 +21,7 @@ export const PROBLEM_DELIVERY_STATUSES = [
   "failed",
 ] as const satisfies readonly DeliveryStatus[];
 
-const terminalStatuses = new Set<DeliveryStatus>(PROBLEM_DELIVERY_STATUSES);
-
-const DELIVERY_TRANSITIONS: Record<
-  DeliveryStatus,
-  Partial<Record<DeliveryEvent, DeliveryStatus>>
-> = {
+const deliveryMachine = defineStatusMachine<DeliveryStatus, DeliveryEvent>({
   pending: {
     queued: "queued",
     sent: "sent",
@@ -55,19 +51,10 @@ const DELIVERY_TRANSITIONS: Record<
   bounced: {},
   complained: {},
   failed: {},
-};
+});
 
-export function nextDeliveryStatus(
-  current: DeliveryStatus,
-  event: DeliveryEvent,
-): DeliveryStatus | null {
-  return DELIVERY_TRANSITIONS[current][event] ?? null;
-}
+export const nextDeliveryStatus = deliveryMachine.next;
 
 export function isTerminalDeliveryStatus(status: DeliveryStatus): boolean {
-  return terminalStatuses.has(status);
-}
-
-export function isProblemDeliveryStatus(status: DeliveryStatus): boolean {
-  return isTerminalDeliveryStatus(status);
+  return deliveryMachine.isTerminal(status);
 }

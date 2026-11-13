@@ -1,4 +1,10 @@
 import type { Doc } from "@/convex/_generated/dataModel";
+import {
+  applied,
+  ignored,
+  rejected as rejectTransition,
+  type TransitionResult,
+} from "./state-machine";
 
 export const EMAIL_VERIFICATION_TTL_MS = 30 * 60 * 1_000;
 
@@ -38,10 +44,12 @@ export type EmailVerificationEvent =
 
 export type EmailVerificationRejection = "no-code" | "expired" | "wrong-code" | "locked-out";
 
-export type EmailVerificationTransition = {
-  state: EmailVerificationState;
-  rejection: EmailVerificationRejection | null;
-};
+export type EmailVerificationTransition = TransitionResult<
+  EmailVerificationState,
+  never,
+  never,
+  EmailVerificationRejection
+>;
 
 export type EmailVerificationFields = {
   emailVerifiedAt: number | undefined;
@@ -104,7 +112,7 @@ export function transitionEmailVerification(
   event: EmailVerificationEvent,
 ): EmailVerificationTransition {
   if (event.type === "code-issued") {
-    return { state: issuedCode(event.code, event.now), rejection: null };
+    return applied(issuedCode(event.code, event.now));
   }
 
   switch (state.kind) {
@@ -168,14 +176,14 @@ function clearedFields(): EmailVerificationFields {
 }
 
 function unchanged(state: EmailVerificationState): EmailVerificationTransition {
-  return { state, rejection: null };
+  return ignored(state);
 }
 
 function rejected(
   state: EmailVerificationState,
   rejection: EmailVerificationRejection,
 ): EmailVerificationTransition {
-  return { state, rejection };
+  return rejectTransition(state, rejection);
 }
 
 function issuedCode(code: string, now: number): EmailVerificationState {
@@ -191,7 +199,7 @@ function transitionWithoutCode(
 ): EmailVerificationTransition {
   switch (event.type) {
     case "code-resent":
-      return { state: issuedCode(event.code, event.now), rejection: null };
+      return applied(issuedCode(event.code, event.now));
     case "email-sent":
     case "send-failed":
       return unchanged(state);
@@ -209,21 +217,18 @@ function transitionWithCode(
 ): EmailVerificationTransition {
   switch (event.type) {
     case "code-resent":
-      return { state: issuedCode(event.code, event.now), rejection: null };
+      return applied(issuedCode(event.code, event.now));
     case "email-sent": {
       const code = { ...state.code, sentAt: event.at };
 
-      return {
-        state: { kind: event.at > code.expiresAt ? "expired" : "code-sent", code },
-        rejection: null,
-      };
+      return applied({
+        kind: event.at > code.expiresAt ? "expired" : "code-sent",
+        code,
+      });
     }
 
     case "send-failed":
-      return {
-        state: { kind: "send-failed", code: state.code, error: event.error },
-        rejection: null,
-      };
+      return applied({ kind: "send-failed", code: state.code, error: event.error });
     case "code-entered":
       return enterCode(state, event.code, event.now);
   }
@@ -242,7 +247,7 @@ function enterCode(
   }
 
   if (entered === state.code.code) {
-    return { state: { kind: "verified", verifiedAt: now }, rejection: null };
+    return applied({ kind: "verified", verifiedAt: now });
   }
 
   const code = { ...state.code, attempts: state.code.attempts + 1 };

@@ -16,74 +16,80 @@ const canceled: CampaignState = { kind: "canceled" };
 describe("campaignTransition", () => {
   it("starts a campaign by scheduling it or sending it now", () => {
     expect(campaignTransition(null, "schedule")).toEqual({
-      outcome: "transition",
+      outcome: "applied",
       state: scheduled,
     });
     expect(campaignTransition(null, "send-now")).toEqual({
-      outcome: "transition",
+      outcome: "applied",
       state: sending,
     });
   });
 
   it("moves a scheduled campaign to sending, canceled or dispatching", () => {
     expect(campaignTransition(scheduled, "send-now")).toEqual({
-      outcome: "transition",
+      outcome: "applied",
       state: sending,
     });
     expect(campaignTransition(scheduled, "cancel")).toEqual({
-      outcome: "transition",
+      outcome: "applied",
       state: canceled,
     });
     expect(campaignTransition(scheduled, "dispatch-started")).toEqual({
-      outcome: "transition",
+      outcome: "applied",
       state: dispatching,
     });
   });
 
   it("starts dispatch exactly once", () => {
     expect(campaignTransition(sending, "dispatch-started")).toEqual({
-      outcome: "transition",
+      outcome: "applied",
       state: dispatching,
     });
-    expect(campaignTransition(dispatching, "dispatch-started")).toEqual({ outcome: "ignored" });
+    expect(campaignTransition(dispatching, "dispatch-started")).toEqual({
+      outcome: "ignored",
+      state: dispatching,
+    });
   });
 
   it("finishes a batch without changing state and then marks the campaign sent", () => {
     expect(campaignTransition(dispatching, "batch-finished")).toEqual({
-      outcome: "transition",
+      outcome: "applied",
       state: dispatching,
     });
     expect(campaignTransition(dispatching, "sent")).toEqual({
-      outcome: "transition",
+      outcome: "applied",
       state: sent,
     });
   });
 
   it("rejects send-now and cancel from every state except scheduled", () => {
     for (const state of [sending, dispatching, sent, canceled]) {
-      expect(campaignTransition(state, "send-now")).toMatchObject({ outcome: "illegal" });
-      expect(campaignTransition(state, "cancel")).toMatchObject({ outcome: "illegal" });
+      expect(campaignTransition(state, "send-now")).toMatchObject({ outcome: "rejected" });
+      expect(campaignTransition(state, "cancel")).toMatchObject({ outcome: "rejected" });
     }
   });
 
   it("rejects scheduling an existing campaign", () => {
     for (const state of [scheduled, sending, dispatching, sent, canceled]) {
-      expect(campaignTransition(state, "schedule")).toMatchObject({ outcome: "illegal" });
+      expect(campaignTransition(state, "schedule")).toMatchObject({ outcome: "rejected" });
     }
   });
 
   it("ignores a late dispatch and rejects later batch or sent events", () => {
     for (const state of [sent, canceled]) {
-      expect(campaignTransition(state, "dispatch-started")).toEqual({ outcome: "ignored" });
-      expect(campaignTransition(state, "batch-finished")).toMatchObject({ outcome: "illegal" });
-      expect(campaignTransition(state, "sent")).toMatchObject({ outcome: "illegal" });
+      expect(campaignTransition(state, "dispatch-started")).toEqual({
+        outcome: "ignored",
+        state,
+      });
+      expect(campaignTransition(state, "batch-finished")).toMatchObject({ outcome: "rejected" });
+      expect(campaignTransition(state, "sent")).toMatchObject({ outcome: "rejected" });
     }
   });
 
   it("rejects batch and sent events before dispatch", () => {
     for (const state of [scheduled, sending]) {
-      expect(campaignTransition(state, "sent")).toMatchObject({ outcome: "illegal" });
-      expect(campaignTransition(state, "batch-finished")).toMatchObject({ outcome: "illegal" });
+      expect(campaignTransition(state, "sent")).toMatchObject({ outcome: "rejected" });
+      expect(campaignTransition(state, "batch-finished")).toMatchObject({ outcome: "rejected" });
     }
   });
 });

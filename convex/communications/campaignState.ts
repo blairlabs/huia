@@ -1,5 +1,6 @@
 import { ConvexError } from "convex/values";
 import type { Doc } from "../_generated/dataModel";
+import { applied, ignored, rejected, type TransitionResult } from "@/shared/state-machine";
 
 export type CampaignStatus = Doc<"emailCampaigns">["status"];
 
@@ -19,17 +20,14 @@ export type CampaignEvent =
   | "batch-finished"
   | "sent";
 
-export type CampaignTransition =
-  | { outcome: "transition"; state: CampaignState }
-  | { outcome: "ignored" }
-  | { outcome: "illegal"; message: string };
+export type CampaignTransition = TransitionResult<CampaignState | null>;
 
 function transitionTo(state: CampaignState): CampaignTransition {
-  return { outcome: "transition", state };
+  return applied(state);
 }
 
-function illegal(message: string): CampaignTransition {
-  return { outcome: "illegal", message };
+function illegal(state: CampaignState | null, message: string): CampaignTransition {
+  return rejected(state, message);
 }
 
 export function deriveCampaignState(campaign: CampaignStateSource): CampaignState {
@@ -60,42 +58,42 @@ export function campaignTransition(
       case "send-now":
         return transitionTo({ kind: "sending", dispatchStarted: false });
       default:
-        return illegal("Schedule or send the email first");
+        return illegal(null, "Schedule or send the email first");
     }
   }
 
   switch (event) {
     case "schedule":
-      return illegal("This email is already scheduled");
+      return illegal(current, "This email is already scheduled");
     case "send-now":
       return current.kind === "scheduled"
         ? transitionTo({ kind: "sending", dispatchStarted: false })
-        : illegal("Only scheduled emails can be sent now");
+        : illegal(current, "Only scheduled emails can be sent now");
     case "cancel":
       return current.kind === "scheduled"
         ? transitionTo({ kind: "canceled" })
-        : illegal("Only scheduled emails can be cancelled");
+        : illegal(current, "Only scheduled emails can be cancelled");
     case "dispatch-started":
       switch (current.kind) {
         case "scheduled":
           return transitionTo({ kind: "sending", dispatchStarted: true });
         case "sending":
           return current.dispatchStarted
-            ? { outcome: "ignored" }
+            ? ignored(current)
             : transitionTo({ kind: "sending", dispatchStarted: true });
         case "sent":
         case "canceled":
-          return { outcome: "ignored" };
+          return ignored(current);
       }
 
     case "batch-finished":
       return current.kind === "sending" && current.dispatchStarted
         ? transitionTo(current)
-        : illegal("The email is not sending");
+        : illegal(current, "The email is not sending");
     case "sent":
       return current.kind === "sending" && current.dispatchStarted
         ? transitionTo({ kind: "sent" })
-        : illegal("The email is not sending");
+        : illegal(current, "The email is not sending");
   }
 }
 
@@ -106,10 +104,12 @@ export function applyCampaignEvent(
   const transition = campaignTransition(current, event);
 
   switch (transition.outcome) {
-    case "transition":
+    case "applied":
+      if (transition.state === null) throw new ConvexError("This email cannot make that change");
+
       return transition.state;
-    case "illegal":
-      throw new ConvexError(transition.message);
+    case "rejected":
+      throw new ConvexError(transition.reason);
     case "ignored":
       throw new ConvexError("This email cannot make that change");
   }

@@ -7,6 +7,7 @@ import {
   scheduleEventNotification,
 } from "../notifications/notificationTriggers";
 import { releaseSeat } from "./seat-hold";
+import { applied, ignored, type TransitionResult } from "@/shared/state-machine";
 import {
   assertCheckoutInvariants,
   deriveCheckoutState,
@@ -16,7 +17,7 @@ import {
   type CheckoutState,
 } from "./state";
 
-export type CheckoutEventResult = { applied: true; state: CheckoutState } | { applied: false };
+export type CheckoutEventResult = TransitionResult<CheckoutState>;
 
 export async function scheduleHoldRelease(
   ctx: MutationCtx,
@@ -108,15 +109,18 @@ export async function applyCheckoutEvent(
 ): Promise<CheckoutEventResult> {
   assertCheckoutInvariants(checkout);
 
-  const transition = transitionCheckout(deriveCheckoutState(checkout, event.now), event);
+  const current = deriveCheckoutState(checkout, event.now);
+  const transition = transitionCheckout(current, event);
 
-  if (!transition.allowed) return { applied: false };
+  if (transition.outcome !== "applied") return ignored(current);
 
-  if (Object.keys(transition.patch).length > 0) {
-    await ctx.db.patch("checkoutSessions", checkout._id, transition.patch);
+  const fields = transition.fields ?? {};
+
+  if (Object.keys(fields).length > 0) {
+    await ctx.db.patch("checkoutSessions", checkout._id, fields);
   }
 
-  for (const effect of transition.effects) await runEffect(ctx, checkout, effect);
+  for (const effect of transition.effects ?? []) await runEffect(ctx, checkout, effect);
 
-  return { applied: true, state: transition.next };
+  return applied(transition.state);
 }

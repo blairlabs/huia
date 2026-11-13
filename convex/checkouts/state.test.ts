@@ -110,7 +110,9 @@ function events(ids: CheckoutIds): Record<CheckoutEventType, CheckoutEvent> {
 }
 
 function allowedTransition(transition: CheckoutTransition) {
-  if (!transition.allowed) throw new Error(transition.reason);
+  if (transition.outcome !== "applied") {
+    throw new Error(transition.outcome === "rejected" ? transition.reason : "ignored");
+  }
 
   return transition;
 }
@@ -209,7 +211,10 @@ test("the transition table is the single source of which events each state accep
     for (const event of Object.values(events(ids))) {
       const legal = CHECKOUT_TRANSITIONS[state.kind].includes(event.type);
 
-      expect(transitionCheckout(state, event).allowed, `${state.kind} × ${event.type}`).toBe(legal);
+      expect(
+        transitionCheckout(state, event).outcome === "applied",
+        `${state.kind} × ${event.type}`,
+      ).toBe(legal);
     }
   }
 });
@@ -226,20 +231,32 @@ test("terminal states refuse the events that cannot follow them", async () => {
     checkoutEvents.checkoutRefunded,
     checkoutEvents.asyncPaymentProcessing,
   ]) {
-    expect(transitionCheckout(completed, event)).toEqual({
-      allowed: false,
+    expect(transitionCheckout(completed, event)).toMatchObject({
+      outcome: "rejected",
       reason: `A completed Checkout cannot handle ${event.type}`,
     });
-    expect(transitionCheckout(expired, event).allowed).toBe(false);
-    expect(transitionCheckout(refunded, event).allowed).toBe(false);
+    expect(transitionCheckout(expired, event).outcome === "applied").toBe(false);
+    expect(transitionCheckout(refunded, event).outcome === "applied").toBe(false);
   }
 
-  expect(transitionCheckout(completed, checkoutEvents.checkoutCompleted).allowed).toBe(false);
-  expect(transitionCheckout(refunded, checkoutEvents.checkoutCompleted).allowed).toBe(false);
-  expect(transitionCheckout(expired, checkoutEvents.checkoutCompleted).allowed).toBe(true);
-  expect(transitionCheckout(refunded, checkoutEvents.ticketHandoffClosed).allowed).toBe(false);
-  expect(transitionCheckout(expired, checkoutEvents.ticketHandoffClosed).allowed).toBe(false);
-  expect(transitionCheckout(refunded, checkoutEvents.refundSucceeded).allowed).toBe(true);
+  expect(
+    transitionCheckout(completed, checkoutEvents.checkoutCompleted).outcome === "applied",
+  ).toBe(false);
+  expect(transitionCheckout(refunded, checkoutEvents.checkoutCompleted).outcome === "applied").toBe(
+    false,
+  );
+  expect(transitionCheckout(expired, checkoutEvents.checkoutCompleted).outcome === "applied").toBe(
+    true,
+  );
+  expect(
+    transitionCheckout(refunded, checkoutEvents.ticketHandoffClosed).outcome === "applied",
+  ).toBe(false);
+  expect(
+    transitionCheckout(expired, checkoutEvents.ticketHandoffClosed).outcome === "applied",
+  ).toBe(false);
+  expect(transitionCheckout(refunded, checkoutEvents.refundSucceeded).outcome === "applied").toBe(
+    true,
+  );
 });
 
 test("attaching a Stripe session records it and expires a superseded Session", async () => {
@@ -253,12 +270,12 @@ test("attaching a Stripe session records it and expires a superseded Session", a
     ),
   );
 
-  expect(pending.patch).toEqual({
+  expect(pending.fields).toEqual({
     stripeSessionId: "cs_test",
     attachingUntil: undefined,
     updatedAt: NOW,
   });
-  expect(pending.next).toMatchObject({ kind: "pending", stripeSession: { kind: "attached" } });
+  expect(pending.state).toMatchObject({ kind: "pending", stripeSession: { kind: "attached" } });
   expect(pending.effects).toEqual([]);
 
   const expired = allowedTransition(
@@ -268,7 +285,7 @@ test("attaching a Stripe session records it and expires a superseded Session", a
     ),
   );
 
-  expect(expired.next).toMatchObject({ kind: "expired" });
+  expect(expired.state).toMatchObject({ kind: "expired" });
   expect(expired.effects).toEqual([{ type: "expireStripeSession", stripeSessionId: "cs_test" }]);
 
   const completed = allowedTransition(
@@ -278,7 +295,7 @@ test("attaching a Stripe session records it and expires a superseded Session", a
     ),
   );
 
-  expect(completed.next).toMatchObject({ kind: "completed", ticketHandoff: "open" });
+  expect(completed.state).toMatchObject({ kind: "completed", ticketHandoff: "open" });
   expect(completed.effects).toEqual([]);
 });
 
@@ -293,8 +310,8 @@ test("an async payment extends the hold and schedules its release", async () => 
     ),
   );
 
-  expect(held.patch).toEqual({ expiresAt: NOW + 60_000, updatedAt: NOW });
-  expect(held.next).toMatchObject({ kind: "pending", lapsed: false });
+  expect(held.fields).toEqual({ expiresAt: NOW + 60_000, updatedAt: NOW });
+  expect(held.state).toMatchObject({ kind: "pending", lapsed: false });
   expect(held.effects).toEqual([
     { type: "scheduleHoldRelease", checkoutId: ids.checkoutId, at: NOW + 60_000 },
   ]);
@@ -315,7 +332,7 @@ test("an async payment extends the hold and schedules its release", async () => 
     ),
   );
 
-  expect(alreadyLater.patch).toMatchObject({ expiresAt: NOW + 600_000 });
+  expect(alreadyLater.fields).toMatchObject({ expiresAt: NOW + 600_000 });
 });
 
 test("completing moves the Seat hold into the Registration and opens the Ticket handoff", async () => {
@@ -336,12 +353,12 @@ test("completing moves the Seat hold into the Registration and opens the Ticket 
     ),
   );
 
-  expect(reserved.next).toMatchObject({
+  expect(reserved.state).toMatchObject({
     kind: "completed",
     registrationId: ids.registrationId,
     ticketHandoff: "open",
   });
-  expect(reserved.patch).toEqual({
+  expect(reserved.fields).toEqual({
     status: "completed",
     registrationId: ids.registrationId,
     seatHeld: false,
@@ -387,7 +404,7 @@ test("a payment that lands after expiry completes and consumes the released disc
     ),
   );
 
-  expect(completed.patch).toMatchObject({ status: "completed", seatHeld: false });
+  expect(completed.fields).toMatchObject({ status: "completed", seatHeld: false });
   expect(completed.effects).toEqual([
     { type: "consumeDiscountUse", discountCodeId: ids.discountCodeId },
     {
@@ -416,13 +433,13 @@ test("expiring releases the Seat hold and the reserved Discount Code use", async
     ),
   );
 
-  expect(expired.patch).toEqual({
+  expect(expired.fields).toEqual({
     status: "expired",
     discountUseReserved: false,
     seatHeld: false,
     updatedAt: NOW,
   });
-  expect(expired.next).toMatchObject({ kind: "expired", discountCodeId: ids.discountCodeId });
+  expect(expired.state).toMatchObject({ kind: "expired", discountCodeId: ids.discountCodeId });
   expect(expired.effects).toEqual([
     { type: "releaseDiscountUse", discountCodeId: ids.discountCodeId },
     { type: "releaseSeat", eventId: ids.eventId },
@@ -452,13 +469,13 @@ test("refunding an overflow payment releases both holds and schedules the refund
     ),
   );
 
-  expect(refunded.patch).toEqual({
+  expect(refunded.fields).toEqual({
     status: "refunded",
     discountUseReserved: false,
     seatHeld: false,
     updatedAt: NOW,
   });
-  expect(refunded.next).toMatchObject({
+  expect(refunded.state).toMatchObject({
     kind: "refunded",
     refundSettled: false,
     refundFailed: false,
@@ -484,8 +501,8 @@ test("closing the Ticket handoff closes only that flag", async () => {
     ),
   );
 
-  expect(closed.patch).toEqual({ ticketHandoffOpen: false });
-  expect(closed.next).toMatchObject({ kind: "completed", ticketHandoff: "closed" });
+  expect(closed.fields).toEqual({ ticketHandoffOpen: false });
+  expect(closed.state).toMatchObject({ kind: "completed", ticketHandoff: "closed" });
   expect(closed.effects).toEqual([]);
 });
 
@@ -496,7 +513,7 @@ test("recording a refund outcome notifies once and then stays idempotent", async
 
   const succeeded = allowedTransition(transitionCheckout(pending, checkoutEvents.refundSucceeded));
 
-  expect(succeeded.patch).toEqual({
+  expect(succeeded.fields).toEqual({
     refundedAt: NOW,
     refundFailedAt: undefined,
     updatedAt: NOW,
@@ -510,7 +527,7 @@ test("recording a refund outcome notifies once and then stays idempotent", async
     ),
   );
 
-  expect(settled.patch).toEqual({});
+  expect(settled.fields).toEqual({});
   expect(settled.effects).toEqual([]);
 
   const failed = allowedTransition(
@@ -520,12 +537,12 @@ test("recording a refund outcome notifies once and then stays idempotent", async
     ),
   );
 
-  expect(failed.patch).toEqual({});
+  expect(failed.fields).toEqual({});
   expect(failed.effects).toEqual([]);
 
   const failure = allowedTransition(transitionCheckout(pending, checkoutEvents.refundFailed));
 
-  expect(failure.patch).toEqual({ refundFailedAt: NOW, updatedAt: NOW });
+  expect(failure.fields).toEqual({ refundFailedAt: NOW, updatedAt: NOW });
   expect(failure.effects).toEqual([{ type: "notifyRefund", outcome: "refund_failed" }]);
 });
 

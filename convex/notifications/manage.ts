@@ -200,10 +200,10 @@ export const verifyEmail = zMutation({
       emailVerificationFields(transition.state),
     );
 
-    if (transition.rejection !== null) {
+    if (transition.outcome === "rejected") {
       return {
         ok: false as const,
-        error: EMAIL_VERIFICATION_REJECTION_MESSAGES[transition.rejection],
+        error: EMAIL_VERIFICATION_REJECTION_MESSAGES[transition.reason],
       };
     }
 

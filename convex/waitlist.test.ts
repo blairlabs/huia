@@ -137,7 +137,7 @@ test("notification states derive from the entry fields with notified winning", (
 test("queue moves idle and failed entries to queued", () => {
   for (const state of [idleNotification, failedNotification]) {
     expect(transitionWaitlistNotification(state, { kind: "queue", at: 30 })).toEqual({
-      kind: "applied",
+      outcome: "applied",
       state: { kind: "queued", queuedAt: 30 },
       fields: {
         notificationQueuedAt: 30,
@@ -152,9 +152,8 @@ test("queue moves idle and failed entries to queued", () => {
 test("queue ignores entries that are queued or notified", () => {
   for (const state of [queuedNotification, notifiedNotification]) {
     expect(transitionWaitlistNotification(state, { kind: "queue", at: 30 })).toEqual({
-      kind: "ignored",
+      outcome: "ignored",
       state,
-      event: "queue",
     });
   }
 });
@@ -167,7 +166,7 @@ test("send-succeeded moves a matching queued entry to notified", () => {
       queuedAt: 10,
     }),
   ).toEqual({
-    kind: "applied",
+    outcome: "applied",
     state: { kind: "notified", notifiedAt: 40 },
     fields: {
       notificationQueuedAt: 10,
@@ -182,9 +181,8 @@ test("send-succeeded ignores a stale queue stamp or an entry that is not queued"
   const stale = { kind: "send-succeeded", at: 40, queuedAt: 11 } as const;
 
   expect(transitionWaitlistNotification(queuedNotification, stale)).toEqual({
-    kind: "ignored",
+    outcome: "ignored",
     state: queuedNotification,
-    event: "send-succeeded",
   });
   expect(
     transitionWaitlistNotification(notifiedNotification, {
@@ -192,14 +190,14 @@ test("send-succeeded ignores a stale queue stamp or an entry that is not queued"
       at: 40,
       queuedAt: 10,
     }),
-  ).toEqual({ kind: "ignored", state: notifiedNotification, event: "send-succeeded" });
+  ).toEqual({ outcome: "ignored", state: notifiedNotification });
   expect(
     transitionWaitlistNotification(idleNotification, {
       kind: "send-succeeded",
       at: 40,
       queuedAt: 10,
     }),
-  ).toEqual({ kind: "ignored", state: idleNotification, event: "send-succeeded" });
+  ).toEqual({ outcome: "ignored", state: idleNotification });
 });
 
 test("send-failed records a trimmed error unless the entry was already notified", () => {
@@ -209,7 +207,7 @@ test("send-failed records a trimmed error unless the entry was already notified"
   expect(
     transitionWaitlistNotification(queuedNotification, { kind: "send-failed", at: 50, error }),
   ).toEqual({
-    kind: "applied",
+    outcome: "applied",
     state: { kind: "failed", error: trimmed },
     fields: {
       notificationQueuedAt: undefined,
@@ -220,12 +218,12 @@ test("send-failed records a trimmed error unless the entry was already notified"
   });
   expect(
     transitionWaitlistNotification(notifiedNotification, { kind: "send-failed", at: 50, error }),
-  ).toEqual({ kind: "ignored", state: notifiedNotification, event: "send-failed" });
+  ).toEqual({ outcome: "ignored", state: notifiedNotification });
 });
 
 test("release returns a queued entry to idle and ignores every other state", () => {
   expect(transitionWaitlistNotification(queuedNotification, { kind: "release", at: 60 })).toEqual({
-    kind: "applied",
+    outcome: "applied",
     state: idleNotification,
     fields: {
       notificationQueuedAt: undefined,
@@ -237,9 +235,8 @@ test("release returns a queued entry to idle and ignores every other state", () 
 
   for (const state of [idleNotification, notifiedNotification, failedNotification]) {
     expect(transitionWaitlistNotification(state, { kind: "release", at: 60 })).toEqual({
-      kind: "ignored",
+      outcome: "ignored",
       state,
-      event: "release",
     });
   }
 });
@@ -252,7 +249,7 @@ test("email-changed resets every notification state to idle", () => {
     failedNotification,
   ]) {
     expect(transitionWaitlistNotification(state, { kind: "email-changed", at: 70 })).toEqual({
-      kind: "applied",
+      outcome: "applied",
       state: idleNotification,
       fields: {
         notificationQueuedAt: undefined,

@@ -1933,7 +1933,7 @@ test("email verification runs from a fresh code to a verified address", () => {
     now: VERIFICATION_NOW + 1_000,
   });
 
-  expect(transition.rejection).toBeNull();
+  expect(transition.outcome).toBe("applied");
   expect(transition.state).toEqual({ kind: "verified", verifiedAt: VERIFICATION_NOW + 1_000 });
 
   const fields = emailVerificationFields(transition.state);
@@ -1958,7 +1958,7 @@ test("a wrong verification code records an attempt and keeps the code outstandin
     now: VERIFICATION_NOW + 1_000,
   });
 
-  expect(transition.rejection).toBe("wrong-code");
+  expect(transition).toMatchObject({ outcome: "rejected", reason: "wrong-code" });
 
   const fields = emailVerificationFields(transition.state);
 
@@ -1978,7 +1978,7 @@ test("the last allowed wrong code locks the address out", () => {
       now: VERIFICATION_NOW,
     });
 
-    expect(transition.rejection).toBe("wrong-code");
+    expect(transition).toMatchObject({ outcome: "rejected", reason: "wrong-code" });
     state = transition.state;
   }
 
@@ -1988,7 +1988,7 @@ test("the last allowed wrong code locks the address out", () => {
     now: VERIFICATION_NOW,
   });
 
-  expect(locked.rejection).toBe("locked-out");
+  expect(locked).toMatchObject({ outcome: "rejected", reason: "locked-out" });
   expect(locked.state).toEqual({ kind: "locked-out" });
 
   const fields = emailVerificationFields(locked.state);
@@ -2001,8 +2001,8 @@ test("the last allowed wrong code locks the address out", () => {
       type: "code-entered",
       code: "123456",
       now: VERIFICATION_NOW,
-    }).rejection,
-  ).toBe("no-code");
+    }),
+  ).toMatchObject({ outcome: "rejected", reason: "no-code" });
 });
 
 test("an expired code is refused and leaves the outstanding code alone", () => {
@@ -2017,7 +2017,7 @@ test("an expired code is refused and leaves the outstanding code alone", () => {
     now: later,
   });
 
-  expect(transition.rejection).toBe("expired");
+  expect(transition).toMatchObject({ outcome: "rejected", reason: "expired" });
   expect(emailVerificationFields(transition.state).emailVerificationCode).toBe("123456");
 });
 

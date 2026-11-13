@@ -2,6 +2,7 @@ import { ConvexError } from "convex/values";
 import type { Doc, Id } from "../_generated/dataModel";
 import { checkoutHoldsSeat } from "@/shared/checkout-attempt";
 import { TICKET_HANDOFF_WINDOW_MS } from "@/shared/limits";
+import { applied, rejected, type TransitionResult } from "@/shared/state-machine";
 
 export type CheckoutStateKind = Doc<"checkoutSessions">["status"];
 
@@ -87,14 +88,11 @@ export const CHECKOUT_TRANSITIONS: Record<CheckoutStateKind, readonly CheckoutEv
   refunded: ["stripeSessionAttached", "refundSucceeded", "refundFailed"],
 };
 
-export type CheckoutTransition =
-  | {
-      allowed: true;
-      next: CheckoutState;
-      patch: Partial<Doc<"checkoutSessions">>;
-      effects: readonly CheckoutEffect[];
-    }
-  | { allowed: false; reason: string };
+export type CheckoutTransition = TransitionResult<
+  CheckoutState,
+  Partial<Doc<"checkoutSessions">>,
+  CheckoutEffect
+>;
 
 export function canApplyCheckoutEvent(kind: CheckoutStateKind, event: CheckoutEventType): boolean {
   return CHECKOUT_TRANSITIONS[kind].includes(event);
@@ -194,10 +192,7 @@ export function assertCheckoutInvariants(checkout: Doc<"checkoutSessions">): voi
 }
 
 function refused(state: CheckoutState, event: CheckoutEvent): CheckoutTransition {
-  return {
-    allowed: false,
-    reason: `A ${state.kind} Checkout cannot handle ${event.type}`,
-  };
+  return rejected(state, `A ${state.kind} Checkout cannot handle ${event.type}`);
 }
 
 function attachStripeSession(
@@ -211,23 +206,20 @@ function attachStripeSession(
   };
 
   if (state.kind === "pending") {
-    return {
-      allowed: true,
-      next: { ...state, stripeSession: { kind: "attached", id: event.stripeSessionId } },
+    return applied(
+      { ...state, stripeSession: { kind: "attached", id: event.stripeSessionId } },
       patch,
-      effects: [],
-    };
+      [],
+    );
   }
 
-  return {
-    allowed: true,
-    next: state,
+  return applied(
+    state,
     patch,
-    effects:
-      state.kind === "expired"
-        ? [{ type: "expireStripeSession", stripeSessionId: event.stripeSessionId }]
-        : [],
-  };
+    state.kind === "expired"
+      ? [{ type: "expireStripeSession", stripeSessionId: event.stripeSessionId }]
+      : [],
+  );
 }
 
 function reservationEffects(state: PendingCheckoutState): CheckoutEffect[] {
@@ -249,14 +241,13 @@ function transitionPending(state: PendingCheckoutState, event: CheckoutEvent): C
     case "asyncPaymentProcessing": {
       const expiresAt = Math.max(state.expiresAt, event.now + event.holdMs);
 
-      return {
-        allowed: true,
-        next: { ...state, expiresAt, lapsed: expiresAt <= event.now },
-        patch: { expiresAt, updatedAt: event.now },
-        effects: state.seatHeld
+      return applied(
+        { ...state, expiresAt, lapsed: expiresAt <= event.now },
+        { expiresAt, updatedAt: event.now },
+        state.seatHeld
           ? [{ type: "scheduleHoldRelease", checkoutId: state.checkoutId, at: expiresAt }]
           : [],
-      };
+      );
     }
 
     case "checkoutCompleted": {
@@ -272,16 +263,15 @@ function transitionPending(state: PendingCheckoutState, event: CheckoutEvent): C
         delayMs: TICKET_HANDOFF_WINDOW_MS,
       });
 
-      return {
-        allowed: true,
-        next: {
+      return applied(
+        {
           kind: "completed",
           checkoutId: state.checkoutId,
           eventId: state.eventId,
           registrationId: event.registrationId,
           ticketHandoff: "open",
         },
-        patch: {
+        {
           status: "completed",
           registrationId: event.registrationId,
           seatHeld: false,
@@ -290,43 +280,41 @@ function transitionPending(state: PendingCheckoutState, event: CheckoutEvent): C
           updatedAt: event.now,
         },
         effects,
-      };
+      );
     }
 
     case "checkoutExpired":
-      return {
-        allowed: true,
-        next: {
+      return applied(
+        {
           kind: "expired",
           checkoutId: state.checkoutId,
           eventId: state.eventId,
           discountCodeId: state.discountCodeId,
         },
-        patch: {
+        {
           status: "expired",
           discountUseReserved: false,
           seatHeld: false,
           updatedAt: event.now,
         },
-        effects: reservationEffects(state),
-      };
+        reservationEffects(state),
+      );
     case "checkoutRefunded":
-      return {
-        allowed: true,
-        next: {
+      return applied(
+        {
           kind: "refunded",
           checkoutId: state.checkoutId,
           eventId: state.eventId,
           refundSettled: false,
           refundFailed: false,
         },
-        patch: {
+        {
           status: "refunded",
           discountUseReserved: false,
           seatHeld: false,
           updatedAt: event.now,
         },
-        effects: [
+        [
           ...reservationEffects(state),
           {
             type: "scheduleOverflowRefund",
@@ -334,7 +322,7 @@ function transitionPending(state: PendingCheckoutState, event: CheckoutEvent): C
             stripeSessionId: event.stripeSessionId,
           },
         ],
-      };
+      );
     default:
       return refused(state, event);
   }
@@ -348,12 +336,7 @@ function transitionCompleted(
     case "stripeSessionAttached":
       return attachStripeSession(state, event);
     case "ticketHandoffClosed":
-      return {
-        allowed: true,
-        next: { ...state, ticketHandoff: "closed" },
-        patch: { ticketHandoffOpen: false },
-        effects: [],
-      };
+      return applied({ ...state, ticketHandoff: "closed" }, { ticketHandoffOpen: false }, []);
     default:
       return refused(state, event);
   }
@@ -376,16 +359,15 @@ function transitionExpired(state: ExpiredCheckoutState, event: CheckoutEvent): C
         delayMs: TICKET_HANDOFF_WINDOW_MS,
       });
 
-      return {
-        allowed: true,
-        next: {
+      return applied(
+        {
           kind: "completed",
           checkoutId: state.checkoutId,
           eventId: state.eventId,
           registrationId: event.registrationId,
           ticketHandoff: "open",
         },
-        patch: {
+        {
           status: "completed",
           registrationId: event.registrationId,
           seatHeld: false,
@@ -394,7 +376,7 @@ function transitionExpired(state: ExpiredCheckoutState, event: CheckoutEvent): C
           updatedAt: event.now,
         },
         effects,
-      };
+      );
     }
 
     default:
@@ -411,22 +393,20 @@ function transitionRefunded(
       return attachStripeSession(state, event);
     case "refundSucceeded":
       return state.refundSettled
-        ? { allowed: true, next: state, patch: {}, effects: [] }
-        : {
-            allowed: true,
-            next: { ...state, refundSettled: true, refundFailed: false },
-            patch: { refundedAt: event.now, refundFailedAt: undefined, updatedAt: event.now },
-            effects: [{ type: "notifyRefund", outcome: "refunded" }],
-          };
+        ? applied(state, {}, [])
+        : applied(
+            { ...state, refundSettled: true, refundFailed: false },
+            { refundedAt: event.now, refundFailedAt: undefined, updatedAt: event.now },
+            [{ type: "notifyRefund", outcome: "refunded" }],
+          );
     case "refundFailed":
       return state.refundFailed
-        ? { allowed: true, next: state, patch: {}, effects: [] }
-        : {
-            allowed: true,
-            next: { ...state, refundFailed: true },
-            patch: { refundFailedAt: event.now, updatedAt: event.now },
-            effects: [{ type: "notifyRefund", outcome: "refund_failed" }],
-          };
+        ? applied(state, {}, [])
+        : applied(
+            { ...state, refundFailed: true },
+            { refundFailedAt: event.now, updatedAt: event.now },
+            [{ type: "notifyRefund", outcome: "refund_failed" }],
+          );
     default:
       return refused(state, event);
   }

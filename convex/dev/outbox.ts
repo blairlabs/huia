@@ -6,6 +6,7 @@ import { internalMutation, mutation, query, type MutationCtx } from "../_generat
 import { recordEmailEvent } from "../communications/campaignDispatch";
 import { deleteTableBatch } from "../lib/batch";
 import { assertLocalDeployment, isLocalDeployment } from "../lib/localMode";
+import { defineStatusMachine } from "@/shared/status-machine";
 
 const SIMULATED_SENT_AFTER_MS = 1_000;
 const SIMULATED_DELIVERED_AFTER_MS = 3_000;
@@ -15,15 +16,13 @@ type OutboxStatus = Doc<"devOutbox">["status"];
 
 type OutboxEvent = "sent" | "delivered";
 
-const OUTBOX_TRANSITIONS: Record<OutboxStatus, Partial<Record<OutboxEvent, OutboxStatus>>> = {
+const outboxMachine = defineStatusMachine<OutboxStatus, OutboxEvent>({
   queued: { sent: "sent", delivered: "delivered" },
   sent: { delivered: "delivered" },
   delivered: {},
-};
+});
 
-export function nextOutboxStatus(current: OutboxStatus, event: OutboxEvent): OutboxStatus | null {
-  return OUTBOX_TRANSITIONS[current][event] ?? null;
-}
+export const nextOutboxStatus = outboxMachine.next;
 
 export const capture = internalMutation({
   args: {

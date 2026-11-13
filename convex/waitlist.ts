@@ -13,6 +13,7 @@ import { personEmailSchema, personNameSchema, personSchema } from "@/shared/pers
 import { parseOrThrow, userFacingErrorMessage, zMutation } from "./lib/zodMutations";
 import { sendEmail } from "./lib/resend";
 import { eventDashboardUrl, scheduleEventNotification } from "./notifications/notificationTriggers";
+import { applied, ignored, type TransitionResult } from "@/shared/state-machine";
 
 const EXPORT_PAGE_LIMIT = 500;
 const EXPORT_SELECTED_LIMIT = 500;
@@ -46,9 +47,10 @@ type WaitlistNotificationFields = {
   updatedAt: number;
 };
 
-export type WaitlistNotificationTransition =
-  | { kind: "applied"; state: WaitlistNotificationState; fields: WaitlistNotificationFields }
-  | { kind: "ignored"; state: WaitlistNotificationState; event: WaitlistNotificationEvent["kind"] };
+export type WaitlistNotificationTransition = TransitionResult<
+  WaitlistNotificationState,
+  WaitlistNotificationFields
+>;
 
 export function deriveWaitlistNotificationState(
   entry: WaitlistNotificationEntry,
@@ -71,82 +73,73 @@ export function transitionWaitlistNotification(
 ): WaitlistNotificationTransition {
   switch (event.kind) {
     case "queue": {
-      if (state.kind === "queued" || state.kind === "notified") {
-        return { kind: "ignored", state, event: event.kind };
-      }
+      if (state.kind === "queued" || state.kind === "notified") return ignored(state);
 
-      return {
-        kind: "applied",
-        state: { kind: "queued", queuedAt: event.at },
-        fields: {
+      return applied(
+        { kind: "queued", queuedAt: event.at },
+        {
           notificationQueuedAt: event.at,
           notifiedAt: undefined,
           notificationError: undefined,
           updatedAt: event.at,
         },
-      };
+      );
     }
 
     case "send-succeeded": {
-      if (state.kind !== "queued" || state.queuedAt !== event.queuedAt) {
-        return { kind: "ignored", state, event: event.kind };
-      }
+      if (state.kind !== "queued" || state.queuedAt !== event.queuedAt) return ignored(state);
 
-      return {
-        kind: "applied",
-        state: { kind: "notified", notifiedAt: event.at },
-        fields: {
+      return applied(
+        { kind: "notified", notifiedAt: event.at },
+        {
           notificationQueuedAt: state.queuedAt,
           notifiedAt: event.at,
           notificationError: undefined,
           updatedAt: event.at,
         },
-      };
+      );
     }
 
     case "send-failed": {
-      if (state.kind === "notified") return { kind: "ignored", state, event: event.kind };
+      if (state.kind === "notified") return ignored(state);
 
       const error = event.error.slice(0, 500);
 
-      return {
-        kind: "applied",
-        state: { kind: "failed", error },
-        fields: {
+      return applied(
+        { kind: "failed", error },
+        {
           notificationQueuedAt: undefined,
           notifiedAt: undefined,
           notificationError: error,
           updatedAt: event.at,
         },
-      };
+      );
     }
 
     case "release": {
-      if (state.kind !== "queued") return { kind: "ignored", state, event: event.kind };
+      if (state.kind !== "queued") return ignored(state);
 
-      return {
-        kind: "applied",
-        state: { kind: "idle" },
-        fields: {
+      return applied(
+        { kind: "idle" },
+        {
           notificationQueuedAt: undefined,
           notifiedAt: undefined,
           notificationError: undefined,
           updatedAt: event.at,
         },
-      };
+      );
     }
 
     case "email-changed": {
-      return {
-        kind: "applied",
-        state: { kind: "idle" },
-        fields: {
+      return applied(
+        { kind: "idle" },
+        {
           notificationQueuedAt: undefined,
           notifiedAt: undefined,
           notificationError: undefined,
           updatedAt: event.at,
         },
-      };
+      );
     }
   }
 }
@@ -415,7 +408,7 @@ export const update = zMutation({
         at: now,
       });
 
-      if (transition.kind === "applied") {
+      if (transition.outcome === "applied" && transition.fields) {
         patch.notificationQueuedAt = transition.fields.notificationQueuedAt;
         patch.notifiedAt = transition.fields.notifiedAt;
         patch.notificationError = transition.fields.notificationError;
@@ -521,9 +514,9 @@ export const queueNotificationBatch = internalMutation({
         at: now,
       });
 
-      if (transition.kind === "ignored") continue;
+      if (transition.outcome !== "applied") continue;
 
-      await ctx.db.patch("waitlistEntries", entry._id, transition.fields);
+      await ctx.db.patch("waitlistEntries", entry._id, transition.fields ?? {});
       await ctx.scheduler.runAfter(0, internal.communications.emails.sendWaitlistOpen, {
         entryId: entry._id,
       });
@@ -557,7 +550,7 @@ export const queueWaitlistOpenEmail = internalMutation({
       queuedAt: args.notificationQueuedAt,
     });
 
-    if (transition.kind === "ignored") return;
+    if (transition.outcome !== "applied") return;
 
     await sendEmail(ctx, {
       to: args.to,
@@ -566,7 +559,7 @@ export const queueWaitlistOpenEmail = internalMutation({
       html: args.html,
       idempotencyKey: `waitlist-open:${entry._id}:${args.notificationQueuedAt}`,
     });
-    await ctx.db.patch("waitlistEntries", entry._id, transition.fields);
+    await ctx.db.patch("waitlistEntries", entry._id, transition.fields ?? {});
   },
 });
 
@@ -583,9 +576,9 @@ export const markNotificationFailed = internalMutation({
       error,
     });
 
-    if (transition.kind === "ignored") return;
+    if (transition.outcome !== "applied") return;
 
-    await ctx.db.patch("waitlistEntries", entryId, transition.fields);
+    await ctx.db.patch("waitlistEntries", entryId, transition.fields ?? {});
   },
 });
 
@@ -601,8 +594,8 @@ export const releaseQueuedNotification = internalMutation({
       at: Date.now(),
     });
 
-    if (transition.kind === "ignored") return;
+    if (transition.outcome !== "applied") return;
 
-    await ctx.db.patch("waitlistEntries", entryId, transition.fields);
+    await ctx.db.patch("waitlistEntries", entryId, transition.fields ?? {});
   },
 });

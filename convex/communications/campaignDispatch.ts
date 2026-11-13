@@ -63,7 +63,7 @@ export const dispatch = internalMutation({
     if (cursor === null) {
       const transition = campaignTransition(deriveCampaignState(campaign), "dispatch-started");
 
-      if (transition.outcome !== "transition") return;
+      if (transition.outcome !== "applied" || transition.state === null) return;
 
       startStatus = campaignStatusForState(transition.state);
     } else if (campaign.status !== "sending") {
@@ -148,7 +148,7 @@ async function continueOrFinish(
 
   const transition = campaignTransition(deriveCampaignState(campaign), "sent");
 
-  if (transition.outcome !== "transition") return;
+  if (transition.outcome !== "applied" || transition.state === null) return;
 
   const now = Date.now();
   await ctx.db.patch("emailCampaigns", campaignId, {
@@ -265,7 +265,7 @@ export const finishCampaignBatch = internalMutation({
 
     const transition = campaignTransition(deriveCampaignState(campaign), "batch-finished");
 
-    if (transition.outcome !== "transition") return;
+    if (transition.outcome !== "applied" || transition.state === null) return;
 
     await closeActiveBatch(ctx, campaign);
   },
@@ -526,7 +526,7 @@ export const recoverStalledCampaigns = internalMutation({
 
       const transition = campaignTransition(deriveCampaignState(campaign), "batch-finished");
 
-      if (transition.outcome !== "transition") continue;
+      if (transition.outcome !== "applied") continue;
 
       console.warn("Recovering stalled campaign batch", {
         campaignId: campaign._id,

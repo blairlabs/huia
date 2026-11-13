@@ -1,7 +1,6 @@
 import { describe, expect, it } from "vitest";
 import {
   DELIVERY_STATUSES,
-  isProblemDeliveryStatus,
   isTerminalDeliveryStatus,
   nextDeliveryStatus,
   type DeliveryEvent,
@@ -43,7 +42,6 @@ describe("nextDeliveryStatus", () => {
       const terminal = status === "bounced" || status === "complained" || status === "failed";
 
       expect(isTerminalDeliveryStatus(status)).toBe(terminal);
-      expect(isProblemDeliveryStatus(status)).toBe(terminal);
     }
   });
 

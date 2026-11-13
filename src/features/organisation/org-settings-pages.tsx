@@ -193,26 +193,31 @@ function validatePolicyUrl(value: string) {
   return value === "" || isHttpsUrl(value) ? undefined : "Enter an https:// link";
 }
 
-const policyLinks = [
+type PolicyLink = {
+  key: "termsUrl" | "privacyUrl" | "refundPolicyUrl";
+  label: string;
+  description?: string;
+  placeholder: string;
+};
+
+const policyLinks: ReadonlyArray<PolicyLink> = [
   {
     key: "termsUrl",
     label: "Event terms",
-    description: "Opens in a new tab on public pages.",
     placeholder: "https://docs.example.com/terms",
   },
   {
     key: "privacyUrl",
     label: "Privacy policy",
-    description: "Opens in a new tab on public pages.",
     placeholder: "https://docs.example.com/privacy",
   },
   {
     key: "refundPolicyUrl",
     label: "Refund policy",
-    description: "Opens in a new tab on public pages and beside the price at checkout.",
+    description: "Also shown beside the price at checkout.",
     placeholder: "https://docs.example.com/refunds",
   },
-] as const;
+];
 
 export function OrgPolicySettings({ org, isAdmin }: { org: Org; isAdmin: boolean }) {
   const update = useMutation(api.organizations.updateBranding);
@@ -220,7 +225,7 @@ export function OrgPolicySettings({ org, isAdmin }: { org: Org; isAdmin: boolean
   return (
     <OrgSettingsPage
       title="Policy links"
-      description="Policy links shown on public pages. Leave a link blank to hide it."
+      description="Links that open in a new tab on public pages. Leave one blank to hide it."
       isAdmin={isAdmin}
     >
       <SettingsSection title="Links">

@@ -112,7 +112,7 @@ function EventImageUpload({
   return (
     <ImageSettingRow
       label="Event image"
-      description="Shown at the top of the public page and on the organisation page."
+      description="Shown at the top of the public page."
       preview={
         <ImageThumbnail
           src={currentPreview?.url}
@@ -158,13 +158,10 @@ export function EventGeneralSettings({
               onSave={(name) => update({ eventId, name })}
             />
           </SettingsRow>
-          <SettingsRow
-            label="URL slug"
-            htmlFor="event-slug"
-            description={`The public page lives at /events/${event.slug}.`}
-          >
+          <SettingsRow label="URL slug" htmlFor="event-slug">
             <AutoSaveInput
               id="event-slug"
+              prefix="/events/"
               value={event.slug}
               validate={requireText("URL slug is required")}
               errorLabel="Could not save the URL slug"
@@ -206,12 +203,7 @@ export function EventGeneralSettings({
               onSave={(value) => update({ eventId, startDate: eventDateFromInput(value) ?? null })}
             />
           </SettingsRow>
-          <SettingsRow
-            label="End date"
-            htmlFor="event-end"
-            description="Leave blank for a one-day Event."
-            control="narrow"
-          >
+          <SettingsRow label="End date" htmlFor="event-end" control="narrow">
             <AutoSaveDate
               id="event-end"
               value={endDate}
@@ -228,12 +220,7 @@ export function EventGeneralSettings({
               onSave={(value) => update({ eventId, endDate: eventDateFromInput(value) ?? null })}
             />
           </SettingsRow>
-          <SettingsRow
-            label="Location"
-            htmlFor="event-location"
-            description="Pick a search result to pin it on a map."
-            control="block"
-          >
+          <SettingsRow label="Location" htmlFor="event-location" control="block">
             <EventLocationField
               id="event-location"
               value={{
@@ -257,11 +244,7 @@ export function EventGeneralSettings({
       <SettingsSection title="Public page">
         <SettingsGroup>
           <EventImageUpload eventId={eventId} currentPreview={event.imagePreview} />
-          <SettingsRow
-            label="Public content"
-            description="Everything people read about the Event before they register."
-            control="block"
-          >
+          <SettingsRow label="Public content" control="block">
             <AutoSaveRichText
               value={event.description}
               errorLabel="Could not save the public content"
@@ -413,16 +396,7 @@ function TicketPricingSection({ event }: { event: EventDoc }) {
   return (
     <SettingsSection title="Tickets">
       <SettingsGroup>
-        <SettingsRow
-          label="Paid event"
-          htmlFor="paid-event"
-          description={
-            showPrice
-              ? "Charge participants to register."
-              : "Registration is free for participants."
-          }
-          control="compact"
-        >
+        <SettingsRow label="Paid event" htmlFor="paid-event" control="compact">
           <Switch
             id="paid-event"
             checked={showPrice}
@@ -560,7 +534,7 @@ function RegistrationLimitsSection({ event }: { event: EventDoc }) {
             label="Capacity"
             htmlFor="capacity"
             control="narrow"
-            description="The most people who can register. Lowering it doesn't cancel checkouts already in progress."
+            description="Lowering it doesn't cancel checkouts already in progress."
           >
             <AutoSaveNumber
               id="capacity"

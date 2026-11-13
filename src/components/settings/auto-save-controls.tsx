@@ -1,10 +1,25 @@
-import { useEffect, useId, useRef, useState, type ComponentProps, type ReactNode } from "react";
+import {
+  useEffect,
+  useId,
+  useRef,
+  useState,
+  type ChangeEvent,
+  type ComponentProps,
+  type KeyboardEvent,
+  type ReactNode,
+} from "react";
 import type { JSONContent } from "@tiptap/react";
 import { useAutoSave } from "@/components/settings/auto-save";
 import { DatePicker } from "@/components/date-picker";
 import { RichTextEditor } from "@/components/rich-text/rich-text-editor";
 import { ColorPicker } from "@/components/ui/color-picker";
 import { Input } from "@/components/ui/input";
+import {
+  InputGroup,
+  InputGroupAddon,
+  InputGroupInput,
+  InputGroupText,
+} from "@/components/ui/input-group";
 import {
   NumberField,
   NumberFieldDecrement,
@@ -206,9 +221,10 @@ export function AutoSaveInput({
   errorLabel,
   validate,
   trim = true,
+  prefix,
   className,
   ...props
-}: InputProps & SaveOptions<string> & { value: string; trim?: boolean }) {
+}: InputProps & SaveOptions<string> & { value: string; trim?: boolean; prefix?: string }) {
   const errorId = useId();
 
   const { draft, error, change, commit, revert } = useCommitOnBlur(value, {
@@ -218,25 +234,36 @@ export function AutoSaveInput({
     normalize: trim ? (next) => next.trim() : undefined,
   });
 
+  const inputProps = {
+    size: "sm" as const,
+    value: draft,
+    onChange: (event: ChangeEvent<HTMLInputElement>) => change(event.target.value),
+    onBlur: () => void commit(),
+    onKeyDown: (event: KeyboardEvent<HTMLInputElement>) => {
+      if (event.key === "Enter") {
+        event.preventDefault();
+        event.currentTarget.blur();
+      }
+
+      if (event.key === "Escape") revert();
+    },
+    "aria-invalid": error ? true : undefined,
+    "aria-describedby": error ? errorId : undefined,
+    ...props,
+  };
+
   return (
     <div className={cn("flex w-full flex-col gap-1.5", className)}>
-      <Input
-        size="sm"
-        value={draft}
-        onChange={(event) => change(event.target.value)}
-        onBlur={() => void commit()}
-        onKeyDown={(event) => {
-          if (event.key === "Enter") {
-            event.preventDefault();
-            event.currentTarget.blur();
-          }
-
-          if (event.key === "Escape") revert();
-        }}
-        aria-invalid={error ? true : undefined}
-        aria-describedby={error ? errorId : undefined}
-        {...props}
-      />
+      {prefix ? (
+        <InputGroup className="[&_input]:ps-0.5!">
+          <InputGroupAddon>
+            <InputGroupText>{prefix}</InputGroupText>
+          </InputGroupAddon>
+          <InputGroupInput {...inputProps} />
+        </InputGroup>
+      ) : (
+        <Input {...inputProps} />
+      )}
       <InlineError id={errorId} message={error} />
     </div>
   );

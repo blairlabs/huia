@@ -124,10 +124,7 @@ export function ProfileSection({ user }: { user: Doc<"users"> }) {
   const updateProfile = useMutation(api.users.updateProfile);
 
   return (
-    <SettingsSection
-      title="Profile"
-      description="Your name and photo start from your sign-in account. Once you change them here, later sign-ins leave them alone."
-    >
+    <SettingsSection title="Profile">
       <SettingsGroup>
         <ProfilePhoto user={user} />
         <SettingsRow label="Name" htmlFor="profile-name">
@@ -139,11 +136,7 @@ export function ProfileSection({ user }: { user: Doc<"users"> }) {
             onSave={(name) => updateProfile({ name })}
           />
         </SettingsRow>
-        <SettingsRow
-          label="Email"
-          htmlFor="profile-email"
-          description="You sign in with this address."
-        >
+        <SettingsRow label="Email" htmlFor="profile-email">
           <Input
             id="profile-email"
             size="sm"

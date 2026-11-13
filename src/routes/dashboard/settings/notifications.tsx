@@ -52,7 +52,6 @@ function NotificationsSettings() {
     >
       <SettingsSection
         title="Destinations"
-        description="Choose exactly what each Notification covers."
         action={
           <Button type="button" size="sm" onClick={openCreate}>
             <PlusIcon size={16} />

@@ -1,3 +1,5 @@
+import { z } from "zod";
+
 export const DEFAULT_TIME_ZONE = "Pacific/Auckland";
 
 const formatters = new Map<string, Intl.DateTimeFormat>();
@@ -53,3 +55,16 @@ export function todayInTimeZone(timeZone: string, now: number = Date.now()): num
 
   return Date.UTC(year, month - 1, day);
 }
+
+export const timeZoneSchema = z
+  .string()
+  .trim()
+  .transform((timeZone, ctx) => {
+    const canonical = canonicalTimeZone(timeZone);
+
+    if (canonical) return canonical;
+
+    ctx.addIssue({ code: "custom", message: "Choose a valid IANA time zone" });
+
+    return z.NEVER;
+  });

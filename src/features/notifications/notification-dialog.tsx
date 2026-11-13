@@ -6,13 +6,17 @@ import { api } from "@/convex/_generated/api";
 import {
   NOTIFICATION_EVENT_GROUPS,
   NOTIFICATION_EVENT_KEYS,
+  notificationEventTypeSchema,
   NOTIFICATION_EVENT_ORDER,
   notificationEventDefinition,
   type NotificationEventType,
 } from "@/shared/notification-events";
-import { isDiscordWebhookUrl } from "@/shared/notification-discord";
-import { isNotificationEmailAddress } from "@/shared/notification-email";
-import { isPushoverAppToken, isPushoverUserKey } from "@/shared/notification-pushover";
+import {
+  addNotificationConnectionIssue,
+  notificationChannelSchema,
+  notificationEventsSchema,
+  notificationLabelSchema,
+} from "@/shared/notification-settings";
 import { useAppFormContext } from "@/components/forms/form";
 import { FormDialog } from "@/components/form-dialog";
 import { Stack } from "@/components/layout";
@@ -24,55 +28,21 @@ import type { NotificationRecord } from "@/features/notifications/notification-t
 
 const notificationSchema = z
   .object({
-    channel: z.enum(["discord", "pushover", "email"]),
-    label: z.string().trim().max(80, "Keep the label under 80 characters"),
+    channel: notificationChannelSchema,
+    label: notificationLabelSchema,
     webhookUrl: z.string().trim(),
     appToken: z.string().trim(),
     userKey: z.string().trim(),
     address: z.string().trim(),
-    events: z.record(z.enum(NOTIFICATION_EVENT_KEYS), z.boolean()),
+    events: z.record(notificationEventTypeSchema, z.boolean()),
   })
   .superRefine((value, ctx) => {
-    if (value.channel === "discord" && !isDiscordWebhookUrl(value.webhookUrl)) {
-      ctx.addIssue({
-        code: "custom",
-        path: ["webhookUrl"],
-        message: "Enter a Discord webhook URL",
-      });
-    }
+    addNotificationConnectionIssue(value, ctx);
 
-    if (value.channel === "pushover") {
-      if (!isPushoverAppToken(value.appToken)) {
-        ctx.addIssue({
-          code: "custom",
-          path: ["appToken"],
-          message: "Enter a 30-character Pushover application token",
-        });
-      }
+    const enabledEvents = NOTIFICATION_EVENT_ORDER.filter((kind) => value.events[kind]);
 
-      if (!isPushoverUserKey(value.userKey)) {
-        ctx.addIssue({
-          code: "custom",
-          path: ["userKey"],
-          message: "Enter a 30-character Pushover user key",
-        });
-      }
-    }
-
-    if (value.channel === "email" && !isNotificationEmailAddress(value.address)) {
-      ctx.addIssue({
-        code: "custom",
-        path: ["address"],
-        message: "Enter an email address",
-      });
-    }
-
-    if (!Object.values(value.events).some(Boolean)) {
-      ctx.addIssue({
-        code: "custom",
-        path: ["events"],
-        message: "Choose at least one event",
-      });
+    for (const issue of notificationEventsSchema.safeParse(enabledEvents).error?.issues ?? []) {
+      ctx.addIssue({ code: "custom", path: ["events"], message: issue.message });
     }
   });
 

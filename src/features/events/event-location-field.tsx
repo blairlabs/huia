@@ -1,3 +1,5 @@
+import { eventLocationSchema } from "@/shared/events";
+import { schemaValidator } from "@/lib/schema-validator";
 import { useEffect, useId, useRef, useState } from "react";
 import { useAction } from "convex/react";
 import { MapPinIcon } from "lucide-react";
@@ -28,6 +30,8 @@ export type EventLocation = {
   longitude: number | null;
 };
 
+const validateEventLocation = schemaValidator(eventLocationSchema);
+
 function sameLocation(a: EventLocation, b: EventLocation) {
   return a.location === b.location && a.latitude === b.latitude && a.longitude === b.longitude;
 }
@@ -57,6 +61,7 @@ export function EventLocationField({
     errorLabel: "Could not save the location",
     equals: sameLocation,
     normalize: (next) => ({ ...next, location: next.location.trim() }),
+    validate: (next) => validateEventLocation(next.location),
   });
 
   useEffect(

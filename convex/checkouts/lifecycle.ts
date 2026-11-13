@@ -3,6 +3,7 @@ import { internal } from "../_generated/api";
 import type { Doc, Id } from "../_generated/dataModel";
 import { env, internalMutation, query } from "../_generated/server";
 import type { MutationCtx } from "../_generated/server";
+import { participantAnswers } from "../schema";
 import {
   consumeDiscountUseById,
   findDiscountCode,
@@ -37,10 +38,9 @@ import {
   confirmRegistration,
   type FieldValues,
   validateAndBuildFieldValues,
-  validateAttendee,
 } from "../lib/registrations";
-
-const answerValue = v.union(v.string(), v.boolean(), v.null());
+import { personSchema } from "@/shared/person";
+import { parseOrThrow } from "../lib/zodMutations";
 
 function checkoutFingerprint(input: {
   name: string;
@@ -195,7 +195,11 @@ async function loadCheckoutDraft(
     throw new ConvexError("This event does not require payment");
   }
 
-  const { name, email } = validateAttendee(args.attendeeName, args.attendeeEmail);
+  const { name, email } = parseOrThrow(personSchema, {
+    name: args.attendeeName,
+    email: args.attendeeEmail,
+  });
+
   const fieldValues = await validateAndBuildFieldValues(ctx, event, args.answers);
 
   return { event, name, email, fieldValues, submissionKey };
@@ -493,7 +497,7 @@ export const prepare = internalMutation({
     eventSlug: v.string(),
     attendeeName: v.string(),
     attendeeEmail: v.string(),
-    answers: v.record(v.string(), answerValue),
+    answers: participantAnswers,
     discountCode: v.optional(v.string()),
     submissionKey: v.string(),
   },

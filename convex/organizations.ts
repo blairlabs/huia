@@ -3,38 +3,24 @@ import { v, ConvexError } from "convex/values";
 import type { Doc, Id } from "./_generated/dataModel";
 import { mutation, query } from "./_generated/server";
 import type { MutationCtx, QueryCtx } from "./_generated/server";
-import { richTextContent, type RichTextContent } from "./schema";
+import { richTextContentSchema } from "./schema";
 import { requireAdmin, requireAdminOrganization, requireOrganization } from "./lib/auth";
-import { normalizeHexColor } from "@/shared/color";
+import {
+  POLICY_URL_FIELDS,
+  publicDescriptionError,
+  updateOrganisationArgs,
+  updateTimeZoneArgs,
+} from "@/shared/organisations";
+import { validationError, zMutation } from "./lib/zodMutations";
 import { ICON_MAX_BYTES, imageStoragePreview, validateImageStorage } from "@/convex/lib/images";
 import {
   LOGO_MAX_BYTES,
-  POLICY_URL_MAX_CHARS,
   PUBLIC_EVENT_EXCERPT_MAX_CHARS,
   PUBLIC_EVENT_PAGE_SIZE,
 } from "@/shared/limits";
 import { spotsRemaining } from "@/convex/lib/capacity";
-import { richTextExcerpt, type RichTextPlainTextNode } from "@/shared/rich-text-plain-text";
-import { canonicalTimeZone } from "@/shared/time-zone";
+import { richTextExcerpt } from "@/shared/rich-text-plain-text";
 import { pendingUploadExpiresAt } from "./uploads";
-
-const PUBLIC_DESCRIPTION_MAX_CHARS = 500;
-
-function richTextPlainTextLength(content: RichTextContent, max: number): number {
-  let length = 0;
-
-  function visit(node: RichTextPlainTextNode) {
-    if (length > max) return;
-
-    if (node.text !== undefined) length += node.text.length;
-
-    for (const child of node.content ?? []) visit(child);
-  }
-
-  visit(content);
-
-  return length;
-}
 
 function validateIconStorage(ctx: MutationCtx, storageId: Id<"_storage">) {
   return validateImageStorage(ctx, storageId, ICON_MAX_BYTES);
@@ -42,37 +28,6 @@ function validateIconStorage(ctx: MutationCtx, storageId: Id<"_storage">) {
 
 function validateLogoStorage(ctx: MutationCtx, storageId: Id<"_storage">) {
   return validateImageStorage(ctx, storageId, LOGO_MAX_BYTES);
-}
-
-const POLICY_URL_FIELDS = [
-  ["termsUrl", "Terms link"],
-  ["privacyUrl", "Privacy link"],
-  ["refundPolicyUrl", "Refund policy link"],
-] as const;
-
-function normalizePolicyUrl(value: string, label: string): string | undefined {
-  const trimmed = value.trim();
-
-  if (!trimmed) return undefined;
-  let url: URL;
-
-  try {
-    url = new URL(trimmed);
-  } catch {
-    throw new ConvexError(`${label} must be a valid https URL`);
-  }
-
-  if (url.protocol !== "https:") {
-    throw new ConvexError(`${label} must start with https://`);
-  }
-
-  const normalized = url.toString();
-
-  if (normalized.length > POLICY_URL_MAX_CHARS) {
-    throw new ConvexError(`${label} must be ${POLICY_URL_MAX_CHARS} characters or fewer`);
-  }
-
-  return normalized;
 }
 
 type BrandingField = "icon" | "logo";
@@ -212,49 +167,29 @@ export const listPublicEvents = query({
   },
 });
 
-export const updateBranding = mutation({
-  args: {
-    name: v.optional(v.string()),
-    accentColor: v.optional(v.string()),
-    publicDescription: v.optional(richTextContent),
-    termsUrl: v.optional(v.union(v.string(), v.null())),
-    privacyUrl: v.optional(v.union(v.string(), v.null())),
-    refundPolicyUrl: v.optional(v.union(v.string(), v.null())),
-    iconStorageId: v.optional(v.id("_storage")),
-    logoStorageId: v.optional(v.id("_storage")),
-  },
-  handler: async (ctx, rest) => {
+export const updateBranding = zMutation({
+  args: updateOrganisationArgs.extend({ publicDescription: richTextContentSchema.optional() }),
+  handler: async (ctx, { publicDescription, ...rest }) => {
     const org = await requireAdminOrganization(ctx);
 
     const patch: Partial<Doc<"organizations">> = { updatedAt: Date.now() };
 
-    if (rest.name !== undefined) {
-      const name = rest.name.trim();
+    if (rest.name !== undefined) patch.name = rest.name;
 
-      if (!name) throw new ConvexError("Organisation name is required");
-      patch.name = name;
+    if (rest.accentColor !== undefined) patch.accentColor = rest.accentColor;
+
+    if (publicDescription !== undefined) {
+      const descriptionError = publicDescriptionError(publicDescription);
+
+      if (descriptionError) throw validationError(["publicDescription"], descriptionError);
+
+      patch.publicDescription = publicDescription;
     }
 
-    if (rest.accentColor !== undefined) patch.accentColor = normalizeHexColor(rest.accentColor);
-
-    if (rest.publicDescription !== undefined) {
-      if (
-        richTextPlainTextLength(rest.publicDescription, PUBLIC_DESCRIPTION_MAX_CHARS) >
-        PUBLIC_DESCRIPTION_MAX_CHARS
-      ) {
-        throw new ConvexError(
-          `Keep the public description under ${PUBLIC_DESCRIPTION_MAX_CHARS} characters`,
-        );
-      }
-
-      patch.publicDescription = rest.publicDescription;
-    }
-
-    for (const [field, label] of POLICY_URL_FIELDS) {
+    for (const field of POLICY_URL_FIELDS) {
       const value = rest[field];
 
-      if (value === undefined) continue;
-      patch[field] = value === null ? undefined : normalizePolicyUrl(value, label);
+      if (value !== undefined) patch[field] = value ?? undefined;
     }
 
     const current =
@@ -296,15 +231,12 @@ export const updateBranding = mutation({
   },
 });
 
-export const updateTimeZone = mutation({
-  args: { timeZone: v.string() },
+export const updateTimeZone = zMutation({
+  args: updateTimeZoneArgs,
   handler: async (ctx, { timeZone }) => {
     const org = await requireAdminOrganization(ctx);
-    const canonical = canonicalTimeZone(timeZone.trim());
 
-    if (!canonical) throw new ConvexError("Choose a valid IANA time zone");
-
-    await ctx.db.patch("organizations", org._id, { timeZone: canonical, updatedAt: Date.now() });
+    await ctx.db.patch("organizations", org._id, { timeZone, updatedAt: Date.now() });
   },
 });
 

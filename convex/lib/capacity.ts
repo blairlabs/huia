@@ -2,7 +2,6 @@ import { ConvexError } from "convex/values";
 import type { Doc, Id } from "../_generated/dataModel";
 import type { MutationCtx } from "../_generated/server";
 import { releaseDiscountUseById } from "../discountCodes";
-import { MAX_EVENT_CAPACITY } from "@/shared/limits";
 import {
   eventDashboardUrl,
   scheduleEventNotification,
@@ -13,16 +12,6 @@ export const MAX_PENDING_CHECKOUTS_PER_EMAIL = 5;
 const LAPSED_HOLD_RECLAIM_LIMIT = 20;
 
 type CountedEvent = Pick<Doc<"events">, "capacity" | "registeredCount" | "heldCount">;
-
-export function validateCapacity(value: number): number {
-  if (!Number.isInteger(value) || value < 0 || value > MAX_EVENT_CAPACITY) {
-    throw new ConvexError(
-      `Capacity must be 0 (unlimited) or a whole number from 1 to ${MAX_EVENT_CAPACITY}`,
-    );
-  }
-
-  return value;
-}
 
 export function spotsRemaining(event: CountedEvent): number | null {
   if (event.capacity <= 0) return null;

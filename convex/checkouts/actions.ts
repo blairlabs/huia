@@ -8,10 +8,9 @@ import type { ActionCtx } from "../_generated/server";
 import type { Id } from "../_generated/dataModel";
 import { getAppUrl } from "../lib/appUrl";
 import { getStripe } from "./stripe";
+import { participantAnswers } from "../schema";
 
 import { REFUND_POLICY_CUSTOM_TEXT_PREFIX } from "@/shared/limits";
-
-const answerValue = v.union(v.string(), v.boolean(), v.null());
 
 export function checkoutCustomText(
   refundPolicyUrl: string | null,
@@ -49,7 +48,7 @@ export const createCheckout = action({
     eventSlug: v.string(),
     attendeeName: v.string(),
     attendeeEmail: v.string(),
-    answers: v.record(v.string(), answerValue),
+    answers: participantAnswers,
     discountCode: v.optional(v.string()),
     submissionKey: v.string(),
   },

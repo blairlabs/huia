@@ -5,6 +5,7 @@ import { internal } from "./_generated/api";
 import { action, internalQuery, mutation, query } from "./_generated/server";
 import type { Doc, Id } from "./_generated/dataModel";
 import type { MutationCtx, QueryCtx } from "./_generated/server";
+import { participantAnswers } from "./schema";
 import { requireAdmin } from "./lib/auth";
 import { listActiveParticipantFields, listParticipantFields } from "./lib/participantFields";
 import {
@@ -18,7 +19,10 @@ import { setTicketCheckedIn } from "./lib/checkIn";
 import { sendConfirmationResend, type ConfirmationResendTarget } from "./lib/confirmationResends";
 import type { ConfirmationSendResult } from "@/shared/confirmation-email";
 import { CAPPED_LIST_READ_LIMIT, toCappedList } from "@/shared/capped-list";
-import { answerHasValue, isAnswerEmpty, isTextAnswer } from "@/shared/participant-answers";
+import { answerHasValue, participantAnswersSchema } from "@/shared/participant-answers";
+import { personEmailSchema, personNameSchema, personSchema } from "@/shared/person";
+import { zid } from "convex-helpers/server/zod4";
+import { parseOrThrow, userFacingErrorMessage, zMutation } from "./lib/zodMutations";
 import {
   assertSeatsAvailable,
   isEventFull,
@@ -34,7 +38,7 @@ import {
   joinTicketsForRegistrationPage,
   ticketForRegistration,
   validateAndBuildFieldValues,
-  validateAttendee,
+  assertParticipantAnswer,
   type FieldValues,
 } from "@/convex/lib/registrations";
 import {
@@ -44,7 +48,6 @@ import {
   syncFieldAnswerCountsOnUpdate,
 } from "@/convex/lib/participantFieldAnswerCounts";
 
-const answerValue = v.union(v.string(), v.boolean(), v.null());
 const IMPORT_BATCH_LIMIT = 50;
 const EXPORT_SELECTED_LIMIT = 500;
 const EXPORT_PAGE_LIMIT = 500;
@@ -52,13 +55,13 @@ const CHECK_IN_SEARCH_LIMIT = 20;
 
 const SEARCHABLE_TERM = /[\p{L}\p{N}]/u;
 
-export const register = mutation({
-  args: {
-    eventSlug: v.string(),
-    attendeeName: v.string(),
-    attendeeEmail: v.string(),
-    answers: v.record(v.string(), answerValue),
-  },
+export const register = zMutation({
+  args: z.object({
+    eventSlug: z.string(),
+    attendeeName: personNameSchema,
+    attendeeEmail: personEmailSchema,
+    answers: participantAnswersSchema,
+  }),
   handler: async (ctx, args) => {
     const { event } = await requirePublicEventBySlug(ctx, args.eventSlug);
 
@@ -70,13 +73,17 @@ export const register = mutation({
       throw new ConvexError("This event requires payment; use checkout");
     }
 
-    const { name, email } = validateAttendee(args.attendeeName, args.attendeeEmail);
-    await assertEmailAvailableForEvent(ctx, event, email);
+    await assertEmailAvailableForEvent(ctx, event, args.attendeeEmail);
     const fieldValues = await validateAndBuildFieldValues(ctx, event, args.answers);
 
     await assertSeatsAvailable(ctx, event);
 
-    return confirmRegistration(ctx, { event, name, email, fieldValues });
+    return confirmRegistration(ctx, {
+      event,
+      name: args.attendeeName,
+      email: args.attendeeEmail,
+      fieldValues,
+    });
   },
 });
 
@@ -214,7 +221,7 @@ export const importBatch = mutation({
         rowNumber: v.number(),
         attendeeName: v.string(),
         attendeeEmail: v.string(),
-        answers: v.record(v.string(), answerValue),
+        answers: participantAnswers,
       }),
     ),
     sendConfirmationEmails: v.boolean(),
@@ -238,28 +245,31 @@ export const importBatch = mutation({
 
     for (const row of rows) {
       try {
-        const attendee = validateAttendee(row.attendeeName, row.attendeeEmail);
+        const person = parseOrThrow(personSchema, {
+          name: row.attendeeName,
+          email: row.attendeeEmail,
+        });
 
         if (enforceUniqueEmails) {
-          if (importedEmails.has(attendee.email)) {
+          if (importedEmails.has(person.email)) {
             throw new ConvexError("Duplicate email in CSV");
           }
 
-          await assertEmailAvailableForEvent(ctx, event, attendee.email);
+          await assertEmailAvailableForEvent(ctx, event, person.email);
         }
 
         const fieldValues = buildFieldValuesFromFields(fields, row.answers);
 
         if (seatsLeft <= 0) throw new ConvexError("Event is full");
-        successfulCandidates.push({ name: attendee.name, email: attendee.email, fieldValues });
+        successfulCandidates.push({ name: person.name, email: person.email, fieldValues });
         seatsLeft -= 1;
 
-        if (enforceUniqueEmails) importedEmails.add(attendee.email);
+        if (enforceUniqueEmails) importedEmails.add(person.email);
       } catch (err) {
         failed.push({
           rowNumber: row.rowNumber,
           email: row.attendeeEmail.trim().toLowerCase(),
-          reason: importFailureReason(err),
+          reason: userFacingErrorMessage(err, "Could not import participant"),
         });
       }
     }
@@ -418,21 +428,21 @@ export const removeMany = mutation({
   },
 });
 
-export const update = mutation({
-  args: {
-    registrationId: v.id("registrations"),
-    attendeeName: v.string(),
-    attendeeEmail: v.string(),
-    answers: v.record(v.string(), answerValue),
-    checkedIn: v.boolean(),
-  },
+export const update = zMutation({
+  args: z.object({
+    registrationId: zid("registrations"),
+    attendeeName: personNameSchema,
+    attendeeEmail: personEmailSchema,
+    answers: participantAnswersSchema,
+    checkedIn: z.boolean(),
+  }),
   handler: async (ctx, args) => {
     const { reg, event, membership } = await requireOrganiserForRegistration(
       ctx,
       args.registrationId,
     );
 
-    const { name, email } = validateAttendee(args.attendeeName, args.attendeeEmail);
+    const { attendeeName: name, attendeeEmail: email } = args;
 
     if (email !== reg.attendeeEmail) {
       await assertEmailAvailableForEvent(ctx, event, email, reg._id);
@@ -448,19 +458,7 @@ export const update = mutation({
 
       const raw = args.answers[field._id];
 
-      if (!isArchived && field.required && isAnswerEmpty(raw, field.type)) {
-        throw new ConvexError(`${field.label} is required`);
-      }
-
-      if (
-        !isArchived &&
-        field.type === "select" &&
-        isTextAnswer(raw) &&
-        raw.trim() !== "" &&
-        !(field.options ?? []).includes(raw)
-      ) {
-        throw new ConvexError(`Select a valid ${field.label}`);
-      }
+      assertParticipantAnswer(field, raw, { archived: isArchived });
 
       fieldValues[field._id] = {
         labelSnapshot: field.label,
@@ -562,12 +560,6 @@ function mergeFieldDeltas(
   for (const [fieldId, delta] of source) {
     target.set(fieldId, (target.get(fieldId) ?? 0) + delta);
   }
-}
-
-function importFailureReason(cause: unknown): string {
-  const data = cause instanceof ConvexError ? z.string().safeParse(cause.data) : null;
-
-  return data?.success && data.data.trim() ? data.data : "Could not import participant";
 }
 
 async function deleteRegistration(

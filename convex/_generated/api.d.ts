@@ -40,7 +40,6 @@ import type * as lib_batch from "../lib/batch.js";
 import type * as lib_capacity from "../lib/capacity.js";
 import type * as lib_checkIn from "../lib/checkIn.js";
 import type * as lib_confirmationResends from "../lib/confirmationResends.js";
-import type * as lib_email from "../lib/email.js";
 import type * as lib_emulatorUrl from "../lib/emulatorUrl.js";
 import type * as lib_events from "../lib/events.js";
 import type * as lib_geo from "../lib/geo.js";
@@ -66,7 +65,6 @@ import type * as notifications_emailDelivery from "../notifications/emailDeliver
 import type * as notifications_emailSend from "../notifications/emailSend.js";
 import type * as notifications_emailVerification from "../notifications/emailVerification.js";
 import type * as notifications_manage from "../notifications/manage.js";
-import type * as notifications_notificationChannels from "../notifications/notificationChannels.js";
 import type * as notifications_notificationConnection from "../notifications/notificationConnection.js";
 import type * as notifications_notificationDelivery from "../notifications/notificationDelivery.js";
 import type * as notifications_notificationError from "../notifications/notificationError.js";
@@ -125,7 +123,6 @@ declare const fullApi: ApiFromModules<{
   "lib/capacity": typeof lib_capacity;
   "lib/checkIn": typeof lib_checkIn;
   "lib/confirmationResends": typeof lib_confirmationResends;
-  "lib/email": typeof lib_email;
   "lib/emulatorUrl": typeof lib_emulatorUrl;
   "lib/events": typeof lib_events;
   "lib/geo": typeof lib_geo;
@@ -151,7 +148,6 @@ declare const fullApi: ApiFromModules<{
   "notifications/emailSend": typeof notifications_emailSend;
   "notifications/emailVerification": typeof notifications_emailVerification;
   "notifications/manage": typeof notifications_manage;
-  "notifications/notificationChannels": typeof notifications_notificationChannels;
   "notifications/notificationConnection": typeof notifications_notificationConnection;
   "notifications/notificationDelivery": typeof notifications_notificationDelivery;
   "notifications/notificationError": typeof notifications_notificationError;

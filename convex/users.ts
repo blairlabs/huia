@@ -7,8 +7,8 @@ import { ICON_MAX_BYTES, validateImageStorage } from "./lib/images";
 import { isStorageInUse, type StorageReferenceExclusion } from "./lib/storageReferences";
 import { applyIdentity } from "./lib/users";
 import { pendingUploadExpiresAt } from "./uploads";
-
-const NAME_MAX_CHARS = 80;
+import { zMutation } from "./lib/zodMutations";
+import { updateProfileArgs } from "@/shared/users";
 
 export const current = query({
   args: {},
@@ -30,20 +30,13 @@ export const ensureCurrent = mutation({
   },
 });
 
-export const updateProfile = mutation({
-  args: { name: v.string() },
+export const updateProfile = zMutation({
+  args: updateProfileArgs,
   handler: async (ctx, { name }) => {
     const user = await requireUser(ctx);
-    const trimmed = name.trim();
-
-    if (!trimmed) throw new ConvexError("Name is required");
-
-    if (trimmed.length > NAME_MAX_CHARS) {
-      throw new ConvexError(`Name must be ${NAME_MAX_CHARS} characters or fewer`);
-    }
 
     await ctx.db.patch("users", user._id, {
-      name: trimmed,
+      name,
       nameCustomized: true,
       updatedAt: Date.now(),
     });

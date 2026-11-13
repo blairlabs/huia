@@ -1,7 +1,8 @@
 import { useMutation } from "convex/react";
 import { z } from "zod";
 import { api } from "@/convex/_generated/api";
-import { validateParticipantAnswers } from "@/shared/participant-answers";
+import { personEmailSchema, personNameSchema } from "@/shared/person";
+import { participantAnswersSchema, validateParticipantAnswers } from "@/shared/participant-answers";
 import { useAppFormContext } from "@/components/forms/form";
 import { FormDialog } from "@/components/form-dialog";
 import { ParticipantAnswerField } from "@/features/participants/participant-answer-field";
@@ -10,8 +11,6 @@ import type {
   ParticipantField,
   Registration,
 } from "@/features/participants/participant-types";
-
-const answerValueSchema = z.union([z.string(), z.boolean(), z.null()]);
 
 function initialAnswers(reg: Registration, fields: ParticipantField[]) {
   // SAFETY: fieldValues values are already AnswerValue by the Convex validator; Object.fromEntries erases that.
@@ -32,13 +31,13 @@ function defaultValues(reg: Registration, fields: ParticipantField[]) {
 function participantSchema(fields: ParticipantField[]) {
   return z
     .object({
-      attendeeName: z.string().trim().min(1, "Name is required"),
-      attendeeEmail: z.string().trim().pipe(z.email("A valid email is required")),
+      attendeeName: personNameSchema,
+      attendeeEmail: personEmailSchema,
       checkedIn: z.boolean(),
-      answers: z.record(z.string(), answerValueSchema),
+      answers: participantAnswersSchema,
     })
     .superRefine((value, ctx) => {
-      validateParticipantAnswers(value.answers, fields, ctx, { validateSelectOptions: true });
+      validateParticipantAnswers(value.answers, fields, ctx);
     });
 }
 

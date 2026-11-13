@@ -42,14 +42,6 @@ export function parsePushoverUserKey(value: string): string | null {
   return parsePushoverCredential(value);
 }
 
-export function isPushoverAppToken(value: string): boolean {
-  return parsePushoverAppToken(value) !== null;
-}
-
-export function isPushoverUserKey(value: string): boolean {
-  return parsePushoverUserKey(value) !== null;
-}
-
 function messageBody(message: NotificationMessage): string {
   const intro = message.person
     ? `${safeText(message.person, PERSON_LIMIT)} ${message.summary}`

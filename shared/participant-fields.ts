@@ -1,0 +1,67 @@
+import { z } from "zod";
+import { zid } from "convex-helpers/server/zod4";
+import {
+  MAX_PARTICIPANT_FIELD_OPTIONS,
+  PARTICIPANT_FIELD_LABEL_MAX_CHARS,
+  PARTICIPANT_FIELD_OPTION_MAX_CHARS,
+} from "./limits";
+
+export const participantFieldTypeSchema = z.enum(["text", "textarea", "select", "checkbox"]);
+
+export type ParticipantFieldType = z.infer<typeof participantFieldTypeSchema>;
+
+export const participantFieldLabelSchema = z
+  .string()
+  .trim()
+  .min(1, "Label is required")
+  .max(
+    PARTICIPANT_FIELD_LABEL_MAX_CHARS,
+    `Participant field labels can be at most ${PARTICIPANT_FIELD_LABEL_MAX_CHARS} characters.`,
+  );
+
+export const participantFieldOptionsSchema = z
+  .array(z.string())
+  .transform((options) => options.map((option) => option.trim()).filter(Boolean))
+  .pipe(
+    z
+      .array(
+        z
+          .string()
+          .max(
+            PARTICIPANT_FIELD_OPTION_MAX_CHARS,
+            `Participant field options can be at most ${PARTICIPANT_FIELD_OPTION_MAX_CHARS} characters.`,
+          ),
+      )
+      .max(
+        MAX_PARTICIPANT_FIELD_OPTIONS,
+        `A participant field can have at most ${MAX_PARTICIPANT_FIELD_OPTIONS} options.`,
+      ),
+  );
+
+export const SELECT_OPTIONS_REQUIRED_MESSAGE = "Add at least one option";
+
+export function selectOptionsMissing(type: ParticipantFieldType, options: string[] | undefined) {
+  return type === "select" && !options?.length;
+}
+
+export const createParticipantFieldArgs = z
+  .object({
+    eventId: zid("events"),
+    label: participantFieldLabelSchema,
+    type: participantFieldTypeSchema,
+    required: z.boolean(),
+    options: participantFieldOptionsSchema.optional(),
+  })
+  .superRefine((args, ctx) => {
+    if (!selectOptionsMissing(args.type, args.options)) return;
+    ctx.addIssue({ code: "custom", message: SELECT_OPTIONS_REQUIRED_MESSAGE, path: ["options"] });
+  });
+
+export const updateParticipantFieldArgs = z.object({
+  fieldId: zid("participantFields"),
+  label: participantFieldLabelSchema.optional(),
+  type: participantFieldTypeSchema.optional(),
+  required: z.boolean().optional(),
+  options: participantFieldOptionsSchema.optional(),
+  order: z.number().optional(),
+});

@@ -1,3 +1,5 @@
+import { userNameSchema } from "@/shared/users";
+import { schemaValidator } from "@/lib/schema-validator";
 import { useState } from "react";
 import { useMutation } from "convex/react";
 import { useQuery } from "@tanstack/react-query";
@@ -119,6 +121,8 @@ function ThemeChoice() {
   );
 }
 
+const validateUserName = schemaValidator(userNameSchema);
+
 export function ProfileSection({ user }: { user: Doc<"users"> }) {
   const updateProfile = useMutation(api.users.updateProfile);
 
@@ -130,7 +134,7 @@ export function ProfileSection({ user }: { user: Doc<"users"> }) {
           <AutoSaveInput
             id="profile-name"
             value={user.name ?? ""}
-            validate={(value) => (value === "" ? "Name is required" : undefined)}
+            validate={validateUserName}
             errorLabel="Could not save your name"
             onSave={(name) => updateProfile({ name })}
           />

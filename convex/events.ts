@@ -14,16 +14,16 @@ import {
 import { PUBLIC_EVENT_STATUSES, isPublicEventStatus } from "@/shared/event-status";
 import { CAPPED_LIST_READ_LIMIT, toCappedList } from "@/shared/capped-list";
 import { imageStoragePreview, validateImageStorage } from "@/convex/lib/images";
+import { LIST_LIMIT, EVENT_IMAGE_MAX_BYTES } from "@/shared/limits";
 import {
-  LIST_LIMIT,
-  MIN_CHARGE_CENTS,
-  EVENT_IMAGE_MAX_BYTES,
-  EVENT_LOCATION_MAX_CHARS,
-  WAITLIST_CONFIRMATION_TEXT_MAX_CHARS,
-} from "@/shared/limits";
-import { isValidEmail } from "./lib/email";
+  createEventArgs,
+  duplicateEventArgs,
+  eventDateRangeError,
+  updateEventArgs,
+} from "@/shared/events";
+import { validationError, zMutation } from "./lib/zodMutations";
 import { assertCoordinates } from "./lib/geo";
-import { isEventFull, spotsRemaining, validateCapacity } from "./lib/capacity";
+import { isEventFull, spotsRemaining } from "./lib/capacity";
 import { eventDashboardUrl, scheduleEventNotification } from "./notifications/notificationTriggers";
 import { countOwnSeatHolds } from "@/shared/checkout-attempt";
 import { listActiveParticipantFields, listParticipantFields } from "./lib/participantFields";
@@ -33,7 +33,7 @@ import { uniqueSlug } from "./lib/slug";
 import { randomToken } from "./lib/tokens";
 import { pendingUploadExpiresAt } from "./uploads";
 import { toPublicOrg } from "./organizations";
-import { eventStatus, richTextContent } from "./schema";
+import { eventStatus, richTextContentSchema } from "./schema";
 import { claimSponsorLogoStorage, isStorageInUse } from "./lib/storageReferences";
 
 function lastDaySort(startDate: number | undefined, endDate: number | undefined) {
@@ -253,8 +253,8 @@ export async function insertEvent(
   return eventId;
 }
 
-export const create = mutation({
-  args: { name: v.string() },
+export const create = zMutation({
+  args: createEventArgs,
   handler: async (ctx, { name }) => {
     const org = await requireOrganization(ctx);
     await requireAdmin(ctx, org._id);
@@ -263,13 +263,10 @@ export const create = mutation({
   },
 });
 
-export const duplicate = mutation({
-  args: { eventId: v.id("events"), name: v.string() },
-  handler: async (ctx, { eventId, name }) => {
+export const duplicate = zMutation({
+  args: duplicateEventArgs,
+  handler: async (ctx, { eventId, name: trimmedName }) => {
     const source = await requireEventWithMembership(ctx, eventId);
-    const trimmedName = name.trim();
-
-    if (trimmedName === "") throw new ConvexError("Name is required");
 
     const discountCodes = await ctx.db
       .query("discountCodes")
@@ -353,30 +350,15 @@ export const duplicate = mutation({
   },
 });
 
-export const update = mutation({
-  args: {
-    eventId: v.id("events"),
-    name: v.optional(v.string()),
-    slug: v.optional(v.string()),
-    description: v.optional(richTextContent),
-    location: v.optional(v.union(v.string(), v.null())),
-    latitude: v.optional(v.union(v.number(), v.null())),
-    longitude: v.optional(v.union(v.number(), v.null())),
-    startDate: v.optional(v.union(v.number(), v.null())),
-    endDate: v.optional(v.union(v.number(), v.null())),
-    contactEmail: v.optional(v.union(v.string(), v.null())),
-    ticketPriceCents: v.optional(v.number()),
-    allowMultipleRegistrationsPerEmail: v.optional(v.boolean()),
-    capacity: v.optional(v.number()),
-    waitlistConfirmationText: v.optional(v.union(v.string(), v.null())),
-  },
+export const update = zMutation({
+  args: updateEventArgs.extend({ description: richTextContentSchema.optional() }),
   handler: async (
     ctx,
     {
       eventId,
       name,
-      slug,
       description,
+      slug,
       location,
       latitude,
       longitude,
@@ -393,13 +375,7 @@ export const update = mutation({
 
     const patch: Partial<Doc<"events">> = { updatedAt: Date.now() };
 
-    if (name !== undefined) {
-      const trimmedName = name.trim();
-
-      if (trimmedName === "") throw new ConvexError("Name is required");
-
-      patch.name = trimmedName;
-    }
+    if (name !== undefined) patch.name = name;
 
     if (description !== undefined) {
       patch.description = description;
@@ -409,34 +385,26 @@ export const update = mutation({
       patch.allowMultipleRegistrationsPerEmail = allowMultipleRegistrationsPerEmail;
     }
 
-    if (contactEmail !== undefined) {
-      if (contactEmail === null) {
-        patch.contactEmail = undefined;
-      } else {
-        const trimmedContactEmail = contactEmail.trim();
-
-        if (!isValidEmail(trimmedContactEmail)) {
-          throw new ConvexError("Enter a valid contact email");
-        }
-
-        patch.contactEmail = trimmedContactEmail;
-      }
-    }
+    if (contactEmail !== undefined) patch.contactEmail = contactEmail || undefined;
 
     if (startDate !== undefined || endDate !== undefined) {
       const nextStartDate = startDate === undefined ? event.startDate : (startDate ?? undefined);
       const nextEndDate = endDate === undefined ? event.endDate : (endDate ?? undefined);
 
-      if (nextStartDate !== undefined && nextEndDate !== undefined && nextEndDate < nextStartDate) {
-        throw new ConvexError("End date can't be before the start date");
-      }
+      const dateRangeError = eventDateRangeError(
+        nextStartDate,
+        nextEndDate,
+        endDate === undefined ? "startDate" : "endDate",
+      );
+
+      if (dateRangeError) throw validationError([dateRangeError.path], dateRangeError.message);
 
       patch.startDate = nextStartDate;
       patch.endDate = nextEndDate;
       patch.lastDaySort = lastDaySort(nextStartDate, nextEndDate);
     }
 
-    const clearsLocation = location === null || (location !== undefined && location.trim() === "");
+    const clearsLocation = location === null || location === "";
 
     if (clearsLocation) {
       if (
@@ -450,15 +418,9 @@ export const update = mutation({
       patch.latitude = undefined;
       patch.longitude = undefined;
     } else if (location !== undefined) {
-      const trimmedLocation = location.trim();
+      patch.location = location;
 
-      if (trimmedLocation.length > EVENT_LOCATION_MAX_CHARS) {
-        throw new ConvexError(`Location must be ${EVENT_LOCATION_MAX_CHARS} characters or fewer`);
-      }
-
-      patch.location = trimmedLocation;
-
-      if (trimmedLocation !== event.location) {
+      if (location !== event.location) {
         patch.latitude = undefined;
         patch.longitude = undefined;
       }
@@ -501,30 +463,13 @@ export const update = mutation({
     }
 
     if (waitlistConfirmationText !== undefined) {
-      if (
-        waitlistConfirmationText !== null &&
-        waitlistConfirmationText.length > WAITLIST_CONFIRMATION_TEXT_MAX_CHARS
-      ) {
-        throw new ConvexError(
-          `Confirmation text must be ${WAITLIST_CONFIRMATION_TEXT_MAX_CHARS} characters or fewer`,
-        );
-      }
-
-      patch.waitlistConfirmationText = waitlistConfirmationText ?? undefined;
+      patch.waitlistConfirmationText = waitlistConfirmationText || undefined;
     }
 
-    if (ticketPriceCents !== undefined) {
-      if (ticketPriceCents < 0) throw new ConvexError("Ticket price cannot be negative");
-
-      if (ticketPriceCents > 0 && ticketPriceCents < MIN_CHARGE_CENTS) {
-        throw new ConvexError("Ticket price must be at least $0.50 or free");
-      }
-
-      patch.ticketPriceCents = Math.round(ticketPriceCents);
-    }
+    if (ticketPriceCents !== undefined) patch.ticketPriceCents = ticketPriceCents;
 
     if (capacity !== undefined) {
-      const next = validateCapacity(capacity);
+      const next = capacity;
       const committed = event.registeredCount + event.heldCount;
 
       if (next > 0 && next < committed) {

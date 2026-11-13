@@ -3,8 +3,8 @@ import { ConvexError } from "convex/values";
 import { internal } from "../_generated/api";
 import type { Doc, Id } from "../_generated/dataModel";
 import type { MutationCtx, QueryCtx } from "../_generated/server";
-import { isValidEmail } from "./email";
-import { isAnswerEmpty } from "@/shared/participant-answers";
+import { type ParticipantAnswerValue, participantAnswerError } from "@/shared/participant-answers";
+import { validationError } from "./zodMutations";
 import { incrementFieldAnswerCountsFromValues } from "@/convex/lib/participantFieldAnswerCounts";
 import { randomToken } from "./tokens";
 import { isEventFull } from "./capacity";
@@ -13,86 +13,45 @@ import {
   scheduleEventNotification,
 } from "../notifications/notificationTriggers";
 
-type AnswerValue = string | boolean | null;
-
 export type FieldValues = Record<
   string,
   {
     labelSnapshot: string;
     typeSnapshot: Doc<"participantFields">["type"];
-    value: AnswerValue;
+    value: ParticipantAnswerValue;
   }
 >;
-
-function validateCheckboxAnswer(field: Doc<"participantFields">, raw: AnswerValue): void {
-  if (raw !== true && raw !== false) {
-    throw new ConvexError(`${field.label} must be a yes/no value`);
-  }
-}
-
-function validateTextAnswer(
-  field: Doc<"participantFields">,
-  raw: AnswerValue,
-): asserts raw is string {
-  if (raw === true || raw === false || raw === null) {
-    throw new ConvexError(`${field.label} must be text`);
-  }
-}
-
-// fallow-ignore-next-line complexity -- the select branch validates text and field options in one pass.
-function validateSelectAnswer(field: Doc<"participantFields">, raw: AnswerValue): void {
-  validateTextAnswer(field, raw);
-
-  if (raw.trim() !== "" && !(field.options ?? []).includes(raw)) {
-    throw new ConvexError(`Select a valid ${field.label}`);
-  }
-}
-
-// fallow-ignore-next-line complexity -- the switch has one arm per Participant Field type.
-function validateAnswerType(field: Doc<"participantFields">, raw: AnswerValue): void {
-  switch (field.type) {
-    case "checkbox":
-      validateCheckboxAnswer(field, raw);
-
-      return;
-    case "text":
-    case "textarea":
-      validateTextAnswer(field, raw);
-
-      return;
-    case "select":
-      validateSelectAnswer(field, raw);
-
-      return;
-  }
-}
 
 export async function validateAndBuildFieldValues(
   ctx: MutationCtx,
   event: Doc<"events">,
-  answers: Record<string, AnswerValue>,
+  answers: Record<string, ParticipantAnswerValue>,
 ): Promise<FieldValues> {
   const fields = await listActiveParticipantFields(ctx, event._id);
 
   return buildFieldValuesFromFields(fields, answers);
 }
 
+export function assertParticipantAnswer(
+  field: Doc<"participantFields">,
+  raw: ParticipantAnswerValue | undefined,
+  options?: { archived?: boolean },
+): void {
+  const message = participantAnswerError(field, raw, options);
+
+  if (message) throw validationError(["answers", field._id], message);
+}
+
 export function buildFieldValuesFromFields(
   fields: Doc<"participantFields">[],
-  answers: Record<string, AnswerValue>,
+  answers: Record<string, ParticipantAnswerValue>,
 ) {
   const fieldValues: FieldValues = {};
 
   for (const field of fields) {
     const raw = answers[field._id];
 
-    if (field.required && isAnswerEmpty(raw, field.type)) {
-      throw new ConvexError(`${field.label} is required`);
-    }
-
-    if (raw !== undefined && raw !== null) {
-      validateAnswerType(field, raw);
-    }
+    assertParticipantAnswer(field, raw);
 
     fieldValues[field._id] = {
       labelSnapshot: field.label,
@@ -102,17 +61,6 @@ export function buildFieldValuesFromFields(
   }
 
   return fieldValues;
-}
-
-export function validateAttendee(name: string, email: string) {
-  const trimmedName = name.trim();
-  const trimmedEmail = email.trim().toLowerCase();
-
-  if (!trimmedName) throw new ConvexError("Name is required");
-
-  if (!isValidEmail(trimmedEmail)) throw new ConvexError("A valid email is required");
-
-  return { name: trimmedName, email: trimmedEmail };
 }
 
 export async function assertEmailAvailableForEvent(

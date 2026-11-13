@@ -1,8 +1,11 @@
-import type { RefinementCtx } from "zod";
+import { z, type RefinementCtx } from "zod";
+import type { ParticipantFieldType } from "./participant-fields";
 
-export type ParticipantAnswerValue = string | boolean | null;
+export const participantAnswerValueSchema = z.union([z.string(), z.boolean(), z.null()]);
 
-export type ParticipantFieldType = "text" | "textarea" | "select" | "checkbox";
+export type ParticipantAnswerValue = z.infer<typeof participantAnswerValueSchema>;
+
+export const participantAnswersSchema = z.record(z.string(), participantAnswerValueSchema);
 
 export type AnswerFieldForValidation = {
   _id: string;
@@ -11,10 +14,6 @@ export type AnswerFieldForValidation = {
   required: boolean;
   options?: string[];
 };
-
-export function isTextAnswer(value: ParticipantAnswerValue | undefined): value is string {
-  return typeof value === "string";
-}
 
 export function answerHasValue(value: ParticipantAnswerValue | undefined): boolean {
   if (value === undefined || value === null || value === false) return false;
@@ -37,52 +36,46 @@ export function isAnswerEmpty(
   return raw.trim() === "";
 }
 
-function addRequiredAnswerIssue(
-  answer: ParticipantAnswerValue | undefined,
+function answerTypeError(
   field: AnswerFieldForValidation,
-  ctx: RefinementCtx,
-) {
-  if (!field.required || !isAnswerEmpty(answer, field.type)) return;
-  ctx.addIssue({
-    code: "custom",
-    message: `${field.label} is required`,
-    path: ["answers", field._id],
-  });
+  raw: ParticipantAnswerValue | undefined,
+  archived: boolean,
+): string | null {
+  if (raw === undefined || raw === null) return null;
+
+  const isYesNo = raw === true || raw === false;
+
+  if (field.type === "checkbox") return isYesNo ? null : `${field.label} must be a yes/no value`;
+
+  if (isYesNo) return `${field.label} must be text`;
+
+  if (field.type !== "select" || archived || raw.trim() === "") return null;
+
+  return (field.options ?? []).includes(raw) ? null : `Select a valid ${field.label}`;
 }
 
-// fallow-ignore-next-line complexity -- each early return rejects one answer shape the select field cannot hold.
-function addSelectAnswerIssue(
-  answer: ParticipantAnswerValue | undefined,
+export function participantAnswerError(
   field: AnswerFieldForValidation,
-  ctx: RefinementCtx,
-) {
-  if (field.type !== "select") return;
+  raw: ParticipantAnswerValue | undefined,
+  { archived = false }: { archived?: boolean } = {},
+): string | null {
+  const typeError = answerTypeError(field, raw, archived);
 
-  if (answer === undefined || answer === null || answer === true || answer === false) return;
+  if (typeError) return typeError;
 
-  if (answer.trim() === "") return;
-
-  if ((field.options ?? []).includes(answer)) return;
-
-  ctx.addIssue({
-    code: "custom",
-    message: `Select a valid ${field.label}`,
-    path: ["answers", field._id],
-  });
+  return !archived && field.required && isAnswerEmpty(raw, field.type)
+    ? `${field.label} is required`
+    : null;
 }
 
 export function validateParticipantAnswers(
   answers: Record<string, ParticipantAnswerValue>,
   fields: AnswerFieldForValidation[],
   ctx: RefinementCtx,
-  options: { validateSelectOptions?: boolean } = {},
 ) {
   for (const field of fields) {
-    const answer = answers[field._id];
-    addRequiredAnswerIssue(answer, field, ctx);
+    const message = participantAnswerError(field, answers[field._id]);
 
-    if (options.validateSelectOptions) {
-      addSelectAnswerIssue(answer, field, ctx);
-    }
+    if (message) ctx.addIssue({ code: "custom", message, path: ["answers", field._id] });
   }
 }

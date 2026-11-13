@@ -9,7 +9,3 @@ export function parseNotificationEmailAddress(value: string): string | null {
 
   return EMAIL_ADDRESS.test(trimmed) ? trimmed : null;
 }
-
-export function isNotificationEmailAddress(value: string): boolean {
-  return parseNotificationEmailAddress(value) !== null;
-}

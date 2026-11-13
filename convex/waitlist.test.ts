@@ -81,3 +81,32 @@ test("removeMany refuses entries from different events", async () => {
       .mutation(api.waitlist.removeMany, { entryIds: [entryIds[0][0], entryIds[1][0]] }),
   ).rejects.toThrow("Waitlist entries must belong to the same event");
 });
+
+test("importBatch reports a row's attendee error as readable text", async () => {
+  const t = convexTest(schema, modules);
+  const { identity, events } = await seedWaitlist(t, 0);
+
+  const result = await t.withIdentity(identity).mutation(api.waitlist.importBatch, {
+    eventId: events[0]._id,
+    rows: [
+      { rowNumber: 2, name: "Ana", email: "not-an-email" },
+      { rowNumber: 3, name: " ", email: "blank@example.com" },
+    ],
+  });
+
+  expect(result.failed).toEqual([
+    { rowNumber: 2, email: "not-an-email", reason: "A valid email is required" },
+    { rowNumber: 3, email: "blank@example.com", reason: "Name is required" },
+  ]);
+});
+
+test("join rejects an invalid email with the shared Zod error shape", async () => {
+  const t = convexTest(schema, modules);
+  const { events } = await seedWaitlist(t, 0);
+
+  await expect(
+    t.mutation(api.waitlist.join, { eventSlug: events[0].slug, name: "Ana", email: "nope" }),
+  ).rejects.toMatchObject({
+    data: { ZodError: [{ path: ["email"], message: "A valid email is required" }] },
+  });
+});

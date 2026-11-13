@@ -19,12 +19,18 @@ import { richTextFieldSchema } from "@/components/rich-text/rich-text-content";
 import { LogoUpload } from "@/features/organisation/logo-upload";
 import { AccentPreview } from "@/features/organisation/accent-preview";
 import { supportedTimeZones } from "@/lib/format";
-import { richTextToPlainText } from "@/shared/rich-text-plain-text";
-import { POLICY_URL_MAX_CHARS } from "@/shared/limits";
+import {
+  POLICY_URL_LABELS,
+  organisationNameSchema,
+  policyUrlSchema,
+  publicDescriptionError,
+  type PolicyUrlField,
+} from "@/shared/organisations";
+import { schemaValidator } from "@/lib/schema-validator";
 
 type Org = NonNullable<ReturnType<typeof useOrg>["org"]>;
 
-const PUBLIC_DESCRIPTION_MAX_CHARS = 500;
+const validateOrganisationName = schemaValidator(organisationNameSchema);
 const DEFAULT_ACCENT = "#18181b";
 
 function OrgSettingsPage({
@@ -74,7 +80,7 @@ export function OrgGeneralSettings({ org, isAdmin }: { org: Org; isAdmin: boolea
               id="org-name"
               value={org.name}
               disabled={!isAdmin}
-              validate={(value) => (value === "" ? "Organisation name is required" : undefined)}
+              validate={validateOrganisationName}
               errorLabel="Could not save the organisation name"
               onSave={(name) => update({ name })}
             />
@@ -84,12 +90,7 @@ export function OrgGeneralSettings({ org, isAdmin }: { org: Org; isAdmin: boolea
               value={org.publicDescription}
               disabled={!isAdmin}
               errorLabel="Could not save the public description"
-              validate={(value) =>
-                richTextToPlainText(richTextFieldSchema.parse(value)).length >
-                PUBLIC_DESCRIPTION_MAX_CHARS
-                  ? `Keep the public description under ${PUBLIC_DESCRIPTION_MAX_CHARS} characters`
-                  : undefined
-              }
+              validate={(value) => publicDescriptionError(richTextFieldSchema.parse(value))}
               onSave={(content) =>
                 update({ publicDescription: richTextFieldSchema.parse(content) })
               }
@@ -153,43 +154,31 @@ export function OrgBrandingSettings({ org, isAdmin }: { org: Org; isAdmin: boole
   );
 }
 
-function isHttpsUrl(value: string): boolean {
-  try {
-    return new URL(value).protocol === "https:";
-  } catch {
-    return false;
-  }
-}
-
-function validatePolicyUrl(value: string) {
-  if (value.length > POLICY_URL_MAX_CHARS) {
-    return `Shorten the link to ${POLICY_URL_MAX_CHARS} characters or fewer`;
-  }
-
-  return value === "" || isHttpsUrl(value) ? undefined : "Enter an https:// link";
-}
-
 type PolicyLink = {
-  key: "termsUrl" | "privacyUrl" | "refundPolicyUrl";
+  key: PolicyUrlField;
   label: string;
   placeholder: string;
+  validate: (value: string) => string | undefined;
 };
 
 const policyLinks: ReadonlyArray<PolicyLink> = [
   {
     key: "termsUrl",
-    label: "Event terms",
+    label: POLICY_URL_LABELS.termsUrl,
     placeholder: "https://docs.example.com/terms",
+    validate: schemaValidator(policyUrlSchema("termsUrl")),
   },
   {
     key: "privacyUrl",
-    label: "Privacy policy",
+    label: POLICY_URL_LABELS.privacyUrl,
     placeholder: "https://docs.example.com/privacy",
+    validate: schemaValidator(policyUrlSchema("privacyUrl")),
   },
   {
     key: "refundPolicyUrl",
-    label: "Refund policy",
+    label: POLICY_URL_LABELS.refundPolicyUrl,
     placeholder: "https://docs.example.com/refunds",
+    validate: schemaValidator(policyUrlSchema("refundPolicyUrl")),
   },
 ];
 
@@ -212,7 +201,7 @@ export function OrgPolicySettings({ org, isAdmin }: { org: Org; isAdmin: boolean
                 placeholder={link.placeholder}
                 value={org[link.key] ?? ""}
                 disabled={!isAdmin}
-                validate={validatePolicyUrl}
+                validate={link.validate}
                 errorLabel={`Could not save the ${link.label.toLowerCase()} link`}
                 onSave={(url) => update({ [link.key]: url || null })}
               />

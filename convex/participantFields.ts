@@ -1,7 +1,8 @@
 import { ConvexError, v } from "convex/values";
 import { mutation, query } from "./_generated/server";
 import type { Doc, Id } from "./_generated/dataModel";
-import type { QueryCtx } from "./_generated/server";
+import type { MutationCtx, QueryCtx } from "./_generated/server";
+import { commitTransition } from "./lib/commitTransition";
 import { getEventWithMembership, requireEventEditable } from "@/convex/lib/events";
 import { MAX_PARTICIPANT_FIELDS, MAX_PARTICIPANT_FIELDS_TOTAL } from "@/shared/limits";
 import {
@@ -14,6 +15,14 @@ import { validationError, zMutation } from "./lib/zodMutations";
 import { answerHasValue } from "@/shared/participant-answers";
 import { listParticipantFields } from "@/convex/lib/participantFields";
 import { slugify } from "@/convex/lib/slug";
+import {
+  ACTIVE_FIELD_LIMIT_MESSAGE,
+  deriveParticipantFieldState,
+  isActiveParticipantField,
+  transitionParticipantField,
+  type ParticipantFieldEvent,
+  type ParticipantFieldTransition,
+} from "@/shared/participant-field-state";
 import { isReservedVariableKey } from "@/shared/template-variables";
 
 async function requireEventFields(
@@ -60,13 +69,13 @@ async function fieldAnswerLock(ctx: QueryCtx, eventId: Id<"events">) {
     fieldHasStoredAnswers(field) || saturated || heldByCheckout.has(field._id);
 }
 
-function assertActiveFieldCapacity(fields: Doc<"participantFields">[]): void {
-  const activeCount = fields.filter((field) => field.archivedAt === undefined).length;
+function activeFieldCount(fields: Doc<"participantFields">[]): number {
+  return fields.filter(isActiveParticipantField).length;
+}
 
-  if (activeCount >= MAX_PARTICIPANT_FIELDS) {
-    throw new ConvexError(
-      `An event can have at most ${MAX_PARTICIPANT_FIELDS} active participant fields. Archive one first.`,
-    );
+function assertActiveFieldCapacity(fields: Doc<"participantFields">[]): void {
+  if (activeFieldCount(fields) >= MAX_PARTICIPANT_FIELDS) {
+    throw new ConvexError(ACTIVE_FIELD_LIMIT_MESSAGE);
   }
 }
 
@@ -134,7 +143,7 @@ export const listForParticipantTable = query({
 
     return sortFields(result.fields)
       .map((field) => Object.assign(field, { hasAnswers: fieldHasStoredAnswers(field) }))
-      .filter((field) => field.archivedAt === undefined || field.hasAnswers);
+      .filter((field) => isActiveParticipantField(field) || field.hasAnswers);
   },
 });
 
@@ -195,35 +204,44 @@ export const update = zMutation({
   },
 });
 
+async function applyParticipantFieldEvent(
+  ctx: MutationCtx,
+  field: Doc<"participantFields">,
+  event: ParticipantFieldEvent,
+): Promise<ParticipantFieldTransition> {
+  return await commitTransition(
+    transitionParticipantField(deriveParticipantFieldState(field), event),
+    async (fields) => await ctx.db.patch("participantFields", field._id, fields),
+  );
+}
+
+async function requireEditableField(ctx: MutationCtx, fieldId: Id<"participantFields">) {
+  const field = await ctx.db.get("participantFields", fieldId);
+
+  if (!field) throw new ConvexError("Field not found");
+  await requireEventEditable(ctx, field.eventId);
+
+  return field;
+}
+
 export const archive = mutation({
   args: { fieldId: v.id("participantFields") },
   handler: async (ctx, { fieldId }) => {
-    const field = await ctx.db.get("participantFields", fieldId);
+    const field = await requireEditableField(ctx, fieldId);
 
-    if (!field) throw new ConvexError("Field not found");
-    await requireEventEditable(ctx, field.eventId);
-    await ctx.db.patch("participantFields", fieldId, {
-      archivedAt: Date.now(),
-      updatedAt: Date.now(),
-    });
+    await applyParticipantFieldEvent(ctx, field, { type: "archive-requested", now: Date.now() });
   },
 });
 
 export const restore = mutation({
   args: { fieldId: v.id("participantFields") },
   handler: async (ctx, { fieldId }) => {
-    const field = await ctx.db.get("participantFields", fieldId);
+    const field = await requireEditableField(ctx, fieldId);
 
-    if (!field) throw new ConvexError("Field not found");
-    await requireEventEditable(ctx, field.eventId);
-
-    if (field.archivedAt !== undefined) {
-      assertActiveFieldCapacity(await listParticipantFields(ctx, field.eventId));
-    }
-
-    await ctx.db.patch("participantFields", fieldId, {
-      archivedAt: undefined,
-      updatedAt: Date.now(),
+    await applyParticipantFieldEvent(ctx, field, {
+      type: "restore-requested",
+      now: Date.now(),
+      activeFieldCount: activeFieldCount(await listParticipantFields(ctx, field.eventId)),
     });
   },
 });

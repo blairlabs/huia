@@ -38,6 +38,7 @@ import { Row, Stack } from "@/components/layout";
 import { Text } from "@/components/text";
 import { useCsvImport } from "@/components/csv-import/use-csv-import";
 import type { AnswerValue, ParticipantField } from "@/features/participants/participant-types";
+import { isActiveParticipantField } from "@/shared/participant-field-state";
 
 const IMPORT_BATCH_SIZE = 50;
 
@@ -138,10 +139,7 @@ export function ImportParticipantsDialog({
   const [mappings, setMappings] = useState<MappingState>({});
   const [sendConfirmationEmails, setSendConfirmationEmails] = useState(false);
 
-  const activeFields = useMemo(
-    () => fields.filter((field) => field.archivedAt === undefined),
-    [fields],
-  );
+  const activeFields = useMemo(() => fields.filter(isActiveParticipantField), [fields]);
 
   const {
     open,

@@ -1,3 +1,4 @@
+import { isActiveParticipantField } from "@/shared/participant-field-state";
 import type { Doc, Id } from "../_generated/dataModel";
 import type { MutationCtx, QueryCtx } from "../_generated/server";
 
@@ -18,5 +19,5 @@ export async function listActiveParticipantFields(
 ): Promise<Doc<"participantFields">[]> {
   const fields = await listParticipantFields(ctx, eventId);
 
-  return fields.filter((field) => field.archivedAt === undefined);
+  return fields.filter(isActiveParticipantField);
 }

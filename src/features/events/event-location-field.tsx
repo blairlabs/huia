@@ -1,8 +1,13 @@
 import { eventLocationSchema } from "@/shared/events";
 import { schemaValidator } from "@/lib/schema-validator";
-import { useEffect, useId, useRef, useState } from "react";
+import { useEffect, useId, useReducer, useRef } from "react";
 import { useAction } from "convex/react";
 import { MapPinIcon } from "lucide-react";
+import {
+  initialPlaceSearchState,
+  placesOf,
+  transitionPlaceSearch,
+} from "@/features/events/place-search-state";
 import type { FunctionReturnType } from "convex/server";
 import { EventMap } from "@/components/map/event-map";
 import { useCommitOnBlur, type SaveCompletion } from "@/components/settings/auto-save-controls";
@@ -49,10 +54,16 @@ export function EventLocationField({
 }) {
   const searchPlaces = useAction(api.geocoding.search);
   const errorId = useId();
-  const [places, setPlaces] = useState<PlaceResult[]>([]);
-  const [searching, setSearching] = useState(false);
-  const [open, setOpen] = useState(false);
-  const searchTokenRef = useRef(0);
+
+  const [search, dispatchSearch] = useReducer(
+    transitionPlaceSearch<PlaceResult>,
+    initialPlaceSearchState<PlaceResult>(),
+  );
+
+  const nextRequestRef = useRef(0);
+  const places = placesOf(search);
+  const searching = search.kind === "searching";
+  const open = search.open;
   const searchTimerRef = useRef<number | undefined>(undefined);
   const highlightedRef = useRef<PlaceResult | undefined>(undefined);
 
@@ -71,42 +82,38 @@ export function EventLocationField({
     [],
   );
 
-  async function runSearch(query: string) {
-    const token = ++searchTokenRef.current;
-
-    setSearching(true);
+  async function runSearch(query: string, request: number) {
+    dispatchSearch({ type: "search-started", request });
 
     try {
       const results = await searchPlaces({ query });
 
-      if (searchTokenRef.current !== token) return;
-
-      setPlaces(results);
-      setSearching(false);
-      setOpen(true);
+      dispatchSearch({ type: "results-received", request, places: results });
     } catch (err) {
-      if (searchTokenRef.current !== token) return;
+      if (nextRequestRef.current !== request) return;
 
-      setPlaces([]);
-      setSearching(false);
+      dispatchSearch({ type: "search-failed", request });
       toastError(err, "Could not search for places");
     }
   }
 
-  function cancelSearch() {
-    searchTokenRef.current += 1;
+  function cancelSearch(): number {
+    nextRequestRef.current += 1;
     window.clearTimeout(searchTimerRef.current);
-    setSearching(false);
-    setPlaces([]);
-    setOpen(false);
+    dispatchSearch({ type: "search-cancelled", request: nextRequestRef.current });
+
+    return nextRequestRef.current;
   }
 
   function scheduleSearch(query: string) {
-    cancelSearch();
+    const request = cancelSearch();
 
     if (query.trim().length < PLACE_QUERY_MIN_CHARS) return;
 
-    searchTimerRef.current = window.setTimeout(() => void runSearch(query), SEARCH_DEBOUNCE_MS);
+    searchTimerRef.current = window.setTimeout(
+      () => void runSearch(query, request),
+      SEARCH_DEBOUNCE_MS,
+    );
   }
 
   function selectPlace(place: PlaceResult) {
@@ -145,7 +152,7 @@ export function EventLocationField({
           onItemHighlighted={(place) => {
             highlightedRef.current = place;
           }}
-          onOpenChange={(next) => setOpen(next && (searching || places.length > 0))}
+          onOpenChange={(next) => dispatchSearch({ type: "popup-toggled", open: next })}
           open={open}
           disabled={disabled}
         >
@@ -157,9 +164,7 @@ export function EventLocationField({
             clearProps={{ "aria-label": "Clear location" }}
             startAddon={searching ? <Spinner /> : <MapPinIcon />}
             onBlur={() => void commit()}
-            onFocus={() => {
-              if (places.length > 0) setOpen(true);
-            }}
+            onFocus={() => dispatchSearch({ type: "input-focused" })}
             onKeyDown={(event) => {
               if (event.key === "Enter" && (!open || places.length === 0)) {
                 event.preventDefault();

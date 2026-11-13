@@ -1,3 +1,4 @@
+import { isActiveParticipantField } from "@/shared/participant-field-state";
 import { v, ConvexError } from "convex/values";
 import { paginationOptsValidator } from "convex/server";
 import { z } from "zod";
@@ -452,7 +453,7 @@ export const update = zMutation({
     const fieldValues = { ...reg.fieldValues };
 
     for (const field of fields) {
-      const isArchived = field.archivedAt !== undefined;
+      const isArchived = !isActiveParticipantField(field);
 
       if (isArchived && !answerHasValue(reg.fieldValues[field._id]?.value)) continue;
 

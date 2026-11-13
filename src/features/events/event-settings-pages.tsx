@@ -60,6 +60,7 @@ import {
   waitlistConfirmationTextSchema,
 } from "@/shared/events";
 import { schemaValidator } from "@/lib/schema-validator";
+import { useImageSlot } from "@/hooks/use-image-slot";
 
 const MIN_TICKET_PRICE = centsToPrice(MIN_CHARGE_CENTS);
 
@@ -77,8 +78,6 @@ function EventImageUpload({
   eventId: Id<"events">;
   currentPreview?: CurrentPreview | null;
 }) {
-  const [removing, setRemoving] = useState(false);
-  const [uploading, setUploading] = useState(false);
   const generateUploadUrl = useMutation(api.events.generateImageUploadUrl);
   const registerImageStorage = useMutation(api.events.registerImageStorage);
   const setImage = useMutation(api.events.setImage);
@@ -86,13 +85,8 @@ function EventImageUpload({
   const removeImage = useMutation(api.events.removeImage);
   const hasImage = Boolean(currentPreview);
 
-  async function handleFiles(files: File[]) {
-    const file = files[0];
-
-    if (!file) return;
-    setUploading(true);
-
-    try {
+  const { uploading, removing, handleFiles, handleRemove } = useImageSlot({
+    upload: async (file) => {
       await uploadFileWithWorkflow(file, {
         prepare: async () => {
           const upload = await generateUploadUrl({ eventId });
@@ -107,26 +101,17 @@ function EventImageUpload({
           await cleanupImageUpload({ eventId, uploadId: context.uploadId, storageId });
         },
       });
-      toast.success("Event image updated");
-    } catch (err) {
-      toastError(err, "Could not upload event image");
-    } finally {
-      setUploading(false);
-    }
-  }
-
-  async function handleRemove() {
-    setRemoving(true);
-
-    try {
+    },
+    remove: async () => {
       await removeImage({ eventId });
-      toast.success("Event image removed");
-    } catch (err) {
-      toastError(err, "Could not remove event image");
-    } finally {
-      setRemoving(false);
-    }
-  }
+    },
+    messages: {
+      uploaded: "Event image updated",
+      uploadFailed: "Could not upload event image",
+      removed: "Event image removed",
+      removeFailed: "Could not remove event image",
+    },
+  });
 
   return (
     <ImageSettingRow

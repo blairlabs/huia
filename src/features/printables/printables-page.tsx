@@ -34,6 +34,7 @@ import { resetIfUnedited, useSyncedForm } from "@/hooks/use-synced-form";
 import type { EventDoc, OrgDoc } from "@/lib/convex-queries";
 import { useEvent } from "@/lib/use-event";
 import { useOrg } from "@/lib/use-org";
+import { useExclusiveTask } from "@/hooks/use-exclusive-task";
 
 const BadgePreview = lazy(() =>
   import("@/features/printables/badge-preview").then((m) => ({
@@ -166,8 +167,9 @@ function PrintablesEditor({
     initialSelection(registrations, ids),
   );
 
-  const [downloading, setDownloading] = useState(false);
-  const [printing, setPrinting] = useState(false);
+  const exportTask = useExclusiveTask<"downloading" | "printing">();
+  const downloading = exportTask.state.kind === "downloading";
+  const printing = exportTask.state.kind === "printing";
 
   const rawSponsorLogoUrls = useMemo(
     () => template?.sponsorLogos.map((logo) => logo.url) ?? [],
@@ -195,34 +197,32 @@ function PrintablesEditor({
     if (selectedRegistrations.length === 0) return;
     const participants = selectedRegistrations.map((reg) => resolveParticipant(reg, fields));
     const config = normalizeBadgeExportConfig(draft);
-    const setBusy = action === "download" ? setDownloading : setPrinting;
-    setBusy(true);
 
-    try {
-      const blob = await generateBadgePdfBlob({
-        participants,
-        branding: brandingFor(config),
-        config,
-      });
+    await exportTask.run(action === "download" ? "downloading" : "printing", async () => {
+      try {
+        const blob = await generateBadgePdfBlob({
+          participants,
+          branding: brandingFor(config),
+          config,
+        });
 
-      if (action === "download") {
-        const url = URL.createObjectURL(blob);
-        const link = document.createElement("a");
-        link.href = url;
-        link.download = `${slugifyFilename(event.name)}-badges.pdf`;
-        link.click();
-        URL.revokeObjectURL(url);
-      } else {
-        printPdfBlob(blob);
+        if (action === "download") {
+          const url = URL.createObjectURL(blob);
+          const link = document.createElement("a");
+          link.href = url;
+          link.download = `${slugifyFilename(event.name)}-badges.pdf`;
+          link.click();
+          URL.revokeObjectURL(url);
+        } else {
+          printPdfBlob(blob);
+        }
+      } catch (err) {
+        toastError(
+          err,
+          action === "download" ? "Could not generate badges" : "Could not print badges",
+        );
       }
-    } catch (err) {
-      toastError(
-        err,
-        action === "download" ? "Could not generate badges" : "Could not print badges",
-      );
-    } finally {
-      setBusy(false);
-    }
+    });
   }
 
   function requestExport(action: "download" | "print") {

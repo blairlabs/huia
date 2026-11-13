@@ -52,6 +52,7 @@ import type {
   ParticipantField,
   Registration,
 } from "@/features/participants/participant-types";
+import { isActiveParticipantField } from "@/shared/participant-field-state";
 
 function ActionsCell({
   reg,
@@ -71,7 +72,7 @@ function ActionsCell({
     () =>
       fields.filter(
         (field) =>
-          field.archivedAt === undefined || answerHasValue(reg.fieldValues[field._id]?.value),
+          isActiveParticipantField(field) || answerHasValue(reg.fieldValues[field._id]?.value),
       ),
     [fields, reg.fieldValues],
   );

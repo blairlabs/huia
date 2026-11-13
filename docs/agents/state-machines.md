@@ -50,6 +50,8 @@ Use it for delivery-style lifecycles; do not build a second table by hand.
 - A result kind that is itself domain language, such as `already-checked-in` or
   `already-active`, stays on the domain type. Wrapping it in `applied`/`ignored`
   loses the distinction the caller needs.
+- Image slots (`useImageSlot`), CSV export and badge printing share the Exclusive
+  task machine: one named task at a time, then idle.
 - Client reducers that only ever return the next state stay plain reducers. The
   shared result type exists for machines that have fields, effects, or a rejection
   to report.

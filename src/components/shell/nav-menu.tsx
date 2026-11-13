@@ -30,10 +30,7 @@ function NavItemWithSubitems({
           <span>{item.label}</span>
           <ChevronRightIcon
             size={16}
-            className={cn(
-              "ml-auto text-muted-foreground transition-transform",
-              open && "rotate-90",
-            )}
+            className={cn("ml-auto text-muted-foreground", open && "rotate-90")}
           />
         </SidebarMenuButton>
       </Link>

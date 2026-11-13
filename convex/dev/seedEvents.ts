@@ -1,4 +1,4 @@
-import type { BadgeConfigInput } from "@/shared/badge-config";
+import type { BadgeConfig } from "@/shared/badge-config";
 import type { SeedImage } from "./seedFixtures";
 import { seedPeople, seedPeopleSlice, type SeedPerson } from "./seedPeople";
 
@@ -73,7 +73,7 @@ export type SeedEvent = {
   waitlist?: SeedPerson[];
   discountCodes?: SeedDiscountCode[];
   campaigns?: SeedCampaign[];
-  badgeTemplate?: BadgeConfigInput;
+  badgeTemplate?: BadgeConfig;
 };
 
 const DIETARY = ["None", "Vegetarian", "Vegan", "Gluten free"];
@@ -126,7 +126,7 @@ function kidsCodingRegistrations(): SeedRegistration[] {
   ];
 }
 
-const meetupBadge: BadgeConfigInput = {
+const meetupBadge: BadgeConfig = {
   paperSize: "a4",
   sheetOrientation: "portrait",
   sheetMarginMm: 8,

@@ -3,8 +3,11 @@ import { internal } from "../_generated/api";
 import { internalAction, internalMutation, internalQuery } from "../_generated/server";
 import type { ActionCtx } from "../_generated/server";
 import { isEmailConfigured, sendEmail } from "../lib/resend";
-import { buildDiscordNotification } from "@/shared/notification-discord";
-import { buildNotificationEmail } from "@/shared/notification-email";
+import {
+  buildDiscordNotification,
+  buildDiscordTestNotification,
+} from "@/shared/notification-discord";
+import { buildNotificationEmail, buildNotificationTestEmail } from "@/shared/notification-email";
 import { notificationEventType, type NotificationEventType } from "@/shared/notification-events";
 import {
   isRetryableNotificationOutcome,
@@ -13,7 +16,11 @@ import {
   postNotificationJson,
   type NotificationDeliveryOutcome,
 } from "./notificationHttp";
-import { buildPushoverNotification, PUSHOVER_ENDPOINT } from "@/shared/notification-pushover";
+import {
+  buildPushoverNotification,
+  buildPushoverTestNotification,
+  PUSHOVER_ENDPOINT,
+} from "@/shared/notification-pushover";
 import type { NotificationMessage } from "./notificationMessage";
 import {
   connectionFromNotification,
@@ -42,23 +49,37 @@ const notificationMessageValidator = v.object({
   timestamp: v.number(),
 });
 
-async function sendNotification(
+export type NotificationContent =
+  | { kind: "message"; message: NotificationMessage }
+  | { kind: "test" };
+
+export type NotificationDeliveryRequest = {
+  purpose: "notification" | "test";
+  idempotencyKey: string;
+  emailErrorLabel: string;
+};
+
+export async function sendNotification(
   ctx: ActionCtx,
   target: NotificationTarget,
-  message: NotificationMessage,
-  deliveryId: string,
+  content: NotificationContent,
+  request: NotificationDeliveryRequest,
 ): Promise<NotificationDeliveryOutcome> {
   switch (target.connection.channel) {
     case "discord":
       return await postNotificationJson(
         target.connection.webhookUrl,
-        buildDiscordNotification(target.brand, message),
+        content.kind === "test"
+          ? buildDiscordTestNotification(target.brand)
+          : buildDiscordNotification(target.brand, content.message),
         "Discord",
       );
     case "pushover":
       return await postNotificationJson(
         PUSHOVER_ENDPOINT,
-        buildPushoverNotification(target.connection, target.brand, message),
+        content.kind === "test"
+          ? buildPushoverTestNotification(target.connection, target.brand)
+          : buildPushoverNotification(target.connection, target.brand, content.message),
         "Pushover",
       );
     case "email": {
@@ -72,20 +93,23 @@ async function sendNotification(
       }
 
       try {
-        const email = buildNotificationEmail(target.brand, message);
+        const email =
+          content.kind === "test"
+            ? buildNotificationTestEmail(target.brand)
+            : buildNotificationEmail(target.brand, content.message);
 
         const sent = await sendEmail(ctx, {
           to: target.connection.address,
           replyTo: null,
           subject: email.subject,
           html: email.html,
-          idempotencyKey: `notification-email:${deliveryId}`,
+          idempotencyKey: request.idempotencyKey,
         });
 
         await ctx.runMutation(internal.notifications.emailDelivery.recordSent, {
           notificationId: target.notificationId,
           fingerprint: target.fingerprint,
-          purpose: "notification",
+          purpose: request.purpose,
           ...("resendEmailId" in sent
             ? { resendEmailId: sent.resendEmailId }
             : { devOutboxId: sent.devOutboxId }),
@@ -97,7 +121,7 @@ async function sendNotification(
           ok: false,
           status: 0,
           retryAfterMs: 0,
-          error: err instanceof Error ? err.message : "Email delivery failed",
+          error: err instanceof Error ? err.message : request.emailErrorLabel,
         };
       }
     }
@@ -147,7 +171,16 @@ export const deliver = internalAction({
 
     if (!context || !context.enabledEvents.includes(args.kind)) return;
 
-    const outcome = await sendNotification(ctx, context, args.message, args.deliveryId);
+    const outcome = await sendNotification(
+      ctx,
+      context,
+      { kind: "message", message: args.message },
+      {
+        purpose: "notification",
+        idempotencyKey: `notification-email:${args.deliveryId}`,
+        emailErrorLabel: "Email delivery failed",
+      },
+    );
 
     if (outcome.ok) {
       await ctx.runMutation(internal.notifications.delivery.recordDelivery, {

@@ -64,6 +64,7 @@ function NotificationsSettings() {
           notifications={notifications ?? []}
           timeZone={org.timeZone}
           onEdit={openEdit}
+          onCreate={openCreate}
         />
       </SettingsSection>
 

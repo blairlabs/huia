@@ -1,3 +1,4 @@
+import { SearchIcon } from "lucide-react";
 import type { ReactNode } from "react";
 import {
   type RowData,
@@ -24,8 +25,8 @@ import {
   TableHeader,
   TableRow,
 } from "@/components/ui/table";
-import { Empty, EmptyDescription, EmptyHeader, EmptyTitle } from "@/components/ui/empty";
 import { Frame } from "@/components/ui/frame";
+import { EmptyState } from "@/components/empty-state";
 
 export const dataTableFeatures = tableFeatures({
   columnFilteringFeature,
@@ -80,12 +81,11 @@ export function DataTable<TData extends RowData>({ table, emptyState }: DataTabl
             <TableRow>
               <TableCell colSpan={visibleColumnCount}>
                 {emptyState ?? (
-                  <Empty className="py-8">
-                    <EmptyHeader>
-                      <EmptyTitle>No results</EmptyTitle>
-                      <EmptyDescription>Try adjusting your filters or search.</EmptyDescription>
-                    </EmptyHeader>
-                  </Empty>
+                  <EmptyState
+                    icon={SearchIcon}
+                    title="No results"
+                    description="Try adjusting your filters or search."
+                  />
                 )}
               </TableCell>
             </TableRow>

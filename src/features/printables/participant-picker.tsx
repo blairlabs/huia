@@ -1,3 +1,4 @@
+import { SearchIcon, UsersIcon } from "lucide-react";
 import { useMemo, useState } from "react";
 import { type RowSelectionState, type SortingState, useTable } from "@tanstack/react-table";
 import type { Id } from "@/convex/_generated/dataModel";
@@ -5,7 +6,6 @@ import { asId } from "@/lib/ids";
 import { Card, CardPanel, CardHeader, CardTitle } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
 import { DataTable } from "@/components/ui/data-table";
-import { Empty, EmptyDescription, EmptyHeader, EmptyTitle } from "@/components/ui/empty";
 import { Row, Stack } from "@/components/layout";
 import { Text } from "@/components/text";
 import { FilteredCount } from "@/components/data-table/filtered-count";
@@ -16,6 +16,7 @@ import {
   participantTableOptions,
 } from "@/features/participants/participant-columns";
 import { selectionColumn } from "@/components/data-table/selection-column";
+import { EmptyState } from "@/components/empty-state";
 
 type Participant = {
   _id: Id<"registrations">;
@@ -79,14 +80,12 @@ export function ParticipantPicker({
       </CardHeader>
       <CardPanel>
         {registrations.length === 0 ? (
-          <Empty className="rounded-2xl border">
-            <EmptyHeader>
-              <EmptyTitle>No participants yet</EmptyTitle>
-              <EmptyDescription>
-                Once people register they&rsquo;ll appear here to print badges.
-              </EmptyDescription>
-            </EmptyHeader>
-          </Empty>
+          <EmptyState
+            bordered
+            icon={UsersIcon}
+            title="No participants yet"
+            description="Once people register they’ll appear here to print badges."
+          />
         ) : (
           <Stack gap={4}>
             <Row gap={2} className="flex-wrap">
@@ -105,12 +104,11 @@ export function ParticipantPicker({
             <DataTable
               table={table}
               emptyState={
-                <Empty className="py-8">
-                  <EmptyHeader>
-                    <EmptyTitle>No matches</EmptyTitle>
-                    <EmptyDescription>No participants match your search.</EmptyDescription>
-                  </EmptyHeader>
-                </Empty>
+                <EmptyState
+                  icon={SearchIcon}
+                  title="No matches"
+                  description="No participants match your search."
+                />
               }
             />
 

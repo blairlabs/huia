@@ -14,18 +14,12 @@ import { Text } from "@/components/text";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Card, CardPanel, CardFooter, CardHeader, CardTitle } from "@/components/ui/card";
-import {
-  Empty,
-  EmptyContent,
-  EmptyDescription,
-  EmptyHeader,
-  EmptyTitle,
-} from "@/components/ui/empty";
 import { Skeleton } from "@/components/ui/skeleton";
 import { LineSkeleton } from "@/components/line-skeleton";
 import { formatEventDates, formatPrice } from "@/lib/format";
 import { orgPageQuery, publicEventsQuery } from "@/features/organisation/queries";
 import { useToday } from "@/features/organisation/use-today";
+import { EmptyState } from "@/components/empty-state";
 
 type PublicEvent = FunctionReturnType<typeof api.organizations.listPublicEvents>["page"][number];
 
@@ -217,15 +211,12 @@ function OrgPageContent({
                   ) : null}
                 </Stack>
               ) : (
-                <Empty>
-                  <EmptyHeader>
-                    <EmptyTitle>No upcoming events yet</EmptyTitle>
-                    <EmptyDescription>
-                      Check back soon for upcoming events from {page.org.name}.
-                    </EmptyDescription>
-                  </EmptyHeader>
-                  <EmptyContent />
-                </Empty>
+                <EmptyState
+                  bordered
+                  icon={CalendarIcon}
+                  title="No upcoming events yet"
+                  description={`Check back soon for upcoming events from ${page.org.name}.`}
+                />
               )}
             </Stack>
           </Stack>

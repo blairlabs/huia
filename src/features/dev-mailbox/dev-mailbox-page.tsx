@@ -10,18 +10,12 @@ import type { Id } from "@/convex/_generated/dataModel";
 import { Brand } from "@/components/brand";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
-import {
-  Empty,
-  EmptyDescription,
-  EmptyHeader,
-  EmptyMedia,
-  EmptyTitle,
-} from "@/components/ui/empty";
 import { Skeleton } from "@/components/ui/skeleton";
 import { formatDateTime } from "@/lib/format";
 import { useOrgTimeZone } from "@/hooks/use-org-time-zone";
 import { toastError } from "@/lib/toast";
 import { cn } from "@/lib/utils";
+import { EmptyState } from "@/components/empty-state";
 
 type MailboxEmail = NonNullable<FunctionReturnType<typeof api.dev.outbox.list>>[number];
 
@@ -56,17 +50,12 @@ export function DevMailboxPage() {
       {isLoading ? (
         <MailboxSkeleton />
       ) : emails.length === 0 ? (
-        <Empty>
-          <EmptyHeader>
-            <EmptyMedia variant="icon">
-              <InboxIcon />
-            </EmptyMedia>
-            <EmptyTitle>No email yet</EmptyTitle>
-            <EmptyDescription>
-              Email the app sends from this local backend shows up here instead of going out.
-            </EmptyDescription>
-          </EmptyHeader>
-        </Empty>
+        <EmptyState
+          icon={InboxIcon}
+          title="No email yet"
+          description="Email the app sends from this local backend shows up here instead of going out."
+          className="flex-1 justify-center"
+        />
       ) : (
         <div className="grid min-h-0 flex-1 grid-cols-[minmax(16rem,22rem)_1fr]">
           <ul className="min-h-0 overflow-y-auto border-r">
@@ -166,17 +155,12 @@ function EmailPreview({ id, timeZone }: { id: Id<"devOutbox">; timeZone: string 
 
   if (email === null) {
     return (
-      <Empty>
-        <EmptyHeader>
-          <EmptyMedia variant="icon">
-            <InboxIcon />
-          </EmptyMedia>
-          <EmptyTitle>Email not found</EmptyTitle>
-          <EmptyDescription>
-            It may have been cleared from the mailbox since the list loaded.
-          </EmptyDescription>
-        </EmptyHeader>
-      </Empty>
+      <EmptyState
+        icon={InboxIcon}
+        title="Email not found"
+        description="It may have been cleared from the mailbox since the list loaded."
+        className="flex-1 justify-center"
+      />
     );
   }
 

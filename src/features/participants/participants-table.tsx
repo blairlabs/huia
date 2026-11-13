@@ -9,7 +9,7 @@ import {
   type ColumnVisibilityState,
   useTable,
 } from "@tanstack/react-table";
-import { MailIcon, PrinterIcon, Trash2Icon } from "lucide-react";
+import { MailIcon, PrinterIcon, Trash2Icon, UsersIcon } from "lucide-react";
 import { api } from "@/convex/_generated/api";
 import type { Id } from "@/convex/_generated/dataModel";
 import { Badge } from "@/components/ui/badge";
@@ -340,6 +340,7 @@ export function ParticipantsDataTable({
       table={table}
       emptyState={
         <DataTableEmptyState
+          icon={UsersIcon}
           isEmpty={registrations.length === 0}
           emptyTitle="No participants yet"
           emptyDescription="Participants will appear here once they register."

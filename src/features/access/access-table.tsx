@@ -1,3 +1,4 @@
+import { SearchIcon, UsersIcon } from "lucide-react";
 import { useMemo, useState } from "react";
 import { useMutation } from "convex/react";
 import { toast, toastError } from "@/lib/toast";
@@ -7,7 +8,6 @@ import type { Id } from "@/convex/_generated/dataModel";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
-import { Empty, EmptyDescription, EmptyHeader, EmptyTitle } from "@/components/ui/empty";
 import {
   Table,
   TableBody,
@@ -20,6 +20,7 @@ import { Row, Stack } from "@/components/layout";
 import { EntityAvatar } from "@/components/entity-avatar";
 import { ActionConfirmationDialog } from "@/components/action-confirmation-dialog";
 import { describeFilteredListCount, describeListCount } from "@/lib/describe-list-count";
+import { EmptyState } from "@/components/empty-state";
 
 type PeopleList = FunctionReturnType<typeof api.memberships.listPeople>;
 
@@ -150,18 +151,16 @@ export function AccessTable({ list, currentUserId }: { list: PeopleList; current
       </Row>
 
       {filtered.length === 0 ? (
-        <Empty className="rounded-2xl border">
-          <EmptyHeader>
-            <EmptyTitle>
-              {people.length === 0 ? "No one has signed in yet" : "No matches"}
-            </EmptyTitle>
-            <EmptyDescription>
-              {people.length === 0
-                ? "People appear here once they sign in with their organisation account."
-                : "Try a different name or email."}
-            </EmptyDescription>
-          </EmptyHeader>
-        </Empty>
+        <EmptyState
+          bordered
+          icon={people.length === 0 ? UsersIcon : SearchIcon}
+          title={people.length === 0 ? "No one has signed in yet" : "No matches"}
+          description={
+            people.length === 0
+              ? "People appear here once they sign in with their organisation account."
+              : "Try a different name or email."
+          }
+        />
       ) : (
         <Table>
           <TableHeader>

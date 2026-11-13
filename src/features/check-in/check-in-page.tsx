@@ -3,12 +3,11 @@ import { useMutation } from "convex/react";
 import { useQuery } from "@tanstack/react-query";
 import { convexQuery } from "@convex-dev/react-query";
 import { toast, toastError } from "@/lib/toast";
-import { PrinterIcon } from "lucide-react";
+import { PrinterIcon, SearchIcon, UserSearchIcon } from "lucide-react";
 import { api } from "@/convex/_generated/api";
 import type { Id } from "@/convex/_generated/dataModel";
 import { Button } from "@/components/ui/button";
 import { Card, CardPanel, CardHeader, CardTitle } from "@/components/ui/card";
-import { Empty, EmptyDescription, EmptyHeader, EmptyTitle } from "@/components/ui/empty";
 import { Input } from "@/components/ui/input";
 import { Row, Stack } from "@/components/layout";
 import { Text } from "@/components/text";
@@ -17,28 +16,25 @@ import { QrScanner } from "@/features/check-in/qr-scanner";
 import { useBadgePrint } from "@/features/printables/use-badge-print";
 import { useDebouncedValue } from "@/features/check-in/use-debounced-value";
 import { useEvent } from "@/lib/use-event";
+import { EmptyState } from "@/components/empty-state";
 
 function ManualLookupEmptyState({ searching }: { searching: boolean }) {
   if (searching) {
     return (
-      <Empty className="py-8">
-        <EmptyHeader>
-          <EmptyTitle>No matches</EmptyTitle>
-          <EmptyDescription>Try searching by a different name or email.</EmptyDescription>
-        </EmptyHeader>
-      </Empty>
+      <EmptyState
+        icon={SearchIcon}
+        title="No matches"
+        description="Try searching by a different name or email."
+      />
     );
   }
 
   return (
-    <Empty className="py-8">
-      <EmptyHeader>
-        <EmptyTitle>Find a participant</EmptyTitle>
-        <EmptyDescription>
-          Search by name or email to find their ticket and check them in.
-        </EmptyDescription>
-      </EmptyHeader>
-    </Empty>
+    <EmptyState
+      icon={UserSearchIcon}
+      title="Find a participant"
+      description="Search by name or email to find their ticket and check them in."
+    />
   );
 }
 

@@ -1,3 +1,4 @@
+import { MailIcon } from "lucide-react";
 import { useState } from "react";
 import { notFound } from "@tanstack/react-router";
 import { useMutation, usePaginatedQuery } from "convex/react";
@@ -11,7 +12,6 @@ import { Text } from "@/components/text";
 import { Badge, type BadgeProps } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Card, CardPanel } from "@/components/ui/card";
-import { Empty, EmptyDescription, EmptyHeader, EmptyTitle } from "@/components/ui/empty";
 import {
   Select,
   SelectPopup,
@@ -35,6 +35,7 @@ import { formatDateTime } from "@/lib/format";
 import { toast, toastError } from "@/lib/toast";
 import { useOrg } from "@/lib/use-org";
 import { useOrgTimeZone } from "@/hooks/use-org-time-zone";
+import { EmptyState } from "@/components/empty-state";
 
 type DeliveryStatus = Doc<"emailDeliveries">["status"];
 
@@ -110,16 +111,16 @@ function Deliveries({
         </Select>
       </Row>
       {loadStatus === "LoadingFirstPage" ? null : results.length === 0 ? (
-        <Empty className="rounded-2xl border">
-          <EmptyHeader>
-            <EmptyTitle>No deliveries.</EmptyTitle>
-            <EmptyDescription>
-              {status === undefined
-                ? "Deliveries will appear here once this email starts sending."
-                : "No deliveries have this status."}
-            </EmptyDescription>
-          </EmptyHeader>
-        </Empty>
+        <EmptyState
+          bordered
+          icon={MailIcon}
+          title="No deliveries"
+          description={
+            status === undefined
+              ? "Deliveries will appear here once this email starts sending."
+              : "No deliveries have this status."
+          }
+        />
       ) : (
         <Table>
           <TableHeader>

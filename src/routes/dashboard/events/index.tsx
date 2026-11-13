@@ -2,16 +2,16 @@ import { createFileRoute, notFound, useNavigate } from "@tanstack/react-router";
 import { useMutation } from "convex/react";
 import { useQuery } from "@tanstack/react-query";
 import { convexQuery } from "@convex-dev/react-query";
-import { PlusIcon } from "lucide-react";
+import { CalendarIcon, PlusIcon } from "lucide-react";
 import { api } from "@/convex/_generated/api";
 import { Button } from "@/components/ui/button";
-import { Empty, EmptyDescription, EmptyHeader, EmptyTitle } from "@/components/ui/empty";
 import { Row, Stack } from "@/components/layout";
 import { Text } from "@/components/text";
 import { EventListRow } from "@/features/events/event-list-row";
 import { EventsListSkeleton } from "@/features/events/events-list-skeleton";
 import { SingleFieldDialog } from "@/features/events/single-field-dialog";
 import { useOrg } from "@/lib/use-org";
+import { EmptyState } from "@/components/empty-state";
 
 export const Route = createFileRoute("/dashboard/events/")({
   component: EventsList,
@@ -53,25 +53,26 @@ function EventsList() {
           ))}
         </Stack>
       ) : (
-        <Empty className="rounded-2xl border">
-          <EmptyHeader>
-            <EmptyTitle>No events yet</EmptyTitle>
-            <EmptyDescription>Create your first event to get started.</EmptyDescription>
-          </EmptyHeader>
-        </Empty>
+        <EmptyState
+          bordered
+          icon={CalendarIcon}
+          title="No events yet"
+          description="Create your first event to get started."
+          action={isAdmin ? <CreateEventDialog compact /> : undefined}
+        />
       )}
     </Stack>
   );
 }
 
-function CreateEventDialog() {
+function CreateEventDialog({ compact = false }: { compact?: boolean }) {
   const create = useMutation(api.events.create);
   const navigate = useNavigate();
 
   return (
     <SingleFieldDialog
       trigger={
-        <Button>
+        <Button size={compact ? "sm" : "default"} variant={compact ? "outline" : "default"}>
           <PlusIcon size={16} />
           New event
         </Button>

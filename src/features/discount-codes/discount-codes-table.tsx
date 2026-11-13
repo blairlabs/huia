@@ -4,13 +4,12 @@ import { useMutation } from "convex/react";
 import { toast, toastError } from "@/lib/toast";
 import { z } from "zod";
 import { type ColumnDef, useTable } from "@tanstack/react-table";
-import { PlusIcon, Trash2Icon } from "lucide-react";
+import { PlusIcon, TicketPercentIcon, Trash2Icon } from "lucide-react";
 import { api } from "@/convex/_generated/api";
 import type { Id } from "@/convex/_generated/dataModel";
 import { Button } from "@/components/ui/button";
 import { type DataTableFeatures, dataTableFeatures } from "@/components/ui/data-table";
 import { Switch } from "@/components/ui/switch";
-import { Empty, EmptyDescription, EmptyHeader, EmptyTitle } from "@/components/ui/empty";
 import { BulkActionsBar } from "@/components/data-table/bulk-actions-bar";
 import { DataTablePage } from "@/components/data-table/data-table-page";
 import { selectionColumn } from "@/components/data-table/selection-column";
@@ -38,6 +37,7 @@ import {
   timestampToInput,
 } from "@/features/discount-codes/discount-code-window";
 import type { DiscountCode } from "@/features/discount-codes/discount-code-types";
+import { EmptyState } from "@/components/empty-state";
 
 function formatValue(code: DiscountCode): string {
   if (code.type === "free") return "Free";
@@ -553,14 +553,17 @@ export function DiscountCodesDataTable({
       }
       table={table}
       emptyState={
-        <Empty className="py-8">
-          <EmptyHeader>
-            <EmptyTitle>No discount codes yet</EmptyTitle>
-            <EmptyDescription>
-              Add your first code to offer percent, amount, or free ticket discounts at checkout.
-            </EmptyDescription>
-          </EmptyHeader>
-        </Empty>
+        <EmptyState
+          icon={TicketPercentIcon}
+          title="No discount codes yet"
+          description="Add your first code to offer percent, amount, or free ticket discounts at checkout."
+          action={
+            <Button size="sm" variant="outline" onClick={() => setCreateOpen(true)}>
+              <PlusIcon size={16} />
+              Add code
+            </Button>
+          }
+        />
       }
     >
       <DiscountCodeDialog

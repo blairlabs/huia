@@ -6,7 +6,7 @@ import {
   type ColumnVisibilityState,
   useTable,
 } from "@tanstack/react-table";
-import { Trash2Icon } from "lucide-react";
+import { HourglassIcon, Trash2Icon } from "lucide-react";
 import { api } from "@/convex/_generated/api";
 import type { Doc, Id } from "@/convex/_generated/dataModel";
 import { Badge } from "@/components/ui/badge";
@@ -197,6 +197,7 @@ export function WaitlistDataTable({
       table={table}
       emptyState={
         <DataTableEmptyState
+          icon={HourglassIcon}
           isEmpty={entries.length === 0}
           emptyTitle="No waitlist entries yet"
           emptyDescription="Entries will appear here when people join the waitlist."

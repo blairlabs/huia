@@ -4,13 +4,12 @@ import { useQuery } from "@tanstack/react-query";
 import { convexQuery } from "@convex-dev/react-query";
 import type { FunctionReturnType } from "convex/server";
 import { z } from "zod";
-import { PencilIcon, PlusIcon, Trash2Icon } from "lucide-react";
+import { ListPlusIcon, PencilIcon, PlusIcon, Trash2Icon } from "lucide-react";
 import { api } from "@/convex/_generated/api";
 import type { Id } from "@/convex/_generated/dataModel";
 import { useAppForm, useAppFormContext } from "@/components/forms/form";
 import { Button } from "@/components/ui/button";
 import { SettingsGroup, SettingsSection } from "@/components/settings/settings-layout";
-import { Empty, EmptyDescription, EmptyHeader, EmptyTitle } from "@/components/ui/empty";
 import {
   Dialog,
   DialogClose,
@@ -29,6 +28,7 @@ import { DeleteParticipantFieldDialog } from "@/features/events/delete-participa
 import { useResetFormOnOpen } from "@/hooks/use-reset-form-on-open";
 import { toastError } from "@/lib/toast";
 import { MAX_PARTICIPANT_FIELDS } from "@/shared/limits";
+import { EmptyState } from "@/components/empty-state";
 
 type FieldType = "text" | "textarea" | "select" | "checkbox";
 
@@ -258,14 +258,13 @@ export function ParticipantFieldsManager({ eventId }: { eventId: Id<"events"> })
             ))}
           </SettingsGroup>
         ) : (
-          <Empty className="rounded-2xl border py-10 md:py-10">
-            <EmptyHeader>
-              <EmptyTitle>No participant fields yet</EmptyTitle>
-              <EmptyDescription>
-                Add a field to collect extra details when participants register.
-              </EmptyDescription>
-            </EmptyHeader>
-          </Empty>
+          <EmptyState
+            bordered
+            icon={ListPlusIcon}
+            title="No participant fields yet"
+            description="Add a field to collect extra details when participants register."
+            action={<AddFieldDialog eventId={eventId} />}
+          />
         )}
       </SettingsSection>
 

@@ -6,7 +6,6 @@ import { api } from "@/convex/_generated/api";
 import { Row, Stack } from "@/components/layout";
 import { Text } from "@/components/text";
 import { Button } from "@/components/ui/button";
-import { Empty, EmptyDescription, EmptyHeader, EmptyTitle } from "@/components/ui/empty";
 import {
   Table,
   TableBody,
@@ -22,6 +21,7 @@ import { LIST_LIMIT } from "@/shared/limits";
 import { useEvent } from "@/lib/use-event";
 import { useOrg } from "@/lib/use-org";
 import { useOrgTimeZone } from "@/hooks/use-org-time-zone";
+import { NoEmailsEmptyState } from "@/features/communications/no-emails-empty-state";
 
 export const Route = createFileRoute("/dashboard/events/$event/communications/")({
   component: Communications,
@@ -60,16 +60,7 @@ function Communications() {
       </Row>
 
       {campaigns.items.length === 0 ? (
-        <Empty className="rounded-2xl border">
-          <EmptyHeader>
-            <EmptyTitle>No emails yet</EmptyTitle>
-            <EmptyDescription>
-              {isAdmin
-                ? "Compose an email to send to everyone registered for this event."
-                : "Only admins can send emails."}
-            </EmptyDescription>
-          </EmptyHeader>
-        </Empty>
+        <NoEmailsEmptyState eventId={eventId} isAdmin={isAdmin} />
       ) : (
         <Table>
           <TableHeader>

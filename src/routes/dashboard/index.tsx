@@ -1,10 +1,9 @@
 import { createFileRoute, Link, notFound } from "@tanstack/react-router";
 import { useQuery } from "@tanstack/react-query";
 import { convexQuery } from "@convex-dev/react-query";
-import { EyeIcon } from "lucide-react";
+import { CalendarIcon, EyeIcon } from "lucide-react";
 import { api } from "@/convex/_generated/api";
 import { Button } from "@/components/ui/button";
-import { Empty, EmptyDescription, EmptyHeader, EmptyTitle } from "@/components/ui/empty";
 import { Row, Stack } from "@/components/layout";
 import { Text } from "@/components/text";
 import { EventListRow } from "@/features/events/event-list-row";
@@ -14,6 +13,7 @@ import { EventRowsSkeleton } from "@/components/skeletons/skeleton-parts";
 import { env } from "@/lib/env";
 import { formatEventDates } from "@/lib/format";
 import { useOrg } from "@/lib/use-org";
+import { EmptyState } from "@/components/empty-state";
 
 export const Route = createFileRoute("/dashboard/")({ component: OrgOverview });
 
@@ -78,22 +78,17 @@ function OrgOverview() {
             ))}
           </Stack>
         ) : (
-          <Empty className="rounded-2xl border">
-            <EmptyHeader>
-              <EmptyTitle>No active events</EmptyTitle>
-              <EmptyDescription>
-                Current, upcoming, and draft events will appear here. Create and manage events on
-                the{" "}
-                <Link
-                  to="/dashboard/events"
-                  className="underline underline-offset-2 hover:text-foreground"
-                >
-                  Events
-                </Link>{" "}
-                page.
-              </EmptyDescription>
-            </EmptyHeader>
-          </Empty>
+          <EmptyState
+            bordered
+            icon={CalendarIcon}
+            title="No active events"
+            description="Current, upcoming, and draft events will appear here."
+            action={
+              <Button size="sm" variant="outline" render={<Link to="/dashboard/events" />}>
+                Go to Events
+              </Button>
+            }
+          />
         )}
       </Stack>
     </Stack>

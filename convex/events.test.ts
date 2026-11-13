@@ -5,8 +5,25 @@ import { api } from "./_generated/api";
 import type { Doc } from "./_generated/dataModel";
 import schema from "./schema";
 import { insertAdmin, insertEvent, insertOrganization } from "./test/lecternFixtures";
+import {
+  EVENT_STATUSES,
+  PUBLIC_EVENT_STATUSES,
+  deriveEventLifecycle,
+  eventStatusTransition,
+  nextEventStatuses,
+  type EventLifecycleEvent,
+  type EventStatus,
+} from "@/shared/event-status";
 
 const modules = import.meta.glob(["./**/*.ts", "!./**/*.test.ts"]);
+
+const LEGAL_TRANSITIONS = [
+  ["draft", "waitlist", "publish-to-waitlist"],
+  ["draft", "accepting", "publish-accepting"],
+  ["waitlist", "accepting", "open-registrations"],
+  ["accepting", "closed", "close-registrations"],
+  ["closed", "accepting", "reopen-registrations"],
+] as const satisfies ReadonlyArray<readonly [EventStatus, EventStatus, EventLifecycleEvent]>;
 
 const TOWN_HALL = {
   location: "Town Hall",
@@ -453,4 +470,139 @@ test("a public event page never exposes a preview token", async () => {
   if (!publicEvent) throw new Error("Expected the public event page to load");
 
   expect("previewToken" in publicEvent.event).toBe(false);
+});
+
+test("the status machine names every legal transition", () => {
+  for (const [from, to, event] of LEGAL_TRANSITIONS) {
+    expect(eventStatusTransition(from, to)).toEqual({ kind: "transition", from, to, event });
+  }
+});
+
+test("every status pair the transition table omits is illegal", () => {
+  for (const from of EVENT_STATUSES) {
+    for (const to of EVENT_STATUSES) {
+      if (from === to) continue;
+
+      const legal = LEGAL_TRANSITIONS.some(
+        ([legalFrom, legalTo]) => legalFrom === from && legalTo === to,
+      );
+
+      if (legal) continue;
+
+      expect(eventStatusTransition(from, to)).toEqual({ kind: "illegal", from, to });
+    }
+  }
+});
+
+test("setting the status an Event already has is a no-op", () => {
+  for (const status of EVENT_STATUSES) {
+    expect(eventStatusTransition(status, status)).toEqual({ kind: "unchanged", status });
+  }
+});
+
+test("the status editor offers the current status and the ones it can move to", () => {
+  expect(nextEventStatuses("draft")).toEqual(["waitlist", "accepting"]);
+  expect(nextEventStatuses("waitlist")).toEqual(["accepting"]);
+  expect(nextEventStatuses("accepting")).toEqual(["closed"]);
+  expect(nextEventStatuses("closed")).toEqual(["accepting"]);
+});
+
+test("the lifecycle derives public visibility and the preview link from the status", () => {
+  expect(deriveEventLifecycle("draft")).toEqual({
+    status: "draft",
+    isPublic: false,
+    previewLinkAvailable: true,
+  });
+
+  for (const status of PUBLIC_EVENT_STATUSES) {
+    expect(deriveEventLifecycle(status)).toEqual({
+      status,
+      isPublic: true,
+      previewLinkAvailable: false,
+    });
+  }
+});
+
+test("a new Event starts as a Draft with a preview link and no public visibility", async () => {
+  const { t, asAdmin } = await setUpEvent("draft");
+
+  const eventId = await asAdmin.mutation(api.events.create, { name: "Fresh Draft" });
+  const created = await t.run(async (ctx) => await ctx.db.get("events", eventId));
+
+  if (!created) throw new Error("Expected the new event to exist");
+
+  expect(created.status).toBe("draft");
+  expect(created.isPublic).toBe(false);
+  expect(created.previewToken).toBeTruthy();
+});
+
+test("setting the status an Event already has leaves it untouched", async () => {
+  const { t, event, asAdmin } = await setUpEvent("draft");
+
+  const token = await asAdmin.mutation(api.events.regeneratePreviewToken, {
+    eventId: event._id,
+  });
+
+  const before = await t.run(async (ctx) => await ctx.db.get("events", event._id));
+
+  await asAdmin.mutation(api.events.setStatus, { eventId: event._id, status: "draft" });
+
+  const after = await t.run(async (ctx) => await ctx.db.get("events", event._id));
+
+  if (!before || !after) throw new Error("Expected the event to exist");
+
+  expect(after.status).toBe("draft");
+  expect(after.previewToken).toBe(token);
+  expect(after.updatedAt).toBe(before.updatedAt);
+});
+
+test("publishing a Draft makes it public and retires its preview link", async () => {
+  const { t, event, asAdmin } = await setUpEvent("draft");
+
+  const token = await asAdmin.mutation(api.events.regeneratePreviewToken, {
+    eventId: event._id,
+  });
+
+  await asAdmin.mutation(api.events.setStatus, { eventId: event._id, status: "waitlist" });
+
+  const stored = await t.run(async (ctx) => await ctx.db.get("events", event._id));
+
+  if (!stored) throw new Error("Expected the event to exist");
+
+  expect(stored.status).toBe("waitlist");
+  expect(stored.isPublic).toBe(true);
+  expect(stored.previewToken).toBeUndefined();
+  expect(await t.query(api.events.getPreview, { eventSlug: event.slug, token })).toBeNull();
+});
+
+test("a status change the transition table omits is rejected", async () => {
+  const { event, asAdmin } = await setUpEvent("closed");
+
+  await expect(
+    asAdmin.mutation(api.events.setStatus, { eventId: event._id, status: "waitlist" }),
+  ).rejects.toThrow("Cannot change event status from closed to waitlist");
+});
+
+test("a stored Event whose visibility disagrees with its status is rejected", async () => {
+  const { t, event, asAdmin } = await setUpEvent("draft");
+
+  await t.run(async (ctx) => {
+    await ctx.db.patch("events", event._id, { isPublic: true });
+  });
+
+  await expect(
+    asAdmin.mutation(api.events.setStatus, { eventId: event._id, status: "accepting" }),
+  ).rejects.toThrow("Event visibility does not match its status");
+});
+
+test("a stored Event that is not a Draft cannot keep a preview link", async () => {
+  const { t, event, asAdmin } = await setUpEvent("accepting");
+
+  await t.run(async (ctx) => {
+    await ctx.db.patch("events", event._id, { previewToken: "stale-preview-token" });
+  });
+
+  await expect(
+    asAdmin.mutation(api.events.setStatus, { eventId: event._id, status: "closed" }),
+  ).rejects.toThrow("Only a Draft can have a preview link");
 });

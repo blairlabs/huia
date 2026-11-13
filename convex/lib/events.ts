@@ -3,9 +3,9 @@ import type { Doc, Id } from "@/convex/_generated/dataModel";
 import type { MutationCtx, QueryCtx } from "@/convex/_generated/server";
 import { requireAdmin } from "@/convex/lib/auth";
 import {
+  deriveEventLifecycle,
   isPublicEventStatus,
-  isValidStatusTransition,
-  type EventStatus,
+  type EventLifecycle,
 } from "@/shared/event-status";
 
 export async function getPublicEventBySlug(
@@ -36,10 +36,18 @@ export async function requirePublicEventBySlug(
   return found;
 }
 
-export function assertValidStatusTransition(from: EventStatus, to: EventStatus): void {
-  if (!isValidStatusTransition(from, to)) {
-    throw new ConvexError(`Cannot change event status from ${from} to ${to}`);
+export function assertEventLifecycle(event: Doc<"events">): EventLifecycle {
+  const lifecycle = deriveEventLifecycle(event.status);
+
+  if (event.isPublic !== lifecycle.isPublic) {
+    throw new ConvexError("Event visibility does not match its status");
   }
+
+  if (!lifecycle.previewLinkAvailable && event.previewToken !== undefined) {
+    throw new ConvexError("Only a Draft can have a preview link");
+  }
+
+  return lifecycle;
 }
 
 export async function getEventWithMembership(

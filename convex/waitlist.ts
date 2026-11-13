@@ -9,9 +9,8 @@ import { requireEventWithMembership, requirePublicEventBySlug } from "./lib/even
 import { isAcceptingRegistrations, isWaitlistStatus } from "@/shared/event-status";
 import { CAPPED_LIST_READ_LIMIT, toCappedList } from "@/shared/capped-list";
 import { zid } from "convex-helpers/server/zod4";
-import { attendeeEmailSchema, attendeeNameSchema, attendeeSchema } from "@/shared/attendee";
-import { convexErrorMessageSchema } from "@/shared/convex-error";
-import { parseOrThrow, zMutation } from "./lib/zodMutations";
+import { personEmailSchema, personNameSchema, personSchema } from "@/shared/person";
+import { parseOrThrow, userFacingErrorMessage, zMutation } from "./lib/zodMutations";
 import { sendEmail } from "./lib/resend";
 import { eventDashboardUrl, scheduleEventNotification } from "./notifications/notificationTriggers";
 
@@ -20,14 +19,6 @@ const EXPORT_SELECTED_LIMIT = 500;
 const IMPORT_BATCH_LIMIT = 100;
 const BULK_MUTATION_LIMIT = 100;
 const NOTIFICATION_BATCH_LIMIT = 50;
-
-function importErrorMessage(cause: unknown): string {
-  const data = cause instanceof ConvexError ? convexErrorMessageSchema.safeParse(cause.data) : null;
-
-  if (data?.success && data.data.trim()) return data.data;
-
-  return cause instanceof Error ? cause.message : "Import failed";
-}
 
 async function requireOrganiserForEntry(ctx: MutationCtx, entryId: Id<"waitlistEntries">) {
   const entry = await ctx.db.get("waitlistEntries", entryId);
@@ -64,8 +55,8 @@ async function queueNotificationsIfAccepting(ctx: MutationCtx, event: Doc<"event
 export const join = zMutation({
   args: z.object({
     eventSlug: z.string(),
-    name: attendeeNameSchema,
-    email: attendeeEmailSchema,
+    name: personNameSchema,
+    email: personEmailSchema,
   }),
   handler: async (ctx, args) => {
     const { event } = await requirePublicEventBySlug(ctx, args.eventSlug);
@@ -205,16 +196,16 @@ export const importBatch = mutation({
 
     for (const row of rows) {
       try {
-        const attendee = parseOrThrow(attendeeSchema, { name: row.name, email: row.email });
+        const person = parseOrThrow(personSchema, { name: row.name, email: row.email });
 
-        if (seenEmails.has(attendee.email)) throw new ConvexError("Duplicate email in CSV");
-        seenEmails.add(attendee.email);
-        candidates.push({ rowNumber: row.rowNumber, ...attendee });
+        if (seenEmails.has(person.email)) throw new ConvexError("Duplicate email in CSV");
+        seenEmails.add(person.email);
+        candidates.push({ rowNumber: row.rowNumber, ...person });
       } catch (err) {
         failed.push({
           rowNumber: row.rowNumber,
           email: row.email.trim().toLowerCase(),
-          reason: importErrorMessage(err),
+          reason: userFacingErrorMessage(err, "Could not import waitlist entry"),
         });
       }
     }
@@ -272,17 +263,17 @@ export const importBatch = mutation({
 export const update = zMutation({
   args: z.object({
     entryId: zid("waitlistEntries"),
-    name: attendeeNameSchema,
-    email: attendeeEmailSchema,
+    name: personNameSchema,
+    email: personEmailSchema,
   }),
-  handler: async (ctx, { entryId, ...attendee }) => {
+  handler: async (ctx, { entryId, ...person }) => {
     const { entry, event } = await requireOrganiserForEntry(ctx, entryId);
-    await ensureEmailAvailable(ctx, entry.eventId, attendee.email, entryId);
-    const emailChanged = attendee.email !== entry.email;
+    await ensureEmailAvailable(ctx, entry.eventId, person.email, entryId);
+    const emailChanged = person.email !== entry.email;
 
     const patch: Partial<Doc<"waitlistEntries">> = {
-      name: attendee.name,
-      email: attendee.email,
+      name: person.name,
+      email: person.email,
       updatedAt: Date.now(),
     };
 

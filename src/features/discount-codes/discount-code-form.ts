@@ -1,8 +1,9 @@
 import { z } from "zod";
-import { priceFromInput, priceToInput } from "@/lib/format";
+import { priceFromInput, priceToInput } from "@/shared/money";
 import {
   createDiscountCodeArgs,
   discountValueError,
+  VALIDITY_WINDOW_MESSAGES,
   validityWindowError,
   type DiscountCodeType,
 } from "@/shared/discount-codes";
@@ -70,10 +71,10 @@ export function discountCodeFormSchema(ticketPriceCents: number, code?: Discount
       type: fields.type,
       value: z.string().trim(),
       maxUses: optionalWholeNumberInput.pipe(fields.maxUses),
-      validFrom: dateTimeInput("Choose a valid start date and time", code?.validFrom).pipe(
+      validFrom: dateTimeInput(VALIDITY_WINDOW_MESSAGES.validFrom, code?.validFrom).pipe(
         fields.validFrom,
       ),
-      validUntil: dateTimeInput("Choose a valid end date and time", code?.validUntil).pipe(
+      validUntil: dateTimeInput(VALIDITY_WINDOW_MESSAGES.validUntil, code?.validUntil).pipe(
         fields.validUntil,
       ),
       active: fields.active,

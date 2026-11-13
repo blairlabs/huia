@@ -1,3 +1,4 @@
+import { formatPrice } from "@/shared/money";
 import type { EventStatus } from "@/shared/event-status";
 import { formatEventDates, safeText, truncate } from "@/shared/notification-content";
 import type { NotificationEventType } from "@/shared/notification-events";
@@ -6,8 +7,6 @@ const SUMMARY_LIMIT = 1_024;
 const FIELD_LIMIT = 512;
 const PERSON_LIMIT = 256;
 const SUBJECT_LIMIT = 256;
-
-const nzdFormat = new Intl.NumberFormat("en-NZ", { style: "currency", currency: "NZD" });
 
 export type NotificationMessageField = {
   label: string;
@@ -101,10 +100,6 @@ function spaceAvailableFields(event: NotificationEventSummary): NotificationMess
   ];
 }
 
-function amountLabel(amountCents: number): string {
-  return nzdFormat.format(amountCents / 100);
-}
-
 function personName(facts: NotificationFacts): string | undefined {
   return facts.person ? safeText(facts.person, PERSON_LIMIT) : undefined;
 }
@@ -114,7 +109,7 @@ export function buildNotificationMessage(facts: NotificationFacts): Notification
   const event = facts.event;
   const person = personName(facts);
   const count = facts.count ?? 1;
-  const amount = facts.amountCents === undefined ? "" : amountLabel(facts.amountCents);
+  const amount = facts.amountCents === undefined ? "" : formatPrice(facts.amountCents);
   let title = "Notification";
   let summary = "";
   let fields = event ? eventFields(event) : [];

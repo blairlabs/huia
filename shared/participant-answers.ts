@@ -36,43 +36,36 @@ export function isAnswerEmpty(
   return raw.trim() === "";
 }
 
-function answerTypeSchema(
+function answerTypeError(
   field: AnswerFieldForValidation,
+  raw: ParticipantAnswerValue | undefined,
   archived: boolean,
-): z.ZodType<string | boolean> {
-  if (field.type === "checkbox") {
-    return z.boolean({ error: `${field.label} must be a yes/no value` });
-  }
+): string | null {
+  if (raw === undefined || raw === null) return null;
 
-  const text = z.string({ error: `${field.label} must be text` });
+  const isYesNo = raw === true || raw === false;
 
-  if (field.type !== "select" || archived) return text;
+  if (field.type === "checkbox") return isYesNo ? null : `${field.label} must be a yes/no value`;
 
-  return text.refine(
-    (answer) => answer.trim() === "" || (field.options ?? []).includes(answer),
-    `Select a valid ${field.label}`,
-  );
-}
+  if (isYesNo) return `${field.label} must be text`;
 
-export function participantAnswerSchema(
-  field: AnswerFieldForValidation,
-  { archived = false }: { archived?: boolean } = {},
-) {
-  const answer = answerTypeSchema(field, archived).nullable().optional();
+  if (field.type !== "select" || archived || raw.trim() === "") return null;
 
-  if (archived || !field.required) return answer;
-
-  return answer.refine((raw) => !isAnswerEmpty(raw, field.type), `${field.label} is required`);
+  return (field.options ?? []).includes(raw) ? null : `Select a valid ${field.label}`;
 }
 
 export function participantAnswerError(
   field: AnswerFieldForValidation,
   raw: ParticipantAnswerValue | undefined,
-  options?: { archived?: boolean },
+  { archived = false }: { archived?: boolean } = {},
 ): string | null {
-  const result = participantAnswerSchema(field, options).safeParse(raw);
+  const typeError = answerTypeError(field, raw, archived);
 
-  return result.success ? null : (result.error.issues[0]?.message ?? `${field.label} is invalid`);
+  if (typeError) return typeError;
+
+  return !archived && field.required && isAnswerEmpty(raw, field.type)
+    ? `${field.label} is required`
+    : null;
 }
 
 export function validateParticipantAnswers(

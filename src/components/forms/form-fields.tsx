@@ -9,7 +9,7 @@ import { Field, FieldDescription, FieldLabel } from "@/components/ui/field";
 import { FieldErrors } from "@/components/forms/field-errors";
 import { DateTimePicker } from "@/components/date-picker";
 import { Input } from "@/components/ui/input";
-import { APP_LOCALE } from "@/lib/format";
+import { APP_LOCALE } from "@/shared/locale";
 import {
   NumberField,
   NumberFieldDecrement,

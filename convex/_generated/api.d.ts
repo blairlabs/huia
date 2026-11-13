@@ -38,7 +38,6 @@ import type * as lib_batch from "../lib/batch.js";
 import type * as lib_capacity from "../lib/capacity.js";
 import type * as lib_checkIn from "../lib/checkIn.js";
 import type * as lib_confirmationResends from "../lib/confirmationResends.js";
-import type * as lib_email from "../lib/email.js";
 import type * as lib_emulatorUrl from "../lib/emulatorUrl.js";
 import type * as lib_events from "../lib/events.js";
 import type * as lib_geo from "../lib/geo.js";
@@ -119,7 +118,6 @@ declare const fullApi: ApiFromModules<{
   "lib/capacity": typeof lib_capacity;
   "lib/checkIn": typeof lib_checkIn;
   "lib/confirmationResends": typeof lib_confirmationResends;
-  "lib/email": typeof lib_email;
   "lib/emulatorUrl": typeof lib_emulatorUrl;
   "lib/events": typeof lib_events;
   "lib/geo": typeof lib_geo;

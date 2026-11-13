@@ -16,7 +16,7 @@ import {
   verifyNotificationEmailArgs,
   type NotificationConnectionInput,
 } from "@/shared/notification-settings";
-import { zMutation } from "../lib/zodMutations";
+import { validationError, zMutation } from "../lib/zodMutations";
 import { MAX_NOTIFICATIONS_PER_ORG } from "./notificationLimits";
 import { newEmailVerificationState, sendNotificationVerificationEmail } from "./emailVerification";
 import { sendNotification } from "./delivery";
@@ -27,7 +27,7 @@ const EMAIL_VERIFICATION_MAX_ATTEMPTS = 5;
 function connectionOrThrow(input: NotificationConnectionInput) {
   const validation = validateNotificationConnection(input);
 
-  if (!validation.ok) throw new ConvexError(validation.error);
+  if (!validation.ok) throw validationError([validation.field], validation.error);
 
   return validation.connection;
 }

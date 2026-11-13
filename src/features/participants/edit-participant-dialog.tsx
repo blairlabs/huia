@@ -1,7 +1,7 @@
 import { useMutation } from "convex/react";
 import { z } from "zod";
 import { api } from "@/convex/_generated/api";
-import { attendeeEmailSchema, attendeeNameSchema } from "@/shared/attendee";
+import { personEmailSchema, personNameSchema } from "@/shared/person";
 import { participantAnswersSchema, validateParticipantAnswers } from "@/shared/participant-answers";
 import { useAppFormContext } from "@/components/forms/form";
 import { FormDialog } from "@/components/form-dialog";
@@ -31,8 +31,8 @@ function defaultValues(reg: Registration, fields: ParticipantField[]) {
 function participantSchema(fields: ParticipantField[]) {
   return z
     .object({
-      attendeeName: attendeeNameSchema,
-      attendeeEmail: attendeeEmailSchema,
+      attendeeName: personNameSchema,
+      attendeeEmail: personEmailSchema,
       checkedIn: z.boolean(),
       answers: participantAnswersSchema,
     })

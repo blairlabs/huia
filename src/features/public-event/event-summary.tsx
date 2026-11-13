@@ -2,7 +2,8 @@ import type { ReactNode } from "react";
 import { CalendarIcon, MapPinIcon } from "lucide-react";
 import { Row, Stack } from "@/components/layout";
 import { Text } from "@/components/text";
-import { formatEventDates, formatPrice } from "@/lib/format";
+import { formatEventDates } from "@/lib/format";
+import { formatPrice } from "@/shared/money";
 import type { PublicEvent } from "@/features/public-event/use-public-event";
 
 export function EventSummary({

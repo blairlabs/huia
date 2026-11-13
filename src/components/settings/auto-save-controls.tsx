@@ -36,7 +36,7 @@ import {
 } from "@/components/ui/select";
 import { Switch } from "@/components/ui/switch";
 import { Textarea } from "@/components/ui/textarea";
-import { APP_LOCALE } from "@/lib/format";
+import { APP_LOCALE } from "@/shared/locale";
 import { cn } from "@/lib/utils";
 
 const DEBOUNCED_SAVE_MS = 700;

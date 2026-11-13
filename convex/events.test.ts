@@ -273,7 +273,7 @@ test("moving only the start date after the end date is rejected", async () => {
       eventId: event._id,
       startDate: END_DATE + DAY_MS,
     }),
-  ).rejects.toThrow("End date can't be before the start date");
+  ).rejects.toThrow("Start date can't be after the end date");
 });
 
 test("clearing the end date keeps the event on its start date", async () => {

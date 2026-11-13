@@ -3,7 +3,7 @@ import { v, ConvexError } from "convex/values";
 import type { Doc, Id } from "./_generated/dataModel";
 import { mutation, query } from "./_generated/server";
 import type { MutationCtx, QueryCtx } from "./_generated/server";
-import { richTextContent } from "./schema";
+import { richTextContentSchema } from "./schema";
 import { requireAdmin, requireAdminOrganization, requireOrganization } from "./lib/auth";
 import {
   POLICY_URL_FIELDS,
@@ -11,8 +11,7 @@ import {
   updateOrganisationArgs,
   updateTimeZoneArgs,
 } from "@/shared/organisations";
-import { zodToConvexFields } from "convex-helpers/server/zod4";
-import { parseOrThrow, zMutation } from "./lib/zodMutations";
+import { validationError, zMutation } from "./lib/zodMutations";
 import { ICON_MAX_BYTES, imageStoragePreview, validateImageStorage } from "@/convex/lib/images";
 import {
   LOGO_MAX_BYTES,
@@ -168,14 +167,10 @@ export const listPublicEvents = query({
   },
 });
 
-export const updateBranding = mutation({
-  args: {
-    ...zodToConvexFields(updateOrganisationArgs.shape),
-    publicDescription: v.optional(richTextContent),
-  },
-  handler: async (ctx, { publicDescription, ...rawArgs }) => {
+export const updateBranding = zMutation({
+  args: updateOrganisationArgs.extend({ publicDescription: richTextContentSchema.optional() }),
+  handler: async (ctx, { publicDescription, ...rest }) => {
     const org = await requireAdminOrganization(ctx);
-    const rest = parseOrThrow(updateOrganisationArgs, rawArgs);
 
     const patch: Partial<Doc<"organizations">> = { updatedAt: Date.now() };
 
@@ -186,7 +181,7 @@ export const updateBranding = mutation({
     if (publicDescription !== undefined) {
       const descriptionError = publicDescriptionError(publicDescription);
 
-      if (descriptionError) throw new ConvexError(descriptionError);
+      if (descriptionError) throw validationError(["publicDescription"], descriptionError);
 
       patch.publicDescription = publicDescription;
     }

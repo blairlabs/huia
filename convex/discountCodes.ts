@@ -11,7 +11,7 @@ import {
   updateDiscountCodeArgs,
   validityWindowError,
 } from "@/shared/discount-codes";
-import { zMutation } from "./lib/zodMutations";
+import { validationError, zMutation } from "./lib/zodMutations";
 
 function normalizeCode(code: string): string {
   return code.trim().toUpperCase();
@@ -39,13 +39,13 @@ function assertDiscountValue(
 ): void {
   const message = discountValueError(type, value, ticketPriceCents);
 
-  if (message) throw new ConvexError(message);
+  if (message) throw validationError(["value"], message);
 }
 
 function assertValidityWindow(validFrom?: number, validUntil?: number): void {
   const issue = validityWindowError(validFrom, validUntil);
 
-  if (issue) throw new ConvexError(issue.message);
+  if (issue) throw validationError([issue.path], issue.message);
 }
 
 function assertDiscountWindowOpen(codeDoc: Doc<"discountCodes">, now: number): void {

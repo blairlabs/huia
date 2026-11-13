@@ -6,7 +6,7 @@ import { Stack } from "@/components/layout";
 import { Text } from "@/components/text";
 import { Card, CardDescription, CardHeader, CardPanel, CardTitle } from "@/components/ui/card";
 import { toastError } from "@/lib/toast";
-import { attendeeSchema } from "@/shared/attendee";
+import { personSchema } from "@/shared/person";
 
 const DEFAULT_CONFIRMATION = "You're on the waitlist. We'll email you when registration opens.";
 
@@ -22,10 +22,10 @@ export function WaitlistForm({
 
   const form = useAppForm({
     defaultValues: { name: "", email: "" },
-    validators: { onSubmit: attendeeSchema },
+    validators: { onSubmit: personSchema },
     onSubmit: async ({ value }) => {
       try {
-        const parsed = attendeeSchema.parse(value);
+        const parsed = personSchema.parse(value);
         await join({ eventSlug: event, name: parsed.name, email: parsed.email });
         setJoinedName(parsed.name);
         form.reset();

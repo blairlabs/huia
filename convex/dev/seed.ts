@@ -21,7 +21,7 @@ import { assertLocalDeployment } from "../lib/localMode";
 import { incrementFieldAnswerCountsFromValues } from "../lib/participantFieldAnswerCounts";
 import { buildFieldValuesFromFields, insertRegistrationWithTicket } from "../lib/registrations";
 import { parseOrThrow } from "../lib/zodMutations";
-import { attendeeSchema } from "@/shared/attendee";
+import { personSchema } from "@/shared/person";
 import { slugify } from "../lib/slug";
 import { DEFAULT_TIME_ZONE } from "@/shared/time-zone";
 import schema from "../schema";
@@ -221,7 +221,7 @@ async function insertRegistrations(
   const checkIns: { registrationId: Id<"registrations">; at: number }[] = [];
 
   for (const registration of fixture.registrations ?? []) {
-    const { name, email } = parseOrThrow(attendeeSchema, registration);
+    const { name, email } = parseOrThrow(personSchema, registration);
 
     const answers = Object.fromEntries(
       Object.entries(registration.answers ?? {}).map(([key, value]) => {
@@ -368,7 +368,7 @@ async function seedEvent(ctx: MutationCtx, ids: SeededIds, fixture: SeedEvent, i
   const registrations = await insertRegistrations(ctx, event, fields, fixture, organiser);
 
   for (const person of fixture.waitlist ?? []) {
-    const { name, email } = parseOrThrow(attendeeSchema, person);
+    const { name, email } = parseOrThrow(personSchema, person);
     await ctx.db.insert("waitlistEntries", { eventId, name, email, updatedAt: Date.now() });
   }
 

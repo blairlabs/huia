@@ -21,8 +21,7 @@ import {
   eventDateRangeError,
   updateEventArgs,
 } from "@/shared/events";
-import { zodToConvexFields } from "convex-helpers/server/zod4";
-import { parseOrThrow, zMutation } from "./lib/zodMutations";
+import { validationError, zMutation } from "./lib/zodMutations";
 import { assertCoordinates } from "./lib/geo";
 import { isEventFull, spotsRemaining } from "./lib/capacity";
 import { eventDashboardUrl, scheduleEventNotification } from "./notifications/notificationTriggers";
@@ -34,7 +33,7 @@ import { uniqueSlug } from "./lib/slug";
 import { randomToken } from "./lib/tokens";
 import { pendingUploadExpiresAt } from "./uploads";
 import { toPublicOrg } from "./organizations";
-import { eventStatus, richTextContent } from "./schema";
+import { eventStatus, richTextContentSchema } from "./schema";
 import { claimSponsorLogoStorage, isStorageInUse } from "./lib/storageReferences";
 
 function lastDaySort(startDate: number | undefined, endDate: number | undefined) {
@@ -351,15 +350,14 @@ export const duplicate = zMutation({
   },
 });
 
-export const update = mutation({
-  args: {
-    ...zodToConvexFields(updateEventArgs.shape),
-    description: v.optional(richTextContent),
-  },
-  handler: async (ctx, { description, ...rawArgs }) => {
-    const {
+export const update = zMutation({
+  args: updateEventArgs.extend({ description: richTextContentSchema.optional() }),
+  handler: async (
+    ctx,
+    {
       eventId,
       name,
+      description,
       slug,
       location,
       latitude,
@@ -371,8 +369,8 @@ export const update = mutation({
       allowMultipleRegistrationsPerEmail,
       capacity,
       waitlistConfirmationText,
-    } = parseOrThrow(updateEventArgs, rawArgs);
-
+    },
+  ) => {
     const event = await requireEventEditable(ctx, eventId);
 
     const patch: Partial<Doc<"events">> = { updatedAt: Date.now() };
@@ -393,9 +391,13 @@ export const update = mutation({
       const nextStartDate = startDate === undefined ? event.startDate : (startDate ?? undefined);
       const nextEndDate = endDate === undefined ? event.endDate : (endDate ?? undefined);
 
-      const dateRangeError = eventDateRangeError(nextStartDate, nextEndDate);
+      const dateRangeError = eventDateRangeError(
+        nextStartDate,
+        nextEndDate,
+        endDate === undefined ? "startDate" : "endDate",
+      );
 
-      if (dateRangeError) throw new ConvexError(dateRangeError);
+      if (dateRangeError) throw validationError([dateRangeError.path], dateRangeError.message);
 
       patch.startDate = nextStartDate;
       patch.endDate = nextEndDate;

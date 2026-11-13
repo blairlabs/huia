@@ -3,8 +3,8 @@ import { ConvexError } from "convex/values";
 import { internal } from "../_generated/api";
 import type { Doc, Id } from "../_generated/dataModel";
 import type { MutationCtx, QueryCtx } from "../_generated/server";
-import { type ParticipantAnswerValue, participantAnswerSchema } from "@/shared/participant-answers";
-import { parseOrThrow } from "./zodMutations";
+import { type ParticipantAnswerValue, participantAnswerError } from "@/shared/participant-answers";
+import { validationError } from "./zodMutations";
 import { incrementFieldAnswerCountsFromValues } from "@/convex/lib/participantFieldAnswerCounts";
 import { randomToken } from "./tokens";
 import { isEventFull } from "./capacity";
@@ -37,7 +37,9 @@ export function assertParticipantAnswer(
   raw: ParticipantAnswerValue | undefined,
   options?: { archived?: boolean },
 ): void {
-  parseOrThrow(participantAnswerSchema(field, options), raw);
+  const message = participantAnswerError(field, raw, options);
+
+  if (message) throw validationError(["answers", field._id], message);
 }
 
 export function buildFieldValuesFromFields(

@@ -1,5 +1,6 @@
 import { z } from "zod";
 import { zid } from "convex-helpers/server/zod4";
+import { formatPrice } from "./money";
 
 export const discountCodeTypeSchema = z.enum(["percent", "amount", "free"]);
 
@@ -52,8 +53,14 @@ export function discountValueError(
 
   return Number.isInteger(value) && value >= 1 && value <= ticketPriceCents
     ? null
-    : "Amount must be between $0.01 and the ticket price";
+    : `Amount must be between ${formatPrice(1)} and the ticket price`;
 }
+
+export const VALIDITY_WINDOW_MESSAGES = {
+  validFrom: "The validity window start must be a valid date and time",
+  validUntil: "The validity window end must be a valid date and time",
+  order: "The validity window must end after it starts",
+} as const;
 
 function isValidTimestamp(value: number): boolean {
   return Number.isFinite(value) && !Number.isNaN(new Date(value).getTime());
@@ -64,18 +71,15 @@ export function validityWindowError(
   validUntil: number | undefined,
 ): { path: "validFrom" | "validUntil"; message: string } | null {
   if (validFrom !== undefined && !isValidTimestamp(validFrom)) {
-    return {
-      path: "validFrom",
-      message: "The validity window start must be a valid date and time",
-    };
+    return { path: "validFrom", message: VALIDITY_WINDOW_MESSAGES.validFrom };
   }
 
   if (validUntil !== undefined && !isValidTimestamp(validUntil)) {
-    return { path: "validUntil", message: "The validity window end must be a valid date and time" };
+    return { path: "validUntil", message: VALIDITY_WINDOW_MESSAGES.validUntil };
   }
 
   if (validFrom !== undefined && validUntil !== undefined && validFrom >= validUntil) {
-    return { path: "validUntil", message: "The validity window must end after it starts" };
+    return { path: "validUntil", message: VALIDITY_WINDOW_MESSAGES.order };
   }
 
   return null;

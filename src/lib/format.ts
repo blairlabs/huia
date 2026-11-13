@@ -1,4 +1,4 @@
-export const APP_LOCALE = "en-NZ";
+import { APP_LOCALE } from "@/shared/locale";
 
 const eventDateFormat = new Intl.DateTimeFormat(APP_LOCALE, {
   dateStyle: "full",
@@ -101,32 +101,6 @@ function dateTimeFormat(timeZone: string): Intl.DateTimeFormat {
 
 export function formatDateTime(ts: number, timeZone: string): string {
   return dateTimeFormat(timeZone).format(new Date(ts));
-}
-
-export const NZD_INPUT_FORMAT: Intl.NumberFormatOptions = { style: "currency", currency: "NZD" };
-
-const nzdFormat = new Intl.NumberFormat(APP_LOCALE, NZD_INPUT_FORMAT);
-
-export function formatPrice(cents: number): string {
-  return nzdFormat.format(cents / 100);
-}
-
-export function priceToInput(cents: number): string {
-  if (cents <= 0) return "";
-
-  return (cents / 100).toFixed(2);
-}
-
-export function priceToCents(dollars: number): number {
-  return Math.round(dollars * 100);
-}
-
-export function priceFromInput(value: string): number {
-  const parsed = Number.parseFloat(value);
-
-  if (Number.isNaN(parsed) || parsed < 0) return 0;
-
-  return priceToCents(parsed);
 }
 
 export function supportedTimeZones(): string[] {

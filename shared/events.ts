@@ -1,6 +1,7 @@
 import { z } from "zod";
 import { zid } from "convex-helpers/server/zod4";
 import { isValidEmail } from "./email";
+import { formatPrice } from "./money";
 import {
   EVENT_LOCATION_MAX_CHARS,
   MAX_EVENT_CAPACITY,
@@ -32,7 +33,7 @@ export const waitlistConfirmationTextSchema = z
     `Confirmation text must be ${WAITLIST_CONFIRMATION_TEXT_MAX_CHARS} characters or fewer`,
   );
 
-export const PAID_TICKET_PRICE_MESSAGE = "Paid tickets must be at least $0.50";
+export const PAID_TICKET_PRICE_MESSAGE = `Paid tickets must be at least ${formatPrice(MIN_CHARGE_CENTS)}`;
 
 export const paidTicketPriceCentsSchema = z
   .int("Enter the ticket price in whole cents")
@@ -57,11 +58,20 @@ export const eventCapacitySchema = z
     `Capacity must be 0 (unlimited) or a whole number from 1 to ${MAX_EVENT_CAPACITY}`,
   );
 
-export const EVENT_DATE_RANGE_MESSAGE = "End date can't be before the start date";
+type EventDateField = "startDate" | "endDate";
 
-export function eventDateRangeError(startDate: number | undefined, endDate: number | undefined) {
+const EVENT_DATE_RANGE_MESSAGES: Record<EventDateField, string> = {
+  startDate: "Start date can't be after the end date",
+  endDate: "End date can't be before the start date",
+};
+
+export function eventDateRangeError(
+  startDate: number | undefined,
+  endDate: number | undefined,
+  edited: EventDateField,
+) {
   return startDate !== undefined && endDate !== undefined && endDate < startDate
-    ? EVENT_DATE_RANGE_MESSAGE
+    ? { path: edited, message: EVENT_DATE_RANGE_MESSAGES[edited] }
     : undefined;
 }
 

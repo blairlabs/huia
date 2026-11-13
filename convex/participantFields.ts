@@ -10,7 +10,8 @@ import {
   selectOptionsMissing,
   updateParticipantFieldArgs,
 } from "@/shared/participant-fields";
-import { zMutation } from "./lib/zodMutations";
+import { validationError, zMutation } from "./lib/zodMutations";
+import { answerHasValue } from "@/shared/participant-answers";
 import { listParticipantFields } from "@/convex/lib/participantFields";
 import { slugify } from "@/convex/lib/slug";
 import { isReservedVariableKey } from "@/shared/template-variables";
@@ -33,6 +34,30 @@ function sortFields(fields: Doc<"participantFields">[]) {
 
 function fieldHasStoredAnswers(field: Doc<"participantFields">): boolean {
   return field.answerCount > 0;
+}
+
+const PENDING_CHECKOUT_SCAN_LIMIT = 100;
+
+async function fieldAnswerLock(ctx: QueryCtx, eventId: Id<"events">) {
+  const pending = await ctx.db
+    .query("checkoutSessions")
+    .withIndex("by_event_and_status_and_expiry", (q) =>
+      q.eq("eventId", eventId).eq("status", "pending"),
+    )
+    .take(PENDING_CHECKOUT_SCAN_LIMIT);
+
+  const saturated = pending.length === PENDING_CHECKOUT_SCAN_LIMIT;
+
+  const heldByCheckout = new Set(
+    pending.flatMap((checkout) =>
+      Object.entries(checkout.fieldValues)
+        .filter(([, answer]) => answerHasValue(answer.value))
+        .map(([fieldId]) => fieldId),
+    ),
+  );
+
+  return (field: Doc<"participantFields">) =>
+    fieldHasStoredAnswers(field) || saturated || heldByCheckout.has(field._id);
 }
 
 function assertActiveFieldCapacity(fields: Doc<"participantFields">[]): void {
@@ -92,8 +117,10 @@ export const listForEvent = query({
 
     if (!result) return [];
 
+    const hasAnswers = await fieldAnswerLock(ctx, eventId);
+
     return sortFields(result.fields).map((field) =>
-      Object.assign(field, { hasAnswers: fieldHasStoredAnswers(field) }),
+      Object.assign(field, { hasAnswers: hasAnswers(field) }),
     );
   },
 });
@@ -145,17 +172,19 @@ export const update = zMutation({
     await requireEventEditable(ctx, field.eventId);
 
     if (selectOptionsMissing(rest.type ?? field.type, rest.options ?? field.options)) {
-      throw new ConvexError(SELECT_OPTIONS_REQUIRED_MESSAGE);
+      throw validationError(["options"], SELECT_OPTIONS_REQUIRED_MESSAGE);
     }
 
+    const hasAnswers = await fieldAnswerLock(ctx, field.eventId);
+
     if (rest.type !== undefined && rest.type !== field.type) {
-      if (fieldHasStoredAnswers(field)) {
+      if (hasAnswers(field)) {
         throw new ConvexError("Cannot change field type after answers exist");
       }
     }
 
     if (rest.options !== undefined && field.type === "select") {
-      if (fieldHasStoredAnswers(field)) {
+      if (hasAnswers(field)) {
         throw new ConvexError("Cannot change field options after answers exist");
       }
     }

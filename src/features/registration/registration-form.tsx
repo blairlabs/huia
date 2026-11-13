@@ -12,7 +12,7 @@ import { Container, Stack } from "@/components/layout";
 import { Text } from "@/components/text";
 import { Card, CardPanel } from "@/components/ui/card";
 import { api } from "@/convex/_generated/api";
-import { attendeeEmailSchema, attendeeNameSchema } from "@/shared/attendee";
+import { personEmailSchema, personNameSchema } from "@/shared/person";
 import { participantAnswersSchema, validateParticipantAnswers } from "@/shared/participant-answers";
 import {
   clearCheckoutAttempt,
@@ -54,8 +54,8 @@ export function RegistrationForm({
 
   const registrationSchema = z
     .object({
-      attendeeName: attendeeNameSchema,
-      attendeeEmail: attendeeEmailSchema,
+      attendeeName: personNameSchema,
+      attendeeEmail: personEmailSchema,
       answers: participantAnswersSchema,
       discountCode: z.string(),
     })

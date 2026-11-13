@@ -1,7 +1,7 @@
 /// <reference types="vite/client" />
 import { convexTest } from "convex-test";
-import { expect, test } from "vitest";
-import { api } from "./_generated/api";
+import { expect, test, vi } from "vitest";
+import { api, internal } from "./_generated/api";
 import type { Doc } from "./_generated/dataModel";
 import schema from "./schema";
 import {
@@ -9,16 +9,17 @@ import {
   insertEvent,
   insertOrganization,
   insertRegistration,
+  nextSubmissionKey,
 } from "./test/lecternFixtures";
 
 const modules = import.meta.glob(["./**/*.ts", "!./**/*.test.ts"]);
 
-async function setUpEventWithFields() {
+async function setUpEventWithFields({ ticketPriceCents = 0 } = {}) {
   const t = convexTest(schema, modules);
 
   const seeded = await t.run(async (ctx) => {
     const organization = await insertOrganization(ctx);
-    const event = await insertEvent(ctx, { orgId: organization._id });
+    const event = await insertEvent(ctx, { orgId: organization._id, ticketPriceCents });
     const { user } = await insertAdmin(ctx, organization._id);
 
     const insertField = async (
@@ -141,4 +142,71 @@ test("a select Participant Field needs at least one option", async () => {
       required: false,
     }),
   ).rejects.toThrow("Label is required");
+});
+
+test("importing a Registration reports an answer whose type does not match its Participant Field", async () => {
+  const { event, asAdmin, checkboxId, textId } = await setUpEventWithFields();
+
+  const result = await asAdmin.mutation(api.registrations.importBatch, {
+    eventId: event._id,
+    sendConfirmationEmails: false,
+    rows: [
+      {
+        rowNumber: 2,
+        attendeeName: "Ana Ngata",
+        attendeeEmail: "ana@example.com",
+        answers: { [checkboxId]: "yes" },
+      },
+      {
+        rowNumber: 3,
+        attendeeName: "Bea Ngata",
+        attendeeEmail: "bea@example.com",
+        answers: { [textId]: "None" },
+      },
+    ],
+  });
+
+  expect(result.imported).toBe(1);
+  expect(result.failed).toEqual([
+    { rowNumber: 2, email: "ana@example.com", reason: "Photos must be a yes/no value" },
+  ]);
+});
+
+test("a paid checkout rejects an answer whose type does not match its Participant Field", async () => {
+  vi.stubEnv("STRIPE_SECRET_KEY", "sk_test_fixture");
+  const { t, event, checkboxId } = await setUpEventWithFields({ ticketPriceCents: 2_500 });
+
+  await expect(
+    t.mutation(internal.checkouts.lifecycle.prepare, {
+      eventSlug: event.slug,
+      attendeeName: "Ana Ngata",
+      attendeeEmail: "ana@example.com",
+      answers: { [checkboxId]: "yes" },
+      submissionKey: nextSubmissionKey(),
+    }),
+  ).rejects.toThrow("Photos must be a yes/no value");
+  vi.unstubAllEnvs();
+});
+
+test("select options cannot change while a paid checkout holds an answer", async () => {
+  vi.stubEnv("STRIPE_SECRET_KEY", "sk_test_fixture");
+  const { t, event, asAdmin, selectId } = await setUpEventWithFields({ ticketPriceCents: 2_500 });
+
+  const prepared = await t.mutation(internal.checkouts.lifecycle.prepare, {
+    eventSlug: event.slug,
+    attendeeName: "Ana Ngata",
+    attendeeEmail: "ana@example.com",
+    answers: { [selectId]: "S" },
+    submissionKey: nextSubmissionKey(),
+  });
+
+  expect(prepared.kind).toBe("paid");
+
+  const fields = await asAdmin.query(api.participantFields.listForEvent, { eventId: event._id });
+  expect(fields.find((field) => field._id === selectId)?.hasAnswers).toBe(true);
+
+  await expect(
+    asAdmin.mutation(api.participantFields.update, { fieldId: selectId, options: ["M", "L"] }),
+  ).rejects.toThrow("Cannot change field options after answers exist");
+  vi.unstubAllEnvs();
 });

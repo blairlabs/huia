@@ -20,10 +20,9 @@ import { sendConfirmationResend, type ConfirmationResendTarget } from "./lib/con
 import type { ConfirmationSendResult } from "@/shared/confirmation-email";
 import { CAPPED_LIST_READ_LIMIT, toCappedList } from "@/shared/capped-list";
 import { answerHasValue, participantAnswersSchema } from "@/shared/participant-answers";
-import { attendeeEmailSchema, attendeeNameSchema, attendeeSchema } from "@/shared/attendee";
-import { convexErrorMessageSchema } from "@/shared/convex-error";
+import { personEmailSchema, personNameSchema, personSchema } from "@/shared/person";
 import { zid } from "convex-helpers/server/zod4";
-import { parseOrThrow, zMutation } from "./lib/zodMutations";
+import { parseOrThrow, userFacingErrorMessage, zMutation } from "./lib/zodMutations";
 import {
   assertSeatsAvailable,
   isEventFull,
@@ -59,8 +58,8 @@ const SEARCHABLE_TERM = /[\p{L}\p{N}]/u;
 export const register = zMutation({
   args: z.object({
     eventSlug: z.string(),
-    attendeeName: attendeeNameSchema,
-    attendeeEmail: attendeeEmailSchema,
+    attendeeName: personNameSchema,
+    attendeeEmail: personEmailSchema,
     answers: participantAnswersSchema,
   }),
   handler: async (ctx, args) => {
@@ -246,31 +245,31 @@ export const importBatch = mutation({
 
     for (const row of rows) {
       try {
-        const attendee = parseOrThrow(attendeeSchema, {
+        const person = parseOrThrow(personSchema, {
           name: row.attendeeName,
           email: row.attendeeEmail,
         });
 
         if (enforceUniqueEmails) {
-          if (importedEmails.has(attendee.email)) {
+          if (importedEmails.has(person.email)) {
             throw new ConvexError("Duplicate email in CSV");
           }
 
-          await assertEmailAvailableForEvent(ctx, event, attendee.email);
+          await assertEmailAvailableForEvent(ctx, event, person.email);
         }
 
         const fieldValues = buildFieldValuesFromFields(fields, row.answers);
 
         if (seatsLeft <= 0) throw new ConvexError("Event is full");
-        successfulCandidates.push({ name: attendee.name, email: attendee.email, fieldValues });
+        successfulCandidates.push({ name: person.name, email: person.email, fieldValues });
         seatsLeft -= 1;
 
-        if (enforceUniqueEmails) importedEmails.add(attendee.email);
+        if (enforceUniqueEmails) importedEmails.add(person.email);
       } catch (err) {
         failed.push({
           rowNumber: row.rowNumber,
           email: row.attendeeEmail.trim().toLowerCase(),
-          reason: importFailureReason(err),
+          reason: userFacingErrorMessage(err, "Could not import participant"),
         });
       }
     }
@@ -432,8 +431,8 @@ export const removeMany = mutation({
 export const update = zMutation({
   args: z.object({
     registrationId: zid("registrations"),
-    attendeeName: attendeeNameSchema,
-    attendeeEmail: attendeeEmailSchema,
+    attendeeName: personNameSchema,
+    attendeeEmail: personEmailSchema,
     answers: participantAnswersSchema,
     checkedIn: z.boolean(),
   }),
@@ -561,12 +560,6 @@ function mergeFieldDeltas(
   for (const [fieldId, delta] of source) {
     target.set(fieldId, (target.get(fieldId) ?? 0) + delta);
   }
-}
-
-function importFailureReason(cause: unknown): string {
-  const data = cause instanceof ConvexError ? convexErrorMessageSchema.safeParse(cause.data) : null;
-
-  return data?.success && data.data.trim() ? data.data : "Could not import participant";
 }
 
 async function deleteRegistration(

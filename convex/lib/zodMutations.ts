@@ -1,15 +1,18 @@
-import { zodToConvexFields } from "convex-helpers/server/zod4";
+import { zCustomMutation } from "convex-helpers/server/zod4";
+import { NoOp } from "convex-helpers/server/customFunctions";
 import { ConvexError } from "convex/values";
 import type { z } from "zod";
-import { mutation, type MutationCtx } from "../_generated/server";
+import {
+  convexErrorMessageSchema,
+  convexValidationErrorData,
+  type ConvexValidationIssue,
+} from "@/shared/convex-error";
+import { mutation } from "../_generated/server";
 
-function zodConvexError(error: z.ZodError) {
-  const issues = error.issues.map(({ path, message }) => ({
-    path: path.map(String),
-    message,
-  }));
+export const zMutation = zCustomMutation(mutation, NoOp);
 
-  return new ConvexError({ ZodError: issues });
+export function validationError(path: ConvexValidationIssue["path"], message: string) {
+  return new ConvexError(convexValidationErrorData([{ path, message }]));
 }
 
 export function parseOrThrow<Schema extends z.ZodType>(
@@ -18,23 +21,18 @@ export function parseOrThrow<Schema extends z.ZodType>(
 ): z.output<Schema> {
   const parsed = schema.safeParse(value);
 
-  if (!parsed.success) throw zodConvexError(parsed.error);
+  if (parsed.success) return parsed.data;
 
-  return parsed.data;
+  throw new ConvexError(
+    convexValidationErrorData(
+      parsed.error.issues.map(({ path, message }) => ({ path: path.map(String), message })),
+    ),
+  );
 }
 
-export function zMutation<Schema extends z.ZodObject, Returns>(definition: {
-  args: Schema;
-  handler: (ctx: MutationCtx, args: z.output<Schema>) => Promise<Returns>;
-}) {
-  return mutation({
-    args: zodToConvexFields(definition.args.shape),
-    handler: async (ctx, rawArgs) => {
-      const parsed = await definition.args.safeParseAsync(rawArgs);
+export function userFacingErrorMessage(cause: unknown, fallback: string): string {
+  const parsed =
+    cause instanceof ConvexError ? convexErrorMessageSchema.safeParse(cause.data) : null;
 
-      if (!parsed.success) throw zodConvexError(parsed.error);
-
-      return definition.handler(ctx, parsed.data);
-    },
-  });
+  return parsed?.success ? parsed.data : fallback;
 }

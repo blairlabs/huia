@@ -35,7 +35,8 @@ import { DeleteEventDialog } from "@/features/events/delete-event-dialog";
 import { EventPreviewLink } from "@/features/events/event-preview-link";
 import { ParticipantFieldsManager } from "@/features/events/participant-fields-manager";
 import { eventStatusLabel } from "@/features/events/event-status";
-import { eventDateFromInput, eventDateToInput, NZD_INPUT_FORMAT, priceToCents } from "@/lib/format";
+import { eventDateFromInput, eventDateToInput } from "@/lib/format";
+import { centsToPrice, NZD_INPUT_FORMAT, priceToCents } from "@/shared/money";
 import { toast, toastError } from "@/lib/toast";
 import { uploadFileWithWorkflow } from "@/lib/upload-workflow";
 import type { EventDoc } from "@/lib/convex-queries";
@@ -47,12 +48,13 @@ import {
   eventDateRangeError,
   eventNameSchema,
   eventSlugSchema,
+  PAID_TICKET_PRICE_MESSAGE,
   paidTicketPriceCentsSchema,
   waitlistConfirmationTextSchema,
 } from "@/shared/events";
 import { schemaValidator } from "@/lib/schema-validator";
 
-const MIN_TICKET_PRICE = MIN_CHARGE_CENTS / 100;
+const MIN_TICKET_PRICE = centsToPrice(MIN_CHARGE_CENTS);
 
 const validateEventName = schemaValidator(eventNameSchema);
 const validateEventSlug = schemaValidator(eventSlugSchema);
@@ -199,7 +201,11 @@ export function EventGeneralSettings({
               value={startDate}
               errorLabel="Could not save the start date"
               validate={(value) =>
-                eventDateRangeError(eventDateFromInput(value), eventDateFromInput(endDate))
+                eventDateRangeError(
+                  eventDateFromInput(value),
+                  eventDateFromInput(endDate),
+                  "startDate",
+                )?.message
               }
               onSave={(value) => update({ eventId, startDate: eventDateFromInput(value) ?? null })}
             />
@@ -211,7 +217,11 @@ export function EventGeneralSettings({
               min={startDate || undefined}
               errorLabel="Could not save the end date"
               validate={(value) =>
-                eventDateRangeError(eventDateFromInput(startDate), eventDateFromInput(value))
+                eventDateRangeError(
+                  eventDateFromInput(startDate),
+                  eventDateFromInput(value),
+                  "endDate",
+                )?.message
               }
               onSave={(value) => update({ eventId, endDate: eventDateFromInput(value) ?? null })}
             />
@@ -406,13 +416,13 @@ function TicketPricingSection({ event }: { event: EventDoc }) {
             control="narrow"
             description={
               isPaid
-                ? "In NZD. Paid tickets must be at least $0.50."
-                : "Enter a price to start charging. Paid tickets must be at least $0.50."
+                ? `In NZD. ${PAID_TICKET_PRICE_MESSAGE}.`
+                : `Enter a price to start charging. ${PAID_TICKET_PRICE_MESSAGE}.`
             }
           >
             <AutoSaveNumber
               id="ticket-price"
-              value={isPaid ? event.ticketPriceCents / 100 : null}
+              value={isPaid ? centsToPrice(event.ticketPriceCents) : null}
               min={MIN_TICKET_PRICE}
               step={0.01}
               format={NZD_INPUT_FORMAT}

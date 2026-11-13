@@ -1,7 +1,8 @@
 import { defineSchema, defineTable } from "convex/server";
 import { v, type Infer, type Validator } from "convex/values";
 import { vEmailId } from "@convex-dev/resend";
-import { zodToConvex } from "convex-helpers/server/zod4";
+import { convexToZod, zodToConvex } from "convex-helpers/server/zod4";
+import { z } from "zod";
 import { discountCodeTypeSchema } from "@/shared/discount-codes";
 import { notificationEventType } from "@/shared/notification-events";
 import {
@@ -78,6 +79,8 @@ export const richTextContent = v.object({
 });
 
 export type RichTextContent = Infer<typeof richTextContent>;
+
+export const richTextContentSchema = convexToZod(richTextContent).pipe(z.custom<RichTextContent>());
 
 export const membershipStatus = v.union(v.literal("active"), v.literal("inactive"));
 

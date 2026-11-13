@@ -3,15 +3,15 @@ import { pixelBasedPreset, type TailwindConfig } from "react-email";
 export const emailDesignTokens = {
   colors: {
     background: "#ffffff",
-    foreground: "#09090b",
-    muted: "#f4f4f5",
-    "muted-foreground": "#71717b",
-    border: "#e4e4e7",
-    primary: "#c6005c",
-    "primary-foreground": "#fdf2f8",
+    foreground: "#262626",
+    muted: "#f5f5f5",
+    "muted-foreground": "#686868",
+    border: "#ebebeb",
+    primary: "#262626",
+    "primary-foreground": "#fafafa",
   },
-  radius: "14px",
-  fontFamily: "IBM Plex Sans Variable",
+  radius: "10px",
+  fontFamily: "Geist Variable",
 } as const;
 
 const FALLBACK_FONTS = ["-apple-system", "Segoe UI", "Roboto", "Helvetica", "Arial", "sans-serif"];

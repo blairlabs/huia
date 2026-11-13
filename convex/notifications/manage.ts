@@ -2,9 +2,8 @@ import { ConvexError, v } from "convex/values";
 import { internal } from "../_generated/api";
 import type { Doc, Id } from "../_generated/dataModel";
 import { action, internalQuery, mutation, query } from "../_generated/server";
-import type { ActionCtx, MutationCtx, QueryCtx } from "../_generated/server";
+import type { MutationCtx, QueryCtx } from "../_generated/server";
 import { requireAdminOrganization } from "../lib/auth";
-import { isEmailConfigured, sendEmail } from "../lib/resend";
 import { notificationChannel } from "./notificationChannels";
 import {
   connectionFromNotification,
@@ -13,17 +12,14 @@ import {
   validateNotificationConnection,
   type NotificationConnectionInput,
 } from "./notificationConnection";
-import { buildDiscordTestNotification } from "@/shared/notification-discord";
-import { buildNotificationTestEmail } from "@/shared/notification-email";
 import {
   normalizeNotificationEvents,
   notificationEventType,
   type NotificationEventType,
 } from "@/shared/notification-events";
-import { postNotificationJson, type NotificationDeliveryOutcome } from "./notificationHttp";
 import { MAX_NOTIFICATIONS_PER_ORG } from "./notificationLimits";
-import { buildPushoverTestNotification, PUSHOVER_ENDPOINT } from "@/shared/notification-pushover";
 import { newEmailVerificationState, sendNotificationVerificationEmail } from "./emailVerification";
+import { sendNotification } from "./delivery";
 import { brandFor, storedFingerprint, type NotificationTarget } from "./targets";
 
 const LABEL_LIMIT = 80;
@@ -49,66 +45,6 @@ function connectionOrThrow(input: NotificationConnectionInput) {
   if (!validation.ok) throw new ConvexError(validation.error);
 
   return validation.connection;
-}
-
-async function sendTestNotification(
-  ctx: ActionCtx,
-  target: NotificationTarget,
-): Promise<NotificationDeliveryOutcome> {
-  switch (target.connection.channel) {
-    case "discord":
-      return await postNotificationJson(
-        target.connection.webhookUrl,
-        buildDiscordTestNotification(target.brand),
-        "Discord",
-      );
-    case "pushover":
-      return await postNotificationJson(
-        PUSHOVER_ENDPOINT,
-        buildPushoverTestNotification(target.connection, target.brand),
-        "Pushover",
-      );
-    case "email": {
-      if (!isEmailConfigured()) {
-        return {
-          ok: false,
-          status: 0,
-          retryAfterMs: 0,
-          error: "Email delivery is not configured",
-        };
-      }
-
-      try {
-        const email = buildNotificationTestEmail(target.brand);
-
-        const sent = await sendEmail(ctx, {
-          to: target.connection.address,
-          replyTo: null,
-          subject: email.subject,
-          html: email.html,
-          idempotencyKey: `notification-test:${crypto.randomUUID()}`,
-        });
-
-        await ctx.runMutation(internal.notifications.emailDelivery.recordSent, {
-          notificationId: target.notificationId,
-          fingerprint: target.fingerprint,
-          purpose: "test",
-          ...("resendEmailId" in sent
-            ? { resendEmailId: sent.resendEmailId }
-            : { devOutboxId: sent.devOutboxId }),
-        });
-
-        return { ok: true };
-      } catch (err) {
-        return {
-          ok: false,
-          status: 0,
-          retryAfterMs: 0,
-          error: err instanceof Error ? err.message : "Test email failed",
-        };
-      }
-    }
-  }
 }
 
 async function notificationsForOrg(ctx: QueryCtx, orgId: Id<"organizations">) {
@@ -418,7 +354,16 @@ export const sendTest = action({
       throw new ConvexError("Verify the email address before sending a test message");
     }
 
-    const outcome = await sendTestNotification(ctx, target);
+    const outcome = await sendNotification(
+      ctx,
+      target,
+      { kind: "test" },
+      {
+        purpose: "test",
+        idempotencyKey: `notification-test:${crypto.randomUUID()}`,
+        emailErrorLabel: "Test email failed",
+      },
+    );
 
     if (!outcome.ok) {
       await ctx.runMutation(internal.notifications.delivery.recordDelivery, {

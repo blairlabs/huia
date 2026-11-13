@@ -5,7 +5,7 @@ import {
   ProgressTrack,
   ProgressValue,
 } from "@/components/ui/progress";
-import type { CsvImportProgress } from "@/components/csv-import/use-csv-import";
+import type { CsvImportProgress } from "@/components/csv-import/csv-import-state";
 
 export function CsvImportProgressBar({
   progress,

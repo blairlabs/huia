@@ -1,5 +1,12 @@
 import jsQR from "jsqr";
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useReducer, useRef } from "react";
+import {
+  cameraFailureForName,
+  scannerError,
+  scannerReducer,
+  scannerSupported,
+  startingScannerState,
+} from "@/features/check-in/scanner-state";
 
 type BarcodeFormat = "qr_code";
 
@@ -128,8 +135,7 @@ export function useCameraQrScanner({
   duplicateCooldownMs = 2500,
 }: UseCameraQrScannerOptions) {
   const videoRef = useRef<HTMLVideoElement>(null);
-  const [supported, setSupported] = useState(true);
-  const [error, setError] = useState<string | null>(null);
+  const [state, dispatch] = useReducer(scannerReducer, startingScannerState());
   const lastScanRef = useRef<{ value: string; at: number } | null>(null);
   const onScanRef = useRef(onScan);
 
@@ -141,8 +147,7 @@ export function useCameraQrScanner({
     if (typeof window === "undefined") return;
 
     if (!navigator.mediaDevices?.getUserMedia) {
-      // eslint-disable-next-line react-you-might-not-need-an-effect/no-adjust-state-on-prop-change, react/set-state-in-effect -- Camera support is an external-system check.
-      setSupported(false);
+      dispatch({ type: "unsupported" });
 
       return;
     }
@@ -151,8 +156,7 @@ export function useCameraQrScanner({
     const detector = barcodeDetector ?? createCanvasQrDetector();
 
     if (!detector) {
-      // eslint-disable-next-line react-you-might-not-need-an-effect/no-adjust-state-on-prop-change -- Detector support is an external-system check.
-      setSupported(false);
+      dispatch({ type: "unsupported" });
 
       return;
     }
@@ -240,7 +244,6 @@ export function useCameraQrScanner({
 
     async function start() {
       try {
-        setError(null);
         stream = await navigator.mediaDevices.getUserMedia({
           video: { facingMode: { ideal: "environment" } },
           audio: false,
@@ -264,33 +267,15 @@ export function useCameraQrScanner({
         videoFrameApi = readVideoFrameCallbackApi(video);
         video.srcObject = stream;
         await video.play();
+        dispatch({ type: "stream-started" });
         scheduleNextFrame();
       } catch (err) {
         stopStream();
 
         if (cancelled) return;
 
-        if (err instanceof DOMException) {
-          if (err.name === "NotAllowedError" || err.name === "SecurityError") {
-            setError("Camera access was denied.");
-
-            return;
-          }
-
-          if (err.name === "NotFoundError" || err.name === "OverconstrainedError") {
-            setError("No usable camera was found.");
-
-            return;
-          }
-
-          if (err.name === "NotReadableError") {
-            setError("The camera is already in use.");
-
-            return;
-          }
-        }
-
-        setError("The camera could not be started.");
+        const name = err instanceof DOMException ? err.name : "";
+        dispatch({ type: "camera-error", failure: cameraFailureForName(name) });
       }
     }
 
@@ -307,5 +292,5 @@ export function useCameraQrScanner({
     };
   }, [duplicateCooldownMs]);
 
-  return { error, supported, videoRef };
+  return { error: scannerError(state), supported: scannerSupported(state), videoRef };
 }

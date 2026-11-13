@@ -1,4 +1,4 @@
-import { useEffect, useId, useRef, useState, type ReactNode } from "react";
+import { useEffect, useId, useReducer, useRef, useState, type ReactNode } from "react";
 import { CloudUploadIcon, FileIcon, XIcon } from "lucide-react";
 import { Button, type buttonVariants } from "@/components/ui/button";
 import { Spinner } from "@/components/ui/spinner";
@@ -315,6 +315,73 @@ function resetFileInput(inputRef: FileInputRef) {
   if (inputRef.current) inputRef.current.value = "";
 }
 
+export type UploadWidgetState =
+  | { status: "idle" }
+  | { status: "selected"; files: File[] }
+  | { status: "uploading"; files: File[] }
+  | { status: "error"; errors: string[] };
+
+export type UploadWidgetEvent =
+  | { type: "files-selected"; files: File[]; errors: string[] }
+  | { type: "upload-started" }
+  | { type: "upload-succeeded" }
+  | { type: "upload-failed"; message: string }
+  | { type: "reset" };
+
+export type UploadWidgetView = {
+  selectedFiles: File[];
+  uploading: boolean;
+  errors: string[];
+};
+
+const EMPTY_FILES: File[] = [];
+
+const EMPTY_ERRORS: string[] = [];
+
+export function idleUploadWidgetState(): UploadWidgetState {
+  return { status: "idle" };
+}
+
+export function uploadWidgetReducer(
+  state: UploadWidgetState,
+  event: UploadWidgetEvent,
+): UploadWidgetState {
+  switch (event.type) {
+    case "files-selected":
+      if (event.errors.length > 0) return { status: "error", errors: event.errors };
+
+      return event.files.length > 0
+        ? { status: "selected", files: event.files }
+        : { status: "idle" };
+
+    case "upload-started":
+      return state.status === "selected" ? { status: "uploading", files: state.files } : state;
+
+    case "upload-succeeded":
+      return state.status === "uploading" ? { status: "idle" } : state;
+
+    case "upload-failed":
+      return state.status === "uploading" ? { status: "error", errors: [event.message] } : state;
+
+    case "reset":
+      return { status: "idle" };
+  }
+}
+
+export function uploadWidgetView(state: UploadWidgetState): UploadWidgetView {
+  switch (state.status) {
+    case "selected":
+    case "uploading":
+      return { selectedFiles: state.files, uploading: state.status === "uploading", errors: [] };
+
+    case "error":
+      return { selectedFiles: EMPTY_FILES, uploading: false, errors: state.errors };
+
+    case "idle":
+      return { selectedFiles: EMPTY_FILES, uploading: false, errors: EMPTY_ERRORS };
+  }
+}
+
 function useUploadState({
   accept,
   maxBytes,
@@ -323,27 +390,24 @@ function useUploadState({
   onUpload,
   inputRef,
 }: UploadCommonProps & { inputRef: FileInputRef }) {
-  const [selectedFiles, setSelectedFiles] = useState<File[]>([]);
-  const [uploading, setUploading] = useState(false);
-  const [errors, setErrors] = useState<string[]>([]);
+  const [state, dispatch] = useReducer(uploadWidgetReducer, idleUploadWidgetState());
+  const view = uploadWidgetView(state);
 
   function resetSelection() {
-    setSelectedFiles([]);
-    setErrors([]);
+    dispatch({ type: "reset" });
     resetFileInput(inputRef);
   }
 
   async function handleFiles(fileList: FileList | File[]) {
-    if (disabled || uploading) return;
+    if (disabled || view.uploading) return;
 
-    const { files, errors: validationErrors } = validateFiles(Array.from(fileList), {
+    const { files, errors } = validateFiles(Array.from(fileList), {
       accept,
       maxBytes,
       multiple,
     });
 
-    setErrors(validationErrors);
-    setSelectedFiles(files);
+    dispatch({ type: "files-selected", files, errors });
 
     if (files.length === 0) {
       resetFileInput(inputRef);
@@ -351,21 +415,19 @@ function useUploadState({
       return;
     }
 
-    setUploading(true);
+    dispatch({ type: "upload-started" });
 
     try {
       await onUpload(files);
-      setSelectedFiles([]);
+      dispatch({ type: "upload-succeeded" });
     } catch (err) {
-      setErrors([messageFromUploadError(err)]);
-      setSelectedFiles([]);
+      dispatch({ type: "upload-failed", message: messageFromUploadError(err) });
     } finally {
-      setUploading(false);
       resetFileInput(inputRef);
     }
   }
 
-  return { selectedFiles, uploading, errors, handleFiles, resetSelection };
+  return { ...view, handleFiles, resetSelection };
 }
 
 export function UploadButton({

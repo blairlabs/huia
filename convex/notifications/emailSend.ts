@@ -95,6 +95,7 @@ export const sendVerificationEmail = internalAction({
       internal.notifications.emailVerification.verificationEmailData,
       {
         notificationId,
+        now: Date.now(),
       },
     );
 

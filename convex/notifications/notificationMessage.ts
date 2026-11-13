@@ -1,3 +1,4 @@
+import { v, type Infer, type ObjectType } from "convex/values";
 import type { EventStatus } from "@/shared/event-status";
 import { formatEventDates, safeText, truncate } from "@/shared/notification-content";
 import type { NotificationEventType } from "@/shared/notification-events";
@@ -8,6 +9,36 @@ const PERSON_LIMIT = 256;
 const SUBJECT_LIMIT = 256;
 
 const nzdFormat = new Intl.NumberFormat("en-NZ", { style: "currency", currency: "NZD" });
+
+export const notificationMessageValidator = v.object({
+  title: v.string(),
+  person: v.optional(v.string()),
+  summary: v.string(),
+  fields: v.array(
+    v.object({
+      label: v.string(),
+      value: v.string(),
+      inline: v.boolean(),
+    }),
+  ),
+  url: v.optional(v.string()),
+  timestamp: v.number(),
+});
+
+export const notificationContentValidator = v.union(
+  v.object({ kind: v.literal("message"), message: notificationMessageValidator }),
+  v.object({ kind: v.literal("test") }),
+);
+
+export type NotificationContent = Infer<typeof notificationContentValidator>;
+
+export const notificationDeliveryRequestValidator = {
+  purpose: v.union(v.literal("notification"), v.literal("test")),
+  idempotencyKey: v.string(),
+  emailErrorLabel: v.string(),
+};
+
+export type NotificationDeliveryRequest = ObjectType<typeof notificationDeliveryRequestValidator>;
 
 export type NotificationMessageField = {
   label: string;

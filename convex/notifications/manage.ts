@@ -18,7 +18,10 @@ import {
   type NotificationEventType,
 } from "@/shared/notification-events";
 import { MAX_NOTIFICATIONS_PER_ORG } from "./notificationLimits";
-import { newEmailVerificationState, sendNotificationVerificationEmail } from "./emailVerification";
+import {
+  newEmailVerificationState,
+  scheduleNotificationVerificationEmail,
+} from "./emailVerification";
 import { sendNotification } from "./delivery";
 import { brandFor, storedFingerprint, type NotificationTarget } from "./targets";
 
@@ -106,16 +109,7 @@ export const create = mutation({
       updatedAt: now,
     });
 
-    if (verification && connection.channel === "email") {
-      await sendNotificationVerificationEmail(ctx, {
-        notificationId,
-        fingerprint: notificationFingerprint(connection),
-        address: connection.address,
-        code: verification.emailVerificationCode,
-        expiresAt: verification.emailVerificationExpiresAt,
-        brand: await brandFor(ctx, org),
-      });
-    }
+    if (verification) await scheduleNotificationVerificationEmail(ctx, notificationId);
 
     return notificationId;
   },
@@ -184,16 +178,7 @@ export const update = mutation({
       ...emailFields,
     });
 
-    if (verification && connection.channel === "email") {
-      await sendNotificationVerificationEmail(ctx, {
-        notificationId: existing._id,
-        fingerprint: notificationFingerprint(connection),
-        address: connection.address,
-        code: verification.emailVerificationCode,
-        expiresAt: verification.emailVerificationExpiresAt,
-        brand: await brandFor(ctx, org),
-      });
-    }
+    if (verification) await scheduleNotificationVerificationEmail(ctx, existing._id);
   },
 });
 
@@ -212,14 +197,14 @@ async function emailNotificationForAdmin(
     throw new ConvexError("This Notification does not use email");
   }
 
-  return { notification, address: notification.connection.address };
+  return notification;
 }
 
 export const verifyEmail = mutation({
   args: { notificationId: v.id("notifications"), code: v.string() },
   handler: async (ctx, args) => {
     const org = await requireAdminOrganization(ctx);
-    const { notification } = await emailNotificationForAdmin(ctx, org._id, args.notificationId);
+    const notification = await emailNotificationForAdmin(ctx, org._id, args.notificationId);
 
     if (notification.emailVerifiedAt !== undefined) return { ok: true as const };
 
@@ -277,29 +262,16 @@ export const resendEmailVerification = mutation({
   handler: async (ctx, args) => {
     const org = await requireAdminOrganization(ctx);
 
-    const { notification, address } = await emailNotificationForAdmin(
-      ctx,
-      org._id,
-      args.notificationId,
-    );
+    const notification = await emailNotificationForAdmin(ctx, org._id, args.notificationId);
 
-    if (notification.emailVerifiedAt !== undefined) return { ok: true as const };
-
-    const verification = newEmailVerificationState();
+    if (notification.emailVerifiedAt !== undefined) return;
 
     await ctx.db.patch("notifications", notification._id, {
-      ...verification,
+      ...newEmailVerificationState(),
       emailVerificationError: undefined,
     });
 
-    return await sendNotificationVerificationEmail(ctx, {
-      notificationId: notification._id,
-      fingerprint: notificationFingerprint(notification.connection),
-      address,
-      code: verification.emailVerificationCode,
-      expiresAt: verification.emailVerificationExpiresAt,
-      brand: await brandFor(ctx, org),
-    });
+    await scheduleNotificationVerificationEmail(ctx, notification._id);
   },
 });
 

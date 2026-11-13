@@ -2,12 +2,10 @@ import { v } from "convex/values";
 import { internal } from "../_generated/api";
 import { internalAction, internalMutation, internalQuery } from "../_generated/server";
 import type { ActionCtx } from "../_generated/server";
-import { isEmailConfigured, sendEmail } from "../lib/resend";
 import {
   buildDiscordNotification,
   buildDiscordTestNotification,
 } from "@/shared/notification-discord";
-import { buildNotificationEmail, buildNotificationTestEmail } from "@/shared/notification-email";
 import { notificationEventType, type NotificationEventType } from "@/shared/notification-events";
 import {
   isRetryableNotificationOutcome,
@@ -21,7 +19,11 @@ import {
   buildPushoverTestNotification,
   PUSHOVER_ENDPOINT,
 } from "@/shared/notification-pushover";
-import type { NotificationMessage } from "./notificationMessage";
+import {
+  notificationMessageValidator,
+  type NotificationContent,
+  type NotificationDeliveryRequest,
+} from "./notificationMessage";
 import {
   connectionFromNotification,
   isNotificationReadyToDeliver,
@@ -32,31 +34,6 @@ import { redactNotificationError } from "./notificationError";
 
 type NotificationDeliveryContext = NotificationTarget & {
   enabledEvents: NotificationEventType[];
-};
-
-const notificationMessageValidator = v.object({
-  title: v.string(),
-  person: v.optional(v.string()),
-  summary: v.string(),
-  fields: v.array(
-    v.object({
-      label: v.string(),
-      value: v.string(),
-      inline: v.boolean(),
-    }),
-  ),
-  url: v.optional(v.string()),
-  timestamp: v.number(),
-});
-
-export type NotificationContent =
-  | { kind: "message"; message: NotificationMessage }
-  | { kind: "test" };
-
-export type NotificationDeliveryRequest = {
-  purpose: "notification" | "test";
-  idempotencyKey: string;
-  emailErrorLabel: string;
 };
 
 export async function sendNotification(
@@ -82,49 +59,15 @@ export async function sendNotification(
           : buildPushoverNotification(target.connection, target.brand, content.message),
         "Pushover",
       );
-    case "email": {
-      if (!isEmailConfigured()) {
-        return {
-          ok: false,
-          status: 0,
-          retryAfterMs: 0,
-          error: "Email delivery is not configured",
-        };
-      }
-
-      try {
-        const email =
-          content.kind === "test"
-            ? buildNotificationTestEmail(target.brand)
-            : buildNotificationEmail(target.brand, content.message);
-
-        const sent = await sendEmail(ctx, {
-          to: target.connection.address,
-          replyTo: null,
-          subject: email.subject,
-          html: email.html,
-          idempotencyKey: request.idempotencyKey,
-        });
-
-        await ctx.runMutation(internal.notifications.emailDelivery.recordSent, {
-          notificationId: target.notificationId,
-          fingerprint: target.fingerprint,
-          purpose: request.purpose,
-          ...("resendEmailId" in sent
-            ? { resendEmailId: sent.resendEmailId }
-            : { devOutboxId: sent.devOutboxId }),
-        });
-
-        return { ok: true };
-      } catch (err) {
-        return {
-          ok: false,
-          status: 0,
-          retryAfterMs: 0,
-          error: err instanceof Error ? err.message : request.emailErrorLabel,
-        };
-      }
-    }
+    case "email":
+      return await ctx.runAction(internal.notifications.emailSend.sendNotificationEmail, {
+        notificationId: target.notificationId,
+        fingerprint: target.fingerprint,
+        address: target.connection.address,
+        brand: target.brand,
+        content,
+        ...request,
+      });
   }
 }
 

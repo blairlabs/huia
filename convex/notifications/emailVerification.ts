@@ -1,9 +1,9 @@
+import { v } from "convex/values";
 import type { Id } from "../_generated/dataModel";
 import { internal } from "../_generated/api";
-import type { MutationCtx } from "../_generated/server";
-import { isEmailConfigured, sendEmail } from "../lib/resend";
-import type { NotificationBrand } from "@/shared/notification-content";
-import { buildNotificationVerificationEmail } from "@/shared/notification-email";
+import { internalMutation, internalQuery, type MutationCtx } from "../_generated/server";
+import { notificationFingerprint } from "./notificationConnection";
+import { brandFor } from "./targets";
 
 const VERIFICATION_CODE_LENGTH = 6;
 const VERIFICATION_CODE_MODULUS = 1_000_000;
@@ -16,8 +16,6 @@ export type EmailVerificationState = {
   emailVerificationExpiresAt: number;
   emailVerificationAttempts: number;
 };
-
-export type VerificationEmailResult = { ok: true } | { ok: false; error: string };
 
 function newVerificationCode(): string {
   const bytes = crypto.getRandomValues(new Uint8Array(4));
@@ -38,60 +36,72 @@ function redactAddress(address: string, value: string): string {
   return value.replaceAll(address, "[email address]").slice(0, ERROR_MAX_CHARS);
 }
 
-export async function sendNotificationVerificationEmail(
+export async function scheduleNotificationVerificationEmail(
   ctx: MutationCtx,
-  args: {
-    notificationId: Id<"notifications">;
-    fingerprint: string;
-    address: string;
-    code: string;
-    expiresAt: number;
-    brand: NotificationBrand;
-  },
-): Promise<VerificationEmailResult> {
-  try {
-    if (!isEmailConfigured()) throw new Error("Email delivery is not configured");
-
-    const email = buildNotificationVerificationEmail({
-      brand: args.brand,
-      address: args.address,
-      code: args.code,
-      expiresInMinutes: Math.max(1, Math.round((args.expiresAt - Date.now()) / 60_000)),
-    });
-
-    const sent = await sendEmail(ctx, {
-      to: args.address,
-      replyTo: null,
-      subject: email.subject,
-      html: email.html,
-      idempotencyKey: `notification-verification:${args.notificationId}:${args.code}`,
-    });
-
-    await ctx.runMutation(internal.notifications.emailDelivery.recordSent, {
-      notificationId: args.notificationId,
-      fingerprint: args.fingerprint,
-      purpose: "verification",
-      ...("resendEmailId" in sent
-        ? { resendEmailId: sent.resendEmailId }
-        : { devOutboxId: sent.devOutboxId }),
-    });
-
-    await ctx.db.patch("notifications", args.notificationId, {
-      emailVerificationSentAt: Date.now(),
-      emailVerificationError: undefined,
-    });
-
-    return { ok: true };
-  } catch (err) {
-    const error = redactAddress(
-      args.address,
-      err instanceof Error ? err.message : "Verification email could not be sent",
-    );
-
-    await ctx.db.patch("notifications", args.notificationId, {
-      emailVerificationError: error,
-    });
-
-    return { ok: false, error };
-  }
+  notificationId: Id<"notifications">,
+): Promise<void> {
+  await ctx.scheduler.runAfter(0, internal.notifications.emailSend.sendVerificationEmail, {
+    notificationId,
+  });
 }
+
+export const verificationEmailData = internalQuery({
+  args: { notificationId: v.id("notifications") },
+  handler: async (ctx, args) => {
+    const notification = await ctx.db.get("notifications", args.notificationId);
+
+    if (
+      !notification ||
+      notification.connection.channel !== "email" ||
+      notification.emailVerifiedAt !== undefined ||
+      !notification.emailVerificationCode ||
+      !notification.emailVerificationExpiresAt
+    ) {
+      return null;
+    }
+
+    const org = await ctx.db.get("organizations", notification.orgId);
+
+    if (!org) return null;
+
+    return {
+      address: notification.connection.address,
+      code: notification.emailVerificationCode,
+      expiresAt: notification.emailVerificationExpiresAt,
+      fingerprint: notificationFingerprint(notification.connection),
+      brand: await brandFor(ctx, org),
+    };
+  },
+});
+
+export const recordVerificationEmail = internalMutation({
+  args: {
+    notificationId: v.id("notifications"),
+    code: v.string(),
+    error: v.union(v.string(), v.null()),
+  },
+  handler: async (ctx, args) => {
+    const notification = await ctx.db.get("notifications", args.notificationId);
+
+    if (
+      !notification ||
+      notification.connection.channel !== "email" ||
+      notification.emailVerificationCode !== args.code
+    ) {
+      return;
+    }
+
+    if (args.error === null) {
+      await ctx.db.patch("notifications", notification._id, {
+        emailVerificationSentAt: Date.now(),
+        emailVerificationError: undefined,
+      });
+
+      return;
+    }
+
+    await ctx.db.patch("notifications", notification._id, {
+      emailVerificationError: redactAddress(notification.connection.address, args.error),
+    });
+  },
+});

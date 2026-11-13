@@ -58,14 +58,7 @@ export function NotificationVerificationDialog({
     setResending(true);
 
     try {
-      const result = await resend({ notificationId: notification._id });
-
-      if (!result.ok) {
-        toast.error(result.error);
-
-        return;
-      }
-
+      await resend({ notificationId: notification._id });
       toast.success("Verification email sent");
     } catch (err) {
       toastError(err, "Could not send the verification email");

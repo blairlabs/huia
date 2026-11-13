@@ -68,7 +68,6 @@ export function SaveStatus() {
         pending={pending > 0}
         label="Changes save automatically"
         pendingLabel="Saving…"
-        className="justify-items-start"
       />
     </output>
   );

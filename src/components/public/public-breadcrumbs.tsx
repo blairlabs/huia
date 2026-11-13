@@ -18,7 +18,7 @@ type PublicBreadcrumbOrg = {
 function OrgCrumbContent({ org }: { org: PublicBreadcrumbOrg }) {
   return (
     <span className="inline-flex min-w-0 items-center gap-2 leading-none">
-      <EntityAvatar seed={org._id} name={org.name} src={org.iconUrl} className="size-5" />
+      <EntityAvatar seed={org._id} name={org.name} src={org.iconUrl} size={20} />
       <span className="truncate leading-none">{org.name}</span>
     </span>
   );

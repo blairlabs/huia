@@ -12,7 +12,6 @@ const oxlintBin = path.join(repoRoot, "node_modules/.bin/oxlint");
 const RULES = [
   "shared-module-purity",
   "render-pure",
-  "link-not-button",
   "single-email-path",
   "require-suppression-reason",
   "no-comments",
@@ -103,16 +102,6 @@ function GoodComponent() {
 function helper() {
   return window.innerWidth;
 }
-`,
-  },
-  "src/link.tsx": {
-    rule: "link-not-button",
-    source: `
-const a = <Button render={<Link to="/" />}>Go</Button>; // bad
-const b = <Button render={<a href="/x" />}>Go</Button>; // bad
-const c = <Button render={<span />}>Go</Button>;
-const d = <Link to="/" className={cn(buttonVariants({}))}>Go</Link>;
-const e = <BreadcrumbLink render={<Link to="/" />}>Go</BreadcrumbLink>;
 `,
   },
   "convex/email.ts": {

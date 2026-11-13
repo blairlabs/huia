@@ -1,4 +1,4 @@
-import { Card, CardContent, CardHeader } from "@/components/ui/card";
+import { Card, CardPanel, CardHeader } from "@/components/ui/card";
 import { Skeleton } from "@/components/ui/skeleton";
 import { LineSkeleton } from "@/components/line-skeleton";
 import { Stack } from "@/components/layout";
@@ -17,32 +17,15 @@ export function FormFieldSkeleton({ className = "w-full" }: { className?: string
   );
 }
 
-export function SettingsTabsHeaderSkeleton({ tabs }: { tabs: readonly string[] }) {
-  return (
-    <>
-      <LineSkeleton className="text-2xl font-semibold tracking-tight w-32" />
-
-      <div className="flex w-full gap-1 overflow-x-auto rounded-lg bg-muted p-[3px] sm:w-fit">
-        {tabs.map((tab, index) => (
-          <Skeleton
-            key={tab}
-            className={index === 0 ? "h-7 w-16 rounded-md bg-background" : "h-7 w-24 rounded-md"}
-          />
-        ))}
-      </div>
-    </>
-  );
-}
-
 function StatCardSkeleton() {
   return (
     <Card>
       <CardHeader>
         <LineSkeleton className="text-sm font-medium text-muted-foreground w-20" />
       </CardHeader>
-      <CardContent>
+      <CardPanel>
         <LineSkeleton className="text-3xl font-semibold tabular-nums w-16" />
-      </CardContent>
+      </CardPanel>
     </Card>
   );
 }
@@ -68,13 +51,13 @@ export function EventRowsSkeleton({ count = 3 }: { count?: number }) {
     <Stack gap={2}>
       {Array.from({ length: count }, (_, i) => (
         <Card key={i} className="py-0">
-          <CardContent className="flex items-center justify-between py-4">
+          <CardPanel className="flex items-center justify-between py-4">
             <Stack gap={1}>
               <LineSkeleton className="text-sm font-medium w-48" />
               <LineSkeleton className="text-sm text-muted-foreground w-36" />
             </Stack>
             <Skeleton className="h-5 w-16 rounded-4xl" />
-          </CardContent>
+          </CardPanel>
         </Card>
       ))}
     </Stack>

@@ -1,11 +1,9 @@
 import { createFileRoute, Link, notFound } from "@tanstack/react-router";
 import { useQuery } from "@tanstack/react-query";
 import { convexQuery } from "@convex-dev/react-query";
-import { HugeiconsIcon } from "@hugeicons/react";
-import { ViewIcon } from "@hugeicons/core-free-icons";
+import { CalendarIcon, EyeIcon } from "lucide-react";
 import { api } from "@/convex/_generated/api";
-import { buttonVariants } from "@/components/ui/button";
-import { Empty, EmptyDescription, EmptyHeader, EmptyTitle } from "@/components/ui/empty";
+import { Button } from "@/components/ui/button";
 import { Row, Stack } from "@/components/layout";
 import { Text } from "@/components/text";
 import { EventListRow } from "@/features/events/event-list-row";
@@ -14,8 +12,8 @@ import { DashboardContentSkeleton } from "@/components/skeletons/dashboard-conte
 import { EventRowsSkeleton } from "@/components/skeletons/skeleton-parts";
 import { env } from "@/lib/env";
 import { formatEventDates } from "@/lib/format";
-import { cn } from "@/lib/utils";
 import { useOrg } from "@/lib/use-org";
+import { EmptyState } from "@/components/empty-state";
 
 export const Route = createFileRoute("/dashboard/")({ component: OrgOverview });
 
@@ -45,15 +43,10 @@ function OrgOverview() {
     <Stack gap={6}>
       <Row className="items-start justify-between">
         <Text variant="title">{org.name}</Text>
-        <a
-          href={env.VITE_APP_URL}
-          target="_blank"
-          rel="noreferrer"
-          className={cn(buttonVariants({ size: "lg" }))}
-        >
-          <HugeiconsIcon icon={ViewIcon} size={16} />
+        <Button render={<Link to={env.VITE_APP_URL} target="_blank" rel="noreferrer" />}>
+          <EyeIcon size={16} />
           View public page
-        </a>
+        </Button>
       </Row>
 
       <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
@@ -85,22 +78,17 @@ function OrgOverview() {
             ))}
           </Stack>
         ) : (
-          <Empty className="border">
-            <EmptyHeader>
-              <EmptyTitle>No active events</EmptyTitle>
-              <EmptyDescription>
-                Current, upcoming, and draft events will appear here. Create and manage events on
-                the{" "}
-                <Link
-                  to="/dashboard/events"
-                  className="underline underline-offset-2 hover:text-foreground"
-                >
-                  Events
-                </Link>{" "}
-                page.
-              </EmptyDescription>
-            </EmptyHeader>
-          </Empty>
+          <EmptyState
+            bordered
+            icon={CalendarIcon}
+            title="No active events"
+            description="Current, upcoming, and draft events will appear here."
+            action={
+              <Button size="sm" variant="outline" render={<Link to="/dashboard/events" />}>
+                Go to Events
+              </Button>
+            }
+          />
         )}
       </Stack>
     </Stack>

@@ -5,17 +5,21 @@ import { useFieldContext, useFormContext } from "@/components/forms/form-context
 import { BaseSubmitButton } from "@/components/forms/submit-button";
 import { meetsDirtyRequirement } from "@/hooks/use-synced-form";
 import { Checkbox } from "@/components/ui/checkbox";
-import {
-  Field,
-  FieldDescription,
-  FieldError,
-  FieldLabel,
-  type FieldErrorValue,
-} from "@/components/ui/field";
+import { Field, FieldDescription, FieldLabel } from "@/components/ui/field";
+import { FieldErrors } from "@/components/forms/field-errors";
+import { DateTimePicker } from "@/components/date-picker";
 import { Input } from "@/components/ui/input";
+import { APP_LOCALE } from "@/lib/format";
+import {
+  NumberField,
+  NumberFieldDecrement,
+  NumberFieldGroup,
+  NumberFieldIncrement,
+  NumberFieldInput,
+} from "@/components/ui/number-field";
 import {
   Select,
-  SelectContent,
+  SelectPopup,
   SelectItem,
   SelectTrigger,
   SelectValue,
@@ -26,6 +30,8 @@ import { Row, Stack } from "@/components/layout";
 import { Switch } from "@/components/ui/switch";
 
 type FieldValue = string | boolean | null;
+
+type FieldErrorValue = React.ComponentProps<typeof FieldErrors>["errors"][number];
 
 function isText(value: unknown): value is string {
   return typeof value === "string";
@@ -57,7 +63,7 @@ function FieldShell({
 }: BaseFieldProps & {
   htmlFor: string;
   isInvalid: boolean;
-  errors: FieldErrorValue[];
+  errors: ReadonlyArray<FieldErrorValue>;
   inlineLabel?: React.ReactNode;
   children: React.ReactNode;
 }) {
@@ -69,11 +75,11 @@ function FieldShell({
   );
 
   return (
-    <Field data-invalid={isInvalid}>
+    <Field invalid={isInvalid}>
       {inlineLabel ?? labelNode}
       {children}
       {description ? <FieldDescription>{description}</FieldDescription> : null}
-      {isInvalid ? <FieldError errors={errors} /> : null}
+      {isInvalid ? <FieldErrors errors={errors} /> : null}
     </Field>
   );
 }
@@ -104,6 +110,91 @@ function TextField({ label, description, required, id, ...props }: TextFieldProp
         onBlur={field.handleBlur}
         onChange={(e) => field.handleChange(e.target.value)}
         aria-invalid={isInvalid}
+        {...props}
+      />
+    </FieldShell>
+  );
+}
+
+type NumberInputFieldProps = BaseFieldProps & {
+  min?: number;
+  max?: number;
+  step?: number;
+  format?: Intl.NumberFormatOptions;
+  placeholder?: string;
+  disabled?: boolean;
+};
+
+function numberFromInput(value: string): number | null {
+  if (value.trim() === "") return null;
+  const parsed = Number(value);
+
+  return Number.isFinite(parsed) ? parsed : null;
+}
+
+function NumberInputField({
+  label,
+  description,
+  required,
+  id,
+  placeholder,
+  ...props
+}: NumberInputFieldProps) {
+  const { field, isInvalid } = useFieldState<string>();
+  const fieldId = id ?? field.name;
+
+  return (
+    <FieldShell
+      label={label}
+      description={description}
+      required={required}
+      htmlFor={fieldId}
+      isInvalid={isInvalid}
+      errors={field.state.meta.errors}
+    >
+      <NumberField
+        id={fieldId}
+        name={field.name}
+        locale={APP_LOCALE}
+        value={numberFromInput(field.state.value ?? "")}
+        onValueChange={(next) => field.handleChange(next === null ? "" : String(next))}
+        {...props}
+      >
+        <NumberFieldGroup>
+          <NumberFieldDecrement />
+          <NumberFieldInput
+            placeholder={placeholder}
+            onBlur={field.handleBlur}
+            aria-invalid={isInvalid || undefined}
+          />
+          <NumberFieldIncrement />
+        </NumberFieldGroup>
+      </NumberField>
+    </FieldShell>
+  );
+}
+
+type DateFieldProps = BaseFieldProps & { min?: string; disabled?: boolean };
+
+function DateTimeField({ label, description, required, id, ...props }: DateFieldProps) {
+  const { field, isInvalid } = useFieldState<string>();
+  const fieldId = id ?? field.name;
+
+  return (
+    <FieldShell
+      label={label}
+      description={description}
+      required={required}
+      htmlFor={fieldId}
+      isInvalid={isInvalid}
+      errors={field.state.meta.errors}
+    >
+      <DateTimePicker
+        id={fieldId}
+        value={field.state.value ?? ""}
+        onValueChange={(next) => field.handleChange(next)}
+        onBlur={field.handleBlur}
+        invalid={isInvalid}
         {...props}
       />
     </FieldShell>
@@ -184,13 +275,13 @@ function SelectField({
         >
           <SelectValue placeholder={placeholder} />
         </SelectTrigger>
-        <SelectContent align="start">
+        <SelectPopup align="start">
           {options.map((option) => (
             <SelectItem key={option.value} value={option.value}>
               {option.label}
             </SelectItem>
           ))}
-        </SelectContent>
+        </SelectPopup>
       </Select>
     </FieldShell>
   );
@@ -259,12 +350,12 @@ function InlineSwitchLayout({
   description?: React.ReactNode;
   required?: boolean;
   isInvalid: boolean;
-  errors: FieldErrorValue[];
+  errors: ReadonlyArray<FieldErrorValue>;
   switchControl: React.ReactNode;
 }) {
   return (
-    <Field data-invalid={isInvalid}>
-      <Row className="justify-between">
+    <Field invalid={isInvalid}>
+      <Row className="w-full justify-between">
         <Stack gap={0}>
           <FieldLabel htmlFor={fieldId}>
             {label}
@@ -274,7 +365,7 @@ function InlineSwitchLayout({
         </Stack>
         {switchControl}
       </Row>
-      {isInvalid ? <FieldError errors={errors} /> : null}
+      {isInvalid ? <FieldErrors errors={errors} /> : null}
     </Field>
   );
 }
@@ -353,7 +444,7 @@ type SubmitButtonProps = Omit<
   React.ComponentProps<typeof BaseSubmitButton>,
   "disabled" | "pending"
 > & {
-  pendingLabel?: React.ReactNode;
+  pendingLabel?: string;
   requireDirty?: boolean;
   requireNonEmpty?: string[];
 };
@@ -401,6 +492,8 @@ function SubmitButton({
 export {
   CheckboxField,
   ColorPickerField,
+  DateTimeField,
+  NumberInputField,
   SelectField,
   SubmitButton,
   SwitchField,

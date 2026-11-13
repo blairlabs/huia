@@ -1,8 +1,7 @@
 import { useMemo, useState } from "react";
 import { Link } from "@tanstack/react-router";
 import { useConvex, useAction } from "convex/react";
-import { toast } from "sonner";
-import { toastError } from "@/lib/toast";
+import { toast, toastError } from "@/lib/toast";
 import {
   type ColumnDef,
   type ColumnFiltersState,
@@ -10,16 +9,14 @@ import {
   type ColumnVisibilityState,
   useTable,
 } from "@tanstack/react-table";
-import { HugeiconsIcon } from "@hugeicons/react";
-import { Delete02Icon, Mail01Icon, PrinterIcon } from "@hugeicons/core-free-icons";
+import { MailIcon, PrinterIcon, UsersIcon } from "lucide-react";
 import { api } from "@/convex/_generated/api";
 import type { Id } from "@/convex/_generated/dataModel";
 import { Badge } from "@/components/ui/badge";
-import { Button, buttonVariants } from "@/components/ui/button";
+import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import type { DataTableFeatures } from "@/components/ui/data-table";
 import { Text } from "@/components/text";
-import { cn } from "@/lib/utils";
 import { answerHasValue } from "@/shared/participant-answers";
 import { useBadgePrint } from "@/features/printables/use-badge-print";
 import { BulkActionsBar } from "@/components/data-table/bulk-actions-bar";
@@ -113,7 +110,7 @@ function ActionsCell({
         },
         {
           label: resending ? "Sending confirmation…" : "Resend confirmation",
-          icon: Mail01Icon,
+          icon: MailIcon,
           onClick: () => void handleResend(),
         },
       ]}
@@ -163,7 +160,7 @@ const checkInColumn: ColumnDef<DataTableFeatures, Registration> = {
   cell: ({ row }) => {
     const checked = Boolean(row.getValue("checkIn"));
 
-    return checked ? <Badge>Checked in</Badge> : <Text variant="muted">—</Text>;
+    return checked ? <Badge variant="success">Checked in</Badge> : <Text variant="muted">—</Text>;
   },
   filterFn: (row, _columnId, filterValue: string) => {
     if (filterValue === "all") return true;
@@ -288,6 +285,7 @@ export function ParticipantsDataTable({
       toolbar={
         <>
           <Input
+            size="sm"
             placeholder="Search by name or email…"
             value={globalFilter}
             onChange={(e) => setGlobalFilter(e.target.value)}
@@ -314,29 +312,32 @@ export function ParticipantsDataTable({
         </>
       }
       bulkBar={
-        <BulkActionsBar selectedCount={selectedCount}>
-          <Link
-            to="/dashboard/events/$event/printables"
-            params={{ event: eventId }}
-            search={{ ids: selectedIds.join(",") }}
-            className={cn(buttonVariants({ variant: "outline", size: "sm" }))}
+        <BulkActionsBar
+          selectedCount={selectedCount}
+          onExportSelected={() => void exportSelected(selectedIds)}
+          exportingSelected={exportingSelected}
+          onDelete={() => setBulkDeleteOpen(true)}
+        >
+          <Button
+            variant="outline"
+            size="sm"
+            render={
+              <Link
+                to="/dashboard/events/$event/printables"
+                params={{ event: eventId }}
+                search={{ ids: selectedIds.join(",") }}
+              />
+            }
           >
-            <HugeiconsIcon icon={PrinterIcon} size={16} />
+            <PrinterIcon size={16} />
             Print badges
-          </Link>
-          <CsvExportButton
-            onClick={() => void exportSelected(selectedIds)}
-            exporting={exportingSelected}
-          />
-          <Button variant="destructive" size="sm" onClick={() => setBulkDeleteOpen(true)}>
-            <HugeiconsIcon icon={Delete02Icon} size={16} />
-            Delete
           </Button>
         </BulkActionsBar>
       }
       table={table}
       emptyState={
         <DataTableEmptyState
+          icon={UsersIcon}
           isEmpty={registrations.length === 0}
           emptyTitle="No participants yet"
           emptyDescription="Participants will appear here once they register."

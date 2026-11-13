@@ -17,6 +17,7 @@ import { LINE_FONT_SIZE_MIN_PT } from "@/shared/badge-config";
 import { interpolate } from "@/shared/template-variables";
 
 export {
+  DEFAULT_BADGE_FONT_FAMILY,
   DEFAULT_LINE_TEXT_COLOR,
   LINE_FONT_SIZE_MIN_PT,
   LINE_FONT_SIZE_MAX_PT,

@@ -1,4 +1,4 @@
-import { Card, CardAction, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
+import { Card, CardAction, CardPanel, CardHeader, CardTitle } from "@/components/ui/card";
 import { Label } from "@/components/ui/label";
 import { Switch } from "@/components/ui/switch";
 import { Stack } from "@/components/layout";
@@ -45,7 +45,7 @@ export function CutGuidesCard({
         </CardAction>
       </CardHeader>
       {cutGuides.enabled ? (
-        <CardContent>
+        <CardPanel>
           <Stack gap={3}>
             <Stack gap={2}>
               <Label htmlFor="cut-guide-colour">Colour</Label>
@@ -74,7 +74,7 @@ export function CutGuidesCard({
             <FieldError message={fieldIssue("cutGuides.color")} />
             <FieldError message={fieldIssue("cutGuides.strokeWidthMm")} />
           </Stack>
-        </CardContent>
+        </CardPanel>
       ) : null}
     </Card>
   );

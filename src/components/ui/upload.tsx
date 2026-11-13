@@ -1,6 +1,5 @@
 import { useEffect, useId, useRef, useState, type ReactNode } from "react";
-import { HugeiconsIcon } from "@hugeicons/react";
-import { Cancel01Icon, CloudUploadIcon, File01Icon } from "@hugeicons/core-free-icons";
+import { CloudUploadIcon, FileIcon, XIcon } from "lucide-react";
 import { Button, type buttonVariants } from "@/components/ui/button";
 import { Spinner } from "@/components/ui/spinner";
 import { Row, Stack } from "@/components/layout";
@@ -206,7 +205,7 @@ function UploadErrors({ errors }: { errors: string[] }) {
   return (
     <Stack gap={1} role="alert">
       {errors.map((error) => (
-        <p key={error} className="text-sm text-destructive">
+        <p key={error} className="text-sm text-destructive-foreground">
           {error}
         </p>
       ))}
@@ -229,22 +228,21 @@ function PreviewCard({
 }) {
   return (
     <div
-      className={cn("overflow-hidden rounded-lg border bg-muted/30", large ? "w-full" : "min-w-0")}
+      className={cn(
+        "overflow-hidden rounded-xl border bg-card shadow-xs/5",
+        large ? "w-full" : "min-w-0",
+      )}
     >
       <div
         className={cn(
-          "flex items-center justify-center bg-background",
+          "flex items-center justify-center bg-muted/72",
           large ? "h-48 p-2" : "aspect-square",
         )}
       >
         {url ? (
           <img src={url} alt={alt} className="max-h-full max-w-full object-contain" />
         ) : (
-          <HugeiconsIcon
-            icon={File01Icon}
-            size={large ? 32 : 24}
-            className="text-muted-foreground"
-          />
+          <FileIcon size={large ? 32 : 24} className="text-muted-foreground" />
         )}
       </div>
       <div className="min-w-0 border-t px-2 py-1.5">
@@ -492,11 +490,11 @@ export function UploadDropzone({
     <Stack gap={2} className={className}>
       <div
         className={cn(
-          "rounded-xl border border-dashed bg-transparent p-4 transition-colors outline-none",
-          dragActive && "border-primary",
-          isDisabled && "cursor-not-allowed opacity-60",
+          "rounded-xl border border-dashed border-input bg-background p-4 ring-ring/24 transition-[background-color,border-color,box-shadow] outline-none dark:bg-input/32",
+          dragActive && "border-ring bg-accent",
+          isDisabled && "cursor-not-allowed opacity-64",
           !isDisabled &&
-            "cursor-pointer focus-visible:border-ring focus-visible:ring-3 focus-visible:ring-ring/50",
+            "cursor-pointer hover:bg-accent/50 focus-visible:border-ring focus-visible:ring-[3px]",
         )}
         role="button"
         tabIndex={isDisabled ? -1 : 0}
@@ -533,8 +531,8 @@ export function UploadDropzone({
       >
         <Stack gap={4}>
           <div className="flex flex-col items-center gap-3 text-center sm:flex-row sm:text-left">
-            <span className="flex size-10 shrink-0 items-center justify-center rounded-full bg-muted text-muted-foreground">
-              {isBusy ? <Spinner /> : <HugeiconsIcon icon={CloudUploadIcon} size={22} />}
+            <span className="relative flex size-9 shrink-0 items-center justify-center rounded-md border bg-card text-foreground shadow-sm/5">
+              {isBusy ? <Spinner /> : <CloudUploadIcon size={22} />}
             </span>
             <Stack gap={1} className="min-w-0 flex-1">
               <p className="text-sm font-medium">Choose files or drag and drop</p>
@@ -557,7 +555,7 @@ export function UploadDropzone({
               {onRemove ? (
                 <Button
                   type="button"
-                  variant="destructive"
+                  variant="destructive-outline"
                   size="sm"
                   onClick={(event) => {
                     event.stopPropagation();
@@ -585,7 +583,7 @@ export function UploadDropzone({
                   }}
                   disabled={isBusy}
                 >
-                  <HugeiconsIcon icon={Cancel01Icon} size={14} />
+                  <XIcon size={14} />
                   Reset
                 </button>
               </Row>

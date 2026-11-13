@@ -5,7 +5,7 @@ import appCss from "../styles.css?url";
 import { AppAuthProvider } from "@/lib/auth";
 import type { RouterContext } from "@/lib/router-context";
 import { ThemeProvider } from "@/components/theme-provider";
-import { Toaster } from "@/components/ui/sonner";
+import { ToastProvider } from "@/components/ui/toast";
 import { NotFound } from "@/components/not-found";
 import { RouteErrorScreen } from "@/components/route-error";
 
@@ -31,8 +31,11 @@ function RootDocument({ children }: { children: ReactNode }) {
       </head>
       <body>
         <ThemeProvider defaultTheme="system" storageKey="theme">
-          <AppAuthProvider>{children}</AppAuthProvider>
-          <Toaster richColors />
+          <ToastProvider>
+            <div className="isolate">
+              <AppAuthProvider>{children}</AppAuthProvider>
+            </div>
+          </ToastProvider>
         </ThemeProvider>
         <Scripts />
       </body>

@@ -1,6 +1,7 @@
+import { PendingLabel } from "@/components/pending-label";
 import { useState } from "react";
 import { useMutation } from "convex/react";
-import { toast } from "sonner";
+import { toast, toastError } from "@/lib/toast";
 import { z } from "zod";
 import { api } from "@/convex/_generated/api";
 import { useAppFormContext } from "@/components/forms/form";
@@ -9,7 +10,6 @@ import { Stack } from "@/components/layout";
 import { Text } from "@/components/text";
 import { Button } from "@/components/ui/button";
 import type { NotificationRecord } from "@/features/notifications/notification-types";
-import { toastError } from "@/lib/toast";
 
 const verificationSchema = z.object({
   code: z
@@ -108,7 +108,7 @@ export function NotificationVerificationDialog({
           onClick={() => void handleResend()}
           disabled={resending}
         >
-          {resending ? "Sending…" : "Resend code"}
+          <PendingLabel pending={resending} label="Resend code" pendingLabel="Sending…" />
         </Button>
       </Stack>
     </FormDialog>

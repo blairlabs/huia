@@ -1,9 +1,9 @@
+import { PendingLabel } from "@/components/pending-label";
 import { useState } from "react";
 import { Link, notFound } from "@tanstack/react-router";
 import { useQueries, useQuery, useSuspenseQuery } from "@tanstack/react-query";
 import type { FunctionReturnType } from "convex/server";
-import { HugeiconsIcon } from "@hugeicons/react";
-import { Calendar03Icon, Location01Icon } from "@hugeicons/core-free-icons";
+import { CalendarIcon, MapPinIcon } from "lucide-react";
 import type { api } from "@/convex/_generated/api";
 import { hasRichTextContent } from "@/shared/rich-text-plain-text";
 import { Brand } from "@/components/brand";
@@ -14,25 +14,19 @@ import { PolicyLinks } from "@/components/public/policy-links";
 import { Text } from "@/components/text";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
-import { Card, CardContent, CardFooter, CardHeader, CardTitle } from "@/components/ui/card";
-import {
-  Empty,
-  EmptyContent,
-  EmptyDescription,
-  EmptyHeader,
-  EmptyTitle,
-} from "@/components/ui/empty";
+import { Card, CardPanel, CardFooter, CardHeader, CardTitle } from "@/components/ui/card";
 import { Skeleton } from "@/components/ui/skeleton";
 import { LineSkeleton } from "@/components/line-skeleton";
 import { formatEventDates, formatPrice } from "@/lib/format";
 import { orgPageQuery, publicEventsQuery } from "@/features/organisation/queries";
 import { useToday } from "@/features/organisation/use-today";
+import { EmptyState } from "@/components/empty-state";
 
 type PublicEvent = FunctionReturnType<typeof api.organizations.listPublicEvents>["page"][number];
 
 function EventCard({ event }: { event: PublicEvent }) {
   return (
-    <Card className="h-full pt-0 transition-shadow hover:shadow-md">
+    <Card className="h-full overflow-hidden transition-shadow hover:shadow-md">
       <Link to="/events/$event" params={{ event: event.slug }} className="block">
         <div className="aspect-[16/9] bg-muted">
           {event.imageUrl ? (
@@ -59,16 +53,16 @@ function EventCard({ event }: { event: PublicEvent }) {
           {event.spotsRemaining === 0 ? <Badge variant="secondary">Full</Badge> : null}
         </Row>
       </CardHeader>
-      <CardContent className="flex-1">
+      <CardPanel className="flex-1">
         <Stack gap={3}>
           <Stack gap={2} className="text-sm text-muted-foreground">
             <Row gap={2}>
-              <HugeiconsIcon icon={Calendar03Icon} size={16} />
+              <CalendarIcon size={16} />
               <span>{formatEventDates(event.startDate, event.endDate)}</span>
             </Row>
             {event.location ? (
               <Row gap={2}>
-                <HugeiconsIcon icon={Location01Icon} size={16} />
+                <MapPinIcon size={16} />
                 <span>{event.location}</span>
               </Row>
             ) : null}
@@ -77,7 +71,7 @@ function EventCard({ event }: { event: PublicEvent }) {
             <p className="line-clamp-3 text-sm text-muted-foreground">{event.excerpt}</p>
           ) : null}
         </Stack>
-      </CardContent>
+      </CardPanel>
       <CardFooter className="justify-between">
         <span className="text-sm text-muted-foreground">
           {event.ticketPriceCents > 0 ? formatPrice(event.ticketPriceCents) : "Free"}
@@ -101,12 +95,12 @@ function EventCardsSkeleton() {
           <CardHeader>
             <LineSkeleton className="w-40 text-base font-medium" />
           </CardHeader>
-          <CardContent>
+          <CardPanel>
             <Stack gap={2}>
               <LineSkeleton className="w-36 text-sm" />
               <LineSkeleton className="w-28 text-sm" />
             </Stack>
-          </CardContent>
+          </CardPanel>
         </Card>
       ))}
     </div>
@@ -185,49 +179,51 @@ function OrgPageContent({
         </Container>
 
         <Container as="main" size="5xl" className="py-0 pb-24">
-          <Stack gap={4}>
-            <Stack gap={4}>
-              <Stack gap={3}>
-                <Text variant="title">{page.org.name}</Text>
-                {hasRichTextContent(page.org.publicDescription) ? (
-                  <RichTextRenderer content={page.org.publicDescription} />
-                ) : null}
-                <PolicyLinks org={page.org} className="text-muted-foreground" />
-              </Stack>
-              <Text variant="heading">Upcoming events</Text>
+          <Stack gap={8}>
+            <Stack gap={3}>
+              <Text variant="title">{page.org.name}</Text>
+              {hasRichTextContent(page.org.publicDescription) ? (
+                <RichTextRenderer content={page.org.publicDescription} />
+              ) : null}
+              <PolicyLinks org={page.org} className="text-muted-foreground" />
             </Stack>
 
-            {events.status === "LoadingFirstPage" ? (
-              <EventCardsSkeleton />
-            ) : events.results.length > 0 ? (
-              <Stack gap={6}>
-                <div className="grid gap-6 md:grid-cols-2 lg:grid-cols-3">
-                  {events.results.map((event) => (
-                    <EventCard key={event._id} event={event} />
-                  ))}
-                </div>
-                {canLoadMore ? (
-                  <Button
-                    variant="outline"
-                    className="w-fit"
-                    disabled={events.status === "LoadingMore"}
-                    onClick={events.loadMore}
-                  >
-                    {events.status === "LoadingMore" ? "Loading…" : "Load more events"}
-                  </Button>
-                ) : null}
-              </Stack>
-            ) : (
-              <Empty>
-                <EmptyHeader>
-                  <EmptyTitle>No upcoming events yet</EmptyTitle>
-                  <EmptyDescription>
-                    Check back soon for upcoming events from {page.org.name}.
-                  </EmptyDescription>
-                </EmptyHeader>
-                <EmptyContent />
-              </Empty>
-            )}
+            <Stack gap={4}>
+              <Text variant="heading">Upcoming events</Text>
+
+              {events.status === "LoadingFirstPage" ? (
+                <EventCardsSkeleton />
+              ) : events.results.length > 0 ? (
+                <Stack gap={6}>
+                  <div className="grid gap-6 md:grid-cols-2 lg:grid-cols-3">
+                    {events.results.map((event) => (
+                      <EventCard key={event._id} event={event} />
+                    ))}
+                  </div>
+                  {canLoadMore ? (
+                    <Button
+                      variant="outline"
+                      className="w-fit"
+                      disabled={events.status === "LoadingMore"}
+                      onClick={events.loadMore}
+                    >
+                      <PendingLabel
+                        pending={events.status === "LoadingMore"}
+                        label="Load more events"
+                        pendingLabel="Loading…"
+                      />
+                    </Button>
+                  ) : null}
+                </Stack>
+              ) : (
+                <EmptyState
+                  bordered
+                  icon={CalendarIcon}
+                  title="No upcoming events yet"
+                  description={`Check back soon for upcoming events from ${page.org.name}.`}
+                />
+              )}
+            </Stack>
           </Stack>
         </Container>
       </div>

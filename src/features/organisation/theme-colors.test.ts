@@ -1,7 +1,6 @@
 /// <reference types="node" />
 import { readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
-import type { Oklch } from "@/lib/color";
 import { THEME_DARK_BACKGROUND, THEME_DARK_CARD, THEME_LIGHT_BACKGROUND } from "./theme-colors";
 
 const STYLES = readFileSync(new URL("../../styles.css", import.meta.url), "utf8");
@@ -31,21 +30,42 @@ function declaration(body: string, property: string): string {
     .replace(/;$/u, "");
 }
 
-function oklch(value: string): Oklch {
-  const parts = /^oklch\(([\d.]+) ([\d.]+) ([\d.]+)\)$/u.exec(value);
+const NEUTRAL_950_LIGHTNESS = 0.145;
 
-  if (parts === null) throw new Error(`Expected an oklch triple, got ${value}`);
+function greyToSrgb(lightness: number): number {
+  const linear = lightness ** 3;
 
-  return { l: Number(parts[1]), c: Number(parts[2]), h: Number(parts[3]) };
+  return linear <= 0.003_130_8 ? 12.92 * linear : 1.055 * linear ** (1 / 2.4) - 0.055;
+}
+
+function srgbToGrey(channel: number): number {
+  const linear = channel <= 0.040_45 ? channel / 12.92 : ((channel + 0.055) / 1.055) ** 2.4;
+
+  return Math.round(Math.cbrt(linear) * 1000) / 1000;
+}
+
+function mixWithWhite(channel: number, share: number): number {
+  return channel * share + (1 - share);
 }
 
 describe("theme colours", () => {
-  it("match the custom properties in src/styles.css", () => {
+  it("are resolved from the surface expressions in src/styles.css", () => {
     const root = cssBlock(ROOT_BLOCK);
     const dark = cssBlock(DARK_BLOCK);
+    const darkBackground = mixWithWhite(greyToSrgb(NEUTRAL_950_LIGHTNESS), 0.95);
+    const darkCard = mixWithWhite(darkBackground, 0.98);
 
-    expect(oklch(declaration(root, "--background"))).toEqual(THEME_LIGHT_BACKGROUND);
-    expect(oklch(declaration(dark, "--background"))).toEqual(THEME_DARK_BACKGROUND);
-    expect(oklch(declaration(dark, "--card"))).toEqual(THEME_DARK_CARD);
+    expect(declaration(root, "--background")).toBe("var(--color-white)");
+    expect(THEME_LIGHT_BACKGROUND).toEqual({ l: 1, c: 0, h: 0 });
+
+    expect(declaration(dark, "--background")).toBe(
+      "color-mix(in srgb, var(--color-neutral-950) 95%, var(--color-white))",
+    );
+    expect(THEME_DARK_BACKGROUND).toEqual({ l: srgbToGrey(darkBackground), c: 0, h: 0 });
+
+    expect(declaration(dark, "--card")).toBe(
+      "color-mix(in srgb, var(--background) 98%, var(--color-white))",
+    );
+    expect(THEME_DARK_CARD).toEqual({ l: srgbToGrey(darkCard), c: 0, h: 0 });
   });
 });

@@ -1,26 +1,26 @@
 import { useSortable } from "@dnd-kit/sortable";
 import { CSS } from "@dnd-kit/utilities";
-import { HugeiconsIcon } from "@hugeicons/react";
 import {
-  BracketsIcon,
-  CustomizeIcon,
-  Delete02Icon,
+  BoldIcon,
+  BracesIcon,
   GripVerticalIcon,
-  TextBoldIcon,
-} from "@hugeicons/core-free-icons";
+  SlidersHorizontalIcon,
+  Trash2Icon,
+} from "lucide-react";
 import type { DraggableAttributes } from "@dnd-kit/core";
-import { Button, buttonVariants } from "@/components/ui/button";
-import { ButtonGroup } from "@/components/ui/button-group";
-import {
-  DropdownMenu,
-  DropdownMenuContent,
-  DropdownMenuItem,
-  DropdownMenuTrigger,
-} from "@/components/ui/dropdown-menu";
+import { Button } from "@/components/ui/button";
+import { SegmentedChoice } from "@/components/forms/segmented-choice";
+import { Menu, MenuPopup, MenuItem, MenuTrigger } from "@/components/ui/menu";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
-import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
-import { Select, SelectContent, SelectItem, SelectTrigger } from "@/components/ui/select";
+import { Popover, PopoverPopup, PopoverTrigger } from "@/components/ui/popover";
+import {
+  Select,
+  SelectItem,
+  SelectPopup,
+  SelectTrigger,
+  SelectValue,
+} from "@/components/ui/select";
 import { Row, Stack } from "@/components/layout";
 import { Text } from "@/components/text";
 import { cn } from "@/lib/utils";
@@ -59,7 +59,7 @@ function BadgeLineDragHandle({
       {...attributes}
       {...listeners}
     >
-      <HugeiconsIcon icon={GripVerticalIcon} size={16} />
+      <GripVerticalIcon size={16} />
     </button>
   );
 }
@@ -72,30 +72,28 @@ function BadgeLineVariableMenu({
   onAppendVariable: (variable: string) => void;
 }) {
   return (
-    <DropdownMenu>
-      <DropdownMenuTrigger
-        type="button"
-        className={cn(
-          buttonVariants({ variant: "ghost", size: "icon-sm" }),
-          "shrink-0 text-muted-foreground",
-        )}
+    <Menu>
+      <MenuTrigger
+        render={
+          <Button variant="ghost" size="icon-sm" className="shrink-0 text-muted-foreground" />
+        }
         aria-label="Insert variable"
       >
-        <HugeiconsIcon icon={BracketsIcon} size={16} />
-      </DropdownMenuTrigger>
-      <DropdownMenuContent align="end">
+        <BracesIcon size={16} />
+      </MenuTrigger>
+      <MenuPopup align="end">
         {["name", "email"].map((variable) => (
-          <DropdownMenuItem key={variable} onClick={() => onAppendVariable(variable)}>
+          <MenuItem key={variable} onClick={() => onAppendVariable(variable)}>
             <span className="font-mono text-xs">{`{{ ${variable} }}`}</span>
-          </DropdownMenuItem>
+          </MenuItem>
         ))}
         {fields.map((field) => (
-          <DropdownMenuItem key={field._id} onClick={() => onAppendVariable(field.key)}>
+          <MenuItem key={field._id} onClick={() => onAppendVariable(field.key)}>
             <span className="font-mono text-xs">{`{{ ${field.key} }}`}</span>
-          </DropdownMenuItem>
+          </MenuItem>
         ))}
-      </DropdownMenuContent>
-    </DropdownMenu>
+      </MenuPopup>
+    </Menu>
   );
 }
 
@@ -143,7 +141,7 @@ function BadgeLineHeaderRow({
         aria-label="Remove line"
         onClick={onDelete}
       >
-        <HugeiconsIcon icon={Delete02Icon} size={16} />
+        <Trash2Icon size={16} />
       </Button>
     </Row>
   );
@@ -202,15 +200,15 @@ function BadgeLineStyleControls({
           }}
         >
           <SelectTrigger aria-label="Line font" size="sm" className="w-40">
-            <span data-slot="select-value">{line.fontFamily}</span>
+            <SelectValue />
           </SelectTrigger>
-          <SelectContent align="start">
+          <SelectPopup align="start">
             {fontOptions.map((font) => (
               <SelectItem key={font} value={font}>
                 {font}
               </SelectItem>
             ))}
-          </SelectContent>
+          </SelectPopup>
         </Select>
       </Stack>
       <Stack gap={1}>
@@ -218,6 +216,7 @@ function BadgeLineStyleControls({
         <div className="w-24">
           <UnitInput
             unit="pt"
+            steppers={false}
             min={LINE_FONT_SIZE_MIN_PT}
             max={LINE_FONT_SIZE_MAX_PT}
             step={LINE_FONT_SIZE_STEP_PT}
@@ -230,28 +229,25 @@ function BadgeLineStyleControls({
       </Stack>
       <Stack gap={1}>
         <Label className="text-xs text-muted-foreground">Weight</Label>
-        <ButtonGroup>
-          {LINE_FONT_WEIGHTS.filter((weight) => availableWeights.includes(weight.value)).map(
-            (weight) => (
-              <Button
-                key={weight.value}
-                type="button"
-                variant={selectedWeight === weight.value ? "default" : "outline"}
-                size="icon-sm"
-                aria-label={weight.label}
-                aria-pressed={selectedWeight === weight.value}
-                onClick={() => onUpdate({ fontWeight: weight.value })}
-              >
-                <HugeiconsIcon
-                  icon={TextBoldIcon}
-                  size={14}
-                  strokeWidth={weight.strokeWidth}
-                  className={cn(selectedWeight !== weight.value && weight.className)}
-                />
-              </Button>
+        <SegmentedChoice
+          aria-label="Line font weight"
+          size="sm"
+          value={selectedWeight}
+          onValueChange={(fontWeight) => onUpdate({ fontWeight })}
+          options={LINE_FONT_WEIGHTS.filter((weight) =>
+            availableWeights.includes(weight.value),
+          ).map((weight) => ({
+            value: weight.value,
+            label: weight.label,
+            content: (
+              <BoldIcon
+                size={14}
+                strokeWidth={weight.strokeWidth}
+                className={cn(selectedWeight !== weight.value && weight.className)}
+              />
             ),
-          )}
-        </ButtonGroup>
+          }))}
+        />
       </Stack>
       <BadgeLineColorControl line={line} onUpdate={onUpdate} />
       <Stack gap={1}>
@@ -263,38 +259,38 @@ function BadgeLineStyleControls({
           }}
         >
           <SelectTrigger aria-label="Line position" size="sm" className="w-28">
-            <span data-slot="select-value">
-              <HugeiconsIcon icon={activePosition.icon} size={16} />
-              {activePosition.label}
-            </span>
+            <SelectValue className="flex items-center gap-2">
+              {() => (
+                <>
+                  <activePosition.icon size={16} />
+                  {activePosition.label}
+                </>
+              )}
+            </SelectValue>
           </SelectTrigger>
-          <SelectContent align="start">
+          <SelectPopup align="start">
             {LINE_POSITIONS.map((position) => (
               <SelectItem key={position.value} value={position.value}>
-                <HugeiconsIcon icon={position.icon} size={16} />
+                <position.icon size={16} />
                 {position.label}
               </SelectItem>
             ))}
-          </SelectContent>
+          </SelectPopup>
         </Select>
       </Stack>
       <Stack gap={1}>
         <Label className="text-xs text-muted-foreground">Alignment</Label>
-        <ButtonGroup>
-          {HORIZONTAL_ALIGNMENTS.map((alignment) => (
-            <Button
-              key={alignment.value}
-              type="button"
-              variant={line.horizontalAlignment === alignment.value ? "default" : "outline"}
-              size="icon-sm"
-              aria-label={alignment.label}
-              aria-pressed={line.horizontalAlignment === alignment.value}
-              onClick={() => onUpdate({ horizontalAlignment: alignment.value })}
-            >
-              <HugeiconsIcon icon={alignment.textIcon} size={14} />
-            </Button>
-          ))}
-        </ButtonGroup>
+        <SegmentedChoice
+          aria-label="Line alignment"
+          size="sm"
+          value={line.horizontalAlignment}
+          onValueChange={(horizontalAlignment) => onUpdate({ horizontalAlignment })}
+          options={HORIZONTAL_ALIGNMENTS.map((alignment) => ({
+            value: alignment.value,
+            label: alignment.label,
+            content: <alignment.textIcon size={14} />,
+          }))}
+        />
       </Stack>
     </Row>
   );
@@ -314,21 +310,20 @@ function BadgeLineAppearancePopover({
   return (
     <Popover>
       <PopoverTrigger
-        type="button"
-        className={cn(buttonVariants({ variant: "outline", size: "sm" }), "shrink-0")}
+        render={<Button variant="outline" size="sm" className="shrink-0" />}
         aria-label="Line appearance settings"
       >
-        <HugeiconsIcon icon={CustomizeIcon} size={16} />
+        <SlidersHorizontalIcon size={16} />
         Appearance
       </PopoverTrigger>
-      <PopoverContent align="end" className="w-80 p-3">
+      <PopoverPopup align="end" className="w-80">
         <BadgeLineStyleControls
           line={line}
           fontOptions={fontOptions}
           fontSizeIssue={fontSizeIssue}
           onUpdate={onUpdate}
         />
-      </PopoverContent>
+      </PopoverPopup>
     </Popover>
   );
 }

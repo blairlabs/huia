@@ -1,12 +1,10 @@
 import { useState } from "react";
 import { useMutation } from "convex/react";
-import { toast } from "sonner";
+import { toast, toastError } from "@/lib/toast";
 import { api } from "@/convex/_generated/api";
 import { LOGO_MAX_BYTES } from "@/shared/limits";
-import { UploadDropzone, type CurrentPreview } from "@/components/ui/upload";
-import { Stack } from "@/components/layout";
-import { Label } from "@/components/ui/label";
-import { toastError } from "@/lib/toast";
+import type { CurrentPreview } from "@/components/ui/upload";
+import { ImageSettingRow, ImageThumbnail } from "@/components/settings/image-setting-row";
 import { uploadFileWithWorkflow } from "@/lib/upload-workflow";
 import { resizeImage } from "@/lib/resize-image";
 
@@ -43,7 +41,6 @@ export function LogoUpload({
   const removeIcon = useMutation(api.organizations.removeIcon);
   const removeLogo = useMutation(api.organizations.removeLogo);
   const hasImage = Boolean(currentPreview);
-  const busy = disabled || removing || uploading;
   const label = kind === "icon" ? "Icon" : "Logo";
   const maxBytes = kind === "icon" ? ICON_SOURCE_MAX_BYTES : LOGO_MAX_BYTES;
 
@@ -98,19 +95,23 @@ export function LogoUpload({
   }
 
   return (
-    <Stack gap={2}>
-      <Label>{label}</Label>
-      <UploadDropzone
-        accept="image/webp,image/png,image/jpeg"
-        maxBytes={maxBytes}
-        disabled={busy}
-        busy={uploading}
-        onUpload={handleFiles}
-        currentPreview={currentPreview}
-        chooseLabel={hasImage ? "Change" : "Upload"}
-        onRemove={hasImage ? handleRemove : undefined}
-        aria-label={`Upload organisation ${label.toLowerCase()}`}
-      />
-    </Stack>
+    <ImageSettingRow
+      label={label}
+      preview={
+        <ImageThumbnail
+          src={currentPreview?.url}
+          alt={currentPreview?.alt ?? label}
+          aspect={kind === "icon" ? "square" : "wide"}
+        />
+      }
+      hasImage={hasImage}
+      maxBytes={maxBytes}
+      uploading={uploading}
+      removing={removing}
+      disabled={disabled}
+      onUpload={handleFiles}
+      onRemove={handleRemove}
+      uploadAriaLabel={`Upload organisation ${label.toLowerCase()}`}
+    />
   );
 }

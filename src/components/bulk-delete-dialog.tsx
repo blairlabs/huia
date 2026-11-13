@@ -1,4 +1,4 @@
-import { toast } from "sonner";
+import { toast } from "@/lib/toast";
 import { ActionConfirmationDialog } from "@/components/action-confirmation-dialog";
 import type { BatchedRunResult } from "@/lib/run-batched";
 

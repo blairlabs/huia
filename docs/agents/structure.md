@@ -8,7 +8,7 @@ Where code lives, and how to decide when you add or move a file.
 src/
   routes/          URL tree: route config, loader, and a page component
   features/        one folder per domain
-  components/      UI used by two or more features, plus ui/ (shadcn)
+  components/      UI used by two or more features, plus ui/ (coss ui)
   hooks/           hooks used by two or more features
   lib/             app setup and primitives used by two or more features
 shared/            server-free code imported by both src/ and convex/
@@ -31,7 +31,7 @@ Features: `access`, `account`, `auth`, `check-in`, `communications`, `dev-mailbo
 
 Code goes in `src/components/`, `src/hooks/` or `src/lib/` only when it is domain-neutral and two or more features use it, or when it is app setup (`convex.ts`, `env.ts`, `router-context.ts`, `auth.tsx`). Code with one consumer moves into that feature.
 
-`src/components/` groups the shared kit by purpose: `ui/` (shadcn, never edited by hand), `data-table/`, `csv-import/`, `forms/`, `shell/` (dashboard layout, sidebar, breadcrumbs), `public/` (public page chrome), `rich-text/`, `skeletons/`, `map/`.
+`src/components/` groups the shared kit by purpose: `ui/` (coss ui primitives from the `@coss` registry, adapted only where the lint rules require), `data-table/`, `csv-import/`, `forms/`, `shell/` (dashboard layout, sidebar, breadcrumbs), `public/` (public page chrome), `rich-text/`, `skeletons/`, `map/`.
 
 ## Routes
 

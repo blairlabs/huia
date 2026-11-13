@@ -1,92 +1,69 @@
-import * as React from "react";
+"use client";
 
-import { Label } from "@/components/ui/label";
+import { Field as FieldPrimitive } from "@base-ui/react/field";
+import type React from "react";
 import { cn } from "@/lib/utils";
 
-type FieldProps = React.ComponentProps<"div"> & {
-  orientation?: "vertical" | "horizontal" | "responsive";
-};
-
-function Field({ className, orientation = "vertical", ...props }: FieldProps) {
+export function Field({ className, ...props }: FieldPrimitive.Root.Props): React.ReactElement {
   return (
-    <div
+    <FieldPrimitive.Root
+      className={cn("flex flex-col items-start gap-2", className)}
       data-slot="field"
-      data-orientation={orientation}
+      {...props}
+    />
+  );
+}
+
+export function FieldLabel({
+  className,
+  ...props
+}: FieldPrimitive.Label.Props): React.ReactElement {
+  return (
+    <FieldPrimitive.Label
       className={cn(
-        "group/field flex gap-2 data-[invalid=true]:text-destructive",
-        orientation === "vertical" && "flex-col",
-        orientation === "horizontal" && "flex-row items-center",
-        orientation === "responsive" && "flex-col sm:flex-row sm:items-start",
+        "inline-flex items-center gap-2 font-medium text-base/4.5 text-foreground data-disabled:opacity-64 sm:text-sm/4",
         className,
       )}
+      data-slot="field-label"
       {...props}
     />
   );
 }
 
-function FieldGroup({ className, ...props }: React.ComponentProps<"div">) {
+export function FieldItem({ className, ...props }: FieldPrimitive.Item.Props): React.ReactElement {
   return (
-    <div data-slot="field-group" className={cn("flex flex-col gap-4", className)} {...props} />
+    <FieldPrimitive.Item className={cn("flex", className)} data-slot="field-item" {...props} />
   );
 }
 
-function FieldContent({ className, ...props }: React.ComponentProps<"div">) {
+export function FieldDescription({
+  className,
+  ...props
+}: FieldPrimitive.Description.Props): React.ReactElement {
   return (
-    <div
-      data-slot="field-content"
-      className={cn("flex flex-1 flex-col gap-1.5", className)}
-      {...props}
-    />
-  );
-}
-
-function FieldLabel({ className, ...props }: React.ComponentProps<typeof Label>) {
-  return <Label data-slot="field-label" className={cn(className)} {...props} />;
-}
-
-function FieldDescription({ className, ...props }: React.ComponentProps<"p">) {
-  return (
-    <p
+    <FieldPrimitive.Description
+      className={cn("text-muted-foreground text-xs", className)}
       data-slot="field-description"
-      className={cn("text-sm text-muted-foreground", className)}
       {...props}
     />
   );
 }
 
-export type FieldErrorValue = string | { message: string };
-
-type FieldErrorProps = Omit<React.ComponentProps<"div">, "children"> & {
-  errors?: FieldErrorValue[];
-};
-
-function isTextError(value: FieldErrorValue): value is string {
-  return typeof value === "string";
-}
-
-function errorMessage(error: FieldErrorValue): string | null {
-  return isTextError(error) ? error : error.message || null;
-}
-
-function FieldError({ className, errors, ...props }: FieldErrorProps) {
-  const messages = (errors ?? [])
-    .map(errorMessage)
-    .filter((message): message is string => !!message);
-
-  if (messages.length === 0) return null;
-
+export function FieldError({
+  className,
+  ...props
+}: FieldPrimitive.Error.Props): React.ReactElement {
   return (
-    <div
+    <FieldPrimitive.Error
+      className={cn("text-destructive-foreground text-xs", className)}
       data-slot="field-error"
-      className={cn("text-sm font-medium text-destructive", className)}
-      role="alert"
       {...props}
-    >
-      {messages.map((message) => (
-        <p key={message}>{message}</p>
-      ))}
-    </div>
+    />
   );
 }
 
-export { Field, FieldContent, FieldDescription, FieldError, FieldGroup, FieldLabel };
+export const FieldControl: typeof FieldPrimitive.Control = FieldPrimitive.Control;
+
+export const FieldValidity: typeof FieldPrimitive.Validity = FieldPrimitive.Validity;
+
+export { FieldPrimitive };

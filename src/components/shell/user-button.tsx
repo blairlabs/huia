@@ -1,13 +1,14 @@
 import { useNavigate } from "@tanstack/react-router";
 import { useQuery } from "@tanstack/react-query";
 import {
-  DropdownMenu,
-  DropdownMenuContent,
-  DropdownMenuItem,
-  DropdownMenuLabel,
-  DropdownMenuSeparator,
-  DropdownMenuTrigger,
-} from "@/components/ui/dropdown-menu";
+  Menu,
+  MenuGroup,
+  MenuPopup,
+  MenuItem,
+  MenuGroupLabel,
+  MenuSeparator,
+  MenuTrigger,
+} from "@/components/ui/menu";
 import { SidebarMenu, SidebarMenuButton, SidebarMenuItem } from "@/components/ui/sidebar";
 import { EntityAvatar } from "@/components/entity-avatar";
 import { useAuth } from "@/lib/auth";
@@ -25,8 +26,8 @@ export function UserButton() {
   return (
     <SidebarMenu>
       <SidebarMenuItem>
-        <DropdownMenu>
-          <DropdownMenuTrigger
+        <Menu>
+          <MenuTrigger
             render={
               <SidebarMenuButton size="lg">
                 <EntityAvatar seed={user.email} name={name} src={user.profilePictureUrl} />
@@ -34,27 +35,28 @@ export function UserButton() {
               </SidebarMenuButton>
             }
           />
-          <DropdownMenuContent align="end" side="right" className="w-56">
-            <DropdownMenuLabel className="truncate">{name}</DropdownMenuLabel>
-            <DropdownMenuSeparator />
-            <DropdownMenuItem
-              onClick={() => {
-                void navigate({ to: "/dashboard/settings/account" });
-              }}
-            >
-              Profile
-            </DropdownMenuItem>
-            <DropdownMenuSeparator />
-            <DropdownMenuItem
+          <MenuPopup align="end" side="right" className="w-56">
+            <MenuGroup>
+              <MenuGroupLabel className="truncate">{name}</MenuGroupLabel>
+              <MenuItem
+                onClick={() => {
+                  void navigate({ to: "/dashboard/settings/account" });
+                }}
+              >
+                Profile
+              </MenuItem>
+            </MenuGroup>
+            <MenuSeparator />
+            <MenuItem
               onClick={async () => {
                 signOut();
                 await navigate({ to: "/" });
               }}
             >
               Sign out
-            </DropdownMenuItem>
-          </DropdownMenuContent>
-        </DropdownMenu>
+            </MenuItem>
+          </MenuPopup>
+        </Menu>
       </SidebarMenuItem>
     </SidebarMenu>
   );

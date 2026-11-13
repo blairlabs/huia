@@ -1,4 +1,10 @@
-import { Progress, ProgressLabel, ProgressValue } from "@/components/ui/progress";
+import {
+  Progress,
+  ProgressIndicator,
+  ProgressLabel,
+  ProgressTrack,
+  ProgressValue,
+} from "@/components/ui/progress";
 import type { CsvImportProgress } from "@/components/csv-import/use-csv-import";
 
 export function CsvImportProgressBar({
@@ -13,11 +19,17 @@ export function CsvImportProgressBar({
 
   return (
     <Progress value={percent}>
-      <ProgressLabel>Import progress</ProgressLabel>
-      <ProgressValue>
-        {progress.processed} / {progress.total} processed · {progress.imported} imported ·{" "}
-        {failedCount} failed
-      </ProgressValue>
+      <div className="flex flex-wrap items-center justify-between gap-2">
+        <ProgressLabel>Import progress</ProgressLabel>
+        <ProgressValue className="text-muted-foreground">
+          {() =>
+            `${progress.processed} / ${progress.total} processed · ${progress.imported} imported · ${failedCount} failed`
+          }
+        </ProgressValue>
+      </div>
+      <ProgressTrack>
+        <ProgressIndicator />
+      </ProgressTrack>
     </Progress>
   );
 }

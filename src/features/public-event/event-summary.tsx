@@ -1,6 +1,5 @@
 import type { ReactNode } from "react";
-import { HugeiconsIcon } from "@hugeicons/react";
-import { Calendar03Icon, Location01Icon } from "@hugeicons/core-free-icons";
+import { CalendarIcon, MapPinIcon } from "lucide-react";
 import { Row, Stack } from "@/components/layout";
 import { Text } from "@/components/text";
 import { formatEventDates, formatPrice } from "@/lib/format";
@@ -17,12 +16,12 @@ export function EventSummary({
     <Stack gap={2}>
       <Text variant="display">{event.name}</Text>
       <Row gap={2} className="text-sm text-muted-foreground">
-        <HugeiconsIcon icon={Calendar03Icon} size={16} />
+        <CalendarIcon size={16} />
         <span>{formatEventDates(event.startDate, event.endDate)}</span>
       </Row>
       {event.location ? (
         <Row gap={2} className="text-sm text-muted-foreground">
-          <HugeiconsIcon icon={Location01Icon} size={16} />
+          <MapPinIcon size={16} />
           <span>{event.location}</span>
         </Row>
       ) : null}

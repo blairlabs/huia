@@ -1,24 +1,17 @@
+import { PendingLabel } from "@/components/pending-label";
 import { lazy, Suspense, useCallback, useMemo, useState } from "react";
 import { useSelector } from "@tanstack/react-form";
 import { useMutation } from "convex/react";
 import { useQuery } from "@tanstack/react-query";
 import { convexQuery } from "@convex-dev/react-query";
 import type { FunctionReturnType } from "convex/server";
-import { toast } from "sonner";
-import { HugeiconsIcon } from "@hugeicons/react";
-import { Download04Icon, PrinterIcon } from "@hugeicons/core-free-icons";
+import { toast, toastError } from "@/lib/toast";
+import { DownloadIcon, PrinterIcon } from "lucide-react";
 import { api } from "@/convex/_generated/api";
 import type { Id } from "@/convex/_generated/dataModel";
 import { asId } from "@/lib/ids";
 import { Button } from "@/components/ui/button";
-import {
-  Card,
-  CardContent,
-  CardDescription,
-  CardFooter,
-  CardHeader,
-  CardTitle,
-} from "@/components/ui/card";
+import { Card, CardPanel, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { Spinner } from "@/components/ui/spinner";
 import { Row, Stack } from "@/components/layout";
 import { Text } from "@/components/text";
@@ -38,7 +31,6 @@ import { badgeConfigSchema, firstBadgeConfigError } from "@/shared/badge-config"
 import { useAppForm } from "@/components/forms/form";
 import { UnsavedChangesGuard } from "@/components/forms/unsaved-changes-guard";
 import { resetIfUnedited, useSyncedForm } from "@/hooks/use-synced-form";
-import { toastError } from "@/lib/toast";
 import type { EventDoc, OrgDoc } from "@/lib/convex-queries";
 import { useEvent } from "@/lib/use-event";
 import { useOrg } from "@/lib/use-org";
@@ -282,7 +274,7 @@ function PrintablesEditor({
             <CardHeader>
               <CardTitle>Preview</CardTitle>
             </CardHeader>
-            <CardContent>
+            <CardPanel>
               <form.Subscribe selector={(state) => state.values}>
                 {(liveConfig) => (
                   <Suspense
@@ -296,7 +288,7 @@ function PrintablesEditor({
                   </Suspense>
                 )}
               </form.Subscribe>
-            </CardContent>
+            </CardPanel>
           </Card>
 
           <Card>
@@ -304,7 +296,7 @@ function PrintablesEditor({
               <CardTitle>Download</CardTitle>
               <CardDescription>Generate a print-ready PDF.</CardDescription>
             </CardHeader>
-            <CardFooter className="flex-col items-stretch gap-3">
+            <CardPanel className="flex flex-col gap-3">
               {draftError && selectedRegistrations.length > 0 ? (
                 <Text variant="muted" className="text-destructive text-sm">
                   {draftError}
@@ -317,19 +309,23 @@ function PrintablesEditor({
                   onClick={() => requestExport("print")}
                   disabled={printing || downloading || !canGenerate}
                 >
-                  <HugeiconsIcon icon={PrinterIcon} size={16} />
-                  {printing ? "Printing…" : "Print"}
+                  <PrinterIcon size={16} />
+                  <PendingLabel pending={printing} label="Print" pendingLabel="Printing…" />
                 </Button>
                 <Button
                   className="flex-1"
                   onClick={() => requestExport("download")}
                   disabled={downloading || printing || !canGenerate}
                 >
-                  <HugeiconsIcon icon={Download04Icon} size={16} />
-                  {downloading ? "Generating…" : "Download PDF"}
+                  <DownloadIcon size={16} />
+                  <PendingLabel
+                    pending={downloading}
+                    label="Download PDF"
+                    pendingLabel="Generating…"
+                  />
                 </Button>
               </Row>
-            </CardFooter>
+            </CardPanel>
           </Card>
         </Stack>
       </div>

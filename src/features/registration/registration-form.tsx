@@ -2,7 +2,7 @@ import { useEffect, useRef } from "react";
 import { useNavigate } from "@tanstack/react-router";
 import { useAction, useMutation } from "convex/react";
 import type { FunctionArgs } from "convex/server";
-import { toast } from "sonner";
+import { toast, toastError } from "@/lib/toast";
 import { z } from "zod";
 import { PublicRegisterBreadcrumb } from "@/components/public/public-breadcrumbs";
 import { PolicyLinks } from "@/components/public/policy-links";
@@ -10,7 +10,7 @@ import { EventSummary } from "@/features/public-event/event-summary";
 import { useAppForm } from "@/components/forms/form";
 import { Container, Stack } from "@/components/layout";
 import { Text } from "@/components/text";
-import { Card, CardContent } from "@/components/ui/card";
+import { Card, CardPanel } from "@/components/ui/card";
 import { api } from "@/convex/_generated/api";
 import { attendeeEmailSchema, attendeeNameSchema } from "@/shared/attendee";
 import { participantAnswersSchema, validateParticipantAnswers } from "@/shared/participant-answers";
@@ -20,7 +20,6 @@ import {
   saveCheckoutAttempt,
 } from "@/features/registration/checkout-attempt";
 import type { PublicEvent } from "@/features/public-event/use-public-event";
-import { toastError } from "@/lib/toast";
 
 type RegisterArgs = FunctionArgs<typeof api.registrations.register>;
 
@@ -131,7 +130,7 @@ export function RegistrationForm({
         <EventSummary event={event} />
 
         <Card>
-          <CardContent>
+          <CardPanel>
             <form
               onSubmit={(e) => {
                 e.preventDefault();
@@ -204,14 +203,14 @@ export function RegistrationForm({
                     {isPaid ? "Continue to payment" : "Complete registration"}
                   </form.SubmitButton>
                 </form.AppForm>
-                <Text variant="muted">
+                <Text variant="caption">
                   {isPaid
                     ? "You'll complete payment on Stripe."
                     : "A ticket will be emailed to you."}
                 </Text>
               </Stack>
             </form>
-          </CardContent>
+          </CardPanel>
         </Card>
         <PolicyLinks org={org} className="text-muted-foreground" />
       </Stack>

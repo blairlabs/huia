@@ -1,5 +1,4 @@
-import { HugeiconsIcon } from "@hugeicons/react";
-import { SaveIcon, Undo02Icon } from "@hugeicons/core-free-icons";
+import { SaveIcon, Undo2Icon } from "lucide-react";
 import type { ComponentProps, ReactNode } from "react";
 
 import { BaseSubmitButton } from "@/components/forms/submit-button";
@@ -12,8 +11,8 @@ type FloatingFormSubmitProps = Omit<
 > & {
   dirty: boolean;
   isSubmitting?: boolean;
-  label?: ReactNode;
-  pendingLabel?: ReactNode;
+  label?: string;
+  pendingLabel?: string;
   restoreLabel?: ReactNode;
   onRestore?: () => void;
 };
@@ -37,7 +36,7 @@ function FloatingFormRestoreButton({
       disabled={disabled || isSubmitting}
       onClick={onRestore}
     >
-      <HugeiconsIcon icon={Undo02Icon} size={16} />
+      <Undo2Icon size={16} />
       {restoreLabel}
     </Button>
   );
@@ -52,8 +51,8 @@ function FloatingFormSaveButton({
   ...props
 }: Omit<ComponentProps<typeof BaseSubmitButton>, "children" | "icon" | "pending"> & {
   isSubmitting: boolean;
-  label: ReactNode;
-  pendingLabel: ReactNode;
+  label: string;
+  pendingLabel: string;
 }) {
   return (
     <BaseSubmitButton
@@ -61,7 +60,7 @@ function FloatingFormSaveButton({
       disabled={disabled}
       pending={isSubmitting}
       pendingLabel={pendingLabel}
-      icon={<HugeiconsIcon icon={SaveIcon} size={16} />}
+      icon={<SaveIcon size={16} />}
       {...props}
     >
       {label}
@@ -73,7 +72,7 @@ export function FloatingFormSubmit({
   dirty,
   isSubmitting = false,
   label = "Save changes",
-  pendingLabel = "Saving...",
+  pendingLabel = "Saving…",
   restoreLabel = "Undo changes",
   onRestore,
   className,

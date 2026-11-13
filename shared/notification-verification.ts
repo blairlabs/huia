@@ -7,18 +7,17 @@ export const EMAIL_VERIFICATION_MAX_ATTEMPTS = 5;
 
 export type StoredVerification = Doc<"notifications">["verification"];
 
+type StoredVerificationOf<TKind extends StoredVerification["kind"]> = Extract<
+  StoredVerification,
+  { kind: TKind }
+>;
+
 export type EmailVerificationView =
-  | { kind: "none" }
-  | { kind: "code-sent"; expiresAt: number; sentAt?: number; attempts: number }
-  | {
-      kind: "send-failed";
-      expiresAt: number;
-      sentAt?: number;
-      attempts: number;
-      error: string;
-    }
-  | { kind: "locked-out" }
-  | { kind: "verified"; verifiedAt: number };
+  | StoredVerificationOf<"none">
+  | Omit<StoredVerificationOf<"code-sent">, "code">
+  | Omit<StoredVerificationOf<"send-failed">, "code">
+  | StoredVerificationOf<"locked-out">
+  | StoredVerificationOf<"verified">;
 
 export type EmailVerificationSource = {
   verification: StoredVerification;

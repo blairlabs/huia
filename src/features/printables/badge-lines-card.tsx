@@ -18,7 +18,10 @@ import { Card, CardAction, CardPanel, CardHeader, CardTitle } from "@/components
 import { Stack } from "@/components/layout";
 import { reorderByDragEvent } from "@/features/printables/dnd-reorder";
 import { SortableBadgeLine } from "@/features/printables/badge-line-card";
-import { DEFAULT_LINE_TEXT_COLOR } from "@/features/printables/badge-layout";
+import {
+  DEFAULT_BADGE_FONT_FAMILY,
+  DEFAULT_LINE_TEXT_COLOR,
+} from "@/features/printables/badge-layout";
 import { BADGE_FONT_FAMILIES } from "@/features/printables/badge-font-assets";
 import { FieldError, UnitField } from "@/features/printables/unit-field";
 import { MAX_LINE_GAP_MM, MIN_LINE_GAP_MM } from "@/features/printables/printable-types";
@@ -39,7 +42,7 @@ function newLine(order: number, lastFontFamily?: string): BadgeLine {
     template: "{{ name }}",
     position: "middle",
     horizontalAlignment: "center",
-    fontFamily: lastFontFamily ?? "IBM Plex Sans",
+    fontFamily: lastFontFamily ?? DEFAULT_BADGE_FONT_FAMILY,
     fontSizePt: 14,
     fontWeight: 400,
     textColor: DEFAULT_LINE_TEXT_COLOR,

@@ -1,4 +1,4 @@
-import type { BadgeConfig } from "@/shared/badge-config";
+import { DEFAULT_BADGE_FONT_FAMILY, type BadgeConfig } from "@/shared/badge-config";
 import type { SeedImage } from "./seedFixtures";
 import { seedPeople, seedPeopleSlice, type SeedPerson } from "./seedPeople";
 
@@ -153,7 +153,7 @@ const meetupBadge: BadgeConfig = {
       template: "{{ name }}",
       position: "middle",
       horizontalAlignment: "center",
-      fontFamily: "IBM Plex Sans",
+      fontFamily: DEFAULT_BADGE_FONT_FAMILY,
       fontSizePt: 24,
       fontWeight: 600,
       textColor: "#000000",
@@ -164,7 +164,7 @@ const meetupBadge: BadgeConfig = {
       template: "{{ company }}",
       position: "middle",
       horizontalAlignment: "center",
-      fontFamily: "IBM Plex Sans",
+      fontFamily: DEFAULT_BADGE_FONT_FAMILY,
       fontSizePt: 14,
       fontWeight: 400,
       textColor: "#333333",
@@ -175,7 +175,7 @@ const meetupBadge: BadgeConfig = {
       template: "Harbour Tech Meetup",
       position: "bottom",
       horizontalAlignment: "center",
-      fontFamily: "IBM Plex Sans",
+      fontFamily: DEFAULT_BADGE_FONT_FAMILY,
       fontSizePt: 10,
       fontWeight: 500,
       textColor: "#0e7490",

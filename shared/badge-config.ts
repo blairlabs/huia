@@ -36,6 +36,7 @@ export const MAX_BADGE_LINES = 12;
 export const MAX_LINE_TEMPLATE_LENGTH = 120;
 export const MAX_FONT_FAMILY_LENGTH = 80;
 export const DEFAULT_LINE_TEXT_COLOR = "#18181b";
+export const DEFAULT_BADGE_FONT_FAMILY = "Geist";
 
 export const BADGE_FIELD_LABELS = {
   sheetMargin: "Sheet margin",
@@ -476,7 +477,7 @@ function roundMm(value: number): number {
 function normalizeFontFamily(fontFamily: string): string {
   const trimmed = fontFamily.trim();
 
-  return trimmed || "IBM Plex Sans";
+  return trimmed || DEFAULT_BADGE_FONT_FAMILY;
 }
 
 function normalizeLineFontSizePt(fontSizePt: number): number {

@@ -14,6 +14,7 @@ import {
 } from "@/components/settings/settings-layout";
 import { SettingsPageSkeleton } from "@/components/settings/settings-skeleton";
 import { useTheme } from "@/components/theme-provider";
+import { Input } from "@/components/ui/input";
 import { ImageSettingRow } from "@/components/settings/image-setting-row";
 import { currentUserQuery } from "@/lib/convex-queries";
 import { resizeImage } from "@/lib/resize-image";
@@ -140,9 +141,10 @@ export function ProfileSection({ user }: { user: Doc<"users"> }) {
         </SettingsRow>
         <SettingsRow
           label="Email"
+          htmlFor="profile-email"
           description="You sign in with this address. Sign in with a different address to change it."
         >
-          <p className="truncate text-sm text-muted-foreground sm:text-right">{user.email}</p>
+          <Input id="profile-email" type="email" value={user.email} readOnly />
         </SettingsRow>
       </SettingsGroup>
     </SettingsSection>

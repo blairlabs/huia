@@ -7,6 +7,7 @@ import schema from "./schema";
 import { insertAdmin, insertEvent, insertOrganization } from "./test/lecternFixtures";
 import {
   deriveWaitlistNotificationState,
+  NOTIFICATION_BATCH_LIMIT,
   transitionWaitlistNotification,
   type WaitlistNotificationState,
 } from "./waitlist";
@@ -297,6 +298,40 @@ test("queueNotificationBatch skips an already-notified entry without rewriting i
   expect(state.notified?.notifiedAt).toBe(1_000);
   expect(state.notified?.updatedAt).toBe(1_000);
   expect(state.idle?.notificationQueuedAt).toBeTypeOf("number");
+});
+
+test("queueNotificationBatch reaches an idle entry behind a full batch of notified entries", async () => {
+  const t = convexTest(schema, modules);
+
+  const seeded = await t.run(async (ctx) => {
+    const org = await insertOrganization(ctx);
+    const event = await insertEvent(ctx, { orgId: org._id, status: "accepting" });
+
+    for (let index = 0; index < NOTIFICATION_BATCH_LIMIT; index += 1) {
+      await ctx.db.insert("waitlistEntries", {
+        eventId: event._id,
+        name: `Notified ${index}`,
+        email: `notified-${index}@example.com`,
+        notifiedAt: 1_000,
+        updatedAt: 1_000,
+      });
+    }
+
+    const idleId = await ctx.db.insert("waitlistEntries", {
+      eventId: event._id,
+      name: "Idle",
+      email: "idle@example.com",
+      updatedAt: 1_000,
+    });
+
+    return { event, idleId };
+  });
+
+  await t.mutation(internal.waitlist.queueNotificationBatch, { eventId: seeded.event._id });
+
+  const idle = await t.run(async (ctx) => await ctx.db.get("waitlistEntries", seeded.idleId));
+
+  expect(idle?.notificationQueuedAt).toBeTypeOf("number");
 });
 
 test("queueNotificationBatch retries a failed entry and clears its error", async () => {

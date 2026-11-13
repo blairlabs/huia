@@ -19,7 +19,7 @@ const EXPORT_PAGE_LIMIT = 500;
 const EXPORT_SELECTED_LIMIT = 500;
 const IMPORT_BATCH_LIMIT = 100;
 const BULK_MUTATION_LIMIT = 100;
-const NOTIFICATION_BATCH_LIMIT = 50;
+export const NOTIFICATION_BATCH_LIMIT = 50;
 
 type WaitlistNotificationEntry = {
   notificationQueuedAt?: number;
@@ -501,8 +501,8 @@ export const queueNotificationBatch = internalMutation({
 
     const entries = await ctx.db
       .query("waitlistEntries")
-      .withIndex("by_event_and_notification_queued_at", (q) =>
-        q.eq("eventId", eventId).eq("notificationQueuedAt", undefined),
+      .withIndex("by_event_and_pending_notification", (q) =>
+        q.eq("eventId", eventId).eq("notificationQueuedAt", undefined).eq("notifiedAt", undefined),
       )
       .take(NOTIFICATION_BATCH_LIMIT);
 

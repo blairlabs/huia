@@ -6,11 +6,10 @@ import {
   type ColumnVisibilityState,
   useTable,
 } from "@tanstack/react-table";
-import { HourglassIcon, Trash2Icon } from "lucide-react";
+import { HourglassIcon } from "lucide-react";
 import { api } from "@/convex/_generated/api";
 import type { Doc, Id } from "@/convex/_generated/dataModel";
 import { Badge } from "@/components/ui/badge";
-import { Button } from "@/components/ui/button";
 import { type DataTableFeatures, dataTableFeatures } from "@/components/ui/data-table";
 import { Input } from "@/components/ui/input";
 import { BulkActionsBar } from "@/components/data-table/bulk-actions-bar";
@@ -183,16 +182,12 @@ export function WaitlistDataTable({
         </>
       }
       bulkBar={
-        <BulkActionsBar selectedCount={selectedCount}>
-          <CsvExportButton
-            onClick={() => void exportSelected(selectedIds)}
-            exporting={exportingSelected}
-          />
-          <Button variant="destructive-outline" size="sm" onClick={() => setBulkDeleteOpen(true)}>
-            <Trash2Icon size={16} />
-            Delete
-          </Button>
-        </BulkActionsBar>
+        <BulkActionsBar
+          selectedCount={selectedCount}
+          onExportSelected={() => void exportSelected(selectedIds)}
+          exportingSelected={exportingSelected}
+          onDelete={() => setBulkDeleteOpen(true)}
+        />
       }
       table={table}
       emptyState={

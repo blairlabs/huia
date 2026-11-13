@@ -4,7 +4,7 @@ import { useMutation } from "convex/react";
 import { toast, toastError } from "@/lib/toast";
 import { z } from "zod";
 import { type ColumnDef, useTable } from "@tanstack/react-table";
-import { PlusIcon, TicketPercentIcon, Trash2Icon } from "lucide-react";
+import { PlusIcon, TicketPercentIcon } from "lucide-react";
 import { api } from "@/convex/_generated/api";
 import type { Id } from "@/convex/_generated/dataModel";
 import { Button } from "@/components/ui/button";
@@ -523,7 +523,11 @@ export function DiscountCodesDataTable({
         </Button>
       }
       bulkBar={
-        <BulkActionsBar selectedCount={selectedCount}>
+        <BulkActionsBar
+          selectedCount={selectedCount}
+          onDelete={() => setBulkDeleteOpen(true)}
+          deleteDisabled={bulkPending}
+        >
           <Button
             variant="outline"
             size="sm"
@@ -539,15 +543,6 @@ export function DiscountCodesDataTable({
             onClick={() => void bulkSetActive(false)}
           >
             Deactivate
-          </Button>
-          <Button
-            variant="destructive-outline"
-            size="sm"
-            disabled={bulkPending}
-            onClick={() => setBulkDeleteOpen(true)}
-          >
-            <Trash2Icon size={16} />
-            Delete
           </Button>
         </BulkActionsBar>
       }

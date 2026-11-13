@@ -9,7 +9,7 @@ import {
   type ColumnVisibilityState,
   useTable,
 } from "@tanstack/react-table";
-import { MailIcon, PrinterIcon, Trash2Icon, UsersIcon } from "lucide-react";
+import { MailIcon, PrinterIcon, UsersIcon } from "lucide-react";
 import { api } from "@/convex/_generated/api";
 import type { Id } from "@/convex/_generated/dataModel";
 import { Badge } from "@/components/ui/badge";
@@ -312,7 +312,12 @@ export function ParticipantsDataTable({
         </>
       }
       bulkBar={
-        <BulkActionsBar selectedCount={selectedCount}>
+        <BulkActionsBar
+          selectedCount={selectedCount}
+          onExportSelected={() => void exportSelected(selectedIds)}
+          exportingSelected={exportingSelected}
+          onDelete={() => setBulkDeleteOpen(true)}
+        >
           <Button
             variant="outline"
             size="sm"
@@ -326,14 +331,6 @@ export function ParticipantsDataTable({
           >
             <PrinterIcon size={16} />
             Print badges
-          </Button>
-          <CsvExportButton
-            onClick={() => void exportSelected(selectedIds)}
-            exporting={exportingSelected}
-          />
-          <Button variant="destructive-outline" size="sm" onClick={() => setBulkDeleteOpen(true)}>
-            <Trash2Icon size={16} />
-            Delete
           </Button>
         </BulkActionsBar>
       }

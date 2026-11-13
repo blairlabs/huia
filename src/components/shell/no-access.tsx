@@ -2,11 +2,15 @@ import { Brand } from "@/components/brand";
 import { Container, Row, Stack } from "@/components/layout";
 import { Text } from "@/components/text";
 import { Button } from "@/components/ui/button";
-import { ProfileCard } from "@/features/account/profile-card";
+import { useQuery } from "@tanstack/react-query";
+import { AutoSaveProvider } from "@/components/settings/auto-save";
+import { ProfileSection } from "@/features/account/account-settings";
+import { currentUserQuery } from "@/lib/convex-queries";
 import { useAuth } from "@/lib/auth";
 
 export function NoAccess() {
   const { signOut } = useAuth();
+  const { data: user } = useQuery(currentUserQuery());
 
   return (
     <div className="min-h-svh">
@@ -20,7 +24,11 @@ export function NoAccess() {
               events.
             </Text>
           </Stack>
-          <ProfileCard />
+          {user ? (
+            <AutoSaveProvider>
+              <ProfileSection user={user} />
+            </AutoSaveProvider>
+          ) : null}
           <Row>
             <Button variant="outline" onClick={signOut}>
               Sign out

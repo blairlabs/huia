@@ -109,7 +109,7 @@ export function OrgLogoSettingsCard({
       {config.showLogo ? (
         <CardPanel>
           <Stack gap={4}>
-            <Button variant="outline" render={<Link to="/dashboard/settings" />}>
+            <Button variant="outline" render={<Link to="/dashboard/settings/branding" />}>
               Change organisation logo
             </Button>
             <LogoAlignmentSelect

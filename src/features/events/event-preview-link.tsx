@@ -7,9 +7,7 @@ import { api } from "@/convex/_generated/api";
 import type { Id } from "@/convex/_generated/dataModel";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
-import { Label } from "@/components/ui/label";
 import { Row, Stack } from "@/components/layout";
-import { Text } from "@/components/text";
 import { env } from "@/lib/env";
 
 export function EventPreviewLink({
@@ -43,11 +41,6 @@ export function EventPreviewLink({
 
   return (
     <Stack gap={2}>
-      <Label>Preview link</Label>
-      <Text variant="muted">
-        Share this link with anyone who needs to see the Draft before it goes live. Publishing the
-        Event turns it off.
-      </Text>
       {previewUrl ? (
         <>
           <Input

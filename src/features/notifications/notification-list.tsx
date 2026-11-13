@@ -1,5 +1,5 @@
 import { Empty, EmptyDescription, EmptyHeader, EmptyTitle } from "@/components/ui/empty";
-import { Stack } from "@/components/layout";
+import { SettingsGroup } from "@/components/settings/settings-layout";
 import { NotificationCard } from "@/features/notifications/notification-card";
 import type { NotificationRecord } from "@/features/notifications/notification-types";
 
@@ -14,7 +14,7 @@ export function NotificationList({
 }) {
   if (notifications.length === 0) {
     return (
-      <Empty className="rounded-2xl border">
+      <Empty className="rounded-2xl border py-10 md:py-10">
         <EmptyHeader>
           <EmptyTitle>No notifications</EmptyTitle>
           <EmptyDescription>
@@ -27,7 +27,7 @@ export function NotificationList({
   }
 
   return (
-    <Stack gap={4}>
+    <SettingsGroup>
       {notifications.map((notification) => (
         <NotificationCard
           key={notification._id}
@@ -36,6 +36,6 @@ export function NotificationList({
           onEdit={onEdit}
         />
       ))}
-    </Stack>
+    </SettingsGroup>
   );
 }

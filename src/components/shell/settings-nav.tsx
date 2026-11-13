@@ -9,7 +9,11 @@ const items: NavItem[] = [
     label: "Organisation",
     to: "/dashboard/settings",
     icon: Building2Icon,
-    exact: true,
+    items: [
+      { label: "General", to: "/dashboard/settings" },
+      { label: "Branding", to: "/dashboard/settings/branding" },
+      { label: "Policy links", to: "/dashboard/settings/policies" },
+    ],
   },
   {
     label: "Notifications",

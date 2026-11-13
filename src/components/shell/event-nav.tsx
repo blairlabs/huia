@@ -37,7 +37,18 @@ export function EventNav({ eventId }: { eventId: Id<"events"> }) {
     { label: "Discounts", to: `${base}/discounts`, icon: TicketPercentIcon },
     { label: "Printables", to: `${base}/printables`, icon: PrinterIcon },
     { label: "Check-in", to: `${base}/check-in`, icon: BadgeCheckIcon },
-    { label: "Settings", to: `${base}/settings`, icon: SettingsIcon },
+    {
+      label: "Settings",
+      to: `${base}/settings`,
+      icon: SettingsIcon,
+      items: [
+        { label: "General", to: `${base}/settings` },
+        { label: "Lifecycle", to: `${base}/settings/lifecycle` },
+        { label: "Pricing", to: `${base}/settings/pricing` },
+        { label: "Waitlist", to: `${base}/settings/waitlist` },
+        { label: "Registration", to: `${base}/settings/registration` },
+      ],
+    },
   ];
 
   return (

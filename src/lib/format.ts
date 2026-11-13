@@ -129,19 +129,6 @@ export function supportedTimeZones(): string[] {
   return Intl.supportedValuesOf("timeZone");
 }
 
-export function parseTicketPriceCents(value: string): number | null {
-  const trimmed = value.trim();
-
-  if (!trimmed || !/^\d+(?:\.\d{1,2})?$/.test(trimmed)) return null;
-
-  const [whole, fraction = ""] = trimmed.split(".");
-  const cents = Number(whole) * 100 + Number((fraction + "00").slice(0, 2));
-
-  if (!Number.isSafeInteger(cents) || cents <= 0) return null;
-
-  return cents;
-}
-
 const monthShortFormat = new Intl.DateTimeFormat(APP_LOCALE, { month: "short" });
 
 export function formatMonthShort(date: Date): string {

@@ -9,14 +9,7 @@ import { api } from "@/convex/_generated/api";
 import type { Id } from "@/convex/_generated/dataModel";
 import { useAppForm, useAppFormContext } from "@/components/forms/form";
 import { Button } from "@/components/ui/button";
-import {
-  Card,
-  CardAction,
-  CardDescription,
-  CardHeader,
-  CardPanel,
-  CardTitle,
-} from "@/components/ui/card";
+import { SettingsGroup, SettingsSection } from "@/components/settings/settings-layout";
 import { Empty, EmptyDescription, EmptyHeader, EmptyTitle } from "@/components/ui/empty";
 import {
   Dialog,
@@ -28,14 +21,11 @@ import {
   DialogTitle,
   DialogTrigger,
 } from "@/components/ui/dialog";
-import { Label } from "@/components/ui/label";
 import { Badge } from "@/components/ui/badge";
 import { LineSkeleton } from "@/components/line-skeleton";
 import { Row, Stack } from "@/components/layout";
 import { Skeleton } from "@/components/ui/skeleton";
-import { Text } from "@/components/text";
 import { DeleteParticipantFieldDialog } from "@/features/events/delete-participant-field-dialog";
-import { CardTitleSkeleton } from "@/components/skeletons/skeleton-parts";
 import { useResetFormOnOpen } from "@/hooks/use-reset-form-on-open";
 import { toastError } from "@/lib/toast";
 import { MAX_PARTICIPANT_FIELDS } from "@/shared/limits";
@@ -164,7 +154,7 @@ function ParticipantFieldFormFields({
 
 type ParticipantField = FunctionReturnType<typeof api.participantFields.listForEvent>[number];
 
-function FieldCard({
+function FieldRow({
   field,
   showHasData,
   actions,
@@ -174,55 +164,51 @@ function FieldCard({
   actions: ReactNode;
 }) {
   return (
-    <Card>
-      <CardPanel className="flex items-center justify-between py-3">
-        <Row gap={2}>
-          <Text className="font-medium text-foreground">{field.label}</Text>
-          <Badge variant="outline">{field.type}</Badge>
-          {field.required ? <Badge variant="secondary">required</Badge> : null}
-          {showHasData && field.hasAnswers ? <Badge variant="secondary">has data</Badge> : null}
-        </Row>
-        {actions}
-      </CardPanel>
-    </Card>
+    <div className="flex items-center justify-between gap-4 px-5 py-3 sm:px-6">
+      <Row gap={2} className="min-w-0 flex-wrap">
+        <span className="truncate text-sm font-medium">{field.label}</span>
+        <Badge variant="outline">{field.type}</Badge>
+        {field.required ? <Badge variant="secondary">required</Badge> : null}
+        {showHasData && field.hasAnswers ? <Badge variant="secondary">has data</Badge> : null}
+      </Row>
+      {actions}
+    </div>
   );
 }
 
-function FieldCardSkeleton({ showRequiredBadge = false }: { showRequiredBadge?: boolean }) {
+function FieldRowSkeleton({ showRequiredBadge = false }: { showRequiredBadge?: boolean }) {
   return (
-    <Card>
-      <CardPanel className="flex items-center justify-between py-3">
-        <Row gap={2}>
-          <LineSkeleton className="text-sm font-medium w-36" />
-          <Skeleton className="h-5 w-12 rounded-4xl" />
-          {showRequiredBadge ? <Skeleton className="h-5 w-16 rounded-4xl" /> : null}
-        </Row>
-        <Row gap={1}>
-          <Skeleton className="size-7 rounded-[min(var(--radius-md),12px)]" />
-          <Skeleton className="size-7 rounded-[min(var(--radius-md),12px)]" />
-        </Row>
-      </CardPanel>
-    </Card>
+    <div className="flex items-center justify-between gap-4 px-5 py-3 sm:px-6">
+      <Row gap={2}>
+        <LineSkeleton className="text-sm font-medium w-36" />
+        <Skeleton className="h-5 w-12 rounded-4xl" />
+        {showRequiredBadge ? <Skeleton className="h-5 w-16 rounded-4xl" /> : null}
+      </Row>
+      <Row gap={1}>
+        <Skeleton className="size-7 rounded-[min(var(--radius-md),12px)]" />
+        <Skeleton className="size-7 rounded-[min(var(--radius-md),12px)]" />
+      </Row>
+    </div>
   );
 }
+
+const FIELDS_TITLE = "Participant fields";
+const FIELDS_DESCRIPTION = "Questions participants answer when they register.";
 
 function ParticipantFieldsManagerSkeleton() {
   return (
-    <Card>
-      <CardHeader>
-        <CardTitleSkeleton className="w-28" />
-        <LineSkeleton className="text-sm text-muted-foreground w-80 max-w-full" />
-        <CardAction>
-          <Skeleton className="h-7 w-[5.75rem] shrink-0 rounded-[min(var(--radius-md),12px)]" />
-        </CardAction>
-      </CardHeader>
-      <CardPanel>
-        <Stack gap={2}>
-          <FieldCardSkeleton showRequiredBadge />
-          <FieldCardSkeleton />
-        </Stack>
-      </CardPanel>
-    </Card>
+    <SettingsSection
+      title={FIELDS_TITLE}
+      description={FIELDS_DESCRIPTION}
+      action={
+        <Skeleton className="h-7 w-[5.75rem] shrink-0 rounded-[min(var(--radius-md),12px)]" />
+      }
+    >
+      <SettingsGroup>
+        <FieldRowSkeleton showRequiredBadge />
+        <FieldRowSkeleton />
+      </SettingsGroup>
+    </SettingsSection>
   );
 }
 
@@ -235,82 +221,72 @@ export function ParticipantFieldsManager({ eventId }: { eventId: Id<"events"> })
 
   const active = fields.filter((f) => f.archivedAt === undefined);
   const archived = fields.filter((f) => f.archivedAt !== undefined);
-  const hasActiveFields = active.length > 0;
-  const hasArchivedFields = archived.length > 0;
 
   return (
-    <Card>
-      <CardHeader>
-        <CardTitle>Participant fields</CardTitle>
-        <CardDescription>Questions participants answer when they register.</CardDescription>
-        <CardAction>
+    <>
+      <SettingsSection
+        title={FIELDS_TITLE}
+        description={FIELDS_DESCRIPTION}
+        action={
           <AddFieldDialog eventId={eventId} disabled={active.length >= MAX_PARTICIPANT_FIELDS} />
-        </CardAction>
-      </CardHeader>
-      <CardPanel>
-        <Stack gap={4}>
-          {hasActiveFields ? (
-            <Stack gap={2}>
-              {active.map((field) => (
-                <FieldCard
+        }
+      >
+        {active.length > 0 ? (
+          <SettingsGroup>
+            {active.map((field) => (
+              <FieldRow
+                key={field._id}
+                field={field}
+                actions={
+                  <Row gap={1} className="shrink-0">
+                    <EditFieldDialog field={field} />
+                    <DeleteParticipantFieldDialog fieldId={field._id} fieldLabel={field.label}>
+                      <Button variant="ghost" size="icon-sm" aria-label="Delete field">
+                        <Trash2Icon size={16} />
+                      </Button>
+                    </DeleteParticipantFieldDialog>
+                  </Row>
+                }
+              />
+            ))}
+          </SettingsGroup>
+        ) : (
+          <Empty className="rounded-2xl border py-10 md:py-10">
+            <EmptyHeader>
+              <EmptyTitle>No participant fields yet</EmptyTitle>
+              <EmptyDescription>
+                Add a field to collect extra details when participants register.
+              </EmptyDescription>
+            </EmptyHeader>
+          </Empty>
+        )}
+      </SettingsSection>
+
+      {archived.length > 0 ? (
+        <SettingsSection
+          title="Archived fields"
+          description={`${archived.length} archived field(s). Recover one to ask it again.`}
+          action={
+            <Button variant="outline" size="sm" onClick={() => setShowArchived((show) => !show)}>
+              {showArchived ? "Hide archived" : "Show archived"}
+            </Button>
+          }
+        >
+          {showArchived ? (
+            <SettingsGroup>
+              {archived.map((field) => (
+                <FieldRow
                   key={field._id}
                   field={field}
-                  actions={
-                    <Row gap={1}>
-                      <EditFieldDialog field={field} />
-                      <DeleteParticipantFieldDialog fieldId={field._id} fieldLabel={field.label}>
-                        <Button variant="ghost" size="icon-sm">
-                          <Trash2Icon size={16} />
-                        </Button>
-                      </DeleteParticipantFieldDialog>
-                    </Row>
-                  }
+                  showHasData
+                  actions={<RestoreFieldButton fieldId={field._id} />}
                 />
               ))}
-            </Stack>
-          ) : (
-            <Empty className="rounded-2xl border">
-              <EmptyHeader>
-                <EmptyTitle>No participant fields yet</EmptyTitle>
-                <EmptyDescription>
-                  Add a field to collect extra details when participants register.
-                </EmptyDescription>
-              </EmptyHeader>
-            </Empty>
-          )}
-
-          {hasArchivedFields ? (
-            <Stack gap={2}>
-              <Row className="justify-between">
-                <Stack gap={0}>
-                  <Label>Archived fields</Label>
-                  <Text variant="caption">
-                    <span className="tabular-nums">{archived.length}</span> archived field(s)
-                  </Text>
-                </Stack>
-                <Button
-                  variant="outline"
-                  size="sm"
-                  onClick={() => setShowArchived((show) => !show)}
-                >
-                  {showArchived ? "Hide archived" : "Show archived"}
-                </Button>
-              </Row>
-              {showArchived
-                ? archived.map((field) => (
-                    <FieldCard
-                      key={field._id}
-                      field={field}
-                      showHasData
-                      actions={<RestoreFieldButton fieldId={field._id} />}
-                    />
-                  ))
-                : null}
-            </Stack>
+            </SettingsGroup>
           ) : null}
-        </Stack>
-      </CardPanel>
-    </Card>
+        </SettingsSection>
+      ) : null}
+    </>
   );
 }
 

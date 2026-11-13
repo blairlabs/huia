@@ -3,7 +3,8 @@ import { createFileRoute, notFound } from "@tanstack/react-router";
 import { useQuery } from "@tanstack/react-query";
 import { convexQuery } from "@convex-dev/react-query";
 import { api } from "@/convex/_generated/api";
-import { Row, Stack } from "@/components/layout";
+import { PlusIcon } from "lucide-react";
+import { SettingsPage, SettingsSection } from "@/components/settings/settings-layout";
 import { Text } from "@/components/text";
 import { Button } from "@/components/ui/button";
 import { NotificationDialog } from "@/features/notifications/notification-dialog";
@@ -44,25 +45,27 @@ function NotificationsSettings() {
   }
 
   return (
-    <Stack gap={6}>
-      <Row className="items-start justify-between gap-4 flex-wrap">
-        <Stack gap={1}>
-          <Text variant="title">Notifications</Text>
-          <Text variant="muted">
-            Get notified when people register, check in, or an Event changes. Choose exactly what
-            each Notification covers.
-          </Text>
-        </Stack>
-        <Button type="button" onClick={openCreate}>
-          Add notification
-        </Button>
-      </Row>
-
-      <NotificationList
-        notifications={notifications ?? []}
-        timeZone={org.timeZone}
-        onEdit={openEdit}
-      />
+    <SettingsPage
+      title="Notifications"
+      description="Get notified when people register, check in, or an Event changes."
+      autoSave={false}
+    >
+      <SettingsSection
+        title="Destinations"
+        description="Choose exactly what each Notification covers."
+        action={
+          <Button type="button" size="sm" onClick={openCreate}>
+            <PlusIcon size={16} />
+            Add notification
+          </Button>
+        }
+      >
+        <NotificationList
+          notifications={notifications ?? []}
+          timeZone={org.timeZone}
+          onEdit={openEdit}
+        />
+      </SettingsSection>
 
       <NotificationDialog
         key={editing?._id ?? "new"}
@@ -70,6 +73,6 @@ function NotificationsSettings() {
         onOpenChange={setDialogOpen}
         notification={editing ?? undefined}
       />
-    </Stack>
+    </SettingsPage>
   );
 }

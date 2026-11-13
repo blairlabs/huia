@@ -4,8 +4,6 @@ import { toast, toastError } from "@/lib/toast";
 import { api } from "@/convex/_generated/api";
 import { LOGO_MAX_BYTES } from "@/shared/limits";
 import { UploadDropzone, type CurrentPreview } from "@/components/ui/upload";
-import { Stack } from "@/components/layout";
-import { Label } from "@/components/ui/label";
 import { uploadFileWithWorkflow } from "@/lib/upload-workflow";
 import { resizeImage } from "@/lib/resize-image";
 
@@ -97,19 +95,16 @@ export function LogoUpload({
   }
 
   return (
-    <Stack gap={2}>
-      <Label>{label}</Label>
-      <UploadDropzone
-        accept="image/webp,image/png,image/jpeg"
-        maxBytes={maxBytes}
-        disabled={busy}
-        busy={uploading}
-        onUpload={handleFiles}
-        currentPreview={currentPreview}
-        chooseLabel={hasImage ? "Change" : "Upload"}
-        onRemove={hasImage ? handleRemove : undefined}
-        aria-label={`Upload organisation ${label.toLowerCase()}`}
-      />
-    </Stack>
+    <UploadDropzone
+      accept="image/webp,image/png,image/jpeg"
+      maxBytes={maxBytes}
+      disabled={busy}
+      busy={uploading}
+      onUpload={handleFiles}
+      currentPreview={currentPreview}
+      chooseLabel={hasImage ? "Change" : "Upload"}
+      onRemove={hasImage ? handleRemove : undefined}
+      aria-label={`Upload organisation ${label.toLowerCase()}`}
+    />
   );
 }

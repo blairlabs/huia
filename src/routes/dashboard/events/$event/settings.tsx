@@ -1,113 +1,19 @@
-import { createFileRoute, notFound } from "@tanstack/react-router";
-import { z } from "zod";
-import { Button } from "@/components/ui/button";
-import { Card, CardPanel, CardHeader, CardTitle } from "@/components/ui/card";
-import { Stack } from "@/components/layout";
-import { SettingsTabs } from "@/features/events/settings-tabs";
+import { Outlet, createFileRoute, notFound } from "@tanstack/react-router";
 import { EventSettingsSkeleton } from "@/features/events/event-settings-skeleton";
-import { DeleteEventDialog } from "@/features/events/delete-event-dialog";
-import { EventPublishingCard } from "@/features/events/event-publishing-card";
-import {
-  EventDetailsSettingsCard,
-  EventPricingSettingsCard,
-  EventRegistrationSettingsCard,
-  EventWaitlistSettingsCard,
-} from "@/features/events/event-settings-cards";
-import { ParticipantFieldsManager } from "@/features/events/participant-fields-manager";
 import { useEvent } from "@/lib/use-event";
 import { useOrg } from "@/lib/use-org";
 
-const settingsTabs = ["general", "publishing", "pricing", "waitlist", "registration"] as const;
-
-const searchSchema = z.object({
-  tab: z.enum(settingsTabs).optional().catch(undefined),
-});
-
 export const Route = createFileRoute("/dashboard/events/$event/settings")({
-  validateSearch: searchSchema,
-  component: EventSettings,
+  component: EventSettingsLayout,
 });
 
-type SettingsTab = (typeof settingsTabs)[number];
+function EventSettingsLayout() {
+  const { org } = useOrg();
+  const { event } = useEvent();
 
-function EventSettings() {
-  const { org, isAdmin } = useOrg();
-  const { eventId, event } = useEvent();
-  const { tab } = Route.useSearch();
-  const navigate = Route.useNavigate();
+  if (event === undefined || org === undefined) return <EventSettingsSkeleton />;
 
-  const isLoading = event === undefined || org === undefined;
-  const isNotFound = !event || !org;
+  if (!event || !org) throw notFound();
 
-  if (isLoading) return <EventSettingsSkeleton showDanger={org === undefined || isAdmin} />;
-
-  if (isNotFound) throw notFound();
-
-  const selectedTab = tab ?? "general";
-
-  function selectTab(nextTab: SettingsTab) {
-    void navigate({
-      search: (current) => ({ ...current, tab: nextTab === "general" ? undefined : nextTab }),
-      replace: true,
-    });
-  }
-
-  return (
-    <SettingsTabs
-      selectedTab={selectedTab}
-      onTabChange={selectTab}
-      tabs={[
-        {
-          value: "general",
-          label: "General",
-          content: (
-            <Stack gap={6}>
-              <EventDetailsSettingsCard key={event._id} event={event} />
-
-              {isAdmin ? (
-                <Card className="border-destructive/40">
-                  <CardHeader>
-                    <CardTitle className="text-destructive">Danger zone</CardTitle>
-                  </CardHeader>
-                  <CardPanel>
-                    <DeleteEventDialog
-                      eventId={eventId}
-                      onDeleted={() => navigate({ to: "/dashboard/events" })}
-                    >
-                      <Button variant="destructive-outline">Delete event</Button>
-                    </DeleteEventDialog>
-                  </CardPanel>
-                </Card>
-              ) : null}
-            </Stack>
-          ),
-        },
-        {
-          value: "publishing",
-          label: "Lifecycle",
-          content: <EventPublishingCard key={event._id} event={event} isAdmin={isAdmin} />,
-        },
-        {
-          value: "pricing",
-          label: "Pricing",
-          content: <EventPricingSettingsCard key={event._id} event={event} />,
-        },
-        {
-          value: "waitlist",
-          label: "Waitlist",
-          content: <EventWaitlistSettingsCard key={event._id} event={event} />,
-        },
-        {
-          value: "registration",
-          label: "Registration",
-          content: (
-            <Stack gap={6}>
-              <EventRegistrationSettingsCard key={event._id} event={event} />
-              <ParticipantFieldsManager eventId={eventId} />
-            </Stack>
-          ),
-        },
-      ]}
-    />
-  );
+  return <Outlet />;
 }

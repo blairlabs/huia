@@ -235,7 +235,8 @@ export function CampaignPage({ event, campaignId }: { event: string; campaignId:
         <StatCard label="Recipients" value={campaign.recipientCount} />
         <StatCard
           label="Failed, bounced or spam"
-          value={problemCountCapped ? `${problemCount}+` : problemCount}
+          value={problemCount}
+          suffix={problemCountCapped ? "+" : undefined}
         />
       </div>
 

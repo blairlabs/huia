@@ -79,13 +79,8 @@ function EventOverview() {
       <div className="grid gap-4 sm:grid-cols-3">
         <StatCard
           label="Registrations"
-          value={
-            event.capacity > 0
-              ? stats
-                ? `${stats.registrations} / ${event.capacity}`
-                : undefined
-              : stats?.registrations
-          }
+          value={stats?.registrations}
+          suffix={event.capacity > 0 ? ` / ${event.capacity}` : undefined}
           loading={isStatsLoading}
           footer={
             event.capacity > 0 && stats ? (
@@ -101,7 +96,8 @@ function EventOverview() {
         <StatCard label="Checked in" value={stats?.checkedIn} loading={isStatsLoading} />
         <StatCard
           label="Attendance"
-          value={stats ? `${Math.round(stats.attendanceRate * 100)}%` : undefined}
+          value={stats?.attendanceRate}
+          format={{ style: "percent", maximumFractionDigits: 0 }}
           loading={isStatsLoading}
         />
       </div>

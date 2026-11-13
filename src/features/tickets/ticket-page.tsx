@@ -1,3 +1,4 @@
+import { TextMorph } from "torph/react";
 import { useCallback, useEffect, useState } from "react";
 import { notFound } from "@tanstack/react-router";
 import { useConvex, useAction } from "convex/react";
@@ -171,7 +172,13 @@ export function TicketPage({ token }: { token: string }) {
                 disabled={resending}
                 onClick={() => void handleResend()}
               >
-                {resending ? "Emailing…" : "Email me my ticket again"}
+                <TextMorph
+                  duration={250}
+                  ease="cubic-bezier(0.23, 1, 0.32, 1)"
+                  respectReducedMotion
+                >
+                  {resending ? "Emailing…" : "Email me my ticket again"}
+                </TextMorph>
               </Button>
 
               {canAddToCalendar ? (

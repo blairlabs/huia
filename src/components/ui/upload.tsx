@@ -316,10 +316,10 @@ function resetFileInput(inputRef: FileInputRef) {
 }
 
 export type UploadWidgetState =
-  | { status: "idle" }
-  | { status: "selected"; files: File[] }
-  | { status: "uploading"; files: File[] }
-  | { status: "error"; errors: string[] };
+  | { kind: "idle" }
+  | { kind: "selected"; files: File[] }
+  | { kind: "uploading"; files: File[] }
+  | { kind: "error"; errors: string[] };
 
 export type UploadWidgetEvent =
   | { type: "files-selected"; files: File[]; errors: string[] }
@@ -338,8 +338,8 @@ const EMPTY_FILES: File[] = [];
 
 const EMPTY_ERRORS: string[] = [];
 
-export function idleUploadWidgetState(): UploadWidgetState {
-  return { status: "idle" };
+export function initialUploadWidgetState(): UploadWidgetState {
+  return { kind: "idle" };
 }
 
 export function uploadWidgetReducer(
@@ -348,31 +348,29 @@ export function uploadWidgetReducer(
 ): UploadWidgetState {
   switch (event.type) {
     case "files-selected":
-      if (event.errors.length > 0) return { status: "error", errors: event.errors };
+      if (event.errors.length > 0) return { kind: "error", errors: event.errors };
 
-      return event.files.length > 0
-        ? { status: "selected", files: event.files }
-        : { status: "idle" };
+      return event.files.length > 0 ? { kind: "selected", files: event.files } : { kind: "idle" };
 
     case "upload-started":
-      return state.status === "selected" ? { status: "uploading", files: state.files } : state;
+      return state.kind === "selected" ? { kind: "uploading", files: state.files } : state;
 
     case "upload-succeeded":
-      return state.status === "uploading" ? { status: "idle" } : state;
+      return state.kind === "uploading" ? { kind: "idle" } : state;
 
     case "upload-failed":
-      return state.status === "uploading" ? { status: "error", errors: [event.message] } : state;
+      return state.kind === "uploading" ? { kind: "error", errors: [event.message] } : state;
 
     case "reset":
-      return { status: "idle" };
+      return { kind: "idle" };
   }
 }
 
 export function uploadWidgetView(state: UploadWidgetState): UploadWidgetView {
-  switch (state.status) {
+  switch (state.kind) {
     case "selected":
     case "uploading":
-      return { selectedFiles: state.files, uploading: state.status === "uploading", errors: [] };
+      return { selectedFiles: state.files, uploading: state.kind === "uploading", errors: [] };
 
     case "error":
       return { selectedFiles: EMPTY_FILES, uploading: false, errors: state.errors };
@@ -390,7 +388,7 @@ function useUploadState({
   onUpload,
   inputRef,
 }: UploadCommonProps & { inputRef: FileInputRef }) {
-  const [state, dispatch] = useReducer(uploadWidgetReducer, idleUploadWidgetState());
+  const [state, dispatch] = useReducer(uploadWidgetReducer, initialUploadWidgetState());
   const view = uploadWidgetView(state);
 
   function resetSelection() {

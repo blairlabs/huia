@@ -16,24 +16,24 @@ export type CsvImportBatchResult = {
 };
 
 export type CsvImportState<TCsv> =
-  | { status: "closed" }
-  | { status: "parsing"; request: number }
-  | { status: "parsed-unmapped"; csv: TCsv | null; progress: CsvImportProgress }
-  | { status: "parsed-mapped"; csv: TCsv; progress: CsvImportProgress }
+  | { kind: "closed" }
+  | { kind: "parsing"; request: number }
+  | { kind: "parsed-unmapped"; csv: TCsv | null; progress: CsvImportProgress }
+  | { kind: "parsed-mapped"; csv: TCsv; progress: CsvImportProgress }
   | {
-      status: "importing";
+      kind: "importing";
       csv: TCsv;
       progress: CsvImportProgress;
       failedRows: CsvImportFailure[];
     }
   | {
-      status: "partial-failure";
+      kind: "partial-failure";
       csv: TCsv | null;
       progress: CsvImportProgress;
       failedRows: CsvImportFailure[];
       mapped: boolean;
     }
-  | { status: "success"; progress: CsvImportProgress };
+  | { kind: "success"; progress: CsvImportProgress };
 
 export type CsvImportEvent<TCsv> =
   | { type: "opened" }
@@ -61,8 +61,8 @@ const EMPTY_PROGRESS: CsvImportProgress = { total: 0, processed: 0, imported: 0 
 
 const EMPTY_FAILURES: CsvImportFailure[] = [];
 
-export function closedCsvImportState<TCsv>(): CsvImportState<TCsv> {
-  return { status: "closed" };
+export function initialCsvImportState<TCsv>(): CsvImportState<TCsv> {
+  return { kind: "closed" };
 }
 
 function freshProgress(total: number): CsvImportProgress {
@@ -70,19 +70,17 @@ function freshProgress(total: number): CsvImportProgress {
 }
 
 function changeMapping<TCsv>(state: CsvImportState<TCsv>, complete: boolean): CsvImportState<TCsv> {
-  if (state.status === "parsed-unmapped") {
+  if (state.kind === "parsed-unmapped") {
     return complete && state.csv !== null
-      ? { status: "parsed-mapped", csv: state.csv, progress: state.progress }
+      ? { kind: "parsed-mapped", csv: state.csv, progress: state.progress }
       : state;
   }
 
-  if (state.status === "parsed-mapped") {
-    return complete
-      ? state
-      : { status: "parsed-unmapped", csv: state.csv, progress: state.progress };
+  if (state.kind === "parsed-mapped") {
+    return complete ? state : { kind: "parsed-unmapped", csv: state.csv, progress: state.progress };
   }
 
-  if (state.status === "partial-failure") {
+  if (state.kind === "partial-failure") {
     return state.csv === null ? state : { ...state, mapped: complete };
   }
 
@@ -90,18 +88,18 @@ function changeMapping<TCsv>(state: CsvImportState<TCsv>, complete: boolean): Cs
 }
 
 function startImport<TCsv>(state: CsvImportState<TCsv>): CsvImportState<TCsv> {
-  if (state.status === "parsed-mapped") {
+  if (state.kind === "parsed-mapped") {
     return {
-      status: "importing",
+      kind: "importing",
       csv: state.csv,
       progress: freshProgress(state.progress.total),
       failedRows: EMPTY_FAILURES,
     };
   }
 
-  if (state.status === "partial-failure" && state.mapped && state.csv !== null) {
+  if (state.kind === "partial-failure" && state.mapped && state.csv !== null) {
     return {
-      status: "importing",
+      kind: "importing",
       csv: state.csv,
       progress: freshProgress(state.progress.total),
       failedRows: EMPTY_FAILURES,
@@ -117,30 +115,30 @@ export function csvImportReducer<TCsv>(
 ): CsvImportState<TCsv> {
   switch (event.type) {
     case "opened":
-      return state.status === "closed"
-        ? { status: "parsed-unmapped", csv: null, progress: EMPTY_PROGRESS }
+      return state.kind === "closed"
+        ? { kind: "parsed-unmapped", csv: null, progress: EMPTY_PROGRESS }
         : state;
 
     case "closed":
-      return state.status === "importing" ? state : { status: "closed" };
+      return state.kind === "importing" ? state : { kind: "closed" };
 
     case "file-selected":
-      return state.status === "importing" ? state : { status: "parsing", request: event.request };
+      return state.kind === "importing" ? state : { kind: "parsing", request: event.request };
 
     case "parse-succeeded": {
-      if (state.status !== "parsing" || state.request !== event.request) return state;
+      if (state.kind !== "parsing" || state.request !== event.request) return state;
 
       const progress = freshProgress(event.total);
 
       return event.mapped
-        ? { status: "parsed-mapped", csv: event.csv, progress }
-        : { status: "parsed-unmapped", csv: event.csv, progress };
+        ? { kind: "parsed-mapped", csv: event.csv, progress }
+        : { kind: "parsed-unmapped", csv: event.csv, progress };
     }
 
     case "parse-failed":
-      if (state.status !== "parsing" || state.request !== event.request) return state;
+      if (state.kind !== "parsing" || state.request !== event.request) return state;
 
-      return { status: "parsed-unmapped", csv: null, progress: EMPTY_PROGRESS };
+      return { kind: "parsed-unmapped", csv: null, progress: EMPTY_PROGRESS };
 
     case "mapping-changed":
       return changeMapping(state, event.complete);
@@ -149,10 +147,10 @@ export function csvImportReducer<TCsv>(
       return startImport(state);
 
     case "batch-imported":
-      if (state.status !== "importing") return state;
+      if (state.kind !== "importing") return state;
 
       return {
-        status: "importing",
+        kind: "importing",
         csv: state.csv,
         progress: {
           total: state.progress.total,
@@ -163,15 +161,15 @@ export function csvImportReducer<TCsv>(
       };
 
     case "import-succeeded":
-      if (state.status !== "importing") return state;
+      if (state.kind !== "importing") return state;
 
-      return event.close ? { status: "closed" } : { status: "success", progress: state.progress };
+      return event.close ? { kind: "closed" } : { kind: "success", progress: state.progress };
 
     case "import-partial":
-      if (state.status !== "importing") return state;
+      if (state.kind !== "importing") return state;
 
       return {
-        status: "partial-failure",
+        kind: "partial-failure",
         csv: state.csv,
         progress: state.progress,
         failedRows: state.failedRows,
@@ -179,10 +177,10 @@ export function csvImportReducer<TCsv>(
       };
 
     case "import-aborted":
-      if (state.status !== "importing") return state;
+      if (state.kind !== "importing") return state;
 
       return {
-        status: "partial-failure",
+        kind: "partial-failure",
         csv: event.imported > 0 ? null : state.csv,
         progress: state.progress,
         failedRows: state.failedRows,
@@ -193,12 +191,11 @@ export function csvImportReducer<TCsv>(
 
 export function csvImportView<TCsv>(state: CsvImportState<TCsv>): CsvImportView<TCsv> {
   return {
-    open: state.status !== "closed",
+    open: state.kind !== "closed",
     csv: "csv" in state ? state.csv : null,
     failedRows: "failedRows" in state ? state.failedRows : EMPTY_FAILURES,
     progress: "progress" in state ? state.progress : EMPTY_PROGRESS,
-    importing: state.status === "importing",
-    mapped:
-      state.status === "parsed-mapped" || (state.status === "partial-failure" && state.mapped),
+    importing: state.kind === "importing",
+    mapped: state.kind === "parsed-mapped" || (state.kind === "partial-failure" && state.mapped),
   };
 }

@@ -3,7 +3,7 @@ import { toast } from "@/lib/toast";
 import { chunk } from "@/lib/chunk";
 import { getUserErrorMessage } from "@/lib/errors";
 import {
-  closedCsvImportState,
+  initialCsvImportState,
   csvImportReducer,
   csvImportView,
   type CsvImportBatchResult,
@@ -44,7 +44,7 @@ export function useCsvImport<TCsv, TRow>({
 }: CsvImportOptions<TCsv, TRow>) {
   const requestRef = useRef(0);
 
-  const [state, dispatch] = useReducer(csvImportReducer<TCsv>, closedCsvImportState<TCsv>());
+  const [state, dispatch] = useReducer(csvImportReducer<TCsv>, initialCsvImportState<TCsv>());
 
   const view = csvImportView(state);
 

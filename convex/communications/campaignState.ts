@@ -1,5 +1,7 @@
 import { ConvexError } from "convex/values";
+import { internal } from "../_generated/api";
 import type { Doc } from "../_generated/dataModel";
+import type { MutationCtx } from "../_generated/server";
 import { applied, ignored, rejected, type TransitionResult } from "@/shared/state-machine";
 
 export type CampaignStatus = Doc<"emailCampaigns">["status"];
@@ -13,21 +15,22 @@ export type CampaignState =
 export type CampaignStateSource = Pick<Doc<"emailCampaigns">, "status" | "dispatchStartedAt">;
 
 export type CampaignEvent =
-  | "schedule"
-  | "send-now"
-  | "cancel"
-  | "dispatch-started"
-  | "batch-finished"
-  | "sent";
+  | { type: "send-requested"; now: number }
+  | { type: "cancellation-requested"; now: number }
+  | { type: "dispatch-started"; now: number }
+  | { type: "batch-finished" }
+  | { type: "dispatch-finished"; now: number };
 
-export type CampaignTransition = TransitionResult<CampaignState | null>;
+export type CampaignEffect = { type: "cancelScheduledDispatch" } | { type: "startDispatch" };
 
-function transitionTo(state: CampaignState): CampaignTransition {
-  return applied(state);
-}
+export type CampaignTransition = TransitionResult<
+  CampaignState,
+  Partial<Doc<"emailCampaigns">>,
+  CampaignEffect
+>;
 
-function illegal(state: CampaignState | null, message: string): CampaignTransition {
-  return rejected(state, message);
+export function initialCampaignState(scheduled: boolean): CampaignState {
+  return scheduled ? { kind: "scheduled" } : { kind: "sending", dispatchStarted: false };
 }
 
 export function deriveCampaignState(campaign: CampaignStateSource): CampaignState {
@@ -47,70 +50,93 @@ export function campaignStatusForState(state: CampaignState): CampaignStatus {
   return state.kind;
 }
 
-export function campaignTransition(
-  current: CampaignState | null,
+function isDispatching(state: CampaignState): boolean {
+  return state.kind === "sending" && state.dispatchStarted;
+}
+
+export function transitionCampaign(
+  current: CampaignState,
   event: CampaignEvent,
 ): CampaignTransition {
-  if (current === null) {
-    switch (event) {
-      case "schedule":
-        return transitionTo({ kind: "scheduled" });
-      case "send-now":
-        return transitionTo({ kind: "sending", dispatchStarted: false });
-      default:
-        return illegal(null, "Schedule or send the email first");
-    }
-  }
-
-  switch (event) {
-    case "schedule":
-      return illegal(current, "This email is already scheduled");
-    case "send-now":
+  switch (event.type) {
+    case "send-requested":
       return current.kind === "scheduled"
-        ? transitionTo({ kind: "sending", dispatchStarted: false })
-        : illegal(current, "Only scheduled emails can be sent now");
-    case "cancel":
+        ? applied(
+            { kind: "sending", dispatchStarted: false },
+            {
+              status: "sending",
+              scheduledFor: undefined,
+              dispatchFunctionId: undefined,
+              updatedAt: event.now,
+            },
+            [{ type: "cancelScheduledDispatch" }, { type: "startDispatch" }],
+          )
+        : rejected(current, "Only scheduled emails can be sent now");
+    case "cancellation-requested":
       return current.kind === "scheduled"
-        ? transitionTo({ kind: "canceled" })
-        : illegal(current, "Only scheduled emails can be cancelled");
+        ? applied(
+            { kind: "canceled" },
+            { status: "canceled", dispatchFunctionId: undefined, updatedAt: event.now },
+            [{ type: "cancelScheduledDispatch" }],
+          )
+        : rejected(current, "Only scheduled emails can be cancelled");
     case "dispatch-started":
-      switch (current.kind) {
-        case "scheduled":
-          return transitionTo({ kind: "sending", dispatchStarted: true });
-        case "sending":
-          return current.dispatchStarted
-            ? ignored(current)
-            : transitionTo({ kind: "sending", dispatchStarted: true });
-        case "sent":
-        case "canceled":
-          return ignored(current);
-      }
-
+      return current.kind === "scheduled" ||
+        (current.kind === "sending" && !current.dispatchStarted)
+        ? applied(
+            { kind: "sending", dispatchStarted: true },
+            {
+              status: "sending",
+              dispatchFunctionId: undefined,
+              dispatchStartedAt: event.now,
+              updatedAt: event.now,
+            },
+            [],
+          )
+        : ignored(current);
     case "batch-finished":
-      return current.kind === "sending" && current.dispatchStarted
-        ? transitionTo(current)
-        : illegal(current, "The email is not sending");
-    case "sent":
-      return current.kind === "sending" && current.dispatchStarted
-        ? transitionTo({ kind: "sent" })
-        : illegal(current, "The email is not sending");
+      return isDispatching(current) ? applied(current, {}, []) : ignored(current);
+    case "dispatch-finished":
+      return isDispatching(current)
+        ? applied({ kind: "sent" }, { status: "sent", sentAt: event.now, updatedAt: event.now }, [])
+        : ignored(current);
   }
 }
 
-export function applyCampaignEvent(
-  current: CampaignState | null,
-  event: CampaignEvent,
-): CampaignState {
-  const transition = campaignTransition(current, event);
+async function runCampaignEffect(
+  ctx: MutationCtx,
+  campaign: Doc<"emailCampaigns">,
+  effect: CampaignEffect,
+): Promise<void> {
+  switch (effect.type) {
+    case "cancelScheduledDispatch":
+      if (campaign.dispatchFunctionId) await ctx.scheduler.cancel(campaign.dispatchFunctionId);
 
-  switch (transition.outcome) {
-    case "applied":
-      if (transition.state === null) throw new ConvexError("This email cannot make that change");
-
-      return transition.state;
-    case "rejected":
-      throw new ConvexError(transition.reason);
-    case "ignored":
-      throw new ConvexError("This email cannot make that change");
+      return;
+    case "startDispatch":
+      await ctx.scheduler.runAfter(0, internal.communications.campaignDispatch.dispatch, {
+        campaignId: campaign._id,
+        cursor: null,
+      });
   }
+}
+
+export async function applyCampaignEvent(
+  ctx: MutationCtx,
+  campaign: Doc<"emailCampaigns">,
+  event: CampaignEvent,
+): Promise<CampaignTransition> {
+  const transition = transitionCampaign(deriveCampaignState(campaign), event);
+
+  if (transition.outcome === "rejected") throw new ConvexError(transition.reason);
+
+  if (transition.outcome === "ignored") return transition;
+
+  const fields = transition.fields ?? {};
+
+  if (Object.keys(fields).length > 0) await ctx.db.patch("emailCampaigns", campaign._id, fields);
+
+  for (const effect of transition.effects ?? []) await runCampaignEffect(ctx, campaign, effect);
+
+  return transition;
 }

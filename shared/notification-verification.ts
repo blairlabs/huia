@@ -1,10 +1,5 @@
 import type { Doc } from "@/convex/_generated/dataModel";
-import {
-  applied,
-  ignored,
-  rejected as rejectTransition,
-  type TransitionResult,
-} from "./state-machine";
+import { applied, ignored, rejected, type TransitionResult } from "./state-machine";
 
 export const EMAIL_VERIFICATION_TTL_MS = 30 * 60 * 1_000;
 
@@ -36,7 +31,7 @@ export type EmailVerificationState =
   | { kind: "verified"; verifiedAt: number };
 
 export type EmailVerificationEvent =
-  | { type: "code-issued"; code: string; now: number }
+  | { type: "address-changed"; code: string; now: number }
   | { type: "code-resent"; code: string; now: number }
   | { type: "email-sent"; at: number }
   | { type: "send-failed"; error: string }
@@ -71,7 +66,7 @@ export function isEmailVerified(source: EmailVerificationSource): boolean {
   return source.emailVerifiedAt !== undefined;
 }
 
-export function emailVerificationState(
+export function deriveEmailVerificationState(
   source: EmailVerificationSource,
   now: number,
 ): EmailVerificationState {
@@ -111,7 +106,7 @@ export function transitionEmailVerification(
   state: EmailVerificationState,
   event: EmailVerificationEvent,
 ): EmailVerificationTransition {
-  if (event.type === "code-issued") {
+  if (event.type === "address-changed") {
     return applied(issuedCode(event.code, event.now));
   }
 
@@ -124,7 +119,7 @@ export function transitionEmailVerification(
     case "send-failed":
       return transitionWithCode(state, event);
     case "verified":
-      return unchanged(state);
+      return ignored(state);
   }
 }
 
@@ -175,17 +170,6 @@ function clearedFields(): EmailVerificationFields {
   };
 }
 
-function unchanged(state: EmailVerificationState): EmailVerificationTransition {
-  return ignored(state);
-}
-
-function rejected(
-  state: EmailVerificationState,
-  rejection: EmailVerificationRejection,
-): EmailVerificationTransition {
-  return rejectTransition(state, rejection);
-}
-
 function issuedCode(code: string, now: number): EmailVerificationState {
   return {
     kind: "code-sent",
@@ -195,14 +179,14 @@ function issuedCode(code: string, now: number): EmailVerificationState {
 
 function transitionWithoutCode(
   state: { kind: "awaiting-code" } | { kind: "locked-out" },
-  event: Exclude<EmailVerificationEvent, { type: "code-issued" }>,
+  event: Exclude<EmailVerificationEvent, { type: "address-changed" }>,
 ): EmailVerificationTransition {
   switch (event.type) {
     case "code-resent":
       return applied(issuedCode(event.code, event.now));
     case "email-sent":
     case "send-failed":
-      return unchanged(state);
+      return ignored(state);
     case "code-entered":
       return rejected(state, "no-code");
   }
@@ -213,7 +197,7 @@ function transitionWithCode(
     | { kind: "code-sent"; code: EmailVerificationCode }
     | { kind: "expired"; code: EmailVerificationCode }
     | { kind: "send-failed"; code: EmailVerificationCode; error: string },
-  event: Exclude<EmailVerificationEvent, { type: "code-issued" }>,
+  event: Exclude<EmailVerificationEvent, { type: "address-changed" }>,
 ): EmailVerificationTransition {
   switch (event.type) {
     case "code-resent":

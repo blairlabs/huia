@@ -85,7 +85,7 @@ export function isDiscountCodeExhausted(
   return code.maxUses !== undefined && code.usedCount - ownHolds >= code.maxUses;
 }
 
-export function discountCodeState(
+export function deriveDiscountCodeState(
   code: DiscountCodeCounters,
   now: number,
   ownHolds = 0,
@@ -120,7 +120,7 @@ export function canRedeemDiscountCode(
   now: number,
   ownHolds = 0,
 ): DiscountCodeRedemption {
-  const state = discountCodeState(code, now, ownHolds);
+  const state = deriveDiscountCodeState(code, now, ownHolds);
 
   if (state.kind === "active") return { redeemable: true, state };
 

@@ -119,7 +119,13 @@ test("join rejects an invalid email with the shared Zod error shape", async () =
 
 const idleNotification: WaitlistNotificationState = { kind: "idle" };
 const queuedNotification: WaitlistNotificationState = { kind: "queued", queuedAt: 10 };
-const notifiedNotification: WaitlistNotificationState = { kind: "notified", notifiedAt: 20 };
+
+const notifiedNotification: WaitlistNotificationState = {
+  kind: "notified",
+  queuedAt: 10,
+  notifiedAt: 20,
+};
+
 const failedNotification: WaitlistNotificationState = { kind: "failed", error: "Bounced" };
 
 test("notification states derive from the entry fields with notified winning", () => {
@@ -137,7 +143,7 @@ test("notification states derive from the entry fields with notified winning", (
 
 test("queue moves idle and failed entries to queued", () => {
   for (const state of [idleNotification, failedNotification]) {
-    expect(transitionWaitlistNotification(state, { kind: "queue", at: 30 })).toEqual({
+    expect(transitionWaitlistNotification(state, { type: "notification-queued", at: 30 })).toEqual({
       outcome: "applied",
       state: { kind: "queued", queuedAt: 30 },
       fields: {
@@ -152,7 +158,7 @@ test("queue moves idle and failed entries to queued", () => {
 
 test("queue ignores entries that are queued or notified", () => {
   for (const state of [queuedNotification, notifiedNotification]) {
-    expect(transitionWaitlistNotification(state, { kind: "queue", at: 30 })).toEqual({
+    expect(transitionWaitlistNotification(state, { type: "notification-queued", at: 30 })).toEqual({
       outcome: "ignored",
       state,
     });
@@ -162,13 +168,13 @@ test("queue ignores entries that are queued or notified", () => {
 test("send-succeeded moves a matching queued entry to notified", () => {
   expect(
     transitionWaitlistNotification(queuedNotification, {
-      kind: "send-succeeded",
+      type: "send-succeeded",
       at: 40,
       queuedAt: 10,
     }),
   ).toEqual({
     outcome: "applied",
-    state: { kind: "notified", notifiedAt: 40 },
+    state: { kind: "notified", queuedAt: 10, notifiedAt: 40 },
     fields: {
       notificationQueuedAt: 10,
       notifiedAt: 40,
@@ -179,7 +185,7 @@ test("send-succeeded moves a matching queued entry to notified", () => {
 });
 
 test("send-succeeded ignores a stale queue stamp or an entry that is not queued", () => {
-  const stale = { kind: "send-succeeded", at: 40, queuedAt: 11 } as const;
+  const stale = { type: "send-succeeded", at: 40, queuedAt: 11 } as const;
 
   expect(transitionWaitlistNotification(queuedNotification, stale)).toEqual({
     outcome: "ignored",
@@ -187,14 +193,14 @@ test("send-succeeded ignores a stale queue stamp or an entry that is not queued"
   });
   expect(
     transitionWaitlistNotification(notifiedNotification, {
-      kind: "send-succeeded",
+      type: "send-succeeded",
       at: 40,
       queuedAt: 10,
     }),
   ).toEqual({ outcome: "ignored", state: notifiedNotification });
   expect(
     transitionWaitlistNotification(idleNotification, {
-      kind: "send-succeeded",
+      type: "send-succeeded",
       at: 40,
       queuedAt: 10,
     }),
@@ -206,7 +212,7 @@ test("send-failed records a trimmed error unless the entry was already notified"
   const trimmed = "x".repeat(500);
 
   expect(
-    transitionWaitlistNotification(queuedNotification, { kind: "send-failed", at: 50, error }),
+    transitionWaitlistNotification(queuedNotification, { type: "send-failed", at: 50, error }),
   ).toEqual({
     outcome: "applied",
     state: { kind: "failed", error: trimmed },
@@ -218,12 +224,14 @@ test("send-failed records a trimmed error unless the entry was already notified"
     },
   });
   expect(
-    transitionWaitlistNotification(notifiedNotification, { kind: "send-failed", at: 50, error }),
+    transitionWaitlistNotification(notifiedNotification, { type: "send-failed", at: 50, error }),
   ).toEqual({ outcome: "ignored", state: notifiedNotification });
 });
 
 test("release returns a queued entry to idle and ignores every other state", () => {
-  expect(transitionWaitlistNotification(queuedNotification, { kind: "release", at: 60 })).toEqual({
+  expect(
+    transitionWaitlistNotification(queuedNotification, { type: "queue-released", at: 60 }),
+  ).toEqual({
     outcome: "applied",
     state: idleNotification,
     fields: {
@@ -235,7 +243,7 @@ test("release returns a queued entry to idle and ignores every other state", () 
   });
 
   for (const state of [idleNotification, notifiedNotification, failedNotification]) {
-    expect(transitionWaitlistNotification(state, { kind: "release", at: 60 })).toEqual({
+    expect(transitionWaitlistNotification(state, { type: "queue-released", at: 60 })).toEqual({
       outcome: "ignored",
       state,
     });
@@ -249,7 +257,7 @@ test("email-changed resets every notification state to idle", () => {
     notifiedNotification,
     failedNotification,
   ]) {
-    expect(transitionWaitlistNotification(state, { kind: "email-changed", at: 70 })).toEqual({
+    expect(transitionWaitlistNotification(state, { type: "email-changed", at: 70 })).toEqual({
       outcome: "applied",
       state: idleNotification,
       fields: {

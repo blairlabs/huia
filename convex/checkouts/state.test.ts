@@ -12,14 +12,13 @@ import {
 } from "../test/lecternFixtures";
 import { TICKET_HANDOFF_WINDOW_MS } from "@/shared/limits";
 import {
-  CHECKOUT_TRANSITIONS,
   assertCheckoutInvariants,
   checkoutInvariantError,
   deriveCheckoutState,
   transitionCheckout,
   type CheckoutEvent,
   type CheckoutEventType,
-  type CheckoutState,
+  type CheckoutStateKind,
   type CheckoutTransition,
 } from "./state";
 
@@ -136,10 +135,6 @@ function everyDoc(ids: CheckoutIds): Doc<"checkoutSessions">[] {
   ];
 }
 
-function everyState(ids: CheckoutIds): CheckoutState[] {
-  return everyDoc(ids).map((doc) => deriveCheckoutState(doc, NOW));
-}
-
 test("derives every stored Checkout field into one state", async () => {
   const ids = await checkoutIds();
 
@@ -204,59 +199,113 @@ test("derives every stored Checkout field into one state", async () => {
   ).toMatchObject({ refundSettled: false, refundFailed: true });
 });
 
-test("the transition table is the single source of which events each state accepts", async () => {
+const EXPECTED_OUTCOMES: Record<
+  CheckoutStateKind,
+  Record<CheckoutEventType, CheckoutTransition["outcome"]>
+> = {
+  pending: {
+    stripeSessionAttached: "applied",
+    asyncPaymentProcessing: "applied",
+    checkoutCompleted: "applied",
+    checkoutExpired: "applied",
+    checkoutRefunded: "applied",
+    ticketHandoffClosed: "rejected",
+    refundSucceeded: "ignored",
+    refundFailed: "ignored",
+  },
+  completed: {
+    stripeSessionAttached: "applied",
+    asyncPaymentProcessing: "ignored",
+    checkoutCompleted: "rejected",
+    checkoutExpired: "ignored",
+    checkoutRefunded: "rejected",
+    ticketHandoffClosed: "applied",
+    refundSucceeded: "ignored",
+    refundFailed: "ignored",
+  },
+  expired: {
+    stripeSessionAttached: "applied",
+    asyncPaymentProcessing: "ignored",
+    checkoutCompleted: "applied",
+    checkoutExpired: "ignored",
+    checkoutRefunded: "applied",
+    ticketHandoffClosed: "rejected",
+    refundSucceeded: "ignored",
+    refundFailed: "ignored",
+  },
+  refunded: {
+    stripeSessionAttached: "applied",
+    asyncPaymentProcessing: "ignored",
+    checkoutCompleted: "rejected",
+    checkoutExpired: "ignored",
+    checkoutRefunded: "rejected",
+    ticketHandoffClosed: "rejected",
+    refundSucceeded: "applied",
+    refundFailed: "applied",
+  },
+};
+
+test("every state applies, ignores or rejects every event", async () => {
   const ids = await checkoutIds();
 
-  for (const state of everyState(ids)) {
-    for (const event of Object.values(events(ids))) {
-      const legal = CHECKOUT_TRANSITIONS[state.kind].includes(event.type);
+  const states = [
+    checkoutDoc(ids),
+    completedDoc(ids),
+    checkoutDoc(ids, { status: "expired" }),
+    checkoutDoc(ids, { status: "refunded" }),
+  ].map((doc) => deriveCheckoutState(doc, NOW));
 
-      expect(
-        transitionCheckout(state, event).outcome === "applied",
-        `${state.kind} × ${event.type}`,
-      ).toBe(legal);
+  for (const state of states) {
+    for (const event of Object.values(events(ids))) {
+      expect(transitionCheckout(state, event).outcome, `${state.kind} × ${event.type}`).toBe(
+        EXPECTED_OUTCOMES[state.kind][event.type],
+      );
     }
   }
 });
 
-test("terminal states refuse the events that cannot follow them", async () => {
+test("a rejection names the state and the event", async () => {
   const ids = await checkoutIds();
-  const checkoutEvents = events(ids);
-  const completed = deriveCheckoutState(completedDoc(ids), NOW);
-  const expired = deriveCheckoutState(checkoutDoc(ids, { status: "expired" }), NOW);
-  const refunded = deriveCheckoutState(checkoutDoc(ids, { status: "refunded" }), NOW);
 
-  for (const event of [
-    checkoutEvents.checkoutExpired,
-    checkoutEvents.checkoutRefunded,
-    checkoutEvents.asyncPaymentProcessing,
-  ]) {
-    expect(transitionCheckout(completed, event)).toMatchObject({
-      outcome: "rejected",
-      reason: `A completed Checkout cannot handle ${event.type}`,
-    });
-    expect(transitionCheckout(expired, event).outcome === "applied").toBe(false);
-    expect(transitionCheckout(refunded, event).outcome === "applied").toBe(false);
+  expect(
+    transitionCheckout(deriveCheckoutState(completedDoc(ids), NOW), events(ids).checkoutRefunded),
+  ).toMatchObject({
+    outcome: "rejected",
+    reason: "A completed Checkout cannot handle checkoutRefunded",
+  });
+});
+
+test("every applied transition leaves a Checkout that satisfies the invariants", async () => {
+  const ids = await checkoutIds();
+
+  for (const doc of everyDoc(ids)) {
+    for (const event of Object.values(events(ids))) {
+      const transition = transitionCheckout(deriveCheckoutState(doc, NOW), event);
+
+      if (transition.outcome !== "applied") continue;
+
+      expect(
+        checkoutInvariantError({ ...doc, ...transition.fields }),
+        `${doc.status} × ${event.type}`,
+      ).toBeNull();
+    }
   }
+});
 
-  expect(
-    transitionCheckout(completed, checkoutEvents.checkoutCompleted).outcome === "applied",
-  ).toBe(false);
-  expect(transitionCheckout(refunded, checkoutEvents.checkoutCompleted).outcome === "applied").toBe(
-    false,
+test("a payment on an expired Checkout for a full event schedules the refund", async () => {
+  const ids = await checkoutIds();
+
+  const refunded = allowedTransition(
+    transitionCheckout(
+      deriveCheckoutState(checkoutDoc(ids, { status: "expired" }), NOW),
+      events(ids).checkoutRefunded,
+    ),
   );
-  expect(transitionCheckout(expired, checkoutEvents.checkoutCompleted).outcome === "applied").toBe(
-    true,
-  );
-  expect(
-    transitionCheckout(refunded, checkoutEvents.ticketHandoffClosed).outcome === "applied",
-  ).toBe(false);
-  expect(
-    transitionCheckout(expired, checkoutEvents.ticketHandoffClosed).outcome === "applied",
-  ).toBe(false);
-  expect(transitionCheckout(refunded, checkoutEvents.refundSucceeded).outcome === "applied").toBe(
-    true,
-  );
+
+  expect(refunded.fields).toMatchObject({ status: "refunded" });
+  expect(refunded.effects).toEqual([
+    { type: "scheduleOverflowRefund", checkoutId: ids.checkoutId, stripeSessionId: "cs_test" },
+  ]);
 });
 
 test("attaching a Stripe session records it and expires a superseded Session", async () => {
@@ -520,25 +569,18 @@ test("recording a refund outcome notifies once and then stays idempotent", async
   });
   expect(succeeded.effects).toEqual([{ type: "notifyRefund", outcome: "refunded" }]);
 
-  const settled = allowedTransition(
+  expect(
     transitionCheckout(
       deriveCheckoutState(checkoutDoc(ids, { status: "refunded", refundedAt: NOW }), NOW),
       checkoutEvents.refundSucceeded,
-    ),
-  );
-
-  expect(settled.fields).toEqual({});
-  expect(settled.effects).toEqual([]);
-
-  const failed = allowedTransition(
+    ).outcome,
+  ).toBe("ignored");
+  expect(
     transitionCheckout(
       deriveCheckoutState(checkoutDoc(ids, { status: "refunded", refundFailedAt: NOW }), NOW),
       checkoutEvents.refundFailed,
-    ),
-  );
-
-  expect(failed.fields).toEqual({});
-  expect(failed.effects).toEqual([]);
+    ).outcome,
+  ).toBe("ignored");
 
   const failure = allowedTransition(transitionCheckout(pending, checkoutEvents.refundFailed));
 

@@ -17,15 +17,15 @@ import { TicketSkeleton } from "@/components/public/public-page-skeletons";
 import { formatEventDates } from "@/lib/format";
 import { buildAllDayEventIcs, downloadIcs, icsFilename } from "@/features/tickets/ics";
 import {
-  initialRollingQr,
-  reduceRollingQr,
+  initialRollingQrState,
+  transitionRollingQr,
   type RollingQrState,
   type RollingQrTransition,
 } from "@/features/tickets/rolling-qr";
 
 function RollingTicketQr({ accessToken }: { accessToken: string }) {
   const convex = useConvex();
-  const [qr, setQr] = useState<RollingQrState>(initialRollingQr);
+  const [qr, setQr] = useState<RollingQrState>(initialRollingQrState);
 
   useEffect(() => {
     let active = true;
@@ -35,14 +35,14 @@ function RollingTicketQr({ accessToken }: { accessToken: string }) {
       try {
         const issued = await convex.query(api.tickets.issueRollingQrPayload, { accessToken });
 
-        return reduceRollingQr({
+        return transitionRollingQr({
           type: "payload-received",
           payload: issued.payload,
           expiresAt: issued.expiresAt,
           serverTime: issued.serverTime,
         });
       } catch {
-        return reduceRollingQr({ type: "refresh-failed" });
+        return transitionRollingQr({ type: "refresh-failed" });
       }
     }
 
@@ -52,8 +52,9 @@ function RollingTicketQr({ accessToken }: { accessToken: string }) {
       if (!active) return;
       setQr(transition.state);
 
-      if (transition.delayMs === null) return;
-      timer = setTimeout(() => void refresh(), transition.delayMs);
+      for (const effect of transition.effects ?? []) {
+        timer = setTimeout(() => void refresh(), effect.delayMs);
+      }
     }
 
     void refresh();
@@ -65,13 +66,13 @@ function RollingTicketQr({ accessToken }: { accessToken: string }) {
     };
   }, [accessToken, convex]);
 
-  if (qr.status === "ready")
+  if (qr.kind === "ready")
     return <QRCode aria-label="Ticket QR code" value={qr.payload} size={220} />;
 
   return (
     <Stack gap={2} className="items-center">
       <div className="size-[220px] animate-pulse rounded-xl bg-muted" />
-      {qr.status === "refresh-error-retrying" ? (
+      {qr.kind === "refresh-error-retrying" ? (
         <Text variant="muted">Could not refresh QR code. Retrying...</Text>
       ) : null}
     </Stack>

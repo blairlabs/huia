@@ -4,65 +4,69 @@ import {
   QR_MINIMUM_REFRESH_DELAY_MS,
   QR_REFRESH_BUFFER_MS,
   QR_RETRY_DELAY_MS,
-  initialRollingQr,
-  reduceRollingQr,
+  initialRollingQrState,
+  transitionRollingQr,
 } from "./rolling-qr";
 
 describe("rolling QR machine", () => {
   it("starts loading", () => {
-    expect(initialRollingQr()).toEqual({ status: "loading" });
+    expect(initialRollingQrState()).toEqual({ kind: "loading" });
   });
 
   it("is ready with the payload and refreshes just after it expires", () => {
-    const transition = reduceRollingQr({
+    const transition = transitionRollingQr({
       type: "payload-received",
       payload: "rolling-payload",
       expiresAt: 10_000,
       serverTime: 9_000,
     });
 
-    expect(transition.state).toEqual({ status: "ready", payload: "rolling-payload" });
-    expect(transition.delayMs).toBe(1_000 + QR_REFRESH_BUFFER_MS);
+    expect(transition.state).toEqual({ kind: "ready", payload: "rolling-payload" });
+    expect(transition.effects).toEqual([
+      { type: "refresh-after", delayMs: 1_000 + QR_REFRESH_BUFFER_MS },
+    ]);
   });
 
   it("refreshes no sooner than the minimum delay", () => {
-    const transition = reduceRollingQr({
+    const transition = transitionRollingQr({
       type: "payload-received",
       payload: "rolling-payload",
       expiresAt: 9_000,
       serverTime: 9_000,
     });
 
-    expect(transition.delayMs).toBe(QR_MINIMUM_REFRESH_DELAY_MS);
+    expect(transition.effects).toEqual([
+      { type: "refresh-after", delayMs: QR_MINIMUM_REFRESH_DELAY_MS },
+    ]);
   });
 
   it("waits for a payload without scheduling another refresh", () => {
-    const transition = reduceRollingQr({
+    const transition = transitionRollingQr({
       type: "payload-received",
       payload: null,
       expiresAt: null,
       serverTime: 9_000,
     });
 
-    expect(transition.state).toEqual({ status: "loading" });
-    expect(transition.delayMs).toBeNull();
+    expect(transition.state).toEqual({ kind: "loading" });
+    expect(transition.effects).toEqual([]);
   });
 
   it("retries after a fixed delay when the refresh fails", () => {
-    const transition = reduceRollingQr({ type: "refresh-failed" });
+    const transition = transitionRollingQr({ type: "refresh-failed" });
 
-    expect(transition.state).toEqual({ status: "refresh-error-retrying" });
-    expect(transition.delayMs).toBe(QR_RETRY_DELAY_MS);
+    expect(transition.state).toEqual({ kind: "refresh-error-retrying" });
+    expect(transition.effects).toEqual([{ type: "refresh-after", delayMs: QR_RETRY_DELAY_MS }]);
   });
 
   it("returns to ready when a retry succeeds", () => {
-    const transition = reduceRollingQr({
+    const transition = transitionRollingQr({
       type: "payload-received",
       payload: "rolling-payload",
       expiresAt: 10_000,
       serverTime: 9_000,
     });
 
-    expect(transition.state).toEqual({ status: "ready", payload: "rolling-payload" });
+    expect(transition.state).toEqual({ kind: "ready", payload: "rolling-payload" });
   });
 });

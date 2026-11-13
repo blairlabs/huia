@@ -10,10 +10,10 @@ import type { SaveCompletion } from "@/components/settings/auto-save-controls";
 export type SaveResult = { ok: true } | { ok: false; message: string };
 
 export type SaveState =
-  | { status: "idle" }
-  | { status: "saving"; pending: number; failed: boolean }
-  | { status: "saved" }
-  | { status: "failed" };
+  | { kind: "idle" }
+  | { kind: "saving"; pending: number; failed: boolean }
+  | { kind: "saved" }
+  | { kind: "failed" };
 
 export type SaveEvent =
   | { type: "save-started" }
@@ -27,36 +27,36 @@ type AutoSaveContextValue = {
   save: (run: () => SaveCompletion, options: SaveOptions) => Promise<SaveResult>;
 };
 
-const IDLE_SAVE_STATE: SaveState = { status: "idle" };
+const IDLE_SAVE_STATE: SaveState = { kind: "idle" };
 
-export function idleSaveState(): SaveState {
+export function initialSaveState(): SaveState {
   return IDLE_SAVE_STATE;
 }
 
 export function saveReducer(state: SaveState, event: SaveEvent): SaveState {
   switch (event.type) {
     case "save-started":
-      return state.status === "saving"
-        ? { status: "saving", pending: state.pending + 1, failed: state.failed }
-        : { status: "saving", pending: 1, failed: false };
+      return state.kind === "saving"
+        ? { kind: "saving", pending: state.pending + 1, failed: state.failed }
+        : { kind: "saving", pending: 1, failed: false };
 
     case "save-succeeded":
-      if (state.status !== "saving") return state;
+      if (state.kind !== "saving") return state;
 
       if (state.pending > 1) {
-        return { status: "saving", pending: state.pending - 1, failed: state.failed };
+        return { kind: "saving", pending: state.pending - 1, failed: state.failed };
       }
 
-      return state.failed ? { status: "failed" } : { status: "saved" };
+      return state.failed ? { kind: "failed" } : { kind: "saved" };
 
     case "save-failed":
-      if (state.status !== "saving") return state;
+      if (state.kind !== "saving") return state;
 
       if (state.pending > 1) {
-        return { status: "saving", pending: state.pending - 1, failed: true };
+        return { kind: "saving", pending: state.pending - 1, failed: true };
       }
 
-      return { status: "failed" };
+      return { kind: "failed" };
   }
 }
 
@@ -81,7 +81,7 @@ const AutoSaveContext = createContext<AutoSaveContextValue>({
 });
 
 export function AutoSaveProvider({ children }: { children: ReactNode }) {
-  const [state, dispatch] = useReducer(saveReducer, idleSaveState());
+  const [state, dispatch] = useReducer(saveReducer, initialSaveState());
 
   const save = useCallback(async (run: () => SaveCompletion, options: SaveOptions) => {
     dispatch({ type: "save-started" });
@@ -102,8 +102,8 @@ export function useAutoSave() {
 
 export function SaveStatus() {
   const { state } = useContext(AutoSaveContext);
-  const pending = state.status === "saving" ? state.pending : 0;
-  const failed = state.status === "failed";
+  const pending = state.kind === "saving" ? state.pending : 0;
+  const failed = state.kind === "failed";
 
   return (
     <output

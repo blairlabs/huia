@@ -11,8 +11,8 @@ export type TicketCheckInState =
   | { kind: "checked-in"; checkedInAt: number; checkedInBy: Id<"memberships"> | undefined };
 
 export type TicketCheckInEvent =
-  | { kind: "check-in"; at: number; membershipId: Id<"memberships"> | undefined }
-  | { kind: "undo"; at: number };
+  | { type: "check-in-requested"; at: number; membershipId: Id<"memberships"> | undefined }
+  | { type: "undo-requested"; at: number };
 
 export type TicketCheckInTransition =
   | { kind: "checked-in"; checkedInAt: number; membershipId: Id<"memberships"> }
@@ -37,8 +37,8 @@ export function transitionTicketCheckIn(
   state: TicketCheckInState,
   event: TicketCheckInEvent,
 ): TicketCheckInTransition {
-  switch (event.kind) {
-    case "check-in": {
+  switch (event.type) {
+    case "check-in-requested": {
       if (state.kind === "checked-in") {
         return { kind: "already-checked-in", checkedInAt: state.checkedInAt };
       }
@@ -50,7 +50,7 @@ export function transitionTicketCheckIn(
       return { kind: "checked-in", checkedInAt: event.at, membershipId: event.membershipId };
     }
 
-    case "undo": {
+    case "undo-requested": {
       if (state.kind === "not-checked-in") return { kind: "not-checked-in" };
 
       return { kind: "undone", previousCheckedInAt: state.checkedInAt };
@@ -58,14 +58,16 @@ export function transitionTicketCheckIn(
   }
 }
 
-async function applyTicketCheckIn(
+async function applyTicketCheckInEvent(
   ctx: MutationCtx,
   ticket: Doc<"tickets">,
   event: Doc<"events">,
-  transition: TicketCheckInTransition,
+  checkInEvent: TicketCheckInEvent,
   notify: boolean,
-  now: number,
 ): Promise<TicketCheckInTransition> {
+  const now = checkInEvent.at;
+  const transition = transitionTicketCheckIn(deriveTicketCheckInState(ticket), checkInEvent);
+
   switch (transition.kind) {
     case "checked-in": {
       await ctx.db.patch("tickets", ticket._id, {
@@ -112,15 +114,13 @@ export async function checkInTicket(
   membershipId: Id<"memberships"> | undefined,
   options: TicketCheckInOptions = {},
 ): Promise<TicketCheckInTransition> {
-  const now = options.now ?? Date.now();
-
-  const transition = transitionTicketCheckIn(deriveTicketCheckInState(ticket), {
-    kind: "check-in",
-    at: now,
-    membershipId,
-  });
-
-  return await applyTicketCheckIn(ctx, ticket, event, transition, options.notify ?? true, now);
+  return await applyTicketCheckInEvent(
+    ctx,
+    ticket,
+    event,
+    { type: "check-in-requested", at: options.now ?? Date.now(), membershipId },
+    options.notify ?? true,
+  );
 }
 
 export async function undoTicketCheckIn(
@@ -129,14 +129,13 @@ export async function undoTicketCheckIn(
   event: Doc<"events">,
   options: TicketCheckInOptions = {},
 ): Promise<TicketCheckInTransition> {
-  const now = options.now ?? Date.now();
-
-  const transition = transitionTicketCheckIn(deriveTicketCheckInState(ticket), {
-    kind: "undo",
-    at: now,
-  });
-
-  return await applyTicketCheckIn(ctx, ticket, event, transition, options.notify ?? true, now);
+  return await applyTicketCheckInEvent(
+    ctx,
+    ticket,
+    event,
+    { type: "undo-requested", at: options.now ?? Date.now() },
+    options.notify ?? true,
+  );
 }
 
 export async function setTicketCheckedIn(

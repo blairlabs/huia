@@ -18,18 +18,22 @@ import {
 } from "@/shared/notification-settings";
 import { validationError, zMutation } from "../lib/zodMutations";
 import { MAX_NOTIFICATIONS_PER_ORG } from "./notificationLimits";
-import { newVerificationCode, scheduleNotificationVerificationEmail } from "./emailVerification";
+import {
+  applyEmailVerificationEvent,
+  newVerificationCode,
+  scheduleNotificationVerificationEmail,
+} from "./emailVerification";
 import { sendNotification } from "./delivery";
 import { brandFor, storedFingerprint, type NotificationTarget } from "./targets";
 import {
   EMAIL_VERIFICATION_REJECTION_MESSAGES,
   emailVerificationFields,
-  emailVerificationState,
+  deriveEmailVerificationState,
   transitionEmailVerification,
 } from "@/shared/notification-verification";
 import {
   notificationDeliveryFields,
-  notificationDeliveryHealth,
+  deriveNotificationDeliveryState,
   transitionNotificationDelivery,
 } from "@/shared/notification-delivery";
 
@@ -87,7 +91,7 @@ export const create = zMutation({
         ? emailVerificationFields(
             transitionEmailVerification(
               { kind: "awaiting-code" },
-              { type: "code-issued", code: newVerificationCode(), now },
+              { type: "address-changed", code: newVerificationCode(), now },
             ).state,
           )
         : null;
@@ -126,13 +130,13 @@ export const update = zMutation({
       existing.connection.channel === "email" &&
       existing.connection.address === connection.address;
 
-    const health = notificationDeliveryHealth(existing);
+    const health = deriveNotificationDeliveryState(existing);
 
     const delivery = changed
       ? transitionNotificationDelivery(health, { type: "connection-changed" })
       : health;
 
-    const verification = emailVerificationState(existing, now);
+    const verification = deriveEmailVerificationState(existing, now);
 
     const verificationFields =
       connection.channel !== "email"
@@ -141,7 +145,7 @@ export const update = zMutation({
             keepsVerification
               ? verification
               : transitionEmailVerification(verification, {
-                  type: "code-issued",
+                  type: "address-changed",
                   code: newVerificationCode(),
                   now,
                 }).state,
@@ -188,16 +192,11 @@ export const verifyEmail = zMutation({
     const notification = await emailNotificationForAdmin(ctx, org._id, args.notificationId);
     const now = Date.now();
 
-    const transition = transitionEmailVerification(emailVerificationState(notification, now), {
-      type: "code-entered",
-      code: args.code,
+    const transition = await applyEmailVerificationEvent(
+      ctx,
+      notification,
+      { type: "code-entered", code: args.code, now },
       now,
-    });
-
-    await ctx.db.patch(
-      "notifications",
-      notification._id,
-      emailVerificationFields(transition.state),
     );
 
     if (transition.outcome === "rejected") {
@@ -219,19 +218,14 @@ export const resendEmailVerification = mutation({
     const notification = await emailNotificationForAdmin(ctx, org._id, args.notificationId);
     const now = Date.now();
 
-    const transition = transitionEmailVerification(emailVerificationState(notification, now), {
-      type: "code-resent",
-      code: newVerificationCode(),
+    const transition = await applyEmailVerificationEvent(
+      ctx,
+      notification,
+      { type: "code-resent", code: newVerificationCode(), now },
       now,
-    });
-
-    if (transition.state.kind !== "code-sent") return;
-
-    await ctx.db.patch(
-      "notifications",
-      notification._id,
-      emailVerificationFields(transition.state),
     );
+
+    if (transition.outcome !== "applied") return;
 
     await scheduleNotificationVerificationEmail(ctx, notification._id);
   },

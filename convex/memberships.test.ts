@@ -59,23 +59,27 @@ test("membership states derive from the record", () => {
 });
 
 test("grant activates a missing or inactive membership and ignores an active one", () => {
-  expect(transitionMembership("none", { kind: "grant" })).toEqual({
+  expect(transitionMembership("none", { type: "grant-requested" })).toEqual({
     kind: "granted",
     from: "none",
   });
-  expect(transitionMembership("inactive", { kind: "grant" })).toEqual({
+  expect(transitionMembership("inactive", { type: "grant-requested" })).toEqual({
     kind: "granted",
     from: "inactive",
   });
-  expect(transitionMembership("active", { kind: "grant" })).toEqual({ kind: "already-active" });
+  expect(transitionMembership("active", { type: "grant-requested" })).toEqual({
+    kind: "already-active",
+  });
 });
 
 test("revoke deactivates an active membership and refuses a missing one", () => {
-  expect(transitionMembership("active", { kind: "revoke" })).toEqual({ kind: "revoked" });
-  expect(transitionMembership("inactive", { kind: "revoke" })).toEqual({
+  expect(transitionMembership("active", { type: "revoke-requested" })).toEqual({ kind: "revoked" });
+  expect(transitionMembership("inactive", { type: "revoke-requested" })).toEqual({
     kind: "already-inactive",
   });
-  expect(() => transitionMembership("none", { kind: "revoke" })).toThrow("Membership not found");
+  expect(() => transitionMembership("none", { type: "revoke-requested" })).toThrow(
+    "Membership not found",
+  );
 });
 
 test("grant makes a person an admin", async () => {

@@ -5,7 +5,7 @@ import { api, internal } from "./_generated/api";
 import {
   canRedeemDiscountCode,
   DISCOUNT_CODE_MESSAGES,
-  discountCodeState,
+  deriveDiscountCodeState,
   type DiscountCodeCounters,
 } from "@/shared/discount-codes";
 import schema from "./schema";
@@ -373,35 +373,37 @@ test("an admin cannot save a fractional maxUses", async () => {
   ).rejects.toThrow("Max uses must be a whole number of at least 1");
 });
 
-test("discountCodeState names every validity and usage boundary", () => {
-  expect(discountCodeState(counters(), NOW)).toEqual({ kind: "active" });
+test("deriveDiscountCodeState names every validity and usage boundary", () => {
+  expect(deriveDiscountCodeState(counters(), NOW)).toEqual({ kind: "active" });
   expect(
-    discountCodeState(
+    deriveDiscountCodeState(
       counters({ active: false, validFrom: NOW + 1, maxUses: 1, usedCount: 1 }),
       NOW,
     ),
   ).toEqual({ kind: "inactive" });
-  expect(discountCodeState(counters({ validFrom: NOW + 1 }), NOW)).toEqual({
+  expect(deriveDiscountCodeState(counters({ validFrom: NOW + 1 }), NOW)).toEqual({
     kind: "scheduled",
     validFrom: NOW + 1,
   });
-  expect(discountCodeState(counters({ validFrom: NOW }), NOW)).toEqual({ kind: "active" });
-  expect(discountCodeState(counters({ validUntil: NOW }), NOW)).toEqual({
+  expect(deriveDiscountCodeState(counters({ validFrom: NOW }), NOW)).toEqual({ kind: "active" });
+  expect(deriveDiscountCodeState(counters({ validUntil: NOW }), NOW)).toEqual({
     kind: "expired",
     validUntil: NOW,
   });
   expect(
-    discountCodeState(counters({ validUntil: NOW - 1, maxUses: 1, usedCount: 1 }), NOW),
+    deriveDiscountCodeState(counters({ validUntil: NOW - 1, maxUses: 1, usedCount: 1 }), NOW),
   ).toEqual({ kind: "expired", validUntil: NOW - 1 });
-  expect(discountCodeState(counters({ validUntil: NOW + 1 }), NOW)).toEqual({ kind: "active" });
-  expect(discountCodeState(counters({ maxUses: 2, usedCount: 2 }), NOW)).toEqual({
+  expect(deriveDiscountCodeState(counters({ validUntil: NOW + 1 }), NOW)).toEqual({
+    kind: "active",
+  });
+  expect(deriveDiscountCodeState(counters({ maxUses: 2, usedCount: 2 }), NOW)).toEqual({
     kind: "exhausted",
     maxUses: 2,
   });
-  expect(discountCodeState(counters({ maxUses: 2, usedCount: 2 }), NOW, 1)).toEqual({
+  expect(deriveDiscountCodeState(counters({ maxUses: 2, usedCount: 2 }), NOW, 1)).toEqual({
     kind: "active",
   });
-  expect(discountCodeState(counters({ maxUses: 2, usedCount: 3 }), NOW, 0)).toEqual({
+  expect(deriveDiscountCodeState(counters({ maxUses: 2, usedCount: 3 }), NOW, 0)).toEqual({
     kind: "exhausted",
     maxUses: 2,
   });

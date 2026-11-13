@@ -12,7 +12,7 @@ import { Card, CardPanel } from "@/components/ui/card";
 import { api } from "@/convex/_generated/api";
 import { clearCheckoutAttempt } from "@/features/registration/checkout-attempt";
 import {
-  initialPaymentResult,
+  initialPaymentResultState,
   isCompletedPaymentResult,
   reducePaymentResult,
   type SettledPaymentResult,
@@ -26,7 +26,7 @@ function PaymentStatusContent({
   state: SettledPaymentResult;
   onBack: () => void;
 }) {
-  switch (state.status) {
+  switch (state.kind) {
     case "completed-with-token":
       return (
         <>
@@ -135,7 +135,7 @@ function PaymentResultView({
   const [payment, dispatch] = useReducer(
     reducePaymentResult,
     stripeSessionId !== undefined,
-    initialPaymentResult,
+    initialPaymentResultState,
   );
 
   const { state } = payment;
@@ -159,7 +159,7 @@ function PaymentResultView({
     return () => window.clearTimeout(timer);
   }, [stripeSessionId]);
 
-  if (state.status === "missing-reference") {
+  if (state.kind === "missing-reference") {
     return (
       <Container size="md" className="flex min-h-svh flex-col justify-center">
         <Text variant="muted">Missing payment reference.</Text>
@@ -167,7 +167,7 @@ function PaymentResultView({
     );
   }
 
-  if (state.status === "loading" || publicEvent === undefined) return <SuccessSkeleton />;
+  if (state.kind === "loading" || publicEvent === undefined) return <SuccessSkeleton />;
 
   const org = publicEvent?.org ?? null;
 
@@ -179,7 +179,7 @@ function PaymentResultView({
           <CardPanel className="py-10">
             <Stack gap={6} className="items-center text-center">
               <Stack
-                key={state.status}
+                key={state.kind}
                 gap={6}
                 className="items-center transition-[opacity,translate] duration-300 ease-out starting:translate-y-2 starting:opacity-0 motion-reduce:starting:translate-y-0"
               >

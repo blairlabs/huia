@@ -1,7 +1,7 @@
 import {
   checkoutAttemptKey,
   hasCheckoutAttempt,
-  reduceCheckoutAttempts,
+  transitionCheckoutAttempts,
   type CheckoutAttemptEffect,
   type CheckoutAttemptEvent,
   type CheckoutAttempts,
@@ -45,11 +45,11 @@ function applyEffect(effect: CheckoutAttemptEffect): void {
 }
 
 function send(event: CheckoutAttemptEvent): CheckoutAttempts {
-  const transition = reduceCheckoutAttempts(attempts, event);
+  const transition = transitionCheckoutAttempts(attempts, event);
 
-  attempts = transition.attempts;
+  attempts = transition.state;
 
-  for (const effect of transition.effects) applyEffect(effect);
+  for (const effect of transition.effects ?? []) applyEffect(effect);
 
   return attempts;
 }
@@ -87,18 +87,18 @@ export function currentCheckoutAttempt(event: string): string | null {
   bindPageLifecycle();
 
   return checkoutAttemptKey(
-    send({ type: "consume", event, stored: readStoredAttempt(event) }),
+    send({ type: "stored-attempt-read", event, stored: readStoredAttempt(event) }),
     event,
   );
 }
 
 export function saveCheckoutAttempt(event: string, key: string): void {
   bindPageLifecycle();
-  send({ type: "remember", event, key });
+  send({ type: "attempt-saved", event, key });
   notifyCheckoutAttempt();
 }
 
 export function clearCheckoutAttempt(event: string): void {
-  send({ type: "clear", event });
+  send({ type: "attempt-cleared", event });
   notifyCheckoutAttempt();
 }

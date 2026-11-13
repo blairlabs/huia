@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { idleUploadWidgetState, uploadWidgetReducer, uploadWidgetView } from "./upload";
+import { initialUploadWidgetState, uploadWidgetReducer, uploadWidgetView } from "./upload";
 
 function file(name: string) {
   return new File(["x"], name, { type: "image/png" });
@@ -7,7 +7,7 @@ function file(name: string) {
 
 describe("uploadWidgetReducer", () => {
   it("starts idle with nothing selected", () => {
-    expect(uploadWidgetView(idleUploadWidgetState())).toEqual({
+    expect(uploadWidgetView(initialUploadWidgetState())).toEqual({
       selectedFiles: [],
       uploading: false,
       errors: [],
@@ -15,7 +15,7 @@ describe("uploadWidgetReducer", () => {
   });
 
   it("shows validation errors and no files when the selection is rejected", () => {
-    const state = uploadWidgetReducer(idleUploadWidgetState(), {
+    const state = uploadWidgetReducer(initialUploadWidgetState(), {
       type: "files-selected",
       files: [],
       errors: ["logo.png must be PNG."],
@@ -31,7 +31,7 @@ describe("uploadWidgetReducer", () => {
   it("keeps the preview available while uploading then clears it on success", () => {
     const selected = file("logo.png");
 
-    const chosen = uploadWidgetReducer(idleUploadWidgetState(), {
+    const chosen = uploadWidgetReducer(initialUploadWidgetState(), {
       type: "files-selected",
       files: [selected],
       errors: [],
@@ -52,7 +52,7 @@ describe("uploadWidgetReducer", () => {
   });
 
   it("reports an upload failure and clears the selection", () => {
-    const chosen = uploadWidgetReducer(idleUploadWidgetState(), {
+    const chosen = uploadWidgetReducer(initialUploadWidgetState(), {
       type: "files-selected",
       files: [file("logo.png")],
       errors: [],
@@ -73,17 +73,17 @@ describe("uploadWidgetReducer", () => {
   });
 
   it("resets back to idle", () => {
-    const chosen = uploadWidgetReducer(idleUploadWidgetState(), {
+    const chosen = uploadWidgetReducer(initialUploadWidgetState(), {
       type: "files-selected",
       files: [file("logo.png")],
       errors: [],
     });
 
-    expect(uploadWidgetReducer(chosen, { type: "reset" })).toEqual({ status: "idle" });
+    expect(uploadWidgetReducer(chosen, { type: "reset" })).toEqual({ kind: "idle" });
   });
 
   it("ignores an empty selection with no validation errors", () => {
-    const error = uploadWidgetReducer(idleUploadWidgetState(), {
+    const error = uploadWidgetReducer(initialUploadWidgetState(), {
       type: "files-selected",
       files: [],
       errors: ["Choose one file only."],
@@ -95,6 +95,6 @@ describe("uploadWidgetReducer", () => {
       errors: [],
     });
 
-    expect(cleared).toEqual({ status: "idle" });
+    expect(cleared).toEqual({ kind: "idle" });
   });
 });

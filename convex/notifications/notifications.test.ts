@@ -18,20 +18,20 @@ import { buildNotificationMessage, type NotificationEventSummary } from "./notif
 import { formatEventDates } from "@/shared/notification-content";
 import { notificationFingerprint } from "./notificationConnection";
 import {
-  notificationEmailDeliveryState,
+  deriveNotificationEmailDeliveryState,
   transitionNotificationEmailDelivery,
 } from "./emailDelivery";
 import {
   EMAIL_VERIFICATION_MAX_ATTEMPTS,
   EMAIL_VERIFICATION_TTL_MS,
   emailVerificationFields,
-  emailVerificationState,
+  deriveEmailVerificationState,
   transitionEmailVerification,
   type EmailVerificationState,
 } from "@/shared/notification-verification";
 import {
   notificationDeliveryFields,
-  notificationDeliveryHealth,
+  deriveNotificationDeliveryState,
   transitionNotificationDelivery,
 } from "@/shared/notification-delivery";
 import {
@@ -1890,7 +1890,7 @@ const VERIFICATION_NOW = Date.UTC(2026, 10, 13, 9);
 function issuedVerificationState(now = VERIFICATION_NOW): EmailVerificationState {
   return transitionEmailVerification(
     { kind: "awaiting-code" },
-    { type: "code-issued", code: "123456", now },
+    { type: "address-changed", code: "123456", now },
   ).state;
 }
 
@@ -1913,7 +1913,7 @@ function deliveredEvent(id: EmailId): EmailEvent {
 test("email verification runs from a fresh code to a verified address", () => {
   const empty = emailVerificationFields({ kind: "awaiting-code" });
 
-  expect(emailVerificationState(empty, VERIFICATION_NOW)).toEqual({ kind: "awaiting-code" });
+  expect(deriveEmailVerificationState(empty, VERIFICATION_NOW)).toEqual({ kind: "awaiting-code" });
 
   const issued = issuedVerificationState();
 
@@ -1940,7 +1940,7 @@ test("email verification runs from a fresh code to a verified address", () => {
 
   expect(fields.emailVerificationCode).toBeUndefined();
   expect(fields.emailVerificationAttempts).toBeUndefined();
-  expect(emailVerificationState(fields, VERIFICATION_NOW + 1_000)).toEqual({
+  expect(deriveEmailVerificationState(fields, VERIFICATION_NOW + 1_000)).toEqual({
     kind: "verified",
     verifiedAt: VERIFICATION_NOW + 1_000,
   });
@@ -1965,7 +1965,7 @@ test("a wrong verification code records an attempt and keeps the code outstandin
   expect(fields.emailVerificationCode).toBe("123456");
   expect(fields.emailVerificationAttempts).toBe(1);
   expect(fields.emailVerificationSentAt).toBe(VERIFICATION_NOW + 500);
-  expect(emailVerificationState(fields, VERIFICATION_NOW + 1_000).kind).toBe("code-sent");
+  expect(deriveEmailVerificationState(fields, VERIFICATION_NOW + 1_000).kind).toBe("code-sent");
 });
 
 test("the last allowed wrong code locks the address out", () => {
@@ -1995,7 +1995,7 @@ test("the last allowed wrong code locks the address out", () => {
 
   expect(fields.emailVerificationCode).toBeUndefined();
   expect(fields.emailVerificationAttempts).toBe(0);
-  expect(emailVerificationState(fields, VERIFICATION_NOW).kind).toBe("locked-out");
+  expect(deriveEmailVerificationState(fields, VERIFICATION_NOW).kind).toBe("locked-out");
   expect(
     transitionEmailVerification(locked.state, {
       type: "code-entered",
@@ -2009,9 +2009,9 @@ test("an expired code is refused and leaves the outstanding code alone", () => {
   const fields = emailVerificationFields(issuedVerificationState());
   const later = VERIFICATION_NOW + EMAIL_VERIFICATION_TTL_MS + 1;
 
-  expect(emailVerificationState(fields, later).kind).toBe("expired");
+  expect(deriveEmailVerificationState(fields, later).kind).toBe("expired");
 
-  const transition = transitionEmailVerification(emailVerificationState(fields, later), {
+  const transition = transitionEmailVerification(deriveEmailVerificationState(fields, later), {
     type: "code-entered",
     code: "123456",
     now: later,
@@ -2042,13 +2042,26 @@ test("resending replaces a locked-out code and leaves a verified address alone",
     { type: "code-resent", code: "654321", now: VERIFICATION_NOW + 10 },
   );
 
-  expect(verified.state).toEqual({ kind: "verified", verifiedAt: 123 });
+  expect(verified).toEqual({ outcome: "ignored", state: { kind: "verified", verifiedAt: 123 } });
+});
+
+test("a verified email ignores every event except an address change", () => {
+  const verified = { kind: "verified", verifiedAt: 123 } as const;
+
+  for (const event of [
+    { type: "code-resent", code: "654321", now: VERIFICATION_NOW },
+    { type: "code-entered", code: "654321", now: VERIFICATION_NOW },
+    { type: "email-sent", at: VERIFICATION_NOW },
+    { type: "send-failed", error: "Email delivery is not configured" },
+  ] as const) {
+    expect(transitionEmailVerification(verified, event).outcome).toBe("ignored");
+  }
 });
 
 test("a new connection address discards an earlier verification", () => {
   const changed = transitionEmailVerification(
     { kind: "verified", verifiedAt: 123 },
-    { type: "code-issued", code: "654321", now: VERIFICATION_NOW + 10 },
+    { type: "address-changed", code: "654321", now: VERIFICATION_NOW + 10 },
   );
 
   expect(changed.state).toEqual({
@@ -2071,7 +2084,7 @@ test("a verification email that cannot be sent keeps the code and records the er
 
   const fields = emailVerificationFields(failed.state);
 
-  expect(emailVerificationState(fields, VERIFICATION_NOW)).toEqual({
+  expect(deriveEmailVerificationState(fields, VERIFICATION_NOW)).toEqual({
     kind: "send-failed",
     code: {
       code: "123456",
@@ -2091,7 +2104,7 @@ test("a verification email that cannot be sent keeps the code and records the er
   expect(emailVerificationFields(sent.state).emailVerificationError).toBeUndefined();
   expect(emailVerificationFields(sent.state).emailVerificationSentAt).toBe(VERIFICATION_NOW + 5);
   expect(
-    emailVerificationState(fields, VERIFICATION_NOW + EMAIL_VERIFICATION_TTL_MS + 1).kind,
+    deriveEmailVerificationState(fields, VERIFICATION_NOW + EMAIL_VERIFICATION_TTL_MS + 1).kind,
   ).toBe("send-failed");
   expect(
     transitionEmailVerification(
@@ -2102,19 +2115,19 @@ test("a verification email that cannot be sent keeps the code and records the er
 });
 
 test("delivery health is derived from the last attempt and success", () => {
-  expect(notificationDeliveryHealth({})).toEqual({ kind: "never-attempted" });
-  expect(notificationDeliveryHealth({ lastAttemptAt: 10, lastSuccessAt: 10 })).toEqual({
+  expect(deriveNotificationDeliveryState({})).toEqual({ kind: "never-attempted" });
+  expect(deriveNotificationDeliveryState({ lastAttemptAt: 10, lastSuccessAt: 10 })).toEqual({
     kind: "delivered",
     deliveredAt: 10,
   });
   expect(
-    notificationDeliveryHealth({
+    deriveNotificationDeliveryState({
       lastAttemptAt: 20,
       lastSuccessAt: 10,
       lastError: "Could not reach",
     }),
   ).toEqual({ kind: "failing", error: "Could not reach", attemptedAt: 20, deliveredAt: 10 });
-  expect(notificationDeliveryHealth({ lastError: "Could not reach" })).toEqual({
+  expect(deriveNotificationDeliveryState({ lastError: "Could not reach" })).toEqual({
     kind: "failing",
     error: "Could not reach",
     attemptedAt: null,
@@ -2123,7 +2136,11 @@ test("delivery health is derived from the last attempt and success", () => {
 });
 
 test("a delivered attempt clears the failure and a connection change forgets the history", () => {
-  const failing = notificationDeliveryHealth({ lastAttemptAt: 20, lastError: "Could not reach" });
+  const failing = deriveNotificationDeliveryState({
+    lastAttemptAt: 20,
+    lastError: "Could not reach",
+  });
+
   const delivered = transitionNotificationDelivery(failing, { type: "delivered", at: 30 });
 
   expect(notificationDeliveryFields(delivered)).toEqual({
@@ -2149,25 +2166,25 @@ test("a delivered attempt clears the failure and a connection change forgets the
 
 test("a provider event settles a tracked notification email exactly once", () => {
   const id = emailId("email_delivery_lifecycle");
-  const tracked = transitionNotificationEmailDelivery({ kind: "untracked" }, { kind: "sent" });
+  const tracked = transitionNotificationEmailDelivery({ kind: "untracked" }, { type: "sent" });
 
-  expect(notificationEmailDeliveryState(null)).toEqual({ kind: "untracked" });
+  expect(deriveNotificationEmailDeliveryState(null)).toEqual({ kind: "untracked" });
   expect(tracked).toEqual({ kind: "tracking" });
   expect(
     transitionNotificationEmailDelivery(tracked, {
-      kind: "provider-event",
+      type: "provider-event",
       event: { ...deliveredEvent(id), type: "email.delivery_delayed" },
     }),
   ).toEqual({ kind: "tracking" });
   expect(
     transitionNotificationEmailDelivery(tracked, {
-      kind: "provider-event",
+      type: "provider-event",
       event: deliveredEvent(id),
     }),
   ).toEqual({ kind: "delivered" });
   expect(
     transitionNotificationEmailDelivery(tracked, {
-      kind: "provider-event",
+      type: "provider-event",
       event: resendEvent("email.bounced", id),
     }),
   ).toEqual({ kind: "failed", error: "Email bounced: Mailbox does not exist" });
@@ -2175,18 +2192,18 @@ test("a provider event settles a tracked notification email exactly once", () =>
     transitionNotificationEmailDelivery(
       { kind: "untracked" },
       {
-        kind: "provider-event",
+        type: "provider-event",
         event: deliveredEvent(id),
       },
     ),
   ).toEqual({ kind: "untracked" });
-  expect(transitionNotificationEmailDelivery({ kind: "delivered" }, { kind: "sent" })).toEqual({
+  expect(transitionNotificationEmailDelivery({ kind: "delivered" }, { type: "sent" })).toEqual({
     kind: "delivered",
   });
   expect(
     transitionNotificationEmailDelivery(
       { kind: "failed", error: "Mailbox does not exist" },
-      { kind: "provider-event", event: deliveredEvent(id) },
+      { type: "provider-event", event: deliveredEvent(id) },
     ),
   ).toEqual({ kind: "failed", error: "Mailbox does not exist" });
 });

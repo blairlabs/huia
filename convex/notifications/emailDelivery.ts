@@ -5,14 +5,10 @@ import { internalMutation, type MutationCtx } from "../_generated/server";
 import type { SentEmail } from "../lib/resend";
 import {
   notificationDeliveryFields,
-  notificationDeliveryHealth,
+  deriveNotificationDeliveryState,
   transitionNotificationDelivery,
 } from "@/shared/notification-delivery";
-import {
-  emailVerificationFields,
-  emailVerificationState,
-  transitionEmailVerification,
-} from "@/shared/notification-verification";
+import { applyEmailVerificationEvent } from "./emailVerification";
 import { redactNotificationError } from "./notificationError";
 import { storedFingerprint } from "./targets";
 
@@ -23,10 +19,10 @@ export type NotificationEmailDeliveryState =
   | { kind: "failed"; error: string };
 
 export type NotificationEmailDeliveryEvent =
-  | { kind: "sent" }
-  | { kind: "provider-event"; event: EmailEvent };
+  | { type: "sent" }
+  | { type: "provider-event"; event: EmailEvent };
 
-export function notificationEmailDeliveryState(
+export function deriveNotificationEmailDeliveryState(
   delivery: Doc<"notificationEmailDeliveries"> | null,
 ): NotificationEmailDeliveryState {
   return delivery === null ? { kind: "untracked" } : { kind: "tracking" };
@@ -38,7 +34,7 @@ export function transitionNotificationEmailDelivery(
 ): NotificationEmailDeliveryState {
   if (state.kind === "delivered" || state.kind === "failed") return state;
 
-  if (event.kind === "sent") return { kind: "tracking" };
+  if (event.type === "sent") return { kind: "tracking" };
 
   if (state.kind === "untracked") return state;
 
@@ -94,9 +90,12 @@ export const recordSent = internalMutation({
   handler: async (ctx, args) => {
     const existing = await deliveryForReference(ctx, args);
 
-    const state = transitionNotificationEmailDelivery(notificationEmailDeliveryState(existing), {
-      kind: "sent",
-    });
+    const state = transitionNotificationEmailDelivery(
+      deriveNotificationEmailDeliveryState(existing),
+      {
+        type: "sent",
+      },
+    );
 
     if (state.kind !== "tracking" || existing !== null) return;
 
@@ -124,21 +123,12 @@ async function recordEmailFailure(
   const now = Date.now();
 
   if (delivery.purpose === "verification") {
-    const transition = transitionEmailVerification(emailVerificationState(notification, now), {
-      type: "send-failed",
-      error,
-    });
-
-    await ctx.db.patch(
-      "notifications",
-      notification._id,
-      emailVerificationFields(transition.state),
-    );
+    await applyEmailVerificationEvent(ctx, notification, { type: "send-failed", error }, now);
 
     return;
   }
 
-  const health = transitionNotificationDelivery(notificationDeliveryHealth(notification), {
+  const health = transitionNotificationDelivery(deriveNotificationDeliveryState(notification), {
     type: "failed",
     at: now,
     error,
@@ -156,10 +146,13 @@ export async function recordNotificationEmailEvent(
 
   if (delivery === null) return;
 
-  const state = transitionNotificationEmailDelivery(notificationEmailDeliveryState(delivery), {
-    kind: "provider-event",
-    event,
-  });
+  const state = transitionNotificationEmailDelivery(
+    deriveNotificationEmailDeliveryState(delivery),
+    {
+      type: "provider-event",
+      event,
+    },
+  );
 
   switch (state.kind) {
     case "untracked":

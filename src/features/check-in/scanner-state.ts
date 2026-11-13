@@ -1,13 +1,13 @@
 export type ScannerFailure =
-  | { status: "denied"; message: string }
-  | { status: "no-camera"; message: string }
-  | { status: "in-use"; message: string }
-  | { status: "failed"; message: string };
+  | { kind: "denied"; message: string }
+  | { kind: "no-camera"; message: string }
+  | { kind: "in-use"; message: string }
+  | { kind: "failed"; message: string };
 
 export type ScannerState =
-  | { status: "unsupported" }
-  | { status: "starting" }
-  | { status: "scanning" }
+  | { kind: "unsupported" }
+  | { kind: "starting" }
+  | { kind: "scanning" }
   | ScannerFailure;
 
 export type ScannerEvent =
@@ -15,40 +15,38 @@ export type ScannerEvent =
   | { type: "stream-started" }
   | { type: "camera-error"; failure: ScannerFailure };
 
-export function startingScannerState(): ScannerState {
-  return { status: "starting" };
+export function initialScannerState(): ScannerState {
+  return { kind: "starting" };
 }
 
 export function cameraFailureForName(name: string): ScannerFailure {
   switch (name) {
     case "NotAllowedError":
     case "SecurityError":
-      return { status: "denied", message: "Camera access was denied." };
+      return { kind: "denied", message: "Camera access was denied." };
 
     case "NotFoundError":
     case "OverconstrainedError":
-      return { status: "no-camera", message: "No usable camera was found." };
+      return { kind: "no-camera", message: "No usable camera was found." };
 
     case "NotReadableError":
-      return { status: "in-use", message: "The camera is already in use." };
+      return { kind: "in-use", message: "The camera is already in use." };
 
     default:
-      return { status: "failed", message: "The camera could not be started." };
+      return { kind: "failed", message: "The camera could not be started." };
   }
 }
 
 export function scannerReducer(state: ScannerState, event: ScannerEvent): ScannerState {
   switch (event.type) {
     case "unsupported":
-      return { status: "unsupported" };
+      return { kind: "unsupported" };
 
     case "stream-started":
-      return state.status === "starting" || state.status === "scanning"
-        ? { status: "scanning" }
-        : state;
+      return state.kind === "starting" || state.kind === "scanning" ? { kind: "scanning" } : state;
 
     case "camera-error":
-      return state.status === "starting" || state.status === "scanning" ? event.failure : state;
+      return state.kind === "starting" || state.kind === "scanning" ? event.failure : state;
   }
 }
 
@@ -57,5 +55,5 @@ export function scannerError(state: ScannerState): string | null {
 }
 
 export function scannerSupported(state: ScannerState): boolean {
-  return state.status !== "unsupported";
+  return state.kind !== "unsupported";
 }

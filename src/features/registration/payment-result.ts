@@ -5,13 +5,13 @@ import type { api } from "@/convex/_generated/api";
 export type CheckoutStatus = FunctionReturnType<typeof api.checkouts.lifecycle.statusBySession>;
 
 export type PaymentResultState =
-  | { status: "missing-reference" }
-  | { status: "loading" }
-  | { status: "pending" }
-  | { status: "completed-with-token"; accessToken: string }
-  | { status: "completed-emailed" }
-  | { status: "failed" }
-  | { status: "refunded" };
+  | { kind: "missing-reference" }
+  | { kind: "loading" }
+  | { kind: "pending" }
+  | { kind: "completed-with-token"; accessToken: string }
+  | { kind: "completed-emailed" }
+  | { kind: "failed" }
+  | { kind: "refunded" };
 
 export type PaymentResultEvent =
   | { type: "reference-missing" }
@@ -25,11 +25,11 @@ export type PaymentResult = {
 
 export type SettledPaymentResult = Exclude<
   PaymentResultState,
-  { status: "loading" | "missing-reference" }
+  { kind: "loading" | "missing-reference" }
 >;
 
-export function initialPaymentResult(hasReference: boolean): PaymentResult {
-  const loading: PaymentResult = { state: { status: "loading" }, timedOut: false };
+export function initialPaymentResultState(hasReference: boolean): PaymentResult {
+  const loading: PaymentResult = { state: { kind: "loading" }, timedOut: false };
 
   return hasReference ? loading : reducePaymentResult(loading, { type: "reference-missing" });
 }
@@ -40,7 +40,7 @@ export function reducePaymentResult(
 ): PaymentResult {
   switch (event.type) {
     case "reference-missing":
-      return { state: { status: "missing-reference" }, timedOut: false };
+      return { state: { kind: "missing-reference" }, timedOut: false };
     case "timed-out":
       return timeout(result);
     case "status-received":
@@ -49,12 +49,12 @@ export function reducePaymentResult(
 }
 
 export function isCompletedPaymentResult(state: PaymentResultState): boolean {
-  return state.status === "completed-with-token" || state.status === "completed-emailed";
+  return state.kind === "completed-with-token" || state.kind === "completed-emailed";
 }
 
 function timeout(result: PaymentResult): PaymentResult {
-  if (result.state.status === "pending") {
-    return { state: { status: "failed" }, timedOut: true };
+  if (result.state.kind === "pending") {
+    return { state: { kind: "failed" }, timedOut: true };
   }
 
   return { ...result, timedOut: true };
@@ -62,10 +62,10 @@ function timeout(result: PaymentResult): PaymentResult {
 
 function receiveStatus(result: PaymentResult, status: CheckoutStatus): PaymentResult {
   if (
-    result.state.status === "missing-reference" ||
-    result.state.status === "completed-with-token" ||
-    result.state.status === "completed-emailed" ||
-    result.state.status === "refunded"
+    result.state.kind === "missing-reference" ||
+    result.state.kind === "completed-with-token" ||
+    result.state.kind === "completed-emailed" ||
+    result.state.kind === "refunded"
   ) {
     return result;
   }
@@ -77,14 +77,14 @@ function stateForCheckoutStatus(status: CheckoutStatus, timedOut: boolean): Paym
   switch (status.status) {
     case "completed":
       return status.accessToken === undefined
-        ? { status: "completed-emailed" }
-        : { status: "completed-with-token", accessToken: status.accessToken };
+        ? { kind: "completed-emailed" }
+        : { kind: "completed-with-token", accessToken: status.accessToken };
     case "pending":
-      return timedOut ? { status: "failed" } : { status: "pending" };
+      return timedOut ? { kind: "failed" } : { kind: "pending" };
     case "expired":
     case "not_found":
-      return { status: "failed" };
+      return { kind: "failed" };
     case "refunded":
-      return { status: "refunded" };
+      return { kind: "refunded" };
   }
 }

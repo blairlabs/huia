@@ -8,11 +8,14 @@ transition, and one place that writes the fields.
 Use the shared vocabulary in `shared/state-machine.ts`.
 
 - State unions discriminate on `kind` and carry only what the state needs.
-- Events are named domain facts, not commands from the UI.
+- Events discriminate on `type` and are named domain facts in the past tense:
+  `dispatch-started`, `send-failed`. An admin action is the fact that it was
+  requested: `send-requested`, `check-in-requested`.
 - A transition returns `TransitionResult<State, Fields, Effect, Reason>`:
   - `applied` carries the next `state`, the persisted `fields`, and any `effects`;
   - `ignored` means the event was already handled or does not apply;
-  - `rejected` carries a `reason` for the caller to surface.
+  - `rejected` carries a `reason` for the caller to surface. A Convex applier
+    throws it as a `ConvexError`; it never downgrades it to `ignored`.
 - Derive state from the stored document with `deriveXState(doc, now)`; never infer it
   at the call site.
 - Keep side effects out of the transition. Return them as `effects` and run them in
@@ -26,7 +29,9 @@ Use it for delivery-style lifecycles; do not build a second table by hand.
 
 - `deriveXState` — stored document to state union.
 - `transitionX` — state plus event to `TransitionResult`.
-- `xFields` — state to the persisted columns.
+- `xFields` — state to the persisted columns. When the columns are a pure function
+  of the state (Notification verification, Waitlist notification), the applier
+  writes `xFields(state)` instead of carrying `fields` on the result.
 - `initialXState` — the starting state.
 - `applyXEvent` — the one Convex mutation helper that writes `fields` and runs
   `effects`.
@@ -39,30 +44,37 @@ Use it for delivery-style lifecycles; do not build a second table by hand.
 - Client reducers that only ever return the next state stay plain reducers. The
   shared result type exists for machines that have fields, effects, or a rejection
   to report.
-- A from/to status table with no event (the Event lifecycle) stays a table. The
-  `status-machine` helper is for event-driven status, not target-driven status.
+- A from/to status table with no event (the Event lifecycle) stays a table, read
+  through `eventStatusTransition(from, to)`. The `status-machine` helper is for
+  event-driven status, not target-driven status.
 
 ## Current machines
 
-| Machine                      | Module                                                  |
-| ---------------------------- | ------------------------------------------------------- |
-| Checkout                     | `convex/checkouts/state.ts`                             |
-| Campaign dispatch            | `convex/communications/campaignState.ts`                |
-| Email delivery               | `shared/delivery-status.ts`                             |
-| Dev outbox                   | `convex/dev/outbox.ts`                                  |
-| Waitlist notification        | `convex/waitlist.ts`                                    |
-| Notification verification    | `shared/notification-verification.ts`                   |
-| Notification delivery health | `shared/notification-delivery.ts`                       |
-| Discount code validity       | `shared/discount-codes.ts`                              |
-| Event lifecycle              | `shared/event-status.ts`                                |
-| Upload staging               | `convex/uploads.ts`                                     |
-| Ticket check-in              | `convex/lib/checkIn.ts`                                 |
-| Membership                   | `convex/lib/memberships.ts`                             |
-| Payment result               | `src/features/registration/payment-result.ts`           |
-| Checkout attempt             | `src/features/registration/checkout-attempt-machine.ts` |
-| Rolling QR                   | `src/features/tickets/rolling-qr.ts`                    |
-| Auth session                 | `src/features/auth/session-state.ts`                    |
-| CSV import                   | `src/components/csv-import/csv-import-state.ts`         |
-| Scanner                      | `src/features/check-in/scanner-state.ts`                |
-| Auto-save                    | `src/components/settings/auto-save.tsx`                 |
-| Form sync                    | `src/hooks/use-synced-form.ts`                          |
+| Machine                     | Module                                                  |
+| --------------------------- | ------------------------------------------------------- |
+| Checkout                    | `convex/checkouts/state.ts`                             |
+| Campaign dispatch           | `convex/communications/campaignState.ts`                |
+| Email delivery              | `shared/delivery-status.ts`                             |
+| Dev outbox                  | `convex/dev/outbox.ts`                                  |
+| Waitlist notification       | `convex/waitlist.ts`                                    |
+| Notification verification   | `shared/notification-verification.ts`                   |
+| Notification delivery       | `shared/notification-delivery.ts`                       |
+| Notification email delivery | `convex/notifications/emailDelivery.ts`                 |
+| Discount code validity      | `shared/discount-codes.ts`                              |
+| Event lifecycle             | `shared/event-status.ts`                                |
+| Event status editor         | `src/features/events/event-status.ts`                   |
+| Public event availability   | `src/features/public-event/public-event.ts`             |
+| Upload staging              | `convex/uploads.ts`                                     |
+| Ticket check-in             | `convex/lib/checkIn.ts`                                 |
+| Membership                  | `convex/lib/memberships.ts`                             |
+| Payment result              | `src/features/registration/payment-result.ts`           |
+| Checkout attempt            | `src/features/registration/checkout-attempt-machine.ts` |
+| Waitlist form               | `src/features/public-event/waitlist-form.tsx`           |
+| Rolling QR                  | `src/features/tickets/rolling-qr.ts`                    |
+| Auth session                | `src/features/auth/session-state.ts`                    |
+| CSV import                  | `src/components/csv-import/csv-import-state.ts`         |
+| Upload widget               | `src/components/ui/upload.tsx`                          |
+| Scanner                     | `src/features/check-in/scanner-state.ts`                |
+| Auto-save                   | `src/components/settings/auto-save.tsx`                 |
+| Form sync                   | `src/hooks/use-synced-form.ts`                          |
+| Badge print                 | `src/features/printables/use-badge-print.ts`            |

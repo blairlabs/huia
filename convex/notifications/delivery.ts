@@ -33,7 +33,7 @@ import { brandFor, storedFingerprint, type NotificationTarget } from "./targets"
 import { redactNotificationError } from "./notificationError";
 import {
   notificationDeliveryFields,
-  notificationDeliveryHealth,
+  deriveNotificationDeliveryState,
   transitionNotificationDelivery,
 } from "@/shared/notification-delivery";
 
@@ -187,7 +187,7 @@ export const recordDelivery = internalMutation({
     const now = Date.now();
 
     const health = transitionNotificationDelivery(
-      notificationDeliveryHealth(notification),
+      deriveNotificationDeliveryState(notification),
       args.success
         ? { type: "delivered", at: now }
         : {

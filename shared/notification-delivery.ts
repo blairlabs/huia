@@ -5,7 +5,7 @@ export type NotificationDeliverySource = Pick<
   "lastAttemptAt" | "lastSuccessAt" | "lastError"
 >;
 
-export type NotificationDeliveryHealth =
+export type NotificationDeliveryState =
   | { kind: "never-attempted" }
   | { kind: "delivered"; deliveredAt: number }
   | { kind: "failing"; error: string; attemptedAt: number | null; deliveredAt: number | null };
@@ -21,9 +21,9 @@ export type NotificationDeliveryFields = {
   lastError: string | undefined;
 };
 
-export function notificationDeliveryHealth(
+export function deriveNotificationDeliveryState(
   source: NotificationDeliverySource,
-): NotificationDeliveryHealth {
+): NotificationDeliveryState {
   if (source.lastError !== undefined) {
     return {
       kind: "failing",
@@ -41,9 +41,9 @@ export function notificationDeliveryHealth(
 }
 
 export function transitionNotificationDelivery(
-  health: NotificationDeliveryHealth,
+  health: NotificationDeliveryState,
   event: NotificationDeliveryEvent,
-): NotificationDeliveryHealth {
+): NotificationDeliveryState {
   switch (event.type) {
     case "connection-changed":
       return { kind: "never-attempted" };
@@ -60,7 +60,7 @@ export function transitionNotificationDelivery(
 }
 
 export function notificationDeliveryFields(
-  health: NotificationDeliveryHealth,
+  health: NotificationDeliveryState,
 ): NotificationDeliveryFields {
   switch (health.kind) {
     case "never-attempted":
@@ -80,6 +80,6 @@ export function notificationDeliveryFields(
   }
 }
 
-function deliveredAtOrNull(health: NotificationDeliveryHealth): number | null {
+function deliveredAtOrNull(health: NotificationDeliveryState): number | null {
   return health.kind === "never-attempted" ? null : health.deliveredAt;
 }

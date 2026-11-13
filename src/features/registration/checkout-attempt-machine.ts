@@ -1,17 +1,18 @@
 import { isCheckoutAttemptKey } from "@/shared/checkout-attempt";
+import type { AppliedTransition } from "@/shared/state-machine";
 
 export type CheckoutAttempt =
-  | { status: "none" }
-  | { status: "saved"; key: string }
-  | { status: "consumed"; key: string }
-  | { status: "restored-after-back-forward"; key: string };
+  | { kind: "none" }
+  | { kind: "saved"; key: string }
+  | { kind: "consumed"; key: string }
+  | { kind: "restored-after-back-forward"; key: string };
 
 export type CheckoutAttempts = ReadonlyMap<string, CheckoutAttempt>;
 
 export type CheckoutAttemptEvent =
-  | { type: "remember"; event: string; key: string }
-  | { type: "consume"; event: string; stored: string | null }
-  | { type: "clear"; event: string }
+  | { type: "attempt-saved"; event: string; key: string }
+  | { type: "stored-attempt-read"; event: string; stored: string | null }
+  | { type: "attempt-cleared"; event: string }
   | { type: "page-hide" }
   | { type: "page-show-restored" };
 
@@ -19,10 +20,11 @@ export type CheckoutAttemptEffect =
   | { type: "store"; event: string; key: string }
   | { type: "drop"; event: string };
 
-export type CheckoutAttemptTransition = {
-  attempts: CheckoutAttempts;
-  effects: readonly CheckoutAttemptEffect[];
-};
+export type CheckoutAttemptTransition = AppliedTransition<
+  CheckoutAttempts,
+  never,
+  CheckoutAttemptEffect
+>;
 
 export function hasCheckoutAttempt(attempts: CheckoutAttempts, event: string): boolean {
   return attempts.has(event);
@@ -31,35 +33,38 @@ export function hasCheckoutAttempt(attempts: CheckoutAttempts, event: string): b
 export function checkoutAttemptKey(attempts: CheckoutAttempts, event: string): string | null {
   const attempt = attempts.get(event);
 
-  return attempt === undefined || attempt.status === "none" ? null : attempt.key;
+  return attempt === undefined || attempt.kind === "none" ? null : attempt.key;
 }
 
-export function reduceCheckoutAttempts(
+export function transitionCheckoutAttempts(
   attempts: CheckoutAttempts,
   event: CheckoutAttemptEvent,
 ): CheckoutAttemptTransition {
   switch (event.type) {
-    case "remember":
+    case "attempt-saved":
       return {
-        attempts: withAttempt(attempts, event.event, { status: "saved", key: event.key }),
+        outcome: "applied",
+        state: withAttempt(attempts, event.event, { kind: "saved", key: event.key }),
         effects: [{ type: "store", event: event.event, key: event.key }],
       };
-    case "consume": {
+    case "stored-attempt-read": {
       const key = event.stored !== null && isCheckoutAttemptKey(event.stored) ? event.stored : null;
 
       return {
-        attempts: withAttempt(
+        outcome: "applied",
+        state: withAttempt(
           attempts,
           event.event,
-          key === null ? { status: "none" } : { status: "consumed", key },
+          key === null ? { kind: "none" } : { kind: "consumed", key },
         ),
         effects: [{ type: "drop", event: event.event }],
       };
     }
 
-    case "clear":
+    case "attempt-cleared":
       return {
-        attempts: withAttempt(attempts, event.event, { status: "none" }),
+        outcome: "applied",
+        state: withAttempt(attempts, event.event, { kind: "none" }),
         effects: [{ type: "drop", event: event.event }],
       };
     case "page-hide":
@@ -86,13 +91,13 @@ function saveKeyedAttempts(attempts: CheckoutAttempts): CheckoutAttemptTransitio
   const effects: CheckoutAttemptEffect[] = [];
 
   for (const [event, attempt] of attempts) {
-    if (attempt.status === "none") continue;
+    if (attempt.kind === "none") continue;
 
-    next.set(event, { status: "saved", key: attempt.key });
+    next.set(event, { kind: "saved", key: attempt.key });
     effects.push({ type: "store", event, key: attempt.key });
   }
 
-  return { attempts: next, effects };
+  return { outcome: "applied", state: next, effects };
 }
 
 function takeKeyedAttempts(attempts: CheckoutAttempts): CheckoutAttemptTransition {
@@ -100,11 +105,11 @@ function takeKeyedAttempts(attempts: CheckoutAttempts): CheckoutAttemptTransitio
   const effects: CheckoutAttemptEffect[] = [];
 
   for (const [event, attempt] of attempts) {
-    if (attempt.status === "none") continue;
+    if (attempt.kind === "none") continue;
 
-    next.set(event, { status: "restored-after-back-forward", key: attempt.key });
+    next.set(event, { kind: "restored-after-back-forward", key: attempt.key });
     effects.push({ type: "drop", event });
   }
 
-  return { attempts: next, effects };
+  return { outcome: "applied", state: next, effects };
 }

@@ -171,7 +171,7 @@ export function AppAuthProvider({ children }: { children: ReactNode }) {
 
   const value = useMemo<AuthContextValue>(
     () => ({
-      isLoading: state.status === "booting",
+      isLoading: state.kind === "booting",
       isAuthenticated: sessionOf(state) !== null,
       signIn,
       signOut,

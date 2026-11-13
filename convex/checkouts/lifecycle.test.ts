@@ -429,6 +429,34 @@ test("a payment that arrives after the Checkout expired still registers when a s
   expect(state.event?.heldCount).toBe(0);
 });
 
+test("a payment that arrives after the Checkout expired is refunded when the event is full", async () => {
+  const { t, event, prepared } = await preparePaidCheckout("ana@example.com");
+
+  await t.mutation(internal.checkouts.lifecycle.attachSession, {
+    checkoutId: prepared.checkoutId,
+    stripeSessionId: "cs_late_full",
+  });
+
+  vi.setSystemTime(new Date(Date.now() + CHECKOUT_TTL_MS + 60_000));
+  await t.mutation(internal.checkouts.lifecycle.sweepExpired, {});
+  await t.run(async (ctx) => {
+    await ctx.db.patch("events", event._id, { capacity: 1, registeredCount: 1 });
+  });
+
+  const completed = await t.mutation(internal.checkouts.lifecycle.complete, {
+    stripeSessionId: "cs_late_full",
+  });
+
+  expect(completed).toEqual({ refunded: true });
+
+  const checkout = await t.run(
+    async (ctx) => await ctx.db.get("checkoutSessions", prepared.checkoutId),
+  );
+
+  expect(checkout?.status).toBe("refunded");
+  expect(await scheduledJobs(t, "refundOverflowPayment")).toHaveLength(1);
+});
+
 test("a discounted Checkout that expired and then paid consumes one use", async () => {
   const { t, event } = await eventWithDiscount("percent", 50);
 

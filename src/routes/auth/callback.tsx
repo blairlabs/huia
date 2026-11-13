@@ -27,7 +27,7 @@ function Callback() {
 
   const failure =
     (missingParams ? (error_description ?? error ?? "Sign-in was cancelled.") : null) ??
-    (authState.status === "rejected" ? authState.message : null);
+    (authState.kind === "rejected" ? authState.message : null);
 
   useEffect(() => {
     if (isLoading || !code || !state) return;

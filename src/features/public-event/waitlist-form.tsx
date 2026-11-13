@@ -9,7 +9,7 @@ import { toastError } from "@/lib/toast";
 import { DEFAULT_WAITLIST_CONFIRMATION_TEXT } from "@/shared/events";
 import { personSchema } from "@/shared/person";
 
-type WaitlistFormState = { status: "form" } | { status: "joined"; name: string };
+type WaitlistFormState = { kind: "form" } | { kind: "joined"; name: string };
 
 export function WaitlistForm({
   event,
@@ -19,7 +19,7 @@ export function WaitlistForm({
   confirmationText?: string;
 }) {
   const join = useMutation(api.waitlist.join);
-  const [formState, setFormState] = useState<WaitlistFormState>({ status: "form" });
+  const [formState, setFormState] = useState<WaitlistFormState>({ kind: "form" });
 
   const form = useAppForm({
     defaultValues: { name: "", email: "" },
@@ -29,7 +29,7 @@ export function WaitlistForm({
         const parsed = personSchema.parse(value);
 
         await join({ eventSlug: event, name: parsed.name, email: parsed.email });
-        setFormState({ status: "joined", name: parsed.name });
+        setFormState({ kind: "joined", name: parsed.name });
         form.reset();
       } catch (err) {
         toastError(err, "Could not join waitlist");
@@ -41,14 +41,14 @@ export function WaitlistForm({
     <Card>
       <CardHeader>
         <CardTitle>Join the waitlist</CardTitle>
-        {formState.status === "form" ? (
+        {formState.kind === "form" ? (
           <CardDescription>
             Leave your details and we'll email you when registration opens.
           </CardDescription>
         ) : null}
       </CardHeader>
       <CardPanel>
-        {formState.status === "joined" ? (
+        {formState.kind === "joined" ? (
           <Stack
             gap={2}
             className="transition-[opacity,translate] duration-250 ease-out starting:translate-y-1 starting:opacity-0 motion-reduce:starting:translate-y-0"

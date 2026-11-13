@@ -21,21 +21,21 @@ const NEXT_SESSION: Session = {
 };
 
 const booting: AuthSessionState = initialAuthSessionState;
-const anonymous: AuthSessionState = { status: "anonymous", epoch: 0 };
-const pkcePending: AuthSessionState = { status: "pkce-pending", epoch: 0, session: null };
-const authenticated: AuthSessionState = { status: "authenticated", epoch: 0, session: SESSION };
-const refreshing: AuthSessionState = { status: "refreshing", epoch: 0, session: SESSION };
-const expired: AuthSessionState = { status: "expired", epoch: 0, session: SESSION };
+const anonymous: AuthSessionState = { kind: "anonymous", epoch: 0 };
+const pkcePending: AuthSessionState = { kind: "pkce-pending", epoch: 0, session: null };
+const authenticated: AuthSessionState = { kind: "authenticated", epoch: 0, session: SESSION };
+const refreshing: AuthSessionState = { kind: "refreshing", epoch: 0, session: SESSION };
+const expired: AuthSessionState = { kind: "expired", epoch: 0, session: SESSION };
 
 const rejected: AuthSessionState = {
-  status: "rejected",
+  kind: "rejected",
   epoch: 0,
   session: null,
   message: null,
 };
 
 const rejectedWithSession: AuthSessionState = {
-  status: "rejected",
+  kind: "rejected",
   epoch: 0,
   session: SESSION,
   message: "Sign-in failed.",
@@ -48,14 +48,14 @@ function apply(state: AuthSessionState, event: AuthSessionEvent): AuthSessionSta
 describe("restore", () => {
   it("becomes anonymous when storage holds no session", () => {
     expect(apply(booting, { type: "restore", session: null })).toEqual({
-      status: "anonymous",
+      kind: "anonymous",
       epoch: 0,
     });
   });
 
   it("becomes authenticated when storage holds a session", () => {
     expect(apply(booting, { type: "restore", session: SESSION })).toEqual({
-      status: "authenticated",
+      kind: "authenticated",
       epoch: 0,
       session: SESSION,
     });
@@ -74,7 +74,7 @@ describe("sign-in-started", () => {
 
   it("keeps an existing session while the issuer round trip runs", () => {
     expect(apply(authenticated, { type: "sign-in-started" })).toEqual({
-      status: "pkce-pending",
+      kind: "pkce-pending",
       epoch: 0,
       session: SESSION,
     });
@@ -82,7 +82,7 @@ describe("sign-in-started", () => {
 
   it("keeps the session a rejection reported", () => {
     expect(apply(rejectedWithSession, { type: "sign-in-started" })).toEqual({
-      status: "pkce-pending",
+      kind: "pkce-pending",
       epoch: 0,
       session: SESSION,
     });
@@ -104,7 +104,7 @@ describe("callback-started", () => {
 
   it("keeps an existing session while the token exchange runs", () => {
     expect(apply(authenticated, { type: "callback-started" })).toEqual({
-      status: "pkce-pending",
+      kind: "pkce-pending",
       epoch: 0,
       session: SESSION,
     });
@@ -122,7 +122,7 @@ describe("callback-started", () => {
 describe("callback-succeeded", () => {
   it("publishes the session and starts a new epoch", () => {
     expect(apply(pkcePending, { type: "callback-succeeded", session: SESSION })).toEqual({
-      status: "authenticated",
+      kind: "authenticated",
       epoch: 1,
       session: SESSION,
     });
@@ -130,7 +130,7 @@ describe("callback-succeeded", () => {
 
   it("replaces an existing session", () => {
     expect(apply(authenticated, { type: "callback-succeeded", session: NEXT_SESSION })).toEqual({
-      status: "authenticated",
+      kind: "authenticated",
       epoch: 1,
       session: NEXT_SESSION,
     });
@@ -138,7 +138,7 @@ describe("callback-succeeded", () => {
 
   it("recovers from a rejected session", () => {
     expect(apply(rejected, { type: "callback-succeeded", session: SESSION })).toEqual({
-      status: "authenticated",
+      kind: "authenticated",
       epoch: 1,
       session: SESSION,
     });
@@ -150,7 +150,7 @@ describe("callback-failed", () => {
     expect(
       apply(pkcePending, { type: "callback-failed", message: "State did not match." }),
     ).toEqual({
-      status: "rejected",
+      kind: "rejected",
       epoch: 0,
       session: null,
       message: "State did not match.",
@@ -161,7 +161,7 @@ describe("callback-failed", () => {
     const next = apply(authenticated, { type: "callback-failed", message: "State did not match." });
 
     expect(next).toEqual({
-      status: "rejected",
+      kind: "rejected",
       epoch: 0,
       session: SESSION,
       message: "State did not match.",
@@ -189,6 +189,24 @@ describe("refresh-started", () => {
 
   it("does nothing without a session to refresh", () => {
     expect(apply(anonymous, { type: "refresh-started", epoch: 0 })).toBe(anonymous);
+    expect(apply(pkcePending, { type: "refresh-started", epoch: 0 })).toBe(pkcePending);
+  });
+
+  it("refreshes a session kept through a pending or failed sign-in", () => {
+    const pendingWithSession: AuthSessionState = {
+      kind: "pkce-pending",
+      epoch: 0,
+      session: SESSION,
+    };
+
+    for (const state of [pendingWithSession, rejectedWithSession]) {
+      const started = apply(state, { type: "refresh-started", epoch: 0 });
+
+      expect(started).toEqual(refreshing);
+      expect(
+        apply(started, { type: "refresh-succeeded", epoch: 0, session: NEXT_SESSION }),
+      ).toEqual({ kind: "authenticated", epoch: 0, session: NEXT_SESSION });
+    }
   });
 });
 
@@ -197,7 +215,7 @@ describe("refresh-succeeded", () => {
     expect(
       apply(refreshing, { type: "refresh-succeeded", epoch: 0, session: NEXT_SESSION }),
     ).toEqual({
-      status: "authenticated",
+      kind: "authenticated",
       epoch: 0,
       session: NEXT_SESSION,
     });
@@ -221,7 +239,7 @@ describe("refresh-rejected", () => {
     const next = apply(refreshing, { type: "refresh-rejected", epoch: 0 });
 
     expect(next).toEqual({
-      status: "rejected",
+      kind: "rejected",
       epoch: 0,
       session: null,
       message: null,
@@ -293,23 +311,23 @@ describe("refresh-unavailable", () => {
 
 describe("signed-out", () => {
   it("clears the session and starts a new epoch", () => {
-    expect(apply(authenticated, { type: "signed-out" })).toEqual({ status: "anonymous", epoch: 1 });
+    expect(apply(authenticated, { type: "signed-out" })).toEqual({ kind: "anonymous", epoch: 1 });
   });
 
   it("cancels a refresh in flight", () => {
-    expect(apply(refreshing, { type: "signed-out" })).toEqual({ status: "anonymous", epoch: 1 });
+    expect(apply(refreshing, { type: "signed-out" })).toEqual({ kind: "anonymous", epoch: 1 });
   });
 
   it("clears a rejected session", () => {
     expect(apply(rejectedWithSession, { type: "signed-out" })).toEqual({
-      status: "anonymous",
+      kind: "anonymous",
       epoch: 1,
     });
   });
 
   it("does nothing when the admin is already signed out", () => {
-    expect(apply({ status: "anonymous", epoch: 2 }, { type: "signed-out" })).toEqual({
-      status: "anonymous",
+    expect(apply({ kind: "anonymous", epoch: 2 }, { type: "signed-out" })).toEqual({
+      kind: "anonymous",
       epoch: 3,
     });
   });
@@ -359,7 +377,7 @@ describe("sessionOf", () => {
 
   it("carries the session through a pending PKCE exchange", () => {
     expect(sessionOf(pkcePending)).toBeNull();
-    expect(sessionOf({ status: "pkce-pending", epoch: 0, session: SESSION })).toBe(SESSION);
+    expect(sessionOf({ kind: "pkce-pending", epoch: 0, session: SESSION })).toBe(SESSION);
   });
 
   it("has the session while it is valid, refreshing or expired", () => {

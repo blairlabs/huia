@@ -152,7 +152,10 @@ test("check-in moves a fresh ticket to checked in", async () => {
   const membershipId = await seededMembershipId();
 
   expect(
-    transitionTicketCheckIn({ kind: "not-checked-in" }, { kind: "check-in", at: 10, membershipId }),
+    transitionTicketCheckIn(
+      { kind: "not-checked-in" },
+      { type: "check-in-requested", at: 10, membershipId },
+    ),
   ).toEqual({ kind: "checked-in", checkedInAt: 10, membershipId });
 });
 
@@ -162,7 +165,7 @@ test("check-in on an already checked-in ticket is an idempotent result", async (
   expect(
     transitionTicketCheckIn(
       { kind: "checked-in", checkedInAt: 5, checkedInBy: membershipId },
-      { kind: "check-in", at: 10, membershipId },
+      { type: "check-in-requested", at: 10, membershipId },
     ),
   ).toEqual({ kind: "already-checked-in", checkedInAt: 5 });
 });
@@ -171,7 +174,7 @@ test("check-in without a membership is refused", () => {
   expect(() =>
     transitionTicketCheckIn(
       { kind: "not-checked-in" },
-      { kind: "check-in", at: 10, membershipId: undefined },
+      { type: "check-in-requested", at: 10, membershipId: undefined },
     ),
   ).toThrow("Membership is required to check in");
 });
@@ -182,10 +185,12 @@ test("undo returns a checked-in ticket and ignores a fresh one", async () => {
   expect(
     transitionTicketCheckIn(
       { kind: "checked-in", checkedInAt: 5, checkedInBy: membershipId },
-      { kind: "undo", at: 10 },
+      { type: "undo-requested", at: 10 },
     ),
   ).toEqual({ kind: "undone", previousCheckedInAt: 5 });
-  expect(transitionTicketCheckIn({ kind: "not-checked-in" }, { kind: "undo", at: 10 })).toEqual({
+  expect(
+    transitionTicketCheckIn({ kind: "not-checked-in" }, { type: "undo-requested", at: 10 }),
+  ).toEqual({
     kind: "not-checked-in",
   });
 });

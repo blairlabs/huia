@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import {
-  closedCsvImportState,
+  initialCsvImportState,
   csvImportReducer,
   csvImportView,
   type CsvImportEvent,
@@ -16,7 +16,7 @@ function send(state: CsvImportState<Parsed>, event: CsvImportEvent<Parsed>) {
 }
 
 function open(): CsvImportState<Parsed> {
-  return send(closedCsvImportState<Parsed>(), { type: "opened" });
+  return send(initialCsvImportState<Parsed>(), { type: "opened" });
 }
 
 function parsed(mapped: boolean): CsvImportState<Parsed> {
@@ -131,7 +131,7 @@ describe("csvImportReducer", () => {
     const importing = send(parsed(true), { type: "import-started" });
 
     expect(send(importing, { type: "import-succeeded", close: true })).toEqual({
-      status: "closed",
+      kind: "closed",
     });
   });
 
@@ -154,7 +154,7 @@ describe("csvImportReducer", () => {
       mapped: true,
     });
     expect(send(failed, { type: "import-started" })).toMatchObject({
-      status: "importing",
+      kind: "importing",
       failedRows: [],
       progress: { total: 2, processed: 0, imported: 0 },
     });

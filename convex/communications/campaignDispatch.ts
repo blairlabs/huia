@@ -10,12 +10,7 @@ import {
 } from "../notifications/notificationTriggers";
 import { recordNotificationEmailEvent } from "../notifications/emailDelivery";
 import { nextDeliveryStatus, type DeliveryEvent } from "@/shared/delivery-status";
-import {
-  campaignStatusForState,
-  campaignTransition,
-  deriveCampaignState,
-  type CampaignStatus,
-} from "./campaignState";
+import { applyCampaignEvent, deriveCampaignState, transitionCampaign } from "./campaignState";
 
 const DISPATCH_BATCH = 100;
 
@@ -58,19 +53,18 @@ export const dispatch = internalMutation({
 
     if (!campaign) return;
 
-    let startStatus: CampaignStatus | null = null;
+    const now = Date.now();
 
     if (cursor === null) {
-      const transition = campaignTransition(deriveCampaignState(campaign), "dispatch-started");
+      const transition = await applyCampaignEvent(ctx, campaign, {
+        type: "dispatch-started",
+        now,
+      });
 
-      if (transition.outcome !== "applied" || transition.state === null) return;
-
-      startStatus = campaignStatusForState(transition.state);
+      if (transition.outcome !== "applied") return;
     } else if (campaign.status !== "sending") {
       return;
     }
-
-    const now = Date.now();
 
     const page = await ctx.db
       .query("registrations")
@@ -100,12 +94,6 @@ export const dispatch = internalMutation({
       recipientCount: campaign.recipientCount + deliveryIds.length,
       updatedAt: now,
     };
-
-    if (startStatus !== null) {
-      patch.status = startStatus;
-      patch.dispatchFunctionId = undefined;
-      patch.dispatchStartedAt = now;
-    }
 
     if (hasBatch) {
       patch.batchesStarted = batchNumber;
@@ -146,16 +134,12 @@ async function continueOrFinish(
 
   if (!campaign) return;
 
-  const transition = campaignTransition(deriveCampaignState(campaign), "sent");
-
-  if (transition.outcome !== "applied" || transition.state === null) return;
-
-  const now = Date.now();
-  await ctx.db.patch("emailCampaigns", campaignId, {
-    status: campaignStatusForState(transition.state),
-    sentAt: now,
-    updatedAt: now,
+  const transition = await applyCampaignEvent(ctx, campaign, {
+    type: "dispatch-finished",
+    now: Date.now(),
   });
+
+  if (transition.outcome !== "applied") return;
 
   const event = await ctx.db.get("events", campaign.eventId);
 
@@ -263,9 +247,11 @@ export const finishCampaignBatch = internalMutation({
 
     if (!campaign || campaign.activeBatch?.number !== batchNumber) return;
 
-    const transition = campaignTransition(deriveCampaignState(campaign), "batch-finished");
+    const transition = transitionCampaign(deriveCampaignState(campaign), {
+      type: "batch-finished",
+    });
 
-    if (transition.outcome !== "applied" || transition.state === null) return;
+    if (transition.outcome !== "applied") return;
 
     await closeActiveBatch(ctx, campaign);
   },
@@ -524,7 +510,9 @@ export const recoverStalledCampaigns = internalMutation({
     for (const campaign of sending) {
       if (!campaign.activeBatch) continue;
 
-      const transition = campaignTransition(deriveCampaignState(campaign), "batch-finished");
+      const transition = transitionCampaign(deriveCampaignState(campaign), {
+        type: "batch-finished",
+      });
 
       if (transition.outcome !== "applied") continue;
 

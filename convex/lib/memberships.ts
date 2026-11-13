@@ -6,7 +6,7 @@ export type MembershipState = Doc<"memberships">["status"];
 
 export type MembershipRecordState = MembershipState | "none";
 
-export type MembershipEvent = { kind: "grant" } | { kind: "revoke" };
+export type MembershipEvent = { type: "grant-requested" } | { type: "revoke-requested" };
 
 export type MembershipTransition =
   | { kind: "granted"; from: MembershipRecordState }
@@ -24,11 +24,11 @@ export function transitionMembership(
   state: MembershipRecordState,
   event: MembershipEvent,
 ): MembershipTransition {
-  switch (event.kind) {
-    case "grant":
+  switch (event.type) {
+    case "grant-requested":
       return state === "active" ? { kind: "already-active" } : { kind: "granted", from: state };
 
-    case "revoke":
+    case "revoke-requested":
       if (state === "none") throw new ConvexError("Membership not found");
 
       return state === "active" ? { kind: "revoked" } : { kind: "already-inactive" };
@@ -48,7 +48,10 @@ export async function grantAdminMembership(
   userId: Id<"users">,
 ): Promise<{ membershipId: Id<"memberships">; transition: MembershipTransition }> {
   const existing = await findMembership(ctx, orgId, userId);
-  const transition = transitionMembership(deriveMembershipState(existing), { kind: "grant" });
+
+  const transition = transitionMembership(deriveMembershipState(existing), {
+    type: "grant-requested",
+  });
 
   if (transition.kind === "already-active" && existing) {
     return { membershipId: existing._id, transition };
@@ -86,7 +89,9 @@ export async function revokeAdminMembership(
   ctx: MutationCtx,
   membership: Doc<"memberships">,
 ): Promise<MembershipTransition> {
-  const transition = transitionMembership(deriveMembershipState(membership), { kind: "revoke" });
+  const transition = transitionMembership(deriveMembershipState(membership), {
+    type: "revoke-requested",
+  });
 
   if (transition.kind !== "revoked") return transition;
 

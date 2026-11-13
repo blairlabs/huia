@@ -7,17 +7,15 @@ import {
   scheduleEventNotification,
 } from "../notifications/notificationTriggers";
 import { releaseSeat } from "./seat-hold";
-import { applied, ignored, type TransitionResult } from "@/shared/state-machine";
+import { ConvexError } from "convex/values";
 import {
   assertCheckoutInvariants,
   deriveCheckoutState,
   transitionCheckout,
   type CheckoutEffect,
   type CheckoutEvent,
-  type CheckoutState,
+  type CheckoutTransition,
 } from "./state";
-
-export type CheckoutEventResult = TransitionResult<CheckoutState>;
 
 export async function scheduleHoldRelease(
   ctx: MutationCtx,
@@ -106,15 +104,19 @@ export async function applyCheckoutEvent(
   ctx: MutationCtx,
   checkout: Doc<"checkoutSessions">,
   event: CheckoutEvent,
-): Promise<CheckoutEventResult> {
+): Promise<CheckoutTransition> {
   assertCheckoutInvariants(checkout);
 
   const current = deriveCheckoutState(checkout, event.now);
   const transition = transitionCheckout(current, event);
 
-  if (transition.outcome !== "applied") return ignored(current);
+  if (transition.outcome === "rejected") throw new ConvexError(transition.reason);
+
+  if (transition.outcome === "ignored") return transition;
 
   const fields = transition.fields ?? {};
+
+  assertCheckoutInvariants({ ...checkout, ...fields });
 
   if (Object.keys(fields).length > 0) {
     await ctx.db.patch("checkoutSessions", checkout._id, fields);
@@ -122,5 +124,5 @@ export async function applyCheckoutEvent(
 
   for (const effect of transition.effects ?? []) await runEffect(ctx, checkout, effect);
 
-  return applied(transition.state);
+  return transition;
 }

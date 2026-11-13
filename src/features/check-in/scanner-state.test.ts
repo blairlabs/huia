@@ -2,53 +2,53 @@ import { describe, expect, it } from "vitest";
 import {
   cameraFailureForName,
   scannerReducer,
-  startingScannerState,
+  initialScannerState,
   type ScannerFailure,
 } from "./scanner-state";
 
 describe("cameraFailureForName", () => {
   it("maps a denied permission", () => {
     expect(cameraFailureForName("NotAllowedError")).toEqual({
-      status: "denied",
+      kind: "denied",
       message: "Camera access was denied.",
     });
   });
 
   it("maps a blocked camera", () => {
     expect(cameraFailureForName("SecurityError")).toEqual({
-      status: "denied",
+      kind: "denied",
       message: "Camera access was denied.",
     });
   });
 
   it("maps a missing camera", () => {
     expect(cameraFailureForName("NotFoundError")).toEqual({
-      status: "no-camera",
+      kind: "no-camera",
       message: "No usable camera was found.",
     });
   });
 
   it("maps an unsatisfiable camera request", () => {
     expect(cameraFailureForName("OverconstrainedError")).toEqual({
-      status: "no-camera",
+      kind: "no-camera",
       message: "No usable camera was found.",
     });
   });
 
   it("maps a camera held by another app", () => {
     expect(cameraFailureForName("NotReadableError")).toEqual({
-      status: "in-use",
+      kind: "in-use",
       message: "The camera is already in use.",
     });
   });
 
   it("falls back for other failures", () => {
     expect(cameraFailureForName("AbortError")).toEqual({
-      status: "failed",
+      kind: "failed",
       message: "The camera could not be started.",
     });
     expect(cameraFailureForName("")).toEqual({
-      status: "failed",
+      kind: "failed",
       message: "The camera could not be started.",
     });
   });
@@ -56,22 +56,22 @@ describe("cameraFailureForName", () => {
 
 describe("scannerReducer", () => {
   it("moves from starting to scanning once the stream plays", () => {
-    expect(scannerReducer(startingScannerState(), { type: "stream-started" })).toEqual({
-      status: "scanning",
+    expect(scannerReducer(initialScannerState(), { type: "stream-started" })).toEqual({
+      kind: "scanning",
     });
   });
 
   it("reports a started camera as supported", () => {
-    const state = scannerReducer(startingScannerState(), { type: "stream-started" });
+    const state = scannerReducer(initialScannerState(), { type: "stream-started" });
 
-    expect(scannerReducer(state, { type: "unsupported" })).toEqual({ status: "unsupported" });
+    expect(scannerReducer(state, { type: "unsupported" })).toEqual({ kind: "unsupported" });
   });
 
   it("keeps a failure out of the scanning state", () => {
-    const scanning = scannerReducer(startingScannerState(), { type: "stream-started" });
+    const scanning = scannerReducer(initialScannerState(), { type: "stream-started" });
 
     const failure: ScannerFailure = {
-      status: "in-use",
+      kind: "in-use",
       message: "The camera is already in use.",
     };
 
@@ -82,13 +82,13 @@ describe("scannerReducer", () => {
   });
 
   it("ignores a camera error after the scanner is unsupported", () => {
-    const state = scannerReducer(startingScannerState(), { type: "unsupported" });
+    const state = scannerReducer(initialScannerState(), { type: "unsupported" });
 
     expect(
       scannerReducer(state, {
         type: "camera-error",
-        failure: { status: "denied", message: "Camera access was denied." },
+        failure: { kind: "denied", message: "Camera access was denied." },
       }),
-    ).toEqual({ status: "unsupported" });
+    ).toEqual({ kind: "unsupported" });
   });
 });

@@ -1,12 +1,14 @@
 import { v } from "convex/values";
-import type { Id } from "../_generated/dataModel";
+import type { Doc, Id } from "../_generated/dataModel";
 import { internal } from "../_generated/api";
 import { internalMutation, internalQuery, type MutationCtx } from "../_generated/server";
 import {
+  deriveEmailVerificationState,
   emailVerificationFields,
-  emailVerificationState,
   outstandingVerificationCode,
   transitionEmailVerification,
+  type EmailVerificationEvent,
+  type EmailVerificationTransition,
 } from "@/shared/notification-verification";
 import { notificationFingerprint } from "./notificationConnection";
 import { brandFor } from "./targets";
@@ -29,6 +31,28 @@ function redactAddress(address: string, value: string): string {
   return value.replaceAll(address, "[email address]").slice(0, ERROR_MAX_CHARS);
 }
 
+export async function applyEmailVerificationEvent(
+  ctx: MutationCtx,
+  notification: Doc<"notifications">,
+  event: EmailVerificationEvent,
+  now: number,
+): Promise<EmailVerificationTransition> {
+  const transition = transitionEmailVerification(
+    deriveEmailVerificationState(notification, now),
+    event,
+  );
+
+  if (transition.outcome !== "ignored") {
+    await ctx.db.patch(
+      "notifications",
+      notification._id,
+      emailVerificationFields(transition.state),
+    );
+  }
+
+  return transition;
+}
+
 export async function scheduleNotificationVerificationEmail(
   ctx: MutationCtx,
   notificationId: Id<"notifications">,
@@ -45,7 +69,7 @@ export const verificationEmailData = internalQuery({
 
     if (!notification || notification.connection.channel !== "email") return null;
 
-    const state = emailVerificationState(notification, args.now);
+    const state = deriveEmailVerificationState(notification, args.now);
 
     if (state.kind !== "code-sent") return null;
 
@@ -75,24 +99,20 @@ export const recordVerificationEmail = internalMutation({
     if (!notification || notification.connection.channel !== "email") return;
 
     const now = Date.now();
-    const state = emailVerificationState(notification, now);
+    const state = deriveEmailVerificationState(notification, now);
 
     if (outstandingVerificationCode(state) !== args.code) return;
 
-    const transition = transitionEmailVerification(
-      state,
+    await applyEmailVerificationEvent(
+      ctx,
+      notification,
       args.error === null
         ? { type: "email-sent", at: now }
         : {
             type: "send-failed",
             error: redactAddress(notification.connection.address, args.error),
           },
-    );
-
-    await ctx.db.patch(
-      "notifications",
-      notification._id,
-      emailVerificationFields(transition.state),
+      now,
     );
   },
 });

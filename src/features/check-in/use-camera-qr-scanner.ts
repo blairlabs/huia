@@ -5,7 +5,7 @@ import {
   scannerError,
   scannerReducer,
   scannerSupported,
-  startingScannerState,
+  initialScannerState,
 } from "@/features/check-in/scanner-state";
 
 type BarcodeFormat = "qr_code";
@@ -135,7 +135,7 @@ export function useCameraQrScanner({
   duplicateCooldownMs = 2500,
 }: UseCameraQrScannerOptions) {
   const videoRef = useRef<HTMLVideoElement>(null);
-  const [state, dispatch] = useReducer(scannerReducer, startingScannerState());
+  const [state, dispatch] = useReducer(scannerReducer, initialScannerState());
   const lastScanRef = useRef<{ value: string; at: number } | null>(null);
   const onScanRef = useRef(onScan);
 

@@ -79,7 +79,10 @@ test("a current rolling QR code checks the ticket in", async () => {
   }));
 
   expect(state.event?.checkedInCount).toBe(1);
-  expect(state.ticket?.checkedInAt).toBe(checkedIn.checkedInAt);
+  expect(state.ticket?.checkIn).toMatchObject({
+    kind: "checked-in",
+    at: checkedIn.checkedInAt,
+  });
 });
 
 test("an expired rolling QR code is rejected", async () => {
@@ -101,7 +104,7 @@ test("an expired rolling QR code is rejected", async () => {
   }));
 
   expect(state.event?.checkedInCount).toBe(0);
-  expect(state.ticket?.checkedInAt).toBeUndefined();
+  expect(state.ticket?.checkIn).toEqual({ kind: "not-checked-in" });
 });
 
 test("checking in twice is idempotent and counts the participant once", async () => {
@@ -138,13 +141,15 @@ async function seededMembershipId(): Promise<Id<"memberships">> {
 test("check-in states derive from the ticket", async () => {
   const membershipId = await seededMembershipId();
 
-  expect(deriveTicketCheckInState({ checkedInAt: undefined, checkedInBy: undefined })).toEqual({
+  expect(deriveTicketCheckInState({ checkIn: { kind: "not-checked-in" } })).toEqual({
     kind: "not-checked-in",
   });
-  expect(deriveTicketCheckInState({ checkedInAt: 5, checkedInBy: membershipId })).toEqual({
+  expect(
+    deriveTicketCheckInState({ checkIn: { kind: "checked-in", at: 5, by: membershipId } }),
+  ).toEqual({
     kind: "checked-in",
-    checkedInAt: 5,
-    checkedInBy: membershipId,
+    at: 5,
+    by: membershipId,
   });
 });
 
@@ -164,7 +169,7 @@ test("check-in on an already checked-in ticket is an idempotent result", async (
 
   expect(
     transitionTicketCheckIn(
-      { kind: "checked-in", checkedInAt: 5, checkedInBy: membershipId },
+      { kind: "checked-in", at: 5, by: membershipId },
       { type: "check-in-requested", at: 10, membershipId },
     ),
   ).toEqual({ kind: "already-checked-in", checkedInAt: 5 });
@@ -175,7 +180,7 @@ test("undo returns a checked-in ticket and ignores a fresh one", async () => {
 
   expect(
     transitionTicketCheckIn(
-      { kind: "checked-in", checkedInAt: 5, checkedInBy: membershipId },
+      { kind: "checked-in", at: 5, by: membershipId },
       { type: "undo-requested", at: 10 },
     ),
   ).toEqual({ kind: "undone", previousCheckedInAt: 5 });
@@ -201,8 +206,7 @@ test("undoing a check-in clears the ticket and decrements the counter", async ()
   }));
 
   expect(state.event?.checkedInCount).toBe(0);
-  expect(state.ticket?.checkedInAt).toBeUndefined();
-  expect(state.ticket?.checkedInBy).toBeUndefined();
+  expect(state.ticket?.checkIn).toEqual({ kind: "not-checked-in" });
 });
 
 test("undoing a check-in that never happened changes nothing", async () => {
@@ -216,7 +220,7 @@ test("undoing a check-in that never happened changes nothing", async () => {
   }));
 
   expect(state.event?.checkedInCount).toBe(0);
-  expect(state.ticket?.checkedInAt).toBeUndefined();
+  expect(state.ticket?.checkIn).toEqual({ kind: "not-checked-in" });
 });
 
 test("a ticket can be checked in again after an undo", async () => {
@@ -241,5 +245,8 @@ test("a ticket can be checked in again after an undo", async () => {
   }));
 
   expect(state.event?.checkedInCount).toBe(1);
-  expect(state.ticket?.checkedInAt).toBe(checkedIn.checkedInAt);
+  expect(state.ticket?.checkIn).toMatchObject({
+    kind: "checked-in",
+    at: checkedIn.checkedInAt,
+  });
 });

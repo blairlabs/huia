@@ -415,8 +415,14 @@ export default defineSchema({
     eventId: v.id("events"),
     accessToken: v.string(),
     totpSecret: v.string(),
-    checkedInAt: v.optional(v.number()),
-    checkedInBy: v.optional(v.id("memberships")),
+    checkIn: v.union(
+      v.object({ kind: v.literal("not-checked-in") }),
+      v.object({
+        kind: v.literal("checked-in"),
+        at: v.number(),
+        by: v.id("memberships"),
+      }),
+    ),
     updatedAt: v.number(),
   })
     .index("by_registration", ["registrationId"])

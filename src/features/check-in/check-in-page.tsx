@@ -114,7 +114,7 @@ export function CheckInPage() {
               />
               <Stack gap={2} className="max-h-96 overflow-auto">
                 {results.map((reg) => {
-                  const isCheckedIn = Boolean(reg.ticket?.checkedInAt);
+                  const isCheckedIn = reg.ticket?.checkIn.kind === "checked-in";
 
                   return (
                     <Row key={reg._id} className="justify-between rounded-md border p-2">

@@ -24,7 +24,7 @@ import {
   scheduleStripeSessionExpiry,
 } from "./transitions";
 import { deriveCheckoutState } from "./state";
-import { holdSeat } from "./seat-hold";
+import { holdSeat } from "./seatHold";
 import { requireEventWithMembership, requirePublicEventBySlug } from "../lib/events";
 import { isAcceptingRegistrations } from "@/shared/event-status";
 import { checkoutHoldsSeat, isCheckoutAttemptKey } from "@/shared/checkout-attempt";

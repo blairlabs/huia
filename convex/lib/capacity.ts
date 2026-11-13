@@ -1,10 +1,10 @@
 import { ConvexError } from "convex/values";
 import type { Doc, Id } from "../_generated/dataModel";
 import type { MutationCtx } from "../_generated/server";
-import { freeSeats } from "../checkouts/seat-hold";
+import { freeSeats } from "../checkouts/seatHold";
 import { applyCheckoutEvent } from "../checkouts/transitions";
 
-export { holdSeat, isEventFull, releaseSeat, spotsRemaining } from "../checkouts/seat-hold";
+export { holdSeat, isEventFull, releaseSeat, spotsRemaining } from "../checkouts/seatHold";
 
 export const MAX_PENDING_CHECKOUTS_PER_EMAIL = 5;
 

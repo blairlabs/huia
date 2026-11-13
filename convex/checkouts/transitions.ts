@@ -6,7 +6,7 @@ import {
   eventDashboardUrl,
   scheduleEventNotification,
 } from "../notifications/notificationTriggers";
-import { releaseSeat } from "./seat-hold";
+import { releaseSeat } from "./seatHold";
 import { commitTransition } from "../lib/commitTransition";
 import {
   assertCheckoutInvariants,

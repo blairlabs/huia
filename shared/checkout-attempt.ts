@@ -1,4 +1,4 @@
-import type { Id } from "@/convex/_generated/dataModel";
+import type { Doc, Id } from "@/convex/_generated/dataModel";
 import type { QueryCtx } from "@/convex/_generated/server";
 import { CHECKOUT_ATTEMPTS_READ_LIMIT } from "./limits";
 
@@ -6,6 +6,12 @@ const UUID_PATTERN = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{
 
 export function isCheckoutAttemptKey(value: string): boolean {
   return UUID_PATTERN.test(value);
+}
+
+export function checkoutHoldsSeat(
+  checkout: Pick<Doc<"checkoutSessions">, "status" | "seatHeld">,
+): boolean {
+  return checkout.status === "pending" && checkout.seatHeld;
 }
 
 export async function countOwnSeatHolds(
@@ -21,8 +27,6 @@ export async function countOwnSeatHolds(
     .order("desc")
     .take(CHECKOUT_ATTEMPTS_READ_LIMIT);
 
-  return checkouts.filter(
-    (checkout) =>
-      checkout.eventId === eventId && checkout.status === "pending" && checkout.seatHeld,
-  ).length;
+  return checkouts.filter((checkout) => checkout.eventId === eventId && checkoutHoldsSeat(checkout))
+    .length;
 }

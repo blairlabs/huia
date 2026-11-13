@@ -58,8 +58,8 @@ export function ImageSettingRow({
   uploadAriaLabel: string;
 }) {
   return (
-    <div className="flex items-start justify-between gap-4 px-5 py-4 sm:items-center sm:px-6">
-      <div className="flex min-w-0 items-center gap-3">
+    <div className="flex items-start justify-between gap-3.5 px-4 py-3.5 sm:items-center sm:gap-6">
+      <div className="flex min-w-0 items-center gap-3.5">
         {preview}
         <div className="flex min-w-0 flex-col gap-0.5">
           <span className="font-medium text-base/4.5 sm:text-sm/4">{label}</span>

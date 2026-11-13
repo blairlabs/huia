@@ -146,6 +146,7 @@ export function ProfileSection({ user }: { user: Doc<"users"> }) {
         >
           <Input
             id="profile-email"
+            size="sm"
             type="email"
             value={user.email}
             readOnly

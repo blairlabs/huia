@@ -171,7 +171,7 @@ function FieldRow({
   actions: ReactNode;
 }) {
   return (
-    <div className="flex items-center justify-between gap-4 px-5 py-3 sm:px-6">
+    <div className="flex items-center justify-between gap-4 px-4 py-3">
       <Row gap={2} className="min-w-0 flex-wrap">
         <span className="truncate text-sm font-medium">{field.label}</span>
         <Badge variant="outline">{fieldTypeLabels[field.type]}</Badge>
@@ -185,7 +185,7 @@ function FieldRow({
 
 function FieldRowSkeleton({ showRequiredBadge = false }: { showRequiredBadge?: boolean }) {
   return (
-    <div className="flex items-center justify-between gap-4 px-5 py-3 sm:px-6">
+    <div className="flex items-center justify-between gap-4 px-4 py-3">
       <Row gap={2}>
         <LineSkeleton className="text-sm font-medium w-36" />
         <Skeleton className="h-5 w-12 rounded-4xl" />

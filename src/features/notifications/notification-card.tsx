@@ -94,7 +94,7 @@ export function NotificationCard({
   );
 
   return (
-    <div className="flex flex-col gap-3 px-5 py-4 sm:flex-row sm:items-start sm:justify-between sm:gap-8 sm:px-6">
+    <div className="flex flex-col gap-3 px-4 py-3.5 sm:flex-row sm:items-start sm:justify-between sm:gap-6">
       <div className="flex min-w-0 flex-1 flex-col gap-0.5">
         <Row gap={2} className="items-center">
           <span className="truncate text-sm font-medium">

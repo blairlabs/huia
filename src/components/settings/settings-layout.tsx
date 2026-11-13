@@ -21,11 +21,13 @@ export function SettingsPage({
 }) {
   return (
     <AutoSaveProvider>
-      <div className="mx-auto flex w-full max-w-3xl flex-col gap-10 pb-12">
+      <div className="mx-auto flex w-full max-w-3xl flex-col gap-10 px-0 py-2 sm:px-2 sm:py-4">
         <div className="flex flex-col gap-4">
           <div className="flex flex-wrap items-end justify-between gap-x-6 gap-y-2">
-            <div className="flex min-w-0 flex-col gap-1">
-              <Text variant="title">{title}</Text>
+            <div className="flex min-w-0 flex-col gap-1.5">
+              <Text variant="title" className="text-xl">
+                {title}
+              </Text>
               {description ? <Text variant="muted">{description}</Text> : null}
             </div>
             {action ?? (autoSave ? <SaveStatus /> : null)}
@@ -73,7 +75,7 @@ export function SettingsGroup({
   return (
     <div
       className={cn(
-        "flex flex-col divide-y rounded-2xl border bg-card text-card-foreground shadow-xs/5",
+        "flex flex-col divide-y overflow-hidden rounded-xl border bg-card text-card-foreground",
         tone === "destructive" && "border-destructive/40",
       )}
     >
@@ -92,15 +94,15 @@ export function SettingsRow({
   label: ReactNode;
   description?: ReactNode;
   htmlFor?: string;
-  control?: "compact" | "field" | "block";
+  control?: "compact" | "field" | "narrow" | "block";
   children: ReactNode;
 }) {
   return (
     <div
       className={cn(
-        "flex flex-col gap-3 px-5 py-4 sm:px-6",
-        control !== "block" && "sm:flex-row sm:items-center sm:justify-between sm:gap-8",
-        control === "compact" && "flex-row items-center justify-between gap-6",
+        "flex flex-col gap-3 px-4 py-3.5",
+        control !== "block" && "sm:flex-row sm:items-center sm:justify-between sm:gap-6",
+        control === "compact" && "flex-row items-center justify-between gap-3.5",
       )}
     >
       <div className="flex min-w-0 flex-1 flex-col gap-0.5">
@@ -114,7 +116,8 @@ export function SettingsRow({
       <div
         className={cn(
           control === "compact" && "flex shrink-0 items-center justify-end gap-2",
-          control === "field" && "w-full sm:w-72 sm:shrink-0",
+          control === "field" && "w-full sm:w-64 sm:shrink-0",
+          control === "narrow" && "w-full sm:w-48 sm:shrink-0",
           control === "block" && "w-full",
         )}
       >

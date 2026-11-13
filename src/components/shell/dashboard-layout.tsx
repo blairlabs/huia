@@ -5,6 +5,7 @@ import type { ReactNode } from "react";
 import { Separator } from "@/components/ui/separator";
 import { SidebarInset, SidebarProvider, SidebarTrigger } from "@/components/ui/sidebar";
 import { Container } from "@/components/layout";
+import { cssVars } from "@/lib/css-vars";
 import { AppSidebar } from "./app-sidebar";
 import { BrowserWarningBanner } from "./browser-warning-banner";
 import { DashboardBreadcrumbs } from "./dashboard-breadcrumbs";
@@ -19,14 +20,14 @@ export function DashboardLayout({
   const modifierKey = useModifierKeyLabel();
 
   return (
-    <SidebarProvider>
+    <SidebarProvider style={cssVars({ "--sidebar-width": "calc(var(--spacing) * 60)" })}>
       {accentCss ? <style>{accentCss}</style> : null}
       <AppSidebar />
-      <SidebarInset>
+      <SidebarInset className="md:border md:border-border/80">
         <BrowserWarningBanner />
-        <header className="flex h-14 shrink-0 items-center gap-2 border-b px-4">
+        <header className="flex h-10 shrink-0 items-center gap-1 border-b px-2">
           <Tooltip>
-            <TooltipTrigger render={<SidebarTrigger className="-ml-1" />} />
+            <TooltipTrigger render={<SidebarTrigger className="size-6" />} />
             <TooltipPopup>
               Toggle sidebar{" "}
               <KbdGroup>
@@ -35,7 +36,7 @@ export function DashboardLayout({
               </KbdGroup>
             </TooltipPopup>
           </Tooltip>
-          <Separator orientation="vertical" className="mx-1 my-auto h-4" />
+          <Separator orientation="vertical" className="mx-1.5 my-auto h-4" />
           <DashboardBreadcrumbs />
         </header>
         <Container className="flex-1">{children}</Container>

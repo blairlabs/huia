@@ -190,7 +190,7 @@ export function EventGeneralSettings({
 
       <SettingsSection title="Date and place">
         <SettingsGroup>
-          <SettingsRow label="Start date" htmlFor="event-start">
+          <SettingsRow label="Start date" htmlFor="event-start" control="narrow">
             <AutoSaveDate
               id="event-start"
               value={startDate}
@@ -210,6 +210,7 @@ export function EventGeneralSettings({
             label="End date"
             htmlFor="event-end"
             description="Leave blank for a one-day Event."
+            control="narrow"
           >
             <AutoSaveDate
               id="event-end"
@@ -338,7 +339,7 @@ function EventStatusControl({ event, isAdmin }: { event: EventDoc; isAdmin: bool
           if (next) setNextStatus(next.value);
         }}
       >
-        <SelectTrigger id="event-status" className="min-w-0 flex-1">
+        <SelectTrigger id="event-status" size="sm" className="min-w-0 flex-1">
           <SelectValue />
         </SelectTrigger>
         <SelectPopup align="end">
@@ -349,7 +350,7 @@ function EventStatusControl({ event, isAdmin }: { event: EventDoc; isAdmin: bool
           ))}
         </SelectPopup>
       </Select>
-      <Button onClick={() => void saveStatus()} disabled={!canChange || pending}>
+      <Button size="sm" onClick={() => void saveStatus()} disabled={!canChange || pending}>
         {pending ? "Updating…" : "Update"}
       </Button>
     </div>
@@ -432,6 +433,7 @@ function TicketPricingSection({ event }: { event: EventDoc }) {
           <SettingsRow
             label="Ticket price"
             htmlFor="ticket-price"
+            control="narrow"
             description={
               isPaid
                 ? "In NZD. Paid tickets must be at least $0.50."
@@ -557,6 +559,7 @@ function RegistrationLimitsSection({ event }: { event: EventDoc }) {
           <SettingsRow
             label="Capacity"
             htmlFor="capacity"
+            control="narrow"
             description="The most people who can register. Lowering it doesn't cancel checkouts already in progress."
           >
             <AutoSaveNumber

@@ -21,6 +21,7 @@ type DatePickerProps = {
   disabled?: boolean;
   invalid?: boolean;
   placeholder?: string;
+  size?: "sm" | "default";
 };
 
 export function DatePicker({
@@ -32,6 +33,7 @@ export function DatePicker({
   disabled,
   invalid,
   placeholder = "Pick a date",
+  size = "default",
 }: DatePickerProps) {
   const [open, setOpen] = useState(false);
   const selected = dateInputToLocalDate(value);
@@ -50,7 +52,7 @@ export function DatePicker({
         id={id}
         disabled={disabled}
         aria-invalid={invalid || undefined}
-        render={<SelectButton data-placeholder={selected ? undefined : ""} />}
+        render={<SelectButton size={size} data-placeholder={selected ? undefined : ""} />}
       >
         <span className="flex items-center gap-2">
           <CalendarIcon aria-hidden="true" className="size-4 opacity-80" />

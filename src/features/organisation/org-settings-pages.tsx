@@ -107,6 +107,7 @@ export function OrgGeneralSettings({ org, isAdmin }: { org: Org; isAdmin: boolea
           <SettingsRow
             label="Time zone"
             htmlFor="time-zone"
+            control="narrow"
             description="Sets when 'today' changes for upcoming events, and how scheduled and sent times are shown."
           >
             <AutoSaveSelect

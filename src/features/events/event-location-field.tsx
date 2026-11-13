@@ -146,6 +146,7 @@ export function EventLocationField({
         >
           <AutocompleteInput
             id={id}
+            size="sm"
             placeholder="Search for a place and city"
             showClear={Boolean(draft.location)}
             clearProps={{ "aria-label": "Clear location" }}

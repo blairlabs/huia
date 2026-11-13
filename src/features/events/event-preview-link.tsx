@@ -44,6 +44,7 @@ export function EventPreviewLink({
       {previewUrl ? (
         <>
           <Input
+            size="sm"
             readOnly
             value={previewUrl}
             aria-label="Preview link"
@@ -51,19 +52,26 @@ export function EventPreviewLink({
           />
           <Row gap={2} className="flex-wrap">
             <Button
+              size="sm"
               variant="outline"
               render={<Link to={previewUrl} target="_blank" rel="noreferrer" />}
             >
               <EyeIcon size={16} />
               Open preview
             </Button>
-            <Button variant="outline" onClick={() => void regenerate()} disabled={regenerating}>
+            <Button
+              size="sm"
+              variant="outline"
+              onClick={() => void regenerate()}
+              disabled={regenerating}
+            >
               {regenerating ? "Regenerating…" : "Regenerate link"}
             </Button>
           </Row>
         </>
       ) : (
         <Button
+          size="sm"
           variant="outline"
           className="w-fit"
           onClick={() => void regenerate()}

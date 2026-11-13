@@ -221,6 +221,7 @@ export function AutoSaveInput({
   return (
     <div className={cn("flex w-full flex-col gap-1.5", className)}>
       <Input
+        size="sm"
         value={draft}
         onChange={(event) => change(event.target.value)}
         onBlur={() => void commit()}
@@ -309,6 +310,7 @@ export function AutoSaveNumber({
     <div className="flex w-full flex-col gap-1.5">
       <NumberField
         id={id}
+        size="sm"
         locale={APP_LOCALE}
         value={draft}
         onValueChange={(next) => change(next)}
@@ -385,7 +387,7 @@ export function AutoSaveSelect<TValue extends string>({
         if (option && option.value !== current) void change(option.value);
       }}
     >
-      <SelectTrigger id={id} className="w-full">
+      <SelectTrigger id={id} size="sm" className="w-full">
         <SelectValue placeholder={placeholder} />
       </SelectTrigger>
       <SelectPopup align="end">
@@ -420,6 +422,7 @@ export function AutoSaveDate({
     <div className="flex w-full flex-col gap-1.5">
       <DatePicker
         id={id}
+        size="sm"
         value={draft}
         min={min}
         disabled={disabled}

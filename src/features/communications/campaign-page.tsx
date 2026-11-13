@@ -6,7 +6,7 @@ import { useMutation, usePaginatedQuery } from "convex/react";
 import { useQuery } from "@tanstack/react-query";
 import { convexQuery } from "@convex-dev/react-query";
 import { api } from "@/convex/_generated/api";
-import type { Doc, Id } from "@/convex/_generated/dataModel";
+import type { Id } from "@/convex/_generated/dataModel";
 import { asId } from "@/lib/ids";
 import { Row, Stack } from "@/components/layout";
 import { Text } from "@/components/text";
@@ -37,8 +37,7 @@ import { toast, toastError } from "@/lib/toast";
 import { useOrg } from "@/lib/use-org";
 import { useOrgTimeZone } from "@/hooks/use-org-time-zone";
 import { EmptyState } from "@/components/empty-state";
-
-type DeliveryStatus = Doc<"emailDeliveries">["status"];
+import { DELIVERY_STATUSES, type DeliveryStatus } from "@/shared/delivery-status";
 
 type BadgeVariant = BadgeProps["variant"];
 
@@ -54,7 +53,7 @@ const deliveryStatusConfig: Record<DeliveryStatus, { label: string; variant: Bad
   failed: { label: "Failed", variant: "error" },
 };
 
-const deliveryStatuses = Object.keys(deliveryStatusConfig).filter(isDeliveryStatus);
+const deliveryStatuses: readonly DeliveryStatus[] = DELIVERY_STATUSES;
 
 const statusFilterOptions = [
   { value: "", label: "All statuses" },

@@ -2,9 +2,10 @@
 import type { EmailEvent, EmailId } from "@convex-dev/resend";
 import { convexTest, type TestConvex } from "convex-test";
 import { afterEach, beforeEach, expect, test, vi } from "vitest";
-import { internal } from "../_generated/api";
+import { api, internal } from "../_generated/api";
 import type { Doc } from "../_generated/dataModel";
 import schema from "../schema";
+import { nextOutboxStatus } from "../dev/outbox";
 import {
   insertEvent,
   insertOrganization,
@@ -34,10 +35,10 @@ afterEach(() => {
 async function setUpCampaign(recipientCount: number) {
   const t = convexTest(schema, modules);
 
-  const { event, campaignId } = await t.run(async (ctx) => {
+  const { event, campaignId, user } = await t.run(async (ctx) => {
     const organization = await insertOrganization(ctx);
     const seededEvent = await insertEvent(ctx, { orgId: organization._id });
-    const { user } = await insertAdmin(ctx, organization._id);
+    const { user: seededAdmin } = await insertAdmin(ctx, organization._id);
 
     for (let index = 0; index < recipientCount; index += 1) {
       await insertRegistration(ctx, {
@@ -52,16 +53,16 @@ async function setUpCampaign(recipientCount: number) {
       body: "Hello {{ name }}",
       fields: [],
       status: "scheduled",
-      createdByUserId: user._id,
+      createdByUserId: seededAdmin._id,
       recipientCount: 0,
       batchesStarted: 0,
       updatedAt: Date.now(),
     });
 
-    return { event: seededEvent, campaignId: seededCampaignId };
+    return { event: seededEvent, campaignId: seededCampaignId, user: seededAdmin };
   });
 
-  return { t, event, campaignId };
+  return { t, event, campaignId, user };
 }
 
 function deliveriesFor(t: TestConvex<typeof schema>, campaignId: Doc<"emailCampaigns">["_id"]) {
@@ -181,4 +182,89 @@ test("a stalled batch fails pending deliveries and advances the campaign", async
   const campaign = await t.run(async (ctx) => await ctx.db.get("emailCampaigns", campaignId));
   expect(campaign?.status).toBe("sent");
   expect(campaign?.activeBatch).toBeUndefined();
+});
+
+test("dispatch starts a campaign only once", async () => {
+  const { t, campaignId } = await setUpCampaign(1);
+
+  await t.mutation(internal.communications.campaignDispatch.dispatch, {
+    campaignId,
+    cursor: null,
+  });
+  await t.mutation(internal.communications.campaignDispatch.dispatch, {
+    campaignId,
+    cursor: null,
+  });
+
+  const deliveries = await deliveriesFor(t, campaignId);
+  expect(deliveries).toHaveLength(1);
+
+  const campaign = await t.run(async (ctx) => await ctx.db.get("emailCampaigns", campaignId));
+  expect(campaign?.status).toBe("sending");
+  expect(campaign?.recipientCount).toBe(1);
+  expect(campaign?.batchesStarted).toBe(1);
+});
+
+test("send-now rejects a campaign that is already sending", async () => {
+  const { t, campaignId, user } = await setUpCampaign(1);
+
+  await t.mutation(internal.communications.campaignDispatch.dispatch, {
+    campaignId,
+    cursor: null,
+  });
+
+  await expect(
+    t
+      .withIdentity({ subject: user.subject })
+      .mutation(api.communications.campaigns.sendScheduledNow, { campaignId }),
+  ).rejects.toThrow("Only scheduled emails can be sent now");
+});
+
+test("send-now moves a scheduled campaign to sending", async () => {
+  const { t, campaignId, user } = await setUpCampaign(1);
+
+  await t
+    .withIdentity({ subject: user.subject })
+    .mutation(api.communications.campaigns.sendScheduledNow, { campaignId });
+
+  const campaign = await t.run(async (ctx) => await ctx.db.get("emailCampaigns", campaignId));
+  expect(campaign?.status).toBe("sending");
+  expect(campaign?.scheduledFor).toBeUndefined();
+});
+
+test("cancel rejects a campaign that is already sending", async () => {
+  const { t, campaignId, user } = await setUpCampaign(1);
+
+  await t.mutation(internal.communications.campaignDispatch.dispatch, {
+    campaignId,
+    cursor: null,
+  });
+
+  await expect(
+    t
+      .withIdentity({ subject: user.subject })
+      .mutation(api.communications.campaigns.cancelScheduled, { campaignId }),
+  ).rejects.toThrow("Only scheduled emails can be cancelled");
+});
+
+test("cancel marks a scheduled campaign canceled", async () => {
+  const { t, campaignId, user } = await setUpCampaign(1);
+
+  await t
+    .withIdentity({ subject: user.subject })
+    .mutation(api.communications.campaigns.cancelScheduled, { campaignId });
+
+  const campaign = await t.run(async (ctx) => await ctx.db.get("emailCampaigns", campaignId));
+  expect(campaign?.status).toBe("canceled");
+});
+
+test("outbox status only moves forward", () => {
+  const rank = { queued: 0, sent: 1, delivered: 2 };
+  const events = ["sent", "delivered"] as const;
+
+  for (const current of ["queued", "sent", "delivered"] as const) {
+    for (const event of events) {
+      expect(nextOutboxStatus(current, event)).toBe(rank[event] > rank[current] ? event : null);
+    }
+  }
 });

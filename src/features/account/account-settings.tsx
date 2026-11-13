@@ -142,9 +142,15 @@ export function ProfileSection({ user }: { user: Doc<"users"> }) {
         <SettingsRow
           label="Email"
           htmlFor="profile-email"
-          description="You sign in with this address. Sign in with a different address to change it."
+          description="You sign in with this address."
         >
-          <Input id="profile-email" type="email" value={user.email} readOnly />
+          <Input
+            id="profile-email"
+            type="email"
+            value={user.email}
+            readOnly
+            className="bg-muted shadow-none before:hidden dark:bg-muted *:data-[slot=input]:text-muted-foreground"
+          />
         </SettingsRow>
       </SettingsGroup>
     </SettingsSection>

@@ -20,6 +20,7 @@ import type * as communications_emailData from "../communications/emailData.js";
 import type * as communications_emails from "../communications/emails.js";
 import type * as communications_emails_broadcast from "../communications/emails/broadcast.js";
 import type * as communications_emails_confirmation from "../communications/emails/confirmation.js";
+import type * as communications_emails_emailTheme from "../communications/emails/emailTheme.js";
 import type * as communications_emails_layout from "../communications/emails/layout.js";
 import type * as communications_emails_notification from "../communications/emails/notification.js";
 import type * as communications_emails_waitlistOpen from "../communications/emails/waitlistOpen.js";
@@ -103,6 +104,7 @@ declare const fullApi: ApiFromModules<{
   "communications/emails": typeof communications_emails;
   "communications/emails/broadcast": typeof communications_emails_broadcast;
   "communications/emails/confirmation": typeof communications_emails_confirmation;
+  "communications/emails/emailTheme": typeof communications_emails_emailTheme;
   "communications/emails/layout": typeof communications_emails_layout;
   "communications/emails/notification": typeof communications_emails_notification;
   "communications/emails/waitlistOpen": typeof communications_emails_waitlistOpen;

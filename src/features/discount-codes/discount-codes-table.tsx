@@ -20,7 +20,7 @@ import { useAppFormContext } from "@/components/forms/form";
 import { describeListCount } from "@/lib/describe-list-count";
 import { BULK_ACTION_BATCH_SIZE, runBatched } from "@/lib/run-batched";
 import { formatDateTime } from "@/lib/format";
-import { formatPrice, NZD_INPUT_FORMAT } from "@/shared/money";
+import { centsToPrice, formatPrice, NZD_INPUT_FORMAT } from "@/shared/money";
 import { useOrgTimeZone } from "@/hooks/use-org-time-zone";
 import type { CappedList } from "@/shared/capped-list";
 import { BulkDeleteDiscountCodesDialog } from "@/features/discount-codes/bulk-delete-discount-codes-dialog";
@@ -102,7 +102,7 @@ function DiscountCodeFormFields({ ticketPriceCents }: { ticketPriceCents: number
                       : `Amount off (max ${formatPrice(ticketPriceCents)})`
                   }
                   min={type === "percent" ? 1 : 0.01}
-                  max={type === "percent" ? 100 : ticketPriceCents / 100}
+                  max={type === "percent" ? 100 : centsToPrice(ticketPriceCents)}
                   step={type === "percent" ? 1 : 0.01}
                   format={type === "percent" ? undefined : NZD_INPUT_FORMAT}
                   required

@@ -1,4 +1,5 @@
-import { Body, Container, Head, Hr, Html, Preview, Section, Text, render } from "react-email";
+import { render } from "react-email";
+import { EmailLayout, FooterText, Paragraph } from "./layout";
 
 interface BroadcastEmailProps {
   subject: string;
@@ -9,9 +10,9 @@ interface BroadcastEmailProps {
 
 type Line = { id: string; text: string; isLast: boolean };
 
-type Paragraph = { id: string; lines: Line[] };
+type BodyParagraph = { id: string; lines: Line[] };
 
-function toParagraphs(bodyText: string): Paragraph[] {
+function toParagraphs(bodyText: string): BodyParagraph[] {
   return bodyText
     .replaceAll("\r\n", "\n")
     .split(/\n{2,}/)
@@ -27,40 +28,29 @@ function toParagraphs(bodyText: string): Paragraph[] {
     }));
 }
 
-function Paragraph({ lines }: { lines: Line[] }) {
-  return (
-    <Text style={{ fontSize: "15px", lineHeight: "24px", color: "#18181b" }}>
-      {lines.map((line) => (
-        <span key={line.id}>
-          {line.text}
-          {line.isLast ? null : <br />}
-        </span>
-      ))}
-    </Text>
-  );
-}
-
 function BroadcastEmail({ subject, bodyText, orgName, eventName }: BroadcastEmailProps) {
   const paragraphs = toParagraphs(bodyText);
 
   return (
-    <Html>
-      <Head />
-      <Preview>{subject}</Preview>
-      <Body style={{ backgroundColor: "#f4f4f5", fontFamily: "sans-serif" }}>
-        <Container style={{ padding: "24px", maxWidth: "560px" }}>
-          <Section>
-            {paragraphs.map((paragraph) => (
-              <Paragraph key={paragraph.id} lines={paragraph.lines} />
-            ))}
-          </Section>
-          <Hr style={{ borderColor: "#e4e4e7", margin: "24px 0" }} />
-          <Text style={{ color: "#71717a", fontSize: "12px" }}>
-            You&apos;re receiving this because you registered for {eventName} with {orgName}.
-          </Text>
-        </Container>
-      </Body>
-    </Html>
+    <EmailLayout
+      preview={subject}
+      footer={
+        <FooterText>
+          You&apos;re receiving this because you registered for {eventName} with {orgName}.
+        </FooterText>
+      }
+    >
+      {paragraphs.map((paragraph) => (
+        <Paragraph key={paragraph.id}>
+          {paragraph.lines.map((line) => (
+            <span key={line.id}>
+              {line.text}
+              {line.isLast ? null : <br />}
+            </span>
+          ))}
+        </Paragraph>
+      ))}
+    </EmailLayout>
   );
 }
 

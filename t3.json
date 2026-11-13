@@ -17,6 +17,11 @@
       "previewUrl": "http://localhost:3000"
     },
     {
+      "name": "Seed database",
+      "command": "pnpm db:seed",
+      "icon": "configure"
+    },
+    {
       "name": "Check",
       "command": "pnpm run check:changed",
       "icon": "lint"

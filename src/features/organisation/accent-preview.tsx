@@ -71,11 +71,7 @@ export function AccentPreview({ accent }: { accent: string }) {
             </Text>
           ))}
         </Stack>
-      ) : (
-        <Text variant="muted" className="text-xs">
-          Dark mode uses an auto-lightened version so the accent stays readable in both themes.
-        </Text>
-      )}
+      ) : null}
     </Stack>
   );
 }

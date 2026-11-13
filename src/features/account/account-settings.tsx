@@ -92,7 +92,6 @@ function ProfilePhoto({ user }: { user: Doc<"users"> }) {
   return (
     <ImageSettingRow
       label="Photo"
-      description="Square images look best."
       preview={
         <EntityAvatar seed={user._id} name={displayName} src={user.profilePictureUrl} size={40} />
       }

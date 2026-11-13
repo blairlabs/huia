@@ -112,7 +112,6 @@ function EventImageUpload({
   return (
     <ImageSettingRow
       label="Event image"
-      description="Shown at the top of the public page."
       preview={
         <ImageThumbnail
           src={currentPreview?.url}
@@ -168,11 +167,7 @@ export function EventGeneralSettings({
               onSave={(slug) => update({ eventId, slug })}
             />
           </SettingsRow>
-          <SettingsRow
-            label="Contact email"
-            htmlFor="event-contact-email"
-            description="Shown on the public page so people can ask questions."
-          >
+          <SettingsRow label="Contact email" htmlFor="event-contact-email">
             <AutoSaveInput
               id="event-contact-email"
               type="email"
@@ -344,7 +339,7 @@ export function EventLifecycleSettings({ event, isAdmin }: { event: EventDoc; is
   const statusDescription =
     event.status === "waitlist"
       ? "Waitlist events can only move to accepting registrations."
-      : "Draft events are private. Waitlist, accepting, and closed events are public.";
+      : undefined;
 
   return (
     <SettingsPage

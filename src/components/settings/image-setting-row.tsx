@@ -46,7 +46,7 @@ export function ImageSettingRow({
   uploadAriaLabel,
 }: {
   label: string;
-  description: ReactNode;
+  description?: ReactNode;
   preview: ReactNode;
   hasImage: boolean;
   maxBytes: number;
@@ -63,7 +63,7 @@ export function ImageSettingRow({
         {preview}
         <div className="flex min-w-0 flex-col gap-0.5">
           <span className="font-medium text-base/4.5 sm:text-sm/4">{label}</span>
-          <Text variant="caption">{description}</Text>
+          {description ? <Text variant="caption">{description}</Text> : null}
         </div>
       </div>
       <div className="flex shrink-0 items-start gap-2">

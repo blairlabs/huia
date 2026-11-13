@@ -79,11 +79,7 @@ export function OrgGeneralSettings({ org, isAdmin }: { org: Org; isAdmin: boolea
               onSave={(name) => update({ name })}
             />
           </SettingsRow>
-          <SettingsRow
-            label="Public description"
-            description="Shown at the top of the organisation page."
-            control="block"
-          >
+          <SettingsRow label="Public description" control="block">
             <AutoSaveRichText
               value={org.publicDescription}
               disabled={!isAdmin}
@@ -104,12 +100,7 @@ export function OrgGeneralSettings({ org, isAdmin }: { org: Org; isAdmin: boolea
 
       <SettingsSection title="Time">
         <SettingsGroup>
-          <SettingsRow
-            label="Time zone"
-            htmlFor="time-zone"
-            control="narrow"
-            description="Sets when 'today' changes for upcoming events, and how scheduled and sent times are shown."
-          >
+          <SettingsRow label="Time zone" htmlFor="time-zone" control="narrow">
             <AutoSaveSelect
               id="time-zone"
               value={org.timeZone}
@@ -136,29 +127,14 @@ export function OrgBrandingSettings({ org, isAdmin }: { org: Org; isAdmin: boole
     >
       <SettingsSection title="Images">
         <SettingsGroup>
-          <LogoUpload
-            kind="icon"
-            description="A square mark shown beside the organisation name in the dashboard and on public pages."
-            currentPreview={org.iconPreview}
-            disabled={!isAdmin}
-          />
-          <LogoUpload
-            kind="logo"
-            description="Printed on name badges."
-            currentPreview={org.logoPreview}
-            disabled={!isAdmin}
-          />
+          <LogoUpload kind="icon" currentPreview={org.iconPreview} disabled={!isAdmin} />
+          <LogoUpload kind="logo" currentPreview={org.logoPreview} disabled={!isAdmin} />
         </SettingsGroup>
       </SettingsSection>
 
       <SettingsSection title="Colour">
         <SettingsGroup>
-          <SettingsRow
-            label="Accent colour"
-            htmlFor="accent"
-            description="Used for buttons and highlights on public pages and in the dashboard."
-            control="block"
-          >
+          <SettingsRow label="Accent colour" htmlFor="accent" control="block">
             <AutoSaveColor
               id="accent"
               value={org.accentColor ?? DEFAULT_ACCENT}
@@ -196,7 +172,6 @@ function validatePolicyUrl(value: string) {
 type PolicyLink = {
   key: "termsUrl" | "privacyUrl" | "refundPolicyUrl";
   label: string;
-  description?: string;
   placeholder: string;
 };
 
@@ -214,7 +189,6 @@ const policyLinks: ReadonlyArray<PolicyLink> = [
   {
     key: "refundPolicyUrl",
     label: "Refund policy",
-    description: "Also shown beside the price at checkout.",
     placeholder: "https://docs.example.com/refunds",
   },
 ];
@@ -231,12 +205,7 @@ export function OrgPolicySettings({ org, isAdmin }: { org: Org; isAdmin: boolean
       <SettingsSection title="Links">
         <SettingsGroup>
           {policyLinks.map((link) => (
-            <SettingsRow
-              key={link.key}
-              label={link.label}
-              htmlFor={`policy-${link.key}`}
-              description={link.description}
-            >
+            <SettingsRow key={link.key} label={link.label} htmlFor={`policy-${link.key}`}>
               <AutoSaveInput
                 id={`policy-${link.key}`}
                 type="url"

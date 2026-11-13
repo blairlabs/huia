@@ -25,12 +25,10 @@ async function iconFileForUpload(file: File): Promise<File> {
 
 export function LogoUpload({
   kind,
-  description,
   currentPreview,
   disabled,
 }: {
   kind: OrgImageKind;
-  description: string;
   currentPreview?: CurrentPreview | null;
   disabled?: boolean;
 }) {
@@ -99,7 +97,6 @@ export function LogoUpload({
   return (
     <ImageSettingRow
       label={label}
-      description={description}
       preview={
         <ImageThumbnail
           src={currentPreview?.url}

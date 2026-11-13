@@ -8,16 +8,15 @@ import { requireAdmin, requireUser } from "../lib/auth";
 import { getEventWithMembership } from "../lib/events";
 import { isPublicEventStatus } from "@/shared/event-status";
 import { listActiveParticipantFields } from "../lib/participantFields";
-import { LIST_LIMIT, MAX_CAMPAIGN_SCHEDULE_AHEAD_MS } from "@/shared/limits";
+import { LIST_LIMIT } from "@/shared/limits";
+import { createCampaignArgs } from "@/shared/campaigns";
+import { zMutation } from "../lib/zodMutations";
 import { availableVariables } from "@/shared/template-variables";
 import {
   eventDashboardUrl,
   scheduleEventNotification,
 } from "../notifications/notificationTriggers";
 import { deliveryStatus } from "../schema";
-
-const SUBJECT_MAX = 200;
-const BODY_MAX = 10_000;
 
 const PROBLEM_STATUSES = ["failed", "bounced", "complained"] as const;
 const PROBLEM_COUNT_CAP = 100;
@@ -44,25 +43,6 @@ async function getCampaignForEventWithMembership(
   if (!campaign || campaign.eventId !== eventId) return null;
 
   return campaign;
-}
-
-function validateContent(subject: string, body: string) {
-  const trimmedSubject = subject.trim();
-  const trimmedBody = body.trim();
-
-  if (!trimmedSubject) throw new ConvexError("A subject is required");
-
-  if (!trimmedBody) throw new ConvexError("A message is required");
-
-  if (trimmedSubject.length > SUBJECT_MAX) {
-    throw new ConvexError(`Subject must be ${SUBJECT_MAX} characters or fewer`);
-  }
-
-  if (trimmedBody.length > BODY_MAX) {
-    throw new ConvexError(`Message must be ${BODY_MAX} characters or fewer`);
-  }
-
-  return { subject: trimmedSubject, body: trimmedBody };
 }
 
 function cappedList<T>(rows: T[]) {
@@ -187,13 +167,8 @@ export const composeData = query({
   },
 });
 
-export const createAndSend = mutation({
-  args: {
-    eventId: v.id("events"),
-    subject: v.string(),
-    body: v.string(),
-    scheduledFor: v.optional(v.number()),
-  },
+export const createAndSend = zMutation({
+  args: createCampaignArgs,
   handler: async (ctx, args) => {
     const event = await requireEventAdmin(ctx, args.eventId);
 
@@ -202,7 +177,7 @@ export const createAndSend = mutation({
     }
 
     const user = await requireUser(ctx);
-    const { subject, body } = validateContent(args.subject, args.body);
+    const { subject, body } = args;
 
     const fields = (await listActiveParticipantFields(ctx, args.eventId)).map((field) => ({
       _id: field._id,
@@ -211,18 +186,7 @@ export const createAndSend = mutation({
     }));
 
     const now = Date.now();
-    const isScheduled = args.scheduledFor !== undefined && args.scheduledFor > now;
-
-    if (args.scheduledFor !== undefined && args.scheduledFor <= now) {
-      throw new ConvexError("Scheduled time must be in the future");
-    }
-
-    if (
-      args.scheduledFor !== undefined &&
-      args.scheduledFor > now + MAX_CAMPAIGN_SCHEDULE_AHEAD_MS
-    ) {
-      throw new ConvexError("Emails can be scheduled at most one year ahead");
-    }
+    const isScheduled = args.scheduledFor !== undefined;
 
     const campaignId = await ctx.db.insert("emailCampaigns", {
       eventId: args.eventId,

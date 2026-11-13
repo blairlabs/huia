@@ -9,6 +9,7 @@ import { Row, Stack } from "@/components/layout";
 import { Text } from "@/components/text";
 import { EventListRow } from "@/features/events/event-list-row";
 import { EventsListSkeleton } from "@/features/events/events-list-skeleton";
+import { eventNameSchema } from "@/shared/events";
 import { SingleFieldDialog } from "@/features/events/single-field-dialog";
 import { useOrg } from "@/lib/use-org";
 import { EmptyState } from "@/components/empty-state";
@@ -85,6 +86,7 @@ function CreateEventDialog({ compact = false }: { compact?: boolean }) {
       submitLabel="Create"
       pendingLabel="Creating…"
       errorMessage="Could not create event"
+      schema={eventNameSchema}
       onSubmit={async (name) => {
         const eventId = await create({ name });
         await navigate({

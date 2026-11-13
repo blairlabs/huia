@@ -36,3 +36,19 @@ export function richTextExcerpt(
 
   return `${plainText.slice(0, maxChars).trimEnd()}…`;
 }
+
+export function richTextPlainTextLength(content: RichTextPlainTextNode, max: number): number {
+  let length = 0;
+
+  function visit(node: RichTextPlainTextNode) {
+    if (length > max) return;
+
+    if (node.text !== undefined) length += node.text.length;
+
+    for (const child of node.content ?? []) visit(child);
+  }
+
+  visit(content);
+
+  return length;
+}

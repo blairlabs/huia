@@ -4,7 +4,6 @@ import { useMutation } from "convex/react";
 import { useQuery } from "@tanstack/react-query";
 import { convexQuery } from "@convex-dev/react-query";
 import type { FunctionReturnType } from "convex/server";
-import { z } from "zod";
 import { ListPlusIcon, PencilIcon, PlusIcon, Trash2Icon } from "lucide-react";
 import { api } from "@/convex/_generated/api";
 import type { Id } from "@/convex/_generated/dataModel";
@@ -29,14 +28,12 @@ import { DeleteParticipantFieldDialog } from "@/features/events/delete-participa
 import { useResetFormOnOpen } from "@/hooks/use-reset-form-on-open";
 import { toastError } from "@/lib/toast";
 import { MAX_PARTICIPANT_FIELDS } from "@/shared/limits";
+import type { ParticipantFieldType } from "@/shared/participant-fields";
 import {
-  type ParticipantFieldType,
-  SELECT_OPTIONS_REQUIRED_MESSAGE,
-  participantFieldLabelSchema,
-  participantFieldOptionsSchema,
-  participantFieldTypeSchema,
-  selectOptionsMissing,
-} from "@/shared/participant-fields";
+  emptyParticipantFieldForm,
+  participantFieldFormSchema,
+  participantFieldFormValues,
+} from "@/features/events/participant-field-form";
 import { EmptyState } from "@/components/empty-state";
 
 const fieldTypeLabels: Record<ParticipantFieldType, string> = {
@@ -51,52 +48,6 @@ const fieldTypeOptions = Object.entries(fieldTypeLabels).map(([value, label]) =>
   label,
 }));
 
-type FieldFormValues = {
-  label: string;
-  type: ParticipantFieldType;
-  required: boolean;
-  optionsText: string;
-};
-
-const emptyFieldForm = (): FieldFormValues => ({
-  label: "",
-  type: "text",
-  required: false,
-  optionsText: "",
-});
-
-const fieldFormSchema = z
-  .object({
-    label: participantFieldLabelSchema,
-    type: participantFieldTypeSchema,
-    required: z.boolean(),
-    optionsText: z
-      .string()
-      .transform((text) => text.split("\n"))
-      .pipe(participantFieldOptionsSchema),
-  })
-  .superRefine((value, ctx) => {
-    if (!selectOptionsMissing(value.type, value.optionsText)) return;
-    ctx.addIssue({
-      code: "custom",
-      message: SELECT_OPTIONS_REQUIRED_MESSAGE,
-      path: ["optionsText"],
-    });
-  })
-  .transform(({ optionsText, ...field }) => ({
-    ...field,
-    options: field.type === "select" ? optionsText : undefined,
-  }));
-
-function fieldFormValues(field: ParticipantField): FieldFormValues {
-  return {
-    label: field.label,
-    type: field.type,
-    required: field.required,
-    optionsText: (field.options ?? []).join("\n"),
-  };
-}
-
 function ParticipantFieldFormFields({
   idPrefix,
   typeDisabled,
@@ -110,7 +61,7 @@ function ParticipantFieldFormFields({
   labelPlaceholder?: string;
   optionsDisabled?: boolean;
 }) {
-  const form = useAppFormContext({ defaultValues: emptyFieldForm() });
+  const form = useAppFormContext({ defaultValues: emptyParticipantFieldForm() });
 
   return (
     <Stack gap={4}>
@@ -367,11 +318,11 @@ function EditFieldDialog({ field }: { field: ParticipantField }) {
   const [open, setOpen] = useState(false);
 
   const form = useAppForm({
-    defaultValues: fieldFormValues(field),
-    validators: { onSubmit: fieldFormSchema },
+    defaultValues: participantFieldFormValues(field),
+    validators: { onSubmit: participantFieldFormSchema },
     onSubmit: async ({ value }) => {
       try {
-        const parsed = fieldFormSchema.parse(value);
+        const parsed = participantFieldFormSchema.parse(value);
         await update({
           fieldId: field._id,
           label: parsed.label,
@@ -386,7 +337,7 @@ function EditFieldDialog({ field }: { field: ParticipantField }) {
     },
   });
 
-  useResetFormOnOpen(open, form, fieldFormValues(field));
+  useResetFormOnOpen(open, form, participantFieldFormValues(field));
 
   return (
     <FieldFormDialog
@@ -442,11 +393,11 @@ function AddFieldDialog({ eventId, disabled }: { eventId: Id<"events">; disabled
   const [open, setOpen] = useState(false);
 
   const form = useAppForm({
-    defaultValues: emptyFieldForm(),
-    validators: { onSubmit: fieldFormSchema },
+    defaultValues: emptyParticipantFieldForm(),
+    validators: { onSubmit: participantFieldFormSchema },
     onSubmit: async ({ value }) => {
       try {
-        const parsed = fieldFormSchema.parse(value);
+        const parsed = participantFieldFormSchema.parse(value);
         await create({ ...parsed, eventId });
         setOpen(false);
       } catch (err) {
@@ -455,7 +406,7 @@ function AddFieldDialog({ eventId, disabled }: { eventId: Id<"events">; disabled
     },
   });
 
-  useResetFormOnOpen(open, form, emptyFieldForm());
+  useResetFormOnOpen(open, form, emptyParticipantFieldForm());
 
   return (
     <FieldFormDialog

@@ -1,34 +1,5 @@
-import { v, type Infer } from "convex/values";
-
-export const notificationEventType = v.union(
-  v.literal("registration.created"),
-  v.literal("registration.deleted"),
-  v.literal("registration.checked_in"),
-  v.literal("registration.check_in_undone"),
-  v.literal("registration.imported"),
-  v.literal("registration.updated"),
-  v.literal("waitlist.joined"),
-  v.literal("waitlist.entry_deleted"),
-  v.literal("waitlist.imported"),
-  v.literal("event.published"),
-  v.literal("event.updated"),
-  v.literal("event.registration_opened"),
-  v.literal("event.closed"),
-  v.literal("event.full"),
-  v.literal("event.space_available"),
-  v.literal("payment.received"),
-  v.literal("payment.refunded"),
-  v.literal("payment.refund_failed"),
-  v.literal("discount_code.depleted"),
-  v.literal("discount_code.updated"),
-  v.literal("campaign.scheduled"),
-  v.literal("campaign.sent"),
-  v.literal("campaign.failed"),
-  v.literal("membership.granted"),
-  v.literal("membership.revoked"),
-);
-
-export type NotificationEventType = Infer<typeof notificationEventType>;
+import { z } from "zod";
+import { zodToConvex } from "convex-helpers/server/zod4";
 
 export const NOTIFICATION_EVENT_KEYS = [
   "registration.created",
@@ -56,7 +27,13 @@ export const NOTIFICATION_EVENT_KEYS = [
   "campaign.failed",
   "membership.granted",
   "membership.revoked",
-] as const satisfies readonly NotificationEventType[];
+] as const;
+
+export const notificationEventTypeSchema = z.enum(NOTIFICATION_EVENT_KEYS);
+
+export const notificationEventType = zodToConvex(notificationEventTypeSchema);
+
+export type NotificationEventType = z.infer<typeof notificationEventTypeSchema>;
 
 export type NotificationEventGroupKey =
   | "registrations"

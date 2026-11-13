@@ -117,12 +117,16 @@ export function priceToInput(cents: number): string {
   return (cents / 100).toFixed(2);
 }
 
+export function priceToCents(dollars: number): number {
+  return Math.round(dollars * 100);
+}
+
 export function priceFromInput(value: string): number {
   const parsed = Number.parseFloat(value);
 
   if (Number.isNaN(parsed) || parsed < 0) return 0;
 
-  return Math.round(parsed * 100);
+  return priceToCents(parsed);
 }
 
 export function supportedTimeZones(): string[] {

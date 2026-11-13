@@ -1,11 +1,8 @@
 import type { Doc, Id } from "../_generated/dataModel";
 import type { QueryCtx } from "../_generated/server";
 import type { NotificationBrand } from "@/shared/notification-content";
-import {
-  connectionFromNotification,
-  notificationFingerprint,
-  type NotificationConnection,
-} from "./notificationConnection";
+import type { NotificationConnection } from "@/shared/notification-settings";
+import { connectionFromNotification, notificationFingerprint } from "./notificationConnection";
 
 export type NotificationTarget = {
   notificationId: Id<"notifications">;

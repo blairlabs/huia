@@ -1,3 +1,4 @@
+import { NOTIFICATION_LABEL_MAX_CHARS } from "@/shared/limits";
 /// <reference types="vite/client" />
 import type { EmailEvent, EmailId } from "@convex-dev/resend";
 import { convexTest, type TestConvex } from "convex-test";
@@ -474,6 +475,20 @@ test("create rejects a Notification with no events", async () => {
       enabledEvents: [],
     }),
   ).rejects.toThrow("Choose at least one notification event");
+});
+
+test("create rejects a label longer than the limit instead of truncating it", async () => {
+  const t = convexTest(schema, modules);
+  const { identity } = await seedEvent(t);
+
+  await expect(
+    t.withIdentity(identity).mutation(api.notifications.manage.create, {
+      channel: "discord",
+      webhookUrl: DISCORD_URL,
+      label: "x".repeat(NOTIFICATION_LABEL_MAX_CHARS + 1),
+      enabledEvents: ["registration.created"],
+    }),
+  ).rejects.toThrow(`Keep the label under ${NOTIFICATION_LABEL_MAX_CHARS} characters`);
 });
 
 test("create rejects invalid Pushover credentials", async () => {

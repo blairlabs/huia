@@ -4,7 +4,8 @@ import { afterEach, beforeEach, expect, test, vi } from "vitest";
 import { api, internal } from "./_generated/api";
 import type { Doc, Id } from "./_generated/dataModel";
 import type { MutationCtx } from "./_generated/server";
-import { MAX_PENDING_CHECKOUTS_PER_EMAIL, validateCapacity } from "./lib/capacity";
+import { MAX_PENDING_CHECKOUTS_PER_EMAIL } from "./lib/capacity";
+import { eventCapacitySchema } from "@/shared/events";
 import { CHECKOUT_ATTEMPTS_READ_LIMIT, MAX_EVENT_CAPACITY } from "@/shared/limits";
 import schema from "./schema";
 import {
@@ -163,13 +164,15 @@ test("capacity 0 accepts any number of Registrations", async () => {
   }
 });
 
-test("validateCapacity accepts 0 and whole numbers up to the bound", () => {
-  expect(validateCapacity(0)).toBe(0);
-  expect(validateCapacity(1)).toBe(1);
-  expect(validateCapacity(MAX_EVENT_CAPACITY)).toBe(MAX_EVENT_CAPACITY);
+test("eventCapacitySchema accepts 0 and whole numbers up to the bound", () => {
+  for (const valid of [0, 1, MAX_EVENT_CAPACITY]) {
+    expect(eventCapacitySchema.parse(valid)).toBe(valid);
+  }
 
   for (const invalid of [-1, 1.5, MAX_EVENT_CAPACITY + 1]) {
-    expect(() => validateCapacity(invalid)).toThrow("Capacity must be 0 (unlimited)");
+    expect(eventCapacitySchema.safeParse(invalid).error?.issues[0]?.message).toContain(
+      "Capacity must be 0 (unlimited)",
+    );
   }
 });
 

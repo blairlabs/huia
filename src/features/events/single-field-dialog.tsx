@@ -17,10 +17,6 @@ import type { Input } from "@/components/ui/input";
 import { useResetFormOnOpen } from "@/hooks/use-reset-form-on-open";
 import { toastError } from "@/lib/toast";
 
-const singleFieldSchema = z.object({
-  value: z.string().trim().min(1, "This field is required"),
-});
-
 type SingleFieldInputProps = Omit<
   React.ComponentProps<typeof Input>,
   "id" | "name" | "value" | "onBlur" | "onChange" | "aria-invalid"
@@ -37,6 +33,7 @@ export function SingleFieldDialog({
   pendingLabel,
   errorMessage,
   initialValue = "",
+  schema,
   onSubmit,
 }: {
   trigger: ReactElement;
@@ -49,9 +46,11 @@ export function SingleFieldDialog({
   pendingLabel: string;
   errorMessage: string;
   initialValue?: string;
+  schema: z.ZodType<string, string>;
   onSubmit: (value: string) => Promise<void>;
 }) {
   const [open, setOpen] = useState(false);
+  const singleFieldSchema = z.object({ value: schema });
 
   const form = useAppForm({
     defaultValues: { value: initialValue },

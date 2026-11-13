@@ -30,10 +30,6 @@ export function parseNotificationEmailAddress(value: string): string | null {
   return EMAIL_ADDRESS.test(trimmed) ? trimmed : null;
 }
 
-export function isNotificationEmailAddress(value: string): boolean {
-  return parseNotificationEmailAddress(value) !== null;
-}
-
 function brandName(brand: NotificationBrand): string {
   return safeText(brand.name, BRAND_LIMIT);
 }

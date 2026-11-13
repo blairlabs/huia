@@ -10,13 +10,12 @@ import { Stack } from "@/components/layout";
 import { Text } from "@/components/text";
 import { Button } from "@/components/ui/button";
 import type { NotificationRecord } from "@/features/notifications/notification-types";
+import {
+  NOTIFICATION_VERIFICATION_CODE_LENGTH,
+  notificationVerificationCodeSchema,
+} from "@/shared/notification-settings";
 
-const verificationSchema = z.object({
-  code: z
-    .string()
-    .trim()
-    .regex(/^\d{6}$/u, "Enter the 6-digit code from the verification email"),
-});
+const verificationSchema = z.object({ code: notificationVerificationCodeSchema });
 
 function VerificationFields() {
   const form = useAppFormContext({ defaultValues: { code: "" } });
@@ -30,7 +29,7 @@ function VerificationFields() {
           placeholder="000000"
           autoComplete="one-time-code"
           inputMode="numeric"
-          maxLength={6}
+          maxLength={NOTIFICATION_VERIFICATION_CODE_LENGTH}
         />
       )}
     </form.AppField>

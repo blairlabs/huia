@@ -4,9 +4,9 @@ import type { MutationCtx } from "../_generated/server";
 import { isEmailConfigured, sendEmail } from "../lib/resend";
 import type { NotificationBrand } from "@/shared/notification-content";
 import { buildNotificationVerificationEmail } from "@/shared/notification-email";
+import { NOTIFICATION_VERIFICATION_CODE_LENGTH } from "@/shared/notification-settings";
 
-const VERIFICATION_CODE_LENGTH = 6;
-const VERIFICATION_CODE_MODULUS = 1_000_000;
+const VERIFICATION_CODE_MODULUS = 10 ** NOTIFICATION_VERIFICATION_CODE_LENGTH;
 const ERROR_MAX_CHARS = 300;
 
 export const EMAIL_VERIFICATION_TTL_MS = 30 * 60 * 1_000;
@@ -23,7 +23,10 @@ function newVerificationCode(): string {
   const bytes = crypto.getRandomValues(new Uint8Array(4));
   const value = new DataView(bytes.buffer, bytes.byteOffset, bytes.byteLength).getUint32(0);
 
-  return String(value % VERIFICATION_CODE_MODULUS).padStart(VERIFICATION_CODE_LENGTH, "0");
+  return String(value % VERIFICATION_CODE_MODULUS).padStart(
+    NOTIFICATION_VERIFICATION_CODE_LENGTH,
+    "0",
+  );
 }
 
 export function newEmailVerificationState(now = Date.now()): EmailVerificationState {

@@ -63,7 +63,6 @@ import type * as notifications_delivery from "../notifications/delivery.js";
 import type * as notifications_emailDelivery from "../notifications/emailDelivery.js";
 import type * as notifications_emailVerification from "../notifications/emailVerification.js";
 import type * as notifications_manage from "../notifications/manage.js";
-import type * as notifications_notificationChannels from "../notifications/notificationChannels.js";
 import type * as notifications_notificationConnection from "../notifications/notificationConnection.js";
 import type * as notifications_notificationDelivery from "../notifications/notificationDelivery.js";
 import type * as notifications_notificationError from "../notifications/notificationError.js";
@@ -145,7 +144,6 @@ declare const fullApi: ApiFromModules<{
   "notifications/emailDelivery": typeof notifications_emailDelivery;
   "notifications/emailVerification": typeof notifications_emailVerification;
   "notifications/manage": typeof notifications_manage;
-  "notifications/notificationChannels": typeof notifications_notificationChannels;
   "notifications/notificationConnection": typeof notifications_notificationConnection;
   "notifications/notificationDelivery": typeof notifications_notificationDelivery;
   "notifications/notificationError": typeof notifications_notificationError;

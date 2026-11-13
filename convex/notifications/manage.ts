@@ -4,40 +4,25 @@ import type { Doc, Id } from "../_generated/dataModel";
 import { action, internalQuery, mutation, query } from "../_generated/server";
 import type { MutationCtx, QueryCtx } from "../_generated/server";
 import { requireAdminOrganization } from "../lib/auth";
-import { notificationChannel } from "./notificationChannels";
 import {
   connectionFromNotification,
   isNotificationReadyToDeliver,
   notificationFingerprint,
-  validateNotificationConnection,
-  type NotificationConnectionInput,
 } from "./notificationConnection";
 import {
-  normalizeNotificationEvents,
-  notificationEventType,
-  type NotificationEventType,
-} from "@/shared/notification-events";
+  createNotificationArgs,
+  updateNotificationArgs,
+  validateNotificationConnection,
+  verifyNotificationEmailArgs,
+  type NotificationConnectionInput,
+} from "@/shared/notification-settings";
+import { zMutation } from "../lib/zodMutations";
 import { MAX_NOTIFICATIONS_PER_ORG } from "./notificationLimits";
 import { newEmailVerificationState, sendNotificationVerificationEmail } from "./emailVerification";
 import { sendNotification } from "./delivery";
 import { brandFor, storedFingerprint, type NotificationTarget } from "./targets";
 
-const LABEL_LIMIT = 80;
 const EMAIL_VERIFICATION_MAX_ATTEMPTS = 5;
-
-function normalizeLabel(value: string | undefined): string | undefined {
-  const trimmed = value?.trim() ?? "";
-
-  return trimmed ? trimmed.slice(0, LABEL_LIMIT) : undefined;
-}
-
-function enabledEventsFor(values: readonly NotificationEventType[]): NotificationEventType[] {
-  const enabledEvents = normalizeNotificationEvents(values);
-
-  if (enabledEvents.length === 0) throw new ConvexError("Choose at least one notification event");
-
-  return enabledEvents;
-}
 
 function connectionOrThrow(input: NotificationConnectionInput) {
   const validation = validateNotificationConnection(input);
@@ -73,16 +58,8 @@ export const list = query({
   },
 });
 
-export const create = mutation({
-  args: {
-    channel: notificationChannel,
-    label: v.optional(v.string()),
-    enabledEvents: v.array(notificationEventType),
-    webhookUrl: v.optional(v.string()),
-    appToken: v.optional(v.string()),
-    userKey: v.optional(v.string()),
-    address: v.optional(v.string()),
-  },
+export const create = zMutation({
+  args: createNotificationArgs,
   handler: async (ctx, args) => {
     const org = await requireAdminOrganization(ctx);
     const existing = await notificationsForOrg(ctx, org._id);
@@ -92,8 +69,8 @@ export const create = mutation({
     }
 
     const connection = connectionOrThrow(args);
-    const enabledEvents = enabledEventsFor(args.enabledEvents);
-    const label = normalizeLabel(args.label);
+    const { enabledEvents } = args;
+    const label = args.label || undefined;
     const now = Date.now();
     const verification = connection.channel === "email" ? newEmailVerificationState(now) : null;
 
@@ -121,17 +98,8 @@ export const create = mutation({
   },
 });
 
-export const update = mutation({
-  args: {
-    notificationId: v.id("notifications"),
-    channel: notificationChannel,
-    label: v.optional(v.string()),
-    enabledEvents: v.array(notificationEventType),
-    webhookUrl: v.optional(v.string()),
-    appToken: v.optional(v.string()),
-    userKey: v.optional(v.string()),
-    address: v.optional(v.string()),
-  },
+export const update = zMutation({
+  args: updateNotificationArgs,
   handler: async (ctx, args) => {
     const org = await requireAdminOrganization(ctx);
     const existing = await ctx.db.get("notifications", args.notificationId);
@@ -139,8 +107,8 @@ export const update = mutation({
     if (!existing || existing.orgId !== org._id) throw new ConvexError("Notification not found");
 
     const connection = connectionOrThrow(args);
-    const enabledEvents = enabledEventsFor(args.enabledEvents);
-    const label = normalizeLabel(args.label);
+    const { enabledEvents } = args;
+    const label = args.label || undefined;
     const changed = storedFingerprint(existing) !== notificationFingerprint(connection);
     const now = Date.now();
 
@@ -215,8 +183,8 @@ async function emailNotificationForAdmin(
   return { notification, address: notification.connection.address };
 }
 
-export const verifyEmail = mutation({
-  args: { notificationId: v.id("notifications"), code: v.string() },
+export const verifyEmail = zMutation({
+  args: verifyNotificationEmailArgs,
   handler: async (ctx, args) => {
     const org = await requireAdminOrganization(ctx);
     const { notification } = await emailNotificationForAdmin(ctx, org._id, args.notificationId);
@@ -237,7 +205,7 @@ export const verifyEmail = mutation({
       };
     }
 
-    if (args.code.trim() !== notification.emailVerificationCode) {
+    if (args.code !== notification.emailVerificationCode) {
       const attempts = (notification.emailVerificationAttempts ?? 0) + 1;
 
       if (attempts >= EMAIL_VERIFICATION_MAX_ATTEMPTS) {

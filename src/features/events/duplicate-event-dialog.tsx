@@ -5,6 +5,7 @@ import { CopyIcon } from "lucide-react";
 import { api } from "@/convex/_generated/api";
 import type { Id } from "@/convex/_generated/dataModel";
 import { Button } from "@/components/ui/button";
+import { eventNameSchema } from "@/shared/events";
 import { SingleFieldDialog } from "@/features/events/single-field-dialog";
 
 export function DuplicateEventDialog({
@@ -34,6 +35,7 @@ export function DuplicateEventDialog({
       submitLabel="Duplicate"
       pendingLabel="Duplicating…"
       errorMessage="Could not duplicate event"
+      schema={eventNameSchema}
       onSubmit={async (name) => {
         const duplicatedEventId = await duplicate({ eventId, name });
         toast.success("Event duplicated");

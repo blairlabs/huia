@@ -35,22 +35,31 @@ import { DeleteEventDialog } from "@/features/events/delete-event-dialog";
 import { EventPreviewLink } from "@/features/events/event-preview-link";
 import { ParticipantFieldsManager } from "@/features/events/participant-fields-manager";
 import { eventStatusLabel } from "@/features/events/event-status";
-import { eventDateFromInput, eventDateToInput, NZD_INPUT_FORMAT } from "@/lib/format";
+import { eventDateFromInput, eventDateToInput, NZD_INPUT_FORMAT, priceToCents } from "@/lib/format";
 import { toast, toastError } from "@/lib/toast";
 import { uploadFileWithWorkflow } from "@/lib/upload-workflow";
 import type { EventDoc } from "@/lib/convex-queries";
 import { nextEventStatuses, type EventStatus } from "@/shared/event-status";
+import { EVENT_IMAGE_MAX_BYTES, MAX_EVENT_CAPACITY, MIN_CHARGE_CENTS } from "@/shared/limits";
 import {
-  EVENT_IMAGE_MAX_BYTES,
-  MAX_EVENT_CAPACITY,
-  WAITLIST_CONFIRMATION_TEXT_MAX_CHARS,
-} from "@/shared/limits";
+  capacityLimitSchema,
+  eventContactEmailSchema,
+  eventDateRangeError,
+  eventNameSchema,
+  eventSlugSchema,
+  paidTicketPriceCentsSchema,
+  waitlistConfirmationTextSchema,
+} from "@/shared/events";
+import { schemaValidator } from "@/lib/schema-validator";
 
-const MIN_TICKET_PRICE = 0.5;
+const MIN_TICKET_PRICE = MIN_CHARGE_CENTS / 100;
 
-function requireText(message: string) {
-  return (value: string) => (value === "" ? message : undefined);
-}
+const validateEventName = schemaValidator(eventNameSchema);
+const validateEventSlug = schemaValidator(eventSlugSchema);
+const validateContactEmail = schemaValidator(eventContactEmailSchema);
+const validateWaitlistConfirmationText = schemaValidator(waitlistConfirmationTextSchema);
+const validatePaidTicketPrice = schemaValidator(paidTicketPriceCentsSchema);
+const validateCapacityLimit = schemaValidator(capacityLimitSchema);
 
 function EventImageUpload({
   eventId,
@@ -153,7 +162,7 @@ export function EventGeneralSettings({
             <AutoSaveInput
               id="event-name"
               value={event.name}
-              validate={requireText("Name is required")}
+              validate={validateEventName}
               errorLabel="Could not save the name"
               onSave={(name) => update({ eventId, name })}
             />
@@ -163,7 +172,7 @@ export function EventGeneralSettings({
               id="event-slug"
               prefix="/events/"
               value={event.slug}
-              validate={requireText("URL slug is required")}
+              validate={validateEventSlug}
               errorLabel="Could not save the URL slug"
               onSave={(slug) => update({ eventId, slug })}
             />
@@ -174,6 +183,7 @@ export function EventGeneralSettings({
               type="email"
               placeholder="hello@example.com"
               value={event.contactEmail ?? ""}
+              validate={validateContactEmail}
               errorLabel="Could not save the contact email"
               onSave={(contactEmail) => update({ eventId, contactEmail: contactEmail || null })}
             />
@@ -188,14 +198,9 @@ export function EventGeneralSettings({
               id="event-start"
               value={startDate}
               errorLabel="Could not save the start date"
-              validate={(value) => {
-                const start = eventDateFromInput(value);
-                const end = eventDateFromInput(endDate);
-
-                return start !== undefined && end !== undefined && end < start
-                  ? "Start date can't be after the end date"
-                  : undefined;
-              }}
+              validate={(value) =>
+                eventDateRangeError(eventDateFromInput(value), eventDateFromInput(endDate))
+              }
               onSave={(value) => update({ eventId, startDate: eventDateFromInput(value) ?? null })}
             />
           </SettingsRow>
@@ -205,14 +210,9 @@ export function EventGeneralSettings({
               value={endDate}
               min={startDate || undefined}
               errorLabel="Could not save the end date"
-              validate={(value) => {
-                const start = eventDateFromInput(startDate);
-                const end = eventDateFromInput(value);
-
-                return start !== undefined && end !== undefined && end < start
-                  ? "End date can't be before the start date"
-                  : undefined;
-              }}
+              validate={(value) =>
+                eventDateRangeError(eventDateFromInput(startDate), eventDateFromInput(value))
+              }
               onSave={(value) => update({ eventId, endDate: eventDateFromInput(value) ?? null })}
             />
           </SettingsRow>
@@ -418,15 +418,13 @@ function TicketPricingSection({ event }: { event: EventDoc }) {
               format={NZD_INPUT_FORMAT}
               placeholder="$25.00"
               errorLabel="Could not save the ticket price"
-              validate={(value) => {
-                if (value === null) return "Enter a ticket price, or turn paid tickets off.";
-
-                return value < MIN_TICKET_PRICE
-                  ? "Ticket price must be at least $0.50."
-                  : undefined;
-              }}
+              validate={(value) =>
+                value === null
+                  ? "Enter a ticket price, or turn paid tickets off."
+                  : validatePaidTicketPrice(priceToCents(value))
+              }
               onSave={(value) =>
-                update({ eventId: event._id, ticketPriceCents: Math.round((value ?? 0) * 100) })
+                update({ eventId: event._id, ticketPriceCents: priceToCents(value ?? 0) })
               }
             />
           </SettingsRow>
@@ -462,11 +460,7 @@ export function EventWaitlistSettings({ event }: { event: EventDoc }) {
               rows={4}
               value={event.waitlistConfirmationText ?? ""}
               errorLabel="Could not save the confirmation text"
-              validate={(value) =>
-                value.length > WAITLIST_CONFIRMATION_TEXT_MAX_CHARS
-                  ? `Confirmation text must be ${WAITLIST_CONFIRMATION_TEXT_MAX_CHARS} characters or fewer`
-                  : undefined
-              }
+              validate={validateWaitlistConfirmationText}
               onSave={(value) =>
                 update({ eventId: event._id, waitlistConfirmationText: value || null })
               }
@@ -539,14 +533,7 @@ function RegistrationLimitsSection({ event }: { event: EventDoc }) {
               max={MAX_EVENT_CAPACITY}
               step={1}
               errorLabel="Could not save the capacity"
-              validate={(value) =>
-                value === null ||
-                !Number.isInteger(value) ||
-                value < 1 ||
-                value > MAX_EVENT_CAPACITY
-                  ? `Enter a whole number from 1 to ${MAX_EVENT_CAPACITY}.`
-                  : undefined
-              }
+              validate={(value) => validateCapacityLimit(value ?? Number.NaN)}
               onSave={(capacity) => update({ eventId: event._id, capacity: capacity ?? 0 })}
             />
           </SettingsRow>

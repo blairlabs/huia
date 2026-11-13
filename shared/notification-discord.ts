@@ -83,10 +83,6 @@ export function parseDiscordWebhookUrl(value: string): string | null {
   return `${url.origin}${url.pathname}`;
 }
 
-export function isDiscordWebhookUrl(value: string): boolean {
-  return parseDiscordWebhookUrl(value) !== null;
-}
-
 export function buildDiscordNotification(
   brand: NotificationBrand,
   message: NotificationMessage,

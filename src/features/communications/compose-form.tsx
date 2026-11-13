@@ -10,7 +10,11 @@ import { Text } from "@/components/text";
 import { Button } from "@/components/ui/button";
 import { Card, CardPanel } from "@/components/ui/card";
 import { FormFieldset } from "@/components/forms/form-fieldset";
-import { MAX_CAMPAIGN_SCHEDULE_AHEAD_MS } from "@/shared/limits";
+import {
+  campaignBodySchema,
+  campaignScheduledForSchema,
+  campaignSubjectSchema,
+} from "@/shared/campaigns";
 import { formatDateTimeInputValue } from "@/lib/format";
 import { toast, toastError } from "@/lib/toast";
 
@@ -20,27 +24,30 @@ type ComposeField = "subject" | "body";
 
 const composeSchema = z
   .object({
-    subject: z.string().trim().min(1, "A subject is required"),
-    body: z.string().trim().min(1, "A message is required"),
+    subject: campaignSubjectSchema,
+    body: campaignBodySchema,
     schedule: z.boolean(),
     scheduledAt: z.string(),
   })
   .superRefine((value, ctx) => {
     if (!value.schedule) return;
-    const ts = Date.parse(value.scheduledAt);
 
-    if (!value.scheduledAt || Number.isNaN(ts)) {
+    const scheduledFor = Date.parse(value.scheduledAt);
+
+    if (Number.isNaN(scheduledFor)) {
       ctx.addIssue({ code: "custom", path: ["scheduledAt"], message: "Choose a date and time" });
-    } else if (ts <= Date.now()) {
-      ctx.addIssue({ code: "custom", path: ["scheduledAt"], message: "Pick a time in the future" });
-    } else if (ts > Date.now() + MAX_CAMPAIGN_SCHEDULE_AHEAD_MS) {
-      ctx.addIssue({
-        code: "custom",
-        path: ["scheduledAt"],
-        message: "Pick a time within the next year",
-      });
+
+      return;
     }
-  });
+
+    for (const issue of campaignScheduledForSchema.safeParse(scheduledFor).error?.issues ?? []) {
+      ctx.addIssue({ code: "custom", path: ["scheduledAt"], message: issue.message });
+    }
+  })
+  .transform(({ schedule, scheduledAt, ...content }) => ({
+    ...content,
+    scheduledFor: schedule ? Date.parse(scheduledAt) : undefined,
+  }));
 
 export function ComposeForm({
   eventId,
@@ -64,14 +71,8 @@ export function ComposeForm({
     validators: { onSubmit: composeSchema },
     onSubmit: async ({ value }) => {
       try {
-        const parsed = composeSchema.parse(value);
-        const scheduledFor = parsed.schedule ? Date.parse(parsed.scheduledAt) : undefined;
-        await createAndSend({
-          eventId,
-          subject: parsed.subject,
-          body: parsed.body,
-          scheduledFor,
-        });
+        const { scheduledFor, ...content } = composeSchema.parse(value);
+        await createAndSend({ ...content, eventId, scheduledFor });
         toast.success(scheduledFor ? "Email scheduled" : "Email is sending");
         await navigate({
           to: "/dashboard/events/$event/communications",

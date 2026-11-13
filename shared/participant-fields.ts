@@ -20,20 +20,23 @@ export const participantFieldLabelSchema = z
   );
 
 export const participantFieldOptionsSchema = z
-  .array(
+  .array(z.string())
+  .transform((options) => options.map((option) => option.trim()).filter(Boolean))
+  .pipe(
     z
-      .string()
-      .trim()
+      .array(
+        z
+          .string()
+          .max(
+            PARTICIPANT_FIELD_OPTION_MAX_CHARS,
+            `Participant field options can be at most ${PARTICIPANT_FIELD_OPTION_MAX_CHARS} characters.`,
+          ),
+      )
       .max(
-        PARTICIPANT_FIELD_OPTION_MAX_CHARS,
-        `Participant field options can be at most ${PARTICIPANT_FIELD_OPTION_MAX_CHARS} characters.`,
+        MAX_PARTICIPANT_FIELD_OPTIONS,
+        `A participant field can have at most ${MAX_PARTICIPANT_FIELD_OPTIONS} options.`,
       ),
-  )
-  .max(
-    MAX_PARTICIPANT_FIELD_OPTIONS,
-    `A participant field can have at most ${MAX_PARTICIPANT_FIELD_OPTIONS} options.`,
-  )
-  .transform((options) => options.filter(Boolean));
+  );
 
 export const SELECT_OPTIONS_REQUIRED_MESSAGE = "Add at least one option";
 

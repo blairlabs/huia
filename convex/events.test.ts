@@ -195,6 +195,25 @@ test("a blank name is rejected", async () => {
   ).rejects.toThrow("Name is required");
 });
 
+test("create and duplicate reject a blank name", async () => {
+  const { event, asAdmin } = await setUpEvent();
+
+  await expect(asAdmin.mutation(api.events.create, { name: "   " })).rejects.toThrow(
+    "Name is required",
+  );
+  await expect(
+    asAdmin.mutation(api.events.duplicate, { eventId: event._id, name: "   " }),
+  ).rejects.toThrow("Name is required");
+});
+
+test("a ticket price in fractional cents is rejected", async () => {
+  const { event, asAdmin } = await setUpEvent();
+
+  await expect(
+    asAdmin.mutation(api.events.update, { eventId: event._id, ticketPriceCents: 1_250.5 }),
+  ).rejects.toThrow("Enter the ticket price in whole cents");
+});
+
 test("an invalid contact email is rejected", async () => {
   const { event, asAdmin } = await setUpEvent();
 

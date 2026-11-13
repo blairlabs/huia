@@ -32,6 +32,18 @@ import { MAX_PARTICIPANT_FIELDS } from "@/shared/limits";
 
 type FieldType = "text" | "textarea" | "select" | "checkbox";
 
+const fieldTypeLabels: Record<FieldType, string> = {
+  text: "Short text",
+  textarea: "Long text",
+  select: "Dropdown",
+  checkbox: "Checkbox",
+};
+
+const fieldTypeOptions = Object.entries(fieldTypeLabels).map(([value, label]) => ({
+  value,
+  label,
+}));
+
 type FieldFormValues = {
   label: string;
   type: FieldType;
@@ -120,12 +132,7 @@ function ParticipantFieldFormFields({
             description={typeDisabledHint}
             disabled={typeDisabled}
             placeholder="Select type"
-            options={[
-              { label: "Short text", value: "text" },
-              { label: "Long text", value: "textarea" },
-              { label: "Dropdown", value: "select" },
-              { label: "Checkbox", value: "checkbox" },
-            ]}
+            options={fieldTypeOptions}
           />
         )}
       </form.AppField>
@@ -167,9 +174,9 @@ function FieldRow({
     <div className="flex items-center justify-between gap-4 px-5 py-3 sm:px-6">
       <Row gap={2} className="min-w-0 flex-wrap">
         <span className="truncate text-sm font-medium">{field.label}</span>
-        <Badge variant="outline">{field.type}</Badge>
-        {field.required ? <Badge variant="secondary">required</Badge> : null}
-        {showHasData && field.hasAnswers ? <Badge variant="secondary">has data</Badge> : null}
+        <Badge variant="outline">{fieldTypeLabels[field.type]}</Badge>
+        {field.required ? <Badge variant="secondary">Required</Badge> : null}
+        {showHasData && field.hasAnswers ? <Badge variant="secondary">Has data</Badge> : null}
       </Row>
       {actions}
     </div>

@@ -25,6 +25,12 @@ import { cn } from "@/lib/utils";
 
 type MailboxEmail = NonNullable<FunctionReturnType<typeof api.dev.outbox.list>>[number];
 
+const mailboxStatusLabels: Record<MailboxEmail["status"], string> = {
+  queued: "Queued",
+  sent: "Sent",
+  delivered: "Delivered",
+};
+
 export function DevMailboxPage() {
   const { data: emails } = useQuery(convexQuery(api.dev.outbox.list));
   const timeZone = useOrgTimeZone();
@@ -180,9 +186,7 @@ function EmailPreview({ id, timeZone }: { id: Id<"devOutbox">; timeZone: string 
         <dt className="text-muted-foreground">Subject</dt>
         <dd className="flex items-center gap-2 font-medium">
           {email.subject}
-          <Badge variant="secondary" className="capitalize">
-            {email.status}
-          </Badge>
+          <Badge variant="secondary">{mailboxStatusLabels[email.status]}</Badge>
         </dd>
         <dt className="text-muted-foreground">From</dt>
         <dd>{email.from}</dd>

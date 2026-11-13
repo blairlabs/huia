@@ -16,6 +16,7 @@
     "format": "oxfmt . '!**/_generated/**' '!**/routeTree.gen.ts'",
     "check": "pnpm lint && pnpm format --check",
     "check:changed": "node scripts/check-changed.ts",
+    "commitlint": "commitlint",
     "typecheck": "tsc --noEmit",
     "typecheck:convex": "tsc -p convex --noEmit",
     "test": "vitest run",
@@ -67,6 +68,8 @@
     "zod": "^4.6.7"
   },
   "devDependencies": {
+    "@commitlint/cli": "^21.2.4",
+    "@commitlint/config-conventional": "^21.2.4",
     "@convex-dev/eslint-plugin": "5.0.1",
     "@edge-runtime/vm": "^5.0.0",
     "@oxlint/plugins": "1.93.0",

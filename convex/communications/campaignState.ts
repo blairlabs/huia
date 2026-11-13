@@ -1,7 +1,4 @@
-import { internal } from "../_generated/api";
-import type { Doc } from "../_generated/dataModel";
-import type { MutationCtx } from "../_generated/server";
-import { commitTransition } from "../lib/commitTransition";
+import type { Doc, Id } from "../_generated/dataModel";
 import { applied, ignored, rejected, type TransitionResult } from "@/shared/state-machine";
 
 export type CampaignStatus = Doc<"emailCampaigns">["status"];
@@ -18,10 +15,18 @@ export type CampaignEvent =
   | { type: "send-requested"; now: number }
   | { type: "cancellation-requested"; now: number }
   | { type: "dispatch-started"; now: number }
-  | { type: "batch-finished" }
+  | {
+      type: "batch-finished";
+      now: number;
+      batch: { deliveryIds: Id<"emailDeliveries">[]; nextCursor: string | null };
+    }
   | { type: "dispatch-finished"; now: number };
 
-export type CampaignEffect = { type: "cancelScheduledDispatch" } | { type: "startDispatch" };
+export type CampaignEffect =
+  | { type: "cancelScheduledDispatch" }
+  | { type: "startDispatch" }
+  | { type: "settleBatch"; deliveryIds: Id<"emailDeliveries">[] }
+  | { type: "continueDispatch"; nextCursor: string | null };
 
 export type CampaignTransition = TransitionResult<
   CampaignState,
@@ -91,40 +96,15 @@ export function transitionCampaign(
           )
         : ignored(current);
     case "batch-finished":
-      return isDispatching(current) ? applied(current, {}, []) : ignored(current);
+      return isDispatching(current)
+        ? applied(current, { activeBatch: undefined, updatedAt: event.now }, [
+            { type: "settleBatch", deliveryIds: event.batch.deliveryIds },
+            { type: "continueDispatch", nextCursor: event.batch.nextCursor },
+          ])
+        : ignored(current);
     case "dispatch-finished":
       return isDispatching(current)
         ? applied({ kind: "sent" }, { status: "sent", sentAt: event.now, updatedAt: event.now }, [])
         : ignored(current);
   }
-}
-
-async function runCampaignEffect(
-  ctx: MutationCtx,
-  campaign: Doc<"emailCampaigns">,
-  effect: CampaignEffect,
-): Promise<void> {
-  switch (effect.type) {
-    case "cancelScheduledDispatch":
-      if (campaign.dispatchFunctionId) await ctx.scheduler.cancel(campaign.dispatchFunctionId);
-
-      return;
-    case "startDispatch":
-      await ctx.scheduler.runAfter(0, internal.communications.campaignDispatch.dispatch, {
-        campaignId: campaign._id,
-        cursor: null,
-      });
-  }
-}
-
-export async function applyCampaignEvent(
-  ctx: MutationCtx,
-  campaign: Doc<"emailCampaigns">,
-  event: CampaignEvent,
-): Promise<CampaignTransition> {
-  return await commitTransition(
-    transitionCampaign(deriveCampaignState(campaign), event),
-    async (fields) => await ctx.db.patch("emailCampaigns", campaign._id, fields),
-    async (effect) => await runCampaignEffect(ctx, campaign, effect),
-  );
 }

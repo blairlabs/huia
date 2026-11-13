@@ -4,7 +4,7 @@ import { expect, test } from "vitest";
 import { internal } from "./_generated/api";
 import schema from "./schema";
 import { insertAdmin, insertEvent, insertOrganization } from "./test/lecternFixtures";
-import { deriveUploadStagingState, transitionUploadStaging } from "./uploads";
+import { deriveUploadStagingState, uploadSweepAction } from "./uploads";
 
 const modules = import.meta.glob(["./**/*.ts", "!./**/*.test.ts"]);
 const NOW = Date.UTC(2026, 0, 1);
@@ -49,33 +49,15 @@ test("sweep actions follow the retention chosen for the table", async () => {
     claimedStorageId: storage.claimed,
   });
 
-  expect(
-    transitionUploadStaging(unclaimed, { type: "pending-expired", retention: "delete-row" }),
-  ).toBe("delete-row");
-  expect(
-    transitionUploadStaging(unclaimed, { type: "pending-expired", retention: "clear-pending" }),
-  ).toBe("clear-pending");
-  expect(
-    transitionUploadStaging(unclaimed, { type: "pending-expired", retention: "keep-claimed" }),
-  ).toBe("delete-row");
-  expect(
-    transitionUploadStaging(claimed, { type: "pending-expired", retention: "keep-claimed" }),
-  ).toBe("clear-pending");
-  expect(
-    transitionUploadStaging(claimed, { type: "pending-expired", retention: "delete-row" }),
-  ).toBe("delete-row");
-  expect(
-    transitionUploadStaging(
-      { kind: "empty" },
-      { type: "pending-expired", retention: "delete-row" },
-    ),
-  ).toBe("keep-row");
-  expect(
-    transitionUploadStaging(
-      { kind: "claimed", storageId: storage.claimed },
-      { type: "pending-expired", retention: "clear-pending" },
-    ),
-  ).toBe("keep-row");
+  expect(uploadSweepAction(unclaimed, "delete-row")).toBe("delete-row");
+  expect(uploadSweepAction(unclaimed, "clear-pending")).toBe("clear-pending");
+  expect(uploadSweepAction(unclaimed, "keep-claimed")).toBe("delete-row");
+  expect(uploadSweepAction(claimed, "keep-claimed")).toBe("clear-pending");
+  expect(uploadSweepAction(claimed, "delete-row")).toBe("delete-row");
+  expect(uploadSweepAction({ kind: "empty" }, "delete-row")).toBe("keep-row");
+  expect(uploadSweepAction({ kind: "claimed", storageId: storage.claimed }, "clear-pending")).toBe(
+    "keep-row",
+  );
 });
 
 test("an expired event image upload is deleted with its uncommitted storage", async () => {

@@ -18,7 +18,8 @@ import {
 } from "../notifications/notificationTriggers";
 import { deliveryStatus } from "../schema";
 import { PROBLEM_DELIVERY_STATUSES } from "@/shared/delivery-status";
-import { applyCampaignEvent, initialCampaignState } from "./campaignState";
+import { applyCampaignEvent } from "./campaignDispatch";
+import { initialCampaignState } from "./campaignState";
 
 const PROBLEM_COUNT_CAP = 100;
 

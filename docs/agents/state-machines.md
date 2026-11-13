@@ -21,6 +21,7 @@ Use the shared vocabulary in `shared/state-machine.ts`.
     exception is a rejection whose state must persist: a wrong verification code
     counts an attempt, so `applyEmailVerificationEvent` writes the state and
     returns the reason, because a throw would roll the count back.
+- Effects are commands named in camelCase, such as `releaseSeat` or `startDispatch`.
 - Keep guards that need the database or an argument check in the applier. The
   transition itself never throws.
 - Derive state from the stored document with `deriveXState(doc, now)`; never infer it
@@ -52,6 +53,8 @@ Use it for delivery-style lifecycles; do not build a second table by hand.
 - Client reducers that only ever return the next state stay plain reducers. The
   shared result type exists for machines that have fields, effects, or a rejection
   to report.
+- A sweep decision with no event (Upload staging) is a policy function,
+  `uploadSweepAction(state, retention)`, applied by the sweep that calls it.
 - A from/to status table with no event (the Event lifecycle) stays a table, read
   through `eventStatusTransition(from, to)`. The `status-machine` helper is for
   event-driven status, not target-driven status.

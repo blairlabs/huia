@@ -23,7 +23,7 @@ describe("rolling QR machine", () => {
 
     expect(transition.state).toEqual({ kind: "ready", payload: "rolling-payload" });
     expect(transition.effects).toEqual([
-      { type: "refresh-after", delayMs: 1_000 + QR_REFRESH_BUFFER_MS },
+      { type: "refreshAfter", delayMs: 1_000 + QR_REFRESH_BUFFER_MS },
     ]);
   });
 
@@ -36,7 +36,7 @@ describe("rolling QR machine", () => {
     });
 
     expect(transition.effects).toEqual([
-      { type: "refresh-after", delayMs: QR_MINIMUM_REFRESH_DELAY_MS },
+      { type: "refreshAfter", delayMs: QR_MINIMUM_REFRESH_DELAY_MS },
     ]);
   });
 
@@ -56,7 +56,7 @@ describe("rolling QR machine", () => {
     const transition = transitionRollingQr({ type: "refresh-failed" });
 
     expect(transition.state).toEqual({ kind: "refresh-error-retrying" });
-    expect(transition.effects).toEqual([{ type: "refresh-after", delayMs: QR_RETRY_DELAY_MS }]);
+    expect(transition.effects).toEqual([{ type: "refreshAfter", delayMs: QR_RETRY_DELAY_MS }]);
   });
 
   it("returns to ready when a retry succeeds", () => {

@@ -20,13 +20,13 @@ import {
 import { publicEventQuery } from "@/features/public-event/use-public-event";
 
 function PaymentStatusContent({
-  state,
+  outcome,
   onBack,
 }: {
-  state: SettledPaymentOutcome;
+  outcome: SettledPaymentOutcome;
   onBack: () => void;
 }) {
-  switch (state.kind) {
+  switch (outcome.kind) {
     case "completed-with-token":
       return (
         <>
@@ -36,7 +36,7 @@ function PaymentStatusContent({
               Payment received. Your ticket is ready and a confirmation email is on its way.
             </Text>
           </Stack>
-          <Button render={<Link to="/t/$token" params={{ token: state.accessToken }} />}>
+          <Button render={<Link to="/t/$token" params={{ token: outcome.accessToken }} />}>
             View your ticket
           </Button>
         </>
@@ -138,8 +138,8 @@ function PaymentResultView({
     initialPaymentResultState,
   );
 
-  const { outcome: state } = payment;
-  const registered = isCompletedPaymentOutcome(state);
+  const { outcome } = payment;
+  const registered = isCompletedPaymentOutcome(outcome);
 
   useEffect(() => {
     if (registered) clearCheckoutAttempt(event);
@@ -159,7 +159,7 @@ function PaymentResultView({
     return () => window.clearTimeout(timer);
   }, [stripeSessionId]);
 
-  if (state.kind === "missing-reference") {
+  if (outcome.kind === "missing-reference") {
     return (
       <Container size="md" className="flex min-h-svh flex-col justify-center">
         <Text variant="muted">Missing payment reference.</Text>
@@ -167,7 +167,7 @@ function PaymentResultView({
     );
   }
 
-  if (state.kind === "loading" || publicEvent === undefined) return <SuccessSkeleton />;
+  if (outcome.kind === "loading" || publicEvent === undefined) return <SuccessSkeleton />;
 
   const org = publicEvent?.org ?? null;
 
@@ -179,12 +179,12 @@ function PaymentResultView({
           <CardPanel className="py-10">
             <Stack gap={6} className="items-center text-center">
               <Stack
-                key={state.kind}
+                key={outcome.kind}
                 gap={6}
                 className="items-center transition-[opacity,translate] duration-300 ease-out starting:translate-y-2 starting:opacity-0 motion-reduce:starting:translate-y-0"
               >
                 <PaymentStatusContent
-                  state={state}
+                  outcome={outcome}
                   onBack={() => navigate({ to: "/events/$event", params: { event } })}
                 />
               </Stack>

@@ -70,10 +70,10 @@ function receiveStatus(result: PaymentResultState, status: CheckoutStatus): Paym
     return result;
   }
 
-  return { outcome: stateForCheckoutStatus(status, result.timedOut), timedOut: result.timedOut };
+  return { outcome: outcomeForCheckoutStatus(status, result.timedOut), timedOut: result.timedOut };
 }
 
-function stateForCheckoutStatus(status: CheckoutStatus, timedOut: boolean): PaymentOutcome {
+function outcomeForCheckoutStatus(status: CheckoutStatus, timedOut: boolean): PaymentOutcome {
   switch (status.status) {
     case "completed":
       return status.accessToken === undefined

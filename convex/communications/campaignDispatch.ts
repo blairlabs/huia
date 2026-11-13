@@ -10,7 +10,14 @@ import {
 } from "../notifications/notificationTriggers";
 import { applyNotificationEmailDeliveryEvent } from "../notifications/emailDelivery";
 import { nextDeliveryStatus, type DeliveryEvent } from "@/shared/delivery-status";
-import { applyCampaignEvent } from "./campaignState";
+import { commitTransition } from "../lib/commitTransition";
+import {
+  deriveCampaignState,
+  transitionCampaign,
+  type CampaignEffect,
+  type CampaignEvent,
+  type CampaignTransition,
+} from "./campaignState";
 
 const DISPATCH_BATCH = 100;
 
@@ -224,20 +231,45 @@ async function settlePendingDeliveries(
   if (pending.length > 0) await notifyCampaignFailureOnce(ctx, pending[0].campaignId);
 }
 
-async function closeActiveBatch(ctx: MutationCtx, campaign: Doc<"emailCampaigns">) {
-  const batch = campaign.activeBatch;
+async function runCampaignEffect(
+  ctx: MutationCtx,
+  campaign: Doc<"emailCampaigns">,
+  effect: CampaignEffect,
+): Promise<void> {
+  switch (effect.type) {
+    case "cancelScheduledDispatch":
+      if (campaign.dispatchFunctionId) await ctx.scheduler.cancel(campaign.dispatchFunctionId);
 
-  if (!batch) return;
-  await settlePendingDeliveries(ctx, batch.deliveryIds, {
-    error: SEND_INCOMPLETE_ERROR,
-    missingRegistrationError: "Participant no longer registered",
-  });
-  const now = Date.now();
-  await ctx.db.patch("emailCampaigns", campaign._id, {
-    activeBatch: undefined,
-    updatedAt: now,
-  });
-  await continueOrFinish(ctx, campaign._id, batch.nextCursor);
+      return;
+    case "startDispatch":
+      await ctx.scheduler.runAfter(0, internal.communications.campaignDispatch.dispatch, {
+        campaignId: campaign._id,
+        cursor: null,
+      });
+
+      return;
+    case "settleBatch":
+      await settlePendingDeliveries(ctx, effect.deliveryIds, {
+        error: SEND_INCOMPLETE_ERROR,
+        missingRegistrationError: "Participant no longer registered",
+      });
+
+      return;
+    case "continueDispatch":
+      await continueOrFinish(ctx, campaign._id, effect.nextCursor);
+  }
+}
+
+export async function applyCampaignEvent(
+  ctx: MutationCtx,
+  campaign: Doc<"emailCampaigns">,
+  event: CampaignEvent,
+): Promise<CampaignTransition> {
+  return await commitTransition(
+    transitionCampaign(deriveCampaignState(campaign), event),
+    async (fields) => await ctx.db.patch("emailCampaigns", campaign._id, fields),
+    async (effect) => await runCampaignEffect(ctx, campaign, effect),
+  );
 }
 
 export const finishCampaignBatch = internalMutation({
@@ -247,11 +279,11 @@ export const finishCampaignBatch = internalMutation({
 
     if (!campaign || campaign.activeBatch?.number !== batchNumber) return;
 
-    const transition = await applyCampaignEvent(ctx, campaign, { type: "batch-finished" });
-
-    if (transition.outcome !== "applied") return;
-
-    await closeActiveBatch(ctx, campaign);
+    await applyCampaignEvent(ctx, campaign, {
+      type: "batch-finished",
+      now: Date.now(),
+      batch: campaign.activeBatch,
+    });
   },
 });
 
@@ -508,7 +540,11 @@ export const recoverStalledCampaigns = internalMutation({
     for (const campaign of sending) {
       if (!campaign.activeBatch) continue;
 
-      const transition = await applyCampaignEvent(ctx, campaign, { type: "batch-finished" });
+      const transition = await applyCampaignEvent(ctx, campaign, {
+        type: "batch-finished",
+        now: Date.now(),
+        batch: campaign.activeBatch,
+      });
 
       if (transition.outcome !== "applied") continue;
 
@@ -516,7 +552,6 @@ export const recoverStalledCampaigns = internalMutation({
         campaignId: campaign._id,
         batch: campaign.activeBatch.number,
       });
-      await closeActiveBatch(ctx, campaign);
     }
   },
 });

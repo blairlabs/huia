@@ -17,7 +17,13 @@ const canceled: CampaignState = { kind: "canceled" };
 const sendRequested: CampaignEvent = { type: "send-requested", now: NOW };
 const cancellationRequested: CampaignEvent = { type: "cancellation-requested", now: NOW };
 const dispatchStarted: CampaignEvent = { type: "dispatch-started", now: NOW };
-const batchFinished: CampaignEvent = { type: "batch-finished" };
+
+const batchFinished: CampaignEvent = {
+  type: "batch-finished",
+  now: NOW,
+  batch: { deliveryIds: [], nextCursor: "cursor" },
+};
+
 const dispatchFinished: CampaignEvent = { type: "dispatch-finished", now: NOW };
 
 describe("initialCampaignState", () => {
@@ -71,10 +77,15 @@ describe("transitionCampaign", () => {
     }
   });
 
-  it("finishes a batch without changing state and then marks the campaign sent", () => {
-    expect(transitionCampaign(dispatching, batchFinished)).toMatchObject({
+  it("closes a batch, settles it and continues, then marks the campaign sent", () => {
+    expect(transitionCampaign(dispatching, batchFinished)).toEqual({
       outcome: "applied",
       state: dispatching,
+      fields: { activeBatch: undefined, updatedAt: NOW },
+      effects: [
+        { type: "settleBatch", deliveryIds: [] },
+        { type: "continueDispatch", nextCursor: "cursor" },
+      ],
     });
     expect(transitionCampaign(dispatching, dispatchFinished)).toEqual({
       outcome: "applied",

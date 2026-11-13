@@ -18,7 +18,7 @@ type PayloadReceived = {
 
 export type RollingQrEvent = PayloadReceived | { type: "refresh-failed" };
 
-export type RollingQrEffect = { type: "refresh-after"; delayMs: number };
+export type RollingQrEffect = { type: "refreshAfter"; delayMs: number };
 
 export type RollingQrTransition = AppliedTransition<RollingQrState, never, RollingQrEffect>;
 
@@ -34,7 +34,7 @@ export function transitionRollingQr(event: RollingQrEvent): RollingQrTransition 
       return {
         outcome: "applied",
         state: { kind: "refresh-error-retrying" },
-        effects: [{ type: "refresh-after", delayMs: QR_RETRY_DELAY_MS }],
+        effects: [{ type: "refreshAfter", delayMs: QR_RETRY_DELAY_MS }],
       };
   }
 }
@@ -49,7 +49,7 @@ function receivePayload(event: PayloadReceived): RollingQrTransition {
     state: { kind: "ready", payload: event.payload },
     effects: [
       {
-        type: "refresh-after",
+        type: "refreshAfter",
         delayMs: Math.max(
           QR_MINIMUM_REFRESH_DELAY_MS,
           event.expiresAt - event.serverTime + QR_REFRESH_BUFFER_MS,

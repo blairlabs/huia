@@ -47,17 +47,15 @@ export function deriveUploadStagingState(upload: UploadStagingFields): UploadSta
 
 export type UploadStagingRetention = "delete-row" | "clear-pending" | "keep-claimed";
 
-export type UploadStagingEvent = { type: "pending-expired"; retention: UploadStagingRetention };
-
 export type UploadStagingSweepAction = Exclude<UploadStagingRetention, "keep-claimed"> | "keep-row";
 
-export function transitionUploadStaging(
+export function uploadSweepAction(
   state: UploadStagingState,
-  event: UploadStagingEvent,
+  retention: UploadStagingRetention,
 ): UploadStagingSweepAction {
   if (state.kind !== "pending") return "keep-row";
 
-  if (event.retention !== "keep-claimed") return event.retention;
+  if (retention !== "keep-claimed") return retention;
 
   return state.claimedStorageId === undefined ? "delete-row" : "clear-pending";
 }
@@ -69,15 +67,12 @@ type UploadSweepPolicy = {
   removeRow: () => Promise<void>;
 };
 
-async function applyUploadStagingEvent(
+async function applyUploadSweep(
   ctx: MutationCtx,
   state: UploadStagingState,
   policy: UploadSweepPolicy,
 ): Promise<boolean> {
-  const action = transitionUploadStaging(state, {
-    type: "pending-expired",
-    retention: policy.retention,
-  });
+  const action = uploadSweepAction(state, policy.retention);
 
   if (action === "keep-row") return false;
 
@@ -104,7 +99,7 @@ async function sweepEventImageUploads(ctx: MutationCtx, now: number) {
   for (const upload of uploads) {
     const event = await ctx.db.get("events", upload.eventId);
 
-    await applyUploadStagingEvent(ctx, deriveUploadStagingState(upload), {
+    await applyUploadSweep(ctx, deriveUploadStagingState(upload), {
       retention: "delete-row",
       isStorageCommitted: (storageId) => event?.bannerStorageId === storageId,
       retainRow: async () => {},
@@ -132,7 +127,7 @@ async function sweepOrgBrandingUploads(ctx: MutationCtx, now: number) {
   for (const upload of uploads) {
     const org = await ctx.db.get("organizations", upload.orgId);
 
-    await applyUploadStagingEvent(ctx, deriveUploadStagingState(upload), {
+    await applyUploadSweep(ctx, deriveUploadStagingState(upload), {
       retention: "clear-pending",
       isStorageCommitted: (storageId) =>
         org?.iconStorageId === storageId || org?.logoStorageId === storageId,
@@ -161,7 +156,7 @@ async function sweepSponsorLogoUploads(ctx: MutationCtx, now: number) {
   for (const upload of uploads) {
     const template = await ctx.db.get("printableTemplates", upload.templateId);
 
-    await applyUploadStagingEvent(ctx, deriveUploadStagingState(upload), {
+    await applyUploadSweep(ctx, deriveUploadStagingState(upload), {
       retention: "keep-claimed",
       isStorageCommitted: (storageId) =>
         template?.sponsorLogos.some((logo) => logo.storageId === storageId) ?? false,
@@ -190,7 +185,7 @@ async function sweepUserAvatarUploads(ctx: MutationCtx, now: number) {
     .take(SWEEP_BATCH);
 
   for (const upload of uploads) {
-    await applyUploadStagingEvent(ctx, deriveUploadStagingState(upload), {
+    await applyUploadSweep(ctx, deriveUploadStagingState(upload), {
       retention: "clear-pending",
       isStorageCommitted: async (storageId) =>
         await isStorageInUse(ctx, storageId, {

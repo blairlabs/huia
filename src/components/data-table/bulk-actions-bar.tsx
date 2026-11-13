@@ -1,13 +1,24 @@
 import type { ReactNode } from "react";
+import { Trash2Icon } from "lucide-react";
+import { Button } from "@/components/ui/button";
 import { Row } from "@/components/layout";
 import { Text } from "@/components/text";
+import { CsvExportButton } from "@/components/data-table/csv-export-button";
 
 export function BulkActionsBar({
   selectedCount,
+  onExportSelected,
+  exportingSelected = false,
+  onDelete,
+  deleteDisabled = false,
   children,
 }: {
   selectedCount: number;
-  children: ReactNode;
+  onExportSelected?: () => void;
+  exportingSelected?: boolean;
+  onDelete?: () => void;
+  deleteDisabled?: boolean;
+  children?: ReactNode;
 }) {
   if (selectedCount === 0) return null;
 
@@ -17,6 +28,20 @@ export function BulkActionsBar({
         {selectedCount} selected
       </Text>
       {children}
+      {onExportSelected ? (
+        <CsvExportButton onClick={onExportSelected} exporting={exportingSelected} />
+      ) : null}
+      {onDelete ? (
+        <Button
+          variant="destructive-outline"
+          size="sm"
+          disabled={deleteDisabled}
+          onClick={onDelete}
+        >
+          <Trash2Icon size={16} />
+          Delete
+        </Button>
+      ) : null}
     </Row>
   );
 }

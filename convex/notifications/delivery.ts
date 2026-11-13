@@ -31,6 +31,11 @@ import {
 } from "./notificationConnection";
 import { brandFor, storedFingerprint, type NotificationTarget } from "./targets";
 import { redactNotificationError } from "./notificationError";
+import {
+  notificationDeliveryFields,
+  notificationDeliveryHealth,
+  transitionNotificationDelivery,
+} from "@/shared/notification-delivery";
 
 type NotificationDeliveryContext = NotificationTarget & {
   enabledEvents: NotificationEventType[];
@@ -181,24 +186,20 @@ export const recordDelivery = internalMutation({
 
     const now = Date.now();
 
-    if (args.success) {
-      await ctx.db.patch("notifications", args.notificationId, {
-        lastAttemptAt: now,
-        lastSuccessAt: now,
-        lastError: undefined,
-      });
-
-      return;
-    }
-
-    const error = redactNotificationError(
-      notification,
-      args.error ?? "Notification delivery failed",
+    const health = transitionNotificationDelivery(
+      notificationDeliveryHealth(notification),
+      args.success
+        ? { type: "delivered", at: now }
+        : {
+            type: "failed",
+            at: now,
+            error: redactNotificationError(
+              notification,
+              args.error ?? "Notification delivery failed",
+            ),
+          },
     );
 
-    await ctx.db.patch("notifications", args.notificationId, {
-      lastAttemptAt: now,
-      lastError: error,
-    });
+    await ctx.db.patch("notifications", args.notificationId, notificationDeliveryFields(health));
   },
 });

@@ -4,6 +4,8 @@ import { useAction, useMutation } from "convex/react";
 import { toast, toastError } from "@/lib/toast";
 import { api } from "@/convex/_generated/api";
 import { notificationEventLabel } from "@/shared/notification-events";
+import { notificationDeliveryHealth } from "@/shared/notification-delivery";
+import { emailVerificationState } from "@/shared/notification-verification";
 import { ActionConfirmationDialog } from "@/components/action-confirmation-dialog";
 import { Stack, Row } from "@/components/layout";
 import { Text } from "@/components/text";
@@ -15,6 +17,37 @@ import {
   type NotificationRecord,
 } from "@/features/notifications/notification-types";
 import { NotificationVerificationDialog } from "@/features/notifications/notification-verification-dialog";
+
+type NotificationDisplayState =
+  | { kind: "none" }
+  | { kind: "unverified-email"; address: string; error: string | null }
+  | { kind: "delivery-failed"; error: string; attemptedAt: number | null }
+  | { kind: "delivered"; deliveredAt: number };
+
+function notificationDisplayState(notification: NotificationRecord): NotificationDisplayState {
+  if (notification.connection.channel === "email") {
+    const verification = emailVerificationState(notification, Date.now());
+
+    if (verification.kind !== "verified") {
+      return {
+        kind: "unverified-email",
+        address: notification.connection.address,
+        error: verification.kind === "send-failed" ? verification.error : null,
+      };
+    }
+  }
+
+  const health = notificationDeliveryHealth(notification);
+
+  switch (health.kind) {
+    case "never-attempted":
+      return { kind: "none" };
+    case "delivered":
+      return { kind: "delivered", deliveredAt: health.deliveredAt };
+    case "failing":
+      return { kind: "delivery-failed", error: health.error, attemptedAt: health.attemptedAt };
+  }
+}
 
 function eventSummary(notification: NotificationRecord): string {
   const count = notification.enabledEvents.length;
@@ -28,32 +61,52 @@ function eventTitle(notification: NotificationRecord): string {
   return notification.enabledEvents.map((kind) => notificationEventLabel(kind)).join(", ");
 }
 
-function DeliveryStatus({
-  notification,
+function deliveryFailureText(
+  state: { error: string; attemptedAt: number | null },
+  timeZone: string,
+): string {
+  if (state.attemptedAt === null) return `Last delivery failed: ${state.error}`;
+
+  return `Last delivery attempt ${formatDateTime(state.attemptedAt, timeZone)} failed: ${state.error}`;
+}
+
+function NotificationStatus({
+  state,
   timeZone,
 }: {
-  notification: NotificationRecord;
+  state: NotificationDisplayState;
   timeZone: string;
 }) {
-  if (notification.lastError) {
-    return (
-      <Text variant="caption" className="text-destructive-foreground">
-        {notification.lastAttemptAt
-          ? `Last delivery attempt ${formatDateTime(notification.lastAttemptAt, timeZone)} failed: ${notification.lastError}`
-          : `Last delivery failed: ${notification.lastError}`}
-      </Text>
-    );
-  }
+  switch (state.kind) {
+    case "none":
+      return null;
 
-  if (notification.lastSuccessAt) {
-    return (
-      <Text variant="caption">
-        Last delivered {formatDateTime(notification.lastSuccessAt, timeZone)}.
-      </Text>
-    );
-  }
+    case "unverified-email": {
+      if (state.error === null) {
+        return (
+          <Text variant="caption">Verify {state.address} before notifications are delivered.</Text>
+        );
+      }
 
-  return null;
+      return (
+        <Text variant="caption" className="text-destructive-foreground">
+          Could not send the verification email: {state.error}
+        </Text>
+      );
+    }
+
+    case "delivery-failed":
+      return (
+        <Text variant="caption" className="text-destructive-foreground">
+          {deliveryFailureText(state, timeZone)}
+        </Text>
+      );
+
+    case "delivered":
+      return (
+        <Text variant="caption">Last delivered {formatDateTime(state.deliveredAt, timeZone)}.</Text>
+      );
+  }
 }
 
 export function NotificationCard({
@@ -70,12 +123,8 @@ export function NotificationCard({
   const [sendingTest, setSendingTest] = useState(false);
   const [verifyOpen, setVerifyOpen] = useState(false);
 
-  const unverifiedEmailAddress =
-    notification.connection.channel === "email" && notification.emailVerifiedAt === undefined
-      ? notification.connection.address
-      : null;
-
-  const emailUnverified = unverifiedEmailAddress !== null;
+  const display = notificationDisplayState(notification);
+  const emailUnverified = display.kind === "unverified-email";
 
   async function handleSendTest() {
     setSendingTest(true);
@@ -89,10 +138,6 @@ export function NotificationCard({
       setSendingTest(false);
     }
   }
-
-  const hasStatus = Boolean(
-    notification.lastError || notification.lastSuccessAt || emailUnverified,
-  );
 
   return (
     <div className="flex flex-col gap-3 px-4 py-3.5 sm:flex-row sm:items-start sm:justify-between sm:gap-6">
@@ -110,23 +155,11 @@ export function NotificationCard({
         <Text variant="caption" title={eventTitle(notification)}>
           {eventSummary(notification)}
         </Text>
-        {hasStatus ? (
+        {display.kind === "none" ? null : (
           <Stack gap={0} className="pt-1">
-            {emailUnverified ? (
-              <Text
-                variant="caption"
-                className={
-                  notification.emailVerificationError ? "text-destructive-foreground" : undefined
-                }
-              >
-                {notification.emailVerificationError
-                  ? `Could not send the verification email: ${notification.emailVerificationError}`
-                  : `Verify ${unverifiedEmailAddress} before notifications are delivered.`}
-              </Text>
-            ) : null}
-            <DeliveryStatus notification={notification} timeZone={timeZone} />
+            <NotificationStatus state={display} timeZone={timeZone} />
           </Stack>
-        ) : null}
+        )}
       </div>
       <Row gap={2} className="shrink-0 flex-wrap sm:justify-end">
         <Button

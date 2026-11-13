@@ -1,5 +1,6 @@
 import { z } from "zod";
 import { zid } from "convex-helpers/server/zod4";
+import type { Doc } from "@/convex/_generated/dataModel";
 import { formatPrice } from "./money";
 
 export const discountCodeTypeSchema = z.enum(["percent", "amount", "free"]);
@@ -56,13 +57,10 @@ export function discountValueError(
     : `Amount must be between ${formatPrice(1)} and the ticket price`;
 }
 
-export type DiscountCodeCounters = {
-  active: boolean;
-  maxUses?: number;
-  usedCount: number;
-  validFrom?: number;
-  validUntil?: number;
-};
+export type DiscountCodeCounters = Pick<
+  Doc<"discountCodes">,
+  "active" | "maxUses" | "usedCount" | "validFrom" | "validUntil"
+>;
 
 export type DiscountCodeState =
   | { kind: "inactive" }

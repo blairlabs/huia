@@ -2,12 +2,10 @@ import { useMutation } from "convex/react";
 import { toast } from "@/lib/toast";
 import type { z } from "zod";
 import { api } from "@/convex/_generated/api";
-import type { Doc } from "@/convex/_generated/dataModel";
 import { FormDialog } from "@/components/form-dialog";
 import { useAppFormContext } from "@/components/forms/form";
 import { personSchema } from "@/shared/person";
-
-type WaitlistEntry = Doc<"waitlistEntries">;
+import type { WaitlistEntry } from "@/features/waitlist/waitlist-types";
 
 type EditWaitlistFormValues = z.input<typeof personSchema>;
 

@@ -30,6 +30,7 @@ import {
   validateAndBuildFieldValues,
 } from "../lib/registrations";
 import { personSchema } from "@/shared/person";
+import type { ParticipantAnswerValue } from "@/shared/participant-answers";
 import { parseOrThrow } from "../lib/zodMutations";
 
 function checkoutFingerprint(input: {
@@ -156,7 +157,7 @@ async function loadCheckoutDraft(
     eventSlug: string;
     attendeeName: string;
     attendeeEmail: string;
-    answers: Record<string, string | boolean | null>;
+    answers: Record<string, ParticipantAnswerValue>;
   },
   submissionKey: string,
 ): Promise<CheckoutDraft> {

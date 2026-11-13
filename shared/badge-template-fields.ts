@@ -1,15 +1,3 @@
-export const BADGE_TEMPLATE_CONFIG_KEYS = [
-  "paperSize",
-  "badge",
-  "orgLogoHeightMm",
-  "sponsorLogoHeightMm",
-  "showLogo",
-  "showSponsorLogos",
-  "accentEnabled",
-  "accentColorSource",
-  "accentColorOverride",
-  "lineGapMm",
-  "lines",
-] as const;
+import type { BadgeConfig } from "./badge-config";
 
-export type BadgeTemplateConfigKey = (typeof BADGE_TEMPLATE_CONFIG_KEYS)[number];
+export type BadgeTemplateConfigKey = keyof BadgeConfig;

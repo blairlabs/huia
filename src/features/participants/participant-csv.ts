@@ -1,23 +1,17 @@
 import { buildCsvTable, csvFilename } from "@/lib/csv";
+import type { AnswerValue, Registration } from "@/features/participants/participant-types";
 
 type CsvField = {
   _id: string;
   label: string;
 };
 
-export type CsvRegistration = {
-  attendeeName: string;
-  attendeeEmail: string;
+export type CsvRegistration = Pick<Registration, "attendeeName" | "attendeeEmail"> & {
   checkedIn: boolean;
-  fieldValues: Record<
-    string,
-    {
-      value: string | boolean | null;
-    }
-  >;
+  fieldValues: Record<string, { value: AnswerValue }>;
 };
 
-function csvValue(value: string | boolean | null | undefined): string {
+function csvValue(value: AnswerValue | undefined): string {
   if (value === true) return "TRUE";
 
   if (value === false) return "FALSE";

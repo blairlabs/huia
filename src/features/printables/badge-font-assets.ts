@@ -27,8 +27,9 @@ import notoKrRegular from "@fontsource/noto-sans-kr/files/noto-sans-kr-korean-40
 import notoKrMedium from "@fontsource/noto-sans-kr/files/noto-sans-kr-korean-500-normal.woff?url";
 import notoKrSemibold from "@fontsource/noto-sans-kr/files/noto-sans-kr-korean-600-normal.woff?url";
 import notoKrBold from "@fontsource/noto-sans-kr/files/noto-sans-kr-korean-700-normal.woff?url";
+import type { BadgeLineFontWeight } from "@/shared/badge-config";
 
-export type BadgeFontWeight = 400 | 500 | 600 | 700;
+export type BadgeFontWeight = BadgeLineFontWeight;
 
 export type BadgeFontSources = Partial<Record<BadgeFontWeight, string>>;
 

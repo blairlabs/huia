@@ -1,5 +1,6 @@
 import { z } from "zod";
 import { zid } from "convex-helpers/server/zod4";
+import type { Doc } from "@/convex/_generated/dataModel";
 import { NOTIFICATION_LABEL_MAX_CHARS } from "./limits";
 import { parseDiscordWebhookUrl } from "./notification-discord";
 import { parseNotificationEmailAddress } from "./notification-email";
@@ -10,10 +11,7 @@ export const notificationChannelSchema = z.enum(["discord", "pushover", "email"]
 
 export type NotificationChannel = z.infer<typeof notificationChannelSchema>;
 
-export type NotificationConnection =
-  | { channel: "discord"; webhookUrl: string }
-  | { channel: "pushover"; appToken: string; userKey: string }
-  | { channel: "email"; address: string };
+export type NotificationConnection = Doc<"notifications">["connection"];
 
 export type NotificationConnectionInput = {
   channel: NotificationChannel;

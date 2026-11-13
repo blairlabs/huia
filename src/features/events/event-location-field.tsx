@@ -9,6 +9,7 @@ import {
   transitionPlaceSearch,
 } from "@/features/events/place-search-state";
 import type { FunctionReturnType } from "convex/server";
+import type { Doc } from "@/convex/_generated/dataModel";
 import { EventMap } from "@/components/map/event-map";
 import { useCommitOnBlur, type SaveCompletion } from "@/components/settings/auto-save-controls";
 import {
@@ -30,7 +31,7 @@ const SEARCH_DEBOUNCE_MS = 350;
 type PlaceResult = Awaited<FunctionReturnType<typeof api.geocoding.search>>[number];
 
 export type EventLocation = {
-  location: string;
+  location: NonNullable<Doc<"events">["location"]>;
   latitude: number | null;
   longitude: number | null;
 };

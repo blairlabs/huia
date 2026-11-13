@@ -1,5 +1,6 @@
 import { useMutation } from "convex/react";
 import { api } from "@/convex/_generated/api";
+import type { Doc } from "@/convex/_generated/dataModel";
 import { LOGO_MAX_BYTES } from "@/shared/limits";
 import type { CurrentPreview } from "@/components/ui/upload";
 import { ImageSettingRow, ImageThumbnail } from "@/components/settings/image-setting-row";
@@ -7,7 +8,7 @@ import { uploadFileWithWorkflow } from "@/lib/upload-workflow";
 import { resizeImage } from "@/lib/resize-image";
 import { useImageSlot } from "@/hooks/use-image-slot";
 
-type OrgImageKind = "icon" | "logo";
+type OrgImageKind = Doc<"orgBrandingUploads">["field"];
 
 const ICON_SOURCE_MAX_BYTES = 5 * 1024 * 1024;
 

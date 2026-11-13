@@ -30,7 +30,7 @@ function validateLogoStorage(ctx: MutationCtx, storageId: Id<"_storage">) {
   return validateImageStorage(ctx, storageId, LOGO_MAX_BYTES);
 }
 
-type BrandingField = "icon" | "logo";
+type BrandingField = Doc<"orgBrandingUploads">["field"];
 
 async function getBrandingUpload(
   ctx: MutationCtx,

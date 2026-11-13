@@ -14,7 +14,7 @@ const MAILBOX_LIMIT = 200;
 
 type OutboxStatus = Doc<"devOutbox">["status"];
 
-type OutboxEvent = "sent" | "delivered";
+type OutboxEvent = Exclude<OutboxStatus, "queued">;
 
 const outboxMachine = defineStatusMachine<OutboxStatus, OutboxEvent>({
   queued: { sent: "sent", delivered: "delivered" },

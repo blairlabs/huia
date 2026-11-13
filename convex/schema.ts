@@ -17,7 +17,7 @@ type RichTextAttrs = Record<string, JsonValue>;
 
 type RichTextMark = { type: string; attrs?: RichTextAttrs };
 
-type RichTextNode = {
+export type RichTextNode = {
   type: string;
   attrs?: RichTextAttrs;
   content?: RichTextNode[];

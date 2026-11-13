@@ -1,8 +1,17 @@
-export type PaperSize = "a4" | "a3";
+import { z } from "zod";
+
+export const PAPER_SIZES = ["a4", "a3"] as const;
+
+export type PaperSize = (typeof PAPER_SIZES)[number];
 
 export type SheetOrientation = "portrait" | "landscape";
 
-export type BadgeSize = { widthMm: number; heightMm: number };
+export const badgeDimensionsSchema = z.object({
+  widthMm: z.number(),
+  heightMm: z.number(),
+});
+
+export type BadgeSize = z.infer<typeof badgeDimensionsSchema>;
 
 export const MIN_BADGE_MM = 30;
 export const LOGO_SIZE_MIN_MM = 3;

@@ -1,14 +1,16 @@
-type AnswerValue = string | boolean | null;
+import type { Doc } from "@/convex/_generated/dataModel";
+import type { ParticipantAnswerValue } from "./participant-answers";
 
-type FieldValueEntry = { value: AnswerValue };
+type AnswerValue = ParticipantAnswerValue;
 
-type TemplateRegistration = {
-  attendeeName: string;
-  attendeeEmail: string;
-  fieldValues: Record<string, FieldValueEntry>;
-};
+type TemplateRegistration = Pick<
+  Doc<"registrations">,
+  "attendeeName" | "attendeeEmail" | "fieldValues"
+>;
 
-type TemplateField = { _id: string; key: string; label: string };
+type TemplateField = Pick<Doc<"participantFields">, "_id" | "key" | "label">;
+
+export type TemplateVariable = { key: string; label: string };
 
 const VARIABLE_PATTERN = /\{\{\s*([\w-]+)\s*\}\}/g;
 const RESERVED_VARIABLE_KEYS = new Set(["name", "email"]);
@@ -50,7 +52,7 @@ export function interpolate(template: string, vars: Record<string, string>): str
 
 export function availableVariables(
   fields: Pick<TemplateField, "key" | "label">[],
-): { key: string; label: string }[] {
+): TemplateVariable[] {
   return [
     { key: "name", label: "Name" },
     { key: "email", label: "Email" },

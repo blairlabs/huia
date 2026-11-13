@@ -13,14 +13,7 @@ import {
   scheduleEventNotification,
 } from "../notifications/notificationTriggers";
 
-export type FieldValues = Record<
-  string,
-  {
-    labelSnapshot: string;
-    typeSnapshot: Doc<"participantFields">["type"];
-    value: ParticipantAnswerValue;
-  }
->;
+export type FieldValues = Doc<"registrations">["fieldValues"];
 
 export async function validateAndBuildFieldValues(
   ctx: MutationCtx,

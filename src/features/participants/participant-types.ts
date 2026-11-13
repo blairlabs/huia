@@ -1,5 +1,6 @@
 import type { FunctionReturnType } from "convex/server";
 import type { api } from "@/convex/_generated/api";
+import type { ParticipantAnswerValue } from "@/shared/participant-answers";
 
 export type Registration = FunctionReturnType<
   typeof api.registrations.listForEvent
@@ -9,4 +10,4 @@ export type ParticipantField = FunctionReturnType<
   typeof api.participantFields.listForParticipantTable
 >[number];
 
-export type AnswerValue = string | boolean | null;
+export type AnswerValue = ParticipantAnswerValue;

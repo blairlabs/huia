@@ -1,11 +1,12 @@
 import { useMutation } from "convex/react";
-import { z } from "zod";
 import { api } from "@/convex/_generated/api";
-import { personEmailSchema, personNameSchema } from "@/shared/person";
-import { participantAnswersSchema, validateParticipantAnswers } from "@/shared/participant-answers";
 import { useAppFormContext } from "@/components/forms/form";
 import { FormDialog } from "@/components/form-dialog";
 import { ParticipantAnswerField } from "@/features/participants/participant-answer-field";
+import {
+  participantSchema,
+  type ParticipantFormValues,
+} from "@/features/participants/participant-form";
 import type {
   AnswerValue,
   ParticipantField,
@@ -27,21 +28,6 @@ function defaultValues(reg: Registration, fields: ParticipantField[]) {
     answers: initialAnswers(reg, fields),
   };
 }
-
-function participantSchema(fields: ParticipantField[]) {
-  return z
-    .object({
-      attendeeName: personNameSchema,
-      attendeeEmail: personEmailSchema,
-      checkedIn: z.boolean(),
-      answers: participantAnswersSchema,
-    })
-    .superRefine((value, ctx) => {
-      validateParticipantAnswers(value.answers, fields, ctx);
-    });
-}
-
-type ParticipantFormValues = z.infer<ReturnType<typeof participantSchema>>;
 
 function EditParticipantFields({ reg, fields }: { reg: Registration; fields: ParticipantField[] }) {
   const form = useAppFormContext({

@@ -1,5 +1,6 @@
 import { ConvexError } from "convex/values";
 import { z } from "zod";
+import type { Coordinates } from "@/shared/coordinates";
 import {
   PLACE_LABEL_MAX_CHARS,
   PLACE_QUERY_MAX_CHARS,
@@ -9,10 +10,7 @@ import {
 
 const PHOTON_SEARCH_URL = "https://photon.komoot.io/api/";
 
-export type Coordinates = {
-  latitude: number;
-  longitude: number;
-};
+export type { Coordinates } from "@/shared/coordinates";
 
 export type PlaceResult = Coordinates & {
   label: string;

@@ -8,7 +8,7 @@ import {
 } from "@tanstack/react-table";
 import { HourglassIcon } from "lucide-react";
 import { api } from "@/convex/_generated/api";
-import type { Doc, Id } from "@/convex/_generated/dataModel";
+import type { Id } from "@/convex/_generated/dataModel";
 import { Badge } from "@/components/ui/badge";
 import { type DataTableFeatures, dataTableFeatures } from "@/components/ui/data-table";
 import { Input } from "@/components/ui/input";
@@ -34,8 +34,7 @@ import {
   waitlistCsvFilename,
   type WaitlistCsvEntry,
 } from "@/features/waitlist/waitlist-csv";
-
-type WaitlistEntry = Doc<"waitlistEntries">;
+import type { WaitlistEntry } from "@/features/waitlist/waitlist-types";
 
 function formatDateCell(value: number | undefined, timeZone: string) {
   if (!value) return "—";

@@ -1,12 +1,10 @@
+import type { Doc } from "@/convex/_generated/dataModel";
 import { buildCsvTable, csvFilename } from "@/lib/csv";
 
-export type WaitlistCsvEntry = {
-  name: string;
-  email: string;
-  _creationTime: number;
-  notifiedAt?: number;
-  notificationError?: string;
-};
+export type WaitlistCsvEntry = Pick<
+  Doc<"waitlistEntries">,
+  "name" | "email" | "_creationTime" | "notifiedAt" | "notificationError"
+>;
 
 function formatDate(value: number | undefined): string {
   return value ? new Date(value).toISOString() : "";

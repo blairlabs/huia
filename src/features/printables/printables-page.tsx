@@ -28,6 +28,7 @@ import { DEFAULT_LINE_TEXT_COLOR } from "@/features/printables/badge-layout";
 import { badgeBrandingFor } from "@/features/printables/badge-branding";
 import { resolveParticipant, templateToConfig } from "@/features/printables/badge-template-config";
 import { badgeConfigSchema, firstBadgeConfigError } from "@/shared/badge-config";
+import type { ParticipantField, Registration } from "@/features/participants/participant-types";
 import { useAppForm } from "@/components/forms/form";
 import { UnsavedChangesGuard } from "@/components/forms/unsaved-changes-guard";
 import { resetIfUnedited, useSyncedForm } from "@/hooks/use-synced-form";
@@ -43,12 +44,6 @@ const BadgePreview = lazy(() =>
 );
 
 type Template = FunctionReturnType<typeof api.printables.getTemplate>;
-
-type Registration = FunctionReturnType<typeof api.registrations.listForEvent>["rows"][number];
-
-type ParticipantField = FunctionReturnType<
-  typeof api.participantFields.listForParticipantTable
->[number];
 
 function slugifyFilename(name: string): string {
   return (

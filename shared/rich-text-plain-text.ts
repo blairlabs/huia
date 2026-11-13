@@ -1,7 +1,6 @@
-export type RichTextPlainTextNode = {
-  text?: string;
-  content?: RichTextPlainTextNode[];
-};
+import type { RichTextNode } from "@/convex/schema";
+
+export type RichTextPlainTextNode = Pick<RichTextNode, "text" | "content">;
 
 export function richTextToPlainText(content: RichTextPlainTextNode | undefined): string {
   if (!content) return "";

@@ -1,4 +1,4 @@
-import { TextMorph } from "torph/react";
+import { PendingLabel } from "@/components/pending-label";
 import { useCallback, useEffect, useState } from "react";
 import { notFound } from "@tanstack/react-router";
 import { useConvex, useAction } from "convex/react";
@@ -172,13 +172,11 @@ export function TicketPage({ token }: { token: string }) {
                 disabled={resending}
                 onClick={() => void handleResend()}
               >
-                <TextMorph
-                  duration={250}
-                  ease="cubic-bezier(0.23, 1, 0.32, 1)"
-                  respectReducedMotion
-                >
-                  {resending ? "Emailing…" : "Email me my ticket again"}
-                </TextMorph>
+                <PendingLabel
+                  pending={resending}
+                  label="Email me my ticket again"
+                  pendingLabel="Emailing…"
+                />
               </Button>
 
               {canAddToCalendar ? (

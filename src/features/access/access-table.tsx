@@ -1,3 +1,4 @@
+import { PendingLabel } from "@/components/pending-label";
 import { SearchIcon, UsersIcon } from "lucide-react";
 import { useMemo, useState } from "react";
 import { useMutation } from "convex/react";
@@ -74,7 +75,7 @@ function GrantButton({ userId }: { userId: Id<"users"> }) {
         }
       }}
     >
-      {pending ? "Granting…" : "Grant access"}
+      <PendingLabel pending={pending} label="Grant access" pendingLabel="Granting…" />
     </Button>
   );
 }

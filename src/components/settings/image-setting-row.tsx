@@ -1,3 +1,4 @@
+import { PendingLabel } from "@/components/pending-label";
 import type { ReactNode } from "react";
 import { ImageIcon } from "lucide-react";
 import { Text } from "@/components/text";
@@ -74,7 +75,7 @@ export function ImageSettingRow({
             disabled={disabled || removing || uploading}
             onClick={() => void onRemove()}
           >
-            {removing ? "Removing…" : "Remove"}
+            <PendingLabel pending={removing} label="Remove" pendingLabel="Removing…" />
           </Button>
         ) : null}
         <UploadButton

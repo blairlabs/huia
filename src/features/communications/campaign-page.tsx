@@ -1,3 +1,4 @@
+import { PendingLabel } from "@/components/pending-label";
 import { MailIcon } from "lucide-react";
 import { useState } from "react";
 import { notFound } from "@tanstack/react-router";
@@ -160,7 +161,11 @@ function Deliveries({
           disabled={loadStatus === "LoadingMore"}
           onClick={() => loadMore(DELIVERY_PAGE_SIZE)}
         >
-          {loadStatus === "LoadingMore" ? "Loading…" : "Load more"}
+          <PendingLabel
+            pending={loadStatus === "LoadingMore"}
+            label="Load more"
+            pendingLabel="Loading…"
+          />
         </Button>
       ) : null}
     </Stack>

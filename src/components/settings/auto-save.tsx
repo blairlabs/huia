@@ -1,3 +1,4 @@
+import { PendingLabel } from "@/components/pending-label";
 import { createContext, useCallback, useContext, useMemo, useState, type ReactNode } from "react";
 import { CheckIcon } from "lucide-react";
 import { Spinner } from "@/components/ui/spinner";
@@ -63,7 +64,12 @@ export function SaveStatus() {
       ) : (
         <CheckIcon className="size-3.5" />
       )}
-      {pending > 0 ? "Saving…" : "Changes save automatically"}
+      <PendingLabel
+        pending={pending > 0}
+        label="Changes save automatically"
+        pendingLabel="Saving…"
+        className="justify-items-start"
+      />
     </output>
   );
 }

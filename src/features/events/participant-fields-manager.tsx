@@ -1,3 +1,4 @@
+import { PendingLabel } from "@/components/pending-label";
 import { useState, type ComponentProps, type ReactElement, type ReactNode } from "react";
 import { useMutation } from "convex/react";
 import { useQuery } from "@tanstack/react-query";
@@ -315,14 +316,14 @@ function FieldFormDialog({
     handleSubmit: () => void;
     AppForm: React.ComponentType<{ children?: ReactNode }>;
     SubmitButton: React.ComponentType<{
-      pendingLabel: ReactNode;
+      pendingLabel: string;
       requireDirty?: boolean;
       requireNonEmpty?: string[];
-      children: ReactNode;
+      children: string;
     }>;
   };
-  submitLabel: ReactNode;
-  pendingLabel: ReactNode;
+  submitLabel: string;
+  pendingLabel: string;
   requireDirty?: boolean;
   fieldFormProps: ComponentProps<typeof ParticipantFieldFormFields>;
 }) {
@@ -434,7 +435,7 @@ function RestoreFieldButton({ fieldId }: { fieldId: Id<"participantFields"> }) {
 
   return (
     <Button variant="outline" size="sm" onClick={handleRestore} disabled={pending}>
-      {pending ? "Recovering…" : "Recover"}
+      <PendingLabel pending={pending} label="Recover" pendingLabel="Recovering…" />
     </Button>
   );
 }

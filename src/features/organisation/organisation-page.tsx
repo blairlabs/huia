@@ -1,3 +1,4 @@
+import { PendingLabel } from "@/components/pending-label";
 import { useState } from "react";
 import { Link, notFound } from "@tanstack/react-router";
 import { useQueries, useQuery, useSuspenseQuery } from "@tanstack/react-query";
@@ -206,7 +207,11 @@ function OrgPageContent({
                       disabled={events.status === "LoadingMore"}
                       onClick={events.loadMore}
                     >
-                      {events.status === "LoadingMore" ? "Loading…" : "Load more events"}
+                      <PendingLabel
+                        pending={events.status === "LoadingMore"}
+                        label="Load more events"
+                        pendingLabel="Loading…"
+                      />
                     </Button>
                   ) : null}
                 </Stack>

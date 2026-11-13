@@ -1,3 +1,4 @@
+import { PendingLabel } from "@/components/pending-label";
 import { Link } from "@tanstack/react-router";
 import { useState } from "react";
 import { useMutation } from "convex/react";
@@ -65,7 +66,11 @@ export function EventPreviewLink({
               onClick={() => void regenerate()}
               disabled={regenerating}
             >
-              {regenerating ? "Regenerating…" : "Regenerate link"}
+              <PendingLabel
+                pending={regenerating}
+                label="Regenerate link"
+                pendingLabel="Regenerating…"
+              />
             </Button>
           </Row>
         </>
@@ -77,7 +82,11 @@ export function EventPreviewLink({
           onClick={() => void regenerate()}
           disabled={regenerating}
         >
-          {regenerating ? "Generating…" : "Generate preview link"}
+          <PendingLabel
+            pending={regenerating}
+            label="Generate preview link"
+            pendingLabel="Generating…"
+          />
         </Button>
       )}
     </Stack>

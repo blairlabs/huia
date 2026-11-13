@@ -444,7 +444,7 @@ type SubmitButtonProps = Omit<
   React.ComponentProps<typeof BaseSubmitButton>,
   "disabled" | "pending"
 > & {
-  pendingLabel?: React.ReactNode;
+  pendingLabel?: string;
   requireDirty?: boolean;
   requireNonEmpty?: string[];
 };

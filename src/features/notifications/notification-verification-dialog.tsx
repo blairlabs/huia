@@ -1,3 +1,4 @@
+import { PendingLabel } from "@/components/pending-label";
 import { useState } from "react";
 import { useMutation } from "convex/react";
 import { toast, toastError } from "@/lib/toast";
@@ -107,7 +108,7 @@ export function NotificationVerificationDialog({
           onClick={() => void handleResend()}
           disabled={resending}
         >
-          {resending ? "Sending…" : "Resend code"}
+          <PendingLabel pending={resending} label="Resend code" pendingLabel="Sending…" />
         </Button>
       </Stack>
     </FormDialog>

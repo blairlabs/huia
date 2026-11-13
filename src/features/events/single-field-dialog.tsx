@@ -45,8 +45,8 @@ export function SingleFieldDialog({
   fieldId: string;
   fieldLabel: ReactNode;
   inputProps?: SingleFieldInputProps;
-  submitLabel: ReactNode;
-  pendingLabel: ReactNode;
+  submitLabel: string;
+  pendingLabel: string;
   errorMessage: string;
   initialValue?: string;
   onSubmit: (value: string) => Promise<void>;

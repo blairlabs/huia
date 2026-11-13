@@ -1,3 +1,4 @@
+import { PendingLabel } from "@/components/pending-label";
 import { useMutation } from "convex/react";
 import { api } from "@/convex/_generated/api";
 import type { Id } from "@/convex/_generated/dataModel";
@@ -120,7 +121,7 @@ export function ImportWaitlistDialog({ eventId }: { eventId: Id<"events"> }) {
         <DialogFooter>
           {importing ? null : <DialogClose render={<Button variant="ghost" />}>Close</DialogClose>}
           <Button onClick={() => void handleImport()} disabled={!csv || importing}>
-            {importing ? "Importing…" : "Import CSV"}
+            <PendingLabel pending={importing} label="Import CSV" pendingLabel="Importing…" />
           </Button>
         </DialogFooter>
       </DialogPopup>

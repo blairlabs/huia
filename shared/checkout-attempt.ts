@@ -8,10 +8,8 @@ export function isCheckoutAttemptKey(value: string): boolean {
   return UUID_PATTERN.test(value);
 }
 
-export function checkoutHoldsSeat(
-  checkout: Pick<Doc<"checkoutSessions">, "status" | "seatHeld">,
-): boolean {
-  return checkout.status === "pending" && checkout.seatHeld;
+export function checkoutHoldsSeat(checkout: Pick<Doc<"checkoutSessions">, "detail">): boolean {
+  return checkout.detail.kind === "pending" && checkout.detail.seatHeld;
 }
 
 export async function countOwnSeatHolds(

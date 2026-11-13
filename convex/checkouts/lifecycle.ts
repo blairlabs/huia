@@ -66,7 +66,7 @@ async function completedAttemptAccessToken(
   const completed = forSubmission.filter((checkout) => {
     const state = deriveCheckoutState(checkout, now);
 
-    return state.kind === "completed" && state.registrationId !== null;
+    return state.kind === "completed";
   });
 
   if (completed.length === 0) return null;
@@ -81,11 +81,12 @@ async function completedAttemptAccessToken(
 
   const fingerprint = checkoutFingerprint({ ...details, discountCodeId });
 
-  const registrationId = completed.find(
-    (c) => fingerprintOfCheckout(c) === fingerprint,
-  )?.registrationId;
+  const match = completed.find((c) => fingerprintOfCheckout(c) === fingerprint);
+  const completedState = match ? deriveCheckoutState(match, now) : null;
 
-  if (!registrationId) return null;
+  if (completedState?.kind !== "completed") return null;
+
+  const registrationId = completedState.registrationId;
 
   const ticket = await ctx.db
     .query("tickets")
@@ -395,11 +396,14 @@ async function completeFreeCheckout(
     attendeeEmail: draft.email,
     fieldValues: draft.fieldValues,
     discountCodeId: price.discountCodeId,
-    discountUseReserved: false,
     amountCents: 0,
     status: "completed",
-    seatHeld: false,
-    registrationId,
+    detail: {
+      kind: "completed",
+      registrationId,
+      completedAt: now,
+      ticketHandoffOpen: false,
+    },
     submissionKey: draft.submissionKey,
     stripeExpiresAt: Math.floor((now + STRIPE_SESSION_TTL_MS) / 1000),
     expiresAt: now + CHECKOUT_TTL_MS,
@@ -452,13 +456,16 @@ async function createPaidCheckout(
     attendeeEmail: draft.email,
     fieldValues: draft.fieldValues,
     discountCodeId: price.discountCodeId,
-    discountUseReserved: price.resolvedCode !== undefined,
     amountCents: price.amountCents,
     status: "pending",
-    seatHeld,
+    detail: {
+      kind: "pending",
+      seatHeld,
+      discountReserved: price.resolvedCode !== undefined,
+      attachingUntil: now + SESSION_ATTACH_LEASE_MS,
+    },
     submissionKey: draft.submissionKey,
     stripeExpiresAt,
-    attachingUntil: now + SESSION_ATTACH_LEASE_MS,
     expiresAt,
     updatedAt: now,
   });
@@ -596,8 +603,6 @@ export const complete = internalMutation({
     if (state.kind === "completed") {
       const registrationId = state.registrationId;
 
-      if (!registrationId) return null;
-
       const ticket = await ctx.db
         .query("tickets")
         .withIndex("by_registration", (q) => q.eq("registrationId", registrationId))
@@ -652,9 +657,9 @@ export const closeTicketHandoff = internalMutation({
   handler: async (ctx, { checkoutId }) => {
     const checkout = await ctx.db.get("checkoutSessions", checkoutId);
 
-    if (!checkout?.ticketHandoffOpen || checkout.completedAt === undefined) return;
+    if (checkout?.detail.kind !== "completed" || !checkout.detail.ticketHandoffOpen) return;
 
-    const remainingMs = checkout.completedAt + TICKET_HANDOFF_WINDOW_MS - Date.now();
+    const remainingMs = checkout.detail.completedAt + TICKET_HANDOFF_WINDOW_MS - Date.now();
 
     if (remainingMs > 0) {
       await ctx.scheduler.runAfter(remainingMs, internal.checkouts.lifecycle.closeTicketHandoff, {
@@ -779,7 +784,7 @@ export const statusBySession = query({
 
     const state = deriveCheckoutState(checkout, checkout.expiresAt);
 
-    if (state.kind === "completed" && state.registrationId && state.ticketHandoff === "open") {
+    if (state.kind === "completed" && state.ticketHandoff === "open") {
       const registrationId = state.registrationId;
 
       const ticket = await ctx.db

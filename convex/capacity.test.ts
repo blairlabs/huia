@@ -90,10 +90,13 @@ async function insertPendingCheckout(
     attendeeEmail: args.email ?? "overflow@example.com",
     fieldValues: {},
     discountCodeId,
-    discountUseReserved: discountCodeId !== undefined,
     amountCents: 2_500,
     status: "pending",
-    seatHeld: args.seatHeld ?? false,
+    detail: {
+      kind: "pending",
+      seatHeld: args.seatHeld ?? false,
+      discountReserved: discountCodeId !== undefined,
+    },
     stripeSessionId: args.stripeSessionId,
     submissionKey: nextSubmissionKey(),
     stripeExpiresAt: Math.floor((now + 60_000) / 1_000),
@@ -342,7 +345,7 @@ test("lapsed holds are reclaimed before declaring the Event full", async () => {
       fieldValues: {},
       amountCents: 2_500,
       status: "pending",
-      seatHeld: true,
+      detail: { kind: "pending", seatHeld: true, discountReserved: false },
       submissionKey: nextSubmissionKey(),
       stripeExpiresAt: Math.floor((now - 60_000) / 1_000),
       expiresAt: now - 60_000,
@@ -582,7 +585,7 @@ test("an old pile of attempts does not hide the submission's current Seat hold",
         fieldValues: {},
         amountCents: 2_500,
         status: "expired",
-        seatHeld: false,
+        detail: { kind: "expired" },
         submissionKey,
         stripeExpiresAt: Math.floor((now - 60_000) / 1_000),
         expiresAt: now - 60_000,
@@ -735,7 +738,10 @@ test("the refund-failure count ignores successful refunds and clears a later suc
   await t.mutation(internal.checkouts.lifecycle.markRefunded, { checkoutId: failedId });
 
   const cleared = await t.run(async (ctx) => await ctx.db.get("checkoutSessions", failedId));
-  expect(cleared?.refundedAt).toBeDefined();
+  expect(cleared?.detail).toMatchObject({
+    kind: "refunded",
+    refundedAt: expect.any(Number),
+  });
   expect(cleared?.refundFailedAt).toBeUndefined();
 
   const after = await t
@@ -782,8 +788,7 @@ test("an overflow refund releases the Seat hold and the reserved Discount Code u
   }));
 
   expect(state.checkout?.status).toBe("refunded");
-  expect(state.checkout?.seatHeld).toBe(false);
-  expect(state.checkout?.discountUseReserved).toBe(false);
+  expect(state.checkout?.detail).toEqual({ kind: "refunded" });
   expect(state.event?.heldCount).toBe(0);
   expect(state.code?.usedCount).toBe(0);
   expect(await pendingRefundJobs(t)).toHaveLength(1);

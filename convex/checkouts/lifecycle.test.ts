@@ -2,6 +2,7 @@
 import { convexTest } from "convex-test";
 import { afterEach, beforeEach, expect, test, vi } from "vitest";
 import { api, internal } from "../_generated/api";
+import type { Doc } from "../_generated/dataModel";
 import { SESSION_ATTACH_LEASE_MS, TICKET_HANDOFF_WINDOW_MS } from "@/shared/limits";
 import schema from "../schema";
 import {
@@ -87,6 +88,10 @@ async function checkoutsForEmail(t: ReturnType<typeof convexTest>, email: string
       (checkout) => checkout.attendeeEmail === email,
     ),
   );
+}
+
+function attachingUntil(checkout: Doc<"checkoutSessions"> | null | undefined): number | undefined {
+  return checkout?.detail.kind === "pending" ? checkout.detail.attachingUntil : undefined;
 }
 
 async function scheduledJobs(t: ReturnType<typeof convexTest>, name: string) {
@@ -223,7 +228,7 @@ test("a competing attempt inside the attach lease is refused", async () => {
 
   expect(checkouts).toHaveLength(1);
   expect(checkouts[0]?.status).toBe("pending");
-  expect(checkouts[0]?.attachingUntil).toBeGreaterThan(Date.now());
+  expect(attachingUntil(checkouts[0])).toBeGreaterThan(Date.now());
 });
 
 test("an attempt after the attach lease expires the old Checkout", async () => {
@@ -242,7 +247,7 @@ test("an attempt after the attach lease expires the old Checkout", async () => {
 
   expect(old?.status).toBe("expired");
   expect(current?.status).toBe("pending");
-  expect(current?.attachingUntil).toBeGreaterThan(Date.now());
+  expect(attachingUntil(current)).toBeGreaterThan(Date.now());
 });
 
 test("a session attached to a superseded Checkout reports superseded and expires it", async () => {
@@ -266,7 +271,7 @@ test("a session attached to a superseded Checkout reports superseded and expires
 
   expect(checkout?.status).toBe("expired");
   expect(checkout?.stripeSessionId).toBe("cs_superseded");
-  expect(checkout?.attachingUntil).toBeUndefined();
+  expect(attachingUntil(checkout)).toBeUndefined();
 
   const expiryJobs = await scheduledJobs(t, "expireSupersededSession");
   expect(expiryJobs).toHaveLength(1);
@@ -407,7 +412,7 @@ test("a payment that arrives after the Checkout expired still registers when a s
   );
 
   expect(expired?.status).toBe("expired");
-  expect(expired?.seatHeld).toBe(false);
+  expect(expired?.detail).toEqual({ kind: "expired" });
 
   const completed = await t.mutation(internal.checkouts.lifecycle.complete, {
     stripeSessionId: "cs_late_payment",
@@ -422,8 +427,11 @@ test("a payment that arrives after the Checkout expired still registers when a s
   }));
 
   expect(state.checkout?.status).toBe("completed");
-  expect(state.checkout?.registrationId).toBeDefined();
-  expect(state.checkout?.seatHeld).toBe(false);
+  expect(state.checkout?.detail).toMatchObject({
+    kind: "completed",
+    registrationId: expect.any(String),
+    ticketHandoffOpen: true,
+  });
   expect(state.registrations).toHaveLength(1);
   expect(state.event?.registeredCount).toBe(1);
   expect(state.event?.heldCount).toBe(0);
@@ -478,7 +486,7 @@ test("a discounted Checkout that expired and then paid consumes one use", async 
   }));
 
   expect(afterExpiry.checkout?.status).toBe("expired");
-  expect(afterExpiry.checkout?.discountUseReserved).toBe(false);
+  expect(afterExpiry.checkout?.detail).toEqual({ kind: "expired" });
   expect(afterExpiry.code?.usedCount).toBe(0);
 
   const completed = await t.mutation(internal.checkouts.lifecycle.complete, {
@@ -530,7 +538,7 @@ test("a completed Checkout ignores a later expiry sweep and an async-payment not
 
   expect(state.checkout?.status).toBe("completed");
   expect(state.checkout?.expiresAt).toBe(before?.expiresAt);
-  expect(state.checkout?.ticketHandoffOpen).toBe(true);
+  expect(state.checkout?.detail).toMatchObject({ kind: "completed", ticketHandoffOpen: true });
   expect(state.registrations).toHaveLength(1);
 });
 
@@ -558,7 +566,7 @@ test("a late Stripe session attach leaves a completed Checkout completed", async
 
   expect(checkout?.status).toBe("completed");
   expect(checkout?.stripeSessionId).toBe("cs_late_attach");
-  expect(checkout?.ticketHandoffOpen).toBe(true);
+  expect(checkout?.detail).toMatchObject({ kind: "completed", ticketHandoffOpen: true });
 });
 
 test("a completed discounted Checkout keeps its consumed use and closes its Ticket handoff", async () => {
@@ -588,8 +596,6 @@ test("a completed discounted Checkout keeps its consumed use and closes its Tick
   }));
 
   expect(state.checkout?.status).toBe("completed");
-  expect(state.checkout?.seatHeld).toBe(false);
-  expect(state.checkout?.discountUseReserved).toBe(true);
-  expect(state.checkout?.ticketHandoffOpen).toBe(false);
+  expect(state.checkout?.detail).toMatchObject({ kind: "completed", ticketHandoffOpen: false });
   expect(state.code?.usedCount).toBe(1);
 });

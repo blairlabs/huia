@@ -33,6 +33,9 @@ export const waitlistConfirmationTextSchema = z
     `Confirmation text must be ${WAITLIST_CONFIRMATION_TEXT_MAX_CHARS} characters or fewer`,
   );
 
+export const DEFAULT_WAITLIST_CONFIRMATION_TEXT =
+  "You're on the waitlist. We'll email you when registration opens.";
+
 export const PAID_TICKET_PRICE_MESSAGE = `Paid tickets must be at least ${formatPrice(MIN_CHARGE_CENTS)}`;
 
 export const paidTicketPriceCentsSchema = z

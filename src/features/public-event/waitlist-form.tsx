@@ -6,9 +6,8 @@ import { Stack } from "@/components/layout";
 import { Text } from "@/components/text";
 import { Card, CardDescription, CardHeader, CardPanel, CardTitle } from "@/components/ui/card";
 import { toastError } from "@/lib/toast";
+import { DEFAULT_WAITLIST_CONFIRMATION_TEXT } from "@/shared/events";
 import { personSchema } from "@/shared/person";
-
-const DEFAULT_CONFIRMATION = "You're on the waitlist. We'll email you when registration opens.";
 
 export function WaitlistForm({
   event,
@@ -52,7 +51,9 @@ export function WaitlistForm({
             className="transition-[opacity,translate] duration-250 ease-out starting:translate-y-1 starting:opacity-0 motion-reduce:starting:translate-y-0"
           >
             <Text className="font-medium">Thanks, {joinedName}.</Text>
-            <Text variant="muted">{confirmationText?.trim() || DEFAULT_CONFIRMATION}</Text>
+            <Text variant="muted">
+              {confirmationText?.trim() || DEFAULT_WAITLIST_CONFIRMATION_TEXT}
+            </Text>
           </Stack>
         ) : (
           <form

@@ -44,6 +44,7 @@ import { nextEventStatuses, type EventStatus } from "@/shared/event-status";
 import { EVENT_IMAGE_MAX_BYTES, MAX_EVENT_CAPACITY, MIN_CHARGE_CENTS } from "@/shared/limits";
 import {
   capacityLimitSchema,
+  DEFAULT_WAITLIST_CONFIRMATION_TEXT,
   eventContactEmailSchema,
   eventDateRangeError,
   eventNameSchema,
@@ -469,6 +470,7 @@ export function EventWaitlistSettings({ event }: { event: EventDoc }) {
               id="waitlist-confirmation"
               rows={4}
               value={event.waitlistConfirmationText ?? ""}
+              placeholder={DEFAULT_WAITLIST_CONFIRMATION_TEXT}
               errorLabel="Could not save the confirmation text"
               validate={validateWaitlistConfirmationText}
               onSave={(value) =>

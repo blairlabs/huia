@@ -78,6 +78,12 @@ export function badgeSizeError(
   return `Width must be ${min}–${maxWidth} mm and height ${min}–${maxHeight} mm for ${paperSize.toUpperCase()}.`;
 }
 
+const badgeLinePositionSchema = z.enum(["top", "middle", "bottom"]);
+
+const badgeHorizontalAlignmentSchema = z.enum(["left", "center", "right"]);
+
+const badgeAccentColorSourceSchema = z.enum(["organization", "custom"]);
+
 const badgeLineFontWeightSchema = z.union([
   z.literal(400),
   z.literal(500),
@@ -85,17 +91,27 @@ const badgeLineFontWeightSchema = z.union([
   z.literal(700),
 ]);
 
+export type BadgeLinePosition = z.infer<typeof badgeLinePositionSchema>;
+
+export type BadgeHorizontalAlignment = z.infer<typeof badgeHorizontalAlignmentSchema>;
+
+export type BadgeAccentColorSource = z.infer<typeof badgeAccentColorSourceSchema>;
+
+export type BadgeLineFontWeight = z.infer<typeof badgeLineFontWeightSchema>;
+
 export const badgeLineSchema = z.object({
   id: z.string(),
   template: z.string(),
-  position: z.enum(["top", "middle", "bottom"]),
-  horizontalAlignment: z.enum(["left", "center", "right"]),
+  position: badgeLinePositionSchema,
+  horizontalAlignment: badgeHorizontalAlignmentSchema,
   fontFamily: z.string(),
   fontSizePt: z.number(),
   fontWeight: badgeLineFontWeightSchema,
   textColor: z.string(),
   order: z.number(),
 });
+
+export type BadgeLine = z.infer<typeof badgeLineSchema>;
 
 const badgeDimensionsSchema = z.object({
   widthMm: z.number(),
@@ -104,11 +120,15 @@ const badgeDimensionsSchema = z.object({
   contentPaddingMm: z.number(),
 });
 
+export type BadgeDimensions = z.infer<typeof badgeDimensionsSchema>;
+
 const cutGuidesConfigSchema = z.object({
   enabled: z.boolean(),
   color: z.string(),
   strokeWidthMm: z.number(),
 });
+
+export type CutGuidesConfig = z.infer<typeof cutGuidesConfigSchema>;
 
 export const badgeConfigSchema = z
   .object({
@@ -119,14 +139,14 @@ export const badgeConfigSchema = z
     sheetBadgeGapYMm: z.number(),
     badge: badgeDimensionsSchema,
     orgLogoHeightMm: z.number(),
-    orgLogoAlignment: z.enum(["left", "center", "right"]),
+    orgLogoAlignment: badgeHorizontalAlignmentSchema,
     sponsorLogoHeightMm: z.number(),
-    sponsorLogoAlignment: z.enum(["left", "center", "right"]),
+    sponsorLogoAlignment: badgeHorizontalAlignmentSchema,
     showLogo: z.boolean(),
     showSponsorLogos: z.boolean(),
     cutGuides: cutGuidesConfigSchema,
     accentEnabled: z.boolean(),
-    accentColorSource: z.enum(["organization", "custom"]),
+    accentColorSource: badgeAccentColorSourceSchema,
     accentColorOverride: z.string().optional(),
     accentHeightMm: z.number(),
     lineGapMm: z.number(),
@@ -141,9 +161,7 @@ export const saveTemplateArgsSchema = badgeConfigSchema.extend({
   eventId: zid("events"),
 });
 
-export type BadgeConfigInput = z.infer<typeof badgeConfigSchema>;
-
-export type BadgeLineInput = z.infer<typeof badgeLineSchema>;
+export type BadgeConfig = z.infer<typeof badgeConfigSchema>;
 
 function mmOutOfRange(value: number, min: number, max: number): boolean {
   return !Number.isFinite(value) || value < min || value > max;
@@ -183,7 +201,7 @@ function addPtRangeIssue(
   }
 }
 
-export function validateBadgeConfig(config: BadgeConfigInput, ctx: RefinementCtx) {
+export function validateBadgeConfig(config: BadgeConfig, ctx: RefinementCtx) {
   if (!isBadgeSizeValid(config)) {
     const maxWidth = maxBadgeWidthMm(
       config.paperSize,
@@ -421,17 +439,17 @@ export function validateBadgeConfig(config: BadgeConfigInput, ctx: RefinementCtx
   }
 }
 
-export function badgeConfigIssues(config: BadgeConfigInput) {
+export function badgeConfigIssues(config: BadgeConfig) {
   const result = badgeConfigSchema.safeParse(config);
 
   return result.success ? [] : result.error.issues;
 }
 
-export function firstBadgeConfigError(config: BadgeConfigInput): string | null {
+export function firstBadgeConfigError(config: BadgeConfig): string | null {
   return badgeConfigIssues(config)[0]?.message ?? null;
 }
 
-export function badgeConfigIssuesByPath(config: BadgeConfigInput): Map<string, string> {
+export function badgeConfigIssuesByPath(config: BadgeConfig): Map<string, string> {
   const map = new Map<string, string>();
 
   for (const issue of badgeConfigIssues(config)) {
@@ -468,7 +486,7 @@ function normalizeLineFontSizePt(fontSizePt: number): number {
   );
 }
 
-function normalizeLines(lines: BadgeLineInput[]) {
+function normalizeLines(lines: BadgeLine[]) {
   return lines
     .flatMap((line) => {
       const template = line.template.trim();
@@ -493,7 +511,7 @@ function normalizeLines(lines: BadgeLineInput[]) {
     .map((line, index) => Object.assign(line, { order: index }));
 }
 
-function normalizeAccent(config: BadgeConfigInput) {
+function normalizeAccent(config: BadgeConfig) {
   if (!config.accentEnabled || config.accentColorSource !== "custom") return undefined;
   const override = config.accentColorOverride;
 
@@ -502,7 +520,7 @@ function normalizeAccent(config: BadgeConfigInput) {
   return normalizeHexColor(override);
 }
 
-export function normalizeBadgeConfig(config: BadgeConfigInput) {
+export function normalizeBadgeConfig(config: BadgeConfig) {
   const sheetMarginMm = roundMm(config.sheetMarginMm);
 
   const badge = {

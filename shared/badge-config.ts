@@ -4,14 +4,11 @@ import {
   MIN_BADGE_MM,
   LOGO_SIZE_MIN_MM,
   MAX_LINE_GAP_MM,
-  MIN_BADGE_CORNER_RADIUS_MM,
   MIN_LINE_GAP_MM,
   ORG_LOGO_SIZE_MAX_MM,
   SPONSOR_LOGO_SIZE_MAX_MM,
+  badgeSideLimitsMm,
   isBadgeSizeValid,
-  maxBadgeCornerRadiusMm,
-  maxBadgeHeightMm,
-  maxBadgeWidthMm,
 } from "./badge-geometry";
 import { isValidHexColor, normalizeHexColor } from "./color";
 
@@ -28,7 +25,6 @@ export const BADGE_FIELD_LABELS = {
   lineGap: "Line gap",
   orgLogoHeight: "Organisation logo height",
   sponsorLogoHeight: "Sponsor logo height",
-  badgeCornerRadius: "Corner radius",
   customAccentColour: "Custom accent colour",
   lineFontSize: "Line font size",
   lineTextColour: "Line text colour",
@@ -48,11 +44,11 @@ export function hexColorError(label: string): string {
 
 export function badgeSizeError(
   min: number,
-  maxWidth: number,
-  maxHeight: number,
+  shortMm: number,
+  longMm: number,
   paperSize: string,
 ): string {
-  return `Width must be ${min}–${maxWidth} mm and height ${min}–${maxHeight} mm for ${paperSize.toUpperCase()}.`;
+  return `A badge must be at least ${min} mm on each side and fit within ${shortMm} × ${longMm} mm, either way round, on ${paperSize.toUpperCase()}.`;
 }
 
 const badgeLinePositionSchema = z.enum(["top", "middle", "bottom"]);
@@ -88,7 +84,6 @@ export type BadgeLine = z.infer<typeof badgeLineSchema>;
 const badgeDimensionsSchema = z.object({
   widthMm: z.number(),
   heightMm: z.number(),
-  cornerRadiusMm: z.number(),
 });
 
 export type BadgeDimensions = z.infer<typeof badgeDimensionsSchema>;
@@ -96,7 +91,6 @@ export type BadgeDimensions = z.infer<typeof badgeDimensionsSchema>;
 export const badgeConfigSchema = z
   .object({
     paperSize: z.enum(["a4", "a3"]),
-    sheetOrientation: z.enum(["portrait", "landscape"]),
     badge: badgeDimensionsSchema,
     orgLogoHeightMm: z.number(),
     sponsorLogoHeightMm: z.number(),
@@ -156,12 +150,11 @@ function addPtRangeIssue(
 
 export function validateBadgeConfig(config: BadgeConfig, ctx: RefinementCtx) {
   if (!isBadgeSizeValid(config)) {
-    const maxWidth = maxBadgeWidthMm(config.paperSize, config.sheetOrientation);
-    const maxHeight = maxBadgeHeightMm(config.paperSize, config.sheetOrientation);
+    const limits = badgeSideLimitsMm(config.paperSize);
 
     ctx.addIssue({
       code: "custom",
-      message: badgeSizeError(MIN_BADGE_MM, maxWidth, maxHeight, config.paperSize),
+      message: badgeSizeError(MIN_BADGE_MM, limits.shortMm, limits.longMm, config.paperSize),
       path: ["badge", "widthMm"],
     });
   }
@@ -189,16 +182,6 @@ export function validateBadgeConfig(config: BadgeConfig, ctx: RefinementCtx) {
     config.sponsorLogoHeightMm,
     LOGO_SIZE_MIN_MM,
     SPONSOR_LOGO_SIZE_MAX_MM,
-  );
-
-  const badgeCornerRadiusMax = maxBadgeCornerRadiusMm(config.badge.widthMm, config.badge.heightMm);
-  addMmRangeIssue(
-    ctx,
-    ["badge", "cornerRadiusMm"],
-    BADGE_FIELD_LABELS.badgeCornerRadius,
-    config.badge.cornerRadiusMm,
-    MIN_BADGE_CORNER_RADIUS_MM,
-    badgeCornerRadiusMax,
   );
 
   if (
@@ -386,11 +369,9 @@ function normalizeAccent(config: BadgeConfig) {
 export function normalizeBadgeConfig(config: BadgeConfig) {
   return {
     paperSize: config.paperSize,
-    sheetOrientation: config.sheetOrientation,
     badge: {
       widthMm: roundBadgeMm(config.badge.widthMm),
       heightMm: roundBadgeMm(config.badge.heightMm),
-      cornerRadiusMm: roundMm(config.badge.cornerRadiusMm),
     },
     orgLogoHeightMm: roundLogoMm(config.orgLogoHeightMm),
     sponsorLogoHeightMm: roundLogoMm(config.sponsorLogoHeightMm),

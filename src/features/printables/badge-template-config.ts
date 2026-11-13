@@ -15,7 +15,6 @@ type TemplateConfigSource = Pick<Doc<"printableTemplates">, BadgeTemplateConfigK
 function pickTemplateConfig(template: TemplateConfigSource): BadgeConfig {
   return {
     paperSize: template.paperSize,
-    sheetOrientation: template.sheetOrientation,
     badge: template.badge,
     orgLogoHeightMm: template.orgLogoHeightMm,
     sponsorLogoHeightMm: template.sponsorLogoHeightMm,

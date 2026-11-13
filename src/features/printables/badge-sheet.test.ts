@@ -1,18 +1,14 @@
 import { describe, expect, it } from "vitest";
 import { badgeSheet } from "./badge-sheet";
-import { roundedRectPath } from "./badge-outline";
+import { rectPath } from "./badge-outline";
 import { mmToPt } from "@/shared/badge-geometry";
 
-const CR80 = { widthMm: 86, heightMm: 54, cornerRadiusMm: 0 };
+const CR80 = { widthMm: 86, heightMm: 54 };
 
 function sheetOf(count: number, badge = CR80) {
   const items = Array.from({ length: count }, (_, index) => `p${index}`);
 
-  return badgeSheet(
-    { paperSize: "a4", sheetOrientation: "portrait", badge },
-    items,
-    (item) => item,
-  );
+  return badgeSheet({ paperSize: "a4", badge }, items, (item) => item);
 }
 
 function pathNumbers(path: string, pattern: RegExp): number[] {
@@ -51,9 +47,7 @@ describe("badge sheet", () => {
   it("draws every badge outline in one path so shared edges never double up", () => {
     const [page] = sheetOf(2).pages;
 
-    expect(page.cutGuidePath).toBe(
-      page.badges.map((badge) => roundedRectPath(badge.rect, 0)).join(""),
-    );
+    expect(page.cutGuidePath).toBe(page.badges.map((badge) => rectPath(badge.rect)).join(""));
     expect(page.cutGuidePath.match(/Z/gu)).toHaveLength(2);
   });
 
@@ -64,11 +58,5 @@ describe("badge sheet", () => {
     expect(sheet.pages.map((page) => page.badges.length)).toEqual([10, 3]);
     expect(sheet.pages[1].cutGuidePath.match(/Z/gu)).toHaveLength(3);
     expect(sheet.pages[1].badges[0].rect).toEqual(sheet.pages[0].badges[0].rect);
-  });
-
-  it("rounds the outline corners with the radius react-pdf clips to", () => {
-    const path = roundedRectPath({ x: 0, y: 0, width: 100, height: 50 }, 10);
-
-    expect(path.startsWith("M10 0H90C95.523 0 100 4.477 100 10")).toBe(true);
   });
 });

@@ -15,13 +15,7 @@ function absolute(rect: Rect) {
 
 export function BadgePdf({ layout, rect }: { layout: BadgeLayout; rect: Rect }) {
   return (
-    <View
-      style={{
-        ...absolute(rect),
-        overflow: "hidden",
-        borderRadius: layout.cornerRadiusPt,
-      }}
-    >
+    <View style={{ ...absolute(rect), overflow: "hidden" }}>
       {layout.accent ? (
         <View style={{ ...absolute(layout.accent.rect), backgroundColor: layout.accent.color }} />
       ) : null}

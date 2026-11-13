@@ -44,11 +44,9 @@ export type BadgeParticipant = {
 
 export const DEFAULT_BADGE_CONFIG: BadgeConfig = {
   paperSize: "a3",
-  sheetOrientation: "landscape",
   badge: {
     widthMm: 110,
     heightMm: 150,
-    cornerRadiusMm: 8,
   },
   orgLogoHeightMm: 12,
   sponsorLogoHeightMm: 12,
@@ -99,10 +97,7 @@ export {
   SPONSOR_LOGO_SIZE_MAX_MM,
   MIN_LINE_GAP_MM,
   MAX_LINE_GAP_MM,
-  MIN_BADGE_CORNER_RADIUS_MM,
-  maxBadgeWidthMm,
-  maxBadgeHeightMm,
-  maxBadgeCornerRadiusMm,
+  badgeSideLimitsMm,
   isBadgeSizeValid,
   mmToPt,
 } from "@/shared/badge-geometry";

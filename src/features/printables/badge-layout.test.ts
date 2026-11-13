@@ -206,7 +206,7 @@ describe("badge layout", () => {
     for (const size of sizes) {
       const config: BadgeConfig = {
         ...DEFAULT_BADGE_CONFIG,
-        badge: { ...size, cornerRadiusMm: 4 },
+        badge: size,
         showSponsorLogos: true,
         lines: [
           line({ order: 0, fontSizePt: 32 }),

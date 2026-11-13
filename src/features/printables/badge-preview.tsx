@@ -4,7 +4,7 @@ import { computeBadgeLayout, type BadgeLayout } from "@/features/printables/badg
 import {
   CUT_GUIDE_COLOR,
   CUT_GUIDE_STROKE_PT,
-  roundedRectPath,
+  rectPath,
 } from "@/features/printables/badge-outline";
 import { BADGE_FONT_FACE_CSS, badgeFontStack } from "@/features/printables/badge-font-css";
 import { useMeasuredBadgeConfig } from "@/features/printables/use-badge-text-measurer";
@@ -22,10 +22,7 @@ function BadgeSvg({ layout }: { layout: BadgeLayout }) {
   const clipId = useId();
   const bleed = CUT_GUIDE_STROKE_PT / 2;
 
-  const outline = roundedRectPath(
-    { x: 0, y: 0, width: layout.widthPt, height: layout.heightPt },
-    layout.cornerRadiusPt,
-  );
+  const outline = rectPath({ x: 0, y: 0, width: layout.widthPt, height: layout.heightPt });
 
   return (
     <svg
@@ -83,7 +80,6 @@ function useLastValidConfig(config: BadgeConfig): BadgeConfig {
         : {
             ...config,
             paperSize: lastValid.paperSize,
-            sheetOrientation: lastValid.sheetOrientation,
             badge: {
               ...config.badge,
               widthMm: lastValid.badge.widthMm,

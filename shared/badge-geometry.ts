@@ -11,8 +11,6 @@ export const SPONSOR_LOGO_SIZE_MAX_MM = 20;
 
 export const MIN_LINE_GAP_MM = 0;
 export const MAX_LINE_GAP_MM = 10;
-export const MIN_BADGE_CORNER_RADIUS_MM = 0;
-export const MAX_BADGE_CORNER_RADIUS_MM = 50;
 
 export const SHEET_MARGIN_MM = 10;
 export const CUT_GUIDE_STROKE_MM = 0.2;
@@ -55,58 +53,41 @@ export function badgeAccentHeightMm(badge: BadgeSize): number {
   );
 }
 
-export function sheetDimensionsMm(
+function sheetDimensionsMm(
   paperSize: PaperSize,
-  orientation: SheetOrientation = "portrait",
+  orientation: SheetOrientation,
 ): { width: number; height: number } {
   const sheet = SHEET_MM[paperSize];
 
   return orientation === "landscape" ? { width: sheet.height, height: sheet.width } : sheet;
 }
 
-export function maxBadgeWidthMm(
-  paperSize: PaperSize,
-  orientation: SheetOrientation = "portrait",
-): number {
-  return sheetDimensionsMm(paperSize, orientation).width - 2 * SHEET_MARGIN_MM;
+export type BadgeSideLimits = { shortMm: number; longMm: number };
+
+export function badgeSideLimitsMm(paperSize: PaperSize): BadgeSideLimits {
+  const sheet = SHEET_MM[paperSize];
+
+  return {
+    shortMm: sheet.width - 2 * SHEET_MARGIN_MM,
+    longMm: sheet.height - 2 * SHEET_MARGIN_MM,
+  };
 }
 
-export function maxBadgeHeightMm(
-  paperSize: PaperSize,
-  orientation: SheetOrientation = "portrait",
-): number {
-  return sheetDimensionsMm(paperSize, orientation).height - 2 * SHEET_MARGIN_MM;
-}
-
-export function isBadgeSizeValid(config: {
-  paperSize: PaperSize;
-  sheetOrientation?: SheetOrientation;
-  badge: BadgeSize;
-}): boolean {
-  const orientation = config.sheetOrientation ?? "portrait";
+export function isBadgeSizeValid(config: { paperSize: PaperSize; badge: BadgeSize }): boolean {
   const { widthMm, heightMm } = config.badge;
+  const limits = badgeSideLimitsMm(config.paperSize);
 
   return (
     Number.isFinite(widthMm) &&
     Number.isFinite(heightMm) &&
-    widthMm >= MIN_BADGE_MM &&
-    widthMm <= maxBadgeWidthMm(config.paperSize, orientation) &&
-    heightMm >= MIN_BADGE_MM &&
-    heightMm <= maxBadgeHeightMm(config.paperSize, orientation)
+    Math.min(widthMm, heightMm) >= MIN_BADGE_MM &&
+    Math.min(widthMm, heightMm) <= limits.shortMm &&
+    Math.max(widthMm, heightMm) <= limits.longMm
   );
 }
 
-export function maxBadgeCornerRadiusMm(badgeWidthMm: number, badgeHeightMm: number): number {
-  const widthBound = Number.isFinite(badgeWidthMm) ? badgeWidthMm / 2 : MAX_BADGE_CORNER_RADIUS_MM;
-
-  const heightBound = Number.isFinite(badgeHeightMm)
-    ? badgeHeightMm / 2
-    : MAX_BADGE_CORNER_RADIUS_MM;
-
-  return Math.max(0, Math.min(MAX_BADGE_CORNER_RADIUS_MM, widthBound, heightBound));
-}
-
 export type SheetGrid = {
+  orientation: SheetOrientation;
   sheetWidthMm: number;
   sheetHeightMm: number;
   columns: number;
@@ -116,25 +97,35 @@ export type SheetGrid = {
   originYMm: number;
 };
 
-export function sheetGrid(config: {
-  paperSize: PaperSize;
-  sheetOrientation: SheetOrientation;
-  badge: BadgeSize;
-}): SheetGrid {
-  const sheet = sheetDimensionsMm(config.paperSize, config.sheetOrientation);
-  const { widthMm, heightMm } = config.badge;
-  const columns = Math.max(1, Math.floor((sheet.width - 2 * SHEET_MARGIN_MM) / widthMm));
-  const rows = Math.max(1, Math.floor((sheet.height - 2 * SHEET_MARGIN_MM) / heightMm));
+function gridFor(paperSize: PaperSize, orientation: SheetOrientation, badge: BadgeSize): SheetGrid {
+  const sheet = sheetDimensionsMm(paperSize, orientation);
+  const columns = Math.floor((sheet.width - 2 * SHEET_MARGIN_MM) / badge.widthMm);
+  const rows = Math.floor((sheet.height - 2 * SHEET_MARGIN_MM) / badge.heightMm);
 
   return {
+    orientation,
     sheetWidthMm: sheet.width,
     sheetHeightMm: sheet.height,
     columns,
     rows,
     perSheet: columns * rows,
-    originXMm: (sheet.width - columns * widthMm) / 2,
-    originYMm: (sheet.height - rows * heightMm) / 2,
+    originXMm: (sheet.width - columns * badge.widthMm) / 2,
+    originYMm: (sheet.height - rows * badge.heightMm) / 2,
   };
+}
+
+export function sheetGrid(config: { paperSize: PaperSize; badge: BadgeSize }): SheetGrid {
+  const portrait = gridFor(config.paperSize, "portrait", config.badge);
+  const landscape = gridFor(config.paperSize, "landscape", config.badge);
+  const best = landscape.perSheet > portrait.perSheet ? landscape : portrait;
+
+  if (best.perSheet === 0) {
+    throw new Error(
+      `A ${config.badge.widthMm} × ${config.badge.heightMm} mm badge does not fit on ${config.paperSize.toUpperCase()}`,
+    );
+  }
+
+  return best;
 }
 
 export function sheetSlotOriginMm(grid: SheetGrid, badge: BadgeSize, slot: number) {

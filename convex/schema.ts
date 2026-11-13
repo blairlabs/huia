@@ -125,12 +125,10 @@ const badgeLinePosition = v.union(v.literal("top"), v.literal("middle"), v.liter
 
 const badgeLineFontWeight = v.union(v.literal(400), v.literal(500), v.literal(600), v.literal(700));
 const badgeAccentColorSource = v.union(v.literal("organization"), v.literal("custom"));
-const sheetOrientation = v.union(v.literal("portrait"), v.literal("landscape"));
 
 const badgeDimensions = v.object({
   widthMm: v.number(),
   heightMm: v.number(),
-  cornerRadiusMm: v.number(),
 });
 
 export default defineSchema({
@@ -305,7 +303,6 @@ export default defineSchema({
   printableTemplates: defineTable({
     eventId: v.id("events"),
     paperSize: v.union(v.literal("a4"), v.literal("a3")),
-    sheetOrientation,
     badge: badgeDimensions,
     orgLogoHeightMm: v.number(),
     sponsorLogoHeightMm: v.number(),

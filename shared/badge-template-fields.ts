@@ -1,6 +1,5 @@
 export const BADGE_TEMPLATE_CONFIG_KEYS = [
   "paperSize",
-  "sheetOrientation",
   "badge",
   "orgLogoHeightMm",
   "sponsorLogoHeightMm",

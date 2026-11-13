@@ -4,25 +4,15 @@ import {
   isBadgeSizeValid,
   type BadgeConfig,
 } from "@/features/printables/printable-types";
-import type { PaperSize, SheetOrientation } from "@/shared/badge-geometry";
-
-const A4_ORIENTATIONS = [
-  { paperSize: "a4", sheetOrientation: "portrait" },
-  { paperSize: "a4", sheetOrientation: "landscape" },
-] as const satisfies { paperSize: PaperSize; sheetOrientation: SheetOrientation }[];
 
 export function reprintBadgeConfig(templateConfig?: BadgeConfig): BadgeConfig {
-  const config = templateConfig ?? DEFAULT_BADGE_CONFIG;
+  const config: BadgeConfig = { ...(templateConfig ?? DEFAULT_BADGE_CONFIG), paperSize: "a4" };
 
-  const orientation = A4_ORIENTATIONS.find((candidate) =>
-    isBadgeSizeValid({ ...config, ...candidate }),
-  );
-
-  if (!orientation) {
+  if (!isBadgeSizeValid(config)) {
     throw new ConvexError(
       "This badge is too large for an A4 page. Reduce its width and height in the Badge Template before reprinting.",
     );
   }
 
-  return { ...config, ...orientation };
+  return config;
 }

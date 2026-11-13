@@ -128,8 +128,7 @@ function kidsCodingRegistrations(): SeedRegistration[] {
 
 const meetupBadge: BadgeConfig = {
   paperSize: "a4",
-  sheetOrientation: "portrait",
-  badge: { widthMm: 90, heightMm: 120, cornerRadiusMm: 6 },
+  badge: { widthMm: 90, heightMm: 120 },
   orgLogoHeightMm: 10,
   sponsorLogoHeightMm: 10,
   showLogo: true,

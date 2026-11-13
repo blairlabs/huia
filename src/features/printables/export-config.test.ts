@@ -12,7 +12,6 @@ describe("normalizeBadgeExportConfig", () => {
         ...DEFAULT_BADGE_CONFIG.badge,
         widthMm: 110.6,
         heightMm: 149.5,
-        cornerRadiusMm: 8.36,
       },
       accentEnabled: true,
       accentColorSource: "custom",
@@ -28,7 +27,6 @@ describe("normalizeBadgeExportConfig", () => {
     expect(config.badge).toEqual({
       widthMm: 111,
       heightMm: 150,
-      cornerRadiusMm: 8.4,
     });
     expect(config.accentColorOverride).toBe("#aabbcc");
     expect(config.lines.map((line) => line.textColor)).toEqual(["#abcdef", "#abcdef", "#abcdef"]);

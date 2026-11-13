@@ -17,14 +17,13 @@ export type BadgeSheet<T> = {
 };
 
 export function badgeSheet<T>(
-  config: Pick<BadgeConfig, "paperSize" | "sheetOrientation" | "badge">,
+  config: Pick<BadgeConfig, "paperSize" | "badge">,
   items: T[],
   keyOf: (item: T) => string,
 ): BadgeSheet<T> {
   const grid = sheetGrid(config);
   const width = mmToPt(config.badge.widthMm);
   const height = mmToPt(config.badge.heightMm);
-  const cornerRadius = mmToPt(config.badge.cornerRadiusMm);
 
   const pages = chunk(items, grid.perSheet).map((pageItems) => {
     const badges = pageItems.map((item, slot) => {
@@ -36,10 +35,7 @@ export function badgeSheet<T>(
     return {
       key: pageItems.map(keyOf).join(","),
       badges,
-      cutGuidePath: cutGuidePath(
-        badges.map((badge) => badge.rect),
-        cornerRadius,
-      ),
+      cutGuidePath: cutGuidePath(badges.map((badge) => badge.rect)),
     };
   });
 

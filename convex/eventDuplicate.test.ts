@@ -123,8 +123,7 @@ async function seedOriginal(t: TestApp) {
     const templateId = await ctx.db.insert("printableTemplates", {
       eventId: event._id,
       paperSize: "a4",
-      sheetOrientation: "portrait",
-      badge: { widthMm: 80, heightMm: 50, cornerRadiusMm: 2 },
+      badge: { widthMm: 80, heightMm: 50 },
       orgLogoHeightMm: 10,
       sponsorLogoHeightMm: 8,
       showLogo: true,

@@ -56,7 +56,6 @@ export type BadgeText = {
 export type BadgeLayout = {
   widthPt: number;
   heightPt: number;
-  cornerRadiusPt: number;
   accent: { rect: Rect; color: string } | null;
   orgLogo: BadgePlacedImage | null;
   sponsorLogos: BadgePlacedImage[];
@@ -407,7 +406,6 @@ export function computeBadgeLayout({
   return {
     widthPt,
     heightPt,
-    cornerRadiusPt: mmToPt(config.badge.cornerRadiusMm),
     accent: accentColor
       ? { rect: { x: 0, y: 0, width: widthPt, height: accentHeight }, color: accentColor }
       : null,

@@ -1,4 +1,4 @@
-import { useCallback, useState } from "react";
+import { useCallback, useReducer } from "react";
 import { useConvex } from "convex/react";
 import { toast, toastError } from "@/lib/toast";
 import { api } from "@/convex/_generated/api";
@@ -15,13 +15,43 @@ import { printPdfBlob } from "@/features/printables/print-pdf";
 import { reprintBadgeConfig } from "@/features/printables/reprint-config";
 import { rasterizeLogoSet } from "@/features/printables/use-rasterized-logos";
 
+export type BadgePrintState =
+  | { status: "idle" }
+  | { status: "printing-one"; registrationId: Id<"registrations"> }
+  | { status: "done" }
+  | { status: "error" };
+
+export type BadgePrintEvent =
+  | { type: "print-started"; registrationId: Id<"registrations"> }
+  | { type: "print-finished" }
+  | { type: "print-failed" };
+
+export function idleBadgePrintState(): BadgePrintState {
+  return { status: "idle" };
+}
+
+export function badgePrintReducer(state: BadgePrintState, event: BadgePrintEvent): BadgePrintState {
+  switch (event.type) {
+    case "print-started":
+      return state.status === "printing-one"
+        ? state
+        : { status: "printing-one", registrationId: event.registrationId };
+
+    case "print-finished":
+      return state.status === "printing-one" ? { status: "done" } : state;
+
+    case "print-failed":
+      return state.status === "printing-one" ? { status: "error" } : state;
+  }
+}
+
 export function useBadgePrint(eventId: Id<"events">) {
   const convex = useConvex();
   const { org } = useOrg();
 
-  const [printingRegistrationId, setPrintingRegistrationId] = useState<Id<"registrations"> | null>(
-    null,
-  );
+  const [state, dispatch] = useReducer(badgePrintReducer, idleBadgePrintState());
+
+  const printingRegistrationId = state.status === "printing-one" ? state.registrationId : null;
 
   const printBadge = useCallback(
     async (registration: BadgeRegistration) => {
@@ -31,8 +61,9 @@ export function useBadgePrint(eventId: Id<"events">) {
         return;
       }
 
-      if (printingRegistrationId) return;
-      setPrintingRegistrationId(registration._id);
+      if (state.status === "printing-one") return;
+
+      dispatch({ type: "print-started", registrationId: registration._id });
 
       try {
         const [template, fields] = await Promise.all([
@@ -57,13 +88,13 @@ export function useBadgePrint(eventId: Id<"events">) {
 
         printPdfBlob(blob);
         toast.success(`Printing badge for ${registration.attendeeName}`);
+        dispatch({ type: "print-finished" });
       } catch (err) {
         toastError(err, "Could not print badge");
-      } finally {
-        setPrintingRegistrationId(null);
+        dispatch({ type: "print-failed" });
       }
     },
-    [convex, eventId, org, printingRegistrationId],
+    [convex, eventId, org, state.status],
   );
 
   return { printBadge, printingRegistrationId };

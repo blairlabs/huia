@@ -1,24 +1,13 @@
-import { useRef, useState } from "react";
+import { useReducer, useRef } from "react";
 import { toast } from "@/lib/toast";
 import { chunk } from "@/lib/chunk";
 import { getUserErrorMessage } from "@/lib/errors";
-
-export type CsvImportFailure = {
-  rowNumber: number;
-  email: string;
-  reason: string;
-};
-
-export type CsvImportProgress = {
-  total: number;
-  processed: number;
-  imported: number;
-};
-
-export type CsvImportBatchResult = {
-  imported: number;
-  failed: CsvImportFailure[];
-};
+import {
+  closedCsvImportState,
+  csvImportReducer,
+  csvImportView,
+  type CsvImportBatchResult,
+} from "@/components/csv-import/csv-import-state";
 
 type CsvImportOptions<TCsv, TRow> = {
   parse: (file: File) => Promise<TCsv>;
@@ -28,11 +17,9 @@ type CsvImportOptions<TCsv, TRow> = {
   describeImported: (count: number) => string;
   importErrorFallback: string;
   closeOnSuccess?: boolean;
-  onParsed?: (csv: TCsv) => void;
+  onParsed?: (csv: TCsv) => boolean | void;
   onClear?: () => void;
 };
-
-const EMPTY_PROGRESS: CsvImportProgress = { total: 0, processed: 0, imported: 0 };
 
 function partialImportMessage(
   imported: number,
@@ -55,84 +42,71 @@ export function useCsvImport<TCsv, TRow>({
   onParsed,
   onClear,
 }: CsvImportOptions<TCsv, TRow>) {
-  const parseRequestRef = useRef(0);
-  const [open, setOpen] = useState(false);
-  const [csv, setCsv] = useState<TCsv | null>(null);
-  const [failedRows, setFailedRows] = useState<CsvImportFailure[]>([]);
-  const [progress, setProgress] = useState<CsvImportProgress>(EMPTY_PROGRESS);
-  const [importing, setImporting] = useState(false);
+  const requestRef = useRef(0);
 
-  function clearCsv() {
-    parseRequestRef.current += 1;
-    setCsv(null);
-    onClear?.();
+  const [state, dispatch] = useReducer(csvImportReducer<TCsv>, closedCsvImportState<TCsv>());
+
+  const view = csvImportView(state);
+
+  function cancelPendingParse() {
+    requestRef.current += 1;
   }
 
-  function resetImport() {
-    clearCsv();
-    setFailedRows([]);
-    setProgress(EMPTY_PROGRESS);
+  function handleMappingChange(complete: boolean) {
+    dispatch({ type: "mapping-changed", complete });
   }
 
   async function handleFile(file: File | undefined) {
-    if (!file || importing) return;
-    clearCsv();
-    setFailedRows([]);
-    setProgress(EMPTY_PROGRESS);
-    const parseRequest = parseRequestRef.current + 1;
-    parseRequestRef.current = parseRequest;
+    if (!file || view.importing) return;
+
+    requestRef.current += 1;
+    const request = requestRef.current;
+    dispatch({ type: "file-selected", request });
 
     try {
       const parsed = await parse(file);
 
-      if (parseRequestRef.current !== parseRequest) return;
-      setCsv(parsed);
-      onParsed?.(parsed);
-      setProgress({ total: buildRows(parsed).length, processed: 0, imported: 0 });
+      if (requestRef.current !== request) return;
+
+      const total = buildRows(parsed).length;
+      const mapped = onParsed?.(parsed) ?? true;
+      dispatch({ type: "parse-succeeded", request, csv: parsed, total, mapped });
     } catch (err) {
-      if (parseRequestRef.current !== parseRequest) return;
+      if (requestRef.current !== request) return;
+
       toast.error(getUserErrorMessage(err, "Could not read CSV"));
-      resetImport();
+      dispatch({ type: "parse-failed", request });
+      onClear?.();
     }
   }
 
   async function handleImport() {
-    if (!csv || importing) return;
-    const rows = buildRows(csv);
+    if (!view.csv || !view.mapped || view.importing) return;
+
+    const rows = buildRows(view.csv);
     let importedCount = 0;
     let failedCount = 0;
-    const failures: CsvImportFailure[] = [];
-    setImporting(true);
-    setFailedRows([]);
-    setProgress({ total: rows.length, processed: 0, imported: 0 });
+    dispatch({ type: "import-started" });
 
     try {
       for (const batch of chunk(rows, batchSize)) {
         const result = await runBatch(batch);
         importedCount += result.imported;
         failedCount += result.failed.length;
-        failures.push(...result.failed);
-        setFailedRows([...failures]);
-        setProgress((current) => ({
-          total: rows.length,
-          processed: current.processed + batch.length,
-          imported: current.imported + result.imported,
-        }));
+        dispatch({ type: "batch-imported", batchSize: batch.length, result });
       }
 
       if (importedCount === 0) {
         toast.warning("No rows were imported");
+        dispatch({ type: "import-partial" });
       } else if (failedCount > 0) {
         toast.warning(`Imported ${describeImported(importedCount)}; ${failedCount} row(s) failed`);
+        dispatch({ type: "import-partial" });
       } else {
         toast.success(`Imported ${describeImported(importedCount)}`);
-
-        if (closeOnSuccess) {
-          setOpen(false);
-          resetImport();
-        } else {
-          clearCsv();
-        }
+        dispatch({ type: "import-succeeded", close: closeOnSuccess });
+        cancelPendingParse();
+        onClear?.();
       }
     } catch (err) {
       toast.error(
@@ -142,28 +116,39 @@ export function useCsvImport<TCsv, TRow>({
           describeImported,
         )}`,
       );
+      dispatch({ type: "import-aborted", imported: importedCount });
 
-      if (importedCount > 0) clearCsv();
-    } finally {
-      setImporting(false);
+      if (importedCount > 0) {
+        cancelPendingParse();
+        onClear?.();
+      }
     }
   }
 
   function handleOpenChange(nextOpen: boolean) {
-    if (importing && !nextOpen) return;
-    setOpen(nextOpen);
+    if (view.importing && !nextOpen) return;
 
-    if (!nextOpen) resetImport();
+    if (nextOpen) {
+      dispatch({ type: "opened" });
+
+      return;
+    }
+
+    cancelPendingParse();
+    dispatch({ type: "closed" });
+    onClear?.();
   }
 
   return {
-    open,
-    csv,
-    failedRows,
-    progress,
-    importing,
+    open: view.open,
+    csv: view.csv,
+    failedRows: view.failedRows,
+    progress: view.progress,
+    importing: view.importing,
+    mapped: view.mapped,
     handleFile,
     handleImport,
+    handleMappingChange,
     handleOpenChange,
   };
 }

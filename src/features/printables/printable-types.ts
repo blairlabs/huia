@@ -4,11 +4,12 @@ import {
   DEFAULT_SHEET_MARGIN_MM,
   type PaperSize,
 } from "@/shared/badge-geometry";
-import type {
-  BadgeAccentColorSource,
-  BadgeConfig,
-  BadgeHorizontalAlignment,
-  BadgeLinePosition,
+import {
+  DEFAULT_BADGE_FONT_FAMILY,
+  type BadgeAccentColorSource,
+  type BadgeConfig,
+  type BadgeHorizontalAlignment,
+  type BadgeLinePosition,
 } from "@/shared/badge-config";
 
 export type {
@@ -92,7 +93,7 @@ export const DEFAULT_BADGE_CONFIG: BadgeConfig = {
       template: "{{ name }}",
       position: "middle",
       horizontalAlignment: "center",
-      fontFamily: "IBM Plex Sans",
+      fontFamily: DEFAULT_BADGE_FONT_FAMILY,
       fontSizePt: 28,
       fontWeight: 600,
       textColor: "#000000",
@@ -103,7 +104,7 @@ export const DEFAULT_BADGE_CONFIG: BadgeConfig = {
       template: "{{ email }}",
       position: "middle",
       horizontalAlignment: "center",
-      fontFamily: "IBM Plex Sans",
+      fontFamily: DEFAULT_BADGE_FONT_FAMILY,
       fontSizePt: 24,
       fontWeight: 400,
       textColor: "#333333",
@@ -114,7 +115,7 @@ export const DEFAULT_BADGE_CONFIG: BadgeConfig = {
       template: "Event 2026",
       position: "bottom",
       horizontalAlignment: "center",
-      fontFamily: "IBM Plex Sans",
+      fontFamily: DEFAULT_BADGE_FONT_FAMILY,
       fontSizePt: 14,
       fontWeight: 400,
       textColor: "#000000",

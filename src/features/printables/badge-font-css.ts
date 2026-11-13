@@ -24,7 +24,7 @@ function fontFaceRule({
 
   return `@font-face {
   font-family: "${family}";
-  src: url("${src}") format("woff");
+  src: url("${src}");
   font-weight: ${fontWeight};
   font-style: normal;
   font-display: swap;

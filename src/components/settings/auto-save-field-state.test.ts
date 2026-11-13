@@ -24,7 +24,7 @@ describe("commit-on-blur field", () => {
       value: "b",
     }).state;
 
-    const committed = commitOnBlur(editing, { type: "commit-requested", value: "b" });
+    const committed = commitOnBlur(editing, { type: "commit-requested", draft: "b", value: "b" });
 
     expect(committed.state).toMatchObject({
       draft: "b",
@@ -32,14 +32,15 @@ describe("commit-on-blur field", () => {
       submitted: { value: "b" },
     });
     expect(committed.effects).toEqual([{ type: "save", value: "b" }]);
-    expect(commitOnBlur(committed.state, { type: "commit-requested", value: "b" }).effects).toEqual(
-      [],
-    );
+    expect(
+      commitOnBlur(committed.state, { type: "commit-requested", draft: "b", value: "b" }).effects,
+    ).toEqual([]);
   });
 
   it("does not save a draft that matches the server value", () => {
     const committed = commitOnBlur(initialCommitOnBlurState("a"), {
       type: "commit-requested",
+      draft: "a",
       value: "a",
     });
 
@@ -50,16 +51,18 @@ describe("commit-on-blur field", () => {
   it("keeps an invalid draft and shows the error without saving", () => {
     const committed = commitOnBlur(initialCommitOnBlurState("a"), {
       type: "commit-requested",
+      draft: "toolong",
       value: "toolong",
     });
 
     expect(committed.effects).toEqual([]);
-    expect(committed.state).toMatchObject({ draft: "a", editing: false, error: "Too long" });
+    expect(committed.state).toMatchObject({ draft: "toolong", editing: false, error: "Too long" });
   });
 
   it("allows a retry after a failed save", () => {
     const committed = commitOnBlur(initialCommitOnBlurState("a"), {
       type: "commit-requested",
+      draft: "b",
       value: "b",
     }).state;
 
@@ -69,9 +72,9 @@ describe("commit-on-blur field", () => {
     }).state;
 
     expect(failed).toMatchObject({ error: "Offline", submitted: null });
-    expect(commitOnBlur(failed, { type: "commit-requested", value: "b" }).effects).toEqual([
-      { type: "save", value: "b" },
-    ]);
+    expect(
+      commitOnBlur(failed, { type: "commit-requested", draft: "b", value: "b" }).effects,
+    ).toEqual([{ type: "save", value: "b" }]);
   });
 
   it("follows the server value unless the field is being edited", () => {

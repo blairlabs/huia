@@ -83,7 +83,7 @@ export function useCommitOnBlur<T>(
   async function commit(next: T = state.draft) {
     const transition = transitionCommitOnBlur(
       state,
-      { type: "commit-requested", value: normalize ? normalize(next) : next },
+      { type: "commit-requested", draft: next, value: normalize ? normalize(next) : next },
       rules,
     );
 

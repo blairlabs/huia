@@ -9,6 +9,7 @@ export function BulkActionsBar({
   selectedCount,
   onExportSelected,
   exportingSelected = false,
+  exportDisabled = false,
   onDelete,
   deleteDisabled = false,
   children,
@@ -16,6 +17,7 @@ export function BulkActionsBar({
   selectedCount: number;
   onExportSelected?: () => void;
   exportingSelected?: boolean;
+  exportDisabled?: boolean;
   onDelete?: () => void;
   deleteDisabled?: boolean;
   children?: ReactNode;
@@ -29,7 +31,11 @@ export function BulkActionsBar({
       </Text>
       {children}
       {onExportSelected ? (
-        <CsvExportButton onClick={onExportSelected} exporting={exportingSelected} />
+        <CsvExportButton
+          onClick={onExportSelected}
+          exporting={exportingSelected}
+          disabled={exportDisabled}
+        />
       ) : null}
       {onDelete ? (
         <Button

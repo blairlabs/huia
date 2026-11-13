@@ -1,5 +1,5 @@
 import type { SaveResult } from "@/components/settings/auto-save";
-import type { AppliedTransition } from "@/shared/state-machine";
+import { appliedWithEffects, type AppliedTransition } from "@/shared/state-machine";
 
 export type FieldSaveRules<T> = {
   equals: (a: T, b: T) => boolean;
@@ -17,7 +17,7 @@ export type CommitOnBlurState<T> = {
 export type CommitOnBlurEvent<T> =
   | { type: "server-value-changed"; value: T }
   | { type: "draft-changed"; value: T }
-  | { type: "commit-requested"; value: T }
+  | { type: "commit-requested"; draft: T; value: T }
   | { type: "save-settled"; result: SaveResult }
   | { type: "reverted" };
 
@@ -28,13 +28,6 @@ export type CommitOnBlurTransition<T> = AppliedTransition<
   never,
   CommitOnBlurEffect<T>
 >;
-
-function moveTo<TState, TEffect>(
-  state: TState,
-  effects: readonly TEffect[] = [],
-): AppliedTransition<TState, never, TEffect> {
-  return { outcome: "applied", state, effects };
-}
 
 export function initialCommitOnBlurState<T>(value: T): CommitOnBlurState<T> {
   return { draft: value, synced: value, editing: false, error: undefined, submitted: null };
@@ -47,9 +40,9 @@ export function transitionCommitOnBlur<T>(
 ): CommitOnBlurTransition<T> {
   switch (event.type) {
     case "server-value-changed":
-      if (rules.equals(state.synced, event.value)) return moveTo(state);
+      if (rules.equals(state.synced, event.value)) return appliedWithEffects(state);
 
-      return moveTo(
+      return appliedWithEffects(
         state.editing
           ? { ...state, synced: event.value, submitted: null }
           : {
@@ -61,38 +54,47 @@ export function transitionCommitOnBlur<T>(
             },
       );
     case "draft-changed":
-      return moveTo({ ...state, editing: true, draft: event.value });
+      return appliedWithEffects({ ...state, editing: true, draft: event.value });
     case "commit-requested":
-      return commit(state, event.value, rules);
+      return commit(state, event, rules);
     case "save-settled":
-      return moveTo(
+      return appliedWithEffects(
         event.result.ok
           ? { ...state, error: undefined }
           : { ...state, submitted: null, error: event.result.message },
       );
     case "reverted":
-      return moveTo({ ...state, draft: state.synced, error: undefined, editing: false });
+      return appliedWithEffects({
+        ...state,
+        draft: state.synced,
+        error: undefined,
+        editing: false,
+      });
   }
 }
 
 function commit<T>(
   state: CommitOnBlurState<T>,
-  value: T,
+  { draft, value }: { draft: T; value: T },
   rules: FieldSaveRules<T>,
 ): CommitOnBlurTransition<T> {
-  const settled = { ...state, editing: false };
+  const settled = { ...state, editing: false, draft };
 
   if (rules.equals(value, state.synced)) {
-    return moveTo({ ...settled, draft: state.synced, error: undefined });
+    return appliedWithEffects({ ...settled, draft: state.synced, error: undefined });
   }
 
   const error = rules.validate?.(value);
 
-  if (error) return moveTo({ ...settled, error });
+  if (error) return appliedWithEffects({ ...settled, error });
 
-  if (state.submitted && rules.equals(state.submitted.value, value)) return moveTo(settled);
+  if (state.submitted && rules.equals(state.submitted.value, value)) {
+    return appliedWithEffects(settled);
+  }
 
-  return moveTo({ ...settled, draft: value, submitted: { value } }, [{ type: "save", value }]);
+  return appliedWithEffects({ ...settled, draft: value, submitted: { value } }, [
+    { type: "save", value },
+  ]);
 }
 
 export type DebouncedSaveState<T> = {
@@ -127,9 +129,9 @@ export function transitionDebouncedSave<T>(
 ): DebouncedSaveTransition<T> {
   switch (event.type) {
     case "server-value-changed":
-      if (rules.equals(state.synced, event.value)) return moveTo(state);
+      if (rules.equals(state.synced, event.value)) return appliedWithEffects(state);
 
-      return moveTo(
+      return appliedWithEffects(
         state.dirty
           ? { ...state, synced: event.value }
           : { ...state, synced: event.value, draft: event.value },
@@ -139,11 +141,11 @@ export function transitionDebouncedSave<T>(
       const version = state.version + 1;
       const next = { ...state, draft: event.value, dirty: true, error, version };
 
-      return moveTo(next, error ? [] : [{ type: "save", value: event.value, version }]);
+      return appliedWithEffects(next, error ? [] : [{ type: "save", value: event.value, version }]);
     }
 
     case "save-settled":
-      return moveTo(
+      return appliedWithEffects(
         event.version === state.version && event.result.ok ? { ...state, dirty: false } : state,
       );
   }

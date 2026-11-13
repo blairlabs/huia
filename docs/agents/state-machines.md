@@ -50,8 +50,11 @@ Use it for delivery-style lifecycles; do not build a second table by hand.
 - A result kind that is itself domain language, such as `already-checked-in` or
   `already-active`, stays on the domain type. Wrapping it in `applied`/`ignored`
   loses the distinction the caller needs.
-- Image slots (`useImageSlot`), CSV export and badge printing share the Exclusive
+- Image slots (`useImageSlot`), CSV export and bulk badge export share the Exclusive
   task machine: one named task at a time, then idle.
+- A field state built from independent flags (`editing`, `submitted`, `error`;
+  `dirty`, `version`) stays a record rather than a union of every combination. It
+  still returns `AppliedTransition` for its save effect.
 - Client reducers that only ever return the next state stay plain reducers. The
   shared result type exists for machines that have fields, effects, or a rejection
   to report.
@@ -91,3 +94,8 @@ Use it for delivery-style lifecycles; do not build a second table by hand.
 | Auto-save                   | `src/components/settings/auto-save.tsx`                 |
 | Form sync                   | `src/hooks/use-synced-form.ts`                          |
 | Badge print                 | `src/features/printables/use-badge-print.ts`            |
+| Participant field           | `shared/participant-field-state.ts`                     |
+| Exclusive task              | `src/hooks/use-exclusive-task.ts`                       |
+| Place search                | `src/features/events/place-search-state.ts`             |
+| Commit-on-blur field        | `src/components/settings/auto-save-field-state.ts`      |
+| Debounced save field        | `src/components/settings/auto-save-field-state.ts`      |

@@ -175,6 +175,7 @@ export function WaitlistDataTable({
             <CsvExportButton
               onClick={() => void exportAll()}
               exporting={exportingAll}
+              disabled={exportingSelected}
               count={exportedAllCount}
             />
             <ColumnVisibilityToggle table={table} />
@@ -186,6 +187,7 @@ export function WaitlistDataTable({
           selectedCount={selectedCount}
           onExportSelected={() => void exportSelected(selectedIds)}
           exportingSelected={exportingSelected}
+          exportDisabled={exportingAll}
           onDelete={() => setBulkDeleteOpen(true)}
         />
       }

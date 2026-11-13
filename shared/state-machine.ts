@@ -43,6 +43,13 @@ export function applied<TState, TFields = never, TEffect = never>(
   return { outcome: "applied", state, fields, effects };
 }
 
+export function appliedWithEffects<TState, TEffect>(
+  state: TState,
+  effects: readonly TEffect[] = [],
+): AppliedTransition<TState, never, TEffect> {
+  return { outcome: "applied", state, effects };
+}
+
 export function ignored<TState>(state: TState): IgnoredTransition<TState> {
   return { outcome: "ignored", state };
 }

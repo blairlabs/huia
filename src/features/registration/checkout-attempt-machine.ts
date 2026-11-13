@@ -1,5 +1,5 @@
 import { isCheckoutAttemptKey } from "@/shared/checkout-attempt";
-import type { AppliedTransition } from "@/shared/state-machine";
+import { appliedWithEffects, type AppliedTransition } from "@/shared/state-machine";
 
 export type CheckoutAttempt =
   | { kind: "none" }
@@ -42,31 +42,27 @@ export function transitionCheckoutAttempts(
 ): CheckoutAttemptTransition {
   switch (event.type) {
     case "attempt-saved":
-      return {
-        outcome: "applied",
-        state: withAttempt(attempts, event.event, { kind: "saved", key: event.key }),
-        effects: [{ type: "store", event: event.event, key: event.key }],
-      };
+      return appliedWithEffects(
+        withAttempt(attempts, event.event, { kind: "saved", key: event.key }),
+        [{ type: "store", event: event.event, key: event.key }],
+      );
     case "stored-attempt-read": {
       const key = event.stored !== null && isCheckoutAttemptKey(event.stored) ? event.stored : null;
 
-      return {
-        outcome: "applied",
-        state: withAttempt(
+      return appliedWithEffects(
+        withAttempt(
           attempts,
           event.event,
           key === null ? { kind: "none" } : { kind: "consumed", key },
         ),
-        effects: [{ type: "drop", event: event.event }],
-      };
+        [{ type: "drop", event: event.event }],
+      );
     }
 
     case "attempt-cleared":
-      return {
-        outcome: "applied",
-        state: withAttempt(attempts, event.event, { kind: "none" }),
-        effects: [{ type: "drop", event: event.event }],
-      };
+      return appliedWithEffects(withAttempt(attempts, event.event, { kind: "none" }), [
+        { type: "drop", event: event.event },
+      ]);
     case "page-hidden":
       return saveKeyedAttempts(attempts);
     case "page-restored":
@@ -97,7 +93,7 @@ function saveKeyedAttempts(attempts: CheckoutAttempts): CheckoutAttemptTransitio
     effects.push({ type: "store", event, key: attempt.key });
   }
 
-  return { outcome: "applied", state: next, effects };
+  return appliedWithEffects(next, effects);
 }
 
 function takeKeyedAttempts(attempts: CheckoutAttempts): CheckoutAttemptTransition {
@@ -111,5 +107,5 @@ function takeKeyedAttempts(attempts: CheckoutAttempts): CheckoutAttemptTransitio
     effects.push({ type: "drop", event });
   }
 
-  return { outcome: "applied", state: next, effects };
+  return appliedWithEffects(next, effects);
 }

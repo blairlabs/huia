@@ -306,6 +306,7 @@ export function ParticipantsDataTable({
             <CsvExportButton
               onClick={() => void exportAll()}
               exporting={exportingAll}
+              disabled={exportingSelected}
               count={exportedAllCount}
             />
             <ColumnVisibilityToggle table={table} />
@@ -317,6 +318,7 @@ export function ParticipantsDataTable({
           selectedCount={selectedCount}
           onExportSelected={() => void exportSelected(selectedIds)}
           exportingSelected={exportingSelected}
+          exportDisabled={exportingAll}
           onDelete={() => setBulkDeleteOpen(true)}
         >
           <Button

@@ -79,7 +79,7 @@ describe("uploadWidgetReducer", () => {
       errors: [],
     });
 
-    expect(uploadWidgetReducer(chosen, { type: "reset" })).toEqual({ kind: "idle" });
+    expect(uploadWidgetReducer(chosen, { type: "reset-requested" })).toEqual({ kind: "idle" });
   });
 
   it("ignores an empty selection with no validation errors", () => {

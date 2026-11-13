@@ -11,7 +11,7 @@ export type TicketCheckInState =
   | { kind: "checked-in"; checkedInAt: number; checkedInBy: Id<"memberships"> | undefined };
 
 export type TicketCheckInEvent =
-  | { type: "check-in-requested"; at: number; membershipId: Id<"memberships"> | undefined }
+  | { type: "check-in-requested"; at: number; membershipId: Id<"memberships"> }
   | { type: "undo-requested"; at: number };
 
 export type TicketCheckInTransition =
@@ -41,10 +41,6 @@ export function transitionTicketCheckIn(
     case "check-in-requested": {
       if (state.kind === "checked-in") {
         return { kind: "already-checked-in", checkedInAt: state.checkedInAt };
-      }
-
-      if (event.membershipId === undefined) {
-        throw new ConvexError("Membership is required to check in");
       }
 
       return { kind: "checked-in", checkedInAt: event.at, membershipId: event.membershipId };
@@ -114,6 +110,8 @@ export async function checkInTicket(
   membershipId: Id<"memberships"> | undefined,
   options: TicketCheckInOptions = {},
 ): Promise<TicketCheckInTransition> {
+  if (membershipId === undefined) throw new ConvexError("Membership is required to check in");
+
   return await applyTicketCheckInEvent(
     ctx,
     ticket,

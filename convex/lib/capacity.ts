@@ -19,7 +19,7 @@ export async function expirePendingCheckout(
 
   if (!fresh) return;
 
-  await applyCheckoutEvent(ctx, fresh, { type: "checkoutExpired", now });
+  await applyCheckoutEvent(ctx, fresh, { type: "checkout-expired", now });
 }
 
 export async function reclaimLapsedHolds(

@@ -89,22 +89,22 @@ function completedDoc(
 
 function events(ids: CheckoutIds): Record<CheckoutEventType, CheckoutEvent> {
   return {
-    stripeSessionAttached: {
-      type: "stripeSessionAttached",
+    "stripe-session-attached": {
+      type: "stripe-session-attached",
       now: NOW,
       stripeSessionId: "cs_test",
     },
-    asyncPaymentProcessing: { type: "asyncPaymentProcessing", now: NOW, holdMs: 60_000 },
-    checkoutCompleted: {
-      type: "checkoutCompleted",
+    "async-payment-started": { type: "async-payment-started", now: NOW, holdMs: 60_000 },
+    "checkout-completed": {
+      type: "checkout-completed",
       now: NOW,
       registrationId: ids.registrationId,
     },
-    checkoutExpired: { type: "checkoutExpired", now: NOW },
-    checkoutRefunded: { type: "checkoutRefunded", now: NOW, stripeSessionId: "cs_test" },
-    ticketHandoffClosed: { type: "ticketHandoffClosed", now: NOW },
-    refundSucceeded: { type: "refundSucceeded", now: NOW },
-    refundFailed: { type: "refundFailed", now: NOW },
+    "checkout-expired": { type: "checkout-expired", now: NOW },
+    "checkout-refunded": { type: "checkout-refunded", now: NOW, stripeSessionId: "cs_test" },
+    "ticket-handoff-closed": { type: "ticket-handoff-closed", now: NOW },
+    "refund-succeeded": { type: "refund-succeeded", now: NOW },
+    "refund-failed": { type: "refund-failed", now: NOW },
   };
 }
 
@@ -204,44 +204,44 @@ const EXPECTED_OUTCOMES: Record<
   Record<CheckoutEventType, CheckoutTransition["outcome"]>
 > = {
   pending: {
-    stripeSessionAttached: "applied",
-    asyncPaymentProcessing: "applied",
-    checkoutCompleted: "applied",
-    checkoutExpired: "applied",
-    checkoutRefunded: "applied",
-    ticketHandoffClosed: "rejected",
-    refundSucceeded: "ignored",
-    refundFailed: "ignored",
+    "stripe-session-attached": "applied",
+    "async-payment-started": "applied",
+    "checkout-completed": "applied",
+    "checkout-expired": "applied",
+    "checkout-refunded": "applied",
+    "ticket-handoff-closed": "rejected",
+    "refund-succeeded": "ignored",
+    "refund-failed": "ignored",
   },
   completed: {
-    stripeSessionAttached: "applied",
-    asyncPaymentProcessing: "ignored",
-    checkoutCompleted: "rejected",
-    checkoutExpired: "ignored",
-    checkoutRefunded: "rejected",
-    ticketHandoffClosed: "applied",
-    refundSucceeded: "ignored",
-    refundFailed: "ignored",
+    "stripe-session-attached": "applied",
+    "async-payment-started": "ignored",
+    "checkout-completed": "rejected",
+    "checkout-expired": "ignored",
+    "checkout-refunded": "rejected",
+    "ticket-handoff-closed": "applied",
+    "refund-succeeded": "ignored",
+    "refund-failed": "ignored",
   },
   expired: {
-    stripeSessionAttached: "applied",
-    asyncPaymentProcessing: "ignored",
-    checkoutCompleted: "applied",
-    checkoutExpired: "ignored",
-    checkoutRefunded: "applied",
-    ticketHandoffClosed: "rejected",
-    refundSucceeded: "ignored",
-    refundFailed: "ignored",
+    "stripe-session-attached": "applied",
+    "async-payment-started": "ignored",
+    "checkout-completed": "applied",
+    "checkout-expired": "ignored",
+    "checkout-refunded": "applied",
+    "ticket-handoff-closed": "rejected",
+    "refund-succeeded": "ignored",
+    "refund-failed": "ignored",
   },
   refunded: {
-    stripeSessionAttached: "applied",
-    asyncPaymentProcessing: "ignored",
-    checkoutCompleted: "rejected",
-    checkoutExpired: "ignored",
-    checkoutRefunded: "rejected",
-    ticketHandoffClosed: "rejected",
-    refundSucceeded: "applied",
-    refundFailed: "applied",
+    "stripe-session-attached": "applied",
+    "async-payment-started": "ignored",
+    "checkout-completed": "rejected",
+    "checkout-expired": "ignored",
+    "checkout-refunded": "rejected",
+    "ticket-handoff-closed": "rejected",
+    "refund-succeeded": "applied",
+    "refund-failed": "applied",
   },
 };
 
@@ -268,10 +268,13 @@ test("a rejection names the state and the event", async () => {
   const ids = await checkoutIds();
 
   expect(
-    transitionCheckout(deriveCheckoutState(completedDoc(ids), NOW), events(ids).checkoutRefunded),
+    transitionCheckout(
+      deriveCheckoutState(completedDoc(ids), NOW),
+      events(ids)["checkout-refunded"],
+    ),
   ).toMatchObject({
     outcome: "rejected",
-    reason: "A completed Checkout cannot handle checkoutRefunded",
+    reason: "A completed Checkout cannot handle checkout-refunded",
   });
 });
 
@@ -298,7 +301,7 @@ test("a payment on an expired Checkout for a full event schedules the refund", a
   const refunded = allowedTransition(
     transitionCheckout(
       deriveCheckoutState(checkoutDoc(ids, { status: "expired" }), NOW),
-      events(ids).checkoutRefunded,
+      events(ids)["checkout-refunded"],
     ),
   );
 
@@ -315,7 +318,7 @@ test("attaching a Stripe session records it and expires a superseded Session", a
   const pending = allowedTransition(
     transitionCheckout(
       deriveCheckoutState(checkoutDoc(ids), NOW),
-      checkoutEvents.stripeSessionAttached,
+      checkoutEvents["stripe-session-attached"],
     ),
   );
 
@@ -330,7 +333,7 @@ test("attaching a Stripe session records it and expires a superseded Session", a
   const expired = allowedTransition(
     transitionCheckout(
       deriveCheckoutState(checkoutDoc(ids, { status: "expired" }), NOW),
-      checkoutEvents.stripeSessionAttached,
+      checkoutEvents["stripe-session-attached"],
     ),
   );
 
@@ -340,7 +343,7 @@ test("attaching a Stripe session records it and expires a superseded Session", a
   const completed = allowedTransition(
     transitionCheckout(
       deriveCheckoutState(completedDoc(ids), NOW),
-      checkoutEvents.stripeSessionAttached,
+      checkoutEvents["stripe-session-attached"],
     ),
   );
 
@@ -355,7 +358,7 @@ test("an async payment extends the hold and schedules its release", async () => 
   const held = allowedTransition(
     transitionCheckout(
       deriveCheckoutState(checkoutDoc(ids, { seatHeld: true }), NOW),
-      checkoutEvents.asyncPaymentProcessing,
+      checkoutEvents["async-payment-started"],
     ),
   );
 
@@ -368,7 +371,7 @@ test("an async payment extends the hold and schedules its release", async () => 
   const unheld = allowedTransition(
     transitionCheckout(
       deriveCheckoutState(checkoutDoc(ids), NOW),
-      checkoutEvents.asyncPaymentProcessing,
+      checkoutEvents["async-payment-started"],
     ),
   );
 
@@ -377,7 +380,7 @@ test("an async payment extends the hold and schedules its release", async () => 
   const alreadyLater = allowedTransition(
     transitionCheckout(
       deriveCheckoutState(checkoutDoc(ids, { expiresAt: NOW + 600_000 }), NOW),
-      checkoutEvents.asyncPaymentProcessing,
+      checkoutEvents["async-payment-started"],
     ),
   );
 
@@ -398,7 +401,7 @@ test("completing moves the Seat hold into the Registration and opens the Ticket 
         }),
         NOW,
       ),
-      checkoutEvents.checkoutCompleted,
+      checkoutEvents["checkout-completed"],
     ),
   );
 
@@ -426,7 +429,7 @@ test("completing moves the Seat hold into the Registration and opens the Ticket 
   const unreserved = allowedTransition(
     transitionCheckout(
       deriveCheckoutState(checkoutDoc(ids, { discountCodeId: ids.discountCodeId }), NOW),
-      checkoutEvents.checkoutCompleted,
+      checkoutEvents["checkout-completed"],
     ),
   );
 
@@ -449,7 +452,7 @@ test("a payment that lands after expiry completes and consumes the released disc
         checkoutDoc(ids, { status: "expired", discountCodeId: ids.discountCodeId }),
         NOW,
       ),
-      events(ids).checkoutCompleted,
+      events(ids)["checkout-completed"],
     ),
   );
 
@@ -478,7 +481,7 @@ test("expiring releases the Seat hold and the reserved Discount Code use", async
         }),
         NOW,
       ),
-      checkoutEvents.checkoutExpired,
+      checkoutEvents["checkout-expired"],
     ),
   );
 
@@ -495,7 +498,10 @@ test("expiring releases the Seat hold and the reserved Discount Code use", async
   ]);
 
   const idle = allowedTransition(
-    transitionCheckout(deriveCheckoutState(checkoutDoc(ids), NOW), checkoutEvents.checkoutExpired),
+    transitionCheckout(
+      deriveCheckoutState(checkoutDoc(ids), NOW),
+      checkoutEvents["checkout-expired"],
+    ),
   );
 
   expect(idle.effects).toEqual([]);
@@ -514,7 +520,7 @@ test("refunding an overflow payment releases both holds and schedules the refund
         }),
         NOW,
       ),
-      events(ids).checkoutRefunded,
+      events(ids)["checkout-refunded"],
     ),
   );
 
@@ -546,7 +552,7 @@ test("closing the Ticket handoff closes only that flag", async () => {
   const closed = allowedTransition(
     transitionCheckout(
       deriveCheckoutState(completedDoc(ids), NOW),
-      events(ids).ticketHandoffClosed,
+      events(ids)["ticket-handoff-closed"],
     ),
   );
 
@@ -560,7 +566,9 @@ test("recording a refund outcome notifies once and then stays idempotent", async
   const checkoutEvents = events(ids);
   const pending = deriveCheckoutState(checkoutDoc(ids, { status: "refunded" }), NOW);
 
-  const succeeded = allowedTransition(transitionCheckout(pending, checkoutEvents.refundSucceeded));
+  const succeeded = allowedTransition(
+    transitionCheckout(pending, checkoutEvents["refund-succeeded"]),
+  );
 
   expect(succeeded.fields).toEqual({
     refundedAt: NOW,
@@ -572,17 +580,17 @@ test("recording a refund outcome notifies once and then stays idempotent", async
   expect(
     transitionCheckout(
       deriveCheckoutState(checkoutDoc(ids, { status: "refunded", refundedAt: NOW }), NOW),
-      checkoutEvents.refundSucceeded,
+      checkoutEvents["refund-succeeded"],
     ).outcome,
   ).toBe("ignored");
   expect(
     transitionCheckout(
       deriveCheckoutState(checkoutDoc(ids, { status: "refunded", refundFailedAt: NOW }), NOW),
-      checkoutEvents.refundFailed,
+      checkoutEvents["refund-failed"],
     ).outcome,
   ).toBe("ignored");
 
-  const failure = allowedTransition(transitionCheckout(pending, checkoutEvents.refundFailed));
+  const failure = allowedTransition(transitionCheckout(pending, checkoutEvents["refund-failed"]));
 
   expect(failure.fields).toEqual({ refundFailedAt: NOW, updatedAt: NOW });
   expect(failure.effects).toEqual([{ type: "notifyRefund", outcome: "refund_failed" }]);

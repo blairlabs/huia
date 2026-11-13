@@ -8,9 +8,9 @@ import {
   eventDashboardUrl,
   scheduleEventNotification,
 } from "../notifications/notificationTriggers";
-import { recordNotificationEmailEvent } from "../notifications/emailDelivery";
+import { applyNotificationEmailDeliveryEvent } from "../notifications/emailDelivery";
 import { nextDeliveryStatus, type DeliveryEvent } from "@/shared/delivery-status";
-import { applyCampaignEvent, deriveCampaignState, transitionCampaign } from "./campaignState";
+import { applyCampaignEvent } from "./campaignState";
 
 const DISPATCH_BATCH = 100;
 
@@ -247,9 +247,7 @@ export const finishCampaignBatch = internalMutation({
 
     if (!campaign || campaign.activeBatch?.number !== batchNumber) return;
 
-    const transition = transitionCampaign(deriveCampaignState(campaign), {
-      type: "batch-finished",
-    });
+    const transition = await applyCampaignEvent(ctx, campaign, { type: "batch-finished" });
 
     if (transition.outcome !== "applied") return;
 
@@ -416,7 +414,7 @@ export async function recordEmailEvent(ctx: MutationCtx, sent: SentEmail, event:
     return;
   }
 
-  await recordNotificationEmailEvent(ctx, sent, event);
+  await applyNotificationEmailDeliveryEvent(ctx, sent, event);
 }
 
 export const handleEmailEvent = internalMutation({
@@ -510,9 +508,7 @@ export const recoverStalledCampaigns = internalMutation({
     for (const campaign of sending) {
       if (!campaign.activeBatch) continue;
 
-      const transition = transitionCampaign(deriveCampaignState(campaign), {
-        type: "batch-finished",
-      });
+      const transition = await applyCampaignEvent(ctx, campaign, { type: "batch-finished" });
 
       if (transition.outcome !== "applied") continue;
 

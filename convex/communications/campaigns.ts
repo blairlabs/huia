@@ -18,7 +18,7 @@ import {
 } from "../notifications/notificationTriggers";
 import { deliveryStatus } from "../schema";
 import { PROBLEM_DELIVERY_STATUSES } from "@/shared/delivery-status";
-import { applyCampaignEvent, campaignStatusForState, initialCampaignState } from "./campaignState";
+import { applyCampaignEvent, initialCampaignState } from "./campaignState";
 
 const PROBLEM_COUNT_CAP = 100;
 
@@ -194,7 +194,7 @@ export const createAndSend = zMutation({
       subject,
       body,
       fields,
-      status: campaignStatusForState(initialCampaignState(isScheduled)),
+      status: initialCampaignState(isScheduled).kind,
       scheduledFor: isScheduled ? args.scheduledFor : undefined,
       createdByUserId: user._id,
       recipientCount: 0,

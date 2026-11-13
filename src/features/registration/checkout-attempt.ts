@@ -63,13 +63,13 @@ function readStoredAttempt(event: string): string | null {
 }
 
 function handlePageHide(): void {
-  send({ type: "page-hide" });
+  send({ type: "page-hidden" });
 }
 
 function handlePageShow(pageTransition: PageTransitionEvent): void {
   if (!pageTransition.persisted) return;
 
-  send({ type: "page-show-restored" });
+  send({ type: "page-restored" });
 }
 
 let pageLifecycleBound = false;

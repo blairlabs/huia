@@ -45,16 +45,16 @@ function apply(state: AuthSessionState, event: AuthSessionEvent): AuthSessionSta
   return transitionAuthSession(state, event);
 }
 
-describe("restore", () => {
+describe("session-restored", () => {
   it("becomes anonymous when storage holds no session", () => {
-    expect(apply(booting, { type: "restore", session: null })).toEqual({
+    expect(apply(booting, { type: "session-restored", session: null })).toEqual({
       kind: "anonymous",
       epoch: 0,
     });
   });
 
   it("becomes authenticated when storage holds a session", () => {
-    expect(apply(booting, { type: "restore", session: SESSION })).toEqual({
+    expect(apply(booting, { type: "session-restored", session: SESSION })).toEqual({
       kind: "authenticated",
       epoch: 0,
       session: SESSION,
@@ -62,8 +62,8 @@ describe("restore", () => {
   });
 
   it("does nothing once the session has already been restored", () => {
-    expect(apply(anonymous, { type: "restore", session: SESSION })).toBe(anonymous);
-    expect(apply(authenticated, { type: "restore", session: null })).toBe(authenticated);
+    expect(apply(anonymous, { type: "session-restored", session: SESSION })).toBe(anonymous);
+    expect(apply(authenticated, { type: "session-restored", session: null })).toBe(authenticated);
   });
 });
 

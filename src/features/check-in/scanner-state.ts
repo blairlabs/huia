@@ -11,9 +11,9 @@ export type ScannerState =
   | ScannerFailure;
 
 export type ScannerEvent =
-  | { type: "unsupported" }
+  | { type: "camera-unsupported" }
   | { type: "stream-started" }
-  | { type: "camera-error"; failure: ScannerFailure };
+  | { type: "camera-failed"; failure: ScannerFailure };
 
 export function initialScannerState(): ScannerState {
   return { kind: "starting" };
@@ -39,13 +39,13 @@ export function cameraFailureForName(name: string): ScannerFailure {
 
 export function scannerReducer(state: ScannerState, event: ScannerEvent): ScannerState {
   switch (event.type) {
-    case "unsupported":
+    case "camera-unsupported":
       return { kind: "unsupported" };
 
     case "stream-started":
       return state.kind === "starting" || state.kind === "scanning" ? { kind: "scanning" } : state;
 
-    case "camera-error":
+    case "camera-failed":
       return state.kind === "starting" || state.kind === "scanning" ? event.failure : state;
   }
 }

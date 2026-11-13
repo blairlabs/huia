@@ -1,6 +1,5 @@
 import { describe, expect, it } from "vitest";
 import {
-  campaignStatusForState,
   deriveCampaignState,
   initialCampaignState,
   transitionCampaign,
@@ -113,13 +112,5 @@ describe("deriveCampaignState", () => {
     expect(deriveCampaignState({ status: "sending", dispatchStartedAt: 1 })).toEqual(dispatching);
     expect(deriveCampaignState({ status: "sent" })).toEqual(sent);
     expect(deriveCampaignState({ status: "canceled" })).toEqual(canceled);
-  });
-
-  it("maps every state to its stored status", () => {
-    expect(campaignStatusForState(scheduled)).toBe("scheduled");
-    expect(campaignStatusForState(sending)).toBe("sending");
-    expect(campaignStatusForState(dispatching)).toBe("sending");
-    expect(campaignStatusForState(sent)).toBe("sent");
-    expect(campaignStatusForState(canceled)).toBe("canceled");
   });
 });

@@ -8,14 +8,21 @@ transition, and one place that writes the fields.
 Use the shared vocabulary in `shared/state-machine.ts`.
 
 - State unions discriminate on `kind` and carry only what the state needs.
-- Events discriminate on `type` and are named domain facts in the past tense:
-  `dispatch-started`, `send-failed`. An admin action is the fact that it was
-  requested: `send-requested`, `check-in-requested`.
+- Events discriminate on `type` and are kebab-case domain facts: what happened or
+  what was found, such as `dispatch-started`, `send-failed` or `camera-unsupported`.
+  An admin action is the fact that it was requested: `send-requested`,
+  `check-in-requested`.
 - A transition returns `TransitionResult<State, Fields, Effect, Reason>`:
   - `applied` carries the next `state`, the persisted `fields`, and any `effects`;
   - `ignored` means the event was already handled or does not apply;
   - `rejected` carries a `reason` for the caller to surface. A Convex applier
-    throws it as a `ConvexError`; it never downgrades it to `ignored`.
+    commits through `commitTransition` (`convex/lib/commitTransition.ts`), which
+    throws it as a `ConvexError` and never downgrades it to `ignored`. The one
+    exception is a rejection whose state must persist: a wrong verification code
+    counts an attempt, so `applyEmailVerificationEvent` writes the state and
+    returns the reason, because a throw would roll the count back.
+- Keep guards that need the database or an argument check in the applier. The
+  transition itself never throws.
 - Derive state from the stored document with `deriveXState(doc, now)`; never infer it
   at the call site.
 - Keep side effects out of the transition. Return them as `effects` and run them in
@@ -29,9 +36,10 @@ Use it for delivery-style lifecycles; do not build a second table by hand.
 
 - `deriveXState` — stored document to state union.
 - `transitionX` — state plus event to `TransitionResult`.
-- `xFields` — state to the persisted columns. When the columns are a pure function
-  of the state (Notification verification, Waitlist notification), the applier
-  writes `xFields(state)` instead of carrying `fields` on the result.
+- `xFields` — state to the persisted columns. Notification verification writes
+  `emailVerificationFields(state)` rather than carrying `fields` on the result, and
+  a document inserted or replaced whole takes `xFields(initialXState(...))` or
+  `xFields(transition.state)` directly instead of going through `applyXEvent`.
 - `initialXState` — the starting state.
 - `applyXEvent` — the one Convex mutation helper that writes `fields` and runs
   `effects`.

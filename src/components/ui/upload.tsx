@@ -326,7 +326,7 @@ export type UploadWidgetEvent =
   | { type: "upload-started" }
   | { type: "upload-succeeded" }
   | { type: "upload-failed"; message: string }
-  | { type: "reset" };
+  | { type: "reset-requested" };
 
 export type UploadWidgetView = {
   selectedFiles: File[];
@@ -361,7 +361,7 @@ export function uploadWidgetReducer(
     case "upload-failed":
       return state.kind === "uploading" ? { kind: "error", errors: [event.message] } : state;
 
-    case "reset":
+    case "reset-requested":
       return { kind: "idle" };
   }
 }
@@ -392,7 +392,7 @@ function useUploadState({
   const view = uploadWidgetView(state);
 
   function resetSelection() {
-    dispatch({ type: "reset" });
+    dispatch({ type: "reset-requested" });
     resetFileInput(inputRef);
   }
 

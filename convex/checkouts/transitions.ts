@@ -7,7 +7,7 @@ import {
   scheduleEventNotification,
 } from "../notifications/notificationTriggers";
 import { releaseSeat } from "./seat-hold";
-import { ConvexError } from "convex/values";
+import { commitTransition } from "../lib/commitTransition";
 import {
   assertCheckoutInvariants,
   deriveCheckoutState,
@@ -107,22 +107,12 @@ export async function applyCheckoutEvent(
 ): Promise<CheckoutTransition> {
   assertCheckoutInvariants(checkout);
 
-  const current = deriveCheckoutState(checkout, event.now);
-  const transition = transitionCheckout(current, event);
-
-  if (transition.outcome === "rejected") throw new ConvexError(transition.reason);
-
-  if (transition.outcome === "ignored") return transition;
-
-  const fields = transition.fields ?? {};
-
-  assertCheckoutInvariants({ ...checkout, ...fields });
-
-  if (Object.keys(fields).length > 0) {
-    await ctx.db.patch("checkoutSessions", checkout._id, fields);
-  }
-
-  for (const effect of transition.effects ?? []) await runEffect(ctx, checkout, effect);
-
-  return transition;
+  return await commitTransition(
+    transitionCheckout(deriveCheckoutState(checkout, event.now), event),
+    async (fields) => {
+      assertCheckoutInvariants({ ...checkout, ...fields });
+      await ctx.db.patch("checkoutSessions", checkout._id, fields);
+    },
+    async (effect) => await runEffect(ctx, checkout, effect),
+  );
 }

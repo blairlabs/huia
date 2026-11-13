@@ -137,7 +137,7 @@ async function recordEmailFailure(
   await ctx.db.patch("notifications", notification._id, notificationDeliveryFields(health));
 }
 
-export async function recordNotificationEmailEvent(
+export async function applyNotificationEmailDeliveryEvent(
   ctx: MutationCtx,
   sent: SentEmail,
   event: EmailEvent,

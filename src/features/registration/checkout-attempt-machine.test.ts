@@ -90,7 +90,7 @@ describe("checkout attempt machine", () => {
         ["event-b", { kind: "none" }],
         ["event-c", { kind: "restored-after-back-forward", key: OTHER_KEY }],
       ]),
-      { type: "page-hide" },
+      { type: "page-hidden" },
     );
 
     const storage = applyEffects(new Map(), transition.effects);
@@ -112,7 +112,7 @@ describe("checkout attempt machine", () => {
         ["event-a", { kind: "saved", key: KEY }],
         ["event-b", { kind: "none" }],
       ]),
-      { type: "page-show-restored" },
+      { type: "page-restored" },
     );
 
     const storage = applyEffects(new Map([["event-a", KEY]]), transition.effects);
@@ -132,13 +132,13 @@ describe("checkout attempt machine", () => {
       key: KEY,
     });
 
-    const hidden = transitionCheckoutAttempts(remembered.state, { type: "page-hide" });
-    const restored = transitionCheckoutAttempts(hidden.state, { type: "page-show-restored" });
+    const hidden = transitionCheckoutAttempts(remembered.state, { type: "page-hidden" });
+    const restored = transitionCheckoutAttempts(hidden.state, { type: "page-restored" });
 
     expect(checkoutAttemptKey(restored.state, "event-a")).toBe(KEY);
     expect(applyEffects(new Map(), restored.effects).size).toBe(0);
 
-    const hiddenAgain = transitionCheckoutAttempts(restored.state, { type: "page-hide" });
+    const hiddenAgain = transitionCheckoutAttempts(restored.state, { type: "page-hidden" });
 
     expect(applyEffects(new Map(), hiddenAgain.effects)).toEqual(new Map([["event-a", KEY]]));
   });

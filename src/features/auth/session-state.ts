@@ -21,7 +21,7 @@ export type AuthSessionState =
     };
 
 export type AuthSessionEvent =
-  | { readonly type: "restore"; readonly session: Session | null }
+  | { readonly type: "session-restored"; readonly session: Session | null }
   | { readonly type: "sign-in-started" }
   | { readonly type: "callback-started" }
   | { readonly type: "callback-succeeded"; readonly session: Session }
@@ -76,7 +76,7 @@ export function transitionAuthSession(
   event: AuthSessionEvent,
 ): AuthSessionState {
   switch (event.type) {
-    case "restore":
+    case "session-restored":
       if (state.kind !== "booting") return state;
 
       return event.session

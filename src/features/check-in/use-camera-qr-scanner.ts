@@ -147,7 +147,7 @@ export function useCameraQrScanner({
     if (typeof window === "undefined") return;
 
     if (!navigator.mediaDevices?.getUserMedia) {
-      dispatch({ type: "unsupported" });
+      dispatch({ type: "camera-unsupported" });
 
       return;
     }
@@ -156,7 +156,7 @@ export function useCameraQrScanner({
     const detector = barcodeDetector ?? createCanvasQrDetector();
 
     if (!detector) {
-      dispatch({ type: "unsupported" });
+      dispatch({ type: "camera-unsupported" });
 
       return;
     }
@@ -275,7 +275,7 @@ export function useCameraQrScanner({
         if (cancelled) return;
 
         const name = err instanceof DOMException ? err.name : "";
-        dispatch({ type: "camera-error", failure: cameraFailureForName(name) });
+        dispatch({ type: "camera-failed", failure: cameraFailureForName(name) });
       }
     }
 

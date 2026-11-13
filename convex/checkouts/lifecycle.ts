@@ -565,7 +565,7 @@ export const attachSession = internalMutation({
     const state = deriveCheckoutState(checkout, now);
 
     await applyCheckoutEvent(ctx, checkout, {
-      type: "stripeSessionAttached",
+      type: "stripe-session-attached",
       now,
       stripeSessionId,
     });
@@ -586,7 +586,7 @@ export const releaseIfLapsed = internalMutation({
 
     if (state.kind !== "pending" || !state.lapsed) return;
 
-    await applyCheckoutEvent(ctx, checkout, { type: "checkoutExpired", now });
+    await applyCheckoutEvent(ctx, checkout, { type: "checkout-expired", now });
   },
 });
 
@@ -635,7 +635,7 @@ export const complete = internalMutation({
       : await reserveSeats(ctx, event);
 
     if (!reserved) {
-      await applyCheckoutEvent(ctx, checkout, { type: "checkoutRefunded", now, stripeSessionId });
+      await applyCheckoutEvent(ctx, checkout, { type: "checkout-refunded", now, stripeSessionId });
 
       return { refunded: true as const };
     }
@@ -650,7 +650,7 @@ export const complete = internalMutation({
     });
 
     await applyCheckoutEvent(ctx, checkout, {
-      type: "checkoutCompleted",
+      type: "checkout-completed",
       now: Date.now(),
       registrationId,
     });
@@ -676,7 +676,7 @@ export const closeTicketHandoff = internalMutation({
       return;
     }
 
-    await applyCheckoutEvent(ctx, checkout, { type: "ticketHandoffClosed", now: Date.now() });
+    await applyCheckoutEvent(ctx, checkout, { type: "ticket-handoff-closed", now: Date.now() });
   },
 });
 
@@ -698,7 +698,7 @@ export const release = internalMutation({
 
     if (!checkout) return;
 
-    await applyCheckoutEvent(ctx, checkout, { type: "checkoutExpired", now: Date.now() });
+    await applyCheckoutEvent(ctx, checkout, { type: "checkout-expired", now: Date.now() });
   },
 });
 
@@ -713,7 +713,7 @@ export const markProcessing = internalMutation({
     if (!checkout) return;
 
     await applyCheckoutEvent(ctx, checkout, {
-      type: "asyncPaymentProcessing",
+      type: "async-payment-started",
       now: Date.now(),
       holdMs: ASYNC_PAYMENT_HOLD_MS,
     });
@@ -727,7 +727,7 @@ export const markRefunded = internalMutation({
 
     if (!checkout) return;
 
-    await applyCheckoutEvent(ctx, checkout, { type: "refundSucceeded", now: Date.now() });
+    await applyCheckoutEvent(ctx, checkout, { type: "refund-succeeded", now: Date.now() });
   },
 });
 
@@ -738,7 +738,7 @@ export const markRefundFailed = internalMutation({
 
     if (!checkout) return;
 
-    await applyCheckoutEvent(ctx, checkout, { type: "refundFailed", now: Date.now() });
+    await applyCheckoutEvent(ctx, checkout, { type: "refund-failed", now: Date.now() });
   },
 });
 

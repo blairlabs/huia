@@ -13,8 +13,8 @@ export type CheckoutAttemptEvent =
   | { type: "attempt-saved"; event: string; key: string }
   | { type: "stored-attempt-read"; event: string; stored: string | null }
   | { type: "attempt-cleared"; event: string }
-  | { type: "page-hide" }
-  | { type: "page-show-restored" };
+  | { type: "page-hidden" }
+  | { type: "page-restored" };
 
 export type CheckoutAttemptEffect =
   | { type: "store"; event: string; key: string }
@@ -67,9 +67,9 @@ export function transitionCheckoutAttempts(
         state: withAttempt(attempts, event.event, { kind: "none" }),
         effects: [{ type: "drop", event: event.event }],
       };
-    case "page-hide":
+    case "page-hidden":
       return saveKeyedAttempts(attempts);
-    case "page-show-restored":
+    case "page-restored":
       return takeKeyedAttempts(attempts);
   }
 }

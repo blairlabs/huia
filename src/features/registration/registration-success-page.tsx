@@ -13,9 +13,9 @@ import { api } from "@/convex/_generated/api";
 import { clearCheckoutAttempt } from "@/features/registration/checkout-attempt";
 import {
   initialPaymentResultState,
-  isCompletedPaymentResult,
+  isCompletedPaymentOutcome,
   reducePaymentResult,
-  type SettledPaymentResult,
+  type SettledPaymentOutcome,
 } from "@/features/registration/payment-result";
 import { publicEventQuery } from "@/features/public-event/use-public-event";
 
@@ -23,7 +23,7 @@ function PaymentStatusContent({
   state,
   onBack,
 }: {
-  state: SettledPaymentResult;
+  state: SettledPaymentOutcome;
   onBack: () => void;
 }) {
   switch (state.kind) {
@@ -138,8 +138,8 @@ function PaymentResultView({
     initialPaymentResultState,
   );
 
-  const { state } = payment;
-  const registered = isCompletedPaymentResult(state);
+  const { outcome: state } = payment;
+  const registered = isCompletedPaymentOutcome(state);
 
   useEffect(() => {
     if (registered) clearCheckoutAttempt(event);

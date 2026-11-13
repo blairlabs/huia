@@ -170,15 +170,6 @@ test("check-in on an already checked-in ticket is an idempotent result", async (
   ).toEqual({ kind: "already-checked-in", checkedInAt: 5 });
 });
 
-test("check-in without a membership is refused", () => {
-  expect(() =>
-    transitionTicketCheckIn(
-      { kind: "not-checked-in" },
-      { type: "check-in-requested", at: 10, membershipId: undefined },
-    ),
-  ).toThrow("Membership is required to check in");
-});
-
 test("undo returns a checked-in ticket and ignores a fresh one", async () => {
   const membershipId = await seededMembershipId();
 

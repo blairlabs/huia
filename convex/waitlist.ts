@@ -5,6 +5,7 @@ import { internal } from "./_generated/api";
 import type { Doc, Id } from "./_generated/dataModel";
 import { internalMutation, mutation, query } from "./_generated/server";
 import type { MutationCtx } from "./_generated/server";
+import { commitTransition } from "./lib/commitTransition";
 import { requireEventWithMembership, requirePublicEventBySlug } from "./lib/events";
 import { isAcceptingRegistrations, isWaitlistStatus } from "@/shared/event-status";
 import { CAPPED_LIST_READ_LIMIT, toCappedList } from "@/shared/capped-list";
@@ -122,13 +123,10 @@ async function applyWaitlistNotificationEvent(
   entry: Doc<"waitlistEntries">,
   event: WaitlistNotificationEvent,
 ): Promise<WaitlistNotificationTransition> {
-  const transition = transitionWaitlistNotification(deriveWaitlistNotificationState(entry), event);
-
-  if (transition.outcome === "applied" && transition.fields) {
-    await ctx.db.patch("waitlistEntries", entry._id, transition.fields);
-  }
-
-  return transition;
+  return await commitTransition(
+    transitionWaitlistNotification(deriveWaitlistNotificationState(entry), event),
+    async (fields) => await ctx.db.patch("waitlistEntries", entry._id, fields),
+  );
 }
 
 async function requireOrganiserForEntry(ctx: MutationCtx, entryId: Id<"waitlistEntries">) {

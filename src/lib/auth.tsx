@@ -62,7 +62,7 @@ export function AppAuthProvider({ children }: { children: ReactNode }) {
   }, []);
 
   useEffect(() => {
-    dispatch({ type: "restore", session: readSession() });
+    dispatch({ type: "session-restored", session: readSession() });
   }, [dispatch]);
 
   const getToken = useCallback(

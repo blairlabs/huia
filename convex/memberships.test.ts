@@ -72,14 +72,14 @@ test("grant activates a missing or inactive membership and ignores an active one
   });
 });
 
-test("revoke deactivates an active membership and refuses a missing one", () => {
+test("revoke deactivates an active membership and leaves any other alone", () => {
   expect(transitionMembership("active", { type: "revoke-requested" })).toEqual({ kind: "revoked" });
   expect(transitionMembership("inactive", { type: "revoke-requested" })).toEqual({
     kind: "already-inactive",
   });
-  expect(() => transitionMembership("none", { type: "revoke-requested" })).toThrow(
-    "Membership not found",
-  );
+  expect(transitionMembership("none", { type: "revoke-requested" })).toEqual({
+    kind: "already-inactive",
+  });
 });
 
 test("grant makes a person an admin", async () => {

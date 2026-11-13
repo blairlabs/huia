@@ -29,8 +29,6 @@ export function transitionMembership(
       return state === "active" ? { kind: "already-active" } : { kind: "granted", from: state };
 
     case "revoke-requested":
-      if (state === "none") throw new ConvexError("Membership not found");
-
       return state === "active" ? { kind: "revoked" } : { kind: "already-inactive" };
   }
 }

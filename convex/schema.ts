@@ -113,7 +113,6 @@ const templateFieldSnapshot = v.object({
 });
 
 const campaignStatus = v.union(
-  v.literal("draft"),
   v.literal("scheduled"),
   v.literal("sending"),
   v.literal("sent"),

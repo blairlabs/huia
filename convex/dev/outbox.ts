@@ -13,7 +13,17 @@ const MAILBOX_LIMIT = 200;
 
 type OutboxStatus = Doc<"devOutbox">["status"];
 
-const OUTBOX_STATUS_RANK: Record<OutboxStatus, number> = { queued: 0, sent: 1, delivered: 2 };
+type OutboxEvent = "sent" | "delivered";
+
+const OUTBOX_TRANSITIONS: Record<OutboxStatus, Partial<Record<OutboxEvent, OutboxStatus>>> = {
+  queued: { sent: "sent", delivered: "delivered" },
+  sent: { delivered: "delivered" },
+  delivered: {},
+};
+
+export function nextOutboxStatus(current: OutboxStatus, event: OutboxEvent): OutboxStatus | null {
+  return OUTBOX_TRANSITIONS[current][event] ?? null;
+}
 
 export const capture = internalMutation({
   args: {
@@ -58,12 +68,6 @@ export const simulateEvent = internalMutation({
 
     if (!email) return;
 
-    const status: OutboxStatus = type === "email.sent" ? "sent" : "delivered";
-
-    if (OUTBOX_STATUS_RANK[status] > OUTBOX_STATUS_RANK[email.status]) {
-      await ctx.db.patch("devOutbox", outboxId, { status });
-    }
-
     const event: EmailEvent = {
       type,
       created_at: new Date().toISOString(),
@@ -76,6 +80,12 @@ export const simulateEvent = internalMutation({
         subject: email.subject,
       },
     };
+
+    const next = nextOutboxStatus(email.status, type === "email.sent" ? "sent" : "delivered");
+
+    if (next !== null) {
+      await ctx.db.patch("devOutbox", outboxId, { status: next });
+    }
 
     await recordEmailEvent(ctx, { devOutboxId: outboxId }, event);
   },

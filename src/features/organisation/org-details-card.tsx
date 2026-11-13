@@ -8,6 +8,7 @@ import { resetIfUnedited, useSyncedForm } from "@/hooks/use-synced-form";
 import { OrgSettingsFormCard } from "@/features/organisation/org-settings-form-card";
 import { Stack } from "@/components/layout";
 import { Text } from "@/components/text";
+import { Label } from "@/components/ui/label";
 import { RichTextEditor } from "@/components/rich-text/rich-text-editor";
 import { richTextFieldSchema } from "@/components/rich-text/rich-text-content";
 import { richTextToPlainText } from "@/shared/rich-text-plain-text";
@@ -71,13 +72,13 @@ export function OrgDetailsCard({ org, isAdmin }: { org: Org; isAdmin: boolean })
       <form.AppField name="publicDescription">
         {(field) => (
           <Stack gap={2}>
-            <Text className="font-medium text-foreground">Public description</Text>
+            <Label>Public description</Label>
             <RichTextEditor
               value={field.state.value}
               onChange={field.handleChange}
               disabled={!isAdmin}
             />
-            <Text variant="muted">Shown on the organisation page.</Text>
+            <Text variant="caption">Shown on the organisation page.</Text>
           </Stack>
         )}
       </form.AppField>

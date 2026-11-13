@@ -89,11 +89,11 @@ export function EventPublishingCard({ event, isAdmin }: { event: EventDoc; isAdm
               {pending ? "Updating…" : "Update status"}
             </Button>
           </Row>
-          <Text variant="muted">
+          <Text variant="caption">
             Draft events are private. Waitlist, accepting, and closed events are public.
           </Text>
           {status === "waitlist" ? (
-            <Text variant="muted">Waitlist events can only move to accepting registrations.</Text>
+            <Text variant="caption">Waitlist events can only move to accepting registrations.</Text>
           ) : null}
           {isAdmin && status === "draft" ? (
             <EventPreviewLink

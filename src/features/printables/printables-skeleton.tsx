@@ -1,4 +1,4 @@
-import { Card, CardAction, CardPanel, CardFooter, CardHeader } from "@/components/ui/card";
+import { Card, CardAction, CardPanel, CardHeader } from "@/components/ui/card";
 import { Skeleton } from "@/components/ui/skeleton";
 import { LineSkeleton } from "@/components/line-skeleton";
 import { Stack } from "@/components/layout";
@@ -108,12 +108,12 @@ export function PrintablesSkeleton() {
                 className="text-sm text-muted-foreground w-40"
               />
             </CardHeader>
-            <CardFooter className="flex-col items-stretch gap-3">
+            <CardPanel className="flex flex-col gap-3">
               <div className="flex w-full gap-2">
                 <Skeleton className="h-8 flex-1 rounded-lg" />
                 <Skeleton className="h-8 flex-1 rounded-lg" />
               </div>
-            </CardFooter>
+            </CardPanel>
           </Card>
         </Stack>
       </div>

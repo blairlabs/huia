@@ -18,7 +18,7 @@ function HeaderSkeleton({ showAction = true }: { showAction?: boolean }) {
         <LineSkeleton className="w-48 text-2xl font-semibold tracking-tight" />
         <LineSkeleton className="w-72 text-sm text-muted-foreground" />
       </Stack>
-      {showAction ? <Skeleton className="h-9 w-28 shrink-0 rounded-lg" /> : null}
+      {showAction ? <Skeleton className="h-9 sm:h-8 w-28 shrink-0 rounded-lg" /> : null}
     </Row>
   );
 }

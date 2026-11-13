@@ -43,7 +43,7 @@ function OrgOverview() {
     <Stack gap={6}>
       <Row className="items-start justify-between">
         <Text variant="title">{org.name}</Text>
-        <Button size="lg" render={<Link to={env.VITE_APP_URL} target="_blank" rel="noreferrer" />}>
+        <Button render={<Link to={env.VITE_APP_URL} target="_blank" rel="noreferrer" />}>
           <EyeIcon size={16} />
           View public page
         </Button>

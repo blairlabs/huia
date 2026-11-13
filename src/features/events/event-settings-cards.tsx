@@ -296,65 +296,64 @@ export function EventDetailsSettingsCard({ event }: { event: EventDoc }) {
   useSyncedForm(form, event.updatedAt, event._id, () => generalDraft(event));
 
   return (
-    <Card>
+    <Card
+      render={
+        <form
+          onSubmit={(e) => {
+            e.preventDefault();
+            void form.handleSubmit();
+          }}
+        />
+      }
+    >
       <CardHeader>
         <CardTitle>Details</CardTitle>
       </CardHeader>
-      <form
-        className="contents"
-        onSubmit={(e) => {
-          e.preventDefault();
-          void form.handleSubmit();
-        }}
-      >
-        <form.AppForm>
-          <CardPanel>
-            <Stack gap={4}>
-              <form.AppField name="name">
-                {(field) => <field.TextField id="name" label="Name" required />}
+      <form.AppForm>
+        <CardPanel>
+          <Stack gap={4}>
+            <form.AppField name="name">
+              {(field) => <field.TextField id="name" label="Name" required />}
+            </form.AppField>
+            <form.AppField name="slug">
+              {(field) => <field.TextField id="slug" label="URL slug" required />}
+            </form.AppField>
+            <FormFieldset legend="Dates" className="grid gap-4 sm:grid-cols-2">
+              <form.AppField name="startDate">
+                {(field) => <field.DateField id="start" label="Start" />}
               </form.AppField>
-              <form.AppField name="slug">
-                {(field) => <field.TextField id="slug" label="URL slug" required />}
+              <form.AppField name="endDate">
+                {(field) => <field.DateField id="end" label="End" />}
               </form.AppField>
-              <FormFieldset legend="Dates" className="grid gap-4 sm:grid-cols-2">
-                <form.AppField name="startDate">
-                  {(field) => <field.DateField id="start" label="Start" />}
-                </form.AppField>
-                <form.AppField name="endDate">
-                  {(field) => <field.DateField id="end" label="End" />}
-                </form.AppField>
-              </FormFieldset>
-              <form.AppField name="location">
-                {() => <EventLocationField id="location" />}
-              </form.AppField>
-              <form.AppField name="contactEmail">
-                {(field) => <field.TextField id="contact" label="Contact email" type="email" />}
-              </form.AppField>
+            </FormFieldset>
+            <form.AppField name="location">
+              {() => <EventLocationField id="location" />}
+            </form.AppField>
+            <form.AppField name="contactEmail">
+              {(field) => <field.TextField id="contact" label="Contact email" type="email" />}
+            </form.AppField>
 
-              <EventImageUpload eventId={event._id} currentPreview={event.imagePreview} />
+            <EventImageUpload eventId={event._id} currentPreview={event.imagePreview} />
 
-              <form.AppField name="description">
-                {(field) => (
-                  <Stack gap={2}>
-                    <CardTitle>Public content</CardTitle>
-                    <RichTextEditor value={field.state.value} onChange={field.handleChange} />
-                  </Stack>
-                )}
-              </form.AppField>
-            </Stack>
-          </CardPanel>
-          <CardFooter>
-            <form.SubmitButton pendingLabel="Saving…" requireDirty>
-              Save changes
-            </form.SubmitButton>
-          </CardFooter>
-          <form.Subscribe selector={(state) => !state.isDefaultValue}>
-            {(hasChanges) => (
-              <UnsavedChangesGuard when={hasChanges} onDiscard={() => form.reset()} />
-            )}
-          </form.Subscribe>
-        </form.AppForm>
-      </form>
+            <form.AppField name="description">
+              {(field) => (
+                <Stack gap={2}>
+                  <Label>Public content</Label>
+                  <RichTextEditor value={field.state.value} onChange={field.handleChange} />
+                </Stack>
+              )}
+            </form.AppField>
+          </Stack>
+        </CardPanel>
+        <CardFooter>
+          <form.SubmitButton pendingLabel="Saving…" requireDirty>
+            Save changes
+          </form.SubmitButton>
+        </CardFooter>
+        <form.Subscribe selector={(state) => !state.isDefaultValue}>
+          {(hasChanges) => <UnsavedChangesGuard when={hasChanges} onDiscard={() => form.reset()} />}
+        </form.Subscribe>
+      </form.AppForm>
     </Card>
   );
 }
@@ -390,44 +389,43 @@ export function EventWaitlistSettingsCard({ event }: { event: EventDoc }) {
   useSyncedForm(form, event.updatedAt, event._id, () => waitlistDraft(event));
 
   return (
-    <Card>
+    <Card
+      render={
+        <form
+          onSubmit={(e) => {
+            e.preventDefault();
+            void form.handleSubmit();
+          }}
+        />
+      }
+    >
       <CardHeader>
         <CardTitle>Waitlist</CardTitle>
       </CardHeader>
-      <form
-        className="contents"
-        onSubmit={(e) => {
-          e.preventDefault();
-          void form.handleSubmit();
-        }}
-      >
-        <form.AppForm>
-          <CardPanel>
-            <Stack gap={4}>
-              <form.AppField name="confirmationText">
-                {(field) => (
-                  <field.TextareaField
-                    id="waitlist-confirmation"
-                    label="Confirmation text"
-                    description="Shown after someone joins the waitlist. Leave blank for the default message."
-                    rows={4}
-                  />
-                )}
-              </form.AppField>
-            </Stack>
-          </CardPanel>
-          <CardFooter>
-            <form.SubmitButton pendingLabel="Saving…" requireDirty>
-              Save changes
-            </form.SubmitButton>
-          </CardFooter>
-          <form.Subscribe selector={(state) => !state.isDefaultValue}>
-            {(hasChanges) => (
-              <UnsavedChangesGuard when={hasChanges} onDiscard={() => form.reset()} />
-            )}
-          </form.Subscribe>
-        </form.AppForm>
-      </form>
+      <form.AppForm>
+        <CardPanel>
+          <Stack gap={4}>
+            <form.AppField name="confirmationText">
+              {(field) => (
+                <field.TextareaField
+                  id="waitlist-confirmation"
+                  label="Confirmation text"
+                  description="Shown after someone joins the waitlist. Leave blank for the default message."
+                  rows={4}
+                />
+              )}
+            </form.AppField>
+          </Stack>
+        </CardPanel>
+        <CardFooter>
+          <form.SubmitButton pendingLabel="Saving…" requireDirty>
+            Save changes
+          </form.SubmitButton>
+        </CardFooter>
+        <form.Subscribe selector={(state) => !state.isDefaultValue}>
+          {(hasChanges) => <UnsavedChangesGuard when={hasChanges} onDiscard={() => form.reset()} />}
+        </form.Subscribe>
+      </form.AppForm>
     </Card>
   );
 }
@@ -467,74 +465,73 @@ export function EventRegistrationSettingsCard({ event }: { event: EventDoc }) {
   useSyncedForm(form, event.updatedAt, event._id, () => registrationDraft(event));
 
   return (
-    <Card>
+    <Card
+      render={
+        <form
+          onSubmit={(e) => {
+            e.preventDefault();
+            void form.handleSubmit();
+          }}
+        />
+      }
+    >
       <CardHeader>
         <CardTitle>Registration</CardTitle>
       </CardHeader>
-      <form
-        className="contents"
-        onSubmit={(e) => {
-          e.preventDefault();
-          void form.handleSubmit();
-        }}
-      >
-        <form.AppForm>
-          <CardPanel>
-            <Stack gap={4}>
-              <form.AppField name="allowMultipleRegistrationsPerEmail">
-                {(field) => (
-                  <field.SwitchField
-                    id="allow-multiple-registrations-per-email"
-                    label="Allow multiple registrations per email"
-                    description="Let several registrations share one email, such as a parent registering two children. When off, each email can register once."
-                    inline
-                  />
-                )}
-              </form.AppField>
+      <form.AppForm>
+        <CardPanel>
+          <Stack gap={4}>
+            <form.AppField name="allowMultipleRegistrationsPerEmail">
+              {(field) => (
+                <field.SwitchField
+                  id="allow-multiple-registrations-per-email"
+                  label="Allow multiple registrations per email"
+                  description="Let several registrations share one email, such as a parent registering two children. When off, each email can register once."
+                  inline
+                />
+              )}
+            </form.AppField>
 
-              <form.AppField name="limitCapacity">
-                {(field) => (
-                  <field.SwitchField
-                    id="limit-capacity"
-                    label="Limit capacity"
-                    description="The most people who can register. A paid checkout in progress holds a spot until it's paid or expires (about 35 minutes). Lowering the limit doesn't cancel checkouts already in progress."
-                    inline
-                  />
-                )}
-              </form.AppField>
+            <form.AppField name="limitCapacity">
+              {(field) => (
+                <field.SwitchField
+                  id="limit-capacity"
+                  label="Limit capacity"
+                  description="The most people who can register. A paid checkout in progress holds a spot until it's paid or expires (about 35 minutes). Lowering the limit doesn't cancel checkouts already in progress."
+                  inline
+                />
+              )}
+            </form.AppField>
 
-              <form.Subscribe selector={(state) => state.values.limitCapacity}>
-                {(limitCapacity) =>
-                  limitCapacity ? (
-                    <form.AppField name="capacity">
-                      {(field) => (
-                        <field.NumberInputField
-                          id="capacity"
-                          label="Capacity"
-                          min={1}
-                          max={MAX_EVENT_CAPACITY}
-                          step={1}
-                          required
-                        />
-                      )}
-                    </form.AppField>
-                  ) : null
-                }
-              </form.Subscribe>
-            </Stack>
-          </CardPanel>
-          <CardFooter>
-            <form.SubmitButton pendingLabel="Saving…" requireDirty>
-              Save changes
-            </form.SubmitButton>
-          </CardFooter>
-          <form.Subscribe selector={(state) => !state.isDefaultValue}>
-            {(hasChanges) => (
-              <UnsavedChangesGuard when={hasChanges} onDiscard={() => form.reset()} />
-            )}
-          </form.Subscribe>
-        </form.AppForm>
-      </form>
+            <form.Subscribe selector={(state) => state.values.limitCapacity}>
+              {(limitCapacity) =>
+                limitCapacity ? (
+                  <form.AppField name="capacity">
+                    {(field) => (
+                      <field.NumberInputField
+                        id="capacity"
+                        label="Capacity"
+                        min={1}
+                        max={MAX_EVENT_CAPACITY}
+                        step={1}
+                        required
+                      />
+                    )}
+                  </form.AppField>
+                ) : null
+              }
+            </form.Subscribe>
+          </Stack>
+        </CardPanel>
+        <CardFooter>
+          <form.SubmitButton pendingLabel="Saving…" requireDirty>
+            Save changes
+          </form.SubmitButton>
+        </CardFooter>
+        <form.Subscribe selector={(state) => !state.isDefaultValue}>
+          {(hasChanges) => <UnsavedChangesGuard when={hasChanges} onDiscard={() => form.reset()} />}
+        </form.Subscribe>
+      </form.AppForm>
     </Card>
   );
 }
@@ -570,69 +567,66 @@ export function EventPricingSettingsCard({ event }: { event: EventDoc }) {
   useSyncedForm(form, event.updatedAt, event._id, () => pricingDraft(event));
 
   return (
-    <Card>
+    <Card
+      render={
+        <form
+          onSubmit={(e) => {
+            e.preventDefault();
+            void form.handleSubmit();
+          }}
+        />
+      }
+    >
       <CardHeader>
         <CardTitle>Ticket pricing</CardTitle>
       </CardHeader>
-      <form
-        className="contents"
-        onSubmit={(e) => {
-          e.preventDefault();
-          void form.handleSubmit();
-        }}
-      >
-        <form.AppForm>
-          <CardPanel>
-            <Stack gap={4}>
-              <form.AppField name="isPaid">
-                {(field) => (
-                  <field.SwitchField
-                    id="paid-event"
-                    label="Paid event"
-                    description="Charge participants to register."
-                    inline
-                  />
-                )}
-              </form.AppField>
+      <form.AppForm>
+        <CardPanel>
+          <Stack gap={4}>
+            <form.AppField name="isPaid">
+              {(field) => (
+                <field.SwitchField
+                  id="paid-event"
+                  label="Paid event"
+                  description="Charge participants to register."
+                  inline
+                />
+              )}
+            </form.AppField>
 
-              <form.Subscribe selector={(state) => state.values.isPaid}>
-                {(isPaid) =>
-                  isPaid ? (
-                    <form.AppField name="ticketPrice">
-                      {(field) => (
-                        <Stack gap={2}>
-                          <field.NumberInputField
-                            id="ticket-price"
-                            label="Price (NZD)"
-                            min={0.5}
-                            step={0.01}
-                            format={NZD_INPUT_FORMAT}
-                            placeholder="$25.00"
-                            required
-                          />
-                          <Text variant="muted">Paid tickets must be at least $0.50.</Text>
-                        </Stack>
-                      )}
-                    </form.AppField>
-                  ) : (
-                    <Text variant="muted">Registration will be free for participants.</Text>
-                  )
-                }
-              </form.Subscribe>
-            </Stack>
-          </CardPanel>
-          <CardFooter>
-            <form.SubmitButton pendingLabel="Saving…" requireDirty>
-              Save changes
-            </form.SubmitButton>
-          </CardFooter>
-          <form.Subscribe selector={(state) => !state.isDefaultValue}>
-            {(hasChanges) => (
-              <UnsavedChangesGuard when={hasChanges} onDiscard={() => form.reset()} />
-            )}
-          </form.Subscribe>
-        </form.AppForm>
-      </form>
+            <form.Subscribe selector={(state) => state.values.isPaid}>
+              {(isPaid) =>
+                isPaid ? (
+                  <form.AppField name="ticketPrice">
+                    {(field) => (
+                      <field.NumberInputField
+                        id="ticket-price"
+                        label="Price (NZD)"
+                        description="Paid tickets must be at least $0.50."
+                        min={0.5}
+                        step={0.01}
+                        format={NZD_INPUT_FORMAT}
+                        placeholder="$25.00"
+                        required
+                      />
+                    )}
+                  </form.AppField>
+                ) : (
+                  <Text variant="muted">Registration will be free for participants.</Text>
+                )
+              }
+            </form.Subscribe>
+          </Stack>
+        </CardPanel>
+        <CardFooter>
+          <form.SubmitButton pendingLabel="Saving…" requireDirty>
+            Save changes
+          </form.SubmitButton>
+        </CardFooter>
+        <form.Subscribe selector={(state) => !state.isDefaultValue}>
+          {(hasChanges) => <UnsavedChangesGuard when={hasChanges} onDiscard={() => form.reset()} />}
+        </form.Subscribe>
+      </form.AppForm>
     </Card>
   );
 }

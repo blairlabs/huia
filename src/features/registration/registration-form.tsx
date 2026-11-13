@@ -208,7 +208,7 @@ export function RegistrationForm({
                     {isPaid ? "Continue to payment" : "Complete registration"}
                   </form.SubmitButton>
                 </form.AppForm>
-                <Text variant="muted">
+                <Text variant="caption">
                   {isPaid
                     ? "You'll complete payment on Stripe."
                     : "A ticket will be emailed to you."}

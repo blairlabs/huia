@@ -52,14 +52,13 @@ export function EventOverviewActions({
     <Row gap={2} className="flex-wrap justify-end">
       {isAdmin ? <DuplicateEventDialog eventId={eventId} eventName={eventName} /> : null}
       {showView ? (
-        <Button size="lg" render={<Link to={publicUrl} target="_blank" rel="noreferrer" />}>
+        <Button render={<Link to={publicUrl} target="_blank" rel="noreferrer" />}>
           <EyeIcon size={16} />
           View
         </Button>
       ) : null}
       {showTransition && primaryTransition ? (
         <Button
-          size="lg"
           onClick={() => void transition(primaryTransition)}
           disabled={pendingStatus !== null}
         >

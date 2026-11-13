@@ -146,7 +146,7 @@ export function ComposeForm({
             </form.AppField>
 
             <FormFieldset legend="Insert a variable" className="gap-2">
-              <Text variant="muted">
+              <Text variant="caption">
                 Adds to the {activeField === "subject" ? "subject" : "message"}. Each is replaced
                 with the participant&apos;s details when sent.
               </Text>

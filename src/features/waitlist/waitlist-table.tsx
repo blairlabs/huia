@@ -165,6 +165,7 @@ export function WaitlistDataTable({
       toolbar={
         <>
           <Input
+            size="sm"
             placeholder="Search by name or email…"
             value={globalFilterValue}
             onChange={(e) => setGlobalFilterValue(e.target.value)}

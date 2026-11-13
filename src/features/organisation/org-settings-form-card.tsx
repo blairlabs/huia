@@ -47,34 +47,35 @@ export function OrgSettingsFormCard({
   children: ReactNode;
 }) {
   return (
-    <Card>
+    <Card
+      render={
+        <form
+          onSubmit={(e) => {
+            e.preventDefault();
+            void form.handleSubmit();
+          }}
+        />
+      }
+    >
       <CardHeader>
         <CardTitle>{title}</CardTitle>
         {description ? <CardDescription>{description}</CardDescription> : null}
       </CardHeader>
-      <form
-        className="contents"
-        onSubmit={(e) => {
-          e.preventDefault();
-          void form.handleSubmit();
-        }}
-      >
-        <form.AppForm>
-          <CardPanel>
-            <Stack gap={4}>{children}</Stack>
-          </CardPanel>
-          <CardFooter>
-            {isAdmin ? (
-              <SubmitButton pendingLabel="Saving…" requireDirty requireNonEmpty={requireNonEmpty}>
-                {submitLabel}
-              </SubmitButton>
-            ) : (
-              <Text variant="muted">Only admins can edit organisation settings.</Text>
-            )}
-          </CardFooter>
-          {isAdmin ? <OrgSettingsUnsavedGuard /> : null}
-        </form.AppForm>
-      </form>
+      <form.AppForm>
+        <CardPanel>
+          <Stack gap={4}>{children}</Stack>
+        </CardPanel>
+        <CardFooter>
+          {isAdmin ? (
+            <SubmitButton pendingLabel="Saving…" requireDirty requireNonEmpty={requireNonEmpty}>
+              {submitLabel}
+            </SubmitButton>
+          ) : (
+            <Text variant="muted">Only admins can edit organisation settings.</Text>
+          )}
+        </CardFooter>
+        {isAdmin ? <OrgSettingsUnsavedGuard /> : null}
+      </form.AppForm>
     </Card>
   );
 }

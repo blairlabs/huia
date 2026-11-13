@@ -285,6 +285,7 @@ export function ParticipantsDataTable({
       toolbar={
         <>
           <Input
+            size="sm"
             placeholder="Search by name or email…"
             value={globalFilter}
             onChange={(e) => setGlobalFilter(e.target.value)}

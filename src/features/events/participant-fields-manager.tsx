@@ -9,7 +9,14 @@ import { api } from "@/convex/_generated/api";
 import type { Id } from "@/convex/_generated/dataModel";
 import { useAppForm, useAppFormContext } from "@/components/forms/form";
 import { Button } from "@/components/ui/button";
-import { Card, CardPanel, CardHeader, CardTitle } from "@/components/ui/card";
+import {
+  Card,
+  CardAction,
+  CardDescription,
+  CardHeader,
+  CardPanel,
+  CardTitle,
+} from "@/components/ui/card";
 import { Empty, EmptyDescription, EmptyHeader, EmptyTitle } from "@/components/ui/empty";
 import {
   Dialog,
@@ -120,6 +127,7 @@ function ParticipantFieldFormFields({
           <field.SelectField
             id={`${idPrefix}-type`}
             label="Type"
+            description={typeDisabledHint}
             disabled={typeDisabled}
             placeholder="Select type"
             options={[
@@ -131,7 +139,6 @@ function ParticipantFieldFormFields({
           />
         )}
       </form.AppField>
-      {typeDisabledHint ? <Text variant="muted">{typeDisabledHint}</Text> : null}
       <form.Subscribe selector={(state) => state.values.type}>
         {(type) =>
           type === "select" ? (
@@ -204,20 +211,15 @@ function ParticipantFieldsManagerSkeleton() {
     <Card>
       <CardHeader>
         <CardTitleSkeleton className="w-28" />
+        <LineSkeleton className="text-sm text-muted-foreground w-80 max-w-full" />
+        <CardAction>
+          <Skeleton className="h-7 w-[5.75rem] shrink-0 rounded-[min(var(--radius-md),12px)]" />
+        </CardAction>
       </CardHeader>
       <CardPanel>
-        <Stack gap={4}>
-          <Row className="justify-between">
-            <Stack gap={0}>
-              <LineSkeleton className="text-sm leading-none font-medium w-36" />
-              <LineSkeleton className="text-sm text-muted-foreground w-80 max-w-full" />
-            </Stack>
-            <Skeleton className="h-7 w-[5.75rem] shrink-0 rounded-[min(var(--radius-md),12px)]" />
-          </Row>
-          <Stack gap={2}>
-            <FieldCardSkeleton showRequiredBadge />
-            <FieldCardSkeleton />
-          </Stack>
+        <Stack gap={2}>
+          <FieldCardSkeleton showRequiredBadge />
+          <FieldCardSkeleton />
         </Stack>
       </CardPanel>
     </Card>
@@ -240,17 +242,13 @@ export function ParticipantFieldsManager({ eventId }: { eventId: Id<"events"> })
     <Card>
       <CardHeader>
         <CardTitle>Participant fields</CardTitle>
+        <CardDescription>Questions participants answer when they register.</CardDescription>
+        <CardAction>
+          <AddFieldDialog eventId={eventId} disabled={active.length >= MAX_PARTICIPANT_FIELDS} />
+        </CardAction>
       </CardHeader>
       <CardPanel>
         <Stack gap={4}>
-          <Row className="justify-between">
-            <Stack gap={0}>
-              <Label>Active fields</Label>
-              <Text variant="muted">Questions participants answer when they register.</Text>
-            </Stack>
-            <AddFieldDialog eventId={eventId} disabled={active.length >= MAX_PARTICIPANT_FIELDS} />
-          </Row>
-
           {hasActiveFields ? (
             <Stack gap={2}>
               {active.map((field) => (
@@ -286,7 +284,7 @@ export function ParticipantFieldsManager({ eventId }: { eventId: Id<"events"> })
               <Row className="justify-between">
                 <Stack gap={0}>
                   <Label>Archived fields</Label>
-                  <Text variant="muted">
+                  <Text variant="caption">
                     <span className="tabular-nums">{archived.length}</span> archived field(s)
                   </Text>
                 </Stack>

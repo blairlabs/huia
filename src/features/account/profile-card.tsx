@@ -20,7 +20,7 @@ import { UploadDropzone, type CurrentPreview } from "@/components/ui/upload";
 import { Stack } from "@/components/layout";
 import { Field, FieldDescription, FieldLabel } from "@/components/ui/field";
 import { Input } from "@/components/ui/input";
-import { Text } from "@/components/text";
+import { Label } from "@/components/ui/label";
 import { resizeImage } from "@/lib/resize-image";
 import { uploadFileWithWorkflow } from "@/lib/upload-workflow";
 import { currentUserQuery } from "@/lib/convex-queries";
@@ -123,7 +123,16 @@ function ProfileForm({ user }: { user: Doc<"users"> }) {
     : null;
 
   return (
-    <Card>
+    <Card
+      render={
+        <form
+          onSubmit={(e) => {
+            e.preventDefault();
+            void form.handleSubmit();
+          }}
+        />
+      }
+    >
       <CardHeader>
         <CardTitle>Profile</CardTitle>
         <CardDescription>
@@ -131,57 +140,47 @@ function ProfileForm({ user }: { user: Doc<"users"> }) {
           sign-ins leave them alone.
         </CardDescription>
       </CardHeader>
-      <form
-        className="contents"
-        onSubmit={(e) => {
-          e.preventDefault();
-          void form.handleSubmit();
-        }}
-      >
-        <form.AppForm>
-          <CardPanel>
-            <Stack gap={4}>
-              <Stack gap={2}>
-                <Text className="font-medium text-foreground">Photo</Text>
-                <UploadDropzone
-                  accept="image/webp,image/png,image/jpeg"
-                  maxBytes={AVATAR_SOURCE_MAX_BYTES}
-                  disabled={uploading}
-                  busy={uploading}
-                  onUpload={handleFiles}
-                  currentPreview={preview}
-                  chooseLabel={preview ? "Change" : "Upload"}
-                  onRemove={preview ? handleRemove : undefined}
-                  aria-label="Upload profile photo"
-                />
-              </Stack>
-
-              <form.AppField name="name">
-                {(field) => <field.TextField id="profile-name" label="Name" required />}
-              </form.AppField>
-
-              <Field>
-                <FieldLabel htmlFor="profile-email">Email *</FieldLabel>
-                <Input id="profile-email" type="email" value={user.email} readOnly required />
-                <FieldDescription>
-                  Your email comes from your sign-in account. Sign in with a different address to
-                  change it.
-                </FieldDescription>
-              </Field>
+      <form.AppForm>
+        <CardPanel>
+          <Stack gap={4}>
+            <Stack gap={2}>
+              <Label>Photo</Label>
+              <UploadDropzone
+                accept="image/webp,image/png,image/jpeg"
+                maxBytes={AVATAR_SOURCE_MAX_BYTES}
+                disabled={uploading}
+                busy={uploading}
+                onUpload={handleFiles}
+                currentPreview={preview}
+                chooseLabel={preview ? "Change" : "Upload"}
+                onRemove={preview ? handleRemove : undefined}
+                aria-label="Upload profile photo"
+              />
             </Stack>
-          </CardPanel>
-          <CardFooter>
-            <form.SubmitButton pendingLabel="Saving…" requireDirty requireNonEmpty={["name"]}>
-              Save changes
-            </form.SubmitButton>
-          </CardFooter>
-          <form.Subscribe selector={(state) => !state.isDefaultValue}>
-            {(hasChanges) => (
-              <UnsavedChangesGuard when={hasChanges} onDiscard={() => form.reset()} />
-            )}
-          </form.Subscribe>
-        </form.AppForm>
-      </form>
+
+            <form.AppField name="name">
+              {(field) => <field.TextField id="profile-name" label="Name" required />}
+            </form.AppField>
+
+            <Field>
+              <FieldLabel htmlFor="profile-email">Email *</FieldLabel>
+              <Input id="profile-email" type="email" value={user.email} readOnly required />
+              <FieldDescription>
+                Your email comes from your sign-in account. Sign in with a different address to
+                change it.
+              </FieldDescription>
+            </Field>
+          </Stack>
+        </CardPanel>
+        <CardFooter>
+          <form.SubmitButton pendingLabel="Saving…" requireDirty requireNonEmpty={["name"]}>
+            Save changes
+          </form.SubmitButton>
+        </CardFooter>
+        <form.Subscribe selector={(state) => !state.isDefaultValue}>
+          {(hasChanges) => <UnsavedChangesGuard when={hasChanges} onDiscard={() => form.reset()} />}
+        </form.Subscribe>
+      </form.AppForm>
     </Card>
   );
 }

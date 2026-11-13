@@ -42,7 +42,7 @@ function Communications() {
 
   return (
     <Stack gap={6}>
-      <Row className="justify-between">
+      <Row className="items-start justify-between">
         <Stack gap={1}>
           <Text variant="title">Communications</Text>
           <Text variant="muted">Email your participants, now or scheduled.</Text>

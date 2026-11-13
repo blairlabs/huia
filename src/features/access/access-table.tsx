@@ -131,6 +131,7 @@ export function AccessTable({ list, currentUserId }: { list: PeopleList; current
     <Stack gap={4}>
       <Row className="justify-between">
         <Input
+          size="sm"
           placeholder="Search by name or email…"
           value={search}
           onChange={(e) => setSearch(e.target.value)}

@@ -10,14 +10,7 @@ import { api } from "@/convex/_generated/api";
 import type { Id } from "@/convex/_generated/dataModel";
 import { asId } from "@/lib/ids";
 import { Button } from "@/components/ui/button";
-import {
-  Card,
-  CardPanel,
-  CardDescription,
-  CardFooter,
-  CardHeader,
-  CardTitle,
-} from "@/components/ui/card";
+import { Card, CardPanel, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { Spinner } from "@/components/ui/spinner";
 import { Row, Stack } from "@/components/layout";
 import { Text } from "@/components/text";
@@ -302,7 +295,7 @@ function PrintablesEditor({
               <CardTitle>Download</CardTitle>
               <CardDescription>Generate a print-ready PDF.</CardDescription>
             </CardHeader>
-            <CardFooter className="flex-col items-stretch gap-3">
+            <CardPanel className="flex flex-col gap-3">
               {draftError && selectedRegistrations.length > 0 ? (
                 <Text variant="muted" className="text-destructive text-sm">
                   {draftError}
@@ -327,7 +320,7 @@ function PrintablesEditor({
                   {downloading ? "Generating…" : "Download PDF"}
                 </Button>
               </Row>
-            </CardFooter>
+            </CardPanel>
           </Card>
         </Stack>
       </div>

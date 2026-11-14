@@ -33,7 +33,7 @@ _Avoid_: Theme, brand kit
 Three optional https URLs on the Organisation: event terms, privacy policy, and refund policy. Empty hides that link. Lectern does not render the policy body; public pages open the Organisation's own pages in a new tab, and a paid Checkout shows the refund policy beside the price and on Stripe's payment page.
 
 **Time zone**:
-The Organisation's IANA time zone. It decides when "today" begins for the public Events list and how scheduled and sent times are shown. It does not change Event dates: those are all-day calendar days.
+The Organisation's IANA time zone. It decides when "today" begins for the public Events list, how scheduled and sent times are shown, and which instant an Event's start and end times name in a calendar file. It does not change Event dates or times: those are the Organisation's local calendar days and wall-clock times.
 _Avoid_: Locale, region, timezone
 
 **Organisation page**:
@@ -47,7 +47,7 @@ _Avoid_: Listing
 ### Events and registration
 
 **Event**:
-A dated gathering run by the Organisation that people can register for, at `/events/$event`. An Event is all-day and spans its start through end dates inclusive (a single day when only the start is set); it has no start date until one is set. Slugs are unique across the site.
+A dated gathering run by the Organisation that people can register for, at `/events/$event`. An Event spans its start through end dates inclusive (a single day when only the start is set); it has no start date until one is set. An Event is all-day unless it has a start time; a timed Event may also have an end time, which can fall on a later end date for an Event that runs past midnight. Slugs are unique across the site.
 _Avoid_: Meeting, listing
 
 **Location**:

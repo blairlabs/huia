@@ -1,5 +1,10 @@
 import { expect, test } from "vitest";
-import { canonicalTimeZone, isValidTimeZone, todayInTimeZone } from "@/shared/time-zone";
+import {
+  canonicalTimeZone,
+  isValidTimeZone,
+  todayInTimeZone,
+  zonedWallClockToInstant,
+} from "@/shared/time-zone";
 
 test("today follows the zone's calendar day, not UTC", () => {
   expect(todayInTimeZone("Pacific/Auckland", Date.UTC(2026, 0, 1, 10))).toBe(Date.UTC(2026, 0, 1));
@@ -27,4 +32,16 @@ test("zone identifiers are validated and canonicalised", () => {
   expect(isValidTimeZone("")).toBe(false);
   expect(canonicalTimeZone("utc")).toBe("UTC");
   expect(canonicalTimeZone("Not/AZone")).toBeUndefined();
+});
+
+test("a wall-clock time converts to the instant it names in that zone", () => {
+  expect(zonedWallClockToInstant(Date.UTC(2026, 0, 15, 9), "Pacific/Auckland")).toBe(
+    Date.UTC(2026, 0, 14, 20),
+  );
+  expect(zonedWallClockToInstant(Date.UTC(2026, 6, 15, 9), "Pacific/Auckland")).toBe(
+    Date.UTC(2026, 6, 14, 21),
+  );
+  expect(zonedWallClockToInstant(Date.UTC(2026, 6, 15, 9), "America/New_York")).toBe(
+    Date.UTC(2026, 6, 15, 13),
+  );
 });

@@ -14,7 +14,7 @@ import { OrgBrand } from "@/components/org-brand";
 import { QRCode } from "@/components/qr-code";
 import { TicketSkeleton } from "@/components/public/public-page-skeletons";
 import { formatEventDates } from "@/lib/format";
-import { buildAllDayEventIcs, downloadIcs, icsFilename } from "@/features/tickets/ics";
+import { buildEventIcs, downloadIcs, icsFilename } from "@/features/tickets/ics";
 import {
   initialRollingQrState,
   transitionRollingQr,
@@ -117,13 +117,15 @@ export function TicketPage({ token }: { token: string }) {
   }
 
   function handleAddToCalendar() {
-    if (event.startDate == null) return;
+    const { startDate } = event;
 
-    const ics = buildAllDayEventIcs({
+    if (startDate == null) return;
+
+    const ics = buildEventIcs({
       uid: `ticket-${token}@lectern`,
       title: event.name,
-      startDate: event.startDate,
-      endDate: event.endDate,
+      schedule: { ...event, startDate },
+      timeZone: org.timeZone,
       location: event.location,
       description: window.location.href,
     });
@@ -139,7 +141,7 @@ export function TicketPage({ token }: { token: string }) {
           <Stack gap={6} className="items-center text-center">
             <Stack gap={1} className="items-center">
               <Text variant="title">{event.name}</Text>
-              <Text variant="muted">{formatEventDates(event.startDate, event.endDate)}</Text>
+              <Text variant="muted">{formatEventDates(event)}</Text>
               {event.location ? <Text variant="muted">{event.location}</Text> : null}
             </Stack>
 

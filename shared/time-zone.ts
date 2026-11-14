@@ -56,6 +56,55 @@ export function todayInTimeZone(timeZone: string, now: number = Date.now()): num
   return Date.UTC(year, month - 1, day);
 }
 
+const offsetFormatters = new Map<string, Intl.DateTimeFormat>();
+
+function offsetFormatterFor(timeZone: string): Intl.DateTimeFormat {
+  const cached = offsetFormatters.get(timeZone);
+
+  if (cached) return cached;
+
+  const formatter = new Intl.DateTimeFormat("en-NZ", {
+    timeZone,
+    hourCycle: "h23",
+    year: "numeric",
+    month: "numeric",
+    day: "numeric",
+    hour: "numeric",
+    minute: "numeric",
+    second: "numeric",
+  });
+
+  offsetFormatters.set(timeZone, formatter);
+
+  return formatter;
+}
+
+function zoneOffsetAt(timeZone: string, instant: number): number {
+  const parts: Partial<Record<Intl.DateTimeFormatPartTypes, number>> = {};
+
+  for (const part of offsetFormatterFor(timeZone).formatToParts(new Date(instant))) {
+    parts[part.type] = Number(part.value);
+  }
+
+  const wallClock = Date.UTC(
+    parts.year ?? 0,
+    (parts.month ?? 1) - 1,
+    parts.day ?? 1,
+    parts.hour ?? 0,
+    parts.minute ?? 0,
+    parts.second ?? 0,
+  );
+
+  return wallClock - Math.floor(instant / 1000) * 1000;
+}
+
+export function zonedWallClockToInstant(wallClock: number, timeZone: string): number {
+  const zone = isValidTimeZone(timeZone) ? timeZone : DEFAULT_TIME_ZONE;
+  const guess = wallClock - zoneOffsetAt(zone, wallClock);
+
+  return wallClock - zoneOffsetAt(zone, guess);
+}
+
 export const timeZoneSchema = z
   .string()
   .trim()

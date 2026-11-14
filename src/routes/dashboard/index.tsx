@@ -71,7 +71,7 @@ function OrgOverview() {
               <EventListRow
                 key={event._id}
                 name={event.name}
-                meta={formatEventDates(event.startDate, event.endDate)}
+                meta={formatEventDates(event)}
                 status={event.status}
                 eventId={event._id}
               />

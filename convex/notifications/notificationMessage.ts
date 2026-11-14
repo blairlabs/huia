@@ -1,7 +1,8 @@
 import { v, type Infer, type ObjectType } from "convex/values";
 import { formatPrice } from "@/shared/money";
 import type { EventStatus } from "@/shared/event-status";
-import { formatEventDates, safeText, truncate } from "@/shared/notification-content";
+import { formatEventSchedule } from "@/shared/event-schedule";
+import { safeText, truncate } from "@/shared/notification-content";
 import type { NotificationEventType } from "@/shared/notification-events";
 
 const SUMMARY_LIMIT = 1_024;
@@ -47,6 +48,8 @@ export type NotificationEventSummary = {
   name: string;
   startDate?: number | null;
   endDate?: number | null;
+  startTime?: number | null;
+  endTime?: number | null;
   location?: string | null;
   registeredCount: number;
   waitlistCount: number;
@@ -79,7 +82,7 @@ function field(label: string, value: string, inline: boolean): NotificationMessa
 
 function eventFields(event: NotificationEventSummary): NotificationMessageField[] {
   const fields = [field("Event", event.name, false)];
-  const when = formatEventDates(event.startDate, event.endDate);
+  const when = formatEventSchedule(event);
 
   if (when) fields.push(field("When", when, true));
 

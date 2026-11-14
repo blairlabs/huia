@@ -22,7 +22,7 @@ import {
   buildNotificationMessage,
   type NotificationEventSummary,
 } from "@/convex/notifications/notificationMessage";
-import { formatEventDates } from "@/shared/notification-content";
+import { formatEventSchedule } from "@/shared/event-schedule";
 import { notificationFingerprint } from "@/convex/notifications/notificationConnection";
 import {
   deriveNotificationEmailDeliveryState,
@@ -307,8 +307,10 @@ test("reversed Event dates do not stop a notification", () => {
   const start = Date.UTC(2026, 10, 18);
   const end = Date.UTC(2026, 10, 11);
 
-  expect(() => formatEventDates(start, end)).not.toThrow();
-  expect(formatEventDates(start, end)).toBe("Wednesday, 18 November 2026");
+  expect(() => formatEventSchedule({ startDate: start, endDate: end })).not.toThrow();
+  expect(formatEventSchedule({ startDate: start, endDate: end })).toBe(
+    "Wednesday, 18 November 2026",
+  );
 });
 
 test("long input stays inside Discord's total embed text limit", () => {

@@ -62,7 +62,9 @@ async function seedLocation(
 async function seedEventFields(
   t: ReturnType<typeof convexTest>,
   eventId: Awaited<ReturnType<typeof setUpEvent>>["event"]["_id"],
-  fields: { startDate?: number; endDate?: number; contactEmail?: string },
+  fields: Partial<
+    Pick<Doc<"events">, "startDate" | "endDate" | "startTime" | "endTime" | "contactEmail">
+  >,
 ) {
   await t.run(async (ctx) => {
     await ctx.db.patch("events", eventId, fields);
@@ -337,6 +339,75 @@ test("clearing both dates removes the event from dated listings", async () => {
   expect(updated?.startDate).toBeUndefined();
   expect(updated?.endDate).toBeUndefined();
   expect(updated?.lastDaySort).toBe(Number.MAX_SAFE_INTEGER);
+});
+
+const SEVEN_PM = 19 * 60;
+const TWO_AM = 2 * 60;
+
+test("a timed Event can end after midnight on a later day", async () => {
+  const { t, event, asAdmin } = await setUpEvent();
+
+  await seedEventFields(t, event._id, { startDate: START_DATE, startTime: SEVEN_PM });
+
+  await asAdmin.mutation(api.events.update, {
+    eventId: event._id,
+    endDate: START_DATE + DAY_MS,
+    endTime: TWO_AM,
+  });
+
+  const updated = await asAdmin.query(api.events.getById, { eventId: event._id });
+
+  expect(updated?.startTime).toBe(SEVEN_PM);
+  expect(updated?.endTime).toBe(TWO_AM);
+  expect(updated?.lastDaySort).toBe(START_DATE + DAY_MS);
+});
+
+test("an end time before the start time on the same day is rejected", async () => {
+  const { t, event, asAdmin } = await setUpEvent();
+
+  await seedEventFields(t, event._id, { startDate: START_DATE, startTime: SEVEN_PM });
+
+  await expect(
+    asAdmin.mutation(api.events.update, { eventId: event._id, endTime: TWO_AM }),
+  ).rejects.toThrow("End time must be after the start time");
+});
+
+test("a start time needs a start date", async () => {
+  const { event, asAdmin } = await setUpEvent();
+
+  await expect(
+    asAdmin.mutation(api.events.update, { eventId: event._id, startTime: SEVEN_PM }),
+  ).rejects.toThrow("Set a start date before a start time");
+});
+
+test("clearing the start time makes the Event all-day again", async () => {
+  const { t, event, asAdmin } = await setUpEvent();
+
+  await seedEventFields(t, event._id, {
+    startDate: START_DATE,
+    startTime: SEVEN_PM,
+    endTime: SEVEN_PM + 60,
+  });
+
+  await asAdmin.mutation(api.events.update, { eventId: event._id, startTime: null });
+
+  const updated = await asAdmin.query(api.events.getById, { eventId: event._id });
+
+  expect(updated?.startDate).toBe(START_DATE);
+  expect(updated?.startTime).toBeUndefined();
+  expect(updated?.endTime).toBeUndefined();
+});
+
+test("clearing the start date clears its times", async () => {
+  const { t, event, asAdmin } = await setUpEvent();
+
+  await seedEventFields(t, event._id, { startDate: START_DATE, startTime: SEVEN_PM });
+
+  await asAdmin.mutation(api.events.update, { eventId: event._id, startDate: null });
+
+  const updated = await asAdmin.query(api.events.getById, { eventId: event._id });
+
+  expect(updated?.startTime).toBeUndefined();
 });
 
 test("clearing the contact email removes it", async () => {

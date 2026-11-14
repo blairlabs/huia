@@ -229,6 +229,8 @@ export default defineSchema({
     longitude: v.optional(v.number()),
     startDate: v.optional(v.number()),
     endDate: v.optional(v.number()),
+    startTime: v.optional(v.number()),
+    endTime: v.optional(v.number()),
     lastDaySort: v.number(),
     contactEmail: v.optional(v.string()),
     ticketPriceCents: v.number(),

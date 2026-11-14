@@ -18,7 +18,7 @@ export function EventSummary({
       <Text variant="display">{event.name}</Text>
       <Row gap={2} className="text-sm text-muted-foreground">
         <CalendarIcon size={16} />
-        <span>{formatEventDates(event.startDate, event.endDate)}</span>
+        <span>{formatEventDates(event)}</span>
       </Row>
       {event.location ? (
         <Row gap={2} className="text-sm text-muted-foreground">

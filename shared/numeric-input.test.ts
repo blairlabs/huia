@@ -51,6 +51,10 @@ describe("numeric input", () => {
     }
   });
 
+  it("rejects a decimal too large to represent", () => {
+    expect(parseDecimal("9".repeat(309))).toEqual({ ok: false, reason: "not-a-number" });
+  });
+
   it("rejects negative zero", () => {
     expect(parseDecimal("-0")).toEqual({ ok: false, reason: "negative" });
   });

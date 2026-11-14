@@ -26,7 +26,9 @@ export function parseDecimal(input: string): ParsedNumber {
 
   if (text.startsWith("-")) return failed("negative");
 
-  return { ok: true, value: Number(text) };
+  const value = Number(text);
+
+  return Number.isFinite(value) ? { ok: true, value } : failed("not-a-number");
 }
 
 export function parseWholeNumber(input: string): ParsedNumber {

@@ -1,4 +1,3 @@
-import { PendingLabel } from "@/components/pending-label";
 import { useState } from "react";
 import { useAction, useMutation } from "convex/react";
 import { toast, toastError } from "@/lib/toast";
@@ -158,7 +157,7 @@ export function NotificationCard({
           onClick={() => void handleSendTest()}
           disabled={sendingTest || emailUnverified}
         >
-          <PendingLabel pending={sendingTest} label="Send test" pendingLabel="Sending…" />
+          {sendingTest ? "Sending…" : "Send test"}
         </Button>
         {emailUnverified ? (
           <Button type="button" variant="outline" size="sm" onClick={() => setVerifyOpen(true)}>

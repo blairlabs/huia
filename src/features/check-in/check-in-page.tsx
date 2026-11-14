@@ -1,4 +1,3 @@
-import { PendingLabel } from "@/components/pending-label";
 import { useCallback, useState } from "react";
 import { useMutation } from "convex/react";
 import { useQuery } from "@tanstack/react-query";
@@ -132,11 +131,7 @@ export function CheckInPage() {
                           onClick={() => void printBadge(reg)}
                         >
                           <PrinterIcon size={14} />
-                          <PendingLabel
-                            pending={printingRegistrationId === reg._id}
-                            label="Print badge"
-                            pendingLabel="Printing…"
-                          />
+                          {printingRegistrationId === reg._id ? "Printing…" : "Print badge"}
                         </Button>
                         {isCheckedIn && reg.ticket ? (
                           <UndoCheckInDialog

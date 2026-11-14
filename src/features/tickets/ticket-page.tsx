@@ -1,4 +1,3 @@
-import { PendingLabel } from "@/components/pending-label";
 import { useEffect, useState } from "react";
 import { notFound } from "@tanstack/react-router";
 import { useConvex, useAction } from "convex/react";
@@ -173,11 +172,7 @@ export function TicketPage({ token }: { token: string }) {
                 disabled={resending}
                 onClick={() => void handleResend()}
               >
-                <PendingLabel
-                  pending={resending}
-                  label="Email me my ticket again"
-                  pendingLabel="Emailing…"
-                />
+                {resending ? "Emailing…" : "Email me my ticket again"}
               </Button>
 
               {canAddToCalendar ? (

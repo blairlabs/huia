@@ -1,4 +1,3 @@
-import { PendingLabel } from "@/components/pending-label";
 import { useMemo, useState } from "react";
 import { useMutation } from "convex/react";
 import { api } from "@/convex/_generated/api";
@@ -283,7 +282,7 @@ export function ImportParticipantsDialog({
         <DialogFooter>
           {importing ? null : <DialogClose render={<Button variant="ghost" />}>Close</DialogClose>}
           <Button onClick={() => void handleImport()} disabled={!mapped || importing}>
-            <PendingLabel pending={importing} label="Import" pendingLabel="Importing…" />
+            {importing ? "Importing…" : "Import"}
           </Button>
         </DialogFooter>
       </DialogPopup>

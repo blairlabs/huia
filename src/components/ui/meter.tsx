@@ -41,7 +41,7 @@ export function MeterTrack({
 }: MeterPrimitive.Track.Props): React.ReactElement {
   return (
     <MeterPrimitive.Track
-      className={cn("block h-2 w-full overflow-hidden bg-input", className)}
+      className={cn("block h-2 w-full overflow-hidden rounded-full bg-input", className)}
       data-slot="meter-track"
       {...props}
     />
@@ -55,7 +55,7 @@ export function MeterIndicator({
   return (
     <MeterPrimitive.Indicator
       className={cn(
-        "bg-primary transition-[width] duration-300 ease-out motion-reduce:transition-none",
+        "rounded-full bg-primary transition-[width] duration-300 ease-out motion-reduce:transition-none",
         className,
       )}
       data-slot="meter-indicator"

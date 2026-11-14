@@ -4,6 +4,7 @@ import type { EventStatus } from "@/shared/event-status";
 import { formatEventSchedule } from "@/shared/event-schedule";
 import { safeText, truncate } from "@/shared/notification-content";
 import type { NotificationEventType } from "@/shared/notification-events";
+import { notificationDeliverySeedValidator } from "@/convex/lib/emailSendSeed";
 
 const SUMMARY_LIMIT = 1_024;
 const FIELD_LIMIT = 512;
@@ -33,8 +34,7 @@ export const notificationContentValidator = v.union(
 export type NotificationContent = Infer<typeof notificationContentValidator>;
 
 export const notificationDeliveryRequestValidator = {
-  purpose: v.union(v.literal("notification"), v.literal("test")),
-  idempotencyKey: v.string(),
+  seed: notificationDeliverySeedValidator,
   emailErrorLabel: v.string(),
 };
 

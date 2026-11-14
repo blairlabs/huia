@@ -5,6 +5,10 @@ import { internal } from "@/convex/_generated/api";
 import { internalAction } from "@/convex/_generated/server";
 import type { ActionCtx } from "@/convex/_generated/server";
 import type { ConfirmationSendResult } from "@/shared/confirmation-email";
+import {
+  confirmationResendReservationValidator,
+  type ConfirmationResendReservation,
+} from "@/convex/lib/emailSendSeed";
 import { findAppUrl } from "@/convex/lib/appUrl";
 import { renderConfirmationEmail } from "@/convex/communications/emails/confirmation";
 import { renderWaitlistOpenEmail } from "@/convex/communications/emails/waitlistOpen";
@@ -18,9 +22,9 @@ function formatRecipient(name: string, email: string): string {
 
 export async function sendConfirmationEmail(
   ctx: ActionCtx,
-  args: { accessToken: string; idempotencyKey?: string },
+  args: { accessToken: string; resend?: ConfirmationResendReservation },
 ): Promise<ConfirmationSendResult> {
-  const { accessToken, idempotencyKey } = args;
+  const { accessToken, resend } = args;
 
   if (!isEmailConfigured()) return { status: "skipped" };
 
@@ -46,14 +50,16 @@ export async function sendConfirmationEmail(
     replyTo: data.contactEmail,
     subject: `You're registered for ${data.eventName}`,
     html,
-    idempotencyKey: idempotencyKey ?? `confirmation:${accessToken}`,
+    seed: resend
+      ? { purpose: "confirmation-resend", ...resend }
+      : { purpose: "confirmation", ticketId: data.ticketId },
   });
 
   return { status: "sent" };
 }
 
 export const sendConfirmation = internalAction({
-  args: { accessToken: v.string(), idempotencyKey: v.optional(v.string()) },
+  args: { accessToken: v.string(), resend: v.optional(confirmationResendReservationValidator) },
   handler: async (ctx, args) => await sendConfirmationEmail(ctx, args),
 });
 

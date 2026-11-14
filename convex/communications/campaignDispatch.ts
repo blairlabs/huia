@@ -384,7 +384,7 @@ export const enqueueDelivery = internalMutation({
       replyTo: args.replyTo,
       subject: args.subject,
       html: args.html,
-      idempotencyKey: `campaign-delivery:${delivery._id}`,
+      seed: { purpose: "campaign-delivery", deliveryId: delivery._id },
     });
 
     await ctx.db.patch("emailDeliveries", delivery._id, {

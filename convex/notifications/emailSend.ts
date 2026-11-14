@@ -10,6 +10,7 @@ import {
   renderNotificationVerificationEmail,
   type NotificationEmail,
 } from "@/convex/communications/emails/notification";
+import type { NotificationEmailSeed } from "@/convex/lib/emailSendSeed";
 import { isEmailConfigured, sendEmail } from "@/convex/lib/resend";
 import type { NotificationDeliveryOutcome } from "@/convex/notifications/notificationHttp";
 import {
@@ -22,11 +23,27 @@ type NotificationEmailSend = {
   notificationId: Id<"notifications">;
   fingerprint: string;
   address: string;
-  purpose: Doc<"notificationEmailDeliveries">["purpose"];
-  idempotencyKey: string;
+  seed: NotificationEmailSeed;
   fallbackError: string;
   render: () => Promise<NotificationEmail>;
 };
+
+function notificationEmailPurpose(
+  seed: NotificationEmailSeed,
+): Doc<"notificationEmailDeliveries">["purpose"] {
+  switch (seed.purpose) {
+    case "notification":
+      return "notification";
+    case "notification-test":
+      return "test";
+    case "notification-verification":
+      return "verification";
+    default: {
+      const unknown: never = seed;
+      throw new Error(`Unknown notification email seed: ${JSON.stringify(unknown)}`);
+    }
+  }
+}
 
 function failure(error: string): NotificationDeliveryOutcome {
   return { ok: false, status: 0, retryAfterMs: 0, error };
@@ -46,13 +63,13 @@ async function sendRenderedNotificationEmail(
       replyTo: null,
       subject: email.subject,
       html: email.html,
-      idempotencyKey: send.idempotencyKey,
+      seed: send.seed,
     });
 
     await ctx.runMutation(internal.notifications.emailDelivery.recordSent, {
       notificationId: send.notificationId,
       fingerprint: send.fingerprint,
-      purpose: send.purpose,
+      purpose: notificationEmailPurpose(send.seed),
       ...("resendEmailId" in sent
         ? { resendEmailId: sent.resendEmailId }
         : { devOutboxId: sent.devOutboxId }),
@@ -105,8 +122,12 @@ export const sendVerificationEmail = internalAction({
       notificationId,
       fingerprint: data.fingerprint,
       address: data.address,
-      purpose: "verification",
-      idempotencyKey: `notification-verification:${notificationId}:${data.code}`,
+      seed: {
+        purpose: "notification-verification",
+        notificationId,
+        code: data.code,
+        expiresAt: data.expiresAt,
+      },
       fallbackError: "Verification email could not be sent",
       render: () =>
         renderNotificationVerificationEmail({

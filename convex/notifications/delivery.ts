@@ -128,8 +128,11 @@ export const deliver = internalAction({
       context,
       { kind: "message", message: args.message },
       {
-        purpose: "notification",
-        idempotencyKey: `notification-email:${args.deliveryId}`,
+        seed: {
+          purpose: "notification",
+          notificationId: args.notificationId,
+          deliveryId: args.deliveryId,
+        },
         emailErrorLabel: "Email delivery failed",
       },
     );

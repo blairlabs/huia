@@ -290,8 +290,11 @@ export const sendTest = action({
       target,
       { kind: "test" },
       {
-        purpose: "test",
-        idempotencyKey: `notification-test:${crypto.randomUUID()}`,
+        seed: {
+          purpose: "notification-test",
+          notificationId: target.notificationId,
+          testId: crypto.randomUUID(),
+        },
         emailErrorLabel: "Test email failed",
       },
     );

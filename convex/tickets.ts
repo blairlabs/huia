@@ -1,3 +1,4 @@
+import { listParticipantFields } from "@/convex/lib/participantFields";
 import { v, ConvexError } from "convex/values";
 import { internal } from "@/convex/_generated/api";
 import { action, internalQuery, mutation, query } from "@/convex/_generated/server";
@@ -41,8 +42,19 @@ export const getByAccessToken = query({
 
     if (!registration || !event || !org) return null;
 
+    const fields = await listParticipantFields(ctx, event._id);
+
+    const publicIds = new Set(
+      fields.filter((field) => field.filledBy !== "admin").map((field) => String(field._id)),
+    );
+
     return {
-      registration,
+      registration: {
+        ...registration,
+        fieldValues: Object.fromEntries(
+          Object.entries(registration.fieldValues).filter(([id]) => publicIds.has(id)),
+        ),
+      },
       event: {
         name: event.name,
         location: event.location,

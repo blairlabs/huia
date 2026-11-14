@@ -8,7 +8,7 @@ type CsvField = {
   label: string;
 };
 
-export type CsvRegistration = Pick<
+export type CsvRegistration = { _id: string } & Pick<
   FunctionReturnType<typeof api.registrations.exportByIds>[number],
   "attendeeName" | "attendeeEmail" | "checkedIn" | "fieldValues"
 >;
@@ -26,9 +26,16 @@ export function buildParticipantsCsv(
   fields: CsvField[],
   options: { includeHeader?: boolean } = {},
 ) {
-  const headers = ["Name", "Email", "Checked in", ...fields.map((field) => field.label)];
+  const headers = [
+    "Registration ID",
+    "Name",
+    "Email",
+    "Checked in",
+    ...fields.map((field) => field.label),
+  ];
 
   const rows = registrations.map((reg) => [
+    reg._id,
     reg.attendeeName,
     reg.attendeeEmail,
     reg.checkedIn ? "TRUE" : "FALSE",

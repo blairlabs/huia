@@ -212,3 +212,143 @@ test("select options cannot change while a paid checkout holds an answer", async
   ).rejects.toThrow("Cannot change field options after answers exist");
   vi.unstubAllEnvs();
 });
+
+test("admin-only fields are rejected publicly and hidden from event and ticket payloads", async () => {
+  const { t, event, asAdmin, registration, textId } = await setUpEventWithFields();
+  await asAdmin.mutation(api.participantFields.update, {
+    fieldId: textId,
+    filledBy: "admin",
+    required: true,
+  });
+
+  const args = {
+    eventSlug: event.slug,
+    attendeeName: "Ana Ngata",
+    attendeeEmail: "ana@example.com",
+  };
+
+  await expect(
+    t.mutation(api.registrations.register, { ...args, answers: { [textId]: "Secret" } }),
+  ).rejects.toThrow("Only an admin");
+  const result = await t.mutation(api.registrations.register, { ...args, answers: {} });
+
+  const updated = await asAdmin.mutation(api.registrations.importByRegistrationId, {
+    eventId: event._id,
+    rows: [
+      { rowNumber: 2, registrationId: result.registrationId, answers: { [textId]: "Secret" } },
+    ],
+  });
+
+  expect(updated.imported).toBe(1);
+  const ticket = await t.query(api.tickets.getByAccessToken, { accessToken: result.accessToken });
+  expect(ticket?.registration.fieldValues[textId]).toBeUndefined();
+  expect(
+    (await t.run(async (ctx) => await ctx.db.get("registrations", result.registrationId)))
+      ?.fieldValues[textId]?.value,
+  ).toBe("Secret");
+  expect(registration._id).not.toBe(result.registrationId);
+});
+
+test("ID imports distinguish shared emails and reject the entire file on unresolved rows or invalid values", async () => {
+  const { t, event, asAdmin, registration, textId, selectId } = await setUpEventWithFields();
+
+  const second = await t.run(async (ctx) => {
+    const { registration: reg } = await insertRegistration(ctx, { event });
+    await ctx.db.patch("registrations", reg._id, { attendeeEmail: registration.attendeeEmail });
+
+    return reg;
+  });
+
+  const rows = [registration, second].map((reg, i) => ({
+    rowNumber: i + 2,
+    registrationId: reg._id,
+    answers: { [textId]: `Table ${i + 1}` },
+  }));
+
+  const unresolved = await asAdmin.mutation(api.registrations.importByRegistrationId, {
+    eventId: event._id,
+    rows: [...rows, { rowNumber: 4, registrationId: "", answers: {} }],
+  });
+
+  expect(unresolved.imported).toBe(0);
+  expect(unresolved.failed[0].reason).toBe("Missing Registration ID");
+  expect(
+    (await t.run(async (ctx) => await ctx.db.get("registrations", registration._id)))?.fieldValues[
+      textId
+    ],
+  ).toBeUndefined();
+
+  const invalid = await asAdmin.mutation(api.registrations.importByRegistrationId, {
+    eventId: event._id,
+    rows: [...rows, { rowNumber: 4, registrationId: "unknown", answers: {} }],
+  });
+
+  expect(invalid.imported).toBe(0);
+
+  const badOption = await asAdmin.mutation(api.registrations.importByRegistrationId, {
+    eventId: event._id,
+    rows: [{ ...rows[0], answers: { [selectId]: "XL" } }],
+  });
+
+  expect(badOption.imported).toBe(0);
+  expect(
+    (await asAdmin.mutation(api.registrations.importByRegistrationId, { eventId: event._id, rows }))
+      .imported,
+  ).toBe(2);
+
+  for (const [i, reg] of [registration, second].entries()) {
+    expect(
+      (await t.run(async (ctx) => await ctx.db.get("registrations", reg._id)))?.fieldValues[textId]
+        ?.value,
+    ).toBe(`Table ${i + 1}`);
+  }
+});
+
+test("email imports update the matching registration without creating another", async () => {
+  const { t, event, asAdmin, registration, textId } = await setUpEventWithFields();
+
+  const result = await asAdmin.mutation(api.registrations.importBatch, {
+    eventId: event._id,
+    sendConfirmationEmails: false,
+    rows: [
+      {
+        rowNumber: 2,
+        attendeeName: registration.attendeeName,
+        attendeeEmail: registration.attendeeEmail,
+        answers: { [textId]: "Updated" },
+      },
+    ],
+  });
+
+  expect(result.imported).toBe(1);
+  expect(
+    (await t.run(async (ctx) => await ctx.db.get("registrations", registration._id)))?.fieldValues[
+      textId
+    ]?.value,
+  ).toBe("Updated");
+});
+
+test("email imports count every new answer across existing registrations", async () => {
+  const { t, event, asAdmin, registration, textId } = await setUpEventWithFields();
+
+  const second = await t.run(
+    async (ctx) =>
+      (await insertRegistration(ctx, { event, email: "second@example.com" })).registration,
+  );
+
+  const result = await asAdmin.mutation(api.registrations.importBatch, {
+    eventId: event._id,
+    sendConfirmationEmails: false,
+    rows: [registration, second].map((reg, i) => ({
+      rowNumber: i + 2,
+      attendeeName: reg.attendeeName,
+      attendeeEmail: reg.attendeeEmail,
+      answers: { [textId]: "Filled" },
+    })),
+  });
+
+  expect(result.imported).toBe(2);
+  expect(
+    (await t.run(async (ctx) => await ctx.db.get("participantFields", textId)))?.answerCount,
+  ).toBe(2);
+});

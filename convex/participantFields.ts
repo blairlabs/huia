@@ -149,7 +149,7 @@ export const listForParticipantTable = query({
 
 export const create = zMutation({
   args: createParticipantFieldArgs,
-  handler: async (ctx, { eventId, label, type, required, options }) => {
+  handler: async (ctx, { eventId, label, type, required, options, filledBy }) => {
     await requireEventEditable(ctx, eventId);
     const existing = await listParticipantFields(ctx, eventId);
 
@@ -164,6 +164,7 @@ export const create = zMutation({
       label,
       type,
       required,
+      filledBy,
       options,
       order,
       answerCount: 0,

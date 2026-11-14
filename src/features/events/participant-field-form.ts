@@ -11,19 +11,21 @@ import {
 export type ParticipantFieldFormValues = z.input<typeof participantFieldFormSchema>;
 
 export function emptyParticipantFieldForm(): ParticipantFieldFormValues {
-  return { label: "", type: "text", required: false, optionsText: "" };
+  return { label: "", type: "text", required: false, filledBy: "participant", optionsText: "" };
 }
 
 export function participantFieldFormValues(field: {
   label: string;
   type: ParticipantFieldType;
   required: boolean;
+  filledBy?: "participant" | "admin";
   options?: string[];
 }): ParticipantFieldFormValues {
   return {
     label: field.label,
     type: field.type,
     required: field.required,
+    filledBy: field.filledBy ?? "participant",
     optionsText: (field.options ?? []).join("\n"),
   };
 }
@@ -37,6 +39,7 @@ export const participantFieldFormSchema = z
     label: participantFieldLabelSchema,
     type: participantFieldTypeSchema,
     required: z.boolean(),
+    filledBy: z.enum(["participant", "admin"]),
     optionsText: z.string(),
   })
   .superRefine((value, ctx) => {

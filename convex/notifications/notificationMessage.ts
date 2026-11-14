@@ -1,7 +1,8 @@
+import type { Doc } from "@/convex/_generated/dataModel";
 import { v, type Infer, type ObjectType } from "convex/values";
 import { formatPrice } from "@/shared/money";
 import type { EventStatus } from "@/shared/event-status";
-import { formatEventSchedule } from "@/shared/event-schedule";
+import { type EventScheduleEdit, formatEventSchedule } from "@/shared/event-schedule";
 import { safeText, truncate } from "@/shared/notification-content";
 import type { NotificationEventType } from "@/shared/notification-events";
 import { notificationDeliverySeedValidator } from "@/convex/lib/emailSendSeed";
@@ -44,20 +45,17 @@ export type NotificationMessage = Infer<typeof notificationMessageValidator>;
 
 export type NotificationMessageField = NotificationMessage["fields"][number];
 
-export type NotificationEventSummary = {
-  name: string;
-  startDate?: number | null;
-  endDate?: number | null;
-  startTime?: number | null;
-  endTime?: number | null;
-  location?: string | null;
-  registeredCount: number;
-  waitlistCount: number;
-  checkedInCount: number;
-  heldCount: number;
-  capacity: number;
-  status: EventStatus;
-};
+export type NotificationEventSummary = Pick<
+  Doc<"events">,
+  | "name"
+  | "registeredCount"
+  | "waitlistCount"
+  | "checkedInCount"
+  | "heldCount"
+  | "capacity"
+  | "status"
+> &
+  EventScheduleEdit & { location?: string | null };
 
 export type NotificationFacts = {
   kind: NotificationEventType;

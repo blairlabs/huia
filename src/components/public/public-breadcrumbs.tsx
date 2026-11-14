@@ -1,3 +1,4 @@
+import type { toPublicOrg } from "@/convex/organizations";
 import { Link } from "@tanstack/react-router";
 import { EntityAvatar } from "@/components/entity-avatar";
 import {
@@ -9,11 +10,10 @@ import {
   BreadcrumbSeparator,
 } from "@/components/ui/breadcrumb";
 
-type PublicBreadcrumbOrg = {
-  _id: string;
-  name: string;
-  iconUrl?: string | null;
-};
+type PublicBreadcrumbOrg = Pick<
+  Awaited<ReturnType<typeof toPublicOrg>>,
+  "_id" | "name" | "iconUrl"
+>;
 
 function OrgCrumbContent({ org }: { org: PublicBreadcrumbOrg }) {
   return (

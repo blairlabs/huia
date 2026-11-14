@@ -1,3 +1,4 @@
+import type { FunctionArgs } from "convex/server";
 import { useMutation } from "convex/react";
 import { api } from "@/convex/_generated/api";
 import type { Id } from "@/convex/_generated/dataModel";
@@ -23,7 +24,7 @@ import { normalizeCsvHeader, parseCsvFile } from "@/lib/csv";
 
 const IMPORT_BATCH_SIZE = 100;
 
-type CsvRow = { rowNumber: number; name: string; email: string };
+type CsvRow = FunctionArgs<typeof api.waitlist.importBatch>["rows"][number];
 
 type CsvData = {
   filename: string;

@@ -36,9 +36,7 @@ function RollingTicketQr({ accessToken }: { accessToken: string }) {
 
         return transitionRollingQr({
           type: "payload-received",
-          payload: issued.payload,
-          expiresAt: issued.expiresAt,
-          serverTime: issued.serverTime,
+          ...issued,
         });
       } catch {
         return transitionRollingQr({ type: "refresh-failed" });

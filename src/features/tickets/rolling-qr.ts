@@ -1,3 +1,5 @@
+import type { FunctionReturnType } from "convex/server";
+import type { api } from "@/convex/_generated/api";
 import { appliedWithEffects, type AppliedTransition } from "@/shared/state-machine";
 
 export const QR_MINIMUM_REFRESH_DELAY_MS = 1_000;
@@ -9,11 +11,8 @@ export type RollingQrState =
   | { kind: "ready"; payload: string }
   | { kind: "refresh-error-retrying" };
 
-type PayloadReceived = {
+type PayloadReceived = FunctionReturnType<typeof api.tickets.issueRollingQrPayload> & {
   type: "payload-received";
-  payload: string | null;
-  expiresAt: number | null;
-  serverTime: number;
 };
 
 export type RollingQrEvent = PayloadReceived | { type: "refresh-failed" };

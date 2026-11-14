@@ -1,4 +1,4 @@
-import type { Doc, Id } from "@/convex/_generated/dataModel";
+import type { Doc } from "@/convex/_generated/dataModel";
 import { formatAnswer, isReservedVariableKey } from "@/shared/template-variables";
 import type { BadgeConfig, BadgeParticipant } from "@/features/printables/printable-types";
 import type { Registration } from "@/features/participants/participant-types";
@@ -32,7 +32,7 @@ export function templateToConfig(template: TemplateConfigSource): BadgeConfig {
 
 export function resolveParticipant(
   registration: BadgeRegistration,
-  fields: { _id: Id<"participantFields">; key: string }[],
+  fields: Pick<Doc<"participantFields">, "_id" | "key">[],
 ): BadgeParticipant {
   const answersByKey = fields.reduce<Record<string, string>>((answers, field) => {
     const value = formatAnswer(registration.fieldValues[field._id]?.value ?? null);

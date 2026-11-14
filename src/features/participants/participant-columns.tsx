@@ -1,12 +1,9 @@
+import type { Doc } from "@/convex/_generated/dataModel";
 import type { ColumnDef, FilterFn } from "@tanstack/react-table";
 import { dataTableFeatures, type DataTableFeatures } from "@/components/ui/data-table";
 import { SortableHeader } from "@/components/data-table/sortable-header";
 
-export type ParticipantRow = {
-  _id: string;
-  attendeeName: string;
-  attendeeEmail: string;
-};
+export type ParticipantRow = Pick<Doc<"registrations">, "_id" | "attendeeName" | "attendeeEmail">;
 
 export function nameColumn<T extends ParticipantRow>(): ColumnDef<DataTableFeatures, T> {
   return {

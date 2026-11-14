@@ -1,3 +1,4 @@
+import type { toPublicOrg } from "@/convex/organizations";
 import { EntityAvatar } from "@/components/entity-avatar";
 import { Row } from "@/components/layout";
 import { Text } from "@/components/text";
@@ -7,7 +8,7 @@ export function OrgBrand({
   org,
   className,
 }: {
-  org: { _id: string; name: string; iconUrl?: string | null };
+  org: Pick<Awaited<ReturnType<typeof toPublicOrg>>, "_id" | "name" | "iconUrl">;
   className?: string;
 }) {
   return (

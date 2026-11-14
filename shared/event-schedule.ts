@@ -12,8 +12,6 @@ export type EventScheduleField = keyof EventSchedule;
 
 export type EventScheduleEdit = { [Field in EventScheduleField]?: number | null };
 
-type LooseEventSchedule = { [Field in EventScheduleField]?: number | null };
-
 const TIME_OF_DAY_MESSAGE = "Enter a time between 00:00 and 23:59";
 
 export const eventTimeOfDaySchema = z
@@ -99,7 +97,7 @@ function wallClock(day: number, minutes: number | null | undefined): Date {
   return new Date(day + (minutes ?? 0) * MINUTE_MS);
 }
 
-export function formatEventSchedule(schedule: LooseEventSchedule): string | null {
+export function formatEventSchedule(schedule: EventScheduleEdit): string | null {
   const { startTime, endTime } = schedule;
   const start = schedule.startDate || undefined;
   const end = schedule.endDate || undefined;

@@ -44,11 +44,8 @@ export type WaitlistNotificationEvent =
   | { type: "email-changed"; at: number };
 
 type WaitlistNotificationFields = {
-  notificationQueuedAt: number | undefined;
-  notifiedAt: number | undefined;
-  notificationError: string | undefined;
-  updatedAt: number;
-};
+  [Field in keyof Required<WaitlistNotificationEntry>]: WaitlistNotificationEntry[Field];
+} & Pick<Doc<"waitlistEntries">, "updatedAt">;
 
 export type WaitlistNotificationTransition = TransitionResult<
   WaitlistNotificationState,
@@ -303,7 +300,7 @@ export const importBatch = mutation({
 
     const seenEmails = new Set<string>();
     const failed: { rowNumber: number; email: string; reason: string }[] = [];
-    const candidates: { rowNumber: number; name: string; email: string }[] = [];
+    const candidates: typeof rows = [];
 
     for (const row of rows) {
       try {

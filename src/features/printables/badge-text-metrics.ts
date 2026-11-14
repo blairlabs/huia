@@ -5,13 +5,9 @@ import {
   BADGE_FONTS,
   closestBadgeFontWeight,
 } from "@/features/printables/badge-font-assets";
-import type { BadgeLineFontWeight } from "@/shared/badge-config";
+import type { BadgeLine, BadgeLineFontWeight } from "@/shared/badge-config";
 
-export type BadgeTextStyle = {
-  fontFamily: string;
-  fontWeight: BadgeLineFontWeight;
-  fontSizePt: number;
-};
+export type BadgeTextStyle = Pick<BadgeLine, "fontFamily" | "fontWeight" | "fontSizePt">;
 
 export type BadgeTextMetrics = {
   widthPt: number;
@@ -25,9 +21,7 @@ export type BadgeTextMeasurer = {
   measure: (text: string, style: BadgeTextStyle) => BadgeTextMetrics;
 };
 
-export type BadgeTextRequest = {
-  fontFamily: string;
-  fontWeight: BadgeLineFontWeight;
+export type BadgeTextRequest = Pick<BadgeTextStyle, "fontFamily" | "fontWeight"> & {
   texts: string[];
 };
 

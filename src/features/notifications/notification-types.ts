@@ -1,9 +1,7 @@
-import type { Doc } from "@/convex/_generated/dataModel";
-import type { EmailVerificationView } from "@/shared/notification-verification";
+import type { FunctionReturnType } from "convex/server";
+import type { api } from "@/convex/_generated/api";
 
-export type NotificationRecord = Omit<Doc<"notifications">, "verification"> & {
-  verification: EmailVerificationView;
-};
+export type NotificationRecord = FunctionReturnType<typeof api.notifications.manage.list>[number];
 
 export function notificationChannelLabel(channel: NotificationRecord["connection"]["channel"]) {
   switch (channel) {

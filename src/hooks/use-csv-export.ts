@@ -1,3 +1,4 @@
+import type { PaginationOptions, PaginationResult } from "convex/server";
 import { useState } from "react";
 import { downloadCsv } from "@/lib/csv";
 import { toastError } from "@/lib/toast";
@@ -5,19 +6,10 @@ import { useExclusiveTask } from "@/hooks/use-exclusive-task";
 
 const EXPORT_PAGE_SIZE = 500;
 
-type CsvExportPage<TRow> = {
-  page: TRow[];
-  continueCursor: string;
-  isDone: boolean;
-};
-
-type CsvPaginationOptions = {
-  numItems: number;
-  cursor: string | null;
-};
-
 type CsvExportOptions<TRow, TId> = {
-  fetchPage: (paginationOpts: CsvPaginationOptions) => Promise<CsvExportPage<TRow>>;
+  fetchPage: (
+    paginationOpts: Pick<PaginationOptions, "numItems" | "cursor">,
+  ) => Promise<PaginationResult<TRow>>;
   fetchSelected: (ids: TId[]) => Promise<TRow[]>;
   buildCsv: (rows: TRow[], options: { includeHeader: boolean }) => string;
   filename: string;

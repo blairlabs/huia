@@ -16,9 +16,7 @@ export type NotificationDeliveryEvent =
   | { type: "connection-changed" };
 
 export type NotificationDeliveryFields = {
-  lastAttemptAt: number | undefined;
-  lastSuccessAt: number | undefined;
-  lastError: string | undefined;
+  [Field in keyof Required<NotificationDeliverySource>]: NotificationDeliverySource[Field];
 };
 
 export function deriveNotificationDeliveryState(

@@ -200,7 +200,12 @@ export function EventGeneralSettings({
 
       <SettingsSection title="Date and place">
         <SettingsGroup>
-          <SettingsRow label="Start date" htmlFor="event-start" control="narrow">
+          <SettingsRow
+            label="Starts"
+            description="Leave the time empty for an all-day Event."
+            htmlFor="event-start"
+            control="pair"
+          >
             <AutoSaveDate
               id="event-start"
               value={startDate}
@@ -208,16 +213,10 @@ export function EventGeneralSettings({
               validate={(value) => scheduleError("startDate", eventDateFromInput(value))}
               onSave={(value) => update({ eventId, startDate: eventDateFromInput(value) ?? null })}
             />
-          </SettingsRow>
-          <SettingsRow
-            label="Start time"
-            description="Leave empty for an all-day Event."
-            htmlFor="event-start-time"
-            control="narrow"
-          >
             <AutoSaveInput
               id="event-start-time"
               type="time"
+              aria-label="Start time"
               value={eventTimeToInput(event.startTime)}
               disabled={event.startDate === undefined}
               errorLabel="Could not save the start time"
@@ -225,7 +224,7 @@ export function EventGeneralSettings({
               onSave={(value) => update({ eventId, startTime: eventTimeFromInput(value) ?? null })}
             />
           </SettingsRow>
-          <SettingsRow label="End date" htmlFor="event-end" control="narrow">
+          <SettingsRow label="Ends" htmlFor="event-end" control="pair">
             <AutoSaveDate
               id="event-end"
               value={endDate}
@@ -234,11 +233,10 @@ export function EventGeneralSettings({
               validate={(value) => scheduleError("endDate", eventDateFromInput(value))}
               onSave={(value) => update({ eventId, endDate: eventDateFromInput(value) ?? null })}
             />
-          </SettingsRow>
-          <SettingsRow label="End time" htmlFor="event-end-time" control="narrow">
             <AutoSaveInput
               id="event-end-time"
               type="time"
+              aria-label="End time"
               value={eventTimeToInput(event.endTime)}
               disabled={event.startTime === undefined}
               errorLabel="Could not save the end time"

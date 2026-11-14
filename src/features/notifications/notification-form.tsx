@@ -132,24 +132,12 @@ function EventPicker({
               onChange(eventSelection((kind) => notificationEventDefinition(kind).recommended))
             }
           >
-            Recommended
+            Use recommended
           </Button>
-          <Button
-            type="button"
-            variant="ghost"
-            size="sm"
-            className="h-7 px-2 text-xs"
-            onClick={() => selectAll(true)}
-          >
+          <Button type="button" variant="ghost" size="sm" onClick={() => selectAll(true)}>
             Select all
           </Button>
-          <Button
-            type="button"
-            variant="ghost"
-            size="sm"
-            className="h-7 px-2 text-xs"
-            onClick={() => selectAll(false)}
-          >
+          <Button type="button" variant="ghost" size="sm" onClick={() => selectAll(false)}>
             Clear
           </Button>
         </Row>
@@ -192,20 +180,21 @@ function EventPicker({
                     type="button"
                     variant="ghost"
                     size="sm"
-                    className="h-6 px-1.5 text-xs"
+                    aria-label={`Select all ${group.label} events`}
+                    disabled={groupSelected === groupKinds.length}
                     onClick={() => updateGroup(groupKinds, true)}
                   >
-                    All
+                    Select all
                   </Button>
                   <Button
                     type="button"
                     variant="ghost"
                     size="sm"
-                    className="h-6 px-1.5 text-xs"
+                    aria-label={`Clear ${group.label} events`}
                     onClick={() => updateGroup(groupKinds, false)}
                     disabled={groupSelected === 0}
                   >
-                    None
+                    Clear
                   </Button>
                 </Row>
                 <div className="mt-3 flex flex-col gap-1">
@@ -268,7 +257,6 @@ function NotificationFormFields() {
             <field.SelectField
               id="notification-channel"
               label="Channel"
-              description="Choose where messages are delivered."
               options={[
                 { label: "Discord webhook", value: "discord" },
                 { label: "Pushover", value: "pushover" },
@@ -405,7 +393,7 @@ export function NotificationForm({ notification }: { notification?: Notification
     >
       <form.AppForm>
         <NotificationFormFields />
-        <Row className="justify-end border-t pt-4">
+        <Row className="justify-end pt-4">
           <Button variant="ghost" render={<Link to="/dashboard/settings/notifications" />}>
             Cancel
           </Button>

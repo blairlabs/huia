@@ -8,6 +8,10 @@ export function formatPrice(cents: number): string {
   return nzdFormat.format(centsToPrice(cents));
 }
 
+export function formatTicketPrice(cents: number): string {
+  return cents > 0 ? formatPrice(cents) : "Free";
+}
+
 export function centsToPrice(cents: number): number {
   return cents / 100;
 }

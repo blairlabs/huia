@@ -1,8 +1,6 @@
-import { Link, notFound } from "@tanstack/react-router";
-import { WaitlistForm } from "@/features/public-event/waitlist-form";
-import { EventSummary } from "@/features/public-event/event-summary";
+import { useRef, useState } from "react";
+import { notFound } from "@tanstack/react-router";
 import { Button } from "@/components/ui/button";
-import { Tooltip, TooltipPopup, TooltipTrigger } from "@/components/ui/tooltip";
 import { Container, Row, Stack } from "@/components/layout";
 import { Text } from "@/components/text";
 import { RichTextRenderer } from "@/components/rich-text/rich-text-renderer";
@@ -11,6 +9,9 @@ import { PublicEventBreadcrumb } from "@/components/public/public-breadcrumbs";
 import { PublicPage } from "@/components/public/public-page";
 import { PolicyLinks } from "@/components/public/policy-links";
 import { hasRichTextContent } from "@/shared/rich-text-plain-text";
+import { formatTicketPrice } from "@/shared/money";
+import { formatEventDates } from "@/lib/format";
+import { RegistrationRail } from "@/features/public-event/registration-rail";
 import {
   usePreviewEvent,
   usePublicEvent,
@@ -18,17 +19,24 @@ import {
 } from "@/features/public-event/use-public-event";
 import type { PublicEventAvailability } from "@/features/public-event/public-event";
 
-function mailtoHref(email: string): string {
-  return `mailto:${email}`;
-}
-
-export function PublicEventPage({ event }: { event: string }) {
+export function PublicEventPage({
+  event,
+  startRegistering = false,
+}: {
+  event: string;
+  startRegistering?: boolean;
+}) {
   const view = usePublicEvent(event);
 
   if (view === null) throw notFound();
 
   return (
-    <PublicEventView eventSlug={event} data={view.publicEvent} availability={view.availability} />
+    <PublicEventView
+      eventSlug={event}
+      data={view.publicEvent}
+      availability={view.availability}
+      startRegistering={startRegistering}
+    />
   );
 }
 
@@ -38,119 +46,154 @@ export function PublicEventPreviewPage({ event, token }: { event: string; token:
   if (view === null) throw notFound();
 
   return (
-    <PublicEventView eventSlug={event} data={view.publicEvent} availability={view.availability} />
+    <PublicEventView
+      eventSlug={event}
+      data={view.publicEvent}
+      availability={view.availability}
+      startRegistering={false}
+    />
   );
+}
+
+function prefersReducedMotion(): boolean {
+  return window.matchMedia("(prefers-reduced-motion: reduce)").matches;
 }
 
 function PublicEventView({
   eventSlug,
   data,
   availability,
+  startRegistering,
 }: {
   eventSlug: string;
   data: PublicEvent;
   availability: PublicEventAvailability;
+  startRegistering: boolean;
 }) {
   const { event: ev, org } = data;
+  const [registering, setRegistering] = useState(startRegistering);
+  const railRef = useRef<HTMLDivElement>(null);
+  const canRegister = availability.kind === "accepting-available";
+  const showForm = registering && canRegister;
 
-  const accepting =
-    availability.kind === "accepting-available" || availability.kind === "accepting-full";
+  function openRegistration() {
+    setRegistering(true);
+
+    const rail = railRef.current;
+
+    if (!rail) return;
+
+    const { top } = rail.getBoundingClientRect();
+
+    if (top < 0 || top > window.innerHeight / 2) {
+      rail.scrollIntoView({ behavior: prefersReducedMotion() ? "auto" : "smooth", block: "start" });
+    }
+  }
 
   return (
     <PublicPage org={org}>
       <div className="min-h-svh">
-        <Container as="header" size="5xl">
+        <Container as="header" size="6xl">
           <PublicEventBreadcrumb org={org} eventName={ev.name} />
         </Container>
 
-        <Container as="main" size="5xl" className="py-0 pb-24">
-          <Stack gap={6}>
-            {availability.kind === "preview" ? (
-              <Stack gap={1} className="rounded-xl border border-dashed px-4 py-3">
-                <Text variant="subheading">Preview</Text>
-                <Text variant="muted">
-                  This is a Draft. Registration is disabled and the page is not public.
+        <Container as="main" size="6xl" className="pt-0 pb-32 lg:pb-24">
+          {availability.kind === "preview" ? (
+            <Stack gap={1} className="mb-6 rounded-xl border border-dashed px-4 py-3">
+              <Text variant="subheading">Preview</Text>
+              <Text variant="muted">
+                This is a Draft. Registration is disabled and the page is not public.
+              </Text>
+            </Stack>
+          ) : null}
+
+          <div className="grid items-start gap-x-10 gap-y-8 lg:grid-cols-[minmax(0,1fr)_22rem] lg:grid-rows-[auto_1fr]">
+            <Stack gap={6} className="min-w-0 lg:col-start-1 lg:row-start-1">
+              {ev.imageUrl ? (
+                <div className="overflow-hidden rounded-2xl border bg-muted">
+                  <img
+                    src={ev.imageUrl}
+                    alt={ev.name}
+                    className="aspect-[16/9] w-full object-cover"
+                  />
+                </div>
+              ) : null}
+              <Text variant="display" className="text-balance sm:text-4xl">
+                {ev.name}
+              </Text>
+            </Stack>
+
+            <div
+              ref={railRef}
+              className="scroll-mt-6 self-start lg:sticky lg:top-6 lg:col-start-2 lg:row-span-2 lg:row-start-1"
+            >
+              <RegistrationRail
+                eventSlug={eventSlug}
+                data={data}
+                availability={availability}
+                registering={showForm}
+                onRegister={openRegistration}
+                onBack={() => setRegistering(false)}
+              />
+            </div>
+
+            <Stack gap={8} className="min-w-0 lg:col-start-1 lg:row-start-2">
+              {hasRichTextContent(ev.description) ? (
+                <div className="text-base/7 [&_h2]:mt-6 [&_p+p]:mt-3">
+                  <RichTextRenderer content={ev.description} />
+                </div>
+              ) : null}
+
+              {ev.latitude !== undefined && ev.longitude !== undefined ? (
+                <Stack gap={3}>
+                  <Text variant="heading">Location</Text>
+                  {ev.location ? (
+                    <Text className="font-medium text-foreground">{ev.location}</Text>
+                  ) : null}
+                  <EventMap
+                    latitude={ev.latitude}
+                    longitude={ev.longitude}
+                    label={ev.location ?? ev.name}
+                    accentColor={org.accentColor}
+                  />
+                </Stack>
+              ) : null}
+
+              <Stack gap={2}>
+                {ev.contactEmail ? (
+                  <Text variant="muted">
+                    Questions? Email{" "}
+                    <a
+                      className="text-foreground underline underline-offset-4"
+                      href={`mailto:${ev.contactEmail}`}
+                    >
+                      {ev.contactEmail}
+                    </a>
+                  </Text>
+                ) : null}
+                <PolicyLinks org={org} className="text-muted-foreground" />
+              </Stack>
+            </Stack>
+          </div>
+        </Container>
+
+        {canRegister && !showForm ? (
+          <div className="fixed inset-x-0 bottom-0 z-10 border-t bg-background/90 backdrop-blur lg:hidden">
+            <Row className="mx-auto max-w-6xl justify-between gap-4 px-6 py-3">
+              <Stack gap={0} className="min-w-0">
+                <span className="font-semibold tabular-nums">
+                  {formatTicketPrice(ev.ticketPriceCents)}
+                </span>
+                <Text variant="caption" className="truncate">
+                  {formatEventDates(ev)}
                 </Text>
               </Stack>
-            ) : null}
-
-            {ev.imageUrl ? (
-              <div className="overflow-hidden rounded-2xl border bg-muted">
-                <img
-                  src={ev.imageUrl}
-                  alt={ev.name}
-                  className="aspect-[16/9] w-full object-cover"
-                />
-              </div>
-            ) : null}
-
-            <EventSummary event={ev}>
-              {availability.kind === "accepting-available" &&
-              ev.spotsRemaining !== null &&
-              ev.spotsRemaining > 0 ? (
-                <Text variant="muted">
-                  {ev.spotsRemaining === 1 ? "1 spot left" : `${ev.spotsRemaining} spots left`}
-                </Text>
-              ) : null}
-            </EventSummary>
-
-            {ev.latitude !== undefined && ev.longitude !== undefined ? (
-              <EventMap
-                latitude={ev.latitude}
-                longitude={ev.longitude}
-                label={ev.location ?? ev.name}
-                accentColor={org.accentColor}
-                className="mt-2"
-              />
-            ) : null}
-
-            {availability.kind === "waitlist-open" ? (
-              <WaitlistForm event={eventSlug} confirmationText={ev.waitlistConfirmationText} />
-            ) : null}
-
-            {availability.kind === "closed" ? (
-              <Text variant="muted">Registration is currently closed.</Text>
-            ) : null}
-
-            {accepting || ev.contactEmail ? (
-              <Row gap={3}>
-                {availability.kind === "accepting-available" ? (
-                  <Button
-                    size="lg"
-                    render={<Link to="/events/$event/register" params={{ event: eventSlug }} />}
-                  >
-                    Register
-                  </Button>
-                ) : null}
-                {availability.kind === "accepting-full" ? (
-                  <Text variant="muted">This event is full.</Text>
-                ) : null}
-                {ev.contactEmail ? (
-                  <Tooltip>
-                    <TooltipTrigger
-                      render={
-                        <Button
-                          variant="outline"
-                          size="lg"
-                          render={<Link to={mailtoHref(ev.contactEmail)} />}
-                        >
-                          Contact
-                        </Button>
-                      }
-                    />
-                    <TooltipPopup>{ev.contactEmail}</TooltipPopup>
-                  </Tooltip>
-                ) : null}
-              </Row>
-            ) : null}
-
-            {hasRichTextContent(ev.description) ? (
-              <RichTextRenderer content={ev.description} />
-            ) : null}
-
-            <PolicyLinks org={org} className="text-muted-foreground" />
-          </Stack>
-        </Container>
+              <Button size="lg" onClick={openRegistration}>
+                Register
+              </Button>
+            </Row>
+          </div>
+        ) : null}
       </div>
     </PublicPage>
   );

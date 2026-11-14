@@ -4,7 +4,6 @@ import { api } from "@/convex/_generated/api";
 import { useAppForm } from "@/components/forms/form";
 import { Stack } from "@/components/layout";
 import { Text } from "@/components/text";
-import { Card, CardDescription, CardHeader, CardPanel, CardTitle } from "@/components/ui/card";
 import { toastError } from "@/lib/toast";
 import { DEFAULT_WAITLIST_CONFIRMATION_TEXT } from "@/shared/events";
 import { personSchema } from "@/shared/person";
@@ -37,48 +36,46 @@ export function WaitlistForm({
     },
   });
 
+  if (formState.kind === "joined") {
+    return (
+      <Stack
+        gap={2}
+        className="transition-[opacity,translate] duration-250 ease-out starting:translate-y-1 starting:opacity-0 motion-reduce:starting:translate-y-0"
+      >
+        <Text variant="subheading">Thanks, {formState.name}.</Text>
+        <Text variant="muted">
+          {confirmationText?.trim() || DEFAULT_WAITLIST_CONFIRMATION_TEXT}
+        </Text>
+      </Stack>
+    );
+  }
+
   return (
-    <Card>
-      <CardHeader>
-        <CardTitle>Join the waitlist</CardTitle>
-        {formState.kind === "form" ? (
-          <CardDescription>
+    <form
+      onSubmit={(e) => {
+        e.preventDefault();
+        void form.handleSubmit();
+      }}
+    >
+      <Stack gap={4}>
+        <Stack gap={1}>
+          <Text variant="subheading">Join the waitlist</Text>
+          <Text variant="muted">
             Leave your details and we'll email you when registration opens.
-          </CardDescription>
-        ) : null}
-      </CardHeader>
-      <CardPanel>
-        {formState.kind === "joined" ? (
-          <Stack
-            gap={2}
-            className="transition-[opacity,translate] duration-250 ease-out starting:translate-y-1 starting:opacity-0 motion-reduce:starting:translate-y-0"
-          >
-            <Text className="font-medium">Thanks, {formState.name}.</Text>
-            <Text variant="muted">
-              {confirmationText?.trim() || DEFAULT_WAITLIST_CONFIRMATION_TEXT}
-            </Text>
-          </Stack>
-        ) : (
-          <form
-            onSubmit={(e) => {
-              e.preventDefault();
-              void form.handleSubmit();
-            }}
-          >
-            <Stack gap={4}>
-              <form.AppField name="name">
-                {(field) => <field.TextField label="Name" required />}
-              </form.AppField>
-              <form.AppField name="email">
-                {(field) => <field.TextField label="Email" type="email" required />}
-              </form.AppField>
-              <form.AppForm>
-                <form.SubmitButton pendingLabel="Joining…">Join waitlist</form.SubmitButton>
-              </form.AppForm>
-            </Stack>
-          </form>
-        )}
-      </CardPanel>
-    </Card>
+          </Text>
+        </Stack>
+        <form.AppField name="name">
+          {(field) => <field.TextField label="Name" autoComplete="name" required />}
+        </form.AppField>
+        <form.AppField name="email">
+          {(field) => <field.TextField label="Email" type="email" autoComplete="email" required />}
+        </form.AppField>
+        <form.AppForm>
+          <form.SubmitButton size="lg" className="w-full" pendingLabel="Joining…">
+            Join waitlist
+          </form.SubmitButton>
+        </form.AppForm>
+      </Stack>
+    </form>
   );
 }

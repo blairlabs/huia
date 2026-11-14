@@ -56,6 +56,7 @@ import type * as lib_memberships from "../lib/memberships.js";
 import type * as lib_orgOverview from "../lib/orgOverview.js";
 import type * as lib_participantFieldAnswerCounts from "../lib/participantFieldAnswerCounts.js";
 import type * as lib_participantFields from "../lib/participantFields.js";
+import type * as lib_publicSubmissions from "../lib/publicSubmissions.js";
 import type * as lib_registrations from "../lib/registrations.js";
 import type * as lib_resend from "../lib/resend.js";
 import type * as lib_seats from "../lib/seats.js";
@@ -147,6 +148,7 @@ declare const fullApi: ApiFromModules<{
   "lib/orgOverview": typeof lib_orgOverview;
   "lib/participantFieldAnswerCounts": typeof lib_participantFieldAnswerCounts;
   "lib/participantFields": typeof lib_participantFields;
+  "lib/publicSubmissions": typeof lib_publicSubmissions;
   "lib/registrations": typeof lib_registrations;
   "lib/resend": typeof lib_resend;
   "lib/seats": typeof lib_seats;
@@ -212,4 +214,5 @@ export declare const internal: FilterApi<
 
 export declare const components: {
   resend: import("@convex-dev/resend/_generated/component.js").ComponentApi<"resend">;
+  rateLimiter: import("@convex-dev/rate-limiter/_generated/component.js").ComponentApi<"rateLimiter">;
 };

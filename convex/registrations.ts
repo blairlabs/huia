@@ -1,3 +1,4 @@
+import { limitPublicSubmission } from "@/convex/lib/publicSubmissions";
 import { isActiveParticipantField } from "@/shared/participant-field-state";
 import { v, ConvexError } from "convex/values";
 import { paginationOptsValidator } from "convex/server";
@@ -80,6 +81,8 @@ export const register = zMutation({
     const fieldValues = await validateAndBuildFieldValues(ctx, event, args.answers);
 
     await assertSeatsAvailable(ctx, event);
+
+    await limitPublicSubmission(ctx, event._id);
 
     return confirmRegistration(ctx, {
       event,

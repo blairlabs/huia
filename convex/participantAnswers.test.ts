@@ -1,5 +1,6 @@
 /// <reference types="vite/client" />
 import { convexTest } from "convex-test";
+import { register as registerRateLimiter } from "@convex-dev/rate-limiter/test";
 import { expect, test, vi } from "vitest";
 import { api, internal } from "@/convex/_generated/api";
 import type { Doc } from "@/convex/_generated/dataModel";
@@ -16,6 +17,7 @@ const modules = import.meta.glob(["./**/*.ts", "!./**/*.test.ts"]);
 
 async function setUpEventWithFields({ ticketPriceCents = 0 } = {}) {
   const t = convexTest(schema, modules);
+  registerRateLimiter(t);
 
   const seeded = await t.run(async (ctx) => {
     const organization = await insertOrganization(ctx);

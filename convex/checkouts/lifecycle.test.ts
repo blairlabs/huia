@@ -1,5 +1,6 @@
 /// <reference types="vite/client" />
 import { convexTest } from "convex-test";
+import { register as registerRateLimiter } from "@convex-dev/rate-limiter/test";
 import { afterEach, beforeEach, expect, test, vi } from "vitest";
 import { api, internal } from "@/convex/_generated/api";
 import type { Doc } from "@/convex/_generated/dataModel";
@@ -36,6 +37,7 @@ async function preparePaidCheckout(
   } = {},
 ) {
   const t = convexTest(schema, modules);
+  registerRateLimiter(t);
 
   const event = await t.run(async (ctx) => {
     const organization = await insertOrganization(ctx);
@@ -281,6 +283,7 @@ test("a session attached to a superseded Checkout reports superseded and expires
 
 async function eventWithDiscount(type: DiscountCodeType, value?: number) {
   const t = convexTest(schema, modules);
+  registerRateLimiter(t);
 
   const event = await t.run(async (ctx) => {
     const organization = await insertOrganization(ctx);

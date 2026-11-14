@@ -52,7 +52,7 @@ async function issueCurrentPayload(
   t: ReturnType<typeof convexTest>,
   accessToken: string,
 ): Promise<string> {
-  const issued = await t.query(api.tickets.issueRollingQrPayload, {
+  const issued = await t.action(api.tickets.issueRollingQrPayload, {
     accessToken,
   });
 
@@ -234,4 +234,29 @@ test("a ticket can be checked in again after an undo", async () => {
     kind: "checked-in",
     at: checkedIn.checkedInAt,
   });
+});
+
+test("a refreshed QR code remains usable after the previous code expires", async () => {
+  const { t, event, ticket, asAdmin } = await setUpTicket();
+  const original = await issueCurrentPayload(t, ticket.accessToken);
+
+  vi.setSystemTime(new Date(Date.now() + TOTP_STEP_MS * 3));
+
+  const refreshed = await issueCurrentPayload(t, ticket.accessToken);
+
+  expect(refreshed).not.toBe(original);
+  await expect(
+    asAdmin.mutation(api.tickets.checkInWithRollingQr, { eventId: event._id, payload: original }),
+  ).rejects.toThrow("Ticket QR code has expired");
+  await expect(
+    asAdmin.mutation(api.tickets.checkInWithRollingQr, { eventId: event._id, payload: refreshed }),
+  ).resolves.toMatchObject({ alreadyCheckedIn: false });
+});
+
+test("QR issuance refuses an unknown ticket access token", async () => {
+  const { t } = await setUpTicket();
+
+  await expect(
+    t.action(api.tickets.issueRollingQrPayload, { accessToken: "unknown" }),
+  ).rejects.toThrow("Ticket not found");
 });

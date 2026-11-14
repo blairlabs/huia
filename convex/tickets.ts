@@ -90,27 +90,56 @@ export const resendConfirmation = action({
   },
 });
 
-// eslint-disable-next-line @convex-dev/require-access-control -- Holding the ticket access token is the only credential for the public ticket page.
-export const issueRollingQrPayload = query({
+export const rollingQrTicket = internalQuery({
   args: { accessToken: v.string() },
+  returns: v.union(
+    v.null(),
+    v.object({ ticketId: v.id("tickets"), totpSecret: v.string(), checkedIn: v.boolean() }),
+  ),
   handler: async (ctx, { accessToken }) => {
     const ticket = await getTicketForAccessToken(ctx, accessToken);
 
+    if (!ticket) return null;
+
+    return {
+      ticketId: ticket._id,
+      totpSecret: ticket.totpSecret,
+      checkedIn: ticket.checkIn.kind === "checked-in",
+    };
+  },
+});
+
+// eslint-disable-next-line @convex-dev/require-access-control -- Holding the ticket access token is the only credential for the public ticket page.
+export const issueRollingQrPayload = action({
+  args: { accessToken: v.string() },
+  returns: v.object({
+    payload: v.union(v.string(), v.null()),
+    expiresAt: v.union(v.number(), v.null()),
+    serverTime: v.number(),
+  }),
+  handler: async (
+    ctx,
+    { accessToken },
+  ): Promise<{
+    payload: string | null;
+    expiresAt: number | null;
+    serverTime: number;
+  }> => {
+    const ticket: { ticketId: Id<"tickets">; totpSecret: string; checkedIn: boolean } | null =
+      await ctx.runQuery(internal.tickets.rollingQrTicket, { accessToken });
+
     if (!ticket) throw new ConvexError("Ticket not found");
 
-    if (ticket.checkIn.kind === "checked-in") {
-      return {
-        payload: null,
-        expiresAt: null,
-        serverTime: Date.now(),
-      };
+    const serverTime = Date.now();
+
+    if (ticket.checkedIn) {
+      return { payload: null, expiresAt: null, serverTime };
     }
 
-    const serverTime = Date.now();
     const otp = await generateTotp(ticket.totpSecret, serverTime);
 
     return {
-      payload: rollingTicketPayload(ticket._id, otp),
+      payload: rollingTicketPayload(ticket.ticketId, otp),
       expiresAt: totpExpiresAt(serverTime),
       serverTime,
     };

@@ -1,3 +1,4 @@
+import { limitPublicSubmission } from "@/convex/lib/publicSubmissions";
 import { v, ConvexError } from "convex/values";
 import { internal } from "@/convex/_generated/api";
 import type { Doc, Id } from "@/convex/_generated/dataModel";
@@ -537,12 +538,16 @@ export const prepare = internalMutation({
     const reusable = await chooseCheckoutAttempt(ctx, draft, price, attempts, now);
 
     if (price.amountCents === 0) {
+      await limitPublicSubmission(ctx, draft.event._id);
+
       const accessToken = await completeFreeCheckout(ctx, draft, price, now);
 
       return { kind: "registered" as const, accessToken };
     }
 
     if (reusable) return reusedPaidCheckout(reusable, draft.event, draft.email, refundPolicyUrl);
+
+    await limitPublicSubmission(ctx, draft.event._id);
 
     const created = await createPaidCheckout(ctx, draft, price, now);
 

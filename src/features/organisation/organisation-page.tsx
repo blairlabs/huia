@@ -9,7 +9,7 @@ import { Container, Row, Stack } from "@/components/layout";
 import { RichTextRenderer } from "@/components/rich-text/rich-text-renderer";
 import { PublicPage } from "@/components/public/public-page";
 import { PolicyLinks } from "@/components/public/policy-links";
-import { SocialLinks } from "@/components/public/social-links";
+import { OrganizationLinks } from "@/components/public/organization-links";
 import { EntityAvatar } from "@/components/entity-avatar";
 import { Text } from "@/components/text";
 import { Badge } from "@/components/ui/badge";
@@ -184,7 +184,7 @@ function OrgPageContent({
               </div>
               <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
                 <Text variant="display">{page.org.name}</Text>
-                <SocialLinks org={page.org} />
+                <OrganizationLinks org={page.org} />
               </div>
               {hasRichTextContent(page.org.publicDescription) ? (
                 <RichTextRenderer content={page.org.publicDescription} />

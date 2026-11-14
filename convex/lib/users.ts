@@ -73,6 +73,7 @@ async function ensureOrg(ctx: MutationCtx): Promise<Id<"organizations">> {
   return await ctx.db.insert("organizations", {
     name: PLACEHOLDER_ORG_NAME,
     timeZone: DEFAULT_TIME_ZONE,
+    links: [],
     updatedAt: Date.now(),
   });
 }

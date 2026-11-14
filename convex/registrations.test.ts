@@ -20,6 +20,7 @@ async function seedEventWithRegistrations(
     const orgId = await ctx.db.insert("organizations", {
       name: "List Test Events",
       timeZone: DEFAULT_TIME_ZONE,
+      links: [],
       updatedAt: Date.now(),
     });
 

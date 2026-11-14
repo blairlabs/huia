@@ -3,13 +3,33 @@ import type { ComponentProps, ComponentType } from "react";
 import type { Doc } from "@/convex/_generated/dataModel";
 import { Row } from "@/components/layout";
 import { cn } from "@/lib/utils";
-import {
-  SOCIAL_LINK_FIELDS,
-  SOCIAL_LINK_LABELS,
-  type SocialLinkField,
-} from "@/shared/organisations";
+import { ORGANIZATION_LINK_LABELS, type OrganizationLinkPlatform } from "@/shared/organisations";
 
-type SocialOrg = Pick<Doc<"organizations">, SocialLinkField>;
+type LinkOrg = Pick<Doc<"organizations">, "links">;
+
+function FacebookIcon(props: ComponentProps<"svg">) {
+  return (
+    <svg viewBox="0 0 24 24" fill="currentColor" {...props}>
+      <path d="M14 22v-9h3l.5-4H14V7c0-1.2.4-2 2-2h2V1.4A26 26 0 0 0 15 1c-3 0-5 1.8-5 5v3H7v4h3v9Z" />
+    </svg>
+  );
+}
+
+function DiscordIcon(props: ComponentProps<"svg">) {
+  return (
+    <svg viewBox="0 0 24 24" fill="currentColor" {...props}>
+      <path d="M20.3 4.4a20 20 0 0 0-5-1.5l-.6 1.2a18 18 0 0 0-5.4 0l-.6-1.2a20 20 0 0 0-5 1.5C.5 9.2-.3 13.9.1 18.5a20 20 0 0 0 6.2 3.1l1.3-2.1-2-1a13 13 0 0 0 12.8 0l-2 1 1.3 2.1a20 20 0 0 0 6.2-3.1c.5-5.3-.9-10-3.6-14.1ZM8 15.8c-1.2 0-2.1-1.1-2.1-2.5s.9-2.5 2.1-2.5 2.2 1.1 2.1 2.5c0 1.4-.9 2.5-2.1 2.5Zm8 0c-1.2 0-2.1-1.1-2.1-2.5s.9-2.5 2.1-2.5 2.2 1.1 2.1 2.5c0 1.4-.9 2.5-2.1 2.5Z" />
+    </svg>
+  );
+}
+
+function TiktokIcon(props: ComponentProps<"svg">) {
+  return (
+    <svg viewBox="0 0 24 24" fill="currentColor" {...props}>
+      <path d="M16 1h-4v15a3 3 0 1 1-3-3v-4a7 7 0 1 0 7 7V8a10 10 0 0 0 6 2V6a6 6 0 0 1-6-5Z" />
+    </svg>
+  );
+}
 
 function XIcon(props: ComponentProps<"svg">) {
   return (
@@ -55,35 +75,36 @@ function LinkedinIcon(props: ComponentProps<"svg">) {
   );
 }
 
-const SOCIAL_LINK_ICONS: Record<SocialLinkField, ComponentType<ComponentProps<"svg">>> = {
-  websiteUrl: GlobeIcon,
-  instagramUrl: InstagramIcon,
-  xUrl: XIcon,
-  linkedinUrl: LinkedinIcon,
+const ORGANIZATION_LINK_ICONS: Record<
+  OrganizationLinkPlatform,
+  ComponentType<ComponentProps<"svg">>
+> = {
+  website: GlobeIcon,
+  instagram: InstagramIcon,
+  x: XIcon,
+  linkedin: LinkedinIcon,
+  facebook: FacebookIcon,
+  discord: DiscordIcon,
+  tiktok: TiktokIcon,
 };
 
-export function SocialLinks({ org, className }: { org: SocialOrg; className?: string }) {
-  const links = SOCIAL_LINK_FIELDS.flatMap((field) => {
-    const href = org[field];
-
-    return href ? [{ field, href }] : [];
-  });
-
-  if (links.length === 0) return null;
+export function OrganizationLinks({ org, className }: { org: LinkOrg; className?: string }) {
+  if (!org.links.length) return null;
 
   return (
-    <Row gap={2} className={className}>
-      {links.map(({ field, href }) => {
-        const Icon = SOCIAL_LINK_ICONS[field];
+    <Row gap={2} className={cn("flex-wrap", className)}>
+      {org.links.map(({ id, platform, url }) => {
+        const Icon = ORGANIZATION_LINK_ICONS[platform];
+        const label = `${ORGANIZATION_LINK_LABELS[platform]}: ${url}`;
 
         return (
           <a
-            key={field}
-            href={href}
+            key={id}
+            href={url}
             target="_blank"
             rel="noopener noreferrer me"
-            aria-label={`${SOCIAL_LINK_LABELS[field]} (opens in a new tab)`}
-            title={SOCIAL_LINK_LABELS[field]}
+            aria-label={`${label} (opens in a new tab)`}
+            title={label}
             className={cn(
               "flex size-9 items-center justify-center rounded-full border bg-card text-foreground/80 transition-colors",
               "hover:bg-accent hover:text-foreground focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring",

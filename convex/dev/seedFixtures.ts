@@ -1,3 +1,5 @@
+import type { OrganizationLink } from "@/shared/organisations";
+
 export const SEED_USER_KEYS = ["olivia", "sam"] as const;
 
 export type SeedUserKey = (typeof SEED_USER_KEYS)[number];
@@ -13,14 +15,12 @@ export type SeedUser = {
 export type SeedImage = { from: string; to: string };
 
 export type SeedOrg = {
+  links: OrganizationLink[];
   name: string;
   accentColor: string;
   icon: SeedImage;
   logo: SeedImage;
   publicDescription: string;
-  websiteUrl: string;
-  instagramUrl: string;
-  xUrl: string;
 };
 
 export type SeedMembership = {
@@ -51,9 +51,10 @@ export const seedOrg = {
   logo: { from: "#0e7490", to: "#22d3ee" },
   publicDescription:
     "The University of Auckland Cyber Security Club. Workshops, CTFs, and talks for students who want to break things responsibly.",
-  websiteUrl: "https://uoacys.lectern.test/",
-  instagramUrl: "https://www.instagram.com/uoacys/",
-  xUrl: "https://x.com/uoacys",
+  links: [
+    { id: "website", platform: "website", url: "https://uoacys.lectern.test/" },
+    { id: "instagram", platform: "instagram", url: "https://www.instagram.com/uoacys/" },
+  ],
 } as const satisfies SeedOrg;
 
 export const seedMemberships = [{ user: "olivia" }] as const satisfies readonly SeedMembership[];

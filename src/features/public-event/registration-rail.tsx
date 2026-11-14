@@ -105,7 +105,7 @@ function RailAction({
 }
 
 const revealClassName =
-  "transition-[opacity,translate] duration-200 ease-out starting:translate-y-1.5 starting:opacity-0 group-data-[instant]/registration:transition-none motion-reduce:starting:translate-y-0";
+  "transition-opacity duration-150 ease-out starting:opacity-0 group-data-[instant]/registration:transition-none";
 
 export function RegistrationRail({
   eventSlug,

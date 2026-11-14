@@ -74,7 +74,7 @@ function PublicEventView({
 }) {
   const { event: ev, org } = data;
   const [registering, setRegistering] = useState(startRegistering);
-  const [instant, setInstant] = useState(false);
+  const [instant, setInstant] = useState(true);
   const railRef = useRef<HTMLDivElement>(null);
   const canRegister = availability.kind === "accepting-available";
   const showForm = registering && canRegister;

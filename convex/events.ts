@@ -20,12 +20,14 @@ import {
 import { CAPPED_LIST_READ_LIMIT, toCappedList } from "@/shared/capped-list";
 import { imageStoragePreview, validateImageStorage } from "@/convex/lib/images";
 import { LIST_LIMIT, EVENT_IMAGE_MAX_BYTES } from "@/shared/limits";
+import { createEventArgs, duplicateEventArgs, updateEventArgs } from "@/shared/events";
 import {
-  createEventArgs,
-  duplicateEventArgs,
-  eventDateRangeError,
-  updateEventArgs,
-} from "@/shared/events";
+  eventLastDaySort,
+  eventScheduleError,
+  nextEventSchedule,
+  type EventScheduleEdit,
+  type EventScheduleField,
+} from "@/shared/event-schedule";
 import { validationError, zMutation } from "@/convex/lib/zodMutations";
 import { assertCoordinates } from "@/convex/lib/geo";
 import { isEventFull, spotsRemaining } from "@/convex/lib/seats";
@@ -44,9 +46,7 @@ import { toPublicOrg } from "@/convex/organizations";
 import { eventStatus, richTextContentSchema } from "@/convex/schema";
 import { claimSponsorLogoStorage, isStorageInUse } from "@/convex/lib/storageReferences";
 
-function lastDaySort(startDate: number | undefined, endDate: number | undefined) {
-  return endDate ?? startDate ?? Number.MAX_SAFE_INTEGER;
-}
+const SCHEDULE_FIELDS: EventScheduleField[] = ["startDate", "endDate", "startTime", "endTime"];
 
 function eventStatusFields(
   status: EventStatus,
@@ -145,6 +145,8 @@ export const workingSetForOrg = query({
         status: event.status,
         startDate: event.startDate,
         endDate: event.endDate,
+        startTime: event.startTime,
+        endTime: event.endTime,
       }),
     );
   },
@@ -237,6 +239,8 @@ type NewEventFields = Pick<Doc<"events">, "orgId" | "name"> &
       | "location"
       | "startDate"
       | "endDate"
+      | "startTime"
+      | "endTime"
       | "contactEmail"
       | "ticketPriceCents"
       | "allowMultipleRegistrationsPerEmail"
@@ -265,7 +269,7 @@ export async function insertEvent(
     checkedInCount: 0,
     waitlistCount: 0,
     heldCount: 0,
-    lastDaySort: lastDaySort(fields.startDate, fields.endDate),
+    lastDaySort: eventLastDaySort(fields),
     updatedAt: Date.now(),
   });
 
@@ -381,6 +385,8 @@ export const update = zMutation({
       longitude,
       startDate,
       endDate,
+      startTime,
+      endTime,
       contactEmail,
       ticketPriceCents,
       allowMultipleRegistrationsPerEmail,
@@ -404,21 +410,20 @@ export const update = zMutation({
 
     if (contactEmail !== undefined) patch.contactEmail = contactEmail || undefined;
 
-    if (startDate !== undefined || endDate !== undefined) {
-      const nextStartDate = startDate === undefined ? event.startDate : (startDate ?? undefined);
-      const nextEndDate = endDate === undefined ? event.endDate : (endDate ?? undefined);
+    const scheduleEdit: EventScheduleEdit = { startDate, endDate, startTime, endTime };
 
-      const dateRangeError = eventDateRangeError(
-        nextStartDate,
-        nextEndDate,
-        endDate === undefined ? "startDate" : "endDate",
-      );
+    const editedScheduleField = SCHEDULE_FIELDS.findLast(
+      (field) => scheduleEdit[field] !== undefined,
+    );
 
-      if (dateRangeError) throw validationError([dateRangeError.path], dateRangeError.message);
+    if (editedScheduleField) {
+      const schedule = nextEventSchedule(event, scheduleEdit);
+      const scheduleError = eventScheduleError(schedule, editedScheduleField);
 
-      patch.startDate = nextStartDate;
-      patch.endDate = nextEndDate;
-      patch.lastDaySort = lastDaySort(nextStartDate, nextEndDate);
+      if (scheduleError) throw validationError([scheduleError.path], scheduleError.message);
+
+      Object.assign(patch, schedule);
+      patch.lastDaySort = eventLastDaySort(schedule);
     }
 
     const clearsLocation = location === null || location === "";

@@ -7,7 +7,7 @@ type OverviewBucket = "current" | "upcoming" | "draft";
 
 type OverviewEvent = Pick<
   Doc<"events">,
-  "_id" | "name" | "status" | "startDate" | "endDate" | "updatedAt"
+  "_id" | "name" | "status" | "startDate" | "endDate" | "startTime" | "endTime" | "updatedAt"
 >;
 
 function isEnded(event: OverviewEvent, now: number): boolean {

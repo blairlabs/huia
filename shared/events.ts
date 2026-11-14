@@ -1,6 +1,7 @@
 import { z } from "zod";
 import { zid } from "convex-helpers/server/zod4";
 import { isValidEmail } from "@/shared/email";
+import { eventTimeOfDaySchema } from "@/shared/event-schedule";
 import { formatPrice } from "@/shared/money";
 import {
   EVENT_LOCATION_MAX_CHARS,
@@ -61,23 +62,6 @@ export const eventCapacitySchema = z
     `Capacity must be 0 (unlimited) or a whole number from 1 to ${MAX_EVENT_CAPACITY}`,
   );
 
-type EventDateField = "startDate" | "endDate";
-
-const EVENT_DATE_RANGE_MESSAGES: Record<EventDateField, string> = {
-  startDate: "Start date can't be after the end date",
-  endDate: "End date can't be before the start date",
-};
-
-export function eventDateRangeError(
-  startDate: number | undefined,
-  endDate: number | undefined,
-  edited: EventDateField,
-) {
-  return startDate !== undefined && endDate !== undefined && endDate < startDate
-    ? { path: edited, message: EVENT_DATE_RANGE_MESSAGES[edited] }
-    : undefined;
-}
-
 export const createEventArgs = z.object({ name: eventNameSchema });
 
 export const duplicateEventArgs = z.object({ eventId: zid("events"), name: eventNameSchema });
@@ -91,6 +75,8 @@ export const updateEventArgs = z.object({
   longitude: z.number().nullable().optional(),
   startDate: z.number().nullable().optional(),
   endDate: z.number().nullable().optional(),
+  startTime: eventTimeOfDaySchema.nullable().optional(),
+  endTime: eventTimeOfDaySchema.nullable().optional(),
   contactEmail: eventContactEmailSchema.nullable().optional(),
   ticketPriceCents: ticketPriceCentsSchema.optional(),
   allowMultipleRegistrationsPerEmail: z.boolean().optional(),

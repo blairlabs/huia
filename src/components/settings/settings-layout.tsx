@@ -94,7 +94,7 @@ export function SettingsRow({
   label: ReactNode;
   description?: ReactNode;
   htmlFor?: string;
-  control?: "compact" | "field" | "narrow" | "block";
+  control?: "compact" | "field" | "narrow" | "pair" | "block";
   children: ReactNode;
 }) {
   return (
@@ -118,6 +118,7 @@ export function SettingsRow({
           control === "compact" && "flex shrink-0 items-center justify-end gap-2",
           control === "field" && "w-full sm:w-64 sm:shrink-0",
           control === "narrow" && "w-full sm:w-48 sm:shrink-0",
+          control === "pair" && "grid w-full items-start gap-2 sm:w-96 sm:shrink-0 sm:grid-cols-2",
           control === "block" && "w-full",
         )}
       >

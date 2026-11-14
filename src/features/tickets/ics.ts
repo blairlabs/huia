@@ -1,4 +1,6 @@
 import { downloadBlob } from "@/lib/download";
+import { MINUTE_MS, type EventSchedule } from "@/shared/event-schedule";
+import { zonedWallClockToInstant } from "@/shared/time-zone";
 
 function pad(value: number): string {
   return String(value).padStart(2, "0");
@@ -31,19 +33,40 @@ function icsUtcStamp(ts: number = Date.now()): string {
   return `${d.getUTCFullYear()}${pad(d.getUTCMonth() + 1)}${pad(d.getUTCDate())}T${pad(d.getUTCHours())}${pad(d.getUTCMinutes())}${pad(d.getUTCSeconds())}Z`;
 }
 
-export type AllDayEventIcsInput = {
+export type EventIcsInput = {
   uid: string;
   title: string;
-  startDate: number;
-  endDate?: number;
+  schedule: EventSchedule & { startDate: number };
+  timeZone: string;
   location?: string;
   description?: string;
 };
 
-export function buildAllDayEventIcs(input: AllDayEventIcsInput): string {
-  const inclusiveEnd = input.endDate ?? input.startDate;
-  const dtEnd = addUtcDays(inclusiveEnd, 1);
+function icsInstant(day: number, minutes: number, timeZone: string): string {
+  return icsUtcStamp(zonedWallClockToInstant(day + minutes * MINUTE_MS, timeZone));
+}
 
+function icsWhen({ schedule, timeZone }: EventIcsInput): string[] {
+  const { startDate, endDate, startTime, endTime } = schedule;
+  const lastDay = endDate ?? startDate;
+
+  if (startTime === undefined) {
+    return [
+      `DTSTART;VALUE=DATE:${icsDate(startDate)}`,
+      `DTEND;VALUE=DATE:${icsDate(addUtcDays(lastDay, 1))}`,
+    ];
+  }
+
+  const start = `DTSTART:${icsInstant(startDate, startTime, timeZone)}`;
+
+  if (endTime !== undefined) return [start, `DTEND:${icsInstant(lastDay, endTime, timeZone)}`];
+
+  if (lastDay === startDate) return [start];
+
+  return [start, `DTEND:${icsInstant(addUtcDays(lastDay, 1), 0, timeZone)}`];
+}
+
+export function buildEventIcs(input: EventIcsInput): string {
   const lines = [
     "BEGIN:VCALENDAR",
     "VERSION:2.0",
@@ -53,8 +76,7 @@ export function buildAllDayEventIcs(input: AllDayEventIcsInput): string {
     "BEGIN:VEVENT",
     `UID:${escapeIcsText(input.uid)}`,
     `DTSTAMP:${icsUtcStamp()}`,
-    `DTSTART;VALUE=DATE:${icsDate(input.startDate)}`,
-    `DTEND;VALUE=DATE:${icsDate(dtEnd)}`,
+    ...icsWhen(input),
     `SUMMARY:${escapeIcsText(input.title)}`,
   ];
 

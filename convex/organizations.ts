@@ -20,6 +20,7 @@ import {
 } from "@/shared/limits";
 import { spotsRemaining } from "@/convex/lib/seats";
 import { richTextExcerpt } from "@/shared/rich-text-plain-text";
+import { eventSchedule } from "@/shared/event-schedule";
 import { pendingUploadExpiresAt } from "@/convex/uploads";
 
 function validateIconStorage(ctx: MutationCtx, storageId: Id<"_storage">) {
@@ -128,8 +129,7 @@ async function publicEventCard(ctx: QueryCtx, event: Doc<"events">) {
     _id: event._id,
     slug: event.slug,
     name: event.name,
-    startDate: event.startDate,
-    endDate: event.endDate,
+    ...eventSchedule(event),
     location: event.location,
     ticketPriceCents: event.ticketPriceCents,
     spotsRemaining: spotsRemaining(event),

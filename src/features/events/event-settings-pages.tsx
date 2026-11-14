@@ -40,7 +40,18 @@ import {
   eventStatusLabel,
   initialEventStatusEditorState,
 } from "@/features/events/event-status";
-import { eventDateFromInput, eventDateToInput } from "@/lib/format";
+import {
+  eventDateFromInput,
+  eventDateToInput,
+  eventTimeFromInput,
+  eventTimeToInput,
+} from "@/lib/format";
+import {
+  eventSchedule,
+  eventScheduleError,
+  nextEventSchedule,
+  type EventScheduleField,
+} from "@/shared/event-schedule";
 import { centsToPrice, NZD_INPUT_FORMAT, priceToCents } from "@/shared/money";
 import { toast, toastError } from "@/lib/toast";
 import { uploadFileWithWorkflow } from "@/lib/upload-workflow";
@@ -51,7 +62,6 @@ import {
   capacityLimitSchema,
   DEFAULT_WAITLIST_CONFIRMATION_TEXT,
   eventContactEmailSchema,
-  eventDateRangeError,
   eventNameSchema,
   eventSlugSchema,
   PAID_TICKET_PRICE_MESSAGE,
@@ -146,6 +156,10 @@ export function EventGeneralSettings({
   const eventId = event._id;
   const startDate = eventDateToInput(event.startDate);
   const endDate = eventDateToInput(event.endDate);
+  const schedule = eventSchedule(event);
+
+  const scheduleError = (field: EventScheduleField, value: number | undefined) =>
+    eventScheduleError(nextEventSchedule(schedule, { [field]: value ?? null }), field)?.message;
 
   return (
     <SettingsPage title="General" description="The Event's name, dates, place, and public page.">
@@ -186,35 +200,43 @@ export function EventGeneralSettings({
 
       <SettingsSection title="Date and place">
         <SettingsGroup>
-          <SettingsRow label="Start date" htmlFor="event-start" control="narrow">
+          <SettingsRow label="Starts" htmlFor="event-start" control="pair">
             <AutoSaveDate
               id="event-start"
               value={startDate}
               errorLabel="Could not save the start date"
-              validate={(value) =>
-                eventDateRangeError(
-                  eventDateFromInput(value),
-                  eventDateFromInput(endDate),
-                  "startDate",
-                )?.message
-              }
+              validate={(value) => scheduleError("startDate", eventDateFromInput(value))}
               onSave={(value) => update({ eventId, startDate: eventDateFromInput(value) ?? null })}
             />
+            <AutoSaveInput
+              id="event-start-time"
+              type="time"
+              aria-label="Start time"
+              value={eventTimeToInput(event.startTime)}
+              disabled={event.startDate === undefined}
+              errorLabel="Could not save the start time"
+              validate={(value) => scheduleError("startTime", eventTimeFromInput(value))}
+              onSave={(value) => update({ eventId, startTime: eventTimeFromInput(value) ?? null })}
+            />
           </SettingsRow>
-          <SettingsRow label="End date" htmlFor="event-end" control="narrow">
+          <SettingsRow label="Ends" htmlFor="event-end" control="pair">
             <AutoSaveDate
               id="event-end"
               value={endDate}
               min={startDate || undefined}
               errorLabel="Could not save the end date"
-              validate={(value) =>
-                eventDateRangeError(
-                  eventDateFromInput(startDate),
-                  eventDateFromInput(value),
-                  "endDate",
-                )?.message
-              }
+              validate={(value) => scheduleError("endDate", eventDateFromInput(value))}
               onSave={(value) => update({ eventId, endDate: eventDateFromInput(value) ?? null })}
+            />
+            <AutoSaveInput
+              id="event-end-time"
+              type="time"
+              aria-label="End time"
+              value={eventTimeToInput(event.endTime)}
+              disabled={event.startTime === undefined}
+              errorLabel="Could not save the end time"
+              validate={(value) => scheduleError("endTime", eventTimeFromInput(value))}
+              onSave={(value) => update({ eventId, endTime: eventTimeFromInput(value) ?? null })}
             />
           </SettingsRow>
           <SettingsRow label="Location" htmlFor="event-location" control="block">

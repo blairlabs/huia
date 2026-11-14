@@ -1,35 +1,8 @@
 import { APP_LOCALE } from "@/shared/locale";
+import { formatEventSchedule, MINUTES_PER_DAY, type EventSchedule } from "@/shared/event-schedule";
 
-const eventDateFormat = new Intl.DateTimeFormat(APP_LOCALE, {
-  dateStyle: "full",
-  timeZone: "UTC",
-});
-
-function formatEventDate(ts?: number): string {
-  return ts ? eventDateFormat.format(new Date(ts)) : "";
-}
-
-function isSameCalendarDay(a: Date, b: Date): boolean {
-  return (
-    a.getUTCFullYear() === b.getUTCFullYear() &&
-    a.getUTCMonth() === b.getUTCMonth() &&
-    a.getUTCDate() === b.getUTCDate()
-  );
-}
-
-export function formatEventDates(start?: number, end?: number): string {
-  if (!start && !end) return "Date to be announced";
-
-  if (start && end) {
-    const startDate = new Date(start);
-    const endDate = new Date(end);
-
-    if (isSameCalendarDay(startDate, endDate)) return formatEventDate(start);
-
-    return eventDateFormat.formatRange(startDate, endDate);
-  }
-
-  return formatEventDate(start ?? end);
+export function formatEventDates(schedule: EventSchedule): string {
+  return formatEventSchedule(schedule) ?? "Date to be announced";
 }
 
 function pad(value: number): string {
@@ -65,6 +38,19 @@ export function eventDateFromInput(value: string): number | undefined {
   const ts = Date.UTC(Number(year), Number(month) - 1, Number(day));
 
   return Number.isNaN(ts) ? undefined : ts;
+}
+
+export function eventTimeToInput(minutes?: number): string {
+  return minutes === undefined ? "" : `${pad(Math.floor(minutes / 60))}:${pad(minutes % 60)}`;
+}
+
+export function eventTimeFromInput(value: string): number | undefined {
+  const match = /^(\d{2}):(\d{2})$/.exec(value);
+
+  if (!match) return undefined;
+  const minutes = Number(match[1]) * 60 + Number(match[2]);
+
+  return Number(match[2]) < 60 && minutes < MINUTES_PER_DAY ? minutes : undefined;
 }
 
 export function isValidEventDateInput(value: string): boolean {

@@ -61,6 +61,8 @@ export type SeedEvent = {
   contactEmail?: string;
   startInDays: number;
   durationDays?: number;
+  startTime?: number;
+  endTime?: number;
   description: string[];
   cover?: SeedImage;
   waitlistConfirmationText?: string;
@@ -175,6 +177,8 @@ export const seedEvents: readonly SeedEvent[] = [
     location: "Shed 6, Queens Wharf, Wellington",
     contactEmail: "hello@harbour.example.com",
     startInDays: 21,
+    startTime: 17 * 60 + 30,
+    endTime: 21 * 60,
     description: [
       "An evening of lightning talks and pizza on the waterfront.",
       "Five speakers, five minutes each, then plenty of time to talk. Doors open at 5:30pm.",

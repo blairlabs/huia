@@ -355,6 +355,8 @@ async function seedEvent(ctx: MutationCtx, ids: SeededIds, fixture: SeedEvent, i
     contactEmail: fixture.contactEmail,
     startDate,
     endDate: durationDays > 1 ? startDate + (durationDays - 1) * DAY_MS : undefined,
+    startTime: fixture.startTime,
+    endTime: fixture.endTime,
     description: richText(fixture.description),
   });
 

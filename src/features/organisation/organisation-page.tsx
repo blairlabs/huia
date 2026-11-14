@@ -58,7 +58,7 @@ function EventCard({ event }: { event: PublicEvent }) {
           <Stack gap={2} className="text-sm text-muted-foreground">
             <Row gap={2}>
               <CalendarIcon size={16} />
-              <span>{formatEventDates(event.startDate, event.endDate)}</span>
+              <span>{formatEventDates(event)}</span>
             </Row>
             {event.location ? (
               <Row gap={2}>

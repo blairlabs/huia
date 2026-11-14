@@ -12,6 +12,7 @@ import {
 } from "@/convex/lib/confirmationResends";
 import type { ConfirmationSendResult } from "@/shared/confirmation-email";
 import { getIconUrl } from "@/convex/organizations";
+import { eventSchedule } from "@/shared/event-schedule";
 import {
   generateTotp,
   parseRollingTicketPayload,
@@ -45,12 +46,12 @@ export const getByAccessToken = query({
       event: {
         name: event.name,
         location: event.location,
-        startDate: event.startDate,
-        endDate: event.endDate,
+        ...eventSchedule(event),
       },
       org: {
         _id: org._id,
         name: org.name,
+        timeZone: org.timeZone,
         accentColor: org.accentColor,
         iconUrl: await getIconUrl(ctx, org),
       },

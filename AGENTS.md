@@ -15,6 +15,14 @@ Core priorities, in order: **performance**, **reliability**, **maintainability**
 
 Run `pnpm check:changed` before a task is complete: it formats and lints the changed files, runs the tests, typechecks both projects and checks dead code, then prints what ran and what it skipped. CI runs the whole-repo scripts in `package.json`.
 
+## Pull requests
+
+Fill every `##` section of [the PR template](.github/pull_request_template.md), in order. `gh pr create --body-file` skips the template, so run `pnpm check:pr-body <file>` first.
+
+| Rule                                | Enforced by                |
+| ----------------------------------- | -------------------------- |
+| PR description follows the template | `pnpm check:pr-body` in CI |
+
 ## Linting
 
 Every oxlint rule message names the fix, so read it before adding a suppression, and a suppression says why inline with `-- reason`. Comments are banned: keep only a short label and an upstream URL, a licence header, a tool directive, or a `SAFETY:` justification beside a type assertion. The code says what it does; a test says why it matters. The `require-readable-spacing` autofix needs the order `pnpm exec oxlint --fix`, `pnpm run format`, `pnpm run lint`.

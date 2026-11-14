@@ -9,7 +9,7 @@ Core priorities, in order: **performance**, **reliability**, **maintainability**
 - Schema is not in production: change it freely and reset the dev DB. No migrations or fallbacks.
 - Extract duplicated logic. Change existing code rather than bolting on workarounds.
 - Prefer a rule option or a scoped `overrides` entry to an inline disable.
-- Domain terms in UI copy and errors come from [CONTEXT.md](CONTEXT.md).
+- Domain terms in UI copy and errors come from [GLOSSARY.md](GLOSSARY.md).
 
 ## Task completion
 

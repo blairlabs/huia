@@ -47,6 +47,6 @@ Lectern puts it all in one place that anyone on the team can use. It runs on a $
 
 ## Docs
 
-[CONTEXT.md](CONTEXT.md) defines the domain language.
+[GLOSSARY.md](GLOSSARY.md) defines the domain language.
 
 Banner photo by [Headway](https://unsplash.com/photos/crowd-of-people-sitting-on-chairs-inside-room-F2KRf_QfCqw) on Unsplash.

@@ -131,18 +131,23 @@ export function RegistrationForm({
       }}
     >
       <Stack gap={6}>
-        <Stack gap={3}>
-          <Button variant="ghost" size="sm" className="-ms-2 w-fit" onClick={onBack}>
-            <ArrowLeftIcon />
-            Back
-          </Button>
-          <Row className="items-baseline justify-between">
+        <Row className="justify-between">
+          <Row gap={2}>
+            <Button
+              variant="ghost"
+              size="icon-sm"
+              className="-ms-2"
+              aria-label="Back"
+              onClick={onBack}
+            >
+              <ArrowLeftIcon />
+            </Button>
             <Text variant="subheading" as="h2" id={headingId}>
               Register
             </Text>
-            <Text variant="caption">{formatTicketPrice(event.ticketPriceCents)}</Text>
           </Row>
-        </Stack>
+          <Text variant="caption">{formatTicketPrice(event.ticketPriceCents)}</Text>
+        </Row>
 
         <Stack gap={4}>
           <form.AppField name="attendeeName">

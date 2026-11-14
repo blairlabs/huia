@@ -1,9 +1,10 @@
 import type { ComponentProps, ReactNode } from "react";
 
-import { Button } from "@/components/ui/button";
+import { Button, type TextButtonSize } from "@/components/ui/button";
 import { Spinner } from "@/components/ui/spinner";
 
-type BaseSubmitButtonProps = Omit<ComponentProps<typeof Button>, "type" | "children"> & {
+type BaseSubmitButtonProps = Omit<ComponentProps<typeof Button>, "type" | "children" | "size"> & {
+  size?: TextButtonSize;
   children: string;
   pending?: boolean;
   pendingLabel?: string;

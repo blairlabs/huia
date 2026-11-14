@@ -74,9 +74,13 @@ function BadgeLineVariableMenu({
     <Menu>
       <MenuTrigger
         render={
-          <Button variant="ghost" size="icon-sm" className="shrink-0 text-muted-foreground" />
+          <Button
+            variant="ghost"
+            size="icon-sm"
+            aria-label="Insert variable"
+            className="shrink-0 text-muted-foreground"
+          />
         }
-        aria-label="Insert variable"
       >
         <BracesIcon size={16} />
       </MenuTrigger>

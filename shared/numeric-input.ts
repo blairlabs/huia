@@ -1,4 +1,4 @@
-import { priceToCents } from "./money";
+import { priceToCents } from "@/shared/money";
 
 export type NumberInputError = "empty" | "not-a-number" | "negative" | "not-whole";
 

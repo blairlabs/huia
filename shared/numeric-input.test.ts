@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { parseCents, parseDecimal, parseWholeNumber } from "./numeric-input";
+import { parseCents, parseDecimal, parseWholeNumber } from "@/shared/numeric-input";
 
 describe.each([
   [

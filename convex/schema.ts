@@ -204,6 +204,10 @@ export default defineSchema({
     termsUrl: v.optional(v.string()),
     privacyUrl: v.optional(v.string()),
     refundPolicyUrl: v.optional(v.string()),
+    websiteUrl: v.optional(v.string()),
+    instagramUrl: v.optional(v.string()),
+    xUrl: v.optional(v.string()),
+    linkedinUrl: v.optional(v.string()),
     updatedAt: v.number(),
   }),
 

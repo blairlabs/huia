@@ -10,7 +10,10 @@ export const Route = createFileRoute("/events/$event/")({
     });
 
     if (data === null) throw notFound();
+
+    return { title: `${data.event.name} · ${data.org.name}` };
   },
+  head: ({ loaderData }) => ({ meta: loaderData ? [{ title: loaderData.title }] : [] }),
   component: PublicEventRoute,
 });
 

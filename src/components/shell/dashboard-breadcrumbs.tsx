@@ -41,7 +41,7 @@ const eventSettingsLabels = new Map<string, string>([
 
 const orgSettingsLabels = new Map<string, string>([
   ["branding", "Branding"],
-  ["policies", "Policy links"],
+  ["links", "Links"],
   ["notifications", "Notifications"],
   ["account", "Account"],
 ]);

@@ -15,6 +15,9 @@ export const Route = createFileRoute("/")({
       ...publicEventsQuery(today, null),
       staleTime: "static",
     });
+
+    return { title: page.org.name };
   },
+  head: ({ loaderData }) => ({ meta: loaderData ? [{ title: loaderData.title }] : [] }),
   component: OrganisationPage,
 });

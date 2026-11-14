@@ -18,6 +18,9 @@ export type SeedOrg = {
   icon: SeedImage;
   logo: SeedImage;
   publicDescription: string;
+  websiteUrl: string;
+  instagramUrl: string;
+  xUrl: string;
 };
 
 export type SeedMembership = {
@@ -48,6 +51,9 @@ export const seedOrg = {
   logo: { from: "#0e7490", to: "#22d3ee" },
   publicDescription:
     "The University of Auckland Cyber Security Club. Workshops, CTFs, and talks for students who want to break things responsibly.",
+  websiteUrl: "https://uoacys.lectern.test/",
+  instagramUrl: "https://www.instagram.com/uoacys/",
+  xUrl: "https://x.com/uoacys",
 } as const satisfies SeedOrg;
 
 export const seedMemberships = [{ user: "olivia" }] as const satisfies readonly SeedMembership[];

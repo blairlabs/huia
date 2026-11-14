@@ -1,4 +1,4 @@
-import { createFileRoute, notFound, useNavigate } from "@tanstack/react-router";
+import { createFileRoute, Link, notFound } from "@tanstack/react-router";
 import { useQuery } from "@tanstack/react-query";
 import { convexQuery } from "@convex-dev/react-query";
 import { api } from "@/convex/_generated/api";
@@ -16,7 +16,6 @@ export const Route = createFileRoute("/dashboard/settings/notifications/")({
 
 function NotificationsSettings() {
   const { org, isAdmin } = useOrg();
-  const navigate = useNavigate();
 
   const { data: notifications, isPending } = useQuery(
     convexQuery(api.notifications.manage.list, isAdmin ? {} : "skip"),
@@ -39,27 +38,13 @@ function NotificationsSettings() {
       <SettingsSection
         title="Destinations"
         action={
-          <Button
-            type="button"
-            size="sm"
-            onClick={() => void navigate({ to: "/dashboard/settings/notifications/new" })}
-          >
+          <Button size="sm" render={<Link to="/dashboard/settings/notifications/new" />}>
             <PlusIcon size={16} />
             Add notification
           </Button>
         }
       >
-        <NotificationList
-          notifications={notifications ?? []}
-          timeZone={org.timeZone}
-          onEdit={(notification) =>
-            void navigate({
-              to: "/dashboard/settings/notifications/$notificationId",
-              params: { notificationId: notification._id },
-            })
-          }
-          onCreate={() => void navigate({ to: "/dashboard/settings/notifications/new" })}
-        />
+        <NotificationList notifications={notifications ?? []} timeZone={org.timeZone} />
       </SettingsSection>
     </SettingsPage>
   );

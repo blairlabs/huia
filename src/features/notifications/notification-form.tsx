@@ -22,6 +22,7 @@ import { Link, useNavigate } from "@tanstack/react-router";
 import { UnsavedChangesGuard } from "@/components/forms/unsaved-changes-guard";
 import { Stack, Row } from "@/components/layout";
 import { Text } from "@/components/text";
+import { SettingsSection } from "@/components/settings/settings-layout";
 import { Button } from "@/components/ui/button";
 import { Checkbox } from "@/components/ui/checkbox";
 import { Card, CardHeader, CardTitle, CardPanel } from "@/components/ui/card";
@@ -110,43 +111,37 @@ function EventPicker({
     onChange(next);
   }
 
-  function selectAll(selected: boolean) {
-    onChange(eventSelection(() => selected));
-  }
-
   return (
-    <Stack gap={4}>
-      <Row className="flex-wrap items-start justify-between gap-y-3">
-        <Stack gap={1}>
-          <Text className="text-sm font-medium text-foreground">Events</Text>
-          <Text variant="muted" className="text-xs">
-            Choose which activity sends a message.
-          </Text>
-        </Stack>
-        <Row gap={1}>
-          <Button
-            type="button"
-            variant="outline"
-            size="sm"
-            onClick={() =>
-              onChange(eventSelection((kind) => notificationEventDefinition(kind).recommended))
-            }
-          >
-            Use recommended
-          </Button>
-          <Button type="button" variant="ghost" size="sm" onClick={() => selectAll(true)}>
-            Select all
-          </Button>
-          <Button type="button" variant="ghost" size="sm" onClick={() => selectAll(false)}>
-            Clear
-          </Button>
-        </Row>
-      </Row>
-
+    <SettingsSection
+      title="Events"
+      description="Choose which activity sends a message."
+      action={
+        <Button
+          type="button"
+          variant="outline"
+          size="sm"
+          disabled={NOTIFICATION_EVENT_ORDER.every(
+            (kind) => events[kind] === notificationEventDefinition(kind).recommended,
+          )}
+          onClick={() =>
+            onChange(eventSelection((kind) => notificationEventDefinition(kind).recommended))
+          }
+        >
+          Use recommended
+        </Button>
+      }
+    >
+      {selectedCount === 0 ? (
+        <Text role="alert" variant="caption" className="text-destructive-foreground">
+          Choose at least one event.
+        </Text>
+      ) : null}
       <Stack gap={3}>
         {NOTIFICATION_EVENT_GROUPS.map((group, index) => {
           const groupKinds = group.definitions.map((definition) => definition.kind);
           const groupSelected = groupKinds.filter((kind) => events[kind]).length;
+          const titleId = `notification-group-${group.key}-title`;
+          const countId = `notification-group-${group.key}-count`;
 
           return (
             <Card
@@ -155,16 +150,18 @@ function EventPicker({
               className="group/category"
             >
               <CardHeader
-                render={
-                  <summary
-                    aria-label={`${group.label}: ${groupSelected} of ${groupKinds.length} selected`}
-                  />
-                }
+                render={<summary aria-labelledby={`${titleId} ${countId}`} />}
                 className="flex cursor-pointer list-none flex-row items-center justify-between gap-4 rounded-2xl p-5 in-[[data-slot=card]:has(>[data-slot=card-panel])]:pb-5 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring [&::-webkit-details-marker]:hidden"
               >
-                <CardTitle render={<span />}>{group.label}</CardTitle>
+                <CardTitle
+                  id={titleId}
+                  render={<span />}
+                  className="font-sans text-sm font-medium leading-5"
+                >
+                  {group.label}
+                </CardTitle>
                 <Row gap={3}>
-                  <Text variant="muted" className="text-xs tabular-nums">
+                  <Text id={countId} variant="muted" className="text-xs tabular-nums">
                     {groupSelected} of {groupKinds.length} selected
                   </Text>
                   <ChevronDownIcon
@@ -227,16 +224,7 @@ function EventPicker({
           );
         })}
       </Stack>
-
-      <Text variant="muted" className="text-xs">
-        {selectedCount} events selected
-      </Text>
-      {selectedCount === 0 ? (
-        <Text variant="muted" className="text-xs text-destructive">
-          Choose at least one event.
-        </Text>
-      ) : null}
-    </Stack>
+    </SettingsSection>
   );
 }
 
@@ -245,96 +233,92 @@ function NotificationFormFields() {
 
   return (
     <div className="grid items-start gap-10 lg:grid-cols-[minmax(0,18rem)_minmax(0,1fr)] lg:gap-12">
-      <Stack gap={6}>
-        <Stack gap={1}>
-          <Text className="text-sm font-medium text-foreground">Destination</Text>
-          <Text variant="muted" className="text-xs">
-            Where should we send your notifications?
-          </Text>
+      <SettingsSection title="Destination">
+        <Stack gap={6}>
+          <form.AppField name="channel">
+            {(field) => (
+              <field.SelectField
+                id="notification-channel"
+                label="Channel"
+                options={[
+                  { label: "Discord webhook", value: "discord" },
+                  { label: "Pushover", value: "pushover" },
+                  { label: "Email", value: "email" },
+                ]}
+              />
+            )}
+          </form.AppField>
+
+          <form.AppField name="label">
+            {(field) => (
+              <field.TextField
+                id="notification-label"
+                label="Label"
+                placeholder="Events channel"
+                description="Optional. Useful when you have more than one."
+                maxLength={80}
+              />
+            )}
+          </form.AppField>
+
+          <form.Subscribe selector={(state) => state.values.channel}>
+            {(channel) =>
+              channel === "discord" ? (
+                <form.AppField name="webhookUrl">
+                  {(field) => (
+                    <field.TextField
+                      id="notification-webhook-url"
+                      label="Discord webhook URL"
+                      placeholder="https://discord.com/api/webhooks/…"
+                      description="Find it in the Discord channel's settings → Integrations → Webhooks."
+                      type="url"
+                    />
+                  )}
+                </form.AppField>
+              ) : channel === "pushover" ? (
+                <>
+                  <form.AppField name="appToken">
+                    {(field) => (
+                      <field.TextField
+                        id="notification-pushover-app-token"
+                        label="Pushover application token"
+                        placeholder="30 characters"
+                        description="Create an application in Pushover to get its application token."
+                        type="password"
+                        maxLength={30}
+                      />
+                    )}
+                  </form.AppField>
+                  <form.AppField name="userKey">
+                    {(field) => (
+                      <field.TextField
+                        id="notification-pushover-user-key"
+                        label="Pushover user key"
+                        placeholder="30 characters"
+                        description="Find your user key on Pushover's dashboard after signing in."
+                        type="password"
+                        maxLength={30}
+                      />
+                    )}
+                  </form.AppField>
+                </>
+              ) : (
+                <form.AppField name="address">
+                  {(field) => (
+                    <field.TextField
+                      id="notification-email-address"
+                      label="Email address"
+                      placeholder="organiser@example.com"
+                      description="We email a verification code to this address before sending messages."
+                      type="email"
+                    />
+                  )}
+                </form.AppField>
+              )
+            }
+          </form.Subscribe>
         </Stack>
-        <form.AppField name="channel">
-          {(field) => (
-            <field.SelectField
-              id="notification-channel"
-              label="Channel"
-              options={[
-                { label: "Discord webhook", value: "discord" },
-                { label: "Pushover", value: "pushover" },
-                { label: "Email", value: "email" },
-              ]}
-            />
-          )}
-        </form.AppField>
-
-        <form.AppField name="label">
-          {(field) => (
-            <field.TextField
-              id="notification-label"
-              label="Label"
-              placeholder="Events channel"
-              description="Optional. Useful when you have more than one."
-              maxLength={80}
-            />
-          )}
-        </form.AppField>
-
-        <form.Subscribe selector={(state) => state.values.channel}>
-          {(channel) =>
-            channel === "discord" ? (
-              <form.AppField name="webhookUrl">
-                {(field) => (
-                  <field.TextField
-                    id="notification-webhook-url"
-                    label="Discord webhook URL"
-                    placeholder="https://discord.com/api/webhooks/…"
-                    description="Find it in the Discord channel's settings → Integrations → Webhooks."
-                    type="url"
-                  />
-                )}
-              </form.AppField>
-            ) : channel === "pushover" ? (
-              <>
-                <form.AppField name="appToken">
-                  {(field) => (
-                    <field.TextField
-                      id="notification-pushover-app-token"
-                      label="Pushover application token"
-                      placeholder="30 characters"
-                      description="Create an application in Pushover to get its application token."
-                      type="password"
-                      maxLength={30}
-                    />
-                  )}
-                </form.AppField>
-                <form.AppField name="userKey">
-                  {(field) => (
-                    <field.TextField
-                      id="notification-pushover-user-key"
-                      label="Pushover user key"
-                      placeholder="30 characters"
-                      description="Find your user key on Pushover's dashboard after signing in."
-                      type="password"
-                      maxLength={30}
-                    />
-                  )}
-                </form.AppField>
-              </>
-            ) : (
-              <form.AppField name="address">
-                {(field) => (
-                  <field.TextField
-                    id="notification-email-address"
-                    label="Email address"
-                    placeholder="organiser@example.com"
-                    description="We email a verification code to this address before sending notifications."
-                    type="email"
-                  />
-                )}
-              </form.AppField>
-            )
-          }
-        </form.Subscribe>
-      </Stack>
+      </SettingsSection>
 
       <form.Subscribe selector={(state) => state.values.events}>
         {(events) => (

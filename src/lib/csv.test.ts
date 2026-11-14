@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { buildCsvTable } from "./csv";
+import { buildCsvTable, csvBlob } from "./csv";
 
 describe("buildCsvTable", () => {
   it("puts the headers above the rows", () => {
@@ -27,5 +27,14 @@ describe("buildCsvTable", () => {
     expect(buildCsvTable(["Name"], [['=HYPERLINK("https://example.com")']])).toBe(
       'Name\r\n"\'=HYPERLINK(""https://example.com"")"',
     );
+  });
+});
+
+describe("csvBlob", () => {
+  it("starts with one UTF-8 byte order mark so Excel reads macrons", async () => {
+    const bytes = new Uint8Array(await csvBlob("Name\r\nMāori").arrayBuffer());
+    const expected = new TextEncoder().encode("\uFEFFName\r\nMāori");
+
+    expect(bytes).toEqual(expected);
   });
 });

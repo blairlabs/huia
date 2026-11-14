@@ -37,6 +37,9 @@ import { Route as DashboardEventsEventParticipantsRouteImport } from './routes/d
 import { Route as DashboardEventsEventPrintablesRouteImport } from './routes/dashboard/events/$event/printables'
 import { Route as DashboardEventsEventSettingsRouteImport } from './routes/dashboard/events/$event/settings'
 import { Route as DashboardEventsEventWaitlistRouteImport } from './routes/dashboard/events/$event/waitlist'
+import { Route as DashboardSettingsNotificationsIndexRouteImport } from './routes/dashboard/settings/notifications.index'
+import { Route as DashboardSettingsNotificationsNotificationIdRouteImport } from './routes/dashboard/settings/notifications.$notificationId'
+import { Route as DashboardSettingsNotificationsNewRouteImport } from './routes/dashboard/settings/notifications.new'
 import { Route as DashboardEventsEventCommunicationsIndexRouteImport } from './routes/dashboard/events/$event/communications.index'
 import { Route as DashboardEventsEventCommunicationsCampaignIdRouteImport } from './routes/dashboard/events/$event/communications.$campaignId'
 import { Route as DashboardEventsEventCommunicationsNewRouteImport } from './routes/dashboard/events/$event/communications.new'
@@ -196,6 +199,24 @@ const DashboardEventsEventWaitlistRoute =
     path: '/events/$event/waitlist',
     getParentRoute: () => DashboardRouteRoute,
   } as any)
+const DashboardSettingsNotificationsIndexRoute =
+  DashboardSettingsNotificationsIndexRouteImport.update({
+    id: '/',
+    path: '/',
+    getParentRoute: () => DashboardSettingsNotificationsRoute,
+  } as any)
+const DashboardSettingsNotificationsNotificationIdRoute =
+  DashboardSettingsNotificationsNotificationIdRouteImport.update({
+    id: '/$notificationId',
+    path: '/$notificationId',
+    getParentRoute: () => DashboardSettingsNotificationsRoute,
+  } as any)
+const DashboardSettingsNotificationsNewRoute =
+  DashboardSettingsNotificationsNewRouteImport.update({
+    id: '/new',
+    path: '/new',
+    getParentRoute: () => DashboardSettingsNotificationsRoute,
+  } as any)
 const DashboardEventsEventCommunicationsIndexRoute =
   DashboardEventsEventCommunicationsIndexRouteImport.update({
     id: '/',
@@ -258,7 +279,7 @@ export interface FileRoutesByFullPath {
   '/dashboard/settings/account': typeof DashboardSettingsAccountRoute
   '/dashboard/settings/branding': typeof DashboardSettingsBrandingRoute
   '/dashboard/settings/links': typeof DashboardSettingsLinksRoute
-  '/dashboard/settings/notifications': typeof DashboardSettingsNotificationsRoute
+  '/dashboard/settings/notifications': typeof DashboardSettingsNotificationsRouteWithChildren
   '/events/$event/preview': typeof EventsEventPreviewRoute
   '/events/$event/register': typeof EventsEventRegisterRoute
   '/events/$event/success': typeof EventsEventSuccessRoute
@@ -272,7 +293,10 @@ export interface FileRoutesByFullPath {
   '/dashboard/events/$event/printables': typeof DashboardEventsEventPrintablesRoute
   '/dashboard/events/$event/settings': typeof DashboardEventsEventSettingsRouteWithChildren
   '/dashboard/events/$event/waitlist': typeof DashboardEventsEventWaitlistRoute
+  '/dashboard/settings/notifications/$notificationId': typeof DashboardSettingsNotificationsNotificationIdRoute
+  '/dashboard/settings/notifications/new': typeof DashboardSettingsNotificationsNewRoute
   '/dashboard/events/$event/': typeof DashboardEventsEventIndexRoute
+  '/dashboard/settings/notifications/': typeof DashboardSettingsNotificationsIndexRoute
   '/dashboard/events/$event/communications/$campaignId': typeof DashboardEventsEventCommunicationsCampaignIdRoute
   '/dashboard/events/$event/communications/new': typeof DashboardEventsEventCommunicationsNewRoute
   '/dashboard/events/$event/settings/lifecycle': typeof DashboardEventsEventSettingsLifecycleRoute
@@ -293,7 +317,6 @@ export interface FileRoutesByTo {
   '/dashboard/settings/account': typeof DashboardSettingsAccountRoute
   '/dashboard/settings/branding': typeof DashboardSettingsBrandingRoute
   '/dashboard/settings/links': typeof DashboardSettingsLinksRoute
-  '/dashboard/settings/notifications': typeof DashboardSettingsNotificationsRoute
   '/events/$event/preview': typeof EventsEventPreviewRoute
   '/events/$event/register': typeof EventsEventRegisterRoute
   '/events/$event/success': typeof EventsEventSuccessRoute
@@ -305,7 +328,10 @@ export interface FileRoutesByTo {
   '/dashboard/events/$event/participants': typeof DashboardEventsEventParticipantsRoute
   '/dashboard/events/$event/printables': typeof DashboardEventsEventPrintablesRoute
   '/dashboard/events/$event/waitlist': typeof DashboardEventsEventWaitlistRoute
+  '/dashboard/settings/notifications/$notificationId': typeof DashboardSettingsNotificationsNotificationIdRoute
+  '/dashboard/settings/notifications/new': typeof DashboardSettingsNotificationsNewRoute
   '/dashboard/events/$event': typeof DashboardEventsEventIndexRoute
+  '/dashboard/settings/notifications': typeof DashboardSettingsNotificationsIndexRoute
   '/dashboard/events/$event/communications/$campaignId': typeof DashboardEventsEventCommunicationsCampaignIdRoute
   '/dashboard/events/$event/communications/new': typeof DashboardEventsEventCommunicationsNewRoute
   '/dashboard/events/$event/settings/lifecycle': typeof DashboardEventsEventSettingsLifecycleRoute
@@ -330,7 +356,7 @@ export interface FileRoutesById {
   '/dashboard/settings/account': typeof DashboardSettingsAccountRoute
   '/dashboard/settings/branding': typeof DashboardSettingsBrandingRoute
   '/dashboard/settings/links': typeof DashboardSettingsLinksRoute
-  '/dashboard/settings/notifications': typeof DashboardSettingsNotificationsRoute
+  '/dashboard/settings/notifications': typeof DashboardSettingsNotificationsRouteWithChildren
   '/events/$event/preview': typeof EventsEventPreviewRoute
   '/events/$event/register': typeof EventsEventRegisterRoute
   '/events/$event/success': typeof EventsEventSuccessRoute
@@ -344,7 +370,10 @@ export interface FileRoutesById {
   '/dashboard/events/$event/printables': typeof DashboardEventsEventPrintablesRoute
   '/dashboard/events/$event/settings': typeof DashboardEventsEventSettingsRouteWithChildren
   '/dashboard/events/$event/waitlist': typeof DashboardEventsEventWaitlistRoute
+  '/dashboard/settings/notifications/$notificationId': typeof DashboardSettingsNotificationsNotificationIdRoute
+  '/dashboard/settings/notifications/new': typeof DashboardSettingsNotificationsNewRoute
   '/dashboard/events/$event/': typeof DashboardEventsEventIndexRoute
+  '/dashboard/settings/notifications/': typeof DashboardSettingsNotificationsIndexRoute
   '/dashboard/events/$event/communications/$campaignId': typeof DashboardEventsEventCommunicationsCampaignIdRoute
   '/dashboard/events/$event/communications/new': typeof DashboardEventsEventCommunicationsNewRoute
   '/dashboard/events/$event/settings/lifecycle': typeof DashboardEventsEventSettingsLifecycleRoute
@@ -383,7 +412,10 @@ export interface FileRouteTypes {
     | '/dashboard/events/$event/printables'
     | '/dashboard/events/$event/settings'
     | '/dashboard/events/$event/waitlist'
+    | '/dashboard/settings/notifications/$notificationId'
+    | '/dashboard/settings/notifications/new'
     | '/dashboard/events/$event/'
+    | '/dashboard/settings/notifications/'
     | '/dashboard/events/$event/communications/$campaignId'
     | '/dashboard/events/$event/communications/new'
     | '/dashboard/events/$event/settings/lifecycle'
@@ -404,7 +436,6 @@ export interface FileRouteTypes {
     | '/dashboard/settings/account'
     | '/dashboard/settings/branding'
     | '/dashboard/settings/links'
-    | '/dashboard/settings/notifications'
     | '/events/$event/preview'
     | '/events/$event/register'
     | '/events/$event/success'
@@ -416,7 +447,10 @@ export interface FileRouteTypes {
     | '/dashboard/events/$event/participants'
     | '/dashboard/events/$event/printables'
     | '/dashboard/events/$event/waitlist'
+    | '/dashboard/settings/notifications/$notificationId'
+    | '/dashboard/settings/notifications/new'
     | '/dashboard/events/$event'
+    | '/dashboard/settings/notifications'
     | '/dashboard/events/$event/communications/$campaignId'
     | '/dashboard/events/$event/communications/new'
     | '/dashboard/events/$event/settings/lifecycle'
@@ -454,7 +488,10 @@ export interface FileRouteTypes {
     | '/dashboard/events/$event/printables'
     | '/dashboard/events/$event/settings'
     | '/dashboard/events/$event/waitlist'
+    | '/dashboard/settings/notifications/$notificationId'
+    | '/dashboard/settings/notifications/new'
     | '/dashboard/events/$event/'
+    | '/dashboard/settings/notifications/'
     | '/dashboard/events/$event/communications/$campaignId'
     | '/dashboard/events/$event/communications/new'
     | '/dashboard/events/$event/settings/lifecycle'
@@ -676,6 +713,27 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof DashboardEventsEventWaitlistRouteImport
       parentRoute: typeof DashboardRouteRoute
     }
+    '/dashboard/settings/notifications/': {
+      id: '/dashboard/settings/notifications/'
+      path: '/'
+      fullPath: '/dashboard/settings/notifications/'
+      preLoaderRoute: typeof DashboardSettingsNotificationsIndexRouteImport
+      parentRoute: typeof DashboardSettingsNotificationsRoute
+    }
+    '/dashboard/settings/notifications/$notificationId': {
+      id: '/dashboard/settings/notifications/$notificationId'
+      path: '/$notificationId'
+      fullPath: '/dashboard/settings/notifications/$notificationId'
+      preLoaderRoute: typeof DashboardSettingsNotificationsNotificationIdRouteImport
+      parentRoute: typeof DashboardSettingsNotificationsRoute
+    }
+    '/dashboard/settings/notifications/new': {
+      id: '/dashboard/settings/notifications/new'
+      path: '/new'
+      fullPath: '/dashboard/settings/notifications/new'
+      preLoaderRoute: typeof DashboardSettingsNotificationsNewRouteImport
+      parentRoute: typeof DashboardSettingsNotificationsRoute
+    }
     '/dashboard/events/$event/communications/': {
       id: '/dashboard/events/$event/communications/'
       path: '/'
@@ -735,11 +793,32 @@ declare module '@tanstack/react-router' {
   }
 }
 
+interface DashboardSettingsNotificationsRouteChildren {
+  DashboardSettingsNotificationsNotificationIdRoute: typeof DashboardSettingsNotificationsNotificationIdRoute
+  DashboardSettingsNotificationsNewRoute: typeof DashboardSettingsNotificationsNewRoute
+  DashboardSettingsNotificationsIndexRoute: typeof DashboardSettingsNotificationsIndexRoute
+}
+
+const DashboardSettingsNotificationsRouteChildren: DashboardSettingsNotificationsRouteChildren =
+  {
+    DashboardSettingsNotificationsNotificationIdRoute:
+      DashboardSettingsNotificationsNotificationIdRoute,
+    DashboardSettingsNotificationsNewRoute:
+      DashboardSettingsNotificationsNewRoute,
+    DashboardSettingsNotificationsIndexRoute:
+      DashboardSettingsNotificationsIndexRoute,
+  }
+
+const DashboardSettingsNotificationsRouteWithChildren =
+  DashboardSettingsNotificationsRoute._addFileChildren(
+    DashboardSettingsNotificationsRouteChildren,
+  )
+
 interface DashboardSettingsRouteRouteChildren {
   DashboardSettingsAccountRoute: typeof DashboardSettingsAccountRoute
   DashboardSettingsBrandingRoute: typeof DashboardSettingsBrandingRoute
   DashboardSettingsLinksRoute: typeof DashboardSettingsLinksRoute
-  DashboardSettingsNotificationsRoute: typeof DashboardSettingsNotificationsRoute
+  DashboardSettingsNotificationsRoute: typeof DashboardSettingsNotificationsRouteWithChildren
   DashboardSettingsIndexRoute: typeof DashboardSettingsIndexRoute
 }
 
@@ -748,7 +827,8 @@ const DashboardSettingsRouteRouteChildren: DashboardSettingsRouteRouteChildren =
     DashboardSettingsAccountRoute: DashboardSettingsAccountRoute,
     DashboardSettingsBrandingRoute: DashboardSettingsBrandingRoute,
     DashboardSettingsLinksRoute: DashboardSettingsLinksRoute,
-    DashboardSettingsNotificationsRoute: DashboardSettingsNotificationsRoute,
+    DashboardSettingsNotificationsRoute:
+      DashboardSettingsNotificationsRouteWithChildren,
     DashboardSettingsIndexRoute: DashboardSettingsIndexRoute,
   }
 

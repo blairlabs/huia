@@ -1,5 +1,6 @@
 import { useState } from "react";
 import { useAction, useMutation } from "convex/react";
+import { Link } from "@tanstack/react-router";
 import { toast, toastError } from "@/lib/toast";
 import { api } from "@/convex/_generated/api";
 import { notificationEventLabel } from "@/shared/notification-events";
@@ -98,11 +99,9 @@ function DeliveryStatus({
 export function NotificationCard({
   notification,
   timeZone,
-  onEdit,
 }: {
   notification: NotificationRecord;
   timeZone: string;
-  onEdit: (notification: NotificationRecord) => void;
 }) {
   const sendTest = useAction(api.notifications.manage.sendTest);
   const remove = useMutation(api.notifications.manage.remove);
@@ -164,7 +163,16 @@ export function NotificationCard({
             Verify email
           </Button>
         ) : null}
-        <Button type="button" variant="outline" size="sm" onClick={() => onEdit(notification)}>
+        <Button
+          variant="outline"
+          size="sm"
+          render={
+            <Link
+              to="/dashboard/settings/notifications/$notificationId"
+              params={{ notificationId: notification._id }}
+            />
+          }
+        >
           Edit
         </Button>
         <ActionConfirmationDialog

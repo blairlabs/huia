@@ -1,3 +1,4 @@
+import { Link } from "@tanstack/react-router";
 import { BellIcon, PlusIcon } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { SettingsGroup } from "@/components/settings/settings-layout";
@@ -8,13 +9,9 @@ import { EmptyState } from "@/components/empty-state";
 export function NotificationList({
   notifications,
   timeZone,
-  onEdit,
-  onCreate,
 }: {
   notifications: NotificationRecord[];
   timeZone: string;
-  onEdit: (notification: NotificationRecord) => void;
-  onCreate: () => void;
 }) {
   if (notifications.length === 0) {
     return (
@@ -23,7 +20,11 @@ export function NotificationList({
         icon={BellIcon}
         title="No notifications"
         action={
-          <Button type="button" size="sm" variant="outline" onClick={onCreate}>
+          <Button
+            size="sm"
+            variant="outline"
+            render={<Link to="/dashboard/settings/notifications/new" />}
+          >
             <PlusIcon size={16} />
             Add notification
           </Button>
@@ -36,12 +37,7 @@ export function NotificationList({
   return (
     <SettingsGroup>
       {notifications.map((notification) => (
-        <NotificationCard
-          key={notification._id}
-          notification={notification}
-          timeZone={timeZone}
-          onEdit={onEdit}
-        />
+        <NotificationCard key={notification._id} notification={notification} timeZone={timeZone} />
       ))}
     </SettingsGroup>
   );

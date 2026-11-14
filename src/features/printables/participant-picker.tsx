@@ -17,12 +17,9 @@ import {
 } from "@/features/participants/participant-columns";
 import { selectionColumn } from "@/components/data-table/selection-column";
 import { EmptyState } from "@/components/empty-state";
+import type { Registration } from "@/features/participants/participant-types";
 
-type Participant = {
-  _id: Id<"registrations">;
-  attendeeName: string;
-  attendeeEmail: string;
-};
+type Participant = Pick<Registration, "_id" | "attendeeName" | "attendeeEmail">;
 
 function isUpdater<T>(value: T | ((current: T) => T)): value is (current: T) => T {
   return typeof value === "function";

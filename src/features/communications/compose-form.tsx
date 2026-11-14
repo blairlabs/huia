@@ -17,8 +17,7 @@ import {
 } from "@/shared/campaigns";
 import { formatDateTimeInputValue } from "@/lib/format";
 import { toast, toastError } from "@/lib/toast";
-
-type Variable = { key: string; label: string };
+import type { TemplateVariable } from "@/shared/template-variables";
 
 type ComposeField = "subject" | "body";
 
@@ -55,7 +54,7 @@ export function ComposeForm({
   recipientCount,
 }: {
   eventId: Id<"events">;
-  variables: Variable[];
+  variables: TemplateVariable[];
   recipientCount: number;
 }) {
   const createAndSend = useMutation(api.communications.campaigns.createAndSend);

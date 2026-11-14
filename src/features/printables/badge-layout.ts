@@ -20,7 +20,7 @@ import {
   type BadgeTextRequest,
   type BadgeTextStyle,
 } from "@/features/printables/badge-text-metrics";
-import type { BadgeFontWeight } from "@/features/printables/badge-font-assets";
+import type { BadgeLineFontWeight } from "@/shared/badge-config";
 import { DEFAULT_LINE_TEXT_COLOR, LINE_FONT_SIZE_MIN_PT } from "@/shared/badge-config";
 import { badgeAccentHeightMm, badgeSpacingMm, LOGO_SIZE_MIN_MM } from "@/shared/badge-geometry";
 import { interpolate } from "@/shared/template-variables";
@@ -50,7 +50,7 @@ export type BadgeText = {
   key: string;
   text: string;
   fontFamily: string;
-  fontWeight: BadgeFontWeight;
+  fontWeight: BadgeLineFontWeight;
   fontSizePt: number;
   color: string;
   baselineY: number;

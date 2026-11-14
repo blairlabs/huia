@@ -1,12 +1,9 @@
 import type { ReactNode } from "react";
+import type { Doc } from "@/convex/_generated/dataModel";
 import { Row } from "@/components/layout";
 import { cn } from "@/lib/utils";
 
-type PolicyOrg = {
-  termsUrl?: string | null;
-  privacyUrl?: string | null;
-  refundPolicyUrl?: string | null;
-};
+type PolicyOrg = Pick<Doc<"organizations">, "termsUrl" | "privacyUrl" | "refundPolicyUrl">;
 
 export function PolicyLink({
   href,

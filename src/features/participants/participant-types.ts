@@ -8,5 +8,3 @@ export type Registration = FunctionReturnType<
 export type ParticipantField = FunctionReturnType<
   typeof api.participantFields.listForParticipantTable
 >[number];
-
-export type AnswerValue = string | boolean | null;

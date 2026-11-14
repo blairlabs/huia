@@ -1,4 +1,5 @@
 import { z, type RefinementCtx } from "zod";
+import type { Doc } from "@/convex/_generated/dataModel";
 import type { ParticipantFieldType } from "./participant-fields";
 
 export const participantAnswerValueSchema = z.union([z.string(), z.boolean(), z.null()]);
@@ -7,13 +8,10 @@ export type ParticipantAnswerValue = z.infer<typeof participantAnswerValueSchema
 
 export const participantAnswersSchema = z.record(z.string(), participantAnswerValueSchema);
 
-export type AnswerFieldForValidation = {
-  _id: string;
-  label: string;
-  type: ParticipantFieldType;
-  required: boolean;
-  options?: string[];
-};
+export type AnswerFieldForValidation = Pick<
+  Doc<"participantFields">,
+  "_id" | "label" | "type" | "required" | "options"
+>;
 
 export function answerHasValue(value: ParticipantAnswerValue | undefined): boolean {
   if (value === undefined || value === null || value === false) return false;

@@ -1,7 +1,9 @@
 import type { ReactNode } from "react";
 import type { Updater } from "@tanstack/react-form";
-import type { Id } from "@/convex/_generated/dataModel";
-import type { BadgeConfig, BadgeDimensions } from "@/features/printables/printable-types";
+import type { FunctionReturnType } from "convex/server";
+import type { api } from "@/convex/_generated/api";
+import type { Doc } from "@/convex/_generated/dataModel";
+import type { BadgeConfig, BadgeSize } from "@/features/printables/printable-types";
 
 export type FieldIssueFn = (path: string) => string | undefined;
 
@@ -9,7 +11,7 @@ export type HasIssueFn = (path: string) => boolean;
 
 export type BadgeConfigFieldPath =
   | keyof Omit<BadgeConfig, "badge" | "lines">
-  | `badge.${keyof BadgeDimensions}`
+  | `badge.${keyof BadgeSize}`
   | "lines";
 
 export type PrintablesValidationProps = {
@@ -29,6 +31,8 @@ export type PrintablesFormApi = {
   }) => ReactNode;
 };
 
-export type ParticipantField = { _id: Id<"participantFields">; label: string; key: string };
+export type ParticipantField = Pick<Doc<"participantFields">, "_id" | "label" | "key">;
 
-export type SponsorLogo = { storageId: Id<"_storage">; order: number; url: string };
+export type SponsorLogo = NonNullable<
+  FunctionReturnType<typeof api.printables.getTemplate>
+>["sponsorLogos"][number];

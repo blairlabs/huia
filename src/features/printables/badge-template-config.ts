@@ -1,16 +1,14 @@
 import type { Doc, Id } from "@/convex/_generated/dataModel";
-import type { BadgeTemplateConfigKey } from "@/shared/badge-template-fields";
 import { formatAnswer, isReservedVariableKey } from "@/shared/template-variables";
 import type { BadgeConfig, BadgeParticipant } from "@/features/printables/printable-types";
-import type { FunctionReturnType } from "convex/server";
-import type { api } from "@/convex/_generated/api";
+import type { Registration } from "@/features/participants/participant-types";
 
 export type BadgeRegistration = Pick<
-  FunctionReturnType<typeof api.registrations.listForEvent>["rows"][number],
+  Registration,
   "_id" | "attendeeName" | "attendeeEmail" | "fieldValues"
 >;
 
-type TemplateConfigSource = Pick<Doc<"printableTemplates">, BadgeTemplateConfigKey>;
+type TemplateConfigSource = Pick<Doc<"printableTemplates">, keyof BadgeConfig>;
 
 function pickTemplateConfig(template: TemplateConfigSource): BadgeConfig {
   return {

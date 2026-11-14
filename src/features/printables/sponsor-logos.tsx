@@ -25,9 +25,8 @@ import { Row, Stack } from "@/components/layout";
 import { Text } from "@/components/text";
 import { cn } from "@/lib/utils";
 import { reorderByDragEvent } from "@/features/printables/dnd-reorder";
+import type { SponsorLogo } from "@/features/printables/printables-form-props";
 import { UploadFilesSequentiallyError, uploadFilesSequentially } from "@/lib/upload-workflow";
-
-type SponsorLogo = { storageId: Id<"_storage">; order: number; url: string };
 
 function sponsorLogoCount(count: number) {
   return `${count} sponsor ${count === 1 ? "logo" : "logos"}`;

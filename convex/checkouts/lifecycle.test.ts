@@ -3,6 +3,7 @@ import { convexTest } from "convex-test";
 import { afterEach, beforeEach, expect, test, vi } from "vitest";
 import { api, internal } from "../_generated/api";
 import type { Doc } from "../_generated/dataModel";
+import type { DiscountCodeType } from "@/shared/discount-codes";
 import { SESSION_ATTACH_LEASE_MS, TICKET_HANDOFF_WINDOW_MS } from "@/shared/limits";
 import schema from "../schema";
 import {
@@ -278,7 +279,7 @@ test("a session attached to a superseded Checkout reports superseded and expires
   expect(expiryJobs[0]?.args[0]).toMatchObject({ stripeSessionId: "cs_superseded" });
 });
 
-async function eventWithDiscount(type: "percent" | "amount" | "free", value?: number) {
+async function eventWithDiscount(type: DiscountCodeType, value?: number) {
   const t = convexTest(schema, modules);
 
   const event = await t.run(async (ctx) => {

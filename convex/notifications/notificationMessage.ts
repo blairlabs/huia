@@ -39,20 +39,9 @@ export const notificationDeliveryRequestValidator = {
 
 export type NotificationDeliveryRequest = ObjectType<typeof notificationDeliveryRequestValidator>;
 
-export type NotificationMessageField = {
-  label: string;
-  value: string;
-  inline: boolean;
-};
+export type NotificationMessage = Infer<typeof notificationMessageValidator>;
 
-export type NotificationMessage = {
-  title: string;
-  person?: string;
-  summary: string;
-  fields: NotificationMessageField[];
-  url?: string;
-  timestamp: number;
-};
+export type NotificationMessageField = NotificationMessage["fields"][number];
 
 export type NotificationEventSummary = {
   name: string;

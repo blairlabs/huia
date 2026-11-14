@@ -1,13 +1,7 @@
 import type { ReactNode } from "react";
 import { useAppFormContext } from "@/components/forms/form";
+import type { ParticipantFormValues } from "@/features/participants/participant-form";
 import type { ParticipantField, Registration } from "@/features/participants/participant-types";
-
-type ParticipantFormValues = {
-  attendeeName: string;
-  attendeeEmail: string;
-  checkedIn: boolean;
-  answers: Record<string, string | boolean | null>;
-};
 
 type AnswerFieldRenderer = {
   TextField: (props: { id: string; label: string; required?: boolean }) => ReactNode;

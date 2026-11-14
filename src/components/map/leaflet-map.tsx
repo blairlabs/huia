@@ -1,6 +1,7 @@
 import { useEffect, useRef } from "react";
 import type * as Leaflet from "leaflet";
 import "leaflet/dist/leaflet.css";
+import type { Coordinates } from "@/shared/coordinates";
 import { cn } from "@/lib/utils";
 
 const OSM_TILE_URL = "https://tile.openstreetmap.org/{z}/{x}/{y}.png";
@@ -13,13 +14,8 @@ const DEFAULT_ACCENT_COLOR = "#2563eb";
 
 const MARKER_STROKE_COLOR = "#1f2937";
 
-export type MapPoint = {
-  latitude: number;
-  longitude: number;
-};
-
 type LeafletMapProps = {
-  point: MapPoint;
+  point: Coordinates;
   zoom?: number;
   accentColor?: string;
   className?: string;

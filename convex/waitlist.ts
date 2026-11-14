@@ -22,11 +22,10 @@ const IMPORT_BATCH_LIMIT = 100;
 const BULK_MUTATION_LIMIT = 100;
 export const NOTIFICATION_BATCH_LIMIT = 50;
 
-type WaitlistNotificationEntry = {
-  notificationQueuedAt?: number;
-  notifiedAt?: number;
-  notificationError?: string;
-};
+type WaitlistNotificationEntry = Pick<
+  Doc<"waitlistEntries">,
+  "notificationQueuedAt" | "notifiedAt" | "notificationError"
+>;
 
 export type WaitlistNotificationState =
   | { kind: "idle" }

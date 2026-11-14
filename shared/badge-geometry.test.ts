@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
 import {
+  PAPER_SIZES,
   SHEET_MARGIN_MM,
   badgeAccentHeightMm,
   badgeSideLimitsMm,
@@ -9,8 +10,6 @@ import {
   sheetGrid,
   type PaperSize,
 } from "./badge-geometry";
-
-const PAPER_SIZES: PaperSize[] = ["a4", "a3"];
 
 const SHEET_SIDES_MM: Record<PaperSize, [number, number]> = { a4: [210, 297], a3: [297, 420] };
 

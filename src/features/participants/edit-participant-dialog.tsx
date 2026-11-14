@@ -1,22 +1,20 @@
 import { useMutation } from "convex/react";
-import { z } from "zod";
 import { api } from "@/convex/_generated/api";
-import { personEmailSchema, personNameSchema } from "@/shared/person";
-import { participantAnswersSchema, validateParticipantAnswers } from "@/shared/participant-answers";
 import { useAppFormContext } from "@/components/forms/form";
 import { FormDialog } from "@/components/form-dialog";
 import { ParticipantAnswerField } from "@/features/participants/participant-answer-field";
-import type {
-  AnswerValue,
-  ParticipantField,
-  Registration,
-} from "@/features/participants/participant-types";
+import {
+  participantSchema,
+  type ParticipantFormValues,
+} from "@/features/participants/participant-form";
+import type { ParticipantField, Registration } from "@/features/participants/participant-types";
+import type { ParticipantAnswerValue } from "@/shared/participant-answers";
 
 function initialAnswers(reg: Registration, fields: ParticipantField[]) {
-  // SAFETY: fieldValues values are already AnswerValue by the Convex validator; Object.fromEntries erases that.
+  // SAFETY: fieldValues values are already ParticipantAnswerValue by the Convex validator; Object.fromEntries erases that.
   return Object.fromEntries(
     fields.map((field) => [field._id, reg.fieldValues[field._id]?.value ?? null]),
-  ) as Record<string, AnswerValue>;
+  ) as Record<string, ParticipantAnswerValue>;
 }
 
 function defaultValues(reg: Registration, fields: ParticipantField[]) {
@@ -27,21 +25,6 @@ function defaultValues(reg: Registration, fields: ParticipantField[]) {
     answers: initialAnswers(reg, fields),
   };
 }
-
-function participantSchema(fields: ParticipantField[]) {
-  return z
-    .object({
-      attendeeName: personNameSchema,
-      attendeeEmail: personEmailSchema,
-      checkedIn: z.boolean(),
-      answers: participantAnswersSchema,
-    })
-    .superRefine((value, ctx) => {
-      validateParticipantAnswers(value.answers, fields, ctx);
-    });
-}
-
-type ParticipantFormValues = z.infer<ReturnType<typeof participantSchema>>;
 
 function EditParticipantFields({ reg, fields }: { reg: Registration; fields: ParticipantField[] }) {
   const form = useAppFormContext({

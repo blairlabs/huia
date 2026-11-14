@@ -10,6 +10,7 @@ import {
 } from "@/shared/notification-delivery";
 import { applyEmailVerificationEvent } from "./emailVerification";
 import { redactNotificationError } from "./notificationError";
+import { notificationEmailPurpose } from "../schema";
 import { storedFingerprint } from "./targets";
 
 export type NotificationEmailDeliveryState =
@@ -83,7 +84,7 @@ export const recordSent = internalMutation({
   args: {
     notificationId: v.id("notifications"),
     fingerprint: v.string(),
-    purpose: v.union(v.literal("notification"), v.literal("test"), v.literal("verification")),
+    purpose: notificationEmailPurpose,
     resendEmailId: v.optional(vEmailId),
     devOutboxId: v.optional(v.id("devOutbox")),
   },

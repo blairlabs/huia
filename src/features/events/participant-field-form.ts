@@ -8,12 +8,7 @@ import {
   selectOptionsMissing,
 } from "@/shared/participant-fields";
 
-export type ParticipantFieldFormValues = {
-  label: string;
-  type: ParticipantFieldType;
-  required: boolean;
-  optionsText: string;
-};
+export type ParticipantFieldFormValues = z.input<typeof participantFieldFormSchema>;
 
 export function emptyParticipantFieldForm(): ParticipantFieldFormValues {
   return { label: "", type: "text", required: false, optionsText: "" };

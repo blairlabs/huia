@@ -1,4 +1,7 @@
 import { DEFAULT_BADGE_FONT_FAMILY, type BadgeConfig } from "@/shared/badge-config";
+import type { DeliveryStatus } from "@/shared/delivery-status";
+import type { EventStatus } from "@/shared/event-status";
+import type { Doc } from "../_generated/dataModel";
 import type { SeedImage } from "./seedFixtures";
 import { seedPeople, seedPeopleSlice, type SeedPerson } from "./seedPeople";
 
@@ -13,31 +16,24 @@ export type SeedEventKey =
 
 type SeedAnswer = string | boolean;
 
-export type SeedParticipantField = {
-  key: string;
-  label: string;
-  type: "text" | "textarea" | "select" | "checkbox";
-  required: boolean;
-  options?: string[];
-};
+export type SeedParticipantField = Pick<
+  Doc<"participantFields">,
+  "key" | "label" | "type" | "required" | "options"
+>;
 
 export type SeedRegistration = SeedPerson & {
   answers?: Record<string, SeedAnswer>;
   checkedInAtMinute?: number;
 };
 
-export type SeedDiscountCode = {
-  code: string;
-  type: "percent" | "amount" | "free";
-  value: number;
-  maxUses?: number;
-  usedCount: number;
-  active: boolean;
-};
+export type SeedDiscountCode = Pick<
+  Doc<"discountCodes">,
+  "code" | "type" | "value" | "maxUses" | "usedCount" | "active"
+>;
 
 type DeliveryOutcome =
-  | { status: "sent" | "delivered" | "complained" }
-  | { status: "bounced" | "failed"; error: string };
+  | { status: Extract<DeliveryStatus, "sent" | "delivered" | "complained"> }
+  | { status: Extract<DeliveryStatus, "bounced" | "failed">; error: string };
 
 export type SeedCampaign =
   | {
@@ -57,7 +53,7 @@ export type SeedCampaign =
 export type SeedEvent = {
   key: SeedEventKey;
   name: string;
-  status: "draft" | "waitlist" | "accepting" | "closed";
+  status: EventStatus;
   ticketPriceCents: number;
   capacity?: number;
   allowMultipleRegistrationsPerEmail?: boolean;

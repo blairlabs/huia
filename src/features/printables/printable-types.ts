@@ -1,5 +1,7 @@
 import { LOGO_SIZE_MIN_MM, MIN_BADGE_MM } from "@/shared/badge-geometry";
 import {
+  BADGE_ACCENT_COLOR_SOURCES,
+  BADGE_LINE_POSITIONS,
   DEFAULT_BADGE_FONT_FAMILY,
   type BadgeAccentColorSource,
   type BadgeConfig,
@@ -9,18 +11,19 @@ import {
 export type {
   BadgeAccentColorSource,
   BadgeConfig,
-  BadgeDimensions,
   BadgeLine,
   BadgeLineFontWeight,
   BadgeLinePosition,
 } from "@/shared/badge-config";
 
+export type { BadgeSize } from "@/shared/badge-geometry";
+
 export function isBadgeLinePosition(value: string | null): value is BadgeLinePosition {
-  return value === "top" || value === "middle" || value === "bottom";
+  return BADGE_LINE_POSITIONS.some((position) => position === value);
 }
 
 export function isBadgeAccentColorSource(value: string | null): value is BadgeAccentColorSource {
-  return value === "organization" || value === "custom";
+  return BADGE_ACCENT_COLOR_SOURCES.some((source) => source === value);
 }
 
 export type BadgeImage = {

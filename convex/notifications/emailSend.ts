@@ -2,7 +2,7 @@
 
 import { v } from "convex/values";
 import { internal } from "../_generated/api";
-import type { Id } from "../_generated/dataModel";
+import type { Doc, Id } from "../_generated/dataModel";
 import { internalAction, type ActionCtx } from "../_generated/server";
 import {
   renderNotificationEmail,
@@ -22,7 +22,7 @@ type NotificationEmailSend = {
   notificationId: Id<"notifications">;
   fingerprint: string;
   address: string;
-  purpose: "notification" | "test" | "verification";
+  purpose: Doc<"notificationEmailDeliveries">["purpose"];
   idempotencyKey: string;
   fallbackError: string;
   render: () => Promise<NotificationEmail>;

@@ -12,10 +12,9 @@ import { isStorageInUse } from "./lib/storageReferences";
 
 const MAX_SPONSOR_LOGOS = 10;
 
-type SponsorLogoInput = {
-  storageId: Id<"_storage">;
-  order: number;
-};
+type SponsorLogoInput = Doc<"printableTemplates">["sponsorLogos"][number];
+
+type SponsorLogoWithUrl = SponsorLogoInput & { url: string };
 
 function normalizeSponsorLogos(logos: SponsorLogoInput[]) {
   if (logos.length > MAX_SPONSOR_LOGOS) {
@@ -82,9 +81,7 @@ export const getTemplate = query({
           return url ? { ...logo, url } : null;
         }),
       )
-    ).filter(
-      (logo): logo is { storageId: Id<"_storage">; order: number; url: string } => logo !== null,
-    );
+    ).filter((logo): logo is SponsorLogoWithUrl => logo !== null);
 
     return { ...template, sponsorLogos };
   },

@@ -15,8 +15,8 @@ const REGISTRATION: CsvRegistration = {
   attendeeEmail: "ada@example.com",
   checkedIn: true,
   fieldValues: {
-    diet: { value: "Vegan" },
-    shirt: { value: false },
+    diet: { value: "Vegan", labelSnapshot: "Diet", typeSnapshot: "text" },
+    shirt: { value: false, labelSnapshot: "Shirt", typeSnapshot: "checkbox" },
   },
 };
 

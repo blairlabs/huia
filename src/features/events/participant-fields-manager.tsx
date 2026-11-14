@@ -1,4 +1,3 @@
-import { PendingLabel } from "@/components/pending-label";
 import { useState, type ComponentProps, type ReactElement, type ReactNode } from "react";
 import { useMutation } from "convex/react";
 import { useQuery } from "@tanstack/react-query";
@@ -384,7 +383,7 @@ function RestoreFieldButton({ fieldId }: { fieldId: Id<"participantFields"> }) {
 
   return (
     <Button variant="outline" size="sm" onClick={handleRestore} disabled={pending}>
-      <PendingLabel pending={pending} label="Recover" pendingLabel="Recovering…" />
+      {pending ? "Recovering…" : "Recover"}
     </Button>
   );
 }

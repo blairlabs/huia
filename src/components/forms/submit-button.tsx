@@ -1,6 +1,5 @@
 import type { ComponentProps, ReactNode } from "react";
 
-import { PendingLabel } from "@/components/pending-label";
 import { Button } from "@/components/ui/button";
 import { Spinner } from "@/components/ui/spinner";
 
@@ -22,7 +21,7 @@ function BaseSubmitButton({
   return (
     <Button type="submit" disabled={pending || disabled} {...props}>
       {icon && pending ? <Spinner /> : icon}
-      <PendingLabel pending={pending} label={children} pendingLabel={pendingLabel ?? children} />
+      {pending ? (pendingLabel ?? children) : children}
     </Button>
   );
 }

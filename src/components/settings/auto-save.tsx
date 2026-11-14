@@ -1,4 +1,3 @@
-import { PendingLabel } from "@/components/pending-label";
 import { createContext, useCallback, useContext, useMemo, useReducer, type ReactNode } from "react";
 import { CheckIcon, TriangleAlertIcon } from "lucide-react";
 import { Spinner } from "@/components/ui/spinner";
@@ -120,15 +119,13 @@ export function SaveStatus() {
       ) : (
         <CheckIcon className="size-3.5" />
       )}
-      {failed ? (
-        <span>Changes could not be saved</span>
-      ) : (
-        <PendingLabel
-          pending={pending > 0}
-          label="Changes save automatically"
-          pendingLabel="Saving…"
-        />
-      )}
+      <span>
+        {failed
+          ? "Changes could not be saved"
+          : pending > 0
+            ? "Saving…"
+            : "Changes save automatically"}
+      </span>
     </output>
   );
 }

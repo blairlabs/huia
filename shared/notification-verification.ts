@@ -167,12 +167,9 @@ export function redactedEmailVerification(verification: StoredVerification): Ema
   }
 }
 
-function verificationCode(stored: {
-  code: string;
-  expiresAt: number;
-  sentAt?: number;
-  attempts: number;
-}): EmailVerificationCode {
+function verificationCode(
+  stored: StoredVerificationOf<"code-sent" | "send-failed">,
+): EmailVerificationCode {
   return {
     code: stored.code,
     expiresAt: stored.expiresAt,
@@ -181,9 +178,7 @@ function verificationCode(stored: {
   };
 }
 
-function codeSentValue(
-  code: EmailVerificationCode,
-): Extract<StoredVerification, { kind: "code-sent" }> {
+function codeSentValue(code: EmailVerificationCode): StoredVerificationOf<"code-sent"> {
   return {
     kind: "code-sent",
     code: code.code,

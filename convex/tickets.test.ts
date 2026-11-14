@@ -4,7 +4,7 @@ import { afterEach, beforeEach, expect, test, vi } from "vitest";
 import { api } from "./_generated/api";
 import type { Id } from "./_generated/dataModel";
 import { TOTP_STEP_MS } from "./lib/totpConstants";
-import { deriveTicketCheckInState, transitionTicketCheckIn } from "./lib/checkIn";
+import { transitionTicketCheckIn } from "./lib/checkIn";
 import schema from "./schema";
 import {
   insertEvent,
@@ -137,21 +137,6 @@ async function seededMembershipId(): Promise<Id<"memberships">> {
     return membership._id;
   });
 }
-
-test("check-in states derive from the ticket", async () => {
-  const membershipId = await seededMembershipId();
-
-  expect(deriveTicketCheckInState({ checkIn: { kind: "not-checked-in" } })).toEqual({
-    kind: "not-checked-in",
-  });
-  expect(
-    deriveTicketCheckInState({ checkIn: { kind: "checked-in", at: 5, by: membershipId } }),
-  ).toEqual({
-    kind: "checked-in",
-    at: 5,
-    by: membershipId,
-  });
-});
 
 test("check-in moves a fresh ticket to checked in", async () => {
   const membershipId = await seededMembershipId();

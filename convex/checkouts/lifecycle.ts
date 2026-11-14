@@ -63,10 +63,10 @@ async function completedAttemptAccessToken(
   details: { name: string; email: string; fieldValues: FieldValues; discountCode?: string },
   now: number,
 ): Promise<string | null> {
-  const completed = forSubmission.filter((checkout) => {
+  const completed = forSubmission.flatMap((checkout) => {
     const state = deriveCheckoutState(checkout, now);
 
-    return state.kind === "completed";
+    return state.kind === "completed" ? [{ checkout, registrationId: state.registrationId }] : [];
   });
 
   if (completed.length === 0) return null;
@@ -81,12 +81,11 @@ async function completedAttemptAccessToken(
 
   const fingerprint = checkoutFingerprint({ ...details, discountCodeId });
 
-  const match = completed.find((c) => fingerprintOfCheckout(c) === fingerprint);
-  const completedState = match ? deriveCheckoutState(match, now) : null;
+  const registrationId = completed.find(
+    ({ checkout }) => fingerprintOfCheckout(checkout) === fingerprint,
+  )?.registrationId;
 
-  if (completedState?.kind !== "completed") return null;
-
-  const registrationId = completedState.registrationId;
+  if (!registrationId) return null;
 
   const ticket = await ctx.db
     .query("tickets")

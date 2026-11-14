@@ -28,12 +28,6 @@ export type TicketCheckInOptions = {
   now?: number;
 };
 
-export function deriveTicketCheckInState(
-  ticket: Pick<Doc<"tickets">, "checkIn">,
-): TicketCheckInState {
-  return ticket.checkIn;
-}
-
 export function transitionTicketCheckIn(
   state: TicketCheckInState,
   event: CheckInRequested,
@@ -89,7 +83,7 @@ async function applyTicketCheckInEvent(
   notify: boolean,
 ): Promise<TicketCheckInTransition> {
   const now = checkInEvent.at;
-  const transition = transitionTicketCheckIn(deriveTicketCheckInState(ticket), checkInEvent);
+  const transition = transitionTicketCheckIn(ticket.checkIn, checkInEvent);
 
   switch (transition.kind) {
     case "checked-in": {

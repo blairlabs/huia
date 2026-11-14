@@ -84,8 +84,6 @@ function ActionsCell({
 
       if (result.status === "sent") {
         toast.success(`Confirmation email sent to ${reg.attendeeEmail}`);
-      } else if (result.status === "skipped") {
-        toast.warning("Email delivery is not configured, so no confirmation was sent.");
       } else {
         toast.error("We could not find the details for this ticket.");
       }

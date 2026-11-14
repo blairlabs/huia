@@ -46,10 +46,7 @@ function emailTransport(): EmailTransport | null {
 }
 
 export function isEmailConfigured(): boolean {
-  if (emailTransport() !== null) return true;
-  console.warn("RESEND_API_KEY not set; skipping email");
-
-  return false;
+  return emailTransport() !== null;
 }
 
 export function getEmailFromAddress(): string {

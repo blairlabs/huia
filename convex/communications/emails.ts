@@ -26,7 +26,7 @@ export async function sendConfirmationEmail(
 ): Promise<ConfirmationSendResult> {
   const { accessToken, resend } = args;
 
-  if (!isEmailConfigured()) return { status: "skipped" };
+  if (!isEmailConfigured()) throw new Error("RESEND_API_KEY is not configured");
 
   const data = await ctx.runQuery(internal.communications.emailData.confirmationData, {
     accessToken,

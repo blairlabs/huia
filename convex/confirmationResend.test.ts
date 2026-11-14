@@ -10,11 +10,11 @@ import {
   insertOrganization,
   insertRegistration,
 } from "@/convex/test/lecternFixtures";
-import { CONFIRMATION_RESEND_COOLDOWN_MS } from "@/shared/limits";
 
 const modules = import.meta.glob(["./**/*.ts", "!./**/*.test.ts"]);
 
 beforeEach(() => {
+  useLocalEmailTransport();
   vi.useFakeTimers();
   vi.setSystemTime(new Date("2026-10-28T09:00:00.000Z"));
 });
@@ -70,11 +70,11 @@ async function readResend(
 test("the ticket page reserves a resend and reports when email delivery is unavailable", async () => {
   const { t, event, first } = await setUpConfirmationResends();
 
-  const result = await t.action(api.tickets.resendConfirmation, {
-    accessToken: first.ticket.accessToken,
-  });
+  vi.stubEnv("CONVEX_CLOUD_URL", "https://example.convex.cloud");
 
-  expect(result).toEqual({ status: "skipped" });
+  await expect(
+    t.action(api.tickets.resendConfirmation, { accessToken: first.ticket.accessToken }),
+  ).rejects.toThrow("RESEND_API_KEY is not configured");
   expect(await readResend(t, event._id)).toMatchObject({
     email: "ana@example.com",
     totalCount: 1,
@@ -94,7 +94,7 @@ test("an admin can resend from a participant row, but a stranger cannot", async 
     registrationId: first.registration._id,
   });
 
-  expect(result).toEqual({ status: "skipped" });
+  expect(result).toEqual({ status: "sent" });
 });
 
 test("the cooldown shares one limit across every ticket for the same email and event", async () => {
@@ -138,7 +138,7 @@ test("the cooldown lifts after ten minutes", async () => {
     accessToken: first.ticket.accessToken,
   });
 
-  vi.advanceTimersByTime(CONFIRMATION_RESEND_COOLDOWN_MS - 1);
+  vi.setSystemTime(new Date("2026-10-28T09:09:59.999Z"));
 
   await expect(
     t.action(api.tickets.resendConfirmation, {
@@ -146,7 +146,7 @@ test("the cooldown lifts after ten minutes", async () => {
     }),
   ).rejects.toThrow("Please wait 1 minute");
 
-  vi.advanceTimersByTime(1);
+  vi.setSystemTime(new Date("2026-10-28T09:10:00.000Z"));
   await t.action(api.tickets.resendConfirmation, {
     accessToken: first.ticket.accessToken,
   });
@@ -200,13 +200,14 @@ test("the daily cap slides instead of resetting at a fixed boundary", async () =
     });
 
   await resend();
-  vi.advanceTimersByTime(23 * 60 * 60 * 1000 + 20 * 60 * 1000);
+  const firstRequestedAt = new Date("2026-10-28T09:00:00.000Z").getTime();
 
   for (let send = 0; send < 4; send += 1) {
+    vi.setSystemTime(firstRequestedAt + (23 * 60 + 20 + send * 10) * 60_000);
     await resend();
-    vi.advanceTimersByTime(CONFIRMATION_RESEND_COOLDOWN_MS);
   }
 
+  vi.setSystemTime(firstRequestedAt + 24 * 60 * 60_000);
   await expect(resend()).rejects.toThrow("too many times in the last 24 hours");
 
   vi.advanceTimersByTime(60_000);

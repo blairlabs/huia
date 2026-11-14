@@ -102,8 +102,6 @@ export function TicketPage({ token }: { token: string }) {
 
       if (result.status === "sent") {
         toast.success(`We've emailed your ticket to ${registration.attendeeEmail}.`);
-      } else if (result.status === "skipped") {
-        toast.warning("Email delivery is not configured, so we could not send your ticket.");
       } else {
         toast.error("We could not find the details for this ticket.");
       }

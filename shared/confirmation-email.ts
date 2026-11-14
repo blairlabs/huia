@@ -1,4 +1,1 @@
-export type ConfirmationSendResult =
-  | { status: "sent" }
-  | { status: "skipped" }
-  | { status: "missing" };
+export type ConfirmationSendResult = { status: "sent" } | { status: "missing" };

@@ -568,7 +568,7 @@ function mergeFieldDeltas(
 
 async function deleteRegistration(
   ctx: MutationCtx,
-  reg: { _id: Id<"registrations">; fieldValues: FieldValues },
+  reg: Pick<Doc<"registrations">, "_id" | "fieldValues">,
 ): Promise<boolean> {
   const ticket = await ticketForRegistration(ctx, reg._id);
   await decrementFieldAnswerCountsFromValues(ctx, reg.fieldValues);

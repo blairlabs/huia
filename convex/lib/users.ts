@@ -1,16 +1,14 @@
+import type { UserIdentity } from "convex/server";
 import type { Id } from "@/convex/_generated/dataModel";
 import type { MutationCtx } from "@/convex/_generated/server";
 import { getOrganization } from "@/convex/lib/auth";
 import { grantAdminMembership } from "@/convex/lib/memberships";
 import { DEFAULT_TIME_ZONE } from "@/shared/time-zone";
 
-export type IdentityProfile = {
-  subject: string;
-  email?: string;
-  givenName?: string;
-  familyName?: string;
-  pictureUrl?: string;
-};
+export type IdentityProfile = Pick<
+  UserIdentity,
+  "subject" | "email" | "givenName" | "familyName" | "pictureUrl"
+>;
 
 export function nameFromIdentity(identity: IdentityProfile): string | undefined {
   return [identity.givenName, identity.familyName].filter(Boolean).join(" ") || undefined;

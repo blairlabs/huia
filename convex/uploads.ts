@@ -1,7 +1,7 @@
 import { v } from "convex/values";
 import { internal } from "@/convex/_generated/api";
 import { internalMutation } from "@/convex/_generated/server";
-import type { Id } from "@/convex/_generated/dataModel";
+import type { Doc, Id } from "@/convex/_generated/dataModel";
 import type { MutationCtx } from "@/convex/_generated/server";
 import { isStorageInUse } from "@/convex/lib/storageReferences";
 
@@ -12,11 +12,10 @@ export function pendingUploadExpiresAt(now = Date.now()) {
   return now + PENDING_UPLOAD_TTL_MS;
 }
 
-type UploadStagingFields = {
-  pendingStorageId?: Id<"_storage">;
-  pendingExpiresAt?: number;
-  claimedStorageId?: Id<"_storage">;
-};
+type UploadStagingFields = Pick<
+  Doc<"printableSponsorLogoUploads">,
+  "pendingStorageId" | "pendingExpiresAt" | "claimedStorageId"
+>;
 
 export type UploadStagingState =
   | { kind: "empty" }

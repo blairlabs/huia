@@ -1,3 +1,4 @@
+import type { ParticipantAnswerValue } from "@/shared/participant-answers";
 import { DEFAULT_BADGE_FONT_FAMILY, type BadgeConfig } from "@/shared/badge-config";
 import type { DeliveryStatus } from "@/shared/delivery-status";
 import type { EventStatus } from "@/shared/event-status";
@@ -14,7 +15,7 @@ export type SeedEventKey =
   | "kidsCoding"
   | "python";
 
-type SeedAnswer = string | boolean;
+type SeedAnswer = NonNullable<ParticipantAnswerValue>;
 
 export type SeedParticipantField = Pick<
   Doc<"participantFields">,

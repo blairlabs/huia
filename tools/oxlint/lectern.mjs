@@ -538,6 +538,47 @@ const textAndRowPrimitives = {
   },
 };
 
+const NUMBER_COERCIONS = new Set(["Number", "parseFloat", "parseInt"]);
+
+function numberCoercionName(callee) {
+  if (callee.type === "Identifier") return NUMBER_COERCIONS.has(callee.name) ? callee.name : null;
+
+  if (
+    callee.type === "MemberExpression" &&
+    !callee.computed &&
+    callee.object.type === "Identifier" &&
+    callee.object.name === "Number" &&
+    (callee.property.name === "parseFloat" || callee.property.name === "parseInt")
+  ) {
+    return `Number.${callee.property.name}`;
+  }
+
+  return null;
+}
+
+const noNumberCoercion = {
+  meta: {
+    type: "problem",
+    docs: {
+      description:
+        "Form input is parsed by shared/numeric-input.ts, so validation and save cannot disagree.",
+    },
+  },
+  create(context) {
+    return {
+      CallExpression(node) {
+        const name = numberCoercionName(node.callee);
+
+        if (name === null) return;
+        context.report({
+          node,
+          message: `Parse form input with parseDecimal, parseWholeNumber or parseCents from @/shared/numeric-input. \`${name}\` turns "" into 0 and "1e2" into 100, or returns NaN, instead of a field error.`,
+        });
+      },
+    };
+  },
+};
+
 export default {
   meta: { name: "lectern" },
   rules: {
@@ -548,5 +589,6 @@ export default {
     "no-comments": noComments,
     "route-max-lines": routeMaxLines,
     "text-and-row-primitives": textAndRowPrimitives,
+    "no-number-coercion": noNumberCoercion,
   },
 };

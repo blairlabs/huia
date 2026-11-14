@@ -1,8 +1,15 @@
 import { z } from "zod";
-import { priceFromInput, priceToInput } from "@/shared/money";
+import { priceToInput } from "@/shared/money";
+import {
+  NUMBER_INPUT_MESSAGES,
+  parseCents,
+  parseWholeNumber,
+  type ParsedNumber,
+} from "@/shared/numeric-input";
 import {
   createDiscountCodeArgs,
   discountValueError,
+  MAX_USES_MESSAGE,
   VALIDITY_WINDOW_MESSAGES,
   validityWindowError,
   type DiscountCodeType,
@@ -23,10 +30,10 @@ function valueToInput(code?: DiscountCode): string {
   return code.type === "percent" ? String(code.value) : priceToInput(code.value);
 }
 
-function valueFromInput(type: DiscountCodeType, input: string): number {
-  if (type === "free") return 0;
+function parseDiscountValue(type: DiscountCodeType, input: string): ParsedNumber {
+  if (type === "free") return { ok: true, value: 0 };
 
-  return type === "percent" ? Number(input) : priceFromInput(input);
+  return type === "percent" ? parseWholeNumber(input) : parseCents(input);
 }
 
 export function formStateForCode(code?: DiscountCode): DiscountCodeFormValues {
@@ -44,7 +51,17 @@ export function formStateForCode(code?: DiscountCode): DiscountCodeFormValues {
 const optionalWholeNumberInput = z
   .string()
   .trim()
-  .transform((input) => (input === "" ? undefined : Number(input)));
+  .transform((input, ctx) => {
+    if (input === "") return undefined;
+
+    const parsed = parseWholeNumber(input);
+
+    if (parsed.ok) return parsed.value;
+
+    ctx.addIssue({ code: "custom", message: MAX_USES_MESSAGE });
+
+    return z.NEVER;
+  });
 
 function dateTimeInput(message: string, original: number | undefined) {
   return z.string().transform((input, ctx) => {
@@ -76,19 +93,25 @@ export function discountCodeFormSchema(ticketPriceCents: number, code?: Discount
 
       if (window) ctx.addIssue({ code: "custom", message: window.message, path: [window.path] });
 
-      if (form.type !== "free" && form.value === "") {
-        ctx.addIssue({ code: "custom", message: "Value is required", path: ["value"] });
+      const value = parseDiscountValue(form.type, form.value);
 
-        return;
-      }
-
-      const valueError = discountValueError(
-        form.type,
-        valueFromInput(form.type, form.value),
-        ticketPriceCents,
-      );
+      const valueError = value.ok
+        ? discountValueError(form.type, value.value, ticketPriceCents)
+        : NUMBER_INPUT_MESSAGES[value.reason];
 
       if (valueError) ctx.addIssue({ code: "custom", message: valueError, path: ["value"] });
     })
-    .transform(({ value, ...form }) => ({ ...form, value: valueFromInput(form.type, value) }));
+    .transform(({ value, ...form }, ctx) => {
+      const parsed = parseDiscountValue(form.type, value);
+
+      if (parsed.ok) return { ...form, value: parsed.value };
+
+      ctx.addIssue({
+        code: "custom",
+        message: NUMBER_INPUT_MESSAGES[parsed.reason],
+        path: ["value"],
+      });
+
+      return z.NEVER;
+    });
 }

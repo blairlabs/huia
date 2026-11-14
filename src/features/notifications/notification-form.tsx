@@ -1,5 +1,5 @@
 import { useMutation } from "convex/react";
-import { toast } from "@/lib/toast";
+import { toast, toastError } from "@/lib/toast";
 import { z } from "zod";
 import { InfoIcon } from "lucide-react";
 import { api } from "@/convex/_generated/api";
@@ -17,8 +17,9 @@ import {
   notificationEventsSchema,
   notificationLabelSchema,
 } from "@/shared/notification-settings";
-import { useAppFormContext } from "@/components/forms/form";
-import { FormDialog } from "@/components/form-dialog";
+import { useAppForm, useAppFormContext } from "@/components/forms/form";
+import { Link, useNavigate } from "@tanstack/react-router";
+import { UnsavedChangesGuard } from "@/components/forms/unsaved-changes-guard";
 import { Stack, Row } from "@/components/layout";
 import { Text } from "@/components/text";
 import { Button } from "@/components/ui/button";
@@ -170,7 +171,7 @@ function EventPicker({
         </Row>
       </Row>
 
-      <div className="sm:max-h-[min(60vh,26rem)] sm:overflow-y-auto sm:pr-1">
+      <div>
         {NOTIFICATION_EVENT_GROUPS.map((group, index) => {
           const groupKinds = group.definitions.map((definition) => definition.kind);
           const groupSelected = groupKinds.filter((kind) => events[kind]).length;
@@ -334,31 +335,16 @@ function NotificationFormFields() {
   );
 }
 
-export function NotificationDialog({
-  open,
-  onOpenChange,
-  notification,
-}: {
-  open: boolean;
-  onOpenChange: (open: boolean) => void;
-  notification?: NotificationRecord;
-}) {
+export function NotificationForm({ notification }: { notification?: NotificationRecord }) {
   const create = useMutation(api.notifications.manage.create);
   const update = useMutation(api.notifications.manage.update);
+  const navigate = useNavigate();
 
-  return (
-    <FormDialog
-      open={open}
-      onOpenChange={onOpenChange}
-      title={notification ? "Edit notification" : "Add notification"}
-      contentClassName="sm:max-w-3xl"
-      submitLabel={notification ? "Save notification" : "Add notification"}
-      errorLabel="Could not save the notification"
-      requireDirty={Boolean(notification)}
-      defaultValues={notificationDraft(notification)}
-      getDefaultValues={() => notificationDraft(notification)}
-      validators={{ onSubmit: notificationSchema }}
-      onSubmit={async ({ value }) => {
+  const form = useAppForm({
+    defaultValues: notificationDraft(notification),
+    validators: { onSubmit: notificationSchema },
+    onSubmit: async ({ value }) => {
+      try {
         const parsed = notificationSchema.parse(value);
 
         const args = {
@@ -374,15 +360,41 @@ export function NotificationDialog({
         if (notification) {
           await update({ notificationId: notification._id, ...args });
           toast.success("Notification saved");
-
-          return;
+        } else {
+          await create(args);
+          toast.success("Notification added");
         }
 
-        await create(args);
-        toast.success("Notification added");
+        form.reset(value);
+        await navigate({ to: "/dashboard/settings/notifications", ignoreBlocker: true });
+      } catch (err) {
+        toastError(err, "Could not save the notification");
+      }
+    },
+  });
+
+  return (
+    <form
+      onSubmit={(event) => {
+        event.preventDefault();
+        void form.handleSubmit();
       }}
+      className="flex flex-col gap-6"
     >
-      <NotificationFormFields />
-    </FormDialog>
+      <form.AppForm>
+        <NotificationFormFields />
+        <Row className="justify-end border-t pt-4">
+          <Button variant="ghost" render={<Link to="/dashboard/settings/notifications" />}>
+            Cancel
+          </Button>
+          <form.SubmitButton pendingLabel="Saving…" requireDirty={Boolean(notification)}>
+            {notification ? "Save notification" : "Add notification"}
+          </form.SubmitButton>
+        </Row>
+        <form.Subscribe selector={(state) => state.isDirty}>
+          {(isDirty) => <UnsavedChangesGuard when={isDirty} onDiscard={() => form.reset()} />}
+        </form.Subscribe>
+      </form.AppForm>
+    </form>
   );
 }

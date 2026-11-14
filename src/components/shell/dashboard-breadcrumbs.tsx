@@ -149,6 +149,15 @@ function buildCrumbs({
     const settingsPage = orgSettingsLabels.get(pathname.slice("/dashboard/settings/".length));
     const settings = { label: "Settings", to: "/dashboard/settings" };
 
+    if (pathname.startsWith("/dashboard/settings/notifications/")) {
+      return [
+        org,
+        settings,
+        { label: "Notifications", to: "/dashboard/settings/notifications" },
+        { label: pathname.endsWith("/new") ? "Add notification" : "Edit notification" },
+      ];
+    }
+
     return settingsPage ? [org, settings, { label: settingsPage }] : [org, settings];
   }
 

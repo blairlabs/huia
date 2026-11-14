@@ -23,8 +23,12 @@ export function buildCsvTable(
   return buildCsv(options.includeHeader === false ? data : [[...headers], ...data]);
 }
 
+export function csvBlob(csv: string) {
+  return new Blob([Papa.BYTE_ORDER_MARK, csv], { type: "text/csv;charset=utf-8" });
+}
+
 export function downloadCsv(csv: string, filename: string) {
-  downloadBlob(new Blob([csv], { type: "text/csv;charset=utf-8" }), filename);
+  downloadBlob(csvBlob(csv), filename);
 }
 
 export function csvFilename(slug: string, suffix: string) {

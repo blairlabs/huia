@@ -48,11 +48,23 @@ export const buttonVariants = cva(
   },
 );
 
-export interface ButtonProps extends useRender.ComponentProps<"button"> {
-  variant?: VariantProps<typeof buttonVariants>["variant"];
-  size?: VariantProps<typeof buttonVariants>["size"];
-  loading?: boolean;
-}
+type ButtonSize = NonNullable<VariantProps<typeof buttonVariants>["size"]>;
+
+type IconButtonSize = Extract<ButtonSize, `icon${string}`>;
+
+export type TextButtonSize = Exclude<ButtonSize, IconButtonSize>;
+
+type AccessibleName = { "aria-label": string } | { "aria-labelledby": string };
+
+export type ButtonSizeProps =
+  | { size?: TextButtonSize | null }
+  | ({ size: IconButtonSize } & AccessibleName);
+
+export type ButtonProps = useRender.ComponentProps<"button"> &
+  ButtonSizeProps & {
+    variant?: VariantProps<typeof buttonVariants>["variant"];
+    loading?: boolean;
+  };
 
 export function Button({
   className,

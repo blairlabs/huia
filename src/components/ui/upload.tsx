@@ -1,13 +1,11 @@
 import { useEffect, useId, useReducer, useRef, useState, type ReactNode } from "react";
 import { CloudUploadIcon, FileIcon, XIcon } from "lucide-react";
-import { Button, type buttonVariants } from "@/components/ui/button";
+import { Button, type ButtonSizeProps, type buttonVariants } from "@/components/ui/button";
 import { Spinner } from "@/components/ui/spinner";
 import { Row, Stack } from "@/components/layout";
 import { Text } from "@/components/text";
 import { cn } from "@/lib/utils";
 import type { VariantProps } from "class-variance-authority";
-
-type UploadSize = NonNullable<VariantProps<typeof buttonVariants>["size"]>;
 
 type UploadVariant = NonNullable<VariantProps<typeof buttonVariants>["variant"]>;
 
@@ -437,22 +435,20 @@ export function UploadButton({
   onUpload,
   children,
   variant = "outline",
-  size = "sm",
   className,
   buttonClassName,
   showPreviews,
-  "aria-label": ariaLabel,
-  "aria-labelledby": ariaLabelledBy,
-}: UploadCommonProps & {
-  children?: ReactNode;
-  variant?: UploadVariant;
-  size?: UploadSize;
-  className?: string;
-  buttonClassName?: string;
-  showPreviews?: boolean;
-  "aria-label"?: string;
-  "aria-labelledby"?: string;
-}) {
+  ...sizeAndName
+}: UploadCommonProps &
+  ButtonSizeProps & {
+    children?: ReactNode;
+    variant?: UploadVariant;
+    className?: string;
+    buttonClassName?: string;
+    showPreviews?: boolean;
+    "aria-label"?: string;
+    "aria-labelledby"?: string;
+  }) {
   const inputRef = useRef<HTMLInputElement>(null);
   const externalDisabled = Boolean(disabled || busy);
 
@@ -474,12 +470,11 @@ export function UploadButton({
       <Button
         type="button"
         variant={variant}
-        size={size}
+        size="sm"
+        {...sizeAndName}
         className={buttonClassName}
         disabled={isDisabled}
         onClick={() => inputRef.current?.click()}
-        aria-label={ariaLabel}
-        aria-labelledby={ariaLabelledBy}
       >
         {isBusy ? <Spinner /> : (children ?? "Choose files")}
       </Button>

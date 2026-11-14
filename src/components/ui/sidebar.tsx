@@ -264,11 +264,12 @@ export function SidebarTrigger({
   className,
   onClick,
   ...props
-}: React.ComponentProps<typeof Button>): React.ReactElement {
+}: Omit<React.ComponentProps<typeof Button>, "size">): React.ReactElement {
   const { toggleSidebar } = useSidebar();
 
   return (
     <Button
+      aria-label="Toggle Sidebar"
       className={cn("size-7", className)}
       data-sidebar="trigger"
       data-slot="sidebar-trigger"
@@ -281,7 +282,6 @@ export function SidebarTrigger({
       {...props}
     >
       <PanelLeftIcon />
-      <span className="sr-only">Toggle Sidebar</span>
     </Button>
   );
 }

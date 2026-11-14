@@ -200,12 +200,7 @@ export function EventGeneralSettings({
 
       <SettingsSection title="Date and place">
         <SettingsGroup>
-          <SettingsRow
-            label="Starts"
-            description="Leave the time empty for an all-day Event."
-            htmlFor="event-start"
-            control="pair"
-          >
+          <SettingsRow label="Starts" htmlFor="event-start" control="pair">
             <AutoSaveDate
               id="event-start"
               value={startDate}

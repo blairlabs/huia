@@ -1,11 +1,11 @@
 import type { EmailEvent } from "@convex-dev/resend";
 import { v } from "convex/values";
-import { internal } from "../_generated/api";
-import type { Doc } from "../_generated/dataModel";
-import { internalMutation, mutation, query, type MutationCtx } from "../_generated/server";
-import { recordEmailEvent } from "../communications/campaignDispatch";
-import { deleteTableBatch } from "../lib/batch";
-import { assertLocalDeployment, isLocalDeployment } from "../lib/localMode";
+import { internal } from "@/convex/_generated/api";
+import type { Doc } from "@/convex/_generated/dataModel";
+import { internalMutation, mutation, query, type MutationCtx } from "@/convex/_generated/server";
+import { recordEmailEvent } from "@/convex/communications/campaignDispatch";
+import { deleteTableBatch } from "@/convex/lib/batch";
+import { assertLocalDeployment, isLocalDeployment } from "@/convex/lib/localMode";
 import { defineStatusMachine } from "@/shared/status-machine";
 
 const SIMULATED_SENT_AFTER_MS = 1_000;

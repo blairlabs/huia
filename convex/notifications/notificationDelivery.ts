@@ -1,10 +1,10 @@
-import { internal } from "../_generated/api";
-import type { Id } from "../_generated/dataModel";
-import type { MutationCtx } from "../_generated/server";
+import { internal } from "@/convex/_generated/api";
+import type { Id } from "@/convex/_generated/dataModel";
+import type { MutationCtx } from "@/convex/_generated/server";
 import type { NotificationEventType } from "@/shared/notification-events";
-import { MAX_NOTIFICATIONS_PER_ORG } from "./notificationLimits";
-import { isNotificationReadyToDeliver } from "./notificationConnection";
-import type { NotificationMessage } from "./notificationMessage";
+import { MAX_NOTIFICATIONS_PER_ORG } from "@/convex/notifications/notificationLimits";
+import { isNotificationReadyToDeliver } from "@/convex/notifications/notificationConnection";
+import type { NotificationMessage } from "@/convex/notifications/notificationMessage";
 
 export async function scheduleNotificationEvent(
   ctx: MutationCtx,

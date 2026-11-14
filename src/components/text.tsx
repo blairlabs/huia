@@ -21,12 +21,15 @@ const variantElements = {
 
 type TextVariant = keyof typeof variantStyles;
 
+type TextElement = (typeof variantElements)[TextVariant] | "span";
+
 export function Text({
   variant = "muted",
+  as,
   className,
   ...props
-}: Omit<ComponentProps<"p">, "ref"> & { variant?: TextVariant }) {
-  const Component = variantElements[variant];
+}: Omit<ComponentProps<"p">, "ref"> & { variant?: TextVariant; as?: TextElement }) {
+  const Component = as ?? variantElements[variant];
 
   return <Component className={cn(variantStyles[variant], className)} {...props} />;
 }

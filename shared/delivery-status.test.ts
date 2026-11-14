@@ -5,7 +5,7 @@ import {
   nextDeliveryStatus,
   type DeliveryEvent,
   type DeliveryStatus,
-} from "./delivery-status";
+} from "@/shared/delivery-status";
 
 const EVENTS: readonly DeliveryEvent[] = [
   "queued",

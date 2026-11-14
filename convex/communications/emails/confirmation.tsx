@@ -1,5 +1,11 @@
 import { render } from "react-email";
-import { EmailLayout, FooterText, MutedLink, Paragraph, PrimaryButton } from "./layout";
+import {
+  EmailLayout,
+  FooterText,
+  MutedLink,
+  Paragraph,
+  PrimaryButton,
+} from "@/convex/communications/emails/layout";
 
 interface ConfirmationEmailProps {
   attendeeName: string;

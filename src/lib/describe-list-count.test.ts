@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { describeFilteredListCount, describeListCount } from "./describe-list-count";
+import { describeFilteredListCount, describeListCount } from "@/lib/describe-list-count";
 
 const PEOPLE = { singular: "person", plural: "people" };
 

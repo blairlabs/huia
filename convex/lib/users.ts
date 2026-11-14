@@ -1,7 +1,7 @@
-import type { Id } from "../_generated/dataModel";
-import type { MutationCtx } from "../_generated/server";
-import { getOrganization } from "./auth";
-import { grantAdminMembership } from "./memberships";
+import type { Id } from "@/convex/_generated/dataModel";
+import type { MutationCtx } from "@/convex/_generated/server";
+import { getOrganization } from "@/convex/lib/auth";
+import { grantAdminMembership } from "@/convex/lib/memberships";
 import { DEFAULT_TIME_ZONE } from "@/shared/time-zone";
 
 export type IdentityProfile = {

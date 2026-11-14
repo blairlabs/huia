@@ -1,12 +1,12 @@
 /// <reference types="vite/client" />
 import { convexTest } from "convex-test";
 import { expect, test } from "vitest";
-import { api } from "./_generated/api";
-import type { Id } from "./_generated/dataModel";
+import { api } from "@/convex/_generated/api";
+import type { Id } from "@/convex/_generated/dataModel";
 import { LIST_LIMIT } from "@/shared/limits";
 import { DEFAULT_TIME_ZONE } from "@/shared/time-zone";
-import schema from "./schema";
-import { insertEvent, insertRegistration } from "./test/lecternFixtures";
+import schema from "@/convex/schema";
+import { insertEvent, insertRegistration } from "@/convex/test/lecternFixtures";
 
 const modules = import.meta.glob(["./**/*.ts", "!./**/*.test.ts"]);
 

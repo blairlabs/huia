@@ -1,4 +1,4 @@
-import type { Session } from "./oidc";
+import type { Session } from "@/features/auth/oidc";
 
 export type RefreshUnavailableReason = "no_refresh_token" | "transient";
 

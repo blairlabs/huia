@@ -1,17 +1,17 @@
-import { listActiveParticipantFields } from "./participantFields";
+import { listActiveParticipantFields } from "@/convex/lib/participantFields";
 import { ConvexError } from "convex/values";
-import { internal } from "../_generated/api";
-import type { Doc, Id } from "../_generated/dataModel";
-import type { MutationCtx, QueryCtx } from "../_generated/server";
+import { internal } from "@/convex/_generated/api";
+import type { Doc, Id } from "@/convex/_generated/dataModel";
+import type { MutationCtx, QueryCtx } from "@/convex/_generated/server";
 import { type ParticipantAnswerValue, participantAnswerError } from "@/shared/participant-answers";
-import { validationError } from "./zodMutations";
+import { validationError } from "@/convex/lib/zodMutations";
 import { incrementFieldAnswerCountsFromValues } from "@/convex/lib/participantFieldAnswerCounts";
-import { randomToken } from "./tokens";
-import { isEventFull } from "./seats";
+import { randomToken } from "@/convex/lib/tokens";
+import { isEventFull } from "@/convex/lib/seats";
 import {
   eventDashboardUrl,
   scheduleEventNotification,
-} from "../notifications/notificationTriggers";
+} from "@/convex/notifications/notificationTriggers";
 
 export type FieldValues = Doc<"registrations">["fieldValues"];
 

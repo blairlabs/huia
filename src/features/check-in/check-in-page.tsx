@@ -120,7 +120,9 @@ export function CheckInPage() {
                     <Row key={reg._id} className="justify-between rounded-md border p-2">
                       <Stack gap={0} className="min-w-0">
                         <span className="text-sm font-medium">{reg.attendeeName}</span>
-                        <span className="text-xs text-muted-foreground">{reg.attendeeEmail}</span>
+                        <Text variant="caption" as="span">
+                          {reg.attendeeEmail}
+                        </Text>
                       </Stack>
                       <Row gap={2} className="shrink-0">
                         <Button

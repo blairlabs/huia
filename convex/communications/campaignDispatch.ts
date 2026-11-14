@@ -1,23 +1,23 @@
 import { v } from "convex/values";
 import { vOnEmailEventArgs, type EmailEvent, type EmailStatus } from "@convex-dev/resend";
-import { internal } from "../_generated/api";
-import type { Doc, Id } from "../_generated/dataModel";
-import { internalMutation, internalQuery, type MutationCtx } from "../_generated/server";
-import { getEmailStatus, sendEmail, type SentEmail } from "../lib/resend";
+import { internal } from "@/convex/_generated/api";
+import type { Doc, Id } from "@/convex/_generated/dataModel";
+import { internalMutation, internalQuery, type MutationCtx } from "@/convex/_generated/server";
+import { getEmailStatus, sendEmail, type SentEmail } from "@/convex/lib/resend";
 import {
   eventDashboardUrl,
   scheduleEventNotification,
-} from "../notifications/notificationTriggers";
-import { applyNotificationEmailDeliveryEvent } from "../notifications/emailDelivery";
+} from "@/convex/notifications/notificationTriggers";
+import { applyNotificationEmailDeliveryEvent } from "@/convex/notifications/emailDelivery";
 import { nextDeliveryStatus, type DeliveryEvent } from "@/shared/delivery-status";
-import { commitTransition } from "../lib/commitTransition";
+import { commitTransition } from "@/convex/lib/commitTransition";
 import {
   deriveCampaignState,
   transitionCampaign,
   type CampaignEffect,
   type CampaignEvent,
   type CampaignTransition,
-} from "./campaignState";
+} from "@/convex/communications/campaignState";
 
 const DISPATCH_BATCH = 100;
 

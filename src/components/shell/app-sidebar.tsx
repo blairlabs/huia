@@ -1,11 +1,11 @@
 import { useRouterState } from "@tanstack/react-router";
 import { Sidebar, SidebarContent, SidebarFooter, SidebarHeader } from "@/components/ui/sidebar";
 import { asOptionalId, useRouteParams } from "@/lib/ids";
-import { SidebarOrgBrand } from "./sidebar-org-brand";
-import { EventNav } from "./event-nav";
-import { OrgNav } from "./org-nav";
-import { SettingsNav } from "./settings-nav";
-import { UserButton } from "./user-button";
+import { SidebarOrgBrand } from "@/components/shell/sidebar-org-brand";
+import { EventNav } from "@/components/shell/event-nav";
+import { OrgNav } from "@/components/shell/org-nav";
+import { SettingsNav } from "@/components/shell/settings-nav";
+import { UserButton } from "@/components/shell/user-button";
 
 export function AppSidebar() {
   const params = useRouteParams();

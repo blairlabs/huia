@@ -1,6 +1,6 @@
 import { cronJobs } from "convex/server";
-import { components, internal } from "./_generated/api";
-import { internalMutation } from "./_generated/server";
+import { components, internal } from "@/convex/_generated/api";
+import { internalMutation } from "@/convex/_generated/server";
 
 const crons = cronJobs();
 

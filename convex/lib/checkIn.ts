@@ -1,9 +1,9 @@
-import type { Doc, Id } from "../_generated/dataModel";
-import type { MutationCtx } from "../_generated/server";
+import type { Doc, Id } from "@/convex/_generated/dataModel";
+import type { MutationCtx } from "@/convex/_generated/server";
 import {
   eventDashboardUrl,
   scheduleEventNotification,
-} from "../notifications/notificationTriggers";
+} from "@/convex/notifications/notificationTriggers";
 
 export type TicketCheckInState = Doc<"tickets">["checkIn"];
 

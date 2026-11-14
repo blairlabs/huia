@@ -1,13 +1,13 @@
 import { ConvexError, v } from "convex/values";
-import { internal } from "./_generated/api";
-import { action, internalQuery } from "./_generated/server";
-import { requireAdminOrganization } from "./lib/auth";
+import { internal } from "@/convex/_generated/api";
+import { action, internalQuery } from "@/convex/_generated/server";
+import { requireAdminOrganization } from "@/convex/lib/auth";
 import {
   buildPlaceSearchUrl,
   normalisePlaceQuery,
   parsePlaceResults,
   type PlaceResult,
-} from "./lib/geo";
+} from "@/convex/lib/geo";
 
 const USER_AGENT = "Lectern/1.0 (event location search)";
 const REQUEST_TIMEOUT_MS = 8_000;

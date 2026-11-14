@@ -1,10 +1,10 @@
 /// <reference types="vite/client" />
 import { convexTest } from "convex-test";
 import { expect, test } from "vitest";
-import { api } from "./_generated/api";
-import type { Doc } from "./_generated/dataModel";
-import schema from "./schema";
-import { insertAdmin, insertEvent, insertOrganization } from "./test/lecternFixtures";
+import { api } from "@/convex/_generated/api";
+import type { Doc } from "@/convex/_generated/dataModel";
+import schema from "@/convex/schema";
+import { insertAdmin, insertEvent, insertOrganization } from "@/convex/test/lecternFixtures";
 import {
   EVENT_STATUSES,
   PUBLIC_EVENT_STATUSES,

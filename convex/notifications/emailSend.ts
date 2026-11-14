@@ -1,22 +1,22 @@
 "use node";
 
 import { v } from "convex/values";
-import { internal } from "../_generated/api";
-import type { Doc, Id } from "../_generated/dataModel";
-import { internalAction, type ActionCtx } from "../_generated/server";
+import { internal } from "@/convex/_generated/api";
+import type { Doc, Id } from "@/convex/_generated/dataModel";
+import { internalAction, type ActionCtx } from "@/convex/_generated/server";
 import {
   renderNotificationEmail,
   renderNotificationTestEmail,
   renderNotificationVerificationEmail,
   type NotificationEmail,
-} from "../communications/emails/notification";
-import { isEmailConfigured, sendEmail } from "../lib/resend";
-import type { NotificationDeliveryOutcome } from "./notificationHttp";
+} from "@/convex/communications/emails/notification";
+import { isEmailConfigured, sendEmail } from "@/convex/lib/resend";
+import type { NotificationDeliveryOutcome } from "@/convex/notifications/notificationHttp";
 import {
   notificationContentValidator,
   notificationDeliveryRequestValidator,
-} from "./notificationMessage";
-import { notificationBrandValidator } from "./targets";
+} from "@/convex/notifications/notificationMessage";
+import { notificationBrandValidator } from "@/convex/notifications/targets";
 
 type NotificationEmailSend = {
   notificationId: Id<"notifications">;

@@ -1,13 +1,13 @@
 /// <reference types="vite/client" />
 import { convexTest } from "convex-test";
 import { afterEach, beforeEach, expect, test, vi } from "vitest";
-import { api, internal } from "./_generated/api";
-import type { Doc, Id } from "./_generated/dataModel";
-import type { MutationCtx } from "./_generated/server";
-import { MAX_PENDING_CHECKOUTS_PER_EMAIL } from "./lib/capacity";
+import { api, internal } from "@/convex/_generated/api";
+import type { Doc, Id } from "@/convex/_generated/dataModel";
+import type { MutationCtx } from "@/convex/_generated/server";
+import { MAX_PENDING_CHECKOUTS_PER_EMAIL } from "@/convex/lib/capacity";
 import { eventCapacitySchema } from "@/shared/events";
 import { CHECKOUT_ATTEMPTS_READ_LIMIT, MAX_EVENT_CAPACITY } from "@/shared/limits";
-import schema from "./schema";
+import schema from "@/convex/schema";
 import {
   insertAdmin,
   insertDiscountCode,
@@ -15,7 +15,7 @@ import {
   insertOrganization,
   insertRegistration,
   nextSubmissionKey,
-} from "./test/lecternFixtures";
+} from "@/convex/test/lecternFixtures";
 
 const modules = import.meta.glob(["./**/*.ts", "!./**/*.test.ts"]);
 

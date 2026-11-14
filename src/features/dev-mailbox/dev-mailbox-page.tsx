@@ -1,3 +1,4 @@
+import { Text } from "@/components/text";
 import { useState } from "react";
 import { notFound } from "@tanstack/react-router";
 import { useMutation } from "convex/react";
@@ -42,9 +43,7 @@ export function DevMailboxPage() {
         <Brand />
         <span className="text-muted-foreground">/</span>
         <h1 className="font-medium">Mailbox</h1>
-        <span className="text-sm text-muted-foreground">
-          {emails ? `${emails.length} captured` : null}
-        </span>
+        <Text as="span">{emails ? `${emails.length} captured` : null}</Text>
         <ClearMailboxButton disabled={!emails || emails.length === 0} />
       </header>
       {isLoading ? (
@@ -131,11 +130,13 @@ function EmailListItem({
     >
       <span className="flex items-baseline justify-between gap-2">
         <span className="truncate text-sm font-medium">{email.to}</span>
-        <span className="shrink-0 text-xs text-muted-foreground">
+        <Text variant="caption" as="span" className="shrink-0">
           {formatDateTime(email._creationTime, timeZone)}
-        </span>
+        </Text>
       </span>
-      <span className="truncate text-sm text-muted-foreground">{email.subject}</span>
+      <Text as="span" className="truncate">
+        {email.subject}
+      </Text>
     </button>
   );
 }

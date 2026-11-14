@@ -1,12 +1,12 @@
 import { describe, expect, it } from "vitest";
-import type { Session } from "./oidc";
+import type { Session } from "@/features/auth/oidc";
 import {
   initialAuthSessionState,
   sessionOf,
   transitionAuthSession,
   type AuthSessionEvent,
   type AuthSessionState,
-} from "./session-state";
+} from "@/features/auth/session-state";
 
 const SESSION: Session = {
   idToken: "id-token",

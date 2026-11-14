@@ -1,3 +1,4 @@
+import { Text } from "@/components/text";
 import type { ReactNode } from "react";
 import type { LucideIcon } from "lucide-react";
 import { cn } from "@/lib/utils";
@@ -34,7 +35,7 @@ export function EmptyState({
       </div>
       <div className="flex max-w-sm flex-col gap-1">
         <p className="text-sm font-medium">{title}</p>
-        {description ? <p className="text-xs text-muted-foreground">{description}</p> : null}
+        {description ? <Text variant="caption">{description}</Text> : null}
       </div>
       {action}
     </div>

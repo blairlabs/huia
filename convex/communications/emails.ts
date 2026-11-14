@@ -1,14 +1,14 @@
 "use node";
 
 import { v } from "convex/values";
-import { internal } from "../_generated/api";
-import { internalAction } from "../_generated/server";
-import type { ActionCtx } from "../_generated/server";
+import { internal } from "@/convex/_generated/api";
+import { internalAction } from "@/convex/_generated/server";
+import type { ActionCtx } from "@/convex/_generated/server";
 import type { ConfirmationSendResult } from "@/shared/confirmation-email";
-import { findAppUrl } from "../lib/appUrl";
-import { renderConfirmationEmail } from "./emails/confirmation";
-import { renderWaitlistOpenEmail } from "./emails/waitlistOpen";
-import { isEmailConfigured, sendEmail } from "../lib/resend";
+import { findAppUrl } from "@/convex/lib/appUrl";
+import { renderConfirmationEmail } from "@/convex/communications/emails/confirmation";
+import { renderWaitlistOpenEmail } from "@/convex/communications/emails/waitlistOpen";
+import { isEmailConfigured, sendEmail } from "@/convex/lib/resend";
 
 function formatRecipient(name: string, email: string): string {
   const safeName = name.replaceAll(/[\r\n"<>]/g, "").trim();

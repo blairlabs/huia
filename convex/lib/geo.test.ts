@@ -6,7 +6,7 @@ import {
   buildPlaceSearchUrl,
   normalisePlaceQuery,
   parsePlaceResults,
-} from "./geo";
+} from "@/convex/lib/geo";
 
 function photonFeature(feature: {
   coordinates: [number, number];

@@ -6,7 +6,7 @@ import {
   reducePaymentResult,
   type PaymentResultState,
   type PaymentResultEvent,
-} from "./payment-result";
+} from "@/features/registration/payment-result";
 
 function run(events: readonly PaymentResultEvent[], hasReference = true): PaymentResultState {
   return events.reduce(reducePaymentResult, initialPaymentResultState(hasReference));

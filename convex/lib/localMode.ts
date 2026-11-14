@@ -1,5 +1,5 @@
 import { ConvexError } from "convex/values";
-import { env } from "../_generated/server";
+import { env } from "@/convex/_generated/server";
 
 const LOOPBACK_HOSTS = new Set(["127.0.0.1", "localhost", "[::1]"]);
 

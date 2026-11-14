@@ -1,7 +1,7 @@
 import { CalendarIcon, LayoutDashboardIcon, SettingsIcon, UsersIcon } from "lucide-react";
 import { SidebarGroup, SidebarGroupLabel } from "@/components/ui/sidebar";
-import { NavMenu } from "./nav-menu";
-import type { NavItem } from "./nav-types";
+import { NavMenu } from "@/components/shell/nav-menu";
+import type { NavItem } from "@/components/shell/nav-types";
 
 export function OrgNav() {
   const items: NavItem[] = [

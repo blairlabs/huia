@@ -3,14 +3,14 @@ import { NOTIFICATION_LABEL_MAX_CHARS } from "@/shared/limits";
 import type { EmailEvent, EmailId } from "@convex-dev/resend";
 import { convexTest, type TestConvex } from "convex-test";
 import { afterEach, expect, test, vi } from "vitest";
-import { api, internal } from "../_generated/api";
-import type { Doc, Id } from "../_generated/dataModel";
+import { api, internal } from "@/convex/_generated/api";
+import type { Doc, Id } from "@/convex/_generated/dataModel";
 import {
   buildDiscordNotification,
   parseDiscordWebhookUrl,
   type DiscordWebhookPayload,
 } from "@/shared/notification-discord";
-import { reserveDiscountUse } from "../discountCodes";
+import { reserveDiscountUse } from "@/convex/discountCodes";
 import {
   NOTIFICATION_EVENT_DEFINITIONS,
   NOTIFICATION_EVENT_GROUPS,
@@ -18,13 +18,16 @@ import {
   recommendedNotificationEvents,
   type NotificationEventType,
 } from "@/shared/notification-events";
-import { buildNotificationMessage, type NotificationEventSummary } from "./notificationMessage";
+import {
+  buildNotificationMessage,
+  type NotificationEventSummary,
+} from "@/convex/notifications/notificationMessage";
 import { formatEventDates } from "@/shared/notification-content";
-import { notificationFingerprint } from "./notificationConnection";
+import { notificationFingerprint } from "@/convex/notifications/notificationConnection";
 import {
   deriveNotificationEmailDeliveryState,
   transitionNotificationEmailDelivery,
-} from "./emailDelivery";
+} from "@/convex/notifications/emailDelivery";
 import {
   EMAIL_VERIFICATION_MAX_ATTEMPTS,
   EMAIL_VERIFICATION_TTL_MS,
@@ -46,14 +49,14 @@ import {
   type PushoverMessage,
 } from "@/shared/notification-pushover";
 import { parseNotificationEmailAddress } from "@/shared/notification-email";
-import schema from "../schema";
+import schema from "@/convex/schema";
 import {
   insertAdmin,
   insertDiscountCode,
   insertEvent,
   insertOrganization,
   nextSubmissionKey,
-} from "../test/lecternFixtures";
+} from "@/convex/test/lecternFixtures";
 
 const modules = import.meta.glob(["/convex/**/*.ts", "!/convex/**/*.test.ts"]);
 

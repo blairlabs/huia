@@ -1,9 +1,9 @@
 "use node";
 
 import { v } from "convex/values";
-import { internal } from "../_generated/api";
-import { env, internalAction } from "../_generated/server";
-import { getStripe } from "./stripe";
+import { internal } from "@/convex/_generated/api";
+import { env, internalAction } from "@/convex/_generated/server";
+import { getStripe } from "@/convex/checkouts/stripe";
 
 export const handleWebhook = internalAction({
   args: { payload: v.string(), signature: v.string() },

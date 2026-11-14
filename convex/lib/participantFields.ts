@@ -1,6 +1,6 @@
 import { isActiveParticipantField } from "@/shared/participant-field-state";
-import type { Doc, Id } from "../_generated/dataModel";
-import type { MutationCtx, QueryCtx } from "../_generated/server";
+import type { Doc, Id } from "@/convex/_generated/dataModel";
+import type { MutationCtx, QueryCtx } from "@/convex/_generated/server";
 
 export async function listParticipantFields(
   ctx: QueryCtx | MutationCtx,

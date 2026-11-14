@@ -2,16 +2,23 @@
 import { readFile } from "node:fs/promises";
 import { fileURLToPath } from "node:url";
 import { describe, expect, it } from "vitest";
-import { badgeTextRequests, computeBadgeLayout, type BadgeLayout } from "./badge-layout";
-import { createBadgeFontLoader, type BadgeTextMeasurer } from "./badge-text-metrics";
-import { DEFAULT_BADGE_CONFIG } from "./printable-types";
+import {
+  badgeTextRequests,
+  computeBadgeLayout,
+  type BadgeLayout,
+} from "@/features/printables/badge-layout";
+import {
+  createBadgeFontLoader,
+  type BadgeTextMeasurer,
+} from "@/features/printables/badge-text-metrics";
+import { DEFAULT_BADGE_CONFIG } from "@/features/printables/printable-types";
 import type {
   BadgeBranding,
   BadgeConfig,
   BadgeImage,
   BadgeLine,
   BadgeParticipant,
-} from "./printable-types";
+} from "@/features/printables/printable-types";
 import { badgeAccentHeightMm, badgeSpacingMm, mmToPt } from "@/shared/badge-geometry";
 
 const PROJECT_ROOT = fileURLToPath(new URL("../../../", import.meta.url));

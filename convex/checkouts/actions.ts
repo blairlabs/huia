@@ -1,14 +1,14 @@
 "use node";
 
 import { v, ConvexError, type ObjectType } from "convex/values";
-import { internal } from "../_generated/api";
+import { internal } from "@/convex/_generated/api";
 import { Stripe } from "stripe";
-import { action, internalAction } from "../_generated/server";
-import type { ActionCtx } from "../_generated/server";
-import type { Id } from "../_generated/dataModel";
-import { getAppUrl } from "../lib/appUrl";
-import { getStripe } from "./stripe";
-import { participantAnswers } from "../schema";
+import { action, internalAction } from "@/convex/_generated/server";
+import type { ActionCtx } from "@/convex/_generated/server";
+import type { Id } from "@/convex/_generated/dataModel";
+import { getAppUrl } from "@/convex/lib/appUrl";
+import { getStripe } from "@/convex/checkouts/stripe";
+import { participantAnswers } from "@/convex/schema";
 
 import { REFUND_POLICY_CUSTOM_TEXT_PREFIX } from "@/shared/limits";
 

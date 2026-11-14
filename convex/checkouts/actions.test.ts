@@ -3,7 +3,7 @@ import { convexTest } from "convex-test";
 import { ConvexError } from "convex/values";
 import { afterEach, beforeEach, expect, test, vi } from "vitest";
 import { z } from "zod";
-import type { Doc, Id } from "../_generated/dataModel";
+import type { Doc, Id } from "@/convex/_generated/dataModel";
 import {
   checkoutCustomText,
   runOverflowRefund,
@@ -11,14 +11,14 @@ import {
   type OverflowRefundArgs,
   type RefundStatusArgs,
   type RefundStripe,
-} from "./actions";
-import schema from "../schema";
+} from "@/convex/checkouts/actions";
+import schema from "@/convex/schema";
 import {
   POLICY_URL_MAX_CHARS,
   REFUND_POLICY_CUSTOM_TEXT_PREFIX,
   STRIPE_CUSTOM_TEXT_MAX_CHARS,
 } from "@/shared/limits";
-import { insertEvent, insertOrganization, nextSubmissionKey } from "../test/lecternFixtures";
+import { insertEvent, insertOrganization, nextSubmissionKey } from "@/convex/test/lecternFixtures";
 
 const modules = import.meta.glob(["/convex/**/*.ts", "!/convex/**/*.test.ts"]);
 

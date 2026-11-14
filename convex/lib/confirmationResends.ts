@@ -1,8 +1,8 @@
 import { ConvexError, v } from "convex/values";
-import { internal } from "../_generated/api";
-import type { Id } from "../_generated/dataModel";
-import { internalMutation } from "../_generated/server";
-import type { ActionCtx, MutationCtx } from "../_generated/server";
+import { internal } from "@/convex/_generated/api";
+import type { Id } from "@/convex/_generated/dataModel";
+import { internalMutation } from "@/convex/_generated/server";
+import type { ActionCtx, MutationCtx } from "@/convex/_generated/server";
 import type { ConfirmationSendResult } from "@/shared/confirmation-email";
 import {
   CONFIRMATION_RESEND_COOLDOWN_MS,

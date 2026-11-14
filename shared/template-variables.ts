@@ -1,5 +1,5 @@
 import type { Doc } from "@/convex/_generated/dataModel";
-import type { ParticipantAnswerValue } from "./participant-answers";
+import type { ParticipantAnswerValue } from "@/shared/participant-answers";
 
 type TemplateRegistration = Pick<Doc<"registrations">, "attendeeName" | "attendeeEmail"> & {
   fieldValues: Record<string, Pick<Doc<"registrations">["fieldValues"][string], "value">>;

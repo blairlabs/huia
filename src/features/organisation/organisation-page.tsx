@@ -68,15 +68,13 @@ function EventCard({ event }: { event: PublicEvent }) {
               </Row>
             ) : null}
           </Stack>
-          {event.excerpt ? (
-            <p className="line-clamp-3 text-sm text-muted-foreground">{event.excerpt}</p>
-          ) : null}
+          {event.excerpt ? <Text className="line-clamp-3">{event.excerpt}</Text> : null}
         </Stack>
       </CardPanel>
       <CardFooter className="justify-between">
-        <span className="text-sm text-muted-foreground">
+        <Text as="span">
           {event.ticketPriceCents > 0 ? formatPrice(event.ticketPriceCents) : "Free"}
-        </span>
+        </Text>
         <Link to="/events/$event" params={{ event: event.slug }} className="text-sm font-medium">
           View event
         </Link>

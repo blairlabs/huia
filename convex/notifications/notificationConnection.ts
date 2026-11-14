@@ -1,4 +1,4 @@
-import type { Doc } from "../_generated/dataModel";
+import type { Doc } from "@/convex/_generated/dataModel";
 import type { NotificationConnection } from "@/shared/notification-settings";
 import { isEmailVerified } from "@/shared/notification-verification";
 import { parseDiscordWebhookUrl } from "@/shared/notification-discord";

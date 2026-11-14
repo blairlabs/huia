@@ -13,7 +13,7 @@ import {
   Tailwind,
   Text,
 } from "react-email";
-import { emailTailwindConfig } from "./emailTheme";
+import { emailTailwindConfig } from "@/convex/communications/emails/emailTheme";
 
 export function EmailLayout({
   preview,

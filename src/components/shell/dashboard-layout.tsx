@@ -6,9 +6,9 @@ import { Separator } from "@/components/ui/separator";
 import { SidebarInset, SidebarProvider, SidebarTrigger } from "@/components/ui/sidebar";
 import { Container } from "@/components/layout";
 import { cssVars } from "@/lib/css-vars";
-import { AppSidebar } from "./app-sidebar";
-import { BrowserWarningBanner } from "./browser-warning-banner";
-import { DashboardBreadcrumbs } from "./dashboard-breadcrumbs";
+import { AppSidebar } from "@/components/shell/app-sidebar";
+import { BrowserWarningBanner } from "@/components/shell/browser-warning-banner";
+import { DashboardBreadcrumbs } from "@/components/shell/dashboard-breadcrumbs";
 
 export function DashboardLayout({
   children,

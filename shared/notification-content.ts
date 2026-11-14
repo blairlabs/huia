@@ -1,6 +1,6 @@
 import type { Infer } from "convex/values";
 import type { notificationBrandValidator } from "@/convex/notifications/targets";
-import { HEX_COLOR } from "./color";
+import { HEX_COLOR } from "@/shared/color";
 
 const DEFAULT_ACCENT_COLOR = 0x5865f2;
 

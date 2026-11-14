@@ -1,7 +1,7 @@
 import { z } from "zod";
 import { zid } from "convex-helpers/server/zod4";
 import type { Doc } from "@/convex/_generated/dataModel";
-import { formatPrice } from "./money";
+import { formatPrice } from "@/shared/money";
 
 export const discountCodeTypeSchema = z.enum(["percent", "amount", "free"]);
 

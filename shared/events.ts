@@ -1,13 +1,13 @@
 import { z } from "zod";
 import { zid } from "convex-helpers/server/zod4";
-import { isValidEmail } from "./email";
-import { formatPrice } from "./money";
+import { isValidEmail } from "@/shared/email";
+import { formatPrice } from "@/shared/money";
 import {
   EVENT_LOCATION_MAX_CHARS,
   MAX_EVENT_CAPACITY,
   MIN_CHARGE_CENTS,
   WAITLIST_CONFIRMATION_TEXT_MAX_CHARS,
-} from "./limits";
+} from "@/shared/limits";
 
 export const eventNameSchema = z.string().trim().min(1, "Name is required");
 

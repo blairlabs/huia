@@ -1,6 +1,6 @@
 import { readFileSync } from "node:fs";
 import { expect, test } from "vitest";
-import { emailDesignTokens } from "./emailTheme";
+import { emailDesignTokens } from "@/convex/communications/emails/emailTheme";
 
 const STYLES_CSS = readFileSync(new URL("../../../src/styles.css", import.meta.url), "utf8");
 

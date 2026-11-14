@@ -1,10 +1,13 @@
 import { v, ConvexError } from "convex/values";
-import type { Doc, Id } from "./_generated/dataModel";
+import type { Doc, Id } from "@/convex/_generated/dataModel";
 import type { MutationCtx } from "@/convex/_generated/server";
 import { mutation, query } from "@/convex/_generated/server";
 import { requireEventEditable, requireEventWithMembership } from "@/convex/lib/events";
 import { CAPPED_LIST_READ_LIMIT, toCappedList } from "@/shared/capped-list";
-import { eventDashboardUrl, scheduleEventNotification } from "./notifications/notificationTriggers";
+import {
+  eventDashboardUrl,
+  scheduleEventNotification,
+} from "@/convex/notifications/notificationTriggers";
 import {
   canRedeemDiscountCode,
   createDiscountCodeArgs,
@@ -14,7 +17,7 @@ import {
   updateDiscountCodeArgs,
   validityWindowError,
 } from "@/shared/discount-codes";
-import { validationError, zMutation } from "./lib/zodMutations";
+import { validationError, zMutation } from "@/convex/lib/zodMutations";
 
 function normalizeCode(code: string): string {
   return code.trim().toUpperCase();

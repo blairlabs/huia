@@ -1,16 +1,16 @@
 /// <reference types="vite/client" />
 import { convexTest } from "convex-test";
 import { afterEach, beforeEach, expect, test, vi } from "vitest";
-import { api, internal } from "./_generated/api";
-import type { Id } from "./_generated/dataModel";
-import schema from "./schema";
+import { api, internal } from "@/convex/_generated/api";
+import type { Id } from "@/convex/_generated/dataModel";
+import schema from "@/convex/schema";
 import {
   insertAdmin,
   insertEvent,
   insertOrganization,
   insertRegistration,
-} from "./test/lecternFixtures";
-import { confirmationResendIdempotencyKey } from "./lib/confirmationResends";
+} from "@/convex/test/lecternFixtures";
+import { confirmationResendIdempotencyKey } from "@/convex/lib/confirmationResends";
 import { CONFIRMATION_RESEND_COOLDOWN_MS } from "@/shared/limits";
 
 const modules = import.meta.glob(["./**/*.ts", "!./**/*.test.ts"]);

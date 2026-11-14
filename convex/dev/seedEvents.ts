@@ -1,9 +1,9 @@
 import { DEFAULT_BADGE_FONT_FAMILY, type BadgeConfig } from "@/shared/badge-config";
 import type { DeliveryStatus } from "@/shared/delivery-status";
 import type { EventStatus } from "@/shared/event-status";
-import type { Doc } from "../_generated/dataModel";
-import type { SeedImage } from "./seedFixtures";
-import { seedPeople, seedPeopleSlice, type SeedPerson } from "./seedPeople";
+import type { Doc } from "@/convex/_generated/dataModel";
+import type { SeedImage } from "@/convex/dev/seedFixtures";
+import { seedPeople, seedPeopleSlice, type SeedPerson } from "@/convex/dev/seedPeople";
 
 export type SeedEventKey =
   | "meetup"

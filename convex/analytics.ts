@@ -1,6 +1,6 @@
 import { v } from "convex/values";
-import { query } from "./_generated/server";
-import { requireAdmin } from "./lib/auth";
+import { query } from "@/convex/_generated/server";
+import { requireAdmin } from "@/convex/lib/auth";
 import { getEventWithMembership } from "@/convex/lib/events";
 import { isPublicEventStatus } from "@/shared/event-status";
 import { LIST_LIMIT } from "@/shared/limits";

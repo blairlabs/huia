@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
-import { badgeSheet } from "./badge-sheet";
-import { rectPath } from "./badge-cut-guides";
+import { badgeSheet } from "@/features/printables/badge-sheet";
+import { rectPath } from "@/features/printables/badge-cut-guides";
 import { mmToPt } from "@/shared/badge-geometry";
 
 const CR80 = { widthMm: 86, heightMm: 54 };

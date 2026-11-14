@@ -3,7 +3,7 @@ import {
   safeText,
   truncate,
   type NotificationBrand,
-} from "./notification-content";
+} from "@/shared/notification-content";
 import type { NotificationMessage } from "@/convex/notifications/notificationMessage";
 
 const DISCORD_WEBHOOK_HOSTS = new Set([

@@ -1,8 +1,8 @@
 import { ConvexError, v } from "convex/values";
-import { mutation, query } from "./_generated/server";
-import type { Doc, Id } from "./_generated/dataModel";
-import type { MutationCtx, QueryCtx } from "./_generated/server";
-import { commitTransition } from "./lib/commitTransition";
+import { mutation, query } from "@/convex/_generated/server";
+import type { Doc, Id } from "@/convex/_generated/dataModel";
+import type { MutationCtx, QueryCtx } from "@/convex/_generated/server";
+import { commitTransition } from "@/convex/lib/commitTransition";
 import { getEventWithMembership, requireEventEditable } from "@/convex/lib/events";
 import { MAX_PARTICIPANT_FIELDS, MAX_PARTICIPANT_FIELDS_TOTAL } from "@/shared/limits";
 import {
@@ -11,7 +11,7 @@ import {
   selectOptionsMissing,
   updateParticipantFieldArgs,
 } from "@/shared/participant-fields";
-import { validationError, zMutation } from "./lib/zodMutations";
+import { validationError, zMutation } from "@/convex/lib/zodMutations";
 import { answerHasValue } from "@/shared/participant-answers";
 import { listParticipantFields } from "@/convex/lib/participantFields";
 import { slugify } from "@/convex/lib/slug";

@@ -15,6 +15,10 @@ shared/            server-free code imported by both src/ and convex/
 convex/            backend functions, schema, server-only helpers
 ```
 
+## Imports
+
+Import through a path alias, never a relative path: `@/...` for `src/`, `@/convex/...` for `convex/`, `@/shared/...` for `shared/`. `no-restricted-imports` rejects `./` and `../` in all three trees and its message names the alias.
+
 ## Features
 
 `src/features/<domain>/` holds everything one domain needs: pages, components, hooks, skeletons, queries, helpers and their tests. Name features with the domain terms in `GLOSSARY.md`, spelled `organisation`, not `organization`.
@@ -30,6 +34,8 @@ Features: `access`, `account`, `auth`, `check-in`, `communications`, `dev-mailbo
 ## Shared code in `src/`
 
 Code goes in `src/components/`, `src/hooks/` or `src/lib/` only when it is domain-neutral and two or more features use it, or when it is app setup (`convex.ts`, `env.ts`, `router-context.ts`, `auth.tsx`). Code with one consumer moves into that feature.
+
+Render text and rows with the kit, not raw elements. A `p`, `span` or `h1`–`h3` whose classes repeat a `Text` variant (`text-sm text-muted-foreground` is `muted`) becomes `<Text>` from `@/components/text`, with `as="span"` for inline text. A `div` with `flex items-center` becomes `<Row>` from `@/components/layout`, with its gap as `gap={n}`. `lectern/text-and-row-primitives` enforces both outside `src/components/ui/`; columns and centred boxes (`flex-col`, `justify-center`) stay as they are.
 
 `src/components/` groups the shared kit by purpose: `ui/` (coss ui primitives from the `@coss` registry, adapted only where the lint rules require), `data-table/`, `csv-import/`, `forms/`, `shell/` (dashboard layout, sidebar, breadcrumbs), `public/` (public page chrome), `rich-text/`, `skeletons/`, `map/`.
 

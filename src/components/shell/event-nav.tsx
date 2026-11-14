@@ -21,8 +21,8 @@ import {
   SidebarMenuItem,
 } from "@/components/ui/sidebar";
 import { LineSkeleton } from "@/components/line-skeleton";
-import { NavMenu } from "./nav-menu";
-import type { NavItem } from "./nav-types";
+import { NavMenu } from "@/components/shell/nav-menu";
+import type { NavItem } from "@/components/shell/nav-types";
 
 export function EventNav({ eventId }: { eventId: Id<"events"> }) {
   const { data: event } = useQuery(eventByIdQuery(eventId));

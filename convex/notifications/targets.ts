@@ -1,9 +1,12 @@
 import { v } from "convex/values";
-import type { Doc, Id } from "../_generated/dataModel";
-import type { QueryCtx } from "../_generated/server";
+import type { Doc, Id } from "@/convex/_generated/dataModel";
+import type { QueryCtx } from "@/convex/_generated/server";
 import type { NotificationBrand } from "@/shared/notification-content";
 import type { NotificationConnection } from "@/shared/notification-settings";
-import { connectionFromNotification, notificationFingerprint } from "./notificationConnection";
+import {
+  connectionFromNotification,
+  notificationFingerprint,
+} from "@/convex/notifications/notificationConnection";
 
 export const notificationBrandValidator = v.object({
   name: v.string(),

@@ -2,16 +2,16 @@
 import type { EmailEvent, EmailId } from "@convex-dev/resend";
 import { convexTest, type TestConvex } from "convex-test";
 import { afterEach, beforeEach, expect, test, vi } from "vitest";
-import { api, internal } from "../_generated/api";
-import type { Doc } from "../_generated/dataModel";
-import schema from "../schema";
-import { nextOutboxStatus } from "../dev/outbox";
+import { api, internal } from "@/convex/_generated/api";
+import type { Doc } from "@/convex/_generated/dataModel";
+import schema from "@/convex/schema";
+import { nextOutboxStatus } from "@/convex/dev/outbox";
 import {
   insertEvent,
   insertOrganization,
   insertAdmin,
   insertRegistration,
-} from "../test/lecternFixtures";
+} from "@/convex/test/lecternFixtures";
 
 const modules = import.meta.glob(["/convex/**/*.ts", "!/convex/**/*.test.ts"]);
 

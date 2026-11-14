@@ -1,10 +1,10 @@
 import { v, ConvexError } from "convex/values";
-import { internal } from "../_generated/api";
-import type { Doc, Id } from "../_generated/dataModel";
-import { env, internalMutation, query } from "../_generated/server";
-import type { MutationCtx } from "../_generated/server";
-import { participantAnswers } from "../schema";
-import { findDiscountCode, reserveDiscountUse, resolveDiscount } from "../discountCodes";
+import { internal } from "@/convex/_generated/api";
+import type { Doc, Id } from "@/convex/_generated/dataModel";
+import { env, internalMutation, query } from "@/convex/_generated/server";
+import type { MutationCtx } from "@/convex/_generated/server";
+import { participantAnswers } from "@/convex/schema";
+import { findDiscountCode, reserveDiscountUse, resolveDiscount } from "@/convex/discountCodes";
 import {
   CHECKOUT_ATTEMPTS_READ_LIMIT,
   LIST_LIMIT,
@@ -16,11 +16,15 @@ import {
   assertSeatsAvailable,
   MAX_PENDING_CHECKOUTS_PER_EMAIL,
   reserveSeats,
-} from "../lib/capacity";
-import { applyCheckoutEvent, applyCheckoutEventById, scheduleHoldRelease } from "./transitions";
-import { deriveCheckoutState } from "./state";
-import { holdSeat } from "./seatHold";
-import { requireEventWithMembership, requirePublicEventBySlug } from "../lib/events";
+} from "@/convex/lib/capacity";
+import {
+  applyCheckoutEvent,
+  applyCheckoutEventById,
+  scheduleHoldRelease,
+} from "@/convex/checkouts/transitions";
+import { deriveCheckoutState } from "@/convex/checkouts/state";
+import { holdSeat } from "@/convex/checkouts/seatHold";
+import { requireEventWithMembership, requirePublicEventBySlug } from "@/convex/lib/events";
 import { isAcceptingRegistrations } from "@/shared/event-status";
 import { checkoutHoldsSeat, isCheckoutAttemptKey } from "@/shared/checkout-attempt";
 import {
@@ -28,10 +32,10 @@ import {
   confirmRegistration,
   type FieldValues,
   validateAndBuildFieldValues,
-} from "../lib/registrations";
+} from "@/convex/lib/registrations";
 import { personSchema } from "@/shared/person";
 import type { ParticipantAnswerValue } from "@/shared/participant-answers";
-import { parseOrThrow } from "../lib/zodMutations";
+import { parseOrThrow } from "@/convex/lib/zodMutations";
 
 function checkoutFingerprint(input: {
   name: string;

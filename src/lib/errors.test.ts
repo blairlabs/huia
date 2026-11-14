@@ -1,6 +1,6 @@
 import { ConvexError } from "convex/values";
 import { describe, expect, it } from "vitest";
-import { getUserErrorMessage, isUserFacingConvexError } from "./errors";
+import { getUserErrorMessage, isUserFacingConvexError } from "@/lib/errors";
 
 const FALLBACK = "Something went wrong";
 

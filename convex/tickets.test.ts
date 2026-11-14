@@ -1,17 +1,17 @@
 /// <reference types="vite/client" />
 import { convexTest } from "convex-test";
 import { afterEach, beforeEach, expect, test, vi } from "vitest";
-import { api } from "./_generated/api";
-import type { Id } from "./_generated/dataModel";
-import { TOTP_STEP_MS } from "./lib/totpConstants";
-import { transitionTicketCheckIn } from "./lib/checkIn";
-import schema from "./schema";
+import { api } from "@/convex/_generated/api";
+import type { Id } from "@/convex/_generated/dataModel";
+import { TOTP_STEP_MS } from "@/convex/lib/totpConstants";
+import { transitionTicketCheckIn } from "@/convex/lib/checkIn";
+import schema from "@/convex/schema";
 import {
   insertEvent,
   insertOrganization,
   insertAdmin,
   insertRegistration,
-} from "./test/lecternFixtures";
+} from "@/convex/test/lecternFixtures";
 
 const modules = import.meta.glob(["./**/*.ts", "!./**/*.test.ts"]);
 

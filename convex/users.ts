@@ -1,13 +1,13 @@
 import { ConvexError, v } from "convex/values";
-import type { Id } from "./_generated/dataModel";
-import { mutation, query } from "./_generated/server";
-import type { MutationCtx } from "./_generated/server";
-import { getCurrentUser, requireIdentity, requireUser } from "./lib/auth";
-import { ICON_MAX_BYTES, validateImageStorage } from "./lib/images";
-import { isStorageInUse, type StorageReferenceExclusion } from "./lib/storageReferences";
-import { applyIdentity } from "./lib/users";
-import { pendingUploadExpiresAt } from "./uploads";
-import { zMutation } from "./lib/zodMutations";
+import type { Id } from "@/convex/_generated/dataModel";
+import { mutation, query } from "@/convex/_generated/server";
+import type { MutationCtx } from "@/convex/_generated/server";
+import { getCurrentUser, requireIdentity, requireUser } from "@/convex/lib/auth";
+import { ICON_MAX_BYTES, validateImageStorage } from "@/convex/lib/images";
+import { isStorageInUse, type StorageReferenceExclusion } from "@/convex/lib/storageReferences";
+import { applyIdentity } from "@/convex/lib/users";
+import { pendingUploadExpiresAt } from "@/convex/uploads";
+import { zMutation } from "@/convex/lib/zodMutations";
 import { updateProfileArgs } from "@/shared/users";
 
 export const current = query({

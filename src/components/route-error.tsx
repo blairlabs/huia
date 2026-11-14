@@ -1,3 +1,5 @@
+import { Text } from "@/components/text";
+import { Row } from "@/components/layout";
 import { Link, useRouter, type ErrorComponentProps } from "@tanstack/react-router";
 import { Button } from "@/components/ui/button";
 import { getUserErrorMessage, isUserFacingConvexError } from "@/lib/errors";
@@ -17,16 +19,14 @@ export function RouteErrorScreen({ error, reset }: ErrorComponentProps) {
 
   return (
     <div className="flex min-h-svh flex-col items-center justify-center gap-2 px-6 text-center">
-      <h1 className="text-2xl font-semibold tracking-tight">
-        {isExpected ? "This page couldn't load" : "Something went wrong"}
-      </h1>
-      <p className="max-w-md text-sm text-muted-foreground">{message}</p>
-      <div className="mt-2 flex items-center gap-2">
+      <Text variant="title">{isExpected ? "This page couldn't load" : "Something went wrong"}</Text>
+      <Text className="max-w-md">{message}</Text>
+      <Row className="mt-2">
         <Button onClick={retry}>Try again</Button>
         <Button variant="outline" render={<Link to="/dashboard" />}>
           Back to dashboard
         </Button>
-      </div>
+      </Row>
     </div>
   );
 }

@@ -1,6 +1,6 @@
 import type { Doc } from "@/convex/_generated/dataModel";
-import { MAX_PARTICIPANT_FIELDS } from "./limits";
-import { applied, ignored, rejected, type TransitionResult } from "./state-machine";
+import { MAX_PARTICIPANT_FIELDS } from "@/shared/limits";
+import { applied, ignored, rejected, type TransitionResult } from "@/shared/state-machine";
 
 export type ParticipantFieldSource = Pick<Doc<"participantFields">, "archivedAt">;
 

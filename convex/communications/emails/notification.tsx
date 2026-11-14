@@ -1,6 +1,11 @@
 import { render, Text } from "react-email";
-import { EmailLayout, FooterText, Paragraph, PrimaryButton } from "./layout";
-import type { NotificationMessage } from "../../notifications/notificationMessage";
+import {
+  EmailLayout,
+  FooterText,
+  Paragraph,
+  PrimaryButton,
+} from "@/convex/communications/emails/layout";
+import type { NotificationMessage } from "@/convex/notifications/notificationMessage";
 import { safeText, truncate, type NotificationBrand } from "@/shared/notification-content";
 
 const SUBJECT_LIMIT = 200;

@@ -3,7 +3,7 @@ import {
   buildParticipantsCsv,
   participantsCsvFilename,
   type CsvRegistration,
-} from "./participant-csv";
+} from "@/features/participants/participant-csv";
 
 const FIELDS = [
   { _id: "diet", label: "Diet" },

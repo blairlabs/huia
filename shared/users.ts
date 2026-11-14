@@ -1,5 +1,5 @@
 import { z } from "zod";
-import { USER_NAME_MAX_CHARS } from "./limits";
+import { USER_NAME_MAX_CHARS } from "@/shared/limits";
 
 export const userNameSchema = z
   .string()

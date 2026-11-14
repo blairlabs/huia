@@ -4,7 +4,7 @@ import {
   MAX_PARTICIPANT_FIELD_OPTIONS,
   PARTICIPANT_FIELD_LABEL_MAX_CHARS,
   PARTICIPANT_FIELD_OPTION_MAX_CHARS,
-} from "./limits";
+} from "@/shared/limits";
 
 export const participantFieldTypeSchema = z.enum(["text", "textarea", "select", "checkbox"]);
 

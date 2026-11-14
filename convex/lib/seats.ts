@@ -1,4 +1,4 @@
-import type { Doc } from "../_generated/dataModel";
+import type { Doc } from "@/convex/_generated/dataModel";
 
 type CountedEvent = Pick<Doc<"events">, "capacity" | "registeredCount" | "heldCount">;
 

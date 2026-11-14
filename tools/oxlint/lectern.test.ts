@@ -16,6 +16,7 @@ const RULES = [
   "require-suppression-reason",
   "no-comments",
   "route-max-lines",
+  "text-and-row-primitives",
 ] as const;
 
 const longRouteSource = [
@@ -65,6 +66,29 @@ import { z } from "zod";
 import { HEX_COLOR } from "../color";
 import { readFileSync } from "node:fs"; // bad
 import { api } from "@/convex/_generated/api"; // bad
+`,
+  },
+  "src/primitives.tsx": {
+    rule: "text-and-row-primitives",
+    source: `
+export function Card({ tone }: { tone: string }) {
+  return (
+    <section>
+      <h1 className="text-2xl font-semibold tracking-tight">Title</h1> // bad
+      <h2 className="text-lg font-semibold tracking-tight">Section</h2> // bad
+      <p className="max-w-md text-sm text-muted-foreground">Muted</p> // bad
+      <span className="truncate text-xs text-muted-foreground">Caption</span> // bad
+      <div className="flex items-center gap-3">Row</div> // bad
+      <div className="flex flex-wrap items-center justify-between">Row</div> // bad
+      <p className="text-sm">Plain size</p>
+      <span className={tone}>Dynamic</span>
+      <div className="flex flex-col items-center gap-2">Column</div>
+      <div className="flex items-center justify-center">Centred</div>
+      <div className="inline-flex items-center">Inline</div>
+      <label className="text-sm text-muted-foreground">Label</label>
+    </section>
+  );
+}
 `,
   },
   "src/render.tsx": {

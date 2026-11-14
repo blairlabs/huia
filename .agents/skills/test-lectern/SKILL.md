@@ -1,6 +1,6 @@
 ---
 name: test-lectern
-description: Drive the Lectern app end to end against a local dev server: sign in as the seeded admin or as a person with no access, then exercise registration, waitlist, paid checkout, discount codes, campaigns, check-in and the dev mailbox, and reset the data between scenarios. Use when asked to test, reproduce, verify or screenshot a Lectern flow in the running app, or to check that a change works end to end.
+description: "Drive the Lectern app end to end against a local dev server: sign in as the seeded admin or as a person with no access, then exercise registration, waitlist, paid checkout, discount codes, campaigns, check-in and the dev mailbox, and reset the data between scenarios. Use when asked to test, reproduce, verify or screenshot a Lectern flow in the running app, or to check that a change works end to end."
 ---
 
 # Testing Lectern

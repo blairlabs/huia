@@ -29,9 +29,7 @@ import notoKrSemibold from "@fontsource/noto-sans-kr/files/noto-sans-kr-korean-6
 import notoKrBold from "@fontsource/noto-sans-kr/files/noto-sans-kr-korean-700-normal.woff?url";
 import type { BadgeLineFontWeight } from "@/shared/badge-config";
 
-export type BadgeFontWeight = BadgeLineFontWeight;
-
-export type BadgeFontSources = Partial<Record<BadgeFontWeight, string>>;
+export type BadgeFontSources = Partial<Record<BadgeLineFontWeight, string>>;
 
 export type BadgeFontDefinition = {
   family: string;
@@ -104,7 +102,7 @@ export const ALL_BADGE_FONTS = [...BADGE_FONTS, ...BADGE_CJK_FONTS];
 
 const BADGE_FONT_WEIGHTS = [400, 500, 600, 700] as const;
 
-export function badgeFontWeights(family: string): BadgeFontWeight[] {
+export function badgeFontWeights(family: string): BadgeLineFontWeight[] {
   const weights = ALL_BADGE_FONTS.find((font) => font.family === family)?.weights;
 
   if (!weights) return [...BADGE_FONT_WEIGHTS];
@@ -112,7 +110,10 @@ export function badgeFontWeights(family: string): BadgeFontWeight[] {
   return BADGE_FONT_WEIGHTS.filter((weight) => weights[weight] !== undefined);
 }
 
-export function closestBadgeFontWeight(family: string, weight: BadgeFontWeight): BadgeFontWeight {
+export function closestBadgeFontWeight(
+  family: string,
+  weight: BadgeLineFontWeight,
+): BadgeLineFontWeight {
   return badgeFontWeights(family).reduce((closest, candidate) =>
     Math.abs(candidate - weight) < Math.abs(closest - weight) ? candidate : closest,
   );

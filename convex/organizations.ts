@@ -3,7 +3,7 @@ import { v, ConvexError } from "convex/values";
 import type { Doc, Id } from "./_generated/dataModel";
 import { mutation, query } from "./_generated/server";
 import type { MutationCtx, QueryCtx } from "./_generated/server";
-import { richTextContentSchema } from "./schema";
+import { brandingField, richTextContentSchema } from "./schema";
 import { requireAdmin, requireAdminOrganization, requireOrganization } from "./lib/auth";
 import {
   POLICY_URL_FIELDS,
@@ -241,7 +241,7 @@ export const updateTimeZone = zMutation({
 });
 
 export const generateBrandingUploadUrl = mutation({
-  args: { field: v.union(v.literal("icon"), v.literal("logo")) },
+  args: { field: brandingField },
   handler: async (ctx, { field }) => {
     const org = await requireAdminOrganization(ctx);
     const existing = await getBrandingUpload(ctx, org._id, field);
@@ -273,7 +273,7 @@ export const generateBrandingUploadUrl = mutation({
 export const registerBrandingStorage = mutation({
   args: {
     uploadId: v.id("orgBrandingUploads"),
-    field: v.union(v.literal("icon"), v.literal("logo")),
+    field: brandingField,
     storageId: v.id("_storage"),
   },
   handler: async (ctx, { uploadId, field, storageId }) => {

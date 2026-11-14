@@ -15,15 +15,7 @@ import {
 
 const fields = createDiscountCodeArgs.shape;
 
-export type DiscountCodeFormValues = {
-  code: string;
-  type: DiscountCodeType;
-  value: string;
-  maxUses: string;
-  validFrom: string;
-  validUntil: string;
-  active: boolean;
-};
+export type DiscountCodeFormValues = z.input<ReturnType<typeof discountCodeFormSchema>>;
 
 function valueToInput(code?: DiscountCode): string {
   if (!code || code.type === "free") return "";

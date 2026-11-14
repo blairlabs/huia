@@ -1,7 +1,9 @@
 import { useMutation } from "convex/react";
 import { api } from "@/convex/_generated/api";
+import type { Doc } from "@/convex/_generated/dataModel";
 import { ActionConfirmationDialog } from "@/components/action-confirmation-dialog";
-import type { WaitlistEntry } from "@/features/waitlist/waitlist-types";
+
+type WaitlistEntry = Doc<"waitlistEntries">;
 
 export function DeleteWaitlistEntryDialog({
   entry,

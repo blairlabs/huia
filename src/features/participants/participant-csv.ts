@@ -1,17 +1,19 @@
 import { buildCsvTable, csvFilename } from "@/lib/csv";
-import type { AnswerValue, Registration } from "@/features/participants/participant-types";
+import type { FunctionReturnType } from "convex/server";
+import type { api } from "@/convex/_generated/api";
+import type { ParticipantAnswerValue } from "@/shared/participant-answers";
 
 type CsvField = {
   _id: string;
   label: string;
 };
 
-export type CsvRegistration = Pick<Registration, "attendeeName" | "attendeeEmail"> & {
-  checkedIn: boolean;
-  fieldValues: Record<string, { value: AnswerValue }>;
-};
+export type CsvRegistration = Pick<
+  FunctionReturnType<typeof api.registrations.exportByIds>[number],
+  "attendeeName" | "attendeeEmail" | "checkedIn" | "fieldValues"
+>;
 
-function csvValue(value: AnswerValue | undefined): string {
+function csvValue(value: ParticipantAnswerValue | undefined): string {
   if (value === true) return "TRUE";
 
   if (value === false) return "FALSE";

@@ -1,6 +1,6 @@
 "use node";
 
-import { v, ConvexError } from "convex/values";
+import { v, ConvexError, type ObjectType } from "convex/values";
 import { internal } from "../_generated/api";
 import { Stripe } from "stripe";
 import { action, internalAction } from "../_generated/server";
@@ -238,17 +238,21 @@ function stripeRefundClient(): RefundStripe {
   };
 }
 
-export type OverflowRefundArgs = {
-  checkoutId: Id<"checkoutSessions">;
-  stripeSessionId: string;
-  attempt?: number;
+const overflowRefundArgs = {
+  checkoutId: v.id("checkoutSessions"),
+  stripeSessionId: v.string(),
+  attempt: v.optional(v.number()),
 };
 
-export type RefundStatusArgs = {
-  checkoutId: Id<"checkoutSessions">;
-  refundId: string;
-  attempt: number;
+export type OverflowRefundArgs = ObjectType<typeof overflowRefundArgs>;
+
+const refundStatusArgs = {
+  checkoutId: v.id("checkoutSessions"),
+  refundId: v.string(),
+  attempt: v.number(),
 };
+
+export type RefundStatusArgs = ObjectType<typeof refundStatusArgs>;
 
 async function scheduleRefundCheck(
   ctx: ActionCtx,
@@ -373,11 +377,7 @@ export async function runOverflowRefund(
 }
 
 export const refundOverflowPayment = internalAction({
-  args: {
-    checkoutId: v.id("checkoutSessions"),
-    stripeSessionId: v.string(),
-    attempt: v.optional(v.number()),
-  },
+  args: overflowRefundArgs,
   handler: async (ctx, args) => await runOverflowRefund(ctx, stripeRefundClient(), args),
 });
 
@@ -411,10 +411,6 @@ export async function runRefundStatusCheck(
 }
 
 export const checkRefundStatus = internalAction({
-  args: {
-    checkoutId: v.id("checkoutSessions"),
-    refundId: v.string(),
-    attempt: v.number(),
-  },
+  args: refundStatusArgs,
   handler: async (ctx, args) => await runRefundStatusCheck(ctx, stripeRefundClient(), args),
 });

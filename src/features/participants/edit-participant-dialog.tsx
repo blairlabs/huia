@@ -7,17 +7,14 @@ import {
   participantSchema,
   type ParticipantFormValues,
 } from "@/features/participants/participant-form";
-import type {
-  AnswerValue,
-  ParticipantField,
-  Registration,
-} from "@/features/participants/participant-types";
+import type { ParticipantField, Registration } from "@/features/participants/participant-types";
+import type { ParticipantAnswerValue } from "@/shared/participant-answers";
 
 function initialAnswers(reg: Registration, fields: ParticipantField[]) {
-  // SAFETY: fieldValues values are already AnswerValue by the Convex validator; Object.fromEntries erases that.
+  // SAFETY: fieldValues values are already ParticipantAnswerValue by the Convex validator; Object.fromEntries erases that.
   return Object.fromEntries(
     fields.map((field) => [field._id, reg.fieldValues[field._id]?.value ?? null]),
-  ) as Record<string, AnswerValue>;
+  ) as Record<string, ParticipantAnswerValue>;
 }
 
 function defaultValues(reg: Registration, fields: ParticipantField[]) {

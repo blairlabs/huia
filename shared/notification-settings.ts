@@ -9,17 +9,17 @@ import { parsePushoverAppToken, parsePushoverUserKey } from "./notification-push
 
 export const notificationChannelSchema = z.enum(["discord", "pushover", "email"]);
 
-export type NotificationChannel = z.infer<typeof notificationChannelSchema>;
-
 export type NotificationConnection = Doc<"notifications">["connection"];
 
-export type NotificationConnectionInput = {
-  channel: NotificationChannel;
-  webhookUrl?: string;
-  appToken?: string;
-  userKey?: string;
-  address?: string;
-};
+const notificationConnectionInputSchema = z.object({
+  channel: notificationChannelSchema,
+  webhookUrl: z.string().optional(),
+  appToken: z.string().optional(),
+  userKey: z.string().optional(),
+  address: z.string().optional(),
+});
+
+export type NotificationConnectionInput = z.infer<typeof notificationConnectionInputSchema>;
 
 type NotificationConnectionField = Exclude<keyof NotificationConnectionInput, "channel">;
 
@@ -90,13 +90,9 @@ export const notificationEventsSchema = z
   .refine((events) => events.length > 0, "Choose at least one notification event");
 
 const notificationSettingsFields = {
-  channel: notificationChannelSchema,
+  ...notificationConnectionInputSchema.shape,
   label: notificationLabelSchema.optional(),
   enabledEvents: notificationEventsSchema,
-  webhookUrl: z.string().optional(),
-  appToken: z.string().optional(),
-  userKey: z.string().optional(),
-  address: z.string().optional(),
 };
 
 export const createNotificationArgs = z

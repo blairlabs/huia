@@ -1,13 +1,12 @@
 import { Suspense, lazy } from "react";
+import type { Coordinates } from "@/shared/coordinates";
 import { cn } from "@/lib/utils";
 
 const LeafletMap = lazy(() =>
   import("@/components/map/leaflet-map").then((module) => ({ default: module.LeafletMap })),
 );
 
-type EventMapProps = {
-  latitude: number;
-  longitude: number;
+type EventMapProps = Coordinates & {
   label: string;
   accentColor?: string;
   className?: string;

@@ -1,8 +1,7 @@
 import { DEFAULT_BADGE_FONT_FAMILY, type BadgeConfig } from "@/shared/badge-config";
 import type { DeliveryStatus } from "@/shared/delivery-status";
-import type { DiscountCodeType } from "@/shared/discount-codes";
 import type { EventStatus } from "@/shared/event-status";
-import type { ParticipantFieldType } from "@/shared/participant-fields";
+import type { Doc } from "../_generated/dataModel";
 import type { SeedImage } from "./seedFixtures";
 import { seedPeople, seedPeopleSlice, type SeedPerson } from "./seedPeople";
 
@@ -17,27 +16,20 @@ export type SeedEventKey =
 
 type SeedAnswer = string | boolean;
 
-export type SeedParticipantField = {
-  key: string;
-  label: string;
-  type: ParticipantFieldType;
-  required: boolean;
-  options?: string[];
-};
+export type SeedParticipantField = Pick<
+  Doc<"participantFields">,
+  "key" | "label" | "type" | "required" | "options"
+>;
 
 export type SeedRegistration = SeedPerson & {
   answers?: Record<string, SeedAnswer>;
   checkedInAtMinute?: number;
 };
 
-export type SeedDiscountCode = {
-  code: string;
-  type: DiscountCodeType;
-  value: number;
-  maxUses?: number;
-  usedCount: number;
-  active: boolean;
-};
+export type SeedDiscountCode = Pick<
+  Doc<"discountCodes">,
+  "code" | "type" | "value" | "maxUses" | "usedCount" | "active"
+>;
 
 type DeliveryOutcome =
   | { status: Extract<DeliveryStatus, "sent" | "delivered" | "complained"> }

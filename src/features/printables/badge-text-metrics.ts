@@ -4,12 +4,12 @@ import {
   BADGE_CJK_FONTS,
   BADGE_FONTS,
   closestBadgeFontWeight,
-  type BadgeFontWeight,
 } from "@/features/printables/badge-font-assets";
+import type { BadgeLineFontWeight } from "@/shared/badge-config";
 
 export type BadgeTextStyle = {
   fontFamily: string;
-  fontWeight: BadgeFontWeight;
+  fontWeight: BadgeLineFontWeight;
   fontSizePt: number;
 };
 
@@ -27,7 +27,7 @@ export type BadgeTextMeasurer = {
 
 export type BadgeTextRequest = {
   fontFamily: string;
-  fontWeight: BadgeFontWeight;
+  fontWeight: BadgeLineFontWeight;
   texts: string[];
 };
 
@@ -43,11 +43,14 @@ export function resolveBadgeFontFamily(family: string): string {
   return badgeFontDefinition(family).family;
 }
 
-export function resolveBadgeFontWeight(family: string, weight: BadgeFontWeight): BadgeFontWeight {
+export function resolveBadgeFontWeight(
+  family: string,
+  weight: BadgeLineFontWeight,
+): BadgeLineFontWeight {
   return closestBadgeFontWeight(resolveBadgeFontFamily(family), weight);
 }
 
-function latinFontSources(family: string, weight: BadgeFontWeight): string[] {
+function latinFontSources(family: string, weight: BadgeLineFontWeight): string[] {
   const font = badgeFontDefinition(family);
 
   return [font.weights[weight], font.latinExtendedWeights[weight]].filter(
@@ -55,13 +58,13 @@ function latinFontSources(family: string, weight: BadgeFontWeight): string[] {
   );
 }
 
-function cjkFontSources(weight: BadgeFontWeight): string[] {
+function cjkFontSources(weight: BadgeLineFontWeight): string[] {
   return BADGE_CJK_FONTS.map((font) => font.weights[weight]).filter(
     (src): src is string => src !== undefined,
   );
 }
 
-function stackKey(family: string, weight: BadgeFontWeight): string {
+function stackKey(family: string, weight: BadgeLineFontWeight): string {
   return `${resolveBadgeFontFamily(family)}:${resolveBadgeFontWeight(family, weight)}`;
 }
 

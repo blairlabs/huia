@@ -11,11 +11,12 @@ import {
 export type {
   BadgeAccentColorSource,
   BadgeConfig,
-  BadgeDimensions,
   BadgeLine,
   BadgeLineFontWeight,
   BadgeLinePosition,
 } from "@/shared/badge-config";
+
+export type { BadgeSize } from "@/shared/badge-geometry";
 
 export function isBadgeLinePosition(value: string | null): value is BadgeLinePosition {
   return BADGE_LINE_POSITIONS.some((position) => position === value);

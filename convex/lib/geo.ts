@@ -10,8 +10,6 @@ import {
 
 const PHOTON_SEARCH_URL = "https://photon.komoot.io/api/";
 
-export type { Coordinates } from "@/shared/coordinates";
-
 export type PlaceResult = Coordinates & {
   label: string;
 };

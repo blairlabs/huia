@@ -1,3 +1,5 @@
+import type { Infer } from "convex/values";
+import type { notificationBrandValidator } from "@/convex/notifications/targets";
 import { HEX_COLOR } from "./color";
 
 const DEFAULT_ACCENT_COLOR = 0x5865f2;
@@ -7,12 +9,7 @@ const eventDateFormat = new Intl.DateTimeFormat("en-NZ", {
   timeZone: "UTC",
 });
 
-export type NotificationBrand = {
-  name: string;
-  accentColor?: string | null;
-  iconUrl?: string | null;
-  logoUrl?: string | null;
-};
+export type NotificationBrand = Infer<typeof notificationBrandValidator>;
 
 export function truncate(value: string, maxLength: number): string {
   if (value.length <= maxLength) return value;

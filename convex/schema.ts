@@ -3,6 +3,8 @@ import { v, type Infer, type Validator } from "convex/values";
 import { vEmailId } from "@convex-dev/resend";
 import { convexToZod, zodToConvex } from "convex-helpers/server/zod4";
 import { z } from "zod";
+import { badgeAccentColorSourceSchema, badgeLineSchema } from "@/shared/badge-config";
+import { badgeDimensionsSchema, paperSizeSchema } from "@/shared/badge-geometry";
 import { discountCodeTypeSchema } from "@/shared/discount-codes";
 import { notificationEventType } from "@/shared/notification-events";
 import {
@@ -150,15 +152,13 @@ const notificationVerification = v.union(
   v.object({ kind: v.literal("verified"), verifiedAt: v.number() }),
 );
 
-const badgeLinePosition = v.union(v.literal("top"), v.literal("middle"), v.literal("bottom"));
+export const brandingField = v.union(v.literal("icon"), v.literal("logo"));
 
-const badgeLineFontWeight = v.union(v.literal(400), v.literal(500), v.literal(600), v.literal(700));
-const badgeAccentColorSource = v.union(v.literal("organization"), v.literal("custom"));
-
-const badgeDimensions = v.object({
-  widthMm: v.number(),
-  heightMm: v.number(),
-});
+export const notificationEmailPurpose = v.union(
+  v.literal("notification"),
+  v.literal("test"),
+  v.literal("verification"),
+);
 
 const checkoutDetail = v.union(
   v.object({
@@ -345,28 +345,17 @@ export default defineSchema({
 
   printableTemplates: defineTable({
     eventId: v.id("events"),
-    paperSize: v.union(v.literal("a4"), v.literal("a3")),
-    badge: badgeDimensions,
+    paperSize: zodToConvex(paperSizeSchema),
+    badge: zodToConvex(badgeDimensionsSchema),
     orgLogoHeightMm: v.number(),
     sponsorLogoHeightMm: v.number(),
     showLogo: v.boolean(),
     showSponsorLogos: v.boolean(),
     accentEnabled: v.boolean(),
-    accentColorSource: badgeAccentColorSource,
+    accentColorSource: zodToConvex(badgeAccentColorSourceSchema),
     accentColorOverride: v.optional(v.string()),
     lineGapMm: v.number(),
-    lines: v.array(
-      v.object({
-        id: v.string(),
-        template: v.string(),
-        position: badgeLinePosition,
-        fontFamily: v.string(),
-        fontSizePt: v.number(),
-        fontWeight: badgeLineFontWeight,
-        textColor: v.string(),
-        order: v.number(),
-      }),
-    ),
+    lines: v.array(zodToConvex(badgeLineSchema)),
     sponsorLogos: v.array(
       v.object({
         storageId: v.id("_storage"),
@@ -393,7 +382,7 @@ export default defineSchema({
 
   orgBrandingUploads: defineTable({
     orgId: v.id("organizations"),
-    field: v.union(v.literal("icon"), v.literal("logo")),
+    field: brandingField,
     pendingStorageId: v.optional(v.id("_storage")),
     pendingExpiresAt: v.optional(v.number()),
     updatedAt: v.number(),
@@ -528,7 +517,7 @@ export default defineSchema({
   notificationEmailDeliveries: defineTable({
     notificationId: v.id("notifications"),
     fingerprint: v.string(),
-    purpose: v.union(v.literal("notification"), v.literal("test"), v.literal("verification")),
+    purpose: notificationEmailPurpose,
     resendEmailId: v.optional(vEmailId),
     devOutboxId: v.optional(v.id("devOutbox")),
     createdAt: v.number(),

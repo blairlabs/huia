@@ -2,7 +2,9 @@ import { z } from "zod";
 
 export const PAPER_SIZES = ["a4", "a3"] as const;
 
-export type PaperSize = (typeof PAPER_SIZES)[number];
+export const paperSizeSchema = z.enum(PAPER_SIZES);
+
+export type PaperSize = z.infer<typeof paperSizeSchema>;
 
 export type SheetOrientation = "portrait" | "landscape";
 

@@ -14,10 +14,8 @@ const DEFAULT_ACCENT_COLOR = "#2563eb";
 
 const MARKER_STROKE_COLOR = "#1f2937";
 
-export type MapPoint = Coordinates;
-
 type LeafletMapProps = {
-  point: MapPoint;
+  point: Coordinates;
   zoom?: number;
   accentColor?: string;
   className?: string;

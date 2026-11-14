@@ -37,7 +37,8 @@ import { CsvImportTrigger } from "@/components/csv-import/csv-import-trigger";
 import { Row, Stack } from "@/components/layout";
 import { Text } from "@/components/text";
 import { useCsvImport } from "@/components/csv-import/use-csv-import";
-import type { AnswerValue, ParticipantField } from "@/features/participants/participant-types";
+import type { ParticipantField } from "@/features/participants/participant-types";
+import type { ParticipantAnswerValue } from "@/shared/participant-answers";
 import { isActiveParticipantField } from "@/shared/participant-field-state";
 
 const IMPORT_BATCH_SIZE = 50;
@@ -57,7 +58,7 @@ function headerValue(row: string[], indexValue: string | undefined) {
   return row[index] ?? "";
 }
 
-function checkboxValue(raw: string): AnswerValue {
+function checkboxValue(raw: string): ParticipantAnswerValue {
   const value = raw.trim().toLowerCase();
 
   if (["1", "true", "yes", "y", "checked"].includes(value)) return true;
@@ -67,7 +68,7 @@ function checkboxValue(raw: string): AnswerValue {
   return raw.trim();
 }
 
-function answerValue(field: ParticipantField, raw: string): AnswerValue {
+function answerValue(field: ParticipantField, raw: string): ParticipantAnswerValue {
   if (field.type === "checkbox") return checkboxValue(raw);
 
   return raw.trim();
@@ -105,7 +106,7 @@ function mappingComplete(mappings: MappingState, fields: ParticipantField[]) {
 
 function buildRows(csv: ParsedCsv, mappings: MappingState, fields: ParticipantField[]) {
   return csv.rows.map((row, index) => {
-    const answers = fields.reduce<Record<string, AnswerValue>>((acc, field) => {
+    const answers = fields.reduce<Record<string, ParticipantAnswerValue>>((acc, field) => {
       const mappedHeader = mappings[targetForField(field)];
 
       if (mappedHeader) {

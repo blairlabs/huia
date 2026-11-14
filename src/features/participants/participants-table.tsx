@@ -47,11 +47,8 @@ import {
   participantsCsvFilename,
   type CsvRegistration,
 } from "@/features/participants/participant-csv";
-import type {
-  AnswerValue,
-  ParticipantField,
-  Registration,
-} from "@/features/participants/participant-types";
+import type { ParticipantField, Registration } from "@/features/participants/participant-types";
+import type { ParticipantAnswerValue } from "@/shared/participant-answers";
 import { isActiveParticipantField } from "@/shared/participant-field-state";
 
 function ActionsCell({
@@ -130,7 +127,7 @@ function ActionsCell({
   );
 }
 
-function isAnswerValue(value: unknown): value is AnswerValue | undefined {
+function isAnswerValue(value: unknown): value is ParticipantAnswerValue | undefined {
   return (
     value === undefined || value === null || typeof value === "string" || typeof value === "boolean"
   );

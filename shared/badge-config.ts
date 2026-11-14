@@ -6,12 +6,11 @@ import {
   MAX_LINE_GAP_MM,
   MIN_LINE_GAP_MM,
   ORG_LOGO_SIZE_MAX_MM,
-  PAPER_SIZES,
   SPONSOR_LOGO_SIZE_MAX_MM,
   badgeDimensionsSchema,
   badgeSideLimitsMm,
+  paperSizeSchema,
   isBadgeSizeValid,
-  type BadgeSize,
 } from "./badge-geometry";
 import { isValidHexColor, normalizeHexColor } from "./color";
 
@@ -56,7 +55,7 @@ export function badgeSizeError(
 
 const badgeLinePositionSchema = z.enum(["top", "middle", "bottom"]);
 
-const badgeAccentColorSourceSchema = z.enum(["organization", "custom"]);
+export const badgeAccentColorSourceSchema = z.enum(["organization", "custom"]);
 
 export const BADGE_LINE_POSITIONS = badgeLinePositionSchema.options;
 
@@ -88,11 +87,9 @@ export const badgeLineSchema = z.object({
 
 export type BadgeLine = z.infer<typeof badgeLineSchema>;
 
-export type BadgeDimensions = BadgeSize;
-
 export const badgeConfigSchema = z
   .object({
-    paperSize: z.enum(PAPER_SIZES),
+    paperSize: paperSizeSchema,
     badge: badgeDimensionsSchema,
     orgLogoHeightMm: z.number(),
     sponsorLogoHeightMm: z.number(),

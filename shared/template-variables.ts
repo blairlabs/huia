@@ -1,12 +1,9 @@
 import type { Doc } from "@/convex/_generated/dataModel";
 import type { ParticipantAnswerValue } from "./participant-answers";
 
-type AnswerValue = ParticipantAnswerValue;
-
-type TemplateRegistration = Pick<
-  Doc<"registrations">,
-  "attendeeName" | "attendeeEmail" | "fieldValues"
->;
+type TemplateRegistration = Pick<Doc<"registrations">, "attendeeName" | "attendeeEmail"> & {
+  fieldValues: Record<string, Pick<Doc<"registrations">["fieldValues"][string], "value">>;
+};
 
 type TemplateField = Pick<Doc<"participantFields">, "_id" | "key" | "label">;
 
@@ -19,7 +16,7 @@ export function isReservedVariableKey(key: string): boolean {
   return RESERVED_VARIABLE_KEYS.has(key);
 }
 
-export function formatAnswer(value: AnswerValue): string {
+export function formatAnswer(value: ParticipantAnswerValue): string {
   if (value === true) return "Yes";
 
   if (value === false) return "No";

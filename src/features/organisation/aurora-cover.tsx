@@ -227,14 +227,13 @@ export function AuroraCover() {
   return (
     <div
       aria-hidden
-      className="relative h-56 w-full overflow-hidden bg-linear-to-br from-[color-mix(in_oklab,var(--primary)_45%,var(--background))] to-[color-mix(in_oklab,var(--primary)_15%,var(--background))] sm:h-72"
+      className="aurora-cover-mask relative h-56 w-full overflow-hidden bg-linear-to-br from-[color-mix(in_oklab,var(--primary)_45%,var(--background))] to-[color-mix(in_oklab,var(--primary)_15%,var(--background))] sm:h-72"
     >
       <canvas
         ref={canvasRef}
         data-ready={ready ? "" : undefined}
         className="size-full opacity-0 transition-opacity duration-500 ease-out data-ready:opacity-100"
       />
-      <div className="absolute inset-x-0 bottom-0 h-2/5 bg-linear-to-b from-transparent to-background" />
     </div>
   );
 }

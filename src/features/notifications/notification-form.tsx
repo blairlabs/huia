@@ -114,7 +114,15 @@ function EventPicker({
   return (
     <SettingsSection
       title="Events"
-      description="Choose which activity sends a message."
+      description={
+        selectedCount === 0 ? (
+          <span role="alert" className="text-destructive-foreground">
+            Choose at least one event.
+          </span>
+        ) : (
+          "Choose which activity sends a message."
+        )
+      }
       action={
         <Button
           type="button"
@@ -131,11 +139,6 @@ function EventPicker({
         </Button>
       }
     >
-      {selectedCount === 0 ? (
-        <Text role="alert" variant="caption" className="text-destructive-foreground">
-          Choose at least one event.
-        </Text>
-      ) : null}
       <Stack gap={3}>
         {NOTIFICATION_EVENT_GROUPS.map((group, index) => {
           const groupKinds = group.definitions.map((definition) => definition.kind);
@@ -233,7 +236,7 @@ function NotificationFormFields() {
 
   return (
     <div className="grid items-start gap-10 lg:grid-cols-[minmax(0,18rem)_minmax(0,1fr)] lg:gap-12">
-      <SettingsSection title="Destination">
+      <SettingsSection title="Destination" description="Choose where messages are delivered.">
         <Stack gap={6}>
           <form.AppField name="channel">
             {(field) => (
@@ -362,7 +365,7 @@ export function NotificationForm({ notification }: { notification?: Notification
         form.reset(value);
         await navigate({ to: "/dashboard/settings/notifications", ignoreBlocker: true });
       } catch (err) {
-        toastError(err, "Could not save the notification");
+        toastError(err, "Could not save the Notification");
       }
     },
   });

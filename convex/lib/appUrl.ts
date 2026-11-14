@@ -1,6 +1,6 @@
 import { ConvexError } from "convex/values";
-import { env } from "../_generated/server";
-import { isLocalDeployment } from "./localMode";
+import { env } from "@/convex/_generated/server";
+import { isLocalDeployment } from "@/convex/lib/localMode";
 
 const LOCAL_APP_URL = "http://localhost:3000";
 

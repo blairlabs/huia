@@ -11,8 +11,8 @@ import {
   badgeSideLimitsMm,
   paperSizeSchema,
   isBadgeSizeValid,
-} from "./badge-geometry";
-import { isValidHexColor, normalizeHexColor } from "./color";
+} from "@/shared/badge-geometry";
+import { isValidHexColor, normalizeHexColor } from "@/shared/color";
 
 export const LINE_FONT_SIZE_MIN_PT = 1;
 export const LINE_FONT_SIZE_MAX_PT = 72;

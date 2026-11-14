@@ -455,6 +455,89 @@ const routeMaxLines = {
   },
 };
 
+const TEXT_VARIANTS = [
+  { variant: "display", element: "h1", classes: ["text-3xl", "font-semibold", "tracking-tight"] },
+  { variant: "title", element: "h1", classes: ["text-2xl", "font-semibold", "tracking-tight"] },
+  { variant: "heading", element: "h2", classes: ["text-xl", "font-semibold", "tracking-tight"] },
+  { variant: "subheading", element: "h3", classes: ["text-lg", "font-semibold", "tracking-tight"] },
+  { variant: "muted", element: "p", classes: ["text-sm", "text-muted-foreground"] },
+  { variant: "caption", element: "p", classes: ["text-xs", "text-muted-foreground"] },
+];
+
+const TEXT_ELEMENTS = new Set(["p", "span", "h1", "h2", "h3"]);
+const ROW_GAPS = new Set(["0", "1", "2", "3", "4", "6", "8"]);
+const ROW_EXCLUDED_CLASSES = ["flex-col", "flex-col-reverse", "justify-center"];
+
+function staticClassNames(openingElement) {
+  const attribute = openingElement.attributes.find(
+    (candidate) => candidate.type === "JSXAttribute" && candidate.name.name === "className",
+  );
+
+  if (attribute?.value?.type !== "Literal" || typeof attribute.value.value !== "string") {
+    return null;
+  }
+
+  return new Set(attribute.value.value.split(/\s+/u));
+}
+
+function rowGapProp(classNames) {
+  const gap = [...classNames].find((name) => name.startsWith("gap-"));
+
+  if (gap === undefined) return " gap={0}";
+  const size = gap.slice(4);
+
+  return ROW_GAPS.has(size) ? ` gap={${size}}` : "";
+}
+
+const textAndRowPrimitives = {
+  meta: {
+    type: "suggestion",
+    docs: {
+      description:
+        "Text and rows come from the shared kit, so typography and spacing stay consistent: <Text> from @/components/text and <Row> from @/components/layout.",
+    },
+  },
+  create(context) {
+    return {
+      JSXOpeningElement(node) {
+        if (node.name.type !== "JSXIdentifier") return;
+        const tag = node.name.name;
+
+        if (tag !== "div" && !TEXT_ELEMENTS.has(tag)) return;
+        const classNames = staticClassNames(node);
+
+        if (classNames === null) return;
+
+        if (TEXT_ELEMENTS.has(tag)) {
+          const match = TEXT_VARIANTS.find(({ classes }) =>
+            classes.every((name) => classNames.has(name)),
+          );
+
+          if (match === undefined) return;
+          const as = match.element === tag ? "" : ` as="${tag}"`;
+          context.report({
+            node,
+            message: `This <${tag}> repeats the ${match.variant} text style. Render <Text variant="${match.variant}"${as}> from "@/components/text" and keep only the extra classes in className.`,
+          });
+
+          return;
+        }
+
+        const isRow =
+          classNames.has("flex") &&
+          classNames.has("items-center") &&
+          !ROW_EXCLUDED_CLASSES.some((name) => classNames.has(name));
+
+        if (!isRow) return;
+        context.report({
+          node,
+          message: `This <div> lays out a row. Render <Row${rowGapProp(classNames)}> from "@/components/layout" and keep only the extra classes in className.`,
+        });
+      },
+    };
+  },
+};
+
 export default {
   meta: { name: "lectern" },
   rules: {
@@ -464,5 +547,6 @@ export default {
     "require-suppression-reason": requireSuppressionReason,
     "no-comments": noComments,
     "route-max-lines": routeMaxLines,
+    "text-and-row-primitives": textAndRowPrimitives,
   },
 };

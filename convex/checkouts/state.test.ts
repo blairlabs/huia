@@ -1,15 +1,15 @@
 /// <reference types="vite/client" />
 import { convexTest } from "convex-test";
 import { expect, test } from "vitest";
-import type { Doc, Id } from "../_generated/dataModel";
-import schema from "../schema";
+import type { Doc, Id } from "@/convex/_generated/dataModel";
+import schema from "@/convex/schema";
 import {
   insertDiscountCode,
   insertEvent,
   insertExpiredCheckout,
   insertOrganization,
   insertRegistration,
-} from "../test/lecternFixtures";
+} from "@/convex/test/lecternFixtures";
 import { TICKET_HANDOFF_WINDOW_MS } from "@/shared/limits";
 import {
   assertCheckoutInvariants,
@@ -20,7 +20,7 @@ import {
   type CheckoutEventType,
   type CheckoutStateKind,
   type CheckoutTransition,
-} from "./state";
+} from "@/convex/checkouts/state";
 
 const modules = import.meta.glob(["/convex/**/*.ts", "!/convex/**/*.test.ts"]);
 

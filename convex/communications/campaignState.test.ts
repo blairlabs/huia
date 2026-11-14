@@ -5,7 +5,7 @@ import {
   transitionCampaign,
   type CampaignEvent,
   type CampaignState,
-} from "./campaignState";
+} from "@/convex/communications/campaignState";
 
 const NOW = 1_000;
 const scheduled: CampaignState = { kind: "scheduled" };

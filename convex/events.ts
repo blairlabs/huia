@@ -1,9 +1,9 @@
 import { v, ConvexError } from "convex/values";
-import { internal } from "./_generated/api";
-import { internalMutation, mutation, query } from "./_generated/server";
-import type { Doc, Id } from "./_generated/dataModel";
-import type { MutationCtx, QueryCtx } from "./_generated/server";
-import { requireAdmin, requireOrganization } from "./lib/auth";
+import { internal } from "@/convex/_generated/api";
+import { internalMutation, mutation, query } from "@/convex/_generated/server";
+import type { Doc, Id } from "@/convex/_generated/dataModel";
+import type { MutationCtx, QueryCtx } from "@/convex/_generated/server";
+import { requireAdmin, requireOrganization } from "@/convex/lib/auth";
 import {
   assertEventLifecycle,
   getEventWithMembership,
@@ -26,20 +26,23 @@ import {
   eventDateRangeError,
   updateEventArgs,
 } from "@/shared/events";
-import { validationError, zMutation } from "./lib/zodMutations";
-import { assertCoordinates } from "./lib/geo";
-import { isEventFull, spotsRemaining } from "./lib/seats";
-import { eventDashboardUrl, scheduleEventNotification } from "./notifications/notificationTriggers";
+import { validationError, zMutation } from "@/convex/lib/zodMutations";
+import { assertCoordinates } from "@/convex/lib/geo";
+import { isEventFull, spotsRemaining } from "@/convex/lib/seats";
+import {
+  eventDashboardUrl,
+  scheduleEventNotification,
+} from "@/convex/notifications/notificationTriggers";
 import { countOwnSeatHolds } from "@/shared/checkout-attempt";
-import { listActiveParticipantFields, listParticipantFields } from "./lib/participantFields";
-import { cancelEmail, isEmailAlreadySentError } from "./lib/resend";
-import { selectOverviewWorkingSet } from "./lib/orgOverview";
-import { uniqueSlug } from "./lib/slug";
-import { randomToken } from "./lib/tokens";
-import { pendingUploadExpiresAt } from "./uploads";
-import { toPublicOrg } from "./organizations";
-import { eventStatus, richTextContentSchema } from "./schema";
-import { claimSponsorLogoStorage, isStorageInUse } from "./lib/storageReferences";
+import { listActiveParticipantFields, listParticipantFields } from "@/convex/lib/participantFields";
+import { cancelEmail, isEmailAlreadySentError } from "@/convex/lib/resend";
+import { selectOverviewWorkingSet } from "@/convex/lib/orgOverview";
+import { uniqueSlug } from "@/convex/lib/slug";
+import { randomToken } from "@/convex/lib/tokens";
+import { pendingUploadExpiresAt } from "@/convex/uploads";
+import { toPublicOrg } from "@/convex/organizations";
+import { eventStatus, richTextContentSchema } from "@/convex/schema";
+import { claimSponsorLogoStorage, isStorageInUse } from "@/convex/lib/storageReferences";
 
 function lastDaySort(startDate: number | undefined, endDate: number | undefined) {
   return endDate ?? startDate ?? Number.MAX_SAFE_INTEGER;

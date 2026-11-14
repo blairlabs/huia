@@ -1,5 +1,5 @@
 import { render } from "react-email";
-import { EmailLayout, Paragraph, PrimaryButton } from "./layout";
+import { EmailLayout, Paragraph, PrimaryButton } from "@/convex/communications/emails/layout";
 
 interface WaitlistOpenEmailProps {
   recipientName: string;

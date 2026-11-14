@@ -1,17 +1,17 @@
 import { vEmailId, type EmailEvent } from "@convex-dev/resend";
 import { v } from "convex/values";
-import type { Doc } from "../_generated/dataModel";
-import { internalMutation, type MutationCtx } from "../_generated/server";
-import type { SentEmail } from "../lib/resend";
+import type { Doc } from "@/convex/_generated/dataModel";
+import { internalMutation, type MutationCtx } from "@/convex/_generated/server";
+import type { SentEmail } from "@/convex/lib/resend";
 import {
   notificationDeliveryFields,
   deriveNotificationDeliveryState,
   transitionNotificationDelivery,
 } from "@/shared/notification-delivery";
-import { applyEmailVerificationEvent } from "./emailVerification";
-import { redactNotificationError } from "./notificationError";
-import { notificationEmailPurpose } from "../schema";
-import { storedFingerprint } from "./targets";
+import { applyEmailVerificationEvent } from "@/convex/notifications/emailVerification";
+import { redactNotificationError } from "@/convex/notifications/notificationError";
+import { notificationEmailPurpose } from "@/convex/schema";
+import { storedFingerprint } from "@/convex/notifications/targets";
 
 export type NotificationEmailDeliveryState =
   | { kind: "untracked" }

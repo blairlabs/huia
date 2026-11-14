@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { formSyncState, hasUnsavedChanges, shouldResetForm } from "./use-synced-form";
+import { formSyncState, hasUnsavedChanges, shouldResetForm } from "@/hooks/use-synced-form";
 
 describe("formSyncState", () => {
   it("is pristine when the form still holds its default values", () => {

@@ -1,3 +1,4 @@
+import { Row } from "@/components/layout";
 import { PendingLabel } from "@/components/pending-label";
 import type { ReactNode } from "react";
 import { ImageIcon } from "lucide-react";
@@ -60,13 +61,13 @@ export function ImageSettingRow({
 }) {
   return (
     <div className="flex items-start justify-between gap-3.5 px-4 py-3.5 sm:items-center sm:gap-6">
-      <div className="flex min-w-0 items-center gap-3.5">
+      <Row className="min-w-0 gap-3.5">
         {preview}
         <div className="flex min-w-0 flex-col gap-0.5">
           <span className="font-medium text-base/4.5 sm:text-sm/4">{label}</span>
           {description ? <Text variant="caption">{description}</Text> : null}
         </div>
-      </div>
+      </Row>
       <div className="flex shrink-0 items-start gap-2">
         {hasImage ? (
           <Button

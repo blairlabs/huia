@@ -1,7 +1,7 @@
 import { ConvexError } from "convex/values";
-import { TOTP_STEP_MS } from "./totpConstants";
+import { TOTP_STEP_MS } from "@/convex/lib/totpConstants";
 
-export { TOTP_STEP_MS } from "./totpConstants";
+export { TOTP_STEP_MS } from "@/convex/lib/totpConstants";
 
 const TOTP_DIGITS = 8;
 const TOTP_MODULO = 10 ** TOTP_DIGITS;

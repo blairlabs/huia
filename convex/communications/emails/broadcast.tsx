@@ -1,5 +1,5 @@
 import { render } from "react-email";
-import { EmailLayout, FooterText, Paragraph } from "./layout";
+import { EmailLayout, FooterText, Paragraph } from "@/convex/communications/emails/layout";
 
 interface BroadcastEmailProps {
   subject: string;

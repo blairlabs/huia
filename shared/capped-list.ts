@@ -1,4 +1,4 @@
-import { LIST_LIMIT } from "./limits";
+import { LIST_LIMIT } from "@/shared/limits";
 
 export type CappedList<T> = {
   rows: T[];

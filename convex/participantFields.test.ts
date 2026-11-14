@@ -1,10 +1,10 @@
 /// <reference types="vite/client" />
 import { convexTest } from "convex-test";
 import { expect, test } from "vitest";
-import { api } from "./_generated/api";
-import type { Doc, Id } from "./_generated/dataModel";
-import type { MutationCtx } from "./_generated/server";
-import schema from "./schema";
+import { api } from "@/convex/_generated/api";
+import type { Doc, Id } from "@/convex/_generated/dataModel";
+import type { MutationCtx } from "@/convex/_generated/server";
+import schema from "@/convex/schema";
 import {
   MAX_PARTICIPANT_FIELDS,
   MAX_PARTICIPANT_FIELDS_TOTAL,
@@ -12,7 +12,7 @@ import {
   PARTICIPANT_FIELD_LABEL_MAX_CHARS,
   PARTICIPANT_FIELD_OPTION_MAX_CHARS,
 } from "@/shared/limits";
-import { insertAdmin, insertEvent, insertOrganization } from "./test/lecternFixtures";
+import { insertAdmin, insertEvent, insertOrganization } from "@/convex/test/lecternFixtures";
 
 const modules = import.meta.glob(["./**/*.ts", "!./**/*.test.ts"]);
 

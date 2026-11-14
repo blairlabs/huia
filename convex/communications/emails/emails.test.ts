@@ -1,13 +1,13 @@
 import { expect, test } from "vitest";
-import { renderBroadcastEmail } from "./broadcast";
-import { renderConfirmationEmail } from "./confirmation";
+import { renderBroadcastEmail } from "@/convex/communications/emails/broadcast";
+import { renderConfirmationEmail } from "@/convex/communications/emails/confirmation";
 import {
   renderNotificationEmail,
   renderNotificationTestEmail,
   renderNotificationVerificationEmail,
-} from "./notification";
-import { renderWaitlistOpenEmail } from "./waitlistOpen";
-import { emailDesignTokens } from "./emailTheme";
+} from "@/convex/communications/emails/notification";
+import { renderWaitlistOpenEmail } from "@/convex/communications/emails/waitlistOpen";
+import { emailDesignTokens } from "@/convex/communications/emails/emailTheme";
 
 const BRAND = { name: "Test Organisation" };
 

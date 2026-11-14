@@ -1,5 +1,5 @@
 import { z } from "zod";
-import { isValidEmail } from "./email";
+import { isValidEmail } from "@/shared/email";
 
 export const personNameSchema = z.string().trim().min(1, "Name is required");
 

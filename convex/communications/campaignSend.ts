@@ -1,11 +1,11 @@
 "use node";
 
 import { v } from "convex/values";
-import { internal } from "../_generated/api";
-import type { Id } from "../_generated/dataModel";
-import { internalAction, type ActionCtx } from "../_generated/server";
-import { renderBroadcastEmail } from "./emails/broadcast";
-import { isEmailConfigured } from "../lib/resend";
+import { internal } from "@/convex/_generated/api";
+import type { Id } from "@/convex/_generated/dataModel";
+import { internalAction, type ActionCtx } from "@/convex/_generated/server";
+import { renderBroadcastEmail } from "@/convex/communications/emails/broadcast";
+import { isEmailConfigured } from "@/convex/lib/resend";
 import { buildVariableMap, interpolate } from "@/shared/template-variables";
 
 type BatchSendData = NonNullable<Awaited<ReturnType<typeof loadBatch>>>;

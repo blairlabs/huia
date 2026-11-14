@@ -19,7 +19,7 @@ import {
 } from "@/shared/notification-settings";
 import { useAppFormContext } from "@/components/forms/form";
 import { FormDialog } from "@/components/form-dialog";
-import { Stack } from "@/components/layout";
+import { Stack, Row } from "@/components/layout";
 import { Text } from "@/components/text";
 import { Button } from "@/components/ui/button";
 import { Checkbox } from "@/components/ui/checkbox";
@@ -140,15 +140,15 @@ function EventPicker({
 
   return (
     <Stack gap={2}>
-      <div className="flex flex-wrap items-center justify-between gap-2">
-        <div className="flex items-center gap-1">
+      <Row className="flex-wrap justify-between">
+        <Row gap={1}>
           <Text className="text-sm font-medium text-foreground">Events</Text>
           <HelpTip
             label="Events"
             description="Choose which activity sends a message to this Notification."
           />
-        </div>
-        <div className="flex items-center gap-1">
+        </Row>
+        <Row gap={1}>
           <Button
             type="button"
             variant="ghost"
@@ -167,8 +167,8 @@ function EventPicker({
           >
             Clear
           </Button>
-        </div>
-      </div>
+        </Row>
+      </Row>
 
       <div className="sm:max-h-[min(60vh,26rem)] sm:overflow-y-auto sm:pr-1">
         {NOTIFICATION_EVENT_GROUPS.map((group, index) => {
@@ -177,9 +177,9 @@ function EventPicker({
 
           return (
             <section key={group.key} className={index === 0 ? undefined : "mt-4"}>
-              <div className="mb-1.5 flex items-center justify-between gap-2">
+              <Row className="mb-1.5 justify-between">
                 <Text className="text-xs font-medium text-muted-foreground">{group.label}</Text>
-                <div className="flex items-center gap-1">
+                <Row gap={1}>
                   <Button
                     type="button"
                     variant="ghost"
@@ -199,14 +199,14 @@ function EventPicker({
                   >
                     None
                   </Button>
-                </div>
-              </div>
+                </Row>
+              </Row>
               <div className="grid gap-x-4 gap-y-0.5 sm:grid-cols-2">
                 {group.definitions.map((definition) => {
                   const id = `notification-event-${definition.kind}`;
 
                   return (
-                    <div key={definition.kind} className="flex items-center gap-1.5 py-0.5">
+                    <Row key={definition.kind} className="gap-1.5 py-0.5">
                       <Checkbox
                         id={id}
                         checked={events[definition.kind]}
@@ -216,7 +216,7 @@ function EventPicker({
                         {definition.label}
                       </label>
                       <HelpTip label={definition.label} description={definition.description} />
-                    </div>
+                    </Row>
                   );
                 })}
               </div>

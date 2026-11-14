@@ -4,7 +4,7 @@ import {
   CAMPAIGN_BODY_MAX_CHARS,
   CAMPAIGN_SUBJECT_MAX_CHARS,
   MAX_CAMPAIGN_SCHEDULE_AHEAD_MS,
-} from "./limits";
+} from "@/shared/limits";
 
 export const campaignSubjectSchema = z
   .string()

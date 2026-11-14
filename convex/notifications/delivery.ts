@@ -1,7 +1,7 @@
 import { v } from "convex/values";
-import { internal } from "../_generated/api";
-import { internalAction, internalMutation, internalQuery } from "../_generated/server";
-import type { ActionCtx } from "../_generated/server";
+import { internal } from "@/convex/_generated/api";
+import { internalAction, internalMutation, internalQuery } from "@/convex/_generated/server";
+import type { ActionCtx } from "@/convex/_generated/server";
 import {
   buildDiscordNotification,
   buildDiscordTestNotification,
@@ -13,7 +13,7 @@ import {
   NOTIFICATION_DELIVERY_ATTEMPTS,
   postNotificationJson,
   type NotificationDeliveryOutcome,
-} from "./notificationHttp";
+} from "@/convex/notifications/notificationHttp";
 import {
   buildPushoverNotification,
   buildPushoverTestNotification,
@@ -23,14 +23,18 @@ import {
   notificationMessageValidator,
   type NotificationContent,
   type NotificationDeliveryRequest,
-} from "./notificationMessage";
+} from "@/convex/notifications/notificationMessage";
 import {
   connectionFromNotification,
   isNotificationReadyToDeliver,
   notificationFingerprint,
-} from "./notificationConnection";
-import { brandFor, storedFingerprint, type NotificationTarget } from "./targets";
-import { redactNotificationError } from "./notificationError";
+} from "@/convex/notifications/notificationConnection";
+import {
+  brandFor,
+  storedFingerprint,
+  type NotificationTarget,
+} from "@/convex/notifications/targets";
+import { redactNotificationError } from "@/convex/notifications/notificationError";
 import {
   notificationDeliveryFields,
   deriveNotificationDeliveryState,

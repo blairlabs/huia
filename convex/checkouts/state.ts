@@ -1,5 +1,5 @@
 import { ConvexError } from "convex/values";
-import type { Doc, Id } from "../_generated/dataModel";
+import type { Doc, Id } from "@/convex/_generated/dataModel";
 import { TICKET_HANDOFF_WINDOW_MS } from "@/shared/limits";
 import { applied, ignored, rejected, type TransitionResult } from "@/shared/state-machine";
 

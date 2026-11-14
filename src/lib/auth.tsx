@@ -10,8 +10,8 @@ import {
 import type { ReactNode } from "react";
 import { ConvexProviderWithAuth, useConvexAuth, useMutation } from "convex/react";
 import { api } from "@/convex/_generated/api";
-import { convex } from "./convex";
-import { env } from "./env";
+import { convex } from "@/lib/convex";
+import { env } from "@/lib/env";
 import {
   beginSignIn,
   completeSignIn,

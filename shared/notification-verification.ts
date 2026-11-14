@@ -1,5 +1,5 @@
 import type { Doc } from "@/convex/_generated/dataModel";
-import { applied, ignored, rejected, type TransitionResult } from "./state-machine";
+import { applied, ignored, rejected, type TransitionResult } from "@/shared/state-machine";
 
 export const EMAIL_VERIFICATION_TTL_MS = 30 * 60 * 1_000;
 

@@ -1,7 +1,7 @@
 import { HeadContent, Scripts, createRootRouteWithContext } from "@tanstack/react-router";
 import type { ReactNode } from "react";
 
-import appCss from "../styles.css?url";
+import appCss from "@/styles.css?url";
 import { AppAuthProvider } from "@/lib/auth";
 import type { RouterContext } from "@/lib/router-context";
 import { ThemeProvider } from "@/components/theme-provider";

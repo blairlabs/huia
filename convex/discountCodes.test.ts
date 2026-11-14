@@ -1,14 +1,14 @@
 /// <reference types="vite/client" />
 import { convexTest } from "convex-test";
 import { afterEach, beforeEach, expect, test, vi } from "vitest";
-import { api, internal } from "./_generated/api";
+import { api, internal } from "@/convex/_generated/api";
 import {
   canRedeemDiscountCode,
   DISCOUNT_CODE_MESSAGES,
   deriveDiscountCodeState,
   type DiscountCodeCounters,
 } from "@/shared/discount-codes";
-import schema from "./schema";
+import schema from "@/convex/schema";
 import {
   insertAdmin,
   insertDiscountCode,
@@ -16,7 +16,7 @@ import {
   insertExpiredCheckout,
   insertOrganization,
   nextSubmissionKey,
-} from "./test/lecternFixtures";
+} from "@/convex/test/lecternFixtures";
 
 const modules = import.meta.glob(["./**/*.ts", "!./**/*.test.ts"]);
 

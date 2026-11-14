@@ -1,30 +1,33 @@
 import { ConvexError, v } from "convex/values";
-import { internal } from "../_generated/api";
-import type { Doc, Id, TableNames } from "../_generated/dataModel";
-import { internalAction, internalMutation, internalQuery } from "../_generated/server";
-import type { MutationCtx, QueryCtx } from "../_generated/server";
-import { insertEvent } from "../events";
+import { internal } from "@/convex/_generated/api";
+import type { Doc, Id, TableNames } from "@/convex/_generated/dataModel";
+import { internalAction, internalMutation, internalQuery } from "@/convex/_generated/server";
+import type { MutationCtx, QueryCtx } from "@/convex/_generated/server";
+import { insertEvent } from "@/convex/events";
 import { badgeConfigSchema, normalizeBadgeConfig } from "@/shared/badge-config";
-import { DELETE_BATCH_SIZE, deleteTableBatch } from "../lib/batch";
-import { checkInTicket } from "../lib/checkIn";
+import { DELETE_BATCH_SIZE, deleteTableBatch } from "@/convex/lib/batch";
+import { checkInTicket } from "@/convex/lib/checkIn";
 import { normalizeHexColor } from "@/shared/color";
-import { seedEvents, type SeedCampaign, type SeedEvent } from "./seedEvents";
+import { seedEvents, type SeedCampaign, type SeedEvent } from "@/convex/dev/seedEvents";
 import {
   SEED_USER_KEYS,
   seedOrg,
   seedMemberships,
   seedUsers,
   type SeedImage,
-} from "./seedFixtures";
-import { renderSeedImagePng } from "./seedImages";
-import { assertLocalDeployment } from "../lib/localMode";
-import { incrementFieldAnswerCountsFromValues } from "../lib/participantFieldAnswerCounts";
-import { buildFieldValuesFromFields, insertRegistrationWithTicket } from "../lib/registrations";
-import { parseOrThrow } from "../lib/zodMutations";
+} from "@/convex/dev/seedFixtures";
+import { renderSeedImagePng } from "@/convex/dev/seedImages";
+import { assertLocalDeployment } from "@/convex/lib/localMode";
+import { incrementFieldAnswerCountsFromValues } from "@/convex/lib/participantFieldAnswerCounts";
+import {
+  buildFieldValuesFromFields,
+  insertRegistrationWithTicket,
+} from "@/convex/lib/registrations";
+import { parseOrThrow } from "@/convex/lib/zodMutations";
 import { personSchema } from "@/shared/person";
-import { slugify } from "../lib/slug";
+import { slugify } from "@/convex/lib/slug";
 import { DEFAULT_TIME_ZONE } from "@/shared/time-zone";
-import schema from "../schema";
+import schema from "@/convex/schema";
 
 const HOUR_MS = 60 * 60 * 1000;
 const DAY_MS = 24 * HOUR_MS;

@@ -1,9 +1,9 @@
 import { z } from "zod";
 import { zid } from "convex-helpers/server/zod4";
-import { isValidHexColor } from "./color";
-import { POLICY_URL_MAX_CHARS, PUBLIC_DESCRIPTION_MAX_CHARS } from "./limits";
-import { richTextPlainTextLength, type RichTextPlainTextNode } from "./rich-text-plain-text";
-import { timeZoneSchema } from "./time-zone";
+import { isValidHexColor } from "@/shared/color";
+import { POLICY_URL_MAX_CHARS, PUBLIC_DESCRIPTION_MAX_CHARS } from "@/shared/limits";
+import { richTextPlainTextLength, type RichTextPlainTextNode } from "@/shared/rich-text-plain-text";
+import { timeZoneSchema } from "@/shared/time-zone";
 
 export const organisationNameSchema = z.string().trim().min(1, "Organisation name is required");
 

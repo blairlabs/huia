@@ -9,7 +9,7 @@ import {
   SidebarMenuSubItem,
 } from "@/components/ui/sidebar";
 import { cn } from "@/lib/utils";
-import type { NavItem, NavSubItem } from "./nav-types";
+import type { NavItem, NavSubItem } from "@/components/shell/nav-types";
 
 function NavItemWithSubitems({
   item,

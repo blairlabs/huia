@@ -1,4 +1,4 @@
-import type { Doc, Id } from "../_generated/dataModel";
+import type { Doc, Id } from "@/convex/_generated/dataModel";
 import { applied, ignored, rejected, type TransitionResult } from "@/shared/state-machine";
 
 export type CampaignStatus = Doc<"emailCampaigns">["status"];

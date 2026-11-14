@@ -124,7 +124,7 @@ function FieldRow({
   actions: ReactNode;
 }) {
   return (
-    <div className="flex items-center justify-between gap-4 px-4 py-3">
+    <Row gap={4} className="justify-between px-4 py-3">
       <Row gap={2} className="min-w-0 flex-wrap">
         <span className="truncate text-sm font-medium">{field.label}</span>
         <Badge variant="outline">{fieldTypeLabels[field.type]}</Badge>
@@ -132,13 +132,13 @@ function FieldRow({
         {showHasData && field.hasAnswers ? <Badge variant="secondary">Has data</Badge> : null}
       </Row>
       {actions}
-    </div>
+    </Row>
   );
 }
 
 function FieldRowSkeleton({ showRequiredBadge = false }: { showRequiredBadge?: boolean }) {
   return (
-    <div className="flex items-center justify-between gap-4 px-4 py-3">
+    <Row gap={4} className="justify-between px-4 py-3">
       <Row gap={2}>
         <LineSkeleton className="text-sm font-medium w-36" />
         <Skeleton className="h-5 w-12 rounded-4xl" />
@@ -148,7 +148,7 @@ function FieldRowSkeleton({ showRequiredBadge = false }: { showRequiredBadge?: b
         <Skeleton className="size-7 rounded-[min(var(--radius-md),12px)]" />
         <Skeleton className="size-7 rounded-[min(var(--radius-md),12px)]" />
       </Row>
-    </div>
+    </Row>
   );
 }
 

@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { publicEventAvailability } from "./public-event";
+import { publicEventAvailability } from "@/features/public-event/public-event";
 
 describe("publicEventAvailability", () => {
   it("is a preview for a Draft seen through its preview link", () => {

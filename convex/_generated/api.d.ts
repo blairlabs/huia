@@ -57,6 +57,7 @@ import type * as lib_participantFieldAnswerCounts from "../lib/participantFieldA
 import type * as lib_participantFields from "../lib/participantFields.js";
 import type * as lib_registrations from "../lib/registrations.js";
 import type * as lib_resend from "../lib/resend.js";
+import type * as lib_seats from "../lib/seats.js";
 import type * as lib_slug from "../lib/slug.js";
 import type * as lib_storageReferences from "../lib/storageReferences.js";
 import type * as lib_stripeApiVersion from "../lib/stripeApiVersion.js";
@@ -146,6 +147,7 @@ declare const fullApi: ApiFromModules<{
   "lib/participantFields": typeof lib_participantFields;
   "lib/registrations": typeof lib_registrations;
   "lib/resend": typeof lib_resend;
+  "lib/seats": typeof lib_seats;
   "lib/slug": typeof lib_slug;
   "lib/storageReferences": typeof lib_storageReferences;
   "lib/stripeApiVersion": typeof lib_stripeApiVersion;

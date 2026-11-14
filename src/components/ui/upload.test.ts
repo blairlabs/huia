@@ -1,5 +1,9 @@
 import { describe, expect, it } from "vitest";
-import { initialUploadWidgetState, uploadWidgetReducer, uploadWidgetView } from "./upload";
+import {
+  initialUploadWidgetState,
+  uploadWidgetReducer,
+  uploadWidgetView,
+} from "@/components/ui/upload";
 
 function file(name: string) {
   return new File(["x"], name, { type: "image/png" });

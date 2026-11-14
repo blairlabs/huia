@@ -1,5 +1,5 @@
 import { expect, test } from "vitest";
-import { canonicalTimeZone, isValidTimeZone, todayInTimeZone } from "./time-zone";
+import { canonicalTimeZone, isValidTimeZone, todayInTimeZone } from "@/shared/time-zone";
 
 test("today follows the zone's calendar day, not UTC", () => {
   expect(todayInTimeZone("Pacific/Auckland", Date.UTC(2026, 0, 1, 10))).toBe(Date.UTC(2026, 0, 1));

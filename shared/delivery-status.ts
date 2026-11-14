@@ -1,5 +1,5 @@
 import type { Doc } from "@/convex/_generated/dataModel";
-import { defineStatusMachine } from "./status-machine";
+import { defineStatusMachine } from "@/shared/status-machine";
 
 export type DeliveryStatus = Doc<"emailDeliveries">["status"];
 

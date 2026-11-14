@@ -1,7 +1,7 @@
-import type { Id } from "../_generated/dataModel";
-import type { MutationCtx } from "../_generated/server";
+import type { Id } from "@/convex/_generated/dataModel";
+import type { MutationCtx } from "@/convex/_generated/server";
 import { LIST_LIMIT } from "@/shared/limits";
-import { getOrganization } from "./auth";
+import { getOrganization } from "@/convex/lib/auth";
 
 export type PendingUploadRow =
   | { table: "eventImageUploads"; id: Id<"eventImageUploads"> }

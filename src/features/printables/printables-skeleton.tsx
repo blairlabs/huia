@@ -1,7 +1,7 @@
 import { Card, CardAction, CardPanel, CardHeader } from "@/components/ui/card";
 import { Skeleton } from "@/components/ui/skeleton";
 import { LineSkeleton } from "@/components/line-skeleton";
-import { Stack } from "@/components/layout";
+import { Stack, Row } from "@/components/layout";
 import { CardTitleSkeleton } from "@/components/skeletons/skeleton-parts";
 
 function ControlCardSkeleton({
@@ -71,10 +71,10 @@ export function PrintablesSkeleton() {
             </CardHeader>
             <CardPanel>
               <Stack gap={4}>
-                <div className="flex items-center justify-between gap-3">
+                <Row gap={3} className="justify-between">
                   <LineSkeleton className="text-sm text-muted-foreground w-40" />
                   <Skeleton className="h-8 w-24 rounded-lg" />
-                </div>
+                </Row>
                 {Array.from({ length: 2 }, (_, i) => (
                   <Skeleton key={`line-control-${i}`} className="h-24 w-full rounded-lg" />
                 ))}

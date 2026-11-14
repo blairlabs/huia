@@ -9,7 +9,7 @@ import {
   mmToPt,
   sheetGrid,
   type PaperSize,
-} from "./badge-geometry";
+} from "@/shared/badge-geometry";
 
 const SHEET_SIDES_MM: Record<PaperSize, [number, number]> = { a4: [210, 297], a3: [297, 420] };
 

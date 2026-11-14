@@ -1,8 +1,8 @@
 import { BellIcon, Building2Icon, UserIcon } from "lucide-react";
 import { SidebarGroup, SidebarGroupLabel, SidebarMenu } from "@/components/ui/sidebar";
-import { DashboardBackLink } from "./dashboard-back-link";
-import { NavMenu } from "./nav-menu";
-import type { NavItem } from "./nav-types";
+import { DashboardBackLink } from "@/components/shell/dashboard-back-link";
+import { NavMenu } from "@/components/shell/nav-menu";
+import type { NavItem } from "@/components/shell/nav-types";
 
 const items: NavItem[] = [
   {

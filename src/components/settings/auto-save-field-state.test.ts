@@ -6,7 +6,7 @@ import {
   transitionDebouncedSave,
   type CommitOnBlurEvent,
   type CommitOnBlurState,
-} from "./auto-save-field-state";
+} from "@/components/settings/auto-save-field-state";
 
 const rules = {
   equals: (a: string, b: string) => a === b,

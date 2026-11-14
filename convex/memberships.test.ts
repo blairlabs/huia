@@ -1,15 +1,15 @@
 /// <reference types="vite/client" />
 import { convexTest } from "convex-test";
 import { expect, test } from "vitest";
-import { api } from "./_generated/api";
-import type { Id } from "./_generated/dataModel";
-import schema from "./schema";
-import { insertAdmin, insertOrganization } from "./test/lecternFixtures";
+import { api } from "@/convex/_generated/api";
+import type { Id } from "@/convex/_generated/dataModel";
+import schema from "@/convex/schema";
+import { insertAdmin, insertOrganization } from "@/convex/test/lecternFixtures";
 import {
   deriveMembershipState,
   transitionMembership,
   type MembershipState,
-} from "./lib/memberships";
+} from "@/convex/lib/memberships";
 
 const modules = import.meta.glob(["./**/*.ts", "!./**/*.test.ts"]);
 

@@ -1,10 +1,10 @@
 import { describe, expect, it } from "vitest";
-import { MAX_PARTICIPANT_FIELDS } from "./limits";
+import { MAX_PARTICIPANT_FIELDS } from "@/shared/limits";
 import {
   ACTIVE_FIELD_LIMIT_MESSAGE,
   deriveParticipantFieldState,
   transitionParticipantField,
-} from "./participant-field-state";
+} from "@/shared/participant-field-state";
 
 const NOW = 1_000;
 const active = { kind: "active" } as const;

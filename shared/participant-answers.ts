@@ -1,6 +1,6 @@
 import { z, type RefinementCtx } from "zod";
 import type { Doc } from "@/convex/_generated/dataModel";
-import type { ParticipantFieldType } from "./participant-fields";
+import type { ParticipantFieldType } from "@/shared/participant-fields";
 
 export const participantAnswerValueSchema = z.union([z.string(), z.boolean(), z.null()]);
 

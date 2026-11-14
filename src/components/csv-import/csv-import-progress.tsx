@@ -1,3 +1,4 @@
+import { Row } from "@/components/layout";
 import {
   Progress,
   ProgressIndicator,
@@ -19,14 +20,14 @@ export function CsvImportProgressBar({
 
   return (
     <Progress value={percent}>
-      <div className="flex flex-wrap items-center justify-between gap-2">
+      <Row className="flex-wrap justify-between">
         <ProgressLabel>Import progress</ProgressLabel>
         <ProgressValue className="text-muted-foreground">
           {() =>
             `${progress.processed} / ${progress.total} processed · ${progress.imported} imported · ${failedCount} failed`
           }
         </ProgressValue>
-      </div>
+      </Row>
       <ProgressTrack>
         <ProgressIndicator />
       </ProgressTrack>

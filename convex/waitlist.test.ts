@@ -1,16 +1,16 @@
 /// <reference types="vite/client" />
 import { convexTest } from "convex-test";
 import { expect, test } from "vitest";
-import { api, internal } from "./_generated/api";
-import type { Doc } from "./_generated/dataModel";
-import schema from "./schema";
-import { insertAdmin, insertEvent, insertOrganization } from "./test/lecternFixtures";
+import { api, internal } from "@/convex/_generated/api";
+import type { Doc } from "@/convex/_generated/dataModel";
+import schema from "@/convex/schema";
+import { insertAdmin, insertEvent, insertOrganization } from "@/convex/test/lecternFixtures";
 import {
   deriveWaitlistNotificationState,
   NOTIFICATION_BATCH_LIMIT,
   transitionWaitlistNotification,
   type WaitlistNotificationState,
-} from "./waitlist";
+} from "@/convex/waitlist";
 
 const modules = import.meta.glob(["./**/*.ts", "!./**/*.test.ts"]);
 

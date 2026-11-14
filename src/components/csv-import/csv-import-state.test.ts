@@ -5,7 +5,7 @@ import {
   csvImportView,
   type CsvImportEvent,
   type CsvImportState,
-} from "./csv-import-state";
+} from "@/components/csv-import/csv-import-state";
 
 type Parsed = { rows: { email: string }[] };
 

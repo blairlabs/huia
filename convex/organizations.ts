@@ -1,17 +1,17 @@
 import { paginationOptsValidator } from "convex/server";
 import { v, ConvexError } from "convex/values";
-import type { Doc, Id } from "./_generated/dataModel";
-import { mutation, query } from "./_generated/server";
-import type { MutationCtx, QueryCtx } from "./_generated/server";
-import { brandingField, richTextContentSchema } from "./schema";
-import { requireAdmin, requireAdminOrganization, requireOrganization } from "./lib/auth";
+import type { Doc, Id } from "@/convex/_generated/dataModel";
+import { mutation, query } from "@/convex/_generated/server";
+import type { MutationCtx, QueryCtx } from "@/convex/_generated/server";
+import { brandingField, richTextContentSchema } from "@/convex/schema";
+import { requireAdmin, requireAdminOrganization, requireOrganization } from "@/convex/lib/auth";
 import {
   POLICY_URL_FIELDS,
   publicDescriptionError,
   updateOrganisationArgs,
   updateTimeZoneArgs,
 } from "@/shared/organisations";
-import { validationError, zMutation } from "./lib/zodMutations";
+import { validationError, zMutation } from "@/convex/lib/zodMutations";
 import { ICON_MAX_BYTES, imageStoragePreview, validateImageStorage } from "@/convex/lib/images";
 import {
   LOGO_MAX_BYTES,
@@ -20,7 +20,7 @@ import {
 } from "@/shared/limits";
 import { spotsRemaining } from "@/convex/lib/seats";
 import { richTextExcerpt } from "@/shared/rich-text-plain-text";
-import { pendingUploadExpiresAt } from "./uploads";
+import { pendingUploadExpiresAt } from "@/convex/uploads";
 
 function validateIconStorage(ctx: MutationCtx, storageId: Id<"_storage">) {
   return validateImageStorage(ctx, storageId, ICON_MAX_BYTES);

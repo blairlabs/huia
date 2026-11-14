@@ -1,12 +1,12 @@
 import { v, ConvexError } from "convex/values";
-import { mutation, query } from "./_generated/server";
-import { getCurrentMembership, requireAdmin, requireOrganization } from "./lib/auth";
+import { mutation, query } from "@/convex/_generated/server";
+import { getCurrentMembership, requireAdmin, requireOrganization } from "@/convex/lib/auth";
 import { CAPPED_LIST_READ_LIMIT, toCappedList } from "@/shared/capped-list";
-import { grantAdminMembership, revokeAdminMembership } from "./lib/memberships";
+import { grantAdminMembership, revokeAdminMembership } from "@/convex/lib/memberships";
 import {
   accessDashboardUrl,
   scheduleEventNotification,
-} from "./notifications/notificationTriggers";
+} from "@/convex/notifications/notificationTriggers";
 
 export const current = query({
   args: {},

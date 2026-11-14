@@ -1,12 +1,15 @@
 import { v, ConvexError } from "convex/values";
-import { internal } from "./_generated/api";
-import { action, internalQuery, mutation, query } from "./_generated/server";
-import type { Doc, Id } from "./_generated/dataModel";
-import type { MutationCtx, QueryCtx } from "./_generated/server";
-import { requireAdmin } from "./lib/auth";
+import { internal } from "@/convex/_generated/api";
+import { action, internalQuery, mutation, query } from "@/convex/_generated/server";
+import type { Doc, Id } from "@/convex/_generated/dataModel";
+import type { MutationCtx, QueryCtx } from "@/convex/_generated/server";
+import { requireAdmin } from "@/convex/lib/auth";
 import { requireEventWithMembership } from "@/convex/lib/events";
-import { checkInTicket, undoTicketCheckIn, type CheckInOutcome } from "./lib/checkIn";
-import { sendConfirmationResend, type ConfirmationResendTarget } from "./lib/confirmationResends";
+import { checkInTicket, undoTicketCheckIn, type CheckInOutcome } from "@/convex/lib/checkIn";
+import {
+  sendConfirmationResend,
+  type ConfirmationResendTarget,
+} from "@/convex/lib/confirmationResends";
 import type { ConfirmationSendResult } from "@/shared/confirmation-email";
 import { getIconUrl } from "@/convex/organizations";
 import {
@@ -15,7 +18,7 @@ import {
   rollingTicketPayload,
   totpExpiresAt,
   verifyTotp,
-} from "./lib/totp";
+} from "@/convex/lib/totp";
 
 async function getTicketForAccessToken(ctx: QueryCtx, accessToken: string) {
   return await ctx.db

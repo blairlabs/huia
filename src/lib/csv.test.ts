@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { buildCsvTable, csvBlob } from "./csv";
+import { buildCsvTable, csvBlob } from "@/lib/csv";
 
 describe("buildCsvTable", () => {
   it("puts the headers above the rows", () => {

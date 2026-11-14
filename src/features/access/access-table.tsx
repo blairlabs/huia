@@ -1,3 +1,4 @@
+import { Text } from "@/components/text";
 import { PendingLabel } from "@/components/pending-label";
 import { SearchIcon, UsersIcon } from "lucide-react";
 import { useMemo, useState } from "react";
@@ -48,7 +49,9 @@ function PersonCell({ person }: { person: Person }) {
       />
       <Stack gap={0}>
         <span className="text-sm font-medium">{personName(person)}</span>
-        <span className="text-xs text-muted-foreground">{person.user.email}</span>
+        <Text variant="caption" as="span">
+          {person.user.email}
+        </Text>
       </Stack>
     </Row>
   );
@@ -140,13 +143,11 @@ export function AccessTable({ list, currentUserId }: { list: PeopleList; current
           className="max-w-xs"
         />
         <Stack gap={0} className="items-end">
-          <span className="text-sm text-muted-foreground">
-            {describeListCount(list, PEOPLE_NOUN)}
-          </span>
+          <Text as="span">{describeListCount(list, PEOPLE_NOUN)}</Text>
           {isFiltering ? (
-            <span className="text-xs text-muted-foreground">
+            <Text variant="caption" as="span">
               {describeFilteredListCount(list, filtered.length, PEOPLE_NOUN)}
-            </span>
+            </Text>
           ) : null}
         </Stack>
       </Row>
@@ -187,7 +188,9 @@ export function AccessTable({ list, currentUserId }: { list: PeopleList; current
                         {admin ? "Admin" : "No access"}
                       </Badge>
                       {person.user._id === currentUserId ? (
-                        <span className="text-xs text-muted-foreground">You</span>
+                        <Text variant="caption" as="span">
+                          You
+                        </Text>
                       ) : null}
                     </Row>
                   </TableCell>

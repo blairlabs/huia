@@ -1,7 +1,7 @@
 import { v } from "convex/values";
-import type { Doc, Id } from "../_generated/dataModel";
-import { internal } from "../_generated/api";
-import { internalMutation, internalQuery, type MutationCtx } from "../_generated/server";
+import type { Doc, Id } from "@/convex/_generated/dataModel";
+import { internal } from "@/convex/_generated/api";
+import { internalMutation, internalQuery, type MutationCtx } from "@/convex/_generated/server";
 import {
   deriveEmailVerificationState,
   emailVerificationValue,
@@ -10,8 +10,8 @@ import {
   type EmailVerificationEvent,
   type EmailVerificationTransition,
 } from "@/shared/notification-verification";
-import { notificationFingerprint } from "./notificationConnection";
-import { brandFor } from "./targets";
+import { notificationFingerprint } from "@/convex/notifications/notificationConnection";
+import { brandFor } from "@/convex/notifications/targets";
 import { NOTIFICATION_VERIFICATION_CODE_LENGTH } from "@/shared/notification-settings";
 
 const VERIFICATION_CODE_MODULUS = 10 ** NOTIFICATION_VERIFICATION_CODE_LENGTH;

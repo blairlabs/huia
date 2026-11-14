@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
-import { DEFAULT_BADGE_CONFIG } from "./printable-types";
-import type { BadgeConfig } from "./printable-types";
-import { normalizeBadgeExportConfig } from "./export-config";
+import { DEFAULT_BADGE_CONFIG } from "@/features/printables/printable-types";
+import type { BadgeConfig } from "@/features/printables/printable-types";
+import { normalizeBadgeExportConfig } from "@/features/printables/export-config";
 
 describe("normalizeBadgeExportConfig", () => {
   it("rounds dimensions and lowercases colours the way save does", () => {

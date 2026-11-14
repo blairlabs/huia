@@ -6,7 +6,7 @@ import {
   QR_RETRY_DELAY_MS,
   initialRollingQrState,
   transitionRollingQr,
-} from "./rolling-qr";
+} from "@/features/tickets/rolling-qr";
 
 describe("rolling QR machine", () => {
   it("starts loading", () => {

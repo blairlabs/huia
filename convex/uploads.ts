@@ -1,9 +1,9 @@
 import { v } from "convex/values";
-import { internal } from "./_generated/api";
-import { internalMutation } from "./_generated/server";
-import type { Id } from "./_generated/dataModel";
-import type { MutationCtx } from "./_generated/server";
-import { isStorageInUse } from "./lib/storageReferences";
+import { internal } from "@/convex/_generated/api";
+import { internalMutation } from "@/convex/_generated/server";
+import type { Id } from "@/convex/_generated/dataModel";
+import type { MutationCtx } from "@/convex/_generated/server";
+import { isStorageInUse } from "@/convex/lib/storageReferences";
 
 export const PENDING_UPLOAD_TTL_MS = 60 * 60 * 1000;
 const SWEEP_BATCH = 50;

@@ -32,7 +32,7 @@ function stubSessionStorage(initial: Record<string, string> = {}): Map<string, s
 async function loadCheckoutAttempt() {
   vi.resetModules();
 
-  return await import("./checkout-attempt");
+  return await import("@/features/registration/checkout-attempt");
 }
 
 afterEach(() => {

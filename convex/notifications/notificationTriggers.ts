@@ -1,10 +1,13 @@
-import type { Doc, Id } from "../_generated/dataModel";
-import type { MutationCtx } from "../_generated/server";
-import { findAppUrl } from "../lib/appUrl";
-import { notificationEventSummary } from "./notificationEventSummary";
-import { scheduleNotificationEvent } from "./notificationDelivery";
+import type { Doc, Id } from "@/convex/_generated/dataModel";
+import type { MutationCtx } from "@/convex/_generated/server";
+import { findAppUrl } from "@/convex/lib/appUrl";
+import { notificationEventSummary } from "@/convex/notifications/notificationEventSummary";
+import { scheduleNotificationEvent } from "@/convex/notifications/notificationDelivery";
 import type { NotificationEventType } from "@/shared/notification-events";
-import { buildNotificationMessage, type NotificationFacts } from "./notificationMessage";
+import {
+  buildNotificationMessage,
+  type NotificationFacts,
+} from "@/convex/notifications/notificationMessage";
 
 type EventDashboardSection = "participants" | "waitlist" | "settings" | "communications";
 

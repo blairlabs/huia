@@ -1,5 +1,5 @@
-import type { TableNames } from "../_generated/dataModel";
-import type { MutationCtx } from "../_generated/server";
+import type { TableNames } from "@/convex/_generated/dataModel";
+import type { MutationCtx } from "@/convex/_generated/server";
 
 export const DELETE_BATCH_SIZE = 200;
 

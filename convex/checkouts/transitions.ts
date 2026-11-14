@@ -1,13 +1,13 @@
-import { internal } from "../_generated/api";
-import type { Doc, Id } from "../_generated/dataModel";
-import type { MutationCtx } from "../_generated/server";
-import { consumeDiscountUseById, releaseDiscountUseById } from "../discountCodes";
+import { internal } from "@/convex/_generated/api";
+import type { Doc, Id } from "@/convex/_generated/dataModel";
+import type { MutationCtx } from "@/convex/_generated/server";
+import { consumeDiscountUseById, releaseDiscountUseById } from "@/convex/discountCodes";
 import {
   eventDashboardUrl,
   scheduleEventNotification,
-} from "../notifications/notificationTriggers";
-import { releaseSeat } from "./seatHold";
-import { commitTransition } from "../lib/commitTransition";
+} from "@/convex/notifications/notificationTriggers";
+import { releaseSeat } from "@/convex/checkouts/seatHold";
+import { commitTransition } from "@/convex/lib/commitTransition";
 import {
   assertCheckoutInvariants,
   deriveCheckoutState,
@@ -15,7 +15,7 @@ import {
   type CheckoutEffect,
   type CheckoutEvent,
   type CheckoutTransition,
-} from "./state";
+} from "@/convex/checkouts/state";
 
 export async function scheduleHoldRelease(
   ctx: MutationCtx,

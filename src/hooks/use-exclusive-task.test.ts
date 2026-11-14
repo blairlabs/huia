@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { exclusiveTaskReducer, initialExclusiveTaskState } from "./use-exclusive-task";
+import { exclusiveTaskReducer, initialExclusiveTaskState } from "@/hooks/use-exclusive-task";
 
 type Task = "uploading" | "removing";
 

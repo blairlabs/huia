@@ -1,3 +1,4 @@
+import { Text } from "@/components/text";
 import {
   NumberField,
   NumberFieldDecrement,
@@ -55,12 +56,9 @@ export function UnitInput({
           aria-describedby={ariaDescribedBy}
           className={steppers ? undefined : "text-start"}
         />
-        <span
-          className="flex shrink-0 items-center pe-2 text-muted-foreground text-sm"
-          aria-hidden="true"
-        >
+        <Text as="span" className="flex shrink-0 items-center pe-2" aria-hidden="true">
           {unit}
-        </span>
+        </Text>
         {steppers ? <NumberFieldIncrement /> : null}
       </NumberFieldGroup>
     </NumberField>

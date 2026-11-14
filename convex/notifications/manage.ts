@@ -1,14 +1,14 @@
 import { ConvexError, v } from "convex/values";
-import { internal } from "../_generated/api";
-import type { Doc, Id } from "../_generated/dataModel";
-import { action, internalQuery, mutation, query } from "../_generated/server";
-import type { MutationCtx, QueryCtx } from "../_generated/server";
-import { requireAdminOrganization } from "../lib/auth";
+import { internal } from "@/convex/_generated/api";
+import type { Doc, Id } from "@/convex/_generated/dataModel";
+import { action, internalQuery, mutation, query } from "@/convex/_generated/server";
+import type { MutationCtx, QueryCtx } from "@/convex/_generated/server";
+import { requireAdminOrganization } from "@/convex/lib/auth";
 import {
   connectionFromNotification,
   isNotificationReadyToDeliver,
   notificationFingerprint,
-} from "./notificationConnection";
+} from "@/convex/notifications/notificationConnection";
 import {
   createNotificationArgs,
   updateNotificationArgs,
@@ -16,15 +16,19 @@ import {
   verifyNotificationEmailArgs,
   type NotificationConnectionInput,
 } from "@/shared/notification-settings";
-import { validationError, zMutation } from "../lib/zodMutations";
-import { MAX_NOTIFICATIONS_PER_ORG } from "./notificationLimits";
+import { validationError, zMutation } from "@/convex/lib/zodMutations";
+import { MAX_NOTIFICATIONS_PER_ORG } from "@/convex/notifications/notificationLimits";
 import {
   applyEmailVerificationEvent,
   newVerificationCode,
   scheduleNotificationVerificationEmail,
-} from "./emailVerification";
-import { sendNotification } from "./delivery";
-import { brandFor, storedFingerprint, type NotificationTarget } from "./targets";
+} from "@/convex/notifications/emailVerification";
+import { sendNotification } from "@/convex/notifications/delivery";
+import {
+  brandFor,
+  storedFingerprint,
+  type NotificationTarget,
+} from "@/convex/notifications/targets";
 import {
   EMAIL_VERIFICATION_REJECTION_MESSAGES,
   emailVerificationValue,

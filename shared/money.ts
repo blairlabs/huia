@@ -1,4 +1,4 @@
-import { APP_LOCALE } from "./locale";
+import { APP_LOCALE } from "@/shared/locale";
 
 export const NZD_INPUT_FORMAT: Intl.NumberFormatOptions = { style: "currency", currency: "NZD" };
 

@@ -1,16 +1,16 @@
 /// <reference types="vite/client" />
 import { convexTest } from "convex-test";
 import { expect, test, vi } from "vitest";
-import { api, internal } from "./_generated/api";
-import type { Doc } from "./_generated/dataModel";
-import schema from "./schema";
+import { api, internal } from "@/convex/_generated/api";
+import type { Doc } from "@/convex/_generated/dataModel";
+import schema from "@/convex/schema";
 import {
   insertAdmin,
   insertEvent,
   insertOrganization,
   insertRegistration,
   nextSubmissionKey,
-} from "./test/lecternFixtures";
+} from "@/convex/test/lecternFixtures";
 
 const modules = import.meta.glob(["./**/*.ts", "!./**/*.test.ts"]);
 

@@ -5,7 +5,7 @@ import {
   transitionPlaceSearch,
   type PlaceSearchEvent,
   type PlaceSearchState,
-} from "./place-search-state";
+} from "@/features/events/place-search-state";
 
 type Place = { label: string };
 

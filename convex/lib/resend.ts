@@ -1,9 +1,9 @@
 import { Resend, type EmailId, type EmailStatus } from "@convex-dev/resend";
-import { components, internal } from "../_generated/api";
-import type { Id } from "../_generated/dataModel";
-import { env } from "../_generated/server";
-import type { ActionCtx, MutationCtx, QueryCtx } from "../_generated/server";
-import { isLocalDeployment } from "./localMode";
+import { components, internal } from "@/convex/_generated/api";
+import type { Id } from "@/convex/_generated/dataModel";
+import { env } from "@/convex/_generated/server";
+import type { ActionCtx, MutationCtx, QueryCtx } from "@/convex/_generated/server";
+import { isLocalDeployment } from "@/convex/lib/localMode";
 
 const resend: Resend = new Resend(components.resend, {
   testMode: false,

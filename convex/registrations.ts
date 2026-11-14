@@ -2,13 +2,13 @@ import { isActiveParticipantField } from "@/shared/participant-field-state";
 import { v, ConvexError } from "convex/values";
 import { paginationOptsValidator } from "convex/server";
 import { z } from "zod";
-import { internal } from "./_generated/api";
-import { action, internalQuery, mutation, query } from "./_generated/server";
-import type { Doc, Id } from "./_generated/dataModel";
-import type { MutationCtx, QueryCtx } from "./_generated/server";
-import { participantAnswers } from "./schema";
-import { requireAdmin } from "./lib/auth";
-import { listActiveParticipantFields, listParticipantFields } from "./lib/participantFields";
+import { internal } from "@/convex/_generated/api";
+import { action, internalQuery, mutation, query } from "@/convex/_generated/server";
+import type { Doc, Id } from "@/convex/_generated/dataModel";
+import type { MutationCtx, QueryCtx } from "@/convex/_generated/server";
+import { participantAnswers } from "@/convex/schema";
+import { requireAdmin } from "@/convex/lib/auth";
+import { listActiveParticipantFields, listParticipantFields } from "@/convex/lib/participantFields";
 import {
   eventCountsAfterDeletes,
   getEventWithMembership,
@@ -16,17 +16,23 @@ import {
   requirePublicEventBySlug,
 } from "@/convex/lib/events";
 import { isAcceptingRegistrations } from "@/shared/event-status";
-import { checkInTicket, undoTicketCheckIn } from "./lib/checkIn";
-import { sendConfirmationResend, type ConfirmationResendTarget } from "./lib/confirmationResends";
+import { checkInTicket, undoTicketCheckIn } from "@/convex/lib/checkIn";
+import {
+  sendConfirmationResend,
+  type ConfirmationResendTarget,
+} from "@/convex/lib/confirmationResends";
 import type { ConfirmationSendResult } from "@/shared/confirmation-email";
 import { CAPPED_LIST_READ_LIMIT, toCappedList } from "@/shared/capped-list";
 import { answerHasValue, participantAnswersSchema } from "@/shared/participant-answers";
 import { personEmailSchema, personNameSchema, personSchema } from "@/shared/person";
 import { zid } from "convex-helpers/server/zod4";
-import { parseOrThrow, userFacingErrorMessage, zMutation } from "./lib/zodMutations";
-import { assertSeatsAvailable, reclaimLapsedHolds } from "./lib/capacity";
-import { isEventFull, spotsRemaining } from "./lib/seats";
-import { eventDashboardUrl, scheduleEventNotification } from "./notifications/notificationTriggers";
+import { parseOrThrow, userFacingErrorMessage, zMutation } from "@/convex/lib/zodMutations";
+import { assertSeatsAvailable, reclaimLapsedHolds } from "@/convex/lib/capacity";
+import { isEventFull, spotsRemaining } from "@/convex/lib/seats";
+import {
+  eventDashboardUrl,
+  scheduleEventNotification,
+} from "@/convex/notifications/notificationTriggers";
 import {
   assertEmailAvailableForEvent,
   buildFieldValuesFromFields,

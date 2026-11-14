@@ -1,5 +1,9 @@
 import { describe, expect, it } from "vitest";
-import { buildWaitlistCsv, waitlistCsvFilename, type WaitlistCsvEntry } from "./waitlist-csv";
+import {
+  buildWaitlistCsv,
+  waitlistCsvFilename,
+  type WaitlistCsvEntry,
+} from "@/features/waitlist/waitlist-csv";
 
 const ENTRY: WaitlistCsvEntry = {
   name: "Ada Lovelace",

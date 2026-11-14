@@ -1,25 +1,25 @@
 import { ConvexError, v } from "convex/values";
 import { paginationOptsValidator } from "convex/server";
-import { internal } from "../_generated/api";
-import { mutation, query } from "../_generated/server";
-import type { Doc, Id } from "../_generated/dataModel";
-import type { MutationCtx, QueryCtx } from "../_generated/server";
-import { requireAdmin, requireUser } from "../lib/auth";
-import { getEventWithMembership } from "../lib/events";
+import { internal } from "@/convex/_generated/api";
+import { mutation, query } from "@/convex/_generated/server";
+import type { Doc, Id } from "@/convex/_generated/dataModel";
+import type { MutationCtx, QueryCtx } from "@/convex/_generated/server";
+import { requireAdmin, requireUser } from "@/convex/lib/auth";
+import { getEventWithMembership } from "@/convex/lib/events";
 import { isPublicEventStatus } from "@/shared/event-status";
-import { listActiveParticipantFields } from "../lib/participantFields";
+import { listActiveParticipantFields } from "@/convex/lib/participantFields";
 import { LIST_LIMIT } from "@/shared/limits";
 import { createCampaignArgs } from "@/shared/campaigns";
-import { zMutation } from "../lib/zodMutations";
+import { zMutation } from "@/convex/lib/zodMutations";
 import { availableVariables } from "@/shared/template-variables";
 import {
   eventDashboardUrl,
   scheduleEventNotification,
-} from "../notifications/notificationTriggers";
-import { deliveryStatus } from "../schema";
+} from "@/convex/notifications/notificationTriggers";
+import { deliveryStatus } from "@/convex/schema";
 import { PROBLEM_DELIVERY_STATUSES } from "@/shared/delivery-status";
-import { applyCampaignEvent } from "./campaignDispatch";
-import { initialCampaignState } from "./campaignState";
+import { applyCampaignEvent } from "@/convex/communications/campaignDispatch";
+import { initialCampaignState } from "@/convex/communications/campaignState";
 
 const PROBLEM_COUNT_CAP = 100;
 

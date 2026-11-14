@@ -1,14 +1,14 @@
 import { ConvexError, v } from "convex/values";
-import { mutation, query } from "./_generated/server";
-import type { Doc, Id } from "./_generated/dataModel";
-import type { MutationCtx, QueryCtx } from "./_generated/server";
+import { mutation, query } from "@/convex/_generated/server";
+import type { Doc, Id } from "@/convex/_generated/dataModel";
+import type { MutationCtx, QueryCtx } from "@/convex/_generated/server";
 import { normalizeBadgeConfig, saveTemplateArgsSchema } from "@/shared/badge-config";
-import { requireAdmin } from "./lib/auth";
-import { validateImageStorage } from "./lib/images";
+import { requireAdmin } from "@/convex/lib/auth";
+import { validateImageStorage } from "@/convex/lib/images";
 import { LIST_LIMIT, SPONSOR_LOGO_MAX_BYTES } from "@/shared/limits";
-import { zMutation } from "./lib/zodMutations";
-import { pendingUploadExpiresAt } from "./uploads";
-import { isStorageInUse } from "./lib/storageReferences";
+import { zMutation } from "@/convex/lib/zodMutations";
+import { pendingUploadExpiresAt } from "@/convex/uploads";
+import { isStorageInUse } from "@/convex/lib/storageReferences";
 
 const MAX_SPONSOR_LOGOS = 10;
 

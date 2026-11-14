@@ -4,7 +4,7 @@ import {
   scannerReducer,
   initialScannerState,
   type ScannerFailure,
-} from "./scanner-state";
+} from "@/features/check-in/scanner-state";
 
 describe("cameraFailureForName", () => {
   it("maps a denied permission", () => {

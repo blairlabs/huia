@@ -1,10 +1,10 @@
-import type { Id } from "../_generated/dataModel";
-import { isEventFull } from "../lib/seats";
-import type { MutationCtx } from "../_generated/server";
+import type { Id } from "@/convex/_generated/dataModel";
+import { isEventFull } from "@/convex/lib/seats";
+import type { MutationCtx } from "@/convex/_generated/server";
 import {
   eventDashboardUrl,
   scheduleEventNotification,
-} from "../notifications/notificationTriggers";
+} from "@/convex/notifications/notificationTriggers";
 
 async function notifyCapacityChange(
   ctx: MutationCtx,

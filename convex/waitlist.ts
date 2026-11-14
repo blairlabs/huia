@@ -1,19 +1,22 @@
 import { paginationOptsValidator } from "convex/server";
 import { ConvexError, v } from "convex/values";
 import { z } from "zod";
-import { internal } from "./_generated/api";
-import type { Doc, Id } from "./_generated/dataModel";
-import { internalMutation, mutation, query } from "./_generated/server";
-import type { MutationCtx } from "./_generated/server";
-import { commitTransition } from "./lib/commitTransition";
-import { requireEventWithMembership, requirePublicEventBySlug } from "./lib/events";
+import { internal } from "@/convex/_generated/api";
+import type { Doc, Id } from "@/convex/_generated/dataModel";
+import { internalMutation, mutation, query } from "@/convex/_generated/server";
+import type { MutationCtx } from "@/convex/_generated/server";
+import { commitTransition } from "@/convex/lib/commitTransition";
+import { requireEventWithMembership, requirePublicEventBySlug } from "@/convex/lib/events";
 import { isAcceptingRegistrations, isWaitlistStatus } from "@/shared/event-status";
 import { CAPPED_LIST_READ_LIMIT, toCappedList } from "@/shared/capped-list";
 import { zid } from "convex-helpers/server/zod4";
 import { personEmailSchema, personNameSchema, personSchema } from "@/shared/person";
-import { parseOrThrow, userFacingErrorMessage, zMutation } from "./lib/zodMutations";
-import { sendEmail } from "./lib/resend";
-import { eventDashboardUrl, scheduleEventNotification } from "./notifications/notificationTriggers";
+import { parseOrThrow, userFacingErrorMessage, zMutation } from "@/convex/lib/zodMutations";
+import { sendEmail } from "@/convex/lib/resend";
+import {
+  eventDashboardUrl,
+  scheduleEventNotification,
+} from "@/convex/notifications/notificationTriggers";
 import { applied, ignored, type TransitionResult } from "@/shared/state-machine";
 
 const EXPORT_PAGE_LIMIT = 500;

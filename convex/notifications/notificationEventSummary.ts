@@ -1,5 +1,5 @@
-import type { Doc } from "../_generated/dataModel";
-import type { NotificationEventSummary } from "./notificationMessage";
+import type { Doc } from "@/convex/_generated/dataModel";
+import type { NotificationEventSummary } from "@/convex/notifications/notificationMessage";
 
 export function notificationEventSummary(event: Doc<"events">): NotificationEventSummary {
   return {

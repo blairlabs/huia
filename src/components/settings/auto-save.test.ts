@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { initialSaveState, saveReducer } from "./auto-save";
+import { initialSaveState, saveReducer } from "@/components/settings/auto-save";
 
 describe("saveReducer", () => {
   it("shows a save in flight", () => {

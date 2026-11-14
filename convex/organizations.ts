@@ -7,6 +7,7 @@ import { brandingField, richTextContentSchema } from "@/convex/schema";
 import { requireAdmin, requireAdminOrganization, requireOrganization } from "@/convex/lib/auth";
 import {
   POLICY_URL_FIELDS,
+  SOCIAL_LINK_FIELDS,
   publicDescriptionError,
   updateOrganisationArgs,
   updateTimeZoneArgs,
@@ -89,6 +90,10 @@ export async function toPublicOrg(ctx: QueryCtx, org: Doc<"organizations">) {
     termsUrl: org.termsUrl,
     privacyUrl: org.privacyUrl,
     refundPolicyUrl: org.refundPolicyUrl,
+    websiteUrl: org.websiteUrl,
+    instagramUrl: org.instagramUrl,
+    xUrl: org.xUrl,
+    linkedinUrl: org.linkedinUrl,
     iconUrl: icon.url,
     logoUrl: logo.url,
     iconPreview: icon.preview,
@@ -186,7 +191,7 @@ export const updateBranding = zMutation({
       patch.publicDescription = publicDescription;
     }
 
-    for (const field of POLICY_URL_FIELDS) {
+    for (const field of [...POLICY_URL_FIELDS, ...SOCIAL_LINK_FIELDS]) {
       const value = rest[field];
 
       if (value !== undefined) patch[field] = value ?? undefined;

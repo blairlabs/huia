@@ -20,11 +20,16 @@ import { LogoUpload } from "@/features/organisation/logo-upload";
 import { AccentPreview } from "@/features/organisation/accent-preview";
 import { supportedTimeZones } from "@/lib/format";
 import {
+  POLICY_URL_FIELDS,
   POLICY_URL_LABELS,
+  SOCIAL_LINK_FIELDS,
+  SOCIAL_LINK_LABELS,
   organisationNameSchema,
   policyUrlSchema,
   publicDescriptionError,
+  socialLinkSchema,
   type PolicyUrlField,
+  type SocialLinkField,
 } from "@/shared/organisations";
 import { schemaValidator } from "@/lib/schema-validator";
 
@@ -154,60 +159,87 @@ export function OrgBrandingSettings({ org, isAdmin }: { org: Org; isAdmin: boole
   );
 }
 
-type PolicyLink = {
-  key: PolicyUrlField;
+type OrgLink = {
+  key: PolicyUrlField | SocialLinkField;
   label: string;
+  errorName: string;
   placeholder: string;
   validate: (value: string) => string | undefined;
 };
 
-const policyLinks: ReadonlyArray<PolicyLink> = [
-  {
-    key: "termsUrl",
-    label: POLICY_URL_LABELS.termsUrl,
-    placeholder: "https://docs.example.com/terms",
-    validate: schemaValidator(policyUrlSchema("termsUrl")),
-  },
-  {
-    key: "privacyUrl",
-    label: POLICY_URL_LABELS.privacyUrl,
-    placeholder: "https://docs.example.com/privacy",
-    validate: schemaValidator(policyUrlSchema("privacyUrl")),
-  },
-  {
-    key: "refundPolicyUrl",
-    label: POLICY_URL_LABELS.refundPolicyUrl,
-    placeholder: "https://docs.example.com/refunds",
-    validate: schemaValidator(policyUrlSchema("refundPolicyUrl")),
-  },
-];
+const SOCIAL_LINK_PLACEHOLDERS: Record<SocialLinkField, string> = {
+  websiteUrl: "https://example.com",
+  instagramUrl: "https://instagram.com/yourorganisation",
+  xUrl: "https://x.com/yourorganisation",
+  linkedinUrl: "https://linkedin.com/company/yourorganisation",
+};
 
-export function OrgPolicySettings({ org, isAdmin }: { org: Org; isAdmin: boolean }) {
+const POLICY_URL_PLACEHOLDERS: Record<PolicyUrlField, string> = {
+  termsUrl: "https://docs.example.com/terms",
+  privacyUrl: "https://docs.example.com/privacy",
+  refundPolicyUrl: "https://docs.example.com/refunds",
+};
+
+const socialLinks: ReadonlyArray<OrgLink> = SOCIAL_LINK_FIELDS.map((key) => ({
+  key,
+  label: SOCIAL_LINK_LABELS[key],
+  errorName: SOCIAL_LINK_LABELS[key],
+  placeholder: SOCIAL_LINK_PLACEHOLDERS[key],
+  validate: schemaValidator(socialLinkSchema(key)),
+}));
+
+const policyLinks: ReadonlyArray<OrgLink> = POLICY_URL_FIELDS.map((key) => ({
+  key,
+  label: POLICY_URL_LABELS[key],
+  errorName: POLICY_URL_LABELS[key].toLowerCase(),
+  placeholder: POLICY_URL_PLACEHOLDERS[key],
+  validate: schemaValidator(policyUrlSchema(key)),
+}));
+
+function OrgLinkRows({
+  org,
+  links,
+  isAdmin,
+}: {
+  org: Org;
+  links: ReadonlyArray<OrgLink>;
+  isAdmin: boolean;
+}) {
   const update = useMutation(api.organizations.updateBranding);
 
   return (
+    <SettingsGroup>
+      {links.map((link) => (
+        <SettingsRow key={link.key} label={link.label} htmlFor={`link-${link.key}`}>
+          <AutoSaveInput
+            id={`link-${link.key}`}
+            type="url"
+            placeholder={link.placeholder}
+            value={org[link.key] ?? ""}
+            disabled={!isAdmin}
+            validate={link.validate}
+            errorLabel={`Could not save the ${link.errorName} link`}
+            onSave={(url) => update({ [link.key]: url || null })}
+          />
+        </SettingsRow>
+      ))}
+    </SettingsGroup>
+  );
+}
+
+export function OrgLinkSettings({ org, isAdmin }: { org: Org; isAdmin: boolean }) {
+  return (
     <OrgSettingsPage
-      title="Policy links"
+      title="Links"
       description="Links that open in a new tab on public pages. Leave one blank to hide it."
       isAdmin={isAdmin}
     >
-      <SettingsSection title="Links">
-        <SettingsGroup>
-          {policyLinks.map((link) => (
-            <SettingsRow key={link.key} label={link.label} htmlFor={`policy-${link.key}`}>
-              <AutoSaveInput
-                id={`policy-${link.key}`}
-                type="url"
-                placeholder={link.placeholder}
-                value={org[link.key] ?? ""}
-                disabled={!isAdmin}
-                validate={link.validate}
-                errorLabel={`Could not save the ${link.label.toLowerCase()} link`}
-                onSave={(url) => update({ [link.key]: url || null })}
-              />
-            </SettingsRow>
-          ))}
-        </SettingsGroup>
+      <SettingsSection title="Social">
+        <OrgLinkRows org={org} links={socialLinks} isAdmin={isAdmin} />
+      </SettingsSection>
+
+      <SettingsSection title="Policies">
+        <OrgLinkRows org={org} links={policyLinks} isAdmin={isAdmin} />
       </SettingsSection>
     </OrgSettingsPage>
   );

@@ -23,8 +23,8 @@ import { Route as DashboardEventsIndexRouteImport } from './routes/dashboard/eve
 import { Route as DashboardSettingsIndexRouteImport } from './routes/dashboard/settings/index'
 import { Route as DashboardSettingsAccountRouteImport } from './routes/dashboard/settings/account'
 import { Route as DashboardSettingsBrandingRouteImport } from './routes/dashboard/settings/branding'
+import { Route as DashboardSettingsLinksRouteImport } from './routes/dashboard/settings/links'
 import { Route as DashboardSettingsNotificationsRouteImport } from './routes/dashboard/settings/notifications'
-import { Route as DashboardSettingsPoliciesRouteImport } from './routes/dashboard/settings/policies'
 import { Route as EventsEventIndexRouteImport } from './routes/events/$event/index'
 import { Route as EventsEventPreviewRouteImport } from './routes/events/$event/preview'
 import { Route as EventsEventRegisterRouteImport } from './routes/events/$event/register'
@@ -117,16 +117,15 @@ const DashboardSettingsBrandingRoute =
     path: '/branding',
     getParentRoute: () => DashboardSettingsRouteRoute,
   } as any)
+const DashboardSettingsLinksRoute = DashboardSettingsLinksRouteImport.update({
+  id: '/links',
+  path: '/links',
+  getParentRoute: () => DashboardSettingsRouteRoute,
+} as any)
 const DashboardSettingsNotificationsRoute =
   DashboardSettingsNotificationsRouteImport.update({
     id: '/notifications',
     path: '/notifications',
-    getParentRoute: () => DashboardSettingsRouteRoute,
-  } as any)
-const DashboardSettingsPoliciesRoute =
-  DashboardSettingsPoliciesRouteImport.update({
-    id: '/policies',
-    path: '/policies',
     getParentRoute: () => DashboardSettingsRouteRoute,
   } as any)
 const EventsEventIndexRoute = EventsEventIndexRouteImport.update({
@@ -258,8 +257,8 @@ export interface FileRoutesByFullPath {
   '/dashboard/': typeof DashboardIndexRoute
   '/dashboard/settings/account': typeof DashboardSettingsAccountRoute
   '/dashboard/settings/branding': typeof DashboardSettingsBrandingRoute
+  '/dashboard/settings/links': typeof DashboardSettingsLinksRoute
   '/dashboard/settings/notifications': typeof DashboardSettingsNotificationsRoute
-  '/dashboard/settings/policies': typeof DashboardSettingsPoliciesRoute
   '/events/$event/preview': typeof EventsEventPreviewRoute
   '/events/$event/register': typeof EventsEventRegisterRoute
   '/events/$event/success': typeof EventsEventSuccessRoute
@@ -293,8 +292,8 @@ export interface FileRoutesByTo {
   '/dashboard': typeof DashboardIndexRoute
   '/dashboard/settings/account': typeof DashboardSettingsAccountRoute
   '/dashboard/settings/branding': typeof DashboardSettingsBrandingRoute
+  '/dashboard/settings/links': typeof DashboardSettingsLinksRoute
   '/dashboard/settings/notifications': typeof DashboardSettingsNotificationsRoute
-  '/dashboard/settings/policies': typeof DashboardSettingsPoliciesRoute
   '/events/$event/preview': typeof EventsEventPreviewRoute
   '/events/$event/register': typeof EventsEventRegisterRoute
   '/events/$event/success': typeof EventsEventSuccessRoute
@@ -330,8 +329,8 @@ export interface FileRoutesById {
   '/dashboard/': typeof DashboardIndexRoute
   '/dashboard/settings/account': typeof DashboardSettingsAccountRoute
   '/dashboard/settings/branding': typeof DashboardSettingsBrandingRoute
+  '/dashboard/settings/links': typeof DashboardSettingsLinksRoute
   '/dashboard/settings/notifications': typeof DashboardSettingsNotificationsRoute
-  '/dashboard/settings/policies': typeof DashboardSettingsPoliciesRoute
   '/events/$event/preview': typeof EventsEventPreviewRoute
   '/events/$event/register': typeof EventsEventRegisterRoute
   '/events/$event/success': typeof EventsEventSuccessRoute
@@ -369,8 +368,8 @@ export interface FileRouteTypes {
     | '/dashboard/'
     | '/dashboard/settings/account'
     | '/dashboard/settings/branding'
+    | '/dashboard/settings/links'
     | '/dashboard/settings/notifications'
-    | '/dashboard/settings/policies'
     | '/events/$event/preview'
     | '/events/$event/register'
     | '/events/$event/success'
@@ -404,8 +403,8 @@ export interface FileRouteTypes {
     | '/dashboard'
     | '/dashboard/settings/account'
     | '/dashboard/settings/branding'
+    | '/dashboard/settings/links'
     | '/dashboard/settings/notifications'
-    | '/dashboard/settings/policies'
     | '/events/$event/preview'
     | '/events/$event/register'
     | '/events/$event/success'
@@ -440,8 +439,8 @@ export interface FileRouteTypes {
     | '/dashboard/'
     | '/dashboard/settings/account'
     | '/dashboard/settings/branding'
+    | '/dashboard/settings/links'
     | '/dashboard/settings/notifications'
-    | '/dashboard/settings/policies'
     | '/events/$event/preview'
     | '/events/$event/register'
     | '/events/$event/success'
@@ -579,18 +578,18 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof DashboardSettingsBrandingRouteImport
       parentRoute: typeof DashboardSettingsRouteRoute
     }
+    '/dashboard/settings/links': {
+      id: '/dashboard/settings/links'
+      path: '/links'
+      fullPath: '/dashboard/settings/links'
+      preLoaderRoute: typeof DashboardSettingsLinksRouteImport
+      parentRoute: typeof DashboardSettingsRouteRoute
+    }
     '/dashboard/settings/notifications': {
       id: '/dashboard/settings/notifications'
       path: '/notifications'
       fullPath: '/dashboard/settings/notifications'
       preLoaderRoute: typeof DashboardSettingsNotificationsRouteImport
-      parentRoute: typeof DashboardSettingsRouteRoute
-    }
-    '/dashboard/settings/policies': {
-      id: '/dashboard/settings/policies'
-      path: '/policies'
-      fullPath: '/dashboard/settings/policies'
-      preLoaderRoute: typeof DashboardSettingsPoliciesRouteImport
       parentRoute: typeof DashboardSettingsRouteRoute
     }
     '/events/$event/': {
@@ -739,8 +738,8 @@ declare module '@tanstack/react-router' {
 interface DashboardSettingsRouteRouteChildren {
   DashboardSettingsAccountRoute: typeof DashboardSettingsAccountRoute
   DashboardSettingsBrandingRoute: typeof DashboardSettingsBrandingRoute
+  DashboardSettingsLinksRoute: typeof DashboardSettingsLinksRoute
   DashboardSettingsNotificationsRoute: typeof DashboardSettingsNotificationsRoute
-  DashboardSettingsPoliciesRoute: typeof DashboardSettingsPoliciesRoute
   DashboardSettingsIndexRoute: typeof DashboardSettingsIndexRoute
 }
 
@@ -748,8 +747,8 @@ const DashboardSettingsRouteRouteChildren: DashboardSettingsRouteRouteChildren =
   {
     DashboardSettingsAccountRoute: DashboardSettingsAccountRoute,
     DashboardSettingsBrandingRoute: DashboardSettingsBrandingRoute,
+    DashboardSettingsLinksRoute: DashboardSettingsLinksRoute,
     DashboardSettingsNotificationsRoute: DashboardSettingsNotificationsRoute,
-    DashboardSettingsPoliciesRoute: DashboardSettingsPoliciesRoute,
     DashboardSettingsIndexRoute: DashboardSettingsIndexRoute,
   }
 

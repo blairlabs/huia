@@ -11,7 +11,7 @@ Prose and UI copy use British "organisation". Code identifiers use US "organizat
 ### The organisation and people
 
 **Organisation**:
-The single group this deployment runs, such as a club or society. Its name, icon, logo, accent colour, description, and policy links are the branding participants see on the Organisation page, Events, Tickets, and emails. There is exactly one.
+The single group this deployment runs, such as a club or society. Its name, icon, logo, accent colour, description, social links, and policy links are the branding participants see on the Organisation page, Events, Tickets, and emails. There is exactly one.
 _Avoid_: Organisation, tenant, workspace, account
 
 **Membership**:
@@ -26,8 +26,11 @@ _Avoid_: Organiser, owner, host, staff
 The list of people who have signed in, and whether each is an admin. An admin grants or revokes it on the Access screen. There is no email invite, and the last admin cannot be revoked.
 
 **Branding**:
-The Organisation's icon, logo, and accent colour. The icon is the small square mark beside the Organisation's name; the logo and accent colour appear on badges.
+The Organisation's icon, logo, and accent colour. The icon is the small mark beside the Organisation's name; the logo and accent colour appear on badges. The accent colour also tints the animated cover at the top of the Organisation page.
 _Avoid_: Theme, brand kit
+
+**Social links**:
+Four optional https URLs on the Organisation: website, Instagram, X, and LinkedIn. Each platform link must point at that platform's own domain. Empty hides that link. They show as icons beside the Organisation's name on the Organisation page.
 
 **Policy links**:
 Three optional https URLs on the Organisation: event terms, privacy policy, and refund policy. Empty hides that link. Lectern does not render the policy body; public pages open the Organisation's own pages in a new tab, and a paid Checkout shows the refund policy beside the price and on Stripe's payment page.
@@ -37,7 +40,7 @@ The Organisation's IANA time zone. It decides when "today" begins for the public
 _Avoid_: Locale, region, timezone
 
 **Organisation page**:
-The page at `/` anyone can view without signing in: the Organisation's name, description, policy links, and its public Events.
+The page at `/` anyone can view without signing in: the Organisation's cover, icon, name, description, social links, policy links, and its public Events. It shows no Lectern branding and no sign-in link.
 _Avoid_: Landing page, storefront, home page
 
 **Public page**:

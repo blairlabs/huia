@@ -105,3 +105,50 @@ test("the public organisation page exposes the refund policy link", async () => 
 
   expect(page?.org.refundPolicyUrl).toBe("https://example.com/refunds");
 });
+
+test("an admin can save and clear an organisation social link", async () => {
+  const t = convexTest(schema, modules);
+  const { orgId, identity } = await seedOrgWithAdmin(t);
+
+  await t.withIdentity(identity).mutation(api.organizations.updateBranding, {
+    instagramUrl: " https://www.instagram.com/uoacys/ ",
+  });
+
+  const page = await t.query(api.organizations.getPublicPage);
+  expect(page?.org.instagramUrl).toBe("https://www.instagram.com/uoacys/");
+
+  await t.withIdentity(identity).mutation(api.organizations.updateBranding, {
+    instagramUrl: null,
+  });
+
+  const cleared = await t.run((ctx) => ctx.db.get("organizations", orgId));
+  expect(cleared?.instagramUrl).toBeUndefined();
+});
+
+test("updateBranding rejects a social link on another platform's domain", async () => {
+  const t = convexTest(schema, modules);
+  const { orgId, identity } = await seedOrgWithAdmin(t);
+
+  await expect(
+    t.withIdentity(identity).mutation(api.organizations.updateBranding, {
+      xUrl: "https://instagram.com/uoacys",
+    }),
+  ).rejects.toThrow("X link must be on x.com or twitter.com");
+
+  const org = await t.run((ctx) => ctx.db.get("organizations", orgId));
+  expect(org?.xUrl).toBeUndefined();
+});
+
+test("updateBranding refuses a social link from someone who is not a member", async () => {
+  const t = convexTest(schema, modules);
+  const { orgId } = await seedOrgWithAdmin(t);
+
+  await expect(
+    t.withIdentity({ subject: "someone-else" }).mutation(api.organizations.updateBranding, {
+      websiteUrl: "https://example.com",
+    }),
+  ).rejects.toThrow("You do not have access to this organisation");
+
+  const org = await t.run((ctx) => ctx.db.get("organizations", orgId));
+  expect(org?.websiteUrl).toBeUndefined();
+});

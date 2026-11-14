@@ -5,11 +5,12 @@ import type { FunctionReturnType } from "convex/server";
 import { CalendarIcon, MapPinIcon } from "lucide-react";
 import type { api } from "@/convex/_generated/api";
 import { hasRichTextContent } from "@/shared/rich-text-plain-text";
-import { Brand } from "@/components/brand";
 import { Container, Row, Stack } from "@/components/layout";
 import { RichTextRenderer } from "@/components/rich-text/rich-text-renderer";
 import { PublicPage } from "@/components/public/public-page";
 import { PolicyLinks } from "@/components/public/policy-links";
+import { SocialLinks } from "@/components/public/social-links";
+import { EntityAvatar } from "@/components/entity-avatar";
 import { Text } from "@/components/text";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
@@ -20,6 +21,7 @@ import { formatEventDates } from "@/lib/format";
 import { formatPrice } from "@/shared/money";
 import { orgPageQuery, publicEventsQuery } from "@/features/organisation/queries";
 import { useToday } from "@/features/organisation/use-today";
+import { AuroraCover } from "@/features/organisation/aurora-cover";
 import { EmptyState } from "@/components/empty-state";
 
 type PublicEvent = FunctionReturnType<typeof api.organizations.listPublicEvents>["page"][number];
@@ -169,17 +171,23 @@ function OrgPageContent({
   return (
     <PublicPage org={page.org}>
       <div className="min-h-svh">
-        <Container as="header" size="5xl" className="flex items-center justify-between">
-          <Brand to="/" />
-          <Link to="/login" className="text-sm font-medium underline underline-offset-4">
-            Sign in
-          </Link>
-        </Container>
+        <AuroraCover />
 
-        <Container as="main" size="5xl" className="py-0 pb-24">
+        <Container as="main" size="5xl" className="relative pt-0 pb-24">
           <Stack gap={8}>
             <Stack gap={3}>
-              <Text variant="title">{page.org.name}</Text>
+              <div className="-mt-11 w-fit rounded-full bg-background ring-4 ring-background">
+                <EntityAvatar
+                  seed={page.org._id}
+                  name={page.org.name}
+                  src={page.org.iconUrl}
+                  size={88}
+                />
+              </div>
+              <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
+                <Text variant="display">{page.org.name}</Text>
+                <SocialLinks org={page.org} />
+              </div>
               {hasRichTextContent(page.org.publicDescription) ? (
                 <RichTextRenderer content={page.org.publicDescription} />
               ) : null}

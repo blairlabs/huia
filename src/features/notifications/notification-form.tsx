@@ -160,7 +160,7 @@ function EventPicker({
                     aria-label={`${group.label}: ${groupSelected} of ${groupKinds.length} selected`}
                   />
                 }
-                className="flex cursor-pointer list-none flex-row items-center justify-between gap-4 rounded-2xl p-5 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring [&::-webkit-details-marker]:hidden"
+                className="flex cursor-pointer list-none flex-row items-center justify-between gap-4 rounded-2xl p-5 in-[[data-slot=card]:has(>[data-slot=card-panel])]:pb-5 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring [&::-webkit-details-marker]:hidden"
               >
                 <CardTitle render={<span />}>{group.label}</CardTitle>
                 <Row gap={3}>

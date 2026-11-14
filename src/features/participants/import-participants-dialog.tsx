@@ -41,6 +41,7 @@ import type { ParticipantAnswerValue } from "@/shared/participant-answers";
 import { isActiveParticipantField } from "@/shared/participant-field-state";
 
 const IMPORT_BATCH_SIZE = 50;
+const ID_IMPORT_LIMIT = 500;
 
 type MappingState = Record<string, string>;
 
@@ -84,6 +85,7 @@ function autoMappings(headers: string[], fields: ParticipantField[]) {
 
   const mappings: MappingState = {};
 
+  mappings.registrationId = findHeader(["registrationid"]);
   mappings.name = findHeader(["name", "fullname", "attendeename", "participantname"]);
   mappings.email = findHeader(["email", "emailaddress", "attendeeemail", "participantemail"]);
 
@@ -98,6 +100,8 @@ function autoMappings(headers: string[], fields: ParticipantField[]) {
 }
 
 function mappingComplete(mappings: MappingState, fields: ParticipantField[]) {
+  if (mappings.registrationId) return true;
+
   if (!mappings.name || !mappings.email) return false;
 
   return fields.every((field) => !field.required || Boolean(mappings[targetForField(field)]));
@@ -117,6 +121,7 @@ function buildRows(csv: ParsedCsv, mappings: MappingState, fields: ParticipantFi
 
     return {
       rowNumber: index + 2,
+      registrationId: headerValue(row, mappings.registrationId),
       attendeeName: headerValue(row, mappings.name),
       attendeeEmail: headerValue(row, mappings.email),
       answers,
@@ -136,6 +141,7 @@ export function ImportParticipantsDialog({
   fields: ParticipantField[];
 }) {
   const importBatch = useMutation(api.registrations.importBatch);
+  const importByRegistrationId = useMutation(api.registrations.importByRegistrationId);
   const [mappings, setMappings] = useState<MappingState>({});
   const [sendConfirmationEmails, setSendConfirmationEmails] = useState(false);
 
@@ -155,12 +161,36 @@ export function ImportParticipantsDialog({
   } = useCsvImport({
     parse: parseCsvFile,
     buildRows: (parsed) => buildRows(parsed, mappings, activeFields),
-    runBatch: (rows) => importBatch({ eventId, rows, sendConfirmationEmails }),
-    batchSize: IMPORT_BATCH_SIZE,
+    runBatch: (rows) =>
+      mappings.registrationId
+        ? importByRegistrationId({
+            eventId,
+            rows: rows.map(({ rowNumber, registrationId, answers }) => ({
+              rowNumber,
+              registrationId,
+              answers,
+            })),
+          })
+        : importBatch({
+            eventId,
+            rows: rows.map(({ rowNumber, attendeeName, attendeeEmail, answers }) => ({
+              rowNumber,
+              attendeeName,
+              attendeeEmail,
+              answers,
+            })),
+            sendConfirmationEmails,
+          }),
+    batchSize: mappings.registrationId ? ID_IMPORT_LIMIT + 1 : IMPORT_BATCH_SIZE,
     describeImported: describeImportedParticipants,
     importErrorFallback: "Could not import CSV",
     onParsed: (parsed) => {
       const next = autoMappings(parsed.headers, activeFields);
+
+      if (next.registrationId && parsed.rows.length > ID_IMPORT_LIMIT) {
+        throw new Error(`Cannot update more than ${ID_IMPORT_LIMIT} registrations at once`);
+      }
+
       setMappings(next);
 
       return parsed.rows.length > 0 && mappingComplete(next, activeFields);
@@ -206,9 +236,17 @@ export function ImportParticipantsDialog({
                 <Text className="text-sm font-medium">Column mappings</Text>
                 <div className="overflow-hidden rounded-md border">
                   <MappingSelect
+                    id="csv-map-registration-id"
+                    label="Registration ID"
+                    headers={csv.headers}
+                    value={mappings.registrationId ?? ""}
+                    disabled
+                    onChange={(value) => updateMapping("registrationId", value)}
+                  />
+                  <MappingSelect
                     id="csv-map-name"
                     label="Name"
-                    required
+                    required={!mappings.registrationId}
                     headers={csv.headers}
                     value={mappings.name ?? ""}
                     disabled={importing}
@@ -217,7 +255,7 @@ export function ImportParticipantsDialog({
                   <MappingSelect
                     id="csv-map-email"
                     label="Email"
-                    required
+                    required={!mappings.registrationId}
                     headers={csv.headers}
                     value={mappings.email ?? ""}
                     disabled={importing}
@@ -228,7 +266,7 @@ export function ImportParticipantsDialog({
                       key={field._id}
                       id={`csv-map-${field._id}`}
                       label={field.label}
-                      required={field.required}
+                      required={!mappings.registrationId && field.required}
                       headers={csv.headers}
                       value={mappings[targetForField(field)] ?? ""}
                       disabled={importing}
@@ -236,17 +274,24 @@ export function ImportParticipantsDialog({
                     />
                   ))}
                 </div>
-                <Row gap={2}>
-                  <Checkbox
-                    id="send-confirmation-emails"
-                    checked={sendConfirmationEmails}
-                    disabled={importing}
-                    onCheckedChange={(checked) => setSendConfirmationEmails(checked)}
-                  />
-                  <Label htmlFor="send-confirmation-emails" className="font-normal">
-                    Send registration and ticket emails to imported participants
-                  </Label>
-                </Row>
+                {mappings.registrationId ? (
+                  <Text variant="caption">
+                    Updates mapped fields by Registration ID. Every row must resolve before any
+                    changes are applied. Maximum 500 rows.
+                  </Text>
+                ) : (
+                  <Row gap={2}>
+                    <Checkbox
+                      id="send-confirmation-emails"
+                      checked={sendConfirmationEmails}
+                      disabled={importing}
+                      onCheckedChange={(checked) => setSendConfirmationEmails(checked)}
+                    />
+                    <Label htmlFor="send-confirmation-emails" className="font-normal">
+                      Send registration and ticket emails to imported participants
+                    </Label>
+                  </Row>
+                )}
               </Stack>
             ) : null}
 

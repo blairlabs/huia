@@ -6,6 +6,8 @@ import {
   PARTICIPANT_FIELD_OPTION_MAX_CHARS,
 } from "@/shared/limits";
 
+export const participantFieldFilledBySchema = z.enum(["participant", "admin"]);
+
 export const participantFieldTypeSchema = z.enum(["text", "textarea", "select", "checkbox"]);
 
 export type ParticipantFieldType = z.infer<typeof participantFieldTypeSchema>;
@@ -50,6 +52,7 @@ export const createParticipantFieldArgs = z
     label: participantFieldLabelSchema,
     type: participantFieldTypeSchema,
     required: z.boolean(),
+    filledBy: participantFieldFilledBySchema.default("participant"),
     options: participantFieldOptionsSchema.optional(),
   })
   .superRefine((args, ctx) => {
@@ -62,6 +65,7 @@ export const updateParticipantFieldArgs = z.object({
   label: participantFieldLabelSchema.optional(),
   type: participantFieldTypeSchema.optional(),
   required: z.boolean().optional(),
+  filledBy: participantFieldFilledBySchema.optional(),
   options: participantFieldOptionsSchema.optional(),
   order: z.number().optional(),
 });

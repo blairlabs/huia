@@ -263,6 +263,7 @@ export default defineSchema({
     key: v.string(),
     label: v.string(),
     type: fieldType,
+    filledBy: v.optional(v.union(v.literal("participant"), v.literal("admin"))),
     required: v.boolean(),
     options: v.optional(v.array(v.string())),
     order: v.number(),

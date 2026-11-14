@@ -76,6 +76,18 @@ function ParticipantFieldFormFields({
           />
         )}
       </form.AppField>
+      <form.AppField name="filledBy">
+        {(field) => (
+          <field.SelectField
+            id={`${idPrefix}-filled-by`}
+            label="Filled by"
+            options={[
+              { value: "participant", label: "Participant" },
+              { value: "admin", label: "Admin only" },
+            ]}
+          />
+        )}
+      </form.AppField>
       <form.AppField name="type">
         {(field) => (
           <field.SelectField
@@ -328,6 +340,7 @@ function EditFieldDialog({ field }: { field: ParticipantField }) {
           label: parsed.label,
           type: field.hasAnswers ? undefined : parsed.type,
           required: parsed.required,
+          filledBy: parsed.filledBy,
           options: field.hasAnswers && field.type === "select" ? undefined : parsed.options,
         });
         setOpen(false);

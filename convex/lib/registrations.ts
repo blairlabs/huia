@@ -22,7 +22,16 @@ export async function validateAndBuildFieldValues(
 ): Promise<FieldValues> {
   const fields = await listActiveParticipantFields(ctx, event._id);
 
-  return buildFieldValuesFromFields(fields, answers);
+  for (const field of fields) {
+    if (field.filledBy === "admin" && Object.hasOwn(answers, field._id)) {
+      throw validationError(["answers", field._id], "Only an admin can fill this field");
+    }
+  }
+
+  return buildFieldValuesFromFields(
+    fields.filter((field) => field.filledBy !== "admin"),
+    answers,
+  );
 }
 
 export function assertParticipantAnswer(

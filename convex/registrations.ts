@@ -219,6 +219,79 @@ export const exportByIds = query({
   },
 });
 
+export const importByRegistrationId = mutation({
+  args: {
+    eventId: v.id("events"),
+    rows: v.array(
+      v.object({
+        rowNumber: v.number(),
+        registrationId: v.string(),
+        answers: participantAnswers,
+      }),
+    ),
+  },
+  handler: async (ctx, { eventId, rows }) => {
+    await requireEventWithMembership(ctx, eventId);
+
+    if (rows.length > EXPORT_SELECTED_LIMIT) {
+      throw new ConvexError(
+        `Cannot update more than ${EXPORT_SELECTED_LIMIT} registrations at once`,
+      );
+    }
+
+    const fields = await listParticipantFields(ctx, eventId);
+    const failed: { rowNumber: number; email: string; reason: string }[] = [];
+    const candidates: { reg: Doc<"registrations">; fieldValues: FieldValues }[] = [];
+    const seen = new Set<Id<"registrations">>();
+
+    for (const row of rows) {
+      try {
+        const id = ctx.db.normalizeId("registrations", row.registrationId.trim());
+        const reg = id ? await ctx.db.get("registrations", id) : null;
+
+        if (!reg || reg.eventId !== eventId) {
+          throw new ConvexError(
+            row.registrationId.trim() ? "Unknown Registration ID" : "Missing Registration ID",
+          );
+        }
+
+        if (seen.has(reg._id)) throw new ConvexError("Duplicate Registration ID in CSV");
+        seen.add(reg._id);
+        const fieldValues = { ...reg.fieldValues };
+
+        for (const [fieldId, raw] of Object.entries(row.answers)) {
+          const field = fields.find((item) => item._id === fieldId);
+
+          if (!field) throw new ConvexError("Field not found");
+          assertParticipantAnswer(field, raw, { archived: !isActiveParticipantField(field) });
+          fieldValues[field._id] = {
+            labelSnapshot: field.label,
+            typeSnapshot: field.type,
+            value: raw,
+          };
+        }
+
+        candidates.push({ reg, fieldValues });
+      } catch (err) {
+        failed.push({
+          rowNumber: row.rowNumber,
+          email: "",
+          reason: userFacingErrorMessage(err, "Could not import participant"),
+        });
+      }
+    }
+
+    if (failed.length > 0) return { imported: 0, failed };
+
+    for (const { reg, fieldValues } of candidates) {
+      await ctx.db.patch("registrations", reg._id, { fieldValues, updatedAt: Date.now() });
+      await syncFieldAnswerCountsOnUpdate(ctx, reg.fieldValues, fieldValues);
+    }
+
+    return { imported: candidates.length, failed };
+  },
+});
+
 export const importBatch = mutation({
   args: {
     eventId: v.id("events"),
@@ -243,7 +316,13 @@ export const importBatch = mutation({
     const importedEmails = new Set<string>();
     const failed: { rowNumber: number; email: string; reason: string }[] = [];
     const fieldDeltas = new Map<Id<"participantFields">, number>();
-    const successfulCandidates: { name: string; email: string; fieldValues: FieldValues }[] = [];
+
+    const successfulCandidates: {
+      name: string;
+      email: string;
+      fieldValues: FieldValues;
+      reg?: Doc<"registrations">;
+    }[] = [];
 
     const countedEvent = event.capacity > 0 ? await reclaimLapsedHolds(ctx, event._id) : event;
 
@@ -256,21 +335,42 @@ export const importBatch = mutation({
           email: row.attendeeEmail,
         });
 
-        if (enforceUniqueEmails) {
-          if (importedEmails.has(person.email)) {
-            throw new ConvexError("Duplicate email in CSV");
-          }
+        if (importedEmails.has(person.email)) throw new ConvexError("Duplicate email in CSV");
 
-          await assertEmailAvailableForEvent(ctx, event, person.email);
+        const matches = await ctx.db
+          .query("registrations")
+          .withIndex("by_event_and_email", (q) =>
+            q.eq("eventId", eventId).eq("attendeeEmail", person.email),
+          )
+          .take(2);
+
+        if (matches.length > 1)
+          throw new ConvexError("Multiple registrations use this email; import by Registration ID");
+        const reg = matches[0];
+
+        const fieldValues = reg
+          ? { ...reg.fieldValues }
+          : buildFieldValuesFromFields(fields, row.answers);
+
+        if (reg) {
+          for (const field of fields) {
+            if (!Object.hasOwn(row.answers, field._id)) continue;
+            const raw = row.answers[field._id];
+            assertParticipantAnswer(field, raw);
+            fieldValues[field._id] = {
+              labelSnapshot: field.label,
+              typeSnapshot: field.type,
+              value: raw ?? null,
+            };
+          }
         }
 
-        const fieldValues = buildFieldValuesFromFields(fields, row.answers);
+        if (!reg && seatsLeft <= 0) throw new ConvexError("Event is full");
+        successfulCandidates.push({ name: person.name, email: person.email, fieldValues, reg });
 
-        if (seatsLeft <= 0) throw new ConvexError("Event is full");
-        successfulCandidates.push({ name: person.name, email: person.email, fieldValues });
-        seatsLeft -= 1;
+        if (!reg) seatsLeft -= 1;
 
-        if (enforceUniqueEmails) importedEmails.add(person.email);
+        if (enforceUniqueEmails || reg) importedEmails.add(person.email);
       } catch (err) {
         failed.push({
           rowNumber: row.rowNumber,
@@ -280,20 +380,30 @@ export const importBatch = mutation({
       }
     }
 
-    await Promise.all(
-      successfulCandidates.map(async (candidate) => {
-        await insertRegistrationWithTicket(ctx, {
-          event,
-          name: candidate.name,
-          email: candidate.email,
+    for (const candidate of successfulCandidates) {
+      if (candidate.reg) {
+        await ctx.db.patch("registrations", candidate.reg._id, {
+          attendeeName: candidate.name,
           fieldValues: candidate.fieldValues,
-          sendConfirmationEmail: sendConfirmationEmails,
+          updatedAt: Date.now(),
         });
-      }),
-    );
+        await syncFieldAnswerCountsOnUpdate(ctx, candidate.reg.fieldValues, candidate.fieldValues);
+
+        continue;
+      }
+
+      await insertRegistrationWithTicket(ctx, {
+        event,
+        name: candidate.name,
+        email: candidate.email,
+        fieldValues: candidate.fieldValues,
+        sendConfirmationEmail: sendConfirmationEmails,
+      });
+    }
 
     for (const candidate of successfulCandidates) {
-      mergeFieldDeltas(fieldDeltas, answerCountDeltasFromValues(ctx, candidate.fieldValues, 1));
+      if (!candidate.reg)
+        mergeFieldDeltas(fieldDeltas, answerCountDeltasFromValues(ctx, candidate.fieldValues, 1));
     }
 
     const imported = successfulCandidates.length;
@@ -302,7 +412,8 @@ export const importBatch = mutation({
       const wasFull = isEventFull(countedEvent ?? event);
 
       await ctx.db.patch("events", event._id, {
-        registeredCount: event.registeredCount + imported,
+        registeredCount:
+          event.registeredCount + successfulCandidates.filter((candidate) => !candidate.reg).length,
         updatedAt: Date.now(),
       });
       await applyFieldAnswerCountDeltas(ctx, fieldDeltas);

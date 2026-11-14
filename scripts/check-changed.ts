@@ -11,7 +11,7 @@ const FORMATTABLE = /\.[cm]?[jt]sx?$|\.jsonc?$|\.css$|\.md$|\.html$|\.ya?ml$/u;
 const DOCS = /(?:^|\/)(?:docs|\.agents)\/|\.md$/u;
 
 const CONTEXT =
-  /^(?:AGENTS\.md|CLAUDE\.md|CONTEXT\.md)$|^\.agents\/skills\/[^/]+\/SKILL\.md$|^tools\/agent-context\//u;
+  /^(?:AGENTS\.md|CLAUDE\.md|GLOSSARY\.md)$|^\.agents\/skills\/[^/]+\/SKILL\.md$|^tools\/agent-context\//u;
 
 const CONFIG =
   /^(?:package\.json|pnpm-lock\.yaml|pnpm-workspace\.yaml|tsconfig\.json|convex\/tsconfig\.json|\.oxlintrc\.json|\.oxfmtrc\.json|\.fallowrc\.json)$/u;

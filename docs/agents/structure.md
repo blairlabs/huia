@@ -17,7 +17,7 @@ convex/            backend functions, schema, server-only helpers
 
 ## Features
 
-`src/features/<domain>/` holds everything one domain needs: pages, components, hooks, skeletons, queries, helpers and their tests. Name features with the domain terms in `CONTEXT.md`, spelled `organisation`, not `organization`.
+`src/features/<domain>/` holds everything one domain needs: pages, components, hooks, skeletons, queries, helpers and their tests. Name features with the domain terms in `GLOSSARY.md`, spelled `organisation`, not `organization`.
 
 Features: `access`, `account`, `auth`, `check-in`, `communications`, `dev-mailbox`, `discount-codes`, `events`, `notifications`, `organisation`, `participants`, `printables`, `public-event`, `registration`, `tickets`, `waitlist`.
 

@@ -9,16 +9,15 @@ import {
   CONFIRMATION_RESEND_DAILY_LIMIT,
   CONFIRMATION_RESEND_WINDOW_MS,
 } from "@/shared/limits";
+import {
+  confirmationResendReservationValidator,
+  type ConfirmationResendReservation,
+} from "@/convex/lib/emailSendSeed";
 
 export type ConfirmationResendTarget = {
   eventId: Id<"events">;
   email: string;
   accessToken: string;
-};
-
-type ConfirmationReservation = {
-  resendId: Id<"confirmationResends">;
-  resendNumber: number;
 };
 
 function cooldownMessage(remainingMs: number): string {
@@ -32,7 +31,7 @@ async function reserveConfirmationResend(
   eventId: Id<"events">,
   email: string,
   now: number,
-): Promise<ConfirmationReservation> {
+): Promise<ConfirmationResendReservation> {
   const event = await ctx.db.get("events", eventId);
 
   if (!event) throw new ConvexError("Event not found");
@@ -81,24 +80,16 @@ async function reserveConfirmationResend(
 
 export const reserve = internalMutation({
   args: { eventId: v.id("events"), email: v.string() },
-  returns: v.object({ resendId: v.id("confirmationResends"), resendNumber: v.number() }),
+  returns: confirmationResendReservationValidator,
   handler: async (ctx, { eventId, email }) =>
     await reserveConfirmationResend(ctx, eventId, email.trim().toLowerCase(), Date.now()),
 });
-
-export function confirmationResendIdempotencyKey(
-  accessToken: string,
-  resendId: string,
-  resendNumber: number,
-) {
-  return `confirmation:${accessToken}:resend:${resendId}:${resendNumber}`;
-}
 
 export async function sendConfirmationResend(
   ctx: ActionCtx,
   target: ConfirmationResendTarget,
 ): Promise<ConfirmationSendResult> {
-  const reservation: ConfirmationReservation = await ctx.runMutation(
+  const resend: ConfirmationResendReservation = await ctx.runMutation(
     internal.lib.confirmationResends.reserve,
     {
       eventId: target.eventId,
@@ -108,10 +99,6 @@ export async function sendConfirmationResend(
 
   return await ctx.runAction(internal.communications.emails.sendConfirmation, {
     accessToken: target.accessToken,
-    idempotencyKey: confirmationResendIdempotencyKey(
-      target.accessToken,
-      reservation.resendId,
-      reservation.resendNumber,
-    ),
+    resend,
   });
 }

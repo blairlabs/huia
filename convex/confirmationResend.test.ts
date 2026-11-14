@@ -10,7 +10,6 @@ import {
   insertOrganization,
   insertRegistration,
 } from "@/convex/test/lecternFixtures";
-import { confirmationResendIdempotencyKey } from "@/convex/lib/confirmationResends";
 import { CONFIRMATION_RESEND_COOLDOWN_MS } from "@/shared/limits";
 
 const modules = import.meta.glob(["./**/*.ts", "!./**/*.test.ts"]);
@@ -22,7 +21,17 @@ beforeEach(() => {
 
 afterEach(() => {
   vi.useRealTimers();
+  vi.unstubAllEnvs();
 });
+
+function useLocalEmailTransport() {
+  vi.stubEnv("CONVEX_CLOUD_URL", "http://127.0.0.1:3210");
+  vi.stubEnv("RESEND_API_KEY", "");
+}
+
+async function outboxEmails(t: Awaited<ReturnType<typeof setUpConfirmationResends>>["t"]) {
+  return await t.run(async (ctx) => await ctx.db.query("devOutbox").take(20));
+}
 
 async function setUpConfirmationResends() {
   const t = convexTest(schema, modules);
@@ -122,7 +131,7 @@ test("a different event has its own cooldown", async () => {
   expect((await readResend(t, otherEvent._id))?.totalCount).toBe(1);
 });
 
-test("the cooldown lifts after ten minutes and every resend gets a fresh idempotency key", async () => {
+test("the cooldown lifts after ten minutes", async () => {
   const { t, event, first } = await setUpConfirmationResends();
 
   await t.action(api.tickets.resendConfirmation, {
@@ -143,28 +152,43 @@ test("the cooldown lifts after ten minutes and every resend gets a fresh idempot
   });
 
   expect((await readResend(t, event._id))?.totalCount).toBe(2);
-  expect(confirmationResendIdempotencyKey(first.ticket.accessToken, "resend_a", 1)).not.toBe(
-    confirmationResendIdempotencyKey(first.ticket.accessToken, "resend_a", 2),
-  );
 });
 
-test("a corrected email gets a different key for its first resend", async () => {
-  const { t, event } = await setUpConfirmationResends();
+test("a retried confirmation or resend sends one email", async () => {
+  useLocalEmailTransport();
+  const { t, event, first } = await setUpConfirmationResends();
+  const accessToken = first.ticket.accessToken;
 
-  const first = await t.mutation(internal.lib.confirmationResends.reserve, {
+  await t.action(internal.communications.emails.sendConfirmation, { accessToken });
+  await t.action(internal.communications.emails.sendConfirmation, { accessToken });
+
+  const resend = await t.mutation(internal.lib.confirmationResends.reserve, {
     eventId: event._id,
-    email: "old@example.com",
+    email: "ana@example.com",
   });
 
-  const corrected = await t.mutation(internal.lib.confirmationResends.reserve, {
-    eventId: event._id,
-    email: "new@example.com",
-  });
+  await t.action(internal.communications.emails.sendConfirmation, { accessToken, resend });
+  await t.action(internal.communications.emails.sendConfirmation, { accessToken, resend });
 
-  expect(corrected.resendId).not.toBe(first.resendId);
-  expect(
-    confirmationResendIdempotencyKey("token", corrected.resendId, corrected.resendNumber),
-  ).not.toBe(confirmationResendIdempotencyKey("token", first.resendId, first.resendNumber));
+  expect(await outboxEmails(t)).toHaveLength(2);
+});
+
+test("a corrected email keeps the ticket and its first resend sends a new email", async () => {
+  useLocalEmailTransport();
+  const { t, event, first } = await setUpConfirmationResends();
+
+  await t.action(api.tickets.resendConfirmation, { accessToken: first.ticket.accessToken });
+  await t.run(async (ctx) => {
+    await ctx.db.patch("registrations", first.registration._id, {
+      attendeeEmail: "new@example.com",
+    });
+  });
+  await t.action(api.tickets.resendConfirmation, { accessToken: first.ticket.accessToken });
+
+  const emails = await outboxEmails(t);
+
+  expect(emails.map((email) => email.to)).toEqual(["ana@example.com", "new@example.com"]);
+  expect((await readResend(t, event._id))?.totalCount).toBe(1);
 });
 
 test("the daily cap slides instead of resetting at a fixed boundary", async () => {

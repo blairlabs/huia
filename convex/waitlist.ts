@@ -531,7 +531,11 @@ export const queueWaitlistOpenEmail = internalMutation({
       replyTo: args.replyTo,
       subject: args.subject,
       html: args.html,
-      idempotencyKey: `waitlist-open:${entry._id}:${args.notificationQueuedAt}`,
+      seed: {
+        purpose: "waitlist-open",
+        entryId: entry._id,
+        notificationQueuedAt: args.notificationQueuedAt,
+      },
     });
   },
 });

@@ -22,6 +22,7 @@ export const confirmationData = internalQuery({
     if (!org) return null;
 
     return {
+      ticketId: ticket._id,
       attendeeName: registration.attendeeName,
       attendeeEmail: registration.attendeeEmail,
       eventName: event.name,

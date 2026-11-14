@@ -1857,6 +1857,33 @@ test("email verification locks out repeated wrong guesses", async () => {
   expect(emails[1]?.html).toContain(verificationCode(resent));
 });
 
+test("each email Notification delivery and test send gets its own email", async () => {
+  useLocalEmailTransport();
+  const t = convexTest(schema, modules);
+  const { identity, event } = await seedEvent(t);
+  const notificationId = await createEmailNotification(t, identity);
+
+  await verifyEmailNotification(t, identity, notificationId);
+
+  for (const attendeeEmail of ["ada@example.com", "bea@example.com"]) {
+    await t.mutation(api.registrations.register, {
+      eventSlug: event.slug,
+      attendeeName: "Attendee",
+      attendeeEmail,
+      answers: {},
+    });
+  }
+
+  await t.finishAllScheduledFunctions(() => {});
+  await t.withIdentity(identity).action(api.notifications.manage.sendTest, { notificationId });
+  await t.withIdentity(identity).action(api.notifications.manage.sendTest, { notificationId });
+
+  const subjects = (await outboxEmailsTo(t, EMAIL_ADDRESS)).map((email) => email.subject);
+
+  expect(subjects.filter((subject) => subject.includes("New registration"))).toHaveLength(2);
+  expect(subjects.filter((subject) => subject.includes("test notification"))).toHaveLength(2);
+});
+
 test("editing an email Notification keeps verification unless the address changes", async () => {
   useLocalEmailTransport();
   const t = convexTest(schema, modules);

@@ -3,6 +3,7 @@ import { components, internal } from "@/convex/_generated/api";
 import type { Id } from "@/convex/_generated/dataModel";
 import { env } from "@/convex/_generated/server";
 import type { ActionCtx, MutationCtx, QueryCtx } from "@/convex/_generated/server";
+import { emailIdempotencyKey, type EmailSendSeed } from "@/convex/lib/emailSendSeed";
 import { isLocalDeployment } from "@/convex/lib/localMode";
 
 const resend: Resend = new Resend(components.resend, {
@@ -60,7 +61,7 @@ export type OutgoingEmail = {
   replyTo: string | null;
   subject: string;
   html: string;
-  idempotencyKey: string;
+  seed: EmailSendSeed;
 };
 
 export type SentEmail = { resendEmailId: EmailId } | { devOutboxId: Id<"devOutbox"> };
@@ -71,6 +72,7 @@ export async function sendEmail(
 ): Promise<SentEmail> {
   const from = getEmailFromAddress();
   const transport = emailTransport();
+  const idempotencyKey = emailIdempotencyKey(email.seed);
 
   switch (transport) {
     case "resend":
@@ -81,7 +83,7 @@ export async function sendEmail(
           replyTo: email.replyTo ? [email.replyTo] : undefined,
           subject: email.subject,
           html: email.html,
-          idempotencyKey: email.idempotencyKey,
+          idempotencyKey,
         }),
       };
     case "devOutbox":
@@ -92,7 +94,7 @@ export async function sendEmail(
           replyTo: email.replyTo ?? undefined,
           subject: email.subject,
           html: email.html,
-          idempotencyKey: email.idempotencyKey,
+          idempotencyKey,
         }),
       };
     case null:

@@ -12,7 +12,6 @@ import {
   requireEventWithMembership,
 } from "@/convex/lib/events";
 import {
-  PUBLIC_EVENT_STATUSES,
   deriveEventLifecycle,
   eventStatusTransition,
   type EventStatus,
@@ -38,7 +37,8 @@ import {
 import { countOwnSeatHolds } from "@/shared/checkout-attempt";
 import { listActiveParticipantFields, listParticipantFields } from "@/convex/lib/participantFields";
 import { cancelEmail, isEmailAlreadySentError } from "@/convex/lib/resend";
-import { selectOverviewWorkingSet } from "@/convex/lib/orgOverview";
+import { OVERVIEW_WORKING_SET_LIMIT, selectOverviewWorkingSet } from "@/convex/lib/orgOverview";
+import { todayInTimeZone } from "@/shared/time-zone";
 import { uniqueSlug } from "@/convex/lib/slug";
 import { randomToken } from "@/convex/lib/tokens";
 import { pendingUploadExpiresAt } from "@/convex/uploads";
@@ -121,34 +121,38 @@ export const workingSetForOrg = query({
   handler: async (ctx, { orgId }) => {
     await requireAdmin(ctx, orgId);
 
-    const [publicGroups, drafts] = await Promise.all([
-      Promise.all(
-        PUBLIC_EVENT_STATUSES.map((status) =>
-          ctx.db
-            .query("events")
-            .withIndex("by_org_and_status", (q) => q.eq("orgId", orgId).eq("status", status))
-            .order("desc")
-            .take(LIST_LIMIT),
-        ),
-      ),
+    const org = await ctx.db.get("organizations", orgId);
+
+    if (!org) return [];
+
+    const now = Date.now();
+    const today = todayInTimeZone(org.timeZone, now);
+
+    const [notEnded, drafts] = await Promise.all([
       ctx.db
         .query("events")
-        .withIndex("by_org_and_status", (q) => q.eq("orgId", orgId).eq("status", "draft"))
-        .order("desc")
+        .withIndex("by_org_is_public_last_day_sort", (q) =>
+          q.eq("orgId", orgId).eq("isPublic", true).gte("lastDaySort", today),
+        )
         .take(LIST_LIMIT),
+      ctx.db
+        .query("events")
+        .withIndex("by_org_and_status_and_updated_at", (q) =>
+          q.eq("orgId", orgId).eq("status", "draft"),
+        )
+        .order("desc")
+        .take(OVERVIEW_WORKING_SET_LIMIT),
     ]);
 
-    return selectOverviewWorkingSet([...publicGroups.flat(), ...drafts], Date.now()).map(
-      (event) => ({
-        _id: event._id,
-        name: event.name,
-        status: event.status,
-        startDate: event.startDate,
-        endDate: event.endDate,
-        startTime: event.startTime,
-        endTime: event.endTime,
-      }),
-    );
+    return selectOverviewWorkingSet([...notEnded, ...drafts], now).map((event) => ({
+      _id: event._id,
+      name: event.name,
+      status: event.status,
+      startDate: event.startDate,
+      endDate: event.endDate,
+      startTime: event.startTime,
+      endTime: event.endTime,
+    }));
   },
 });
 

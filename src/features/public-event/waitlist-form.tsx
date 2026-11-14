@@ -42,7 +42,9 @@ export function WaitlistForm({
         gap={2}
         className="transition-[opacity,translate] duration-250 ease-out starting:translate-y-1 starting:opacity-0 motion-reduce:starting:translate-y-0"
       >
-        <Text variant="subheading">Thanks, {formState.name}.</Text>
+        <Text variant="subheading" as="h2">
+          Thanks, {formState.name}.
+        </Text>
         <Text variant="muted">
           {confirmationText?.trim() || DEFAULT_WAITLIST_CONFIRMATION_TEXT}
         </Text>
@@ -59,7 +61,9 @@ export function WaitlistForm({
     >
       <Stack gap={4}>
         <Stack gap={1}>
-          <Text variant="subheading">Join the waitlist</Text>
+          <Text variant="subheading" as="h2">
+            Join the waitlist
+          </Text>
           <Text variant="muted">
             Leave your details and we'll email you when registration opens.
           </Text>

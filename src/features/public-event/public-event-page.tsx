@@ -1,4 +1,5 @@
 import { useRef, useState } from "react";
+import { flushSync } from "react-dom";
 import { notFound } from "@tanstack/react-router";
 import { Button } from "@/components/ui/button";
 import { Container, Row, Stack } from "@/components/layout";
@@ -11,6 +12,7 @@ import { PolicyLinks } from "@/components/public/policy-links";
 import { hasRichTextContent } from "@/shared/rich-text-plain-text";
 import { formatTicketPrice } from "@/shared/money";
 import { formatEventDates } from "@/lib/format";
+import { cn } from "@/lib/utils";
 import { RegistrationRail } from "@/features/public-event/registration-rail";
 import {
   usePreviewEvent,
@@ -76,8 +78,12 @@ function PublicEventView({
   const canRegister = availability.kind === "accepting-available";
   const showForm = registering && canRegister;
 
+  const registerRef = useRef<HTMLButtonElement>(null);
+  const formRef = useRef<HTMLDivElement>(null);
+
   function openRegistration() {
-    setRegistering(true);
+    flushSync(() => setRegistering(true));
+    formRef.current?.querySelector("input")?.focus({ preventScroll: true });
 
     const rail = railRef.current;
 
@@ -88,6 +94,11 @@ function PublicEventView({
     if (top < 0 || top > window.innerHeight / 2) {
       rail.scrollIntoView({ behavior: prefersReducedMotion() ? "auto" : "smooth", block: "start" });
     }
+  }
+
+  function closeRegistration() {
+    flushSync(() => setRegistering(false));
+    registerRef.current?.focus({ preventScroll: true });
   }
 
   return (
@@ -111,11 +122,7 @@ function PublicEventView({
             <Stack gap={6} className="min-w-0 lg:col-start-1 lg:row-start-1">
               {ev.imageUrl ? (
                 <div className="overflow-hidden rounded-2xl border bg-muted">
-                  <img
-                    src={ev.imageUrl}
-                    alt={ev.name}
-                    className="aspect-[16/9] w-full object-cover"
-                  />
+                  <img src={ev.imageUrl} alt="" className="aspect-[16/9] w-full object-cover" />
                 </div>
               ) : null}
               <Text variant="display" className="text-balance sm:text-4xl">
@@ -125,7 +132,10 @@ function PublicEventView({
 
             <div
               ref={railRef}
-              className="scroll-mt-6 self-start lg:sticky lg:top-6 lg:col-start-2 lg:row-span-2 lg:row-start-1"
+              className={cn(
+                "scroll-mt-6 self-start lg:col-start-2 lg:row-span-2 lg:row-start-1",
+                !showForm && "lg:sticky lg:top-6",
+              )}
             >
               <RegistrationRail
                 eventSlug={eventSlug}
@@ -133,7 +143,9 @@ function PublicEventView({
                 availability={availability}
                 registering={showForm}
                 onRegister={openRegistration}
-                onBack={() => setRegistering(false)}
+                onBack={closeRegistration}
+                registerRef={registerRef}
+                formRef={formRef}
               />
             </div>
 
@@ -179,7 +191,7 @@ function PublicEventView({
 
         {canRegister && !showForm ? (
           <div className="fixed inset-x-0 bottom-0 z-10 border-t bg-background/90 backdrop-blur lg:hidden">
-            <Row className="mx-auto max-w-6xl justify-between gap-4 px-6 py-3">
+            <Row className="mx-auto max-w-6xl justify-between gap-4 px-6 pt-3 pb-[calc(env(safe-area-inset-bottom)+--spacing(3))]">
               <Stack gap={0} className="min-w-0">
                 <span className="font-semibold tabular-nums">
                   {formatTicketPrice(ev.ticketPriceCents)}

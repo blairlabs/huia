@@ -1,3 +1,4 @@
+import type { Ref } from "react";
 import { CalendarIcon, MapPinIcon } from "lucide-react";
 import { Row, Stack } from "@/components/layout";
 import { Text } from "@/components/text";
@@ -56,18 +57,20 @@ function RailAction({
   event,
   availability,
   onRegister,
+  registerRef,
 }: {
   eventSlug: string;
   event: PublicEvent["event"];
   availability: PublicEventAvailability;
   onRegister: () => void;
+  registerRef: Ref<HTMLButtonElement>;
 }) {
   switch (availability.kind) {
     case "accepting-available":
       return (
         <>
           <SpotsMeter event={event} />
-          <Button size="lg" className="w-full" onClick={onRegister}>
+          <Button ref={registerRef} size="lg" className="w-full" onClick={onRegister}>
             Register
           </Button>
         </>
@@ -101,6 +104,9 @@ function RailAction({
   }
 }
 
+const revealClassName =
+  "transition-[opacity,translate] duration-200 ease-out starting:translate-y-1.5 starting:opacity-0 motion-reduce:starting:translate-y-0";
+
 export function RegistrationRail({
   eventSlug,
   data,
@@ -108,6 +114,8 @@ export function RegistrationRail({
   registering,
   onRegister,
   onBack,
+  registerRef,
+  formRef,
 }: {
   eventSlug: string;
   data: PublicEvent;
@@ -115,49 +123,51 @@ export function RegistrationRail({
   registering: boolean;
   onRegister: () => void;
   onBack: () => void;
+  registerRef: Ref<HTMLButtonElement>;
+  formRef: Ref<HTMLDivElement>;
 }) {
   const { event } = data;
 
   return (
     <Card>
       <CardPanel>
-        <div
-          key={registering ? "form" : "summary"}
-          className="transition-[opacity,translate] duration-200 ease-out starting:translate-y-1.5 starting:opacity-0 motion-reduce:starting:translate-y-0"
-        >
-          {registering ? (
-            <RegistrationForm event={event} fields={data.fields} onBack={onBack} />
-          ) : (
-            <Stack gap={6}>
-              <Stack gap={1}>
-                <Text variant="display" as="span" className="tabular-nums">
-                  {formatTicketPrice(event.ticketPriceCents)}
-                </Text>
-                {event.ticketPriceCents > 0 ? <Text variant="caption">per ticket</Text> : null}
-              </Stack>
-
-              <Stack gap={3} className="text-sm">
-                <Row gap={3} className="items-start">
-                  <CalendarIcon className="mt-0.5 size-4 shrink-0 text-muted-foreground" />
-                  <span>{formatEventDates(event)}</span>
-                </Row>
-                {event.location ? (
-                  <Row gap={3} className="items-start">
-                    <MapPinIcon className="mt-0.5 size-4 shrink-0 text-muted-foreground" />
-                    <span>{event.location}</span>
-                  </Row>
-                ) : null}
-              </Stack>
-
-              <RailAction
-                eventSlug={eventSlug}
-                event={event}
-                availability={availability}
-                onRegister={onRegister}
-              />
+        <div hidden={registering} className={revealClassName}>
+          <Stack gap={6}>
+            <Stack gap={1}>
+              <Text variant="title" as="span" className="tabular-nums lg:text-3xl">
+                {formatTicketPrice(event.ticketPriceCents)}
+              </Text>
+              {event.ticketPriceCents > 0 ? <Text variant="caption">per ticket</Text> : null}
             </Stack>
-          )}
+
+            <Stack gap={3} className="text-sm">
+              <Row gap={3} className="items-start">
+                <CalendarIcon className="mt-0.5 size-4 shrink-0 text-muted-foreground" />
+                <span>{formatEventDates(event)}</span>
+              </Row>
+              {event.location ? (
+                <Row gap={3} className="items-start">
+                  <MapPinIcon className="mt-0.5 size-4 shrink-0 text-muted-foreground" />
+                  <span>{event.location}</span>
+                </Row>
+              ) : null}
+            </Stack>
+
+            <RailAction
+              eventSlug={eventSlug}
+              event={event}
+              availability={availability}
+              onRegister={onRegister}
+              registerRef={registerRef}
+            />
+          </Stack>
         </div>
+
+        {availability.kind === "accepting-available" ? (
+          <div ref={formRef} hidden={!registering} className={revealClassName}>
+            <RegistrationForm event={event} fields={data.fields} onBack={onBack} />
+          </div>
+        ) : null}
       </CardPanel>
     </Card>
   );

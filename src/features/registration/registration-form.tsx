@@ -1,4 +1,4 @@
-import { useEffect, useRef } from "react";
+import { useEffect, useId, useRef } from "react";
 import { useNavigate } from "@tanstack/react-router";
 import { useAction, useMutation } from "convex/react";
 import type { FunctionArgs } from "convex/server";
@@ -120,21 +120,29 @@ export function RegistrationForm({
     },
   });
 
+  const headingId = useId();
+
   return (
     <form
+      aria-labelledby={headingId}
       onSubmit={(e) => {
         e.preventDefault();
         void form.handleSubmit();
       }}
     >
       <Stack gap={6}>
-        <Row className="justify-between">
-          <Button variant="ghost" size="sm" className="-ms-2" onClick={onBack}>
+        <Stack gap={3}>
+          <Button variant="ghost" size="sm" className="-ms-2 w-fit" onClick={onBack}>
             <ArrowLeftIcon />
             Back
           </Button>
-          <Text variant="caption">{formatTicketPrice(event.ticketPriceCents)}</Text>
-        </Row>
+          <Row className="items-baseline justify-between">
+            <Text variant="subheading" as="h2" id={headingId}>
+              Register
+            </Text>
+            <Text variant="caption">{formatTicketPrice(event.ticketPriceCents)}</Text>
+          </Row>
+        </Stack>
 
         <Stack gap={4}>
           <form.AppField name="attendeeName">

@@ -1,4 +1,4 @@
-import type { Ref } from "react";
+import type { MouseEventHandler, Ref } from "react";
 import { CalendarIcon, MapPinIcon } from "lucide-react";
 import { Row, Stack } from "@/components/layout";
 import { Text } from "@/components/text";
@@ -62,7 +62,7 @@ function RailAction({
   eventSlug: string;
   event: PublicEvent["event"];
   availability: PublicEventAvailability;
-  onRegister: () => void;
+  onRegister: MouseEventHandler<HTMLButtonElement>;
   registerRef: Ref<HTMLButtonElement>;
 }) {
   switch (availability.kind) {
@@ -105,7 +105,7 @@ function RailAction({
 }
 
 const revealClassName =
-  "transition-[opacity,translate] duration-200 ease-out starting:translate-y-1.5 starting:opacity-0 motion-reduce:starting:translate-y-0";
+  "transition-[opacity,translate] duration-200 ease-out starting:translate-y-1.5 starting:opacity-0 group-data-[instant]/registration:transition-none motion-reduce:starting:translate-y-0";
 
 export function RegistrationRail({
   eventSlug,
@@ -121,8 +121,8 @@ export function RegistrationRail({
   data: PublicEvent;
   availability: PublicEventAvailability;
   registering: boolean;
-  onRegister: () => void;
-  onBack: () => void;
+  onRegister: MouseEventHandler<HTMLButtonElement>;
+  onBack: MouseEventHandler<HTMLButtonElement>;
   registerRef: Ref<HTMLButtonElement>;
   formRef: Ref<HTMLDivElement>;
 }) {

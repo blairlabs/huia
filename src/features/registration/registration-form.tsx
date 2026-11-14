@@ -1,4 +1,4 @@
-import { useEffect, useId, useRef } from "react";
+import { useEffect, useId, useRef, type MouseEventHandler } from "react";
 import { useNavigate } from "@tanstack/react-router";
 import { useAction, useMutation } from "convex/react";
 import type { FunctionArgs } from "convex/server";
@@ -37,7 +37,7 @@ export function RegistrationForm({
 }: {
   event: PublicEvent["event"];
   fields: RegistrationField[];
-  onBack: () => void;
+  onBack: MouseEventHandler<HTMLButtonElement>;
 }) {
   const register = useMutation(api.registrations.register);
   const createCheckout = useAction(api.checkouts.actions.createCheckout);

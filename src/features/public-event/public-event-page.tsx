@@ -1,4 +1,4 @@
-import { useRef, useState } from "react";
+import { useRef, useState, type MouseEvent } from "react";
 import { flushSync } from "react-dom";
 import { notFound } from "@tanstack/react-router";
 import { Button } from "@/components/ui/button";
@@ -74,6 +74,7 @@ function PublicEventView({
 }) {
   const { event: ev, org } = data;
   const [registering, setRegistering] = useState(startRegistering);
+  const [instant, setInstant] = useState(false);
   const railRef = useRef<HTMLDivElement>(null);
   const canRegister = availability.kind === "accepting-available";
   const showForm = registering && canRegister;
@@ -81,8 +82,13 @@ function PublicEventView({
   const registerRef = useRef<HTMLButtonElement>(null);
   const formRef = useRef<HTMLDivElement>(null);
 
-  function openRegistration() {
-    flushSync(() => setRegistering(true));
+  function openRegistration(event: MouseEvent<HTMLButtonElement>) {
+    const skipAnimation = event.detail === 0;
+
+    flushSync(() => {
+      setInstant(skipAnimation);
+      setRegistering(true);
+    });
     formRef.current?.querySelector("input")?.focus({ preventScroll: true });
 
     const rail = railRef.current;
@@ -92,12 +98,18 @@ function PublicEventView({
     const { top } = rail.getBoundingClientRect();
 
     if (top < 0 || top > window.innerHeight / 2) {
-      rail.scrollIntoView({ behavior: prefersReducedMotion() ? "auto" : "smooth", block: "start" });
+      rail.scrollIntoView({
+        behavior: skipAnimation || prefersReducedMotion() ? "instant" : "smooth",
+        block: "start",
+      });
     }
   }
 
-  function closeRegistration() {
-    flushSync(() => setRegistering(false));
+  function closeRegistration(event: MouseEvent<HTMLButtonElement>) {
+    flushSync(() => {
+      setInstant(event.detail === 0);
+      setRegistering(false);
+    });
     registerRef.current?.focus({ preventScroll: true });
   }
 
@@ -132,8 +144,9 @@ function PublicEventView({
 
             <div
               ref={railRef}
+              data-instant={instant || undefined}
               className={cn(
-                "scroll-mt-6 self-start lg:col-start-2 lg:row-span-2 lg:row-start-1",
+                "group/registration scroll-mt-6 self-start lg:col-start-2 lg:row-span-2 lg:row-start-1",
                 !showForm && "lg:sticky lg:top-6",
               )}
             >

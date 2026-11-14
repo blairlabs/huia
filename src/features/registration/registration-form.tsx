@@ -1,17 +1,16 @@
-import { useEffect, useRef } from "react";
+import { useEffect, useId, useRef, type MouseEventHandler } from "react";
 import { useNavigate } from "@tanstack/react-router";
 import { useAction, useMutation } from "convex/react";
 import type { FunctionArgs } from "convex/server";
+import { ArrowLeftIcon } from "lucide-react";
 import { toast, toastError } from "@/lib/toast";
 import { z } from "zod";
-import { PublicRegisterBreadcrumb } from "@/components/public/public-breadcrumbs";
-import { PolicyLinks } from "@/components/public/policy-links";
-import { EventSummary } from "@/features/public-event/event-summary";
 import { useAppForm } from "@/components/forms/form";
-import { Container, Stack } from "@/components/layout";
+import { Row, Stack } from "@/components/layout";
 import { Text } from "@/components/text";
-import { Card, CardPanel } from "@/components/ui/card";
+import { Button } from "@/components/ui/button";
 import { api } from "@/convex/_generated/api";
+import { formatTicketPrice } from "@/shared/money";
 import { personEmailSchema, personNameSchema } from "@/shared/person";
 import { participantAnswersSchema, validateParticipantAnswers } from "@/shared/participant-answers";
 import {
@@ -34,11 +33,11 @@ type RegistrationField = PublicEvent["fields"][number];
 export function RegistrationForm({
   event,
   fields,
-  org,
+  onBack,
 }: {
   event: PublicEvent["event"];
   fields: RegistrationField[];
-  org: PublicEvent["org"];
+  onBack: MouseEventHandler<HTMLButtonElement>;
 }) {
   const register = useMutation(api.registrations.register);
   const createCheckout = useAction(api.checkouts.actions.createCheckout);
@@ -121,99 +120,111 @@ export function RegistrationForm({
     },
   });
 
+  const headingId = useId();
+
   return (
-    <Container size="5xl">
-      <div className="mb-8">
-        <PublicRegisterBreadcrumb org={org} eventSlug={event.slug} eventName={event.name} />
-      </div>
+    <form
+      aria-labelledby={headingId}
+      onSubmit={(e) => {
+        e.preventDefault();
+        void form.handleSubmit();
+      }}
+    >
       <Stack gap={6}>
-        <EventSummary event={event} />
-
-        <Card>
-          <CardPanel>
-            <form
-              onSubmit={(e) => {
-                e.preventDefault();
-                void form.handleSubmit();
-              }}
+        <Row className="justify-between">
+          <Row gap={2}>
+            <Button
+              variant="ghost"
+              size="icon-sm"
+              className="-ms-2"
+              aria-label="Back"
+              onClick={onBack}
             >
-              <Stack gap={4}>
-                <form.AppField name="attendeeName">
-                  {(field) => <field.TextField label="Full name" required />}
-                </form.AppField>
-                <form.AppField name="attendeeEmail">
-                  {(field) => <field.TextField label="Email" type="email" required />}
-                </form.AppField>
+              <ArrowLeftIcon />
+            </Button>
+            <Text variant="subheading" as="h2" id={headingId}>
+              Register
+            </Text>
+          </Row>
+          <Text variant="caption">{formatTicketPrice(event.ticketPriceCents)}</Text>
+        </Row>
 
-                {fields.map((participantField) => {
-                  // SAFETY: The field id is a Convex id, so the path is always an answers path.
-                  const fieldName = `answers.${participantField._id}` as `answers.${string}`;
-                  const id = `field-${participantField._id}`;
+        <Stack gap={4}>
+          <form.AppField name="attendeeName">
+            {(field) => <field.TextField label="Full name" autoComplete="name" required />}
+          </form.AppField>
+          <form.AppField name="attendeeEmail">
+            {(field) => (
+              <field.TextField label="Email" type="email" autoComplete="email" required />
+            )}
+          </form.AppField>
 
-                  return (
-                    <form.AppField key={participantField._id} name={fieldName}>
-                      {(field) =>
-                        participantField.type === "text" ? (
-                          <field.TextField
-                            id={id}
-                            label={participantField.label}
-                            required={participantField.required}
-                          />
-                        ) : participantField.type === "textarea" ? (
-                          <field.TextareaField
-                            id={id}
-                            label={participantField.label}
-                            required={participantField.required}
-                          />
-                        ) : participantField.type === "select" ? (
-                          <field.SelectField
-                            id={id}
-                            label={participantField.label}
-                            required={participantField.required}
-                            options={(participantField.options ?? []).map((option) => ({
-                              label: option,
-                              value: option,
-                            }))}
-                          />
-                        ) : (
-                          <field.CheckboxField
-                            id={id}
-                            label={participantField.label}
-                            required={participantField.required}
-                          />
-                        )
-                      }
-                    </form.AppField>
-                  );
-                })}
+          {fields.map((participantField) => {
+            // SAFETY: The field id is a Convex id, so the path is always an answers path.
+            const fieldName = `answers.${participantField._id}` as `answers.${string}`;
+            const id = `field-${participantField._id}`;
 
-                {isPaid ? (
-                  <form.AppField name="discountCode">
-                    {(field) => (
-                      <field.TextField
-                        label="Discount code (optional)"
-                        autoCapitalize="characters"
-                      />
-                    )}
-                  </form.AppField>
-                ) : null}
+            return (
+              <form.AppField key={participantField._id} name={fieldName}>
+                {(field) =>
+                  participantField.type === "text" ? (
+                    <field.TextField
+                      id={id}
+                      label={participantField.label}
+                      required={participantField.required}
+                    />
+                  ) : participantField.type === "textarea" ? (
+                    <field.TextareaField
+                      id={id}
+                      label={participantField.label}
+                      required={participantField.required}
+                    />
+                  ) : participantField.type === "select" ? (
+                    <field.SelectField
+                      id={id}
+                      label={participantField.label}
+                      required={participantField.required}
+                      options={(participantField.options ?? []).map((option) => ({
+                        label: option,
+                        value: option,
+                      }))}
+                    />
+                  ) : (
+                    <field.CheckboxField
+                      id={id}
+                      label={participantField.label}
+                      required={participantField.required}
+                    />
+                  )
+                }
+              </form.AppField>
+            );
+          })}
 
-                <form.AppForm>
-                  <form.SubmitButton pendingLabel={isPaid ? "Continuing…" : "Registering…"}>
-                    {isPaid ? "Continue to payment" : "Complete registration"}
-                  </form.SubmitButton>
-                </form.AppForm>
-                <Text variant="caption">
-                  {isPaid
-                    ? "You'll complete payment on Stripe."
-                    : "A ticket will be emailed to you."}
-                </Text>
-              </Stack>
-            </form>
-          </CardPanel>
-        </Card>
-        <PolicyLinks org={org} className="text-muted-foreground" />
+          {isPaid ? (
+            <form.AppField name="discountCode">
+              {(field) => (
+                <field.TextField label="Discount code (optional)" autoCapitalize="characters" />
+              )}
+            </form.AppField>
+          ) : null}
+        </Stack>
+
+        <Stack gap={3}>
+          <form.AppForm>
+            <form.SubmitButton
+              size="lg"
+              className="w-full"
+              pendingLabel={isPaid ? "Continuing…" : "Registering…"}
+            >
+              {isPaid ? "Continue to payment" : "Complete registration"}
+            </form.SubmitButton>
+          </form.AppForm>
+          <Text variant="caption" className="text-center">
+            {isPaid ? "You'll complete payment on Stripe." : "A ticket will be emailed to you."}
+          </Text>
+        </Stack>
       </Stack>
-    </Container>
+    </form>
   );
 }

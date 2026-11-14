@@ -18,7 +18,7 @@ import { Card, CardPanel, CardFooter, CardHeader, CardTitle } from "@/components
 import { Skeleton } from "@/components/ui/skeleton";
 import { LineSkeleton } from "@/components/line-skeleton";
 import { formatEventDates } from "@/lib/format";
-import { formatPrice } from "@/shared/money";
+import { formatTicketPrice } from "@/shared/money";
 import { orgPageQuery, publicEventsQuery } from "@/features/organisation/queries";
 import { useToday } from "@/features/organisation/use-today";
 import { AuroraCover } from "@/features/organisation/aurora-cover";
@@ -73,9 +73,7 @@ function EventCard({ event }: { event: PublicEvent }) {
         </Stack>
       </CardPanel>
       <CardFooter className="justify-between">
-        <Text as="span">
-          {event.ticketPriceCents > 0 ? formatPrice(event.ticketPriceCents) : "Free"}
-        </Text>
+        <Text as="span">{formatTicketPrice(event.ticketPriceCents)}</Text>
         <Link to="/events/$event" params={{ event: event.slug }} className="text-sm font-medium">
           View event
         </Link>

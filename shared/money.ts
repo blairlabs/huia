@@ -21,11 +21,3 @@ export function priceToInput(cents: number): string {
 export function priceToCents(dollars: number): number {
   return Math.round(dollars * 100);
 }
-
-export function priceFromInput(value: string): number {
-  const parsed = Number.parseFloat(value);
-
-  if (Number.isNaN(parsed) || parsed < 0) return 0;
-
-  return priceToCents(parsed);
-}

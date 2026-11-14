@@ -10,6 +10,7 @@ import { FieldErrors } from "@/components/forms/field-errors";
 import { DateTimePicker } from "@/components/date-picker";
 import { Input } from "@/components/ui/input";
 import { APP_LOCALE } from "@/shared/locale";
+import { parseDecimal } from "@/shared/numeric-input";
 import {
   NumberField,
   NumberFieldDecrement,
@@ -126,10 +127,9 @@ type NumberInputFieldProps = BaseFieldProps & {
 };
 
 function numberFromInput(value: string): number | null {
-  if (value.trim() === "") return null;
-  const parsed = Number(value);
+  const parsed = parseDecimal(value);
 
-  return Number.isFinite(parsed) ? parsed : null;
+  return parsed.ok ? parsed.value : null;
 }
 
 function NumberInputField({

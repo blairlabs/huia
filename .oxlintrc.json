@@ -357,6 +357,20 @@
       }
     },
     {
+      "files": [
+        "src/components/forms/**/*.ts",
+        "src/components/forms/**/*.tsx",
+        "src/components/settings/**/*.ts",
+        "src/components/settings/**/*.tsx",
+        "src/features/**/*-form.ts",
+        "src/features/**/*-form.tsx",
+        "src/features/printables/unit-*.tsx"
+      ],
+      "rules": {
+        "lectern/no-number-coercion": "error"
+      }
+    },
+    {
       "files": ["src/lib/format.ts"],
       "rules": {
         "no-restricted-globals": "off"

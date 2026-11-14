@@ -17,6 +17,7 @@ const RULES = [
   "no-comments",
   "route-max-lines",
   "text-and-row-primitives",
+  "no-number-coercion",
 ] as const;
 
 const longRouteSource = [
@@ -251,6 +252,19 @@ const allowed = [
   "src/routes/boundary.ts": {
     rule: "route-max-lines",
     source: boundaryRouteSource,
+  },
+  "src/features/example/example-form.ts": {
+    rule: "no-number-coercion",
+    source: `
+const whole = Number("1"); // bad
+const float = parseFloat("1.5"); // bad
+const int = parseInt("2", 10); // bad
+const memberFloat = Number.parseFloat("1.5"); // bad
+const memberInt = Number.parseInt("2", 10); // bad
+const checked = Number.isInteger(whole);
+const label = String(float);
+const shadow = { Number: (value: string) => value }.Number("1");
+`,
   },
 };
 

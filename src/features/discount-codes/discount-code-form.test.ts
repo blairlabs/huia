@@ -59,6 +59,42 @@ describe("discountCodeFormSchema", () => {
     ]);
   });
 
+  it.each([
+    ["", "Value is required"],
+    ["-", "Enter a number"],
+    ["-1", "Enter a number of 0 or more"],
+    ["1e2", "Enter a number"],
+    ["0", "Amount must be between $0.01 and the ticket price"],
+    ["0.004", "Amount must be between $0.01 and the ticket price"],
+  ])("never saves the amount %j as a free discount", (value, message) => {
+    expect(issuesFor({ type: "amount", value })).toEqual([{ path: ["value"], message }]);
+  });
+
+  it("saves an amount of 0.4 as 40 cents", () => {
+    expect(
+      discountCodeFormSchema(TICKET_PRICE_CENTS).parse({
+        ...formStateForCode(),
+        code: "save",
+        type: "amount",
+        value: "0.4",
+      }).value,
+    ).toBe(40);
+  });
+
+  it.each([
+    ["1.5", "Enter a whole number"],
+    ["1e2", "Enter a number"],
+    ["101", "Enter a whole percent between 1 and 100"],
+  ])("shows a field error for the percent %j", (value, message) => {
+    expect(issuesFor({ type: "percent", value })).toEqual([{ path: ["value"], message }]);
+  });
+
+  it.each(["-", "-1", "1e2"])("shows a field error for the maxUses %j", (maxUses) => {
+    expect(issuesFor({ maxUses })).toEqual([
+      { path: ["maxUses"], message: "Max uses must be a whole number of at least 1" },
+    ]);
+  });
+
   it("rejects a validity window that ends before it starts on the end field", () => {
     expect(issuesFor({ validFrom: "2026-11-02T10:00", validUntil: "2026-11-01T10:00" })).toEqual([
       { path: ["validUntil"], message: "The validity window must end after it starts" },

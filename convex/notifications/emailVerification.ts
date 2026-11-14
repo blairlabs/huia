@@ -4,7 +4,7 @@ import { internal } from "../_generated/api";
 import { internalMutation, internalQuery, type MutationCtx } from "../_generated/server";
 import {
   deriveEmailVerificationState,
-  emailVerificationFields,
+  emailVerificationValue,
   outstandingVerificationCode,
   transitionEmailVerification,
   type EmailVerificationEvent,
@@ -43,11 +43,9 @@ export async function applyEmailVerificationEvent(
   );
 
   if (transition.outcome !== "ignored") {
-    await ctx.db.patch(
-      "notifications",
-      notification._id,
-      emailVerificationFields(transition.state),
-    );
+    await ctx.db.patch("notifications", notification._id, {
+      verification: emailVerificationValue(transition.state),
+    });
   }
 
   return transition;

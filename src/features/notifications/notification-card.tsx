@@ -8,7 +8,6 @@ import {
   deriveNotificationDeliveryState,
   type NotificationDeliveryState,
 } from "@/shared/notification-delivery";
-import { deriveEmailVerificationState } from "@/shared/notification-verification";
 import { ActionConfirmationDialog } from "@/components/action-confirmation-dialog";
 import { Stack, Row } from "@/components/layout";
 import { Text } from "@/components/text";
@@ -26,13 +25,12 @@ type UnverifiedEmail = { address: string; error: string | null };
 function unverifiedEmail(notification: NotificationRecord): UnverifiedEmail | null {
   if (notification.connection.channel !== "email") return null;
 
-  const verification = deriveEmailVerificationState(notification, Date.now());
-
-  if (verification.kind === "verified") return null;
+  if (notification.verification.kind === "verified") return null;
 
   return {
     address: notification.connection.address,
-    error: verification.kind === "send-failed" ? verification.error : null,
+    error:
+      notification.verification.kind === "send-failed" ? notification.verification.error : null,
   };
 }
 

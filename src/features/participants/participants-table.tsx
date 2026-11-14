@@ -156,7 +156,7 @@ function buildFieldColumns(
 const checkInColumn: ColumnDef<DataTableFeatures, Registration> = {
   id: "checkIn",
   meta: { label: "Check-in" },
-  accessorFn: (row: Registration) => Boolean(row.ticket?.checkedInAt),
+  accessorFn: (row: Registration) => row.ticket?.checkIn.kind === "checked-in",
   header: ({ column }) => <SortableHeader label="Check-in" column={column} />,
   cell: ({ row }) => {
     const checked = Boolean(row.getValue("checkIn"));
@@ -165,7 +165,7 @@ const checkInColumn: ColumnDef<DataTableFeatures, Registration> = {
   },
   filterFn: (row, _columnId, filterValue: string) => {
     if (filterValue === "all") return true;
-    const checked = Boolean(row.original.ticket?.checkedInAt);
+    const checked = row.original.ticket?.checkIn.kind === "checked-in";
 
     return filterValue === "checked-in" ? checked : !checked;
   },

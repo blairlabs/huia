@@ -115,6 +115,7 @@ export async function insertRegistration(
     eventId: args.event._id,
     accessToken: nextFixtureKey("token"),
     totpSecret: nextFixtureKey("secret"),
+    checkIn: { kind: "not-checked-in" },
     updatedAt: now,
   });
 
@@ -182,10 +183,13 @@ export async function insertExpiredCheckout(
     attendeeEmail: `${nextFixtureKey("expired")}@example.com`,
     fieldValues: {},
     discountCodeId: args.discountCodeId,
-    discountUseReserved: args.discountCodeId !== undefined,
     amountCents: args.amountCents ?? 500,
     status: "pending",
-    seatHeld: args.seatHeld ?? false,
+    detail: {
+      kind: "pending",
+      seatHeld: args.seatHeld ?? false,
+      discountReserved: args.discountCodeId !== undefined,
+    },
     submissionKey: nextSubmissionKey(),
     stripeExpiresAt: Math.floor((now - 1_000) / 1_000),
     expiresAt: now - 1_000,

@@ -129,6 +129,27 @@ export const deliveryStatus = v.union(
   v.literal("failed"),
 );
 
+const notificationVerification = v.union(
+  v.object({ kind: v.literal("none") }),
+  v.object({
+    kind: v.literal("code-sent"),
+    code: v.string(),
+    expiresAt: v.number(),
+    sentAt: v.optional(v.number()),
+    attempts: v.number(),
+  }),
+  v.object({
+    kind: v.literal("send-failed"),
+    code: v.string(),
+    expiresAt: v.number(),
+    sentAt: v.optional(v.number()),
+    attempts: v.number(),
+    error: v.string(),
+  }),
+  v.object({ kind: v.literal("locked-out") }),
+  v.object({ kind: v.literal("verified"), verifiedAt: v.number() }),
+);
+
 const badgeLinePosition = v.union(v.literal("top"), v.literal("middle"), v.literal("bottom"));
 
 const badgeLineFontWeight = v.union(v.literal(400), v.literal(500), v.literal(600), v.literal(700));
@@ -138,6 +159,26 @@ const badgeDimensions = v.object({
   widthMm: v.number(),
   heightMm: v.number(),
 });
+
+const checkoutDetail = v.union(
+  v.object({
+    kind: v.literal("pending"),
+    seatHeld: v.boolean(),
+    discountReserved: v.boolean(),
+    attachingUntil: v.optional(v.number()),
+  }),
+  v.object({
+    kind: v.literal("completed"),
+    registrationId: v.id("registrations"),
+    completedAt: v.number(),
+    ticketHandoffOpen: v.boolean(),
+  }),
+  v.object({ kind: v.literal("expired") }),
+  v.object({
+    kind: v.literal("refunded"),
+    refundedAt: v.optional(v.number()),
+  }),
+);
 
 export default defineSchema({
   users: defineTable({
@@ -280,7 +321,6 @@ export default defineSchema({
     attendeeEmail: v.string(),
     fieldValues,
     discountCodeId: v.optional(v.id("discountCodes")),
-    discountUseReserved: v.optional(v.boolean()),
     amountCents: v.number(),
     status: v.union(
       v.literal("pending"),
@@ -288,13 +328,8 @@ export default defineSchema({
       v.literal("expired"),
       v.literal("refunded"),
     ),
-    seatHeld: v.boolean(),
+    detail: checkoutDetail,
     stripeSessionId: v.optional(v.string()),
-    attachingUntil: v.optional(v.number()),
-    registrationId: v.optional(v.id("registrations")),
-    completedAt: v.optional(v.number()),
-    ticketHandoffOpen: v.optional(v.boolean()),
-    refundedAt: v.optional(v.number()),
     refundFailedAt: v.optional(v.number()),
     submissionKey: v.string(),
     stripeExpiresAt: v.number(),
@@ -394,8 +429,14 @@ export default defineSchema({
     eventId: v.id("events"),
     accessToken: v.string(),
     totpSecret: v.string(),
-    checkedInAt: v.optional(v.number()),
-    checkedInBy: v.optional(v.id("memberships")),
+    checkIn: v.union(
+      v.object({ kind: v.literal("not-checked-in") }),
+      v.object({
+        kind: v.literal("checked-in"),
+        at: v.number(),
+        by: v.id("memberships"),
+      }),
+    ),
     updatedAt: v.number(),
   })
     .index("by_registration", ["registrationId"])
@@ -477,12 +518,7 @@ export default defineSchema({
         address: v.string(),
       }),
     ),
-    emailVerifiedAt: v.optional(v.number()),
-    emailVerificationCode: v.optional(v.string()),
-    emailVerificationSentAt: v.optional(v.number()),
-    emailVerificationExpiresAt: v.optional(v.number()),
-    emailVerificationAttempts: v.optional(v.number()),
-    emailVerificationError: v.optional(v.string()),
+    verification: notificationVerification,
     lastAttemptAt: v.optional(v.number()),
     lastSuccessAt: v.optional(v.number()),
     lastError: v.optional(v.string()),

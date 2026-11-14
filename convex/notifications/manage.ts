@@ -27,7 +27,8 @@ import { sendNotification } from "./delivery";
 import { brandFor, storedFingerprint, type NotificationTarget } from "./targets";
 import {
   EMAIL_VERIFICATION_REJECTION_MESSAGES,
-  emailVerificationFields,
+  emailVerificationValue,
+  redactedEmailVerification,
   deriveEmailVerificationState,
   transitionEmailVerification,
 } from "@/shared/notification-verification";
@@ -53,12 +54,10 @@ async function notificationsForOrg(ctx: QueryCtx, orgId: Id<"organizations">) {
 }
 
 function clientNotification(notification: Doc<"notifications">) {
-  const visible = { ...notification };
-
-  delete visible.emailVerificationCode;
-  delete visible.emailVerificationAttempts;
-
-  return visible;
+  return {
+    ...notification,
+    verification: redactedEmailVerification(notification.verification),
+  };
 }
 
 export const list = query({
@@ -88,24 +87,26 @@ export const create = zMutation({
 
     const verification =
       connection.channel === "email"
-        ? emailVerificationFields(
+        ? emailVerificationValue(
             transitionEmailVerification(
               { kind: "awaiting-code" },
               { type: "address-changed", code: newVerificationCode(), now },
             ).state,
           )
-        : null;
+        : { kind: "none" as const };
 
     const notificationId = await ctx.db.insert("notifications", {
       orgId: org._id,
       label,
       enabledEvents,
       connection,
-      ...verification,
+      verification,
       updatedAt: now,
     });
 
-    if (verification) await scheduleNotificationVerificationEmail(ctx, notificationId);
+    if (connection.channel === "email") {
+      await scheduleNotificationVerificationEmail(ctx, notificationId);
+    }
 
     return notificationId;
   },
@@ -136,29 +137,27 @@ export const update = zMutation({
       ? transitionNotificationDelivery(health, { type: "connection-changed" })
       : health;
 
-    const verification = deriveEmailVerificationState(existing, now);
-
-    const verificationFields =
+    const verification =
       connection.channel !== "email"
-        ? emailVerificationFields({ kind: "awaiting-code" })
-        : emailVerificationFields(
-            keepsVerification
-              ? verification
-              : transitionEmailVerification(verification, {
-                  type: "address-changed",
-                  code: newVerificationCode(),
-                  now,
-                }).state,
-          );
+        ? { kind: "none" as const }
+        : keepsVerification
+          ? existing.verification
+          : emailVerificationValue(
+              transitionEmailVerification(deriveEmailVerificationState(existing, now), {
+                type: "address-changed",
+                code: newVerificationCode(),
+                now,
+              }).state,
+            );
 
     await ctx.db.replace("notifications", existing._id, {
       orgId: org._id,
       label,
       enabledEvents,
       connection,
+      verification,
       updatedAt: now,
       ...notificationDeliveryFields(delivery),
-      ...verificationFields,
     });
 
     if (connection.channel === "email" && !keepsVerification) {

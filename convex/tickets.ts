@@ -51,7 +51,7 @@ export const getByAccessToken = query({
         accentColor: org.accentColor,
         iconUrl: await getIconUrl(ctx, org),
       },
-      checkedInAt: ticket.checkedInAt ?? null,
+      checkedInAt: ticket.checkIn.kind === "checked-in" ? ticket.checkIn.at : null,
     };
   },
 });
@@ -94,7 +94,7 @@ export const issueRollingQrPayload = query({
 
     if (!ticket) throw new ConvexError("Ticket not found");
 
-    if (ticket.checkedInAt !== undefined) {
+    if (ticket.checkIn.kind === "checked-in") {
       return {
         payload: null,
         expiresAt: null,

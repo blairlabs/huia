@@ -5,9 +5,7 @@ import {
   scheduleEventNotification,
 } from "../notifications/notificationTriggers";
 
-export type TicketCheckInState =
-  | { kind: "not-checked-in" }
-  | { kind: "checked-in"; checkedInAt: number; checkedInBy: Id<"memberships"> | undefined };
+export type TicketCheckInState = Doc<"tickets">["checkIn"];
 
 type CheckInRequested = { type: "check-in-requested"; at: number; membershipId: Id<"memberships"> };
 
@@ -30,14 +28,6 @@ export type TicketCheckInOptions = {
   now?: number;
 };
 
-export function deriveTicketCheckInState(
-  ticket: Pick<Doc<"tickets">, "checkedInAt" | "checkedInBy">,
-): TicketCheckInState {
-  if (ticket.checkedInAt === undefined) return { kind: "not-checked-in" };
-
-  return { kind: "checked-in", checkedInAt: ticket.checkedInAt, checkedInBy: ticket.checkedInBy };
-}
-
 export function transitionTicketCheckIn(
   state: TicketCheckInState,
   event: CheckInRequested,
@@ -57,7 +47,7 @@ export function transitionTicketCheckIn(
   switch (event.type) {
     case "check-in-requested": {
       if (state.kind === "checked-in") {
-        return { kind: "already-checked-in", checkedInAt: state.checkedInAt };
+        return { kind: "already-checked-in", checkedInAt: state.at };
       }
 
       return { kind: "checked-in", checkedInAt: event.at, membershipId: event.membershipId };
@@ -66,7 +56,7 @@ export function transitionTicketCheckIn(
     case "undo-requested": {
       if (state.kind === "not-checked-in") return { kind: "not-checked-in" };
 
-      return { kind: "undone", previousCheckedInAt: state.checkedInAt };
+      return { kind: "undone", previousCheckedInAt: state.at };
     }
   }
 }
@@ -93,13 +83,16 @@ async function applyTicketCheckInEvent(
   notify: boolean,
 ): Promise<TicketCheckInTransition> {
   const now = checkInEvent.at;
-  const transition = transitionTicketCheckIn(deriveTicketCheckInState(ticket), checkInEvent);
+  const transition = transitionTicketCheckIn(ticket.checkIn, checkInEvent);
 
   switch (transition.kind) {
     case "checked-in": {
       await ctx.db.patch("tickets", ticket._id, {
-        checkedInAt: transition.checkedInAt,
-        checkedInBy: transition.membershipId,
+        checkIn: {
+          kind: "checked-in",
+          at: transition.checkedInAt,
+          by: transition.membershipId,
+        },
         updatedAt: now,
       });
       await ctx.db.patch("events", event._id, {
@@ -114,8 +107,7 @@ async function applyTicketCheckInEvent(
 
     case "undone": {
       await ctx.db.patch("tickets", ticket._id, {
-        checkedInAt: undefined,
-        checkedInBy: undefined,
+        checkIn: { kind: "not-checked-in" },
         updatedAt: now,
       });
       await ctx.db.patch("events", event._id, {

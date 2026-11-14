@@ -71,6 +71,7 @@ async function seedEventWithRegistrations(
         eventId,
         accessToken: `token-${index}`,
         totpSecret: `secret-${index}`,
+        checkIn: { kind: "not-checked-in" },
         updatedAt: Date.now(),
       });
       registrationIds.push(registrationId);

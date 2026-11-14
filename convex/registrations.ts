@@ -547,7 +547,7 @@ async function registrationExportRow(ctx: QueryCtx, reg: Doc<"registrations">) {
     attendeeName: reg.attendeeName,
     attendeeEmail: reg.attendeeEmail,
     fieldValues: reg.fieldValues,
-    checkedIn: Boolean(ticket?.checkedInAt),
+    checkedIn: ticket?.checkIn.kind === "checked-in",
   };
 }
 
@@ -570,5 +570,5 @@ async function deleteRegistration(
   if (ticket) await ctx.db.delete("tickets", ticket._id);
   await ctx.db.delete("registrations", reg._id);
 
-  return Boolean(ticket?.checkedInAt);
+  return ticket?.checkIn.kind === "checked-in";
 }

@@ -23,7 +23,7 @@ function defaultValues(reg: Registration, fields: ParticipantField[]) {
   return {
     attendeeName: reg.attendeeName,
     attendeeEmail: reg.attendeeEmail,
-    checkedIn: Boolean(reg.ticket?.checkedInAt),
+    checkedIn: reg.ticket?.checkIn.kind === "checked-in",
     answers: initialAnswers(reg, fields),
   };
 }

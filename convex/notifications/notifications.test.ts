@@ -4,7 +4,7 @@ import type { EmailEvent, EmailId } from "@convex-dev/resend";
 import { convexTest, type TestConvex } from "convex-test";
 import { afterEach, expect, test, vi } from "vitest";
 import { api, internal } from "../_generated/api";
-import type { Id } from "../_generated/dataModel";
+import type { Doc, Id } from "../_generated/dataModel";
 import { buildDiscordNotification, parseDiscordWebhookUrl } from "@/shared/notification-discord";
 import { reserveDiscountUse } from "../discountCodes";
 import {
@@ -24,7 +24,7 @@ import {
 import {
   EMAIL_VERIFICATION_MAX_ATTEMPTS,
   EMAIL_VERIFICATION_TTL_MS,
-  emailVerificationFields,
+  emailVerificationValue,
   deriveEmailVerificationState,
   transitionEmailVerification,
   type EmailVerificationState,
@@ -256,20 +256,39 @@ async function outboxEmailsTo(t: TestConvex<typeof schema>, to: string) {
   return (await outboxEmails(t)).filter((email) => email.to === to);
 }
 
+function outstandingCode(
+  notification: { verification: Doc<"notifications">["verification"] } | null,
+): string | null {
+  const verification = notification?.verification;
+
+  switch (verification?.kind) {
+    case "code-sent":
+    case "send-failed":
+      return verification.code;
+    default:
+      return null;
+  }
+}
+
+function verificationCode(
+  notification: { verification: Doc<"notifications">["verification"] } | null,
+): string {
+  return outstandingCode(notification) ?? "missing";
+}
+
 async function verifyEmailNotification(
   t: TestConvex<typeof schema>,
   identity: { subject: string },
   notificationId: Id<"notifications">,
 ) {
   const notification = await emailNotification(t, notificationId);
+  const code = outstandingCode(notification);
 
-  if (!notification?.emailVerificationCode) {
-    throw new Error("Expected a verification code");
-  }
+  if (code === null) throw new Error("Expected a verification code");
 
   const result = await t.withIdentity(identity).mutation(api.notifications.manage.verifyEmail, {
     notificationId,
-    code: notification.emailVerificationCode,
+    code,
   });
 
   if (!result.ok) throw new Error(result.error);
@@ -646,7 +665,7 @@ test("a paid checkout completion notifies once", async () => {
       fieldValues: {},
       amountCents: event.ticketPriceCents,
       status: "pending",
-      seatHeld: false,
+      detail: { kind: "pending", seatHeld: false, discountReserved: false },
       stripeSessionId,
       submissionKey: nextSubmissionKey(),
       stripeExpiresAt: Math.floor(now / 1_000) + 1_800,
@@ -983,6 +1002,7 @@ async function insertNotificationForOtherOrg(
       orgId: org._id,
       enabledEvents: ["registration.created"],
       connection: { channel: "discord", webhookUrl: REPLACEMENT_DISCORD_URL },
+      verification: { kind: "none" },
       updatedAt: Date.now(),
     });
   });
@@ -1253,7 +1273,7 @@ test("a paid checkout notifies with the amount", async () => {
       fieldValues: {},
       amountCents: event.ticketPriceCents,
       status: "pending",
-      seatHeld: false,
+      detail: { kind: "pending", seatHeld: false, discountReserved: false },
       stripeSessionId,
       submissionKey: nextSubmissionKey(),
       stripeExpiresAt: Math.floor(now / 1_000) + 1_800,
@@ -1289,7 +1309,7 @@ test("refunds notify once and failed refunds are distinguishable", async () => {
       fieldValues: {},
       amountCents: 2_500,
       status: "refunded",
-      seatHeld: false,
+      detail: { kind: "refunded" },
       stripeSessionId: "cs_test_refund",
       submissionKey: nextSubmissionKey(),
       stripeExpiresAt: Math.floor(now / 1_000) + 1_800,
@@ -1532,7 +1552,7 @@ test("importing into a reclaimed last seat sends both space and full notices", a
       fieldValues: {},
       amountCents: 0,
       status: "pending",
-      seatHeld: true,
+      detail: { kind: "pending", seatHeld: true, discountReserved: false },
       stripeSessionId: "cs_expired_hold",
       submissionKey: nextSubmissionKey(),
       stripeExpiresAt: Math.floor(now / 1_000) - 1,
@@ -1578,15 +1598,17 @@ test("an email Notification verifies its address and delivers only safe facts", 
   const notificationId = await createEmailNotification(t, identity);
   const created = await emailNotification(t, notificationId);
 
-  expect(created?.emailVerificationCode).toMatch(/^\d{6}$/u);
-  expect(created?.emailVerifiedAt).toBeUndefined();
-  expect(created?.emailVerificationSentAt).toBeTruthy();
+  expect(created?.verification).toMatchObject({
+    kind: "code-sent",
+    code: expect.stringMatching(/^\d{6}$/u),
+    sentAt: expect.any(Number),
+  });
 
   const verificationInbox = await outboxEmailsTo(t, EMAIL_ADDRESS);
   expect(verificationInbox).toHaveLength(1);
   expect(verificationInbox[0]?.to).toBe(EMAIL_ADDRESS);
   expect(verificationInbox[0]?.subject).toContain("Verify your email");
-  expect(verificationInbox[0]?.html).toContain(created?.emailVerificationCode ?? "missing");
+  expect(verificationInbox[0]?.html).toContain(verificationCode(created));
   expect(verificationInbox[0]?.html).toContain(
     "this address was added to notifications for Test Organisation",
   );
@@ -1604,8 +1626,10 @@ test("an email Notification verifies its address and delivers only safe facts", 
   await verifyEmailNotification(t, identity, notificationId);
 
   const verified = await emailNotification(t, notificationId);
-  expect(verified?.emailVerifiedAt).toBeTruthy();
-  expect(verified?.emailVerificationCode).toBeUndefined();
+  expect(verified?.verification).toMatchObject({
+    kind: "verified",
+    verifiedAt: expect.any(Number),
+  });
 
   const ticket = await t.run(async (ctx) => await ctx.db.query("tickets").first());
 
@@ -1663,9 +1687,11 @@ test("list never returns the email verification code", async () => {
   const stored = await emailNotification(t, notificationId);
 
   expect(listed?._id).toBe(notificationId);
-  expect(listed).not.toHaveProperty("emailVerificationCode");
-  expect(listed).not.toHaveProperty("emailVerificationAttempts");
-  expect(stored?.emailVerificationCode).toMatch(/^\d{6}$/u);
+  expect(listed?.verification).not.toHaveProperty("code");
+  expect(stored?.verification).toMatchObject({
+    kind: "code-sent",
+    code: expect.stringMatching(/^\d{6}$/u),
+  });
 });
 
 test("a Resend failure event is recorded on the email Notification", async () => {
@@ -1710,7 +1736,10 @@ test("a failed verification email event is recorded on the Notification", async 
   });
 
   const saved = await emailNotification(t, notificationId);
-  expect(saved?.emailVerificationError).toBe("Email bounced: No such mailbox");
+  expect(saved?.verification).toMatchObject({
+    kind: "send-failed",
+    error: "Email bounced: No such mailbox",
+  });
 });
 
 test("a failed email delivery is recorded on the Notification", async () => {
@@ -1722,7 +1751,10 @@ test("a failed email delivery is recorded on the Notification", async () => {
   const notificationId = await createEmailNotification(t, identity);
   const created = await emailNotification(t, notificationId);
 
-  expect(created?.emailVerificationError).toBe("Email delivery is not configured");
+  expect(created?.verification).toMatchObject({
+    kind: "send-failed",
+    error: "Email delivery is not configured",
+  });
 
   await verifyEmailNotification(t, identity, notificationId);
   await t.mutation(api.registrations.register, {
@@ -1745,7 +1777,7 @@ test("email verification rejects a wrong or expired code", async () => {
   const { identity } = await seedEvent(t);
   const notificationId = await createEmailNotification(t, identity);
   const created = await emailNotification(t, notificationId);
-  const wrongCode = created?.emailVerificationCode === "000000" ? "111111" : "000000";
+  const wrongCode = verificationCode(created) === "000000" ? "111111" : "000000";
 
   await expect(
     t.withIdentity(identity).mutation(api.notifications.manage.verifyEmail, {
@@ -1754,16 +1786,28 @@ test("email verification rejects a wrong or expired code", async () => {
     }),
   ).resolves.toEqual({ ok: false, error: "That verification code is not correct" });
 
+  if (!created || created.verification.kind !== "code-sent") {
+    throw new Error("Expected a verification code");
+  }
+
+  const issued = created.verification;
+
   await t.run(async (ctx) => {
     await ctx.db.patch("notifications", notificationId, {
-      emailVerificationExpiresAt: Date.now() - 1,
+      verification: {
+        kind: "code-sent",
+        code: issued.code,
+        expiresAt: Date.now() - 1,
+        sentAt: issued.sentAt,
+        attempts: issued.attempts,
+      },
     });
   });
 
   await expect(
     t.withIdentity(identity).mutation(api.notifications.manage.verifyEmail, {
       notificationId,
-      code: created?.emailVerificationCode ?? "missing",
+      code: verificationCode(created),
     }),
   ).resolves.toEqual({
     ok: false,
@@ -1777,7 +1821,7 @@ test("email verification locks out repeated wrong guesses", async () => {
   const { identity } = await seedEvent(t);
   const notificationId = await createEmailNotification(t, identity);
   const created = await emailNotification(t, notificationId);
-  const wrongCode = created?.emailVerificationCode === "000000" ? "111111" : "000000";
+  const wrongCode = verificationCode(created) === "000000" ? "111111" : "000000";
 
   for (let attempt = 0; attempt < 4; attempt += 1) {
     await expect(
@@ -1799,12 +1843,12 @@ test("email verification locks out repeated wrong guesses", async () => {
   });
 
   const locked = await emailNotification(t, notificationId);
-  expect(locked?.emailVerificationCode).toBeUndefined();
+  expect(locked?.verification).toEqual({ kind: "locked-out" });
 
   await expect(
     t.withIdentity(identity).mutation(api.notifications.manage.verifyEmail, {
       notificationId,
-      code: created?.emailVerificationCode ?? "missing",
+      code: verificationCode(created),
     }),
   ).resolves.toEqual({ ok: false, error: "Request a new verification code" });
 
@@ -1816,9 +1860,12 @@ test("email verification locks out repeated wrong guesses", async () => {
   const resent = await emailNotification(t, notificationId);
   const emails = await outboxEmailsTo(t, EMAIL_ADDRESS);
 
-  expect(resent?.emailVerificationCode).toMatch(/^\d{6}$/u);
+  expect(resent?.verification).toMatchObject({
+    kind: "code-sent",
+    code: expect.stringMatching(/^\d{6}$/u),
+  });
   expect(emails).toHaveLength(2);
-  expect(emails[1]?.html).toContain(resent?.emailVerificationCode ?? "missing");
+  expect(emails[1]?.html).toContain(verificationCode(resent));
 });
 
 test("editing an email Notification keeps verification unless the address changes", async () => {
@@ -1836,7 +1883,7 @@ test("editing an email Notification keeps verification unless the address change
     enabledEvents: ["waitlist.joined"],
   });
 
-  expect((await emailNotification(t, notificationId))?.emailVerifiedAt).toBeTruthy();
+  expect((await emailNotification(t, notificationId))?.verification.kind).toBe("verified");
 
   await t.withIdentity(identity).mutation(api.notifications.manage.update, {
     notificationId,
@@ -1846,14 +1893,16 @@ test("editing an email Notification keeps verification unless the address change
   });
 
   const changed = await emailNotification(t, notificationId);
-  expect(changed?.emailVerifiedAt).toBeUndefined();
-  expect(changed?.emailVerificationCode).toMatch(/^\d{6}$/u);
+  expect(changed?.verification).toMatchObject({
+    kind: "code-sent",
+    code: expect.stringMatching(/^\d{6}$/u),
+  });
 
   await t.finishAllScheduledFunctions(() => {});
 
   const emails = await outboxEmailsTo(t, REPLACEMENT_EMAIL_ADDRESS);
   expect(emails).toHaveLength(1);
-  expect(emails[0]?.html).toContain(changed?.emailVerificationCode ?? "missing");
+  expect(emails[0]?.html).toContain(verificationCode(changed));
 });
 
 test("sendTest waits for the email address to be verified", async () => {
@@ -1911,9 +1960,12 @@ function deliveredEvent(id: EmailId): EmailEvent {
 }
 
 test("email verification runs from a fresh code to a verified address", () => {
-  const empty = emailVerificationFields({ kind: "awaiting-code" });
+  const empty = emailVerificationValue({ kind: "awaiting-code" });
 
-  expect(deriveEmailVerificationState(empty, VERIFICATION_NOW)).toEqual({ kind: "awaiting-code" });
+  expect(empty).toEqual({ kind: "none" });
+  expect(deriveEmailVerificationState({ verification: empty }, VERIFICATION_NOW)).toEqual({
+    kind: "awaiting-code",
+  });
 
   const issued = issuedVerificationState();
 
@@ -1936,11 +1988,10 @@ test("email verification runs from a fresh code to a verified address", () => {
   expect(transition.outcome).toBe("applied");
   expect(transition.state).toEqual({ kind: "verified", verifiedAt: VERIFICATION_NOW + 1_000 });
 
-  const fields = emailVerificationFields(transition.state);
+  const verification = emailVerificationValue(transition.state);
 
-  expect(fields.emailVerificationCode).toBeUndefined();
-  expect(fields.emailVerificationAttempts).toBeUndefined();
-  expect(deriveEmailVerificationState(fields, VERIFICATION_NOW + 1_000)).toEqual({
+  expect(verification).toEqual({ kind: "verified", verifiedAt: VERIFICATION_NOW + 1_000 });
+  expect(deriveEmailVerificationState({ verification }, VERIFICATION_NOW + 1_000)).toEqual({
     kind: "verified",
     verifiedAt: VERIFICATION_NOW + 1_000,
   });
@@ -1960,12 +2011,17 @@ test("a wrong verification code records an attempt and keeps the code outstandin
 
   expect(transition).toMatchObject({ outcome: "rejected", reason: "wrong-code" });
 
-  const fields = emailVerificationFields(transition.state);
+  const verification = emailVerificationValue(transition.state);
 
-  expect(fields.emailVerificationCode).toBe("123456");
-  expect(fields.emailVerificationAttempts).toBe(1);
-  expect(fields.emailVerificationSentAt).toBe(VERIFICATION_NOW + 500);
-  expect(deriveEmailVerificationState(fields, VERIFICATION_NOW + 1_000).kind).toBe("code-sent");
+  expect(verification).toMatchObject({
+    kind: "code-sent",
+    code: "123456",
+    attempts: 1,
+    sentAt: VERIFICATION_NOW + 500,
+  });
+  expect(deriveEmailVerificationState({ verification }, VERIFICATION_NOW + 1_000).kind).toBe(
+    "code-sent",
+  );
 });
 
 test("the last allowed wrong code locks the address out", () => {
@@ -1991,11 +2047,10 @@ test("the last allowed wrong code locks the address out", () => {
   expect(locked).toMatchObject({ outcome: "rejected", reason: "locked-out" });
   expect(locked.state).toEqual({ kind: "locked-out" });
 
-  const fields = emailVerificationFields(locked.state);
+  const verification = emailVerificationValue(locked.state);
 
-  expect(fields.emailVerificationCode).toBeUndefined();
-  expect(fields.emailVerificationAttempts).toBe(0);
-  expect(deriveEmailVerificationState(fields, VERIFICATION_NOW).kind).toBe("locked-out");
+  expect(verification).toEqual({ kind: "locked-out" });
+  expect(deriveEmailVerificationState({ verification }, VERIFICATION_NOW).kind).toBe("locked-out");
   expect(
     transitionEmailVerification(locked.state, {
       type: "code-entered",
@@ -2006,19 +2061,25 @@ test("the last allowed wrong code locks the address out", () => {
 });
 
 test("an expired code is refused and leaves the outstanding code alone", () => {
-  const fields = emailVerificationFields(issuedVerificationState());
+  const verification = emailVerificationValue(issuedVerificationState());
   const later = VERIFICATION_NOW + EMAIL_VERIFICATION_TTL_MS + 1;
 
-  expect(deriveEmailVerificationState(fields, later).kind).toBe("expired");
+  expect(deriveEmailVerificationState({ verification }, later).kind).toBe("expired");
 
-  const transition = transitionEmailVerification(deriveEmailVerificationState(fields, later), {
-    type: "code-entered",
-    code: "123456",
-    now: later,
-  });
+  const transition = transitionEmailVerification(
+    deriveEmailVerificationState({ verification }, later),
+    {
+      type: "code-entered",
+      code: "123456",
+      now: later,
+    },
+  );
 
   expect(transition).toMatchObject({ outcome: "rejected", reason: "expired" });
-  expect(emailVerificationFields(transition.state).emailVerificationCode).toBe("123456");
+  expect(emailVerificationValue(transition.state)).toMatchObject({
+    kind: "code-sent",
+    code: "123456",
+  });
 });
 
 test("resending replaces a locked-out code and leaves a verified address alone", () => {
@@ -2073,7 +2134,10 @@ test("a new connection address discards an earlier verification", () => {
       attempts: 0,
     },
   });
-  expect(emailVerificationFields(changed.state).emailVerifiedAt).toBeUndefined();
+  expect(emailVerificationValue(changed.state)).toMatchObject({
+    kind: "code-sent",
+    code: "654321",
+  });
 });
 
 test("a verification email that cannot be sent keeps the code and records the error", () => {
@@ -2082,9 +2146,9 @@ test("a verification email that cannot be sent keeps the code and records the er
     error: "Email delivery is not configured",
   });
 
-  const fields = emailVerificationFields(failed.state);
+  const verification = emailVerificationValue(failed.state);
 
-  expect(deriveEmailVerificationState(fields, VERIFICATION_NOW)).toEqual({
+  expect(deriveEmailVerificationState({ verification }, VERIFICATION_NOW)).toEqual({
     kind: "send-failed",
     code: {
       code: "123456",
@@ -2101,10 +2165,16 @@ test("a verification email that cannot be sent keeps the code and records the er
   });
 
   expect(sent.state.kind).toBe("code-sent");
-  expect(emailVerificationFields(sent.state).emailVerificationError).toBeUndefined();
-  expect(emailVerificationFields(sent.state).emailVerificationSentAt).toBe(VERIFICATION_NOW + 5);
+  expect(emailVerificationValue(sent.state)).toEqual({
+    kind: "code-sent",
+    code: "123456",
+    expiresAt: VERIFICATION_NOW + EMAIL_VERIFICATION_TTL_MS,
+    sentAt: VERIFICATION_NOW + 5,
+    attempts: 0,
+  });
   expect(
-    deriveEmailVerificationState(fields, VERIFICATION_NOW + EMAIL_VERIFICATION_TTL_MS + 1).kind,
+    deriveEmailVerificationState({ verification }, VERIFICATION_NOW + EMAIL_VERIFICATION_TTL_MS + 1)
+      .kind,
   ).toBe("send-failed");
   expect(
     transitionEmailVerification(

@@ -1,6 +1,5 @@
 import type { Id } from "@/convex/_generated/dataModel";
 import type { MutationCtx } from "@/convex/_generated/server";
-import { LIST_LIMIT } from "@/shared/limits";
 import { getOrganization } from "@/convex/lib/auth";
 
 export type PendingUploadRow =
@@ -124,12 +123,14 @@ export async function claimSponsorLogoStorage(
     storageId: Id<"_storage">;
   },
 ): Promise<void> {
-  const uploads = await ctx.db
+  const claimed = await ctx.db
     .query("printableSponsorLogoUploads")
-    .withIndex("by_template", (q) => q.eq("templateId", templateId))
-    .take(LIST_LIMIT);
+    .withIndex("by_template_and_claimed_storage", (q) =>
+      q.eq("templateId", templateId).eq("claimedStorageId", storageId),
+    )
+    .first();
 
-  if (uploads.some((upload) => upload.claimedStorageId === storageId)) return;
+  if (claimed) return;
 
   const now = Date.now();
   await ctx.db.insert("printableSponsorLogoUploads", {

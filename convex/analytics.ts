@@ -3,7 +3,7 @@ import { query } from "@/convex/_generated/server";
 import { requireAdmin } from "@/convex/lib/auth";
 import { getEventWithMembership } from "@/convex/lib/events";
 import { isPublicEventStatus } from "@/shared/event-status";
-import { LIST_LIMIT } from "@/shared/limits";
+import { CAPPED_LIST_READ_LIMIT, toCappedList } from "@/shared/capped-list";
 
 export const forEvent = query({
   args: { eventId: v.id("events") },
@@ -28,10 +28,12 @@ export const forOrg = query({
   handler: async (ctx, { orgId }) => {
     await requireAdmin(ctx, orgId);
 
-    const events = await ctx.db
-      .query("events")
-      .withIndex("by_org", (q) => q.eq("orgId", orgId))
-      .take(LIST_LIMIT);
+    const { rows: events, truncated: capped } = toCappedList(
+      await ctx.db
+        .query("events")
+        .withIndex("by_org", (q) => q.eq("orgId", orgId))
+        .take(CAPPED_LIST_READ_LIMIT),
+    );
 
     let totalRegistrations = 0;
     let totalCheckedIn = 0;
@@ -44,9 +46,9 @@ export const forOrg = query({
     return {
       events: events.length,
       publicEvents: events.filter((e) => isPublicEventStatus(e.status)).length,
-      acceptingEvents: events.filter((e) => e.status === "accepting").length,
       totalRegistrations,
       totalCheckedIn,
+      capped,
     };
   },
 });

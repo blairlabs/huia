@@ -269,13 +269,13 @@ export const removeSponsorLogo = mutation({
 
     const uploads = await ctx.db
       .query("printableSponsorLogoUploads")
-      .withIndex("by_template", (q) => q.eq("templateId", template._id))
+      .withIndex("by_template_and_claimed_storage", (q) =>
+        q.eq("templateId", template._id).eq("claimedStorageId", storageId),
+      )
       .take(LIST_LIMIT);
 
     await Promise.all(
-      uploads
-        .filter((upload) => upload.claimedStorageId === storageId)
-        .map((upload) => ctx.db.delete("printableSponsorLogoUploads", upload._id)),
+      uploads.map((upload) => ctx.db.delete("printableSponsorLogoUploads", upload._id)),
     );
 
     await ctx.db.patch("printableTemplates", template._id, {

@@ -250,10 +250,10 @@ export default defineSchema({
     heldCount: v.number(),
     updatedAt: v.number(),
   })
-    // eslint-disable-next-line @convex-dev/no-duplicate-indexes -- by_org lists events by creation time; by_org_and_status filters by status.
+    // eslint-disable-next-line @convex-dev/no-duplicate-indexes -- by_org lists events by creation time; by_org_and_status_and_updated_at lists one status by last edit.
     .index("by_org", ["orgId"])
     .index("by_slug", ["slug"])
-    .index("by_org_and_status", ["orgId", "status"])
+    .index("by_org_and_status_and_updated_at", ["orgId", "status", "updatedAt"])
     .index("by_org_is_public_last_day_sort", ["orgId", "isPublic", "lastDaySort"])
     .index("by_banner_storage", ["bannerStorageId"])
     .index("by_preview_token", ["previewToken"]),
@@ -380,7 +380,7 @@ export default defineSchema({
     claimedStorageId: v.optional(v.id("_storage")),
     updatedAt: v.number(),
   })
-    .index("by_template", ["templateId"])
+    .index("by_template_and_claimed_storage", ["templateId", "claimedStorageId"])
     .index("by_event", ["eventId"])
     .index("by_claimed_storage", ["claimedStorageId"])
     .index("by_pending_storage", ["pendingStorageId"])

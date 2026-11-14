@@ -32,6 +32,7 @@ function OrgOverview() {
   const isNotFound = org === null;
   const isStatsLoading = stats === undefined;
   const isWorkingSetLoading = workingSet === undefined;
+  const statSuffix = stats?.capped ? "+" : undefined;
 
   if (isLoading) return <DashboardContentSkeleton />;
 
@@ -50,14 +51,30 @@ function OrgOverview() {
       </Row>
 
       <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
-        <StatCard label="Events" value={stats?.events} loading={isStatsLoading} />
-        <StatCard label="Public" value={stats?.publicEvents} loading={isStatsLoading} />
+        <StatCard
+          label="Events"
+          value={stats?.events}
+          suffix={statSuffix}
+          loading={isStatsLoading}
+        />
+        <StatCard
+          label="Public"
+          value={stats?.publicEvents}
+          suffix={statSuffix}
+          loading={isStatsLoading}
+        />
         <StatCard
           label="Registrations"
           value={stats?.totalRegistrations}
+          suffix={statSuffix}
           loading={isStatsLoading}
         />
-        <StatCard label="Checked in" value={stats?.totalCheckedIn} loading={isStatsLoading} />
+        <StatCard
+          label="Checked in"
+          value={stats?.totalCheckedIn}
+          suffix={statSuffix}
+          loading={isStatsLoading}
+        />
       </div>
 
       <Stack gap={3}>

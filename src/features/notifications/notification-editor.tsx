@@ -25,6 +25,7 @@ export function NotificationEditor({ notificationId }: { notificationId?: string
 
   return (
     <SettingsPage
+      className="max-w-5xl"
       title={notification ? "Edit notification" : "Add notification"}
       description="Choose where messages are delivered and which activity sends a notification."
       autoSave={false}

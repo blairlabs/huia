@@ -1,7 +1,7 @@
 import { useMutation } from "convex/react";
 import { toast, toastError } from "@/lib/toast";
 import { z } from "zod";
-import { InfoIcon } from "lucide-react";
+import { ChevronDownIcon } from "lucide-react";
 import { api } from "@/convex/_generated/api";
 import {
   NOTIFICATION_EVENT_GROUPS,
@@ -24,7 +24,7 @@ import { Stack, Row } from "@/components/layout";
 import { Text } from "@/components/text";
 import { Button } from "@/components/ui/button";
 import { Checkbox } from "@/components/ui/checkbox";
-import { Tooltip, TooltipPopup, TooltipProvider, TooltipTrigger } from "@/components/ui/tooltip";
+import { Card, CardHeader, CardTitle, CardPanel } from "@/components/ui/card";
 import type { NotificationRecord } from "@/features/notifications/notification-types";
 
 const notificationSchema = z
@@ -50,31 +50,6 @@ const notificationSchema = z
 type NotificationDraft = z.input<typeof notificationSchema>;
 
 type EventSelection = Record<NotificationEventType, boolean>;
-
-function HelpTip({ label, description }: { label: string; description: string }) {
-  return (
-    <TooltipProvider delay={150}>
-      <Tooltip>
-        <TooltipTrigger
-          render={
-            <Button
-              type="button"
-              variant="ghost"
-              size="icon-xs"
-              aria-label={`About ${label}`}
-              className="size-5 rounded-full text-muted-foreground hover:text-foreground"
-            />
-          }
-        >
-          <InfoIcon size={14} />
-        </TooltipTrigger>
-        <TooltipPopup side="top" className="max-w-64">
-          {description}
-        </TooltipPopup>
-      </Tooltip>
-    </TooltipProvider>
-  );
-}
 
 function isEventSelection(value: Record<string, boolean | undefined>): value is EventSelection {
   return NOTIFICATION_EVENT_KEYS.every((kind) => value[kind] !== undefined);
@@ -140,16 +115,25 @@ function EventPicker({
   }
 
   return (
-    <Stack gap={2}>
-      <Row className="flex-wrap justify-between">
-        <Row gap={1}>
+    <Stack gap={4}>
+      <Row className="flex-wrap items-start justify-between gap-y-3">
+        <Stack gap={1}>
           <Text className="text-sm font-medium text-foreground">Events</Text>
-          <HelpTip
-            label="Events"
-            description="Choose which activity sends a message to this Notification."
-          />
-        </Row>
+          <Text variant="muted" className="text-xs">
+            Choose which activity sends a message.
+          </Text>
+        </Stack>
         <Row gap={1}>
+          <Button
+            type="button"
+            variant="outline"
+            size="sm"
+            onClick={() =>
+              onChange(eventSelection((kind) => notificationEventDefinition(kind).recommended))
+            }
+          >
+            Recommended
+          </Button>
           <Button
             type="button"
             variant="ghost"
@@ -171,15 +155,38 @@ function EventPicker({
         </Row>
       </Row>
 
-      <div>
+      <Stack gap={3}>
         {NOTIFICATION_EVENT_GROUPS.map((group, index) => {
           const groupKinds = group.definitions.map((definition) => definition.kind);
           const groupSelected = groupKinds.filter((kind) => events[kind]).length;
 
           return (
-            <section key={group.key} className={index === 0 ? undefined : "mt-4"}>
-              <Row className="mb-1.5 justify-between">
-                <Text className="text-xs font-medium text-muted-foreground">{group.label}</Text>
+            <Card
+              key={group.key}
+              render={<details open={index === 0} />}
+              className="group/category"
+            >
+              <CardHeader
+                render={
+                  <summary
+                    aria-label={`${group.label}: ${groupSelected} of ${groupKinds.length} selected`}
+                  />
+                }
+                className="flex cursor-pointer list-none flex-row items-center justify-between gap-4 rounded-2xl p-5 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring [&::-webkit-details-marker]:hidden"
+              >
+                <CardTitle render={<span />}>{group.label}</CardTitle>
+                <Row gap={3}>
+                  <Text variant="muted" className="text-xs tabular-nums">
+                    {groupSelected} of {groupKinds.length} selected
+                  </Text>
+                  <ChevronDownIcon
+                    aria-hidden="true"
+                    size={16}
+                    className="shrink-0 text-muted-foreground group-open/category:rotate-180"
+                  />
+                </Row>
+              </CardHeader>
+              <CardPanel className="px-5 pb-5">
                 <Row gap={1}>
                   <Button
                     type="button"
@@ -201,31 +208,40 @@ function EventPicker({
                     None
                   </Button>
                 </Row>
-              </Row>
-              <div className="grid gap-x-4 gap-y-0.5 sm:grid-cols-2">
-                {group.definitions.map((definition) => {
-                  const id = `notification-event-${definition.kind}`;
+                <div className="mt-3 flex flex-col gap-1">
+                  {group.definitions.map((definition) => {
+                    const id = `notification-event-${definition.kind}`;
 
-                  return (
-                    <Row key={definition.kind} className="gap-1.5 py-0.5">
-                      <Checkbox
-                        id={id}
-                        checked={events[definition.kind]}
-                        onCheckedChange={(checked) => update(definition.kind, checked)}
-                      />
-                      <label htmlFor={id} className="cursor-pointer text-sm leading-snug">
-                        {definition.label}
-                      </label>
-                      <HelpTip label={definition.label} description={definition.description} />
-                    </Row>
-                  );
-                })}
-              </div>
-            </section>
+                    return (
+                      <Row key={definition.kind} className="items-start gap-3 py-2.5">
+                        <Checkbox
+                          id={id}
+                          className="mt-0.5"
+                          checked={events[definition.kind]}
+                          onCheckedChange={(checked) => update(definition.kind, checked)}
+                        />
+                        <label
+                          htmlFor={id}
+                          className="flex cursor-pointer flex-col gap-1 text-sm leading-snug"
+                        >
+                          <span>{definition.label}</span>
+                          <Text as="span" variant="caption" className="leading-relaxed">
+                            {definition.description}
+                          </Text>
+                        </label>
+                      </Row>
+                    );
+                  })}
+                </div>
+              </CardPanel>
+            </Card>
           );
         })}
-      </div>
+      </Stack>
 
+      <Text variant="muted" className="text-xs">
+        {selectedCount} events selected
+      </Text>
       {selectedCount === 0 ? (
         <Text variant="muted" className="text-xs text-destructive">
           Choose at least one event.
@@ -239,8 +255,14 @@ function NotificationFormFields() {
   const form = useAppFormContext({ defaultValues: notificationDraft(undefined) });
 
   return (
-    <div className="grid gap-5 sm:grid-cols-[minmax(0,15rem)_minmax(0,1fr)]">
-      <Stack gap={4}>
+    <div className="grid items-start gap-10 lg:grid-cols-[minmax(0,18rem)_minmax(0,1fr)] lg:gap-12">
+      <Stack gap={6}>
+        <Stack gap={1}>
+          <Text className="text-sm font-medium text-foreground">Destination</Text>
+          <Text variant="muted" className="text-xs">
+            Where should we send your notifications?
+          </Text>
+        </Stack>
         <form.AppField name="channel">
           {(field) => (
             <field.SelectField

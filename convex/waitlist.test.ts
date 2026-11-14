@@ -1,5 +1,6 @@
 /// <reference types="vite/client" />
 import { convexTest } from "convex-test";
+import { register as registerRateLimiter } from "@convex-dev/rate-limiter/test";
 import { expect, test } from "vitest";
 import { api, internal } from "@/convex/_generated/api";
 import type { Doc } from "@/convex/_generated/dataModel";
@@ -47,6 +48,7 @@ async function seedWaitlist(t: ReturnType<typeof convexTest>, entriesPerEvent: n
 
 test("removeMany deletes the entries once each and lowers the waitlist count", async () => {
   const t = convexTest(schema, modules);
+  registerRateLimiter(t);
   const { identity, events, entryIds } = await seedWaitlist(t, 3);
   const [first, second] = entryIds[0];
 
@@ -68,6 +70,7 @@ test("removeMany deletes the entries once each and lowers the waitlist count", a
 
 test("removeMany refuses a caller who is not a member", async () => {
   const t = convexTest(schema, modules);
+  registerRateLimiter(t);
   const { entryIds } = await seedWaitlist(t, 2);
 
   await expect(
@@ -79,6 +82,7 @@ test("removeMany refuses a caller who is not a member", async () => {
 
 test("removeMany refuses entries from different events", async () => {
   const t = convexTest(schema, modules);
+  registerRateLimiter(t);
   const { identity, entryIds } = await seedWaitlist(t, 2);
 
   await expect(
@@ -90,6 +94,7 @@ test("removeMany refuses entries from different events", async () => {
 
 test("importBatch reports a row's attendee error as readable text", async () => {
   const t = convexTest(schema, modules);
+  registerRateLimiter(t);
   const { identity, events } = await seedWaitlist(t, 0);
 
   const result = await t.withIdentity(identity).mutation(api.waitlist.importBatch, {
@@ -108,6 +113,7 @@ test("importBatch reports a row's attendee error as readable text", async () => 
 
 test("join rejects an invalid email with the shared Zod error shape", async () => {
   const t = convexTest(schema, modules);
+  registerRateLimiter(t);
   const { events } = await seedWaitlist(t, 0);
 
   await expect(
@@ -272,6 +278,7 @@ test("email-changed resets every notification state to idle", () => {
 
 test("queueNotificationBatch skips an already-notified entry without rewriting it", async () => {
   const t = convexTest(schema, modules);
+  registerRateLimiter(t);
 
   const seeded = await t.run(async (ctx) => {
     const org = await insertOrganization(ctx);
@@ -310,6 +317,7 @@ test("queueNotificationBatch skips an already-notified entry without rewriting i
 
 test("queueNotificationBatch reaches an idle entry behind a full batch of notified entries", async () => {
   const t = convexTest(schema, modules);
+  registerRateLimiter(t);
 
   const seeded = await t.run(async (ctx) => {
     const org = await insertOrganization(ctx);
@@ -344,6 +352,7 @@ test("queueNotificationBatch reaches an idle entry behind a full batch of notifi
 
 test("queueNotificationBatch retries a failed entry and clears its error", async () => {
   const t = convexTest(schema, modules);
+  registerRateLimiter(t);
 
   const seeded = await t.run(async (ctx) => {
     const org = await insertOrganization(ctx);
@@ -370,6 +379,7 @@ test("queueNotificationBatch retries a failed entry and clears its error", async
 
 test("changing an entry's email resets a notified entry to idle", async () => {
   const t = convexTest(schema, modules);
+  registerRateLimiter(t);
   const { identity, entryIds } = await seedWaitlist(t, 1);
   const [entryId] = entryIds[0];
 
@@ -398,6 +408,7 @@ test("changing an entry's email resets a notified entry to idle", async () => {
 
 test("renaming an entry keeps its notification state", async () => {
   const t = convexTest(schema, modules);
+  registerRateLimiter(t);
   const { identity, entryIds } = await seedWaitlist(t, 1);
   const [entryId] = entryIds[0];
 

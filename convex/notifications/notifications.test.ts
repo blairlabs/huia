@@ -2,6 +2,7 @@ import { NOTIFICATION_LABEL_MAX_CHARS } from "@/shared/limits";
 /// <reference types="vite/client" />
 import type { EmailEvent, EmailId } from "@convex-dev/resend";
 import { convexTest, type TestConvex } from "convex-test";
+import { register as registerRateLimiter } from "@convex-dev/rate-limiter/test";
 import { afterEach, expect, test, vi } from "vitest";
 import { api, internal } from "@/convex/_generated/api";
 import type { Doc, Id } from "@/convex/_generated/dataModel";
@@ -413,6 +414,7 @@ test("Pushover credentials must be 30 alphanumeric characters", () => {
 
 test("an admin can create a Discord Notification in canonical event order", async () => {
   const t = convexTest(schema, modules);
+  registerRateLimiter(t);
   const { orgId, identity } = await seedEvent(t);
 
   const notificationId = await t.withIdentity(identity).mutation(api.notifications.manage.create, {
@@ -435,6 +437,7 @@ test("an admin can create a Discord Notification in canonical event order", asyn
 
 test("an admin can add several Notifications across channels", async () => {
   const t = convexTest(schema, modules);
+  registerRateLimiter(t);
   const { orgId, identity } = await seedEvent(t);
 
   await createDiscordNotification(t, identity);
@@ -448,6 +451,7 @@ test("an admin can add several Notifications across channels", async () => {
 
 test("a caller who is not an admin cannot list, create, update, or remove", async () => {
   const t = convexTest(schema, modules);
+  registerRateLimiter(t);
   const { orgId, identity } = await seedEvent(t);
   const notificationId = await createDiscordNotification(t, identity);
   const stranger = { subject: "someone-else" };
@@ -482,6 +486,7 @@ test("a caller who is not an admin cannot list, create, update, or remove", asyn
 
 test("create rejects a URL that is not a Discord webhook", async () => {
   const t = convexTest(schema, modules);
+  registerRateLimiter(t);
   const { identity } = await seedEvent(t);
 
   await expect(
@@ -495,6 +500,7 @@ test("create rejects a URL that is not a Discord webhook", async () => {
 
 test("create rejects a Notification with no events", async () => {
   const t = convexTest(schema, modules);
+  registerRateLimiter(t);
   const { identity } = await seedEvent(t);
 
   await expect(
@@ -508,6 +514,7 @@ test("create rejects a Notification with no events", async () => {
 
 test("create rejects a label longer than the limit instead of truncating it", async () => {
   const t = convexTest(schema, modules);
+  registerRateLimiter(t);
   const { identity } = await seedEvent(t);
 
   await expect(
@@ -522,6 +529,7 @@ test("create rejects a label longer than the limit instead of truncating it", as
 
 test("create rejects invalid Pushover credentials", async () => {
   const t = convexTest(schema, modules);
+  registerRateLimiter(t);
   const { identity } = await seedEvent(t);
 
   await expect(
@@ -545,6 +553,7 @@ test("create rejects invalid Pushover credentials", async () => {
 
 test("a free registration notifies with only safe fields and the accent colour", async () => {
   const t = convexTest(schema, modules);
+  registerRateLimiter(t);
   const { identity, event } = await seedEvent(t, { accentColor: "#ff8800" });
   const fieldId = await addTextParticipantField(t, event._id);
 
@@ -589,6 +598,7 @@ test("a free registration notifies with only safe fields and the accent colour",
 
 test("a disabled event kind schedules no delivery", async () => {
   const t = convexTest(schema, modules);
+  registerRateLimiter(t);
   const { identity, event } = await seedEvent(t);
   const requests = captureRequests();
 
@@ -607,6 +617,7 @@ test("a disabled event kind schedules no delivery", async () => {
 
 test("a new waitlist join notifies, but a duplicate join does not", async () => {
   const t = convexTest(schema, modules);
+  registerRateLimiter(t);
   const { identity, event } = await seedEvent(t, { status: "waitlist" });
   const requests = captureRequests();
 
@@ -639,6 +650,7 @@ test("a new waitlist join notifies, but a duplicate join does not", async () => 
 
 test("a paid checkout completion notifies once", async () => {
   const t = convexTest(schema, modules);
+  registerRateLimiter(t);
   const { identity, event } = await seedEvent(t, { ticketPriceCents: 2_500 });
   const requests = captureRequests();
   const stripeSessionId = "cs_test_notification_paid";
@@ -675,6 +687,7 @@ test("a paid checkout completion notifies once", async () => {
 
 test("a fully discounted checkout registers and notifies once", async () => {
   const t = convexTest(schema, modules);
+  registerRateLimiter(t);
   const { identity, event } = await seedEvent(t, { ticketPriceCents: 2_500 });
   const requests = captureRequests();
 
@@ -700,6 +713,7 @@ test("a fully discounted checkout registers and notifies once", async () => {
 
 test("importing registrations schedules no delivery", async () => {
   const t = convexTest(schema, modules);
+  registerRateLimiter(t);
   const { identity, event } = await seedEvent(t);
   const requests = captureRequests();
 
@@ -726,6 +740,7 @@ test("importing registrations schedules no delivery", async () => {
 
 test("a rejected fetch does not fail registration and records a failure", async () => {
   const t = convexTest(schema, modules);
+  registerRateLimiter(t);
   const { orgId, identity, event } = await seedEvent(t);
 
   const fetchMock = vi.fn<typeof fetch>(() => {
@@ -761,6 +776,7 @@ test("a rejected fetch does not fail registration and records a failure", async 
 
 test("a 429 waits for Discord's full retry-after", async () => {
   const t = convexTest(schema, modules);
+  registerRateLimiter(t);
   const { identity, event } = await seedEvent(t);
 
   vi.stubGlobal("fetch", () =>
@@ -796,6 +812,7 @@ test("a 429 waits for Discord's full retry-after", async () => {
 
 test("a result from a replaced URL does not overwrite the new status", async () => {
   const t = convexTest(schema, modules);
+  registerRateLimiter(t);
   const { orgId, identity } = await seedEvent(t);
 
   const notificationId = await createDiscordNotification(t, identity);
@@ -835,6 +852,7 @@ test("a result from a replaced URL does not overwrite the new status", async () 
 
 test("a Pushover Notification delivers a safe push message", async () => {
   const t = convexTest(schema, modules);
+  registerRateLimiter(t);
   const { identity, event } = await seedEvent(t);
   const fieldId = await addTextParticipantField(t, event._id);
   const requests = captureRequests();
@@ -867,6 +885,7 @@ test("a Pushover Notification delivers a safe push message", async () => {
 
 test("a Pushover API error is recorded without exposing credentials", async () => {
   const t = convexTest(schema, modules);
+  registerRateLimiter(t);
   const { orgId, identity, event } = await seedEvent(t);
 
   vi.stubGlobal("fetch", () =>
@@ -897,6 +916,7 @@ test("a Pushover API error is recorded without exposing credentials", async () =
 
 test("multiple Notifications receive only their enabled kinds", async () => {
   const t = convexTest(schema, modules);
+  registerRateLimiter(t);
   const { identity, event } = await seedEvent(t);
   const requests = captureRequests();
 
@@ -934,6 +954,7 @@ test("multiple Notifications receive only their enabled kinds", async () => {
 
 test("removing a Notification stops its deliveries", async () => {
   const t = convexTest(schema, modules);
+  registerRateLimiter(t);
   const { identity, event } = await seedEvent(t);
   const requests = captureRequests();
 
@@ -954,6 +975,7 @@ test("removing a Notification stops its deliveries", async () => {
 
 test("sendTest sends the selected Notification's test message", async () => {
   const t = convexTest(schema, modules);
+  registerRateLimiter(t);
   const { identity } = await seedEvent(t);
   const requests = captureRequests();
 
@@ -971,6 +993,7 @@ test("sendTest sends the selected Notification's test message", async () => {
 
 test("sendTest rejects a caller who is not an admin", async () => {
   const t = convexTest(schema, modules);
+  registerRateLimiter(t);
   const { identity } = await seedEvent(t);
   const notificationId = await createDiscordNotification(t, identity);
 
@@ -999,6 +1022,7 @@ async function insertNotificationForOtherOrg(
 
 test("sendTest rejects a Notification from another Organisation", async () => {
   const t = convexTest(schema, modules);
+  registerRateLimiter(t);
   const { identity } = await seedEvent(t);
   const otherNotificationId = await insertNotificationForOtherOrg(t);
 
@@ -1011,6 +1035,7 @@ test("sendTest rejects a Notification from another Organisation", async () => {
 
 test("a Notification cannot be updated or removed through another Organisation's id", async () => {
   const t = convexTest(schema, modules);
+  registerRateLimiter(t);
   const { identity } = await seedEvent(t);
   const otherNotificationId = await insertNotificationForOtherOrg(t);
 
@@ -1032,6 +1057,7 @@ test("a Notification cannot be updated or removed through another Organisation's
 
 test("switching a Notification's channel replaces its connection fields", async () => {
   const t = convexTest(schema, modules);
+  registerRateLimiter(t);
   const { orgId, identity } = await seedEvent(t);
 
   const notificationId = await createDiscordNotification(t, identity);
@@ -1059,6 +1085,7 @@ test("switching a Notification's channel replaces its connection fields", async 
 
 test("the per-organisation Notification limit is enforced", async () => {
   const t = convexTest(schema, modules);
+  registerRateLimiter(t);
   const { identity } = await seedEvent(t);
 
   for (let index = 0; index < 20; index += 1) {
@@ -1083,6 +1110,7 @@ test("the catalogue covers every event once and exposes groups", () => {
 
 test("a check-in notifies with the checked-in count", async () => {
   const t = convexTest(schema, modules);
+  registerRateLimiter(t);
   const { identity, event } = await seedEvent(t);
 
   await t.mutation(api.registrations.register, {
@@ -1115,6 +1143,7 @@ test("a check-in notifies with the checked-in count", async () => {
 
 test("deleting a registration notifies and frees the spot", async () => {
   const t = convexTest(schema, modules);
+  registerRateLimiter(t);
   const { identity, event } = await seedEvent(t, { capacity: 1 });
 
   await t.mutation(api.registrations.register, {
@@ -1147,6 +1176,7 @@ test("deleting a registration notifies and frees the spot", async () => {
 
 test("closing an event notifies", async () => {
   const t = convexTest(schema, modules);
+  registerRateLimiter(t);
   const { identity, event } = await seedEvent(t);
   const requests = captureRequests();
 
@@ -1164,6 +1194,7 @@ test("closing an event notifies", async () => {
 
 test("publishing a draft notifies", async () => {
   const t = convexTest(schema, modules);
+  registerRateLimiter(t);
   const { identity, event } = await seedEvent(t, { status: "draft" });
   const requests = captureRequests();
 
@@ -1181,6 +1212,7 @@ test("publishing a draft notifies", async () => {
 
 test("opening registration from the waitlist notifies", async () => {
   const t = convexTest(schema, modules);
+  registerRateLimiter(t);
   const { identity, event } = await seedEvent(t, { status: "waitlist" });
   const requests = captureRequests();
 
@@ -1198,6 +1230,7 @@ test("opening registration from the waitlist notifies", async () => {
 
 test("editing an event notifies only when details change", async () => {
   const t = convexTest(schema, modules);
+  registerRateLimiter(t);
   const { identity, event } = await seedEvent(t);
   const requests = captureRequests();
 
@@ -1215,6 +1248,7 @@ test("editing an event notifies only when details change", async () => {
 
 test("a full event notifies and later frees a spot", async () => {
   const t = convexTest(schema, modules);
+  registerRateLimiter(t);
   const { identity, event } = await seedEvent(t, { capacity: 1 });
   const requests = captureRequests();
 
@@ -1247,6 +1281,7 @@ test("a full event notifies and later frees a spot", async () => {
 
 test("a paid checkout notifies with the amount", async () => {
   const t = convexTest(schema, modules);
+  registerRateLimiter(t);
   const { identity, event } = await seedEvent(t, { ticketPriceCents: 2_500 });
   const requests = captureRequests();
   const stripeSessionId = "cs_test_notification_payment";
@@ -1285,6 +1320,7 @@ test("a paid checkout notifies with the amount", async () => {
 
 test("refunds notify once and failed refunds are distinguishable", async () => {
   const t = convexTest(schema, modules);
+  registerRateLimiter(t);
   const { identity, event } = await seedEvent(t, { ticketPriceCents: 2_500 });
   const requests = captureRequests();
 
@@ -1323,6 +1359,7 @@ test("refunds notify once and failed refunds are distinguishable", async () => {
 
 test("granting and revoking access notifies", async () => {
   const t = convexTest(schema, modules);
+  registerRateLimiter(t);
   const { orgId, identity } = await seedEvent(t);
   const requests = captureRequests();
 
@@ -1366,6 +1403,7 @@ test("granting and revoking access notifies", async () => {
 
 test("a scheduled campaign and a finished campaign notify", async () => {
   const t = convexTest(schema, modules);
+  registerRateLimiter(t);
   const { identity, event } = await seedEvent(t);
   const requests = captureRequests();
 
@@ -1409,6 +1447,7 @@ test("a scheduled campaign and a finished campaign notify", async () => {
 
 test("a depleted discount code notifies", async () => {
   const t = convexTest(schema, modules);
+  registerRateLimiter(t);
   const { identity, event } = await seedEvent(t);
   const requests = captureRequests();
 
@@ -1437,6 +1476,7 @@ test("a depleted discount code notifies", async () => {
 
 test("editing a participant's check-in sends the check-in notification", async () => {
   const t = convexTest(schema, modules);
+  registerRateLimiter(t);
   const { identity, event } = await seedEvent(t);
 
   await t.mutation(api.registrations.register, {
@@ -1468,6 +1508,7 @@ test("editing a participant's check-in sends the check-in notification", async (
 
 test("a failed Campaign delivery sends one Campaign failure notice", async () => {
   const t = convexTest(schema, modules);
+  registerRateLimiter(t);
   const { identity, event } = await seedEvent(t);
 
   await t.mutation(api.registrations.register, {
@@ -1527,6 +1568,7 @@ test("a failed Campaign delivery sends one Campaign failure notice", async () =>
 
 test("importing into a reclaimed last seat sends both space and full notices", async () => {
   const t = convexTest(schema, modules);
+  registerRateLimiter(t);
   const { identity, event } = await seedEvent(t, { capacity: 1 });
   const requests = captureRequests();
 
@@ -1577,6 +1619,7 @@ test("importing into a reclaimed last seat sends both space and full notices", a
 test("an email Notification verifies its address and delivers only safe facts", async () => {
   useLocalEmailTransport();
   const t = convexTest(schema, modules);
+  registerRateLimiter(t);
   const { orgId, identity, event } = await seedEvent(t);
   const fieldId = await addTextParticipantField(t, event._id);
 
@@ -1669,6 +1712,7 @@ test("an email Notification verifies its address and delivers only safe facts", 
 test("list never returns the email verification code", async () => {
   useLocalEmailTransport();
   const t = convexTest(schema, modules);
+  registerRateLimiter(t);
   const { identity } = await seedEvent(t);
   const notificationId = await createEmailNotification(t, identity);
 
@@ -1685,6 +1729,7 @@ test("list never returns the email verification code", async () => {
 
 test("a Resend failure event is recorded on the email Notification", async () => {
   const t = convexTest(schema, modules);
+  registerRateLimiter(t);
   const { identity } = await seedEvent(t);
   const notificationId = await createEmailNotification(t, identity);
   const resendEmailId = emailId("email_notification_failure");
@@ -1708,6 +1753,7 @@ test("a Resend failure event is recorded on the email Notification", async () =>
 
 test("a failed verification email event is recorded on the Notification", async () => {
   const t = convexTest(schema, modules);
+  registerRateLimiter(t);
   const { identity } = await seedEvent(t);
   const notificationId = await createEmailNotification(t, identity);
   const resendEmailId = emailId("email_verification_failure");
@@ -1736,6 +1782,7 @@ test("a failed email delivery is recorded on the Notification", async () => {
   vi.stubEnv("RESEND_API_KEY", "");
 
   const t = convexTest(schema, modules);
+  registerRateLimiter(t);
   const { identity, event } = await seedEvent(t);
   const notificationId = await createEmailNotification(t, identity);
   const created = await emailNotification(t, notificationId);
@@ -1763,6 +1810,7 @@ test("a failed email delivery is recorded on the Notification", async () => {
 test("email verification rejects a wrong or expired code", async () => {
   useLocalEmailTransport();
   const t = convexTest(schema, modules);
+  registerRateLimiter(t);
   const { identity } = await seedEvent(t);
   const notificationId = await createEmailNotification(t, identity);
   const created = await emailNotification(t, notificationId);
@@ -1807,6 +1855,7 @@ test("email verification rejects a wrong or expired code", async () => {
 test("email verification locks out repeated wrong guesses", async () => {
   useLocalEmailTransport();
   const t = convexTest(schema, modules);
+  registerRateLimiter(t);
   const { identity } = await seedEvent(t);
   const notificationId = await createEmailNotification(t, identity);
   const created = await emailNotification(t, notificationId);
@@ -1860,6 +1909,7 @@ test("email verification locks out repeated wrong guesses", async () => {
 test("each email Notification delivery and test send gets its own email", async () => {
   useLocalEmailTransport();
   const t = convexTest(schema, modules);
+  registerRateLimiter(t);
   const { identity, event } = await seedEvent(t);
   const notificationId = await createEmailNotification(t, identity);
 
@@ -1887,6 +1937,7 @@ test("each email Notification delivery and test send gets its own email", async 
 test("editing an email Notification keeps verification unless the address changes", async () => {
   useLocalEmailTransport();
   const t = convexTest(schema, modules);
+  registerRateLimiter(t);
   const { identity } = await seedEvent(t);
   const notificationId = await createEmailNotification(t, identity);
 
@@ -1924,6 +1975,7 @@ test("editing an email Notification keeps verification unless the address change
 test("sendTest waits for the email address to be verified", async () => {
   useLocalEmailTransport();
   const t = convexTest(schema, modules);
+  registerRateLimiter(t);
   const { identity } = await seedEvent(t);
   const notificationId = await createEmailNotification(t, identity);
 
@@ -2296,6 +2348,7 @@ test("a provider event settles a tracked notification email exactly once", () =>
 
 test("a delivered notification email stops being tracked", async () => {
   const t = convexTest(schema, modules);
+  registerRateLimiter(t);
   const { identity } = await seedEvent(t);
   const notificationId = await createEmailNotification(t, identity);
   const resendEmailId = emailId("email_delivery_delivered");

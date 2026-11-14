@@ -1,3 +1,4 @@
+import { limitPublicSubmission } from "@/convex/lib/publicSubmissions";
 import { paginationOptsValidator } from "convex/server";
 import { ConvexError, v } from "convex/values";
 import { z } from "zod";
@@ -184,6 +185,8 @@ export const join = zMutation({
     if (existing) {
       return { entryId: existing._id, alreadyJoined: true };
     }
+
+    await limitPublicSubmission(ctx, event._id);
 
     const entryId = await ctx.db.insert("waitlistEntries", {
       eventId: event._id,

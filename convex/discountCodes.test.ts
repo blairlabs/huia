@@ -1,5 +1,6 @@
 /// <reference types="vite/client" />
 import { convexTest } from "convex-test";
+import { register as registerRateLimiter } from "@convex-dev/rate-limiter/test";
 import { afterEach, beforeEach, expect, test, vi } from "vitest";
 import { api, internal } from "@/convex/_generated/api";
 import {
@@ -41,6 +42,7 @@ afterEach(() => {
 
 async function setUpEventWithCode(window: { validFrom?: number; validUntil?: number } = {}) {
   const t = convexTest(schema, modules);
+  registerRateLimiter(t);
 
   const { event, code } = await t.run(async (ctx) => {
     const organization = await insertOrganization(ctx);
@@ -65,6 +67,7 @@ async function setUpEventWithCode(window: { validFrom?: number; validUntil?: num
 
 async function setUpEventWithAdmin() {
   const t = convexTest(schema, modules);
+  registerRateLimiter(t);
 
   const seeded = await t.run(async (ctx) => {
     const organization = await insertOrganization(ctx);
@@ -280,6 +283,7 @@ test("clearing one edge with null keeps the other edge", async () => {
 
 test("sweepExpired releases discounts and only reschedules when the batch is full", async () => {
   const t = convexTest(schema, modules);
+  registerRateLimiter(t);
 
   const { event } = await t.run(async (ctx) => {
     const organization = await insertOrganization(ctx);

@@ -1,6 +1,6 @@
 import { useEffect, useState } from "react";
 import { notFound } from "@tanstack/react-router";
-import { useConvex, useAction } from "convex/react";
+import { useAction } from "convex/react";
 import { useQuery } from "@tanstack/react-query";
 import { convexQuery } from "@convex-dev/react-query";
 import { toast, toastError } from "@/lib/toast";
@@ -23,7 +23,7 @@ import {
 } from "@/features/tickets/rolling-qr";
 
 function RollingTicketQr({ accessToken }: { accessToken: string }) {
-  const convex = useConvex();
+  const issueRollingQrPayload = useAction(api.tickets.issueRollingQrPayload);
   const [qr, setQr] = useState<RollingQrState>(initialRollingQrState);
 
   useEffect(() => {
@@ -32,7 +32,7 @@ function RollingTicketQr({ accessToken }: { accessToken: string }) {
 
     async function loadTransition(): Promise<RollingQrTransition> {
       try {
-        const issued = await convex.query(api.tickets.issueRollingQrPayload, { accessToken });
+        const issued = await issueRollingQrPayload({ accessToken });
 
         return transitionRollingQr({
           type: "payload-received",
@@ -61,7 +61,7 @@ function RollingTicketQr({ accessToken }: { accessToken: string }) {
 
       if (timer) clearTimeout(timer);
     };
-  }, [accessToken, convex]);
+  }, [accessToken, issueRollingQrPayload]);
 
   if (qr.kind === "ready")
     return <QRCode aria-label="Ticket QR code" value={qr.payload} size={220} />;

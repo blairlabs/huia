@@ -1,5 +1,6 @@
 /// <reference types="vite/client" />
 import { convexTest } from "convex-test";
+import { register as registerRateLimiter } from "@convex-dev/rate-limiter/test";
 import { afterEach, beforeEach, expect, test, vi } from "vitest";
 import { api, internal } from "@/convex/_generated/api";
 import type { Doc, Id } from "@/convex/_generated/dataModel";
@@ -40,6 +41,7 @@ async function setUpEvent(
   } = {},
 ) {
   const t = convexTest(schema, modules);
+  registerRateLimiter(t);
 
   const event = await t.run(async (ctx) => {
     const organization = await insertOrganization(ctx);

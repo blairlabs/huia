@@ -1,7 +1,9 @@
 import { GlobeIcon } from "lucide-react";
 import type { ComponentProps, ComponentType } from "react";
 import type { Doc } from "@/convex/_generated/dataModel";
-import { Row } from "@/components/layout";
+import { EntityAvatar } from "@/components/entity-avatar";
+import { Row, Stack } from "@/components/layout";
+import { Text } from "@/components/text";
 import { cn } from "@/lib/utils";
 import { ORGANIZATION_LINK_LABELS, type OrganizationLinkPlatform } from "@/shared/organisations";
 
@@ -115,5 +117,32 @@ export function OrganizationLinks({ org, className }: { org: LinkOrg; className?
         );
       })}
     </Row>
+  );
+}
+
+export function OrganizationFollow({
+  org,
+  title,
+  className,
+}: {
+  org: LinkOrg & Pick<Doc<"organizations">, "_id" | "name"> & { iconUrl: string | null };
+  title: string;
+  className?: string;
+}) {
+  if (!org.links.length) return null;
+
+  return (
+    <Stack gap={3} className={className}>
+      <Row gap={3} className="min-w-0">
+        <EntityAvatar seed={org._id} name={org.name} src={org.iconUrl} size={36} />
+        <Stack gap={0} className="min-w-0">
+          <Text variant="caption" as="span">
+            {title}
+          </Text>
+          <span className="truncate font-medium">{org.name}</span>
+        </Stack>
+      </Row>
+      <OrganizationLinks org={org} />
+    </Stack>
   );
 }

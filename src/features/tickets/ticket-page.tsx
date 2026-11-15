@@ -1,26 +1,53 @@
 import { useEffect, useState } from "react";
-import { notFound } from "@tanstack/react-router";
+import { Link, notFound } from "@tanstack/react-router";
 import { useAction } from "convex/react";
 import { useQuery } from "@tanstack/react-query";
 import { convexQuery } from "@convex-dev/react-query";
-import { toast, toastError } from "@/lib/toast";
+import type { FunctionReturnType } from "convex/server";
+import { EllipsisIcon, MailIcon } from "lucide-react";
+import { ConvexError } from "convex/values";
+import { toastPromise } from "@/lib/toast";
 import { api } from "@/convex/_generated/api";
-import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Card, CardPanel } from "@/components/ui/card";
+import {
+  Menu,
+  MenuItem,
+  MenuLinkItem,
+  MenuPopup,
+  MenuSeparator,
+  MenuTrigger,
+} from "@/components/ui/menu";
 import { Container, Row, Stack } from "@/components/layout";
 import { Text } from "@/components/text";
-import { OrgBrand } from "@/components/org-brand";
+import { CheckBadge } from "@/components/check-badge";
 import { QRCode } from "@/components/qr-code";
+import { TiltCard } from "@/components/tilt-card";
+import { OrganizationFollow } from "@/components/public/organization-links";
+import { PublicBreadcrumb } from "@/components/public/public-breadcrumbs";
+import { PublicCoverLayout } from "@/components/public/public-cover-layout";
 import { TicketSkeleton } from "@/components/public/public-page-skeletons";
-import { formatEventDates } from "@/lib/format";
-import { buildEventIcs, downloadIcs, icsFilename } from "@/features/tickets/ics";
+import { formatDateTime, formatEventDates } from "@/lib/format";
+import { AddToCalendarButton } from "@/features/tickets/add-to-calendar-button";
+import {
+  CHECK_IN_SCAN_MS,
+  finishCheckInScan,
+  initialCheckInScan,
+  observeCheckIn,
+  type CheckInScan,
+} from "@/features/tickets/check-in-scan";
 import {
   initialRollingQrState,
   transitionRollingQr,
   type RollingQrState,
   type RollingQrTransition,
 } from "@/features/tickets/rolling-qr";
+
+type TicketData = NonNullable<FunctionReturnType<typeof api.tickets.getByAccessToken>>;
+
+const QR_SIZE = 208;
+
+const MISSING_TICKET_MESSAGE = "We could not find the details for this ticket.";
 
 function RollingTicketQr({ accessToken }: { accessToken: string }) {
   const issueRollingQrPayload = useAction(api.tickets.issueRollingQrPayload);
@@ -63,12 +90,21 @@ function RollingTicketQr({ accessToken }: { accessToken: string }) {
     };
   }, [accessToken, issueRollingQrPayload]);
 
-  if (qr.kind === "ready")
-    return <QRCode aria-label="Ticket QR code" value={qr.payload} size={220} />;
+  if (qr.kind === "ready") {
+    return (
+      <QRCode
+        aria-label="Ticket QR code"
+        value={qr.payload}
+        size={QR_SIZE}
+        fgColor="var(--qr-ink)"
+        bgColor="var(--qr-paper)"
+      />
+    );
+  }
 
   return (
     <Stack gap={2} className="items-center">
-      <div className="size-[220px] animate-pulse rounded-xl bg-muted" />
+      <div className="size-[208px] animate-pulse rounded-xl bg-muted" />
       {qr.kind === "refresh-error-retrying" ? (
         <Text variant="muted">Could not refresh QR code. Retrying...</Text>
       ) : null}
@@ -76,117 +112,211 @@ function RollingTicketQr({ accessToken }: { accessToken: string }) {
   );
 }
 
-export function TicketPage({ token }: { token: string }) {
-  const { data } = useQuery(convexQuery(api.tickets.getByAccessToken, { accessToken: token }));
+function useCheckInScan(checkedInAt: number | null): CheckInScan {
+  const [stored, setStored] = useState(() => initialCheckInScan(checkedInAt));
+  const scan = observeCheckIn(stored, checkedInAt);
+
+  if (scan !== stored) setStored(scan);
+
+  useEffect(() => {
+    if (!scan.scanning) return;
+
+    const timer = window.setTimeout(() => setStored(finishCheckInScan), CHECK_IN_SCAN_MS);
+
+    return () => window.clearTimeout(timer);
+  }, [scan.scanning]);
+
+  return scan;
+}
+
+function TicketCode({
+  accessToken,
+  checkedInAt,
+  timeZone,
+}: {
+  accessToken: string;
+  checkedInAt: number | null;
+  timeZone: string;
+}) {
+  const scan = useCheckInScan(checkedInAt);
+  const isCheckedIn = checkedInAt !== null;
+  const showCode = !isCheckedIn || scan.scanning;
+
+  return (
+    <div
+      className="ticket-scan relative grid place-items-center overflow-hidden rounded-2xl"
+      data-checked-in={isCheckedIn || undefined}
+      data-animate={scan.scanning || undefined}
+    >
+      <div
+        aria-hidden={isCheckedIn || undefined}
+        className="ticket-scan-code rounded-2xl p-3 [--qr-ink:var(--foreground)] [--qr-paper:var(--card)]"
+      >
+        {showCode ? (
+          <RollingTicketQr key={scan.qrGeneration} accessToken={accessToken} />
+        ) : (
+          <div className="size-[208px]" />
+        )}
+      </div>
+      <div aria-hidden className="ticket-scan-beam pointer-events-none absolute inset-0">
+        <div className="size-full bg-linear-to-b from-transparent via-transparent to-[color-mix(in_oklab,var(--primary)_30%,transparent)] after:absolute after:inset-x-0 after:bottom-0 after:h-0.5 after:bg-primary after:shadow-[0_0_12px_var(--primary)]" />
+      </div>
+      <div aria-hidden className="ticket-scan-done absolute inset-0 grid place-items-center">
+        {checkedInAt === null ? null : (
+          <Stack gap={3} className="items-center">
+            <CheckBadge className="size-20" animate={scan.scanning} />
+            <Stack gap={0} className="items-center">
+              <Text variant="subheading" as="span">
+                Checked in
+              </Text>
+              <Text variant="muted" className="tabular-nums">
+                {formatDateTime(checkedInAt, timeZone)}
+              </Text>
+            </Stack>
+          </Stack>
+        )}
+      </div>
+      <output className="sr-only">
+        {checkedInAt === null ? "" : `Checked in at ${formatDateTime(checkedInAt, timeZone)}`}
+      </output>
+    </div>
+  );
+}
+
+function TicketMenu({ token, data }: { token: string; data: TicketData }) {
   const resendConfirmation = useAction(api.tickets.resendConfirmation);
   const [resending, setResending] = useState(false);
+  const { slug } = data.event;
 
-  const isLoading = data === undefined;
-  const isNotFound = data === null;
+  async function emailTicket() {
+    const result = await resendConfirmation({ accessToken: token });
 
-  if (isLoading) return <TicketSkeleton />;
+    if (result.status !== "sent") throw new ConvexError(MISSING_TICKET_MESSAGE);
 
-  if (isNotFound) throw notFound();
-
-  const { registration, event, org, checkedInAt } = data;
-  const isCheckedIn = checkedInAt !== null;
-  const canAddToCalendar = event.startDate != null;
+    return result;
+  }
 
   async function handleResend() {
-    if (resending) return;
-
     setResending(true);
 
     try {
-      const result = await resendConfirmation({ accessToken: token });
-
-      if (result.status === "sent") {
-        toast.success(`We've emailed your ticket to ${registration.attendeeEmail}.`);
-      } else {
-        toast.error("We could not find the details for this ticket.");
-      }
-    } catch (err) {
-      toastError(err, "Could not email your ticket");
+      await toastPromise(emailTicket(), {
+        loading: "Emailing your ticket…",
+        success: () => `We've emailed your ticket to ${data.registration.attendeeEmail}.`,
+        error: "Could not email your ticket",
+      });
+    } catch {
+      return;
     } finally {
       setResending(false);
     }
   }
 
-  function handleAddToCalendar() {
-    const { startDate } = event;
+  return (
+    <Menu>
+      <MenuTrigger
+        render={
+          <Button
+            variant="outline"
+            size="icon-lg"
+            aria-label="More ticket options"
+            className="shrink-0"
+          />
+        }
+      >
+        <EllipsisIcon aria-hidden />
+      </MenuTrigger>
+      <MenuPopup align="end">
+        <MenuItem disabled={resending} onClick={() => void handleResend()}>
+          <MailIcon aria-hidden />
+          Email me my ticket again
+        </MenuItem>
+        {slug === null ? null : (
+          <>
+            <MenuSeparator />
+            <MenuLinkItem render={<Link to="/events/$event" params={{ event: slug }} />}>
+              View event page
+            </MenuLinkItem>
+          </>
+        )}
+      </MenuPopup>
+    </Menu>
+  );
+}
 
-    if (startDate == null) return;
-
-    const ics = buildEventIcs({
-      uid: `ticket-${token}@lectern`,
-      title: event.name,
-      schedule: { ...event, startDate },
-      timeZone: org.timeZone,
-      location: event.location,
-      description: window.location.href,
-    });
-
-    downloadIcs(ics, icsFilename(event.name));
-  }
+function TicketView({ token, data }: { token: string; data: TicketData }) {
+  const { registration, event, org, checkedInAt } = data;
 
   return (
-    <Container size="md" className="flex min-h-svh flex-col">
-      <OrgBrand org={org} className="mb-8" />
-      <Card>
-        <CardPanel className="py-8">
-          <Stack gap={6} className="items-center text-center">
-            <Stack gap={1} className="items-center">
-              <Text variant="title">{event.name}</Text>
-              <Text variant="muted">{formatEventDates(event)}</Text>
-              {event.location ? <Text variant="muted">{event.location}</Text> : null}
-            </Stack>
+    <PublicCoverLayout
+      org={org}
+      cover="tall"
+      breadcrumb={<PublicBreadcrumb org={org} event={event} page="Your ticket" />}
+    >
+      <Container size="md" className="pt-10 pb-24 sm:pt-16">
+        <Stack gap={6}>
+          <div className="public-enter">
+            <TiltCard className="light rounded-2xl">
+              <Card>
+                <CardPanel className="py-8">
+                  <Stack gap={6} className="items-center text-center">
+                    <Stack gap={1} className="items-center">
+                      <Text variant="title" className="text-balance">
+                        {event.name}
+                      </Text>
+                      <Text variant="muted">{formatEventDates(event)}</Text>
+                      {event.location ? <Text variant="muted">{event.location}</Text> : null}
+                    </Stack>
 
-            {isCheckedIn ? (
-              <span className="inline-flex transition-[opacity,scale] duration-250 ease-out starting:scale-95 starting:opacity-0 motion-reduce:starting:scale-100">
-                <Badge
-                  variant="success"
-                  className="animate-toast-success-odd motion-reduce:animate-none"
-                >
-                  Checked in
-                </Badge>
-              </span>
-            ) : (
-              <Stack gap={3} className="items-center">
-                <RollingTicketQr accessToken={token} />
-                <Text variant="caption">Show this QR code at the door to check in.</Text>
-              </Stack>
-            )}
+                    <TicketCode
+                      accessToken={token}
+                      checkedInAt={checkedInAt}
+                      timeZone={org.timeZone}
+                    />
 
-            <Stack gap={0}>
-              <span className="font-medium">{registration.attendeeName}</span>
-              <Text variant="muted">{registration.attendeeEmail}</Text>
-            </Stack>
+                    <Text variant="caption" className="-mt-2 text-pretty">
+                      {checkedInAt === null
+                        ? "Show this code at the door to check in."
+                        : "Enjoy the event."}
+                    </Text>
 
-            <Row gap={2} className="w-full flex-col justify-center sm:flex-row">
-              <Button
-                type="button"
-                variant="outline"
-                className="w-full sm:w-auto"
-                disabled={resending}
-                onClick={() => void handleResend()}
-              >
-                {resending ? "Emailing…" : "Email me my ticket again"}
-              </Button>
+                    <Stack gap={0} className="items-center">
+                      <span className="font-medium">{registration.attendeeName}</span>
+                      <Text variant="muted">{registration.attendeeEmail}</Text>
+                    </Stack>
+                  </Stack>
+                </CardPanel>
+              </Card>
+            </TiltCard>
+          </div>
 
-              {canAddToCalendar ? (
-                <Button
-                  type="button"
-                  variant="outline"
-                  className="w-full sm:w-auto"
-                  onClick={handleAddToCalendar}
-                >
-                  Add to calendar
-                </Button>
-              ) : null}
-            </Row>
-          </Stack>
-        </CardPanel>
-      </Card>
-    </Container>
+          <Row gap={2} className="public-enter justify-end [--enter-delay:60ms]">
+            <AddToCalendarButton
+              accessToken={token}
+              event={event}
+              timeZone={org.timeZone}
+              className="flex-1"
+            />
+            <TicketMenu token={token} data={data} />
+          </Row>
+
+          <OrganizationFollow
+            org={org}
+            title="Follow for event updates"
+            className="public-enter px-1 [--enter-delay:120ms]"
+          />
+        </Stack>
+      </Container>
+    </PublicCoverLayout>
   );
+}
+
+export function TicketPage({ token }: { token: string }) {
+  const { data } = useQuery(convexQuery(api.tickets.getByAccessToken, { accessToken: token }));
+
+  if (data === undefined) return <TicketSkeleton />;
+
+  if (data === null) throw notFound();
+
+  return <TicketView token={token} data={data} />;
 }

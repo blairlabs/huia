@@ -260,3 +260,37 @@ test("QR issuance refuses an unknown ticket access token", async () => {
     t.action(api.tickets.issueRollingQrPayload, { accessToken: "unknown" }),
   ).rejects.toThrow("Ticket not found");
 });
+
+test("a ticket links to its event page and organisation links only while the event is public", async () => {
+  const t = convexTest(schema, modules);
+
+  const instagram = {
+    id: "instagram-1",
+    platform: "instagram" as const,
+    url: "https://instagram.com/uoacys",
+  };
+
+  const { published, draft } = await t.run(async (ctx) => {
+    const organization = await insertOrganization(ctx);
+    await ctx.db.patch("organizations", organization._id, { links: [instagram] });
+    const publicEvent = await insertEvent(ctx, { orgId: organization._id, slug: "workshop" });
+    const draftEvent = await insertEvent(ctx, { orgId: organization._id, status: "draft" });
+
+    return {
+      published: (await insertRegistration(ctx, { event: publicEvent })).ticket,
+      draft: (await insertRegistration(ctx, { event: draftEvent })).ticket,
+    };
+  });
+
+  const publishedTicket = await t.query(api.tickets.getByAccessToken, {
+    accessToken: published.accessToken,
+  });
+
+  const draftTicket = await t.query(api.tickets.getByAccessToken, {
+    accessToken: draft.accessToken,
+  });
+
+  expect(publishedTicket?.event.slug).toBe("workshop");
+  expect(publishedTicket?.org.links).toEqual([instagram]);
+  expect(draftTicket?.event.slug).toBeNull();
+});

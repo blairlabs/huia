@@ -11,7 +11,7 @@ const TAILWIND_THEME = readFileSync(
 );
 
 function lightRingToken(): string {
-  const value = /:root \{[^}]*--ring: var\(--(color-[a-z]+-\d+)\);/u.exec(STYLES)?.[1];
+  const value = /:root,\n\.light \{[^}]*--ring: var\(--(color-[a-z]+-\d+)\);/u.exec(STYLES)?.[1];
 
   if (!value) throw new Error("src/styles.css is missing the light --ring token");
 

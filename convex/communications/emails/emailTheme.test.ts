@@ -34,7 +34,7 @@ function cssVariable(block: string, name: string): string {
   return value.trim();
 }
 
-const appRoot = cssBlock(STYLES_CSS, ":root");
+const appRoot = cssBlock(STYLES_CSS, ":root,\n.light");
 const tailwindTheme = cssBlock(TAILWIND_THEME_CSS, "@theme default");
 
 function linearToSrgb(linear: number): number {

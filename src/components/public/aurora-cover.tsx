@@ -1,6 +1,10 @@
 import { useEffect, useRef, useState } from "react";
+import { cn } from "@/lib/utils";
 
 type Rgb = [number, number, number];
+
+export const auroraCoverBackgroundClassName =
+  "aurora-cover-mask bg-linear-to-br from-[color-mix(in_oklab,var(--primary)_45%,var(--background))] to-[color-mix(in_oklab,var(--primary)_15%,var(--background))]";
 
 const RESOLUTION_SCALE = 0.35;
 const REDUCED_MOTION_TIME = 12;
@@ -207,7 +211,7 @@ function createRenderer(canvas: HTMLCanvasElement, onReady: (ready: boolean) => 
   };
 }
 
-export function AuroraCover() {
+export function AuroraCover({ className }: { className?: string }) {
   const canvasRef = useRef<HTMLCanvasElement>(null);
   const [ready, setReady] = useState(false);
 
@@ -227,7 +231,11 @@ export function AuroraCover() {
   return (
     <div
       aria-hidden
-      className="aurora-cover-mask relative h-56 w-full overflow-hidden bg-linear-to-br from-[color-mix(in_oklab,var(--primary)_45%,var(--background))] to-[color-mix(in_oklab,var(--primary)_15%,var(--background))] sm:h-72"
+      className={cn(
+        auroraCoverBackgroundClassName,
+        "relative h-56 w-full overflow-hidden sm:h-72",
+        className,
+      )}
     >
       <canvas
         ref={canvasRef}

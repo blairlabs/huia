@@ -19,3 +19,17 @@ export const toast = {
 export function toastError(cause: unknown, fallback: string) {
   toast.error(getUserErrorMessage(cause, fallback));
 }
+
+export function toastPromise<T>(
+  promise: Promise<T>,
+  messages: { loading: string; success: (value: T) => string; error: string },
+): Promise<T> {
+  return toastManager.promise(promise, {
+    loading: { title: messages.loading, type: "loading" },
+    success: (value) => ({ title: messages.success(value), type: "success" }),
+    error: (cause: unknown) => ({
+      title: getUserErrorMessage(cause, messages.error),
+      type: "error",
+    }),
+  });
+}

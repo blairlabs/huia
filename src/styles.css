@@ -184,6 +184,10 @@
   --sidebar-ring: var(--color-neutral-400);
 }
 
+.light {
+  color-scheme: light;
+}
+
 .dark {
   --accent: --alpha(var(--color-white) / 4%);
   --accent-foreground: var(--color-neutral-100);

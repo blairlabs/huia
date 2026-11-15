@@ -19,10 +19,12 @@ function PublicBreadcrumbSkeleton({ className }: { className?: string }) {
 }
 
 function CenteredCardSkeleton({
+  cardClassName,
   contentClassName,
   actions,
   children,
 }: {
+  cardClassName?: string;
   contentClassName?: string;
   actions: ReactNode;
   children: ReactNode;
@@ -44,7 +46,7 @@ function CenteredCardSkeleton({
       </Container>
       <Container size="md" className="relative pt-10 pb-24 sm:pt-16">
         <Stack gap={6}>
-          <Card>
+          <Card className={cardClassName}>
             <CardPanel className={contentClassName}>
               <Stack gap={6} className="items-center text-center">
                 {children}
@@ -73,6 +75,7 @@ export function SuccessSkeleton() {
 export function TicketSkeleton() {
   return (
     <CenteredCardSkeleton
+      cardClassName="light"
       contentClassName="py-8"
       actions={
         <Row gap={2}>

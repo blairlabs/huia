@@ -161,7 +161,7 @@ function TicketCode({
       <div aria-hidden className="ticket-scan-beam pointer-events-none absolute inset-0">
         <div className="size-full bg-linear-to-b from-transparent via-transparent to-[color-mix(in_oklab,var(--primary)_30%,transparent)] after:absolute after:inset-x-0 after:bottom-0 after:h-0.5 after:bg-primary after:shadow-[0_0_12px_var(--primary)]" />
       </div>
-      <output className="ticket-scan-done absolute inset-0 grid place-items-center">
+      <div aria-hidden className="ticket-scan-done absolute inset-0 grid place-items-center">
         {checkedInAt === null ? null : (
           <Stack gap={3} className="items-center">
             <CheckBadge className="size-20" animate={scan.scanning} />
@@ -175,6 +175,9 @@ function TicketCode({
             </Stack>
           </Stack>
         )}
+      </div>
+      <output className="sr-only">
+        {checkedInAt === null ? "" : `Checked in at ${formatDateTime(checkedInAt, timeZone)}`}
       </output>
     </div>
   );
@@ -253,8 +256,8 @@ function TicketView({ token, data }: { token: string; data: TicketData }) {
       <Container size="md" className="pt-10 pb-24 sm:pt-16">
         <Stack gap={6}>
           <div className="public-enter">
-            <TiltCard className="rounded-2xl">
-              <Card className="light">
+            <TiltCard className="light rounded-2xl">
+              <Card>
                 <CardPanel className="py-8">
                   <Stack gap={6} className="items-center text-center">
                     <Stack gap={1} className="items-center">

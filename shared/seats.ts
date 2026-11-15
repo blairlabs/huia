@@ -15,3 +15,9 @@ export function spotsRemaining(event: CountedEvent): number | null {
 export function isEventFull(event: CountedEvent): boolean {
   return event.capacity > 0 && freeSeats(event) <= 0;
 }
+
+export function countRegistrations(
+  event: Pick<Doc<"events">, "registeredCount" | "releasedRegistrationCount">,
+): number {
+  return event.registeredCount + (event.releasedRegistrationCount ?? 0);
+}

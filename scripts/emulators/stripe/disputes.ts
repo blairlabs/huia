@@ -1,0 +1,52 @@
+import { json, stripeError, type Route } from "./http.ts";
+import { state, save, type StoredDispute } from "./store.ts";
+import { deliverCheckoutEvent } from "./webhooks.ts";
+
+export const disputeRoutes: Route[] = [
+  {
+    method: "GET",
+    pattern: /^\/v1\/disputes\/([^/]+)$/,
+    handler: (_req, [id]) =>
+      state.disputes[id]
+        ? json(state.disputes[id])
+        : stripeError("v1", 404, { message: "Dispute not found", code: "resource_missing" }),
+  },
+  {
+    method: "POST",
+    pattern: /^\/checkout\/([^/]+)\/dispute\/(needs_response|under_review|won|lost)$/,
+    handler: async (_req, [sessionId, status]) => {
+      const session = state.checkoutSessions[sessionId]?.session;
+
+      if (!session?.payment_intent)
+        return stripeError("v1", 400, { message: "Pay the Checkout before disputing it" });
+      const id = `dp_${session.payment_intent}`;
+
+      const parsedStatus =
+        status === "won" || status === "lost" || status === "under_review"
+          ? status
+          : "needs_response";
+
+      const existed = Boolean(state.disputes[id]);
+
+      const dispute: StoredDispute = {
+        id,
+        object: "dispute" as const,
+        payment_intent: session.payment_intent,
+        charge: `ch_${session.payment_intent}`,
+        amount: session.amount_total,
+        status: parsedStatus,
+      };
+
+      state.disputes[id] = dispute;
+      save();
+      let type = "charge.dispute.updated";
+
+      if (!existed) type = "charge.dispute.created";
+
+      if (status === "won" || status === "lost") type = "charge.dispute.closed";
+      await deliverCheckoutEvent(type, dispute);
+
+      return json(dispute);
+    },
+  },
+];

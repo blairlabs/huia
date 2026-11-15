@@ -36,6 +36,7 @@ export async function scheduleEventNotification(
     person?: string;
     count?: number;
     amountCents?: number;
+    dispute?: NotificationFacts["dispute"];
     campaign?: NotificationFacts["campaign"];
     discount?: NotificationFacts["discount"];
     previousStatus?: NotificationFacts["previousStatus"];
@@ -48,6 +49,7 @@ export async function scheduleEventNotification(
     person: args.person,
     count: args.count,
     amountCents: args.amountCents,
+    dispute: args.dispute,
     campaign: args.campaign,
     discount: args.discount,
     previousStatus: args.previousStatus,

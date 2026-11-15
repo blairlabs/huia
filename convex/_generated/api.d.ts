@@ -10,10 +10,13 @@
 
 import type * as analytics from "../analytics.js";
 import type * as checkouts_actions from "../checkouts/actions.js";
+import type * as checkouts_disputes from "../checkouts/disputes.js";
 import type * as checkouts_lifecycle from "../checkouts/lifecycle.js";
+import type * as checkouts_reconciliation from "../checkouts/reconciliation.js";
 import type * as checkouts_seatHold from "../checkouts/seatHold.js";
 import type * as checkouts_state from "../checkouts/state.js";
 import type * as checkouts_stripe from "../checkouts/stripe.js";
+import type * as checkouts_stripeCompletion from "../checkouts/stripeCompletion.js";
 import type * as checkouts_stripeWebhook from "../checkouts/stripeWebhook.js";
 import type * as checkouts_transitions from "../checkouts/transitions.js";
 import type * as communications_campaignDispatch from "../communications/campaignDispatch.js";
@@ -27,6 +30,7 @@ import type * as communications_emails_confirmation from "../communications/emai
 import type * as communications_emails_emailTheme from "../communications/emails/emailTheme.js";
 import type * as communications_emails_layout from "../communications/emails/layout.js";
 import type * as communications_emails_notification from "../communications/emails/notification.js";
+import type * as communications_emails_ticketValidity from "../communications/emails/ticketValidity.js";
 import type * as communications_emails_waitlistOpen from "../communications/emails/waitlistOpen.js";
 import type * as crons from "../crons.js";
 import type * as dev_outbox from "../dev/outbox.js";
@@ -104,10 +108,13 @@ import type {
 declare const fullApi: ApiFromModules<{
   analytics: typeof analytics;
   "checkouts/actions": typeof checkouts_actions;
+  "checkouts/disputes": typeof checkouts_disputes;
   "checkouts/lifecycle": typeof checkouts_lifecycle;
+  "checkouts/reconciliation": typeof checkouts_reconciliation;
   "checkouts/seatHold": typeof checkouts_seatHold;
   "checkouts/state": typeof checkouts_state;
   "checkouts/stripe": typeof checkouts_stripe;
+  "checkouts/stripeCompletion": typeof checkouts_stripeCompletion;
   "checkouts/stripeWebhook": typeof checkouts_stripeWebhook;
   "checkouts/transitions": typeof checkouts_transitions;
   "communications/campaignDispatch": typeof communications_campaignDispatch;
@@ -121,6 +128,7 @@ declare const fullApi: ApiFromModules<{
   "communications/emails/emailTheme": typeof communications_emails_emailTheme;
   "communications/emails/layout": typeof communications_emails_layout;
   "communications/emails/notification": typeof communications_emails_notification;
+  "communications/emails/ticketValidity": typeof communications_emails_ticketValidity;
   "communications/emails/waitlistOpen": typeof communications_emails_waitlistOpen;
   crons: typeof crons;
   "dev/outbox": typeof dev_outbox;

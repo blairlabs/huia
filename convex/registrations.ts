@@ -1,3 +1,4 @@
+import { countRegistrations, isEventFull, spotsRemaining } from "@/shared/seats";
 import { limitPublicSubmission } from "@/convex/lib/publicSubmissions";
 import { isActiveParticipantField } from "@/shared/participant-field-state";
 import { v, ConvexError } from "convex/values";
@@ -30,7 +31,6 @@ import { personEmailSchema, personNameSchema, personSchema } from "@/shared/pers
 import { zid } from "convex-helpers/server/zod4";
 import { parseOrThrow, userFacingErrorMessage, zMutation } from "@/convex/lib/zodMutations";
 import { assertSeatsAvailable, reclaimLapsedHolds } from "@/convex/lib/capacity";
-import { isEventFull, spotsRemaining } from "@/shared/seats";
 import {
   eventDashboardUrl,
   scheduleEventNotification,
@@ -108,7 +108,7 @@ export const listForEvent = query({
       .order("desc")
       .take(CAPPED_LIST_READ_LIMIT);
 
-    const list = toCappedList(overRead, event.registeredCount);
+    const list = toCappedList(overRead, countRegistrations(event));
 
     return { ...list, rows: await joinTicketsForRegistrationPage(ctx, eventId, list.rows) };
   },
@@ -450,7 +450,11 @@ export const remove = mutation({
     await ctx.db.patch(
       "events",
       event._id,
-      eventCountsAfterDeletes(event, { registrations: 1, checkedIn: wasCheckedIn ? 1 : 0 }),
+      eventCountsAfterDeletes(event, {
+        registrations: reg.capacityReleasedAt === undefined ? 1 : 0,
+        releasedRegistrations: reg.capacityReleasedAt === undefined ? 0 : 1,
+        checkedIn: wasCheckedIn ? 1 : 0,
+      }),
     );
 
     const updated = await ctx.db.get("events", event._id);
@@ -513,7 +517,9 @@ export const removeMany = mutation({
       "events",
       event._id,
       eventCountsAfterDeletes(event, {
-        registrations: registrations.length,
+        registrations: registrations.filter((reg) => reg.capacityReleasedAt === undefined).length,
+        releasedRegistrations: registrations.filter((reg) => reg.capacityReleasedAt !== undefined)
+          .length,
         checkedIn: checkedInDeleted,
       }),
     );

@@ -70,6 +70,7 @@ export const getByAccessToken = query({
         links: org.links,
         iconUrl: await getIconUrl(ctx, org),
       },
+      restriction: ticket.restriction?.kind ?? null,
       checkedInAt: ticket.checkIn.kind === "checked-in" ? ticket.checkIn.at : null,
     };
   },
@@ -115,6 +116,8 @@ export const rollingQrTicket = internalQuery({
     const ticket = await getTicketForAccessToken(ctx, accessToken);
 
     if (!ticket) return null;
+
+    if (ticket.restriction) return null;
 
     return {
       ticketId: ticket._id,

@@ -251,6 +251,7 @@ export default defineSchema({
     bannerStorageId: v.optional(v.id("_storage")),
     imageUploadId: v.optional(v.id("eventImageUploads")),
     previewToken: v.optional(v.string()),
+    releasedRegistrationCount: v.optional(v.number()),
     registeredCount: v.number(),
     checkedInCount: v.number(),
     waitlistCount: v.number(),
@@ -299,6 +300,7 @@ export default defineSchema({
     attendeeName: v.string(),
     attendeeEmail: v.string(),
     fieldValues,
+    capacityReleasedAt: v.optional(v.number()),
     createdDay: v.number(),
     updatedAt: v.number(),
   })
@@ -351,6 +353,7 @@ export default defineSchema({
     ),
     detail: checkoutDetail,
     stripeSessionId: v.optional(v.string()),
+    stripePaymentIntentId: v.optional(v.string()),
     refundFailedAt: v.optional(v.number()),
     submissionKey: v.string(),
     stripeExpiresAt: v.number(),
@@ -360,9 +363,24 @@ export default defineSchema({
     .index("by_event_and_email", ["eventId", "attendeeEmail"])
     .index("by_submission_key", ["submissionKey"])
     .index("by_stripe_session", ["stripeSessionId"])
+    .index("by_stripe_payment_intent", ["stripePaymentIntentId"])
     .index("by_status_and_expiry", ["status", "expiresAt"])
     .index("by_event_and_status_and_expiry", ["eventId", "status", "expiresAt"])
     .index("by_event_and_refund_failed_at", ["eventId", "refundFailedAt"]),
+
+  paymentDisputes: defineTable({
+    stripeDisputeId: v.string(),
+    stripePaymentIntentId: v.optional(v.string()),
+    checkoutId: v.optional(v.id("checkoutSessions")),
+    status: v.union(
+      v.literal("needs_response"),
+      v.literal("under_review"),
+      v.literal("won"),
+      v.literal("lost"),
+    ),
+    amountCents: v.number(),
+    updatedAt: v.number(),
+  }).index("by_stripe_dispute_id", ["stripeDisputeId"]),
 
   printableTemplates: defineTable({
     eventId: v.id("events"),
@@ -437,6 +455,12 @@ export default defineSchema({
   tickets: defineTable({
     registrationId: v.id("registrations"),
     eventId: v.id("events"),
+    restriction: v.optional(
+      v.union(
+        v.object({ kind: v.literal("suspended"), disputeId: v.id("paymentDisputes") }),
+        v.object({ kind: v.literal("void"), disputeId: v.id("paymentDisputes") }),
+      ),
+    ),
     accessToken: v.string(),
     totpSecret: v.string(),
     checkIn: v.union(

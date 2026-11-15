@@ -1,4 +1,5 @@
 /// <reference types="node" />
+import { z } from "zod";
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import path from "node:path";
 import { isRecord, parseJson, type JsonValue } from "../../lib/json.ts";
@@ -46,14 +47,24 @@ export type StoredRefund = {
   status: "succeeded";
 };
 
+export type StoredDispute = {
+  id: string;
+  object: "dispute";
+  payment_intent: string;
+  charge: string;
+  amount: number;
+  status: "needs_response" | "under_review" | "won" | "lost";
+};
+
 type State = {
+  disputes: Record<string, StoredDispute>;
   checkoutSessions: Record<string, StoredCheckoutSession>;
   refunds: Record<string, StoredRefund>;
   idempotency: Record<string, IdempotentReply>;
 };
 
 function emptyState(): State {
-  return { checkoutSessions: {}, refunds: {}, idempotency: {} };
+  return { disputes: {}, checkoutSessions: {}, refunds: {}, idempotency: {} };
 }
 
 function isStoredCheckoutSession(value: unknown): value is StoredCheckoutSession {
@@ -86,6 +97,22 @@ function load(): State {
 
     if (!isRecord(parsed)) return emptyState();
     const state = emptyState();
+
+    const disputes = z
+      .record(
+        z.string(),
+        z.object({
+          id: z.string(),
+          object: z.literal("dispute"),
+          payment_intent: z.string(),
+          charge: z.string(),
+          amount: z.number(),
+          status: z.enum(["needs_response", "under_review", "won", "lost"]),
+        }),
+      )
+      .safeParse(parsed.disputes);
+
+    if (disputes.success) state.disputes = disputes.data;
 
     if (isRecord(parsed.checkoutSessions)) {
       for (const [id, session] of Object.entries(parsed.checkoutSessions)) {

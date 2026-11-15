@@ -1,5 +1,6 @@
-import { useEffect, useReducer, type ReactNode } from "react";
+import { useEffect, useReducer, useState, type ReactNode } from "react";
 import { Link } from "@tanstack/react-router";
+import { useAction } from "convex/react";
 import { useQuery } from "@tanstack/react-query";
 import { convexQuery } from "@convex-dev/react-query";
 import { CheckBadge } from "@/components/check-badge";
@@ -80,6 +81,12 @@ function PaymentStatusContent({
           </StatusHeading>
         </>
       );
+    case "unavailable":
+      return (
+        <StatusHeading title="Payment received, but your ticket could not be issued">
+          Contact the organiser with your payment details.
+        </StatusHeading>
+      );
     case "failed":
       return (
         <StatusHeading title="We couldn't confirm this payment">
@@ -97,7 +104,9 @@ function PaymentStatusContent({
       return (
         <>
           <Spinner className="size-12 text-muted-foreground" />
-          <StatusHeading title="Payment received">Finalising your ticket...</StatusHeading>
+          <StatusHeading title="We’re still confirming your payment">
+            Your ticket will be emailed once your registration is confirmed.
+          </StatusHeading>
         </>
       );
   }
@@ -183,6 +192,9 @@ function PaymentResultView({
     initialPaymentResultState,
   );
 
+  const reconcilePayment = useAction(api.checkouts.actions.reconcilePayment);
+  const [checking, setChecking] = useState(false);
+  const [automaticChecksFinished, setAutomaticChecksFinished] = useState(false);
   const { outcome } = payment;
   const registered = isCompletedPaymentOutcome(outcome);
 
@@ -203,6 +215,58 @@ function PaymentResultView({
 
     return () => window.clearTimeout(timer);
   }, [stripeSessionId]);
+
+  const needsReconciliation =
+    outcome.kind === "pending" &&
+    (payment.timedOut || status?.status === "expired" || status?.status === "not_found");
+
+  async function checkPaymentStatus() {
+    if (!stripeSessionId) return;
+    setChecking(true);
+
+    try {
+      const reconciled = await reconcilePayment({ stripeSessionId });
+      dispatch({ type: "reconciled", outcome: reconciled });
+    } catch {
+      dispatch({ type: "reconciled", outcome: "pending" });
+    } finally {
+      setChecking(false);
+    }
+  }
+
+  useEffect(() => {
+    if (!needsReconciliation || !stripeSessionId) return;
+    const sessionId = stripeSessionId;
+    let active = true;
+    const deadline = Date.now() + 5 * 60_000;
+
+    async function reconcile() {
+      if (!active || document.visibilityState !== "visible") return;
+
+      if (Date.now() >= deadline) {
+        setAutomaticChecksFinished(true);
+
+        return;
+      }
+
+      try {
+        const reconciled = await reconcilePayment({ stripeSessionId: sessionId });
+
+        if (active) dispatch({ type: "reconciled", outcome: reconciled });
+      } catch {}
+    }
+
+    void reconcile();
+    const timer = window.setInterval(() => void reconcile(), 15_000);
+    const onVisibilityChange = () => void reconcile();
+    document.addEventListener("visibilitychange", onVisibilityChange);
+
+    return () => {
+      active = false;
+      window.clearInterval(timer);
+      document.removeEventListener("visibilitychange", onVisibilityChange);
+    };
+  }, [needsReconciliation, stripeSessionId, reconcilePayment]);
 
   if (outcome.kind === "missing-reference") {
     return (
@@ -227,6 +291,14 @@ function PaymentResultView({
                   className="items-center text-center transition-[opacity,translate] duration-300 ease-out starting:translate-y-2 starting:opacity-0 motion-reduce:starting:translate-y-0"
                 >
                   <PaymentStatusContent outcome={outcome} event={publicEvent?.event ?? null} />
+                  {outcome.kind === "pending" && automaticChecksFinished ? (
+                    <Button disabled={checking} onClick={() => void checkPaymentStatus()}>
+                      Check payment status
+                    </Button>
+                  ) : null}
+                  {outcome.kind === "unavailable" && publicEvent?.event.contactEmail ? (
+                    <a href={`mailto:${publicEvent.event.contactEmail}`}>Contact the organiser</a>
+                  ) : null}
                 </Stack>
               </CardPanel>
             </Card>

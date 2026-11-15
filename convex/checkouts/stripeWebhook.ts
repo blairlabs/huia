@@ -3,10 +3,13 @@
 import { v } from "convex/values";
 import { internal } from "@/convex/_generated/api";
 import { env, internalAction } from "@/convex/_generated/server";
+import { disputeStatusSchema } from "@/shared/payment-disputes";
+import { completePaidSession, stripeObjectId } from "@/convex/checkouts/stripeCompletion";
 import { getStripe } from "@/convex/checkouts/stripe";
 
 export const handleWebhook = internalAction({
   args: { payload: v.string(), signature: v.string() },
+  returns: v.boolean(),
   handler: async (ctx, { payload, signature }): Promise<boolean> => {
     const secret = env.STRIPE_WEBHOOK_SECRET;
 
@@ -28,14 +31,63 @@ export const handleWebhook = internalAction({
     }
 
     switch (event.type) {
+      case "charge.dispute.created":
+      case "charge.dispute.updated":
+      case "charge.dispute.closed": {
+        const dispute = await stripe.disputes.retrieve(event.data.object.id);
+        const parsedStatus = disputeStatusSchema.safeParse(dispute.status);
+
+        if (!parsedStatus.success) break;
+        const status = parsedStatus.data;
+        let paymentIntentId = stripeObjectId(dispute.payment_intent);
+
+        if (!paymentIntentId) {
+          const chargeId = stripeObjectId(dispute.charge);
+          const charge = await stripe.charges.retrieve(chargeId ?? "");
+          paymentIntentId = stripeObjectId(charge.payment_intent);
+        }
+
+        let checkoutId = await ctx.runQuery(internal.checkouts.disputes.findDisputeCheckout, {
+          stripePaymentIntentId: paymentIntentId,
+        });
+
+        if (!checkoutId && paymentIntentId) {
+          const sessions = await stripe.checkout.sessions.list({
+            payment_intent: paymentIntentId,
+            limit: 1,
+          });
+
+          const session = sessions.data[0];
+
+          if (session) {
+            checkoutId = await ctx.runQuery(internal.checkouts.disputes.findDisputeCheckout, {
+              stripeSessionId: session.id,
+            });
+
+            if (checkoutId && session.payment_status === "paid")
+              await completePaidSession(ctx, session);
+          }
+        }
+
+        await ctx.runMutation(internal.checkouts.disputes.recordDispute, {
+          stripeDisputeId: dispute.id,
+          stripePaymentIntentId: paymentIntentId,
+          checkoutId,
+          status,
+          amountCents: dispute.amount,
+        });
+        break;
+      }
+
       case "checkout.session.completed":
         if (
           event.data.object.payment_status === "paid" ||
           event.data.object.payment_status === "no_payment_required"
         ) {
-          await ctx.runMutation(internal.checkouts.lifecycle.complete, {
-            stripeSessionId: event.data.object.id,
-          });
+          const completed = await completePaidSession(ctx, event.data.object);
+
+          if (!completed)
+            throw new Error(`Stripe completion could not apply: ${event.data.object.id}`);
         } else {
           await ctx.runMutation(internal.checkouts.lifecycle.markProcessing, {
             stripeSessionId: event.data.object.id,
@@ -43,11 +95,14 @@ export const handleWebhook = internalAction({
         }
 
         break;
-      case "checkout.session.async_payment_succeeded":
-        await ctx.runMutation(internal.checkouts.lifecycle.complete, {
-          stripeSessionId: event.data.object.id,
-        });
+      case "checkout.session.async_payment_succeeded": {
+        const completed = await completePaidSession(ctx, event.data.object);
+
+        if (!completed)
+          throw new Error(`Stripe completion could not apply: ${event.data.object.id}`);
         break;
+      }
+
       case "checkout.session.expired":
         await ctx.runMutation(internal.checkouts.lifecycle.release, {
           stripeSessionId: event.data.object.id,

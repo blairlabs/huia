@@ -63,6 +63,7 @@ export type NotificationFacts = {
   person?: string;
   count?: number;
   amountCents?: number;
+  dispute?: { status: string; checkedInAt: number | null; stripeUrl: string };
   campaign?: { subject: string; recipientCount: number };
   discount?: { code: string; maxUses?: number };
   previousStatus?: EventStatus;
@@ -210,6 +211,22 @@ export function buildNotificationMessage(facts: NotificationFacts): Notification
       title = "Space available";
       summary = "A spot opened up on the Event.";
       fields = event ? spaceAvailableFields(event) : fields;
+      break;
+    case "payment.disputed":
+      title = "Payment dispute updated";
+      summary = `has a payment dispute: ${safeText(facts.dispute?.status ?? "", 80)}.`;
+      fields.push(field("Amount", amount, true));
+
+      if (facts.dispute) {
+        fields.push(field("Stripe dispute", facts.dispute.stripeUrl, false));
+
+        if (facts.dispute.checkedInAt !== null) {
+          fields.push(
+            field("Already checked in", new Date(facts.dispute.checkedInAt).toISOString(), false),
+          );
+        }
+      }
+
       break;
     case "payment.received":
       title = "Payment received";

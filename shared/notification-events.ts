@@ -17,6 +17,7 @@ export const NOTIFICATION_EVENT_KEYS = [
   "event.closed",
   "event.full",
   "event.space_available",
+  "payment.disputed",
   "payment.received",
   "payment.refunded",
   "payment.refund_failed",
@@ -52,6 +53,13 @@ export type NotificationEventDefinition = {
 };
 
 export const NOTIFICATION_EVENT_DEFINITIONS: readonly NotificationEventDefinition[] = [
+  {
+    kind: "payment.disputed",
+    group: "payments",
+    label: "Payment dispute updated",
+    description: "A payment dispute opens or changes status.",
+    recommended: true,
+  },
   {
     kind: "registration.created",
     group: "registrations",

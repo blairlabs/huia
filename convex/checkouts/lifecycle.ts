@@ -614,11 +614,15 @@ export const releaseIfLapsed = internalMutation({
 });
 
 export const complete = internalMutation({
-  args: { stripeSessionId: v.string() },
-  handler: async (ctx, { stripeSessionId }) => {
+  args: { stripeSessionId: v.string(), stripePaymentIntentId: v.optional(v.string()) },
+  handler: async (ctx, { stripeSessionId, stripePaymentIntentId }) => {
     const checkout = await checkoutByStripeSession(ctx, stripeSessionId);
 
     if (!checkout) return null;
+
+    if (stripePaymentIntentId) {
+      await ctx.db.patch("checkoutSessions", checkout._id, { stripePaymentIntentId });
+    }
 
     const now = Date.now();
     const state = deriveCheckoutState(checkout, now);
@@ -633,7 +637,7 @@ export const complete = internalMutation({
         .withIndex("by_registration", (q) => q.eq("registrationId", registrationId))
         .unique();
 
-      return ticket ? { accessToken: ticket.accessToken } : null;
+      return ticket ? { accessToken: ticket.accessToken } : { alreadyCompleted: true as const };
     }
 
     const event = await ctx.db.get("events", checkout.eventId);
@@ -795,7 +799,7 @@ export const statusBySession = query({
 
     const state = deriveCheckoutState(checkout, checkout.expiresAt);
 
-    if (state.kind === "completed" && state.ticketHandoff === "open") {
+    if (state.kind === "completed") {
       const registrationId = state.registrationId;
 
       const ticket = await ctx.db
@@ -803,9 +807,11 @@ export const statusBySession = query({
         .withIndex("by_registration", (q) => q.eq("registrationId", registrationId))
         .unique();
 
+      if (!ticket) return { status: "unavailable" as const };
+
       return {
         status: "completed" as const,
-        accessToken: ticket?.accessToken,
+        accessToken: state.ticketHandoff === "open" ? ticket.accessToken : undefined,
       };
     }
 

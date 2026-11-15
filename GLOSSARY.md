@@ -79,7 +79,7 @@ The most Participants an Event will register. Unlimited by default; when limited
 _Avoid_: Limit, quota, maximum attendees
 
 **Full**:
-An Event whose Capacity is reached, counting Seat holds. Its Public page says so and offers the Waitlist instead of registration. A seat frees when a Registration is deleted, a Seat hold is released or Capacity is raised.
+An Event with no places left, counting Seat holds. Deleting a Registration, releasing a Seat hold, voiding a Ticket before the start, or raising Capacity can free a place.
 _Avoid_: Sold out, at capacity, closed
 
 **Waitlist Entry**:
@@ -109,18 +109,27 @@ A code that reduces an Event's ticket price by a percentage, by a fixed amount, 
 _Avoid_: Coupon, promo code, voucher
 
 **Checkout**:
-A pending paid Registration while the Participant pays. A Checkout is pending, completed, expired, or refunded; it expires if payment does not finish in time, and completing it creates the Registration. A payment that arrives after the Event fills up is refunded in full instead. Free Registrations skip Checkout. Payments go to the one Stripe account that owns `STRIPE_SECRET_KEY`.
+A paid Registration in progress, with status pending, completed, expired, or refunded. Completion creates the Registration, or refunds the payment if the Event is Full; free Registrations skip Checkout.
 _Avoid_: Order, cart, payment
 
 **Seat hold**:
-The spot a pending Checkout keeps for its Participant, so two people cannot pay for the same last place. The hold ends when the Checkout completes, expires, is cancelled, or pays for an Event that has since filled up, in which case the payment is refunded in full.
+A place reserved by a pending Checkout until it completes, expires, or is cancelled.
 _Avoid_: Reservation, lock, pending ticket
+
+**Payment dispute**:
+A bank challenge to all or part of a payment that suspends its Ticket. Preliminary inquiries and fraud warnings are excluded.
 
 ### Attendance
 
 **Ticket**:
 Proof of attendance for a registered participant, accessed via a private link at `/t/$token`.
 _Avoid_: Pass, badge (badge is a printable)
+
+**Suspended Ticket**:
+A Ticket blocked from entry that reserves its place. After an organiser win, an Admin can restore or void it.
+
+**Void Ticket**:
+A permanently invalid Ticket that retains its Registration and Check-in history. Voiding before the Event starts frees the place without issuing a refund.
 
 **Rolling QR code**:
 The QR code on a Ticket. It changes every 30 seconds, so a screenshot stops working.

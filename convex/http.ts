@@ -12,12 +12,18 @@ http.route({
     const payload = await request.text();
     const signature = request.headers.get("stripe-signature") ?? "";
 
-    const ok = await ctx.runAction(internal.checkouts.stripeWebhook.handleWebhook, {
-      payload,
-      signature,
-    });
+    try {
+      const ok = await ctx.runAction(internal.checkouts.stripeWebhook.handleWebhook, {
+        payload,
+        signature,
+      });
 
-    return new Response(null, { status: ok ? 200 : 400 });
+      return new Response(null, { status: ok ? 200 : 400 });
+    } catch (error) {
+      console.error("Stripe webhook could not apply", error);
+
+      return new Response(null, { status: 500 });
+    }
   }),
 });
 

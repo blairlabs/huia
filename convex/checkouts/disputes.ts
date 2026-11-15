@@ -1,0 +1,250 @@
+import { v, ConvexError } from "convex/values";
+import { internal } from "@/convex/_generated/api";
+import { internalMutation, internalQuery, mutation, query } from "@/convex/_generated/server";
+import type { MutationCtx } from "@/convex/_generated/server";
+import type { Doc } from "@/convex/_generated/dataModel";
+import { requireEventWithMembership } from "@/convex/lib/events";
+import { notifyCapacityChange } from "@/convex/lib/capacityChange";
+import { zonedWallClockToInstant } from "@/shared/time-zone";
+import { isEventFull } from "@/shared/seats";
+import {
+  eventDashboardUrl,
+  scheduleEventNotification,
+} from "@/convex/notifications/notificationTriggers";
+
+const disputeStatus = v.union(
+  v.literal("needs_response"),
+  v.literal("under_review"),
+  v.literal("won"),
+  v.literal("lost"),
+);
+
+export const findDisputeCheckout = internalQuery({
+  args: { stripePaymentIntentId: v.optional(v.string()), stripeSessionId: v.optional(v.string()) },
+  returns: v.union(v.id("checkoutSessions"), v.null()),
+  handler: async (ctx, args) => {
+    if (args.stripePaymentIntentId) {
+      const checkout = await ctx.db
+        .query("checkoutSessions")
+        .withIndex("by_stripe_payment_intent", (q) =>
+          q.eq("stripePaymentIntentId", args.stripePaymentIntentId),
+        )
+        .unique();
+
+      if (checkout) return checkout._id;
+    }
+
+    if (!args.stripeSessionId) return null;
+
+    const checkout = await ctx.db
+      .query("checkoutSessions")
+      .withIndex("by_stripe_session", (q) => q.eq("stripeSessionId", args.stripeSessionId))
+      .unique();
+
+    return checkout?._id ?? null;
+  },
+});
+
+async function changeTicketValidity(
+  ctx: MutationCtx,
+  ticket: Doc<"tickets">,
+  event: Doc<"events">,
+  restriction: Doc<"tickets">["restriction"],
+  transitionId: string,
+) {
+  if (
+    ticket.restriction?.kind === restriction?.kind &&
+    ticket.restriction?.disputeId === restriction?.disputeId
+  )
+    return;
+  const now = Date.now();
+  await ctx.db.patch("tickets", ticket._id, { restriction, updatedAt: now });
+
+  if (ticket.restriction?.kind === restriction?.kind) return;
+
+  const org = await ctx.db.get("organizations", event.orgId);
+
+  const beforeStart =
+    event.startDate === undefined ||
+    (org !== null &&
+      zonedWallClockToInstant(event.startDate + (event.startTime ?? 0) * 60_000, org.timeZone) >
+        now);
+
+  if (restriction?.kind === "void" && beforeStart) {
+    const registration = await ctx.db.get("registrations", ticket.registrationId);
+
+    if (registration && registration.capacityReleasedAt === undefined) {
+      await ctx.db.patch("registrations", registration._id, { capacityReleasedAt: now });
+
+      const updated = {
+        ...event,
+        registeredCount: Math.max(0, event.registeredCount - 1),
+        updatedAt: now,
+      };
+
+      await ctx.db.patch("events", event._id, {
+        releasedRegistrationCount: (event.releasedRegistrationCount ?? 0) + 1,
+        registeredCount: updated.registeredCount,
+        updatedAt: now,
+      });
+      await notifyCapacityChange(ctx, updated, isEventFull(event));
+    }
+  }
+
+  await ctx.scheduler.runAfter(0, internal.communications.emails.sendTicketValidity, {
+    accessToken: ticket.accessToken,
+    status: restriction?.kind ?? "active",
+    transitionId,
+  });
+}
+
+export const recordDispute = internalMutation({
+  args: {
+    stripeDisputeId: v.string(),
+    stripePaymentIntentId: v.optional(v.string()),
+    checkoutId: v.union(v.id("checkoutSessions"), v.null()),
+    status: disputeStatus,
+    amountCents: v.number(),
+  },
+  returns: v.null(),
+  handler: async (ctx, args) => {
+    const existing = await ctx.db
+      .query("paymentDisputes")
+      .withIndex("by_stripe_dispute_id", (q) => q.eq("stripeDisputeId", args.stripeDisputeId))
+      .unique();
+
+    if (
+      existing &&
+      (existing.status === "won" ||
+        existing.status === "lost" ||
+        existing.status === args.status) &&
+      existing.checkoutId
+    )
+      return null;
+    const checkoutId = args.checkoutId ?? existing?.checkoutId;
+
+    const fields = {
+      stripeDisputeId: args.stripeDisputeId,
+      stripePaymentIntentId: args.stripePaymentIntentId,
+      checkoutId,
+      status: args.status,
+      amountCents: args.amountCents,
+      updatedAt: Date.now(),
+    };
+
+    const disputeId = existing?._id ?? (await ctx.db.insert("paymentDisputes", fields));
+
+    if (existing) await ctx.db.patch("paymentDisputes", disputeId, fields);
+
+    if (!checkoutId) {
+      console.error("Stripe dispute has no matching Checkout", args.stripeDisputeId);
+
+      return null;
+    }
+
+    const checkout = await ctx.db.get("checkoutSessions", checkoutId);
+
+    if (!checkout) return null;
+
+    if (args.stripePaymentIntentId)
+      await ctx.db.patch("checkoutSessions", checkoutId, {
+        stripePaymentIntentId: args.stripePaymentIntentId,
+      });
+    const event = await ctx.db.get("events", checkout.eventId);
+
+    if (!event) return null;
+
+    const registrationId =
+      checkout.detail.kind === "completed" ? checkout.detail.registrationId : null;
+
+    const ticket = registrationId
+      ? await ctx.db
+          .query("tickets")
+          .withIndex("by_registration", (q) => q.eq("registrationId", registrationId))
+          .unique()
+      : null;
+
+    if (ticket && ticket.restriction?.kind !== "void") {
+      const restriction = {
+        kind: args.status === "lost" ? ("void" as const) : ("suspended" as const),
+        disputeId,
+      };
+
+      await changeTicketValidity(
+        ctx,
+        ticket,
+        event,
+        restriction,
+        `${args.stripeDisputeId}:${args.status}`,
+      );
+    }
+
+    await scheduleEventNotification(ctx, {
+      orgId: event.orgId,
+      kind: "payment.disputed",
+      event,
+      person: checkout.attendeeName,
+      amountCents: args.amountCents,
+      dispute: {
+        status: args.status,
+        checkedInAt: ticket?.checkIn.kind === "checked-in" ? ticket.checkIn.at : null,
+        stripeUrl: `https://dashboard.stripe.com/disputes/${args.stripeDisputeId}`,
+      },
+      url: eventDashboardUrl(event._id, "participants"),
+    });
+
+    return null;
+  },
+});
+
+export const decideDisputedTicket = mutation({
+  args: { ticketId: v.id("tickets"), decision: v.union(v.literal("restore"), v.literal("void")) },
+  returns: v.null(),
+  handler: async (ctx, { ticketId, decision }) => {
+    const ticket = await ctx.db.get("tickets", ticketId);
+
+    if (!ticket) throw new ConvexError("Ticket not found");
+    const event = await requireEventWithMembership(ctx, ticket.eventId);
+
+    if (ticket.restriction?.kind !== "suspended")
+      throw new ConvexError("Only a suspended Ticket can be restored or voided");
+    const dispute = await ctx.db.get("paymentDisputes", ticket.restriction.disputeId);
+
+    if (dispute?.status !== "won")
+      throw new ConvexError(
+        "The dispute must close in the organiser's favour before restoring this Ticket",
+      );
+    await changeTicketValidity(
+      ctx,
+      ticket,
+      event,
+      decision === "restore"
+        ? undefined
+        : { kind: "void", disputeId: ticket.restriction.disputeId },
+      `${ticket.restriction.disputeId}:${decision}`,
+    );
+
+    return null;
+  },
+});
+
+export const disputedTicket = query({
+  args: { ticketId: v.id("tickets") },
+  returns: v.union(v.null(), v.object({ canDecide: v.boolean(), stripeDisputeId: v.string() })),
+  handler: async (ctx, { ticketId }) => {
+    const ticket = await ctx.db.get("tickets", ticketId);
+
+    if (!ticket) return null;
+    await requireEventWithMembership(ctx, ticket.eventId);
+
+    if (!ticket.restriction) return null;
+    const dispute = await ctx.db.get("paymentDisputes", ticket.restriction.disputeId);
+
+    if (!dispute) return null;
+
+    return {
+      canDecide: ticket.restriction.kind === "suspended" && dispute.status === "won",
+      stripeDisputeId: dispute.stripeDisputeId,
+    };
+  },
+});

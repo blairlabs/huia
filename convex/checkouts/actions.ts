@@ -3,6 +3,11 @@
 import { v, ConvexError, type ObjectType } from "convex/values";
 import { internal } from "@/convex/_generated/api";
 import { Stripe } from "stripe";
+import {
+  completePaidSession,
+  isPaidSession,
+  stripeObjectId,
+} from "@/convex/checkouts/stripeCompletion";
 import { action, internalAction } from "@/convex/_generated/server";
 import type { ActionCtx } from "@/convex/_generated/server";
 import type { Id } from "@/convex/_generated/dataModel";
@@ -22,24 +27,6 @@ export function checkoutCustomText(
         },
       }
     : undefined;
-}
-
-function isPaidSession(session: Stripe.Checkout.Session): boolean {
-  return (
-    session.status === "complete" &&
-    (session.payment_status === "paid" || session.payment_status === "no_payment_required")
-  );
-}
-
-async function completePaidSession(
-  ctx: ActionCtx,
-  session: Stripe.Checkout.Session,
-): Promise<{ accessToken: string } | { refunded: true } | null> {
-  if (!isPaidSession(session)) return null;
-
-  return await ctx.runMutation(internal.checkouts.lifecycle.complete, {
-    stripeSessionId: session.id,
-  });
 }
 
 // eslint-disable-next-line @convex-dev/require-access-control -- Event validation happens in internal.checkouts.lifecycle.prepare.
@@ -73,7 +60,7 @@ export const createCheckout = action({
           return { url: `${eventUrl}/success?cs=${existing.id}` };
         }
 
-        if (completed) return completed;
+        if (completed?.accessToken) return { accessToken: completed.accessToken };
 
         return { url: `${eventUrl}/success?cs=${existing.id}` };
       }
@@ -413,4 +400,53 @@ export async function runRefundStatusCheck(
 export const checkRefundStatus = internalAction({
   args: refundStatusArgs,
   handler: async (ctx, args) => await runRefundStatusCheck(ctx, stripeRefundClient(), args),
+});
+
+// eslint-disable-next-line @convex-dev/require-access-control -- Possession of the unguessable Stripe Session ID grants payment-status access, never an unrestricted Ticket token.
+export const reconcilePayment = action({
+  args: { stripeSessionId: v.string() },
+  returns: v.union(
+    v.literal("pending"),
+    v.literal("completed"),
+    v.literal("refunded"),
+    v.literal("failed"),
+    v.literal("unavailable"),
+  ),
+  handler: async (
+    ctx,
+    { stripeSessionId },
+  ): Promise<"pending" | "completed" | "refunded" | "failed" | "unavailable"> => {
+    if (!stripeSessionId.startsWith("cs_") || stripeSessionId.length > 256) return "unavailable";
+
+    const allowed = await ctx.runMutation(internal.checkouts.reconciliation.reserveReconciliation, {
+      stripeSessionId,
+    });
+
+    if (!allowed) return "pending";
+
+    const session = await getStripe().checkout.sessions.retrieve(stripeSessionId);
+
+    if (isPaidSession(session)) {
+      const completed = await completePaidSession(ctx, session);
+
+      if (!completed || completed.alreadyCompleted) return "unavailable";
+
+      return "refunded" in completed ? "refunded" : "completed";
+    }
+
+    if (session.status === "expired") return "failed";
+
+    if (session.status === "complete") {
+      const paymentIntentId = stripeObjectId(session.payment_intent);
+
+      if (paymentIntentId) {
+        const intent = await getStripe().paymentIntents.retrieve(paymentIntentId);
+
+        if (intent.status === "canceled" || intent.status === "requires_payment_method")
+          return "failed";
+      }
+    }
+
+    return "pending";
+  },
 });

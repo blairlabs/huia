@@ -1,3 +1,4 @@
+import { countRegistrations } from "@/shared/seats";
 import { ConvexError, v } from "convex/values";
 import { paginationOptsValidator } from "convex/server";
 import { internal } from "@/convex/_generated/api";
@@ -163,7 +164,7 @@ export const composeData = query({
 
     return {
       variables: availableVariables(fields),
-      recipientCount: event.registeredCount,
+      recipientCount: countRegistrations(event),
       canSend: isPublicEventStatus(event.status),
     };
   },

@@ -1,6 +1,9 @@
 import { useMemo, useState } from "react";
 import { Link } from "@tanstack/react-router";
-import { useConvex, useAction } from "convex/react";
+import { useConvex, useAction, useMutation } from "convex/react";
+import { useQuery } from "@tanstack/react-query";
+import { convexQuery } from "@convex-dev/react-query";
+import { ActionConfirmationDialog } from "@/components/action-confirmation-dialog";
 import { toast, toastError } from "@/lib/toast";
 import {
   type ColumnDef,
@@ -9,7 +12,7 @@ import {
   type ColumnVisibilityState,
   useTable,
 } from "@tanstack/react-table";
-import { MailIcon, PrinterIcon, UsersIcon } from "lucide-react";
+import { MailIcon, PrinterIcon, UsersIcon, TicketIcon, BanIcon } from "lucide-react";
 import { api } from "@/convex/_generated/api";
 import type { Id } from "@/convex/_generated/dataModel";
 import { Badge } from "@/components/ui/badge";
@@ -65,6 +68,26 @@ function ActionsCell({
 }) {
   const resendConfirmation = useAction(api.registrations.resendConfirmation);
   const [resending, setResending] = useState(false);
+  const [voidOpen, setVoidOpen] = useState(false);
+  const decideTicket = useMutation(api.checkouts.disputes.decideDisputedTicket);
+
+  const { data: dispute } = useQuery(
+    convexQuery(
+      api.checkouts.disputes.disputedTicket,
+      reg.ticket?.restriction ? { ticketId: reg.ticket._id } : "skip",
+    ),
+  );
+
+  async function restoreTicket() {
+    if (!reg.ticket) return;
+
+    try {
+      await decideTicket({ ticketId: reg.ticket._id, decision: "restore" });
+      toast.success("Ticket restored");
+    } catch (error) {
+      toastError(error, "Could not restore ticket");
+    }
+  }
 
   const editableFields = useMemo(
     () =>
@@ -102,33 +125,59 @@ function ActionsCell({
   }
 
   return (
-    <RowActionsCell
-      extraActions={[
-        {
-          label: printing ? "Printing…" : "Print badge",
-          icon: PrinterIcon,
-          onClick: () => {
-            if (!printing) onPrint(reg);
+    <>
+      <RowActionsCell
+        extraActions={[
+          ...(dispute?.canDecide
+            ? [
+                { label: "Restore ticket", icon: TicketIcon, onClick: () => void restoreTicket() },
+                { label: "Void ticket", icon: BanIcon, onClick: () => setVoidOpen(true) },
+              ]
+            : []),
+          {
+            label: printing ? "Printing…" : "Print badge",
+            icon: PrinterIcon,
+            onClick: () => {
+              if (!printing) onPrint(reg);
+            },
           },
-        },
-        {
-          label: resending ? "Sending confirmation…" : "Resend confirmation",
-          icon: MailIcon,
-          onClick: () => void handleResend(),
-        },
-      ]}
-      renderEdit={({ open, onOpenChange }) => (
-        <EditParticipantDialog
-          reg={reg}
-          fields={editableFields}
-          open={open}
-          onOpenChange={onOpenChange}
-        />
-      )}
-      renderDelete={({ open, onOpenChange }) => (
-        <DeleteParticipantDialog reg={reg} open={open} onOpenChange={onOpenChange} />
-      )}
-    />
+          {
+            label: resending ? "Sending confirmation…" : "Resend confirmation",
+            icon: MailIcon,
+            onClick: () => void handleResend(),
+          },
+        ]}
+        renderEdit={({ open, onOpenChange }) => (
+          <EditParticipantDialog
+            reg={reg}
+            fields={editableFields}
+            open={open}
+            onOpenChange={onOpenChange}
+          />
+        )}
+        renderDelete={({ open, onOpenChange }) => (
+          <DeleteParticipantDialog reg={reg} open={open} onOpenChange={onOpenChange} />
+        )}
+      />
+      <ActionConfirmationDialog
+        title="Permanently void ticket?"
+        description={
+          <>
+            This prevents {reg.attendeeName} from entering and releases their place if the Event has
+            not started. This cannot be undone and does not issue a refund.
+          </>
+        }
+        confirmLabel="Void ticket"
+        pendingLabel="Voiding…"
+        confirmVariant="destructive"
+        errorLabel="Could not void ticket"
+        open={voidOpen}
+        onOpenChange={setVoidOpen}
+        onConfirm={async () => {
+          if (reg.ticket) await decideTicket({ ticketId: reg.ticket._id, decision: "void" });
+        }}
+      />
+    </>
   );
 }
 
@@ -154,6 +203,19 @@ function buildFieldColumns(
     enableSorting: false,
   }));
 }
+
+const ticketValidityColumn: ColumnDef<DataTableFeatures, Registration> = {
+  id: "ticketValidity",
+  header: "Ticket",
+  cell: ({ row }) =>
+    row.original.ticket?.restriction ? (
+      <Badge variant={row.original.ticket.restriction.kind === "suspended" ? "warning" : "error"}>
+        {row.original.ticket.restriction.kind === "void" ? "Void" : "Suspended"}
+      </Badge>
+    ) : (
+      <Badge variant="success">Active</Badge>
+    ),
+};
 
 const checkInColumn: ColumnDef<DataTableFeatures, Registration> = {
   id: "checkIn",
@@ -231,6 +293,7 @@ export function ParticipantsDataTable({
       nameColumn<Registration>(),
       emailColumn<Registration>(),
       ...buildFieldColumns(fields),
+      ticketValidityColumn,
       checkInColumn,
       buildActionsColumn(fields, (reg) => void printBadge(reg), printingRegistrationId),
     ],

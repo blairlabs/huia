@@ -124,35 +124,41 @@ export function OrganizationLinkEditor({
     <div className="flex flex-col gap-3">
       {links.length === 0 && <Text variant="muted">No organisation links yet.</Text>}
       {links.map((link) => (
-        <Row key={link.id} gap={3} className="flex-wrap rounded-lg border p-4">
+        <Row
+          key={link.id}
+          gap={3}
+          className="flex-col items-stretch rounded-lg border p-4 sm:flex-row sm:items-center"
+        >
           <div className="min-w-0 flex-1">
             <p className="text-sm font-medium">{ORGANIZATION_LINK_LABELS[link.platform]}</p>
-            <Text variant="muted" className="break-all">
+            <Text variant="muted" className="truncate" title={link.url}>
               {link.url}
             </Text>
           </div>
-          <Button
-            variant="outline"
-            disabled={disabled || editing !== null || removing !== null}
-            onClick={() => setEditing(link)}
-            aria-label={`Edit ${ORGANIZATION_LINK_LABELS[link.platform]} link ${link.url}`}
-          >
-            Edit
-          </Button>
-          <Button
-            variant="outline"
-            disabled={disabled || editing !== null || removing !== null}
-            onClick={async () => {
-              setRemoving(link.id);
-              await save(() => removeOrganizationLink({ id: link.id }), {
-                errorLabel: "Could not delete the organisation link",
-              });
-              setRemoving(null);
-            }}
-            aria-label={`Delete ${ORGANIZATION_LINK_LABELS[link.platform]} link ${link.url}`}
-          >
-            Delete
-          </Button>
+          <Row className="shrink-0">
+            <Button
+              variant="outline"
+              disabled={disabled || editing !== null || removing !== null}
+              onClick={() => setEditing(link)}
+              aria-label={`Edit ${ORGANIZATION_LINK_LABELS[link.platform]} link ${link.url}`}
+            >
+              Edit
+            </Button>
+            <Button
+              variant="outline"
+              disabled={disabled || editing !== null || removing !== null}
+              onClick={async () => {
+                setRemoving(link.id);
+                await save(() => removeOrganizationLink({ id: link.id }), {
+                  errorLabel: "Could not delete the organisation link",
+                });
+                setRemoving(null);
+              }}
+              aria-label={`Delete ${ORGANIZATION_LINK_LABELS[link.platform]} link ${link.url}`}
+            >
+              Delete
+            </Button>
+          </Row>
         </Row>
       ))}
       {editing && !disabled && (

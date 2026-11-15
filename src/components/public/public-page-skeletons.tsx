@@ -17,28 +17,39 @@ function PublicBreadcrumbSkeleton({ className }: { className?: string }) {
 
 function CenteredCardSkeleton({
   contentClassName,
+  actions,
   children,
 }: {
   contentClassName?: string;
+  actions: ReactNode;
   children: ReactNode;
 }) {
   return (
-    <Container size="md" className="flex min-h-svh flex-col">
-      <PublicBreadcrumbSkeleton className="mb-8 items-center" />
-      <Card>
-        <CardPanel className={contentClassName}>
-          <Stack gap={6} className="items-center text-center">
-            {children}
-          </Stack>
-        </CardPanel>
-      </Card>
-    </Container>
+    <div className="min-h-svh">
+      <Container size="6xl" className="pb-0">
+        <div className="w-fit rounded-full px-3 py-2 ring-1 ring-border">
+          <PublicBreadcrumbSkeleton className="items-center" />
+        </div>
+      </Container>
+      <Container size="md" className="pt-10 pb-24 sm:pt-16">
+        <Stack gap={6}>
+          <Card>
+            <CardPanel className={contentClassName}>
+              <Stack gap={6} className="items-center text-center">
+                {children}
+              </Stack>
+            </CardPanel>
+          </Card>
+          {actions}
+        </Stack>
+      </Container>
+    </div>
   );
 }
 
 export function SuccessSkeleton() {
   return (
-    <CenteredCardSkeleton contentClassName="py-10">
+    <CenteredCardSkeleton contentClassName="py-10" actions={null}>
       <Skeleton className="size-8 rounded-full" />
       <Stack gap={1} className="items-center">
         <LineSkeleton className="text-2xl font-semibold tracking-tight w-48" />
@@ -50,14 +61,22 @@ export function SuccessSkeleton() {
 
 export function TicketSkeleton() {
   return (
-    <CenteredCardSkeleton contentClassName="py-8">
+    <CenteredCardSkeleton
+      contentClassName="py-8"
+      actions={
+        <Row gap={2}>
+          <Skeleton className="h-10 flex-1 rounded-lg sm:h-9" />
+          <Skeleton className="size-10 rounded-lg sm:size-9" />
+        </Row>
+      }
+    >
       <Stack gap={1} className="items-center">
         <LineSkeleton className="text-2xl font-semibold tracking-tight w-48" />
         <LineSkeleton className="text-sm text-muted-foreground w-40" />
         <LineSkeleton className="text-sm text-muted-foreground w-36" />
       </Stack>
       <Stack gap={3} className="items-center">
-        <Skeleton className="size-[220px] max-w-full rounded-lg" />
+        <Skeleton className="size-[232px] max-w-full rounded-2xl" />
         <LineSkeleton className="text-xs text-muted-foreground w-56" />
       </Stack>
       <Stack gap={0} className="items-center">

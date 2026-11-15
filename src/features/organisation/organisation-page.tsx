@@ -21,7 +21,7 @@ import { formatEventDates } from "@/lib/format";
 import { formatTicketPrice } from "@/shared/money";
 import { orgPageQuery, publicEventsQuery } from "@/features/organisation/queries";
 import { useToday } from "@/features/organisation/use-today";
-import { AuroraCover } from "@/features/organisation/aurora-cover";
+import { AuroraCover } from "@/components/public/aurora-cover";
 import { EmptyState } from "@/components/empty-state";
 
 type PublicEvent = FunctionReturnType<typeof api.organizations.listPublicEvents>["page"][number];

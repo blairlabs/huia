@@ -6,8 +6,9 @@ import { Container, Row, Stack } from "@/components/layout";
 import { Text } from "@/components/text";
 import { RichTextRenderer } from "@/components/rich-text/rich-text-renderer";
 import { EventMap } from "@/components/map/event-map";
-import { PublicEventBreadcrumb } from "@/components/public/public-breadcrumbs";
-import { PublicPage } from "@/components/public/public-page";
+import { OrganizationFollow } from "@/components/public/organization-links";
+import { PublicBreadcrumb } from "@/components/public/public-breadcrumbs";
+import { PublicCoverLayout } from "@/components/public/public-cover-layout";
 import { PolicyLinks } from "@/components/public/policy-links";
 import { hasRichTextContent } from "@/shared/rich-text-plain-text";
 import { formatTicketPrice } from "@/shared/money";
@@ -114,13 +115,12 @@ function PublicEventView({
   }
 
   return (
-    <PublicPage org={org}>
-      <div className="min-h-svh">
-        <Container as="header" size="6xl">
-          <PublicEventBreadcrumb org={org} eventName={ev.name} />
-        </Container>
-
-        <Container as="main" size="6xl" className="pt-0 pb-32 lg:pb-24">
+    <PublicCoverLayout
+      org={org}
+      breadcrumb={<PublicBreadcrumb org={org} event={{ name: ev.name, slug: eventSlug }} />}
+    >
+      <div>
+        <Container as="main" size="6xl" className="pt-6 pb-32 lg:pb-24">
           {availability.kind === "preview" ? (
             <Stack gap={1} className="mb-6 rounded-xl border border-dashed px-4 py-3">
               <Text variant="subheading">Preview</Text>
@@ -160,6 +160,11 @@ function PublicEventView({
                 registerRef={registerRef}
                 formRef={formRef}
               />
+              <OrganizationFollow
+                org={org}
+                title="Organised by"
+                className="mt-6 hidden px-1 lg:flex"
+              />
             </div>
 
             <Stack gap={8} className="min-w-0 lg:col-start-1 lg:row-start-2">
@@ -198,6 +203,12 @@ function PublicEventView({
                 ) : null}
                 <PolicyLinks org={org} className="text-muted-foreground" />
               </Stack>
+
+              <OrganizationFollow
+                org={org}
+                title="Organised by"
+                className="rounded-2xl border p-4 lg:hidden"
+              />
             </Stack>
           </div>
         </Container>
@@ -220,6 +231,6 @@ function PublicEventView({
           </div>
         ) : null}
       </div>
-    </PublicPage>
+    </PublicCoverLayout>
   );
 }

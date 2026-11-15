@@ -26,7 +26,7 @@ _Avoid_: Organiser, owner, host, staff
 The list of people who have signed in, and whether each is an admin. An admin grants or revokes it on the Access screen. There is no email invite, and the last admin cannot be revoked.
 
 **Branding**:
-The Organisation's icon, logo, and accent colour. The icon is the small mark beside the Organisation's name; the logo and accent colour appear on badges. The accent colour also tints the animated cover at the top of the Organisation page.
+The Organisation's icon, logo, and accent colour. The icon is the small mark beside the Organisation's name; the logo and accent colour appear on badges. The accent colour also tints the animated cover at the top of the Organisation page, Public pages, and Tickets.
 _Avoid_: Theme, brand kit
 
 **Organisation link**:
@@ -45,7 +45,7 @@ The page at `/` anyone can view without signing in: the Organisation's cover, ic
 _Avoid_: Landing page, storefront, home page
 
 **Public page**:
-An Event's page anyone can view without signing in, at `/events/$event`, with its registration or waitlist form. Every status except Draft is public.
+An Event's page anyone can view without signing in, at `/events/$event`, with its registration or waitlist form and the Organisation links. Every status except Draft is public.
 _Avoid_: Listing
 
 ### Events and registration

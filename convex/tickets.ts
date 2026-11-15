@@ -14,6 +14,7 @@ import {
 import type { ConfirmationSendResult } from "@/shared/confirmation-email";
 import { getIconUrl } from "@/convex/organizations";
 import { eventSchedule } from "@/shared/event-schedule";
+import { isPublicEventStatus } from "@/shared/event-status";
 import {
   generateTotp,
   parseRollingTicketPayload,
@@ -57,6 +58,7 @@ export const getByAccessToken = query({
       },
       event: {
         name: event.name,
+        slug: isPublicEventStatus(event.status) ? event.slug : null,
         location: event.location,
         ...eventSchedule(event),
       },
@@ -65,6 +67,7 @@ export const getByAccessToken = query({
         name: org.name,
         timeZone: org.timeZone,
         accentColor: org.accentColor,
+        links: org.links,
         iconUrl: await getIconUrl(ctx, org),
       },
       checkedInAt: ticket.checkIn.kind === "checked-in" ? ticket.checkIn.at : null,

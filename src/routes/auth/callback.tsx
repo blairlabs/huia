@@ -6,6 +6,7 @@ import { Container, Stack } from "@/components/layout";
 import { Text } from "@/components/text";
 import { Button } from "@/components/ui/button";
 import { useAuth, useAuthSessionState } from "@/lib/auth";
+import { NOINDEX_META } from "@/lib/seo";
 
 const searchSchema = z.object({
   code: z.string().optional(),
@@ -16,6 +17,7 @@ const searchSchema = z.object({
 
 export const Route = createFileRoute("/auth/callback")({
   validateSearch: searchSchema,
+  head: () => ({ meta: [NOINDEX_META] }),
   component: Callback,
 });
 

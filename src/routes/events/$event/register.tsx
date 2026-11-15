@@ -1,6 +1,8 @@
 import { createFileRoute, notFound } from "@tanstack/react-router";
 import { publicEventQuery } from "@/features/public-event/use-public-event";
 import { PublicEventPage } from "@/features/public-event/public-event-page";
+import { publicEventHead } from "@/features/public-event/public-event-seo";
+import { env } from "@/lib/env";
 
 export const Route = createFileRoute("/events/$event/register")({
   loader: async ({ context, params }) => {
@@ -11,9 +13,13 @@ export const Route = createFileRoute("/events/$event/register")({
 
     if (data === null) throw notFound();
 
-    return { title: `Register · ${data.event.name} · ${data.org.name}` };
+    return publicEventHead(
+      env.VITE_APP_URL,
+      data,
+      `Register · ${data.event.name} · ${data.org.name}`,
+    );
   },
-  head: ({ loaderData }) => ({ meta: loaderData ? [{ title: loaderData.title }] : [] }),
+  head: ({ loaderData }) => loaderData ?? {},
   component: RegisterRoute,
 });
 

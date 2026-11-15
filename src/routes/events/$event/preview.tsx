@@ -2,6 +2,7 @@ import { createFileRoute, notFound } from "@tanstack/react-router";
 import { z } from "zod";
 import { PublicEventPreviewPage } from "@/features/public-event/public-event-page";
 import { previewEventQuery } from "@/features/public-event/use-public-event";
+import { NOINDEX_META } from "@/lib/seo";
 
 const searchSchema = z.object({
   token: z.string().min(1).optional().catch(undefined),
@@ -21,7 +22,7 @@ export const Route = createFileRoute("/events/$event/preview")({
     if (data === null) throw notFound();
   },
   head: () => ({
-    meta: [{ name: "robots", content: "noindex, nofollow" }, { title: "Preview · Lectern" }],
+    meta: [NOINDEX_META, { title: "Preview · Lectern" }],
   }),
   component: PreviewRoute,
 });

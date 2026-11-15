@@ -3,7 +3,7 @@ import { expect, test } from "vite-plus/test";
 import { api } from "@/convex/_generated/api";
 import schema from "@/convex/schema";
 import { POLICY_URL_MAX_CHARS } from "@/shared/limits";
-import { insertAdmin, insertOrganization } from "@/convex/test/lecternFixtures";
+import { insertAdmin, insertEvent, insertOrganization } from "@/convex/test/lecternFixtures";
 
 const modules = import.meta.glob(["./**/*.ts", "!./**/*.test.ts"]);
 
@@ -166,4 +166,24 @@ test("organisation links refuse writes from someone without access", async () =>
   await expect(
     outsider.mutation(api.organizations.removeOrganizationLink, { id: "bad" }),
   ).rejects.toThrow("You do not have access to this organisation");
+});
+
+test("the sitemap lists every non-draft Event and no drafts", async () => {
+  const t = convexTest(schema, modules);
+
+  await t.run(async (ctx) => {
+    const org = await insertOrganization(ctx);
+
+    for (const status of ["draft", "waitlist", "accepting", "closed"] as const) {
+      await insertEvent(ctx, { orgId: org._id, slug: status, status });
+    }
+  });
+
+  const sitemap = await t.query(api.organizations.getSitemap);
+
+  expect(sitemap?.events.map((event) => event.slug).toSorted()).toEqual([
+    "accepting",
+    "closed",
+    "waitlist",
+  ]);
 });

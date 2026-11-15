@@ -85,20 +85,20 @@ export function RegistrationsAreaChart({
         <svg
           viewBox={`0 0 ${WIDTH} ${height}`}
           preserveAspectRatio="none"
-          className="block h-28 w-full overflow-visible @2xl:h-42"
+          className="block h-28 w-full overflow-visible text-foreground @2xl:h-42"
           aria-hidden="true"
         >
           <defs>
             <linearGradient id={gradientId} x1="0" x2="0" y1="0" y2="1">
-              <stop offset="0%" stopColor="white" stopOpacity={0.24} />
-              <stop offset="100%" stopColor="white" stopOpacity={0} />
+              <stop offset="0%" stopColor="currentColor" stopOpacity={0.24} />
+              <stop offset="100%" stopColor="currentColor" stopOpacity={0} />
             </linearGradient>
           </defs>
           <path d={`${line} L${WIDTH},${height} L0,${height} Z`} fill={`url(#${gradientId})`} />
           <path
             d={line}
             fill="none"
-            stroke="white"
+            stroke="currentColor"
             strokeWidth={2}
             strokeLinecap="round"
             vectorEffect="non-scaling-stroke"
@@ -109,7 +109,7 @@ export function RegistrationsAreaChart({
               x2={points[hovered][0]}
               y1={PAD_TOP}
               y2={height}
-              stroke="white"
+              stroke="currentColor"
               strokeOpacity={0.35}
               vectorEffect="non-scaling-stroke"
             />
@@ -118,14 +118,14 @@ export function RegistrationsAreaChart({
         {marker ? (
           <>
             <span
-              className="pointer-events-none absolute size-2.5 -translate-x-1/2 -translate-y-1/2 rounded-full border-2 border-neutral-950 bg-white"
+              className="pointer-events-none absolute size-2.5 -translate-x-1/2 -translate-y-1/2 rounded-full border-2 border-hero bg-foreground"
               style={{
                 left: `${(marker.point[0] / WIDTH) * 100}%`,
                 top: `${(marker.point[1] / height) * 100}%`,
               }}
             />
             <span
-              className="pointer-events-none absolute -translate-x-1/2 -translate-y-full rounded-md bg-neutral-950/85 px-2 py-1 text-xs whitespace-nowrap text-neutral-50 tabular-nums ring-1 ring-white/10"
+              className="pointer-events-none absolute -translate-x-1/2 -translate-y-full rounded-md bg-popover/85 px-2 py-1 text-xs whitespace-nowrap text-popover-foreground tabular-nums ring-1 ring-border"
               style={{
                 left: `clamp(4rem, ${(marker.point[0] / WIDTH) * 100}%, calc(100% - 4rem))`,
                 top: `calc(${(marker.point[1] / height) * 100}% - 8px)`,
@@ -136,7 +136,7 @@ export function RegistrationsAreaChart({
           </>
         ) : null}
       </div>
-      <div className="flex justify-between text-xs text-neutral-400 tabular-nums">
+      <div className="flex justify-between text-xs text-muted-foreground tabular-nums">
         <span>{days[0] ? formatCalendarDay(days[0].day) : null}</span>
         <span>Today</span>
       </div>

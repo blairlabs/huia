@@ -66,7 +66,7 @@ export function AccentPreview({ accent }: { accent: string }) {
       {warnings.length > 0 ? (
         <Stack gap={1}>
           {warnings.map((warning) => (
-            <Text key={warning} variant="muted" className="text-amber-600 dark:text-amber-500">
+            <Text key={warning} variant="muted" className="text-warning-foreground">
               {warning}
             </Text>
           ))}

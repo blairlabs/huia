@@ -22,15 +22,12 @@ import { supportedTimeZones } from "@/lib/format";
 import {
   POLICY_URL_FIELDS,
   POLICY_URL_LABELS,
-  SOCIAL_LINK_FIELDS,
-  SOCIAL_LINK_LABELS,
   organisationNameSchema,
   policyUrlSchema,
   publicDescriptionError,
-  socialLinkSchema,
   type PolicyUrlField,
-  type SocialLinkField,
 } from "@/shared/organisations";
+import { OrganizationLinkEditor } from "@/features/organisation/organization-link-editor";
 import { schemaValidator } from "@/lib/schema-validator";
 
 type Org = NonNullable<ReturnType<typeof useOrg>["org"]>;
@@ -160,18 +157,11 @@ export function OrgBrandingSettings({ org, isAdmin }: { org: Org; isAdmin: boole
 }
 
 type OrgLink = {
-  key: PolicyUrlField | SocialLinkField;
+  key: PolicyUrlField;
   label: string;
   errorName: string;
   placeholder: string;
   validate: (value: string) => string | undefined;
-};
-
-const SOCIAL_LINK_PLACEHOLDERS: Record<SocialLinkField, string> = {
-  websiteUrl: "https://example.com",
-  instagramUrl: "https://instagram.com/yourorganisation",
-  xUrl: "https://x.com/yourorganisation",
-  linkedinUrl: "https://linkedin.com/company/yourorganisation",
 };
 
 const POLICY_URL_PLACEHOLDERS: Record<PolicyUrlField, string> = {
@@ -179,14 +169,6 @@ const POLICY_URL_PLACEHOLDERS: Record<PolicyUrlField, string> = {
   privacyUrl: "https://docs.example.com/privacy",
   refundPolicyUrl: "https://docs.example.com/refunds",
 };
-
-const socialLinks: ReadonlyArray<OrgLink> = SOCIAL_LINK_FIELDS.map((key) => ({
-  key,
-  label: SOCIAL_LINK_LABELS[key],
-  errorName: SOCIAL_LINK_LABELS[key],
-  placeholder: SOCIAL_LINK_PLACEHOLDERS[key],
-  validate: schemaValidator(socialLinkSchema(key)),
-}));
 
 const policyLinks: ReadonlyArray<OrgLink> = POLICY_URL_FIELDS.map((key) => ({
   key,
@@ -231,11 +213,14 @@ export function OrgLinkSettings({ org, isAdmin }: { org: Org; isAdmin: boolean }
   return (
     <OrgSettingsPage
       title="Links"
-      description="Links that open in a new tab on public pages. Leave one blank to hide it."
+      description="Manage organisation links and policy links shown on public pages."
       isAdmin={isAdmin}
     >
-      <SettingsSection title="Social">
-        <OrgLinkRows org={org} links={socialLinks} isAdmin={isAdmin} />
+      <SettingsSection
+        title="Organisation links"
+        description="Choose a platform and URL, then save the link. You can add several links for the same platform."
+      >
+        <OrganizationLinkEditor links={org.links} disabled={!isAdmin} />
       </SettingsSection>
 
       <SettingsSection title="Policies">

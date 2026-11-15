@@ -106,49 +106,64 @@ test("the public organisation page exposes the refund policy link", async () => 
   expect(page?.org.refundPolicyUrl).toBe("https://example.com/refunds");
 });
 
-test("an admin can save and clear an organisation social link", async () => {
+test("admins can add, edit and delete organisation links independently", async () => {
   const t = convexTest(schema, modules);
-  const { orgId, identity } = await seedOrgWithAdmin(t);
+  const { identity } = await seedOrgWithAdmin(t);
+  const admin = t.withIdentity(identity);
 
-  await t.withIdentity(identity).mutation(api.organizations.updateBranding, {
-    instagramUrl: " https://www.instagram.com/uoacys/ ",
+  const first = {
+    id: "first",
+    platform: "instagram",
+    url: " https://www.instagram.com/first/ ",
+  } as const;
+
+  const second = {
+    id: "second",
+    platform: "instagram",
+    url: "https://instagram.com/second",
+  } as const;
+
+  await admin.mutation(api.organizations.saveOrganizationLink, { link: first });
+  await admin.mutation(api.organizations.saveOrganizationLink, { link: second });
+  expect((await t.query(api.organizations.getPublicPage))?.org.links).toEqual([
+    { ...first, url: first.url.trim() },
+    second,
+  ]);
+  await admin.mutation(api.organizations.saveOrganizationLink, {
+    link: { ...first, url: "https://instagram.com/updated" },
   });
+  expect((await t.query(api.organizations.getPublicPage))?.org.links).toEqual([
+    { ...first, url: "https://instagram.com/updated" },
+    second,
+  ]);
 
-  const page = await t.query(api.organizations.getPublicPage);
-  expect(page?.org.instagramUrl).toBe("https://www.instagram.com/uoacys/");
-
-  await t.withIdentity(identity).mutation(api.organizations.updateBranding, {
-    instagramUrl: null,
-  });
-
-  const cleared = await t.run((ctx) => ctx.db.get("organizations", orgId));
-  expect(cleared?.instagramUrl).toBeUndefined();
+  await admin.mutation(api.organizations.removeOrganizationLink, { id: first.id });
+  expect((await t.query(api.organizations.getPublicPage))?.org.links).toEqual([second]);
+  await admin.mutation(api.organizations.removeOrganizationLink, { id: second.id });
+  expect((await t.query(api.organizations.getPublicPage))?.org.links).toEqual([]);
 });
 
-test("updateBranding rejects a social link on another platform's domain", async () => {
+test("organisation links reject mismatched platforms without changing saved links", async () => {
   const t = convexTest(schema, modules);
-  const { orgId, identity } = await seedOrgWithAdmin(t);
-
+  const { identity } = await seedOrgWithAdmin(t);
   await expect(
-    t.withIdentity(identity).mutation(api.organizations.updateBranding, {
-      xUrl: "https://instagram.com/uoacys",
+    t.withIdentity(identity).mutation(api.organizations.saveOrganizationLink, {
+      link: { id: "bad", platform: "x", url: "https://instagram.com/uoacys" },
     }),
   ).rejects.toThrow("X link must be on x.com or twitter.com");
-
-  const org = await t.run((ctx) => ctx.db.get("organizations", orgId));
-  expect(org?.xUrl).toBeUndefined();
+  expect((await t.query(api.organizations.getPublicPage))?.org.links).toEqual([]);
 });
 
-test("updateBranding refuses a social link from someone who is not a member", async () => {
+test("organisation links refuse writes from someone without access", async () => {
   const t = convexTest(schema, modules);
-  const { orgId } = await seedOrgWithAdmin(t);
-
+  await seedOrgWithAdmin(t);
+  const outsider = t.withIdentity({ subject: "someone-else" });
   await expect(
-    t.withIdentity({ subject: "someone-else" }).mutation(api.organizations.updateBranding, {
-      websiteUrl: "https://example.com",
+    outsider.mutation(api.organizations.saveOrganizationLink, {
+      link: { id: "bad", platform: "website", url: "https://example.com" },
     }),
   ).rejects.toThrow("You do not have access to this organisation");
-
-  const org = await t.run((ctx) => ctx.db.get("organizations", orgId));
-  expect(org?.websiteUrl).toBeUndefined();
+  await expect(
+    outsider.mutation(api.organizations.removeOrganizationLink, { id: "bad" }),
+  ).rejects.toThrow("You do not have access to this organisation");
 });

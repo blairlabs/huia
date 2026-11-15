@@ -136,6 +136,7 @@ async function seedPeople(ctx: MutationCtx): Promise<SeededIds> {
     (await ctx.db.insert("organizations", {
       name: seedOrg.name,
       timeZone: DEFAULT_TIME_ZONE,
+      links: [],
       updatedAt: Date.now(),
     }));
 
@@ -180,9 +181,7 @@ async function applyBranding(ctx: MutationCtx, org: Id<"organizations">, images:
     name: seedOrg.name,
     accentColor: normalizeHexColor(seedOrg.accentColor),
     publicDescription: richText([seedOrg.publicDescription]),
-    websiteUrl: seedOrg.websiteUrl,
-    instagramUrl: seedOrg.instagramUrl,
-    xUrl: seedOrg.xUrl,
+    links: seedOrg.links,
     iconStorageId: images["org-icon"],
     logoStorageId: images["org-logo"],
     updatedAt: Date.now(),

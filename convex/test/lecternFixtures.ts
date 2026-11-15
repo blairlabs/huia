@@ -26,6 +26,7 @@ export async function insertOrganization(ctx: MutationCtx): Promise<Doc<"organiz
   const id = await ctx.db.insert("organizations", {
     name: "Test Organisation",
     timeZone: DEFAULT_TIME_ZONE,
+    links: [],
     updatedAt: Date.now(),
   });
 

@@ -1,4 +1,5 @@
 import { paginationOptsValidator } from "convex/server";
+import { z } from "zod";
 import { v, ConvexError } from "convex/values";
 import type { Doc, Id } from "@/convex/_generated/dataModel";
 import { mutation, query } from "@/convex/_generated/server";
@@ -7,7 +8,7 @@ import { brandingField, richTextContentSchema } from "@/convex/schema";
 import { requireAdmin, requireAdminOrganization, requireOrganization } from "@/convex/lib/auth";
 import {
   POLICY_URL_FIELDS,
-  SOCIAL_LINK_FIELDS,
+  organizationLinkSchema,
   publicDescriptionError,
   updateOrganisationArgs,
   updateTimeZoneArgs,
@@ -15,6 +16,7 @@ import {
 import { validationError, zMutation } from "@/convex/lib/zodMutations";
 import { ICON_MAX_BYTES, imageStoragePreview, validateImageStorage } from "@/convex/lib/images";
 import {
+  ORGANIZATION_LINK_LIMIT,
   LOGO_MAX_BYTES,
   PUBLIC_EVENT_EXCERPT_MAX_CHARS,
   PUBLIC_EVENT_PAGE_SIZE,
@@ -90,10 +92,7 @@ export async function toPublicOrg(ctx: QueryCtx, org: Doc<"organizations">) {
     termsUrl: org.termsUrl,
     privacyUrl: org.privacyUrl,
     refundPolicyUrl: org.refundPolicyUrl,
-    websiteUrl: org.websiteUrl,
-    instagramUrl: org.instagramUrl,
-    xUrl: org.xUrl,
-    linkedinUrl: org.linkedinUrl,
+    links: org.links,
     iconUrl: icon.url,
     logoUrl: logo.url,
     iconPreview: icon.preview,
@@ -191,7 +190,7 @@ export const updateBranding = zMutation({
       patch.publicDescription = publicDescription;
     }
 
-    for (const field of [...POLICY_URL_FIELDS, ...SOCIAL_LINK_FIELDS]) {
+    for (const field of POLICY_URL_FIELDS) {
       const value = rest[field];
 
       if (value !== undefined) patch[field] = value ?? undefined;
@@ -349,5 +348,43 @@ export const removeLogo = mutation({
   handler: async (ctx) => {
     const org = await requireAdminOrganization(ctx);
     await removeOrgImage(ctx, org, "logoStorageId");
+  },
+});
+
+export const saveOrganizationLink = zMutation({
+  args: z.object({ link: organizationLinkSchema }),
+  returns: z.null(),
+  handler: async (ctx, { link }) => {
+    const org = await requireAdminOrganization(ctx);
+    const links = org.links;
+    const exists = links.some((current) => current.id === link.id);
+
+    if (!exists && links.length >= ORGANIZATION_LINK_LIMIT)
+      throw validationError(
+        ["link"],
+        `An organisation can have up to ${ORGANIZATION_LINK_LIMIT} links`,
+      );
+    await ctx.db.patch("organizations", org._id, {
+      links: exists
+        ? links.map((current) => (current.id === link.id ? link : current))
+        : [...links, link],
+      updatedAt: Date.now(),
+    });
+
+    return null;
+  },
+});
+
+export const removeOrganizationLink = zMutation({
+  args: z.object({ id: z.string().min(1) }),
+  returns: z.null(),
+  handler: async (ctx, { id }) => {
+    const org = await requireAdminOrganization(ctx);
+    await ctx.db.patch("organizations", org._id, {
+      links: org.links.filter((link) => link.id !== id),
+      updatedAt: Date.now(),
+    });
+
+    return null;
   },
 });

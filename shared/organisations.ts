@@ -4,7 +4,7 @@ import { isValidHexColor } from "@/shared/color";
 import {
   POLICY_URL_MAX_CHARS,
   PUBLIC_DESCRIPTION_MAX_CHARS,
-  SOCIAL_LINK_MAX_CHARS,
+  ORGANIZATION_LINK_MAX_CHARS,
 } from "@/shared/limits";
 import { richTextPlainTextLength, type RichTextPlainTextNode } from "@/shared/rich-text-plain-text";
 import { timeZoneSchema } from "@/shared/time-zone";
@@ -35,22 +35,40 @@ export const POLICY_URL_LABELS: Record<PolicyUrlField, string> = {
   refundPolicyUrl: "Refund policy",
 };
 
-export const SOCIAL_LINK_FIELDS = ["websiteUrl", "instagramUrl", "xUrl", "linkedinUrl"] as const;
+export const ORGANIZATION_LINK_PLATFORMS = [
+  "website",
+  "instagram",
+  "x",
+  "linkedin",
+  "facebook",
+  "discord",
+  "tiktok",
+] as const;
 
-export type SocialLinkField = (typeof SOCIAL_LINK_FIELDS)[number];
+export const organizationLinkPlatformSchema = z.enum(ORGANIZATION_LINK_PLATFORMS);
 
-export const SOCIAL_LINK_LABELS: Record<SocialLinkField, string> = {
-  websiteUrl: "Website",
-  instagramUrl: "Instagram",
-  xUrl: "X",
-  linkedinUrl: "LinkedIn",
+export type OrganizationLinkPlatform = z.infer<typeof organizationLinkPlatformSchema>;
+
+export type OrganizationLink = z.infer<typeof organizationLinkSchema>;
+
+export const ORGANIZATION_LINK_LABELS: Record<OrganizationLinkPlatform, string> = {
+  website: "Website",
+  instagram: "Instagram",
+  x: "X",
+  linkedin: "LinkedIn",
+  facebook: "Facebook",
+  discord: "Discord",
+  tiktok: "TikTok",
 };
 
-const SOCIAL_LINK_HOSTS: Record<SocialLinkField, readonly string[]> = {
-  websiteUrl: [],
-  instagramUrl: ["instagram.com"],
-  xUrl: ["x.com", "twitter.com"],
-  linkedinUrl: ["linkedin.com"],
+const ORGANIZATION_LINK_HOSTS: Record<OrganizationLinkPlatform, readonly string[]> = {
+  website: [],
+  instagram: ["instagram.com"],
+  x: ["x.com", "twitter.com"],
+  linkedin: ["linkedin.com"],
+  facebook: ["facebook.com", "fb.com"],
+  discord: ["discord.com", "discord.gg"],
+  tiktok: ["tiktok.com"],
 };
 
 function isOnHost(url: URL, hosts: readonly string[]) {
@@ -93,13 +111,34 @@ export function policyUrlSchema(field: PolicyUrlField) {
   return httpsLinkSchema(`${POLICY_URL_LABELS[field]} link`, POLICY_URL_MAX_CHARS);
 }
 
-export function socialLinkSchema(field: SocialLinkField) {
-  return httpsLinkSchema(
-    `${SOCIAL_LINK_LABELS[field]} link`,
-    SOCIAL_LINK_MAX_CHARS,
-    SOCIAL_LINK_HOSTS[field],
-  );
-}
+export const organizationLinkSchema = z
+  .object({
+    id: z.string().min(1),
+    platform: organizationLinkPlatformSchema,
+    url: z.string(),
+  })
+  .transform((link, ctx) => {
+    const result = httpsLinkSchema(
+      `${ORGANIZATION_LINK_LABELS[link.platform]} link`,
+      ORGANIZATION_LINK_MAX_CHARS,
+      ORGANIZATION_LINK_HOSTS[link.platform],
+    ).safeParse(link.url);
+
+    if (!result.success) {
+      for (const issue of result.error.issues)
+        ctx.addIssue({ code: "custom", path: ["url"], message: issue.message });
+
+      return z.NEVER;
+    }
+
+    if (!result.data) {
+      ctx.addIssue({ code: "custom", path: ["url"], message: "Organisation link URL is required" });
+
+      return z.NEVER;
+    }
+
+    return { ...link, url: result.data };
+  });
 
 export const updateOrganisationArgs = z.object({
   name: organisationNameSchema.optional(),
@@ -107,10 +146,6 @@ export const updateOrganisationArgs = z.object({
   termsUrl: policyUrlSchema("termsUrl").nullable().optional(),
   privacyUrl: policyUrlSchema("privacyUrl").nullable().optional(),
   refundPolicyUrl: policyUrlSchema("refundPolicyUrl").nullable().optional(),
-  websiteUrl: socialLinkSchema("websiteUrl").nullable().optional(),
-  instagramUrl: socialLinkSchema("instagramUrl").nullable().optional(),
-  xUrl: socialLinkSchema("xUrl").nullable().optional(),
-  linkedinUrl: socialLinkSchema("linkedinUrl").nullable().optional(),
   iconStorageId: zid("_storage").optional(),
   logoStorageId: zid("_storage").optional(),
 });

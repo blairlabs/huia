@@ -5,6 +5,7 @@ import { convexToZod, zodToConvex } from "convex-helpers/server/zod4";
 import { z } from "zod";
 import { badgeAccentColorSourceSchema, badgeLineSchema } from "@/shared/badge-config";
 import { badgeDimensionsSchema, paperSizeSchema } from "@/shared/badge-geometry";
+import { organizationLinkPlatformSchema } from "@/shared/organisations";
 import { discountCodeTypeSchema } from "@/shared/discount-codes";
 import { notificationEventType } from "@/shared/notification-events";
 import {
@@ -204,10 +205,13 @@ export default defineSchema({
     termsUrl: v.optional(v.string()),
     privacyUrl: v.optional(v.string()),
     refundPolicyUrl: v.optional(v.string()),
-    websiteUrl: v.optional(v.string()),
-    instagramUrl: v.optional(v.string()),
-    xUrl: v.optional(v.string()),
-    linkedinUrl: v.optional(v.string()),
+    links: v.array(
+      v.object({
+        id: v.string(),
+        platform: zodToConvex(organizationLinkPlatformSchema),
+        url: v.string(),
+      }),
+    ),
     updatedAt: v.number(),
   }),
 

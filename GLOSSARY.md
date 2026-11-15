@@ -151,11 +151,15 @@ _Avoid_: Partner, supporter
 ### Communications
 
 **Campaign**:
-An email an Admin sends to an Event's Participants, now or at a scheduled time. A scheduled Campaign can also be sent immediately instead of waiting for its scheduled time. Every Registration gets its own personalised copy, so a parent who registered two children gets one email per child. Campaigns are service messages about an Event the Participant registered (and often paid) for, so there is no unsubscribe; a Draft Event cannot send them. The Waitlist email is separate and goes to Waitlist Entries, not Participants.
+An email an Admin sends to an Event's Participants, now or at a scheduled time. An Admin can send a scheduled Campaign early. Every Registration gets its own personalised copy, so a parent who registered two children gets one email per child. Campaigns are service messages about an Event the Participant registered for, so there is no unsubscribe; a Draft Event cannot send them. The Waitlist email is separate and goes to Waitlist Entries, not Participants.
 _Avoid_: Broadcast, newsletter, mailing list, marketing email
 
+**Suppressed address**:
+An address Lectern stops emailing after a permanent bounce or spam complaint.
+_Avoid_: Blocklist, unsubscribed
+
 **Notification**:
-A destination an Admin connects on Settings → Notifications. Each Notification has a channel, its connection details, and the events it reports, such as a registration, check-in, payment, Campaign, or Event change. The message carries only the safe facts for that event and never includes an email address, Participant Field answer, or Ticket link.
+A destination an Admin connects on Settings → Notifications. Each Notification has a channel, its connection details, and the events it reports, such as a registration, check-in, payment, Campaign, or Event change. The message carries only safe facts and never includes an email address, Participant Field answer, or Ticket link.
 _Avoid_: Webhook, integration, alert, bot
 
 **Notification channel**:

@@ -49,7 +49,7 @@ export async function sendConfirmationEmail(
     ticketUrl,
   });
 
-  await sendEmail(ctx, {
+  const sent = await sendEmail(ctx, {
     to: data.attendeeEmail,
     replyTo: data.contactEmail,
     subject: `You're registered for ${data.eventName}`,
@@ -58,6 +58,8 @@ export async function sendConfirmationEmail(
       ? { purpose: "confirmation-resend", ...resend }
       : { purpose: "confirmation", ticketId: data.ticketId },
   });
+
+  if ("suppressed" in sent) return { status: "suppressed", reason: sent.suppressed };
 
   return { status: "sent" };
 }

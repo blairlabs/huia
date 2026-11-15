@@ -12,6 +12,7 @@ import {
 } from "@/convex/communications/emails/notification";
 import type { NotificationEmailSeed } from "@/convex/lib/emailSendSeed";
 import { isEmailConfigured, sendEmail } from "@/convex/lib/resend";
+import { emailSuppressionMessage } from "@/shared/email-suppression";
 import type { NotificationDeliveryOutcome } from "@/convex/notifications/notificationHttp";
 import {
   notificationContentValidator,
@@ -65,6 +66,8 @@ async function sendRenderedNotificationEmail(
       html: email.html,
       seed: send.seed,
     });
+
+    if ("suppressed" in sent) return failure(emailSuppressionMessage(sent.suppressed));
 
     await ctx.runMutation(internal.notifications.emailDelivery.recordSent, {
       notificationId: send.notificationId,

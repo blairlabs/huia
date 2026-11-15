@@ -1,10 +1,11 @@
 import { Resend, type EmailId, type EmailStatus } from "@convex-dev/resend";
 import { components, internal } from "@/convex/_generated/api";
-import type { Id } from "@/convex/_generated/dataModel";
+import type { Doc, Id } from "@/convex/_generated/dataModel";
 import { env } from "@/convex/_generated/server";
 import type { ActionCtx, MutationCtx, QueryCtx } from "@/convex/_generated/server";
 import { emailIdempotencyKey, type EmailSendSeed } from "@/convex/lib/emailSendSeed";
 import { isLocalDeployment } from "@/convex/lib/localMode";
+import type { EmailSuppressionReason } from "@/shared/email-suppression";
 
 const resend: Resend = new Resend(components.resend, {
   testMode: false,
@@ -61,15 +62,24 @@ export type OutgoingEmail = {
   seed: EmailSendSeed;
 };
 
-export type SentEmail = { resendEmailId: EmailId } | { devOutboxId: Id<"devOutbox"> };
+export type EmailHandle = { resendEmailId: EmailId } | { devOutboxId: Id<"devOutbox"> };
+
+export type SendEmailResult = EmailHandle | { suppressed: EmailSuppressionReason };
 
 export async function sendEmail(
   ctx: MutationCtx | ActionCtx,
   email: OutgoingEmail,
-): Promise<SentEmail> {
+): Promise<SendEmailResult> {
   const from = getEmailFromAddress();
   const transport = emailTransport();
   const idempotencyKey = emailIdempotencyKey(email.seed);
+
+  const suppression: Doc<"emailSuppressions"> | null = await ctx.runQuery(
+    internal.lib.emailSuppressions.find,
+    { recipient: email.to },
+  );
+
+  if (suppression) return { suppressed: suppression.reason };
 
   switch (transport) {
     case "resend":

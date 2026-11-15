@@ -1,7 +1,7 @@
 import type { EmailEvent } from "@convex-dev/resend";
-import { v } from "convex/values";
+import { v, type Infer } from "convex/values";
 import { internal } from "@/convex/_generated/api";
-import type { Doc } from "@/convex/_generated/dataModel";
+import type { Doc, Id } from "@/convex/_generated/dataModel";
 import { internalMutation, mutation, query, type MutationCtx } from "@/convex/_generated/server";
 import { recordEmailEvent } from "@/convex/communications/campaignDispatch";
 import { deleteTableBatch } from "@/convex/lib/batch";
@@ -17,10 +17,84 @@ type OutboxStatus = Doc<"devOutbox">["status"];
 type OutboxEvent = Exclude<OutboxStatus, "queued">;
 
 const outboxMachine = defineStatusMachine<OutboxStatus, OutboxEvent>({
-  queued: { sent: "sent", delivered: "delivered" },
-  sent: { delivered: "delivered" },
-  delivered: {},
+  queued: { sent: "sent", delivered: "delivered", bounced: "bounced", complained: "complained" },
+  sent: { delivered: "delivered", bounced: "bounced", complained: "complained" },
+  delivered: { bounced: "bounced", complained: "complained" },
+  bounced: {},
+  complained: {},
 });
+
+const simulatedEventType = v.union(
+  v.literal("email.sent"),
+  v.literal("email.delivered"),
+  v.literal("email.bounced"),
+  v.literal("email.complained"),
+);
+
+type SimulatedEventType = Infer<typeof simulatedEventType>;
+
+const outboxStatusForEvent: Record<SimulatedEventType, OutboxEvent> = {
+  "email.sent": "sent",
+  "email.delivered": "delivered",
+  "email.bounced": "bounced",
+  "email.complained": "complained",
+};
+
+function simulatedEmailEvent(email: Doc<"devOutbox">, type: SimulatedEventType): EmailEvent {
+  const common = {
+    created_at: new Date().toISOString(),
+    data: {
+      email_id: email._id,
+      created_at: new Date(email._creationTime).toISOString(),
+      from: email.from,
+      to: email.to,
+      reply_to: email.replyTo,
+      subject: email.subject,
+    },
+  };
+
+  switch (type) {
+    case "email.bounced":
+      return {
+        type,
+        created_at: common.created_at,
+        data: {
+          ...common.data,
+          bounce: {
+            type: "Permanent",
+            subType: "General",
+            message: "Simulated permanent bounce",
+          },
+        },
+      };
+    case "email.sent":
+    case "email.delivered":
+    case "email.complained":
+      return { type, ...common };
+    default: {
+      const unknown: never = type;
+      throw new Error(`Unknown simulated email event: ${String(unknown)}`);
+    }
+  }
+}
+
+async function simulateOutboxEvent(
+  ctx: MutationCtx,
+  outboxId: Id<"devOutbox">,
+  type: SimulatedEventType,
+): Promise<void> {
+  const email = await ctx.db.get("devOutbox", outboxId);
+
+  if (!email) return;
+
+  const next = nextOutboxStatus(email.status, outboxStatusForEvent[type]);
+
+  if (next !== null) {
+    await ctx.db.patch("devOutbox", outboxId, { status: next });
+  }
+
+  await recordEmailEvent(ctx, { devOutboxId: outboxId }, simulatedEmailEvent(email, type));
+}
 
 export const nextOutboxStatus = outboxMachine.next;
 
@@ -58,35 +132,20 @@ export const capture = internalMutation({
 });
 
 export const simulateEvent = internalMutation({
+  args: { outboxId: v.id("devOutbox"), type: simulatedEventType },
+  handler: async (ctx, { outboxId, type }) => {
+    await simulateOutboxEvent(ctx, outboxId, type);
+  },
+});
+
+export const simulateProblem = mutation({
   args: {
     outboxId: v.id("devOutbox"),
-    type: v.union(v.literal("email.sent"), v.literal("email.delivered")),
+    type: v.union(v.literal("email.bounced"), v.literal("email.complained")),
   },
   handler: async (ctx, { outboxId, type }) => {
-    const email = await ctx.db.get("devOutbox", outboxId);
-
-    if (!email) return;
-
-    const event: EmailEvent = {
-      type,
-      created_at: new Date().toISOString(),
-      data: {
-        email_id: outboxId,
-        created_at: new Date(email._creationTime).toISOString(),
-        from: email.from,
-        to: email.to,
-        reply_to: email.replyTo,
-        subject: email.subject,
-      },
-    };
-
-    const next = nextOutboxStatus(email.status, type === "email.sent" ? "sent" : "delivered");
-
-    if (next !== null) {
-      await ctx.db.patch("devOutbox", outboxId, { status: next });
-    }
-
-    await recordEmailEvent(ctx, { devOutboxId: outboxId }, event);
+    assertLocalDeployment("The dev outbox only exists on a local Convex backend");
+    await simulateOutboxEvent(ctx, outboxId, type);
   },
 });
 

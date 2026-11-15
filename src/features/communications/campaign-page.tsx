@@ -50,6 +50,7 @@ const deliveryStatusConfig: Record<DeliveryStatus, { label: string; variant: Bad
   bounced: { label: "Bounced", variant: "error" },
   complained: { label: "Marked as spam", variant: "error" },
   failed: { label: "Failed", variant: "error" },
+  suppressed: { label: "Suppressed", variant: "warning" },
 };
 
 const deliveryStatuses: readonly DeliveryStatus[] = DELIVERY_STATUSES;
@@ -242,7 +243,7 @@ export function CampaignPage({ event, campaignId }: { event: string; campaignId:
       <div className="grid gap-4 sm:grid-cols-2">
         <StatCard label="Recipients" value={campaign.recipientCount} />
         <StatCard
-          label="Failed, bounced or spam"
+          label="Not delivered"
           value={problemCount}
           suffix={problemCountCapped ? "+" : undefined}
         />

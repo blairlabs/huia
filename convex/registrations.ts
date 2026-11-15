@@ -9,6 +9,7 @@ import type { Doc, Id } from "@/convex/_generated/dataModel";
 import type { MutationCtx, QueryCtx } from "@/convex/_generated/server";
 import { participantAnswers } from "@/convex/schema";
 import { requireAdmin } from "@/convex/lib/auth";
+import { countRegistrationDays } from "@/convex/lib/registrationDays";
 import { listActiveParticipantFields, listParticipantFields } from "@/convex/lib/participantFields";
 import {
   eventCountsAfterDeletes,
@@ -29,7 +30,7 @@ import { personEmailSchema, personNameSchema, personSchema } from "@/shared/pers
 import { zid } from "convex-helpers/server/zod4";
 import { parseOrThrow, userFacingErrorMessage, zMutation } from "@/convex/lib/zodMutations";
 import { assertSeatsAvailable, reclaimLapsedHolds } from "@/convex/lib/capacity";
-import { isEventFull, spotsRemaining } from "@/convex/lib/seats";
+import { isEventFull, spotsRemaining } from "@/shared/seats";
 import {
   eventDashboardUrl,
   scheduleEventNotification,
@@ -450,6 +451,8 @@ export const remove = mutation({
     const { reg, event } = await requireOrganiserForRegistration(ctx, registrationId);
     const wasFull = isEventFull(event);
     const wasCheckedIn = await deleteRegistration(ctx, reg);
+
+    await countRegistrationDays(ctx, event.orgId, [reg.createdDay], -1);
     await ctx.db.patch(
       "events",
       event._id,
@@ -511,6 +514,13 @@ export const removeMany = mutation({
 
       if (await deleteRegistration(ctx, reg)) checkedInDeleted += 1;
     }
+
+    await countRegistrationDays(
+      ctx,
+      event.orgId,
+      registrations.map((reg) => reg.createdDay),
+      -1,
+    );
 
     await ctx.db.patch(
       "events",

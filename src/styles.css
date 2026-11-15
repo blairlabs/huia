@@ -57,6 +57,12 @@
   --radius-3xl: calc(var(--radius) * 2.2);
   --radius-4xl: calc(var(--radius) * 2.6);
   --animate-skeleton: skeleton 2s -1s infinite linear;
+  --animate-fade-in: fade-in 200ms var(--ease-out);
+  @keyframes fade-in {
+    from {
+      opacity: 0;
+    }
+  }
   @keyframes skeleton {
     to {
       background-position: -200% 0;

@@ -1,7 +1,7 @@
 import { ConvexError } from "convex/values";
 import type { Doc, Id } from "@/convex/_generated/dataModel";
 import type { MutationCtx } from "@/convex/_generated/server";
-import { freeSeats } from "@/convex/lib/seats";
+import { freeSeats } from "@/shared/seats";
 import { applyCheckoutEventById } from "@/convex/checkouts/transitions";
 
 export const MAX_PENDING_CHECKOUTS_PER_EMAIL = 5;

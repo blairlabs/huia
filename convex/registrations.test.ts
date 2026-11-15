@@ -4,7 +4,7 @@ import { expect, test } from "vitest";
 import { api } from "@/convex/_generated/api";
 import type { Id } from "@/convex/_generated/dataModel";
 import { LIST_LIMIT } from "@/shared/limits";
-import { DEFAULT_TIME_ZONE } from "@/shared/time-zone";
+import { DEFAULT_TIME_ZONE, todayInTimeZone } from "@/shared/time-zone";
 import schema from "@/convex/schema";
 import { insertEvent, insertRegistration } from "@/convex/test/lecternFixtures";
 
@@ -64,6 +64,7 @@ async function seedEventWithRegistrations(
         attendeeName: `Participant ${String(index).padStart(3, "0")}`,
         attendeeEmail: `participant${index}@example.com`,
         fieldValues: {},
+        createdDay: todayInTimeZone(DEFAULT_TIME_ZONE),
         updatedAt: Date.now(),
       });
 

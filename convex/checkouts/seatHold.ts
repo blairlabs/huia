@@ -1,5 +1,5 @@
 import type { Id } from "@/convex/_generated/dataModel";
-import { isEventFull } from "@/convex/lib/seats";
+import { isEventFull } from "@/shared/seats";
 import type { MutationCtx } from "@/convex/_generated/server";
 import {
   eventDashboardUrl,

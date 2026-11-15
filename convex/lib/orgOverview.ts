@@ -48,14 +48,14 @@ function byMostRecentlyUpdated(a: OverviewEvent, b: OverviewEvent): number {
   return b.updatedAt - a.updatedAt;
 }
 
-export function selectOverviewWorkingSet(
-  events: OverviewEvent[],
+export function selectOverviewWorkingSet<T extends OverviewEvent>(
+  events: T[],
   now: number,
   limit = OVERVIEW_WORKING_SET_LIMIT,
-): OverviewEvent[] {
-  const current: OverviewEvent[] = [];
-  const upcoming: OverviewEvent[] = [];
-  const drafts: OverviewEvent[] = [];
+): T[] {
+  const current: T[] = [];
+  const upcoming: T[] = [];
+  const drafts: T[] = [];
 
   for (const event of events) {
     const kind = bucket(event, now);

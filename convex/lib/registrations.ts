@@ -7,7 +7,8 @@ import { type ParticipantAnswerValue, participantAnswerError } from "@/shared/pa
 import { validationError } from "@/convex/lib/zodMutations";
 import { incrementFieldAnswerCountsFromValues } from "@/convex/lib/participantFieldAnswerCounts";
 import { randomToken } from "@/convex/lib/tokens";
-import { isEventFull } from "@/convex/lib/seats";
+import { isEventFull } from "@/shared/seats";
+import { countRegistrationDays, registrationDayAt } from "@/convex/lib/registrationDays";
 import {
   eventDashboardUrl,
   scheduleEventNotification,
@@ -200,14 +201,18 @@ export async function insertRegistrationWithTicket(
   },
 ): Promise<{ accessToken: string; registrationId: Id<"registrations"> }> {
   const now = Date.now();
+  const createdDay = await registrationDayAt(ctx, args.event.orgId, now);
 
   const registrationId = await ctx.db.insert("registrations", {
     eventId: args.event._id,
     attendeeName: args.name,
     attendeeEmail: args.email,
     fieldValues: args.fieldValues,
+    createdDay,
     updatedAt: now,
   });
+
+  await countRegistrationDays(ctx, args.event.orgId, [createdDay], 1);
 
   const accessToken = randomToken();
   await ctx.db.insert("tickets", {

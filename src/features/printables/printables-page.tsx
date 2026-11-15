@@ -240,7 +240,7 @@ function PrintablesEditor({
       </Stack>
 
       <div className="grid items-start gap-6 lg:grid-cols-[1fr_22rem]">
-        <Stack gap={6}>
+        <Stack gap={6} className="min-w-0">
           <ParticipantPicker
             registrations={registrations}
             selected={selected}

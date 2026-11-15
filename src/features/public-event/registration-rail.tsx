@@ -83,10 +83,19 @@ function RailAction({
       );
     case "accepting-full":
       return (
-        <RegistrationStatus
-          title="This event is full"
-          description={`Every spot for ${event.name} has been taken.`}
-        />
+        <>
+          <RegistrationStatus
+            title="This event is full"
+            description={`Every spot for ${event.name} has been taken.`}
+          />
+          <div className="border-t pt-6">
+            <WaitlistForm
+              event={eventSlug}
+              emailTrigger="spot-opens"
+              confirmationText={event.waitlistConfirmationText}
+            />
+          </div>
+        </>
       );
     case "closed":
       return (
@@ -98,7 +107,11 @@ function RailAction({
     case "waitlist-open":
       return (
         <div className="border-t pt-6">
-          <WaitlistForm event={eventSlug} confirmationText={event.waitlistConfirmationText} />
+          <WaitlistForm
+            event={eventSlug}
+            emailTrigger="registration-opens"
+            confirmationText={event.waitlistConfirmationText}
+          />
         </div>
       );
   }

@@ -1,6 +1,6 @@
 import { v } from "convex/values";
 import { internalQuery } from "@/convex/_generated/server";
-import { isAcceptingRegistrations } from "@/shared/event-status";
+import { canEmailWaitlist } from "@/convex/lib/waitlistEmails";
 
 export const confirmationData = internalQuery({
   args: { accessToken: v.string() },
@@ -44,7 +44,7 @@ export const waitlistOpenData = internalQuery({
 
     const event = await ctx.db.get("events", entry.eventId);
 
-    if (!event || !isAcceptingRegistrations(event.status)) return null;
+    if (!event || !canEmailWaitlist(event)) return null;
     const org = await ctx.db.get("organizations", event.orgId);
 
     if (!org) return null;

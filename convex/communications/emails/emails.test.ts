@@ -51,6 +51,7 @@ test("the waitlist open email links its fallback instead of printing the URL", a
   const registrationUrl = "https://lectern.test/events/test-event/register";
 
   const html = await renderWaitlistOpenEmail({
+    reason: "registration-opened",
     recipientName: "Ada",
     eventName: "Test Event",
     orgName: "Test Organisation",
@@ -60,6 +61,23 @@ test("the waitlist open email links its fallback instead of printing the URL", a
   expectSharedShell(html);
   expectButtonWithFallbackLink(html, registrationUrl);
   expect(html).toContain("Register now");
+});
+
+test("the spot opened email says the first person to register gets the spot", async () => {
+  const registrationUrl = "https://lectern.test/events/test-event/register";
+
+  const html = await renderWaitlistOpenEmail({
+    reason: "spot-opened",
+    recipientName: "Ada",
+    eventName: "Test Event",
+    orgName: "Test Organisation",
+    registrationUrl,
+  });
+
+  expectSharedShell(html);
+  expectButtonWithFallbackLink(html, registrationUrl);
+  expect(html).toContain("A spot has opened");
+  expect(html).toContain("Spots go to whoever registers first.");
 });
 
 test("the campaign email ends with why the person is receiving it", async () => {

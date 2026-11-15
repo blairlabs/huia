@@ -67,7 +67,7 @@ An Event status. A waitlist Event has a Public page where people join its Waitli
 _Avoid_: Pre-registration, interest list
 
 **Accepting registrations**:
-An Event status. The Event has a Public page and accepts new Registrations. Moving an Event here emails everyone on its Waitlist.
+An Event status. The Event has a Public page and accepts new Registrations. Moving an Event here emails everyone on its Waitlist unless it is Full.
 _Avoid_: Published, live, registration open, sales open
 
 **Closed**:
@@ -79,11 +79,11 @@ The most Participants an Event will register. Unlimited by default; when limited
 _Avoid_: Limit, quota, maximum attendees
 
 **Full**:
-An Event whose Capacity is reached. Its Public page says so and accepts no new Registrations, though an Admin frees a spot immediately by deleting a Registration.
+An Event whose Capacity is reached, counting Seat holds. Its Public page says so and offers the Waitlist instead of registration. A seat frees when a Registration is deleted, a Seat hold is released or Capacity is raised.
 _Avoid_: Sold out, at capacity, closed
 
 **Waitlist Entry**:
-A person's name and email on an Event's Waitlist, to be emailed once when the Event starts accepting registrations. Emails are unique per Event. A Waitlist Entry is not a Registration.
+A person's name and email on an Event's Waitlist. People join while the Event has Waitlist status, or while it is Accepting registrations but Full. An entry is emailed once when the Event is Accepting registrations and not Full: when it starts accepting, or when a seat frees on a Full Event. Joining again after that email re-queues it for the next freed seat. Emails are unique per Event. A Waitlist Entry is not a Registration.
 _Avoid_: Signup, lead, subscriber
 
 **Participant**:

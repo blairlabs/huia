@@ -8,7 +8,13 @@ import { internalMutation, mutation, query } from "@/convex/_generated/server";
 import type { MutationCtx } from "@/convex/_generated/server";
 import { commitTransition } from "@/convex/lib/commitTransition";
 import { requireEventWithMembership, requirePublicEventBySlug } from "@/convex/lib/events";
-import { isAcceptingRegistrations, isWaitlistStatus } from "@/shared/event-status";
+import { isAcceptingRegistrations } from "@/shared/event-status";
+import {
+  canEmailWaitlist,
+  canJoinWaitlist,
+  queueWaitlistEmails,
+  waitlistEmailReason,
+} from "@/convex/lib/waitlistEmails";
 import { CAPPED_LIST_READ_LIMIT, toCappedList } from "@/shared/capped-list";
 import { zid } from "convex-helpers/server/zod4";
 import { personEmailSchema, personNameSchema, personSchema } from "@/shared/person";
@@ -42,7 +48,8 @@ export type WaitlistNotificationEvent =
   | { type: "email-handed-off"; at: number; queuedAt: number }
   | { type: "send-failed"; at: number; error: string }
   | { type: "queue-released"; at: number }
-  | { type: "email-changed"; at: number };
+  | { type: "email-changed"; at: number }
+  | { type: "rejoined"; at: number };
 
 type WaitlistNotificationFields = {
   [Field in keyof Required<WaitlistNotificationEntry>]: WaitlistNotificationEntry[Field];
@@ -115,6 +122,8 @@ export function transitionWaitlistNotification(
       return state.kind === "queued" ? moveTo({ kind: "idle" }, event.at) : ignored(state);
     case "email-changed":
       return moveTo({ kind: "idle" }, event.at);
+    case "rejoined":
+      return state.kind === "notified" ? moveTo({ kind: "idle" }, event.at) : ignored(state);
   }
 }
 
@@ -154,13 +163,6 @@ async function ensureEmailAvailable(
   }
 }
 
-async function queueNotificationsIfAccepting(ctx: MutationCtx, event: Doc<"events">) {
-  if (!isAcceptingRegistrations(event.status)) return;
-  await ctx.scheduler.runAfter(0, internal.waitlist.queueNotificationBatch, {
-    eventId: event._id,
-  });
-}
-
 export const join = zMutation({
   args: z.object({
     eventSlug: z.string(),
@@ -170,8 +172,12 @@ export const join = zMutation({
   handler: async (ctx, args) => {
     const { event } = await requirePublicEventBySlug(ctx, args.eventSlug);
 
-    if (!isWaitlistStatus(event.status)) {
-      throw new ConvexError("Waitlist is not open for this event");
+    if (!canJoinWaitlist(event)) {
+      throw new ConvexError(
+        isAcceptingRegistrations(event.status)
+          ? "A spot is available. Register now."
+          : "Waitlist is not open for this event",
+      );
     }
 
     const { name, email } = args;
@@ -183,6 +189,8 @@ export const join = zMutation({
       .unique();
 
     if (existing) {
+      await applyWaitlistNotificationEvent(ctx, existing, { type: "rejoined", at: now });
+
       return { entryId: existing._id, alreadyJoined: true };
     }
 
@@ -352,11 +360,11 @@ export const importBatch = mutation({
 
     if (imported > 0) {
       await ctx.db.patch("events", event._id, { waitlistCount: event.waitlistCount + imported });
-      await queueNotificationsIfAccepting(ctx, event);
 
       const updated = await ctx.db.get("events", event._id);
 
       if (updated) {
+        await queueWaitlistEmails(ctx, updated, "registration-opened");
         await scheduleEventNotification(ctx, {
           orgId: event.orgId,
           kind: "waitlist.imported",
@@ -391,7 +399,7 @@ export const update = zMutation({
 
     if (emailChanged) {
       await applyWaitlistNotificationEvent(ctx, entry, { type: "email-changed", at: now });
-      await queueNotificationsIfAccepting(ctx, event);
+      await queueWaitlistEmails(ctx, event, "registration-opened");
     }
   },
 });
@@ -470,8 +478,12 @@ export const removeMany = mutation({
 });
 
 export const queueNotificationBatch = internalMutation({
-  args: { eventId: v.id("events") },
-  handler: async (ctx, { eventId }) => {
+  args: { eventId: v.id("events"), reason: waitlistEmailReason },
+  handler: async (ctx, { eventId, reason }) => {
+    const event = await ctx.db.get("events", eventId);
+
+    if (!event || !canEmailWaitlist(event)) return;
+
     const now = Date.now();
 
     const entries = await ctx.db
@@ -493,12 +505,16 @@ export const queueNotificationBatch = internalMutation({
 
       await ctx.scheduler.runAfter(0, internal.communications.emails.sendWaitlistOpen, {
         entryId: entry._id,
+        reason,
       });
       queued += 1;
     }
 
     if (entries.length === NOTIFICATION_BATCH_LIMIT && queued > 0) {
-      await ctx.scheduler.runAfter(0, internal.waitlist.queueNotificationBatch, { eventId });
+      await ctx.scheduler.runAfter(0, internal.waitlist.queueNotificationBatch, {
+        eventId,
+        reason,
+      });
     }
   },
 });

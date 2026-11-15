@@ -85,6 +85,16 @@ describe("eventJsonLd", () => {
     expect(jsonLd).toMatchObject({ startDate: "2026-12-05", endDate: "2026-12-07" });
   });
 
+  it("ends a multi-day timed Event without an end time on its last day", () => {
+    const jsonLd = eventJsonLd(
+      APP_URL,
+      publicEvent({ endTime: undefined, endDate: Date.UTC(2026, 11, 7) }),
+      "",
+    );
+
+    expect(jsonLd).toMatchObject({ startDate: "2026-12-05T19:00:00+13:00", endDate: "2026-12-07" });
+  });
+
   it.each([
     ["waitlist", null, "https://schema.org/PreOrder"],
     ["accepting", 0, "https://schema.org/SoldOut"],

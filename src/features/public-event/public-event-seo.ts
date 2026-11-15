@@ -67,9 +67,16 @@ function eventDates(event: PublicEventSeoInput["event"], timeZone: string) {
     return { startDate: isoDate(startDate), endDate: isoDate(lastDay) };
   }
 
+  if (endTime !== undefined) {
+    return {
+      startDate: isoDateTime(startDate, startTime, timeZone),
+      endDate: isoDateTime(lastDay, endTime, timeZone),
+    };
+  }
+
   return {
     startDate: isoDateTime(startDate, startTime, timeZone),
-    endDate: endTime === undefined ? undefined : isoDateTime(lastDay, endTime, timeZone),
+    endDate: lastDay === startDate ? undefined : isoDate(lastDay),
   };
 }
 

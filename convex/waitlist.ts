@@ -20,6 +20,8 @@ import { zid } from "convex-helpers/server/zod4";
 import { personEmailSchema, personNameSchema, personSchema } from "@/shared/person";
 import { parseOrThrow, userFacingErrorMessage, zMutation } from "@/convex/lib/zodMutations";
 import { sendEmail } from "@/convex/lib/resend";
+import { findEmailSuppression } from "@/convex/lib/emailSuppressions";
+import { emailSuppressionMessage } from "@/shared/email-suppression";
 import {
   eventDashboardUrl,
   scheduleEventNotification,
@@ -533,6 +535,18 @@ export const queueWaitlistOpenEmail = internalMutation({
     const entry = await ctx.db.get("waitlistEntries", args.entryId);
 
     if (!entry || entry.email !== args.email) return;
+
+    const suppression = await findEmailSuppression(ctx, args.to);
+
+    if (suppression) {
+      await applyWaitlistNotificationEvent(ctx, entry, {
+        type: "send-failed",
+        at: Date.now(),
+        error: emailSuppressionMessage(suppression.reason),
+      });
+
+      return;
+    }
 
     const transition = await applyWaitlistNotificationEvent(ctx, entry, {
       type: "email-handed-off",

@@ -29,6 +29,7 @@ import { PublicCoverLayout } from "@/components/public/public-cover-layout";
 import { TicketSkeleton } from "@/components/public/public-page-skeletons";
 import { formatDateTime, formatEventDates } from "@/lib/format";
 import { AddToCalendarButton } from "@/features/tickets/add-to-calendar-button";
+import { emailSuppressionMessage } from "@/shared/email-suppression";
 import {
   CHECK_IN_SCAN_MS,
   finishCheckInScan,
@@ -190,6 +191,10 @@ function TicketMenu({ token, data }: { token: string; data: TicketData }) {
 
   async function emailTicket() {
     const result = await resendConfirmation({ accessToken: token });
+
+    if (result.status === "suppressed") {
+      throw new ConvexError(emailSuppressionMessage(result.reason));
+    }
 
     if (result.status !== "sent") throw new ConvexError(MISSING_TICKET_MESSAGE);
 

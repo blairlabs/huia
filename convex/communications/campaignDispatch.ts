@@ -3,7 +3,9 @@ import { vOnEmailEventArgs, type EmailEvent, type EmailStatus } from "@convex-de
 import { internal } from "@/convex/_generated/api";
 import type { Doc, Id } from "@/convex/_generated/dataModel";
 import { internalMutation, internalQuery, type MutationCtx } from "@/convex/_generated/server";
-import { getEmailStatus, sendEmail, type SentEmail } from "@/convex/lib/resend";
+import { getEmailStatus, sendEmail, type EmailHandle } from "@/convex/lib/resend";
+import { recordEmailSuppression } from "@/convex/lib/emailSuppressions";
+import { emailSuppressionMessage } from "@/shared/email-suppression";
 import {
   eventDashboardUrl,
   scheduleEventNotification,
@@ -387,6 +389,17 @@ export const enqueueDelivery = internalMutation({
       seed: { purpose: "campaign-delivery", deliveryId: delivery._id },
     });
 
+    if ("suppressed" in sent) {
+      await ctx.db.patch("emailDeliveries", delivery._id, {
+        status: "suppressed",
+        toAddress: args.toAddress,
+        error: emailSuppressionMessage(sent.suppressed),
+        updatedAt: now,
+      });
+
+      return { kind: "done" as const };
+    }
+
     await ctx.db.patch("emailDeliveries", delivery._id, {
       status: queuedStatus,
       toAddress: args.toAddress,
@@ -422,7 +435,7 @@ function deliveryUpdateFromEvent(event: EmailEvent): DeliveryUpdate | null {
   }
 }
 
-async function findDeliveryForEmail(ctx: MutationCtx, sent: SentEmail) {
+async function findDeliveryForEmail(ctx: MutationCtx, sent: EmailHandle) {
   if ("resendEmailId" in sent) {
     return await ctx.db
       .query("emailDeliveries")
@@ -436,7 +449,9 @@ async function findDeliveryForEmail(ctx: MutationCtx, sent: SentEmail) {
     .unique();
 }
 
-export async function recordEmailEvent(ctx: MutationCtx, sent: SentEmail, event: EmailEvent) {
+export async function recordEmailEvent(ctx: MutationCtx, sent: EmailHandle, event: EmailEvent) {
+  await recordEmailSuppression(ctx, sent, event);
+
   const delivery = await findDeliveryForEmail(ctx, sent);
   const update = deliveryUpdateFromEvent(event);
 

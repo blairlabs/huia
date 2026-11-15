@@ -130,7 +130,10 @@ export const deliveryStatus = v.union(
   v.literal("bounced"),
   v.literal("complained"),
   v.literal("failed"),
+  v.literal("suppressed"),
 );
+
+export const emailSuppressionReason = v.union(v.literal("hard_bounce"), v.literal("complaint"));
 
 const notificationVerification = v.union(
   v.object({ kind: v.literal("none") }),
@@ -543,6 +546,13 @@ export default defineSchema({
     .index("by_resend_email_id", ["resendEmailId"])
     .index("by_dev_outbox_id", ["devOutboxId"]),
 
+  emailSuppressions: defineTable({
+    address: v.string(),
+    reason: emailSuppressionReason,
+    resendEmailId: v.optional(vEmailId),
+    devOutboxId: v.optional(v.id("devOutbox")),
+  }).index("by_address", ["address"]),
+
   devOutbox: defineTable({
     from: v.string(),
     to: v.string(),
@@ -550,7 +560,13 @@ export default defineSchema({
     subject: v.string(),
     html: v.string(),
     idempotencyKey: v.string(),
-    status: v.union(v.literal("queued"), v.literal("sent"), v.literal("delivered")),
+    status: v.union(
+      v.literal("queued"),
+      v.literal("sent"),
+      v.literal("delivered"),
+      v.literal("bounced"),
+      v.literal("complained"),
+    ),
   }).index("by_idempotency_key", ["idempotencyKey"]),
 
   devSeedState: defineTable({

@@ -38,6 +38,7 @@ import { SortableHeader } from "@/components/data-table/sortable-header";
 import { useBulkSelection } from "@/components/data-table/use-bulk-selection";
 import { useCsvExport } from "@/hooks/use-csv-export";
 import { BulkDeleteParticipantsDialog } from "@/features/participants/bulk-delete-participants-dialog";
+import { emailSuppressionMessage } from "@/shared/email-suppression";
 import { DeleteParticipantDialog } from "@/features/participants/delete-participant-dialog";
 import { EditParticipantDialog } from "@/features/participants/edit-participant-dialog";
 import { FieldValueCell } from "@/features/participants/field-value-cell";
@@ -82,10 +83,16 @@ function ActionsCell({
     try {
       const result = await resendConfirmation({ registrationId: reg._id });
 
-      if (result.status === "sent") {
-        toast.success(`Confirmation email sent to ${reg.attendeeEmail}`);
-      } else {
-        toast.error("We could not find the details for this ticket.");
+      switch (result.status) {
+        case "sent":
+          toast.success(`Confirmation email sent to ${reg.attendeeEmail}`);
+          break;
+        case "suppressed":
+          toast.error(emailSuppressionMessage(result.reason));
+          break;
+        case "missing":
+          toast.error("We could not find the details for this ticket.");
+          break;
       }
     } catch (err) {
       toastError(err, "Could not resend confirmation");

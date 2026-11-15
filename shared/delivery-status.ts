@@ -13,12 +13,14 @@ export const DELIVERY_STATUSES = [
   "bounced",
   "complained",
   "failed",
+  "suppressed",
 ] as const satisfies readonly DeliveryStatus[];
 
 export const PROBLEM_DELIVERY_STATUSES = [
   "bounced",
   "complained",
   "failed",
+  "suppressed",
 ] as const satisfies readonly DeliveryStatus[];
 
 const deliveryMachine = defineStatusMachine<DeliveryStatus, DeliveryEvent>({
@@ -29,6 +31,7 @@ const deliveryMachine = defineStatusMachine<DeliveryStatus, DeliveryEvent>({
     bounced: "bounced",
     complained: "complained",
     failed: "failed",
+    suppressed: "suppressed",
   },
   queued: {
     sent: "sent",
@@ -51,6 +54,7 @@ const deliveryMachine = defineStatusMachine<DeliveryStatus, DeliveryEvent>({
   bounced: {},
   complained: {},
   failed: {},
+  suppressed: {},
 });
 
 export const nextDeliveryStatus = deliveryMachine.next;

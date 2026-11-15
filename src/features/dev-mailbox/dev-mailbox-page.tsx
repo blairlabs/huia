@@ -24,6 +24,8 @@ const mailboxStatusLabels: Record<MailboxEmail["status"], string> = {
   queued: "Queued",
   sent: "Sent",
   delivered: "Delivered",
+  bounced: "Bounced",
+  complained: "Marked as spam",
 };
 
 export function DevMailboxPage() {
@@ -185,6 +187,11 @@ function EmailPreview({ id, timeZone }: { id: Id<"devOutbox">; timeZone: string 
         ) : null}
         <dt className="text-muted-foreground">Sent</dt>
         <dd>{formatDateTime(email._creationTime, timeZone)}</dd>
+        <dt className="text-muted-foreground">Simulate</dt>
+        <dd className="flex gap-2">
+          <SimulateProblemButton id={email._id} type="email.bounced" label="Permanent bounce" />
+          <SimulateProblemButton id={email._id} type="email.complained" label="Spam complaint" />
+        </dd>
       </dl>
       <iframe
         title={email.subject}
@@ -193,6 +200,43 @@ function EmailPreview({ id, timeZone }: { id: Id<"devOutbox">; timeZone: string 
         className="min-h-0 flex-1 bg-white"
       />
     </article>
+  );
+}
+
+function SimulateProblemButton({
+  id,
+  type,
+  label,
+}: {
+  id: Id<"devOutbox">;
+  type: "email.bounced" | "email.complained";
+  label: string;
+}) {
+  const simulate = useMutation(api.dev.outbox.simulateProblem);
+  const [isSimulating, setIsSimulating] = useState(false);
+
+  async function handleSimulate() {
+    setIsSimulating(true);
+
+    try {
+      await simulate({ outboxId: id, type });
+    } catch (err) {
+      toastError(err, "Could not simulate the event");
+    } finally {
+      setIsSimulating(false);
+    }
+  }
+
+  return (
+    <Button
+      type="button"
+      variant="outline"
+      size="xs"
+      disabled={isSimulating}
+      onClick={handleSimulate}
+    >
+      {label}
+    </Button>
   );
 }
 

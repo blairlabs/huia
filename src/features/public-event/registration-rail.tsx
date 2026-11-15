@@ -34,7 +34,7 @@ function SpotsMeter({ event }: { event: PublicEvent["event"] }) {
           {taken}/{event.capacity}
         </span>
       </Row>
-      <MeterTrack className="h-1.5">
+      <MeterTrack size="sm">
         <MeterIndicator />
       </MeterTrack>
     </Meter>

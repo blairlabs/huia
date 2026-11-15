@@ -7,12 +7,16 @@ import { cn } from "@/lib/utils";
 
 export function Label({
   className,
+  variant = "default",
   render,
   ...props
-}: useRender.ComponentProps<"label">): React.ReactElement {
+}: useRender.ComponentProps<"label"> & { variant?: "default" | "secondary" }): React.ReactElement {
   const defaultProps = {
     className: cn(
-      "inline-flex items-center gap-2 font-medium text-base/4.5 text-foreground sm:text-sm/4",
+      "inline-flex items-center gap-2 font-medium",
+      variant === "secondary"
+        ? "text-xs/4 text-muted-foreground"
+        : "text-base/4.5 text-foreground sm:text-sm/4",
       className,
     ),
     "data-slot": "label",

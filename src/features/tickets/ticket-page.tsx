@@ -215,14 +215,7 @@ function TicketMenu({ token, data }: { token: string; data: TicketData }) {
   return (
     <Menu>
       <MenuTrigger
-        render={
-          <Button
-            variant="outline"
-            size="icon-lg"
-            aria-label="More ticket options"
-            className="shrink-0"
-          />
-        }
+        render={<Button variant="outline" size="icon-lg" aria-label="More ticket options" />}
       >
         <EllipsisIcon aria-hidden />
       </MenuTrigger>

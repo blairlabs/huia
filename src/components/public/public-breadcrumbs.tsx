@@ -43,7 +43,7 @@ export function PublicBreadcrumb({
 }) {
   return (
     <Breadcrumb>
-      <BreadcrumbList className="items-center leading-none">
+      <BreadcrumbList className="leading-none">
         <BreadcrumbItem className="min-w-0">
           <BreadcrumbLink
             render={<Link to="/" />}

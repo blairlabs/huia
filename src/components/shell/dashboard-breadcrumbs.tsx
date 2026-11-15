@@ -76,7 +76,7 @@ export function DashboardBreadcrumbs() {
   if (crumbs.length === 0) return null;
 
   return (
-    <Breadcrumb className="min-w-0 overflow-hidden text-xs">
+    <Breadcrumb className="min-w-0 overflow-hidden">
       <BreadcrumbList className="min-w-0 flex-nowrap overflow-hidden text-xs">
         {crumbs.map((crumb, index) => (
           <Fragment key={crumb.to ?? crumb.label}>

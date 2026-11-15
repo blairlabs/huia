@@ -1,3 +1,4 @@
+import { Stack } from "@/components/layout";
 import type { ReactNode } from "react";
 import type { FormValidateOrFn } from "@tanstack/react-form";
 import { useAppForm } from "@/components/forms/form";
@@ -19,7 +20,7 @@ type FormDialogProps<TFormData> = {
   open: boolean;
   onOpenChange: (open: boolean) => void;
   title: React.ReactNode;
-  contentClassName?: string;
+  size?: React.ComponentProps<typeof DialogPopup>["size"];
   submitLabel: string;
   pendingLabel?: string;
   errorLabel?: string;
@@ -35,7 +36,7 @@ export function FormDialog<TFormData>({
   open,
   onOpenChange,
   title,
-  contentClassName,
+  size,
   submitLabel,
   pendingLabel = "Saving…",
   errorLabel = "Could not save",
@@ -63,7 +64,7 @@ export function FormDialog<TFormData>({
 
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
-      <DialogPopup className={contentClassName}>
+      <DialogPopup size={size}>
         <DialogHeader>
           <DialogTitle>{title}</DialogTitle>
         </DialogHeader>
@@ -77,7 +78,7 @@ export function FormDialog<TFormData>({
           className="contents"
         >
           <form.AppForm>
-            <DialogPanel className="flex flex-col gap-4">{children}</DialogPanel>
+            <DialogPanel render={<Stack />}>{children}</DialogPanel>
             <DialogFooter>
               <DialogClose render={<Button variant="ghost" />}>Cancel</DialogClose>
               <form.SubmitButton pendingLabel={pendingLabel} requireDirty={requireDirty}>

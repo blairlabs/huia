@@ -59,7 +59,7 @@ function CapacityMeter({ event }: { event: OverviewEvent }) {
           {event.registeredCount}/{event.capacity}
         </span>
       </Row>
-      <MeterTrack className="h-1">
+      <MeterTrack size="xs">
         <MeterIndicator className="bg-foreground" />
       </MeterTrack>
     </Meter>

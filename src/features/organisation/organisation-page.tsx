@@ -55,7 +55,7 @@ function EventCard({ event }: { event: PublicEvent }) {
           {event.spotsRemaining === 0 ? <Badge variant="secondary">Full</Badge> : null}
         </Row>
       </CardHeader>
-      <CardPanel className="flex-1">
+      <CardPanel>
         <Stack gap={3}>
           <Stack gap={2} className="text-sm text-muted-foreground">
             <Row gap={2}>
@@ -88,7 +88,7 @@ function EventCardsSkeleton() {
   return (
     <div className="grid gap-6 md:grid-cols-2 lg:grid-cols-3">
       {skeletonCards.map((key) => (
-        <Card key={key} className="pt-0">
+        <Card key={key}>
           <Skeleton className="aspect-[16/9] rounded-none" />
           <CardHeader>
             <LineSkeleton className="w-40 text-base font-medium" />

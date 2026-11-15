@@ -15,7 +15,7 @@ export function DiscountCodesTableSkeleton() {
         <Skeleton className="h-8 w-24 rounded-lg" />
       </Row>
       <Card>
-        <CardPanel className="py-4">
+        <CardPanel size="sm">
           <Stack gap={2}>
             {Array.from({ length: 4 }, (_, i) => (
               <Skeleton key={i} className="h-10 w-full rounded-lg" />

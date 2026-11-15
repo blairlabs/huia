@@ -1,3 +1,4 @@
+import { Stack } from "@/components/layout";
 import { useState, type ReactElement, type ReactNode } from "react";
 import { z } from "zod";
 import { useAppForm } from "@/components/forms/form";
@@ -83,7 +84,7 @@ export function SingleFieldDialog({
           className="contents"
         >
           <form.AppForm>
-            <DialogPanel className="flex flex-col gap-4">
+            <DialogPanel render={<Stack />}>
               <form.AppField name="value">
                 {(field) => (
                   <field.TextField

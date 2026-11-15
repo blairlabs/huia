@@ -210,7 +210,7 @@ export function ImportParticipantsDialog({
   return (
     <Dialog open={open} onOpenChange={handleOpenChange}>
       <CsvImportTrigger />
-      <DialogPopup className="sm:max-w-3xl" showCloseButton={!importing}>
+      <DialogPopup size="lg" showCloseButton={!importing}>
         <DialogHeader>
           <DialogTitle>Import participants</DialogTitle>
         </DialogHeader>

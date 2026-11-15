@@ -85,8 +85,7 @@ export function RegistrationsAreaChart({
         <svg
           viewBox={`0 0 ${WIDTH} ${height}`}
           preserveAspectRatio="none"
-          className="block w-full overflow-visible"
-          style={{ height }}
+          className="block h-28 w-full overflow-visible @2xl:h-42"
           aria-hidden="true"
         >
           <defs>
@@ -120,13 +119,16 @@ export function RegistrationsAreaChart({
           <>
             <span
               className="pointer-events-none absolute size-2.5 -translate-x-1/2 -translate-y-1/2 rounded-full border-2 border-neutral-950 bg-white"
-              style={{ left: `${(marker.point[0] / WIDTH) * 100}%`, top: marker.point[1] }}
+              style={{
+                left: `${(marker.point[0] / WIDTH) * 100}%`,
+                top: `${(marker.point[1] / height) * 100}%`,
+              }}
             />
             <span
               className="pointer-events-none absolute -translate-x-1/2 -translate-y-full rounded-md bg-neutral-950/85 px-2 py-1 text-xs whitespace-nowrap text-neutral-50 tabular-nums ring-1 ring-white/10"
               style={{
                 left: `clamp(4rem, ${(marker.point[0] / WIDTH) * 100}%, calc(100% - 4rem))`,
-                top: marker.point[1] - 8,
+                top: `calc(${(marker.point[1] / height) * 100}% - 8px)`,
               }}
             >
               {registrationsLabel(marker.row.count)} · {formatCalendarDay(marker.row.day)}

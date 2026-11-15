@@ -37,11 +37,19 @@ function CapacityCell({ event }: { event: OverviewEvent }) {
   );
 }
 
-function StatusCell({ event }: { event: OverviewEvent }) {
-  if (event.status === "accepting" && isEventFull(event)) return <Badge variant="info">Full</Badge>;
+function StatusCell({ event, size }: { event: OverviewEvent; size?: "sm" }) {
+  if (event.status === "accepting" && isEventFull(event)) {
+    return (
+      <Badge variant="info" size={size}>
+        Full
+      </Badge>
+    );
+  }
 
   return (
-    <Badge variant={eventStatusBadgeVariant(event.status)}>{eventStatusLabel(event.status)}</Badge>
+    <Badge variant={eventStatusBadgeVariant(event.status)} size={size}>
+      {eventStatusLabel(event.status)}
+    </Badge>
   );
 }
 
@@ -71,7 +79,7 @@ export function OverviewEventsTable({ events }: { events: ReadonlyArray<Overview
                     {event.name}
                   </Link>
                   <span className="@md:hidden">
-                    <StatusCell event={event} />
+                    <StatusCell event={event} size="sm" />
                   </span>
                 </Stack>
               </TableCell>

@@ -18,7 +18,7 @@ const CHART_DAYS = 30;
 
 function HeroFrame({ children }: { children: ReactNode }) {
   return (
-    <section className="relative isolate overflow-hidden rounded-3xl bg-neutral-950 text-neutral-50 dark:ring-1 dark:ring-white/10">
+    <section className="@container relative isolate overflow-hidden rounded-3xl bg-neutral-950 text-neutral-50 dark:ring-1 dark:ring-white/10">
       <DitherField
         className="-z-10 text-primary opacity-70"
         focusX={0.8}
@@ -49,7 +49,7 @@ function CapacityMeter({ event }: { event: OverviewEvent }) {
     <Meter
       value={filled}
       aria-label={`${event.registeredCount} of ${event.capacity} registered`}
-      className="w-40 gap-2.5"
+      className="w-full gap-2.5 @2xl:w-40"
     >
       <Row className="justify-between text-sm tabular-nums [text-box:trim-both_cap_alphabetic]">
         <span className="text-neutral-200">
@@ -70,8 +70,8 @@ function NextUpStrip({ event }: { event: OverviewEvent }) {
   const params = { event: event._id };
 
   return (
-    <Row className="flex-wrap gap-x-6 gap-y-3 border-t border-white/10 bg-neutral-950/75 px-6 py-6 backdrop-blur-sm sm:px-8">
-      <div className="flex min-w-0 flex-[1_1_14rem] flex-col gap-2.5">
+    <Row className="flex-col items-stretch gap-5 @2xl:flex-row @2xl:items-center @2xl:gap-6 border-t border-white/10 bg-neutral-950/75 px-6 py-6 backdrop-blur-sm sm:px-8">
+      <div className="flex min-w-0 flex-col gap-2.5 @2xl:flex-1">
         <Link
           to="/dashboard/events/$event"
           params={params}
@@ -83,9 +83,9 @@ function NextUpStrip({ event }: { event: OverviewEvent }) {
           {formatEventDates(event)}
         </span>
       </div>
-      <Row className="flex-wrap gap-x-6 gap-y-3">
+      <Row className="flex-col items-stretch gap-4 @2xl:flex-row @2xl:items-center @2xl:gap-6">
         <CapacityMeter event={event} />
-        <Row>
+        <Row className="[&>*]:flex-1 @2xl:[&>*]:flex-none">
           <Button
             size="sm"
             render={<Link to="/dashboard/events/$event/check-in" params={params} />}

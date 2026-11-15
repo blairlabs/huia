@@ -1,4 +1,4 @@
-import { expect, test } from "vitest";
+import { expect, test } from "vite-plus/test";
 import { nextUpEvent } from "@/features/overview/overview-events";
 
 test("next up skips Waitlist Events and drafts but keeps closed Events that still need Check-in", () => {

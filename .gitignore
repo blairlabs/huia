@@ -28,3 +28,4 @@ todos.json
 
 # local dev: generated emulator seeds
 .dev/
+.vitest/

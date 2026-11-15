@@ -1,4 +1,4 @@
-import { expect, test } from "vitest";
+import { expect, test } from "vite-plus/test";
 import { reprintBadgeConfig } from "@/features/printables/reprint-config";
 import { DEFAULT_BADGE_CONFIG } from "@/features/printables/printable-types";
 

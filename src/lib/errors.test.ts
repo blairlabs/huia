@@ -1,5 +1,5 @@
 import { ConvexError } from "convex/values";
-import { describe, expect, it } from "vitest";
+import { describe, expect, it } from "vite-plus/test";
 import { getUserErrorMessage, isUserFacingConvexError } from "@/lib/errors";
 
 const FALLBACK = "Something went wrong";

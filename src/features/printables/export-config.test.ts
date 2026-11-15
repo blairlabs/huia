@@ -1,4 +1,4 @@
-import { describe, expect, it } from "vitest";
+import { describe, expect, it } from "vite-plus/test";
 import { DEFAULT_BADGE_CONFIG } from "@/features/printables/printable-types";
 import type { BadgeConfig } from "@/features/printables/printable-types";
 import { normalizeBadgeExportConfig } from "@/features/printables/export-config";

@@ -1,4 +1,4 @@
-import { describe, expect, it } from "vitest";
+import { describe, expect, it } from "vite-plus/test";
 import { initialSaveState, saveReducer } from "@/components/settings/auto-save";
 
 describe("saveReducer", () => {

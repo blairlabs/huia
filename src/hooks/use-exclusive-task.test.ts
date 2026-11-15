@@ -1,4 +1,4 @@
-import { describe, expect, it } from "vitest";
+import { describe, expect, it } from "vite-plus/test";
 import { exclusiveTaskReducer, initialExclusiveTaskState } from "@/hooks/use-exclusive-task";
 
 type Task = "uploading" | "removing";

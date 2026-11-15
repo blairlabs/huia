@@ -1,4 +1,4 @@
-import { describe, expect, it } from "vitest";
+import { describe, expect, it } from "vite-plus/test";
 import { badgeSheet } from "@/features/printables/badge-sheet";
 import { rectPath } from "@/features/printables/badge-cut-guides";
 import { mmToPt } from "@/shared/badge-geometry";

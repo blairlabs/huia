@@ -1,4 +1,4 @@
-import { describe, expect, it } from "vitest";
+import { describe, expect, it } from "vite-plus/test";
 import { tiltFromPointer } from "@/lib/tilt";
 
 const rect = { left: 100, top: 200, width: 400, height: 600 };

@@ -1,4 +1,4 @@
-import { expect, test } from "vitest";
+import { expect, test } from "vite-plus/test";
 import { buildEventIcs } from "@/features/tickets/ics";
 
 const NOV_18 = Date.UTC(2026, 10, 18);

@@ -1,4 +1,4 @@
-import { describe, expect, it } from "vitest";
+import { describe, expect, it } from "vite-plus/test";
 import { describeFilteredListCount, describeListCount } from "@/lib/describe-list-count";
 
 const PEOPLE = { singular: "person", plural: "people" };

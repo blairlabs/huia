@@ -8,6 +8,7 @@ Vendored copy of [dmmulroy/anti-slop](https://github.com/dmmulroy/anti-slop).
 - Installed plugin: `tools/oxlint/anti-slop/index.ts` (`anti-slop`). The opt-in
   `effect/` plugin is vendored but not registered because this project does not
   depend on Effect directly.
-- Compatible `@oxlint/plugins` is pinned to the project's `oxlint` version (1.89.0).
-- Local deviations: none. The plugin is ignored by oxlint, oxfmt and fallow so it is
+- Plugin authoring imports use the API bundled at `vite-plus/lint/plugins`.
+- Local deviations: the test-framework import matcher also recognizes
+  `vite-plus/test`. The plugin is ignored by Vite+ lint, format and fallow so it is
   maintained as vendored third-party code rather than project source.

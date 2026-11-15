@@ -3,7 +3,7 @@ import { execFileSync } from "node:child_process";
 import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import path from "node:path";
-import { afterAll, beforeAll, describe, expect, it } from "vitest";
+import { afterAll, beforeAll, describe, expect, it } from "vite-plus/test";
 
 const repoRoot = path.resolve(import.meta.dirname, "../..");
 const pluginPath = path.join(repoRoot, "tools/oxlint/lectern.mjs");
@@ -191,6 +191,7 @@ const linkedWithLabel = 5;
 const proseWithUrl = 6;
 // SPDX-License-Identifier: MIT
 // @license MIT
+// vp migrate: merged .oxlintrc.json (fixture).
 const licensed = 7;
 /// <reference types="node" />
 // @vitest-environment node
@@ -336,7 +337,10 @@ beforeAll(() => {
   let output: string;
 
   try {
-    output = execFileSync(oxlintBin, ["--format=json", "."], { cwd: workDir, encoding: "utf8" });
+    output = execFileSync(oxlintBin, ["--config=.oxlintrc.json", "--format=json", "."], {
+      cwd: workDir,
+      encoding: "utf8",
+    });
   } catch (error) {
     output = stdoutOf(error);
   }

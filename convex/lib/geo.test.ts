@@ -1,4 +1,4 @@
-import { describe, expect, it } from "vitest";
+import { describe, expect, it } from "vite-plus/test";
 import { ConvexError } from "convex/values";
 import { PLACE_LABEL_MAX_CHARS, PLACE_QUERY_MAX_CHARS } from "@/shared/limits";
 import {

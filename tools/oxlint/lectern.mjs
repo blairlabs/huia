@@ -269,6 +269,7 @@ const ALLOWED_COMMENT = [
   /^\s*@ts-(?:expect-error|ignore|nocheck)\b/u,
   /^\s*(?:prettier-ignore|biome-ignore|fallow-ignore)\b/u,
   /^\s*@(?:vitest|jest)-environment\b/u,
+  /^\s*vp migrate:/u,
 ];
 
 const SAFETY_COMMENT = /^\s*SAFETY\s*:/u;

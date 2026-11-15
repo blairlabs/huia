@@ -1,4 +1,4 @@
-import { expect, test } from "vitest";
+import { expect, test } from "vite-plus/test";
 import { DAY_MS, REGISTRATION_DAYS_WINDOW } from "@/shared/registration-days";
 import { compareLastPeriods, fillRegistrationDays } from "@/features/overview/registration-series";
 

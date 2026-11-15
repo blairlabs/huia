@@ -16,9 +16,9 @@ function trendCopy({ current, previous }: PeriodComparison, period: string) {
 const icons = { up: TrendingUpIcon, down: TrendingDownIcon, flat: MinusIcon };
 
 const tones = {
-  up: "text-emerald-300",
-  down: "text-rose-300",
-  flat: "text-neutral-400",
+  up: "text-success-foreground",
+  down: "text-destructive-foreground",
+  flat: "text-muted-foreground",
 };
 
 export function TrendBadge({

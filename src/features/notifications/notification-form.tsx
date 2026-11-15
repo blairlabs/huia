@@ -154,7 +154,7 @@ function EventPicker({
             >
               <CardHeader
                 render={<summary aria-labelledby={`${titleId} ${countId}`} />}
-                className="flex cursor-pointer list-none flex-row items-center justify-between gap-4 rounded-2xl p-5 in-[[data-slot=card]:has(>[data-slot=card-panel])]:pb-5 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring [&::-webkit-details-marker]:hidden"
+                className="flex cursor-pointer list-none flex-row items-center justify-between gap-4 rounded-2xl focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring [&::-webkit-details-marker]:hidden"
               >
                 <CardTitle
                   id={titleId}
@@ -174,7 +174,7 @@ function EventPicker({
                   />
                 </Row>
               </CardHeader>
-              <CardPanel className="px-5 pb-5">
+              <CardPanel>
                 <Row gap={1}>
                   <Button
                     type="button"

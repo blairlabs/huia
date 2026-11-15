@@ -27,7 +27,7 @@ export function EventListRow({
         "group/card flex flex-col overflow-hidden rounded-xl bg-card py-0 text-sm text-card-foreground ring-1 ring-foreground/10 [--card-spacing:--spacing(4)] transition-colors hover:bg-muted/50 focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none",
       )}
     >
-      <CardPanel className="flex items-center justify-between py-4">
+      <CardPanel size="sm" className="flex items-center justify-between">
         <Stack gap={1}>
           <span className="font-medium">{name}</span>
           <Text variant="muted">{meta}</Text>

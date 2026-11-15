@@ -24,7 +24,7 @@ function CapacityCell({ event }: { event: OverviewEvent }) {
   return (
     <Row gap={2}>
       <Meter value={share} aria-label={`${event.name} capacity`} className="w-20">
-        <MeterTrack className="h-1.5">
+        <MeterTrack size="sm">
           <MeterIndicator
             className={share >= 100 ? "bg-info" : share >= 80 ? "bg-warning" : undefined}
           />

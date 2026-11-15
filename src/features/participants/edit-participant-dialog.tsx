@@ -88,7 +88,6 @@ export function EditParticipantDialog({
       open={open}
       onOpenChange={onOpenChange}
       title="Edit participant"
-      contentClassName="sm:max-w-lg"
       submitLabel="Save changes"
       errorLabel="Could not update participant"
       requireDirty

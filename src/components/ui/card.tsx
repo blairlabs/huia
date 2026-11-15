@@ -212,12 +212,14 @@ export function CardAction({
 
 export function CardPanel({
   className,
+  size = "default",
   render,
   ...props
-}: useRender.ComponentProps<"div">): React.ReactElement {
+}: useRender.ComponentProps<"div"> & { size?: "default" | "sm" }): React.ReactElement {
   const defaultProps = {
     className: cn(
       "flex-1 p-6 in-[[data-slot=card]:has(>[data-slot=card-header]:not(.border-b))]:pt-0 in-[[data-slot=card]:has(>[data-slot=card-footer]:not(.border-t))]:pb-0",
+      size === "sm" && "py-4",
       className,
     ),
     "data-slot": "card-panel",

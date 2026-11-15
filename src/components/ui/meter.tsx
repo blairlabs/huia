@@ -37,11 +37,18 @@ export function MeterLabel({
 
 export function MeterTrack({
   className,
+  size = "default",
   ...props
-}: MeterPrimitive.Track.Props): React.ReactElement {
+}: MeterPrimitive.Track.Props & { size?: "default" | "sm" | "xs" }): React.ReactElement {
   return (
     <MeterPrimitive.Track
-      className={cn("block h-2 w-full overflow-hidden rounded-full bg-input", className)}
+      className={cn(
+        "block w-full overflow-hidden rounded-full bg-input",
+        size === "default" && "h-2",
+        size === "sm" && "h-1.5",
+        size === "xs" && "h-1",
+        className,
+      )}
       data-slot="meter-track"
       {...props}
     />

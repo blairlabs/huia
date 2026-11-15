@@ -78,7 +78,7 @@ function BadgeLineVariableMenu({
             variant="ghost"
             size="icon-sm"
             aria-label="Insert variable"
-            className="shrink-0 text-muted-foreground"
+            className="text-muted-foreground"
           />
         }
       >
@@ -159,7 +159,7 @@ function BadgeLineColorControl({
 }) {
   return (
     <Stack gap={1}>
-      <Label className="text-xs text-muted-foreground">Colour</Label>
+      <Label variant="secondary">Colour</Label>
       <ColorPicker
         value={line.textColor}
         fallbackColor={DEFAULT_LINE_TEXT_COLOR}
@@ -190,7 +190,7 @@ function BadgeLineStyleControls({
   return (
     <Row gap={3} className="flex-wrap">
       <Stack gap={1}>
-        <Label className="text-xs text-muted-foreground">Font</Label>
+        <Label variant="secondary">Font</Label>
         <Select
           value={line.fontFamily}
           onValueChange={(value) => {
@@ -215,7 +215,7 @@ function BadgeLineStyleControls({
         </Select>
       </Stack>
       <Stack gap={1}>
-        <Label className="text-xs text-muted-foreground">Size</Label>
+        <Label variant="secondary">Size</Label>
         <div className="w-24">
           <UnitInput
             unit="pt"
@@ -231,7 +231,7 @@ function BadgeLineStyleControls({
         </div>
       </Stack>
       <Stack gap={1}>
-        <Label className="text-xs text-muted-foreground">Weight</Label>
+        <Label variant="secondary">Weight</Label>
         <SegmentedChoice
           aria-label="Line font weight"
           size="sm"
@@ -254,7 +254,7 @@ function BadgeLineStyleControls({
       </Stack>
       <BadgeLineColorControl line={line} onUpdate={onUpdate} />
       <Stack gap={1}>
-        <Label className="text-xs text-muted-foreground">Position</Label>
+        <Label variant="secondary">Position</Label>
         <Select
           value={line.position}
           onValueChange={(value) => {
@@ -299,7 +299,7 @@ function BadgeLineAppearancePopover({
   return (
     <Popover>
       <PopoverTrigger
-        render={<Button variant="outline" size="sm" className="shrink-0" />}
+        render={<Button variant="outline" size="sm" />}
         aria-label="Line appearance settings"
       >
         <SlidersHorizontalIcon size={16} />

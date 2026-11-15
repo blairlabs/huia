@@ -172,7 +172,7 @@ function DiscountCodeDialog({
       open={open}
       onOpenChange={onOpenChange}
       title={code ? "Edit discount code" : "New discount code"}
-      contentClassName="sm:max-w-md"
+      size="sm"
       submitLabel={code ? "Save changes" : "Create code"}
       errorLabel="Could not save discount"
       requireDirty={Boolean(code)}

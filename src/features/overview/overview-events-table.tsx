@@ -1,6 +1,6 @@
 import { Link } from "@tanstack/react-router";
 import { Badge } from "@/components/ui/badge";
-import { Row } from "@/components/layout";
+import { Row, Stack } from "@/components/layout";
 import { Meter, MeterIndicator, MeterTrack } from "@/components/ui/meter";
 import {
   Table,
@@ -47,39 +47,46 @@ function StatusCell({ event }: { event: OverviewEvent }) {
 
 export function OverviewEventsTable({ events }: { events: ReadonlyArray<OverviewEvent> }) {
   return (
-    <div className="overflow-hidden rounded-2xl border bg-card">
+    <div className="@container overflow-hidden rounded-2xl border bg-card">
       <Table>
         <TableHeader>
           <TableRow>
             <TableHead className="pl-4">Event</TableHead>
-            <TableHead>Starts</TableHead>
-            <TableHead className="hidden md:table-cell">Capacity</TableHead>
-            <TableHead className="text-right">Registrations</TableHead>
-            <TableHead className="pr-4 text-right">Status</TableHead>
+            <TableHead className="hidden @xl:table-cell">Starts</TableHead>
+            <TableHead className="hidden @3xl:table-cell">Capacity</TableHead>
+            <TableHead className="pr-4 text-right @md:pr-2">Registrations</TableHead>
+            <TableHead className="hidden pr-4 text-right @md:table-cell">Status</TableHead>
           </TableRow>
         </TableHeader>
         <TableBody>
           {events.map((event) => (
             <TableRow key={event._id}>
               <TableCell className="pl-4 font-medium">
-                <Link
-                  to="/dashboard/events/$event"
-                  params={{ event: event._id }}
-                  className="rounded-sm outline-none hover:underline focus-visible:ring-2 focus-visible:ring-ring"
-                >
-                  {event.name}
-                </Link>
+                <Stack gap={1} className="items-start">
+                  <Link
+                    to="/dashboard/events/$event"
+                    params={{ event: event._id }}
+                    className="rounded-sm outline-none hover:underline focus-visible:ring-2 focus-visible:ring-ring"
+                  >
+                    {event.name}
+                  </Link>
+                  <span className="@md:hidden">
+                    <StatusCell event={event} />
+                  </span>
+                </Stack>
               </TableCell>
-              <TableCell className="text-muted-foreground">{formatEventDates(event)}</TableCell>
-              <TableCell className="hidden md:table-cell">
+              <TableCell className="hidden text-muted-foreground @xl:table-cell">
+                {formatEventDates(event)}
+              </TableCell>
+              <TableCell className="hidden @3xl:table-cell">
                 <CapacityCell event={event} />
               </TableCell>
-              <TableCell className="text-right tabular-nums">
+              <TableCell className="pr-4 text-right tabular-nums @md:pr-2">
                 {event.status === "waitlist"
                   ? `${event.waitlistCount} waiting`
                   : event.registeredCount}
               </TableCell>
-              <TableCell className="pr-4 text-right">
+              <TableCell className="hidden pr-4 text-right @md:table-cell">
                 <StatusCell event={event} />
               </TableCell>
             </TableRow>

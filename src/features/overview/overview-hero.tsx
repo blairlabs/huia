@@ -71,7 +71,7 @@ function NextUpStrip({ event }: { event: OverviewEvent }) {
 
   return (
     <Row className="flex-wrap gap-x-6 gap-y-3 border-t border-white/10 bg-neutral-950/75 px-6 py-6 backdrop-blur-sm sm:px-8">
-      <div className="flex min-w-0 flex-1 flex-col gap-2.5">
+      <div className="flex min-w-0 flex-[1_1_14rem] flex-col gap-2.5">
         <Link
           to="/dashboard/events/$event"
           params={params}
@@ -83,21 +83,26 @@ function NextUpStrip({ event }: { event: OverviewEvent }) {
           {formatEventDates(event)}
         </span>
       </div>
-      <CapacityMeter event={event} />
-      <Row>
-        <Button size="sm" render={<Link to="/dashboard/events/$event/check-in" params={params} />}>
-          <ScanLineIcon />
-          Open check-in
-        </Button>
-        <Button
-          size="sm"
-          variant="ghost"
-          className="text-neutral-50 hover:bg-white/10 data-pressed:bg-white/10"
-          render={<Link to="/dashboard/events/$event/participants" params={params} />}
-        >
-          <UsersIcon />
-          Participants
-        </Button>
+      <Row className="flex-wrap gap-x-6 gap-y-3">
+        <CapacityMeter event={event} />
+        <Row>
+          <Button
+            size="sm"
+            render={<Link to="/dashboard/events/$event/check-in" params={params} />}
+          >
+            <ScanLineIcon />
+            Open check-in
+          </Button>
+          <Button
+            size="sm"
+            variant="ghost"
+            className="text-neutral-50 hover:bg-white/10 data-pressed:bg-white/10"
+            render={<Link to="/dashboard/events/$event/participants" params={params} />}
+          >
+            <UsersIcon />
+            Participants
+          </Button>
+        </Row>
       </Row>
     </Row>
   );

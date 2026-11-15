@@ -11,7 +11,7 @@ export function CheckBadge({
     <span
       data-animate={animate || undefined}
       className={cn(
-        "check-badge flex items-center justify-center rounded-full bg-success text-white",
+        "check-badge flex items-center justify-center rounded-full bg-success-solid text-white",
         className,
       )}
     >

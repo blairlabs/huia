@@ -3,6 +3,9 @@ import { LineSkeleton } from "@/components/line-skeleton";
 import { Container, Row, Stack } from "@/components/layout";
 import { Card, CardPanel } from "@/components/ui/card";
 import { Skeleton } from "@/components/ui/skeleton";
+import { auroraCoverBackgroundClassName } from "@/components/public/aurora-cover";
+import { breadcrumbPillClassName, coverHeights } from "@/components/public/public-cover-layout";
+import { cn } from "@/lib/utils";
 
 function PublicBreadcrumbSkeleton({ className }: { className?: string }) {
   return (
@@ -25,13 +28,21 @@ function CenteredCardSkeleton({
   children: ReactNode;
 }) {
   return (
-    <div className="min-h-svh">
-      <Container size="6xl" className="pb-0">
-        <div className="w-fit rounded-full px-3 py-2 ring-1 ring-border">
+    <div className="relative min-h-svh">
+      <div
+        aria-hidden
+        className={cn(
+          auroraCoverBackgroundClassName,
+          "absolute inset-x-0 top-0",
+          coverHeights.tall,
+        )}
+      />
+      <Container size="6xl" className="relative pb-0">
+        <div className={breadcrumbPillClassName}>
           <PublicBreadcrumbSkeleton className="items-center" />
         </div>
       </Container>
-      <Container size="md" className="pt-10 pb-24 sm:pt-16">
+      <Container size="md" className="relative pt-10 pb-24 sm:pt-16">
         <Stack gap={6}>
           <Card>
             <CardPanel className={contentClassName}>

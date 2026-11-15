@@ -217,19 +217,21 @@ function PaymentResultView({
   const content = (
     <Container size="md" className="pt-10 pb-24 sm:pt-16">
       <Stack gap={6}>
-        <TiltCard className="public-enter rounded-2xl">
-          <Card>
-            <CardPanel className="py-10">
-              <Stack
-                key={outcome.kind}
-                gap={6}
-                className="items-center text-center transition-[opacity,translate] duration-300 ease-out starting:translate-y-2 starting:opacity-0 motion-reduce:starting:translate-y-0"
-              >
-                <PaymentStatusContent outcome={outcome} event={publicEvent?.event ?? null} />
-              </Stack>
-            </CardPanel>
-          </Card>
-        </TiltCard>
+        <div className="public-enter">
+          <TiltCard className="rounded-2xl">
+            <Card>
+              <CardPanel className="py-10">
+                <Stack
+                  key={outcome.kind}
+                  gap={6}
+                  className="items-center text-center transition-[opacity,translate] duration-300 ease-out starting:translate-y-2 starting:opacity-0 motion-reduce:starting:translate-y-0"
+                >
+                  <PaymentStatusContent outcome={outcome} event={publicEvent?.event ?? null} />
+                </Stack>
+              </CardPanel>
+            </Card>
+          </TiltCard>
+        </div>
         <div key={outcome.kind} className="public-enter [--enter-delay:180ms]">
           <PaymentStatusActions outcome={outcome} eventSlug={event} data={publicEvent} />
         </div>

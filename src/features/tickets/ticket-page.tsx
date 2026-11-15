@@ -1,15 +1,23 @@
-import { useEffect, useRef, useState } from "react";
-import { notFound, useNavigate } from "@tanstack/react-router";
+import { useEffect, useState } from "react";
+import { Link, notFound } from "@tanstack/react-router";
 import { useAction } from "convex/react";
 import { useQuery } from "@tanstack/react-query";
 import { convexQuery } from "@convex-dev/react-query";
 import type { FunctionReturnType } from "convex/server";
 import { EllipsisIcon, MailIcon } from "lucide-react";
-import { toast, toastError } from "@/lib/toast";
+import { ConvexError } from "convex/values";
+import { toastPromise } from "@/lib/toast";
 import { api } from "@/convex/_generated/api";
 import { Button } from "@/components/ui/button";
 import { Card, CardPanel } from "@/components/ui/card";
-import { Menu, MenuItem, MenuPopup, MenuSeparator, MenuTrigger } from "@/components/ui/menu";
+import {
+  Menu,
+  MenuItem,
+  MenuLinkItem,
+  MenuPopup,
+  MenuSeparator,
+  MenuTrigger,
+} from "@/components/ui/menu";
 import { Container, Row, Stack } from "@/components/layout";
 import { Text } from "@/components/text";
 import { CheckBadge } from "@/components/check-badge";
@@ -22,6 +30,13 @@ import { TicketSkeleton } from "@/components/public/public-page-skeletons";
 import { formatDateTime, formatEventDates } from "@/lib/format";
 import { AddToCalendarButton } from "@/features/tickets/add-to-calendar-button";
 import {
+  CHECK_IN_SCAN_MS,
+  finishCheckInScan,
+  initialCheckInScan,
+  observeCheckIn,
+  type CheckInScan,
+} from "@/features/tickets/check-in-scan";
+import {
   initialRollingQrState,
   transitionRollingQr,
   type RollingQrState,
@@ -31,6 +46,8 @@ import {
 type TicketData = NonNullable<FunctionReturnType<typeof api.tickets.getByAccessToken>>;
 
 const QR_SIZE = 208;
+
+const MISSING_TICKET_MESSAGE = "We could not find the details for this ticket.";
 
 function RollingTicketQr({ accessToken }: { accessToken: string }) {
   const issueRollingQrPayload = useAction(api.tickets.issueRollingQrPayload);
@@ -95,6 +112,23 @@ function RollingTicketQr({ accessToken }: { accessToken: string }) {
   );
 }
 
+function useCheckInScan(checkedInAt: number | null): CheckInScan {
+  const [stored, setStored] = useState(() => initialCheckInScan(checkedInAt));
+  const scan = observeCheckIn(stored, checkedInAt);
+
+  if (scan !== stored) setStored(scan);
+
+  useEffect(() => {
+    if (!scan.scanning) return;
+
+    const timer = window.setTimeout(() => setStored(finishCheckInScan), CHECK_IN_SCAN_MS);
+
+    return () => window.clearTimeout(timer);
+  }, [scan.scanning]);
+
+  return scan;
+}
+
 function TicketCode({
   accessToken,
   checkedInAt,
@@ -104,30 +138,33 @@ function TicketCode({
   checkedInAt: number | null;
   timeZone: string;
 }) {
+  const scan = useCheckInScan(checkedInAt);
   const isCheckedIn = checkedInAt !== null;
-  const [checkedInOnLoad] = useState(isCheckedIn);
-  const animate = isCheckedIn && !checkedInOnLoad;
+  const showCode = !isCheckedIn || scan.scanning;
 
   return (
     <div
       className="ticket-scan relative grid place-items-center overflow-hidden rounded-2xl"
       data-checked-in={isCheckedIn || undefined}
-      data-animate={animate || undefined}
+      data-animate={scan.scanning || undefined}
     >
-      <div className="ticket-scan-code rounded-2xl p-3 [--qr-ink:var(--foreground)] [--qr-paper:var(--card)] dark:bg-white dark:[--qr-ink:var(--color-neutral-900)] dark:[--qr-paper:var(--color-white)]">
-        {isCheckedIn && !animate ? (
-          <div className="size-[208px]" />
+      <div
+        aria-hidden={isCheckedIn || undefined}
+        className="ticket-scan-code rounded-2xl p-3 [--qr-ink:var(--foreground)] [--qr-paper:var(--card)]"
+      >
+        {showCode ? (
+          <RollingTicketQr key={scan.qrGeneration} accessToken={accessToken} />
         ) : (
-          <RollingTicketQr accessToken={accessToken} />
+          <div className="size-[208px]" />
         )}
       </div>
       <div aria-hidden className="ticket-scan-beam pointer-events-none absolute inset-0">
         <div className="size-full bg-linear-to-b from-transparent via-transparent to-[color-mix(in_oklab,var(--primary)_30%,transparent)] after:absolute after:inset-x-0 after:bottom-0 after:h-0.5 after:bg-primary after:shadow-[0_0_12px_var(--primary)]" />
       </div>
-      {checkedInAt === null ? null : (
-        <div className="ticket-scan-done absolute inset-0 grid place-items-center">
+      <output className="ticket-scan-done absolute inset-0 grid place-items-center">
+        {checkedInAt === null ? null : (
           <Stack gap={3} className="items-center">
-            <CheckBadge className="size-20" animate={animate} />
+            <CheckBadge className="size-20" animate={scan.scanning} />
             <Stack gap={0} className="items-center">
               <Text variant="subheading" as="span">
                 Checked in
@@ -137,35 +174,38 @@ function TicketCode({
               </Text>
             </Stack>
           </Stack>
-        </div>
-      )}
+        )}
+      </output>
     </div>
   );
 }
 
 function TicketMenu({ token, data }: { token: string; data: TicketData }) {
   const resendConfirmation = useAction(api.tickets.resendConfirmation);
-  const navigate = useNavigate();
-  const resending = useRef(false);
+  const [resending, setResending] = useState(false);
   const { slug } = data.event;
 
-  async function handleResend() {
-    if (resending.current) return;
+  async function emailTicket() {
+    const result = await resendConfirmation({ accessToken: token });
 
-    resending.current = true;
+    if (result.status !== "sent") throw new ConvexError(MISSING_TICKET_MESSAGE);
+
+    return result;
+  }
+
+  async function handleResend() {
+    setResending(true);
 
     try {
-      const result = await resendConfirmation({ accessToken: token });
-
-      if (result.status === "sent") {
-        toast.success(`We've emailed your ticket to ${data.registration.attendeeEmail}.`);
-      } else {
-        toast.error("We could not find the details for this ticket.");
-      }
-    } catch (err) {
-      toastError(err, "Could not email your ticket");
+      await toastPromise(emailTicket(), {
+        loading: "Emailing your ticket…",
+        success: () => `We've emailed your ticket to ${data.registration.attendeeEmail}.`,
+        error: "Could not email your ticket",
+      });
+    } catch {
+      return;
     } finally {
-      resending.current = false;
+      setResending(false);
     }
   }
 
@@ -184,18 +224,16 @@ function TicketMenu({ token, data }: { token: string; data: TicketData }) {
         <EllipsisIcon aria-hidden />
       </MenuTrigger>
       <MenuPopup align="end">
-        <MenuItem onClick={() => void handleResend()}>
+        <MenuItem disabled={resending} onClick={() => void handleResend()}>
           <MailIcon aria-hidden />
           Email me my ticket again
         </MenuItem>
         {slug === null ? null : (
           <>
             <MenuSeparator />
-            <MenuItem
-              onClick={() => void navigate({ to: "/events/$event", params: { event: slug } })}
-            >
+            <MenuLinkItem render={<Link to="/events/$event" params={{ event: slug }} />}>
               View event page
-            </MenuItem>
+            </MenuLinkItem>
           </>
         )}
       </MenuPopup>
@@ -214,38 +252,40 @@ function TicketView({ token, data }: { token: string; data: TicketData }) {
     >
       <Container size="md" className="pt-10 pb-24 sm:pt-16">
         <Stack gap={6}>
-          <TiltCard className="public-enter rounded-2xl">
-            <Card>
-              <CardPanel className="py-8">
-                <Stack gap={6} className="items-center text-center">
-                  <Stack gap={1} className="items-center">
-                    <Text variant="title" className="text-balance">
-                      {event.name}
+          <div className="public-enter">
+            <TiltCard className="rounded-2xl">
+              <Card className="light">
+                <CardPanel className="py-8">
+                  <Stack gap={6} className="items-center text-center">
+                    <Stack gap={1} className="items-center">
+                      <Text variant="title" className="text-balance">
+                        {event.name}
+                      </Text>
+                      <Text variant="muted">{formatEventDates(event)}</Text>
+                      {event.location ? <Text variant="muted">{event.location}</Text> : null}
+                    </Stack>
+
+                    <TicketCode
+                      accessToken={token}
+                      checkedInAt={checkedInAt}
+                      timeZone={org.timeZone}
+                    />
+
+                    <Text variant="caption" className="-mt-2 text-pretty">
+                      {checkedInAt === null
+                        ? "Show this code at the door to check in."
+                        : "Enjoy the event."}
                     </Text>
-                    <Text variant="muted">{formatEventDates(event)}</Text>
-                    {event.location ? <Text variant="muted">{event.location}</Text> : null}
+
+                    <Stack gap={0} className="items-center">
+                      <span className="font-medium">{registration.attendeeName}</span>
+                      <Text variant="muted">{registration.attendeeEmail}</Text>
+                    </Stack>
                   </Stack>
-
-                  <TicketCode
-                    accessToken={token}
-                    checkedInAt={checkedInAt}
-                    timeZone={org.timeZone}
-                  />
-
-                  <Text variant="caption" className="-mt-2 text-pretty">
-                    {checkedInAt === null
-                      ? "Show this code at the door to check in."
-                      : "Enjoy the event."}
-                  </Text>
-
-                  <Stack gap={0} className="items-center">
-                    <span className="font-medium">{registration.attendeeName}</span>
-                    <Text variant="muted">{registration.attendeeEmail}</Text>
-                  </Stack>
-                </Stack>
-              </CardPanel>
-            </Card>
-          </TiltCard>
+                </CardPanel>
+              </Card>
+            </TiltCard>
+          </div>
 
           <Row gap={2} className="public-enter justify-end [--enter-delay:60ms]">
             <AddToCalendarButton
@@ -260,7 +300,7 @@ function TicketView({ token, data }: { token: string; data: TicketData }) {
           <OrganizationFollow
             org={org}
             title="Follow for event updates"
-            className="public-enter px-2 [--enter-delay:120ms]"
+            className="public-enter px-1 [--enter-delay:120ms]"
           />
         </Stack>
       </Container>

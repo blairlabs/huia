@@ -9,7 +9,7 @@ import {
 
 const STYLES = readFileSync(new URL("../../styles.css", import.meta.url), "utf8");
 
-const ROOT_BLOCK = /(?:^|\n):root \{([^}]*)\}/u;
+const ROOT_BLOCK = /(?:^|\n):root,\n\.light \{([^}]*)\}/u;
 const DARK_BLOCK = /(?:^|\n)\.dark \{([^}]*)\}/u;
 
 function cssBlock(pattern: RegExp): string {

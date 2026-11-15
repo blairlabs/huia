@@ -9,29 +9,23 @@ export function TiltCard({
   children,
   className,
   limitDeg = 8,
-  scale = 1.02,
   perspective = 1000,
 }: {
   children: ReactNode;
   className?: string;
   limitDeg?: number;
-  scale?: number;
   perspective?: number;
 }) {
   const ref = useRef<HTMLDivElement>(null);
   const frame = useRef(0);
 
-  function apply(state: "tilting" | "resting", vars: Record<`--${string}`, string>) {
+  function schedule(update: (el: HTMLDivElement) => void) {
     const el = ref.current;
 
     if (!el) return;
 
     cancelAnimationFrame(frame.current);
-    frame.current = requestAnimationFrame(() => {
-      el.dataset.tilt = state;
-
-      for (const [name, value] of Object.entries(vars)) el.style.setProperty(name, value);
-    });
+    frame.current = requestAnimationFrame(() => update(el));
   }
 
   function handlePointerMove(event: PointerEvent<HTMLDivElement>) {
@@ -43,17 +37,19 @@ export function TiltCard({
       limitDeg,
     );
 
-    apply("tilting", {
-      "--tilt-x": `${tilt.rotateX}deg`,
-      "--tilt-y": `${tilt.rotateY}deg`,
-      "--tilt-scale": String(scale),
-      "--tilt-spot-x": `${tilt.spotX}%`,
-      "--tilt-spot-y": `${tilt.spotY}%`,
+    schedule((el) => {
+      el.dataset.tilt = "tilting";
+      el.style.setProperty("--tilt-x", `${tilt.rotateX}deg`);
+      el.style.setProperty("--tilt-y", `${tilt.rotateY}deg`);
+      el.style.setProperty("--tilt-spot-x", `${tilt.spotX}%`);
+      el.style.setProperty("--tilt-spot-y", `${tilt.spotY}%`);
     });
   }
 
   function handlePointerLeave() {
-    apply("resting", { "--tilt-x": "0deg", "--tilt-y": "0deg", "--tilt-scale": "1" });
+    schedule((el) => {
+      el.dataset.tilt = "resting";
+    });
   }
 
   return (
@@ -64,10 +60,12 @@ export function TiltCard({
       onPointerLeave={handlePointerLeave}
       onPointerCancel={handlePointerLeave}
       style={cssVars({ "--tilt-perspective": `${perspective}px` })}
-      className={cn("tilt-card relative", className)}
+      className={cn("tilt-card", className)}
     >
-      {children}
-      <span aria-hidden className="tilt-card-spotlight" />
+      <div className="tilt-card-surface relative rounded-[inherit]">
+        {children}
+        <span aria-hidden className="tilt-card-spotlight" />
+      </div>
     </div>
   );
 }

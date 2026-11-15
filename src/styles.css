@@ -3,7 +3,7 @@
 @import "@fontsource-variable/geist-mono";
 @import "./font-fallbacks.css";
 
-@custom-variant dark (&:is(.dark *));
+@custom-variant dark (&:is(.dark *):not(:is(.light, .light *)));
 
 @theme inline {
   --font-heading: var(--font-sans);
@@ -29,6 +29,7 @@
   --color-warning-foreground: var(--warning-foreground);
   --color-warning: var(--warning);
   --color-success-foreground: var(--success-foreground);
+  --color-success-solid: var(--success-solid);
   --color-success: var(--success);
   --color-info-foreground: var(--info-foreground);
   --color-info: var(--info);
@@ -136,7 +137,8 @@
   --default-transition-timing-function: var(--ease-out);
 }
 
-:root {
+:root,
+.light {
   --accent: --alpha(var(--color-black) / 4%);
   --accent-foreground: var(--color-neutral-800);
   --background: var(--color-white);
@@ -160,6 +162,7 @@
   --secondary-foreground: var(--color-neutral-800);
   --success: var(--color-emerald-500);
   --success-foreground: var(--color-emerald-700);
+  --success-solid: var(--color-emerald-600);
   --warning: var(--color-amber-500);
   --warning-foreground: var(--color-amber-700);
   --chart-1: var(--color-orange-600);
@@ -205,6 +208,7 @@
   --secondary-foreground: var(--color-neutral-100);
   --success: var(--color-emerald-500);
   --success-foreground: var(--color-emerald-400);
+  --success-solid: var(--color-emerald-600);
   --warning: var(--color-amber-500);
   --warning-foreground: var(--color-amber-400);
   --chart-1: var(--color-blue-700);
@@ -268,7 +272,7 @@
 @keyframes public-enter {
   from {
     opacity: 0;
-    transform: translateY(8px);
+    translate: 0 8px;
   }
 }
 
@@ -287,22 +291,6 @@
   }
 }
 
-.tilt-card {
-  --tilt-x: 0deg;
-  --tilt-y: 0deg;
-  --tilt-scale: 1;
-  --tilt-spot-x: 50%;
-  --tilt-spot-y: 50%;
-  transform: perspective(var(--tilt-perspective)) rotateX(var(--tilt-x)) rotateY(var(--tilt-y))
-    scale(var(--tilt-scale));
-  transition: transform 500ms var(--ease-out);
-}
-
-.tilt-card[data-tilt="tilting"] {
-  transition-duration: 150ms;
-  will-change: transform;
-}
-
 .tilt-card-spotlight {
   position: absolute;
   inset: 0;
@@ -311,23 +299,31 @@
   pointer-events: none;
   opacity: 0;
   background: radial-gradient(
-    circle at var(--tilt-spot-x) var(--tilt-spot-y),
+    circle at var(--tilt-spot-x, 50%) var(--tilt-spot-y, 50%),
     color-mix(in oklab, var(--primary) 12%, transparent),
     transparent 55%
   );
   transition: opacity 300ms ease;
 }
 
-.dark .tilt-card-spotlight {
-  background: radial-gradient(
-    circle at var(--tilt-spot-x) var(--tilt-spot-y),
-    rgb(255 255 255 / 8%),
-    transparent 45%
-  );
-}
+@media (hover: hover) and (pointer: fine) and (prefers-reduced-motion: no-preference) {
+  .tilt-card {
+    perspective: var(--tilt-perspective);
+  }
 
-.tilt-card[data-tilt="tilting"] .tilt-card-spotlight {
-  opacity: 1;
+  .tilt-card-surface {
+    transition: transform 500ms var(--ease-out);
+  }
+
+  .tilt-card[data-tilt="tilting"] .tilt-card-surface {
+    transform: rotateX(var(--tilt-x)) rotateY(var(--tilt-y));
+    transition-duration: 150ms;
+    will-change: transform;
+  }
+
+  .tilt-card[data-tilt="tilting"] .tilt-card-spotlight {
+    opacity: 1;
+  }
 }
 
 .ticket-scan-beam,
@@ -360,13 +356,13 @@
 
 @keyframes ticket-scan-sweep {
   from {
-    transform: translateY(-100%);
+    translate: 0 -100%;
   }
   85% {
     opacity: 1;
   }
   to {
-    transform: translateY(100%);
+    translate: 0 100%;
     opacity: 0;
   }
 }
@@ -374,14 +370,14 @@
 @keyframes ticket-scan-code-out {
   to {
     opacity: 0;
-    transform: scale(0.96);
+    scale: 0.96;
   }
 }
 
 @keyframes ticket-scan-done-in {
   from {
     opacity: 0;
-    transform: scale(0.9);
+    scale: 0.9;
   }
 }
 

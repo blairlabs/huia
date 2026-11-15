@@ -119,118 +119,112 @@ function PublicEventView({
       org={org}
       breadcrumb={<PublicBreadcrumb org={org} event={{ name: ev.name, slug: eventSlug }} />}
     >
-      <div>
-        <Container as="main" size="6xl" className="pt-6 pb-32 lg:pb-24">
-          {availability.kind === "preview" ? (
-            <Stack gap={1} className="mb-6 rounded-xl border border-dashed px-4 py-3">
-              <Text variant="subheading">Preview</Text>
-              <Text variant="muted">
-                This is a Draft. Registration is disabled and the page is not public.
-              </Text>
-            </Stack>
-          ) : null}
-
-          <div className="grid items-start gap-x-10 gap-y-8 lg:grid-cols-[minmax(0,1fr)_22rem] lg:grid-rows-[auto_1fr]">
-            <Stack gap={6} className="min-w-0 lg:col-start-1 lg:row-start-1">
-              {ev.imageUrl ? (
-                <div className="overflow-hidden rounded-2xl border bg-muted">
-                  <img src={ev.imageUrl} alt="" className="aspect-[16/9] w-full object-cover" />
-                </div>
-              ) : null}
-              <Text variant="display" className="text-balance sm:text-4xl">
-                {ev.name}
-              </Text>
-            </Stack>
-
-            <div
-              ref={railRef}
-              data-instant={instant || undefined}
-              className={cn(
-                "group/registration scroll-mt-6 self-start lg:col-start-2 lg:row-span-2 lg:row-start-1",
-                !showForm && "lg:sticky lg:top-6",
-              )}
-            >
-              <RegistrationRail
-                eventSlug={eventSlug}
-                data={data}
-                availability={availability}
-                registering={showForm}
-                onRegister={openRegistration}
-                onBack={closeRegistration}
-                registerRef={registerRef}
-                formRef={formRef}
-              />
-              <OrganizationFollow
-                org={org}
-                title="Organised by"
-                className="mt-6 hidden px-1 lg:flex"
-              />
-            </div>
-
-            <Stack gap={8} className="min-w-0 lg:col-start-1 lg:row-start-2">
-              {hasRichTextContent(ev.description) ? (
-                <div className="text-base/7 [&_h2]:mt-6 [&_p+p]:mt-3">
-                  <RichTextRenderer content={ev.description} />
-                </div>
-              ) : null}
-
-              {ev.latitude !== undefined && ev.longitude !== undefined ? (
-                <Stack gap={3}>
-                  <Text variant="heading">Location</Text>
-                  {ev.location ? (
-                    <Text className="font-medium text-foreground">{ev.location}</Text>
-                  ) : null}
-                  <EventMap
-                    latitude={ev.latitude}
-                    longitude={ev.longitude}
-                    label={ev.location ?? ev.name}
-                    accentColor={org.accentColor}
-                  />
-                </Stack>
-              ) : null}
-
-              <Stack gap={2}>
-                {ev.contactEmail ? (
-                  <Text variant="muted">
-                    Questions? Email{" "}
-                    <a
-                      className="text-foreground underline underline-offset-4"
-                      href={`mailto:${ev.contactEmail}`}
-                    >
-                      {ev.contactEmail}
-                    </a>
-                  </Text>
-                ) : null}
-                <PolicyLinks org={org} className="text-muted-foreground" />
-              </Stack>
-
-              <OrganizationFollow
-                org={org}
-                title="Organised by"
-                className="rounded-2xl border p-4 lg:hidden"
-              />
-            </Stack>
-          </div>
-        </Container>
-
-        {canRegister && !showForm ? (
-          <div className="fixed inset-x-0 bottom-0 z-10 border-t bg-background/90 backdrop-blur lg:hidden">
-            <Row className="mx-auto max-w-6xl justify-between gap-4 px-6 pt-3 pb-[calc(env(safe-area-inset-bottom)+--spacing(3))]">
-              <Stack gap={0} className="min-w-0">
-                <span className="font-semibold tabular-nums">
-                  {formatTicketPrice(ev.ticketPriceCents)}
-                </span>
-                <Text variant="caption" className="truncate">
-                  {formatEventDates(ev)}
-                </Text>
-              </Stack>
-              <Button size="lg" onClick={openRegistration}>
-                Register
-              </Button>
-            </Row>
-          </div>
+      <Container as="main" size="6xl" className="pt-6 pb-32 lg:pb-24">
+        {availability.kind === "preview" ? (
+          <Stack gap={1} className="mb-6 rounded-xl border border-dashed px-4 py-3">
+            <Text variant="subheading">Preview</Text>
+            <Text variant="muted">
+              This is a Draft. Registration is disabled and the page is not public.
+            </Text>
+          </Stack>
         ) : null}
-      </div>
+
+        <div className="grid items-start gap-x-10 gap-y-8 lg:grid-cols-[minmax(0,1fr)_22rem] lg:grid-rows-[auto_1fr]">
+          <Stack gap={6} className="min-w-0 lg:col-start-1 lg:row-start-1">
+            {ev.imageUrl ? (
+              <div className="overflow-hidden rounded-2xl border bg-muted">
+                <img src={ev.imageUrl} alt="" className="aspect-[16/9] w-full object-cover" />
+              </div>
+            ) : null}
+            <Text variant="display" className="text-balance sm:text-4xl">
+              {ev.name}
+            </Text>
+          </Stack>
+
+          <div
+            ref={railRef}
+            data-instant={instant || undefined}
+            className={cn(
+              "group/registration scroll-mt-6 self-start lg:col-start-2 lg:row-span-2 lg:row-start-1",
+              !showForm && "lg:sticky lg:top-6",
+            )}
+          >
+            <RegistrationRail
+              eventSlug={eventSlug}
+              data={data}
+              availability={availability}
+              registering={showForm}
+              onRegister={openRegistration}
+              onBack={closeRegistration}
+              registerRef={registerRef}
+              formRef={formRef}
+            />
+            <OrganizationFollow
+              org={org}
+              title="Organised by"
+              className="mt-6 hidden px-1 lg:flex"
+            />
+          </div>
+
+          <Stack gap={8} className="min-w-0 lg:col-start-1 lg:row-start-2">
+            {hasRichTextContent(ev.description) ? (
+              <div className="text-base/7 [&_h2]:mt-6 [&_p+p]:mt-3">
+                <RichTextRenderer content={ev.description} />
+              </div>
+            ) : null}
+
+            {ev.latitude !== undefined && ev.longitude !== undefined ? (
+              <Stack gap={3}>
+                <Text variant="heading">Location</Text>
+                {ev.location ? (
+                  <Text className="font-medium text-foreground">{ev.location}</Text>
+                ) : null}
+                <EventMap
+                  latitude={ev.latitude}
+                  longitude={ev.longitude}
+                  label={ev.location ?? ev.name}
+                  accentColor={org.accentColor}
+                />
+              </Stack>
+            ) : null}
+
+            <Stack gap={2}>
+              {ev.contactEmail ? (
+                <Text variant="muted">
+                  Questions? Email{" "}
+                  <a
+                    className="text-foreground underline underline-offset-4"
+                    href={`mailto:${ev.contactEmail}`}
+                  >
+                    {ev.contactEmail}
+                  </a>
+                </Text>
+              ) : null}
+              <PolicyLinks org={org} className="text-muted-foreground" />
+            </Stack>
+
+            <OrganizationFollow org={org} title="Organised by" className="px-1 lg:hidden" />
+          </Stack>
+        </div>
+      </Container>
+
+      {canRegister && !showForm ? (
+        <div className="fixed inset-x-0 bottom-0 z-10 border-t bg-background/90 backdrop-blur lg:hidden">
+          <Row className="mx-auto max-w-6xl justify-between gap-4 px-6 pt-3 pb-[calc(env(safe-area-inset-bottom)+--spacing(3))]">
+            <Stack gap={0} className="min-w-0">
+              <span className="font-semibold tabular-nums">
+                {formatTicketPrice(ev.ticketPriceCents)}
+              </span>
+              <Text variant="caption" className="truncate">
+                {formatEventDates(ev)}
+              </Text>
+            </Stack>
+            <Button size="lg" onClick={openRegistration}>
+              Register
+            </Button>
+          </Row>
+        </div>
+      ) : null}
     </PublicCoverLayout>
   );
 }

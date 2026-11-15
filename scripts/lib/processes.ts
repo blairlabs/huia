@@ -39,7 +39,7 @@ export class ProcessGroup {
     this.#labelWidth = Math.max(this.#labelWidth, name.length);
     const color = COLORS[colorIndexFor(name)];
     const label = name.padEnd(this.#labelWidth);
-    const prefix = useColor ? `\x1b[${color}m${label} │\x1b[0m` : `${label} │`;
+    const prefix = useColor ? `\u001B[${color}m${label} │\u001B[0m` : `${label} │`;
     process.stdout.write(`${prefix} ${message}\n`);
   }
 

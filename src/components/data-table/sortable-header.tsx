@@ -2,6 +2,8 @@ import type { Column, RowData } from "@tanstack/react-table";
 import type { DataTableFeatures } from "@/components/ui/data-table";
 import { ArrowUpDownIcon, ChevronDownIcon, ChevronUpIcon } from "lucide-react";
 
+const SORT_ICONS = { asc: ChevronUpIcon, desc: ChevronDownIcon, unsorted: ArrowUpDownIcon };
+
 export function SortableHeader<TData extends RowData>({
   label,
   column,
@@ -11,8 +13,7 @@ export function SortableHeader<TData extends RowData>({
 }) {
   const sorted = column.getIsSorted();
 
-  const SortIcon =
-    sorted === "asc" ? ChevronUpIcon : sorted === "desc" ? ChevronDownIcon : ArrowUpDownIcon;
+  const SortIcon = SORT_ICONS[sorted || "unsorted"];
 
   return (
     <button

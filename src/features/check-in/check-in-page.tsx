@@ -159,7 +159,8 @@ export function CheckInPage() {
                   <Text variant="muted" className="py-8 text-center">
                     Searching…
                   </Text>
-                ) : results.length === 0 ? (
+                ) : null}
+                {!isSearching && results.length === 0 ? (
                   <ManualLookupEmptyState searching={hasSearch} />
                 ) : null}
               </Stack>

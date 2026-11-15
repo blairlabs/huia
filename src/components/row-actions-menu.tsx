@@ -1,5 +1,5 @@
-import type { LucideIcon } from "lucide-react";
-import { EllipsisIcon, PencilIcon, Trash2Icon } from "lucide-react";
+import { EllipsisIcon } from "lucide-react";
+import type { RowAction } from "@/components/row-actions";
 import { Button } from "@/components/ui/button";
 import {
   Menu,
@@ -9,20 +9,6 @@ import {
   MenuGroup,
   MenuTrigger,
 } from "@/components/ui/menu";
-
-export type RowAction = {
-  label: string;
-  icon: LucideIcon;
-  onClick: () => void;
-  destructive?: boolean;
-};
-
-export function editDeleteActions(onEdit: () => void, onDelete: () => void): RowAction[] {
-  return [
-    { label: "Edit", icon: PencilIcon, onClick: onEdit },
-    { label: "Delete", icon: Trash2Icon, destructive: true, onClick: onDelete },
-  ];
-}
 
 export function RowActionsMenu({ actions }: { actions: RowAction[] }) {
   return (

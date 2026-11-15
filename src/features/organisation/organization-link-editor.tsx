@@ -13,7 +13,7 @@ import {
   SelectTrigger,
   SelectValue,
 } from "@/components/ui/select";
-import { useAutoSave } from "@/components/settings/auto-save";
+import { useAutoSave } from "@/components/settings/auto-save-state";
 import {
   ORGANIZATION_LINK_PLATFORMS,
   ORGANIZATION_LINK_LABELS,

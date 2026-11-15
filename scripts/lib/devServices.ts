@@ -50,5 +50,5 @@ export function mergeEnv(
   services: readonly DevService[],
   pick: (service: DevService) => Record<string, string> | undefined,
 ): Record<string, string> {
-  return Object.assign({}, ...services.map(pick));
+  return Object.fromEntries(services.flatMap((service) => Object.entries(pick(service) ?? {})));
 }

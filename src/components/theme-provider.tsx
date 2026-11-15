@@ -1,18 +1,7 @@
 import { ScriptOnce } from "@tanstack/react-router";
-import { createContext, use, useEffect, useMemo, useSyncExternalStore } from "react";
+import { useEffect, useMemo, useSyncExternalStore } from "react";
 import type { ReactNode } from "react";
-
-type Theme = "dark" | "light" | "system";
-
-type ResolvedTheme = "dark" | "light";
-
-type ThemeProviderState = {
-  theme: Theme;
-  resolvedTheme: ResolvedTheme;
-  setTheme: (theme: Theme) => void;
-};
-
-const ThemeProviderContext = createContext<ThemeProviderState | undefined>(undefined);
+import { ThemeProviderContext, type ResolvedTheme, type Theme } from "@/components/theme-context";
 
 function getThemeScript(storageKey: string, defaultTheme: Theme) {
   const key = JSON.stringify(storageKey);
@@ -120,12 +109,4 @@ export function ThemeProvider({
       {children}
     </ThemeProviderContext>
   );
-}
-
-export function useTheme() {
-  const context = use(ThemeProviderContext);
-
-  if (context === undefined) throw new Error("useTheme must be used within a ThemeProvider");
-
-  return context;
 }

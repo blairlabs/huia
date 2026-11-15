@@ -91,7 +91,7 @@ const ORGANIZATION_LINK_ICONS: Record<
 };
 
 export function OrganizationLinks({ org, className }: { org: LinkOrg; className?: string }) {
-  if (!org.links.length) return null;
+  if (org.links.length === 0) return null;
 
   return (
     <Row gap={2} className={cn("flex-wrap", className)}>
@@ -129,7 +129,7 @@ export function OrganizationFollow({
   title: string;
   className?: string;
 }) {
-  if (!org.links.length) return null;
+  if (org.links.length === 0) return null;
 
   return (
     <Stack gap={3} className={className}>

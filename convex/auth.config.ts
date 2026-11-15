@@ -15,19 +15,15 @@ const isLocal = isLocalDeployment();
 
 const localIssuer = isLocal ? readLocalOptional(() => env.LOCAL_AUTH_ISSUER) : undefined;
 
-const authentikIssuer = localIssuer
-  ? undefined
-  : isLocal
-    ? readLocalOptional(() => env.AUTHENTIK_ISSUER)
-    : env.AUTHENTIK_ISSUER;
+function readAuthentik(read: () => string | undefined): string | undefined {
+  return isLocal ? readLocalOptional(read) : read();
+}
 
-const issuer = localIssuer ?? authentikIssuer;
+const issuer = localIssuer ?? readAuthentik(() => env.AUTHENTIK_ISSUER);
 
 const applicationID = localIssuer
   ? LOCAL_AUTH_CLIENT_ID
-  : isLocal
-    ? readLocalOptional(() => env.AUTHENTIK_CLIENT_ID)
-    : env.AUTHENTIK_CLIENT_ID;
+  : readAuthentik(() => env.AUTHENTIK_CLIENT_ID);
 
 export default {
   providers: issuer

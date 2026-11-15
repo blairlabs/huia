@@ -13,6 +13,7 @@ import {
   insertOrganization,
   nextSubmissionKey,
 } from "@/convex/test/lecternFixtures";
+import type { TestConvexApp } from "@/convex/test/lecternFixtures";
 
 const modules = import.meta.glob(["/convex/**/*.ts", "!/convex/**/*.test.ts"]);
 
@@ -71,7 +72,7 @@ async function preparePaidCheckout(
 }
 
 function prepareForEvent(
-  t: ReturnType<typeof convexTest>,
+  t: TestConvexApp,
   eventSlug: string,
   email: string,
   submissionKey = nextSubmissionKey(),
@@ -85,7 +86,7 @@ function prepareForEvent(
   });
 }
 
-async function checkoutsForEmail(t: ReturnType<typeof convexTest>, email: string) {
+async function checkoutsForEmail(t: TestConvexApp, email: string) {
   return await t.run(async (ctx) =>
     (await ctx.db.query("checkoutSessions").take(10)).filter(
       (checkout) => checkout.attendeeEmail === email,
@@ -97,7 +98,7 @@ function attachingUntil(checkout: Doc<"checkoutSessions"> | null | undefined): n
   return checkout?.detail.kind === "pending" ? checkout.detail.attachingUntil : undefined;
 }
 
-async function scheduledJobs(t: ReturnType<typeof convexTest>, name: string) {
+async function scheduledJobs(t: TestConvexApp, name: string) {
   return await t.run(async (ctx) =>
     (await ctx.db.system.query("_scheduled_functions").take(100)).filter(
       (job) => job.state.kind === "pending" && job.name.includes(name),
@@ -301,11 +302,7 @@ async function eventWithDiscount(type: DiscountCodeType, value?: number) {
   return { t, event };
 }
 
-function prepareDiscounted(
-  t: ReturnType<typeof convexTest>,
-  eventSlug: string,
-  discountCode = "REDUCED",
-) {
+function prepareDiscounted(t: TestConvexApp, eventSlug: string, discountCode = "REDUCED") {
   return t.mutation(internal.checkouts.lifecycle.prepare, {
     eventSlug,
     attendeeName: "Ana Ngata",

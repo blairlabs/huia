@@ -1,6 +1,6 @@
 import { createFileRoute } from "@tanstack/react-router";
 import { AuthScreen } from "@/features/auth/auth-screen";
-import { useAuth } from "@/lib/auth";
+import { useAuth } from "@/lib/auth-context";
 import { toastError } from "@/lib/toast";
 
 export const Route = createFileRoute("/_auth/login")({ component: Login });

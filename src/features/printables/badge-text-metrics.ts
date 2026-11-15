@@ -67,9 +67,9 @@ function hasGlyph(fonts: Font[], codePoint: number): boolean {
 }
 
 const CJK_TEXT =
-  /[\p{Script=Han}\p{Script=Hiragana}\p{Script=Katakana}\p{Script=Hangul}\u3000-\u303f\uff00-\uffef]/u;
+  /[\p{Script=Han}\p{Script=Hiragana}\p{Script=Katakana}\p{Script=Hangul}\u3000-\u303F\uFF00-\uFFEF]/u;
 
-const SOFT_HYPHEN = "\u00ad";
+const SOFT_HYPHEN = "\u00AD";
 
 function codePoints(text: string): number[] {
   const points: number[] = [];

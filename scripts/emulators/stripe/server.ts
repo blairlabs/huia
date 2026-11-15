@@ -64,7 +64,7 @@ async function handle(req: EmulatorRequest): Promise<Reply> {
   for (const route of routes) {
     const match = route.method === req.method ? route.pattern.exec(req.path) : null;
 
-    if (match) return route.handler(req, match.slice(1));
+    if (match) return await route.handler(req, match.slice(1));
   }
 
   console.warn(`unimplemented route: ${req.method} ${req.path}`);
@@ -93,8 +93,6 @@ function send(res: ServerResponse, reply: Reply) {
     case "redirect":
       res.writeHead(303, { Location: reply.location });
       res.end();
-
-      return;
   }
 }
 

@@ -12,7 +12,7 @@ import { updateProfileArgs } from "@/shared/users";
 
 export const current = query({
   args: {},
-  handler: async (ctx) => getCurrentUser(ctx),
+  handler: async (ctx) => await getCurrentUser(ctx),
 });
 
 export const ensureCurrent = mutation({
@@ -44,7 +44,7 @@ export const updateProfile = zMutation({
 });
 
 async function getAvatarUpload(ctx: MutationCtx, userId: Id<"users">) {
-  return ctx.db
+  return await ctx.db
     .query("userAvatarUploads")
     .withIndex("by_user", (q) => q.eq("userId", userId))
     .unique();

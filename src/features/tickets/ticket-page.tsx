@@ -206,7 +206,6 @@ function TicketMenu({ token, data }: { token: string; data: TicketData }) {
         error: "Could not email your ticket",
       });
     } catch {
-      return;
     } finally {
       setResending(false);
     }

@@ -29,7 +29,7 @@ async function setUpEventWithFields({ ticketPriceCents = 0 } = {}) {
       type: Doc<"participantFields">["type"],
       options?: string[],
     ) =>
-      ctx.db.insert("participantFields", {
+      await ctx.db.insert("participantFields", {
         eventId: event._id,
         key,
         label: key,

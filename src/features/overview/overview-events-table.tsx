@@ -13,6 +13,7 @@ import {
 import { formatEventDates } from "@/lib/format";
 import { isEventFull } from "@/shared/seats";
 import { eventStatusBadgeVariant, eventStatusLabel } from "@/features/events/event-status";
+import { cn } from "@/lib/utils";
 import type { OverviewEvent } from "@/features/overview/overview-events";
 
 function CapacityCell({ event }: { event: OverviewEvent }) {
@@ -26,7 +27,7 @@ function CapacityCell({ event }: { event: OverviewEvent }) {
       <Meter value={share} aria-label={`${event.name} capacity`} className="w-20">
         <MeterTrack size="sm">
           <MeterIndicator
-            className={share >= 100 ? "bg-info" : share >= 80 ? "bg-warning" : undefined}
+            className={cn(share >= 80 && share < 100 && "bg-warning", share >= 100 && "bg-info")}
           />
         </MeterTrack>
       </Meter>

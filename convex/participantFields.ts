@@ -158,7 +158,7 @@ export const create = zMutation({
     const order = existing.length;
     const key = uniqueFieldKey(label, existing, `field-${order + 1}`);
 
-    return ctx.db.insert("participantFields", {
+    return await ctx.db.insert("participantFields", {
       eventId,
       key,
       label,
@@ -187,16 +187,12 @@ export const update = zMutation({
 
     const hasAnswers = await fieldAnswerLock(ctx, field.eventId);
 
-    if (rest.type !== undefined && rest.type !== field.type) {
-      if (hasAnswers(field)) {
-        throw new ConvexError("Cannot change field type after answers exist");
-      }
+    if (rest.type !== undefined && rest.type !== field.type && hasAnswers(field)) {
+      throw new ConvexError("Cannot change field type after answers exist");
     }
 
-    if (rest.options !== undefined && field.type === "select") {
-      if (hasAnswers(field)) {
-        throw new ConvexError("Cannot change field options after answers exist");
-      }
+    if (rest.options !== undefined && field.type === "select" && hasAnswers(field)) {
+      throw new ConvexError("Cannot change field options after answers exist");
     }
 
     const patch = { ...rest, updatedAt: Date.now() } satisfies Partial<Doc<"participantFields">>;

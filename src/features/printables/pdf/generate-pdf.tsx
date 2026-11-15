@@ -17,5 +17,5 @@ export async function generateBadgePdfBlob(props: {
     loadBadgeTextMeasurer(badgeTextRequests(props.config, props.participants)),
   ]);
 
-  return pdf(<BadgeSheetDocument {...props} measure={measure} />).toBlob();
+  return await pdf(<BadgeSheetDocument {...props} measure={measure} />).toBlob();
 }

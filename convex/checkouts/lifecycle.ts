@@ -3,7 +3,7 @@ import { v, ConvexError } from "convex/values";
 import { internal } from "@/convex/_generated/api";
 import type { Doc, Id } from "@/convex/_generated/dataModel";
 import { env, internalMutation, query } from "@/convex/_generated/server";
-import type { MutationCtx } from "@/convex/_generated/server";
+import type { MutationCtx, QueryCtx } from "@/convex/_generated/server";
 import { participantAnswers } from "@/convex/schema";
 import { findDiscountCode, reserveDiscountUse, resolveDiscount } from "@/convex/discountCodes";
 import {
@@ -487,6 +487,25 @@ async function createPaidCheckout(
   };
 }
 
+async function checkoutByStripeSession(ctx: QueryCtx, stripeSessionId: string) {
+  return await ctx.db
+    .query("checkoutSessions")
+    .withIndex("by_stripe_session", (q) => q.eq("stripeSessionId", stripeSessionId))
+    .unique();
+}
+
+async function findCheckout(
+  ctx: QueryCtx,
+  checkoutId: Id<"checkoutSessions"> | undefined,
+  stripeSessionId: string | undefined,
+) {
+  if (checkoutId) return await ctx.db.get("checkoutSessions", checkoutId);
+
+  if (stripeSessionId) return await checkoutByStripeSession(ctx, stripeSessionId);
+
+  return null;
+}
+
 export const prepare = internalMutation({
   args: {
     eventSlug: v.string(),
@@ -597,10 +616,7 @@ export const releaseIfLapsed = internalMutation({
 export const complete = internalMutation({
   args: { stripeSessionId: v.string() },
   handler: async (ctx, { stripeSessionId }) => {
-    const checkout = await ctx.db
-      .query("checkoutSessions")
-      .withIndex("by_stripe_session", (q) => q.eq("stripeSessionId", stripeSessionId))
-      .unique();
+    const checkout = await checkoutByStripeSession(ctx, stripeSessionId);
 
     if (!checkout) return null;
 
@@ -630,13 +646,12 @@ export const complete = internalMutation({
 
     const seatHeld = state.kind === "pending" && state.seatHeld;
 
-    const reserved = seatHeld
-      ? event.capacity > 0 && event.registeredCount >= event.capacity
-        ? null
-        : event
-      : await reserveSeats(ctx, event);
+    const heldSeatOverbooked =
+      seatHeld && event.capacity > 0 && event.registeredCount >= event.capacity;
 
-    if (!reserved) {
+    const reserved = seatHeld ? event : await reserveSeats(ctx, event);
+
+    if (heldSeatOverbooked || !reserved) {
       await applyCheckoutEvent(ctx, checkout, { type: "checkout-refunded", now, stripeSessionId });
 
       return { refunded: true as const };
@@ -689,14 +704,7 @@ export const release = internalMutation({
     reason: v.string(),
   },
   handler: async (ctx, { checkoutId, stripeSessionId }) => {
-    const checkout = checkoutId
-      ? await ctx.db.get("checkoutSessions", checkoutId)
-      : stripeSessionId
-        ? await ctx.db
-            .query("checkoutSessions")
-            .withIndex("by_stripe_session", (q) => q.eq("stripeSessionId", stripeSessionId))
-            .unique()
-        : null;
+    const checkout = await findCheckout(ctx, checkoutId, stripeSessionId);
 
     if (!checkout) return;
 
@@ -707,10 +715,7 @@ export const release = internalMutation({
 export const markProcessing = internalMutation({
   args: { stripeSessionId: v.string() },
   handler: async (ctx, { stripeSessionId }) => {
-    const checkout = await ctx.db
-      .query("checkoutSessions")
-      .withIndex("by_stripe_session", (q) => q.eq("stripeSessionId", stripeSessionId))
-      .unique();
+    const checkout = await checkoutByStripeSession(ctx, stripeSessionId);
 
     if (!checkout) return;
 
@@ -784,10 +789,7 @@ export const sweepExpired = internalMutation({
 export const statusBySession = query({
   args: { stripeSessionId: v.string() },
   handler: async (ctx, { stripeSessionId }) => {
-    const checkout = await ctx.db
-      .query("checkoutSessions")
-      .withIndex("by_stripe_session", (q) => q.eq("stripeSessionId", stripeSessionId))
-      .unique();
+    const checkout = await checkoutByStripeSession(ctx, stripeSessionId);
 
     if (!checkout) return { status: "not_found" as const };
 

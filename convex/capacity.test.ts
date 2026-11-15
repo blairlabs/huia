@@ -17,6 +17,7 @@ import {
   insertRegistration,
   nextSubmissionKey,
 } from "@/convex/test/lecternFixtures";
+import type { TestConvexApp } from "@/convex/test/lecternFixtures";
 
 const modules = import.meta.glob(["./**/*.ts", "!./**/*.test.ts"]);
 
@@ -58,7 +59,7 @@ async function setUpEvent(
 }
 
 function prepare(
-  t: ReturnType<typeof convexTest>,
+  t: TestConvexApp,
   eventSlug: string,
   email: string,
   submissionKey = nextSubmissionKey(),
@@ -113,7 +114,7 @@ async function insertPendingCheckout(
   return checkout;
 }
 
-async function pendingRefundJobs(t: ReturnType<typeof convexTest>) {
+async function pendingRefundJobs(t: TestConvexApp) {
   return await t.run(async (ctx) =>
     (await ctx.db.system.query("_scheduled_functions").collect()).filter(
       (job) => job.state.kind === "pending" && job.name.includes("refundOverflowPayment"),

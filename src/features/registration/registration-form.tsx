@@ -166,37 +166,46 @@ export function RegistrationForm({
 
             return (
               <form.AppField key={participantField._id} name={fieldName}>
-                {(field) =>
-                  participantField.type === "text" ? (
-                    <field.TextField
-                      id={id}
-                      label={participantField.label}
-                      required={participantField.required}
-                    />
-                  ) : participantField.type === "textarea" ? (
-                    <field.TextareaField
-                      id={id}
-                      label={participantField.label}
-                      required={participantField.required}
-                    />
-                  ) : participantField.type === "select" ? (
-                    <field.SelectField
-                      id={id}
-                      label={participantField.label}
-                      required={participantField.required}
-                      options={(participantField.options ?? []).map((option) => ({
-                        label: option,
-                        value: option,
-                      }))}
-                    />
-                  ) : (
-                    <field.CheckboxField
-                      id={id}
-                      label={participantField.label}
-                      required={participantField.required}
-                    />
-                  )
-                }
+                {(field) => {
+                  switch (participantField.type) {
+                    case "text":
+                      return (
+                        <field.TextField
+                          id={id}
+                          label={participantField.label}
+                          required={participantField.required}
+                        />
+                      );
+                    case "textarea":
+                      return (
+                        <field.TextareaField
+                          id={id}
+                          label={participantField.label}
+                          required={participantField.required}
+                        />
+                      );
+                    case "select":
+                      return (
+                        <field.SelectField
+                          id={id}
+                          label={participantField.label}
+                          required={participantField.required}
+                          options={(participantField.options ?? []).map((option) => ({
+                            label: option,
+                            value: option,
+                          }))}
+                        />
+                      );
+                    case "checkbox":
+                      return (
+                        <field.CheckboxField
+                          id={id}
+                          label={participantField.label}
+                          required={participantField.required}
+                        />
+                      );
+                  }
+                }}
               </form.AppField>
             );
           })}

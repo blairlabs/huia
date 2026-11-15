@@ -187,9 +187,9 @@ export function SponsorLogos({
 
   return (
     <Stack gap={4}>
-      {!templateSaved ? (
+      {templateSaved ? null : (
         <Text variant="muted">Save the template before adding sponsor logos.</Text>
-      ) : null}
+      )}
       <DndContext sensors={sensors} collisionDetection={closestCenter} onDragEnd={handleDragEnd}>
         <SortableContext
           items={logos.map((logo) => logo.storageId)}

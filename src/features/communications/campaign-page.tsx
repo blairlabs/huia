@@ -5,7 +5,7 @@ import { useMutation, usePaginatedQuery } from "convex/react";
 import { useQuery } from "@tanstack/react-query";
 import { convexQuery } from "@convex-dev/react-query";
 import { api } from "@/convex/_generated/api";
-import type { Id } from "@/convex/_generated/dataModel";
+import type { Doc, Id } from "@/convex/_generated/dataModel";
 import { asId } from "@/lib/ids";
 import { Row, Stack } from "@/components/layout";
 import { Text } from "@/components/text";
@@ -109,7 +109,7 @@ function Deliveries({
           </SelectPopup>
         </Select>
       </Row>
-      {loadStatus === "LoadingFirstPage" ? null : results.length === 0 ? (
+      {loadStatus !== "LoadingFirstPage" && results.length === 0 ? (
         <EmptyState
           bordered
           icon={MailIcon}
@@ -120,7 +120,8 @@ function Deliveries({
               : "No deliveries have this status."
           }
         />
-      ) : (
+      ) : null}
+      {results.length > 0 ? (
         <Table>
           <TableHeader>
             <TableRow>
@@ -150,7 +151,7 @@ function Deliveries({
             ))}
           </TableBody>
         </Table>
-      )}
+      ) : null}
       {loadStatus === "CanLoadMore" || loadStatus === "LoadingMore" ? (
         <Button
           variant="outline"
@@ -164,6 +165,19 @@ function Deliveries({
       ) : null}
     </Stack>
   );
+}
+
+function campaignTiming(
+  campaign: Pick<Doc<"emailCampaigns">, "status" | "scheduledFor" | "sentAt">,
+  timeZone: string,
+): string | null {
+  if (campaign.status === "scheduled" && campaign.scheduledFor) {
+    return `Scheduled for ${formatDateTime(campaign.scheduledFor, timeZone)}`;
+  }
+
+  if (campaign.sentAt) return `Sent ${formatDateTime(campaign.sentAt, timeZone)}`;
+
+  return null;
 }
 
 export function CampaignPage({ event, campaignId }: { event: string; campaignId: string }) {
@@ -185,6 +199,7 @@ export function CampaignPage({ event, campaignId }: { event: string; campaignId:
   if (data === null) throw notFound();
 
   const { campaign, problemCount, problemCountCapped } = data;
+  const timing = campaignTiming(campaign, timeZone);
 
   async function cancel() {
     try {
@@ -221,13 +236,7 @@ export function CampaignPage({ event, campaignId }: { event: string; campaignId:
             ) : null}
           </Row>
         </Row>
-        {campaign.status === "scheduled" && campaign.scheduledFor ? (
-          <Text variant="muted">
-            Scheduled for {formatDateTime(campaign.scheduledFor, timeZone)}
-          </Text>
-        ) : campaign.sentAt ? (
-          <Text variant="muted">Sent {formatDateTime(campaign.sentAt, timeZone)}</Text>
-        ) : null}
+        {timing ? <Text variant="muted">{timing}</Text> : null}
       </Stack>
 
       <div className="grid gap-4 sm:grid-cols-2">

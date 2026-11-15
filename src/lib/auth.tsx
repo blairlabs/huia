@@ -1,17 +1,15 @@
-import {
-  createContext,
-  useCallback,
-  useContext,
-  useEffect,
-  useMemo,
-  useRef,
-  useState,
-} from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import type { ReactNode } from "react";
 import { ConvexProviderWithAuth, useConvexAuth, useMutation } from "convex/react";
 import { api } from "@/convex/_generated/api";
 import { convex } from "@/lib/convex";
 import { env } from "@/lib/env";
+import {
+  AuthContext,
+  AuthSessionContext,
+  useAuth,
+  type AuthContextValue,
+} from "@/lib/auth-context";
 import {
   beginSignIn,
   completeSignIn,
@@ -28,18 +26,6 @@ import {
   type AuthSessionEvent,
   type AuthSessionState,
 } from "@/features/auth/session-state";
-
-type AuthContextValue = {
-  isLoading: boolean;
-  isAuthenticated: boolean;
-  signIn: () => Promise<void>;
-  signOut: () => void;
-  completeSignIn: (code: string, state: string) => Promise<void>;
-  getToken: (forceRefresh: boolean) => Promise<string | null>;
-};
-
-const AuthContext = createContext<AuthContextValue | null>(null);
-const AuthSessionContext = createContext<AuthSessionState | null>(null);
 
 const TOKEN_REFRESH_MARGIN_MS = 60 * 1000;
 
@@ -218,28 +204,12 @@ function useConvexAuthFromOidc() {
   );
 }
 
-function EnsureUser({ children }: { children: ReactNode }) {
+function EnsureUser({ children }: { children: ReactNode }): ReactNode {
   const { isAuthenticated } = useConvexAuth();
   const ensureCurrent = useMutation(api.users.ensureCurrent);
   useEffect(() => {
     if (isAuthenticated) void ensureCurrent();
   }, [isAuthenticated, ensureCurrent]);
 
-  return <>{children}</>;
-}
-
-export function useAuth(): AuthContextValue {
-  const value = useContext(AuthContext);
-
-  if (!value) throw new Error("useAuth must be used inside AppAuthProvider");
-
-  return value;
-}
-
-export function useAuthSessionState(): AuthSessionState {
-  const value = useContext(AuthSessionContext);
-
-  if (!value) throw new Error("useAuthSessionState must be used inside AppAuthProvider");
-
-  return value;
+  return children;
 }

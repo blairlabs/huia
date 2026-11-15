@@ -64,7 +64,6 @@ import type * as lib_resend from "../lib/resend.js";
 import type * as lib_slug from "../lib/slug.js";
 import type * as lib_storageReferences from "../lib/storageReferences.js";
 import type * as lib_stripeApiVersion from "../lib/stripeApiVersion.js";
-import type * as lib_tokens from "../lib/tokens.js";
 import type * as lib_totp from "../lib/totp.js";
 import type * as lib_totpConstants from "../lib/totpConstants.js";
 import type * as lib_users from "../lib/users.js";
@@ -158,7 +157,6 @@ declare const fullApi: ApiFromModules<{
   "lib/slug": typeof lib_slug;
   "lib/storageReferences": typeof lib_storageReferences;
   "lib/stripeApiVersion": typeof lib_stripeApiVersion;
-  "lib/tokens": typeof lib_tokens;
   "lib/totp": typeof lib_totp;
   "lib/totpConstants": typeof lib_totpConstants;
   "lib/users": typeof lib_users;

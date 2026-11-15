@@ -1,7 +1,7 @@
 export type Oklch = { l: number; c: number; h: number };
 
 function clamp01(value: number): number {
-  return value < 0 ? 0 : value > 1 ? 1 : value;
+  return Math.min(Math.max(value, 0), 1);
 }
 
 function hexToRgb(hex: string) {

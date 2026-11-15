@@ -6,7 +6,7 @@ import { useQuery } from "@tanstack/react-query";
 import { AutoSaveProvider } from "@/components/settings/auto-save";
 import { ProfileSection } from "@/features/account/account-settings";
 import { currentUserQuery } from "@/lib/convex-queries";
-import { useAuth } from "@/lib/auth";
+import { useAuth } from "@/lib/auth-context";
 
 export function NoAccess() {
   const { signOut } = useAuth();

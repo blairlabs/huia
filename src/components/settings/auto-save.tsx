@@ -1,83 +1,16 @@
-import { createContext, useCallback, useContext, useMemo, useReducer, type ReactNode } from "react";
+import { useCallback, useContext, useMemo, useReducer, type ReactNode } from "react";
 import { CheckIcon, TriangleAlertIcon } from "lucide-react";
 import { Spinner } from "@/components/ui/spinner";
 import { cn } from "@/lib/utils";
-import { getUserErrorMessage } from "@/lib/errors";
-import { toastError } from "@/lib/toast";
-import type { SaveCompletion } from "@/components/settings/auto-save-controls";
-
-export type SaveResult = { ok: true } | { ok: false; message: string };
-
-export type SaveState =
-  | { kind: "idle" }
-  | { kind: "saving"; pending: number; failed: boolean }
-  | { kind: "saved" }
-  | { kind: "failed" };
-
-export type SaveEvent =
-  | { type: "save-started" }
-  | { type: "save-succeeded" }
-  | { type: "save-failed" };
-
-type SaveOptions = { errorLabel: string; inlineError?: boolean };
-
-type AutoSaveContextValue = {
-  state: SaveState;
-  save: (run: () => SaveCompletion, options: SaveOptions) => Promise<SaveResult>;
-};
-
-const IDLE_SAVE_STATE: SaveState = { kind: "idle" };
-
-export function initialSaveState(): SaveState {
-  return IDLE_SAVE_STATE;
-}
-
-export function saveReducer(state: SaveState, event: SaveEvent): SaveState {
-  switch (event.type) {
-    case "save-started":
-      return state.kind === "saving"
-        ? { kind: "saving", pending: state.pending + 1, failed: state.failed }
-        : { kind: "saving", pending: 1, failed: false };
-
-    case "save-succeeded":
-      if (state.kind !== "saving") return state;
-
-      if (state.pending > 1) {
-        return { kind: "saving", pending: state.pending - 1, failed: state.failed };
-      }
-
-      return state.failed ? { kind: "failed" } : { kind: "saved" };
-
-    case "save-failed":
-      if (state.kind !== "saving") return state;
-
-      if (state.pending > 1) {
-        return { kind: "saving", pending: state.pending - 1, failed: true };
-      }
-
-      return { kind: "failed" };
-  }
-}
-
-async function runSave(
-  run: () => SaveCompletion,
-  { errorLabel, inlineError = false }: SaveOptions,
-): Promise<SaveResult> {
-  try {
-    await run();
-
-    return { ok: true };
-  } catch (err) {
-    if (!inlineError) toastError(err, errorLabel);
-
-    return { ok: false, message: getUserErrorMessage(err, errorLabel) };
-  }
-}
-
-const AutoSaveContext = createContext<AutoSaveContextValue>({
-  state: IDLE_SAVE_STATE,
-  save: runSave,
-});
+import {
+  AutoSaveContext,
+  initialSaveState,
+  runSave,
+  saveReducer,
+  type SaveCompletion,
+  type SaveOptions,
+  type SaveState,
+} from "@/components/settings/auto-save-state";
 
 export function AutoSaveProvider({ children }: { children: ReactNode }) {
   const [state, dispatch] = useReducer(saveReducer, initialSaveState());
@@ -95,37 +28,47 @@ export function AutoSaveProvider({ children }: { children: ReactNode }) {
   return <AutoSaveContext value={value}>{children}</AutoSaveContext>;
 }
 
-export function useAutoSave() {
-  return useContext(AutoSaveContext).save;
+const SAVE_STATUS_LABELS = {
+  failed: "Changes could not be saved",
+  saving: "Saving…",
+  saved: "Changes save automatically",
+} as const;
+
+type SaveStatusKind = keyof typeof SAVE_STATUS_LABELS;
+
+function saveStatusKind(state: SaveState): SaveStatusKind {
+  if (state.kind === "failed") return "failed";
+
+  if (state.kind === "saving" && state.pending > 0) return "saving";
+
+  return "saved";
+}
+
+function SaveStatusIcon({ status }: { status: SaveStatusKind }) {
+  switch (status) {
+    case "failed":
+      return <TriangleAlertIcon className="size-3.5" aria-hidden="true" />;
+    case "saving":
+      return <Spinner className="size-3.5" aria-hidden="true" />;
+    case "saved":
+      return <CheckIcon className="size-3.5" />;
+  }
 }
 
 export function SaveStatus() {
   const { state } = useContext(AutoSaveContext);
-  const pending = state.kind === "saving" ? state.pending : 0;
-  const failed = state.kind === "failed";
+  const status = saveStatusKind(state);
 
   return (
     <output
       className={cn(
         "flex items-center gap-1.5 text-xs",
-        failed ? "text-destructive-foreground" : "text-muted-foreground",
+        status === "failed" ? "text-destructive-foreground" : "text-muted-foreground",
       )}
       aria-live="polite"
     >
-      {failed ? (
-        <TriangleAlertIcon className="size-3.5" aria-hidden="true" />
-      ) : pending > 0 ? (
-        <Spinner className="size-3.5" aria-hidden="true" />
-      ) : (
-        <CheckIcon className="size-3.5" />
-      )}
-      <span>
-        {failed
-          ? "Changes could not be saved"
-          : pending > 0
-            ? "Saving…"
-            : "Changes save automatically"}
-      </span>
+      <SaveStatusIcon status={status} />
+      <span>{SAVE_STATUS_LABELS[status]}</span>
     </output>
   );
 }

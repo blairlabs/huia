@@ -32,7 +32,7 @@ export function rasterizeToPng(url: string): Promise<BadgeImage> {
             heightPx: img.naturalHeight,
           });
         } catch (err) {
-          reject(err);
+          reject(new Error(`Could not rasterize image: ${url}`, { cause: err }));
         }
       },
       { once: true },

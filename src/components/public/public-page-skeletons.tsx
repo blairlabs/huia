@@ -4,7 +4,7 @@ import { Container, Row, Stack } from "@/components/layout";
 import { Card, CardPanel } from "@/components/ui/card";
 import { Skeleton } from "@/components/ui/skeleton";
 import { auroraCoverBackgroundClassName } from "@/components/public/aurora-cover";
-import { breadcrumbPillClassName, coverHeights } from "@/components/public/public-cover-layout";
+import { breadcrumbPillClassName, coverHeights } from "@/components/public/public-cover-styles";
 import { cn } from "@/lib/utils";
 
 function PublicBreadcrumbSkeleton({ className }: { className?: string }) {

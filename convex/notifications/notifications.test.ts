@@ -1987,7 +1987,7 @@ test("sendTest waits for the email address to be verified", async () => {
   await t.withIdentity(identity).action(api.notifications.manage.sendTest, { notificationId });
 
   const emails = await outboxEmailsTo(t, EMAIL_ADDRESS);
-  const testEmail = emails[emails.length - 1];
+  const testEmail = emails.at(-1);
 
   expect(testEmail?.to).toBe(EMAIL_ADDRESS);
   expect(testEmail?.subject).toContain("test notification");

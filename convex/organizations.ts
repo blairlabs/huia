@@ -41,7 +41,7 @@ async function getBrandingUpload(
   orgId: Id<"organizations">,
   field: BrandingField,
 ) {
-  return ctx.db
+  return await ctx.db
     .query("orgBrandingUploads")
     .withIndex("by_org_and_field", (q) => q.eq("orgId", orgId).eq("field", field))
     .unique();

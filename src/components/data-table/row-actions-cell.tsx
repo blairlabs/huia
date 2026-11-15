@@ -1,6 +1,7 @@
 import { useState } from "react";
 import type { ReactNode } from "react";
-import { editDeleteActions, RowActionsMenu, type RowAction } from "@/components/row-actions-menu";
+import { editDeleteActions, type RowAction } from "@/components/row-actions";
+import { RowActionsMenu } from "@/components/row-actions-menu";
 
 type RowActionDialogProps = {
   open: boolean;

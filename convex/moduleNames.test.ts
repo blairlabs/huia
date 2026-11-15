@@ -1,5 +1,5 @@
 /// <reference types="vite/client" />
-import { expect, test } from "vitest";
+import { expect, test } from "vite-plus/test";
 
 const modules = Object.keys(
   import.meta.glob(["/convex/**/*.ts", "!/convex/**/*.test.ts", "!/convex/_generated/**"]),

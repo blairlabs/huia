@@ -2,7 +2,7 @@
 import type { EmailId } from "@convex-dev/resend";
 import * as resendTest from "@convex-dev/resend/test";
 import { convexTest } from "convex-test";
-import { afterEach, expect, test, vi } from "vitest";
+import { afterEach, expect, test, vi } from "vite-plus/test";
 import { components, internal } from "@/convex/_generated/api";
 import type { Doc } from "@/convex/_generated/dataModel";
 import schema from "@/convex/schema";

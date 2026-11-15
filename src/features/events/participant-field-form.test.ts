@@ -1,5 +1,5 @@
 import type { FunctionArgs } from "convex/server";
-import { describe, expect, expectTypeOf, it } from "vitest";
+import { describe, expect, expectTypeOf, it } from "vite-plus/test";
 import type { z } from "zod";
 import type { api } from "@/convex/_generated/api";
 import {

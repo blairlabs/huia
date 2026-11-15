@@ -1,6 +1,6 @@
 /// <reference types="vite/client" />
 import { convexTest } from "convex-test";
-import { expect, onTestFinished, test, vi } from "vitest";
+import { expect, onTestFinished, test, vi } from "vite-plus/test";
 import { api } from "@/convex/_generated/api";
 import schema from "@/convex/schema";
 import { insertEvent } from "@/convex/events";

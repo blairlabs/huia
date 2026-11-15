@@ -1,6 +1,6 @@
 /// <reference types="node" />
 import { readFileSync } from "node:fs";
-import { describe, expect, it } from "vitest";
+import { describe, expect, it } from "vite-plus/test";
 import { RING_COLOR_HEX } from "@/features/printables/badge-cut-guides";
 
 const STYLES = readFileSync(new URL("../../styles.css", import.meta.url), "utf8");

@@ -1,4 +1,4 @@
-import { describe, expect, it } from "vitest";
+import { describe, expect, it } from "vite-plus/test";
 import { MAX_PARTICIPANT_FIELDS } from "@/shared/limits";
 import {
   ACTIVE_FIELD_LIMIT_MESSAGE,

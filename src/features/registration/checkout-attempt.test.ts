@@ -1,4 +1,4 @@
-import { afterEach, describe, expect, it, vi } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vite-plus/test";
 
 const ATTEMPT_KEY = "00000000-0000-4000-8000-000000000000";
 const STORAGE_KEY = "lectern:checkout-attempt:event-a";

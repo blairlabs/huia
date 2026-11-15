@@ -1,4 +1,4 @@
-import { expect, test } from "vitest";
+import { expect, test } from "vite-plus/test";
 import { renderBroadcastEmail } from "@/convex/communications/emails/broadcast";
 import { renderConfirmationEmail } from "@/convex/communications/emails/confirmation";
 import {

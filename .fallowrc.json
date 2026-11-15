@@ -8,7 +8,6 @@
     "tools/oxlint/anti-slop/**"
   ],
   "ignoreExportsUsedInFile": true,
-  "ignoreDependencies": ["@oxlint/plugins"],
   "rules": {
     "unused-files": "error",
     "unused-exports": "error",

@@ -42,12 +42,12 @@ if [ ${#unstaged[@]} -gt 0 ]; then
   exit 1
 fi
 
-if [ ${#format[@]} -gt 0 ] && ! pnpm exec oxfmt --check "${format[@]}"; then
-  echo "pre-commit: format failed. Fix with: pnpm exec oxfmt ${format[*]}" >&2
+if [ ${#format[@]} -gt 0 ] && ! pnpm exec vp fmt --check "${format[@]}"; then
+  echo "pre-commit: format failed. Fix with: pnpm exec vp fmt ${format[*]}" >&2
   exit 1
 fi
 
-if [ ${#code[@]} -gt 0 ] && ! pnpm exec oxlint --deny-warnings "${code[@]}"; then
-  echo "pre-commit: lint failed. Reproduce with: pnpm exec oxlint ${code[*]}" >&2
+if [ ${#code[@]} -gt 0 ] && ! pnpm exec vp lint --deny-warnings "${code[@]}"; then
+  echo "pre-commit: lint failed. Reproduce with: pnpm exec vp lint ${code[*]}" >&2
   exit 1
 fi

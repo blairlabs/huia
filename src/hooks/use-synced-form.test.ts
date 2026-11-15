@@ -1,4 +1,4 @@
-import { describe, expect, it } from "vitest";
+import { describe, expect, it } from "vite-plus/test";
 import { formSyncState, hasUnsavedChanges, shouldResetForm } from "@/hooks/use-synced-form";
 
 describe("formSyncState", () => {

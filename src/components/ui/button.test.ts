@@ -1,4 +1,4 @@
-import { expect, test } from "vitest";
+import { expect, test } from "vite-plus/test";
 import type { ButtonProps } from "@/components/ui/button";
 
 test("an icon button without an accessible name does not typecheck", () => {

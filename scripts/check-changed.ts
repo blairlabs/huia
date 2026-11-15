@@ -14,7 +14,7 @@ const CONTEXT =
   /^(?:AGENTS\.md|CLAUDE\.md|GLOSSARY\.md)$|^\.agents\/skills\/[^/]+\/SKILL\.md$|^tools\/agent-context\//u;
 
 const CONFIG =
-  /^(?:package\.json|pnpm-lock\.yaml|pnpm-workspace\.yaml|tsconfig\.json|convex\/tsconfig\.json|\.oxlintrc\.json|\.oxfmtrc\.json|\.fallowrc\.json)$/u;
+  /^(?:package\.json|pnpm-lock\.yaml|pnpm-workspace\.yaml|vite\.config\.ts|vitest\.config\.ts|tsconfig\.json|convex\/tsconfig\.json|\.fallowrc\.json)$/u;
 
 const FORMAT_IGNORED =
   /^\.agents\/|^\.claude\/|^tools\/oxlint\/anti-slop\/|_generated\/|^src\/routeTree\.gen\.ts$/u;
@@ -178,12 +178,12 @@ async function main(): Promise<void> {
   if (configChanged) {
     steps.push({
       name: "format (all files; config changed)",
-      args: ["oxfmt", "--check", ".", "!**/_generated/**", "!**/routeTree.gen.ts"],
+      args: ["vp", "fmt", "--check", ".", "!**/_generated/**", "!**/routeTree.gen.ts"],
     });
   } else if (formatted.length > 0) {
     steps.push({
       name: `format (${formatted.length} files)`,
-      args: ["oxfmt", "--check", ...formatted],
+      args: ["vp", "fmt", "--check", ...formatted],
     });
   }
 
@@ -193,13 +193,19 @@ async function main(): Promise<void> {
     if (configChanged) {
       steps.push({
         name: "lint (all files; config changed)",
-        args: ["oxlint", "--deny-warnings", "--report-unused-disable-directives-severity=error"],
+        args: [
+          "vp",
+          "lint",
+          "--deny-warnings",
+          "--report-unused-disable-directives-severity=error",
+        ],
       });
     } else if (linted.length > 0) {
       steps.push({
         name: `lint (${linted.length} files)`,
         args: [
-          "oxlint",
+          "vp",
+          "lint",
           "--deny-warnings",
           "--report-unused-disable-directives-severity=error",
           ...linted,
@@ -210,7 +216,7 @@ async function main(): Promise<void> {
     if (codeChanged || configChanged) {
       steps.push({
         name: "test (all files; a subset is not faster at this size)",
-        args: ["vitest", "run"],
+        args: ["vp", "test", "run"],
       });
       steps.push({ name: "typecheck", args: ["tsc", "--noEmit"] });
       steps.push({ name: "typecheck:convex", args: ["tsc", "-p", "convex", "--noEmit"] });
@@ -228,7 +234,7 @@ async function main(): Promise<void> {
   if (contextChanged && !codeChanged && !configChanged) {
     steps.push({
       name: "test (agent context budget)",
-      args: ["vitest", "run", "tools/agent-context/agent-context.test.ts"],
+      args: ["vp", "test", "run", "tools/agent-context/agent-context.test.ts"],
     });
   }
 

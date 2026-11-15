@@ -32,7 +32,7 @@ export const appService: DevService = {
   name: "app",
   preferredPort: 3000,
   process: (ports) => ({
-    command: path.join(ROOT, "node_modules/.bin/vite"),
+    command: path.join(ROOT, "node_modules/.bin/vp"),
     args: ["dev", "--port", String(ports.app), "--strictPort"],
   }),
   readyUrl: (ports) => localUrl(ports.app),

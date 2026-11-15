@@ -99,7 +99,7 @@ async function seedOriginal(t: TestApp) {
     });
 
     const activeDiscount = await insertDiscountCode(ctx, {
-      event: event,
+      event,
       code: "EARLYBIRD",
       type: "percent",
       value: 20,
@@ -108,7 +108,7 @@ async function seedOriginal(t: TestApp) {
     });
 
     const inactiveDiscount = await insertDiscountCode(ctx, {
-      event: event,
+      event,
       code: "PAUSED",
       type: "amount",
       value: 500,

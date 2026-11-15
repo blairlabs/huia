@@ -6,7 +6,7 @@ import type { MutationCtx, QueryCtx } from "@/convex/_generated/server";
 import { type ParticipantAnswerValue, participantAnswerError } from "@/shared/participant-answers";
 import { validationError } from "@/convex/lib/zodMutations";
 import { incrementFieldAnswerCountsFromValues } from "@/convex/lib/participantFieldAnswerCounts";
-import { randomToken } from "@/convex/lib/tokens";
+import { randomToken } from "@/shared/random-token";
 import { isEventFull } from "@/shared/seats";
 import { countRegistrationDays, registrationDayAt } from "@/convex/lib/registrationDays";
 import {

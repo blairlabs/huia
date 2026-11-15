@@ -469,7 +469,7 @@ function SubmitButton({
     >
       {({ canSubmit, dirtyRequirementMet, isSubmitting, values }) => {
         const missing = (requireNonEmpty ?? []).some((path) => {
-          const value = getBy(values, path);
+          const value: unknown = getBy(values, path);
 
           return !isText(value) || value.trim() === "";
         });

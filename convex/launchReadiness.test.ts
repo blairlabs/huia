@@ -36,17 +36,13 @@ test.each(["anonymous", "unrecognised", "revoked", "other-organisation"] as cons
   async (caller) => {
     const { t, event, revoked, outsider, registration, ticket } = await setUpAccess();
 
-    const client =
-      caller === "anonymous"
-        ? t
-        : t.withIdentity({
-            subject:
-              caller === "revoked"
-                ? revoked.user.subject
-                : caller === "other-organisation"
-                  ? outsider.user.subject
-                  : "unrecognised-user",
-          });
+    const subjects = {
+      unrecognised: "unrecognised-user",
+      revoked: revoked.user.subject,
+      "other-organisation": outsider.user.subject,
+    };
+
+    const client = caller === "anonymous" ? t : t.withIdentity({ subject: subjects[caller] });
 
     await expect(
       client.query(api.registrations.listForEvent, { eventId: event._id }),

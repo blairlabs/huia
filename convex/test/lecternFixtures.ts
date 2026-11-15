@@ -1,6 +1,10 @@
 import type { Doc, Id } from "@/convex/_generated/dataModel";
 import type { MutationCtx } from "@/convex/_generated/server";
+import type schema from "@/convex/schema";
+import type { TestConvex } from "convex-test";
 import { DEFAULT_TIME_ZONE, todayInTimeZone } from "@/shared/time-zone";
+
+export type TestConvexApp = TestConvex<typeof schema>;
 
 let fixtureSequence = 0;
 

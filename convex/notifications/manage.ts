@@ -116,6 +116,22 @@ export const create = zMutation({
   },
 });
 
+function emailVerificationAfterUpdate(
+  existing: Doc<"notifications">,
+  keepsVerification: boolean,
+  now: number,
+) {
+  if (keepsVerification) return existing.verification;
+
+  return emailVerificationValue(
+    transitionEmailVerification(deriveEmailVerificationState(existing, now), {
+      type: "address-changed",
+      code: newVerificationCode(),
+      now,
+    }).state,
+  );
+}
+
 export const update = zMutation({
   args: updateNotificationArgs,
   handler: async (ctx, args) => {
@@ -142,17 +158,9 @@ export const update = zMutation({
       : health;
 
     const verification =
-      connection.channel !== "email"
-        ? { kind: "none" as const }
-        : keepsVerification
-          ? existing.verification
-          : emailVerificationValue(
-              transitionEmailVerification(deriveEmailVerificationState(existing, now), {
-                type: "address-changed",
-                code: newVerificationCode(),
-                now,
-              }).state,
-            );
+      connection.channel === "email"
+        ? emailVerificationAfterUpdate(existing, keepsVerification, now)
+        : { kind: "none" as const };
 
     await ctx.db.replace("notifications", existing._id, {
       orgId: org._id,

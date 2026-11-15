@@ -10,7 +10,8 @@ import {
 } from "@/features/events/place-search-state";
 import type { FunctionReturnType } from "convex/server";
 import { EventMap } from "@/components/map/event-map";
-import { useCommitOnBlur, type SaveCompletion } from "@/components/settings/auto-save-controls";
+import type { SaveCompletion } from "@/components/settings/auto-save-state";
+import { useCommitOnBlur } from "@/components/settings/auto-save-hooks";
 import {
   Autocomplete,
   AutocompleteEmpty,

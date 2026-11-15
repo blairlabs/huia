@@ -110,8 +110,8 @@ describe("badge layout", () => {
 
   it("drops a whole emoji sequence and keeps accents typed as combining marks", async () => {
     const config = { ...DEFAULT_BADGE_CONFIG, lines: [line({})] };
-    const family = "\u{1f468}\u200d\u{1f469}\u200d\u{1f467}";
-    const thumbsUp = "\u{1f44d}\u{1f3fd}";
+    const family = "\u{1F468}\u200D\u{1F469}\u200D\u{1F467}";
+    const thumbsUp = "\u{1F44D}\u{1F3FD}";
     const name = `Rene\u0301e ${family}${thumbsUp} Lee`;
     const { layout } = await layoutFor(config, NO_BRANDING, person(name));
 
@@ -120,7 +120,7 @@ describe("badge layout", () => {
 
   it("collapses whitespace and soft hyphens the way react-pdf lays out a single line", async () => {
     const config = { ...DEFAULT_BADGE_CONFIG, lines: [line({})] };
-    const { layout } = await layoutFor(config, NO_BRANDING, person("  Ana\n\tWil\u00adliams  "));
+    const { layout } = await layoutFor(config, NO_BRANDING, person("  Ana\n\tWil\u00ADliams  "));
 
     expect(layout.texts[0].text).toBe("Ana Williams");
   });

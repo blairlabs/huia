@@ -1,4 +1,4 @@
-import type { SaveResult } from "@/components/settings/auto-save";
+import type { SaveResult } from "@/components/settings/auto-save-state";
 import { appliedWithEffects, type AppliedTransition } from "@/shared/state-machine";
 
 export type FieldSaveRules<T> = {

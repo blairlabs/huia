@@ -5,7 +5,7 @@ import { Splash } from "@/components/splash";
 import { Container, Stack } from "@/components/layout";
 import { Text } from "@/components/text";
 import { Button } from "@/components/ui/button";
-import { useAuth, useAuthSessionState } from "@/lib/auth";
+import { useAuth, useAuthSessionState } from "@/lib/auth-context";
 import { NOINDEX_META } from "@/lib/seo";
 
 const searchSchema = z.object({

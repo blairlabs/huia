@@ -1,21 +1,17 @@
 import {
-  useEffect,
   useId,
-  useRef,
-  useState,
   type ChangeEvent,
   type ComponentProps,
   type KeyboardEvent,
   type ReactNode,
 } from "react";
 import type { JSONContent } from "@tiptap/react";
-import { useAutoSave } from "@/components/settings/auto-save";
 import {
-  initialCommitOnBlurState,
-  initialDebouncedSaveState,
-  transitionCommitOnBlur,
-  transitionDebouncedSave,
-} from "@/components/settings/auto-save-field-state";
+  useCommitOnBlur,
+  useDebouncedSave,
+  useOptimisticSave,
+  type FieldSaveOptions,
+} from "@/components/settings/auto-save-hooks";
 import { DatePicker } from "@/components/date-picker";
 import { RichTextEditor } from "@/components/rich-text/rich-text-editor";
 import { ColorPicker } from "@/components/ui/color-picker";
@@ -45,144 +41,6 @@ import { Textarea } from "@/components/ui/textarea";
 import { APP_LOCALE } from "@/shared/locale";
 import { cn } from "@/lib/utils";
 
-const DEBOUNCED_SAVE_MS = 700;
-
-export type SaveCompletion = Promise<null | void>;
-
-type SaveOptions<T> = {
-  onSave: (value: T) => SaveCompletion;
-  errorLabel: string;
-  validate?: (value: T) => string | undefined;
-  equals?: (a: T, b: T) => boolean;
-};
-
-function sameValue<T>(a: T, b: T) {
-  return Object.is(a, b);
-}
-
-export function useCommitOnBlur<T>(
-  value: T,
-  {
-    onSave,
-    errorLabel,
-    validate,
-    equals = sameValue,
-    normalize,
-  }: SaveOptions<T> & {
-    normalize?: (value: T) => T;
-  },
-) {
-  const save = useAutoSave();
-  const rules = { equals, validate };
-  const [state, setState] = useState(() => initialCommitOnBlurState(value));
-
-  if (!equals(state.synced, value)) {
-    setState(transitionCommitOnBlur(state, { type: "server-value-changed", value }, rules).state);
-  }
-
-  async function commit(next: T = state.draft) {
-    const transition = transitionCommitOnBlur(
-      state,
-      { type: "commit-requested", draft: next, value: normalize ? normalize(next) : next },
-      rules,
-    );
-
-    setState(transition.state);
-
-    for (const effect of transition.effects ?? []) {
-      const result = await save(() => onSave(effect.value), { errorLabel, inlineError: true });
-
-      setState(
-        (current) => transitionCommitOnBlur(current, { type: "save-settled", result }, rules).state,
-      );
-    }
-  }
-
-  return {
-    draft: state.draft,
-    error: state.error,
-    change: (next: T) =>
-      setState(
-        (current) =>
-          transitionCommitOnBlur(current, { type: "draft-changed", value: next }, rules).state,
-      ),
-    commit,
-    revert: () =>
-      setState((current) => transitionCommitOnBlur(current, { type: "reverted" }, rules).state),
-  };
-}
-
-function useDebouncedSave<T>(
-  value: T,
-  { onSave, errorLabel, validate, equals = sameValue }: SaveOptions<T>,
-) {
-  const save = useAutoSave();
-  const rules = { equals, validate };
-  const [state, setState] = useState(() => initialDebouncedSaveState(value));
-  const timerRef = useRef<number | undefined>(undefined);
-  const flushRef = useRef<(() => void) | undefined>(undefined);
-
-  if (!equals(state.synced, value)) {
-    setState(transitionDebouncedSave(state, { type: "server-value-changed", value }, rules).state);
-  }
-
-  useEffect(
-    () => () => {
-      window.clearTimeout(timerRef.current);
-      flushRef.current?.();
-    },
-    [],
-  );
-
-  function change(next: T) {
-    const transition = transitionDebouncedSave(
-      state,
-      { type: "draft-changed", value: next },
-      rules,
-    );
-
-    setState(transition.state);
-    window.clearTimeout(timerRef.current);
-    flushRef.current = undefined;
-
-    for (const effect of transition.effects ?? []) {
-      const flush = () => {
-        flushRef.current = undefined;
-        void (async () => {
-          const result = await save(() => onSave(effect.value), { errorLabel });
-
-          setState(
-            (current) =>
-              transitionDebouncedSave(
-                current,
-                { type: "save-settled", version: effect.version, result },
-                rules,
-              ).state,
-          );
-        })();
-      };
-
-      flushRef.current = flush;
-      timerRef.current = window.setTimeout(flush, DEBOUNCED_SAVE_MS);
-    }
-  }
-
-  return { draft: state.draft, error: state.error, change };
-}
-
-function useOptimisticSave<T>(value: T, { onSave, errorLabel }: SaveOptions<T>) {
-  const save = useAutoSave();
-  const [optimistic, setOptimistic] = useState<{ value: T } | null>(null);
-
-  async function change(next: T) {
-    setOptimistic({ value: next });
-    await save(() => onSave(next), { errorLabel });
-    setOptimistic(null);
-  }
-
-  return { current: optimistic ? optimistic.value : value, change };
-}
-
 function InlineError({ id, message }: { id: string; message?: string }) {
   return message ? (
     <p id={id} className="text-xs text-destructive-foreground">
@@ -205,7 +63,7 @@ export function AutoSaveInput({
   prefix,
   className,
   ...props
-}: InputProps & SaveOptions<string> & { value: string; trim?: boolean; prefix?: string }) {
+}: InputProps & FieldSaveOptions<string> & { value: string; trim?: boolean; prefix?: string }) {
   const errorId = useId();
 
   const { draft, error, change, commit, revert } = useCommitOnBlur(value, {
@@ -257,7 +115,7 @@ export function AutoSaveTextarea({
   validate,
   ...props
 }: Omit<ComponentProps<typeof Textarea>, "value" | "onChange" | "onBlur" | "aria-invalid"> &
-  SaveOptions<string> & { value: string }) {
+  FieldSaveOptions<string> & { value: string }) {
   const errorId = useId();
 
   const { draft, error, change, commit } = useCommitOnBlur(value, {
@@ -295,7 +153,7 @@ export function AutoSaveNumber({
   placeholder,
   disabled,
   "aria-label": ariaLabel,
-}: SaveOptions<number | null> & {
+}: FieldSaveOptions<number | null> & {
   id?: string;
   value: number | null;
   min?: number;
@@ -354,7 +212,7 @@ export function AutoSaveSwitch({
   onSave,
   errorLabel,
   disabled,
-}: SaveOptions<boolean> & { id?: string; checked: boolean; disabled?: boolean }) {
+}: FieldSaveOptions<boolean> & { id?: string; checked: boolean; disabled?: boolean }) {
   const { current, change } = useOptimisticSave(checked, { onSave, errorLabel });
 
   return (
@@ -375,7 +233,7 @@ export function AutoSaveSelect<TValue extends string>({
   errorLabel,
   disabled,
   placeholder = "Select…",
-}: SaveOptions<TValue> & {
+}: FieldSaveOptions<TValue> & {
   id?: string;
   value: TValue;
   options: ReadonlyArray<{ value: TValue; label: string }>;
@@ -417,7 +275,7 @@ export function AutoSaveDate({
   validate,
   min,
   disabled,
-}: SaveOptions<string> & { id?: string; value: string; min?: string; disabled?: boolean }) {
+}: FieldSaveOptions<string> & { id?: string; value: string; min?: string; disabled?: boolean }) {
   const errorId = useId();
 
   const { draft, error, change, commit } = useCommitOnBlur(value, {
@@ -451,7 +309,10 @@ export function AutoSaveRichText({
   errorLabel,
   validate,
   disabled,
-}: SaveOptions<JSONContent | undefined> & { value: JSONContent | undefined; disabled?: boolean }) {
+}: FieldSaveOptions<JSONContent | undefined> & {
+  value: JSONContent | undefined;
+  disabled?: boolean;
+}) {
   const errorId = useId();
 
   const { draft, error, change } = useDebouncedSave(value, {
@@ -479,7 +340,7 @@ export function AutoSaveColor({
   swatchAriaLabel,
   hexAriaLabel,
   renderPreview,
-}: SaveOptions<string> & {
+}: FieldSaveOptions<string> & {
   id?: string;
   value: string;
   disabled?: boolean;

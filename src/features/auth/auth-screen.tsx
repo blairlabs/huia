@@ -4,7 +4,7 @@ import { Brand } from "@/components/brand";
 import { Container, Stack } from "@/components/layout";
 import { Text } from "@/components/text";
 import { Splash } from "@/components/splash";
-import { useAuth } from "@/lib/auth";
+import { useAuth } from "@/lib/auth-context";
 
 export function AuthScreen({
   title,

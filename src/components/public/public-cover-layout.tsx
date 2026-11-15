@@ -3,14 +3,7 @@ import { Container } from "@/components/layout";
 import { AuroraCover } from "@/components/public/aurora-cover";
 import { PublicPage } from "@/components/public/public-page";
 import { cn } from "@/lib/utils";
-
-export const breadcrumbPillClassName =
-  "w-fit max-w-full rounded-full bg-background/75 px-3 py-2 shadow-xs/5 ring-1 ring-border backdrop-blur-md";
-
-export const coverHeights = {
-  default: "h-56 sm:h-64",
-  tall: "h-72 sm:h-80",
-} as const;
+import { breadcrumbPillClassName, coverHeights } from "@/components/public/public-cover-styles";
 
 export function PublicCoverLayout({
   org,

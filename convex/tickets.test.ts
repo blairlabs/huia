@@ -12,6 +12,7 @@ import {
   insertAdmin,
   insertRegistration,
 } from "@/convex/test/lecternFixtures";
+import type { TestConvexApp } from "@/convex/test/lecternFixtures";
 
 const modules = import.meta.glob(["./**/*.ts", "!./**/*.test.ts"]);
 
@@ -48,10 +49,7 @@ async function setUpTicket() {
   };
 }
 
-async function issueCurrentPayload(
-  t: ReturnType<typeof convexTest>,
-  accessToken: string,
-): Promise<string> {
+async function issueCurrentPayload(t: TestConvexApp, accessToken: string): Promise<string> {
   const issued = await t.action(api.tickets.issueRollingQrPayload, {
     accessToken,
   });

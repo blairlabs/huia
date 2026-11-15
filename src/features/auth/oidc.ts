@@ -1,6 +1,7 @@
 import { z } from "zod";
 import { LOCAL_AUTH_CLIENT_ID } from "@/shared/local-auth";
 import { env } from "@/lib/env";
+import { base64url, randomToken } from "@/shared/random-token";
 
 export type AuthConfig = { issuer: string; clientId: string };
 
@@ -81,18 +82,6 @@ export function readSession(): Session | null {
 export function writeSession(session: Session | null): void {
   if (session) window.localStorage.setItem(SESSION_KEY, JSON.stringify(session));
   else window.localStorage.removeItem(SESSION_KEY);
-}
-
-function base64url(bytes: Uint8Array): string {
-  let binary = "";
-
-  for (const byte of bytes) binary += String.fromCharCode(byte);
-
-  return btoa(binary).replaceAll("+", "-").replaceAll("/", "_").replace(/=+$/, "");
-}
-
-function randomToken(bytes: number): string {
-  return base64url(crypto.getRandomValues(new Uint8Array(bytes)));
 }
 
 async function pkceChallenge(verifier: string): Promise<string> {

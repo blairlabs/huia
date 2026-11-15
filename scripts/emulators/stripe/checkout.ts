@@ -244,7 +244,7 @@ function hostedAction(act: (stored: StoredCheckoutSession) => Promise<Reply>): R
 
     if (stored.session.status !== "open") return checkoutPage(stored);
 
-    return act(stored);
+    return await act(stored);
   };
 }
 

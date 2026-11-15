@@ -18,10 +18,11 @@ import {
   transitionWaitlistNotification,
   type WaitlistNotificationState,
 } from "@/convex/waitlist";
+import type { TestConvexApp } from "@/convex/test/lecternFixtures";
 
 const modules = import.meta.glob(["./**/*.ts", "!./**/*.test.ts"]);
 
-async function seedWaitlist(t: ReturnType<typeof convexTest>, entriesPerEvent: number) {
+async function seedWaitlist(t: TestConvexApp, entriesPerEvent: number) {
   return await t.run(async (ctx) => {
     const org = await insertOrganization(ctx);
     const { user } = await insertAdmin(ctx, org._id);
@@ -471,7 +472,7 @@ test("renaming an entry keeps its notification state", async () => {
 });
 
 async function seedFullEvent(
-  t: ReturnType<typeof convexTest>,
+  t: TestConvexApp,
   entry?: Partial<Pick<Doc<"waitlistEntries">, "notificationQueuedAt" | "notifiedAt">>,
 ) {
   return await t.run(async (ctx) => {
@@ -494,11 +495,11 @@ async function seedFullEvent(
   });
 }
 
-async function scheduledArgs(t: ReturnType<typeof convexTest>, functionName: string) {
+async function scheduledArgs(t: TestConvexApp, functionName: string) {
   return await t.run(async (ctx) =>
     (await ctx.db.system.query("_scheduled_functions").take(100))
       .filter((job) => job.state.kind === "pending" && job.name.endsWith(functionName))
-      .flatMap((job) => job.args),
+      .flatMap((job): unknown[] => job.args),
   );
 }
 

@@ -8,7 +8,7 @@ export function printPdfBlob(blob: Blob) {
   iframe.style.height = "0";
   iframe.style.border = "0";
   iframe.src = url;
-  document.body.appendChild(iframe);
+  document.body.append(iframe);
 
   const cleanup = () => {
     window.setTimeout(() => {

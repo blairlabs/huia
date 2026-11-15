@@ -4,10 +4,11 @@ import { api } from "@/convex/_generated/api";
 import schema from "@/convex/schema";
 import { POLICY_URL_MAX_CHARS } from "@/shared/limits";
 import { insertAdmin, insertEvent, insertOrganization } from "@/convex/test/lecternFixtures";
+import type { TestConvexApp } from "@/convex/test/lecternFixtures";
 
 const modules = import.meta.glob(["./**/*.ts", "!./**/*.test.ts"]);
 
-async function seedOrgWithAdmin(t: ReturnType<typeof convexTest>) {
+async function seedOrgWithAdmin(t: TestConvexApp) {
   return await t.run(async (ctx) => {
     const org = await insertOrganization(ctx);
     const { user } = await insertAdmin(ctx, org._id);

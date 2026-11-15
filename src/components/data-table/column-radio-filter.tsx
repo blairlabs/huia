@@ -40,7 +40,7 @@ export function ColumnRadioFilter<T extends string>({
       <MenuPopup align="start" className="w-max min-w-44">
         <MenuRadioGroup
           value={value}
-          onValueChange={(nextValue) => {
+          onValueChange={(nextValue: string) => {
             if (isOptionValue(nextValue)) onChange(nextValue);
           }}
         >

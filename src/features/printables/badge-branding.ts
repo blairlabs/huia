@@ -8,11 +8,11 @@ export function badgeBrandingFor(
   logos: RasterizedLogos,
 ): BadgeBranding {
   return {
-    accentColor: !config.accentEnabled
-      ? undefined
-      : config.accentColorSource === "custom"
-        ? (config.accentColorOverride ?? orgAccentColor ?? DEFAULT_LINE_TEXT_COLOR)
-        : (orgAccentColor ?? DEFAULT_LINE_TEXT_COLOR),
+    accentColor: config.accentEnabled
+      ? ((config.accentColorSource === "custom" ? config.accentColorOverride : undefined) ??
+        orgAccentColor ??
+        DEFAULT_LINE_TEXT_COLOR)
+      : undefined,
     logo: logos.orgLogo,
     sponsorLogos: config.showSponsorLogos ? logos.sponsorLogos : [],
   };

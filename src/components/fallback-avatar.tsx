@@ -26,7 +26,7 @@ function mulberry32(seed: number) {
     seed |= 0;
     seed = (seed + 0x6d2b79f5) | 0;
     let t = Math.imul(seed ^ (seed >>> 15), 1 | seed);
-    t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t;
+    t ^= t + Math.imul(t ^ (t >>> 7), 61 | t);
 
     return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
   };
@@ -36,15 +36,14 @@ function deriveHue(hash: [number, number]): number {
   const bytes: number[] = [];
 
   for (let i = 0; i < 4; i++) {
-    bytes.push((hash[0] >> (i * 8)) & 0xff);
-    bytes.push((hash[1] >> (i * 8)) & 0xff);
+    bytes.push((hash[0] >> (i * 8)) & 0xff, (hash[1] >> (i * 8)) & 0xff);
   }
 
   return bytes.reduce((a, b) => a + b, 0) % 360;
 }
 
 function gamma(v: number): number {
-  return v <= 0.0031308 ? 12.92 * v : 1.055 * Math.pow(v, 1 / 2.4) - 0.055;
+  return v <= 0.0031308 ? 12.92 * v : 1.055 * v ** (1 / 2.4) - 0.055;
 }
 
 function oklchToRgb(L: number, C: number, H: number): [number, number, number] {

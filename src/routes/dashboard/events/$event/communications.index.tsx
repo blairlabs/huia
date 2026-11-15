@@ -89,11 +89,12 @@ function Communications() {
                 <TableCell className="text-right tabular-nums">{campaign.recipientCount}</TableCell>
                 <TableCell>
                   <Text variant="muted">
-                    {campaign.status === "scheduled" && campaign.scheduledFor
-                      ? formatDateTime(campaign.scheduledFor, timeZone)
-                      : campaign.sentAt
-                        ? formatDateTime(campaign.sentAt, timeZone)
-                        : formatDateTime(campaign._creationTime, timeZone)}
+                    {formatDateTime(
+                      campaign.status === "scheduled" && campaign.scheduledFor
+                        ? campaign.scheduledFor
+                        : (campaign.sentAt ?? campaign._creationTime),
+                      timeZone,
+                    )}
                   </Text>
                 </TableCell>
               </TableRow>

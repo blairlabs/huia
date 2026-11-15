@@ -644,7 +644,8 @@ export function UploadDropzone({
               </Row>
               <FilePreviewList files={selectedFiles} />
             </Stack>
-          ) : currentPreview ? (
+          ) : null}
+          {selectedFiles.length === 0 && currentPreview ? (
             <CurrentImagePreview preview={currentPreview} />
           ) : null}
         </Stack>

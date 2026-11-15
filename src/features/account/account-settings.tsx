@@ -14,7 +14,7 @@ import {
   SettingsSection,
 } from "@/components/settings/settings-layout";
 import { SettingsPageSkeleton } from "@/components/settings/settings-skeleton";
-import { useTheme } from "@/components/theme-provider";
+import { useTheme } from "@/components/theme-context";
 import { Input } from "@/components/ui/input";
 import { ImageSettingRow } from "@/components/settings/image-setting-row";
 import { currentUserQuery } from "@/lib/convex-queries";

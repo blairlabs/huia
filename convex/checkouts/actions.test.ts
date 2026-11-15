@@ -19,6 +19,7 @@ import {
   STRIPE_CUSTOM_TEXT_MAX_CHARS,
 } from "@/shared/limits";
 import { insertEvent, insertOrganization, nextSubmissionKey } from "@/convex/test/lecternFixtures";
+import type { TestConvexApp } from "@/convex/test/lecternFixtures";
 
 const modules = import.meta.glob(["/convex/**/*.ts", "!/convex/**/*.test.ts"]);
 
@@ -77,7 +78,7 @@ async function setUpRefundedCheckout() {
   return { t, checkoutId };
 }
 
-async function readCheckout(t: ReturnType<typeof convexTest>, checkoutId: Id<"checkoutSessions">) {
+async function readCheckout(t: TestConvexApp, checkoutId: Id<"checkoutSessions">) {
   return await t.run(async (ctx) => await ctx.db.get("checkoutSessions", checkoutId));
 }
 
@@ -85,7 +86,7 @@ function refundedAt(checkout: Doc<"checkoutSessions"> | null): number | undefine
   return checkout?.detail.kind === "refunded" ? checkout.detail.refundedAt : undefined;
 }
 
-async function pendingJobs(t: ReturnType<typeof convexTest>, name: string) {
+async function pendingJobs(t: TestConvexApp, name: string) {
   return await t.run(async (ctx) =>
     (await ctx.db.system.query("_scheduled_functions").collect()).filter(
       (job) => job.state.kind === "pending" && job.name.includes(name),
@@ -93,7 +94,7 @@ async function pendingJobs(t: ReturnType<typeof convexTest>, name: string) {
   );
 }
 
-async function pendingStatusChecks(t: ReturnType<typeof convexTest>) {
+async function pendingStatusChecks(t: TestConvexApp) {
   return await pendingJobs(t, "checkRefundStatus");
 }
 
@@ -254,7 +255,7 @@ test("retries a refund while Stripe is not configured instead of dropping it", a
 
 const scheduledRunArgs = z.object({ attempt: z.number().optional() });
 
-async function latestScheduledRun(t: ReturnType<typeof convexTest>, name: string) {
+async function latestScheduledRun(t: TestConvexApp, name: string) {
   const runs = (await pendingJobs(t, name)).map((job) => ({
     args: job.args[0],
     attempt: scheduledRunArgs.parse(job.args[0]).attempt ?? 0,

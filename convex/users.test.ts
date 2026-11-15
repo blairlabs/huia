@@ -3,12 +3,11 @@ import { expect, test } from "vite-plus/test";
 import { api } from "@/convex/_generated/api";
 import type { MutationCtx } from "@/convex/_generated/server";
 import schema from "@/convex/schema";
+import type { TestConvexApp } from "@/convex/test/lecternFixtures";
 
 const modules = import.meta.glob(["./**/*.ts", "!./**/*.test.ts"]);
 
-type TestConvex = ReturnType<typeof convexTest>;
-
-async function signIn(t: TestConvex, subject: string): Promise<void> {
+async function signIn(t: TestConvexApp, subject: string): Promise<void> {
   await t.withIdentity({ subject }).mutation(api.users.ensureCurrent, {});
 }
 

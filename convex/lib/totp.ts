@@ -6,6 +6,7 @@ export { TOTP_STEP_MS } from "@/convex/lib/totpConstants";
 const TOTP_DIGITS = 8;
 const TOTP_MODULO = 10 ** TOTP_DIGITS;
 const TOTP_TOLERANCE_STEPS = 1;
+const SHA1_LAST_BYTE = 19;
 
 export function totpExpiresAt(now: number): number {
   return (Math.floor(now / TOTP_STEP_MS) + 1) * TOTP_STEP_MS;
@@ -26,7 +27,7 @@ async function hotp(secret: string, counter: number): Promise<string> {
   view.setUint32(4, counter >>> 0);
 
   const digest = new Uint8Array(await crypto.subtle.sign("HMAC", key, message));
-  const offset = digest[digest.length - 1] & 0x0f;
+  const offset = digest[SHA1_LAST_BYTE] & 0x0f;
 
   const binary =
     ((digest[offset] & 0x7f) << 24) |

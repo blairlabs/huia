@@ -7,13 +7,14 @@ import { LIST_LIMIT } from "@/shared/limits";
 import { DEFAULT_TIME_ZONE, todayInTimeZone } from "@/shared/time-zone";
 import schema from "@/convex/schema";
 import { insertEvent, insertRegistration } from "@/convex/test/lecternFixtures";
+import type { TestConvexApp } from "@/convex/test/lecternFixtures";
 
 const modules = import.meta.glob(["./**/*.ts", "!./**/*.test.ts"]);
 
 const identity = { subject: "user_list-test" };
 
 async function seedEventWithRegistrations(
-  t: ReturnType<typeof convexTest>,
+  t: TestConvexApp,
   count: number,
 ): Promise<{ eventId: Id<"events">; registrationIds: Id<"registrations">[] }> {
   return await t.run(async (ctx) => {

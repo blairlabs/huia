@@ -56,7 +56,7 @@ async function getTemplateForEvent(
   ctx: QueryCtx,
   eventId: Id<"events">,
 ): Promise<Doc<"printableTemplates"> | null> {
-  return ctx.db
+  return await ctx.db
     .query("printableTemplates")
     .withIndex("by_event", (q) => q.eq("eventId", eventId))
     .unique();
@@ -107,7 +107,7 @@ export const saveTemplate = zMutation({
     if (existing) {
       await ctx.db.patch("printableTemplates", existing._id, patch);
 
-      return ctx.db.get("printableTemplates", existing._id);
+      return await ctx.db.get("printableTemplates", existing._id);
     }
 
     const id = await ctx.db.insert("printableTemplates", {
@@ -116,7 +116,7 @@ export const saveTemplate = zMutation({
       ...patch,
     });
 
-    return ctx.db.get("printableTemplates", id);
+    return await ctx.db.get("printableTemplates", id);
   },
 });
 

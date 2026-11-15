@@ -10,6 +10,7 @@ import {
   insertOrganization,
   nextSubmissionKey,
 } from "@/convex/test/lecternFixtures";
+import type { TestConvexApp } from "@/convex/test/lecternFixtures";
 
 afterEach(() => {
   vi.useRealTimers();
@@ -22,7 +23,7 @@ async function setup(status: "accepting" | "waitlist" = "accepting") {
   const event = await t.run(async (ctx) => {
     const org = await insertOrganization(ctx);
 
-    return insertEvent(ctx, { orgId: org._id, status });
+    return await insertEvent(ctx, { orgId: org._id, status });
   });
 
   return { t, event };
@@ -30,7 +31,7 @@ async function setup(status: "accepting" | "waitlist" = "accepting") {
 
 const modules = import.meta.glob(["./**/*.ts", "!./**/*.test.ts"]);
 
-function register(t: ReturnType<typeof convexTest>, eventSlug: string, index: number) {
+function register(t: TestConvexApp, eventSlug: string, index: number) {
   return t.mutation(api.registrations.register, {
     eventSlug,
     attendeeName: "Participant",
@@ -119,7 +120,7 @@ test("waitlist retries are idempotent at the limit and another event has its own
   const other = await t.run(async (ctx) => {
     const org = await insertOrganization(ctx);
 
-    return insertEvent(ctx, { orgId: org._id });
+    return await insertEvent(ctx, { orgId: org._id });
   });
 
   await expect(register(t, other.slug, 0)).resolves.toHaveProperty("accessToken");

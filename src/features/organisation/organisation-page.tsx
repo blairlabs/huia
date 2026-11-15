@@ -107,6 +107,14 @@ function EventCardsSkeleton() {
 
 type PublicEventsPage = FunctionReturnType<typeof api.organizations.listPublicEvents>;
 
+function publicEventsStatus(lastPage: PublicEventsPage | undefined, loadingMore: boolean) {
+  if (!lastPage) return "LoadingFirstPage" as const;
+
+  if (loadingMore) return "LoadingMore" as const;
+
+  return lastPage.isDone ? ("Exhausted" as const) : ("CanLoadMore" as const);
+}
+
 function usePublicEventPages(today: number) {
   const { data: firstPage } = useQuery(publicEventsQuery(today, null));
 
@@ -127,7 +135,7 @@ function usePublicEventPages(today: number) {
     if (result.data) pages.push(result.data);
   }
 
-  const lastPage = pages[pages.length - 1];
+  const lastPage = pages.at(-1);
   const loadingMore = extraPages.some((result) => result.isPending);
 
   function loadMore() {
@@ -138,15 +146,50 @@ function usePublicEventPages(today: number) {
 
   return {
     results: pages.flatMap((page) => page.page),
-    status: !firstPage
-      ? ("LoadingFirstPage" as const)
-      : loadingMore
-        ? ("LoadingMore" as const)
-        : lastPage.isDone
-          ? ("Exhausted" as const)
-          : ("CanLoadMore" as const),
+    status: publicEventsStatus(firstPage && lastPage, loadingMore),
     loadMore,
   };
+}
+
+function UpcomingEvents({
+  events,
+  orgName,
+}: {
+  events: ReturnType<typeof usePublicEventPages>;
+  orgName: string;
+}) {
+  if (events.status === "LoadingFirstPage") return <EventCardsSkeleton />;
+
+  if (events.results.length === 0) {
+    return (
+      <EmptyState
+        bordered
+        icon={CalendarIcon}
+        title="No upcoming events yet"
+        description={`Check back soon for upcoming events from ${orgName}.`}
+      />
+    );
+  }
+
+  return (
+    <Stack gap={6}>
+      <div className="grid gap-6 md:grid-cols-2 lg:grid-cols-3">
+        {events.results.map((event) => (
+          <EventCard key={event._id} event={event} />
+        ))}
+      </div>
+      {events.status === "Exhausted" ? null : (
+        <Button
+          variant="outline"
+          className="w-fit"
+          disabled={events.status === "LoadingMore"}
+          onClick={events.loadMore}
+        >
+          {events.status === "LoadingMore" ? "Loading…" : "Load more events"}
+        </Button>
+      )}
+    </Stack>
+  );
 }
 
 export function OrganisationPage() {
@@ -164,7 +207,6 @@ function OrgPageContent({
 }) {
   const today = useToday(page.org.timeZone);
   const events = usePublicEventPages(today);
-  const canLoadMore = events.status !== "Exhausted";
 
   return (
     <PublicPage org={page.org}>
@@ -195,34 +237,7 @@ function OrgPageContent({
             <Stack gap={4}>
               <Text variant="heading">Upcoming events</Text>
 
-              {events.status === "LoadingFirstPage" ? (
-                <EventCardsSkeleton />
-              ) : events.results.length > 0 ? (
-                <Stack gap={6}>
-                  <div className="grid gap-6 md:grid-cols-2 lg:grid-cols-3">
-                    {events.results.map((event) => (
-                      <EventCard key={event._id} event={event} />
-                    ))}
-                  </div>
-                  {canLoadMore ? (
-                    <Button
-                      variant="outline"
-                      className="w-fit"
-                      disabled={events.status === "LoadingMore"}
-                      onClick={events.loadMore}
-                    >
-                      {events.status === "LoadingMore" ? "Loading…" : "Load more events"}
-                    </Button>
-                  ) : null}
-                </Stack>
-              ) : (
-                <EmptyState
-                  bordered
-                  icon={CalendarIcon}
-                  title="No upcoming events yet"
-                  description={`Check back soon for upcoming events from ${page.org.name}.`}
-                />
-              )}
+              <UpcomingEvents events={events} orgName={page.org.name} />
             </Stack>
           </Stack>
         </Container>

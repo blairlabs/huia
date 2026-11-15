@@ -14,6 +14,7 @@ import {
   type EventLifecycleEvent,
   type EventStatus,
 } from "@/shared/event-status";
+import type { TestConvexApp } from "@/convex/test/lecternFixtures";
 
 const modules = import.meta.glob(["./**/*.ts", "!./**/*.test.ts"]);
 
@@ -50,7 +51,7 @@ async function setUpEvent(status: Doc<"events">["status"] = "accepting") {
 }
 
 async function seedLocation(
-  t: ReturnType<typeof convexTest>,
+  t: TestConvexApp,
   eventId: Awaited<ReturnType<typeof setUpEvent>>["event"]["_id"],
   location: { location?: string; latitude?: number; longitude?: number },
 ) {
@@ -60,7 +61,7 @@ async function seedLocation(
 }
 
 async function seedEventFields(
-  t: ReturnType<typeof convexTest>,
+  t: TestConvexApp,
   eventId: Awaited<ReturnType<typeof setUpEvent>>["event"]["_id"],
   fields: Partial<
     Pick<Doc<"events">, "startDate" | "endDate" | "startTime" | "endTime" | "contactEmail">

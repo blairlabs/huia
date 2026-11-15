@@ -84,7 +84,7 @@ export function notificationRetryDelayMs(
 ): number {
   if (!outcome.ok && outcome.status === 429) return outcome.retryAfterMs;
 
-  return RETRY_DELAYS_MS[attempt] ?? RETRY_DELAYS_MS[RETRY_DELAYS_MS.length - 1];
+  return RETRY_DELAYS_MS[attempt] ?? RETRY_DELAYS_MS.at(-1);
 }
 
 export async function postNotificationJson(

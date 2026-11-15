@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vite-plus/test";
-import { initialSaveState, saveReducer } from "@/components/settings/auto-save";
+import { initialSaveState, saveReducer } from "@/components/settings/auto-save-state";
 
 describe("saveReducer", () => {
   it("shows a save in flight", () => {

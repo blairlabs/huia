@@ -11,6 +11,7 @@ import {
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { createServer, type IncomingMessage, type ServerResponse } from "node:http";
 import path from "node:path";
+import { text } from "node:stream/consumers";
 import { LOCAL_AUTH_CLIENT_ID } from "../../../shared/local-auth.ts";
 import { isRecord, parseJson, type JsonValue } from "../../lib/json.ts";
 
@@ -247,11 +248,7 @@ function sendError(res: ServerResponse, status: number, error: string, descripti
 }
 
 async function readBody(req: IncomingMessage): Promise<URLSearchParams> {
-  const chunks: Buffer[] = [];
-
-  for await (const chunk of req) chunks.push(Buffer.from(chunk));
-
-  return new URLSearchParams(Buffer.concat(chunks).toString("utf8"));
+  return new URLSearchParams(await text(req));
 }
 
 function isAllowedRedirect(uri: string): boolean {

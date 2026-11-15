@@ -1,6 +1,7 @@
 /// <reference types="node" />
 import { randomBytes } from "node:crypto";
 import type { IncomingHttpHeaders, IncomingMessage } from "node:http";
+import { text } from "node:stream/consumers";
 import { isString, parseJson, type JsonValue } from "../../lib/json.ts";
 
 export type Params = { [key: string]: Param };
@@ -73,12 +74,8 @@ function arrayify(value: Param): Param {
 
 const PROTOTYPE_SEGMENTS = new Set(["__proto__", "constructor", "prototype"]);
 
-function emptyParams(): Params {
-  return Object.create(null);
-}
-
 function parseBracketed(search: URLSearchParams): Params {
-  const root = emptyParams();
+  const root: Params = {};
 
   for (const [key, value] of search) {
     const segments = key.match(/[^[\]]+/g) ?? [key];
@@ -96,12 +93,12 @@ function parseBracketed(search: URLSearchParams): Params {
 
       const next = node[segment];
 
-      if (Object.prototype.hasOwnProperty.call(node, segment) && isParams(next)) {
+      if (Object.hasOwn(node, segment) && isParams(next)) {
         node = next;
         continue;
       }
 
-      const child = emptyParams();
+      const child: Params = {};
       node[segment] = child;
       node = child;
     }
@@ -112,17 +109,9 @@ function parseBracketed(search: URLSearchParams): Params {
   return isParams(parsed) ? parsed : root;
 }
 
-async function readBody(req: IncomingMessage): Promise<string> {
-  const chunks: Buffer[] = [];
-
-  for await (const chunk of req) chunks.push(Buffer.from(chunk));
-
-  return Buffer.concat(chunks).toString("utf8");
-}
-
 export async function parseRequest(req: IncomingMessage, origin: string): Promise<EmulatorRequest> {
   const url = new URL(req.url ?? "/", origin);
-  const raw = await readBody(req);
+  const raw = await text(req);
   const isJson = req.headers["content-type"]?.includes("application/json") ?? false;
   let body: Params;
 

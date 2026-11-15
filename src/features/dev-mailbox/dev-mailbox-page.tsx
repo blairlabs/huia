@@ -46,16 +46,16 @@ export function DevMailboxPage() {
         <Text as="span">{emails ? `${emails.length} captured` : null}</Text>
         <ClearMailboxButton disabled={!emails || emails.length === 0} />
       </header>
-      {isLoading ? (
-        <MailboxSkeleton />
-      ) : emails.length === 0 ? (
+      {isLoading ? <MailboxSkeleton /> : null}
+      {emails?.length === 0 ? (
         <EmptyState
           icon={InboxIcon}
           title="No email yet"
           description="Email the app sends from this local backend shows up here instead of going out."
           className="flex-1 justify-center"
         />
-      ) : (
+      ) : null}
+      {emails && emails.length > 0 ? (
         <div className="grid min-h-0 flex-1 grid-cols-[minmax(16rem,22rem)_1fr]">
           <ul className="min-h-0 overflow-y-auto border-r">
             {emails.map((email) => (
@@ -71,7 +71,7 @@ export function DevMailboxPage() {
           </ul>
           {selected ? <EmailPreview id={selected._id} timeZone={timeZone} /> : null}
         </div>
-      )}
+      ) : null}
     </div>
   );
 }

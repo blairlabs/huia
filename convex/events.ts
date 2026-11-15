@@ -43,7 +43,7 @@ import { OVERVIEW_WORKING_SET_LIMIT, selectOverviewWorkingSet } from "@/convex/l
 import { todayInTimeZone } from "@/shared/time-zone";
 import { countRegistrationDays } from "@/convex/lib/registrationDays";
 import { uniqueSlug } from "@/convex/lib/slug";
-import { randomToken } from "@/convex/lib/tokens";
+import { randomToken } from "@/shared/random-token";
 import { pendingUploadExpiresAt } from "@/convex/uploads";
 import { toPublicOrg } from "@/convex/organizations";
 import { eventStatus, richTextContentSchema } from "@/convex/schema";
@@ -604,7 +604,6 @@ export const generateImageUploadUrl = mutation({
         updatedAt: now,
       });
       uploadId = existing._id;
-      await ctx.db.patch("events", eventId, { imageUploadId: uploadId, updatedAt: now });
     } else {
       uploadId = await ctx.db.insert("eventImageUploads", {
         orgId: event.orgId,
@@ -612,8 +611,9 @@ export const generateImageUploadUrl = mutation({
         pendingExpiresAt: pendingUploadExpiresAt(now),
         updatedAt: now,
       });
-      await ctx.db.patch("events", eventId, { imageUploadId: uploadId, updatedAt: now });
     }
+
+    await ctx.db.patch("events", eventId, { imageUploadId: uploadId, updatedAt: now });
 
     return { uploadUrl: await ctx.storage.generateUploadUrl(), uploadId };
   },

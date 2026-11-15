@@ -18,6 +18,7 @@ import {
   insertOrganization,
   nextSubmissionKey,
 } from "@/convex/test/lecternFixtures";
+import type { TestConvexApp } from "@/convex/test/lecternFixtures";
 
 const modules = import.meta.glob(["./**/*.ts", "!./**/*.test.ts"]);
 
@@ -86,7 +87,7 @@ async function setUpEventWithAdmin() {
 }
 
 function prepareCheckout(
-  t: ReturnType<typeof convexTest>,
+  t: TestConvexApp,
   eventSlug: string,
   email: string,
   submissionKey: string,

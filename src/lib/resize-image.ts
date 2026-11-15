@@ -35,5 +35,5 @@ export async function resizeImage(
 
   if (webp.size > 0) return webp;
 
-  return canvas.convertToBlob({ type: "image/png" });
+  return await canvas.convertToBlob({ type: "image/png" });
 }

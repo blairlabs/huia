@@ -265,60 +265,64 @@ function NotificationFormFields() {
           </form.AppField>
 
           <form.Subscribe selector={(state) => state.values.channel}>
-            {(channel) =>
-              channel === "discord" ? (
-                <form.AppField name="webhookUrl">
-                  {(field) => (
-                    <field.TextField
-                      id="notification-webhook-url"
-                      label="Discord webhook URL"
-                      placeholder="https://discord.com/api/webhooks/…"
-                      description="Find it in the Discord channel's settings → Integrations → Webhooks."
-                      type="url"
-                    />
-                  )}
-                </form.AppField>
-              ) : channel === "pushover" ? (
-                <>
-                  <form.AppField name="appToken">
+            {(channel) => (
+              <>
+                {channel === "discord" ? (
+                  <form.AppField name="webhookUrl">
                     {(field) => (
                       <field.TextField
-                        id="notification-pushover-app-token"
-                        label="Pushover application token"
-                        placeholder="30 characters"
-                        description="Create an application in Pushover to get its application token."
-                        type="password"
-                        maxLength={30}
+                        id="notification-webhook-url"
+                        label="Discord webhook URL"
+                        placeholder="https://discord.com/api/webhooks/…"
+                        description="Find it in the Discord channel's settings → Integrations → Webhooks."
+                        type="url"
                       />
                     )}
                   </form.AppField>
-                  <form.AppField name="userKey">
+                ) : null}
+                {channel === "pushover" ? (
+                  <>
+                    <form.AppField name="appToken">
+                      {(field) => (
+                        <field.TextField
+                          id="notification-pushover-app-token"
+                          label="Pushover application token"
+                          placeholder="30 characters"
+                          description="Create an application in Pushover to get its application token."
+                          type="password"
+                          maxLength={30}
+                        />
+                      )}
+                    </form.AppField>
+                    <form.AppField name="userKey">
+                      {(field) => (
+                        <field.TextField
+                          id="notification-pushover-user-key"
+                          label="Pushover user key"
+                          placeholder="30 characters"
+                          description="Find your user key on Pushover's dashboard after signing in."
+                          type="password"
+                          maxLength={30}
+                        />
+                      )}
+                    </form.AppField>
+                  </>
+                ) : null}
+                {channel === "email" ? (
+                  <form.AppField name="address">
                     {(field) => (
                       <field.TextField
-                        id="notification-pushover-user-key"
-                        label="Pushover user key"
-                        placeholder="30 characters"
-                        description="Find your user key on Pushover's dashboard after signing in."
-                        type="password"
-                        maxLength={30}
+                        id="notification-email-address"
+                        label="Email address"
+                        placeholder="organiser@example.com"
+                        description="We email a verification code to this address before sending messages."
+                        type="email"
                       />
                     )}
                   </form.AppField>
-                </>
-              ) : (
-                <form.AppField name="address">
-                  {(field) => (
-                    <field.TextField
-                      id="notification-email-address"
-                      label="Email address"
-                      placeholder="organiser@example.com"
-                      description="We email a verification code to this address before sending messages."
-                      type="email"
-                    />
-                  )}
-                </form.AppField>
-              )
-            }
+                ) : null}
+              </>
+            )}
           </form.Subscribe>
         </Stack>
       </SettingsSection>

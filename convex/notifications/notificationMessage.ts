@@ -235,19 +235,20 @@ export function buildNotificationMessage(facts: NotificationFacts): Notification
         ? [...eventFields(event), field("Discount code", facts.discount?.code ?? "", true)]
         : [];
       break;
-    case "discount_code.updated":
+    case "discount_code.updated": {
       title = "Discount code updated";
       summary =
         count > 1
           ? `${count} discount codes were updated.`
           : `Discount code ${safeText(facts.discount?.code ?? "", 80)} was updated.`;
-      fields =
-        event && count === 1
-          ? [...eventFields(event), field("Discount code", facts.discount?.code ?? "", true)]
-          : event
-            ? eventFields(event)
-            : [];
+
+      const codeFields =
+        count === 1 ? [field("Discount code", facts.discount?.code ?? "", true)] : [];
+
+      fields = event ? [...eventFields(event), ...codeFields] : [];
       break;
+    }
+
     case "campaign.scheduled":
       title = "Campaign scheduled";
       summary = `Campaign "${safeText(facts.campaign?.subject ?? "", SUBJECT_LIMIT)}" is scheduled.`;

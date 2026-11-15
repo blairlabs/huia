@@ -86,7 +86,7 @@ export const register = zMutation({
 
     await limitPublicSubmission(ctx, event._id);
 
-    return confirmRegistration(ctx, {
+    return await confirmRegistration(ctx, {
       event,
       name: args.attendeeName,
       email: args.attendeeEmail,

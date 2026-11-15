@@ -86,7 +86,7 @@ export function ComposeForm({
   function insertVariable(key: string) {
     const token = `{{ ${key} }}`;
     const current = form.state.values[activeField] ?? "";
-    const element = document.getElementById(activeField);
+    const element = document.querySelector(`#${activeField}`);
 
     const control =
       element instanceof HTMLInputElement || element instanceof HTMLTextAreaElement

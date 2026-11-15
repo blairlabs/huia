@@ -214,12 +214,14 @@ async function main(): Promise<void> {
     }
 
     if (codeChanged || configChanged) {
-      steps.push({
-        name: "test (all files; a subset is not faster at this size)",
-        args: ["vp", "test", "run"],
-      });
-      steps.push({ name: "typecheck", args: ["tsc", "--noEmit"] });
-      steps.push({ name: "typecheck:convex", args: ["tsc", "-p", "convex", "--noEmit"] });
+      steps.push(
+        {
+          name: "test (all files; a subset is not faster at this size)",
+          args: ["vp", "test", "run"],
+        },
+        { name: "typecheck", args: ["tsc", "--noEmit"] },
+        { name: "typecheck:convex", args: ["tsc", "-p", "convex", "--noEmit"] },
+      );
     } else if (!contextChanged) {
       skipped.push("typecheck: no .ts/.tsx changed");
     }
@@ -255,10 +257,10 @@ async function main(): Promise<void> {
 
   if (results.some((result) => !result.ok)) {
     process.exitCode = 1;
-  } else if (inputKey(base, files) !== key) {
-    console.log("  pass not cached: files changed during the run");
-  } else {
+  } else if (inputKey(base, files) === key) {
     writeCache(key, summary);
+  } else {
+    console.log("  pass not cached: files changed during the run");
   }
 }
 

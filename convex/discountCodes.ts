@@ -182,7 +182,7 @@ export const create = zMutation({
 
     if (existing) throw new ConvexError("A discount code with this name already exists");
 
-    return ctx.db.insert("discountCodes", {
+    return await ctx.db.insert("discountCodes", {
       eventId: args.eventId,
       code: args.code,
       type: args.type,

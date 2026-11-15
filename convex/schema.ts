@@ -296,6 +296,7 @@ export default defineSchema({
     attendeeName: v.string(),
     attendeeEmail: v.string(),
     fieldValues,
+    createdDay: v.number(),
     updatedAt: v.number(),
   })
     // eslint-disable-next-line @convex-dev/no-duplicate-indexes -- by_event lists registrations by creation time; by_event_and_email filters by email.
@@ -309,6 +310,12 @@ export default defineSchema({
       searchField: "attendeeEmail",
       filterFields: ["eventId"],
     }),
+
+  registrationDays: defineTable({
+    orgId: v.id("organizations"),
+    day: v.number(),
+    count: v.number(),
+  }).index("by_org_and_day", ["orgId", "day"]),
 
   discountCodes: defineTable({
     eventId: v.id("events"),

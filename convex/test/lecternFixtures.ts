@@ -1,6 +1,6 @@
 import type { Doc, Id } from "@/convex/_generated/dataModel";
 import type { MutationCtx } from "@/convex/_generated/server";
-import { DEFAULT_TIME_ZONE } from "@/shared/time-zone";
+import { DEFAULT_TIME_ZONE, todayInTimeZone } from "@/shared/time-zone";
 
 let fixtureSequence = 0;
 
@@ -108,6 +108,7 @@ export async function insertRegistration(
     attendeeName: args.name ?? "Test Participant",
     attendeeEmail,
     fieldValues: args.fieldValues ?? {},
+    createdDay: todayInTimeZone(DEFAULT_TIME_ZONE, now),
     updatedAt: now,
   });
 

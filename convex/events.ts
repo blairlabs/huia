@@ -29,7 +29,7 @@ import {
 } from "@/shared/event-schedule";
 import { validationError, zMutation } from "@/convex/lib/zodMutations";
 import { assertCoordinates } from "@/convex/lib/geo";
-import { isEventFull, spotsRemaining } from "@/convex/lib/seats";
+import { isEventFull, spotsRemaining } from "@/shared/seats";
 import {
   eventDashboardUrl,
   scheduleEventNotification,
@@ -39,6 +39,7 @@ import { listActiveParticipantFields, listParticipantFields } from "@/convex/lib
 import { cancelEmail, isEmailAlreadySentError } from "@/convex/lib/resend";
 import { OVERVIEW_WORKING_SET_LIMIT, selectOverviewWorkingSet } from "@/convex/lib/orgOverview";
 import { todayInTimeZone } from "@/shared/time-zone";
+import { countRegistrationDays } from "@/convex/lib/registrationDays";
 import { uniqueSlug } from "@/convex/lib/slug";
 import { randomToken } from "@/convex/lib/tokens";
 import { pendingUploadExpiresAt } from "@/convex/uploads";
@@ -123,7 +124,7 @@ export const workingSetForOrg = query({
 
     const org = await ctx.db.get("organizations", orgId);
 
-    if (!org) return [];
+    if (!org) return { events: [], hasEvents: false };
 
     const now = Date.now();
     const today = todayInTimeZone(org.timeZone, now);
@@ -144,7 +145,7 @@ export const workingSetForOrg = query({
         .take(OVERVIEW_WORKING_SET_LIMIT),
     ]);
 
-    return selectOverviewWorkingSet([...notEnded, ...drafts], now).map((event) => ({
+    const events = selectOverviewWorkingSet([...notEnded, ...drafts], now).map((event) => ({
       _id: event._id,
       name: event.name,
       status: event.status,
@@ -152,7 +153,20 @@ export const workingSetForOrg = query({
       endDate: event.endDate,
       startTime: event.startTime,
       endTime: event.endTime,
+      capacity: event.capacity,
+      registeredCount: event.registeredCount,
+      waitlistCount: event.waitlistCount,
+      heldCount: event.heldCount,
     }));
+
+    const hasEvents =
+      events.length > 0 ||
+      (await ctx.db
+        .query("events")
+        .withIndex("by_org", (q) => q.eq("orgId", orgId))
+        .first()) !== null;
+
+    return { events, hasEvents };
   },
 });
 
@@ -847,12 +861,23 @@ const DELETE_BATCH = 100;
 export const cascadeDelete = internalMutation({
   args: { eventId: v.id("events") },
   handler: async (ctx, { eventId }) => {
+    const event = await ctx.db.get("events", eventId);
+
     const regs = await ctx.db
       .query("registrations")
       .withIndex("by_event", (q) => q.eq("eventId", eventId))
       .take(DELETE_BATCH);
 
     await Promise.all(regs.map((reg) => ctx.db.delete("registrations", reg._id)));
+
+    if (event) {
+      await countRegistrationDays(
+        ctx,
+        event.orgId,
+        regs.map((reg) => reg.createdDay),
+        -1,
+      );
+    }
 
     const tickets = await ctx.db
       .query("tickets")
@@ -990,7 +1015,6 @@ export const cascadeDelete = internalMutation({
       return;
     }
 
-    const event = await ctx.db.get("events", eventId);
     const bannerStorageId = event?.bannerStorageId;
 
     await ctx.db.delete("events", eventId);

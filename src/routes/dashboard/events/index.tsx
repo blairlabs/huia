@@ -1,16 +1,13 @@
-import { createFileRoute, notFound, useNavigate } from "@tanstack/react-router";
-import { useMutation } from "convex/react";
+import { createFileRoute, notFound } from "@tanstack/react-router";
 import { useQuery } from "@tanstack/react-query";
 import { convexQuery } from "@convex-dev/react-query";
-import { CalendarIcon, PlusIcon } from "lucide-react";
+import { CalendarIcon } from "lucide-react";
 import { api } from "@/convex/_generated/api";
-import { Button } from "@/components/ui/button";
 import { Row, Stack } from "@/components/layout";
 import { Text } from "@/components/text";
 import { EventListRow } from "@/features/events/event-list-row";
 import { EventsListSkeleton } from "@/features/events/events-list-skeleton";
-import { eventNameSchema } from "@/shared/events";
-import { SingleFieldDialog } from "@/features/events/single-field-dialog";
+import { CreateEventDialog } from "@/features/events/create-event-dialog";
 import { useOrg } from "@/lib/use-org";
 import { EmptyState } from "@/components/empty-state";
 
@@ -63,37 +60,5 @@ function EventsList() {
         />
       )}
     </Stack>
-  );
-}
-
-function CreateEventDialog({ compact = false }: { compact?: boolean }) {
-  const create = useMutation(api.events.create);
-  const navigate = useNavigate();
-
-  return (
-    <SingleFieldDialog
-      trigger={
-        <Button size={compact ? "sm" : "default"} variant={compact ? "outline" : "default"}>
-          <PlusIcon size={16} />
-          New event
-        </Button>
-      }
-      title="Create event"
-      description="You can edit all the details after creating it."
-      fieldId="event-name"
-      fieldLabel="Event name"
-      inputProps={{ placeholder: "Annual Conference 2026" }}
-      submitLabel="Create"
-      pendingLabel="Creating…"
-      errorMessage="Could not create event"
-      schema={eventNameSchema}
-      onSubmit={async (name) => {
-        const eventId = await create({ name });
-        await navigate({
-          to: "/dashboard/events/$event",
-          params: { event: eventId },
-        });
-      }}
-    />
   );
 }

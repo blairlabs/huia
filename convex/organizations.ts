@@ -21,7 +21,7 @@ import {
   PUBLIC_EVENT_EXCERPT_MAX_CHARS,
   PUBLIC_EVENT_PAGE_SIZE,
 } from "@/shared/limits";
-import { spotsRemaining } from "@/convex/lib/seats";
+import { spotsRemaining } from "@/shared/seats";
 import { richTextExcerpt } from "@/shared/rich-text-plain-text";
 import { eventSchedule } from "@/shared/event-schedule";
 import { pendingUploadExpiresAt } from "@/convex/uploads";

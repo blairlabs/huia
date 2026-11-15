@@ -99,6 +99,16 @@ export function formatMonthShort(date: Date): string {
   return monthShortFormat.format(date);
 }
 
+const calendarDayFormat = new Intl.DateTimeFormat(APP_LOCALE, {
+  day: "numeric",
+  month: "short",
+  timeZone: "UTC",
+});
+
+export function formatCalendarDay(day: number): string {
+  return calendarDayFormat.format(day);
+}
+
 const pickerDateFormat = new Intl.DateTimeFormat(APP_LOCALE, { dateStyle: "medium" });
 
 export function formatPickerDate(date: Date): string {

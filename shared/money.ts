@@ -1,6 +1,11 @@
 import { APP_LOCALE } from "@/shared/locale";
 
-export const NZD_INPUT_FORMAT: Intl.NumberFormatOptions = { style: "currency", currency: "NZD" };
+export const CURRENCY_CODE = "NZD";
+
+export const NZD_INPUT_FORMAT: Intl.NumberFormatOptions = {
+  style: "currency",
+  currency: CURRENCY_CODE,
+};
 
 const nzdFormat = new Intl.NumberFormat(APP_LOCALE, NZD_INPUT_FORMAT);
 

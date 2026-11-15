@@ -171,6 +171,31 @@ export const listPublicEvents = query({
   },
 });
 
+const SITEMAP_EVENT_LIMIT = 1000;
+
+// eslint-disable-next-line @convex-dev/require-access-control -- The sitemap lists only public events.
+export const getSitemap = query({
+  args: {},
+  handler: async (ctx) => {
+    const org = await ctx.db.query("organizations").first();
+
+    if (!org) return null;
+
+    const events = await ctx.db
+      .query("events")
+      .withIndex("by_org_is_public_last_day_sort", (q) =>
+        q.eq("orgId", org._id).eq("isPublic", true),
+      )
+      .order("desc")
+      .take(SITEMAP_EVENT_LIMIT);
+
+    return {
+      updatedAt: org.updatedAt,
+      events: events.map((event) => ({ slug: event.slug, updatedAt: event.updatedAt })),
+    };
+  },
+});
+
 export const updateBranding = zMutation({
   args: updateOrganisationArgs.extend({ publicDescription: richTextContentSchema.optional() }),
   handler: async (ctx, { publicDescription, ...rest }) => {

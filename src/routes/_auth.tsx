@@ -1,6 +1,8 @@
 import { Outlet, createFileRoute } from "@tanstack/react-router";
+import { NOINDEX_META } from "@/lib/seo";
 
 export const Route = createFileRoute("/_auth")({
+  head: () => ({ meta: [NOINDEX_META] }),
   component: AuthRouteLayout,
 });
 

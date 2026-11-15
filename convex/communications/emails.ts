@@ -11,7 +11,11 @@ import {
 } from "@/convex/lib/emailSendSeed";
 import { findAppUrl } from "@/convex/lib/appUrl";
 import { renderConfirmationEmail } from "@/convex/communications/emails/confirmation";
-import { renderWaitlistOpenEmail } from "@/convex/communications/emails/waitlistOpen";
+import {
+  renderWaitlistOpenEmail,
+  waitlistOpenEmailSubject,
+} from "@/convex/communications/emails/waitlistOpen";
+import { waitlistEmailReason } from "@/convex/lib/waitlistEmails";
 import { isEmailConfigured, sendEmail } from "@/convex/lib/resend";
 
 function formatRecipient(name: string, email: string): string {
@@ -64,8 +68,8 @@ export const sendConfirmation = internalAction({
 });
 
 export const sendWaitlistOpen = internalAction({
-  args: { entryId: v.id("waitlistEntries") },
-  handler: async (ctx, { entryId }) => {
+  args: { entryId: v.id("waitlistEntries"), reason: waitlistEmailReason },
+  handler: async (ctx, { entryId, reason }) => {
     const data = await ctx.runQuery(internal.communications.emailData.waitlistOpenData, {
       entryId,
     });
@@ -90,6 +94,7 @@ export const sendWaitlistOpen = internalAction({
       const registrationUrl = `${appUrl}/events/${data.eventSlug}/register`;
 
       const html = await renderWaitlistOpenEmail({
+        reason,
         recipientName: data.recipientName,
         eventName: data.eventName,
         orgName: data.orgName,
@@ -102,7 +107,7 @@ export const sendWaitlistOpen = internalAction({
         notificationQueuedAt: data.notificationQueuedAt,
         to: formatRecipient(data.recipientName, data.recipientEmail),
         replyTo: data.contactEmail,
-        subject: `Registration is open for ${data.eventName}`,
+        subject: waitlistOpenEmailSubject(reason, data.eventName),
         html,
       });
     } catch (err) {

@@ -5,18 +5,37 @@ import { useAppForm } from "@/components/forms/form";
 import { Stack } from "@/components/layout";
 import { Text } from "@/components/text";
 import { toastError } from "@/lib/toast";
-import { DEFAULT_WAITLIST_CONFIRMATION_TEXT } from "@/shared/events";
+import {
+  DEFAULT_FULL_WAITLIST_CONFIRMATION_TEXT,
+  DEFAULT_WAITLIST_CONFIRMATION_TEXT,
+} from "@/shared/events";
 import { personSchema } from "@/shared/person";
 
 type WaitlistFormState = { kind: "form" } | { kind: "joined"; name: string };
 
+type WaitlistEmailTrigger = "registration-opens" | "spot-opens";
+
+const waitlistCopy = {
+  "registration-opens": {
+    intro: "Leave your details and we'll email you when registration opens.",
+    confirmation: DEFAULT_WAITLIST_CONFIRMATION_TEXT,
+  },
+  "spot-opens": {
+    intro: "Leave your details and we'll email you if a spot opens.",
+    confirmation: DEFAULT_FULL_WAITLIST_CONFIRMATION_TEXT,
+  },
+} as const satisfies Record<WaitlistEmailTrigger, { intro: string; confirmation: string }>;
+
 export function WaitlistForm({
   event,
+  emailTrigger,
   confirmationText,
 }: {
   event: string;
+  emailTrigger: WaitlistEmailTrigger;
   confirmationText?: string;
 }) {
+  const copy = waitlistCopy[emailTrigger];
   const join = useMutation(api.waitlist.join);
   const [formState, setFormState] = useState<WaitlistFormState>({ kind: "form" });
 
@@ -45,9 +64,7 @@ export function WaitlistForm({
         <Text variant="subheading" as="h2">
           Thanks, {formState.name}.
         </Text>
-        <Text variant="muted">
-          {confirmationText?.trim() || DEFAULT_WAITLIST_CONFIRMATION_TEXT}
-        </Text>
+        <Text variant="muted">{confirmationText?.trim() || copy.confirmation}</Text>
       </Stack>
     );
   }
@@ -64,9 +81,7 @@ export function WaitlistForm({
           <Text variant="subheading" as="h2">
             Join the waitlist
           </Text>
-          <Text variant="muted">
-            Leave your details and we'll email you when registration opens.
-          </Text>
+          <Text variant="muted">{copy.intro}</Text>
         </Stack>
         <form.AppField name="name">
           {(field) => <field.TextField label="Name" autoComplete="name" required />}

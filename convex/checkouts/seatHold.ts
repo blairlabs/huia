@@ -1,58 +1,33 @@
 import type { Id } from "@/convex/_generated/dataModel";
-import { isEventFull } from "@/shared/seats";
 import type { MutationCtx } from "@/convex/_generated/server";
-import {
-  eventDashboardUrl,
-  scheduleEventNotification,
-} from "@/convex/notifications/notificationTriggers";
+import { notifyCapacityChange } from "@/convex/lib/capacityChange";
+import { isEventFull } from "@/shared/seats";
 
-async function notifyCapacityChange(
+async function changeHeldCount(
   ctx: MutationCtx,
   eventId: Id<"events">,
-  wasFull: boolean,
+  delta: 1 | -1,
 ): Promise<void> {
   const event = await ctx.db.get("events", eventId);
 
-  if (!event) return;
+  if (!event || event.heldCount + delta < 0) return;
 
-  const isFull = isEventFull(event);
+  const wasFull = isEventFull(event);
 
-  if (wasFull === isFull) return;
-
-  await scheduleEventNotification(ctx, {
-    orgId: event.orgId,
-    kind: isFull ? "event.full" : "event.space_available",
-    event,
-    url: eventDashboardUrl(event._id, "participants"),
+  await ctx.db.patch("events", event._id, {
+    heldCount: event.heldCount + delta,
+    updatedAt: Date.now(),
   });
+
+  const updated = await ctx.db.get("events", event._id);
+
+  if (updated) await notifyCapacityChange(ctx, updated, wasFull);
 }
 
 export async function holdSeat(ctx: MutationCtx, eventId: Id<"events">): Promise<void> {
-  const event = await ctx.db.get("events", eventId);
-
-  if (!event) return;
-
-  const wasFull = isEventFull(event);
-
-  await ctx.db.patch("events", event._id, {
-    heldCount: event.heldCount + 1,
-    updatedAt: Date.now(),
-  });
-
-  await notifyCapacityChange(ctx, event._id, wasFull);
+  await changeHeldCount(ctx, eventId, 1);
 }
 
 export async function releaseSeat(ctx: MutationCtx, eventId: Id<"events">): Promise<void> {
-  const event = await ctx.db.get("events", eventId);
-
-  if (!event || event.heldCount <= 0) return;
-
-  const wasFull = isEventFull(event);
-
-  await ctx.db.patch("events", event._id, {
-    heldCount: event.heldCount - 1,
-    updatedAt: Date.now(),
-  });
-
-  await notifyCapacityChange(ctx, event._id, wasFull);
+  await changeHeldCount(ctx, eventId, -1);
 }

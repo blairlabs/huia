@@ -5,7 +5,13 @@ import { expect, test } from "vite-plus/test";
 import { api, internal } from "@/convex/_generated/api";
 import type { Doc } from "@/convex/_generated/dataModel";
 import schema from "@/convex/schema";
-import { insertAdmin, insertEvent, insertOrganization } from "@/convex/test/lecternFixtures";
+import { holdSeat, releaseSeat } from "@/convex/checkouts/seatHold";
+import {
+  insertAdmin,
+  insertEvent,
+  insertOrganization,
+  insertRegistration,
+} from "@/convex/test/lecternFixtures";
 import {
   deriveWaitlistNotificationState,
   NOTIFICATION_BATCH_LIMIT,
@@ -276,6 +282,28 @@ test("email-changed resets every notification state to idle", () => {
   }
 });
 
+test("rejoined resets a notified entry to idle and ignores every other state", () => {
+  expect(
+    transitionWaitlistNotification(notifiedNotification, { type: "rejoined", at: 80 }),
+  ).toEqual({
+    outcome: "applied",
+    state: idleNotification,
+    fields: {
+      notificationQueuedAt: undefined,
+      notifiedAt: undefined,
+      notificationError: undefined,
+      updatedAt: 80,
+    },
+  });
+
+  for (const state of [idleNotification, queuedNotification, failedNotification]) {
+    expect(transitionWaitlistNotification(state, { type: "rejoined", at: 80 })).toEqual({
+      outcome: "ignored",
+      state,
+    });
+  }
+});
+
 test("queueNotificationBatch skips an already-notified entry without rewriting it", async () => {
   const t = convexTest(schema, modules);
   registerRateLimiter(t);
@@ -302,7 +330,10 @@ test("queueNotificationBatch skips an already-notified entry without rewriting i
     return { event, notifiedId, idleId };
   });
 
-  await t.mutation(internal.waitlist.queueNotificationBatch, { eventId: seeded.event._id });
+  await t.mutation(internal.waitlist.queueNotificationBatch, {
+    eventId: seeded.event._id,
+    reason: "registration-opened",
+  });
 
   const state = await t.run(async (ctx) => ({
     notified: await ctx.db.get("waitlistEntries", seeded.notifiedId),
@@ -343,7 +374,10 @@ test("queueNotificationBatch reaches an idle entry behind a full batch of notifi
     return { event, idleId };
   });
 
-  await t.mutation(internal.waitlist.queueNotificationBatch, { eventId: seeded.event._id });
+  await t.mutation(internal.waitlist.queueNotificationBatch, {
+    eventId: seeded.event._id,
+    reason: "registration-opened",
+  });
 
   const idle = await t.run(async (ctx) => await ctx.db.get("waitlistEntries", seeded.idleId));
 
@@ -369,7 +403,10 @@ test("queueNotificationBatch retries a failed entry and clears its error", async
     return { event, entryId };
   });
 
-  await t.mutation(internal.waitlist.queueNotificationBatch, { eventId: seeded.event._id });
+  await t.mutation(internal.waitlist.queueNotificationBatch, {
+    eventId: seeded.event._id,
+    reason: "registration-opened",
+  });
 
   const entry = await t.run(async (ctx) => await ctx.db.get("waitlistEntries", seeded.entryId));
 
@@ -431,4 +468,198 @@ test("renaming an entry keeps its notification state", async () => {
   expect(entry?.name).toBe("Renamed Entry");
   expect(entry?.notificationQueuedAt).toBe(1_000);
   expect(entry?.notifiedAt).toBe(2_000);
+});
+
+async function seedFullEvent(
+  t: ReturnType<typeof convexTest>,
+  entry?: Partial<Pick<Doc<"waitlistEntries">, "notificationQueuedAt" | "notifiedAt">>,
+) {
+  return await t.run(async (ctx) => {
+    const org = await insertOrganization(ctx);
+    const { user } = await insertAdmin(ctx, org._id);
+    const event = await insertEvent(ctx, { orgId: org._id, status: "accepting", capacity: 1 });
+    const { registration } = await insertRegistration(ctx, { event });
+
+    const entryId = await ctx.db.insert("waitlistEntries", {
+      eventId: event._id,
+      name: "Waiting",
+      email: "waiting@example.com",
+      updatedAt: 1_000,
+      ...entry,
+    });
+
+    await ctx.db.patch("events", event._id, { waitlistCount: 1 });
+
+    return { identity: { subject: user.subject }, event, registration, entryId };
+  });
+}
+
+async function scheduledArgs(t: ReturnType<typeof convexTest>, functionName: string) {
+  return await t.run(async (ctx) =>
+    (await ctx.db.system.query("_scheduled_functions").take(100))
+      .filter((job) => job.state.kind === "pending" && job.name.endsWith(functionName))
+      .flatMap((job) => job.args),
+  );
+}
+
+test("join adds a person to the Waitlist of an accepting Event that is Full", async () => {
+  const t = convexTest(schema, modules);
+  registerRateLimiter(t);
+  const { event } = await seedFullEvent(t);
+
+  const result = await t.mutation(api.waitlist.join, {
+    eventSlug: event.slug,
+    name: "Ana",
+    email: "ana@example.com",
+  });
+
+  const updated = await t.run(async (ctx) => await ctx.db.get("events", event._id));
+
+  expect(result.alreadyJoined).toBe(false);
+  expect(updated?.waitlistCount).toBe(2);
+});
+
+test("join turns a person away when an accepting Event has a free spot", async () => {
+  const t = convexTest(schema, modules);
+  registerRateLimiter(t);
+
+  const event = await t.run(
+    async (ctx) =>
+      await insertEvent(ctx, {
+        orgId: (await insertOrganization(ctx))._id,
+        status: "accepting",
+        capacity: 1,
+      }),
+  );
+
+  await expect(
+    t.mutation(api.waitlist.join, { eventSlug: event.slug, name: "Ana", email: "ana@example.com" }),
+  ).rejects.toThrow("A spot is available. Register now.");
+});
+
+test("join turns a person away from a Closed Event", async () => {
+  const t = convexTest(schema, modules);
+  registerRateLimiter(t);
+
+  const event = await t.run(
+    async (ctx) =>
+      await insertEvent(ctx, { orgId: (await insertOrganization(ctx))._id, status: "closed" }),
+  );
+
+  await expect(
+    t.mutation(api.waitlist.join, { eventSlug: event.slug, name: "Ana", email: "ana@example.com" }),
+  ).rejects.toThrow("Waitlist is not open for this event");
+});
+
+test("joining again after the spot email puts the entry back in the queue", async () => {
+  const t = convexTest(schema, modules);
+  registerRateLimiter(t);
+
+  const { event, entryId } = await seedFullEvent(t, {
+    notificationQueuedAt: 1_000,
+    notifiedAt: 2_000,
+  });
+
+  const result = await t.mutation(api.waitlist.join, {
+    eventSlug: event.slug,
+    name: "Waiting",
+    email: "waiting@example.com",
+  });
+
+  const entry = await t.run(async (ctx) => await ctx.db.get("waitlistEntries", entryId));
+
+  expect(result.alreadyJoined).toBe(true);
+  expect(entry?.notifiedAt).toBeUndefined();
+  expect(entry?.notificationQueuedAt).toBeUndefined();
+});
+
+test("deleting a Registration on a Full Event emails its Waitlist that a spot opened", async () => {
+  const t = convexTest(schema, modules);
+  registerRateLimiter(t);
+  const { identity, event, registration, entryId } = await seedFullEvent(t);
+
+  await t
+    .withIdentity(identity)
+    .mutation(api.registrations.remove, { registrationId: registration._id });
+
+  expect(await scheduledArgs(t, "queueNotificationBatch")).toEqual([
+    { eventId: event._id, reason: "spot-opened" },
+  ]);
+
+  await t.mutation(internal.waitlist.queueNotificationBatch, {
+    eventId: event._id,
+    reason: "spot-opened",
+  });
+
+  expect(await scheduledArgs(t, "sendWaitlistOpen")).toEqual([{ entryId, reason: "spot-opened" }]);
+});
+
+test("raising Capacity on a Full Event emails its Waitlist that a spot opened", async () => {
+  const t = convexTest(schema, modules);
+  registerRateLimiter(t);
+  const { identity, event } = await seedFullEvent(t);
+
+  await t.withIdentity(identity).mutation(api.events.update, { eventId: event._id, capacity: 2 });
+
+  expect(await scheduledArgs(t, "queueNotificationBatch")).toEqual([
+    { eventId: event._id, reason: "spot-opened" },
+  ]);
+});
+
+test("releasing a Seat hold on a Full Event emails its Waitlist that a spot opened", async () => {
+  const t = convexTest(schema, modules);
+  registerRateLimiter(t);
+
+  const event = await t.run(async (ctx) => {
+    const org = await insertOrganization(ctx);
+    const seeded = await insertEvent(ctx, { orgId: org._id, status: "accepting", capacity: 1 });
+
+    await ctx.db.insert("waitlistEntries", {
+      eventId: seeded._id,
+      name: "Waiting",
+      email: "waiting@example.com",
+      updatedAt: 1_000,
+    });
+    await ctx.db.patch("events", seeded._id, { waitlistCount: 1 });
+    await holdSeat(ctx, seeded._id);
+
+    return seeded;
+  });
+
+  expect(await scheduledArgs(t, "queueNotificationBatch")).toEqual([]);
+
+  await t.run(async (ctx) => await releaseSeat(ctx, event._id));
+
+  expect(await scheduledArgs(t, "queueNotificationBatch")).toEqual([
+    { eventId: event._id, reason: "spot-opened" },
+  ]);
+});
+
+test("queueNotificationBatch emails nobody while the Event is Full", async () => {
+  const t = convexTest(schema, modules);
+  registerRateLimiter(t);
+  const { event, entryId } = await seedFullEvent(t);
+
+  await t.mutation(internal.waitlist.queueNotificationBatch, {
+    eventId: event._id,
+    reason: "registration-opened",
+  });
+
+  const entry = await t.run(async (ctx) => await ctx.db.get("waitlistEntries", entryId));
+
+  expect(entry?.notificationQueuedAt).toBeUndefined();
+  expect(await scheduledArgs(t, "sendWaitlistOpen")).toEqual([]);
+});
+
+test("opening registrations on a Full Event leaves its Waitlist waiting", async () => {
+  const t = convexTest(schema, modules);
+  registerRateLimiter(t);
+  const { identity, event } = await seedFullEvent(t);
+
+  await t.run(async (ctx) => await ctx.db.patch("events", event._id, { status: "closed" }));
+  await t
+    .withIdentity(identity)
+    .mutation(api.events.setStatus, { eventId: event._id, status: "accepting" });
+
+  expect(await scheduledArgs(t, "queueNotificationBatch")).toEqual([]);
 });

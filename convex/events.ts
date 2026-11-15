@@ -34,6 +34,8 @@ import {
   eventDashboardUrl,
   scheduleEventNotification,
 } from "@/convex/notifications/notificationTriggers";
+import { notifyCapacityChange } from "@/convex/lib/capacityChange";
+import { queueWaitlistEmails } from "@/convex/lib/waitlistEmails";
 import { countOwnSeatHolds } from "@/shared/checkout-attempt";
 import { listActiveParticipantFields, listParticipantFields } from "@/convex/lib/participantFields";
 import { cancelEmail, isEmailAlreadySentError } from "@/convex/lib/resend";
@@ -540,14 +542,7 @@ export const update = zMutation({
       });
     }
 
-    if (wasFull !== isEventFull(updated)) {
-      await scheduleEventNotification(ctx, {
-        orgId: updated.orgId,
-        kind: isEventFull(updated) ? "event.full" : "event.space_available",
-        event: updated,
-        url: eventDashboardUrl(eventId, "participants"),
-      });
-    }
+    await notifyCapacityChange(ctx, updated, wasFull);
   },
 });
 
@@ -792,13 +787,13 @@ export const setStatus = mutation({
       updatedAt: Date.now(),
     });
 
-    if (transition.to === "accepting") {
-      await ctx.scheduler.runAfter(0, internal.waitlist.queueNotificationBatch, { eventId });
-    }
-
     const updated = await ctx.db.get("events", eventId);
 
     if (!updated) return;
+
+    if (transition.to === "accepting") {
+      await queueWaitlistEmails(ctx, updated, "registration-opened");
+    }
 
     if (transition.to === "closed") {
       await scheduleEventNotification(ctx, {

@@ -35,6 +35,7 @@ import {
   eventDashboardUrl,
   scheduleEventNotification,
 } from "@/convex/notifications/notificationTriggers";
+import { notifyCapacityChange } from "@/convex/lib/capacityChange";
 import {
   assertEmailAvailableForEvent,
   buildFieldValuesFromFields,
@@ -430,14 +431,7 @@ export const importBatch = mutation({
           url: eventDashboardUrl(event._id, "participants"),
         });
 
-        if (wasFull !== isEventFull(updated)) {
-          await scheduleEventNotification(ctx, {
-            orgId: event.orgId,
-            kind: isEventFull(updated) ? "event.full" : "event.space_available",
-            event: updated,
-            url: eventDashboardUrl(event._id, "participants"),
-          });
-        }
+        await notifyCapacityChange(ctx, updated, wasFull);
       }
     }
 
@@ -470,14 +464,7 @@ export const remove = mutation({
         url: eventDashboardUrl(event._id, "participants"),
       });
 
-      if (wasFull !== isEventFull(updated)) {
-        await scheduleEventNotification(ctx, {
-          orgId: event.orgId,
-          kind: isEventFull(updated) ? "event.full" : "event.space_available",
-          event: updated,
-          url: eventDashboardUrl(event._id, "participants"),
-        });
-      }
+      await notifyCapacityChange(ctx, updated, wasFull);
     }
   },
 });
@@ -543,14 +530,7 @@ export const removeMany = mutation({
         url: eventDashboardUrl(event._id, "participants"),
       });
 
-      if (wasFull !== isEventFull(updated)) {
-        await scheduleEventNotification(ctx, {
-          orgId: event.orgId,
-          kind: isEventFull(updated) ? "event.full" : "event.space_available",
-          event: updated,
-          url: eventDashboardUrl(event._id, "participants"),
-        });
-      }
+      await notifyCapacityChange(ctx, updated, wasFull);
     }
   },
 });

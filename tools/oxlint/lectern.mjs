@@ -639,10 +639,6 @@ const BESPOKE_STYLES = [
     fix: "Render <Skeleton> from @/components/ui/skeleton or <LineSkeleton> instead of a pulsing box",
   },
   {
-    matches: (utility) => /^text-destructive(?:-foreground)?(?:\/|$)/u.test(utility),
-    fix: 'Render <Text variant="error">, <InlineError> from @/components/forms/field-errors, <FieldError> or <Alert variant="error"> instead of colouring text by hand',
-  },
-  {
     matches: (utility) => utility === "underline",
     fix: "Render <TextLink> from @/components/text-link instead of underlining a link by hand",
   },
@@ -740,6 +736,73 @@ const noBespokeStyles = {
   },
 };
 
+const UI_LIBRARY_PATH = /(?:^|\/)src\/components\/ui\//;
+const DESTRUCTIVE_TEXT_CLASS = /(?:^|[\s:])text-destructive(?:-foreground)?(?![\w-])/u;
+const ALERT_COMPONENTS = new Set(["Alert", "FieldError"]);
+
+const UI_LIBRARY_FEEDBACK_MESSAGE =
+  'Use `Alert` from `@/components/ui/alert` for messages, `FieldError` from `@/components/ui/field` (or `InlineFieldError` outside a `Field`) for field errors, or `<Text variant="error">` for a status shown in red.';
+
+function jsxAttributeName(node) {
+  return node.name.type === "JSXIdentifier" ? node.name.name : null;
+}
+
+function jsxElementName(openingElement) {
+  const { name } = openingElement;
+
+  if (name.type === "JSXIdentifier") return name.name;
+
+  if (name.type === "JSXMemberExpression") return name.property.name;
+
+  return null;
+}
+
+function staticStringValue(value) {
+  if (value?.type === "Literal") return value.value;
+
+  if (value?.type === "JSXExpressionContainer" && value.expression.type === "Literal") {
+    return value.expression.value;
+  }
+
+  return null;
+}
+
+const uiLibraryFeedback = {
+  meta: {
+    type: "suggestion",
+    docs: {
+      description:
+        "Error and alert UI comes from the UI library: Alert for messages and FieldError for field errors.",
+    },
+  },
+  create(context) {
+    if (UI_LIBRARY_PATH.test(posixPath(context))) return {};
+
+    return {
+      JSXAttribute(node) {
+        const name = jsxAttributeName(node);
+
+        if (name === "role") {
+          if (staticStringValue(node.value) !== "alert") return;
+
+          if (ALERT_COMPONENTS.has(jsxElementName(node.parent))) return;
+          context.report({ node, message: UI_LIBRARY_FEEDBACK_MESSAGE });
+
+          return;
+        }
+
+        if (name !== "className" || node.value === null) return;
+
+        const strings = [];
+        collectStrings(node.value, strings);
+
+        if (!strings.some(({ text }) => DESTRUCTIVE_TEXT_CLASS.test(text))) return;
+        context.report({ node, message: UI_LIBRARY_FEEDBACK_MESSAGE });
+      },
+    };
+  },
+};
+
 export default {
   meta: { name: "lectern" },
   rules: {
@@ -753,5 +816,6 @@ export default {
     "no-number-coercion": noNumberCoercion,
     "no-raw-controls": noRawControls,
     "no-bespoke-styles": noBespokeStyles,
+    "ui-library-feedback": uiLibraryFeedback,
   },
 };

@@ -12,7 +12,7 @@ import { Stack } from "@/components/layout";
 import { DEFAULT_LINE_TEXT_COLOR } from "@/features/printables/badge-layout";
 import { ColorPicker, colorPickerSwatchValue } from "@/components/ui/color-picker";
 import { HEX_COLOR } from "@/shared/color";
-import { InlineError } from "@/components/forms/field-errors";
+import { InlineFieldError } from "@/components/forms/field-errors";
 import { isBadgeAccentColorSource, type BadgeConfig } from "@/features/printables/printable-types";
 import type {
   PrintablesFormApi,
@@ -147,7 +147,7 @@ export function AccentCard({
           <Stack gap={4}>
             <AccentColorSourceSelect config={config} form={form} orgAccentColor={orgAccentColor} />
             <AccentCustomColorPicker config={config} form={form} orgAccentColor={orgAccentColor} />
-            <InlineError message={fieldIssue("accentColorOverride")} />
+            <InlineFieldError message={fieldIssue("accentColorOverride")} />
           </Stack>
         </CardPanel>
       ) : null}

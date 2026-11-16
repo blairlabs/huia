@@ -3,7 +3,7 @@ import { Button } from "@/components/ui/button";
 import { Card, CardPanel, CardHeader, CardTitle } from "@/components/ui/card";
 import { Label } from "@/components/ui/label";
 import { Row, Stack } from "@/components/layout";
-import { InlineError } from "@/components/forms/field-errors";
+import { InlineFieldError } from "@/components/forms/field-errors";
 import { BADGE_MIN_MM, badgeSideLimitsMm } from "@/features/printables/printable-types";
 import type { BadgeConfig } from "@/features/printables/printable-types";
 import type {
@@ -76,8 +76,8 @@ export function BadgeDimensionsCard({
               )}
             </Button>
           </Row>
-          <InlineError id="badge-width-error" message={fieldIssue("badge.widthMm")} />
-          <InlineError id="badge-height-error" message={fieldIssue("badge.heightMm")} />
+          <InlineFieldError id="badge-width-error" message={fieldIssue("badge.widthMm")} />
+          <InlineFieldError id="badge-height-error" message={fieldIssue("badge.heightMm")} />
         </Stack>
       </CardPanel>
     </Card>

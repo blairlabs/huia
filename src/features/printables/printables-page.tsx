@@ -1,5 +1,4 @@
 import { lazy, Suspense, useCallback, useMemo, useState } from "react";
-import { InlineError } from "@/components/forms/field-errors";
 import { useSelector } from "@tanstack/react-form";
 import { useMutation } from "convex/react";
 import { useQuery } from "@tanstack/react-query";
@@ -10,6 +9,7 @@ import { DownloadIcon, PrinterIcon } from "lucide-react";
 import { api } from "@/convex/_generated/api";
 import type { Id } from "@/convex/_generated/dataModel";
 import { asId } from "@/lib/ids";
+import { Alert } from "@/components/ui/alert";
 import { Button } from "@/components/ui/button";
 import { Card, CardPanel, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { Spinner } from "@/components/ui/spinner";
@@ -292,7 +292,9 @@ function PrintablesEditor({
               <CardDescription>Generate a print-ready PDF.</CardDescription>
             </CardHeader>
             <CardPanel className="flex flex-col gap-3">
-              {selectedRegistrations.length > 0 ? <InlineError message={draftError} /> : null}
+              {draftError && selectedRegistrations.length > 0 ? (
+                <Alert variant="error">{draftError}</Alert>
+              ) : null}
               <Row gap={2} className="w-full">
                 <Button
                   variant="outline"

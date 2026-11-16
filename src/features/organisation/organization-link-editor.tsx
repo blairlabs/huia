@@ -4,8 +4,8 @@ import { useMutation } from "convex/react";
 import { api } from "@/convex/_generated/api";
 import { Row } from "@/components/layout";
 import { Text } from "@/components/text";
-import { InlineError } from "@/components/forms/field-errors";
 import { Button } from "@/components/ui/button";
+import { Field, FieldError } from "@/components/ui/field";
 import { Input } from "@/components/ui/input";
 import {
   Select,
@@ -82,17 +82,23 @@ function LinkForm({ link, onDone }: { link: OrganizationLink; onDone: () => void
           ))}
         </SelectPopup>
       </Select>
-      <Input
-        aria-label="Organisation link URL"
-        type="url"
-        required
-        placeholder="https://example.com"
-        value={draft.url}
-        disabled={pending}
-        aria-invalid={Boolean(error)}
-        onChange={(event) => setDraft({ ...draft, url: event.target.value })}
-      />
-      <InlineError message={error} />
+      <Field className="items-stretch">
+        <Input
+          aria-label="Organisation link URL"
+          type="url"
+          required
+          placeholder="https://example.com"
+          value={draft.url}
+          disabled={pending}
+          aria-invalid={Boolean(error)}
+          onChange={(event) => setDraft({ ...draft, url: event.target.value })}
+        />
+        {error ? (
+          <FieldError match role="alert">
+            {error}
+          </FieldError>
+        ) : null}
+      </Field>
       <div className="flex gap-2">
         <Button type="submit" disabled={pending}>
           Save link

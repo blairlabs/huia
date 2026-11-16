@@ -1,6 +1,6 @@
+import { InlineFieldError } from "@/components/forms/field-errors";
 import { Label } from "@/components/ui/label";
 import { Stack } from "@/components/layout";
-import { InlineError } from "@/components/forms/field-errors";
 import { UnitInput, type UnitInputUnit } from "@/features/printables/unit-input";
 import type { FieldIssueFn, HasIssueFn } from "@/features/printables/printables-form-props";
 
@@ -54,7 +54,7 @@ export function UnitField({
         ariaDescribedBy={message && !hideError ? errorId : undefined}
         onChange={onChange}
       />
-      {hideError ? null : <InlineError id={errorId} message={message} />}
+      {hideError ? null : <InlineFieldError id={errorId} message={message} />}
     </Stack>
   );
 }

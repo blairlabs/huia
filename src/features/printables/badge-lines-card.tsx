@@ -23,8 +23,8 @@ import {
   DEFAULT_LINE_TEXT_COLOR,
 } from "@/features/printables/badge-layout";
 import { BADGE_FONT_FAMILIES } from "@/features/printables/badge-font-assets";
+import { InlineFieldError } from "@/components/forms/field-errors";
 import { UnitField } from "@/features/printables/unit-field";
-import { InlineError } from "@/components/forms/field-errors";
 import { MAX_LINE_GAP_MM, MIN_LINE_GAP_MM } from "@/features/printables/printable-types";
 import type { BadgeConfig, BadgeLine } from "@/features/printables/printable-types";
 import type {
@@ -125,7 +125,7 @@ export function BadgeLinesCard({
             fieldIssue={fieldIssue}
             hasIssue={hasIssue}
           />
-          <InlineError message={fieldIssue("lines")} />
+          <InlineFieldError message={fieldIssue("lines")} />
 
           <DndContext
             sensors={sensors}

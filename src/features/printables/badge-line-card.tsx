@@ -9,6 +9,7 @@ import {
 } from "lucide-react";
 import type { DraggableAttributes } from "@dnd-kit/core";
 import { Button } from "@/components/ui/button";
+import { InlineFieldError } from "@/components/forms/field-errors";
 import { SegmentedChoice } from "@/components/forms/segmented-choice";
 import { Menu, MenuPopup, MenuItem, MenuTrigger } from "@/components/ui/menu";
 import { Input } from "@/components/ui/input";
@@ -22,7 +23,6 @@ import {
   SelectValue,
 } from "@/components/ui/select";
 import { Row, Stack } from "@/components/layout";
-import { InlineError } from "@/components/forms/field-errors";
 import { cn } from "@/lib/utils";
 import {
   DEFAULT_LINE_TEXT_COLOR,
@@ -373,7 +373,7 @@ export function SortableBadgeLine({
         onDelete={onDelete}
         onAppendVariable={onAppendVariable}
       />
-      <InlineError message={lineIssue} />
+      <InlineFieldError message={lineIssue} />
     </Stack>
   );
 }

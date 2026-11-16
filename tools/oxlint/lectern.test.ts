@@ -20,6 +20,7 @@ const RULES = [
   "no-number-coercion",
   "no-raw-controls",
   "no-bespoke-styles",
+  "ui-library-feedback",
 ] as const;
 
 const longRouteSource = [
@@ -98,16 +99,14 @@ export function Panel({ failed, cn }: { failed: boolean; cn: (...names: unknown[
       <div className="rounded-xl border bg-card p-4" /> // bad
       <div className="dark:bg-card/50" /> // bad
       <div className="size-8 animate-pulse rounded" /> // bad
-      <span className={cn("text-xs", failed && "text-destructive-foreground")} /> // bad
-      <span className="text-destructive/80" /> // bad
       <a className="underline underline-offset-4" href="/" /> // bad
       <a className="hover:underline" href="/" /> // bad
       <a className="rounded-sm focus-visible:ring-2 focus-visible:ring-ring" href="/" /> // bad
       <a className="focus-visible:outline-2" href="/" /> // bad
       <span className={\`p-2 \${failed ? "animate-pulse" : ""}\`} /> // bad
+      <span className={cn("text-xs", failed && "bg-card")} /> // bad
+      <span className="bg-cardinal" />
       <span className="focus-visible:ring-offset-2 ring-1 no-underline text-muted-foreground" />
-      <span className="bg-cardinal text-destructive-ish" />
-      <span data-tone="text-destructive" />
     </section>
   );
 }
@@ -311,9 +310,50 @@ const label = String(float);
 const shadow = { Number: (value: string) => value }.Number("1");
 `,
   },
+  "src/features/example/example-feedback.tsx": {
+    rule: "ui-library-feedback",
+    source: `
+export function Feedback({ failed, error }: { failed: boolean; error: string }) {
+  return (
+    <section>
+      <p role="alert">{error}</p> // bad
+      <Text role={"alert"}>{error}</Text> // bad
+      <span className="text-sm text-destructive">{error}</span> // bad
+      <span className="text-destructive-foreground">{error}</span> // bad
+      <span className="hover:text-destructive/80">{error}</span> // bad
+      <span className={cn("text-xs", failed && "text-destructive-foreground")}>{error}</span> // bad
+      <span className={\`text-xs \${failed ? "text-destructive" : ""}\`}>{error}</span> // bad
+      <Alert variant="error" role="alert">{error}</Alert>
+      <FieldError match role="alert">{error}</FieldError>
+      <ui.FieldError role="alert">{error}</ui.FieldError>
+      <p role="status">{error}</p>
+      <span className="bg-destructive/4 text-destructive-like">{error}</span>
+      <span className={failed ? "text-muted-foreground" : "text-foreground"}>{error}</span>
+    </section>
+  );
+}
+`,
+  },
+  "src/components/ui/example-alert.tsx": {
+    rule: "ui-library-feedback",
+    source: `
+export function ExampleAlert({ error }: { error: string }) {
+  return (
+    <div role="alert" className="text-destructive-foreground">
+      {error}
+    </div>
+  );
+}
+`,
+  },
 };
 
-type Diagnostic = { code: string; filename: string; labels: { span: { line: number } }[] };
+type Diagnostic = {
+  code: string;
+  filename: string;
+  message: string;
+  labels: { span: { line: number } }[];
+};
 
 function isDiagnostic(value: unknown): value is Diagnostic {
   return (
@@ -323,6 +363,8 @@ function isDiagnostic(value: unknown): value is Diagnostic {
     typeof value.code === "string" &&
     "filename" in value &&
     typeof value.filename === "string" &&
+    "message" in value &&
+    typeof value.message === "string" &&
     "labels" in value &&
     Array.isArray(value.labels)
   );
@@ -425,6 +467,16 @@ describe("lectern oxlint rules", () => {
     );
 
     expect(rulesWithPositives).toEqual([...RULES]);
+  });
+
+  it("ui-library-feedback names the library components to use", () => {
+    const messages = new Set(
+      diagnostics.filter((d) => d.code === "lectern(ui-library-feedback)").map((d) => d.message),
+    );
+
+    expect([...messages]).toEqual([
+      'Use `Alert` from `@/components/ui/alert` for messages, `FieldError` from `@/components/ui/field` (or `InlineFieldError` outside a `Field`) for field errors, or `<Text variant="error">` for a status shown in red.',
+    ]);
   });
 
   it("reports nothing outside the fixtures it is meant for", () => {

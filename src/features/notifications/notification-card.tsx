@@ -11,6 +11,7 @@ import {
 import { ActionConfirmationDialog } from "@/components/action-confirmation-dialog";
 import { Stack, Row } from "@/components/layout";
 import { Text } from "@/components/text";
+import { Alert } from "@/components/ui/alert";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { formatDateTime } from "@/lib/format";
@@ -62,7 +63,7 @@ function VerificationStatus({ unverified }: { unverified: UnverifiedEmail }) {
     );
   }
 
-  return <Text variant="error">Could not send the verification email: {unverified.error}</Text>;
+  return <Alert variant="error">Could not send the verification email: {unverified.error}</Alert>;
 }
 
 function DeliveryStatus({
@@ -77,7 +78,7 @@ function DeliveryStatus({
       return null;
 
     case "failing":
-      return <Text variant="error">{deliveryFailureText(delivery, timeZone)}</Text>;
+      return <Alert variant="error">{deliveryFailureText(delivery, timeZone)}</Alert>;
 
     case "delivered":
       return (
@@ -134,7 +135,7 @@ export function NotificationCard({
           {eventSummary(notification)}
         </Text>
         {unverified === null && delivery.kind === "never-attempted" ? null : (
-          <Stack gap={0} className="pt-1">
+          <Stack gap={2} className="pt-1">
             {unverified === null ? null : <VerificationStatus unverified={unverified} />}
             <DeliveryStatus delivery={delivery} timeZone={timeZone} />
           </Stack>

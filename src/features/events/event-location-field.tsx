@@ -1,5 +1,4 @@
 import { eventLocationSchema } from "@/shared/events";
-import { InlineError } from "@/components/forms/field-errors";
 import { schemaValidator } from "@/lib/schema-validator";
 import { useEffect, useId, useReducer, useRef } from "react";
 import { useAction } from "convex/react";
@@ -22,6 +21,7 @@ import {
   AutocompletePopup,
   AutocompleteStatus,
 } from "@/components/ui/autocomplete";
+import { InlineFieldError } from "@/components/forms/field-errors";
 import { Spinner } from "@/components/ui/spinner";
 import { api } from "@/convex/_generated/api";
 import { PLACE_QUERY_MIN_CHARS } from "@/shared/limits";
@@ -191,7 +191,7 @@ export function EventLocationField({
             </AutocompleteList>
           </AutocompletePopup>
         </Autocomplete>
-        <InlineError id={errorId} message={error} />
+        <InlineFieldError id={errorId} message={error} />
       </div>
 
       {draft.latitude !== null && draft.longitude !== null ? (

@@ -382,6 +382,7 @@ const config = defineConfig({
           "lectern/text-and-row-primitives": "error",
           "lectern/no-raw-controls": "error",
           "lectern/no-bespoke-styles": "error",
+          "lectern/ui-library-feedback": "error",
           "react-you-might-not-need-an-effect/no-derived-state": "error",
           "react-you-might-not-need-an-effect/no-chain-state-updates": "error",
           "react-you-might-not-need-an-effect/no-event-handler": "error",

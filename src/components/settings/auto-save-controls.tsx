@@ -12,6 +12,7 @@ import {
   useOptimisticSave,
   type FieldSaveOptions,
 } from "@/components/settings/auto-save-hooks";
+import { InlineFieldError } from "@/components/forms/field-errors";
 import { DatePicker } from "@/components/date-picker";
 import { RichTextEditor } from "@/components/rich-text/rich-text-editor";
 import { ColorPicker } from "@/components/ui/color-picker";
@@ -40,7 +41,6 @@ import { Switch } from "@/components/ui/switch";
 import { Textarea } from "@/components/ui/textarea";
 import { APP_LOCALE } from "@/shared/locale";
 import { cn } from "@/lib/utils";
-import { InlineError } from "@/components/forms/field-errors";
 
 type InputProps = Omit<
   ComponentProps<typeof Input>,
@@ -96,7 +96,7 @@ export function AutoSaveInput({
       ) : (
         <Input {...inputProps} />
       )}
-      <InlineError id={errorId} message={error} />
+      <InlineFieldError id={errorId} message={error} />
     </div>
   );
 }
@@ -128,7 +128,7 @@ export function AutoSaveTextarea({
         aria-describedby={error ? errorId : undefined}
         {...props}
       />
-      <InlineError id={errorId} message={error} />
+      <InlineFieldError id={errorId} message={error} />
     </div>
   );
 }
@@ -194,7 +194,7 @@ export function AutoSaveNumber({
           <NumberFieldIncrement />
         </NumberFieldGroup>
       </NumberField>
-      <InlineError id={errorId} message={error} />
+      <InlineFieldError id={errorId} message={error} />
     </div>
   );
 }
@@ -291,7 +291,7 @@ export function AutoSaveDate({
           void commit(next);
         }}
       />
-      <InlineError id={errorId} message={error} />
+      <InlineFieldError id={errorId} message={error} />
     </div>
   );
 }
@@ -318,7 +318,7 @@ export function AutoSaveRichText({
   return (
     <div className="flex w-full flex-col gap-1.5" aria-describedby={error ? errorId : undefined}>
       <RichTextEditor value={draft} onChange={change} disabled={disabled} />
-      <InlineError id={errorId} message={error} />
+      <InlineFieldError id={errorId} message={error} />
     </div>
   );
 }

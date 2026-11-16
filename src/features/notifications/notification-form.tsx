@@ -22,6 +22,7 @@ import { UnsavedChangesGuard } from "@/components/forms/unsaved-changes-guard";
 import { Stack, Row } from "@/components/layout";
 import { Text } from "@/components/text";
 import { SettingsSection } from "@/components/settings/settings-layout";
+import { Alert } from "@/components/ui/alert";
 import { Button } from "@/components/ui/button";
 import { Checkbox } from "@/components/ui/checkbox";
 import { Card } from "@/components/ui/card";
@@ -120,15 +121,7 @@ function EventPicker({
   return (
     <SettingsSection
       title="Events"
-      description={
-        selectedCount === 0 ? (
-          <Text as="span" variant="error" role="alert">
-            Choose at least one event.
-          </Text>
-        ) : (
-          "Choose which activity sends a message."
-        )
-      }
+      description="Choose which activity sends a message."
       action={
         <Button
           type="button"
@@ -145,72 +138,75 @@ function EventPicker({
         </Button>
       }
     >
-      <Card>
-        <Accordion
-          multiple
-          defaultValue={NOTIFICATION_EVENT_GROUPS.slice(0, 1).map((group) => group.key)}
-        >
-          {NOTIFICATION_EVENT_GROUPS.map((group) => {
-            const groupKinds = group.definitions.map((definition) => definition.kind);
-            const groupSelected = groupKinds.filter((kind) => events[kind]).length;
+      <Stack gap={3}>
+        {selectedCount === 0 ? <Alert variant="error">Choose at least one event.</Alert> : null}
+        <Card>
+          <Accordion
+            multiple
+            defaultValue={NOTIFICATION_EVENT_GROUPS.slice(0, 1).map((group) => group.key)}
+          >
+            {NOTIFICATION_EVENT_GROUPS.map((group) => {
+              const groupKinds = group.definitions.map((definition) => definition.kind);
+              const groupSelected = groupKinds.filter((kind) => events[kind]).length;
 
-            return (
-              <AccordionItem key={group.key} value={group.key} className="px-4">
-                <AccordionTrigger className="items-center">
-                  <span className="flex-1">{group.label}</span>
-                  <Text as="span" variant="caption" className="font-normal tabular-nums">
-                    {groupSelected} of {groupKinds.length} selected
-                  </Text>
-                </AccordionTrigger>
-                <AccordionPanel className="text-foreground">
-                  <Row gap={1}>
-                    <Button
-                      type="button"
-                      variant="ghost"
-                      size="sm"
-                      aria-label={`Select all ${group.label} events`}
-                      disabled={groupSelected === groupKinds.length}
-                      onClick={() => updateGroup(groupKinds, true)}
-                    >
-                      Select all
-                    </Button>
-                    <Button
-                      type="button"
-                      variant="ghost"
-                      size="sm"
-                      aria-label={`Clear ${group.label} events`}
-                      onClick={() => updateGroup(groupKinds, false)}
-                      disabled={groupSelected === 0}
-                    >
-                      Clear
-                    </Button>
-                  </Row>
-                  <Stack gap={1} className="mt-3">
-                    {group.definitions.map((definition) => (
-                      <Label
-                        key={definition.kind}
-                        className="items-start gap-3 py-2.5 font-normal leading-snug sm:text-sm"
+              return (
+                <AccordionItem key={group.key} value={group.key} className="px-4">
+                  <AccordionTrigger className="items-center">
+                    <span className="flex-1">{group.label}</span>
+                    <Text as="span" variant="caption" className="font-normal tabular-nums">
+                      {groupSelected} of {groupKinds.length} selected
+                    </Text>
+                  </AccordionTrigger>
+                  <AccordionPanel className="text-foreground">
+                    <Row gap={1}>
+                      <Button
+                        type="button"
+                        variant="ghost"
+                        size="sm"
+                        aria-label={`Select all ${group.label} events`}
+                        disabled={groupSelected === groupKinds.length}
+                        onClick={() => updateGroup(groupKinds, true)}
                       >
-                        <Checkbox
-                          className="mt-0.5"
-                          checked={events[definition.kind]}
-                          onCheckedChange={(checked) => update(definition.kind, checked)}
-                        />
-                        <Stack gap={1}>
-                          <span>{definition.label}</span>
-                          <Text as="span" variant="caption" className="leading-relaxed">
-                            {definition.description}
-                          </Text>
-                        </Stack>
-                      </Label>
-                    ))}
-                  </Stack>
-                </AccordionPanel>
-              </AccordionItem>
-            );
-          })}
-        </Accordion>
-      </Card>
+                        Select all
+                      </Button>
+                      <Button
+                        type="button"
+                        variant="ghost"
+                        size="sm"
+                        aria-label={`Clear ${group.label} events`}
+                        onClick={() => updateGroup(groupKinds, false)}
+                        disabled={groupSelected === 0}
+                      >
+                        Clear
+                      </Button>
+                    </Row>
+                    <Stack gap={1} className="mt-3">
+                      {group.definitions.map((definition) => (
+                        <Label
+                          key={definition.kind}
+                          className="items-start gap-3 py-2.5 font-normal leading-snug sm:text-sm"
+                        >
+                          <Checkbox
+                            className="mt-0.5"
+                            checked={events[definition.kind]}
+                            onCheckedChange={(checked) => update(definition.kind, checked)}
+                          />
+                          <Stack gap={1}>
+                            <span>{definition.label}</span>
+                            <Text as="span" variant="caption" className="leading-relaxed">
+                              {definition.description}
+                            </Text>
+                          </Stack>
+                        </Label>
+                      ))}
+                    </Stack>
+                  </AccordionPanel>
+                </AccordionItem>
+              );
+            })}
+          </Accordion>
+        </Card>
+      </Stack>
     </SettingsSection>
   );
 }

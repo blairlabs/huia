@@ -5,6 +5,7 @@ import { MailIcon } from "lucide-react";
 import { api } from "@/convex/_generated/api";
 import { Row, Stack } from "@/components/layout";
 import { Text } from "@/components/text";
+import { TextLink } from "@/components/text-link";
 import { Button } from "@/components/ui/button";
 import {
   Table,
@@ -75,13 +76,17 @@ function Communications() {
             {campaigns.items.map((campaign) => (
               <TableRow key={campaign._id}>
                 <TableCell>
-                  <Link
-                    to="/dashboard/events/$event/communications/$campaignId"
-                    params={{ event: eventId, campaignId: campaign._id }}
-                    className="font-medium hover:underline"
+                  <TextLink
+                    className="font-medium"
+                    render={
+                      <Link
+                        to="/dashboard/events/$event/communications/$campaignId"
+                        params={{ event: eventId, campaignId: campaign._id }}
+                      />
+                    }
                   >
                     {campaign.subject}
-                  </Link>
+                  </TextLink>
                 </TableCell>
                 <TableCell>
                   <CampaignStatusBadge status={campaign.status} />

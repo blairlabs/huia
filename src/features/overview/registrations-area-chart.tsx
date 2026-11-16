@@ -1,5 +1,14 @@
 import { useId, useState } from "react";
 import { formatCalendarDay } from "@/lib/format";
+import {
+  Table,
+  TableBody,
+  TableCaption,
+  TableCell,
+  TableHead,
+  TableHeader,
+  TableRow,
+} from "@/components/ui/table";
 import type { RegistrationDay } from "@/features/overview/registration-series";
 
 const WIDTH = 640;
@@ -51,25 +60,25 @@ export function RegistrationsAreaChart({
   return (
     <div className="flex flex-col gap-2">
       <div className="sr-only">
-        <table>
-          <caption>
+        <Table>
+          <TableCaption>
             Registrations per day: {registrationsLabel(total)} over {days.length} days
-          </caption>
-          <thead>
-            <tr>
-              <th scope="col">Day</th>
-              <th scope="col">Registrations</th>
-            </tr>
-          </thead>
-          <tbody>
+          </TableCaption>
+          <TableHeader>
+            <TableRow>
+              <TableHead scope="col">Day</TableHead>
+              <TableHead scope="col">Registrations</TableHead>
+            </TableRow>
+          </TableHeader>
+          <TableBody>
             {days.map((row) => (
-              <tr key={row.day}>
-                <th scope="row">{formatCalendarDay(row.day)}</th>
-                <td>{row.count}</td>
-              </tr>
+              <TableRow key={row.day}>
+                <TableHead scope="row">{formatCalendarDay(row.day)}</TableHead>
+                <TableCell>{row.count}</TableCell>
+              </TableRow>
             ))}
-          </tbody>
-        </table>
+          </TableBody>
+        </Table>
       </div>
       <div
         aria-hidden="true"

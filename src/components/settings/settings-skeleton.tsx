@@ -1,5 +1,6 @@
 import { LineSkeleton } from "@/components/line-skeleton";
 import { Skeleton } from "@/components/ui/skeleton";
+import { SettingsGroup } from "@/components/settings/settings-layout";
 
 function SettingsRowSkeleton() {
   return (
@@ -23,11 +24,11 @@ export function SettingsPageSkeleton({ sections }: { sections: readonly number[]
       {Array.from({ length: sections.length }, (_, sectionIndex) => (
         <section key={sectionIndex} className="flex flex-col gap-3">
           <LineSkeleton className="text-sm font-medium w-24" />
-          <div className="flex flex-col divide-y overflow-hidden rounded-xl border bg-card">
+          <SettingsGroup>
             {Array.from({ length: sections[sectionIndex] ?? 0 }, (_row, rowIndex) => (
               <SettingsRowSkeleton key={rowIndex} />
             ))}
-          </div>
+          </SettingsGroup>
         </section>
       ))}
     </div>

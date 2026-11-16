@@ -4,6 +4,7 @@ import { useMutation } from "convex/react";
 import { api } from "@/convex/_generated/api";
 import { Row } from "@/components/layout";
 import { Text } from "@/components/text";
+import { InlineError } from "@/components/forms/field-errors";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import {
@@ -91,11 +92,7 @@ function LinkForm({ link, onDone }: { link: OrganizationLink; onDone: () => void
         aria-invalid={Boolean(error)}
         onChange={(event) => setDraft({ ...draft, url: event.target.value })}
       />
-      {error && (
-        <p role="alert" className="text-sm text-destructive-foreground">
-          {error}
-        </p>
-      )}
+      <InlineError message={error} />
       <div className="flex gap-2">
         <Button type="submit" disabled={pending}>
           Save link

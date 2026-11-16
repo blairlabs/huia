@@ -8,6 +8,7 @@ const variantStyles = {
   subheading: "text-lg font-semibold tracking-tight",
   muted: "text-sm text-muted-foreground",
   caption: "text-xs text-muted-foreground",
+  error: "text-xs text-destructive-foreground",
 } as const;
 
 const variantElements = {
@@ -17,6 +18,7 @@ const variantElements = {
   subheading: "h3",
   muted: "p",
   caption: "p",
+  error: "p",
 } as const;
 
 type TextVariant = keyof typeof variantStyles;

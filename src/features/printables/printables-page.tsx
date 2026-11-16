@@ -1,4 +1,5 @@
 import { lazy, Suspense, useCallback, useMemo, useState } from "react";
+import { InlineError } from "@/components/forms/field-errors";
 import { useSelector } from "@tanstack/react-form";
 import { useMutation } from "convex/react";
 import { useQuery } from "@tanstack/react-query";
@@ -291,11 +292,7 @@ function PrintablesEditor({
               <CardDescription>Generate a print-ready PDF.</CardDescription>
             </CardHeader>
             <CardPanel className="flex flex-col gap-3">
-              {draftError && selectedRegistrations.length > 0 ? (
-                <Text variant="muted" className="text-destructive text-sm">
-                  {draftError}
-                </Text>
-              ) : null}
+              {selectedRegistrations.length > 0 ? <InlineError message={draftError} /> : null}
               <Row gap={2} className="w-full">
                 <Button
                   variant="outline"

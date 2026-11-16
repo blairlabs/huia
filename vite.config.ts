@@ -380,6 +380,8 @@ const config = defineConfig({
           "lectern/render-pure": "error",
           "react/only-export-components": ["error", { allowConstantExport: true }],
           "lectern/text-and-row-primitives": "error",
+          "lectern/no-raw-controls": "error",
+          "lectern/no-bespoke-styles": "error",
           "react-you-might-not-need-an-effect/no-derived-state": "error",
           "react-you-might-not-need-an-effect/no-chain-state-updates": "error",
           "react-you-might-not-need-an-effect/no-event-handler": "error",
@@ -503,6 +505,14 @@ const config = defineConfig({
           "jsx-a11y/no-noninteractive-element-interactions": "off",
           "jsx-a11y/label-has-associated-control": "off",
           "lectern/text-and-row-primitives": "off",
+          "lectern/no-raw-controls": "off",
+          "lectern/no-bespoke-styles": "off",
+        },
+      },
+      {
+        files: ["src/components/text.tsx", "src/components/text-link.tsx"],
+        rules: {
+          "lectern/no-bespoke-styles": "off",
         },
       },
       {

@@ -1,18 +1,8 @@
 import { Label } from "@/components/ui/label";
 import { Stack } from "@/components/layout";
-import { Text } from "@/components/text";
+import { InlineError } from "@/components/forms/field-errors";
 import { UnitInput, type UnitInputUnit } from "@/features/printables/unit-input";
 import type { FieldIssueFn, HasIssueFn } from "@/features/printables/printables-form-props";
-
-export function FieldError({ id, message }: { id?: string; message: string | undefined }) {
-  if (!message) return null;
-
-  return (
-    <Text id={id} role="alert" variant="muted" className="text-xs text-destructive">
-      {message}
-    </Text>
-  );
-}
 
 export function UnitField({
   label,
@@ -64,7 +54,7 @@ export function UnitField({
         ariaDescribedBy={message && !hideError ? errorId : undefined}
         onChange={onChange}
       />
-      {hideError ? null : <FieldError id={errorId} message={message} />}
+      {hideError ? null : <InlineError id={errorId} message={message} />}
     </Stack>
   );
 }

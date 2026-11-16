@@ -62,11 +62,7 @@ function VerificationStatus({ unverified }: { unverified: UnverifiedEmail }) {
     );
   }
 
-  return (
-    <Text variant="caption" className="text-destructive-foreground">
-      Could not send the verification email: {unverified.error}
-    </Text>
-  );
+  return <Text variant="error">Could not send the verification email: {unverified.error}</Text>;
 }
 
 function DeliveryStatus({
@@ -81,11 +77,7 @@ function DeliveryStatus({
       return null;
 
     case "failing":
-      return (
-        <Text variant="caption" className="text-destructive-foreground">
-          {deliveryFailureText(delivery, timeZone)}
-        </Text>
-      );
+      return <Text variant="error">{deliveryFailureText(delivery, timeZone)}</Text>;
 
     case "delivered":
       return (

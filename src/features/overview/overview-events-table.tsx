@@ -1,5 +1,7 @@
 import { Link } from "@tanstack/react-router";
 import { Badge } from "@/components/ui/badge";
+import { Frame } from "@/components/ui/frame";
+import { TextLink } from "@/components/text-link";
 import { Row, Stack } from "@/components/layout";
 import { Meter, MeterIndicator, MeterTrack } from "@/components/ui/meter";
 import {
@@ -56,8 +58,8 @@ function StatusCell({ event, size }: { event: OverviewEvent; size?: "sm" }) {
 
 export function OverviewEventsTable({ events }: { events: ReadonlyArray<OverviewEvent> }) {
   return (
-    <div className="@container overflow-hidden rounded-2xl border bg-card">
-      <Table>
+    <Frame className="@container">
+      <Table variant="card">
         <TableHeader>
           <TableRow>
             <TableHead className="pl-4">Event</TableHead>
@@ -72,13 +74,11 @@ export function OverviewEventsTable({ events }: { events: ReadonlyArray<Overview
             <TableRow key={event._id}>
               <TableCell className="pl-4 font-medium">
                 <Stack gap={1} className="items-start">
-                  <Link
-                    to="/dashboard/events/$event"
-                    params={{ event: event._id }}
-                    className="rounded-sm outline-none hover:underline focus-visible:ring-2 focus-visible:ring-ring"
+                  <TextLink
+                    render={<Link to="/dashboard/events/$event" params={{ event: event._id }} />}
                   >
                     {event.name}
-                  </Link>
+                  </TextLink>
                   <span className="@md:hidden">
                     <StatusCell event={event} size="sm" />
                   </span>
@@ -102,6 +102,6 @@ export function OverviewEventsTable({ events }: { events: ReadonlyArray<Overview
           ))}
         </TableBody>
       </Table>
-    </div>
+    </Frame>
   );
 }

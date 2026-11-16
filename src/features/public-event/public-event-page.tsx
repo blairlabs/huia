@@ -4,6 +4,9 @@ import { notFound } from "@tanstack/react-router";
 import { Button } from "@/components/ui/button";
 import { Container, Row, Stack } from "@/components/layout";
 import { Text } from "@/components/text";
+import { TextLink } from "@/components/text-link";
+import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
+import { EyeIcon } from "lucide-react";
 import { RichTextRenderer } from "@/components/rich-text/rich-text-renderer";
 import { EventMap } from "@/components/map/event-map";
 import { OrganizationFollow } from "@/components/public/organization-links";
@@ -124,12 +127,13 @@ function PublicEventView({
     >
       <Container as="main" size="6xl" className="pt-6 pb-32 lg:pb-24">
         {availability.kind === "preview" ? (
-          <Stack gap={1} className="mb-6 rounded-xl border border-dashed px-4 py-3">
-            <Text variant="subheading">Preview</Text>
-            <Text variant="muted">
+          <Alert variant="info" className="mb-6">
+            <EyeIcon />
+            <AlertTitle>Preview</AlertTitle>
+            <AlertDescription>
               This is a Draft. Registration is disabled and the page is not public.
-            </Text>
-          </Stack>
+            </AlertDescription>
+          </Alert>
         ) : null}
 
         <div className="grid items-start gap-x-10 gap-y-8 lg:grid-cols-[minmax(0,1fr)_22rem] lg:grid-rows-[auto_1fr]">
@@ -196,12 +200,13 @@ function PublicEventView({
               {ev.contactEmail ? (
                 <Text variant="muted">
                   Questions? Email{" "}
-                  <a
-                    className="text-foreground underline underline-offset-4"
+                  <TextLink
+                    underline="always"
+                    className="text-foreground"
                     href={`mailto:${ev.contactEmail}`}
                   >
                     {ev.contactEmail}
-                  </a>
+                  </TextLink>
                 </Text>
               ) : null}
               <PolicyLinks org={org} className="text-muted-foreground" />

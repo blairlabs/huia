@@ -1,4 +1,5 @@
 import { eventLocationSchema } from "@/shared/events";
+import { InlineError } from "@/components/forms/field-errors";
 import { schemaValidator } from "@/lib/schema-validator";
 import { useEffect, useId, useReducer, useRef } from "react";
 import { useAction } from "convex/react";
@@ -190,11 +191,7 @@ export function EventLocationField({
             </AutocompleteList>
           </AutocompletePopup>
         </Autocomplete>
-        {error ? (
-          <p id={errorId} className="text-xs text-destructive-foreground">
-            {error}
-          </p>
-        ) : null}
+        <InlineError id={errorId} message={error} />
       </div>
 
       {draft.latitude !== null && draft.longitude !== null ? (

@@ -5,7 +5,8 @@ import { Card, CardAction, CardPanel, CardHeader, CardTitle } from "@/components
 import { Switch } from "@/components/ui/switch";
 import { Stack } from "@/components/layout";
 import { SponsorLogos } from "@/features/printables/sponsor-logos";
-import { FieldError, UnitField } from "@/features/printables/unit-field";
+import { UnitField } from "@/features/printables/unit-field";
+import { InlineError } from "@/components/forms/field-errors";
 import {
   LOGO_SIZE_MIN_MM,
   ORG_LOGO_SIZE_MAX_MM,
@@ -64,7 +65,7 @@ export function OrgLogoSettingsCard({
               fieldIssue={fieldIssue}
               hasIssue={hasIssue}
             />
-            <FieldError message={fieldIssue("orgLogoHeightMm")} />
+            <InlineError message={fieldIssue("orgLogoHeightMm")} />
           </Stack>
         </CardPanel>
       ) : null}
@@ -121,7 +122,7 @@ export function SponsorLogosSettingsCard({
               fieldIssue={fieldIssue}
               hasIssue={hasIssue}
             />
-            <FieldError message={fieldIssue("sponsorLogoHeightMm")} />
+            <InlineError message={fieldIssue("sponsorLogoHeightMm")} />
             <SponsorLogos
               eventId={eventId}
               logos={sponsorLogos}

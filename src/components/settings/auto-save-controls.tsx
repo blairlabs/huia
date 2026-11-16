@@ -40,14 +40,7 @@ import { Switch } from "@/components/ui/switch";
 import { Textarea } from "@/components/ui/textarea";
 import { APP_LOCALE } from "@/shared/locale";
 import { cn } from "@/lib/utils";
-
-function InlineError({ id, message }: { id: string; message?: string }) {
-  return message ? (
-    <p id={id} className="text-xs text-destructive-foreground">
-      {message}
-    </p>
-  ) : null;
-}
+import { InlineError } from "@/components/forms/field-errors";
 
 type InputProps = Omit<
   ComponentProps<typeof Input>,

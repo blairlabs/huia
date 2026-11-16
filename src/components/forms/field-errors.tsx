@@ -1,4 +1,5 @@
 import { FieldError } from "@/components/ui/field";
+import { Text } from "@/components/text";
 
 type FieldErrorValue = string | { message: string } | undefined;
 
@@ -25,5 +26,15 @@ export function FieldErrors({ errors }: { errors: ReadonlyArray<FieldErrorValue>
         </span>
       ))}
     </FieldError>
+  );
+}
+
+export function InlineError({ id, message }: { id?: string; message?: string | null }) {
+  if (!message) return null;
+
+  return (
+    <Text id={id} role="alert" variant="error">
+      {message}
+    </Text>
   );
 }

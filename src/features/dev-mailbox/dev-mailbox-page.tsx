@@ -121,13 +121,13 @@ function EmailListItem({
   onSelect: () => void;
 }) {
   return (
-    <button
-      type="button"
+    <Button
+      variant="ghost"
       onClick={onSelect}
       aria-current={isSelected}
       className={cn(
-        "flex w-full flex-col gap-1 border-b px-4 py-3 text-left transition-colors hover:bg-muted/50",
-        isSelected && "bg-muted",
+        "h-auto w-full flex-col items-stretch gap-1 rounded-none border-0 border-b px-4 py-3 text-left font-normal whitespace-normal before:rounded-none",
+        isSelected && "bg-accent",
       )}
     >
       <span className="flex items-baseline justify-between gap-2">
@@ -139,7 +139,7 @@ function EmailListItem({
       <Text as="span" className="truncate">
         {email.subject}
       </Text>
-    </button>
+    </Button>
   );
 }
 

@@ -1,6 +1,7 @@
 import type { ReactNode } from "react";
 import type { Doc } from "@/convex/_generated/dataModel";
 import { Row } from "@/components/layout";
+import { TextLink } from "@/components/text-link";
 import { cn } from "@/lib/utils";
 
 type PolicyOrg = Pick<Doc<"organizations">, "termsUrl" | "privacyUrl" | "refundPolicyUrl">;
@@ -15,17 +16,15 @@ export function PolicyLink({
   children: ReactNode;
 }) {
   return (
-    <a
+    <TextLink
+      underline="always"
       href={href}
       target="_blank"
       rel="noreferrer"
-      className={cn(
-        "text-sm underline underline-offset-4 transition-colors hover:text-foreground",
-        className,
-      )}
+      className={cn("text-sm", className)}
     >
       {children}
-    </a>
+    </TextLink>
   );
 }
 

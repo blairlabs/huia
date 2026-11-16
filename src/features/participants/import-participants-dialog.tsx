@@ -365,7 +365,11 @@ function MappingSelect({
     <div className="grid gap-2 border-b p-3 last:border-b-0 sm:grid-cols-[minmax(0,1fr)_minmax(14rem,1.25fr)] sm:items-center">
       <Label htmlFor={id} className="text-sm">
         <span className="font-medium">{label}</span>
-        {required ? <span className="text-destructive"> *</span> : null}
+        {required ? (
+          <Text as="span" variant="error" className="text-sm">
+            {" *"}
+          </Text>
+        ) : null}
       </Label>
       <Select
         items={options}

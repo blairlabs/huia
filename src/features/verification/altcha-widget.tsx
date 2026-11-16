@@ -51,7 +51,7 @@ async function loadAltcha(): Promise<void> {
   await customElements.whenDefined("altcha-widget");
 }
 
-export function AltchaWidget({ ref }: { ref: Ref<AltchaHandle> }) {
+export function AltchaWidget({ ref, form }: { ref: Ref<AltchaHandle>; form: string }) {
   const createChallenge = useMutation(api.verificationCodes.altchaChallenge);
   const createChallengeRef = useRef(createChallenge);
   const widgetRef = useRef<AltchaElement>(null);
@@ -135,7 +135,7 @@ export function AltchaWidget({ ref }: { ref: Ref<AltchaHandle> }) {
 
   return (
     <div className="min-h-[70px]">
-      <altcha-widget ref={widgetRef} style={themeVariables} suppressHydrationWarning />
+      <altcha-widget ref={widgetRef} form={form} style={themeVariables} suppressHydrationWarning />
     </div>
   );
 }

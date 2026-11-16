@@ -9,6 +9,9 @@ import { useAppForm } from "@/components/forms/form";
 import { Row, Stack } from "@/components/layout";
 import { Text } from "@/components/text";
 import { Button } from "@/components/ui/button";
+import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
+import { Fieldset } from "@/components/ui/fieldset";
+import { AnimatedHeight } from "@/components/animated-height";
 import { api } from "@/convex/_generated/api";
 import { formatTicketPrice } from "@/shared/money";
 import { personEmailSchema, personNameSchema } from "@/shared/person";
@@ -46,6 +49,12 @@ type VerifiedOutcome =
   | { kind: "already-registered" }
   | { kind: "full" };
 
+const resendTicketLabel = {
+  idle: "Resend my Ticket",
+  sending: "Sending…",
+  sent: "Ticket sent",
+} as const;
+
 function AlreadyRegistered({
   eventSlug,
   email,
@@ -79,27 +88,23 @@ function AlreadyRegistered({
   }
 
   return (
-    <Stack gap={3}>
-      <Stack gap={1} className="rounded-xl bg-muted px-4 py-3">
-        <Text as="span" className="text-sm font-medium">
-          You're already registered
-        </Text>
-        <Text variant="muted">
+    <Stack gap={3} className="step-enter">
+      <Alert variant="info">
+        <AlertTitle>You're already registered</AlertTitle>
+        <AlertDescription>
           {state === "sent"
             ? `We've emailed your Ticket to ${email}.`
             : `${email} already has a Ticket for this Event.`}
-        </Text>
-      </Stack>
-      {state === "sent" ? null : (
-        <Button
-          size="lg"
-          className="w-full"
-          disabled={state === "sending"}
-          onClick={() => void resend()}
-        >
-          {state === "sending" ? "Sending…" : "Resend my Ticket"}
-        </Button>
-      )}
+        </AlertDescription>
+      </Alert>
+      <Button
+        size="lg"
+        className="w-full"
+        disabled={state !== "idle"}
+        onClick={() => void resend()}
+      >
+        {resendTicketLabel[state]}
+      </Button>
     </Stack>
   );
 }
@@ -141,13 +146,13 @@ function FullAfterVerification({
   }
 
   return (
-    <Stack gap={3}>
-      <Stack gap={1} className="rounded-xl bg-muted px-4 py-3">
-        <Text as="span" className="text-sm font-medium">
-          This event is full
-        </Text>
-        <Text variant="muted">The last spot was taken while you were verifying your email.</Text>
-      </Stack>
+    <Stack gap={3} className="step-enter">
+      <Alert variant="warning">
+        <AlertTitle>This event is full</AlertTitle>
+        <AlertDescription>
+          The last spot was taken while you were verifying your email.
+        </AlertDescription>
+      </Alert>
       <Button size="lg" className="w-full" disabled={joining} onClick={() => void joinWaitlist()}>
         {joining ? "Joining…" : "Join the waitlist"}
       </Button>
@@ -291,6 +296,7 @@ export function RegistrationForm({
   }
 
   const headingId = useId();
+  const formId = useId();
 
   return (
     <section aria-labelledby={headingId}>
@@ -314,113 +320,117 @@ export function RegistrationForm({
         </Row>
 
         <form
+          id={formId}
+          noValidate
           aria-labelledby={headingId}
           onSubmit={(e) => {
             e.preventDefault();
             void form.handleSubmit();
           }}
         >
-          <Stack gap={6}>
-            <fieldset disabled={step.kind !== "details"} className="min-w-0">
-              <Stack gap={4}>
-                <form.AppField name="attendeeName">
-                  {(field) => <field.TextField label="Full name" autoComplete="name" required />}
-                </form.AppField>
-                <form.AppField name="attendeeEmail">
+          <Fieldset disabled={step.kind !== "details"} className="min-w-0">
+            <Stack gap={4}>
+              <form.AppField name="attendeeName">
+                {(field) => <field.TextField label="Full name" autoComplete="name" required />}
+              </form.AppField>
+              <form.AppField name="attendeeEmail">
+                {(field) => (
+                  <field.TextField label="Email" type="email" autoComplete="email" required />
+                )}
+              </form.AppField>
+
+              {fields.map((participantField) => {
+                // SAFETY: The field id is a Convex id, so the path is always an answers path.
+                const fieldName = `answers.${participantField._id}` as `answers.${string}`;
+                const id = `field-${participantField._id}`;
+
+                return (
+                  <form.AppField key={participantField._id} name={fieldName}>
+                    {(field) => {
+                      switch (participantField.type) {
+                        case "text":
+                          return (
+                            <field.TextField
+                              id={id}
+                              label={participantField.label}
+                              required={participantField.required}
+                            />
+                          );
+                        case "textarea":
+                          return (
+                            <field.TextareaField
+                              id={id}
+                              label={participantField.label}
+                              required={participantField.required}
+                            />
+                          );
+                        case "select":
+                          return (
+                            <field.SelectField
+                              id={id}
+                              label={participantField.label}
+                              required={participantField.required}
+                              options={(participantField.options ?? []).map((option) => ({
+                                label: option,
+                                value: option,
+                              }))}
+                            />
+                          );
+                        case "checkbox":
+                          return (
+                            <field.CheckboxField
+                              id={id}
+                              label={participantField.label}
+                              required={participantField.required}
+                            />
+                          );
+                      }
+                    }}
+                  </form.AppField>
+                );
+              })}
+
+              {isPaid ? (
+                <form.AppField name="discountCode">
                   {(field) => (
-                    <field.TextField label="Email" type="email" autoComplete="email" required />
+                    <field.TextField label="Discount code (optional)" autoCapitalize="characters" />
                   )}
                 </form.AppField>
-
-                {fields.map((participantField) => {
-                  // SAFETY: The field id is a Convex id, so the path is always an answers path.
-                  const fieldName = `answers.${participantField._id}` as `answers.${string}`;
-                  const id = `field-${participantField._id}`;
-
-                  return (
-                    <form.AppField key={participantField._id} name={fieldName}>
-                      {(field) => {
-                        switch (participantField.type) {
-                          case "text":
-                            return (
-                              <field.TextField
-                                id={id}
-                                label={participantField.label}
-                                required={participantField.required}
-                              />
-                            );
-                          case "textarea":
-                            return (
-                              <field.TextareaField
-                                id={id}
-                                label={participantField.label}
-                                required={participantField.required}
-                              />
-                            );
-                          case "select":
-                            return (
-                              <field.SelectField
-                                id={id}
-                                label={participantField.label}
-                                required={participantField.required}
-                                options={(participantField.options ?? []).map((option) => ({
-                                  label: option,
-                                  value: option,
-                                }))}
-                              />
-                            );
-                          case "checkbox":
-                            return (
-                              <field.CheckboxField
-                                id={id}
-                                label={participantField.label}
-                                required={participantField.required}
-                              />
-                            );
-                        }
-                      }}
-                    </form.AppField>
-                  );
-                })}
-
-                {isPaid ? (
-                  <form.AppField name="discountCode">
-                    {(field) => (
-                      <field.TextField
-                        label="Discount code (optional)"
-                        autoCapitalize="characters"
-                      />
-                    )}
-                  </form.AppField>
-                ) : null}
-              </Stack>
-            </fieldset>
-
-            <Stack gap={3} hidden={step.kind !== "details"}>
-              <AltchaWidget ref={altchaRef} />
-              <form.AppForm>
-                <form.SubmitButton size="lg" className="w-full" pendingLabel="Sending code…">
-                  {isPaid ? "Continue to payment" : "Complete registration"}
-                </form.SubmitButton>
-              </form.AppForm>
-              <Text variant="caption" className="text-center">
-                We'll email you a code to confirm your address.
-              </Text>
+              ) : null}
             </Stack>
-          </Stack>
+          </Fieldset>
         </form>
 
-        <RegistrationStepPanel
-          step={step}
-          eventSlug={event.slug}
-          waitlistConfirmationText={event.waitlistConfirmationText}
-          onVerify={registerWithCode}
-          onResend={async () => {
-            if (step.kind === "code") await requestCode(step.email);
-          }}
-          onChangeEmail={() => setStep({ kind: "details" })}
-          onJoinedWaitlist={(name) => setStep({ kind: "joined-waitlist", name })}
-        />
+        <AnimatedHeight>
+          <Stack gap={3} hidden={step.kind !== "details"}>
+            <AltchaWidget ref={altchaRef} form={formId} />
+            <form.AppForm>
+              <form.SubmitButton
+                form={formId}
+                size="lg"
+                className="w-full"
+                pendingLabel="Sending code…"
+              >
+                {isPaid ? "Continue to payment" : "Complete registration"}
+              </form.SubmitButton>
+            </form.AppForm>
+            <Text variant="caption" className="text-center">
+              We'll email you a code to confirm your address.
+            </Text>
+          </Stack>
+
+          <RegistrationStepPanel
+            step={step}
+            eventSlug={event.slug}
+            waitlistConfirmationText={event.waitlistConfirmationText}
+            onVerify={registerWithCode}
+            onResend={async () => {
+              if (step.kind === "code") await requestCode(step.email);
+            }}
+            onChangeEmail={() => setStep({ kind: "details" })}
+            onJoinedWaitlist={(name) => setStep({ kind: "joined-waitlist", name })}
+          />
+        </AnimatedHeight>
       </Stack>
     </section>
   );

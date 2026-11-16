@@ -1,0 +1,29 @@
+import { useLayoutEffect, useRef, useState, type ReactNode } from "react";
+
+export function AnimatedHeight({ children }: { children: ReactNode }) {
+  const contentRef = useRef<HTMLDivElement>(null);
+  const [height, setHeight] = useState<number | null>(null);
+
+  useLayoutEffect(() => {
+    const content = contentRef.current;
+
+    if (!content) return;
+
+    const observer = new ResizeObserver(([entry]) => {
+      setHeight(entry.borderBoxSize[0].blockSize);
+    });
+
+    observer.observe(content);
+
+    return () => observer.disconnect();
+  }, []);
+
+  return (
+    <div
+      className="-m-1 overflow-hidden p-1 transition-[height] duration-200 ease-out motion-reduce:transition-none"
+      style={height === null ? undefined : { height: `calc(${height}px + var(--spacing) * 2)` }}
+    >
+      <div ref={contentRef}>{children}</div>
+    </div>
+  );
+}

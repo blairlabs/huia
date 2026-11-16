@@ -1,10 +1,12 @@
-import { useState } from "react";
+import { useId, useState } from "react";
 import { useMutation } from "convex/react";
 import { api } from "@/convex/_generated/api";
 import { useAppForm } from "@/components/forms/form";
 import { Stack } from "@/components/layout";
 import { Text } from "@/components/text";
 import { toastError } from "@/lib/toast";
+import { AnimatedHeight } from "@/components/animated-height";
+import { Fieldset } from "@/components/ui/fieldset";
 import {
   DEFAULT_FULL_WAITLIST_CONFIRMATION_TEXT,
   DEFAULT_WAITLIST_CONFIRMATION_TEXT,
@@ -42,10 +44,7 @@ export function WaitlistJoined({
   confirmationText?: string;
 }) {
   return (
-    <Stack
-      gap={2}
-      className="transition-[opacity,translate] duration-250 ease-out starting:translate-y-1 starting:opacity-0 motion-reduce:starting:translate-y-0"
-    >
+    <Stack gap={2} className="step-enter">
       <Text variant="subheading" as="h2">
         Thanks, {name}.
       </Text>
@@ -69,6 +68,7 @@ export function WaitlistForm({
   const join = useMutation(api.waitlist.join);
   const { altchaRef, requestCode } = useVerificationCodeRequest(event);
   const [formState, setFormState] = useState<WaitlistFormState>({ kind: "form" });
+  const formId = useId();
 
   const form = useAppForm({
     defaultValues: { name: "", email: "" },
@@ -110,53 +110,60 @@ export function WaitlistForm({
 
   return (
     <Stack gap={4}>
+      <Stack gap={1}>
+        <Text variant="subheading" as="h2">
+          Join the waitlist
+        </Text>
+        <Text variant="muted">{copy.intro}</Text>
+      </Stack>
       <form
+        id={formId}
+        noValidate
         onSubmit={(e) => {
           e.preventDefault();
           void form.handleSubmit();
         }}
       >
-        <Stack gap={4}>
-          <Stack gap={1}>
-            <Text variant="subheading" as="h2">
-              Join the waitlist
-            </Text>
-            <Text variant="muted">{copy.intro}</Text>
+        <Fieldset disabled={formState.kind !== "form"} className="min-w-0">
+          <Stack gap={4}>
+            <form.AppField name="name">
+              {(field) => <field.TextField label="Name" autoComplete="name" required />}
+            </form.AppField>
+            <form.AppField name="email">
+              {(field) => (
+                <field.TextField label="Email" type="email" autoComplete="email" required />
+              )}
+            </form.AppField>
           </Stack>
-          <fieldset disabled={formState.kind !== "form"} className="min-w-0">
-            <Stack gap={4}>
-              <form.AppField name="name">
-                {(field) => <field.TextField label="Name" autoComplete="name" required />}
-              </form.AppField>
-              <form.AppField name="email">
-                {(field) => (
-                  <field.TextField label="Email" type="email" autoComplete="email" required />
-                )}
-              </form.AppField>
-            </Stack>
-          </fieldset>
-          <Stack gap={4} hidden={formState.kind !== "form"}>
-            <AltchaWidget ref={altchaRef} />
-            <form.AppForm>
-              <form.SubmitButton size="lg" className="w-full" pendingLabel="Sending code…">
-                Join waitlist
-              </form.SubmitButton>
-            </form.AppForm>
-          </Stack>
-        </Stack>
+        </Fieldset>
       </form>
-      {formState.kind === "code" ? (
-        <VerificationCodeStep
-          email={formState.email}
-          onVerify={async (code) =>
-            await joinWithCode({ name: formState.name, email: formState.email }, code)
-          }
-          onResend={async () => {
-            await requestCode(formState.email);
-          }}
-          onChangeEmail={() => setFormState({ kind: "form" })}
-        />
-      ) : null}
+      <AnimatedHeight>
+        <Stack gap={4} hidden={formState.kind !== "form"}>
+          <AltchaWidget ref={altchaRef} form={formId} />
+          <form.AppForm>
+            <form.SubmitButton
+              form={formId}
+              size="lg"
+              className="w-full"
+              pendingLabel="Sending code…"
+            >
+              Join waitlist
+            </form.SubmitButton>
+          </form.AppForm>
+        </Stack>
+        {formState.kind === "code" ? (
+          <VerificationCodeStep
+            email={formState.email}
+            onVerify={async (code) =>
+              await joinWithCode({ name: formState.name, email: formState.email }, code)
+            }
+            onResend={async () => {
+              await requestCode(formState.email);
+            }}
+            onChangeEmail={() => setFormState({ kind: "form" })}
+          />
+        ) : null}
+      </AnimatedHeight>
     </Stack>
   );
 }

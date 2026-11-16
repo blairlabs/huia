@@ -2,6 +2,7 @@ import type { MouseEventHandler, Ref } from "react";
 import { CalendarIcon, MapPinIcon } from "lucide-react";
 import { Row, Stack } from "@/components/layout";
 import { Text } from "@/components/text";
+import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
 import { Button } from "@/components/ui/button";
 import { Card, CardPanel } from "@/components/ui/card";
 import { Meter, MeterIndicator, MeterTrack } from "@/components/ui/meter";
@@ -43,12 +44,10 @@ function SpotsMeter({ event }: { event: PublicEvent["event"] }) {
 
 function RegistrationStatus({ title, description }: { title: string; description: string }) {
   return (
-    <Stack gap={1} className="rounded-xl bg-muted px-4 py-3">
-      <Text as="span" className="text-sm font-medium">
-        {title}
-      </Text>
-      <Text variant="muted">{description}</Text>
-    </Stack>
+    <Alert>
+      <AlertTitle>{title}</AlertTitle>
+      <AlertDescription>{description}</AlertDescription>
+    </Alert>
   );
 }
 

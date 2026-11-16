@@ -2,6 +2,7 @@
 import { createServer, type ServerResponse } from "node:http";
 import { checkoutRoutes, expireDueSessions } from "./checkout.ts";
 import { STRIPE_EMULATOR_PORT_ENV, STRIPE_EMULATOR_SECRET_KEY } from "./config.ts";
+import { disputeRoutes } from "./disputes.ts";
 import { refundRoutes } from "./refunds.ts";
 import {
   header,
@@ -42,6 +43,7 @@ const routes: Route[] = [
   }),
   ...checkoutRoutes,
   ...refundRoutes,
+  ...disputeRoutes,
 ];
 
 function apiMode(path: string): ApiMode | undefined {

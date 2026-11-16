@@ -192,6 +192,7 @@ async function seedOriginal(t: TestApp) {
       allowMultipleRegistrationsPerEmail: true,
       waitlistConfirmationText: "We will email you.",
       bannerStorageId,
+      releasedRegistrationCount: 1,
       registeredCount: 3,
       checkedInCount: 2,
       waitlistCount: 1,
@@ -238,6 +239,7 @@ test("duplicating an event copies its reusable setup into a fresh draft", async 
   expect(duplicated.isPublic).toBe(false);
   expect(duplicated.previewToken).toBeTruthy();
   expect(duplicated.registeredCount).toBe(0);
+  expect(duplicated.releasedRegistrationCount ?? 0).toBe(0);
   expect(duplicated.checkedInCount).toBe(0);
   expect(duplicated.waitlistCount).toBe(0);
   expect(duplicated.heldCount).toBe(0);

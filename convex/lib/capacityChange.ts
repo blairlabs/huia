@@ -12,6 +12,7 @@ export async function notifyCapacityChange(
   event: Doc<"events">,
   wasFull: boolean,
 ): Promise<void> {
+  if (event.deletingAt !== undefined) return;
   const isFull = isEventFull(event);
 
   if (wasFull === isFull) return;

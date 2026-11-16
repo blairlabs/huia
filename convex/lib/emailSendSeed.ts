@@ -34,6 +34,16 @@ const notificationVerificationSeedValidator = v.object({
 });
 
 const emailSendSeedValidator = v.union(
+  v.object({
+    purpose: v.literal("checkout-refund"),
+    checkoutId: v.id("checkoutSessions"),
+    outcome: v.union(v.literal("refunded"), v.literal("refund_failed")),
+  }),
+  v.object({
+    purpose: v.literal("ticket-validity"),
+    ticketId: v.id("tickets"),
+    transitionId: v.string(),
+  }),
   v.object({ purpose: v.literal("confirmation"), ticketId: v.id("tickets") }),
   confirmationResendReservationValidator.extend({ purpose: v.literal("confirmation-resend") }),
   v.object({ purpose: v.literal("campaign-delivery"), deliveryId: v.id("emailDeliveries") }),
@@ -56,6 +66,10 @@ export type NotificationEmailSeed = Extract<
 
 export function emailIdempotencyKey(seed: EmailSendSeed): string {
   switch (seed.purpose) {
+    case "checkout-refund":
+      return `checkout-refund:${seed.checkoutId}:${seed.outcome}`;
+    case "ticket-validity":
+      return `ticket-validity:${seed.ticketId}:${seed.transitionId}`;
     case "confirmation":
       return `confirmation:${seed.ticketId}`;
     case "confirmation-resend":

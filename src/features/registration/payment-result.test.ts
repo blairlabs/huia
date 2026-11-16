@@ -1,4 +1,4 @@
-import { describe, expect, it } from "vite-plus/test";
+import { describe, expect, it, test } from "vite-plus/test";
 
 import {
   initialPaymentResultState,
@@ -43,22 +43,22 @@ describe("payment result machine", () => {
     });
   });
 
-  it("fails a pending payment once the checkout times out", () => {
+  it("keeps a pending payment pending after timeout", () => {
     const result = run([
       { type: "status-received", status: { status: "pending" } },
       { type: "timed-out" },
     ]);
 
-    expect(result.outcome).toEqual({ kind: "failed" });
+    expect(result.outcome).toEqual({ kind: "pending" });
   });
 
-  it("fails a payment whose status arrives after the timeout", () => {
+  it("keeps a late pending status pending", () => {
     const result = run([
       { type: "timed-out" },
       { type: "status-received", status: { status: "pending" } },
     ]);
 
-    expect(result.outcome).toEqual({ kind: "failed" });
+    expect(result.outcome).toEqual({ kind: "pending" });
   });
 
   it("keeps a completed payment after the timeout", () => {
@@ -79,15 +79,15 @@ describe("payment result machine", () => {
     expect(result.outcome).toEqual({ kind: "refunded" });
   });
 
-  it("fails an expired checkout", () => {
+  it("verifies a locally expired checkout", () => {
     expect(run([{ type: "status-received", status: { status: "expired" } }]).outcome).toEqual({
-      kind: "failed",
+      kind: "pending",
     });
   });
 
-  it("fails an unknown checkout", () => {
+  it("verifies an unknown checkout", () => {
     expect(run([{ type: "status-received", status: { status: "not_found" } }]).outcome).toEqual({
-      kind: "failed",
+      kind: "pending",
     });
   });
 
@@ -124,4 +124,43 @@ describe("payment result machine", () => {
     expect(isCompletedPaymentOutcome({ kind: "pending" })).toBe(false);
     expect(isCompletedPaymentOutcome({ kind: "failed" })).toBe(false);
   });
+});
+
+describe("Stripe reconciliation outcomes", () => {
+  it("shows a definitive failure returned by Stripe", () => {
+    expect(
+      run([
+        { type: "status-received", status: { status: "expired" } },
+        { type: "reconciled", outcome: "failed" },
+      ]).outcome,
+    ).toEqual({ kind: "failed" });
+  });
+  it("explains that a paid Ticket could not be issued", () => {
+    expect(run([{ type: "reconciled", outcome: "unavailable" }]).outcome).toEqual({
+      kind: "unavailable",
+    });
+  });
+  it("does not replace a completed Ticket with a late reconciliation failure", () => {
+    expect(
+      run([
+        { type: "status-received", status: { status: "completed", accessToken: "token" } },
+        { type: "reconciled", outcome: "failed" },
+      ]).outcome,
+    ).toEqual({ kind: "completed-with-token", accessToken: "token" });
+  });
+});
+
+test("directs the buyer to the organiser when a completed Checkout has lost its Ticket", () => {
+  expect(run([{ type: "status-received", status: { status: "unavailable" } }]).outcome).toEqual({
+    kind: "unavailable",
+  });
+});
+
+test("a failed refund replaces a previously pending refund message", () => {
+  expect(
+    run([
+      { type: "status-received", status: { status: "refunded" } },
+      { type: "status-received", status: { status: "refund-failed" } },
+    ]).outcome,
+  ).toEqual({ kind: "refund-failed" });
 });

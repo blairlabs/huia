@@ -147,6 +147,61 @@ test("a confirmation resend to a suppressed address reports why and sends nothin
   expect(await outboxEmails(t)).toEqual([]);
 });
 
+test("Ticket status and refund emails skip suppressed recipients", async () => {
+  const t = convexTest(schema, modules);
+
+  const { accessToken, checkoutId } = await t.run(async (ctx) => {
+    const organization = await insertOrganization(ctx);
+    const event = await insertEvent(ctx, { orgId: organization._id });
+    const { ticket } = await insertRegistration(ctx, { event, email: "ana@example.com" });
+    const now = Date.now();
+
+    const seededCheckoutId = await ctx.db.insert("checkoutSessions", {
+      eventId: event._id,
+      attendeeName: "Ana",
+      attendeeEmail: "ana@example.com",
+      fieldValues: {},
+      amountCents: 1000,
+      status: "refunded",
+      detail: { kind: "refunded", refundedAt: now },
+      submissionKey: "suppressed-refund",
+      stripeExpiresAt: now / 1000,
+      expiresAt: now,
+      updatedAt: now,
+    });
+
+    return { accessToken: ticket.accessToken, checkoutId: seededCheckoutId };
+  });
+
+  await t.action(internal.communications.emails.sendTicketValidity, {
+    accessToken,
+    status: "suspended",
+    transitionId: "before-suppression",
+  });
+  await t.action(internal.communications.emails.sendCheckoutRefund, {
+    checkoutId,
+    outcome: "refunded",
+  });
+
+  expect(await outboxEmails(t)).toHaveLength(2);
+
+  await suppress(t, "ana@example.com", "complaint");
+
+  for (const status of ["active", "suspended", "void"] as const) {
+    await t.action(internal.communications.emails.sendTicketValidity, {
+      accessToken,
+      status,
+      transitionId: `suppressed-${status}`,
+    });
+  }
+
+  for (const outcome of ["refunded", "refund_failed"] as const) {
+    await t.action(internal.communications.emails.sendCheckoutRefund, { checkoutId, outcome });
+  }
+
+  expect(await outboxEmails(t)).toHaveLength(2);
+});
+
 test("a campaign skips a suppressed participant without reporting a campaign failure", async () => {
   const t = convexTest(schema, modules);
 

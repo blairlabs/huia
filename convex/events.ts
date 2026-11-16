@@ -1,3 +1,4 @@
+import { applyCheckoutEvent } from "@/convex/checkouts/transitions";
 import { v, ConvexError } from "convex/values";
 import { internal } from "@/convex/_generated/api";
 import { internalMutation, mutation, query } from "@/convex/_generated/server";
@@ -330,6 +331,8 @@ export const duplicate = zMutation({
       slug: await uniqueEventSlug(ctx, trimmedName),
       ...eventStatusFields("draft"),
       imageUploadId: undefined,
+      releasedRegistrationCount: undefined,
+      deletingAt: undefined,
       registeredCount: 0,
       checkedInCount: 0,
       waitlistCount: 0,
@@ -832,6 +835,7 @@ export const remove = mutation({
 
     if (!event) throw new ConvexError("Event not found");
     await requireAdmin(ctx, event.orgId);
+    await ctx.db.patch("events", eventId, { deletingAt: Date.now() });
     await ctx.scheduler.runAfter(0, internal.events.cascadeDelete, { eventId });
   },
 });
@@ -857,6 +861,11 @@ export const cascadeDelete = internalMutation({
   args: { eventId: v.id("events") },
   handler: async (ctx, { eventId }) => {
     const event = await ctx.db.get("events", eventId);
+
+    if (!event) return;
+
+    if (event.deletingAt === undefined)
+      await ctx.db.patch("events", eventId, { deletingAt: Date.now() });
 
     const regs = await ctx.db
       .query("registrations")
@@ -904,12 +913,30 @@ export const cascadeDelete = internalMutation({
 
     const checkoutSessions = await ctx.db
       .query("checkoutSessions")
-      .withIndex("by_event_and_email", (q) => q.eq("eventId", eventId))
+      .withIndex("by_event_and_deleted_org", (q) =>
+        q.eq("eventId", eventId).eq("deletedEvent.orgId", undefined),
+      )
       .take(DELETE_BATCH);
 
-    await Promise.all(
-      checkoutSessions.map((checkout) => ctx.db.delete("checkoutSessions", checkout._id)),
-    );
+    for (const checkout of checkoutSessions) {
+      if (checkout.status === "pending") {
+        await applyCheckoutEvent(ctx, checkout, { type: "checkout-superseded", now: Date.now() });
+      } else if (
+        checkout.status === "expired" &&
+        checkout.stripeSessionId &&
+        checkout.stripeExpiresAt * 1000 > Date.now()
+      ) {
+        await ctx.scheduler.runAfter(0, internal.checkouts.actions.expireSupersededSession, {
+          stripeSessionId: checkout.stripeSessionId,
+          stripeExpiresAt: checkout.stripeExpiresAt,
+        });
+      }
+
+      await ctx.db.patch("checkoutSessions", checkout._id, {
+        deletedEvent: { orgId: event.orgId, name: event.name, contactEmail: event.contactEmail },
+        fieldValues: {},
+      });
+    }
 
     const sponsorUploads = await ctx.db
       .query("printableSponsorLogoUploads")

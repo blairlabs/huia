@@ -1,3 +1,4 @@
+import { countRegistrations } from "@/shared/seats";
 import { v } from "convex/values";
 import { query } from "@/convex/_generated/server";
 import { requireAdmin } from "@/convex/lib/auth";
@@ -11,7 +12,7 @@ export const forEvent = query({
 
     if (!event) return null;
 
-    const registrations = event.registeredCount;
+    const registrations = countRegistrations(event);
     const checkedIn = event.checkedInCount;
 
     return {

@@ -37,17 +37,24 @@ async function notifyRefund(
   checkout: Doc<"checkoutSessions">,
   outcome: "refunded" | "refund_failed",
 ): Promise<void> {
+  await ctx.scheduler.runAfter(0, internal.communications.emails.sendCheckoutRefund, {
+    checkoutId: checkout._id,
+    outcome,
+  });
   const event = await ctx.db.get("events", checkout.eventId);
 
-  if (!event) return;
+  const orgId = event?.orgId ?? checkout.deletedEvent?.orgId;
+
+  if (!orgId) return;
 
   await scheduleEventNotification(ctx, {
-    orgId: event.orgId,
+    orgId,
     kind: outcome === "refunded" ? "payment.refunded" : "payment.refund_failed",
-    event,
+    event: event ?? undefined,
+    eventName: checkout.deletedEvent?.name,
     person: checkout.attendeeName,
     amountCents: checkout.amountCents,
-    url: eventDashboardUrl(event._id, "participants"),
+    url: event ? eventDashboardUrl(event._id, "participants") : undefined,
   });
 }
 

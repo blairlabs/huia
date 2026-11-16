@@ -17,7 +17,7 @@ export async function getPublicEventBySlug(
     .withIndex("by_slug", (q) => q.eq("slug", eventSlug))
     .unique();
 
-  if (!event || !isPublicEventStatus(event.status)) return null;
+  if (!event || event.deletingAt !== undefined || !isPublicEventStatus(event.status)) return null;
   const org = await ctx.db.get("organizations", event.orgId);
 
   if (!org) return null;
@@ -75,10 +75,14 @@ export async function requireEventWithMembership(
 
 export function eventCountsAfterDeletes(
   event: Doc<"events">,
-  deleted: { registrations: number; checkedIn: number },
+  deleted: { registrations: number; checkedIn: number; releasedRegistrations?: number },
 ) {
   return {
     registeredCount: Math.max(0, event.registeredCount - deleted.registrations),
+    releasedRegistrationCount: Math.max(
+      0,
+      (event.releasedRegistrationCount ?? 0) - (deleted.releasedRegistrations ?? 0),
+    ),
     checkedInCount: Math.max(0, event.checkedInCount - deleted.checkedIn),
     updatedAt: Date.now(),
   };

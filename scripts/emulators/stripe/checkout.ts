@@ -161,7 +161,7 @@ export async function expireDueSessions() {
   }
 }
 
-async function pay(stored: StoredCheckoutSession) {
+async function pay(stored: StoredCheckoutSession, deliverWebhook = true) {
   const { session } = stored;
   session.status = "complete";
   session.payment_status = "paid";
@@ -170,7 +170,8 @@ async function pay(stored: StoredCheckoutSession) {
   session.url = null;
   save();
   console.log(`checkout ${session.id} paid`);
-  await deliverCheckoutEvent("checkout.session.completed", session);
+
+  if (deliverWebhook) await deliverCheckoutEvent("checkout.session.completed", session);
 }
 
 function successRedirect(stored: StoredCheckoutSession): Reply {
@@ -224,6 +225,7 @@ function checkoutPage(stored: StoredCheckoutSession): Reply {
       </div>
       <div class="actions">
         <form method="post" action="/checkout/${session.id}/pay"><button class="primary">Pay</button></form>
+        <form method="post" action="/checkout/${session.id}/pay-delayed"><button>Pay without webhook</button></form>
         ${cancel}
         <form method="post" action="/checkout/${session.id}/expire"><button>Let it expire</button></form>
       </div>
@@ -249,6 +251,28 @@ function hostedAction(act: (stored: StoredCheckoutSession) => Promise<Reply>): R
 }
 
 export const checkoutRoutes: Route[] = [
+  {
+    method: "POST",
+    pattern: /^\/checkout\/([^/]+)\/pay-delayed$/,
+    handler: hostedAction(async (stored) => {
+      await pay(stored, false);
+
+      return successRedirect(stored);
+    }),
+  },
+  {
+    method: "GET",
+    pattern: /^\/v1\/checkout\/sessions$/,
+    handler: (req) =>
+      json({
+        object: "list",
+        data: Object.values(state.checkoutSessions)
+          .map((stored) => stored.session)
+          .filter((session) => session.payment_intent === str(req.query, "payment_intent")),
+        has_more: false,
+        url: "/v1/checkout/sessions",
+      }),
+  },
   {
     method: "POST",
     pattern: /^\/v1\/checkout\/sessions$/,

@@ -11,12 +11,18 @@ export type PaymentOutcome =
   | { kind: "completed-with-token"; accessToken: string }
   | { kind: "completed-emailed" }
   | { kind: "failed" }
-  | { kind: "refunded" };
+  | { kind: "unavailable" }
+  | { kind: "refunded" }
+  | { kind: "refund-failed" };
 
 export type PaymentResultEvent =
   | { type: "reference-missing" }
   | { type: "status-received"; status: CheckoutStatus }
-  | { type: "timed-out" };
+  | { type: "timed-out" }
+  | {
+      type: "reconciled";
+      outcome: "pending" | "completed" | "refunded" | "failed" | "unavailable" | "refund-failed";
+    };
 
 export type PaymentResultState = {
   outcome: PaymentOutcome;
@@ -39,6 +45,15 @@ export function reducePaymentResult(
   event: PaymentResultEvent,
 ): PaymentResultState {
   switch (event.type) {
+    case "reconciled":
+      if (
+        event.outcome === "completed" ||
+        isCompletedPaymentOutcome(result.outcome) ||
+        (result.outcome.kind === "refunded" && event.outcome !== "refund-failed")
+      )
+        return result;
+
+      return { ...result, outcome: { kind: event.outcome } };
     case "reference-missing":
       return { outcome: { kind: "missing-reference" }, timedOut: false };
     case "timed-out":
@@ -53,10 +68,6 @@ export function isCompletedPaymentOutcome(outcome: PaymentOutcome): boolean {
 }
 
 function timeout(result: PaymentResultState): PaymentResultState {
-  if (result.outcome.kind === "pending") {
-    return { outcome: { kind: "failed" }, timedOut: true };
-  }
-
   return { ...result, timedOut: true };
 }
 
@@ -65,26 +76,30 @@ function receiveStatus(result: PaymentResultState, status: CheckoutStatus): Paym
     result.outcome.kind === "missing-reference" ||
     result.outcome.kind === "completed-with-token" ||
     result.outcome.kind === "completed-emailed" ||
-    result.outcome.kind === "refunded"
+    (result.outcome.kind === "refunded" && status.status !== "refund-failed")
   ) {
     return result;
   }
 
-  return { outcome: outcomeForCheckoutStatus(status, result.timedOut), timedOut: result.timedOut };
+  return { outcome: outcomeForCheckoutStatus(status), timedOut: result.timedOut };
 }
 
-function outcomeForCheckoutStatus(status: CheckoutStatus, timedOut: boolean): PaymentOutcome {
+function outcomeForCheckoutStatus(status: CheckoutStatus): PaymentOutcome {
   switch (status.status) {
     case "completed":
       return status.accessToken === undefined
         ? { kind: "completed-emailed" }
         : { kind: "completed-with-token", accessToken: status.accessToken };
+    case "unavailable":
+      return { kind: "unavailable" };
     case "pending":
-      return timedOut ? { kind: "failed" } : { kind: "pending" };
+      return { kind: "pending" };
     case "expired":
     case "not_found":
-      return { kind: "failed" };
+      return { kind: "pending" };
     case "refunded":
       return { kind: "refunded" };
+    case "refund-failed":
+      return { kind: "refund-failed" };
   }
 }

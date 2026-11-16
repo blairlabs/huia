@@ -10,6 +10,7 @@ import { Button } from "@/components/ui/button";
 import { Card, CardPanel, CardHeader, CardTitle } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
 import { Row, Stack } from "@/components/layout";
+import { TicketStatusBadge } from "@/features/tickets/ticket-status-badge";
 import { Text } from "@/components/text";
 import { UndoCheckInDialog } from "@/features/check-in/undo-check-in-dialog";
 import { QrScanner } from "@/features/check-in/qr-scanner";
@@ -118,7 +119,10 @@ export function CheckInPage() {
                   return (
                     <Row key={reg._id} className="justify-between rounded-md border p-2">
                       <Stack gap={0} className="min-w-0">
-                        <span className="text-sm font-medium">{reg.attendeeName}</span>
+                        <Row gap={2}>
+                          <span className="text-sm font-medium">{reg.attendeeName}</span>
+                          <TicketStatusBadge restriction={reg.ticket?.restriction} />
+                        </Row>
                         <Text variant="caption" as="span">
                           {reg.attendeeEmail}
                         </Text>
@@ -127,7 +131,11 @@ export function CheckInPage() {
                         <Button
                           variant="outline"
                           size="sm"
-                          disabled={!reg.ticket || printingRegistrationId === reg._id}
+                          disabled={
+                            !reg.ticket ||
+                            Boolean(reg.ticket.restriction) ||
+                            printingRegistrationId === reg._id
+                          }
                           onClick={() => void printBadge(reg)}
                         >
                           <PrinterIcon size={14} />
@@ -138,14 +146,18 @@ export function CheckInPage() {
                             ticketId={reg.ticket._id}
                             attendeeName={reg.attendeeName}
                           >
-                            <Button variant="outline" size="sm">
+                            <Button
+                              variant="outline"
+                              size="sm"
+                              disabled={Boolean(reg.ticket.restriction)}
+                            >
                               Undo
                             </Button>
                           </UndoCheckInDialog>
                         ) : (
                           <Button
                             size="sm"
-                            disabled={!reg.ticket}
+                            disabled={!reg.ticket || Boolean(reg.ticket.restriction)}
                             onClick={() => reg.ticket && handleManualCheckIn(reg.ticket._id)}
                           >
                             Check in

@@ -265,17 +265,37 @@ function TicketView({ token, data }: { token: string; data: TicketData }) {
                       {event.location ? <Text variant="muted">{event.location}</Text> : null}
                     </Stack>
 
-                    <TicketCode
-                      accessToken={token}
-                      checkedInAt={checkedInAt}
-                      timeZone={org.timeZone}
-                    />
+                    {data.restriction ? (
+                      <Stack gap={2} className="items-center">
+                        <Text variant="subheading">
+                          {data.restriction === "void" ? "Ticket void" : "Ticket suspended"}
+                        </Text>
+                        <Text variant="muted">
+                          {data.restriction === "void"
+                            ? "This ticket no longer permits entry. Contact the organiser with any questions."
+                            : "Entry is suspended because your payment is disputed. Contact the organiser with any questions."}
+                        </Text>
+                        {checkedInAt === null ? null : (
+                          <Text variant="muted">
+                            Checked in at {formatDateTime(checkedInAt, org.timeZone)}
+                          </Text>
+                        )}
+                      </Stack>
+                    ) : (
+                      <TicketCode
+                        accessToken={token}
+                        checkedInAt={checkedInAt}
+                        timeZone={org.timeZone}
+                      />
+                    )}
 
-                    <Text variant="caption" className="-mt-2 text-pretty">
-                      {checkedInAt === null
-                        ? "Show this code at the door to check in."
-                        : "Enjoy the event."}
-                    </Text>
+                    {data.restriction ? null : (
+                      <Text variant="caption" className="-mt-2 text-pretty">
+                        {checkedInAt === null
+                          ? "Show this code at the door to check in."
+                          : "Enjoy the event."}
+                      </Text>
+                    )}
 
                     <Stack gap={0} className="items-center">
                       <span className="font-medium">{registration.attendeeName}</span>

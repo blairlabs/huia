@@ -1,3 +1,4 @@
+import { ConvexError } from "convex/values";
 import type { Doc, Id } from "@/convex/_generated/dataModel";
 import type { MutationCtx } from "@/convex/_generated/server";
 import {
@@ -133,6 +134,14 @@ export async function checkInTicket(
   membershipId: Id<"memberships">,
   options: TicketCheckInOptions = {},
 ): Promise<CheckInOutcome> {
+  if (ticket.restriction) {
+    throw new ConvexError(
+      ticket.restriction.kind === "void"
+        ? "Ticket void: entry is not permitted"
+        : "Ticket suspended: payment is disputed",
+    );
+  }
+
   return await applyTicketCheckInEvent(
     ctx,
     ticket,
@@ -148,6 +157,10 @@ export async function undoTicketCheckIn(
   event: Doc<"events">,
   options: TicketCheckInOptions = {},
 ): Promise<UndoCheckInOutcome> {
+  if (ticket.restriction && ticket.checkIn.kind === "checked-in") {
+    throw new ConvexError("Cannot undo check-in while this Ticket is suspended or void");
+  }
+
   return await applyTicketCheckInEvent(
     ctx,
     ticket,

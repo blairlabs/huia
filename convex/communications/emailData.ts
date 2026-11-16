@@ -23,6 +23,7 @@ export const confirmationData = internalQuery({
 
     return {
       ticketId: ticket._id,
+      restriction: ticket.restriction?.kind ?? null,
       attendeeName: registration.attendeeName,
       attendeeEmail: registration.attendeeEmail,
       eventName: event.name,
@@ -57,6 +58,28 @@ export const waitlistOpenData = internalQuery({
       eventSlug: event.slug,
       contactEmail: event.contactEmail ?? null,
       orgName: org.name,
+    };
+  },
+});
+
+export const checkoutRefundData = internalQuery({
+  args: { checkoutId: v.id("checkoutSessions") },
+  handler: async (ctx, { checkoutId }) => {
+    const checkout = await ctx.db.get("checkoutSessions", checkoutId);
+
+    if (!checkout) return null;
+    const event = await ctx.db.get("events", checkout.eventId);
+    const orgId = event?.orgId ?? checkout.deletedEvent?.orgId;
+    const org = orgId ? await ctx.db.get("organizations", orgId) : null;
+
+    if (!org) return null;
+
+    return {
+      attendeeName: checkout.attendeeName,
+      attendeeEmail: checkout.attendeeEmail,
+      eventName: event?.name ?? checkout.deletedEvent?.name ?? "Deleted Event",
+      orgName: org.name,
+      contactEmail: event?.contactEmail ?? checkout.deletedEvent?.contactEmail ?? null,
     };
   },
 });

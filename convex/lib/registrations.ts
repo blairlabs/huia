@@ -67,13 +67,13 @@ export function buildFieldValuesFromFields(
   return fieldValues;
 }
 
-export async function assertEmailAvailableForEvent(
+export async function findConflictingRegistration(
   ctx: MutationCtx,
   event: Doc<"events">,
   email: string,
   excludeRegistrationId?: Id<"registrations">,
-): Promise<void> {
-  if (event.allowMultipleRegistrationsPerEmail) return;
+): Promise<Doc<"registrations"> | null> {
+  if (event.allowMultipleRegistrationsPerEmail) return null;
 
   let query = ctx.db
     .query("registrations")
@@ -83,9 +83,16 @@ export async function assertEmailAvailableForEvent(
     query = query.filter((q) => q.neq(q.field("_id"), excludeRegistrationId));
   }
 
-  const existing = await query.first();
+  return await query.first();
+}
 
-  if (existing) {
+export async function assertEmailAvailableForEvent(
+  ctx: MutationCtx,
+  event: Doc<"events">,
+  email: string,
+  excludeRegistrationId?: Id<"registrations">,
+): Promise<void> {
+  if (await findConflictingRegistration(ctx, event, email, excludeRegistrationId)) {
     throw new ConvexError("This email is already registered for this event");
   }
 }

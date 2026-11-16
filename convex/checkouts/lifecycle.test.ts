@@ -9,6 +9,7 @@ import { SESSION_ATTACH_LEASE_MS, TICKET_HANDOFF_WINDOW_MS } from "@/shared/limi
 import schema from "@/convex/schema";
 import {
   insertDiscountCode,
+  insertAdmin,
   insertEvent,
   insertOrganization,
   nextSubmissionKey,
@@ -599,4 +600,148 @@ test("a completed discounted Checkout keeps its consumed use and closes its Tick
   expect(state.checkout?.status).toBe("completed");
   expect(state.checkout?.detail).toMatchObject({ kind: "completed", ticketHandoffOpen: false });
   expect(state.code?.usedCount).toBe(1);
+});
+
+test.each([
+  { firstSession: "cs_older_paid", multiple: false, registrations: 1 },
+  { firstSession: "cs_newer_paid", multiple: false, registrations: 1 },
+  { firstSession: "cs_older_paid", multiple: true, registrations: 2 },
+  { firstSession: "cs_newer_paid", multiple: true, registrations: 2 },
+])(
+  "late payments respect email uniqueness with $firstSession first and multiple=$multiple",
+  async ({ firstSession, multiple, registrations }) => {
+    const { t, event, prepared } = await preparePaidCheckout("late@example.com", {
+      allowMultipleRegistrationsPerEmail: multiple,
+    });
+
+    await t.mutation(internal.checkouts.lifecycle.attachSession, {
+      checkoutId: prepared.checkoutId,
+      stripeSessionId: "cs_older_paid",
+    });
+    vi.advanceTimersByTime(CHECKOUT_TTL_MS + 1);
+    await t.mutation(internal.checkouts.lifecycle.releaseIfLapsed, {
+      checkoutId: prepared.checkoutId,
+    });
+    const second = await prepareForEvent(t, event.slug, "late@example.com");
+
+    if (second.kind !== "paid") throw new Error("Expected a paid Checkout");
+    await t.mutation(internal.checkouts.lifecycle.attachSession, {
+      checkoutId: second.checkoutId,
+      stripeSessionId: "cs_newer_paid",
+    });
+    await t.mutation(internal.checkouts.lifecycle.complete, { stripeSessionId: firstSession });
+    const otherSession = firstSession === "cs_older_paid" ? "cs_newer_paid" : "cs_older_paid";
+
+    const completed = await t.mutation(internal.checkouts.lifecycle.complete, {
+      stripeSessionId: otherSession,
+    });
+
+    expect(Boolean(completed?.accessToken)).toBe(multiple);
+    expect(Boolean(completed?.refunded)).toBe(!multiple);
+    expect(
+      await t.mutation(internal.checkouts.lifecycle.complete, { stripeSessionId: otherSession }),
+    ).toEqual(completed);
+    expect(await t.run(async (ctx) => await ctx.db.query("registrations").take(10))).toHaveLength(
+      registrations,
+    );
+  },
+);
+
+test("deleting an Event expires attached Checkouts and retains a late-payment refund path", async () => {
+  const { t, event, prepared } = await preparePaidCheckout("deleted@example.com");
+  await t.run(
+    async (ctx) => await ctx.db.patch("events", event._id, { contactEmail: "contact@example.com" }),
+  );
+  const user = await t.run(async (ctx) => (await insertAdmin(ctx, event.orgId)).user);
+  await t.mutation(internal.checkouts.lifecycle.attachSession, {
+    checkoutId: prepared.checkoutId,
+    stripeSessionId: "cs_deleted_event",
+  });
+  await t
+    .withIdentity({ subject: user.subject })
+    .mutation(api.events.remove, { eventId: event._id });
+  await t.mutation(internal.events.cascadeDelete, { eventId: event._id });
+
+  const checkout = await t.run(
+    async (ctx) => await ctx.db.get("checkoutSessions", prepared.checkoutId),
+  );
+
+  expect(checkout).not.toBeNull();
+  expect(
+    (await t.run(async (ctx) => await ctx.db.system.query("_scheduled_functions").take(100))).some(
+      (job) => job.name.includes("expireSupersededSession"),
+    ),
+  ).toBe(true);
+  expect(
+    await t.mutation(internal.checkouts.lifecycle.complete, {
+      stripeSessionId: "cs_deleted_event",
+    }),
+  ).toEqual({ refunded: true });
+  expect(
+    await t.query(api.checkouts.lifecycle.statusBySession, { stripeSessionId: "cs_deleted_event" }),
+  ).toMatchObject({ status: "refunded", contactEmail: "contact@example.com" });
+});
+
+test("a Session attached after Event deletion is expired and can still be refunded", async () => {
+  const { t, event, prepared } = await preparePaidCheckout("attach-after-delete@example.com");
+  await t.mutation(internal.events.cascadeDelete, { eventId: event._id });
+  await t.mutation(internal.checkouts.lifecycle.attachSession, {
+    checkoutId: prepared.checkoutId,
+    stripeSessionId: "cs_attach_after_delete",
+  });
+  expect(
+    await t.mutation(internal.checkouts.lifecycle.complete, {
+      stripeSessionId: "cs_attach_after_delete",
+    }),
+  ).toEqual({ refunded: true });
+  expect(await t.run(async (ctx) => await ctx.db.query("registrations").take(10))).toEqual([]);
+});
+
+test("a failed refund is visible to the buyer after Event deletion", async () => {
+  const { t, event, prepared } = await preparePaidCheckout("failed-deleted@example.com");
+  await t.mutation(internal.checkouts.lifecycle.attachSession, {
+    checkoutId: prepared.checkoutId,
+    stripeSessionId: "cs_failed_deleted",
+  });
+  await t.mutation(internal.events.cascadeDelete, { eventId: event._id });
+  await t.mutation(internal.checkouts.lifecycle.complete, { stripeSessionId: "cs_failed_deleted" });
+  await t.mutation(internal.checkouts.lifecycle.markRefundFailed, {
+    checkoutId: prepared.checkoutId,
+  });
+  expect(
+    await t.query(api.checkouts.lifecycle.statusBySession, {
+      stripeSessionId: "cs_failed_deleted",
+    }),
+  ).toMatchObject({ status: "refund-failed" });
+  expect(
+    await t.query(internal.communications.emailData.checkoutRefundData, {
+      checkoutId: prepared.checkoutId,
+    }),
+  ).toMatchObject({ attendeeEmail: "failed-deleted@example.com", eventName: event.name });
+});
+
+test("deleting an Event does not retrieve long-expired Stripe Sessions", async () => {
+  const { t, event, prepared } = await preparePaidCheckout("old-expired@example.com");
+  await t.mutation(internal.checkouts.lifecycle.attachSession, {
+    checkoutId: prepared.checkoutId,
+    stripeSessionId: "cs_long_expired",
+  });
+  vi.advanceTimersByTime(CHECKOUT_TTL_MS + 1);
+  await t.mutation(internal.checkouts.lifecycle.releaseIfLapsed, {
+    checkoutId: prepared.checkoutId,
+  });
+  await t.run(
+    async (ctx) =>
+      await ctx.db.patch("checkoutSessions", prepared.checkoutId, { stripeExpiresAt: 1 }),
+  );
+  await t.mutation(internal.events.cascadeDelete, { eventId: event._id });
+
+  const jobs = await t.run(
+    async (ctx) => await ctx.db.system.query("_scheduled_functions").take(100),
+  );
+
+  expect(jobs.filter((job) => job.name.includes("expireSupersededSession"))).toHaveLength(0);
+  expect(
+    await t.run(async (ctx) => await ctx.db.get("checkoutSessions", prepared.checkoutId)),
+  ).not.toBeNull();
 });

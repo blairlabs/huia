@@ -12,7 +12,10 @@ export const waitlistEmailReason = v.union(
 
 export type WaitlistEmailReason = Infer<typeof waitlistEmailReason>;
 
-type WaitlistEvent = Pick<Doc<"events">, "status" | "capacity" | "registeredCount" | "heldCount">;
+type WaitlistEvent = Pick<
+  Doc<"events">,
+  "status" | "capacity" | "registeredCount" | "heldCount" | "deletingAt"
+>;
 
 export function canJoinWaitlist(event: WaitlistEvent): boolean {
   return (
@@ -21,7 +24,9 @@ export function canJoinWaitlist(event: WaitlistEvent): boolean {
 }
 
 export function canEmailWaitlist(event: WaitlistEvent): boolean {
-  return isAcceptingRegistrations(event.status) && !isEventFull(event);
+  return (
+    event.deletingAt === undefined && isAcceptingRegistrations(event.status) && !isEventFull(event)
+  );
 }
 
 export async function queueWaitlistEmails(

@@ -1,0 +1,70 @@
+# Stripe setup and payment recovery
+
+Lectern uses one Stripe account for paid Events. Stripe hosts Checkout; Convex receives payment and dispute webhooks. The frontend image and the Convex backend are separate deployments.
+
+## Configure the Stripe account
+
+1. Create a restricted API key for the intended Stripe account and environment. Grant Checkout Sessions read and write, PaymentIntents read, Charges read, Disputes read, and Refunds read and write. Refund status checks require read access as well as refund creation.
+2. Set `STRIPE_SECRET_KEY` on the matching Convex deployment. Keep this key out of frontend variables and container build arguments.
+3. Set `APP_URL` to the public HTTPS origin where Lectern runs. Checkout return links and email links use this value.
+4. Configure `RESEND_API_KEY` and `EMAIL_FROM` for the verified sender. The local mailbox transport is available only on a local Convex deployment.
+5. Add a snapshot webhook destination at `https://<deployment>.convex.site/webhooks/stripe`. Use the Convex **site** URL, not its cloud API URL or the frontend URL.
+6. Set the destination's API version to `2026-10-28.endive`, matching `convex/lib/stripeApiVersion.ts`.
+7. Subscribe the destination to these events:
+
+   - `checkout.session.completed`
+   - `checkout.session.async_payment_succeeded`
+   - `checkout.session.async_payment_failed`
+   - `checkout.session.expired`
+   - `charge.dispute.created`
+   - `charge.dispute.updated`
+   - `charge.dispute.closed`
+
+8. Set `STRIPE_WEBHOOK_SECRET` to that destination's signing secret on the same Convex deployment.
+9. In Lectern, configure a Notification destination and enable **Payment dispute updated**, **Payment refunded**, and **Refund failed**. Notifications reach configured destinations, not every Admin automatically.
+
+Keep the deployment’s canonical URL stable while Checkouts are outstanding. Reconcile those payments before changing it, because the URL identifies the deployment in Session metadata.
+
+Test and live Stripe environments have separate keys, destinations, and signing secrets. Never use the emulator key for a cloud deployment. `STRIPE_API_BASE_URL` affects only local deployments.
+
+Stripe documents [restricted keys](https://docs.stripe.com/keys), [snapshot webhook destinations](https://docs.stripe.com/webhooks), and [dispute states](https://docs.stripe.com/api/disputes/object).
+
+## Verify a release
+
+1. Run `pnpm check:changed` and `pnpm build` before release.
+2. Deploy the reviewed Convex backend and frontend image to the intended environment. The image publishing workflow builds the frontend image; it does not deploy Convex functions or configure Stripe webhooks.
+3. Verify that the Stripe destination has all seven subscriptions and the matching API version and signing secret. An existing destination needs the dispute subscriptions added explicitly.
+4. In a Stripe sandbox, complete a paid Registration. Confirm that Lectern issues one Ticket, sends its confirmation email, and acknowledges a repeated webhook without creating another Registration.
+5. Test a delayed payment method. A completed Session can remain unpaid while the payment processes; Lectern must keep that payment pending.
+6. Open a formal test dispute. Confirm that the Ticket becomes Suspended, its QR code disappears, manual check-in is blocked, and the configured Notification arrives.
+7. Resolve the test dispute in the Organisation's favour. Confirm that entry stays suspended until an Admin restores or permanently voids the Ticket. A buyer win permanently voids it.
+
+The success page checks Stripe after 60 seconds, then every 15 seconds while visible for up to five minutes. It then offers **Check payment status**. A timeout or failed Stripe lookup is not proof that payment failed.
+
+## Investigate a paid buyer without a Ticket
+
+1. Find the payment and Checkout Session in the correct Stripe environment.
+2. Read `client_reference_id` or `metadata.checkoutId` on the Session to identify the Lectern Checkout.
+3. Inspect the webhook delivery and Convex logs. HTTP 200 acknowledges a processed event, successful duplicate, or a Session belonging to another application or deployment. New Sessions carry a deployment marker; older Sessions are matched against local Checkout records. HTTP 500 requests another delivery because processing failed. HTTP 400 rejects an invalid signature or unavailable signing configuration.
+4. Restore missing configuration or fix the reported processing error, then resend the event from Stripe. Completion is idempotent.
+5. If the Event was deleted, inspect the retained Checkout payment record and refund. Open Sessions are expired during deletion; payments that still succeed enter the refund path instead of creating a Registration.
+
+Deleting an Event retains Checkout payment records for late-payment and refund recovery. It does not automatically refund Registrations whose payments completed before deletion. Deleting an individual Registration does not issue a refund either.
+
+## Recover a failed refund
+
+1. Open the payment in Stripe and inspect its refund history before taking another action.
+2. If a refund is still pending, wait for its outcome. Do not create a second refund.
+3. If no successful or pending full refund exists, resolve the reported Stripe error and issue the remaining refund through Stripe. Confirm that the full payment has been returned.
+4. After verifying the Stripe outcome and the target Convex deployment, use `checkouts/lifecycle:markRefunded` with the Checkout ID to record a successful refund. Do not mark a refund successful before Stripe confirms it.
+5. Confirm that the buyer receives the refund outcome email and the configured Notification destination receives the update.
+
+Lectern retries temporary refund failures and checks pending refunds. After those attempts fail, the success page and buyer email request help instead of promising that a refund is on its way. The retained Checkout and its PaymentIntent identify the payment even after Event deletion.
+
+## Resolve disputes
+
+Use Stripe to submit evidence, accept a dispute, and inspect appeal deadlines. Lectern records formal dispute and appeal states and controls Ticket validity.
+
+A Ticket stays suspended while any dispute on its payment remains unresolved. After all disputes are won, an Admin can restore or permanently void it. If Lectern first learns of a dispute after it was won, the Ticket is still suspended until an Admin makes that decision. Voiding before the Event starts releases the place through the existing Waitlist flow, preserves the Registration and check-in history, and does not itself issue a refund.
+
+Preliminary inquiries, early fraud warnings, and prevented disputes do not change Ticket validity. Refunds initiated independently in the Stripe Dashboard do not automatically revoke Tickets; handle the Registration explicitly. Bans across future Events are outside this workflow.

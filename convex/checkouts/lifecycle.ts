@@ -2,7 +2,7 @@ import { limitPublicSubmission } from "@/convex/lib/publicSubmissions";
 import { v, ConvexError } from "convex/values";
 import { internal } from "@/convex/_generated/api";
 import type { Doc, Id } from "@/convex/_generated/dataModel";
-import { env, internalMutation, query } from "@/convex/_generated/server";
+import { env, internalMutation, internalQuery, query } from "@/convex/_generated/server";
 import type { MutationCtx, QueryCtx } from "@/convex/_generated/server";
 import { participantAnswers } from "@/convex/schema";
 import { findDiscountCode, reserveDiscountUse, resolveDiscount } from "@/convex/discountCodes";
@@ -30,6 +30,7 @@ import { isAcceptingRegistrations } from "@/shared/event-status";
 import { checkoutHoldsSeat, isCheckoutAttemptKey } from "@/shared/checkout-attempt";
 import {
   assertEmailAvailableForEvent,
+  findConflictingRegistration,
   confirmRegistration,
   type FieldValues,
   validateAndBuildFieldValues,
@@ -614,11 +615,15 @@ export const releaseIfLapsed = internalMutation({
 });
 
 export const complete = internalMutation({
-  args: { stripeSessionId: v.string() },
-  handler: async (ctx, { stripeSessionId }) => {
+  args: { stripeSessionId: v.string(), stripePaymentIntentId: v.optional(v.string()) },
+  handler: async (ctx, { stripeSessionId, stripePaymentIntentId }) => {
     const checkout = await checkoutByStripeSession(ctx, stripeSessionId);
 
     if (!checkout) return null;
+
+    if (stripePaymentIntentId) {
+      await ctx.db.patch("checkoutSessions", checkout._id, { stripePaymentIntentId });
+    }
 
     const now = Date.now();
     const state = deriveCheckoutState(checkout, now);
@@ -633,15 +638,27 @@ export const complete = internalMutation({
         .withIndex("by_registration", (q) => q.eq("registrationId", registrationId))
         .unique();
 
-      return ticket ? { accessToken: ticket.accessToken } : null;
+      return ticket ? { accessToken: ticket.accessToken } : { alreadyCompleted: true as const };
     }
 
     const event = await ctx.db.get("events", checkout.eventId);
+
+    if (checkout.deletedEvent || event?.deletingAt !== undefined) {
+      await applyCheckoutEvent(ctx, checkout, { type: "checkout-refunded", now, stripeSessionId });
+
+      return { refunded: true as const };
+    }
 
     if (!event) {
       console.error("Checkout completed for a missing event", checkout._id);
 
       return null;
+    }
+
+    if (await findConflictingRegistration(ctx, event, checkout.attendeeEmail)) {
+      await applyCheckoutEvent(ctx, checkout, { type: "checkout-refunded", now, stripeSessionId });
+
+      return { refunded: true as const };
     }
 
     const seatHeld = state.kind === "pending" && state.seatHeld;
@@ -795,7 +812,11 @@ export const statusBySession = query({
 
     const state = deriveCheckoutState(checkout, checkout.expiresAt);
 
-    if (state.kind === "completed" && state.ticketHandoff === "open") {
+    const contact = checkout.deletedEvent
+      ? { contactEmail: checkout.deletedEvent.contactEmail }
+      : {};
+
+    if (state.kind === "completed") {
       const registrationId = state.registrationId;
 
       const ticket = await ctx.db
@@ -803,12 +824,44 @@ export const statusBySession = query({
         .withIndex("by_registration", (q) => q.eq("registrationId", registrationId))
         .unique();
 
+      if (!ticket) return { status: "unavailable" as const, ...contact };
+
       return {
         status: "completed" as const,
-        accessToken: ticket?.accessToken,
+        ...contact,
+        accessToken: state.ticketHandoff === "open" ? ticket.accessToken : undefined,
       };
     }
 
-    return { status: state.kind };
+    if (state.kind === "refunded" && state.refundFailed)
+      return { status: "refund-failed" as const, ...contact };
+
+    return { status: state.kind, ...contact };
+  },
+});
+
+export const ownsStripeSession = internalQuery({
+  args: {
+    stripeSessionId: v.string(),
+    checkoutId: v.optional(v.string()),
+    deployment: v.optional(v.string()),
+  },
+  returns: v.boolean(),
+  handler: async (ctx, args) => {
+    if (args.deployment) return args.deployment === env.CONVEX_CLOUD_URL;
+
+    if (await checkoutByStripeSession(ctx, args.stripeSessionId)) return true;
+
+    const checkoutId = args.checkoutId
+      ? ctx.db.normalizeId("checkoutSessions", args.checkoutId)
+      : null;
+
+    if (!checkoutId) return false;
+    const checkout = await ctx.db.get("checkoutSessions", checkoutId);
+
+    return (
+      checkout !== null &&
+      (!checkout.stripeSessionId || checkout.stripeSessionId === args.stripeSessionId)
+    );
   },
 });

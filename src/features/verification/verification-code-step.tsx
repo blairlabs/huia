@@ -5,6 +5,7 @@ import { Button } from "@/components/ui/button";
 import { Field, FieldDescription, FieldError, FieldLabel } from "@/components/ui/field";
 import { OTPField, OTPFieldInput } from "@/components/ui/otp-field";
 import { getUserErrorMessage } from "@/lib/errors";
+import { reportUnexpectedError } from "@/lib/error-tracking";
 import { toast, toastError } from "@/lib/toast";
 import { VERIFICATION_CODE_LENGTH } from "@/shared/verification-code";
 
@@ -42,6 +43,7 @@ export function VerificationCodeStep({
         firstInputRef.current?.focus();
       }
     } catch (err) {
+      reportUnexpectedError(err);
       setError(getUserErrorMessage(err, "Could not check the code"));
     } finally {
       setVerifying(false);

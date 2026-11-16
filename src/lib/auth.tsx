@@ -4,6 +4,7 @@ import { ConvexProviderWithAuth, useConvexAuth, useMutation } from "convex/react
 import { api } from "@/convex/_generated/api";
 import { convex } from "@/lib/convex";
 import { env } from "@/lib/env";
+import { reportUnexpectedError } from "@/lib/error-tracking";
 import {
   AuthContext,
   AuthSessionContext,
@@ -14,6 +15,7 @@ import {
   beginSignIn,
   completeSignIn,
   findAuthConfig,
+  isExpectedSignInFailure,
   readSession,
   refreshSession,
   writeSession,
@@ -145,6 +147,8 @@ export function AppAuthProvider({ children }: { children: ReactNode }) {
         writeSession(next);
         dispatch({ type: "callback-succeeded", session: next });
       } catch (cause: unknown) {
+        if (!isExpectedSignInFailure(cause)) reportUnexpectedError(cause);
+
         dispatch({
           type: "callback-failed",
           message: cause instanceof Error ? cause.message : "Sign-in failed.",

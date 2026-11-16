@@ -1,7 +1,10 @@
+import { isNotFound, isRedirect } from "@tanstack/react-router";
 import { z } from "zod";
 import { convexErrorMessageSchema } from "@/shared/convex-error";
 
 const CONVEX_ERROR_MARKER = "Uncaught ConvexError:";
+
+const CONVEX_FUNCTION = /\[CONVEX [AMQ]\(([^)\s]+)\)\]/;
 
 const CONVEX_ERROR_INLINE_TRAILERS = [" at handler ", " Called by client"];
 
@@ -39,6 +42,14 @@ type ErrorWithData = {
 
 export function isUserFacingConvexError(cause: unknown) {
   return getConvexErrorData(cause) !== null || getConvexErrorMessage(cause) !== null;
+}
+
+export function isUnexpectedError(cause: unknown): boolean {
+  return !isUserFacingConvexError(cause) && !isNotFound(cause) && !isRedirect(cause);
+}
+
+export function convexFunctionName(cause: unknown): string | undefined {
+  return cause instanceof Error ? CONVEX_FUNCTION.exec(cause.message)?.[1] : undefined;
 }
 
 export function getUserErrorMessage(cause: unknown, fallback: string) {

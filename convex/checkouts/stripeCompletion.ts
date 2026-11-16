@@ -1,4 +1,3 @@
-import { ConvexError } from "convex/values";
 import { z } from "zod";
 import type Stripe from "stripe";
 import { internal } from "@/convex/_generated/api";
@@ -43,7 +42,7 @@ export async function completeWebhookPayment(
   });
 
   if (owned) {
-    throw new ConvexError(
+    throw new Error(
       "Stripe payment could not be applied: Checkout or Event not found. Retry delivery.",
     );
   }

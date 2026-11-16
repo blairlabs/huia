@@ -1,0 +1,87 @@
+# Error tracking
+
+Lectern can report bugs and broken configuration to any tracker that speaks the Sentry protocol: Sentry, GlitchTip or self-hosted Sentry. It is off until you configure it.
+
+Error tracking is for whoever runs the deployment. Business events an Admin can act on, such as a dispute or a failed refund, go to Notifications instead.
+
+## Browser
+
+Set these when you build the frontend image. They are build arguments, like `VITE_CONVEX_URL`, so each deployment builds its own image.
+
+| Variable              | Purpose                                                           |
+| --------------------- | ----------------------------------------------------------------- |
+| `VITE_SENTRY_DSN`     | Turns browser reporting on. Without it the SDK is never loaded.   |
+| `VITE_SENTRY_RELEASE` | Release name sent with each event, such as the commit SHA.        |
+| `SENTRY_AUTH_TOKEN`   | Uploads sourcemaps. Pass it as a BuildKit secret, never an `ARG`. |
+| `SENTRY_ORG`          | Organisation slug for the sourcemap upload.                       |
+| `SENTRY_PROJECT`      | Project slug for the sourcemap upload.                            |
+| `SENTRY_URL`          | Tracker URL for the upload. Leave unset for sentry.io.            |
+
+```sh
+docker build \
+  --build-arg VITE_SENTRY_DSN=https://key@errors.example.com/1 \
+  --build-arg VITE_SENTRY_RELEASE="$(git rev-parse HEAD)" \
+  --build-arg SENTRY_ORG=example --build-arg SENTRY_PROJECT=lectern \
+  --build-arg SENTRY_URL=https://errors.example.com \
+  --secret id=sentry_auth_token,env=SENTRY_AUTH_TOKEN \
+  .
+```
+
+Sourcemaps are built only when the token, organisation and project are all set. They are uploaded and then deleted, so the image never serves them. The publish workflow passes the token only for pushes to `main`, never for pull requests.
+
+The browser reports errors only. It records no performance traces, no session replays, no console output and no clicks or typing.
+
+## Convex backend
+
+Lectern has no backend reporting code. Turn on Convex's own exception reporting and give it the same DSN:
+
+- **Self-hosted Convex**: available without a paid plan. Create the sink with the deployment's admin key:
+
+  ```sh
+  curl -X POST "$CONVEX_URL/api/v1/create_log_stream" \
+    -H "Authorization: Convex $CONVEX_ADMIN_KEY" -H "Content-Type: application/json" \
+    -d '{"logStreamType":"sentry","dsn":"https://key@errors.example.com/2"}'
+  ```
+
+- **Convex Cloud Pro**: Deployment Settings → Integrations → Sentry.
+- **Convex Cloud free**: not available. Server bugs reach the tracker only through the browser, as described below, and the full error stays in the Convex dashboard logs.
+
+## What reaches the tracker
+
+**From the browser**, for an error that is not a message meant for the person using Lectern:
+
+- the error message and stack, with email addresses replaced by `[email]`;
+- page and request URLs, with the query string and fragment removed and `/t/<token>` replaced by `/t/:token`;
+- navigation and network breadcrumbs, scrubbed the same way;
+- the browser and operating system.
+
+Convex hides the message of a server error from the browser in production. The browser event then carries only the Convex function name (tagged `convex_function`) and a Request ID. Search the Convex dashboard logs for that Request ID to see the full error.
+
+The browser never sends a user id, cookies, request bodies or form input.
+
+**From Convex**, the built-in integration sends, for every failed function call:
+
+- the error message and stack;
+- any `ConvexError` data, which is a message string or a list of `{ path, message }` validation issues;
+- `user.id`, the caller's `issuer|subject` from the sign-in provider (Admins only, since Participants don't sign in);
+- `user.ip_address`, for every caller, Participants included;
+- tags for the function name, function type and Request ID.
+
+It reports every thrown `ConvexError` too, including messages meant for the person using Lectern, such as "Event not found". A failed webhook is reported twice, once for the action and once for the HTTP action.
+
+Lectern keeps email addresses, Participant Field answers and Ticket tokens out of its own error messages. Two kinds of message can still carry them: a Convex argument validation error quotes the rejected value, and an error from Stripe or Resend may quote an address.
+
+## Required tracker settings
+
+The backend integration has no scrubbing hook, so set these in the tracker:
+
+1. Turn off IP address storage. In Sentry: Project Settings → Security & Privacy → Prevent Storing of IP Addresses. Check that your GlitchTip version has an equivalent before relying on it.
+2. Turn on server-side data scrubbing for email addresses. GlitchTip's scrubbing is less thorough than Sentry's.
+3. Add an inbound filter that drops events whose message contains `Uncaught ConvexError`, so expected failures don't bury real ones or use up your quota.
+4. Configure the sign-in provider to issue an opaque subject. In Authentik, keep the OAuth2 provider's subject mode on the hashed user ID. A subject based on email or username sends that value with every Admin error.
+
+## Known gaps
+
+- An error thrown in the first moments of a page load, before the SDK finishes loading, is missed unless React catches it.
+- Errors in the Start server, such as a failure while rendering a page on the server, are not reported. Check the frontend container's logs.
+- A wrong `STRIPE_WEBHOOK_SECRET` makes every webhook return 400 without an error report, because anyone can send a request with a bad signature. Stripe emails the account owner when a webhook endpoint keeps failing. Keep those emails on.

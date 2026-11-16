@@ -47,6 +47,8 @@ const tokenResponseSchema = z.object({
 
 type TokenResponse = z.infer<typeof tokenResponseSchema>;
 
+const SIGN_IN_STATE_ERROR = "SignInStateError";
+
 class TokenError extends Error {
   readonly code: string | undefined;
 
@@ -172,6 +174,13 @@ function sessionFromToken(token: TokenResponse): Session {
   };
 }
 
+export function isExpectedSignInFailure(cause: unknown): boolean {
+  return (
+    (cause instanceof Error && cause.name === SIGN_IN_STATE_ERROR) ||
+    (cause instanceof TokenError && cause.code === "invalid_grant")
+  );
+}
+
 export async function completeSignIn(
   config: AuthConfig,
   code: string,
@@ -181,7 +190,9 @@ export async function completeSignIn(
   window.sessionStorage.removeItem(PKCE_KEY);
 
   if (!pending || pending.state !== state) {
-    throw new Error("Sign-in state did not match. Try again.");
+    throw Object.assign(new Error("Sign-in state did not match. Try again."), {
+      name: SIGN_IN_STATE_ERROR,
+    });
   }
 
   const token = await requestToken(config, {

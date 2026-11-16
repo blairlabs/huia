@@ -2,6 +2,7 @@ import { useReducer, useRef } from "react";
 import { toast } from "@/lib/toast";
 import { chunk } from "@/lib/chunk";
 import { getUserErrorMessage } from "@/lib/errors";
+import { reportUnexpectedError } from "@/lib/error-tracking";
 import {
   initialCsvImportState,
   csvImportReducer,
@@ -109,6 +110,7 @@ export function useCsvImport<TCsv, TRow>({
         onClear?.();
       }
     } catch (err) {
+      reportUnexpectedError(err);
       toast.error(
         `${getUserErrorMessage(err, importErrorFallback)} ${partialImportMessage(
           importedCount,

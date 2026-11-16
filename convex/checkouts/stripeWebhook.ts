@@ -17,11 +17,7 @@ export const handleWebhook = internalAction({
   handler: async (ctx, { payload, signature }): Promise<boolean> => {
     const secret = env.STRIPE_WEBHOOK_SECRET;
 
-    if (!secret) {
-      console.error("STRIPE_WEBHOOK_SECRET not configured");
-
-      return false;
-    }
+    if (!secret) throw new Error("STRIPE_WEBHOOK_SECRET is not configured");
 
     const stripe = getStripe();
     let event;

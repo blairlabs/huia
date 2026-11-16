@@ -79,7 +79,7 @@ The most Participants an Event will register. Unlimited by default; when limited
 _Avoid_: Limit, quota, maximum attendees
 
 **Full**:
-An Event with no places left, counting Seat holds. Deleting a Registration, releasing a Seat hold, voiding a Ticket before the start, or raising Capacity can free a place.
+An Event with no free places, including Seat holds. Deleting a Registration, releasing a hold, voiding a Ticket before the start, or raising Capacity frees a place.
 _Avoid_: Sold out, at capacity, closed
 
 **Waitlist Entry**:
@@ -109,7 +109,7 @@ A code that reduces an Event's ticket price by a percentage, by a fixed amount, 
 _Avoid_: Coupon, promo code, voucher
 
 **Checkout**:
-A paid Registration in progress, with status pending, completed, expired, or refunded. Completion creates the Registration, or refunds the payment if the Event is Full; free Registrations skip Checkout.
+A paid Registration, pending, completed, expired, or refunded. Completion creates the Registration or refunds an unfulfillable payment. Free Registrations skip Checkout.
 _Avoid_: Order, cart, payment
 
 **Seat hold**:
@@ -129,7 +129,7 @@ _Avoid_: Pass, badge (badge is a printable)
 A Ticket blocked from entry that reserves its place. After an organiser win, an Admin can restore or void it.
 
 **Void Ticket**:
-A permanently invalid Ticket that retains its Registration and Check-in history. Voiding before the Event starts frees the place without issuing a refund.
+A permanently invalid Ticket retaining its Registration and Check-in history. Voiding before the Event starts frees the place without a refund.
 
 **Rolling QR code**:
 The QR code on a Ticket. It changes every 30 seconds, so a screenshot stops working.

@@ -1,14 +1,25 @@
 import { countRegistrations, isEventFull, spotsRemaining } from "@/shared/seats";
-import { limitPublicSubmission } from "@/convex/lib/publicSubmissions";
 import { isActiveParticipantField } from "@/shared/participant-field-state";
 import { v, ConvexError } from "convex/values";
 import { paginationOptsValidator } from "convex/server";
 import { z } from "zod";
 import { internal } from "@/convex/_generated/api";
-import { action, internalQuery, mutation, query } from "@/convex/_generated/server";
+import {
+  action,
+  internalMutation,
+  internalQuery,
+  mutation,
+  query,
+} from "@/convex/_generated/server";
 import type { Doc, Id } from "@/convex/_generated/dataModel";
 import type { MutationCtx, QueryCtx } from "@/convex/_generated/server";
 import { participantAnswers } from "@/convex/schema";
+import {
+  checkVerificationCode,
+  consumeVerificationCode,
+  type VerificationCodeRejected,
+} from "@/convex/lib/verificationCodes";
+import { verificationCodeSchema } from "@/shared/verification-code";
 import { requireAdmin } from "@/convex/lib/auth";
 import { countRegistrationDays } from "@/convex/lib/registrationDays";
 import { listActiveParticipantFields, listParticipantFields } from "@/convex/lib/participantFields";
@@ -21,16 +32,18 @@ import {
 import { isAcceptingRegistrations } from "@/shared/event-status";
 import { checkInTicket, undoTicketCheckIn } from "@/convex/lib/checkIn";
 import {
+  reserveConfirmationResend,
   sendConfirmationResend,
   type ConfirmationResendTarget,
 } from "@/convex/lib/confirmationResends";
+import { emailSuppressionMessage } from "@/shared/email-suppression";
 import type { ConfirmationSendResult } from "@/shared/confirmation-email";
 import { CAPPED_LIST_READ_LIMIT, toCappedList } from "@/shared/capped-list";
 import { answerHasValue, participantAnswersSchema } from "@/shared/participant-answers";
 import { personEmailSchema, personNameSchema, personSchema } from "@/shared/person";
 import { zid } from "convex-helpers/server/zod4";
 import { parseOrThrow, userFacingErrorMessage, zMutation } from "@/convex/lib/zodMutations";
-import { assertSeatsAvailable, reclaimLapsedHolds } from "@/convex/lib/capacity";
+import { reclaimLapsedHolds, reserveSeats } from "@/convex/lib/capacity";
 import {
   eventDashboardUrl,
   scheduleEventNotification,
@@ -39,6 +52,7 @@ import { notifyCapacityChange } from "@/convex/lib/capacityChange";
 import {
   assertEmailAvailableForEvent,
   buildFieldValuesFromFields,
+  findConflictingRegistration,
   confirmRegistration,
   insertRegistrationWithTicket,
   joinTicketsForRegistrationPage,
@@ -67,6 +81,7 @@ export const register = zMutation({
     attendeeName: personNameSchema,
     attendeeEmail: personEmailSchema,
     answers: participantAnswersSchema,
+    verificationCode: verificationCodeSchema,
   }),
   handler: async (ctx, args) => {
     const { event } = await requirePublicEventBySlug(ctx, args.eventSlug);
@@ -79,19 +94,32 @@ export const register = zMutation({
       throw new ConvexError("This event requires payment; use checkout");
     }
 
-    await assertEmailAvailableForEvent(ctx, event, args.attendeeEmail);
+    const check = await checkVerificationCode(ctx, {
+      eventId: event._id,
+      email: args.attendeeEmail,
+      code: args.verificationCode,
+    });
+
+    if (check.kind === "code-rejected") return check;
+
+    if (await findConflictingRegistration(ctx, event, args.attendeeEmail)) {
+      return { kind: "already-registered" as const };
+    }
+
     const fieldValues = await validateAndBuildFieldValues(ctx, event, args.answers);
 
-    await assertSeatsAvailable(ctx, event);
+    if (!(await reserveSeats(ctx, event))) return { kind: "full" as const };
 
-    await limitPublicSubmission(ctx, event._id);
+    await consumeVerificationCode(ctx, check.verificationCodeId);
 
-    return await confirmRegistration(ctx, {
+    const registered = await confirmRegistration(ctx, {
       event,
       name: args.attendeeName,
       email: args.attendeeEmail,
       fieldValues,
     });
+
+    return { kind: "registered" as const, ...registered };
   },
 });
 
@@ -641,6 +669,60 @@ export const resendConfirmation = action({
     );
 
     return await sendConfirmationResend(ctx, target);
+  },
+});
+
+export const reserveVerifiedTicketResend = internalMutation({
+  args: { eventSlug: v.string(), email: v.string(), verificationCode: v.string() },
+  handler: async (ctx, args) => {
+    const { event } = await requirePublicEventBySlug(ctx, args.eventSlug);
+    const email = parseOrThrow(personEmailSchema, args.email);
+
+    const check = await checkVerificationCode(ctx, {
+      eventId: event._id,
+      email,
+      code: parseOrThrow(verificationCodeSchema, args.verificationCode),
+    });
+
+    if (check.kind === "code-rejected") return check;
+
+    const reg = await ctx.db
+      .query("registrations")
+      .withIndex("by_event_and_email", (q) => q.eq("eventId", event._id).eq("attendeeEmail", email))
+      .first();
+
+    const ticket = reg ? await ticketForRegistration(ctx, reg._id) : null;
+
+    if (!ticket) throw new ConvexError("Registration not found");
+
+    const resend = await reserveConfirmationResend(ctx, event._id, email, Date.now());
+    await consumeVerificationCode(ctx, check.verificationCodeId);
+
+    return { kind: "reserved" as const, accessToken: ticket.accessToken, resend };
+  },
+});
+
+// eslint-disable-next-line @convex-dev/require-access-control -- A correct Verification code for the email is the credential; reserveVerifiedTicketResend checks it.
+export const resendTicketWithCode = action({
+  args: { eventSlug: v.string(), email: v.string(), verificationCode: v.string() },
+  handler: async (ctx, args): Promise<VerificationCodeRejected | { kind: "sent" }> => {
+    const reserved = await ctx.runMutation(
+      internal.registrations.reserveVerifiedTicketResend,
+      args,
+    );
+
+    if (reserved.kind === "code-rejected") return reserved;
+
+    const sent: ConfirmationSendResult = await ctx.runAction(
+      internal.communications.emails.sendConfirmation,
+      { accessToken: reserved.accessToken, resend: reserved.resend },
+    );
+
+    if (sent.status === "suppressed") throw new ConvexError(emailSuppressionMessage(sent.reason));
+
+    if (sent.status !== "sent") throw new ConvexError("Registration not found");
+
+    return { kind: "sent" };
   },
 });
 

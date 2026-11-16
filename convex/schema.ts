@@ -586,6 +586,27 @@ export default defineSchema({
     devOutboxId: v.optional(v.id("devOutbox")),
   }).index("by_address", ["address"]),
 
+  verificationCodes: defineTable({
+    eventId: v.id("events"),
+    email: v.string(),
+    codeHash: v.string(),
+    failedAttempts: v.number(),
+    expiresAt: v.number(),
+  })
+    .index("by_event_and_email", ["eventId", "email"])
+    .index("by_expires_at", ["expiresAt"]),
+
+  altchaSecrets: defineTable({
+    hmacSecret: v.string(),
+  }),
+
+  usedAltchaChallenges: defineTable({
+    nonce: v.string(),
+    expiresAt: v.number(),
+  })
+    .index("by_nonce", ["nonce"])
+    .index("by_expires_at", ["expiresAt"]),
+
   devOutbox: defineTable({
     from: v.string(),
     to: v.string(),

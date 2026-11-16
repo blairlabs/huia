@@ -2,6 +2,7 @@ import { z } from "zod";
 import { zid } from "convex-helpers/server/zod4";
 import type { Doc } from "@/convex/_generated/dataModel";
 import { NOTIFICATION_LABEL_MAX_CHARS } from "@/shared/limits";
+import { verificationCodeSchema } from "@/shared/verification-code";
 import { parseDiscordWebhookUrl } from "@/shared/notification-discord";
 import { parseNotificationEmailAddress } from "@/shared/notification-email";
 import {
@@ -106,17 +107,7 @@ export const updateNotificationArgs = z
   .object({ notificationId: zid("notifications"), ...notificationSettingsFields })
   .superRefine(addNotificationConnectionIssue);
 
-export const NOTIFICATION_VERIFICATION_CODE_LENGTH = 6;
-
-export const notificationVerificationCodeSchema = z
-  .string()
-  .trim()
-  .regex(
-    new RegExp(`^\\d{${NOTIFICATION_VERIFICATION_CODE_LENGTH}}$`, "u"),
-    `Enter the ${NOTIFICATION_VERIFICATION_CODE_LENGTH}-digit code from the verification email`,
-  );
-
 export const verifyNotificationEmailArgs = z.object({
   notificationId: zid("notifications"),
-  code: notificationVerificationCodeSchema,
+  code: verificationCodeSchema,
 });

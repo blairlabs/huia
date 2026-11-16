@@ -2,6 +2,10 @@ import type { Doc, Id } from "@/convex/_generated/dataModel";
 import type { MutationCtx } from "@/convex/_generated/server";
 import type schema from "@/convex/schema";
 import type { TestConvex } from "convex-test";
+import type { FunctionArgs } from "convex/server";
+import { api, internal } from "@/convex/_generated/api";
+import { hashVerificationCode } from "@/convex/lib/verificationCodes";
+import { VERIFICATION_CODE_TTL_MS } from "@/shared/verification-code";
 import { DEFAULT_TIME_ZONE, todayInTimeZone } from "@/shared/time-zone";
 
 export type TestConvexApp = TestConvex<typeof schema>;
@@ -203,4 +207,107 @@ export async function insertExpiredCheckout(
   });
 
   return requireInserted(await ctx.db.get("checkoutSessions", id), "checkout session");
+}
+
+export const TEST_VERIFICATION_CODE = "246810";
+
+export async function insertVerificationCode(
+  t: TestConvexApp,
+  target: { eventSlug: string; email: string },
+): Promise<string> {
+  await t.run(async (ctx) => {
+    const event = await ctx.db
+      .query("events")
+      .withIndex("by_slug", (q) => q.eq("slug", target.eventSlug))
+      .unique();
+
+    if (!event) throw new Error(`Fixture event ${target.eventSlug} was not found`);
+
+    const email = target.email.trim().toLowerCase();
+
+    const previous = await ctx.db
+      .query("verificationCodes")
+      .withIndex("by_event_and_email", (q) => q.eq("eventId", event._id).eq("email", email))
+      .unique();
+
+    if (previous) await ctx.db.delete("verificationCodes", previous._id);
+
+    await ctx.db.insert("verificationCodes", {
+      eventId: event._id,
+      email,
+      codeHash: await hashVerificationCode({
+        eventId: event._id,
+        email,
+        code: TEST_VERIFICATION_CODE,
+      }),
+      failedAttempts: 0,
+      expiresAt: Date.now() + VERIFICATION_CODE_TTL_MS,
+    });
+  });
+
+  return TEST_VERIFICATION_CODE;
+}
+
+function outcomeError(outcome: { kind: string; message?: string }): Error {
+  switch (outcome.kind) {
+    case "code-rejected":
+      return new Error(outcome.message);
+    case "already-registered":
+      return new Error("This email is already registered for this event");
+    case "full":
+      return new Error("This event is full");
+    default:
+      return new Error(`Unexpected outcome ${outcome.kind}`);
+  }
+}
+
+type RegisterArgs = Omit<FunctionArgs<typeof api.registrations.register>, "verificationCode">;
+
+export async function registerVerified(t: TestConvexApp, args: RegisterArgs) {
+  const verificationCode = await insertVerificationCode(t, {
+    eventSlug: args.eventSlug,
+    email: args.attendeeEmail,
+  });
+
+  const outcome = await t.mutation(api.registrations.register, { ...args, verificationCode });
+
+  if (outcome.kind !== "registered") throw outcomeError(outcome);
+
+  return outcome;
+}
+
+type JoinArgs = Omit<FunctionArgs<typeof api.waitlist.join>, "verificationCode">;
+
+export async function joinWaitlistVerified(t: TestConvexApp, args: JoinArgs) {
+  const verificationCode = await insertVerificationCode(t, {
+    eventSlug: args.eventSlug,
+    email: args.email,
+  });
+
+  const outcome = await t.mutation(api.waitlist.join, { ...args, verificationCode });
+
+  if (outcome.kind !== "joined") throw outcomeError(outcome);
+
+  return outcome;
+}
+
+type PrepareArgs = Omit<
+  FunctionArgs<typeof internal.checkouts.lifecycle.prepare>,
+  "verificationCode"
+>;
+
+export async function prepareVerified(t: TestConvexApp, args: PrepareArgs) {
+  const verificationCode = await insertVerificationCode(t, {
+    eventSlug: args.eventSlug,
+    email: args.attendeeEmail,
+  });
+
+  const outcome = await t.mutation(internal.checkouts.lifecycle.prepare, {
+    ...args,
+    verificationCode,
+  });
+
+  if (outcome.kind !== "registered" && outcome.kind !== "paid") throw outcomeError(outcome);
+
+  return outcome;
 }

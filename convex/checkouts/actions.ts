@@ -14,6 +14,7 @@ import type { Id } from "@/convex/_generated/dataModel";
 import { getAppUrl } from "@/convex/lib/appUrl";
 import { getStripe } from "@/convex/checkouts/stripe";
 import { participantAnswers } from "@/convex/schema";
+import type { VerificationCodeRejected } from "@/convex/lib/verificationCodes";
 
 import { REFUND_POLICY_CUSTOM_TEXT_PREFIX } from "@/shared/limits";
 
@@ -29,6 +30,13 @@ export function checkoutCustomText(
     : undefined;
 }
 
+type CreateCheckoutResult =
+  | { kind: "registered"; accessToken: string }
+  | { kind: "redirect"; url: string }
+  | VerificationCodeRejected
+  | { kind: "already-registered" }
+  | { kind: "full" };
+
 // eslint-disable-next-line @convex-dev/require-access-control -- Event validation happens in internal.checkouts.lifecycle.prepare.
 export const createCheckout = action({
   args: {
@@ -38,11 +46,12 @@ export const createCheckout = action({
     answers: participantAnswers,
     discountCode: v.optional(v.string()),
     submissionKey: v.string(),
+    verificationCode: v.string(),
   },
-  handler: async (ctx, args): Promise<{ accessToken: string } | { url: string }> => {
+  handler: async (ctx, args): Promise<CreateCheckoutResult> => {
     const prep = await ctx.runMutation(internal.checkouts.lifecycle.prepare, args);
 
-    if (prep.kind === "registered") return { accessToken: prep.accessToken };
+    if (prep.kind !== "paid") return prep;
 
     const stripe = getStripe();
     const appUrl = getAppUrl();
@@ -51,18 +60,21 @@ export const createCheckout = action({
     if (prep.stripeSessionId) {
       const existing = await stripe.checkout.sessions.retrieve(prep.stripeSessionId);
 
-      if (existing.status === "open" && existing.url) return { url: existing.url };
+      if (existing.status === "open" && existing.url)
+        return { kind: "redirect", url: existing.url };
 
       if (existing.status === "complete") {
         const completed = await completePaidSession(ctx, existing);
 
         if (completed && "refunded" in completed) {
-          return { url: `${eventUrl}/success?cs=${existing.id}` };
+          return { kind: "redirect", url: `${eventUrl}/success?cs=${existing.id}` };
         }
 
-        if (completed?.accessToken) return { accessToken: completed.accessToken };
+        if (completed?.accessToken) {
+          return { kind: "registered", accessToken: completed.accessToken };
+        }
 
-        return { url: `${eventUrl}/success?cs=${existing.id}` };
+        return { kind: "redirect", url: `${eventUrl}/success?cs=${existing.id}` };
       }
 
       throw new ConvexError("This checkout is no longer available. Reload the page to try again.");
@@ -103,7 +115,7 @@ export const createCheckout = action({
       throw new ConvexError("This checkout is no longer available. Reload the page to try again.");
     }
 
-    return { url: session.url };
+    return { kind: "redirect", url: session.url };
   },
 });
 

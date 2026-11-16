@@ -51,6 +51,8 @@
     "@tiptap/pm": "^3.33.1",
     "@tiptap/react": "^3.33.1",
     "@tiptap/starter-kit": "^3.33.1",
+    "altcha": "^3.6.0",
+    "altcha-lib": "^2.8.0",
     "class-variance-authority": "^0.7.1",
     "cnfast": "^0.2.0",
     "convex": "^1.49.0",

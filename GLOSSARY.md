@@ -94,6 +94,10 @@ _Avoid_: Attendee, registrant, guest
 The record that a Participant signed up for an Event, holding their name, email, and Participant Field answers. An Event either allows one Registration per email or, when its Registration settings allow it, several, such as a parent registering two children under one email. Each Registration has one Ticket and its own confirmation email.
 _Avoid_: Signup, booking, order
 
+**Verification code**:
+A 6-digit code emailed to the address on a Public page form. A public Registration, Waitlist Entry or Checkout needs a correct one for that email and Event. Single-use; expires after 10 minutes or 5 wrong tries.
+_Avoid_: OTP, PIN, magic code
+
 **Participant Field**:
 An extra question an Admin adds to an Event's registration form: text, long text, select, or checkbox. An archived field is hidden from new Registrations but keeps its existing answers. Each answer stores the field's label and type as they were at registration.
 _Avoid_: Custom field, registration field, form field, question

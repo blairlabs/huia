@@ -25,6 +25,10 @@ test("every kind of send gets its own key", () => {
     },
     { purpose: "campaign-delivery", deliveryId: id<"emailDeliveries">("delivery_a") },
     {
+      purpose: "verification-code",
+      verificationCodeId: id<"verificationCodes">("verification_code_a"),
+    },
+    {
       purpose: "waitlist-open",
       entryId: id<"waitlistEntries">("entry_a"),
       notificationQueuedAt: 1,

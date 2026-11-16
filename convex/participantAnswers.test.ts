@@ -2,7 +2,7 @@
 import { convexTest } from "convex-test";
 import { register as registerRateLimiter } from "@convex-dev/rate-limiter/test";
 import { expect, test, vi } from "vite-plus/test";
-import { api, internal } from "@/convex/_generated/api";
+import { api } from "@/convex/_generated/api";
 import type { Doc } from "@/convex/_generated/dataModel";
 import schema from "@/convex/schema";
 import {
@@ -11,6 +11,8 @@ import {
   insertOrganization,
   insertRegistration,
   nextSubmissionKey,
+  registerVerified,
+  prepareVerified,
 } from "@/convex/test/lecternFixtures";
 
 const modules = import.meta.glob(["./**/*.ts", "!./**/*.test.ts"]);
@@ -61,13 +63,13 @@ test("registering rejects an answer whose type does not match its Participant Fi
     attendeeEmail: "ana@example.com",
   };
 
-  await expect(
-    t.mutation(api.registrations.register, { ...base, answers: { [checkboxId]: "yes" } }),
-  ).rejects.toThrow("Photos must be a yes/no value");
+  await expect(registerVerified(t, { ...base, answers: { [checkboxId]: "yes" } })).rejects.toThrow(
+    "Photos must be a yes/no value",
+  );
 
-  await expect(
-    t.mutation(api.registrations.register, { ...base, answers: { [textId]: false } }),
-  ).rejects.toThrow("Dietary must be text");
+  await expect(registerVerified(t, { ...base, answers: { [textId]: false } })).rejects.toThrow(
+    "Dietary must be text",
+  );
 });
 
 test("editing a Registration rejects an answer whose type does not match its Participant Field", async () => {
@@ -109,7 +111,7 @@ test("select options cannot change once a Registration has answered the field", 
     options: ["S", "M"],
   });
 
-  await t.mutation(api.registrations.register, {
+  await registerVerified(t, {
     eventSlug: event.slug,
     attendeeName: "Ana Ngata",
     attendeeEmail: "ana@example.com",
@@ -179,7 +181,7 @@ test("a paid checkout rejects an answer whose type does not match its Participan
   const { t, event, checkboxId } = await setUpEventWithFields({ ticketPriceCents: 2_500 });
 
   await expect(
-    t.mutation(internal.checkouts.lifecycle.prepare, {
+    prepareVerified(t, {
       eventSlug: event.slug,
       attendeeName: "Ana Ngata",
       attendeeEmail: "ana@example.com",
@@ -194,7 +196,7 @@ test("select options cannot change while a paid checkout holds an answer", async
   vi.stubEnv("STRIPE_SECRET_KEY", "sk_test_fixture");
   const { t, event, asAdmin, selectId } = await setUpEventWithFields({ ticketPriceCents: 2_500 });
 
-  const prepared = await t.mutation(internal.checkouts.lifecycle.prepare, {
+  const prepared = await prepareVerified(t, {
     eventSlug: event.slug,
     attendeeName: "Ana Ngata",
     attendeeEmail: "ana@example.com",
@@ -227,10 +229,10 @@ test("admin-only fields are rejected publicly and hidden from event and ticket p
     attendeeEmail: "ana@example.com",
   };
 
-  await expect(
-    t.mutation(api.registrations.register, { ...args, answers: { [textId]: "Secret" } }),
-  ).rejects.toThrow("Only an admin");
-  const result = await t.mutation(api.registrations.register, { ...args, answers: {} });
+  await expect(registerVerified(t, { ...args, answers: { [textId]: "Secret" } })).rejects.toThrow(
+    "Only an admin",
+  );
+  const result = await registerVerified(t, { ...args, answers: {} });
 
   const updated = await asAdmin.mutation(api.registrations.importByRegistrationId, {
     eventId: event._id,

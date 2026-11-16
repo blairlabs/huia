@@ -11,6 +11,7 @@ import {
   insertEvent,
   insertOrganization,
   insertRegistration,
+  joinWaitlistVerified,
 } from "@/convex/test/lecternFixtures";
 import {
   deriveWaitlistNotificationState,
@@ -124,7 +125,7 @@ test("join rejects an invalid email with the shared Zod error shape", async () =
   const { events } = await seedWaitlist(t, 0);
 
   await expect(
-    t.mutation(api.waitlist.join, { eventSlug: events[0].slug, name: "Ana", email: "nope" }),
+    joinWaitlistVerified(t, { eventSlug: events[0].slug, name: "Ana", email: "nope" }),
   ).rejects.toMatchObject({
     data: { ZodError: [{ path: ["email"], message: "A valid email is required" }] },
   });
@@ -508,7 +509,7 @@ test("join adds a person to the Waitlist of an accepting Event that is Full", as
   registerRateLimiter(t);
   const { event } = await seedFullEvent(t);
 
-  const result = await t.mutation(api.waitlist.join, {
+  const result = await joinWaitlistVerified(t, {
     eventSlug: event.slug,
     name: "Ana",
     email: "ana@example.com",
@@ -534,7 +535,7 @@ test("join turns a person away when an accepting Event has a free spot", async (
   );
 
   await expect(
-    t.mutation(api.waitlist.join, { eventSlug: event.slug, name: "Ana", email: "ana@example.com" }),
+    joinWaitlistVerified(t, { eventSlug: event.slug, name: "Ana", email: "ana@example.com" }),
   ).rejects.toThrow("A spot is available. Register now.");
 });
 
@@ -548,7 +549,7 @@ test("join turns a person away from a Closed Event", async () => {
   );
 
   await expect(
-    t.mutation(api.waitlist.join, { eventSlug: event.slug, name: "Ana", email: "ana@example.com" }),
+    joinWaitlistVerified(t, { eventSlug: event.slug, name: "Ana", email: "ana@example.com" }),
   ).rejects.toThrow("Waitlist is not open for this event");
 });
 
@@ -561,7 +562,7 @@ test("joining again after the spot email puts the entry back in the queue", asyn
     notifiedAt: 2_000,
   });
 
-  const result = await t.mutation(api.waitlist.join, {
+  const result = await joinWaitlistVerified(t, {
     eventSlug: event.slug,
     name: "Waiting",
     email: "waiting@example.com",

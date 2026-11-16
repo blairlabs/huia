@@ -2,6 +2,7 @@ import type { MouseEventHandler, Ref } from "react";
 import { CalendarIcon, MapPinIcon } from "lucide-react";
 import { Row, Stack } from "@/components/layout";
 import { Text } from "@/components/text";
+import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
 import { Button } from "@/components/ui/button";
 import { Card, CardPanel } from "@/components/ui/card";
 import { Meter, MeterIndicator, MeterTrack } from "@/components/ui/meter";
@@ -43,12 +44,10 @@ function SpotsMeter({ event }: { event: PublicEvent["event"] }) {
 
 function RegistrationStatus({ title, description }: { title: string; description: string }) {
   return (
-    <Stack gap={1} className="rounded-xl bg-muted px-4 py-3">
-      <Text as="span" className="text-sm font-medium">
-        {title}
-      </Text>
-      <Text variant="muted">{description}</Text>
-    </Stack>
+    <Alert>
+      <AlertTitle>{title}</AlertTitle>
+      <AlertDescription>{description}</AlertDescription>
+    </Alert>
   );
 }
 
@@ -127,6 +126,7 @@ export function RegistrationRail({
   registering,
   onRegister,
   onBack,
+  onVerifyingChange,
   registerRef,
   formRef,
 }: {
@@ -136,6 +136,7 @@ export function RegistrationRail({
   registering: boolean;
   onRegister: MouseEventHandler<HTMLButtonElement>;
   onBack: MouseEventHandler<HTMLButtonElement>;
+  onVerifyingChange: (verifying: boolean) => void;
   registerRef: Ref<HTMLButtonElement>;
   formRef: Ref<HTMLDivElement>;
 }) {
@@ -176,9 +177,14 @@ export function RegistrationRail({
           </Stack>
         </div>
 
-        {availability.kind === "accepting-available" ? (
+        {availability.kind === "accepting-available" || registering ? (
           <div ref={formRef} hidden={!registering} className={revealClassName}>
-            <RegistrationForm event={event} fields={data.fields} onBack={onBack} />
+            <RegistrationForm
+              event={event}
+              fields={data.fields}
+              onBack={onBack}
+              onVerifyingChange={onVerifyingChange}
+            />
           </div>
         ) : null}
       </CardPanel>

@@ -32,6 +32,7 @@ import type * as communications_emails_emailTheme from "../communications/emails
 import type * as communications_emails_layout from "../communications/emails/layout.js";
 import type * as communications_emails_notification from "../communications/emails/notification.js";
 import type * as communications_emails_ticketValidity from "../communications/emails/ticketValidity.js";
+import type * as communications_emails_verificationCode from "../communications/emails/verificationCode.js";
 import type * as communications_emails_waitlistOpen from "../communications/emails/waitlistOpen.js";
 import type * as crons from "../crons.js";
 import type * as dev_outbox from "../dev/outbox.js";
@@ -44,6 +45,7 @@ import type * as discountCodes from "../discountCodes.js";
 import type * as events from "../events.js";
 import type * as geocoding from "../geocoding.js";
 import type * as http from "../http.js";
+import type * as lib_altcha from "../lib/altcha.js";
 import type * as lib_appUrl from "../lib/appUrl.js";
 import type * as lib_auth from "../lib/auth.js";
 import type * as lib_batch from "../lib/batch.js";
@@ -73,6 +75,7 @@ import type * as lib_stripeApiVersion from "../lib/stripeApiVersion.js";
 import type * as lib_totp from "../lib/totp.js";
 import type * as lib_totpConstants from "../lib/totpConstants.js";
 import type * as lib_users from "../lib/users.js";
+import type * as lib_verificationCodes from "../lib/verificationCodes.js";
 import type * as lib_waitlistEmails from "../lib/waitlistEmails.js";
 import type * as lib_zodMutations from "../lib/zodMutations.js";
 import type * as memberships from "../memberships.js";
@@ -98,6 +101,8 @@ import type * as test_lecternFixtures from "../test/lecternFixtures.js";
 import type * as tickets from "../tickets.js";
 import type * as uploads from "../uploads.js";
 import type * as users from "../users.js";
+import type * as verificationCodeEmail from "../verificationCodeEmail.js";
+import type * as verificationCodes from "../verificationCodes.js";
 import type * as waitlist from "../waitlist.js";
 
 import type {
@@ -131,6 +136,7 @@ declare const fullApi: ApiFromModules<{
   "communications/emails/layout": typeof communications_emails_layout;
   "communications/emails/notification": typeof communications_emails_notification;
   "communications/emails/ticketValidity": typeof communications_emails_ticketValidity;
+  "communications/emails/verificationCode": typeof communications_emails_verificationCode;
   "communications/emails/waitlistOpen": typeof communications_emails_waitlistOpen;
   crons: typeof crons;
   "dev/outbox": typeof dev_outbox;
@@ -143,6 +149,7 @@ declare const fullApi: ApiFromModules<{
   events: typeof events;
   geocoding: typeof geocoding;
   http: typeof http;
+  "lib/altcha": typeof lib_altcha;
   "lib/appUrl": typeof lib_appUrl;
   "lib/auth": typeof lib_auth;
   "lib/batch": typeof lib_batch;
@@ -172,6 +179,7 @@ declare const fullApi: ApiFromModules<{
   "lib/totp": typeof lib_totp;
   "lib/totpConstants": typeof lib_totpConstants;
   "lib/users": typeof lib_users;
+  "lib/verificationCodes": typeof lib_verificationCodes;
   "lib/waitlistEmails": typeof lib_waitlistEmails;
   "lib/zodMutations": typeof lib_zodMutations;
   memberships: typeof memberships;
@@ -197,6 +205,8 @@ declare const fullApi: ApiFromModules<{
   tickets: typeof tickets;
   uploads: typeof uploads;
   users: typeof users;
+  verificationCodeEmail: typeof verificationCodeEmail;
+  verificationCodes: typeof verificationCodes;
   waitlist: typeof waitlist;
 }>;
 

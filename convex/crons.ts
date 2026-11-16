@@ -41,6 +41,13 @@ crons.interval(
   {},
 );
 
+crons.interval(
+  "delete expired verification codes and spam-check challenges",
+  { minutes: 15 },
+  internal.verificationCodes.sweepExpired,
+  {},
+);
+
 crons.interval("clean up sent email records", { hours: 6 }, internal.crons.cleanupResendEmails, {});
 
 export default crons;

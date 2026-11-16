@@ -12,20 +12,8 @@ import {
 } from "@/shared/notification-verification";
 import { notificationFingerprint } from "@/convex/notifications/notificationConnection";
 import { brandFor } from "@/convex/notifications/targets";
-import { NOTIFICATION_VERIFICATION_CODE_LENGTH } from "@/shared/notification-settings";
 
-const VERIFICATION_CODE_MODULUS = 10 ** NOTIFICATION_VERIFICATION_CODE_LENGTH;
 const ERROR_MAX_CHARS = 300;
-
-export function newVerificationCode(): string {
-  const bytes = crypto.getRandomValues(new Uint8Array(4));
-  const value = new DataView(bytes.buffer, bytes.byteOffset, bytes.byteLength).getUint32(0);
-
-  return String(value % VERIFICATION_CODE_MODULUS).padStart(
-    NOTIFICATION_VERIFICATION_CODE_LENGTH,
-    "0",
-  );
-}
 
 function redactAddress(address: string, value: string): string {
   return value.replaceAll(address, "[email address]").slice(0, ERROR_MAX_CHARS);

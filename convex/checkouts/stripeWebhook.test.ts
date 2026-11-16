@@ -5,7 +5,12 @@ import { register as registerRateLimiter } from "@convex-dev/rate-limiter/test";
 import { afterEach, beforeEach, expect, test, vi } from "vite-plus/test";
 import { internal } from "@/convex/_generated/api";
 import schema from "@/convex/schema";
-import { insertEvent, insertOrganization, nextSubmissionKey } from "@/convex/test/lecternFixtures";
+import {
+  insertEvent,
+  insertOrganization,
+  nextSubmissionKey,
+  prepareVerified,
+} from "@/convex/test/lecternFixtures";
 
 const modules = import.meta.glob(["/convex/**/*.ts", "!/convex/**/*.test.ts"]);
 
@@ -29,7 +34,7 @@ async function setupCheckout() {
     return await insertEvent(ctx, { orgId: org._id, ticketPriceCents: 2500 });
   });
 
-  const prepared = await t.mutation(internal.checkouts.lifecycle.prepare, {
+  const prepared = await prepareVerified(t, {
     eventSlug: event.slug,
     attendeeName: "Buyer",
     attendeeEmail: "buyer@example.com",

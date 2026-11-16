@@ -10,12 +10,9 @@ import { Stack } from "@/components/layout";
 import { Text } from "@/components/text";
 import { Button } from "@/components/ui/button";
 import type { NotificationRecord } from "@/features/notifications/notification-types";
-import {
-  NOTIFICATION_VERIFICATION_CODE_LENGTH,
-  notificationVerificationCodeSchema,
-} from "@/shared/notification-settings";
+import { VERIFICATION_CODE_LENGTH, verificationCodeSchema } from "@/shared/verification-code";
 
-const verificationSchema = z.object({ code: notificationVerificationCodeSchema });
+const verificationSchema = z.object({ code: verificationCodeSchema });
 
 function VerificationFields() {
   const form = useAppFormContext({ defaultValues: { code: "" } });
@@ -29,7 +26,7 @@ function VerificationFields() {
           placeholder="000000"
           autoComplete="one-time-code"
           inputMode="numeric"
-          maxLength={NOTIFICATION_VERIFICATION_CODE_LENGTH}
+          maxLength={VERIFICATION_CODE_LENGTH}
         />
       )}
     </form.AppField>

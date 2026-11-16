@@ -1,4 +1,3 @@
-import { limitPublicSubmission } from "@/convex/lib/publicSubmissions";
 import { v, ConvexError } from "convex/values";
 import { internal } from "@/convex/_generated/api";
 import type { Doc, Id } from "@/convex/_generated/dataModel";
@@ -13,11 +12,7 @@ import {
   SESSION_ATTACH_LEASE_MS,
   TICKET_HANDOFF_WINDOW_MS,
 } from "@/shared/limits";
-import {
-  assertSeatsAvailable,
-  MAX_PENDING_CHECKOUTS_PER_EMAIL,
-  reserveSeats,
-} from "@/convex/lib/capacity";
+import { MAX_PENDING_CHECKOUTS_PER_EMAIL, reserveSeats } from "@/convex/lib/capacity";
 import {
   applyCheckoutEvent,
   applyCheckoutEventById,
@@ -29,7 +24,6 @@ import { requireEventWithMembership, requirePublicEventBySlug } from "@/convex/l
 import { isAcceptingRegistrations } from "@/shared/event-status";
 import { checkoutHoldsSeat, isCheckoutAttemptKey } from "@/shared/checkout-attempt";
 import {
-  assertEmailAvailableForEvent,
   findConflictingRegistration,
   confirmRegistration,
   type FieldValues,
@@ -38,6 +32,8 @@ import {
 import { personSchema } from "@/shared/person";
 import type { ParticipantAnswerValue } from "@/shared/participant-answers";
 import { parseOrThrow } from "@/convex/lib/zodMutations";
+import { checkVerificationCode, consumeVerificationCode } from "@/convex/lib/verificationCodes";
+import { verificationCodeSchema } from "@/shared/verification-code";
 
 function checkoutFingerprint(input: {
   name: string;
@@ -249,8 +245,6 @@ async function loadAllowedAttempts(
   forSubmission: Doc<"checkoutSessions">[],
   now: number,
 ): Promise<CheckoutAttempts> {
-  await assertEmailAvailableForEvent(ctx, draft.event, draft.email);
-
   const pendingForSubmission = forSubmission.filter(
     (checkout) => deriveCheckoutState(checkout, now).kind === "pending",
   );
@@ -356,7 +350,7 @@ async function chooseCheckoutAttempt(
   price: CheckoutPrice,
   attempts: CheckoutAttempts,
   now: number,
-): Promise<Doc<"checkoutSessions"> | undefined> {
+): Promise<{ kind: "full" } | { kind: "chosen"; reusable?: Doc<"checkoutSessions"> }> {
   const fingerprint = checkoutFingerprint({
     name: draft.name,
     email: draft.email,
@@ -372,13 +366,16 @@ async function chooseCheckoutAttempt(
     now,
   );
 
-  if (!reusable) {
-    await assertSeatsAvailable(ctx, draft.event, 1, { releasedHolds: seatHoldCount(attempts) });
+  if (
+    !reusable &&
+    !(await reserveSeats(ctx, draft.event, 1, { releasedHolds: seatHoldCount(attempts) }))
+  ) {
+    return { kind: "full" };
   }
 
   await expireSupersededAttempts(ctx, supersededAttempts(attempts), reusable?._id, now);
 
-  return reusable;
+  return { kind: "chosen", reusable };
 }
 
 async function completeFreeCheckout(
@@ -515,6 +512,7 @@ export const prepare = internalMutation({
     answers: participantAnswers,
     discountCode: v.optional(v.string()),
     submissionKey: v.string(),
+    verificationCode: v.string(),
   },
   handler: async (ctx, args) => {
     const submissionKey = args.submissionKey.trim();
@@ -522,6 +520,15 @@ export const prepare = internalMutation({
     if (!isCheckoutAttemptKey(submissionKey)) throw new ConvexError("Invalid submission");
 
     const draft = await loadCheckoutDraft(ctx, args, submissionKey);
+
+    const check = await checkVerificationCode(ctx, {
+      eventId: draft.event._id,
+      email: draft.email,
+      code: parseOrThrow(verificationCodeSchema, args.verificationCode),
+    });
+
+    if (check.kind === "code-rejected") return check;
+
     const now = Date.now();
     const forSubmission = await loadAttemptsForSubmission(ctx, draft.event._id, submissionKey);
     const org = await ctx.db.get("organizations", draft.event.orgId);
@@ -541,7 +548,13 @@ export const prepare = internalMutation({
     );
 
     if (completedAccessToken) {
+      await consumeVerificationCode(ctx, check.verificationCodeId);
+
       return { kind: "registered" as const, accessToken: completedAccessToken };
+    }
+
+    if (await findConflictingRegistration(ctx, draft.event, draft.email)) {
+      return { kind: "already-registered" as const };
     }
 
     const attempts = await loadAllowedAttempts(ctx, draft, forSubmission, now);
@@ -555,19 +568,21 @@ export const prepare = internalMutation({
 
     assertStripeConfigured(price.amountCents);
 
-    const reusable = await chooseCheckoutAttempt(ctx, draft, price, attempts, now);
+    const chosen = await chooseCheckoutAttempt(ctx, draft, price, attempts, now);
+
+    if (chosen.kind === "full") return chosen;
+
+    await consumeVerificationCode(ctx, check.verificationCodeId);
 
     if (price.amountCents === 0) {
-      await limitPublicSubmission(ctx, draft.event._id);
-
       const accessToken = await completeFreeCheckout(ctx, draft, price, now);
 
       return { kind: "registered" as const, accessToken };
     }
 
-    if (reusable) return reusedPaidCheckout(reusable, draft.event, draft.email, refundPolicyUrl);
-
-    await limitPublicSubmission(ctx, draft.event._id);
+    if (chosen.reusable) {
+      return reusedPaidCheckout(chosen.reusable, draft.event, draft.email, refundPolicyUrl);
+    }
 
     const created = await createPaidCheckout(ctx, draft, price, now);
 

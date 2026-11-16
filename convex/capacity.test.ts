@@ -16,6 +16,8 @@ import {
   insertOrganization,
   insertRegistration,
   nextSubmissionKey,
+  registerVerified,
+  prepareVerified,
 } from "@/convex/test/lecternFixtures";
 import type { TestConvexApp } from "@/convex/test/lecternFixtures";
 
@@ -65,7 +67,7 @@ function prepare(
   submissionKey = nextSubmissionKey(),
   attendeeName = "Ana Ngata",
 ) {
-  return t.mutation(internal.checkouts.lifecycle.prepare, {
+  return prepareVerified(t, {
     eventSlug,
     attendeeName,
     attendeeEmail: email,
@@ -131,7 +133,7 @@ function paidCheckoutId(result: Awaited<ReturnType<typeof prepare>>): Id<"checko
 test("free registration fills capacity, and deleting a Registration frees a seat", async () => {
   const { t, event } = await setUpEvent({ capacity: 1 });
 
-  const first = await t.mutation(api.registrations.register, {
+  const first = await registerVerified(t, {
     eventSlug: event.slug,
     attendeeName: "Ana Ngata",
     attendeeEmail: "ana@example.com",
@@ -139,7 +141,7 @@ test("free registration fills capacity, and deleting a Registration frees a seat
   });
 
   await expect(
-    t.mutation(api.registrations.register, {
+    registerVerified(t, {
       eventSlug: event.slug,
       attendeeName: "Bea Wilson",
       attendeeEmail: "bea@example.com",
@@ -153,7 +155,7 @@ test("free registration fills capacity, and deleting a Registration frees a seat
     .withIdentity({ subject: admin.user.subject })
     .mutation(api.registrations.remove, { registrationId: first.registrationId });
 
-  const afterDelete = await t.mutation(api.registrations.register, {
+  const afterDelete = await registerVerified(t, {
     eventSlug: event.slug,
     attendeeName: "Bea Wilson",
     attendeeEmail: "bea@example.com",
@@ -167,7 +169,7 @@ test("capacity 0 accepts any number of Registrations", async () => {
   const { t, event } = await setUpEvent({ capacity: 0 });
 
   for (const email of ["ana@example.com", "bea@example.com", "cam@example.com"]) {
-    const registered = await t.mutation(api.registrations.register, {
+    const registered = await registerVerified(t, {
       eventSlug: event.slug,
       attendeeName: "Participant",
       attendeeEmail: email,
@@ -360,7 +362,7 @@ test("lapsed holds are reclaimed before declaring the Event full", async () => {
     return id;
   });
 
-  const registered = await t.mutation(api.registrations.register, {
+  const registered = await registerVerified(t, {
     eventSlug: event.slug,
     attendeeName: "Ana Ngata",
     attendeeEmail: "ana@example.com",
@@ -457,7 +459,7 @@ test("a 100%-off discount cannot register past capacity", async () => {
   });
 
   await expect(
-    t.mutation(internal.checkouts.lifecycle.prepare, {
+    prepareVerified(t, {
       eventSlug: event.slug,
       attendeeName: "Ana Ngata",
       attendeeEmail: "ana@example.com",

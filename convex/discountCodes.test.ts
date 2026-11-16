@@ -17,6 +17,7 @@ import {
   insertExpiredCheckout,
   insertOrganization,
   nextSubmissionKey,
+  prepareVerified,
 } from "@/convex/test/lecternFixtures";
 import type { TestConvexApp } from "@/convex/test/lecternFixtures";
 
@@ -92,7 +93,7 @@ function prepareCheckout(
   email: string,
   submissionKey: string,
 ) {
-  return t.mutation(internal.checkouts.lifecycle.prepare, {
+  return prepareVerified(t, {
     eventSlug,
     attendeeName: "Ana Ngata",
     attendeeEmail: email,

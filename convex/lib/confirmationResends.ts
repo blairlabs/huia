@@ -26,7 +26,7 @@ function cooldownMessage(remainingMs: number): string {
   return `Please wait ${minutes} ${minutes === 1 ? "minute" : "minutes"} before emailing this ticket again`;
 }
 
-async function reserveConfirmationResend(
+export async function reserveConfirmationResend(
   ctx: MutationCtx,
   eventId: Id<"events">,
   email: string,

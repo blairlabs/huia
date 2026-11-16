@@ -13,6 +13,7 @@ import {
   insertEvent,
   insertOrganization,
   nextSubmissionKey,
+  prepareVerified,
 } from "@/convex/test/lecternFixtures";
 import type { TestConvexApp } from "@/convex/test/lecternFixtures";
 
@@ -59,7 +60,7 @@ async function preparePaidCheckout(
 
   const submissionKey = nextSubmissionKey();
 
-  const prepared = await t.mutation(internal.checkouts.lifecycle.prepare, {
+  const prepared = await prepareVerified(t, {
     eventSlug: event.slug,
     attendeeName: "Ana Ngata",
     attendeeEmail: email,
@@ -78,7 +79,7 @@ function prepareForEvent(
   email: string,
   submissionKey = nextSubmissionKey(),
 ) {
-  return t.mutation(internal.checkouts.lifecycle.prepare, {
+  return prepareVerified(t, {
     eventSlug,
     attendeeName: "Ana Ngata",
     attendeeEmail: email,
@@ -241,7 +242,7 @@ test("an attempt after the attach lease expires the old Checkout", async () => {
     allowMultipleRegistrationsPerEmail: false,
   });
 
-  vi.advanceTimersByTime(SESSION_ATTACH_LEASE_MS);
+  vi.advanceTimersByTime(SESSION_ATTACH_LEASE_MS + 1);
 
   const next = await prepareForEvent(t, event.slug, "ana@example.com");
   expect(next.kind).toBe("paid");
@@ -260,7 +261,7 @@ test("a session attached to a superseded Checkout reports superseded and expires
     allowMultipleRegistrationsPerEmail: false,
   });
 
-  vi.advanceTimersByTime(SESSION_ATTACH_LEASE_MS);
+  vi.advanceTimersByTime(SESSION_ATTACH_LEASE_MS + 1);
   await prepareForEvent(t, event.slug, "ana@example.com");
 
   const attached = await t.mutation(internal.checkouts.lifecycle.attachSession, {
@@ -304,7 +305,7 @@ async function eventWithDiscount(type: DiscountCodeType, value?: number) {
 }
 
 function prepareDiscounted(t: TestConvexApp, eventSlug: string, discountCode = "REDUCED") {
-  return t.mutation(internal.checkouts.lifecycle.prepare, {
+  return prepareVerified(t, {
     eventSlug,
     attendeeName: "Ana Ngata",
     attendeeEmail: "ana@example.com",

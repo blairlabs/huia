@@ -1,4 +1,3 @@
-import { limitPublicSubmission } from "@/convex/lib/publicSubmissions";
 import { paginationOptsValidator } from "convex/server";
 import { ConvexError, v } from "convex/values";
 import { z } from "zod";
@@ -20,6 +19,8 @@ import { zid } from "convex-helpers/server/zod4";
 import { personEmailSchema, personNameSchema, personSchema } from "@/shared/person";
 import { parseOrThrow, userFacingErrorMessage, zMutation } from "@/convex/lib/zodMutations";
 import { sendEmail } from "@/convex/lib/resend";
+import { checkVerificationCode, consumeVerificationCode } from "@/convex/lib/verificationCodes";
+import { verificationCodeSchema } from "@/shared/verification-code";
 import { findEmailSuppression } from "@/convex/lib/emailSuppressions";
 import { emailSuppressionMessage } from "@/shared/email-suppression";
 import {
@@ -170,6 +171,7 @@ export const join = zMutation({
     eventSlug: z.string(),
     name: personNameSchema,
     email: personEmailSchema,
+    verificationCode: verificationCodeSchema,
   }),
   handler: async (ctx, args) => {
     const { event } = await requirePublicEventBySlug(ctx, args.eventSlug);
@@ -185,6 +187,16 @@ export const join = zMutation({
     const { name, email } = args;
     const now = Date.now();
 
+    const check = await checkVerificationCode(ctx, {
+      eventId: event._id,
+      email,
+      code: args.verificationCode,
+    });
+
+    if (check.kind === "code-rejected") return check;
+
+    await consumeVerificationCode(ctx, check.verificationCodeId);
+
     const existing = await ctx.db
       .query("waitlistEntries")
       .withIndex("by_event_and_email", (q) => q.eq("eventId", event._id).eq("email", email))
@@ -193,10 +205,8 @@ export const join = zMutation({
     if (existing) {
       await applyWaitlistNotificationEvent(ctx, existing, { type: "rejoined", at: now });
 
-      return { entryId: existing._id, alreadyJoined: true };
+      return { kind: "joined" as const, entryId: existing._id, alreadyJoined: true };
     }
-
-    await limitPublicSubmission(ctx, event._id);
 
     const entryId = await ctx.db.insert("waitlistEntries", {
       eventId: event._id,
@@ -219,7 +229,7 @@ export const join = zMutation({
       });
     }
 
-    return { entryId, alreadyJoined: false };
+    return { kind: "joined" as const, entryId, alreadyJoined: false };
   },
 });
 

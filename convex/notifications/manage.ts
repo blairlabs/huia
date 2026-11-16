@@ -20,9 +20,9 @@ import { validationError, zMutation } from "@/convex/lib/zodMutations";
 import { MAX_NOTIFICATIONS_PER_ORG } from "@/convex/notifications/notificationLimits";
 import {
   applyEmailVerificationEvent,
-  newVerificationCode,
   scheduleNotificationVerificationEmail,
 } from "@/convex/notifications/emailVerification";
+import { newVerificationCode } from "@/shared/verification-code";
 import { sendNotification } from "@/convex/notifications/delivery";
 import {
   brandFor,

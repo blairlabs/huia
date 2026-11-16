@@ -1,0 +1,138 @@
+import { useId, useRef, useState } from "react";
+import { Row, Stack } from "@/components/layout";
+import { Text } from "@/components/text";
+import { BaseSubmitButton } from "@/components/forms/submit-button";
+import { Button } from "@/components/ui/button";
+import { OTPField, OTPFieldInput } from "@/components/ui/otp-field";
+import { getUserErrorMessage } from "@/lib/errors";
+import { toast, toastError } from "@/lib/toast";
+import { VERIFICATION_CODE_LENGTH } from "@/shared/verification-code";
+
+const CODE_SLOTS = Array.from({ length: VERIFICATION_CODE_LENGTH }, (_, index) => index);
+
+export function VerificationCodeStep({
+  email,
+  onVerify,
+  onResend,
+  onChangeEmail,
+}: {
+  email: string;
+  onVerify: (code: string) => Promise<string | null>;
+  onResend: () => Promise<void>;
+  onChangeEmail: () => void;
+}) {
+  const [code, setCode] = useState("");
+  const [error, setError] = useState<string | null>(null);
+  const [verifying, setVerifying] = useState(false);
+  const [resending, setResending] = useState(false);
+  const firstInputRef = useRef<HTMLInputElement>(null);
+  const labelId = useId();
+  const errorId = useId();
+
+  async function verify(value: string) {
+    if (verifying || value.length !== VERIFICATION_CODE_LENGTH) return;
+
+    setVerifying(true);
+    setError(null);
+
+    try {
+      const rejection = await onVerify(value);
+
+      if (rejection !== null) {
+        setError(rejection);
+        setCode("");
+        firstInputRef.current?.focus();
+      }
+    } catch (err) {
+      setError(getUserErrorMessage(err, "Could not check the code"));
+    } finally {
+      setVerifying(false);
+    }
+  }
+
+  async function resend() {
+    setResending(true);
+
+    try {
+      await onResend();
+      setCode("");
+      setError(null);
+      toast.success(`We've sent a new code to ${email}`);
+    } catch (err) {
+      toastError(err, "Could not send a new code");
+    } finally {
+      setResending(false);
+    }
+  }
+
+  return (
+    <form
+      aria-labelledby={labelId}
+      className="transition-[opacity,translate] duration-200 ease-out starting:translate-y-1 starting:opacity-0 motion-reduce:starting:translate-y-0"
+      onSubmit={(e) => {
+        e.preventDefault();
+        void verify(code);
+      }}
+    >
+      <Stack gap={3}>
+        <Stack gap={1}>
+          <Text as="p" id={labelId} className="text-sm font-medium">
+            We've sent a code to {email}
+          </Text>
+          <Text variant="muted">Enter the {VERIFICATION_CODE_LENGTH}-digit Verification code.</Text>
+        </Stack>
+        <OTPField
+          length={VERIFICATION_CODE_LENGTH}
+          size="lg"
+          value={code}
+          onValueChange={setCode}
+          onValueComplete={(value) => void verify(value)}
+          readOnly={verifying}
+          autoComplete="one-time-code"
+          aria-labelledby={labelId}
+          aria-describedby={error ? errorId : undefined}
+        >
+          {CODE_SLOTS.map((slot) => (
+            <OTPFieldInput
+              key={slot}
+              ref={slot === 0 ? firstInputRef : undefined}
+              autoFocus={slot === 0}
+              aria-invalid={error ? true : undefined}
+            />
+          ))}
+        </OTPField>
+        <Text
+          variant="muted"
+          id={errorId}
+          role="alert"
+          className="min-h-5 text-destructive-foreground"
+        >
+          {error}
+        </Text>
+        <BaseSubmitButton
+          size="lg"
+          className="w-full"
+          pending={verifying}
+          pendingLabel="Checking…"
+          disabled={code.length !== VERIFICATION_CODE_LENGTH}
+        >
+          Verify email
+        </BaseSubmitButton>
+        <Row gap={2} className="justify-center">
+          <Button
+            type="button"
+            variant="ghost"
+            size="sm"
+            disabled={resending}
+            onClick={() => void resend()}
+          >
+            {resending ? "Sending…" : "Send a new code"}
+          </Button>
+          <Button type="button" variant="ghost" size="sm" onClick={onChangeEmail}>
+            Use another email
+          </Button>
+        </Row>
+      </Stack>
+    </form>
+  );
+}

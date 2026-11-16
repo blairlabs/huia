@@ -1,4 +1,4 @@
-import { useEffect, useId, useRef, type MouseEventHandler } from "react";
+import { useEffect, useId, useRef, useState, type MouseEventHandler } from "react";
 import { useNavigate } from "@tanstack/react-router";
 import { useAction, useMutation } from "convex/react";
 import type { FunctionArgs } from "convex/server";
@@ -19,6 +19,10 @@ import {
   saveCheckoutAttempt,
 } from "@/features/registration/checkout-attempt";
 import type { PublicEvent } from "@/features/public-event/use-public-event";
+import { WaitlistJoined } from "@/features/public-event/waitlist-form";
+import { AltchaWidget } from "@/features/verification/altcha-widget";
+import { useVerificationCodeRequest } from "@/features/verification/use-verification-code-request";
+import { VerificationCodeStep } from "@/features/verification/verification-code-step";
 
 type RegisterArgs = FunctionArgs<typeof api.registrations.register>;
 
@@ -30,6 +34,127 @@ type AnswerValue = RegisterArgs["answers"][string];
 
 type RegistrationField = PublicEvent["fields"][number];
 
+type RegistrationStep =
+  | { kind: "details" }
+  | { kind: "code"; email: string }
+  | { kind: "already-registered"; email: string; code: string }
+  | { kind: "full"; name: string; email: string; code: string }
+  | { kind: "joined-waitlist"; name: string };
+
+type VerifiedOutcome =
+  | { kind: "code-rejected"; message: string }
+  | { kind: "already-registered" }
+  | { kind: "full" };
+
+function AlreadyRegistered({
+  eventSlug,
+  email,
+  code,
+}: {
+  eventSlug: string;
+  email: string;
+  code: string;
+}) {
+  const resendTicket = useAction(api.registrations.resendTicketWithCode);
+  const [state, setState] = useState<"idle" | "sending" | "sent">("idle");
+
+  async function resend() {
+    setState("sending");
+
+    try {
+      const result = await resendTicket({ eventSlug, email, verificationCode: code });
+
+      if (result.kind === "code-rejected") {
+        toast.error(result.message);
+        setState("idle");
+
+        return;
+      }
+
+      setState("sent");
+    } catch (err) {
+      toastError(err, "Could not email your Ticket");
+      setState("idle");
+    }
+  }
+
+  return (
+    <Stack gap={3}>
+      <Stack gap={1} className="rounded-xl bg-muted px-4 py-3">
+        <Text as="span" className="text-sm font-medium">
+          You're already registered
+        </Text>
+        <Text variant="muted">
+          {state === "sent"
+            ? `We've emailed your Ticket to ${email}.`
+            : `${email} already has a Ticket for this Event.`}
+        </Text>
+      </Stack>
+      {state === "sent" ? null : (
+        <Button
+          size="lg"
+          className="w-full"
+          disabled={state === "sending"}
+          onClick={() => void resend()}
+        >
+          {state === "sending" ? "Sending…" : "Resend my Ticket"}
+        </Button>
+      )}
+    </Stack>
+  );
+}
+
+function FullAfterVerification({
+  eventSlug,
+  name,
+  email,
+  code,
+  onJoined,
+}: {
+  eventSlug: string;
+  name: string;
+  email: string;
+  code: string;
+  onJoined: () => void;
+}) {
+  const join = useMutation(api.waitlist.join);
+  const [joining, setJoining] = useState(false);
+
+  async function joinWaitlist() {
+    setJoining(true);
+
+    try {
+      const result = await join({ eventSlug, name, email, verificationCode: code });
+
+      if (result.kind === "code-rejected") {
+        toast.error(result.message);
+
+        return;
+      }
+
+      onJoined();
+    } catch (err) {
+      toastError(err, "Could not join waitlist");
+    } finally {
+      setJoining(false);
+    }
+  }
+
+  return (
+    <Stack gap={3}>
+      <Stack gap={1} className="rounded-xl bg-muted px-4 py-3">
+        <Text as="span" className="text-sm font-medium">
+          This event is full
+        </Text>
+        <Text variant="muted">The last spot was taken while you were verifying your email.</Text>
+      </Stack>
+      <Button size="lg" className="w-full" disabled={joining} onClick={() => void joinWaitlist()}>
+        {joining ? "Joining…" : "Join the waitlist"}
+      </Button>
+    </Stack>
+  );
+}
+
 export function RegistrationForm({
   event,
   fields,
@@ -40,6 +165,8 @@ export function RegistrationForm({
   onBack: MouseEventHandler<HTMLButtonElement>;
 }) {
   const register = useMutation(api.registrations.register);
+  const { altchaRef, requestCode } = useVerificationCodeRequest(event.slug);
+  const [step, setStep] = useState<RegistrationStep>({ kind: "details" });
   const createCheckout = useAction(api.checkouts.actions.createCheckout);
   const navigate = useNavigate();
   const submissionKeyRef = useRef<string | null>(null);
@@ -79,57 +206,86 @@ export function RegistrationForm({
     onSubmit: async ({ value }) => {
       const parsed = registrationSchema.parse(value);
 
-      const payload = {
-        eventSlug: event.slug,
-        attendeeName: parsed.attendeeName,
-        attendeeEmail: parsed.attendeeEmail,
-        answers: parsed.answers,
-      };
-
       try {
-        if (isPaid) {
-          submissionKeyRef.current ??= crypto.randomUUID();
-          saveCheckoutAttempt(event.slug, submissionKeyRef.current);
-
-          const result = await createCheckout({
-            ...payload,
-            discountCode: parsed.discountCode.trim() || undefined,
-            submissionKey: submissionKeyRef.current,
-          });
-
-          if ("accessToken" in result) {
-            clearCheckoutAttempt(event.slug);
-            submissionKeyRef.current = null;
-            toast.success("You're registered!");
-            await navigate({ to: "/t/$token", params: { token: result.accessToken } });
-
-            return;
-          }
-
-          window.location.href = result.url;
-
-          return;
-        }
-
-        const { accessToken } = await register(payload);
-        toast.success("You're registered!");
-        await navigate({ to: "/t/$token", params: { token: accessToken } });
+        setStep({ kind: "code", email: await requestCode(parsed.attendeeEmail) });
       } catch (err) {
-        toastError(err, "Registration failed");
+        toastError(err, "Could not send a Verification code");
       }
     },
   });
 
+  function showOutcome(
+    outcome: VerifiedOutcome,
+    person: { name: string; email: string },
+    code: string,
+  ): string | null {
+    switch (outcome.kind) {
+      case "code-rejected":
+        return outcome.message;
+      case "already-registered":
+        setStep({ kind: "already-registered", email: person.email, code });
+
+        return null;
+      case "full":
+        setStep({ kind: "full", name: person.name, email: person.email, code });
+
+        return null;
+    }
+  }
+
+  async function registerWithCode(verificationCode: string): Promise<string | null> {
+    const parsed = registrationSchema.parse(form.state.values);
+    const person = { name: parsed.attendeeName, email: parsed.attendeeEmail };
+
+    const payload = {
+      eventSlug: event.slug,
+      attendeeName: parsed.attendeeName,
+      attendeeEmail: parsed.attendeeEmail,
+      answers: parsed.answers,
+      verificationCode,
+    };
+
+    if (isPaid) {
+      submissionKeyRef.current ??= crypto.randomUUID();
+      saveCheckoutAttempt(event.slug, submissionKeyRef.current);
+
+      const result = await createCheckout({
+        ...payload,
+        discountCode: parsed.discountCode.trim() || undefined,
+        submissionKey: submissionKeyRef.current,
+      });
+
+      switch (result.kind) {
+        case "registered":
+          clearCheckoutAttempt(event.slug);
+          submissionKeyRef.current = null;
+          toast.success("You're registered!");
+          await navigate({ to: "/t/$token", params: { token: result.accessToken } });
+
+          return null;
+        case "redirect":
+          window.location.href = result.url;
+
+          return null;
+        default:
+          return showOutcome(result, person, verificationCode);
+      }
+    }
+
+    const result = await register(payload);
+
+    if (result.kind !== "registered") return showOutcome(result, person, verificationCode);
+
+    toast.success("You're registered!");
+    await navigate({ to: "/t/$token", params: { token: result.accessToken } });
+
+    return null;
+  }
+
   const headingId = useId();
 
   return (
-    <form
-      aria-labelledby={headingId}
-      onSubmit={(e) => {
-        e.preventDefault();
-        void form.handleSubmit();
-      }}
-    >
+    <section aria-labelledby={headingId}>
       <Stack gap={6}>
         <Row className="justify-between">
           <Row gap={2}>
@@ -149,91 +305,167 @@ export function RegistrationForm({
           <Text variant="caption">{formatTicketPrice(event.ticketPriceCents)}</Text>
         </Row>
 
-        <Stack gap={4}>
-          <form.AppField name="attendeeName">
-            {(field) => <field.TextField label="Full name" autoComplete="name" required />}
-          </form.AppField>
-          <form.AppField name="attendeeEmail">
-            {(field) => (
-              <field.TextField label="Email" type="email" autoComplete="email" required />
-            )}
-          </form.AppField>
+        <form
+          aria-labelledby={headingId}
+          onSubmit={(e) => {
+            e.preventDefault();
+            void form.handleSubmit();
+          }}
+        >
+          <Stack gap={6}>
+            <fieldset disabled={step.kind !== "details"} className="min-w-0">
+              <Stack gap={4}>
+                <form.AppField name="attendeeName">
+                  {(field) => <field.TextField label="Full name" autoComplete="name" required />}
+                </form.AppField>
+                <form.AppField name="attendeeEmail">
+                  {(field) => (
+                    <field.TextField label="Email" type="email" autoComplete="email" required />
+                  )}
+                </form.AppField>
 
-          {fields.map((participantField) => {
-            // SAFETY: The field id is a Convex id, so the path is always an answers path.
-            const fieldName = `answers.${participantField._id}` as `answers.${string}`;
-            const id = `field-${participantField._id}`;
+                {fields.map((participantField) => {
+                  // SAFETY: The field id is a Convex id, so the path is always an answers path.
+                  const fieldName = `answers.${participantField._id}` as `answers.${string}`;
+                  const id = `field-${participantField._id}`;
 
-            return (
-              <form.AppField key={participantField._id} name={fieldName}>
-                {(field) => {
-                  switch (participantField.type) {
-                    case "text":
-                      return (
-                        <field.TextField
-                          id={id}
-                          label={participantField.label}
-                          required={participantField.required}
-                        />
-                      );
-                    case "textarea":
-                      return (
-                        <field.TextareaField
-                          id={id}
-                          label={participantField.label}
-                          required={participantField.required}
-                        />
-                      );
-                    case "select":
-                      return (
-                        <field.SelectField
-                          id={id}
-                          label={participantField.label}
-                          required={participantField.required}
-                          options={(participantField.options ?? []).map((option) => ({
-                            label: option,
-                            value: option,
-                          }))}
-                        />
-                      );
-                    case "checkbox":
-                      return (
-                        <field.CheckboxField
-                          id={id}
-                          label={participantField.label}
-                          required={participantField.required}
-                        />
-                      );
-                  }
-                }}
-              </form.AppField>
-            );
-          })}
+                  return (
+                    <form.AppField key={participantField._id} name={fieldName}>
+                      {(field) => {
+                        switch (participantField.type) {
+                          case "text":
+                            return (
+                              <field.TextField
+                                id={id}
+                                label={participantField.label}
+                                required={participantField.required}
+                              />
+                            );
+                          case "textarea":
+                            return (
+                              <field.TextareaField
+                                id={id}
+                                label={participantField.label}
+                                required={participantField.required}
+                              />
+                            );
+                          case "select":
+                            return (
+                              <field.SelectField
+                                id={id}
+                                label={participantField.label}
+                                required={participantField.required}
+                                options={(participantField.options ?? []).map((option) => ({
+                                  label: option,
+                                  value: option,
+                                }))}
+                              />
+                            );
+                          case "checkbox":
+                            return (
+                              <field.CheckboxField
+                                id={id}
+                                label={participantField.label}
+                                required={participantField.required}
+                              />
+                            );
+                        }
+                      }}
+                    </form.AppField>
+                  );
+                })}
 
-          {isPaid ? (
-            <form.AppField name="discountCode">
-              {(field) => (
-                <field.TextField label="Discount code (optional)" autoCapitalize="characters" />
-              )}
-            </form.AppField>
-          ) : null}
-        </Stack>
+                {isPaid ? (
+                  <form.AppField name="discountCode">
+                    {(field) => (
+                      <field.TextField
+                        label="Discount code (optional)"
+                        autoCapitalize="characters"
+                      />
+                    )}
+                  </form.AppField>
+                ) : null}
+              </Stack>
+            </fieldset>
 
-        <Stack gap={3}>
-          <form.AppForm>
-            <form.SubmitButton
-              size="lg"
-              className="w-full"
-              pendingLabel={isPaid ? "Continuing…" : "Registering…"}
-            >
-              {isPaid ? "Continue to payment" : "Complete registration"}
-            </form.SubmitButton>
-          </form.AppForm>
-          <Text variant="caption" className="text-center">
-            {isPaid ? "You'll complete payment on Stripe." : "A ticket will be emailed to you."}
-          </Text>
-        </Stack>
+            <Stack gap={3} hidden={step.kind !== "details"}>
+              <AltchaWidget ref={altchaRef} />
+              <form.AppForm>
+                <form.SubmitButton size="lg" className="w-full" pendingLabel="Sending code…">
+                  {isPaid ? "Continue to payment" : "Complete registration"}
+                </form.SubmitButton>
+              </form.AppForm>
+              <Text variant="caption" className="text-center">
+                We'll email you a code to confirm your address.
+              </Text>
+            </Stack>
+          </Stack>
+        </form>
+
+        <RegistrationStepPanel
+          step={step}
+          eventSlug={event.slug}
+          waitlistConfirmationText={event.waitlistConfirmationText}
+          onVerify={registerWithCode}
+          onResend={async () => {
+            if (step.kind === "code") await requestCode(step.email);
+          }}
+          onChangeEmail={() => setStep({ kind: "details" })}
+          onJoinedWaitlist={(name) => setStep({ kind: "joined-waitlist", name })}
+        />
       </Stack>
-    </form>
+    </section>
   );
+}
+
+function RegistrationStepPanel({
+  step,
+  eventSlug,
+  waitlistConfirmationText,
+  onVerify,
+  onResend,
+  onChangeEmail,
+  onJoinedWaitlist,
+}: {
+  step: RegistrationStep;
+  eventSlug: string;
+  waitlistConfirmationText: string | undefined;
+  onVerify: (code: string) => Promise<string | null>;
+  onResend: () => Promise<void>;
+  onChangeEmail: () => void;
+  onJoinedWaitlist: (name: string) => void;
+}) {
+  switch (step.kind) {
+    case "details":
+      return null;
+    case "code":
+      return (
+        <VerificationCodeStep
+          email={step.email}
+          onVerify={onVerify}
+          onResend={onResend}
+          onChangeEmail={onChangeEmail}
+        />
+      );
+    case "already-registered":
+      return <AlreadyRegistered eventSlug={eventSlug} email={step.email} code={step.code} />;
+    case "full":
+      return (
+        <FullAfterVerification
+          eventSlug={eventSlug}
+          name={step.name}
+          email={step.email}
+          code={step.code}
+          onJoined={() => onJoinedWaitlist(step.name)}
+        />
+      );
+    case "joined-waitlist":
+      return (
+        <WaitlistJoined
+          name={step.name}
+          emailTrigger="spot-opens"
+          confirmationText={waitlistConfirmationText}
+        />
+      );
+  }
 }

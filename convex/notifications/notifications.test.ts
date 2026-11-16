@@ -57,6 +57,9 @@ import {
   insertEvent,
   insertOrganization,
   nextSubmissionKey,
+  registerVerified,
+  joinWaitlistVerified,
+  prepareVerified,
 } from "@/convex/test/lecternFixtures";
 
 const modules = import.meta.glob(["/convex/**/*.ts", "!/convex/**/*.test.ts"]);
@@ -564,7 +567,7 @@ test("a free registration notifies with only safe fields and the accent colour",
   const requests = captureRequests();
 
   await createDiscordNotification(t, identity, ["registration.created"]);
-  await t.mutation(api.registrations.register, {
+  await registerVerified(t, {
     eventSlug: event.slug,
     attendeeName: "Ada Lovelace",
     attendeeEmail: "ada@example.com",
@@ -603,7 +606,7 @@ test("a disabled event kind schedules no delivery", async () => {
   const requests = captureRequests();
 
   await createDiscordNotification(t, identity, ["waitlist.joined"]);
-  await t.mutation(api.registrations.register, {
+  await registerVerified(t, {
     eventSlug: event.slug,
     attendeeName: "Ada Lovelace",
     attendeeEmail: "ada@example.com",
@@ -623,7 +626,7 @@ test("a new waitlist join notifies, but a duplicate join does not", async () => 
 
   await createDiscordNotification(t, identity, ["waitlist.joined"]);
 
-  const first = await t.mutation(api.waitlist.join, {
+  const first = await joinWaitlistVerified(t, {
     eventSlug: event.slug,
     name: "Grace Hopper",
     email: "grace@example.com",
@@ -632,7 +635,7 @@ test("a new waitlist join notifies, but a duplicate join does not", async () => 
   expect(first.alreadyJoined).toBe(false);
   await t.finishAllScheduledFunctions(() => {});
 
-  const second = await t.mutation(api.waitlist.join, {
+  const second = await joinWaitlistVerified(t, {
     eventSlug: event.slug,
     name: "Grace Hopper",
     email: "grace@example.com",
@@ -694,7 +697,7 @@ test("a fully discounted checkout registers and notifies once", async () => {
   await t.run(async (ctx) => await insertDiscountCode(ctx, { event, code: "FREE", type: "free" }));
   await createDiscordNotification(t, identity, ["registration.created"]);
 
-  const result = await t.mutation(internal.checkouts.lifecycle.prepare, {
+  const result = await prepareVerified(t, {
     eventSlug: event.slug,
     attendeeName: "Bea Tane",
     attendeeEmail: "bea@example.com",
@@ -754,7 +757,7 @@ test("a rejected fetch does not fail registration and records a failure", async 
   const [notification] = await notificationRows(t, orgId);
 
   await expect(
-    t.mutation(api.registrations.register, {
+    registerVerified(t, {
       eventSlug: event.slug,
       attendeeName: "Ada Lovelace",
       attendeeEmail: "ada@example.com",
@@ -790,7 +793,7 @@ test("a 429 waits for Discord's full retry-after", async () => {
 
   await createDiscordNotification(t, identity, ["registration.created"]);
 
-  await t.mutation(api.registrations.register, {
+  await registerVerified(t, {
     eventSlug: event.slug,
     attendeeName: "Ada Lovelace",
     attendeeEmail: "ada@example.com",
@@ -858,7 +861,7 @@ test("a Pushover Notification delivers a safe push message", async () => {
   const requests = captureRequests();
 
   await createPushoverNotification(t, identity, ["registration.created"]);
-  await t.mutation(api.registrations.register, {
+  await registerVerified(t, {
     eventSlug: event.slug,
     attendeeName: "Ada Lovelace",
     attendeeEmail: "ada@example.com",
@@ -898,7 +901,7 @@ test("a Pushover API error is recorded without exposing credentials", async () =
   );
 
   await createPushoverNotification(t, identity, ["registration.created"]);
-  await t.mutation(api.registrations.register, {
+  await registerVerified(t, {
     eventSlug: event.slug,
     attendeeName: "Ada Lovelace",
     attendeeEmail: "ada@example.com",
@@ -923,7 +926,7 @@ test("multiple Notifications receive only their enabled kinds", async () => {
   await createDiscordNotification(t, identity, ["registration.created"]);
   await createPushoverNotification(t, identity, ["waitlist.joined"]);
 
-  await t.mutation(api.registrations.register, {
+  await registerVerified(t, {
     eventSlug: event.slug,
     attendeeName: "Ada Lovelace",
     attendeeEmail: "ada@example.com",
@@ -934,7 +937,7 @@ test("multiple Notifications receive only their enabled kinds", async () => {
     await ctx.db.patch("events", event._id, { status: "waitlist" });
   });
 
-  await t.mutation(api.waitlist.join, {
+  await joinWaitlistVerified(t, {
     eventSlug: event.slug,
     name: "Grace Hopper",
     email: "grace@example.com",
@@ -961,7 +964,7 @@ test("removing a Notification stops its deliveries", async () => {
   const notificationId = await createDiscordNotification(t, identity);
 
   await t.withIdentity(identity).mutation(api.notifications.manage.remove, { notificationId });
-  await t.mutation(api.registrations.register, {
+  await registerVerified(t, {
     eventSlug: event.slug,
     attendeeName: "Ada Lovelace",
     attendeeEmail: "ada@example.com",
@@ -1113,7 +1116,7 @@ test("a check-in notifies with the checked-in count", async () => {
   registerRateLimiter(t);
   const { identity, event } = await seedEvent(t);
 
-  await t.mutation(api.registrations.register, {
+  await registerVerified(t, {
     eventSlug: event.slug,
     attendeeName: "Ada Lovelace",
     attendeeEmail: "ada@example.com",
@@ -1146,7 +1149,7 @@ test("deleting a registration notifies and frees the spot", async () => {
   registerRateLimiter(t);
   const { identity, event } = await seedEvent(t, { capacity: 1 });
 
-  await t.mutation(api.registrations.register, {
+  await registerVerified(t, {
     eventSlug: event.slug,
     attendeeName: "Ada Lovelace",
     attendeeEmail: "ada@example.com",
@@ -1253,7 +1256,7 @@ test("a full event notifies and later frees a spot", async () => {
   const requests = captureRequests();
 
   await createDiscordNotification(t, identity, ["event.full", "event.space_available"]);
-  await t.mutation(api.registrations.register, {
+  await registerVerified(t, {
     eventSlug: event.slug,
     attendeeName: "Ada Lovelace",
     attendeeEmail: "ada@example.com",
@@ -1479,7 +1482,7 @@ test("editing a participant's check-in sends the check-in notification", async (
   registerRateLimiter(t);
   const { identity, event } = await seedEvent(t);
 
-  await t.mutation(api.registrations.register, {
+  await registerVerified(t, {
     eventSlug: event.slug,
     attendeeName: "Ada Lovelace",
     attendeeEmail: "ada@example.com",
@@ -1511,7 +1514,7 @@ test("a failed Campaign delivery sends one Campaign failure notice", async () =>
   registerRateLimiter(t);
   const { identity, event } = await seedEvent(t);
 
-  await t.mutation(api.registrations.register, {
+  await registerVerified(t, {
     eventSlug: event.slug,
     attendeeName: "Ada Lovelace",
     attendeeEmail: "ada@example.com",
@@ -1645,7 +1648,7 @@ test("an email Notification verifies its address and delivers only safe facts", 
     "this address was added to notifications for Test Organisation",
   );
 
-  await t.mutation(api.registrations.register, {
+  await registerVerified(t, {
     eventSlug: event.slug,
     attendeeName: "Ada Lovelace",
     attendeeEmail: "ada@example.com",
@@ -1665,7 +1668,7 @@ test("an email Notification verifies its address and delivers only safe facts", 
 
   const ticket = await t.run(async (ctx) => await ctx.db.query("tickets").first());
 
-  await t.mutation(api.registrations.register, {
+  await registerVerified(t, {
     eventSlug: event.slug,
     attendeeName: "Bea Tane",
     attendeeEmail: "bea@example.com",
@@ -1793,7 +1796,7 @@ test("a failed email delivery is recorded on the Notification", async () => {
   });
 
   await verifyEmailNotification(t, identity, notificationId);
-  await t.mutation(api.registrations.register, {
+  await registerVerified(t, {
     eventSlug: event.slug,
     attendeeName: "Ada Lovelace",
     attendeeEmail: "ada@example.com",
@@ -1916,7 +1919,7 @@ test("each email Notification delivery and test send gets its own email", async 
   await verifyEmailNotification(t, identity, notificationId);
 
   for (const attendeeEmail of ["ada@example.com", "bea@example.com"]) {
-    await t.mutation(api.registrations.register, {
+    await registerVerified(t, {
       eventSlug: event.slug,
       attendeeName: "Attendee",
       attendeeEmail,

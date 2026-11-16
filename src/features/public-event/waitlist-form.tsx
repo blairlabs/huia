@@ -10,8 +10,14 @@ import {
   DEFAULT_WAITLIST_CONFIRMATION_TEXT,
 } from "@/shared/events";
 import { personSchema } from "@/shared/person";
+import { AltchaWidget } from "@/features/verification/altcha-widget";
+import { useVerificationCodeRequest } from "@/features/verification/use-verification-code-request";
+import { VerificationCodeStep } from "@/features/verification/verification-code-step";
 
-type WaitlistFormState = { kind: "form" } | { kind: "joined"; name: string };
+type WaitlistFormState =
+  | { kind: "form" }
+  | { kind: "code"; name: string; email: string }
+  | { kind: "joined"; name: string };
 
 type WaitlistEmailTrigger = "registration-opens" | "spot-opens";
 
@@ -26,6 +32,30 @@ const waitlistCopy = {
   },
 } as const satisfies Record<WaitlistEmailTrigger, { intro: string; confirmation: string }>;
 
+export function WaitlistJoined({
+  name,
+  emailTrigger,
+  confirmationText,
+}: {
+  name: string;
+  emailTrigger: WaitlistEmailTrigger;
+  confirmationText?: string;
+}) {
+  return (
+    <Stack
+      gap={2}
+      className="transition-[opacity,translate] duration-250 ease-out starting:translate-y-1 starting:opacity-0 motion-reduce:starting:translate-y-0"
+    >
+      <Text variant="subheading" as="h2">
+        Thanks, {name}.
+      </Text>
+      <Text variant="muted">
+        {confirmationText?.trim() || waitlistCopy[emailTrigger].confirmation}
+      </Text>
+    </Stack>
+  );
+}
+
 export function WaitlistForm({
   event,
   emailTrigger,
@@ -37,6 +67,7 @@ export function WaitlistForm({
 }) {
   const copy = waitlistCopy[emailTrigger];
   const join = useMutation(api.waitlist.join);
+  const { altchaRef, requestCode } = useVerificationCodeRequest(event);
   const [formState, setFormState] = useState<WaitlistFormState>({ kind: "form" });
 
   const form = useAppForm({
@@ -46,55 +77,86 @@ export function WaitlistForm({
       try {
         const parsed = personSchema.parse(value);
 
-        await join({ eventSlug: event, name: parsed.name, email: parsed.email });
-        setFormState({ kind: "joined", name: parsed.name });
-        form.reset();
+        setFormState({ kind: "code", name: parsed.name, email: await requestCode(parsed.email) });
       } catch (err) {
-        toastError(err, "Could not join waitlist");
+        toastError(err, "Could not send a Verification code");
       }
     },
   });
 
+  async function joinWithCode(
+    person: { name: string; email: string },
+    verificationCode: string,
+  ): Promise<string | null> {
+    const result = await join({ eventSlug: event, ...person, verificationCode });
+
+    if (result.kind === "code-rejected") return result.message;
+
+    setFormState({ kind: "joined", name: person.name });
+    form.reset();
+
+    return null;
+  }
+
   if (formState.kind === "joined") {
     return (
-      <Stack
-        gap={2}
-        className="transition-[opacity,translate] duration-250 ease-out starting:translate-y-1 starting:opacity-0 motion-reduce:starting:translate-y-0"
-      >
-        <Text variant="subheading" as="h2">
-          Thanks, {formState.name}.
-        </Text>
-        <Text variant="muted">{confirmationText?.trim() || copy.confirmation}</Text>
-      </Stack>
+      <WaitlistJoined
+        name={formState.name}
+        emailTrigger={emailTrigger}
+        confirmationText={confirmationText}
+      />
     );
   }
 
   return (
-    <form
-      onSubmit={(e) => {
-        e.preventDefault();
-        void form.handleSubmit();
-      }}
-    >
-      <Stack gap={4}>
-        <Stack gap={1}>
-          <Text variant="subheading" as="h2">
-            Join the waitlist
-          </Text>
-          <Text variant="muted">{copy.intro}</Text>
+    <Stack gap={4}>
+      <form
+        onSubmit={(e) => {
+          e.preventDefault();
+          void form.handleSubmit();
+        }}
+      >
+        <Stack gap={4}>
+          <Stack gap={1}>
+            <Text variant="subheading" as="h2">
+              Join the waitlist
+            </Text>
+            <Text variant="muted">{copy.intro}</Text>
+          </Stack>
+          <fieldset disabled={formState.kind !== "form"} className="min-w-0">
+            <Stack gap={4}>
+              <form.AppField name="name">
+                {(field) => <field.TextField label="Name" autoComplete="name" required />}
+              </form.AppField>
+              <form.AppField name="email">
+                {(field) => (
+                  <field.TextField label="Email" type="email" autoComplete="email" required />
+                )}
+              </form.AppField>
+            </Stack>
+          </fieldset>
+          <Stack gap={4} hidden={formState.kind !== "form"}>
+            <AltchaWidget ref={altchaRef} />
+            <form.AppForm>
+              <form.SubmitButton size="lg" className="w-full" pendingLabel="Sending code…">
+                Join waitlist
+              </form.SubmitButton>
+            </form.AppForm>
+          </Stack>
         </Stack>
-        <form.AppField name="name">
-          {(field) => <field.TextField label="Name" autoComplete="name" required />}
-        </form.AppField>
-        <form.AppField name="email">
-          {(field) => <field.TextField label="Email" type="email" autoComplete="email" required />}
-        </form.AppField>
-        <form.AppForm>
-          <form.SubmitButton size="lg" className="w-full" pendingLabel="Joining…">
-            Join waitlist
-          </form.SubmitButton>
-        </form.AppForm>
-      </Stack>
-    </form>
+      </form>
+      {formState.kind === "code" ? (
+        <VerificationCodeStep
+          email={formState.email}
+          onVerify={async (code) =>
+            await joinWithCode({ name: formState.name, email: formState.email }, code)
+          }
+          onResend={async () => {
+            await requestCode(formState.email);
+          }}
+          onChangeEmail={() => setFormState({ kind: "form" })}
+        />
+      ) : null}
+    </Stack>
   );
 }

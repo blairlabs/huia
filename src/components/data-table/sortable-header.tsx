@@ -1,5 +1,7 @@
 import type { Column, RowData } from "@tanstack/react-table";
 import type { DataTableFeatures } from "@/components/ui/data-table";
+import { Button } from "@/components/ui/button";
+import { cn } from "@/lib/utils";
 import { ArrowUpDownIcon, ChevronDownIcon, ChevronUpIcon } from "lucide-react";
 
 const SORT_ICONS = { asc: ChevronUpIcon, desc: ChevronDownIcon, unsorted: ArrowUpDownIcon };
@@ -16,13 +18,17 @@ export function SortableHeader<TData extends RowData>({
   const SortIcon = SORT_ICONS[sorted || "unsorted"];
 
   return (
-    <button
-      type="button"
-      className="-ml-2 inline-flex h-7 items-center gap-1 rounded-[min(var(--radius-md),12px)] px-2.5 text-[0.8rem] font-medium hover:bg-muted hover:text-foreground"
+    <Button
+      variant="ghost"
+      size="sm"
+      className={cn(
+        "-ms-2.5 gap-1 text-sm leading-none hover:text-foreground",
+        sorted ? "text-foreground" : "text-muted-foreground",
+      )}
       onClick={() => column.toggleSorting(sorted === "asc")}
     >
       {label}
-      <SortIcon size={14} />
-    </button>
+      <SortIcon className="size-3.5" />
+    </Button>
   );
 }

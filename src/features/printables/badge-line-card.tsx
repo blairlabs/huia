@@ -9,6 +9,7 @@ import {
 } from "lucide-react";
 import type { DraggableAttributes } from "@dnd-kit/core";
 import { Button } from "@/components/ui/button";
+import { InlineFieldError } from "@/components/forms/field-errors";
 import { SegmentedChoice } from "@/components/forms/segmented-choice";
 import { Menu, MenuPopup, MenuItem, MenuTrigger } from "@/components/ui/menu";
 import { Input } from "@/components/ui/input";
@@ -22,7 +23,6 @@ import {
   SelectValue,
 } from "@/components/ui/select";
 import { Row, Stack } from "@/components/layout";
-import { Text } from "@/components/text";
 import { cn } from "@/lib/utils";
 import {
   DEFAULT_LINE_TEXT_COLOR,
@@ -51,15 +51,16 @@ function BadgeLineDragHandle({
   listeners: ReturnType<typeof useSortable>["listeners"];
 }) {
   return (
-    <button
-      type="button"
+    <Button
+      variant="ghost"
+      size="icon-xs"
       aria-label="Drag to reorder"
-      className="cursor-grab touch-none text-muted-foreground hover:text-foreground active:cursor-grabbing"
+      className="cursor-grab touch-none text-muted-foreground active:cursor-grabbing"
       {...attributes}
       {...listeners}
     >
-      <GripVerticalIcon size={16} />
-    </button>
+      <GripVerticalIcon />
+    </Button>
   );
 }
 
@@ -372,11 +373,7 @@ export function SortableBadgeLine({
         onDelete={onDelete}
         onAppendVariable={onAppendVariable}
       />
-      {lineIssue ? (
-        <Text variant="muted" className="text-xs text-destructive">
-          {lineIssue}
-        </Text>
-      ) : null}
+      <InlineFieldError message={lineIssue} />
     </Stack>
   );
 }

@@ -5,6 +5,7 @@ import { EntityAvatar } from "@/components/entity-avatar";
 import { Row, Stack } from "@/components/layout";
 import { Text } from "@/components/text";
 import { cn } from "@/lib/utils";
+import { buttonVariants } from "@/components/ui/button";
 import { ORGANIZATION_LINK_LABELS, type OrganizationLinkPlatform } from "@/shared/organisations";
 
 type LinkOrg = Pick<Doc<"organizations">, "links">;
@@ -108,8 +109,8 @@ export function OrganizationLinks({ org, className }: { org: LinkOrg; className?
             aria-label={`${label} (opens in a new tab)`}
             title={label}
             className={cn(
-              "flex size-9 items-center justify-center rounded-full border bg-card text-foreground/80 transition-colors",
-              "hover:bg-accent hover:text-foreground focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring",
+              buttonVariants({ variant: "outline", size: "icon-lg" }),
+              "rounded-full before:rounded-full",
             )}
           >
             <Icon className="size-4" aria-hidden />

@@ -3,6 +3,7 @@ import { Skeleton } from "@/components/ui/skeleton";
 import { LineSkeleton } from "@/components/line-skeleton";
 import { Stack } from "@/components/layout";
 import { cn } from "@/lib/utils";
+import { TableSkeleton } from "@/components/skeletons/table-skeleton";
 
 export function CardTitleSkeleton({ className = "w-24" }: { className?: string }) {
   return <LineSkeleton className={cn("text-base leading-snug font-medium", className)} />;
@@ -46,20 +47,28 @@ export function StatGridSkeleton({
   );
 }
 
-export function EventRowsSkeleton({ count = 3 }: { count?: number }) {
+export function EventsTableSkeleton({ rows = 3 }: { rows?: number }) {
   return (
-    <Stack gap={2}>
-      {Array.from({ length: count }, (_, i) => (
-        <Card key={i}>
-          <CardPanel size="sm" className="flex items-center justify-between">
-            <Stack gap={1}>
-              <LineSkeleton className="text-sm font-medium w-48" />
-              <LineSkeleton className="text-sm text-muted-foreground w-36" />
-            </Stack>
-            <Skeleton className="h-5 w-16 rounded-4xl" />
-          </CardPanel>
-        </Card>
-      ))}
-    </Stack>
+    <TableSkeleton
+      framed
+      rows={rows}
+      columns={[
+        { id: "event", header: "Event", cell: <LineSkeleton className="w-40" /> },
+        { id: "starts", header: "Starts", cell: <LineSkeleton className="w-44" /> },
+        { id: "capacity", header: "Capacity", cell: <LineSkeleton className="w-24" /> },
+        {
+          id: "registrations",
+          header: "Registrations",
+          className: "text-right",
+          cell: <LineSkeleton className="ms-auto w-8" />,
+        },
+        {
+          id: "status",
+          header: "Status",
+          className: "text-right",
+          cell: <Skeleton className="ms-auto h-5 w-24 rounded-4xl" />,
+        },
+      ]}
+    />
   );
 }

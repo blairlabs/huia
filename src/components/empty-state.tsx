@@ -1,7 +1,14 @@
-import { Text } from "@/components/text";
 import type { ReactNode } from "react";
 import type { LucideIcon } from "lucide-react";
-import { cn } from "@/lib/utils";
+import { Card } from "@/components/ui/card";
+import {
+  Empty,
+  EmptyContent,
+  EmptyDescription,
+  EmptyHeader,
+  EmptyMedia,
+  EmptyTitle,
+} from "@/components/ui/empty";
 
 export function EmptyState({
   icon: Icon,
@@ -18,26 +25,18 @@ export function EmptyState({
   bordered?: boolean;
   className?: string;
 }) {
-  return (
-    <div
-      className={cn(
-        "flex flex-col items-center gap-3 text-balance px-6 py-9 text-center",
-        bordered && "rounded-xl border bg-card",
-        className,
-      )}
-      data-slot="empty-state"
-    >
-      <div
-        aria-hidden="true"
-        className="flex size-10 items-center justify-center rounded-lg border bg-background text-muted-foreground"
-      >
-        <Icon className="size-4.5" />
-      </div>
-      <div className="flex max-w-sm flex-col gap-1">
-        <p className="text-sm font-medium">{title}</p>
-        {description ? <Text variant="caption">{description}</Text> : null}
-      </div>
-      {action}
-    </div>
+  const empty = (
+    <Empty className={className}>
+      <EmptyHeader>
+        <EmptyMedia variant="icon">
+          <Icon aria-hidden="true" />
+        </EmptyMedia>
+        <EmptyTitle>{title}</EmptyTitle>
+        {description ? <EmptyDescription>{description}</EmptyDescription> : null}
+      </EmptyHeader>
+      {action ? <EmptyContent>{action}</EmptyContent> : null}
+    </Empty>
   );
+
+  return bordered ? <Card>{empty}</Card> : empty;
 }

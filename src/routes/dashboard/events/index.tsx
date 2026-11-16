@@ -5,7 +5,7 @@ import { CalendarIcon } from "lucide-react";
 import { api } from "@/convex/_generated/api";
 import { Row, Stack } from "@/components/layout";
 import { Text } from "@/components/text";
-import { EventListRow } from "@/features/events/event-list-row";
+import { EventsTable } from "@/features/events/events-table";
 import { EventsListSkeleton } from "@/features/events/events-list-skeleton";
 import { CreateEventDialog } from "@/features/events/create-event-dialog";
 import { useOrg } from "@/lib/use-org";
@@ -39,17 +39,7 @@ function EventsList() {
       </Row>
 
       {hasEvents ? (
-        <Stack gap={2}>
-          {events.rows.map((event) => (
-            <EventListRow
-              key={event._id}
-              name={event.name}
-              meta={`/events/${event.slug}`}
-              status={event.status}
-              eventId={event._id}
-            />
-          ))}
-        </Stack>
+        <EventsTable events={events.rows} />
       ) : (
         <EmptyState
           bordered

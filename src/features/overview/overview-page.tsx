@@ -10,7 +10,7 @@ import { Row, Stack } from "@/components/layout";
 import { Text } from "@/components/text";
 import { env } from "@/lib/env";
 import { useToday } from "@/features/organisation/use-today";
-import { OverviewEventsTable } from "@/features/overview/overview-events-table";
+import { EventsTable } from "@/features/events/events-table";
 import { OverviewHero, OverviewHeroEmpty } from "@/features/overview/overview-hero";
 import { OverviewSkeleton } from "@/features/overview/overview-skeleton";
 import { nextUpEvent } from "@/features/overview/overview-events";
@@ -68,7 +68,7 @@ export function OverviewPage({
             </Link>
           </Row>
           {events.length > 0 ? (
-            <OverviewEventsTable events={events} />
+            <EventsTable events={events} />
           ) : (
             <EmptyState
               bordered

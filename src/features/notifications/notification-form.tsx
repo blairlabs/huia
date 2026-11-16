@@ -1,7 +1,6 @@
 import { useMutation } from "convex/react";
 import { toast, toastError } from "@/lib/toast";
 import { z } from "zod";
-import { ChevronDownIcon } from "lucide-react";
 import { api } from "@/convex/_generated/api";
 import {
   NOTIFICATION_EVENT_GROUPS,
@@ -23,9 +22,17 @@ import { UnsavedChangesGuard } from "@/components/forms/unsaved-changes-guard";
 import { Stack, Row } from "@/components/layout";
 import { Text } from "@/components/text";
 import { SettingsSection } from "@/components/settings/settings-layout";
+import { Alert } from "@/components/ui/alert";
 import { Button } from "@/components/ui/button";
 import { Checkbox } from "@/components/ui/checkbox";
-import { Card, CardHeader, CardTitle, CardPanel } from "@/components/ui/card";
+import { Card } from "@/components/ui/card";
+import { Label } from "@/components/ui/label";
+import {
+  Accordion,
+  AccordionItem,
+  AccordionPanel,
+  AccordionTrigger,
+} from "@/components/ui/accordion";
 import type { NotificationRecord } from "@/features/notifications/notification-types";
 
 const notificationSchema = z
@@ -114,15 +121,7 @@ function EventPicker({
   return (
     <SettingsSection
       title="Events"
-      description={
-        selectedCount === 0 ? (
-          <span role="alert" className="text-destructive-foreground">
-            Choose at least one event.
-          </span>
-        ) : (
-          "Choose which activity sends a message."
-        )
-      }
+      description="Choose which activity sends a message."
       action={
         <Button
           type="button"
@@ -140,92 +139,73 @@ function EventPicker({
       }
     >
       <Stack gap={3}>
-        {NOTIFICATION_EVENT_GROUPS.map((group, index) => {
-          const groupKinds = group.definitions.map((definition) => definition.kind);
-          const groupSelected = groupKinds.filter((kind) => events[kind]).length;
-          const titleId = `notification-group-${group.key}-title`;
-          const countId = `notification-group-${group.key}-count`;
+        {selectedCount === 0 ? <Alert variant="error">Choose at least one event.</Alert> : null}
+        <Card>
+          <Accordion
+            multiple
+            defaultValue={NOTIFICATION_EVENT_GROUPS.slice(0, 1).map((group) => group.key)}
+          >
+            {NOTIFICATION_EVENT_GROUPS.map((group) => {
+              const groupKinds = group.definitions.map((definition) => definition.kind);
+              const groupSelected = groupKinds.filter((kind) => events[kind]).length;
 
-          return (
-            <Card
-              key={group.key}
-              render={<details open={index === 0} />}
-              className="group/category"
-            >
-              <CardHeader
-                render={<summary aria-labelledby={`${titleId} ${countId}`} />}
-                className="flex cursor-pointer list-none flex-row items-center justify-between gap-4 rounded-2xl focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring [&::-webkit-details-marker]:hidden"
-              >
-                <CardTitle
-                  id={titleId}
-                  render={<span />}
-                  className="font-sans text-sm font-medium leading-5"
-                >
-                  {group.label}
-                </CardTitle>
-                <Row gap={3}>
-                  <Text id={countId} variant="muted" className="text-xs tabular-nums">
-                    {groupSelected} of {groupKinds.length} selected
-                  </Text>
-                  <ChevronDownIcon
-                    aria-hidden="true"
-                    size={16}
-                    className="shrink-0 text-muted-foreground group-open/category:rotate-180"
-                  />
-                </Row>
-              </CardHeader>
-              <CardPanel>
-                <Row gap={1}>
-                  <Button
-                    type="button"
-                    variant="ghost"
-                    size="sm"
-                    aria-label={`Select all ${group.label} events`}
-                    disabled={groupSelected === groupKinds.length}
-                    onClick={() => updateGroup(groupKinds, true)}
-                  >
-                    Select all
-                  </Button>
-                  <Button
-                    type="button"
-                    variant="ghost"
-                    size="sm"
-                    aria-label={`Clear ${group.label} events`}
-                    onClick={() => updateGroup(groupKinds, false)}
-                    disabled={groupSelected === 0}
-                  >
-                    Clear
-                  </Button>
-                </Row>
-                <div className="mt-3 flex flex-col gap-1">
-                  {group.definitions.map((definition) => {
-                    const id = `notification-event-${definition.kind}`;
-
-                    return (
-                      <Row key={definition.kind} className="items-start gap-3 py-2.5">
-                        <Checkbox
-                          id={id}
-                          className="mt-0.5"
-                          checked={events[definition.kind]}
-                          onCheckedChange={(checked) => update(definition.kind, checked)}
-                        />
-                        <label
-                          htmlFor={id}
-                          className="flex cursor-pointer flex-col gap-1 text-sm leading-snug"
+              return (
+                <AccordionItem key={group.key} value={group.key} className="px-4">
+                  <AccordionTrigger className="items-center">
+                    <span className="flex-1">{group.label}</span>
+                    <Text as="span" variant="caption" className="font-normal tabular-nums">
+                      {groupSelected} of {groupKinds.length} selected
+                    </Text>
+                  </AccordionTrigger>
+                  <AccordionPanel className="text-foreground">
+                    <Row gap={1}>
+                      <Button
+                        type="button"
+                        variant="ghost"
+                        size="sm"
+                        aria-label={`Select all ${group.label} events`}
+                        disabled={groupSelected === groupKinds.length}
+                        onClick={() => updateGroup(groupKinds, true)}
+                      >
+                        Select all
+                      </Button>
+                      <Button
+                        type="button"
+                        variant="ghost"
+                        size="sm"
+                        aria-label={`Clear ${group.label} events`}
+                        onClick={() => updateGroup(groupKinds, false)}
+                        disabled={groupSelected === 0}
+                      >
+                        Clear
+                      </Button>
+                    </Row>
+                    <Stack gap={1} className="mt-3">
+                      {group.definitions.map((definition) => (
+                        <Label
+                          key={definition.kind}
+                          className="items-start gap-3 py-2.5 font-normal leading-snug sm:text-sm"
                         >
-                          <span>{definition.label}</span>
-                          <Text as="span" variant="caption" className="leading-relaxed">
-                            {definition.description}
-                          </Text>
-                        </label>
-                      </Row>
-                    );
-                  })}
-                </div>
-              </CardPanel>
-            </Card>
-          );
-        })}
+                          <Checkbox
+                            className="mt-0.5"
+                            checked={events[definition.kind]}
+                            onCheckedChange={(checked) => update(definition.kind, checked)}
+                          />
+                          <Stack gap={1}>
+                            <span>{definition.label}</span>
+                            <Text as="span" variant="caption" className="leading-relaxed">
+                              {definition.description}
+                            </Text>
+                          </Stack>
+                        </Label>
+                      ))}
+                    </Stack>
+                  </AccordionPanel>
+                </AccordionItem>
+              );
+            })}
+          </Accordion>
+        </Card>
       </Stack>
     </SettingsSection>
   );

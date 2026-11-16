@@ -21,6 +21,7 @@ import {
   AutocompletePopup,
   AutocompleteStatus,
 } from "@/components/ui/autocomplete";
+import { InlineFieldError } from "@/components/forms/field-errors";
 import { Spinner } from "@/components/ui/spinner";
 import { api } from "@/convex/_generated/api";
 import { PLACE_QUERY_MIN_CHARS } from "@/shared/limits";
@@ -190,11 +191,7 @@ export function EventLocationField({
             </AutocompleteList>
           </AutocompletePopup>
         </Autocomplete>
-        {error ? (
-          <p id={errorId} className="text-xs text-destructive-foreground">
-            {error}
-          </p>
-        ) : null}
+        <InlineFieldError id={errorId} message={error} />
       </div>
 
       {draft.latitude !== null && draft.longitude !== null ? (

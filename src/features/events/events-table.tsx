@@ -1,5 +1,7 @@
 import { Link } from "@tanstack/react-router";
 import { Badge } from "@/components/ui/badge";
+import { Frame } from "@/components/ui/frame";
+import { TextLink } from "@/components/text-link";
 import { Row, Stack } from "@/components/layout";
 import { Meter, MeterIndicator, MeterTrack } from "@/components/ui/meter";
 import {
@@ -14,9 +16,24 @@ import { formatEventDates } from "@/lib/format";
 import { isEventFull } from "@/shared/seats";
 import { eventStatusBadgeVariant, eventStatusLabel } from "@/features/events/event-status";
 import { cn } from "@/lib/utils";
-import type { OverviewEvent } from "@/features/overview/overview-events";
+import type { Doc } from "@/convex/_generated/dataModel";
 
-function CapacityCell({ event }: { event: OverviewEvent }) {
+export type EventsTableEvent = Pick<
+  Doc<"events">,
+  | "_id"
+  | "name"
+  | "status"
+  | "startDate"
+  | "endDate"
+  | "startTime"
+  | "endTime"
+  | "capacity"
+  | "registeredCount"
+  | "waitlistCount"
+  | "heldCount"
+>;
+
+function CapacityCell({ event }: { event: EventsTableEvent }) {
   if (event.capacity <= 0) return <span className="text-muted-foreground">Unlimited</span>;
 
   const committed = event.registeredCount + event.heldCount;
@@ -38,7 +55,7 @@ function CapacityCell({ event }: { event: OverviewEvent }) {
   );
 }
 
-function StatusCell({ event, size }: { event: OverviewEvent; size?: "sm" }) {
+function StatusCell({ event, size }: { event: EventsTableEvent; size?: "sm" }) {
   if (event.status === "accepting" && isEventFull(event)) {
     return (
       <Badge variant="info" size={size}>
@@ -54,10 +71,10 @@ function StatusCell({ event, size }: { event: OverviewEvent; size?: "sm" }) {
   );
 }
 
-export function OverviewEventsTable({ events }: { events: ReadonlyArray<OverviewEvent> }) {
+export function EventsTable({ events }: { events: ReadonlyArray<EventsTableEvent> }) {
   return (
-    <div className="@container overflow-hidden rounded-2xl border bg-card">
-      <Table>
+    <Frame className="@container">
+      <Table variant="card">
         <TableHeader>
           <TableRow>
             <TableHead className="pl-4">Event</TableHead>
@@ -72,13 +89,11 @@ export function OverviewEventsTable({ events }: { events: ReadonlyArray<Overview
             <TableRow key={event._id}>
               <TableCell className="pl-4 font-medium">
                 <Stack gap={1} className="items-start">
-                  <Link
-                    to="/dashboard/events/$event"
-                    params={{ event: event._id }}
-                    className="rounded-sm outline-none hover:underline focus-visible:ring-2 focus-visible:ring-ring"
+                  <TextLink
+                    render={<Link to="/dashboard/events/$event" params={{ event: event._id }} />}
                   >
                     {event.name}
-                  </Link>
+                  </TextLink>
                   <span className="@md:hidden">
                     <StatusCell event={event} size="sm" />
                   </span>
@@ -102,6 +117,6 @@ export function OverviewEventsTable({ events }: { events: ReadonlyArray<Overview
           ))}
         </TableBody>
       </Table>
-    </div>
+    </Frame>
   );
 }

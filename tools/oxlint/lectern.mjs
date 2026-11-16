@@ -580,6 +580,229 @@ const noNumberCoercion = {
   },
 };
 
+const RAW_CONTROLS = new Map([
+  ["button", "<Button> from @/components/ui/button, or buttonVariants on a link"],
+  ["input", "<Input>, <Checkbox>, <Switch>, <RadioGroup> or <NumberField> from @/components/ui"],
+  ["select", "<Select> from @/components/ui/select"],
+  ["textarea", "<Textarea> from @/components/ui/textarea"],
+  ["label", "<Label> from @/components/ui/label"],
+  ["table", "<Table> from @/components/ui/table"],
+  ["thead", "<TableHeader> from @/components/ui/table"],
+  ["tbody", "<TableBody> from @/components/ui/table"],
+  ["tfoot", "<TableFooter> from @/components/ui/table"],
+  ["tr", "<TableRow> from @/components/ui/table"],
+  ["th", "<TableHead> from @/components/ui/table"],
+  ["td", "<TableCell> from @/components/ui/table"],
+  ["caption", "<TableCaption> from @/components/ui/table"],
+  ["dialog", "<Dialog> or <AlertDialog> from @/components/ui"],
+  ["details", "<Accordion> from @/components/ui/accordion"],
+  ["summary", "<AccordionTrigger> from @/components/ui/accordion"],
+  ["progress", "<Progress> from @/components/ui/progress"],
+  ["meter", "<Meter> from @/components/ui/meter"],
+  ["hr", "<Separator> from @/components/ui/separator"],
+  ["kbd", "<Kbd> from @/components/ui/kbd"],
+]);
+
+const noRawControls = {
+  meta: {
+    type: "suggestion",
+    docs: {
+      description:
+        "Controls, tables and overlays come from the coss kit in src/components/ui, so they look and behave the same everywhere.",
+    },
+  },
+  create(context) {
+    return {
+      JSXOpeningElement(node) {
+        if (node.name.type !== "JSXIdentifier") return;
+        const replacement = RAW_CONTROLS.get(node.name.name);
+
+        if (replacement === undefined) return;
+        context.report({
+          node,
+          message: `Replace the raw <${node.name.name}> with ${replacement}. If src/components/ui lacks the primitive, add it from coss with \`pnpm dlx shadcn@latest add @coss/<name>\` rather than styling the element by hand.`,
+        });
+      },
+    };
+  },
+};
+
+const FOCUS_UTILITY = /^(?:ring(?:-\d+|-ring|-\[.+\])?|outline(?:-.+)?)$/u;
+
+const BESPOKE_STYLES = [
+  {
+    matches: (utility) => /^bg-card(?:\/|$)/u.test(utility),
+    fix: "Render <Card> or <Frame> from @/components/ui, or <SettingsGroup>, instead of painting a card surface",
+  },
+  {
+    matches: (utility) => utility === "animate-pulse",
+    fix: "Render <Skeleton> from @/components/ui/skeleton or <LineSkeleton> instead of a pulsing box",
+  },
+  {
+    matches: (utility) => utility === "underline",
+    fix: "Render <TextLink> from @/components/text-link instead of underlining a link by hand",
+  },
+  {
+    matches: (utility, variants) =>
+      (variants.includes("focus-visible") || variants.includes("focus")) &&
+      FOCUS_UTILITY.test(utility),
+    fix: "A hand-drawn focus ring means a hand-built control: render <Button>, buttonVariants, <TextLink> or a primitive from @/components/ui instead",
+  },
+];
+
+function splitVariants(token) {
+  const parts = [];
+  let depth = 0;
+  let start = 0;
+
+  for (let index = 0; index < token.length; index += 1) {
+    const character = token[index];
+
+    if (character === "[" || character === "(") depth += 1;
+    else if (character === "]" || character === ")") depth -= 1;
+    else if (character === ":" && depth === 0) {
+      parts.push(token.slice(start, index));
+      start = index + 1;
+    }
+  }
+
+  parts.push(token.slice(start));
+  const utility = parts.pop().replace(/^!/u, "").replace(/!$/u, "");
+
+  return { utility, variants: parts };
+}
+
+function collectStrings(node, strings) {
+  if (node === null || typeof node !== "object") return;
+
+  if (node.type === "Literal" && typeof node.value === "string") {
+    strings.push({ node, text: node.value });
+
+    return;
+  }
+
+  if (node.type === "TemplateElement") {
+    strings.push({ node, text: node.value.cooked ?? node.value.raw });
+
+    return;
+  }
+
+  for (const [key, value] of Object.entries(node)) {
+    if (key === "parent" || key === "loc" || key === "range") continue;
+
+    if (Array.isArray(value)) {
+      for (const child of value) collectStrings(child, strings);
+    } else if (value !== null && typeof value === "object" && typeof value.type === "string") {
+      collectStrings(value, strings);
+    }
+  }
+}
+
+const noBespokeStyles = {
+  meta: {
+    type: "suggestion",
+    docs: {
+      description:
+        "Card surfaces, skeletons, error text, links and focus rings come from shared components, not one-off utility classes.",
+    },
+  },
+  create(context) {
+    return {
+      JSXAttribute(node) {
+        if (node.name.type !== "JSXIdentifier" || node.name.name !== "className") return;
+
+        if (node.value === null) return;
+        const strings = [];
+        collectStrings(node.value, strings);
+
+        for (const { node: literal, text } of strings) {
+          const reported = new Set();
+
+          for (const token of text.split(/\s+/u)) {
+            if (token === "") continue;
+            const { utility, variants } = splitVariants(token);
+            const style = BESPOKE_STYLES.find((candidate) => candidate.matches(utility, variants));
+
+            if (style === undefined || reported.has(style)) continue;
+            reported.add(style);
+            context.report({
+              node: literal,
+              message: `\`${token}\` styles UI by hand. ${style.fix}.`,
+            });
+          }
+        }
+      },
+    };
+  },
+};
+
+const UI_LIBRARY_PATH = /(?:^|\/)src\/components\/ui\//;
+const DESTRUCTIVE_TEXT_CLASS = /(?:^|[\s:])text-destructive(?:-foreground)?(?![\w-])/u;
+const ALERT_COMPONENTS = new Set(["Alert", "FieldError"]);
+
+const UI_LIBRARY_FEEDBACK_MESSAGE =
+  'Use `Alert` from `@/components/ui/alert` for messages, `FieldError` from `@/components/ui/field` (or `InlineFieldError` outside a `Field`) for field errors, or `<Text variant="error">` for a status shown in red.';
+
+function jsxAttributeName(node) {
+  return node.name.type === "JSXIdentifier" ? node.name.name : null;
+}
+
+function jsxElementName(openingElement) {
+  const { name } = openingElement;
+
+  if (name.type === "JSXIdentifier") return name.name;
+
+  if (name.type === "JSXMemberExpression") return name.property.name;
+
+  return null;
+}
+
+function staticStringValue(value) {
+  if (value?.type === "Literal") return value.value;
+
+  if (value?.type === "JSXExpressionContainer" && value.expression.type === "Literal") {
+    return value.expression.value;
+  }
+
+  return null;
+}
+
+const uiLibraryFeedback = {
+  meta: {
+    type: "suggestion",
+    docs: {
+      description:
+        "Error and alert UI comes from the UI library: Alert for messages and FieldError for field errors.",
+    },
+  },
+  create(context) {
+    if (UI_LIBRARY_PATH.test(posixPath(context))) return {};
+
+    return {
+      JSXAttribute(node) {
+        const name = jsxAttributeName(node);
+
+        if (name === "role") {
+          if (staticStringValue(node.value) !== "alert") return;
+
+          if (ALERT_COMPONENTS.has(jsxElementName(node.parent))) return;
+          context.report({ node, message: UI_LIBRARY_FEEDBACK_MESSAGE });
+
+          return;
+        }
+
+        if (name !== "className" || node.value === null) return;
+
+        const strings = [];
+        collectStrings(node.value, strings);
+
+        if (!strings.some(({ text }) => DESTRUCTIVE_TEXT_CLASS.test(text))) return;
+        context.report({ node, message: UI_LIBRARY_FEEDBACK_MESSAGE });
+      },
+    };
+  },
+};
+
 export default {
   meta: { name: "lectern" },
   rules: {
@@ -591,5 +814,8 @@ export default {
     "route-max-lines": routeMaxLines,
     "text-and-row-primitives": textAndRowPrimitives,
     "no-number-coercion": noNumberCoercion,
+    "no-raw-controls": noRawControls,
+    "no-bespoke-styles": noBespokeStyles,
+    "ui-library-feedback": uiLibraryFeedback,
   },
 };

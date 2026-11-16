@@ -24,6 +24,7 @@ import { UploadButton } from "@/components/ui/upload";
 import { Row, Stack } from "@/components/layout";
 import { Text } from "@/components/text";
 import { cn } from "@/lib/utils";
+import { Button } from "@/components/ui/button";
 import { reorderByDragEvent } from "@/features/printables/dnd-reorder";
 import type { SponsorLogo } from "@/features/printables/printables-form-props";
 import { UploadFilesSequentiallyError, uploadFilesSequentially } from "@/lib/upload-workflow";
@@ -59,17 +60,18 @@ function SortableSponsorLogo({ logo, onRemove }: { logo: SponsorLogo; onRemove: 
         className="size-full rounded-lg object-contain p-1"
         draggable={false}
       />
-      <button
-        type="button"
+      <Button
+        variant="outline"
+        size="icon-xs"
         onClick={(e) => {
           e.stopPropagation();
           onRemove();
         }}
         aria-label="Remove sponsor logo"
-        className="absolute -top-2 -right-2 flex size-5 items-center justify-center rounded-full border bg-background text-muted-foreground shadow-sm transition-colors hover:text-foreground"
+        className="absolute -top-2 -right-2 rounded-full before:rounded-full"
       >
-        <XIcon size={12} />
-      </button>
+        <XIcon />
+      </Button>
     </div>
   );
 }

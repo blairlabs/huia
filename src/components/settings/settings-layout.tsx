@@ -1,6 +1,7 @@
 import type { ReactNode } from "react";
 import { Text } from "@/components/text";
 import { Label } from "@/components/ui/label";
+import { Card } from "@/components/ui/card";
 import { cn } from "@/lib/utils";
 import { AutoSaveProvider, SaveStatus } from "@/components/settings/auto-save";
 
@@ -80,14 +81,11 @@ export function SettingsGroup({
   children: ReactNode;
 }) {
   return (
-    <div
-      className={cn(
-        "flex flex-col divide-y overflow-hidden rounded-xl border bg-card text-card-foreground",
-        tone === "destructive" && "border-destructive/40",
-      )}
+    <Card
+      className={cn("divide-y overflow-hidden", tone === "destructive" && "border-destructive/40")}
     >
       {children}
-    </div>
+    </Card>
   );
 }
 

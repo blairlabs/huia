@@ -5,6 +5,7 @@ import { Button } from "@/components/ui/button";
 import { Meter, MeterIndicator, MeterTrack } from "@/components/ui/meter";
 import { Row } from "@/components/layout";
 import { Text } from "@/components/text";
+import { TextLink } from "@/components/text-link";
 import { DitherField } from "@/components/dither-field";
 import { CreateEventDialog } from "@/features/events/create-event-dialog";
 import { formatEventDates } from "@/lib/format";
@@ -72,13 +73,12 @@ function NextUpStrip({ event }: { event: OverviewEvent }) {
   return (
     <Row className="flex-col items-stretch gap-5 @2xl:flex-row @2xl:items-center @2xl:gap-6 border-t bg-hero/75 px-6 py-6 backdrop-blur-sm sm:px-8">
       <div className="flex min-w-0 flex-col gap-2.5 @2xl:flex-1">
-        <Link
-          to="/dashboard/events/$event"
-          params={params}
-          className="block overflow-x-clip rounded-sm font-medium text-ellipsis whitespace-nowrap outline-none [text-box:trim-both_cap_alphabetic] hover:underline focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-4 focus-visible:ring-offset-hero"
+        <TextLink
+          render={<Link to="/dashboard/events/$event" params={params} />}
+          className="block overflow-x-clip font-medium text-ellipsis whitespace-nowrap [text-box:trim-both_cap_alphabetic] focus-visible:ring-offset-4 focus-visible:ring-offset-hero"
         >
           {event.name}
-        </Link>
+        </TextLink>
         <Text
           variant="muted"
           as="span"

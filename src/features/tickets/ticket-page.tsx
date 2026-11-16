@@ -9,6 +9,7 @@ import { ConvexError } from "convex/values";
 import { toastPromise } from "@/lib/toast";
 import { api } from "@/convex/_generated/api";
 import { Button } from "@/components/ui/button";
+import { Skeleton } from "@/components/ui/skeleton";
 import { Card, CardPanel } from "@/components/ui/card";
 import {
   Menu,
@@ -105,7 +106,7 @@ function RollingTicketQr({ accessToken }: { accessToken: string }) {
 
   return (
     <Stack gap={2} className="items-center">
-      <div className="size-[208px] animate-pulse rounded-xl bg-muted" />
+      <Skeleton className="size-[208px] rounded-xl" />
       {qr.kind === "refresh-error-retrying" ? (
         <Text variant="muted">Could not refresh QR code. Retrying...</Text>
       ) : null}

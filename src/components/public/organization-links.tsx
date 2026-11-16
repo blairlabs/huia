@@ -109,7 +109,7 @@ export function OrganizationLinks({ org, className }: { org: LinkOrg; className?
             aria-label={`${label} (opens in a new tab)`}
             title={label}
             className={cn(
-              buttonVariants({ variant: "outline", size: "icon" }),
+              buttonVariants({ variant: "outline", size: "icon-lg" }),
               "rounded-full before:rounded-full",
             )}
           >

@@ -16,9 +16,24 @@ import { formatEventDates } from "@/lib/format";
 import { isEventFull } from "@/shared/seats";
 import { eventStatusBadgeVariant, eventStatusLabel } from "@/features/events/event-status";
 import { cn } from "@/lib/utils";
-import type { OverviewEvent } from "@/features/overview/overview-events";
+import type { Doc } from "@/convex/_generated/dataModel";
 
-function CapacityCell({ event }: { event: OverviewEvent }) {
+export type EventsTableEvent = Pick<
+  Doc<"events">,
+  | "_id"
+  | "name"
+  | "status"
+  | "startDate"
+  | "endDate"
+  | "startTime"
+  | "endTime"
+  | "capacity"
+  | "registeredCount"
+  | "waitlistCount"
+  | "heldCount"
+>;
+
+function CapacityCell({ event }: { event: EventsTableEvent }) {
   if (event.capacity <= 0) return <span className="text-muted-foreground">Unlimited</span>;
 
   const committed = event.registeredCount + event.heldCount;
@@ -40,7 +55,7 @@ function CapacityCell({ event }: { event: OverviewEvent }) {
   );
 }
 
-function StatusCell({ event, size }: { event: OverviewEvent; size?: "sm" }) {
+function StatusCell({ event, size }: { event: EventsTableEvent; size?: "sm" }) {
   if (event.status === "accepting" && isEventFull(event)) {
     return (
       <Badge variant="info" size={size}>
@@ -56,7 +71,7 @@ function StatusCell({ event, size }: { event: OverviewEvent; size?: "sm" }) {
   );
 }
 
-export function OverviewEventsTable({ events }: { events: ReadonlyArray<OverviewEvent> }) {
+export function EventsTable({ events }: { events: ReadonlyArray<EventsTableEvent> }) {
   return (
     <Frame className="@container">
       <Table variant="card">

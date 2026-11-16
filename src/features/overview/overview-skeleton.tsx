@@ -1,7 +1,7 @@
 import { LineSkeleton } from "@/components/line-skeleton";
 import { Skeleton } from "@/components/ui/skeleton";
 import { Row, Stack } from "@/components/layout";
-import { EventRowsSkeleton } from "@/components/skeletons/skeleton-parts";
+import { EventsTableSkeleton } from "@/components/skeletons/skeleton-parts";
 
 export function OverviewSkeleton() {
   return (
@@ -11,7 +11,7 @@ export function OverviewSkeleton() {
         <Skeleton className="h-9 w-36 shrink-0 rounded-lg sm:h-8" />
       </Row>
       <Skeleton className="h-80 rounded-3xl" />
-      <EventRowsSkeleton />
+      <EventsTableSkeleton />
     </Stack>
   );
 }

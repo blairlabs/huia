@@ -7,6 +7,7 @@ import {
   TableRow,
 } from "@/components/ui/table";
 import type { ComponentType, ReactNode } from "react";
+import { Frame } from "@/components/ui/frame";
 
 type TableSkeletonCell = ReactNode | ComponentType | ((rowIndex: number) => ReactNode);
 
@@ -49,7 +50,7 @@ export function TableSkeleton({
   const rowKeys = Array.from({ length: rows }, (_, index) => `skeleton-row-${index}`);
 
   const table = (
-    <Table>
+    <Table variant={framed ? "card" : "default"}>
       <TableHeader>
         <TableRow>
           {columns.map((column) => (
@@ -75,5 +76,5 @@ export function TableSkeleton({
 
   if (!framed) return table;
 
-  return <div className="overflow-hidden rounded-md border">{table}</div>;
+  return <Frame>{table}</Frame>;
 }

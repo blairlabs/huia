@@ -23,6 +23,7 @@ import { UnsavedChangesGuard } from "@/components/forms/unsaved-changes-guard";
 import { Stack, Row } from "@/components/layout";
 import { Text } from "@/components/text";
 import { SettingsSection } from "@/components/settings/settings-layout";
+import { Alert } from "@/components/ui/alert";
 import { Button } from "@/components/ui/button";
 import { Checkbox } from "@/components/ui/checkbox";
 import { Card, CardHeader, CardTitle, CardPanel } from "@/components/ui/card";
@@ -114,15 +115,7 @@ function EventPicker({
   return (
     <SettingsSection
       title="Events"
-      description={
-        selectedCount === 0 ? (
-          <span role="alert" className="text-destructive-foreground">
-            Choose at least one event.
-          </span>
-        ) : (
-          "Choose which activity sends a message."
-        )
-      }
+      description="Choose which activity sends a message."
       action={
         <Button
           type="button"
@@ -140,6 +133,7 @@ function EventPicker({
       }
     >
       <Stack gap={3}>
+        {selectedCount === 0 ? <Alert variant="error">Choose at least one event.</Alert> : null}
         {NOTIFICATION_EVENT_GROUPS.map((group, index) => {
           const groupKinds = group.definitions.map((definition) => definition.kind);
           const groupSelected = groupKinds.filter((kind) => events[kind]).length;

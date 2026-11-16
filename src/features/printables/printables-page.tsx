@@ -9,6 +9,7 @@ import { DownloadIcon, PrinterIcon } from "lucide-react";
 import { api } from "@/convex/_generated/api";
 import type { Id } from "@/convex/_generated/dataModel";
 import { asId } from "@/lib/ids";
+import { Alert } from "@/components/ui/alert";
 import { Button } from "@/components/ui/button";
 import { Card, CardPanel, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { Spinner } from "@/components/ui/spinner";
@@ -292,9 +293,7 @@ function PrintablesEditor({
             </CardHeader>
             <CardPanel className="flex flex-col gap-3">
               {draftError && selectedRegistrations.length > 0 ? (
-                <Text variant="muted" className="text-destructive text-sm">
-                  {draftError}
-                </Text>
+                <Alert variant="error">{draftError}</Alert>
               ) : null}
               <Row gap={2} className="w-full">
                 <Button

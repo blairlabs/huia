@@ -580,6 +580,88 @@ const noNumberCoercion = {
   },
 };
 
+const UI_LIBRARY_PATH = /(?:^|\/)src\/components\/ui\//;
+const DESTRUCTIVE_TEXT_CLASS = /(?:^|[\s:])text-destructive(?:-foreground)?(?![\w-])/u;
+const ALERT_COMPONENTS = new Set(["Alert", "FieldError"]);
+
+const UI_LIBRARY_FEEDBACK_MESSAGE =
+  "Use `Alert` from `@/components/ui/alert` for messages, or `FieldError` from `@/components/ui/field` for field errors.";
+
+function jsxAttributeName(node) {
+  return node.name.type === "JSXIdentifier" ? node.name.name : null;
+}
+
+function jsxElementName(openingElement) {
+  const { name } = openingElement;
+
+  if (name.type === "JSXIdentifier") return name.name;
+
+  if (name.type === "JSXMemberExpression") return name.property.name;
+
+  return null;
+}
+
+function staticStringValue(value) {
+  if (value?.type === "Literal") return value.value;
+
+  if (value?.type === "JSXExpressionContainer" && value.expression.type === "Literal") {
+    return value.expression.value;
+  }
+
+  return null;
+}
+
+function classStrings(node, found = []) {
+  if (node === null || typeof node !== "object") return found;
+
+  if (node.type === "Literal" && typeof node.value === "string") found.push(node.value);
+  else if (node.type === "TemplateElement") found.push(node.value.cooked ?? node.value.raw);
+
+  for (const [key, child] of Object.entries(node)) {
+    if (key === "parent") continue;
+
+    if (Array.isArray(child)) for (const item of child) classStrings(item, found);
+    else if (child !== null && typeof child === "object" && typeof child.type === "string") {
+      classStrings(child, found);
+    }
+  }
+
+  return found;
+}
+
+const uiLibraryFeedback = {
+  meta: {
+    type: "suggestion",
+    docs: {
+      description:
+        "Error and alert UI comes from the UI library: Alert for messages and FieldError for field errors.",
+    },
+  },
+  create(context) {
+    if (UI_LIBRARY_PATH.test(posixPath(context))) return {};
+
+    return {
+      JSXAttribute(node) {
+        const name = jsxAttributeName(node);
+
+        if (name === "role") {
+          if (staticStringValue(node.value) !== "alert") return;
+
+          if (ALERT_COMPONENTS.has(jsxElementName(node.parent))) return;
+          context.report({ node, message: UI_LIBRARY_FEEDBACK_MESSAGE });
+
+          return;
+        }
+
+        if (name !== "className" || node.value === null) return;
+
+        if (!classStrings(node.value).some((text) => DESTRUCTIVE_TEXT_CLASS.test(text))) return;
+        context.report({ node, message: UI_LIBRARY_FEEDBACK_MESSAGE });
+      },
+    };
+  },
+};
+
 export default {
   meta: { name: "lectern" },
   rules: {
@@ -591,5 +673,6 @@ export default {
     "route-max-lines": routeMaxLines,
     "text-and-row-primitives": textAndRowPrimitives,
     "no-number-coercion": noNumberCoercion,
+    "ui-library-feedback": uiLibraryFeedback,
   },
 };

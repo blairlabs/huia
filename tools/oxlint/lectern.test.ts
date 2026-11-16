@@ -18,6 +18,7 @@ const RULES = [
   "route-max-lines",
   "text-and-row-primitives",
   "no-number-coercion",
+  "ui-library-feedback",
 ] as const;
 
 const longRouteSource = [
@@ -267,9 +268,50 @@ const label = String(float);
 const shadow = { Number: (value: string) => value }.Number("1");
 `,
   },
+  "src/features/example/example-feedback.tsx": {
+    rule: "ui-library-feedback",
+    source: `
+export function Feedback({ failed, error }: { failed: boolean; error: string }) {
+  return (
+    <section>
+      <p role="alert">{error}</p> // bad
+      <Text role={"alert"}>{error}</Text> // bad
+      <span className="text-sm text-destructive">{error}</span> // bad
+      <span className="text-destructive-foreground">{error}</span> // bad
+      <span className="hover:text-destructive/80">{error}</span> // bad
+      <span className={cn("text-xs", failed && "text-destructive-foreground")}>{error}</span> // bad
+      <span className={\`text-xs \${failed ? "text-destructive" : ""}\`}>{error}</span> // bad
+      <Alert variant="error" role="alert">{error}</Alert>
+      <FieldError match role="alert">{error}</FieldError>
+      <ui.FieldError role="alert">{error}</ui.FieldError>
+      <p role="status">{error}</p>
+      <span className="bg-destructive/4 text-destructive-like">{error}</span>
+      <span className={failed ? "text-muted-foreground" : "text-foreground"}>{error}</span>
+    </section>
+  );
+}
+`,
+  },
+  "src/components/ui/example-alert.tsx": {
+    rule: "ui-library-feedback",
+    source: `
+export function ExampleAlert({ error }: { error: string }) {
+  return (
+    <div role="alert" className="text-destructive-foreground">
+      {error}
+    </div>
+  );
+}
+`,
+  },
 };
 
-type Diagnostic = { code: string; filename: string; labels: { span: { line: number } }[] };
+type Diagnostic = {
+  code: string;
+  filename: string;
+  message: string;
+  labels: { span: { line: number } }[];
+};
 
 function isDiagnostic(value: unknown): value is Diagnostic {
   return (
@@ -279,6 +321,8 @@ function isDiagnostic(value: unknown): value is Diagnostic {
     typeof value.code === "string" &&
     "filename" in value &&
     typeof value.filename === "string" &&
+    "message" in value &&
+    typeof value.message === "string" &&
     "labels" in value &&
     Array.isArray(value.labels)
   );
@@ -381,6 +425,16 @@ describe("lectern oxlint rules", () => {
     );
 
     expect(rulesWithPositives).toEqual([...RULES]);
+  });
+
+  it("ui-library-feedback names the library components to use", () => {
+    const messages = new Set(
+      diagnostics.filter((d) => d.code === "lectern(ui-library-feedback)").map((d) => d.message),
+    );
+
+    expect([...messages]).toEqual([
+      "Use `Alert` from `@/components/ui/alert` for messages, or `FieldError` from `@/components/ui/field` for field errors.",
+    ]);
   });
 
   it("reports nothing outside the fixtures it is meant for", () => {

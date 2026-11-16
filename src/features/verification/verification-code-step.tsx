@@ -97,7 +97,9 @@ export function VerificationCodeStep({
               Enter the {VERIFICATION_CODE_LENGTH}-digit Verification code.
             </FieldDescription>
           ) : (
-            <FieldError match>{error}</FieldError>
+            <FieldError match role="alert">
+              {error}
+            </FieldError>
           )}
         </Field>
         <Stack gap={2}>

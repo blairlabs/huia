@@ -10,6 +10,7 @@ import {
   type ConfirmationResendReservation,
 } from "@/convex/lib/emailSendSeed";
 import { findAppUrl } from "@/convex/lib/appUrl";
+import { renderCheckoutRefundEmail } from "@/convex/communications/emails/checkoutRefund";
 import { renderTicketValidityEmail } from "@/convex/communications/emails/ticketValidity";
 import { renderConfirmationEmail } from "@/convex/communications/emails/confirmation";
 import {
@@ -42,19 +43,24 @@ export async function sendConfirmationEmail(
   const appUrl = findAppUrl() ?? "";
   const ticketUrl = `${appUrl}/t/${accessToken}`;
 
-  const html = await renderConfirmationEmail({
-    attendeeName: data.attendeeName,
-    eventName: data.eventName,
-    orgName: data.orgName,
-    refundPolicyUrl: data.refundPolicyUrl,
-    ticketUrl,
-  });
+  const message = data.restriction
+    ? await renderTicketValidityEmail({ ...data, status: data.restriction, ticketUrl })
+    : {
+        subject: `You're registered for ${data.eventName}`,
+        html: await renderConfirmationEmail({
+          attendeeName: data.attendeeName,
+          eventName: data.eventName,
+          orgName: data.orgName,
+          refundPolicyUrl: data.refundPolicyUrl,
+          ticketUrl,
+        }),
+      };
 
   const sent = await sendEmail(ctx, {
     to: data.attendeeEmail,
     replyTo: data.contactEmail,
-    subject: `You're registered for ${data.eventName}`,
-    html,
+    subject: message.subject,
+    html: message.html,
     seed: resend
       ? { purpose: "confirmation-resend", ...resend }
       : { purpose: "confirmation", ticketId: data.ticketId },
@@ -153,6 +159,30 @@ export const sendTicketValidity = internalAction({
         ticketId: data.ticketId,
         transitionId: args.transitionId,
       },
+    });
+
+    return null;
+  },
+});
+
+export const sendCheckoutRefund = internalAction({
+  args: {
+    checkoutId: v.id("checkoutSessions"),
+    outcome: v.union(v.literal("refunded"), v.literal("refund_failed")),
+  },
+  returns: v.null(),
+  handler: async (ctx, args) => {
+    const data = await ctx.runQuery(internal.communications.emailData.checkoutRefundData, {
+      checkoutId: args.checkoutId,
+    });
+
+    if (!data) return null;
+    const message = await renderCheckoutRefundEmail({ ...data, outcome: args.outcome });
+    await sendEmail(ctx, {
+      to: data.attendeeEmail,
+      replyTo: data.contactEmail,
+      ...message,
+      seed: { purpose: "checkout-refund", checkoutId: args.checkoutId, outcome: args.outcome },
     });
 
     return null;

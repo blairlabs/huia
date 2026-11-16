@@ -17,7 +17,7 @@ export function DeleteEventDialog({
   return (
     <ActionConfirmationDialog
       title="Delete event?"
-      description="This will permanently delete this event and all its registrations. This cannot be undone."
+      description="This permanently deletes the event and its registrations. Open Checkouts are cancelled, and any payment that still arrives is refunded. Payment records are kept for recovery. Payments already completed are not automatically refunded. This cannot be undone."
       confirmLabel="Delete event"
       pendingLabel="Deleting…"
       errorLabel="Could not delete"

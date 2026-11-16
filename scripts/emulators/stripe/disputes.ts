@@ -1,3 +1,4 @@
+import { disputeStatusSchema } from "../../../shared/payment-disputes.ts";
 import { json, stripeError, type Route } from "./http.ts";
 import { state, save, type StoredDispute } from "./store.ts";
 import { deliverCheckoutEvent } from "./webhooks.ts";
@@ -13,7 +14,8 @@ export const disputeRoutes: Route[] = [
   },
   {
     method: "POST",
-    pattern: /^\/checkout\/([^/]+)\/dispute\/(needs_response|under_review|won|lost)$/,
+    pattern:
+      /^\/checkout\/([^/]+)\/dispute\/(needs_response|under_review|appeal_needs_response|appeal_under_review|won|lost)$/,
     handler: async (_req, [sessionId, status]) => {
       const session = state.checkoutSessions[sessionId]?.session;
 
@@ -21,11 +23,7 @@ export const disputeRoutes: Route[] = [
         return stripeError("v1", 400, { message: "Pay the Checkout before disputing it" });
       const id = `dp_${session.payment_intent}`;
 
-      const parsedStatus =
-        status === "won" || status === "lost" || status === "under_review"
-          ? status
-          : "needs_response";
-
+      const parsedStatus = disputeStatusSchema.parse(status);
       const existed = Boolean(state.disputes[id]);
 
       const dispute: StoredDispute = {

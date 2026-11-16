@@ -1,5 +1,7 @@
 import { expect, test } from "vite-plus/test";
 import { renderBroadcastEmail } from "@/convex/communications/emails/broadcast";
+import { renderCheckoutRefundEmail } from "@/convex/communications/emails/checkoutRefund";
+import { renderTicketValidityEmail } from "@/convex/communications/emails/ticketValidity";
 import { renderConfirmationEmail } from "@/convex/communications/emails/confirmation";
 import {
   renderNotificationEmail,
@@ -134,4 +136,33 @@ test("the notification test and verification emails carry their footers", async 
   expect(verification.html).toContain(
     "this address was added to notifications for Test Organisation.",
   );
+});
+
+test("void Ticket messages never claim entry is valid", async () => {
+  const message = await renderTicketValidityEmail({
+    attendeeName: "Buyer",
+    eventName: "Workshop",
+    orgName: "Club",
+    contactEmail: "help@example.com",
+    ticketUrl: "https://lectern.test/t/token",
+    status: "void",
+  });
+
+  expect(message.subject).toBe("Ticket void: Workshop");
+  expect(message.html).toContain("no longer permits entry");
+  expect(message.html).not.toContain("Show this code");
+});
+
+test("refund-failure email requests help rather than promising a refund", async () => {
+  const message = await renderCheckoutRefundEmail({
+    attendeeName: "Buyer",
+    eventName: "Deleted Workshop",
+    orgName: "Club",
+    contactEmail: "help@example.com",
+    outcome: "refund_failed",
+  });
+
+  expect(message.subject).toContain("refund needs attention");
+  expect(message.html).toContain("help@example.com");
+  expect(message.html).not.toContain("5–10 days");
 });

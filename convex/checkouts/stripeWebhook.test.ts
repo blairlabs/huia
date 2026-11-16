@@ -1,4 +1,5 @@
 /// <reference types="vite/client" />
+import { Stripe } from "stripe";
 import { convexTest } from "convex-test";
 import { register as registerRateLimiter } from "@convex-dev/rate-limiter/test";
 import { afterEach, beforeEach, expect, test, vi } from "vite-plus/test";
@@ -86,17 +87,119 @@ test("overflow completion also stores the PaymentIntent", async () => {
 });
 
 test("reconciliation throttles one Checkout and permits another check after 15 seconds", async () => {
-  const t = convexTest(schema, modules);
-  registerRateLimiter(t);
-  const args = { stripeSessionId: "cs_reconcile" };
+  const { t } = await setupCheckout();
+  const args = { stripeSessionId: "cs_test_reconcile" };
   expect(await t.mutation(internal.checkouts.reconciliation.reserveReconciliation, args)).toBe(
     true,
   );
   expect(await t.mutation(internal.checkouts.reconciliation.reserveReconciliation, args)).toBe(
     false,
   );
-  vi.advanceTimersByTime(15_000);
+  vi.advanceTimersByTime(15_001);
   expect(await t.mutation(internal.checkouts.reconciliation.reserveReconciliation, args)).toBe(
     true,
   );
+});
+
+test("made-up Session IDs cannot consume other buyers' reconciliation capacity", async () => {
+  const { t } = await setupCheckout();
+
+  for (let attempt = 0; attempt < 50; attempt++) {
+    expect(
+      await t.mutation(internal.checkouts.reconciliation.reserveReconciliation, {
+        stripeSessionId: `cs_made_up_${attempt}`,
+      }),
+    ).toBe(false);
+  }
+
+  expect(
+    await t.mutation(internal.checkouts.reconciliation.reserveReconciliation, {
+      stripeSessionId: "cs_test_reconcile",
+    }),
+  ).toBe(true);
+});
+
+test("foreign Sessions are ignored while a known local Session remains owned", async () => {
+  const { t } = await setupCheckout();
+  expect(
+    await t.query(internal.checkouts.lifecycle.ownsStripeSession, {
+      stripeSessionId: "cs_foreign",
+    }),
+  ).toBe(false);
+  expect(
+    await t.query(internal.checkouts.lifecycle.ownsStripeSession, {
+      stripeSessionId: "cs_test_reconcile",
+    }),
+  ).toBe(true);
+  expect(
+    await t.query(internal.checkouts.lifecycle.ownsStripeSession, {
+      stripeSessionId: "cs_foreign",
+      deployment: "https://another-deployment.convex.cloud",
+    }),
+  ).toBe(false);
+});
+
+test("a current deployment marker preserves retries even when its Checkout is missing", async () => {
+  vi.stubEnv("CONVEX_CLOUD_URL", "https://this-deployment.convex.cloud");
+  const t = convexTest(schema, modules);
+  expect(
+    await t.query(internal.checkouts.lifecycle.ownsStripeSession, {
+      stripeSessionId: "cs_missing",
+      deployment: "https://this-deployment.convex.cloud",
+    }),
+  ).toBe(true);
+});
+
+function paidWebhookRequest(stripeSessionId: string, deployment?: string): RequestInit {
+  const payload = JSON.stringify({
+    id: "evt_payment_proof",
+    object: "event",
+    type: "checkout.session.completed",
+    data: {
+      object: {
+        id: stripeSessionId,
+        object: "checkout.session",
+        status: "complete",
+        payment_status: "paid",
+        payment_intent: "pi_payment_proof",
+        metadata: deployment ? { lecternDeployment: deployment } : {},
+      },
+    },
+  });
+
+  const signature = new Stripe("sk_test_fixture").webhooks.generateTestHeaderString({
+    payload,
+    secret: "whsec_fixture",
+  });
+
+  return { method: "POST", headers: { "stripe-signature": signature }, body: payload };
+}
+
+test("a signed foreign payment is acknowledged without a Checkout record", async () => {
+  vi.stubEnv("STRIPE_WEBHOOK_SECRET", "whsec_fixture");
+  const t = convexTest(schema, modules);
+  const response = await t.fetch("/webhooks/stripe", paidWebhookRequest("cs_foreign_payment"));
+  expect(response.status).toBe(200);
+});
+
+test("a signed owned payment with missing records still returns a retryable error", async () => {
+  vi.stubEnv("STRIPE_WEBHOOK_SECRET", "whsec_fixture");
+  vi.stubEnv("CONVEX_CLOUD_URL", "https://this-deployment.convex.cloud");
+  const t = convexTest(schema, modules);
+
+  const response = await t.fetch(
+    "/webhooks/stripe",
+    paidWebhookRequest("cs_missing_own_payment", "https://this-deployment.convex.cloud"),
+  );
+
+  expect(response.status).toBe(500);
+  expect(await response.text()).toContain("Checkout or Event not found");
+});
+
+test("a known legacy Checkout whose Event is missing still requests a retry", async () => {
+  vi.stubEnv("STRIPE_WEBHOOK_SECRET", "whsec_fixture");
+  const { t, event } = await setupCheckout();
+  await t.run(async (ctx) => await ctx.db.delete("events", event._id));
+  const response = await t.fetch("/webhooks/stripe", paidWebhookRequest("cs_test_reconcile"));
+  expect(response.status).toBe(500);
 });

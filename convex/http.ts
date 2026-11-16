@@ -1,6 +1,7 @@
 import { httpRouter } from "convex/server";
 import { httpAction } from "@/convex/_generated/server";
 import { internal } from "@/convex/_generated/api";
+import { userFacingErrorMessage } from "@/convex/lib/zodMutations";
 import { handleResendEventWebhook } from "@/convex/lib/resend";
 
 const http = httpRouter();
@@ -22,7 +23,13 @@ http.route({
     } catch (error) {
       console.error("Stripe webhook could not apply", error);
 
-      return new Response(null, { status: 500 });
+      return new Response(
+        userFacingErrorMessage(
+          error,
+          "Stripe webhook could not be applied. Retry delivery; see server logs for details.",
+        ),
+        { status: 500 },
+      );
     }
   }),
 });

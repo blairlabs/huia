@@ -1,7 +1,9 @@
+import { advancesDisputeStatus } from "@/shared/payment-disputes";
+import { paymentDisputeStatus } from "@/convex/schema";
 import { v, ConvexError } from "convex/values";
 import { internal } from "@/convex/_generated/api";
 import { internalMutation, internalQuery, mutation, query } from "@/convex/_generated/server";
-import type { MutationCtx } from "@/convex/_generated/server";
+import type { MutationCtx, QueryCtx } from "@/convex/_generated/server";
 import type { Doc } from "@/convex/_generated/dataModel";
 import { requireEventWithMembership } from "@/convex/lib/events";
 import { notifyCapacityChange } from "@/convex/lib/capacityChange";
@@ -12,12 +14,34 @@ import {
   scheduleEventNotification,
 } from "@/convex/notifications/notificationTriggers";
 
-const disputeStatus = v.union(
-  v.literal("needs_response"),
-  v.literal("under_review"),
-  v.literal("won"),
-  v.literal("lost"),
-);
+async function canDecideDispute(
+  ctx: QueryCtx,
+  dispute: Doc<"paymentDisputes"> | null,
+): Promise<boolean> {
+  if (!dispute?.checkoutId || dispute.status !== "won") return false;
+  const checkoutId = dispute.checkoutId;
+
+  const blocking = await Promise.all(
+    (
+      [
+        "needs_response",
+        "under_review",
+        "appeal_needs_response",
+        "appeal_under_review",
+        "lost",
+      ] as const
+    ).map((status) =>
+      ctx.db
+        .query("paymentDisputes")
+        .withIndex("by_checkout_and_status", (q) =>
+          q.eq("checkoutId", checkoutId).eq("status", status),
+        )
+        .first(),
+    ),
+  );
+
+  return blocking.every((record) => record === null);
+}
 
 export const findDisputeCheckout = internalQuery({
   args: { stripePaymentIntentId: v.optional(v.string()), stripeSessionId: v.optional(v.string()) },
@@ -103,7 +127,7 @@ export const recordDispute = internalMutation({
     stripeDisputeId: v.string(),
     stripePaymentIntentId: v.optional(v.string()),
     checkoutId: v.union(v.id("checkoutSessions"), v.null()),
-    status: disputeStatus,
+    status: paymentDisputeStatus,
     amountCents: v.number(),
   },
   returns: v.null(),
@@ -113,14 +137,7 @@ export const recordDispute = internalMutation({
       .withIndex("by_stripe_dispute_id", (q) => q.eq("stripeDisputeId", args.stripeDisputeId))
       .unique();
 
-    if (
-      existing &&
-      (existing.status === "won" ||
-        existing.status === "lost" ||
-        existing.status === args.status) &&
-      existing.checkoutId
-    )
-      return null;
+    if (existing?.checkoutId && !advancesDisputeStatus(existing.status, args.status)) return null;
     const checkoutId = args.checkoutId ?? existing?.checkoutId;
 
     const fields = {
@@ -152,7 +169,9 @@ export const recordDispute = internalMutation({
       });
     const event = await ctx.db.get("events", checkout.eventId);
 
-    if (!event) return null;
+    const notificationOrgId = event?.orgId ?? checkout.deletedEvent?.orgId;
+
+    if (!notificationOrgId) return null;
 
     const registrationId =
       checkout.detail.kind === "completed" ? checkout.detail.registrationId : null;
@@ -164,7 +183,7 @@ export const recordDispute = internalMutation({
           .unique()
       : null;
 
-    if (ticket && ticket.restriction?.kind !== "void") {
+    if (ticket && event && ticket.restriction?.kind !== "void") {
       const restriction = {
         kind: args.status === "lost" ? ("void" as const) : ("suspended" as const),
         disputeId,
@@ -180,9 +199,10 @@ export const recordDispute = internalMutation({
     }
 
     await scheduleEventNotification(ctx, {
-      orgId: event.orgId,
+      orgId: notificationOrgId,
       kind: "payment.disputed",
-      event,
+      event: event ?? undefined,
+      eventName: checkout.deletedEvent?.name,
       person: checkout.attendeeName,
       amountCents: args.amountCents,
       dispute: {
@@ -190,7 +210,7 @@ export const recordDispute = internalMutation({
         checkedInAt: ticket?.checkIn.kind === "checked-in" ? ticket.checkIn.at : null,
         stripeUrl: `https://dashboard.stripe.com/disputes/${args.stripeDisputeId}`,
       },
-      url: eventDashboardUrl(event._id, "participants"),
+      url: event ? eventDashboardUrl(event._id, "participants") : undefined,
     });
 
     return null;
@@ -210,7 +230,7 @@ export const decideDisputedTicket = mutation({
       throw new ConvexError("Only a suspended Ticket can be restored or voided");
     const dispute = await ctx.db.get("paymentDisputes", ticket.restriction.disputeId);
 
-    if (dispute?.status !== "won")
+    if (!(await canDecideDispute(ctx, dispute)))
       throw new ConvexError(
         "The dispute must close in the organiser's favour before restoring this Ticket",
       );
@@ -243,7 +263,7 @@ export const disputedTicket = query({
     if (!dispute) return null;
 
     return {
-      canDecide: ticket.restriction.kind === "suspended" && dispute.status === "won",
+      canDecide: ticket.restriction.kind === "suspended" && (await canDecideDispute(ctx, dispute)),
       stripeDisputeId: dispute.stripeDisputeId,
     };
   },

@@ -12,6 +12,12 @@ export const reserveReconciliation = internalMutation({
   args: { stripeSessionId: v.string() },
   returns: v.boolean(),
   handler: async (ctx, { stripeSessionId }) => {
+    const checkout = await ctx.db
+      .query("checkoutSessions")
+      .withIndex("by_stripe_session", (q) => q.eq("stripeSessionId", stripeSessionId))
+      .unique();
+
+    if (!checkout) return false;
     const global = await reconciliationLimits.limit(ctx, "reconciliationRequests");
 
     if (!global.ok) return false;

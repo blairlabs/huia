@@ -7,6 +7,7 @@ import { badgeAccentColorSourceSchema, badgeLineSchema } from "@/shared/badge-co
 import { badgeDimensionsSchema, paperSizeSchema } from "@/shared/badge-geometry";
 import { organizationLinkPlatformSchema } from "@/shared/organisations";
 import { discountCodeTypeSchema } from "@/shared/discount-codes";
+import { disputeStatusSchema } from "@/shared/payment-disputes";
 import { notificationEventType } from "@/shared/notification-events";
 import {
   participantAnswersSchema,
@@ -164,6 +165,8 @@ export const notificationEmailPurpose = v.union(
   v.literal("verification"),
 );
 
+export const paymentDisputeStatus = zodToConvex(disputeStatusSchema);
+
 const checkoutDetail = v.union(
   v.object({
     kind: v.literal("pending"),
@@ -242,6 +245,7 @@ export default defineSchema({
     endDate: v.optional(v.number()),
     startTime: v.optional(v.number()),
     endTime: v.optional(v.number()),
+    deletingAt: v.optional(v.number()),
     lastDaySort: v.number(),
     contactEmail: v.optional(v.string()),
     ticketPriceCents: v.number(),
@@ -352,6 +356,13 @@ export default defineSchema({
       v.literal("refunded"),
     ),
     detail: checkoutDetail,
+    deletedEvent: v.optional(
+      v.object({
+        orgId: v.id("organizations"),
+        name: v.string(),
+        contactEmail: v.optional(v.string()),
+      }),
+    ),
     stripeSessionId: v.optional(v.string()),
     stripePaymentIntentId: v.optional(v.string()),
     refundFailedAt: v.optional(v.number()),
@@ -361,6 +372,7 @@ export default defineSchema({
     updatedAt: v.number(),
   })
     .index("by_event_and_email", ["eventId", "attendeeEmail"])
+    .index("by_event_and_deleted_org", ["eventId", "deletedEvent.orgId"])
     .index("by_submission_key", ["submissionKey"])
     .index("by_stripe_session", ["stripeSessionId"])
     .index("by_stripe_payment_intent", ["stripePaymentIntentId"])
@@ -372,15 +384,12 @@ export default defineSchema({
     stripeDisputeId: v.string(),
     stripePaymentIntentId: v.optional(v.string()),
     checkoutId: v.optional(v.id("checkoutSessions")),
-    status: v.union(
-      v.literal("needs_response"),
-      v.literal("under_review"),
-      v.literal("won"),
-      v.literal("lost"),
-    ),
+    status: paymentDisputeStatus,
     amountCents: v.number(),
     updatedAt: v.number(),
-  }).index("by_stripe_dispute_id", ["stripeDisputeId"]),
+  })
+    .index("by_stripe_dispute_id", ["stripeDisputeId"])
+    .index("by_checkout_and_status", ["checkoutId", "status"]),
 
   printableTemplates: defineTable({
     eventId: v.id("events"),

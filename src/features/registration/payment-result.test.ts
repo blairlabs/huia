@@ -155,3 +155,12 @@ test("directs the buyer to the organiser when a completed Checkout has lost its 
     kind: "unavailable",
   });
 });
+
+test("a failed refund replaces a previously pending refund message", () => {
+  expect(
+    run([
+      { type: "status-received", status: { status: "refunded" } },
+      { type: "status-received", status: { status: "refund-failed" } },
+    ]).outcome,
+  ).toEqual({ kind: "refund-failed" });
+});

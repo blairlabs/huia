@@ -12,7 +12,8 @@ export type PaymentOutcome =
   | { kind: "completed-emailed" }
   | { kind: "failed" }
   | { kind: "unavailable" }
-  | { kind: "refunded" };
+  | { kind: "refunded" }
+  | { kind: "refund-failed" };
 
 export type PaymentResultEvent =
   | { type: "reference-missing" }
@@ -20,7 +21,7 @@ export type PaymentResultEvent =
   | { type: "timed-out" }
   | {
       type: "reconciled";
-      outcome: "pending" | "completed" | "refunded" | "failed" | "unavailable";
+      outcome: "pending" | "completed" | "refunded" | "failed" | "unavailable" | "refund-failed";
     };
 
 export type PaymentResultState = {
@@ -48,7 +49,7 @@ export function reducePaymentResult(
       if (
         event.outcome === "completed" ||
         isCompletedPaymentOutcome(result.outcome) ||
-        result.outcome.kind === "refunded"
+        (result.outcome.kind === "refunded" && event.outcome !== "refund-failed")
       )
         return result;
 
@@ -75,7 +76,7 @@ function receiveStatus(result: PaymentResultState, status: CheckoutStatus): Paym
     result.outcome.kind === "missing-reference" ||
     result.outcome.kind === "completed-with-token" ||
     result.outcome.kind === "completed-emailed" ||
-    result.outcome.kind === "refunded"
+    (result.outcome.kind === "refunded" && status.status !== "refund-failed")
   ) {
     return result;
   }
@@ -98,5 +99,7 @@ function outcomeForCheckoutStatus(status: CheckoutStatus): PaymentOutcome {
       return { kind: "pending" };
     case "refunded":
       return { kind: "refunded" };
+    case "refund-failed":
+      return { kind: "refund-failed" };
   }
 }

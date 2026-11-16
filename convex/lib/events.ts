@@ -17,7 +17,7 @@ export async function getPublicEventBySlug(
     .withIndex("by_slug", (q) => q.eq("slug", eventSlug))
     .unique();
 
-  if (!event || !isPublicEventStatus(event.status)) return null;
+  if (!event || event.deletingAt !== undefined || !isPublicEventStatus(event.status)) return null;
   const org = await ctx.db.get("organizations", event.orgId);
 
   if (!org) return null;

@@ -157,6 +157,10 @@ export async function undoTicketCheckIn(
   event: Doc<"events">,
   options: TicketCheckInOptions = {},
 ): Promise<UndoCheckInOutcome> {
+  if (ticket.restriction && ticket.checkIn.kind === "checked-in") {
+    throw new ConvexError("Cannot undo check-in while this Ticket is suspended or void");
+  }
+
   return await applyTicketCheckInEvent(
     ctx,
     ticket,

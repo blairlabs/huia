@@ -1,3 +1,4 @@
+import { disputeStatusLabels, type DisputeStatus } from "@/shared/payment-disputes";
 import type { Doc } from "@/convex/_generated/dataModel";
 import { v, type Infer, type ObjectType } from "convex/values";
 import { formatPrice } from "@/shared/money";
@@ -60,10 +61,11 @@ export type NotificationEventSummary = Pick<
 export type NotificationFacts = {
   kind: NotificationEventType;
   event?: NotificationEventSummary;
+  eventName?: string;
   person?: string;
   count?: number;
   amountCents?: number;
-  dispute?: { status: string; checkedInAt: number | null; stripeUrl: string };
+  dispute?: { status: DisputeStatus; checkedInAt: number | null; stripeUrl: string };
   campaign?: { subject: string; recipientCount: number };
   discount?: { code: string; maxUses?: number };
   previousStatus?: EventStatus;
@@ -135,6 +137,8 @@ export function buildNotificationMessage(facts: NotificationFacts): Notification
   let title = "Notification";
   let summary = "";
   let fields = event ? eventFields(event) : [];
+
+  if (!event && facts.eventName) fields.push(field("Event", facts.eventName, false));
 
   switch (facts.kind) {
     case "registration.created":
@@ -214,7 +218,7 @@ export function buildNotificationMessage(facts: NotificationFacts): Notification
       break;
     case "payment.disputed":
       title = "Payment dispute updated";
-      summary = `has a payment dispute: ${safeText(facts.dispute?.status ?? "", 80)}.`;
+      summary = `has a payment dispute: ${facts.dispute ? disputeStatusLabels[facts.dispute.status] : "Update"}.`;
       fields.push(field("Amount", amount, true));
 
       if (facts.dispute) {
@@ -238,12 +242,12 @@ export function buildNotificationMessage(facts: NotificationFacts): Notification
     case "payment.refunded":
       title = "Payment refunded";
       summary = `had ${amount} refunded.`;
-      fields = event ? [...eventFields(event), field("Amount", amount, true)] : [];
+      fields = [...fields, field("Amount", amount, true)];
       break;
     case "payment.refund_failed":
       title = "Refund failed";
       summary = `had a refund fail for ${amount}.`;
-      fields = event ? [...eventFields(event), field("Amount", amount, true)] : [];
+      fields = [...fields, field("Amount", amount, true)];
       break;
     case "discount_code.depleted":
       title = "Discount code used up";

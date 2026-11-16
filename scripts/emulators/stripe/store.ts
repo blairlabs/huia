@@ -1,5 +1,6 @@
 /// <reference types="node" />
 import { z } from "zod";
+import { disputeStatusSchema, type DisputeStatus } from "../../../shared/payment-disputes.ts";
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import path from "node:path";
 import { isRecord, parseJson, type JsonValue } from "../../lib/json.ts";
@@ -53,7 +54,7 @@ export type StoredDispute = {
   payment_intent: string;
   charge: string;
   amount: number;
-  status: "needs_response" | "under_review" | "won" | "lost";
+  status: DisputeStatus;
 };
 
 type State = {
@@ -107,7 +108,7 @@ function load(): State {
           payment_intent: z.string(),
           charge: z.string(),
           amount: z.number(),
-          status: z.enum(["needs_response", "under_review", "won", "lost"]),
+          status: disputeStatusSchema,
         }),
       )
       .safeParse(parsed.disputes);

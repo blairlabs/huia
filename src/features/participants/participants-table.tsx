@@ -15,6 +15,7 @@ import {
 import { MailIcon, PrinterIcon, UsersIcon, TicketIcon, BanIcon } from "lucide-react";
 import { api } from "@/convex/_generated/api";
 import type { Id } from "@/convex/_generated/dataModel";
+import { TicketStatusBadge } from "@/features/tickets/ticket-status-badge";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -207,14 +208,7 @@ function buildFieldColumns(
 const ticketValidityColumn: ColumnDef<DataTableFeatures, Registration> = {
   id: "ticketValidity",
   header: "Ticket",
-  cell: ({ row }) =>
-    row.original.ticket?.restriction ? (
-      <Badge variant={row.original.ticket.restriction.kind === "suspended" ? "warning" : "error"}>
-        {row.original.ticket.restriction.kind === "void" ? "Void" : "Suspended"}
-      </Badge>
-    ) : (
-      <Badge variant="success">Active</Badge>
-    ),
+  cell: ({ row }) => <TicketStatusBadge restriction={row.original.ticket?.restriction} />,
 };
 
 const checkInColumn: ColumnDef<DataTableFeatures, Registration> = {

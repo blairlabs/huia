@@ -33,6 +33,7 @@ export async function scheduleEventNotification(
     orgId: Id<"organizations">;
     kind: NotificationEventType;
     event?: Doc<"events">;
+    eventName?: string;
     person?: string;
     count?: number;
     amountCents?: number;
@@ -46,6 +47,7 @@ export async function scheduleEventNotification(
   const message = buildNotificationMessage({
     kind: args.kind,
     event: args.event ? notificationEventSummary(args.event) : undefined,
+    eventName: args.eventName,
     person: args.person,
     count: args.count,
     amountCents: args.amountCents,

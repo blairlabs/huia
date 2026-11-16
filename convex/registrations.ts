@@ -594,8 +594,12 @@ export const update = zMutation({
 
     await syncFieldAnswerCountsOnUpdate(ctx, reg.fieldValues, fieldValues);
 
-    if (args.checkedIn) await checkInTicket(ctx, ticket, event, membership._id);
-    else await undoTicketCheckIn(ctx, ticket, event);
+    const alreadyCheckedIn = ticket.checkIn.kind === "checked-in";
+
+    if (args.checkedIn !== alreadyCheckedIn) {
+      if (args.checkedIn) await checkInTicket(ctx, ticket, event, membership._id);
+      else await undoTicketCheckIn(ctx, ticket, event);
+    }
 
     const updated = await ctx.db.get("events", event._id);
 

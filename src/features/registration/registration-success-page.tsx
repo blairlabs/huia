@@ -95,9 +95,15 @@ function PaymentStatusContent({
       );
     case "refunded":
       return (
-        <StatusHeading title="This event is full">
-          It filled up before your payment finished, so we're refunding you in full. It can take
-          5–10 days to reach your account.
+        <StatusHeading title="Your payment is being refunded">
+          We couldn't issue a ticket, so we're refunding your payment in full. It can take 5–10 days
+          to reach your account.
+        </StatusHeading>
+      );
+    case "refund-failed":
+      return (
+        <StatusHeading title="Your refund needs attention">
+          We couldn't complete your refund. Contact the organiser with your payment details.
         </StatusHeading>
       );
     case "pending":
@@ -196,6 +202,11 @@ function PaymentResultView({
   const [checking, setChecking] = useState(false);
   const [automaticChecksFinished, setAutomaticChecksFinished] = useState(false);
   const { outcome } = payment;
+
+  const contactEmail =
+    publicEvent?.event.contactEmail ??
+    (status && "contactEmail" in status ? status.contactEmail : undefined);
+
   const registered = isCompletedPaymentOutcome(outcome);
 
   useEffect(() => {
@@ -296,8 +307,9 @@ function PaymentResultView({
                       Check payment status
                     </Button>
                   ) : null}
-                  {outcome.kind === "unavailable" && publicEvent?.event.contactEmail ? (
-                    <a href={`mailto:${publicEvent.event.contactEmail}`}>Contact the organiser</a>
+                  {(outcome.kind === "unavailable" || outcome.kind === "refund-failed") &&
+                  contactEmail ? (
+                    <a href={`mailto:${contactEmail}`}>Contact the organiser</a>
                   ) : null}
                 </Stack>
               </CardPanel>

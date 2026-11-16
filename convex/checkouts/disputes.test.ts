@@ -277,3 +277,101 @@ test("the success page reports a missing Ticket even after its token handoff clo
     await t.query(api.checkouts.lifecycle.statusBySession, { stripeSessionId: "cs_dispute" }),
   ).toEqual({ status: "unavailable" });
 });
+
+test("all disputes must be won before entry can be restored", async () => {
+  const { t, admin, ticket, dispute, event } = await setupDispute();
+  await t.mutation(internal.checkouts.disputes.recordDispute, {
+    ...dispute,
+    stripeDisputeId: "dp_first",
+    status: "needs_response",
+  });
+  await t.mutation(internal.checkouts.disputes.recordDispute, {
+    ...dispute,
+    stripeDisputeId: "dp_second",
+    status: "won",
+  });
+  expect(
+    await admin.query(api.checkouts.disputes.disputedTicket, { ticketId: ticket._id }),
+  ).toMatchObject({ canDecide: false });
+  await expect(
+    admin.mutation(api.checkouts.disputes.decideDisputedTicket, {
+      ticketId: ticket._id,
+      decision: "restore",
+    }),
+  ).rejects.toThrow("dispute");
+  await expect(
+    admin.mutation(api.tickets.checkInByTicketId, { eventId: event._id, ticketId: ticket._id }),
+  ).rejects.toThrow("Ticket suspended");
+  await t.mutation(internal.checkouts.disputes.recordDispute, {
+    ...dispute,
+    stripeDisputeId: "dp_first",
+    status: "won",
+  });
+  await admin.mutation(api.checkouts.disputes.decideDisputedTicket, {
+    ticketId: ticket._id,
+    decision: "restore",
+  });
+});
+
+test("editing a checked-in disputed Registration preserves attendance", async () => {
+  const { t, admin, ticket, dispute, event, registration } = await setupDispute();
+  await admin.mutation(api.tickets.checkInByTicketId, { eventId: event._id, ticketId: ticket._id });
+  await t.mutation(internal.checkouts.disputes.recordDispute, {
+    ...dispute,
+    status: "needs_response",
+  });
+  await admin.mutation(api.registrations.update, {
+    registrationId: registration._id,
+    attendeeName: "Updated buyer",
+    attendeeEmail: registration.attendeeEmail,
+    answers: {},
+    checkedIn: true,
+  });
+  expect(
+    (await t.run(async (ctx) => await ctx.db.get("registrations", registration._id)))?.attendeeName,
+  ).toBe("Updated buyer");
+  expect((await t.run(async (ctx) => await ctx.db.get("tickets", ticket._id)))?.checkIn.kind).toBe(
+    "checked-in",
+  );
+});
+
+test("a stale dispute status does not replace a later review state", async () => {
+  const { t, dispute } = await setupDispute();
+  await t.mutation(internal.checkouts.disputes.recordDispute, {
+    ...dispute,
+    status: "under_review",
+  });
+  await t.mutation(internal.checkouts.disputes.recordDispute, {
+    ...dispute,
+    status: "needs_response",
+  });
+  expect(
+    (await t.run(async (ctx) => await ctx.db.query("paymentDisputes").take(10)))[0].status,
+  ).toBe("under_review");
+});
+
+test.each(["appeal_needs_response", "appeal_under_review"] as const)(
+  "formal %s disputes are stored and suspend entry",
+  async (status) => {
+    const { t, dispute, ticket } = await setupDispute();
+    await t.mutation(internal.checkouts.disputes.recordDispute, { ...dispute, status });
+    expect(
+      (await t.run(async (ctx) => await ctx.db.query("paymentDisputes").take(10)))[0].status,
+    ).toBe(status);
+    expect(
+      (await t.run(async (ctx) => await ctx.db.get("tickets", ticket._id)))?.restriction?.kind,
+    ).toBe("suspended");
+  },
+);
+
+test("a restricted Ticket cannot lose its check-in history through Undo", async () => {
+  const { t, admin, ticket, dispute, event } = await setupDispute();
+  await admin.mutation(api.tickets.checkInByTicketId, { eventId: event._id, ticketId: ticket._id });
+  await t.mutation(internal.checkouts.disputes.recordDispute, {
+    ...dispute,
+    status: "needs_response",
+  });
+  await expect(admin.mutation(api.tickets.undoCheckIn, { ticketId: ticket._id })).rejects.toThrow(
+    "Cannot undo check-in",
+  );
+});

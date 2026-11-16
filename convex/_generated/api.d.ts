@@ -26,6 +26,7 @@ import type * as communications_campaigns from "../communications/campaigns.js";
 import type * as communications_emailData from "../communications/emailData.js";
 import type * as communications_emails from "../communications/emails.js";
 import type * as communications_emails_broadcast from "../communications/emails/broadcast.js";
+import type * as communications_emails_checkoutRefund from "../communications/emails/checkoutRefund.js";
 import type * as communications_emails_confirmation from "../communications/emails/confirmation.js";
 import type * as communications_emails_emailTheme from "../communications/emails/emailTheme.js";
 import type * as communications_emails_layout from "../communications/emails/layout.js";
@@ -124,6 +125,7 @@ declare const fullApi: ApiFromModules<{
   "communications/emailData": typeof communications_emailData;
   "communications/emails": typeof communications_emails;
   "communications/emails/broadcast": typeof communications_emails_broadcast;
+  "communications/emails/checkoutRefund": typeof communications_emails_checkoutRefund;
   "communications/emails/confirmation": typeof communications_emails_confirmation;
   "communications/emails/emailTheme": typeof communications_emails_emailTheme;
   "communications/emails/layout": typeof communications_emails_layout;

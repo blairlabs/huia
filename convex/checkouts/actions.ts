@@ -1,14 +1,14 @@
 "use node";
 
 import { v, ConvexError, type ObjectType } from "convex/values";
-import { internal } from "@/convex/_generated/api";
+import { api, internal } from "@/convex/_generated/api";
 import { Stripe } from "stripe";
 import {
   completePaidSession,
   isPaidSession,
   stripeObjectId,
 } from "@/convex/checkouts/stripeCompletion";
-import { action, internalAction } from "@/convex/_generated/server";
+import { action, internalAction, env } from "@/convex/_generated/server";
 import type { ActionCtx } from "@/convex/_generated/server";
 import type { Id } from "@/convex/_generated/dataModel";
 import { getAppUrl } from "@/convex/lib/appUrl";
@@ -83,7 +83,7 @@ export const createCheckout = action({
         ],
         customer_email: prep.attendeeEmail,
         client_reference_id: prep.checkoutId,
-        metadata: { checkoutId: prep.checkoutId },
+        metadata: { checkoutId: prep.checkoutId, lecternDeployment: env.CONVEX_CLOUD_URL },
         custom_text: checkoutCustomText(prep.refundPolicyUrl),
         expires_at: prep.stripeExpiresAt,
         success_url: `${eventUrl}/success?cs={CHECKOUT_SESSION_ID}`,
@@ -411,11 +411,12 @@ export const reconcilePayment = action({
     v.literal("refunded"),
     v.literal("failed"),
     v.literal("unavailable"),
+    v.literal("refund-failed"),
   ),
   handler: async (
     ctx,
     { stripeSessionId },
-  ): Promise<"pending" | "completed" | "refunded" | "failed" | "unavailable"> => {
+  ): Promise<"pending" | "completed" | "refunded" | "failed" | "unavailable" | "refund-failed"> => {
     if (!stripeSessionId.startsWith("cs_") || stripeSessionId.length > 256) return "unavailable";
 
     const allowed = await ctx.runMutation(internal.checkouts.reconciliation.reserveReconciliation, {
@@ -431,7 +432,15 @@ export const reconcilePayment = action({
 
       if (!completed || completed.alreadyCompleted) return "unavailable";
 
-      return "refunded" in completed ? "refunded" : "completed";
+      if (completed.refunded) {
+        const status = await ctx.runQuery(api.checkouts.lifecycle.statusBySession, {
+          stripeSessionId,
+        });
+
+        return status.status === "refund-failed" ? "refund-failed" : "refunded";
+      }
+
+      return "completed";
     }
 
     if (session.status === "expired") return "failed";

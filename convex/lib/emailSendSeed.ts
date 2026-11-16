@@ -35,6 +35,11 @@ const notificationVerificationSeedValidator = v.object({
 
 const emailSendSeedValidator = v.union(
   v.object({
+    purpose: v.literal("checkout-refund"),
+    checkoutId: v.id("checkoutSessions"),
+    outcome: v.union(v.literal("refunded"), v.literal("refund_failed")),
+  }),
+  v.object({
     purpose: v.literal("ticket-validity"),
     ticketId: v.id("tickets"),
     transitionId: v.string(),
@@ -61,6 +66,8 @@ export type NotificationEmailSeed = Extract<
 
 export function emailIdempotencyKey(seed: EmailSendSeed): string {
   switch (seed.purpose) {
+    case "checkout-refund":
+      return `checkout-refund:${seed.checkoutId}:${seed.outcome}`;
     case "ticket-validity":
       return `ticket-validity:${seed.ticketId}:${seed.transitionId}`;
     case "confirmation":

@@ -55,7 +55,11 @@ function EditParticipantFields({ reg, fields }: { reg: Registration; fields: Par
       </form.AppField>
       <form.AppField name="checkedIn">
         {(field) => (
-          <field.CheckboxField id={`participant-${reg._id}-checked-in`} label="Checked in" />
+          <field.CheckboxField
+            id={`participant-${reg._id}-checked-in`}
+            label="Checked in"
+            disabled={Boolean(reg.ticket?.restriction)}
+          />
         )}
       </form.AppField>
       {fields.map((participantField) => (

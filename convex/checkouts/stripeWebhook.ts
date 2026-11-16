@@ -4,7 +4,11 @@ import { v } from "convex/values";
 import { internal } from "@/convex/_generated/api";
 import { env, internalAction } from "@/convex/_generated/server";
 import { disputeStatusSchema } from "@/shared/payment-disputes";
-import { completePaidSession, stripeObjectId } from "@/convex/checkouts/stripeCompletion";
+import {
+  completePaidSession,
+  completeWebhookPayment,
+  stripeObjectId,
+} from "@/convex/checkouts/stripeCompletion";
 import { getStripe } from "@/convex/checkouts/stripe";
 
 export const handleWebhook = internalAction({
@@ -84,10 +88,7 @@ export const handleWebhook = internalAction({
           event.data.object.payment_status === "paid" ||
           event.data.object.payment_status === "no_payment_required"
         ) {
-          const completed = await completePaidSession(ctx, event.data.object);
-
-          if (!completed)
-            throw new Error(`Stripe completion could not apply: ${event.data.object.id}`);
+          await completeWebhookPayment(ctx, event.data.object);
         } else {
           await ctx.runMutation(internal.checkouts.lifecycle.markProcessing, {
             stripeSessionId: event.data.object.id,
@@ -95,13 +96,9 @@ export const handleWebhook = internalAction({
         }
 
         break;
-      case "checkout.session.async_payment_succeeded": {
-        const completed = await completePaidSession(ctx, event.data.object);
-
-        if (!completed)
-          throw new Error(`Stripe completion could not apply: ${event.data.object.id}`);
+      case "checkout.session.async_payment_succeeded":
+        await completeWebhookPayment(ctx, event.data.object);
         break;
-      }
 
       case "checkout.session.expired":
         await ctx.runMutation(internal.checkouts.lifecycle.release, {

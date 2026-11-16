@@ -77,8 +77,11 @@ function PublicEventView({
   const [registering, setRegistering] = useState(startRegistering);
   const [instant, setInstant] = useState(true);
   const railRef = useRef<HTMLDivElement>(null);
+  const [verifying, setVerifying] = useState(false);
   const canRegister = availability.kind === "accepting-available";
-  const showForm = registering && canRegister;
+
+  const showForm =
+    registering && (canRegister || (verifying && availability.kind === "accepting-full"));
 
   const registerRef = useRef<HTMLButtonElement>(null);
   const formRef = useRef<HTMLDivElement>(null);
@@ -156,6 +159,7 @@ function PublicEventView({
               registering={showForm}
               onRegister={openRegistration}
               onBack={closeRegistration}
+              onVerifyingChange={setVerifying}
               registerRef={registerRef}
               formRef={formRef}
             />

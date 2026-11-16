@@ -127,6 +127,7 @@ export function RegistrationRail({
   registering,
   onRegister,
   onBack,
+  onVerifyingChange,
   registerRef,
   formRef,
 }: {
@@ -136,6 +137,7 @@ export function RegistrationRail({
   registering: boolean;
   onRegister: MouseEventHandler<HTMLButtonElement>;
   onBack: MouseEventHandler<HTMLButtonElement>;
+  onVerifyingChange: (verifying: boolean) => void;
   registerRef: Ref<HTMLButtonElement>;
   formRef: Ref<HTMLDivElement>;
 }) {
@@ -176,9 +178,14 @@ export function RegistrationRail({
           </Stack>
         </div>
 
-        {availability.kind === "accepting-available" ? (
+        {availability.kind === "accepting-available" || registering ? (
           <div ref={formRef} hidden={!registering} className={revealClassName}>
-            <RegistrationForm event={event} fields={data.fields} onBack={onBack} />
+            <RegistrationForm
+              event={event}
+              fields={data.fields}
+              onBack={onBack}
+              onVerifyingChange={onVerifyingChange}
+            />
           </div>
         ) : null}
       </CardPanel>

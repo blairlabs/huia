@@ -159,14 +159,22 @@ export function RegistrationForm({
   event,
   fields,
   onBack,
+  onVerifyingChange,
 }: {
   event: PublicEvent["event"];
   fields: RegistrationField[];
   onBack: MouseEventHandler<HTMLButtonElement>;
+  onVerifyingChange: (verifying: boolean) => void;
 }) {
   const register = useMutation(api.registrations.register);
   const { altchaRef, requestCode } = useVerificationCodeRequest(event.slug);
-  const [step, setStep] = useState<RegistrationStep>({ kind: "details" });
+  const [step, setStepState] = useState<RegistrationStep>({ kind: "details" });
+
+  function setStep(next: RegistrationStep) {
+    setStepState(next);
+    onVerifyingChange(next.kind !== "details");
+  }
+
   const createCheckout = useAction(api.checkouts.actions.createCheckout);
   const navigate = useNavigate();
   const submissionKeyRef = useRef<string | null>(null);

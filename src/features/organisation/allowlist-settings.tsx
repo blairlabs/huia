@@ -1,4 +1,5 @@
 import { useState } from "react";
+import { Link } from "@tanstack/react-router";
 import { useAction, useMutation } from "convex/react";
 import type { FunctionReturnType } from "convex/server";
 import { api } from "@/convex/_generated/api";
@@ -257,22 +258,33 @@ export function AllowlistSettings({
       <SettingsSection title="Check">
         <SettingsGroup>
           <TestRow />
-          <SettingsRow label="Last error" control="block">
-            <Stack gap={1}>
-              {settings.lastError === null ? (
-                <Text variant="muted">None</Text>
-              ) : (
-                <>
-                  <Text variant="muted" className="font-mono">
-                    {settings.lastError}
-                  </Text>
-                  {settings.lastErrorAt === null ? null : (
-                    <Text variant="caption">{formatDateTime(settings.lastErrorAt, timeZone)}</Text>
-                  )}
-                </>
-              )}
-            </Stack>
-          </SettingsRow>
+          {settings.lastError === null ? null : (
+            <SettingsRow label="Last error" control="block">
+              <Stack gap={1}>
+                <Text variant="muted" className="font-mono">
+                  {settings.lastError}
+                </Text>
+                {settings.lastErrorAt === null ? null : (
+                  <Text variant="caption">{formatDateTime(settings.lastErrorAt, timeZone)}</Text>
+                )}
+              </Stack>
+            </SettingsRow>
+          )}
+          {settings.notifiesOnCheckFailure ? null : (
+            <SettingsRow
+              label="Hear when a check fails"
+              description="Turn on Allowlist check failed for a Notification."
+              control="compact"
+            >
+              <Button
+                size="sm"
+                variant="outline"
+                render={<Link to="/dashboard/settings/notifications" />}
+              >
+                Set up
+              </Button>
+            </SettingsRow>
+          )}
         </SettingsGroup>
       </SettingsSection>
     </SettingsPage>

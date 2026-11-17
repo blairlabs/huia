@@ -596,6 +596,7 @@ export default defineSchema({
     refusalLinkUrl: v.optional(v.string()),
     lastError: v.optional(v.string()),
     lastErrorAt: v.optional(v.number()),
+    failureNotifiedAt: v.optional(v.number()),
     updatedAt: v.number(),
   }).index("by_org", ["orgId"]),
 

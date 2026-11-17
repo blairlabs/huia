@@ -1,4 +1,5 @@
 /// <reference types="vite/client" />
+import { register as registerRateLimiter } from "@convex-dev/rate-limiter/test";
 import { convexTest } from "convex-test";
 import { afterEach, beforeEach, expect, test, vi } from "vite-plus/test";
 import { api } from "@/convex/_generated/api";
@@ -35,6 +36,44 @@ afterEach(() => {
 
 function respondWith(status: number, body: string) {
   fetchMock.mockImplementation(() => Promise.resolve(new Response(body, { status })));
+}
+
+const DISCORD_URL = `https://discord.com/api/webhooks/123456789012345678/${"a".repeat(68)}`;
+
+function requestUrl(input: RequestInfo | URL): string {
+  return input instanceof Request ? input.url : input.toString();
+}
+
+function respondFromEndpoint(status: number, body: string) {
+  fetchMock.mockImplementation((input) =>
+    Promise.resolve(
+      requestUrl(input) === ENDPOINT
+        ? new Response(body, { status })
+        : new Response(null, { status: 204 }),
+    ),
+  );
+}
+
+async function notifyOnCheckFailure(
+  t: TestConvexApp,
+  asAdmin: ReturnType<TestConvexApp["withIdentity"]>,
+) {
+  registerRateLimiter(t);
+  await asAdmin.mutation(api.notifications.manage.create, {
+    channel: "discord",
+    webhookUrl: DISCORD_URL,
+    enabledEvents: ["allowlist.check_failed"],
+  });
+}
+
+async function discordPosts(t: TestConvexApp): Promise<string[]> {
+  await t.finishAllScheduledFunctions(() => {});
+
+  return await Promise.all(
+    fetchMock.mock.calls
+      .filter(([input]) => requestUrl(input) === DISCORD_URL)
+      .map(async ([, init]) => await new Response(init?.body).text()),
+  );
 }
 
 function allowedResponse(allowed: boolean) {
@@ -310,6 +349,84 @@ test("the same error isn't rewritten within a minute", async () => {
 
   await expect(asAdmin.query(api.allowlist.getSettings, {})).resolves.toMatchObject({
     lastErrorAt: first.lastErrorAt,
+  });
+});
+
+test("a failed check notifies once an hour without the email", async () => {
+  const { t, asAdmin, event, organization } = await setUp();
+  await configure(asAdmin);
+  await notifyOnCheckFailure(t, asAdmin);
+  respondFromEndpoint(500, "");
+
+  await register(t, event);
+  const posts = await discordPosts(t);
+
+  expect(posts).toHaveLength(1);
+  expect(JSON.parse(posts[0] ?? "").embeds[0]).toMatchObject({
+    title: "Allowlist check failed",
+    fields: [{ name: "Error", value: "500: unexpected status" }],
+  });
+  expect(posts[0]).not.toContain("ana@example.com");
+
+  await register(t, event, "bea@example.com");
+  await expect(discordPosts(t)).resolves.toHaveLength(1);
+
+  await t.run(async (ctx) => {
+    const allowlist = await ctx.db
+      .query("allowlists")
+      .withIndex("by_org", (q) => q.eq("orgId", organization._id))
+      .unique();
+
+    if (!allowlist) throw new Error("Expected an Allowlist");
+
+    await ctx.db.patch("allowlists", allowlist._id, { failureNotifiedAt: Date.now() - 3_600_000 });
+  });
+  await register(t, event, "cara@example.com");
+  await expect(discordPosts(t)).resolves.toHaveLength(2);
+});
+
+test("a failure before any Notification exists lets the first one hear the next failure", async () => {
+  const { t, asAdmin, event } = await setUp();
+  await configure(asAdmin);
+  respondFromEndpoint(500, "");
+
+  await register(t, event);
+  await notifyOnCheckFailure(t, asAdmin);
+  await register(t, event, "bea@example.com");
+
+  await expect(discordPosts(t)).resolves.toHaveLength(1);
+});
+
+test("a Test never notifies, and a passing Test lets the next failure notify", async () => {
+  const { t, asAdmin, event } = await setUp();
+  await configure(asAdmin);
+  await notifyOnCheckFailure(t, asAdmin);
+  respondFromEndpoint(500, "");
+
+  await asAdmin.action(api.allowlist.test, { email: "ana@example.com" });
+  await expect(discordPosts(t)).resolves.toHaveLength(0);
+
+  await register(t, event);
+  await expect(discordPosts(t)).resolves.toHaveLength(1);
+
+  respondFromEndpoint(200, JSON.stringify({ allowed: true }));
+  await asAdmin.action(api.allowlist.test, { email: "ana@example.com" });
+  respondFromEndpoint(500, "");
+  await register(t, event, "bea@example.com");
+  await expect(discordPosts(t)).resolves.toHaveLength(2);
+});
+
+test("the settings say whether a Notification reports failed checks", async () => {
+  const { t, asAdmin } = await setUp();
+
+  await expect(asAdmin.query(api.allowlist.getSettings, {})).resolves.toMatchObject({
+    notifiesOnCheckFailure: false,
+  });
+
+  await notifyOnCheckFailure(t, asAdmin);
+
+  await expect(asAdmin.query(api.allowlist.getSettings, {})).resolves.toMatchObject({
+    notifiesOnCheckFailure: true,
   });
 });
 

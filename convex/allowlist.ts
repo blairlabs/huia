@@ -11,10 +11,12 @@ import { requireAdminOrganization } from "@/convex/lib/auth";
 import {
   allowlistEndpoint,
   findAllowlist,
-  recordAllowlistError,
+  recordAllowlistCheckFailure,
+  recordAllowlistTestResult,
   requestAllowlist,
   type AllowlistEndpoint,
 } from "@/convex/lib/allowlist";
+import { deliverableNotifications } from "@/convex/notifications/notificationDelivery";
 import { parseOrThrow } from "@/convex/lib/zodMutations";
 import {
   allowlistLinkUrlSchema,
@@ -65,6 +67,8 @@ export const getSettings = query({
       refusalLinkUrl: allowlist?.refusalLinkUrl ?? null,
       lastError: allowlist?.lastError ?? null,
       lastErrorAt: allowlist?.lastErrorAt ?? null,
+      notifiesOnCheckFailure:
+        (await deliverableNotifications(ctx, org._id, "allowlist.check_failed")).length > 0,
     };
   },
 });
@@ -114,10 +118,17 @@ export const endpointForTest = internalQuery({
   },
 });
 
-export const recordCheckError = internalMutation({
+export const recordCheckFailure = internalMutation({
+  args: { orgId: v.id("organizations"), error: v.string() },
+  handler: async (ctx, { orgId, error }) => {
+    await recordAllowlistCheckFailure(ctx, orgId, error);
+  },
+});
+
+export const recordTestResult = internalMutation({
   args: { orgId: v.id("organizations"), error: v.union(v.string(), v.null()) },
   handler: async (ctx, { orgId, error }) => {
-    await recordAllowlistError(ctx, orgId, error);
+    await recordAllowlistTestResult(ctx, orgId, error);
   },
 });
 
@@ -134,7 +145,7 @@ export const test = action({
 
     const verdict = await requestAllowlist(endpoint, email);
 
-    await ctx.runMutation(internal.allowlist.recordCheckError, {
+    await ctx.runMutation(internal.allowlist.recordTestResult, {
       orgId,
       error: verdict.kind === "error" ? verdict.error : null,
     });

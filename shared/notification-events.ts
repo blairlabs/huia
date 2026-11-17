@@ -28,6 +28,7 @@ export const NOTIFICATION_EVENT_KEYS = [
   "campaign.failed",
   "membership.granted",
   "membership.revoked",
+  "allowlist.check_failed",
 ] as const;
 
 export const notificationEventTypeSchema = z.enum(NOTIFICATION_EVENT_KEYS);
@@ -233,6 +234,13 @@ export const NOTIFICATION_EVENT_DEFINITIONS: readonly NotificationEventDefinitio
     group: "access",
     label: "Admin access revoked",
     description: "An Admin revokes someone's access.",
+    recommended: true,
+  },
+  {
+    kind: "allowlist.check_failed",
+    group: "access",
+    label: "Allowlist check failed",
+    description: "An allowlist-only Event can't check an email.",
     recommended: true,
   },
 ];

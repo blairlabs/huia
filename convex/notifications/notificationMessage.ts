@@ -69,6 +69,7 @@ export type NotificationFacts = {
   campaign?: { subject: string; recipientCount: number };
   discount?: { code: string; maxUses?: number };
   previousStatus?: EventStatus;
+  error?: string;
   url?: string;
   timestamp?: number;
 };
@@ -304,6 +305,11 @@ export function buildNotificationMessage(facts: NotificationFacts): Notification
       title = "Access revoked";
       summary = "had access revoked.";
       fields = [];
+      break;
+    case "allowlist.check_failed":
+      title = "Allowlist check failed";
+      summary = "An allowlist-only Event couldn't check an email and turned the person away.";
+      fields = [field("Error", facts.error ?? "", false)];
       break;
   }
 

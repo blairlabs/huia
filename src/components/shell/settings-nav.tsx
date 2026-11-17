@@ -13,6 +13,7 @@ const items: NavItem[] = [
       { label: "General", to: "/dashboard/settings" },
       { label: "Branding", to: "/dashboard/settings/branding" },
       { label: "Links", to: "/dashboard/settings/links" },
+      { label: "Allowlist", to: "/dashboard/settings/allowlist" },
     ],
   },
   {

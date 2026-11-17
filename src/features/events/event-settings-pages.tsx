@@ -1,5 +1,9 @@
 import { useReducer, useState } from "react";
 import { useMutation } from "convex/react";
+import { convexQuery } from "@convex-dev/react-query";
+import { useQuery } from "@tanstack/react-query";
+import { Link } from "@tanstack/react-router";
+import { TextLink } from "@/components/text-link";
 import { api } from "@/convex/_generated/api";
 import type { Id } from "@/convex/_generated/dataModel";
 import { Button } from "@/components/ui/button";
@@ -565,6 +569,45 @@ function RegistrationLimitsSection({ event }: { event: EventDoc }) {
   );
 }
 
+function AllowlistSection({ event }: { event: EventDoc }) {
+  const update = useMutation(api.events.update);
+  const { data: allowlist } = useQuery(convexQuery(api.allowlist.getSettings, {}));
+  const ready = allowlist?.url !== null && allowlist?.hasSecret === true;
+
+  return (
+    <SettingsSection title="Allowlist">
+      <SettingsGroup>
+        <SettingsRow
+          label="Allowlist only"
+          htmlFor="allowlist-only"
+          description={
+            ready || event.allowlistOnly ? (
+              "Check each verified email against the Allowlist before it can register, join the waitlist or pay. Existing registrations stay."
+            ) : (
+              <>
+                Save the Allowlist URL and secret in{" "}
+                <TextLink underline="always" render={<Link to="/dashboard/settings/allowlist" />}>
+                  Settings
+                </TextLink>{" "}
+                first.
+              </>
+            )
+          }
+          control="compact"
+        >
+          <AutoSaveSwitch
+            id="allowlist-only"
+            checked={event.allowlistOnly}
+            disabled={!ready && !event.allowlistOnly}
+            errorLabel="Could not save the setting"
+            onSave={(allowlistOnly) => update({ eventId: event._id, allowlistOnly })}
+          />
+        </SettingsRow>
+      </SettingsGroup>
+    </SettingsSection>
+  );
+}
+
 export function EventRegistrationSettings({ event }: { event: EventDoc }) {
   return (
     <SettingsPage
@@ -572,6 +615,7 @@ export function EventRegistrationSettings({ event }: { event: EventDoc }) {
       description="Who can register, how many, and what they're asked."
     >
       <RegistrationLimitsSection event={event} />
+      <AllowlistSection event={event} />
       <ParticipantFieldsManager eventId={event._id} />
     </SettingsPage>
   );

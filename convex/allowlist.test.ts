@@ -1,0 +1,369 @@
+/// <reference types="vite/client" />
+import { convexTest } from "convex-test";
+import { afterEach, beforeEach, expect, test, vi } from "vite-plus/test";
+import { api } from "@/convex/_generated/api";
+import type { Doc } from "@/convex/_generated/dataModel";
+import schema from "@/convex/schema";
+import {
+  insertAdmin,
+  insertEvent,
+  insertOrganization,
+  insertVerificationCode,
+  nextSubmissionKey,
+  type TestConvexApp,
+} from "@/convex/test/lecternFixtures";
+import { ALLOWLIST_TIMEOUT_MS, DEFAULT_ALLOWLIST_REFUSAL_MESSAGE } from "@/shared/allowlist";
+
+const modules = import.meta.glob(["./**/*.ts", "!./**/*.test.ts"]);
+
+const ENDPOINT = "https://club.example.com/api/lectern-allowlist";
+
+const fetchMock = vi.fn<typeof fetch>();
+
+beforeEach(() => {
+  vi.stubEnv("CONVEX_CLOUD_URL", "http://127.0.0.1:3210");
+  vi.stubEnv("RESEND_API_KEY", "");
+  vi.stubGlobal("fetch", fetchMock);
+});
+
+afterEach(() => {
+  fetchMock.mockReset();
+  vi.unstubAllGlobals();
+  vi.unstubAllEnvs();
+});
+
+function respondWith(status: number, body: string) {
+  fetchMock.mockImplementation(() => Promise.resolve(new Response(body, { status })));
+}
+
+function allowedResponse(allowed: boolean) {
+  respondWith(200, JSON.stringify({ allowed }));
+}
+
+async function setUp(event: { allowlistOnly?: boolean; ticketPriceCents?: number } = {}) {
+  const t = convexTest(schema, modules);
+
+  const { organization, admin, ...rest } = await t.run(async (ctx) => {
+    const org = await insertOrganization(ctx);
+
+    return {
+      organization: org,
+      admin: await insertAdmin(ctx, org._id),
+      event: await insertEvent(ctx, {
+        orgId: org._id,
+        allowlistOnly: event.allowlistOnly ?? true,
+        ticketPriceCents: event.ticketPriceCents ?? 0,
+      }),
+    };
+  });
+
+  const asAdmin = t.withIdentity({ subject: admin.user.subject });
+
+  return { t, asAdmin, organization, ...rest };
+}
+
+async function configure(asAdmin: ReturnType<TestConvexApp["withIdentity"]>) {
+  await asAdmin.mutation(api.allowlist.update, {
+    url: ENDPOINT,
+    refusalMessage: "Join the club to come along.",
+    refusalLinkUrl: "https://club.example.com/join",
+  });
+
+  return await asAdmin.mutation(api.allowlist.regenerateSecret, {});
+}
+
+async function register(t: TestConvexApp, event: Doc<"events">, email = "Ana@Example.com ") {
+  const verificationCode = await insertVerificationCode(t, { eventSlug: event.slug, email });
+
+  return await t.action(api.registrations.register, {
+    eventSlug: event.slug,
+    attendeeName: "Ana Ngata",
+    attendeeEmail: email,
+    answers: {},
+    verificationCode,
+  });
+}
+
+async function joinWaitlist(t: TestConvexApp, event: Doc<"events">, email = "ana@example.com") {
+  const verificationCode = await insertVerificationCode(t, { eventSlug: event.slug, email });
+
+  return await t.action(api.waitlist.join, {
+    eventSlug: event.slug,
+    name: "Ana Ngata",
+    email,
+    verificationCode,
+  });
+}
+
+async function rows(t: TestConvexApp) {
+  return await t.run(async (ctx) => ({
+    registrations: await ctx.db.query("registrations").take(10),
+    waitlistEntries: await ctx.db.query("waitlistEntries").take(10),
+    checkouts: await ctx.db.query("checkoutSessions").take(10),
+    verificationCodes: await ctx.db.query("verificationCodes").take(10),
+  }));
+}
+
+test("a verified email the endpoint rejects gets the Organisation's message and no Registration", async () => {
+  const { t, asAdmin, event } = await setUp();
+  const secret = await configure(asAdmin);
+  allowedResponse(false);
+
+  await expect(register(t, event)).resolves.toEqual({
+    kind: "not-allowlisted",
+    email: "ana@example.com",
+    message: "Join the club to come along.",
+    linkUrl: "https://club.example.com/join",
+  });
+
+  expect(fetchMock).toHaveBeenCalledOnce();
+  const [url, init] = fetchMock.mock.calls[0] ?? [];
+  expect(url).toBe(ENDPOINT);
+  expect(init?.method).toBe("POST");
+  expect(new Headers(init?.headers).get("Authorization")).toBe(`Bearer ${secret}`);
+  expect(init?.body).toBe(JSON.stringify({ email: "ana@example.com" }));
+  expect((await rows(t)).registrations).toEqual([]);
+});
+
+test("a rejected email gets no Waitlist Entry and no Checkout", async () => {
+  const { t, asAdmin, event } = await setUp({ ticketPriceCents: 2_500 });
+  await configure(asAdmin);
+  await t.run(async (ctx) => await ctx.db.patch("events", event._id, { status: "waitlist" }));
+  allowedResponse(false);
+
+  await expect(joinWaitlist(t, event)).resolves.toMatchObject({ kind: "not-allowlisted" });
+
+  await t.run(async (ctx) => await ctx.db.patch("events", event._id, { status: "accepting" }));
+
+  const verificationCode = await insertVerificationCode(t, {
+    eventSlug: event.slug,
+    email: "ana@example.com",
+  });
+
+  await expect(
+    t.action(api.checkouts.actions.createCheckout, {
+      eventSlug: event.slug,
+      attendeeName: "Ana Ngata",
+      attendeeEmail: "ana@example.com",
+      answers: {},
+      submissionKey: nextSubmissionKey(),
+      verificationCode,
+    }),
+  ).resolves.toMatchObject({ kind: "not-allowlisted" });
+
+  const after = await rows(t);
+  expect(after.waitlistEntries).toEqual([]);
+  expect(after.checkouts).toEqual([]);
+});
+
+test("a verified email the endpoint accepts registers and joins the Waitlist", async () => {
+  const { t, asAdmin, event } = await setUp();
+  await configure(asAdmin);
+  allowedResponse(true);
+
+  await expect(register(t, event)).resolves.toMatchObject({ kind: "registered" });
+  expect((await rows(t)).verificationCodes).toEqual([]);
+
+  await t.run(async (ctx) => await ctx.db.patch("events", event._id, { status: "waitlist" }));
+  await expect(joinWaitlist(t, event, "bea@example.com")).resolves.toMatchObject({
+    kind: "joined",
+  });
+  expect(fetchMock).toHaveBeenCalledTimes(2);
+});
+
+test("an open Event never calls the endpoint", async () => {
+  const { t, asAdmin, event } = await setUp({ allowlistOnly: false });
+  await configure(asAdmin);
+
+  await expect(register(t, event)).resolves.toMatchObject({ kind: "registered" });
+  expect(fetchMock).not.toHaveBeenCalled();
+});
+
+test("a wrong Verification code never reaches the endpoint", async () => {
+  const { t, asAdmin, event } = await setUp();
+  await configure(asAdmin);
+  await insertVerificationCode(t, { eventSlug: event.slug, email: "ana@example.com" });
+
+  await expect(
+    t.action(api.registrations.register, {
+      eventSlug: event.slug,
+      attendeeName: "Ana Ngata",
+      attendeeEmail: "ana@example.com",
+      answers: {},
+      verificationCode: "999999",
+    }),
+  ).resolves.toMatchObject({ kind: "code-rejected" });
+  expect(fetchMock).not.toHaveBeenCalled();
+});
+
+test.each([
+  { name: "a 401", respond: () => respondWith(401, ""), error: "401: unauthorised" },
+  { name: "a 500", respond: () => respondWith(500, "boom"), error: "500: unexpected status" },
+  {
+    name: "a non-boolean body",
+    respond: () => respondWith(200, JSON.stringify({ allowed: "yes" })),
+    error: '200: expected { "allowed": true | false }',
+  },
+  {
+    name: "a non-JSON body",
+    respond: () => respondWith(200, "<html>"),
+    error: "200: the response wasn't JSON",
+  },
+  {
+    name: "a timeout",
+    respond: () =>
+      fetchMock.mockRejectedValue(new DOMException("The operation timed out.", "TimeoutError")),
+    error: "timed out",
+  },
+])("$name refuses with the couldn't-check result and records the error", async (scenario) => {
+  const { t, asAdmin, event } = await setUp();
+  await configure(asAdmin);
+  scenario.respond();
+
+  await expect(register(t, event)).resolves.toEqual({ kind: "allowlist-unavailable" });
+
+  expect((await rows(t)).registrations).toEqual([]);
+  await expect(asAdmin.query(api.allowlist.getSettings, {})).resolves.toMatchObject({
+    lastError: scenario.error,
+  });
+});
+
+test("the request gives up after 5 seconds", async () => {
+  const { t, asAdmin, event } = await setUp();
+  await configure(asAdmin);
+  allowedResponse(true);
+
+  await register(t, event);
+
+  const signal = fetchMock.mock.calls[0]?.[1]?.signal;
+  expect(signal).toBeInstanceOf(AbortSignal);
+  expect(ALLOWLIST_TIMEOUT_MS).toBe(5000);
+});
+
+test("an allowlist-only Event with no saved endpoint refuses without a request", async () => {
+  const { t, asAdmin, event } = await setUp();
+
+  await expect(register(t, event)).resolves.toEqual({ kind: "allowlist-unavailable" });
+  expect(fetchMock).not.toHaveBeenCalled();
+
+  await asAdmin.mutation(api.allowlist.update, { url: ENDPOINT });
+  await asAdmin.mutation(api.allowlist.regenerateSecret, {});
+
+  await expect(asAdmin.query(api.allowlist.getSettings, {})).resolves.toMatchObject({
+    lastError: null,
+  });
+});
+
+test("an empty refusal message falls back to the default", async () => {
+  const { t, asAdmin, event } = await setUp();
+  await asAdmin.mutation(api.allowlist.update, { url: ENDPOINT, refusalMessage: "  " });
+  await asAdmin.mutation(api.allowlist.regenerateSecret, {});
+  allowedResponse(false);
+
+  await expect(register(t, event)).resolves.toEqual({
+    kind: "not-allowlisted",
+    email: "ana@example.com",
+    message: DEFAULT_ALLOWLIST_REFUSAL_MESSAGE,
+    linkUrl: null,
+  });
+});
+
+test("no query returns the secret and Regenerate replaces it", async () => {
+  const { t, asAdmin, event } = await setUp();
+  const first = await configure(asAdmin);
+  const second = await asAdmin.mutation(api.allowlist.regenerateSecret, {});
+
+  expect(second).not.toBe(first);
+  expect(second).toMatch(/^[0-9a-f]{64}$/u);
+
+  const settings = await asAdmin.query(api.allowlist.getSettings, {});
+  expect(settings).toMatchObject({ url: ENDPOINT, hasSecret: true });
+  expect(JSON.stringify(settings)).not.toContain(second);
+
+  const event_ = await asAdmin.query(api.events.getById, { eventId: event._id });
+  expect(JSON.stringify(event_)).not.toContain(second);
+
+  allowedResponse(true);
+  await register(t, event);
+  const init = fetchMock.mock.calls[0]?.[1];
+  expect(new Headers(init?.headers).get("Authorization")).toBe(`Bearer ${second}`);
+});
+
+test("only an Admin can read or change the Allowlist", async () => {
+  const { t } = await setUp();
+
+  const denied = /You do not have access to this organisation/u;
+
+  await expect(t.query(api.allowlist.getSettings, {})).rejects.toThrow(denied);
+  await expect(t.mutation(api.allowlist.update, { url: ENDPOINT })).rejects.toThrow(denied);
+  await expect(t.mutation(api.allowlist.regenerateSecret, {})).rejects.toThrow(denied);
+  await expect(t.action(api.allowlist.test, { email: "ana@example.com" })).rejects.toThrow(denied);
+});
+
+test("only https URLs are accepted", async () => {
+  const { asAdmin } = await setUp();
+
+  await expect(
+    asAdmin.mutation(api.allowlist.update, { url: "http://club.example.com/allowlist" }),
+  ).rejects.toThrow(/https/u);
+  await expect(
+    asAdmin.mutation(api.allowlist.update, { refusalLinkUrl: "ftp://club.example.com" }),
+  ).rejects.toThrow(/https/u);
+});
+
+test("the toggle can't be turned on until the URL and secret are saved", async () => {
+  const { asAdmin, event } = await setUp({ allowlistOnly: false });
+
+  const turnOn = () =>
+    asAdmin.mutation(api.events.update, { eventId: event._id, allowlistOnly: true });
+
+  const notReady = /Save the Allowlist URL and secret/u;
+
+  await expect(turnOn()).rejects.toThrow(notReady);
+  await asAdmin.mutation(api.allowlist.update, { url: ENDPOINT });
+  await expect(turnOn()).rejects.toThrow(notReady);
+  await asAdmin.mutation(api.allowlist.regenerateSecret, {});
+  await turnOn();
+
+  await expect(asAdmin.query(api.events.getById, { eventId: event._id })).resolves.toMatchObject({
+    allowlistOnly: true,
+  });
+});
+
+test("Test with an email reports the verdict and clears the last error on success", async () => {
+  const { asAdmin } = await setUp();
+  await configure(asAdmin);
+
+  respondWith(401, "");
+  await expect(asAdmin.action(api.allowlist.test, { email: "ana@example.com" })).resolves.toEqual({
+    kind: "error",
+    error: "401: unauthorised",
+  });
+
+  allowedResponse(false);
+  await expect(asAdmin.action(api.allowlist.test, { email: "ana@example.com" })).resolves.toEqual({
+    kind: "not-allowed",
+  });
+  await expect(asAdmin.query(api.allowlist.getSettings, {})).resolves.toMatchObject({
+    lastError: null,
+  });
+});
+
+test("Admin imports skip the check", async () => {
+  const { asAdmin, event } = await setUp();
+  await configure(asAdmin);
+
+  await asAdmin.mutation(api.registrations.importBatch, {
+    eventId: event._id,
+    rows: [
+      { rowNumber: 1, attendeeName: "Ana Ngata", attendeeEmail: "ana@example.com", answers: {} },
+    ],
+    sendConfirmationEmails: false,
+  });
+  await asAdmin.mutation(api.waitlist.importBatch, {
+    eventId: event._id,
+    rows: [{ rowNumber: 1, name: "Bea", email: "bea@example.com" }],
+  });
+
+  expect(fetchMock).not.toHaveBeenCalled();
+});

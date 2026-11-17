@@ -3,7 +3,7 @@ import { ConvexError, v } from "convex/values";
 import { z } from "zod";
 import { internal } from "@/convex/_generated/api";
 import type { Doc, Id } from "@/convex/_generated/dataModel";
-import { internalMutation, mutation, query } from "@/convex/_generated/server";
+import { action, internalMutation, mutation, query } from "@/convex/_generated/server";
 import type { MutationCtx } from "@/convex/_generated/server";
 import { commitTransition } from "@/convex/lib/commitTransition";
 import { requireEventWithMembership, requirePublicEventBySlug } from "@/convex/lib/events";
@@ -17,7 +17,15 @@ import {
 import { CAPPED_LIST_READ_LIMIT, toCappedList } from "@/shared/capped-list";
 import { zid } from "convex-helpers/server/zod4";
 import { personEmailSchema, personNameSchema, personSchema } from "@/shared/person";
-import { parseOrThrow, userFacingErrorMessage, zMutation } from "@/convex/lib/zodMutations";
+import {
+  parseOrThrow,
+  userFacingErrorMessage,
+  zInternalMutation,
+  zMutation,
+} from "@/convex/lib/zodMutations";
+import { allowlistGate, runWithAllowlist } from "@/convex/lib/allowlist";
+import type { AllowlistRefusal } from "@/shared/allowlist";
+import type { VerificationCodeRejected } from "@/convex/lib/verificationCodes";
 import { sendEmail } from "@/convex/lib/resend";
 import { checkVerificationCode, consumeVerificationCode } from "@/convex/lib/verificationCodes";
 import { verificationCodeSchema } from "@/shared/verification-code";
@@ -166,14 +174,15 @@ async function ensureEmailAvailable(
   }
 }
 
-export const join = zMutation({
+export const completeJoin = zInternalMutation({
   args: z.object({
     eventSlug: z.string(),
     name: personNameSchema,
     email: personEmailSchema,
     verificationCode: verificationCodeSchema,
+    allowlistChecked: z.boolean(),
   }),
-  handler: async (ctx, args) => {
+  handler: async (ctx, { allowlistChecked, ...args }) => {
     const { event } = await requirePublicEventBySlug(ctx, args.eventSlug);
 
     if (!canJoinWaitlist(event)) {
@@ -194,6 +203,10 @@ export const join = zMutation({
     });
 
     if (check.kind === "code-rejected") return check;
+
+    const gate = await allowlistGate(ctx, event, email, allowlistChecked);
+
+    if (gate) return gate;
 
     await consumeVerificationCode(ctx, check.verificationCodeId);
 
@@ -231,6 +244,27 @@ export const join = zMutation({
 
     return { kind: "joined" as const, entryId, alreadyJoined: false };
   },
+});
+
+type JoinResult =
+  | VerificationCodeRejected
+  | AllowlistRefusal
+  | { kind: "joined"; entryId: Id<"waitlistEntries">; alreadyJoined: boolean };
+
+// eslint-disable-next-line @convex-dev/require-access-control -- internal.waitlist.completeJoin checks the Event and the Verification code.
+export const join = action({
+  args: {
+    eventSlug: v.string(),
+    name: v.string(),
+    email: v.string(),
+    verificationCode: v.string(),
+  },
+  handler: async (ctx, args): Promise<JoinResult> =>
+    await runWithAllowlist(
+      ctx,
+      async (allowlistChecked) =>
+        await ctx.runMutation(internal.waitlist.completeJoin, { ...args, allowlistChecked }),
+    ),
 });
 
 export const listForEvent = query({

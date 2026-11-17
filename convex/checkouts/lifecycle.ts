@@ -34,6 +34,7 @@ import type { ParticipantAnswerValue } from "@/shared/participant-answers";
 import { parseOrThrow } from "@/convex/lib/zodMutations";
 import { checkVerificationCode, consumeVerificationCode } from "@/convex/lib/verificationCodes";
 import { verificationCodeSchema } from "@/shared/verification-code";
+import { allowlistGate } from "@/convex/lib/allowlist";
 
 function checkoutFingerprint(input: {
   name: string;
@@ -513,6 +514,7 @@ export const prepare = internalMutation({
     discountCode: v.optional(v.string()),
     submissionKey: v.string(),
     verificationCode: v.string(),
+    allowlistChecked: v.boolean(),
   },
   handler: async (ctx, args) => {
     const submissionKey = args.submissionKey.trim();
@@ -528,6 +530,10 @@ export const prepare = internalMutation({
     });
 
     if (check.kind === "code-rejected") return check;
+
+    const gate = await allowlistGate(ctx, draft.event, draft.email, args.allowlistChecked);
+
+    if (gate) return gate;
 
     const now = Date.now();
     const forSubmission = await loadAttemptsForSubmission(ctx, draft.event._id, submissionKey);

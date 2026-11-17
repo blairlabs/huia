@@ -42,7 +42,14 @@ import { CAPPED_LIST_READ_LIMIT, toCappedList } from "@/shared/capped-list";
 import { answerHasValue, participantAnswersSchema } from "@/shared/participant-answers";
 import { personEmailSchema, personNameSchema, personSchema } from "@/shared/person";
 import { zid } from "convex-helpers/server/zod4";
-import { parseOrThrow, userFacingErrorMessage, zMutation } from "@/convex/lib/zodMutations";
+import {
+  parseOrThrow,
+  userFacingErrorMessage,
+  zInternalMutation,
+  zMutation,
+} from "@/convex/lib/zodMutations";
+import { allowlistGate, runWithAllowlist } from "@/convex/lib/allowlist";
+import type { AllowlistRefusal } from "@/shared/allowlist";
 import { reclaimLapsedHolds, reserveSeats } from "@/convex/lib/capacity";
 import {
   eventDashboardUrl,
@@ -75,15 +82,16 @@ const CHECK_IN_SEARCH_LIMIT = 20;
 
 const SEARCHABLE_TERM = /[\p{L}\p{N}]/u;
 
-export const register = zMutation({
+export const completeRegistration = zInternalMutation({
   args: z.object({
     eventSlug: z.string(),
     attendeeName: personNameSchema,
     attendeeEmail: personEmailSchema,
     answers: participantAnswersSchema,
     verificationCode: verificationCodeSchema,
+    allowlistChecked: z.boolean(),
   }),
-  handler: async (ctx, args) => {
+  handler: async (ctx, { allowlistChecked, ...args }) => {
     const { event } = await requirePublicEventBySlug(ctx, args.eventSlug);
 
     if (!isAcceptingRegistrations(event.status)) {
@@ -101,6 +109,10 @@ export const register = zMutation({
     });
 
     if (check.kind === "code-rejected") return check;
+
+    const gate = await allowlistGate(ctx, event, args.attendeeEmail, allowlistChecked);
+
+    if (gate) return gate;
 
     if (await findConflictingRegistration(ctx, event, args.attendeeEmail)) {
       return { kind: "already-registered" as const };
@@ -121,6 +133,33 @@ export const register = zMutation({
 
     return { kind: "registered" as const, ...registered };
   },
+});
+
+type RegisterResult =
+  | VerificationCodeRejected
+  | AllowlistRefusal
+  | { kind: "already-registered" }
+  | { kind: "full" }
+  | { kind: "registered"; accessToken: string; registrationId: Id<"registrations"> };
+
+// eslint-disable-next-line @convex-dev/require-access-control -- internal.registrations.completeRegistration checks the Event and the Verification code.
+export const register = action({
+  args: {
+    eventSlug: v.string(),
+    attendeeName: v.string(),
+    attendeeEmail: v.string(),
+    answers: participantAnswers,
+    verificationCode: v.string(),
+  },
+  handler: async (ctx, args): Promise<RegisterResult> =>
+    await runWithAllowlist(
+      ctx,
+      async (allowlistChecked) =>
+        await ctx.runMutation(internal.registrations.completeRegistration, {
+          ...args,
+          allowlistChecked,
+        }),
+    ),
 });
 
 export const listForEvent = query({

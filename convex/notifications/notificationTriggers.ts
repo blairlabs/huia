@@ -50,7 +50,7 @@ export async function scheduleEventNotification(
     error?: string;
     url?: string;
   },
-): Promise<void> {
+): Promise<number> {
   const message = buildNotificationMessage({
     kind: args.kind,
     event: args.event ? notificationEventSummary(args.event) : undefined,
@@ -66,7 +66,7 @@ export async function scheduleEventNotification(
     url: args.url,
   });
 
-  await scheduleNotificationEvent(ctx, {
+  return await scheduleNotificationEvent(ctx, {
     orgId: args.orgId,
     kind: args.kind,
     message,

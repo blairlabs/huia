@@ -2,7 +2,7 @@ import { ConvexError, v } from "convex/values";
 import { internal } from "@/convex/_generated/api";
 import type { Doc, Id } from "@/convex/_generated/dataModel";
 import { action, internalQuery, mutation, query } from "@/convex/_generated/server";
-import type { MutationCtx, QueryCtx } from "@/convex/_generated/server";
+import type { MutationCtx } from "@/convex/_generated/server";
 import { requireAdminOrganization } from "@/convex/lib/auth";
 import {
   connectionFromNotification,
@@ -18,6 +18,7 @@ import {
 } from "@/shared/notification-settings";
 import { validationError, zMutation } from "@/convex/lib/zodMutations";
 import { MAX_NOTIFICATIONS_PER_ORG } from "@/convex/notifications/notificationLimits";
+import { notificationsForOrg } from "@/convex/notifications/notificationDelivery";
 import {
   applyEmailVerificationEvent,
   scheduleNotificationVerificationEmail,
@@ -48,13 +49,6 @@ function connectionOrThrow(input: NotificationConnectionInput) {
   if (!validation.ok) throw validationError([validation.field], validation.error);
 
   return validation.connection;
-}
-
-async function notificationsForOrg(ctx: QueryCtx, orgId: Id<"organizations">) {
-  return await ctx.db
-    .query("notifications")
-    .withIndex("by_orgId", (q) => q.eq("orgId", orgId))
-    .take(MAX_NOTIFICATIONS_PER_ORG);
 }
 
 function clientNotification(notification: Doc<"notifications">) {

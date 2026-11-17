@@ -82,23 +82,27 @@ export async function recordAllowlistCheckFailure(
 
   if (!allowlist) return;
 
-  if (
+  const cooledDown =
     allowlist.failureNotifiedAt === undefined ||
-    now - allowlist.failureNotifiedAt >= FAILURE_NOTIFICATION_INTERVAL_MS
-  ) {
-    await ctx.db.patch("allowlists", allowlist._id, {
-      lastError: error,
-      lastErrorAt: now,
-      failureNotifiedAt: now,
-    });
-    await scheduleEventNotification(ctx, {
+    now - allowlist.failureNotifiedAt >= FAILURE_NOTIFICATION_INTERVAL_MS;
+
+  if (cooledDown) {
+    const scheduled = await scheduleEventNotification(ctx, {
       orgId,
       kind: "allowlist.check_failed",
       error,
       url: allowlistSettingsUrl(),
     });
 
-    return;
+    if (scheduled > 0) {
+      await ctx.db.patch("allowlists", allowlist._id, {
+        lastError: error,
+        lastErrorAt: now,
+        failureNotifiedAt: now,
+      });
+
+      return;
+    }
   }
 
   if (isRecentDuplicate(allowlist, error, now)) return;

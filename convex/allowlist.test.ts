@@ -385,6 +385,18 @@ test("a failed check notifies once an hour without the email", async () => {
   await expect(discordPosts(t)).resolves.toHaveLength(2);
 });
 
+test("a failure before any Notification exists lets the first one hear the next failure", async () => {
+  const { t, asAdmin, event } = await setUp();
+  await configure(asAdmin);
+  respondFromEndpoint(500, "");
+
+  await register(t, event);
+  await notifyOnCheckFailure(t, asAdmin);
+  await register(t, event, "bea@example.com");
+
+  await expect(discordPosts(t)).resolves.toHaveLength(1);
+});
+
 test("a Test never notifies, and a passing Test lets the next failure notify", async () => {
   const { t, asAdmin, event } = await setUp();
   await configure(asAdmin);

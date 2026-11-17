@@ -16,7 +16,7 @@ import {
   requestAllowlist,
   type AllowlistEndpoint,
 } from "@/convex/lib/allowlist";
-import { MAX_NOTIFICATIONS_PER_ORG } from "@/convex/notifications/notificationLimits";
+import { deliverableNotifications } from "@/convex/notifications/notificationDelivery";
 import { parseOrThrow } from "@/convex/lib/zodMutations";
 import {
   allowlistLinkUrlSchema,
@@ -60,11 +60,6 @@ export const getSettings = query({
     const org = await requireAdminOrganization(ctx);
     const allowlist = await findAllowlist(ctx, org._id);
 
-    const notifications = await ctx.db
-      .query("notifications")
-      .withIndex("by_orgId", (q) => q.eq("orgId", org._id))
-      .take(MAX_NOTIFICATIONS_PER_ORG);
-
     return {
       url: allowlist?.url ?? null,
       hasSecret: allowlist?.secret !== undefined,
@@ -72,9 +67,8 @@ export const getSettings = query({
       refusalLinkUrl: allowlist?.refusalLinkUrl ?? null,
       lastError: allowlist?.lastError ?? null,
       lastErrorAt: allowlist?.lastErrorAt ?? null,
-      notifiesOnCheckFailure: notifications.some((notification) =>
-        notification.enabledEvents.includes("allowlist.check_failed"),
-      ),
+      notifiesOnCheckFailure:
+        (await deliverableNotifications(ctx, org._id, "allowlist.check_failed")).length > 0,
     };
   },
 });

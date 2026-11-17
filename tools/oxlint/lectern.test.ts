@@ -42,6 +42,15 @@ const palette = "dark:hover:bg-neutral-950/50"; // bad
 const variable = "var(--color-red-500)"; // bad
 const arbitrary = "text-[#ffffff]"; // bad
 const computed = \`bg-blue-500 \${active ? "text-primary" : "text-muted"}\`; // bad
+const arbitraryNamed = "bg-[red] text-primary"; // bad
+const arbitraryPurple = "text-[rebeccapurple]"; // bad
+const arbitraryKeyword = "bg-[transparent] text-[currentColor] bg-[var(--hero)]";
+const borderColor = { borderTopColor: "#ff0000" }; // bad
+const namedBorder = { borderBlockEnd: "1px solid coral" }; // bad
+const borderShorthand = { borderInlineStart: "1px solid #ff0000" }; // bad
+const directional = "!border-t-red-500"; // bad
+const uncommon = { color: "tomato" }; // bad
+const anchor = <a href="#fff" className="block">Details</a>;
 const good = "bg-black/32 text-white bg-hero text-primary-foreground";
 const dynamic = { backgroundColor: selectedColor };
 const hardcoded = { backgroundColor: "#ffffff" }; // bad

@@ -274,7 +274,7 @@ export function ParticipantsDataTable({
   fields: ParticipantField[];
 }) {
   const convex = useConvex();
-  const { printBadge, printBadges, printingRegistrationId, batchOutput } = useBadgePrint(eventId);
+  const { printBadge, printBadges, printingRegistrationId, batchOutput } = useBadgePrint();
   const [sorting, setSorting] = useState<SortingState>([]);
   const [globalFilter, setGlobalFilter] = useState("");
   const [columnFilters, setColumnFilters] = useState<ColumnFiltersState>([]);
@@ -415,6 +415,7 @@ export function ParticipantsDataTable({
         onOpenChange={setPrintBadgesOpen}
         printBadges={printBadges}
         batchOutput={batchOutput}
+        busy={batchOutput !== null || printingRegistrationId !== null}
       />
     </DataTablePage>
   );

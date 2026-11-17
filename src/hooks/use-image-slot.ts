@@ -8,14 +8,14 @@ type ImageSlotOptions = {
 };
 
 export function useImageSlot({ upload, remove, messages }: ImageSlotOptions) {
-  const { state, run } = useExclusiveTask<"uploading" | "removing">();
+  const { state, run } = useExclusiveTask<{ kind: "uploading" } | { kind: "removing" }>();
 
   async function handleFiles(files: File[]) {
     const file = files[0];
 
     if (!file) return;
 
-    await run("uploading", async () => {
+    await run({ kind: "uploading" }, async () => {
       try {
         await upload(file);
         toast.success(messages.uploaded);
@@ -26,7 +26,7 @@ export function useImageSlot({ upload, remove, messages }: ImageSlotOptions) {
   }
 
   async function handleRemove() {
-    await run("removing", async () => {
+    await run({ kind: "removing" }, async () => {
       try {
         await remove();
         toast.success(messages.removed);

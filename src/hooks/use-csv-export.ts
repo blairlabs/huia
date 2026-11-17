@@ -16,6 +16,8 @@ type CsvExportOptions<TRow, TId> = {
   errorMessages: { all: string; selected: string };
 };
 
+type CsvExportTask = { kind: "exporting-all" } | { kind: "exporting-selected" };
+
 export function useCsvExport<TRow, TId>({
   fetchPage,
   fetchSelected,
@@ -23,11 +25,11 @@ export function useCsvExport<TRow, TId>({
   filename,
   errorMessages,
 }: CsvExportOptions<TRow, TId>) {
-  const { state, run } = useExclusiveTask<"exporting-all" | "exporting-selected">();
+  const { state, run } = useExclusiveTask<CsvExportTask>();
   const [exportedAllCount, setExportedAllCount] = useState(0);
 
   async function exportAll() {
-    await run("exporting-all", async () => {
+    await run({ kind: "exporting-all" }, async () => {
       setExportedAllCount(0);
 
       try {
@@ -56,7 +58,7 @@ export function useCsvExport<TRow, TId>({
   }
 
   async function exportSelected(ids: TId[]) {
-    await run("exporting-selected", async () => {
+    await run({ kind: "exporting-selected" }, async () => {
       try {
         const rows = await fetchSelected(ids);
         downloadCsv(buildCsv(rows, { includeHeader: true }), filename);

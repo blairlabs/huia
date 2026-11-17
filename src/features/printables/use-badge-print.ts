@@ -1,4 +1,4 @@
-import { useCallback, useReducer, useRef } from "react";
+import { useCallback } from "react";
 import { useConvex } from "convex/react";
 import type { PaginationResult } from "convex/server";
 import { ConvexError } from "convex/values";
@@ -6,6 +6,7 @@ import { toast, toastError } from "@/lib/toast";
 import { api } from "@/convex/_generated/api";
 import type { Id } from "@/convex/_generated/dataModel";
 import { useEvent } from "@/lib/use-event";
+import { useExclusiveTask } from "@/hooks/use-exclusive-task";
 import { useOrg } from "@/lib/use-org";
 import {
   resolveParticipant,
@@ -30,47 +31,21 @@ export type BadgeBatch =
   | { kind: "registrations"; registrations: BadgeRegistration[] }
   | { kind: "all" };
 
-export type BadgePrintState =
-  | { kind: "idle" }
+type BadgePrintTask =
   | { kind: "printing-one"; registrationId: Id<"registrations"> }
   | { kind: "printing-batch"; output: BadgePrintOutput };
-
-export type BadgePrintEvent =
-  | { type: "print-started"; registrationId: Id<"registrations"> }
-  | { type: "batch-started"; output: BadgePrintOutput }
-  | { type: "print-settled" };
-
-export function initialBadgePrintState(): BadgePrintState {
-  return { kind: "idle" };
-}
-
-export function badgePrintReducer(state: BadgePrintState, event: BadgePrintEvent): BadgePrintState {
-  switch (event.type) {
-    case "print-started":
-      return state.kind === "idle"
-        ? { kind: "printing-one", registrationId: event.registrationId }
-        : state;
-
-    case "batch-started":
-      return state.kind === "idle" ? { kind: "printing-batch", output: event.output } : state;
-
-    case "print-settled":
-      return { kind: "idle" };
-  }
-}
 
 function plural(count: number, noun: string): string {
   return `${count} ${count === 1 ? noun : `${noun}s`}`;
 }
 
-export function useBadgePrint(eventId: Id<"events">) {
+export function useBadgePrint() {
   const convex = useConvex();
   const { org } = useOrg();
-  const { event } = useEvent();
+  const { eventId, event } = useEvent();
   const eventName = event?.name ?? "";
 
-  const [state, dispatch] = useReducer(badgePrintReducer, initialBadgePrintState());
-  const running = useRef(false);
+  const { state, run } = useExclusiveTask<BadgePrintTask>();
 
   const printingRegistrationId = state.kind === "printing-one" ? state.registrationId : null;
   const batchOutput = state.kind === "printing-batch" ? state.output : null;
@@ -133,22 +108,9 @@ export function useBadgePrint(eventId: Id<"events">) {
     [convex, eventId, loadAllRegistrations, org],
   );
 
-  const exclusive = useCallback(async (start: BadgePrintEvent, work: () => Promise<void>) => {
-    if (running.current) return;
-    running.current = true;
-    dispatch(start);
-
-    try {
-      await work();
-    } finally {
-      running.current = false;
-      dispatch({ type: "print-settled" });
-    }
-  }, []);
-
   const printBadge = useCallback(
     (registration: BadgeRegistration) =>
-      exclusive({ type: "print-started", registrationId: registration._id }, async () => {
+      run({ kind: "printing-one", registrationId: registration._id }, async () => {
         try {
           const rendered = await renderBadges({
             registrations: [registration],
@@ -162,12 +124,12 @@ export function useBadgePrint(eventId: Id<"events">) {
           toastError(err, "Could not print badge");
         }
       }),
-    [exclusive, renderBadges],
+    [renderBadges, run],
   );
 
   const printBadges = useCallback(
     (batch: BadgeBatch, output: BadgePrintOutput) =>
-      exclusive({ type: "batch-started", output }, async () => {
+      run({ kind: "printing-batch", output }, async () => {
         try {
           const rendered = await renderBadges({
             registrations: batch.kind === "all" ? null : batch.registrations,
@@ -195,7 +157,7 @@ export function useBadgePrint(eventId: Id<"events">) {
           );
         }
       }),
-    [eventName, exclusive, renderBadges],
+    [eventName, renderBadges, run],
   );
 
   return { printBadge, printBadges, printingRegistrationId, batchOutput };

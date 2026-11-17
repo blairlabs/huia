@@ -23,6 +23,7 @@ export function PrintBadgesDialog({
   onOpenChange,
   printBadges,
   batchOutput,
+  busy,
 }: {
   eventId: Id<"events">;
   registrations: BadgeRegistration[];
@@ -30,9 +31,9 @@ export function PrintBadgesDialog({
   onOpenChange: (open: boolean) => void;
   printBadges: (batch: BadgeBatch, output: BadgePrintOutput) => Promise<void>;
   batchOutput: BadgePrintOutput | null;
+  busy: boolean;
 }) {
   const count = registrations.length;
-  const busy = batchOutput !== null;
 
   async function run(output: BadgePrintOutput) {
     await printBadges({ kind: "registrations", registrations }, output);

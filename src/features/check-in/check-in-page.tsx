@@ -41,7 +41,7 @@ function ManualLookupEmptyState({ searching }: { searching: boolean }) {
 
 export function CheckInPage() {
   const { eventId } = useEvent();
-  const { printBadge, printingRegistrationId } = useBadgePrint(eventId);
+  const { printBadge, printingRegistrationId } = useBadgePrint();
   const [search, setSearch] = useState("");
   const debouncedSearch = useDebouncedValue(search.trim(), 250);
 

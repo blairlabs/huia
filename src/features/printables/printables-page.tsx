@@ -23,7 +23,11 @@ import { savedBadgeConfig, testSheetParticipants } from "@/features/printables/b
 import { useBadgePrint } from "@/features/printables/use-badge-print";
 import { PreviewParticipantPicker } from "@/features/printables/preview-participant-picker";
 import { useRasterizedLogos } from "@/features/printables/use-rasterized-logos";
-import type { BadgeBranding, BadgeConfig } from "@/features/printables/printable-types";
+import type {
+  BadgeBranding,
+  BadgeConfig,
+  BadgeParticipant,
+} from "@/features/printables/printable-types";
 import { DEFAULT_LINE_TEXT_COLOR } from "@/features/printables/badge-layout";
 import { badgeBrandingFor } from "@/features/printables/badge-branding";
 import { resolveParticipant, templateToConfig } from "@/features/printables/badge-template-config";
@@ -123,8 +127,8 @@ function PrintablesEditor({
 
   useSyncedForm(form, template?.updatedAt, eventId, () => savedConfig);
 
-  const { printBadges, batchOutput } = useBadgePrint(eventId);
-  const testSheetTask = useExclusiveTask<"printing-test-sheet">();
+  const { printBadges, batchOutput } = useBadgePrint();
+  const testSheetTask = useExclusiveTask<{ kind: "printing-test-sheet" }>();
   const printingTestSheet = testSheetTask.state.kind === "printing-test-sheet";
   const busy = printingTestSheet || batchOutput !== null;
 
@@ -133,10 +137,8 @@ function PrintablesEditor({
     [registrations, fields],
   );
 
-  const [previewParticipantId, setPreviewParticipantId] = useState<string | null>(null);
-
-  const previewParticipant =
-    participants.find((participant) => participant.id === previewParticipantId) ?? participants[0];
+  const [pickedParticipant, setPickedParticipant] = useState<BadgeParticipant | null>(null);
+  const previewParticipant = pickedParticipant ?? participants[0];
 
   const rawSponsorLogoUrls = useMemo(
     () => template?.sponsorLogos.map((logo) => logo.url) ?? [],
@@ -165,7 +167,7 @@ function PrintablesEditor({
 
     const config = normalizeBadgeExportConfig(draft);
 
-    await testSheetTask.run("printing-test-sheet", async () => {
+    await testSheetTask.run({ kind: "printing-test-sheet" }, async () => {
       try {
         const blob = await generateBadgePdfBlob({
           participants: testSheetParticipants(config, participants),
@@ -212,9 +214,11 @@ function PrintablesEditor({
             </CardHeader>
             <CardPanel className="flex flex-col gap-4">
               <PreviewParticipantPicker
+                eventId={eventId}
+                fields={fields}
                 participants={participants}
                 value={previewParticipant}
-                onChange={(participant) => setPreviewParticipantId(participant.id)}
+                onChange={setPickedParticipant}
               />
               <form.Subscribe selector={(state) => state.values}>
                 {(liveConfig) => (

@@ -1,7 +1,6 @@
 import { useMemo, useState } from "react";
 import { useConvex } from "convex/react";
 import { convexQuery } from "@convex-dev/react-query";
-import { useDebouncedCallback } from "@tanstack/react-pacer/debouncer";
 import {
   type ColumnDef,
   type ColumnVisibilityState,
@@ -31,6 +30,7 @@ import { useCrossPageSelection } from "@/components/data-table/use-cross-page-se
 import { Text } from "@/components/text";
 import { useOrgTimeZone } from "@/hooks/use-org-time-zone";
 import { useCsvExport } from "@/hooks/use-csv-export";
+import { useSearchTermInput } from "@/hooks/use-search-term-input";
 import { useTablePage } from "@/hooks/use-table-page";
 import type { WaitlistSearch } from "@/features/waitlist/waitlist-search";
 import { BulkDeleteWaitlistEntriesDialog } from "@/features/waitlist/bulk-delete-waitlist-entries-dialog";
@@ -45,7 +45,6 @@ import {
 } from "@/features/waitlist/waitlist-csv";
 import { TABLE_PAGE_SIZE, waitlistSortSchema, type WaitlistSort } from "@/shared/table-page";
 
-const SEARCH_DEBOUNCE_MS = 250;
 const SEARCH_SORT_REASON = "Search results are in order of relevance";
 
 type WaitlistEntry = Doc<"waitlistEntries">;
@@ -60,14 +59,25 @@ function sortForColumn(columnId: string): WaitlistSort | undefined {
   return waitlistSortSchema.options.find((sort) => SORT_COLUMN_IDS[sort] === columnId);
 }
 
-function ActionsCell({ entry }: { entry: WaitlistEntry }) {
+function ActionsCell({
+  entry,
+  onDeleted,
+}: {
+  entry: WaitlistEntry;
+  onDeleted: (entryId: Id<"waitlistEntries">) => void;
+}) {
   return (
     <RowActionsCell
       renderEdit={({ open, onOpenChange }) => (
         <EditWaitlistEntryDialog entry={entry} open={open} onOpenChange={onOpenChange} />
       )}
       renderDelete={({ open, onOpenChange }) => (
-        <DeleteWaitlistEntryDialog entry={entry} open={open} onOpenChange={onOpenChange} />
+        <DeleteWaitlistEntryDialog
+          entry={entry}
+          open={open}
+          onOpenChange={onOpenChange}
+          onDeleted={() => onDeleted(entry._id)}
+        />
       )}
     />
   );
@@ -76,6 +86,7 @@ function ActionsCell({ entry }: { entry: WaitlistEntry }) {
 function buildColumns(
   timeZone: string,
   searching: boolean,
+  onDeleted: (entryId: Id<"waitlistEntries">) => void,
 ): ColumnDef<DataTableFeatures, WaitlistEntry>[] {
   const disabledReason = searching ? SEARCH_SORT_REASON : undefined;
 
@@ -125,7 +136,7 @@ function buildColumns(
       meta: { className: "w-12" },
       enableHiding: false,
       enableSorting: false,
-      cell: ({ row }) => <ActionsCell entry={row.original} />,
+      cell: ({ row }) => <ActionsCell entry={row.original} onDeleted={onDeleted} />,
     },
   ];
 }
@@ -144,18 +155,15 @@ export function WaitlistDataTable({
   const timeZone = useOrgTimeZone();
   const [columnVisibility, setColumnVisibility] = useState<ColumnVisibilityState>({});
   const [bulkDeleteOpen, setBulkDeleteOpen] = useState(false);
-  const [typedTerm, setTypedTerm] = useState(search.q ?? "");
   const selection = useCrossPageSelection<"waitlistEntries">();
 
-  const writeSearchTerm = useDebouncedCallback(
-    (term: string) => onSearchChange({ q: term || undefined }),
-    { wait: SEARCH_DEBOUNCE_MS },
+  const { typedTerm, searching, onInputChange } = useSearchTermInput(search.q, (q) =>
+    onSearchChange({ q }),
   );
 
   const sort = search.sort ?? "joined";
   const order = search.order ?? "desc";
   const term = search.q?.trim() ?? "";
-  const searching = typedTerm.trim() !== "" || term !== "";
 
   const pages = useTablePage({
     resetKey: JSON.stringify([sort, order, term]),
@@ -165,7 +173,10 @@ export function WaitlistDataTable({
         : convexQuery(api.waitlist.listPage, { eventId, sort, order, paginationOpts }),
   });
 
-  const columns = useMemo(() => buildColumns(timeZone, searching), [timeZone, searching]);
+  const columns = useMemo(
+    () => buildColumns(timeZone, searching, selection.deselect),
+    [timeZone, searching, selection.deselect],
+  );
 
   const sorting: SortingState = term ? [] : [{ id: SORT_COLUMN_IDS[sort], desc: order === "desc" }];
 
@@ -183,6 +194,7 @@ export function WaitlistDataTable({
     state: { sorting, columnVisibility, rowSelection: selection.rowSelection },
     manualSorting: true,
     manualFiltering: true,
+    enableRowSelection: true,
     onSortingChange: changeSorting,
     onColumnVisibilityChange: setColumnVisibility,
     onRowSelectionChange: selection.onRowSelectionChange,
@@ -221,10 +233,7 @@ export function WaitlistDataTable({
               size="sm"
               placeholder="Search by name or email…"
               value={typedTerm}
-              onChange={(e) => {
-                setTypedTerm(e.target.value);
-                writeSearchTerm(e.target.value.trim());
-              }}
+              onChange={(e) => onInputChange(e.target.value)}
               className="max-w-xs"
             />
             <div className="ml-auto flex flex-wrap gap-2">

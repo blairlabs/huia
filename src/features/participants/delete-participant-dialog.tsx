@@ -7,10 +7,12 @@ export function DeleteParticipantDialog({
   reg,
   open,
   onOpenChange,
+  onDeleted,
 }: {
   reg: Registration;
   open: boolean;
   onOpenChange: (open: boolean) => void;
+  onDeleted: () => void;
 }) {
   const remove = useMutation(api.registrations.remove);
 
@@ -31,6 +33,7 @@ export function DeleteParticipantDialog({
       onOpenChange={onOpenChange}
       onConfirm={async () => {
         await remove({ registrationId: reg._id });
+        onDeleted();
       }}
     />
   );

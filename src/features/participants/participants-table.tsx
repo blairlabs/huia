@@ -2,7 +2,6 @@ import { useMemo, useState } from "react";
 import { useConvex, useAction, useMutation } from "convex/react";
 import { useQuery } from "@tanstack/react-query";
 import { convexQuery } from "@convex-dev/react-query";
-import { useDebouncedCallback } from "@tanstack/react-pacer/debouncer";
 import { ActionConfirmationDialog } from "@/components/action-confirmation-dialog";
 import { toast, toastError } from "@/lib/toast";
 import {
@@ -39,6 +38,7 @@ import { SortableHeader } from "@/components/data-table/sortable-header";
 import { useCrossPageSelection } from "@/components/data-table/use-cross-page-selection";
 import { useCsvExport } from "@/hooks/use-csv-export";
 import { useOrgTimeZone } from "@/hooks/use-org-time-zone";
+import { useSearchTermInput } from "@/hooks/use-search-term-input";
 import { useTablePage } from "@/hooks/use-table-page";
 import type { ParticipantsSearch } from "@/features/participants/participants-search";
 import { BulkDeleteParticipantsDialog } from "@/features/participants/bulk-delete-participants-dialog";
@@ -65,18 +65,18 @@ import {
   type ParticipantSort,
 } from "@/shared/table-page";
 
-const SEARCH_DEBOUNCE_MS = 250;
-
 function ActionsCell({
   reg,
   fields,
   onPrint,
   printing,
+  onDeleted,
 }: {
   reg: Registration;
   fields: ParticipantField[];
   onPrint: (reg: Registration) => void;
   printing: boolean;
+  onDeleted: (registrationId: Id<"registrations">) => void;
 }) {
   const resendConfirmation = useAction(api.registrations.resendConfirmation);
   const [resending, setResending] = useState(false);
@@ -168,7 +168,12 @@ function ActionsCell({
           />
         )}
         renderDelete={({ open, onOpenChange }) => (
-          <DeleteParticipantDialog reg={reg} open={open} onOpenChange={onOpenChange} />
+          <DeleteParticipantDialog
+            reg={reg}
+            open={open}
+            onOpenChange={onOpenChange}
+            onDeleted={() => onDeleted(reg._id)}
+          />
         )}
       />
       <ActionConfirmationDialog
@@ -240,6 +245,7 @@ function buildActionsColumn(
   fields: ParticipantField[],
   onPrint: (reg: Registration) => void,
   printingRegistrationId: Id<"registrations"> | null,
+  onDeleted: (registrationId: Id<"registrations">) => void,
 ): ColumnDef<DataTableFeatures, Registration> {
   return {
     id: "actions",
@@ -252,6 +258,7 @@ function buildActionsColumn(
         fields={fields}
         onPrint={onPrint}
         printing={printingRegistrationId === row.original._id}
+        onDeleted={onDeleted}
       />
     ),
   };
@@ -351,18 +358,15 @@ export function ParticipantsDataTable({
   const [columnVisibility, setColumnVisibility] = useState<ColumnVisibilityState>({});
   const [bulkDeleteOpen, setBulkDeleteOpen] = useState(false);
   const [printBadgesOpen, setPrintBadgesOpen] = useState(false);
-  const [typedTerm, setTypedTerm] = useState(search.q ?? "");
   const selection = useCrossPageSelection<"registrations">();
 
-  const writeSearchTerm = useDebouncedCallback(
-    (term: string) => onSearchChange({ q: term || undefined }),
-    { wait: SEARCH_DEBOUNCE_MS },
+  const { typedTerm, searching, onInputChange } = useSearchTermInput(search.q, (q) =>
+    onSearchChange({ q }),
   );
 
   const sort = search.sort ?? "registered";
   const order = search.order ?? "desc";
   const term = search.q?.trim() ?? "";
-  const searching = typedTerm.trim() !== "" || term !== "";
   const checkIn = term ? undefined : search.checkIn;
   const listSort = checkIn ? "registered" : sort;
 
@@ -387,9 +391,22 @@ export function ParticipantsDataTable({
       ...buildFieldColumns(fields),
       ticketValidityColumn,
       checkInColumn,
-      buildActionsColumn(fields, (reg) => void printBadge(reg), printingRegistrationId),
+      buildActionsColumn(
+        fields,
+        (reg) => void printBadge(reg),
+        printingRegistrationId,
+        selection.deselect,
+      ),
     ],
-    [timeZone, searching, search.checkIn, fields, printBadge, printingRegistrationId],
+    [
+      timeZone,
+      searching,
+      search.checkIn,
+      fields,
+      printBadge,
+      printingRegistrationId,
+      selection.deselect,
+    ],
   );
 
   const sorting: SortingState = term
@@ -451,10 +468,7 @@ export function ParticipantsDataTable({
               size="sm"
               placeholder="Search by name or email…"
               value={typedTerm}
-              onChange={(e) => {
-                setTypedTerm(e.target.value);
-                writeSearchTerm(e.target.value.trim());
-              }}
+              onChange={(e) => onInputChange(e.target.value)}
               className="max-w-xs"
             />
             <ColumnRadioFilter
@@ -463,7 +477,11 @@ export function ParticipantsDataTable({
               options={statusOptions}
               labels={statusLabels}
               disabled={searching}
-              onChange={(value) => onSearchChange({ checkIn: value === "all" ? undefined : value })}
+              onChange={(value) =>
+                onSearchChange(
+                  value === "all" ? { checkIn: undefined } : { checkIn: value, sort: "registered" },
+                )
+              }
             />
             <div className="ml-auto flex flex-wrap gap-2">
               <ImportParticipantsDialog eventId={eventId} fields={fields} />

@@ -1,6 +1,13 @@
 import { describe, expect, it } from "vite-plus/test";
 import type { ErrorEvent } from "@sentry/react";
-import { scrubBreadcrumb, scrubErrorEvent, scrubText, scrubUrl } from "@/lib/error-scrub";
+import { ConvexError } from "convex/values";
+import {
+  prepareErrorEvent,
+  scrubBreadcrumb,
+  scrubErrorEvent,
+  scrubText,
+  scrubUrl,
+} from "@/lib/error-scrub";
 
 const ORIGIN = "https://lectern.example";
 
@@ -36,6 +43,24 @@ describe("scrubText", () => {
     expect(
       scrubText(`ada.lovelace+fair@example.co.nz failed at ${ORIGIN}/t/tok_secret123?cs=cs_1 now`),
     ).toBe(`[email] failed at ${ORIGIN}/t/:token now`);
+  });
+
+  it("drops query strings from relative URLs inside a message", () => {
+    expect(scrubText("Failed to load /auth/callback?code=c0de&state=st4te")).toBe(
+      "Failed to load /auth/callback",
+    );
+    expect(scrubText("Failed to load /t/tok_secret123?cs=cs_1")).toBe("Failed to load /t/:token");
+    expect(scrubText("Failed to load /events/fair/preview#token=prev_abc")).toBe(
+      "Failed to load /events/fair/preview",
+    );
+  });
+
+  it("keeps only the function and Request ID of a Convex server error", () => {
+    expect(
+      scrubText(
+        '[CONVEX M(registrations:register)] [Request ID: 1a2b] Server Error\nArgumentValidationError: Object contains extra field `x`.\nObject: {attendeeName: "Ada Lovelace"}\n  Called by client',
+      ),
+    ).toBe("[CONVEX M(registrations:register)] [Request ID: 1a2b] Server Error");
   });
 });
 
@@ -95,6 +120,16 @@ describe("scrubErrorEvent", () => {
     ]);
   });
 
+  it("drops the serialized copy of a thrown object", () => {
+    const scrubbed = scrubErrorEvent(
+      errorEvent({
+        extra: { __serialized__: { email: "ada@example.com", ticket: "/t/tok_secret123" } },
+      }),
+    );
+
+    expect(scrubbed.extra).toBeUndefined();
+  });
+
   it("redacts the event message", () => {
     expect(scrubErrorEvent(errorEvent({ message: "No ticket for ada@example.com" })).message).toBe(
       "No ticket for [email]",
@@ -117,5 +152,30 @@ describe("scrubBreadcrumb", () => {
         data: { url: `${ORIGIN}/events/fair/preview?token=prev_abc`, status_code: 200 },
       }).data,
     ).toEqual({ url: `${ORIGIN}/events/fair/preview`, status_code: 200 });
+  });
+});
+
+describe("prepareErrorEvent", () => {
+  it("drops errors meant for the person using Lectern", () => {
+    expect(prepareErrorEvent(errorEvent({}), new ConvexError("Event not found"))).toBeNull();
+  });
+
+  it("groups a hidden Convex server error by its function", () => {
+    const cause = new Error("[CONVEX M(checkIns:checkIn)] [Request ID: 1a2b] Server Error");
+
+    expect(prepareErrorEvent(errorEvent({ tags: { page: "check-in" } }), cause)).toMatchObject({
+      tags: { page: "check-in", convex_function: "checkIns:checkIn" },
+      fingerprint: ["convex-function", "checkIns:checkIn"],
+    });
+  });
+
+  it("scrubs a bug from the browser without a Convex tag", () => {
+    const event = prepareErrorEvent(
+      errorEvent({ message: "Broke for ada@example.com" }),
+      new Error("Broke"),
+    );
+
+    expect(event?.message).toBe("Broke for [email]");
+    expect(event?.fingerprint).toBeUndefined();
   });
 });

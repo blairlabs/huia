@@ -58,5 +58,4 @@ jobs:
             SENTRY_ORG=${{ vars.SENTRY_ORG }}
             SENTRY_PROJECT=${{ vars.SENTRY_PROJECT }}
             SENTRY_URL=${{ vars.SENTRY_URL }}
-          secrets: |
-            sentry_auth_token=${{ github.event_name != 'pull_request' && secrets.SENTRY_AUTH_TOKEN || '' }}
+          secrets: ${{ github.event_name == 'push' && format('sentry_auth_token={0}', secrets.SENTRY_AUTH_TOKEN) || '' }}

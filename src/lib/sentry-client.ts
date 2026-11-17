@@ -9,8 +9,7 @@ import {
   init,
   linkedErrorsIntegration,
 } from "@sentry/react";
-import { isUnexpectedError } from "@/lib/errors";
-import { scrubBreadcrumb, scrubErrorEvent } from "@/lib/error-scrub";
+import { prepareErrorEvent, scrubBreadcrumb } from "@/lib/error-scrub";
 
 export { captureException } from "@sentry/react";
 
@@ -36,8 +35,7 @@ export function initSentry(dsn: string, release: string | undefined): void {
       dedupeIntegration(),
       httpContextIntegration(),
     ],
-    beforeSend: (event, hint) =>
-      isUnexpectedError(hint.originalException) ? scrubErrorEvent(event) : null,
+    beforeSend: (event, hint) => prepareErrorEvent(event, hint.originalException),
     beforeBreadcrumb: (breadcrumb) => scrubBreadcrumb(breadcrumb),
   });
 }

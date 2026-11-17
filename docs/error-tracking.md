@@ -35,7 +35,7 @@ The browser reports errors only. It records no performance traces, no session re
 
 Lectern has no backend reporting code. Turn on Convex's own exception reporting and give it the same DSN:
 
-- **Self-hosted Convex**: available without a paid plan. Create the sink with the deployment's admin key:
+- **Self-hosted Convex**: available without a paid plan. Set `REDACT_LOGS_TO_CLIENT=true` on the backend so the browser gets the same short server errors as on Convex Cloud. Then create the sink with the deployment's admin key:
 
   ```sh
   curl -X POST "$CONVEX_URL/api/v1/create_log_stream" \
@@ -55,7 +55,7 @@ Lectern has no backend reporting code. Turn on Convex's own exception reporting 
 - navigation and network breadcrumbs, scrubbed the same way;
 - the browser and operating system.
 
-Convex hides the message of a server error from the browser in production. The browser event then carries only the Convex function name (tagged `convex_function`) and a Request ID. Search the Convex dashboard logs for that Request ID to see the full error.
+The browser cuts a Convex server error down to its function name (tagged `convex_function`) and Request ID, even when the backend sends the full message. Search the Convex dashboard logs, or the backend's own event, for that Request ID to see the full error.
 
 The browser never sends a user id, cookies, request bodies or form input.
 
@@ -77,7 +77,7 @@ The backend integration has no scrubbing hook, so set these in the tracker:
 
 1. Turn off IP address storage. In Sentry: Project Settings → Security & Privacy → Prevent Storing of IP Addresses. Check that your GlitchTip version has an equivalent before relying on it.
 2. Turn on server-side data scrubbing for email addresses. GlitchTip's scrubbing is less thorough than Sentry's.
-3. Add an inbound filter that drops events whose message contains `Uncaught ConvexError`, so expected failures don't bury real ones or use up your quota.
+3. Add an inbound filter that drops events whose message contains `Uncaught ConvexError`, so expected failures don't bury real ones or use up your quota. On sentry.io this filter needs a Business plan. Where your tracker has no message filter, mute those issues instead.
 4. Configure the sign-in provider to issue an opaque subject. In Authentik, keep the OAuth2 provider's subject mode on the hashed user ID. A subject based on email or username sends that value with every Admin error.
 
 ## Known gaps

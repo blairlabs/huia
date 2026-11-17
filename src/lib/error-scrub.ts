@@ -1,8 +1,13 @@
 import { z } from "zod";
 import type { Breadcrumb, ErrorEvent, Exception, StackFrame } from "@sentry/react";
+import { convexFunctionName, isUnexpectedError } from "@/lib/errors";
 
 const TICKET_PATH = /\/t\/[^/?#\s]+/g;
-const URL_SUFFIX = /(https?:\/\/[^\s?#]+)[?#]\S*/g;
+const URL_SUFFIX = /((?:https?:\/)?\/[^\s?#]*)[?#]\S*/g;
+
+const CONVEX_SERVER_ERROR =
+  /(\[CONVEX [AMQ]\([^)\s]+\)\](?: \[Request ID: [^\]]+\])? Server Error)[\s\S]*/g;
+
 const EMAIL = /[\w.%+-]+@[\w-]+(?:\.[\w-]+)+/g;
 const BREADCRUMB_URL_KEYS = ["url", "from", "to"];
 
@@ -15,6 +20,7 @@ export function scrubUrl(url: string): string {
 
 export function scrubText(text: string): string {
   return text
+    .replaceAll(CONVEX_SERVER_ERROR, "$1")
     .replaceAll(URL_SUFFIX, "$1")
     .replaceAll(TICKET_PATH, "/t/:token")
     .replaceAll(EMAIL, "[email]");
@@ -60,6 +66,22 @@ export function scrubErrorEvent(event: ErrorEvent): ErrorEvent {
       headers: request.headers && scrubHeaders(request.headers),
     },
     exception: exceptions ? { values: exceptions.map(scrubException) } : event.exception,
+    extra: undefined,
+  };
+}
+
+export function prepareErrorEvent(event: ErrorEvent, cause: unknown): ErrorEvent | null {
+  if (!isUnexpectedError(cause)) return null;
+
+  const scrubbed = scrubErrorEvent(event);
+  const convexFunction = convexFunctionName(cause);
+
+  if (convexFunction === undefined) return scrubbed;
+
+  return {
+    ...scrubbed,
+    tags: { ...scrubbed.tags, convex_function: convexFunction },
+    fingerprint: ["convex-function", convexFunction],
   };
 }
 

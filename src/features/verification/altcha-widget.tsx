@@ -1,6 +1,7 @@
 /// <reference types="altcha/types/react" />
 import { useEffect, useImperativeHandle, useRef, type CSSProperties, type Ref } from "react";
 import { useMutation } from "convex/react";
+import { ConvexError } from "convex/values";
 import { State, type CSSVariables, type WidgetMethods } from "altcha/types";
 import { api } from "@/convex/_generated/api";
 
@@ -109,7 +110,7 @@ export function AltchaWidget({ ref, form }: { ref: Ref<AltchaHandle>; form: stri
 
         const widget = widgetRef.current;
 
-        if (!widget) throw new Error(SPAM_CHECK_FAILED);
+        if (!widget) throw new ConvexError(SPAM_CHECK_FAILED);
 
         await loadAltcha();
 
@@ -121,7 +122,8 @@ export function AltchaWidget({ ref, form }: { ref: Ref<AltchaHandle>; form: stri
 
         const change = await settled;
 
-        if (change.state !== State.VERIFIED || !change.payload) throw new Error(SPAM_CHECK_FAILED);
+        if (change.state !== State.VERIFIED || !change.payload)
+          throw new ConvexError(SPAM_CHECK_FAILED);
 
         return change.payload;
       },

@@ -1,21 +1,35 @@
 import type * as SentryClient from "@/lib/sentry-client";
-import { convexFunctionName, isUnexpectedError } from "@/lib/errors";
+import { isUnexpectedError } from "@/lib/errors";
 
-let sentry: Promise<typeof SentryClient | null> | undefined;
+let sentry: Promise<SentryClientModule | null> | undefined;
 
-async function loadSentry(): Promise<typeof SentryClient | null> {
-  const { env } = await import("@/lib/env");
+type SentryClientModule = typeof SentryClient;
 
-  if (!env.VITE_SENTRY_DSN) return null;
+export async function connectSentry(
+  dsn: string | undefined,
+  release: string | undefined,
+  importClient: () => Promise<SentryClientModule>,
+): Promise<SentryClientModule | null> {
+  if (!dsn) return null;
 
-  const client = await import("@/lib/sentry-client");
+  const client = await importClient();
 
-  client.initSentry(env.VITE_SENTRY_DSN, env.VITE_SENTRY_RELEASE);
+  client.initSentry(dsn, release);
 
   return client;
 }
 
-export function startErrorTracking(): Promise<typeof SentryClient | null> {
+async function loadSentry(): Promise<SentryClientModule | null> {
+  const { env } = await import("@/lib/env");
+
+  return await connectSentry(
+    env.VITE_SENTRY_DSN,
+    env.VITE_SENTRY_RELEASE,
+    async () => await import("@/lib/sentry-client"),
+  );
+}
+
+export function startErrorTracking(): Promise<SentryClientModule | null> {
   if (import.meta.env.SSR) return Promise.resolve(null);
 
   sentry ??= loadSentry().catch(() => null);
@@ -26,19 +40,7 @@ export function startErrorTracking(): Promise<typeof SentryClient | null> {
 export function reportUnexpectedError(cause: unknown): void {
   if (!isUnexpectedError(cause)) return;
 
-  const convexFunction = convexFunctionName(cause);
-
-  void startErrorTracking().then((client) =>
-    client?.captureException(
-      cause,
-      convexFunction === undefined
-        ? undefined
-        : {
-            tags: { convex_function: convexFunction },
-            fingerprint: ["convex-function", convexFunction],
-          },
-    ),
-  );
+  void startErrorTracking().then((client) => client?.captureException(cause));
 }
 
 export function reportReactError(cause: unknown): void {

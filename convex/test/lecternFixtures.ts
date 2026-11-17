@@ -50,6 +50,7 @@ export async function insertEvent(
     ticketPriceCents?: number;
     capacity?: number;
     allowMultipleRegistrationsPerEmail?: boolean;
+    allowlistOnly?: boolean;
   },
 ): Promise<Doc<"events">> {
   const id = await ctx.db.insert("events", {
@@ -61,6 +62,7 @@ export async function insertEvent(
     ticketPriceCents: args.ticketPriceCents ?? 0,
     capacity: args.capacity ?? 0,
     allowMultipleRegistrationsPerEmail: args.allowMultipleRegistrationsPerEmail ?? true,
+    allowlistOnly: args.allowlistOnly ?? false,
     lastDaySort: 0,
     registeredCount: 0,
     checkedInCount: 0,
@@ -269,7 +271,7 @@ export async function registerVerified(t: TestConvexApp, args: RegisterArgs) {
     email: args.attendeeEmail,
   });
 
-  const outcome = await t.mutation(api.registrations.register, { ...args, verificationCode });
+  const outcome = await t.action(api.registrations.register, { ...args, verificationCode });
 
   if (outcome.kind !== "registered") throw outcomeError(outcome);
 
@@ -284,7 +286,7 @@ export async function joinWaitlistVerified(t: TestConvexApp, args: JoinArgs) {
     email: args.email,
   });
 
-  const outcome = await t.mutation(api.waitlist.join, { ...args, verificationCode });
+  const outcome = await t.action(api.waitlist.join, { ...args, verificationCode });
 
   if (outcome.kind !== "joined") throw outcomeError(outcome);
 
@@ -293,7 +295,7 @@ export async function joinWaitlistVerified(t: TestConvexApp, args: JoinArgs) {
 
 type PrepareArgs = Omit<
   FunctionArgs<typeof internal.checkouts.lifecycle.prepare>,
-  "verificationCode"
+  "verificationCode" | "allowlistRevision"
 >;
 
 export async function prepareVerified(t: TestConvexApp, args: PrepareArgs) {
@@ -305,6 +307,7 @@ export async function prepareVerified(t: TestConvexApp, args: PrepareArgs) {
   const outcome = await t.mutation(internal.checkouts.lifecycle.prepare, {
     ...args,
     verificationCode,
+    allowlistRevision: null,
   });
 
   if (outcome.kind !== "registered" && outcome.kind !== "paid") throw outcomeError(outcome);

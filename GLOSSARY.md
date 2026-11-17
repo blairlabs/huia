@@ -98,6 +98,10 @@ _Avoid_: Signup, booking, order
 A 6-digit code emailed to the address on a Public page form. A public Registration, Waitlist Entry or Checkout needs a correct one for that email and Event. Single-use; expires after 10 minutes or 5 wrong tries.
 _Avoid_: OTP, PIN, magic code
 
+**Allowlist**:
+The emails an endpoint the Organisation runs allows into its allowlist-only Events. Lectern asks it after a correct Verification code, before a public Registration, Waitlist Entry or Checkout. Admin imports and edits skip it.
+_Avoid_: Member list, membership, whitelist
+
 **Participant Field**:
 An extra question an Admin adds to an Event's registration form: text, long text, select, or checkbox. An archived field is hidden from new Registrations but keeps its existing answers. Each answer stores the field's label and type as they were at registration.
 _Avoid_: Custom field, registration field, form field, question

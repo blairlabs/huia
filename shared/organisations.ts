@@ -75,7 +75,7 @@ function isOnHost(url: URL, hosts: readonly string[]) {
   return hosts.some((host) => url.hostname === host || url.hostname.endsWith(`.${host}`));
 }
 
-function httpsLinkSchema(label: string, maxChars: number, hosts: readonly string[] = []) {
+export function httpsLinkSchema(label: string, maxChars: number, hosts: readonly string[] = []) {
   return z
     .string()
     .trim()

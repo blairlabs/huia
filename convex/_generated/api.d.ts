@@ -8,6 +8,7 @@
  * @module
  */
 
+import type * as allowlist from "../allowlist.js";
 import type * as analytics from "../analytics.js";
 import type * as checkouts_actions from "../checkouts/actions.js";
 import type * as checkouts_disputes from "../checkouts/disputes.js";
@@ -45,6 +46,7 @@ import type * as discountCodes from "../discountCodes.js";
 import type * as events from "../events.js";
 import type * as geocoding from "../geocoding.js";
 import type * as http from "../http.js";
+import type * as lib_allowlist from "../lib/allowlist.js";
 import type * as lib_altcha from "../lib/altcha.js";
 import type * as lib_appUrl from "../lib/appUrl.js";
 import type * as lib_auth from "../lib/auth.js";
@@ -112,6 +114,7 @@ import type {
 } from "convex/server";
 
 declare const fullApi: ApiFromModules<{
+  allowlist: typeof allowlist;
   analytics: typeof analytics;
   "checkouts/actions": typeof checkouts_actions;
   "checkouts/disputes": typeof checkouts_disputes;
@@ -149,6 +152,7 @@ declare const fullApi: ApiFromModules<{
   events: typeof events;
   geocoding: typeof geocoding;
   http: typeof http;
+  "lib/allowlist": typeof lib_allowlist;
   "lib/altcha": typeof lib_altcha;
   "lib/appUrl": typeof lib_appUrl;
   "lib/auth": typeof lib_auth;

@@ -1,6 +1,6 @@
 import { useEffect, useId, useRef, useState, type MouseEventHandler } from "react";
 import { useNavigate } from "@tanstack/react-router";
-import { useAction, useMutation } from "convex/react";
+import { useAction } from "convex/react";
 import type { FunctionArgs } from "convex/server";
 import { ArrowLeftIcon } from "lucide-react";
 import { toast, toastError } from "@/lib/toast";
@@ -26,6 +26,12 @@ import { WaitlistJoined } from "@/features/public-event/waitlist-form";
 import { AltchaWidget } from "@/features/verification/altcha-widget";
 import { useVerificationCodeRequest } from "@/features/verification/use-verification-code-request";
 import { VerificationCodeStep } from "@/features/verification/verification-code-step";
+import {
+  AllowlistRefusalNotice,
+  type NotAllowlisted,
+} from "@/features/verification/allowlist-refusal";
+import { submissionRefusalMessage } from "@/features/verification/submission-refusal";
+import type { AllowlistRefusal } from "@/shared/allowlist";
 
 type RegisterArgs = FunctionArgs<typeof api.registrations.register>;
 
@@ -42,10 +48,12 @@ type RegistrationStep =
   | { kind: "code"; email: string }
   | { kind: "already-registered"; email: string; code: string }
   | { kind: "full"; name: string; email: string; code: string }
+  | { kind: "not-allowlisted"; refusal: NotAllowlisted }
   | { kind: "joined-waitlist"; name: string };
 
 type VerifiedOutcome =
   | { kind: "code-rejected"; message: string }
+  | AllowlistRefusal
   | { kind: "already-registered" }
   | { kind: "full" };
 
@@ -115,14 +123,16 @@ function FullAfterVerification({
   email,
   code,
   onJoined,
+  onNotAllowlisted,
 }: {
   eventSlug: string;
   name: string;
   email: string;
   code: string;
   onJoined: () => void;
+  onNotAllowlisted: (refusal: NotAllowlisted) => void;
 }) {
-  const join = useMutation(api.waitlist.join);
+  const join = useAction(api.waitlist.join);
   const [joining, setJoining] = useState(false);
 
   async function joinWaitlist() {
@@ -131,13 +141,16 @@ function FullAfterVerification({
     try {
       const result = await join({ eventSlug, name, email, verificationCode: code });
 
-      if (result.kind === "code-rejected") {
-        toast.error(result.message);
-
-        return;
+      switch (result.kind) {
+        case "joined":
+          onJoined();
+          break;
+        case "not-allowlisted":
+          onNotAllowlisted(result);
+          break;
+        default:
+          toast.error(submissionRefusalMessage(result));
       }
-
-      onJoined();
     } catch (err) {
       toastError(err, "Could not join waitlist");
     } finally {
@@ -171,7 +184,7 @@ export function RegistrationForm({
   onBack: MouseEventHandler<HTMLButtonElement>;
   onVerifyingChange: (verifying: boolean) => void;
 }) {
-  const register = useMutation(api.registrations.register);
+  const register = useAction(api.registrations.register);
   const { altchaRef, requestCode } = useVerificationCodeRequest(event.slug);
   const [step, setStepState] = useState<RegistrationStep>({ kind: "details" });
 
@@ -234,7 +247,12 @@ export function RegistrationForm({
   ): string | null {
     switch (outcome.kind) {
       case "code-rejected":
-        return outcome.message;
+      case "allowlist-unavailable":
+        return submissionRefusalMessage(outcome);
+      case "not-allowlisted":
+        setStep({ kind: "not-allowlisted", refusal: outcome });
+
+        return null;
       case "already-registered":
         setStep({ kind: "already-registered", email: person.email, code });
 
@@ -429,6 +447,7 @@ export function RegistrationForm({
             }}
             onChangeEmail={() => setStep({ kind: "details" })}
             onJoinedWaitlist={(name) => setStep({ kind: "joined-waitlist", name })}
+            onNotAllowlisted={(refusal) => setStep({ kind: "not-allowlisted", refusal })}
           />
         </AnimatedHeight>
       </Stack>
@@ -444,6 +463,7 @@ function RegistrationStepPanel({
   onResend,
   onChangeEmail,
   onJoinedWaitlist,
+  onNotAllowlisted,
 }: {
   step: RegistrationStep;
   eventSlug: string;
@@ -452,6 +472,7 @@ function RegistrationStepPanel({
   onResend: () => Promise<void>;
   onChangeEmail: () => void;
   onJoinedWaitlist: (name: string) => void;
+  onNotAllowlisted: (refusal: NotAllowlisted) => void;
 }) {
   switch (step.kind) {
     case "details":
@@ -475,8 +496,11 @@ function RegistrationStepPanel({
           email={step.email}
           code={step.code}
           onJoined={() => onJoinedWaitlist(step.name)}
+          onNotAllowlisted={onNotAllowlisted}
         />
       );
+    case "not-allowlisted":
+      return <AllowlistRefusalNotice refusal={step.refusal} onChangeEmail={onChangeEmail} />;
     case "joined-waitlist":
       return (
         <WaitlistJoined

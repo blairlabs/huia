@@ -251,6 +251,7 @@ export default defineSchema({
     ticketPriceCents: v.number(),
     capacity: v.number(),
     allowMultipleRegistrationsPerEmail: v.boolean(),
+    allowlistOnly: v.boolean(),
     waitlistConfirmationText: v.optional(v.string()),
     bannerStorageId: v.optional(v.id("_storage")),
     imageUploadId: v.optional(v.id("eventImageUploads")),
@@ -585,6 +586,18 @@ export default defineSchema({
     resendEmailId: v.optional(vEmailId),
     devOutboxId: v.optional(v.id("devOutbox")),
   }).index("by_address", ["address"]),
+
+  allowlists: defineTable({
+    orgId: v.id("organizations"),
+    url: v.optional(v.string()),
+    secret: v.optional(v.string()),
+    revision: v.number(),
+    refusalMessage: v.optional(v.string()),
+    refusalLinkUrl: v.optional(v.string()),
+    lastError: v.optional(v.string()),
+    lastErrorAt: v.optional(v.number()),
+    updatedAt: v.number(),
+  }).index("by_org", ["orgId"]),
 
   verificationCodes: defineTable({
     eventId: v.id("events"),

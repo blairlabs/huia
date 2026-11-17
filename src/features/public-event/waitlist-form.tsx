@@ -1,5 +1,5 @@
 import { useId, useState } from "react";
-import { useMutation } from "convex/react";
+import { useAction } from "convex/react";
 import { api } from "@/convex/_generated/api";
 import { useAppForm } from "@/components/forms/form";
 import { Stack } from "@/components/layout";
@@ -15,10 +15,16 @@ import { personSchema } from "@/shared/person";
 import { AltchaWidget } from "@/features/verification/altcha-widget";
 import { useVerificationCodeRequest } from "@/features/verification/use-verification-code-request";
 import { VerificationCodeStep } from "@/features/verification/verification-code-step";
+import {
+  AllowlistRefusalNotice,
+  type NotAllowlisted,
+} from "@/features/verification/allowlist-refusal";
+import { submissionRefusalMessage } from "@/features/verification/submission-refusal";
 
 type WaitlistFormState =
   | { kind: "form" }
   | { kind: "code"; name: string; email: string }
+  | { kind: "not-allowlisted"; refusal: NotAllowlisted }
   | { kind: "joined"; name: string };
 
 type WaitlistEmailTrigger = "registration-opens" | "spot-opens";
@@ -65,7 +71,7 @@ export function WaitlistForm({
   confirmationText?: string;
 }) {
   const copy = waitlistCopy[emailTrigger];
-  const join = useMutation(api.waitlist.join);
+  const join = useAction(api.waitlist.join);
   const { altchaRef, requestCode } = useVerificationCodeRequest(event);
   const [formState, setFormState] = useState<WaitlistFormState>({ kind: "form" });
   const formId = useId();
@@ -90,7 +96,13 @@ export function WaitlistForm({
   ): Promise<string | null> {
     const result = await join({ eventSlug: event, ...person, verificationCode });
 
-    if (result.kind === "code-rejected") return result.message;
+    if (result.kind === "not-allowlisted") {
+      setFormState({ kind: "not-allowlisted", refusal: result });
+
+      return null;
+    }
+
+    if (result.kind !== "joined") return submissionRefusalMessage(result);
 
     setFormState({ kind: "joined", name: person.name });
     form.reset();
@@ -160,6 +172,12 @@ export function WaitlistForm({
             onResend={async () => {
               await requestCode(formState.email);
             }}
+            onChangeEmail={() => setFormState({ kind: "form" })}
+          />
+        ) : null}
+        {formState.kind === "not-allowlisted" ? (
+          <AllowlistRefusalNotice
+            refusal={formState.refusal}
             onChangeEmail={() => setFormState({ kind: "form" })}
           />
         ) : null}

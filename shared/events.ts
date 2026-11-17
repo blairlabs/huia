@@ -83,6 +83,7 @@ export const updateEventArgs = z.object({
   contactEmail: eventContactEmailSchema.nullable().optional(),
   ticketPriceCents: ticketPriceCentsSchema.optional(),
   allowMultipleRegistrationsPerEmail: z.boolean().optional(),
+  allowlistOnly: z.boolean().optional(),
   capacity: eventCapacitySchema.optional(),
   waitlistConfirmationText: waitlistConfirmationTextSchema.nullable().optional(),
 });

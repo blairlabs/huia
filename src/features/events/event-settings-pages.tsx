@@ -1,5 +1,10 @@
 import { useReducer, useState } from "react";
 import { useMutation } from "convex/react";
+import { convexQuery } from "@convex-dev/react-query";
+import { useQuery } from "@tanstack/react-query";
+import { Link } from "@tanstack/react-router";
+import { TextLink } from "@/components/text-link";
+import { Text } from "@/components/text";
 import { api } from "@/convex/_generated/api";
 import type { Id } from "@/convex/_generated/dataModel";
 import { Button } from "@/components/ui/button";
@@ -565,6 +570,58 @@ function RegistrationLimitsSection({ event }: { event: EventDoc }) {
   );
 }
 
+const ALLOWLIST_ONLY_DESCRIPTION =
+  "Check each verified email against the Allowlist before it can register, join the waitlist or pay. Existing registrations stay.";
+
+function AllowlistSetupNotice({ allowlistOnly }: { allowlistOnly: boolean }) {
+  const settingsLink = (
+    <TextLink underline="always" render={<Link to="/dashboard/settings/allowlist" />}>
+      Settings
+    </TextLink>
+  );
+
+  return allowlistOnly ? (
+    <Text variant="error" as="span">
+      No one can register until the Allowlist URL and secret are saved in {settingsLink}.
+    </Text>
+  ) : (
+    <>Save the Allowlist URL and secret in {settingsLink} first.</>
+  );
+}
+
+function AllowlistSection({ event }: { event: EventDoc }) {
+  const update = useMutation(api.events.update);
+  const { data: allowlist } = useQuery(convexQuery(api.allowlist.getSettings, {}));
+  const ready = allowlist?.url !== null && allowlist?.hasSecret === true;
+
+  return (
+    <SettingsSection title="Allowlist">
+      <SettingsGroup>
+        <SettingsRow
+          label="Allowlist only"
+          htmlFor="allowlist-only"
+          description={
+            ready || allowlist === undefined ? (
+              ALLOWLIST_ONLY_DESCRIPTION
+            ) : (
+              <AllowlistSetupNotice allowlistOnly={event.allowlistOnly} />
+            )
+          }
+          control="compact"
+        >
+          <AutoSaveSwitch
+            id="allowlist-only"
+            checked={event.allowlistOnly}
+            disabled={!ready && !event.allowlistOnly}
+            errorLabel="Could not save the setting"
+            onSave={(allowlistOnly) => update({ eventId: event._id, allowlistOnly })}
+          />
+        </SettingsRow>
+      </SettingsGroup>
+    </SettingsSection>
+  );
+}
+
 export function EventRegistrationSettings({ event }: { event: EventDoc }) {
   return (
     <SettingsPage
@@ -572,6 +629,7 @@ export function EventRegistrationSettings({ event }: { event: EventDoc }) {
       description="Who can register, how many, and what they're asked."
     >
       <RegistrationLimitsSection event={event} />
+      <AllowlistSection event={event} />
       <ParticipantFieldsManager eventId={event._id} />
     </SettingsPage>
   );

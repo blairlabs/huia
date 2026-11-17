@@ -1,0 +1,36 @@
+import { Link } from "@tanstack/react-router";
+import { Stack } from "@/components/layout";
+import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
+import { Button } from "@/components/ui/button";
+import type { AllowlistRefusal } from "@/shared/allowlist";
+
+export type NotAllowlisted = Extract<AllowlistRefusal, { kind: "not-allowlisted" }>;
+
+export function AllowlistRefusalNotice({
+  refusal,
+  onChangeEmail,
+}: {
+  refusal: NotAllowlisted;
+  onChangeEmail: () => void;
+}) {
+  return (
+    <Stack gap={3} className="step-enter">
+      <Alert variant="warning">
+        <AlertTitle>{refusal.email} isn't on the Allowlist</AlertTitle>
+        <AlertDescription className="whitespace-pre-line">{refusal.message}</AlertDescription>
+      </Alert>
+      {refusal.linkUrl ? (
+        <Button
+          size="lg"
+          className="w-full"
+          render={<Link to={refusal.linkUrl} target="_blank" rel="noreferrer" />}
+        >
+          Find out more
+        </Button>
+      ) : null}
+      <Button variant="ghost" size="sm" onClick={onChangeEmail}>
+        Use another email
+      </Button>
+    </Stack>
+  );
+}

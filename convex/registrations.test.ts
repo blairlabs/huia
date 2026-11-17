@@ -49,6 +49,7 @@ async function seedEventWithRegistrations(
       ticketPriceCents: 0,
       capacity: 0,
       allowMultipleRegistrationsPerEmail: false,
+      allowlistOnly: false,
       registeredCount: count,
       checkedInCount: 0,
       waitlistCount: 0,

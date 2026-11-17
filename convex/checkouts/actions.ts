@@ -15,6 +15,8 @@ import { getAppUrl } from "@/convex/lib/appUrl";
 import { getStripe } from "@/convex/checkouts/stripe";
 import { participantAnswers } from "@/convex/schema";
 import type { VerificationCodeRejected } from "@/convex/lib/verificationCodes";
+import { runWithAllowlist } from "@/convex/lib/allowlist";
+import type { AllowlistRefusal } from "@/shared/allowlist";
 
 import { REFUND_POLICY_CUSTOM_TEXT_PREFIX } from "@/shared/limits";
 
@@ -34,6 +36,7 @@ type CreateCheckoutResult =
   | { kind: "registered"; accessToken: string }
   | { kind: "redirect"; url: string }
   | VerificationCodeRejected
+  | AllowlistRefusal
   | { kind: "already-registered" }
   | { kind: "full" };
 
@@ -49,7 +52,11 @@ export const createCheckout = action({
     verificationCode: v.string(),
   },
   handler: async (ctx, args): Promise<CreateCheckoutResult> => {
-    const prep = await ctx.runMutation(internal.checkouts.lifecycle.prepare, args);
+    const prep = await runWithAllowlist(
+      ctx,
+      async (allowlistRevision) =>
+        await ctx.runMutation(internal.checkouts.lifecycle.prepare, { ...args, allowlistRevision }),
+    );
 
     if (prep.kind !== "paid") return prep;
 

@@ -94,7 +94,7 @@ function wrongCode(code: string): string {
 }
 
 function register(t: TestConvexApp, eventSlug: string, email: string, verificationCode: string) {
-  return t.mutation(api.registrations.register, {
+  return t.action(api.registrations.register, {
     eventSlug,
     attendeeName: "Ana Ngata",
     attendeeEmail: email,
@@ -206,12 +206,12 @@ test("joining the Waitlist needs a correct code", async () => {
   const join = { eventSlug: event.slug, name: "Ana", email: "ana@example.com" };
 
   await expect(
-    t.mutation(api.waitlist.join, { ...join, verificationCode: wrongCode(code) }),
+    t.action(api.waitlist.join, { ...join, verificationCode: wrongCode(code) }),
   ).resolves.toMatchObject({ kind: "code-rejected" });
   expect(await t.run(async (ctx) => await ctx.db.query("waitlistEntries").take(5))).toEqual([]);
 
   await expect(
-    t.mutation(api.waitlist.join, { ...join, verificationCode: code }),
+    t.action(api.waitlist.join, { ...join, verificationCode: code }),
   ).resolves.toMatchObject({ kind: "joined", alreadyJoined: false });
 });
 
@@ -226,6 +226,7 @@ test("starting a paid Checkout needs a correct code", async () => {
     attendeeEmail: "ana@example.com",
     answers: {},
     submissionKey: nextSubmissionKey(),
+    allowlistRevision: null,
   };
 
   await expect(
@@ -281,7 +282,7 @@ test("an Event that fills while a code is pending shows Full and the code joins 
     kind: "full",
   });
   await expect(
-    t.mutation(api.waitlist.join, {
+    t.action(api.waitlist.join, {
       eventSlug: event.slug,
       name: "Ana",
       email: "ana@example.com",

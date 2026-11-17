@@ -34,6 +34,7 @@ import type { ParticipantAnswerValue } from "@/shared/participant-answers";
 import { parseOrThrow } from "@/convex/lib/zodMutations";
 import { checkVerificationCode, consumeVerificationCode } from "@/convex/lib/verificationCodes";
 import { verificationCodeSchema } from "@/shared/verification-code";
+import { allowlistGate } from "@/convex/lib/allowlist";
 
 function checkoutFingerprint(input: {
   name: string;
@@ -513,6 +514,7 @@ export const prepare = internalMutation({
     discountCode: v.optional(v.string()),
     submissionKey: v.string(),
     verificationCode: v.string(),
+    allowlistRevision: v.union(v.number(), v.null()),
   },
   handler: async (ctx, args) => {
     const submissionKey = args.submissionKey.trim();
@@ -556,6 +558,10 @@ export const prepare = internalMutation({
     if (await findConflictingRegistration(ctx, draft.event, draft.email)) {
       return { kind: "already-registered" as const };
     }
+
+    const gate = await allowlistGate(ctx, draft.event, draft.email, args.allowlistRevision);
+
+    if (gate) return gate;
 
     const attempts = await loadAllowedAttempts(ctx, draft, forSubmission, now);
 

@@ -20,6 +20,7 @@ import {
 import { CAPPED_LIST_READ_LIMIT, toCappedList } from "@/shared/capped-list";
 import { imageStoragePreview, validateImageStorage } from "@/convex/lib/images";
 import { LIST_LIMIT, EVENT_IMAGE_MAX_BYTES } from "@/shared/limits";
+import { allowlistEndpoint, findAllowlist } from "@/convex/lib/allowlist";
 import { createEventArgs, duplicateEventArgs, updateEventArgs } from "@/shared/events";
 import {
   eventLastDaySort,
@@ -286,6 +287,7 @@ export async function insertEvent(
     ticketPriceCents,
     capacity,
     allowMultipleRegistrationsPerEmail,
+    allowlistOnly: false,
     registeredCount: 0,
     checkedInCount: 0,
     waitlistCount: 0,
@@ -413,6 +415,7 @@ export const update = zMutation({
       contactEmail,
       ticketPriceCents,
       allowMultipleRegistrationsPerEmail,
+      allowlistOnly,
       capacity,
       waitlistConfirmationText,
     },
@@ -430,6 +433,15 @@ export const update = zMutation({
     if (allowMultipleRegistrationsPerEmail !== undefined) {
       patch.allowMultipleRegistrationsPerEmail = allowMultipleRegistrationsPerEmail;
     }
+
+    if (allowlistOnly === true && !allowlistEndpoint(await findAllowlist(ctx, event.orgId))) {
+      throw validationError(
+        ["allowlistOnly"],
+        "Save the Allowlist URL and secret in Settings before turning this on",
+      );
+    }
+
+    if (allowlistOnly !== undefined) patch.allowlistOnly = allowlistOnly;
 
     if (contactEmail !== undefined) patch.contactEmail = contactEmail || undefined;
 

@@ -20,7 +20,7 @@ export function initSentry(dsn: string, release: string | undefined): void {
     dataCollection: {
       userInfo: false,
       cookies: false,
-      httpHeaders: false,
+      httpHeaders: { request: { allow: ["user-agent", "referer"] }, response: false },
       httpBodies: [],
       urlQueryParams: false,
     },

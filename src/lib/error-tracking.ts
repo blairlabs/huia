@@ -32,7 +32,11 @@ async function loadSentry(): Promise<SentryClientModule | null> {
 export function startErrorTracking(): Promise<SentryClientModule | null> {
   if (import.meta.env.SSR) return Promise.resolve(null);
 
-  sentry ??= loadSentry().catch(() => null);
+  sentry ??= loadSentry().catch(() => {
+    sentry = undefined;
+
+    return null;
+  });
 
   return sentry;
 }

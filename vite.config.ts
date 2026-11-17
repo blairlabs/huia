@@ -10,7 +10,8 @@ import { sentryVitePlugin } from "@sentry/vite-plugin";
 const sentryAuthToken = process.env.SENTRY_AUTH_TOKEN;
 const sentryOrg = process.env.SENTRY_ORG;
 const sentryProject = process.env.SENTRY_PROJECT;
-const uploadSourcemaps = Boolean(sentryAuthToken && sentryOrg && sentryProject);
+const sentryRelease = process.env.VITE_SENTRY_RELEASE;
+const uploadSourcemaps = Boolean(sentryAuthToken && sentryOrg && sentryProject && sentryRelease);
 
 function sentryPlugins() {
   if (!uploadSourcemaps) return [];
@@ -20,7 +21,7 @@ function sentryPlugins() {
     org: sentryOrg,
     project: sentryProject,
     url: process.env.SENTRY_URL,
-    release: { name: process.env.VITE_SENTRY_RELEASE },
+    release: { name: sentryRelease },
     sourcemaps: { deleteSourcemapsAfterUpload: true },
     telemetry: false,
   }).map((plugin) =>

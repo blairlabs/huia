@@ -27,7 +27,7 @@ docker build \
   .
 ```
 
-Sourcemaps are built only when the token, organisation and project are all set. They are uploaded and then deleted, so the image never serves them. The publish workflow passes the token only for pushes to `main`, never for pull requests.
+Sourcemaps are built only when the token, organisation, project and release are all set. They are uploaded and then deleted, so the image never serves them. The publish workflow passes the token only for pushes to `main`, never for pull requests.
 
 The browser reports errors only. It records no performance traces, no session replays, no console output and no clicks or typing.
 
@@ -53,7 +53,7 @@ Lectern has no backend reporting code. Turn on Convex's own exception reporting 
 - the error message and stack, with email addresses replaced by `[email]`;
 - page and request URLs, with the query string and fragment removed and `/t/<token>` replaced by `/t/:token`;
 - navigation and network breadcrumbs, scrubbed the same way;
-- the browser and operating system.
+- the browser and operating system, from the User-Agent header.
 
 The browser cuts a Convex server error down to its function name (tagged `convex_function`) and Request ID, even when the backend sends the full message. Search the Convex dashboard logs, or the backend's own event, for that Request ID to see the full error.
 

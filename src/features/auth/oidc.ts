@@ -47,14 +47,12 @@ const tokenResponseSchema = z.object({
 
 type TokenResponse = z.infer<typeof tokenResponseSchema>;
 
-const SIGN_IN_STATE_ERROR = "SignInStateError";
-
-class TokenError extends Error {
+class SignInError extends Error {
   readonly code: string | undefined;
 
   constructor(message: string, code: string | undefined) {
     super(message);
-    this.name = "TokenError";
+    this.name = "SignInError";
     this.code = code;
   }
 }
@@ -155,7 +153,7 @@ async function requestToken(
   if (!parsed.success) throw new Error("The sign-in response was not understood");
 
   if (!response.ok) {
-    throw new TokenError(
+    throw new SignInError(
       parsed.data.error_description ?? parsed.data.error ?? "Sign-in failed",
       parsed.data.error,
     );
@@ -176,8 +174,8 @@ function sessionFromToken(token: TokenResponse): Session {
 
 export function isExpectedSignInFailure(cause: unknown): boolean {
   return (
-    (cause instanceof Error && cause.name === SIGN_IN_STATE_ERROR) ||
-    (cause instanceof TokenError && cause.code === "invalid_grant")
+    cause instanceof SignInError &&
+    (cause.code === "invalid_grant" || cause.code === "state_mismatch")
   );
 }
 
@@ -190,9 +188,7 @@ export async function completeSignIn(
   window.sessionStorage.removeItem(PKCE_KEY);
 
   if (!pending || pending.state !== state) {
-    throw Object.assign(new Error("Sign-in state did not match. Try again."), {
-      name: SIGN_IN_STATE_ERROR,
-    });
+    throw new SignInError("Sign-in state did not match. Try again.", "state_mismatch");
   }
 
   const token = await requestToken(config, {
@@ -226,7 +222,7 @@ export async function refreshSession(config: AuthConfig, session: Session): Prom
       session: { ...next, refreshToken: next.refreshToken ?? session.refreshToken },
     };
   } catch (err) {
-    if (err instanceof TokenError && err.code && PERMANENT_OAUTH_ERRORS.has(err.code)) {
+    if (err instanceof SignInError && err.code && PERMANENT_OAUTH_ERRORS.has(err.code)) {
       return { status: "rejected" };
     }
 

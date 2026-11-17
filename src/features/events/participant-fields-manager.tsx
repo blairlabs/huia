@@ -281,6 +281,13 @@ function fieldReorderAnnouncements(fields: ParticipantField[]): Announcements {
   };
 }
 
+function orderFieldsBy(fields: ParticipantField[], fieldIds: Id<"participantFields">[]) {
+  const position = new Map(fieldIds.map((fieldId, index) => [fieldId, index]));
+  const rank = (field: ParticipantField) => position.get(field._id) ?? fieldIds.length;
+
+  return fields.toSorted((a, b) => rank(a) - rank(b));
+}
+
 function SortableFieldList({
   eventId,
   fields,
@@ -290,34 +297,26 @@ function SortableFieldList({
 }) {
   const sensors = useSortableSensors();
   const [draggingId, setDraggingId] = useState<UniqueIdentifier | null>(null);
-  const dragging = fields.find((field) => field._id === draggingId);
-
-  const reorder = useMutation(api.participantFields.reorder).withOptimisticUpdate(
-    (localStore, { eventId: id, fieldIds }) => {
-      const current = localStore.getQuery(api.participantFields.listForEvent, { eventId: id });
-
-      if (!current) return;
-      const position = new Map(fieldIds.map((fieldId, index) => [fieldId, index]));
-      const rank = (fieldId: Id<"participantFields">) => position.get(fieldId) ?? fieldIds.length;
-
-      localStore.setQuery(
-        api.participantFields.listForEvent,
-        { eventId: id },
-        current.toSorted((a, b) => rank(a._id) - rank(b._id)),
-      );
-    },
-  );
+  const [droppedOrder, setDroppedOrder] = useState<Id<"participantFields">[] | null>(null);
+  const reorder = useMutation(api.participantFields.reorder);
+  const ordered = droppedOrder ? orderFieldsBy(fields, droppedOrder) : fields;
+  const dragging = ordered.find((field) => field._id === draggingId);
 
   async function handleDragEnd(event: DragEndEvent) {
     setDraggingId(null);
-    const reordered = reorderByDragEvent(fields, event, (field) => field._id);
+    const reordered = reorderByDragEvent(ordered, event, (field) => field._id);
 
     if (!reordered) return;
+    const fieldIds = reordered.map((field) => field._id);
+
+    setDroppedOrder(fieldIds);
 
     try {
-      await reorder({ eventId, fieldIds: reordered.map((field) => field._id) });
+      await reorder({ eventId, fieldIds });
     } catch (err) {
       toastError(err, "Could not reorder fields");
+    } finally {
+      setDroppedOrder((current) => (current === fieldIds ? null : current));
     }
   }
 
@@ -325,17 +324,17 @@ function SortableFieldList({
     <DndContext
       sensors={sensors}
       collisionDetection={closestCenter}
-      accessibility={{ announcements: fieldReorderAnnouncements(fields) }}
+      accessibility={{ announcements: fieldReorderAnnouncements(ordered) }}
       onDragStart={({ active }) => setDraggingId(active.id)}
       onDragCancel={() => setDraggingId(null)}
       onDragEnd={handleDragEnd}
     >
       <SortableContext
-        items={fields.map((field) => field._id)}
+        items={ordered.map((field) => field._id)}
         strategy={verticalListSortingStrategy}
       >
         <SettingsGroup>
-          {fields.map((field) => (
+          {ordered.map((field) => (
             <SortableFieldRow key={field._id} field={field} />
           ))}
         </SettingsGroup>

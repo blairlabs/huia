@@ -416,7 +416,7 @@ export const removeOrganizationLink = zMutation({
 });
 
 export const reorderOrganizationLinks = zMutation({
-  args: z.object({ ids: z.array(z.string().min(1)) }),
+  args: z.object({ ids: z.array(z.string().min(1)).max(ORGANIZATION_LINK_LIMIT) }),
   returns: z.null(),
   handler: async (ctx, { ids }) => {
     const org = await requireAdminOrganization(ctx);

@@ -3,22 +3,14 @@ import { useMutation } from "convex/react";
 import { useQuery } from "@tanstack/react-query";
 import { convexQuery } from "@convex-dev/react-query";
 import type { FunctionReturnType } from "convex/server";
+import type { z } from "zod";
 import { ListPlusIcon, PlusIcon } from "lucide-react";
 import { api } from "@/convex/_generated/api";
 import type { Id } from "@/convex/_generated/dataModel";
-import { useAppForm, useAppFormContext } from "@/components/forms/form";
+import { useAppFormContext } from "@/components/forms/form";
+import { FormDialog } from "@/components/form-dialog";
 import { Button } from "@/components/ui/button";
 import { SettingsGroup, SettingsSection } from "@/components/settings/settings-layout";
-import {
-  Dialog,
-  DialogClose,
-  DialogFooter,
-  DialogHeader,
-  DialogPanel,
-  DialogPopup,
-  DialogTitle,
-  DialogTrigger,
-} from "@/components/ui/dialog";
 import { Badge } from "@/components/ui/badge";
 import { LineSkeleton } from "@/components/line-skeleton";
 import { Row, Stack } from "@/components/layout";
@@ -30,13 +22,13 @@ import {
 } from "@/components/sortable-list";
 import { Skeleton } from "@/components/ui/skeleton";
 import { DeleteParticipantFieldDialog } from "@/features/events/delete-participant-field-dialog";
-import { useResetFormOnOpen } from "@/hooks/use-reset-form-on-open";
 import { toastError } from "@/lib/toast";
 import { MAX_PARTICIPANT_FIELDS } from "@/shared/limits";
 import type { ParticipantFieldType } from "@/shared/participant-fields";
 import {
   emptyParticipantFieldForm,
   participantFieldFormSchema,
+  type ParticipantFieldFormValues,
   participantFieldFormValues,
 } from "@/features/events/participant-field-form";
 import { EmptyState } from "@/components/empty-state";
@@ -300,78 +292,60 @@ function SortableFieldList({
 function FieldFormDialog({
   trigger,
   title,
-  open,
-  onOpenChange,
-  form,
   submitLabel,
   pendingLabel,
-  requireDirty = false,
+  errorLabel,
+  requireDirty,
+  defaultValues,
+  onSubmit,
   fieldFormProps,
 }: {
   trigger: ReactElement;
   title: string;
-  open: boolean;
-  onOpenChange: (open: boolean) => void;
-  form: {
-    handleSubmit: () => void;
-    AppForm: React.ComponentType<{ children?: ReactNode }>;
-    SubmitButton: React.ComponentType<{
-      pendingLabel: string;
-      requireDirty?: boolean;
-      requireNonEmpty?: string[];
-      children: string;
-    }>;
-  };
   submitLabel: string;
   pendingLabel: string;
+  errorLabel: string;
   requireDirty?: boolean;
+  defaultValues: () => ParticipantFieldFormValues;
+  onSubmit: (parsed: z.output<typeof participantFieldFormSchema>) => Promise<void>;
   fieldFormProps: ComponentProps<typeof ParticipantFieldFormFields>;
 }) {
+  const [open, setOpen] = useState(false);
+
   return (
-    <Dialog open={open} onOpenChange={onOpenChange}>
-      <DialogTrigger render={trigger} />
-      <DialogPopup>
-        <DialogHeader>
-          <DialogTitle>{title}</DialogTitle>
-        </DialogHeader>
-        <form
-          onSubmit={(e) => {
-            e.preventDefault();
-            form.handleSubmit();
-          }}
-          className="contents"
-        >
-          <form.AppForm>
-            <DialogPanel render={<Stack />}>
-              <ParticipantFieldFormFields {...fieldFormProps} />
-            </DialogPanel>
-            <DialogFooter>
-              <DialogClose render={<Button variant="ghost" />}>Cancel</DialogClose>
-              <form.SubmitButton
-                pendingLabel={pendingLabel}
-                requireDirty={requireDirty}
-                requireNonEmpty={["label"]}
-              >
-                {submitLabel}
-              </form.SubmitButton>
-            </DialogFooter>
-          </form.AppForm>
-        </form>
-      </DialogPopup>
-    </Dialog>
+    <FormDialog<ParticipantFieldFormValues>
+      open={open}
+      onOpenChange={setOpen}
+      trigger={trigger}
+      title={title}
+      submitLabel={submitLabel}
+      pendingLabel={pendingLabel}
+      errorLabel={errorLabel}
+      requireDirty={requireDirty}
+      requireNonEmpty={["label"]}
+      defaultValues={defaultValues()}
+      getDefaultValues={defaultValues}
+      validators={{ onSubmit: participantFieldFormSchema }}
+      onSubmit={async ({ value }) => await onSubmit(participantFieldFormSchema.parse(value))}
+    >
+      <ParticipantFieldFormFields {...fieldFormProps} />
+    </FormDialog>
   );
 }
 
 function EditFieldDialog({ field }: { field: ParticipantField }) {
   const update = useMutation(api.participantFields.update);
-  const [open, setOpen] = useState(false);
 
-  const form = useAppForm({
-    defaultValues: participantFieldFormValues(field),
-    validators: { onSubmit: participantFieldFormSchema },
-    onSubmit: async ({ value }) => {
-      try {
-        const parsed = participantFieldFormSchema.parse(value);
+  return (
+    <FieldFormDialog
+      trigger={<EditRowButton label="Edit field" />}
+      title="Edit participant field"
+      submitLabel="Save changes"
+      pendingLabel="Saving…"
+      errorLabel="Could not update field"
+      requireDirty
+      defaultValues={() => participantFieldFormValues(field)}
+      onSubmit={async (parsed) => {
         await update({
           fieldId: field._id,
           label: parsed.label,
@@ -380,25 +354,7 @@ function EditFieldDialog({ field }: { field: ParticipantField }) {
           filledBy: parsed.filledBy,
           options: field.hasAnswers && field.type === "select" ? undefined : parsed.options,
         });
-        setOpen(false);
-      } catch (err) {
-        toastError(err, "Could not update field");
-      }
-    },
-  });
-
-  useResetFormOnOpen(open, form, participantFieldFormValues(field));
-
-  return (
-    <FieldFormDialog
-      trigger={<EditRowButton label="Edit field" />}
-      title="Edit participant field"
-      open={open}
-      onOpenChange={setOpen}
-      form={form}
-      submitLabel="Save changes"
-      pendingLabel="Saving…"
-      requireDirty
+      }}
       fieldFormProps={{
         idPrefix: `edit-field-${field._id}`,
         typeDisabled: field.hasAnswers,
@@ -436,23 +392,6 @@ function RestoreFieldButton({ fieldId }: { fieldId: Id<"participantFields"> }) {
 
 function AddFieldDialog({ eventId, disabled }: { eventId: Id<"events">; disabled?: boolean }) {
   const create = useMutation(api.participantFields.create);
-  const [open, setOpen] = useState(false);
-
-  const form = useAppForm({
-    defaultValues: emptyParticipantFieldForm(),
-    validators: { onSubmit: participantFieldFormSchema },
-    onSubmit: async ({ value }) => {
-      try {
-        const parsed = participantFieldFormSchema.parse(value);
-        await create({ ...parsed, eventId });
-        setOpen(false);
-      } catch (err) {
-        toastError(err, "Could not add field");
-      }
-    },
-  });
-
-  useResetFormOnOpen(open, form, emptyParticipantFieldForm());
 
   return (
     <FieldFormDialog
@@ -472,11 +411,13 @@ function AddFieldDialog({ eventId, disabled }: { eventId: Id<"events">; disabled
         </Button>
       }
       title="Add participant field"
-      open={open}
-      onOpenChange={setOpen}
-      form={form}
       submitLabel="Add field"
       pendingLabel="Adding…"
+      errorLabel="Could not add field"
+      defaultValues={emptyParticipantFieldForm}
+      onSubmit={async (parsed) => {
+        await create({ ...parsed, eventId });
+      }}
       fieldFormProps={{ idPrefix: "field", labelPlaceholder: "Dietary requirements" }}
     />
   );

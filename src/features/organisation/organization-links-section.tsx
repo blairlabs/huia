@@ -225,7 +225,11 @@ export function OrganizationLinksSection({
           bordered
           icon={LinkIcon}
           title="No organisation links yet"
-          description="Add your website or social profiles to show them on your public pages."
+          description={
+            isAdmin
+              ? "Add your website or social profiles to show them on your public pages."
+              : undefined
+          }
           action={isAdmin ? <AddLinkButton /> : null}
         />
       )}

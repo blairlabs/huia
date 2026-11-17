@@ -27,6 +27,7 @@ type FormDialogProps<TFormData> = {
   pendingLabel?: string;
   errorLabel?: string;
   requireDirty?: boolean;
+  requireNonEmpty?: string[];
   defaultValues: TFormData;
   getDefaultValues?: () => TFormData;
   validators?: { onSubmit?: FormValidateOrFn<TFormData> };
@@ -44,6 +45,7 @@ export function FormDialog<TFormData>({
   pendingLabel = "Saving…",
   errorLabel = "Could not save",
   requireDirty = false,
+  requireNonEmpty,
   defaultValues,
   getDefaultValues,
   validators,
@@ -85,7 +87,11 @@ export function FormDialog<TFormData>({
             <DialogPanel render={<Stack />}>{children}</DialogPanel>
             <DialogFooter>
               <DialogClose render={<Button variant="ghost" />}>Cancel</DialogClose>
-              <form.SubmitButton pendingLabel={pendingLabel} requireDirty={requireDirty}>
+              <form.SubmitButton
+                pendingLabel={pendingLabel}
+                requireDirty={requireDirty}
+                requireNonEmpty={requireNonEmpty}
+              >
                 {submitLabel}
               </form.SubmitButton>
             </DialogFooter>

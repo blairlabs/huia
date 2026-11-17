@@ -27,7 +27,7 @@ import {
   publicDescriptionError,
   type PolicyUrlField,
 } from "@/shared/organisations";
-import { OrganizationLinksSection } from "@/features/organisation/organization-link-editor";
+import { OrganizationLinksSection } from "@/features/organisation/organization-links-section";
 import { schemaValidator } from "@/lib/schema-validator";
 
 type Org = NonNullable<ReturnType<typeof useOrg>["org"]>;

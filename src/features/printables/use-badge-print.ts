@@ -20,7 +20,8 @@ import {
   type BadgePrintOutput,
 } from "@/features/printables/badge-print-output";
 import { generateBadgePdfBlob } from "@/features/printables/pdf/generate-pdf";
-import { downloadPdfBlob, printPdfBlob } from "@/features/printables/print-pdf";
+import { printPdfBlob } from "@/features/printables/print-pdf";
+import { downloadBlob } from "@/lib/download";
 import { reprintBadgeConfig } from "@/features/printables/reprint-config";
 import { rasterizeLogoSet } from "@/features/printables/use-rasterized-logos";
 import type { BadgeConfig } from "@/features/printables/printable-types";
@@ -145,7 +146,7 @@ export function useBadgePrint() {
           const { blob, count } = rendered;
 
           if (output === "download") {
-            downloadPdfBlob(blob, badgesPdfFilename(eventName));
+            downloadBlob(blob, badgesPdfFilename(eventName));
           } else {
             printPdfBlob(blob);
             toast.success(`Printing ${plural(count, "badge")}`);

@@ -17,11 +17,12 @@ const CONTEXT =
   /^(?:AGENTS\.md|CLAUDE\.md|GLOSSARY\.md)$|^\.agents\/skills\/[^/]+\/SKILL\.md$|^tools\/agent-context\//u;
 
 const CONFIG =
-  /^(?:package\.json|pnpm-lock\.yaml|pnpm-workspace\.yaml|vite\.config\.ts|vitest\.config\.ts|tsconfig\.json|convex\/tsconfig\.json|\.fallowrc\.json)$/u;
+  /^(?:package\.json|pnpm-lock\.yaml|pnpm-workspace\.yaml|vite\.config\.ts|vitest\.config\.ts|tsconfig\.json|convex\/tsconfig\.json|shared\/tsconfig\.json|tools\/oxlint\/tsconfig\.anti-slop\.json|\.fallowrc\.json)$/u;
 
 const FORMAT_IGNORED =
   /^\.agents\/|^\.claude\/|^tools\/oxlint\/anti-slop\/|_generated\/|^src\/routeTree\.gen\.ts$/u;
 
+const ANTI_SLOP_TSCONFIG = "tools/oxlint/tsconfig.anti-slop.json";
 const CACHE = path.join(ROOT, "node_modules/.cache/check-changed.json");
 const LOCK = path.join(tmpdir(), "lectern-check-changed.lock");
 const MAX_BUFFER = 256 * 1024 * 1024;
@@ -209,7 +210,6 @@ async function main(): Promise<void> {
 
   const present = files.filter((file) => existsSync(path.join(ROOT, file)));
   const formatted = present.filter((file) => FORMATTABLE.test(file) && !FORMAT_IGNORED.test(file));
-  const linted = present.filter((file) => CODE.test(file));
   const codeChanged = files.some((file) => CODE.test(file));
   const configChanged = files.some((file) => CONFIG.test(file));
   const contextChanged = files.some((file) => CONTEXT.test(file));
@@ -238,40 +238,25 @@ async function main(): Promise<void> {
   if (docsOnly) {
     skipped.push("lint, typecheck and fallow: documentation only");
   } else {
-    if (configChanged) {
-      steps.push({
-        name: "lint (all files; config changed)",
-        args: [
-          "vp",
-          "lint",
-          "--deny-warnings",
-          "--report-unused-disable-directives-severity=error",
-        ],
-      });
-    } else if (linted.length > 0) {
-      steps.push({
-        name: `lint (${linted.length} files)`,
-        args: [
-          "vp",
-          "lint",
-          "--deny-warnings",
-          "--report-unused-disable-directives-severity=error",
-          ...linted,
-        ],
-      });
-    }
-
     if (codeChanged || configChanged) {
       steps.push(
+        {
+          name: "lint and typecheck (all files; a type change can break any file)",
+          args: [
+            "vp",
+            "lint",
+            "--deny-warnings",
+            "--report-unused-disable-directives-severity=error",
+          ],
+        },
         {
           name: "test (all files; a subset is not faster at this size)",
           args: ["vp", "test", "run"],
         },
-        { name: "typecheck", args: ["tsc", "--noEmit"] },
-        { name: "typecheck:convex", args: ["tsc", "-p", "convex", "--noEmit"] },
+        { name: "typecheck:anti-slop", args: ["tsc", "-p", ANTI_SLOP_TSCONFIG, "--noEmit"] },
       );
-    } else if (!contextChanged) {
-      skipped.push("typecheck: no .ts/.tsx changed");
+    } else {
+      skipped.push("lint and typecheck: no code or config changed");
     }
 
     if (addedOrDeleted || configChanged) {

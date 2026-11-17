@@ -1,0 +1,5 @@
+{
+  "extends": "../../tsconfig.json",
+  "include": ["./anti-slop/**/*.ts"],
+  "exclude": []
+}

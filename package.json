@@ -20,6 +20,7 @@
     "commitlint": "commitlint",
     "typecheck": "tsc --noEmit",
     "typecheck:convex": "tsc -p convex --noEmit",
+    "typecheck:anti-slop": "tsc -p tools/oxlint/tsconfig.anti-slop.json --noEmit",
     "test": "vp test run",
     "fallow": "fallow dead-code",
     "prepare": "git rev-parse --git-dir >/dev/null 2>&1 && git config core.hooksPath .githooks || true"

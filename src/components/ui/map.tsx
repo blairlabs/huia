@@ -24,6 +24,7 @@ SOFTWARE.
 // mapcn https://github.com/AnmolSaini16/mapcn
 import {
   createContext,
+  useCallback,
   useContext,
   useEffect,
   useMemo,
@@ -37,6 +38,7 @@ import "maplibre-gl/dist/maplibre-gl.css";
 import workerUrl from "maplibre-gl/dist/maplibre-gl-worker.mjs?url";
 import { Minus, Plus } from "lucide-react";
 import { useTheme } from "@/components/theme-context";
+import { Button } from "@/components/ui/button";
 import { cn } from "@/lib/utils";
 
 const MapContext = createContext<MapLibreMap | null>(null);
@@ -56,19 +58,19 @@ type MapProps = {
 
 export function Map({ children, longitude, latitude, zoom = 14, className }: MapProps) {
   const { resolvedTheme } = useTheme();
-  const initialStyle = useRef(mapStyles[resolvedTheme]);
-  const containerRef = useRef<HTMLDivElement>(null);
+  const appliedStyle = useRef(mapStyles[resolvedTheme]);
   const [map, setMap] = useState<MapLibreMap | null>(null);
   const initialView = useRef({ longitude, latitude, zoom });
 
-  useEffect(() => {
-    if (!containerRef.current) return;
+  const containerRef = useCallback((container: HTMLDivElement | null) => {
+    if (!container) return;
+
     setWorkerUrl(workerUrl);
     const initial = initialView.current;
 
     const instance = new MapLibreMap({
-      container: containerRef.current,
-      style: initialStyle.current,
+      container,
+      style: appliedStyle.current,
       center: [initial.longitude, initial.latitude],
       zoom: initial.zoom,
       maxZoom: 18,
@@ -81,19 +83,20 @@ export function Map({ children, longitude, latitude, zoom = 14, className }: Map
 
     instance.touchZoomRotate.disableRotation();
     instance.keyboard.disableRotation();
-
-    const observer = new ResizeObserver(() => instance.resize());
-    observer.observe(containerRef.current);
-    instance.on("load", () => setMap(instance));
+    setMap(instance);
 
     return () => {
-      observer.disconnect();
       instance.remove();
     };
   }, []);
 
   useEffect(() => {
-    map?.setStyle(mapStyles[resolvedTheme]);
+    const style = mapStyles[resolvedTheme];
+
+    if (appliedStyle.current === style) return;
+
+    map?.setStyle(style);
+    appliedStyle.current = style;
   }, [map, resolvedTheme]);
 
   useEffect(() => {
@@ -138,22 +141,24 @@ export function MapControls() {
 
   return (
     <div className="absolute top-2 left-2 z-10 flex flex-col overflow-hidden rounded-md border bg-background shadow-sm">
-      <button
-        type="button"
+      <Button
+        variant="ghost"
+        size="icon-sm"
         aria-label="Zoom in"
-        className="flex size-8 items-center justify-center border-b hover:bg-accent focus-visible:ring-2 focus-visible:ring-ring"
+        className="rounded-none focus-visible:ring-inset border-b-border pointer-coarse:min-h-11 pointer-coarse:min-w-11"
         onClick={() => map?.zoomIn({ duration: 0 })}
       >
         <Plus className="size-4" />
-      </button>
-      <button
-        type="button"
+      </Button>
+      <Button
+        variant="ghost"
+        size="icon-sm"
         aria-label="Zoom out"
-        className="flex size-8 items-center justify-center hover:bg-accent focus-visible:ring-2 focus-visible:ring-ring"
+        className="rounded-none focus-visible:ring-inset pointer-coarse:min-h-11 pointer-coarse:min-w-11"
         onClick={() => map?.zoomOut({ duration: 0 })}
       >
         <Minus className="size-4" />
-      </button>
+      </Button>
     </div>
   );
 }

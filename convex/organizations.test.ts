@@ -144,6 +144,47 @@ test("admins can add, edit and delete organisation links independently", async (
   expect((await t.query(api.organizations.getPublicPage))?.org.links).toEqual([]);
 });
 
+test("admins reorder organisation links, and a stale order changes nothing", async () => {
+  const t = convexTest(schema, modules);
+  const { identity } = await seedOrgWithAdmin(t);
+  const admin = t.withIdentity(identity);
+
+  const links = (["first", "second", "third"] as const).map((id) => ({
+    id,
+    platform: "website" as const,
+    url: `https://example.com/${id}`,
+  }));
+
+  for (const link of links) {
+    await admin.mutation(api.organizations.saveOrganizationLink, { link });
+  }
+
+  const savedIds = async () =>
+    (await t.query(api.organizations.getPublicPage))?.org.links.map((link) => link.id);
+
+  await admin.mutation(api.organizations.reorderOrganizationLinks, {
+    ids: ["third", "first", "second"],
+  });
+  expect(await savedIds()).toEqual(["third", "first", "second"]);
+
+  for (const ids of [
+    ["third", "first"],
+    ["third", "first", "first"],
+    ["third", "first", "gone"],
+  ]) {
+    await expect(
+      admin.mutation(api.organizations.reorderOrganizationLinks, { ids }),
+    ).rejects.toThrow("The organisation links changed while you were reordering. Try again.");
+  }
+
+  expect(await savedIds()).toEqual(["third", "first", "second"]);
+  await expect(
+    t
+      .withIdentity({ subject: "someone-else" })
+      .mutation(api.organizations.reorderOrganizationLinks, { ids: ["first", "second", "third"] }),
+  ).rejects.toThrow("You do not have access to this organisation");
+});
+
 test("organisation links reject mismatched platforms without changing saved links", async () => {
   const t = convexTest(schema, modules);
   const { identity } = await seedOrgWithAdmin(t);

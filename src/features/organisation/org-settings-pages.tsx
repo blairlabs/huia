@@ -27,7 +27,7 @@ import {
   publicDescriptionError,
   type PolicyUrlField,
 } from "@/shared/organisations";
-import { OrganizationLinkEditor } from "@/features/organisation/organization-link-editor";
+import { OrganizationLinksSection } from "@/features/organisation/organization-link-editor";
 import { schemaValidator } from "@/lib/schema-validator";
 
 type Org = NonNullable<ReturnType<typeof useOrg>["org"]>;
@@ -216,12 +216,7 @@ export function OrgLinkSettings({ org, isAdmin }: { org: Org; isAdmin: boolean }
       description="Manage organisation links and policy links shown on public pages."
       isAdmin={isAdmin}
     >
-      <SettingsSection
-        title="Organisation links"
-        description="Choose a platform and URL, then save the link. You can add several links for the same platform."
-      >
-        <OrganizationLinkEditor links={org.links} disabled={!isAdmin} />
-      </SettingsSection>
+      <OrganizationLinksSection links={org.links} isAdmin={isAdmin} />
 
       <SettingsSection title="Policies">
         <OrgLinkRows org={org} links={policyLinks} isAdmin={isAdmin} />

@@ -1,185 +1,234 @@
-import { ORGANIZATION_LINK_LIMIT } from "@/shared/limits";
-import { useState } from "react";
+import { useState, type ReactNode } from "react";
 import { useMutation } from "convex/react";
+import { LinkIcon, PlusIcon } from "lucide-react";
+import type { z } from "zod";
 import { api } from "@/convex/_generated/api";
-import { Row } from "@/components/layout";
+import { ActionConfirmationDialog } from "@/components/action-confirmation-dialog";
+import { EmptyState } from "@/components/empty-state";
+import { FormDialog } from "@/components/form-dialog";
+import { useAppFormContext } from "@/components/forms/form";
+import { SettingsSection } from "@/components/settings/settings-layout";
+import {
+  DeleteRowButton,
+  EditRowButton,
+  SortableList,
+  SortableListRow,
+} from "@/components/sortable-list";
 import { Text } from "@/components/text";
 import { Button } from "@/components/ui/button";
-import { Field, FieldError } from "@/components/ui/field";
-import { Input } from "@/components/ui/input";
+import { ORGANIZATION_LINK_LIMIT } from "@/shared/limits";
 import {
-  Select,
-  SelectItem,
-  SelectPopup,
-  SelectTrigger,
-  SelectValue,
-} from "@/components/ui/select";
-import { useAutoSave } from "@/components/settings/auto-save-state";
-import {
-  ORGANIZATION_LINK_PLATFORMS,
   ORGANIZATION_LINK_LABELS,
-  organizationLinkPlatformSchema,
+  ORGANIZATION_LINK_PLATFORMS,
   organizationLinkSchema,
   type OrganizationLink,
 } from "@/shared/organisations";
+
+type LinkFormValues = z.input<typeof organizationLinkSchema>;
 
 const platformOptions = ORGANIZATION_LINK_PLATFORMS.map((value) => ({
   value,
   label: ORGANIZATION_LINK_LABELS[value],
 }));
 
-function LinkForm({ link, onDone }: { link: OrganizationLink; onDone: () => void }) {
-  const [draft, setDraft] = useState(link);
-  const [error, setError] = useState<string>();
-  const [pending, setPending] = useState(false);
-  const saveOrganizationLink = useMutation(api.organizations.saveOrganizationLink);
-  const save = useAutoSave();
+function linkLabel(link: OrganizationLink) {
+  return `${ORGANIZATION_LINK_LABELS[link.platform]} link ${link.url}`;
+}
+
+function newLink(): LinkFormValues {
+  return { id: crypto.randomUUID(), platform: "website", url: "" };
+}
+
+function LinkFormFields() {
+  const form = useAppFormContext({ defaultValues: newLink() });
 
   return (
-    <form
-      className="flex flex-col gap-3 rounded-lg border p-4"
-      onSubmit={async (event) => {
-        event.preventDefault();
-        const parsed = organizationLinkSchema.safeParse(draft);
-
-        if (!parsed.success) {
-          setError(parsed.error.issues[0]?.message);
-
-          return;
-        }
-
-        setPending(true);
-
-        const result = await save(() => saveOrganizationLink({ link: parsed.data }), {
-          errorLabel: "Could not save the organisation link",
-          inlineError: true,
-        });
-
-        setPending(false);
-
-        if (result.ok) onDone();
-        else setError(result.message);
-      }}
-    >
-      <Select
-        items={platformOptions}
-        value={draft.platform}
-        disabled={pending}
-        onValueChange={(value) => {
-          const parsed = organizationLinkPlatformSchema.safeParse(value);
-
-          if (parsed.success) setDraft({ ...draft, platform: parsed.data });
-        }}
-      >
-        <SelectTrigger aria-label="Platform">
-          <SelectValue />
-        </SelectTrigger>
-        <SelectPopup>
-          {platformOptions.map((option) => (
-            <SelectItem key={option.value} value={option.value}>
-              {option.label}
-            </SelectItem>
-          ))}
-        </SelectPopup>
-      </Select>
-      <Field className="items-stretch">
-        <Input
-          aria-label="Organisation link URL"
-          type="url"
-          required
-          placeholder="https://example.com"
-          value={draft.url}
-          disabled={pending}
-          aria-invalid={Boolean(error)}
-          onChange={(event) => setDraft({ ...draft, url: event.target.value })}
-        />
-        {error ? (
-          <FieldError match role="alert">
-            {error}
-          </FieldError>
-        ) : null}
-      </Field>
-      <div className="flex gap-2">
-        <Button type="submit" disabled={pending}>
-          Save link
-        </Button>
-        <Button type="button" variant="outline" disabled={pending} onClick={onDone}>
-          Cancel
-        </Button>
-      </div>
-    </form>
+    <>
+      <form.AppField name="platform">
+        {(field) => <field.SelectField label="Platform" options={platformOptions} />}
+      </form.AppField>
+      <form.AppField name="url">
+        {(field) => (
+          <field.TextField label="URL" type="url" placeholder="https://example.com" required />
+        )}
+      </form.AppField>
+    </>
   );
 }
 
-export function OrganizationLinkEditor({
-  links,
-  disabled,
+function LinkFormDialog({
+  link,
+  trigger,
+  title,
+  submitLabel,
+  pendingLabel,
+  errorLabel,
 }: {
-  links: OrganizationLink[];
-  disabled: boolean;
+  link?: OrganizationLink;
+  trigger: React.ReactElement;
+  title: string;
+  submitLabel: string;
+  pendingLabel: string;
+  errorLabel: string;
 }) {
-  const [editing, setEditing] = useState<OrganizationLink | null>(null);
-  const [removing, setRemoving] = useState<string | null>(null);
-  const removeOrganizationLink = useMutation(api.organizations.removeOrganizationLink);
-  const save = useAutoSave();
+  const saveOrganizationLink = useMutation(api.organizations.saveOrganizationLink);
+  const [open, setOpen] = useState(false);
+  const defaultValues = () => link ?? newLink();
 
   return (
-    <div className="flex flex-col gap-3">
-      {links.length === 0 && <Text variant="muted">No organisation links yet.</Text>}
-      {links.map((link) => (
-        <Row
-          key={link.id}
-          gap={3}
-          className="flex-col items-stretch rounded-lg border p-4 sm:flex-row sm:items-center"
+    <FormDialog<LinkFormValues>
+      open={open}
+      onOpenChange={setOpen}
+      trigger={trigger}
+      title={title}
+      submitLabel={submitLabel}
+      pendingLabel={pendingLabel}
+      errorLabel={errorLabel}
+      requireDirty={link !== undefined}
+      defaultValues={defaultValues()}
+      getDefaultValues={defaultValues}
+      validators={{ onSubmit: organizationLinkSchema }}
+      onSubmit={async ({ value }) => {
+        await saveOrganizationLink({ link: organizationLinkSchema.parse(value) });
+      }}
+    >
+      <LinkFormFields />
+    </FormDialog>
+  );
+}
+
+function AddLinkButton({ disabled }: { disabled?: boolean }) {
+  return (
+    <LinkFormDialog
+      trigger={
+        <Button
+          variant="outline"
+          size="sm"
+          disabled={disabled}
+          title={
+            disabled ? `An organisation can have up to ${ORGANIZATION_LINK_LIMIT} links` : undefined
+          }
         >
-          <div className="min-w-0 flex-1">
-            <p className="text-sm font-medium">{ORGANIZATION_LINK_LABELS[link.platform]}</p>
-            <Text variant="muted" className="truncate" title={link.url}>
-              {link.url}
-            </Text>
-          </div>
-          <Row className="shrink-0">
-            <Button
-              variant="outline"
-              disabled={disabled || editing !== null || removing !== null}
-              onClick={() => setEditing(link)}
-              aria-label={`Edit ${ORGANIZATION_LINK_LABELS[link.platform]} link ${link.url}`}
-            >
-              Edit
-            </Button>
-            <Button
-              variant="outline"
-              disabled={disabled || editing !== null || removing !== null}
-              onClick={async () => {
-                setRemoving(link.id);
-                await save(() => removeOrganizationLink({ id: link.id }), {
-                  errorLabel: "Could not delete the organisation link",
-                });
-                setRemoving(null);
-              }}
-              aria-label={`Delete ${ORGANIZATION_LINK_LABELS[link.platform]} link ${link.url}`}
-            >
-              Delete
-            </Button>
-          </Row>
-        </Row>
-      ))}
-      {editing && !disabled && (
-        <LinkForm key={editing.id} link={editing} onDone={() => setEditing(null)} />
-      )}
-      <Button
-        variant="outline"
-        className="self-start"
-        disabled={
-          disabled ||
-          editing !== null ||
-          removing !== null ||
-          links.length >= ORGANIZATION_LINK_LIMIT
+          <PlusIcon size={16} />
+          Add link
+        </Button>
+      }
+      title="Add organisation link"
+      submitLabel="Add link"
+      pendingLabel="Adding…"
+      errorLabel="Could not add the organisation link"
+    />
+  );
+}
+
+function LinkRow({
+  link,
+  handle,
+  actions,
+}: {
+  link: OrganizationLink;
+  handle?: ReactNode;
+  actions: ReactNode;
+}) {
+  return (
+    <SortableListRow handle={handle} actions={actions}>
+      <span className="text-sm font-medium">{ORGANIZATION_LINK_LABELS[link.platform]}</span>
+      <Text variant="muted" as="span" className="min-w-0 truncate" title={link.url}>
+        {link.url}
+      </Text>
+    </SortableListRow>
+  );
+}
+
+function LinkRowActions({ link }: { link: OrganizationLink }) {
+  const removeOrganizationLink = useMutation(api.organizations.removeOrganizationLink);
+
+  return (
+    <>
+      <LinkFormDialog
+        link={link}
+        trigger={<EditRowButton label={`Edit ${linkLabel(link)}`} />}
+        title="Edit organisation link"
+        submitLabel="Save changes"
+        pendingLabel="Saving…"
+        errorLabel="Could not save the organisation link"
+      />
+      <ActionConfirmationDialog
+        title="Delete link?"
+        description={
+          <>
+            This will remove the {ORGANIZATION_LINK_LABELS[link.platform]} link &ldquo;{link.url}
+            &rdquo; from your public pages.
+          </>
         }
-        onClick={() => setEditing({ id: crypto.randomUUID(), platform: "website", url: "" })}
+        confirmLabel="Delete link"
+        pendingLabel="Deleting…"
+        errorLabel="Could not delete the organisation link"
+        confirmVariant="destructive"
+        onConfirm={async () => {
+          await removeOrganizationLink({ id: link.id });
+        }}
       >
-        Add link
-      </Button>
-    </div>
+        <DeleteRowButton label={`Delete ${linkLabel(link)}`} />
+      </ActionConfirmationDialog>
+    </>
+  );
+}
+
+export function OrganizationLinksSection({
+  links,
+  isAdmin,
+}: {
+  links: OrganizationLink[];
+  isAdmin: boolean;
+}) {
+  const reorderOrganizationLinks = useMutation(api.organizations.reorderOrganizationLinks);
+
+  return (
+    <SettingsSection
+      title="Organisation links"
+      description="Links shown on your public pages, in this order. You can add several for the same platform."
+      action={isAdmin ? <AddLinkButton disabled={links.length >= ORGANIZATION_LINK_LIMIT} /> : null}
+    >
+      {links.length > 0 ? (
+        <SortableList
+          items={links}
+          getId={(link) => link.id}
+          getLabel={linkLabel}
+          disabled={!isAdmin}
+          onReorder={async (ids) => {
+            await reorderOrganizationLinks({ ids });
+          }}
+          errorLabel="Could not reorder the organisation links"
+          renderItem={(link, handle) => (
+            <LinkRow
+              link={link}
+              handle={handle}
+              actions={isAdmin ? <LinkRowActions link={link} /> : null}
+            />
+          )}
+          renderOverlay={(link, handle) => (
+            <LinkRow
+              link={link}
+              handle={handle}
+              actions={
+                <>
+                  <EditRowButton label="Edit link" />
+                  <DeleteRowButton label="Delete link" />
+                </>
+              }
+            />
+          )}
+        />
+      ) : (
+        <EmptyState
+          bordered
+          icon={LinkIcon}
+          title="No organisation links yet"
+          description="Add your website or social profiles to show them on your public pages."
+          action={isAdmin ? <AddLinkButton /> : null}
+        />
+      )}
+    </SettingsSection>
   );
 }

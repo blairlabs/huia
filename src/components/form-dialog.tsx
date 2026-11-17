@@ -11,6 +11,7 @@ import {
   DialogPanel,
   DialogPopup,
   DialogTitle,
+  DialogTrigger,
 } from "@/components/ui/dialog";
 import { useResetFormOnOpen } from "@/hooks/use-reset-form-on-open";
 import { meetsDirtyRequirement } from "@/hooks/use-synced-form";
@@ -19,6 +20,7 @@ import { toastError } from "@/lib/toast";
 type FormDialogProps<TFormData> = {
   open: boolean;
   onOpenChange: (open: boolean) => void;
+  trigger?: React.ReactElement;
   title: React.ReactNode;
   size?: React.ComponentProps<typeof DialogPopup>["size"];
   submitLabel: string;
@@ -35,6 +37,7 @@ type FormDialogProps<TFormData> = {
 export function FormDialog<TFormData>({
   open,
   onOpenChange,
+  trigger,
   title,
   size,
   submitLabel,
@@ -64,6 +67,7 @@ export function FormDialog<TFormData>({
 
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
+      {trigger ? <DialogTrigger render={trigger} /> : null}
       <DialogPopup size={size}>
         <DialogHeader>
           <DialogTitle>{title}</DialogTitle>

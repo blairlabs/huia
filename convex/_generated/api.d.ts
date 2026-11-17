@@ -70,6 +70,7 @@ import type * as lib_participantFields from "../lib/participantFields.js";
 import type * as lib_publicSubmissions from "../lib/publicSubmissions.js";
 import type * as lib_registrationDays from "../lib/registrationDays.js";
 import type * as lib_registrations from "../lib/registrations.js";
+import type * as lib_reorder from "../lib/reorder.js";
 import type * as lib_resend from "../lib/resend.js";
 import type * as lib_slug from "../lib/slug.js";
 import type * as lib_storageReferences from "../lib/storageReferences.js";
@@ -176,6 +177,7 @@ declare const fullApi: ApiFromModules<{
   "lib/publicSubmissions": typeof lib_publicSubmissions;
   "lib/registrationDays": typeof lib_registrationDays;
   "lib/registrations": typeof lib_registrations;
+  "lib/reorder": typeof lib_reorder;
   "lib/resend": typeof lib_resend;
   "lib/slug": typeof lib_slug;
   "lib/storageReferences": typeof lib_storageReferences;

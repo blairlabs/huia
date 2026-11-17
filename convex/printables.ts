@@ -9,6 +9,7 @@ import { LIST_LIMIT, SPONSOR_LOGO_MAX_BYTES } from "@/shared/limits";
 import { zMutation } from "@/convex/lib/zodMutations";
 import { pendingUploadExpiresAt } from "@/convex/uploads";
 import { isStorageInUse } from "@/convex/lib/storageReferences";
+import { isReorderOf } from "@/convex/lib/reorder";
 
 const MAX_SPONSOR_LOGOS = 10;
 
@@ -298,15 +299,14 @@ export const reorderSponsorLogos = mutation({
   },
   handler: async (ctx, { eventId, storageIds }) => {
     const { template } = await requireTemplateForMutation(ctx, eventId);
-    const currentIds = new Set(template.sponsorLogos.map((logo) => logo.storageId));
-    const requestedIds = new Set(storageIds);
 
-    if (currentIds.size !== storageIds.length || requestedIds.size !== storageIds.length) {
+    if (
+      !isReorderOf(
+        storageIds,
+        template.sponsorLogos.map((logo) => logo.storageId),
+      )
+    ) {
       throw new ConvexError("Sponsor logo order is invalid");
-    }
-
-    for (const storageId of storageIds) {
-      if (!currentIds.has(storageId)) throw new ConvexError("Sponsor logo order is invalid");
     }
 
     await ctx.db.patch("printableTemplates", template._id, {

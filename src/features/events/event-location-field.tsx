@@ -1,6 +1,7 @@
 import { eventLocationSchema } from "@/shared/events";
 import { schemaValidator } from "@/lib/schema-validator";
-import { useEffect, useId, useReducer, useRef } from "react";
+import { useId, useReducer, useRef } from "react";
+import { useDebouncer } from "@tanstack/react-pacer/debouncer";
 import { useAction } from "convex/react";
 import { MapPinIcon } from "lucide-react";
 import {
@@ -66,7 +67,6 @@ export function EventLocationField({
   const places = placesOf(search);
   const searching = search.kind === "searching";
   const open = search.open;
-  const searchTimerRef = useRef<number | undefined>(undefined);
   const highlightedRef = useRef<PlaceResult | undefined>(undefined);
 
   const { draft, error, change, commit } = useCommitOnBlur(value, {
@@ -76,13 +76,6 @@ export function EventLocationField({
     normalize: (next) => ({ ...next, location: next.location.trim() }),
     validate: (next) => validateEventLocation(next.location),
   });
-
-  useEffect(
-    () => () => {
-      window.clearTimeout(searchTimerRef.current);
-    },
-    [],
-  );
 
   async function runSearch(query: string, request: number) {
     dispatchSearch({ type: "search-started", request });
@@ -99,9 +92,14 @@ export function EventLocationField({
     }
   }
 
+  const searchDebouncer = useDebouncer(
+    (query: string, request: number) => void runSearch(query, request),
+    { wait: SEARCH_DEBOUNCE_MS },
+  );
+
   function cancelSearch(): number {
     nextRequestRef.current += 1;
-    window.clearTimeout(searchTimerRef.current);
+    searchDebouncer.cancel();
     dispatchSearch({ type: "search-cancelled", request: nextRequestRef.current });
 
     return nextRequestRef.current;
@@ -112,10 +110,7 @@ export function EventLocationField({
 
     if (query.trim().length < PLACE_QUERY_MIN_CHARS) return;
 
-    searchTimerRef.current = window.setTimeout(
-      () => void runSearch(query, request),
-      SEARCH_DEBOUNCE_MS,
-    );
+    searchDebouncer.maybeExecute(query, request);
   }
 
   function selectPlace(place: PlaceResult) {

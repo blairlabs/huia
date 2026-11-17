@@ -1,5 +1,5 @@
 import {
-  useEffect,
+  useLayoutEffect,
   useRef,
   useState,
   type ComponentProps,
@@ -319,7 +319,7 @@ function SortableFieldList({
   const ordered = holdingDrop ? orderFieldsBy(fields, drop.fieldIds) : fields;
   const dragging = ordered.find((field) => field._id === draggingId);
 
-  useEffect(() => {
+  useLayoutEffect(() => {
     renderedFields.current = fields;
   }, [fields]);
 

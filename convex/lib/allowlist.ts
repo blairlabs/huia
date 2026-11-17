@@ -2,6 +2,10 @@ import { internal } from "@/convex/_generated/api";
 import type { Doc, Id } from "@/convex/_generated/dataModel";
 import type { ActionCtx, MutationCtx, QueryCtx } from "@/convex/_generated/server";
 import {
+  allowlistSettingsUrl,
+  scheduleEventNotification,
+} from "@/convex/notifications/notificationTriggers";
+import {
   ALLOWLIST_TIMEOUT_MS,
   DEFAULT_ALLOWLIST_REFUSAL_MESSAGE,
   allowlistVerdictFromResponse,
@@ -37,6 +41,7 @@ export function allowlistEndpoint(allowlist: Doc<"allowlists"> | null): Allowlis
 }
 
 const ERROR_RECORD_INTERVAL_MS = 60_000;
+const FAILURE_NOTIFICATION_INTERVAL_MS = 60 * 60_000;
 
 function isRecentDuplicate(allowlist: Doc<"allowlists">, error: string | null, now: number) {
   if (error === null) return allowlist.lastError === undefined;
@@ -48,7 +53,7 @@ function isRecentDuplicate(allowlist: Doc<"allowlists">, error: string | null, n
   );
 }
 
-export async function recordAllowlistError(
+export async function recordAllowlistTestResult(
   ctx: MutationCtx,
   orgId: Id<"organizations">,
   error: string | null,
@@ -58,10 +63,47 @@ export async function recordAllowlistError(
 
   if (!allowlist || isRecentDuplicate(allowlist, error, now)) return;
 
-  await ctx.db.patch("allowlists", allowlist._id, {
-    lastError: error ?? undefined,
-    lastErrorAt: error === null ? undefined : now,
-  });
+  await ctx.db.patch(
+    "allowlists",
+    allowlist._id,
+    error === null
+      ? { lastError: undefined, lastErrorAt: undefined, failureNotifiedAt: undefined }
+      : { lastError: error, lastErrorAt: now },
+  );
+}
+
+export async function recordAllowlistCheckFailure(
+  ctx: MutationCtx,
+  orgId: Id<"organizations">,
+  error: string,
+): Promise<void> {
+  const allowlist = await findAllowlist(ctx, orgId);
+  const now = Date.now();
+
+  if (!allowlist) return;
+
+  if (
+    allowlist.failureNotifiedAt === undefined ||
+    now - allowlist.failureNotifiedAt >= FAILURE_NOTIFICATION_INTERVAL_MS
+  ) {
+    await ctx.db.patch("allowlists", allowlist._id, {
+      lastError: error,
+      lastErrorAt: now,
+      failureNotifiedAt: now,
+    });
+    await scheduleEventNotification(ctx, {
+      orgId,
+      kind: "allowlist.check_failed",
+      error,
+      url: allowlistSettingsUrl(),
+    });
+
+    return;
+  }
+
+  if (isRecentDuplicate(allowlist, error, now)) return;
+
+  await ctx.db.patch("allowlists", allowlist._id, { lastError: error, lastErrorAt: now });
 }
 
 export async function allowlistGate(
@@ -76,7 +118,7 @@ export async function allowlistGate(
   const endpoint = allowlistEndpoint(allowlist);
 
   if (!allowlist || !endpoint) {
-    await recordAllowlistError(ctx, event.orgId, "The Allowlist URL or secret isn't saved");
+    await recordAllowlistCheckFailure(ctx, event.orgId, "The Allowlist URL or secret isn't saved");
 
     return { kind: "allowlist-unavailable" };
   }
@@ -137,7 +179,7 @@ export async function runWithAllowlist<Result extends { kind: string }>(
   const verdict = await requestAllowlist(first.endpoint, first.email);
 
   if (verdict.kind === "error") {
-    await ctx.runMutation(internal.allowlist.recordCheckError, {
+    await ctx.runMutation(internal.allowlist.recordCheckFailure, {
       orgId: first.orgId,
       error: verdict.error,
     });

@@ -27,6 +27,12 @@ export function accessDashboardUrl(): string | undefined {
   return appUrl ? `${appUrl}/dashboard/access` : undefined;
 }
 
+export function allowlistSettingsUrl(): string | undefined {
+  const appUrl = findAppUrl();
+
+  return appUrl ? `${appUrl}/dashboard/settings/allowlist` : undefined;
+}
+
 export async function scheduleEventNotification(
   ctx: MutationCtx,
   args: {
@@ -41,6 +47,7 @@ export async function scheduleEventNotification(
     campaign?: NotificationFacts["campaign"];
     discount?: NotificationFacts["discount"];
     previousStatus?: NotificationFacts["previousStatus"];
+    error?: string;
     url?: string;
   },
 ): Promise<void> {
@@ -55,6 +62,7 @@ export async function scheduleEventNotification(
     campaign: args.campaign,
     discount: args.discount,
     previousStatus: args.previousStatus,
+    error: args.error,
     url: args.url,
   });
 

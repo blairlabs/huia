@@ -11,10 +11,12 @@ import { requireAdminOrganization } from "@/convex/lib/auth";
 import {
   allowlistEndpoint,
   findAllowlist,
-  recordAllowlistError,
+  recordAllowlistCheckFailure,
+  recordAllowlistTestResult,
   requestAllowlist,
   type AllowlistEndpoint,
 } from "@/convex/lib/allowlist";
+import { MAX_NOTIFICATIONS_PER_ORG } from "@/convex/notifications/notificationLimits";
 import { parseOrThrow } from "@/convex/lib/zodMutations";
 import {
   allowlistLinkUrlSchema,
@@ -58,6 +60,11 @@ export const getSettings = query({
     const org = await requireAdminOrganization(ctx);
     const allowlist = await findAllowlist(ctx, org._id);
 
+    const notifications = await ctx.db
+      .query("notifications")
+      .withIndex("by_orgId", (q) => q.eq("orgId", org._id))
+      .take(MAX_NOTIFICATIONS_PER_ORG);
+
     return {
       url: allowlist?.url ?? null,
       hasSecret: allowlist?.secret !== undefined,
@@ -65,6 +72,9 @@ export const getSettings = query({
       refusalLinkUrl: allowlist?.refusalLinkUrl ?? null,
       lastError: allowlist?.lastError ?? null,
       lastErrorAt: allowlist?.lastErrorAt ?? null,
+      notifiesOnCheckFailure: notifications.some((notification) =>
+        notification.enabledEvents.includes("allowlist.check_failed"),
+      ),
     };
   },
 });
@@ -114,10 +124,17 @@ export const endpointForTest = internalQuery({
   },
 });
 
-export const recordCheckError = internalMutation({
+export const recordCheckFailure = internalMutation({
+  args: { orgId: v.id("organizations"), error: v.string() },
+  handler: async (ctx, { orgId, error }) => {
+    await recordAllowlistCheckFailure(ctx, orgId, error);
+  },
+});
+
+export const recordTestResult = internalMutation({
   args: { orgId: v.id("organizations"), error: v.union(v.string(), v.null()) },
   handler: async (ctx, { orgId, error }) => {
-    await recordAllowlistError(ctx, orgId, error);
+    await recordAllowlistTestResult(ctx, orgId, error);
   },
 });
 
@@ -134,7 +151,7 @@ export const test = action({
 
     const verdict = await requestAllowlist(endpoint, email);
 
-    await ctx.runMutation(internal.allowlist.recordCheckError, {
+    await ctx.runMutation(internal.allowlist.recordTestResult, {
       orgId,
       error: verdict.kind === "error" ? verdict.error : null,
     });

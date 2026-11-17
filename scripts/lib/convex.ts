@@ -1,10 +1,11 @@
 /// <reference types="node" />
-import { existsSync, readFileSync, writeFileSync } from "node:fs";
+import { existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
 import path from "node:path";
 import { parseEnv } from "node:util";
 import { isNumber, isRecord, isString, parseJson } from "./json.ts";
 import { isPortFree } from "./ports.ts";
-import { runCommand } from "./runCommand.ts";
+import { runCommand, type CommandResult } from "./runCommand.ts";
 import { loopbackUrl } from "./urls.ts";
 
 export const ROOT = path.resolve(import.meta.dirname, "../..");
@@ -40,17 +41,30 @@ export function convexProcessEnv(target: ConvexTarget): NodeJS.ProcessEnv {
 
 type RunOptions = { input?: string; quiet?: boolean };
 
+async function stopConvexLeftovers(tempDir: string): Promise<void> {
+  await runCommand("pkill", ["-TERM", "-f", tempDir]);
+  rmSync(tempDir, { recursive: true, force: true });
+}
+
 export async function runConvex(
   target: ConvexTarget,
   args: readonly string[],
   { input, quiet = false }: RunOptions = {},
 ): Promise<string> {
-  const result = await runCommand(CONVEX_BIN, args, {
-    cwd: ROOT,
-    env: convexProcessEnv(target),
-    input,
-    onStderr: quiet ? undefined : (chunk) => process.stderr.write(chunk),
-  });
+  const tempDir = mkdtempSync(path.join(tmpdir(), "lectern-convex-"));
+
+  let result: CommandResult;
+
+  try {
+    result = await runCommand(CONVEX_BIN, args, {
+      cwd: ROOT,
+      env: { ...convexProcessEnv(target), TMPDIR: tempDir },
+      input,
+      onStderr: quiet ? undefined : (chunk) => process.stderr.write(chunk),
+    });
+  } finally {
+    await stopConvexLeftovers(tempDir);
+  }
 
   if (result.missing) throw new Error(`Convex CLI not found at ${CONVEX_BIN}`);
 
@@ -109,8 +123,13 @@ async function moveLocalBackendOffTakenPorts(): Promise<void> {
   let port = cloud + 2;
 
   while (!((await isPortFree(port)) && (await isPortFree(port + 1)))) port += 2;
-  config.ports = { cloud: port, site: port + 1 };
-  writeFileSync(LOCAL_BACKEND_CONFIG, JSON.stringify(config));
+  const fields = parseJson(readFileSync(LOCAL_BACKEND_CONFIG, "utf8"));
+
+  if (!isRecord(fields)) return;
+  writeFileSync(
+    LOCAL_BACKEND_CONFIG,
+    JSON.stringify({ ...fields, ports: { cloud: port, site: port + 1 } }),
+  );
   writeFileSync(
     ENV_LOCAL,
     readFileSync(ENV_LOCAL, "utf8")

@@ -91,7 +91,7 @@
     "eslint-plugin-regexp": "3.3.3",
     "fallow": "^3.43.1",
     "nitro": "3.0.261103-rc",
-    "oxlint": "1.93.0",
+    "oxlint": "1.94.0",
     "typescript": "7.0.2",
     "vite": "catalog:",
     "vite-plus": "catalog:"

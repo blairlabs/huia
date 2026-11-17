@@ -11,7 +11,7 @@ export const emailDesignTokens = {
     "primary-foreground": "#fafafa",
   },
   radius: "10px",
-  fontFamily: "Geist Variable",
+  fontFamily: "Allo",
 } as const;
 
 const FALLBACK_FONTS = ["-apple-system", "Segoe UI", "Roboto", "Helvetica", "Arial", "sans-serif"];

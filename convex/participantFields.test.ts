@@ -278,3 +278,91 @@ test("archived Participant Fields are restored only while the active cap has roo
 
   expect(restored?.archivedAt).toBeUndefined();
 });
+
+test("reordered Participant Fields reach the public registration form in the new order", async () => {
+  const { t, event, asAdmin } = await setUpEvent();
+
+  const [first, archived, second, third] = await t.run(async (ctx) => [
+    await insertField(ctx, event._id, 0),
+    await insertField(ctx, event._id, 1, Date.now()),
+    await insertField(ctx, event._id, 2),
+    await insertField(ctx, event._id, 3),
+  ]);
+
+  await asAdmin.mutation(api.participantFields.reorder, {
+    eventId: event._id,
+    fieldIds: [third._id, first._id, second._id],
+  });
+
+  const publicEvent = await t.query(api.events.getPublic, { eventSlug: event.slug });
+  expect(publicEvent?.fields.map((field) => field._id)).toEqual([third._id, first._id, second._id]);
+
+  const managed = await asAdmin.query(api.participantFields.listForEvent, { eventId: event._id });
+  expect(managed.map((field) => field._id)).toEqual([
+    third._id,
+    first._id,
+    second._id,
+    archived._id,
+  ]);
+
+  const compose = await asAdmin.query(api.communications.campaigns.composeData, {
+    eventId: event._id,
+  });
+
+  expect(compose?.variables.map((variable) => variable.key)).toEqual([
+    "name",
+    "email",
+    third.key,
+    first.key,
+    second.key,
+  ]);
+});
+
+test("a Participant Field reorder must list exactly the Event's active fields", async () => {
+  const { t, event, asAdmin } = await setUpEvent();
+
+  const [first, archived, second] = await t.run(async (ctx) => [
+    await insertField(ctx, event._id, 0),
+    await insertField(ctx, event._id, 1, Date.now()),
+    await insertField(ctx, event._id, 2),
+  ]);
+
+  const otherEventField = await t.run(async (ctx) => {
+    const otherEvent = await insertEvent(ctx, { orgId: event.orgId });
+
+    return await insertField(ctx, otherEvent._id, 0);
+  });
+
+  for (const fieldIds of [
+    [second._id],
+    [second._id, otherEventField._id],
+    [second._id, archived._id],
+    [first._id, first._id],
+  ]) {
+    await expect(
+      asAdmin.mutation(api.participantFields.reorder, { eventId: event._id, fieldIds }),
+    ).rejects.toThrow("The participant fields changed while you were reordering. Try again.");
+  }
+});
+
+test("only the Event's Organisation can reorder its Participant Fields", async () => {
+  const { t, event } = await setUpEvent();
+
+  const { first, second, outsider } = await t.run(async (ctx) => {
+    const otherOrganization = await insertOrganization(ctx);
+    const { user } = await insertAdmin(ctx, otherOrganization._id);
+
+    return {
+      first: await insertField(ctx, event._id, 0),
+      second: await insertField(ctx, event._id, 1),
+      outsider: user,
+    };
+  });
+
+  await expect(
+    t.withIdentity({ subject: outsider.subject }).mutation(api.participantFields.reorder, {
+      eventId: event._id,
+      fieldIds: [second._id, first._id],
+    }),
+  ).rejects.toThrow("You do not have access to this organisation");
+});

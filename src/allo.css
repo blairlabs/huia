@@ -1,6 +1,6 @@
 @font-face {
   font-family: "Allo";
-  src: url("./assets/fonts/allo-friendly-latin-ext-wght-normal.woff2") format("woff2-variations");
+  src: url("./assets/fonts/allo-rond85-latin-ext-wght-normal.woff2") format("woff2-variations");
   font-style: normal;
   font-display: swap;
   font-weight: 400 700;
@@ -12,7 +12,7 @@
 
 @font-face {
   font-family: "Allo";
-  src: url("./assets/fonts/allo-friendly-latin-wght-normal.woff2") format("woff2-variations");
+  src: url("./assets/fonts/allo-rond85-latin-wght-normal.woff2") format("woff2-variations");
   font-style: normal;
   font-display: swap;
   font-weight: 400 700;

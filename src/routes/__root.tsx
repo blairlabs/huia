@@ -1,7 +1,7 @@
 import { HeadContent, Scripts, createRootRouteWithContext } from "@tanstack/react-router";
 import { useEffect, type ReactNode } from "react";
 
-import alloLatin from "@/assets/fonts/allo-friendly-latin-wght-normal.woff2?url";
+import alloLatin from "@/assets/fonts/allo-rond85-latin-wght-normal.woff2?url";
 
 import appCss from "@/styles.css?url";
 import { AppAuthProvider } from "@/lib/auth";

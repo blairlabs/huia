@@ -803,9 +803,89 @@ const uiLibraryFeedback = {
   },
 };
 
+const DEFAULT_PALETTE =
+  "(?:slate|gray|zinc|neutral|stone|red|orange|amber|yellow|lime|green|emerald|teal|cyan|sky|blue|indigo|violet|purple|fuchsia|pink|rose|mauve|mist|olive|taupe)";
+
+const PALETTE_REFERENCE = new RegExp(
+  `(?:--color-${DEFAULT_PALETTE}-\\d+|(?:^|[\\s:!])(?:[\\w-]+)-${DEFAULT_PALETTE}-\\d+)`,
+);
+
+const CONCRETE_COLOR = /#[\da-f]{3,8}\b|\b(?:rgb|rgba|hsl|hsla|oklch|oklab|lab|lch|hwb|color)\(/i;
+
+const COLOR_PROPERTY =
+  /^(?:color|background(?:Color|Image)?|border(?:(?:Top|Right|Bottom|Left|Inline|Block)(?:Start|End)?)?(?:Color)?|fill|stroke|boxShadow|textShadow|filter|stopColor|outline(?:Color)?|accentColor|caretColor|textDecorationColor|floodColor|lightingColor)$/;
+
+const NAMED_COLORS = new Set(
+  "aliceblue antiquewhite aqua aquamarine azure beige bisque black blanchedalmond blue blueviolet brown burlywood cadetblue chartreuse chocolate coral cornflowerblue cornsilk crimson cyan darkblue darkcyan darkgoldenrod darkgray darkgreen darkgrey darkkhaki darkmagenta darkolivegreen darkorange darkorchid darkred darksalmon darkseagreen darkslateblue darkslategray darkslategrey darkturquoise darkviolet deeppink deepskyblue dimgray dimgrey dodgerblue firebrick floralwhite forestgreen fuchsia gainsboro ghostwhite gold goldenrod gray green greenyellow grey honeydew hotpink indianred indigo ivory khaki lavender lavenderblush lawngreen lemonchiffon lightblue lightcoral lightcyan lightgoldenrodyellow lightgray lightgreen lightgrey lightpink lightsalmon lightseagreen lightskyblue lightslategray lightslategrey lightsteelblue lightyellow lime limegreen linen magenta maroon mediumaquamarine mediumblue mediumorchid mediumpurple mediumseagreen mediumslateblue mediumspringgreen mediumturquoise mediumvioletred midnightblue mintcream mistyrose moccasin navajowhite navy oldlace olive olivedrab orange orangered orchid palegoldenrod palegreen paleturquoise palevioletred papayawhip peachpuff peru pink plum powderblue purple rebeccapurple red rosybrown royalblue saddlebrown salmon sandybrown seagreen seashell sienna silver skyblue slateblue slategray slategrey snow springgreen steelblue tan teal thistle tomato turquoise violet wheat white whitesmoke yellow yellowgreen".split(
+    " ",
+  ),
+);
+
+const designTokenColors = {
+  meta: {
+    type: "problem",
+    docs: {
+      description:
+        "UI colours use Lectern design tokens; Tailwind's default palette is unavailable.",
+    },
+  },
+  create(context) {
+    if (!/(?:^|\/)src\//.test(posixPath(context)) || /\.test\.[jt]sx?$/.test(posixPath(context)))
+      return {};
+
+    function check(node, text) {
+      if (typeof text !== "string") return;
+
+      const parent = node.type === "TemplateElement" ? node.parent.parent : node.parent;
+      const attribute = parent?.type === "JSXAttribute" ? parent : parent?.parent;
+
+      const jsxValue =
+        attribute?.type === "JSXAttribute" && COLOR_PROPERTY.test(attribute.name.name);
+
+      const propertyName = parent?.type === "Property" ? (parent.key.name ?? parent.key.value) : "";
+      const uiValue = jsxValue || COLOR_PROPERTY.test(propertyName);
+
+      const arbitraryNamedColors = text.matchAll(
+        /(?:^|[\s:!])(?:bg|text|border(?:-[a-z]+)?|ring|outline|fill|stroke|shadow|from|via|to|decoration|accent|caret|divide|placeholder)-\[(?:color:)?([a-z]+)\]/gi,
+      );
+
+      const arbitraryColor =
+        (text.includes("[") && CONCRETE_COLOR.test(text)) ||
+        [...arbitraryNamedColors].some((match) => NAMED_COLORS.has(match[1].toLowerCase()));
+
+      if (
+        PALETTE_REFERENCE.test(text) ||
+        arbitraryColor ||
+        (uiValue &&
+          (CONCRETE_COLOR.test(text) ||
+            text
+              .toLowerCase()
+              .split(/[\s,()]+/)
+              .some((word) => NAMED_COLORS.has(word))))
+      ) {
+        context.report({
+          node,
+          message:
+            "Use a Lectern semantic colour token or the explicit black/white tokens; define fixed output colours in their domain palette.",
+        });
+      }
+    }
+
+    return {
+      Literal(node) {
+        check(node, node.value);
+      },
+      TemplateElement(node) {
+        check(node, node.value.raw);
+      },
+    };
+  },
+};
+
 export default {
   meta: { name: "lectern" },
   rules: {
+    "design-token-colors": designTokenColors,
     "shared-module-purity": sharedModulePurity,
     "render-pure": renderPure,
     "single-email-path": singleEmailPath,

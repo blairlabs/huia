@@ -1,3 +1,4 @@
+import { COLOR_PICKER_FALLBACK } from "@/shared/design-colors";
 import { useId, useState } from "react";
 
 import { Row } from "@/components/layout";
@@ -31,7 +32,7 @@ export function ColorPicker({
   onChange,
   onBlur,
   disabled,
-  fallbackColor = "#000000",
+  fallbackColor = COLOR_PICKER_FALLBACK,
   swatchAriaLabel = "Colour",
   hexAriaLabel = "Colour hex code",
   hexInputClassName,

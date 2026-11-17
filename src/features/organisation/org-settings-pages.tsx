@@ -1,3 +1,4 @@
+import { DEFAULT_ACCENT_COLOR } from "@/shared/design-colors";
 import { useMemo, type ReactNode } from "react";
 import { useMutation } from "convex/react";
 import { api } from "@/convex/_generated/api";
@@ -33,7 +34,6 @@ import { schemaValidator } from "@/lib/schema-validator";
 type Org = NonNullable<ReturnType<typeof useOrg>["org"]>;
 
 const validateOrganisationName = schemaValidator(organisationNameSchema);
-const DEFAULT_ACCENT = "#18181b";
 
 function OrgSettingsPage({
   title,
@@ -140,9 +140,9 @@ export function OrgBrandingSettings({ org, isAdmin }: { org: Org; isAdmin: boole
           <SettingsRow label="Accent colour" htmlFor="accent" control="block">
             <AutoSaveColor
               id="accent"
-              value={org.accentColor ?? DEFAULT_ACCENT}
+              value={org.accentColor ?? DEFAULT_ACCENT_COLOR}
               disabled={!isAdmin}
-              fallbackColor={DEFAULT_ACCENT}
+              fallbackColor={DEFAULT_ACCENT_COLOR}
               swatchAriaLabel="Accent colour"
               hexAriaLabel="Accent colour hex code"
               errorLabel="Could not save the accent colour"

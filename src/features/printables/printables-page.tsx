@@ -39,6 +39,7 @@ import { resetIfUnedited, useSyncedForm } from "@/hooks/use-synced-form";
 import type { OrgDoc } from "@/lib/convex-queries";
 import { useEvent } from "@/lib/use-event";
 import { useOrg } from "@/lib/use-org";
+import { asId } from "@/lib/ids";
 import { useExclusiveTask } from "@/hooks/use-exclusive-task";
 
 const BadgePreview = lazy(() =>
@@ -139,12 +140,24 @@ function PrintablesEditor({
 
   const [pickedParticipant, setPickedParticipant] = useState<BadgeParticipant | null>(null);
 
-  const previewParticipant =
-    participants.length === 0
-      ? undefined
-      : (participants.find((participant) => participant.id === pickedParticipant?.id) ??
-        pickedParticipant ??
-        participants[0]);
+  const { data: livePicked } = useQuery(
+    convexQuery(
+      api.registrations.exportByIds,
+      pickedParticipant
+        ? { eventId, registrationIds: [asId<"registrations">(pickedParticipant.id)] }
+        : "skip",
+    ),
+  );
+
+  const previewParticipant = useMemo(() => {
+    if (participants.length === 0) return undefined;
+
+    if (livePicked === undefined) return pickedParticipant ?? participants[0];
+
+    const [registration] = livePicked;
+
+    return registration ? resolveParticipant(registration, fields) : participants[0];
+  }, [participants, livePicked, pickedParticipant, fields]);
 
   const rawSponsorLogoUrls = useMemo(
     () => template?.sponsorLogos.map((logo) => logo.url) ?? [],

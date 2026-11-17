@@ -14,7 +14,7 @@ import {
   ComboboxList,
   ComboboxPopup,
 } from "@/components/ui/combobox";
-import { useDebouncedValue } from "@/features/check-in/use-debounced-value";
+import { useDebouncedValue } from "@/hooks/use-debounced-value";
 import { resolveParticipant } from "@/features/printables/badge-template-config";
 import type { BadgeParticipant } from "@/features/printables/printable-types";
 

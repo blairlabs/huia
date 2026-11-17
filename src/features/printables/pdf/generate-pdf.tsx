@@ -7,7 +7,7 @@ import { badgeTextRequests } from "@/features/printables/badge-layout";
 import { loadBadgeTextMeasurer } from "@/features/printables/badge-text-metrics";
 
 export async function generateBadgePdfBlob(props: {
-  participants: BadgeParticipant[];
+  participants: (BadgeParticipant | undefined)[];
   branding: BadgeBranding;
   config: BadgeConfig;
 }): Promise<Blob> {

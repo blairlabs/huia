@@ -9,11 +9,16 @@ import {
 import { BADGE_FONT_FACE_CSS, badgeFontStack } from "@/features/printables/badge-font-css";
 import { useMeasuredBadgeConfig } from "@/features/printables/use-badge-text-measurer";
 import { isBadgeSizeValid } from "@/features/printables/printable-types";
-import type { BadgeBranding, BadgeConfig } from "@/features/printables/printable-types";
+import type {
+  BadgeBranding,
+  BadgeConfig,
+  BadgeParticipant,
+} from "@/features/printables/printable-types";
 
 type BadgePreviewProps = {
   branding: BadgeBranding;
   config: BadgeConfig;
+  participant: BadgeParticipant | undefined;
 };
 
 const PAPER_COLOR = "#ffffff";
@@ -90,14 +95,19 @@ function useLastValidConfig(config: BadgeConfig): BadgeConfig {
   );
 }
 
-export function BadgePreview({ branding, config }: BadgePreviewProps) {
+export function BadgePreview({ branding, config, participant }: BadgePreviewProps) {
   const renderedConfig = useLastValidConfig(config);
-  const measured = useMeasuredBadgeConfig(renderedConfig);
+  const measured = useMeasuredBadgeConfig(renderedConfig, participant);
 
   const layout = useMemo(
     () =>
       measured
-        ? computeBadgeLayout({ config: measured.config, branding, measure: measured.measure })
+        ? computeBadgeLayout({
+            config: measured.config,
+            branding,
+            participant: measured.participant,
+            measure: measured.measure,
+          })
         : null,
     [measured, branding],
   );

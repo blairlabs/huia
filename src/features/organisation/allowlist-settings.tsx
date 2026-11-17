@@ -102,26 +102,28 @@ function SecretRow({ hasSecret }: { hasSecret: boolean }) {
         )}
       </SettingsRow>
       {revealed ? (
-        <SettingsRow
-          label="New secret"
-          htmlFor="allowlist-secret"
-          description="Copy it now. It won't be shown again."
-          control="block"
-        >
-          <Row gap={2}>
-            <Input
-              id="allowlist-secret"
-              size="sm"
-              readOnly
-              value={revealed}
-              className="font-mono"
-              onFocus={(event) => event.currentTarget.select()}
-            />
-            <Button size="sm" variant="outline" onClick={() => void copySecret(revealed)}>
-              Copy
-            </Button>
-          </Row>
-        </SettingsRow>
+        <div key={revealed} className="step-enter">
+          <SettingsRow
+            label="New secret"
+            htmlFor="allowlist-secret"
+            description="Copy it now. It won't be shown again."
+            control="block"
+          >
+            <Row gap={2}>
+              <Input
+                id="allowlist-secret"
+                size="sm"
+                readOnly
+                value={revealed}
+                className="font-mono"
+                onFocus={(event) => event.currentTarget.select()}
+              />
+              <Button size="sm" variant="outline" onClick={() => void copySecret(revealed)}>
+                Copy
+              </Button>
+            </Row>
+          </SettingsRow>
+        </div>
       ) : null}
     </>
   );

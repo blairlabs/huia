@@ -1,5 +1,6 @@
 import { useState } from "react";
-import { useDebouncedCallback } from "@tanstack/react-pacer/debouncer";
+import { useDebouncer } from "@tanstack/react-pacer/debouncer";
+import { initialSearchTermSync, syncSearchTermWithUrl } from "@/lib/search-term-sync";
 
 const SEARCH_DEBOUNCE_MS = 250;
 
@@ -7,35 +8,31 @@ export function useSearchTermInput(
   urlTerm: string | undefined,
   onTermChange: (term: string | undefined) => void,
 ) {
-  const [typedTerm, setTypedTerm] = useState(urlTerm ?? "");
-  const [writtenTerm, setWrittenTerm] = useState(urlTerm);
-  const [seenTerm, setSeenTerm] = useState(urlTerm);
+  const [sync, setSync] = useState(() => initialSearchTermSync(urlTerm));
 
-  if (urlTerm !== seenTerm) {
-    setSeenTerm(urlTerm);
-
-    if (urlTerm !== writtenTerm) {
-      setWrittenTerm(urlTerm);
-      setTypedTerm(urlTerm ?? "");
-    }
-  }
-
-  const writeTerm = useDebouncedCallback(
+  const writer = useDebouncer(
     (term: string) => {
       const next = term || undefined;
 
-      setWrittenTerm(next);
+      setSync((current) => ({ ...current, writtenTerm: next }));
       onTermChange(next);
     },
     { wait: SEARCH_DEBOUNCE_MS },
   );
 
+  const synced = syncSearchTermWithUrl(sync, urlTerm);
+
+  if (synced.sync !== sync) {
+    if (synced.changedElsewhere) writer.cancel();
+    setSync(synced.sync);
+  }
+
   return {
-    typedTerm,
-    searching: typedTerm.trim() !== "" || (urlTerm?.trim() ?? "") !== "",
+    typedTerm: synced.sync.typedTerm,
+    searching: synced.sync.typedTerm.trim() !== "" || (urlTerm?.trim() ?? "") !== "",
     onInputChange: (value: string) => {
-      setTypedTerm(value);
-      writeTerm(value.trim());
+      setSync((current) => ({ ...current, typedTerm: value }));
+      writer.maybeExecute(value.trim());
     },
   };
 }

@@ -35,12 +35,14 @@ function linkLabel(link: OrganizationLink) {
   return `${ORGANIZATION_LINK_LABELS[link.platform]} link ${link.url}`;
 }
 
+const emptyLink: LinkFormValues = { id: "", platform: "website", url: "" };
+
 function newLink(): LinkFormValues {
-  return { id: crypto.randomUUID(), platform: "website", url: "" };
+  return { ...emptyLink, id: crypto.randomUUID() };
 }
 
 function LinkFormFields() {
-  const form = useAppFormContext({ defaultValues: newLink() });
+  const form = useAppFormContext({ defaultValues: emptyLink });
 
   return (
     <>
@@ -73,7 +75,6 @@ function LinkFormDialog({
 }) {
   const saveOrganizationLink = useMutation(api.organizations.saveOrganizationLink);
   const [open, setOpen] = useState(false);
-  const defaultValues = () => link ?? newLink();
 
   return (
     <FormDialog<LinkFormValues>
@@ -85,8 +86,8 @@ function LinkFormDialog({
       pendingLabel={pendingLabel}
       errorLabel={errorLabel}
       requireDirty={link !== undefined}
-      defaultValues={defaultValues()}
-      getDefaultValues={defaultValues}
+      defaultValues={link ?? emptyLink}
+      getDefaultValues={() => link ?? newLink()}
       validators={{ onSubmit: organizationLinkSchema }}
       onSubmit={async ({ value }) => {
         await saveOrganizationLink({ link: organizationLinkSchema.parse(value) });

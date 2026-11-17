@@ -23,3 +23,16 @@ export function searchableTerm(term: string): string | null {
 export function emptyPage<T>(): PaginationResult<T> {
   return { page: [], isDone: true, continueCursor: "" };
 }
+
+export async function paginateToExactEnd<T>(
+  paginate: (paginationOpts: PaginationOptions) => Promise<PaginationResult<T>>,
+  paginationOpts: PaginationOptions,
+): Promise<PaginationResult<T>> {
+  const result = await paginate(paginationOpts);
+
+  if (result.isDone) return result;
+
+  const next = await paginate({ numItems: 1, cursor: result.continueCursor });
+
+  return next.page.length === 0 ? { ...result, isDone: true } : result;
+}

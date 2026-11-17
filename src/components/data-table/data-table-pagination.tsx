@@ -23,8 +23,6 @@ export function DataTablePagination({
   onPrevious: () => void;
   onNext: () => void;
 }) {
-  const onLastPage = pageCount !== null && pageNumber >= pageCount;
-
   return (
     <Pagination className="justify-between">
       <Text variant="muted" className="tabular-nums">
@@ -38,7 +36,7 @@ export function DataTablePagination({
         </PaginationItem>
         <PaginationItem>
           <PaginationNext
-            render={<Button variant="outline" disabled={!canNext || onLastPage} onClick={onNext} />}
+            render={<Button variant="outline" disabled={!canNext} onClick={onNext} />}
           />
         </PaginationItem>
       </PaginationContent>

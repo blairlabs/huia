@@ -17,6 +17,7 @@ import {
 import {
   assertTablePageSize,
   emptyPage,
+  paginateToExactEnd,
   personIndexFields,
   searchableTerm,
 } from "@/convex/lib/tablePages";
@@ -287,7 +288,10 @@ export const listPage = query({
     await requireEventWithMembership(ctx, eventId);
     assertTablePageSize(paginationOpts);
 
-    return await entriesSortedBy(ctx, eventId, sort).order(order).paginate(paginationOpts);
+    return await paginateToExactEnd(
+      (opts) => entriesSortedBy(ctx, eventId, sort).order(order).paginate(opts),
+      paginationOpts,
+    );
   },
 });
 

@@ -42,6 +42,7 @@ import type { ConfirmationSendResult } from "@/shared/confirmation-email";
 import {
   assertTablePageSize,
   emptyPage,
+  paginateToExactEnd,
   personIndexFields,
   searchableTerm,
 } from "@/convex/lib/tablePages";
@@ -186,20 +187,25 @@ export const listPage = query({
         throw new ConvexError("Only Registered can sort while filtering by check-in");
       }
 
-      const tickets = await paginator(ctx.db, schema)
-        .query("tickets")
-        .withIndex("by_event_and_check_in_kind", (q) =>
-          q.eq("eventId", eventId).eq("checkIn.kind", checkIn),
-        )
-        .order(order)
-        .paginate(paginationOpts);
+      const tickets = await paginateToExactEnd(
+        (opts) =>
+          paginator(ctx.db, schema)
+            .query("tickets")
+            .withIndex("by_event_and_check_in_kind", (q) =>
+              q.eq("eventId", eventId).eq("checkIn.kind", checkIn),
+            )
+            .order(order)
+            .paginate(opts),
+        paginationOpts,
+      );
 
       return { ...tickets, page: await registrationsForTickets(ctx, tickets.page) };
     }
 
-    const registrations = await registrationsSortedBy(ctx, eventId, sort)
-      .order(order)
-      .paginate(paginationOpts);
+    const registrations = await paginateToExactEnd(
+      (opts) => registrationsSortedBy(ctx, eventId, sort).order(order).paginate(opts),
+      paginationOpts,
+    );
 
     return { ...registrations, page: await withTickets(ctx, registrations.page) };
   },

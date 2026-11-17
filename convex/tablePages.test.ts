@@ -265,6 +265,46 @@ test("Waitlist entries sort by Name, Email and Joined across pages", async () =>
   );
 });
 
+test("a full last page reports the end, and deletes before the cursor hide no later rows", async () => {
+  const t = convexTest(schema, modules);
+  const { event, admin } = await setUp(t);
+
+  const entryIds = await t.run(async (ctx) => {
+    const ids = [];
+
+    for (let index = 0; index < 150; index += 1) {
+      ids.push(await insertWaitlistEntry(ctx, event, `Entry ${index}`, `e${index}@x.com`));
+    }
+
+    return ids;
+  });
+
+  const client = t.withIdentity({ subject: admin.user.subject });
+
+  const page = (cursor: string | null) =>
+    client.query(api.waitlist.listPage, {
+      eventId: event._id,
+      sort: "joined",
+      order: "asc",
+      paginationOpts: pageOf(cursor),
+    });
+
+  const first = await page(null);
+  const second = await page(first.continueCursor);
+
+  await t.run(async (ctx) => {
+    for (const id of entryIds.slice(0, 50)) await ctx.db.delete("waitlistEntries", id);
+  });
+
+  const secondAfterDeletes = await page(first.continueCursor);
+  expect(secondAfterDeletes.page.map((row) => row._id)).toEqual(entryIds.slice(50, 100));
+  expect(secondAfterDeletes.isDone).toBe(false);
+
+  const third = await page(second.continueCursor);
+  expect(third.page.map((row) => row._id)).toEqual(entryIds.slice(100, 150));
+  expect(third.isDone).toBe(true);
+});
+
 test("a page larger than 50 rows is refused", async () => {
   const t = convexTest(schema, modules);
   const { event, admin } = await setUp(t);

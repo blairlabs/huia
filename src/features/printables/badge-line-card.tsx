@@ -17,7 +17,7 @@ import {
   SelectValue,
 } from "@/components/ui/select";
 import { Row, Stack } from "@/components/layout";
-import { SortableDragHandle } from "@/components/sortable";
+import { SortableDragHandle } from "@/components/sortable-drag-handle";
 import { cn } from "@/lib/utils";
 import {
   DEFAULT_LINE_TEXT_COLOR,

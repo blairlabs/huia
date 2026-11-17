@@ -16,7 +16,6 @@ export function SortableDragHandle({
       variant="ghost"
       size="icon-xs"
       aria-label={label}
-      title={label}
       className="cursor-grab touch-none text-muted-foreground active:cursor-grabbing"
       {...attributes}
       {...listeners}

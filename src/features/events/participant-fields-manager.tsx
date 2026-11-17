@@ -32,7 +32,7 @@ import {
 import { Badge } from "@/components/ui/badge";
 import { LineSkeleton } from "@/components/line-skeleton";
 import { Row, Stack } from "@/components/layout";
-import { SortableDragHandle } from "@/components/sortable";
+import { SortableDragHandle } from "@/components/sortable-drag-handle";
 import { Card } from "@/components/ui/card";
 import { useSortableSensors } from "@/hooks/use-sortable-sensors";
 import { Skeleton } from "@/components/ui/skeleton";
@@ -167,8 +167,9 @@ function FieldRow({
 
 function FieldRowSkeleton({ showRequiredBadge = false }: { showRequiredBadge?: boolean }) {
   return (
-    <Row gap={4} className="justify-between px-4 py-3">
+    <Row gap={4} className="justify-between py-3 pr-4 pl-2">
       <Row gap={2}>
+        <Skeleton className="size-7 rounded-md sm:size-6" />
         <LineSkeleton className="text-sm font-medium w-36" />
         <Skeleton className="h-5 w-12 rounded-4xl" />
         {showRequiredBadge ? <Skeleton className="h-5 w-16 rounded-4xl" /> : null}
@@ -341,11 +342,20 @@ function SortableFieldList({
       </SortableContext>
       <DragOverlay>
         {dragging ? (
-          <Card className="shadow-lg">
+          <Card inert aria-hidden className="shadow-lg">
             <FieldRow
               field={dragging}
-              handle={<SortableDragHandle label={`Reorder ${dragging.label}`} />}
-              actions={<FieldRowActions field={dragging} />}
+              handle={<SortableDragHandle />}
+              actions={
+                <Row gap={1} className="shrink-0">
+                  <Button variant="ghost" size="icon-sm" aria-label="Edit field">
+                    <PencilIcon size={16} />
+                  </Button>
+                  <Button variant="ghost" size="icon-sm" aria-label="Delete field">
+                    <Trash2Icon size={16} />
+                  </Button>
+                </Row>
+              }
             />
           </Card>
         ) : null}

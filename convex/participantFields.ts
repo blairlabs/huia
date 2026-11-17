@@ -256,7 +256,7 @@ export const reorder = mutation({
       new Set(fieldIds).size !== fieldIds.length ||
       fieldIds.some((fieldId) => !activeIds.has(fieldId))
     ) {
-      throw new ConvexError("The participant fields changed. Refresh and try again.");
+      throw new ConvexError("The participant fields changed while you were reordering. Try again.");
     }
 
     const archived = fields.filter((field) => !isActiveParticipantField(field));

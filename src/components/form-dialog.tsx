@@ -11,6 +11,7 @@ import {
   DialogPanel,
   DialogPopup,
   DialogTitle,
+  DialogTrigger,
 } from "@/components/ui/dialog";
 import { useResetFormOnOpen } from "@/hooks/use-reset-form-on-open";
 import { meetsDirtyRequirement } from "@/hooks/use-synced-form";
@@ -19,12 +20,14 @@ import { toastError } from "@/lib/toast";
 type FormDialogProps<TFormData> = {
   open: boolean;
   onOpenChange: (open: boolean) => void;
+  trigger?: React.ReactElement;
   title: React.ReactNode;
   size?: React.ComponentProps<typeof DialogPopup>["size"];
   submitLabel: string;
   pendingLabel?: string;
   errorLabel?: string;
   requireDirty?: boolean;
+  requireNonEmpty?: string[];
   defaultValues: TFormData;
   getDefaultValues?: () => TFormData;
   validators?: { onSubmit?: FormValidateOrFn<TFormData> };
@@ -35,12 +38,14 @@ type FormDialogProps<TFormData> = {
 export function FormDialog<TFormData>({
   open,
   onOpenChange,
+  trigger,
   title,
   size,
   submitLabel,
   pendingLabel = "Saving…",
   errorLabel = "Could not save",
   requireDirty = false,
+  requireNonEmpty,
   defaultValues,
   getDefaultValues,
   validators,
@@ -64,6 +69,7 @@ export function FormDialog<TFormData>({
 
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
+      {trigger ? <DialogTrigger render={trigger} /> : null}
       <DialogPopup size={size}>
         <DialogHeader>
           <DialogTitle>{title}</DialogTitle>
@@ -81,7 +87,11 @@ export function FormDialog<TFormData>({
             <DialogPanel render={<Stack />}>{children}</DialogPanel>
             <DialogFooter>
               <DialogClose render={<Button variant="ghost" />}>Cancel</DialogClose>
-              <form.SubmitButton pendingLabel={pendingLabel} requireDirty={requireDirty}>
+              <form.SubmitButton
+                pendingLabel={pendingLabel}
+                requireDirty={requireDirty}
+                requireNonEmpty={requireNonEmpty}
+              >
                 {submitLabel}
               </form.SubmitButton>
             </DialogFooter>

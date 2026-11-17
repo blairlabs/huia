@@ -15,6 +15,7 @@ import { validationError, zMutation } from "@/convex/lib/zodMutations";
 import { answerHasValue } from "@/shared/participant-answers";
 import { listParticipantFields } from "@/convex/lib/participantFields";
 import { slugify } from "@/convex/lib/slug";
+import { isReorderOf } from "@/convex/lib/reorder";
 import {
   ACTIVE_FIELD_LIMIT_MESSAGE,
   deriveParticipantFieldState,
@@ -243,12 +244,12 @@ export const reorder = mutation({
     await requireEventEditable(ctx, eventId);
     const fields = await listParticipantFields(ctx, eventId);
     const active = fields.filter(isActiveParticipantField);
-    const activeIds = new Set(active.map((field) => field._id));
 
     if (
-      fieldIds.length !== active.length ||
-      new Set(fieldIds).size !== fieldIds.length ||
-      fieldIds.some((fieldId) => !activeIds.has(fieldId))
+      !isReorderOf(
+        fieldIds,
+        active.map((field) => field._id),
+      )
     ) {
       throw new ConvexError("The participant fields changed while you were reordering. Try again.");
     }

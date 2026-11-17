@@ -15,6 +15,7 @@ import {
 } from "@/shared/organisations";
 import { validationError, zMutation } from "@/convex/lib/zodMutations";
 import { ICON_MAX_BYTES, imageStoragePreview, validateImageStorage } from "@/convex/lib/images";
+import { isReorderOf } from "@/convex/lib/reorder";
 import {
   ORGANIZATION_LINK_LIMIT,
   LOGO_MAX_BYTES,
@@ -407,6 +408,31 @@ export const removeOrganizationLink = zMutation({
     const org = await requireAdminOrganization(ctx);
     await ctx.db.patch("organizations", org._id, {
       links: org.links.filter((link) => link.id !== id),
+      updatedAt: Date.now(),
+    });
+
+    return null;
+  },
+});
+
+export const reorderOrganizationLinks = zMutation({
+  args: z.object({ ids: z.array(z.string().min(1)).max(ORGANIZATION_LINK_LIMIT) }),
+  returns: z.null(),
+  handler: async (ctx, { ids }) => {
+    const org = await requireAdminOrganization(ctx);
+
+    if (
+      !isReorderOf(
+        ids,
+        org.links.map((link) => link.id),
+      )
+    ) {
+      throw new ConvexError("The organisation links changed while you were reordering. Try again.");
+    }
+
+    const byId = new Map(org.links.map((link) => [link.id, link]));
+    await ctx.db.patch("organizations", org._id, {
+      links: ids.flatMap((id) => byId.get(id) ?? []),
       updatedAt: Date.now(),
     });
 

@@ -1,0 +1,164 @@
+/*
+MIT License
+
+Copyright (c) 2025 Anmoldeep Singh
+
+Permission is hereby granted, free of charge, to any person obtaining a copy
+of this software and associated documentation files (the "Software"), to deal
+in the Software without restriction, including without limitation the rights
+to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
+copies of the Software, and to permit persons to whom the Software is
+furnished to do so, subject to the following conditions:
+
+The above copyright notice and this permission notice shall be included in all
+copies or substantial portions of the Software.
+
+THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
+AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
+LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
+OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
+SOFTWARE.
+*/
+// mapcn https://github.com/AnmolSaini16/mapcn
+import {
+  createContext,
+  useCallback,
+  useContext,
+  useEffect,
+  useMemo,
+  useRef,
+  useState,
+  type ReactNode,
+} from "react";
+import { createPortal } from "react-dom";
+import { Map as MapLibreMap, Marker, setWorkerUrl } from "maplibre-gl";
+import "maplibre-gl/dist/maplibre-gl.css";
+import workerUrl from "maplibre-gl/dist/maplibre-gl-worker.mjs?url";
+import { Minus, Plus } from "lucide-react";
+import { useTheme } from "@/components/theme-context";
+import { Button } from "@/components/ui/button";
+import { cn } from "@/lib/utils";
+
+const MapContext = createContext<MapLibreMap | null>(null);
+
+const mapStyles = {
+  light: "https://basemaps.cartocdn.com/gl/positron-gl-style/style.json",
+  dark: "https://basemaps.cartocdn.com/gl/dark-matter-gl-style/style.json",
+};
+
+type MapProps = {
+  children: ReactNode;
+  longitude: number;
+  latitude: number;
+  zoom?: number;
+  className?: string;
+};
+
+export function Map({ children, longitude, latitude, zoom = 14, className }: MapProps) {
+  const { resolvedTheme } = useTheme();
+  const appliedStyle = useRef(mapStyles[resolvedTheme]);
+  const [map, setMap] = useState<MapLibreMap | null>(null);
+  const initialView = useRef({ longitude, latitude, zoom });
+
+  const containerRef = useCallback((container: HTMLDivElement | null) => {
+    if (!container) return;
+
+    setWorkerUrl(workerUrl);
+    const initial = initialView.current;
+
+    const instance = new MapLibreMap({
+      container,
+      style: appliedStyle.current,
+      center: [initial.longitude, initial.latitude],
+      zoom: initial.zoom,
+      maxZoom: 18,
+      scrollZoom: false,
+      dragRotate: false,
+      touchPitch: false,
+      dragPan: !window.matchMedia("(pointer: coarse)").matches,
+      attributionControl: { compact: false },
+    });
+
+    instance.touchZoomRotate.disableRotation();
+    instance.keyboard.disableRotation();
+    setMap(instance);
+
+    return () => {
+      instance.remove();
+    };
+  }, []);
+
+  useEffect(() => {
+    const style = mapStyles[resolvedTheme];
+
+    if (appliedStyle.current === style) return;
+
+    map?.setStyle(style);
+    appliedStyle.current = style;
+  }, [map, resolvedTheme]);
+
+  useEffect(() => {
+    map?.jumpTo({ center: [longitude, latitude], zoom });
+  }, [map, longitude, latitude, zoom]);
+
+  return (
+    <MapContext value={map}>
+      <div ref={containerRef} className={cn("relative h-full w-full", className)}>
+        {map && children}
+      </div>
+    </MapContext>
+  );
+}
+
+export function MapMarker({
+  longitude,
+  latitude,
+  children,
+}: {
+  longitude: number;
+  latitude: number;
+  children: ReactNode;
+}) {
+  const map = useContext(MapContext);
+  const element = useMemo(() => document.createElement("div"), []);
+  useEffect(() => {
+    if (!map) return;
+
+    const marker = new Marker({ element }).setLngLat([longitude, latitude]).addTo(map);
+
+    return () => {
+      marker.remove();
+    };
+  }, [map, element, longitude, latitude]);
+
+  return createPortal(children, element);
+}
+
+export function MapControls() {
+  const map = useContext(MapContext);
+
+  return (
+    <div className="absolute top-2 left-2 z-10 flex flex-col overflow-hidden rounded-md border bg-background shadow-sm">
+      <Button
+        variant="ghost"
+        size="icon-sm"
+        aria-label="Zoom in"
+        className="rounded-none focus-visible:ring-inset border-b-border pointer-coarse:min-h-11 pointer-coarse:min-w-11"
+        onClick={() => map?.zoomIn({ duration: 0 })}
+      >
+        <Plus className="size-4" />
+      </Button>
+      <Button
+        variant="ghost"
+        size="icon-sm"
+        aria-label="Zoom out"
+        className="rounded-none focus-visible:ring-inset pointer-coarse:min-h-11 pointer-coarse:min-w-11"
+        onClick={() => map?.zoomOut({ duration: 0 })}
+      >
+        <Minus className="size-4" />
+      </Button>
+    </div>
+  );
+}

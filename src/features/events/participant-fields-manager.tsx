@@ -348,12 +348,8 @@ function SortableFieldList({
               handle={<SortableDragHandle />}
               actions={
                 <Row gap={1} className="shrink-0">
-                  <Button variant="ghost" size="icon-sm" aria-label="Edit field">
-                    <PencilIcon size={16} />
-                  </Button>
-                  <Button variant="ghost" size="icon-sm" aria-label="Delete field">
-                    <Trash2Icon size={16} />
-                  </Button>
+                  {editFieldButton}
+                  {deleteFieldButton}
                 </Row>
               }
             />
@@ -364,14 +360,24 @@ function SortableFieldList({
   );
 }
 
+const editFieldButton = (
+  <Button variant="ghost" size="icon-sm" aria-label="Edit field" title="Edit field">
+    <PencilIcon size={16} />
+  </Button>
+);
+
+const deleteFieldButton = (
+  <Button variant="ghost" size="icon-sm" aria-label="Delete field">
+    <Trash2Icon size={16} />
+  </Button>
+);
+
 function FieldRowActions({ field }: { field: ParticipantField }) {
   return (
     <Row gap={1} className="shrink-0">
       <EditFieldDialog field={field} />
       <DeleteParticipantFieldDialog fieldId={field._id} fieldLabel={field.label}>
-        <Button variant="ghost" size="icon-sm" aria-label="Delete field">
-          <Trash2Icon size={16} />
-        </Button>
+        {deleteFieldButton}
       </DeleteParticipantFieldDialog>
     </Row>
   );
@@ -497,11 +503,7 @@ function EditFieldDialog({ field }: { field: ParticipantField }) {
 
   return (
     <FieldFormDialog
-      trigger={
-        <Button variant="ghost" size="icon-sm" aria-label="Edit field" title="Edit field">
-          <PencilIcon size={16} />
-        </Button>
-      }
+      trigger={editFieldButton}
       title="Edit participant field"
       open={open}
       onOpenChange={setOpen}

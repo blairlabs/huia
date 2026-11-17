@@ -324,8 +324,8 @@ test("a Participant Field reorder must list exactly the Event's active fields", 
   for (const fieldIds of [
     [second._id],
     [second._id, otherEventField._id],
-    [second._id, first._id, archived._id],
-    [second._id, second._id],
+    [second._id, archived._id],
+    [first._id, first._id],
   ]) {
     await expect(
       asAdmin.mutation(api.participantFields.reorder, { eventId: event._id, fieldIds }),

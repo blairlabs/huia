@@ -13,7 +13,7 @@ import {
   ComboboxList,
   ComboboxPopup,
 } from "@/components/ui/combobox";
-import { useDebouncedValue } from "@/hooks/use-debounced-value";
+import { useDebouncedValue } from "@tanstack/react-pacer/debouncer";
 import { resolveParticipant } from "@/features/printables/badge-template-config";
 import type { BadgeParticipant } from "@/features/printables/printable-types";
 
@@ -39,7 +39,7 @@ export function PreviewParticipantPicker({
   const inputId = useId();
   const [term, setTerm] = useState("");
   const typedTerm = term.trim();
-  const searchTerm = useDebouncedValue(typedTerm, SEARCH_DEBOUNCE_MS);
+  const [searchTerm] = useDebouncedValue(typedTerm, { wait: SEARCH_DEBOUNCE_MS });
 
   const { data: matches, isFetching } = useQuery({
     ...convexQuery(

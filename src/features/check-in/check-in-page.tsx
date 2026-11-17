@@ -15,7 +15,7 @@ import { Text } from "@/components/text";
 import { UndoCheckInDialog } from "@/features/check-in/undo-check-in-dialog";
 import { QrScanner } from "@/features/check-in/qr-scanner";
 import { useBadgePrint } from "@/features/printables/use-badge-print";
-import { useDebouncedValue } from "@/hooks/use-debounced-value";
+import { useDebouncedValue } from "@tanstack/react-pacer/debouncer";
 import { useEvent } from "@/lib/use-event";
 import { EmptyState } from "@/components/empty-state";
 
@@ -43,7 +43,7 @@ export function CheckInPage() {
   const { eventId } = useEvent();
   const { printBadge, printingRegistrationId } = useBadgePrint();
   const [search, setSearch] = useState("");
-  const debouncedSearch = useDebouncedValue(search.trim(), 250);
+  const [debouncedSearch] = useDebouncedValue(search.trim(), { wait: 250 });
 
   const { data: matches } = useQuery(
     convexQuery(

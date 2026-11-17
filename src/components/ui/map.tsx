@@ -32,27 +32,18 @@ import {
   type ReactNode,
 } from "react";
 import { createPortal } from "react-dom";
-import { Map as MapLibreMap, Marker, type StyleSpecification, setWorkerUrl } from "maplibre-gl";
+import { Map as MapLibreMap, Marker, setWorkerUrl } from "maplibre-gl";
 import "maplibre-gl/dist/maplibre-gl.css";
 import workerUrl from "maplibre-gl/dist/maplibre-gl-worker.mjs?url";
 import { Minus, Plus } from "lucide-react";
+import { useTheme } from "@/components/theme-context";
 import { cn } from "@/lib/utils";
 
 const MapContext = createContext<MapLibreMap | null>(null);
 
-const streetStyle: StyleSpecification = {
-  version: 8,
-  sources: {
-    openstreetmap: {
-      type: "raster",
-      tiles: ["https://tile.openstreetmap.org/{z}/{x}/{y}.png"],
-      tileSize: 256,
-      maxzoom: 19,
-      attribution:
-        '&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a> contributors',
-    },
-  },
-  layers: [{ id: "streets", type: "raster", source: "openstreetmap" }],
+const mapStyles = {
+  light: "https://basemaps.cartocdn.com/gl/positron-gl-style/style.json",
+  dark: "https://basemaps.cartocdn.com/gl/dark-matter-gl-style/style.json",
 };
 
 type MapProps = {
@@ -64,6 +55,8 @@ type MapProps = {
 };
 
 export function Map({ children, longitude, latitude, zoom = 14, className }: MapProps) {
+  const { resolvedTheme } = useTheme();
+  const initialStyle = useRef(mapStyles[resolvedTheme]);
   const containerRef = useRef<HTMLDivElement>(null);
   const [map, setMap] = useState<MapLibreMap | null>(null);
   const initialView = useRef({ longitude, latitude, zoom });
@@ -75,7 +68,7 @@ export function Map({ children, longitude, latitude, zoom = 14, className }: Map
 
     const instance = new MapLibreMap({
       container: containerRef.current,
-      style: streetStyle,
+      style: initialStyle.current,
       center: [initial.longitude, initial.latitude],
       zoom: initial.zoom,
       maxZoom: 18,
@@ -98,6 +91,10 @@ export function Map({ children, longitude, latitude, zoom = 14, className }: Map
       instance.remove();
     };
   }, []);
+
+  useEffect(() => {
+    map?.setStyle(mapStyles[resolvedTheme]);
+  }, [map, resolvedTheme]);
 
   useEffect(() => {
     map?.jumpTo({ center: [longitude, latitude], zoom });

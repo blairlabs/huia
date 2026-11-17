@@ -7,7 +7,7 @@ type VenueMapProps = {
   ariaLabel: string;
 };
 
-export function VenueMap({ point, accentColor = "#2563eb", ariaLabel }: VenueMapProps) {
+export function VenueMap({ point, accentColor, ariaLabel }: VenueMapProps) {
   return (
     <section
       className="isolate h-72 w-full overflow-hidden rounded-xl border"
@@ -16,8 +16,8 @@ export function VenueMap({ point, accentColor = "#2563eb", ariaLabel }: VenueMap
       <Map longitude={point.longitude} latitude={point.latitude}>
         <MapMarker longitude={point.longitude} latitude={point.latitude}>
           <div
-            className="size-4 rounded-full border-2 border-gray-800 opacity-85"
-            style={{ backgroundColor: accentColor }}
+            className="size-4 rounded-full border-2 border-background bg-primary"
+            style={accentColor ? { backgroundColor: accentColor } : undefined}
           />
         </MapMarker>
         <MapControls />

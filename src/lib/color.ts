@@ -1,3 +1,5 @@
+import { ACCENT_DARK_FOREGROUND, ACCENT_LIGHT_FOREGROUND } from "@/shared/design-colors";
+
 export type Oklch = { l: number; c: number; h: number };
 
 function clamp01(value: number): number {
@@ -34,8 +36,8 @@ export function contrastRatio(a: string, b: string): number {
 }
 
 export function accentForeground(accentColor: string): string {
-  const dark = "#18181b";
-  const light = "#ffffff";
+  const dark = ACCENT_DARK_FOREGROUND;
+  const light = ACCENT_LIGHT_FOREGROUND;
 
   return contrastRatio(accentColor, dark) >= contrastRatio(accentColor, light) ? dark : light;
 }

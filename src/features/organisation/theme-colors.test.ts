@@ -63,7 +63,7 @@ describe("theme colours", () => {
     expect(THEME_LIGHT_BACKGROUND).toEqual({ l: 1, c: 0, h: 0 });
 
     expect(declaration(dark, "--background")).toBe(
-      "color-mix(in srgb, var(--color-neutral-950) 95%, var(--color-white))",
+      "color-mix(in srgb, oklch(14.5% 0 none) 95%, var(--color-white))",
     );
     expect(THEME_DARK_BACKGROUND).toEqual({ l: srgbToGrey(darkBackground), c: 0, h: 0 });
 

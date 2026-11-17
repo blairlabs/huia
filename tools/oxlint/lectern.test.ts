@@ -10,6 +10,7 @@ const pluginPath = path.join(repoRoot, "tools/oxlint/lectern.mjs");
 const oxlintBin = path.join(repoRoot, "node_modules/.bin/oxlint");
 
 const RULES = [
+  "design-token-colors",
   "shared-module-purity",
   "render-pure",
   "single-email-path",
@@ -34,6 +35,22 @@ const boundaryRouteSource = Array.from(
 ).join("\n");
 
 const FIXTURES: Record<string, { rule: (typeof RULES)[number]; source: string }> = {
+  "src/components/color-examples.tsx": {
+    rule: "design-token-colors",
+    source: `
+const palette = "dark:hover:bg-neutral-950/50"; // bad
+const variable = "var(--color-red-500)"; // bad
+const arbitrary = "text-[#ffffff]"; // bad
+const computed = \`bg-blue-500 \${active ? "text-primary" : "text-muted"}\`; // bad
+const good = "bg-black/32 text-white bg-hero text-primary-foreground";
+const dynamic = { backgroundColor: selectedColor };
+const hardcoded = { backgroundColor: "#ffffff" }; // bad
+const named = { fill: "red" }; // bad
+const functional = { color: "oklch(0.5 0.1 30)" }; // bad
+const badSvg = <path fill="#fff" />; // bad
+const goodSvg = <path fill="currentColor" />;
+`,
+  },
   "shared/limits.ts": {
     rule: "shared-module-purity",
     source: `

@@ -803,9 +803,71 @@ const uiLibraryFeedback = {
   },
 };
 
+const DEFAULT_PALETTE =
+  "(?:slate|gray|zinc|neutral|stone|red|orange|amber|yellow|lime|green|emerald|teal|cyan|sky|blue|indigo|violet|purple|fuchsia|pink|rose)";
+
+const PALETTE_REFERENCE = new RegExp(
+  `(?:--color-${DEFAULT_PALETTE}-\\d+|(?:^|[\\s:])(?:bg|text|border|ring|outline|fill|stroke|shadow|from|via|to|decoration|accent|caret|divide|placeholder|inset-shadow)-${DEFAULT_PALETTE}-\\d+)`,
+);
+
+const CONCRETE_COLOR = /#[\da-f]{3,8}\b|\b(?:rgb|rgba|hsl|hsla|oklch|oklab|lab|lch|hwb|color)\(/i;
+
+const COLOR_PROPERTY =
+  /^(?:color|background(?:Color)?|border(?:Color)?|fill|stroke|boxShadow|textShadow|filter|stopColor|outlineColor)$/;
+
+const NAMED_COLOR =
+  /^(?:red|blue|green|yellow|orange|purple|pink|gray|grey|white|black|rebeccapurple|navy|teal|lime|aqua|silver|maroon|olive|fuchsia)$/i;
+
+const designTokenColors = {
+  meta: {
+    type: "problem",
+    docs: {
+      description:
+        "UI colours use Lectern design tokens; Tailwind's default palette is unavailable.",
+    },
+  },
+  create(context) {
+    if (!/(?:^|\/)src\//.test(posixPath(context)) || /\.test\.[jt]sx?$/.test(posixPath(context)))
+      return {};
+
+    function check(node, text) {
+      if (typeof text !== "string") return;
+
+      const parent = node.parent;
+      const jsxValue = parent?.type === "JSXAttribute" || parent?.parent?.type === "JSXAttribute";
+      const propertyName = parent?.type === "Property" ? (parent.key.name ?? parent.key.value) : "";
+      const uiValue = jsxValue || COLOR_PROPERTY.test(propertyName);
+
+      const arbitraryColor = text.includes("[") && CONCRETE_COLOR.test(text);
+
+      if (
+        PALETTE_REFERENCE.test(text) ||
+        arbitraryColor ||
+        (uiValue && (CONCRETE_COLOR.test(text) || NAMED_COLOR.test(text)))
+      ) {
+        context.report({
+          node,
+          message:
+            "Use a Lectern semantic colour token or the explicit black/white tokens; define fixed output colours in their domain palette.",
+        });
+      }
+    }
+
+    return {
+      Literal(node) {
+        check(node, node.value);
+      },
+      TemplateElement(node) {
+        check(node, node.value.raw);
+      },
+    };
+  },
+};
+
 export default {
   meta: { name: "lectern" },
   rules: {
+    "design-token-colors": designTokenColors,
     "shared-module-purity": sharedModulePurity,
     "render-pure": renderPure,
     "single-email-path": singleEmailPath,

@@ -1,0 +1,4 @@
+export const DEFAULT_ACCENT_COLOR = "#18181b";
+export const ACCENT_DARK_FOREGROUND = DEFAULT_ACCENT_COLOR;
+export const ACCENT_LIGHT_FOREGROUND = "#ffffff";
+export const COLOR_PICKER_FALLBACK = "#000000";

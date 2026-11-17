@@ -403,6 +403,7 @@ const config = defineConfig({
         files: ["src/**/*.ts", "src/**/*.tsx"],
         rules: {
           "lectern/render-pure": "error",
+          "lectern/design-token-colors": "error",
           "react/only-export-components": ["error", { allowConstantExport: true }],
           "lectern/text-and-row-primitives": "error",
           "lectern/no-raw-controls": "error",

@@ -1,13 +1,7 @@
 import { useSortable } from "@dnd-kit/sortable";
 import { CSS } from "@dnd-kit/utilities";
-import {
-  BoldIcon,
-  BracesIcon,
-  GripVerticalIcon,
-  SlidersHorizontalIcon,
-  Trash2Icon,
-} from "lucide-react";
-import type { DraggableAttributes } from "@dnd-kit/core";
+import { BoldIcon, BracesIcon, SlidersHorizontalIcon, Trash2Icon } from "lucide-react";
+import type { DraggableAttributes, DraggableSyntheticListeners } from "@dnd-kit/core";
 import { Button } from "@/components/ui/button";
 import { InlineFieldError } from "@/components/forms/field-errors";
 import { SegmentedChoice } from "@/components/forms/segmented-choice";
@@ -23,6 +17,7 @@ import {
   SelectValue,
 } from "@/components/ui/select";
 import { Row, Stack } from "@/components/layout";
+import { SortableDragHandle } from "@/components/sortable";
 import { cn } from "@/lib/utils";
 import {
   DEFAULT_LINE_TEXT_COLOR,
@@ -42,27 +37,6 @@ import { isBadgeLinePosition, type BadgeLine } from "@/features/printables/print
 import type { ParticipantField } from "@/features/printables/printables-form-props";
 
 type Field = ParticipantField;
-
-function BadgeLineDragHandle({
-  attributes,
-  listeners,
-}: {
-  attributes: DraggableAttributes;
-  listeners: ReturnType<typeof useSortable>["listeners"];
-}) {
-  return (
-    <Button
-      variant="ghost"
-      size="icon-xs"
-      aria-label="Drag to reorder"
-      className="cursor-grab touch-none text-muted-foreground active:cursor-grabbing"
-      {...attributes}
-      {...listeners}
-    >
-      <GripVerticalIcon />
-    </Button>
-  );
-}
 
 function BadgeLineVariableMenu({
   fields,
@@ -117,14 +91,14 @@ function BadgeLineHeaderRow({
   fontOptions: readonly string[];
   fontSizeIssue?: string;
   dragAttributes: DraggableAttributes;
-  dragListeners: ReturnType<typeof useSortable>["listeners"];
+  dragListeners: DraggableSyntheticListeners;
   onUpdate: (patch: Partial<BadgeLine>) => void;
   onDelete: () => void;
   onAppendVariable: (variable: string) => void;
 }) {
   return (
     <Row gap={2} className="items-center">
-      <BadgeLineDragHandle attributes={dragAttributes} listeners={dragListeners} />
+      <SortableDragHandle attributes={dragAttributes} listeners={dragListeners} />
       <Input
         value={line.template}
         onChange={(e) => onUpdate({ template: e.target.value })}

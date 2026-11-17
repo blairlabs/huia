@@ -1,22 +1,11 @@
-import {
-  DndContext,
-  closestCenter,
-  KeyboardSensor,
-  PointerSensor,
-  useSensor,
-  useSensors,
-  type DragEndEvent,
-} from "@dnd-kit/core";
-import {
-  SortableContext,
-  sortableKeyboardCoordinates,
-  verticalListSortingStrategy,
-} from "@dnd-kit/sortable";
+import { DndContext, closestCenter, type DragEndEvent } from "@dnd-kit/core";
+import { SortableContext, verticalListSortingStrategy } from "@dnd-kit/sortable";
 import { PlusIcon } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Card, CardAction, CardPanel, CardHeader, CardTitle } from "@/components/ui/card";
 import { Stack } from "@/components/layout";
-import { reorderByDragEvent } from "@/features/printables/dnd-reorder";
+import { useSortableSensors } from "@/hooks/use-sortable-sensors";
+import { reorderByDragEvent } from "@/lib/dnd-reorder";
 import { SortableBadgeLine } from "@/features/printables/badge-line-card";
 import {
   DEFAULT_BADGE_FONT_FAMILY,
@@ -65,10 +54,7 @@ export function BadgeLinesCard({
   form: PrintablesFormApi;
   fields: ParticipantField[];
 } & PrintablesValidationProps) {
-  const sensors = useSensors(
-    useSensor(PointerSensor, { activationConstraint: { distance: 5 } }),
-    useSensor(KeyboardSensor, { coordinateGetter: sortableKeyboardCoordinates }),
-  );
+  const sensors = useSortableSensors();
 
   function setLines(lines: BadgeLine[]) {
     form.setFieldValue("lines", reorderLines(lines));

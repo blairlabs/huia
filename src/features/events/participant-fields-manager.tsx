@@ -1,5 +1,15 @@
 import { useState, type ComponentProps, type ReactElement, type ReactNode } from "react";
 import { useMutation } from "convex/react";
+import {
+  DndContext,
+  DragOverlay,
+  closestCenter,
+  type Announcements,
+  type DragEndEvent,
+  type UniqueIdentifier,
+} from "@dnd-kit/core";
+import { SortableContext, useSortable, verticalListSortingStrategy } from "@dnd-kit/sortable";
+import { CSS } from "@dnd-kit/utilities";
 import { useQuery } from "@tanstack/react-query";
 import { convexQuery } from "@convex-dev/react-query";
 import type { FunctionReturnType } from "convex/server";
@@ -22,10 +32,15 @@ import {
 import { Badge } from "@/components/ui/badge";
 import { LineSkeleton } from "@/components/line-skeleton";
 import { Row, Stack } from "@/components/layout";
+import { SortableDragHandle } from "@/components/sortable";
+import { Card } from "@/components/ui/card";
+import { useSortableSensors } from "@/hooks/use-sortable-sensors";
 import { Skeleton } from "@/components/ui/skeleton";
 import { DeleteParticipantFieldDialog } from "@/features/events/delete-participant-field-dialog";
 import { useResetFormOnOpen } from "@/hooks/use-reset-form-on-open";
 import { toastError } from "@/lib/toast";
+import { reorderByDragEvent } from "@/lib/dnd-reorder";
+import { cn } from "@/lib/utils";
 import { MAX_PARTICIPANT_FIELDS } from "@/shared/limits";
 import type { ParticipantFieldType } from "@/shared/participant-fields";
 import {
@@ -128,15 +143,18 @@ type ParticipantField = FunctionReturnType<typeof api.participantFields.listForE
 function FieldRow({
   field,
   showHasData,
+  handle,
   actions,
 }: {
   field: ParticipantField;
   showHasData?: boolean;
+  handle?: ReactNode;
   actions: ReactNode;
 }) {
   return (
-    <Row gap={4} className="justify-between px-4 py-3">
+    <Row gap={4} className={cn("justify-between py-3 pr-4", handle ? "pl-2" : "pl-4")}>
       <Row gap={2} className="min-w-0 flex-wrap">
+        {handle}
         <span className="truncate text-sm font-medium">{field.label}</span>
         <Badge variant="outline">{fieldTypeLabels[field.type]}</Badge>
         {field.required ? <Badge variant="secondary">Required</Badge> : null}
@@ -203,24 +221,7 @@ export function ParticipantFieldsManager({ eventId }: { eventId: Id<"events"> })
         }
       >
         {active.length > 0 ? (
-          <SettingsGroup>
-            {active.map((field) => (
-              <FieldRow
-                key={field._id}
-                field={field}
-                actions={
-                  <Row gap={1} className="shrink-0">
-                    <EditFieldDialog field={field} />
-                    <DeleteParticipantFieldDialog fieldId={field._id} fieldLabel={field.label}>
-                      <Button variant="ghost" size="icon-sm" aria-label="Delete field">
-                        <Trash2Icon size={16} />
-                      </Button>
-                    </DeleteParticipantFieldDialog>
-                  </Row>
-                }
-              />
-            ))}
-          </SettingsGroup>
+          <SortableFieldList eventId={eventId} fields={active} />
         ) : (
           <EmptyState
             bordered
@@ -257,6 +258,138 @@ export function ParticipantFieldsManager({ eventId }: { eventId: Id<"events"> })
         </SettingsSection>
       ) : null}
     </>
+  );
+}
+
+function fieldReorderAnnouncements(fields: ParticipantField[]): Announcements {
+  const label = (id: UniqueIdentifier | undefined) =>
+    fields.find((field) => field._id === id)?.label ?? "field";
+
+  const position = (id: UniqueIdentifier | undefined) =>
+    `position ${fields.findIndex((field) => field._id === id) + 1} of ${fields.length}`;
+
+  return {
+    onDragStart: ({ active }) => `Picked up ${label(active.id)}.`,
+    onDragOver: ({ active, over }) =>
+      over ? `${label(active.id)} is over ${position(over.id)}.` : undefined,
+    onDragEnd: ({ active, over }) =>
+      over
+        ? `${label(active.id)} dropped at ${position(over.id)}.`
+        : `${label(active.id)} dropped.`,
+    onDragCancel: ({ active }) => `Reordering cancelled. ${label(active.id)} was not moved.`,
+  };
+}
+
+function SortableFieldList({
+  eventId,
+  fields,
+}: {
+  eventId: Id<"events">;
+  fields: ParticipantField[];
+}) {
+  const sensors = useSortableSensors();
+  const [draggingId, setDraggingId] = useState<UniqueIdentifier | null>(null);
+  const dragging = fields.find((field) => field._id === draggingId);
+
+  const reorder = useMutation(api.participantFields.reorder).withOptimisticUpdate(
+    (localStore, { eventId: id, fieldIds }) => {
+      const current = localStore.getQuery(api.participantFields.listForEvent, { eventId: id });
+
+      if (!current) return;
+      const position = new Map(fieldIds.map((fieldId, index) => [fieldId, index]));
+      const rank = (fieldId: Id<"participantFields">) => position.get(fieldId) ?? fieldIds.length;
+
+      localStore.setQuery(
+        api.participantFields.listForEvent,
+        { eventId: id },
+        current.toSorted((a, b) => rank(a._id) - rank(b._id)),
+      );
+    },
+  );
+
+  async function handleDragEnd(event: DragEndEvent) {
+    setDraggingId(null);
+    const reordered = reorderByDragEvent(fields, event, (field) => field._id);
+
+    if (!reordered) return;
+
+    try {
+      await reorder({ eventId, fieldIds: reordered.map((field) => field._id) });
+    } catch (err) {
+      toastError(err, "Could not reorder fields");
+    }
+  }
+
+  return (
+    <DndContext
+      sensors={sensors}
+      collisionDetection={closestCenter}
+      accessibility={{ announcements: fieldReorderAnnouncements(fields) }}
+      onDragStart={({ active }) => setDraggingId(active.id)}
+      onDragCancel={() => setDraggingId(null)}
+      onDragEnd={handleDragEnd}
+    >
+      <SortableContext
+        items={fields.map((field) => field._id)}
+        strategy={verticalListSortingStrategy}
+      >
+        <SettingsGroup>
+          {fields.map((field) => (
+            <SortableFieldRow key={field._id} field={field} />
+          ))}
+        </SettingsGroup>
+      </SortableContext>
+      <DragOverlay>
+        {dragging ? (
+          <Card className="shadow-lg">
+            <FieldRow
+              field={dragging}
+              handle={<SortableDragHandle label={`Reorder ${dragging.label}`} />}
+              actions={<FieldRowActions field={dragging} />}
+            />
+          </Card>
+        ) : null}
+      </DragOverlay>
+    </DndContext>
+  );
+}
+
+function FieldRowActions({ field }: { field: ParticipantField }) {
+  return (
+    <Row gap={1} className="shrink-0">
+      <EditFieldDialog field={field} />
+      <DeleteParticipantFieldDialog fieldId={field._id} fieldLabel={field.label}>
+        <Button variant="ghost" size="icon-sm" aria-label="Delete field">
+          <Trash2Icon size={16} />
+        </Button>
+      </DeleteParticipantFieldDialog>
+    </Row>
+  );
+}
+
+function SortableFieldRow({ field }: { field: ParticipantField }) {
+  const { attributes, listeners, setNodeRef, transform, transition, isDragging } = useSortable({
+    id: field._id,
+  });
+
+  return (
+    <div
+      ref={setNodeRef}
+      style={{ transform: CSS.Transform.toString(transform), transition }}
+      className={cn(isDragging && "opacity-40")}
+    >
+      <FieldRow
+        field={field}
+        handle={
+          <SortableDragHandle
+            attributes={attributes}
+            listeners={listeners}
+            label={`Reorder ${field.label}`}
+          />
+        }
+        actions={<FieldRowActions field={field} />}
+      />
+    </div>
   );
 }
 

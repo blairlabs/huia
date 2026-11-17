@@ -1,20 +1,7 @@
 import { useMutation } from "convex/react";
 import { toast, toastError } from "@/lib/toast";
-import {
-  DndContext,
-  closestCenter,
-  KeyboardSensor,
-  PointerSensor,
-  useSensor,
-  useSensors,
-  type DragEndEvent,
-} from "@dnd-kit/core";
-import {
-  SortableContext,
-  sortableKeyboardCoordinates,
-  useSortable,
-  horizontalListSortingStrategy,
-} from "@dnd-kit/sortable";
+import { DndContext, closestCenter, type DragEndEvent } from "@dnd-kit/core";
+import { SortableContext, useSortable, horizontalListSortingStrategy } from "@dnd-kit/sortable";
 import { CSS } from "@dnd-kit/utilities";
 import { ImagePlusIcon, XIcon } from "lucide-react";
 import { api } from "@/convex/_generated/api";
@@ -22,10 +9,11 @@ import type { Id } from "@/convex/_generated/dataModel";
 import { SPONSOR_LOGO_MAX_BYTES } from "@/shared/limits";
 import { UploadButton } from "@/components/ui/upload";
 import { Row, Stack } from "@/components/layout";
+import { useSortableSensors } from "@/hooks/use-sortable-sensors";
 import { Text } from "@/components/text";
 import { cn } from "@/lib/utils";
 import { Button } from "@/components/ui/button";
-import { reorderByDragEvent } from "@/features/printables/dnd-reorder";
+import { reorderByDragEvent } from "@/lib/dnd-reorder";
 import type { SponsorLogo } from "@/features/printables/printables-form-props";
 import { UploadFilesSequentiallyError, uploadFilesSequentially } from "@/lib/upload-workflow";
 
@@ -122,10 +110,7 @@ export function SponsorLogos({
     },
   );
 
-  const sensors = useSensors(
-    useSensor(PointerSensor, { activationConstraint: { distance: 5 } }),
-    useSensor(KeyboardSensor, { coordinateGetter: sortableKeyboardCoordinates }),
-  );
+  const sensors = useSortableSensors();
 
   async function handleFiles(files: File[]) {
     try {

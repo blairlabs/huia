@@ -242,3 +242,33 @@ export const restore = mutation({
     });
   },
 });
+
+export const reorder = mutation({
+  args: { eventId: v.id("events"), fieldIds: v.array(v.id("participantFields")) },
+  handler: async (ctx, { eventId, fieldIds }) => {
+    await requireEventEditable(ctx, eventId);
+    const fields = sortFields(await listParticipantFields(ctx, eventId));
+    const active = fields.filter(isActiveParticipantField);
+    const activeIds = new Set(active.map((field) => field._id));
+
+    if (
+      fieldIds.length !== active.length ||
+      new Set(fieldIds).size !== fieldIds.length ||
+      fieldIds.some((fieldId) => !activeIds.has(fieldId))
+    ) {
+      throw new ConvexError("The participant fields changed. Refresh and try again.");
+    }
+
+    const archived = fields.filter((field) => !isActiveParticipantField(field));
+    const orderById = new Map(fields.map((field) => [field._id, field.order]));
+    const now = Date.now();
+
+    await Promise.all(
+      [...fieldIds, ...archived.map((field) => field._id)].flatMap((fieldId, order) =>
+        orderById.get(fieldId) === order
+          ? []
+          : [ctx.db.patch("participantFields", fieldId, { order, updatedAt: now })],
+      ),
+    );
+  },
+});

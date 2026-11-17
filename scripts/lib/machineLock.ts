@@ -1,8 +1,9 @@
 /// <reference types="node" />
-import { linkSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { linkSync, readFileSync, rmSync, statSync, writeFileSync } from "node:fs";
 import { setTimeout as sleep } from "node:timers/promises";
 
 const POLL_MS = 500;
+const STALE_GUARD_MS = 10_000;
 
 export type LockHolder = { pid: number; label: string };
 
@@ -55,6 +56,32 @@ function tryLink(lockPath: string, holder: LockHolder): boolean {
   }
 }
 
+function isStale(current: LockHolder | "missing" | "unreadable"): boolean {
+  if (current === "missing") return false;
+
+  return current === "unreadable" || !isAlive(current.pid);
+}
+
+export function reclaimStaleLock(lockPath: string, holder: LockHolder): boolean {
+  const guard = `${lockPath}.reclaim`;
+
+  if (!tryLink(guard, holder)) {
+    const age = Date.now() - (statSync(guard, { throwIfNoEntry: false })?.mtimeMs ?? Date.now());
+
+    if (age > STALE_GUARD_MS) rmSync(guard, { force: true });
+
+    return false;
+  }
+
+  try {
+    if (isStale(readHolder(lockPath))) rmSync(lockPath, { force: true });
+  } finally {
+    rmSync(guard, { force: true });
+  }
+
+  return true;
+}
+
 export async function acquireMachineLock(
   lockPath: string,
   label: string,
@@ -69,7 +96,7 @@ export async function acquireMachineLock(
     if (current === "missing") continue;
 
     if (current === "unreadable" || !isAlive(current.pid)) {
-      rmSync(lockPath, { force: true });
+      if (!reclaimStaleLock(lockPath, holder)) await sleep(POLL_MS);
       continue;
     }
 

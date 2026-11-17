@@ -91,8 +91,8 @@ export function emailIdempotencyKey(seed: EmailSendSeed): string {
     case "notification-verification":
       return `notification-verification:${seed.notificationId}:${seed.code}:${seed.expiresAt}`;
     default: {
-      const unknown: never = seed;
-      throw new Error(`Unknown email send seed: ${JSON.stringify(unknown)}`);
+      seed satisfies never;
+      throw new Error("Unknown email send seed purpose");
     }
   }
 }

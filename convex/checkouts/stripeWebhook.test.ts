@@ -187,24 +187,41 @@ test("a signed foreign payment is acknowledged without a Checkout record", async
   expect(response.status).toBe(200);
 });
 
-test("a signed owned payment with missing records still returns a retryable error", async () => {
+test("a signed owned payment with missing records fails so Stripe retries and the error is reported", async () => {
   vi.stubEnv("STRIPE_WEBHOOK_SECRET", "whsec_fixture");
   vi.stubEnv("CONVEX_CLOUD_URL", "https://this-deployment.convex.cloud");
   const t = convexTest(schema, modules);
 
-  const response = await t.fetch(
-    "/webhooks/stripe",
-    paidWebhookRequest("cs_missing_own_payment", "https://this-deployment.convex.cloud"),
-  );
-
-  expect(response.status).toBe(500);
-  expect(await response.text()).toContain("Checkout or Event not found");
+  await expect(
+    t.fetch(
+      "/webhooks/stripe",
+      paidWebhookRequest("cs_missing_own_payment", "https://this-deployment.convex.cloud"),
+    ),
+  ).rejects.toThrow("Checkout or Event not found");
 });
 
-test("a known legacy Checkout whose Event is missing still requests a retry", async () => {
+test("a known legacy Checkout whose Event is missing fails so Stripe retries", async () => {
   vi.stubEnv("STRIPE_WEBHOOK_SECRET", "whsec_fixture");
   const { t, event } = await setupCheckout();
   await t.run(async (ctx) => await ctx.db.delete("events", event._id));
-  const response = await t.fetch("/webhooks/stripe", paidWebhookRequest("cs_test_reconcile"));
-  expect(response.status).toBe(500);
+
+  await expect(
+    t.fetch("/webhooks/stripe", paidWebhookRequest("cs_test_reconcile")),
+  ).rejects.toThrow("Checkout or Event not found");
+});
+
+test("a missing webhook secret fails loudly instead of rejecting every payment quietly", async () => {
+  const t = convexTest(schema, modules);
+
+  await expect(t.fetch("/webhooks/stripe", paidWebhookRequest("cs_unconfigured"))).rejects.toThrow(
+    "STRIPE_WEBHOOK_SECRET is not configured",
+  );
+});
+
+test("a bad signature is rejected quietly", async () => {
+  vi.stubEnv("STRIPE_WEBHOOK_SECRET", "whsec_other");
+  const t = convexTest(schema, modules);
+  const response = await t.fetch("/webhooks/stripe", paidWebhookRequest("cs_forged"));
+
+  expect(response.status).toBe(400);
 });

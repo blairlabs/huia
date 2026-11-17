@@ -1,6 +1,12 @@
 import { ConvexError } from "convex/values";
+import { notFound, redirect } from "@tanstack/react-router";
 import { describe, expect, it } from "vite-plus/test";
-import { getUserErrorMessage, isUserFacingConvexError } from "@/lib/errors";
+import {
+  convexFunctionName,
+  getUserErrorMessage,
+  isUnexpectedError,
+  isUserFacingConvexError,
+} from "@/lib/errors";
 
 const FALLBACK = "Something went wrong";
 
@@ -65,5 +71,45 @@ describe("getUserErrorMessage", () => {
   it("finishes quickly on a long run of whitespace", () => {
     const message = `Uncaught ConvexError: ${"\n ".repeat(50_000)}`;
     expect(isUserFacingConvexError({ message })).toBe(false);
+  });
+});
+
+describe("isUnexpectedError", () => {
+  it("reports bugs", () => {
+    expect(isUnexpectedError(new Error("Cannot read properties of undefined"))).toBe(true);
+    expect(
+      isUnexpectedError(
+        new Error("[CONVEX M(registrations:register)] [Request ID: 1a2b] Server Error"),
+      ),
+    ).toBe(true);
+  });
+
+  it("skips failures the person can act on", () => {
+    expect(isUnexpectedError(new ConvexError("This Event is full."))).toBe(false);
+  });
+
+  it("skips not-found pages and redirects", () => {
+    expect(isUnexpectedError(notFound())).toBe(false);
+    expect(isUnexpectedError(redirect({ to: "/login" }))).toBe(false);
+  });
+});
+
+describe("convexFunctionName", () => {
+  it("reads the function from a hidden Convex server error", () => {
+    expect(
+      convexFunctionName(
+        new Error(
+          "[CONVEX M(checkIns:checkIn)] [Request ID: 1a2b] Server Error\n  Called by client",
+        ),
+      ),
+    ).toBe("checkIns:checkIn");
+    expect(convexFunctionName(new Error("[CONVEX Q(events:getPublic)] Server Error"))).toBe(
+      "events:getPublic",
+    );
+  });
+
+  it("is undefined for other errors", () => {
+    expect(convexFunctionName(new Error("boom"))).toBeUndefined();
+    expect(convexFunctionName("[CONVEX M(a:b)]")).toBeUndefined();
   });
 });

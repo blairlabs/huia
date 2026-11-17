@@ -1,5 +1,6 @@
 import { toastManager } from "@/components/ui/toast";
 import { getUserErrorMessage } from "@/lib/errors";
+import { reportUnexpectedError } from "@/lib/error-tracking";
 
 type ToastType = "success" | "error" | "info" | "warning";
 
@@ -17,6 +18,7 @@ export const toast = {
 };
 
 export function toastError(cause: unknown, fallback: string) {
+  reportUnexpectedError(cause);
   toast.error(getUserErrorMessage(cause, fallback));
 }
 
@@ -27,9 +29,10 @@ export function toastPromise<T>(
   return toastManager.promise(promise, {
     loading: { title: messages.loading, type: "loading" },
     success: (value) => ({ title: messages.success(value), type: "success" }),
-    error: (cause: unknown) => ({
-      title: getUserErrorMessage(cause, messages.error),
-      type: "error",
-    }),
+    error: (cause: unknown) => {
+      reportUnexpectedError(cause);
+
+      return { title: getUserErrorMessage(cause, messages.error), type: "error" };
+    },
   });
 }

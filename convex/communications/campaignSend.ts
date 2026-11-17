@@ -102,8 +102,6 @@ export const sendBatch = internalAction({
 
         remaining = stale;
       }
-    } catch (err) {
-      console.error("Campaign batch failed", { campaignId, batchNumber, err });
     } finally {
       await ctx.runMutation(internal.communications.campaignDispatch.finishCampaignBatch, {
         campaignId,

@@ -1,4 +1,3 @@
-import { ConvexError } from "convex/values";
 import type { Doc, Id } from "@/convex/_generated/dataModel";
 import { TICKET_HANDOFF_WINDOW_MS } from "@/shared/limits";
 import { applied, ignored, rejected, type TransitionResult } from "@/shared/state-machine";
@@ -159,7 +158,7 @@ export function checkoutInvariantError(checkout: Doc<"checkoutSessions">): strin
 export function assertCheckoutInvariants(checkout: Doc<"checkoutSessions">): void {
   const error = checkoutInvariantError(checkout);
 
-  if (error) throw new ConvexError(`Invalid Checkout: ${error}`);
+  if (error) throw new Error(`Invalid Checkout: ${error}`);
 }
 
 function refused(state: CheckoutState, event: CheckoutEvent): CheckoutTransition {

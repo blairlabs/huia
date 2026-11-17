@@ -40,8 +40,8 @@ function notificationEmailPurpose(
     case "notification-verification":
       return "verification";
     default: {
-      const unknown: never = seed;
-      throw new Error(`Unknown notification email seed: ${JSON.stringify(unknown)}`);
+      seed satisfies never;
+      throw new Error("Unknown notification email seed purpose");
     }
   }
 }

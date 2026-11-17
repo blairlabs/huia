@@ -48,5 +48,6 @@ Lectern puts it all in one place that anyone on the team can use. It runs on a $
 ## Docs
 
 [GLOSSARY.md](GLOSSARY.md) defines the domain language.
+[docs/error-tracking.md](docs/error-tracking.md) sets up optional error tracking for the browser and Convex.
 
 Banner photo by [Headway](https://unsplash.com/photos/crowd-of-people-sitting-on-chairs-inside-room-F2KRf_QfCqw) on Unsplash.

@@ -1,5 +1,6 @@
 import { createContext, useContext } from "react";
 import { getUserErrorMessage } from "@/lib/errors";
+import { reportUnexpectedError } from "@/lib/error-tracking";
 import { toastError } from "@/lib/toast";
 
 export type SaveCompletion = Promise<null | void>;
@@ -66,7 +67,8 @@ export async function runSave(
 
     return { ok: true };
   } catch (err) {
-    if (!inlineError) toastError(err, errorLabel);
+    if (inlineError) reportUnexpectedError(err);
+    else toastError(err, errorLabel);
 
     return { ok: false, message: getUserErrorMessage(err, errorLabel) };
   }

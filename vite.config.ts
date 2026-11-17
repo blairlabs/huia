@@ -5,6 +5,31 @@ import { tanstackStart } from "@tanstack/react-start/plugin/vite";
 import { nitro } from "nitro/vite";
 import viteReact from "@vitejs/plugin-react";
 import tailwindcss from "@tailwindcss/vite";
+import { sentryVitePlugin } from "@sentry/vite-plugin";
+
+const sentryAuthToken = process.env.SENTRY_AUTH_TOKEN;
+const sentryOrg = process.env.SENTRY_ORG;
+const sentryProject = process.env.SENTRY_PROJECT;
+const sentryRelease = process.env.VITE_SENTRY_RELEASE;
+const uploadSourcemaps = Boolean(sentryAuthToken && sentryOrg && sentryProject && sentryRelease);
+
+function sentryPlugins() {
+  if (!uploadSourcemaps) return [];
+
+  return sentryVitePlugin({
+    authToken: sentryAuthToken,
+    org: sentryOrg,
+    project: sentryProject,
+    url: process.env.SENTRY_URL,
+    release: { name: sentryRelease },
+    sourcemaps: { deleteSourcemapsAfterUpload: true },
+    telemetry: false,
+  }).map((plugin) =>
+    Object.assign(plugin, {
+      applyToEnvironment: (environment: { name: string }) => environment.name === "client",
+    }),
+  );
+}
 
 const config = defineConfig({
   fmt: {
@@ -569,7 +594,15 @@ const config = defineConfig({
       { find: /^@\//, replacement: `${path.join(import.meta.dirname, "src")}/` },
     ],
   },
-  plugins: lazyPlugins(() => [tailwindcss(), tanstackStart(), nitro(), viteReact()]),
+  build: { sourcemap: false },
+  environments: uploadSourcemaps ? { client: { build: { sourcemap: "hidden" } } } : {},
+  plugins: lazyPlugins(() => [
+    tailwindcss(),
+    tanstackStart(),
+    nitro(),
+    viteReact(),
+    ...sentryPlugins(),
+  ]),
   test: {
     environment: "edge-runtime",
     exclude: [...configDefaults.exclude, ".claude/worktrees/**"],

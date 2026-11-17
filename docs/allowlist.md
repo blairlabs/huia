@@ -34,7 +34,7 @@ The email is trimmed and lowercased. Lectern does not follow redirects.
 
 `allowed` must be a JSON boolean. `"true"`, `1` or a missing field counts as a malformed body.
 
-When Lectern couldn't check, the person sees "We couldn't check your eligibility right now. Try again shortly." and the error appears under **Last error** in Settings.
+When Lectern couldn't check, the person sees "We couldn't check your eligibility. Try again soon." and the error appears under **Last error** in Settings.
 
 Existing Registrations and Waitlist Entries stay when an email leaves the Allowlist or an Event turns on Allowlist only. Admin imports and edits never call the endpoint.
 

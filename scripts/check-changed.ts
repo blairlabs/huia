@@ -49,6 +49,7 @@ process.on("exit", () => {
 for (const [signal, code] of [
   ["SIGINT", 130],
   ["SIGTERM", 143],
+  ["SIGHUP", 129],
 ] as const) {
   process.on(signal, () => process.exit(code));
 }
@@ -203,19 +204,8 @@ async function main(): Promise<void> {
     process.exit(0);
   }
 
-  const concurrency = positiveIntegerFromEnv(
-    "CHECK_CHANGED_CONCURRENCY",
-    defaultConcurrency(
-      availableParallelism(),
-      process.platform === "darwin" ? totalmem() : process.availableMemory(),
-    ),
-  );
-
   const timeoutSeconds = positiveIntegerFromEnv("CHECK_CHANGED_TIMEOUT", 900);
-
-  console.log(
-    `check:changed: ${files.length} files since ${shortBase}, up to ${concurrency} steps at once`,
-  );
+  console.log(`check:changed: ${files.length} files since ${shortBase}`);
 
   const present = files.filter((file) => existsSync(path.join(ROOT, file)));
   const formatted = present.filter((file) => FORMATTABLE.test(file) && !FORMAT_IGNORED.test(file));
@@ -308,6 +298,15 @@ async function main(): Promise<void> {
     );
   });
 
+  const concurrency = positiveIntegerFromEnv(
+    "CHECK_CHANGED_CONCURRENCY",
+    defaultConcurrency(
+      availableParallelism(),
+      process.platform === "darwin" ? totalmem() : process.availableMemory(),
+    ),
+  );
+
+  console.log(`check:changed: up to ${concurrency} steps at once`);
   const results = await runLimited(steps, concurrency, (step) => runStep(step, timeoutSeconds));
   const summary = ["check:changed summary"];
 

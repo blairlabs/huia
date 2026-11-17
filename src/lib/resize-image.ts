@@ -1,3 +1,7 @@
+import { ConvexError } from "convex/values";
+
+const UNREADABLE_IMAGE = "This image could not be read. Choose another image.";
+
 const MAX_INPUT_BYTES = 5 * 1024 * 1024;
 
 export async function resizeImage(
@@ -5,15 +9,18 @@ export async function resizeImage(
   { maxSize = 256, quality = 0.8 }: { maxSize?: number; quality?: number } = {},
 ): Promise<Blob> {
   if (file.size > MAX_INPUT_BYTES) {
-    throw new Error("Image must be under 5 MB");
+    throw new ConvexError("Image must be under 5 MB");
   }
 
-  const bitmap = await createImageBitmap(file);
+  const bitmap = await createImageBitmap(file).catch(() => {
+    throw new ConvexError(UNREADABLE_IMAGE);
+  });
+
   const longest = Math.max(bitmap.width, bitmap.height);
 
   if (longest === 0) {
     bitmap.close();
-    throw new Error("Image has zero dimensions");
+    throw new ConvexError(UNREADABLE_IMAGE);
   }
 
   const scale = Math.min(1, maxSize / longest);

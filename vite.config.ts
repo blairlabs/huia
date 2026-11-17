@@ -23,7 +23,11 @@ function sentryPlugins() {
     release: { name: process.env.VITE_SENTRY_RELEASE },
     sourcemaps: { deleteSourcemapsAfterUpload: true },
     telemetry: false,
-  });
+  }).map((plugin) =>
+    Object.assign(plugin, {
+      applyToEnvironment: (environment: { name: string }) => environment.name === "client",
+    }),
+  );
 }
 
 const config = defineConfig({

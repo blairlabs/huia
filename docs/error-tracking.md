@@ -2,7 +2,7 @@
 
 Lectern can report bugs and broken configuration to any tracker that speaks the Sentry protocol: Sentry, GlitchTip or self-hosted Sentry. It is off until you configure it.
 
-Error tracking is for whoever runs the deployment. Business events an Admin can act on, such as a dispute or a failed refund, go to Notifications instead.
+Error tracking is for whoever runs the deployment. Business events an Admin can act on, such as a Payment dispute or a failed refund, go to Notifications instead.
 
 ## Browser
 
@@ -62,7 +62,7 @@ The browser never sends a user id, cookies, request bodies or form input.
 **From Convex**, the built-in integration sends, for every failed function call:
 
 - the error message and stack;
-- any `ConvexError` data, which is a message string or a list of `{ path, message }` validation issues;
+- any `ConvexError` data, which is a message string or `{ ZodError: [{ path, message }] }` validation issues;
 - `user.id`, the caller's `issuer|subject` from the sign-in provider (Admins only, since Participants don't sign in);
 - `user.ip_address`, for every caller, Participants included;
 - tags for the function name, function type and Request ID.

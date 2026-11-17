@@ -1,5 +1,5 @@
 import { HeadContent, Scripts, createRootRouteWithContext } from "@tanstack/react-router";
-import type { ReactNode } from "react";
+import { useEffect, type ReactNode } from "react";
 
 import geistLatin from "@fontsource-variable/geist/files/geist-latin-wght-normal.woff2?url";
 
@@ -10,6 +10,7 @@ import { ThemeProvider } from "@/components/theme-provider";
 import { ToastProvider } from "@/components/ui/toast";
 import { NotFound } from "@/components/not-found";
 import { RouteErrorScreen } from "@/components/route-error";
+import { startErrorTrackingWhenIdle } from "@/lib/error-tracking";
 
 export const Route = createRootRouteWithContext<RouterContext>()({
   head: () => ({
@@ -35,6 +36,8 @@ export const Route = createRootRouteWithContext<RouterContext>()({
 });
 
 function RootDocument({ children }: { children: ReactNode }) {
+  useEffect(startErrorTrackingWhenIdle, []);
+
   return (
     <html lang="en" suppressHydrationWarning>
       <head>

@@ -37,6 +37,15 @@ export function startErrorTracking(): Promise<SentryClientModule | null> {
   return sentry;
 }
 
+function loadErrorTracking(): void {
+  void startErrorTracking();
+}
+
+export function startErrorTrackingWhenIdle(): void {
+  if ("requestIdleCallback" in window) requestIdleCallback(loadErrorTracking, { timeout: 5000 });
+  else setTimeout(loadErrorTracking);
+}
+
 export function reportUnexpectedError(cause: unknown): void {
   if (!isUnexpectedError(cause)) return;
 

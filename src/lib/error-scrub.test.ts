@@ -61,6 +61,9 @@ describe("scrubText", () => {
         '[CONVEX M(registrations:register)] [Request ID: 1a2b] Server Error\nArgumentValidationError: Object contains extra field `x`.\nObject: {attendeeName: "Ada Lovelace"}\n  Called by client',
       ),
     ).toBe("[CONVEX M(registrations:register)] [Request ID: 1a2b] Server Error");
+    expect(
+      scrubText("[CONVEX Q(events:getPublic)] Server Error\nUncaught Error: ada@example.com"),
+    ).toBe("[CONVEX Q(events:getPublic)] Server Error");
   });
 });
 

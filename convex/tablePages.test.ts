@@ -305,6 +305,36 @@ test("a full last page reports the end, and deletes before the cursor hide no la
   expect(third.isDone).toBe(true);
 });
 
+test("a full last page of the check-in filter reports the end", async () => {
+  const t = convexTest(schema, modules);
+  const { event, admin } = await setUp(t);
+
+  await t.run(async (ctx) => {
+    for (let index = 0; index < TABLE_PAGE_SIZE + 3; index += 1) {
+      const { ticket } = await insertRegistration(ctx, { event });
+
+      if (index < TABLE_PAGE_SIZE) {
+        await ctx.db.patch("tickets", ticket._id, {
+          checkIn: { kind: "checked-in", at: index, by: admin.membership._id },
+        });
+      }
+    }
+  });
+
+  const checkedIn = await t
+    .withIdentity({ subject: admin.user.subject })
+    .query(api.registrations.listPage, {
+      eventId: event._id,
+      sort: "registered",
+      order: "desc",
+      checkIn: "checked-in",
+      paginationOpts: pageOf(null),
+    });
+
+  expect(checkedIn.page).toHaveLength(TABLE_PAGE_SIZE);
+  expect(checkedIn.isDone).toBe(true);
+});
+
 test("a page larger than 50 rows is refused", async () => {
   const t = convexTest(schema, modules);
   const { event, admin } = await setUp(t);

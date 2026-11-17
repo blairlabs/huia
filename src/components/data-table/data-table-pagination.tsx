@@ -7,6 +7,7 @@ import {
   PaginationPrevious,
 } from "@/components/ui/pagination";
 import { Text } from "@/components/text";
+import { displayedPageCount } from "@/components/data-table/displayed-page-count";
 
 export function DataTablePagination({
   pageNumber,
@@ -23,10 +24,12 @@ export function DataTablePagination({
   onPrevious: () => void;
   onNext: () => void;
 }) {
+  const shownPageCount = displayedPageCount({ pageNumber, pageCount, canNext });
+
   return (
     <Pagination className="justify-between">
       <Text variant="muted" className="tabular-nums">
-        {pageCount === null ? `Page ${pageNumber}` : `Page ${pageNumber} of ${pageCount}`}
+        {shownPageCount === null ? `Page ${pageNumber}` : `Page ${pageNumber} of ${shownPageCount}`}
       </Text>
       <PaginationContent>
         <PaginationItem>

@@ -17,6 +17,7 @@ import { Input } from "@/components/ui/input";
 import { formatDateTime } from "@/lib/format";
 import { schemaValidator } from "@/lib/schema-validator";
 import { toast, toastError } from "@/lib/toast";
+import { cn } from "@/lib/utils";
 import {
   DEFAULT_ALLOWLIST_REFUSAL_MESSAGE,
   allowlistLinkUrlSchema,
@@ -27,6 +28,8 @@ import {
 import { personEmailSchema } from "@/shared/person";
 
 type AllowlistSettingsData = FunctionReturnType<typeof api.allowlist.getSettings>;
+
+type RevealedSecret = { secret: string; afterDialog: boolean };
 
 const validateUrl = schemaValidator(allowlistUrlSchema);
 const validateLinkUrl = schemaValidator(allowlistLinkUrlSchema);
@@ -58,14 +61,14 @@ function testResultDescription(
 
 function SecretRow({ hasSecret }: { hasSecret: boolean }) {
   const regenerate = useMutation(api.allowlist.regenerateSecret);
-  const [revealed, setRevealed] = useState<string | null>(null);
+  const [revealed, setRevealed] = useState<RevealedSecret | null>(null);
   const [generating, setGenerating] = useState(false);
 
   async function generate() {
     setGenerating(true);
 
     try {
-      setRevealed(await regenerate({}));
+      setRevealed({ secret: await regenerate({}), afterDialog: false });
     } catch (err) {
       toastError(err, "Could not generate the secret");
     } finally {
@@ -89,7 +92,7 @@ function SecretRow({ hasSecret }: { hasSecret: boolean }) {
             confirmVariant="destructive"
             errorLabel="Could not regenerate the secret"
             onConfirm={() => regenerate({})}
-            onConfirmed={setRevealed}
+            onConfirmed={(secret) => setRevealed({ secret, afterDialog: true })}
           >
             <Button variant="outline" size="sm">
               Regenerate
@@ -102,7 +105,10 @@ function SecretRow({ hasSecret }: { hasSecret: boolean }) {
         )}
       </SettingsRow>
       {revealed ? (
-        <div key={revealed} className="step-enter">
+        <div
+          key={revealed.secret}
+          className={cn("step-enter", revealed.afterDialog && "[--enter-delay:150ms]")}
+        >
           <SettingsRow
             label="New secret"
             htmlFor="allowlist-secret"
@@ -114,11 +120,11 @@ function SecretRow({ hasSecret }: { hasSecret: boolean }) {
                 id="allowlist-secret"
                 size="sm"
                 readOnly
-                value={revealed}
+                value={revealed.secret}
                 className="font-mono"
                 onFocus={(event) => event.currentTarget.select()}
               />
-              <Button size="sm" variant="outline" onClick={() => void copySecret(revealed)}>
+              <Button size="sm" variant="outline" onClick={() => void copySecret(revealed.secret)}>
                 Copy
               </Button>
             </Row>

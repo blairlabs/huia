@@ -290,6 +290,7 @@
   transition:
     opacity 200ms var(--ease-out),
     translate 200ms var(--ease-out);
+  transition-delay: var(--enter-delay, 0ms);
 
   @starting-style {
     opacity: 0;

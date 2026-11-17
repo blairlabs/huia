@@ -2,7 +2,10 @@
 import { execFileSync, spawn, spawnSync } from "node:child_process";
 import { createHash } from "node:crypto";
 import { existsSync, mkdirSync, readFileSync, renameSync, statSync, writeFileSync } from "node:fs";
+import { availableParallelism, tmpdir, totalmem } from "node:os";
 import path from "node:path";
+import { acquireMachineLock } from "./lib/machineLock.ts";
+import { defaultConcurrency, positiveIntegerFromEnv, runLimited } from "./lib/stepBudget.ts";
 
 const ROOT = path.resolve(import.meta.dirname, "..");
 const REF = process.argv[2] ?? "origin/main";
@@ -20,11 +23,36 @@ const FORMAT_IGNORED =
   /^\.agents\/|^\.claude\/|^tools\/oxlint\/anti-slop\/|_generated\/|^src\/routeTree\.gen\.ts$/u;
 
 const CACHE = path.join(ROOT, "node_modules/.cache/check-changed.json");
+const LOCK = path.join(tmpdir(), "lectern-check-changed.lock");
 const MAX_BUFFER = 256 * 1024 * 1024;
 
 type Step = { name: string; args: ReadonlyArray<string> };
 
-type Result = { name: string; ok: boolean; seconds: string };
+type Outcome = "pass" | "FAIL" | "TIMEOUT";
+
+type Result = { name: string; outcome: Outcome; time: string };
+
+const runningGroups = new Set<number>();
+
+function killGroup(pid: number): void {
+  try {
+    process.kill(-pid, "SIGKILL");
+  } catch {
+    runningGroups.delete(pid);
+  }
+}
+
+process.on("exit", () => {
+  for (const pid of runningGroups) killGroup(pid);
+});
+
+for (const [signal, code] of [
+  ["SIGINT", 130],
+  ["SIGTERM", 143],
+  ["SIGHUP", 129],
+] as const) {
+  process.on(signal, () => process.exit(code));
+}
 
 type CacheEntry = { key: string; summary: ReadonlyArray<string> };
 
@@ -91,20 +119,31 @@ function writeCache(key: string, summary: ReadonlyArray<string>): void {
   }
 }
 
-function runStep(step: Step): Promise<Result> {
+function runStep(step: Step, timeoutSeconds: number): Promise<Result> {
   return new Promise((resolve) => {
     const started = performance.now();
     let pending = "";
     let settled = false;
+    let timedOut = false;
 
     const finish = (ok: boolean) => {
       if (settled) return;
       settled = true;
+      clearTimeout(timer);
+
+      if (child.pid !== undefined) runningGroups.delete(child.pid);
 
       if (pending !== "") console.log(`[${step.name}] ${pending}`);
-      const seconds = ((performance.now() - started) / 1000).toFixed(1);
-      console.log(`> ${step.name}  ${ok ? "pass" : "FAIL"}  ${seconds}s`);
-      resolve({ name: step.name, ok, seconds });
+      let outcome: Outcome = ok ? "pass" : "FAIL";
+
+      if (timedOut) outcome = "TIMEOUT";
+
+      const time = timedOut
+        ? `killed after ${timeoutSeconds}s`
+        : `${((performance.now() - started) / 1000).toFixed(1)}s`;
+
+      console.log(`> ${step.name}  ${outcome}  ${time}`);
+      resolve({ name: step.name, outcome, time });
     };
 
     const write = (chunk: Buffer) => {
@@ -115,7 +154,15 @@ function runStep(step: Step): Promise<Result> {
       for (const line of lines) console.log(`[${step.name}] ${line}`);
     };
 
-    const child = spawn("pnpm", ["--silent", "exec", ...step.args], { cwd: ROOT });
+    const child = spawn("pnpm", ["--silent", "exec", ...step.args], { cwd: ROOT, detached: true });
+
+    if (child.pid !== undefined) runningGroups.add(child.pid);
+
+    const timer = setTimeout(() => {
+      timedOut = true;
+
+      if (child.pid !== undefined) killGroup(child.pid);
+    }, timeoutSeconds * 1000);
 
     child.stdout.on("data", write);
     child.stderr.on("data", write);
@@ -157,6 +204,7 @@ async function main(): Promise<void> {
     process.exit(0);
   }
 
+  const timeoutSeconds = positiveIntegerFromEnv("CHECK_CHANGED_TIMEOUT", 900);
   console.log(`check:changed: ${files.length} files since ${shortBase}`);
 
   const present = files.filter((file) => existsSync(path.join(ROOT, file)));
@@ -244,18 +292,39 @@ async function main(): Promise<void> {
     skipped.push("tests: no code, config or measured agent docs changed");
   }
 
-  const results = await Promise.all(steps.map((step) => runStep(step)));
+  await acquireMachineLock(LOCK, ROOT, (holder) => {
+    console.log(
+      `check:changed: waiting for the run in ${holder.label} (pid ${holder.pid}); two at once exhaust memory.`,
+    );
+  });
+
+  const concurrency = positiveIntegerFromEnv(
+    "CHECK_CHANGED_CONCURRENCY",
+    defaultConcurrency(
+      availableParallelism(),
+      process.platform === "darwin" ? totalmem() : process.availableMemory(),
+    ),
+  );
+
+  console.log(`check:changed: up to ${concurrency} steps at once`);
+  const results = await runLimited(steps, concurrency, (step) => runStep(step, timeoutSeconds));
   const summary = ["check:changed summary"];
 
   for (const result of results) {
-    summary.push(`  ${result.ok ? "pass" : "FAIL"}  ${result.name}  ${result.seconds}s`);
+    summary.push(`  ${result.outcome}  ${result.name}  ${result.time}`);
+  }
+
+  if (results.some((result) => result.outcome === "TIMEOUT")) {
+    summary.push(
+      "  TIMEOUT means the step was killed, not that it failed. Raise CHECK_CHANGED_TIMEOUT or lower CHECK_CHANGED_CONCURRENCY.",
+    );
   }
 
   for (const note of skipped) summary.push(`  skipped  ${note}`);
 
   console.log(`\n${summary.join("\n")}`);
 
-  if (results.some((result) => !result.ok)) {
+  if (results.some((result) => result.outcome !== "pass")) {
     process.exitCode = 1;
   } else if (inputKey(base, files) === key) {
     writeCache(key, summary);

@@ -2,8 +2,8 @@ import { Suspense, lazy } from "react";
 import type { Coordinates } from "@/shared/coordinates";
 import { cn } from "@/lib/utils";
 
-const LeafletMap = lazy(() =>
-  import("@/components/map/leaflet-map").then((module) => ({ default: module.LeafletMap })),
+const VenueMap = lazy(() =>
+  import("@/components/map/venue-map").then((module) => ({ default: module.VenueMap })),
 );
 
 type EventMapProps = Coordinates & {
@@ -16,7 +16,7 @@ export function EventMap({ latitude, longitude, label, accentColor, className }:
   return (
     <div className={cn(className)}>
       <Suspense fallback={<div className="h-72 w-full rounded-xl border bg-muted" />}>
-        <LeafletMap
+        <VenueMap
           point={{ latitude, longitude }}
           accentColor={accentColor}
           ariaLabel={`Map showing ${label}`}

@@ -51,7 +51,7 @@ Lectern has no backend reporting code. Turn on Convex's own exception reporting 
 **From the browser**, for an error that is not a message meant for the person using Lectern:
 
 - the error message and stack, with email addresses replaced by `[email]`;
-- page and request URLs, with the query string and fragment removed and `/t/<token>` replaced by `/t/:token`;
+- page, referring page and request URLs, with the query string and fragment removed and `/t/<token>` replaced by `/t/:token`;
 - navigation and network breadcrumbs, scrubbed the same way;
 - the browser and operating system, from the User-Agent header.
 
@@ -82,6 +82,6 @@ The backend integration has no scrubbing hook, so set these in the tracker:
 
 ## Known gaps
 
-- An error thrown in the first moments of a page load, before the SDK finishes loading, is missed unless React catches it.
+- An error thrown before the SDK finishes loading, or after it fails to load, is missed unless React catches it or Lectern reports it.
 - Errors in the Start server, such as a failure while rendering a page on the server, are not reported. Check the frontend container's logs.
 - A wrong `STRIPE_WEBHOOK_SECRET` makes every webhook return 400 without an error report, because anyone can send a request with a bad signature. Stripe emails the account owner when a webhook endpoint keeps failing. Keep those emails on.

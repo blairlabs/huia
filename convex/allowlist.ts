@@ -30,18 +30,23 @@ import type { MutationCtx } from "@/convex/_generated/server";
 async function upsertAllowlist(
   ctx: MutationCtx,
   orgId: Id<"organizations">,
-  patch: Partial<Omit<Doc<"allowlists">, "_id" | "_creationTime" | "orgId">>,
+  patch: Partial<Omit<Doc<"allowlists">, "_id" | "_creationTime" | "orgId" | "revision">>,
 ): Promise<void> {
   const existing = await findAllowlist(ctx, orgId);
   const updatedAt = Date.now();
+  const changesEndpoint = "url" in patch || "secret" in patch;
 
   if (existing) {
-    await ctx.db.patch("allowlists", existing._id, { ...patch, updatedAt });
+    await ctx.db.patch("allowlists", existing._id, {
+      ...patch,
+      revision: changesEndpoint ? existing.revision + 1 : existing.revision,
+      updatedAt,
+    });
 
     return;
   }
 
-  await ctx.db.insert("allowlists", { orgId, ...patch, updatedAt });
+  await ctx.db.insert("allowlists", { orgId, ...patch, revision: 0, updatedAt });
 }
 
 export const getSettings = query({

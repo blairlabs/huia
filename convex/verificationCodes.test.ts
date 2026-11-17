@@ -226,7 +226,7 @@ test("starting a paid Checkout needs a correct code", async () => {
     attendeeEmail: "ana@example.com",
     answers: {},
     submissionKey: nextSubmissionKey(),
-    allowlistChecked: false,
+    allowlistRevision: null,
   };
 
   await expect(

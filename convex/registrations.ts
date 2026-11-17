@@ -89,9 +89,9 @@ export const completeRegistration = zInternalMutation({
     attendeeEmail: personEmailSchema,
     answers: participantAnswersSchema,
     verificationCode: verificationCodeSchema,
-    allowlistChecked: z.boolean(),
+    allowlistRevision: z.number().nullable(),
   }),
-  handler: async (ctx, { allowlistChecked, ...args }) => {
+  handler: async (ctx, { allowlistRevision, ...args }) => {
     const { event } = await requirePublicEventBySlug(ctx, args.eventSlug);
 
     if (!isAcceptingRegistrations(event.status)) {
@@ -110,13 +110,13 @@ export const completeRegistration = zInternalMutation({
 
     if (check.kind === "code-rejected") return check;
 
-    const gate = await allowlistGate(ctx, event, args.attendeeEmail, allowlistChecked);
-
-    if (gate) return gate;
-
     if (await findConflictingRegistration(ctx, event, args.attendeeEmail)) {
       return { kind: "already-registered" as const };
     }
+
+    const gate = await allowlistGate(ctx, event, args.attendeeEmail, allowlistRevision);
+
+    if (gate) return gate;
 
     const fieldValues = await validateAndBuildFieldValues(ctx, event, args.answers);
 
@@ -154,10 +154,10 @@ export const register = action({
   handler: async (ctx, args): Promise<RegisterResult> =>
     await runWithAllowlist(
       ctx,
-      async (allowlistChecked) =>
+      async (allowlistRevision) =>
         await ctx.runMutation(internal.registrations.completeRegistration, {
           ...args,
-          allowlistChecked,
+          allowlistRevision,
         }),
     ),
 });

@@ -8,6 +8,7 @@ import {
   insertAdmin,
   insertEvent,
   insertOrganization,
+  insertRegistration,
   insertVerificationCode,
   nextSubmissionKey,
   type TestConvexApp,
@@ -52,6 +53,7 @@ async function setUp(event: { allowlistOnly?: boolean; ticketPriceCents?: number
       event: await insertEvent(ctx, {
         orgId: org._id,
         allowlistOnly: event.allowlistOnly ?? true,
+        allowMultipleRegistrationsPerEmail: false,
         ticketPriceCents: event.ticketPriceCents ?? 0,
       }),
     };
@@ -210,10 +212,9 @@ test.each([
     error: "200: the response wasn't JSON",
   },
   {
-    name: "a timeout",
-    respond: () =>
-      fetchMock.mockRejectedValue(new DOMException("The operation timed out.", "TimeoutError")),
-    error: "timed out",
+    name: "a refused connection",
+    respond: () => fetchMock.mockRejectedValue(new TypeError("fetch failed")),
+    error: "couldn't connect",
   },
 ])("$name refuses with the couldn't-check result and records the error", async (scenario) => {
   const { t, asAdmin, event } = await setUp();
@@ -228,16 +229,75 @@ test.each([
   });
 });
 
-test("the request gives up after 5 seconds", async () => {
+test("a request still running after 5 seconds refuses as timed out", async () => {
   const { t, asAdmin, event } = await setUp();
   await configure(asAdmin);
-  allowedResponse(true);
+
+  const timeout = vi
+    .spyOn(AbortSignal, "timeout")
+    .mockReturnValue(AbortSignal.abort(new DOMException("Timed out", "TimeoutError")));
+
+  fetchMock.mockRejectedValue(new DOMException("Timed out", "TimeoutError"));
+
+  await expect(register(t, event)).resolves.toEqual({ kind: "allowlist-unavailable" });
+
+  expect(timeout).toHaveBeenCalledWith(ALLOWLIST_TIMEOUT_MS);
+  expect(ALLOWLIST_TIMEOUT_MS).toBe(5000);
+  await expect(asAdmin.query(api.allowlist.getSettings, {})).resolves.toMatchObject({
+    lastError: "timed out",
+  });
+});
+
+test("an email already registered or waitlisted is told so without a request", async () => {
+  const { t, asAdmin, event } = await setUp();
+  await configure(asAdmin);
+  await t.run(async (ctx) => {
+    await insertRegistration(ctx, { event, email: "ana@example.com" });
+    await ctx.db.insert("waitlistEntries", {
+      eventId: event._id,
+      name: "Bea",
+      email: "bea@example.com",
+      updatedAt: Date.now(),
+    });
+  });
+  allowedResponse(false);
+
+  await expect(register(t, event)).resolves.toEqual({ kind: "already-registered" });
+
+  await t.run(async (ctx) => await ctx.db.patch("events", event._id, { status: "waitlist" }));
+  await expect(joinWaitlist(t, event, "bea@example.com")).resolves.toMatchObject({
+    kind: "joined",
+    alreadyJoined: true,
+  });
+  expect(fetchMock).not.toHaveBeenCalled();
+});
+
+test("an approval from a secret regenerated mid-check doesn't register", async () => {
+  const { t, asAdmin, event } = await setUp();
+  await configure(asAdmin);
+
+  fetchMock.mockImplementation(async () => {
+    await asAdmin.mutation(api.allowlist.regenerateSecret, {});
+
+    return new Response(JSON.stringify({ allowed: true }), { status: 200 });
+  });
+
+  await expect(register(t, event)).resolves.toEqual({ kind: "allowlist-unavailable" });
+  expect((await rows(t)).registrations).toEqual([]);
+});
+
+test("the same error isn't rewritten within a minute", async () => {
+  const { t, asAdmin, event } = await setUp();
+  await configure(asAdmin);
+  respondWith(500, "");
 
   await register(t, event);
+  const first = await asAdmin.query(api.allowlist.getSettings, {});
+  await register(t, event, "bea@example.com");
 
-  const signal = fetchMock.mock.calls[0]?.[1]?.signal;
-  expect(signal).toBeInstanceOf(AbortSignal);
-  expect(ALLOWLIST_TIMEOUT_MS).toBe(5000);
+  await expect(asAdmin.query(api.allowlist.getSettings, {})).resolves.toMatchObject({
+    lastErrorAt: first.lastErrorAt,
+  });
 });
 
 test("an allowlist-only Event with no saved endpoint refuses without a request", async () => {

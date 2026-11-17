@@ -4,6 +4,7 @@ import { convexQuery } from "@convex-dev/react-query";
 import { useQuery } from "@tanstack/react-query";
 import { Link } from "@tanstack/react-router";
 import { TextLink } from "@/components/text-link";
+import { Text } from "@/components/text";
 import { api } from "@/convex/_generated/api";
 import type { Id } from "@/convex/_generated/dataModel";
 import { Button } from "@/components/ui/button";
@@ -569,6 +570,25 @@ function RegistrationLimitsSection({ event }: { event: EventDoc }) {
   );
 }
 
+const ALLOWLIST_ONLY_DESCRIPTION =
+  "Check each verified email against the Allowlist before it can register, join the waitlist or pay. Existing registrations stay.";
+
+function AllowlistSetupNotice({ allowlistOnly }: { allowlistOnly: boolean }) {
+  const settingsLink = (
+    <TextLink underline="always" render={<Link to="/dashboard/settings/allowlist" />}>
+      Settings
+    </TextLink>
+  );
+
+  return allowlistOnly ? (
+    <Text variant="error" as="span">
+      No one can register until the Allowlist URL and secret are saved in {settingsLink}.
+    </Text>
+  ) : (
+    <>Save the Allowlist URL and secret in {settingsLink} first.</>
+  );
+}
+
 function AllowlistSection({ event }: { event: EventDoc }) {
   const update = useMutation(api.events.update);
   const { data: allowlist } = useQuery(convexQuery(api.allowlist.getSettings, {}));
@@ -581,16 +601,10 @@ function AllowlistSection({ event }: { event: EventDoc }) {
           label="Allowlist only"
           htmlFor="allowlist-only"
           description={
-            ready || event.allowlistOnly ? (
-              "Check each verified email against the Allowlist before it can register, join the waitlist or pay. Existing registrations stay."
+            ready || allowlist === undefined ? (
+              ALLOWLIST_ONLY_DESCRIPTION
             ) : (
-              <>
-                Save the Allowlist URL and secret in{" "}
-                <TextLink underline="always" render={<Link to="/dashboard/settings/allowlist" />}>
-                  Settings
-                </TextLink>{" "}
-                first.
-              </>
+              <AllowlistSetupNotice allowlistOnly={event.allowlistOnly} />
             )
           }
           control="compact"

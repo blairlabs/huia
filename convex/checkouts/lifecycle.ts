@@ -514,7 +514,7 @@ export const prepare = internalMutation({
     discountCode: v.optional(v.string()),
     submissionKey: v.string(),
     verificationCode: v.string(),
-    allowlistChecked: v.boolean(),
+    allowlistRevision: v.union(v.number(), v.null()),
   },
   handler: async (ctx, args) => {
     const submissionKey = args.submissionKey.trim();
@@ -530,10 +530,6 @@ export const prepare = internalMutation({
     });
 
     if (check.kind === "code-rejected") return check;
-
-    const gate = await allowlistGate(ctx, draft.event, draft.email, args.allowlistChecked);
-
-    if (gate) return gate;
 
     const now = Date.now();
     const forSubmission = await loadAttemptsForSubmission(ctx, draft.event._id, submissionKey);
@@ -562,6 +558,10 @@ export const prepare = internalMutation({
     if (await findConflictingRegistration(ctx, draft.event, draft.email)) {
       return { kind: "already-registered" as const };
     }
+
+    const gate = await allowlistGate(ctx, draft.event, draft.email, args.allowlistRevision);
+
+    if (gate) return gate;
 
     const attempts = await loadAllowedAttempts(ctx, draft, forSubmission, now);
 

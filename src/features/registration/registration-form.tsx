@@ -123,12 +123,14 @@ function FullAfterVerification({
   email,
   code,
   onJoined,
+  onNotAllowlisted,
 }: {
   eventSlug: string;
   name: string;
   email: string;
   code: string;
   onJoined: () => void;
+  onNotAllowlisted: (refusal: NotAllowlisted) => void;
 }) {
   const join = useAction(api.waitlist.join);
   const [joining, setJoining] = useState(false);
@@ -139,13 +141,16 @@ function FullAfterVerification({
     try {
       const result = await join({ eventSlug, name, email, verificationCode: code });
 
-      if (result.kind === "joined") {
-        onJoined();
-
-        return;
+      switch (result.kind) {
+        case "joined":
+          onJoined();
+          break;
+        case "not-allowlisted":
+          onNotAllowlisted(result);
+          break;
+        default:
+          toast.error(submissionRefusalMessage(result));
       }
-
-      toast.error(submissionRefusalMessage(result));
     } catch (err) {
       toastError(err, "Could not join waitlist");
     } finally {
@@ -442,6 +447,7 @@ export function RegistrationForm({
             }}
             onChangeEmail={() => setStep({ kind: "details" })}
             onJoinedWaitlist={(name) => setStep({ kind: "joined-waitlist", name })}
+            onNotAllowlisted={(refusal) => setStep({ kind: "not-allowlisted", refusal })}
           />
         </AnimatedHeight>
       </Stack>
@@ -457,6 +463,7 @@ function RegistrationStepPanel({
   onResend,
   onChangeEmail,
   onJoinedWaitlist,
+  onNotAllowlisted,
 }: {
   step: RegistrationStep;
   eventSlug: string;
@@ -465,6 +472,7 @@ function RegistrationStepPanel({
   onResend: () => Promise<void>;
   onChangeEmail: () => void;
   onJoinedWaitlist: (name: string) => void;
+  onNotAllowlisted: (refusal: NotAllowlisted) => void;
 }) {
   switch (step.kind) {
     case "details":
@@ -488,6 +496,7 @@ function RegistrationStepPanel({
           email={step.email}
           code={step.code}
           onJoined={() => onJoinedWaitlist(step.name)}
+          onNotAllowlisted={onNotAllowlisted}
         />
       );
     case "not-allowlisted":

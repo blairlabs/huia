@@ -12,7 +12,6 @@ import {
   SettingsRow,
   SettingsSection,
 } from "@/components/settings/settings-layout";
-import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { formatDateTime } from "@/lib/format";
@@ -103,26 +102,26 @@ function SecretRow({ hasSecret }: { hasSecret: boolean }) {
         )}
       </SettingsRow>
       {revealed ? (
-        <div className="px-4 py-3.5">
-          <Alert variant="info">
-            <AlertTitle>Copy the secret now. It won't be shown again.</AlertTitle>
-            <AlertDescription>
-              <Row gap={2}>
-                <Input
-                  size="sm"
-                  readOnly
-                  value={revealed}
-                  aria-label="Allowlist secret"
-                  className="font-mono"
-                  onFocus={(event) => event.currentTarget.select()}
-                />
-                <Button size="sm" variant="outline" onClick={() => void copySecret(revealed)}>
-                  Copy
-                </Button>
-              </Row>
-            </AlertDescription>
-          </Alert>
-        </div>
+        <SettingsRow
+          label="New secret"
+          htmlFor="allowlist-secret"
+          description="Copy it now. It won't be shown again."
+          control="block"
+        >
+          <Row gap={2}>
+            <Input
+              id="allowlist-secret"
+              size="sm"
+              readOnly
+              value={revealed}
+              className="font-mono"
+              onFocus={(event) => event.currentTarget.select()}
+            />
+            <Button size="sm" variant="outline" onClick={() => void copySecret(revealed)}>
+              Copy
+            </Button>
+          </Row>
+        </SettingsRow>
       ) : null}
     </>
   );

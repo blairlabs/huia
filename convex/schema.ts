@@ -591,6 +591,7 @@ export default defineSchema({
     orgId: v.id("organizations"),
     url: v.optional(v.string()),
     secret: v.optional(v.string()),
+    revision: v.number(),
     refusalMessage: v.optional(v.string()),
     refusalLinkUrl: v.optional(v.string()),
     lastError: v.optional(v.string()),

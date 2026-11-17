@@ -54,8 +54,8 @@ export const createCheckout = action({
   handler: async (ctx, args): Promise<CreateCheckoutResult> => {
     const prep = await runWithAllowlist(
       ctx,
-      async (allowlistChecked) =>
-        await ctx.runMutation(internal.checkouts.lifecycle.prepare, { ...args, allowlistChecked }),
+      async (allowlistRevision) =>
+        await ctx.runMutation(internal.checkouts.lifecycle.prepare, { ...args, allowlistRevision }),
     );
 
     if (prep.kind !== "paid") return prep;

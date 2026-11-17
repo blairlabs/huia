@@ -180,9 +180,9 @@ export const completeJoin = zInternalMutation({
     name: personNameSchema,
     email: personEmailSchema,
     verificationCode: verificationCodeSchema,
-    allowlistChecked: z.boolean(),
+    allowlistRevision: z.number().nullable(),
   }),
-  handler: async (ctx, { allowlistChecked, ...args }) => {
+  handler: async (ctx, { allowlistRevision, ...args }) => {
     const { event } = await requirePublicEventBySlug(ctx, args.eventSlug);
 
     if (!canJoinWaitlist(event)) {
@@ -204,16 +204,16 @@ export const completeJoin = zInternalMutation({
 
     if (check.kind === "code-rejected") return check;
 
-    const gate = await allowlistGate(ctx, event, email, allowlistChecked);
-
-    if (gate) return gate;
-
-    await consumeVerificationCode(ctx, check.verificationCodeId);
-
     const existing = await ctx.db
       .query("waitlistEntries")
       .withIndex("by_event_and_email", (q) => q.eq("eventId", event._id).eq("email", email))
       .unique();
+
+    const gate = existing ? null : await allowlistGate(ctx, event, email, allowlistRevision);
+
+    if (gate) return gate;
+
+    await consumeVerificationCode(ctx, check.verificationCodeId);
 
     if (existing) {
       await applyWaitlistNotificationEvent(ctx, existing, { type: "rejoined", at: now });
@@ -262,8 +262,8 @@ export const join = action({
   handler: async (ctx, args): Promise<JoinResult> =>
     await runWithAllowlist(
       ctx,
-      async (allowlistChecked) =>
-        await ctx.runMutation(internal.waitlist.completeJoin, { ...args, allowlistChecked }),
+      async (allowlistRevision) =>
+        await ctx.runMutation(internal.waitlist.completeJoin, { ...args, allowlistRevision }),
     ),
 });
 

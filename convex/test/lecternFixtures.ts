@@ -295,7 +295,7 @@ export async function joinWaitlistVerified(t: TestConvexApp, args: JoinArgs) {
 
 type PrepareArgs = Omit<
   FunctionArgs<typeof internal.checkouts.lifecycle.prepare>,
-  "verificationCode" | "allowlistChecked"
+  "verificationCode" | "allowlistRevision"
 >;
 
 export async function prepareVerified(t: TestConvexApp, args: PrepareArgs) {
@@ -307,7 +307,7 @@ export async function prepareVerified(t: TestConvexApp, args: PrepareArgs) {
   const outcome = await t.mutation(internal.checkouts.lifecycle.prepare, {
     ...args,
     verificationCode,
-    allowlistChecked: false,
+    allowlistRevision: null,
   });
 
   if (outcome.kind !== "registered" && outcome.kind !== "paid") throw outcomeError(outcome);

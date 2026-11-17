@@ -2,7 +2,9 @@
 import { execFileSync, spawn, spawnSync } from "node:child_process";
 import { createHash } from "node:crypto";
 import { existsSync, mkdirSync, readFileSync, renameSync, statSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
 import path from "node:path";
+import { acquireMachineLock } from "./lib/machineLock.ts";
 
 const ROOT = path.resolve(import.meta.dirname, "..");
 const REF = process.argv[2] ?? "origin/main";
@@ -20,6 +22,7 @@ const FORMAT_IGNORED =
   /^\.agents\/|^\.claude\/|^tools\/oxlint\/anti-slop\/|_generated\/|^src\/routeTree\.gen\.ts$/u;
 
 const CACHE = path.join(ROOT, "node_modules/.cache/check-changed.json");
+const LOCK = path.join(tmpdir(), "lectern-check-changed.lock");
 const MAX_BUFFER = 256 * 1024 * 1024;
 
 type Step = { name: string; args: ReadonlyArray<string> };
@@ -243,6 +246,12 @@ async function main(): Promise<void> {
   if (!codeChanged && !configChanged && !contextChanged) {
     skipped.push("tests: no code, config or measured agent docs changed");
   }
+
+  await acquireMachineLock(LOCK, ROOT, (holder) => {
+    console.log(
+      `check:changed: waiting for the run in ${holder.label} (pid ${holder.pid}); two at once exhaust memory.`,
+    );
+  });
 
   const results = await Promise.all(steps.map((step) => runStep(step)));
   const summary = ["check:changed summary"];

@@ -5,9 +5,6 @@ import { describe, expect, it } from "vite-plus/test";
 
 const styles = readFileSync(new URL("./styles.css", import.meta.url), "utf8");
 
-const palette =
-  /--color-(?:slate|gray|zinc|neutral|stone|red|orange|amber|yellow|lime|green|emerald|teal|cyan|sky|blue|indigo|violet|purple|fuchsia|pink|rose)-\d+/;
-
 describe("Lectern colour theme", () => {
   it("removes Tailwind palette utilities while retaining semantic and black/white utilities", async () => {
     const tailwindTheme = readFileSync(
@@ -19,7 +16,12 @@ describe("Lectern colour theme", () => {
       `${tailwindTheme}\n${styles.replaceAll(/^@import .*;$/gm, "")}\n@tailwind utilities;`,
     );
 
+    const paletteNames = [
+      ...new Set([...tailwindTheme.matchAll(/--color-([a-z]+)-500:/g)].map((match) => match[1])),
+    ];
+
     const css = compiler.build([
+      ...paletteNames.map((name) => `bg-${name}-500`),
       "bg-red-500",
       "text-neutral-800",
       "bg-hero",
@@ -34,7 +36,11 @@ describe("Lectern colour theme", () => {
     expect(css).toContain(".bg-background");
     expect(css).toContain(".text-white");
     expect(css).toContain(".bg-black\\/32");
-    expect(styles).not.toMatch(palette);
+
+    for (const name of paletteNames) {
+      expect(css).not.toContain(`.bg-${name}-500`);
+      expect(styles).not.toContain(`--color-${name}-`);
+    }
   });
 
   it("keeps the overview hero's dedicated dark colour independent of the theme", () => {

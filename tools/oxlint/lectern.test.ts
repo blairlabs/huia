@@ -1,6 +1,6 @@
 // @vitest-environment node
 import { execFileSync } from "node:child_process";
-import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import { afterAll, beforeAll, describe, expect, it } from "vite-plus/test";
@@ -34,7 +34,22 @@ const boundaryRouteSource = Array.from(
   (_, index) => `const line${index + 1} = ${index + 1};`,
 ).join("\n");
 
+const tailwindTheme = readFileSync(
+  path.join(repoRoot, "node_modules/tailwindcss/theme.css"),
+  "utf8",
+);
+
+const paletteNames = [
+  ...new Set([...tailwindTheme.matchAll(/--color-([a-z]+)-500:/g)].map((match) => match[1])),
+];
+
 const FIXTURES: Record<string, { rule: (typeof RULES)[number]; source: string }> = {
+  "src/components/palette-examples.ts": {
+    rule: "design-token-colors",
+    source: paletteNames
+      .map((name) => `const ${name} = "bg-${name}-500 var(--color-${name}-200)"; // bad`)
+      .join("\n"),
+  },
   "src/components/color-examples.tsx": {
     rule: "design-token-colors",
     source: `
@@ -46,6 +61,8 @@ const arbitraryNamed = "bg-[red] text-primary"; // bad
 const arbitraryPurple = "text-[rebeccapurple]"; // bad
 const arbitraryKeyword = "bg-[transparent] text-[currentColor] bg-[var(--hero)]";
 const borderColor = { borderTopColor: "#ff0000" }; // bad
+const outline = { outline: "1px solid red" }; // bad
+const accent = { accentColor: "#f00" }; // bad
 const namedBorder = { borderBlockEnd: "1px solid coral" }; // bad
 const borderShorthand = { borderInlineStart: "1px solid #ff0000" }; // bad
 const directional = "!border-t-red-500"; // bad

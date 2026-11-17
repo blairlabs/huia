@@ -19,20 +19,25 @@ export function BadgeSheetDocument({
   config,
   measure,
 }: {
-  participants: BadgeParticipant[];
+  participants: (BadgeParticipant | undefined)[];
   branding: BadgeBranding;
   config: BadgeConfig;
   measure: BadgeTextMeasurer;
 }) {
-  const sheet = badgeSheet(config, participants, (participant) => participant.id);
+  const badges = participants.map((participant, index) => ({
+    participant,
+    key: participant?.id ?? `placeholder-${index}`,
+  }));
+
+  const sheet = badgeSheet(config, badges, (badge) => badge.key);
 
   return (
     <Document>
       {sheet.pages.map((page) => (
         <Page key={page.key} size={[sheet.widthPt, sheet.heightPt]}>
-          {page.badges.map(({ item: participant, rect }) => (
+          {page.badges.map(({ item: { participant, key }, rect }) => (
             <BadgePdf
-              key={participant.id}
+              key={key}
               rect={rect}
               layout={computeBadgeLayout({ config, branding, participant, measure })}
             />

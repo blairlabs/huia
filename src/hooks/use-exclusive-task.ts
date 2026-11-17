@@ -1,28 +1,32 @@
 import { useCallback, useReducer, useRef } from "react";
 
-export type ExclusiveTaskState<TTask extends string> = { kind: "idle" } | { kind: TTask };
+export type ExclusiveTask = { kind: string };
 
-export type ExclusiveTaskEvent<TTask extends string> =
+export type ExclusiveTaskState<TTask extends ExclusiveTask> = { kind: "idle" } | TTask;
+
+export type ExclusiveTaskEvent<TTask extends ExclusiveTask> =
   | { type: "task-started"; task: TTask }
   | { type: "task-settled" };
 
-export function initialExclusiveTaskState<TTask extends string>(): ExclusiveTaskState<TTask> {
+export function initialExclusiveTaskState<
+  TTask extends ExclusiveTask,
+>(): ExclusiveTaskState<TTask> {
   return { kind: "idle" };
 }
 
-export function exclusiveTaskReducer<TTask extends string>(
+export function exclusiveTaskReducer<TTask extends ExclusiveTask>(
   state: ExclusiveTaskState<TTask>,
   event: ExclusiveTaskEvent<TTask>,
 ): ExclusiveTaskState<TTask> {
   switch (event.type) {
     case "task-started":
-      return state.kind === "idle" ? { kind: event.task } : state;
+      return state.kind === "idle" ? event.task : state;
     case "task-settled":
       return { kind: "idle" };
   }
 }
 
-export function useExclusiveTask<TTask extends string>() {
+export function useExclusiveTask<TTask extends ExclusiveTask>() {
   const [state, dispatch] = useReducer(
     exclusiveTaskReducer<TTask>,
     initialExclusiveTaskState<TTask>(),

@@ -5,25 +5,29 @@ import { useQuery } from "@tanstack/react-query";
 import { convexQuery } from "@convex-dev/react-query";
 import type { FunctionReturnType } from "convex/server";
 import { toast, toastError } from "@/lib/toast";
-import { DownloadIcon, PrinterIcon } from "lucide-react";
+import { FileCheckIcon, PrinterIcon } from "lucide-react";
 import { api } from "@/convex/_generated/api";
 import type { Id } from "@/convex/_generated/dataModel";
-import { asId } from "@/lib/ids";
 import { Alert } from "@/components/ui/alert";
 import { Button } from "@/components/ui/button";
 import { Card, CardPanel, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { Spinner } from "@/components/ui/spinner";
-import { Row, Stack } from "@/components/layout";
+import { Stack } from "@/components/layout";
 import { Text } from "@/components/text";
 import { PrintablesSkeleton } from "@/features/printables/printables-skeleton";
-import { ParticipantPicker } from "@/features/printables/participant-picker";
 import { PrintablesCustomizer } from "@/features/printables/printables-customizer";
 import { generateBadgePdfBlob } from "@/features/printables/pdf/generate-pdf";
 import { normalizeBadgeExportConfig } from "@/features/printables/export-config";
 import { printPdfBlob } from "@/features/printables/print-pdf";
+import { savedBadgeConfig, testSheetParticipants } from "@/features/printables/badge-print-output";
+import { useBadgePrint } from "@/features/printables/use-badge-print";
+import { PreviewParticipantPicker } from "@/features/printables/preview-participant-picker";
 import { useRasterizedLogos } from "@/features/printables/use-rasterized-logos";
-import { DEFAULT_BADGE_CONFIG } from "@/features/printables/printable-types";
-import type { BadgeBranding, BadgeConfig } from "@/features/printables/printable-types";
+import type {
+  BadgeBranding,
+  BadgeConfig,
+  BadgeParticipant,
+} from "@/features/printables/printable-types";
 import { DEFAULT_LINE_TEXT_COLOR } from "@/features/printables/badge-layout";
 import { badgeBrandingFor } from "@/features/printables/badge-branding";
 import { resolveParticipant, templateToConfig } from "@/features/printables/badge-template-config";
@@ -32,9 +36,10 @@ import type { ParticipantField, Registration } from "@/features/participants/par
 import { useAppForm } from "@/components/forms/form";
 import { UnsavedChangesGuard } from "@/components/forms/unsaved-changes-guard";
 import { resetIfUnedited, useSyncedForm } from "@/hooks/use-synced-form";
-import type { EventDoc, OrgDoc } from "@/lib/convex-queries";
+import type { OrgDoc } from "@/lib/convex-queries";
 import { useEvent } from "@/lib/use-event";
 import { useOrg } from "@/lib/use-org";
+import { asId } from "@/lib/ids";
 import { useExclusiveTask } from "@/hooks/use-exclusive-task";
 
 const BadgePreview = lazy(() =>
@@ -45,39 +50,7 @@ const BadgePreview = lazy(() =>
 
 type Template = FunctionReturnType<typeof api.printables.getTemplate>;
 
-function slugifyFilename(name: string): string {
-  return (
-    name
-      .toLowerCase()
-      .replaceAll(/[^a-z0-9]+/g, "-")
-      .replaceAll(/^-+|-+$/g, "") || "badges"
-  );
-}
-
-function initialSelection(
-  registrations: Registration[],
-  ids: string | undefined,
-): Set<Id<"registrations">> {
-  const preselected = ids
-    ?.split(",")
-    .filter(Boolean)
-    .map((id) => asId<"registrations">(id));
-
-  const valid = new Set(registrations.map((r) => r._id));
-
-  const initial =
-    preselected && preselected.length > 0
-      ? preselected.filter((id) => valid.has(id))
-      : registrations.map((r) => r._id);
-
-  return new Set(initial);
-}
-
-function savedTemplateConfig(template: Template): BadgeConfig {
-  return template ? templateToConfig(template) : DEFAULT_BADGE_CONFIG;
-}
-
-export function PrintablesPage({ ids }: { ids: string | undefined }) {
+export function PrintablesPage() {
   const { eventId, event } = useEvent();
   const { org } = useOrg();
   const { data: template } = useQuery(convexQuery(api.printables.getTemplate, { eventId }));
@@ -103,35 +76,32 @@ export function PrintablesPage({ ids }: { ids: string | undefined }) {
   return (
     <PrintablesEditor
       eventId={eventId}
-      event={event}
       org={org}
       template={template}
       registrations={registrations.rows}
+      participantCount={registrations.total ?? registrations.rows.length}
       fields={fields}
-      ids={ids}
     />
   );
 }
 
 function PrintablesEditor({
   eventId,
-  event,
   org,
   template,
   registrations,
+  participantCount,
   fields,
-  ids,
 }: {
   eventId: Id<"events">;
-  event: EventDoc;
   org: OrgDoc;
   template: Template;
   registrations: Registration[];
+  participantCount: number;
   fields: ParticipantField[];
-  ids: string | undefined;
 }) {
   const saveTemplate = useMutation(api.printables.saveTemplate);
-  const savedConfig = useMemo(() => savedTemplateConfig(template), [template]);
+  const savedConfig = useMemo(() => savedBadgeConfig(template), [template]);
 
   const form = useAppForm({
     defaultValues: savedConfig,
@@ -158,13 +128,36 @@ function PrintablesEditor({
 
   useSyncedForm(form, template?.updatedAt, eventId, () => savedConfig);
 
-  const [selected, setSelected] = useState<Set<Id<"registrations">>>(() =>
-    initialSelection(registrations, ids),
+  const { printBadges, batchOutput } = useBadgePrint();
+  const testSheetTask = useExclusiveTask<{ kind: "printing-test-sheet" }>();
+  const printingTestSheet = testSheetTask.state.kind === "printing-test-sheet";
+  const busy = printingTestSheet || batchOutput !== null;
+
+  const participants = useMemo(
+    () => registrations.map((reg) => resolveParticipant(reg, fields)),
+    [registrations, fields],
   );
 
-  const exportTask = useExclusiveTask<"downloading" | "printing">();
-  const downloading = exportTask.state.kind === "downloading";
-  const printing = exportTask.state.kind === "printing";
+  const [pickedParticipant, setPickedParticipant] = useState<BadgeParticipant | null>(null);
+
+  const { data: livePicked } = useQuery(
+    convexQuery(
+      api.registrations.exportByIds,
+      pickedParticipant
+        ? { eventId, registrationIds: [asId<"registrations">(pickedParticipant.id)] }
+        : "skip",
+    ),
+  );
+
+  const previewParticipant = useMemo(() => {
+    if (participants.length === 0) return undefined;
+
+    if (livePicked === undefined) return pickedParticipant ?? participants[0];
+
+    const [registration] = livePicked;
+
+    return registration ? resolveParticipant(registration, fields) : participants[0];
+  }, [participants, livePicked, pickedParticipant, fields]);
 
   const rawSponsorLogoUrls = useMemo(
     () => template?.sponsorLogos.map((logo) => logo.url) ?? [],
@@ -178,51 +171,12 @@ function PrintablesEditor({
     [org.accentColor, logos],
   );
 
-  const selectedRegistrations = useMemo(
-    () => registrations.filter((reg) => selected.has(reg._id)),
-    [registrations, selected],
-  );
-
   const draftConfig = useSelector(form.store, (state) => state.values);
   const draftError = useMemo(() => firstBadgeConfigError(draftConfig), [draftConfig]);
 
-  const canGenerate = selectedRegistrations.length > 0 && draftError === null;
-
-  async function exportConfig(action: "download" | "print", draft: BadgeConfig) {
-    if (selectedRegistrations.length === 0) return;
-    const participants = selectedRegistrations.map((reg) => resolveParticipant(reg, fields));
-    const config = normalizeBadgeExportConfig(draft);
-
-    await exportTask.run(action === "download" ? "downloading" : "printing", async () => {
-      try {
-        const blob = await generateBadgePdfBlob({
-          participants,
-          branding: brandingFor(config),
-          config,
-        });
-
-        if (action === "download") {
-          const url = URL.createObjectURL(blob);
-          const link = document.createElement("a");
-          link.href = url;
-          link.download = `${slugifyFilename(event.name)}-badges.pdf`;
-          link.click();
-          URL.revokeObjectURL(url);
-        } else {
-          printPdfBlob(blob);
-        }
-      } catch (err) {
-        toastError(
-          err,
-          action === "download" ? "Could not generate badges" : "Could not print badges",
-        );
-      }
-    });
-  }
-
-  function requestExport(action: "download" | "print") {
-    if (selectedRegistrations.length === 0) return;
-    const error = firstBadgeConfigError(form.state.values);
+  async function printTestSheet() {
+    const draft = form.state.values;
+    const error = firstBadgeConfigError(draft);
 
     if (error) {
       toast.error(error);
@@ -230,24 +184,32 @@ function PrintablesEditor({
       return;
     }
 
-    void exportConfig(action, form.state.values);
+    const config = normalizeBadgeExportConfig(draft);
+
+    await testSheetTask.run({ kind: "printing-test-sheet" }, async () => {
+      try {
+        const blob = await generateBadgePdfBlob({
+          participants: testSheetParticipants(config, participants),
+          branding: brandingFor(config),
+          config,
+        });
+
+        printPdfBlob(blob);
+      } catch (err) {
+        toastError(err, "Could not print test sheet");
+      }
+    });
   }
 
   return (
     <Stack gap={6}>
       <Stack gap={1}>
         <Text variant="title">Printables</Text>
-        <Text variant="muted">Generate name badges for your participants.</Text>
+        <Text variant="muted">Design the Badge Template for this Event&apos;s Participants.</Text>
       </Stack>
 
       <div className="grid items-start gap-6 lg:grid-cols-[1fr_22rem]">
         <Stack gap={6} className="min-w-0">
-          <ParticipantPicker
-            registrations={registrations}
-            selected={selected}
-            onChange={setSelected}
-          />
-
           <PrintablesCustomizer
             form={form}
             eventId={eventId}
@@ -269,7 +231,14 @@ function PrintablesEditor({
             <CardHeader>
               <CardTitle>Preview</CardTitle>
             </CardHeader>
-            <CardPanel>
+            <CardPanel className="flex flex-col gap-4">
+              <PreviewParticipantPicker
+                eventId={eventId}
+                fields={fields}
+                participants={participants}
+                value={previewParticipant}
+                onChange={setPickedParticipant}
+              />
               <form.Subscribe selector={(state) => state.values}>
                 {(liveConfig) => (
                   <Suspense
@@ -279,7 +248,11 @@ function PrintablesEditor({
                       </div>
                     }
                   >
-                    <BadgePreview branding={brandingFor(liveConfig)} config={liveConfig} />
+                    <BadgePreview
+                      branding={brandingFor(liveConfig)}
+                      config={liveConfig}
+                      participant={previewParticipant}
+                    />
                   </Suspense>
                 )}
               </form.Subscribe>
@@ -288,32 +261,28 @@ function PrintablesEditor({
 
           <Card>
             <CardHeader>
-              <CardTitle>Download</CardTitle>
-              <CardDescription>Generate a print-ready PDF.</CardDescription>
+              <CardTitle>Print</CardTitle>
+              <CardDescription>
+                A test sheet uses your current edits. All badges use the saved Badge Template.
+              </CardDescription>
             </CardHeader>
             <CardPanel className="flex flex-col gap-3">
-              {draftError && selectedRegistrations.length > 0 ? (
-                <Alert variant="error">{draftError}</Alert>
-              ) : null}
-              <Row gap={2} className="w-full">
-                <Button
-                  variant="outline"
-                  className="flex-1"
-                  onClick={() => requestExport("print")}
-                  disabled={printing || downloading || !canGenerate}
-                >
-                  <PrinterIcon size={16} />
-                  {printing ? "Printing…" : "Print"}
-                </Button>
-                <Button
-                  className="flex-1"
-                  onClick={() => requestExport("download")}
-                  disabled={downloading || printing || !canGenerate}
-                >
-                  <DownloadIcon size={16} />
-                  {downloading ? "Generating…" : "Download PDF"}
-                </Button>
-              </Row>
+              {draftError ? <Alert variant="error">{draftError}</Alert> : null}
+              <Button
+                variant="outline"
+                onClick={() => void printTestSheet()}
+                disabled={busy || draftError !== null}
+              >
+                <FileCheckIcon size={16} />
+                {printingTestSheet ? "Printing…" : "Print test sheet"}
+              </Button>
+              <Button
+                onClick={() => void printBadges({ kind: "all" }, "print")}
+                disabled={busy || participantCount === 0}
+              >
+                <PrinterIcon size={16} />
+                {batchOutput === "print" ? "Printing…" : `Print all badges (${participantCount})`}
+              </Button>
             </CardPanel>
           </Card>
         </Stack>

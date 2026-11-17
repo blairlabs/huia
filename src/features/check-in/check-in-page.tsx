@@ -15,7 +15,7 @@ import { Text } from "@/components/text";
 import { UndoCheckInDialog } from "@/features/check-in/undo-check-in-dialog";
 import { QrScanner } from "@/features/check-in/qr-scanner";
 import { useBadgePrint } from "@/features/printables/use-badge-print";
-import { useDebouncedValue } from "@/features/check-in/use-debounced-value";
+import { useDebouncedValue } from "@/hooks/use-debounced-value";
 import { useEvent } from "@/lib/use-event";
 import { EmptyState } from "@/components/empty-state";
 
@@ -41,7 +41,7 @@ function ManualLookupEmptyState({ searching }: { searching: boolean }) {
 
 export function CheckInPage() {
   const { eventId } = useEvent();
-  const { printBadge, printingRegistrationId } = useBadgePrint(eventId);
+  const { printBadge, printingRegistrationId } = useBadgePrint();
   const [search, setSearch] = useState("");
   const debouncedSearch = useDebouncedValue(search.trim(), 250);
 

@@ -1,5 +1,4 @@
 import { useMemo, useState } from "react";
-import { Link } from "@tanstack/react-router";
 import { useConvex, useAction, useMutation } from "convex/react";
 import { useQuery } from "@tanstack/react-query";
 import { convexQuery } from "@convex-dev/react-query";
@@ -46,6 +45,7 @@ import { emailSuppressionMessage } from "@/shared/email-suppression";
 import { DeleteParticipantDialog } from "@/features/participants/delete-participant-dialog";
 import { EditParticipantDialog } from "@/features/participants/edit-participant-dialog";
 import { FieldValueCell } from "@/features/participants/field-value-cell";
+import { PrintBadgesDialog } from "@/features/participants/print-badges-dialog";
 import { ImportParticipantsDialog } from "@/features/participants/import-participants-dialog";
 import {
   buildParticipantsCsv,
@@ -274,12 +274,13 @@ export function ParticipantsDataTable({
   fields: ParticipantField[];
 }) {
   const convex = useConvex();
-  const { printBadge, printingRegistrationId } = useBadgePrint(eventId);
+  const { printBadge, printBadges, printingRegistrationId, batchOutput } = useBadgePrint();
   const [sorting, setSorting] = useState<SortingState>([]);
   const [globalFilter, setGlobalFilter] = useState("");
   const [columnFilters, setColumnFilters] = useState<ColumnFiltersState>([]);
   const [columnVisibility, setColumnVisibility] = useState<ColumnVisibilityState>({});
   const [bulkDeleteOpen, setBulkDeleteOpen] = useState(false);
+  const [printBadgesOpen, setPrintBadgesOpen] = useState(false);
 
   const columns = useMemo(
     () => [
@@ -313,6 +314,8 @@ export function ParticipantsDataTable({
   });
 
   const { selectedIds, selectedCount, clearSelection, setSelectedIds } = useBulkSelection(table);
+
+  const selectedRegistrations = table.getFilteredSelectedRowModel().rows.map((row) => row.original);
 
   const activeStatus = getColumnFilterValue(
     columnFilters,
@@ -380,17 +383,7 @@ export function ParticipantsDataTable({
           exportDisabled={exportingAll}
           onDelete={() => setBulkDeleteOpen(true)}
         >
-          <Button
-            variant="outline"
-            size="sm"
-            render={
-              <Link
-                to="/dashboard/events/$event/printables"
-                params={{ event: eventId }}
-                search={{ ids: selectedIds.join(",") }}
-              />
-            }
-          >
+          <Button variant="outline" size="sm" onClick={() => setPrintBadgesOpen(true)}>
             <PrinterIcon size={16} />
             Print badges
           </Button>
@@ -414,6 +407,15 @@ export function ParticipantsDataTable({
         onOpenChange={setBulkDeleteOpen}
         onDeleted={clearSelection}
         onPartial={setSelectedIds}
+      />
+      <PrintBadgesDialog
+        eventId={eventId}
+        registrations={selectedRegistrations}
+        open={printBadgesOpen}
+        onOpenChange={setPrintBadgesOpen}
+        printBadges={printBadges}
+        batchOutput={batchOutput}
+        busy={batchOutput !== null || printingRegistrationId !== null}
       />
     </DataTablePage>
   );

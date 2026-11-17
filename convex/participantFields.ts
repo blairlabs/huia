@@ -37,10 +37,6 @@ async function requireEventFields(
   return { event, fields };
 }
 
-function sortFields(fields: Doc<"participantFields">[]) {
-  return fields.toSorted((a, b) => a.order - b.order);
-}
-
 function fieldHasStoredAnswers(field: Doc<"participantFields">): boolean {
   return field.answerCount > 0;
 }
@@ -128,9 +124,7 @@ export const listForEvent = query({
 
     const hasAnswers = await fieldAnswerLock(ctx, eventId);
 
-    return sortFields(result.fields).map((field) =>
-      Object.assign(field, { hasAnswers: hasAnswers(field) }),
-    );
+    return result.fields.map((field) => Object.assign(field, { hasAnswers: hasAnswers(field) }));
   },
 });
 
@@ -141,7 +135,7 @@ export const listForParticipantTable = query({
 
     if (!result) return [];
 
-    return sortFields(result.fields)
+    return result.fields
       .map((field) => Object.assign(field, { hasAnswers: fieldHasStoredAnswers(field) }))
       .filter((field) => isActiveParticipantField(field) || field.hasAnswers);
   },
@@ -247,7 +241,7 @@ export const reorder = mutation({
   args: { eventId: v.id("events"), fieldIds: v.array(v.id("participantFields")) },
   handler: async (ctx, { eventId, fieldIds }) => {
     await requireEventEditable(ctx, eventId);
-    const fields = sortFields(await listParticipantFields(ctx, eventId));
+    const fields = await listParticipantFields(ctx, eventId);
     const active = fields.filter(isActiveParticipantField);
     const activeIds = new Set(active.map((field) => field._id));
 

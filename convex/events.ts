@@ -201,9 +201,9 @@ async function publicEventPayload(
     submissionKey,
   }: { org: Doc<"organizations">; event: Doc<"events">; submissionKey?: string },
 ) {
-  const fields = (await listActiveParticipantFields(ctx, event._id))
-    .filter((field) => field.filledBy !== "admin")
-    .toSorted((a, b) => a.order - b.order);
+  const fields = (await listActiveParticipantFields(ctx, event._id)).filter(
+    (field) => field.filledBy !== "admin",
+  );
 
   const remaining = spotsRemaining(event);
   const ownSeatHolds = await countOwnSeatHolds(ctx, event._id, submissionKey);

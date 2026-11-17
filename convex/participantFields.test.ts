@@ -304,6 +304,18 @@ test("reordered Participant Fields reach the public registration form in the new
     second._id,
     archived._id,
   ]);
+
+  const compose = await asAdmin.query(api.communications.campaigns.composeData, {
+    eventId: event._id,
+  });
+
+  expect(compose?.variables.map((variable) => variable.key)).toEqual([
+    "name",
+    "email",
+    third.key,
+    first.key,
+    second.key,
+  ]);
 });
 
 test("a Participant Field reorder must list exactly the Event's active fields", async () => {

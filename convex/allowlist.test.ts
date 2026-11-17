@@ -286,6 +286,19 @@ test("an approval from a secret regenerated mid-check doesn't register", async (
   expect((await rows(t)).registrations).toEqual([]);
 });
 
+test("saving the same URL keeps a check in flight valid", async () => {
+  const { t, asAdmin, event } = await setUp();
+  await configure(asAdmin);
+
+  fetchMock.mockImplementation(async () => {
+    await asAdmin.mutation(api.allowlist.update, { url: ENDPOINT });
+
+    return new Response(JSON.stringify({ allowed: true }), { status: 200 });
+  });
+
+  await expect(register(t, event)).resolves.toMatchObject({ kind: "registered" });
+});
+
 test("the same error isn't rewritten within a minute", async () => {
   const { t, asAdmin, event } = await setUp();
   await configure(asAdmin);

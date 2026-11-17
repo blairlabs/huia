@@ -34,9 +34,12 @@ async function upsertAllowlist(
 ): Promise<void> {
   const existing = await findAllowlist(ctx, orgId);
   const updatedAt = Date.now();
-  const changesEndpoint = "url" in patch || "secret" in patch;
 
   if (existing) {
+    const changesEndpoint =
+      ("url" in patch && patch.url !== existing.url) ||
+      ("secret" in patch && patch.secret !== existing.secret);
+
     await ctx.db.patch("allowlists", existing._id, {
       ...patch,
       revision: changesEndpoint ? existing.revision + 1 : existing.revision,

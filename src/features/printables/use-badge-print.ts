@@ -22,6 +22,7 @@ import {
 import { generateBadgePdfBlob } from "@/features/printables/pdf/generate-pdf";
 import { printPdfBlob } from "@/features/printables/print-pdf";
 import { downloadBlob } from "@/lib/download";
+import { fetchInChunks } from "@/lib/chunk";
 import { reprintBadgeConfig } from "@/features/printables/reprint-config";
 import { rasterizeLogoSet } from "@/features/printables/use-rasterized-logos";
 import type { BadgeConfig } from "@/features/printables/printable-types";
@@ -136,10 +137,9 @@ export function useBadgePrint() {
             loadRegistrations: async () =>
               batch.kind === "all"
                 ? await loadAllRegistrations()
-                : await convex.query(api.registrations.exportByIds, {
-                    eventId,
-                    registrationIds: batch.registrationIds,
-                  }),
+                : await fetchInChunks(batch.registrationIds, ALL_REGISTRATIONS_PAGE_SIZE, (ids) =>
+                    convex.query(api.registrations.exportByIds, { eventId, registrationIds: ids }),
+                  ),
             configFor: batchBadgeConfig,
           });
 

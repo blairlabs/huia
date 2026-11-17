@@ -28,6 +28,9 @@ export function useTablePage<Row>({
   query: (paginationOpts: PaginationOptions) => PageQuery<Row>;
 }) {
   const [stack, setStack] = useState<CursorStack>({ resetKey, cursors: FIRST_PAGE });
+
+  if (stack.resetKey !== resetKey) setStack({ resetKey, cursors: FIRST_PAGE });
+
   const cursors = stack.resetKey === resetKey ? stack.cursors : FIRST_PAGE;
   const pageIndex = cursors.length - 1;
 
@@ -39,6 +42,7 @@ export function useTablePage<Row>({
   const { data, isPlaceholderData } = useQuery<PaginationResult<Row>>({
     queryKey,
     staleTime: Number.POSITIVE_INFINITY,
+    gcTime: 0,
     placeholderData: keepPreviousData,
   });
 

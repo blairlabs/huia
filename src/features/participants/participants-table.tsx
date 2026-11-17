@@ -459,7 +459,7 @@ export function ParticipantsDataTable({
             />
             <ColumnRadioFilter
               menuLabel="Check-in status"
-              value={search.checkIn ?? "all"}
+              value={searching ? "all" : (search.checkIn ?? "all")}
               options={statusOptions}
               labels={statusLabels}
               disabled={searching}

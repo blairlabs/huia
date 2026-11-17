@@ -20,6 +20,7 @@ function Waitlist() {
 
   return (
     <WaitlistDataTable
+      key={event._id}
       event={event}
       search={search}
       onSearchChange={(patch: WaitlistSearch) =>

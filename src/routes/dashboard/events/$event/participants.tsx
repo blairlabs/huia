@@ -30,6 +30,7 @@ function Participants() {
 
   return (
     <ParticipantsDataTable
+      key={event._id}
       event={event}
       fields={fields}
       search={search}

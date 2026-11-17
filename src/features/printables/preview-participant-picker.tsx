@@ -4,7 +4,6 @@ import { convexQuery } from "@convex-dev/react-query";
 import { api } from "@/convex/_generated/api";
 import type { Doc, Id } from "@/convex/_generated/dataModel";
 import { Stack } from "@/components/layout";
-import { Text } from "@/components/text";
 import { Label } from "@/components/ui/label";
 import {
   Combobox,
@@ -55,13 +54,7 @@ export function PreviewParticipantPicker({
     [matches, fields],
   );
 
-  if (participants.length === 0) {
-    return (
-      <Text variant="muted">
-        No Participants yet, so the preview shows each line&apos;s placeholders.
-      </Text>
-    );
-  }
+  if (participants.length === 0) return null;
 
   const items = typedTerm ? (searched ?? []) : participants;
   const searching = typedTerm !== "" && (typedTerm !== searchTerm || isFetching);

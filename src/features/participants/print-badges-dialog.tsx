@@ -12,13 +12,12 @@ import {
   DialogPopup,
   DialogTitle,
 } from "@/components/ui/dialog";
-import type { BadgeRegistration } from "@/features/printables/badge-template-config";
 import type { BadgePrintOutput } from "@/features/printables/badge-print-output";
 import type { BadgeBatch } from "@/features/printables/use-badge-print";
 
 export function PrintBadgesDialog({
   eventId,
-  registrations,
+  registrationIds,
   open,
   onOpenChange,
   printBadges,
@@ -26,17 +25,17 @@ export function PrintBadgesDialog({
   busy,
 }: {
   eventId: Id<"events">;
-  registrations: BadgeRegistration[];
+  registrationIds: Id<"registrations">[];
   open: boolean;
   onOpenChange: (open: boolean) => void;
   printBadges: (batch: BadgeBatch, output: BadgePrintOutput) => Promise<void>;
   batchOutput: BadgePrintOutput | null;
   busy: boolean;
 }) {
-  const count = registrations.length;
+  const count = registrationIds.length;
 
   async function run(output: BadgePrintOutput) {
-    await printBadges({ kind: "registrations", registrations }, output);
+    await printBadges({ kind: "selected", registrationIds }, output);
     onOpenChange(false);
   }
 

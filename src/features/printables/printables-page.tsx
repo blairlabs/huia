@@ -40,6 +40,8 @@ import type { OrgDoc } from "@/lib/convex-queries";
 import { useEvent } from "@/lib/use-event";
 import { useOrg } from "@/lib/use-org";
 import { asId } from "@/lib/ids";
+import { countRegistrations } from "@/shared/seats";
+import { TABLE_PAGE_SIZE } from "@/shared/table-page";
 import { useExclusiveTask } from "@/hooks/use-exclusive-task";
 
 const BadgePreview = lazy(() =>
@@ -56,7 +58,12 @@ export function PrintablesPage() {
   const { data: template } = useQuery(convexQuery(api.printables.getTemplate, { eventId }));
 
   const { data: registrations } = useQuery(
-    convexQuery(api.registrations.listForEvent, { eventId }),
+    convexQuery(api.registrations.listPage, {
+      eventId,
+      sort: "registered",
+      order: "desc",
+      paginationOpts: { numItems: TABLE_PAGE_SIZE, cursor: null },
+    }),
   );
 
   const { data: fields } = useQuery(
@@ -78,8 +85,8 @@ export function PrintablesPage() {
       eventId={eventId}
       org={org}
       template={template}
-      registrations={registrations.rows}
-      participantCount={registrations.total ?? registrations.rows.length}
+      registrations={registrations.page}
+      participantCount={countRegistrations(event)}
       fields={fields}
     />
   );

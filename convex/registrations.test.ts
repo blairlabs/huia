@@ -3,11 +3,11 @@ import { convexTest } from "convex-test";
 import { expect, test } from "vite-plus/test";
 import { api } from "@/convex/_generated/api";
 import type { Id } from "@/convex/_generated/dataModel";
-import { LIST_LIMIT } from "@/shared/limits";
 import { DEFAULT_TIME_ZONE, todayInTimeZone } from "@/shared/time-zone";
 import schema from "@/convex/schema";
 import { insertEvent, insertRegistration } from "@/convex/test/lecternFixtures";
 import type { TestConvexApp } from "@/convex/test/lecternFixtures";
+import { personIndexFields } from "@/convex/lib/tablePages";
 
 const modules = import.meta.glob(["./**/*.ts", "!./**/*.test.ts"]);
 
@@ -65,6 +65,10 @@ async function seedEventWithRegistrations(
         eventId,
         attendeeName: `Participant ${String(index).padStart(3, "0")}`,
         attendeeEmail: `participant${index}@example.com`,
+        ...personIndexFields(
+          `Participant ${String(index).padStart(3, "0")}`,
+          `participant${index}@example.com`,
+        ),
         fieldValues: {},
         createdDay: todayInTimeZone(DEFAULT_TIME_ZONE),
         updatedAt: Date.now(),
@@ -84,43 +88,6 @@ async function seedEventWithRegistrations(
     return { eventId, registrationIds };
   });
 }
-
-test("a list of exactly LIST_LIMIT rows is complete, not truncated", async () => {
-  const t = convexTest(schema, modules);
-  const { eventId } = await seedEventWithRegistrations(t, LIST_LIMIT);
-
-  const list = await t.withIdentity(identity).query(api.registrations.listForEvent, { eventId });
-
-  expect(list.rows).toHaveLength(LIST_LIMIT);
-  expect(list.total).toBe(LIST_LIMIT);
-  expect(list.truncated).toBe(false);
-});
-
-test("a list past LIST_LIMIT reports its true total and that it is capped", async () => {
-  const t = convexTest(schema, modules);
-  const { eventId } = await seedEventWithRegistrations(t, LIST_LIMIT + 1);
-
-  const list = await t.withIdentity(identity).query(api.registrations.listForEvent, { eventId });
-
-  expect(list.rows).toHaveLength(LIST_LIMIT);
-  expect(list.total).toBe(LIST_LIMIT + 1);
-  expect(list.truncated).toBe(true);
-});
-
-test("each listed registration carries its own ticket", async () => {
-  const t = convexTest(schema, modules);
-  const { eventId, registrationIds } = await seedEventWithRegistrations(t, 3);
-
-  const list = await t.withIdentity(identity).query(api.registrations.listForEvent, { eventId });
-
-  const ticketsByRegistration = new Map(
-    list.rows.map((row) => [row._id, row.ticket?.registrationId]),
-  );
-
-  for (const registrationId of registrationIds) {
-    expect(ticketsByRegistration.get(registrationId)).toBe(registrationId);
-  }
-});
 
 test("removeMany deletes the registrations and updates the event counts", async () => {
   const t = convexTest(schema, modules);

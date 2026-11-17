@@ -1,4 +1,4 @@
-import { countRegistrations, isEventFull, spotsRemaining } from "@/shared/seats";
+import { isEventFull, spotsRemaining } from "@/shared/seats";
 import { isActiveParticipantField } from "@/shared/participant-field-state";
 import { v, ConvexError } from "convex/values";
 import { paginationOptsValidator } from "convex/server";
@@ -13,7 +13,8 @@ import {
 } from "@/convex/_generated/server";
 import type { Doc, Id } from "@/convex/_generated/dataModel";
 import type { MutationCtx, QueryCtx } from "@/convex/_generated/server";
-import { participantAnswers } from "@/convex/schema";
+import schema, { participantAnswers } from "@/convex/schema";
+import { paginator } from "convex-helpers/server/pagination";
 import {
   checkVerificationCode,
   consumeVerificationCode,
@@ -38,10 +39,17 @@ import {
 } from "@/convex/lib/confirmationResends";
 import { emailSuppressionMessage } from "@/shared/email-suppression";
 import type { ConfirmationSendResult } from "@/shared/confirmation-email";
-import { CAPPED_LIST_READ_LIMIT, toCappedList } from "@/shared/capped-list";
+import {
+  assertTablePageSize,
+  emptyPage,
+  personIndexFields,
+  searchableTerm,
+} from "@/convex/lib/tablePages";
+import { checkInFilterSchema, participantSortSchema, sortOrderSchema } from "@/shared/table-page";
+import type { ParticipantSort } from "@/shared/table-page";
 import { answerHasValue, participantAnswersSchema } from "@/shared/participant-answers";
 import { personEmailSchema, personNameSchema, personSchema } from "@/shared/person";
-import { zid } from "convex-helpers/server/zod4";
+import { zid, zodToConvex } from "convex-helpers/server/zod4";
 import {
   parseOrThrow,
   userFacingErrorMessage,
@@ -62,11 +70,12 @@ import {
   findConflictingRegistration,
   confirmRegistration,
   insertRegistrationWithTicket,
-  joinTicketsForRegistrationPage,
   ticketForRegistration,
   validateAndBuildFieldValues,
+  withTickets,
   assertParticipantAnswer,
   type FieldValues,
+  type RegistrationWithTicket,
 } from "@/convex/lib/registrations";
 import {
   answerCountDeltasFromValues,
@@ -79,8 +88,6 @@ const IMPORT_BATCH_LIMIT = 50;
 const EXPORT_SELECTED_LIMIT = 500;
 const EXPORT_PAGE_LIMIT = 500;
 const CHECK_IN_SEARCH_LIMIT = 20;
-
-const SEARCHABLE_TERM = /[\p{L}\p{N}]/u;
 
 export const completeRegistration = zInternalMutation({
   args: z.object({
@@ -162,22 +169,57 @@ export const register = action({
     ),
 });
 
-export const listForEvent = query({
-  args: { eventId: v.id("events") },
-  handler: async (ctx, { eventId }) => {
-    const event = await getEventWithMembership(ctx, eventId);
+export const listPage = query({
+  args: {
+    eventId: v.id("events"),
+    sort: zodToConvex(participantSortSchema),
+    order: zodToConvex(sortOrderSchema),
+    checkIn: v.optional(zodToConvex(checkInFilterSchema)),
+    paginationOpts: paginationOptsValidator,
+  },
+  handler: async (ctx, { eventId, sort, order, checkIn, paginationOpts }) => {
+    await requireEventWithMembership(ctx, eventId);
+    assertTablePageSize(paginationOpts);
 
-    if (!event) return toCappedList([]);
+    if (checkIn) {
+      if (sort !== "registered") {
+        throw new ConvexError("Only Registered can sort while filtering by check-in");
+      }
 
-    const overRead = await ctx.db
+      const tickets = await paginator(ctx.db, schema)
+        .query("tickets")
+        .withIndex("by_event_and_check_in_kind", (q) =>
+          q.eq("eventId", eventId).eq("checkIn.kind", checkIn),
+        )
+        .order(order)
+        .paginate(paginationOpts);
+
+      return { ...tickets, page: await registrationsForTickets(ctx, tickets.page) };
+    }
+
+    const registrations = await registrationsSortedBy(ctx, eventId, sort)
+      .order(order)
+      .paginate(paginationOpts);
+
+    return { ...registrations, page: await withTickets(ctx, registrations.page) };
+  },
+});
+
+export const searchPage = query({
+  args: { eventId: v.id("events"), term: v.string(), paginationOpts: paginationOptsValidator },
+  handler: async (ctx, { eventId, term, paginationOpts }) => {
+    await requireEventWithMembership(ctx, eventId);
+    assertTablePageSize(paginationOpts);
+    const search = searchableTerm(term);
+
+    if (!search) return emptyPage<RegistrationWithTicket>();
+
+    const registrations = await ctx.db
       .query("registrations")
-      .withIndex("by_event", (q) => q.eq("eventId", eventId))
-      .order("desc")
-      .take(CAPPED_LIST_READ_LIMIT);
+      .withSearchIndex("search_text", (q) => q.search("searchText", search).eq("eventId", eventId))
+      .paginate(paginationOpts);
 
-    const list = toCappedList(overRead, countRegistrations(event));
-
-    return { ...list, rows: await joinTicketsForRegistrationPage(ctx, eventId, list.rows) };
+    return { ...registrations, page: await withTickets(ctx, registrations.page) };
   },
 });
 
@@ -185,41 +227,16 @@ export const searchForEvent = query({
   args: { eventId: v.id("events"), term: v.string() },
   handler: async (ctx, { eventId, term }) => {
     await requireEventWithMembership(ctx, eventId);
-    const search = term.trim();
+    const search = searchableTerm(term);
 
-    if (!SEARCHABLE_TERM.test(search)) return [];
+    if (!search) return [];
 
-    const [byName, byEmail] = await Promise.all([
-      ctx.db
-        .query("registrations")
-        .withSearchIndex("search_attendee_name", (q) =>
-          q.search("attendeeName", search).eq("eventId", eventId),
-        )
-        .take(CHECK_IN_SEARCH_LIMIT),
-      ctx.db
-        .query("registrations")
-        .withSearchIndex("search_attendee_email", (q) =>
-          q.search("attendeeEmail", search).eq("eventId", eventId),
-        )
-        .take(CHECK_IN_SEARCH_LIMIT),
-    ]);
+    const matches = await ctx.db
+      .query("registrations")
+      .withSearchIndex("search_text", (q) => q.search("searchText", search).eq("eventId", eventId))
+      .take(CHECK_IN_SEARCH_LIMIT);
 
-    const seen = new Set<Id<"registrations">>();
-    const matches: Doc<"registrations">[] = [];
-
-    for (const registration of [...byName, ...byEmail]) {
-      if (seen.has(registration._id)) continue;
-      seen.add(registration._id);
-      matches.push(registration);
-    }
-
-    return await Promise.all(
-      matches.map(async (registration) =>
-        Object.assign(registration, {
-          ticket: await ticketForRegistration(ctx, registration._id),
-        }),
-      ),
-    );
+    return await withTickets(ctx, matches);
   },
 });
 
@@ -453,6 +470,7 @@ export const importBatch = mutation({
       if (candidate.reg) {
         await ctx.db.patch("registrations", candidate.reg._id, {
           attendeeName: candidate.name,
+          ...personIndexFields(candidate.name, candidate.reg.attendeeEmail),
           fieldValues: candidate.fieldValues,
           updatedAt: Date.now(),
         });
@@ -655,6 +673,7 @@ export const update = zMutation({
     await ctx.db.patch("registrations", reg._id, {
       attendeeName: name,
       attendeeEmail: email,
+      ...personIndexFields(name, email),
       fieldValues,
       updatedAt: now,
     });
@@ -785,11 +804,37 @@ async function registrationExportRow(ctx: QueryCtx, reg: Doc<"registrations">) {
 
   return {
     _id: reg._id,
+    _creationTime: reg._creationTime,
     attendeeName: reg.attendeeName,
     attendeeEmail: reg.attendeeEmail,
     fieldValues: reg.fieldValues,
     checkedIn: ticket?.checkIn.kind === "checked-in",
   };
+}
+
+function registrationsSortedBy(ctx: QueryCtx, eventId: Id<"events">, sort: ParticipantSort) {
+  const registrations = paginator(ctx.db, schema).query("registrations");
+
+  switch (sort) {
+    case "name":
+      return registrations.withIndex("by_event_and_name_sort_key", (q) => q.eq("eventId", eventId));
+    case "email":
+      return registrations.withIndex("by_event_and_email", (q) => q.eq("eventId", eventId));
+    case "registered":
+      return registrations.withIndex("by_event", (q) => q.eq("eventId", eventId));
+  }
+}
+
+async function registrationsForTickets(ctx: QueryCtx, tickets: Doc<"tickets">[]) {
+  const rows = await Promise.all(
+    tickets.map(async (ticket) => {
+      const registration = await ctx.db.get("registrations", ticket.registrationId);
+
+      return registration ? { ...registration, ticket } : null;
+    }),
+  );
+
+  return rows.filter((row) => row !== null);
 }
 
 function mergeFieldDeltas(

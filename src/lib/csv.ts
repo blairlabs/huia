@@ -1,5 +1,6 @@
 import Papa from "papaparse";
 import { downloadBlob } from "@/lib/download";
+import { formatDateTimeMinute } from "@/lib/format";
 
 export type ParsedCsv = {
   filename: string;
@@ -77,4 +78,12 @@ export function parseCsvFile(file: File): Promise<ParsedCsv> {
       error: reject,
     });
   });
+}
+
+export function formatCsvDateTime(ts: number | undefined, timeZone: string): string {
+  return ts === undefined ? "" : formatDateTimeMinute(ts, timeZone);
+}
+
+export function csvDateTimeHeader(label: string, timeZone: string): string {
+  return `${label} (${timeZone})`;
 }

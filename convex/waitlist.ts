@@ -4,7 +4,7 @@ import { z } from "zod";
 import { internal } from "@/convex/_generated/api";
 import type { Doc, Id } from "@/convex/_generated/dataModel";
 import { action, internalMutation, mutation, query } from "@/convex/_generated/server";
-import type { MutationCtx } from "@/convex/_generated/server";
+import type { MutationCtx, QueryCtx } from "@/convex/_generated/server";
 import { commitTransition } from "@/convex/lib/commitTransition";
 import { requireEventWithMembership, requirePublicEventBySlug } from "@/convex/lib/events";
 import { isAcceptingRegistrations } from "@/shared/event-status";
@@ -14,8 +14,16 @@ import {
   queueWaitlistEmails,
   waitlistEmailReason,
 } from "@/convex/lib/waitlistEmails";
-import { CAPPED_LIST_READ_LIMIT, toCappedList } from "@/shared/capped-list";
-import { zid } from "convex-helpers/server/zod4";
+import {
+  assertTablePageSize,
+  emptyPage,
+  personIndexFields,
+  searchableTerm,
+} from "@/convex/lib/tablePages";
+import { sortOrderSchema, waitlistSortSchema, type WaitlistSort } from "@/shared/table-page";
+import { zid, zodToConvex } from "convex-helpers/server/zod4";
+import { paginator } from "convex-helpers/server/pagination";
+import schema from "@/convex/schema";
 import { personEmailSchema, personNameSchema, personSchema } from "@/shared/person";
 import {
   parseOrThrow,
@@ -225,6 +233,7 @@ export const completeJoin = zInternalMutation({
       eventId: event._id,
       name,
       email,
+      ...personIndexFields(name, email),
       updatedAt: now,
     });
 
@@ -267,20 +276,49 @@ export const join = action({
     ),
 });
 
-export const listForEvent = query({
-  args: { eventId: v.id("events") },
-  handler: async (ctx, { eventId }) => {
-    const event = await requireEventWithMembership(ctx, eventId);
+export const listPage = query({
+  args: {
+    eventId: v.id("events"),
+    sort: zodToConvex(waitlistSortSchema),
+    order: zodToConvex(sortOrderSchema),
+    paginationOpts: paginationOptsValidator,
+  },
+  handler: async (ctx, { eventId, sort, order, paginationOpts }) => {
+    await requireEventWithMembership(ctx, eventId);
+    assertTablePageSize(paginationOpts);
 
-    const overRead = await ctx.db
-      .query("waitlistEntries")
-      .withIndex("by_event", (q) => q.eq("eventId", eventId))
-      .order("desc")
-      .take(CAPPED_LIST_READ_LIMIT);
-
-    return toCappedList(overRead, event.waitlistCount);
+    return await entriesSortedBy(ctx, eventId, sort).order(order).paginate(paginationOpts);
   },
 });
+
+export const searchPage = query({
+  args: { eventId: v.id("events"), term: v.string(), paginationOpts: paginationOptsValidator },
+  handler: async (ctx, { eventId, term, paginationOpts }) => {
+    await requireEventWithMembership(ctx, eventId);
+    assertTablePageSize(paginationOpts);
+    const search = searchableTerm(term);
+
+    if (!search) return emptyPage<Doc<"waitlistEntries">>();
+
+    return await ctx.db
+      .query("waitlistEntries")
+      .withSearchIndex("search_text", (q) => q.search("searchText", search).eq("eventId", eventId))
+      .paginate(paginationOpts);
+  },
+});
+
+function entriesSortedBy(ctx: QueryCtx, eventId: Id<"events">, sort: WaitlistSort) {
+  const entries = paginator(ctx.db, schema).query("waitlistEntries");
+
+  switch (sort) {
+    case "name":
+      return entries.withIndex("by_event_and_name_sort_key", (q) => q.eq("eventId", eventId));
+    case "email":
+      return entries.withIndex("by_event_and_email", (q) => q.eq("eventId", eventId));
+    case "joined":
+      return entries.withIndex("by_event", (q) => q.eq("eventId", eventId));
+  }
+}
 
 export const exportPage = query({
   args: {
@@ -399,6 +437,7 @@ export const importBatch = mutation({
         eventId,
         name: candidate.name,
         email: candidate.email,
+        ...personIndexFields(candidate.name, candidate.email),
         updatedAt: now,
       });
       imported += 1;
@@ -440,6 +479,7 @@ export const update = zMutation({
     await ctx.db.patch("waitlistEntries", entryId, {
       name: person.name,
       email: person.email,
+      ...personIndexFields(person.name, person.email),
       updatedAt: now,
     });
 

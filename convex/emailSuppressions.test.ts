@@ -13,6 +13,7 @@ import {
   insertRegistration,
   type TestConvexApp,
 } from "@/convex/test/lecternFixtures";
+import { personIndexFields } from "@/convex/lib/tablePages";
 
 const modules = import.meta.glob(["./**/*.ts", "!./**/*.test.ts"]);
 
@@ -268,6 +269,7 @@ test("a waitlist email to a suppressed address fails the entry instead of markin
       eventId: event._id,
       name: "Ana",
       email: "ana@example.com",
+      ...personIndexFields("Ana", "ana@example.com"),
       notificationQueuedAt: 10,
       updatedAt: Date.now(),
     });

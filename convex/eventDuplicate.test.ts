@@ -12,6 +12,7 @@ import {
   insertOrganization,
   insertRegistration,
 } from "@/convex/test/lecternFixtures";
+import { personIndexFields } from "@/convex/lib/tablePages";
 
 const modules = import.meta.glob(["./**/*.ts", "!./**/*.test.ts"]);
 
@@ -52,7 +53,7 @@ async function eventChildren(t: TestApp, eventId: Id<"events">) {
       .take(10),
     tickets: await ctx.db
       .query("tickets")
-      .withIndex("by_event", (q) => q.eq("eventId", eventId))
+      .withIndex("by_event_and_check_in_kind", (q) => q.eq("eventId", eventId))
       .take(10),
     campaigns: await ctx.db
       .query("emailCampaigns")
@@ -151,6 +152,7 @@ async function seedOriginal(t: TestApp) {
       eventId: event._id,
       name: "Waitlisted Person",
       email: "waitlist@example.com",
+      ...personIndexFields("Waitlisted Person", "waitlist@example.com"),
       updatedAt: Date.now(),
     });
 

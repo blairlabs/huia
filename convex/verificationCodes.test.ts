@@ -20,6 +20,7 @@ import {
   VERIFICATION_CODE_REJECTION_MESSAGES,
   VERIFICATION_CODE_TTL_MS,
 } from "@/shared/verification-code";
+import { personIndexFields } from "@/convex/lib/tablePages";
 
 const modules = import.meta.glob(["./**/*.ts", "!./**/*.test.ts"]);
 
@@ -116,6 +117,7 @@ test("a code request answers the same for a new, a registered and a waitlisted e
       eventId: event._id,
       name: "Wai",
       email: "waiting@example.com",
+      ...personIndexFields("Wai", "waiting@example.com"),
       updatedAt: Date.now(),
     });
   });

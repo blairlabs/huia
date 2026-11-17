@@ -1,9 +1,13 @@
 import { useMemo, useState } from "react";
 import { useConvex } from "convex/react";
+import { convexQuery } from "@convex-dev/react-query";
+import { useDebouncedCallback } from "@tanstack/react-pacer/debouncer";
 import {
   type ColumnDef,
-  type SortingState,
   type ColumnVisibilityState,
+  type SortingState,
+  type Updater,
+  functionalUpdate,
   useTable,
 } from "@tanstack/react-table";
 import { HourglassIcon } from "lucide-react";
@@ -12,35 +16,48 @@ import type { Doc, Id } from "@/convex/_generated/dataModel";
 import { Badge } from "@/components/ui/badge";
 import { type DataTableFeatures, dataTableFeatures } from "@/components/ui/data-table";
 import { Input } from "@/components/ui/input";
+import { Stack } from "@/components/layout";
 import { BulkActionsBar } from "@/components/data-table/bulk-actions-bar";
 import { ColumnVisibilityToggle } from "@/components/data-table/column-visibility-toggle";
 import { CsvExportButton } from "@/components/data-table/csv-export-button";
 import { DataTableEmptyState } from "@/components/data-table/data-table-empty-state";
 import { DataTablePage } from "@/components/data-table/data-table-page";
+import { DataTablePagination } from "@/components/data-table/data-table-pagination";
+import { DateTimeCell } from "@/components/data-table/date-time-cell";
 import { RowActionsCell } from "@/components/data-table/row-actions-cell";
 import { selectionColumn } from "@/components/data-table/selection-column";
 import { SortableHeader } from "@/components/data-table/sortable-header";
-import { useBulkSelection } from "@/components/data-table/use-bulk-selection";
+import { useCrossPageSelection } from "@/components/data-table/use-cross-page-selection";
 import { Text } from "@/components/text";
-import { formatDateTime } from "@/lib/format";
 import { useOrgTimeZone } from "@/hooks/use-org-time-zone";
 import { useCsvExport } from "@/hooks/use-csv-export";
+import { useTablePage } from "@/hooks/use-table-page";
+import type { WaitlistSearch } from "@/features/waitlist/waitlist-search";
 import { BulkDeleteWaitlistEntriesDialog } from "@/features/waitlist/bulk-delete-waitlist-entries-dialog";
 import { DeleteWaitlistEntryDialog } from "@/features/waitlist/delete-waitlist-entry-dialog";
 import { EditWaitlistEntryDialog } from "@/features/waitlist/edit-waitlist-entry-dialog";
 import { ImportWaitlistDialog } from "@/features/waitlist/import-waitlist-dialog";
+import { ParticipantsTableSkeleton } from "@/features/participants/participants-table-skeleton";
 import {
   buildWaitlistCsv,
   waitlistCsvFilename,
   type WaitlistCsvEntry,
 } from "@/features/waitlist/waitlist-csv";
+import { TABLE_PAGE_SIZE, waitlistSortSchema, type WaitlistSort } from "@/shared/table-page";
+
+const SEARCH_DEBOUNCE_MS = 250;
+const SEARCH_SORT_REASON = "Search results are in order of relevance";
 
 type WaitlistEntry = Doc<"waitlistEntries">;
 
-function formatDateCell(value: number | undefined, timeZone: string) {
-  if (!value) return "—";
+const SORT_COLUMN_IDS: Record<WaitlistSort, string> = {
+  name: "name",
+  email: "email",
+  joined: "joinedAt",
+};
 
-  return formatDateTime(value, timeZone);
+function sortForColumn(columnId: string): WaitlistSort | undefined {
+  return waitlistSortSchema.options.find((sort) => SORT_COLUMN_IDS[sort] === columnId);
 }
 
 function ActionsCell({ entry }: { entry: WaitlistEntry }) {
@@ -56,32 +73,43 @@ function ActionsCell({ entry }: { entry: WaitlistEntry }) {
   );
 }
 
-function buildColumns(timeZone: string): ColumnDef<DataTableFeatures, WaitlistEntry>[] {
+function buildColumns(
+  timeZone: string,
+  searching: boolean,
+): ColumnDef<DataTableFeatures, WaitlistEntry>[] {
+  const disabledReason = searching ? SEARCH_SORT_REASON : undefined;
+
   return [
     selectionColumn<WaitlistEntry>(),
     {
       accessorKey: "name",
       meta: { label: "Name" },
-      header: ({ column }) => <SortableHeader label="Name" column={column} />,
+      header: ({ column }) => (
+        <SortableHeader label="Name" column={column} disabledReason={disabledReason} />
+      ),
       cell: ({ row }) => <span className="font-medium">{row.original.name}</span>,
     },
     {
       accessorKey: "email",
       meta: { label: "Email" },
-      header: ({ column }) => <SortableHeader label="Email" column={column} />,
+      header: ({ column }) => (
+        <SortableHeader label="Email" column={column} disabledReason={disabledReason} />
+      ),
     },
     {
       id: "joinedAt",
       meta: { label: "Joined" },
       accessorFn: (row) => row._creationTime,
-      header: ({ column }) => <SortableHeader label="Joined" column={column} />,
-      cell: ({ row }) => formatDateCell(row.original._creationTime, timeZone),
+      header: ({ column }) => (
+        <SortableHeader label="Joined" column={column} disabledReason={disabledReason} />
+      ),
+      cell: ({ row }) => <DateTimeCell value={row.original._creationTime} timeZone={timeZone} />,
     },
     {
       id: "notified",
       meta: { label: "Notified" },
-      accessorFn: (row) => Boolean(row.notifiedAt),
-      header: ({ column }) => <SortableHeader label="Notified" column={column} />,
+      header: "Notified",
+      enableSorting: false,
       cell: ({ row }) => {
         if (row.original.notifiedAt) return <Badge variant="success">Notified</Badge>;
 
@@ -102,114 +130,154 @@ function buildColumns(timeZone: string): ColumnDef<DataTableFeatures, WaitlistEn
   ];
 }
 
-function globalFilter(row: { original: WaitlistEntry }, _columnId: string, filterValue: string) {
-  const needle = filterValue.trim().toLowerCase();
-
-  if (!needle) return true;
-
-  return [row.original.name, row.original.email].some((value) =>
-    value.toLowerCase().includes(needle),
-  );
-}
-
 export function WaitlistDataTable({
-  eventId,
-  eventSlug,
-  entries,
+  event,
+  search,
+  onSearchChange,
 }: {
-  eventId: Id<"events">;
-  eventSlug: string;
-  entries: WaitlistEntry[];
+  event: Doc<"events">;
+  search: WaitlistSearch;
+  onSearchChange: (patch: WaitlistSearch) => void;
 }) {
+  const eventId = event._id;
   const convex = useConvex();
   const timeZone = useOrgTimeZone();
-  const [sorting, setSorting] = useState<SortingState>([]);
-  const [globalFilterValue, setGlobalFilterValue] = useState("");
   const [columnVisibility, setColumnVisibility] = useState<ColumnVisibilityState>({});
   const [bulkDeleteOpen, setBulkDeleteOpen] = useState(false);
-  const columns = useMemo(() => buildColumns(timeZone), [timeZone]);
+  const [typedTerm, setTypedTerm] = useState(search.q ?? "");
+  const selection = useCrossPageSelection<"waitlistEntries">();
+
+  const writeSearchTerm = useDebouncedCallback(
+    (term: string) => onSearchChange({ q: term || undefined }),
+    { wait: SEARCH_DEBOUNCE_MS },
+  );
+
+  const sort = search.sort ?? "joined";
+  const order = search.order ?? "desc";
+  const term = search.q?.trim() ?? "";
+  const searching = typedTerm.trim() !== "" || term !== "";
+
+  const pages = useTablePage({
+    resetKey: JSON.stringify([sort, order, term]),
+    query: (paginationOpts) =>
+      term
+        ? convexQuery(api.waitlist.searchPage, { eventId, term, paginationOpts })
+        : convexQuery(api.waitlist.listPage, { eventId, sort, order, paginationOpts }),
+  });
+
+  const columns = useMemo(() => buildColumns(timeZone, searching), [timeZone, searching]);
+
+  const sorting: SortingState = term ? [] : [{ id: SORT_COLUMN_IDS[sort], desc: order === "desc" }];
+
+  function changeSorting(updater: Updater<SortingState>) {
+    const [next] = functionalUpdate(updater, sorting);
+    const nextSort = next ? sortForColumn(next.id) : undefined;
+
+    if (nextSort) onSearchChange({ sort: nextSort, order: next.desc ? "desc" : "asc" });
+  }
 
   const table = useTable({
     features: dataTableFeatures,
-    data: entries,
+    data: pages.rows ?? [],
     columns,
-    state: { sorting, globalFilter: globalFilterValue, columnVisibility },
-    onSortingChange: setSorting,
-    onGlobalFilterChange: setGlobalFilterValue,
+    state: { sorting, columnVisibility, rowSelection: selection.rowSelection },
+    manualSorting: true,
+    manualFiltering: true,
+    onSortingChange: changeSorting,
     onColumnVisibilityChange: setColumnVisibility,
-    globalFilterFn: globalFilter,
+    onRowSelectionChange: selection.onRowSelectionChange,
     getRowId: (row) => row._id,
   });
-
-  const { selectedIds, selectedCount, clearSelection, setSelectedIds } = useBulkSelection(table);
 
   const { exportingAll, exportedAllCount, exportingSelected, exportAll, exportSelected } =
     useCsvExport<WaitlistCsvEntry, Id<"waitlistEntries">>({
       fetchPage: (paginationOpts) =>
         convex.query(api.waitlist.exportPage, { eventId, paginationOpts }),
       fetchSelected: (entryIds) => convex.query(api.waitlist.exportByIds, { eventId, entryIds }),
-      buildCsv: (rows, options) => buildWaitlistCsv(rows, options),
-      filename: waitlistCsvFilename(eventSlug),
+      buildCsv: (rows, options) => buildWaitlistCsv(rows, timeZone, options),
+      filename: waitlistCsvFilename(event.slug),
       errorMessages: {
         all: "Could not export waitlist",
         selected: "Could not export selected waitlist entries",
       },
     });
 
+  if (pages.rows === undefined) return <ParticipantsTableSkeleton />;
+
+  const total = event.waitlistCount;
+
   return (
-    <DataTablePage
-      count={entries.length}
-      filteredCount={table.getFilteredRowModel().rows.length}
-      noun="entries"
-      toolbar={
-        <>
-          <Input
-            size="sm"
-            placeholder="Search by name or email…"
-            value={globalFilterValue}
-            onChange={(e) => setGlobalFilterValue(e.target.value)}
-            className="max-w-xs"
-          />
-          <div className="ml-auto flex flex-wrap gap-2">
-            <ImportWaitlistDialog eventId={eventId} />
-            <CsvExportButton
-              onClick={() => void exportAll()}
-              exporting={exportingAll}
-              disabled={exportingSelected}
-              count={exportedAllCount}
+    <Stack gap={6}>
+      <Stack gap={1}>
+        <Text variant="title">Waitlist</Text>
+        <Text variant="muted">
+          {total} {total === 1 ? "waitlist entry" : "waitlist entries"}
+        </Text>
+      </Stack>
+      <DataTablePage
+        toolbar={
+          <>
+            <Input
+              size="sm"
+              placeholder="Search by name or email…"
+              value={typedTerm}
+              onChange={(e) => {
+                setTypedTerm(e.target.value);
+                writeSearchTerm(e.target.value.trim());
+              }}
+              className="max-w-xs"
             />
-            <ColumnVisibilityToggle table={table} />
-          </div>
-        </>
-      }
-      bulkBar={
-        <BulkActionsBar
-          selectedCount={selectedCount}
-          onExportSelected={() => void exportSelected(selectedIds)}
-          exportingSelected={exportingSelected}
-          exportDisabled={exportingAll}
-          onDelete={() => setBulkDeleteOpen(true)}
+            <div className="ml-auto flex flex-wrap gap-2">
+              <ImportWaitlistDialog eventId={eventId} />
+              <CsvExportButton
+                onClick={() => void exportAll()}
+                exporting={exportingAll}
+                disabled={exportingSelected}
+                count={exportedAllCount}
+              />
+              <ColumnVisibilityToggle table={table} />
+            </div>
+          </>
+        }
+        bulkBar={
+          <BulkActionsBar
+            selectedCount={selection.selectedCount}
+            onExportSelected={() => void exportSelected(selection.selectedIds)}
+            exportingSelected={exportingSelected}
+            exportDisabled={exportingAll}
+            onDelete={() => setBulkDeleteOpen(true)}
+          />
+        }
+        table={table}
+        emptyState={
+          <DataTableEmptyState
+            icon={HourglassIcon}
+            isEmpty={total === 0}
+            emptyTitle="No waitlist entries yet"
+            emptyDescription="Entries will appear here when people join the waitlist."
+            noMatchTitle="No matching waitlist entries"
+            noMatchDescription="Try adjusting your search."
+          />
+        }
+        footer={
+          <DataTablePagination
+            pageNumber={pages.pageNumber}
+            pageCount={term ? null : Math.max(1, Math.ceil(total / TABLE_PAGE_SIZE))}
+            canPrevious={pages.canPrevious}
+            canNext={pages.canNext}
+            onPrevious={pages.previous}
+            onNext={pages.next}
+          />
+        }
+      >
+        <BulkDeleteWaitlistEntriesDialog
+          entryIds={selection.selectedIds}
+          open={bulkDeleteOpen}
+          onOpenChange={setBulkDeleteOpen}
+          onDeleted={selection.clearSelection}
+          onPartial={selection.setSelectedIds}
         />
-      }
-      table={table}
-      emptyState={
-        <DataTableEmptyState
-          icon={HourglassIcon}
-          isEmpty={entries.length === 0}
-          emptyTitle="No waitlist entries yet"
-          emptyDescription="Entries will appear here when people join the waitlist."
-          noMatchTitle="No matching waitlist entries"
-          noMatchDescription="Try adjusting your search."
-        />
-      }
-    >
-      <BulkDeleteWaitlistEntriesDialog
-        entryIds={selectedIds}
-        open={bulkDeleteOpen}
-        onOpenChange={setBulkDeleteOpen}
-        onDeleted={clearSelection}
-        onPartial={setSelectedIds}
-      />
-    </DataTablePage>
+      </DataTablePage>
+    </Stack>
   );
 }

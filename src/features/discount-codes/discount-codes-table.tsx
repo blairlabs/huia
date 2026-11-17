@@ -11,6 +11,7 @@ import { type DataTableFeatures, dataTableFeatures } from "@/components/ui/data-
 import { Switch } from "@/components/ui/switch";
 import { BulkActionsBar } from "@/components/data-table/bulk-actions-bar";
 import { DataTablePage } from "@/components/data-table/data-table-page";
+import { FilteredCount } from "@/components/data-table/filtered-count";
 import { selectionColumn } from "@/components/data-table/selection-column";
 import { SortableHeader } from "@/components/data-table/sortable-header";
 import { useBulkSelection } from "@/components/data-table/use-bulk-selection";
@@ -365,9 +366,13 @@ export function DiscountCodesDataTable({
   return (
     <DataTablePage
       title={describeListCount(list, { singular: "code", plural: "codes" })}
-      count={list.rows.length}
-      filteredCount={table.getFilteredRowModel().rows.length}
-      noun="code(s)"
+      footer={
+        <FilteredCount
+          filteredCount={table.getFilteredRowModel().rows.length}
+          totalCount={list.rows.length}
+          noun="code(s)"
+        />
+      }
       toolbar={
         <Button className="ml-auto" onClick={() => setCreateOpen(true)}>
           <PlusIcon size={16} />

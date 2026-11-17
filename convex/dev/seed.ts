@@ -28,6 +28,7 @@ import { personSchema } from "@/shared/person";
 import { slugify } from "@/convex/lib/slug";
 import { DEFAULT_TIME_ZONE } from "@/shared/time-zone";
 import schema from "@/convex/schema";
+import { personIndexFields } from "@/convex/lib/tablePages";
 
 const HOUR_MS = 60 * 60 * 1000;
 const DAY_MS = 24 * HOUR_MS;
@@ -376,7 +377,13 @@ async function seedEvent(ctx: MutationCtx, ids: SeededIds, fixture: SeedEvent, i
 
   for (const person of fixture.waitlist ?? []) {
     const { name, email } = parseOrThrow(personSchema, person);
-    await ctx.db.insert("waitlistEntries", { eventId, name, email, updatedAt: Date.now() });
+    await ctx.db.insert("waitlistEntries", {
+      eventId,
+      name,
+      email,
+      ...personIndexFields(name, email),
+      updatedAt: Date.now(),
+    });
   }
 
   await ctx.db.patch("events", eventId, { waitlistCount: fixture.waitlist?.length ?? 0 });

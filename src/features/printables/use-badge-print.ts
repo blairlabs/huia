@@ -29,7 +29,7 @@ import type { BadgeConfig } from "@/features/printables/printable-types";
 const ALL_REGISTRATIONS_PAGE_SIZE = 500;
 
 export type BadgeBatch =
-  | { kind: "registrations"; registrations: BadgeRegistration[] }
+  | { kind: "selected"; registrationIds: Id<"registrations">[] }
   | { kind: "all" };
 
 type BadgePrintTask =
@@ -75,10 +75,10 @@ export function useBadgePrint() {
 
   const renderBadges = useCallback(
     async ({
-      registrations,
+      loadRegistrations,
       configFor,
     }: {
-      registrations: BadgeRegistration[] | null;
+      loadRegistrations: () => Promise<BadgeRegistration[]>;
       configFor: (template: Parameters<typeof batchBadgeConfig>[0]) => BadgeConfig;
     }) => {
       if (!org) throw new ConvexError("The Organisation is still loading");
@@ -86,7 +86,7 @@ export function useBadgePrint() {
       const [template, fields, loaded] = await Promise.all([
         convex.query(api.printables.getTemplate, { eventId }),
         convex.query(api.participantFields.listForParticipantTable, { eventId }),
-        registrations ?? loadAllRegistrations(),
+        loadRegistrations(),
       ]);
 
       if (loaded.length === 0) return null;
@@ -106,7 +106,7 @@ export function useBadgePrint() {
 
       return { blob, count: loaded.length };
     },
-    [convex, eventId, loadAllRegistrations, org],
+    [convex, eventId, org],
   );
 
   const printBadge = useCallback(
@@ -114,7 +114,7 @@ export function useBadgePrint() {
       run({ kind: "printing-one", registrationId: registration._id }, async () => {
         try {
           const rendered = await renderBadges({
-            registrations: [registration],
+            loadRegistrations: () => Promise.resolve([registration]),
             configFor: (template) =>
               reprintBadgeConfig(template ? templateToConfig(template) : undefined),
           });
@@ -133,7 +133,13 @@ export function useBadgePrint() {
       run({ kind: "printing-batch", output }, async () => {
         try {
           const rendered = await renderBadges({
-            registrations: batch.kind === "all" ? null : batch.registrations,
+            loadRegistrations: async () =>
+              batch.kind === "all"
+                ? await loadAllRegistrations()
+                : await convex.query(api.registrations.exportByIds, {
+                    eventId,
+                    registrationIds: batch.registrationIds,
+                  }),
             configFor: batchBadgeConfig,
           });
 
@@ -158,7 +164,7 @@ export function useBadgePrint() {
           );
         }
       }),
-    [eventName, renderBadges, run],
+    [convex, eventId, eventName, loadAllRegistrations, renderBadges, run],
   );
 
   return { printBadge, printBadges, printingRegistrationId, batchOutput };

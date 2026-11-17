@@ -7,6 +7,7 @@ import { api, internal } from "@/convex/_generated/api";
 import { hashVerificationCode } from "@/convex/lib/verificationCodes";
 import { VERIFICATION_CODE_TTL_MS } from "@/shared/verification-code";
 import { DEFAULT_TIME_ZONE, todayInTimeZone } from "@/shared/time-zone";
+import { personIndexFields } from "@/convex/lib/tablePages";
 
 export type TestConvexApp = TestConvex<typeof schema>;
 
@@ -117,6 +118,7 @@ export async function insertRegistration(
     eventId: args.event._id,
     attendeeName: args.name ?? "Test Participant",
     attendeeEmail,
+    ...personIndexFields(args.name ?? "Test Participant", attendeeEmail),
     fieldValues: args.fieldValues ?? {},
     createdDay: todayInTimeZone(DEFAULT_TIME_ZONE, now),
     updatedAt: now,

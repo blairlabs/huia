@@ -89,6 +89,38 @@ export function formatDateTime(ts: number, timeZone: string): string {
   return dateTimeFormat(timeZone).format(new Date(ts));
 }
 
+const minuteFormats = new Map<string, Intl.DateTimeFormat>();
+
+function minuteFormat(timeZone: string): Intl.DateTimeFormat {
+  const cached = minuteFormats.get(timeZone);
+
+  if (cached) return cached;
+
+  const formatter = new Intl.DateTimeFormat("en-GB", {
+    year: "numeric",
+    month: "2-digit",
+    day: "2-digit",
+    hour: "2-digit",
+    minute: "2-digit",
+    hourCycle: "h23",
+    timeZone,
+  });
+
+  minuteFormats.set(timeZone, formatter);
+
+  return formatter;
+}
+
+export function formatDateTimeMinute(ts: number, timeZone: string): string {
+  const parts = new Map(
+    minuteFormat(timeZone)
+      .formatToParts(ts)
+      .map((part) => [part.type, part.value]),
+  );
+
+  return `${parts.get("year")}-${parts.get("month")}-${parts.get("day")} ${parts.get("hour")}:${parts.get("minute")}`;
+}
+
 export function supportedTimeZones(): string[] {
   return Intl.supportedValuesOf("timeZone");
 }

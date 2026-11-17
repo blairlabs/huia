@@ -3,27 +3,22 @@ import type { RowData, Table as TanstackTable } from "@tanstack/react-table";
 import { DataTable, type DataTableFeatures } from "@/components/ui/data-table";
 import { Row, Stack } from "@/components/layout";
 import { Text } from "@/components/text";
-import { FilteredCount } from "@/components/data-table/filtered-count";
 
 export function DataTablePage<TData extends RowData>({
   title,
-  count,
-  filteredCount,
-  noun,
   toolbar,
   bulkBar,
   table,
   emptyState,
+  footer,
   children,
 }: {
   title?: ReactNode;
-  count: number;
-  filteredCount: number;
-  noun: string;
   toolbar: ReactNode;
   bulkBar?: ReactNode;
   table: TanstackTable<DataTableFeatures, TData>;
   emptyState: ReactNode;
+  footer: ReactNode;
   children?: ReactNode;
 }) {
   return (
@@ -34,7 +29,7 @@ export function DataTablePage<TData extends RowData>({
       </Row>
       {bulkBar}
       <DataTable table={table} emptyState={emptyState} />
-      <FilteredCount filteredCount={filteredCount} totalCount={count} noun={noun} />
+      {footer}
       {children}
     </Stack>
   );

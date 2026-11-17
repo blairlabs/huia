@@ -57,14 +57,15 @@ export function PrintablesPage() {
   const { org } = useOrg();
   const { data: template } = useQuery(convexQuery(api.printables.getTemplate, { eventId }));
 
-  const { data: registrations } = useQuery(
-    convexQuery(api.registrations.listPage, {
+  const { data: registrations } = useQuery({
+    ...convexQuery(api.registrations.listPage, {
       eventId,
       sort: "registered",
       order: "desc",
       paginationOpts: { numItems: TABLE_PAGE_SIZE, cursor: null },
     }),
-  );
+    gcTime: 0,
+  });
 
   const { data: fields } = useQuery(
     convexQuery(api.participantFields.listForParticipantTable, { eventId }),

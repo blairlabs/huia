@@ -1,7 +1,7 @@
 import { HeadContent, Scripts, createRootRouteWithContext } from "@tanstack/react-router";
 import { useEffect, type ReactNode } from "react";
 
-import geistLatin from "@fontsource-variable/geist/files/geist-latin-wght-normal.woff2?url";
+import internLatin from "@/assets/fonts/intern-latin-wght-normal.woff2?url";
 
 import appCss from "@/styles.css?url";
 import { AppAuthProvider } from "@/lib/auth";
@@ -23,7 +23,7 @@ export const Route = createRootRouteWithContext<RouterContext>()({
       { rel: "stylesheet", href: appCss },
       {
         rel: "preload",
-        href: geistLatin,
+        href: internLatin,
         as: "font",
         type: "font/woff2",
         crossOrigin: "anonymous",

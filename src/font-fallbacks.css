@@ -1,23 +1,23 @@
 /* Width metrics: https://github.com/seek-oss/capsize */
 @font-face {
-  font-family: "Geist Fallback";
+  font-family: "Intern Fallback";
   src: local("Arial");
   font-style: normal;
   font-weight: 100 500;
-  size-adjust: 104.75531%;
-  ascent-override: 95.93786%;
-  descent-override: 28.16086%;
+  size-adjust: 107.11939%;
+  ascent-override: 90.43648%;
+  descent-override: 22.51795%;
   line-gap-override: 0%;
 }
 
 @font-face {
-  font-family: "Geist Fallback";
+  font-family: "Intern Fallback";
   src: local("Arial Bold");
   font-style: normal;
   font-weight: 501 900;
-  size-adjust: 103.96256%;
-  ascent-override: 96.66941%;
-  descent-override: 28.3756%;
+  size-adjust: 102.54323%;
+  ascent-override: 94.47235%;
+  descent-override: 23.52285%;
   line-gap-override: 0%;
 }
 
@@ -44,23 +44,23 @@
 }
 
 @font-face {
-  font-family: "Geist Linux Fallback";
+  font-family: "Intern Linux Fallback";
   src: local("DejaVu Sans");
   font-style: normal;
   font-weight: 100 500;
-  size-adjust: 91.87474%;
-  ascent-override: 109.38807%;
-  descent-override: 32.10894%;
+  size-adjust: 93.94813%;
+  ascent-override: 103.11541%;
+  descent-override: 25.67491%;
   line-gap-override: 0%;
 }
 
 @font-face {
-  font-family: "Geist Linux Fallback";
+  font-family: "Intern Linux Fallback";
   src: local("DejaVu Sans Bold");
   font-style: normal;
   font-weight: 501 900;
-  size-adjust: 86.90068%;
-  ascent-override: 115.64927%;
-  descent-override: 33.9468%;
+  size-adjust: 85.71429%;
+  ascent-override: 113.02083%;
+  descent-override: 28.14128%;
   line-gap-override: 0%;
 }

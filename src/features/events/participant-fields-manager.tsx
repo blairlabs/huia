@@ -1,4 +1,11 @@
-import { useState, type ComponentProps, type ReactElement, type ReactNode } from "react";
+import {
+  useEffect,
+  useRef,
+  useState,
+  type ComponentProps,
+  type ReactElement,
+  type ReactNode,
+} from "react";
 import { useMutation } from "convex/react";
 import {
   DndContext,
@@ -281,6 +288,11 @@ function fieldReorderAnnouncements(fields: ParticipantField[]): Announcements {
   };
 }
 
+type FieldDrop = {
+  fieldIds: Id<"participantFields">[];
+  settledFields: ParticipantField[] | null;
+};
+
 function orderFieldsBy(fields: ParticipantField[], fieldIds: Id<"participantFields">[]) {
   const position = new Map(fieldIds.map((fieldId, index) => [fieldId, index]));
   const rank = (field: ParticipantField) => position.get(field._id) ?? fieldIds.length;
@@ -297,10 +309,19 @@ function SortableFieldList({
 }) {
   const sensors = useSortableSensors();
   const [draggingId, setDraggingId] = useState<UniqueIdentifier | null>(null);
-  const [droppedOrder, setDroppedOrder] = useState<Id<"participantFields">[] | null>(null);
+  const [drop, setDrop] = useState<FieldDrop | null>(null);
+  const renderedFields = useRef(fields);
   const reorder = useMutation(api.participantFields.reorder);
-  const ordered = droppedOrder ? orderFieldsBy(fields, droppedOrder) : fields;
+
+  const holdingDrop =
+    drop !== null && (drop.settledFields === null || drop.settledFields === fields);
+
+  const ordered = holdingDrop ? orderFieldsBy(fields, drop.fieldIds) : fields;
   const dragging = ordered.find((field) => field._id === draggingId);
+
+  useEffect(() => {
+    renderedFields.current = fields;
+  }, [fields]);
 
   async function handleDragEnd(event: DragEndEvent) {
     setDraggingId(null);
@@ -309,14 +330,18 @@ function SortableFieldList({
     if (!reordered) return;
     const fieldIds = reordered.map((field) => field._id);
 
-    setDroppedOrder(fieldIds);
+    setDrop({ fieldIds, settledFields: null });
 
     try {
       await reorder({ eventId, fieldIds });
+      setDrop((current) =>
+        current?.fieldIds === fieldIds
+          ? { fieldIds, settledFields: renderedFields.current }
+          : current,
+      );
     } catch (err) {
+      setDrop((current) => (current?.fieldIds === fieldIds ? null : current));
       toastError(err, "Could not reorder fields");
-    } finally {
-      setDroppedOrder((current) => (current === fieldIds ? null : current));
     }
   }
 

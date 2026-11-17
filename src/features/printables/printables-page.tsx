@@ -138,7 +138,13 @@ function PrintablesEditor({
   );
 
   const [pickedParticipant, setPickedParticipant] = useState<BadgeParticipant | null>(null);
-  const previewParticipant = pickedParticipant ?? participants[0];
+
+  const previewParticipant =
+    participants.length === 0
+      ? undefined
+      : (participants.find((participant) => participant.id === pickedParticipant?.id) ??
+        pickedParticipant ??
+        participants[0]);
 
   const rawSponsorLogoUrls = useMemo(
     () => template?.sponsorLogos.map((logo) => logo.url) ?? [],

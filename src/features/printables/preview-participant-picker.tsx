@@ -1,5 +1,5 @@
 import { useId, useMemo, useState } from "react";
-import { useQuery } from "@tanstack/react-query";
+import { keepPreviousData, useQuery } from "@tanstack/react-query";
 import { convexQuery } from "@convex-dev/react-query";
 import { api } from "@/convex/_generated/api";
 import type { Doc, Id } from "@/convex/_generated/dataModel";
@@ -39,14 +39,16 @@ export function PreviewParticipantPicker({
 }) {
   const inputId = useId();
   const [term, setTerm] = useState("");
-  const searchTerm = useDebouncedValue(term.trim(), SEARCH_DEBOUNCE_MS);
+  const typedTerm = term.trim();
+  const searchTerm = useDebouncedValue(typedTerm, SEARCH_DEBOUNCE_MS);
 
-  const { data: matches } = useQuery(
-    convexQuery(
+  const { data: matches, isFetching } = useQuery({
+    ...convexQuery(
       api.registrations.searchForEvent,
       searchTerm ? { eventId, term: searchTerm } : "skip",
     ),
-  );
+    placeholderData: keepPreviousData,
+  });
 
   const searched = useMemo(
     () => matches?.map((registration) => resolveParticipant(registration, fields)),
@@ -61,7 +63,8 @@ export function PreviewParticipantPicker({
     );
   }
 
-  const items = searchTerm ? (searched ?? []) : participants;
+  const items = typedTerm ? (searched ?? []) : participants;
+  const searching = typedTerm !== "" && (typedTerm !== searchTerm || isFetching);
 
   return (
     <Stack gap={2}>
@@ -81,7 +84,7 @@ export function PreviewParticipantPicker({
       >
         <ComboboxInput id={inputId} placeholder="Search Participants…" />
         <ComboboxPopup>
-          <ComboboxEmpty>No Participants match.</ComboboxEmpty>
+          <ComboboxEmpty>{searching ? "Searching…" : "No Participants match."}</ComboboxEmpty>
           <ComboboxList>
             {(participant: BadgeParticipant) => (
               <ComboboxItem key={participant.id} value={participant}>

@@ -33,5 +33,5 @@ export function badgesPdfFilename(eventName: string): string {
     .replaceAll(/[^a-z0-9]+/g, "-")
     .replaceAll(/^-+|-+$/g, "");
 
-  return `${slug || "badges"}-badges.pdf`;
+  return slug ? `${slug}-badges.pdf` : "badges.pdf";
 }

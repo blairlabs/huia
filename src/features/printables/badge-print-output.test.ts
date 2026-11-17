@@ -54,6 +54,6 @@ describe("badgesPdfFilename", () => {
   });
 
   it("falls back when the Event name has no usable characters", () => {
-    expect(badgesPdfFilename("!!!")).toBe("badges-badges.pdf");
+    expect(badgesPdfFilename("!!!")).toBe("badges.pdf");
   });
 });

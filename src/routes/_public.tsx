@@ -20,12 +20,25 @@ function PublicRouteLayout() {
     select: (matches) => matches.findLast((match) => match.staticData.cover)?.staticData.cover,
   });
 
+  const wash = cover === "page";
+
   return (
     <PublicPage org={page?.org}>
-      <div className="relative min-h-svh">
+      <div
+        className={cn(
+          "relative min-h-svh",
+          wash &&
+            "[--muted-foreground:color-mix(in_oklab,var(--foreground)_75%,var(--background))]",
+        )}
+      >
         <AuroraCover
           accentColor={page?.org.accentColor}
-          className={cn("absolute inset-x-0 top-0", coverHeights[cover ?? "default"])}
+          wash={wash}
+          className={
+            wash
+              ? "fixed inset-0"
+              : cn("absolute inset-x-0 top-0", coverHeights[cover ?? "default"])
+          }
         />
         <Outlet />
       </div>

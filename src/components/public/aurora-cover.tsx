@@ -7,13 +7,36 @@ type Rgb = [number, number, number];
 const auroraCoverBackgroundClassName =
   "aurora-cover-mask bg-linear-to-br from-[color-mix(in_oklab,var(--primary)_45%,var(--background))] to-[color-mix(in_oklab,var(--primary)_15%,var(--background))]";
 
+const auroraWashBackgroundClassName =
+  "bg-linear-to-br from-[color-mix(in_oklab,var(--primary)_14%,var(--background))] to-[color-mix(in_oklab,var(--primary)_6%,var(--background))]";
+
 const RESOLUTION_SCALE = 0.35;
+const WASH_RESOLUTION_SCALE = 0.2;
 const REDUCED_MOTION_TIME = 12;
 
 const vertexSource = "attribute vec2 p;void main(){gl_Position=vec4(p,0.,1.);}";
 
 const fragmentSource = `precision mediump float;
-uniform vec2 r;uniform float t;uniform vec3 accent;uniform vec3 base;
+uniform vec2 r;uniform float t;uniform vec3 accent;uniform vec3 base;uniform bool wash;
+vec3 toLab(vec3 c){c=pow(max(c,0.),vec3(2.2));
+  vec3 q=pow(vec3(dot(c,vec3(.41222147,.53633254,.05144599)),dot(c,vec3(.21190350,.68069955,.10739696)),dot(c,vec3(.08830246,.28171884,.62997870))),vec3(1./3.));
+  return vec3(dot(q,vec3(.21045426,.79361778,-.00407205)),dot(q,vec3(1.97799850,-2.42859221,.45059371)),dot(q,vec3(.02590404,.78277177,-.80867577)));}
+vec3 fromLab(vec3 l){vec3 q=vec3(l.x+.39633778*l.y+.21580376*l.z,l.x-.10556135*l.y-.06385417*l.z,l.x-.08948418*l.y-1.29148555*l.z);q=q*q*q;
+  return vec3(dot(q,vec3(4.07674166,-3.30771159,.23096993)),dot(q,vec3(-1.26843800,2.60975740,-.34131940)),dot(q,vec3(-.00419609,-.70341861,1.70761470)));}
+bool inGamut(vec3 c){return min(c.r,min(c.g,c.b))>=0.&&max(c.r,max(c.g,c.b))<=1.;}
+vec3 washed(vec3 col){
+  bool lightBase=toLab(base).x>.5;
+  vec2 range=lightBase?vec2(.86,.96):vec2(.14,.28);
+  float pull=lightBase?.8:.65;
+  vec3 c=toLab(col);
+  c.x=mix(range.x,range.y,c.x);
+  vec2 hue=toLab(accent).yz;
+  float chroma=length(c.yz);
+  if(length(hue)>.02)c.yz=normalize(mix(c.yz/max(chroma,1e-4),normalize(hue),pull))*chroma;
+  float lo=0.,hi=lightBase?1.1:.75;
+  for(int i=0;i<10;i++){float m=(lo+hi)*.5;if(inGamut(fromLab(vec3(c.x,c.yz*m))))lo=m;else hi=m;}
+  return pow(clamp(fromLab(vec3(c.x,c.yz*lo)),0.,1.),vec3(1./2.2));
+}
 float hash(vec2 p){return fract(sin(dot(p,vec2(127.1,311.7)))*43758.5453);}
 vec3 hueShift(vec3 c,float a){const vec3 k=vec3(.57735);float ca=cos(a);return c*ca+cross(k,c)*sin(a)+k*dot(k,c)*(1.-ca);}
 void main(){
@@ -26,12 +49,13 @@ void main(){
   }
   float a=.5+.5*sin(p.x+p.y);
   float b=.5+.5*sin(p.x*.7-p.y*1.1+1.7);
-  vec3 deep=mix(base,accent,.25)*.7;
+  vec3 deep=wash?mix(base,accent,.2):mix(base,accent,.25)*.7;
   vec3 light=mix(accent,vec3(1.),.5);
   vec3 alt=hueShift(accent,.55);
   vec3 col=mix(deep,accent,smoothstep(.1,.9,a));
   col=mix(col,alt,smoothstep(.55,1.,b)*.65);
   col=mix(col,light,smoothstep(.75,1.,a*b)*.7);
+  if(wash)col=washed(col);
   col+=(hash(gl_FragCoord.xy+fract(t))-.5)*.035;
   gl_FragColor=vec4(col,1.);
 }`;
@@ -113,6 +137,7 @@ function createRenderer(
     time: gl.getUniformLocation(program, "t"),
     accent: gl.getUniformLocation(program, "accent"),
     base: gl.getUniformLocation(program, "base"),
+    wash: gl.getUniformLocation(program, "wash"),
   };
 
   const motion = window.matchMedia("(prefers-reduced-motion: reduce)");
@@ -124,10 +149,12 @@ function createRenderer(
   function syncColors() {
     gl?.uniform3fv(uniforms.accent, readCssColor(canvas, "--primary"));
     gl?.uniform3fv(uniforms.base, readCssColor(canvas, "--background"));
+    gl?.uniform1i(uniforms.wash, canvas.dataset.wash === undefined ? 0 : 1);
   }
 
   function resize() {
-    const scale = Math.min(window.devicePixelRatio, 2) * RESOLUTION_SCALE;
+    const resolution = canvas.dataset.wash === undefined ? RESOLUTION_SCALE : WASH_RESOLUTION_SCALE;
+    const scale = Math.min(window.devicePixelRatio, 2) * resolution;
     canvas.width = Math.max(1, Math.round(canvas.clientWidth * scale));
     canvas.height = Math.max(1, Math.round(canvas.clientHeight * scale));
     gl?.viewport(0, 0, canvas.width, canvas.height);
@@ -168,6 +195,7 @@ function createRenderer(
 
   function redraw() {
     syncColors();
+    resize();
     schedule();
   }
 
@@ -197,7 +225,10 @@ function createRenderer(
 
   const colorObserver = new MutationObserver(redraw);
   colorObserver.observe(document.documentElement, { attributes: true, attributeFilter: ["class"] });
-  colorObserver.observe(canvas, { attributes: true, attributeFilter: ["data-accent"] });
+  colorObserver.observe(canvas, {
+    attributes: true,
+    attributeFilter: ["data-accent", "data-wash"],
+  });
 
   motion.addEventListener("change", schedule);
   document.addEventListener("visibilitychange", schedule);
@@ -220,9 +251,11 @@ function createRenderer(
 
 export function AuroraCover({
   accentColor,
+  wash = false,
   className,
 }: {
   accentColor?: string | null;
+  wash?: boolean;
   className?: string;
 }) {
   const canvasRef = useRef<HTMLCanvasElement>(null);
@@ -258,7 +291,7 @@ export function AuroraCover({
     <div
       aria-hidden
       className={cn(
-        auroraCoverBackgroundClassName,
+        wash ? auroraWashBackgroundClassName : auroraCoverBackgroundClassName,
         "w-full overflow-hidden transition-[height] duration-500 ease-out motion-reduce:transition-none",
         className,
       )}
@@ -266,10 +299,11 @@ export function AuroraCover({
       <canvas
         ref={canvasRef}
         data-accent={accentColor ?? undefined}
+        data-wash={wash ? "" : undefined}
         data-ready={ready ? "" : undefined}
         className={cn(
           "w-full opacity-0 transition-opacity duration-500 ease-out data-ready:opacity-100",
-          coverHeights.tall,
+          wash ? "h-full" : coverHeights.tall,
         )}
       />
     </div>

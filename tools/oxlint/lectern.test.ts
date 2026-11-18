@@ -212,6 +212,10 @@ export function Details({ location, open }: { location?: string; open: boolean }
       <Label>
         <IconText icon={<Checkbox />}>Send emails</IconText>
       </Label>
+      <IconText icon={<MapPinIcon />}>
+        <Checkbox /> // bad
+        Send emails
+      </IconText>
       <span>
         <TrendIcon className="size-4" /> // bad
         <span>+4%</span>

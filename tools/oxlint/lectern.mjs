@@ -885,7 +885,7 @@ const iconAlignment = {
   create(context) {
     if (UI_LIBRARY_PATH.test(posixPath(context))) return {};
     const icons = new Set();
-    const kit = new Set(["IconText"]);
+    const kit = new Set();
     const controls = new Set();
 
     return {

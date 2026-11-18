@@ -1,8 +1,8 @@
 import { useEffect, useRef, useState } from "react";
 import { nextAuroraDrawTime } from "@/components/public/aurora-frame-pacing";
+import { tallestCoverRem } from "@/components/public/public-cover-styles";
 import { oklchToSrgb, rgbToOklch } from "@/lib/color";
 import { cn } from "@/lib/utils";
-import { tallestCoverRem } from "@/components/public/public-cover-styles";
 
 type Rgb = [number, number, number];
 
@@ -20,7 +20,7 @@ const prismTones = {
 const vertexSource = "attribute vec2 p;void main(){gl_Position=vec4(p,0.,1.);}";
 
 const fragmentSource = `precision mediump float;
-uniform vec2 r;uniform float t;uniform float unit;uniform vec3 accent;uniform vec3 base;uniform float prism;uniform vec3 tintA;uniform vec3 tintB;
+uniform vec2 r;uniform vec2 view;uniform float t;uniform float unit;uniform vec3 accent;uniform vec3 base;uniform float prism;uniform vec3 tintA;uniform vec3 tintB;
 float dither(vec2 p){p=mod(p,64.);return fract(52.982919*fract(dot(p,vec2(.06711056,.00583715))));}
 vec3 hueShift(vec3 c,float a){const vec3 k=vec3(.57735);float ca=cos(a);return c*ca+cross(k,c)*sin(a)+k*dot(k,c)*(1.-ca);}
 void main(){
@@ -46,7 +46,6 @@ void main(){
     col=mix(col,light,smoothstep(.75,1.,a*b)*.7);
   }
   if(prism>0.){
-    vec2 view=r/unit;
     vec2 v=css/view;
     float d=v.x*.8+v.y*.45;
     float edge=1.+.03*sin(v.y*1.3+s*.5);
@@ -143,6 +142,7 @@ function createRenderer(
 
   const uniforms = {
     resolution: gl.getUniformLocation(program, "r"),
+    view: gl.getUniformLocation(program, "view"),
     unit: gl.getUniformLocation(program, "unit"),
     time: gl.getUniformLocation(program, "t"),
     accent: gl.getUniformLocation(program, "accent"),
@@ -226,6 +226,11 @@ function createRenderer(
 
     const size = `${width}x${height}@${scale}`;
 
+    gl?.uniform2f(
+      uniforms.view,
+      canvas.clientWidth,
+      Math.min(canvas.clientHeight, canvas.parentElement?.clientHeight ?? canvas.clientHeight),
+    );
     coverRows = Math.ceil(
       tallestCoverRem *
         Number.parseFloat(getComputedStyle(document.documentElement).fontSize) *
@@ -319,12 +324,17 @@ function createRenderer(
   const resizeObserver = new ResizeObserver(() => {
     resizePending = true;
 
-    if (onScreen && document.visibilityState === "visible") draw(performance.now());
+    if (onScreen && document.visibilityState === "visible") {
+      const now = performance.now();
+      lastDraw = now;
+      draw(now);
+    }
 
     schedule();
   });
 
   resizeObserver.observe(canvas);
+  resizeObserver.observe(document.documentElement);
 
   const visibilityObserver = new IntersectionObserver(([entry]) => {
     onScreen = entry.isIntersecting;
@@ -408,7 +418,8 @@ export function AuroraCover({
         data-accent={accentColor ?? undefined}
         data-prism={prism ? "" : undefined}
         data-ready={ready ? "" : undefined}
-        className="h-lvh min-h-80 w-full opacity-0 data-ready:opacity-100"
+        style={{ minHeight: `${tallestCoverRem}rem` }}
+        className="h-lvh w-full opacity-0 data-ready:opacity-100"
       />
     </div>
   );

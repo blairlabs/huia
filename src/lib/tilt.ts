@@ -14,8 +14,8 @@ export function tiltFromPointer(
   const py = clampUnit((pointer.y - rect.top) / rect.height);
 
   return {
-    rotateX: (py - 0.5) * 2 * limitDeg,
-    rotateY: (0.5 - px) * 2 * limitDeg,
+    rotateX: (0.5 - py) * 2 * limitDeg,
+    rotateY: (px - 0.5) * 2 * limitDeg,
     spotX: px * 100,
     spotY: py * 100,
   };

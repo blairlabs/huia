@@ -223,6 +223,7 @@ function buildFieldColumns(
 
 const ticketValidityColumn: ColumnDef<DataTableFeatures, Registration> = {
   id: "ticketValidity",
+  meta: { label: "Ticket" },
   header: "Ticket",
   enableSorting: false,
   cell: ({ row }) => <TicketStatusBadge restriction={row.original.ticket?.restriction} />,

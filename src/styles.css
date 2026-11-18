@@ -256,6 +256,31 @@
   --sidebar-ring: oklch(70.8% 0 none);
 }
 
+/* Base UI skips this on WebKit: https://bugs.webkit.org/show_bug.cgi?id=325900 */
+@property --scroll-area-overflow-x-start {
+  syntax: "<length>";
+  inherits: false;
+  initial-value: 0px;
+}
+
+@property --scroll-area-overflow-x-end {
+  syntax: "<length>";
+  inherits: false;
+  initial-value: 0px;
+}
+
+@property --scroll-area-overflow-y-start {
+  syntax: "<length>";
+  inherits: false;
+  initial-value: 0px;
+}
+
+@property --scroll-area-overflow-y-end {
+  syntax: "<length>";
+  inherits: false;
+  initial-value: 0px;
+}
+
 @layer base {
   * {
     @apply border-border outline-ring/50;

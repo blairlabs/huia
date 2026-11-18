@@ -158,6 +158,7 @@
   --destructive-solid-foreground: var(--color-white);
   --success-solid-foreground: var(--color-white);
   --cursor-shadow: rgb(0 0 0 / 53.333%);
+  --spotlight: --alpha(var(--color-white) / 15%);
 }
 
 :root,
@@ -363,8 +364,8 @@
   opacity: 0;
   background: radial-gradient(
     circle at var(--tilt-spot-x, 50%) var(--tilt-spot-y, 50%),
-    color-mix(in oklab, var(--primary) 12%, transparent),
-    transparent 55%
+    var(--spotlight),
+    transparent 40%
   );
   transition: opacity 300ms ease;
 }

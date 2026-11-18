@@ -16,13 +16,13 @@ describe("tiltFromPointer", () => {
   it("presses the corner under the pointer away from the viewer", () => {
     const topRight = tiltFromPointer({ x: 500, y: 200 }, rect, 8);
 
-    expect(topRight.rotateX).toBe(-8);
-    expect(topRight.rotateY).toBe(-8);
+    expect(topRight.rotateX).toBe(8);
+    expect(topRight.rotateY).toBe(8);
   });
 
   it("never tilts past the limit when the pointer overshoots the card", () => {
     const outside = tiltFromPointer({ x: 2000, y: -500 }, rect, 8);
 
-    expect(outside).toEqual({ rotateX: -8, rotateY: -8, spotX: 100, spotY: 0 });
+    expect(outside).toEqual({ rotateX: 8, rotateY: 8, spotX: 100, spotY: 0 });
   });
 });

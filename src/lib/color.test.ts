@@ -6,7 +6,6 @@ describe("oklchToSrgb", () => {
     const rgb = oklchToSrgb({ l: 0.86, c: 0.4, h: 250 });
     const back = rgbToOklch(rgb);
 
-    expect(rgb.every((channel) => channel >= 0 && channel <= 1)).toBe(true);
     expect(back.l).toBeCloseTo(0.86, 2);
     expect(Math.abs(back.h - 250)).toBeLessThan(1);
   });

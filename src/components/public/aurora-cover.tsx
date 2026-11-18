@@ -25,7 +25,7 @@ const vertexSource = "attribute vec2 p;void main(){gl_Position=vec4(p,0.,1.);}";
 
 const fragmentSource = `precision mediump float;
 uniform vec2 r;uniform float t;uniform float unit;uniform vec3 accent;uniform vec3 base;uniform float wash;uniform vec3 tintA;uniform vec3 tintB;
-float noise(vec2 p){p=mod(p,64.);return fract(52.982919*fract(dot(p,vec2(.06711056,.00583715))));}
+float dither(vec2 p){p=mod(p,64.);return fract(52.982919*fract(dot(p,vec2(.06711056,.00583715))));}
 vec3 hueShift(vec3 c,float a){const vec3 k=vec3(.57735);float ca=cos(a);return c*ca+cross(k,c)*sin(a)+k*dot(k,c)*(1.-ca);}
 void main(){
   vec2 css=vec2(gl_FragCoord.x,r.y-gl_FragCoord.y)/unit;
@@ -38,14 +38,17 @@ void main(){
     if(i==3)haze=p;
     if(wash>=1.&&i>=3)break;
   }
-  float a=.5+.5*sin(p.x+p.y);
-  float b=.5+.5*sin(p.x*.7-p.y*1.1+1.7);
-  vec3 deep=mix(base,accent,.25)*.7;
-  vec3 light=mix(accent,vec3(1.),.5);
-  vec3 alt=hueShift(accent,.55);
-  vec3 col=mix(deep,accent,smoothstep(.1,.9,a));
-  col=mix(col,alt,smoothstep(.55,1.,b)*.65);
-  col=mix(col,light,smoothstep(.75,1.,a*b)*.7);
+  vec3 col=base;
+  if(wash<1.){
+    float a=.5+.5*sin(p.x+p.y);
+    float b=.5+.5*sin(p.x*.7-p.y*1.1+1.7);
+    vec3 deep=mix(base,accent,.25)*.7;
+    vec3 light=mix(accent,vec3(1.),.5);
+    vec3 alt=hueShift(accent,.55);
+    col=mix(deep,accent,smoothstep(.1,.9,a));
+    col=mix(col,alt,smoothstep(.55,1.,b)*.65);
+    col=mix(col,light,smoothstep(.75,1.,a*b)*.7);
+  }
   if(wash>0.){
     vec2 view=r/unit;
     vec2 v=css/view;
@@ -58,7 +61,7 @@ void main(){
     float m=max(band,smoothstep(.3,1.,h)*.3);
     col=mix(col,mix(base,mix(tintA,tintB,h*.6),m),wash);
   }
-  col+=(noise(gl_FragCoord.xy)-.5)/255.;
+  col+=(dither(gl_FragCoord.xy)-.5)/255.;
   gl_FragColor=vec4(col,1.);
 }`;
 

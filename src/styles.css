@@ -338,7 +338,8 @@
   transition:
     var(--cover-height-transition),
     --wash-opacity calc(var(--wash-fade) / 2) ease-out,
-    height 0s var(--wash-fade);
+    height 0s var(--wash-fade),
+    background-size 0s calc(var(--wash-fade) / 2);
 
   & > canvas {
     transition: height 0s var(--wash-fade);

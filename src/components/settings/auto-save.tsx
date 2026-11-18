@@ -2,6 +2,7 @@ import { useCallback, useContext, useMemo, useReducer, type ReactNode } from "re
 import { CheckIcon, TriangleAlertIcon } from "lucide-react";
 import { Spinner } from "@/components/ui/spinner";
 import { Text } from "@/components/text";
+import { IconText } from "@/components/icon-text";
 import {
   AutoSaveContext,
   initialSaveState,
@@ -61,13 +62,10 @@ export function SaveStatus() {
 
   return (
     <output aria-live="polite">
-      <Text
-        as="span"
-        variant={status === "failed" ? "error" : "caption"}
-        className="flex items-center gap-1.5"
-      >
-        <SaveStatusIcon status={status} />
-        <span>{SAVE_STATUS_LABELS[status]}</span>
+      <Text as="span" variant={status === "failed" ? "error" : "caption"}>
+        <IconText icon={<SaveStatusIcon status={status} />} className="inline-flex gap-1.5">
+          {SAVE_STATUS_LABELS[status]}
+        </IconText>
       </Text>
     </output>
   );

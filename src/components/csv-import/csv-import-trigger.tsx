@@ -7,7 +7,7 @@ export function CsvImportTrigger() {
     <DialogTrigger
       render={
         <Button variant="outline" size="sm">
-          <UploadIcon size={16} />
+          <UploadIcon />
           Import
         </Button>
       }

@@ -6,6 +6,7 @@ import { CalendarIcon, MapPinIcon } from "lucide-react";
 import type { api } from "@/convex/_generated/api";
 import { hasRichTextContent } from "@/shared/rich-text-plain-text";
 import { Container, Row, Stack } from "@/components/layout";
+import { IconText } from "@/components/icon-text";
 import { RichTextRenderer } from "@/components/rich-text/rich-text-renderer";
 import { PublicPage } from "@/components/public/public-page";
 import { PolicyLinks } from "@/components/public/policy-links";
@@ -58,16 +59,8 @@ function EventCard({ event }: { event: PublicEvent }) {
       <CardPanel>
         <Stack gap={3}>
           <Stack gap={2} className="text-sm text-muted-foreground">
-            <Row gap={2}>
-              <CalendarIcon size={16} />
-              <span>{formatEventDates(event)}</span>
-            </Row>
-            {event.location ? (
-              <Row gap={2}>
-                <MapPinIcon size={16} />
-                <span>{event.location}</span>
-              </Row>
-            ) : null}
+            <IconText icon={<CalendarIcon />}>{formatEventDates(event)}</IconText>
+            {event.location ? <IconText icon={<MapPinIcon />}>{event.location}</IconText> : null}
           </Stack>
           {event.excerpt ? <Text className="line-clamp-3">{event.excerpt}</Text> : null}
         </Stack>

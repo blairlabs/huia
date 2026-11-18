@@ -803,6 +803,152 @@ const uiLibraryFeedback = {
   },
 };
 
+const ICON_TEXT_FIX =
+  'Render <IconText icon={…}> from "@/components/icon-text", which centres the icon on the first line of text at any font size or line height';
+
+const VERTICAL_NUDGE = /^-?(?:m[tby]|top|bottom|inset-y|translate-y|align)-/u;
+
+const ALIGNED_CONTROLS = new Set(["Checkbox", "Radio", "Switch"]);
+
+function jsxContainer(element) {
+  let current = element.parent;
+
+  while (
+    current?.type === "JSXExpressionContainer" ||
+    current?.type === "ConditionalExpression" ||
+    current?.type === "LogicalExpression"
+  ) {
+    current = current.parent;
+  }
+
+  return current?.type === "JSXElement" ? current : null;
+}
+
+function isMeaningfulChild(child) {
+  if (child.type === "JSXText") return child.value.trim() !== "";
+
+  if (child.type === "JSXExpressionContainer")
+    return child.expression.type !== "JSXEmptyExpression";
+
+  return child.type === "JSXElement" || child.type === "JSXFragment";
+}
+
+function containsChild(child, element) {
+  return child.range[0] <= element.range[0] && element.range[1] <= child.range[1];
+}
+
+function callsVariants(openingElement) {
+  const className = openingElement.attributes.find(
+    (attribute) => attribute.type === "JSXAttribute" && jsxAttributeName(attribute) === "className",
+  );
+
+  if (className?.value?.type !== "JSXExpressionContainer") return false;
+  const { expression } = className.value;
+
+  return (
+    expression.type === "CallExpression" &&
+    expression.callee.type === "Identifier" &&
+    expression.callee.name.endsWith("Variants")
+  );
+}
+
+function verticalNudge(openingElement) {
+  const className = openingElement.attributes.find(
+    (attribute) => attribute.type === "JSXAttribute" && jsxAttributeName(attribute) === "className",
+  );
+
+  if (className?.value === null || className === undefined) return null;
+  const strings = [];
+  collectStrings(className.value, strings);
+
+  for (const { text } of strings) {
+    for (const token of text.split(/\s+/u)) {
+      if (token !== "" && VERTICAL_NUDGE.test(splitVariants(token).utility)) return token;
+    }
+  }
+
+  return null;
+}
+
+const iconAlignment = {
+  meta: {
+    type: "suggestion",
+    docs: {
+      description:
+        "Icons beside text are sized and centred by the UI kit or <IconText>, never by hand, so every icon sits on the centre of its line.",
+    },
+  },
+  create(context) {
+    if (UI_LIBRARY_PATH.test(posixPath(context))) return {};
+    const icons = new Set();
+    const kit = new Set(["IconText"]);
+    const controls = new Set();
+
+    return {
+      ImportDeclaration(node) {
+        const source = node.source.value;
+
+        for (const specifier of node.specifiers) {
+          const name = specifier.local.name;
+
+          if (source === "lucide-react") icons.add(name);
+          else if (source.startsWith("@/components/ui/")) {
+            kit.add(name);
+
+            if (ALIGNED_CONTROLS.has(name)) controls.add(name);
+          }
+        }
+      },
+      JSXOpeningElement(node) {
+        if (node.name.type !== "JSXIdentifier") return;
+        const name = node.name.name;
+        const isIcon = icons.has(name);
+
+        if (!isIcon && !controls.has(name)) return;
+        const nudge = verticalNudge(node);
+
+        if (nudge !== null) {
+          context.report({
+            node,
+            message: `\`${nudge}\` nudges <${name}> by hand to line it up with text. ${ICON_TEXT_FIX}.`,
+          });
+        }
+
+        if (!isIcon) return;
+
+        const size = node.attributes.find(
+          (attribute) =>
+            attribute.type === "JSXAttribute" && jsxAttributeName(attribute) === "size",
+        );
+
+        if (size !== undefined) {
+          context.report({
+            node: size,
+            message: `Drop \`size\` from <${name}>: UI kit components and <IconText> size their icons with CSS, which overrides this prop. Use a \`size-*\` class where an icon must differ.`,
+          });
+        }
+
+        const container = jsxContainer(node.parent);
+
+        if (container === null) return;
+        const containerName = jsxElementName(container.openingElement);
+
+        if (kit.has(containerName) || callsVariants(container.openingElement)) return;
+
+        const besideContent = container.children.some(
+          (child) => !containsChild(child, node.parent) && isMeaningfulChild(child),
+        );
+
+        if (!besideContent) return;
+        context.report({
+          node,
+          message: `<${name}> sits beside other content in hand-built markup, so its vertical alignment depends on that markup's line height. ${ICON_TEXT_FIX}, or put it in a UI kit component such as <Button> or <Badge>.`,
+        });
+      },
+    };
+  },
+};
+
 const DEFAULT_PALETTE =
   "(?:slate|gray|zinc|neutral|stone|red|orange|amber|yellow|lime|green|emerald|teal|cyan|sky|blue|indigo|violet|purple|fuchsia|pink|rose|mauve|mist|olive|taupe)";
 
@@ -897,5 +1043,6 @@ export default {
     "no-raw-controls": noRawControls,
     "no-bespoke-styles": noBespokeStyles,
     "ui-library-feedback": uiLibraryFeedback,
+    "icon-alignment": iconAlignment,
   },
 };

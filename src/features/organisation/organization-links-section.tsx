@@ -110,7 +110,7 @@ function AddLinkButton({ disabled }: { disabled?: boolean }) {
             disabled ? `An organisation can have up to ${ORGANIZATION_LINK_LIMIT} links` : undefined
           }
         >
-          <PlusIcon size={16} />
+          <PlusIcon />
           Add link
         </Button>
       }

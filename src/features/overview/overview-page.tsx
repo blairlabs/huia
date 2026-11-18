@@ -7,6 +7,7 @@ import { api } from "@/convex/_generated/api";
 import { Button } from "@/components/ui/button";
 import { EmptyState } from "@/components/empty-state";
 import { Row, Stack } from "@/components/layout";
+import { IconText } from "@/components/icon-text";
 import { Text } from "@/components/text";
 import { env } from "@/lib/env";
 import { useToday } from "@/features/organisation/use-today";
@@ -44,7 +45,7 @@ export function OverviewPage({
           variant="outline"
           render={<Link to={env.VITE_APP_URL} target="_blank" rel="noreferrer" />}
         >
-          <EyeIcon size={16} />
+          <EyeIcon />
           View public page
         </Button>
       </Row>
@@ -61,10 +62,15 @@ export function OverviewPage({
             <Text variant="subheading">Events</Text>
             <Link
               to="/dashboard/events"
-              className="flex items-center gap-1 text-sm text-muted-foreground hover:text-foreground"
+              className="text-sm text-muted-foreground hover:text-foreground"
             >
-              All events
-              <ArrowUpRightIcon className="size-3.5" aria-hidden="true" />
+              <IconText
+                icon={<ArrowUpRightIcon className="size-3.5" />}
+                iconSide="end"
+                className="gap-1"
+              >
+                All events
+              </IconText>
             </Link>
           </Row>
           {events.length > 0 ? (

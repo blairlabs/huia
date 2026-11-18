@@ -69,11 +69,7 @@ export function BadgeDimensionsCard({
                 form.setFieldValue("badge.heightMm", badge.widthMm);
               }}
             >
-              {isLandscape ? (
-                <RectangleVerticalIcon size={18} />
-              ) : (
-                <RectangleHorizontalIcon size={18} />
-              )}
+              {isLandscape ? <RectangleVerticalIcon /> : <RectangleHorizontalIcon />}
             </Button>
           </Row>
           <InlineFieldError id="badge-width-error" message={fieldIssue("badge.widthMm")} />

@@ -57,7 +57,7 @@ function BadgeLineVariableMenu({
           />
         }
       >
-        <BracesIcon size={16} />
+        <BracesIcon />
       </MenuTrigger>
       <MenuPopup align="end">
         {["name", "email"].map((variable) => (
@@ -119,7 +119,7 @@ function BadgeLineHeaderRow({
         aria-label="Remove line"
         onClick={onDelete}
       >
-        <Trash2Icon size={16} />
+        <Trash2Icon />
       </Button>
     </Row>
   );
@@ -219,7 +219,6 @@ function BadgeLineStyleControls({
             label: weight.label,
             content: (
               <BoldIcon
-                size={14}
                 strokeWidth={weight.strokeWidth}
                 className={cn(selectedWeight !== weight.value && weight.className)}
               />
@@ -277,7 +276,7 @@ function BadgeLineAppearancePopover({
         render={<Button variant="outline" size="sm" />}
         aria-label="Line appearance settings"
       >
-        <SlidersHorizontalIcon size={16} />
+        <SlidersHorizontalIcon />
         Appearance
       </PopoverTrigger>
       <PopoverPopup align="end" className="w-80">

@@ -6,7 +6,7 @@ import type { ParticipantAnswerValue } from "@/shared/participant-answers";
 export function FieldValueCell({ value }: { value: ParticipantAnswerValue | undefined }) {
   if (value === null || value === undefined) return <Text variant="muted">—</Text>;
 
-  if (value === true) return <CheckIcon size={16} className="text-foreground" />;
+  if (value === true) return <CheckIcon className="size-4 text-foreground" />;
 
   if (value === false) return <Text variant="muted">—</Text>;
 

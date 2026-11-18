@@ -7,6 +7,7 @@ import {
   AutocompleteList,
   AutocompletePopup,
 } from "@/components/ui/autocomplete";
+import { IconText } from "@/components/icon-text";
 import { Calendar } from "@/components/ui/calendar";
 import { Popover, PopoverPopup, PopoverTrigger } from "@/components/ui/popover";
 import { SelectButton } from "@/components/ui/select";
@@ -54,10 +55,9 @@ export function DatePicker({
         aria-invalid={invalid || undefined}
         render={<SelectButton size={size} data-placeholder={selected ? undefined : ""} />}
       >
-        <span className="flex items-center gap-2">
-          <CalendarIcon aria-hidden="true" className="size-4 opacity-80" />
+        <IconText icon={<CalendarIcon className="opacity-80" />}>
           {selected ? formatPickerDate(selected) : placeholder}
-        </span>
+        </IconText>
       </PopoverTrigger>
       <PopoverPopup align="start" className="w-auto">
         <Calendar

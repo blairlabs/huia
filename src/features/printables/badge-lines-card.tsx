@@ -91,7 +91,7 @@ export function BadgeLinesCard({
               setLines([...config.lines, newLine(config.lines.length, lastFont)]);
             }}
           >
-            <PlusIcon size={14} />
+            <PlusIcon />
             Add line
           </Button>
         </CardAction>

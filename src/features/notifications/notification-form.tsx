@@ -20,6 +20,7 @@ import { useAppForm, useAppFormContext } from "@/components/forms/form";
 import { Link, useNavigate } from "@tanstack/react-router";
 import { UnsavedChangesGuard } from "@/components/forms/unsaved-changes-guard";
 import { Stack, Row } from "@/components/layout";
+import { IconText } from "@/components/icon-text";
 import { Text } from "@/components/text";
 import { SettingsSection } from "@/components/settings/settings-layout";
 import { Alert } from "@/components/ui/alert";
@@ -184,19 +185,24 @@ function EventPicker({
                       {group.definitions.map((definition) => (
                         <Label
                           key={definition.kind}
-                          className="items-start gap-3 py-2.5 font-normal leading-snug sm:text-sm"
+                          className="py-2.5 font-normal leading-snug sm:text-sm"
                         >
-                          <Checkbox
-                            className="mt-0.5"
-                            checked={events[definition.kind]}
-                            onCheckedChange={(checked) => update(definition.kind, checked)}
-                          />
-                          <Stack gap={1}>
-                            <span>{definition.label}</span>
-                            <Text as="span" variant="caption" className="leading-relaxed">
-                              {definition.description}
-                            </Text>
-                          </Stack>
+                          <IconText
+                            icon={
+                              <Checkbox
+                                checked={events[definition.kind]}
+                                onCheckedChange={(checked) => update(definition.kind, checked)}
+                              />
+                            }
+                            className="gap-3"
+                          >
+                            <Stack gap={1}>
+                              <span>{definition.label}</span>
+                              <Text as="span" variant="caption" className="leading-relaxed">
+                                {definition.description}
+                              </Text>
+                            </Stack>
+                          </IconText>
                         </Label>
                       ))}
                     </Stack>

@@ -57,7 +57,7 @@ export function PrintBadgesDialog({
             className="h-auto p-0"
             render={<Link to="/dashboard/events/$event/printables" params={{ event: eventId }} />}
           >
-            <PencilRulerIcon size={16} />
+            <PencilRulerIcon />
             Edit Badge Template
           </Button>
         </DialogPanel>
@@ -70,11 +70,11 @@ export function PrintBadgesDialog({
             onClick={() => void run("download")}
             disabled={busy || count === 0}
           >
-            <DownloadIcon size={16} />
+            <DownloadIcon />
             {batchOutput === "download" ? "Generating…" : "Download PDF"}
           </Button>
           <Button onClick={() => void run("print")} disabled={busy || count === 0}>
-            <PrinterIcon size={16} />
+            <PrinterIcon />
             {batchOutput === "print" ? "Printing…" : "Print"}
           </Button>
         </DialogFooter>

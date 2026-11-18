@@ -2,6 +2,7 @@ import type { MouseEventHandler, Ref } from "react";
 import { CalendarIcon, MapPinIcon } from "lucide-react";
 import { Row, Stack } from "@/components/layout";
 import { Text } from "@/components/text";
+import { IconText } from "@/components/icon-text";
 import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
 import { Button } from "@/components/ui/button";
 import { Card, CardPanel } from "@/components/ui/card";
@@ -155,15 +156,13 @@ export function RegistrationRail({
             </Stack>
 
             <Stack gap={3} className="text-sm">
-              <Row gap={3} className="items-start">
-                <CalendarIcon className="mt-0.5 size-4 shrink-0 text-muted-foreground" />
-                <span>{formatEventDates(event)}</span>
-              </Row>
+              <IconText icon={<CalendarIcon className="text-muted-foreground" />} className="gap-3">
+                {formatEventDates(event)}
+              </IconText>
               {event.location ? (
-                <Row gap={3} className="items-start">
-                  <MapPinIcon className="mt-0.5 size-4 shrink-0 text-muted-foreground" />
-                  <span>{event.location}</span>
-                </Row>
+                <IconText icon={<MapPinIcon className="text-muted-foreground" />} className="gap-3">
+                  {event.location}
+                </IconText>
               ) : null}
             </Stack>
 

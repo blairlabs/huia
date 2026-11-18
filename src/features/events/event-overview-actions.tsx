@@ -25,7 +25,7 @@ export function EventOverviewActions({
       {isAdmin ? <DuplicateEventDialog eventId={eventId} eventName={eventName} /> : null}
       {isPublic ? (
         <Button render={<Link to={publicUrl} target="_blank" rel="noreferrer" />}>
-          <EyeIcon size={16} />
+          <EyeIcon />
           View
         </Button>
       ) : null}

@@ -54,7 +54,7 @@ function Communications() {
               <Link to="/dashboard/events/$event/communications/new" params={{ event: eventId }} />
             }
           >
-            <MailIcon size={16} />
+            <MailIcon />
             New email
           </Button>
         ) : null}

@@ -25,7 +25,7 @@ export function NotificationList({
             variant="outline"
             render={<Link to="/dashboard/settings/notifications/new" />}
           >
-            <PlusIcon size={16} />
+            <PlusIcon />
             Add notification
           </Button>
         }

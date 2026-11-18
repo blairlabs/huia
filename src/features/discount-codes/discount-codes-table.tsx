@@ -375,7 +375,7 @@ export function DiscountCodesDataTable({
       }
       toolbar={
         <Button className="ml-auto" onClick={() => setCreateOpen(true)}>
-          <PlusIcon size={16} />
+          <PlusIcon />
           Add code
         </Button>
       }
@@ -411,7 +411,7 @@ export function DiscountCodesDataTable({
           description="Add your first code to offer percent, amount, or free ticket discounts at checkout."
           action={
             <Button size="sm" variant="outline" onClick={() => setCreateOpen(true)}>
-              <PlusIcon size={16} />
+              <PlusIcon />
               Add code
             </Button>
           }

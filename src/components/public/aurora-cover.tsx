@@ -195,8 +195,9 @@ function createRenderer(
 
   visibilityObserver.observe(canvas);
 
-  const themeObserver = new MutationObserver(redraw);
-  themeObserver.observe(document.documentElement, { attributes: true, attributeFilter: ["class"] });
+  const colorObserver = new MutationObserver(redraw);
+  colorObserver.observe(document.documentElement, { attributes: true, attributeFilter: ["class"] });
+  colorObserver.observe(canvas, { attributes: true, attributeFilter: ["data-accent"] });
 
   motion.addEventListener("change", schedule);
   document.addEventListener("visibilitychange", schedule);
@@ -206,7 +207,7 @@ function createRenderer(
     cancelAnimationFrame(frame);
     resizeObserver.disconnect();
     visibilityObserver.disconnect();
-    themeObserver.disconnect();
+    colorObserver.disconnect();
     motion.removeEventListener("change", schedule);
     document.removeEventListener("visibilitychange", schedule);
     canvas.removeEventListener("webglcontextlost", handleContextLost);
@@ -214,7 +215,7 @@ function createRenderer(
     if (!lost) release();
   }
 
-  return { redraw, dispose };
+  return dispose;
 }
 
 export function AuroraCover({
@@ -225,7 +226,6 @@ export function AuroraCover({
   className?: string;
 }) {
   const canvasRef = useRef<HTMLCanvasElement>(null);
-  const rendererRef = useRef<ReturnType<typeof createRenderer>>(null);
   const [ready, setReady] = useState(false);
 
   useEffect(() => {
@@ -234,13 +234,11 @@ export function AuroraCover({
     if (!canvas) return;
 
     const start = performance.now();
-    let renderer = createRenderer(canvas, start, setReady);
-    rendererRef.current = renderer;
+    let dispose = createRenderer(canvas, start, setReady);
 
     const restore = () => {
-      renderer?.dispose();
-      renderer = createRenderer(canvas, start, setReady);
-      rendererRef.current = renderer;
+      dispose?.();
+      dispose = createRenderer(canvas, start, setReady);
     };
 
     const allowRestore = (event: Event) => event.preventDefault();
@@ -251,16 +249,10 @@ export function AuroraCover({
     return () => {
       canvas.removeEventListener("webglcontextlost", allowRestore);
       canvas.removeEventListener("webglcontextrestored", restore);
-      renderer?.dispose();
-      rendererRef.current = null;
+      dispose?.();
       setReady(false);
     };
   }, []);
-
-  useEffect(() => {
-    rendererRef.current?.redraw();
-    // eslint-disable-next-line react/exhaustive-effect-dependencies -- accentColor changes the --primary the shader reads from CSS, so the redraw must re-run when it changes.
-  }, [accentColor]);
 
   return (
     <div
@@ -273,6 +265,7 @@ export function AuroraCover({
     >
       <canvas
         ref={canvasRef}
+        data-accent={accentColor ?? undefined}
         data-ready={ready ? "" : undefined}
         className={cn(
           "w-full opacity-0 transition-opacity duration-500 ease-out data-ready:opacity-100",

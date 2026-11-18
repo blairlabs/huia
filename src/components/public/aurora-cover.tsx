@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState } from "react";
+import { nextAuroraDrawTime } from "@/components/public/aurora-frame-pacing";
 import { rgbToOklch } from "@/lib/color";
 import { cn } from "@/lib/utils";
 import { coverHeights } from "@/components/public/public-cover-styles";
@@ -13,8 +14,6 @@ const auroraWashBackgroundClassName =
 
 const RESOLUTION_SCALE = 0.35;
 const WASH_RESOLUTION_SCALE = 0.2;
-const WASH_FRAME_MS = 1000 / 30;
-const FRAME_JITTER_MS = 4;
 const REDUCED_MOTION_TIME = 12;
 
 const washTones = {
@@ -212,8 +211,10 @@ function createRenderer(
   }
 
   function loop(now: number) {
-    if (resizePending || !wash || now - lastDraw >= WASH_FRAME_MS - FRAME_JITTER_MS) {
-      lastDraw = Math.max(lastDraw + WASH_FRAME_MS, now - WASH_FRAME_MS);
+    const next = nextAuroraDrawTime(lastDraw, now, wash && !resizePending);
+
+    if (next !== null) {
+      lastDraw = next;
       draw(now);
     }
 

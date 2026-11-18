@@ -171,8 +171,7 @@ function createRenderer(
     schedule();
   }
 
-  function handleContextLost(event: Event) {
-    event.preventDefault();
+  function handleContextLost() {
     lost = true;
     drawn = false;
     cancelAnimationFrame(frame);
@@ -211,7 +210,8 @@ function createRenderer(
     motion.removeEventListener("change", schedule);
     document.removeEventListener("visibilitychange", schedule);
     canvas.removeEventListener("webglcontextlost", handleContextLost);
-    release();
+
+    if (!lost) release();
   }
 
   return { redraw, dispose };
@@ -243,9 +243,13 @@ export function AuroraCover({
       rendererRef.current = renderer;
     };
 
+    const allowRestore = (event: Event) => event.preventDefault();
+
+    canvas.addEventListener("webglcontextlost", allowRestore);
     canvas.addEventListener("webglcontextrestored", restore);
 
     return () => {
+      canvas.removeEventListener("webglcontextlost", allowRestore);
       canvas.removeEventListener("webglcontextrestored", restore);
       renderer?.dispose();
       rendererRef.current = null;

@@ -810,6 +810,10 @@ const VERTICAL_NUDGE = /^-?(?:m[tby]|top|bottom|inset-y|translate-y|align)-/u;
 
 const ALIGNED_CONTROLS = new Set(["Checkbox", "Radio", "Switch"]);
 
+const ICON_NAME = /^(?:[A-Z]\w*)?Icon$/u;
+
+const TEXT_CONTAINERS = new Set(["Label", "FieldLabel"]);
+
 function jsxContainer(element) {
   let current = element.parent;
 
@@ -902,7 +906,7 @@ const iconAlignment = {
       JSXOpeningElement(node) {
         if (node.name.type !== "JSXIdentifier") return;
         const name = node.name.name;
-        const isIcon = icons.has(name);
+        const isIcon = icons.has(name) || ICON_NAME.test(name);
 
         if (!isIcon && !controls.has(name)) return;
         const nudge = verticalNudge(node);
@@ -912,16 +916,16 @@ const iconAlignment = {
             node,
             message: `\`${nudge}\` nudges <${name}> by hand to line it up with text. ${ICON_TEXT_FIX}.`,
           });
-        }
 
-        if (!isIcon) return;
+          return;
+        }
 
         const size = node.attributes.find(
           (attribute) =>
             attribute.type === "JSXAttribute" && jsxAttributeName(attribute) === "size",
         );
 
-        if (size !== undefined) {
+        if (icons.has(name) && size !== undefined) {
           context.report({
             node: size,
             message: `Drop \`size\` from <${name}>: UI kit components and <IconText> size their icons with CSS, which overrides this prop. Use a \`size-*\` class where an icon must differ.`,
@@ -933,7 +937,9 @@ const iconAlignment = {
         if (container === null) return;
         const containerName = jsxElementName(container.openingElement);
 
-        if (kit.has(containerName) || callsVariants(container.openingElement)) return;
+        const alignsChildren = kit.has(containerName) && !TEXT_CONTAINERS.has(containerName);
+
+        if (alignsChildren || callsVariants(container.openingElement)) return;
 
         const besideContent = container.children.some(
           (child) => !containsChild(child, node.parent) && isMeaningfulChild(child),

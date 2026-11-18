@@ -9,10 +9,7 @@ export function IconText({
   ...props
 }: Omit<ComponentProps<"span">, "ref"> & { icon: ReactElement; iconSide?: "start" | "end" }) {
   const slot = (
-    <span
-      data-slot="icon-text-icon"
-      className="flex h-lh shrink-0 items-center [&_svg:not([class*='size-'])]:size-4"
-    >
+    <span className="flex h-lh shrink-0 items-center [&_svg:not([class*='size-'])]:size-4">
       {icon}
     </span>
   );

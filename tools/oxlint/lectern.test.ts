@@ -162,9 +162,11 @@ export function Panel({ failed, cn }: { failed: boolean; cn: (...names: unknown[
 import { CalendarIcon, MapPinIcon, PlusIcon } from "lucide-react";
 import { Button, buttonVariants } from "@/components/ui/button";
 import { Checkbox } from "@/components/ui/checkbox";
+import { Label } from "@/components/ui/label";
 import { IconText } from "@/components/icon-text";
 import { Row } from "@/components/layout";
 export function Details({ location, open }: { location?: string; open: boolean }) {
+  const TrendIcon = open ? CalendarIcon : MapPinIcon;
   return (
     <section>
       <Row>
@@ -181,7 +183,9 @@ export function Details({ location, open }: { location?: string; open: boolean }
       <span>
         <MapPinIcon className="sm:-translate-y-px" /> // bad
       </span>
-      <Checkbox className="mt-0.5" /> // bad
+      <span>
+        <Checkbox className="mt-0.5" /> // bad
+      </span>
       <Button>
         <PlusIcon size={14} /> // bad
         Add
@@ -198,7 +202,20 @@ export function Details({ location, open }: { location?: string; open: boolean }
       <span className="flex size-6 items-center justify-center">
         <CalendarIcon className="size-3.5" />
       </span>
-      <Checkbox className="ms-2" />
+      <span>
+        <Checkbox className="ms-2" />
+      </span>
+      <Label>
+        <Checkbox /> // bad
+        Send emails to imported participants
+      </Label>
+      <Label>
+        <IconText icon={<Checkbox />}>Send emails</IconText>
+      </Label>
+      <span>
+        <TrendIcon className="size-4" /> // bad
+        <span>+4%</span>
+      </span>
     </section>
   );
 }

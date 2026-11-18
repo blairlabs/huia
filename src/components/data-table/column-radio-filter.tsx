@@ -16,12 +16,14 @@ export function ColumnRadioFilter<T extends string>({
   value,
   options,
   labels,
+  disabled = false,
   onChange,
 }: {
   menuLabel: string;
   value: T;
   options: readonly FilterOption<T>[];
   labels: Record<T, string>;
+  disabled?: boolean;
   onChange: (value: T) => void;
 }) {
   const isOptionValue = (candidate: string): candidate is T =>
@@ -31,7 +33,7 @@ export function ColumnRadioFilter<T extends string>({
     <Menu>
       <MenuTrigger
         render={
-          <Button variant="outline" size="sm">
+          <Button variant="outline" size="sm" disabled={disabled}>
             <FunnelIcon size={14} />
             {labels[value]}
           </Button>

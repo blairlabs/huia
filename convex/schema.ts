@@ -289,6 +289,8 @@ export default defineSchema({
     eventId: v.id("events"),
     name: v.string(),
     email: v.string(),
+    nameSortKey: v.string(),
+    searchText: v.string(),
     notificationQueuedAt: v.optional(v.number()),
     notifiedAt: v.optional(v.number()),
     notificationError: v.optional(v.string()),
@@ -297,13 +299,17 @@ export default defineSchema({
     // eslint-disable-next-line @convex-dev/no-duplicate-indexes -- by_event lists entries by creation time; by_event_and_email filters by email.
     .index("by_event", ["eventId"])
     .index("by_event_and_email", ["eventId", "email"])
+    .index("by_event_and_name_sort_key", ["eventId", "nameSortKey"])
     .index("by_event_and_pending_notification", ["eventId", "notificationQueuedAt", "notifiedAt"])
-    .index("by_event_and_notified_at", ["eventId", "notifiedAt"]),
+    .index("by_event_and_notified_at", ["eventId", "notifiedAt"])
+    .searchIndex("search_text", { searchField: "searchText", filterFields: ["eventId"] }),
 
   registrations: defineTable({
     eventId: v.id("events"),
     attendeeName: v.string(),
     attendeeEmail: v.string(),
+    nameSortKey: v.string(),
+    searchText: v.string(),
     fieldValues,
     capacityReleasedAt: v.optional(v.number()),
     createdDay: v.number(),
@@ -312,14 +318,8 @@ export default defineSchema({
     // eslint-disable-next-line @convex-dev/no-duplicate-indexes -- by_event lists registrations by creation time; by_event_and_email filters by email.
     .index("by_event", ["eventId"])
     .index("by_event_and_email", ["eventId", "attendeeEmail"])
-    .searchIndex("search_attendee_name", {
-      searchField: "attendeeName",
-      filterFields: ["eventId"],
-    })
-    .searchIndex("search_attendee_email", {
-      searchField: "attendeeEmail",
-      filterFields: ["eventId"],
-    }),
+    .index("by_event_and_name_sort_key", ["eventId", "nameSortKey"])
+    .searchIndex("search_text", { searchField: "searchText", filterFields: ["eventId"] }),
 
   registrationDays: defineTable({
     orgId: v.id("organizations"),
@@ -484,7 +484,7 @@ export default defineSchema({
     updatedAt: v.number(),
   })
     .index("by_registration", ["registrationId"])
-    .index("by_event", ["eventId"])
+    .index("by_event_and_check_in_kind", ["eventId", "checkIn.kind"])
     .index("by_access_token", ["accessToken"]),
 
   confirmationResends: defineTable({

@@ -14,6 +14,7 @@ import {
   scheduleEventNotification,
 } from "@/convex/notifications/notificationTriggers";
 import { notifyCapacityChange } from "@/convex/lib/capacityChange";
+import { personIndexFields } from "@/convex/lib/tablePages";
 
 export type FieldValues = Doc<"registrations">["fieldValues"];
 
@@ -107,25 +108,18 @@ export async function ticketForRegistration(
     .unique();
 }
 
-export async function joinTicketsForRegistrationPage<T extends Doc<"registrations">>(
+export type RegistrationWithTicket = Doc<"registrations"> & { ticket: Doc<"tickets"> | null };
+
+export async function withTickets(
   ctx: QueryCtx,
-  eventId: Id<"events">,
-  registrations: T[],
-): Promise<(T & { ticket: Doc<"tickets"> | null })[]> {
-  if (registrations.length === 0) return [];
-
-  const tickets = await ctx.db
-    .query("tickets")
-    .withIndex("by_event", (q) => q.eq("eventId", eventId))
-    .order("desc")
-    .take(registrations.length);
-
-  const ticketByRegistration = new Map(tickets.map((ticket) => [ticket.registrationId, ticket]));
-
-  return registrations.map((registration) => ({
-    ...registration,
-    ticket: ticketByRegistration.get(registration._id) ?? null,
-  }));
+  registrations: Doc<"registrations">[],
+): Promise<RegistrationWithTicket[]> {
+  return await Promise.all(
+    registrations.map(async (registration) => ({
+      ...registration,
+      ticket: await ticketForRegistration(ctx, registration._id),
+    })),
+  );
 }
 
 export async function confirmRegistration(
@@ -208,6 +202,7 @@ export async function insertRegistrationWithTicket(
     eventId: args.event._id,
     attendeeName: args.name,
     attendeeEmail: args.email,
+    ...personIndexFields(args.name, args.email),
     fieldValues: args.fieldValues,
     createdDay,
     updatedAt: now,

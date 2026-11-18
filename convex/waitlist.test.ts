@@ -20,6 +20,7 @@ import {
   type WaitlistNotificationState,
 } from "@/convex/waitlist";
 import type { TestConvexApp } from "@/convex/test/lecternFixtures";
+import { personIndexFields } from "@/convex/lib/tablePages";
 
 const modules = import.meta.glob(["./**/*.ts", "!./**/*.test.ts"]);
 
@@ -42,6 +43,7 @@ async function seedWaitlist(t: TestConvexApp, entriesPerEvent: number) {
             eventId: event._id,
             name: `Entry ${index}`,
             email: `${slug}-${index}@example.com`,
+            ...personIndexFields(`Entry ${index}`, `${slug}-${index}@example.com`),
             updatedAt: Date.now(),
           }),
         );
@@ -318,6 +320,7 @@ test("queueNotificationBatch skips an already-notified entry without rewriting i
       eventId: event._id,
       name: "Notified",
       email: "notified@example.com",
+      ...personIndexFields("Notified", "notified@example.com"),
       notifiedAt: 1_000,
       updatedAt: 1_000,
     });
@@ -326,6 +329,7 @@ test("queueNotificationBatch skips an already-notified entry without rewriting i
       eventId: event._id,
       name: "Idle",
       email: "idle@example.com",
+      ...personIndexFields("Idle", "idle@example.com"),
       updatedAt: 1_000,
     });
 
@@ -361,6 +365,7 @@ test("queueNotificationBatch reaches an idle entry behind a full batch of notifi
         eventId: event._id,
         name: `Notified ${index}`,
         email: `notified-${index}@example.com`,
+        ...personIndexFields(`Notified ${index}`, `notified-${index}@example.com`),
         notifiedAt: 1_000,
         updatedAt: 1_000,
       });
@@ -370,6 +375,7 @@ test("queueNotificationBatch reaches an idle entry behind a full batch of notifi
       eventId: event._id,
       name: "Idle",
       email: "idle@example.com",
+      ...personIndexFields("Idle", "idle@example.com"),
       updatedAt: 1_000,
     });
 
@@ -398,6 +404,7 @@ test("queueNotificationBatch retries a failed entry and clears its error", async
       eventId: event._id,
       name: "Failed",
       email: "failed@example.com",
+      ...personIndexFields("Failed", "failed@example.com"),
       notificationError: "Bounced",
       updatedAt: 1_000,
     });
@@ -486,6 +493,7 @@ async function seedFullEvent(
       eventId: event._id,
       name: "Waiting",
       email: "waiting@example.com",
+      ...personIndexFields("Waiting", "waiting@example.com"),
       updatedAt: 1_000,
       ...entry,
     });
@@ -620,6 +628,7 @@ test("releasing a Seat hold on a Full Event emails its Waitlist that a spot open
       eventId: seeded._id,
       name: "Waiting",
       email: "waiting@example.com",
+      ...personIndexFields("Waiting", "waiting@example.com"),
       updatedAt: 1_000,
     });
     await ctx.db.patch("events", seeded._id, { waitlistCount: 1 });

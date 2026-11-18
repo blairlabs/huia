@@ -1,5 +1,6 @@
 import type { PaginationOptions, PaginationResult } from "convex/server";
 import { useState } from "react";
+import { fetchInChunks } from "@/lib/chunk";
 import { downloadCsv } from "@/lib/csv";
 import { toastError } from "@/lib/toast";
 import { useExclusiveTask } from "@/hooks/use-exclusive-task";
@@ -60,7 +61,7 @@ export function useCsvExport<TRow, TId>({
   async function exportSelected(ids: TId[]) {
     await run({ kind: "exporting-selected" }, async () => {
       try {
-        const rows = await fetchSelected(ids);
+        const rows = await fetchInChunks(ids, EXPORT_PAGE_SIZE, fetchSelected);
         downloadCsv(buildCsv(rows, { includeHeader: true }), filename);
       } catch (err) {
         toastError(err, errorMessages.selected);

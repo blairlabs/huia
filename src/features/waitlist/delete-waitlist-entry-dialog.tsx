@@ -9,10 +9,12 @@ export function DeleteWaitlistEntryDialog({
   entry,
   open,
   onOpenChange,
+  onDeleted,
 }: {
   entry: WaitlistEntry;
   open: boolean;
   onOpenChange: (open: boolean) => void;
+  onDeleted: () => void;
 }) {
   const remove = useMutation(api.waitlist.remove);
 
@@ -30,6 +32,7 @@ export function DeleteWaitlistEntryDialog({
       onOpenChange={onOpenChange}
       onConfirm={async () => {
         await remove({ entryId: entry._id });
+        onDeleted();
       }}
     />
   );

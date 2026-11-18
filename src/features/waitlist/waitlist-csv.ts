@@ -1,26 +1,29 @@
 import type { Doc } from "@/convex/_generated/dataModel";
-import { buildCsvTable, csvFilename } from "@/lib/csv";
+import { buildCsvTable, csvDateTimeHeader, csvFilename, formatCsvDateTime } from "@/lib/csv";
 
 export type WaitlistCsvEntry = Pick<
   Doc<"waitlistEntries">,
   "name" | "email" | "_creationTime" | "notifiedAt" | "notificationError"
 >;
 
-function formatDate(value: number | undefined): string {
-  return value ? new Date(value).toISOString() : "";
-}
-
 export function buildWaitlistCsv(
   entries: WaitlistCsvEntry[],
+  timeZone: string,
   options?: { includeHeader?: boolean },
 ) {
-  const headers = ["Name", "Email", "Joined at", "Notified at", "Notification error"];
+  const headers = [
+    "Name",
+    "Email",
+    csvDateTimeHeader("Joined at", timeZone),
+    csvDateTimeHeader("Notified at", timeZone),
+    "Notification error",
+  ];
 
   const rows = entries.map((entry) => [
     entry.name,
     entry.email,
-    new Date(entry._creationTime).toISOString(),
-    formatDate(entry.notifiedAt),
+    formatCsvDateTime(entry._creationTime, timeZone),
+    formatCsvDateTime(entry.notifiedAt, timeZone),
     entry.notificationError ?? "",
   ]);
 

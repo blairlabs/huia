@@ -9,6 +9,13 @@ import {
   insertOrganization,
   insertRegistration,
 } from "@/convex/test/lecternFixtures";
+import { TABLE_PAGE_SIZE } from "@/shared/table-page";
+
+const firstPage = {
+  sort: "registered",
+  order: "desc",
+  paginationOpts: { numItems: TABLE_PAGE_SIZE, cursor: null },
+} as const;
 
 const modules = import.meta.glob(["./**/*.ts", "!./**/*.test.ts"]);
 
@@ -44,18 +51,44 @@ test.each(["anonymous", "unrecognised", "revoked", "other-organisation"] as cons
 
     const client = caller === "anonymous" ? t : t.withIdentity({ subject: subjects[caller] });
 
-    await expect(
-      client.query(api.registrations.listForEvent, { eventId: event._id }),
-    ).rejects.toThrow("You do not have access to this organisation");
+    for (const denied of [
+      () => client.query(api.registrations.listPage, { eventId: event._id, ...firstPage }),
+      () =>
+        client.query(api.registrations.listPage, {
+          eventId: event._id,
+          ...firstPage,
+          checkIn: "checked-in",
+        }),
+      () =>
+        client.query(api.registrations.searchPage, {
+          eventId: event._id,
+          term: "Test",
+          paginationOpts: firstPage.paginationOpts,
+        }),
+      () => client.query(api.registrations.searchForEvent, { eventId: event._id, term: "Test" }),
+      () =>
+        client.query(api.waitlist.listPage, {
+          eventId: event._id,
+          sort: "joined",
+          order: "desc",
+          paginationOpts: firstPage.paginationOpts,
+        }),
+      () =>
+        client.query(api.waitlist.searchPage, {
+          eventId: event._id,
+          term: "Test",
+          paginationOpts: firstPage.paginationOpts,
+        }),
+    ]) {
+      await expect(denied()).rejects.toThrow("You do not have access to this organisation");
+    }
+
     await expect(
       client.query(api.registrations.exportPage, {
         eventId: event._id,
         paginationOpts: { numItems: 200, cursor: null },
       }),
     ).rejects.toThrow("You do not have access to this organisation");
-    await expect(client.query(api.waitlist.listForEvent, { eventId: event._id })).rejects.toThrow(
-      "You do not have access to this organisation",
-    );
     await expect(
       client.query(api.communications.campaigns.listForEvent, { eventId: event._id }),
     ).rejects.toThrow("You do not have access to this organisation");
@@ -87,13 +120,13 @@ test("revoking an organiser blocks their next request without changing their ide
   const client = t.withIdentity({ subject: admin.user.subject });
 
   await expect(
-    client.query(api.registrations.listForEvent, { eventId: event._id }),
-  ).resolves.toMatchObject({ total: 1 });
+    client.query(api.registrations.listPage, { eventId: event._id, ...firstPage }),
+  ).resolves.toMatchObject({ page: [expect.anything()] });
   await t.run(async (ctx) => {
     await ctx.db.patch("memberships", admin.membership._id, { status: "inactive" });
   });
   await expect(
-    client.query(api.registrations.listForEvent, { eventId: event._id }),
+    client.query(api.registrations.listPage, { eventId: event._id, ...firstPage }),
   ).rejects.toThrow("You do not have access to this organisation");
   await expect(
     client.mutation(api.tickets.checkInByTicketId, { eventId: event._id, ticketId: ticket._id }),
@@ -121,14 +154,13 @@ test("30 organisers can list and check in a 200-participant event without losing
   });
 
   for (const organiser of organisers) {
-    const rows = await t
+    const { page, isDone } = await t
       .withIdentity({ subject: organiser.user.subject })
-      .query(api.registrations.listForEvent, { eventId: event._id });
+      .query(api.registrations.listPage, { eventId: event._id, ...firstPage });
 
-    expect(rows.total).toBe(200);
-    expect(rows.truncated).toBe(false);
-    expect(rows.rows).toHaveLength(200);
-    expect(rows.rows.every((row) => row.ticket?.registrationId === row._id)).toBe(true);
+    expect(isDone).toBe(false);
+    expect(page).toHaveLength(TABLE_PAGE_SIZE);
+    expect(page.every((row) => row.ticket?.registrationId === row._id)).toBe(true);
   }
 
   for (const [index, participant] of participants.entries()) {

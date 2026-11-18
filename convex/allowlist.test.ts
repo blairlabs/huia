@@ -15,6 +15,7 @@ import {
   type TestConvexApp,
 } from "@/convex/test/lecternFixtures";
 import { ALLOWLIST_TIMEOUT_MS, DEFAULT_ALLOWLIST_REFUSAL_MESSAGE } from "@/shared/allowlist";
+import { personIndexFields } from "@/convex/lib/tablePages";
 
 const modules = import.meta.glob(["./**/*.ts", "!./**/*.test.ts"]);
 
@@ -296,6 +297,7 @@ test("an email already registered or waitlisted is told so without a request", a
       eventId: event._id,
       name: "Bea",
       email: "bea@example.com",
+      ...personIndexFields("Bea", "bea@example.com"),
       updatedAt: Date.now(),
     });
   });

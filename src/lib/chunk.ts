@@ -11,3 +11,17 @@ export function chunk<T>(items: readonly T[], size: number): T[][] {
 
   return chunks;
 }
+
+export async function fetchInChunks<T, R>(
+  items: readonly T[],
+  size: number,
+  fetchChunk: (batch: T[]) => Promise<R[]>,
+): Promise<R[]> {
+  const results: R[] = [];
+
+  for (const batch of chunk(items, size)) {
+    results.push(...(await fetchChunk(batch)));
+  }
+
+  return results;
+}

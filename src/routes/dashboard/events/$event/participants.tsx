@@ -1,46 +1,42 @@
-import { createFileRoute } from "@tanstack/react-router";
+import { createFileRoute, notFound } from "@tanstack/react-router";
 import { useQuery } from "@tanstack/react-query";
 import { convexQuery } from "@convex-dev/react-query";
 import { api } from "@/convex/_generated/api";
-import { Stack } from "@/components/layout";
-import { Text } from "@/components/text";
 import { ParticipantsTableSkeleton } from "@/features/participants/participants-table-skeleton";
 import { ParticipantsDataTable } from "@/features/participants/participants-table";
-import { describeListCount } from "@/lib/describe-list-count";
+import {
+  participantsSearchSchema,
+  type ParticipantsSearch,
+} from "@/features/participants/participants-search";
 import { useEvent } from "@/lib/use-event";
 
 export const Route = createFileRoute("/dashboard/events/$event/participants")({
+  validateSearch: participantsSearchSchema,
   component: Participants,
 });
 
 function Participants() {
-  const { eventId } = useEvent();
-
-  const { data: registrations } = useQuery(
-    convexQuery(api.registrations.listForEvent, { eventId }),
-  );
+  const { eventId, event } = useEvent();
+  const search = Route.useSearch();
+  const navigate = Route.useNavigate();
 
   const { data: fields } = useQuery(
     convexQuery(api.participantFields.listForParticipantTable, { eventId }),
   );
 
-  const isLoading = registrations === undefined || fields === undefined;
+  if (event === null) throw notFound();
 
-  if (isLoading) return <ParticipantsTableSkeleton />;
+  if (event === undefined || fields === undefined) return <ParticipantsTableSkeleton />;
 
   return (
-    <Stack gap={6}>
-      <Stack gap={1}>
-        <Text variant="title">Participants</Text>
-        <Text variant="muted">
-          {describeListCount(registrations, {
-            singular: "registration",
-            plural: "registrations",
-          })}
-        </Text>
-      </Stack>
-
-      <ParticipantsDataTable eventId={eventId} registrations={registrations.rows} fields={fields} />
-    </Stack>
+    <ParticipantsDataTable
+      key={event._id}
+      event={event}
+      fields={fields}
+      search={search}
+      onSearchChange={(patch: ParticipantsSearch) =>
+        void navigate({ search: (prev) => ({ ...prev, ...patch }), replace: true })
+      }
+    />
   );
 }

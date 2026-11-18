@@ -10,7 +10,5 @@ export function nextAuroraDrawTime(
 
   if (now - lastDraw < WASH_FRAME_MS - FRAME_JITTER_MS) return null;
 
-  const onSchedule = lastDraw + WASH_FRAME_MS;
-
-  return now - onSchedule > WASH_FRAME_MS / 2 ? now : onSchedule;
+  return Math.max(lastDraw + WASH_FRAME_MS, now - FRAME_JITTER_MS);
 }

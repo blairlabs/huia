@@ -1,6 +1,9 @@
 import { describe, expect, it } from "vite-plus/test";
 import { nextAuroraDrawTime } from "@/components/public/aurora-frame-pacing";
 
+const washFrameMs = 1000 / 30;
+const shortestGapMs = washFrameMs - 8;
+
 function frameTimes(hz: number, seconds: number, start = 0) {
   return Array.from(
     { length: Math.round(hz * seconds) },
@@ -8,7 +11,7 @@ function frameTimes(hz: number, seconds: number, start = 0) {
   );
 }
 
-function drawTimes(frames: readonly number[], throttled: (now: number) => boolean, lastDraw = 0) {
+function pace(frames: readonly number[], throttled: (now: number) => boolean, lastDraw = 0) {
   const draws: number[] = [];
   let scheduled = lastDraw;
 
@@ -21,7 +24,7 @@ function drawTimes(frames: readonly number[], throttled: (now: number) => boolea
     draws.push(now);
   }
 
-  return draws;
+  return { draws, scheduled };
 }
 
 function gaps(draws: readonly number[]) {
@@ -32,7 +35,7 @@ describe("nextAuroraDrawTime", () => {
   it.each([60, 75, 100, 120, 144, 165])(
     "holds a throttled wash at 30 fps on a %i Hz display",
     (hz) => {
-      const draws = drawTimes(frameTimes(hz, 10), () => true);
+      const { draws } = pace(frameTimes(hz, 10), () => true);
 
       expect(draws.length).toBeGreaterThanOrEqual(298);
       expect(draws.length).toBeLessThanOrEqual(300);
@@ -40,7 +43,7 @@ describe("nextAuroraDrawTime", () => {
   );
 
   it("draws every second frame at 60 Hz without judder", () => {
-    const frameGaps = gaps(drawTimes(frameTimes(60, 5), () => true));
+    const frameGaps = gaps(pace(frameTimes(60, 5), () => true).draws);
 
     expect(Math.min(...frameGaps)).toBeGreaterThan(32);
     expect(Math.max(...frameGaps)).toBeLessThan(35);
@@ -49,22 +52,28 @@ describe("nextAuroraDrawTime", () => {
   it("draws every frame while not throttled", () => {
     const frames = frameTimes(120, 1);
 
-    expect(drawTimes(frames, () => false)).toEqual(frames);
+    expect(pace(frames, () => false).draws).toEqual(frames);
   });
 
-  it("resumes the wash within two frames after a long unthrottled run", () => {
+  it("resumes the wash within one wash frame after a long unthrottled run", () => {
     const switchAt = 30_000;
-    const frames = frameTimes(144, 31);
-    const draws = drawTimes(frames, (now) => now >= switchAt);
+    const { draws } = pace(frameTimes(144, 31), (now) => now >= switchAt);
     const firstThrottled = draws.find((now) => now >= switchAt);
 
-    expect(firstThrottled).toBeLessThan(switchAt + 40);
+    expect(firstThrottled).toBeLessThan(switchAt + washFrameMs + 8);
   });
 
-  it("does not burst after a pause", () => {
-    const before = drawTimes(frameTimes(120, 1), () => true);
-    const after = drawTimes(frameTimes(120, 1, 5000), () => true, before.at(-1));
+  it("does not burst after a long pause", () => {
+    const before = pace(frameTimes(120, 1), () => true);
+    const after = pace(frameTimes(120, 1, 5000), () => true, before.scheduled);
 
-    expect(Math.min(...gaps(after))).toBeGreaterThan(29);
+    expect(Math.min(...gaps(after.draws))).toBeGreaterThan(shortestGapMs);
+  });
+
+  it("does not burst after dropped frames", () => {
+    const frames = frameTimes(120, 2).filter((_, index) => index % 17 !== 5 && index % 17 !== 6);
+    const { draws } = pace(frames, () => true);
+
+    expect(Math.min(...gaps(draws))).toBeGreaterThan(shortestGapMs);
   });
 });

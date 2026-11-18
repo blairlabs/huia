@@ -362,10 +362,6 @@
     --fallback-from calc(var(--wash-fade) / 2) ease-in-out calc(var(--wash-fade) / 2),
     --fallback-to calc(var(--wash-fade) / 2) ease-in-out calc(var(--wash-fade) / 2);
 
-  & > canvas {
-    transition: height 0s var(--wash-fade);
-  }
-
   &[data-wash] {
     --wash-opacity: 1;
     --fallback-from: 14%;
@@ -377,17 +373,11 @@
       --wash-opacity calc(var(--wash-fade) * 2 / 3) ease-in-out calc(var(--wash-fade) / 3),
       --fallback-from calc(var(--wash-fade) / 2) ease-in-out,
       --fallback-to calc(var(--wash-fade) / 2) ease-in-out;
-
-    & > canvas {
-      transition: none;
-    }
   }
 
   @media (prefers-reduced-motion: reduce) {
     &,
-    &[data-wash],
-    & > canvas,
-    &[data-wash] > canvas {
+    &[data-wash] {
       transition: none;
     }
   }

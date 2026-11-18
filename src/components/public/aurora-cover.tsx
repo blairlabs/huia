@@ -2,13 +2,13 @@ import { useEffect, useRef, useState } from "react";
 import { nextAuroraDrawTime } from "@/components/public/aurora-frame-pacing";
 import { oklchToSrgb, rgbToOklch } from "@/lib/color";
 import { cn } from "@/lib/utils";
-import { coverHeights } from "@/components/public/public-cover-styles";
 
 type Rgb = [number, number, number];
 
 const RESOLUTION_SCALE = 0.35;
 const WASH_RESOLUTION_SCALE = 0.2;
 const REDUCED_MOTION_TIME = 12;
+const COVER_REFERENCE_PX = 320;
 
 const prismTones = {
   light: { lightness: [0.86, 0.92], chroma: 1.4, hueShift: 31 },
@@ -23,7 +23,7 @@ float dither(vec2 p){p=mod(p,64.);return fract(52.982919*fract(dot(p,vec2(.06711
 vec3 hueShift(vec3 c,float a){const vec3 k=vec3(.57735);float ca=cos(a);return c*ca+cross(k,c)*sin(a)+k*dot(k,c)*(1.-ca);}
 void main(){
   vec2 css=vec2(gl_FragCoord.x,r.y-gl_FragCoord.y)/unit;
-  vec2 p=vec2(css.x-r.x/unit*.5,160.-css.y)/320.*2.2;
+  vec2 p=vec2(css.x-r.x/unit*.5,${COVER_REFERENCE_PX / 2}.-css.y)/${COVER_REFERENCE_PX}.*2.2;
   vec2 haze=p;
   float s=t*.12;
   for(int i=1;i<8;i++){
@@ -162,6 +162,7 @@ function createRenderer(
   let washExitSettled = true;
   let lastDraw = 0;
   let appliedSize = "";
+  let appliedScale = 1;
   let resizePending = true;
 
   function washAmount(now: number) {
@@ -226,6 +227,7 @@ function createRenderer(
     if (size === appliedSize) return;
 
     appliedSize = size;
+    appliedScale = scale;
     canvas.width = width;
     canvas.height = height;
     gl?.viewport(0, 0, width, height);
@@ -240,7 +242,17 @@ function createRenderer(
 
     const seconds = motion.matches ? 0 : (now - start) / 1000;
     gl.uniform1f(uniforms.time, REDUCED_MOTION_TIME + seconds);
-    gl.uniform1f(uniforms.wash, washAmount(now));
+    const amount = washAmount(now);
+    gl.uniform1f(uniforms.wash, amount);
+
+    if (amount === 0) {
+      const rows = Math.min(canvas.height, Math.ceil(COVER_REFERENCE_PX * appliedScale));
+      gl.enable(gl.SCISSOR_TEST);
+      gl.scissor(0, canvas.height - rows, canvas.width, rows);
+    } else {
+      gl.disable(gl.SCISSOR_TEST);
+    }
+
     gl.drawArrays(gl.TRIANGLES, 0, 3);
 
     if (!drawn) {
@@ -386,10 +398,7 @@ export function AuroraCover({
         data-accent={accentColor ?? undefined}
         data-wash={wash ? "" : undefined}
         data-ready={ready ? "" : undefined}
-        className={cn(
-          "w-full opacity-0 data-ready:opacity-100",
-          wash ? "h-lvh" : cn(coverHeights.tall, "h-(--cover-height)"),
-        )}
+        className="h-lvh w-full opacity-0 data-ready:opacity-100"
       />
     </div>
   );

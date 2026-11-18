@@ -26,12 +26,9 @@ function NavItemWithSubitems({
     <SidebarMenuItem>
       <Link to={items[0]?.to ?? item.to}>
         <SidebarMenuButton render={<span />} aria-expanded={open}>
-          <item.icon size={16} />
+          <item.icon />
           <span>{item.label}</span>
-          <ChevronRightIcon
-            size={16}
-            className={cn("ml-auto text-muted-foreground", open && "rotate-90")}
-          />
+          <ChevronRightIcon className={cn("ml-auto text-muted-foreground", open && "rotate-90")} />
         </SidebarMenuButton>
       </Link>
       {open ? (
@@ -64,7 +61,7 @@ export function NavMenu({ items }: { items: NavItem[] }) {
             <Link to={item.to} activeOptions={{ exact: item.exact ?? false }}>
               {({ isActive }) => (
                 <SidebarMenuButton isActive={isActive} render={<span />}>
-                  <item.icon size={16} />
+                  <item.icon />
                   <span>{item.label}</span>
                 </SidebarMenuButton>
               )}

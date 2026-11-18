@@ -14,7 +14,7 @@ export function CreateEventDialog({ compact = false }: { compact?: boolean }) {
     <SingleFieldDialog
       trigger={
         <Button size={compact ? "sm" : "default"} variant={compact ? "outline" : "default"}>
-          <PlusIcon size={16} />
+          <PlusIcon />
           New event
         </Button>
       }

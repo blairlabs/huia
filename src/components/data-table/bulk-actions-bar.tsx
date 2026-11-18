@@ -44,7 +44,7 @@ export function BulkActionsBar({
           disabled={deleteDisabled}
           onClick={onDelete}
         >
-          <Trash2Icon size={16} />
+          <Trash2Icon />
           Delete
         </Button>
       ) : null}

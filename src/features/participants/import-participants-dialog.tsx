@@ -33,7 +33,8 @@ import {
 import { CsvFileInput } from "@/components/csv-import/csv-file-input";
 import { CsvImportProgressBar } from "@/components/csv-import/csv-import-progress";
 import { CsvImportTrigger } from "@/components/csv-import/csv-import-trigger";
-import { Row, Stack } from "@/components/layout";
+import { Stack } from "@/components/layout";
+import { IconText } from "@/components/icon-text";
 import { Text } from "@/components/text";
 import { useCsvImport } from "@/components/csv-import/use-csv-import";
 import type { ParticipantField } from "@/features/participants/participant-types";
@@ -280,17 +281,19 @@ export function ImportParticipantsDialog({
                     changes are applied. Maximum 500 rows.
                   </Text>
                 ) : (
-                  <Row gap={2}>
-                    <Checkbox
-                      id="send-confirmation-emails"
-                      checked={sendConfirmationEmails}
-                      disabled={importing}
-                      onCheckedChange={(checked) => setSendConfirmationEmails(checked)}
-                    />
-                    <Label htmlFor="send-confirmation-emails" className="font-normal">
+                  <Label className="font-normal">
+                    <IconText
+                      icon={
+                        <Checkbox
+                          checked={sendConfirmationEmails}
+                          disabled={importing}
+                          onCheckedChange={(checked) => setSendConfirmationEmails(checked)}
+                        />
+                      }
+                    >
                       Send registration and ticket emails to imported participants
-                    </Label>
-                  </Row>
+                    </IconText>
+                  </Label>
                 )}
               </Stack>
             ) : null}

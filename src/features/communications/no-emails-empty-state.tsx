@@ -30,7 +30,7 @@ export function NoEmailsEmptyState({
               <Link to="/dashboard/events/$event/communications/new" params={{ event: eventId }} />
             }
           >
-            <MailIcon size={16} />
+            <MailIcon />
             New email
           </Button>
         ) : undefined

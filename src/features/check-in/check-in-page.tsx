@@ -138,7 +138,7 @@ export function CheckInPage() {
                           }
                           onClick={() => void printBadge(reg)}
                         >
-                          <PrinterIcon size={14} />
+                          <PrinterIcon />
                           {printingRegistrationId === reg._id ? "Printing…" : "Print badge"}
                         </Button>
                         {isCheckedIn && reg.ticket ? (

@@ -22,7 +22,7 @@ export function CsvExportButton({
 
   return (
     <Button variant="outline" size="sm" onClick={onClick} disabled={exporting || disabled}>
-      <DownloadIcon size={16} />
+      <DownloadIcon />
       {label}
     </Button>
   );

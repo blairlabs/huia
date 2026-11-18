@@ -7,7 +7,7 @@ export function DashboardBackLink() {
     <SidebarMenuItem>
       <Link to="/dashboard">
         <SidebarMenuButton render={<span />}>
-          <ChevronLeftIcon size={16} />
+          <ChevronLeftIcon />
           <span>Dashboard</span>
         </SidebarMenuButton>
       </Link>

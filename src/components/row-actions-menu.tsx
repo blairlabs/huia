@@ -16,7 +16,7 @@ export function RowActionsMenu({ actions }: { actions: RowAction[] }) {
       <MenuTrigger
         render={
           <Button variant="ghost" size="icon-sm" title="Actions" aria-label="Actions">
-            <EllipsisIcon size={16} />
+            <EllipsisIcon />
           </Button>
         }
       />

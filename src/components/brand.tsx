@@ -18,7 +18,7 @@ export function Brand({
         aria-hidden
         className="flex size-6 items-center justify-center rounded-md bg-primary text-primary-foreground"
       >
-        <CalendarIcon size={14} />
+        <CalendarIcon className="size-3.5" />
       </span>
       <span>Lectern</span>
     </Link>

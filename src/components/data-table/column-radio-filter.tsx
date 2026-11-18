@@ -34,7 +34,7 @@ export function ColumnRadioFilter<T extends string>({
       <MenuTrigger
         render={
           <Button variant="outline" size="sm" disabled={disabled}>
-            <FunnelIcon size={14} />
+            <FunnelIcon />
             {labels[value]}
           </Button>
         }

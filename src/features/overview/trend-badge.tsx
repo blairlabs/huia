@@ -1,4 +1,5 @@
 import { MinusIcon, TrendingDownIcon, TrendingUpIcon } from "lucide-react";
+import { IconText } from "@/components/icon-text";
 import { cn } from "@/lib/utils";
 import type { PeriodComparison } from "@/features/overview/registration-series";
 
@@ -34,15 +35,15 @@ export function TrendBadge({
   const Icon = icons[direction];
 
   return (
-    <span
+    <IconText
+      icon={<Icon />}
       className={cn(
-        "inline-flex items-center gap-1.5 text-sm font-medium",
+        "inline-flex gap-1.5 text-sm font-medium tabular-nums",
         tones[direction],
         className,
       )}
     >
-      <Icon className="size-4" aria-hidden="true" />
-      <span className="tabular-nums">{text}</span>
-    </span>
+      {text}
+    </IconText>
   );
 }

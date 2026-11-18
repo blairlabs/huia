@@ -22,7 +22,7 @@ export function DuplicateEventDialog({
     <SingleFieldDialog
       trigger={
         <Button variant="outline">
-          <CopyIcon size={16} />
+          <CopyIcon />
           Duplicate
         </Button>
       }

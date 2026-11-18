@@ -47,7 +47,7 @@ type RowButtonProps = Omit<ComponentProps<"button">, "children"> & { label: stri
 export function EditRowButton({ label, ...props }: RowButtonProps) {
   return (
     <Button variant="ghost" size="icon-sm" aria-label={label} title={label} {...props}>
-      <PencilIcon size={16} />
+      <PencilIcon />
     </Button>
   );
 }
@@ -55,7 +55,7 @@ export function EditRowButton({ label, ...props }: RowButtonProps) {
 export function DeleteRowButton({ label, ...props }: RowButtonProps) {
   return (
     <Button variant="ghost" size="icon-sm" aria-label={label} title={label} {...props}>
-      <Trash2Icon size={16} />
+      <Trash2Icon />
     </Button>
   );
 }

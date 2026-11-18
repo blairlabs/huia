@@ -56,7 +56,7 @@ export function EventPreviewLink({
               variant="outline"
               render={<Link to={previewUrl} target="_blank" rel="noreferrer" />}
             >
-              <EyeIcon size={16} />
+              <EyeIcon />
               Open preview
             </Button>
             <Button

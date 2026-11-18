@@ -28,6 +28,7 @@ import {
 import { Textarea } from "@/components/ui/textarea";
 import { ColorPicker, type ColorPickerProps } from "@/components/ui/color-picker";
 import { Row, Stack } from "@/components/layout";
+import { IconText } from "@/components/icon-text";
 import { Switch } from "@/components/ui/switch";
 
 type FieldValue = string | boolean | null;
@@ -306,21 +307,24 @@ function CheckboxField({ label, description, required, id, ...props }: CheckboxF
       isInvalid={isInvalid}
       errors={field.state.meta.errors}
       inlineLabel={
-        <Row gap={2}>
-          <Checkbox
-            id={fieldId}
-            name={field.name}
-            checked={field.state.value}
-            onBlur={field.handleBlur}
-            onCheckedChange={(checked) => field.handleChange(checked)}
-            aria-invalid={isInvalid}
-            {...props}
-          />
-          <FieldLabel htmlFor={fieldId} className="font-normal">
+        <FieldLabel className="font-normal">
+          <IconText
+            icon={
+              <Checkbox
+                id={fieldId}
+                name={field.name}
+                checked={field.state.value}
+                onBlur={field.handleBlur}
+                onCheckedChange={(checked) => field.handleChange(checked)}
+                aria-invalid={isInvalid}
+                {...props}
+              />
+            }
+          >
             {label}
             {required ? " *" : ""}
-          </FieldLabel>
-        </Row>
+          </IconText>
+        </FieldLabel>
       }
     >
       {null}

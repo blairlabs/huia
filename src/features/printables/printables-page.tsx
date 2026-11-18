@@ -281,14 +281,14 @@ function PrintablesEditor({
                 onClick={() => void printTestSheet()}
                 disabled={busy || draftError !== null}
               >
-                <FileCheckIcon size={16} />
+                <FileCheckIcon />
                 {printingTestSheet ? "Printing…" : "Print test sheet"}
               </Button>
               <Button
                 onClick={() => void printBadges({ kind: "all" }, "print")}
                 disabled={busy || participantCount === 0}
               >
-                <PrinterIcon size={16} />
+                <PrinterIcon />
                 {batchOutput === "print" ? "Printing…" : `Print all badges (${participantCount})`}
               </Button>
             </CardPanel>

@@ -406,7 +406,7 @@ function AddFieldDialog({ eventId, disabled }: { eventId: Id<"events">; disabled
               : undefined
           }
         >
-          <PlusIcon size={16} />
+          <PlusIcon />
           Add field
         </Button>
       }

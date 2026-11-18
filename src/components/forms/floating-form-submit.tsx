@@ -36,7 +36,7 @@ function FloatingFormRestoreButton({
       disabled={disabled || isSubmitting}
       onClick={onRestore}
     >
-      <Undo2Icon size={16} />
+      <Undo2Icon />
       {restoreLabel}
     </Button>
   );
@@ -60,7 +60,7 @@ function FloatingFormSaveButton({
       disabled={disabled}
       pending={isSubmitting}
       pendingLabel={pendingLabel}
-      icon={<SaveIcon size={16} />}
+      icon={<SaveIcon />}
       {...props}
     >
       {label}

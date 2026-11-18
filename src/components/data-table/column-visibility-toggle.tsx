@@ -26,7 +26,7 @@ export function ColumnVisibilityToggle<TData extends RowData>({
       <MenuTrigger
         render={
           <Button variant="outline" size="sm">
-            <EyeIcon size={14} />
+            <EyeIcon />
             Columns
           </Button>
         }

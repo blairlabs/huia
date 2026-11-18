@@ -200,7 +200,7 @@ export function SponsorLogos({
               buttonClassName="size-16"
               aria-labelledby={labelledBy}
             >
-              <ImagePlusIcon size={20} />
+              <ImagePlusIcon />
             </UploadButton>
           </Row>
         </SortableContext>

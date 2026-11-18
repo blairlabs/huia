@@ -39,7 +39,7 @@ function NotificationsSettings() {
         title="Destinations"
         action={
           <Button size="sm" render={<Link to="/dashboard/settings/notifications/new" />}>
-            <PlusIcon size={16} />
+            <PlusIcon />
             Add notification
           </Button>
         }

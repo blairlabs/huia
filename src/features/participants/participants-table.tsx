@@ -505,7 +505,7 @@ export function ParticipantsDataTable({
             onDelete={() => setBulkDeleteOpen(true)}
           >
             <Button variant="outline" size="sm" onClick={() => setPrintBadgesOpen(true)}>
-              <PrinterIcon size={16} />
+              <PrinterIcon />
               Print badges
             </Button>
           </BulkActionsBar>

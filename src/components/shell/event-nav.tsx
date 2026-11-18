@@ -58,7 +58,7 @@ export function EventNav({ eventId }: { eventId: Id<"events"> }) {
           <SidebarMenuItem>
             <Link to="/dashboard/events">
               <SidebarMenuButton render={<span />}>
-                <ChevronLeftIcon size={16} />
+                <ChevronLeftIcon />
                 <span>All events</span>
               </SidebarMenuButton>
             </Link>

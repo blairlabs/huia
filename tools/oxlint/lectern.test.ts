@@ -22,6 +22,7 @@ const RULES = [
   "no-raw-controls",
   "no-bespoke-styles",
   "ui-library-feedback",
+  "icon-alignment",
 ] as const;
 
 const longRouteSource = [
@@ -151,6 +152,90 @@ export function Panel({ failed, cn }: { failed: boolean; cn: (...names: unknown[
       <span className="bg-cardinal" />
       <span className="focus-visible:ring-offset-2 ring-1 no-underline text-muted-foreground" />
     </section>
+  );
+}
+`,
+  },
+  "src/features/icon-alignment.tsx": {
+    rule: "icon-alignment",
+    source: `
+import { CalendarIcon, MapPinIcon, PlusIcon } from "lucide-react";
+import { Button, buttonVariants } from "@/components/ui/button";
+import { Checkbox } from "@/components/ui/checkbox";
+import { Label } from "@/components/ui/label";
+import { IconText } from "@/components/icon-text";
+import { Row } from "@/components/layout";
+export function Details({ location, open }: { location?: string; open: boolean }) {
+  const TrendIcon = open ? CalendarIcon : MapPinIcon;
+  return (
+    <section>
+      <Row>
+        <CalendarIcon /> // bad
+        <span>Today</span>
+      </Row>
+      <p>
+        {open ? <MapPinIcon /> : null} // bad
+        {location}
+      </p>
+      <span>
+        <MapPinIcon className="mt-0.5" /> // bad
+      </span>
+      <span>
+        <MapPinIcon className="sm:-translate-y-px" /> // bad
+      </span>
+      <span>
+        <Checkbox className="mt-0.5" /> // bad
+      </span>
+      <Button>
+        <PlusIcon size={14} /> // bad
+        Add
+      </Button>
+      <Button>
+        <PlusIcon />
+        Add
+      </Button>
+      <a className={buttonVariants({ variant: "ghost" })}>
+        <PlusIcon />
+        Add
+      </a>
+      <IconText icon={<CalendarIcon className="text-muted-foreground" />}>Today</IconText>
+      <span className="flex size-6 items-center justify-center">
+        <CalendarIcon className="size-3.5" />
+      </span>
+      <span>
+        <Checkbox className="ms-2" />
+      </span>
+      <Label>
+        <Checkbox /> // bad
+        Send emails to imported participants
+      </Label>
+      <Label>
+        <IconText icon={<Checkbox />}>Send emails</IconText>
+      </Label>
+      <IconText icon={<MapPinIcon />}>
+        <Checkbox /> // bad
+        Send emails
+      </IconText>
+      <span>
+        <TrendIcon className="size-4" /> // bad
+        <span>+4%</span>
+      </span>
+    </section>
+  );
+}
+`,
+  },
+  "src/components/ui/icon-row.tsx": {
+    rule: "icon-alignment",
+    source: `
+import { CalendarIcon } from "lucide-react";
+import { Row } from "@/components/layout";
+export function IconRow() {
+  return (
+    <Row>
+      <CalendarIcon size={16} className="mt-0.5" />
+      <span>Today</span>
+    </Row>
   );
 }
 `,

@@ -581,7 +581,7 @@ export function SidebarMenuSub({
   return (
     <ul
       className={cn(
-        "mx-3.5 flex min-w-0 translate-x-px flex-col border-sidebar-border border-l px-2.5 py-0.5",
+        "mx-3.5 flex min-w-0 translate-x-px flex-col border-sidebar-border border-l px-2.5",
         "group-data-[collapsible=icon]:hidden",
         className,
       )}

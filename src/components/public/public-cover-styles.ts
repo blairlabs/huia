@@ -9,4 +9,4 @@ export const coverHeights = {
 
 export type CoverHeight = keyof typeof coverHeights;
 
-export type PublicCover = CoverHeight | "page";
+export type PublicCover = CoverHeight | "wash";

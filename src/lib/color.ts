@@ -55,7 +55,10 @@ function linearToSrgb(value: number): number {
 }
 
 export function hexToOklch(hex: string): Oklch {
-  const { r, g, b } = hexToRgb(hex);
+  return rgbToOklch(hexToRgb(hex));
+}
+
+export function rgbToOklch({ r, g, b }: { r: number; g: number; b: number }): Oklch {
   const lr = srgbToLinear(r);
   const lg = srgbToLinear(g);
   const lb = srgbToLinear(b);

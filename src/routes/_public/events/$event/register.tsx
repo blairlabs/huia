@@ -5,7 +5,7 @@ import { publicEventHead } from "@/features/public-event/public-event-seo";
 import { env } from "@/lib/env";
 
 export const Route = createFileRoute("/_public/events/$event/register")({
-  staticData: { cover: "page" },
+  staticData: { cover: "wash" },
   loader: async ({ context, params }) => {
     const data = await context.queryClient.query({
       ...publicEventQuery(params.event),

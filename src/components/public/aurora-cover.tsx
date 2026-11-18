@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState } from "react";
+import { rgbToOklch } from "@/lib/color";
 import { cn } from "@/lib/utils";
 import { coverHeights } from "@/components/public/public-cover-styles";
 
@@ -12,32 +13,38 @@ const auroraWashBackgroundClassName =
 
 const RESOLUTION_SCALE = 0.35;
 const WASH_RESOLUTION_SCALE = 0.2;
+const WASH_FRAME_MS = 1000 / 30;
 const REDUCED_MOTION_TIME = 12;
+
+const washTones = {
+  light: { lightness: [0.86, 0.96], huePull: 0.8, maxChroma: 1.1 },
+  dark: { lightness: [0.14, 0.28], huePull: 0.65, maxChroma: 0.75 },
+} as const;
 
 const vertexSource = "attribute vec2 p;void main(){gl_Position=vec4(p,0.,1.);}";
 
 const fragmentSource = `precision mediump float;
-uniform vec2 r;uniform float t;uniform vec3 accent;uniform vec3 base;uniform bool wash;
-vec3 toLab(vec3 c){c=pow(max(c,0.),vec3(2.2));
+uniform vec2 r;uniform float t;uniform vec3 accent;uniform vec3 base;uniform bool wash;uniform vec4 washTone;uniform vec2 washHue;
+vec3 toLinear(vec3 c){c=clamp(c,0.,1.);return mix(c/12.92,pow((c+.055)/1.055,vec3(2.4)),step(.04045,c));}
+vec3 toSrgb(vec3 c){c=clamp(c,0.,1.);return mix(c*12.92,1.055*pow(c,vec3(1./2.4))-.055,step(.0031308,c));}
+vec3 toLab(vec3 c){c=toLinear(c);
   vec3 q=pow(vec3(dot(c,vec3(.41222147,.53633254,.05144599)),dot(c,vec3(.21190350,.68069955,.10739696)),dot(c,vec3(.08830246,.28171884,.62997870))),vec3(1./3.));
   return vec3(dot(q,vec3(.21045426,.79361778,-.00407205)),dot(q,vec3(1.97799850,-2.42859221,.45059371)),dot(q,vec3(.02590404,.78277177,-.80867577)));}
 vec3 fromLab(vec3 l){vec3 q=vec3(l.x+.39633778*l.y+.21580376*l.z,l.x-.10556135*l.y-.06385417*l.z,l.x-.08948418*l.y-1.29148555*l.z);q=q*q*q;
   return vec3(dot(q,vec3(4.07674166,-3.30771159,.23096993)),dot(q,vec3(-1.26843800,2.60975740,-.34131940)),dot(q,vec3(-.00419609,-.70341861,1.70761470)));}
 bool inGamut(vec3 c){return min(c.r,min(c.g,c.b))>=0.&&max(c.r,max(c.g,c.b))<=1.;}
 vec3 washed(vec3 col){
-  bool lightBase=toLab(base).x>.5;
-  vec2 range=lightBase?vec2(.86,.96):vec2(.14,.28);
-  float pull=lightBase?.8:.65;
   vec3 c=toLab(col);
-  c.x=mix(range.x,range.y,c.x);
-  vec2 hue=toLab(accent).yz;
+  c.x=mix(washTone.x,washTone.y,c.x);
   float chroma=length(c.yz);
-  if(length(hue)>.02)c.yz=normalize(mix(c.yz/max(chroma,1e-4),normalize(hue),pull))*chroma;
-  float lo=0.,hi=lightBase?1.1:.75;
-  for(int i=0;i<10;i++){float m=(lo+hi)*.5;if(inGamut(fromLab(vec3(c.x,c.yz*m))))lo=m;else hi=m;}
-  return pow(clamp(fromLab(vec3(c.x,c.yz*lo)),0.,1.),vec3(1./2.2));
+  vec2 hue=mix(c.yz/max(chroma,1e-4),washHue,washTone.z);
+  if(length(hue)>1e-3)c.yz=normalize(hue)*chroma;
+  float lo=0.,hi=washTone.w;
+  if(inGamut(fromLab(vec3(c.x,c.yz*hi))))lo=hi;
+  else for(int i=0;i<8;i++){float m=(lo+hi)*.5;if(inGamut(fromLab(vec3(c.x,c.yz*m))))lo=m;else hi=m;}
+  return toSrgb(fromLab(vec3(c.x,c.yz*lo)));
 }
-float hash(vec2 p){return fract(sin(dot(p,vec2(127.1,311.7)))*43758.5453);}
+float noise(vec2 p){p=mod(p,64.);return fract(52.982919*fract(dot(p,vec2(.06711056,.00583715))));}
 vec3 hueShift(vec3 c,float a){const vec3 k=vec3(.57735);float ca=cos(a);return c*ca+cross(k,c)*sin(a)+k*dot(k,c)*(1.-ca);}
 void main(){
   vec2 uv=gl_FragCoord.xy/r;
@@ -56,7 +63,7 @@ void main(){
   col=mix(col,alt,smoothstep(.55,1.,b)*.65);
   col=mix(col,light,smoothstep(.75,1.,a*b)*.7);
   if(wash)col=washed(col);
-  col+=(hash(gl_FragCoord.xy+fract(t))-.5)*.035;
+  col+=(noise(gl_FragCoord.xy+(wash?0.:floor(fract(t)*64.)*5.588238))-.5)*.035;
   gl_FragColor=vec4(col,1.);
 }`;
 
@@ -71,6 +78,10 @@ function readCssColor(el: Element, property: string): Rgb {
   const [r, g, b] = ctx.getImageData(0, 0, 1, 1).data;
 
   return [r / 255, g / 255, b / 255];
+}
+
+function cssOklch([r, g, b]: Rgb) {
+  return rgbToOklch({ r: r * 255, g: g * 255, b: b * 255 });
 }
 
 function compileShader(gl: WebGLRenderingContext, type: number, source: string) {
@@ -138,6 +149,8 @@ function createRenderer(
     accent: gl.getUniformLocation(program, "accent"),
     base: gl.getUniformLocation(program, "base"),
     wash: gl.getUniformLocation(program, "wash"),
+    washTone: gl.getUniformLocation(program, "washTone"),
+    washHue: gl.getUniformLocation(program, "washHue"),
   };
 
   const motion = window.matchMedia("(prefers-reduced-motion: reduce)");
@@ -145,19 +158,41 @@ function createRenderer(
   let onScreen = true;
   let lost = false;
   let drawn = false;
+  let wash = false;
+  let lastDraw = 0;
+  let appliedSize = "";
 
   function syncColors() {
-    gl?.uniform3fv(uniforms.accent, readCssColor(canvas, "--primary"));
-    gl?.uniform3fv(uniforms.base, readCssColor(canvas, "--background"));
-    gl?.uniform1i(uniforms.wash, canvas.dataset.wash === undefined ? 0 : 1);
+    const accent = readCssColor(canvas, "--primary");
+    const base = readCssColor(canvas, "--background");
+    const accentTone = cssOklch(accent);
+    const tone = cssOklch(base).l > 0.5 ? washTones.light : washTones.dark;
+    const hueRadians = (accentTone.h * Math.PI) / 180;
+    const huePull = accentTone.c > 0.02 ? tone.huePull : 0;
+
+    wash = canvas.dataset.wash !== undefined;
+    gl?.uniform3fv(uniforms.accent, accent);
+    gl?.uniform3fv(uniforms.base, base);
+    gl?.uniform1i(uniforms.wash, wash ? 1 : 0);
+    gl?.uniform4f(uniforms.washTone, tone.lightness[0], tone.lightness[1], huePull, tone.maxChroma);
+    gl?.uniform2f(uniforms.washHue, Math.cos(hueRadians), Math.sin(hueRadians));
   }
 
   function resize() {
-    const resolution = canvas.dataset.wash === undefined ? RESOLUTION_SCALE : WASH_RESOLUTION_SCALE;
-    const scale = Math.min(window.devicePixelRatio, 2) * resolution;
-    canvas.width = Math.max(1, Math.round(canvas.clientWidth * scale));
-    canvas.height = Math.max(1, Math.round(canvas.clientHeight * scale));
-    gl?.viewport(0, 0, canvas.width, canvas.height);
+    const scale =
+      Math.min(window.devicePixelRatio, 2) * (wash ? WASH_RESOLUTION_SCALE : RESOLUTION_SCALE);
+
+    const width = Math.max(1, Math.round(canvas.clientWidth * scale));
+    const height = Math.max(1, Math.round(canvas.clientHeight * scale));
+
+    const size = `${width}x${height}`;
+
+    if (size === appliedSize) return;
+
+    appliedSize = size;
+    canvas.width = width;
+    canvas.height = height;
+    gl?.viewport(0, 0, width, height);
     gl?.uniform2f(uniforms.resolution, canvas.width, canvas.height);
   }
 
@@ -175,7 +210,11 @@ function createRenderer(
   }
 
   function loop(now: number) {
-    draw(now);
+    if (!wash || now - lastDraw >= WASH_FRAME_MS) {
+      lastDraw = now;
+      draw(now);
+    }
+
     frame = requestAnimationFrame(loop);
   }
 

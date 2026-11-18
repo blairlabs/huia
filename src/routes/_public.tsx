@@ -20,7 +20,7 @@ function PublicRouteLayout() {
     select: (matches) => matches.findLast((match) => match.staticData.cover)?.staticData.cover,
   });
 
-  const wash = cover === "page";
+  const wash = cover === "wash";
 
   return (
     <PublicPage org={page?.org}>
@@ -36,7 +36,7 @@ function PublicRouteLayout() {
           wash={wash}
           className={
             wash
-              ? "fixed inset-0"
+              ? "fixed inset-x-0 top-0 h-lvh"
               : cn("absolute inset-x-0 top-0", coverHeights[cover ?? "default"])
           }
         />

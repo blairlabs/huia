@@ -1,9 +1,10 @@
 import { useEffect, useRef, useState } from "react";
 import { cn } from "@/lib/utils";
+import { coverHeights } from "@/components/public/public-cover-styles";
 
 type Rgb = [number, number, number];
 
-export const auroraCoverBackgroundClassName =
+const auroraCoverBackgroundClassName =
   "aurora-cover-mask bg-linear-to-br from-[color-mix(in_oklab,var(--primary)_45%,var(--background))] to-[color-mix(in_oklab,var(--primary)_15%,var(--background))]";
 
 const RESOLUTION_SCALE = 0.35;
@@ -233,14 +234,17 @@ export function AuroraCover({ className }: { className?: string }) {
       aria-hidden
       className={cn(
         auroraCoverBackgroundClassName,
-        "relative h-56 w-full overflow-hidden sm:h-72",
+        "w-full overflow-hidden transition-[height] duration-500 ease-out",
         className,
       )}
     >
       <canvas
         ref={canvasRef}
         data-ready={ready ? "" : undefined}
-        className="size-full opacity-0 transition-opacity duration-500 ease-out data-ready:opacity-100"
+        className={cn(
+          "w-full opacity-0 transition-opacity duration-500 ease-out data-ready:opacity-100",
+          coverHeights.tall,
+        )}
       />
     </div>
   );

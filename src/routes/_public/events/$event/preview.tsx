@@ -8,7 +8,7 @@ const searchSchema = z.object({
   token: z.string().min(1).optional().catch(undefined),
 });
 
-export const Route = createFileRoute("/events/$event/preview")({
+export const Route = createFileRoute("/_public/events/$event/preview")({
   validateSearch: searchSchema,
   loaderDeps: ({ search }) => ({ token: search.token }),
   loader: async ({ context, params, deps }) => {

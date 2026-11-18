@@ -23,7 +23,10 @@ function PublicRouteLayout() {
   return (
     <PublicPage org={page?.org}>
       <div className="relative min-h-svh">
-        <AuroraCover className={cn("absolute inset-x-0 top-0", coverHeights[cover ?? "default"])} />
+        <AuroraCover
+          accentColor={page?.org.accentColor}
+          className={cn("absolute inset-x-0 top-0", coverHeights[cover ?? "default"])}
+        />
         <Outlet />
       </div>
     </PublicPage>

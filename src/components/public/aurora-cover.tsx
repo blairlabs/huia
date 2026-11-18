@@ -200,7 +200,7 @@ function createRenderer(canvas: HTMLCanvasElement, onReady: (ready: boolean) => 
   document.addEventListener("visibilitychange", schedule);
   canvas.addEventListener("webglcontextlost", handleContextLost);
 
-  return () => {
+  function dispose() {
     cancelAnimationFrame(frame);
     resizeObserver.disconnect();
     visibilityObserver.disconnect();
@@ -209,11 +209,20 @@ function createRenderer(canvas: HTMLCanvasElement, onReady: (ready: boolean) => 
     document.removeEventListener("visibilitychange", schedule);
     canvas.removeEventListener("webglcontextlost", handleContextLost);
     release();
-  };
+  }
+
+  return { redraw, dispose };
 }
 
-export function AuroraCover({ className }: { className?: string }) {
+export function AuroraCover({
+  accentColor,
+  className,
+}: {
+  accentColor?: string | null;
+  className?: string;
+}) {
   const canvasRef = useRef<HTMLCanvasElement>(null);
+  const rendererRef = useRef<ReturnType<typeof createRenderer>>(null);
   const [ready, setReady] = useState(false);
 
   useEffect(() => {
@@ -221,20 +230,27 @@ export function AuroraCover({ className }: { className?: string }) {
 
     if (!canvas) return;
 
-    const dispose = createRenderer(canvas, setReady);
+    const renderer = createRenderer(canvas, setReady);
+    rendererRef.current = renderer;
 
     return () => {
-      dispose?.();
+      renderer?.dispose();
+      rendererRef.current = null;
       setReady(false);
     };
   }, []);
+
+  useEffect(() => {
+    rendererRef.current?.redraw();
+    // eslint-disable-next-line react/exhaustive-effect-dependencies -- accentColor changes the --primary the shader reads from CSS, so the redraw must re-run when it changes.
+  }, [accentColor]);
 
   return (
     <div
       aria-hidden
       className={cn(
         auroraCoverBackgroundClassName,
-        "w-full overflow-hidden transition-[height] duration-500 ease-out",
+        "w-full overflow-hidden transition-[height] duration-500 ease-out motion-reduce:transition-none",
         className,
       )}
     >

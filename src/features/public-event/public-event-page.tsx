@@ -122,7 +122,6 @@ function PublicEventView({
 
   return (
     <PublicCoverLayout
-      org={org}
       breadcrumb={<PublicBreadcrumb org={org} event={{ name: ev.name, slug: eventSlug }} />}
     >
       <Container as="main" size="6xl" className="pt-6 pb-32 lg:pb-24">

@@ -9,18 +9,19 @@
 // Additionally, you should also exclude this file from your linter and/or formatter to prevent it from being checked or modified.
 
 import { Route as rootRouteImport } from './routes/__root'
-import { Route as IndexRouteImport } from './routes/index'
 import { Route as AuthRouteImport } from './routes/_auth'
+import { Route as PublicRouteImport } from './routes/_public'
 import { Route as DashboardRouteRouteImport } from './routes/dashboard/route'
 import { Route as RobotsDottxtRouteImport } from './routes/robots[.]txt'
 import { Route as SitemapDotxmlRouteImport } from './routes/sitemap[.]xml'
 import { Route as AuthLoginRouteImport } from './routes/_auth/login'
+import { Route as PublicIndexRouteImport } from './routes/_public/index'
 import { Route as AuthCallbackRouteImport } from './routes/auth/callback'
 import { Route as DashboardIndexRouteImport } from './routes/dashboard/index'
 import { Route as DashboardAccessRouteImport } from './routes/dashboard/access'
 import { Route as DashboardSettingsRouteRouteImport } from './routes/dashboard/settings/route'
 import { Route as DevMailboxRouteImport } from './routes/dev/mailbox'
-import { Route as TTokenRouteImport } from './routes/t/$token'
+import { Route as PublicTTokenRouteImport } from './routes/_public/t/$token'
 import { Route as DashboardEventsIndexRouteImport } from './routes/dashboard/events/index'
 import { Route as DashboardSettingsIndexRouteImport } from './routes/dashboard/settings/index'
 import { Route as DashboardSettingsAccountRouteImport } from './routes/dashboard/settings/account'
@@ -28,10 +29,10 @@ import { Route as DashboardSettingsAllowlistRouteImport } from './routes/dashboa
 import { Route as DashboardSettingsBrandingRouteImport } from './routes/dashboard/settings/branding'
 import { Route as DashboardSettingsLinksRouteImport } from './routes/dashboard/settings/links'
 import { Route as DashboardSettingsNotificationsRouteImport } from './routes/dashboard/settings/notifications'
-import { Route as EventsEventIndexRouteImport } from './routes/events/$event/index'
-import { Route as EventsEventPreviewRouteImport } from './routes/events/$event/preview'
-import { Route as EventsEventRegisterRouteImport } from './routes/events/$event/register'
-import { Route as EventsEventSuccessRouteImport } from './routes/events/$event/success'
+import { Route as PublicEventsEventIndexRouteImport } from './routes/_public/events/$event/index'
+import { Route as PublicEventsEventPreviewRouteImport } from './routes/_public/events/$event/preview'
+import { Route as PublicEventsEventRegisterRouteImport } from './routes/_public/events/$event/register'
+import { Route as PublicEventsEventSuccessRouteImport } from './routes/_public/events/$event/success'
 import { Route as DashboardEventsEventIndexRouteImport } from './routes/dashboard/events/$event/index'
 import { Route as DashboardEventsEventCheckInRouteImport } from './routes/dashboard/events/$event/check-in'
 import { Route as DashboardEventsEventCommunicationsRouteImport } from './routes/dashboard/events/$event/communications'
@@ -52,13 +53,12 @@ import { Route as DashboardEventsEventSettingsPricingRouteImport } from './route
 import { Route as DashboardEventsEventSettingsRegistrationRouteImport } from './routes/dashboard/events/$event/settings.registration'
 import { Route as DashboardEventsEventSettingsWaitlistRouteImport } from './routes/dashboard/events/$event/settings.waitlist'
 
-const IndexRoute = IndexRouteImport.update({
-  id: '/',
-  path: '/',
-  getParentRoute: () => rootRouteImport,
-} as any)
 const AuthRoute = AuthRouteImport.update({
   id: '/_auth',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const PublicRoute = PublicRouteImport.update({
+  id: '/_public',
   getParentRoute: () => rootRouteImport,
 } as any)
 const DashboardRouteRoute = DashboardRouteRouteImport.update({
@@ -80,6 +80,11 @@ const AuthLoginRoute = AuthLoginRouteImport.update({
   id: '/login',
   path: '/login',
   getParentRoute: () => AuthRoute,
+} as any)
+const PublicIndexRoute = PublicIndexRouteImport.update({
+  id: '/',
+  path: '/',
+  getParentRoute: () => PublicRoute,
 } as any)
 const AuthCallbackRoute = AuthCallbackRouteImport.update({
   id: '/auth/callback',
@@ -106,10 +111,10 @@ const DevMailboxRoute = DevMailboxRouteImport.update({
   path: '/dev/mailbox',
   getParentRoute: () => rootRouteImport,
 } as any)
-const TTokenRoute = TTokenRouteImport.update({
+const PublicTTokenRoute = PublicTTokenRouteImport.update({
   id: '/t/$token',
   path: '/t/$token',
-  getParentRoute: () => rootRouteImport,
+  getParentRoute: () => PublicRoute,
 } as any)
 const DashboardEventsIndexRoute = DashboardEventsIndexRouteImport.update({
   id: '/events/',
@@ -150,26 +155,29 @@ const DashboardSettingsNotificationsRoute =
     path: '/notifications',
     getParentRoute: () => DashboardSettingsRouteRoute,
   } as any)
-const EventsEventIndexRoute = EventsEventIndexRouteImport.update({
+const PublicEventsEventIndexRoute = PublicEventsEventIndexRouteImport.update({
   id: '/events/$event/',
   path: '/events/$event/',
-  getParentRoute: () => rootRouteImport,
+  getParentRoute: () => PublicRoute,
 } as any)
-const EventsEventPreviewRoute = EventsEventPreviewRouteImport.update({
-  id: '/events/$event/preview',
-  path: '/events/$event/preview',
-  getParentRoute: () => rootRouteImport,
-} as any)
-const EventsEventRegisterRoute = EventsEventRegisterRouteImport.update({
-  id: '/events/$event/register',
-  path: '/events/$event/register',
-  getParentRoute: () => rootRouteImport,
-} as any)
-const EventsEventSuccessRoute = EventsEventSuccessRouteImport.update({
-  id: '/events/$event/success',
-  path: '/events/$event/success',
-  getParentRoute: () => rootRouteImport,
-} as any)
+const PublicEventsEventPreviewRoute =
+  PublicEventsEventPreviewRouteImport.update({
+    id: '/events/$event/preview',
+    path: '/events/$event/preview',
+    getParentRoute: () => PublicRoute,
+  } as any)
+const PublicEventsEventRegisterRoute =
+  PublicEventsEventRegisterRouteImport.update({
+    id: '/events/$event/register',
+    path: '/events/$event/register',
+    getParentRoute: () => PublicRoute,
+  } as any)
+const PublicEventsEventSuccessRoute =
+  PublicEventsEventSuccessRouteImport.update({
+    id: '/events/$event/success',
+    path: '/events/$event/success',
+    getParentRoute: () => PublicRoute,
+  } as any)
 const DashboardEventsEventIndexRoute =
   DashboardEventsEventIndexRouteImport.update({
     id: '/events/$event/',
@@ -286,8 +294,8 @@ const DashboardEventsEventSettingsWaitlistRoute =
   } as any)
 
 export interface FileRoutesByFullPath {
-  '/': typeof IndexRoute
   '/dashboard': typeof DashboardRouteRouteWithChildren
+  '/': typeof PublicIndexRoute
   '/robots.txt': typeof RobotsDottxtRoute
   '/sitemap.xml': typeof SitemapDotxmlRoute
   '/dashboard/settings': typeof DashboardSettingsRouteRouteWithChildren
@@ -295,19 +303,18 @@ export interface FileRoutesByFullPath {
   '/auth/callback': typeof AuthCallbackRoute
   '/dashboard/access': typeof DashboardAccessRoute
   '/dev/mailbox': typeof DevMailboxRoute
-  '/t/$token': typeof TTokenRoute
   '/dashboard/': typeof DashboardIndexRoute
+  '/t/$token': typeof PublicTTokenRoute
   '/dashboard/settings/account': typeof DashboardSettingsAccountRoute
   '/dashboard/settings/allowlist': typeof DashboardSettingsAllowlistRoute
   '/dashboard/settings/branding': typeof DashboardSettingsBrandingRoute
   '/dashboard/settings/links': typeof DashboardSettingsLinksRoute
   '/dashboard/settings/notifications': typeof DashboardSettingsNotificationsRouteWithChildren
-  '/events/$event/preview': typeof EventsEventPreviewRoute
-  '/events/$event/register': typeof EventsEventRegisterRoute
-  '/events/$event/success': typeof EventsEventSuccessRoute
   '/dashboard/events/': typeof DashboardEventsIndexRoute
   '/dashboard/settings/': typeof DashboardSettingsIndexRoute
-  '/events/$event/': typeof EventsEventIndexRoute
+  '/events/$event/preview': typeof PublicEventsEventPreviewRoute
+  '/events/$event/register': typeof PublicEventsEventRegisterRoute
+  '/events/$event/success': typeof PublicEventsEventSuccessRoute
   '/dashboard/events/$event/check-in': typeof DashboardEventsEventCheckInRoute
   '/dashboard/events/$event/communications': typeof DashboardEventsEventCommunicationsRouteWithChildren
   '/dashboard/events/$event/discounts': typeof DashboardEventsEventDiscountsRoute
@@ -317,6 +324,7 @@ export interface FileRoutesByFullPath {
   '/dashboard/events/$event/waitlist': typeof DashboardEventsEventWaitlistRoute
   '/dashboard/settings/notifications/$notificationId': typeof DashboardSettingsNotificationsNotificationIdRoute
   '/dashboard/settings/notifications/new': typeof DashboardSettingsNotificationsNewRoute
+  '/events/$event/': typeof PublicEventsEventIndexRoute
   '/dashboard/events/$event/': typeof DashboardEventsEventIndexRoute
   '/dashboard/settings/notifications/': typeof DashboardSettingsNotificationsIndexRoute
   '/dashboard/events/$event/communications/$campaignId': typeof DashboardEventsEventCommunicationsCampaignIdRoute
@@ -329,25 +337,24 @@ export interface FileRoutesByFullPath {
   '/dashboard/events/$event/settings/': typeof DashboardEventsEventSettingsIndexRoute
 }
 export interface FileRoutesByTo {
-  '/': typeof IndexRoute
+  '/': typeof PublicIndexRoute
   '/robots.txt': typeof RobotsDottxtRoute
   '/sitemap.xml': typeof SitemapDotxmlRoute
   '/login': typeof AuthLoginRoute
   '/auth/callback': typeof AuthCallbackRoute
   '/dashboard/access': typeof DashboardAccessRoute
   '/dev/mailbox': typeof DevMailboxRoute
-  '/t/$token': typeof TTokenRoute
   '/dashboard': typeof DashboardIndexRoute
+  '/t/$token': typeof PublicTTokenRoute
   '/dashboard/settings/account': typeof DashboardSettingsAccountRoute
   '/dashboard/settings/allowlist': typeof DashboardSettingsAllowlistRoute
   '/dashboard/settings/branding': typeof DashboardSettingsBrandingRoute
   '/dashboard/settings/links': typeof DashboardSettingsLinksRoute
-  '/events/$event/preview': typeof EventsEventPreviewRoute
-  '/events/$event/register': typeof EventsEventRegisterRoute
-  '/events/$event/success': typeof EventsEventSuccessRoute
   '/dashboard/events': typeof DashboardEventsIndexRoute
   '/dashboard/settings': typeof DashboardSettingsIndexRoute
-  '/events/$event': typeof EventsEventIndexRoute
+  '/events/$event/preview': typeof PublicEventsEventPreviewRoute
+  '/events/$event/register': typeof PublicEventsEventRegisterRoute
+  '/events/$event/success': typeof PublicEventsEventSuccessRoute
   '/dashboard/events/$event/check-in': typeof DashboardEventsEventCheckInRoute
   '/dashboard/events/$event/discounts': typeof DashboardEventsEventDiscountsRoute
   '/dashboard/events/$event/participants': typeof DashboardEventsEventParticipantsRoute
@@ -355,6 +362,7 @@ export interface FileRoutesByTo {
   '/dashboard/events/$event/waitlist': typeof DashboardEventsEventWaitlistRoute
   '/dashboard/settings/notifications/$notificationId': typeof DashboardSettingsNotificationsNotificationIdRoute
   '/dashboard/settings/notifications/new': typeof DashboardSettingsNotificationsNewRoute
+  '/events/$event': typeof PublicEventsEventIndexRoute
   '/dashboard/events/$event': typeof DashboardEventsEventIndexRoute
   '/dashboard/settings/notifications': typeof DashboardSettingsNotificationsIndexRoute
   '/dashboard/events/$event/communications/$campaignId': typeof DashboardEventsEventCommunicationsCampaignIdRoute
@@ -368,9 +376,9 @@ export interface FileRoutesByTo {
 }
 export interface FileRoutesById {
   __root__: typeof rootRouteImport
-  '/': typeof IndexRoute
   '/dashboard': typeof DashboardRouteRouteWithChildren
   '/_auth': typeof AuthRouteWithChildren
+  '/_public': typeof PublicRouteWithChildren
   '/robots.txt': typeof RobotsDottxtRoute
   '/sitemap.xml': typeof SitemapDotxmlRoute
   '/dashboard/settings': typeof DashboardSettingsRouteRouteWithChildren
@@ -378,19 +386,19 @@ export interface FileRoutesById {
   '/auth/callback': typeof AuthCallbackRoute
   '/dashboard/access': typeof DashboardAccessRoute
   '/dev/mailbox': typeof DevMailboxRoute
-  '/t/$token': typeof TTokenRoute
+  '/_public/': typeof PublicIndexRoute
   '/dashboard/': typeof DashboardIndexRoute
+  '/_public/t/$token': typeof PublicTTokenRoute
   '/dashboard/settings/account': typeof DashboardSettingsAccountRoute
   '/dashboard/settings/allowlist': typeof DashboardSettingsAllowlistRoute
   '/dashboard/settings/branding': typeof DashboardSettingsBrandingRoute
   '/dashboard/settings/links': typeof DashboardSettingsLinksRoute
   '/dashboard/settings/notifications': typeof DashboardSettingsNotificationsRouteWithChildren
-  '/events/$event/preview': typeof EventsEventPreviewRoute
-  '/events/$event/register': typeof EventsEventRegisterRoute
-  '/events/$event/success': typeof EventsEventSuccessRoute
   '/dashboard/events/': typeof DashboardEventsIndexRoute
   '/dashboard/settings/': typeof DashboardSettingsIndexRoute
-  '/events/$event/': typeof EventsEventIndexRoute
+  '/_public/events/$event/preview': typeof PublicEventsEventPreviewRoute
+  '/_public/events/$event/register': typeof PublicEventsEventRegisterRoute
+  '/_public/events/$event/success': typeof PublicEventsEventSuccessRoute
   '/dashboard/events/$event/check-in': typeof DashboardEventsEventCheckInRoute
   '/dashboard/events/$event/communications': typeof DashboardEventsEventCommunicationsRouteWithChildren
   '/dashboard/events/$event/discounts': typeof DashboardEventsEventDiscountsRoute
@@ -400,6 +408,7 @@ export interface FileRoutesById {
   '/dashboard/events/$event/waitlist': typeof DashboardEventsEventWaitlistRoute
   '/dashboard/settings/notifications/$notificationId': typeof DashboardSettingsNotificationsNotificationIdRoute
   '/dashboard/settings/notifications/new': typeof DashboardSettingsNotificationsNewRoute
+  '/_public/events/$event/': typeof PublicEventsEventIndexRoute
   '/dashboard/events/$event/': typeof DashboardEventsEventIndexRoute
   '/dashboard/settings/notifications/': typeof DashboardSettingsNotificationsIndexRoute
   '/dashboard/events/$event/communications/$campaignId': typeof DashboardEventsEventCommunicationsCampaignIdRoute
@@ -414,8 +423,8 @@ export interface FileRoutesById {
 export interface FileRouteTypes {
   fileRoutesByFullPath: FileRoutesByFullPath
   fullPaths:
-    | '/'
     | '/dashboard'
+    | '/'
     | '/robots.txt'
     | '/sitemap.xml'
     | '/dashboard/settings'
@@ -423,19 +432,18 @@ export interface FileRouteTypes {
     | '/auth/callback'
     | '/dashboard/access'
     | '/dev/mailbox'
-    | '/t/$token'
     | '/dashboard/'
+    | '/t/$token'
     | '/dashboard/settings/account'
     | '/dashboard/settings/allowlist'
     | '/dashboard/settings/branding'
     | '/dashboard/settings/links'
     | '/dashboard/settings/notifications'
+    | '/dashboard/events/'
+    | '/dashboard/settings/'
     | '/events/$event/preview'
     | '/events/$event/register'
     | '/events/$event/success'
-    | '/dashboard/events/'
-    | '/dashboard/settings/'
-    | '/events/$event/'
     | '/dashboard/events/$event/check-in'
     | '/dashboard/events/$event/communications'
     | '/dashboard/events/$event/discounts'
@@ -445,6 +453,7 @@ export interface FileRouteTypes {
     | '/dashboard/events/$event/waitlist'
     | '/dashboard/settings/notifications/$notificationId'
     | '/dashboard/settings/notifications/new'
+    | '/events/$event/'
     | '/dashboard/events/$event/'
     | '/dashboard/settings/notifications/'
     | '/dashboard/events/$event/communications/$campaignId'
@@ -464,18 +473,17 @@ export interface FileRouteTypes {
     | '/auth/callback'
     | '/dashboard/access'
     | '/dev/mailbox'
-    | '/t/$token'
     | '/dashboard'
+    | '/t/$token'
     | '/dashboard/settings/account'
     | '/dashboard/settings/allowlist'
     | '/dashboard/settings/branding'
     | '/dashboard/settings/links'
+    | '/dashboard/events'
+    | '/dashboard/settings'
     | '/events/$event/preview'
     | '/events/$event/register'
     | '/events/$event/success'
-    | '/dashboard/events'
-    | '/dashboard/settings'
-    | '/events/$event'
     | '/dashboard/events/$event/check-in'
     | '/dashboard/events/$event/discounts'
     | '/dashboard/events/$event/participants'
@@ -483,6 +491,7 @@ export interface FileRouteTypes {
     | '/dashboard/events/$event/waitlist'
     | '/dashboard/settings/notifications/$notificationId'
     | '/dashboard/settings/notifications/new'
+    | '/events/$event'
     | '/dashboard/events/$event'
     | '/dashboard/settings/notifications'
     | '/dashboard/events/$event/communications/$campaignId'
@@ -495,9 +504,9 @@ export interface FileRouteTypes {
     | '/dashboard/events/$event/settings'
   id:
     | '__root__'
-    | '/'
     | '/dashboard'
     | '/_auth'
+    | '/_public'
     | '/robots.txt'
     | '/sitemap.xml'
     | '/dashboard/settings'
@@ -505,19 +514,19 @@ export interface FileRouteTypes {
     | '/auth/callback'
     | '/dashboard/access'
     | '/dev/mailbox'
-    | '/t/$token'
+    | '/_public/'
     | '/dashboard/'
+    | '/_public/t/$token'
     | '/dashboard/settings/account'
     | '/dashboard/settings/allowlist'
     | '/dashboard/settings/branding'
     | '/dashboard/settings/links'
     | '/dashboard/settings/notifications'
-    | '/events/$event/preview'
-    | '/events/$event/register'
-    | '/events/$event/success'
     | '/dashboard/events/'
     | '/dashboard/settings/'
-    | '/events/$event/'
+    | '/_public/events/$event/preview'
+    | '/_public/events/$event/register'
+    | '/_public/events/$event/success'
     | '/dashboard/events/$event/check-in'
     | '/dashboard/events/$event/communications'
     | '/dashboard/events/$event/discounts'
@@ -527,6 +536,7 @@ export interface FileRouteTypes {
     | '/dashboard/events/$event/waitlist'
     | '/dashboard/settings/notifications/$notificationId'
     | '/dashboard/settings/notifications/new'
+    | '/_public/events/$event/'
     | '/dashboard/events/$event/'
     | '/dashboard/settings/notifications/'
     | '/dashboard/events/$event/communications/$campaignId'
@@ -540,34 +550,29 @@ export interface FileRouteTypes {
   fileRoutesById: FileRoutesById
 }
 export interface RootRouteChildren {
-  IndexRoute: typeof IndexRoute
   DashboardRouteRoute: typeof DashboardRouteRouteWithChildren
   AuthRoute: typeof AuthRouteWithChildren
+  PublicRoute: typeof PublicRouteWithChildren
   RobotsDottxtRoute: typeof RobotsDottxtRoute
   SitemapDotxmlRoute: typeof SitemapDotxmlRoute
   AuthCallbackRoute: typeof AuthCallbackRoute
   DevMailboxRoute: typeof DevMailboxRoute
-  TTokenRoute: typeof TTokenRoute
-  EventsEventPreviewRoute: typeof EventsEventPreviewRoute
-  EventsEventRegisterRoute: typeof EventsEventRegisterRoute
-  EventsEventSuccessRoute: typeof EventsEventSuccessRoute
-  EventsEventIndexRoute: typeof EventsEventIndexRoute
 }
 
 declare module '@tanstack/react-router' {
   interface FileRoutesByPath {
-    '/': {
-      id: '/'
-      path: '/'
-      fullPath: '/'
-      preLoaderRoute: typeof IndexRouteImport
-      parentRoute: typeof rootRouteImport
-    }
     '/_auth': {
       id: '/_auth'
       path: ''
       fullPath: '/'
       preLoaderRoute: typeof AuthRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/_public': {
+      id: '/_public'
+      path: ''
+      fullPath: '/'
+      preLoaderRoute: typeof PublicRouteImport
       parentRoute: typeof rootRouteImport
     }
     '/dashboard': {
@@ -597,6 +602,13 @@ declare module '@tanstack/react-router' {
       fullPath: '/login'
       preLoaderRoute: typeof AuthLoginRouteImport
       parentRoute: typeof AuthRoute
+    }
+    '/_public/': {
+      id: '/_public/'
+      path: '/'
+      fullPath: '/'
+      preLoaderRoute: typeof PublicIndexRouteImport
+      parentRoute: typeof PublicRoute
     }
     '/auth/callback': {
       id: '/auth/callback'
@@ -633,12 +645,12 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof DevMailboxRouteImport
       parentRoute: typeof rootRouteImport
     }
-    '/t/$token': {
-      id: '/t/$token'
+    '/_public/t/$token': {
+      id: '/_public/t/$token'
       path: '/t/$token'
       fullPath: '/t/$token'
-      preLoaderRoute: typeof TTokenRouteImport
-      parentRoute: typeof rootRouteImport
+      preLoaderRoute: typeof PublicTTokenRouteImport
+      parentRoute: typeof PublicRoute
     }
     '/dashboard/events/': {
       id: '/dashboard/events/'
@@ -689,33 +701,33 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof DashboardSettingsNotificationsRouteImport
       parentRoute: typeof DashboardSettingsRouteRoute
     }
-    '/events/$event/': {
-      id: '/events/$event/'
+    '/_public/events/$event/': {
+      id: '/_public/events/$event/'
       path: '/events/$event'
       fullPath: '/events/$event/'
-      preLoaderRoute: typeof EventsEventIndexRouteImport
-      parentRoute: typeof rootRouteImport
+      preLoaderRoute: typeof PublicEventsEventIndexRouteImport
+      parentRoute: typeof PublicRoute
     }
-    '/events/$event/preview': {
-      id: '/events/$event/preview'
+    '/_public/events/$event/preview': {
+      id: '/_public/events/$event/preview'
       path: '/events/$event/preview'
       fullPath: '/events/$event/preview'
-      preLoaderRoute: typeof EventsEventPreviewRouteImport
-      parentRoute: typeof rootRouteImport
+      preLoaderRoute: typeof PublicEventsEventPreviewRouteImport
+      parentRoute: typeof PublicRoute
     }
-    '/events/$event/register': {
-      id: '/events/$event/register'
+    '/_public/events/$event/register': {
+      id: '/_public/events/$event/register'
       path: '/events/$event/register'
       fullPath: '/events/$event/register'
-      preLoaderRoute: typeof EventsEventRegisterRouteImport
-      parentRoute: typeof rootRouteImport
+      preLoaderRoute: typeof PublicEventsEventRegisterRouteImport
+      parentRoute: typeof PublicRoute
     }
-    '/events/$event/success': {
-      id: '/events/$event/success'
+    '/_public/events/$event/success': {
+      id: '/_public/events/$event/success'
       path: '/events/$event/success'
       fullPath: '/events/$event/success'
-      preLoaderRoute: typeof EventsEventSuccessRouteImport
-      parentRoute: typeof rootRouteImport
+      preLoaderRoute: typeof PublicEventsEventSuccessRouteImport
+      parentRoute: typeof PublicRoute
     }
     '/dashboard/events/$event/': {
       id: '/dashboard/events/$event/'
@@ -993,19 +1005,35 @@ const AuthRouteChildren: AuthRouteChildren = {
 
 const AuthRouteWithChildren = AuthRoute._addFileChildren(AuthRouteChildren)
 
+interface PublicRouteChildren {
+  PublicIndexRoute: typeof PublicIndexRoute
+  PublicTTokenRoute: typeof PublicTTokenRoute
+  PublicEventsEventPreviewRoute: typeof PublicEventsEventPreviewRoute
+  PublicEventsEventRegisterRoute: typeof PublicEventsEventRegisterRoute
+  PublicEventsEventSuccessRoute: typeof PublicEventsEventSuccessRoute
+  PublicEventsEventIndexRoute: typeof PublicEventsEventIndexRoute
+}
+
+const PublicRouteChildren: PublicRouteChildren = {
+  PublicIndexRoute: PublicIndexRoute,
+  PublicTTokenRoute: PublicTTokenRoute,
+  PublicEventsEventPreviewRoute: PublicEventsEventPreviewRoute,
+  PublicEventsEventRegisterRoute: PublicEventsEventRegisterRoute,
+  PublicEventsEventSuccessRoute: PublicEventsEventSuccessRoute,
+  PublicEventsEventIndexRoute: PublicEventsEventIndexRoute,
+}
+
+const PublicRouteWithChildren =
+  PublicRoute._addFileChildren(PublicRouteChildren)
+
 const rootRouteChildren: RootRouteChildren = {
-  IndexRoute: IndexRoute,
   DashboardRouteRoute: DashboardRouteRouteWithChildren,
   AuthRoute: AuthRouteWithChildren,
+  PublicRoute: PublicRouteWithChildren,
   RobotsDottxtRoute: RobotsDottxtRoute,
   SitemapDotxmlRoute: SitemapDotxmlRoute,
   AuthCallbackRoute: AuthCallbackRoute,
   DevMailboxRoute: DevMailboxRoute,
-  TTokenRoute: TTokenRoute,
-  EventsEventPreviewRoute: EventsEventPreviewRoute,
-  EventsEventRegisterRoute: EventsEventRegisterRoute,
-  EventsEventSuccessRoute: EventsEventSuccessRoute,
-  EventsEventIndexRoute: EventsEventIndexRoute,
 }
 export const routeTree = rootRouteImport
   ._addFileChildren(rootRouteChildren)

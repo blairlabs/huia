@@ -8,7 +8,6 @@ import { hasRichTextContent } from "@/shared/rich-text-plain-text";
 import { Container, Row, Stack } from "@/components/layout";
 import { IconText } from "@/components/icon-text";
 import { RichTextRenderer } from "@/components/rich-text/rich-text-renderer";
-import { PublicPage } from "@/components/public/public-page";
 import { PolicyLinks } from "@/components/public/policy-links";
 import { OrganizationLinks } from "@/components/public/organization-links";
 import { EntityAvatar } from "@/components/entity-avatar";
@@ -22,7 +21,7 @@ import { formatEventDates } from "@/lib/format";
 import { formatTicketPrice } from "@/shared/money";
 import { orgPageQuery, publicEventsQuery } from "@/features/organisation/queries";
 import { useToday } from "@/features/organisation/use-today";
-import { AuroraCover } from "@/components/public/aurora-cover";
+import { coverHeights } from "@/components/public/public-cover-styles";
 import { EmptyState } from "@/components/empty-state";
 
 type PublicEvent = FunctionReturnType<typeof api.organizations.listPublicEvents>["page"][number];
@@ -202,39 +201,37 @@ function OrgPageContent({
   const events = usePublicEventPages(today);
 
   return (
-    <PublicPage org={page.org}>
-      <div className="min-h-svh">
-        <AuroraCover />
+    <>
+      <div aria-hidden className={coverHeights.organisation} />
 
-        <Container as="main" size="5xl" className="relative pt-0 pb-24">
-          <Stack gap={8}>
-            <Stack gap={3}>
-              <div className="-mt-11 w-fit rounded-full bg-background ring-4 ring-background">
-                <EntityAvatar
-                  seed={page.org._id}
-                  name={page.org.name}
-                  src={page.org.iconUrl}
-                  size={88}
-                />
-              </div>
-              <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
-                <Text variant="display">{page.org.name}</Text>
-                <OrganizationLinks org={page.org} />
-              </div>
-              {hasRichTextContent(page.org.publicDescription) ? (
-                <RichTextRenderer content={page.org.publicDescription} />
-              ) : null}
-              <PolicyLinks org={page.org} className="text-muted-foreground" />
-            </Stack>
-
-            <Stack gap={4}>
-              <Text variant="heading">Upcoming events</Text>
-
-              <UpcomingEvents events={events} orgName={page.org.name} />
-            </Stack>
+      <Container as="main" size="5xl" className="relative pt-0 pb-24">
+        <Stack gap={8}>
+          <Stack gap={3}>
+            <div className="-mt-11 w-fit rounded-full bg-background ring-4 ring-background">
+              <EntityAvatar
+                seed={page.org._id}
+                name={page.org.name}
+                src={page.org.iconUrl}
+                size={88}
+              />
+            </div>
+            <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
+              <Text variant="display">{page.org.name}</Text>
+              <OrganizationLinks org={page.org} />
+            </div>
+            {hasRichTextContent(page.org.publicDescription) ? (
+              <RichTextRenderer content={page.org.publicDescription} />
+            ) : null}
+            <PolicyLinks org={page.org} className="text-muted-foreground" />
           </Stack>
-        </Container>
-      </div>
-    </PublicPage>
+
+          <Stack gap={4}>
+            <Text variant="heading">Upcoming events</Text>
+
+            <UpcomingEvents events={events} orgName={page.org.name} />
+          </Stack>
+        </Stack>
+      </Container>
+    </>
   );
 }

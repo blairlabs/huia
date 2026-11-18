@@ -281,7 +281,7 @@ function PaymentResultView({
 
   if (outcome.kind === "missing-reference") {
     return (
-      <Container size="md" className="flex min-h-svh flex-col justify-center">
+      <Container size="md" className="relative flex min-h-svh flex-col justify-center">
         <Text variant="muted">Missing payment reference.</Text>
       </Container>
     );
@@ -290,7 +290,7 @@ function PaymentResultView({
   if (outcome.kind === "loading" || publicEvent === undefined) return <SuccessSkeleton />;
 
   const content = (
-    <Container size="md" className="pt-10 pb-24 sm:pt-16">
+    <Container size="md" className="relative pt-10 pb-24 sm:pt-16">
       <Stack gap={6}>
         <div className="public-enter">
           <TiltCard className="rounded-2xl">
@@ -323,12 +323,10 @@ function PaymentResultView({
     </Container>
   );
 
-  if (publicEvent === null) return <div className="min-h-svh">{content}</div>;
+  if (publicEvent === null) return content;
 
   return (
     <PublicCoverLayout
-      org={publicEvent.org}
-      cover="tall"
       breadcrumb={
         <PublicBreadcrumb
           org={publicEvent.org}

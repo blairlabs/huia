@@ -1,9 +1,10 @@
 import { useEffect, useRef, useState } from "react";
 import { cn } from "@/lib/utils";
+import { coverHeights } from "@/components/public/public-cover-styles";
 
 type Rgb = [number, number, number];
 
-export const auroraCoverBackgroundClassName =
+const auroraCoverBackgroundClassName =
   "aurora-cover-mask bg-linear-to-br from-[color-mix(in_oklab,var(--primary)_45%,var(--background))] to-[color-mix(in_oklab,var(--primary)_15%,var(--background))]";
 
 const RESOLUTION_SCALE = 0.35;
@@ -63,7 +64,11 @@ function compileShader(gl: WebGLRenderingContext, type: number, source: string) 
   return null;
 }
 
-function createRenderer(canvas: HTMLCanvasElement, onReady: (ready: boolean) => void) {
+function createRenderer(
+  canvas: HTMLCanvasElement,
+  start: number,
+  onReady: (ready: boolean) => void,
+) {
   const gl = canvas.getContext("webgl", { antialias: false });
 
   if (!gl) return null;
@@ -111,7 +116,6 @@ function createRenderer(canvas: HTMLCanvasElement, onReady: (ready: boolean) => 
   };
 
   const motion = window.matchMedia("(prefers-reduced-motion: reduce)");
-  const start = performance.now();
   let frame = 0;
   let onScreen = true;
   let lost = false;
@@ -167,8 +171,7 @@ function createRenderer(canvas: HTMLCanvasElement, onReady: (ready: boolean) => 
     schedule();
   }
 
-  function handleContextLost(event: Event) {
-    event.preventDefault();
+  function handleContextLost() {
     lost = true;
     drawn = false;
     cancelAnimationFrame(frame);
@@ -192,26 +195,36 @@ function createRenderer(canvas: HTMLCanvasElement, onReady: (ready: boolean) => 
 
   visibilityObserver.observe(canvas);
 
-  const themeObserver = new MutationObserver(redraw);
-  themeObserver.observe(document.documentElement, { attributes: true, attributeFilter: ["class"] });
+  const colorObserver = new MutationObserver(redraw);
+  colorObserver.observe(document.documentElement, { attributes: true, attributeFilter: ["class"] });
+  colorObserver.observe(canvas, { attributes: true, attributeFilter: ["data-accent"] });
 
   motion.addEventListener("change", schedule);
   document.addEventListener("visibilitychange", schedule);
   canvas.addEventListener("webglcontextlost", handleContextLost);
 
-  return () => {
+  function dispose() {
     cancelAnimationFrame(frame);
     resizeObserver.disconnect();
     visibilityObserver.disconnect();
-    themeObserver.disconnect();
+    colorObserver.disconnect();
     motion.removeEventListener("change", schedule);
     document.removeEventListener("visibilitychange", schedule);
     canvas.removeEventListener("webglcontextlost", handleContextLost);
-    release();
-  };
+
+    if (!lost) release();
+  }
+
+  return dispose;
 }
 
-export function AuroraCover({ className }: { className?: string }) {
+export function AuroraCover({
+  accentColor,
+  className,
+}: {
+  accentColor?: string | null;
+  className?: string;
+}) {
   const canvasRef = useRef<HTMLCanvasElement>(null);
   const [ready, setReady] = useState(false);
 
@@ -220,9 +233,22 @@ export function AuroraCover({ className }: { className?: string }) {
 
     if (!canvas) return;
 
-    const dispose = createRenderer(canvas, setReady);
+    const start = performance.now();
+    let dispose = createRenderer(canvas, start, setReady);
+
+    const restore = () => {
+      dispose?.();
+      dispose = createRenderer(canvas, start, setReady);
+    };
+
+    const allowRestore = (event: Event) => event.preventDefault();
+
+    canvas.addEventListener("webglcontextlost", allowRestore);
+    canvas.addEventListener("webglcontextrestored", restore);
 
     return () => {
+      canvas.removeEventListener("webglcontextlost", allowRestore);
+      canvas.removeEventListener("webglcontextrestored", restore);
       dispose?.();
       setReady(false);
     };
@@ -233,14 +259,18 @@ export function AuroraCover({ className }: { className?: string }) {
       aria-hidden
       className={cn(
         auroraCoverBackgroundClassName,
-        "relative h-56 w-full overflow-hidden sm:h-72",
+        "w-full overflow-hidden transition-[height] duration-500 ease-out motion-reduce:transition-none",
         className,
       )}
     >
       <canvas
         ref={canvasRef}
+        data-accent={accentColor ?? undefined}
         data-ready={ready ? "" : undefined}
-        className="size-full opacity-0 transition-opacity duration-500 ease-out data-ready:opacity-100"
+        className={cn(
+          "w-full opacity-0 transition-opacity duration-500 ease-out data-ready:opacity-100",
+          coverHeights.tall,
+        )}
       />
     </div>
   );

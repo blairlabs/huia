@@ -246,11 +246,7 @@ function TicketView({ token, data }: { token: string; data: TicketData }) {
   const { registration, event, org, checkedInAt } = data;
 
   return (
-    <PublicCoverLayout
-      org={org}
-      cover="tall"
-      breadcrumb={<PublicBreadcrumb org={org} event={event} page="Your ticket" />}
-    >
+    <PublicCoverLayout breadcrumb={<PublicBreadcrumb org={org} event={event} page="Your ticket" />}>
       <Container size="md" className="pt-10 pb-24 sm:pt-16">
         <Stack gap={6}>
           <div className="public-enter">

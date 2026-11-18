@@ -4,7 +4,7 @@ import { PublicEventPage } from "@/features/public-event/public-event-page";
 import { publicEventHead } from "@/features/public-event/public-event-seo";
 import { env } from "@/lib/env";
 
-export const Route = createFileRoute("/events/$event/")({
+export const Route = createFileRoute("/_public/events/$event/register")({
   loader: async ({ context, params }) => {
     const data = await context.queryClient.query({
       ...publicEventQuery(params.event),
@@ -13,14 +13,18 @@ export const Route = createFileRoute("/events/$event/")({
 
     if (data === null) throw notFound();
 
-    return publicEventHead(env.VITE_APP_URL, data, `${data.event.name} · ${data.org.name}`);
+    return publicEventHead(
+      env.VITE_APP_URL,
+      data,
+      `Register · ${data.event.name} · ${data.org.name}`,
+    );
   },
   head: ({ loaderData }) => loaderData ?? {},
-  component: PublicEventRoute,
+  component: RegisterRoute,
 });
 
-function PublicEventRoute() {
+function RegisterRoute() {
   const { event } = Route.useParams();
 
-  return <PublicEventPage event={event} />;
+  return <PublicEventPage event={event} startRegistering />;
 }

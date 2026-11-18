@@ -5,7 +5,8 @@ import { orgPageQuery, publicEventsQuery } from "@/features/organisation/queries
 import { organisationPageHead } from "@/features/organisation/organisation-seo";
 import { env } from "@/lib/env";
 
-export const Route = createFileRoute("/")({
+export const Route = createFileRoute("/_public/")({
+  staticData: { cover: "organisation" },
   loader: async ({ context }) => {
     const page = await context.queryClient.query({ ...orgPageQuery, staleTime: "static" });
 

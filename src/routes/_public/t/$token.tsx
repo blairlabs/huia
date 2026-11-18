@@ -2,7 +2,8 @@ import { createFileRoute } from "@tanstack/react-router";
 import { TicketPage } from "@/features/tickets/ticket-page";
 import { NOINDEX_META } from "@/lib/seo";
 
-export const Route = createFileRoute("/t/$token")({
+export const Route = createFileRoute("/_public/t/$token")({
+  staticData: { cover: "tall" },
   head: () => ({ meta: [NOINDEX_META] }),
   component: TicketRoute,
 });

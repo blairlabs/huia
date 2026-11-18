@@ -3,5 +3,8 @@ export const breadcrumbPillClassName =
 
 export const coverHeights = {
   default: "h-56 sm:h-64",
+  organisation: "h-56 sm:h-72",
   tall: "h-72 sm:h-80",
 } as const;
+
+export type CoverHeight = keyof typeof coverHeights;

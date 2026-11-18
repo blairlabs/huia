@@ -213,7 +213,7 @@ function createRenderer(
 
   function loop(now: number) {
     if (resizePending || !wash || now - lastDraw >= WASH_FRAME_MS - FRAME_JITTER_MS) {
-      lastDraw = now;
+      lastDraw = Math.max(lastDraw + WASH_FRAME_MS, now - WASH_FRAME_MS);
       draw(now);
     }
 

@@ -14,16 +14,12 @@ function hexToRgb(hex: string) {
   };
 }
 
-function srgbChannel(value: number): number {
-  const c = value / 255;
-
-  return c <= 0.03928 ? c / 12.92 : ((c + 0.055) / 1.055) ** 2.4;
-}
-
 export function relativeLuminance(hex: string): number {
   const { r, g, b } = hexToRgb(hex);
 
-  return 0.2126 * srgbChannel(r) + 0.7152 * srgbChannel(g) + 0.0722 * srgbChannel(b);
+  return (
+    0.2126 * srgbToLinear(r / 255) + 0.7152 * srgbToLinear(g / 255) + 0.0722 * srgbToLinear(b / 255)
+  );
 }
 
 export function contrastRatio(a: string, b: string): number {

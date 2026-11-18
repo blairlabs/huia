@@ -1,7 +1,7 @@
 import { useSuspenseQuery } from "@tanstack/react-query";
 import { Outlet, createFileRoute, useMatches } from "@tanstack/react-router";
 import { AuroraCover } from "@/components/public/aurora-cover";
-import { coverHeights } from "@/components/public/public-cover-styles";
+import { coverHeights, washSurfaceClassName } from "@/components/public/public-cover-styles";
 import { PublicPage } from "@/components/public/public-page";
 import { orgPageQuery } from "@/features/organisation/queries";
 import { cn } from "@/lib/utils";
@@ -24,13 +24,7 @@ function PublicRouteLayout() {
 
   return (
     <PublicPage org={page?.org}>
-      <div
-        className={cn(
-          "relative min-h-svh",
-          wash &&
-            "[--muted-foreground:color-mix(in_oklab,var(--foreground)_75%,var(--background))]",
-        )}
-      >
+      <div className={cn("relative min-h-svh", wash && washSurfaceClassName)}>
         <AuroraCover
           accentColor={page?.org.accentColor}
           wash={wash}

@@ -14,6 +14,7 @@ const auroraWashBackgroundClassName =
 const RESOLUTION_SCALE = 0.35;
 const WASH_RESOLUTION_SCALE = 0.2;
 const WASH_FRAME_MS = 1000 / 30;
+const FRAME_JITTER_MS = 4;
 const REDUCED_MOTION_TIME = 12;
 
 const washTones = {
@@ -78,10 +79,6 @@ function readCssColor(el: Element, property: string): Rgb {
   const [r, g, b] = ctx.getImageData(0, 0, 1, 1).data;
 
   return [r / 255, g / 255, b / 255];
-}
-
-function cssOklch([r, g, b]: Rgb) {
-  return rgbToOklch({ r: r * 255, g: g * 255, b: b * 255 });
 }
 
 function compileShader(gl: WebGLRenderingContext, type: number, source: string) {
@@ -161,12 +158,13 @@ function createRenderer(
   let wash = false;
   let lastDraw = 0;
   let appliedSize = "";
+  let resizePending = true;
 
   function syncColors() {
     const accent = readCssColor(canvas, "--primary");
     const base = readCssColor(canvas, "--background");
-    const accentTone = cssOklch(accent);
-    const tone = cssOklch(base).l > 0.5 ? washTones.light : washTones.dark;
+    const accentTone = rgbToOklch(accent);
+    const tone = rgbToOklch(base).l > 0.5 ? washTones.light : washTones.dark;
     const hueRadians = (accentTone.h * Math.PI) / 180;
     const huePull = accentTone.c > 0.02 ? tone.huePull : 0;
 
@@ -179,6 +177,8 @@ function createRenderer(
   }
 
   function resize() {
+    resizePending = false;
+
     const scale =
       Math.min(window.devicePixelRatio, 2) * (wash ? WASH_RESOLUTION_SCALE : RESOLUTION_SCALE);
 
@@ -199,6 +199,8 @@ function createRenderer(
   function draw(now: number) {
     if (!gl || lost) return;
 
+    if (resizePending) resize();
+
     const seconds = motion.matches ? 0 : (now - start) / 1000;
     gl.uniform1f(uniforms.time, REDUCED_MOTION_TIME + seconds);
     gl.drawArrays(gl.TRIANGLES, 0, 3);
@@ -210,7 +212,7 @@ function createRenderer(
   }
 
   function loop(now: number) {
-    if (!wash || now - lastDraw >= WASH_FRAME_MS) {
+    if (resizePending || !wash || now - lastDraw >= WASH_FRAME_MS - FRAME_JITTER_MS) {
       lastDraw = now;
       draw(now);
     }
@@ -234,7 +236,7 @@ function createRenderer(
 
   function redraw() {
     syncColors();
-    resize();
+    resizePending = true;
     schedule();
   }
 
@@ -246,10 +248,9 @@ function createRenderer(
   }
 
   syncColors();
-  resize();
 
   const resizeObserver = new ResizeObserver(() => {
-    resize();
+    resizePending = true;
     schedule();
   });
 
@@ -342,7 +343,7 @@ export function AuroraCover({
         data-ready={ready ? "" : undefined}
         className={cn(
           "w-full opacity-0 transition-opacity duration-500 ease-out data-ready:opacity-100",
-          wash ? "h-full" : coverHeights.tall,
+          wash ? "h-lvh" : coverHeights.tall,
         )}
       />
     </div>

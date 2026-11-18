@@ -42,9 +42,7 @@ export function accentForeground(accentColor: string): string {
   return contrastRatio(accentColor, dark) >= contrastRatio(accentColor, light) ? dark : light;
 }
 
-function srgbToLinear(value: number): number {
-  const c = value / 255;
-
+function srgbToLinear(c: number): number {
   return c <= 0.04045 ? c / 12.92 : ((c + 0.055) / 1.055) ** 2.4;
 }
 
@@ -55,10 +53,12 @@ function linearToSrgb(value: number): number {
 }
 
 export function hexToOklch(hex: string): Oklch {
-  return rgbToOklch(hexToRgb(hex));
+  const { r, g, b } = hexToRgb(hex);
+
+  return rgbToOklch([r / 255, g / 255, b / 255]);
 }
 
-export function rgbToOklch({ r, g, b }: { r: number; g: number; b: number }): Oklch {
+export function rgbToOklch([r, g, b]: readonly [number, number, number]): Oklch {
   const lr = srgbToLinear(r);
   const lg = srgbToLinear(g);
   const lb = srgbToLinear(b);

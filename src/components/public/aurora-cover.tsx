@@ -14,18 +14,17 @@ const auroraWashBackgroundClassName =
 
 const RESOLUTION_SCALE = 0.35;
 const WASH_RESOLUTION_SCALE = 0.2;
-const WASH_COLOUR_SHARE = 2 / 3;
 const REDUCED_MOTION_TIME = 12;
 
 const prismTones = {
-  light: { lightness: [0.86, 0.92], chroma: 1.4, hueShift: 31, grain: 0.02 },
-  dark: { lightness: [0.3, 0.34], chroma: 1, hueShift: 17, grain: 0.035 },
+  light: { lightness: [0.86, 0.92], chroma: 1.4, hueShift: 31 },
+  dark: { lightness: [0.3, 0.34], chroma: 1, hueShift: 17 },
 } as const;
 
 const vertexSource = "attribute vec2 p;void main(){gl_Position=vec4(p,0.,1.);}";
 
 const fragmentSource = `precision mediump float;
-uniform vec2 r;uniform float t;uniform float unit;uniform vec3 accent;uniform vec3 base;uniform float wash;uniform vec3 tintA;uniform vec3 tintB;uniform float grain;
+uniform vec2 r;uniform float t;uniform float unit;uniform vec3 accent;uniform vec3 base;uniform float wash;uniform vec3 tintA;uniform vec3 tintB;
 float noise(vec2 p){p=mod(p,64.);return fract(52.982919*fract(dot(p,vec2(.06711056,.00583715))));}
 vec3 hueShift(vec3 c,float a){const vec3 k=vec3(.57735);float ca=cos(a);return c*ca+cross(k,c)*sin(a)+k*dot(k,c)*(1.-ca);}
 void main(){
@@ -37,6 +36,7 @@ void main(){
     float k=float(i);
     p+=vec2(sin(p.y*.9*k+s+k*1.3),cos(p.x*.8*k-s*.8+k*.7))*(.55/k);
     if(i==3)haze=p;
+    if(wash>=1.&&i>=3)break;
   }
   float a=.5+.5*sin(p.x+p.y);
   float b=.5+.5*sin(p.x*.7-p.y*1.1+1.7);
@@ -58,7 +58,7 @@ void main(){
     float m=max(band,smoothstep(.3,1.,h)*.3);
     col=mix(col,mix(base,mix(tintA,tintB,h*.6),m),wash);
   }
-  col+=(noise(gl_FragCoord.xy+(wash>.5?0.:floor(fract(t)*64.)*5.588238))-.5)*mix(.035,grain,wash);
+  col+=(noise(gl_FragCoord.xy)-.5)/255.;
   gl_FragColor=vec4(col,1.);
 }`;
 
@@ -73,6 +73,14 @@ function readCssColor(el: Element, property: string): Rgb {
   const [r, g, b] = ctx.getImageData(0, 0, 1, 1).data;
 
   return [r / 255, g / 255, b / 255];
+}
+
+function cssDurationMs(value: string) {
+  const amount = Number.parseFloat(value);
+
+  if (!Number.isFinite(amount)) return 0;
+
+  return value.trim().endsWith("ms") ? amount : amount * 1000;
 }
 
 function compileShader(gl: WebGLRenderingContext, type: number, source: string) {
@@ -143,7 +151,6 @@ function createRenderer(
     wash: gl.getUniformLocation(program, "wash"),
     tintA: gl.getUniformLocation(program, "tintA"),
     tintB: gl.getUniformLocation(program, "tintB"),
-    grain: gl.getUniformLocation(program, "grain"),
   };
 
   const motion = window.matchMedia("(prefers-reduced-motion: reduce)");
@@ -165,8 +172,9 @@ function createRenderer(
 
     if (motion.matches || washFadeMs === 0) return target;
 
-    const duration = wash ? washFadeMs * WASH_COLOUR_SHARE : washFadeMs;
-    const progress = Math.min(Math.max((now - washStart) / duration, 0), 1);
+    const half = washFadeMs / 2;
+    const elapsed = wash ? now - washStart : now - washStart - half;
+    const progress = Math.min(Math.max(elapsed / half, 0), 1);
 
     return washFrom + (target - washFrom) * progress * progress * (3 - 2 * progress);
   }
@@ -184,13 +192,12 @@ function createRenderer(
     gl?.uniform3fv(uniforms.base, base);
     gl?.uniform3fv(uniforms.tintA, tint(tone.lightness[0], 0));
     gl?.uniform3fv(uniforms.tintB, tint(tone.lightness[1], tone.hueShift));
-    gl?.uniform1f(uniforms.grain, tone.grain);
   }
 
   function syncWash() {
     const nextWash = canvas.dataset.wash !== undefined;
 
-    washFadeMs = Number.parseFloat(getComputedStyle(canvas).getPropertyValue("--wash-fade")) || 0;
+    washFadeMs = cssDurationMs(getComputedStyle(canvas).getPropertyValue("--wash-fade"));
 
     if (nextWash === wash) return;
 
@@ -202,7 +209,7 @@ function createRenderer(
   }
 
   function usesWashResolution(now: number) {
-    return wash || now - washStart < washFadeMs;
+    return wash || (!motion.matches && now - washStart < washFadeMs);
   }
 
   function resize() {

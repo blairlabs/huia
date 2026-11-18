@@ -314,6 +314,7 @@
 
 .aurora-cover {
   --wash-fade: 600ms;
+  --cover-height-transition: --cover-height 500ms var(--ease-out);
   height: max(100svh, var(--cover-height));
   pointer-events: none;
   background-size: 100% var(--cover-height);
@@ -335,7 +336,7 @@
     ),
     linear-gradient(rgb(0 0 0 / var(--wash-opacity, 0)), rgb(0 0 0 / var(--wash-opacity, 0)));
   transition:
-    --cover-height 500ms var(--ease-out),
+    var(--cover-height-transition),
     --wash-opacity calc(var(--wash-fade) / 2) ease-out,
     height 0s var(--wash-fade);
 
@@ -348,8 +349,8 @@
     height: 100lvh;
     background-size: 100% 100%;
     transition:
-      --cover-height 500ms var(--ease-out),
-      --wash-opacity var(--wash-fade) ease-in-out;
+      var(--cover-height-transition),
+      --wash-opacity calc(var(--wash-fade) * 2 / 3) ease-in-out calc(var(--wash-fade) / 3);
 
     & > canvas {
       transition: none;
@@ -358,7 +359,9 @@
 
   @media (prefers-reduced-motion: reduce) {
     &,
-    & > canvas {
+    &[data-wash],
+    & > canvas,
+    &[data-wash] > canvas {
       transition: none;
     }
   }

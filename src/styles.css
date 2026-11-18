@@ -313,7 +313,11 @@
 }
 
 .aurora-cover {
-  height: 100svh;
+  --wash-fade: 600ms;
+  height: max(100svh, var(--cover-height));
+  pointer-events: none;
+  background-size: 100% var(--cover-height);
+  background-repeat: no-repeat;
   mask-image:
     linear-gradient(
       to bottom,
@@ -329,20 +333,23 @@
       rgb(0 0 0 / 2.8%) calc(var(--cover-height) * 0.925),
       transparent var(--cover-height)
     ),
-    linear-gradient(rgb(0 0 0 / var(--wash-opacity)), rgb(0 0 0 / var(--wash-opacity)));
+    linear-gradient(rgb(0 0 0 / var(--wash-opacity, 0)), rgb(0 0 0 / var(--wash-opacity, 0)));
   transition:
     --cover-height 500ms var(--ease-out),
-    --wash-opacity 600ms var(--ease-out);
+    --wash-opacity calc(var(--wash-fade) / 2) ease-out,
+    height 0s var(--wash-fade);
 
   & > canvas {
-    transition:
-      opacity 500ms var(--ease-out),
-      height 0s 600ms;
+    transition: height 0s var(--wash-fade);
   }
 
   &[data-wash] {
-    height: 100lvh;
     --wash-opacity: 1;
+    height: 100lvh;
+    background-size: 100% 100%;
+    transition:
+      --cover-height 500ms var(--ease-out),
+      --wash-opacity var(--wash-fade) ease-in-out;
 
     & > canvas {
       transition: none;

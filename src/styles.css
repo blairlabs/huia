@@ -306,6 +306,18 @@
   initial-value: 0px;
 }
 
+@property --fallback-from {
+  syntax: "<percentage>";
+  inherits: false;
+  initial-value: 45%;
+}
+
+@property --fallback-to {
+  syntax: "<percentage>";
+  inherits: false;
+  initial-value: 15%;
+}
+
 @property --wash-opacity {
   syntax: "<number>";
   inherits: false;
@@ -315,8 +327,15 @@
 .aurora-cover {
   --wash-fade: 600ms;
   --cover-height-transition: --cover-height 500ms var(--ease-out);
+  --fallback-from: 45%;
+  --fallback-to: 15%;
   height: max(100svh, var(--cover-height));
   pointer-events: none;
+  background-image: linear-gradient(
+    to bottom right in oklab,
+    color-mix(in oklab, var(--primary) var(--fallback-from), var(--background)),
+    color-mix(in oklab, var(--primary) var(--fallback-to), var(--background))
+  );
   background-size: 100% var(--cover-height);
   background-repeat: no-repeat;
   mask-image:
@@ -339,7 +358,9 @@
     var(--cover-height-transition),
     --wash-opacity calc(var(--wash-fade) / 2) ease-out,
     height 0s var(--wash-fade),
-    background-size 0s calc(var(--wash-fade) / 2);
+    background-size 0s calc(var(--wash-fade) / 2),
+    --fallback-from calc(var(--wash-fade) / 2) ease-in-out calc(var(--wash-fade) / 2),
+    --fallback-to calc(var(--wash-fade) / 2) ease-in-out calc(var(--wash-fade) / 2);
 
   & > canvas {
     transition: height 0s var(--wash-fade);
@@ -347,11 +368,15 @@
 
   &[data-wash] {
     --wash-opacity: 1;
+    --fallback-from: 14%;
+    --fallback-to: 6%;
     height: 100lvh;
     background-size: 100% 100%;
     transition:
       var(--cover-height-transition),
-      --wash-opacity calc(var(--wash-fade) * 2 / 3) ease-in-out calc(var(--wash-fade) / 3);
+      --wash-opacity calc(var(--wash-fade) * 2 / 3) ease-in-out calc(var(--wash-fade) / 3),
+      --fallback-from calc(var(--wash-fade) / 2) ease-in-out,
+      --fallback-to calc(var(--wash-fade) / 2) ease-in-out;
 
     & > canvas {
       transition: none;

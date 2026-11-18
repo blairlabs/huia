@@ -6,12 +6,6 @@ import { coverHeights } from "@/components/public/public-cover-styles";
 
 type Rgb = [number, number, number];
 
-const auroraCoverBackgroundClassName =
-  "bg-linear-to-br from-[color-mix(in_oklab,var(--primary)_45%,var(--background))] to-[color-mix(in_oklab,var(--primary)_15%,var(--background))]";
-
-const auroraWashBackgroundClassName =
-  "bg-linear-to-br from-[color-mix(in_oklab,var(--primary)_14%,var(--background))] to-[color-mix(in_oklab,var(--primary)_6%,var(--background))]";
-
 const RESOLUTION_SCALE = 0.35;
 const WASH_RESOLUTION_SCALE = 0.2;
 const REDUCED_MOTION_TIME = 12;
@@ -385,11 +379,7 @@ export function AuroraCover({
     <div
       aria-hidden
       data-wash={wash ? "" : undefined}
-      className={cn(
-        wash ? auroraWashBackgroundClassName : auroraCoverBackgroundClassName,
-        "aurora-cover w-full overflow-hidden",
-        className,
-      )}
+      className={cn("aurora-cover w-full overflow-hidden", className)}
     >
       <canvas
         ref={canvasRef}

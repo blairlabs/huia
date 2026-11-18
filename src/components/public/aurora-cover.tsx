@@ -64,7 +64,11 @@ function compileShader(gl: WebGLRenderingContext, type: number, source: string) 
   return null;
 }
 
-function createRenderer(canvas: HTMLCanvasElement, onReady: (ready: boolean) => void) {
+function createRenderer(
+  canvas: HTMLCanvasElement,
+  start: number,
+  onReady: (ready: boolean) => void,
+) {
   const gl = canvas.getContext("webgl", { antialias: false });
 
   if (!gl) return null;
@@ -112,7 +116,6 @@ function createRenderer(canvas: HTMLCanvasElement, onReady: (ready: boolean) => 
   };
 
   const motion = window.matchMedia("(prefers-reduced-motion: reduce)");
-  const start = performance.now();
   let frame = 0;
   let onScreen = true;
   let lost = false;
@@ -230,10 +233,20 @@ export function AuroraCover({
 
     if (!canvas) return;
 
-    const renderer = createRenderer(canvas, setReady);
+    const start = performance.now();
+    let renderer = createRenderer(canvas, start, setReady);
     rendererRef.current = renderer;
 
+    const restore = () => {
+      renderer?.dispose();
+      renderer = createRenderer(canvas, start, setReady);
+      rendererRef.current = renderer;
+    };
+
+    canvas.addEventListener("webglcontextrestored", restore);
+
     return () => {
+      canvas.removeEventListener("webglcontextrestored", restore);
       renderer?.dispose();
       rendererRef.current = null;
       setReady(false);

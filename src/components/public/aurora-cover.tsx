@@ -7,13 +7,14 @@ import { coverHeights } from "@/components/public/public-cover-styles";
 type Rgb = [number, number, number];
 
 const auroraCoverBackgroundClassName =
-  "aurora-cover-mask bg-linear-to-br from-[color-mix(in_oklab,var(--primary)_45%,var(--background))] to-[color-mix(in_oklab,var(--primary)_15%,var(--background))]";
+  "bg-linear-to-br from-[color-mix(in_oklab,var(--primary)_45%,var(--background))] to-[color-mix(in_oklab,var(--primary)_15%,var(--background))]";
 
 const auroraWashBackgroundClassName =
   "bg-linear-to-br from-[color-mix(in_oklab,var(--primary)_14%,var(--background))] to-[color-mix(in_oklab,var(--primary)_6%,var(--background))]";
 
 const RESOLUTION_SCALE = 0.35;
 const WASH_RESOLUTION_SCALE = 0.2;
+const WASH_FADE_MS = 600;
 const REDUCED_MOTION_TIME = 12;
 
 const washTones = {
@@ -24,7 +25,7 @@ const washTones = {
 const vertexSource = "attribute vec2 p;void main(){gl_Position=vec4(p,0.,1.);}";
 
 const fragmentSource = `precision mediump float;
-uniform vec2 r;uniform float t;uniform vec3 accent;uniform vec3 base;uniform bool wash;uniform vec4 washTone;uniform vec2 washHue;
+uniform vec2 r;uniform float t;uniform float unit;uniform vec3 accent;uniform vec3 base;uniform float wash;uniform vec4 washTone;uniform vec2 washHue;
 vec3 toLinear(vec3 c){c=clamp(c,0.,1.);return mix(c/12.92,pow((c+.055)/1.055,vec3(2.4)),step(.04045,c));}
 vec3 toSrgb(vec3 c){c=clamp(c,0.,1.);return mix(c*12.92,1.055*pow(c,vec3(1./2.4))-.055,step(.0031308,c));}
 vec3 toLab(vec3 c){c=toLinear(c);
@@ -47,8 +48,8 @@ vec3 washed(vec3 col){
 float noise(vec2 p){p=mod(p,64.);return fract(52.982919*fract(dot(p,vec2(.06711056,.00583715))));}
 vec3 hueShift(vec3 c,float a){const vec3 k=vec3(.57735);float ca=cos(a);return c*ca+cross(k,c)*sin(a)+k*dot(k,c)*(1.-ca);}
 void main(){
-  vec2 uv=gl_FragCoord.xy/r;
-  vec2 p=(uv-.5)*vec2(r.x/r.y,1.)*2.2;
+  vec2 css=vec2(gl_FragCoord.x,r.y-gl_FragCoord.y)/unit;
+  vec2 p=vec2(css.x-r.x/unit*.5,160.-css.y)/320.*2.2;
   float s=t*.12;
   for(int i=1;i<8;i++){
     float k=float(i);
@@ -56,14 +57,14 @@ void main(){
   }
   float a=.5+.5*sin(p.x+p.y);
   float b=.5+.5*sin(p.x*.7-p.y*1.1+1.7);
-  vec3 deep=wash?mix(base,accent,.2):mix(base,accent,.25)*.7;
+  vec3 deep=mix(mix(base,accent,.25)*.7,mix(base,accent,.2),wash);
   vec3 light=mix(accent,vec3(1.),.5);
   vec3 alt=hueShift(accent,.55);
   vec3 col=mix(deep,accent,smoothstep(.1,.9,a));
   col=mix(col,alt,smoothstep(.55,1.,b)*.65);
   col=mix(col,light,smoothstep(.75,1.,a*b)*.7);
-  if(wash)col=washed(col);
-  col+=(noise(gl_FragCoord.xy+(wash?0.:floor(fract(t)*64.)*5.588238))-.5)*.035;
+  if(wash>0.)col=mix(col,washed(col),wash);
+  col+=(noise(gl_FragCoord.xy+(wash>.5?0.:floor(fract(t)*64.)*5.588238))-.5)*.035;
   gl_FragColor=vec4(col,1.);
 }`;
 
@@ -141,6 +142,7 @@ function createRenderer(
 
   const uniforms = {
     resolution: gl.getUniformLocation(program, "r"),
+    unit: gl.getUniformLocation(program, "unit"),
     time: gl.getUniformLocation(program, "t"),
     accent: gl.getUniformLocation(program, "accent"),
     base: gl.getUniformLocation(program, "base"),
@@ -154,10 +156,22 @@ function createRenderer(
   let onScreen = true;
   let lost = false;
   let drawn = false;
-  let wash = false;
+  let wash = canvas.dataset.wash !== undefined;
+  let washFrom = wash ? 1 : 0;
+  let washStart = Number.NEGATIVE_INFINITY;
   let lastDraw = 0;
   let appliedSize = "";
   let resizePending = true;
+
+  function washAmount(now: number) {
+    const target = wash ? 1 : 0;
+
+    if (motion.matches) return target;
+
+    const progress = Math.min(Math.max((now - washStart) / WASH_FADE_MS, 0), 1);
+
+    return washFrom + (target - washFrom) * (1 - (1 - progress) ** 4);
+  }
 
   function syncColors() {
     const accent = readCssColor(canvas, "--primary");
@@ -167,10 +181,17 @@ function createRenderer(
     const hueRadians = (accentTone.h * Math.PI) / 180;
     const huePull = accentTone.c > 0.02 ? tone.huePull : 0;
 
-    wash = canvas.dataset.wash !== undefined;
+    const nextWash = canvas.dataset.wash !== undefined;
+
+    if (nextWash !== wash) {
+      const now = performance.now();
+      washFrom = washAmount(now);
+      washStart = now;
+      wash = nextWash;
+    }
+
     gl?.uniform3fv(uniforms.accent, accent);
     gl?.uniform3fv(uniforms.base, base);
-    gl?.uniform1i(uniforms.wash, wash ? 1 : 0);
     gl?.uniform4f(uniforms.washTone, tone.lightness[0], tone.lightness[1], huePull, tone.maxChroma);
     gl?.uniform2f(uniforms.washHue, Math.cos(hueRadians), Math.sin(hueRadians));
   }
@@ -193,6 +214,7 @@ function createRenderer(
     canvas.height = height;
     gl?.viewport(0, 0, width, height);
     gl?.uniform2f(uniforms.resolution, canvas.width, canvas.height);
+    gl?.uniform1f(uniforms.unit, scale);
   }
 
   function draw(now: number) {
@@ -202,6 +224,7 @@ function createRenderer(
 
     const seconds = motion.matches ? 0 : (now - start) / 1000;
     gl.uniform1f(uniforms.time, REDUCED_MOTION_TIME + seconds);
+    gl.uniform1f(uniforms.wash, washAmount(now));
     gl.drawArrays(gl.TRIANGLES, 0, 3);
 
     if (!drawn) {
@@ -211,7 +234,8 @@ function createRenderer(
   }
 
   function loop(now: number) {
-    const next = nextAuroraDrawTime(lastDraw, now, wash && !resizePending);
+    const fading = now - washStart < WASH_FADE_MS;
+    const next = nextAuroraDrawTime(lastDraw, now, wash && !resizePending && !fading);
 
     if (next !== null) {
       lastDraw = next;
@@ -331,9 +355,10 @@ export function AuroraCover({
   return (
     <div
       aria-hidden
+      data-wash={wash ? "" : undefined}
       className={cn(
         wash ? auroraWashBackgroundClassName : auroraCoverBackgroundClassName,
-        "w-full overflow-hidden transition-[height] duration-500 ease-out motion-reduce:transition-none",
+        "aurora-cover w-full overflow-hidden",
         className,
       )}
     >
@@ -343,8 +368,8 @@ export function AuroraCover({
         data-wash={wash ? "" : undefined}
         data-ready={ready ? "" : undefined}
         className={cn(
-          "w-full opacity-0 transition-opacity duration-500 ease-out data-ready:opacity-100",
-          wash ? "h-lvh" : coverHeights.tall,
+          "w-full opacity-0 data-ready:opacity-100",
+          wash ? "h-lvh" : cn(coverHeights.tall, "h-(--cover-height)"),
         )}
       />
     </div>

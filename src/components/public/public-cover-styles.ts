@@ -5,9 +5,9 @@ export const washSurfaceClassName =
   "[--muted-foreground:color-mix(in_oklab,var(--foreground)_75%,var(--background))]";
 
 export const coverHeights = {
-  default: "h-56 sm:h-64",
-  organisation: "h-56 sm:h-72",
-  tall: "h-72 sm:h-80",
+  default: "[--cover-height:--spacing(56)] sm:[--cover-height:--spacing(64)]",
+  organisation: "[--cover-height:--spacing(56)] sm:[--cover-height:--spacing(72)]",
+  tall: "[--cover-height:--spacing(72)] sm:[--cover-height:--spacing(80)]",
 } as const;
 
 export type CoverHeight = keyof typeof coverHeights;

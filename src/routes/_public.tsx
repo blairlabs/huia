@@ -28,11 +28,11 @@ function PublicRouteLayout() {
         <AuroraCover
           accentColor={page?.org.accentColor}
           wash={wash}
-          className={
-            wash
-              ? "fixed inset-x-0 top-0 h-lvh"
-              : cn("absolute inset-x-0 top-0", coverHeights[cover ?? "default"])
-          }
+          className={cn(
+            "inset-x-0 top-0",
+            wash ? "fixed" : "absolute",
+            coverHeights[wash ? "default" : (cover ?? "default")],
+          )}
         />
         <Outlet />
       </div>

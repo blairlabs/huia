@@ -22,6 +22,7 @@ import { formatTicketPrice } from "@/shared/money";
 import { orgPageQuery, publicEventsQuery } from "@/features/organisation/queries";
 import { useToday } from "@/features/organisation/use-today";
 import { coverHeights } from "@/components/public/public-cover-styles";
+import { cn } from "@/lib/utils";
 import { EmptyState } from "@/components/empty-state";
 
 type PublicEvent = FunctionReturnType<typeof api.organizations.listPublicEvents>["page"][number];
@@ -202,7 +203,7 @@ function OrgPageContent({
 
   return (
     <>
-      <div aria-hidden className={coverHeights.organisation} />
+      <div aria-hidden className={cn(coverHeights.organisation, "h-(--cover-height)")} />
 
       <Container as="main" size="5xl" className="relative pt-0 pb-24">
         <Stack gap={8}>

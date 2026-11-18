@@ -1,7 +1,7 @@
 import { useSuspenseQuery } from "@tanstack/react-query";
 import { Outlet, createFileRoute, useMatches } from "@tanstack/react-router";
 import { AuroraCover } from "@/components/public/aurora-cover";
-import { coverHeights, washSurfaceClassName } from "@/components/public/public-cover-styles";
+import { coverHeights, prismSurfaceClassName } from "@/components/public/public-cover-styles";
 import { PublicPage } from "@/components/public/public-page";
 import { orgPageQuery } from "@/features/organisation/queries";
 import { cn } from "@/lib/utils";
@@ -20,18 +20,18 @@ function PublicRouteLayout() {
     select: (matches) => matches.findLast((match) => match.staticData.cover)?.staticData.cover,
   });
 
-  const wash = cover === "wash";
+  const prism = cover === "prism";
 
   return (
     <PublicPage org={page?.org}>
-      <div className={cn("relative min-h-svh", wash && washSurfaceClassName)}>
+      <div className={cn("relative min-h-svh", prism && prismSurfaceClassName)}>
         <AuroraCover
           accentColor={page?.org.accentColor}
-          wash={wash}
+          prism={prism}
           className={cn(
             "inset-x-0 top-0",
-            wash ? "fixed" : "absolute",
-            coverHeights[wash ? "default" : (cover ?? "default")],
+            prism ? "fixed" : "absolute",
+            coverHeights[prism ? "default" : (cover ?? "default")],
           )}
         />
         <Outlet />

@@ -318,14 +318,14 @@
   initial-value: 15%;
 }
 
-@property --wash-opacity {
+@property --prism-opacity {
   syntax: "<number>";
   inherits: false;
   initial-value: 0;
 }
 
 .aurora-cover {
-  --wash-fade: 600ms;
+  --prism-fade: 600ms;
   --cover-height-transition: --cover-height 500ms var(--ease-out);
   --fallback-from: 45%;
   --fallback-to: 15%;
@@ -353,31 +353,31 @@
       rgb(0 0 0 / 2.8%) calc(var(--cover-height) * 0.925),
       transparent var(--cover-height)
     ),
-    linear-gradient(rgb(0 0 0 / var(--wash-opacity, 0)), rgb(0 0 0 / var(--wash-opacity, 0)));
+    linear-gradient(rgb(0 0 0 / var(--prism-opacity, 0)), rgb(0 0 0 / var(--prism-opacity, 0)));
   transition:
     var(--cover-height-transition),
-    --wash-opacity calc(var(--wash-fade) / 2) ease-out,
-    height 0s var(--wash-fade),
-    background-size 0s calc(var(--wash-fade) / 2),
-    --fallback-from calc(var(--wash-fade) / 2) ease-in-out calc(var(--wash-fade) / 2),
-    --fallback-to calc(var(--wash-fade) / 2) ease-in-out calc(var(--wash-fade) / 2);
+    --prism-opacity calc(var(--prism-fade) / 2) ease-out,
+    height 0s var(--prism-fade),
+    background-size 0s calc(var(--prism-fade) / 2),
+    --fallback-from calc(var(--prism-fade) / 2) ease-in-out calc(var(--prism-fade) / 2),
+    --fallback-to calc(var(--prism-fade) / 2) ease-in-out calc(var(--prism-fade) / 2);
 
-  &[data-wash] {
-    --wash-opacity: 1;
+  &[data-prism] {
+    --prism-opacity: 1;
     --fallback-from: 14%;
     --fallback-to: 6%;
     height: 100lvh;
     background-size: 100% 100%;
     transition:
       var(--cover-height-transition),
-      --wash-opacity calc(var(--wash-fade) * 2 / 3) ease-in-out calc(var(--wash-fade) / 3),
-      --fallback-from calc(var(--wash-fade) / 2) ease-in-out,
-      --fallback-to calc(var(--wash-fade) / 2) ease-in-out;
+      --prism-opacity calc(var(--prism-fade) * 2 / 3) ease-in-out calc(var(--prism-fade) / 3),
+      --fallback-from calc(var(--prism-fade) / 2) ease-in-out,
+      --fallback-to calc(var(--prism-fade) / 2) ease-in-out;
   }
 
   @media (prefers-reduced-motion: reduce) {
     &,
-    &[data-wash] {
+    &[data-prism] {
       transition: none;
     }
   }

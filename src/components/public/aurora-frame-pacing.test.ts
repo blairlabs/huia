@@ -1,8 +1,8 @@
 import { describe, expect, it } from "vite-plus/test";
 import { nextAuroraDrawTime } from "@/components/public/aurora-frame-pacing";
 
-const washFrameMs = 1000 / 30;
-const shortestGapMs = washFrameMs - 8;
+const prismFrameMs = 1000 / 30;
+const shortestGapMs = prismFrameMs - 8;
 
 function frameTimes(hz: number, seconds: number, start = 0) {
   return Array.from(
@@ -33,7 +33,7 @@ function gaps(draws: readonly number[]) {
 
 describe("nextAuroraDrawTime", () => {
   it.each([60, 75, 100, 120, 144, 165])(
-    "holds a throttled wash at 30 fps on a %i Hz display",
+    "holds a throttled prism at 30 fps on a %i Hz display",
     (hz) => {
       const { draws } = pace(frameTimes(hz, 10), () => true);
 
@@ -55,12 +55,12 @@ describe("nextAuroraDrawTime", () => {
     expect(pace(frames, () => false).draws).toEqual(frames);
   });
 
-  it("resumes the wash within one wash frame after a long unthrottled run", () => {
+  it("resumes the prism within one prism frame after a long unthrottled run", () => {
     const switchAt = 30_000;
     const { draws } = pace(frameTimes(144, 31), (now) => now >= switchAt);
     const firstThrottled = draws.find((now) => now >= switchAt);
 
-    expect(firstThrottled).toBeLessThan(switchAt + washFrameMs + 8);
+    expect(firstThrottled).toBeLessThan(switchAt + prismFrameMs + 8);
   });
 
   it("does not burst after a long pause", () => {

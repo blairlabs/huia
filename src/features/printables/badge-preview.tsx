@@ -32,7 +32,6 @@ function BadgeSvg({ layout }: { layout: BadgeLayout }) {
   return (
     <svg
       aria-label="Badge preview"
-      // eslint-disable-next-line jsx-a11y/prefer-tag-over-role -- An inline SVG cannot be an img.
       role="img"
       viewBox={`${-bleed} ${-bleed} ${layout.widthPt + bleed * 2} ${layout.heightPt + bleed * 2}`}
       className="block h-auto w-full select-none"

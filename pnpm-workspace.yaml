@@ -19,8 +19,8 @@ overrides:
   semver: "^7.8.5"
   vite@*: "catalog:"
 catalog:
-  vite: npm:@voidzero-dev/vite-plus-core@1.6.0
-  vite-plus: 1.6.0
+  vite: npm:@voidzero-dev/vite-plus-core@8.3.8000
+  vite-plus: 1.7.0
 peerDependencyRules:
   allowAny:
     - vite
@@ -35,5 +35,10 @@ minimumReleaseAgeExclude:
   - "@oxlint-tsgolint/*"
   - oxfmt
   - "@oxfmt/*"
+  - tsrs
+  - "@tsrs/*"
+  - "@oxc-project/*"
   - vitest
   - "@vitest/*"
+trustPolicyExclude:
+  - tsrs@7.1.0-beta.tsrs2

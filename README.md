@@ -12,20 +12,15 @@ Event registration and ticketing for your organisation.
 
 ![Huia's dark-mode dashboard showing registrations and upcoming events](docs/assets/huia-dashboard-dark.png)
 
-> [!WARNING]
-> Early days. The schema changes without migrations, and things will break.
-
 ## Get running
 
 Install Node.js 24 or later and pnpm, then:
 
 ```bash
 pnpm install
-pnpm dev       # local backend, sign-in, Stripe and email, no env vars
-pnpm db:seed   # load the dev dataset
+pnpm dev
+pnpm db:seed
 ```
-
-Open the app, click **Continue**, and pick `olivia@huia.test` to sign in as the admin.
 
 ## Why
 

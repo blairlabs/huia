@@ -117,13 +117,13 @@ export function CheckInPage() {
                   const isCheckedIn = reg.ticket?.checkIn.kind === "checked-in";
 
                   return (
-                    <Row key={reg._id} gap={3} className="justify-between px-4 py-3">
+                    <Row key={reg._id} gap={3} className="flex-wrap justify-between px-4 py-3">
                       <Stack gap={0} className="min-w-0">
-                        <Row gap={2}>
-                          <span className="truncate text-sm font-medium">{reg.attendeeName}</span>
+                        <Row gap={2} className="flex-wrap">
+                          <span className="text-sm font-medium">{reg.attendeeName}</span>
                           <TicketStatusBadge restriction={reg.ticket?.restriction} />
                         </Row>
-                        <Text variant="caption" as="span" className="truncate">
+                        <Text variant="caption" as="span" className="break-all">
                           {reg.attendeeEmail}
                         </Text>
                       </Stack>

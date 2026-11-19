@@ -42,8 +42,3 @@ Lectern puts it all in one place that anyone on the team can use. It runs on a $
 - Badges designed in the browser, printed for everyone or reprinted one at a time
 - Tickets with a QR code that changes every 30 seconds, scanned at the door for Check-in
 - A Discord or Pushover message for every registration, so the whole team sees each one come in
-
-## Docs
-
-[GLOSSARY.md](GLOSSARY.md) defines the domain language.
-[docs/error-tracking.md](docs/error-tracking.md) sets up optional error tracking for the browser and Convex.

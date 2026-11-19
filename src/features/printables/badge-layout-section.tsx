@@ -1,4 +1,3 @@
-import { RectangleHorizontalIcon, RectangleVerticalIcon } from "lucide-react";
 import {
   Select,
   SelectItem,
@@ -6,7 +5,6 @@ import {
   SelectTrigger,
   SelectValue,
 } from "@/components/ui/select";
-import { SegmentedChoice } from "@/components/forms/segmented-choice";
 import { SettingsGroup, SettingsRow, SettingsSection } from "@/components/settings/settings-layout";
 import {
   BADGE_MIN_MM,
@@ -28,31 +26,6 @@ const PAPER_SIZE_OPTIONS = [
   { label: "A3", value: "a3" },
 ] as const;
 
-type BadgeOrientation = "portrait" | "landscape";
-
-const ORIENTATION_OPTIONS = [
-  {
-    value: "portrait",
-    label: "Portrait",
-    content: (
-      <>
-        <RectangleVerticalIcon />
-        Portrait
-      </>
-    ),
-  },
-  {
-    value: "landscape",
-    label: "Landscape",
-    content: (
-      <>
-        <RectangleHorizontalIcon />
-        Landscape
-      </>
-    ),
-  },
-] as const satisfies ReadonlyArray<{ value: BadgeOrientation; label: string; content: unknown }>;
-
 function badgesPerSheetLabel(config: BadgeConfig): string | null {
   if (!isBadgeSizeValid(config)) return null;
 
@@ -72,7 +45,6 @@ export function BadgeLayoutSection({
   form: PrintablesFormApi;
 } & PrintablesValidationProps) {
   const { badge } = config;
-  const orientation: BadgeOrientation = badge.widthMm >= badge.heightMm ? "landscape" : "portrait";
   const { longMm } = badgeSideLimitsMm(config.paperSize);
   const validation = { fieldIssue, hasIssue };
 
@@ -119,19 +91,6 @@ export function BadgeLayoutSection({
           onChange={(value) => form.setFieldValue("badge.heightMm", value)}
           {...validation}
         />
-        <SettingsRow label={<span id="badge-orientation">Orientation</span>} control="compact">
-          <SegmentedChoice
-            aria-labelledby="badge-orientation"
-            size="sm"
-            value={orientation}
-            options={ORIENTATION_OPTIONS}
-            onValueChange={(next) => {
-              if (next === orientation) return;
-              form.setFieldValue("badge.widthMm", badge.heightMm);
-              form.setFieldValue("badge.heightMm", badge.widthMm);
-            }}
-          />
-        </SettingsRow>
         <UnitSettingRow
           label="Line gap"
           path="lineGapMm"

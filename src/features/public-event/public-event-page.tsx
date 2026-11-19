@@ -224,7 +224,7 @@ function PublicEventView({
                 {formatTicketPrice(ev.ticketPriceCents)}
               </span>
               <Text variant="caption" className="truncate">
-                {formatEventDates(ev)}
+                {formatEventDates(ev, org.timeZone)}
               </Text>
             </Stack>
             <Button size="lg" onClick={openRegistration}>

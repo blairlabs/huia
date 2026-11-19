@@ -39,7 +39,7 @@ function EventsList() {
       </Row>
 
       {hasEvents ? (
-        <EventsTable events={events.rows} />
+        <EventsTable events={events.rows} timeZone={org.timeZone} />
       ) : (
         <EmptyState
           bordered

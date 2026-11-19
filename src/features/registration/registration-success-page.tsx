@@ -36,13 +36,13 @@ function StatusHeading({ title, children }: { title: string; children: ReactNode
   );
 }
 
-function EventSummary({ event }: { event: PublicEvent["event"] }) {
+function EventSummary({ event, timeZone }: { event: PublicEvent["event"]; timeZone: string }) {
   return (
     <dl className="grid w-full grid-cols-[auto_1fr] gap-x-4 gap-y-2 rounded-xl bg-muted px-4 py-3 text-left text-sm">
       <dt className="text-muted-foreground">Event</dt>
       <dd className="truncate font-medium">{event.name}</dd>
       <dt className="text-muted-foreground">When</dt>
-      <dd>{formatEventDates(event)}</dd>
+      <dd>{formatEventDates(event, timeZone)}</dd>
       {event.location ? (
         <>
           <dt className="text-muted-foreground">Where</dt>
@@ -56,9 +56,11 @@ function EventSummary({ event }: { event: PublicEvent["event"] }) {
 function PaymentStatusContent({
   outcome,
   event,
+  timeZone,
 }: {
   outcome: SettledPaymentOutcome;
   event: PublicEvent["event"] | null;
+  timeZone: string | null;
 }) {
   switch (outcome.kind) {
     case "completed-with-token":
@@ -68,7 +70,7 @@ function PaymentStatusContent({
           <StatusHeading title="You're registered!">
             Payment received. Your ticket is ready and a confirmation email is on its way.
           </StatusHeading>
-          {event ? <EventSummary event={event} /> : null}
+          {event && timeZone ? <EventSummary event={event} timeZone={timeZone} /> : null}
         </>
       );
     case "completed-emailed":
@@ -301,7 +303,11 @@ function PaymentResultView({
                   gap={6}
                   className="items-center text-center transition-[opacity,translate] duration-300 ease-out starting:translate-y-2 starting:opacity-0 motion-reduce:starting:translate-y-0"
                 >
-                  <PaymentStatusContent outcome={outcome} event={publicEvent?.event ?? null} />
+                  <PaymentStatusContent
+                    outcome={outcome}
+                    event={publicEvent?.event ?? null}
+                    timeZone={publicEvent?.org.timeZone ?? null}
+                  />
                   {outcome.kind === "pending" && automaticChecksFinished ? (
                     <Button disabled={checking} onClick={() => void checkPaymentStatus()}>
                       Check payment status

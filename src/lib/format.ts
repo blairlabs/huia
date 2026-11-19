@@ -1,8 +1,11 @@
 import { APP_LOCALE } from "@/shared/locale";
 import { formatEventSchedule, MINUTES_PER_DAY, type EventSchedule } from "@/shared/event-schedule";
+import { todayInTimeZone } from "@/shared/time-zone";
 
-export function formatEventDates(schedule: EventSchedule): string {
-  return formatEventSchedule(schedule) ?? "Date to be announced";
+export function formatEventDates(schedule: EventSchedule, timeZone: string): string {
+  const currentYear = new Date(todayInTimeZone(timeZone)).getUTCFullYear();
+
+  return formatEventSchedule(schedule, currentYear) ?? "Date to be announced";
 }
 
 function pad(value: number): string {

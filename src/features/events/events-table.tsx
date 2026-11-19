@@ -71,7 +71,13 @@ function StatusCell({ event, size }: { event: EventsTableEvent; size?: "sm" }) {
   );
 }
 
-export function EventsTable({ events }: { events: ReadonlyArray<EventsTableEvent> }) {
+export function EventsTable({
+  events,
+  timeZone,
+}: {
+  events: ReadonlyArray<EventsTableEvent>;
+  timeZone: string;
+}) {
   return (
     <Frame className="@container">
       <Table variant="card">
@@ -100,7 +106,7 @@ export function EventsTable({ events }: { events: ReadonlyArray<EventsTableEvent
                 </Stack>
               </TableCell>
               <TableCell className="hidden text-muted-foreground @xl:table-cell">
-                {formatEventDates(event)}
+                {formatEventDates(event, timeZone)}
               </TableCell>
               <TableCell className="hidden @3xl:table-cell">
                 <CapacityCell event={event} />

@@ -1,45 +1,36 @@
 import { Resvg } from "@resvg/resvg-js";
 import { mkdir, readFile, writeFile } from "node:fs/promises";
 import path from "node:path";
-import { fileURLToPath } from "node:url";
+import type { ReactElement } from "react";
 import satori from "satori";
+import { description, title } from "./landing-copy.ts";
 
 const WIDTH = 1200;
 const HEIGHT = 630;
-const DESCRIPTION = "Event registration and ticketing for your organisation.";
 
-const here = path.dirname(fileURLToPath(import.meta.url));
-const siteRoot = path.resolve(here, "..");
+const siteRoot = path.resolve(import.meta.dirname, "..");
 const repoRoot = path.resolve(siteRoot, "..");
 const stylesPath = path.join(repoRoot, "src/styles.css");
 const fontPath = path.join(repoRoot, "src/assets/fonts/allo-rond85-latin-wght-normal.woff2");
 const screenshotPath = path.join(siteRoot, "src/assets/dashboard.png");
 const outputPath = path.join(siteRoot, "public/og.png");
 
-type OpenGraphNode = {
-  type: "div" | "img";
-  props: {
-    style?: Record<string, string | number>;
-    children?: string | OpenGraphNode | OpenGraphNode[];
-    src?: string;
-    width?: number;
-    height?: number;
-  };
-};
-
 function customProperty(css: string, name: string): string {
   const matcher = new RegExp(`(?:^|[\\s{;])--${name}:\\s*([^;]+);`);
   const darkAt = css.indexOf("\n.dark {");
   const darkValue = darkAt >= 0 ? matcher.exec(css.slice(darkAt))?.[1] : undefined;
-  const value = (darkValue ?? matcher.exec(css)?.[1])?.replace(/\s+/g, " ").trim();
+  const value = (darkValue ?? matcher.exec(css)?.[1])?.replaceAll(/\s+/g, " ").trim();
+
   if (value === undefined) {
     throw new Error(`Open graph color missing --${name} in src/styles.css`);
   }
+
   return value;
 }
 
-function pngSize(png: Uint8Array): { width: number; height: number } {
+function pngSize(png: Uint8Array) {
   const view = new DataView(png.buffer, png.byteOffset, png.byteLength);
+
   return { width: view.getUint32(16), height: view.getUint32(20) };
 }
 
@@ -48,9 +39,10 @@ function openGraphTree(
   screenshot: string,
   imageWidth: number,
   imageHeight: number,
-): OpenGraphNode {
+): ReactElement {
   return {
     type: "div",
+    key: null,
     props: {
       style: {
         width: `${WIDTH}px`,
@@ -78,11 +70,11 @@ function openGraphTree(
                 type: "div",
                 props: {
                   style: {
-                    fontSize: "74px",
+                    fontSize: "60px",
                     letterSpacing: "-0.025em",
                     lineHeight: 1,
                   },
-                  children: "Huia",
+                  children: title,
                 },
               },
               {
@@ -90,14 +82,14 @@ function openGraphTree(
                 props: {
                   style: {
                     marginTop: "24px",
-                    fontSize: "32px",
+                    fontSize: "36px",
                     lineHeight: 1.25,
                     color: customProperty(css, "muted-foreground").replace(
                       "var(--color-white)",
                       "#fff",
                     ),
                   },
-                  children: DESCRIPTION,
+                  children: description,
                 },
               },
             ],
@@ -110,7 +102,7 @@ function openGraphTree(
             width: imageWidth,
             height: imageHeight,
             style: {
-              borderRadius: "14px",
+              borderRadius: "18px",
             },
           },
         },
@@ -125,10 +117,12 @@ export async function renderOpenGraphPng(): Promise<Uint8Array> {
     readFile(screenshotPath),
     readFile(fontPath),
   ]);
+
   const source = pngSize(screenshot);
   const imageWidth = 620;
   const imageHeight = Math.round((imageWidth / source.width) * source.height);
   const styleErrors: string[] = [];
+
   const svg = await satori(
     openGraphTree(
       css,
@@ -153,11 +147,13 @@ export async function renderOpenGraphPng(): Promise<Uint8Array> {
 
   const png = new Resvg(svg).render().asPng();
   const size = pngSize(png);
+
   if (size.width !== WIDTH || size.height !== HEIGHT) {
     throw new Error(
       `Open graph image is ${size.width} by ${size.height}, not ${WIDTH} by ${HEIGHT}`,
     );
   }
+
   return png;
 }
 
@@ -168,10 +164,7 @@ async function writeOpenGraphPng(): Promise<void> {
 }
 
 const entry = process.argv[1];
-if (entry !== undefined && path.resolve(entry) === fileURLToPath(import.meta.url)) {
-  writeOpenGraphPng().catch((error: unknown) => {
-    const message = error instanceof Error ? error.message : "unknown error";
-    console.error(`Open graph render failed: ${message}`);
-    process.exitCode = 1;
-  });
+
+if (entry !== undefined && path.resolve(entry) === import.meta.filename) {
+  await writeOpenGraphPng();
 }

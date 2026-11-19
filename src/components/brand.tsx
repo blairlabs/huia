@@ -20,7 +20,7 @@ export function Brand({
       >
         <CalendarIcon className="size-3.5" />
       </span>
-      <span>Trestle</span>
+      <span>Huia</span>
     </Link>
   );
 }

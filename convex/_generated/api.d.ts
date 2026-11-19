@@ -101,7 +101,7 @@ import type * as organizations from "../organizations.js";
 import type * as participantFields from "../participantFields.js";
 import type * as printables from "../printables.js";
 import type * as registrations from "../registrations.js";
-import type * as test_trestleFixtures from "../test/trestleFixtures.js";
+import type * as test_huiaFixtures from "../test/huiaFixtures.js";
 import type * as tickets from "../tickets.js";
 import type * as uploads from "../uploads.js";
 import type * as users from "../users.js";
@@ -209,7 +209,7 @@ declare const fullApi: ApiFromModules<{
   participantFields: typeof participantFields;
   printables: typeof printables;
   registrations: typeof registrations;
-  "test/trestleFixtures": typeof test_trestleFixtures;
+  "test/huiaFixtures": typeof test_huiaFixtures;
   tickets: typeof tickets;
   uploads: typeof uploads;
   users: typeof users;

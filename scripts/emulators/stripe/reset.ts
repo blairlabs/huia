@@ -8,7 +8,7 @@ import { header, json, type Route } from "./http.ts";
 
 const RESET_PATH = "/__emulator/reset";
 
-const ROOT_HEADER = "X-Trestle-Root";
+const ROOT_HEADER = "X-Huia-Root";
 
 export function resetRoute(clearAndReseed: () => void): Route {
   return {

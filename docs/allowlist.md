@@ -1,11 +1,11 @@
 # Allowlist
 
-An allowlist-only Event accepts a public Registration, Waitlist Entry or Checkout only for an email your endpoint allows. Trestle asks after the person enters a correct Verification code. It stores no list and caches no answers.
+An allowlist-only Event accepts a public Registration, Waitlist Entry or Checkout only for an email your endpoint allows. Huia asks after the person enters a correct Verification code. It stores no list and caches no answers.
 
 ## Set it up
 
 1. Deploy an endpoint that answers the request below.
-2. In **Settings → Allowlist**, save its https URL and select **Generate secret**. Copy the secret into your endpoint's configuration. Trestle shows it once.
+2. In **Settings → Allowlist**, save its https URL and select **Generate secret**. Copy the secret into your endpoint's configuration. Huia shows it once.
 3. Select **Test** with an email you expect to be allowed.
 4. Turn on **Allowlist only** in an Event's **Registration** settings.
 
@@ -21,7 +21,7 @@ Content-Type: application/json
 { "email": "ana@example.com" }
 ```
 
-The email is trimmed and lowercased. Trestle does not follow redirects.
+The email is trimmed and lowercased. Huia does not follow redirects.
 
 ## Response
 
@@ -34,7 +34,7 @@ The email is trimmed and lowercased. Trestle does not follow redirects.
 
 `allowed` must be a JSON boolean. `"true"`, `1` or a missing field counts as a malformed body.
 
-When Trestle couldn't check, the person sees "We couldn't check your eligibility. Try again soon." and the error appears under **Last error** in Settings.
+When Huia couldn't check, the person sees "We couldn't check your eligibility. Try again soon." and the error appears under **Last error** in Settings.
 
 Existing Registrations and Waitlist Entries stay when an email leaves the Allowlist or an Event turns on Allowlist only. Admin imports and edits never call the endpoint.
 
@@ -43,10 +43,10 @@ Existing Registrations and Waitlist Entries stay when an email leaves the Allowl
 This App Router handler allows the emails in the `ALLOWLIST_EMAILS` environment variable, separated by commas. Replace `isAllowed` with a lookup in your own system.
 
 ```ts
-// app/api/trestle-allowlist/route.ts
+// app/api/huia-allowlist/route.ts
 import { timingSafeEqual } from "node:crypto";
 
-const secret = process.env.TRESTLE_ALLOWLIST_SECRET ?? "";
+const secret = process.env.HUIA_ALLOWLIST_SECRET ?? "";
 
 const allowedEmails = new Set(
   (process.env.ALLOWLIST_EMAILS ?? "")

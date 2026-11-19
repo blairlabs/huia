@@ -3,7 +3,7 @@ import { convexTest } from "convex-test";
 import { expect, test } from "vite-plus/test";
 import { internal } from "@/convex/_generated/api";
 import schema from "@/convex/schema";
-import { insertAdmin, insertEvent, insertOrganization } from "@/convex/test/trestleFixtures";
+import { insertAdmin, insertEvent, insertOrganization } from "@/convex/test/huiaFixtures";
 import { deriveUploadStagingState, uploadSweepAction } from "@/convex/uploads";
 
 const modules = import.meta.glob(["./**/*.ts", "!./**/*.test.ts"]);

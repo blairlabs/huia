@@ -9,7 +9,7 @@ import {
   insertOrganization,
   insertRegistration,
   nextSubmissionKey,
-} from "@/convex/test/trestleFixtures";
+} from "@/convex/test/huiaFixtures";
 
 const modules = import.meta.glob(["/convex/**/*.ts", "!/convex/**/*.test.ts"]);
 

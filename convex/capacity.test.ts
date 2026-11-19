@@ -18,8 +18,8 @@ import {
   nextSubmissionKey,
   registerVerified,
   prepareVerified,
-} from "@/convex/test/trestleFixtures";
-import type { TestConvexApp } from "@/convex/test/trestleFixtures";
+} from "@/convex/test/huiaFixtures";
+import type { TestConvexApp } from "@/convex/test/huiaFixtures";
 
 const modules = import.meta.glob(["./**/*.ts", "!./**/*.test.ts"]);
 

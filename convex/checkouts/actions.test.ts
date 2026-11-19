@@ -18,8 +18,8 @@ import {
   REFUND_POLICY_CUSTOM_TEXT_PREFIX,
   STRIPE_CUSTOM_TEXT_MAX_CHARS,
 } from "@/shared/limits";
-import { insertEvent, insertOrganization, nextSubmissionKey } from "@/convex/test/trestleFixtures";
-import type { TestConvexApp } from "@/convex/test/trestleFixtures";
+import { insertEvent, insertOrganization, nextSubmissionKey } from "@/convex/test/huiaFixtures";
+import type { TestConvexApp } from "@/convex/test/huiaFixtures";
 
 const modules = import.meta.glob(["/convex/**/*.ts", "!/convex/**/*.test.ts"]);
 

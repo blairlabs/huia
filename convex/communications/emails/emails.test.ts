@@ -34,23 +34,23 @@ function expectSharedShell(html: string) {
 }
 
 test("the confirmation email links its button and fallback to the ticket", async () => {
-  const ticketUrl = "https://trestle.test/t/token";
+  const ticketUrl = "https://huia.test/t/token";
 
   const html = await renderConfirmationEmail({
     attendeeName: "Ada",
     eventName: "Test Event",
     orgName: "Test Organisation",
-    refundPolicyUrl: "https://trestle.test/refunds",
+    refundPolicyUrl: "https://huia.test/refunds",
     ticketUrl,
   });
 
   expectSharedShell(html);
   expectButtonWithFallbackLink(html, ticketUrl);
-  expect(html).toContain('href="https://trestle.test/refunds"');
+  expect(html).toContain('href="https://huia.test/refunds"');
 });
 
 test("the waitlist open email links its fallback instead of printing the URL", async () => {
-  const registrationUrl = "https://trestle.test/events/test-event/register";
+  const registrationUrl = "https://huia.test/events/test-event/register";
 
   const html = await renderWaitlistOpenEmail({
     reason: "registration-opened",
@@ -66,7 +66,7 @@ test("the waitlist open email links its fallback instead of printing the URL", a
 });
 
 test("the spot opened email says the first person to register gets the spot", async () => {
-  const registrationUrl = "https://trestle.test/events/test-event/register";
+  const registrationUrl = "https://huia.test/events/test-event/register";
 
   const html = await renderWaitlistOpenEmail({
     reason: "spot-opened",
@@ -96,7 +96,7 @@ test("the campaign email ends with why the person is receiving it", async () => 
 });
 
 test("a notification email links its button and fallback to the dashboard", async () => {
-  const url = "https://trestle.test/dashboard?event=1&tab=registrations";
+  const url = "https://huia.test/dashboard?event=1&tab=registrations";
 
   const email = await renderNotificationEmail(BRAND, {
     title: "New registration",
@@ -144,7 +144,7 @@ test("void Ticket messages never claim entry is valid", async () => {
     eventName: "Workshop",
     orgName: "Club",
     contactEmail: "help@example.com",
-    ticketUrl: "https://trestle.test/t/token",
+    ticketUrl: "https://huia.test/t/token",
     status: "void",
   });
 

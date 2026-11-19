@@ -29,15 +29,15 @@ export type SeedMembership = {
 
 export const seedUsers = {
   olivia: {
-    subject: "user_01TRESTLEOLIVIA00000000000",
-    email: "olivia@trestle.test",
+    subject: "user_01HUIAOLIVIA00000000000000",
+    email: "olivia@huia.test",
     firstName: "Olivia",
     lastName: "Owner",
     avatar: { from: "#0e7490", to: "#164e63" },
   },
   sam: {
-    subject: "user_01TRESTLESAM00000000000000",
-    email: "sam@trestle.test",
+    subject: "user_01HUIASAM00000000000000000",
+    email: "sam@huia.test",
     firstName: "Sam",
     lastName: "Member",
     avatar: { from: "#7c3aed", to: "#f472b6" },
@@ -52,7 +52,7 @@ export const seedOrg = {
   publicDescription:
     "The University of Auckland Cyber Security Club. Workshops, CTFs, and talks for students who want to break things responsibly.",
   links: [
-    { id: "website", platform: "website", url: "https://uoacys.trestle.test/" },
+    { id: "website", platform: "website", url: "https://uoacys.huia.test/" },
     { id: "instagram", platform: "instagram", url: "https://www.instagram.com/uoacys/" },
   ],
 } as const satisfies SeedOrg;

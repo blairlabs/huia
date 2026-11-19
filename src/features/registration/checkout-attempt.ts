@@ -8,7 +8,7 @@ import {
 } from "@/features/registration/checkout-attempt-machine";
 
 function storageKey(event: string): string {
-  return `trestle:checkout-attempt:${event}`;
+  return `huia:checkout-attempt:${event}`;
 }
 
 function tabStorage(): Storage | null {

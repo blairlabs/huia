@@ -11,7 +11,7 @@ import {
   insertExpiredCheckout,
   insertOrganization,
   insertRegistration,
-} from "@/convex/test/trestleFixtures";
+} from "@/convex/test/huiaFixtures";
 import { personIndexFields } from "@/convex/lib/tablePages";
 
 const modules = import.meta.glob(["./**/*.ts", "!./**/*.test.ts"]);

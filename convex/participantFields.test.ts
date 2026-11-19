@@ -12,7 +12,7 @@ import {
   PARTICIPANT_FIELD_LABEL_MAX_CHARS,
   PARTICIPANT_FIELD_OPTION_MAX_CHARS,
 } from "@/shared/limits";
-import { insertAdmin, insertEvent, insertOrganization } from "@/convex/test/trestleFixtures";
+import { insertAdmin, insertEvent, insertOrganization } from "@/convex/test/huiaFixtures";
 
 const modules = import.meta.glob(["./**/*.ts", "!./**/*.test.ts"]);
 

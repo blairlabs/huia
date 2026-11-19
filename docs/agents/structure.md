@@ -35,13 +35,13 @@ Features: `access`, `account`, `auth`, `check-in`, `communications`, `dev-mailbo
 
 Code goes in `src/components/`, `src/hooks/` or `src/lib/` only when it is domain-neutral and two or more features use it, or when it is app setup (`convex.ts`, `env.ts`, `router-context.ts`, `auth.tsx`). Code with one consumer moves into that feature.
 
-Render text and rows with the kit, not raw elements. A `p`, `span` or `h1`–`h3` whose classes repeat a `Text` variant (`text-sm text-muted-foreground` is `muted`) becomes `<Text>` from `@/components/text`, with `as="span"` for inline text. A `div` with `flex items-center` becomes `<Row>` from `@/components/layout`, with its gap as `gap={n}`. `trestle/text-and-row-primitives` enforces both outside `src/components/ui/`; columns and centred boxes (`flex-col`, `justify-center`) stay as they are.
+Render text and rows with the kit, not raw elements. A `p`, `span` or `h1`–`h3` whose classes repeat a `Text` variant (`text-sm text-muted-foreground` is `muted`) becomes `<Text>` from `@/components/text`, with `as="span"` for inline text. A `div` with `flex items-center` becomes `<Row>` from `@/components/layout`, with its gap as `gap={n}`. `huia/text-and-row-primitives` enforces both outside `src/components/ui/`; columns and centred boxes (`flex-col`, `justify-center`) stay as they are.
 
 `src/components/` groups the shared kit by purpose: `ui/` (coss ui primitives from the `@coss` registry, adapted only where the lint rules require), `data-table/`, `csv-import/`, `forms/`, `shell/` (dashboard layout, sidebar, breadcrumbs), `public/` (public page chrome), `rich-text/`, `skeletons/`, `map/`.
 
 ## Routes
 
-A route file holds `createFileRoute`, its loader and route config, and a component that reads params or search and renders a page from a feature, such as `features/printables/printables-page.tsx`. Pages take plain props and never import `Route`. `trestle/route-max-lines` keeps route files at or under 120 lines.
+A route file holds `createFileRoute`, its loader and route config, and a component that reads params or search and renders a page from a feature, such as `features/printables/printables-page.tsx`. Pages take plain props and never import `Route`. `huia/route-max-lines` keeps route files at or under 120 lines.
 
 When the same Convex query is written in two or more places, define its options once and use them in both the loader and the component:
 
@@ -57,7 +57,7 @@ Server-free code imported by both `src/` and `convex/`: validators, limits, badg
 
 - `src/` imports values only from `@/shared/*` and `@/convex/_generated/*`. Type-only imports from `convex/` are fine.
 - `shared/` imports values only from `shared/` and from packages that run in the browser (`convex/values` is fine). It never imports values from `convex/server`, `node:*`, `@convex-dev/*`, `stripe`, `resend`, `src/`, or anything under `convex/`. Type-only imports from `convex/` are fine.
-- `trestle/shared-module-purity` enforces both. If the linter rejects an import, split the server-free part into `shared/`.
+- `huia/shared-module-purity` enforces both. If the linter rejects an import, split the server-free part into `shared/`.
 
 ## `convex/`
 

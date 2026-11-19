@@ -1,6 +1,6 @@
 # Error tracking
 
-Trestle can report bugs and broken configuration to any tracker that speaks the Sentry protocol: Sentry, GlitchTip or self-hosted Sentry. It is off until you configure it.
+Huia can report bugs and broken configuration to any tracker that speaks the Sentry protocol: Sentry, GlitchTip or self-hosted Sentry. It is off until you configure it.
 
 Error tracking is for whoever runs the deployment. Business events an Admin can act on, such as a Payment dispute or a failed refund, go to Notifications instead.
 
@@ -21,7 +21,7 @@ Set these when you build the frontend image. They are build arguments, like `VIT
 docker build \
   --build-arg VITE_SENTRY_DSN=https://key@errors.example.com/1 \
   --build-arg VITE_SENTRY_RELEASE="$(git rev-parse HEAD)" \
-  --build-arg SENTRY_ORG=example --build-arg SENTRY_PROJECT=trestle \
+  --build-arg SENTRY_ORG=example --build-arg SENTRY_PROJECT=huia \
   --build-arg SENTRY_URL=https://errors.example.com \
   --secret id=sentry_auth_token,env=SENTRY_AUTH_TOKEN \
   .
@@ -33,7 +33,7 @@ The browser reports errors only. It records no performance traces, no session re
 
 ## Convex backend
 
-Trestle has no backend reporting code. Turn on Convex's own exception reporting and give it the same DSN:
+Huia has no backend reporting code. Turn on Convex's own exception reporting and give it the same DSN:
 
 - **Self-hosted Convex**: available without a paid plan. Set `REDACT_LOGS_TO_CLIENT=true` on the backend so the browser gets the same short server errors as on Convex Cloud. Then create the sink with the deployment's admin key:
 
@@ -48,7 +48,7 @@ Trestle has no backend reporting code. Turn on Convex's own exception reporting 
 
 ## What reaches the tracker
 
-**From the browser**, for an error that is not a message meant for the person using Trestle:
+**From the browser**, for an error that is not a message meant for the person using Huia:
 
 - the error message and stack, with email addresses replaced by `[email]`;
 - page, referring page and request URLs, with the query string and fragment removed and `/t/<token>` replaced by `/t/:token`;
@@ -67,9 +67,9 @@ The browser never sends a user id, cookies, request bodies or form input.
 - `user.ip_address`, for every caller, Participants included;
 - tags for the function name, function type and Request ID.
 
-It reports every thrown `ConvexError` too, including messages meant for the person using Trestle, such as "Event not found". A failed webhook is reported twice, once for the action and once for the HTTP action.
+It reports every thrown `ConvexError` too, including messages meant for the person using Huia, such as "Event not found". A failed webhook is reported twice, once for the action and once for the HTTP action.
 
-Trestle keeps email addresses, Participant Field answers and Ticket tokens out of its own error messages. Two kinds of message can still carry them: a Convex argument validation error quotes the rejected value, and an error from Stripe or Resend may quote an address.
+Huia keeps email addresses, Participant Field answers and Ticket tokens out of its own error messages. Two kinds of message can still carry them: a Convex argument validation error quotes the rejected value, and an error from Stripe or Resend may quote an address.
 
 ## Required tracker settings
 
@@ -82,6 +82,6 @@ The backend integration has no scrubbing hook, so set these in the tracker:
 
 ## Known gaps
 
-- An error thrown before the SDK finishes loading, or after it fails to load, is missed unless React catches it or Trestle reports it.
+- An error thrown before the SDK finishes loading, or after it fails to load, is missed unless React catches it or Huia reports it.
 - Errors in the Start server, such as a failure while rendering a page on the server, are not reported. Check the frontend container's logs.
 - A wrong `STRIPE_WEBHOOK_SECRET` makes every webhook return 400 without an error report, because anyone can send a request with a bad signature. Stripe emails the account owner when a webhook endpoint keeps failing. Keep those emails on.

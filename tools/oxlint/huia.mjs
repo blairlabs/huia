@@ -977,8 +977,7 @@ const designTokenColors = {
   meta: {
     type: "problem",
     docs: {
-      description:
-        "UI colours use Trestle design tokens; Tailwind's default palette is unavailable.",
+      description: "UI colours use Huia design tokens; Tailwind's default palette is unavailable.",
     },
   },
   create(context) {
@@ -1018,7 +1017,7 @@ const designTokenColors = {
         context.report({
           node,
           message:
-            "Use a Trestle semantic colour token or the explicit black/white tokens; define fixed output colours in their domain palette.",
+            "Use a Huia semantic colour token or the explicit black/white tokens; define fixed output colours in their domain palette.",
         });
       }
     }
@@ -1035,7 +1034,7 @@ const designTokenColors = {
 };
 
 export default {
-  meta: { name: "trestle" },
+  meta: { name: "huia" },
   rules: {
     "design-token-colors": designTokenColors,
     "shared-module-purity": sharedModulePurity,

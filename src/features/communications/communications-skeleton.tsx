@@ -116,44 +116,25 @@ export function CommunicationsSkeleton() {
   );
 }
 
-function VariableButtonsSkeleton() {
-  return (
-    <Stack gap={2}>
-      <LineSkeleton className="w-28 text-sm font-medium" />
-      <LineSkeleton className="w-96 text-sm text-muted-foreground" />
-      <Row gap={2} className="flex-wrap">
-        <Skeleton className="h-7 w-16 rounded-lg" />
-        <Skeleton className="h-7 w-20 rounded-lg" />
-        <Skeleton className="h-7 w-24 rounded-lg" />
-        <Skeleton className="h-7 w-18 rounded-lg" />
-      </Row>
-    </Stack>
-  );
-}
-
 export function CommunicationComposeSkeleton() {
   return (
     <Stack gap={6}>
       <LineSkeleton className="w-32 text-2xl font-semibold tracking-tight" />
-
-      <Card>
-        <CardPanel>
-          <Stack gap={4}>
-            <LineSkeleton className="w-72 text-sm text-muted-foreground" />
-            <FormFieldSkeleton />
-            <Stack gap={2}>
-              <LineSkeleton className="w-16 text-sm leading-none font-medium" />
-              <Skeleton className="h-52 rounded-lg" />
-            </Stack>
-            <VariableButtonsSkeleton />
-            <Row className="justify-between rounded-lg border p-3">
-              <LineSkeleton className="w-32 text-sm font-medium" />
-              <Skeleton className="h-5 w-9 rounded-full" />
-            </Row>
-            <Skeleton className="h-8 w-24 rounded-lg" />
-          </Stack>
-        </CardPanel>
-      </Card>
+      <Stack gap={4}>
+        <FormFieldSkeleton />
+        <Stack gap={2}>
+          <LineSkeleton className="w-16 text-sm leading-none font-medium" />
+          <Skeleton className="h-54 rounded-lg" />
+        </Stack>
+        <Row className="justify-between">
+          <LineSkeleton className="w-32 text-sm font-medium" />
+          <Skeleton className="h-5 w-9 rounded-full" />
+        </Row>
+        <Row gap={3} className="flex-wrap items-center justify-between">
+          <LineSkeleton className="w-72 text-sm text-muted-foreground" />
+          <Skeleton className="h-9 sm:h-8 w-24 rounded-lg" />
+        </Row>
+      </Stack>
     </Stack>
   );
 }

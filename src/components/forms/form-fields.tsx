@@ -9,6 +9,7 @@ import { Field, FieldDescription, FieldLabel } from "@/components/ui/field";
 import { FieldErrors } from "@/components/forms/field-errors";
 import { DateTimePicker } from "@/components/date-picker";
 import { Input } from "@/components/ui/input";
+import { InputGroup, InputGroupAddon } from "@/components/ui/input-group";
 import { APP_LOCALE } from "@/shared/locale";
 import { parseDecimal } from "@/shared/numeric-input";
 import {
@@ -86,15 +87,27 @@ function FieldShell({
   );
 }
 
-type TextFieldProps = BaseFieldProps &
-  Omit<
+type TextFieldProps = BaseFieldProps & { endAddon?: React.ReactNode } & Omit<
     React.ComponentProps<typeof Input>,
     "name" | "value" | "onBlur" | "onChange" | "aria-invalid"
   >;
 
-function TextField({ label, description, required, id, ...props }: TextFieldProps) {
+function TextField({ label, description, required, id, endAddon, ...props }: TextFieldProps) {
   const { field, isInvalid } = useFieldState<string>();
   const fieldId = id ?? field.name;
+
+  const control = (
+    <Input
+      id={fieldId}
+      name={field.name}
+      value={field.state.value ?? ""}
+      onBlur={field.handleBlur}
+      onChange={(e) => field.handleChange(e.target.value)}
+      aria-invalid={isInvalid || undefined}
+      {...props}
+      unstyled={endAddon ? true : props.unstyled}
+    />
+  );
 
   return (
     <FieldShell
@@ -105,15 +118,14 @@ function TextField({ label, description, required, id, ...props }: TextFieldProp
       isInvalid={isInvalid}
       errors={field.state.meta.errors}
     >
-      <Input
-        id={fieldId}
-        name={field.name}
-        value={field.state.value ?? ""}
-        onBlur={field.handleBlur}
-        onChange={(e) => field.handleChange(e.target.value)}
-        aria-invalid={isInvalid}
-        {...props}
-      />
+      {endAddon ? (
+        <InputGroup>
+          {control}
+          <InputGroupAddon align="inline-end">{endAddon}</InputGroupAddon>
+        </InputGroup>
+      ) : (
+        control
+      )}
     </FieldShell>
   );
 }
@@ -202,15 +214,34 @@ function DateTimeField({ label, description, required, id, ...props }: DateField
   );
 }
 
-type TextareaFieldProps = BaseFieldProps &
-  Omit<
+type TextareaFieldProps = BaseFieldProps & { endAddon?: React.ReactNode } & Omit<
     React.ComponentProps<typeof Textarea>,
     "name" | "value" | "onBlur" | "onChange" | "aria-invalid"
   >;
 
-function TextareaField({ label, description, required, id, ...props }: TextareaFieldProps) {
+function TextareaField({
+  label,
+  description,
+  required,
+  id,
+  endAddon,
+  ...props
+}: TextareaFieldProps) {
   const { field, isInvalid } = useFieldState<string>();
   const fieldId = id ?? field.name;
+
+  const control = (
+    <Textarea
+      id={fieldId}
+      name={field.name}
+      value={field.state.value ?? ""}
+      onBlur={field.handleBlur}
+      onChange={(e) => field.handleChange(e.target.value)}
+      aria-invalid={isInvalid || undefined}
+      {...props}
+      unstyled={endAddon ? true : props.unstyled}
+    />
+  );
 
   return (
     <FieldShell
@@ -221,15 +252,16 @@ function TextareaField({ label, description, required, id, ...props }: TextareaF
       isInvalid={isInvalid}
       errors={field.state.meta.errors}
     >
-      <Textarea
-        id={fieldId}
-        name={field.name}
-        value={field.state.value ?? ""}
-        onBlur={field.handleBlur}
-        onChange={(e) => field.handleChange(e.target.value)}
-        aria-invalid={isInvalid}
-        {...props}
-      />
+      {endAddon ? (
+        <InputGroup>
+          {control}
+          <InputGroupAddon align="block-end" className="justify-end">
+            {endAddon}
+          </InputGroupAddon>
+        </InputGroup>
+      ) : (
+        control
+      )}
     </FieldShell>
   );
 }

@@ -1,4 +1,5 @@
-import { useState } from "react";
+import { useRef, useState } from "react";
+import { BracesIcon } from "lucide-react";
 import { useNavigate } from "@tanstack/react-router";
 import { useMutation } from "convex/react";
 import { z } from "zod";
@@ -8,8 +9,8 @@ import { useAppForm } from "@/components/forms/form";
 import { Row, Stack } from "@/components/layout";
 import { Text } from "@/components/text";
 import { Button } from "@/components/ui/button";
-import { Card, CardPanel } from "@/components/ui/card";
-import { FormFieldset } from "@/components/forms/form-fieldset";
+import { Menu, MenuItem, MenuPopup, MenuTrigger } from "@/components/ui/menu";
+import { nounForCount } from "@/lib/describe-list-count";
 import {
   campaignBodySchema,
   campaignScheduledForSchema,
@@ -59,7 +60,8 @@ export function ComposeForm({
 }) {
   const createAndSend = useMutation(api.communications.campaigns.createAndSend);
   const navigate = useNavigate();
-  const [activeField, setActiveField] = useState<ComposeField>("body");
+  const subjectRef = useRef<HTMLInputElement>(null);
+  const bodyRef = useRef<HTMLTextAreaElement>(null);
 
   const [earliestScheduleAt] = useState(() =>
     formatDateTimeInputValue(new Date(Date.now() + 60_000)),
@@ -83,15 +85,10 @@ export function ComposeForm({
     },
   });
 
-  function insertVariable(key: string) {
+  function insertVariable(field: ComposeField, key: string) {
     const token = `{{ ${key} }}`;
-    const current = form.state.values[activeField] ?? "";
-    const element = document.querySelector(`#${activeField}`);
-
-    const control =
-      element instanceof HTMLInputElement || element instanceof HTMLTextAreaElement
-        ? element
-        : null;
+    const current = form.state.values[field];
+    const control = field === "subject" ? subjectRef.current : bodyRef.current;
 
     const start = control?.selectionStart ?? current.length;
     const end = control?.selectionEnd ?? start;
@@ -101,7 +98,7 @@ export function ComposeForm({
     const trailingSpace = after.length > 0 && !/^\s/.test(after) ? " " : "";
     const nextCaret = before.length + leadingSpace.length + token.length;
 
-    form.setFieldValue(activeField, `${before}${leadingSpace}${token}${trailingSpace}${after}`);
+    form.setFieldValue(field, `${before}${leadingSpace}${token}${trailingSpace}${after}`);
     requestAnimationFrame(() => {
       control?.focus();
       control?.setSelectionRange(nextCaret, nextCaret);
@@ -109,88 +106,117 @@ export function ComposeForm({
   }
 
   return (
-    <Card>
-      <CardPanel>
-        <form
-          onSubmit={(e) => {
-            e.preventDefault();
-            void form.handleSubmit();
-          }}
-        >
-          <Stack gap={4}>
-            <Text variant="muted">
-              This email will be sent to{" "}
-              <span className="tabular-nums font-medium">{recipientCount}</span> subscribed
-              participant(s).
-            </Text>
-
-            <form.AppField name="subject">
-              {(field) => (
-                <div onFocusCapture={() => setActiveField("subject")}>
-                  <field.TextField label="Subject" required />
-                </div>
-              )}
-            </form.AppField>
-
-            <form.AppField name="body">
-              {(field) => (
-                <div onFocusCapture={() => setActiveField("body")}>
-                  <field.TextareaField
-                    label="Message"
-                    required
-                    rows={10}
-                    placeholder={"Hi {{ name }},\n\n…"}
-                  />
-                </div>
-              )}
-            </form.AppField>
-
-            <FormFieldset legend="Insert a variable" className="gap-2">
-              <Text variant="caption">
-                Adds to the {activeField === "subject" ? "subject" : "message"}. Each is replaced
-                with the participant&apos;s details when sent.
-              </Text>
-              <Row gap={2} className="flex-wrap">
-                {variables.map((variable) => (
-                  <Button
-                    key={variable.key}
-                    type="button"
-                    variant="outline"
-                    size="xs"
-                    onClick={() => insertVariable(variable.key)}
-                  >
-                    {variable.label}
-                  </Button>
-                ))}
-              </Row>
-            </FormFieldset>
-
-            <form.AppField name="schedule">
-              {(field) => <field.SwitchField label="Schedule for later" inline />}
-            </form.AppField>
-
-            <form.Subscribe selector={(state) => state.values.schedule}>
-              {(schedule) =>
-                schedule ? (
-                  <form.AppField name="scheduledAt">
-                    {(field) => <field.DateTimeField label="Send at" min={earliestScheduleAt} />}
-                  </form.AppField>
-                ) : null
+    <form
+      onSubmit={(e) => {
+        e.preventDefault();
+        void form.handleSubmit();
+      }}
+    >
+      <Stack gap={4}>
+        <form.AppField name="subject">
+          {(field) => (
+            <field.TextField
+              ref={subjectRef}
+              label="Subject"
+              required
+              endAddon={
+                <ComposeVariableMenu
+                  label="Insert variable in subject"
+                  variables={variables}
+                  onInsert={(key) => insertVariable("subject", key)}
+                />
               }
-            </form.Subscribe>
+            />
+          )}
+        </form.AppField>
 
-            <form.AppForm>
-              <form.Subscribe selector={(state) => state.values.schedule}>
-                {(schedule) => (
-                  <form.SubmitButton pendingLabel={schedule ? "Scheduling…" : "Sending…"}>
-                    {schedule ? "Schedule email" : "Send now"}
-                  </form.SubmitButton>
-                )}
-              </form.Subscribe>
-            </form.AppForm>
-          </Stack>
-        </form>
-      </CardPanel>
-    </Card>
+        <form.AppField name="body">
+          {(field) => (
+            <field.TextareaField
+              ref={bodyRef}
+              label="Message"
+              required
+              style={{ minHeight: "11rem", resize: "vertical" }}
+              placeholder={"Hi {{ name }},\n\n…"}
+              endAddon={
+                <ComposeVariableMenu
+                  label="Insert variable in message"
+                  variables={variables}
+                  onInsert={(key) => insertVariable("body", key)}
+                />
+              }
+            />
+          )}
+        </form.AppField>
+
+        <form.AppField name="schedule">
+          {(field) => <field.SwitchField label="Schedule for later" inline />}
+        </form.AppField>
+
+        <form.Subscribe selector={(state) => state.values.schedule}>
+          {(schedule) =>
+            schedule ? (
+              <form.AppField name="scheduledAt">
+                {(field) => <field.DateTimeField label="Send at" min={earliestScheduleAt} />}
+              </form.AppField>
+            ) : null
+          }
+        </form.Subscribe>
+
+        <Row gap={3} className="flex-wrap items-center justify-between">
+          <Text variant="muted">
+            This email will be sent to {recipientCount} subscribed{" "}
+            {nounForCount(recipientCount, { singular: "participant", plural: "participants" })}.
+          </Text>
+          <form.AppForm>
+            <form.Subscribe selector={(state) => state.values.schedule}>
+              {(schedule) => (
+                <form.SubmitButton pendingLabel={schedule ? "Scheduling…" : "Sending…"}>
+                  {schedule ? "Schedule email" : "Send now"}
+                </form.SubmitButton>
+              )}
+            </form.Subscribe>
+          </form.AppForm>
+        </Row>
+      </Stack>
+    </form>
+  );
+}
+
+function ComposeVariableMenu({
+  label,
+  variables,
+  onInsert,
+}: {
+  label: string;
+  variables: TemplateVariable[];
+  onInsert: (key: string) => void;
+}) {
+  return (
+    <Menu>
+      <MenuTrigger
+        render={
+          <Button
+            type="button"
+            variant="ghost"
+            size="icon-sm"
+            aria-label={label}
+            className="text-muted-foreground"
+          />
+        }
+      >
+        <BracesIcon />
+      </MenuTrigger>
+      <MenuPopup align="end" className="max-w-(--available-width)">
+        {variables.map((variable) => (
+          <MenuItem key={variable.key} onClick={() => onInsert(variable.key)}>
+            <span className="min-w-0 wrap-anywhere">{variable.label}</span>
+            <Text variant="caption" as="span" className="ms-auto min-w-0 wrap-anywhere font-mono">
+              {`{{ ${variable.key} }}`}
+            </Text>
+          </MenuItem>
+        ))}
+      </MenuPopup>
+    </Menu>
   );
 }

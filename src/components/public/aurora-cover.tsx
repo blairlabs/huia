@@ -165,6 +165,7 @@ function createRenderer(
   let prismExitSettled = true;
   let lastDraw = 0;
   let appliedSize = "";
+  let appliedLayout = "";
   let coverRows = 0;
   let resizePending = true;
 
@@ -227,16 +228,19 @@ function createRenderer(
 
     const size = `${width}x${height}@${scale}`;
 
-    gl?.uniform2f(
-      uniforms.view,
-      canvas.clientWidth,
-      Math.min(canvas.clientHeight, canvas.parentElement?.clientHeight ?? canvas.clientHeight),
+    const viewHeight = Math.min(
+      canvas.clientHeight,
+      canvas.parentElement?.clientHeight ?? canvas.clientHeight,
     );
-    const rows = Math.ceil(band.getBoundingClientRect().height * scale);
-    const rowsChanged = rows !== coverRows;
-    coverRows = rows;
 
-    if (size === appliedSize) return rowsChanged;
+    coverRows = Math.ceil(band.getBoundingClientRect().height * scale);
+    gl?.uniform2f(uniforms.view, canvas.clientWidth, viewHeight);
+
+    const layout = `${canvas.clientWidth}x${viewHeight}:${coverRows}`;
+    const layoutChanged = layout !== appliedLayout;
+    appliedLayout = layout;
+
+    if (size === appliedSize) return layoutChanged;
 
     appliedSize = size;
     canvas.width = width;
@@ -343,12 +347,14 @@ function createRenderer(
   resizeObserver.observe(canvas);
   resizeObserver.observe(band);
 
+  if (canvas.parentElement) resizeObserver.observe(canvas.parentElement);
+
   const visibilityObserver = new IntersectionObserver(([entry]) => {
     onScreen = entry.isIntersecting;
     schedule();
   });
 
-  visibilityObserver.observe(canvas);
+  visibilityObserver.observe(band);
 
   const colorObserver = new MutationObserver(redraw);
   colorObserver.observe(document.documentElement, { attributes: true, attributeFilter: ["class"] });
@@ -433,7 +439,7 @@ export function AuroraCover({
       <div
         ref={bandRef}
         style={{ height: `${tallestCoverRem}rem` }}
-        className="absolute top-0 left-0 w-0"
+        className="absolute inset-x-0 top-0"
       />
     </div>
   );

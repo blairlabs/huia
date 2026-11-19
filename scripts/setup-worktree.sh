@@ -10,7 +10,7 @@ fi
 
 if ! command -v pnpm >/dev/null 2>&1; then
   echo "setup-worktree: pnpm not found on PATH or in your login shell ($PATH)." >&2
-  echo "setup-worktree: install pnpm, then run 'pnpm install && pnpm db:seed'." >&2
+  echo "setup-worktree: install pnpm, then run 'pnpm install && pnpm -C site install --frozen-lockfile && pnpm db:seed'." >&2
   exit 1
 fi
 

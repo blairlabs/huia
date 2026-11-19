@@ -1,6 +1,7 @@
 {
   "name": "huia",
   "compatibility_date": "2026-11-18",
+  "previews": {},
   "assets": {
     "directory": "./dist",
   },

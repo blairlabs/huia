@@ -14,10 +14,14 @@ jobs:
         with:
           node-version: 24
           cache: pnpm
+          cache-dependency-path: |
+            pnpm-lock.yaml
+            site/pnpm-lock.yaml
       - run: pnpm install --frozen-lockfile
+      - run: pnpm -C site install --frozen-lockfile
       - run: pnpm lint
       - run: pnpm format --check
       - run: pnpm typecheck:anti-slop
       - run: pnpm test
       - run: pnpm fallow
-      - run: pnpm --filter huia-site build
+      - run: pnpm -C site build

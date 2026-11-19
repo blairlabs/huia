@@ -15,6 +15,7 @@ if ! command -v pnpm >/dev/null 2>&1; then
 fi
 
 pnpm install --frozen-lockfile
+pnpm -C site install --frozen-lockfile
 
 if ! pnpm db:seed; then
   echo "setup-worktree: warning: could not seed the local database." >&2

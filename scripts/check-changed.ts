@@ -288,7 +288,7 @@ async function main(): Promise<void> {
   if (landingChanged) {
     steps.push({
       name: "landing page",
-      args: ["pnpm", "--filter", "huia-site", "build"],
+      args: ["pnpm", "-C", "site", "build"],
     });
   }
 

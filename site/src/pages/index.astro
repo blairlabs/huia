@@ -45,8 +45,9 @@ const structuredData = {
     <link rel="canonical" href={pageUrl} />
     <meta name="color-scheme" content="light dark" />
     <meta name="robots" content="index, follow" />
-    <meta name="theme-color" content="#fff" media="(prefers-color-scheme: light)" />
+    <meta name="theme-color" content="#ffffff" media="(prefers-color-scheme: light)" />
     <meta name="theme-color" content="#161616" media="(prefers-color-scheme: dark)" />
+    <meta name="apple-mobile-web-app-title" content={title} />
     <meta property="og:type" content="website" />
     <meta property="og:site_name" content={title} />
     <meta property="og:locale" content="en" />
@@ -62,7 +63,10 @@ const structuredData = {
     <meta name="twitter:description" content={description} />
     <meta name="twitter:image" content={imageUrl} />
     <meta name="twitter:image:alt" content={`${title}. ${description}`} />
-    <link rel="icon" href="/favicon.ico" sizes="any" />
+    <link rel="icon" href="/favicon.ico" sizes="32x32" />
+    <link rel="icon" href="/favicon.svg" type="image/svg+xml" />
+    <link rel="apple-touch-icon" sizes="180x180" href="/apple-touch-icon.png" />
+    <link rel="manifest" href="/manifest.json" />
     <script type="application/ld+json" set:html={JSON.stringify(structuredData)} />
   </head>
   <body class="min-h-dvh antialiased">
@@ -86,10 +90,10 @@ const structuredData = {
               stroke-linecap="round"
               stroke-linejoin="round"
             >
-              <path d="M8 2v4"></path>
-              <path d="M16 2v4"></path>
-              <rect width="18" height="18" x="3" y="4" rx="2"></rect>
-              <path d="M3 10h18"></path>
+              <path d="M8 2v3"></path>
+              <path d="M16 2v3"></path>
+              <rect x="3" y="3" width="18" height="18" rx="2"></rect>
+              <path d="M3 9h18"></path>
             </svg>
           </span>
           <span>{title}</span>

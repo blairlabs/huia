@@ -78,7 +78,7 @@ function SecretRow({ hasSecret }: { hasSecret: boolean }) {
     <>
       <SettingsRow
         label="Secret"
-        description="Trestle sends it as a Bearer token. It's shown once, when you generate it."
+        description="Huia sends it as a Bearer token. It's shown once, when you generate it."
         control="compact"
       >
         {hasSecret ? (
@@ -201,7 +201,7 @@ export function AllowlistSettings({
         title="Endpoint"
         description={
           <>
-            Trestle sends <code>POST {'{ "email": "…" }'}</code> with the secret and expects{" "}
+            Huia sends <code>POST {'{ "email": "…" }'}</code> with the secret and expects{" "}
             <code>{'{ "allowed": true | false }'}</code> within 5 seconds.
           </>
         }

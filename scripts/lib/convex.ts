@@ -68,7 +68,7 @@ export async function runConvex(
   const tempDir = mkdtempSync(
     path.join(
       (target.kind === "local" ? convexTempOverride() : undefined) ?? tmpdir(),
-      "trestle-convex-",
+      "huia-convex-",
     ),
   );
 

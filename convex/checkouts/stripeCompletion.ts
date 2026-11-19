@@ -38,7 +38,7 @@ export async function completeWebhookPayment(
   const owned = await ctx.runQuery(internal.checkouts.lifecycle.ownsStripeSession, {
     stripeSessionId: session.id,
     checkoutId: session.metadata?.checkoutId,
-    deployment: session.metadata?.trestleDeployment,
+    deployment: session.metadata?.huiaDeployment,
   });
 
   if (owned) {

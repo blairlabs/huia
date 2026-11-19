@@ -1,9 +1,9 @@
 ---
-name: test-trestle
-description: "Drive the Trestle app end to end against a local dev server: sign in as the seeded admin or as a person with no access, then exercise registration, waitlist, paid checkout, discount codes, campaigns, check-in and the dev mailbox, and reset the data between scenarios. Use when asked to test, reproduce, verify or screenshot a Trestle flow in the running app, or to check that a change works end to end."
+name: test-huia
+description: "Drive the Huia app end to end against a local dev server: sign in as the seeded admin or as a person with no access, then exercise registration, waitlist, paid checkout, discount codes, campaigns, check-in and the dev mailbox, and reset the data between scenarios. Use when asked to test, reproduce, verify or screenshot a Huia flow in the running app, or to check that a change works end to end."
 ---
 
-# Testing Trestle
+# Testing Huia
 
 Check a change in the running app, not just the tests.
 
@@ -19,8 +19,8 @@ Only the agent integrating the change starts the dev server. If you are a subage
 
 Open the app and click **Continue**. The issuer's login page lists accounts; pick one, and sign out to switch.
 
-- `olivia@trestle.test` is the seeded admin and sees the dashboard.
-- `sam@trestle.test` has signed in but has no access, so he sees the holding screen.
+- `olivia@huia.test` is the seeded admin and sees the dashboard.
+- `sam@huia.test` has signed in but has no access, so he sees the holding screen.
 - Grant or revoke Sam on **Access**.
 
 ## Seeded data

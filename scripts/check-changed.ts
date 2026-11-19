@@ -24,7 +24,7 @@ const FORMAT_IGNORED =
 
 const ANTI_SLOP_TSCONFIG = "tools/oxlint/tsconfig.anti-slop.json";
 const CACHE = path.join(ROOT, "node_modules/.cache/check-changed.json");
-const LOCK = path.join(tmpdir(), "trestle-check-changed.lock");
+const LOCK = path.join(tmpdir(), "huia-check-changed.lock");
 const MAX_BUFFER = 256 * 1024 * 1024;
 
 type Step = { name: string; args: ReadonlyArray<string> };

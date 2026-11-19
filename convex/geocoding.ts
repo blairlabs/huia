@@ -9,7 +9,7 @@ import {
   type PlaceResult,
 } from "@/convex/lib/geo";
 
-const USER_AGENT = "Trestle/1.0 (event location search)";
+const USER_AGENT = "Huia/1.0 (event location search; https://huia.app)";
 const REQUEST_TIMEOUT_MS = 8_000;
 const UNAVAILABLE_MESSAGE = "Location search is unavailable right now";
 

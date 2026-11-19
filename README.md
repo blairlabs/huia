@@ -1,12 +1,14 @@
 <div align="center">
 
-# Trestle
+# Huia
 
 Event registration and ticketing for your organisation.
 
+[huia.app](https://huia.app)
+
 </div>
 
-![Trestle's dark-mode dashboard showing registrations and upcoming events](docs/assets/trestle-dashboard-dark.png)
+![Huia's dark-mode dashboard showing registrations and upcoming events](docs/assets/huia-dashboard-dark.png)
 
 > [!WARNING]
 > Early days. The schema changes without migrations, and things will break.
@@ -21,7 +23,7 @@ pnpm dev       # local backend, sign-in, Stripe and email, no env vars
 pnpm db:seed   # load the dev dataset
 ```
 
-Open the app, click **Continue**, and pick `olivia@trestle.test` to sign in as the admin.
+Open the app, click **Continue**, and pick `olivia@huia.test` to sign in as the admin.
 
 ## Why
 
@@ -33,7 +35,7 @@ Price mattered most. Even with sponsors, we charged students about $40 a ticket.
 
 Every registration meant a lot to us. These were students giving up a weekend for an academic debate event, and some drove an hour to get there.
 
-Trestle puts it all in one place that anyone on the team can use. It runs on a $5 server. Beyond that, each ticket costs [Stripe's card fee](https://stripe.com/nz/pricing), and email costs cents.
+Huia puts it all in one place that anyone on the team can use. It runs on a $5 server. Beyond that, each ticket costs [Stripe's card fee](https://stripe.com/nz/pricing), and email costs cents.
 
 ## What it does
 

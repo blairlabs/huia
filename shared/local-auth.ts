@@ -1,1 +1,1 @@
-export const LOCAL_AUTH_CLIENT_ID = "trestle-dev";
+export const LOCAL_AUTH_CLIENT_ID = "huia-dev";

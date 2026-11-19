@@ -26,7 +26,7 @@ export function AddToCalendarButton({
     if (startDate == null) return;
 
     const ics = buildEventIcs({
-      uid: `ticket-${accessToken}@trestle`,
+      uid: `ticket-${accessToken}@huia.app`,
       title: event.name,
       schedule: { ...event, startDate },
       timeZone,

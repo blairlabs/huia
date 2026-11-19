@@ -3,7 +3,7 @@ import { expect, test } from "vite-plus/test";
 import { api } from "@/convex/_generated/api";
 import type { MutationCtx } from "@/convex/_generated/server";
 import schema from "@/convex/schema";
-import type { TestConvexApp } from "@/convex/test/trestleFixtures";
+import type { TestConvexApp } from "@/convex/test/huiaFixtures";
 
 const modules = import.meta.glob(["./**/*.ts", "!./**/*.test.ts"]);
 

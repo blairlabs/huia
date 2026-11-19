@@ -13,13 +13,13 @@ import {
   insertVerificationCode,
   nextSubmissionKey,
   type TestConvexApp,
-} from "@/convex/test/trestleFixtures";
+} from "@/convex/test/huiaFixtures";
 import { ALLOWLIST_TIMEOUT_MS, DEFAULT_ALLOWLIST_REFUSAL_MESSAGE } from "@/shared/allowlist";
 import { personIndexFields } from "@/convex/lib/tablePages";
 
 const modules = import.meta.glob(["./**/*.ts", "!./**/*.test.ts"]);
 
-const ENDPOINT = "https://club.example.com/api/trestle-allowlist";
+const ENDPOINT = "https://club.example.com/api/huia-allowlist";
 
 const fetchMock = vi.fn<typeof fetch>();
 

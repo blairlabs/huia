@@ -23,7 +23,7 @@ export const Route = createFileRoute("/_public/events/$event/preview")({
     if (data === null) throw notFound();
   },
   head: () => ({
-    meta: [NOINDEX_META, { title: "Preview · Trestle" }],
+    meta: [NOINDEX_META, { title: "Preview · Huia" }],
   }),
   component: PreviewRoute,
 });

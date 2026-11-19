@@ -8,7 +8,7 @@ import {
   insertEvent,
   insertOrganization,
   insertRegistration,
-} from "@/convex/test/trestleFixtures";
+} from "@/convex/test/huiaFixtures";
 import { TABLE_PAGE_SIZE } from "@/shared/table-page";
 
 const firstPage = {

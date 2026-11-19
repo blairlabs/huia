@@ -1,7 +1,7 @@
 import { afterEach, describe, expect, it, vi } from "vite-plus/test";
 
 const ATTEMPT_KEY = "00000000-0000-4000-8000-000000000000";
-const STORAGE_KEY = "trestle:checkout-attempt:event-a";
+const STORAGE_KEY = "huia:checkout-attempt:event-a";
 
 type PageTransitionListener = (transition: { persisted: boolean }) => void;
 

@@ -59,8 +59,8 @@ class SignInError extends Error {
 
 const PERMANENT_OAUTH_ERRORS = new Set(["invalid_grant", "invalid_client", "unauthorized_client"]);
 
-const SESSION_KEY = "trestle.session";
-const PKCE_KEY = "trestle.pkce";
+const SESSION_KEY = "huia.session";
+const PKCE_KEY = "huia.pkce";
 
 function readJson<T>(storage: Storage, key: string, schema: z.ZodType<T>): T | null {
   try {

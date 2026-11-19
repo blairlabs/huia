@@ -1,4 +1,4 @@
-# Trestle
+# Huia
 
 Event registration and ticketing for one organisation.
 
@@ -34,14 +34,14 @@ A link to the Organisation's website or a presence on another platform, identifi
 _Avoid_: Social link, social media link, SNS link
 
 **Policy links**:
-Three optional https URLs on the Organisation: event terms, privacy policy, and refund policy. Empty hides that link. Trestle does not render the policy body; public pages open the Organisation's own pages in a new tab, and a paid Checkout shows the refund policy beside the price and on Stripe's payment page.
+Three optional https URLs on the Organisation: event terms, privacy policy, and refund policy. Empty hides that link. Huia does not render the policy body; public pages open the Organisation's own pages in a new tab, and a paid Checkout shows the refund policy beside the price and on Stripe's payment page.
 
 **Time zone**:
 The Organisation's IANA time zone. It decides when "today" begins for the public Events list, how scheduled and sent times are shown, and which instant an Event's start and end times name in a calendar file. It does not change Event dates or times: those are the Organisation's local calendar days and wall-clock times.
 _Avoid_: Locale, region, timezone
 
 **Organisation page**:
-The page at `/` anyone can view without signing in: the Organisation's cover, icon, name, description, organisation links, policy links, and its public Events. It shows no Trestle branding and no sign-in link.
+The page at `/` anyone can view without signing in: the Organisation's cover, icon, name, description, organisation links, policy links, and its public Events. It shows no Huia branding and no sign-in link.
 _Avoid_: Landing page, storefront, home page
 
 **Public page**:
@@ -99,7 +99,7 @@ A 6-digit code emailed to the address on a Public page form. A public Registrati
 _Avoid_: OTP, PIN, magic code
 
 **Allowlist**:
-The emails an endpoint the Organisation runs allows into its allowlist-only Events. Trestle asks it after a correct Verification code, before a public Registration, Waitlist Entry or Checkout. Admin imports and edits skip it.
+The emails an endpoint the Organisation runs allows into its allowlist-only Events. Huia asks it after a correct Verification code, before a public Registration, Waitlist Entry or Checkout. Admin imports and edits skip it.
 _Avoid_: Member list, membership, whitelist
 
 **Participant Field**:
@@ -172,7 +172,7 @@ An email an Admin sends to an Event's Participants, now or at a scheduled time. 
 _Avoid_: Broadcast, newsletter, mailing list, marketing email
 
 **Suppressed address**:
-An address Trestle stops emailing after a permanent bounce or spam complaint.
+An address Huia stops emailing after a permanent bounce or spam complaint.
 _Avoid_: Blocklist, unsubscribed
 
 **Notification**:

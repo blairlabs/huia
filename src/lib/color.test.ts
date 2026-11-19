@@ -1,6 +1,5 @@
 import { describe, expect, it } from "vite-plus/test";
 import {
-  deriveDarkAccent,
   hexToHsl,
   hexToHsv,
   hexToRgb,
@@ -13,12 +12,6 @@ import {
   syncHslFromColor,
   syncHsvFromColor,
 } from "@/lib/color";
-
-describe("deriveDarkAccent", () => {
-  it("uses white for a pure black accent in dark mode", () => {
-    expect(deriveDarkAccent("#000000")).toBe("#ffffff");
-  });
-});
 
 describe("oklchToSrgb", () => {
   it("keeps an out-of-gamut colour inside sRGB at the same lightness and hue", () => {

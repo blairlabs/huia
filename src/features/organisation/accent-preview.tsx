@@ -1,15 +1,11 @@
 import { Row, Stack } from "@/components/layout";
 import { Text } from "@/components/text";
-import { accentForeground, contrastRatio, deriveDarkAccent, oklchToHex } from "@/lib/color";
+import { accentForeground, contrastRatio, oklchToHex } from "@/lib/color";
+import { deriveDarkAccent } from "@/lib/org-accent";
 import { HEX_COLOR } from "@/shared/color";
-import {
-  THEME_DARK_BACKGROUND,
-  THEME_DARK_CARD,
-  THEME_LIGHT_BACKGROUND,
-} from "@/features/organisation/theme-colors";
+import { THEME_DARK_CARD, THEME_LIGHT_BACKGROUND } from "@/features/organisation/theme-colors";
 
 const LIGHT_BG = oklchToHex(THEME_LIGHT_BACKGROUND);
-const DARK_BG = oklchToHex(THEME_DARK_BACKGROUND);
 const DARK_CARD = oklchToHex(THEME_DARK_CARD);
 
 const MIN_UI_CONTRAST = 3;
@@ -18,10 +14,12 @@ function ModeCard({
   label,
   surface,
   buttonColor,
+  buttonForeground,
 }: {
   label: string;
   surface: string;
   buttonColor: string;
+  buttonForeground: string;
 }) {
   return (
     <Stack gap={2} className="flex-1">
@@ -34,7 +32,7 @@ function ModeCard({
       >
         <span
           className="inline-flex h-8 items-center rounded-lg px-3 text-sm font-medium"
-          style={{ backgroundColor: buttonColor, color: accentForeground(buttonColor) }}
+          style={{ backgroundColor: buttonColor, color: buttonForeground }}
         >
           Register
         </span>
@@ -47,30 +45,27 @@ export function AccentPreview({ accent }: { accent: string }) {
   if (!HEX_COLOR.test(accent)) return null;
 
   const dark = deriveDarkAccent(accent);
-  const warnings: string[] = [];
-
-  if (contrastRatio(accent, LIGHT_BG) < MIN_UI_CONTRAST) {
-    warnings.push("Light mode: this colour has low contrast against the white page.");
-  }
-
-  if (contrastRatio(dark, DARK_BG) < MIN_UI_CONTRAST) {
-    warnings.push("Dark mode: this colour has low contrast against the dark page.");
-  }
 
   return (
     <Stack gap={2}>
       <Row gap={3}>
-        <ModeCard label="Light mode" surface={LIGHT_BG} buttonColor={accent} />
-        <ModeCard label="Dark mode (auto-adjusted)" surface={DARK_CARD} buttonColor={dark} />
+        <ModeCard
+          label="Light mode"
+          surface={LIGHT_BG}
+          buttonColor={accent}
+          buttonForeground={accentForeground(accent)}
+        />
+        <ModeCard
+          label="Dark mode (auto-adjusted)"
+          surface={DARK_CARD}
+          buttonColor={dark.color}
+          buttonForeground={dark.foreground}
+        />
       </Row>
-      {warnings.length > 0 ? (
-        <Stack gap={1}>
-          {warnings.map((warning) => (
-            <Text key={warning} variant="muted" className="text-warning-foreground">
-              {warning}
-            </Text>
-          ))}
-        </Stack>
+      {contrastRatio(accent, LIGHT_BG) < MIN_UI_CONTRAST ? (
+        <Text variant="muted" className="text-warning-foreground">
+          Light mode: this colour has low contrast against the white page.
+        </Text>
       ) : null}
     </Stack>
   );

@@ -278,9 +278,3 @@ export function oklchToSrgb(color: Oklch): [number, number, number] {
 function linearToHex(value: number): string {
   return linearToSrgb(value).toString(16).padStart(2, "0");
 }
-
-export function deriveDarkAccent(hex: string): string {
-  const { l, c, h } = hexToOklch(hex);
-
-  return oklchToHex({ l: Math.max(l, 0.62), c, h });
-}

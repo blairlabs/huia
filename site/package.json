@@ -6,7 +6,8 @@
     "dev": "pnpm og && astro dev",
     "build": "pnpm og && ASTRO_TELEMETRY_DISABLED=1 astro build",
     "preview": "ASTRO_TELEMETRY_DISABLED=1 astro preview",
-    "og": "node --experimental-strip-types src/render-open-graph-image.ts"
+    "og": "node --experimental-strip-types src/render-open-graph-image.ts",
+    "favicons": "node --experimental-strip-types src/render-favicons.ts"
   },
   "dependencies": {
     "@resvg/resvg-js": "^2.6.2",

@@ -9,6 +9,7 @@ const searchSchema = z.object({
 });
 
 export const Route = createFileRoute("/_public/events/$event/preview")({
+  staticData: { cover: "prism" },
   validateSearch: searchSchema,
   loaderDeps: ({ search }) => ({ token: search.token }),
   loader: async ({ context, params, deps }) => {

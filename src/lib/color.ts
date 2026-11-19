@@ -14,16 +14,12 @@ function hexToRgb(hex: string) {
   };
 }
 
-function srgbChannel(value: number): number {
-  const c = value / 255;
-
-  return c <= 0.03928 ? c / 12.92 : ((c + 0.055) / 1.055) ** 2.4;
-}
-
 export function relativeLuminance(hex: string): number {
   const { r, g, b } = hexToRgb(hex);
 
-  return 0.2126 * srgbChannel(r) + 0.7152 * srgbChannel(g) + 0.0722 * srgbChannel(b);
+  return (
+    0.2126 * srgbToLinear(r / 255) + 0.7152 * srgbToLinear(g / 255) + 0.0722 * srgbToLinear(b / 255)
+  );
 }
 
 export function contrastRatio(a: string, b: string): number {
@@ -42,9 +38,7 @@ export function accentForeground(accentColor: string): string {
   return contrastRatio(accentColor, dark) >= contrastRatio(accentColor, light) ? dark : light;
 }
 
-function srgbToLinear(value: number): number {
-  const c = value / 255;
-
+function srgbToLinear(c: number): number {
   return c <= 0.04045 ? c / 12.92 : ((c + 0.055) / 1.055) ** 2.4;
 }
 
@@ -56,6 +50,11 @@ function linearToSrgb(value: number): number {
 
 export function hexToOklch(hex: string): Oklch {
   const { r, g, b } = hexToRgb(hex);
+
+  return rgbToOklch([r / 255, g / 255, b / 255]);
+}
+
+export function rgbToOklch([r, g, b]: readonly [number, number, number]): Oklch {
   const lr = srgbToLinear(r);
   const lg = srgbToLinear(g);
   const lb = srgbToLinear(b);
@@ -76,7 +75,7 @@ export function hexToOklch(hex: string): Oklch {
   return { l: L, c, h };
 }
 
-export function oklchToHex({ l, c, h }: Oklch): string {
+function oklchToLinearRgb({ l, c, h }: Oklch): [number, number, number] {
   const hr = (h * Math.PI) / 180;
   const a = c * Math.cos(hr);
   const bb = c * Math.sin(hr);
@@ -85,11 +84,37 @@ export function oklchToHex({ l, c, h }: Oklch): string {
   const m_ = (l - 0.1055613458 * a - 0.0638541728 * bb) ** 3;
   const s_ = (l - 0.0894841775 * a - 1.291485548 * bb) ** 3;
 
-  const lr = 4.0767416621 * l_ - 3.3077115913 * m_ + 0.2309699292 * s_;
-  const lg = -1.2684380046 * l_ + 2.6097574011 * m_ - 0.3413193965 * s_;
-  const lb = -0.0041960863 * l_ - 0.7034186147 * m_ + 1.707614701 * s_;
+  return [
+    4.0767416621 * l_ - 3.3077115913 * m_ + 0.2309699292 * s_,
+    -1.2684380046 * l_ + 2.6097574011 * m_ - 0.3413193965 * s_,
+    -0.0041960863 * l_ - 0.7034186147 * m_ + 1.707614701 * s_,
+  ];
+}
+
+export function oklchToHex(color: Oklch): string {
+  const [lr, lg, lb] = oklchToLinearRgb(color);
 
   return `#${linearToHex(lr)}${linearToHex(lg)}${linearToHex(lb)}`;
+}
+
+function inSrgbGamut(color: Oklch): boolean {
+  return oklchToLinearRgb(color).every((channel) => channel >= 0 && channel <= 1);
+}
+
+export function oklchToSrgb(color: Oklch): [number, number, number] {
+  let low = 0;
+  let high = color.c;
+
+  for (let step = 0; step < 16; step++) {
+    const mid = (low + high) / 2;
+
+    if (inSrgbGamut({ ...color, c: mid })) low = mid;
+    else high = mid;
+  }
+
+  const [r, g, b] = oklchToLinearRgb({ ...color, c: low });
+
+  return [linearToSrgb(r) / 255, linearToSrgb(g) / 255, linearToSrgb(b) / 255];
 }
 
 function linearToHex(value: number): string {

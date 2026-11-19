@@ -4,7 +4,7 @@ import { expect, test } from "vite-plus/test";
 import { api } from "@/convex/_generated/api";
 import type { Doc } from "@/convex/_generated/dataModel";
 import schema from "@/convex/schema";
-import { insertAdmin, insertEvent, insertOrganization } from "@/convex/test/lecternFixtures";
+import { insertAdmin, insertEvent, insertOrganization } from "@/convex/test/trestleFixtures";
 import {
   EVENT_STATUSES,
   PUBLIC_EVENT_STATUSES,
@@ -14,7 +14,7 @@ import {
   type EventLifecycleEvent,
   type EventStatus,
 } from "@/shared/event-status";
-import type { TestConvexApp } from "@/convex/test/lecternFixtures";
+import type { TestConvexApp } from "@/convex/test/trestleFixtures";
 
 const modules = import.meta.glob(["./**/*.ts", "!./**/*.test.ts"]);
 

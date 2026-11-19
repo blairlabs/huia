@@ -14,7 +14,7 @@ import {
   insertRegistration,
   nextSubmissionKey,
   type TestConvexApp,
-} from "@/convex/test/lecternFixtures";
+} from "@/convex/test/trestleFixtures";
 import {
   VERIFICATION_CODE_MAX_FAILED_ATTEMPTS,
   VERIFICATION_CODE_REJECTION_MESSAGES,

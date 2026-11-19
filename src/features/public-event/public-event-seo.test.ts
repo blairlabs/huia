@@ -5,7 +5,7 @@ import {
   type PublicEventSeoInput,
 } from "@/features/public-event/public-event-seo";
 
-const APP_URL = "https://lectern.example";
+const APP_URL = "https://trestle.example";
 
 const QUIZ_DAY = Date.UTC(2026, 11, 5);
 
@@ -62,15 +62,15 @@ describe("eventJsonLd", () => {
           "availability": "https://schema.org/InStock",
           "price": 15,
           "priceCurrency": "NZD",
-          "url": "https://lectern.example/events/quiz-night",
+          "url": "https://trestle.example/events/quiz-night",
         },
         "organizer": {
           "@type": "Organization",
           "name": "Club",
-          "url": "https://lectern.example/",
+          "url": "https://trestle.example/",
         },
         "startDate": "2026-12-05T19:00:00+13:00",
-        "url": "https://lectern.example/events/quiz-night",
+        "url": "https://trestle.example/events/quiz-night",
       }
     `);
   });
@@ -123,7 +123,7 @@ describe("publicEventHead", () => {
     const head = publicEventHead(APP_URL, publicEvent(), "Register · Quiz Night · Club");
 
     expect(head.links).toEqual([
-      { rel: "canonical", href: "https://lectern.example/events/quiz-night" },
+      { rel: "canonical", href: "https://trestle.example/events/quiz-night" },
     ]);
     expect(head.meta).toContainEqual({ name: "description", content: "Trivia </script>" });
   });

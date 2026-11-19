@@ -102,7 +102,7 @@ export const createCheckout = action({
         ],
         customer_email: prep.attendeeEmail,
         client_reference_id: prep.checkoutId,
-        metadata: { checkoutId: prep.checkoutId, lecternDeployment: env.CONVEX_CLOUD_URL },
+        metadata: { checkoutId: prep.checkoutId, trestleDeployment: env.CONVEX_CLOUD_URL },
         custom_text: checkoutCustomText(prep.refundPolicyUrl),
         expires_at: prep.stripeExpiresAt,
         success_url: `${eventUrl}/success?cs={CHECKOUT_SESSION_ID}`,

@@ -5,7 +5,7 @@ import { describe, expect, it } from "vite-plus/test";
 
 const styles = readFileSync(new URL("./styles.css", import.meta.url), "utf8");
 
-describe("Lectern colour theme", () => {
+describe("Trestle colour theme", () => {
   it("removes Tailwind palette utilities while retaining semantic and black/white utilities", async () => {
     const tailwindTheme = readFileSync(
       new URL("../node_modules/tailwindcss/theme.css", import.meta.url),

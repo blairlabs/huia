@@ -70,7 +70,7 @@ export function buildEventIcs(input: EventIcsInput): string {
   const lines = [
     "BEGIN:VCALENDAR",
     "VERSION:2.0",
-    "PRODID:-//Lectern//EN",
+    "PRODID:-//Trestle//EN",
     "CALSCALE:GREGORIAN",
     "METHOD:PUBLISH",
     "BEGIN:VEVENT",

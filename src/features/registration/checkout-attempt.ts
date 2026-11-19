@@ -8,7 +8,7 @@ import {
 } from "@/features/registration/checkout-attempt-machine";
 
 function storageKey(event: string): string {
-  return `lectern:checkout-attempt:${event}`;
+  return `trestle:checkout-attempt:${event}`;
 }
 
 function tabStorage(): Storage | null {

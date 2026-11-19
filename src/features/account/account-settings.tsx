@@ -145,7 +145,7 @@ export function AccountSettings() {
   return (
     <SettingsPage
       title="Account"
-      description="How you show up to your team, and how Lectern looks to you."
+      description="How you show up to your team, and how Trestle looks to you."
     >
       <ProfileSection user={user} />
 

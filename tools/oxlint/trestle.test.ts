@@ -6,7 +6,7 @@ import path from "node:path";
 import { afterAll, beforeAll, describe, expect, it } from "vite-plus/test";
 
 const repoRoot = path.resolve(import.meta.dirname, "../..");
-const pluginPath = path.join(repoRoot, "tools/oxlint/lectern.mjs");
+const pluginPath = path.join(repoRoot, "tools/oxlint/trestle.mjs");
 const oxlintBin = path.join(repoRoot, "node_modules/.bin/oxlint");
 
 const RULES = [
@@ -316,25 +316,25 @@ await resend.cancelEmail(ctx, id);
   "src/suppressions.ts": {
     rule: "require-suppression-reason",
     source: `
-// oxlint-disable-next-line lectern/render-pure -- the fixture needs the directive.
+// oxlint-disable-next-line trestle/render-pure -- the fixture needs the directive.
 const explained = "ok";
 /* @ts-expect-error -- the fixture is deliberately invalid */
 const typed: number = "text";
-// oxlint-disable-next-line lectern/render-pure -- one reason covers the stack.
+// oxlint-disable-next-line trestle/render-pure -- one reason covers the stack.
 /* @ts-expect-error -- the fixture is deliberately invalid */
 const sharedReason: number = "text";
-// oxlint-disable-next-line lectern/render-pure // bad
+// oxlint-disable-next-line trestle/render-pure // bad
 const unexplained = "bad";
-/* oxlint-disable lectern/render-pure */ // bad
+/* oxlint-disable trestle/render-pure */ // bad
 const fileWide = "bad";
-/* oxlint-enable lectern/render-pure */
+/* oxlint-enable trestle/render-pure */
 /* @ts-expect-error */ // bad
 const tsBlock: number = "text";
 // @ts-ignore // bad
 const tsLine: number = "text";
 // @ts-nocheck -- the fixture deliberately disables checking
 const tsExplained: number = "text";
-const second = 2; // oxlint-disable-line lectern/render-pure // bad
+const second = 2; // oxlint-disable-line trestle/render-pure // bad
 // fallow-ignore-next-line complexity -- the fixture needs the directive.
 const fallowExplained = "ok";
 // fallow-ignore-next-line complexity // bad
@@ -354,11 +354,11 @@ const three = 3; // narration // bad
 // The retry loop backs off because the emulator rejects bursts. // bad
 // A request that fails twice is retried with a doubled delay.
 const four = 3;
-// https://github.com/blairlabs/lectern/issues/1
+// https://github.com/blairlabs/trestle/issues/1
 const linked = 4;
-// Upstream bug: https://github.com/blairlabs/lectern/issues/2
+// Upstream bug: https://github.com/blairlabs/trestle/issues/2
 const linkedWithLabel = 5;
-// The retry loop backs off because the emulator rejects bursts, see https://github.com/blairlabs/lectern/issues/3. // bad
+// The retry loop backs off because the emulator rejects bursts, see https://github.com/blairlabs/trestle/issues/3. // bad
 const proseWithUrl = 6;
 // SPDX-License-Identifier: MIT
 // @license MIT
@@ -366,8 +366,8 @@ const proseWithUrl = 6;
 const licensed = 7;
 /// <reference types="node" />
 // @vitest-environment node
-// oxlint-disable-next-line lectern/no-comments -- the fixture needs the directive.
-// eslint-disable-next-line lectern/no-comments -- the fixture needs the directive.
+// oxlint-disable-next-line trestle/no-comments -- the fixture needs the directive.
+// eslint-disable-next-line trestle/no-comments -- the fixture needs the directive.
 // @ts-expect-error -- the fixture is deliberately invalid
 // prettier-ignore
 // fallow-ignore-next-line complexity -- the fixture needs the directive.
@@ -530,7 +530,7 @@ let workDir: string;
 let diagnostics: Diagnostic[];
 
 beforeAll(() => {
-  workDir = mkdtempSync(path.join(tmpdir(), "lectern-oxlint-"));
+  workDir = mkdtempSync(path.join(tmpdir(), "trestle-oxlint-"));
 
   for (const [file, { source }] of Object.entries(FIXTURES)) {
     mkdirSync(path.dirname(path.join(workDir, file)), { recursive: true });
@@ -544,7 +544,7 @@ beforeAll(() => {
       categories: { correctness: "off" },
       env: { browser: true, es2024: true, node: true },
       jsPlugins: [pluginPath],
-      rules: Object.fromEntries(RULES.map((rule) => [`lectern/${rule}`, "error"])),
+      rules: Object.fromEntries(RULES.map((rule) => [`trestle/${rule}`, "error"])),
     }),
   );
 
@@ -568,7 +568,7 @@ afterAll(() => {
 
 function reportedLines(file: string, rule: string): number[] {
   return diagnostics
-    .filter((d) => d.filename === file && d.code === `lectern(${rule})`)
+    .filter((d) => d.filename === file && d.code === `trestle(${rule})`)
     .map((d) => d.labels[0].span.line)
     .toSorted((a, b) => a - b);
 }
@@ -579,7 +579,7 @@ function markedLines(file: string): number[] {
     .flatMap((line, index) => (line.endsWith("// bad") ? [index + 1] : []));
 }
 
-describe("lectern oxlint rules", () => {
+describe("trestle oxlint rules", () => {
   for (const [file, { rule }] of Object.entries(FIXTURES)) {
     it(`${rule} reports exactly the marked lines of ${file}`, () => {
       const expected = markedLines(file);
@@ -599,7 +599,7 @@ describe("lectern oxlint rules", () => {
 
   it("ui-library-feedback names the library components to use", () => {
     const messages = new Set(
-      diagnostics.filter((d) => d.code === "lectern(ui-library-feedback)").map((d) => d.message),
+      diagnostics.filter((d) => d.code === "trestle(ui-library-feedback)").map((d) => d.message),
     );
 
     expect([...messages]).toEqual([
@@ -609,7 +609,7 @@ describe("lectern oxlint rules", () => {
 
   it("reports nothing outside the fixtures it is meant for", () => {
     const unexpected = diagnostics.filter(
-      (d) => !d.code.startsWith("lectern(") || FIXTURES[d.filename]?.rule !== d.code.slice(8, -1),
+      (d) => !d.code.startsWith("trestle(") || FIXTURES[d.filename]?.rule !== d.code.slice(8, -1),
     );
 
     expect(unexpected).toEqual([]);

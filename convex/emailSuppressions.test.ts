@@ -12,7 +12,7 @@ import {
   insertOrganization,
   insertRegistration,
   type TestConvexApp,
-} from "@/convex/test/lecternFixtures";
+} from "@/convex/test/trestleFixtures";
 import { personIndexFields } from "@/convex/lib/tablePages";
 
 const modules = import.meta.glob(["./**/*.ts", "!./**/*.test.ts"]);
@@ -317,7 +317,7 @@ test("a notification email to a suppressed address fails with the reason", async
     notificationId,
     fingerprint: "fingerprint",
     address: "ops@example.com",
-    brand: { name: "Lectern" },
+    brand: { name: "Trestle" },
     content: { kind: "test" },
     seed: { purpose: "notification-test", notificationId, testId: "test_1" },
     emailErrorLabel: "Test email could not be sent",

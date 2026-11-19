@@ -17,7 +17,7 @@ test.skipIf(process.platform === "win32")(
 test.skipIf(process.platform === "win32")(
   "local Convex keeps a custom temp path outside Antigravity",
   () => {
-    const customTemp = "/tmp/lectern-custom";
+    const customTemp = "/tmp/trestle-custom";
     vi.stubEnv("TMPDIR", customTemp);
 
     expect(convexProcessEnv({ kind: "local" }).TMPDIR).toBe(customTemp);
@@ -27,7 +27,7 @@ test.skipIf(process.platform === "win32")(
 test("cloud Convex inherits the Antigravity temp path", () => {
   vi.stubEnv("TMPDIR", antigravityTemp);
 
-  expect(convexProcessEnv({ kind: "cloud", deployment: "dev:lectern" }).TMPDIR).toBe(
+  expect(convexProcessEnv({ kind: "cloud", deployment: "dev:trestle" }).TMPDIR).toBe(
     antigravityTemp,
   );
 });

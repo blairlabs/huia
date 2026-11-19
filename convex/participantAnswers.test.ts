@@ -13,7 +13,7 @@ import {
   nextSubmissionKey,
   registerVerified,
   prepareVerified,
-} from "@/convex/test/lecternFixtures";
+} from "@/convex/test/trestleFixtures";
 
 const modules = import.meta.glob(["./**/*.ts", "!./**/*.test.ts"]);
 

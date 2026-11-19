@@ -1,5 +1,5 @@
 import { Link } from "@tanstack/react-router";
-import { ScanLineIcon, UsersIcon } from "lucide-react";
+import { ScanLineIcon } from "lucide-react";
 import type { ReactNode } from "react";
 import { Button } from "@/components/ui/button";
 import { Meter, MeterIndicator, MeterTrack } from "@/components/ui/meter";
@@ -91,23 +91,10 @@ function NextUpStrip({ event }: { event: OverviewEvent }) {
       </div>
       <Row className="flex-col items-stretch gap-4 @2xl:flex-row @2xl:items-center @2xl:gap-6">
         <CapacityMeter event={event} />
-        <Row className="[&>*]:flex-1 @2xl:[&>*]:flex-none">
-          <Button
-            size="sm"
-            render={<Link to="/dashboard/events/$event/check-in" params={params} />}
-          >
-            <ScanLineIcon />
-            Open check-in
-          </Button>
-          <Button
-            size="sm"
-            variant="ghost"
-            render={<Link to="/dashboard/events/$event/participants" params={params} />}
-          >
-            <UsersIcon />
-            Participants
-          </Button>
-        </Row>
+        <Button size="sm" render={<Link to="/dashboard/events/$event/check-in" params={params} />}>
+          <ScanLineIcon />
+          Open check-in
+        </Button>
       </Row>
     </Row>
   );

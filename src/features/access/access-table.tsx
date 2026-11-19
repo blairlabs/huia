@@ -202,6 +202,8 @@ export function AccessTable({ list, currentUserId }: { list: PeopleList; current
   const pageCount = Math.max(1, Math.ceil(filtered.length / TABLE_PAGE_SIZE));
   const currentPage = Math.min(pageIndex, pageCount - 1);
 
+  if (pageIndex !== currentPage) setPageIndex(currentPage);
+
   async function exportPeople() {
     setExporting(true);
 

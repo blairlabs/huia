@@ -59,7 +59,7 @@
     "cnfast": "^0.2.0",
     "convex": "^1.50.0",
     "convex-helpers": "^0.1.135",
-    "fontkit": "^2.0.4",
+    "fontkit": "^3.0.0",
     "jsqr": "^1.4.0",
     "lucide-react": "^1.73.0",
     "maplibre-gl": "^6.18.0",

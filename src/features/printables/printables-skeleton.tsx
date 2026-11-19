@@ -53,7 +53,7 @@ export function PrintablesSkeleton() {
         <div className="flex min-w-0 flex-col gap-10">
           <SettingsSectionSkeleton rows={4} />
           <LinesSectionSkeleton />
-          <SettingsSectionSkeleton rows={3} />
+          <SettingsSectionSkeleton rows={5} />
         </div>
         <div className="flex flex-col gap-10">
           <RailSectionSkeleton>

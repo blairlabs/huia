@@ -2,16 +2,174 @@ import { ACCENT_DARK_FOREGROUND, ACCENT_LIGHT_FOREGROUND } from "@/shared/design
 
 export type Oklch = { l: number; c: number; h: number };
 
-function clamp01(value: number): number {
-  return Math.min(Math.max(value, 0), 1);
+export type Rgb = { r: number; g: number; b: number };
+
+export type Hsv = { h: number; s: number; v: number };
+
+export type Hsl = { h: number; s: number; l: number };
+
+const HEX_6_BODY = /^[0-9a-f]{6}$/i;
+
+function clamp(value: number, min: number, max: number): number {
+  return Math.min(Math.max(value, min), max);
 }
 
-function hexToRgb(hex: string) {
+function clamp01(value: number): number {
+  return clamp(value, 0, 1);
+}
+
+function normalizeHue(hue: number): number {
+  return ((hue % 360) + 360) % 360;
+}
+
+function byteToHex(value: number): string {
+  return clamp(Math.round(value), 0, 255).toString(16).padStart(2, "0");
+}
+
+function rgbHue(r: number, g: number, b: number, max: number, delta: number): number {
+  if (delta === 0) return 0;
+
+  let hue: number;
+
+  if (max === r) {
+    hue = 60 * (((g - b) / delta) % 6);
+  } else if (max === g) {
+    hue = 60 * ((b - r) / delta + 2);
+  } else {
+    hue = 60 * ((r - g) / delta + 4);
+  }
+
+  return hue < 0 ? hue + 360 : hue;
+}
+
+function hueSectorToRgb(hue: number, chroma: number, secondary: number, match: number): Rgb {
+  const h = normalizeHue(hue);
+  let r = 0;
+  let g = 0;
+  let b = 0;
+
+  if (h < 60) {
+    r = chroma;
+    g = secondary;
+  } else if (h < 120) {
+    r = secondary;
+    g = chroma;
+  } else if (h < 180) {
+    g = chroma;
+    b = secondary;
+  } else if (h < 240) {
+    g = secondary;
+    b = chroma;
+  } else if (h < 300) {
+    r = secondary;
+    b = chroma;
+  } else {
+    r = chroma;
+    b = secondary;
+  }
+
+  return {
+    r: Math.round((r + match) * 255),
+    g: Math.round((g + match) * 255),
+    b: Math.round((b + match) * 255),
+  };
+}
+
+export function hexToRgb(hex: string): Rgb {
   return {
     r: parseInt(hex.slice(1, 3), 16),
     g: parseInt(hex.slice(3, 5), 16),
     b: parseInt(hex.slice(5, 7), 16),
   };
+}
+
+export function rgbToHex({ r, g, b }: Rgb): string {
+  return `#${byteToHex(r)}${byteToHex(g)}${byteToHex(b)}`;
+}
+
+export function hexToHsv(hex: string): Hsv {
+  const { r, g, b } = hexToRgb(hex);
+  const rn = clamp01(r / 255);
+  const gn = clamp01(g / 255);
+  const bn = clamp01(b / 255);
+  const max = Math.max(rn, gn, bn);
+  const min = Math.min(rn, gn, bn);
+  const delta = max - min;
+
+  return {
+    h: rgbHue(rn, gn, bn, max, delta),
+    s: max === 0 ? 0 : (delta / max) * 100,
+    v: max * 100,
+  };
+}
+
+export function hsvToHex({ h, s, v }: Hsv): string {
+  const hue = normalizeHue(h);
+  const sn = clamp(s, 0, 100) / 100;
+  const vn = clamp(v, 0, 100) / 100;
+  const chroma = vn * sn;
+  const secondary = chroma * (1 - Math.abs(((hue / 60) % 2) - 1));
+  const match = vn - chroma;
+
+  return rgbToHex(hueSectorToRgb(hue, chroma, secondary, match));
+}
+
+export function hexToHsl(hex: string): Hsl {
+  const { r, g, b } = hexToRgb(hex);
+  const rn = clamp01(r / 255);
+  const gn = clamp01(g / 255);
+  const bn = clamp01(b / 255);
+  const max = Math.max(rn, gn, bn);
+  const min = Math.min(rn, gn, bn);
+  const delta = max - min;
+  const lightness = (max + min) / 2;
+  const saturation = delta === 0 ? 0 : delta / (1 - Math.abs(2 * lightness - 1));
+
+  return {
+    h: rgbHue(rn, gn, bn, max, delta),
+    s: saturation * 100,
+    l: lightness * 100,
+  };
+}
+
+export function hslToHex({ h, s, l }: Hsl): string {
+  const hue = normalizeHue(h);
+  const sn = clamp(s, 0, 100) / 100;
+  const ln = clamp(l, 0, 100) / 100;
+  const chroma = (1 - Math.abs(2 * ln - 1)) * sn;
+  const secondary = chroma * (1 - Math.abs(((hue / 60) % 2) - 1));
+  const match = ln - chroma / 2;
+
+  return rgbToHex(hueSectorToRgb(hue, chroma, secondary, match));
+}
+
+export function syncHsvFromColor(hex: string, previous: Hsv): Hsv {
+  const next = hexToHsv(hex);
+
+  if (next.s === 0 || next.v === 0) {
+    return { ...next, h: previous.h };
+  }
+
+  return next;
+}
+
+export function syncHslFromColor(hex: string, previous: Hsl): Hsl {
+  const next = hexToHsl(hex);
+  const h = next.s === 0 ? previous.h : next.h;
+  const s = next.l === 0 || next.l === 100 ? previous.s : next.s;
+
+  return { h, s, l: next.l };
+}
+
+export function parseHexColor(input: string): string | undefined {
+  const trimmed = input.trim();
+  const body = trimmed.startsWith("#") ? trimmed.slice(1) : trimmed;
+
+  if (HEX_6_BODY.test(body)) {
+    return `#${body.toLowerCase()}`;
+  }
+
+  return undefined;
 }
 
 export function relativeLuminance(hex: string): number {

@@ -551,3 +551,27 @@
     opacity: 0;
   }
 }
+
+.color-picker-area {
+  background-color: hsl(var(--color-picker-hue, 0deg) 100% 50%);
+  background-image:
+    linear-gradient(to top, var(--color-black), transparent),
+    linear-gradient(to right, var(--color-white), transparent);
+}
+
+.color-picker-hue-track {
+  background-image: linear-gradient(
+    to right,
+    hsl(0deg 100% 50%),
+    hsl(60deg 100% 50%),
+    hsl(120deg 100% 50%),
+    hsl(180deg 100% 50%),
+    hsl(240deg 100% 50%),
+    hsl(300deg 100% 50%),
+    hsl(360deg 100% 50%)
+  );
+}
+
+.color-picker-hue-thumb {
+  background-color: hsl(var(--color-picker-hue, 0deg) 100% 50%);
+}

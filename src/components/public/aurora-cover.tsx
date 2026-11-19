@@ -349,10 +349,13 @@ function createRenderer(
 
   if (canvas.parentElement) resizeObserver.observe(canvas.parentElement);
 
-  const visibilityObserver = new IntersectionObserver(([entry]) => {
-    onScreen = entry.isIntersecting;
-    schedule();
-  });
+  const visibilityObserver = new IntersectionObserver(
+    (entries) => {
+      onScreen = entries.at(-1)?.isIntersecting ?? onScreen;
+      schedule();
+    },
+    { rootMargin: "100px" },
+  );
 
   visibilityObserver.observe(band);
 
@@ -363,7 +366,7 @@ function createRenderer(
     attributeFilter: ["data-accent", "data-prism"],
   });
 
-  motion.addEventListener("change", schedule);
+  motion.addEventListener("change", redraw);
   document.addEventListener("visibilitychange", schedule);
   canvas.addEventListener("webglcontextlost", handleContextLost);
 
@@ -372,7 +375,7 @@ function createRenderer(
     resizeObserver.disconnect();
     visibilityObserver.disconnect();
     colorObserver.disconnect();
-    motion.removeEventListener("change", schedule);
+    motion.removeEventListener("change", redraw);
     document.removeEventListener("visibilitychange", schedule);
     canvas.removeEventListener("webglcontextlost", handleContextLost);
 

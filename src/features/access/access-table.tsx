@@ -22,13 +22,19 @@ import { EmptyState } from "@/components/empty-state";
 import { DataTablePagination } from "@/components/data-table/data-table-pagination";
 import { ColumnVisibilityToggle } from "@/components/data-table/column-visibility-toggle";
 import { CsvExportButton } from "@/components/data-table/csv-export-button";
-import { Menu, MenuTrigger, MenuPopup, MenuRadioGroup, MenuRadioItem } from "@/components/ui/menu";
+import { ColumnRadioFilter } from "@/components/data-table/column-radio-filter";
 import { TABLE_PAGE_SIZE } from "@/shared/table-page";
 import { downloadCsv } from "@/lib/csv";
 
 type PeopleList = FunctionReturnType<typeof api.memberships.listPeople>;
 
 type Person = PeopleList["rows"][number];
+
+const ACCESS_FILTER_OPTIONS = [
+  { value: "all", label: "All access" },
+  { value: "admin", label: "Admin" },
+  { value: "none", label: "No access" },
+] as const;
 
 const ACCESS_FILTER_LABELS = { all: "All access", admin: "Admin", none: "No access" };
 
@@ -243,26 +249,16 @@ export function AccessTable({ list, currentUserId }: { list: PeopleList; current
               }}
               className="max-w-xs"
             />
-            <Menu>
-              <MenuTrigger render={<Button variant="outline" size="sm" />}>
-                {ACCESS_FILTER_LABELS[accessFilter]}
-              </MenuTrigger>
-              <MenuPopup>
-                <MenuRadioGroup
-                  value={accessFilter}
-                  onValueChange={(value: string) => {
-                    if (value !== "all" && value !== "admin" && value !== "none") return;
-
-                    setAccessFilter(value);
-                    setPageIndex(0);
-                  }}
-                >
-                  <MenuRadioItem value="all">All access</MenuRadioItem>
-                  <MenuRadioItem value="admin">Admin</MenuRadioItem>
-                  <MenuRadioItem value="none">No access</MenuRadioItem>
-                </MenuRadioGroup>
-              </MenuPopup>
-            </Menu>
+            <ColumnRadioFilter
+              menuLabel="Access status"
+              value={accessFilter}
+              options={ACCESS_FILTER_OPTIONS}
+              labels={ACCESS_FILTER_LABELS}
+              onChange={(value) => {
+                setAccessFilter(value);
+                setPageIndex(0);
+              }}
+            />
             <div className="ml-auto flex flex-wrap gap-2">
               <CsvExportButton onClick={() => void exportPeople()} exporting={exporting} />
               <ColumnVisibilityToggle table={table} />

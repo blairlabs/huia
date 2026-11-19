@@ -1,5 +1,5 @@
 import { Link } from "@tanstack/react-router";
-import { ScanLineIcon, UsersIcon } from "lucide-react";
+import { ChevronRightIcon, ScanLineIcon } from "lucide-react";
 import type { ReactNode } from "react";
 import { Button } from "@/components/ui/button";
 import { Meter, MeterIndicator, MeterTrack } from "@/components/ui/meter";
@@ -35,37 +35,44 @@ function HeroFrame({ children }: { children: ReactNode }) {
   );
 }
 
-function CapacityMeter({ event }: { event: OverviewEvent }) {
+function ParticipantsCapacityLink({ event }: { event: OverviewEvent }) {
   const remaining = spotsRemaining(event);
+  const spotsLabel = `${remaining} ${remaining === 1 ? "spot" : "spots"} left`;
+  const registeredLabel = `${event.registeredCount} registered`;
 
-  if (remaining === null) {
-    return (
-      <span className="text-sm text-foreground tabular-nums [text-box:trim-both_cap_alphabetic]">
-        {event.registeredCount} registered
-      </span>
-    );
-  }
-
-  const filled = Math.min(100, ((event.capacity - remaining) / event.capacity) * 100);
+  const capacityLabel =
+    remaining === null
+      ? registeredLabel
+      : `${spotsLabel}, ${event.registeredCount} of ${event.capacity} registered`;
 
   return (
-    <Meter
-      value={filled}
-      aria-label={`${event.registeredCount} of ${event.capacity} registered`}
-      className="w-full gap-2.5 @2xl:w-40"
+    <Button
+      variant="ghost"
+      className="h-auto min-h-11 justify-between gap-3 px-0 py-2.5 text-sm font-normal [&_svg]:mx-0 @2xl:px-3"
+      aria-label={`View participants, ${capacityLabel}`}
+      render={<Link to="/dashboard/events/$event/participants" params={{ event: event._id }} />}
     >
-      <Row className="justify-between text-sm tabular-nums [text-box:trim-both_cap_alphabetic]">
-        <span>
-          {remaining} {remaining === 1 ? "spot" : "spots"} left
-        </span>
-        <span className="text-muted-foreground">
-          {event.registeredCount}/{event.capacity}
-        </span>
-      </Row>
-      <MeterTrack size="xs">
-        <MeterIndicator className="bg-foreground" />
-      </MeterTrack>
-    </Meter>
+      {remaining === null ? (
+        <span className="tabular-nums">{registeredLabel}</span>
+      ) : (
+        <Meter
+          aria-hidden="true"
+          value={Math.min(100, ((event.capacity - remaining) / event.capacity) * 100)}
+          className="min-w-0 flex-1 gap-2 @2xl:w-auto @2xl:min-w-40 @2xl:flex-none"
+        >
+          <Row className="items-baseline justify-between gap-2 tabular-nums">
+            <span className="whitespace-normal @2xl:whitespace-nowrap">{spotsLabel}</span>
+            <span className="text-muted-foreground">
+              {event.registeredCount}/{event.capacity}
+            </span>
+          </Row>
+          <MeterTrack size="xs">
+            <MeterIndicator className="bg-foreground" />
+          </MeterTrack>
+        </Meter>
+      )}
+      <ChevronRightIcon aria-hidden="true" className="text-muted-foreground" />
+    </Button>
   );
 }
 
@@ -73,7 +80,7 @@ function NextUpStrip({ event }: { event: OverviewEvent }) {
   const params = { event: event._id };
 
   return (
-    <Row className="flex-col items-stretch gap-5 @2xl:flex-row @2xl:items-center @2xl:gap-6 border-t bg-hero/75 px-6 py-6 backdrop-blur-sm sm:px-8">
+    <Row className="flex-col items-stretch gap-3 @2xl:flex-row @2xl:items-center @2xl:gap-6 border-t bg-hero/75 px-6 py-6 backdrop-blur-sm sm:px-8">
       <div className="flex min-w-0 flex-col gap-2.5 @2xl:flex-1">
         <TextLink
           render={<Link to="/dashboard/events/$event" params={params} />}
@@ -89,25 +96,12 @@ function NextUpStrip({ event }: { event: OverviewEvent }) {
           {formatEventDates(event)}
         </Text>
       </div>
-      <Row className="flex-col items-stretch gap-4 @2xl:flex-row @2xl:items-center @2xl:gap-6">
-        <CapacityMeter event={event} />
-        <Row className="[&>*]:flex-1 @2xl:[&>*]:flex-none">
-          <Button
-            size="sm"
-            render={<Link to="/dashboard/events/$event/check-in" params={params} />}
-          >
-            <ScanLineIcon />
-            Open check-in
-          </Button>
-          <Button
-            size="sm"
-            variant="ghost"
-            render={<Link to="/dashboard/events/$event/participants" params={params} />}
-          >
-            <UsersIcon />
-            Participants
-          </Button>
-        </Row>
+      <Row className="flex-col items-stretch gap-2 @2xl:flex-row @2xl:items-center @2xl:gap-6">
+        <ParticipantsCapacityLink event={event} />
+        <Button size="sm" render={<Link to="/dashboard/events/$event/check-in" params={params} />}>
+          <ScanLineIcon />
+          Open check-in
+        </Button>
       </Row>
     </Row>
   );

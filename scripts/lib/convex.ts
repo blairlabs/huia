@@ -33,9 +33,23 @@ export function readConvexTarget(): ConvexTarget {
   return convexTargetFor(configuredDeployment());
 }
 
+export function convexTempOverride(): string | undefined {
+  const tempRoot = tmpdir();
+
+  if (process.platform !== "win32" && /\/antigravity-tmp\/[^/]+\/run-[^/]+$/.test(tempRoot)) {
+    return "/tmp";
+  }
+
+  return undefined;
+}
+
 export function convexProcessEnv(target: ConvexTarget): NodeJS.ProcessEnv {
   return target.kind === "local"
-    ? { ...process.env, CONVEX_AGENT_MODE: "anonymous" }
+    ? {
+        ...process.env,
+        CONVEX_AGENT_MODE: "anonymous",
+        TMPDIR: convexTempOverride() ?? process.env.TMPDIR,
+      }
     : { ...process.env, CONVEX_DEPLOYMENT: target.deployment };
 }
 
@@ -51,7 +65,12 @@ export async function runConvex(
   args: readonly string[],
   { input, quiet = false }: RunOptions = {},
 ): Promise<string> {
-  const tempDir = mkdtempSync(path.join(tmpdir(), "lectern-convex-"));
+  const tempDir = mkdtempSync(
+    path.join(
+      (target.kind === "local" ? convexTempOverride() : undefined) ?? tmpdir(),
+      "lectern-convex-",
+    ),
+  );
 
   let result: CommandResult;
 

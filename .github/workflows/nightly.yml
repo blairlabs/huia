@@ -1,0 +1,167 @@
+name: Nightly
+
+on:
+  schedule:
+    # 02:17 UTC avoids the busiest top-of-hour scheduler window.
+    - cron: "17 2 * * *"
+  workflow_dispatch:
+
+concurrency:
+  group: nightly-main
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+
+jobs:
+  secret-scan-history:
+    name: Full-history secret scan
+    if: ${{ github.ref == format('refs/heads/{0}', github.event.repository.default_branch) }}
+    runs-on: blacksmith-4vcpu-ubuntu-2404
+    timeout-minutes: 15
+    steps:
+      - name: Checkout repository
+        uses: useblacksmith/checkout@75c49b6ed30ce59336e9252425796cfcfac155f8 # v1
+        with:
+          persist-credentials: false
+          fetch-depth: 0
+      - name: Install verified TruffleHog
+        run: |
+          curl --fail --silent --show-error --location --max-time 120 \
+            https://github.com/trufflesecurity/trufflehog/releases/download/v3.99.9/trufflehog_3.99.9_linux_amd64.tar.gz \
+            -o "$RUNNER_TEMP/trufflehog.tar.gz"
+          echo "12050095c8063bf4d34f9f6cbce6ba9fa8d0deea9d503d0570364feba093658e  $RUNNER_TEMP/trufflehog.tar.gz" | sha256sum --check --strict
+          tar -xzf "$RUNNER_TEMP/trufflehog.tar.gz" -C "$RUNNER_TEMP" trufflehog
+      - name: Scan full git history for leaked credentials
+        env:
+          BRANCH: ${{ github.ref_name }}
+        run: |
+          "$RUNNER_TEMP/trufflehog" git "file://$PWD" \
+            --results=verified,unknown \
+            --exclude-paths=.trufflehog-exclude \
+            --branch "$BRANCH" \
+            --fail \
+            --sarif > trufflehog-results.sarif
+      - name: Summarize findings
+        if: failure()
+        run: |
+          if [ ! -f trufflehog-results.sarif ]; then
+            exit 0
+          fi
+          findings="$(jq -r '.runs[0].results | length' trufflehog-results.sarif 2>/dev/null || echo 0)"
+          if [ "$findings" -eq 0 ]; then
+            exit 0
+          fi
+          {
+            echo "### Nightly TruffleHog secret scan findings ($findings)"
+            jq -r '.runs[0].results[] | "- `\(.ruleId)` in `\(.locations[0].physicalLocation.artifactLocation.uri):\(.locations[0].physicalLocation.region.startLine)`"' \
+              trufflehog-results.sarif | head -n 20
+          } >> "$GITHUB_STEP_SUMMARY"
+      - name: Notify Discord on findings
+        if: failure()
+        env:
+          TRUFFLEHOG_WEBHOOK: ${{ secrets.TRUFFLEHOG_WEBHOOK }}
+          RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
+          BRANCH: ${{ github.ref_name }}
+          TITLE: "Nightly full-history secret scan found credentials"
+        run: |
+          if [ -z "$TRUFFLEHOG_WEBHOOK" ]; then
+            echo "TRUFFLEHOG_WEBHOOK is not configured; skipping notification."
+            exit 0
+          fi
+          if [ ! -f trufflehog-results.sarif ]; then
+            echo "No SARIF results file; skipping notification."
+            exit 0
+          fi
+          findings="$(jq -r '.runs[0].results | length' trufflehog-results.sarif 2>/dev/null || echo 0)"
+          if [ "$findings" -eq 0 ]; then
+            echo "No findings to report."
+            exit 0
+          fi
+          details="$(jq -r '.runs[0].results[] | "\(.ruleId) - \(.locations[0].physicalLocation.artifactLocation.uri):\(.locations[0].physicalLocation.region.startLine)"' trufflehog-results.sarif | head -n 10)"
+          more=""
+          if [ "$findings" -gt 10 ]; then
+            more=$'\n'"...and $((findings - 10)) more - see the run for the full list"
+          fi
+          jq -n \
+            --arg title "$TITLE" \
+            --arg url "$RUN_URL" \
+            --arg branch "$BRANCH" \
+            --arg findings "$findings" \
+            --arg details "$details$more" \
+            '{embeds: [{title: $title, url: $url, color: 15158332, description: ("TruffleHog found **" + $findings + "** potential secret(s) on `" + $branch + "`.\n\n" + $details)}]}' \
+            > "$RUNNER_TEMP/discord-payload.json"
+          curl --fail --silent --show-error --max-time 15 \
+            -H "Content-Type: application/json" \
+            --data-binary @"$RUNNER_TEMP/discord-payload.json" \
+            "$TRUFFLEHOG_WEBHOOK" \
+            || echo "::warning::Discord notification could not be delivered."
+
+  workflow-audit:
+    name: Workflow security audit
+    if: ${{ github.ref == format('refs/heads/{0}', github.event.repository.default_branch) }}
+    runs-on: blacksmith-2vcpu-ubuntu-2404
+    timeout-minutes: 10
+    steps:
+      - name: Checkout repository
+        uses: useblacksmith/checkout@75c49b6ed30ce59336e9252425796cfcfac155f8 # v1
+        with:
+          persist-credentials: false
+      - name: Install verified zizmor
+        run: |
+          curl --fail --silent --show-error --location --max-time 120 \
+            https://github.com/zizmorcore/zizmor/releases/download/v1.32.0/zizmor-x86_64-unknown-linux-gnu.tar.gz \
+            -o "$RUNNER_TEMP/zizmor.tar.gz"
+          echo "bb110cc765eca9cd7efb2e284a956be5974c60027b0970f16397d86208a9957b  $RUNNER_TEMP/zizmor.tar.gz" | sha256sum --check --strict
+          tar -xzf "$RUNNER_TEMP/zizmor.tar.gz" -C "$RUNNER_TEMP" zizmor
+      - name: Audit all workflows
+        run: |
+          "$RUNNER_TEMP/zizmor" --no-online-audits --format json .github/workflows/ \
+            > zizmor-results.json || true
+          total="$(jq 'length' zizmor-results.json)"
+          blocking="$(jq '[.[] | select(.determinations.severity == "High" and .determinations.confidence == "High")] | length' zizmor-results.json)"
+          echo "zizmor findings: $total (blocking High/High: $blocking)"
+          if [ "$blocking" -ne 0 ]; then
+            jq -r '.[] | select(.determinations.severity == "High" and .determinations.confidence == "High") | "\(.ident) - \(.locations[0].symbolic.key.Local.verbatim_path)"' \
+              zizmor-results.json
+            exit 1
+          fi
+      - name: Notify Discord on findings
+        if: failure()
+        env:
+          ZIZMOR_WEBHOOK: ${{ secrets.ZIZMOR_WEBHOOK }}
+          RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
+          BRANCH: ${{ github.ref_name }}
+          TITLE: "Nightly workflow audit found security issues"
+        run: |
+          if [ -z "$ZIZMOR_WEBHOOK" ]; then
+            echo "ZIZMOR_WEBHOOK is not configured; skipping notification."
+            exit 0
+          fi
+          if [ ! -f zizmor-results.json ]; then
+            echo "No zizmor results file; skipping notification."
+            exit 0
+          fi
+          findings="$(jq '[.[] | select(.determinations.severity == "High" and .determinations.confidence == "High")] | length' zizmor-results.json 2>/dev/null || echo 0)"
+          if [ "$findings" -eq 0 ]; then
+            echo "No findings to report."
+            exit 0
+          fi
+          details="$(jq -r '.[] | select(.determinations.severity == "High" and .determinations.confidence == "High") | "\(.ident) - \(.locations[0].symbolic.key.Local.verbatim_path)"' zizmor-results.json | head -n 10)"
+          more=""
+          if [ "$findings" -gt 10 ]; then
+            more=$'\n'"...and $((findings - 10)) more - see the run for the full list"
+          fi
+          jq -n \
+            --arg title "$TITLE" \
+            --arg url "$RUN_URL" \
+            --arg branch "$BRANCH" \
+            --arg findings "$findings" \
+            --arg details "$details$more" \
+            '{embeds: [{title: $title, url: $url, color: 15158332, description: ("zizmor found **" + $findings + "** high-severity workflow security issue(s) on `" + $branch + "`.\n\n" + $details)}]}' \
+            > "$RUNNER_TEMP/discord-payload.json"
+          curl --fail --silent --show-error --max-time 15 \
+            -H "Content-Type: application/json" \
+            --data-binary @"$RUNNER_TEMP/discord-payload.json" \
+            "$ZIZMOR_WEBHOOK" \
+            || echo "::warning::Discord notification could not be delivered."

@@ -1,0 +1,2 @@
+# TruffleHog path exclusions (regex, one per line).
+# Keep this list narrow and add only paths with confirmed false positives.

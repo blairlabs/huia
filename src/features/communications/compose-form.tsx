@@ -137,7 +137,6 @@ export function ComposeForm({
               label="Message"
               required
               style={{ minHeight: "11rem", resize: "vertical" }}
-              placeholder={"Hi {{ name }},\n\n…"}
               endAddon={
                 <ComposeVariableMenu
                   label="Insert variable in message"

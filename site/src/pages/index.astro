@@ -130,17 +130,19 @@ const structuredData = {
           </svg>
           GitHub
         </a>
-        <Image
-          class="block h-auto w-full rounded-2xl"
-          src={dashboard}
-          width={1104}
-          loading="eager"
-          widths={[480, 800, 1104, 1600, 2208]}
-          sizes="(min-width: 1152px) 1104px, calc(100vw - 48px)"
-          format="webp"
-          alt="Huia organisation overview showing registrations, event capacity, and upcoming events"
-          fetchpriority="high"
-        />
+        <div class="@container w-full">
+          <Image
+            class="block h-auto w-full rounded-[calc(16/1104*100cqi)]"
+            src={dashboard}
+            width={1104}
+            loading="eager"
+            widths={[480, 800, 1104, 1600, 2208]}
+            sizes="(min-width: 1152px) 1104px, calc(100vw - 48px)"
+            format="webp"
+            alt="Huia organisation overview showing registrations, event capacity, and upcoming events"
+            fetchpriority="high"
+          />
+        </div>
       </main>
     </div>
   </body>

@@ -5,8 +5,8 @@ import { api } from "@/convex/_generated/api";
 import type { Id } from "@/convex/_generated/dataModel";
 import { DEFAULT_TIME_ZONE, todayInTimeZone } from "@/shared/time-zone";
 import schema from "@/convex/schema";
-import { insertEvent, insertRegistration } from "@/convex/test/lecternFixtures";
-import type { TestConvexApp } from "@/convex/test/lecternFixtures";
+import { insertEvent, insertRegistration } from "@/convex/test/trestleFixtures";
+import type { TestConvexApp } from "@/convex/test/trestleFixtures";
 import { personIndexFields } from "@/convex/lib/tablePages";
 
 const modules = import.meta.glob(["./**/*.ts", "!./**/*.test.ts"]);

@@ -12,14 +12,14 @@ import {
   insertOrganization,
   insertRegistration,
   joinWaitlistVerified,
-} from "@/convex/test/lecternFixtures";
+} from "@/convex/test/trestleFixtures";
 import {
   deriveWaitlistNotificationState,
   NOTIFICATION_BATCH_LIMIT,
   transitionWaitlistNotification,
   type WaitlistNotificationState,
 } from "@/convex/waitlist";
-import type { TestConvexApp } from "@/convex/test/lecternFixtures";
+import type { TestConvexApp } from "@/convex/test/trestleFixtures";
 import { personIndexFields } from "@/convex/lib/tablePages";
 
 const modules = import.meta.glob(["./**/*.ts", "!./**/*.test.ts"]);

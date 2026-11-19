@@ -288,7 +288,7 @@ function pickerForm(params: URLSearchParams): string {
 
   return page(
     "Sign in",
-    `<h1>Sign in to Lectern</h1>
+    `<h1>Sign in to Trestle</h1>
      <p class="muted">Local development: pick an account. No password.</p>
      <form method="post" action="/authorize">${hidden}${buttons}</form>
      <p class="note">Sign out and pick again to switch.</p>`,

@@ -9,7 +9,7 @@ import {
   scrubUrl,
 } from "@/lib/error-scrub";
 
-const ORIGIN = "https://lectern.example";
+const ORIGIN = "https://trestle.example";
 
 function errorEvent(event: Partial<ErrorEvent>): ErrorEvent {
   return { type: undefined, ...event };
@@ -159,7 +159,7 @@ describe("scrubBreadcrumb", () => {
 });
 
 describe("prepareErrorEvent", () => {
-  it("drops errors meant for the person using Lectern", () => {
+  it("drops errors meant for the person using Trestle", () => {
     expect(prepareErrorEvent(errorEvent({}), new ConvexError("Event not found"))).toBeNull();
   });
 

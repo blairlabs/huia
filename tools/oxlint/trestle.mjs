@@ -978,7 +978,7 @@ const designTokenColors = {
     type: "problem",
     docs: {
       description:
-        "UI colours use Lectern design tokens; Tailwind's default palette is unavailable.",
+        "UI colours use Trestle design tokens; Tailwind's default palette is unavailable.",
     },
   },
   create(context) {
@@ -1018,7 +1018,7 @@ const designTokenColors = {
         context.report({
           node,
           message:
-            "Use a Lectern semantic colour token or the explicit black/white tokens; define fixed output colours in their domain palette.",
+            "Use a Trestle semantic colour token or the explicit black/white tokens; define fixed output colours in their domain palette.",
         });
       }
     }
@@ -1035,7 +1035,7 @@ const designTokenColors = {
 };
 
 export default {
-  meta: { name: "lectern" },
+  meta: { name: "trestle" },
   rules: {
     "design-token-colors": designTokenColors,
     "shared-module-purity": sharedModulePurity,

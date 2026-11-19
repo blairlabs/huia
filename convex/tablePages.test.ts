@@ -14,7 +14,7 @@ import {
   joinWaitlistVerified,
   registerVerified,
   type TestConvexApp,
-} from "@/convex/test/lecternFixtures";
+} from "@/convex/test/trestleFixtures";
 import { TABLE_PAGE_SIZE } from "@/shared/table-page";
 
 const modules = import.meta.glob(["./**/*.ts", "!./**/*.test.ts"]);

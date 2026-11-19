@@ -3,7 +3,7 @@ import { convexTest } from "convex-test";
 import { expect, test } from "vite-plus/test";
 import { internal } from "@/convex/_generated/api";
 import schema from "@/convex/schema";
-import { insertEvent, insertOrganization, insertRegistration } from "@/convex/test/lecternFixtures";
+import { insertEvent, insertOrganization, insertRegistration } from "@/convex/test/trestleFixtures";
 
 const modules = import.meta.glob(["/convex/**/*.ts", "!/convex/**/*.test.ts"]);
 

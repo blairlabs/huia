@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vite-plus/test";
 import { publicPageHead, robotsTxt, sitemapXml } from "@/lib/seo";
 
-const APP_URL = "https://lectern.example/";
+const APP_URL = "https://trestle.example/";
 
 describe("publicPageHead", () => {
   it("emits the title, description, canonical, Open Graph and Twitter tags", () => {
@@ -18,7 +18,7 @@ describe("publicPageHead", () => {
       {
         "links": [
           {
-            "href": "https://lectern.example/events/quiz-night",
+            "href": "https://trestle.example/events/quiz-night",
             "rel": "canonical",
           },
         ],
@@ -39,7 +39,7 @@ describe("publicPageHead", () => {
             "property": "og:type",
           },
           {
-            "content": "https://lectern.example/events/quiz-night",
+            "content": "https://trestle.example/events/quiz-night",
             "property": "og:url",
           },
           {
@@ -104,7 +104,7 @@ describe("sitemapXml", () => {
       .toMatchInlineSnapshot(`
         "<?xml version="1.0" encoding="UTF-8"?>
         <urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">
-        <url><loc>https://lectern.example/events/quiz</loc><lastmod>2026-11-01T00:00:00.000Z</lastmod></url>
+        <url><loc>https://trestle.example/events/quiz</loc><lastmod>2026-11-01T00:00:00.000Z</lastmod></url>
         </urlset>
         "
       `);
@@ -120,7 +120,7 @@ describe("robotsTxt", () => {
       Disallow: /dev/
       Disallow: /auth/
 
-      Sitemap: https://lectern.example/sitemap.xml
+      Sitemap: https://trestle.example/sitemap.xml
       "
     `);
   });

@@ -26,7 +26,7 @@ export function AddToCalendarButton({
     if (startDate == null) return;
 
     const ics = buildEventIcs({
-      uid: `ticket-${accessToken}@lectern`,
+      uid: `ticket-${accessToken}@trestle`,
       title: event.name,
       schedule: { ...event, startDate },
       timeZone,

@@ -91,8 +91,8 @@ const config = defineConfig({
       "anti-slop/no-widen-then-assert": "error",
       "anti-slop/require-readable-spacing": "error",
       "anti-slop/require-safety-comment-for-type-assertion": "error",
-      "lectern/require-suppression-reason": "error",
-      "lectern/no-comments": "error",
+      "trestle/require-suppression-reason": "error",
+      "trestle/no-comments": "error",
       "no-unused-vars": "error",
       "no-underscore-dangle": "off",
       "no-await-in-loop": "off",
@@ -323,7 +323,7 @@ const config = defineConfig({
       "@tanstack/eslint-plugin-router",
       "eslint-plugin-react-you-might-not-need-an-effect",
       "eslint-plugin-regexp",
-      "./tools/oxlint/lectern.mjs",
+      "./tools/oxlint/trestle.mjs",
       {
         name: "anti-slop",
         specifier: "./tools/oxlint/anti-slop/index.ts",
@@ -354,7 +354,7 @@ const config = defineConfig({
                 "^(require|assertLocalDeployment|isLocalDeployment|getMembership|getCurrent(User|Membership)|get\\w*WithMembership)",
             },
           ],
-          "lectern/single-email-path": "error",
+          "trestle/single-email-path": "error",
           "typescript/no-restricted-types": [
             "error",
             {
@@ -402,14 +402,14 @@ const config = defineConfig({
       {
         files: ["src/**/*.ts", "src/**/*.tsx"],
         rules: {
-          "lectern/render-pure": "error",
-          "lectern/design-token-colors": "error",
+          "trestle/render-pure": "error",
+          "trestle/design-token-colors": "error",
           "react/only-export-components": ["error", { allowConstantExport: true }],
-          "lectern/text-and-row-primitives": "error",
-          "lectern/no-raw-controls": "error",
-          "lectern/no-bespoke-styles": "error",
-          "lectern/ui-library-feedback": "error",
-          "lectern/icon-alignment": "error",
+          "trestle/text-and-row-primitives": "error",
+          "trestle/no-raw-controls": "error",
+          "trestle/no-bespoke-styles": "error",
+          "trestle/ui-library-feedback": "error",
+          "trestle/icon-alignment": "error",
           "react-you-might-not-need-an-effect/no-derived-state": "error",
           "react-you-might-not-need-an-effect/no-chain-state-updates": "error",
           "react-you-might-not-need-an-effect/no-event-handler": "error",
@@ -500,7 +500,7 @@ const config = defineConfig({
         rules: {
           "@tanstack/router/route-param-names": "error",
           "@tanstack/router/create-route-property-order": "error",
-          "lectern/route-max-lines": "error",
+          "trestle/route-max-lines": "error",
           "react/only-export-components": "off",
         },
       },
@@ -515,7 +515,7 @@ const config = defineConfig({
           "src/features/printables/unit-*.tsx",
         ],
         rules: {
-          "lectern/no-number-coercion": "error",
+          "trestle/no-number-coercion": "error",
         },
       },
       {
@@ -532,15 +532,15 @@ const config = defineConfig({
           "jsx-a11y/click-events-have-key-events": "off",
           "jsx-a11y/no-noninteractive-element-interactions": "off",
           "jsx-a11y/label-has-associated-control": "off",
-          "lectern/text-and-row-primitives": "off",
-          "lectern/no-raw-controls": "off",
-          "lectern/no-bespoke-styles": "off",
+          "trestle/text-and-row-primitives": "off",
+          "trestle/no-raw-controls": "off",
+          "trestle/no-bespoke-styles": "off",
         },
       },
       {
         files: ["src/components/text.tsx", "src/components/text-link.tsx"],
         rules: {
-          "lectern/no-bespoke-styles": "off",
+          "trestle/no-bespoke-styles": "off",
         },
       },
       {
@@ -550,7 +550,7 @@ const config = defineConfig({
         },
       },
       {
-        files: ["tools/oxlint/lectern.mjs"],
+        files: ["tools/oxlint/trestle.mjs"],
         rules: {
           "anti-slop/no-runtime-typeof": "off",
           "typescript/no-unsafe-argument": "off",
@@ -561,7 +561,7 @@ const config = defineConfig({
         },
       },
       {
-        files: ["tools/oxlint/lectern.test.ts"],
+        files: ["tools/oxlint/trestle.test.ts"],
         rules: {
           "anti-slop/no-known-value-widening": "off",
           "anti-slop/no-runtime-typeof": "off",
@@ -571,7 +571,7 @@ const config = defineConfig({
       {
         files: ["shared/**/*.ts", "shared/**/*.tsx"],
         rules: {
-          "lectern/shared-module-purity": "error",
+          "trestle/shared-module-purity": "error",
           "no-restricted-imports": [
             "error",
             {

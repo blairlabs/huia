@@ -11,7 +11,7 @@ import {
   insertOrganization,
   insertAdmin,
   insertRegistration,
-} from "@/convex/test/lecternFixtures";
+} from "@/convex/test/trestleFixtures";
 
 const modules = import.meta.glob(["/convex/**/*.ts", "!/convex/**/*.test.ts"]);
 

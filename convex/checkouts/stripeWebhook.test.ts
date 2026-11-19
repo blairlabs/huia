@@ -10,7 +10,7 @@ import {
   insertOrganization,
   nextSubmissionKey,
   prepareVerified,
-} from "@/convex/test/lecternFixtures";
+} from "@/convex/test/trestleFixtures";
 
 const modules = import.meta.glob(["/convex/**/*.ts", "!/convex/**/*.test.ts"]);
 
@@ -167,7 +167,7 @@ function paidWebhookRequest(stripeSessionId: string, deployment?: string): Reque
         status: "complete",
         payment_status: "paid",
         payment_intent: "pi_payment_proof",
-        metadata: deployment ? { lecternDeployment: deployment } : {},
+        metadata: deployment ? { trestleDeployment: deployment } : {},
       },
     },
   });

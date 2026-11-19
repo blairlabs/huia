@@ -3,8 +3,8 @@ import { expect, test } from "vite-plus/test";
 import { api } from "@/convex/_generated/api";
 import schema from "@/convex/schema";
 import { POLICY_URL_MAX_CHARS } from "@/shared/limits";
-import { insertAdmin, insertEvent, insertOrganization } from "@/convex/test/lecternFixtures";
-import type { TestConvexApp } from "@/convex/test/lecternFixtures";
+import { insertAdmin, insertEvent, insertOrganization } from "@/convex/test/trestleFixtures";
+import type { TestConvexApp } from "@/convex/test/trestleFixtures";
 
 const modules = import.meta.glob(["./**/*.ts", "!./**/*.test.ts"]);
 

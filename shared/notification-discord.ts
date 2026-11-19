@@ -101,7 +101,7 @@ export function buildDiscordNotification(
       value: safeText(field.value, 1_024),
       inline: field.inline,
     })),
-    footer: { text: truncate("Lectern", FOOTER_LIMIT) },
+    footer: { text: truncate("Trestle", FOOTER_LIMIT) },
     timestamp: new Date(message.timestamp).toISOString(),
   };
 

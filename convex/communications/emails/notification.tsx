@@ -111,7 +111,7 @@ export async function renderNotificationVerificationEmail(args: {
         }
       >
         <Paragraph>
-          {`Enter this code in Lectern to start receiving notifications for ${name} at ${args.address}.`}
+          {`Enter this code in Trestle to start receiving notifications for ${name} at ${args.address}.`}
         </Paragraph>
         <Text className="my-4 text-3xl font-bold tracking-widest">{args.code}</Text>
         <Paragraph>{`The code expires in ${args.expiresInMinutes} minutes.`}</Paragraph>

@@ -16,7 +16,7 @@ The two category roles reuse GitHub's built-in labels: `bug` and `enhancement`.
 
 ## Creating the labels
 
-`ready-for-agent` and `wontfix` already exist on `blairlabs/lectern`. The rest still need creating:
+`ready-for-agent` and `wontfix` already exist on `blairlabs/trestle`. The rest still need creating:
 
 ```bash
 gh label create needs-triage --description "Maintainer needs to evaluate this issue"

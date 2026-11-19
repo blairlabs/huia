@@ -4,7 +4,7 @@ import { expect, test } from "vite-plus/test";
 import { api } from "@/convex/_generated/api";
 import type { Id } from "@/convex/_generated/dataModel";
 import schema from "@/convex/schema";
-import { insertAdmin, insertOrganization } from "@/convex/test/lecternFixtures";
+import { insertAdmin, insertOrganization } from "@/convex/test/trestleFixtures";
 import {
   deriveMembershipState,
   transitionMembership,

@@ -280,6 +280,8 @@ function linearToHex(value: number): string {
 }
 
 export function deriveDarkAccent(hex: string): string {
+  if (hex === "#000000") return "#ffffff";
+
   const { l, c, h } = hexToOklch(hex);
 
   return oklchToHex({ l: Math.max(l, 0.62), c, h });

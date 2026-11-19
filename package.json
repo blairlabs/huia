@@ -9,7 +9,7 @@
     "dev:convex": "node scripts/devConvex.ts",
     "db:seed": "node scripts/db.ts seed",
     "db:reset": "node scripts/db.ts reset",
-    "build": "vp build",
+    "build": "vp build .",
     "preview": "vp preview",
     "start": "node .output/server/index.mjs",
     "lint": "vp lint --deny-warnings --report-unused-disable-directives-severity=error",

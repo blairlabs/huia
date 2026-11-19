@@ -277,6 +277,21 @@ async function main(): Promise<void> {
     skipped.push("tests: no code, config or measured agent docs changed");
   }
 
+  const landingChanged = files.some(
+    (file) =>
+      file.startsWith("site/") ||
+      file === "src/styles.css" ||
+      file === "src/font-fallbacks.css" ||
+      file.startsWith("src/assets/fonts/"),
+  );
+
+  if (landingChanged) {
+    steps.push({
+      name: "landing page",
+      args: ["pnpm", "--filter", "huia-site", "build"],
+    });
+  }
+
   await acquireMachineLock(LOCK, ROOT, (holder) => {
     console.log(
       `check:changed: waiting for the run in ${holder.label} (pid ${holder.pid}); two at once exhaust memory.`,

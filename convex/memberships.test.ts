@@ -159,3 +159,52 @@ test("revoking an inactive membership is a no-op", async () => {
 
   expect(await membershipFor(t, org._id, memberId)).toMatchObject({ status: "inactive" });
 });
+
+test("people export pages cover every person once with their access status", async () => {
+  const { admin, memberId, asAdmin } = await setUpMemberships();
+
+  const first = await asAdmin.query(api.memberships.exportPage, {
+    paginationOpts: { numItems: 1, cursor: null },
+  });
+
+  const second = await asAdmin.query(api.memberships.exportPage, {
+    paginationOpts: { numItems: 1, cursor: first.continueCursor },
+  });
+
+  expect(first.isDone).toBe(false);
+  expect([...first.page, ...second.page].map(({ user }) => user._id).toSorted()).toEqual(
+    [admin._id, memberId].toSorted(),
+  );
+  expect(
+    [...first.page, ...second.page].find(({ user }) => user._id === admin._id)?.membership?.status,
+  ).toBe("active");
+  expect(
+    [...first.page, ...second.page].find(({ user }) => user._id === memberId)?.membership,
+  ).toBeNull();
+});
+
+test("people export requires admin access and bounds each page", async () => {
+  const { t, asAdmin } = await setUpMemberships();
+  const paginationOpts = { numItems: 50, cursor: null };
+
+  await expect(t.query(api.memberships.exportPage, { paginationOpts })).rejects.toThrow(
+    /authenticated|signed in|admin|access/i,
+  );
+  await expect(
+    t
+      .withIdentity({ subject: "invited-user" })
+      .query(api.memberships.exportPage, { paginationOpts }),
+  ).rejects.toThrow(/authenticated|signed in|admin|access/i);
+  await expect(
+    asAdmin.query(api.memberships.exportPage, { paginationOpts: { numItems: 501, cursor: null } }),
+  ).rejects.toThrow("Cannot export more than 500 people at once");
+});
+
+test("people export rejects cursor ranges that bypass the page size", async () => {
+  const { asAdmin } = await setUpMemberships();
+  const paginationOpts = { numItems: 1, cursor: null, endCursor: "range" };
+
+  await expect(asAdmin.query(api.memberships.exportPage, { paginationOpts })).rejects.toThrow(
+    /endCursor|extra field/i,
+  );
+});

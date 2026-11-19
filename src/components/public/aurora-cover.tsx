@@ -98,6 +98,7 @@ function compileShader(gl: WebGLRenderingContext, type: number, source: string) 
 
 function createRenderer(
   canvas: HTMLCanvasElement,
+  band: HTMLElement,
   start: number,
   onReady: (ready: boolean) => void,
 ) {
@@ -231,13 +232,11 @@ function createRenderer(
       canvas.clientWidth,
       Math.min(canvas.clientHeight, canvas.parentElement?.clientHeight ?? canvas.clientHeight),
     );
-    coverRows = Math.ceil(
-      tallestCoverRem *
-        Number.parseFloat(getComputedStyle(document.documentElement).fontSize) *
-        scale,
-    );
+    const rows = Math.ceil(band.getBoundingClientRect().height * scale);
+    const rowsChanged = rows !== coverRows;
+    coverRows = rows;
 
-    if (size === appliedSize) return;
+    if (size === appliedSize) return rowsChanged;
 
     appliedSize = size;
     canvas.width = width;
@@ -245,6 +244,8 @@ function createRenderer(
     gl?.viewport(0, 0, width, height);
     gl?.uniform2f(uniforms.resolution, canvas.width, canvas.height);
     gl?.uniform1f(uniforms.unit, scale);
+
+    return true;
   }
 
   function draw(now: number) {
@@ -287,7 +288,7 @@ function createRenderer(
       draw(now);
     }
 
-    frame = requestAnimationFrame(loop);
+    if (onScreen || !prismExitSettled) frame = requestAnimationFrame(loop);
   }
 
   function schedule() {
@@ -301,7 +302,9 @@ function createRenderer(
       return;
     }
 
-    if (onScreen && document.visibilityState === "visible") frame = requestAnimationFrame(loop);
+    if ((onScreen || !prismExitSettled) && document.visibilityState === "visible") {
+      frame = requestAnimationFrame(loop);
+    }
   }
 
   function redraw() {
@@ -322,19 +325,23 @@ function createRenderer(
   syncColors();
 
   const resizeObserver = new ResizeObserver(() => {
-    resizePending = true;
+    if (!onScreen || document.visibilityState !== "visible") {
+      resizePending = true;
+      schedule();
 
-    if (onScreen && document.visibilityState === "visible") {
-      const now = performance.now();
-      lastDraw = now;
-      draw(now);
+      return;
     }
 
+    if (!resize()) return;
+
+    const now = performance.now();
+    lastDraw = now;
+    draw(now);
     schedule();
   });
 
   resizeObserver.observe(canvas);
-  resizeObserver.observe(document.documentElement);
+  resizeObserver.observe(band);
 
   const visibilityObserver = new IntersectionObserver(([entry]) => {
     onScreen = entry.isIntersecting;
@@ -379,19 +386,21 @@ export function AuroraCover({
   className?: string;
 }) {
   const canvasRef = useRef<HTMLCanvasElement>(null);
+  const bandRef = useRef<HTMLDivElement>(null);
   const [ready, setReady] = useState(false);
 
   useEffect(() => {
     const canvas = canvasRef.current;
+    const band = bandRef.current;
 
-    if (!canvas) return;
+    if (!canvas || !band) return;
 
     const start = performance.now();
-    let dispose = createRenderer(canvas, start, setReady);
+    let dispose = createRenderer(canvas, band, start, setReady);
 
     const restore = () => {
       dispose?.();
-      dispose = createRenderer(canvas, start, setReady);
+      dispose = createRenderer(canvas, band, start, setReady);
     };
 
     const allowRestore = (event: Event) => event.preventDefault();
@@ -420,6 +429,11 @@ export function AuroraCover({
         data-ready={ready ? "" : undefined}
         style={{ minHeight: `${tallestCoverRem}rem` }}
         className="h-lvh w-full opacity-0 data-ready:opacity-100"
+      />
+      <div
+        ref={bandRef}
+        style={{ height: `${tallestCoverRem}rem` }}
+        className="absolute top-0 left-0 w-0"
       />
     </div>
   );

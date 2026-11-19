@@ -15,7 +15,10 @@ trustPolicy: no-downgrade
 # Force semver, which transitive deps (e.g. @babel/core's ^6) resolve to old,
 # pre-provenance releases, up to a version that carries npm provenance attestation,
 # so it satisfies trustPolicy without a trustPolicyExclude entry.
+# Keep @react-pdf/font and pdfkit on fontkit 3 so badge preview measurement and
+# PDF rendering share one fontkit bundle and identical font metrics.
 overrides:
+  fontkit: "^3.0.0"
   semver: "^7.8.5"
   vite@*: "catalog:"
 catalog:

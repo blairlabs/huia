@@ -151,6 +151,22 @@ describe("badge layout", () => {
     expect(text.lineTopY).toBeCloseTo(text.baselineY - metrics.ascentPt, 9);
   });
 
+  it("loads and measures every badge font family including WOFF2 and Latin Extended glyphs", async () => {
+    for (const fontFamily of ["Geist", "Geist Mono", "Geist Serif"] as const) {
+      const config = { ...DEFAULT_BADGE_CONFIG, lines: [line({ fontFamily, fontWeight: 400 })] };
+      const { layout, measure } = await layoutFor(config, NO_BRANDING, person("Māori AV"));
+      const [text] = layout.texts;
+      const metrics = measure(text.text, text);
+
+      expect(text.text).toBe("Māori AV");
+      expect(metrics.widthPt).toBeGreaterThan(0);
+      expect(metrics.ascentPt).toBeGreaterThan(0);
+      expect(metrics.descentPt).toBeGreaterThan(0);
+      expect(metrics.capHeightPt).toBeGreaterThan(0);
+      expect(text.lineTopY).toBeCloseTo(text.baselineY - metrics.ascentPt, 9);
+    }
+  });
+
   it("stacks the logo below the accent and the top lines one spacing below the logo", async () => {
     const config: BadgeConfig = {
       ...DEFAULT_BADGE_CONFIG,

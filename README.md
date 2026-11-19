@@ -1,5 +1,7 @@
 <div align="center">
 
+<a href="https://huia.app"><img src="./public/icon-512.png" width="80" height="80" alt="Huia" /></a>
+
 # Huia
 
 Event registration and ticketing for your organisation.

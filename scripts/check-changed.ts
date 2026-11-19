@@ -20,7 +20,7 @@ const CONFIG =
   /^(?:package\.json|pnpm-lock\.yaml|pnpm-workspace\.yaml|vite\.config\.ts|vitest\.config\.ts|tsconfig\.json|convex\/tsconfig\.json|shared\/tsconfig\.json|tools\/oxlint\/tsconfig\.anti-slop\.json|\.fallowrc\.json)$/u;
 
 const FORMAT_IGNORED =
-  /^\.agents\/|^\.claude\/|^tools\/oxlint\/anti-slop\/|_generated\/|^src\/routeTree\.gen\.ts$/u;
+  /^\.agents\/|^\.claude\/|^tools\/oxlint\/anti-slop\/|_generated\/|^src\/routeTree\.gen\.ts$|^site\/pnpm-lock\.yaml$/u;
 
 const ANTI_SLOP_TSCONFIG = "tools/oxlint/tsconfig.anti-slop.json";
 const CACHE = path.join(ROOT, "node_modules/.cache/check-changed.json");
@@ -288,7 +288,7 @@ async function main(): Promise<void> {
   if (landingChanged) {
     steps.push({
       name: "landing page",
-      args: ["pnpm", "--filter", "huia-site", "build"],
+      args: ["pnpm", "-C", "site", "build"],
     });
   }
 
@@ -317,6 +317,15 @@ async function main(): Promise<void> {
   if (results.some((result) => result.outcome === "TIMEOUT")) {
     summary.push(
       "  TIMEOUT means the step was killed, not that it failed. Raise CHECK_CHANGED_TIMEOUT or lower CHECK_CHANGED_CONCURRENCY.",
+    );
+  }
+
+  if (
+    results.some((result) => result.outcome !== "pass") &&
+    !existsSync(path.join(ROOT, "site", "node_modules", "astro", "package.json"))
+  ) {
+    summary.push(
+      "  Install the landing page dependencies with pnpm -C site install --frozen-lockfile.",
     );
   }
 

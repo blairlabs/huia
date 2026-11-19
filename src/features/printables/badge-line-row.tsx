@@ -1,7 +1,5 @@
-import { useSortable } from "@dnd-kit/sortable";
-import { CSS } from "@dnd-kit/utilities";
+import type { ReactNode } from "react";
 import { BoldIcon, BracesIcon, SlidersHorizontalIcon, Trash2Icon } from "lucide-react";
-import type { DraggableAttributes, DraggableSyntheticListeners } from "@dnd-kit/core";
 import { Button } from "@/components/ui/button";
 import { InlineFieldError } from "@/components/forms/field-errors";
 import { SegmentedChoice } from "@/components/forms/segmented-choice";
@@ -17,7 +15,6 @@ import {
   SelectValue,
 } from "@/components/ui/select";
 import { Row, Stack } from "@/components/layout";
-import { SortableDragHandle } from "@/components/sortable-drag-handle";
 import { cn } from "@/lib/utils";
 import {
   DEFAULT_LINE_TEXT_COLOR,
@@ -80,8 +77,7 @@ function BadgeLineHeaderRow({
   fields,
   fontOptions,
   fontSizeIssue,
-  dragAttributes,
-  dragListeners,
+  handle,
   onUpdate,
   onDelete,
   onAppendVariable,
@@ -90,15 +86,14 @@ function BadgeLineHeaderRow({
   fields: Field[];
   fontOptions: readonly string[];
   fontSizeIssue?: string;
-  dragAttributes: DraggableAttributes;
-  dragListeners: DraggableSyntheticListeners;
+  handle: ReactNode;
   onUpdate: (patch: Partial<BadgeLine>) => void;
   onDelete: () => void;
   onAppendVariable: (variable: string) => void;
 }) {
   return (
     <Row gap={2} className="items-center">
-      <SortableDragHandle attributes={dragAttributes} listeners={dragListeners} />
+      {handle}
       <Input
         value={line.template}
         onChange={(e) => onUpdate({ template: e.target.value })}
@@ -277,7 +272,7 @@ function BadgeLineAppearancePopover({
         aria-label="Line appearance settings"
       >
         <SlidersHorizontalIcon />
-        Appearance
+        <span className="max-sm:hidden">Appearance</span>
       </PopoverTrigger>
       <PopoverPopup align="end" className="w-80">
         <BadgeLineStyleControls
@@ -291,9 +286,10 @@ function BadgeLineAppearancePopover({
   );
 }
 
-export function SortableBadgeLine({
+export function BadgeLineRow({
   line,
   lineIndex,
+  handle,
   fieldIssue,
   fields,
   fontOptions,
@@ -303,6 +299,7 @@ export function SortableBadgeLine({
 }: {
   line: BadgeLine;
   lineIndex: number;
+  handle: ReactNode;
   fieldIssue: (path: string) => string | undefined;
   fields: Field[];
   fontOptions: readonly string[];
@@ -310,17 +307,7 @@ export function SortableBadgeLine({
   onDelete: () => void;
   onAppendVariable: (variable: string) => void;
 }) {
-  const { attributes, listeners, setNodeRef, transform, transition, isDragging } = useSortable({
-    id: line.id,
-  });
-
-  const style = {
-    transform: CSS.Transform.toString(transform),
-    transition,
-  };
-
-  const fontSizePath = `lines.${lineIndex}.fontSizePt`;
-  const fontSizeIssue = fieldIssue(fontSizePath);
+  const fontSizeIssue = fieldIssue(`lines.${lineIndex}.fontSizePt`);
 
   const lineIssue =
     fontSizeIssue ??
@@ -329,19 +316,13 @@ export function SortableBadgeLine({
     fieldIssue(`lines.${lineIndex}.textColor`);
 
   return (
-    <Stack
-      ref={setNodeRef}
-      style={style}
-      gap={2}
-      className={cn("rounded-lg border p-2", isDragging && "z-10 shadow-lg")}
-    >
+    <Stack gap={2} className="py-2.5 pr-4 pl-2">
       <BadgeLineHeaderRow
         line={line}
         fields={fields}
         fontOptions={fontOptions}
         fontSizeIssue={fontSizeIssue}
-        dragAttributes={attributes}
-        dragListeners={listeners}
+        handle={handle}
         onUpdate={onUpdate}
         onDelete={onDelete}
         onAppendVariable={onAppendVariable}

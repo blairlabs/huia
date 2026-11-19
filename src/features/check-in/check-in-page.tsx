@@ -7,9 +7,13 @@ import { PrinterIcon, SearchIcon, UserSearchIcon } from "lucide-react";
 import { api } from "@/convex/_generated/api";
 import type { Id } from "@/convex/_generated/dataModel";
 import { Button } from "@/components/ui/button";
-import { Card, CardPanel, CardHeader, CardTitle } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
 import { Row, Stack } from "@/components/layout";
+import {
+  SettingsGroup,
+  SettingsPage,
+  SettingsSection,
+} from "@/components/settings/settings-layout";
 import { TicketStatusBadge } from "@/features/tickets/ticket-status-badge";
 import { Text } from "@/components/text";
 import { UndoCheckInDialog } from "@/features/check-in/undo-check-in-dialog";
@@ -88,42 +92,38 @@ export function CheckInPage() {
   const results = matches ?? [];
 
   return (
-    <Stack gap={6}>
-      <Text variant="title">Check-in</Text>
+    <SettingsPage
+      title="Check-in"
+      description="Scan a Ticket's QR code, or find a Participant by name or email."
+      autoSave={false}
+      className="max-w-none"
+    >
+      <div className="grid items-start gap-10 lg:grid-cols-2 lg:gap-8">
+        <SettingsSection title="Scan QR code">
+          <QrScanner onScan={handleScan} />
+        </SettingsSection>
 
-      <div className="grid gap-6 lg:grid-cols-2">
-        <Card>
-          <CardHeader>
-            <CardTitle>Scan QR code</CardTitle>
-          </CardHeader>
-          <CardPanel>
-            <QrScanner onScan={handleScan} />
-          </CardPanel>
-        </Card>
-
-        <Card>
-          <CardHeader>
-            <CardTitle>Manual lookup</CardTitle>
-          </CardHeader>
-          <CardPanel>
-            <Stack gap={3}>
-              <Input
-                placeholder="Search by name or email"
-                value={search}
-                onChange={(e) => setSearch(e.target.value)}
-              />
-              <Stack gap={2} className="max-h-96 overflow-auto">
+        <SettingsSection title="Manual lookup">
+          <Input
+            aria-label="Search Participants"
+            placeholder="Search by name or email"
+            value={search}
+            onChange={(e) => setSearch(e.target.value)}
+          />
+          <SettingsGroup>
+            {results.length > 0 ? (
+              <div className="max-h-96 divide-y overflow-auto">
                 {results.map((reg) => {
                   const isCheckedIn = reg.ticket?.checkIn.kind === "checked-in";
 
                   return (
-                    <Row key={reg._id} className="justify-between rounded-md border p-2">
+                    <Row key={reg._id} gap={3} className="justify-between px-4 py-3">
                       <Stack gap={0} className="min-w-0">
                         <Row gap={2}>
-                          <span className="text-sm font-medium">{reg.attendeeName}</span>
+                          <span className="truncate text-sm font-medium">{reg.attendeeName}</span>
                           <TicketStatusBadge restriction={reg.ticket?.restriction} />
                         </Row>
-                        <Text variant="caption" as="span">
+                        <Text variant="caption" as="span" className="truncate">
                           {reg.attendeeEmail}
                         </Text>
                       </Stack>
@@ -167,19 +167,19 @@ export function CheckInPage() {
                     </Row>
                   );
                 })}
-                {isSearching ? (
-                  <Text variant="muted" className="py-8 text-center">
-                    Searching…
-                  </Text>
-                ) : null}
-                {!isSearching && results.length === 0 ? (
-                  <ManualLookupEmptyState searching={hasSearch} />
-                ) : null}
-              </Stack>
-            </Stack>
-          </CardPanel>
-        </Card>
+              </div>
+            ) : null}
+            {isSearching ? (
+              <Text variant="muted" className="py-8 text-center">
+                Searching…
+              </Text>
+            ) : null}
+            {!isSearching && results.length === 0 ? (
+              <ManualLookupEmptyState searching={hasSearch} />
+            ) : null}
+          </SettingsGroup>
+        </SettingsSection>
       </div>
-    </Stack>
+    </SettingsPage>
   );
 }

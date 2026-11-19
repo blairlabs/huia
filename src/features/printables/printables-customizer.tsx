@@ -1,7 +1,6 @@
 import { useMemo } from "react";
 import { useSelector } from "@tanstack/react-form";
 import type { Id } from "@/convex/_generated/dataModel";
-import { Stack } from "@/components/layout";
 import { withForm } from "@/components/forms/form";
 import { FloatingFormSubmit } from "@/components/forms/floating-form-submit";
 import { hasUnsavedChanges } from "@/hooks/use-synced-form";
@@ -12,14 +11,11 @@ import type {
   PrintablesFormApi,
   SponsorLogo,
 } from "@/features/printables/printables-form-props";
-import { SheetSettingsCard } from "@/features/printables/sheet-settings-card";
-import { BadgeDimensionsCard } from "@/features/printables/badge-dimensions-card";
-import { BadgeLinesCard } from "@/features/printables/badge-lines-card";
-import {
-  OrgLogoSettingsCard,
-  SponsorLogosSettingsCard,
-} from "@/features/printables/logo-settings-card";
-import { AccentCard } from "@/features/printables/accent-card";
+import { SettingsGroup, SettingsSection } from "@/components/settings/settings-layout";
+import { BadgeLayoutSection } from "@/features/printables/badge-layout-section";
+import { BadgeLinesSection } from "@/features/printables/badge-lines-section";
+import { OrgLogoRows, SponsorLogoRows } from "@/features/printables/logo-settings-rows";
+import { AccentColourRows } from "@/features/printables/accent-colour-rows";
 
 export const PrintablesCustomizer = withForm({
   defaultValues: DEFAULT_BADGE_CONFIG,
@@ -62,25 +58,28 @@ export const PrintablesCustomizer = withForm({
         }}
       >
         <form.AppForm>
-          <Stack gap={6}>
-            <SheetSettingsCard config={config} form={formApi} />
-            <BadgeDimensionsCard config={config} form={formApi} {...validation} />
-            <BadgeLinesCard config={config} form={formApi} fields={fields} {...validation} />
-            <OrgLogoSettingsCard config={config} form={formApi} {...validation} />
-            <SponsorLogosSettingsCard
-              config={config}
-              form={formApi}
-              eventId={eventId}
-              sponsorLogos={sponsorLogos}
-              templateSaved={templateSaved}
-              {...validation}
-            />
-            <AccentCard
-              config={config}
-              form={formApi}
-              orgAccentColor={orgAccentColor}
-              {...validation}
-            />
+          <div className="flex flex-col gap-10">
+            <BadgeLayoutSection config={config} form={formApi} {...validation} />
+            <BadgeLinesSection config={config} form={formApi} fields={fields} {...validation} />
+            <SettingsSection title="Branding">
+              <SettingsGroup>
+                <OrgLogoRows config={config} form={formApi} {...validation} />
+                <SponsorLogoRows
+                  config={config}
+                  form={formApi}
+                  eventId={eventId}
+                  sponsorLogos={sponsorLogos}
+                  templateSaved={templateSaved}
+                  {...validation}
+                />
+                <AccentColourRows
+                  config={config}
+                  form={formApi}
+                  orgAccentColor={orgAccentColor}
+                  {...validation}
+                />
+              </SettingsGroup>
+            </SettingsSection>
 
             <form.Subscribe
               selector={(state) => ({
@@ -99,7 +98,7 @@ export const PrintablesCustomizer = withForm({
                 />
               )}
             </form.Subscribe>
-          </Stack>
+          </div>
         </form.AppForm>
       </form>
     );

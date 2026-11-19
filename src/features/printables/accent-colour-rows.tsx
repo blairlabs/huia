@@ -1,5 +1,3 @@
-import { Card, CardAction, CardPanel, CardHeader, CardTitle } from "@/components/ui/card";
-import { Label } from "@/components/ui/label";
 import {
   Select,
   SelectItem,
@@ -7,12 +5,13 @@ import {
   SelectTrigger,
   SelectValue,
 } from "@/components/ui/select";
-import { Switch } from "@/components/ui/switch";
-import { Stack } from "@/components/layout";
+import { SettingsRow } from "@/components/settings/settings-layout";
 import { DEFAULT_LINE_TEXT_COLOR } from "@/features/printables/badge-layout";
 import { ColorPicker, colorPickerSwatchValue } from "@/components/ui/color-picker";
 import { HEX_COLOR } from "@/shared/color";
 import { InlineFieldError } from "@/components/forms/field-errors";
+import { Stack } from "@/components/layout";
+import { SwitchSettingRow } from "@/features/printables/printables-setting-rows";
 import { isBadgeAccentColorSource, type BadgeConfig } from "@/features/printables/printable-types";
 import type {
   PrintablesFormApi,
@@ -60,8 +59,7 @@ function AccentColorSourceSelect({
   orgAccentColor: string;
 }) {
   return (
-    <Stack gap={2}>
-      <Label htmlFor="accent-colour-source">Accent colour</Label>
+    <SettingsRow label="Colour" htmlFor="accent-colour-source" control="narrow">
       <Select
         items={ACCENT_SOURCE_OPTIONS}
         value={config.accentColorSource}
@@ -82,7 +80,7 @@ function AccentColorSourceSelect({
           ))}
         </SelectPopup>
       </Select>
-    </Stack>
+    </SettingsRow>
   );
 }
 
@@ -90,31 +88,35 @@ function AccentCustomColorPicker({
   config,
   form,
   orgAccentColor,
+  issue,
 }: {
   config: BadgeConfig;
   form: PrintablesFormApi;
   orgAccentColor: string;
+  issue: string | undefined;
 }) {
   if (config.accentColorSource !== "custom") {
     return null;
   }
 
   return (
-    <Stack gap={2}>
-      <Label htmlFor="accent-colour">Colour</Label>
-      <ColorPicker
-        id="accent-colour"
-        value={config.accentColorOverride ?? orgAccentColor}
-        fallbackColor={colorPickerSwatchValue(orgAccentColor, DEFAULT_LINE_TEXT_COLOR)}
-        onChange={(next) => form.setFieldValue("accentColorOverride", next)}
-        swatchAriaLabel="Custom accent colour"
-        hexAriaLabel="Custom accent colour hex code"
-      />
-    </Stack>
+    <SettingsRow label="Custom colour" htmlFor="accent-colour" control="narrow">
+      <Stack gap={2}>
+        <ColorPicker
+          id="accent-colour"
+          value={config.accentColorOverride ?? orgAccentColor}
+          fallbackColor={colorPickerSwatchValue(orgAccentColor, DEFAULT_LINE_TEXT_COLOR)}
+          onChange={(next) => form.setFieldValue("accentColorOverride", next)}
+          swatchAriaLabel="Custom accent colour"
+          hexAriaLabel="Custom accent colour hex code"
+        />
+        <InlineFieldError message={issue} />
+      </Stack>
+    </SettingsRow>
   );
 }
 
-export function AccentCard({
+export function AccentColourRows({
   config,
   form,
   orgAccentColor,
@@ -123,34 +125,26 @@ export function AccentCard({
   config: BadgeConfig;
   form: PrintablesFormApi;
   orgAccentColor: string;
-} & PrintablesValidationProps) {
+} & Pick<PrintablesValidationProps, "fieldIssue">) {
   return (
-    <Card>
-      <CardHeader>
-        <CardTitle>Accent colour</CardTitle>
-        <CardAction>
-          <form.AppField name="accentEnabled">
-            {(field) => (
-              <Switch
-                id="accent-enabled"
-                aria-label="Accent colour"
-                checked={Boolean(field.state.value)}
-                onBlur={field.handleBlur}
-                onCheckedChange={(checked) => field.handleChange(checked)}
-              />
-            )}
-          </form.AppField>
-        </CardAction>
-      </CardHeader>
+    <>
+      <SwitchSettingRow
+        label="Accent colour"
+        name="accentEnabled"
+        id="accent-enabled"
+        form={form}
+      />
       {config.accentEnabled ? (
-        <CardPanel>
-          <Stack gap={4}>
-            <AccentColorSourceSelect config={config} form={form} orgAccentColor={orgAccentColor} />
-            <AccentCustomColorPicker config={config} form={form} orgAccentColor={orgAccentColor} />
-            <InlineFieldError message={fieldIssue("accentColorOverride")} />
-          </Stack>
-        </CardPanel>
+        <>
+          <AccentColorSourceSelect config={config} form={form} orgAccentColor={orgAccentColor} />
+          <AccentCustomColorPicker
+            config={config}
+            form={form}
+            orgAccentColor={orgAccentColor}
+            issue={fieldIssue("accentColorOverride")}
+          />
+        </>
       ) : null}
-    </Card>
+    </>
   );
 }

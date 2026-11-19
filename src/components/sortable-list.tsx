@@ -144,7 +144,7 @@ export function SortableList<T, Id extends UniqueIdentifier>({
   getId: (item: T) => Id;
   getLabel: (item: T) => string;
   disabled?: boolean;
-  onReorder: (ids: Id[]) => Promise<void>;
+  onReorder: (ids: Id[]) => void | Promise<void>;
   errorLabel: string;
   renderItem: (item: T, handle: ReactNode) => ReactNode;
   renderOverlay: (item: T, handle: ReactNode) => ReactNode;

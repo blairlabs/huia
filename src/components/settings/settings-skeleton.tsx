@@ -14,22 +14,34 @@ function SettingsRowSkeleton() {
   );
 }
 
+export function SettingsSectionSkeleton({ rows }: { rows: number }) {
+  return (
+    <section className="flex flex-col gap-3">
+      <LineSkeleton className="text-sm font-medium w-24" />
+      <SettingsGroup>
+        {Array.from({ length: rows }, (_row, rowIndex) => (
+          <SettingsRowSkeleton key={rowIndex} />
+        ))}
+      </SettingsGroup>
+    </section>
+  );
+}
+
+export function SettingsHeaderSkeleton() {
+  return (
+    <div className="flex flex-col gap-1.5">
+      <LineSkeleton className="text-xl font-semibold tracking-tight w-36" />
+      <LineSkeleton className="text-sm w-72 max-w-full" />
+    </div>
+  );
+}
+
 export function SettingsPageSkeleton({ sections }: { sections: readonly number[] }) {
   return (
     <div className="mx-auto flex w-full max-w-3xl flex-col gap-10 px-0 py-2 sm:px-2 sm:py-4">
-      <div className="flex flex-col gap-1.5">
-        <LineSkeleton className="text-xl font-semibold tracking-tight w-36" />
-        <LineSkeleton className="text-sm w-72 max-w-full" />
-      </div>
+      <SettingsHeaderSkeleton />
       {Array.from({ length: sections.length }, (_, sectionIndex) => (
-        <section key={sectionIndex} className="flex flex-col gap-3">
-          <LineSkeleton className="text-sm font-medium w-24" />
-          <SettingsGroup>
-            {Array.from({ length: sections[sectionIndex] ?? 0 }, (_row, rowIndex) => (
-              <SettingsRowSkeleton key={rowIndex} />
-            ))}
-          </SettingsGroup>
-        </section>
+        <SettingsSectionSkeleton key={sectionIndex} rows={sections[sectionIndex] ?? 0} />
       ))}
     </div>
   );

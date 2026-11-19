@@ -10,10 +10,12 @@ import { api } from "@/convex/_generated/api";
 import type { Id } from "@/convex/_generated/dataModel";
 import { Alert } from "@/components/ui/alert";
 import { Button } from "@/components/ui/button";
-import { Card, CardPanel, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { Spinner } from "@/components/ui/spinner";
-import { Stack } from "@/components/layout";
-import { Text } from "@/components/text";
+import {
+  SettingsGroup,
+  SettingsPage,
+  SettingsSection,
+} from "@/components/settings/settings-layout";
 import { PrintablesSkeleton } from "@/features/printables/printables-skeleton";
 import { PrintablesCustomizer } from "@/features/printables/printables-customizer";
 import { generateBadgePdfBlob } from "@/features/printables/pdf/generate-pdf";
@@ -210,14 +212,14 @@ function PrintablesEditor({
   }
 
   return (
-    <Stack gap={6}>
-      <Stack gap={1}>
-        <Text variant="title">Printables</Text>
-        <Text variant="muted">Design the Badge Template for this Event&apos;s Participants.</Text>
-      </Stack>
-
-      <div className="grid items-start gap-6 lg:grid-cols-[1fr_22rem]">
-        <Stack gap={6} className="min-w-0">
+    <SettingsPage
+      title="Printables"
+      description="Design the Badge Template for this Event's Participants."
+      autoSave={false}
+      className="max-w-none"
+    >
+      <div className="grid items-start gap-10 lg:grid-cols-[1fr_22rem] lg:gap-8">
+        <div className="min-w-0">
           <PrintablesCustomizer
             form={form}
             eventId={eventId}
@@ -232,69 +234,67 @@ function PrintablesEditor({
               <UnsavedChangesGuard when={hasChanges} onDiscard={() => form.reset()} />
             )}
           </form.Subscribe>
-        </Stack>
+        </div>
 
-        <Stack gap={6} className="lg:sticky lg:top-6 self-start">
-          <Card>
-            <CardHeader>
-              <CardTitle>Preview</CardTitle>
-            </CardHeader>
-            <CardPanel className="flex flex-col gap-4">
-              <PreviewParticipantPicker
-                eventId={eventId}
-                fields={fields}
-                participants={participants}
-                value={previewParticipant}
-                onChange={setPickedParticipant}
-              />
-              <form.Subscribe selector={(state) => state.values}>
-                {(liveConfig) => (
-                  <Suspense
-                    fallback={
-                      <div className="flex justify-center py-8">
-                        <Spinner />
-                      </div>
-                    }
-                  >
-                    <BadgePreview
-                      branding={brandingFor(liveConfig)}
-                      config={liveConfig}
-                      participant={previewParticipant}
-                    />
-                  </Suspense>
-                )}
-              </form.Subscribe>
-            </CardPanel>
-          </Card>
+        <div className="flex flex-col gap-10 lg:sticky lg:top-6">
+          <SettingsSection title="Preview">
+            <SettingsGroup>
+              <div className="flex flex-col gap-4 p-4">
+                <PreviewParticipantPicker
+                  eventId={eventId}
+                  fields={fields}
+                  participants={participants}
+                  value={previewParticipant}
+                  onChange={setPickedParticipant}
+                />
+                <form.Subscribe selector={(state) => state.values}>
+                  {(liveConfig) => (
+                    <Suspense
+                      fallback={
+                        <div className="flex justify-center py-8">
+                          <Spinner />
+                        </div>
+                      }
+                    >
+                      <BadgePreview
+                        branding={brandingFor(liveConfig)}
+                        config={liveConfig}
+                        participant={previewParticipant}
+                      />
+                    </Suspense>
+                  )}
+                </form.Subscribe>
+              </div>
+            </SettingsGroup>
+          </SettingsSection>
 
-          <Card>
-            <CardHeader>
-              <CardTitle>Print</CardTitle>
-              <CardDescription>
-                A test sheet uses your current edits. All badges use the saved Badge Template.
-              </CardDescription>
-            </CardHeader>
-            <CardPanel className="flex flex-col gap-3">
-              {draftError ? <Alert variant="error">{draftError}</Alert> : null}
-              <Button
-                variant="outline"
-                onClick={() => void printTestSheet()}
-                disabled={busy || draftError !== null}
-              >
-                <FileCheckIcon />
-                {printingTestSheet ? "Printing…" : "Print test sheet"}
-              </Button>
-              <Button
-                onClick={() => void printBadges({ kind: "all" }, "print")}
-                disabled={busy || participantCount === 0}
-              >
-                <PrinterIcon />
-                {batchOutput === "print" ? "Printing…" : `Print all badges (${participantCount})`}
-              </Button>
-            </CardPanel>
-          </Card>
-        </Stack>
+          <SettingsSection
+            title="Print"
+            description="A test sheet uses your current edits. All badges use the saved Badge Template."
+          >
+            <SettingsGroup>
+              <div className="flex flex-col gap-3 p-4">
+                {draftError ? <Alert variant="error">{draftError}</Alert> : null}
+                <Button
+                  variant="outline"
+                  onClick={() => void printTestSheet()}
+                  disabled={busy || draftError !== null}
+                >
+                  <FileCheckIcon />
+                  {printingTestSheet ? "Printing…" : "Print test sheet"}
+                </Button>
+                <Button
+                  onClick={() => void printBadges({ kind: "all" }, "print")}
+                  disabled={busy || participantCount === 0}
+                >
+                  <PrinterIcon />
+                  {batchOutput === "print" ? "Printing…" : `Print all badges (${participantCount})`}
+                </Button>
+              </div>
+            </SettingsGroup>
+          </SettingsSection>
+        </div>
       </div>
-    </Stack>
+    </SettingsPage>
   );
 }

@@ -10,6 +10,8 @@ Event registration and ticketing for your organisation.
 
 </div>
 
+![Lectern's dark-mode dashboard showing registrations and upcoming events](docs/assets/lectern-dashboard-dark.png)
+
 > [!WARNING]
 > Early days. The schema changes without migrations, and things will break.
 
@@ -35,7 +37,7 @@ Price mattered most. Even with sponsors, we charged students about $40 a ticket.
 
 Every registration meant a lot to us. These were students giving up a weekend for an academic debate event, and some drove an hour to get there.
 
-Lectern puts it all in one place that anyone on the team can use. It runs on a $5 server. Beyond that, each ticket costs [Stripe's card fee](https://stripe.com/nz/pricing), and email costs cents once [Amazon SES support](https://github.com/blairlabs/lectern/issues/184) lands.
+Lectern puts it all in one place that anyone on the team can use. It runs on a $5 server. Beyond that, each ticket costs [Stripe's card fee](https://stripe.com/nz/pricing), and email costs cents.
 
 ## What it does
 
@@ -49,5 +51,3 @@ Lectern puts it all in one place that anyone on the team can use. It runs on a $
 
 [GLOSSARY.md](GLOSSARY.md) defines the domain language.
 [docs/error-tracking.md](docs/error-tracking.md) sets up optional error tracking for the browser and Convex.
-
-Banner photo by [Headway](https://unsplash.com/photos/crowd-of-people-sitting-on-chairs-inside-room-F2KRf_QfCqw) on Unsplash.

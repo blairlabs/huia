@@ -1,6 +1,6 @@
 {
   "include": ["**/*.ts", "**/*.tsx", "vite.config.ts"],
-  "exclude": ["convex"],
+  "exclude": ["convex", "site"],
   "compilerOptions": {
     "target": "ES2022",
     "jsx": "react-jsx",

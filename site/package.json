@@ -1,0 +1,21 @@
+{
+  "name": "huia-site",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "dev": "pnpm og && astro dev",
+    "build": "pnpm og && ASTRO_TELEMETRY_DISABLED=1 astro build",
+    "preview": "ASTRO_TELEMETRY_DISABLED=1 astro preview",
+    "og": "node --experimental-strip-types src/render-open-graph-image.ts"
+  },
+  "dependencies": {
+    "@resvg/resvg-js": "^2.6.2",
+    "@tailwindcss/vite": "^4.3.5",
+    "astro": "^7.4.12",
+    "satori": "^0.63.2",
+    "tailwindcss": "^4.3.5"
+  },
+  "devDependencies": {
+    "@types/node": "^26.6.6"
+  }
+}

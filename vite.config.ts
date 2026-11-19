@@ -65,6 +65,7 @@ const config = defineConfig({
       ".agents/**",
       ".claude/**",
       "tools/oxlint/anti-slop/**",
+      "site/**",
     ],
     rules: {
       "oxc/no-accumulating-spread": "error",

@@ -26,6 +26,10 @@ todos.json
 .claude/worktrees
 .plans
 
+# static landing page build output
+site/.astro
+site/public/og.png
+
 # local dev: generated emulator seeds
 .dev/
 .vitest/

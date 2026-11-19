@@ -9,14 +9,9 @@ import type { Id } from "@/convex/_generated/dataModel";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
-import {
-  Table,
-  TableBody,
-  TableCell,
-  TableHead,
-  TableHeader,
-  TableRow,
-} from "@/components/ui/table";
+import { type ColumnDef, useTable } from "@tanstack/react-table";
+import { dataTableFeatures, type DataTableFeatures } from "@/components/ui/data-table";
+import { DataTablePage } from "@/components/data-table/data-table-page";
 import { Row, Stack } from "@/components/layout";
 import { EntityAvatar } from "@/components/entity-avatar";
 import { ActionConfirmationDialog } from "@/components/action-confirmation-dialog";
@@ -113,6 +108,53 @@ function RevokeButton({ membershipId, name }: { membershipId: Id<"memberships">;
   );
 }
 
+function accessColumns(currentUserId: string): ColumnDef<DataTableFeatures, Person>[] {
+  return [
+    {
+      id: "person",
+      header: "Person",
+      cell: ({ row }) => <PersonCell person={row.original} />,
+    },
+    {
+      id: "access",
+      header: "Access",
+      cell: ({ row }) => {
+        const person = row.original;
+        const admin = isAdmin(person);
+
+        return (
+          <Row gap={2}>
+            <Badge variant={admin ? "secondary" : "outline"}>{admin ? "Admin" : "No access"}</Badge>
+            {person.user._id === currentUserId ? (
+              <Text variant="caption" as="span">
+                You
+              </Text>
+            ) : null}
+          </Row>
+        );
+      },
+    },
+    {
+      id: "actions",
+      header: "Actions",
+      meta: { className: "text-right" },
+      cell: ({ row }) => {
+        const person = row.original;
+
+        return (
+          <div className="flex justify-end">
+            {isAdmin(person) && person.membership ? (
+              <RevokeButton membershipId={person.membership._id} name={personName(person)} />
+            ) : (
+              <GrantButton userId={person.user._id} />
+            )}
+          </div>
+        );
+      },
+    },
+  ];
+}
+
 export function AccessTable({ list, currentUserId }: { list: PeopleList; currentUserId: string }) {
   const [search, setSearch] = useState("");
   const people = list.rows;
@@ -129,31 +171,43 @@ export function AccessTable({ list, currentUserId }: { list: PeopleList; current
     );
   }, [people, search]);
 
+  const columns = useMemo(() => accessColumns(currentUserId), [currentUserId]);
+
+  const table = useTable({
+    features: dataTableFeatures,
+    data: filtered,
+    columns,
+    manualFiltering: true,
+    getRowId: (person) => person.user._id,
+  });
+
   const isFiltering = search.trim().length > 0;
 
   return (
-    <Stack gap={4}>
-      <Row className="justify-between">
-        <Input
-          size="sm"
-          placeholder="Search by name or email…"
-          value={search}
-          onChange={(e) => setSearch(e.target.value)}
-          className="max-w-xs"
-        />
-        <Stack gap={0} className="items-end">
-          <Text as="span">{describeListCount(list, PEOPLE_NOUN)}</Text>
-          {isFiltering ? (
-            <Text variant="caption" as="span">
-              {describeFilteredListCount(list, filtered.length, PEOPLE_NOUN)}
-            </Text>
-          ) : null}
-        </Stack>
-      </Row>
-
-      {filtered.length === 0 ? (
+    <DataTablePage
+      table={table}
+      toolbar={
+        <>
+          <Input
+            size="sm"
+            placeholder="Search by name or email…"
+            value={search}
+            onChange={(e) => setSearch(e.target.value)}
+            className="max-w-xs"
+          />
+          <Stack gap={0} className="ml-auto items-end">
+            <Text as="span">{describeListCount(list, PEOPLE_NOUN)}</Text>
+            {isFiltering ? (
+              <Text variant="caption" as="span">
+                {describeFilteredListCount(list, filtered.length, PEOPLE_NOUN)}
+              </Text>
+            ) : null}
+          </Stack>
+        </>
+      }
+      emptyState={
         <EmptyState
-          bordered
+          className="whitespace-normal"
           icon={people.length === 0 ? UsersIcon : SearchIcon}
           title={people.length === 0 ? "No one has signed in yet" : "No matches"}
           description={
@@ -162,52 +216,8 @@ export function AccessTable({ list, currentUserId }: { list: PeopleList; current
               : "Try a different name or email."
           }
         />
-      ) : (
-        <Table>
-          <TableHeader>
-            <TableRow>
-              <TableHead>Person</TableHead>
-              <TableHead>Access</TableHead>
-              <TableHead className="text-right">Actions</TableHead>
-            </TableRow>
-          </TableHeader>
-          <TableBody>
-            {filtered.map((person) => {
-              const admin = isAdmin(person);
-              const name = personName(person);
-
-              return (
-                <TableRow key={person.user._id}>
-                  <TableCell>
-                    <PersonCell person={person} />
-                  </TableCell>
-                  <TableCell>
-                    <Row gap={2}>
-                      <Badge variant={admin ? "secondary" : "outline"}>
-                        {admin ? "Admin" : "No access"}
-                      </Badge>
-                      {person.user._id === currentUserId ? (
-                        <Text variant="caption" as="span">
-                          You
-                        </Text>
-                      ) : null}
-                    </Row>
-                  </TableCell>
-                  <TableCell>
-                    <div className="flex justify-end">
-                      {admin && person.membership ? (
-                        <RevokeButton membershipId={person.membership._id} name={name} />
-                      ) : (
-                        <GrantButton userId={person.user._id} />
-                      )}
-                    </div>
-                  </TableCell>
-                </TableRow>
-              );
-            })}
-          </TableBody>
-        </Table>
-      )}
-    </Stack>
+      }
+      footer={null}
+    />
   );
 }

@@ -75,9 +75,9 @@ export function PreviewParticipantPicker({
         itemToStringLabel={(participant) => participant.name}
         isItemEqualToValue={(item, selected) => item.id === selected.id}
       >
-        <ComboboxInput id={inputId} placeholder="Search Participants…" />
+        <ComboboxInput id={inputId} placeholder="Search participants…" />
         <ComboboxPopup>
-          <ComboboxEmpty>{searching ? "Searching…" : "No Participants match."}</ComboboxEmpty>
+          <ComboboxEmpty>{searching ? "Searching…" : "No participants match."}</ComboboxEmpty>
           <ComboboxList>
             {(participant: BadgeParticipant) => (
               <ComboboxItem key={participant.id} value={participant}>

@@ -277,7 +277,7 @@ export function ImportParticipantsDialog({
                 </div>
                 {mappings.registrationId ? (
                   <Text variant="caption">
-                    Updates mapped fields by Registration ID. Every row must resolve before any
+                    Updates mapped fields by registration ID. Every row must resolve before any
                     changes are applied. Maximum 500 rows.
                   </Text>
                 ) : (

@@ -167,7 +167,7 @@ export function EventGeneralSettings({
     eventScheduleError(nextEventSchedule(schedule, { [field]: value ?? null }), field)?.message;
 
   return (
-    <SettingsPage title="General" description="The Event's name, dates, place, and public page.">
+    <SettingsPage title="General" description="The event's name, dates, place, and public page.">
       <SettingsSection title="Details">
         <SettingsGroup>
           <SettingsRow label="Name" htmlFor="event-name">
@@ -285,7 +285,7 @@ export function EventGeneralSettings({
           <SettingsGroup tone="destructive">
             <SettingsRow
               label="Delete event"
-              description="Permanently deletes the Event and all of its registrations."
+              description="Permanently deletes the event and all of its registrations."
               control="compact"
             >
               <DeleteEventDialog eventId={eventId} onDeleted={onDeleted}>
@@ -371,7 +371,7 @@ export function EventLifecycleSettings({ event, isAdmin }: { event: EventDoc; is
   return (
     <SettingsPage
       title="Lifecycle"
-      description="Where the Event is in its life, from Draft to closed."
+      description="Where the event is in its life, from draft to closed."
       autoSave={false}
     >
       <SettingsSection title="Status">
@@ -382,7 +382,7 @@ export function EventLifecycleSettings({ event, isAdmin }: { event: EventDoc; is
           {isAdmin && lifecycle.previewLinkAvailable ? (
             <SettingsRow
               label="Preview link"
-              description="Share this link with anyone who needs to see the Draft before it goes live. Publishing the Event turns it off."
+              description="Share this link with anyone who needs to see the draft before it goes live. Publishing the event turns it off."
               control="block"
             >
               <EventPreviewLink
@@ -472,13 +472,13 @@ export function EventWaitlistSettings({ event }: { event: EventDoc }) {
   const update = useMutation(api.events.update);
 
   return (
-    <SettingsPage title="Waitlist" description="What people see when they join the Waitlist.">
+    <SettingsPage title="Waitlist" description="What people see when they join the waitlist.">
       <SettingsSection title="Confirmation">
         <SettingsGroup>
           <SettingsRow
             label="Confirmation text"
             htmlFor="waitlist-confirmation"
-            description="Shown after someone joins the Waitlist. Leave blank for the default message."
+            description="Shown after someone joins the waitlist. Leave blank for the default message."
             control="block"
           >
             <AutoSaveTextarea
@@ -571,7 +571,7 @@ function RegistrationLimitsSection({ event }: { event: EventDoc }) {
 }
 
 const ALLOWLIST_ONLY_DESCRIPTION =
-  "Check each verified email against the Allowlist before it can register, join the waitlist or pay. Existing registrations stay.";
+  "Check each verified email against the allowlist before it can register, join the waitlist or pay. Existing registrations stay.";
 
 function AllowlistSetupNotice({ allowlistOnly }: { allowlistOnly: boolean }) {
   const settingsLink = (
@@ -582,10 +582,10 @@ function AllowlistSetupNotice({ allowlistOnly }: { allowlistOnly: boolean }) {
 
   return allowlistOnly ? (
     <Text variant="error" as="span">
-      No one can register until the Allowlist URL and secret are saved in {settingsLink}.
+      No one can register until the allowlist URL and secret are saved in {settingsLink}.
     </Text>
   ) : (
-    <>Save the Allowlist URL and secret in {settingsLink} first.</>
+    <>Save the allowlist URL and secret in {settingsLink} first.</>
   );
 }
 

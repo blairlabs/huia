@@ -44,7 +44,7 @@ export function assertEventLifecycle(event: Doc<"events">): EventLifecycle {
   }
 
   if (!lifecycle.previewLinkAvailable && event.previewToken !== undefined) {
-    throw new ConvexError("Only a Draft can have a preview link");
+    throw new ConvexError("Only a draft can have a preview link");
   }
 
   return lifecycle;

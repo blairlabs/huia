@@ -180,7 +180,7 @@ function ActionsCell({
         title="Permanently void ticket?"
         description={
           <>
-            This prevents {reg.attendeeName} from entering and releases their place if the Event has
+            This prevents {reg.attendeeName} from entering and releases their place if the event has
             not started. This cannot be undone and does not issue a refund.
           </>
         }

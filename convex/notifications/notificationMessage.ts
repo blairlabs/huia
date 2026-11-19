@@ -149,7 +149,7 @@ export function buildNotificationMessage(facts: NotificationFacts): Notification
       break;
     case "registration.deleted":
       title = "Registration deleted";
-      summary = person ? "was removed from the Event." : `${count} registrations were deleted.`;
+      summary = person ? "was removed from the event." : `${count} registrations were deleted.`;
       fields = event ? registrationFields(event) : fields;
       break;
     case "registration.checked_in":
@@ -159,7 +159,7 @@ export function buildNotificationMessage(facts: NotificationFacts): Notification
       break;
     case "registration.check_in_undone":
       title = "Check-in undone";
-      summary = "had their Check-in undone.";
+      summary = "had their check-in undone.";
       fields = event ? checkedInFields(event) : fields;
       break;
     case "registration.imported":
@@ -190,7 +190,7 @@ export function buildNotificationMessage(facts: NotificationFacts): Notification
       break;
     case "event.published":
       title = "Event published";
-      summary = "The Event is now public.";
+      summary = "The event is now public.";
       break;
     case "event.updated":
       title = "Event updated";
@@ -205,16 +205,16 @@ export function buildNotificationMessage(facts: NotificationFacts): Notification
       break;
     case "event.closed":
       title = "Registration closed";
-      summary = "The Event is no longer accepting registrations.";
+      summary = "The event is no longer accepting registrations.";
       break;
     case "event.full":
       title = "Event full";
-      summary = "The Event reached its Capacity.";
+      summary = "The event reached its capacity.";
       fields = event ? fullFields(event) : fields;
       break;
     case "event.space_available":
       title = "Space available";
-      summary = "A spot opened up on the Event.";
+      summary = "A spot opened up on the event.";
       fields = event ? spaceAvailableFields(event) : fields;
       break;
     case "payment.disputed":
@@ -291,7 +291,7 @@ export function buildNotificationMessage(facts: NotificationFacts): Notification
       break;
     case "campaign.failed":
       title = "Campaign delivery failed";
-      summary = `A delivery for Campaign "${safeText(facts.campaign?.subject ?? "", SUBJECT_LIMIT)}" failed.`;
+      summary = `A delivery for campaign "${safeText(facts.campaign?.subject ?? "", SUBJECT_LIMIT)}" failed.`;
       fields = event
         ? [...eventFields(event), field("Campaign", facts.campaign?.subject ?? "", true)]
         : [];
@@ -308,7 +308,7 @@ export function buildNotificationMessage(facts: NotificationFacts): Notification
       break;
     case "allowlist.check_failed":
       title = "Allowlist check failed";
-      summary = "An allowlist-only Event couldn't check an email and turned the person away.";
+      summary = "An allowlist-only event couldn't check an email and turned the person away.";
       fields = [field("Error", facts.error ?? "", false)];
       break;
   }

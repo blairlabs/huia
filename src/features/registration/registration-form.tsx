@@ -58,7 +58,7 @@ type VerifiedOutcome =
   | { kind: "full" };
 
 const resendTicketLabel = {
-  idle: "Resend my Ticket",
+  idle: "Resend my ticket",
   sending: "Sending…",
   sent: "Ticket sent",
 } as const;
@@ -90,7 +90,7 @@ function AlreadyRegistered({
 
       setState("sent");
     } catch (err) {
-      toastError(err, "Could not email your Ticket");
+      toastError(err, "Could not email your ticket");
       setState("idle");
     }
   }
@@ -101,8 +101,8 @@ function AlreadyRegistered({
         <AlertTitle>You're already registered</AlertTitle>
         <AlertDescription>
           {state === "sent"
-            ? `We've emailed your Ticket to ${email}.`
-            : `${email} already has a Ticket for this Event.`}
+            ? `We've emailed your ticket to ${email}.`
+            : `${email} already has a ticket for this event.`}
         </AlertDescription>
       </Alert>
       <Button

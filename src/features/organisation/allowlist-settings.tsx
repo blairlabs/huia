@@ -34,8 +34,8 @@ const validateLinkUrl = schemaValidator(allowlistLinkUrlSchema);
 const validateMessage = schemaValidator(allowlistMessageSchema);
 
 const VERDICT_LABELS = {
-  allowed: "is on the Allowlist",
-  "not-allowed": "isn't on the Allowlist",
+  allowed: "is on the allowlist",
+  "not-allowed": "isn't on the allowlist",
 } as const;
 
 async function copySecret(secret: string) {
@@ -84,7 +84,7 @@ function SecretRow({ hasSecret }: { hasSecret: boolean }) {
         {hasSecret ? (
           <ActionConfirmationDialog
             title="Regenerate the secret?"
-            description="The current secret stops working at once. Allowlist-only Events can't accept anyone until your endpoint uses the new one."
+            description="The current secret stops working at once. Allowlist-only events can't accept anyone until your endpoint uses the new one."
             confirmLabel="Regenerate"
             pendingLabel="Regenerating…"
             confirmVariant="destructive"
@@ -148,7 +148,7 @@ function TestRow() {
     try {
       setResult({ email: parsed.data, verdict: await test({ email: parsed.data }) });
     } catch (err) {
-      toastError(err, "Could not test the Allowlist");
+      toastError(err, "Could not test the allowlist");
     } finally {
       setTesting(false);
     }
@@ -195,7 +195,7 @@ export function AllowlistSettings({
   return (
     <SettingsPage
       title="Allowlist"
-      description="Allowlist-only Events check each verified email against an endpoint your Organisation runs."
+      description="Allowlist-only events check each verified email against an endpoint your organisation runs."
     >
       <SettingsSection
         title="Endpoint"
@@ -214,7 +214,7 @@ export function AllowlistSettings({
               placeholder="https://example.com/api/allowlist"
               value={settings.url ?? ""}
               validate={validateUrl}
-              errorLabel="Could not save the Allowlist URL"
+              errorLabel="Could not save the allowlist URL"
               onSave={(url) => update({ url })}
             />
           </SettingsRow>
@@ -223,7 +223,7 @@ export function AllowlistSettings({
       </SettingsSection>
 
       <SettingsSection
-        title="Not on the Allowlist"
+        title="Not on the allowlist"
         description="Shown with the email entered when your endpoint says no."
       >
         <SettingsGroup>
@@ -273,7 +273,7 @@ export function AllowlistSettings({
           {settings.notifiesOnCheckFailure ? null : (
             <SettingsRow
               label="Hear when a check fails"
-              description="Turn on Allowlist check failed for a Notification."
+              description='Turn on "Allowlist check failed" for a notification.'
               control="compact"
             >
               <Button

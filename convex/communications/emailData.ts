@@ -77,7 +77,7 @@ export const checkoutRefundData = internalQuery({
     return {
       attendeeName: checkout.attendeeName,
       attendeeEmail: checkout.attendeeEmail,
-      eventName: event?.name ?? checkout.deletedEvent?.name ?? "Deleted Event",
+      eventName: event?.name ?? checkout.deletedEvent?.name ?? "Deleted event",
       orgName: org.name,
       contactEmail: event?.contactEmail ?? checkout.deletedEvent?.contactEmail ?? null,
     };

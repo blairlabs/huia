@@ -99,11 +99,11 @@ describe("transitionCampaign", () => {
     for (const state of [sending, dispatching, sent, canceled]) {
       expect(transitionCampaign(state, sendRequested)).toMatchObject({
         outcome: "rejected",
-        reason: "Only a scheduled Campaign can be sent now",
+        reason: "Only a scheduled campaign can be sent now",
       });
       expect(transitionCampaign(state, cancellationRequested)).toMatchObject({
         outcome: "rejected",
-        reason: "Only a scheduled Campaign can be cancelled",
+        reason: "Only a scheduled campaign can be cancelled",
       });
     }
   });

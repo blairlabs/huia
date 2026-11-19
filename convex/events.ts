@@ -321,7 +321,7 @@ export const duplicate = zMutation({
 
     if (discountCodes.length > LIST_LIMIT) {
       throw new ConvexError(
-        `This Event has more than ${LIST_LIMIT} Discount Codes and can't be duplicated`,
+        `This event has more than ${LIST_LIMIT} discount codes and can't be duplicated`,
       );
     }
 
@@ -437,7 +437,7 @@ export const update = zMutation({
     if (allowlistOnly === true && !allowlistEndpoint(await findAllowlist(ctx, event.orgId))) {
       throw validationError(
         ["allowlistOnly"],
-        "Save the Allowlist URL and secret in Settings before turning this on",
+        "Save the allowlist URL and secret in Settings before turning this on",
       );
     }
 

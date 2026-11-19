@@ -94,7 +94,7 @@ export function CheckInPage() {
   return (
     <SettingsPage
       title="Check-in"
-      description="Scan a Ticket's Rolling QR code, or find a Participant by name or email."
+      description="Scan a ticket's rolling QR code, or find a participant by name or email."
       autoSave={false}
       className="max-w-none"
     >
@@ -105,7 +105,7 @@ export function CheckInPage() {
 
         <SettingsSection title="Manual lookup">
           <Input
-            aria-label="Search Participants"
+            aria-label="Search participants"
             placeholder="Search by name or email"
             value={search}
             onChange={(e) => setSearch(e.target.value)}

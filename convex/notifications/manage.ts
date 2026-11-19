@@ -75,7 +75,7 @@ export const create = zMutation({
     const existing = await notificationsForOrg(ctx, org._id);
 
     if (existing.length >= MAX_NOTIFICATIONS_PER_ORG) {
-      throw new ConvexError(`You can add up to ${MAX_NOTIFICATIONS_PER_ORG} Notifications`);
+      throw new ConvexError(`You can add up to ${MAX_NOTIFICATIONS_PER_ORG} notifications`);
     }
 
     const connection = connectionOrThrow(args);
@@ -184,7 +184,7 @@ async function emailNotificationForAdmin(
   }
 
   if (notification.connection.channel !== "email") {
-    throw new ConvexError("This Notification does not use email");
+    throw new ConvexError("This notification does not use email");
   }
 
   return notification;
@@ -259,7 +259,7 @@ export const testTarget = internalQuery({
     const connection = connectionFromNotification(notification);
 
     if (!connection) {
-      throw new ConvexError("The saved Notification connection is invalid. Save it again.");
+      throw new ConvexError("The saved notification connection is invalid. Save it again.");
     }
 
     return {

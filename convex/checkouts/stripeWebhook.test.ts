@@ -197,7 +197,7 @@ test("a signed owned payment with missing records fails so Stripe retries and th
       "/webhooks/stripe",
       paidWebhookRequest("cs_missing_own_payment", "https://this-deployment.convex.cloud"),
     ),
-  ).rejects.toThrow("Checkout or Event not found");
+  ).rejects.toThrow("checkout or event not found");
 });
 
 test("a known legacy Checkout whose Event is missing fails so Stripe retries", async () => {
@@ -207,7 +207,7 @@ test("a known legacy Checkout whose Event is missing fails so Stripe retries", a
 
   await expect(
     t.fetch("/webhooks/stripe", paidWebhookRequest("cs_test_reconcile")),
-  ).rejects.toThrow("Checkout or Event not found");
+  ).rejects.toThrow("checkout or event not found");
 });
 
 test("a missing webhook secret fails loudly instead of rejecting every payment quietly", async () => {

@@ -119,7 +119,7 @@ function openGraphTree(
   };
 }
 
-async function renderOpenGraphPng(): Promise<Uint8Array> {
+export async function renderOpenGraphPng(): Promise<Uint8Array> {
   const [css, screenshot, font] = await Promise.all([
     readFile(stylesPath, "utf8"),
     readFile(screenshotPath),

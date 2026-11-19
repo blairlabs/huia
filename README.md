@@ -1,7 +1,3 @@
-<p align="center">
-  <img src="docs/assets/banner.jpg" alt="An audience watching a talk under stage lights" width="100%" />
-</p>
-
 <div align="center">
 
 # Lectern

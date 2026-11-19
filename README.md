@@ -6,7 +6,7 @@ Event registration and ticketing for your organisation.
 
 </div>
 
-![Lectern's dark-mode dashboard showing registrations and upcoming events](docs/assets/lectern-dashboard-dark.png)
+![Lectern's dashboard with a registration chart, overlaid by the public events page visitors see](docs/assets/lectern-dashboard-and-public-events.png)
 
 > [!WARNING]
 > Early days. The schema changes without migrations, and things will break.

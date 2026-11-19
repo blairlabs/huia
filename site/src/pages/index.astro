@@ -61,13 +61,8 @@ const structuredData = {
     <link rel="icon" href="/favicon.ico" sizes="any" />
     <script type="application/ld+json" set:html={JSON.stringify(structuredData)} />
   </head>
-  <body class="flex min-h-dvh flex-col">
-    <canvas
-      class="light-rays pointer-events-none absolute inset-x-0 top-0 z-0 h-[27rem] w-full text-[var(--info)] opacity-55 sm:h-[33rem] dark:opacity-30"
-      aria-hidden="true"></canvas>
-    <div
-      class="relative z-[1] mx-auto flex w-full max-w-[70rem] min-h-dvh flex-1 flex-col pt-[max(0.75rem,env(safe-area-inset-top))] pr-[max(1.25rem,env(safe-area-inset-right))] pb-[max(1.5rem,env(safe-area-inset-bottom))] pl-[max(1.25rem,env(safe-area-inset-left))]"
-    >
+  <body class="min-h-dvh">
+    <div class="mx-auto max-w-6xl px-5 pt-4 pb-8 sm:px-6 sm:pt-6 lg:px-8">
       <header class="flex items-center justify-between gap-4">
         <a
           class="inline-flex min-h-11 items-center gap-2 text-base leading-none font-semibold tracking-tight motion-safe:transition-transform motion-safe:duration-150 motion-safe:ease-out motion-safe:active:scale-[0.97] focus-visible:rounded-sm focus-visible:outline-2 focus-visible:outline-offset-3 focus-visible:outline-ring"
@@ -95,11 +90,11 @@ const structuredData = {
           </span>
           <span>Huia</span>
         </a>
-        <nav class="-mr-3 flex items-center" aria-label="Social links">
+        <nav class="flex items-center" aria-label="Social links">
           {
             socialLinks.map(({ label, href, viewBox, icon }) => (
               <a
-                class="grid size-11 place-items-center rounded-md text-muted-foreground hover:text-foreground focus-visible:outline-2 focus-visible:outline-offset-[-2px] focus-visible:outline-ring motion-safe:transition-[color,transform] motion-safe:duration-150 motion-safe:ease-out motion-safe:active:scale-[0.97]"
+                class="grid size-11 items-center justify-items-end rounded-md text-muted-foreground hover:text-foreground focus-visible:outline-2 focus-visible:outline-offset-[-2px] focus-visible:outline-ring motion-safe:transition-[color,transform] motion-safe:duration-150 motion-safe:ease-out motion-safe:active:scale-[0.97]"
                 href={href}
                 aria-label={label}
               >
@@ -111,44 +106,36 @@ const structuredData = {
           }
         </nav>
       </header>
-      <main class="flex flex-1 flex-col">
-        <div class="my-auto pt-[clamp(3rem,8vh,5.5rem)] pb-[clamp(2.5rem,6vh,4.5rem)]">
-          <h1
-            class="max-w-[18em] text-[clamp(2.125rem,1.15rem+2.6vw,3.5rem)] leading-[1.05] font-semibold tracking-tight text-balance"
-          >
-            {description}
-          </h1>
-          <p class="mt-6 max-w-2xl text-base leading-relaxed text-pretty text-[color-mix(in_srgb,var(--muted-foreground),var(--foreground)_20%)]">
-            {lede}
-          </p>
-          <a
-            class="mt-8 inline-flex h-10 w-fit items-center gap-2 rounded-lg border border-primary bg-primary px-3.5 text-sm font-medium text-primary-foreground motion-safe:transition-[transform,background-color] motion-safe:duration-150 motion-safe:ease-out motion-safe:active:scale-[0.97] focus-visible:outline-2 focus-visible:outline-offset-3 focus-visible:outline-ring hover:bg-primary/90"
-            href={githubUrl}
-          >
-            <svg class="size-4 fill-current" viewBox="0 0 24 24" aria-hidden="true">
-              <path d={githubIcon} />
-            </svg>
-            GitHub
-          </a>
-          <Image
-            class="mt-[clamp(2rem,5vw,3.5rem)] block h-auto w-full rounded-[20px] [corner-shape:squircle]"
-            src={dashboard}
-            width={1080}
-            loading="eager"
-            widths={[480, 800, 1080, 1600, 2160]}
-            sizes="(min-width: 1120px) 1080px, calc(100vw - 40px)"
-            format="webp"
-            alt="Huia organisation overview showing registrations, event capacity, and upcoming events"
-            fetchpriority="high"
-          />
-        </div>
+      <main class="pt-12 md:pt-16 lg:pt-20">
+        <h1
+          class="max-w-4xl text-4xl leading-tight font-semibold tracking-tight text-balance md:text-5xl lg:text-6xl"
+        >
+          {description}
+        </h1>
+        <p class="mt-6 max-w-2xl text-base leading-relaxed text-pretty text-[color-mix(in_srgb,var(--muted-foreground),var(--foreground)_20%)]">
+          {lede}
+        </p>
+        <a
+          class="mt-8 inline-flex h-10 w-fit items-center gap-2 rounded-lg border border-primary bg-primary px-3.5 text-sm font-medium text-primary-foreground motion-safe:transition-[transform,background-color] motion-safe:duration-150 motion-safe:ease-out motion-safe:active:scale-[0.97] focus-visible:outline-2 focus-visible:outline-offset-3 focus-visible:outline-ring hover:bg-primary/90"
+          href={githubUrl}
+        >
+          <svg class="size-4 fill-current" viewBox="0 0 24 24" aria-hidden="true">
+            <path d={githubIcon} />
+          </svg>
+          GitHub
+        </a>
+        <Image
+          class="mt-8 block h-auto w-full rounded-2xl md:mt-10 lg:mt-12"
+          src={dashboard}
+          width={1088}
+          loading="eager"
+          widths={[480, 800, 1088, 1600, 2176]}
+          sizes="(min-width: 1152px) 1088px, (min-width: 1024px) calc(100vw - 64px), (min-width: 640px) calc(100vw - 48px), calc(100vw - 40px)"
+          format="webp"
+          alt="Huia organisation overview showing registrations, event capacity, and upcoming events"
+          fetchpriority="high"
+        />
       </main>
     </div>
-    <script>
-      import { mountLightRays } from "../light-rays";
-
-      const canvas = document.querySelector(".light-rays");
-      if (canvas instanceof HTMLCanvasElement) mountLightRays(canvas);
-    </script>
   </body>
 </html>

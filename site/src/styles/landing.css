@@ -32,7 +32,6 @@
 :root {
   color-scheme: light;
   --radius: 0.625rem;
-  --info: oklch(62.3% 0.214 259.815);
   --background: var(--color-white);
   --foreground: oklch(26.9% 0 none);
   --muted-foreground: color-mix(in srgb, oklch(55.6% 0 none) 90%, var(--color-black));

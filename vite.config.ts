@@ -37,6 +37,7 @@ const config = defineConfig({
       ".agents/**",
       ".claude/**",
       "tools/oxlint/anti-slop/**",
+      "site/**",
       "pnpm-lock.yaml",
       "**/_generated/**",
       "**/routeTree.gen.ts",

@@ -1,7 +1,8 @@
+import { fetchAccessCsv } from "@/features/access/access-csv";
 import { Text } from "@/components/text";
 import { SearchIcon, UsersIcon } from "lucide-react";
 import { useMemo, useState } from "react";
-import { useMutation } from "convex/react";
+import { useConvex, useMutation } from "convex/react";
 import { toast, toastError } from "@/lib/toast";
 import type { FunctionReturnType } from "convex/server";
 import { api } from "@/convex/_generated/api";
@@ -9,23 +10,33 @@ import type { Id } from "@/convex/_generated/dataModel";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
-import {
-  Table,
-  TableBody,
-  TableCell,
-  TableHead,
-  TableHeader,
-  TableRow,
-} from "@/components/ui/table";
+import { type ColumnDef, type ColumnVisibilityState, useTable } from "@tanstack/react-table";
+import { dataTableFeatures, type DataTableFeatures } from "@/components/ui/data-table";
+import { DataTablePage } from "@/components/data-table/data-table-page";
 import { Row, Stack } from "@/components/layout";
 import { EntityAvatar } from "@/components/entity-avatar";
 import { ActionConfirmationDialog } from "@/components/action-confirmation-dialog";
 import { describeFilteredListCount, describeListCount } from "@/lib/describe-list-count";
 import { EmptyState } from "@/components/empty-state";
 
+import { DataTablePagination } from "@/components/data-table/data-table-pagination";
+import { ColumnVisibilityToggle } from "@/components/data-table/column-visibility-toggle";
+import { CsvExportButton } from "@/components/data-table/csv-export-button";
+import { ColumnRadioFilter } from "@/components/data-table/column-radio-filter";
+import { TABLE_PAGE_SIZE } from "@/shared/table-page";
+import { downloadCsv } from "@/lib/csv";
+
 type PeopleList = FunctionReturnType<typeof api.memberships.listPeople>;
 
 type Person = PeopleList["rows"][number];
+
+const ACCESS_FILTER_OPTIONS = [
+  { value: "all", label: "All access" },
+  { value: "admin", label: "Admin" },
+  { value: "none", label: "No access" },
+] as const;
+
+const ACCESS_FILTER_LABELS = { all: "All access", admin: "Admin", none: "No access" };
 
 const PEOPLE_NOUN = { singular: "person", plural: "people" };
 
@@ -113,101 +124,179 @@ function RevokeButton({ membershipId, name }: { membershipId: Id<"memberships">;
   );
 }
 
+function accessColumns(currentUserId: string): ColumnDef<DataTableFeatures, Person>[] {
+  return [
+    {
+      id: "person",
+      header: "Person",
+      meta: { label: "Person" },
+      enableHiding: false,
+      cell: ({ row }) => <PersonCell person={row.original} />,
+    },
+    {
+      id: "access",
+      header: "Access",
+      meta: { label: "Access" },
+      cell: ({ row }) => {
+        const person = row.original;
+        const admin = isAdmin(person);
+
+        return (
+          <Row gap={2}>
+            <Badge variant={admin ? "secondary" : "outline"}>{admin ? "Admin" : "No access"}</Badge>
+            {person.user._id === currentUserId ? (
+              <Text variant="caption" as="span">
+                You
+              </Text>
+            ) : null}
+          </Row>
+        );
+      },
+    },
+    {
+      id: "actions",
+      header: "Actions",
+      enableHiding: false,
+      meta: { className: "text-right" },
+      cell: ({ row }) => {
+        const person = row.original;
+
+        return (
+          <div className="flex justify-end">
+            {isAdmin(person) && person.membership ? (
+              <RevokeButton membershipId={person.membership._id} name={personName(person)} />
+            ) : (
+              <GrantButton userId={person.user._id} />
+            )}
+          </div>
+        );
+      },
+    },
+  ];
+}
+
 export function AccessTable({ list, currentUserId }: { list: PeopleList; currentUserId: string }) {
   const [search, setSearch] = useState("");
+  const [accessFilter, setAccessFilter] = useState<keyof typeof ACCESS_FILTER_LABELS>("all");
+  const [pageIndex, setPageIndex] = useState(0);
+  const [columnVisibility, setColumnVisibility] = useState<ColumnVisibilityState>({});
+  const [exporting, setExporting] = useState(false);
+  const convex = useConvex();
   const people = list.rows;
 
   const filtered = useMemo(() => {
     const query = search.trim().toLowerCase();
 
-    if (!query) return people;
+    return people.filter((person) => {
+      const matchesAccess =
+        accessFilter === "all" || isAdmin(person) === (accessFilter === "admin");
 
-    return people.filter(
-      (person) =>
+      const matchesSearch =
         personName(person).toLowerCase().includes(query) ||
-        person.user.email.toLowerCase().includes(query),
-    );
-  }, [people, search]);
+        person.user.email.toLowerCase().includes(query);
 
-  const isFiltering = search.trim().length > 0;
+      return matchesAccess && matchesSearch;
+    });
+  }, [people, search, accessFilter]);
+
+  const pageCount = Math.max(1, Math.ceil(filtered.length / TABLE_PAGE_SIZE));
+  const currentPage = Math.min(pageIndex, pageCount - 1);
+
+  if (pageIndex !== currentPage) setPageIndex(currentPage);
+
+  async function exportPeople() {
+    setExporting(true);
+
+    try {
+      const csv = await fetchAccessCsv((paginationOpts) =>
+        convex.query(api.memberships.exportPage, { paginationOpts }),
+      );
+
+      downloadCsv(csv, "access.csv");
+    } catch (err) {
+      toastError(err, "Could not export people");
+    } finally {
+      setExporting(false);
+    }
+  }
+
+  const columns = useMemo(() => accessColumns(currentUserId), [currentUserId]);
+
+  const table = useTable({
+    features: dataTableFeatures,
+    data: filtered.slice(currentPage * TABLE_PAGE_SIZE, (currentPage + 1) * TABLE_PAGE_SIZE),
+    state: { columnVisibility },
+    onColumnVisibilityChange: setColumnVisibility,
+    columns,
+    manualFiltering: true,
+    getRowId: (person) => person.user._id,
+  });
+
+  const isFiltering = search.trim().length > 0 || accessFilter !== "all";
 
   return (
     <Stack gap={4}>
-      <Row className="justify-between">
-        <Input
-          size="sm"
-          placeholder="Search by name or email…"
-          value={search}
-          onChange={(e) => setSearch(e.target.value)}
-          className="max-w-xs"
-        />
-        <Stack gap={0} className="items-end">
-          <Text as="span">{describeListCount(list, PEOPLE_NOUN)}</Text>
-          {isFiltering ? (
-            <Text variant="caption" as="span">
-              {describeFilteredListCount(list, filtered.length, PEOPLE_NOUN)}
-            </Text>
-          ) : null}
-        </Stack>
-      </Row>
-
-      {filtered.length === 0 ? (
-        <EmptyState
-          bordered
-          icon={people.length === 0 ? UsersIcon : SearchIcon}
-          title={people.length === 0 ? "No one has signed in yet" : "No matches"}
-          description={
-            people.length === 0
-              ? "People appear here once they sign in with their organisation account."
-              : "Try a different name or email."
-          }
-        />
-      ) : (
-        <Table>
-          <TableHeader>
-            <TableRow>
-              <TableHead>Person</TableHead>
-              <TableHead>Access</TableHead>
-              <TableHead className="text-right">Actions</TableHead>
-            </TableRow>
-          </TableHeader>
-          <TableBody>
-            {filtered.map((person) => {
-              const admin = isAdmin(person);
-              const name = personName(person);
-
-              return (
-                <TableRow key={person.user._id}>
-                  <TableCell>
-                    <PersonCell person={person} />
-                  </TableCell>
-                  <TableCell>
-                    <Row gap={2}>
-                      <Badge variant={admin ? "secondary" : "outline"}>
-                        {admin ? "Admin" : "No access"}
-                      </Badge>
-                      {person.user._id === currentUserId ? (
-                        <Text variant="caption" as="span">
-                          You
-                        </Text>
-                      ) : null}
-                    </Row>
-                  </TableCell>
-                  <TableCell>
-                    <div className="flex justify-end">
-                      {admin && person.membership ? (
-                        <RevokeButton membershipId={person.membership._id} name={name} />
-                      ) : (
-                        <GrantButton userId={person.user._id} />
-                      )}
-                    </div>
-                  </TableCell>
-                </TableRow>
-              );
-            })}
-          </TableBody>
-        </Table>
-      )}
+      <Text variant="muted">{describeListCount(list, PEOPLE_NOUN)}</Text>
+      <DataTablePage
+        table={table}
+        toolbar={
+          <>
+            <Input
+              size="sm"
+              placeholder="Search by name or email…"
+              value={search}
+              onChange={(e) => {
+                setSearch(e.target.value);
+                setPageIndex(0);
+              }}
+              className="max-w-xs"
+            />
+            <ColumnRadioFilter
+              menuLabel="Access status"
+              value={accessFilter}
+              options={ACCESS_FILTER_OPTIONS}
+              labels={ACCESS_FILTER_LABELS}
+              onChange={(value) => {
+                setAccessFilter(value);
+                setPageIndex(0);
+              }}
+            />
+            <div className="ml-auto flex flex-wrap gap-2">
+              <CsvExportButton onClick={() => void exportPeople()} exporting={exporting} />
+              <ColumnVisibilityToggle table={table} />
+            </div>
+          </>
+        }
+        emptyState={
+          <EmptyState
+            className="whitespace-normal"
+            icon={people.length === 0 ? UsersIcon : SearchIcon}
+            title={people.length === 0 ? "No one has signed in yet" : "No matches"}
+            description={
+              people.length === 0
+                ? "People appear here once they sign in with their organisation account."
+                : "Try a different name, email or access filter."
+            }
+          />
+        }
+        footer={
+          <Stack gap={4}>
+            {isFiltering ? (
+              <Text variant="muted">
+                {describeFilteredListCount(list, filtered.length, PEOPLE_NOUN)}
+              </Text>
+            ) : null}
+            <DataTablePagination
+              pageNumber={currentPage + 1}
+              pageCount={pageCount}
+              canPrevious={currentPage > 0}
+              canNext={currentPage + 1 < pageCount}
+              onPrevious={() => setPageIndex(currentPage - 1)}
+              onNext={() => setPageIndex(currentPage + 1)}
+            />
+          </Stack>
+        }
+      />
     </Stack>
   );
 }

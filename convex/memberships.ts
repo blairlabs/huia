@@ -1,4 +1,7 @@
+import schema from "@/convex/schema";
 import { v, ConvexError } from "convex/values";
+import type { Doc, Id } from "@/convex/_generated/dataModel";
+import type { QueryCtx } from "@/convex/_generated/server";
 import { mutation, query } from "@/convex/_generated/server";
 import { getCurrentMembership, requireAdmin, requireOrganization } from "@/convex/lib/auth";
 import { CAPPED_LIST_READ_LIMIT, toCappedList } from "@/shared/capped-list";
@@ -27,15 +30,7 @@ export const listPeople = query({
 
     return {
       ...list,
-      rows: await Promise.all(
-        list.rows.map(async (user) => ({
-          user,
-          membership: await ctx.db
-            .query("memberships")
-            .withIndex("by_org_and_user", (q) => q.eq("orgId", org._id).eq("userId", user._id))
-            .unique(),
-        })),
-      ),
+      rows: await peopleWithMemberships(ctx, org._id, list.rows),
     };
   },
 });
@@ -86,3 +81,50 @@ export const revoke = mutation({
     });
   },
 });
+
+export const exportPage = query({
+  args: {
+    paginationOpts: v.object({ numItems: v.number(), cursor: v.union(v.string(), v.null()) }),
+  },
+  returns: v.object({
+    page: v.array(
+      v.object({
+        user: schema.doc("users"),
+        membership: v.union(schema.doc("memberships"), v.null()),
+      }),
+    ),
+    isDone: v.boolean(),
+    continueCursor: v.string(),
+  }),
+  handler: async (ctx, { paginationOpts }) => {
+    const org = await requireOrganization(ctx);
+    await requireAdmin(ctx, org._id);
+
+    if (paginationOpts.numItems > 500)
+      throw new ConvexError("Cannot export more than 500 people at once");
+
+    const result = await ctx.db.query("users").order("desc").paginate(paginationOpts);
+
+    return {
+      page: await peopleWithMemberships(ctx, org._id, result.page),
+      isDone: result.isDone,
+      continueCursor: result.continueCursor,
+    };
+  },
+});
+
+async function peopleWithMemberships(
+  ctx: QueryCtx,
+  orgId: Id<"organizations">,
+  users: Doc<"users">[],
+) {
+  return await Promise.all(
+    users.map(async (user) => ({
+      user,
+      membership: await ctx.db
+        .query("memberships")
+        .withIndex("by_org_and_user", (q) => q.eq("orgId", orgId).eq("userId", user._id))
+        .unique(),
+    })),
+  );
+}

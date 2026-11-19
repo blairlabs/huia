@@ -27,7 +27,7 @@ export function DuplicateEventDialog({
         </Button>
       }
       title="Duplicate event"
-      description="Copies the event details, Participant Fields, Discount Codes, and Badge Template. Registrations, Waitlist Entries, Checkouts, Tickets, and Campaigns are not copied."
+      description="Copies the event details, participant fields, discount codes, and badge template. Registrations, waitlist entries, checkouts, tickets, and campaigns are not copied."
       fieldId="duplicate-event-name"
       fieldLabel="Event name"
       inputProps={{ placeholder: "Monthly Meetup" }}

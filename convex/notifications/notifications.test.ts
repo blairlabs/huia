@@ -1096,7 +1096,7 @@ test("the per-organisation Notification limit is enforced", async () => {
   }
 
   await expect(createDiscordNotification(t, identity)).rejects.toThrow(
-    "You can add up to 20 Notifications",
+    "You can add up to 20 notifications",
   );
 });
 

@@ -217,7 +217,7 @@ test("send-now rejects a campaign that is already sending", async () => {
     t
       .withIdentity({ subject: user.subject })
       .mutation(api.communications.campaigns.sendScheduledNow, { campaignId }),
-  ).rejects.toThrow("Only a scheduled Campaign can be sent now");
+  ).rejects.toThrow("Only a scheduled campaign can be sent now");
 });
 
 test("send-now moves a scheduled campaign to sending", async () => {
@@ -244,7 +244,7 @@ test("cancel rejects a campaign that is already sending", async () => {
     t
       .withIdentity({ subject: user.subject })
       .mutation(api.communications.campaigns.cancelScheduled, { campaignId }),
-  ).rejects.toThrow("Only a scheduled Campaign can be cancelled");
+  ).rejects.toThrow("Only a scheduled campaign can be cancelled");
 });
 
 test("cancel marks a scheduled campaign canceled", async () => {

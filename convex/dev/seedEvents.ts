@@ -224,7 +224,7 @@ export const seedEvents: readonly SeedEvent[] = [
       {
         status: "scheduled",
         subject: "See you tomorrow at Harbour Tech Meetup",
-        body: "Kia ora {{ name }},\n\nA quick reminder that Harbour Tech Meetup is tomorrow. Bring your Ticket on your phone.\n\nHarbour Events",
+        body: "Kia ora {{ name }},\n\nA quick reminder that Harbour Tech Meetup is tomorrow. Bring your ticket on your phone.\n\nHarbour Events",
         sendInHours: 19 * 24 + 21,
       },
     ],
@@ -257,7 +257,7 @@ export const seedEvents: readonly SeedEvent[] = [
     location: "Wellington Town Hall",
     startInDays: 60,
     description: [
-      "Our end-of-year celebration. Tickets went fast last year, so registration opens to the Waitlist first.",
+      "Our end-of-year celebration. Tickets went fast last year, so registration opens to the waitlist first.",
     ],
     cover: { from: "#1e3a8a", to: "#a5b4fc" },
     waitlistConfirmationText: "We'll email you the moment registration opens.",

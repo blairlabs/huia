@@ -47,7 +47,7 @@ export function PrintBadgesDialog({
             Print {count} {count === 1 ? "badge" : "badges"}
           </DialogTitle>
           <DialogDescription>
-            Badges use this Event&apos;s saved Badge Template, or the default design if none is
+            Badges use this event&apos;s saved badge template, or the default design if none is
             saved.
           </DialogDescription>
         </DialogHeader>
@@ -58,7 +58,7 @@ export function PrintBadgesDialog({
             render={<Link to="/dashboard/events/$event/printables" params={{ event: eventId }} />}
           >
             <PencilRulerIcon />
-            Edit Badge Template
+            Edit badge template
           </Button>
         </DialogPanel>
         <DialogFooter>

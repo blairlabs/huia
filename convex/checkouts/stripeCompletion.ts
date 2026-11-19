@@ -43,7 +43,7 @@ export async function completeWebhookPayment(
 
   if (owned) {
     throw new Error(
-      "Stripe payment could not be applied: Checkout or Event not found. Retry delivery.",
+      "Stripe payment could not be applied: checkout or event not found. Retry delivery.",
     );
   }
 

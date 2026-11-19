@@ -82,7 +82,7 @@ export function useBadgePrint() {
       loadRegistrations: () => Promise<BadgeRegistration[]>;
       configFor: (template: Parameters<typeof batchBadgeConfig>[0]) => BadgeConfig;
     }) => {
-      if (!org) throw new ConvexError("The Organisation is still loading");
+      if (!org) throw new ConvexError("The organisation is still loading");
 
       const [template, fields, loaded] = await Promise.all([
         convex.query(api.printables.getTemplate, { eventId }),
@@ -144,7 +144,7 @@ export function useBadgePrint() {
           });
 
           if (!rendered) {
-            toast.error("There are no Participants to print badges for");
+            toast.error("There are no participants to print badges for");
 
             return;
           }

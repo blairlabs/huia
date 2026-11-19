@@ -22,7 +22,7 @@ function NotificationsSettings() {
   );
 
   if (!isAdmin) {
-    return <Text variant="muted">Only admins can manage Notifications.</Text>;
+    return <Text variant="muted">Only admins can manage notifications.</Text>;
   }
 
   if (org === undefined || isPending) return <NotificationsSkeleton />;
@@ -32,7 +32,7 @@ function NotificationsSettings() {
   return (
     <SettingsPage
       title="Notifications"
-      description="Get notified when people register, check in, or an Event changes."
+      description="Get notified when people register, check in, or an event changes."
       autoSave={false}
     >
       <SettingsSection

@@ -51,10 +51,10 @@ const DATE_ORDER_MESSAGES: Record<EventScheduleField, string> = {
 };
 
 const TIME_ORDER_MESSAGES: Record<EventScheduleField, string> = {
-  startDate: "The Event must end after it starts",
-  endDate: "The Event must end after it starts",
+  startDate: "The event must end after it starts",
+  endDate: "The event must end after it starts",
   startTime: "Start time must be before the end time",
-  endTime: "End time must be after the start time. Set an end date if the Event runs past midnight",
+  endTime: "End time must be after the start time. Set an end date if the event runs past midnight",
 };
 
 export function eventScheduleError(schedule: EventSchedule, edited: EventScheduleField) {

@@ -173,7 +173,7 @@ export function NotificationCard({
           description="This stops all messages to this destination. This cannot be undone."
           confirmLabel="Delete notification"
           pendingLabel="Deleting…"
-          errorLabel="Could not delete the Notification"
+          errorLabel="Could not delete the notification"
           confirmVariant="destructive"
           onConfirm={async () => {
             await remove({ notificationId: notification._id });

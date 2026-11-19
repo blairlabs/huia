@@ -214,7 +214,7 @@ function PrintablesEditor({
   return (
     <SettingsPage
       title="Printables"
-      description="Design the Badge Template for this Event's Participants."
+      description="Design the badge template for this event's participants."
       autoSave={false}
       className="max-w-none"
     >
@@ -270,7 +270,7 @@ function PrintablesEditor({
 
           <SettingsSection
             title="Print"
-            description="A test sheet uses your current edits. All badges use the saved Badge Template."
+            description="A test sheet uses your current edits. All badges use the saved badge template."
           >
             <SettingsGroup>
               <div className="flex flex-col gap-3 p-4">

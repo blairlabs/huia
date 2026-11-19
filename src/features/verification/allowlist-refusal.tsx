@@ -16,7 +16,7 @@ export function AllowlistRefusalNotice({
   return (
     <Stack gap={3} className="step-enter">
       <Alert variant="warning">
-        <AlertTitle>{refusal.email} isn't on the Allowlist</AlertTitle>
+        <AlertTitle>{refusal.email} isn't on the allowlist</AlertTitle>
         <AlertDescription className="whitespace-pre-line">{refusal.message}</AlertDescription>
       </Alert>
       {refusal.linkUrl ? (

@@ -10,7 +10,7 @@ const ALLOWLIST_SECRET_BYTES = 32;
 export const ALLOWLIST_UNAVAILABLE_MESSAGE = "We couldn't check your eligibility. Try again soon.";
 
 export const DEFAULT_ALLOWLIST_REFUSAL_MESSAGE =
-  "This Event is open only to people on the Organisation's Allowlist.";
+  "This event is open only to people on the organisation's allowlist.";
 
 export const allowlistUrlSchema = httpsLinkSchema("Allowlist URL", ALLOWLIST_URL_MAX_CHARS);
 

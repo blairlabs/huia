@@ -160,7 +160,7 @@ test("a lost dispute releases capacity exactly once and retains Registration and
       ticketId: ticket._id,
       decision: "restore",
     }),
-  ).rejects.toThrow("Only a suspended Ticket");
+  ).rejects.toThrow("Only a suspended ticket");
   await admin.mutation(api.registrations.remove, { registrationId: registration._id });
   const afterDelete = await t.run(async (ctx) => await ctx.db.get("events", event._id));
   expect(afterDelete?.registeredCount).toBe(0);

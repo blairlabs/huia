@@ -327,7 +327,7 @@ test("duplicating rejects an Event with more Discount Codes than it can copy ato
       eventId: event._id,
       name: "Bulk Code Copy",
     }),
-  ).rejects.toThrow("This Event has more than 500 Discount Codes and can't be duplicated");
+  ).rejects.toThrow("This event has more than 500 discount codes and can't be duplicated");
 });
 
 test("only an admin can duplicate an event", async () => {

@@ -343,11 +343,11 @@ export const importByRegistrationId = mutation({
 
         if (!reg || reg.eventId !== eventId) {
           throw new ConvexError(
-            row.registrationId.trim() ? "Unknown Registration ID" : "Missing Registration ID",
+            row.registrationId.trim() ? "Unknown registration ID" : "Missing registration ID",
           );
         }
 
-        if (seen.has(reg._id)) throw new ConvexError("Duplicate Registration ID in CSV");
+        if (seen.has(reg._id)) throw new ConvexError("Duplicate registration ID in CSV");
         seen.add(reg._id);
         const fieldValues = { ...reg.fieldValues };
 
@@ -437,7 +437,7 @@ export const importBatch = mutation({
           .take(2);
 
         if (matches.length > 1)
-          throw new ConvexError("Multiple registrations use this email; import by Registration ID");
+          throw new ConvexError("Multiple registrations use this email; import by registration ID");
         const reg = matches[0];
 
         const fieldValues = reg

@@ -273,7 +273,7 @@ test("ID imports distinguish shared emails and reject the entire file on unresol
   });
 
   expect(unresolved.imported).toBe(0);
-  expect(unresolved.failed[0].reason).toBe("Missing Registration ID");
+  expect(unresolved.failed[0].reason).toBe("Missing registration ID");
   expect(
     (await t.run(async (ctx) => await ctx.db.get("registrations", registration._id)))?.fieldValues[
       textId

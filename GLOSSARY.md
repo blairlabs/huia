@@ -6,6 +6,8 @@ Event registration and ticketing for one organisation.
 
 Prose and UI copy use British "organisation". Code identifiers use US "organization" (or `org`) to match the `organizations` table.
 
+Copy uses sentence case. Capitalise glossary terms to start a sentence, heading, button, label, or status.
+
 ## Language
 
 ### The organisation and people

@@ -364,7 +364,7 @@ test("a rejection names the state and the event", async () => {
     ),
   ).toMatchObject({
     outcome: "rejected",
-    reason: "A completed Checkout cannot handle checkout-refunded",
+    reason: "A completed checkout cannot handle checkout-refunded",
   });
 });
 
@@ -736,7 +736,7 @@ test("invariants are checked in one place", async () => {
 
   expect(checkoutInvariantError(completedDoc(ids))).toBeNull();
   expect(checkoutInvariantError(completedDoc(ids, { status: "pending" }))).toBe(
-    "the Checkout detail does not match its status",
+    "the checkout detail does not match its status",
   );
   expect(
     checkoutInvariantError(
@@ -744,9 +744,9 @@ test("invariants are checked in one place", async () => {
         detail: { kind: "pending", seatHeld: false, discountReserved: true },
       }),
     ),
-  ).toBe("a reserved Discount Code use has no Discount Code");
+  ).toBe("a reserved discount code use has no discount code");
   expect(checkoutInvariantError(checkoutDoc(ids, { refundFailedAt: NOW }))).toBe(
-    "only a refunded Checkout records a refund outcome",
+    "only a refunded checkout records a refund outcome",
   );
 });
 
@@ -754,7 +754,7 @@ test("applying a transition to an invalid Checkout fails loudly", async () => {
   const ids = await checkoutIds();
 
   expect(() => assertCheckoutInvariants(completedDoc(ids, { status: "pending" }))).toThrow(
-    "Invalid Checkout: the Checkout detail does not match its status",
+    "Invalid checkout: the checkout detail does not match its status",
   );
   expect(() => assertCheckoutInvariants(completedDoc(ids))).not.toThrow();
 });

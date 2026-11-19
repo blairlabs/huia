@@ -130,7 +130,7 @@ function PublicEventView({
             <EyeIcon />
             <AlertTitle>Preview</AlertTitle>
             <AlertDescription>
-              This is a Draft. Registration is disabled and the page is not public.
+              This is a draft. Registration is disabled and the page is not public.
             </AlertDescription>
           </Alert>
         ) : null}

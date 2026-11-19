@@ -15,7 +15,7 @@ export function NotificationEditor({ notificationId }: { notificationId?: string
     convexQuery(api.notifications.manage.list, isAdmin ? {} : "skip"),
   );
 
-  if (!isAdmin) return <Text variant="muted">Only admins can manage Notifications.</Text>;
+  if (!isAdmin) return <Text variant="muted">Only admins can manage notifications.</Text>;
 
   if (notifications === undefined) return <NotificationsSkeleton />;
 

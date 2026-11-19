@@ -676,5 +676,5 @@ test("a stored Event that is not a Draft cannot keep a preview link", async () =
 
   await expect(
     asAdmin.mutation(api.events.setStatus, { eventId: event._id, status: "closed" }),
-  ).rejects.toThrow("Only a Draft can have a preview link");
+  ).rejects.toThrow("Only a draft can have a preview link");
 });

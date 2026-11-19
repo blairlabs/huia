@@ -509,7 +509,7 @@ test("the toggle can't be turned on until the URL and secret are saved", async (
   const turnOn = () =>
     asAdmin.mutation(api.events.update, { eventId: event._id, allowlistOnly: true });
 
-  const notReady = /Save the Allowlist URL and secret/u;
+  const notReady = /Save the allowlist URL and secret/u;
 
   await expect(turnOn()).rejects.toThrow(notReady);
   await asAdmin.mutation(api.allowlist.update, { url: ENDPOINT });

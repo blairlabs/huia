@@ -137,7 +137,7 @@ export function deriveCheckoutState(checkout: Doc<"checkoutSessions">, now: numb
 
 export function checkoutInvariantError(checkout: Doc<"checkoutSessions">): string | null {
   if (checkout.detail.kind !== checkout.status) {
-    return "the Checkout detail does not match its status";
+    return "the checkout detail does not match its status";
   }
 
   if (
@@ -145,11 +145,11 @@ export function checkoutInvariantError(checkout: Doc<"checkoutSessions">): strin
     checkout.detail.discountReserved &&
     !checkout.discountCodeId
   ) {
-    return "a reserved Discount Code use has no Discount Code";
+    return "a reserved discount code use has no discount code";
   }
 
   if (checkout.refundFailedAt !== undefined && checkout.detail.kind !== "refunded") {
-    return "only a refunded Checkout records a refund outcome";
+    return "only a refunded checkout records a refund outcome";
   }
 
   return null;
@@ -158,11 +158,11 @@ export function checkoutInvariantError(checkout: Doc<"checkoutSessions">): strin
 export function assertCheckoutInvariants(checkout: Doc<"checkoutSessions">): void {
   const error = checkoutInvariantError(checkout);
 
-  if (error) throw new Error(`Invalid Checkout: ${error}`);
+  if (error) throw new Error(`Invalid checkout: ${error}`);
 }
 
 function refused(state: CheckoutState, event: CheckoutEvent): CheckoutTransition {
-  return rejected(state, `A ${state.kind} Checkout cannot handle ${event.type}`);
+  return rejected(state, `A ${state.kind} checkout cannot handle ${event.type}`);
 }
 
 function attachStripeSession(

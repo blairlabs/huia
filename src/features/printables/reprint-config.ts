@@ -10,7 +10,7 @@ export function reprintBadgeConfig(templateConfig?: BadgeConfig): BadgeConfig {
 
   if (!isBadgeSizeValid(config)) {
     throw new ConvexError(
-      "This badge is too large for an A4 page. Reduce its width and height in the Badge Template before reprinting.",
+      "This badge is too large for an A4 page. Reduce its width and height in the badge template before reprinting.",
     );
   }
 

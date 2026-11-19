@@ -154,7 +154,7 @@ export const recordDispute = internalMutation({
     if (existing) await ctx.db.patch("paymentDisputes", disputeId, fields);
 
     if (!checkoutId) {
-      console.error("Stripe dispute has no matching Checkout", args.stripeDisputeId);
+      console.error("Stripe dispute has no matching checkout", args.stripeDisputeId);
 
       return null;
     }
@@ -227,12 +227,12 @@ export const decideDisputedTicket = mutation({
     const event = await requireEventWithMembership(ctx, ticket.eventId);
 
     if (ticket.restriction?.kind !== "suspended")
-      throw new ConvexError("Only a suspended Ticket can be restored or voided");
+      throw new ConvexError("Only a suspended ticket can be restored or voided");
     const dispute = await ctx.db.get("paymentDisputes", ticket.restriction.disputeId);
 
     if (!(await canDecideDispute(ctx, dispute)))
       throw new ConvexError(
-        "The dispute must close in the organiser's favour before restoring this Ticket",
+        "The dispute must close in the organiser's favour before restoring this ticket",
       );
     await changeTicketValidity(
       ctx,

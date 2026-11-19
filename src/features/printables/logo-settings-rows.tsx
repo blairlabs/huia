@@ -1,6 +1,4 @@
-import { Link } from "@tanstack/react-router";
 import type { Id } from "@/convex/_generated/dataModel";
-import { TextLink } from "@/components/text-link";
 import { SettingsRow } from "@/components/settings/settings-layout";
 import { SponsorLogos } from "@/features/printables/sponsor-logos";
 import { SwitchSettingRow, UnitSettingRow } from "@/features/printables/printables-setting-rows";
@@ -26,17 +24,7 @@ export function OrgLogoRows({
 } & PrintablesValidationProps) {
   return (
     <>
-      <SwitchSettingRow
-        label="Organisation logo"
-        description={
-          <TextLink render={<Link to="/dashboard/settings/branding" />} underline="always">
-            Change organisation logo
-          </TextLink>
-        }
-        name="showLogo"
-        id="show-logo"
-        form={form}
-      />
+      <SwitchSettingRow label="Organisation logo" name="showLogo" id="show-logo" form={form} />
       {config.showLogo ? (
         <UnitSettingRow
           label="Organisation logo height"

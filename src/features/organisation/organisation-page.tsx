@@ -27,7 +27,7 @@ import { EmptyState } from "@/components/empty-state";
 
 type PublicEvent = FunctionReturnType<typeof api.organizations.listPublicEvents>["page"][number];
 
-function EventCard({ event }: { event: PublicEvent }) {
+function EventCard({ event, timeZone }: { event: PublicEvent; timeZone: string }) {
   return (
     <Card className="h-full overflow-hidden transition-shadow hover:shadow-md">
       <Link to="/events/$event" params={{ event: event.slug }} className="block">
@@ -59,7 +59,7 @@ function EventCard({ event }: { event: PublicEvent }) {
       <CardPanel>
         <Stack gap={3}>
           <Stack gap={2} className="text-sm text-muted-foreground">
-            <IconText icon={<CalendarIcon />}>{formatEventDates(event)}</IconText>
+            <IconText icon={<CalendarIcon />}>{formatEventDates(event, timeZone)}</IconText>
             {event.location ? <IconText icon={<MapPinIcon />}>{event.location}</IconText> : null}
           </Stack>
           {event.excerpt ? <Text className="line-clamp-3">{event.excerpt}</Text> : null}
@@ -147,9 +147,11 @@ function usePublicEventPages(today: number) {
 function UpcomingEvents({
   events,
   orgName,
+  timeZone,
 }: {
   events: ReturnType<typeof usePublicEventPages>;
   orgName: string;
+  timeZone: string;
 }) {
   if (events.status === "LoadingFirstPage") return <EventCardsSkeleton />;
 
@@ -168,7 +170,7 @@ function UpcomingEvents({
     <Stack gap={6}>
       <div className="grid gap-6 md:grid-cols-2 lg:grid-cols-3">
         {events.results.map((event) => (
-          <EventCard key={event._id} event={event} />
+          <EventCard key={event._id} event={event} timeZone={timeZone} />
         ))}
       </div>
       {events.status === "Exhausted" ? null : (
@@ -229,7 +231,7 @@ function OrgPageContent({
           <Stack gap={4}>
             <Text variant="heading">Upcoming events</Text>
 
-            <UpcomingEvents events={events} orgName={page.org.name} />
+            <UpcomingEvents events={events} orgName={page.org.name} timeZone={page.org.timeZone} />
           </Stack>
         </Stack>
       </Container>

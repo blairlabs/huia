@@ -97,29 +97,75 @@ function wallClock(day: number, minutes: number | null | undefined): Date {
   return new Date(day + (minutes ?? 0) * MINUTE_MS);
 }
 
-export function formatEventSchedule(schedule: EventScheduleEdit): string | null {
+function textWithoutCurrentYear(
+  parts: ReadonlyArray<{ type: string; value: string }>,
+  currentYear: number,
+): string {
+  let text = "";
+
+  for (const [index, part] of parts.entries()) {
+    const next = parts[index + 1];
+
+    const hidesYear =
+      (part.type === "year" && Number(part.value) === currentYear) ||
+      (part.type === "literal" &&
+        part.value.trim() === "" &&
+        next?.type === "year" &&
+        Number(next.value) === currentYear);
+
+    if (!hidesYear) text += part.value;
+  }
+
+  return text;
+}
+
+function formatDay(formatter: Intl.DateTimeFormat, date: Date, currentYear: number | undefined) {
+  return currentYear === undefined
+    ? formatter.format(date)
+    : textWithoutCurrentYear(formatter.formatToParts(date), currentYear);
+}
+
+function formatDayRange(
+  formatter: Intl.DateTimeFormat,
+  start: Date,
+  end: Date,
+  currentYear: number | undefined,
+) {
+  return currentYear === undefined
+    ? formatter.formatRange(start, end)
+    : textWithoutCurrentYear(formatter.formatRangeToParts(start, end), currentYear);
+}
+
+export function formatEventSchedule(
+  schedule: EventScheduleEdit,
+  currentYear?: number,
+): string | null {
   const { startTime, endTime } = schedule;
   const start = schedule.startDate || undefined;
   const end = schedule.endDate || undefined;
 
-  if (start === undefined) return end === undefined ? null : dateFormat.format(new Date(end));
+  if (start === undefined) {
+    return end === undefined ? null : formatDay(dateFormat, new Date(end), currentYear);
+  }
 
   const lastDay = end === undefined || end < start ? start : end;
   const multiDay = lastDay !== start;
 
   if (startTime == null) {
     return multiDay
-      ? dateFormat.formatRange(new Date(start), new Date(lastDay))
-      : dateFormat.format(new Date(start));
+      ? formatDayRange(dateFormat, new Date(start), new Date(lastDay), currentYear)
+      : formatDay(dateFormat, new Date(start), currentYear);
   }
 
   const startsAt = wallClock(start, startTime);
 
   if (endTime != null && (multiDay || endTime > startTime)) {
-    return dateTimeFormat.formatRange(startsAt, wallClock(lastDay, endTime));
+    return formatDayRange(dateTimeFormat, startsAt, wallClock(lastDay, endTime), currentYear);
   }
 
-  const startText = dateTimeFormat.format(startsAt);
+  const startText = formatDay(dateTimeFormat, startsAt, currentYear);
 
-  return multiDay ? `${startText} – ${dateFormat.format(new Date(lastDay))}` : startText;
+  return multiDay
+    ? `${startText} – ${formatDay(dateFormat, new Date(lastDay), currentYear)}`
+    : startText;
 }

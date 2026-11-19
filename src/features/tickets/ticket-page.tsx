@@ -258,7 +258,7 @@ function TicketView({ token, data }: { token: string; data: TicketData }) {
                       <Text variant="title" className="text-balance">
                         {event.name}
                       </Text>
-                      <Text variant="muted">{formatEventDates(event)}</Text>
+                      <Text variant="muted">{formatEventDates(event, org.timeZone)}</Text>
                       {event.location ? <Text variant="muted">{event.location}</Text> : null}
                     </Stack>
 

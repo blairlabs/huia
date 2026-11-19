@@ -141,7 +141,7 @@ export function RegistrationRail({
   registerRef: Ref<HTMLButtonElement>;
   formRef: Ref<HTMLDivElement>;
 }) {
-  const { event } = data;
+  const { event, org } = data;
 
   return (
     <Card>
@@ -157,7 +157,7 @@ export function RegistrationRail({
 
             <Stack gap={3} className="text-sm">
               <IconText icon={<CalendarIcon className="text-muted-foreground" />} className="gap-3">
-                {formatEventDates(event)}
+                {formatEventDates(event, org.timeZone)}
               </IconText>
               {event.location ? (
                 <IconText icon={<MapPinIcon className="text-muted-foreground" />} className="gap-3">

@@ -76,7 +76,7 @@ function ParticipantsCapacityLink({ event }: { event: OverviewEvent }) {
   );
 }
 
-function NextUpStrip({ event }: { event: OverviewEvent }) {
+function NextUpStrip({ event, timeZone }: { event: OverviewEvent; timeZone: string }) {
   const params = { event: event._id };
 
   return (
@@ -93,7 +93,7 @@ function NextUpStrip({ event }: { event: OverviewEvent }) {
           as="span"
           className="block overflow-x-clip text-ellipsis whitespace-nowrap [text-box:trim-both_cap_alphabetic]"
         >
-          {formatEventDates(event)}
+          {formatEventDates(event, timeZone)}
         </Text>
       </div>
       <Row className="flex-col items-stretch gap-2 @2xl:flex-row @2xl:items-center @2xl:gap-6">
@@ -110,9 +110,11 @@ function NextUpStrip({ event }: { event: OverviewEvent }) {
 export function OverviewHero({
   days,
   nextUp,
+  timeZone,
 }: {
   days: ReadonlyArray<RegistrationDay>;
   nextUp: OverviewEvent | null;
+  timeZone: string;
 }) {
   const comparison = compareLastPeriods(days, CHART_DAYS);
   const hasHistory = comparison.previous > 0;
@@ -133,7 +135,7 @@ export function OverviewHero({
         </div>
         <RegistrationsAreaChart days={days.slice(-CHART_DAYS)} />
       </div>
-      {nextUp ? <NextUpStrip event={nextUp} /> : null}
+      {nextUp ? <NextUpStrip event={nextUp} timeZone={timeZone} /> : null}
     </HeroFrame>
   );
 }

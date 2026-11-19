@@ -51,7 +51,11 @@ export function OverviewPage({
       </Row>
 
       {hasEvents ? (
-        <OverviewHero days={fillRegistrationDays(dailyRows, today)} nextUp={nextUpEvent(events)} />
+        <OverviewHero
+          days={fillRegistrationDays(dailyRows, today)}
+          nextUp={nextUpEvent(events)}
+          timeZone={org.timeZone}
+        />
       ) : (
         <OverviewHeroEmpty />
       )}
@@ -74,7 +78,7 @@ export function OverviewPage({
             </Link>
           </Row>
           {events.length > 0 ? (
-            <EventsTable events={events} />
+            <EventsTable events={events} timeZone={org.timeZone} />
           ) : (
             <EmptyState
               bordered

@@ -116,7 +116,7 @@ jobs:
           tar -xzf "$RUNNER_TEMP/zizmor.tar.gz" -C "$RUNNER_TEMP" zizmor
       - name: Audit all workflows
         run: |
-          "$RUNNER_TEMP/zizmor" --no-online-audits --format json .github/workflows/ \
+          "$RUNNER_TEMP/zizmor" --no-online-audits --format json .github/ \
             > zizmor-results.json || true
           total="$(jq 'length' zizmor-results.json)"
           blocking="$(jq '[.[] | select(.determinations.severity == "High" and .determinations.confidence == "High")] | length' zizmor-results.json)"

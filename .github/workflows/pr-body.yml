@@ -13,6 +13,7 @@ permissions:
 
 jobs:
   template:
+    if: github.actor != 'dependabot[bot]'
     runs-on: blacksmith-2vcpu-ubuntu-2404
     timeout-minutes: 5
     steps:

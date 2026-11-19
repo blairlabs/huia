@@ -66,7 +66,7 @@ const structuredData = {
     <script type="application/ld+json" set:html={JSON.stringify(structuredData)} />
   </head>
   <body class="min-h-dvh antialiased">
-    <div class="mx-auto w-full max-w-6xl p-6">
+    <div class="mx-auto flex min-h-dvh w-full max-w-6xl flex-col p-6">
       <header class="flex items-center justify-between gap-4">
         <a
           class="inline-flex min-h-11 items-center gap-2 text-base leading-none font-semibold tracking-tight motion-safe:transition-transform motion-safe:duration-150 motion-safe:ease-out motion-safe:active:scale-[0.97] focus-visible:rounded-sm focus-visible:outline-2 focus-visible:outline-offset-3 focus-visible:outline-ring"
@@ -110,7 +110,7 @@ const structuredData = {
           }
         </nav>
       </header>
-      <main class="flex flex-col gap-8 pt-8 sm:pt-12">
+      <main class="flex flex-1 flex-col gap-8 pt-8 sm:pt-12">
         <div class="flex flex-col gap-6">
           <h1
             class="max-w-3xl text-3xl font-semibold tracking-tight text-balance sm:text-4xl"
@@ -144,6 +144,9 @@ const structuredData = {
           />
         </div>
       </main>
+      <footer class="pt-8 pb-3 text-sm text-muted-foreground sm:pt-12">
+        <p>© 2026 Blair. All rights reserved.</p>
+      </footer>
     </div>
   </body>
 </html>

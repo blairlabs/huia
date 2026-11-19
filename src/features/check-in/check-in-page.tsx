@@ -94,7 +94,7 @@ export function CheckInPage() {
   return (
     <SettingsPage
       title="Check-in"
-      description="Scan a Ticket's QR code, or find a Participant by name or email."
+      description="Scan a Ticket's Rolling QR code, or find a Participant by name or email."
       autoSave={false}
       className="max-w-none"
     >
@@ -120,10 +120,12 @@ export function CheckInPage() {
                     <Row key={reg._id} gap={3} className="flex-wrap justify-between px-4 py-3">
                       <Stack gap={0} className="min-w-0">
                         <Row gap={2} className="flex-wrap">
-                          <span className="text-sm font-medium">{reg.attendeeName}</span>
+                          <span className="text-sm font-medium wrap-anywhere">
+                            {reg.attendeeName}
+                          </span>
                           <TicketStatusBadge restriction={reg.ticket?.restriction} />
                         </Row>
-                        <Text variant="caption" as="span" className="break-all">
+                        <Text variant="caption" as="span" className="wrap-anywhere">
                           {reg.attendeeEmail}
                         </Text>
                       </Stack>

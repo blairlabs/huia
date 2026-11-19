@@ -1,3 +1,4 @@
+import type { ReactNode } from "react";
 import { PlusIcon } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { InlineFieldError } from "@/components/forms/field-errors";
@@ -63,6 +64,24 @@ export function BadgeLinesSection({
 
   const lineIndex = (target: BadgeLine) => lines.findIndex((line) => line.id === target.id);
 
+  function renderLine(line: BadgeLine, handle: ReactNode, interactive: boolean) {
+    return (
+      <BadgeLineRow
+        line={line}
+        lineIndex={lineIndex(line)}
+        handle={handle}
+        fieldIssue={fieldIssue}
+        fields={fields}
+        fontOptions={BADGE_FONT_FAMILIES}
+        onUpdate={interactive ? (patch) => updateLine(line.id, patch) : noop}
+        onDelete={
+          interactive ? () => setLines(lines.filter((current) => current.id !== line.id)) : noop
+        }
+        onAppendVariable={interactive ? (variable) => appendVariable(line, variable) : noop}
+      />
+    );
+  }
+
   return (
     <SettingsSection
       title="Lines"
@@ -89,32 +108,8 @@ export function BadgeLinesSection({
             const byId = new Map(lines.map((line) => [line.id, line]));
             setLines(ids.flatMap((id) => byId.get(id) ?? []));
           }}
-          renderItem={(line, handle) => (
-            <BadgeLineRow
-              line={line}
-              lineIndex={lineIndex(line)}
-              handle={handle}
-              fieldIssue={fieldIssue}
-              fields={fields}
-              fontOptions={BADGE_FONT_FAMILIES}
-              onUpdate={(patch) => updateLine(line.id, patch)}
-              onDelete={() => setLines(lines.filter((current) => current.id !== line.id))}
-              onAppendVariable={(variable) => appendVariable(line, variable)}
-            />
-          )}
-          renderOverlay={(line, handle) => (
-            <BadgeLineRow
-              line={line}
-              lineIndex={lineIndex(line)}
-              handle={handle}
-              fieldIssue={fieldIssue}
-              fields={fields}
-              fontOptions={BADGE_FONT_FAMILIES}
-              onUpdate={noop}
-              onDelete={noop}
-              onAppendVariable={noop}
-            />
-          )}
+          renderItem={(line, handle) => renderLine(line, handle, true)}
+          renderOverlay={(line, handle) => renderLine(line, handle, false)}
         />
       ) : null}
     </SettingsSection>

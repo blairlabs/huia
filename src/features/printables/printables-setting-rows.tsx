@@ -12,7 +12,6 @@ import type {
 
 export function UnitSettingRow({
   label,
-  description,
   path,
   id,
   value,
@@ -25,7 +24,6 @@ export function UnitSettingRow({
   hasIssue,
 }: {
   label: string;
-  description?: ReactNode;
   path: string;
   id: string;
   value: number;
@@ -39,7 +37,7 @@ export function UnitSettingRow({
   const message = fieldIssue(path);
 
   return (
-    <SettingsRow label={label} description={description} htmlFor={id} control="narrow">
+    <SettingsRow label={label} htmlFor={id} control="narrow">
       <Stack gap={2}>
         <UnitInput
           id={id}
@@ -60,19 +58,17 @@ export function UnitSettingRow({
 
 export function SwitchSettingRow({
   label,
-  description,
   name,
   id,
   form,
 }: {
   label: ReactNode;
-  description?: ReactNode;
   name: BadgeConfigFieldPath;
   id: string;
   form: PrintablesFormApi;
 }) {
   return (
-    <SettingsRow label={label} description={description} htmlFor={id} control="compact">
+    <SettingsRow label={label} htmlFor={id} control="compact">
       <form.AppField name={name}>
         {(field) => (
           <Switch

@@ -77,7 +77,11 @@ export function SponsorLogoRows({
             onChange={(value) => form.setFieldValue("sponsorLogoHeightMm", value)}
             {...validation}
           />
-          <SettingsRow label="Sponsor logo files" description="Drag to reorder." control="block">
+          <SettingsRow
+            label="Sponsor logo files"
+            description={sponsorLogos.length > 1 ? "Drag to reorder." : undefined}
+            control="block"
+          >
             <SponsorLogos
               eventId={eventId}
               logos={sponsorLogos}

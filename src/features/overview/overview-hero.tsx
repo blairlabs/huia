@@ -25,7 +25,9 @@ function HeroFrame({ children }: { children: ReactNode }) {
         focusX={0.8}
         focusY={1}
         style={{
-          maskImage: "radial-gradient(ellipse 85% 120% at 80% 100%, black 20%, transparent 75%)",
+          maskImage:
+            "radial-gradient(ellipse 85% 120% at 80% 100%, black 20%, transparent 75%), linear-gradient(to top, transparent 11px, black 33px)",
+          maskComposite: "intersect",
         }}
       />
       {children}

@@ -5,10 +5,6 @@ import { Stack } from "@/components/layout";
 import { cn } from "@/lib/utils";
 import { TableSkeleton } from "@/components/skeletons/table-skeleton";
 
-export function CardTitleSkeleton({ className = "w-24" }: { className?: string }) {
-  return <LineSkeleton className={cn("text-base leading-snug font-medium", className)} />;
-}
-
 export function FormFieldSkeleton({ className = "w-full" }: { className?: string }) {
   return (
     <Stack gap={2}>

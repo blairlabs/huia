@@ -1,122 +1,71 @@
-import { Card, CardAction, CardPanel, CardHeader } from "@/components/ui/card";
-import { Skeleton } from "@/components/ui/skeleton";
+import type { ReactNode } from "react";
 import { LineSkeleton } from "@/components/line-skeleton";
-import { Stack, Row } from "@/components/layout";
-import { CardTitleSkeleton } from "@/components/skeletons/skeleton-parts";
+import { Skeleton } from "@/components/ui/skeleton";
+import { SettingsGroup } from "@/components/settings/settings-layout";
+import {
+  SettingsHeaderSkeleton,
+  SettingsSectionSkeleton,
+} from "@/components/settings/settings-skeleton";
 
-function ControlCardSkeleton({
-  titleWidth,
-  count,
-  keyPrefix,
-  toggle,
+function RailSectionSkeleton({
+  description = false,
   children,
 }: {
-  titleWidth: string;
-  count: number;
-  keyPrefix: string;
-  toggle?: boolean;
-  children?: React.ReactNode;
+  description?: boolean;
+  children: ReactNode;
 }) {
   return (
-    <Card>
-      <CardHeader>
-        <CardTitleSkeleton className={titleWidth} />
-        {toggle ? (
-          <CardAction>
-            <Skeleton className="h-5 w-9 rounded-full" />
-          </CardAction>
-        ) : null}
-      </CardHeader>
-      <CardPanel>
-        <Stack gap={4}>
-          {Array.from({ length: count }, (_, i) => (
-            <Skeleton key={`${keyPrefix}-${i}`} className="h-8 w-full rounded-lg" />
-          ))}
-          {children}
-        </Stack>
-      </CardPanel>
-    </Card>
+    <section className="flex flex-col gap-3">
+      <div className="flex flex-col gap-0.5">
+        <LineSkeleton className="text-sm font-medium w-20" />
+        {description ? <LineSkeleton className="text-xs w-full" /> : null}
+      </div>
+      <SettingsGroup>
+        <div className="flex flex-col gap-4 p-4">{children}</div>
+      </SettingsGroup>
+    </section>
+  );
+}
+
+function LinesSectionSkeleton() {
+  return (
+    <section className="flex flex-col gap-3">
+      <div className="flex items-end justify-between gap-4">
+        <LineSkeleton className="text-sm font-medium w-12" />
+        <Skeleton className="h-7 w-24 rounded-lg" />
+      </div>
+      <SettingsGroup>
+        {Array.from({ length: 3 }, (_, i) => (
+          <div key={`line-${i}`} className="py-2.5 pr-4 pl-2">
+            <Skeleton className="h-8 w-full rounded-lg" />
+          </div>
+        ))}
+      </SettingsGroup>
+    </section>
   );
 }
 
 export function PrintablesSkeleton() {
   return (
-    <Stack gap={6}>
-      <Stack gap={1}>
-        <LineSkeleton className="text-2xl font-semibold tracking-tight w-36" />
-        <LineSkeleton className="text-sm text-muted-foreground w-64" />
-      </Stack>
-
-      <div className="grid items-start gap-6 lg:grid-cols-[1fr_22rem]">
-        <Stack gap={6}>
-          <Card>
-            <CardHeader>
-              <CardTitleSkeleton className="w-28" />
-            </CardHeader>
-            <CardPanel>
-              <Stack gap={2}>
-                {Array.from({ length: 4 }, (_, i) => (
-                  <Skeleton key={`participant-${i}`} className="h-10 w-full rounded-lg" />
-                ))}
-              </Stack>
-            </CardPanel>
-          </Card>
-
-          <ControlCardSkeleton titleWidth="w-14" count={4} keyPrefix="sheet" />
-          <ControlCardSkeleton titleWidth="w-16" count={5} keyPrefix="badge" />
-
-          <Card>
-            <CardHeader>
-              <CardTitleSkeleton className="w-12" />
-            </CardHeader>
-            <CardPanel>
-              <Stack gap={4}>
-                <Row gap={3} className="justify-between">
-                  <LineSkeleton className="text-sm text-muted-foreground w-40" />
-                  <Skeleton className="h-8 w-24 rounded-lg" />
-                </Row>
-                {Array.from({ length: 2 }, (_, i) => (
-                  <Skeleton key={`line-control-${i}`} className="h-24 w-full rounded-lg" />
-                ))}
-              </Stack>
-            </CardPanel>
-          </Card>
-
-          <ControlCardSkeleton titleWidth="w-32" count={4} keyPrefix="org-logo" toggle />
-          <ControlCardSkeleton titleWidth="w-28" count={4} keyPrefix="sponsor-logo" toggle>
-            <Skeleton className="h-24 w-full rounded-lg" />
-          </ControlCardSkeleton>
-          <ControlCardSkeleton titleWidth="w-28" count={3} keyPrefix="accent" toggle />
-          <ControlCardSkeleton titleWidth="w-24" count={2} keyPrefix="cut-guide" toggle />
-        </Stack>
-
-        <Stack gap={6} className="lg:sticky lg:top-6 self-start">
-          <Card>
-            <CardHeader>
-              <CardTitleSkeleton className="w-20" />
-            </CardHeader>
-            <CardPanel>
-              <Skeleton className="mx-auto aspect-[90/54] w-full max-w-sm rounded-lg" />
-            </CardPanel>
-          </Card>
-
-          <Card>
-            <CardHeader>
-              <CardTitleSkeleton className="w-24" />
-              <LineSkeleton
-                data-slot="card-description"
-                className="text-sm text-muted-foreground w-40"
-              />
-            </CardHeader>
-            <CardPanel className="flex flex-col gap-3">
-              <div className="flex w-full gap-2">
-                <Skeleton className="h-8 flex-1 rounded-lg" />
-                <Skeleton className="h-8 flex-1 rounded-lg" />
-              </div>
-            </CardPanel>
-          </Card>
-        </Stack>
+    <div className="mx-auto flex w-full flex-col gap-10 px-0 py-2 sm:px-2 sm:py-4">
+      <SettingsHeaderSkeleton />
+      <div className="grid items-start gap-10 lg:grid-cols-[1fr_22rem] lg:gap-8">
+        <div className="flex min-w-0 flex-col gap-10">
+          <SettingsSectionSkeleton rows={4} />
+          <LinesSectionSkeleton />
+          <SettingsSectionSkeleton rows={5} />
+        </div>
+        <div className="flex flex-col gap-10">
+          <RailSectionSkeleton>
+            <Skeleton className="h-8 w-full rounded-lg" />
+            <Skeleton className="mx-auto aspect-[110/150] w-full max-w-sm rounded-lg" />
+          </RailSectionSkeleton>
+          <RailSectionSkeleton description>
+            <Skeleton className="h-8 w-full rounded-lg" />
+            <Skeleton className="h-8 w-full rounded-lg" />
+          </RailSectionSkeleton>
+        </div>
       </div>
-    </Stack>
+    </div>
   );
 }

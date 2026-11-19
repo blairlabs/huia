@@ -201,13 +201,15 @@ function createRenderer(
 
     prismFadeMs = cssDurationMs(getComputedStyle(canvas).getPropertyValue("--prism-fade"));
 
-    if (nextPrism === prism) return;
+    if (nextPrism !== prism) {
+      const now = performance.now();
+      prismFrom = prismAmount(now);
+      prismStart = now;
+      prism = nextPrism;
+      prismExitSettled = prism;
+    }
 
-    const now = performance.now();
-    prismFrom = prismAmount(now);
-    prismStart = now;
-    prism = nextPrism;
-    prismExitSettled = prism;
+    if (motion.matches) prismStart = Number.NEGATIVE_INFINITY;
   }
 
   function usesPrismResolution(now: number) {

@@ -14,7 +14,7 @@ Core priorities, in order: **performance**, **reliability**, **maintainability**
 
 ## Task completion
 
-Run `pnpm check:changed` before a task is complete: it formats the changed files, lints and typechecks the whole project, runs the tests and checks dead code, then prints what ran and what it skipped. CI runs the whole-repo scripts in `package.json`.
+Run `pnpm check:changed` before a task is complete: it formats the changed files, lints and typechecks the whole project, runs the tests and React Doctor, and checks dead code, then prints what ran and what it skipped. CI runs the whole-repo scripts in `package.json`.
 
 ## Pull requests
 

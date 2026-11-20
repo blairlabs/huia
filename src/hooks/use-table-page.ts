@@ -20,6 +20,8 @@ type CursorStack = { resetKey: string; cursors: (string | null)[] };
 
 const FIRST_PAGE: (string | null)[] = [null];
 
+export const EMPTY_TABLE_ROWS: never[] = [];
+
 export function useTablePage<Row>({
   resetKey,
   query,

@@ -222,9 +222,14 @@ export function AccessTable({ list, currentUserId }: { list: PeopleList; current
 
   const columns = useMemo(() => accessColumns(currentUserId), [currentUserId]);
 
+  const pageRows = useMemo(
+    () => filtered.slice(currentPage * TABLE_PAGE_SIZE, (currentPage + 1) * TABLE_PAGE_SIZE),
+    [filtered, currentPage],
+  );
+
   const table = useTable({
     features: dataTableFeatures,
-    data: filtered.slice(currentPage * TABLE_PAGE_SIZE, (currentPage + 1) * TABLE_PAGE_SIZE),
+    data: pageRows,
     state: { columnVisibility },
     onColumnVisibilityChange: setColumnVisibility,
     columns,

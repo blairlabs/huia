@@ -178,15 +178,7 @@ export function RegistrationSuccessPage({
   );
 }
 
-function PaymentResultView({
-  event,
-  stripeSessionId,
-}: {
-  event: string;
-  stripeSessionId: string | undefined;
-}) {
-  const { data: publicEvent } = useQuery(publicEventQuery(event));
-
+function usePaymentResult(event: string, stripeSessionId: string | undefined) {
   const { data: status } = useQuery(
     convexQuery(
       api.checkouts.lifecycle.statusBySession,
@@ -203,13 +195,8 @@ function PaymentResultView({
   const reconcilePayment = useAction(api.checkouts.actions.reconcilePayment);
   const [checking, setChecking] = useState(false);
   const [automaticChecksFinished, setAutomaticChecksFinished] = useState(false);
-  const { outcome } = payment;
 
-  const contactEmail =
-    publicEvent?.event.contactEmail ??
-    (status && "contactEmail" in status ? status.contactEmail : undefined);
-
-  const registered = isCompletedPaymentOutcome(outcome);
+  const registered = isCompletedPaymentOutcome(payment.outcome);
 
   useEffect(() => {
     if (registered) clearCheckoutAttempt(event);
@@ -230,7 +217,7 @@ function PaymentResultView({
   }, [stripeSessionId]);
 
   const needsReconciliation =
-    outcome.kind === "pending" &&
+    payment.outcome.kind === "pending" &&
     (payment.timedOut || status?.status === "expired" || status?.status === "not_found");
 
   async function checkPaymentStatus() {
@@ -280,6 +267,31 @@ function PaymentResultView({
       document.removeEventListener("visibilitychange", onVisibilityChange);
     };
   }, [needsReconciliation, stripeSessionId, reconcilePayment]);
+
+  return {
+    outcome: payment.outcome,
+    status,
+    checking,
+    automaticChecksFinished,
+    checkPaymentStatus,
+  };
+}
+
+function PaymentResultView({
+  event,
+  stripeSessionId,
+}: {
+  event: string;
+  stripeSessionId: string | undefined;
+}) {
+  const { data: publicEvent } = useQuery(publicEventQuery(event));
+
+  const { outcome, status, checking, automaticChecksFinished, checkPaymentStatus } =
+    usePaymentResult(event, stripeSessionId);
+
+  const contactEmail =
+    publicEvent?.event.contactEmail ??
+    (status && "contactEmail" in status ? status.contactEmail : undefined);
 
   if (outcome.kind === "missing-reference") {
     return (

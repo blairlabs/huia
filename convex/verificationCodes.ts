@@ -54,15 +54,16 @@ export const sweepExpired = internalMutation({
   handler: async (ctx) => {
     const now = Date.now();
 
-    const codes = await ctx.db
-      .query("verificationCodes")
-      .withIndex("by_expires_at", (q) => q.lt("expiresAt", now))
-      .take(SWEEP_BATCH);
-
-    const challenges = await ctx.db
-      .query("usedAltchaChallenges")
-      .withIndex("by_expires_at", (q) => q.lt("expiresAt", now))
-      .take(SWEEP_BATCH);
+    const [codes, challenges] = await Promise.all([
+      ctx.db
+        .query("verificationCodes")
+        .withIndex("by_expires_at", (q) => q.lt("expiresAt", now))
+        .take(SWEEP_BATCH),
+      ctx.db
+        .query("usedAltchaChallenges")
+        .withIndex("by_expires_at", (q) => q.lt("expiresAt", now))
+        .take(SWEEP_BATCH),
+    ]);
 
     await Promise.all([
       ...codes.map((code) => ctx.db.delete("verificationCodes", code._id)),

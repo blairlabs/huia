@@ -270,16 +270,16 @@ function ChannelInput({
   onCommit: (next: number) => void;
 }) {
   const [focused, setFocused] = useState(false);
-  const [dirty, setDirty] = useState(false);
+  const dirty = useRef(false);
   const [draft, setDraft] = useState(String(value));
 
   function handleChange(event: React.ChangeEvent<HTMLInputElement>) {
     setDraft(event.target.value);
-    setDirty(true);
+    dirty.current = true;
   }
 
   function handleBlur() {
-    if (dirty) {
+    if (dirty.current) {
       const trimmed = draft.trim();
 
       if (SIGNED_INTEGER.test(trimmed)) {
@@ -291,7 +291,7 @@ function ChannelInput({
       }
     }
 
-    setDirty(false);
+    dirty.current = false;
     setFocused(false);
   }
 
@@ -308,7 +308,7 @@ function ChannelInput({
     const delta = (event.shiftKey ? 10 : 1) * (event.key === "ArrowUp" ? 1 : -1);
     const next = clamp(value + delta, min, max);
     setDraft(String(next));
-    setDirty(false);
+    dirty.current = false;
 
     if (next !== value) {
       onCommit(next);
@@ -327,7 +327,7 @@ function ChannelInput({
         onChange={handleChange}
         onFocus={(event) => {
           setDraft(String(value));
-          setDirty(false);
+          dirty.current = false;
           setFocused(true);
           event.currentTarget.select();
         }}

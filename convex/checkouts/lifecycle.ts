@@ -532,8 +532,12 @@ export const prepare = internalMutation({
     if (check.kind === "code-rejected") return check;
 
     const now = Date.now();
-    const forSubmission = await loadAttemptsForSubmission(ctx, draft.event._id, submissionKey);
-    const org = await ctx.db.get("organizations", draft.event.orgId);
+
+    const [forSubmission, org] = await Promise.all([
+      loadAttemptsForSubmission(ctx, draft.event._id, submissionKey),
+      ctx.db.get("organizations", draft.event.orgId),
+    ]);
+
     const refundPolicyUrl = org?.refundPolicyUrl ?? null;
 
     const completedAccessToken = await completedAttemptAccessToken(

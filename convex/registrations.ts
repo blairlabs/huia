@@ -332,6 +332,11 @@ export const importByRegistrationId = mutation({
     }
 
     const fields = await listParticipantFields(ctx, eventId);
+
+    const fieldsById = new Map<string, (typeof fields)[number]>(
+      fields.map((field) => [field._id, field]),
+    );
+
     const failed: { rowNumber: number; email: string; reason: string }[] = [];
     const candidates: { reg: Doc<"registrations">; fieldValues: FieldValues }[] = [];
     const seen = new Set<Id<"registrations">>();
@@ -352,7 +357,7 @@ export const importByRegistrationId = mutation({
         const fieldValues = { ...reg.fieldValues };
 
         for (const [fieldId, raw] of Object.entries(row.answers)) {
-          const field = fields.find((item) => item._id === fieldId);
+          const field = fieldsById.get(fieldId);
 
           if (!field) throw new ConvexError("Field not found");
           assertParticipantAnswer(field, raw, { archived: !isActiveParticipantField(field) });

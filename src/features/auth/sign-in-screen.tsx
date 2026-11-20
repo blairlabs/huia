@@ -50,12 +50,16 @@ export function SignInScreen({ redirectError }: { redirectError: string | undefi
     setPending(true);
     setError(null);
 
-    const result = await authClient.signIn.email({ email, password });
+    try {
+      const result = await authClient.signIn.email({ email, password });
 
-    if (result.error) {
+      if (!result.error) return;
       setError(signInErrorMessage(result.error.code, result.error.status));
-      setPending(false);
+    } catch {
+      setError(signInErrorMessage(undefined, undefined));
     }
+
+    setPending(false);
   }
 
   async function signInWithOidc() {

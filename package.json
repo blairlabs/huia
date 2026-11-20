@@ -23,7 +23,8 @@
     "typecheck:anti-slop": "tsc -p tools/oxlint/tsconfig.anti-slop.json --noEmit",
     "test": "vp test run",
     "fallow": "fallow dead-code",
-    "prepare": "git rev-parse --git-dir >/dev/null 2>&1 && git config core.hooksPath .githooks || true"
+    "prepare": "git rev-parse --git-dir >/dev/null 2>&1 && git config core.hooksPath .githooks || true",
+    "doctor": "react-doctor"
   },
   "dependencies": {
     "@base-ui/react": "^1.9.0",
@@ -95,6 +96,7 @@
     "fallow": "^3.43.1",
     "nitro": "3.0.261103-rc",
     "oxlint": "1.94.0",
+    "react-doctor": "0.9.23",
     "typescript": "7.0.2",
     "vite": "catalog:",
     "vite-plus": "catalog:"

@@ -255,6 +255,7 @@ export async function insertVerificationCode(
 function outcomeError(outcome: { kind: string; message?: string }): Error {
   switch (outcome.kind) {
     case "code-rejected":
+    case "discount-code-rejected":
       return new Error(outcome.message);
     case "already-registered":
       return new Error("This email is already registered for this event");

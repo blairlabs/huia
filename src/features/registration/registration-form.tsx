@@ -298,6 +298,8 @@ export function RegistrationForm({
           window.location.href = result.url;
 
           return null;
+        case "discount-code-rejected":
+          return result.message;
         default:
           return showOutcome(result, person, verificationCode);
       }

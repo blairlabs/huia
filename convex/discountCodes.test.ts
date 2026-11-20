@@ -4,8 +4,7 @@ import { register as registerRateLimiter } from "@convex-dev/rate-limiter/test";
 import { afterEach, beforeEach, expect, test, vi } from "vite-plus/test";
 import { api, internal } from "@/convex/_generated/api";
 import {
-  canRedeemDiscountCode,
-  DISCOUNT_CODE_MESSAGES,
+  DISCOUNT_CODE_REJECTED_MESSAGE,
   deriveDiscountCodeState,
   type DiscountCodeCounters,
 } from "@/shared/discount-codes";
@@ -16,9 +15,11 @@ import {
   insertEvent,
   insertExpiredCheckout,
   insertOrganization,
+  insertVerificationCode,
   nextSubmissionKey,
   prepareVerified,
 } from "@/convex/test/huiaFixtures";
+import { VERIFICATION_CODE_REJECTION_MESSAGES } from "@/shared/verification-code";
 import type { TestConvexApp } from "@/convex/test/huiaFixtures";
 
 const modules = import.meta.glob(["./**/*.ts", "!./**/*.test.ts"]);
@@ -111,7 +112,7 @@ test("a discount code cannot exceed maxUses when two checkouts race", async () =
 
   await expect(
     prepareCheckout(t, event.slug, "bea@example.com", nextSubmissionKey()),
-  ).rejects.toThrow("This discount code has reached its usage limit");
+  ).rejects.toThrow(DISCOUNT_CODE_REJECTED_MESSAGE);
 
   const stored = await t.run(async (ctx) => await ctx.db.get("discountCodes", code._id));
   expect(stored?.usedCount).toBe(1);
@@ -149,7 +150,7 @@ test("a discount code cannot be used before its validity window opens", async ()
 
   await expect(
     prepareCheckout(t, event.slug, "ana@example.com", nextSubmissionKey()),
-  ).rejects.toThrow("This discount code is not yet open");
+  ).rejects.toThrow(DISCOUNT_CODE_REJECTED_MESSAGE);
 
   const stored = await t.run(async (ctx) => await ctx.db.get("discountCodes", code._id));
   expect(stored?.usedCount).toBe(0);
@@ -170,7 +171,7 @@ test("a discount code cannot be used after its validity window closes", async ()
 
   await expect(
     prepareCheckout(t, event.slug, "ana@example.com", nextSubmissionKey()),
-  ).rejects.toThrow("This discount code has expired");
+  ).rejects.toThrow(DISCOUNT_CODE_REJECTED_MESSAGE);
 
   const stored = await t.run(async (ctx) => await ctx.db.get("discountCodes", code._id));
   expect(stored?.usedCount).toBe(0);
@@ -181,7 +182,7 @@ test("a discount code expires at its validUntil instant", async () => {
 
   await expect(
     prepareCheckout(t, event.slug, "ana@example.com", nextSubmissionKey()),
-  ).rejects.toThrow("This discount code has expired");
+  ).rejects.toThrow(DISCOUNT_CODE_REJECTED_MESSAGE);
 });
 
 test("a discount code inside its validity window can be used", async () => {
@@ -415,36 +416,6 @@ test("deriveDiscountCodeState names every validity and usage boundary", () => {
   });
 });
 
-test("canRedeemDiscountCode maps each unusable state to its message", () => {
-  expect(canRedeemDiscountCode(counters(), NOW)).toEqual({
-    redeemable: true,
-    state: { kind: "active" },
-  });
-  expect(canRedeemDiscountCode(counters({ active: false }), NOW)).toEqual({
-    redeemable: false,
-    state: { kind: "inactive" },
-    message: DISCOUNT_CODE_MESSAGES.inactive,
-  });
-  expect(canRedeemDiscountCode(counters({ validFrom: NOW + 1 }), NOW)).toEqual({
-    redeemable: false,
-    state: { kind: "scheduled", validFrom: NOW + 1 },
-    message: DISCOUNT_CODE_MESSAGES.scheduled,
-  });
-  expect(canRedeemDiscountCode(counters({ validUntil: NOW }), NOW)).toEqual({
-    redeemable: false,
-    state: { kind: "expired", validUntil: NOW },
-    message: DISCOUNT_CODE_MESSAGES.expired,
-  });
-  expect(canRedeemDiscountCode(counters({ maxUses: 1, usedCount: 1 }), NOW)).toEqual({
-    redeemable: false,
-    state: { kind: "exhausted", maxUses: 1 },
-    message: DISCOUNT_CODE_MESSAGES.exhausted,
-  });
-  expect(canRedeemDiscountCode(counters({ maxUses: 1, usedCount: 1 }), NOW, 1).redeemable).toBe(
-    true,
-  );
-});
-
 test("a retry of a discounted Checkout reuses its own reserved use", async () => {
   const { t, event, code } = await setUpEventWithCode();
   const submissionKey = nextSubmissionKey();
@@ -459,4 +430,133 @@ test("a retry of a discounted Checkout reuses its own reserved use", async () =>
 
   const stored = await t.run(async (ctx) => await ctx.db.get("discountCodes", code._id));
   expect(stored?.usedCount).toBe(1);
+});
+
+test("one Verification code funds at most five failed discount code guesses, all with one message", async () => {
+  const { t, event } = await setUpEventWithCode();
+  const now = Date.now();
+
+  await t.run(async (ctx) => {
+    await insertDiscountCode(ctx, { event, code: "SOON", validFrom: now + 60_000 });
+    await insertDiscountCode(ctx, { event, code: "OLD", validUntil: now - 60_000 });
+    await insertDiscountCode(ctx, { event, code: "USED", maxUses: 1, usedCount: 1 });
+    await insertDiscountCode(ctx, { event, code: "PROMO50" });
+
+    const off = await insertDiscountCode(ctx, { event, code: "OFF" });
+    await ctx.db.patch("discountCodes", off._id, { active: false });
+  });
+
+  const attacker = "mallory@example.com";
+
+  const verificationCode = await insertVerificationCode(t, {
+    eventSlug: event.slug,
+    email: attacker,
+  });
+
+  const guess = async (discountCode: string) =>
+    await t.action(api.checkouts.actions.createCheckout, {
+      eventSlug: event.slug,
+      attendeeName: "Mallory",
+      attendeeEmail: attacker,
+      answers: {},
+      discountCode,
+      submissionKey: nextSubmissionKey(),
+      verificationCode,
+    });
+
+  const refused = { kind: "discount-code-rejected", message: DISCOUNT_CODE_REJECTED_MESSAGE };
+
+  expect(await guess("OFF")).toEqual(refused);
+  expect(await guess("SOON")).toEqual(refused);
+  expect(await guess("OLD")).toEqual(refused);
+  expect(await guess("USED")).toEqual(refused);
+
+  const lockedOut = {
+    kind: "code-rejected",
+    message: VERIFICATION_CODE_REJECTION_MESSAGES["locked-out"],
+  };
+
+  expect(await guess("WRONG")).toEqual(lockedOut);
+  expect(await guess("PROMO50")).toEqual(lockedOut);
+
+  const stored = await t.run(async (ctx) => ({
+    code: await ctx.db
+      .query("verificationCodes")
+      .withIndex("by_event_and_email", (q) => q.eq("eventId", event._id).eq("email", attacker))
+      .unique(),
+    checkouts: await ctx.db.query("checkoutSessions").take(1),
+    promo: await ctx.db
+      .query("discountCodes")
+      .withIndex("by_event_and_code", (q) => q.eq("eventId", event._id).eq("code", "PROMO50"))
+      .unique(),
+  }));
+
+  expect(stored.code?.failedAttempts).toBe(5);
+  expect(stored.checkouts).toEqual([]);
+  expect(stored.promo?.usedCount).toBe(0);
+});
+
+test("a mistyped discount code still lets the same Verification code check out", async () => {
+  const { t, event, code } = await setUpEventWithCode();
+  const email = "ana@example.com";
+  const verificationCode = await insertVerificationCode(t, { eventSlug: event.slug, email });
+
+  const prepare = async (discountCode: string) =>
+    await t.mutation(internal.checkouts.lifecycle.prepare, {
+      eventSlug: event.slug,
+      attendeeName: "Ana Ngata",
+      attendeeEmail: email,
+      answers: {},
+      discountCode,
+      submissionKey: nextSubmissionKey(),
+      verificationCode,
+      allowlistRevision: null,
+    });
+
+  expect(await prepare("SAVF")).toEqual({
+    kind: "discount-code-rejected",
+    message: DISCOUNT_CODE_REJECTED_MESSAGE,
+  });
+  expect(await prepare("SAVE")).toMatchObject({ kind: "paid", amountCents: 1_250 });
+
+  const stored = await t.run(async (ctx) => await ctx.db.get("discountCodes", code._id));
+  expect(stored?.usedCount).toBe(1);
+});
+
+test("a late payment is refunded when its released discount use was taken by another Checkout", async () => {
+  const { t, event, code } = await setUpEventWithCode();
+
+  const late = await prepareCheckout(t, event.slug, "ana@example.com", nextSubmissionKey());
+
+  if (late.kind !== "paid") throw new Error("Expected a paid checkout");
+
+  await t.mutation(internal.checkouts.lifecycle.attachSession, {
+    checkoutId: late.checkoutId,
+    stripeSessionId: "cs_late_discount",
+  });
+
+  vi.setSystemTime(new Date(Date.now() + CHECKOUT_TTL_MS + 60_000));
+  await t.mutation(internal.checkouts.lifecycle.sweepExpired, {});
+
+  const second = await prepareCheckout(t, event.slug, "bea@example.com", nextSubmissionKey());
+  expect(second.kind).toBe("paid");
+
+  const completed = await t.mutation(internal.checkouts.lifecycle.complete, {
+    stripeSessionId: "cs_late_discount",
+  });
+
+  expect(completed).toEqual({ refunded: true });
+
+  const stored = await t.run(async (ctx) => ({
+    code: await ctx.db.get("discountCodes", code._id),
+    checkout: await ctx.db.get("checkoutSessions", late.checkoutId),
+    registrations: await ctx.db
+      .query("registrations")
+      .withIndex("by_event", (q) => q.eq("eventId", event._id))
+      .take(2),
+  }));
+
+  expect(stored.code?.usedCount).toBe(1);
+  expect(stored.checkout?.status).toBe("refunded");
+  expect(stored.registrations).toEqual([]);
 });

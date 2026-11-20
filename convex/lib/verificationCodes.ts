@@ -1,7 +1,7 @@
 import { DAY, HOUR, MINUTE, RateLimiter } from "@convex-dev/rate-limiter";
 import { ConvexError } from "convex/values";
 import { components } from "@/convex/_generated/api";
-import type { Id } from "@/convex/_generated/dataModel";
+import type { Doc, Id } from "@/convex/_generated/dataModel";
 import type { MutationCtx } from "@/convex/_generated/server";
 import {
   VERIFICATION_CODE_MAX_FAILED_ATTEMPTS,
@@ -43,7 +43,7 @@ export async function hashVerificationCode({ eventId, email, code }: Verificatio
   return Array.from(new Uint8Array(digest), (byte) => byte.toString(16).padStart(2, "0")).join("");
 }
 
-function rejected(reason: VerificationCodeRejection): VerificationCodeCheck {
+function rejected(reason: VerificationCodeRejection): VerificationCodeRejected {
   return { kind: "code-rejected", message: VERIFICATION_CODE_REJECTION_MESSAGES[reason] };
 }
 
@@ -128,12 +128,28 @@ export async function checkVerificationCode(
     return { kind: "verified", verificationCodeId: stored._id };
   }
 
+  return rejected((await recordFailedAttempt(ctx, stored)) ? "locked-out" : "wrong-code");
+}
+
+async function recordFailedAttempt(
+  ctx: MutationCtx,
+  stored: Doc<"verificationCodes">,
+): Promise<boolean> {
   const failedAttempts = stored.failedAttempts + 1;
   await ctx.db.patch("verificationCodes", stored._id, { failedAttempts });
 
-  return rejected(
-    failedAttempts >= VERIFICATION_CODE_MAX_FAILED_ATTEMPTS ? "locked-out" : "wrong-code",
-  );
+  return failedAttempts >= VERIFICATION_CODE_MAX_FAILED_ATTEMPTS;
+}
+
+export async function spendVerificationAttempt(
+  ctx: MutationCtx,
+  verificationCodeId: Id<"verificationCodes">,
+): Promise<VerificationCodeRejected | null> {
+  const stored = await ctx.db.get("verificationCodes", verificationCodeId);
+
+  if (!stored) return rejected("no-code");
+
+  return (await recordFailedAttempt(ctx, stored)) ? rejected("locked-out") : null;
 }
 
 export async function consumeVerificationCode(

@@ -4,7 +4,12 @@ import type { Doc, Id } from "@/convex/_generated/dataModel";
 import { env, internalMutation, internalQuery, query } from "@/convex/_generated/server";
 import type { MutationCtx, QueryCtx } from "@/convex/_generated/server";
 import { participantAnswers } from "@/convex/schema";
-import { findDiscountCode, reserveDiscountUse, resolveDiscount } from "@/convex/discountCodes";
+import {
+  findDiscountCode,
+  isDiscountCodeUsedUp,
+  reserveDiscountUse,
+  resolveDiscount,
+} from "@/convex/discountCodes";
 import {
   CHECKOUT_ATTEMPTS_READ_LIMIT,
   LIST_LIMIT,
@@ -18,7 +23,7 @@ import {
   applyCheckoutEventById,
   scheduleHoldRelease,
 } from "@/convex/checkouts/transitions";
-import { deriveCheckoutState } from "@/convex/checkouts/state";
+import { deriveCheckoutState, discountUseToConsume } from "@/convex/checkouts/state";
 import { holdSeat } from "@/convex/checkouts/seatHold";
 import { requireEventWithMembership, requirePublicEventBySlug } from "@/convex/lib/events";
 import { isAcceptingRegistrations } from "@/shared/event-status";
@@ -32,7 +37,12 @@ import {
 import { personSchema } from "@/shared/person";
 import type { ParticipantAnswerValue } from "@/shared/participant-answers";
 import { parseOrThrow } from "@/convex/lib/zodMutations";
-import { checkVerificationCode, consumeVerificationCode } from "@/convex/lib/verificationCodes";
+import {
+  checkVerificationCode,
+  consumeVerificationCode,
+  spendVerificationAttempt,
+} from "@/convex/lib/verificationCodes";
+import { DISCOUNT_CODE_REJECTED_MESSAGE } from "@/shared/discount-codes";
 import { verificationCodeSchema } from "@/shared/verification-code";
 import { allowlistGate } from "@/convex/lib/allowlist";
 
@@ -294,7 +304,7 @@ async function resolveCheckoutPrice(
   event: Doc<"events">,
   discountCode: string | undefined,
   releasableHolds: readonly Id<"discountCodes">[],
-): Promise<CheckoutPrice> {
+): Promise<CheckoutPrice | null> {
   if (!discountCode?.trim()) {
     return {
       amountCents: clampToMinimumCharge(event.ticketPriceCents),
@@ -304,6 +314,8 @@ async function resolveCheckoutPrice(
   }
 
   const resolved = await resolveDiscount(ctx, event, discountCode, releasableHolds);
+
+  if (!resolved) return null;
 
   return {
     amountCents: clampToMinimumCharge(resolved.finalAmountCents),
@@ -576,6 +588,15 @@ export const prepare = internalMutation({
       discountHoldsToRelease(attempts, now),
     );
 
+    if (!price) {
+      return (
+        (await spendVerificationAttempt(ctx, check.verificationCodeId)) ?? {
+          kind: "discount-code-rejected" as const,
+          message: DISCOUNT_CODE_REJECTED_MESSAGE,
+        }
+      );
+    }
+
     assertStripeConfigured(price.amountCents);
 
     const chosen = await chooseCheckoutAttempt(ctx, draft, price, attempts, now);
@@ -680,7 +701,12 @@ export const complete = internalMutation({
       return null;
     }
 
-    if (await findConflictingRegistration(ctx, event, checkout.attendeeEmail)) {
+    const discountCodeId = discountUseToConsume(state);
+
+    if (
+      (await findConflictingRegistration(ctx, event, checkout.attendeeEmail)) ||
+      (discountCodeId !== null && (await isDiscountCodeUsedUp(ctx, discountCodeId)))
+    ) {
       await applyCheckoutEvent(ctx, checkout, { type: "checkout-refunded", now, stripeSessionId });
 
       return { refunded: true as const };

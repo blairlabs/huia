@@ -1,6 +1,7 @@
 /// <reference types="node" />
 import { spawn } from "node:child_process";
 import { stripVTControlCharacters } from "node:util";
+import { closePrompts } from "./prompt.ts";
 
 export type RunOptions = {
   cwd?: string;
@@ -16,6 +17,8 @@ export function run(
   args: readonly string[],
   { cwd, env, input, capture = false }: RunOptions = {},
 ): Promise<RunResult> {
+  if (input === undefined) closePrompts();
+
   return new Promise((resolve, reject) => {
     const child = spawn(command, args, {
       cwd,

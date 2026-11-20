@@ -11,6 +11,7 @@ import {
 } from "./docker.ts";
 import { RELEASE_FILE } from "./paths.ts";
 import { isFinished, markFinished } from "./progress.ts";
+import { closePrompts } from "./prompt.ts";
 import { listTags, newestRelease } from "./registry.ts";
 import { requireSetting, updateServiceEnv } from "./settings.ts";
 import { adminStep } from "./steps/admin.ts";
@@ -57,7 +58,7 @@ async function setup(only: string | undefined): Promise<void> {
     markFinished(step.name);
   }
 
-  console.log("\nSetup is complete.");
+  console.log(only ? `\nFinished ${only}.` : "\nSetup is complete.");
 }
 
 async function latestRelease(): Promise<string | null> {
@@ -137,7 +138,10 @@ async function main(): Promise<void> {
   }
 }
 
-main().catch((cause: unknown) => {
-  console.error(cause instanceof Error ? cause.message : cause);
-  process.exit(1);
-});
+main()
+  .then(closePrompts)
+  .catch((cause: unknown) => {
+    closePrompts();
+    console.error(cause instanceof Error ? cause.message : cause);
+    process.exit(1);
+  });

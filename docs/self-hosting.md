@@ -60,7 +60,7 @@ These Convex environment variables hold the settings, so you can also set them w
 | `OIDC_ISSUER`        | Issuer URL. Huia reads `.well-known/openid-configuration` beneath it.    |
 | `OIDC_CLIENT_ID`     | Client ID.                                                               |
 | `OIDC_CLIENT_SECRET` | Client secret. Leave it unset for a public client, which uses PKCE only. |
-| `OIDC_NAME`          | Button label. Defaults to "Single sign-on".                              |
+| `OIDC_NAME`          | Name on the button, as in "Continue with Authentik". Defaults to "SSO".  |
 
 `AUTHENTIK_ISSUER` and `AUTHENTIK_CLIENT_ID` still work in place of the first two.
 

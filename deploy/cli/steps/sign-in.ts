@@ -66,7 +66,7 @@ signs in waits on a holding screen until an Admin grants access.
 
   const clientId = await askRequired("Client ID");
   const clientSecret = await askSecret("Client secret (leave blank for a public client)");
-  const name = await ask("Button label on the sign-in page", "Single sign-on");
+  const name = await ask('Name on the sign-in button, as in "Continue with <name>"', "SSO");
   const deployKey = requireSetting("CONVEX_DEPLOY_KEY");
 
   await setConvexEnv(deployKey, {

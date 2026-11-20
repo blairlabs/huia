@@ -19,7 +19,7 @@ test("the Authentik names still configure single sign-on", () => {
     issuer: "https://sso.example.com/application/o/huia/",
     clientId: "huia",
     clientSecret: undefined,
-    name: "Single sign-on",
+    name: "SSO",
   });
 });
 

@@ -9,7 +9,7 @@ export type OidcProvider = {
   name: string;
 };
 
-const DEFAULT_OIDC_NAME = "Single sign-on";
+const DEFAULT_OIDC_NAME = "SSO";
 
 export function findOidcProvider(): OidcProvider | null {
   if (isLocalDeployment() && env.LOCAL_AUTH_ISSUER) {
@@ -17,7 +17,7 @@ export function findOidcProvider(): OidcProvider | null {
       issuer: env.LOCAL_AUTH_ISSUER,
       clientId: LOCAL_AUTH_CLIENT_ID,
       clientSecret: undefined,
-      name: "Local sign-in",
+      name: DEFAULT_OIDC_NAME,
     };
   }
 

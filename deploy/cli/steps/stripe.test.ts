@@ -1,5 +1,5 @@
 import { expect, test } from "vite-plus/test";
-import { canKeepWebhook } from "./stripe.ts";
+import { canKeepWebhook, supersededWebhooks } from "./stripe.ts";
 
 const live = { id: "we_live", status: "enabled" };
 
@@ -16,4 +16,11 @@ test("a disabled webhook, or one with no saved secret, is replaced", () => {
     false,
   );
   expect(canKeepWebhook([live], "we_live", "")).toBe(false);
+});
+
+test("a rerun after a failed cleanup removes the old webhook and keeps the active one", () => {
+  const old = { id: "we_old", status: "enabled" };
+
+  expect(canKeepWebhook([old, live], "we_live", "whsec_live")).toBe(true);
+  expect(supersededWebhooks([old, live], "we_live")).toEqual([old]);
 });

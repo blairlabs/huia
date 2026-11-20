@@ -20,11 +20,14 @@ function requireServerEnv(name: string): string {
 let auth: ReturnType<typeof convexBetterAuthReactStart> | undefined;
 let warnedMissingProxySecret = false;
 
+const LOOPBACK_HOSTS = new Set(["localhost", "127.0.0.1", "[::1]"]);
+
 function proxySecret(): string | undefined {
   const secret = readServerEnv("HUIA_AUTH_PROXY_SECRET");
-  const local = new URL(env.VITE_APP_URL).hostname === "localhost";
 
-  if (!secret && !local && !warnedMissingProxySecret) {
+  if (secret || warnedMissingProxySecret) return secret;
+
+  if (!LOOPBACK_HOSTS.has(new URL(env.VITE_APP_URL).hostname)) {
     warnedMissingProxySecret = true;
     console.warn(
       "HUIA_AUTH_PROXY_SECRET is not set, so every visitor shares one sign-in rate limit. Set it to AUTH_PROXY_SECRET from Convex.",

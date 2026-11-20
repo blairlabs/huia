@@ -29,7 +29,9 @@ export function formatDotenvValue(value: string): string {
 
   if (!/["$\\`]/.test(value)) return `"${value}"`;
 
-  throw new Error("A value with both kinds of quote, or with $, \\ or `, cannot be saved.");
+  throw new Error(
+    "A value with a single quote and also a double quote, $, \\ or ` cannot be saved.",
+  );
 }
 
 export function readDotenv(file: string): Map<string, string> {

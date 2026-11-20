@@ -4,7 +4,7 @@ Huia uses one Stripe account for paid Events. Stripe hosts Checkout; Convex rece
 
 ## Configure the Stripe account
 
-`huia setup stripe` does steps 2 and 5 to 8 for you: paste a restricted key that also has Webhook Endpoints write access, and it creates the destination and sets both secrets. Do the steps below by hand for a deployment set up another way.
+`huia setup stripe` does steps 2 and 5 to 8 for you: paste a restricted key that also has Webhook Endpoints write access, and it creates the destination, replaces any other destination at that URL, and saves the key, signing secret and destination ID on Convex. Do the steps below by hand for a deployment set up another way.
 
 1. Create a restricted API key for the intended Stripe account and environment. Grant Checkout Sessions read and write, PaymentIntents read, Charges read, Disputes read, and Refunds read and write. Refund status checks require read access as well as refund creation.
 2. Set `STRIPE_SECRET_KEY` on the matching Convex deployment. Keep this key out of frontend variables and container build arguments.

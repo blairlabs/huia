@@ -1,6 +1,6 @@
 import { z, type RefinementCtx } from "zod";
 import type { Doc } from "@/convex/_generated/dataModel";
-import { PARTICIPANT_ANSWER_MAX_CHARS } from "@/shared/limits";
+import { PARTICIPANT_ANSWER_MAX_CHARS, PARTICIPANT_ANSWERS_TOTAL_MAX_CHARS } from "@/shared/limits";
 import type { ParticipantFieldType } from "@/shared/participant-fields";
 
 export const participantAnswerValueSchema = z.union([z.string(), z.boolean(), z.null()]);
@@ -71,6 +71,21 @@ export function participantAnswerError(
     : null;
 }
 
+export const PARTICIPANT_ANSWERS_TOTAL_MESSAGE = `Answers must be ${PARTICIPANT_ANSWERS_TOTAL_MAX_CHARS} characters or fewer in total`;
+
+function answerTextLength(raw: ParticipantAnswerValue | undefined): number {
+  return raw === undefined || raw === null || raw === true || raw === false ? 0 : raw.length;
+}
+
+export function answersExceedTotal(
+  answers: Record<string, ParticipantAnswerValue>,
+  fields: Pick<AnswerFieldForValidation, "_id">[],
+): boolean {
+  const total = fields.reduce((sum, field) => sum + answerTextLength(answers[field._id]), 0);
+
+  return total > PARTICIPANT_ANSWERS_TOTAL_MAX_CHARS;
+}
+
 export function validateParticipantAnswers(
   answers: Record<string, ParticipantAnswerValue>,
   fields: AnswerFieldForValidation[],
@@ -80,5 +95,9 @@ export function validateParticipantAnswers(
     const message = participantAnswerError(field, answers[field._id]);
 
     if (message) ctx.addIssue({ code: "custom", message, path: ["answers", field._id] });
+  }
+
+  if (answersExceedTotal(answers, fields)) {
+    ctx.addIssue({ code: "custom", message: PARTICIPANT_ANSWERS_TOTAL_MESSAGE, path: ["answers"] });
   }
 }

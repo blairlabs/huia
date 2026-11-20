@@ -1,7 +1,7 @@
 /// <reference types="vite/client" />
 import { convexTest } from "convex-test";
 import { register as registerRateLimiter } from "@convex-dev/rate-limiter/test";
-import { expect, test, vi } from "vite-plus/test";
+import { afterEach, expect, test, vi } from "vite-plus/test";
 import { api } from "@/convex/_generated/api";
 import type { Doc } from "@/convex/_generated/dataModel";
 import schema from "@/convex/schema";
@@ -15,9 +15,18 @@ import {
   registerVerified,
   prepareVerified,
 } from "@/convex/test/huiaFixtures";
-import { PARTICIPANT_ANSWER_MAX_CHARS, PERSON_NAME_MAX_CHARS } from "@/shared/limits";
+import {
+  PARTICIPANT_ANSWER_MAX_CHARS,
+  PARTICIPANT_ANSWERS_TOTAL_MAX_CHARS,
+  PERSON_NAME_MAX_CHARS,
+} from "@/shared/limits";
+import { PARTICIPANT_ANSWERS_TOTAL_MESSAGE } from "@/shared/participant-answers";
 
 const modules = import.meta.glob(["./**/*.ts", "!./**/*.test.ts"]);
+
+afterEach(() => {
+  vi.unstubAllEnvs();
+});
 
 async function setUpEventWithFields({ ticketPriceCents = 0 } = {}) {
   const t = convexTest(schema, modules);
@@ -362,13 +371,9 @@ test("anonymous registration, waitlist and checkout refuse over-long names and a
   const { t, event, textId } = await setUpEventWithFields();
   const paid = await setUpEventWithFields({ ticketPriceCents: 2500 });
 
-  const waitlistEvent = await t.run(async (ctx) => {
-    const organization = await ctx.db.query("organizations").first();
-
-    if (!organization) throw new Error("Organisation missing");
-
-    return await insertEvent(ctx, { orgId: organization._id, status: "waitlist" });
-  });
+  const waitlistEvent = await t.run(
+    async (ctx) => await insertEvent(ctx, { orgId: event.orgId, status: "waitlist" }),
+  );
 
   const longestName = "N".repeat(PERSON_NAME_MAX_CHARS);
   const longestAnswer = "A".repeat(PARTICIPANT_ANSWER_MAX_CHARS);
@@ -450,4 +455,48 @@ test("anonymous registration, waitlist and checkout refuse over-long names and a
   expect(checkouts.map((row) => [row.attendeeName, row.fieldValues[paid.textId]?.value])).toEqual([
     [longestName, longestAnswer],
   ]);
+});
+
+test("anonymous registration refuses answers whose combined length exceeds the total budget", async () => {
+  const { t, event, textId } = await setUpEventWithFields();
+
+  const [notesId, accessId] = await t.run(
+    async (ctx) =>
+      await Promise.all(
+        ["Notes", "Access"].map(
+          async (label) =>
+            await ctx.db.insert("participantFields", {
+              eventId: event._id,
+              key: label,
+              label,
+              type: "textarea",
+              required: false,
+              order: 1,
+              answerCount: 0,
+              updatedAt: Date.now(),
+            }),
+        ),
+      ),
+  );
+
+  const register = (email: string, lastAnswerLength: number) =>
+    registerVerified(t, {
+      eventSlug: event.slug,
+      attendeeName: "Ana Ngata",
+      attendeeEmail: email,
+      answers: {
+        [textId]: "A".repeat(PARTICIPANT_ANSWER_MAX_CHARS),
+        [notesId]: "B".repeat(PARTICIPANT_ANSWER_MAX_CHARS),
+        [accessId]: "C".repeat(lastAnswerLength),
+      },
+    });
+
+  const lastAtBudget = PARTICIPANT_ANSWERS_TOTAL_MAX_CHARS - 2 * PARTICIPANT_ANSWER_MAX_CHARS;
+
+  await expect(register("over@example.com", lastAtBudget + 1)).rejects.toThrow(
+    PARTICIPANT_ANSWERS_TOTAL_MESSAGE,
+  );
+  await expect(register("at-budget@example.com", lastAtBudget)).resolves.toMatchObject({
+    kind: "registered",
+  });
 });

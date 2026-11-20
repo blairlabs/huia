@@ -3,7 +3,12 @@ import { ConvexError } from "convex/values";
 import { internal } from "@/convex/_generated/api";
 import type { Doc, Id } from "@/convex/_generated/dataModel";
 import type { MutationCtx, QueryCtx } from "@/convex/_generated/server";
-import { type ParticipantAnswerValue, participantAnswerError } from "@/shared/participant-answers";
+import {
+  answersExceedTotal,
+  PARTICIPANT_ANSWERS_TOTAL_MESSAGE,
+  type ParticipantAnswerValue,
+  participantAnswerError,
+} from "@/shared/participant-answers";
 import { validationError } from "@/convex/lib/zodMutations";
 import { incrementFieldAnswerCountsFromValues } from "@/convex/lib/participantFieldAnswerCounts";
 import { randomToken } from "@/shared/random-token";
@@ -51,6 +56,10 @@ export function buildFieldValuesFromFields(
   fields: Doc<"participantFields">[],
   answers: Record<string, ParticipantAnswerValue>,
 ) {
+  if (answersExceedTotal(answers, fields)) {
+    throw validationError(["answers"], PARTICIPANT_ANSWERS_TOTAL_MESSAGE);
+  }
+
   const fieldValues: FieldValues = {};
 
   for (const field of fields) {

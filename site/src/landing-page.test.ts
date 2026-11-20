@@ -133,4 +133,18 @@ describe("landing page", () => {
       expect(source).toContain("apple-mobile-web-app-title");
     }
   });
+
+  it("opens every external link in a new tab", async () => {
+    const landingHtml = await readFile(path.join(siteRoot, "src/pages/index.astro"), "utf8");
+    const anchors = landingHtml.match(/<a\b[^>]*>/g) ?? [];
+
+    const externalAnchors = anchors.filter((tag) => /href=\{(?:githubUrl|href)\}/.test(tag));
+
+    expect(externalAnchors).toHaveLength(2);
+
+    for (const tag of externalAnchors) {
+      expect(tag).toContain('target="_blank"');
+      expect(tag).toContain('rel="noopener noreferrer"');
+    }
+  });
 });

@@ -133,5 +133,9 @@ Use a test-mode key to try Huia first. Leave it blank to skip; run huia setup st
     await stripe(key, "DELETE", `/webhook_endpoints/${endpoint.id}`, z.object({}).loose());
   }
 
-  console.log(`Stripe sends payment events to ${webhookUrl}.`);
+  console.log(
+    keep
+      ? `Kept the webhook at ${webhookUrl} and saved the new key.`
+      : `Stripe sends payment events to ${webhookUrl}.`,
+  );
 }

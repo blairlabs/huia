@@ -165,3 +165,47 @@ jobs:
             --data-binary @"$RUNNER_TEMP/discord-payload.json" \
             "$ZIZMOR_WEBHOOK" \
             || echo "::warning::Discord notification could not be delivered."
+
+  dependency-audit:
+    name: Dependency audit
+    if: ${{ github.ref == format('refs/heads/{0}', github.event.repository.default_branch) }}
+    runs-on: blacksmith-2vcpu-ubuntu-2404
+    timeout-minutes: 10
+    steps:
+      - uses: useblacksmith/checkout@75c49b6ed30ce59336e9252425796cfcfac155f8 # v1
+        with:
+          persist-credentials: false
+      - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7
+        with:
+          node-version: 24
+          package-manager-cache: false
+      - run: pnpm audit --prod --audit-level high
+      - if: ${{ !cancelled() }}
+        run: pnpm -C site audit --prod --audit-level high
+
+  image-scan:
+    name: Published image scan
+    if: ${{ github.ref == format('refs/heads/{0}', github.event.repository.default_branch) }}
+    runs-on: blacksmith-2vcpu-ubuntu-2404
+    timeout-minutes: 15
+    permissions:
+      contents: read
+      packages: read
+    steps:
+      - uses: useblacksmith/checkout@75c49b6ed30ce59336e9252425796cfcfac155f8 # v1
+        with:
+          persist-credentials: false
+      - name: Log in to GHCR
+        uses: docker/login-action@8aa5831fb8d48d8f76594c7ddde61ae58019f550 # v4
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+      - name: Resolve the image published from main
+        id: image
+        run: echo "ref=ghcr.io/blairlabs/huia:sha-$(git rev-parse --short=7 HEAD)" >> "$GITHUB_OUTPUT"
+      - name: Scan published image for vulnerabilities
+        uses: ./.github/actions/trivy-image
+        with:
+          image: ${{ steps.image.outputs.ref }}

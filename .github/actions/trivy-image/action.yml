@@ -1,0 +1,32 @@
+name: Scan image with Trivy
+description: Install a checksum-verified Trivy and fail on fixable high or critical vulnerabilities in a container image.
+
+inputs:
+  image:
+    description: Image reference to scan, from the local Docker daemon or a registry the runner is logged in to.
+    required: true
+
+runs:
+  using: composite
+  steps:
+    - name: Install verified Trivy
+      shell: bash
+      run: |
+        curl --fail --silent --show-error --location --max-time 120 \
+          https://github.com/aquasecurity/trivy/releases/download/v0.76.2/trivy_0.76.2_Linux-64bit.tar.gz \
+          -o "$RUNNER_TEMP/trivy.tar.gz"
+        echo "bc0fc726e017b8927a62b2d3531d7a84ee01769daf5c99ed866dced54089fdbf  $RUNNER_TEMP/trivy.tar.gz" | sha256sum --check --strict
+        tar -xzf "$RUNNER_TEMP/trivy.tar.gz" -C "$RUNNER_TEMP" trivy
+    - name: Scan image
+      shell: bash
+      env:
+        IMAGE: ${{ inputs.image }}
+      run: |
+        "$RUNNER_TEMP/trivy" image \
+          --scanners vuln \
+          --severity HIGH,CRITICAL \
+          --ignore-unfixed \
+          --ignorefile .trivyignore.yaml \
+          --exit-code 1 \
+          --no-progress \
+          "$IMAGE"

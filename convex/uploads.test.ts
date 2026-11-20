@@ -1,10 +1,15 @@
 /// <reference types="vite/client" />
 import { convexTest } from "convex-test";
-import { expect, test } from "vite-plus/test";
+import { expect, test, vi } from "vite-plus/test";
 import { internal } from "@/convex/_generated/api";
+import type { Id } from "@/convex/_generated/dataModel";
 import schema from "@/convex/schema";
 import { insertAdmin, insertEvent, insertOrganization } from "@/convex/test/huiaFixtures";
-import { deriveUploadStagingState, uploadSweepAction } from "@/convex/uploads";
+import {
+  deriveUploadStagingState,
+  ORPHANED_STORAGE_GRACE_MS,
+  uploadSweepAction,
+} from "@/convex/uploads";
 
 const modules = import.meta.glob(["./**/*.ts", "!./**/*.test.ts"]);
 const NOW = Date.UTC(2026, 0, 1);
@@ -424,4 +429,87 @@ test("a pending upload that has not expired is left alone", async () => {
 
   expect(state.upload?.pendingStorageId).toBe(seeded.pendingStorageId);
   expect(state.storageExists).toBe(true);
+});
+
+const HOUR_MS = 60 * 60 * 1000;
+
+test("the upload sweep deletes files no record claimed once the grace period passes", async () => {
+  vi.useFakeTimers();
+  vi.setSystemTime(NOW);
+  const t = convexTest(schema, modules);
+
+  const seeded = await t.run(async (ctx) => {
+    const org = await insertOrganization(ctx);
+    const event = await insertEvent(ctx, { orgId: org._id });
+    const { user } = await insertAdmin(ctx, org._id);
+    const orphan = await ctx.storage.store(new Blob(["avatar upload nobody registered"]));
+    const avatar = await ctx.storage.store(new Blob(["committed avatar"]));
+    const banner = await ctx.storage.store(new Blob(["committed banner"]));
+    const logo = await ctx.storage.store(new Blob(["committed logo"]));
+
+    await ctx.db.patch("users", user._id, { avatarStorageId: avatar });
+    await ctx.db.patch("events", event._id, { bannerStorageId: banner });
+    await ctx.db.patch("organizations", org._id, { logoStorageId: logo });
+
+    return { orphan, kept: [avatar, banner, logo] };
+  });
+
+  const stored = async (ids: Id<"_storage">[]) =>
+    await t.run(
+      async (ctx) =>
+        await Promise.all(
+          ids.map(async (id) => (await ctx.db.system.get("_storage", id)) !== null),
+        ),
+    );
+
+  vi.setSystemTime(NOW + 2 * HOUR_MS);
+  await t.mutation(internal.uploads.sweepStaleUploads, {});
+  expect(await stored([seeded.orphan])).toEqual([true]);
+
+  const later = await t.run(async (ctx) => await ctx.storage.store(new Blob(["later orphan"])));
+
+  vi.setSystemTime(NOW + ORPHANED_STORAGE_GRACE_MS + HOUR_MS);
+  await t.mutation(internal.uploads.sweepStaleUploads, {});
+  expect(await stored([seeded.orphan, later])).toEqual([false, true]);
+  expect(await stored(seeded.kept)).toEqual([true, true, true]);
+
+  vi.setSystemTime(NOW + ORPHANED_STORAGE_GRACE_MS + 3 * HOUR_MS);
+  await t.mutation(internal.uploads.sweepStaleUploads, {});
+  expect(await stored([later])).toEqual([false]);
+  expect(await stored(seeded.kept)).toEqual([true, true, true]);
+  vi.useRealTimers();
+});
+
+test("the orphaned file sweep reaches files past a full batch of live ones", async () => {
+  vi.useFakeTimers();
+  vi.setSystemTime(NOW);
+  const t = convexTest(schema, modules);
+
+  const seeded = await t.run(async (ctx) => {
+    const org = await insertOrganization(ctx);
+    const live = [];
+
+    for (let index = 0; index < 51; index += 1) {
+      const storageId = await ctx.storage.store(new Blob([`banner ${index}`]));
+      const event = await insertEvent(ctx, { orgId: org._id });
+
+      await ctx.db.patch("events", event._id, { bannerStorageId: storageId });
+      live.push(storageId);
+    }
+
+    return { live, orphan: await ctx.storage.store(new Blob(["orphan after the batch"])) };
+  });
+
+  vi.setSystemTime(NOW + ORPHANED_STORAGE_GRACE_MS + HOUR_MS);
+  await t.mutation(internal.uploads.sweepStaleUploads, {});
+  await t.mutation(internal.uploads.sweepStaleUploads, {});
+
+  const remaining = await t.run(async (ctx) => ({
+    orphan: await ctx.db.system.get("_storage", seeded.orphan),
+    live: await Promise.all(seeded.live.map(async (id) => await ctx.db.system.get("_storage", id))),
+  }));
+
+  expect(remaining.orphan).toBeNull();
+  expect(remaining.live.every((file) => file !== null)).toBe(true);
+  vi.useRealTimers();
 });

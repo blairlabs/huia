@@ -37,7 +37,7 @@ async function stripe<T>(
   return schema.parse(json);
 }
 
-async function createWebhook(key: string, url: string): Promise<string> {
+async function webhooksAt(key: string, url: string): Promise<string[]> {
   const existing = await stripe(
     key,
     "GET",
@@ -45,10 +45,10 @@ async function createWebhook(key: string, url: string): Promise<string> {
     z.object({ data: z.array(endpointSchema) }),
   );
 
-  for (const endpoint of existing.data.filter((candidate) => candidate.url === url)) {
-    await stripe(key, "DELETE", `/webhook_endpoints/${endpoint.id}`, z.object({}).loose());
-  }
+  return existing.data.filter((endpoint) => endpoint.url === url).map((endpoint) => endpoint.id);
+}
 
+async function createWebhook(key: string, url: string): Promise<string> {
   const body = new URLSearchParams({
     url,
     api_version: STRIPE_API_VERSION,
@@ -88,10 +88,16 @@ Use a test-mode key to try Huia first. Leave it blank to skip; run huia setup st
   if (!key) return;
 
   const webhookUrl = `${requireSetting("CONVEX_SITE_URL")}${STRIPE_WEBHOOK_PATH}`;
+  const replaced = await webhooksAt(key, webhookUrl);
   const secret = await createWebhook(key, webhookUrl);
   const deployKey = requireSetting("CONVEX_DEPLOY_KEY");
 
   await setConvexEnv(deployKey, "STRIPE_SECRET_KEY", key);
   await setConvexEnv(deployKey, "STRIPE_WEBHOOK_SECRET", secret);
+
+  for (const id of replaced) {
+    await stripe(key, "DELETE", `/webhook_endpoints/${id}`, z.object({}).loose());
+  }
+
   console.log(`Stripe sends payment events to ${webhookUrl}.`);
 }

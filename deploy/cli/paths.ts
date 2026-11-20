@@ -1,7 +1,7 @@
 /// <reference types="node" />
 import path from "node:path";
 
-export const IMAGE = "ghcr.io/blairlabs/huia";
+export const IMAGE = process.env.HUIA_IMAGE ?? "ghcr.io/blairlabs/huia";
 
 export const HUIA_ROOT = process.env.HUIA_ROOT ?? "/srv/huia";
 

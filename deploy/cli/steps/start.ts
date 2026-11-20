@@ -1,22 +1,22 @@
 /// <reference types="node" />
-import { readFileSync } from "node:fs";
 import { resolve4 } from "node:dns/promises";
 import { setTimeout as sleep } from "node:timers/promises";
+import { z } from "zod";
 import { composeUp, writeServiceFiles } from "../docker.ts";
-import { RELEASE_FILE } from "../paths.ts";
-import { waitForEnter } from "../prompt.ts";
+import { IMAGE } from "../paths.ts";
+import { readRelease } from "../release.ts";
+import { ask } from "../prompt.ts";
 import { requireSetting, siteMode, updateServiceEnv } from "../settings.ts";
 
 const HTTPS_TIMEOUT_MS = 5 * 60 * 1000;
 
-export function readRelease(): string {
-  return readFileSync(RELEASE_FILE, "utf8").trim();
-}
+async function publicIpv4(): Promise<string | null> {
+  const body = await fetch("https://api.ipify.org", { signal: AbortSignal.timeout(10_000) }).then(
+    async (response) => (response.ok ? (await response.text()).trim() : ""),
+    () => "",
+  );
 
-async function publicIpv4(): Promise<string> {
-  const response = await fetch("https://api.ipify.org");
-
-  return (await response.text()).trim();
+  return z.ipv4().safeParse(body).success ? body : null;
 }
 
 async function addressesOf(hostname: string): Promise<string[]> {
@@ -28,18 +28,22 @@ async function addressesOf(hostname: string): Promise<string[]> {
 }
 
 async function waitForARecord(hostname: string): Promise<void> {
-  const ip = await publicIpv4();
-
   for (;;) {
+    const ip = await publicIpv4();
     const addresses = await addressesOf(hostname);
 
-    if (addresses.includes(ip)) return;
+    if (ip && addresses.includes(ip)) return;
 
     console.log(`
-${hostname} resolves to ${addresses.join(", ") || "nothing"}, not this machine (${ip}).
-Add an A record for ${hostname} pointing at ${ip} at your DNS provider. Caddy needs it
-to get the HTTPS certificate. DNS changes can take a few minutes to show up.`);
-    await waitForEnter("When the record is in place,");
+${hostname} resolves to ${addresses.join(", ") || "nothing"}, and this machine's public IPv4
+address is ${ip ?? "unknown"}. Add an A record for ${hostname} pointing at this machine at your
+DNS provider. Caddy needs it to get the HTTPS certificate. DNS changes can take a few minutes.`);
+
+    const answer = await ask(
+      'Press Enter to check again, or type "continue" if the record is right',
+    );
+
+    if (answer.toLowerCase() === "continue") return;
   }
 }
 
@@ -68,7 +72,8 @@ export async function startStep(): Promise<void> {
 
   writeServiceFiles("huia");
   updateServiceEnv("huia", {
-    HUIA_TAG: readRelease(),
+    HUIA_IMAGE: IMAGE,
+    HUIA_TAG: readRelease().ref,
     VITE_APP_URL: appUrl,
     VITE_CONVEX_URL: requireSetting("CONVEX_URL"),
     VITE_CONVEX_SITE_URL: requireSetting("CONVEX_SITE_URL"),

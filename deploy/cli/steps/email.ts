@@ -2,7 +2,7 @@
 import { setTimeout as sleep } from "node:timers/promises";
 import { z } from "zod";
 import { setConvexEnv } from "../convex.ts";
-import { askRequired, askSecret } from "../prompt.ts";
+import { askRequired, askSecret, waitForEnter } from "../prompt.ts";
 import { requireSetting } from "../settings.ts";
 
 const RESEND_KEYS_URL = "https://resend.com/api-keys";
@@ -11,7 +11,12 @@ const RESEND_API = "https://api.resend.com";
 
 const POLL_MS = 15_000;
 
-const recordSchema = z.object({ type: z.string(), name: z.string(), value: z.string() });
+const recordSchema = z.object({
+  type: z.string(),
+  name: z.string(),
+  value: z.string(),
+  priority: z.number().optional(),
+});
 
 const domainSchema = z.object({
   id: z.string(),
@@ -68,22 +73,36 @@ function senderDomain(from: string): string | null {
   return at > 0 && DOMAIN.test(domain) ? domain : null;
 }
 
+function printRecords(domain: z.infer<typeof domainSchema>): void {
+  console.log(`\nAdd these DNS records for ${domain.name} at your DNS provider:\n`);
+
+  for (const record of domain.records) {
+    const priority = record.priority === undefined ? "" : `  priority ${record.priority}`;
+    console.log(`  ${record.type.padEnd(5)}  ${record.name}  ${record.value}${priority}`);
+  }
+
+  console.log("");
+}
+
 async function waitUntilVerified(key: string, domainId: string): Promise<void> {
-  await resend(key, "POST", `/domains/${domainId}/verify`, z.object({}).loose());
-
   for (;;) {
-    const domain = await resend(key, "GET", `/domains/${domainId}`, domainSchema);
+    await waitForEnter("When the records are in place,");
+    await resend(key, "POST", `/domains/${domainId}/verify`, z.object({}).loose());
 
-    if (domain.status === "verified") return;
+    for (;;) {
+      const domain = await resend(key, "GET", `/domains/${domainId}`, domainSchema);
 
-    if (domain.status === "failed") {
-      throw new Error(
-        "Resend could not verify the records. Check them, then run huia setup email.",
-      );
+      if (domain.status === "verified") return;
+
+      if (domain.status !== "pending" && domain.status !== "not_started") {
+        console.log(`Resend reports ${domain.status}. Check the records below, then try again.`);
+        printRecords(domain);
+        break;
+      }
+
+      console.log(`Domain status: ${domain.status}. Checking again in 15 seconds…`);
+      await sleep(POLL_MS);
     }
-
-    console.log(`Domain status: ${domain.status}. Checking again in 15 seconds…`);
-    await sleep(POLL_MS);
   }
 }
 
@@ -108,13 +127,7 @@ full access at ${RESEND_KEYS_URL}. Leave it blank to skip; run huia setup email 
   const domain = await findOrAddDomain(key, domainName);
 
   if (domain.status !== "verified") {
-    console.log(`\nAdd these DNS records for ${domainName} at your DNS provider:\n`);
-
-    for (const record of domain.records) {
-      console.log(`  ${record.type.padEnd(5)}  ${record.name}  ${record.value}`);
-    }
-
-    console.log("");
+    printRecords(domain);
     await waitUntilVerified(key, domain.id);
   }
 

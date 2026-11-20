@@ -6,6 +6,7 @@ import { z } from "zod";
 const REGISTRY = "ghcr.io";
 const REPOSITORY = "blairlabs/huia";
 const RELEASE_TAG = /^v(\d+)\.(\d+)\.(\d+)$/;
+const LOGIN_HINT = `Run: sudo docker login ${REGISTRY} -u <your GitHub username>`;
 
 const dockerConfigSchema = z.object({
   auths: z.record(z.string(), z.object({ auth: z.string().optional() })).default({}),
@@ -41,33 +42,51 @@ export function compareReleases(a: string, b: string): number {
   return 0;
 }
 
-export function newestRelease(tags: readonly string[]): string | null {
-  const releases = tags.filter((tag) => RELEASE_TAG.test(tag));
+export function newerRelease(tags: readonly string[], current: string): string | null {
+  const newest = tags
+    .filter((tag) => RELEASE_TAG.test(tag))
+    .toSorted(compareReleases)
+    .at(-1);
 
-  return releases.toSorted(compareReleases).at(-1) ?? null;
+  return newest && compareReleases(newest, current) > 0 ? newest : null;
 }
 
-export async function listTags(): Promise<string[]> {
+async function registryToken(): Promise<string> {
   const auth = registryAuth();
 
-  if (!auth) {
-    throw new Error(
-      `No saved login for ${REGISTRY}. Run: sudo docker login ${REGISTRY} -u <your GitHub username>`,
-    );
-  }
+  if (!auth) throw new Error(`No saved login for ${REGISTRY}. ${LOGIN_HINT}`);
 
-  const tokenResponse = await fetch(
+  const response = await fetch(
     `https://${REGISTRY}/token?service=${REGISTRY}&scope=repository:${REPOSITORY}:pull`,
     { headers: { Authorization: `Basic ${auth}` } },
   );
 
-  const { token } = z.object({ token: z.string() }).parse(await tokenResponse.json());
+  if (!response.ok) throw new Error(`${REGISTRY} refused the saved login. ${LOGIN_HINT}`);
 
-  const tagsResponse = await fetch(`https://${REGISTRY}/v2/${REPOSITORY}/tags/list?n=1000`, {
-    headers: { Authorization: `Bearer ${token}` },
-  });
+  return z.object({ token: z.string() }).parse(await response.json()).token;
+}
 
-  return (
-    z.object({ tags: z.array(z.string()).nullable() }).parse(await tagsResponse.json()).tags ?? []
-  );
+const tagPageSchema = z.object({ tags: z.array(z.string()).nullable() });
+
+function nextPage(link: string | null): string | null {
+  const next = link ? /<([^<>]+)>;\s*rel="next"/.exec(link)?.[1] : undefined;
+
+  return next ? new URL(next, `https://${REGISTRY}`).toString() : null;
+}
+
+export async function listTags(): Promise<string[]> {
+  const token = await registryToken();
+  const tags: string[] = [];
+  let url: string | null = `https://${REGISTRY}/v2/${REPOSITORY}/tags/list?n=1000`;
+
+  while (url) {
+    const response = await fetch(url, { headers: { Authorization: `Bearer ${token}` } });
+
+    if (!response.ok) throw new Error(`${REGISTRY} returned ${response.status} for the tag list.`);
+
+    tags.push(...(tagPageSchema.parse(await response.json()).tags ?? []));
+    url = nextPage(response.headers.get("link"));
+  }
+
+  return tags;
 }

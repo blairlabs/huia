@@ -1,7 +1,8 @@
 /// <reference types="node" />
-import { copyFileSync, existsSync, mkdirSync } from "node:fs";
+import { copyFileSync, existsSync, mkdirSync, rmSync } from "node:fs";
 import path from "node:path";
 import { HUIA_ROOT, IMAGE, SERVICES, TEMPLATE_DIR, serviceDir, type Service } from "./paths.ts";
+import { imageOf, type Release } from "./release.ts";
 import { run, runOrThrow } from "./run.ts";
 
 const TEMPLATE_FILES: Record<Service, readonly string[]> = {
@@ -21,6 +22,15 @@ export function writeServiceFiles(service: Service): void {
 
 export function installedServices(): Service[] {
   return SERVICES.filter((service) => existsSync(path.join(serviceDir(service), "compose.yaml")));
+}
+
+export async function removeService(service: Service): Promise<void> {
+  const dir = serviceDir(service);
+
+  if (!existsSync(path.join(dir, "compose.yaml"))) return;
+
+  await runOrThrow("docker", [...composeArgs(service), "down", "--remove-orphans"]);
+  rmSync(dir, { recursive: true, force: true });
 }
 
 async function ensureProxyNetwork(): Promise<void> {
@@ -52,16 +62,8 @@ export async function composeLogs(service: Service, extra: readonly string[]): P
   await run("docker", [...composeArgs(service), "logs", ...extra]);
 }
 
-export function imageRef(tag: string): string {
-  return `${IMAGE}:${tag}`;
-}
-
-export async function pullImage(tag: string): Promise<void> {
-  await runOrThrow("docker", ["pull", imageRef(tag)]);
-}
-
 export async function runInImage(
-  tag: string,
+  release: Release,
   args: readonly string[],
   env: Partial<Record<string, string>>,
 ): Promise<void> {
@@ -78,10 +80,12 @@ export async function runInImage(
       `${HUIA_ROOT}:${HUIA_ROOT}`,
       "--env",
       `HUIA_ROOT=${HUIA_ROOT}`,
+      "--env",
+      `HUIA_IMAGE=${IMAGE}`,
       ...envArgs,
       "--entrypoint",
       "huia",
-      imageRef(tag),
+      imageOf(release),
       ...args,
     ],
     { env },

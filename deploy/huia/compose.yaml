@@ -2,7 +2,7 @@ name: huia
 
 services:
   huia:
-    image: ghcr.io/blairlabs/huia:${HUIA_TAG:?Set HUIA_TAG in .env}
+    image: ${HUIA_IMAGE:-ghcr.io/blairlabs/huia}:${HUIA_TAG:?Set HUIA_TAG in .env}
     restart: unless-stopped
     env_file: .env
     healthcheck:

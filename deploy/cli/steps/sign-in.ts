@@ -1,12 +1,22 @@
 /// <reference types="node" />
-import { setConvexEnv } from "../convex.ts";
+import { removeConvexEnv, setConvexEnv } from "../convex.ts";
 import { ask, askRequired, askSecret, confirm } from "../prompt.ts";
 import { requireSetting } from "../settings.ts";
 
 const AUTHENTIK_GUIDE_URL = "https://docs.goauthentik.io/add-secure-apps/providers/oauth2/";
 
+const AUTHENTIK_VERIFY_URL =
+  "https://docs.goauthentik.io/add-secure-apps/providers/oauth2/verify-email-address";
+
 async function checkDiscovery(issuer: string): Promise<boolean> {
   const base = issuer.endsWith("/") ? issuer : `${issuer}/`;
+
+  if (!URL.canParse(base) || !base.startsWith("https://")) {
+    console.log("Enter the full issuer URL, starting with https://");
+
+    return false;
+  }
+
   const url = new URL(".well-known/openid-configuration", base);
 
   const ok = await fetch(url, { signal: AbortSignal.timeout(10_000) }).then(
@@ -37,6 +47,10 @@ In your provider, create an OAuth2/OpenID application for Huia:
   Scopes         openid, profile, email
   Client type    Confidential (recommended) or public
 
+Huia links a provider account to an Admin only when the provider says the email is
+verified. Authentik sends email_verified as false unless you add a scope mapping for it:
+${AUTHENTIK_VERIFY_URL}
+
 Authentik's guide: ${AUTHENTIK_GUIDE_URL}
 A verified email from the provider signs in to the Admin with that email. Anyone else who
 signs in waits on a holding screen until an Admin grants access.
@@ -60,6 +74,7 @@ signs in waits on a holding screen until an Admin grants access.
   await setConvexEnv(deployKey, "OIDC_NAME", name);
 
   if (clientSecret) await setConvexEnv(deployKey, "OIDC_CLIENT_SECRET", clientSecret);
+  else await removeConvexEnv(deployKey, "OIDC_CLIENT_SECRET");
 
   console.log(`The sign-in page now shows "Continue with ${name}".`);
 }

@@ -100,6 +100,39 @@ test("running setup again for the same email resets the password and keeps one a
   expect(state.memberships).toHaveLength(1);
 });
 
+test("setup refuses an email that someone holds through single sign-on without verifying it", async () => {
+  const t = convexTest(schema, modules);
+  registerBetterAuth(t);
+
+  await t.run(async (ctx) => {
+    const now = Date.now();
+    await ctx.runMutation(components.betterAuth.adapter.create, {
+      input: {
+        model: "user",
+        data: {
+          email: "ada@example.com",
+          name: "Squatter",
+          emailVerified: false,
+          createdAt: now,
+          updatedAt: now,
+        },
+      },
+    });
+  });
+
+  await expect(
+    t.action(internal.setup.createAdmin, {
+      email: "ada@example.com",
+      name: "Ada",
+      password: "correct-horse-battery",
+    }),
+  ).rejects.toThrow("without a verified email");
+
+  const memberships = await t.run(async (ctx) => await ctx.db.query("memberships").take(1));
+
+  expect(memberships).toHaveLength(0);
+});
+
 test("setup refuses a short password", async () => {
   const t = convexTest(schema, modules);
   registerBetterAuth(t);

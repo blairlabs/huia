@@ -9,8 +9,12 @@ export function updateSettings(changes: EnvChanges): void {
   updateDotenv(SETTINGS_FILE, changes);
 }
 
+export function readSetting(name: string): string | undefined {
+  return readDotenv(SETTINGS_FILE).get(name);
+}
+
 export function requireSetting(name: string): string {
-  const value = readDotenv(SETTINGS_FILE).get(name);
+  const value = readSetting(name);
 
   if (!value) throw new Error(`${name} is missing from ${SETTINGS_FILE}. Run huia setup.`);
 

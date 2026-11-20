@@ -3,3 +3,7 @@ export const OIDC_PROVIDER_ID = "oidc";
 export const MIN_PASSWORD_LENGTH = 12;
 
 export const MAX_PASSWORD_LENGTH = 128;
+
+export const MIN_AUTH_SECRET_LENGTH = 32;
+
+export const CLIENT_IP_HEADER = "x-huia-client-ip";

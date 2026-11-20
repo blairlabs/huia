@@ -8,8 +8,15 @@ import type { DataModel } from "@/convex/_generated/dataModel";
 import { env, query } from "@/convex/_generated/server";
 import authConfig from "@/convex/auth.config";
 import { findAppUrl } from "@/convex/lib/appUrl";
+import { isLocalDeployment } from "@/convex/lib/localMode";
 import { findOidcProvider, oidcDiscoveryUrl, type OidcProvider } from "@/convex/lib/oidc";
-import { MAX_PASSWORD_LENGTH, MIN_PASSWORD_LENGTH, OIDC_PROVIDER_ID } from "@/shared/auth";
+import {
+  CLIENT_IP_HEADER,
+  MAX_PASSWORD_LENGTH,
+  MIN_AUTH_SECRET_LENGTH,
+  MIN_PASSWORD_LENGTH,
+  OIDC_PROVIDER_ID,
+} from "@/shared/auth";
 
 export const authComponent = createClient<DataModel>(components.betterAuth);
 
@@ -38,12 +45,26 @@ function httpPictureUrl(image: string | null | undefined): string | undefined {
   return image?.startsWith("https://") || image?.startsWith("http://") ? image : undefined;
 }
 
+function authSecret(ctx: GenericCtx<DataModel>): string | undefined {
+  const secret = env.BETTER_AUTH_SECRET;
+  const handlesRequests = "runQuery" in ctx;
+  const weak = !secret || secret.length < MIN_AUTH_SECRET_LENGTH;
+
+  if (handlesRequests && weak && !isLocalDeployment()) {
+    throw new Error(
+      `Set BETTER_AUTH_SECRET on this Convex deployment to a random value of at least ${MIN_AUTH_SECRET_LENGTH} characters.`,
+    );
+  }
+
+  return secret;
+}
+
 export function createAuth(ctx: GenericCtx<DataModel>) {
   const appUrl = findAppUrl();
 
   return betterAuth({
     baseURL: appUrl,
-    secret: env.BETTER_AUTH_SECRET,
+    secret: authSecret(ctx),
     trustedOrigins: appUrl ? [appUrl] : [],
     database: authComponent.adapter(ctx),
     emailAndPassword: {
@@ -53,6 +74,7 @@ export function createAuth(ctx: GenericCtx<DataModel>) {
       maxPasswordLength: MAX_PASSWORD_LENGTH,
     },
     rateLimit: { enabled: true, storage: "database" },
+    advanced: { ipAddress: { ipAddressHeaders: [CLIENT_IP_HEADER] } },
     plugins: [
       ...oidcPlugins(findOidcProvider()),
       convex({

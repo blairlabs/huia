@@ -1,8 +1,8 @@
 /// <reference types="node" />
 import { createTunnel } from "../cloudflare.ts";
-import { writeServiceFiles } from "../docker.ts";
+import { removeService, writeServiceFiles } from "../docker.ts";
 import { ask, askRequired, askSecret } from "../prompt.ts";
-import { updateServiceEnv, updateSettings, type SiteMode } from "../settings.ts";
+import { readSetting, updateServiceEnv, updateSettings, type SiteMode } from "../settings.ts";
 
 const HOSTNAME =
   /^(?=.{1,253}$)[a-z\d](?:[a-z\d-]{0,61}[a-z\d])?(?:\.[a-z\d](?:[a-z\d-]{0,61}[a-z\d])?)+$/;
@@ -41,7 +41,8 @@ Create a Cloudflare API token at ${CLOUDFLARE_TOKEN_URL}
 Use "Create Custom Token" with these permissions:
 
   Account  Cloudflare Tunnel  Edit
-  Zone     DNS                Edit   (for the zone that holds ${hostname})
+  Zone     Zone               Read   (for the zone that holds ${hostname})
+  Zone     DNS                Edit   (for the same zone)
 
 Huia uses the token once to create the tunnel and its DNS record, and does not save it.
 `);
@@ -65,13 +66,23 @@ Huia uses the token once to create the tunnel and its DNS record, and does not s
 export async function siteStep(): Promise<void> {
   const mode = await askSiteMode();
   const hostname = await askHostname();
+  const appUrl = `https://${hostname}`;
+  const previousUrl = readSetting("HUIA_APP_URL");
 
   if (mode === "cloudflared") {
     await setUpTunnel(hostname);
+    await removeService("caddy");
   } else {
     updateServiceEnv("caddy", { HUIA_DOMAIN: hostname });
     writeServiceFiles("caddy");
+    await removeService("cloudflared");
   }
 
-  updateSettings({ HUIA_SITE: mode, HUIA_APP_URL: `https://${hostname}` });
+  updateSettings({ HUIA_SITE: mode, HUIA_APP_URL: appUrl });
+
+  if (previousUrl && previousUrl !== appUrl) {
+    console.log(
+      `The address changed from ${previousUrl}. Run huia setup backend, then huia setup start.`,
+    );
+  }
 }

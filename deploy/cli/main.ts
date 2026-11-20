@@ -1,18 +1,16 @@
 /// <reference types="node" />
-import { writeFileSync } from "node:fs";
 import { deployBackend } from "./convex.ts";
 import {
   composeLogs,
   composeUp,
   installedServices,
-  pullImage,
   runInImage,
   writeServiceFiles,
 } from "./docker.ts";
-import { RELEASE_FILE } from "./paths.ts";
 import { isFinished, markFinished } from "./progress.ts";
 import { closePrompts } from "./prompt.ts";
-import { listTags, newestRelease } from "./registry.ts";
+import { listTags, newerRelease } from "./registry.ts";
+import { pullRelease, readRelease, writeRelease } from "./release.ts";
 import { requireSetting, updateServiceEnv } from "./settings.ts";
 import { adminStep } from "./steps/admin.ts";
 import { backendStep, convexStep } from "./steps/backend.ts";
@@ -20,7 +18,8 @@ import { emailStep } from "./steps/email.ts";
 import { errorTrackingStep } from "./steps/error-tracking.ts";
 import { signInStep } from "./steps/sign-in.ts";
 import { siteStep } from "./steps/site.ts";
-import { readRelease, startStep } from "./steps/start.ts";
+import { startStep } from "./steps/start.ts";
+import { IMAGE } from "./paths.ts";
 import { stripeStep } from "./steps/stripe.ts";
 
 type SetupStep = { name: string; title: string; run: () => Promise<void> };
@@ -61,51 +60,54 @@ async function setup(only: string | undefined): Promise<void> {
   console.log(only ? `\nFinished ${only}.` : "\nSetup is complete.");
 }
 
-async function latestRelease(): Promise<string | null> {
-  return newestRelease(await listTags());
-}
-
 async function update(requested: string | undefined): Promise<void> {
   const current = readRelease();
-  const target = requested ?? (await latestRelease());
+  const tag = requested ?? newerRelease(await listTags(), current.tag);
 
-  if (!target) throw new Error("No release tags found. Name one: huia update v1.2.3");
-
-  if (target === current) {
-    console.log(`Already on ${current}.`);
+  if (!tag) {
+    console.log(`${current.tag} is the newest release.`);
 
     return;
   }
 
   const deployKey = requireSetting("CONVEX_DEPLOY_KEY");
 
-  console.log(`Updating ${current} to ${target}.`);
-  await pullImage(target);
+  console.log(`Updating ${current.tag} to ${tag}.`);
+  const target = await pullRelease(tag);
+
+  if (target.ref === current.ref) {
+    console.log(`Already on ${tag}.`);
+
+    return;
+  }
+
   await runInImage(target, ["deploy-backend"], { CONVEX_DEPLOY_KEY: deployKey });
   await runInImage(target, ["write-files"], {});
-
-  writeFileSync(RELEASE_FILE, `${target}\n`);
-  updateServiceEnv("huia", { HUIA_TAG: target });
+  updateServiceEnv("huia", { HUIA_IMAGE: IMAGE, HUIA_TAG: target.ref });
 
   for (const service of installedServices()) await composeUp(service);
 
-  console.log(`Huia is on ${target}.`);
+  writeRelease(target);
+  console.log(`Huia is on ${tag}.`);
 }
 
 async function version(): Promise<void> {
   const current = readRelease();
-  console.log(`Installed: ${current}`);
+  console.log(`Installed: ${current.ref}`);
 
-  const latest = await latestRelease().catch((cause: unknown) => {
-    console.log(
-      `Could not check for updates: ${cause instanceof Error ? cause.message : String(cause)}`,
-    );
+  const latest = await listTags().then(
+    (tags) => newerRelease(tags, current.tag),
+    (cause: unknown) => {
+      console.log(
+        `Could not check for updates: ${cause instanceof Error ? cause.message : String(cause)}`,
+      );
 
-    return null;
-  });
+      return undefined;
+    },
+  );
 
-  if (latest && latest !== current) console.log(`Available: ${latest}. Run: huia update`);
-  else if (latest) console.log("This is the newest release.");
+  if (latest) console.log(`Available: ${latest}. Run: huia update`);
+  else if (latest === null) console.log("This is the newest release.");
 }
 
 async function logs(args: readonly string[]): Promise<void> {

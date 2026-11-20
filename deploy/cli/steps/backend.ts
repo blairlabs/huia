@@ -1,5 +1,6 @@
 /// <reference types="node" />
 import { randomBytes } from "node:crypto";
+import { MIN_AUTH_SECRET_LENGTH } from "../../../shared/auth.ts";
 import {
   convex,
   deployBackend,
@@ -9,7 +10,7 @@ import {
 } from "../convex.ts";
 import { ask } from "../prompt.ts";
 import { stripAnsi } from "../run.ts";
-import { requireSetting, updateSettings } from "../settings.ts";
+import { readSetting, requireSetting, updateSettings } from "../settings.ts";
 
 const CONVEX_SIGN_UP_URL = "https://dashboard.convex.dev";
 
@@ -17,14 +18,35 @@ function hostLabel(): string {
   return (process.env.HUIA_HOST_NAME ?? "server").replaceAll(/[^\w-]/g, "-");
 }
 
-async function createProject(): Promise<{ team: string; project: string }> {
+async function createProject(): Promise<string> {
+  const saved = readSetting("CONVEX_PROJECT");
+
+  if (saved) return saved;
+
   const name = await ask("Name for the Convex project", "huia");
   const result = await convex(["project", "create", name]);
   const created = /Created project (\S+) in team (\S+?),/.exec(stripAnsi(result.stderr));
 
   if (result.code !== 0 || !created) throw new Error("Convex could not create the project.");
 
-  return { project: created[1], team: created[2] };
+  const project = `${created[2]}:${created[1]}`;
+  updateSettings({ CONVEX_PROJECT: project });
+
+  return project;
+}
+
+async function createProductionDeployment(project: string): Promise<string> {
+  const deployment = `${project}:production`;
+
+  if (readSetting("CONVEX_DEPLOYMENT_CREATED") === deployment) return deployment;
+
+  const created = await convex(["deployment", "create", deployment, "--type", "prod", "--default"]);
+
+  if (created.code !== 0) throw new Error(`Convex could not create ${deployment}.`);
+
+  updateSettings({ CONVEX_DEPLOYMENT_CREATED: deployment });
+
+  return deployment;
 }
 
 export async function convexStep(): Promise<void> {
@@ -37,12 +59,7 @@ Sign in, or create an account, when the Convex CLI shows a link: ${CONVEX_SIGN_U
 
   if (login.code !== 0) throw new Error("Convex sign-in did not finish.");
 
-  const { team, project } = await createProject();
-  const deployment = `${team}:${project}:production`;
-
-  const created = await convex(["deployment", "create", deployment, "--type", "prod", "--default"]);
-
-  if (created.code !== 0) throw new Error(`Convex could not create ${deployment}.`);
+  const deployment = await createProductionDeployment(await createProject());
 
   const token = await convex(
     ["deployment", "token", "create", `huia-${hostLabel()}`, "--deployment", deployment],
@@ -60,15 +77,14 @@ Sign in, or create an account, when the Convex CLI shows a link: ${CONVEX_SIGN_U
 
 export async function backendStep(): Promise<void> {
   const deployKey = requireSetting("CONVEX_DEPLOY_KEY");
-  const appUrl = requireSetting("HUIA_APP_URL");
+
+  await setConvexEnv(deployKey, "APP_URL", requireSetting("HUIA_APP_URL"));
+
+  if ((await readConvexEnv(deployKey, "BETTER_AUTH_SECRET")).length < MIN_AUTH_SECRET_LENGTH) {
+    await setConvexEnv(deployKey, "BETTER_AUTH_SECRET", randomBytes(32).toString("base64url"));
+  }
 
   await deployBackend(deployKey);
   const urls = await readDeploymentUrls(deployKey);
   updateSettings({ CONVEX_URL: urls.cloudUrl, CONVEX_SITE_URL: urls.siteUrl });
-
-  await setConvexEnv(deployKey, "APP_URL", appUrl);
-
-  if (!(await readConvexEnv(deployKey, "BETTER_AUTH_SECRET"))) {
-    await setConvexEnv(deployKey, "BETTER_AUTH_SECRET", randomBytes(32).toString("base64url"));
-  }
 }

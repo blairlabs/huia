@@ -42,6 +42,7 @@ jobs:
         with:
           context: .
           push: false
+          load: true
           tags: ${{ steps.meta.outputs.tags }}
           labels: ${{ steps.meta.outputs.labels }}
           build-args: |
@@ -50,6 +51,11 @@ jobs:
             SENTRY_ORG=${{ vars.SENTRY_ORG }}
             SENTRY_PROJECT=${{ vars.SENTRY_PROJECT }}
             SENTRY_URL=${{ vars.SENTRY_URL }}
+
+      - name: Scan image for vulnerabilities
+        uses: ./.github/actions/trivy-image
+        with:
+          image: ${{ steps.meta.outputs.tags }}
 
   publish:
     if: github.event_name != 'pull_request'

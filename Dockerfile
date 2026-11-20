@@ -46,7 +46,9 @@ COPY convex ./convex
 COPY shared ./shared
 COPY deploy ./deploy
 COPY --from=build /app/.output ./.output
-RUN printf '#!/bin/sh\nexec node /app/deploy/cli/main.ts "$@"\n' >/usr/local/bin/huia \
+RUN rm -rf /usr/local/lib/node_modules/npm /usr/local/lib/node_modules/corepack \
+        /usr/local/bin/npm /usr/local/bin/npx /usr/local/bin/corepack \
+    && printf '#!/bin/sh\nexec node /app/deploy/cli/main.ts "$@"\n' >/usr/local/bin/huia \
     && chmod 755 /usr/local/bin/huia
 USER node
 EXPOSE 3000

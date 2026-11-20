@@ -24,7 +24,10 @@ import {
 import type { PublicEvent } from "@/features/public-event/use-public-event";
 import { WaitlistJoined } from "@/features/public-event/waitlist-form";
 import { AltchaWidget } from "@/features/verification/altcha-widget";
-import { useVerificationCodeRequest } from "@/features/verification/use-verification-code-request";
+import {
+  useVerificationCodeRequest,
+  type Verification,
+} from "@/features/verification/use-verification-code-request";
 import { VerificationCodeStep } from "@/features/verification/verification-code-step";
 import {
   AllowlistRefusalNotice,
@@ -45,9 +48,9 @@ type RegistrationField = PublicEvent["fields"][number];
 
 type RegistrationStep =
   | { kind: "details" }
-  | { kind: "code"; email: string }
-  | { kind: "already-registered"; email: string; code: string }
-  | { kind: "full"; name: string; email: string; code: string }
+  | { kind: "code"; email: string; verificationRequest: string }
+  | { kind: "already-registered"; email: string; verification: Verification }
+  | { kind: "full"; name: string; email: string; verification: Verification }
   | { kind: "not-allowlisted"; refusal: NotAllowlisted }
   | { kind: "joined-waitlist"; name: string };
 
@@ -66,11 +69,11 @@ const resendTicketLabel = {
 function AlreadyRegistered({
   eventSlug,
   email,
-  code,
+  verification,
 }: {
   eventSlug: string;
   email: string;
-  code: string;
+  verification: Verification;
 }) {
   const resendTicket = useAction(api.registrations.resendTicketWithCode);
   const [state, setState] = useState<"idle" | "sending" | "sent">("idle");
@@ -79,7 +82,7 @@ function AlreadyRegistered({
     setState("sending");
 
     try {
-      const result = await resendTicket({ eventSlug, email, verificationCode: code });
+      const result = await resendTicket({ eventSlug, email, ...verification });
 
       if (result.kind === "code-rejected") {
         toast.error(result.message);
@@ -121,14 +124,14 @@ function FullAfterVerification({
   eventSlug,
   name,
   email,
-  code,
+  verification,
   onJoined,
   onNotAllowlisted,
 }: {
   eventSlug: string;
   name: string;
   email: string;
-  code: string;
+  verification: Verification;
   onJoined: () => void;
   onNotAllowlisted: (refusal: NotAllowlisted) => void;
 }) {
@@ -139,7 +142,7 @@ function FullAfterVerification({
     setJoining(true);
 
     try {
-      const result = await join({ eventSlug, name, email, verificationCode: code });
+      const result = await join({ eventSlug, name, email, ...verification });
 
       switch (result.kind) {
         case "joined":
@@ -233,7 +236,7 @@ export function RegistrationForm({
       const parsed = registrationSchema.parse(value);
 
       try {
-        setStep({ kind: "code", email: await requestCode(parsed.attendeeEmail) });
+        setStep({ kind: "code", ...(await requestCode(parsed.attendeeEmail)) });
       } catch (err) {
         toastError(err, "Could not send a Verification code");
       }
@@ -243,7 +246,7 @@ export function RegistrationForm({
   function showOutcome(
     outcome: VerifiedOutcome,
     person: { name: string; email: string },
-    code: string,
+    verification: Verification,
   ): string | null {
     switch (outcome.kind) {
       case "code-rejected":
@@ -254,26 +257,29 @@ export function RegistrationForm({
 
         return null;
       case "already-registered":
-        setStep({ kind: "already-registered", email: person.email, code });
+        setStep({ kind: "already-registered", email: person.email, verification });
 
         return null;
       case "full":
-        setStep({ kind: "full", name: person.name, email: person.email, code });
+        setStep({ kind: "full", name: person.name, email: person.email, verification });
 
         return null;
     }
   }
 
   async function registerWithCode(verificationCode: string): Promise<string | null> {
+    if (step.kind !== "code") return null;
+
     const parsed = registrationSchema.parse(form.state.values);
     const person = { name: parsed.attendeeName, email: parsed.attendeeEmail };
+    const verification = { verificationCode, verificationRequest: step.verificationRequest };
 
     const payload = {
       eventSlug: event.slug,
       attendeeName: parsed.attendeeName,
       attendeeEmail: parsed.attendeeEmail,
       answers: parsed.answers,
-      verificationCode,
+      ...verification,
     };
 
     if (isPaid) {
@@ -299,13 +305,13 @@ export function RegistrationForm({
 
           return null;
         default:
-          return showOutcome(result, person, verificationCode);
+          return showOutcome(result, person, verification);
       }
     }
 
     const result = await register(payload);
 
-    if (result.kind !== "registered") return showOutcome(result, person, verificationCode);
+    if (result.kind !== "registered") return showOutcome(result, person, verification);
 
     toast.success("You're registered!");
     await navigate({ to: "/t/$token", params: { token: result.accessToken } });
@@ -443,7 +449,11 @@ export function RegistrationForm({
             waitlistConfirmationText={event.waitlistConfirmationText}
             onVerify={registerWithCode}
             onResend={async () => {
-              if (step.kind === "code") await requestCode(step.email);
+              if (step.kind !== "code") return;
+
+              const sent = await requestCode(step.email);
+
+              setStepState((current) => (current === step ? { kind: "code", ...sent } : current));
             }}
             onChangeEmail={() => setStep({ kind: "details" })}
             onJoinedWaitlist={(name) => setStep({ kind: "joined-waitlist", name })}
@@ -487,14 +497,20 @@ function RegistrationStepPanel({
         />
       );
     case "already-registered":
-      return <AlreadyRegistered eventSlug={eventSlug} email={step.email} code={step.code} />;
+      return (
+        <AlreadyRegistered
+          eventSlug={eventSlug}
+          email={step.email}
+          verification={step.verification}
+        />
+      );
     case "full":
       return (
         <FullAfterVerification
           eventSlug={eventSlug}
           name={step.name}
           email={step.email}
-          code={step.code}
+          verification={step.verification}
           onJoined={() => onJoinedWaitlist(step.name)}
           onNotAllowlisted={onNotAllowlisted}
         />

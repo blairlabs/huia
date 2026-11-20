@@ -16,6 +16,7 @@ import { Route as RobotsDottxtRouteImport } from './routes/robots[.]txt'
 import { Route as SitemapDotxmlRouteImport } from './routes/sitemap[.]xml'
 import { Route as AuthLoginRouteImport } from './routes/_auth/login'
 import { Route as PublicIndexRouteImport } from './routes/_public/index'
+import { Route as ApiVerificationCodeRouteImport } from './routes/api/verification-code'
 import { Route as DashboardIndexRouteImport } from './routes/dashboard/index'
 import { Route as DashboardAccessRouteImport } from './routes/dashboard/access'
 import { Route as DashboardSettingsRouteRouteImport } from './routes/dashboard/settings/route'
@@ -85,6 +86,11 @@ const PublicIndexRoute = PublicIndexRouteImport.update({
   id: '/',
   path: '/',
   getParentRoute: () => PublicRoute,
+} as any)
+const ApiVerificationCodeRoute = ApiVerificationCodeRouteImport.update({
+  id: '/api/verification-code',
+  path: '/api/verification-code',
+  getParentRoute: () => rootRouteImport,
 } as any)
 const DashboardIndexRoute = DashboardIndexRouteImport.update({
   id: '/',
@@ -300,6 +306,7 @@ export interface FileRoutesByFullPath {
   '/sitemap.xml': typeof SitemapDotxmlRoute
   '/dashboard/settings': typeof DashboardSettingsRouteRouteWithChildren
   '/login': typeof AuthLoginRoute
+  '/api/verification-code': typeof ApiVerificationCodeRoute
   '/dashboard/access': typeof DashboardAccessRoute
   '/dev/mailbox': typeof DevMailboxRoute
   '/dashboard/': typeof DashboardIndexRoute
@@ -341,6 +348,7 @@ export interface FileRoutesByTo {
   '/robots.txt': typeof RobotsDottxtRoute
   '/sitemap.xml': typeof SitemapDotxmlRoute
   '/login': typeof AuthLoginRoute
+  '/api/verification-code': typeof ApiVerificationCodeRoute
   '/dashboard/access': typeof DashboardAccessRoute
   '/dev/mailbox': typeof DevMailboxRoute
   '/dashboard': typeof DashboardIndexRoute
@@ -383,6 +391,7 @@ export interface FileRoutesById {
   '/sitemap.xml': typeof SitemapDotxmlRoute
   '/dashboard/settings': typeof DashboardSettingsRouteRouteWithChildren
   '/_auth/login': typeof AuthLoginRoute
+  '/api/verification-code': typeof ApiVerificationCodeRoute
   '/dashboard/access': typeof DashboardAccessRoute
   '/dev/mailbox': typeof DevMailboxRoute
   '/_public/': typeof PublicIndexRoute
@@ -429,6 +438,7 @@ export interface FileRouteTypes {
     | '/sitemap.xml'
     | '/dashboard/settings'
     | '/login'
+    | '/api/verification-code'
     | '/dashboard/access'
     | '/dev/mailbox'
     | '/dashboard/'
@@ -470,6 +480,7 @@ export interface FileRouteTypes {
     | '/robots.txt'
     | '/sitemap.xml'
     | '/login'
+    | '/api/verification-code'
     | '/dashboard/access'
     | '/dev/mailbox'
     | '/dashboard'
@@ -511,6 +522,7 @@ export interface FileRouteTypes {
     | '/sitemap.xml'
     | '/dashboard/settings'
     | '/_auth/login'
+    | '/api/verification-code'
     | '/dashboard/access'
     | '/dev/mailbox'
     | '/_public/'
@@ -555,6 +567,7 @@ export interface RootRouteChildren {
   PublicRoute: typeof PublicRouteWithChildren
   RobotsDottxtRoute: typeof RobotsDottxtRoute
   SitemapDotxmlRoute: typeof SitemapDotxmlRoute
+  ApiVerificationCodeRoute: typeof ApiVerificationCodeRoute
   DevMailboxRoute: typeof DevMailboxRoute
   ApiAuthSplatRoute: typeof ApiAuthSplatRoute
 }
@@ -609,6 +622,13 @@ declare module '@tanstack/react-router' {
       fullPath: '/'
       preLoaderRoute: typeof PublicIndexRouteImport
       parentRoute: typeof PublicRoute
+    }
+    '/api/verification-code': {
+      id: '/api/verification-code'
+      path: '/api/verification-code'
+      fullPath: '/api/verification-code'
+      preLoaderRoute: typeof ApiVerificationCodeRouteImport
+      parentRoute: typeof rootRouteImport
     }
     '/dashboard/': {
       id: '/dashboard/'
@@ -1032,6 +1052,7 @@ const rootRouteChildren: RootRouteChildren = {
   PublicRoute: PublicRouteWithChildren,
   RobotsDottxtRoute: RobotsDottxtRoute,
   SitemapDotxmlRoute: SitemapDotxmlRoute,
+  ApiVerificationCodeRoute: ApiVerificationCodeRoute,
   DevMailboxRoute: DevMailboxRoute,
   ApiAuthSplatRoute: ApiAuthSplatRoute,
 }

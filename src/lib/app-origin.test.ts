@@ -1,5 +1,5 @@
 import { expect, test } from "vite-plus/test";
-import { atAppOrigin } from "@/lib/app-origin";
+import { atAppOrigin, forwardWithClientIp } from "@/lib/app-origin";
 
 const APP_URL = "https://events.example.org";
 
@@ -43,4 +43,29 @@ test("the client IP travels under a header name only the proxy knows", () => {
   expect(viaTunnel.headers.get("x-huia-client-ip-s3cret")).toBe("203.0.113.9");
   expect(viaCaddy.headers.get("x-huia-client-ip")).toBeNull();
   expect(viaCaddy.headers.get("x-huia-client-ip-guess")).toBeNull();
+});
+
+test("a forwarded Verification code request carries only the body and the proxy-only client IP", async () => {
+  const request = new Request("http://huia:3000/api/verification-code", {
+    method: "POST",
+    headers: {
+      cookie: "better-auth.session=secret",
+      "x-huia-client-ip": "10.0.0.1",
+      "x-forwarded-for": "198.51.100.7",
+    },
+  });
+
+  const forwarded = forwardWithClientIp(
+    request,
+    "https://deployment.convex.site/api/verification-code",
+    '{"email":"ana@example.com"}',
+    "s3cret",
+  );
+
+  expect(forwarded.url).toBe("https://deployment.convex.site/api/verification-code");
+  expect(Object.fromEntries(forwarded.headers)).toEqual({
+    "content-type": "application/json",
+    "x-huia-client-ip-s3cret": "198.51.100.7",
+  });
+  await expect(forwarded.text()).resolves.toBe('{"email":"ana@example.com"}');
 });

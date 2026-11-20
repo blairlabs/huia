@@ -189,6 +189,7 @@ export const completeJoin = zInternalMutation({
     name: personNameSchema,
     email: personEmailSchema,
     verificationCode: verificationCodeSchema,
+    verificationRequest: z.string(),
     allowlistRevision: z.number().nullable(),
   }),
   handler: async (ctx, { allowlistRevision, ...args }) => {
@@ -209,6 +210,7 @@ export const completeJoin = zInternalMutation({
       eventId: event._id,
       email,
       code: args.verificationCode,
+      request: args.verificationRequest,
     });
 
     if (check.kind === "code-rejected") return check;
@@ -268,6 +270,7 @@ export const join = action({
     name: v.string(),
     email: v.string(),
     verificationCode: v.string(),
+    verificationRequest: v.string(),
   },
   handler: async (ctx, args): Promise<JoinResult> =>
     await runWithAllowlist(

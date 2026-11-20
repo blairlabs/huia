@@ -1,6 +1,6 @@
 import { convexBetterAuthReactStart } from "@convex-dev/better-auth/react-start";
 import { z } from "zod";
-import { atAppOrigin } from "@/lib/app-origin";
+import { atAppOrigin, forwardWithClientIp } from "@/lib/app-origin";
 import { env } from "@/lib/env";
 
 function readServerEnv(name: string): string | undefined {
@@ -31,7 +31,7 @@ function proxySecret(): string | undefined {
 
   if (!LOOPBACK_HOSTS.has(new URL(env.VITE_APP_URL).hostname)) {
     console.warn(
-      "HUIA_AUTH_PROXY_SECRET is not set, so every visitor shares one sign-in rate limit. Set it to AUTH_PROXY_SECRET from Convex.",
+      "HUIA_AUTH_PROXY_SECRET is not set, so every visitor shares one sign-in and Verification code rate limit. Set it to AUTH_PROXY_SECRET from Convex.",
     );
   }
 
@@ -45,4 +45,10 @@ export function proxyAuthRequest(request: Request): Promise<Response> {
   });
 
   return auth.handler(atAppOrigin(request, env.VITE_APP_URL, proxySecret()));
+}
+
+export async function proxyConvexSiteRequest(request: Request): Promise<Response> {
+  const url = new URL(new URL(request.url).pathname, requireServerEnv("VITE_CONVEX_SITE_URL"));
+
+  return await fetch(forwardWithClientIp(request, url.href, await request.text(), proxySecret()));
 }

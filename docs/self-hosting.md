@@ -64,7 +64,7 @@ These Convex environment variables hold the settings, so you can also set them w
 
 `AUTHENTIK_ISSUER` and `AUTHENTIK_CLIENT_ID` still work in place of the first two.
 
-Sign-in also needs two random values of at least 32 characters on the Convex deployment: `BETTER_AUTH_SECRET`, which signs sessions, and `AUTH_PROXY_SECRET`, which the web container also gets as `HUIA_AUTH_PROXY_SECRET` so Convex can trust the client address it forwards for rate limiting. `huia setup` sets both. On a deployment set up by hand, run `openssl rand -hex 32 | npx convex env set BETTER_AUTH_SECRET`, do the same for `AUTH_PROXY_SECRET`, and give the container the same proxy value. Without them, sign-in refuses to start.
+Sign-in also needs two random values of at least 32 characters on the Convex deployment: `BETTER_AUTH_SECRET`, which signs sessions, and `AUTH_PROXY_SECRET`, which the web container also gets as `HUIA_AUTH_PROXY_SECRET` so Convex can trust the client address it forwards to rate-limit sign-in and Verification code emails. `huia setup` sets both. On a deployment set up by hand, run `openssl rand -hex 32 | npx convex env set BETTER_AUTH_SECRET`, do the same for `AUTH_PROXY_SECRET`, and give the container the same proxy value. Without them, sign-in refuses to start.
 
 ## Day to day
 

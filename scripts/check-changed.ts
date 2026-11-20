@@ -17,7 +17,7 @@ const CONTEXT =
   /^(?:AGENTS\.md|CLAUDE\.md|GLOSSARY\.md)$|^\.agents\/skills\/[^/]+\/SKILL\.md$|^tools\/agent-context\//u;
 
 const CONFIG =
-  /^(?:package\.json|pnpm-lock\.yaml|pnpm-workspace\.yaml|vite\.config\.ts|vitest\.config\.ts|tsconfig\.json|convex\/tsconfig\.json|shared\/tsconfig\.json|tools\/oxlint\/tsconfig\.anti-slop\.json|\.fallowrc\.json)$/u;
+  /^(?:package\.json|pnpm-lock\.yaml|pnpm-workspace\.yaml|vite\.config\.ts|vitest\.config\.ts|tsconfig\.json|convex\/tsconfig\.json|shared\/tsconfig\.json|tools\/oxlint\/tsconfig\.anti-slop\.json|\.fallowrc\.json|doctor\.config\.jsonc)$/u;
 
 const FORMAT_IGNORED =
   /^\.agents\/|^\.claude\/|^tools\/oxlint\/anti-slop\/|_generated\/|^src\/routeTree\.gen\.ts$|^site\/pnpm-lock\.yaml$/u;
@@ -254,6 +254,20 @@ async function main(): Promise<void> {
           args: ["vp", "test", "run"],
         },
         { name: "typecheck:anti-slop", args: ["tsc", "-p", ANTI_SLOP_TSCONFIG, "--noEmit"] },
+        {
+          name: "react doctor (new issues since the base)",
+          args: [
+            "react-doctor",
+            "--scope",
+            "changed",
+            "--base",
+            base,
+            "--include-untracked",
+            "--blocking",
+            "warning",
+            "--no-score",
+          ],
+        },
       );
     } else {
       skipped.push("lint and typecheck: no code or config changed");

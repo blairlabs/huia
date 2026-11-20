@@ -1,6 +1,3 @@
-import { Meter } from "@/components/ui/meter";
-import { CircleAlertIcon } from "lucide-react";
-import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
 import { createFileRoute, notFound } from "@tanstack/react-router";
 import { useQuery } from "@tanstack/react-query";
 import { convexQuery } from "@convex-dev/react-query";
@@ -8,8 +5,8 @@ import { api } from "@/convex/_generated/api";
 import { Badge } from "@/components/ui/badge";
 import { Row, Stack } from "@/components/layout";
 import { Text } from "@/components/text";
-import { StatCard } from "@/components/stat-card";
 import { EventOverviewActions } from "@/features/events/event-overview-actions";
+import { EventStats, RefundFailuresAlert } from "@/features/events/event-overview-panels";
 import { EventOverviewSkeleton } from "@/features/events/event-overview-skeleton";
 import { useEvent } from "@/lib/use-event";
 import { useOrg } from "@/lib/use-org";
@@ -39,7 +36,6 @@ function EventOverview() {
 
   const publicUrl = `${env.VITE_APP_URL}/events/${event.slug}`;
   const isPublic = isPublicEventStatus(event.status);
-  const isStatsLoading = stats === undefined;
 
   return (
     <Stack gap={6}>
@@ -59,47 +55,9 @@ function EventOverview() {
         />
       </Row>
 
-      {refunds && refunds.count > 0 ? (
-        <Alert variant="error">
-          <CircleAlertIcon />
-          <AlertTitle>
-            {refunds.count === 1 && !refunds.capped
-              ? "1 refund for a full event failed"
-              : `${refunds.count}${refunds.capped ? "+" : ""} refunds for a full event failed`}
-          </AlertTitle>
-          <AlertDescription>
-            {refunds.count === 1 && !refunds.capped
-              ? "Refund it in Stripe."
-              : "Refund them in Stripe."}
-          </AlertDescription>
-        </Alert>
-      ) : null}
+      {refunds ? <RefundFailuresAlert {...refunds} /> : null}
 
-      <div className="grid gap-4 sm:grid-cols-3">
-        <StatCard
-          label="Registrations"
-          value={stats?.registrations}
-          suffix={event.capacity > 0 ? ` / ${event.capacity}` : undefined}
-          loading={isStatsLoading}
-          footer={
-            event.capacity > 0 && stats ? (
-              <Meter
-                aria-label="Registrations against capacity"
-                getAriaValueText={() => `${stats.registrations} of ${event.capacity} places taken`}
-                value={Math.min(stats.registrations, event.capacity)}
-                max={event.capacity}
-              />
-            ) : null
-          }
-        />
-        <StatCard label="Checked in" value={stats?.checkedIn} loading={isStatsLoading} />
-        <StatCard
-          label="Attendance"
-          value={stats?.attendanceRate}
-          format={{ style: "percent", maximumFractionDigits: 0 }}
-          loading={isStatsLoading}
-        />
-      </div>
+      <EventStats stats={stats} capacity={event.capacity} />
     </Stack>
   );
 }

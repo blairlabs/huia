@@ -31,7 +31,7 @@ import { Text } from "@/components/text";
 import { useOrgTimeZone } from "@/hooks/use-org-time-zone";
 import { useCsvExport } from "@/hooks/use-csv-export";
 import { useSearchTermInput } from "@/hooks/use-search-term-input";
-import { useTablePage } from "@/hooks/use-table-page";
+import { EMPTY_TABLE_ROWS, useTablePage } from "@/hooks/use-table-page";
 import type { WaitlistSearch } from "@/features/waitlist/waitlist-search";
 import { BulkDeleteWaitlistEntriesDialog } from "@/features/waitlist/bulk-delete-waitlist-entries-dialog";
 import { DeleteWaitlistEntryDialog } from "@/features/waitlist/delete-waitlist-entry-dialog";
@@ -189,7 +189,7 @@ export function WaitlistDataTable({
 
   const table = useTable({
     features: dataTableFeatures,
-    data: pages.rows ?? [],
+    data: pages.rows ?? EMPTY_TABLE_ROWS,
     columns,
     state: { sorting, columnVisibility, rowSelection: selection.rowSelection },
     manualSorting: true,

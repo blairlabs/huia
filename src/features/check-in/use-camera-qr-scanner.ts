@@ -206,7 +206,7 @@ export function useCameraQrScanner({
       try {
         const value = await activeDetector.detect(video);
 
-        if (value && shouldEmitScan(value)) onScanRef.current(value);
+        if (!cancelled && value && shouldEmitScan(value)) onScanRef.current(value);
       } catch {
       } finally {
         scanning = false;
@@ -267,6 +267,9 @@ export function useCameraQrScanner({
         videoFrameApi = readVideoFrameCallbackApi(video);
         video.srcObject = stream;
         await video.play();
+
+        if (cancelled) return;
+
         dispatch({ type: "stream-started" });
         scheduleNextFrame();
       } catch (err) {

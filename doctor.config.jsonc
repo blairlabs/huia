@@ -1,0 +1,68 @@
+{
+  "$schema": "https://react.doctor/schema/config.json",
+  "rules": {
+    // Sequential awaits are deliberate: ordered writes inside one Convex transaction, and batches. Matches oxlint's no-await-in-loop being off.
+    "react-doctor/async-await-in-loop": "off",
+    // Forms submit through the Convex client, so there is no server action to fall back to without JavaScript.
+    "react-doctor/no-prevent-default": "off",
+  },
+  "ignore": {
+    // The landing page is its own Astro project; scripts and tools are Node dev tooling, not the React app.
+    "files": ["site/**", "scripts/**", "tools/**"],
+    "overrides": [
+      {
+        // Authorisation runs before input validation, so an unauthorised caller learns nothing from the error.
+        "files": ["convex/**"],
+        "rules": ["react-doctor/async-defer-await"],
+      },
+      {
+        // The status goes to allowlistVerdictFromResponse, which treats every non-2xx as an error.
+        "files": ["convex/lib/allowlist.ts"],
+        "rules": ["react-doctor/no-fetch-response-used-without-status-check"],
+      },
+      {
+        // Map renders its children only once the client-side MapLibre instance exists, so MapMarker never renders on the server.
+        "files": ["src/components/ui/map.tsx"],
+        "rules": ["react-doctor/no-unguarded-browser-global-in-render-or-hook-init"],
+      },
+      {
+        // The effect cleanup disconnects both observers.
+        "files": ["src/components/ui/segmented-control.tsx"],
+        "rules": ["react-doctor/effect-needs-cleanup"],
+      },
+      {
+        // Preview URLs are created in the effect and revoked in its cleanup, which needs state to survive Strict Mode re-runs.
+        "files": ["src/components/ui/upload.tsx"],
+        "rules": [
+          "react-doctor/no-create-object-url-without-revoke",
+          "react-doctor/no-derived-state",
+          "react-doctor/no-derived-state-effect",
+        ],
+      },
+      {
+        // cleanup() revokes the URL after the print iframe loads, even when print() throws.
+        "files": ["src/features/printables/print-pdf.ts"],
+        "rules": ["react-doctor/no-create-object-url-without-revoke"],
+      },
+      {
+        // generate-pdf.tsx loads these modules with a dynamic import.
+        "files": ["src/features/printables/pdf/**"],
+        "rules": ["react-doctor/prefer-dynamic-import"],
+      },
+      {
+        // The effect resets a TanStack Form handle, not parent state.
+        "files": ["src/hooks/use-reset-form-on-open.ts", "src/hooks/use-synced-form.ts"],
+        "rules": ["react-doctor/no-pass-data-to-parent"],
+      },
+      {
+        // Each lookup is against a short fixed list: a few header aliases, at most nine font weights, one time zone check.
+        "files": [
+          "src/features/organisation/org-settings-pages.tsx",
+          "src/features/participants/import-participants-dialog.tsx",
+          "src/features/printables/badge-line-row.tsx",
+        ],
+        "rules": ["react-doctor/js-set-map-lookups"],
+      },
+    ],
+  },
+}

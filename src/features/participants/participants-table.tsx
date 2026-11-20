@@ -39,7 +39,7 @@ import { useCrossPageSelection } from "@/components/data-table/use-cross-page-se
 import { useCsvExport } from "@/hooks/use-csv-export";
 import { useOrgTimeZone } from "@/hooks/use-org-time-zone";
 import { useSearchTermInput } from "@/hooks/use-search-term-input";
-import { useTablePage } from "@/hooks/use-table-page";
+import { EMPTY_TABLE_ROWS, useTablePage } from "@/hooks/use-table-page";
 import type { ParticipantsSearch } from "@/features/participants/participants-search";
 import { BulkDeleteParticipantsDialog } from "@/features/participants/bulk-delete-participants-dialog";
 import { emailSuppressionMessage } from "@/shared/email-suppression";
@@ -423,7 +423,7 @@ export function ParticipantsDataTable({
 
   const table = useTable({
     features: dataTableFeatures,
-    data: pages.rows ?? [],
+    data: pages.rows ?? EMPTY_TABLE_ROWS,
     columns,
     state: { sorting, columnVisibility, rowSelection: selection.rowSelection },
     manualSorting: true,

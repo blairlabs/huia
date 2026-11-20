@@ -56,7 +56,7 @@ jobs:
         run: |
           shellcheck --version
           "$RUNNER_TEMP/actionlint" -color
-          shellcheck scripts/setup-worktree.sh .githooks/pre-commit .githooks/commit-msg
+          shellcheck scripts/setup-worktree.sh .githooks/pre-commit .githooks/commit-msg deploy/install.sh
       - name: Install verified zizmor
         run: |
           curl --fail --silent --show-error --location --max-time 120 \
@@ -76,6 +76,30 @@ jobs:
               "$RUNNER_TEMP/zizmor.json"
             exit 1
           fi
+
+  deploy-files:
+    runs-on: blacksmith-2vcpu-ubuntu-2404
+    timeout-minutes: 5
+    steps:
+      - uses: useblacksmith/checkout@75c49b6ed30ce59336e9252425796cfcfac155f8 # v1
+        with:
+          persist-credentials: false
+      - name: Validate compose files
+        run: |
+          set -euo pipefail
+          for compose_file in deploy/*/compose.yaml; do
+            dir=$(dirname "$compose_file")
+            cp "$dir/.env.example" "$dir/.env"
+            sed -i 's/^\(HUIA_TAG\|TUNNEL_TOKEN\)=$/\1=ci/' "$dir/.env"
+            echo "Checking $compose_file"
+            docker compose --project-directory "$dir" -f "$compose_file" config --quiet
+          done
+      - name: Validate the Caddyfile
+        run: |
+          image=$(sed -n 's/^ *image: *//p' deploy/caddy/compose.yaml)
+          docker run --rm -e HUIA_DOMAIN=events.example.org \
+            -v "$PWD/deploy/caddy/Caddyfile:/etc/caddy/Caddyfile:ro" "$image" \
+            caddy validate --config /etc/caddy/Caddyfile --adapter caddyfile
 
   secret-scan:
     runs-on: blacksmith-4vcpu-ubuntu-2404

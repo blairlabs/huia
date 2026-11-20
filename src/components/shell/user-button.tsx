@@ -11,12 +11,11 @@ import {
 } from "@/components/ui/menu";
 import { SidebarMenu, SidebarMenuButton, SidebarMenuItem } from "@/components/ui/sidebar";
 import { EntityAvatar } from "@/components/entity-avatar";
-import { useAuth } from "@/lib/auth-context";
+import { signOut } from "@/lib/auth-client";
 import { currentUserQuery } from "@/lib/convex-queries";
 
 export function UserButton() {
   const { data: user } = useQuery(currentUserQuery());
-  const { signOut } = useAuth();
   const navigate = useNavigate();
 
   if (!user) return null;
@@ -47,14 +46,7 @@ export function UserButton() {
               </MenuItem>
             </MenuGroup>
             <MenuSeparator />
-            <MenuItem
-              onClick={async () => {
-                signOut();
-                await navigate({ to: "/" });
-              }}
-            >
-              Sign out
-            </MenuItem>
+            <MenuItem onClick={() => void signOut()}>Sign out</MenuItem>
           </MenuPopup>
         </Menu>
       </SidebarMenuItem>

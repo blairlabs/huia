@@ -3,6 +3,7 @@ name: Publish image
 on:
   push:
     branches: [main]
+    tags: ["v*.*.*"]
   pull_request:
   workflow_dispatch:
 
@@ -44,11 +45,7 @@ jobs:
           tags: ${{ steps.meta.outputs.tags }}
           labels: ${{ steps.meta.outputs.labels }}
           build-args: |
-            VITE_CONVEX_URL=${{ vars.VITE_CONVEX_URL }}
-            VITE_APP_URL=${{ vars.VITE_APP_URL }}
-            VITE_AUTHENTIK_ISSUER=${{ vars.VITE_AUTHENTIK_ISSUER }}
-            VITE_AUTHENTIK_CLIENT_ID=${{ vars.VITE_AUTHENTIK_CLIENT_ID }}
-            VITE_SENTRY_DSN=${{ vars.VITE_SENTRY_DSN }}
+            HUIA_SENTRY_DSN=${{ vars.VITE_SENTRY_DSN }}
             VITE_SENTRY_RELEASE=${{ github.sha }}
             SENTRY_ORG=${{ vars.SENTRY_ORG }}
             SENTRY_PROJECT=${{ vars.SENTRY_PROJECT }}
@@ -81,7 +78,9 @@ jobs:
         uses: docker/metadata-action@dc802804100637a589fabce1cb79ff13a1411302 # v6
         with:
           images: ${{ env.IMAGE }}
-          tags: type=sha,prefix=sha-,format=short
+          tags: |
+            type=sha,prefix=sha-,format=short,enable=${{ !startsWith(github.ref, 'refs/tags/') }}
+            type=ref,event=tag
 
       - name: Build and push
         uses: useblacksmith/build-push-action@9b0579bbec7a6cad2f171596c57e7ac1e7658850 # v2
@@ -91,13 +90,9 @@ jobs:
           tags: ${{ steps.meta.outputs.tags }}
           labels: ${{ steps.meta.outputs.labels }}
           build-args: |
-            VITE_CONVEX_URL=${{ vars.VITE_CONVEX_URL }}
-            VITE_APP_URL=${{ vars.VITE_APP_URL }}
-            VITE_AUTHENTIK_ISSUER=${{ vars.VITE_AUTHENTIK_ISSUER }}
-            VITE_AUTHENTIK_CLIENT_ID=${{ vars.VITE_AUTHENTIK_CLIENT_ID }}
-            VITE_SENTRY_DSN=${{ vars.VITE_SENTRY_DSN }}
+            HUIA_SENTRY_DSN=${{ vars.VITE_SENTRY_DSN }}
             VITE_SENTRY_RELEASE=${{ github.sha }}
             SENTRY_ORG=${{ vars.SENTRY_ORG }}
             SENTRY_PROJECT=${{ vars.SENTRY_PROJECT }}
             SENTRY_URL=${{ vars.SENTRY_URL }}
-          secrets: ${{ github.ref == 'refs/heads/main' && format('sentry_auth_token={0}', secrets.SENTRY_AUTH_TOKEN) || '' }}
+          secrets: ${{ (github.ref == 'refs/heads/main' || startsWith(github.ref, 'refs/tags/v')) && format('sentry_auth_token={0}', secrets.SENTRY_AUTH_TOKEN) || '' }}

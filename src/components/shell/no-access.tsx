@@ -6,10 +6,9 @@ import { useQuery } from "@tanstack/react-query";
 import { AutoSaveProvider } from "@/components/settings/auto-save";
 import { ProfileSection } from "@/features/account/account-settings";
 import { currentUserQuery } from "@/lib/convex-queries";
-import { useAuth } from "@/lib/auth-context";
+import { signOut } from "@/lib/auth-client";
 
 export function NoAccess() {
-  const { signOut } = useAuth();
   const { data: user } = useQuery(currentUserQuery());
 
   return (
@@ -30,7 +29,7 @@ export function NoAccess() {
             </AutoSaveProvider>
           ) : null}
           <Row>
-            <Button variant="outline" onClick={signOut}>
+            <Button variant="outline" onClick={() => void signOut()}>
               Sign out
             </Button>
           </Row>

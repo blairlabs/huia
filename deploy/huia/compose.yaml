@@ -1,0 +1,23 @@
+name: huia
+
+services:
+  huia:
+    image: ghcr.io/blairlabs/huia:${HUIA_TAG:?Set HUIA_TAG in .env}
+    restart: unless-stopped
+    env_file: .env
+    healthcheck:
+      test:
+        - CMD
+        - node
+        - -e
+        - fetch('http://127.0.0.1:3000/healthz').then((r) => process.exit(r.ok ? 0: 1), () => process.exit(1))
+      interval: 30s
+      timeout: 5s
+      start_period: 20s
+      retries: 3
+    networks:
+      - proxy
+
+networks:
+  proxy:
+    external: true

@@ -596,6 +596,7 @@ const config = defineConfig({
       { find: /^@\//, replacement: `${path.join(import.meta.dirname, "src")}/` },
     ],
   },
+  ssr: { noExternal: ["@convex-dev/better-auth"] },
   build: { sourcemap: false },
   environments: uploadSourcemaps ? { client: { build: { sourcemap: "hidden" } } } : {},
   plugins: lazyPlugins(() => [

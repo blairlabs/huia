@@ -1,0 +1,98 @@
+# Run Huia on your own server
+
+You need a Linux machine with Docker support, 1 GB of memory, and either a domain you can point at it or a domain on Cloudflare. A $5 VPS is enough. Huia keeps its data in [Convex Cloud](https://www.convex.dev), so the server holds no database.
+
+## Install
+
+The image is private while Huia is in beta, so the server logs in to GitHub's registry first.
+
+1. Create a classic GitHub token with the `read:packages` and `repo` scopes: [new token](https://github.com/settings/tokens/new?scopes=read:packages,repo&description=Huia%20server).
+2. On the server, install Docker if it is missing, then log in:
+
+   ```sh
+   curl -fsSL https://get.docker.com | sudo sh
+   sudo docker login ghcr.io -u <your GitHub username>
+   ```
+
+   Paste the token as the password.
+
+3. Copy [`deploy/install.sh`](../deploy/install.sh) to the server and run it with the release you want:
+
+   ```sh
+   sudo bash install.sh v0.1.0
+   ```
+
+The script pulls the image, writes `/usr/local/bin/huia`, and starts `huia setup`. The server never clones this repository: the command, the Compose files and the backend code all come from the image.
+
+## Setup
+
+`huia setup` asks one question at a time. Stop it at any point and run it again; it continues from the last finished step. Name a step to run it again, for example `huia setup stripe`.
+
+| Step             | What it does                                                                                                                                                                                                                                                                                                                                                                                      |
+| ---------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `site`           | Asks how people reach the server. **Domain**: Caddy listens on ports 80 and 443 and gets the certificate. **Cloudflare Tunnel**: for a machine with no open inbound ports. Paste a [Cloudflare API token](https://dash.cloudflare.com/profile/api-tokens) with Account › Cloudflare Tunnel › Edit and Zone › DNS › Edit; setup creates the tunnel and its DNS record and does not keep the token. |
+| `convex`         | Signs in to Convex with a device code ([create an account](https://dashboard.convex.dev) if you have none), creates a project and its production deployment, and saves a deploy key.                                                                                                                                                                                                              |
+| `backend`        | Deploys the backend from the image and sets `APP_URL` and the sign-in secret on Convex.                                                                                                                                                                                                                                                                                                           |
+| `admin`          | Creates the first Admin with an email and password. The password is not stored on the server.                                                                                                                                                                                                                                                                                                     |
+| `start`          | Starts Huia and Caddy or the tunnel, then waits until the site loads over HTTPS. With a domain, it first checks that the A record points at this machine.                                                                                                                                                                                                                                         |
+| `sign-in`        | Optional. Connects an OpenID Connect provider such as Authentik. See below.                                                                                                                                                                                                                                                                                                                       |
+| `stripe`         | Optional. Paste a [restricted key](https://dashboard.stripe.com/apikeys/create) with the permissions setup prints. Setup creates the webhook at the API version and events in [Stripe operations](stripe-operations.md).                                                                                                                                                                          |
+| `email`          | Optional. Paste a [Resend API key](https://resend.com/api-keys) with full access and a sender address. Setup adds the domain, prints its DNS records and waits until Resend verifies them.                                                                                                                                                                                                        |
+| `error-tracking` | Optional. Explains what the browser sends, then turns on reporting. See [error tracking](error-tracking.md).                                                                                                                                                                                                                                                                                      |
+
+Nobody can create an account on the sign-in page. Admins are the person setup creates, and people an Admin grants on **Access** after they sign in with single sign-on.
+
+## Single sign-on
+
+Huia signs Admins in through any OpenID Connect provider. With Authentik:
+
+1. In Authentik, create an **OAuth2/OpenID Provider** ([guide](https://docs.goauthentik.io/add-secure-apps/providers/oauth2/)) and an application that uses it.
+2. Set the redirect URI to `https://<your hostname>/api/auth/callback/oidc` and keep the `openid`, `profile` and `email` scopes.
+3. Run `huia setup sign-in` and enter the provider's issuer URL, such as `https://sso.example.org/application/o/huia/`, its client ID, and its client secret.
+
+The sign-in page then shows a button for the provider. Someone whose verified email matches an Admin signs in as that Admin. Anyone else lands on the holding screen until an Admin grants them access.
+
+These Convex environment variables hold the settings, so you can also set them with `npx convex env set`:
+
+| Variable             | Purpose                                                                  |
+| -------------------- | ------------------------------------------------------------------------ |
+| `OIDC_ISSUER`        | Issuer URL. Huia reads `.well-known/openid-configuration` beneath it.    |
+| `OIDC_CLIENT_ID`     | Client ID.                                                               |
+| `OIDC_CLIENT_SECRET` | Client secret. Leave it unset for a public client, which uses PKCE only. |
+| `OIDC_NAME`          | Button label. Defaults to "Single sign-on".                              |
+
+`AUTHENTIK_ISSUER` and `AUTHENTIK_CLIENT_ID` still work in place of the first two.
+
+## Day to day
+
+| Command             | Does                                                                                                                                                        |
+| ------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `huia version`      | Shows the installed release and whether a newer one exists.                                                                                                 |
+| `huia update [tag]` | Pulls the release, deploys its backend, and only then moves the container to it. If the backend deploy fails, the site keeps running the release it was on. |
+| `huia logs`         | Follows the container logs. Options pass through to `docker compose logs`.                                                                                  |
+| `huia setup <step>` | Runs one setup step again, for example to change the Stripe key.                                                                                            |
+
+## What is on the server
+
+```text
+/srv/huia
+├── .env              settings and the Convex deploy key (mode 600)
+├── progress          the setup steps already finished
+├── release           the installed release tag
+├── huia/             compose.yaml and .env for the web container
+├── caddy/            compose.yaml, Caddyfile, .env and certificates (domain only)
+└── cloudflared/      compose.yaml and .env with the tunnel token (tunnel only)
+```
+
+Each directory is a Compose project on a shared `proxy` network, in the same layout as [uoacys/infra](https://github.com/uoacys/infra). If you already run Caddy and a tunnel that way, copy `deploy/huia` into that repository instead and add a site for `huia:3000`.
+
+## Container environment
+
+The image reads these when it starts, so one image serves every deployment.
+
+| Variable               | Purpose                                                              |
+| ---------------------- | -------------------------------------------------------------------- |
+| `VITE_APP_URL`         | The public HTTPS origin, such as `https://events.example.org`.       |
+| `VITE_CONVEX_URL`      | The deployment's `.convex.cloud` URL.                                |
+| `VITE_CONVEX_SITE_URL` | The deployment's `.convex.site` URL. Sign-in requests are sent here. |
+| `VITE_SENTRY_DSN`      | Optional. Turns on browser error reporting.                          |

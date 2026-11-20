@@ -22,6 +22,8 @@ pnpm dev
 pnpm db:seed
 ```
 
+To run it for your organisation, see [Run Huia on your own server](docs/self-hosting.md).
+
 ## Why
 
 I ran events for WaiMUN, Waikato Model United Nations, with about 120 students at each. To save money, I sent our emails from TypeScript scripts. Registrations lived in a spreadsheet full of formulas. I made the badges in Affinity Publisher. The scripts needed a coding background, the formulas were complicated, and only I knew Affinity Publisher, so nobody else on the team could take any of it over. At check-in, the team searched the spreadsheet for each name, one misclick away from checking in the wrong person.

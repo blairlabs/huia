@@ -1,0 +1,15 @@
+name: huia-cloudflared
+
+services:
+  cloudflared:
+    image: cloudflare/cloudflared:2026.11.1
+    command: tunnel --no-autoupdate run
+    restart: unless-stopped
+    environment:
+      TUNNEL_TOKEN: ${TUNNEL_TOKEN:?Set TUNNEL_TOKEN in .env}
+    networks:
+      - proxy
+
+networks:
+  proxy:
+    external: true

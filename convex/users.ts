@@ -23,8 +23,7 @@ export const ensureCurrent = mutation({
     return await applyIdentity(ctx, {
       subject: identity.subject,
       email: identity.email,
-      givenName: identity.givenName,
-      familyName: identity.familyName,
+      name: identity.name,
       pictureUrl: identity.pictureUrl,
     });
   },

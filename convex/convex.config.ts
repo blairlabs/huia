@@ -1,13 +1,19 @@
 import { defineApp } from "convex/server";
 import { v } from "convex/values";
+import betterAuth from "@convex-dev/better-auth/convex.config";
 import rateLimiter from "@convex-dev/rate-limiter/convex.config.js";
 import resend from "@convex-dev/resend/convex.config.js";
 
 const app = defineApp({
   env: {
-    LOCAL_AUTH_ISSUER: v.optional(v.string()),
+    BETTER_AUTH_SECRET: v.optional(v.string()),
+    OIDC_ISSUER: v.optional(v.string()),
+    OIDC_CLIENT_ID: v.optional(v.string()),
+    OIDC_CLIENT_SECRET: v.optional(v.string()),
+    OIDC_NAME: v.optional(v.string()),
     AUTHENTIK_ISSUER: v.optional(v.string()),
     AUTHENTIK_CLIENT_ID: v.optional(v.string()),
+    LOCAL_AUTH_ISSUER: v.optional(v.string()),
     STRIPE_SECRET_KEY: v.optional(v.string()),
     STRIPE_WEBHOOK_SECRET: v.optional(v.string()),
     STRIPE_API_BASE_URL: v.optional(v.string()),
@@ -16,6 +22,8 @@ const app = defineApp({
     EMAIL_FROM: v.optional(v.string()),
   },
 });
+
+app.use(betterAuth);
 
 app.use(resend);
 

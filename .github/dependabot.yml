@@ -29,6 +29,19 @@ updates:
     commit-message:
       prefix: "chore(deps)"
 
+  - package-ecosystem: docker-compose
+    directories:
+      - /deploy/caddy
+      - /deploy/cloudflared
+    schedule:
+      interval: weekly
+      day: monday
+    cooldown:
+      default-days: 7
+    open-pull-requests-limit: 3
+    commit-message:
+      prefix: "chore(deps)"
+
   - package-ecosystem: npm
     directories:
       - /

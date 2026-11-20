@@ -1,6 +1,8 @@
 import { convexTest } from "convex-test";
-import { expect, test } from "vite-plus/test";
-import { api } from "@/convex/_generated/api";
+import { register as registerBetterAuth } from "@convex-dev/better-auth/test";
+import { z } from "zod";
+import { afterEach, beforeEach, describe, expect, it, test, vi } from "vite-plus/test";
+import { api, components, internal } from "@/convex/_generated/api";
 import type { MutationCtx } from "@/convex/_generated/server";
 import schema from "@/convex/schema";
 import type { TestConvexApp } from "@/convex/test/huiaFixtures";
@@ -34,90 +36,183 @@ async function requireOrganization(ctx: MutationCtx) {
   return organization;
 }
 
-test("on an empty deployment the first identity becomes an active admin", async () => {
+test("outside local mode, nobody becomes an admin by signing in first", async () => {
   const t = convexTest(schema, modules);
 
   await signIn(t, "first-person");
 
   const state = await t.run(async (ctx) => ({
-    users: await ctx.db.query("users").take(2),
     organizations: await ctx.db.query("organizations").take(2),
-    memberships: await ctx.db.query("memberships").take(2),
+    memberships: await ctx.db.query("memberships").take(1),
   }));
 
   expect(state.organizations).toHaveLength(1);
+  expect(state.memberships).toHaveLength(0);
+});
+
+async function authUserIdForEmail(t: TestConvexApp, email: string): Promise<string> {
+  return await t.run(async (ctx) => {
+    const user: unknown = await ctx.runQuery(components.betterAuth.adapter.findOne, {
+      model: "user",
+      where: [{ field: "email", value: email }],
+    });
+
+    return z.object({ _id: z.string() }).parse(user)._id;
+  });
+}
+
+test("setup creates an admin who can sign in, and nobody else becomes one", async () => {
+  const t = convexTest(schema, modules);
+  registerBetterAuth(t);
+
+  await t.action(internal.setup.createAdmin, {
+    email: " Ada@Example.com ",
+    password: "correct-horse-battery",
+    name: "Ada Lovelace",
+  });
+
+  const adminSubject = await authUserIdForEmail(t, "ada@example.com");
+  await signIn(t, adminSubject);
+  await signIn(t, "someone-else");
+
+  await expect(
+    t.withIdentity({ subject: adminSubject }).query(api.memberships.current, {}),
+  ).resolves.toBe(true);
+  await expect(
+    t.withIdentity({ subject: "someone-else" }).query(api.memberships.current, {}),
+  ).resolves.toBe(false);
+});
+
+test("running setup again for the same email resets the password and keeps one admin", async () => {
+  const t = convexTest(schema, modules);
+  registerBetterAuth(t);
+
+  const admin = { email: "ada@example.com", name: "Ada", password: "first-password-1" };
+  await t.action(internal.setup.createAdmin, admin);
+  await t.action(internal.setup.createAdmin, { ...admin, password: "second-password-2" });
+
+  const state = await t.run(async (ctx) => ({
+    users: await ctx.db.query("users").take(2),
+    memberships: await ctx.db.query("memberships").take(2),
+  }));
+
   expect(state.users).toHaveLength(1);
   expect(state.memberships).toHaveLength(1);
-  expect(state.memberships[0]).toMatchObject({
-    orgId: state.organizations[0]._id,
-    userId: state.users[0]._id,
-    status: "active",
-  });
 });
 
-test("a later identity signing in gets no membership", async () => {
+test("setup refuses a short password", async () => {
   const t = convexTest(schema, modules);
+  registerBetterAuth(t);
 
-  await signIn(t, "first-person");
-  await signIn(t, "second-person");
-
-  const memberships = await t.run(async (ctx) => {
-    const second = await requireUser(ctx, "second-person");
-
-    return await ctx.db
-      .query("memberships")
-      .withIndex("by_user", (q) => q.eq("userId", second._id))
-      .take(1);
-  });
-
-  expect(memberships).toHaveLength(0);
+  await expect(
+    t.action(internal.setup.createAdmin, {
+      email: "ada@example.com",
+      name: "Ada",
+      password: "short",
+    }),
+  ).rejects.toThrow("password of 12 to 128 characters");
 });
 
-test("nobody new is auto-granted while an active admin remains", async () => {
-  const t = convexTest(schema, modules);
-
-  await signIn(t, "first-person");
-  await signIn(t, "second-person");
-
-  const { firstMembershipId, secondUserId, orgId } = await t.run(async (ctx) => {
-    const organization = await requireOrganization(ctx);
-    const first = await requireUser(ctx, "first-person");
-    const second = await requireUser(ctx, "second-person");
-
-    const membership = await ctx.db
-      .query("memberships")
-      .withIndex("by_org_and_user", (q) => q.eq("orgId", organization._id).eq("userId", first._id))
-      .unique();
-
-    if (!membership) throw new Error("The first person was not made an admin");
-
-    return { firstMembershipId: membership._id, secondUserId: second._id, orgId: organization._id };
+describe("on a local deployment", () => {
+  beforeEach(() => {
+    vi.stubEnv("CONVEX_CLOUD_URL", "http://127.0.0.1:3210");
   });
 
-  await t
-    .withIdentity({ subject: "first-person" })
-    .mutation(api.memberships.grant, { userId: secondUserId });
-  await t
-    .withIdentity({ subject: "second-person" })
-    .mutation(api.memberships.revoke, { membershipId: firstMembershipId });
-
-  await signIn(t, "third-person");
-
-  const state = await t.run(async (ctx) => {
-    const third = await requireUser(ctx, "third-person");
-
-    return {
-      thirdMemberships: await ctx.db
-        .query("memberships")
-        .withIndex("by_user", (q) => q.eq("userId", third._id))
-        .take(1),
-      activeAdmins: await ctx.db
-        .query("memberships")
-        .withIndex("by_org_and_status", (q) => q.eq("orgId", orgId).eq("status", "active"))
-        .take(2),
-    };
+  afterEach(() => {
+    vi.unstubAllEnvs();
   });
 
-  expect(state.activeAdmins).toHaveLength(1);
-  expect(state.thirdMemberships).toHaveLength(0);
+  it("the first identity becomes an active admin", async () => {
+    const t = convexTest(schema, modules);
+
+    await signIn(t, "first-person");
+
+    const state = await t.run(async (ctx) => ({
+      users: await ctx.db.query("users").take(2),
+      organizations: await ctx.db.query("organizations").take(2),
+      memberships: await ctx.db.query("memberships").take(2),
+    }));
+
+    expect(state.organizations).toHaveLength(1);
+    expect(state.users).toHaveLength(1);
+    expect(state.memberships).toHaveLength(1);
+    expect(state.memberships[0]).toMatchObject({
+      orgId: state.organizations[0]._id,
+      userId: state.users[0]._id,
+      status: "active",
+    });
+  });
+
+  it("a later identity signing in gets no membership", async () => {
+    const t = convexTest(schema, modules);
+
+    await signIn(t, "first-person");
+    await signIn(t, "second-person");
+
+    const memberships = await t.run(async (ctx) => {
+      const second = await requireUser(ctx, "second-person");
+
+      return await ctx.db
+        .query("memberships")
+        .withIndex("by_user", (q) => q.eq("userId", second._id))
+        .take(1);
+    });
+
+    expect(memberships).toHaveLength(0);
+  });
+
+  it("nobody new is auto-granted while an active admin remains", async () => {
+    const t = convexTest(schema, modules);
+
+    await signIn(t, "first-person");
+    await signIn(t, "second-person");
+
+    const { firstMembershipId, secondUserId, orgId } = await t.run(async (ctx) => {
+      const organization = await requireOrganization(ctx);
+      const first = await requireUser(ctx, "first-person");
+      const second = await requireUser(ctx, "second-person");
+
+      const membership = await ctx.db
+        .query("memberships")
+        .withIndex("by_org_and_user", (q) =>
+          q.eq("orgId", organization._id).eq("userId", first._id),
+        )
+        .unique();
+
+      if (!membership) throw new Error("The first person was not made an admin");
+
+      return {
+        firstMembershipId: membership._id,
+        secondUserId: second._id,
+        orgId: organization._id,
+      };
+    });
+
+    await t
+      .withIdentity({ subject: "first-person" })
+      .mutation(api.memberships.grant, { userId: secondUserId });
+    await t
+      .withIdentity({ subject: "second-person" })
+      .mutation(api.memberships.revoke, { membershipId: firstMembershipId });
+
+    await signIn(t, "third-person");
+
+    const state = await t.run(async (ctx) => {
+      const third = await requireUser(ctx, "third-person");
+
+      return {
+        thirdMemberships: await ctx.db
+          .query("memberships")
+          .withIndex("by_user", (q) => q.eq("userId", third._id))
+          .take(1),
+        activeAdmins: await ctx.db
+          .query("memberships")
+          .withIndex("by_org_and_status", (q) => q.eq("orgId", orgId).eq("status", "active"))
+          .take(2),
+      };
+    });
+
+    expect(state.activeAdmins).toHaveLength(1);
+    expect(state.thirdMemberships).toHaveLength(0);
+  });
 });

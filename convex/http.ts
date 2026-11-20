@@ -2,8 +2,11 @@ import { httpRouter } from "convex/server";
 import { httpAction } from "@/convex/_generated/server";
 import { internal } from "@/convex/_generated/api";
 import { handleResendEventWebhook } from "@/convex/lib/resend";
+import { authComponent, createAuth } from "@/convex/auth";
 
 const http = httpRouter();
+
+authComponent.registerRoutes(http, createAuth);
 
 http.route({
   path: "/webhooks/stripe",

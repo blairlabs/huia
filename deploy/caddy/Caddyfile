@@ -1,0 +1,4 @@
+{$HUIA_DOMAIN} {
+	encode zstd gzip
+	reverse_proxy huia:3000
+}

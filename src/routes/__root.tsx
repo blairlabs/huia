@@ -1,4 +1,9 @@
-import { HeadContent, Scripts, createRootRouteWithContext } from "@tanstack/react-router";
+import {
+  HeadContent,
+  ScriptOnce,
+  Scripts,
+  createRootRouteWithContext,
+} from "@tanstack/react-router";
 import { useEffect, type ReactNode } from "react";
 
 import alloLatin from "@/assets/fonts/allo-rond85-latin-wght-normal.woff2?url";
@@ -11,6 +16,7 @@ import { ToastProvider } from "@/components/ui/toast";
 import { NotFound } from "@/components/not-found";
 import { RouteErrorScreen } from "@/components/route-error";
 import { startErrorTrackingWhenIdle } from "@/lib/error-tracking";
+import { publicEnvScript } from "@/lib/runtime-env";
 
 export const Route = createRootRouteWithContext<RouterContext>()({
   head: () => ({
@@ -46,6 +52,7 @@ function RootDocument({ children }: { children: ReactNode }) {
   return (
     <html lang="en" suppressHydrationWarning>
       <head>
+        <ScriptOnce>{publicEnvScript()}</ScriptOnce>
         <HeadContent />
         <meta name="theme-color" content="#ffffff" media="(prefers-color-scheme: light)" />
         <meta name="theme-color" content="#161616" media="(prefers-color-scheme: dark)" />

@@ -608,7 +608,12 @@ const config = defineConfig({
   ]),
   test: {
     environment: "edge-runtime",
-    exclude: [...configDefaults.exclude, ".claude/worktrees/**"],
+    exclude: [
+      ...configDefaults.exclude,
+      ".claude/worktrees/**",
+      ".agents/skills/**",
+      ".claude/skills/**",
+    ],
   },
 });
 

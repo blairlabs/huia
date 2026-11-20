@@ -3,6 +3,10 @@ import { useAppFormContext } from "@/components/forms/form";
 import type { ParticipantFormValues } from "@/features/participants/participant-form";
 import type { ParticipantField, Registration } from "@/features/participants/participant-types";
 
+function answerFieldName(id: string): `answers.${string}` {
+  return `answers.${id}`;
+}
+
 type AnswerFieldRenderer = {
   TextField: (props: { id: string; label: string; required?: boolean }) => ReactNode;
   TextareaField: (props: { id: string; label: string; required?: boolean }) => ReactNode;
@@ -112,8 +116,7 @@ export function ParticipantAnswerField({
     } satisfies ParticipantFormValues,
   });
 
-  // SAFETY: fieldName is built from the answer field id and matches the form's answer path.
-  const fieldName = `answers.${participantField._id}` as `answers.${string}`;
+  const fieldName = answerFieldName(participantField._id);
   const id = `participant-${regId}-${participantField._id}`;
   const AnswerField = answerFieldByType[participantField.type];
 

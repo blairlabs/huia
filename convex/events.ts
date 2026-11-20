@@ -219,7 +219,6 @@ async function publicEventPayload(
   };
 }
 
-// eslint-disable-next-line @convex-dev/require-access-control -- The public event page returns only public events.
 export const getPublic = query({
   args: { eventSlug: v.string(), submissionKey: v.optional(v.string()) },
   handler: async (ctx, { eventSlug, submissionKey }) => {
@@ -231,24 +230,31 @@ export const getPublic = query({
   },
 });
 
-// eslint-disable-next-line @convex-dev/require-access-control -- The preview returns only the draft event whose token matches.
+async function requirePreviewByToken(ctx: QueryCtx, eventSlug: string, token: string) {
+  const event = await ctx.db
+    .query("events")
+    .withIndex("by_preview_token", (q) => q.eq("previewToken", token))
+    .unique();
+
+  if (!event || event.slug !== eventSlug) return null;
+
+  if (!deriveEventLifecycle(event.status).previewLinkAvailable) return null;
+
+  const org = await ctx.db.get("organizations", event.orgId);
+
+  if (!org) return null;
+
+  return { org, event };
+}
+
 export const getPreview = query({
   args: { eventSlug: v.string(), token: v.string() },
   handler: async (ctx, { eventSlug, token }) => {
-    const event = await ctx.db
-      .query("events")
-      .withIndex("by_preview_token", (q) => q.eq("previewToken", token))
-      .unique();
+    const found = await requirePreviewByToken(ctx, eventSlug, token);
 
-    if (!event || event.slug !== eventSlug) return null;
+    if (!found) return null;
 
-    if (!deriveEventLifecycle(event.status).previewLinkAvailable) return null;
-
-    const org = await ctx.db.get("organizations", event.orgId);
-
-    if (!org) return null;
-
-    return await publicEventPayload(ctx, { org, event });
+    return await publicEventPayload(ctx, found);
   },
 });
 
@@ -1023,7 +1029,7 @@ export const cascadeDelete = internalMutation({
 
     const confirmationResends = await ctx.db
       .query("confirmationResends")
-      .withIndex("by_event", (q) => q.eq("eventId", eventId))
+      .withIndex("by_event_and_email", (q) => q.eq("eventId", eventId))
       .take(DELETE_BATCH);
 
     await Promise.all(

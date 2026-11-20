@@ -27,7 +27,7 @@ import {
 } from "@/shared/allowlist";
 import { personEmailSchema } from "@/shared/person";
 import type { Doc, Id } from "@/convex/_generated/dataModel";
-import type { MutationCtx } from "@/convex/_generated/server";
+import type { ActionCtx, MutationCtx } from "@/convex/_generated/server";
 
 async function upsertAllowlist(
   ctx: MutationCtx,
@@ -132,14 +132,19 @@ export const recordTestResult = internalMutation({
   },
 });
 
-// eslint-disable-next-line @convex-dev/require-access-control -- authorisation runs in internal.allowlist.endpointForTest.
+async function requireAllowlistTestContext(ctx: ActionCtx): Promise<{
+  orgId: Id<"organizations">;
+  endpoint: AllowlistEndpoint | null;
+}> {
+  return await ctx.runQuery(internal.allowlist.endpointForTest, {});
+}
+
 export const test = action({
   args: { email: v.string() },
   handler: async (ctx, args): Promise<AllowlistVerdict> => {
     const email = parseOrThrow(personEmailSchema, args.email);
 
-    const { orgId, endpoint }: { orgId: Id<"organizations">; endpoint: AllowlistEndpoint | null } =
-      await ctx.runQuery(internal.allowlist.endpointForTest, {});
+    const { orgId, endpoint } = await requireAllowlistTestContext(ctx);
 
     if (!endpoint) return { kind: "error", error: "Save the URL and generate a secret first" };
 

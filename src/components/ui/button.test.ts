@@ -1,11 +1,14 @@
 import { expect, test } from "vite-plus/test";
 import type { ButtonProps } from "@/components/ui/button";
 
+type AssertNotAssignable<Left, Right> = [Left] extends [Right] ? never : true;
+
 test("an icon button without an accessible name does not typecheck", () => {
-  // @ts-expect-error -- an icon-only button needs aria-label or aria-labelledby
-  const unlabelled: ButtonProps = { size: "icon-sm" };
+  const unlabelled = { size: "icon-sm" } as const;
+  const notButtonProps: AssertNotAssignable<typeof unlabelled, ButtonProps> = true;
 
   expect(unlabelled.size).toBe("icon-sm");
+  expect(notButtonProps).toBe(true);
 });
 
 test("an icon button named by aria-label or aria-labelledby typechecks", () => {

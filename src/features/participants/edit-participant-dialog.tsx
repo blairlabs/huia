@@ -11,10 +11,13 @@ import type { ParticipantField, Registration } from "@/features/participants/par
 import type { ParticipantAnswerValue } from "@/shared/participant-answers";
 
 function initialAnswers(reg: Registration, fields: ParticipantField[]) {
-  // SAFETY: fieldValues values are already ParticipantAnswerValue by the Convex validator; Object.fromEntries erases that.
-  return Object.fromEntries(
-    fields.map((field) => [field._id, reg.fieldValues[field._id]?.value ?? null]),
-  ) as Record<string, ParticipantAnswerValue>;
+  const answers: Record<string, ParticipantAnswerValue> = {};
+
+  for (const field of fields) {
+    answers[field._id] = reg.fieldValues[field._id]?.value ?? null;
+  }
+
+  return answers;
 }
 
 function defaultValues(reg: Registration, fields: ParticipantField[]) {

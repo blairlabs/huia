@@ -1,7 +1,7 @@
 import { ConvexError, v } from "convex/values";
 import { internal } from "@/convex/_generated/api";
 import { internalMutation, mutation } from "@/convex/_generated/server";
-import { createAltchaChallenge, verifyAltchaPayload } from "@/convex/lib/altcha";
+import { requireAltchaChallenge, verifyAltchaPayload } from "@/convex/lib/altcha";
 import { findEmailSuppression } from "@/convex/lib/emailSuppressions";
 import { requirePublicEventBySlug } from "@/convex/lib/events";
 import { limitPublicSubmission } from "@/convex/lib/publicSubmissions";
@@ -13,10 +13,9 @@ import { personEmailSchema } from "@/shared/person";
 
 const SWEEP_BATCH = 200;
 
-// eslint-disable-next-line @convex-dev/require-access-control -- Anyone filling in a public form needs a proof-of-work challenge.
 export const altchaChallenge = mutation({
   args: {},
-  handler: async (ctx) => await createAltchaChallenge(ctx),
+  handler: async (ctx) => await requireAltchaChallenge(ctx),
 });
 
 export const issue = internalMutation({

@@ -1,4 +1,4 @@
-import { paginationOptsValidator } from "convex/server";
+import { paginationOptsValidator, type PaginationOptions } from "convex/server";
 import { z } from "zod";
 import { v, ConvexError } from "convex/values";
 import type { Doc, Id } from "@/convex/_generated/dataModel";
@@ -115,18 +115,19 @@ export const get = query({
   },
 });
 
-// eslint-disable-next-line @convex-dev/require-access-control -- The public page returns only public branding.
+async function getPublicOrganisationPage(ctx: QueryCtx) {
+  const org = await ctx.db.query("organizations").first();
+
+  if (!org) return null;
+
+  return {
+    org: await toPublicOrg(ctx, org),
+  };
+}
+
 export const getPublicPage = query({
   args: {},
-  handler: async (ctx) => {
-    const org = await ctx.db.query("organizations").first();
-
-    if (!org) return null;
-
-    return {
-      org: await toPublicOrg(ctx, org),
-    };
-  },
+  handler: async (ctx) => await getPublicOrganisationPage(ctx),
 });
 
 async function publicEventCard(ctx: QueryCtx, event: Doc<"events">) {
@@ -143,58 +144,57 @@ async function publicEventCard(ctx: QueryCtx, event: Doc<"events">) {
   };
 }
 
-// eslint-disable-next-line @convex-dev/require-access-control -- The public listing returns only public events.
+async function getPublicEventList(ctx: QueryCtx, paginationOpts: PaginationOptions, today: number) {
+  if (paginationOpts.numItems > PUBLIC_EVENT_PAGE_SIZE) {
+    throw new ConvexError(`Cannot load more than ${PUBLIC_EVENT_PAGE_SIZE} public events at once`);
+  }
+
+  const org = await ctx.db.query("organizations").first();
+
+  if (!org) return { page: [], isDone: true, continueCursor: "" };
+
+  const page = await ctx.db
+    .query("events")
+    .withIndex("by_org_is_public_last_day_sort", (q) =>
+      q.eq("orgId", org._id).eq("isPublic", true).gte("lastDaySort", today),
+    )
+    .order("asc")
+    .paginate(paginationOpts);
+
+  return {
+    ...page,
+    page: await Promise.all(page.page.map((event) => publicEventCard(ctx, event))),
+  };
+}
+
 export const listPublicEvents = query({
   args: { paginationOpts: paginationOptsValidator, today: v.number() },
-  handler: async (ctx, { paginationOpts, today }) => {
-    if (paginationOpts.numItems > PUBLIC_EVENT_PAGE_SIZE) {
-      throw new ConvexError(
-        `Cannot load more than ${PUBLIC_EVENT_PAGE_SIZE} public events at once`,
-      );
-    }
-
-    const org = await ctx.db.query("organizations").first();
-
-    if (!org) return { page: [], isDone: true, continueCursor: "" };
-
-    const page = await ctx.db
-      .query("events")
-      .withIndex("by_org_is_public_last_day_sort", (q) =>
-        q.eq("orgId", org._id).eq("isPublic", true).gte("lastDaySort", today),
-      )
-      .order("asc")
-      .paginate(paginationOpts);
-
-    return {
-      ...page,
-      page: await Promise.all(page.page.map((event) => publicEventCard(ctx, event))),
-    };
-  },
+  handler: async (ctx, { paginationOpts, today }) =>
+    await getPublicEventList(ctx, paginationOpts, today),
 });
 
 const SITEMAP_EVENT_LIMIT = 1000;
 
-// eslint-disable-next-line @convex-dev/require-access-control -- The sitemap lists only public events.
+async function getPublicSitemap(ctx: QueryCtx) {
+  const org = await ctx.db.query("organizations").first();
+
+  if (!org) return null;
+
+  const events = await ctx.db
+    .query("events")
+    .withIndex("by_org_is_public_last_day_sort", (q) => q.eq("orgId", org._id).eq("isPublic", true))
+    .order("desc")
+    .take(SITEMAP_EVENT_LIMIT);
+
+  return {
+    updatedAt: org.updatedAt,
+    events: events.map((event) => ({ slug: event.slug, updatedAt: event.updatedAt })),
+  };
+}
+
 export const getSitemap = query({
   args: {},
-  handler: async (ctx) => {
-    const org = await ctx.db.query("organizations").first();
-
-    if (!org) return null;
-
-    const events = await ctx.db
-      .query("events")
-      .withIndex("by_org_is_public_last_day_sort", (q) =>
-        q.eq("orgId", org._id).eq("isPublic", true),
-      )
-      .order("desc")
-      .take(SITEMAP_EVENT_LIMIT);
-
-    return {
-      updatedAt: org.updatedAt,
-      events: events.map((event) => ({ slug: event.slug, updatedAt: event.updatedAt })),
-    };
-  },
+  handler: async (ctx) => await getPublicSitemap(ctx),
 });
 
 export const updateBranding = zMutation({

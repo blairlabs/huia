@@ -1,6 +1,6 @@
 import { ConvexError, v } from "convex/values";
 import { internal } from "@/convex/_generated/api";
-import { action, internalQuery } from "@/convex/_generated/server";
+import { action, internalQuery, type ActionCtx } from "@/convex/_generated/server";
 import { requireAdminOrganization } from "@/convex/lib/auth";
 import {
   buildPlaceSearchUrl,
@@ -41,11 +41,14 @@ async function fetchPhoton(url: string): Promise<string> {
   }
 }
 
-// eslint-disable-next-line @convex-dev/require-access-control -- authorisation runs in internal.geocoding.assertAdmin.
+async function requireGeocodingAdmin(ctx: ActionCtx) {
+  await ctx.runQuery(internal.geocoding.assertAdmin, {});
+}
+
 export const search = action({
   args: { query: v.string() },
   handler: async (ctx, args): Promise<PlaceResult[]> => {
-    await ctx.runQuery(internal.geocoding.assertAdmin, {});
+    await requireGeocodingAdmin(ctx);
 
     const query = normalisePlaceQuery(args.query);
     const body = await fetchPhoton(buildPlaceSearchUrl(query));

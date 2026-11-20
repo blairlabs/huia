@@ -4,7 +4,7 @@ import { z } from "zod";
 import { internal } from "@/convex/_generated/api";
 import type { Doc, Id } from "@/convex/_generated/dataModel";
 import { action, internalMutation, mutation, query } from "@/convex/_generated/server";
-import type { MutationCtx, QueryCtx } from "@/convex/_generated/server";
+import type { ActionCtx, MutationCtx, QueryCtx } from "@/convex/_generated/server";
 import { commitTransition } from "@/convex/lib/commitTransition";
 import { requireEventWithMembership, requirePublicEventBySlug } from "@/convex/lib/events";
 import { isAcceptingRegistrations } from "@/shared/event-status";
@@ -261,7 +261,17 @@ type JoinResult =
   | AllowlistRefusal
   | { kind: "joined"; entryId: Id<"waitlistEntries">; alreadyJoined: boolean };
 
-// eslint-disable-next-line @convex-dev/require-access-control -- internal.waitlist.completeJoin checks the Event and the Verification code.
+async function requireWaitlistJoin(
+  ctx: ActionCtx,
+  args: { eventSlug: string; name: string; email: string; verificationCode: string },
+): Promise<JoinResult> {
+  return await runWithAllowlist(
+    ctx,
+    async (allowlistRevision) =>
+      await ctx.runMutation(internal.waitlist.completeJoin, { ...args, allowlistRevision }),
+  );
+}
+
 export const join = action({
   args: {
     eventSlug: v.string(),
@@ -269,12 +279,7 @@ export const join = action({
     email: v.string(),
     verificationCode: v.string(),
   },
-  handler: async (ctx, args): Promise<JoinResult> =>
-    await runWithAllowlist(
-      ctx,
-      async (allowlistRevision) =>
-        await ctx.runMutation(internal.waitlist.completeJoin, { ...args, allowlistRevision }),
-    ),
+  handler: async (ctx, args): Promise<JoinResult> => await requireWaitlistJoin(ctx, args),
 });
 
 export const listPage = query({

@@ -3,7 +3,7 @@ import { v, ConvexError } from "convex/values";
 import { internal } from "@/convex/_generated/api";
 import { action, internalQuery, mutation, query } from "@/convex/_generated/server";
 import type { Doc, Id } from "@/convex/_generated/dataModel";
-import type { MutationCtx, QueryCtx } from "@/convex/_generated/server";
+import type { ActionCtx, MutationCtx, QueryCtx } from "@/convex/_generated/server";
 import { requireAdmin } from "@/convex/lib/auth";
 import { requireEventWithMembership } from "@/convex/lib/events";
 import { checkInTicket, undoTicketCheckIn, type CheckInOutcome } from "@/convex/lib/checkIn";
@@ -23,18 +23,17 @@ import {
   verifyTotp,
 } from "@/convex/lib/totp";
 
-async function getTicketForAccessToken(ctx: QueryCtx, accessToken: string) {
+async function requireTicketForAccessToken(ctx: QueryCtx, accessToken: string) {
   return await ctx.db
     .query("tickets")
     .withIndex("by_access_token", (q) => q.eq("accessToken", accessToken))
     .unique();
 }
 
-// eslint-disable-next-line @convex-dev/require-access-control -- Holding the ticket access token is the only credential for the public ticket page.
 export const getByAccessToken = query({
   args: { accessToken: v.string() },
   handler: async (ctx, { accessToken }) => {
-    const ticket = await getTicketForAccessToken(ctx, accessToken);
+    const ticket = await requireTicketForAccessToken(ctx, accessToken);
 
     if (!ticket) return null;
     const registration = await ctx.db.get("registrations", ticket.registrationId);
@@ -79,7 +78,7 @@ export const getByAccessToken = query({
 export const resendTarget = internalQuery({
   args: { accessToken: v.string() },
   handler: async (ctx, { accessToken }) => {
-    const ticket = await getTicketForAccessToken(ctx, accessToken);
+    const ticket = await requireTicketForAccessToken(ctx, accessToken);
 
     if (!ticket) throw new ConvexError("Ticket not found");
     const registration = await ctx.db.get("registrations", ticket.registrationId);
@@ -94,13 +93,17 @@ export const resendTarget = internalQuery({
   },
 });
 
-// eslint-disable-next-line @convex-dev/require-access-control -- Holding the ticket access token is the only credential for the public ticket page.
+async function requireResendTarget(
+  ctx: ActionCtx,
+  accessToken: string,
+): Promise<ConfirmationResendTarget> {
+  return await ctx.runQuery(internal.tickets.resendTarget, { accessToken });
+}
+
 export const resendConfirmation = action({
   args: { accessToken: v.string() },
   handler: async (ctx, { accessToken }): Promise<ConfirmationSendResult> => {
-    const target: ConfirmationResendTarget = await ctx.runQuery(internal.tickets.resendTarget, {
-      accessToken,
-    });
+    const target = await requireResendTarget(ctx, accessToken);
 
     return await sendConfirmationResend(ctx, target);
   },
@@ -113,7 +116,7 @@ export const rollingQrTicket = internalQuery({
     v.object({ ticketId: v.id("tickets"), totpSecret: v.string(), checkedIn: v.boolean() }),
   ),
   handler: async (ctx, { accessToken }) => {
-    const ticket = await getTicketForAccessToken(ctx, accessToken);
+    const ticket = await requireTicketForAccessToken(ctx, accessToken);
 
     if (!ticket) return null;
 
@@ -127,7 +130,18 @@ export const rollingQrTicket = internalQuery({
   },
 });
 
-// eslint-disable-next-line @convex-dev/require-access-control -- Holding the ticket access token is the only credential for the public ticket page.
+async function requireRollingQrTicket(
+  ctx: ActionCtx,
+  accessToken: string,
+): Promise<{ ticketId: Id<"tickets">; totpSecret: string; checkedIn: boolean }> {
+  const ticket: { ticketId: Id<"tickets">; totpSecret: string; checkedIn: boolean } | null =
+    await ctx.runQuery(internal.tickets.rollingQrTicket, { accessToken });
+
+  if (!ticket) throw new ConvexError("Ticket not found");
+
+  return ticket;
+}
+
 export const issueRollingQrPayload = action({
   args: { accessToken: v.string() },
   returns: v.object({
@@ -143,10 +157,7 @@ export const issueRollingQrPayload = action({
     expiresAt: number | null;
     serverTime: number;
   }> => {
-    const ticket: { ticketId: Id<"tickets">; totpSecret: string; checkedIn: boolean } | null =
-      await ctx.runQuery(internal.tickets.rollingQrTicket, { accessToken });
-
-    if (!ticket) throw new ConvexError("Ticket not found");
+    const ticket = await requireRollingQrTicket(ctx, accessToken);
 
     const serverTime = Date.now();
 

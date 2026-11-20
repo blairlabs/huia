@@ -2,6 +2,8 @@ import { expect, test } from "vite-plus/test";
 import type { Id, TableNames } from "@/convex/_generated/dataModel";
 import { emailIdempotencyKey, type EmailSendSeed } from "@/convex/lib/emailSendSeed";
 
+type AssertNotAssignable<Left, Right> = [Left] extends [Right] ? never : true;
+
 function id<Table extends TableNames>(value: string): Id<Table> {
   // SAFETY: Id is a branded string; the key builder only reads the id as text.
   // eslint-disable-next-line typescript/no-unsafe-type-assertion -- Id is a branded string; the key builder only reads the id as text.
@@ -46,8 +48,9 @@ test("every kind of send gets its own key", () => {
 });
 
 test("a raw string is not a send seed", () => {
-  // @ts-expect-error -- a key must be built from a seed, never passed as a string
-  const seed: EmailSendSeed = "confirmation:ana@example.com";
+  const raw = "confirmation:ana@example.com";
+  const notSeed: AssertNotAssignable<typeof raw, EmailSendSeed> = true;
 
-  expect(seed).toBeTypeOf("string");
+  expect(raw).toBeTypeOf("string");
+  expect(notSeed).toBe(true);
 });

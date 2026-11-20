@@ -2,7 +2,7 @@ import { ConvexError, v } from "convex/values";
 import { internal } from "@/convex/_generated/api";
 import type { Doc, Id } from "@/convex/_generated/dataModel";
 import { action, internalQuery, mutation, query } from "@/convex/_generated/server";
-import type { MutationCtx } from "@/convex/_generated/server";
+import type { ActionCtx, MutationCtx } from "@/convex/_generated/server";
 import { requireAdminOrganization } from "@/convex/lib/auth";
 import {
   connectionFromNotification,
@@ -272,14 +272,17 @@ export const testTarget = internalQuery({
   },
 });
 
-// eslint-disable-next-line @convex-dev/require-access-control -- internal.notifications.manage.testTarget authorises the Admin before returning the connection.
+async function requireTestTarget(
+  ctx: ActionCtx,
+  notificationId: Id<"notifications">,
+): Promise<NotificationTarget | null> {
+  return await ctx.runQuery(internal.notifications.manage.testTarget, { notificationId });
+}
+
 export const sendTest = action({
   args: { notificationId: v.id("notifications") },
   handler: async (ctx, args) => {
-    const target: NotificationTarget | null = await ctx.runQuery(
-      internal.notifications.manage.testTarget,
-      { notificationId: args.notificationId },
-    );
+    const target = await requireTestTarget(ctx, args.notificationId);
 
     if (!target) throw new ConvexError("Notification not found");
 

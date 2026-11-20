@@ -493,10 +493,7 @@ export default defineSchema({
     lastRequestedAt: v.number(),
     recentRequestTimes: v.array(v.number()),
     totalCount: v.number(),
-  })
-    // eslint-disable-next-line @convex-dev/no-duplicate-indexes -- by_event finds every record for event deletion; by_event_and_email enforces the per-email limit.
-    .index("by_event", ["eventId"])
-    .index("by_event_and_email", ["eventId", "email"]),
+  }).index("by_event_and_email", ["eventId", "email"]),
 
   emailCampaigns: defineTable({
     eventId: v.id("events"),

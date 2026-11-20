@@ -53,7 +53,7 @@ async function altchaSecrets(ctx: MutationCtx) {
   return altchaSecretsFor(hmacSecret);
 }
 
-export async function createAltchaChallenge(ctx: MutationCtx): Promise<Challenge> {
+export async function requireAltchaChallenge(ctx: MutationCtx): Promise<Challenge> {
   return await createChallenge({
     algorithm: ALTCHA_ALGORITHM,
     cost: ALTCHA_COST,

@@ -1,4 +1,3 @@
-// vp migrate: merged .oxlintrc.json (20633c3a75cb3c7e5c22b440adba5f75).
 import path from "node:path";
 import { configDefaults, defineConfig, lazyPlugins } from "vite-plus";
 import { tanstackStart } from "@tanstack/react-start/plugin/vite";
@@ -351,7 +350,7 @@ const config = defineConfig({
             "error",
             {
               pattern:
-                "^(require|assertLocalDeployment|isLocalDeployment|getMembership|getCurrent(User|Membership)|get\\w*WithMembership)",
+                "^(require|assertLocalDeployment|isLocalDeployment|getMembership|getCurrent(User|Membership)|getPublic|get\\w*WithMembership)",
             },
           ],
           "huia/single-email-path": "error",

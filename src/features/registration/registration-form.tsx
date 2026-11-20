@@ -33,6 +33,10 @@ import {
 import { submissionRefusalMessage } from "@/features/verification/submission-refusal";
 import type { AllowlistRefusal } from "@/shared/allowlist";
 
+function answerFieldName(id: string): `answers.${string}` {
+  return `answers.${id}`;
+}
+
 type RegisterArgs = FunctionArgs<typeof api.registrations.register>;
 
 type RegistrationFormValues = Pick<RegisterArgs, "attendeeName" | "attendeeEmail" | "answers"> & {
@@ -358,8 +362,7 @@ export function RegistrationForm({
               </form.AppField>
 
               {fields.map((participantField) => {
-                // SAFETY: The field id is a Convex id, so the path is always an answers path.
-                const fieldName = `answers.${participantField._id}` as `answers.${string}`;
+                const fieldName = answerFieldName(participantField._id);
                 const id = `field-${participantField._id}`;
 
                 return (

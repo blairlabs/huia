@@ -486,7 +486,7 @@ async function createPaidCheckout(
   };
 }
 
-async function checkoutByStripeSession(ctx: QueryCtx, stripeSessionId: string) {
+async function requireCheckoutByStripeSession(ctx: QueryCtx, stripeSessionId: string) {
   return await ctx.db
     .query("checkoutSessions")
     .withIndex("by_stripe_session", (q) => q.eq("stripeSessionId", stripeSessionId))
@@ -500,7 +500,7 @@ async function findCheckout(
 ) {
   if (checkoutId) return await ctx.db.get("checkoutSessions", checkoutId);
 
-  if (stripeSessionId) return await checkoutByStripeSession(ctx, stripeSessionId);
+  if (stripeSessionId) return await requireCheckoutByStripeSession(ctx, stripeSessionId);
 
   return null;
 }
@@ -638,7 +638,7 @@ export const releaseIfLapsed = internalMutation({
 export const complete = internalMutation({
   args: { stripeSessionId: v.string(), stripePaymentIntentId: v.optional(v.string()) },
   handler: async (ctx, { stripeSessionId, stripePaymentIntentId }) => {
-    const checkout = await checkoutByStripeSession(ctx, stripeSessionId);
+    const checkout = await requireCheckoutByStripeSession(ctx, stripeSessionId);
 
     if (!checkout) return null;
 
@@ -753,7 +753,7 @@ export const release = internalMutation({
 export const markProcessing = internalMutation({
   args: { stripeSessionId: v.string() },
   handler: async (ctx, { stripeSessionId }) => {
-    const checkout = await checkoutByStripeSession(ctx, stripeSessionId);
+    const checkout = await requireCheckoutByStripeSession(ctx, stripeSessionId);
 
     if (!checkout) return;
 
@@ -823,11 +823,10 @@ export const sweepExpired = internalMutation({
   },
 });
 
-// eslint-disable-next-line @convex-dev/require-access-control -- The unguessable Stripe checkout session id is the capability.
 export const statusBySession = query({
   args: { stripeSessionId: v.string() },
   handler: async (ctx, { stripeSessionId }) => {
-    const checkout = await checkoutByStripeSession(ctx, stripeSessionId);
+    const checkout = await requireCheckoutByStripeSession(ctx, stripeSessionId);
 
     if (!checkout) return { status: "not_found" as const };
 
@@ -871,7 +870,7 @@ export const ownsStripeSession = internalQuery({
   handler: async (ctx, args) => {
     if (args.deployment) return args.deployment === env.CONVEX_CLOUD_URL;
 
-    if (await checkoutByStripeSession(ctx, args.stripeSessionId)) return true;
+    if (await requireCheckoutByStripeSession(ctx, args.stripeSessionId)) return true;
 
     const checkoutId = args.checkoutId
       ? ctx.db.normalizeId("checkoutSessions", args.checkoutId)

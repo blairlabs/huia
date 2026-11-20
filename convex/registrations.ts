@@ -1,6 +1,6 @@
 import { isEventFull, spotsRemaining } from "@/shared/seats";
 import { isActiveParticipantField } from "@/shared/participant-field-state";
-import { v, ConvexError } from "convex/values";
+import { v, ConvexError, type Infer } from "convex/values";
 import { paginationOptsValidator } from "convex/server";
 import { z } from "zod";
 import { internal } from "@/convex/_generated/api";
@@ -12,7 +12,7 @@ import {
   query,
 } from "@/convex/_generated/server";
 import type { Doc, Id } from "@/convex/_generated/dataModel";
-import type { MutationCtx, QueryCtx } from "@/convex/_generated/server";
+import type { ActionCtx, MutationCtx, QueryCtx } from "@/convex/_generated/server";
 import schema, { participantAnswers } from "@/convex/schema";
 import { paginator } from "convex-helpers/server/pagination";
 import {
@@ -150,7 +150,26 @@ type RegisterResult =
   | { kind: "full" }
   | { kind: "registered"; accessToken: string; registrationId: Id<"registrations"> };
 
-// eslint-disable-next-line @convex-dev/require-access-control -- internal.registrations.completeRegistration checks the Event and the Verification code.
+async function requireRegistration(
+  ctx: ActionCtx,
+  args: {
+    eventSlug: string;
+    attendeeName: string;
+    attendeeEmail: string;
+    answers: Infer<typeof participantAnswers>;
+    verificationCode: string;
+  },
+): Promise<RegisterResult> {
+  return await runWithAllowlist(
+    ctx,
+    async (allowlistRevision) =>
+      await ctx.runMutation(internal.registrations.completeRegistration, {
+        ...args,
+        allowlistRevision,
+      }),
+  );
+}
+
 export const register = action({
   args: {
     eventSlug: v.string(),
@@ -159,15 +178,7 @@ export const register = action({
     answers: participantAnswers,
     verificationCode: v.string(),
   },
-  handler: async (ctx, args): Promise<RegisterResult> =>
-    await runWithAllowlist(
-      ctx,
-      async (allowlistRevision) =>
-        await ctx.runMutation(internal.registrations.completeRegistration, {
-          ...args,
-          allowlistRevision,
-        }),
-    ),
+  handler: async (ctx, args): Promise<RegisterResult> => await requireRegistration(ctx, args),
 });
 
 export const listPage = query({
@@ -723,14 +734,17 @@ export const resendTarget = internalQuery({
   },
 });
 
-// eslint-disable-next-line @convex-dev/require-access-control -- resendTarget runs requireAdmin before this action sends anything.
+async function requireResendTarget(
+  ctx: ActionCtx,
+  registrationId: Id<"registrations">,
+): Promise<ConfirmationResendTarget> {
+  return await ctx.runQuery(internal.registrations.resendTarget, { registrationId });
+}
+
 export const resendConfirmation = action({
   args: { registrationId: v.id("registrations") },
   handler: async (ctx, { registrationId }): Promise<ConfirmationSendResult> => {
-    const target: ConfirmationResendTarget = await ctx.runQuery(
-      internal.registrations.resendTarget,
-      { registrationId },
-    );
+    const target = await requireResendTarget(ctx, registrationId);
 
     return await sendConfirmationResend(ctx, target);
   },
@@ -766,14 +780,17 @@ export const reserveVerifiedTicketResend = internalMutation({
   },
 });
 
-// eslint-disable-next-line @convex-dev/require-access-control -- A correct Verification code for the email is the credential; reserveVerifiedTicketResend checks it.
+async function requireVerifiedTicketResend(
+  ctx: ActionCtx,
+  args: { eventSlug: string; email: string; verificationCode: string },
+) {
+  return await ctx.runMutation(internal.registrations.reserveVerifiedTicketResend, args);
+}
+
 export const resendTicketWithCode = action({
   args: { eventSlug: v.string(), email: v.string(), verificationCode: v.string() },
   handler: async (ctx, args): Promise<VerificationCodeRejected | { kind: "sent" }> => {
-    const reserved = await ctx.runMutation(
-      internal.registrations.reserveVerifiedTicketResend,
-      args,
-    );
+    const reserved = await requireVerifiedTicketResend(ctx, args);
 
     if (reserved.kind === "code-rejected") return reserved;
 

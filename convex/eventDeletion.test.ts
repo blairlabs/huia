@@ -95,7 +95,7 @@ test("deleting an event removes its confirmation resend records", async () => {
     async (ctx) =>
       await ctx.db
         .query("confirmationResends")
-        .withIndex("by_event", (q) => q.eq("eventId", event._id))
+        .withIndex("by_event_and_email", (q) => q.eq("eventId", event._id))
         .take(10),
   );
 

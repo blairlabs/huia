@@ -40,7 +40,25 @@ type CreateCheckoutResult =
   | { kind: "already-registered" }
   | { kind: "full" };
 
-// eslint-disable-next-line @convex-dev/require-access-control -- Event validation happens in internal.checkouts.lifecycle.prepare.
+async function requireCheckoutPreparation(
+  ctx: ActionCtx,
+  args: {
+    eventSlug: string;
+    attendeeName: string;
+    attendeeEmail: string;
+    answers: Record<string, string | boolean | null>;
+    discountCode?: string;
+    submissionKey: string;
+    verificationCode: string;
+  },
+) {
+  return await runWithAllowlist(
+    ctx,
+    async (allowlistRevision) =>
+      await ctx.runMutation(internal.checkouts.lifecycle.prepare, { ...args, allowlistRevision }),
+  );
+}
+
 export const createCheckout = action({
   args: {
     eventSlug: v.string(),
@@ -52,11 +70,7 @@ export const createCheckout = action({
     verificationCode: v.string(),
   },
   handler: async (ctx, args): Promise<CreateCheckoutResult> => {
-    const prep = await runWithAllowlist(
-      ctx,
-      async (allowlistRevision) =>
-        await ctx.runMutation(internal.checkouts.lifecycle.prepare, { ...args, allowlistRevision }),
-    );
+    const prep = await requireCheckoutPreparation(ctx, args);
 
     if (prep.kind !== "paid") return prep;
 
@@ -421,7 +435,29 @@ export const checkRefundStatus = internalAction({
   handler: async (ctx, args) => await runRefundStatusCheck(ctx, stripeRefundClient(), args),
 });
 
-// eslint-disable-next-line @convex-dev/require-access-control -- Possession of the unguessable Stripe Session ID grants payment-status access, never an unrestricted Ticket token.
+type ReconcileStatus =
+  | "pending"
+  | "completed"
+  | "refunded"
+  | "failed"
+  | "unavailable"
+  | "refund-failed";
+
+async function requireReconciliation(
+  ctx: ActionCtx,
+  stripeSessionId: string,
+): Promise<"unavailable" | "pending" | "ready"> {
+  if (!stripeSessionId.startsWith("cs_") || stripeSessionId.length > 256) return "unavailable";
+
+  const allowed = await ctx.runMutation(internal.checkouts.reconciliation.reserveReconciliation, {
+    stripeSessionId,
+  });
+
+  if (!allowed) return "pending";
+
+  return "ready";
+}
+
 export const reconcilePayment = action({
   args: { stripeSessionId: v.string() },
   returns: v.union(
@@ -432,17 +468,10 @@ export const reconcilePayment = action({
     v.literal("unavailable"),
     v.literal("refund-failed"),
   ),
-  handler: async (
-    ctx,
-    { stripeSessionId },
-  ): Promise<"pending" | "completed" | "refunded" | "failed" | "unavailable" | "refund-failed"> => {
-    if (!stripeSessionId.startsWith("cs_") || stripeSessionId.length > 256) return "unavailable";
+  handler: async (ctx, { stripeSessionId }): Promise<ReconcileStatus> => {
+    const gate = await requireReconciliation(ctx, stripeSessionId);
 
-    const allowed = await ctx.runMutation(internal.checkouts.reconciliation.reserveReconciliation, {
-      stripeSessionId,
-    });
-
-    if (!allowed) return "pending";
+    if (gate !== "ready") return gate;
 
     const session = await getStripe().checkout.sessions.retrieve(stripeSessionId);
 

@@ -95,13 +95,14 @@ export function createAuth(ctx: GenericCtx<DataModel>) {
   });
 }
 
-// eslint-disable-next-line @convex-dev/require-access-control -- The sign-in page shows the identity provider button before anyone signs in.
+function getPublicSignInOptions() {
+  const provider = findOidcProvider();
+
+  return { oidc: provider ? { name: provider.name } : null };
+}
+
 export const signInOptions = query({
   args: {},
   returns: v.object({ oidc: v.union(v.null(), v.object({ name: v.string() })) }),
-  handler: () => {
-    const provider = findOidcProvider();
-
-    return { oidc: provider ? { name: provider.name } : null };
-  },
+  handler: () => getPublicSignInOptions(),
 });

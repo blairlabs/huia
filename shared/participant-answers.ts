@@ -1,5 +1,6 @@
 import { z, type RefinementCtx } from "zod";
 import type { Doc } from "@/convex/_generated/dataModel";
+import { PARTICIPANT_ANSWER_MAX_CHARS } from "@/shared/limits";
 import type { ParticipantFieldType } from "@/shared/participant-fields";
 
 export const participantAnswerValueSchema = z.union([z.string(), z.boolean(), z.null()]);
@@ -46,6 +47,10 @@ function answerTypeError(
   if (field.type === "checkbox") return isYesNo ? null : `${field.label} must be a yes/no value`;
 
   if (isYesNo) return `${field.label} must be text`;
+
+  if (raw.length > PARTICIPANT_ANSWER_MAX_CHARS) {
+    return `${field.label} must be ${PARTICIPANT_ANSWER_MAX_CHARS} characters or fewer`;
+  }
 
   if (field.type !== "select" || archived || raw.trim() === "") return null;
 

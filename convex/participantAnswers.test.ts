@@ -10,10 +10,12 @@ import {
   insertEvent,
   insertOrganization,
   insertRegistration,
+  joinWaitlistVerified,
   nextSubmissionKey,
   registerVerified,
   prepareVerified,
 } from "@/convex/test/huiaFixtures";
+import { PARTICIPANT_ANSWER_MAX_CHARS, PERSON_NAME_MAX_CHARS } from "@/shared/limits";
 
 const modules = import.meta.glob(["./**/*.ts", "!./**/*.test.ts"]);
 
@@ -353,4 +355,99 @@ test("email imports count every new answer across existing registrations", async
   expect(
     (await t.run(async (ctx) => await ctx.db.get("participantFields", textId)))?.answerCount,
   ).toBe(2);
+});
+
+test("anonymous registration, waitlist and checkout refuse over-long names and answers", async () => {
+  vi.stubEnv("STRIPE_SECRET_KEY", "sk_test_fixture");
+  const { t, event, textId } = await setUpEventWithFields();
+  const paid = await setUpEventWithFields({ ticketPriceCents: 2500 });
+
+  const waitlistEvent = await t.run(async (ctx) => {
+    const organization = await ctx.db.query("organizations").first();
+
+    if (!organization) throw new Error("Organisation missing");
+
+    return await insertEvent(ctx, { orgId: organization._id, status: "waitlist" });
+  });
+
+  const longestName = "N".repeat(PERSON_NAME_MAX_CHARS);
+  const longestAnswer = "A".repeat(PARTICIPANT_ANSWER_MAX_CHARS);
+  const nameTooLong = `Name must be ${PERSON_NAME_MAX_CHARS} characters or fewer`;
+  const answerTooLong = `Dietary must be ${PARTICIPANT_ANSWER_MAX_CHARS} characters or fewer`;
+
+  const registration = (attendeeName: string, answer: string, email: string) => ({
+    eventSlug: event.slug,
+    attendeeName,
+    attendeeEmail: email,
+    answers: { [textId]: answer },
+  });
+
+  await expect(
+    registerVerified(t, registration(`${longestName}N`, "None", "long-name@example.com")),
+  ).rejects.toThrow(nameTooLong);
+
+  await expect(
+    registerVerified(t, registration("Ana", `${longestAnswer}A`, "long-answer@example.com")),
+  ).rejects.toThrow(answerTooLong);
+
+  await expect(
+    joinWaitlistVerified(t, {
+      eventSlug: waitlistEvent.slug,
+      name: `${longestName}N`,
+      email: "long-waitlist@example.com",
+    }),
+  ).rejects.toThrow(nameTooLong);
+
+  const checkout = (attendeeName: string, answer: string, email: string) => ({
+    eventSlug: paid.event.slug,
+    attendeeName,
+    attendeeEmail: email,
+    answers: { [paid.textId]: answer },
+    submissionKey: nextSubmissionKey(),
+  });
+
+  await expect(
+    prepareVerified(paid.t, checkout(`${longestName}N`, "None", "long-name@example.com")),
+  ).rejects.toThrow(nameTooLong);
+
+  await expect(
+    prepareVerified(paid.t, checkout("Ana", `${longestAnswer}A`, "long-answer@example.com")),
+  ).rejects.toThrow(answerTooLong);
+
+  await registerVerified(t, registration(longestName, longestAnswer, "at-limit@example.com"));
+  await joinWaitlistVerified(t, {
+    eventSlug: waitlistEvent.slug,
+    name: longestName,
+    email: "at-limit@example.com",
+  });
+  await prepareVerified(paid.t, checkout(longestName, longestAnswer, "at-limit@example.com"));
+
+  const stored = await t.run(async (ctx) => ({
+    registrations: await ctx.db
+      .query("registrations")
+      .withIndex("by_event_and_email", (q) =>
+        q.eq("eventId", event._id).eq("attendeeEmail", "at-limit@example.com"),
+      )
+      .take(2),
+    waitlist: await ctx.db
+      .query("waitlistEntries")
+      .withIndex("by_event", (q) => q.eq("eventId", waitlistEvent._id))
+      .take(2),
+  }));
+
+  const checkouts = await paid.t.run(
+    async (ctx) =>
+      await ctx.db
+        .query("checkoutSessions")
+        .withIndex("by_event_and_email", (q) => q.eq("eventId", paid.event._id))
+        .take(2),
+  );
+
+  expect(
+    stored.registrations.map((row) => [row.attendeeName, row.fieldValues[textId]?.value]),
+  ).toEqual([[longestName, longestAnswer]]);
+  expect(stored.waitlist.map((row) => row.name)).toEqual([longestName]);
+  expect(checkouts.map((row) => [row.attendeeName, row.fieldValues[paid.textId]?.value])).toEqual([
+    [longestName, longestAnswer],
+  ]);
 });

@@ -17,7 +17,7 @@ Only the agent integrating the change starts the dev server. If you are a subage
 
 ## Sign in
 
-Open the app and click **Continue**. The issuer's login page lists accounts; pick one, and sign out to switch.
+Open the app and click **Continue with SSO**. The issuer's login page lists accounts; pick one, and sign out to switch. Email and password sign-in works for an Admin created with `npx convex run setup:createAdmin '{"email":"…","password":"…","name":"…"}'`.
 
 - `olivia@huia.test` is the seeded admin and sees the dashboard.
 - `sam@huia.test` has signed in but has no access, so he sees the holding screen.

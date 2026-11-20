@@ -16,12 +16,12 @@ import { Route as RobotsDottxtRouteImport } from './routes/robots[.]txt'
 import { Route as SitemapDotxmlRouteImport } from './routes/sitemap[.]xml'
 import { Route as AuthLoginRouteImport } from './routes/_auth/login'
 import { Route as PublicIndexRouteImport } from './routes/_public/index'
-import { Route as AuthCallbackRouteImport } from './routes/auth/callback'
 import { Route as DashboardIndexRouteImport } from './routes/dashboard/index'
 import { Route as DashboardAccessRouteImport } from './routes/dashboard/access'
 import { Route as DashboardSettingsRouteRouteImport } from './routes/dashboard/settings/route'
 import { Route as DevMailboxRouteImport } from './routes/dev/mailbox'
 import { Route as PublicTTokenRouteImport } from './routes/_public/t/$token'
+import { Route as ApiAuthSplatRouteImport } from './routes/api/auth/$'
 import { Route as DashboardEventsIndexRouteImport } from './routes/dashboard/events/index'
 import { Route as DashboardSettingsIndexRouteImport } from './routes/dashboard/settings/index'
 import { Route as DashboardSettingsAccountRouteImport } from './routes/dashboard/settings/account'
@@ -86,11 +86,6 @@ const PublicIndexRoute = PublicIndexRouteImport.update({
   path: '/',
   getParentRoute: () => PublicRoute,
 } as any)
-const AuthCallbackRoute = AuthCallbackRouteImport.update({
-  id: '/auth/callback',
-  path: '/auth/callback',
-  getParentRoute: () => rootRouteImport,
-} as any)
 const DashboardIndexRoute = DashboardIndexRouteImport.update({
   id: '/',
   path: '/',
@@ -115,6 +110,11 @@ const PublicTTokenRoute = PublicTTokenRouteImport.update({
   id: '/t/$token',
   path: '/t/$token',
   getParentRoute: () => PublicRoute,
+} as any)
+const ApiAuthSplatRoute = ApiAuthSplatRouteImport.update({
+  id: '/api/auth/$',
+  path: '/api/auth/$',
+  getParentRoute: () => rootRouteImport,
 } as any)
 const DashboardEventsIndexRoute = DashboardEventsIndexRouteImport.update({
   id: '/events/',
@@ -300,11 +300,11 @@ export interface FileRoutesByFullPath {
   '/sitemap.xml': typeof SitemapDotxmlRoute
   '/dashboard/settings': typeof DashboardSettingsRouteRouteWithChildren
   '/login': typeof AuthLoginRoute
-  '/auth/callback': typeof AuthCallbackRoute
   '/dashboard/access': typeof DashboardAccessRoute
   '/dev/mailbox': typeof DevMailboxRoute
   '/dashboard/': typeof DashboardIndexRoute
   '/t/$token': typeof PublicTTokenRoute
+  '/api/auth/$': typeof ApiAuthSplatRoute
   '/dashboard/settings/account': typeof DashboardSettingsAccountRoute
   '/dashboard/settings/allowlist': typeof DashboardSettingsAllowlistRoute
   '/dashboard/settings/branding': typeof DashboardSettingsBrandingRoute
@@ -341,11 +341,11 @@ export interface FileRoutesByTo {
   '/robots.txt': typeof RobotsDottxtRoute
   '/sitemap.xml': typeof SitemapDotxmlRoute
   '/login': typeof AuthLoginRoute
-  '/auth/callback': typeof AuthCallbackRoute
   '/dashboard/access': typeof DashboardAccessRoute
   '/dev/mailbox': typeof DevMailboxRoute
   '/dashboard': typeof DashboardIndexRoute
   '/t/$token': typeof PublicTTokenRoute
+  '/api/auth/$': typeof ApiAuthSplatRoute
   '/dashboard/settings/account': typeof DashboardSettingsAccountRoute
   '/dashboard/settings/allowlist': typeof DashboardSettingsAllowlistRoute
   '/dashboard/settings/branding': typeof DashboardSettingsBrandingRoute
@@ -383,12 +383,12 @@ export interface FileRoutesById {
   '/sitemap.xml': typeof SitemapDotxmlRoute
   '/dashboard/settings': typeof DashboardSettingsRouteRouteWithChildren
   '/_auth/login': typeof AuthLoginRoute
-  '/auth/callback': typeof AuthCallbackRoute
   '/dashboard/access': typeof DashboardAccessRoute
   '/dev/mailbox': typeof DevMailboxRoute
   '/_public/': typeof PublicIndexRoute
   '/dashboard/': typeof DashboardIndexRoute
   '/_public/t/$token': typeof PublicTTokenRoute
+  '/api/auth/$': typeof ApiAuthSplatRoute
   '/dashboard/settings/account': typeof DashboardSettingsAccountRoute
   '/dashboard/settings/allowlist': typeof DashboardSettingsAllowlistRoute
   '/dashboard/settings/branding': typeof DashboardSettingsBrandingRoute
@@ -429,11 +429,11 @@ export interface FileRouteTypes {
     | '/sitemap.xml'
     | '/dashboard/settings'
     | '/login'
-    | '/auth/callback'
     | '/dashboard/access'
     | '/dev/mailbox'
     | '/dashboard/'
     | '/t/$token'
+    | '/api/auth/$'
     | '/dashboard/settings/account'
     | '/dashboard/settings/allowlist'
     | '/dashboard/settings/branding'
@@ -470,11 +470,11 @@ export interface FileRouteTypes {
     | '/robots.txt'
     | '/sitemap.xml'
     | '/login'
-    | '/auth/callback'
     | '/dashboard/access'
     | '/dev/mailbox'
     | '/dashboard'
     | '/t/$token'
+    | '/api/auth/$'
     | '/dashboard/settings/account'
     | '/dashboard/settings/allowlist'
     | '/dashboard/settings/branding'
@@ -511,12 +511,12 @@ export interface FileRouteTypes {
     | '/sitemap.xml'
     | '/dashboard/settings'
     | '/_auth/login'
-    | '/auth/callback'
     | '/dashboard/access'
     | '/dev/mailbox'
     | '/_public/'
     | '/dashboard/'
     | '/_public/t/$token'
+    | '/api/auth/$'
     | '/dashboard/settings/account'
     | '/dashboard/settings/allowlist'
     | '/dashboard/settings/branding'
@@ -555,8 +555,8 @@ export interface RootRouteChildren {
   PublicRoute: typeof PublicRouteWithChildren
   RobotsDottxtRoute: typeof RobotsDottxtRoute
   SitemapDotxmlRoute: typeof SitemapDotxmlRoute
-  AuthCallbackRoute: typeof AuthCallbackRoute
   DevMailboxRoute: typeof DevMailboxRoute
+  ApiAuthSplatRoute: typeof ApiAuthSplatRoute
 }
 
 declare module '@tanstack/react-router' {
@@ -610,13 +610,6 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof PublicIndexRouteImport
       parentRoute: typeof PublicRoute
     }
-    '/auth/callback': {
-      id: '/auth/callback'
-      path: '/auth/callback'
-      fullPath: '/auth/callback'
-      preLoaderRoute: typeof AuthCallbackRouteImport
-      parentRoute: typeof rootRouteImport
-    }
     '/dashboard/': {
       id: '/dashboard/'
       path: '/'
@@ -651,6 +644,13 @@ declare module '@tanstack/react-router' {
       fullPath: '/t/$token'
       preLoaderRoute: typeof PublicTTokenRouteImport
       parentRoute: typeof PublicRoute
+    }
+    '/api/auth/$': {
+      id: '/api/auth/$'
+      path: '/api/auth/$'
+      fullPath: '/api/auth/$'
+      preLoaderRoute: typeof ApiAuthSplatRouteImport
+      parentRoute: typeof rootRouteImport
     }
     '/dashboard/events/': {
       id: '/dashboard/events/'
@@ -1032,8 +1032,8 @@ const rootRouteChildren: RootRouteChildren = {
   PublicRoute: PublicRouteWithChildren,
   RobotsDottxtRoute: RobotsDottxtRoute,
   SitemapDotxmlRoute: SitemapDotxmlRoute,
-  AuthCallbackRoute: AuthCallbackRoute,
   DevMailboxRoute: DevMailboxRoute,
+  ApiAuthSplatRoute: ApiAuthSplatRoute,
 }
 export const routeTree = rootRouteImport
   ._addFileChildren(rootRouteChildren)

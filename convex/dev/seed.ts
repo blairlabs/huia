@@ -1,5 +1,6 @@
 import { ConvexError, v } from "convex/values";
-import { internal } from "@/convex/_generated/api";
+import { z } from "zod";
+import { components, internal } from "@/convex/_generated/api";
 import type { Doc, Id, TableNames } from "@/convex/_generated/dataModel";
 import { internalAction, internalMutation, internalQuery } from "@/convex/_generated/server";
 import type { MutationCtx, QueryCtx } from "@/convex/_generated/server";
@@ -18,6 +19,7 @@ import {
 } from "@/convex/dev/seedFixtures";
 import { renderSeedImagePng } from "@/convex/dev/seedImages";
 import { assertLocalDeployment } from "@/convex/lib/localMode";
+import { upsertAuthUser } from "@/convex/lib/authUsers";
 import { incrementFieldAnswerCountsFromValues } from "@/convex/lib/participantFieldAnswerCounts";
 import {
   buildFieldValuesFromFields,
@@ -98,14 +100,13 @@ async function seedPeople(ctx: MutationCtx): Promise<SeededIds> {
 
   for (const key of SEED_USER_KEYS) {
     const user = seedUsers[key];
-    const subject = user.subject;
+    const name = [user.firstName, user.lastName].filter(Boolean).join(" ");
+    const subject = await upsertAuthUser(ctx, user.email, name);
 
     const existing = await ctx.db
       .query("users")
       .withIndex("by_subject", (q) => q.eq("subject", subject))
       .unique();
-
-    const name = [user.firstName, user.lastName].filter(Boolean).join(" ");
 
     if (existing) {
       await ctx.db.patch("users", existing._id, {
@@ -486,6 +487,22 @@ export const clearTableBatch = internalMutation({
   },
 });
 
+const AUTH_MODELS = ["session", "account", "verification", "user", "rateLimit"] as const;
+
+export const clearAuthBatch = internalMutation({
+  args: { model: v.union(...AUTH_MODELS.map((model) => v.literal(model))) },
+  handler: async (ctx, { model }): Promise<boolean> => {
+    assertLocalDeployment("Dev seed functions only run on a local Convex backend");
+
+    const result: unknown = await ctx.runMutation(components.betterAuth.adapter.deleteMany, {
+      input: { model },
+      paginationOpts: { cursor: null, numItems: DELETE_BATCH_SIZE },
+    });
+
+    return z.object({ isDone: z.boolean() }).parse(result).isDone;
+  },
+});
+
 export const clearStorageBatch = internalMutation({
   args: {},
   handler: async (ctx): Promise<boolean> => {
@@ -507,6 +524,14 @@ export const reset = internalAction({
 
       while (!empty) {
         empty = await ctx.runMutation(internal.dev.seed.clearTableBatch, { table });
+      }
+    }
+
+    for (const model of AUTH_MODELS) {
+      let empty = false;
+
+      while (!empty) {
+        empty = await ctx.runMutation(internal.dev.seed.clearAuthBatch, { model });
       }
     }
 

@@ -6,20 +6,23 @@ Error tracking is for whoever runs the deployment. Business events an Admin can 
 
 ## Browser
 
-Set these when you build the frontend image. They are build arguments, like `VITE_CONVEX_URL`, so each deployment builds its own image.
+The browser DSN is read when the container starts, so one image serves every deployment.
 
-| Variable              | Purpose                                                           |
-| --------------------- | ----------------------------------------------------------------- |
-| `VITE_SENTRY_DSN`     | Turns browser reporting on. Without it the SDK is never loaded.   |
-| `VITE_SENTRY_RELEASE` | Release name sent with each event, such as the commit SHA.        |
-| `SENTRY_AUTH_TOKEN`   | Uploads sourcemaps. Pass it as a BuildKit secret, never an `ARG`. |
-| `SENTRY_ORG`          | Organisation slug for the sourcemap upload.                       |
-| `SENTRY_PROJECT`      | Project slug for the sourcemap upload.                            |
-| `SENTRY_URL`          | Tracker URL for the upload. Leave unset for sentry.io.            |
+| Variable              | Where                 | Purpose                                                               |
+| --------------------- | --------------------- | --------------------------------------------------------------------- |
+| `VITE_SENTRY_DSN`     | Container environment | Turns browser reporting on. Without it the SDK is never loaded.       |
+| `HUIA_SENTRY_DSN`     | Build argument        | The Huia project's DSN, shipped in the image. `huia setup` offers it. |
+| `VITE_SENTRY_RELEASE` | Build argument        | Release name sent with each event, such as the commit SHA.            |
+| `SENTRY_AUTH_TOKEN`   | BuildKit secret       | Uploads sourcemaps. Pass it as a BuildKit secret, never an `ARG`.     |
+| `SENTRY_ORG`          | Build argument        | Organisation slug for the sourcemap upload.                           |
+| `SENTRY_PROJECT`      | Build argument        | Project slug for the sourcemap upload.                                |
+| `SENTRY_URL`          | Build argument        | Tracker URL for the upload. Leave unset for sentry.io.                |
+
+`huia setup error-tracking` explains what the browser sends, then sets `VITE_SENTRY_DSN` to the shipped DSN or one you enter. A deployment's own DSN replaces the shipped one.
 
 ```sh
 docker build \
-  --build-arg VITE_SENTRY_DSN=https://key@errors.example.com/1 \
+  --build-arg HUIA_SENTRY_DSN=https://key@errors.example.com/1 \
   --build-arg VITE_SENTRY_RELEASE="$(git rev-parse HEAD)" \
   --build-arg SENTRY_ORG=example --build-arg SENTRY_PROJECT=huia \
   --build-arg SENTRY_URL=https://errors.example.com \
@@ -27,7 +30,7 @@ docker build \
   .
 ```
 
-Sourcemaps are built only when the token, organisation, project and release are all set. They are uploaded and then deleted, so the image never serves them. The publish workflow passes the token only for pushes to `main`, never for pull requests.
+Sourcemaps are built only when the token, organisation, project and release are all set. They are uploaded and then deleted, so the image never serves them. The publish workflow passes the token only for pushes to `main` and release tags, never for pull requests.
 
 The browser reports errors only. It records no performance traces, no session replays, no console output and no clicks or typing.
 
@@ -63,7 +66,7 @@ The browser never sends a user id, cookies, request bodies or form input.
 
 - the error message and stack;
 - any `ConvexError` data, which is a message string or `{ ZodError: [{ path, message }] }` validation issues;
-- `user.id`, the caller's `issuer|subject` from the sign-in provider (Admins only, since Participants don't sign in);
+- `user.id`, the caller's `issuer|subject`, where the subject is Huia's own opaque user ID (Admins only, since Participants don't sign in);
 - `user.ip_address`, for every caller, Participants included;
 - tags for the function name, function type and Request ID.
 
@@ -78,7 +81,6 @@ The backend integration has no scrubbing hook, so set these in the tracker:
 1. Turn off IP address storage. In Sentry: Project Settings → Security & Privacy → Prevent Storing of IP Addresses. Check that your GlitchTip version has an equivalent before relying on it.
 2. Turn on server-side data scrubbing for email addresses. GlitchTip's scrubbing is less thorough than Sentry's.
 3. Add an inbound filter that drops events whose message contains `Uncaught ConvexError`, so expected failures don't bury real ones or use up your quota. On sentry.io this filter needs a Business plan. Where your tracker has no message filter, mute those issues instead.
-4. Configure the sign-in provider to issue an opaque subject. In Authentik, keep the OAuth2 provider's subject mode on the hashed user ID. A subject based on email or username sends that value with every Admin error.
 
 ## Known gaps
 

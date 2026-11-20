@@ -1,21 +1,16 @@
 import { createFileRoute } from "@tanstack/react-router";
-import { AuthScreen } from "@/features/auth/auth-screen";
-import { useAuth } from "@/lib/auth-context";
-import { toastError } from "@/lib/toast";
+import { z } from "zod";
+import { SignInScreen } from "@/features/auth/sign-in-screen";
 
-export const Route = createFileRoute("/_auth/login")({ component: Login });
+const searchSchema = z.object({ error: z.string().optional() });
+
+export const Route = createFileRoute("/_auth/login")({
+  validateSearch: searchSchema,
+  component: Login,
+});
 
 function Login() {
-  const { signIn } = useAuth();
+  const { error } = Route.useSearch();
 
-  return (
-    <AuthScreen
-      title="Sign in"
-      description="Use your organisation account to manage events."
-      action={() => {
-        void signIn().catch((cause: unknown) => toastError(cause, "Could not sign in"));
-      }}
-      actionLabel="Continue"
-    />
-  );
+  return <SignInScreen redirectError={error} />;
 }

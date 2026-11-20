@@ -13,6 +13,8 @@ const KEY_FILE = path.join(ROOT, ".dev/local-auth-signing-key.pem");
 
 const SERVICE = "auth";
 
+const LOCAL_BETTER_AUTH_SECRET = "huia-local-development-only-better-auth-secret";
+
 type LocalUser = {
   subject: string;
   email: string;
@@ -154,11 +156,12 @@ export const localAuthService: DevService = {
     env: { NO_UPDATE_NOTIFIER: "1" },
   }),
   readyUrl: (ports) => `${issuerUrl(ports)}health`,
-  viteEnv: (ports) => ({ VITE_LOCAL_AUTH_ISSUER: issuerUrl(ports) }),
-  convexEnv: (ports) => ({ LOCAL_AUTH_ISSUER: issuerUrl(ports) }),
+  convexEnv: (ports) => ({
+    LOCAL_AUTH_ISSUER: issuerUrl(ports),
+    BETTER_AUTH_SECRET: LOCAL_BETTER_AUTH_SECRET,
+  }),
   emulatorEnv: {
-    vite: { VITE_LOCAL_AUTH_ISSUER: true },
-    convex: { LOCAL_AUTH_ISSUER: true },
+    convex: { LOCAL_AUTH_ISSUER: true, BETTER_AUTH_SECRET: LOCAL_BETTER_AUTH_SECRET },
   },
   links: (ports) => [{ label: "Sign-in picker", url: issuerUrl(ports), localOnly: true }],
 };

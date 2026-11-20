@@ -33,11 +33,18 @@ type Env = {
   readonly APP_URL: string | undefined;
   readonly AUTHENTIK_CLIENT_ID: string | undefined;
   readonly AUTHENTIK_ISSUER: string | undefined;
+  readonly AUTH_PROXY_SECRET: string | undefined;
+  readonly BETTER_AUTH_SECRET: string | undefined;
   readonly EMAIL_FROM: string | undefined;
   readonly LOCAL_AUTH_ISSUER: string | undefined;
+  readonly OIDC_CLIENT_ID: string | undefined;
+  readonly OIDC_CLIENT_SECRET: string | undefined;
+  readonly OIDC_ISSUER: string | undefined;
+  readonly OIDC_NAME: string | undefined;
   readonly RESEND_API_KEY: string | undefined;
   readonly STRIPE_API_BASE_URL: string | undefined;
   readonly STRIPE_SECRET_KEY: string | undefined;
+  readonly STRIPE_WEBHOOK_ID: string | undefined;
   readonly STRIPE_WEBHOOK_SECRET: string | undefined;
 };
 

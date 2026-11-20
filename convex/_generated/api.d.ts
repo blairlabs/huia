@@ -10,6 +10,7 @@
 
 import type * as allowlist from "../allowlist.js";
 import type * as analytics from "../analytics.js";
+import type * as auth from "../auth.js";
 import type * as checkouts_actions from "../checkouts/actions.js";
 import type * as checkouts_disputes from "../checkouts/disputes.js";
 import type * as checkouts_lifecycle from "../checkouts/lifecycle.js";
@@ -50,6 +51,7 @@ import type * as lib_allowlist from "../lib/allowlist.js";
 import type * as lib_altcha from "../lib/altcha.js";
 import type * as lib_appUrl from "../lib/appUrl.js";
 import type * as lib_auth from "../lib/auth.js";
+import type * as lib_authUsers from "../lib/authUsers.js";
 import type * as lib_batch from "../lib/batch.js";
 import type * as lib_capacity from "../lib/capacity.js";
 import type * as lib_capacityChange from "../lib/capacityChange.js";
@@ -64,6 +66,7 @@ import type * as lib_geo from "../lib/geo.js";
 import type * as lib_images from "../lib/images.js";
 import type * as lib_localMode from "../lib/localMode.js";
 import type * as lib_memberships from "../lib/memberships.js";
+import type * as lib_oidc from "../lib/oidc.js";
 import type * as lib_orgOverview from "../lib/orgOverview.js";
 import type * as lib_participantFieldAnswerCounts from "../lib/participantFieldAnswerCounts.js";
 import type * as lib_participantFields from "../lib/participantFields.js";
@@ -101,6 +104,7 @@ import type * as organizations from "../organizations.js";
 import type * as participantFields from "../participantFields.js";
 import type * as printables from "../printables.js";
 import type * as registrations from "../registrations.js";
+import type * as setup from "../setup.js";
 import type * as test_huiaFixtures from "../test/huiaFixtures.js";
 import type * as tickets from "../tickets.js";
 import type * as uploads from "../uploads.js";
@@ -118,6 +122,7 @@ import type {
 declare const fullApi: ApiFromModules<{
   allowlist: typeof allowlist;
   analytics: typeof analytics;
+  auth: typeof auth;
   "checkouts/actions": typeof checkouts_actions;
   "checkouts/disputes": typeof checkouts_disputes;
   "checkouts/lifecycle": typeof checkouts_lifecycle;
@@ -158,6 +163,7 @@ declare const fullApi: ApiFromModules<{
   "lib/altcha": typeof lib_altcha;
   "lib/appUrl": typeof lib_appUrl;
   "lib/auth": typeof lib_auth;
+  "lib/authUsers": typeof lib_authUsers;
   "lib/batch": typeof lib_batch;
   "lib/capacity": typeof lib_capacity;
   "lib/capacityChange": typeof lib_capacityChange;
@@ -172,6 +178,7 @@ declare const fullApi: ApiFromModules<{
   "lib/images": typeof lib_images;
   "lib/localMode": typeof lib_localMode;
   "lib/memberships": typeof lib_memberships;
+  "lib/oidc": typeof lib_oidc;
   "lib/orgOverview": typeof lib_orgOverview;
   "lib/participantFieldAnswerCounts": typeof lib_participantFieldAnswerCounts;
   "lib/participantFields": typeof lib_participantFields;
@@ -209,6 +216,7 @@ declare const fullApi: ApiFromModules<{
   participantFields: typeof participantFields;
   printables: typeof printables;
   registrations: typeof registrations;
+  setup: typeof setup;
   "test/huiaFixtures": typeof test_huiaFixtures;
   tickets: typeof tickets;
   uploads: typeof uploads;
@@ -245,6 +253,7 @@ export declare const internal: FilterApi<
 >;
 
 export declare const components: {
+  betterAuth: import("@convex-dev/better-auth/_generated/component.js").ComponentApi<"betterAuth">;
   resend: import("@convex-dev/resend/_generated/component.js").ComponentApi<"resend">;
   rateLimiter: import("@convex-dev/rate-limiter/_generated/component.js").ComponentApi<"rateLimiter">;
 };

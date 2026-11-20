@@ -2,17 +2,11 @@ import type { UserIdentity } from "convex/server";
 import type { Id } from "@/convex/_generated/dataModel";
 import type { MutationCtx } from "@/convex/_generated/server";
 import { getOrganization } from "@/convex/lib/auth";
+import { isLocalDeployment } from "@/convex/lib/localMode";
 import { grantAdminMembership } from "@/convex/lib/memberships";
 import { DEFAULT_TIME_ZONE } from "@/shared/time-zone";
 
-export type IdentityProfile = Pick<
-  UserIdentity,
-  "subject" | "email" | "givenName" | "familyName" | "pictureUrl"
->;
-
-export function nameFromIdentity(identity: IdentityProfile): string | undefined {
-  return [identity.givenName, identity.familyName].filter(Boolean).join(" ") || undefined;
-}
+export type IdentityProfile = Pick<UserIdentity, "subject" | "email" | "name" | "pictureUrl">;
 
 export async function applyIdentity(
   ctx: MutationCtx,
@@ -23,7 +17,7 @@ export async function applyIdentity(
     .withIndex("by_subject", (q) => q.eq("subject", identity.subject))
     .unique();
 
-  const name = nameFromIdentity(identity);
+  const name = identity.name?.trim() || undefined;
   const email = identity.email ?? existing?.email ?? "";
   const now = Date.now();
 
@@ -38,7 +32,7 @@ export async function applyIdentity(
       updatedAt: now,
     });
 
-    await grantFirstAdmin(ctx, userId);
+    await joinOrganization(ctx, userId);
 
     return userId;
   }
@@ -58,14 +52,14 @@ export async function applyIdentity(
 
   if (!unchanged) await ctx.db.patch("users", existing._id, { ...fields, updatedAt: now });
 
-  await grantFirstAdmin(ctx, existing._id);
+  await joinOrganization(ctx, existing._id);
 
   return existing._id;
 }
 
 const PLACEHOLDER_ORG_NAME = "Organisation";
 
-async function ensureOrg(ctx: MutationCtx): Promise<Id<"organizations">> {
+export async function ensureOrg(ctx: MutationCtx): Promise<Id<"organizations">> {
   const org = await getOrganization(ctx);
 
   if (org) return org._id;
@@ -78,8 +72,10 @@ async function ensureOrg(ctx: MutationCtx): Promise<Id<"organizations">> {
   });
 }
 
-async function grantFirstAdmin(ctx: MutationCtx, userId: Id<"users">): Promise<void> {
+async function joinOrganization(ctx: MutationCtx, userId: Id<"users">): Promise<void> {
   const orgId = await ensureOrg(ctx);
+
+  if (!isLocalDeployment()) return;
 
   const activeAdmin = await ctx.db
     .query("memberships")

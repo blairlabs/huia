@@ -12,3 +12,10 @@ test("a value written to .env reads back unchanged", () => {
 test("a value that would break the .env file is refused", () => {
   expect(() => formatDotenvValue("line one\nline two")).toThrow("cannot contain newlines");
 });
+
+test("a secret that cannot be saved is never printed in the error", () => {
+  const secret = `it's-$ecret"`;
+
+  expect(() => formatDotenvValue(secret)).toThrow("cannot be saved");
+  expect(() => formatDotenvValue(secret)).not.toThrow(secret);
+});

@@ -1,5 +1,5 @@
 /// <reference types="node" />
-import { removeConvexEnv, setConvexEnv } from "../convex.ts";
+import { setConvexEnv } from "../convex.ts";
 import { ask, askRequired, askSecret, confirm } from "../prompt.ts";
 import { requireSetting } from "../settings.ts";
 
@@ -69,10 +69,12 @@ signs in waits on a holding screen until an Admin grants access.
   const name = await ask("Button label on the sign-in page", "Single sign-on");
   const deployKey = requireSetting("CONVEX_DEPLOY_KEY");
 
-  await setConvexEnv(deployKey, { OIDC_ISSUER: issuer, OIDC_CLIENT_ID: clientId, OIDC_NAME: name });
-
-  if (clientSecret) await setConvexEnv(deployKey, { OIDC_CLIENT_SECRET: clientSecret });
-  else await removeConvexEnv(deployKey, "OIDC_CLIENT_SECRET");
+  await setConvexEnv(deployKey, {
+    OIDC_ISSUER: issuer,
+    OIDC_CLIENT_ID: clientId,
+    OIDC_CLIENT_SECRET: clientSecret,
+    OIDC_NAME: name,
+  });
 
   console.log(`The sign-in page now shows "Continue with ${name}".`);
 }

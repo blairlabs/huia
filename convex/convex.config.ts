@@ -17,6 +17,7 @@ const app = defineApp({
     LOCAL_AUTH_ISSUER: v.optional(v.string()),
     STRIPE_SECRET_KEY: v.optional(v.string()),
     STRIPE_WEBHOOK_SECRET: v.optional(v.string()),
+    STRIPE_WEBHOOK_ID: v.optional(v.string()),
     STRIPE_API_BASE_URL: v.optional(v.string()),
     APP_URL: v.optional(v.string()),
     RESEND_API_KEY: v.optional(v.string()),

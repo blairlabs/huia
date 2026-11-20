@@ -10,7 +10,7 @@ const RESTRICTED_KEYS_URL = "https://dashboard.stripe.com/apikeys/create";
 
 const STRIPE_API = "https://api.stripe.com/v1";
 
-const endpointSchema = z.object({ id: z.string(), url: z.string() });
+const endpointSchema = z.object({ id: z.string(), url: z.string(), status: z.string() });
 
 async function stripe<T>(
   key: string,
@@ -37,7 +37,7 @@ async function stripe<T>(
   return schema.parse(json);
 }
 
-async function webhooksAt(key: string, url: string): Promise<string[]> {
+async function webhooksAt(key: string, url: string) {
   const existing = await stripe(
     key,
     "GET",
@@ -45,10 +45,10 @@ async function webhooksAt(key: string, url: string): Promise<string[]> {
     z.object({ data: z.array(endpointSchema) }),
   );
 
-  return existing.data.filter((endpoint) => endpoint.url === url).map((endpoint) => endpoint.id);
+  return existing.data.filter((endpoint) => endpoint.url === url);
 }
 
-async function createWebhook(key: string, url: string): Promise<string> {
+async function createWebhook(key: string, url: string) {
   const body = new URLSearchParams({
     url,
     api_version: STRIPE_API_VERSION,
@@ -57,15 +57,23 @@ async function createWebhook(key: string, url: string): Promise<string> {
 
   for (const event of STRIPE_WEBHOOK_EVENTS) body.append("enabled_events[]", event);
 
-  const created = await stripe(
+  return await stripe(
     key,
     "POST",
     "/webhook_endpoints",
     endpointSchema.extend({ secret: z.string() }),
     body,
   );
+}
 
-  return created.secret;
+export function canKeepWebhook(
+  existing: readonly { id: string; status: string }[],
+  savedId: string,
+  savedSecret: string,
+): boolean {
+  if (!savedId || !savedSecret) return false;
+
+  return existing.some((endpoint) => endpoint.id === savedId && endpoint.status === "enabled");
 }
 
 export async function stripeStep(): Promise<void> {
@@ -90,20 +98,27 @@ Use a test-mode key to try Huia first. Leave it blank to skip; run huia setup st
   const webhookUrl = `${requireSetting("CONVEX_SITE_URL")}${STRIPE_WEBHOOK_PATH}`;
   const deployKey = requireSetting("CONVEX_DEPLOY_KEY");
   const existing = await webhooksAt(key, webhookUrl);
+  const savedId = await readConvexEnv(deployKey, "STRIPE_WEBHOOK_ID");
 
-  if (existing.length > 0 && (await readConvexEnv(deployKey, "STRIPE_WEBHOOK_SECRET"))) {
+  const savedSecret = await readConvexEnv(deployKey, "STRIPE_WEBHOOK_SECRET");
+
+  if (canKeepWebhook(existing, savedId, savedSecret)) {
     await setConvexEnv(deployKey, { STRIPE_SECRET_KEY: key });
     console.log(`Kept the webhook at ${webhookUrl} and saved the new key.`);
 
     return;
   }
 
-  const secret = await createWebhook(key, webhookUrl);
+  const created = await createWebhook(key, webhookUrl);
 
-  await setConvexEnv(deployKey, { STRIPE_SECRET_KEY: key, STRIPE_WEBHOOK_SECRET: secret });
+  await setConvexEnv(deployKey, {
+    STRIPE_SECRET_KEY: key,
+    STRIPE_WEBHOOK_SECRET: created.secret,
+    STRIPE_WEBHOOK_ID: created.id,
+  });
 
-  for (const id of existing) {
-    await stripe(key, "DELETE", `/webhook_endpoints/${id}`, z.object({}).loose());
+  for (const endpoint of existing) {
+    await stripe(key, "DELETE", `/webhook_endpoints/${endpoint.id}`, z.object({}).loose());
   }
 
   console.log(`Stripe sends payment events to ${webhookUrl}.`);

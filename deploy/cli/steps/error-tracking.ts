@@ -7,7 +7,9 @@ import { updateServiceEnv } from "../settings.ts";
 async function askDsn(fallback: string): Promise<string> {
   for (;;) {
     const dsn = await ask(
-      "DSN, a URL like https://key@errors.example.org/1 (blank to turn off)",
+      fallback
+        ? "DSN (press Enter for the Huia project's)"
+        : "DSN, a URL like https://key@errors.example.org/1 (press Enter to turn reporting off)",
       fallback,
     );
 

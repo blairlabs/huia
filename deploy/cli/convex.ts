@@ -35,10 +35,6 @@ export async function setConvexEnv(deployKey: string, values: EnvChanges): Promi
   );
 }
 
-export async function removeConvexEnv(deployKey: string, name: string): Promise<void> {
-  await runOrThrow(CONVEX_BIN, ["env", "remove", name], withKey(deployKey, { capture: true }));
-}
-
 export async function readConvexEnv(deployKey: string, name: string): Promise<string> {
   const result = await runOrThrow(
     CONVEX_BIN,

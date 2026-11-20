@@ -20,9 +20,12 @@ export function printPdfBlob(blob: Blob) {
   iframe.addEventListener(
     "load",
     () => {
-      iframe.contentWindow?.focus();
-      iframe.contentWindow?.print();
-      cleanup();
+      try {
+        iframe.contentWindow?.focus();
+        iframe.contentWindow?.print();
+      } finally {
+        cleanup();
+      }
     },
     { once: true },
   );

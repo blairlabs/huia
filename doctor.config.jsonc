@@ -40,7 +40,7 @@
         ],
       },
       {
-        // The URL is revoked once the print iframe loads.
+        // cleanup() revokes the URL after the print iframe loads, even when print() throws.
         "files": ["src/features/printables/print-pdf.ts"],
         "rules": ["react-doctor/no-create-object-url-without-revoke"],
       },

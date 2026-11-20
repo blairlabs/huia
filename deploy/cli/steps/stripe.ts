@@ -2,7 +2,7 @@
 import { z } from "zod";
 import { STRIPE_API_VERSION } from "../../../convex/lib/stripeApiVersion.ts";
 import { STRIPE_WEBHOOK_EVENTS, STRIPE_WEBHOOK_PATH } from "../../../shared/stripe-webhook.ts";
-import { setConvexEnv } from "../convex.ts";
+import { readConvexEnv, setConvexEnv } from "../convex.ts";
 import { askSecret } from "../prompt.ts";
 import { requireSetting } from "../settings.ts";
 
@@ -88,14 +88,21 @@ Use a test-mode key to try Huia first. Leave it blank to skip; run huia setup st
   if (!key) return;
 
   const webhookUrl = `${requireSetting("CONVEX_SITE_URL")}${STRIPE_WEBHOOK_PATH}`;
-  const replaced = await webhooksAt(key, webhookUrl);
-  const secret = await createWebhook(key, webhookUrl);
   const deployKey = requireSetting("CONVEX_DEPLOY_KEY");
+  const existing = await webhooksAt(key, webhookUrl);
 
-  await setConvexEnv(deployKey, "STRIPE_SECRET_KEY", key);
-  await setConvexEnv(deployKey, "STRIPE_WEBHOOK_SECRET", secret);
+  if (existing.length > 0 && (await readConvexEnv(deployKey, "STRIPE_WEBHOOK_SECRET"))) {
+    await setConvexEnv(deployKey, { STRIPE_SECRET_KEY: key });
+    console.log(`Kept the webhook at ${webhookUrl} and saved the new key.`);
 
-  for (const id of replaced) {
+    return;
+  }
+
+  const secret = await createWebhook(key, webhookUrl);
+
+  await setConvexEnv(deployKey, { STRIPE_SECRET_KEY: key, STRIPE_WEBHOOK_SECRET: secret });
+
+  for (const id of existing) {
     await stripe(key, "DELETE", `/webhook_endpoints/${id}`, z.object({}).loose());
   }
 

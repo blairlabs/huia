@@ -75,14 +75,24 @@ Sign in, or create an account, when the Convex CLI shows a link: ${CONVEX_SIGN_U
   updateSettings({ CONVEX_DEPLOY_KEY: deployKey });
 }
 
+async function strongSecret(deployKey: string, name: string): Promise<string> {
+  const existing = await readConvexEnv(deployKey, name);
+
+  return existing.length >= MIN_AUTH_SECRET_LENGTH ? existing : randomBytes(32).toString("hex");
+}
+
 export async function backendStep(): Promise<void> {
   const deployKey = requireSetting("CONVEX_DEPLOY_KEY");
 
-  await setConvexEnv(deployKey, "APP_URL", requireSetting("HUIA_APP_URL"));
+  const authSecret = await strongSecret(deployKey, "BETTER_AUTH_SECRET");
+  const proxySecret = await strongSecret(deployKey, "AUTH_PROXY_SECRET");
 
-  if ((await readConvexEnv(deployKey, "BETTER_AUTH_SECRET")).length < MIN_AUTH_SECRET_LENGTH) {
-    await setConvexEnv(deployKey, "BETTER_AUTH_SECRET", randomBytes(32).toString("base64url"));
-  }
+  await setConvexEnv(deployKey, {
+    APP_URL: requireSetting("HUIA_APP_URL"),
+    BETTER_AUTH_SECRET: authSecret,
+    AUTH_PROXY_SECRET: proxySecret,
+  });
+  updateSettings({ AUTH_PROXY_SECRET: proxySecret });
 
   await deployBackend(deployKey);
   const urls = await readDeploymentUrls(deployKey);

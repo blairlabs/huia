@@ -11,7 +11,7 @@ import { findAppUrl } from "@/convex/lib/appUrl";
 import { isLocalDeployment } from "@/convex/lib/localMode";
 import { findOidcProvider, oidcDiscoveryUrl, type OidcProvider } from "@/convex/lib/oidc";
 import {
-  CLIENT_IP_HEADER,
+  clientIpHeaderName,
   MAX_PASSWORD_LENGTH,
   MIN_AUTH_SECRET_LENGTH,
   MIN_PASSWORD_LENGTH,
@@ -45,14 +45,16 @@ function httpPictureUrl(image: string | null | undefined): string | undefined {
   return image?.startsWith("https://") || image?.startsWith("http://") ? image : undefined;
 }
 
-function authSecret(ctx: GenericCtx<DataModel>): string | undefined {
-  const secret = env.BETTER_AUTH_SECRET;
-  const handlesRequests = "runQuery" in ctx;
+export function requireAuthSecret(
+  name: "BETTER_AUTH_SECRET" | "AUTH_PROXY_SECRET",
+  handlesRequests: boolean,
+): string | undefined {
+  const secret = env[name];
   const weak = !secret || secret.length < MIN_AUTH_SECRET_LENGTH;
 
   if (handlesRequests && weak && !isLocalDeployment()) {
     throw new Error(
-      `Set BETTER_AUTH_SECRET on this Convex deployment to a random value of at least ${MIN_AUTH_SECRET_LENGTH} characters.`,
+      `Set ${name} on this Convex deployment to a random value of at least ${MIN_AUTH_SECRET_LENGTH} characters.`,
     );
   }
 
@@ -61,10 +63,12 @@ function authSecret(ctx: GenericCtx<DataModel>): string | undefined {
 
 export function createAuth(ctx: GenericCtx<DataModel>) {
   const appUrl = findAppUrl();
+  const handlesRequests = "runQuery" in ctx;
+  const proxySecret = requireAuthSecret("AUTH_PROXY_SECRET", handlesRequests);
 
   return betterAuth({
     baseURL: appUrl,
-    secret: authSecret(ctx),
+    secret: requireAuthSecret("BETTER_AUTH_SECRET", handlesRequests),
     trustedOrigins: appUrl ? [appUrl] : [],
     database: authComponent.adapter(ctx),
     emailAndPassword: {
@@ -74,7 +78,7 @@ export function createAuth(ctx: GenericCtx<DataModel>) {
       maxPasswordLength: MAX_PASSWORD_LENGTH,
     },
     rateLimit: { enabled: true, storage: "database" },
-    advanced: { ipAddress: { ipAddressHeaders: [CLIENT_IP_HEADER] } },
+    advanced: { ipAddress: { ipAddressHeaders: [clientIpHeaderName(proxySecret)] } },
     plugins: [
       ...oidcPlugins(findOidcProvider()),
       convex({

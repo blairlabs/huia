@@ -1,6 +1,8 @@
 import { expect, test } from "vite-plus/test";
 import { atAppOrigin } from "@/lib/app-origin";
 
+const APP_URL = "https://events.example.org";
+
 test("a request that reached the server over plain HTTP is proxied at the public HTTPS origin", async () => {
   const request = new Request("http://huia:3000/api/auth/callback/oidc?code=abc&state=xyz", {
     method: "POST",
@@ -8,30 +10,37 @@ test("a request that reached the server over plain HTTP is proxied at the public
     body: "payload",
   });
 
-  const proxied = atAppOrigin(request, "https://events.example.org");
+  const proxied = atAppOrigin(request, APP_URL, "s3cret");
 
-  expect(proxied.url).toBe("https://events.example.org/api/auth/callback/oidc?code=abc&state=xyz");
+  expect(proxied.url).toBe(`${APP_URL}/api/auth/callback/oidc?code=abc&state=xyz`);
   expect(proxied.headers.get("cookie")).toBe("better-auth.state=1");
   await expect(proxied.text()).resolves.toBe("payload");
 });
 
-test("the client IP comes from the proxy in front of Huia, not from the client", () => {
-  const spoofed = { "x-huia-client-ip": "10.0.0.1" };
+test("the client IP travels under a header name only the proxy knows", () => {
+  const forged = {
+    "x-huia-client-ip": "10.0.0.1",
+    "x-huia-client-ip-guess": "10.0.0.2",
+  };
 
   const viaCaddy = atAppOrigin(
     new Request("http://huia:3000/api/auth/sign-in/email", {
-      headers: { ...spoofed, "x-forwarded-for": "198.51.100.7" },
+      headers: { ...forged, "x-forwarded-for": "198.51.100.7" },
     }),
-    "https://events.example.org",
+    APP_URL,
+    "s3cret",
   );
 
   const viaTunnel = atAppOrigin(
     new Request("http://huia:3000/api/auth/sign-in/email", {
-      headers: { ...spoofed, "cf-connecting-ip": "203.0.113.9", "x-forwarded-for": "1.1.1.1" },
+      headers: { ...forged, "cf-connecting-ip": "203.0.113.9", "x-forwarded-for": "1.1.1.1" },
     }),
-    "https://events.example.org",
+    APP_URL,
+    "s3cret",
   );
 
-  expect(viaCaddy.headers.get("x-huia-client-ip")).toBe("198.51.100.7");
-  expect(viaTunnel.headers.get("x-huia-client-ip")).toBe("203.0.113.9");
+  expect(viaCaddy.headers.get("x-huia-client-ip-s3cret")).toBe("198.51.100.7");
+  expect(viaTunnel.headers.get("x-huia-client-ip-s3cret")).toBe("203.0.113.9");
+  expect(viaCaddy.headers.get("x-huia-client-ip")).toBeNull();
+  expect(viaCaddy.headers.get("x-huia-client-ip-guess")).toBeNull();
 });

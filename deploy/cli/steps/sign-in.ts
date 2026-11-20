@@ -69,11 +69,9 @@ signs in waits on a holding screen until an Admin grants access.
   const name = await ask("Button label on the sign-in page", "Single sign-on");
   const deployKey = requireSetting("CONVEX_DEPLOY_KEY");
 
-  await setConvexEnv(deployKey, "OIDC_ISSUER", issuer);
-  await setConvexEnv(deployKey, "OIDC_CLIENT_ID", clientId);
-  await setConvexEnv(deployKey, "OIDC_NAME", name);
+  await setConvexEnv(deployKey, { OIDC_ISSUER: issuer, OIDC_CLIENT_ID: clientId, OIDC_NAME: name });
 
-  if (clientSecret) await setConvexEnv(deployKey, "OIDC_CLIENT_SECRET", clientSecret);
+  if (clientSecret) await setConvexEnv(deployKey, { OIDC_CLIENT_SECRET: clientSecret });
   else await removeConvexEnv(deployKey, "OIDC_CLIENT_SECRET");
 
   console.log(`The sign-in page now shows "Continue with ${name}".`);

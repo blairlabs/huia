@@ -77,6 +77,7 @@ export async function startStep(): Promise<void> {
     VITE_APP_URL: appUrl,
     VITE_CONVEX_URL: requireSetting("CONVEX_URL"),
     VITE_CONVEX_SITE_URL: requireSetting("CONVEX_SITE_URL"),
+    HUIA_AUTH_PROXY_SECRET: requireSetting("AUTH_PROXY_SECRET"),
   });
 
   if (mode === "caddy") await waitForARecord(new URL(appUrl).hostname);

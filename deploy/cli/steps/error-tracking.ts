@@ -1,8 +1,21 @@
 /// <reference types="node" />
 import { z } from "zod";
-import { composeUp } from "../docker.ts";
+import { composeUp, installedServices } from "../docker.ts";
 import { ask, confirm } from "../prompt.ts";
 import { updateServiceEnv } from "../settings.ts";
+
+async function askDsn(fallback: string): Promise<string> {
+  for (;;) {
+    const dsn = await ask(
+      "DSN, a URL like https://key@errors.example.org/1 (blank to turn off)",
+      fallback,
+    );
+
+    if (!dsn || z.url({ protocol: /^https?$/ }).safeParse(dsn).success) return dsn;
+
+    console.log("That is not a URL.");
+  }
+}
 
 export async function errorTrackingStep(): Promise<void> {
   const shippedDsn = process.env.HUIA_SENTRY_DSN ?? "";
@@ -19,21 +32,11 @@ It never sends who is signed in, cookies, form input or request bodies.
 ${shippedDsn ? "Reports go to the Huia project unless you enter your own Sentry or GlitchTip DSN." : ""}
 `);
 
-  if (!(await confirm("Turn on error reporting?", false))) {
-    updateServiceEnv("huia", { VITE_SENTRY_DSN: undefined });
-    await composeUp("huia");
-    console.log("Error reporting is off.");
+  const dsn = (await confirm("Turn on error reporting?", false)) ? await askDsn(shippedDsn) : "";
 
-    return;
-  }
+  updateServiceEnv("huia", { VITE_SENTRY_DSN: dsn || undefined });
 
-  let dsn = "";
+  if (installedServices().includes("huia")) await composeUp("huia");
 
-  while (!z.url({ protocol: /^https?$/ }).safeParse(dsn).success) {
-    dsn = await ask("DSN, a URL like https://key@errors.example.org/1", shippedDsn);
-  }
-
-  updateServiceEnv("huia", { VITE_SENTRY_DSN: dsn });
-  await composeUp("huia");
-  console.log("Error reporting is on.");
+  console.log(dsn ? "Error reporting is on." : "Error reporting is off.");
 }

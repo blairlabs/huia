@@ -1,6 +1,7 @@
 /// <reference types="node" />
 import path from "node:path";
 import { z } from "zod";
+import { formatDotenvValue, type EnvChanges } from "./dotenv.ts";
 import { APP_DIR } from "./paths.ts";
 import { run, runOrThrow, type RunOptions } from "./run.ts";
 
@@ -22,18 +23,30 @@ export async function deployBackend(deployKey: string): Promise<void> {
   );
 }
 
-export async function setConvexEnv(deployKey: string, name: string, value: string): Promise<void> {
-  await runOrThrow(CONVEX_BIN, ["env", "set", name], withKey(deployKey, { input: `${value}\n` }));
+export async function setConvexEnv(deployKey: string, values: EnvChanges): Promise<void> {
+  const lines = Object.entries(values).flatMap(([name, value]) =>
+    value === undefined ? [] : [`${name}=${formatDotenvValue(value)}`],
+  );
+
+  await runOrThrow(
+    CONVEX_BIN,
+    ["env", "set", "--force"],
+    withKey(deployKey, { input: `${lines.join("\n")}\n`, capture: true }),
+  );
 }
 
 export async function removeConvexEnv(deployKey: string, name: string): Promise<void> {
-  await run(CONVEX_BIN, ["env", "remove", name], withKey(deployKey, { capture: true }));
+  await runOrThrow(CONVEX_BIN, ["env", "remove", name], withKey(deployKey, { capture: true }));
 }
 
 export async function readConvexEnv(deployKey: string, name: string): Promise<string> {
-  const result = await run(CONVEX_BIN, ["env", "get", name], withKey(deployKey, { capture: true }));
+  const result = await runOrThrow(
+    CONVEX_BIN,
+    ["env", "get", name],
+    withKey(deployKey, { capture: true }),
+  );
 
-  return result.code === 0 ? result.stdout.trim() : "";
+  return result.stdout.trim();
 }
 
 const urlsSchema = z.object({ cloudUrl: z.url(), siteUrl: z.url() });

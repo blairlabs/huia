@@ -133,7 +133,6 @@ full access at ${RESEND_KEYS_URL}. Leave it blank to skip; run huia setup email 
 
   const deployKey = requireSetting("CONVEX_DEPLOY_KEY");
 
-  await setConvexEnv(deployKey, "RESEND_API_KEY", key);
-  await setConvexEnv(deployKey, "EMAIL_FROM", from);
+  await setConvexEnv(deployKey, { RESEND_API_KEY: key, EMAIL_FROM: from });
   console.log(`Huia sends email as ${from}.`);
 }

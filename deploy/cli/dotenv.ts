@@ -21,9 +21,15 @@ export function parseDotenv(text: string): Map<string, string> {
 }
 
 export function formatDotenvValue(value: string): string {
-  if (/[\n\r']/.test(value)) throw new Error("Values in .env files cannot contain newlines or '");
+  if (/[\n\r]/.test(value)) throw new Error("Values in .env files cannot contain newlines");
 
-  return /^[\w@%+=:,./-]*$/.test(value) ? value : `'${value}'`;
+  if (/^[\w@%+=:,./-]*$/.test(value)) return value;
+
+  if (!value.includes("'")) return `'${value}'`;
+
+  if (!/["$\\`]/.test(value)) return `"${value}"`;
+
+  throw new Error(`This value cannot be written to a .env file: ${value}`);
 }
 
 export function readDotenv(file: string): Map<string, string> {

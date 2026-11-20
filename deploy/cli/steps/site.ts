@@ -68,6 +68,7 @@ export async function siteStep(): Promise<void> {
   const hostname = await askHostname();
   const appUrl = `https://${hostname}`;
   const previousUrl = readSetting("HUIA_APP_URL");
+  const previousMode = readSetting("HUIA_SITE");
 
   if (mode === "cloudflared") {
     await setUpTunnel(hostname);
@@ -82,7 +83,9 @@ export async function siteStep(): Promise<void> {
 
   if (previousUrl && previousUrl !== appUrl) {
     console.log(
-      `The address changed from ${previousUrl}. Run huia setup backend, then huia setup start.`,
+      `The address changed from ${previousUrl}. Run sudo huia setup backend, then sudo huia setup start.`,
     );
+  } else if (previousMode && previousMode !== mode) {
+    console.log("The site is offline until you run: sudo huia setup start");
   }
 }

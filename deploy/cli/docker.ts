@@ -56,6 +56,23 @@ export async function composeUp(service: Service): Promise<void> {
     "--wait-timeout",
     "300",
   ]);
+
+  if (service === "caddy") await reloadCaddy();
+}
+
+async function reloadCaddy(): Promise<void> {
+  await runOrThrow("docker", [
+    ...composeArgs("caddy"),
+    "exec",
+    "-T",
+    "caddy",
+    "caddy",
+    "reload",
+    "--config",
+    "/etc/caddy/Caddyfile",
+    "--adapter",
+    "caddyfile",
+  ]);
 }
 
 export async function composeLogs(service: Service, extra: readonly string[]): Promise<void> {

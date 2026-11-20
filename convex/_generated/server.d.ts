@@ -33,6 +33,7 @@ type Env = {
   readonly APP_URL: string | undefined;
   readonly AUTHENTIK_CLIENT_ID: string | undefined;
   readonly AUTHENTIK_ISSUER: string | undefined;
+  readonly AUTH_PROXY_SECRET: string | undefined;
   readonly BETTER_AUTH_SECRET: string | undefined;
   readonly EMAIL_FROM: string | undefined;
   readonly LOCAL_AUTH_ISSUER: string | undefined;

@@ -1,7 +1,7 @@
 import { internal } from "@/convex/_generated/api";
 import type { Doc, Id } from "@/convex/_generated/dataModel";
 import type { MutationCtx } from "@/convex/_generated/server";
-import { consumeDiscountUseById, releaseDiscountUseById } from "@/convex/discountCodes";
+import { releaseDiscountUseById, reserveDiscountUseById } from "@/convex/discountCodes";
 import {
   eventDashboardUrl,
   scheduleEventNotification,
@@ -73,7 +73,7 @@ async function runEffect(
 
       return;
     case "consumeDiscountUse":
-      await consumeDiscountUseById(ctx, effect.discountCodeId);
+      await reserveDiscountUseById(ctx, effect.discountCodeId);
 
       return;
     case "scheduleHoldRelease":

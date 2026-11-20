@@ -264,6 +264,14 @@ export function RegistrationForm({
     }
   }
 
+  function showDiscountCodeRefusal(message: string | undefined) {
+    form.setFieldMeta("discountCode", (meta) => ({
+      ...meta,
+      isTouched: true,
+      errorMap: { ...meta.errorMap, onServer: message },
+    }));
+  }
+
   async function registerWithCode(verificationCode: string): Promise<string | null> {
     const parsed = registrationSchema.parse(form.state.values);
     const person = { name: parsed.attendeeName, email: parsed.attendeeEmail };
@@ -299,7 +307,9 @@ export function RegistrationForm({
 
           return null;
         case "discount-code-rejected":
-          return result.message;
+          showDiscountCodeRefusal(result.message);
+
+          return null;
         default:
           return showOutcome(result, person, verificationCode);
       }
@@ -409,16 +419,23 @@ export function RegistrationForm({
                   </form.AppField>
                 );
               })}
-
-              {isPaid ? (
-                <form.AppField name="discountCode">
-                  {(field) => (
-                    <field.TextField label="Discount code (optional)" autoCapitalize="characters" />
-                  )}
-                </form.AppField>
-              ) : null}
             </Stack>
           </Fieldset>
+          {isPaid ? (
+            <Fieldset
+              disabled={step.kind !== "details" && step.kind !== "code"}
+              className="mt-4 min-w-0"
+            >
+              <form.AppField
+                name="discountCode"
+                listeners={{ onChange: () => showDiscountCodeRefusal(undefined) }}
+              >
+                {(field) => (
+                  <field.TextField label="Discount code (optional)" autoCapitalize="characters" />
+                )}
+              </form.AppField>
+            </Fieldset>
+          ) : null}
         </form>
 
         <AnimatedHeight>

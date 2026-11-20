@@ -1,6 +1,6 @@
 import { v, ConvexError } from "convex/values";
 import type { Doc, Id } from "@/convex/_generated/dataModel";
-import type { MutationCtx } from "@/convex/_generated/server";
+import type { MutationCtx, QueryCtx } from "@/convex/_generated/server";
 import { mutation, query } from "@/convex/_generated/server";
 import { requireEventEditable, requireEventWithMembership } from "@/convex/lib/events";
 import { CAPPED_LIST_READ_LIMIT, toCappedList } from "@/shared/capped-list";
@@ -109,8 +109,8 @@ export async function reserveDiscountUse(
   }
 }
 
-export async function isDiscountCodeUsedUp(
-  ctx: MutationCtx,
+export async function isDiscountCodeExhaustedById(
+  ctx: QueryCtx,
   discountCodeId: Id<"discountCodes">,
 ): Promise<boolean> {
   const codeDoc = await ctx.db.get("discountCodes", discountCodeId);
@@ -126,23 +126,6 @@ export async function reserveDiscountUseById(
 
   if (!codeDoc) return;
   await reserveDiscountUse(ctx, codeDoc);
-}
-
-export async function consumeDiscountUseById(
-  ctx: MutationCtx,
-  discountCodeId: Id<"discountCodes">,
-): Promise<void> {
-  const codeDoc = await ctx.db.get("discountCodes", discountCodeId);
-
-  if (!codeDoc) return;
-  await ctx.db.patch("discountCodes", codeDoc._id, {
-    usedCount: codeDoc.usedCount + 1,
-    updatedAt: Date.now(),
-  });
-
-  if (codeDoc.maxUses !== undefined && codeDoc.usedCount + 1 >= codeDoc.maxUses) {
-    await notifyDiscountDepleted(ctx, codeDoc._id);
-  }
 }
 
 export async function releaseDiscountUseById(

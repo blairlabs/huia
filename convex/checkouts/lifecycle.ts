@@ -6,7 +6,7 @@ import type { MutationCtx, QueryCtx } from "@/convex/_generated/server";
 import { participantAnswers } from "@/convex/schema";
 import {
   findDiscountCode,
-  isDiscountCodeUsedUp,
+  isDiscountCodeExhaustedById,
   reserveDiscountUse,
   resolveDiscount,
 } from "@/convex/discountCodes";
@@ -705,7 +705,7 @@ export const complete = internalMutation({
 
     if (
       (await findConflictingRegistration(ctx, event, checkout.attendeeEmail)) ||
-      (discountCodeId !== null && (await isDiscountCodeUsedUp(ctx, discountCodeId)))
+      (discountCodeId !== null && (await isDiscountCodeExhaustedById(ctx, discountCodeId)))
     ) {
       await applyCheckoutEvent(ctx, checkout, { type: "checkout-refunded", now, stripeSessionId });
 

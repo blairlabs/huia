@@ -500,6 +500,7 @@ test("a mistyped discount code still lets the same Verification code check out",
   const { t, event, code } = await setUpEventWithCode();
   const email = "ana@example.com";
   const verificationCode = await insertVerificationCode(t, { eventSlug: event.slug, email });
+  const submissionKey = nextSubmissionKey();
 
   const prepare = async (discountCode: string) =>
     await t.mutation(internal.checkouts.lifecycle.prepare, {
@@ -508,7 +509,7 @@ test("a mistyped discount code still lets the same Verification code check out",
       attendeeEmail: email,
       answers: {},
       discountCode,
-      submissionKey: nextSubmissionKey(),
+      submissionKey,
       verificationCode,
       allowlistRevision: null,
     });

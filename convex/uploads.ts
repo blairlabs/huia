@@ -156,15 +156,24 @@ async function sweepSponsorLogoUploads(ctx: MutationCtx, now: number) {
   for (const upload of uploads) {
     const template = await ctx.db.get("printableTemplates", upload.templateId);
 
+    const templateUses = (storageId: Id<"_storage"> | undefined) =>
+      template?.sponsorLogos.some((logo) => logo.storageId === storageId) ?? false;
+
     await applyUploadSweep(ctx, deriveUploadStagingState(upload), {
       retention: "keep-claimed",
-      isStorageCommitted: (storageId) =>
-        template?.sponsorLogos.some((logo) => logo.storageId === storageId) ?? false,
+      isStorageCommitted: templateUses,
       retainRow: async () => {
         await ctx.db.patch("printableSponsorLogoUploads", upload._id, clearedPendingUpload(now));
       },
       removeRow: async () => {
-        await ctx.db.delete("printableSponsorLogoUploads", upload._id);
+        if (templateUses(upload.pendingStorageId)) {
+          await ctx.db.patch("printableSponsorLogoUploads", upload._id, {
+            ...clearedPendingUpload(now),
+            claimedStorageId: upload.pendingStorageId,
+          });
+        } else {
+          await ctx.db.delete("printableSponsorLogoUploads", upload._id);
+        }
       },
     });
   }

@@ -399,8 +399,17 @@ test("a sponsor logo upload keeps storage already claimed by the template", asyn
     storageExists: (await ctx.storage.get(seeded.pendingStorageId)) !== null,
   }));
 
-  expect(state.upload).toBeNull();
+  expect(state.upload?.claimedStorageId).toBe(seeded.pendingStorageId);
+  expect(state.upload?.pendingStorageId).toBeUndefined();
   expect(state.storageExists).toBe(true);
+
+  vi.useFakeTimers();
+  vi.setSystemTime(Date.now() + ORPHANED_STORAGE_GRACE_MS + 60 * 60 * 1000);
+  await t.mutation(internal.uploads.sweepStaleUploads, {});
+
+  expect(
+    await t.run(async (ctx) => (await ctx.storage.get(seeded.pendingStorageId)) !== null),
+  ).toBe(true);
 });
 
 test("a pending upload that has not expired is left alone", async () => {

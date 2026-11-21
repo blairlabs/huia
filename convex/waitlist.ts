@@ -617,7 +617,7 @@ export const queueWaitlistOpenEmail = internalMutation({
     entryId: v.id("waitlistEntries"),
     email: v.string(),
     notificationQueuedAt: v.number(),
-    to: v.string(),
+    recipientName: v.string(),
     replyTo: v.union(v.string(), v.null()),
     subject: v.string(),
     html: v.string(),
@@ -627,7 +627,7 @@ export const queueWaitlistOpenEmail = internalMutation({
 
     if (!entry || entry.email !== args.email) return;
 
-    const suppression = await findEmailSuppression(ctx, args.to);
+    const suppression = await findEmailSuppression(ctx, args.email);
 
     if (suppression) {
       await applyWaitlistNotificationEvent(ctx, entry, {
@@ -648,7 +648,8 @@ export const queueWaitlistOpenEmail = internalMutation({
     if (transition.outcome !== "applied") return;
 
     await sendEmail(ctx, {
-      to: args.to,
+      to: args.email,
+      toName: args.recipientName,
       replyTo: args.replyTo,
       subject: args.subject,
       html: args.html,

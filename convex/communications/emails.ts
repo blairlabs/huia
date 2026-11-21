@@ -20,12 +20,6 @@ import {
 import { waitlistEmailReason } from "@/convex/lib/waitlistEmails";
 import { isEmailConfigured, sendEmail } from "@/convex/lib/resend";
 
-function formatRecipient(name: string, email: string): string {
-  const safeName = name.replaceAll(/[\r\n"<>]/g, "").trim();
-
-  return safeName ? `${safeName} <${email}>` : email;
-}
-
 export async function sendConfirmationEmail(
   ctx: ActionCtx,
   args: { accessToken: string; resend?: ConfirmationResendReservation },
@@ -114,7 +108,7 @@ export const sendWaitlistOpen = internalAction({
         entryId,
         email: data.recipientEmail,
         notificationQueuedAt: data.notificationQueuedAt,
-        to: formatRecipient(data.recipientName, data.recipientEmail),
+        recipientName: data.recipientName,
         replyTo: data.contactEmail,
         subject: waitlistOpenEmailSubject(reason, data.eventName),
         html,

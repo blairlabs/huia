@@ -8,10 +8,12 @@ export type ParsedCsv = {
   rows: string[][];
 };
 
+const FORMULA_TRIGGER = /^[=+\-@\t\r]/;
+
 export function buildCsv(data: unknown[][]): string {
   if (data.length === 0) return "";
 
-  return Papa.unparse(data, { escapeFormulae: true });
+  return Papa.unparse(data, { escapeFormulae: FORMULA_TRIGGER });
 }
 
 export function buildCsvTable(

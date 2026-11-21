@@ -14,9 +14,7 @@ export function RefundFailuresAlert({ count, capped }: { count: number; capped: 
     <Alert variant="error">
       <CircleAlertIcon />
       <AlertTitle>
-        {isSingle
-          ? "1 refund for a full event failed"
-          : `${count}${capped ? "+" : ""} refunds for a full event failed`}
+        {isSingle ? "1 refund failed" : `${count}${capped ? "+" : ""} refunds failed`}
       </AlertTitle>
       <AlertDescription>
         {isSingle ? "Refund it in Stripe." : "Refund them in Stripe."}

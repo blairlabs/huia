@@ -18,6 +18,7 @@ export type AllowlistEndpoint = { url: string; secret: string };
 export type AllowlistCheckNeeded = {
   kind: "allowlist-check";
   orgId: Id<"organizations">;
+  verificationCodeId: Id<"verificationCodes">;
   email: string;
   endpoint: AllowlistEndpoint;
   revision: number;
@@ -114,6 +115,7 @@ export async function allowlistGate(
   ctx: MutationCtx,
   event: Doc<"events">,
   email: string,
+  verificationCodeId: Id<"verificationCodes">,
   checkedRevision: number | null,
 ): Promise<AllowlistCheckNeeded | AllowlistRefusal | null> {
   if (!event.allowlistOnly) return null;
@@ -134,6 +136,7 @@ export async function allowlistGate(
   return {
     kind: "allowlist-check",
     orgId: event.orgId,
+    verificationCodeId,
     email,
     endpoint,
     revision: allowlist.revision,
@@ -192,6 +195,10 @@ export async function runWithAllowlist<Result extends { kind: string }>(
   }
 
   if (verdict.kind === "not-allowed") {
+    await ctx.runMutation(internal.verificationCodes.spendAttempt, {
+      verificationCodeId: first.verificationCodeId,
+    });
+
     return { kind: "not-allowlisted", email: first.email, ...first.refusal };
   }
 

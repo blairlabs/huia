@@ -577,7 +577,13 @@ export const prepare = internalMutation({
       return { kind: "already-registered" as const };
     }
 
-    const gate = await allowlistGate(ctx, draft.event, draft.email, args.allowlistRevision);
+    const gate = await allowlistGate(
+      ctx,
+      draft.event,
+      draft.email,
+      check.verificationCodeId,
+      args.allowlistRevision,
+    );
 
     if (gate) return gate;
 

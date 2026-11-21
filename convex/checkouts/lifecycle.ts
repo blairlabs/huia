@@ -597,6 +597,10 @@ export const prepare = internalMutation({
     );
 
     if (!price) {
+      if (!(await reserveSeats(ctx, draft.event, 1, { releasedHolds: seatHoldCount(attempts) }))) {
+        return { kind: "full" as const };
+      }
+
       return (
         (await spendVerificationAttempt(ctx, check.verificationCodeId)) ?? {
           kind: "discount-code-rejected" as const,

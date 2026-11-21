@@ -564,3 +564,43 @@ test("a late payment is refunded when its released discount use was taken by ano
   expect(stored.checkout?.status).toBe("refunded");
   expect(stored.registrations).toEqual([]);
 });
+
+test("a full Event gives a correct and a wrong discount code the same result and the same attempt cost", async () => {
+  const { t, event } = await setUpEventWithCode();
+
+  await t.run(async (ctx) => {
+    await ctx.db.patch("events", event._id, { capacity: 1, registeredCount: 1 });
+  });
+
+  const outcomeFor = async (email: string, discountCode: string) => {
+    const verification = await insertVerificationCode(t, { eventSlug: event.slug, email });
+    const requestHash = await hashVerificationRequest(verification.verificationRequest);
+
+    const result = await t.mutation(internal.checkouts.lifecycle.prepare, {
+      eventSlug: event.slug,
+      attendeeName: "Mallory",
+      attendeeEmail: email,
+      answers: {},
+      discountCode,
+      submissionKey: nextSubmissionKey(),
+      ...verification,
+      allowlistRevision: null,
+    });
+
+    const stored = await t.run(
+      async (ctx) =>
+        await ctx.db
+          .query("verificationCodes")
+          .withIndex("by_request_hash", (q) => q.eq("requestHash", requestHash))
+          .unique(),
+    );
+
+    return { result, failedAttempts: stored?.failedAttempts };
+  };
+
+  const correct = await outcomeFor("correct@example.com", "SAVE");
+  const wrong = await outcomeFor("wrong@example.com", "WRONG");
+
+  expect(correct.result).toEqual({ kind: "full" });
+  expect(wrong).toEqual(correct);
+});

@@ -1,6 +1,7 @@
 {
   "name": "huia-site",
   "private": true,
+  "license": "MIT",
   "type": "module",
   "scripts": {
     "dev": "pnpm og && astro dev",

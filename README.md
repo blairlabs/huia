@@ -49,3 +49,9 @@ Huia puts it all in one place that anyone on the team can use. It runs on a $5 s
 - Badges you design in the browser, printed for everyone or reprinted for one person at a time
 - Tickets with a QR code that changes every 30 seconds, scanned at the door to check someone in
 - Discord, Pushover, or email messages as people register, pay, or check in, so the team sees them
+
+## Licence
+
+Huia is released under the [MIT licence](LICENSE).
+
+Want to help? Read [CONTRIBUTING.md](CONTRIBUTING.md) first.

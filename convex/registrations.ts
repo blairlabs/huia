@@ -67,6 +67,7 @@ import {
 import { notifyCapacityChange } from "@/convex/lib/capacityChange";
 import {
   assertEmailAvailableForEvent,
+  assertFieldValuesWithinTotal,
   buildFieldValuesFromFields,
   findConflictingRegistration,
   confirmRegistration,
@@ -368,6 +369,7 @@ export const importByRegistrationId = mutation({
           };
         }
 
+        assertFieldValuesWithinTotal(fieldValues);
         candidates.push({ reg, fieldValues });
       } catch (err) {
         failed.push({
@@ -461,6 +463,8 @@ export const importBatch = mutation({
             };
           }
         }
+
+        assertFieldValuesWithinTotal(fieldValues);
 
         if (!reg && seatsLeft <= 0) throw new ConvexError("Event is full");
         successfulCandidates.push({ name: person.name, email: person.email, fieldValues, reg });
@@ -675,6 +679,8 @@ export const update = zMutation({
         value: raw === undefined ? null : raw,
       };
     }
+
+    assertFieldValuesWithinTotal(fieldValues);
 
     const ticket = await ticketForRegistration(ctx, reg._id);
 

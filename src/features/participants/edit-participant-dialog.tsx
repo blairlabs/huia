@@ -98,6 +98,7 @@ export function EditParticipantDialog({
       defaultValues={defaultValues(reg, fields)}
       getDefaultValues={() => defaultValues(reg, fields)}
       validators={{ onSubmit: schema }}
+      revalidateOnChange
       onSubmit={async ({ value }) => {
         const parsed = schema.parse(value);
         await update({

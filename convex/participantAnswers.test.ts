@@ -3,7 +3,7 @@ import { convexTest } from "convex-test";
 import { register as registerRateLimiter } from "@convex-dev/rate-limiter/test";
 import { afterEach, expect, test, vi } from "vite-plus/test";
 import { api } from "@/convex/_generated/api";
-import type { Doc } from "@/convex/_generated/dataModel";
+import type { Doc, Id } from "@/convex/_generated/dataModel";
 import schema from "@/convex/schema";
 import {
   insertAdmin,
@@ -14,13 +14,19 @@ import {
   nextSubmissionKey,
   registerVerified,
   prepareVerified,
+  type TestConvexApp,
 } from "@/convex/test/huiaFixtures";
 import {
   PARTICIPANT_ANSWER_MAX_CHARS,
   PARTICIPANT_ANSWERS_TOTAL_MAX_CHARS,
   PERSON_NAME_MAX_CHARS,
 } from "@/shared/limits";
-import { PARTICIPANT_ANSWERS_TOTAL_MESSAGE } from "@/shared/participant-answers";
+import {
+  PARTICIPANT_ANSWERS_TOTAL_MESSAGE,
+  participantAnswersSchema,
+  validateParticipantAnswers,
+} from "@/shared/participant-answers";
+import { z } from "zod";
 
 const modules = import.meta.glob(["./**/*.ts", "!./**/*.test.ts"]);
 
@@ -457,16 +463,14 @@ test("anonymous registration, waitlist and checkout refuse over-long names and a
   ]);
 });
 
-test("anonymous registration refuses answers whose combined length exceeds the total budget", async () => {
-  const { t, event, textId } = await setUpEventWithFields();
-
-  const [notesId, accessId] = await t.run(
+async function addTextareaFields(t: TestConvexApp, eventId: Id<"events">, labels: string[]) {
+  return await t.run(
     async (ctx) =>
       await Promise.all(
-        ["Notes", "Access"].map(
+        labels.map(
           async (label) =>
             await ctx.db.insert("participantFields", {
-              eventId: event._id,
+              eventId,
               key: label,
               label,
               type: "textarea",
@@ -478,25 +482,81 @@ test("anonymous registration refuses answers whose combined length exceeds the t
         ),
       ),
   );
+}
+
+function answersNear(fieldIds: Id<"participantFields">[], lastAnswerLength: number) {
+  return {
+    [fieldIds[0]]: "A".repeat(PARTICIPANT_ANSWER_MAX_CHARS),
+    [fieldIds[1]]: "B".repeat(PARTICIPANT_ANSWER_MAX_CHARS),
+    [fieldIds[2]]: "C".repeat(lastAnswerLength),
+  };
+}
+
+const LAST_AT_BUDGET = PARTICIPANT_ANSWERS_TOTAL_MAX_CHARS - 2 * PARTICIPANT_ANSWER_MAX_CHARS;
+
+test("anonymous registration refuses answers whose combined length exceeds the total budget", async () => {
+  const { t, event, textId } = await setUpEventWithFields();
+  const fieldIds = [textId, ...(await addTextareaFields(t, event._id, ["Notes", "Access"]))];
 
   const register = (email: string, lastAnswerLength: number) =>
     registerVerified(t, {
       eventSlug: event.slug,
       attendeeName: "Ana Ngata",
       attendeeEmail: email,
-      answers: {
-        [textId]: "A".repeat(PARTICIPANT_ANSWER_MAX_CHARS),
-        [notesId]: "B".repeat(PARTICIPANT_ANSWER_MAX_CHARS),
-        [accessId]: "C".repeat(lastAnswerLength),
-      },
+      answers: answersNear(fieldIds, lastAnswerLength),
     });
 
-  const lastAtBudget = PARTICIPANT_ANSWERS_TOTAL_MAX_CHARS - 2 * PARTICIPANT_ANSWER_MAX_CHARS;
-
-  await expect(register("over@example.com", lastAtBudget + 1)).rejects.toThrow(
+  await expect(register("over@example.com", LAST_AT_BUDGET + 1)).rejects.toThrow(
     PARTICIPANT_ANSWERS_TOTAL_MESSAGE,
   );
-  await expect(register("at-budget@example.com", lastAtBudget)).resolves.toMatchObject({
+  await expect(register("at-budget@example.com", LAST_AT_BUDGET)).resolves.toMatchObject({
     kind: "registered",
   });
+});
+
+test("an Admin edit cannot push a Registration's answers past the total budget", async () => {
+  const { t, event, registration, asAdmin, textId } = await setUpEventWithFields();
+  const fieldIds = [textId, ...(await addTextareaFields(t, event._id, ["Notes", "Access"]))];
+
+  const update = (lastAnswerLength: number) =>
+    asAdmin.mutation(api.registrations.update, {
+      registrationId: registration._id,
+      attendeeName: registration.attendeeName,
+      attendeeEmail: registration.attendeeEmail,
+      checkedIn: false,
+      answers: answersNear(fieldIds, lastAnswerLength),
+    });
+
+  await expect(update(LAST_AT_BUDGET + 1)).rejects.toThrow(PARTICIPANT_ANSWERS_TOTAL_MESSAGE);
+  await update(LAST_AT_BUDGET);
+});
+
+test("the form shows the total-budget error on the last answered field", async () => {
+  const { t, event } = await setUpEventWithFields();
+  const ids = await addTextareaFields(t, event._id, ["First", "Second", "Third", "Empty"]);
+
+  const fields = await t.run(async (ctx) =>
+    (await Promise.all(ids.map(async (id) => await ctx.db.get("participantFields", id)))).filter(
+      (field) => field !== null,
+    ),
+  );
+
+  const answersSchema = z
+    .object({ answers: participantAnswersSchema })
+    .superRefine((value, ctx) => {
+      validateParticipantAnswers(value.answers, fields, ctx);
+    });
+
+  const result = answersSchema.safeParse({
+    answers: {
+      [ids[0]]: "A".repeat(PARTICIPANT_ANSWER_MAX_CHARS),
+      [ids[1]]: "B".repeat(PARTICIPANT_ANSWER_MAX_CHARS),
+      [ids[2]]: "C".repeat(LAST_AT_BUDGET + 1),
+      [ids[3]]: "",
+    },
+  });
+
+  expect(result.error?.issues.map((issue) => [issue.path, issue.message])).toEqual([
+    [["answers", ids[2]], PARTICIPANT_ANSWERS_TOTAL_MESSAGE],
+  ]);
 });

@@ -56,10 +56,6 @@ export function buildFieldValuesFromFields(
   fields: Doc<"participantFields">[],
   answers: Record<string, ParticipantAnswerValue>,
 ) {
-  if (answersExceedTotal(answers, fields)) {
-    throw validationError(["answers"], PARTICIPANT_ANSWERS_TOTAL_MESSAGE);
-  }
-
   const fieldValues: FieldValues = {};
 
   for (const field of fields) {
@@ -74,7 +70,15 @@ export function buildFieldValuesFromFields(
     };
   }
 
+  assertFieldValuesWithinTotal(fieldValues);
+
   return fieldValues;
+}
+
+export function assertFieldValuesWithinTotal(fieldValues: FieldValues): void {
+  if (answersExceedTotal(Object.values(fieldValues).map((answer) => answer?.value))) {
+    throw validationError(["answers"], PARTICIPANT_ANSWERS_TOTAL_MESSAGE);
+  }
 }
 
 export async function findConflictingRegistration(

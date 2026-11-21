@@ -77,11 +77,10 @@ function answerTextLength(raw: ParticipantAnswerValue | undefined): number {
   return raw === undefined || raw === null || raw === true || raw === false ? 0 : raw.length;
 }
 
-export function answersExceedTotal(
-  answers: Record<string, ParticipantAnswerValue>,
-  fields: Pick<AnswerFieldForValidation, "_id">[],
-): boolean {
-  const total = fields.reduce((sum, field) => sum + answerTextLength(answers[field._id]), 0);
+export function answersExceedTotal(values: Iterable<ParticipantAnswerValue | undefined>): boolean {
+  let total = 0;
+
+  for (const raw of values) total += answerTextLength(raw);
 
   return total > PARTICIPANT_ANSWERS_TOTAL_MAX_CHARS;
 }
@@ -97,7 +96,14 @@ export function validateParticipantAnswers(
     if (message) ctx.addIssue({ code: "custom", message, path: ["answers", field._id] });
   }
 
-  if (answersExceedTotal(answers, fields)) {
-    ctx.addIssue({ code: "custom", message: PARTICIPANT_ANSWERS_TOTAL_MESSAGE, path: ["answers"] });
+  const values = fields.map((field) => answers[field._id]);
+  const lastFilled = fields.findLast((field) => answerTextLength(answers[field._id]) > 0);
+
+  if (lastFilled && answersExceedTotal(values)) {
+    ctx.addIssue({
+      code: "custom",
+      message: PARTICIPANT_ANSWERS_TOTAL_MESSAGE,
+      path: ["answers", lastFilled._id],
+    });
   }
 }

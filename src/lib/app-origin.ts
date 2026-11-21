@@ -54,7 +54,7 @@ export function forwardWithClientIp(
   body: string,
   proxySecret: string | undefined,
 ): Request {
-  const ip = clientIp(request.headers);
+  const ip = clientIp(request);
 
   const headers = new Headers({
     "content-type": "application/json",

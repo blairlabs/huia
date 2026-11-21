@@ -7,16 +7,16 @@ You need a Linux machine with Docker support, 1 GB of memory, and either a domai
 The image is private while Huia is in beta, so the server logs in to GitHub's registry first.
 
 1. Create a classic GitHub token with the `read:packages` and `repo` scopes: [new token](https://github.com/settings/tokens/new?scopes=read:packages,repo&description=Huia%20server).
-2. On the server, install Docker if it is missing, then log in:
+2. Copy [`deploy/install.sh`](../deploy/install.sh) to the server. If Docker is missing, the script installs it from Docker's apt repository on Debian or Ubuntu, after checking the repository key against Docker's published fingerprint. On any other distribution, [install Docker Engine](https://docs.docker.com/engine/install/) first.
+3. Log in to GitHub's registry:
 
    ```sh
-   curl -fsSL https://get.docker.com | sudo sh
    sudo docker login ghcr.io -u <your GitHub username>
    ```
 
-   Paste the token as the password.
+   Paste the token as the password. If Docker is not installed yet, run the script in the next step once, let it install Docker, and log in when it asks.
 
-3. Copy [`deploy/install.sh`](../deploy/install.sh) to the server and run it with the release you want:
+4. Run the script with the release you want:
 
    ```sh
    sudo bash install.sh v0.1.0

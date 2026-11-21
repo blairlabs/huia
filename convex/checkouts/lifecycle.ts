@@ -357,6 +357,14 @@ async function expireSupersededAttempts(
   }
 }
 
+async function hasSeatForAttempt(
+  ctx: MutationCtx,
+  event: Doc<"events">,
+  attempts: CheckoutAttempts,
+): Promise<boolean> {
+  return (await reserveSeats(ctx, event, 1, { releasedHolds: seatHoldCount(attempts) })) !== null;
+}
+
 async function chooseCheckoutAttempt(
   ctx: MutationCtx,
   draft: CheckoutDraft,
@@ -379,10 +387,7 @@ async function chooseCheckoutAttempt(
     now,
   );
 
-  if (
-    !reusable &&
-    !(await reserveSeats(ctx, draft.event, 1, { releasedHolds: seatHoldCount(attempts) }))
-  ) {
+  if (!reusable && !(await hasSeatForAttempt(ctx, draft.event, attempts))) {
     return { kind: "full" };
   }
 
@@ -597,6 +602,8 @@ export const prepare = internalMutation({
     );
 
     if (!price) {
+      if (!(await hasSeatForAttempt(ctx, draft.event, attempts))) return { kind: "full" as const };
+
       return (
         (await spendVerificationAttempt(ctx, check.verificationCodeId)) ?? {
           kind: "discount-code-rejected" as const,

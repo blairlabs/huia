@@ -586,10 +586,19 @@ test("a flooding requester holds an Event's codes back for at most two minutes",
     }
   }
 
-  const neighbourGetsCode = async () =>
-    await sendCode(t, event.slug, `neighbour${sent}@example.com`, { requester: "198.51.100.20" })
-      .then(() => true)
-      .catch(() => false);
+  async function neighbourGetsCode() {
+    try {
+      await sendCode(t, event.slug, `neighbour${sent}@example.com`, {
+        requester: "198.51.100.20",
+      });
+
+      return true;
+    } catch (error) {
+      if (error instanceof Error && isRateLimitRefusal(error)) return false;
+
+      throw error;
+    }
+  }
 
   await floodUntilRefused();
   expect(await neighbourGetsCode()).toBe(false);
@@ -673,6 +682,8 @@ test("every /64 inside one IPv6 /48 shares one allowance for a recipient", async
 test("a request that skips the app's proxy is refused, even with a client-chosen IP header", async () => {
   const { t, event } = await setUp();
 
+  const notJson = "not json at all";
+
   const direct: Record<string, string>[] = [
     { "content-type": "application/json" },
     { "content-type": "application/json", "x-huia-client-ip": "10.0.0.1" },
@@ -692,6 +703,13 @@ test("a request that skips the app's proxy is refused, even with a client-chosen
     expect(response.status).toBe(403);
   }
 
+  const unparsed = await t.fetch(VERIFICATION_CODE_REQUEST_PATH, {
+    method: "POST",
+    headers: { "content-type": "application/json" },
+    body: notJson,
+  });
+
+  expect(unparsed.status).toBe(403);
   expect(await outbox(t)).toEqual([]);
   await expect(sendCode(t, event.slug, "proxied@example.com")).resolves.toMatchObject({
     email: "proxied@example.com",

@@ -17,20 +17,24 @@ export async function readCappedBody(request: Request, maxBytes: number): Promis
   let body = "";
   let size = 0;
 
-  for (;;) {
-    const { done, value } = await reader.read();
+  try {
+    for (;;) {
+      const { done, value } = await reader.read();
 
-    if (done) return body + decoder.decode();
+      if (done) return body + decoder.decode();
 
-    size += value.byteLength;
+      size += value.byteLength;
 
-    if (size > maxBytes) {
-      await reader.cancel();
+      if (size > maxBytes) {
+        await reader.cancel();
 
-      return null;
+        return null;
+      }
+
+      body += decoder.decode(value, { stream: true });
     }
-
-    body += decoder.decode(value, { stream: true });
+  } catch {
+    return null;
   }
 }
 

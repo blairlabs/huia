@@ -6,7 +6,7 @@ import type { FunctionArgs } from "convex/server";
 import { ArrowLeftIcon } from "lucide-react";
 import { toast, toastError } from "@/lib/toast";
 import { z } from "zod";
-import { useAppForm } from "@/components/forms/form";
+import { useAppForm, withForm } from "@/components/forms/form";
 import { Row, Stack } from "@/components/layout";
 import { Text } from "@/components/text";
 import { Button } from "@/components/ui/button";
@@ -205,6 +205,36 @@ function focusRefusedDiscountCode(form: AnyFormApi): boolean {
   return refused;
 }
 
+const NO_ANSWERS: RegistrationFormValues["answers"] = {};
+
+const DiscountCodeFieldset = withForm({
+  defaultValues: {
+    attendeeName: "",
+    attendeeEmail: "",
+    answers: NO_ANSWERS,
+    discountCode: "",
+  } satisfies RegistrationFormValues,
+  props: { disabled: false },
+  render: function DiscountCodeFieldsetRender({ form, disabled }) {
+    return (
+      <Fieldset disabled={disabled} className="mt-4 min-w-0">
+        <form.AppField
+          name="discountCode"
+          listeners={{ onChange: () => setDiscountCodeRefusal(form, undefined) }}
+        >
+          {(field) => (
+            <field.TextField
+              id={DISCOUNT_CODE_INPUT_ID}
+              label="Discount code (optional)"
+              autoCapitalize="characters"
+            />
+          )}
+        </form.AppField>
+      </Fieldset>
+    );
+  },
+});
+
 export function RegistrationForm({
   event,
   fields,
@@ -219,6 +249,7 @@ export function RegistrationForm({
   const register = useAction(api.registrations.register);
   const { altchaRef, requestCode } = useVerificationCodeRequest(event.slug);
   const [step, setStepState] = useState<RegistrationStep>({ kind: "details" });
+  const [checkingCode, setCheckingCode] = useState(false);
 
   function setStep(next: RegistrationStep) {
     setStepState(next);
@@ -299,6 +330,16 @@ export function RegistrationForm({
   async function registerWithCode(verificationCode: string): Promise<string | null> {
     if (focusRefusedDiscountCode(form)) return null;
 
+    setCheckingCode(true);
+
+    try {
+      return await submitWithCode(verificationCode);
+    } finally {
+      setCheckingCode(false);
+    }
+  }
+
+  async function submitWithCode(verificationCode: string): Promise<string | null> {
     const parsed = registrationSchema.parse(form.state.values);
     const person = { name: parsed.attendeeName, email: parsed.attendeeEmail };
 
@@ -449,23 +490,10 @@ export function RegistrationForm({
             </Stack>
           </Fieldset>
           {isPaid ? (
-            <Fieldset
-              disabled={step.kind !== "details" && step.kind !== "code"}
-              className="mt-4 min-w-0"
-            >
-              <form.AppField
-                name="discountCode"
-                listeners={{ onChange: () => setDiscountCodeRefusal(form, undefined) }}
-              >
-                {(field) => (
-                  <field.TextField
-                    id={DISCOUNT_CODE_INPUT_ID}
-                    label="Discount code (optional)"
-                    autoCapitalize="characters"
-                  />
-                )}
-              </form.AppField>
-            </Fieldset>
+            <DiscountCodeFieldset
+              form={form}
+              disabled={checkingCode || (step.kind !== "details" && step.kind !== "code")}
+            />
           ) : null}
         </form>
 

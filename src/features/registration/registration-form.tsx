@@ -190,11 +190,14 @@ function focusDiscountCode() {
   });
 }
 
-function refuseDiscountCode(form: AnyFormApi, message: string, submitted: string) {
-  if (z.string().parse(form.getFieldValue("discountCode")).trim() !== submitted) return;
-
+function refuseDiscountCode(form: AnyFormApi, message: string) {
   setDiscountCodeRefusal(form, message);
   focusDiscountCode();
+}
+
+async function resendCode(form: AnyFormApi, request: () => Promise<string>) {
+  await request();
+  setDiscountCodeRefusal(form, undefined);
 }
 
 function focusRefusedDiscountCode(form: AnyFormApi): boolean {
@@ -214,8 +217,8 @@ const DiscountCodeFieldset = withForm({
     answers: NO_ANSWERS,
     discountCode: "",
   } satisfies RegistrationFormValues,
-  props: { disabled: false },
-  render: function DiscountCodeFieldsetRender({ form, disabled }) {
+  props: { disabled: false, locked: false },
+  render: function DiscountCodeFieldsetRender({ form, disabled, locked }) {
     return (
       <Fieldset disabled={disabled} className="mt-4 min-w-0">
         <form.AppField
@@ -227,6 +230,7 @@ const DiscountCodeFieldset = withForm({
               id={DISCOUNT_CODE_INPUT_ID}
               label="Discount code (optional)"
               autoCapitalize="characters"
+              readOnly={locked}
             />
           )}
         </form.AppField>
@@ -374,7 +378,7 @@ export function RegistrationForm({
 
           return null;
         case "discount-code-rejected":
-          refuseDiscountCode(form, result.message, parsed.discountCode.trim());
+          refuseDiscountCode(form, result.message);
 
           return null;
         default:
@@ -492,7 +496,8 @@ export function RegistrationForm({
           {isPaid ? (
             <DiscountCodeFieldset
               form={form}
-              disabled={checkingCode || (step.kind !== "details" && step.kind !== "code")}
+              disabled={step.kind !== "details" && step.kind !== "code"}
+              locked={checkingCode}
             />
           ) : null}
         </form>
@@ -521,7 +526,7 @@ export function RegistrationForm({
             waitlistConfirmationText={event.waitlistConfirmationText}
             onVerify={registerWithCode}
             onResend={async () => {
-              if (step.kind === "code") await requestCode(step.email);
+              if (step.kind === "code") await resendCode(form, () => requestCode(step.email));
             }}
             onChangeEmail={() => setStep({ kind: "details" })}
             onJoinedWaitlist={(name) => setStep({ kind: "joined-waitlist", name })}

@@ -198,7 +198,8 @@ async function sweepUserAvatarUploads(ctx: MutationCtx, now: number) {
   return uploads.length === SWEEP_BATCH;
 }
 
-async function sweepOrphanedStorage(ctx: MutationCtx, now: number) {
+async function sweepOrphanedStorage(ctx: MutationCtx) {
+  const now = Date.now();
   const sweep = await ctx.db.query("orphanedStorageSweeps").first();
   const sweptThrough = sweep?.sweptThrough ?? 0;
   const cutoff = sweep?.pass?.cutoff ?? now - ORPHANED_STORAGE_GRACE_MS;
@@ -236,7 +237,7 @@ export const sweepStaleUploads = internalMutation({
       await sweepOrgBrandingUploads(ctx, now),
       await sweepUserAvatarUploads(ctx, now),
       await sweepSponsorLogoUploads(ctx, now),
-      await sweepOrphanedStorage(ctx, now),
+      await sweepOrphanedStorage(ctx),
     ].some(Boolean);
 
     if (needsMore) {

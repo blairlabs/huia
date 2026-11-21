@@ -13,7 +13,7 @@ import {
 } from "@/shared/verification-code";
 
 const verificationCodeEmails = new RateLimiter(components.rateLimiter, {
-  verificationCodeRequester: { kind: "token bucket", rate: 300, period: HOUR, capacity: 60 },
+  verificationCodeRequester: { kind: "token bucket", rate: 60, period: HOUR, capacity: 60 },
   verificationCodeEmailCooldown: { kind: "token bucket", rate: 1, period: MINUTE, capacity: 1 },
   verificationCodeEmailDaily: { kind: "token bucket", rate: 5, period: DAY, capacity: 5 },
   verificationCodeEmailRecipient: { kind: "token bucket", rate: 20, period: DAY, capacity: 20 },

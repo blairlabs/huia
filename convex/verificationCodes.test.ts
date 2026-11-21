@@ -561,6 +561,66 @@ test("one requester cannot spend the deployment's code budget", async () => {
   });
 });
 
+test("a flooding requester holds an Event's codes back for at most two minutes", async () => {
+  const { t, event } = await setUp();
+  const flooder = "192.0.2.88";
+  let sent = 0;
+
+  async function floodUntilRefused() {
+    for (;;) {
+      try {
+        await sendCode(t, event.slug, `flood${sent}@example.com`, { requester: flooder });
+        sent += 1;
+      } catch {
+        return;
+      }
+    }
+  }
+
+  const neighbourGetsCode = async () =>
+    await sendCode(t, event.slug, `neighbour${sent}@example.com`, { requester: "198.51.100.20" })
+      .then(() => true)
+      .catch(() => false);
+
+  await floodUntilRefused();
+  expect(await neighbourGetsCode()).toBe(false);
+
+  const minutesUntilServed = [];
+
+  for (let minute = 1; minute <= 3; minute += 1) {
+    vi.advanceTimersByTime(60_000);
+    await floodUntilRefused();
+    minutesUntilServed.push(await neighbourGetsCode());
+  }
+
+  expect(minutesUntilServed).toEqual([false, true, true]);
+});
+
+test("after its burst, a requester gets one more code a minute", async () => {
+  const { t, event } = await setUp();
+  const slugs = await eventSlugs(t, event.orgId, 2);
+  const steady = "192.0.2.99";
+  let sent = 0;
+
+  async function sendUntilRefused() {
+    for (;;) {
+      try {
+        await sendCode(t, slugs[sent % 2], `steady${sent}@example.com`, { requester: steady });
+        sent += 1;
+      } catch {
+        return;
+      }
+    }
+  }
+
+  await sendUntilRefused();
+  expect(sent).toBe(REQUESTER_BURST);
+
+  vi.advanceTimersByTime(10 * 60 * 1000);
+  await sendUntilRefused();
+  expect(sent).toBe(REQUESTER_BURST + 10);
+});
+
 test("every /64 inside one IPv6 /48 shares one requester budget", async () => {
   const { t, event } = await setUp();
   const slugs = await eventSlugs(t, event.orgId, 2);
@@ -580,7 +640,7 @@ test("every /64 inside one IPv6 /48 shares one requester budget", async () => {
   ).resolves.toMatchObject({ email: "other-network@example.com" });
 });
 
-test("four /64s inside one IPv6 /48 share one allowance for a recipient", async () => {
+test("every /64 inside one IPv6 /48 shares one allowance for a recipient", async () => {
   const { t, event } = await setUp();
   const victim = "ana@example.com";
 

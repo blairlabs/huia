@@ -1,5 +1,6 @@
 import { useEffect, useId, useRef, useState, type MouseEventHandler } from "react";
 import { useNavigate } from "@tanstack/react-router";
+import type { AnyFormApi } from "@tanstack/react-form";
 import { useAction } from "convex/react";
 import type { FunctionArgs } from "convex/server";
 import { ArrowLeftIcon } from "lucide-react";
@@ -173,6 +174,22 @@ function FullAfterVerification({
   );
 }
 
+function showDiscountCodeRefusal(form: AnyFormApi, message: string | undefined) {
+  form.setFieldMeta("discountCode", (meta) => ({
+    ...meta,
+    isTouched: true,
+    errorMap: { ...meta.errorMap, onServer: message },
+  }));
+}
+
+function discountCodeRefused(form: AnyFormApi): boolean {
+  if (!form.getFieldMeta("discountCode")?.errorMap.onServer) return false;
+
+  document.querySelector<HTMLInputElement>("#discountCode")?.focus();
+
+  return true;
+}
+
 export function RegistrationForm({
   event,
   fields,
@@ -264,15 +281,9 @@ export function RegistrationForm({
     }
   }
 
-  function showDiscountCodeRefusal(message: string | undefined) {
-    form.setFieldMeta("discountCode", (meta) => ({
-      ...meta,
-      isTouched: true,
-      errorMap: { ...meta.errorMap, onServer: message },
-    }));
-  }
-
   async function registerWithCode(verificationCode: string): Promise<string | null> {
+    if (discountCodeRefused(form)) return null;
+
     const parsed = registrationSchema.parse(form.state.values);
     const person = { name: parsed.attendeeName, email: parsed.attendeeEmail };
 
@@ -307,7 +318,7 @@ export function RegistrationForm({
 
           return null;
         case "discount-code-rejected":
-          showDiscountCodeRefusal(result.message);
+          showDiscountCodeRefusal(form, result.message);
 
           return null;
         default:
@@ -355,7 +366,8 @@ export function RegistrationForm({
           aria-labelledby={headingId}
           onSubmit={(e) => {
             e.preventDefault();
-            void form.handleSubmit();
+
+            if (step.kind === "details") void form.handleSubmit();
           }}
         >
           <Fieldset disabled={step.kind !== "details"} className="min-w-0">
@@ -428,7 +440,7 @@ export function RegistrationForm({
             >
               <form.AppField
                 name="discountCode"
-                listeners={{ onChange: () => showDiscountCodeRefusal(undefined) }}
+                listeners={{ onChange: () => showDiscountCodeRefusal(form, undefined) }}
               >
                 {(field) => (
                   <field.TextField label="Discount code (optional)" autoCapitalize="characters" />

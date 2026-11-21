@@ -174,7 +174,9 @@ function FullAfterVerification({
   );
 }
 
-function showDiscountCodeRefusal(form: AnyFormApi, message: string | undefined) {
+const DISCOUNT_CODE_INPUT_ID = "discount-code";
+
+function setDiscountCodeRefusal(form: AnyFormApi, message: string | undefined) {
   form.setFieldMeta("discountCode", (meta) => ({
     ...meta,
     isTouched: true,
@@ -182,12 +184,25 @@ function showDiscountCodeRefusal(form: AnyFormApi, message: string | undefined) 
   }));
 }
 
-function discountCodeRefused(form: AnyFormApi): boolean {
-  if (!form.getFieldMeta("discountCode")?.errorMap.onServer) return false;
+function focusDiscountCode() {
+  requestAnimationFrame(() => {
+    document.querySelector<HTMLInputElement>(`#${DISCOUNT_CODE_INPUT_ID}`)?.focus();
+  });
+}
 
-  document.querySelector<HTMLInputElement>("#discountCode")?.focus();
+function refuseDiscountCode(form: AnyFormApi, message: string, submitted: string) {
+  if (z.string().parse(form.getFieldValue("discountCode")).trim() !== submitted) return;
 
-  return true;
+  setDiscountCodeRefusal(form, message);
+  focusDiscountCode();
+}
+
+function focusRefusedDiscountCode(form: AnyFormApi): boolean {
+  const refused = Boolean(form.getFieldMeta("discountCode")?.errorMap.onServer);
+
+  if (refused) focusDiscountCode();
+
+  return refused;
 }
 
 export function RegistrationForm({
@@ -282,7 +297,7 @@ export function RegistrationForm({
   }
 
   async function registerWithCode(verificationCode: string): Promise<string | null> {
-    if (discountCodeRefused(form)) return null;
+    if (focusRefusedDiscountCode(form)) return null;
 
     const parsed = registrationSchema.parse(form.state.values);
     const person = { name: parsed.attendeeName, email: parsed.attendeeEmail };
@@ -318,7 +333,7 @@ export function RegistrationForm({
 
           return null;
         case "discount-code-rejected":
-          showDiscountCodeRefusal(form, result.message);
+          refuseDiscountCode(form, result.message, parsed.discountCode.trim());
 
           return null;
         default:
@@ -440,10 +455,14 @@ export function RegistrationForm({
             >
               <form.AppField
                 name="discountCode"
-                listeners={{ onChange: () => showDiscountCodeRefusal(form, undefined) }}
+                listeners={{ onChange: () => setDiscountCodeRefusal(form, undefined) }}
               >
                 {(field) => (
-                  <field.TextField label="Discount code (optional)" autoCapitalize="characters" />
+                  <field.TextField
+                    id={DISCOUNT_CODE_INPUT_ID}
+                    label="Discount code (optional)"
+                    autoCapitalize="characters"
+                  />
                 )}
               </form.AppField>
             </Fieldset>

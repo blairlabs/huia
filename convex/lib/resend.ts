@@ -54,8 +54,8 @@ export function getEmailFromAddress(): string {
   return env.EMAIL_FROM ?? "tickets@events.local";
 }
 
-export function formatRecipient(name: string | undefined, address: string): string {
-  const displayName = name?.replaceAll(/[\p{Cc}\p{Cf}]/gu, " ").trim();
+function formatRecipient(name: string | undefined, address: string): string {
+  const displayName = name?.replaceAll(/\p{Cc}/gu, " ").trim();
 
   if (!displayName) return address;
 

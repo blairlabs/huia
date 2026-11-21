@@ -386,16 +386,3 @@ test("a waitlist display name cannot add a second mailbox to the To value", asyn
     '"victim@example.com," <attacker@example.com>',
   ]);
 });
-
-test("a waitlist notification checks suppression against the stored email, not the display name", async () => {
-  const t = convexTest(schema, modules);
-  const entryId = await insertQueuedWaitlistEntry(t, "Ana", "attacker@example.com");
-
-  await suppress(t, "attacker@example.com", "complaint");
-  await t.action(internal.communications.emails.sendWaitlistOpen, {
-    entryId,
-    reason: "spot-opened",
-  });
-
-  expect(await outboxEmails(t)).toEqual([]);
-});

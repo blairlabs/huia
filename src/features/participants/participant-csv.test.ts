@@ -31,6 +31,26 @@ describe("buildParticipantsCsv", () => {
     );
   });
 
+  it("escapes formula-shaped names with a line break and text answers", () => {
+    const csv = buildParticipantsCsv(
+      [
+        {
+          ...REGISTRATION,
+          attendeeName: '=HYPERLINK("https://evil.example","click\nhere")',
+          fieldValues: {
+            diet: { value: "+1\n2", labelSnapshot: "Diet", typeSnapshot: "text" },
+            shirt: { value: "@x", labelSnapshot: "Shirt", typeSnapshot: "text" },
+          },
+        },
+      ],
+      FIELDS,
+      TIME_ZONE,
+    );
+
+    expect(csv).toContain('"\'=HYPERLINK(""https://evil.example"",""click\nhere"")"');
+    expect(csv).toContain('"\'+1\n2","\'@x"');
+  });
+
   it("leaves the header off for a later chunk", () => {
     expect(buildParticipantsCsv([REGISTRATION], FIELDS, TIME_ZONE, { includeHeader: false })).toBe(
       "registration-1,Ada Lovelace,ada@example.com,2026-01-02 16:04,TRUE,Vegan,FALSE",

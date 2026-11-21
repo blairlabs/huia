@@ -13,7 +13,10 @@ import {
 } from "@/shared/events";
 import { personSchema } from "@/shared/person";
 import { AltchaWidget } from "@/features/verification/altcha-widget";
-import { useVerificationCodeRequest } from "@/features/verification/use-verification-code-request";
+import {
+  useVerificationCodeRequest,
+  type Verification,
+} from "@/features/verification/use-verification-code-request";
 import { VerificationCodeStep } from "@/features/verification/verification-code-step";
 import {
   AllowlistRefusalNotice,
@@ -23,7 +26,7 @@ import { submissionRefusalMessage } from "@/features/verification/submission-ref
 
 type WaitlistFormState =
   | { kind: "form" }
-  | { kind: "code"; name: string; email: string }
+  | { kind: "code"; name: string; email: string; verificationRequest: string }
   | { kind: "not-allowlisted"; refusal: NotAllowlisted }
   | { kind: "joined"; name: string };
 
@@ -83,7 +86,7 @@ export function WaitlistForm({
       try {
         const parsed = personSchema.parse(value);
 
-        setFormState({ kind: "code", name: parsed.name, email: await requestCode(parsed.email) });
+        setFormState({ kind: "code", name: parsed.name, ...(await requestCode(parsed.email)) });
       } catch (err) {
         toastError(err, "Could not send a Verification code");
       }
@@ -92,9 +95,9 @@ export function WaitlistForm({
 
   async function joinWithCode(
     person: { name: string; email: string },
-    verificationCode: string,
+    verification: Verification,
   ): Promise<string | null> {
-    const result = await join({ eventSlug: event, ...person, verificationCode });
+    const result = await join({ eventSlug: event, ...person, ...verification });
 
     if (result.kind === "not-allowlisted") {
       setFormState({ kind: "not-allowlisted", refusal: result });
@@ -166,11 +169,18 @@ export function WaitlistForm({
         {formState.kind === "code" ? (
           <VerificationCodeStep
             email={formState.email}
-            onVerify={async (code) =>
-              await joinWithCode({ name: formState.name, email: formState.email }, code)
+            onVerify={async (verificationCode) =>
+              await joinWithCode(
+                { name: formState.name, email: formState.email },
+                { verificationCode, verificationRequest: formState.verificationRequest },
+              )
             }
             onResend={async () => {
-              await requestCode(formState.email);
+              const sent = await requestCode(formState.email);
+
+              setFormState((current) =>
+                current === formState ? { ...current, ...sent } : current,
+              );
             }}
             onChangeEmail={() => setFormState({ kind: "form" })}
           />

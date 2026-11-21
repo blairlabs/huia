@@ -4,7 +4,7 @@ import type schema from "@/convex/schema";
 import type { TestConvex } from "convex-test";
 import type { FunctionArgs } from "convex/server";
 import { api, internal } from "@/convex/_generated/api";
-import { hashVerificationCode } from "@/convex/lib/verificationCodes";
+import { hashVerificationCode, hashVerificationRequest } from "@/convex/lib/verificationCodes";
 import { VERIFICATION_CODE_TTL_MS } from "@/shared/verification-code";
 import { DEFAULT_TIME_ZONE, todayInTimeZone } from "@/shared/time-zone";
 import { personIndexFields } from "@/convex/lib/tablePages";
@@ -215,10 +215,14 @@ export async function insertExpiredCheckout(
 
 export const TEST_VERIFICATION_CODE = "246810";
 
+export const TEST_VERIFICATION_REQUEST = "test-verification-request";
+
 export async function insertVerificationCode(
   t: TestConvexApp,
   target: { eventSlug: string; email: string },
-): Promise<string> {
+): Promise<{ verificationCode: string; verificationRequest: string }> {
+  const verificationRequest = `${TEST_VERIFICATION_REQUEST}-${nextFixtureKey("request")}`;
+
   await t.run(async (ctx) => {
     const event = await ctx.db
       .query("events")
@@ -229,16 +233,10 @@ export async function insertVerificationCode(
 
     const email = target.email.trim().toLowerCase();
 
-    const previous = await ctx.db
-      .query("verificationCodes")
-      .withIndex("by_event_and_email", (q) => q.eq("eventId", event._id).eq("email", email))
-      .unique();
-
-    if (previous) await ctx.db.delete("verificationCodes", previous._id);
-
     await ctx.db.insert("verificationCodes", {
       eventId: event._id,
       email,
+      requestHash: await hashVerificationRequest(verificationRequest),
       codeHash: await hashVerificationCode({
         eventId: event._id,
         email,
@@ -249,7 +247,7 @@ export async function insertVerificationCode(
     });
   });
 
-  return TEST_VERIFICATION_CODE;
+  return { verificationCode: TEST_VERIFICATION_CODE, verificationRequest };
 }
 
 function outcomeError(outcome: { kind: string; message?: string }): Error {
@@ -265,30 +263,36 @@ function outcomeError(outcome: { kind: string; message?: string }): Error {
   }
 }
 
-type RegisterArgs = Omit<FunctionArgs<typeof api.registrations.register>, "verificationCode">;
+type RegisterArgs = Omit<
+  FunctionArgs<typeof api.registrations.register>,
+  "verificationCode" | "verificationRequest"
+>;
 
 export async function registerVerified(t: TestConvexApp, args: RegisterArgs) {
-  const verificationCode = await insertVerificationCode(t, {
+  const verification = await insertVerificationCode(t, {
     eventSlug: args.eventSlug,
     email: args.attendeeEmail,
   });
 
-  const outcome = await t.action(api.registrations.register, { ...args, verificationCode });
+  const outcome = await t.action(api.registrations.register, { ...args, ...verification });
 
   if (outcome.kind !== "registered") throw outcomeError(outcome);
 
   return outcome;
 }
 
-type JoinArgs = Omit<FunctionArgs<typeof api.waitlist.join>, "verificationCode">;
+type JoinArgs = Omit<
+  FunctionArgs<typeof api.waitlist.join>,
+  "verificationCode" | "verificationRequest"
+>;
 
 export async function joinWaitlistVerified(t: TestConvexApp, args: JoinArgs) {
-  const verificationCode = await insertVerificationCode(t, {
+  const verification = await insertVerificationCode(t, {
     eventSlug: args.eventSlug,
     email: args.email,
   });
 
-  const outcome = await t.action(api.waitlist.join, { ...args, verificationCode });
+  const outcome = await t.action(api.waitlist.join, { ...args, ...verification });
 
   if (outcome.kind !== "joined") throw outcomeError(outcome);
 
@@ -297,18 +301,18 @@ export async function joinWaitlistVerified(t: TestConvexApp, args: JoinArgs) {
 
 type PrepareArgs = Omit<
   FunctionArgs<typeof internal.checkouts.lifecycle.prepare>,
-  "verificationCode" | "allowlistRevision"
+  "verificationCode" | "verificationRequest" | "allowlistRevision"
 >;
 
 export async function prepareVerified(t: TestConvexApp, args: PrepareArgs) {
-  const verificationCode = await insertVerificationCode(t, {
+  const verification = await insertVerificationCode(t, {
     eventSlug: args.eventSlug,
     email: args.attendeeEmail,
   });
 
   const outcome = await t.mutation(internal.checkouts.lifecycle.prepare, {
     ...args,
-    verificationCode,
+    ...verification,
     allowlistRevision: null,
   });
 

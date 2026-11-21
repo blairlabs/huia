@@ -115,25 +115,25 @@ async function configure(asAdmin: ReturnType<TestConvexApp["withIdentity"]>) {
 }
 
 async function register(t: TestConvexApp, event: Doc<"events">, email = "Ana@Example.com ") {
-  const verificationCode = await insertVerificationCode(t, { eventSlug: event.slug, email });
+  const verification = await insertVerificationCode(t, { eventSlug: event.slug, email });
 
   return await t.action(api.registrations.register, {
     eventSlug: event.slug,
     attendeeName: "Ana Ngata",
     attendeeEmail: email,
     answers: {},
-    verificationCode,
+    ...verification,
   });
 }
 
 async function joinWaitlist(t: TestConvexApp, event: Doc<"events">, email = "ana@example.com") {
-  const verificationCode = await insertVerificationCode(t, { eventSlug: event.slug, email });
+  const verification = await insertVerificationCode(t, { eventSlug: event.slug, email });
 
   return await t.action(api.waitlist.join, {
     eventSlug: event.slug,
     name: "Ana Ngata",
     email,
-    verificationCode,
+    ...verification,
   });
 }
 
@@ -177,7 +177,7 @@ test("a rejected email gets no Waitlist Entry and no Checkout", async () => {
 
   await t.run(async (ctx) => await ctx.db.patch("events", event._id, { status: "accepting" }));
 
-  const verificationCode = await insertVerificationCode(t, {
+  const verification = await insertVerificationCode(t, {
     eventSlug: event.slug,
     email: "ana@example.com",
   });
@@ -189,7 +189,7 @@ test("a rejected email gets no Waitlist Entry and no Checkout", async () => {
       attendeeEmail: "ana@example.com",
       answers: {},
       submissionKey: nextSubmissionKey(),
-      verificationCode,
+      ...verification,
     }),
   ).resolves.toMatchObject({ kind: "not-allowlisted" });
 
@@ -224,7 +224,11 @@ test("an open Event never calls the endpoint", async () => {
 test("a wrong Verification code never reaches the endpoint", async () => {
   const { t, asAdmin, event } = await setUp();
   await configure(asAdmin);
-  await insertVerificationCode(t, { eventSlug: event.slug, email: "ana@example.com" });
+
+  const verification = await insertVerificationCode(t, {
+    eventSlug: event.slug,
+    email: "ana@example.com",
+  });
 
   await expect(
     t.action(api.registrations.register, {
@@ -232,6 +236,7 @@ test("a wrong Verification code never reaches the endpoint", async () => {
       attendeeName: "Ana Ngata",
       attendeeEmail: "ana@example.com",
       answers: {},
+      ...verification,
       verificationCode: "999999",
     }),
   ).resolves.toMatchObject({ kind: "code-rejected" });

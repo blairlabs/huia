@@ -97,6 +97,7 @@ export const completeRegistration = zInternalMutation({
     attendeeEmail: personEmailSchema,
     answers: participantAnswersSchema,
     verificationCode: verificationCodeSchema,
+    verificationRequest: z.string(),
     allowlistRevision: z.number().nullable(),
   }),
   handler: async (ctx, { allowlistRevision, ...args }) => {
@@ -114,6 +115,7 @@ export const completeRegistration = zInternalMutation({
       eventId: event._id,
       email: args.attendeeEmail,
       code: args.verificationCode,
+      request: args.verificationRequest,
     });
 
     if (check.kind === "code-rejected") return check;
@@ -158,6 +160,7 @@ export const register = action({
     attendeeEmail: v.string(),
     answers: participantAnswers,
     verificationCode: v.string(),
+    verificationRequest: v.string(),
   },
   handler: async (ctx, args): Promise<RegisterResult> =>
     await runWithAllowlist(
@@ -742,7 +745,12 @@ export const resendConfirmation = action({
 });
 
 export const reserveVerifiedTicketResend = internalMutation({
-  args: { eventSlug: v.string(), email: v.string(), verificationCode: v.string() },
+  args: {
+    eventSlug: v.string(),
+    email: v.string(),
+    verificationCode: v.string(),
+    verificationRequest: v.string(),
+  },
   handler: async (ctx, args) => {
     const { event } = await requirePublicEventBySlug(ctx, args.eventSlug);
     const email = parseOrThrow(personEmailSchema, args.email);
@@ -751,6 +759,7 @@ export const reserveVerifiedTicketResend = internalMutation({
       eventId: event._id,
       email,
       code: parseOrThrow(verificationCodeSchema, args.verificationCode),
+      request: args.verificationRequest,
     });
 
     if (check.kind === "code-rejected") return check;
@@ -773,7 +782,12 @@ export const reserveVerifiedTicketResend = internalMutation({
 
 // eslint-disable-next-line @convex-dev/require-access-control -- A correct Verification code for the email is the credential; reserveVerifiedTicketResend checks it.
 export const resendTicketWithCode = action({
-  args: { eventSlug: v.string(), email: v.string(), verificationCode: v.string() },
+  args: {
+    eventSlug: v.string(),
+    email: v.string(),
+    verificationCode: v.string(),
+    verificationRequest: v.string(),
+  },
   handler: async (ctx, args): Promise<VerificationCodeRejected | { kind: "sent" }> => {
     const reserved = await ctx.runMutation(
       internal.registrations.reserveVerifiedTicketResend,

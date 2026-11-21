@@ -1,7 +1,11 @@
 import { convexBetterAuthReactStart } from "@convex-dev/better-auth/react-start";
 import { z } from "zod";
-import { atAppOrigin } from "@/lib/app-origin";
+import { atAppOrigin, forwardWithClientIp, isFromOrigin, readCappedBody } from "@/lib/app-origin";
 import { env } from "@/lib/env";
+import {
+  VERIFICATION_CODE_REQUEST_MAX_BYTES,
+  VERIFICATION_CODE_REQUEST_PATH,
+} from "@/shared/verification-code";
 
 function readServerEnv(name: string): string | undefined {
   const fromVite: unknown = import.meta.env[name];
@@ -22,6 +26,13 @@ let checkedMissingProxySecret = false;
 
 const LOOPBACK_HOSTS = new Set(["localhost", "127.0.0.1", "[::1]"]);
 
+const MISSING_PROXY_SECRET =
+  "HUIA_AUTH_PROXY_SECRET is not set, so every visitor shares one sign-in rate limit and Convex refuses every Verification code request. Set it to AUTH_PROXY_SECRET from Convex.";
+
+function servesPublicOrigin(): boolean {
+  return !LOOPBACK_HOSTS.has(new URL(env.VITE_APP_URL).hostname);
+}
+
 function proxySecret(): string | undefined {
   const secret = readServerEnv("HUIA_AUTH_PROXY_SECRET");
 
@@ -29,11 +40,7 @@ function proxySecret(): string | undefined {
 
   checkedMissingProxySecret = true;
 
-  if (!LOOPBACK_HOSTS.has(new URL(env.VITE_APP_URL).hostname)) {
-    console.warn(
-      "HUIA_AUTH_PROXY_SECRET is not set, so every visitor shares one sign-in rate limit. Set it to AUTH_PROXY_SECRET from Convex.",
-    );
-  }
+  if (servesPublicOrigin()) console.warn(MISSING_PROXY_SECRET);
 
   return secret;
 }
@@ -45,4 +52,37 @@ export function proxyAuthRequest(request: Request): Promise<Response> {
   });
 
   return auth.handler(atAppOrigin(request, env.VITE_APP_URL, proxySecret()));
+}
+
+export async function proxyVerificationCodeRequest(request: Request): Promise<Response> {
+  if (!isFromOrigin(request, env.VITE_APP_URL)) {
+    return Response.json({ message: "Request from another site refused" }, { status: 403 });
+  }
+
+  const secret = proxySecret();
+
+  if (!secret && servesPublicOrigin()) {
+    console.error(MISSING_PROXY_SECRET);
+
+    return Response.json(
+      { message: "Verification codes aren't available right now. Try again later." },
+      { status: 503 },
+    );
+  }
+
+  const body = await readCappedBody(request, VERIFICATION_CODE_REQUEST_MAX_BYTES);
+
+  if (body === null) {
+    return Response.json({ message: "Verification code request is too large" }, { status: 413 });
+  }
+
+  const url = new URL(VERIFICATION_CODE_REQUEST_PATH, requireServerEnv("VITE_CONVEX_SITE_URL"));
+  const upstream = await fetch(forwardWithClientIp(request, url.href, body, secret));
+
+  const contentType = upstream.headers.get("content-type") ?? "application/json";
+
+  return new Response(upstream.body, {
+    status: upstream.status,
+    headers: { "content-type": contentType },
+  });
 }

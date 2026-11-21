@@ -6,12 +6,21 @@ import { requireAuthSecret } from "@/convex/auth";
 import { isEmailConfigured } from "@/convex/lib/resend";
 import { clientIpHeaderName } from "@/shared/auth";
 import { convexErrorMessageSchema } from "@/shared/convex-error";
+import type { Requester } from "@/convex/lib/verificationCodes";
 import { verificationCodeRequestSchema } from "@/shared/verification-code";
 
 const NO_TRUSTED_REQUESTER = "no-trusted-ip";
+const REQUESTER_NETWORK_IPV6_PREFIX = 48;
 
-function requesterKey(clientIp: string | undefined): string {
-  return clientIp && isValidIP(clientIp) ? normalizeIP(clientIp) : NO_TRUSTED_REQUESTER;
+function requesterOf(clientIp: string | undefined): Requester {
+  if (!clientIp || !isValidIP(clientIp)) {
+    return { address: NO_TRUSTED_REQUESTER, network: NO_TRUSTED_REQUESTER };
+  }
+
+  return {
+    address: normalizeIP(clientIp),
+    network: normalizeIP(clientIp, { ipv6Subnet: REQUESTER_NETWORK_IPV6_PREFIX }),
+  };
 }
 
 function refused(message: string, status = 400): Response {
@@ -27,7 +36,7 @@ export async function handleVerificationCodeRequest(
   if (!body.success) return refused("Invalid Verification code request");
 
   const proxySecret = requireAuthSecret("AUTH_PROXY_SECRET", true);
-  const requester = requesterKey(request.headers.get(clientIpHeaderName(proxySecret))?.trim());
+  const requester = requesterOf(request.headers.get(clientIpHeaderName(proxySecret))?.trim());
 
   if (!isEmailConfigured()) return refused("Email delivery is not configured");
 

@@ -379,7 +379,7 @@ test("code requests keep to the per-Event limit and the deployment-wide cap", as
       eventSlug,
       email,
       altcha: await solvedAltcha(),
-      requester: email,
+      requester: { address: email, network: email },
     });
   }
 
@@ -564,6 +564,25 @@ test("addresses in one IPv6 /64 share one requester budget", async () => {
   ).resolves.toMatchObject({ email: "other-subnet@example.com" });
 });
 
+test("four /64s inside one IPv6 /48 share one allowance for a recipient", async () => {
+  const { t, event } = await setUp();
+  const victim = "ana@example.com";
+
+  for (let subnet = 1; subnet <= 5; subnet += 1) {
+    vi.advanceTimersByTime(60_000);
+    await sendCode(t, event.slug, victim, { requester: `2001:db8:7:${subnet}::1` });
+  }
+
+  vi.advanceTimersByTime(60_000);
+  await expect(sendCode(t, event.slug, victim, { requester: "2001:db8:7:6::1" })).rejects.toThrow(
+    "Too many codes were sent to this email today",
+  );
+
+  await expect(requestCode(t, event.slug, victim)).resolves.toMatchObject({
+    verificationCode: expect.any(String),
+  });
+});
+
 test("a client-chosen IP header does not buy a fresh requester budget", async () => {
   const { t, event } = await setUp();
 
@@ -594,10 +613,22 @@ test("a client-chosen IP header does not buy a fresh requester budget", async ()
 
 test("a malformed email gets a 400 refusal, not a server error", async () => {
   const { t, event } = await setUp();
+  const headers = new Headers({ "content-type": "application/json" });
 
-  await expect(sendCode(t, event.slug, "not-an-email")).rejects.toThrow(
-    "A valid email is required",
-  );
+  headers.set(clientIpHeaderName(PROXY_SECRET), VISITOR);
+
+  const response = await t.fetch(VERIFICATION_CODE_REQUEST_PATH, {
+    method: "POST",
+    headers,
+    body: JSON.stringify({
+      eventSlug: event.slug,
+      email: "not-an-email",
+      altcha: await solvedAltcha(),
+    }),
+  });
+
+  expect(response.status).toBe(400);
+  expect(await response.json()).toEqual({ message: "A valid email is required" });
 });
 
 test("the server signs challenges with one stored key and they expire in 5 minutes", async () => {

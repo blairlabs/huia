@@ -1,5 +1,5 @@
 import { DAY, HOUR, MINUTE, RateLimiter } from "@convex-dev/rate-limiter";
-import { ConvexError } from "convex/values";
+import { ConvexError, type Infer, v } from "convex/values";
 import { components } from "@/convex/_generated/api";
 import type { Id } from "@/convex/_generated/dataModel";
 import type { MutationCtx } from "@/convex/_generated/server";
@@ -24,6 +24,10 @@ const verificationCodeEmails = new RateLimiter(components.rateLimiter, {
     capacity: 200,
   },
 });
+
+export const requesterValidator = v.object({ address: v.string(), network: v.string() });
+
+export type Requester = Infer<typeof requesterValidator>;
 
 export type VerificationCodeTarget = {
   eventId: Id<"events">;
@@ -65,10 +69,10 @@ function secondsUntil(retryAfterMs: number): string {
 
 async function limitVerificationCodeEmails(
   ctx: MutationCtx,
-  { email, requester }: { email: string; requester: string },
+  { email, requester }: { email: string; requester: Requester },
 ): Promise<void> {
   const fromRequester = await verificationCodeEmails.limit(ctx, "verificationCodeRequester", {
-    key: requester,
+    key: requester.address,
   });
 
   if (!fromRequester.ok) {
@@ -77,7 +81,7 @@ async function limitVerificationCodeEmails(
     );
   }
 
-  const requesterForEmail = `${requester}|${email}`;
+  const requesterForEmail = `${requester.network}|${email}`;
 
   const cooldown = await verificationCodeEmails.limit(ctx, "verificationCodeEmailCooldown", {
     key: requesterForEmail,
@@ -110,7 +114,7 @@ async function limitVerificationCodeEmails(
 
 export async function issueVerificationCode(
   ctx: MutationCtx,
-  target: { eventId: Id<"events">; email: string; requester: string },
+  target: { eventId: Id<"events">; email: string; requester: Requester },
 ): Promise<{
   verificationCodeId: Id<"verificationCodes">;
   code: string;

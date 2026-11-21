@@ -4,7 +4,7 @@ import { internalMutation, mutation } from "@/convex/_generated/server";
 import { createAltchaChallenge, verifyAltchaPayload } from "@/convex/lib/altcha";
 import { requirePublicEventBySlug } from "@/convex/lib/events";
 import { limitPublicSubmission } from "@/convex/lib/publicSubmissions";
-import { issueVerificationCode } from "@/convex/lib/verificationCodes";
+import { issueVerificationCode, requesterValidator } from "@/convex/lib/verificationCodes";
 import { canJoinWaitlist } from "@/convex/lib/waitlistEmails";
 import { parseOrThrow } from "@/convex/lib/zodMutations";
 import { isAcceptingRegistrations } from "@/shared/event-status";
@@ -19,7 +19,12 @@ export const altchaChallenge = mutation({
 });
 
 export const issue = internalMutation({
-  args: { eventSlug: v.string(), email: v.string(), altcha: v.string(), requester: v.string() },
+  args: {
+    eventSlug: v.string(),
+    email: v.string(),
+    altcha: v.string(),
+    requester: requesterValidator,
+  },
   handler: async (ctx, args) => {
     const { event, org } = await requirePublicEventBySlug(ctx, args.eventSlug);
 

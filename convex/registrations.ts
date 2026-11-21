@@ -48,7 +48,11 @@ import {
 } from "@/convex/lib/tablePages";
 import { checkInFilterSchema, participantSortSchema, sortOrderSchema } from "@/shared/table-page";
 import type { ParticipantSort } from "@/shared/table-page";
-import { answerHasValue, participantAnswersSchema } from "@/shared/participant-answers";
+import {
+  answerHasValue,
+  participantAnswersSchema,
+  storedAnswerValue,
+} from "@/shared/participant-answers";
 import { personEmailSchema, personNameSchema, personSchema } from "@/shared/person";
 import { zid, zodToConvex } from "convex-helpers/server/zod4";
 import {
@@ -67,6 +71,7 @@ import {
 import { notifyCapacityChange } from "@/convex/lib/capacityChange";
 import {
   assertEmailAvailableForEvent,
+  assertFieldValuesWithinTotal,
   buildFieldValuesFromFields,
   findConflictingRegistration,
   confirmRegistration,
@@ -367,10 +372,11 @@ export const importByRegistrationId = mutation({
           fieldValues[field._id] = {
             labelSnapshot: field.label,
             typeSnapshot: field.type,
-            value: raw,
+            value: storedAnswerValue(raw),
           };
         }
 
+        assertFieldValuesWithinTotal(fieldValues);
         candidates.push({ reg, fieldValues });
       } catch (err) {
         failed.push({
@@ -460,10 +466,12 @@ export const importBatch = mutation({
             fieldValues[field._id] = {
               labelSnapshot: field.label,
               typeSnapshot: field.type,
-              value: raw ?? null,
+              value: storedAnswerValue(raw),
             };
           }
         }
+
+        assertFieldValuesWithinTotal(fieldValues);
 
         if (!reg && seatsLeft <= 0) throw new ConvexError("Event is full");
         successfulCandidates.push({ name: person.name, email: person.email, fieldValues, reg });
@@ -675,9 +683,11 @@ export const update = zMutation({
       fieldValues[field._id] = {
         labelSnapshot: field.label,
         typeSnapshot: field.type,
-        value: raw === undefined ? null : raw,
+        value: storedAnswerValue(raw),
       };
     }
+
+    assertFieldValuesWithinTotal(fieldValues);
 
     const ticket = await ticketForRegistration(ctx, reg._id);
 

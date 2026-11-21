@@ -1,4 +1,4 @@
-import { createFormHook } from "@tanstack/react-form";
+import { type AnyFormApi, createFormHook } from "@tanstack/react-form";
 
 import { fieldContext, formContext } from "@/components/forms/form-context";
 import {
@@ -38,3 +38,9 @@ export const {
   fieldComponents,
   formComponents,
 });
+
+export const revalidateAfterFailedSubmit = {
+  onChange: ({ formApi }: { formApi: AnyFormApi }) => {
+    if (formApi.state.submissionAttempts > 0) void formApi.validate("submit");
+  },
+};

@@ -5,7 +5,7 @@ import type { FunctionArgs } from "convex/server";
 import { ArrowLeftIcon } from "lucide-react";
 import { toast, toastError } from "@/lib/toast";
 import { z } from "zod";
-import { useAppForm } from "@/components/forms/form";
+import { revalidateAfterFailedSubmit, useAppForm } from "@/components/forms/form";
 import { Row, Stack } from "@/components/layout";
 import { Text } from "@/components/text";
 import { Button } from "@/components/ui/button";
@@ -232,6 +232,7 @@ export function RegistrationForm({
       discountCode: "",
     } satisfies RegistrationFormValues,
     validators: { onSubmit: registrationSchema },
+    listeners: revalidateAfterFailedSubmit,
     onSubmit: async ({ value }) => {
       const parsed = registrationSchema.parse(value);
 

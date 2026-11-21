@@ -7,6 +7,10 @@ const CREDENTIAL_PROVIDER_ID = "credential";
 
 const authDocSchema = z.object({ _id: z.string() });
 
+const sessionDeletionPageSchema = z.object({ isDone: z.boolean() });
+
+const SESSION_DELETION_PAGE_SIZE = 100;
+
 const authUserSchema = z.object({ _id: z.string(), emailVerified: z.boolean() });
 
 export function normalizeEmail(email: string): string {
@@ -47,6 +51,21 @@ export async function upsertAuthUser(
   return created._id;
 }
 
+async function revokeAuthSessions(ctx: MutationCtx, authUserId: string): Promise<void> {
+  let isDone = false;
+
+  while (!isDone) {
+    const page = sessionDeletionPageSchema.parse(
+      await ctx.runMutation(components.betterAuth.adapter.deleteMany, {
+        input: { model: "session", where: [{ field: "userId", value: authUserId }] },
+        paginationOpts: { cursor: null, numItems: SESSION_DELETION_PAGE_SIZE },
+      }),
+    );
+
+    isDone = page.isDone;
+  }
+}
+
 export async function setCredentialPassword(
   ctx: MutationCtx,
   authUserId: string,
@@ -67,6 +86,7 @@ export async function setCredentialPassword(
     await ctx.runMutation(components.betterAuth.adapter.updateOne, {
       input: { model: "account", update: { password: passwordHash, updatedAt: now }, where },
     });
+    await revokeAuthSessions(ctx, authUserId);
 
     return;
   }

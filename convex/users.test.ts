@@ -100,6 +100,62 @@ test("running setup again for the same email resets the password and keeps one a
   expect(state.memberships).toHaveLength(1);
 });
 
+async function signInWithPassword(t: TestConvexApp, email: string, password: string) {
+  return await t.fetch("/api/auth/sign-in/email", {
+    method: "POST",
+    headers: { "content-type": "application/json", origin: "http://localhost:3000" },
+    body: JSON.stringify({ email, password }),
+  });
+}
+
+async function sessionFor(t: TestConvexApp, cookie: string) {
+  const response = await t.fetch("/api/auth/get-session", {
+    headers: { cookie, origin: "http://localhost:3000" },
+  });
+
+  return z
+    .object({ user: z.object({ email: z.string() }) })
+    .nullable()
+    .parse(await response.json());
+}
+
+describe("resetting the admin password", () => {
+  beforeEach(() => {
+    vi.stubEnv("CONVEX_CLOUD_URL", "http://127.0.0.1:3210");
+    vi.stubEnv("APP_URL", "http://localhost:3000");
+    vi.stubEnv("BETTER_AUTH_SECRET", "test-secret-that-is-at-least-32-characters-long");
+    vi.stubEnv("RESEND_API_KEY", "");
+  });
+
+  afterEach(() => {
+    vi.unstubAllEnvs();
+  });
+
+  it("signs out every existing session of that admin", async () => {
+    const t = convexTest(schema, modules);
+    registerBetterAuth(t);
+
+    const admin = { email: "ada@example.com", name: "Ada", password: "first-password-1" };
+    await t.action(internal.setup.createAdmin, admin);
+
+    const signedIn = await signInWithPassword(t, admin.email, admin.password);
+    expect(signedIn.status).toBe(200);
+
+    const cookie = signedIn.headers
+      .getSetCookie()
+      .map((value) => value.split(";")[0])
+      .join("; ");
+
+    expect(await sessionFor(t, cookie)).toMatchObject({ user: { email: admin.email } });
+
+    await t.action(internal.setup.createAdmin, { ...admin, password: "second-password-2" });
+
+    expect(await sessionFor(t, cookie)).toBeNull();
+    expect((await signInWithPassword(t, admin.email, admin.password)).status).toBe(401);
+    expect((await signInWithPassword(t, admin.email, "second-password-2")).status).toBe(200);
+  });
+});
+
 test("setup refuses an email that someone holds through single sign-on without verifying it", async () => {
   const t = convexTest(schema, modules);
   registerBetterAuth(t);

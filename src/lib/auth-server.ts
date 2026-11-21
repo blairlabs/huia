@@ -1,8 +1,11 @@
 import { convexBetterAuthReactStart } from "@convex-dev/better-auth/react-start";
 import { z } from "zod";
-import { atAppOrigin, forwardWithClientIp, isFromOrigin } from "@/lib/app-origin";
+import { atAppOrigin, forwardWithClientIp, isFromOrigin, readCappedBody } from "@/lib/app-origin";
 import { env } from "@/lib/env";
-import { VERIFICATION_CODE_REQUEST_PATH } from "@/shared/verification-code";
+import {
+  VERIFICATION_CODE_REQUEST_MAX_BYTES,
+  VERIFICATION_CODE_REQUEST_PATH,
+} from "@/shared/verification-code";
 
 function readServerEnv(name: string): string | undefined {
   const fromVite: unknown = import.meta.env[name];
@@ -53,11 +56,14 @@ export async function proxyVerificationCodeRequest(request: Request): Promise<Re
     return Response.json({ message: "Request from another site refused" }, { status: 403 });
   }
 
-  const url = new URL(VERIFICATION_CODE_REQUEST_PATH, requireServerEnv("VITE_CONVEX_SITE_URL"));
+  const body = await readCappedBody(request, VERIFICATION_CODE_REQUEST_MAX_BYTES);
 
-  const upstream = await fetch(
-    forwardWithClientIp(request, url.href, await request.text(), proxySecret()),
-  );
+  if (body === null) {
+    return Response.json({ message: "Verification code request is too large" }, { status: 413 });
+  }
+
+  const url = new URL(VERIFICATION_CODE_REQUEST_PATH, requireServerEnv("VITE_CONVEX_SITE_URL"));
+  const upstream = await fetch(forwardWithClientIp(request, url.href, body, proxySecret()));
 
   const contentType = upstream.headers.get("content-type") ?? "application/json";
 

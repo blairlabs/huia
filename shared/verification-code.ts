@@ -35,6 +35,8 @@ export function newVerificationCode(): string {
 
 export const VERIFICATION_CODE_REQUEST_PATH = "/api/verification-code";
 
+export const VERIFICATION_CODE_REQUEST_MAX_BYTES = 16 * 1024;
+
 export const verificationCodeRequestSchema = z.object({
   eventSlug: z.string(),
   email: z.string(),

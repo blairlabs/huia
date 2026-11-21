@@ -1,5 +1,5 @@
 import { expect, test } from "vite-plus/test";
-import { atAppOrigin, forwardWithClientIp, isFromOrigin } from "@/lib/app-origin";
+import { atAppOrigin, forwardWithClientIp, isFromOrigin, readCappedBody } from "@/lib/app-origin";
 
 const APP_URL = "https://events.example.org";
 
@@ -79,4 +79,24 @@ test("only a request from the app's own origin may ask for a Verification code",
   expect(isFromOrigin(codeRequest({ origin: APP_URL }), APP_URL)).toBe(true);
   expect(isFromOrigin(codeRequest({ origin: "https://attacker.example" }), APP_URL)).toBe(false);
   expect(isFromOrigin(codeRequest({}), APP_URL)).toBe(false);
+});
+
+test("a forwarded request without a client IP still carries the proxy-only header, empty", () => {
+  const forwarded = forwardWithClientIp(
+    new Request("http://huia:3000/api/verification-code", { method: "POST" }),
+    "https://deployment.convex.site/api/verification-code",
+    "{}",
+    "s3cret",
+  );
+
+  expect(forwarded.headers.get("x-huia-client-ip-s3cret")).toBe("");
+});
+
+function post(body: string) {
+  return new Request("http://huia:3000/api/verification-code", { method: "POST", body });
+}
+
+test("a code request body over the cap is refused before it is read in full", async () => {
+  await expect(readCappedBody(post("x".repeat(16)), 16)).resolves.toBe("x".repeat(16));
+  await expect(readCappedBody(post("x".repeat(17)), 16)).resolves.toBeNull();
 });

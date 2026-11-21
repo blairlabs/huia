@@ -95,7 +95,7 @@ async function sendCode(
 ) {
   const headers = new Headers({ "content-type": "application/json" });
 
-  if (requester !== null) headers.set(clientIpHeaderName(PROXY_SECRET), requester);
+  headers.set(clientIpHeaderName(PROXY_SECRET), requester ?? "");
 
   const response = await t.fetch(VERIFICATION_CODE_REQUEST_PATH, {
     method: "POST",
@@ -531,6 +531,13 @@ test("another visitor cannot spend someone's code allowance or lock their code",
 
 const REQUESTER_BURST = 60;
 
+const RATE_LIMIT_REFUSAL =
+  /^Too many (?:submissions for this event|codes were requested from your network)/u;
+
+function isRateLimitRefusal(error: Error): boolean {
+  return RATE_LIMIT_REFUSAL.test(error.message);
+}
+
 async function eventSlugs(t: TestConvexApp, orgId: Id<"organizations">, count: number) {
   return await t.run(
     async (ctx) =>
@@ -571,8 +578,10 @@ test("a flooding requester holds an Event's codes back for at most two minutes",
       try {
         await sendCode(t, event.slug, `flood${sent}@example.com`, { requester: flooder });
         sent += 1;
-      } catch {
-        return;
+      } catch (error) {
+        if (error instanceof Error && isRateLimitRefusal(error)) return;
+
+        throw error;
       }
     }
   }
@@ -596,7 +605,7 @@ test("a flooding requester holds an Event's codes back for at most two minutes",
   expect(minutesUntilServed).toEqual([false, true, true]);
 });
 
-test("after its burst, a requester gets one more code a minute", async () => {
+test("after its burst, a requester gets three more codes a minute", async () => {
   const { t, event } = await setUp();
   const slugs = await eventSlugs(t, event.orgId, 2);
   const steady = "192.0.2.99";
@@ -607,8 +616,10 @@ test("after its burst, a requester gets one more code a minute", async () => {
       try {
         await sendCode(t, slugs[sent % 2], `steady${sent}@example.com`, { requester: steady });
         sent += 1;
-      } catch {
-        return;
+      } catch (error) {
+        if (error instanceof Error && isRateLimitRefusal(error)) return;
+
+        throw error;
       }
     }
   }
@@ -618,7 +629,7 @@ test("after its burst, a requester gets one more code a minute", async () => {
 
   vi.advanceTimersByTime(10 * 60 * 1000);
   await sendUntilRefused();
-  expect(sent).toBe(REQUESTER_BURST + 10);
+  expect(sent).toBe(REQUESTER_BURST + 30);
 });
 
 test("every /64 inside one IPv6 /48 shares one requester budget", async () => {
@@ -659,35 +670,47 @@ test("every /64 inside one IPv6 /48 shares one allowance for a recipient", async
   });
 });
 
-test("a client-chosen IP header does not buy a fresh requester budget", async () => {
+test("a request that skips the app's proxy is refused, even with a client-chosen IP header", async () => {
   const { t, event } = await setUp();
-  const slugs = await eventSlugs(t, event.orgId, 2);
 
-  async function forged(index: number) {
-    return await t.fetch(VERIFICATION_CODE_REQUEST_PATH, {
+  const direct: Record<string, string>[] = [
+    { "content-type": "application/json" },
+    { "content-type": "application/json", "x-huia-client-ip": "10.0.0.1" },
+  ];
+
+  for (const headers of direct) {
+    const response = await t.fetch(VERIFICATION_CODE_REQUEST_PATH, {
       method: "POST",
-      headers: { "content-type": "application/json", "x-huia-client-ip": `10.0.0.${index}` },
+      headers,
       body: JSON.stringify({
-        eventSlug: slugs[index % 2],
-        email: `forged${index}@example.com`,
+        eventSlug: event.slug,
+        email: "direct@example.com",
         altcha: await solvedAltcha(),
       }),
     });
+
+    expect(response.status).toBe(403);
   }
 
-  for (let index = 0; index < REQUESTER_BURST; index += 1) {
-    expect((await forged(index)).status).toBe(200);
-  }
-
-  const refused = await forged(REQUESTER_BURST);
-
-  expect(refused.status).toBe(400);
-  expect(verificationCodeRequestRefusedSchema.parse(await refused.json()).message).toMatch(
-    "Too many codes were requested from your network",
-  );
+  expect(await outbox(t)).toEqual([]);
   await expect(sendCode(t, event.slug, "proxied@example.com")).resolves.toMatchObject({
     email: "proxied@example.com",
   });
+});
+
+test("proxied requests without a usable client IP share one budget", async () => {
+  const { t, event } = await setUp();
+  const slugs = await eventSlugs(t, event.orgId, 2);
+
+  for (let index = 0; index < REQUESTER_BURST; index += 1) {
+    await sendCode(t, slugs[index % 2], `unknown${index}@example.com`, {
+      requester: index % 2 === 0 ? null : "not-an-ip",
+    });
+  }
+
+  await expect(
+    sendCode(t, event.slug, "unknown-more@example.com", { requester: null }),
+  ).rejects.toThrow("Too many codes were requested from your network");
 });
 
 test("a malformed email gets a 400 refusal, not a server error", async () => {

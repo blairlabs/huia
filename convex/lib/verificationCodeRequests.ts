@@ -30,7 +30,11 @@ export async function handleVerificationCodeRequest(
   if (!body.success) return refused("Invalid Verification code request");
 
   const proxySecret = requireAuthSecret("AUTH_PROXY_SECRET", true);
-  const requester = requesterOf(request.headers.get(clientIpHeaderName(proxySecret))?.trim());
+  const forwardedIp = request.headers.get(clientIpHeaderName(proxySecret));
+
+  if (forwardedIp === null) return refused("Request Verification codes through the app", 403);
+
+  const requester = requesterOf(forwardedIp.trim());
 
   if (!isEmailConfigured()) return refused("Email delivery is not configured");
 

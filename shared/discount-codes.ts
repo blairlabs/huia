@@ -69,12 +69,7 @@ export type DiscountCodeState =
   | { kind: "exhausted"; maxUses: number }
   | { kind: "expired"; validUntil: number };
 
-export const DISCOUNT_CODE_MESSAGES = {
-  inactive: "Invalid or inactive discount code",
-  scheduled: "This discount code is not yet open",
-  expired: "This discount code has expired",
-  exhausted: "This discount code has reached its usage limit",
-} as const;
+export const DISCOUNT_CODE_REJECTED_MESSAGE = "This discount code is invalid or can't be used";
 
 export function isDiscountCodeExhausted(
   code: Pick<DiscountCodeCounters, "maxUses" | "usedCount">,
@@ -105,24 +100,12 @@ export function deriveDiscountCodeState(
   return { kind: "active" };
 }
 
-export type DiscountCodeRedemption =
-  | { redeemable: true; state: { kind: "active" } }
-  | {
-      redeemable: false;
-      state: Exclude<DiscountCodeState, { kind: "active" }>;
-      message: string;
-    };
-
-export function canRedeemDiscountCode(
+export function isDiscountCodeRedeemable(
   code: DiscountCodeCounters,
   now: number,
   ownHolds = 0,
-): DiscountCodeRedemption {
-  const state = deriveDiscountCodeState(code, now, ownHolds);
-
-  if (state.kind === "active") return { redeemable: true, state };
-
-  return { redeemable: false, state, message: DISCOUNT_CODE_MESSAGES[state.kind] };
+): boolean {
+  return deriveDiscountCodeState(code, now, ownHolds).kind === "active";
 }
 
 export const VALIDITY_WINDOW_MESSAGES = {

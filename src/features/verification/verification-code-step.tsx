@@ -29,7 +29,7 @@ export function VerificationCodeStep({
   const firstInputRef = useRef<HTMLInputElement>(null);
 
   async function verify(value: string) {
-    if (verifying || value.length !== VERIFICATION_CODE_LENGTH) return;
+    if (verifying || resending || value.length !== VERIFICATION_CODE_LENGTH) return;
 
     setVerifying(true);
     setError(null);
@@ -51,6 +51,8 @@ export function VerificationCodeStep({
   }
 
   async function resend() {
+    if (verifying) return;
+
     setResending(true);
 
     try {
@@ -119,12 +121,18 @@ export function VerificationCodeStep({
               type="button"
               variant="ghost"
               size="sm"
-              disabled={resending}
+              disabled={resending || verifying}
               onClick={() => void resend()}
             >
               {resending ? "Sending…" : "Send a new code"}
             </Button>
-            <Button type="button" variant="ghost" size="sm" onClick={onChangeEmail}>
+            <Button
+              type="button"
+              variant="ghost"
+              size="sm"
+              disabled={verifying}
+              onClick={onChangeEmail}
+            >
               Use another email
             </Button>
           </Row>

@@ -1,6 +1,6 @@
 import { v, ConvexError } from "convex/values";
 import type { Doc, Id } from "@/convex/_generated/dataModel";
-import type { MutationCtx } from "@/convex/_generated/server";
+import type { MutationCtx, QueryCtx } from "@/convex/_generated/server";
 import { mutation, query } from "@/convex/_generated/server";
 import { requireEventEditable, requireEventWithMembership } from "@/convex/lib/events";
 import { CAPPED_LIST_READ_LIMIT, toCappedList } from "@/shared/capped-list";
@@ -9,11 +9,11 @@ import {
   scheduleEventNotification,
 } from "@/convex/notifications/notificationTriggers";
 import {
-  canRedeemDiscountCode,
   createDiscountCodeArgs,
-  DISCOUNT_CODE_MESSAGES,
+  DISCOUNT_CODE_REJECTED_MESSAGE,
   discountValueError,
   isDiscountCodeExhausted,
+  isDiscountCodeRedeemable,
   updateDiscountCodeArgs,
   validityWindowError,
 } from "@/shared/discount-codes";
@@ -72,17 +72,14 @@ export async function resolveDiscount(
   event: Doc<"events">,
   codeString: string,
   releasableHolds: readonly Id<"discountCodes">[] = [],
-): Promise<{ codeDoc: Doc<"discountCodes">; finalAmountCents: number }> {
-  if (!normalizeCode(codeString)) throw new ConvexError("Discount code is required");
-
+): Promise<{ codeDoc: Doc<"discountCodes">; finalAmountCents: number } | null> {
   const codeDoc = await findDiscountCode(ctx, event._id, codeString);
 
-  if (!codeDoc) throw new ConvexError(DISCOUNT_CODE_MESSAGES.inactive);
+  if (!codeDoc) return null;
 
   const ownHolds = releasableHolds.filter((id) => id === codeDoc._id).length;
-  const redemption = canRedeemDiscountCode(codeDoc, Date.now(), ownHolds);
 
-  if (!redemption.redeemable) throw new ConvexError(redemption.message);
+  if (!isDiscountCodeRedeemable(codeDoc, Date.now(), ownHolds)) return null;
 
   return {
     codeDoc,
@@ -99,7 +96,7 @@ export async function reserveDiscountUse(
   if (!fresh) return;
 
   if (isDiscountCodeExhausted(fresh)) {
-    throw new ConvexError(DISCOUNT_CODE_MESSAGES.exhausted);
+    throw new ConvexError(DISCOUNT_CODE_REJECTED_MESSAGE);
   }
 
   await ctx.db.patch("discountCodes", fresh._id, {
@@ -112,6 +109,15 @@ export async function reserveDiscountUse(
   }
 }
 
+export async function isDiscountCodeExhaustedById(
+  ctx: QueryCtx,
+  discountCodeId: Id<"discountCodes">,
+): Promise<boolean> {
+  const codeDoc = await ctx.db.get("discountCodes", discountCodeId);
+
+  return codeDoc !== null && isDiscountCodeExhausted(codeDoc);
+}
+
 export async function reserveDiscountUseById(
   ctx: MutationCtx,
   discountCodeId: Id<"discountCodes">,
@@ -120,23 +126,6 @@ export async function reserveDiscountUseById(
 
   if (!codeDoc) return;
   await reserveDiscountUse(ctx, codeDoc);
-}
-
-export async function consumeDiscountUseById(
-  ctx: MutationCtx,
-  discountCodeId: Id<"discountCodes">,
-): Promise<void> {
-  const codeDoc = await ctx.db.get("discountCodes", discountCodeId);
-
-  if (!codeDoc) return;
-  await ctx.db.patch("discountCodes", codeDoc._id, {
-    usedCount: codeDoc.usedCount + 1,
-    updatedAt: Date.now(),
-  });
-
-  if (codeDoc.maxUses !== undefined && codeDoc.usedCount + 1 >= codeDoc.maxUses) {
-    await notifyDiscountDepleted(ctx, codeDoc._id);
-  }
 }
 
 export async function releaseDiscountUseById(

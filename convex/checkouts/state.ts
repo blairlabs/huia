@@ -208,15 +208,21 @@ function reservationEffects(state: PendingCheckoutState): CheckoutEffect[] {
   return effects;
 }
 
+export function discountUseToConsume(
+  state: PendingCheckoutState | ExpiredCheckoutState,
+): Id<"discountCodes"> | null {
+  return state.kind === "pending" && state.discountReserved ? null : state.discountCodeId;
+}
+
 function completeCheckout(
   state: PendingCheckoutState | ExpiredCheckoutState,
   event: { now: number; registrationId: Id<"registrations"> },
-  consumeDiscountUse: boolean,
 ): CheckoutTransition {
   const effects: CheckoutEffect[] = [];
+  const discountCodeId = discountUseToConsume(state);
 
-  if (consumeDiscountUse && state.discountCodeId !== null) {
-    effects.push({ type: "consumeDiscountUse", discountCodeId: state.discountCodeId });
+  if (discountCodeId !== null) {
+    effects.push({ type: "consumeDiscountUse", discountCodeId });
   }
 
   effects.push({
@@ -311,7 +317,7 @@ function transitionPending(state: PendingCheckoutState, event: CheckoutEvent): C
     }
 
     case "checkout-completed":
-      return completeCheckout(state, event, !state.discountReserved);
+      return completeCheckout(state, event);
     case "checkout-expired":
       return expireCheckout(state, event.now, []);
     case "checkout-superseded":
@@ -371,7 +377,7 @@ function transitionExpired(state: ExpiredCheckoutState, event: CheckoutEvent): C
     case "stripe-session-attached":
       return attachStripeSession(state, event);
     case "checkout-completed":
-      return completeCheckout(state, event, true);
+      return completeCheckout(state, event);
     case "checkout-refunded":
       return refundCheckout(state, event, []);
     case "async-payment-started":

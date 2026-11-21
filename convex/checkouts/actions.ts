@@ -36,6 +36,7 @@ type CreateCheckoutResult =
   | { kind: "registered"; accessToken: string }
   | { kind: "redirect"; url: string }
   | VerificationCodeRejected
+  | { kind: "discount-code-rejected"; message: string }
   | AllowlistRefusal
   | { kind: "already-registered" }
   | { kind: "full" };

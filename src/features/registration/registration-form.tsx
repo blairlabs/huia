@@ -1,11 +1,12 @@
 import { useEffect, useId, useRef, useState, type MouseEventHandler } from "react";
 import { useNavigate } from "@tanstack/react-router";
+import type { AnyFormApi } from "@tanstack/react-form";
 import { useAction } from "convex/react";
 import type { FunctionArgs } from "convex/server";
 import { ArrowLeftIcon } from "lucide-react";
 import { toast, toastError } from "@/lib/toast";
 import { z } from "zod";
-import { revalidateAfterFailedSubmit, useAppForm } from "@/components/forms/form";
+import { revalidateAfterFailedSubmit, useAppForm, withForm } from "@/components/forms/form";
 import { Row, Stack } from "@/components/layout";
 import { Text } from "@/components/text";
 import { Button } from "@/components/ui/button";
@@ -176,6 +177,136 @@ function FullAfterVerification({
   );
 }
 
+const DISCOUNT_CODE_INPUT_ID = "discount-code";
+
+function setDiscountCodeRefusal(form: AnyFormApi, message: string | undefined) {
+  form.setFieldMeta("discountCode", (meta) => ({
+    ...meta,
+    isTouched: true,
+    errorMap: { ...meta.errorMap, onServer: message },
+  }));
+}
+
+function focusDiscountCode() {
+  requestAnimationFrame(() => {
+    document.querySelector<HTMLInputElement>(`#${DISCOUNT_CODE_INPUT_ID}`)?.focus();
+  });
+}
+
+function refuseDiscountCode(form: AnyFormApi, message: string) {
+  setDiscountCodeRefusal(form, message);
+  focusDiscountCode();
+}
+
+async function resendCode(form: AnyFormApi, request: () => Promise<void>) {
+  await request();
+  setDiscountCodeRefusal(form, undefined);
+}
+
+function focusRefusedDiscountCode(form: AnyFormApi): boolean {
+  const refused = Boolean(form.getFieldMeta("discountCode")?.errorMap.onServer);
+
+  if (refused) focusDiscountCode();
+
+  return refused;
+}
+
+const NO_ANSWERS: RegistrationFormValues["answers"] = {};
+
+const EMPTY_REGISTRATION: RegistrationFormValues = {
+  attendeeName: "",
+  attendeeEmail: "",
+  answers: NO_ANSWERS,
+  discountCode: "",
+};
+
+const NO_FIELDS: RegistrationField[] = [];
+
+const ParticipantAnswerFields = withForm({
+  defaultValues: EMPTY_REGISTRATION,
+  props: { fields: NO_FIELDS },
+  render: function ParticipantAnswerFieldsRender({ form, fields }) {
+    return (
+      <>
+        {fields.map((participantField) => {
+          // SAFETY: The field id is a Convex id, so the path is always an answers path.
+          const fieldName = `answers.${participantField._id}` as `answers.${string}`;
+          const id = `field-${participantField._id}`;
+
+          return (
+            <form.AppField key={participantField._id} name={fieldName}>
+              {(field) => {
+                switch (participantField.type) {
+                  case "text":
+                    return (
+                      <field.TextField
+                        id={id}
+                        label={participantField.label}
+                        required={participantField.required}
+                      />
+                    );
+                  case "textarea":
+                    return (
+                      <field.TextareaField
+                        id={id}
+                        label={participantField.label}
+                        required={participantField.required}
+                      />
+                    );
+                  case "select":
+                    return (
+                      <field.SelectField
+                        id={id}
+                        label={participantField.label}
+                        required={participantField.required}
+                        options={(participantField.options ?? []).map((option) => ({
+                          label: option,
+                          value: option,
+                        }))}
+                      />
+                    );
+                  case "checkbox":
+                    return (
+                      <field.CheckboxField
+                        id={id}
+                        label={participantField.label}
+                        required={participantField.required}
+                      />
+                    );
+                }
+              }}
+            </form.AppField>
+          );
+        })}
+      </>
+    );
+  },
+});
+
+const DiscountCodeFieldset = withForm({
+  defaultValues: EMPTY_REGISTRATION,
+  props: { disabled: false, locked: false },
+  render: function DiscountCodeFieldsetRender({ form, disabled, locked }) {
+    return (
+      <Fieldset disabled={disabled} className="mt-4 min-w-0">
+        <form.AppField
+          name="discountCode"
+          listeners={{ onChange: () => setDiscountCodeRefusal(form, undefined) }}
+        >
+          {(field) => (
+            <field.TextField
+              id={DISCOUNT_CODE_INPUT_ID}
+              label="Discount code (optional)"
+              autoCapitalize="characters"
+              readOnly={locked}
+            />
+          )}
+        </form.AppField>
+      </Fieldset>
+    );
+  },
+});
+
 export function RegistrationForm({
   event,
   fields,
@@ -190,8 +321,10 @@ export function RegistrationForm({
   const register = useAction(api.registrations.register);
   const { altchaRef, requestCode } = useVerificationCodeRequest(event.slug);
   const [step, setStepState] = useState<RegistrationStep>({ kind: "details" });
+  const [checkingCode, setCheckingCode] = useState(false);
 
   function setStep(next: RegistrationStep) {
+    if (next.kind === "details") setDiscountCodeRefusal(form, undefined);
     setStepState(next);
     onVerifyingChange(next.kind !== "details");
   }
@@ -269,6 +402,18 @@ export function RegistrationForm({
   }
 
   async function registerWithCode(verificationCode: string): Promise<string | null> {
+    if (focusRefusedDiscountCode(form)) return null;
+
+    setCheckingCode(true);
+
+    try {
+      return await submitWithCode(verificationCode);
+    } finally {
+      setCheckingCode(false);
+    }
+  }
+
+  async function submitWithCode(verificationCode: string): Promise<string | null> {
     if (step.kind !== "code") return null;
 
     const parsed = registrationSchema.parse(form.state.values);
@@ -303,6 +448,10 @@ export function RegistrationForm({
           return null;
         case "redirect":
           window.location.href = result.url;
+
+          return null;
+        case "discount-code-rejected":
+          refuseDiscountCode(form, result.message);
 
           return null;
         default:
@@ -350,7 +499,8 @@ export function RegistrationForm({
           aria-labelledby={headingId}
           onSubmit={(e) => {
             e.preventDefault();
-            void form.handleSubmit();
+
+            if (step.kind === "details") void form.handleSubmit();
           }}
         >
           <Fieldset disabled={step.kind !== "details"} className="min-w-0">
@@ -364,66 +514,16 @@ export function RegistrationForm({
                 )}
               </form.AppField>
 
-              {fields.map((participantField) => {
-                // SAFETY: The field id is a Convex id, so the path is always an answers path.
-                const fieldName = `answers.${participantField._id}` as `answers.${string}`;
-                const id = `field-${participantField._id}`;
-
-                return (
-                  <form.AppField key={participantField._id} name={fieldName}>
-                    {(field) => {
-                      switch (participantField.type) {
-                        case "text":
-                          return (
-                            <field.TextField
-                              id={id}
-                              label={participantField.label}
-                              required={participantField.required}
-                            />
-                          );
-                        case "textarea":
-                          return (
-                            <field.TextareaField
-                              id={id}
-                              label={participantField.label}
-                              required={participantField.required}
-                            />
-                          );
-                        case "select":
-                          return (
-                            <field.SelectField
-                              id={id}
-                              label={participantField.label}
-                              required={participantField.required}
-                              options={(participantField.options ?? []).map((option) => ({
-                                label: option,
-                                value: option,
-                              }))}
-                            />
-                          );
-                        case "checkbox":
-                          return (
-                            <field.CheckboxField
-                              id={id}
-                              label={participantField.label}
-                              required={participantField.required}
-                            />
-                          );
-                      }
-                    }}
-                  </form.AppField>
-                );
-              })}
-
-              {isPaid ? (
-                <form.AppField name="discountCode">
-                  {(field) => (
-                    <field.TextField label="Discount code (optional)" autoCapitalize="characters" />
-                  )}
-                </form.AppField>
-              ) : null}
+              <ParticipantAnswerFields form={form} fields={fields} />
             </Stack>
           </Fieldset>
+          {isPaid ? (
+            <DiscountCodeFieldset
+              form={form}
+              disabled={step.kind !== "details" && step.kind !== "code"}
+              locked={checkingCode}
+            />
+          ) : null}
         </form>
 
         <AnimatedHeight>
@@ -452,9 +552,11 @@ export function RegistrationForm({
             onResend={async () => {
               if (step.kind !== "code") return;
 
-              const sent = await requestCode(step.email);
+              await resendCode(form, async () => {
+                const sent = await requestCode(step.email);
 
-              setStepState((current) => (current === step ? { kind: "code", ...sent } : current));
+                setStepState((current) => (current === step ? { kind: "code", ...sent } : current));
+              });
             }}
             onChangeEmail={() => setStep({ kind: "details" })}
             onJoinedWaitlist={(name) => setStep({ kind: "joined-waitlist", name })}

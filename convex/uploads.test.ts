@@ -534,7 +534,9 @@ test("the orphaned file sweep reaches files past a full batch of live ones", asy
   expect(remaining.live.every((file) => file !== null)).toBe(true);
 });
 
-test("a signed-in user can mint only 10 avatar upload URLs an hour", async () => {
+test("a signed-in user can mint 10 avatar upload URLs at once, then one every six minutes", async () => {
+  vi.useFakeTimers();
+  vi.setSystemTime(NOW);
   const t = convexTest(schema, modules);
   registerRateLimiter(t);
   const nonMember = t.withIdentity({ subject: "non-member" });
@@ -545,6 +547,12 @@ test("a signed-in user can mint only 10 avatar upload URLs an hour", async () =>
     await nonMember.mutation(api.users.generateAvatarUploadUrl, {});
   }
 
+  await expect(nonMember.mutation(api.users.generateAvatarUploadUrl, {})).rejects.toThrow(
+    "Too many avatar uploads",
+  );
+
+  vi.advanceTimersByTime(6 * 60 * 1000);
+  await nonMember.mutation(api.users.generateAvatarUploadUrl, {});
   await expect(nonMember.mutation(api.users.generateAvatarUploadUrl, {})).rejects.toThrow(
     "Too many avatar uploads",
   );

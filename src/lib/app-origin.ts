@@ -1,11 +1,17 @@
 import { CLIENT_IP_HEADER, clientIpHeaderName } from "@/shared/auth";
 
-function clientIp(headers: Headers): string | null {
-  const fromCloudflare = headers.get("cf-connecting-ip")?.trim();
+const LOOPBACK_HOSTS = new Set(["localhost", "127.0.0.1", "::1", "[::1]"]);
+
+function clientIp(request: Request): string | null {
+  const fromCloudflare = request.headers.get("cf-connecting-ip")?.trim();
 
   if (fromCloudflare) return fromCloudflare;
 
-  return headers.get("x-forwarded-for")?.split(",").at(-1)?.trim() || null;
+  const forwarded = request.headers.get("x-forwarded-for")?.split(",").at(-1)?.trim();
+
+  if (forwarded) return forwarded;
+
+  return LOOPBACK_HOSTS.has(new URL(request.url).hostname) ? "127.0.0.1" : null;
 }
 
 export function atAppOrigin(
@@ -15,7 +21,7 @@ export function atAppOrigin(
 ): Request {
   const url = new URL(request.url);
   const proxied = new Request(new URL(`${url.pathname}${url.search}`, appUrl), request);
-  const ip = clientIp(request.headers);
+  const ip = clientIp(request);
 
   const forged = Array.from(proxied.headers.keys()).filter((name) =>
     name.startsWith(CLIENT_IP_HEADER),

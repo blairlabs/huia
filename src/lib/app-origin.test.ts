@@ -17,6 +17,33 @@ test("a request that reached the server over plain HTTP is proxied at the public
   await expect(proxied.text()).resolves.toBe("payload");
 });
 
+test("a browser on the dev server is counted as loopback", () => {
+  for (const url of [
+    "http://localhost:3000/api/auth/get-session",
+    "http://127.0.0.1:3000/api/auth/get-session",
+    "http://[::1]:3000/api/auth/get-session",
+  ]) {
+    const proxied = atAppOrigin(
+      new Request(url, { headers: { "x-huia-client-ip": "10.0.0.1" } }),
+      APP_URL,
+      "s3cret",
+    );
+
+    expect(proxied.headers.get("x-huia-client-ip-s3cret")).toBe("127.0.0.1");
+    expect(proxied.headers.get("x-huia-client-ip")).toBeNull();
+  }
+});
+
+test("a request with no trusted address keeps the shared rate-limit bucket", () => {
+  const proxied = atAppOrigin(
+    new Request("http://huia:3000/api/auth/sign-in/email"),
+    APP_URL,
+    "s3cret",
+  );
+
+  expect(proxied.headers.get("x-huia-client-ip-s3cret")).toBeNull();
+});
+
 test("the client IP travels under a header name only the proxy knows", () => {
   const forged = {
     "x-huia-client-ip": "10.0.0.1",

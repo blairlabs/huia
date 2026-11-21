@@ -1,6 +1,6 @@
 import { convexBetterAuthReactStart } from "@convex-dev/better-auth/react-start";
 import { z } from "zod";
-import { atAppOrigin, forwardWithClientIp } from "@/lib/app-origin";
+import { atAppOrigin, forwardWithClientIp, isFromOrigin } from "@/lib/app-origin";
 import { env } from "@/lib/env";
 
 function readServerEnv(name: string): string | undefined {
@@ -48,7 +48,20 @@ export function proxyAuthRequest(request: Request): Promise<Response> {
 }
 
 export async function proxyConvexSiteRequest(request: Request): Promise<Response> {
+  if (!isFromOrigin(request, env.VITE_APP_URL)) {
+    return Response.json({ message: "Request from another site refused" }, { status: 403 });
+  }
+
   const url = new URL(new URL(request.url).pathname, requireServerEnv("VITE_CONVEX_SITE_URL"));
 
-  return await fetch(forwardWithClientIp(request, url.href, await request.text(), proxySecret()));
+  const upstream = await fetch(
+    forwardWithClientIp(request, url.href, await request.text(), proxySecret()),
+  );
+
+  const contentType = upstream.headers.get("content-type") ?? "application/json";
+
+  return new Response(upstream.body, {
+    status: upstream.status,
+    headers: { "content-type": contentType },
+  });
 }

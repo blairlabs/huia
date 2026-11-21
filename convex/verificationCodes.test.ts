@@ -454,11 +454,19 @@ test("a suppressed address answers exactly like any other address and gets no em
     async (ctx) => await ctx.db.system.query("_scheduled_functions").take(10),
   );
 
-  expect(
-    queued
-      .filter((job) => job.name.includes("verificationCodeEmail:deliver"))
-      .map((job) => z.object({ email: z.string() }).parse(job.args[0]).email),
-  ).toEqual(["gone@example.com", "fine@example.com"]);
+  const deliveries = queued
+    .filter((job) => job.name.includes("verificationCodeEmail:deliver"))
+    .map((job) => z.object({ email: z.string(), code: z.string() }).parse(job.args[0]));
+
+  expect(deliveries.map((delivery) => delivery.email)).toEqual([
+    "gone@example.com",
+    "fine@example.com",
+  ]);
+
+  const [suppressedGuess, deliveredGuess] = deliveries.map(
+    (delivery) =>
+      wrongCode({ verificationCode: delivery.code, verificationRequest: "" }).verificationCode,
+  );
 
   expect(suppressed).toEqual({
     email: "gone@example.com",
@@ -475,13 +483,13 @@ test("a suppressed address answers exactly like any other address and gets no em
   await expect(
     register(t, event.slug, "gone@example.com", {
       verificationRequest: suppressed.verificationRequest,
-      verificationCode: "000000",
+      verificationCode: suppressedGuess,
     }),
   ).resolves.toEqual(wrongTry);
   await expect(
     register(t, event.slug, "fine@example.com", {
       verificationRequest: delivered.verificationRequest,
-      verificationCode: "000000",
+      verificationCode: deliveredGuess,
     }),
   ).resolves.toEqual(wrongTry);
 });
@@ -493,17 +501,20 @@ test("another visitor cannot spend someone's code allowance or lock their code",
 
   const attackerCodes = [];
 
-  for (let sent = 0; sent < 5; sent += 1) {
+  for (let sent = 0; sent < 4; sent += 1) {
     vi.advanceTimersByTime(60_000);
     attackerCodes.push(await sendCode(t, event.slug, victim, { requester: attacker }));
   }
+
+  const own = await requestCode(t, event.slug, victim);
+
+  vi.advanceTimersByTime(60_000);
+  attackerCodes.push(await sendCode(t, event.slug, victim, { requester: attacker }));
 
   vi.advanceTimersByTime(60_000);
   await expect(sendCode(t, event.slug, victim, { requester: attacker })).rejects.toThrow(
     "Too many codes were sent to this email today",
   );
-
-  const own = await requestCode(t, event.slug, victim);
 
   const guess = wrongCode(own).verificationCode;
 
@@ -522,17 +533,35 @@ test("one requester cannot spend the deployment's code budget", async () => {
   const { t, event } = await setUp();
   const flooder = "192.0.2.77";
 
-  for (let index = 0; index < 10; index += 1) {
+  for (let index = 0; index < 20; index += 1) {
     await sendCode(t, event.slug, `target${index}@example.com`, { requester: flooder });
   }
 
   await expect(
-    sendCode(t, event.slug, "target10@example.com", { requester: flooder }),
+    sendCode(t, event.slug, "target20@example.com", { requester: flooder }),
   ).rejects.toThrow("Too many codes were requested from your network");
 
   await expect(sendCode(t, event.slug, "bystander@example.com")).resolves.toMatchObject({
     email: "bystander@example.com",
   });
+});
+
+test("addresses in one IPv6 /64 share one requester budget", async () => {
+  const { t, event } = await setUp();
+
+  for (let index = 1; index <= 20; index += 1) {
+    await sendCode(t, event.slug, `v6-${index}@example.com`, {
+      requester: `2001:db8:0:1::${index.toString(16)}`,
+    });
+  }
+
+  await expect(
+    sendCode(t, event.slug, "v6-more@example.com", { requester: "2001:DB8:0:1:ffff::1" }),
+  ).rejects.toThrow("Too many codes were requested from your network");
+
+  await expect(
+    sendCode(t, event.slug, "other-subnet@example.com", { requester: "2001:db8:0:2::1" }),
+  ).resolves.toMatchObject({ email: "other-subnet@example.com" });
 });
 
 test("a client-chosen IP header does not buy a fresh requester budget", async () => {
@@ -550,9 +579,9 @@ test("a client-chosen IP header does not buy a fresh requester budget", async ()
     });
   }
 
-  for (let index = 0; index < 10; index += 1) expect((await forged(index)).status).toBe(200);
+  for (let index = 0; index < 20; index += 1) expect((await forged(index)).status).toBe(200);
 
-  const refused = await forged(10);
+  const refused = await forged(20);
 
   expect(refused.status).toBe(400);
   expect(verificationCodeRequestRefusedSchema.parse(await refused.json()).message).toMatch(
@@ -561,6 +590,14 @@ test("a client-chosen IP header does not buy a fresh requester budget", async ()
   await expect(sendCode(t, event.slug, "proxied@example.com")).resolves.toMatchObject({
     email: "proxied@example.com",
   });
+});
+
+test("a malformed email gets a 400 refusal, not a server error", async () => {
+  const { t, event } = await setUp();
+
+  await expect(sendCode(t, event.slug, "not-an-email")).rejects.toThrow(
+    "A valid email is required",
+  );
 });
 
 test("the server signs challenges with one stored key and they expire in 5 minutes", async () => {

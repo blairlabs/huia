@@ -1,13 +1,18 @@
+import { isValidIP, normalizeIP } from "@better-auth/core/utils/ip";
 import { ConvexError } from "convex/values";
-import { z } from "zod";
 import { internal } from "@/convex/_generated/api";
 import type { ActionCtx } from "@/convex/_generated/server";
 import { requireAuthSecret } from "@/convex/auth";
 import { isEmailConfigured } from "@/convex/lib/resend";
 import { clientIpHeaderName } from "@/shared/auth";
+import { convexErrorMessageSchema } from "@/shared/convex-error";
 import { verificationCodeRequestSchema } from "@/shared/verification-code";
 
 const NO_TRUSTED_REQUESTER = "no-trusted-ip";
+
+function requesterKey(clientIp: string | undefined): string {
+  return clientIp && isValidIP(clientIp) ? normalizeIP(clientIp) : NO_TRUSTED_REQUESTER;
+}
 
 function refused(message: string, status = 400): Response {
   return Response.json({ message }, { status });
@@ -22,7 +27,7 @@ export async function handleVerificationCodeRequest(
   if (!body.success) return refused("Invalid Verification code request");
 
   const proxySecret = requireAuthSecret("AUTH_PROXY_SECRET", true);
-  const requester = request.headers.get(clientIpHeaderName(proxySecret))?.trim();
+  const requester = requesterKey(request.headers.get(clientIpHeaderName(proxySecret))?.trim());
 
   if (!isEmailConfigured()) return refused("Email delivery is not configured");
 
@@ -30,11 +35,12 @@ export async function handleVerificationCodeRequest(
     return Response.json(
       await ctx.runMutation(internal.verificationCodes.issue, {
         ...body.data,
-        requester: requester || NO_TRUSTED_REQUESTER,
+        requester,
       }),
     );
   } catch (error) {
-    const message = error instanceof ConvexError ? z.string().safeParse(error.data) : null;
+    const message =
+      error instanceof ConvexError ? convexErrorMessageSchema.safeParse(error.data) : null;
 
     if (message?.success) return refused(message.data);
 

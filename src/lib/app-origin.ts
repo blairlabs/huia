@@ -8,6 +8,10 @@ function clientIp(headers: Headers): string | null {
   return headers.get("x-forwarded-for")?.split(",").at(-1)?.trim() || null;
 }
 
+export function isFromOrigin(request: Request, appUrl: string): boolean {
+  return request.headers.get("origin") === new URL(appUrl).origin;
+}
+
 export function forwardWithClientIp(
   request: Request,
   url: string,
@@ -15,7 +19,11 @@ export function forwardWithClientIp(
   proxySecret: string | undefined,
 ): Request {
   const ip = clientIp(request.headers);
-  const headers = new Headers({ "content-type": "application/json" });
+
+  const headers = new Headers({
+    "content-type": "application/json",
+    "accept-encoding": "identity",
+  });
 
   if (ip) headers.set(clientIpHeaderName(proxySecret), ip);
 

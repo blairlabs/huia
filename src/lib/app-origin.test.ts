@@ -1,5 +1,5 @@
 import { expect, test } from "vite-plus/test";
-import { atAppOrigin, forwardWithClientIp } from "@/lib/app-origin";
+import { atAppOrigin, forwardWithClientIp, isFromOrigin } from "@/lib/app-origin";
 
 const APP_URL = "https://events.example.org";
 
@@ -64,8 +64,19 @@ test("a forwarded Verification code request carries only the body and the proxy-
 
   expect(forwarded.url).toBe("https://deployment.convex.site/api/verification-code");
   expect(Object.fromEntries(forwarded.headers)).toEqual({
+    "accept-encoding": "identity",
     "content-type": "application/json",
     "x-huia-client-ip-s3cret": "198.51.100.7",
   });
   await expect(forwarded.text()).resolves.toBe('{"email":"ana@example.com"}');
+});
+
+function codeRequest(headers: Record<string, string>) {
+  return new Request("http://huia:3000/api/verification-code", { method: "POST", headers });
+}
+
+test("only a request from the app's own origin may ask for a Verification code", () => {
+  expect(isFromOrigin(codeRequest({ origin: APP_URL }), APP_URL)).toBe(true);
+  expect(isFromOrigin(codeRequest({ origin: "https://attacker.example" }), APP_URL)).toBe(false);
+  expect(isFromOrigin(codeRequest({}), APP_URL)).toBe(false);
 });

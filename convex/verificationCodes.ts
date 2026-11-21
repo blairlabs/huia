@@ -4,7 +4,7 @@ import { internalMutation, mutation } from "@/convex/_generated/server";
 import { createAltchaChallenge, verifyAltchaPayload } from "@/convex/lib/altcha";
 import { requirePublicEventBySlug } from "@/convex/lib/events";
 import { limitPublicSubmission } from "@/convex/lib/publicSubmissions";
-import { issueVerificationCode } from "@/convex/lib/verificationCodes";
+import { issueVerificationCode, spendVerificationAttempt } from "@/convex/lib/verificationCodes";
 import { canJoinWaitlist } from "@/convex/lib/waitlistEmails";
 import { parseOrThrow } from "@/convex/lib/zodMutations";
 import { isAcceptingRegistrations } from "@/shared/event-status";
@@ -16,6 +16,13 @@ const SWEEP_BATCH = 200;
 export const altchaChallenge = mutation({
   args: {},
   handler: async (ctx) => await createAltchaChallenge(ctx),
+});
+
+export const spendAttempt = internalMutation({
+  args: { verificationCodeId: v.id("verificationCodes") },
+  handler: async (ctx, { verificationCodeId }) => {
+    await spendVerificationAttempt(ctx, verificationCodeId);
+  },
 });
 
 export const issue = internalMutation({

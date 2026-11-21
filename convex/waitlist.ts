@@ -220,7 +220,9 @@ export const completeJoin = zInternalMutation({
       .withIndex("by_event_and_email", (q) => q.eq("eventId", event._id).eq("email", email))
       .unique();
 
-    const gate = existing ? null : await allowlistGate(ctx, event, email, allowlistRevision);
+    const gate = existing
+      ? null
+      : await allowlistGate(ctx, event, email, check.verificationCodeId, allowlistRevision);
 
     if (gate) return gate;
 

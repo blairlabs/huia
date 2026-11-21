@@ -14,6 +14,7 @@ import {
   nextSubmissionKey,
   type TestConvexApp,
 } from "@/convex/test/huiaFixtures";
+import { VERIFICATION_CODE_MAX_FAILED_ATTEMPTS } from "@/shared/verification-code";
 import { ALLOWLIST_TIMEOUT_MS, DEFAULT_ALLOWLIST_REFUSAL_MESSAGE } from "@/shared/allowlist";
 import { personIndexFields } from "@/convex/lib/tablePages";
 
@@ -165,6 +166,48 @@ test("a verified email the endpoint rejects gets the Organisation's message and 
   expect(new Headers(init?.headers).get("Authorization")).toBe(`Bearer ${secret}`);
   expect(init?.body).toBe(JSON.stringify({ email: "ana@example.com" }));
   expect((await rows(t)).registrations).toEqual([]);
+});
+
+test("one Verification code buys a bounded number of requests while the email is refused", async () => {
+  const { t, asAdmin, event } = await setUp();
+  await configure(asAdmin);
+  allowedResponse(false);
+
+  const verification = await insertVerificationCode(t, {
+    eventSlug: event.slug,
+    email: "ana@example.com",
+  });
+
+  const attempt = async () =>
+    await t.action(api.registrations.register, {
+      eventSlug: event.slug,
+      attendeeName: "Ana Ngata",
+      attendeeEmail: "ana@example.com",
+      answers: {},
+      ...verification,
+    });
+
+  const results = [];
+
+  for (let i = 0; i < 20; i += 1) results.push(await attempt());
+
+  expect(fetchMock.mock.calls).toHaveLength(VERIFICATION_CODE_MAX_FAILED_ATTEMPTS);
+  expect(results.slice(0, VERIFICATION_CODE_MAX_FAILED_ATTEMPTS).map((r) => r.kind)).toEqual(
+    Array.from({ length: VERIFICATION_CODE_MAX_FAILED_ATTEMPTS }, () => "not-allowlisted"),
+  );
+  expect(results.at(-1)).toMatchObject({ kind: "code-rejected" });
+});
+
+test("a failed Allowlist request does not spend the Verification code", async () => {
+  const { t, asAdmin, event } = await setUp();
+  await configure(asAdmin);
+  fetchMock.mockImplementation(() => Promise.reject(new Error("down")));
+
+  for (let i = 0; i < 8; i += 1) {
+    await expect(register(t, event)).resolves.toEqual({ kind: "allowlist-unavailable" });
+  }
+
+  expect((await rows(t)).verificationCodes.every((code) => code.failedAttempts === 0)).toBe(true);
 });
 
 test("a rejected email gets no Waitlist Entry and no Checkout", async () => {

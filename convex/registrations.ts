@@ -129,7 +129,13 @@ export const completeRegistration = zInternalMutation({
       return { kind: "already-registered" as const };
     }
 
-    const gate = await allowlistGate(ctx, event, args.attendeeEmail, allowlistRevision);
+    const gate = await allowlistGate(
+      ctx,
+      event,
+      args.attendeeEmail,
+      check.verificationCodeId,
+      allowlistRevision,
+    );
 
     if (gate) return gate;
 

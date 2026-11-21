@@ -6,7 +6,7 @@ import { convexTest } from "convex-test";
 import { afterEach, beforeEach, expect, test, vi } from "vite-plus/test";
 import { z } from "zod";
 import { api, internal } from "@/convex/_generated/api";
-import type { Doc } from "@/convex/_generated/dataModel";
+import type { Doc, Id } from "@/convex/_generated/dataModel";
 import { altchaSecretsFor, ALTCHA_CHALLENGE_TTL_MS } from "@/convex/lib/altcha";
 import schema from "@/convex/schema";
 import {
@@ -379,7 +379,7 @@ test("code requests keep to the per-Event limit and the deployment-wide cap", as
       eventSlug,
       email,
       altcha: await solvedAltcha(),
-      requester: { address: email, network: email },
+      requester: email,
     });
   }
 
@@ -529,16 +529,31 @@ test("another visitor cannot spend someone's code allowance or lock their code",
   });
 });
 
+const REQUESTER_BURST = 60;
+
+async function eventSlugs(t: TestConvexApp, orgId: Id<"organizations">, count: number) {
+  return await t.run(
+    async (ctx) =>
+      await Promise.all(
+        Array.from(
+          { length: count },
+          async (_, index) => (await insertEvent(ctx, { orgId, slug: `budget-${index}` })).slug,
+        ),
+      ),
+  );
+}
+
 test("one requester cannot spend the deployment's code budget", async () => {
   const { t, event } = await setUp();
+  const slugs = await eventSlugs(t, event.orgId, 2);
   const flooder = "192.0.2.77";
 
-  for (let index = 0; index < 20; index += 1) {
-    await sendCode(t, event.slug, `target${index}@example.com`, { requester: flooder });
+  for (let index = 0; index < REQUESTER_BURST; index += 1) {
+    await sendCode(t, slugs[index % 2], `target${index}@example.com`, { requester: flooder });
   }
 
   await expect(
-    sendCode(t, event.slug, "target20@example.com", { requester: flooder }),
+    sendCode(t, event.slug, "one-more@example.com", { requester: flooder }),
   ).rejects.toThrow("Too many codes were requested from your network");
 
   await expect(sendCode(t, event.slug, "bystander@example.com")).resolves.toMatchObject({
@@ -546,22 +561,23 @@ test("one requester cannot spend the deployment's code budget", async () => {
   });
 });
 
-test("addresses in one IPv6 /64 share one requester budget", async () => {
+test("every /64 inside one IPv6 /48 shares one requester budget", async () => {
   const { t, event } = await setUp();
+  const slugs = await eventSlugs(t, event.orgId, 2);
 
-  for (let index = 1; index <= 20; index += 1) {
-    await sendCode(t, event.slug, `v6-${index}@example.com`, {
-      requester: `2001:db8:0:1::${index.toString(16)}`,
+  for (let index = 0; index < REQUESTER_BURST; index += 1) {
+    await sendCode(t, slugs[index % 2], `v6-${index}@example.com`, {
+      requester: `2001:db8:5:${(index + 1).toString(16)}::1`,
     });
   }
 
   await expect(
-    sendCode(t, event.slug, "v6-more@example.com", { requester: "2001:DB8:0:1:ffff::1" }),
+    sendCode(t, event.slug, "v6-more@example.com", { requester: "2001:DB8:5:ff00::1" }),
   ).rejects.toThrow("Too many codes were requested from your network");
 
   await expect(
-    sendCode(t, event.slug, "other-subnet@example.com", { requester: "2001:db8:0:2::1" }),
-  ).resolves.toMatchObject({ email: "other-subnet@example.com" });
+    sendCode(t, event.slug, "other-network@example.com", { requester: "2001:db8:6::1" }),
+  ).resolves.toMatchObject({ email: "other-network@example.com" });
 });
 
 test("four /64s inside one IPv6 /48 share one allowance for a recipient", async () => {
@@ -585,22 +601,25 @@ test("four /64s inside one IPv6 /48 share one allowance for a recipient", async 
 
 test("a client-chosen IP header does not buy a fresh requester budget", async () => {
   const { t, event } = await setUp();
+  const slugs = await eventSlugs(t, event.orgId, 2);
 
   async function forged(index: number) {
     return await t.fetch(VERIFICATION_CODE_REQUEST_PATH, {
       method: "POST",
       headers: { "content-type": "application/json", "x-huia-client-ip": `10.0.0.${index}` },
       body: JSON.stringify({
-        eventSlug: event.slug,
+        eventSlug: slugs[index % 2],
         email: `forged${index}@example.com`,
         altcha: await solvedAltcha(),
       }),
     });
   }
 
-  for (let index = 0; index < 20; index += 1) expect((await forged(index)).status).toBe(200);
+  for (let index = 0; index < REQUESTER_BURST; index += 1) {
+    expect((await forged(index)).status).toBe(200);
+  }
 
-  const refused = await forged(20);
+  const refused = await forged(REQUESTER_BURST);
 
   expect(refused.status).toBe(400);
   expect(verificationCodeRequestRefusedSchema.parse(await refused.json()).message).toMatch(

@@ -6,21 +6,15 @@ import { requireAuthSecret } from "@/convex/auth";
 import { isEmailConfigured } from "@/convex/lib/resend";
 import { clientIpHeaderName } from "@/shared/auth";
 import { convexErrorMessageSchema } from "@/shared/convex-error";
-import type { Requester } from "@/convex/lib/verificationCodes";
 import { verificationCodeRequestSchema } from "@/shared/verification-code";
 
 const NO_TRUSTED_REQUESTER = "no-trusted-ip";
-const REQUESTER_NETWORK_IPV6_PREFIX = 48;
+const REQUESTER_IPV6_PREFIX = 48;
 
-function requesterOf(clientIp: string | undefined): Requester {
-  if (!clientIp || !isValidIP(clientIp)) {
-    return { address: NO_TRUSTED_REQUESTER, network: NO_TRUSTED_REQUESTER };
-  }
-
-  return {
-    address: normalizeIP(clientIp),
-    network: normalizeIP(clientIp, { ipv6Subnet: REQUESTER_NETWORK_IPV6_PREFIX }),
-  };
+function requesterOf(clientIp: string | undefined): string {
+  return clientIp && isValidIP(clientIp)
+    ? normalizeIP(clientIp, { ipv6Subnet: REQUESTER_IPV6_PREFIX })
+    : NO_TRUSTED_REQUESTER;
 }
 
 function refused(message: string, status = 400): Response {

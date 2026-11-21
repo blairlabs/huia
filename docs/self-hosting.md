@@ -87,7 +87,7 @@ Sign-in also needs two random values of at least 32 characters on the Convex dep
 └── cloudflared/      compose.yaml and .env with the tunnel token (tunnel only)
 ```
 
-Each directory is a Compose project on a shared `proxy` network, in the same layout as [uoacys/infra](https://github.com/uoacys/infra). If you already run Caddy and a tunnel that way, copy `deploy/huia` into that repository instead and add a site for `huia:3000` that copies the `reverse_proxy` block in `deploy/caddy/Caddyfile`, including `header_up -Cf-Connecting-Ip`. Huia trusts that header as the visitor's address for sign-in and Verification code limits, so a site that passes it through lets a visitor choose their own address.
+Each directory is a Compose project on a shared `proxy` network, in the same layout as [uoacys/infra](https://github.com/uoacys/infra). If you already run Caddy and a tunnel that way, copy `deploy/huia` into that repository instead and route traffic to `huia:3000`. Huia trusts the `CF-Connecting-IP` header as the visitor's address for sign-in and Verification code limits. A public-facing Caddy must strip it, as the `reverse_proxy` block in `deploy/caddy/Caddyfile` does with `header_up -Cf-Connecting-Ip`. A Cloudflare tunnel should route straight to `huia:3000`, as the bundled tunnel does, so Cloudflare's own header reaches Huia.
 
 ## Container environment
 

@@ -48,7 +48,11 @@ import {
 } from "@/convex/lib/tablePages";
 import { checkInFilterSchema, participantSortSchema, sortOrderSchema } from "@/shared/table-page";
 import type { ParticipantSort } from "@/shared/table-page";
-import { answerHasValue, participantAnswersSchema } from "@/shared/participant-answers";
+import {
+  answerHasValue,
+  participantAnswersSchema,
+  storedAnswerValue,
+} from "@/shared/participant-answers";
 import { personEmailSchema, personNameSchema, personSchema } from "@/shared/person";
 import { zid, zodToConvex } from "convex-helpers/server/zod4";
 import {
@@ -365,7 +369,7 @@ export const importByRegistrationId = mutation({
           fieldValues[field._id] = {
             labelSnapshot: field.label,
             typeSnapshot: field.type,
-            value: raw,
+            value: storedAnswerValue(raw),
           };
         }
 
@@ -459,7 +463,7 @@ export const importBatch = mutation({
             fieldValues[field._id] = {
               labelSnapshot: field.label,
               typeSnapshot: field.type,
-              value: raw ?? null,
+              value: storedAnswerValue(raw),
             };
           }
         }
@@ -676,7 +680,7 @@ export const update = zMutation({
       fieldValues[field._id] = {
         labelSnapshot: field.label,
         typeSnapshot: field.type,
-        value: raw === undefined ? null : raw,
+        value: storedAnswerValue(raw),
       };
     }
 

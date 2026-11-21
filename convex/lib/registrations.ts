@@ -8,6 +8,7 @@ import {
   PARTICIPANT_ANSWERS_TOTAL_MESSAGE,
   type ParticipantAnswerValue,
   participantAnswerError,
+  storedAnswerValue,
 } from "@/shared/participant-answers";
 import { validationError } from "@/convex/lib/zodMutations";
 import { incrementFieldAnswerCountsFromValues } from "@/convex/lib/participantFieldAnswerCounts";
@@ -66,7 +67,7 @@ export function buildFieldValuesFromFields(
     fieldValues[field._id] = {
       labelSnapshot: field.label,
       typeSnapshot: field.type,
-      value: raw === undefined ? null : raw,
+      value: storedAnswerValue(raw),
     };
   }
 

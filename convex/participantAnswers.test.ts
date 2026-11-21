@@ -560,3 +560,57 @@ test("the form shows the total-budget error on the last answered field", async (
     [["answers", ids[2]], PARTICIPANT_ANSWERS_TOTAL_MESSAGE],
   ]);
 });
+
+test("a CSV merge cannot push a Registration's kept answers past the total budget", async () => {
+  const { t, event, registration, asAdmin, textId } = await setUpEventWithFields();
+  const fieldIds = [textId, ...(await addTextareaFields(t, event._id, ["Notes", "Access"]))];
+
+  await asAdmin.mutation(api.registrations.update, {
+    registrationId: registration._id,
+    attendeeName: registration.attendeeName,
+    attendeeEmail: registration.attendeeEmail,
+    checkedIn: false,
+    answers: answersNear(fieldIds, 0),
+  });
+
+  const merge = (lastAnswerLength: number) =>
+    asAdmin.mutation(api.registrations.importByRegistrationId, {
+      eventId: event._id,
+      rows: [
+        {
+          rowNumber: 2,
+          registrationId: registration._id,
+          answers: { [fieldIds[2]]: "C".repeat(lastAnswerLength) },
+        },
+      ],
+    });
+
+  await expect(merge(LAST_AT_BUDGET + 1)).resolves.toEqual({
+    imported: 0,
+    failed: [{ rowNumber: 2, email: "", reason: PARTICIPANT_ANSWERS_TOTAL_MESSAGE }],
+  });
+  await expect(merge(LAST_AT_BUDGET)).resolves.toMatchObject({ imported: 1, failed: [] });
+});
+
+test("a blank answer is stored as no answer, so it never counts toward the total", async () => {
+  const { t, event, textId } = await setUpEventWithFields();
+
+  await registerVerified(t, {
+    eventSlug: event.slug,
+    attendeeName: "Ana Ngata",
+    attendeeEmail: "blank@example.com",
+    answers: { [textId]: " ".repeat(PARTICIPANT_ANSWER_MAX_CHARS) },
+  });
+
+  const stored = await t.run(
+    async (ctx) =>
+      await ctx.db
+        .query("registrations")
+        .withIndex("by_event_and_email", (q) =>
+          q.eq("eventId", event._id).eq("attendeeEmail", "blank@example.com"),
+        )
+        .unique(),
+  );
+
+  expect(stored?.fieldValues[textId]?.value).toBeNull();
+});

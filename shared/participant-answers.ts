@@ -73,8 +73,16 @@ export function participantAnswerError(
 
 export const PARTICIPANT_ANSWERS_TOTAL_MESSAGE = `Answers must be ${PARTICIPANT_ANSWERS_TOTAL_MAX_CHARS} characters or fewer in total`;
 
+export function storedAnswerValue(raw: ParticipantAnswerValue | undefined): ParticipantAnswerValue {
+  if (raw === undefined || raw === true || raw === false) return raw ?? null;
+
+  return raw === null || raw.trim() === "" ? null : raw;
+}
+
 function answerTextLength(raw: ParticipantAnswerValue | undefined): number {
-  return raw === undefined || raw === null || raw === true || raw === false ? 0 : raw.length;
+  const stored = storedAnswerValue(raw);
+
+  return stored === null || stored === true || stored === false ? 0 : stored.length;
 }
 
 export function answersExceedTotal(values: Iterable<ParticipantAnswerValue | undefined>): boolean {

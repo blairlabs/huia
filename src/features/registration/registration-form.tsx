@@ -256,6 +256,7 @@ export function RegistrationForm({
   const [checkingCode, setCheckingCode] = useState(false);
 
   function setStep(next: RegistrationStep) {
+    if (next.kind === "details") setDiscountCodeRefusal(form, undefined);
     setStepState(next);
     onVerifyingChange(next.kind !== "details");
   }

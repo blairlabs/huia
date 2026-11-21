@@ -124,7 +124,13 @@ export function VerificationCodeStep({
             >
               {resending ? "Sending…" : "Send a new code"}
             </Button>
-            <Button type="button" variant="ghost" size="sm" onClick={onChangeEmail}>
+            <Button
+              type="button"
+              variant="ghost"
+              size="sm"
+              disabled={verifying}
+              onClick={onChangeEmail}
+            >
               Use another email
             </Button>
           </Row>

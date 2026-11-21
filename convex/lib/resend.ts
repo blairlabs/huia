@@ -54,8 +54,17 @@ export function getEmailFromAddress(): string {
   return env.EMAIL_FROM ?? "tickets@events.local";
 }
 
+function formatRecipient(name: string | undefined, address: string): string {
+  const displayName = name?.replaceAll(/\p{Cc}/gu, " ").trim();
+
+  if (!displayName) return address;
+
+  return `"${displayName.replaceAll(/[\\"]/g, String.raw`\$&`)}" <${address}>`;
+}
+
 export type OutgoingEmail = {
   to: string;
+  toName?: string;
   replyTo: string | null;
   subject: string;
   html: string;
@@ -73,6 +82,7 @@ export async function sendEmail(
   const from = getEmailFromAddress();
   const transport = emailTransport();
   const idempotencyKey = emailIdempotencyKey(email.seed);
+  const recipient = formatRecipient(email.toName, email.to);
 
   const suppression: Doc<"emailSuppressions"> | null = await ctx.runQuery(
     internal.lib.emailSuppressions.find,
@@ -86,7 +96,7 @@ export async function sendEmail(
       return {
         resendEmailId: await resend.sendEmail(ctx, {
           from,
-          to: email.to,
+          to: recipient,
           replyTo: email.replyTo ? [email.replyTo] : undefined,
           subject: email.subject,
           html: email.html,
@@ -97,7 +107,7 @@ export async function sendEmail(
       return {
         devOutboxId: await ctx.runMutation(internal.dev.outbox.capture, {
           from,
-          to: email.to,
+          to: recipient,
           replyTo: email.replyTo ?? undefined,
           subject: email.subject,
           html: email.html,

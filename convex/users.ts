@@ -1,4 +1,6 @@
+import { HOUR, RateLimiter } from "@convex-dev/rate-limiter";
 import { ConvexError, v } from "convex/values";
+import { components } from "@/convex/_generated/api";
 import type { Id } from "@/convex/_generated/dataModel";
 import { mutation, query } from "@/convex/_generated/server";
 import type { MutationCtx } from "@/convex/_generated/server";
@@ -9,6 +11,10 @@ import { applyIdentity } from "@/convex/lib/users";
 import { pendingUploadExpiresAt } from "@/convex/uploads";
 import { zMutation } from "@/convex/lib/zodMutations";
 import { updateProfileArgs } from "@/shared/users";
+
+const avatarUploads = new RateLimiter(components.rateLimiter, {
+  avatarUploadUrl: { kind: "token bucket", rate: 10, period: HOUR, capacity: 10 },
+});
 
 export const current = query({
   args: {},
@@ -70,6 +76,9 @@ export const generateAvatarUploadUrl = mutation({
   args: {},
   handler: async (ctx) => {
     const user = await requireUser(ctx);
+    const minted = await avatarUploads.limit(ctx, "avatarUploadUrl", { key: user._id });
+
+    if (!minted.ok) throw new ConvexError("Too many avatar uploads. Try again later.");
     const existing = await getAvatarUpload(ctx, user._id);
 
     if (existing?.pendingStorageId) {
@@ -112,6 +121,8 @@ export const registerAvatarStorage = mutation({
     if (await isStorageInUse(ctx, storageId, ownPendingUpload(uploadId))) {
       throw new ConvexError("Avatar upload is not valid for this user");
     }
+
+    await validateImageStorage(ctx, storageId, ICON_MAX_BYTES);
 
     if (upload.pendingStorageId && upload.pendingStorageId !== storageId) {
       await deleteAvatarStorageIfUnused(ctx, upload.pendingStorageId, ownPendingUpload(uploadId));

@@ -440,6 +440,11 @@ export default defineSchema({
     .index("by_pending_storage", ["pendingStorageId"])
     .index("by_pending_expires_at", ["pendingExpiresAt"]),
 
+  orphanedStorageSweeps: defineTable({
+    sweptThrough: v.number(),
+    pass: v.optional(v.object({ cutoff: v.number(), cursor: v.string() })),
+  }),
+
   userAvatarUploads: defineTable({
     userId: v.id("users"),
     pendingStorageId: v.optional(v.id("_storage")),

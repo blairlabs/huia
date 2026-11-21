@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { randomToken } from "@/shared/random-token";
 
 export const VERIFICATION_CODE_LENGTH = 6;
 
@@ -30,4 +31,27 @@ export function newVerificationCode(): string {
   const value = new DataView(bytes.buffer, bytes.byteOffset, bytes.byteLength).getUint32(0);
 
   return String(value % VERIFICATION_CODE_MODULUS).padStart(VERIFICATION_CODE_LENGTH, "0");
+}
+
+export const VERIFICATION_CODE_REQUEST_PATH = "/api/verification-code";
+
+export const VERIFICATION_CODE_REQUEST_MAX_BYTES = 16 * 1024;
+
+export const verificationCodeRequestSchema = z.object({
+  eventSlug: z.string(),
+  email: z.string(),
+  altcha: z.string(),
+});
+
+export const verificationCodeSentSchema = z.object({
+  email: z.string(),
+  verificationRequest: z.string(),
+});
+
+export type VerificationCodeSent = z.infer<typeof verificationCodeSentSchema>;
+
+export const verificationCodeRequestRefusedSchema = z.object({ message: z.string() });
+
+export function newVerificationRequest(): string {
+  return randomToken(32);
 }

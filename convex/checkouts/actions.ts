@@ -51,6 +51,7 @@ export const createCheckout = action({
     discountCode: v.optional(v.string()),
     submissionKey: v.string(),
     verificationCode: v.string(),
+    verificationRequest: v.string(),
   },
   handler: async (ctx, args): Promise<CreateCheckoutResult> => {
     const prep = await runWithAllowlist(

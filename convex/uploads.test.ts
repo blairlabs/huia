@@ -1,10 +1,16 @@
 /// <reference types="vite/client" />
 import { convexTest } from "convex-test";
-import { expect, test } from "vite-plus/test";
-import { internal } from "@/convex/_generated/api";
+import { register as registerRateLimiter } from "@convex-dev/rate-limiter/test";
+import { afterEach, expect, test, vi } from "vite-plus/test";
+import { api, internal } from "@/convex/_generated/api";
+import type { Id } from "@/convex/_generated/dataModel";
 import schema from "@/convex/schema";
 import { insertAdmin, insertEvent, insertOrganization } from "@/convex/test/huiaFixtures";
-import { deriveUploadStagingState, uploadSweepAction } from "@/convex/uploads";
+import {
+  deriveUploadStagingState,
+  ORPHANED_STORAGE_GRACE_MS,
+  uploadSweepAction,
+} from "@/convex/uploads";
 
 const modules = import.meta.glob(["./**/*.ts", "!./**/*.test.ts"]);
 const NOW = Date.UTC(2026, 0, 1);
@@ -393,8 +399,17 @@ test("a sponsor logo upload keeps storage already claimed by the template", asyn
     storageExists: (await ctx.storage.get(seeded.pendingStorageId)) !== null,
   }));
 
-  expect(state.upload).toBeNull();
+  expect(state.upload?.claimedStorageId).toBe(seeded.pendingStorageId);
+  expect(state.upload?.pendingStorageId).toBeUndefined();
   expect(state.storageExists).toBe(true);
+
+  vi.useFakeTimers();
+  vi.setSystemTime(Date.now() + ORPHANED_STORAGE_GRACE_MS + 60 * 60 * 1000);
+  await t.mutation(internal.uploads.sweepStaleUploads, {});
+
+  expect(
+    await t.run(async (ctx) => (await ctx.storage.get(seeded.pendingStorageId)) !== null),
+  ).toBe(true);
 });
 
 test("a pending upload that has not expired is left alone", async () => {
@@ -424,4 +439,143 @@ test("a pending upload that has not expired is left alone", async () => {
 
   expect(state.upload?.pendingStorageId).toBe(seeded.pendingStorageId);
   expect(state.storageExists).toBe(true);
+});
+
+const HOUR_MS = 60 * 60 * 1000;
+
+afterEach(() => {
+  vi.useRealTimers();
+});
+
+test("the upload sweep deletes files no record claimed once the grace period passes", async () => {
+  vi.useFakeTimers();
+  vi.setSystemTime(NOW);
+  const t = convexTest(schema, modules);
+
+  const seeded = await t.run(async (ctx) => {
+    const org = await insertOrganization(ctx);
+    const event = await insertEvent(ctx, { orgId: org._id });
+    const { user } = await insertAdmin(ctx, org._id);
+    const orphan = await ctx.storage.store(new Blob(["avatar upload nobody registered"]));
+    const avatar = await ctx.storage.store(new Blob(["committed avatar"]));
+    const banner = await ctx.storage.store(new Blob(["committed banner"]));
+    const logo = await ctx.storage.store(new Blob(["committed logo"]));
+    const icon = await ctx.storage.store(new Blob(["committed icon"]));
+    const pending = await ctx.storage.store(new Blob(["avatar upload still pending"]));
+
+    await ctx.db.patch("users", user._id, { avatarStorageId: avatar });
+    await ctx.db.patch("events", event._id, { bannerStorageId: banner });
+    await ctx.db.patch("organizations", org._id, { logoStorageId: logo, iconStorageId: icon });
+    await ctx.db.insert("userAvatarUploads", {
+      userId: user._id,
+      pendingStorageId: pending,
+      pendingExpiresAt: NOW + 2 * ORPHANED_STORAGE_GRACE_MS,
+      updatedAt: NOW,
+    });
+
+    return { orphan, kept: [avatar, banner, logo, icon, pending] };
+  });
+
+  const stored = async (ids: Id<"_storage">[]) =>
+    await t.run(
+      async (ctx) =>
+        await Promise.all(
+          ids.map(async (id) => (await ctx.db.system.get("_storage", id)) !== null),
+        ),
+    );
+
+  vi.setSystemTime(NOW + 2 * HOUR_MS);
+  await t.mutation(internal.uploads.sweepStaleUploads, {});
+  expect(await stored([seeded.orphan])).toEqual([true]);
+
+  const later = await t.run(async (ctx) => await ctx.storage.store(new Blob(["later orphan"])));
+
+  vi.setSystemTime(NOW + ORPHANED_STORAGE_GRACE_MS + HOUR_MS);
+  await t.mutation(internal.uploads.sweepStaleUploads, {});
+  expect(await stored([seeded.orphan, later])).toEqual([false, true]);
+  expect(await stored(seeded.kept)).toEqual([true, true, true, true, true]);
+
+  vi.setSystemTime(NOW + ORPHANED_STORAGE_GRACE_MS + 3 * HOUR_MS);
+  await t.mutation(internal.uploads.sweepStaleUploads, {});
+  expect(await stored([later])).toEqual([false]);
+  expect(await stored(seeded.kept)).toEqual([true, true, true, true, true]);
+});
+
+test("the orphaned file sweep reaches files past a full batch of live ones", async () => {
+  vi.useFakeTimers();
+  vi.setSystemTime(NOW);
+  const t = convexTest(schema, modules);
+
+  const seeded = await t.run(async (ctx) => {
+    const org = await insertOrganization(ctx);
+    const live = [];
+
+    for (let index = 0; index < 51; index += 1) {
+      const storageId = await ctx.storage.store(new Blob([`banner ${index}`]));
+      const event = await insertEvent(ctx, { orgId: org._id });
+
+      await ctx.db.patch("events", event._id, { bannerStorageId: storageId });
+      live.push(storageId);
+    }
+
+    return { live, orphan: await ctx.storage.store(new Blob(["orphan after the batch"])) };
+  });
+
+  vi.setSystemTime(NOW + ORPHANED_STORAGE_GRACE_MS + HOUR_MS);
+  await t.mutation(internal.uploads.sweepStaleUploads, {});
+  await t.mutation(internal.uploads.sweepStaleUploads, {});
+
+  const remaining = await t.run(async (ctx) => ({
+    orphan: await ctx.db.system.get("_storage", seeded.orphan),
+    live: await Promise.all(seeded.live.map(async (id) => await ctx.db.system.get("_storage", id))),
+  }));
+
+  expect(remaining.orphan).toBeNull();
+  expect(remaining.live.every((file) => file !== null)).toBe(true);
+});
+
+test("a signed-in user can mint 10 avatar upload URLs at once, then one every six minutes", async () => {
+  vi.useFakeTimers();
+  vi.setSystemTime(NOW);
+  const t = convexTest(schema, modules);
+  registerRateLimiter(t);
+  const nonMember = t.withIdentity({ subject: "non-member" });
+
+  await nonMember.mutation(api.users.ensureCurrent, {});
+
+  for (let minted = 0; minted < 10; minted += 1) {
+    await nonMember.mutation(api.users.generateAvatarUploadUrl, {});
+  }
+
+  await expect(nonMember.mutation(api.users.generateAvatarUploadUrl, {})).rejects.toThrow(
+    "Too many avatar uploads",
+  );
+
+  vi.advanceTimersByTime(6 * 60 * 1000);
+  await nonMember.mutation(api.users.generateAvatarUploadUrl, {});
+  await expect(nonMember.mutation(api.users.generateAvatarUploadUrl, {})).rejects.toThrow(
+    "Too many avatar uploads",
+  );
+});
+
+test("an avatar upload that isn't a small image can't be registered to keep it alive", async () => {
+  const t = convexTest(schema, modules);
+  registerRateLimiter(t);
+  const nonMember = t.withIdentity({ subject: "non-member" });
+
+  await nonMember.mutation(api.users.ensureCurrent, {});
+
+  const { uploadId } = await nonMember.mutation(api.users.generateAvatarUploadUrl, {});
+
+  const notAnImage = await t.run(
+    async (ctx) => await ctx.storage.store(new Blob(["x".repeat(589_824)], { type: "text/plain" })),
+  );
+
+  await expect(
+    nonMember.mutation(api.users.registerAvatarStorage, { uploadId, storageId: notAnImage }),
+  ).rejects.toThrow("Image must be under");
+
+  const upload = await t.run(async (ctx) => await ctx.db.get("userAvatarUploads", uploadId));
+
+  expect(upload?.pendingStorageId).toBeUndefined();
 });

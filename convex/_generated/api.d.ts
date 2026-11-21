@@ -82,6 +82,7 @@ import type * as lib_tablePages from "../lib/tablePages.js";
 import type * as lib_totp from "../lib/totp.js";
 import type * as lib_totpConstants from "../lib/totpConstants.js";
 import type * as lib_users from "../lib/users.js";
+import type * as lib_verificationCodeRequests from "../lib/verificationCodeRequests.js";
 import type * as lib_verificationCodes from "../lib/verificationCodes.js";
 import type * as lib_waitlistEmails from "../lib/waitlistEmails.js";
 import type * as lib_zodMutations from "../lib/zodMutations.js";
@@ -194,6 +195,7 @@ declare const fullApi: ApiFromModules<{
   "lib/totp": typeof lib_totp;
   "lib/totpConstants": typeof lib_totpConstants;
   "lib/users": typeof lib_users;
+  "lib/verificationCodeRequests": typeof lib_verificationCodeRequests;
   "lib/verificationCodes": typeof lib_verificationCodes;
   "lib/waitlistEmails": typeof lib_waitlistEmails;
   "lib/zodMutations": typeof lib_zodMutations;

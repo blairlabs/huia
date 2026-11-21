@@ -64,7 +64,7 @@ These Convex environment variables hold the settings, so you can also set them w
 
 `AUTHENTIK_ISSUER` and `AUTHENTIK_CLIENT_ID` still work in place of the first two.
 
-Sign-in also needs two random values of at least 32 characters on the Convex deployment: `BETTER_AUTH_SECRET`, which signs sessions, and `AUTH_PROXY_SECRET`, which the web container also gets as `HUIA_AUTH_PROXY_SECRET` so Convex can trust the client address it forwards for rate limiting. `huia setup` sets both. On a deployment set up by hand, run `openssl rand -hex 32 | npx convex env set BETTER_AUTH_SECRET`, do the same for `AUTH_PROXY_SECRET`, and give the container the same proxy value. Without them, sign-in refuses to start.
+Sign-in also needs two random values of at least 32 characters on the Convex deployment: `BETTER_AUTH_SECRET`, which signs sessions, and `AUTH_PROXY_SECRET`, which the web container also gets as `HUIA_AUTH_PROXY_SECRET` so Convex can trust the client address it forwards to rate-limit sign-in and Verification code emails. `huia setup` sets both. On a deployment set up by hand, run `openssl rand -hex 32 | npx convex env set BETTER_AUTH_SECRET`, do the same for `AUTH_PROXY_SECRET`, and give the container the same proxy value. Without them, sign-in refuses to start. If the container's `HUIA_AUTH_PROXY_SECRET` is missing or doesn't match, Convex refuses every Verification code request, so public registration, waitlist and checkout stop working until it matches.
 
 ## Day to day
 
@@ -87,7 +87,7 @@ Sign-in also needs two random values of at least 32 characters on the Convex dep
 └── cloudflared/      compose.yaml and .env with the tunnel token (tunnel only)
 ```
 
-Each directory is a Compose project on a shared `proxy` network, in the same layout as [uoacys/infra](https://github.com/uoacys/infra). If you already run Caddy and a tunnel that way, copy `deploy/huia` into that repository instead and add a site for `huia:3000`.
+Each directory is a Compose project on a shared `proxy` network, in the same layout as [uoacys/infra](https://github.com/uoacys/infra). If you already run Caddy and a tunnel that way, copy `deploy/huia` into that repository instead and route traffic to `huia:3000`. Huia trusts the `CF-Connecting-IP` header as the visitor's address for sign-in and Verification code limits. A public-facing Caddy must strip it, as the `reverse_proxy` block in `deploy/caddy/Caddyfile` does with `header_up -Cf-Connecting-Ip`. A Cloudflare tunnel should route straight to `huia:3000`, as the bundled tunnel does, so Cloudflare's own header reaches Huia.
 
 ## Container environment
 

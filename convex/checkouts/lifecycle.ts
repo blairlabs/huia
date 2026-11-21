@@ -526,6 +526,7 @@ export const prepare = internalMutation({
     discountCode: v.optional(v.string()),
     submissionKey: v.string(),
     verificationCode: v.string(),
+    verificationRequest: v.string(),
     allowlistRevision: v.union(v.number(), v.null()),
   },
   handler: async (ctx, args) => {
@@ -539,6 +540,7 @@ export const prepare = internalMutation({
       eventId: draft.event._id,
       email: draft.email,
       code: parseOrThrow(verificationCodeSchema, args.verificationCode),
+      request: args.verificationRequest,
     });
 
     if (check.kind === "code-rejected") return check;

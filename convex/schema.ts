@@ -440,6 +440,11 @@ export default defineSchema({
     .index("by_pending_storage", ["pendingStorageId"])
     .index("by_pending_expires_at", ["pendingExpiresAt"]),
 
+  orphanedStorageSweeps: defineTable({
+    sweptThrough: v.number(),
+    pass: v.optional(v.object({ cutoff: v.number(), cursor: v.string() })),
+  }),
+
   userAvatarUploads: defineTable({
     userId: v.id("users"),
     pendingStorageId: v.optional(v.id("_storage")),
@@ -603,11 +608,12 @@ export default defineSchema({
   verificationCodes: defineTable({
     eventId: v.id("events"),
     email: v.string(),
+    requestHash: v.string(),
     codeHash: v.string(),
     failedAttempts: v.number(),
     expiresAt: v.number(),
   })
-    .index("by_event_and_email", ["eventId", "email"])
+    .index("by_request_hash", ["requestHash"])
     .index("by_expires_at", ["expiresAt"]),
 
   altchaSecrets: defineTable({

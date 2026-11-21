@@ -6,6 +6,7 @@ import type { MutationCtx } from "@/convex/_generated/server";
 import { isStorageInUse } from "@/convex/lib/storageReferences";
 
 export const PENDING_UPLOAD_TTL_MS = 60 * 60 * 1000;
+export const ORPHANED_STORAGE_GRACE_MS = 24 * 60 * 60 * 1000;
 const SWEEP_BATCH = 50;
 
 export function pendingUploadExpiresAt(now = Date.now()) {
@@ -155,15 +156,24 @@ async function sweepSponsorLogoUploads(ctx: MutationCtx, now: number) {
   for (const upload of uploads) {
     const template = await ctx.db.get("printableTemplates", upload.templateId);
 
+    const templateUses = (storageId: Id<"_storage"> | undefined) =>
+      template?.sponsorLogos.some((logo) => logo.storageId === storageId) ?? false;
+
     await applyUploadSweep(ctx, deriveUploadStagingState(upload), {
       retention: "keep-claimed",
-      isStorageCommitted: (storageId) =>
-        template?.sponsorLogos.some((logo) => logo.storageId === storageId) ?? false,
+      isStorageCommitted: templateUses,
       retainRow: async () => {
         await ctx.db.patch("printableSponsorLogoUploads", upload._id, clearedPendingUpload(now));
       },
       removeRow: async () => {
-        await ctx.db.delete("printableSponsorLogoUploads", upload._id);
+        if (templateUses(upload.pendingStorageId)) {
+          await ctx.db.patch("printableSponsorLogoUploads", upload._id, {
+            ...clearedPendingUpload(now),
+            claimedStorageId: upload.pendingStorageId,
+          });
+        } else {
+          await ctx.db.delete("printableSponsorLogoUploads", upload._id);
+        }
       },
     });
   }
@@ -197,6 +207,35 @@ async function sweepUserAvatarUploads(ctx: MutationCtx, now: number) {
   return uploads.length === SWEEP_BATCH;
 }
 
+async function sweepOrphanedStorage(ctx: MutationCtx) {
+  const now = Date.now();
+  const sweep = await ctx.db.query("orphanedStorageSweeps").first();
+  const sweptThrough = sweep?.sweptThrough ?? 0;
+  const cutoff = sweep?.pass?.cutoff ?? now - ORPHANED_STORAGE_GRACE_MS;
+
+  if (cutoff <= sweptThrough) return false;
+
+  const page = await ctx.db.system
+    .query("_storage")
+    .withIndex("by_creation_time", (q) =>
+      q.gte("_creationTime", sweptThrough).lt("_creationTime", cutoff),
+    )
+    .paginate({ cursor: sweep?.pass?.cursor ?? null, numItems: SWEEP_BATCH });
+
+  for (const file of page.page) {
+    if (!(await isStorageInUse(ctx, file._id))) await ctx.storage.delete(file._id);
+  }
+
+  const next = page.isDone
+    ? { sweptThrough: cutoff, pass: undefined }
+    : { sweptThrough, pass: { cutoff, cursor: page.continueCursor } };
+
+  if (sweep) await ctx.db.patch("orphanedStorageSweeps", sweep._id, next);
+  else await ctx.db.insert("orphanedStorageSweeps", next);
+
+  return !page.isDone;
+}
+
 export const sweepStaleUploads = internalMutation({
   args: { now: v.optional(v.number()) },
   handler: async (ctx, { now: requestedNow }) => {
@@ -207,6 +246,7 @@ export const sweepStaleUploads = internalMutation({
       await sweepOrgBrandingUploads(ctx, now),
       await sweepUserAvatarUploads(ctx, now),
       await sweepSponsorLogoUploads(ctx, now),
+      await sweepOrphanedStorage(ctx),
     ].some(Boolean);
 
     if (needsMore) {

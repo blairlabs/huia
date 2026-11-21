@@ -4,8 +4,9 @@ import { createChallenge, solveChallenge } from "altcha-lib";
 import { deriveKey } from "altcha-lib/algorithms/web/pbkdf2";
 import { convexTest } from "convex-test";
 import { afterEach, beforeEach, expect, test, vi } from "vite-plus/test";
+import { z } from "zod";
 import { api, internal } from "@/convex/_generated/api";
-import type { Doc } from "@/convex/_generated/dataModel";
+import type { Doc, Id } from "@/convex/_generated/dataModel";
 import { altchaSecretsFor, ALTCHA_CHALLENGE_TTL_MS } from "@/convex/lib/altcha";
 import schema from "@/convex/schema";
 import {
@@ -15,19 +16,26 @@ import {
   nextSubmissionKey,
   type TestConvexApp,
 } from "@/convex/test/huiaFixtures";
+import { clientIpHeaderName } from "@/shared/auth";
 import {
   VERIFICATION_CODE_MAX_FAILED_ATTEMPTS,
   VERIFICATION_CODE_REJECTION_MESSAGES,
+  VERIFICATION_CODE_REQUEST_PATH,
   VERIFICATION_CODE_TTL_MS,
+  verificationCodeRequestRefusedSchema,
+  verificationCodeSentSchema,
 } from "@/shared/verification-code";
 import { personIndexFields } from "@/convex/lib/tablePages";
 
 const modules = import.meta.glob(["./**/*.ts", "!./**/*.test.ts"]);
 
 const ALTCHA_TEST_SECRET = "altcha-test-secret";
+const PROXY_SECRET = "proxy-secret-proxy-secret-proxy-secret";
+const VISITOR = "198.51.100.10";
 
 beforeEach(() => {
   vi.stubEnv("CONVEX_CLOUD_URL", "http://127.0.0.1:3210");
+  vi.stubEnv("AUTH_PROXY_SECRET", PROXY_SECRET);
   vi.stubEnv("RESEND_API_KEY", "");
   vi.useFakeTimers();
   vi.setSystemTime(new Date("2026-10-28T09:00:00.000Z"));
@@ -72,35 +80,65 @@ async function solvedAltcha(expiresInMs = ALTCHA_CHALLENGE_TTL_MS): Promise<stri
 }
 
 async function outbox(t: TestConvexApp): Promise<Doc<"devOutbox">[]> {
+  await t.finishAllScheduledFunctions(vi.runAllTimers);
+
   return await t.run(async (ctx) => await ctx.db.query("devOutbox").take(50));
 }
 
-async function requestCode(t: TestConvexApp, eventSlug: string, email: string): Promise<string> {
-  await t.action(api.verificationCodeEmail.send, {
-    eventSlug,
-    email,
-    altcha: await solvedAltcha(),
+type Verification = { verificationCode: string; verificationRequest: string };
+
+async function sendCode(
+  t: TestConvexApp,
+  eventSlug: string,
+  email: string,
+  { requester = VISITOR, altcha }: { requester?: string | null; altcha?: string } = {},
+) {
+  const headers = new Headers({ "content-type": "application/json" });
+
+  headers.set(clientIpHeaderName(PROXY_SECRET), requester ?? "");
+
+  const response = await t.fetch(VERIFICATION_CODE_REQUEST_PATH, {
+    method: "POST",
+    headers,
+    body: JSON.stringify({ eventSlug, email, altcha: altcha ?? (await solvedAltcha()) }),
   });
 
-  const sent = (await outbox(t)).findLast((message) => message.to === email);
-  const code = sent?.subject.match(/^\d{6}/u)?.[0];
+  const body: unknown = await response.json();
 
-  if (!code) throw new Error(`No Verification code was emailed to ${email}`);
+  if (!response.ok) throw new Error(verificationCodeRequestRefusedSchema.parse(body).message);
 
-  return code;
+  return verificationCodeSentSchema.parse(body);
 }
 
-function wrongCode(code: string): string {
-  return code === "000000" ? "111111" : "000000";
+async function requestCode(
+  t: TestConvexApp,
+  eventSlug: string,
+  email: string,
+  options: { requester?: string | null } = {},
+): Promise<Verification> {
+  const sent = await sendCode(t, eventSlug, email, options);
+  const emailed = (await outbox(t)).findLast((message) => message.to === sent.email);
+  const verificationCode = emailed?.subject.match(/^\d{6}/u)?.[0];
+
+  if (!verificationCode) throw new Error(`No Verification code was emailed to ${email}`);
+
+  return { verificationCode, verificationRequest: sent.verificationRequest };
 }
 
-function register(t: TestConvexApp, eventSlug: string, email: string, verificationCode: string) {
+function wrongCode({ verificationCode, verificationRequest }: Verification): Verification {
+  return {
+    verificationCode: verificationCode === "000000" ? "111111" : "000000",
+    verificationRequest,
+  };
+}
+
+function register(t: TestConvexApp, eventSlug: string, email: string, verification: Verification) {
   return t.action(api.registrations.register, {
     eventSlug,
     attendeeName: "Ana Ngata",
     attendeeEmail: email,
     answers: {},
-    verificationCode,
+    ...verification,
   });
 }
 
@@ -124,19 +162,14 @@ test("a code request answers the same for a new, a registered and a waitlisted e
 
   const responses = await Promise.all(
     ["new@example.com", "registered@example.com", "waiting@example.com"].map(
-      async (email) =>
-        await t.action(api.verificationCodeEmail.send, {
-          eventSlug: event.slug,
-          email,
-          altcha: await solvedAltcha(),
-        }),
+      async (email) => await sendCode(t, event.slug, email),
     ),
   );
 
   expect(responses).toEqual([
-    { email: "new@example.com" },
-    { email: "registered@example.com" },
-    { email: "waiting@example.com" },
+    { email: "new@example.com", verificationRequest: expect.any(String) },
+    { email: "registered@example.com", verificationRequest: expect.any(String) },
+    { email: "waiting@example.com", verificationRequest: expect.any(String) },
   ]);
   expect((await outbox(t)).map((message) => message.to).toSorted()).toEqual([
     "new@example.com",
@@ -207,14 +240,15 @@ test("joining the Waitlist needs a correct code", async () => {
   const code = await requestCode(t, event.slug, "ana@example.com");
   const join = { eventSlug: event.slug, name: "Ana", email: "ana@example.com" };
 
-  await expect(
-    t.action(api.waitlist.join, { ...join, verificationCode: wrongCode(code) }),
-  ).resolves.toMatchObject({ kind: "code-rejected" });
+  await expect(t.action(api.waitlist.join, { ...join, ...wrongCode(code) })).resolves.toMatchObject(
+    { kind: "code-rejected" },
+  );
   expect(await t.run(async (ctx) => await ctx.db.query("waitlistEntries").take(5))).toEqual([]);
 
-  await expect(
-    t.action(api.waitlist.join, { ...join, verificationCode: code }),
-  ).resolves.toMatchObject({ kind: "joined", alreadyJoined: false });
+  await expect(t.action(api.waitlist.join, { ...join, ...code })).resolves.toMatchObject({
+    kind: "joined",
+    alreadyJoined: false,
+  });
 });
 
 test("starting a paid Checkout needs a correct code", async () => {
@@ -232,15 +266,12 @@ test("starting a paid Checkout needs a correct code", async () => {
   };
 
   await expect(
-    t.mutation(internal.checkouts.lifecycle.prepare, {
-      ...checkout,
-      verificationCode: wrongCode(code),
-    }),
+    t.mutation(internal.checkouts.lifecycle.prepare, { ...checkout, ...wrongCode(code) }),
   ).resolves.toMatchObject({ kind: "code-rejected" });
   expect(await t.run(async (ctx) => await ctx.db.query("checkoutSessions").take(5))).toEqual([]);
 
   await expect(
-    t.mutation(internal.checkouts.lifecycle.prepare, { ...checkout, verificationCode: code }),
+    t.mutation(internal.checkouts.lifecycle.prepare, { ...checkout, ...code }),
   ).resolves.toMatchObject({ kind: "paid" });
 });
 
@@ -257,7 +288,7 @@ test("a duplicate after a correct code offers Resend my Ticket with the same cod
     t.action(api.registrations.resendTicketWithCode, {
       eventSlug: event.slug,
       email: "ana@example.com",
-      verificationCode: code,
+      ...code,
     }),
   ).resolves.toEqual({ kind: "sent" });
 
@@ -268,7 +299,7 @@ test("a duplicate after a correct code offers Resend my Ticket with the same cod
     t.action(api.registrations.resendTicketWithCode, {
       eventSlug: event.slug,
       email: "ana@example.com",
-      verificationCode: code,
+      ...code,
     }),
   ).resolves.toMatchObject({ kind: "code-rejected" });
 });
@@ -288,20 +319,20 @@ test("an Event that fills while a code is pending shows Full and the code joins 
       eventSlug: event.slug,
       name: "Ana",
       email: "ana@example.com",
-      verificationCode: code,
+      ...code,
     }),
   ).resolves.toMatchObject({ kind: "joined" });
 });
 
-test("code emails keep to the per-email cooldown and daily cap", async () => {
+test("code emails keep to the per-email cooldown and daily cap for each requester", async () => {
   const { t, event } = await setUp();
 
   await requestCode(t, event.slug, "ana@example.com");
   await expect(requestCode(t, event.slug, "ana@example.com")).rejects.toThrow(
-    "Wait 60 seconds before requesting another code",
+    /^Wait \d+ seconds before requesting another code$/u,
   );
 
-  for (let sent = 1; sent < 10; sent += 1) {
+  for (let sent = 1; sent < 5; sent += 1) {
     vi.advanceTimersByTime(60_000);
     await requestCode(t, event.slug, "ana@example.com");
   }
@@ -310,7 +341,23 @@ test("code emails keep to the per-email cooldown and daily cap", async () => {
   await expect(requestCode(t, event.slug, "ana@example.com")).rejects.toThrow(
     "Too many codes were sent to this email today",
   );
-  expect(await outbox(t)).toHaveLength(10);
+  expect(await outbox(t)).toHaveLength(5);
+});
+
+test("one email gets at most 20 codes a day, however many requesters ask", async () => {
+  const { t, event } = await setUp();
+
+  for (let requester = 0; requester < 4; requester += 1) {
+    for (let sent = 0; sent < 5; sent += 1) {
+      vi.advanceTimersByTime(60_000);
+      await requestCode(t, event.slug, "ana@example.com", { requester: `203.0.113.${requester}` });
+    }
+  }
+
+  await expect(
+    requestCode(t, event.slug, "ana@example.com", { requester: "203.0.113.99" }),
+  ).rejects.toThrow("Too many codes were sent to this email today");
+  expect(await outbox(t)).toHaveLength(20);
 });
 
 test("code requests keep to the per-Event limit and the deployment-wide cap", async () => {
@@ -332,6 +379,7 @@ test("code requests keep to the per-Event limit and the deployment-wide cap", as
       eventSlug,
       email,
       altcha: await solvedAltcha(),
+      requester: email,
     });
   }
 
@@ -360,7 +408,7 @@ test("no code is sent without a valid, unused and unexpired spam check", async (
   const { t, event } = await setUp();
 
   function send(email: string, altcha: string) {
-    return t.action(api.verificationCodeEmail.send, { eventSlug: event.slug, email, altcha });
+    return sendCode(t, event.slug, email, { altcha });
   }
 
   await expect(send("garbage@example.com", "not-a-payload")).rejects.toThrow(
@@ -384,7 +432,7 @@ test("no code is sent without a valid, unused and unexpired spam check", async (
   expect((await outbox(t)).map((message) => message.to)).toEqual(["first@example.com"]);
 });
 
-test("a suppressed address gets a message and no email", async () => {
+test("a suppressed address answers exactly like any other address and gets no email", async () => {
   const { t, event } = await setUp();
   await t.run(async (ctx) => {
     await ctx.db.insert("emailSuppressions", {
@@ -393,10 +441,314 @@ test("a suppressed address gets a message and no email", async () => {
     });
   });
 
-  await expect(requestCode(t, event.slug, "Gone@Example.com")).rejects.toThrow(
-    "We can't send email to this address. Use another email.",
+  for (const email of ["Gone@Example.com", "fine@example.com"]) {
+    await expect(sendCode(t, event.slug, email, { altcha: "unsolved" })).rejects.toThrow(
+      "The spam check failed",
+    );
+  }
+
+  const suppressed = await sendCode(t, event.slug, "Gone@Example.com");
+  const delivered = await sendCode(t, event.slug, "fine@example.com");
+
+  const queued = await t.run(
+    async (ctx) => await ctx.db.system.query("_scheduled_functions").take(10),
   );
+
+  const deliveries = queued
+    .filter((job) => job.name.includes("verificationCodeEmail:deliver"))
+    .map((job) => z.object({ email: z.string(), code: z.string() }).parse(job.args[0]));
+
+  expect(deliveries.map((delivery) => delivery.email)).toEqual([
+    "gone@example.com",
+    "fine@example.com",
+  ]);
+
+  const [suppressedGuess, deliveredGuess] = deliveries.map(
+    (delivery) =>
+      wrongCode({ verificationCode: delivery.code, verificationRequest: "" }).verificationCode,
+  );
+
+  expect(suppressed).toEqual({
+    email: "gone@example.com",
+    verificationRequest: expect.any(String),
+  });
+  expect(delivered).toEqual({ email: "fine@example.com", verificationRequest: expect.any(String) });
+  expect((await outbox(t)).map((message) => message.to)).toEqual(["fine@example.com"]);
+
+  const wrongTry = {
+    kind: "code-rejected",
+    message: VERIFICATION_CODE_REJECTION_MESSAGES["wrong-code"],
+  };
+
+  await expect(
+    register(t, event.slug, "gone@example.com", {
+      verificationRequest: suppressed.verificationRequest,
+      verificationCode: suppressedGuess,
+    }),
+  ).resolves.toEqual(wrongTry);
+  await expect(
+    register(t, event.slug, "fine@example.com", {
+      verificationRequest: delivered.verificationRequest,
+      verificationCode: deliveredGuess,
+    }),
+  ).resolves.toEqual(wrongTry);
+});
+
+test("another visitor cannot spend someone's code allowance or lock their code", async () => {
+  const { t, event } = await setUp();
+  const victim = "ana@example.com";
+  const attacker = "192.0.2.66";
+
+  const attackerCodes = [];
+
+  for (let sent = 0; sent < 4; sent += 1) {
+    vi.advanceTimersByTime(60_000);
+    attackerCodes.push(await sendCode(t, event.slug, victim, { requester: attacker }));
+  }
+
+  const own = await requestCode(t, event.slug, victim);
+
+  vi.advanceTimersByTime(60_000);
+  attackerCodes.push(await sendCode(t, event.slug, victim, { requester: attacker }));
+
+  vi.advanceTimersByTime(60_000);
+  await expect(sendCode(t, event.slug, victim, { requester: attacker })).rejects.toThrow(
+    "Too many codes were sent to this email today",
+  );
+
+  const guess = wrongCode(own).verificationCode;
+
+  for (let attempt = 0; attempt < VERIFICATION_CODE_MAX_FAILED_ATTEMPTS; attempt += 1) {
+    for (const verificationRequest of [attackerCodes[0].verificationRequest, "guessed-request"]) {
+      await register(t, event.slug, victim, { verificationCode: guess, verificationRequest });
+    }
+  }
+
+  await expect(register(t, event.slug, victim, own)).resolves.toMatchObject({
+    kind: "registered",
+  });
+});
+
+const REQUESTER_BURST = 60;
+
+const RATE_LIMIT_REFUSAL =
+  /^Too many (?:submissions for this event|codes were requested from your network)/u;
+
+function isRateLimitRefusal(error: Error): boolean {
+  return RATE_LIMIT_REFUSAL.test(error.message);
+}
+
+async function eventSlugs(t: TestConvexApp, orgId: Id<"organizations">, count: number) {
+  return await t.run(
+    async (ctx) =>
+      await Promise.all(
+        Array.from(
+          { length: count },
+          async (_, index) => (await insertEvent(ctx, { orgId, slug: `budget-${index}` })).slug,
+        ),
+      ),
+  );
+}
+
+test("one requester cannot spend the deployment's code budget", async () => {
+  const { t, event } = await setUp();
+  const slugs = await eventSlugs(t, event.orgId, 2);
+  const flooder = "192.0.2.77";
+
+  for (let index = 0; index < REQUESTER_BURST; index += 1) {
+    await sendCode(t, slugs[index % 2], `target${index}@example.com`, { requester: flooder });
+  }
+
+  await expect(
+    sendCode(t, event.slug, "one-more@example.com", { requester: flooder }),
+  ).rejects.toThrow("Too many codes were requested from your network");
+
+  await expect(sendCode(t, event.slug, "bystander@example.com")).resolves.toMatchObject({
+    email: "bystander@example.com",
+  });
+});
+
+test("a flooding requester holds an Event's codes back for at most two minutes", async () => {
+  const { t, event } = await setUp();
+  const flooder = "192.0.2.88";
+  let sent = 0;
+
+  async function floodUntilRefused() {
+    for (;;) {
+      try {
+        await sendCode(t, event.slug, `flood${sent}@example.com`, { requester: flooder });
+        sent += 1;
+      } catch (error) {
+        if (error instanceof Error && isRateLimitRefusal(error)) return;
+
+        throw error;
+      }
+    }
+  }
+
+  async function neighbourGetsCode() {
+    try {
+      await sendCode(t, event.slug, `neighbour${sent}@example.com`, {
+        requester: "198.51.100.20",
+      });
+
+      return true;
+    } catch (error) {
+      if (error instanceof Error && isRateLimitRefusal(error)) return false;
+
+      throw error;
+    }
+  }
+
+  await floodUntilRefused();
+  expect(await neighbourGetsCode()).toBe(false);
+
+  const minutesUntilServed = [];
+
+  for (let minute = 1; minute <= 3; minute += 1) {
+    vi.advanceTimersByTime(60_000);
+    await floodUntilRefused();
+    minutesUntilServed.push(await neighbourGetsCode());
+  }
+
+  expect(minutesUntilServed).toEqual([false, true, true]);
+});
+
+test("after its burst, a requester gets three more codes a minute", async () => {
+  const { t, event } = await setUp();
+  const slugs = await eventSlugs(t, event.orgId, 2);
+  const steady = "192.0.2.99";
+  let sent = 0;
+
+  async function sendUntilRefused() {
+    for (;;) {
+      try {
+        await sendCode(t, slugs[sent % 2], `steady${sent}@example.com`, { requester: steady });
+        sent += 1;
+      } catch (error) {
+        if (error instanceof Error && isRateLimitRefusal(error)) return;
+
+        throw error;
+      }
+    }
+  }
+
+  await sendUntilRefused();
+  expect(sent).toBe(REQUESTER_BURST);
+
+  vi.advanceTimersByTime(10 * 60 * 1000);
+  await sendUntilRefused();
+  expect(sent).toBe(REQUESTER_BURST + 30);
+});
+
+test("every /64 inside one IPv6 /48 shares one requester budget", async () => {
+  const { t, event } = await setUp();
+  const slugs = await eventSlugs(t, event.orgId, 2);
+
+  for (let index = 0; index < REQUESTER_BURST; index += 1) {
+    await sendCode(t, slugs[index % 2], `v6-${index}@example.com`, {
+      requester: `2001:db8:5:${(index + 1).toString(16)}::1`,
+    });
+  }
+
+  await expect(
+    sendCode(t, event.slug, "v6-more@example.com", { requester: "2001:DB8:5:ff00::1" }),
+  ).rejects.toThrow("Too many codes were requested from your network");
+
+  await expect(
+    sendCode(t, event.slug, "other-network@example.com", { requester: "2001:db8:6::1" }),
+  ).resolves.toMatchObject({ email: "other-network@example.com" });
+});
+
+test("every /64 inside one IPv6 /48 shares one allowance for a recipient", async () => {
+  const { t, event } = await setUp();
+  const victim = "ana@example.com";
+
+  for (let subnet = 1; subnet <= 5; subnet += 1) {
+    vi.advanceTimersByTime(60_000);
+    await sendCode(t, event.slug, victim, { requester: `2001:db8:7:${subnet}::1` });
+  }
+
+  vi.advanceTimersByTime(60_000);
+  await expect(sendCode(t, event.slug, victim, { requester: "2001:db8:7:6::1" })).rejects.toThrow(
+    "Too many codes were sent to this email today",
+  );
+
+  await expect(requestCode(t, event.slug, victim)).resolves.toMatchObject({
+    verificationCode: expect.any(String),
+  });
+});
+
+test("a request that skips the app's proxy is refused, even with a client-chosen IP header", async () => {
+  const { t, event } = await setUp();
+
+  const notJson = "not json at all";
+
+  const direct: Record<string, string>[] = [
+    { "content-type": "application/json" },
+    { "content-type": "application/json", "x-huia-client-ip": "10.0.0.1" },
+  ];
+
+  for (const headers of direct) {
+    const response = await t.fetch(VERIFICATION_CODE_REQUEST_PATH, {
+      method: "POST",
+      headers,
+      body: JSON.stringify({
+        eventSlug: event.slug,
+        email: "direct@example.com",
+        altcha: await solvedAltcha(),
+      }),
+    });
+
+    expect(response.status).toBe(403);
+  }
+
+  const unparsed = await t.fetch(VERIFICATION_CODE_REQUEST_PATH, {
+    method: "POST",
+    headers: { "content-type": "application/json" },
+    body: notJson,
+  });
+
+  expect(unparsed.status).toBe(403);
   expect(await outbox(t)).toEqual([]);
+  await expect(sendCode(t, event.slug, "proxied@example.com")).resolves.toMatchObject({
+    email: "proxied@example.com",
+  });
+});
+
+test("proxied requests without a usable client IP share one budget", async () => {
+  const { t, event } = await setUp();
+  const slugs = await eventSlugs(t, event.orgId, 2);
+
+  for (let index = 0; index < REQUESTER_BURST; index += 1) {
+    await sendCode(t, slugs[index % 2], `unknown${index}@example.com`, {
+      requester: index % 2 === 0 ? null : "not-an-ip",
+    });
+  }
+
+  await expect(
+    sendCode(t, event.slug, "unknown-more@example.com", { requester: null }),
+  ).rejects.toThrow("Too many codes were requested from your network");
+});
+
+test("a malformed email gets a 400 refusal, not a server error", async () => {
+  const { t, event } = await setUp();
+  const headers = new Headers({ "content-type": "application/json" });
+
+  headers.set(clientIpHeaderName(PROXY_SECRET), VISITOR);
+
+  const response = await t.fetch(VERIFICATION_CODE_REQUEST_PATH, {
+    method: "POST",
+    headers,
+    body: JSON.stringify({
+      eventSlug: event.slug,
+      email: "not-an-email",
+      altcha: await solvedAltcha(),
+    }),
+  });
+
+  expect(response.status).toBe(400);
+  expect(await response.json()).toEqual({ message: "A valid email is required" });
 });
 
 test("the server signs challenges with one stored key and they expire in 5 minutes", async () => {

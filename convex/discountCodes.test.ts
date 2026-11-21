@@ -9,6 +9,7 @@ import {
   type DiscountCodeCounters,
 } from "@/shared/discount-codes";
 import schema from "@/convex/schema";
+import { hashVerificationRequest } from "@/convex/lib/verificationCodes";
 import {
   insertAdmin,
   insertDiscountCode,
@@ -448,10 +449,12 @@ test("one Verification code funds at most five failed discount code guesses, all
 
   const attacker = "mallory@example.com";
 
-  const verificationCode = await insertVerificationCode(t, {
+  const verification = await insertVerificationCode(t, {
     eventSlug: event.slug,
     email: attacker,
   });
+
+  const requestHash = await hashVerificationRequest(verification.verificationRequest);
 
   const guess = async (discountCode: string) =>
     await t.action(api.checkouts.actions.createCheckout, {
@@ -461,7 +464,7 @@ test("one Verification code funds at most five failed discount code guesses, all
       answers: {},
       discountCode,
       submissionKey: nextSubmissionKey(),
-      verificationCode,
+      ...verification,
     });
 
   const refused = { kind: "discount-code-rejected", message: DISCOUNT_CODE_REJECTED_MESSAGE };
@@ -482,7 +485,7 @@ test("one Verification code funds at most five failed discount code guesses, all
   const stored = await t.run(async (ctx) => ({
     code: await ctx.db
       .query("verificationCodes")
-      .withIndex("by_event_and_email", (q) => q.eq("eventId", event._id).eq("email", attacker))
+      .withIndex("by_request_hash", (q) => q.eq("requestHash", requestHash))
       .unique(),
     checkouts: await ctx.db.query("checkoutSessions").take(1),
     promo: await ctx.db
@@ -499,7 +502,7 @@ test("one Verification code funds at most five failed discount code guesses, all
 test("a mistyped discount code still lets the same Verification code check out", async () => {
   const { t, event, code } = await setUpEventWithCode();
   const email = "ana@example.com";
-  const verificationCode = await insertVerificationCode(t, { eventSlug: event.slug, email });
+  const verification = await insertVerificationCode(t, { eventSlug: event.slug, email });
   const submissionKey = nextSubmissionKey();
 
   const prepare = async (discountCode: string) =>
@@ -510,7 +513,7 @@ test("a mistyped discount code still lets the same Verification code check out",
       answers: {},
       discountCode,
       submissionKey,
-      verificationCode,
+      ...verification,
       allowlistRevision: null,
     });
 

@@ -1,7 +1,7 @@
 import { Stack } from "@/components/layout";
 import type { ReactNode } from "react";
 import type { FormValidateOrFn } from "@tanstack/react-form";
-import { useAppForm } from "@/components/forms/form";
+import { revalidateAfterFailedSubmit, useAppForm } from "@/components/forms/form";
 import { Button } from "@/components/ui/button";
 import {
   Dialog,
@@ -31,6 +31,7 @@ type FormDialogProps<TFormData> = {
   defaultValues: TFormData;
   getDefaultValues?: () => TFormData;
   validators?: { onSubmit?: FormValidateOrFn<TFormData> };
+  revalidateOnChange?: boolean;
   onSubmit: (args: { value: TFormData }) => Promise<void>;
   children: ReactNode;
 };
@@ -49,12 +50,14 @@ export function FormDialog<TFormData>({
   defaultValues,
   getDefaultValues,
   validators,
+  revalidateOnChange = false,
   onSubmit,
   children,
 }: FormDialogProps<TFormData>) {
   const form = useAppForm({
     defaultValues,
     validators,
+    listeners: revalidateOnChange ? revalidateAfterFailedSubmit : undefined,
     onSubmit: async ({ value }) => {
       try {
         await onSubmit({ value });

@@ -1,39 +1,35 @@
 "use node";
 
-import { ConvexError, v } from "convex/values";
-import { internal } from "@/convex/_generated/api";
-import { action } from "@/convex/_generated/server";
+import { v } from "convex/values";
+import { internalAction } from "@/convex/_generated/server";
 import {
   renderVerificationCodeEmail,
   verificationCodeEmailSubject,
 } from "@/convex/communications/emails/verificationCode";
-import { isEmailConfigured, sendEmail } from "@/convex/lib/resend";
-import { emailSuppressionMessage } from "@/shared/email-suppression";
+import { sendEmail } from "@/convex/lib/resend";
 import { VERIFICATION_CODE_TTL_MS } from "@/shared/verification-code";
 
-// eslint-disable-next-line @convex-dev/require-access-control -- Anyone may ask for a Verification code; internal.verificationCodes.issue checks the spam check and rate limits.
-export const send = action({
-  args: { eventSlug: v.string(), email: v.string(), altcha: v.string() },
-  handler: async (ctx, args): Promise<{ email: string }> => {
-    if (!isEmailConfigured()) throw new ConvexError("Email delivery is not configured");
-
-    const issued = await ctx.runMutation(internal.verificationCodes.issue, args);
-
-    const sent = await sendEmail(ctx, {
-      to: issued.email,
-      replyTo: issued.contactEmail,
-      subject: verificationCodeEmailSubject(issued.code, issued.eventName),
+export const deliver = internalAction({
+  args: {
+    verificationCodeId: v.id("verificationCodes"),
+    email: v.string(),
+    code: v.string(),
+    eventName: v.string(),
+    orgName: v.string(),
+    contactEmail: v.union(v.string(), v.null()),
+  },
+  handler: async (ctx, args) => {
+    await sendEmail(ctx, {
+      to: args.email,
+      replyTo: args.contactEmail,
+      subject: verificationCodeEmailSubject(args.code, args.eventName),
       html: await renderVerificationCodeEmail({
-        code: issued.code,
-        eventName: issued.eventName,
-        orgName: issued.orgName,
+        code: args.code,
+        eventName: args.eventName,
+        orgName: args.orgName,
         expiresInMinutes: VERIFICATION_CODE_TTL_MS / 60_000,
       }),
-      seed: { purpose: "verification-code", verificationCodeId: issued.verificationCodeId },
+      seed: { purpose: "verification-code", verificationCodeId: args.verificationCodeId },
     });
-
-    if ("suppressed" in sent) throw new ConvexError(emailSuppressionMessage(sent.suppressed));
-
-    return { email: issued.email };
   },
 });

@@ -48,7 +48,11 @@ import {
 } from "@/convex/lib/tablePages";
 import { checkInFilterSchema, participantSortSchema, sortOrderSchema } from "@/shared/table-page";
 import type { ParticipantSort } from "@/shared/table-page";
-import { answerHasValue, participantAnswersSchema } from "@/shared/participant-answers";
+import {
+  answerHasValue,
+  participantAnswersSchema,
+  storedAnswerValue,
+} from "@/shared/participant-answers";
 import { personEmailSchema, personNameSchema, personSchema } from "@/shared/person";
 import { zid, zodToConvex } from "convex-helpers/server/zod4";
 import {
@@ -67,6 +71,7 @@ import {
 import { notifyCapacityChange } from "@/convex/lib/capacityChange";
 import {
   assertEmailAvailableForEvent,
+  assertFieldValuesWithinTotal,
   buildFieldValuesFromFields,
   findConflictingRegistration,
   confirmRegistration,
@@ -97,6 +102,7 @@ export const completeRegistration = zInternalMutation({
     attendeeEmail: personEmailSchema,
     answers: participantAnswersSchema,
     verificationCode: verificationCodeSchema,
+    verificationRequest: z.string(),
     allowlistRevision: z.number().nullable(),
   }),
   handler: async (ctx, { allowlistRevision, ...args }) => {
@@ -114,6 +120,7 @@ export const completeRegistration = zInternalMutation({
       eventId: event._id,
       email: args.attendeeEmail,
       code: args.verificationCode,
+      request: args.verificationRequest,
     });
 
     if (check.kind === "code-rejected") return check;
@@ -158,6 +165,7 @@ export const register = action({
     attendeeEmail: v.string(),
     answers: participantAnswers,
     verificationCode: v.string(),
+    verificationRequest: v.string(),
   },
   handler: async (ctx, args): Promise<RegisterResult> =>
     await runWithAllowlist(
@@ -364,10 +372,11 @@ export const importByRegistrationId = mutation({
           fieldValues[field._id] = {
             labelSnapshot: field.label,
             typeSnapshot: field.type,
-            value: raw,
+            value: storedAnswerValue(raw),
           };
         }
 
+        assertFieldValuesWithinTotal(fieldValues);
         candidates.push({ reg, fieldValues });
       } catch (err) {
         failed.push({
@@ -457,10 +466,12 @@ export const importBatch = mutation({
             fieldValues[field._id] = {
               labelSnapshot: field.label,
               typeSnapshot: field.type,
-              value: raw ?? null,
+              value: storedAnswerValue(raw),
             };
           }
         }
+
+        assertFieldValuesWithinTotal(fieldValues);
 
         if (!reg && seatsLeft <= 0) throw new ConvexError("Event is full");
         successfulCandidates.push({ name: person.name, email: person.email, fieldValues, reg });
@@ -672,9 +683,11 @@ export const update = zMutation({
       fieldValues[field._id] = {
         labelSnapshot: field.label,
         typeSnapshot: field.type,
-        value: raw === undefined ? null : raw,
+        value: storedAnswerValue(raw),
       };
     }
+
+    assertFieldValuesWithinTotal(fieldValues);
 
     const ticket = await ticketForRegistration(ctx, reg._id);
 
@@ -742,7 +755,12 @@ export const resendConfirmation = action({
 });
 
 export const reserveVerifiedTicketResend = internalMutation({
-  args: { eventSlug: v.string(), email: v.string(), verificationCode: v.string() },
+  args: {
+    eventSlug: v.string(),
+    email: v.string(),
+    verificationCode: v.string(),
+    verificationRequest: v.string(),
+  },
   handler: async (ctx, args) => {
     const { event } = await requirePublicEventBySlug(ctx, args.eventSlug);
     const email = parseOrThrow(personEmailSchema, args.email);
@@ -751,6 +769,7 @@ export const reserveVerifiedTicketResend = internalMutation({
       eventId: event._id,
       email,
       code: parseOrThrow(verificationCodeSchema, args.verificationCode),
+      request: args.verificationRequest,
     });
 
     if (check.kind === "code-rejected") return check;
@@ -773,7 +792,12 @@ export const reserveVerifiedTicketResend = internalMutation({
 
 // eslint-disable-next-line @convex-dev/require-access-control -- A correct Verification code for the email is the credential; reserveVerifiedTicketResend checks it.
 export const resendTicketWithCode = action({
-  args: { eventSlug: v.string(), email: v.string(), verificationCode: v.string() },
+  args: {
+    eventSlug: v.string(),
+    email: v.string(),
+    verificationCode: v.string(),
+    verificationRequest: v.string(),
+  },
   handler: async (ctx, args): Promise<VerificationCodeRejected | { kind: "sent" }> => {
     const reserved = await ctx.runMutation(
       internal.registrations.reserveVerifiedTicketResend,

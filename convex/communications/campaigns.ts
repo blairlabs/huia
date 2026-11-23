@@ -3,10 +3,10 @@ import { ConvexError, v } from "convex/values";
 import { paginationOptsValidator } from "convex/server";
 import { internal } from "@/convex/_generated/api";
 import type { Doc, Id } from "@/convex/_generated/dataModel";
-import type { MutationCtx, QueryCtx } from "@/convex/_generated/server";
-import { requireAdmin } from "@/convex/lib/auth";
-import { getEventWithMembership } from "@/convex/lib/events";
-import { adminMutation, adminQuery, zAdminMutation } from "@/convex/lib/functions";
+import type { QueryCtx } from "@/convex/_generated/server";
+import type { MemberContext } from "@/convex/lib/auth";
+import { getEventWithMembership, requireEventWithMembership } from "@/convex/lib/events";
+import { memberMutation, memberQuery, zMemberMutation } from "@/convex/lib/functions";
 import { isPublicEventStatus } from "@/shared/event-status";
 import { listActiveParticipantFields } from "@/convex/lib/participantFields";
 import { LIST_LIMIT } from "@/shared/limits";
@@ -23,17 +23,8 @@ import { initialCampaignState } from "@/convex/communications/campaignState";
 
 const PROBLEM_COUNT_CAP = 100;
 
-async function requireEventAdmin(ctx: MutationCtx, eventId: Id<"events">): Promise<Doc<"events">> {
-  const event = await ctx.db.get("events", eventId);
-
-  if (!event) throw new ConvexError("Event not found");
-  await requireAdmin(ctx, event.orgId);
-
-  return event;
-}
-
 async function getCampaignForEventWithMembership(
-  ctx: QueryCtx,
+  ctx: QueryCtx & Pick<MemberContext, "org" | "can">,
   eventId: Id<"events">,
   campaignId: Id<"emailCampaigns">,
 ): Promise<Doc<"emailCampaigns"> | null> {
@@ -53,7 +44,8 @@ function cappedList<T>(rows: T[]) {
   return { items: hasMore ? rows.slice(0, LIST_LIMIT) : rows, hasMore };
 }
 
-export const listForEvent = adminQuery({
+export const listForEvent = memberQuery({
+  permission: "campaigns:manage",
   args: { eventId: v.id("events") },
   handler: async (ctx, { eventId }) => {
     const event = await getEventWithMembership(ctx, eventId);
@@ -70,7 +62,8 @@ export const listForEvent = adminQuery({
   },
 });
 
-export const getCampaignBreadcrumb = adminQuery({
+export const getCampaignBreadcrumb = memberQuery({
+  permission: "campaigns:manage",
   args: { eventId: v.id("events"), campaignId: v.id("emailCampaigns") },
   handler: async (ctx, { eventId, campaignId }) => {
     const campaign = await getCampaignForEventWithMembership(ctx, eventId, campaignId);
@@ -79,7 +72,8 @@ export const getCampaignBreadcrumb = adminQuery({
   },
 });
 
-export const getCampaign = adminQuery({
+export const getCampaign = memberQuery({
+  permission: "campaigns:manage",
   args: { eventId: v.id("events"), campaignId: v.id("emailCampaigns") },
   handler: async (ctx, { eventId, campaignId }) => {
     const campaign = await getCampaignForEventWithMembership(ctx, eventId, campaignId);
@@ -109,7 +103,8 @@ export const getCampaign = adminQuery({
   },
 });
 
-export const listDeliveries = adminQuery({
+export const listDeliveries = memberQuery({
+  permission: "campaigns:manage",
   args: {
     eventId: v.id("events"),
     campaignId: v.id("emailCampaigns"),
@@ -153,7 +148,8 @@ export const listDeliveries = adminQuery({
   },
 });
 
-export const composeData = adminQuery({
+export const composeData = memberQuery({
+  permission: "campaigns:manage",
   args: { eventId: v.id("events") },
   handler: async (ctx, { eventId }) => {
     const event = await getEventWithMembership(ctx, eventId);
@@ -169,10 +165,11 @@ export const composeData = adminQuery({
   },
 });
 
-export const createAndSend = zAdminMutation({
+export const createAndSend = zMemberMutation({
+  permission: "campaigns:manage",
   args: createCampaignArgs,
   handler: async (ctx, args) => {
-    const event = await requireEventAdmin(ctx, args.eventId);
+    const event = await requireEventWithMembership(ctx, args.eventId);
 
     if (!isPublicEventStatus(event.status)) {
       throw new ConvexError("Publish the event before emailing participants");
@@ -229,25 +226,27 @@ export const createAndSend = zAdminMutation({
   },
 });
 
-export const sendScheduledNow = adminMutation({
+export const sendScheduledNow = memberMutation({
+  permission: "campaigns:manage",
   args: { campaignId: v.id("emailCampaigns") },
   handler: async (ctx, { campaignId }) => {
     const campaign = await ctx.db.get("emailCampaigns", campaignId);
 
     if (!campaign) throw new ConvexError("Email not found");
-    await requireEventAdmin(ctx, campaign.eventId);
+    await requireEventWithMembership(ctx, campaign.eventId);
 
     await applyCampaignEvent(ctx, campaign, { type: "send-requested", now: Date.now() });
   },
 });
 
-export const cancelScheduled = adminMutation({
+export const cancelScheduled = memberMutation({
+  permission: "campaigns:manage",
   args: { campaignId: v.id("emailCampaigns") },
   handler: async (ctx, { campaignId }) => {
     const campaign = await ctx.db.get("emailCampaigns", campaignId);
 
     if (!campaign) throw new ConvexError("Email not found");
-    await requireEventAdmin(ctx, campaign.eventId);
+    await requireEventWithMembership(ctx, campaign.eventId);
 
     await applyCampaignEvent(ctx, campaign, { type: "cancellation-requested", now: Date.now() });
   },

@@ -3,8 +3,7 @@ import { internal } from "@/convex/_generated/api";
 import type { Doc, Id } from "@/convex/_generated/dataModel";
 import { internalQuery } from "@/convex/_generated/server";
 import type { MutationCtx } from "@/convex/_generated/server";
-import { requireAdminOrganization } from "@/convex/lib/auth";
-import { adminAction, adminMutation, adminQuery, zAdminMutation } from "@/convex/lib/functions";
+import { memberAction, memberMutation, memberQuery, zMemberMutation } from "@/convex/lib/functions";
 import {
   connectionFromNotification,
   isNotificationReadyToDeliver,
@@ -59,7 +58,8 @@ function clientNotification(notification: Doc<"notifications">) {
   };
 }
 
-export const list = adminQuery({
+export const list = memberQuery({
+  permission: "notifications:manage",
   args: {},
   handler: async (ctx) => {
     const notifications = await notificationsForOrg(ctx, ctx.org._id);
@@ -68,7 +68,8 @@ export const list = adminQuery({
   },
 });
 
-export const create = zAdminMutation({
+export const create = zMemberMutation({
+  permission: "notifications:manage",
   args: createNotificationArgs,
   handler: async (ctx, args) => {
     const { org } = ctx;
@@ -126,7 +127,8 @@ function emailVerificationAfterUpdate(
   );
 }
 
-export const update = zAdminMutation({
+export const update = zMemberMutation({
+  permission: "notifications:manage",
   args: updateNotificationArgs,
   handler: async (ctx, args) => {
     const { org } = ctx;
@@ -190,7 +192,8 @@ async function emailNotificationForAdmin(
   return notification;
 }
 
-export const verifyEmail = zAdminMutation({
+export const verifyEmail = zMemberMutation({
+  permission: "notifications:manage",
   args: verifyNotificationEmailArgs,
   handler: async (ctx, args) => {
     const notification = await emailNotificationForAdmin(ctx, ctx.org._id, args.notificationId);
@@ -214,7 +217,8 @@ export const verifyEmail = zAdminMutation({
   },
 });
 
-export const resendEmailVerification = adminMutation({
+export const resendEmailVerification = memberMutation({
+  permission: "notifications:manage",
   args: { notificationId: v.id("notifications") },
   handler: async (ctx, args) => {
     const notification = await emailNotificationForAdmin(ctx, ctx.org._id, args.notificationId);
@@ -233,7 +237,8 @@ export const resendEmailVerification = adminMutation({
   },
 });
 
-export const remove = adminMutation({
+export const remove = memberMutation({
+  permission: "notifications:manage",
   args: { notificationId: v.id("notifications") },
   handler: async (ctx, args) => {
     const existing = await ctx.db.get("notifications", args.notificationId);
@@ -246,9 +251,11 @@ export const remove = adminMutation({
 });
 
 export const testTarget = internalQuery({
-  args: { notificationId: v.id("notifications") },
+  args: { orgId: v.id("organizations"), notificationId: v.id("notifications") },
   handler: async (ctx, args) => {
-    const org = await requireAdminOrganization(ctx);
+    const org = await ctx.db.get("organizations", args.orgId);
+
+    if (!org) return null;
     const notification = await ctx.db.get("notifications", args.notificationId);
 
     if (!notification || notification.orgId !== org._id) return null;
@@ -269,12 +276,13 @@ export const testTarget = internalQuery({
   },
 });
 
-export const sendTest = adminAction({
+export const sendTest = memberAction({
+  permission: "notifications:manage",
   args: { notificationId: v.id("notifications") },
   handler: async (ctx, args) => {
     const target: NotificationTarget | null = await ctx.runQuery(
       internal.notifications.manage.testTarget,
-      { notificationId: args.notificationId },
+      { orgId: ctx.org._id, notificationId: args.notificationId },
     );
 
     if (!target) throw new ConvexError("Notification not found");

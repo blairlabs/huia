@@ -2,13 +2,21 @@ import { ConvexError, v } from "convex/values";
 import type { Doc, Id } from "@/convex/_generated/dataModel";
 import type { MutationCtx, QueryCtx } from "@/convex/_generated/server";
 import { normalizeBadgeConfig, saveTemplateArgsSchema } from "@/shared/badge-config";
-import { requireAdmin } from "@/convex/lib/auth";
-import { adminMutation, adminQuery, zAdminMutation } from "@/convex/lib/functions";
+import type { MemberContext } from "@/convex/lib/auth";
+import { getEventWithMembership, requireEventWithMembership } from "@/convex/lib/events";
+import { memberMutation, memberQuery, zMemberMutation } from "@/convex/lib/functions";
 import { validateImageStorage } from "@/convex/lib/images";
+import { listParticipantFields } from "@/convex/lib/participantFields";
+import { ticketForRegistration } from "@/convex/lib/registrations";
 import { LIST_LIMIT, SPONSOR_LOGO_MAX_BYTES } from "@/shared/limits";
 import { pendingUploadExpiresAt } from "@/convex/uploads";
 import { isStorageInUse } from "@/convex/lib/storageReferences";
 import { isReorderOf } from "@/convex/lib/reorder";
+import {
+  extractTemplateVariableKeys,
+  formatAnswer,
+  isReservedVariableKey,
+} from "@/shared/template-variables";
 
 const MAX_SPONSOR_LOGOS = 10;
 
@@ -40,18 +48,6 @@ function normalizeSponsorLogos(logos: SponsorLogoInput[]) {
     .map((logo, index) => Object.assign(logo, { order: index }));
 }
 
-async function requireTemplateEvent(
-  ctx: QueryCtx,
-  eventId: Id<"events">,
-): Promise<Doc<"events"> | null> {
-  const event = await ctx.db.get("events", eventId);
-
-  if (!event) return null;
-  await requireAdmin(ctx, event.orgId);
-
-  return event;
-}
-
 async function getTemplateForEvent(
   ctx: QueryCtx,
   eventId: Id<"events">,
@@ -62,38 +58,90 @@ async function getTemplateForEvent(
     .unique();
 }
 
-export const getTemplate = adminQuery({
+async function loadTemplateWithSponsorUrls(ctx: QueryCtx, eventId: Id<"events">) {
+  const template = await getTemplateForEvent(ctx, eventId);
+
+  if (!template) return null;
+
+  const sponsorLogos = (
+    await Promise.all(
+      template.sponsorLogos.map(async (logo) => {
+        const url = await ctx.storage.getUrl(logo.storageId);
+
+        return url ? { ...logo, url } : null;
+      }),
+    )
+  ).filter((logo): logo is SponsorLogoWithUrl => logo !== null);
+
+  return { ...template, sponsorLogos };
+}
+
+export const getTemplate = memberQuery({
+  permission: "printables:manage",
   args: { eventId: v.id("events") },
   handler: async (ctx, { eventId }) => {
-    const event = await requireTemplateEvent(ctx, eventId);
+    const event = await getEventWithMembership(ctx, eventId);
 
     if (!event) return null;
 
-    const template = await getTemplateForEvent(ctx, eventId);
-
-    if (!template) return null;
-
-    const sponsorLogos = (
-      await Promise.all(
-        template.sponsorLogos.map(async (logo) => {
-          const url = await ctx.storage.getUrl(logo.storageId);
-
-          return url ? { ...logo, url } : null;
-        }),
-      )
-    ).filter((logo): logo is SponsorLogoWithUrl => logo !== null);
-
-    return { ...template, sponsorLogos };
+    return await loadTemplateWithSponsorUrls(ctx, eventId);
   },
 });
 
-export const saveTemplate = zAdminMutation({
+export const getBadgeForCheckIn = memberQuery({
+  permission: "badges:reprint",
+  args: { eventId: v.id("events"), registrationId: v.id("registrations") },
+  handler: async (ctx, { eventId, registrationId }) => {
+    await requireEventWithMembership(ctx, eventId);
+    const registration = await ctx.db.get("registrations", registrationId);
+
+    if (!registration || registration.eventId !== eventId) {
+      throw new ConvexError("Registration not found");
+    }
+
+    const ticket = await ticketForRegistration(ctx, registration._id);
+
+    if (!ticket || ticket.restriction) {
+      throw new ConvexError("Badge cannot be printed for this ticket");
+    }
+
+    const template = await loadTemplateWithSponsorUrls(ctx, eventId);
+
+    const referencedKeys = template
+      ? extractTemplateVariableKeys(template.lines.map((line) => line.template))
+      : new Set<string>();
+
+    const answersByKey: Record<string, string> = {};
+
+    if (referencedKeys.size > 0) {
+      const fields = await listParticipantFields(ctx, eventId);
+
+      for (const field of fields) {
+        if (isReservedVariableKey(field.key) || !referencedKeys.has(field.key)) continue;
+
+        const value = formatAnswer(registration.fieldValues[field._id]?.value ?? null);
+
+        if (value) answersByKey[field.key] = value;
+      }
+    }
+
+    return {
+      template,
+      participant: {
+        id: registration._id,
+        name: registration.attendeeName,
+        email: registration.attendeeEmail,
+        answersByKey,
+      },
+    };
+  },
+});
+
+export const saveTemplate = zMemberMutation({
+  permission: "printables:manage",
   args: saveTemplateArgsSchema,
   handler: async (ctx, args) => {
-    const event = await ctx.db.get("events", args.eventId);
-
-    if (!event) throw new ConvexError("Event not found");
-    await requireAdmin(ctx, event.orgId);
+    await requireEventWithMembership(ctx, args.eventId);
 
     const { eventId, ...config } = args;
 
@@ -121,13 +169,10 @@ export const saveTemplate = zAdminMutation({
 });
 
 async function requireTemplateForMutation(
-  ctx: MutationCtx,
+  ctx: MutationCtx & Pick<MemberContext, "org" | "can">,
   eventId: Id<"events">,
 ): Promise<{ template: Doc<"printableTemplates">; orgId: Id<"organizations"> }> {
-  const event = await ctx.db.get("events", eventId);
-
-  if (!event) throw new ConvexError("Event not found");
-  await requireAdmin(ctx, event.orgId);
+  const event = await requireEventWithMembership(ctx, eventId);
   const template = await getTemplateForEvent(ctx, eventId);
 
   if (!template) throw new ConvexError("Save the badge template before adding sponsor logos");
@@ -135,7 +180,8 @@ async function requireTemplateForMutation(
   return { template, orgId: event.orgId };
 }
 
-export const generateSponsorUploadUrl = adminMutation({
+export const generateSponsorUploadUrl = memberMutation({
+  permission: "printables:manage",
   args: { eventId: v.id("events") },
   handler: async (ctx, { eventId }) => {
     const { template, orgId } = await requireTemplateForMutation(ctx, eventId);
@@ -153,7 +199,8 @@ export const generateSponsorUploadUrl = adminMutation({
   },
 });
 
-export const registerSponsorLogoStorage = adminMutation({
+export const registerSponsorLogoStorage = memberMutation({
+  permission: "printables:manage",
   args: {
     eventId: v.id("events"),
     storageId: v.id("_storage"),
@@ -185,7 +232,8 @@ export const registerSponsorLogoStorage = adminMutation({
   },
 });
 
-export const addSponsorLogo = adminMutation({
+export const addSponsorLogo = memberMutation({
+  permission: "printables:manage",
   args: {
     eventId: v.id("events"),
     storageId: v.id("_storage"),
@@ -231,7 +279,8 @@ export const addSponsorLogo = adminMutation({
   },
 });
 
-export const cleanupSponsorLogoUpload = adminMutation({
+export const cleanupSponsorLogoUpload = memberMutation({
+  permission: "printables:manage",
   args: {
     eventId: v.id("events"),
     uploadId: v.id("printableSponsorLogoUploads"),
@@ -260,7 +309,8 @@ export const cleanupSponsorLogoUpload = adminMutation({
   },
 });
 
-export const removeSponsorLogo = adminMutation({
+export const removeSponsorLogo = memberMutation({
+  permission: "printables:manage",
   args: { eventId: v.id("events"), storageId: v.id("_storage") },
   handler: async (ctx, { eventId, storageId }) => {
     const { template } = await requireTemplateForMutation(ctx, eventId);
@@ -291,7 +341,8 @@ export const removeSponsorLogo = adminMutation({
   },
 });
 
-export const reorderSponsorLogos = adminMutation({
+export const reorderSponsorLogos = memberMutation({
+  permission: "printables:manage",
   args: {
     eventId: v.id("events"),
     storageIds: v.array(v.id("_storage")),

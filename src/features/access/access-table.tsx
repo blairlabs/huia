@@ -1,6 +1,6 @@
 import { fetchAccessCsv } from "@/features/access/access-csv";
 import { Text } from "@/components/text";
-import { SearchIcon, UsersIcon } from "lucide-react";
+import { ChevronDownIcon, SearchIcon, UsersIcon } from "lucide-react";
 import { useMemo, useState } from "react";
 import { useConvex, useMutation } from "convex/react";
 import { toast, toastError } from "@/lib/toast";
@@ -10,6 +10,7 @@ import type { Id } from "@/convex/_generated/dataModel";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
+import { Menu, MenuItem, MenuPopup, MenuTrigger } from "@/components/ui/menu";
 import { type ColumnDef, type ColumnVisibilityState, useTable } from "@tanstack/react-table";
 import { dataTableFeatures, type DataTableFeatures } from "@/components/ui/data-table";
 import { DataTablePage } from "@/components/data-table/data-table-page";
@@ -18,25 +19,33 @@ import { EntityAvatar } from "@/components/entity-avatar";
 import { ActionConfirmationDialog } from "@/components/action-confirmation-dialog";
 import { describeFilteredListCount, describeListCount } from "@/lib/describe-list-count";
 import { EmptyState } from "@/components/empty-state";
-
 import { DataTablePagination } from "@/components/data-table/data-table-pagination";
 import { ColumnVisibilityToggle } from "@/components/data-table/column-visibility-toggle";
 import { CsvExportButton } from "@/components/data-table/csv-export-button";
 import { ColumnRadioFilter } from "@/components/data-table/column-radio-filter";
 import { TABLE_PAGE_SIZE } from "@/shared/table-page";
 import { downloadCsv } from "@/lib/csv";
+import { membershipRoleLabel, type MembershipRole } from "@/shared/permissions";
 
 type PeopleList = FunctionReturnType<typeof api.memberships.listPeople>;
 
 type Person = PeopleList["rows"][number];
 
+type AccessFilter = "all" | MembershipRole | "none";
+
 const ACCESS_FILTER_OPTIONS = [
   { value: "all", label: "All access" },
   { value: "admin", label: "Admin" },
+  { value: "helper", label: "Helper" },
   { value: "none", label: "No access" },
 ] as const;
 
-const ACCESS_FILTER_LABELS = { all: "All access", admin: "Admin", none: "No access" };
+const ACCESS_FILTER_LABELS: Record<AccessFilter, string> = {
+  all: "All access",
+  admin: "Admin",
+  helper: "Helper",
+  none: "No access",
+};
 
 const PEOPLE_NOUN = { singular: "person", plural: "people" };
 
@@ -44,8 +53,8 @@ function personName(person: Person): string {
   return person.user.name || person.user.email;
 }
 
-function isAdmin(person: Person): boolean {
-  return person.membership?.status === "active";
+function activeRole(person: Person): MembershipRole | null {
+  return person.membership?.status === "active" ? person.membership.role : null;
 }
 
 function PersonCell({ person }: { person: Person }) {
@@ -67,33 +76,85 @@ function PersonCell({ person }: { person: Person }) {
   );
 }
 
-function GrantButton({ userId }: { userId: Id<"users"> }) {
+function GrantMenu({ userId }: { userId: Id<"users"> }) {
   const grant = useMutation(api.memberships.grant);
   const [pending, setPending] = useState(false);
 
+  async function grantRole(role: MembershipRole) {
+    setPending(true);
+
+    try {
+      await grant({ userId, role });
+      toast.success(`${membershipRoleLabel(role)} access granted`);
+    } catch (err) {
+      toastError(err, "Could not grant access");
+    } finally {
+      setPending(false);
+    }
+  }
+
+  return (
+    <Menu>
+      <MenuTrigger
+        render={
+          <Button size="sm" disabled={pending}>
+            {pending ? "Granting…" : "Grant access"}
+            <ChevronDownIcon />
+          </Button>
+        }
+      />
+      <MenuPopup align="end" className="w-max min-w-44">
+        <MenuItem onClick={() => void grantRole("helper")}>Helper</MenuItem>
+        <MenuItem onClick={() => void grantRole("admin")}>Admin</MenuItem>
+      </MenuPopup>
+    </Menu>
+  );
+}
+
+function RoleSwitchButton({
+  userId,
+  currentRole,
+}: {
+  userId: Id<"users">;
+  currentRole: MembershipRole;
+}) {
+  const grant = useMutation(api.memberships.grant);
+  const [pending, setPending] = useState(false);
+  const nextRole: MembershipRole = currentRole === "admin" ? "helper" : "admin";
+  const nextLabel = membershipRoleLabel(nextRole);
+
   return (
     <Button
+      variant="outline"
       size="sm"
       disabled={pending}
       onClick={async () => {
         setPending(true);
 
         try {
-          await grant({ userId });
-          toast.success("Access granted");
+          await grant({ userId, role: nextRole });
+          toast.success(`Role updated to ${nextLabel}`);
         } catch (err) {
-          toastError(err, "Could not grant access");
+          toastError(err, "Could not update role");
         } finally {
           setPending(false);
         }
       }}
     >
-      {pending ? "Granting…" : "Grant access"}
+      {pending ? "Updating…" : `Make ${nextLabel.toLowerCase()}`}
     </Button>
   );
 }
 
-function RevokeButton({ membershipId, name }: { membershipId: Id<"memberships">; name: string }) {
+function RevokeButton({
+  membershipId,
+  name,
+  role,
+}: {
+  membershipId: Id<"memberships">;
+  name: string;
+  role: MembershipRole;
+}) {
   const revoke = useMutation(api.memberships.revoke);
   const [open, setOpen] = useState(false);
 
@@ -106,8 +167,9 @@ function RevokeButton({ membershipId, name }: { membershipId: Id<"memberships">;
         title="Revoke access?"
         description={
           <>
-            {name} will no longer be able to manage the organisation. Their earlier check-ins stay
-            attributed to them, and an admin can grant access again later.
+            {name} will lose {membershipRoleLabel(role).toLowerCase()} access to the organisation.
+            Their earlier check-ins stay attributed to them, and an admin can grant access again
+            later.
           </>
         }
         confirmLabel="Revoke access"
@@ -139,11 +201,13 @@ function accessColumns(currentUserId: string): ColumnDef<DataTableFeatures, Pers
       meta: { label: "Access" },
       cell: ({ row }) => {
         const person = row.original;
-        const admin = isAdmin(person);
+        const role = activeRole(person);
 
         return (
           <Row gap={2}>
-            <Badge variant={admin ? "secondary" : "outline"}>{admin ? "Admin" : "No access"}</Badge>
+            <Badge variant={role ? "secondary" : "outline"}>
+              {role ? membershipRoleLabel(role) : "No access"}
+            </Badge>
             {person.user._id === currentUserId ? (
               <Text variant="caption" as="span">
                 You
@@ -160,15 +224,23 @@ function accessColumns(currentUserId: string): ColumnDef<DataTableFeatures, Pers
       meta: { className: "text-right" },
       cell: ({ row }) => {
         const person = row.original;
+        const role = activeRole(person);
 
         return (
-          <div className="flex justify-end">
-            {isAdmin(person) && person.membership ? (
-              <RevokeButton membershipId={person.membership._id} name={personName(person)} />
+          <Row gap={2} className="justify-end">
+            {role && person.membership ? (
+              <>
+                <RoleSwitchButton userId={person.user._id} currentRole={role} />
+                <RevokeButton
+                  membershipId={person.membership._id}
+                  name={personName(person)}
+                  role={role}
+                />
+              </>
             ) : (
-              <GrantButton userId={person.user._id} />
+              <GrantMenu userId={person.user._id} />
             )}
-          </div>
+          </Row>
         );
       },
     },
@@ -177,7 +249,7 @@ function accessColumns(currentUserId: string): ColumnDef<DataTableFeatures, Pers
 
 export function AccessTable({ list, currentUserId }: { list: PeopleList; currentUserId: string }) {
   const [search, setSearch] = useState("");
-  const [accessFilter, setAccessFilter] = useState<keyof typeof ACCESS_FILTER_LABELS>("all");
+  const [accessFilter, setAccessFilter] = useState<AccessFilter>("all");
   const [pageIndex, setPageIndex] = useState(0);
   const [columnVisibility, setColumnVisibility] = useState<ColumnVisibilityState>({});
   const [exporting, setExporting] = useState(false);
@@ -188,8 +260,10 @@ export function AccessTable({ list, currentUserId }: { list: PeopleList; current
     const query = search.trim().toLowerCase();
 
     return people.filter((person) => {
+      const role = activeRole(person);
+
       const matchesAccess =
-        accessFilter === "all" || isAdmin(person) === (accessFilter === "admin");
+        accessFilter === "all" || (accessFilter === "none" ? role === null : role === accessFilter);
 
       const matchesSearch =
         personName(person).toLowerCase().includes(query) ||

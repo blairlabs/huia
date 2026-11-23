@@ -74,9 +74,11 @@ function StatusCell({ event, size }: { event: EventsTableEvent; size?: "sm" }) {
 export function EventsTable({
   events,
   timeZone,
+  openToCheckIn = false,
 }: {
   events: ReadonlyArray<EventsTableEvent>;
   timeZone: string;
+  openToCheckIn?: boolean;
 }) {
   return (
     <Frame className="@container">
@@ -96,7 +98,16 @@ export function EventsTable({
               <TableCell className="pl-4 font-medium">
                 <Stack gap={1} className="items-start">
                   <TextLink
-                    render={<Link to="/dashboard/events/$event" params={{ event: event._id }} />}
+                    render={
+                      openToCheckIn ? (
+                        <Link
+                          to="/dashboard/events/$event/check-in"
+                          params={{ event: event._id }}
+                        />
+                      ) : (
+                        <Link to="/dashboard/events/$event" params={{ event: event._id }} />
+                      )
+                    }
                   >
                     {event.name}
                   </TextLink>

@@ -1,10 +1,10 @@
 import { listParticipantFields } from "@/convex/lib/participantFields";
 import { v, ConvexError } from "convex/values";
-import type { Doc, Id } from "@/convex/_generated/dataModel";
-import type { MutationCtx, QueryCtx } from "@/convex/_generated/server";
-import { requireAdmin } from "@/convex/lib/auth";
+import type { Id } from "@/convex/_generated/dataModel";
+import type { MutationCtx } from "@/convex/_generated/server";
+import type { MemberContext } from "@/convex/lib/auth";
 import { requireEventWithMembership } from "@/convex/lib/events";
-import { adminMutation, ticketAction, ticketQuery } from "@/convex/lib/functions";
+import { memberMutation, ticketAction, ticketQuery } from "@/convex/lib/functions";
 import { checkInTicket, undoTicketCheckIn, type CheckInOutcome } from "@/convex/lib/checkIn";
 import { sendConfirmationResend } from "@/convex/lib/confirmationResends";
 import type { ConfirmationSendResult } from "@/shared/confirmation-email";
@@ -106,17 +106,8 @@ export const issueRollingQrPayload = ticketAction({
   },
 });
 
-async function requireOrganiserForTicket(ctx: QueryCtx | MutationCtx, ticket: Doc<"tickets">) {
-  const event = await ctx.db.get("events", ticket.eventId);
-
-  if (!event) throw new ConvexError("Ticket not found");
-  const membership = await requireAdmin(ctx, event.orgId);
-
-  return { event, membership };
-}
-
-async function requireOrganiserForRollingPayload(
-  ctx: MutationCtx,
+async function requireMemberEventForRollingPayload(
+  ctx: MutationCtx & Pick<MemberContext, "org" | "can">,
   eventId: Id<"events">,
   payload: string,
 ) {
@@ -131,12 +122,12 @@ async function requireOrganiserForRollingPayload(
 
   if (ticket.eventId !== eventId) throw new ConvexError("Ticket is for another event");
 
-  const { event, membership } = await requireOrganiserForTicket(ctx, ticket);
+  const event = await requireEventWithMembership(ctx, ticket.eventId);
   const isValid = await verifyTotp(ticket.totpSecret, parsed.otp, Date.now());
 
   if (!isValid) throw new ConvexError("Ticket QR code has expired");
 
-  return { ticket, event, membership };
+  return { ticket, event };
 }
 
 function checkInResponse(outcome: CheckInOutcome) {
@@ -146,22 +137,19 @@ function checkInResponse(outcome: CheckInOutcome) {
   };
 }
 
-export const checkInWithRollingQr = adminMutation({
+export const checkInWithRollingQr = memberMutation({
+  permission: "check-in:perform",
   args: { eventId: v.id("events"), payload: v.string() },
   handler: async (ctx, { eventId, payload }) => {
-    const { ticket, event, membership } = await requireOrganiserForRollingPayload(
-      ctx,
-      eventId,
-      payload,
-    );
-
-    const transition = await checkInTicket(ctx, ticket, event, membership._id);
+    const { ticket, event } = await requireMemberEventForRollingPayload(ctx, eventId, payload);
+    const transition = await checkInTicket(ctx, ticket, event, ctx.membership._id);
 
     return checkInResponse(transition);
   },
 });
 
-export const checkInByTicketId = adminMutation({
+export const checkInByTicketId = memberMutation({
+  permission: "check-in:perform",
   args: { eventId: v.id("events"), ticketId: v.id("tickets") },
   handler: async (ctx, { eventId, ticketId }) => {
     const ticket = await ctx.db.get("tickets", ticketId);
@@ -170,14 +158,15 @@ export const checkInByTicketId = adminMutation({
 
     if (ticket.eventId !== eventId) throw new ConvexError("Ticket is for another event");
 
-    const { event, membership } = await requireOrganiserForTicket(ctx, ticket);
-    const transition = await checkInTicket(ctx, ticket, event, membership._id);
+    const event = await requireEventWithMembership(ctx, ticket.eventId);
+    const transition = await checkInTicket(ctx, ticket, event, ctx.membership._id);
 
     return checkInResponse(transition);
   },
 });
 
-export const undoCheckIn = adminMutation({
+export const undoCheckIn = memberMutation({
+  permission: "check-in:undo",
   args: { ticketId: v.id("tickets") },
   handler: async (ctx, { ticketId }) => {
     const ticket = await ctx.db.get("tickets", ticketId);

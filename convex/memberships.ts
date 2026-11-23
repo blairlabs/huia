@@ -1,26 +1,32 @@
-import schema from "@/convex/schema";
+import schema, { membershipRole } from "@/convex/schema";
 import { v, ConvexError } from "convex/values";
 import type { Doc, Id } from "@/convex/_generated/dataModel";
 import type { QueryCtx } from "@/convex/_generated/server";
-import { getCurrentMembership, requireAdmin } from "@/convex/lib/auth";
-import { adminMutation, adminQuery, publicQuery } from "@/convex/lib/functions";
+import { getCurrentMembership } from "@/convex/lib/auth";
+import { assertOrgOwnership } from "@/convex/lib/events";
+import { memberMutation, memberQuery, publicQuery } from "@/convex/lib/functions";
 import { CAPPED_LIST_READ_LIMIT, toCappedList } from "@/shared/capped-list";
-import { grantAdminMembership, revokeAdminMembership } from "@/convex/lib/memberships";
+import { grantMembership, revokeMembership } from "@/convex/lib/memberships";
 import {
   accessDashboardUrl,
   scheduleEventNotification,
 } from "@/convex/notifications/notificationTriggers";
+import { currentAccessValidator, type CurrentAccess } from "@/shared/permissions";
 
 export const current = publicQuery({
   args: {},
-  handler: async (ctx): Promise<boolean> => {
+  returns: currentAccessValidator,
+  handler: async (ctx): Promise<CurrentAccess> => {
     const membership = await getCurrentMembership(ctx);
 
-    return membership !== null;
+    if (!membership) return { kind: "none" };
+
+    return { kind: "member", role: membership.role };
   },
 });
 
-export const listPeople = adminQuery({
+export const listPeople = memberQuery({
+  permission: "access:manage",
   args: {},
   handler: async (ctx) => {
     const overRead = await ctx.db.query("users").order("desc").take(CAPPED_LIST_READ_LIMIT);
@@ -33,35 +39,38 @@ export const listPeople = adminQuery({
   },
 });
 
-export const grant = adminMutation({
-  args: { userId: v.id("users") },
-  handler: async (ctx, { userId }) => {
+export const grant = memberMutation({
+  permission: "access:manage",
+  args: { userId: v.id("users"), role: membershipRole },
+  handler: async (ctx, { userId, role }) => {
     const user = await ctx.db.get("users", userId);
 
     if (!user) throw new ConvexError("User not found");
 
-    const { transition } = await grantAdminMembership(ctx, ctx.org._id, userId);
+    const { transition } = await grantMembership(ctx, ctx.org._id, userId, role);
 
-    if (transition.kind !== "granted") return;
+    if (transition.kind !== "granted" && transition.kind !== "role-changed") return;
 
     await scheduleEventNotification(ctx, {
       orgId: ctx.org._id,
       kind: "membership.granted",
       person: user.name,
+      role,
       url: accessDashboardUrl(),
     });
   },
 });
 
-export const revoke = adminMutation({
+export const revoke = memberMutation({
+  permission: "access:manage",
   args: { membershipId: v.id("memberships") },
   handler: async (ctx, { membershipId }) => {
     const target = await ctx.db.get("memberships", membershipId);
 
     if (!target) throw new ConvexError("Membership not found");
-    await requireAdmin(ctx, target.orgId);
+    assertOrgOwnership(ctx, target.orgId);
 
-    const transition = await revokeAdminMembership(ctx, target);
+    const transition = await revokeMembership(ctx, target);
 
     if (transition.kind !== "revoked") return;
 
@@ -73,12 +82,14 @@ export const revoke = adminMutation({
       orgId: target.orgId,
       kind: "membership.revoked",
       person: user.name,
+      role: transition.role,
       url: accessDashboardUrl(),
     });
   },
 });
 
-export const exportPage = adminQuery({
+export const exportPage = memberQuery({
+  permission: "access:manage",
   args: {
     paginationOpts: v.object({ numItems: v.number(), cursor: v.union(v.string(), v.null()) }),
   },

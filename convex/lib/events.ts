@@ -1,12 +1,14 @@
 import { ConvexError } from "convex/values";
 import type { Doc, Id } from "@/convex/_generated/dataModel";
 import type { MutationCtx, QueryCtx } from "@/convex/_generated/server";
-import { requireAdmin } from "@/convex/lib/auth";
+import type { MemberContext } from "@/convex/lib/auth";
 import {
   deriveEventLifecycle,
   isPublicEventStatus,
   type EventLifecycle,
 } from "@/shared/event-status";
+
+type MemberDbCtx = (QueryCtx | MutationCtx) & Pick<MemberContext, "org" | "can">;
 
 export async function getPublicEventBySlug(
   ctx: QueryCtx | MutationCtx,
@@ -50,20 +52,31 @@ export function assertEventLifecycle(event: Doc<"events">): EventLifecycle {
   return lifecycle;
 }
 
+export function assertOrgOwnership(
+  ctx: { org: Pick<Doc<"organizations">, "_id"> },
+  orgId: Id<"organizations">,
+): void {
+  if (orgId !== ctx.org._id) {
+    throw new ConvexError("You do not have access to this organisation");
+  }
+}
+
 export async function getEventWithMembership(
-  ctx: QueryCtx | MutationCtx,
+  ctx: MemberDbCtx,
   eventId: Id<"events">,
 ): Promise<Doc<"events"> | null> {
   const event = await ctx.db.get("events", eventId);
 
   if (!event) return null;
-  await requireAdmin(ctx, event.orgId);
+  assertOrgOwnership(ctx, event.orgId);
+
+  if (event.status === "draft" && !ctx.can("events:read-drafts")) return null;
 
   return event;
 }
 
 export async function requireEventWithMembership(
-  ctx: QueryCtx | MutationCtx,
+  ctx: MemberDbCtx,
   eventId: Id<"events">,
 ): Promise<Doc<"events">> {
   const event = await getEventWithMembership(ctx, eventId);
@@ -89,7 +102,7 @@ export function eventCountsAfterDeletes(
 }
 
 export async function requireEventEditable(
-  ctx: MutationCtx,
+  ctx: MutationCtx & Pick<MemberContext, "org" | "can">,
   eventId: Id<"events">,
 ): Promise<Doc<"events">> {
   return await requireEventWithMembership(ctx, eventId);

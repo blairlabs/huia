@@ -7,6 +7,7 @@ import { api, internal } from "@/convex/_generated/api";
 import { hashVerificationCode, hashVerificationRequest } from "@/convex/lib/verificationCodes";
 import { VERIFICATION_CODE_TTL_MS } from "@/shared/verification-code";
 import { DEFAULT_TIME_ZONE, todayInTimeZone } from "@/shared/time-zone";
+import type { MembershipRole } from "@/shared/permissions";
 import { personIndexFields } from "@/convex/lib/tablePages";
 
 export type TestConvexApp = TestConvex<typeof schema>;
@@ -75,9 +76,10 @@ export async function insertEvent(
   return requireInserted(await ctx.db.get("events", id), "event");
 }
 
-export async function insertAdmin(
+export async function insertMember(
   ctx: MutationCtx,
   organizationId: Id<"organizations">,
+  role: MembershipRole,
 ): Promise<{ user: Doc<"users">; membership: Doc<"memberships"> }> {
   const subject = nextFixtureKey("user");
 
@@ -92,6 +94,7 @@ export async function insertAdmin(
   const membershipId = await ctx.db.insert("memberships", {
     orgId: organizationId,
     userId,
+    role,
     status: "active",
     updatedAt: Date.now(),
   });
@@ -100,6 +103,20 @@ export async function insertAdmin(
     user: requireInserted(await ctx.db.get("users", userId), "user"),
     membership: requireInserted(await ctx.db.get("memberships", membershipId), "membership"),
   };
+}
+
+export async function insertAdmin(
+  ctx: MutationCtx,
+  organizationId: Id<"organizations">,
+): Promise<{ user: Doc<"users">; membership: Doc<"memberships"> }> {
+  return await insertMember(ctx, organizationId, "admin");
+}
+
+export async function insertHelper(
+  ctx: MutationCtx,
+  organizationId: Id<"organizations">,
+): Promise<{ user: Doc<"users">; membership: Doc<"memberships"> }> {
+  return await insertMember(ctx, organizationId, "helper");
 }
 
 export async function insertRegistration(

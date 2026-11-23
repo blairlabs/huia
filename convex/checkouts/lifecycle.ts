@@ -3,7 +3,7 @@ import { internal } from "@/convex/_generated/api";
 import type { Doc, Id } from "@/convex/_generated/dataModel";
 import { env, internalMutation, internalQuery } from "@/convex/_generated/server";
 import type { MutationCtx, QueryCtx } from "@/convex/_generated/server";
-import { adminQuery, publicQuery } from "@/convex/lib/functions";
+import { memberQuery, publicQuery } from "@/convex/lib/functions";
 import { participantAnswers } from "@/convex/schema";
 import {
   findDiscountCode,
@@ -833,7 +833,8 @@ export const markRefundFailed = internalMutation({
   },
 });
 
-export const refundFailuresForEvent = adminQuery({
+export const refundFailuresForEvent = memberQuery({
+  permission: "participants:read",
   args: { eventId: v.id("events") },
   handler: async (ctx, { eventId }) => {
     await requireEventWithMembership(ctx, eventId);

@@ -12,6 +12,7 @@ import schema from "@/convex/schema";
 import {
   insertAdmin,
   insertEvent,
+  insertHelper,
   insertOrganization,
   insertRegistration,
   insertVerificationCode,
@@ -35,6 +36,7 @@ async function setUpBuilders() {
     const org = await insertOrganization(ctx);
     const event = await insertEvent(ctx, { orgId: org._id });
     const admin = await insertAdmin(ctx, org._id);
+    const helper = await insertHelper(ctx, org._id);
     const revoked = await insertAdmin(ctx, org._id);
     await ctx.db.patch("memberships", revoked.membership._id, { status: "inactive" });
 
@@ -55,21 +57,22 @@ async function setUpBuilders() {
       email: "ana@example.com",
     });
 
-    return { org, event, admin, revoked, memberId, outsider, registration, ticket };
+    return { org, event, admin, helper, revoked, memberId, outsider, registration, ticket };
   });
 
   return {
     t,
     ...seeded,
     asAdmin: t.withIdentity({ subject: seeded.admin.user.subject }),
+    asHelper: t.withIdentity({ subject: seeded.helper.user.subject }),
     asMember: t.withIdentity({ subject: "plain-signed-in-user" }),
     asRevoked: t.withIdentity({ subject: seeded.revoked.user.subject }),
     asOutsider: t.withIdentity({ subject: seeded.outsider.user.subject }),
   };
 }
 
-test("adminQuery, adminMutation, zAdminMutation and adminAction allow an active admin and refuse everyone else", async () => {
-  const { t, event, registration, asAdmin, asMember, asRevoked, asOutsider } =
+test("memberQuery, memberMutation, zMemberMutation and memberAction enforce declared permissions", async () => {
+  const { t, event, registration, ticket, asAdmin, asHelper, asMember, asRevoked, asOutsider } =
     await setUpBuilders();
 
   await expect(asAdmin.query(api.organizations.get, {})).resolves.toMatchObject({
@@ -85,9 +88,32 @@ test("adminQuery, adminMutation, zAdminMutation and adminAction allow an active 
     asAdmin.action(api.registrations.resendConfirmation, { registrationId: registration._id }),
   ).resolves.toEqual({ status: "sent" });
 
-  const nonAdmins = [t, asMember, asRevoked, asOutsider];
+  await expect(asHelper.query(api.organizations.get, {})).resolves.toMatchObject({
+    name: "Test Organisation",
+  });
+  await expect(
+    asHelper.mutation(api.tickets.checkInByTicketId, { eventId: event._id, ticketId: ticket._id }),
+  ).resolves.toMatchObject({ alreadyCheckedIn: false });
+  await expect(
+    asHelper.mutation(api.tickets.undoCheckIn, { ticketId: ticket._id }),
+  ).resolves.toBeNull();
 
-  for (const caller of nonAdmins) {
+  await expect(asHelper.query(api.memberships.listPeople, {})).rejects.toThrow(
+    "You do not have permission to perform this action",
+  );
+  await expect(
+    asHelper.mutation(api.registrations.removeMany, { registrationIds: [] }),
+  ).rejects.toThrow("You do not have permission to perform this action");
+  await expect(
+    asHelper.mutation(api.organizations.updateTimeZone, { timeZone: "Not/AZone" }),
+  ).rejects.toThrow("You do not have permission to perform this action");
+  await expect(
+    asHelper.action(api.registrations.resendConfirmation, { registrationId: registration._id }),
+  ).rejects.toThrow("You do not have permission to perform this action");
+
+  const nonMembers = [t, asMember, asRevoked, asOutsider];
+
+  for (const caller of nonMembers) {
     await expect(caller.query(api.organizations.get, {})).rejects.toThrow(
       "You do not have access to this organisation",
     );

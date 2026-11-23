@@ -3,12 +3,17 @@ import { SidebarGroup, SidebarGroupLabel, SidebarMenu } from "@/components/ui/si
 import { DashboardBackLink } from "@/components/shell/dashboard-back-link";
 import { NavMenu } from "@/components/shell/nav-menu";
 import type { NavItem } from "@/components/shell/nav-types";
+import { useOrg } from "@/lib/use-org";
+import type { Permission } from "@/shared/permissions";
 
-const items: NavItem[] = [
+type GuardedSettingsItem = NavItem & { permission?: Permission };
+
+const SETTINGS_ITEMS: readonly GuardedSettingsItem[] = [
   {
     label: "Organisation",
     to: "/dashboard/settings",
     icon: Building2Icon,
+    permission: "org:manage",
     items: [
       { label: "General", to: "/dashboard/settings" },
       { label: "Branding", to: "/dashboard/settings/branding" },
@@ -20,11 +25,18 @@ const items: NavItem[] = [
     label: "Notifications",
     to: "/dashboard/settings/notifications",
     icon: BellIcon,
+    permission: "notifications:manage",
   },
   { label: "Account", to: "/dashboard/settings/account", icon: UserIcon },
 ];
 
 export function SettingsNav() {
+  const { can } = useOrg();
+
+  const items: NavItem[] = SETTINGS_ITEMS.filter(
+    (item) => item.permission === undefined || can(item.permission),
+  );
+
   return (
     <>
       <SidebarGroup>

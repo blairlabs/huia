@@ -6,6 +6,7 @@ import type { EventStatus } from "@/shared/event-status";
 import { type EventScheduleEdit, formatEventSchedule } from "@/shared/event-schedule";
 import { safeText, truncate } from "@/shared/notification-content";
 import type { NotificationEventType } from "@/shared/notification-events";
+import { membershipRoleLabel, type MembershipRole } from "@/shared/permissions";
 import { notificationDeliverySeedValidator } from "@/convex/lib/emailSendSeed";
 
 const SUMMARY_LIMIT = 1_024;
@@ -69,6 +70,7 @@ export type NotificationFacts = {
   campaign?: { subject: string; recipientCount: number };
   discount?: { code: string; maxUses?: number };
   previousStatus?: EventStatus;
+  role?: MembershipRole;
   error?: string;
   url?: string;
   timestamp?: number;
@@ -298,13 +300,17 @@ export function buildNotificationMessage(facts: NotificationFacts): Notification
       break;
     case "membership.granted":
       title = "Access granted";
-      summary = "was granted access.";
-      fields = [];
+      summary = facts.role
+        ? `was granted ${membershipRoleLabel(facts.role)} access.`
+        : "was granted access.";
+      fields = facts.role ? [field("Role", membershipRoleLabel(facts.role), true)] : [];
       break;
     case "membership.revoked":
       title = "Access revoked";
-      summary = "had access revoked.";
-      fields = [];
+      summary = facts.role
+        ? `had ${membershipRoleLabel(facts.role)} access revoked.`
+        : "had access revoked.";
+      fields = facts.role ? [field("Role", membershipRoleLabel(facts.role), true)] : [];
       break;
     case "allowlist.check_failed":
       title = "Allowlist check failed";

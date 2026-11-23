@@ -1,8 +1,9 @@
 import { v, ConvexError } from "convex/values";
 import type { Doc, Id } from "@/convex/_generated/dataModel";
 import type { MutationCtx, QueryCtx } from "@/convex/_generated/server";
+import type { MemberContext } from "@/convex/lib/auth";
 import { requireEventEditable, requireEventWithMembership } from "@/convex/lib/events";
-import { adminMutation, adminQuery, zAdminMutation } from "@/convex/lib/functions";
+import { memberMutation, memberQuery, zMemberMutation } from "@/convex/lib/functions";
 import { CAPPED_LIST_READ_LIMIT, toCappedList } from "@/shared/capped-list";
 import {
   eventDashboardUrl,
@@ -141,7 +142,8 @@ export async function releaseDiscountUseById(
   });
 }
 
-export const listForEvent = adminQuery({
+export const listForEvent = memberQuery({
+  permission: "discounts:manage",
   args: { eventId: v.id("events") },
   handler: async (ctx, { eventId }) => {
     await requireEventWithMembership(ctx, eventId);
@@ -156,7 +158,8 @@ export const listForEvent = adminQuery({
   },
 });
 
-export const create = zAdminMutation({
+export const create = zMemberMutation({
+  permission: "discounts:manage",
   args: createDiscountCodeArgs,
   handler: async (ctx, args) => {
     const event = await requireEventEditable(ctx, args.eventId);
@@ -186,7 +189,8 @@ export const create = zAdminMutation({
   },
 });
 
-export const update = zAdminMutation({
+export const update = zMemberMutation({
+  permission: "discounts:manage",
   args: updateDiscountCodeArgs,
   handler: async (ctx, { discountCodeId, maxUses, validFrom, validUntil, ...rest }) => {
     const codeDoc = await ctx.db.get("discountCodes", discountCodeId);
@@ -248,7 +252,8 @@ export const update = zAdminMutation({
   },
 });
 
-export const remove = adminMutation({
+export const remove = memberMutation({
+  permission: "discounts:manage",
   args: { discountCodeId: v.id("discountCodes") },
   handler: async (ctx, { discountCodeId }) => {
     const codeDoc = await ctx.db.get("discountCodes", discountCodeId);
@@ -262,7 +267,7 @@ export const remove = adminMutation({
 const BULK_MUTATION_LIMIT = 100;
 
 async function requireEditableDiscountCodes(
-  ctx: MutationCtx,
+  ctx: MutationCtx & Pick<MemberContext, "org" | "can">,
   discountCodeIds: Id<"discountCodes">[],
 ): Promise<Doc<"discountCodes">[]> {
   if (discountCodeIds.length > BULK_MUTATION_LIMIT) {
@@ -289,7 +294,8 @@ async function requireEditableDiscountCodes(
   return codes;
 }
 
-export const removeMany = adminMutation({
+export const removeMany = memberMutation({
+  permission: "discounts:manage",
   args: { discountCodeIds: v.array(v.id("discountCodes")) },
   handler: async (ctx, { discountCodeIds }) => {
     const codes = await requireEditableDiscountCodes(ctx, discountCodeIds);
@@ -298,7 +304,8 @@ export const removeMany = adminMutation({
   },
 });
 
-export const setActiveMany = adminMutation({
+export const setActiveMany = memberMutation({
+  permission: "discounts:manage",
   args: {
     discountCodeIds: v.array(v.id("discountCodes")),
     active: v.boolean(),
@@ -327,7 +334,8 @@ export const setActiveMany = adminMutation({
   },
 });
 
-export const toggleActive = adminMutation({
+export const toggleActive = memberMutation({
+  permission: "discounts:manage",
   args: { discountCodeId: v.id("discountCodes"), active: v.boolean() },
   handler: async (ctx, { discountCodeId, active }) => {
     const codeDoc = await ctx.db.get("discountCodes", discountCodeId);

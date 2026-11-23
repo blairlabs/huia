@@ -6,6 +6,7 @@ import { api } from "@/convex/_generated/api";
 import type { Id } from "@/convex/_generated/dataModel";
 import { asOptionalId, useRouteParams } from "@/lib/ids";
 import { eventByIdQuery, organisationQuery } from "@/lib/convex-queries";
+import { useOrg } from "@/lib/use-org";
 import {
   Breadcrumb,
   BreadcrumbItem,
@@ -51,14 +52,19 @@ export function DashboardBreadcrumbs() {
   const { event, campaignId } = useRouteParams();
   const eventId = asOptionalId<"events">(event);
   const emailCampaignId = asOptionalId<"emailCampaigns">(campaignId);
+  const { can } = useOrg();
   const { data: org } = useQuery(organisationQuery());
 
   const { data: eventDoc } = useQuery(eventByIdQuery(eventId));
 
+  const canReadCampaigns = can("campaigns:manage");
+
   const { data: campaign } = useQuery(
     convexQuery(
       api.communications.campaigns.getCampaignBreadcrumb,
-      eventId && emailCampaignId ? { eventId, campaignId: emailCampaignId } : "skip",
+      canReadCampaigns && eventId && emailCampaignId
+        ? { eventId, campaignId: emailCampaignId }
+        : "skip",
     ),
   );
 
@@ -66,11 +72,13 @@ export function DashboardBreadcrumbs() {
     pathname: pathname.replace(/\/$/, ""),
     orgLabel: org?.name ?? "Organisation",
     orgLoading: org === undefined,
+    canViewOverview: can("analytics:read"),
+    canManageOrg: can("org:manage"),
     eventId,
     eventLabel: eventDoc?.name ?? "Event",
     eventLoading: eventId !== undefined && eventDoc === undefined,
     campaignLabel: campaign?.subject ?? "Email",
-    campaignLoading: campaignId !== undefined && campaign === undefined,
+    campaignLoading: canReadCampaigns && campaignId !== undefined && campaign === undefined,
   });
 
   if (crumbs.length === 0) return null;
@@ -115,6 +123,8 @@ function buildCrumbs({
   pathname,
   orgLabel,
   orgLoading,
+  canViewOverview,
+  canManageOrg,
   eventId,
   eventLabel,
   eventLoading,
@@ -124,6 +134,8 @@ function buildCrumbs({
   pathname: string;
   orgLabel: string;
   orgLoading: boolean;
+  canViewOverview: boolean;
+  canManageOrg: boolean;
   eventId?: Id<"events">;
   eventLabel: string;
   eventLoading: boolean;
@@ -134,7 +146,7 @@ function buildCrumbs({
     label: orgLabel,
     loading: orgLoading,
     skeletonClassName: "w-24",
-    to: "/dashboard",
+    to: canViewOverview ? "/dashboard" : "/dashboard/events",
   };
 
   if (pathname === "/dashboard") return [{ ...org, to: undefined }];
@@ -147,6 +159,9 @@ function buildCrumbs({
     if (pathname === "/dashboard/settings") return [org, { label: "Settings" }];
 
     const settingsPage = orgSettingsLabels.get(pathname.slice("/dashboard/settings/".length));
+
+    if (!canManageOrg && settingsPage) return [org, { label: settingsPage }];
+
     const settings = { label: "Settings", to: "/dashboard/settings" };
 
     if (pathname.startsWith("/dashboard/settings/notifications/")) {
@@ -169,7 +184,7 @@ function buildCrumbs({
     label: eventLabel,
     loading: eventLoading,
     skeletonClassName: "w-28",
-    to: eventBase,
+    to: canViewOverview ? eventBase : undefined,
   };
 
   const base = [org, { label: "Events", to: "/dashboard/events" }];

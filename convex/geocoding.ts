@@ -1,5 +1,5 @@
 import { ConvexError, v } from "convex/values";
-import { adminAction } from "@/convex/lib/functions";
+import { memberAction } from "@/convex/lib/functions";
 import {
   buildPlaceSearchUrl,
   normalisePlaceQuery,
@@ -32,7 +32,8 @@ async function fetchPhoton(url: string): Promise<string> {
   }
 }
 
-export const search = adminAction({
+export const search = memberAction({
+  permission: "events:manage",
   args: { query: v.string() },
   handler: async (_ctx, args): Promise<PlaceResult[]> => {
     const query = normalisePlaceQuery(args.query);

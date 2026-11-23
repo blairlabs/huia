@@ -336,7 +336,7 @@ import type { query as QueryType } from "@/convex/_generated/server";
 export { mutation } from "@/convex/_generated/server"; // bad
 export * from "@/convex/_generated/server"; // bad
 export type { QueryCtx as ExportedQueryCtx } from "@/convex/_generated/server";
-import { adminQuery, adminMutation, publicQuery } from "@/convex/lib/functions";
+import { memberQuery, memberMutation, publicQuery } from "@/convex/lib/functions";
 `,
   },
   "convex/lib/functions.ts": {

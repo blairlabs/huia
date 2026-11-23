@@ -1,9 +1,10 @@
 import { ConvexError, v } from "convex/values";
 import type { Doc, Id } from "@/convex/_generated/dataModel";
 import type { MutationCtx, QueryCtx } from "@/convex/_generated/server";
+import type { MemberContext } from "@/convex/lib/auth";
 import { commitTransition } from "@/convex/lib/commitTransition";
 import { getEventWithMembership, requireEventEditable } from "@/convex/lib/events";
-import { adminMutation, adminQuery, zAdminMutation } from "@/convex/lib/functions";
+import { memberMutation, memberQuery, zMemberMutation } from "@/convex/lib/functions";
 import { MAX_PARTICIPANT_FIELDS, MAX_PARTICIPANT_FIELDS_TOTAL } from "@/shared/limits";
 import {
   SELECT_OPTIONS_REQUIRED_MESSAGE,
@@ -27,7 +28,7 @@ import {
 import { isReservedVariableKey } from "@/shared/template-variables";
 
 async function requireEventFields(
-  ctx: QueryCtx,
+  ctx: QueryCtx & Pick<MemberContext, "org" | "can">,
   eventId: Id<"events">,
 ): Promise<{ event: Doc<"events">; fields: Doc<"participantFields">[] } | null> {
   const event = await getEventWithMembership(ctx, eventId);
@@ -116,7 +117,8 @@ function nextFallbackKey(fallback: string, increment: number) {
   return `${match[1]}-${Number(match[2]) + increment}`;
 }
 
-export const listForEvent = adminQuery({
+export const listForEvent = memberQuery({
+  permission: "participants:read",
   args: { eventId: v.id("events") },
   handler: async (ctx, { eventId }) => {
     const result = await requireEventFields(ctx, eventId);
@@ -129,7 +131,8 @@ export const listForEvent = adminQuery({
   },
 });
 
-export const listForParticipantTable = adminQuery({
+export const listForParticipantTable = memberQuery({
+  permission: "participants:read",
   args: { eventId: v.id("events") },
   handler: async (ctx, { eventId }) => {
     const result = await requireEventFields(ctx, eventId);
@@ -142,7 +145,8 @@ export const listForParticipantTable = adminQuery({
   },
 });
 
-export const create = zAdminMutation({
+export const create = zMemberMutation({
+  permission: "participants:manage",
   args: createParticipantFieldArgs,
   handler: async (ctx, { eventId, label, type, required, options, filledBy }) => {
     await requireEventEditable(ctx, eventId);
@@ -168,7 +172,8 @@ export const create = zAdminMutation({
   },
 });
 
-export const update = zAdminMutation({
+export const update = zMemberMutation({
+  permission: "participants:manage",
   args: updateParticipantFieldArgs,
   handler: async (ctx, { fieldId, ...rest }) => {
     const field = await ctx.db.get("participantFields", fieldId);
@@ -207,7 +212,10 @@ async function applyParticipantFieldEvent(
   );
 }
 
-async function requireEditableField(ctx: MutationCtx, fieldId: Id<"participantFields">) {
+async function requireEditableField(
+  ctx: MutationCtx & Pick<MemberContext, "org" | "can">,
+  fieldId: Id<"participantFields">,
+) {
   const field = await ctx.db.get("participantFields", fieldId);
 
   if (!field) throw new ConvexError("Field not found");
@@ -216,7 +224,8 @@ async function requireEditableField(ctx: MutationCtx, fieldId: Id<"participantFi
   return field;
 }
 
-export const archive = adminMutation({
+export const archive = memberMutation({
+  permission: "participants:manage",
   args: { fieldId: v.id("participantFields") },
   handler: async (ctx, { fieldId }) => {
     const field = await requireEditableField(ctx, fieldId);
@@ -225,7 +234,8 @@ export const archive = adminMutation({
   },
 });
 
-export const restore = adminMutation({
+export const restore = memberMutation({
+  permission: "participants:manage",
   args: { fieldId: v.id("participantFields") },
   handler: async (ctx, { fieldId }) => {
     const field = await requireEditableField(ctx, fieldId);
@@ -238,7 +248,8 @@ export const restore = adminMutation({
   },
 });
 
-export const reorder = adminMutation({
+export const reorder = memberMutation({
+  permission: "participants:manage",
   args: { eventId: v.id("events"), fieldIds: v.array(v.id("participantFields")) },
   handler: async (ctx, { eventId, fieldIds }) => {
     await requireEventEditable(ctx, eventId);

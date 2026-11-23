@@ -5,9 +5,12 @@ import { SidebarMenu, SidebarMenuButton, SidebarMenuItem } from "@/components/ui
 import { LineSkeleton } from "@/components/line-skeleton";
 import { Skeleton } from "@/components/ui/skeleton";
 import { organisationQuery } from "@/lib/convex-queries";
+import { useOrg } from "@/lib/use-org";
 
 export function SidebarOrgBrand() {
+  const { can } = useOrg();
   const { data: org } = useQuery(organisationQuery());
+  const homePath = can("analytics:read") ? "/dashboard" : "/dashboard/events";
 
   if (org === undefined) {
     return (
@@ -27,7 +30,7 @@ export function SidebarOrgBrand() {
   return (
     <SidebarMenu>
       <SidebarMenuItem>
-        <Link to="/dashboard">
+        <Link to={homePath}>
           <SidebarMenuButton size="lg">
             <EntityAvatar seed={org._id} name={org.name} src={org.iconUrl} />
             <span className="flex-1 truncate text-left text-sm font-medium">{org.name}</span>

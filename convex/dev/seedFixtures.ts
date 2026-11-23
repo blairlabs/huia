@@ -1,4 +1,5 @@
 import type { OrganizationLink } from "@/shared/organisations";
+import type { MembershipRole } from "@/shared/permissions";
 
 export const SEED_USER_KEYS = ["olivia", "sam"] as const;
 
@@ -25,6 +26,7 @@ export type SeedOrg = {
 
 export type SeedMembership = {
   user: SeedUserKey;
+  role: MembershipRole;
 };
 
 export const seedUsers = {
@@ -57,4 +59,6 @@ export const seedOrg = {
   ],
 } as const satisfies SeedOrg;
 
-export const seedMemberships = [{ user: "olivia" }] as const satisfies readonly SeedMembership[];
+export const seedMemberships = [
+  { user: "olivia", role: "admin" },
+] as const satisfies readonly SeedMembership[];

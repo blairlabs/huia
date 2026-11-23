@@ -14,6 +14,7 @@ import {
   participantAnswerValueSchema,
 } from "@/shared/participant-answers";
 import { participantFieldTypeSchema } from "@/shared/participant-fields";
+import { membershipRoleValidator } from "@/shared/permissions";
 
 type JsonValue = string | number | boolean | null | JsonValue[] | { [key: string]: JsonValue };
 
@@ -87,6 +88,8 @@ export type RichTextContent = Infer<typeof richTextContent>;
 export const richTextContentSchema = convexToZod(richTextContent).pipe(z.custom<RichTextContent>());
 
 export const membershipStatus = v.union(v.literal("active"), v.literal("inactive"));
+
+export const membershipRole = membershipRoleValidator;
 
 export const eventStatus = v.union(
   v.literal("draft"),
@@ -224,12 +227,13 @@ export default defineSchema({
   memberships: defineTable({
     orgId: v.id("organizations"),
     userId: v.id("users"),
+    role: membershipRole,
     status: membershipStatus,
     updatedAt: v.number(),
   })
     .index("by_user", ["userId"])
     .index("by_org_and_user", ["orgId", "userId"])
-    .index("by_org_and_status", ["orgId", "status"]),
+    .index("by_org_and_status_and_role", ["orgId", "status", "role"]),
 
   events: defineTable({
     orgId: v.id("organizations"),

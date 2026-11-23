@@ -23,24 +23,66 @@ import {
 import { LineSkeleton } from "@/components/line-skeleton";
 import { NavMenu } from "@/components/shell/nav-menu";
 import type { NavItem } from "@/components/shell/nav-types";
+import { useOrg } from "@/lib/use-org";
+import type { Permission } from "@/shared/permissions";
+
+type GuardedNavItem = NavItem & { permission: Permission };
 
 export function EventNav({ eventId }: { eventId: Id<"events"> }) {
+  const { can } = useOrg();
   const { data: event } = useQuery(eventByIdQuery(eventId));
   const isLoading = event === undefined;
   const base = `/dashboard/events/${eventId}`;
 
-  const items: NavItem[] = [
-    { label: "Overview", to: base, icon: LayoutDashboardIcon, exact: true },
-    { label: "Participants", to: `${base}/participants`, icon: UsersIcon },
-    { label: "Waitlist", to: `${base}/waitlist`, icon: HourglassIcon },
-    { label: "Communications", to: `${base}/communications`, icon: MailIcon },
-    { label: "Discounts", to: `${base}/discounts`, icon: TicketPercentIcon },
-    { label: "Printables", to: `${base}/printables`, icon: PrinterIcon },
-    { label: "Check-in", to: `${base}/check-in`, icon: BadgeCheckIcon },
+  const allItems: readonly GuardedNavItem[] = [
+    {
+      label: "Overview",
+      to: base,
+      icon: LayoutDashboardIcon,
+      exact: true,
+      permission: "analytics:read",
+    },
+    {
+      label: "Participants",
+      to: `${base}/participants`,
+      icon: UsersIcon,
+      permission: "participants:read",
+    },
+    {
+      label: "Waitlist",
+      to: `${base}/waitlist`,
+      icon: HourglassIcon,
+      permission: "waitlist:manage",
+    },
+    {
+      label: "Communications",
+      to: `${base}/communications`,
+      icon: MailIcon,
+      permission: "campaigns:manage",
+    },
+    {
+      label: "Discounts",
+      to: `${base}/discounts`,
+      icon: TicketPercentIcon,
+      permission: "discounts:manage",
+    },
+    {
+      label: "Printables",
+      to: `${base}/printables`,
+      icon: PrinterIcon,
+      permission: "printables:manage",
+    },
+    {
+      label: "Check-in",
+      to: `${base}/check-in`,
+      icon: BadgeCheckIcon,
+      permission: "check-in:read",
+    },
     {
       label: "Settings",
       to: `${base}/settings`,
       icon: SettingsIcon,
+      permission: "events:manage",
       items: [
         { label: "General", to: `${base}/settings` },
         { label: "Lifecycle", to: `${base}/settings/lifecycle` },
@@ -50,6 +92,8 @@ export function EventNav({ eventId }: { eventId: Id<"events"> }) {
       ],
     },
   ];
+
+  const items: NavItem[] = allItems.filter((item) => can(item.permission));
 
   return (
     <>

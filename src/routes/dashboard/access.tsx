@@ -23,7 +23,8 @@ function Access() {
       <Stack gap={1}>
         <Text variant="title">Access</Text>
         <Text variant="muted">
-          People who have signed in. Anyone with access is an admin; the last admin cannot be
+          People who have signed in. Admins manage events, settings, and access; helpers can check
+          participants in and reprint badges at the door. The last admin cannot be demoted or
           revoked.
         </Text>
       </Stack>

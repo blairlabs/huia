@@ -1,12 +1,13 @@
 import { v } from "convex/values";
 import type { Doc, Id } from "@/convex/_generated/dataModel";
 import { internalMutation, internalQuery } from "@/convex/_generated/server";
-import { requireAdminContext, type AdminContext } from "@/convex/lib/auth";
+import { requireMemberActionContextData, type MemberActionContext } from "@/convex/lib/auth";
 import { requirePublicEventBySlug } from "@/convex/lib/events";
 import {
   checkVerificationCode,
   type VerificationCodeRejected,
 } from "@/convex/lib/verificationCodes";
+import { permissionValidator } from "@/shared/permissions";
 
 export type ResolvedTicket = {
   ticket: Doc<"tickets">;
@@ -23,9 +24,10 @@ export type SubmissionCodeVerification =
   | ({ kind: "verified" } & VerifiedSubmissionContext)
   | VerificationCodeRejected;
 
-export const requireAdminActionContext = internalQuery({
-  args: {},
-  handler: async (ctx): Promise<AdminContext> => await requireAdminContext(ctx),
+export const requireMemberActionContext = internalQuery({
+  args: { permission: permissionValidator },
+  handler: async (ctx, { permission }): Promise<MemberActionContext> =>
+    await requireMemberActionContextData(ctx, permission),
 });
 
 export const resolveTicketByAccessToken = internalQuery({

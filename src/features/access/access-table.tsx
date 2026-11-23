@@ -248,6 +248,7 @@ export function AccessTable({ list, currentUserId }: { list: PeopleList; current
         convex.query(api.memberships.exportPage, { paginationOpts }),
       );
 
+      await convex.mutation(api.auditLog.recordAccessExport, {});
       downloadCsv(csv, "access.csv");
     } catch (err) {
       toastError(err, "Could not export people");

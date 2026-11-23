@@ -71,6 +71,7 @@ describe("dashboard sections", () => {
     expect(settings.map((item) => item.to)).toEqual([
       SETTINGS_PATH,
       `${SETTINGS_PATH}/notifications`,
+      `${SETTINGS_PATH}/audit-log`,
       `${SETTINGS_PATH}/account`,
     ]);
 

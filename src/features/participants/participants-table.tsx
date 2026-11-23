@@ -437,6 +437,9 @@ export function ParticipantsDataTable({
 
   const { exportingAll, exportedAllCount, exportingSelected, exportAll, exportSelected } =
     useCsvExport<CsvRegistration, Id<"registrations">>({
+      beforeDownload: async () => {
+        await convex.mutation(api.auditLog.recordEventExport, { eventId, data: "Participants" });
+      },
       fetchPage: (paginationOpts) =>
         convex.query(api.registrations.exportPage, { eventId, paginationOpts }),
       fetchSelected: (registrationIds) =>

@@ -202,6 +202,9 @@ export function PaymentsDataTable({
 
   const { exportingAll, exportedAllCount, exportingSelected, exportAll, exportSelected } =
     useCsvExport<CsvPayment, Id<"checkoutSessions">>({
+      beforeDownload: async () => {
+        await convex.mutation(api.auditLog.recordEventExport, { eventId, data: "Payments" });
+      },
       fetchPage: (paginationOpts) =>
         convex.query(api.payments.exportPage, { eventId, filter, paginationOpts }),
       fetchSelected: (checkoutIds) =>

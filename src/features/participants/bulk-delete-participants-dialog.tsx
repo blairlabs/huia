@@ -29,8 +29,8 @@ export function BulkDeleteParticipantsDialog({
       open={open}
       onOpenChange={onOpenChange}
       onDelete={() =>
-        runBatched(registrationIds, BULK_ACTION_BATCH_SIZE, (batch) =>
-          removeMany({ registrationIds: batch }),
+        runBatched(registrationIds, BULK_ACTION_BATCH_SIZE, (batch, auditBatchId) =>
+          removeMany({ auditBatchId, registrationIds: batch }),
         )
       }
       onDeleted={onDeleted}

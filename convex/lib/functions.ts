@@ -30,6 +30,8 @@ import {
   type QueryCtx,
 } from "@/convex/_generated/server";
 import {
+  getActiveMembershipForUser,
+  getOrganization,
   requireIdentity,
   requireMemberContext,
   requireUser,
@@ -37,6 +39,7 @@ import {
   type MemberActionContext,
   type MemberContext,
 } from "@/convex/lib/auth";
+import { captureMemberAudit, type MemberAudit } from "@/convex/lib/auditLog";
 import type { Permission } from "@/shared/permissions";
 import type {
   ResolvedTicket,
@@ -143,19 +146,35 @@ export const memberQuery = customQuery(
   ),
 );
 
-export const memberMutation = customMutation(
-  mutation,
-  customCtx(
-    async (ctx, extra: MemberFunctionExtra) => await requireMemberContext(ctx, extra.permission),
-  ),
-);
+const auditedMemberMutationContext = {
+  args: {},
+  input: async (
+    ctx: MutationCtx,
+    _args: Record<string, never>,
+    extra: MemberFunctionExtra & { audit?: MemberAudit },
+  ) => {
+    const member = await requireMemberContext(ctx, extra.permission);
+    const { db, commit } = captureMemberAudit(ctx, member, extra.audit);
 
-export const zMemberMutation = zCustomMutation(
-  mutation,
-  customCtx(
-    async (ctx, extra: MemberFunctionExtra) => await requireMemberContext(ctx, extra.permission),
-  ),
-);
+    return { ctx: { ...member, db }, args: {}, onSuccess: commit };
+  },
+};
+
+export const memberMutation = customMutation(mutation, auditedMemberMutationContext);
+
+export const zMemberMutation = zCustomMutation(mutation, auditedMemberMutationContext);
+
+export const bulkMemberMutation = customMutation(mutation, {
+  args: { auditBatchId: v.optional(v.string()) },
+  input: async (ctx, { auditBatchId }, extra: MemberFunctionExtra & { audit: MemberAudit }) => {
+    if (auditBatchId) assertIdentifierBounded(auditBatchId);
+
+    const member = await requireMemberContext(ctx, extra.permission);
+    const { db, commit } = captureMemberAudit(ctx, member, extra.audit, auditBatchId);
+
+    return { ctx: { ...member, db }, args: {}, onSuccess: commit };
+  },
+});
 
 export const memberAction = customAction(
   action,
@@ -174,15 +193,31 @@ export const authenticatedMutation = customMutation(
   customCtx(async (ctx) => ({ identity: await requireIdentity(ctx) })),
 );
 
-export const userMutation = customMutation(
-  mutation,
-  customCtx(async (ctx) => ({ user: await requireUser(ctx) })),
-);
+const auditedUserMutationContext = {
+  args: {},
+  input: async (ctx: MutationCtx, _args: Record<string, never>, extra: { audit?: MemberAudit }) => {
+    const user = await requireUser(ctx);
 
-export const zUserMutation = zCustomMutation(
-  mutation,
-  customCtx(async (ctx) => ({ user: await requireUser(ctx) })),
-);
+    if (!extra.audit) return { ctx: { user, db: ctx.db }, args: {} };
+
+    const org = await getOrganization(ctx);
+    const membership = org ? await getActiveMembershipForUser(ctx, org._id, user._id) : null;
+
+    if (!org || !membership) return { ctx: { user, db: ctx.db }, args: {} };
+
+    const { db, commit } = captureMemberAudit(
+      ctx,
+      { org, user, membership, role: membership.role },
+      extra.audit,
+    );
+
+    return { ctx: { user, db }, args: {}, onSuccess: commit };
+  },
+};
+
+export const userMutation = customMutation(mutation, auditedUserMutationContext);
+
+export const zUserMutation = zCustomMutation(mutation, auditedUserMutationContext);
 
 type LocalDevMutationExtra = {
   message?: string;

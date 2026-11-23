@@ -1,3 +1,4 @@
+import { appendAuditEntry, auditActor, auditActorValidator } from "@/convex/lib/auditLog";
 import { v } from "convex/values";
 import { internal } from "@/convex/_generated/api";
 import { internalMutation, internalQuery } from "@/convex/_generated/server";
@@ -69,6 +70,7 @@ export const getSettings = memberQuery({
 
 export const update = memberMutation({
   permission: "allowlist:manage",
+  audit: { action: "Edited allowlist settings", table: "allowlists" },
   args: {
     url: v.optional(v.string()),
     refusalMessage: v.optional(v.string()),
@@ -93,6 +95,7 @@ export const update = memberMutation({
 
 export const regenerateSecret = memberMutation({
   permission: "allowlist:manage",
+  audit: { action: "Regenerated allowlist secret", table: "allowlists" },
   args: {},
   handler: async (ctx) => {
     const secret = newAllowlistSecret();
@@ -118,9 +121,17 @@ export const recordCheckFailure = internalMutation({
 });
 
 export const recordTestResult = internalMutation({
-  args: { orgId: v.id("organizations"), error: v.union(v.string(), v.null()) },
-  handler: async (ctx, { orgId, error }) => {
+  args: {
+    orgId: v.id("organizations"),
+    error: v.union(v.string(), v.null()),
+    actor: v.optional(auditActorValidator),
+  },
+  handler: async (ctx, { orgId, error, actor }) => {
     await recordAllowlistTestResult(ctx, orgId, error);
+
+    if (actor?.orgId === orgId && error === null) {
+      await appendAuditEntry(ctx, actor, "Tested allowlist connection", []);
+    }
   },
 });
 
@@ -140,6 +151,7 @@ export const test = memberAction({
     await ctx.runMutation(internal.allowlist.recordTestResult, {
       orgId,
       error: verdict.kind === "error" ? verdict.error : null,
+      actor: auditActor(ctx),
     });
 
     return verdict;

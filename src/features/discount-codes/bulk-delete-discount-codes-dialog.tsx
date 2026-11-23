@@ -29,8 +29,8 @@ export function BulkDeleteDiscountCodesDialog({
       open={open}
       onOpenChange={onOpenChange}
       onDelete={() =>
-        runBatched(discountCodeIds, BULK_ACTION_BATCH_SIZE, (batch) =>
-          removeMany({ discountCodeIds: batch }),
+        runBatched(discountCodeIds, BULK_ACTION_BATCH_SIZE, (batch, auditBatchId) =>
+          removeMany({ auditBatchId, discountCodeIds: batch }),
         )
       }
       onDeleted={onDeleted}

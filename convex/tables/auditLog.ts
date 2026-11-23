@@ -1,0 +1,64 @@
+import { defineTable } from "convex/server";
+import { v } from "convex/values";
+import { auditFilterKind } from "@/shared/audit-log";
+import { membershipRoleValidator } from "@/shared/permissions";
+
+export const auditTargetValidator = v.object({
+  id: v.string(),
+  registrationId: v.optional(v.id("registrations")),
+  label: v.string(),
+  changes: v.array(
+    v.object({
+      field: v.string(),
+      before: v.optional(v.string()),
+      after: v.optional(v.string()),
+    }),
+  ),
+});
+
+export const auditLogTables = {
+  auditLog: defineTable({
+    orgId: v.id("organizations"),
+    actorId: v.id("users"),
+    actorName: v.string(),
+    actorAvatarUrl: v.optional(v.string()),
+    actorRole: membershipRoleValidator,
+    action: v.string(),
+    eventId: v.optional(v.id("events")),
+    eventName: v.optional(v.string()),
+    targets: v.array(auditTargetValidator),
+    batchId: v.optional(v.string()),
+    searchText: v.string(),
+  })
+    .index("by_org", ["orgId"])
+    .index("by_actor_id_and_org", ["actorId", "orgId"])
+    .index("by_action_and_org", ["action", "orgId"])
+    .index("by_event_id_and_org", ["eventId", "orgId"])
+    .index("by_batch_and_org_and_actor_and_action_and_event", [
+      "batchId",
+      "orgId",
+      "actorId",
+      "action",
+      "eventId",
+    ])
+    .searchIndex("search_text", {
+      searchField: "searchText",
+      filterFields: ["orgId", "actorId", "action", "eventId"],
+    }),
+  auditLogFilterValues: defineTable({
+    orgId: v.id("organizations"),
+    kind: auditFilterKind,
+    value: v.string(),
+    label: v.string(),
+  })
+    .index("by_org_and_kind_and_value_and_label", ["orgId", "kind", "value", "label"])
+    .searchIndex("search_label", { searchField: "label", filterFields: ["orgId", "kind"] }),
+  auditLogTargets: defineTable({
+    orgId: v.id("organizations"),
+    entryId: v.id("auditLog"),
+    recordId: v.string(),
+    target: auditTargetValidator,
+  })
+    .index("by_entry", ["entryId"])
+    .index("by_org_and_record_id", ["orgId", "recordId"]),
+};

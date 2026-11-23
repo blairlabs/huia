@@ -40,6 +40,7 @@ export const ensureCurrent = authenticatedMutation({
 });
 
 export const updateProfile = zUserMutation({
+  audit: { action: "Edited profile", table: "users" },
   args: updateProfileArgs,
   handler: async (ctx, { name }) => {
     await ctx.db.patch("users", ctx.user._id, {
@@ -140,6 +141,7 @@ export const registerAvatarStorage = userMutation({
 });
 
 export const setAvatar = userMutation({
+  audit: { action: "Set profile picture", table: "users" },
   args: { uploadId: v.id("userAvatarUploads"), storageId: v.id("_storage") },
   handler: async (ctx, { uploadId, storageId }) => {
     const { user } = ctx;
@@ -172,6 +174,7 @@ export const setAvatar = userMutation({
 });
 
 export const removeAvatar = userMutation({
+  audit: { action: "Removed profile picture", table: "users" },
   args: {},
   handler: async (ctx) => {
     const { user } = ctx;

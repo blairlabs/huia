@@ -1,3 +1,4 @@
+import { auditActor } from "@/convex/lib/auditLog";
 import { isEventFull, spotsRemaining } from "@/shared/seats";
 import { isActiveParticipantField } from "@/shared/participant-field-state";
 import { v, ConvexError } from "convex/values";
@@ -9,6 +10,7 @@ import type { Doc, Id } from "@/convex/_generated/dataModel";
 import type { MutationCtx, QueryCtx } from "@/convex/_generated/server";
 import {
   memberAction,
+  bulkMemberMutation,
   memberMutation,
   memberQuery,
   verifiedSubmissionAction,
@@ -366,8 +368,9 @@ export const exportByIds = memberQuery({
   },
 });
 
-export const importByRegistrationId = memberMutation({
+export const importByRegistrationId = bulkMemberMutation({
   permission: "participants:manage",
+  audit: { action: "Updated registration answers", table: "registrations" },
   args: {
     eventId: v.id("events"),
     rows: v.array(
@@ -446,8 +449,9 @@ export const importByRegistrationId = memberMutation({
   },
 });
 
-export const importBatch = memberMutation({
+export const importBatch = bulkMemberMutation({
   permission: "participants:manage",
+  audit: { action: "Imported registrations", table: "registrations" },
   args: {
     eventId: v.id("events"),
     rows: v.array(
@@ -597,6 +601,7 @@ export const importBatch = memberMutation({
 
 export const remove = memberMutation({
   permission: "participants:manage",
+  audit: { action: "Removed registration", table: "registrations" },
   args: { registrationId: v.id("registrations") },
   handler: async (ctx, { registrationId }) => {
     const { reg, event } = await requireOrganiserForRegistration(ctx, registrationId);
@@ -632,8 +637,9 @@ export const remove = memberMutation({
 
 const BULK_MUTATION_LIMIT = 100;
 
-export const removeMany = memberMutation({
+export const removeMany = bulkMemberMutation({
   permission: "participants:manage",
+  audit: { action: "Removed registrations", table: "registrations" },
   args: { registrationIds: v.array(v.id("registrations")) },
   handler: async (ctx, { registrationIds }) => {
     if (registrationIds.length === 0) return;
@@ -701,6 +707,7 @@ export const removeMany = memberMutation({
 
 export const update = zMemberMutation({
   permission: "participants:manage",
+  audit: { action: "Edited registration", table: ["registrations", "tickets"] },
   args: z.object({
     registrationId: zid("registrations"),
     attendeeName: personNameSchema,
@@ -809,7 +816,18 @@ export const resendConfirmation = memberAction({
       { orgId: ctx.org._id, registrationId },
     );
 
-    return await sendConfirmationResend(ctx, target);
+    const result = await sendConfirmationResend(ctx, target);
+
+    if (result.status === "sent") {
+      await ctx.runMutation(internal.lib.auditLog.recordActionSuccess, {
+        actor: auditActor(ctx),
+        action: "Resent confirmation email",
+        eventId: target.eventId,
+        targets: [{ id: registrationId, label: target.email, changes: [] }],
+      });
+    }
+
+    return result;
   },
 });
 

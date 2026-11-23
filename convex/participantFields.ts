@@ -145,6 +145,7 @@ export const listForParticipantTable = memberQuery({
 
 export const create = zMemberMutation({
   permission: "participants:manage",
+  audit: { action: "Created participant field", table: "participantFields" },
   args: createParticipantFieldArgs,
   handler: async (ctx, { eventId, label, type, required, options, filledBy }) => {
     await requireEventEditable(ctx, eventId);
@@ -172,6 +173,7 @@ export const create = zMemberMutation({
 
 export const update = zMemberMutation({
   permission: "participants:manage",
+  audit: { action: "Edited participant field", table: "participantFields" },
   args: updateParticipantFieldArgs,
   handler: async (ctx, { fieldId, ...rest }) => {
     const field = await ctx.db.get("participantFields", fieldId);
@@ -224,6 +226,7 @@ async function requireEditableField(
 
 export const archive = memberMutation({
   permission: "participants:manage",
+  audit: { action: "Archived participant field", table: "participantFields" },
   args: { fieldId: v.id("participantFields") },
   handler: async (ctx, { fieldId }) => {
     const field = await requireEditableField(ctx, fieldId);
@@ -234,6 +237,7 @@ export const archive = memberMutation({
 
 export const restore = memberMutation({
   permission: "participants:manage",
+  audit: { action: "Restored participant field", table: "participantFields" },
   args: { fieldId: v.id("participantFields") },
   handler: async (ctx, { fieldId }) => {
     const field = await requireEditableField(ctx, fieldId);
@@ -248,6 +252,7 @@ export const restore = memberMutation({
 
 export const reorder = memberMutation({
   permission: "participants:manage",
+  audit: { action: "Reordered participant fields", table: "participantFields" },
   args: { eventId: v.id("events"), fieldIds: v.array(v.id("participantFields")) },
   handler: async (ctx, { eventId, fieldIds }) => {
     await requireEventEditable(ctx, eventId);

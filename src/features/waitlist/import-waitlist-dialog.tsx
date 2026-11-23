@@ -70,7 +70,7 @@ export function ImportWaitlistDialog({ eventId }: { eventId: Id<"events"> }) {
     useCsvImport({
       parse: parseWaitlistCsv,
       buildRows: (data) => data.rows,
-      runBatch: (rows) => importBatch({ eventId, rows }),
+      runBatch: (rows, auditBatchId) => importBatch({ eventId, rows, auditBatchId }),
       batchSize: IMPORT_BATCH_SIZE,
       describeImported: describeImportedWaitlist,
       importErrorFallback: "Could not import waitlist",

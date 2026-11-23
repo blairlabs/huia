@@ -30,7 +30,9 @@ export function BulkDeleteWaitlistEntriesDialog({
       open={open}
       onOpenChange={onOpenChange}
       onDelete={() =>
-        runBatched(entryIds, BULK_ACTION_BATCH_SIZE, (batch) => removeMany({ entryIds: batch }))
+        runBatched(entryIds, BULK_ACTION_BATCH_SIZE, (batch, auditBatchId) =>
+          removeMany({ auditBatchId, entryIds: batch }),
+        )
       }
       onDeleted={onDeleted}
       onPartial={onPartial}

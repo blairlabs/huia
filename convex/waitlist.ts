@@ -7,6 +7,7 @@ import { internalMutation } from "@/convex/_generated/server";
 import type { MutationCtx, QueryCtx } from "@/convex/_generated/server";
 import type { MemberContext } from "@/convex/lib/auth";
 import {
+  bulkMemberMutation,
   memberMutation,
   memberQuery,
   verifiedSubmissionAction,
@@ -391,8 +392,9 @@ export const exportByIds = memberQuery({
   },
 });
 
-export const importBatch = memberMutation({
+export const importBatch = bulkMemberMutation({
   permission: "waitlist:manage",
+  audit: { action: "Imported waitlist entries", table: "waitlistEntries" },
   args: {
     eventId: v.id("events"),
     rows: v.array(
@@ -485,6 +487,7 @@ export const importBatch = memberMutation({
 
 export const update = zMemberMutation({
   permission: "waitlist:manage",
+  audit: { action: "Edited waitlist entry", table: "waitlistEntries" },
   args: z.object({
     entryId: zid("waitlistEntries"),
     name: personNameSchema,
@@ -512,6 +515,7 @@ export const update = zMemberMutation({
 
 export const remove = memberMutation({
   permission: "waitlist:manage",
+  audit: { action: "Removed waitlist entry", table: "waitlistEntries" },
   args: { entryId: v.id("waitlistEntries") },
   handler: async (ctx, { entryId }) => {
     const { entry, event } = await requireOrganiserForEntry(ctx, entryId);
@@ -535,8 +539,9 @@ export const remove = memberMutation({
   },
 });
 
-export const removeMany = memberMutation({
+export const removeMany = bulkMemberMutation({
   permission: "waitlist:manage",
+  audit: { action: "Removed waitlist entries", table: "waitlistEntries" },
   args: { entryIds: v.array(v.id("waitlistEntries")) },
   handler: async (ctx, { entryIds }) => {
     if (entryIds.length === 0) return;

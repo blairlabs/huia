@@ -10,13 +10,14 @@ export type BatchedRunResult<TId> = {
 export async function runBatched<TId, TResult>(
   ids: readonly TId[],
   batchSize: number,
-  runBatch: (batch: TId[]) => Promise<TResult>,
+  runBatch: (batch: TId[], auditBatchId: string) => Promise<TResult>,
 ): Promise<BatchedRunResult<TId>> {
+  const auditBatchId = crypto.randomUUID();
   const completedIds: TId[] = [];
 
   for (const batch of chunk(ids, batchSize)) {
     try {
-      await runBatch(batch);
+      await runBatch(batch, auditBatchId);
     } catch (error) {
       if (completedIds.length === 0) throw error;
 

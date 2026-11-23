@@ -45,6 +45,7 @@ export const listPeople = memberQuery({
 
 export const grant = memberMutation({
   permission: "access:manage",
+  audit: { action: "Changed access", table: "memberships" },
   args: { userId: v.id("users"), role: membershipRoleValidator },
   handler: async (ctx, { userId, role }) => {
     const user = await ctx.db.get("users", userId);
@@ -67,6 +68,7 @@ export const grant = memberMutation({
 
 export const revoke = memberMutation({
   permission: "access:manage",
+  audit: { action: "Revoked access", table: "memberships" },
   args: { membershipId: v.id("memberships") },
   handler: async (ctx, { membershipId }) => {
     const target = await ctx.db.get("memberships", membershipId);

@@ -1,3 +1,4 @@
+import { appendAuditEntry, auditActor } from "@/convex/lib/auditLog";
 import { ConvexError, v } from "convex/values";
 import type { Doc, Id } from "@/convex/_generated/dataModel";
 import type { MutationCtx, QueryCtx } from "@/convex/_generated/server";
@@ -137,8 +138,81 @@ export const getBadgeForCheckIn = memberQuery({
   },
 });
 
+export const requestReprint = memberMutation({
+  permission: "badges:reprint",
+  args: { eventId: v.id("events"), registrationId: v.id("registrations") },
+  returns: v.null(),
+  handler: async (ctx, { eventId, registrationId }) => {
+    await requireEventWithMembership(ctx, eventId);
+    const registration = await ctx.db.get("registrations", registrationId);
+
+    const ticket =
+      registration?.eventId === eventId ? await ticketForRegistration(ctx, registrationId) : null;
+
+    if (
+      !registration ||
+      registration.eventId !== eventId ||
+      (!ctx.can("badges:manage") && (!ticket || ticket.restriction))
+    ) {
+      throw new ConvexError("Badge cannot be printed for this ticket");
+    }
+
+    await appendAuditEntry(
+      ctx,
+      auditActor(ctx),
+      "Requested badge reprint",
+      [{ id: registrationId, label: registration.attendeeName, changes: [] }],
+      eventId,
+    );
+
+    return null;
+  },
+});
+
+export const recordBadgeBatch = memberMutation({
+  permission: "badges:manage",
+  args: {
+    eventId: v.id("events"),
+    registrationIds: v.array(v.id("registrations")),
+    output: v.union(v.literal("print"), v.literal("download")),
+    auditBatchId: v.string(),
+  },
+  returns: v.null(),
+  handler: async (ctx, { eventId, registrationIds, output, auditBatchId }) => {
+    await requireEventWithMembership(ctx, eventId);
+
+    if (registrationIds.length > 100 || auditBatchId.length > 64) {
+      throw new ConvexError("Badge batch is too large");
+    }
+
+    const registrations = await Promise.all(
+      [...new Set(registrationIds)].map((id) => ctx.db.get("registrations", id)),
+    );
+
+    const targets = registrations.flatMap((registration) =>
+      registration?.eventId === eventId
+        ? [{ id: registration._id, label: registration.attendeeName, changes: [] }]
+        : [],
+    );
+
+    if (targets.length > 0) {
+      await appendAuditEntry(
+        ctx,
+        auditActor(ctx),
+        output === "print" ? "Requested badge printing" : "Exported badges PDF",
+        targets,
+        eventId,
+        auditBatchId,
+      );
+    }
+
+    return null;
+  },
+});
+
 export const saveTemplate = zMemberMutation({
   permission: "badges:manage",
+  audit: { action: "Saved badge template", table: "badgeTemplates" },
   args: saveTemplateArgsSchema,
   handler: async (ctx, args) => {
     await requireEventWithMembership(ctx, args.eventId);
@@ -234,6 +308,7 @@ export const registerSponsorLogoStorage = memberMutation({
 
 export const addSponsorLogo = memberMutation({
   permission: "badges:manage",
+  audit: { action: "Added badge sponsor logo", table: "badgeTemplates" },
   args: {
     eventId: v.id("events"),
     storageId: v.id("_storage"),
@@ -311,6 +386,7 @@ export const cleanupSponsorLogoUpload = memberMutation({
 
 export const removeSponsorLogo = memberMutation({
   permission: "badges:manage",
+  audit: { action: "Removed badge sponsor logo", table: "badgeTemplates" },
   args: { eventId: v.id("events"), storageId: v.id("_storage") },
   handler: async (ctx, { eventId, storageId }) => {
     const { template } = await requireTemplateForMutation(ctx, eventId);
@@ -343,6 +419,7 @@ export const removeSponsorLogo = memberMutation({
 
 export const reorderSponsorLogos = memberMutation({
   permission: "badges:manage",
+  audit: { action: "Reordered badge sponsor logos", table: "badgeTemplates" },
   args: {
     eventId: v.id("events"),
     storageIds: v.array(v.id("_storage")),

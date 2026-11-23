@@ -11,7 +11,8 @@ type CsvExportOptions<TRow, TId> = {
   fetchPage: (
     paginationOpts: Pick<PaginationOptions, "numItems" | "cursor">,
   ) => Promise<PaginationResult<TRow>>;
-  fetchSelected: (ids: TId[]) => Promise<TRow[]>;
+  fetchSelected?: (ids: TId[]) => Promise<TRow[]>;
+  beforeDownload?: () => Promise<void>;
   buildCsv: (rows: TRow[], options: { includeHeader: boolean }) => string;
   filename: string;
   errorMessages: { all: string; selected: string };
@@ -22,6 +23,7 @@ type CsvExportTask = { kind: "exporting-all" } | { kind: "exporting-selected" };
 export function useCsvExport<TRow, TId>({
   fetchPage,
   fetchSelected,
+  beforeDownload,
   buildCsv,
   filename,
   errorMessages,
@@ -49,6 +51,7 @@ export function useCsvExport<TRow, TId>({
         }
 
         if (csvChunks.length === 0) csvChunks.push(buildCsv([], { includeHeader: true }));
+        await beforeDownload?.();
         downloadCsv(csvChunks.join("\n"), filename);
       } catch (err) {
         toastError(err, errorMessages.all);
@@ -59,9 +62,12 @@ export function useCsvExport<TRow, TId>({
   }
 
   async function exportSelected(ids: TId[]) {
+    if (!fetchSelected) return;
+
     await run({ kind: "exporting-selected" }, async () => {
       try {
         const rows = await fetchInChunks(ids, EXPORT_PAGE_SIZE, fetchSelected);
+        await beforeDownload?.();
         downloadCsv(buildCsv(rows, { includeHeader: true }), filename);
       } catch (err) {
         toastError(err, errorMessages.selected);

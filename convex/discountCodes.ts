@@ -3,7 +3,12 @@ import type { Doc, Id } from "@/convex/_generated/dataModel";
 import type { MutationCtx, QueryCtx } from "@/convex/_generated/server";
 import type { MemberContext } from "@/convex/lib/auth";
 import { requireEventEditable, requireEventWithMembership } from "@/convex/lib/events";
-import { memberMutation, memberQuery, zMemberMutation } from "@/convex/lib/functions";
+import {
+  bulkMemberMutation,
+  memberMutation,
+  memberQuery,
+  zMemberMutation,
+} from "@/convex/lib/functions";
 import { CAPPED_LIST_READ_LIMIT, toCappedList } from "@/shared/capped-list";
 import {
   eventDashboardUrl,
@@ -160,6 +165,7 @@ export const listForEvent = memberQuery({
 
 export const create = zMemberMutation({
   permission: "discounts:manage",
+  audit: { action: "Created discount code", table: "discountCodes" },
   args: createDiscountCodeArgs,
   handler: async (ctx, args) => {
     const event = await requireEventEditable(ctx, args.eventId);
@@ -191,6 +197,7 @@ export const create = zMemberMutation({
 
 export const update = zMemberMutation({
   permission: "discounts:manage",
+  audit: { action: "Edited discount code", table: "discountCodes" },
   args: updateDiscountCodeArgs,
   handler: async (ctx, { discountCodeId, maxUses, validFrom, validUntil, ...rest }) => {
     const codeDoc = await ctx.db.get("discountCodes", discountCodeId);
@@ -254,6 +261,7 @@ export const update = zMemberMutation({
 
 export const remove = memberMutation({
   permission: "discounts:manage",
+  audit: { action: "Removed discount code", table: "discountCodes" },
   args: { discountCodeId: v.id("discountCodes") },
   handler: async (ctx, { discountCodeId }) => {
     const codeDoc = await ctx.db.get("discountCodes", discountCodeId);
@@ -294,8 +302,9 @@ async function requireEditableDiscountCodes(
   return codes;
 }
 
-export const removeMany = memberMutation({
+export const removeMany = bulkMemberMutation({
   permission: "discounts:manage",
+  audit: { action: "Removed discount codes", table: "discountCodes" },
   args: { discountCodeIds: v.array(v.id("discountCodes")) },
   handler: async (ctx, { discountCodeIds }) => {
     const codes = await requireEditableDiscountCodes(ctx, discountCodeIds);
@@ -304,8 +313,9 @@ export const removeMany = memberMutation({
   },
 });
 
-export const setActiveMany = memberMutation({
+export const setActiveMany = bulkMemberMutation({
   permission: "discounts:manage",
+  audit: { action: "Changed discount code availability", table: "discountCodes" },
   args: {
     discountCodeIds: v.array(v.id("discountCodes")),
     active: v.boolean(),
@@ -336,6 +346,7 @@ export const setActiveMany = memberMutation({
 
 export const toggleActive = memberMutation({
   permission: "discounts:manage",
+  audit: { action: "Changed discount code availability", table: "discountCodes" },
   args: { discountCodeId: v.id("discountCodes"), active: v.boolean() },
   handler: async (ctx, { discountCodeId, active }) => {
     const codeDoc = await ctx.db.get("discountCodes", discountCodeId);

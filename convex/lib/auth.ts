@@ -55,9 +55,17 @@ export async function getMembership(
 
   if (!user) return null;
 
+  return await getActiveMembershipForUser(ctx, orgId, user._id);
+}
+
+export async function getActiveMembershipForUser(
+  ctx: QueryCtx | MutationCtx,
+  orgId: Id<"organizations">,
+  userId: Id<"users">,
+): Promise<Doc<"memberships"> | null> {
   const membership = await ctx.db
     .query("memberships")
-    .withIndex("by_org_and_user", (q) => q.eq("orgId", orgId).eq("userId", user._id))
+    .withIndex("by_org_and_user", (q) => q.eq("orgId", orgId).eq("userId", userId))
     .unique();
 
   if (!membership || membership.status !== "active") return null;
@@ -102,14 +110,9 @@ export async function requireMemberActionContextData(
 
   if (!user) throw new ConvexError("You do not have access to this organisation");
 
-  const membership = await ctx.db
-    .query("memberships")
-    .withIndex("by_org_and_user", (q) => q.eq("orgId", org._id).eq("userId", user._id))
-    .unique();
+  const membership = await getActiveMembershipForUser(ctx, org._id, user._id);
 
-  if (!membership || membership.status !== "active") {
-    throw new ConvexError("You do not have access to this organisation");
-  }
+  if (!membership) throw new ConvexError("You do not have access to this organisation");
 
   if (!hasPermission(membership.role, permission)) {
     throw new ConvexError("You do not have permission to perform this action");

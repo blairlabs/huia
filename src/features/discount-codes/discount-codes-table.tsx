@@ -341,8 +341,8 @@ export function DiscountCodesDataTable({
     setBulkPending(true);
 
     try {
-      const result = await runBatched(selectedIds, BULK_ACTION_BATCH_SIZE, (batch) =>
-        setActiveMany({ discountCodeIds: batch, active }),
+      const result = await runBatched(selectedIds, BULK_ACTION_BATCH_SIZE, (batch, auditBatchId) =>
+        setActiveMany({ auditBatchId, discountCodeIds: batch, active }),
       );
 
       if (result.remainingIds.length > 0) {

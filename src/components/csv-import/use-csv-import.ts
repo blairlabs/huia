@@ -13,7 +13,7 @@ import {
 type CsvImportOptions<TCsv, TRow> = {
   parse: (file: File) => Promise<TCsv>;
   buildRows: (csv: TCsv) => TRow[];
-  runBatch: (rows: TRow[]) => Promise<CsvImportBatchResult>;
+  runBatch: (rows: TRow[], auditBatchId: string) => Promise<CsvImportBatchResult>;
   batchSize: number;
   describeImported: (count: number) => string;
   importErrorFallback: string;
@@ -90,8 +90,10 @@ export function useCsvImport<TCsv, TRow>({
     dispatch({ type: "import-started" });
 
     try {
+      const auditBatchId = crypto.randomUUID();
+
       for (const batch of chunk(rows, batchSize)) {
-        const result = await runBatch(batch);
+        const result = await runBatch(batch, auditBatchId);
         importedCount += result.imported;
         failedCount += result.failed.length;
         dispatch({ type: "batch-imported", batchSize: batch.length, result });

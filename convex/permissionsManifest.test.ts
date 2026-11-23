@@ -57,6 +57,12 @@ const PUBLIC_FUNCTION_MANIFEST = {
   "allowlist:update": { kind: "member", permission: "allowlist:manage" },
   "analytics:dailyRegistrationsForOrg": { kind: "member", permission: "analytics:read" },
   "analytics:forEvent": { kind: "member", permission: "analytics:read" },
+  "auditLog:filterOptions": { kind: "member", permission: "audit-log:read" },
+  "auditLog:listTargets": { kind: "member", permission: "audit-log:read" },
+  "auditLog:listPage": { kind: "member", permission: "audit-log:read" },
+  "auditLog:recordAuditExport": { kind: "member", permission: "audit-log:read" },
+  "auditLog:recordAccessExport": { kind: "member", permission: "access:manage" },
+  "auditLog:recordEventExport": { kind: "member", permission: "org:manage" },
   "auth:signInOptions": { kind: "public" },
   "badges:addSponsorLogo": { kind: "member", permission: "badges:manage" },
   "badges:cleanupSponsorLogoUpload": { kind: "member", permission: "badges:manage" },
@@ -66,6 +72,8 @@ const PUBLIC_FUNCTION_MANIFEST = {
   "badges:registerSponsorLogoStorage": { kind: "member", permission: "badges:manage" },
   "badges:removeSponsorLogo": { kind: "member", permission: "badges:manage" },
   "badges:reorderSponsorLogos": { kind: "member", permission: "badges:manage" },
+  "badges:recordBadgeBatch": { kind: "member", permission: "badges:manage" },
+  "badges:requestReprint": { kind: "member", permission: "badges:reprint" },
   "badges:saveTemplate": { kind: "member", permission: "badges:manage" },
   "checkouts/actions:createCheckout": { kind: "verified-submission" },
   "checkouts/actions:reconcilePayment": { kind: "public" },
@@ -529,8 +537,19 @@ test("every member-gated and user-gated public Convex function enforces its mani
       updatedAt: Date.now(),
     });
 
+    const auditEntryId = await ctx.db.insert("auditLog", {
+      orgId: org._id,
+      actorId: admin.user._id,
+      actorName: admin.user.email,
+      actorRole: "admin",
+      action: "Test entry",
+      targets: [],
+      searchText: "Test entry",
+    });
+
     const idEntries: [string, string][] = [
       ["organizations", org._id],
+      ["auditLog", auditEntryId],
       ["users", plainUserId],
       ["memberships", helper.membership._id],
       ["events", event._id],

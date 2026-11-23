@@ -219,6 +219,7 @@ export const recordDispute = internalMutation({
 
 export const decideDisputedTicket = memberMutation({
   permission: "participants:manage",
+  audit: { action: "Resolved disputed ticket", table: "tickets" },
   args: { ticketId: v.id("tickets"), decision: v.union(v.literal("restore"), v.literal("void")) },
   returns: v.null(),
   handler: async (ctx, { ticketId, decision }) => {

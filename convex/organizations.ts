@@ -192,6 +192,7 @@ export const getSitemap = publicQuery({
 
 export const updateBranding = zMemberMutation({
   permission: "org:manage",
+  audit: { action: "Edited organisation branding", table: "organizations" },
   args: updateOrganisationArgs.extend({ publicDescription: richTextContentSchema.optional() }),
   handler: async (ctx, { publicDescription, ...rest }) => {
     const { org } = ctx;
@@ -257,6 +258,7 @@ export const updateBranding = zMemberMutation({
 
 export const updateTimeZone = zMemberMutation({
   permission: "org:manage",
+  audit: { action: "Changed organisation time zone", table: "organizations" },
   args: updateTimeZoneArgs,
   handler: async (ctx, { timeZone }) => {
     await ctx.db.patch("organizations", ctx.org._id, { timeZone, updatedAt: Date.now() });
@@ -359,6 +361,7 @@ async function removeOrgImage(
 
 export const removeIcon = memberMutation({
   permission: "org:manage",
+  audit: { action: "Removed organisation icon", table: "organizations" },
   args: {},
   handler: async (ctx) => {
     await removeOrgImage(ctx, ctx.org, "iconStorageId");
@@ -367,6 +370,7 @@ export const removeIcon = memberMutation({
 
 export const removeLogo = memberMutation({
   permission: "org:manage",
+  audit: { action: "Removed organisation logo", table: "organizations" },
   args: {},
   handler: async (ctx) => {
     await removeOrgImage(ctx, ctx.org, "logoStorageId");
@@ -375,6 +379,7 @@ export const removeLogo = memberMutation({
 
 export const saveOrganizationLink = zMemberMutation({
   permission: "org:manage",
+  audit: { action: "Saved organisation link", table: "organizations" },
   args: z.object({ link: organizationLinkSchema }),
   returns: z.null(),
   handler: async (ctx, { link }) => {
@@ -400,6 +405,7 @@ export const saveOrganizationLink = zMemberMutation({
 
 export const removeOrganizationLink = zMemberMutation({
   permission: "org:manage",
+  audit: { action: "Removed organisation link", table: "organizations" },
   args: z.object({ id: z.string().min(1) }),
   returns: z.null(),
   handler: async (ctx, { id }) => {
@@ -415,6 +421,7 @@ export const removeOrganizationLink = zMemberMutation({
 
 export const reorderOrganizationLinks = zMemberMutation({
   permission: "org:manage",
+  audit: { action: "Reordered organisation links", table: "organizations" },
   args: z.object({ ids: z.array(z.string().min(1)).max(ORGANIZATION_LINK_LIMIT) }),
   returns: z.null(),
   handler: async (ctx, { ids }) => {

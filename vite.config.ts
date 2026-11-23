@@ -545,6 +545,12 @@ const config = defineConfig({
         },
       },
       {
+        files: ["convex/auditLog.ts"],
+        rules: {
+          "@convex-dev/no-filter-in-query": "off",
+        },
+      },
+      {
         files: ["src/features/badges/badges-form-props.ts"],
         rules: {
           "anti-slop/no-unknown-parameters": "off",

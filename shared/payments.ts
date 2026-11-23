@@ -20,23 +20,12 @@ export const paymentStateLabels = {
   "refund-failed": "Refund failed",
 } satisfies Record<PaymentState, string>;
 
-export const paymentFilterSchema = z.enum([
-  "pending",
-  "completed",
-  "expired",
-  "refunded",
-  "refund-failed",
-  "disputed",
-]);
+export const paymentFilterSchema = z.enum([...PAYMENT_STATES, "disputed"]);
 
 export type PaymentFilter = z.infer<typeof paymentFilterSchema>;
 
 export const paymentFilterLabels = {
-  pending: "Pending",
-  completed: "Completed",
-  expired: "Expired",
-  refunded: "Refunded",
-  "refund-failed": "Refund failed",
+  ...paymentStateLabels,
   disputed: "Disputed",
 } satisfies Record<PaymentFilter, string>;
 

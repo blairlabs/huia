@@ -20,6 +20,8 @@ import { sortOrderSchema } from "@/shared/table-page";
 
 const PAYMENT_EXPORT_LIMIT = 500;
 
+const REVENUE_READ_BYTES = 8 * 1024 * 1024;
+
 type SortOrder = "asc" | "desc";
 
 async function latestDispute(ctx: QueryCtx, checkoutId: Id<"checkoutSessions">) {
@@ -63,36 +65,31 @@ async function paymentRows(ctx: QueryCtx, checkouts: Doc<"checkoutSessions">[]) 
   return await Promise.all(checkouts.map((checkout) => paymentRow(ctx, checkout)));
 }
 
-async function disputedCheckouts(ctx: QueryCtx, disputes: Doc<"paymentDisputes">[]) {
-  const checkoutIds = [
-    ...new Set(disputes.flatMap((dispute) => (dispute.checkoutId ? [dispute.checkoutId] : []))),
-  ];
-
-  const checkouts = await Promise.all(
-    checkoutIds.map((checkoutId) => ctx.db.get("checkoutSessions", checkoutId)),
-  );
-
-  return checkouts.filter((checkout) => checkout !== null);
-}
+const REFUND_STATES = new Set<PaymentFilter>(["refunding", "refunded", "refund-failed"]);
 
 function checkoutsForFilter(
   ctx: QueryCtx,
   eventId: Id<"events">,
-  filter: Exclude<PaymentFilter, "disputed"> | undefined,
+  filter: PaymentFilter | undefined,
 ) {
   const checkouts = paginator(ctx.db, schema).query("checkoutSessions");
 
   switch (filter) {
     case undefined:
       return checkouts.withIndex("by_event", (q) => q.eq("eventId", eventId));
+    case "disputed":
+      return checkouts.withIndex("by_event_and_disputed", (q) =>
+        q.eq("eventId", eventId).eq("disputed", true),
+      );
+    case "refunding":
+    case "refunded":
     case "refund-failed":
-      return checkouts.withIndex("by_event_and_refund_failed_at", (q) =>
-        q.eq("eventId", eventId).gt("refundFailedAt", 0),
+      return checkouts.withIndex("by_event_and_status", (q) =>
+        q.eq("eventId", eventId).eq("status", "refunded"),
       );
     case "pending":
     case "completed":
     case "expired":
-    case "refunded":
       return checkouts.withIndex("by_event_and_status", (q) =>
         q.eq("eventId", eventId).eq("status", filter),
       );
@@ -106,29 +103,17 @@ async function paymentsPage(
   order: SortOrder,
   paginationOpts: PaginationOptions,
 ) {
-  if (filter === "disputed") {
-    const disputes = await paginateToExactEnd(
-      (opts) =>
-        paginator(ctx.db, schema)
-          .query("paymentDisputes")
-          .withIndex("by_event", (q) => q.eq("eventId", eventId))
-          .order(order)
-          .paginate(opts),
-      paginationOpts,
-    );
-
-    return {
-      ...disputes,
-      page: await paymentRows(ctx, await disputedCheckouts(ctx, disputes.page)),
-    };
-  }
-
   const checkouts = await paginateToExactEnd(
     (opts) => checkoutsForFilter(ctx, eventId, filter).order(order).paginate(opts),
     paginationOpts,
   );
 
-  return { ...checkouts, page: await paymentRows(ctx, checkouts.page) };
+  const rows = await paymentRows(ctx, checkouts.page);
+
+  return {
+    ...checkouts,
+    page: filter && REFUND_STATES.has(filter) ? rows.filter((row) => row.state === filter) : rows,
+  };
 }
 
 const paymentFilter = v.optional(zodToConvex(paymentFilterSchema));
@@ -216,17 +201,19 @@ export const revenueForEvent = memberQuery({
     const completed = await ctx.db
       .query("checkoutSessions")
       .withIndex("by_event_and_status", (q) => q.eq("eventId", eventId).eq("status", "completed"))
-      .take(REVENUE_CHECKOUT_READ_LIMIT + 1);
-
-    const counted = completed.slice(0, REVENUE_CHECKOUT_READ_LIMIT);
+      .paginate({
+        numItems: REVENUE_CHECKOUT_READ_LIMIT,
+        cursor: null,
+        maximumBytesRead: REVENUE_READ_BYTES,
+      });
 
     return {
-      paidCents: counted.reduce((sum, checkout) => sum + checkout.amountCents, 0),
-      discountCents: counted.reduce(
+      paidCents: completed.page.reduce((sum, checkout) => sum + checkout.amountCents, 0),
+      discountCents: completed.page.reduce(
         (sum, checkout) => sum + (checkout.discount?.amountCents ?? 0),
         0,
       ),
-      capped: completed.length > REVENUE_CHECKOUT_READ_LIMIT,
+      capped: !completed.isDone,
     };
   },
 });

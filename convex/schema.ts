@@ -378,6 +378,7 @@ export default defineSchema({
     stripeSessionId: v.optional(v.string()),
     stripePaymentIntentId: v.optional(v.string()),
     refundFailedAt: v.optional(v.number()),
+    disputed: v.optional(v.literal(true)),
     submissionKey: v.string(),
     stripeExpiresAt: v.number(),
     expiresAt: v.number(),
@@ -395,6 +396,7 @@ export default defineSchema({
     .index("by_event_and_status", ["eventId", "status"])
     .index("by_event_and_status_and_expiry", ["eventId", "status", "expiresAt"])
     .index("by_event_and_refund_failed_at", ["eventId", "refundFailedAt"])
+    .index("by_event_and_disputed", ["eventId", "disputed"])
     .index("by_completed_registration", ["detail.registrationId"])
     .searchIndex("search_text", { searchField: "searchText", filterFields: ["eventId"] }),
 
@@ -402,14 +404,12 @@ export default defineSchema({
     stripeDisputeId: v.string(),
     stripePaymentIntentId: v.optional(v.string()),
     checkoutId: v.optional(v.id("checkoutSessions")),
-    eventId: v.optional(v.id("events")),
     status: paymentDisputeStatus,
     amountCents: v.number(),
     updatedAt: v.number(),
   })
     .index("by_stripe_dispute_id", ["stripeDisputeId"])
-    .index("by_checkout_and_status", ["checkoutId", "status"])
-    .index("by_event", ["eventId"]),
+    .index("by_checkout_and_status", ["checkoutId", "status"]),
 
   printableTemplates: defineTable({
     eventId: v.id("events"),

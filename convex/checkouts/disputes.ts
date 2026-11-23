@@ -146,7 +146,6 @@ export const recordDispute = internalMutation({
       stripeDisputeId: args.stripeDisputeId,
       stripePaymentIntentId: args.stripePaymentIntentId,
       checkoutId,
-      eventId: checkout?.eventId,
       status: args.status,
       amountCents: args.amountCents,
       updatedAt: Date.now(),
@@ -164,10 +163,10 @@ export const recordDispute = internalMutation({
 
     if (!checkout) return null;
 
-    if (args.stripePaymentIntentId)
-      await ctx.db.patch("checkoutSessions", checkoutId, {
-        stripePaymentIntentId: args.stripePaymentIntentId,
-      });
+    await ctx.db.patch("checkoutSessions", checkoutId, {
+      disputed: true,
+      stripePaymentIntentId: args.stripePaymentIntentId ?? checkout.stripePaymentIntentId,
+    });
     const event = await ctx.db.get("events", checkout.eventId);
 
     const notificationOrgId = event?.orgId ?? checkout.deletedEvent?.orgId;

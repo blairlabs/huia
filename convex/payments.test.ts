@@ -225,7 +225,8 @@ test.each([
   { filter: "pending", expected: ["pending@example.com pending"] },
   { filter: "completed", expected: ["paid@example.com completed"] },
   { filter: "expired", expected: ["lapsed@example.com expired"] },
-  { filter: "refunded", expected: ["refund@example.com refund-failed"] },
+  { filter: "refunding", expected: [] },
+  { filter: "refunded", expected: [] },
   { filter: "refund-failed", expected: ["refund@example.com refund-failed"] },
   { filter: "disputed", expected: ["paid@example.com completed"] },
 ] as const)("the $filter filter lists only matching payments", async ({ filter, expected }) => {
@@ -275,4 +276,57 @@ test("a Helper cannot read the payments ledger", async () => {
       paginationOpts: FIRST_PAGE,
     }),
   ).rejects.toThrow("You do not have permission to perform this action");
+});
+
+test("the Disputed filter lists each disputed Checkout once in Checkout order", async () => {
+  const { t, event, asAdmin } = await seedLedger();
+
+  const pending = await t.run(
+    async (ctx) =>
+      await ctx.db
+        .query("checkoutSessions")
+        .withIndex("by_event_and_status", (q) => q.eq("eventId", event._id).eq("status", "pending"))
+        .unique(),
+  );
+
+  if (!pending) throw new Error("Expected a pending Checkout");
+
+  await t.mutation(internal.checkouts.disputes.recordDispute, {
+    stripeDisputeId: "dp_pending",
+    checkoutId: pending._id,
+    status: "under_review",
+    amountCents: 2_500,
+  });
+
+  const paid = await t.run(
+    async (ctx) =>
+      await ctx.db
+        .query("checkoutSessions")
+        .withIndex("by_event_and_status", (q) =>
+          q.eq("eventId", event._id).eq("status", "completed"),
+        )
+        .unique(),
+  );
+
+  if (!paid) throw new Error("Expected a completed Checkout");
+
+  await t.mutation(internal.checkouts.disputes.recordDispute, {
+    stripeDisputeId: "dp_paid_again",
+    checkoutId: paid._id,
+    status: "needs_response",
+    amountCents: 2_500,
+  });
+
+  for (const order of ["desc", "asc"] as const) {
+    const { page } = await asAdmin.query(api.payments.listPage, {
+      eventId: event._id,
+      filter: "disputed",
+      order,
+      paginationOpts: FIRST_PAGE,
+    });
+
+    const expected = ["paid@example.com completed", "pending@example.com pending"];
+
+    expect(emailsAndStates(page)).toEqual(order === "desc" ? expected : expected.toReversed());
+  }
 });

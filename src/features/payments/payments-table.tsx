@@ -1,10 +1,9 @@
-import { useMemo, useState } from "react";
+import { useMemo } from "react";
 import { useConvex } from "convex/react";
 import { useQuery } from "@tanstack/react-query";
 import { convexQuery } from "@convex-dev/react-query";
 import {
   type ColumnDef,
-  type ColumnVisibilityState,
   type SortingState,
   type Updater,
   functionalUpdate,
@@ -16,13 +15,12 @@ import { api } from "@/convex/_generated/api";
 import type { Doc, Id } from "@/convex/_generated/dataModel";
 import { dataTableFeatures, type DataTableFeatures } from "@/components/ui/data-table";
 import { Input } from "@/components/ui/input";
-import { Row, Stack } from "@/components/layout";
+import { Stack } from "@/components/layout";
 import { LineSkeleton } from "@/components/line-skeleton";
 import { RowActionsMenu } from "@/components/row-actions-menu";
 import { Text } from "@/components/text";
 import { BulkActionsBar } from "@/components/data-table/bulk-actions-bar";
 import { ColumnRadioFilter } from "@/components/data-table/column-radio-filter";
-import { ColumnVisibilityToggle } from "@/components/data-table/column-visibility-toggle";
 import { CsvExportButton } from "@/components/data-table/csv-export-button";
 import { DataTableEmptyState } from "@/components/data-table/data-table-empty-state";
 import { DataTablePage } from "@/components/data-table/data-table-page";
@@ -82,40 +80,32 @@ function buildColumns(
       meta: { label: "Status" },
       header: "Status",
       enableSorting: false,
-      cell: ({ row }) => (
-        <Row gap={1} className="flex-wrap">
+      cell: ({ row }) =>
+        row.original.disputeStatus ? (
+          <PaymentDisputeBadge status={row.original.disputeStatus} />
+        ) : (
           <PaymentStatusBadge state={row.original.state} />
-          {row.original.disputeStatus ? (
-            <PaymentDisputeBadge status={row.original.disputeStatus} />
-          ) : null}
-        </Row>
-      ),
+        ),
     },
     {
       id: "amount",
       meta: { label: "Amount", className: "text-right" },
       header: () => <div className="text-right">Amount</div>,
       enableSorting: false,
-      cell: ({ row }) => (
-        <div className="text-right tabular-nums">{formatPrice(row.original.amountCents)}</div>
-      ),
-    },
-    {
-      id: "discount",
-      meta: { label: "Discount" },
-      header: "Discount",
-      enableSorting: false,
-      cell: ({ row }) =>
-        row.original.discount ? (
-          <span className="whitespace-nowrap">
-            <span className="font-mono">{row.original.discount.code}</span>{" "}
-            <span className="text-muted-foreground tabular-nums">
-              −{formatPrice(row.original.discount.amountCents)}
-            </span>
-          </span>
-        ) : (
-          <Text variant="muted">—</Text>
-        ),
+      cell: ({ row }) => {
+        const { amountCents, discount } = row.original;
+
+        return (
+          <Stack gap={0} className="items-end tabular-nums">
+            <span>{formatPrice(amountCents)}</span>
+            {discount ? (
+              <span className="text-muted-foreground">
+                {discount.code} −{formatPrice(discount.amountCents)}
+              </span>
+            ) : null}
+          </Stack>
+        );
+      },
     },
     {
       id: "started",
@@ -188,7 +178,6 @@ export function PaymentsDataTable({
   const eventId = event._id;
   const convex = useConvex();
   const timeZone = useOrgTimeZone();
-  const [columnVisibility, setColumnVisibility] = useState<ColumnVisibilityState>({});
   const selection = useCrossPageSelection<"checkoutSessions">();
   const { data: revenue } = useQuery(convexQuery(api.payments.revenueForEvent, { eventId }));
 
@@ -221,12 +210,11 @@ export function PaymentsDataTable({
     features: dataTableFeatures,
     data: pages.rows ?? EMPTY_TABLE_ROWS,
     columns,
-    state: { sorting, columnVisibility, rowSelection: selection.rowSelection },
+    state: { sorting, rowSelection: selection.rowSelection },
     manualSorting: true,
     manualFiltering: true,
     enableRowSelection: true,
     onSortingChange: changeSorting,
-    onColumnVisibilityChange: setColumnVisibility,
     onRowSelectionChange: selection.onRowSelectionChange,
     getRowId: (row) => row._id,
   });
@@ -273,14 +261,13 @@ export function PaymentsDataTable({
               disabled={searching}
               onChange={(value) => onSearchChange({ filter: value === "all" ? undefined : value })}
             />
-            <div className="ml-auto flex flex-wrap gap-2">
+            <div className="ml-auto">
               <CsvExportButton
                 onClick={() => void exportAll()}
                 exporting={exportingAll}
                 disabled={exportingSelected}
                 count={exportedAllCount}
               />
-              <ColumnVisibilityToggle table={table} />
             </div>
           </>
         }

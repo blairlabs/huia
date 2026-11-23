@@ -16,6 +16,16 @@ import {
   BreadcrumbSeparator,
 } from "@/components/ui/breadcrumb";
 import { LineSkeleton } from "@/components/line-skeleton";
+import {
+  DASHBOARD_PATH,
+  EVENT_SECTIONS,
+  EVENTS_PATH,
+  ORG_SECTIONS,
+  SETTINGS_PATH,
+  labelForSegment,
+  sectionForPath,
+  settingsPageLabel,
+} from "@/components/shell/dashboard-sections";
 
 type Crumb = {
   label: string;
@@ -23,30 +33,6 @@ type Crumb = {
   loading?: boolean;
   skeletonClassName?: string;
 };
-
-const eventSectionLabels = new Map<string, string>([
-  ["check-in", "Check-in"],
-  ["communications", "Communications"],
-  ["discounts", "Discount codes"],
-  ["participants", "Participants"],
-  ["payments", "Payments"],
-  ["badges", "Badges"],
-  ["settings", "Settings"],
-]);
-
-const eventSettingsLabels = new Map<string, string>([
-  ["lifecycle", "Lifecycle"],
-  ["pricing", "Pricing"],
-  ["waitlist", "Waitlist"],
-  ["registration", "Registration"],
-]);
-
-const orgSettingsLabels = new Map<string, string>([
-  ["branding", "Branding"],
-  ["links", "Links"],
-  ["notifications", "Notifications"],
-  ["account", "Account"],
-]);
 
 export function DashboardBreadcrumbs() {
   const pathname = useRouterState({ select: (state) => state.location.pathname });
@@ -147,29 +133,30 @@ function buildCrumbs({
     label: orgLabel,
     loading: orgLoading,
     skeletonClassName: "w-24",
-    to: canViewOverview ? "/dashboard" : "/dashboard/events",
+    to: canViewOverview ? DASHBOARD_PATH : EVENTS_PATH,
   };
 
-  if (pathname === "/dashboard") return [{ ...org, to: undefined }];
+  if (pathname === DASHBOARD_PATH) return [{ ...org, to: undefined }];
 
-  if (pathname === "/dashboard/events") return [org, { label: "Events" }];
+  const orgPath = pathname.slice(DASHBOARD_PATH.length + 1);
+  const orgSection = sectionForPath(ORG_SECTIONS, orgPath);
 
-  if (pathname === "/dashboard/access") return [org, { label: "Access" }];
+  if (orgSection && orgSection.segment !== "" && orgPath === orgSection.segment) {
+    return [org, { label: orgSection.label }];
+  }
 
-  if (pathname.startsWith("/dashboard/settings")) {
-    if (pathname === "/dashboard/settings") return [org, { label: "Settings" }];
-
-    const settingsPage = orgSettingsLabels.get(pathname.slice("/dashboard/settings/".length));
+  if (orgSection?.segment === "settings") {
+    const settingsPage = settingsPageLabel(orgPath.slice("settings/".length));
 
     if (!canManageOrg && settingsPage) return [org, { label: settingsPage }];
 
-    const settings = { label: "Settings", to: "/dashboard/settings" };
+    const settings = { label: orgSection.label, to: SETTINGS_PATH };
 
-    if (pathname.startsWith("/dashboard/settings/notifications/")) {
+    if (pathname.startsWith(`${SETTINGS_PATH}/notifications/`)) {
       return [
         org,
         settings,
-        { label: "Notifications", to: "/dashboard/settings/notifications" },
+        { label: "Notifications", to: `${SETTINGS_PATH}/notifications` },
         { label: pathname.endsWith("/new") ? "Add notification" : "Edit notification" },
       ];
     }
@@ -179,7 +166,7 @@ function buildCrumbs({
 
   if (!eventId) return [org];
 
-  const eventBase = `/dashboard/events/${eventId}`;
+  const eventBase = `${EVENTS_PATH}/${eventId}`;
 
   const eventCrumb: Crumb = {
     label: eventLabel,
@@ -188,7 +175,7 @@ function buildCrumbs({
     to: canViewOverview ? eventBase : undefined,
   };
 
-  const base = [org, { label: "Events", to: "/dashboard/events" }];
+  const base = [org, { label: "Events", to: EVENTS_PATH }];
 
   if (pathname === eventBase) return [...base, { ...eventCrumb, to: undefined }];
 
@@ -215,16 +202,20 @@ function buildCrumbs({
     ];
   }
 
-  if (section.startsWith("settings/")) {
-    const settingsPage = eventSettingsLabels.get(section.slice("settings/".length));
-    const settings = { label: "Settings", to: `${eventBase}/settings` };
+  const eventSection = sectionForPath(EVENT_SECTIONS, section);
 
-    return settingsPage
-      ? [...base, eventCrumb, settings, { label: settingsPage }]
-      : [...base, eventCrumb, settings];
+  if (eventSection?.pages && section.includes("/")) {
+    const page = labelForSegment(
+      eventSection.pages,
+      section.slice(eventSection.segment.length + 1),
+    );
+
+    const parent = { label: eventSection.label, to: `${eventBase}/${eventSection.segment}` };
+
+    return page ? [...base, eventCrumb, parent, { label: page }] : [...base, eventCrumb, parent];
   }
 
-  const sectionLabel = eventSectionLabels.get(section);
+  const sectionLabel = eventSection?.breadcrumbLabel ?? eventSection?.label;
 
   return sectionLabel ? [...base, eventCrumb, { label: sectionLabel }] : [...base, eventCrumb];
 }

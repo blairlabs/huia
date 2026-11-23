@@ -75,4 +75,18 @@ describe("dashboard route guard", () => {
       expect(dashboardRedirectForAccess(path, helper)).toBe("/dashboard/events");
     }
   });
+
+  it("sends helpers away from unknown descendants of routes they may use", () => {
+    const unknownPaths = [
+      "/dashboard/events/evt_1/check-in/unknown",
+      "/dashboard/settings/account/unknown",
+      "/dashboard/access/unknown",
+      "/dashboard/events/evt_1/unknown",
+      "/dashboard/settings/unknown",
+    ];
+
+    for (const path of unknownPaths) {
+      expect(dashboardRedirectForAccess(path, helper)).toBe("/dashboard/events");
+    }
+  });
 });

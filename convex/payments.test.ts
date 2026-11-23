@@ -344,6 +344,16 @@ test("each refund filter reads only its refund outcome", async () => {
     });
   }
 
+  vi.advanceTimersByTime(1_000);
+  const settledId = await requireCheckout(t, event.slug, "settled@example.com");
+
+  await t.run(async (ctx) => {
+    await ctx.db.patch("checkoutSessions", settledId, {
+      status: "refunded",
+      detail: { kind: "refunded", refund: { kind: "succeeded", at: Date.now() } },
+    });
+  });
+
   const { page, isDone } = await asAdmin.query(api.payments.listPage, {
     eventId: event._id,
     filter: "refund-failed",
@@ -373,7 +383,7 @@ test("each refund filter reads only its refund outcome", async () => {
     paginationOpts: FIRST_PAGE,
   });
 
-  expect(refunded.page).toEqual([]);
+  expect(emailsAndStates(refunded.page)).toEqual(["settled@example.com refunded"]);
 });
 
 test("an open Payment dispute outranks a newer won one on the same Checkout", async () => {

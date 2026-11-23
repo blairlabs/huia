@@ -23,8 +23,12 @@ export function dashboardHomeForAccess(access: CurrentAccess): "/dashboard" | "/
 
 export function dashboardRedirectForAccess(pathname: string, access: CurrentAccess): string | null {
   const normalized = normalizePathname(pathname);
+
+  const underDashboard =
+    normalized === DASHBOARD_PATH || normalized.startsWith(`${DASHBOARD_PATH}/`);
+
   const orgPath = normalized.slice(DASHBOARD_PATH.length + 1);
-  const orgSection = sectionForPath(ORG_SECTIONS, orgPath);
+  const orgSection = underDashboard ? sectionForPath(ORG_SECTIONS, orgPath) : undefined;
 
   function allows(permission: Permission | undefined): boolean {
     return permission === undefined || accessHasPermission(access, permission);

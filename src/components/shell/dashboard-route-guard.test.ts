@@ -83,6 +83,8 @@ describe("dashboard route guard", () => {
       "/dashboard/access/unknown",
       "/dashboard/events/evt_1/unknown",
       "/dashboard/settings/unknown",
+      "/dashboardxsettings/account",
+      "/dashboardx",
     ];
 
     for (const path of unknownPaths) {

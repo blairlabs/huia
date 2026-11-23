@@ -26,7 +26,7 @@ export function buildPaymentsCsv(
     csvDateTimeHeader("Started at", timeZone),
     "Status",
     `Amount (${CURRENCY_CODE})`,
-    "Discount Code",
+    "Discount code",
     `Discount (${CURRENCY_CODE})`,
     csvDateTimeHeader("Completed at", timeZone),
     "Payment dispute",

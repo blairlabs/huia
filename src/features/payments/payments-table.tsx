@@ -266,7 +266,7 @@ export function PaymentsDataTable({
             icon={ReceiptIcon}
             isEmpty={isEmpty}
             emptyTitle="No payments yet"
-            emptyDescription="Checkouts appear here once someone starts paying for a ticket."
+            emptyDescription="Payments appear here once someone starts checking out."
             noMatchTitle="No matching payments"
             noMatchDescription="Try adjusting your search or filters."
           />

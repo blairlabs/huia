@@ -137,7 +137,7 @@ function emailsAndStates(page: { attendeeEmail: string; state: string }[]) {
 
 const FIRST_PAGE = { numItems: 50, cursor: null };
 
-test("revenue sums what completed Checkouts paid", async () => {
+test("revenue sums what completed checkouts paid", async () => {
   const { t, event, asAdmin } = await seedPaidEvent();
 
   await checkout(t, event.slug, "full@example.com", { stripeSessionId: "cs_full" });
@@ -154,7 +154,7 @@ test("revenue sums what completed Checkouts paid", async () => {
   });
 });
 
-test("a Helper cannot read an Event's revenue", async () => {
+test("a helper cannot read an event's revenue", async () => {
   const { event, asHelper } = await seedPaidEvent();
 
   await expect(
@@ -162,7 +162,7 @@ test("a Helper cannot read an Event's revenue", async () => {
   ).rejects.toThrow("You do not have permission to perform this action");
 });
 
-test("the participants export carries the amount paid and the Discount Code used", async () => {
+test("the participants export carries the amount paid and the discount code used", async () => {
   const { t, event, asAdmin } = await seedPaidEvent();
 
   await checkout(t, event.slug, "half@example.com", {
@@ -201,7 +201,7 @@ test("the participants export carries the amount paid and the Discount Code used
   ]);
 });
 
-test("the payments ledger lists every Checkout newest first with its state", async () => {
+test("the payments ledger lists every checkout newest first with its state", async () => {
   const { event, asAdmin } = await seedLedger();
 
   const { page } = await asAdmin.query(api.payments.listPage, {
@@ -264,7 +264,7 @@ test("the payments export follows the status filter", async () => {
   expect(emailsAndStates(page)).toEqual(["paid@example.com completed"]);
 });
 
-test("a Helper cannot read the payments ledger", async () => {
+test("a helper cannot read the payments ledger", async () => {
   const { event, asHelper } = await seedPaidEvent();
 
   await expect(
@@ -276,7 +276,7 @@ test("a Helper cannot read the payments ledger", async () => {
   ).rejects.toThrow("You do not have permission to perform this action");
 });
 
-test("the Disputed filter lists each disputed Checkout once in Checkout order", async () => {
+test("the disputed filter lists each disputed checkout once in checkout order", async () => {
   const { t, event, asAdmin } = await seedLedger();
 
   const pending = await t.run(
@@ -386,7 +386,7 @@ test("each refund filter reads only its refund outcome", async () => {
   expect(emailsAndStates(refunded.page)).toEqual(["settled@example.com refunded"]);
 });
 
-test("an open Payment dispute outranks a newer won one on the same Checkout", async () => {
+test("an open payment dispute outranks a newer won one on the same checkout", async () => {
   const { t, event, asAdmin } = await seedLedger();
 
   const paid = await t.run(

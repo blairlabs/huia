@@ -29,11 +29,11 @@ const REGISTRATION: CsvRegistration = {
 describe("buildParticipantsCsv", () => {
   it("writes the participant columns in order", () => {
     expect(buildParticipantsCsv([REGISTRATION], FIELDS, TIME_ZONE)).toBe(
-      "Registration ID,Name,Email,Registered at (Pacific/Auckland),Checked in,Amount paid (NZD),Discount Code,Diet,Shirt\r\nregistration-1,Ada Lovelace,ada@example.com,2026-01-02 16:04,TRUE,22.50,EARLY,Vegan,FALSE",
+      "Registration ID,Name,Email,Registered at (Pacific/Auckland),Checked in,Amount paid (NZD),Discount code,Diet,Shirt\r\nregistration-1,Ada Lovelace,ada@example.com,2026-01-02 16:04,TRUE,22.50,EARLY,Vegan,FALSE",
     );
   });
 
-  it("leaves the payment columns blank for a Registration without a Checkout", () => {
+  it("leaves the payment columns blank for a registration without a checkout", () => {
     expect(
       buildParticipantsCsv(
         [{ ...REGISTRATION, amountPaidCents: null, discountCode: null }],
@@ -72,7 +72,7 @@ describe("buildParticipantsCsv", () => {
 
   it("writes a header for an empty table", () => {
     expect(buildParticipantsCsv([], FIELDS, TIME_ZONE)).toBe(
-      "Registration ID,Name,Email,Registered at (Pacific/Auckland),Checked in,Amount paid (NZD),Discount Code,Diet,Shirt",
+      "Registration ID,Name,Email,Registered at (Pacific/Auckland),Checked in,Amount paid (NZD),Discount code,Diet,Shirt",
     );
   });
 });

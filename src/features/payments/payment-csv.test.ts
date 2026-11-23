@@ -17,16 +17,16 @@ const PAYMENT: CsvPayment = {
 };
 
 describe("buildPaymentsCsv", () => {
-  it("writes one line per Checkout with amounts, discount, status and dispute", () => {
+  it("writes one line per checkout with amounts, discount, status and dispute", () => {
     expect(buildPaymentsCsv([PAYMENT], TIME_ZONE)).toBe(
       [
-        "Checkout ID,Name,Email,Started at (Pacific/Auckland),Status,Amount (NZD),Discount Code,Discount (NZD),Completed at (Pacific/Auckland),Payment dispute,Stripe payment",
+        "Checkout ID,Name,Email,Started at (Pacific/Auckland),Status,Amount (NZD),Discount code,Discount (NZD),Completed at (Pacific/Auckland),Payment dispute,Stripe payment",
         "checkout-1,Ada Lovelace,ada@example.com,2026-01-02 16:04,Completed,20.00,EARLYBIRD,5.00,2026-01-02 16:06,Under review,pi_123",
       ].join("\r\n"),
     );
   });
 
-  it("leaves optional columns blank for a pending Checkout without a discount", () => {
+  it("leaves optional columns blank for a pending checkout without a discount", () => {
     expect(
       buildPaymentsCsv(
         [

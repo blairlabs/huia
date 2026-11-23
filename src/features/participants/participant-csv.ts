@@ -41,7 +41,7 @@ export function buildParticipantsCsv(
     csvDateTimeHeader("Registered at", timeZone),
     "Checked in",
     `Amount paid (${CURRENCY_CODE})`,
-    "Discount Code",
+    "Discount code",
     ...fields.map((field) => field.label),
   ];
 

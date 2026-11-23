@@ -2,7 +2,7 @@ import { describe, expect, it } from "vite-plus/test";
 import { paymentState } from "@/shared/payments";
 
 describe("paymentState", () => {
-  it("keeps a Checkout's own status outside a refund", () => {
+  it("keeps a checkout's own status outside a refund", () => {
     for (const status of ["pending", "completed", "expired"] as const) {
       expect(paymentState({ status })).toBe(status);
     }

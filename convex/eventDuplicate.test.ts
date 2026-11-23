@@ -36,7 +36,7 @@ async function eventChildren(t: TestApp, eventId: Id<"events">) {
       .withIndex("by_event", (q) => q.eq("eventId", eventId))
       .take(10),
     template: await ctx.db
-      .query("printableTemplates")
+      .query("badgeTemplates")
       .withIndex("by_event", (q) => q.eq("eventId", eventId))
       .unique(),
     registrations: await ctx.db
@@ -121,7 +121,7 @@ async function seedOriginal(t: TestApp) {
     const bannerStorageId = await ctx.storage.store(new Blob(["banner"]));
     const sponsorStorageId = await ctx.storage.store(new Blob(["sponsor"]));
 
-    const templateId = await ctx.db.insert("printableTemplates", {
+    const templateId = await ctx.db.insert("badgeTemplates", {
       eventId: event._id,
       paperSize: "a4",
       badge: { widthMm: 80, heightMm: 50 },
@@ -339,6 +339,20 @@ test("only an admin can duplicate an event", async () => {
   ).rejects.toThrow("You do not have access to this organisation");
 });
 
+test("an event being deleted cannot be duplicated", async () => {
+  const t = setUpApp();
+  const seeded = await seedOriginal(t);
+  const asAdmin = t.withIdentity({ subject: seeded.user.subject });
+
+  await t.run(async (ctx) => {
+    await ctx.db.patch("events", seeded.event._id, { deletingAt: Date.now() });
+  });
+
+  await expect(
+    asAdmin.mutation(api.events.duplicate, { eventId: seeded.event._id, name: "Copy" }),
+  ).rejects.toThrow("An event being deleted can't be duplicated");
+});
+
 test("deleting a duplicate keeps the original event's banner and sponsor logos", async () => {
   const t = setUpApp();
   const seeded = await seedOriginal(t);
@@ -354,6 +368,7 @@ test("deleting a duplicate keeps the original event's banner and sponsor logos",
   const original = await t.run(async (ctx) => await ctx.db.get("events", seeded.event._id));
 
   expect(original?.bannerStorageId).toBe(seeded.bannerStorageId);
+  expect((await eventChildren(t, duplicatedEventId)).template).toBeNull();
 
   const remainingStorage = await t.run(async (ctx) => ({
     banner: (await ctx.storage.get(seeded.bannerStorageId)) !== null,

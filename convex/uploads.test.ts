@@ -264,7 +264,7 @@ test("an expired unclaimed sponsor logo upload is deleted with its storage", asy
     const event = await insertEvent(ctx, { orgId: org._id });
     const pendingStorageId = await ctx.storage.store(new Blob(["sponsor"]));
 
-    const templateId = await ctx.db.insert("printableTemplates", {
+    const templateId = await ctx.db.insert("badgeTemplates", {
       eventId: event._id,
       paperSize: "a4",
       badge: { widthMm: 80, heightMm: 50 },
@@ -280,7 +280,7 @@ test("an expired unclaimed sponsor logo upload is deleted with its storage", asy
       updatedAt: EXPIRED,
     });
 
-    const uploadId = await ctx.db.insert("printableSponsorLogoUploads", {
+    const uploadId = await ctx.db.insert("badgeSponsorLogoUploads", {
       orgId: org._id,
       eventId: event._id,
       templateId,
@@ -295,7 +295,7 @@ test("an expired unclaimed sponsor logo upload is deleted with its storage", asy
   await t.mutation(internal.uploads.sweepStaleUploads, { now: NOW });
 
   const state = await t.run(async (ctx) => ({
-    upload: await ctx.db.get("printableSponsorLogoUploads", seeded.uploadId),
+    upload: await ctx.db.get("badgeSponsorLogoUploads", seeded.uploadId),
     storageExists: (await ctx.storage.get(seeded.pendingStorageId)) !== null,
   }));
 
@@ -312,7 +312,7 @@ test("an expired claimed sponsor logo upload keeps its row and clears the pendin
     const claimedStorageId = await ctx.storage.store(new Blob(["claimed"]));
     const pendingStorageId = await ctx.storage.store(new Blob(["pending"]));
 
-    const templateId = await ctx.db.insert("printableTemplates", {
+    const templateId = await ctx.db.insert("badgeTemplates", {
       eventId: event._id,
       paperSize: "a4",
       badge: { widthMm: 80, heightMm: 50 },
@@ -328,7 +328,7 @@ test("an expired claimed sponsor logo upload keeps its row and clears the pendin
       updatedAt: EXPIRED,
     });
 
-    const uploadId = await ctx.db.insert("printableSponsorLogoUploads", {
+    const uploadId = await ctx.db.insert("badgeSponsorLogoUploads", {
       orgId: org._id,
       eventId: event._id,
       templateId,
@@ -344,7 +344,7 @@ test("an expired claimed sponsor logo upload keeps its row and clears the pendin
   await t.mutation(internal.uploads.sweepStaleUploads, { now: NOW });
 
   const state = await t.run(async (ctx) => ({
-    upload: await ctx.db.get("printableSponsorLogoUploads", seeded.uploadId),
+    upload: await ctx.db.get("badgeSponsorLogoUploads", seeded.uploadId),
     pendingExists: (await ctx.storage.get(seeded.pendingStorageId)) !== null,
     claimedExists: (await ctx.storage.get(seeded.claimedStorageId)) !== null,
   }));
@@ -364,7 +364,7 @@ test("a sponsor logo upload keeps storage already claimed by the template", asyn
     const event = await insertEvent(ctx, { orgId: org._id });
     const pendingStorageId = await ctx.storage.store(new Blob(["sponsor"]));
 
-    const templateId = await ctx.db.insert("printableTemplates", {
+    const templateId = await ctx.db.insert("badgeTemplates", {
       eventId: event._id,
       paperSize: "a4",
       badge: { widthMm: 80, heightMm: 50 },
@@ -380,7 +380,7 @@ test("a sponsor logo upload keeps storage already claimed by the template", asyn
       updatedAt: EXPIRED,
     });
 
-    const uploadId = await ctx.db.insert("printableSponsorLogoUploads", {
+    const uploadId = await ctx.db.insert("badgeSponsorLogoUploads", {
       orgId: org._id,
       eventId: event._id,
       templateId,
@@ -395,7 +395,7 @@ test("a sponsor logo upload keeps storage already claimed by the template", asyn
   await t.mutation(internal.uploads.sweepStaleUploads, { now: NOW });
 
   const state = await t.run(async (ctx) => ({
-    upload: await ctx.db.get("printableSponsorLogoUploads", seeded.uploadId),
+    upload: await ctx.db.get("badgeSponsorLogoUploads", seeded.uploadId),
     storageExists: (await ctx.storage.get(seeded.pendingStorageId)) !== null,
   }));
 

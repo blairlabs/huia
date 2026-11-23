@@ -41,12 +41,12 @@
       },
       {
         // cleanup() revokes the URL after the print iframe loads, even when print() throws.
-        "files": ["src/features/printables/print-pdf.ts"],
+        "files": ["src/features/badges/print-pdf.ts"],
         "rules": ["react-doctor/no-create-object-url-without-revoke"],
       },
       {
         // generate-pdf.tsx loads these modules with a dynamic import.
-        "files": ["src/features/printables/pdf/**"],
+        "files": ["src/features/badges/pdf/**"],
         "rules": ["react-doctor/prefer-dynamic-import"],
       },
       {
@@ -59,7 +59,7 @@
         "files": [
           "src/features/organisation/org-settings-pages.tsx",
           "src/features/participants/import-participants-dialog.tsx",
-          "src/features/printables/badge-line-row.tsx",
+          "src/features/badges/badge-line-row.tsx",
         ],
         "rules": ["react-doctor/js-set-map-lookups"],
       },

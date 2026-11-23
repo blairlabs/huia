@@ -513,7 +513,7 @@ const config = defineConfig({
           "src/components/settings/**/*.tsx",
           "src/features/**/*-form.ts",
           "src/features/**/*-form.tsx",
-          "src/features/printables/unit-*.tsx",
+          "src/features/badges/unit-*.tsx",
         ],
         rules: {
           "huia/no-number-coercion": "error",
@@ -545,7 +545,7 @@ const config = defineConfig({
         },
       },
       {
-        files: ["src/features/printables/printables-form-props.ts"],
+        files: ["src/features/badges/badges-form-props.ts"],
         rules: {
           "anti-slop/no-unknown-parameters": "off",
         },

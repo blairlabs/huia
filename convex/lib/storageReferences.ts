@@ -6,7 +6,7 @@ export type PendingUploadRow =
   | { table: "eventImageUploads"; id: Id<"eventImageUploads"> }
   | { table: "orgBrandingUploads"; id: Id<"orgBrandingUploads"> }
   | { table: "userAvatarUploads"; id: Id<"userAvatarUploads"> }
-  | { table: "printableSponsorLogoUploads"; id: Id<"printableSponsorLogoUploads"> };
+  | { table: "badgeSponsorLogoUploads"; id: Id<"badgeSponsorLogoUploads"> };
 
 type PendingUploadTable = PendingUploadRow["table"];
 
@@ -42,7 +42,7 @@ async function committedStorageUses(
   if (org && (org.iconStorageId === storageId || org.logoStorageId === storageId)) return true;
 
   const sponsor = await ctx.db
-    .query("printableSponsorLogoUploads")
+    .query("badgeSponsorLogoUploads")
     .withIndex("by_claimed_storage", (q) => q.eq("claimedStorageId", storageId))
     .first();
 
@@ -89,14 +89,14 @@ async function pendingUploadUses(
       );
     }
 
-    case "printableSponsorLogoUploads": {
+    case "badgeSponsorLogoUploads": {
       const rows = await ctx.db
-        .query("printableSponsorLogoUploads")
+        .query("badgeSponsorLogoUploads")
         .withIndex("by_pending_storage", (q) => q.eq("pendingStorageId", storageId))
         .take(2);
 
       return rows.some(
-        (row) => !(ignored?.table === "printableSponsorLogoUploads" && ignored.id === row._id),
+        (row) => !(ignored?.table === "badgeSponsorLogoUploads" && ignored.id === row._id),
       );
     }
   }
@@ -106,7 +106,7 @@ const PENDING_UPLOAD_TABLES: readonly PendingUploadTable[] = [
   "eventImageUploads",
   "orgBrandingUploads",
   "userAvatarUploads",
-  "printableSponsorLogoUploads",
+  "badgeSponsorLogoUploads",
 ];
 
 export async function claimSponsorLogoStorage(
@@ -119,12 +119,12 @@ export async function claimSponsorLogoStorage(
   }: {
     orgId: Id<"organizations">;
     eventId: Id<"events">;
-    templateId: Id<"printableTemplates">;
+    templateId: Id<"badgeTemplates">;
     storageId: Id<"_storage">;
   },
 ): Promise<void> {
   const claimed = await ctx.db
-    .query("printableSponsorLogoUploads")
+    .query("badgeSponsorLogoUploads")
     .withIndex("by_template_and_claimed_storage", (q) =>
       q.eq("templateId", templateId).eq("claimedStorageId", storageId),
     )
@@ -133,7 +133,7 @@ export async function claimSponsorLogoStorage(
   if (claimed) return;
 
   const now = Date.now();
-  await ctx.db.insert("printableSponsorLogoUploads", {
+  await ctx.db.insert("badgeSponsorLogoUploads", {
     orgId,
     eventId,
     templateId,

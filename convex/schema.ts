@@ -414,7 +414,7 @@ export default defineSchema({
     .index("by_stripe_dispute_id", ["stripeDisputeId"])
     .index("by_checkout_and_status_and_updated_at", ["checkoutId", "status", "updatedAt"]),
 
-  printableTemplates: defineTable({
+  badgeTemplates: defineTable({
     eventId: v.id("events"),
     paperSize: zodToConvex(paperSizeSchema),
     badge: zodToConvex(badgeDimensionsSchema),
@@ -436,10 +436,10 @@ export default defineSchema({
     updatedAt: v.number(),
   }).index("by_event", ["eventId"]),
 
-  printableSponsorLogoUploads: defineTable({
+  badgeSponsorLogoUploads: defineTable({
     orgId: v.id("organizations"),
     eventId: v.id("events"),
-    templateId: v.id("printableTemplates"),
+    templateId: v.id("badgeTemplates"),
     pendingStorageId: v.optional(v.id("_storage")),
     pendingExpiresAt: v.optional(v.number()),
     claimedStorageId: v.optional(v.id("_storage")),

@@ -28,7 +28,7 @@ Fill every `##` section of [the PR template](.github/pull_request_template.md), 
 
 Every oxlint rule message names the fix, so read it before adding a suppression, and a suppression says why inline with `-- reason`. Comments are banned: keep only a short label and an upstream URL, a licence header, a tool directive, or a `SAFETY:` justification beside a type assertion. The code says what it does; a test says why it matters. The `require-readable-spacing` autofix needs the order `pnpm exec oxlint --fix`, `pnpm run format`, `pnpm run lint`.
 
-Three scoped exceptions keep the anti-slop rules out of code whose whole job is dynamic input (`src/features/printables/printables-form-props.ts`, `tools/oxlint/huia.mjs` and its test). Do not widen them.
+Three scoped exceptions keep the anti-slop rules out of code whose whole job is dynamic input (`src/features/badges/badges-form-props.ts`, `tools/oxlint/huia.mjs` and its test). Do not widen them.
 
 Bound every Convex query with `.take()`, `.paginate()` or `toCappedList`. Disable `no-collect-in-query` only for a child collection that is small by construction, and say why.
 

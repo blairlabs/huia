@@ -91,7 +91,7 @@ async function setUpHelperScenario() {
       email: "draft@example.com",
     });
 
-    await ctx.db.insert("printableTemplates", {
+    await ctx.db.insert("badgeTemplates", {
       eventId: publicEvent._id,
       paperSize: "a4",
       badge: { widthMm: 90, heightMm: 55 },
@@ -265,7 +265,7 @@ test("helpers can check in by QR or ticket ID and undo check-in on non-draft eve
 test("door badge reprint returns only template-referenced participant fields and blocks restricted tickets and drafts", async () => {
   const { t, publicEvent, draftEvent, publicReg, draftReg, asHelper } = await setUpHelperScenario();
 
-  const badge = await asHelper.query(api.printables.getBadgeForCheckIn, {
+  const badge = await asHelper.query(api.badges.getBadgeForCheckIn, {
     eventId: publicEvent._id,
     registrationId: publicReg.registration._id,
   });
@@ -283,7 +283,7 @@ test("door badge reprint returns only template-referenced participant fields and
   expect(badge.template?.lines).toHaveLength(2);
 
   await expect(
-    asHelper.query(api.printables.getBadgeForCheckIn, {
+    asHelper.query(api.badges.getBadgeForCheckIn, {
       eventId: draftEvent._id,
       registrationId: draftReg.registration._id,
     }),
@@ -303,7 +303,7 @@ test("door badge reprint returns only template-referenced participant fields and
   });
 
   await expect(
-    asHelper.query(api.printables.getBadgeForCheckIn, {
+    asHelper.query(api.badges.getBadgeForCheckIn, {
       eventId: publicEvent._id,
       registrationId: publicReg.registration._id,
     }),

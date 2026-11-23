@@ -12,8 +12,8 @@ import {
   DialogPopup,
   DialogTitle,
 } from "@/components/ui/dialog";
-import type { BadgePrintOutput } from "@/features/printables/badge-print-output";
-import type { BadgeBatch } from "@/features/printables/use-badge-print";
+import type { BadgePrintOutput } from "@/features/badges/badge-print-output";
+import type { BadgeBatch } from "@/features/badges/use-badge-print";
 
 export function PrintBadgesDialog({
   eventId,
@@ -55,7 +55,7 @@ export function PrintBadgesDialog({
           <Button
             variant="link"
             className="h-auto p-0"
-            render={<Link to="/dashboard/events/$event/printables" params={{ event: eventId }} />}
+            render={<Link to="/dashboard/events/$event/badges" params={{ event: eventId }} />}
           >
             <PencilRulerIcon />
             Edit badge template

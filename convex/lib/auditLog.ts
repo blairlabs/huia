@@ -4,7 +4,7 @@ import { Triggers } from "convex-helpers/server/triggers";
 import type { DataModel, Doc, Id, TableNames } from "@/convex/_generated/dataModel";
 import type { MutationCtx, QueryCtx } from "@/convex/_generated/server";
 import type { MemberActionContext } from "@/convex/lib/auth";
-import type { auditTargetValidator } from "@/convex/tables/auditLog";
+import type { auditChangeValidator, auditTargetValidator } from "@/convex/tables/auditLog";
 
 import type { auditFilterKind } from "@/shared/audit-log";
 import { membershipRoleValidator } from "@/shared/permissions";
@@ -194,9 +194,12 @@ export async function appendAuditEntry(
   action: string,
   targets: AuditTarget[],
   eventId?: Id<"events">,
-  batchId?: string,
+  operationId?: string,
+  metadata?: { details: Infer<typeof auditChangeValidator>[]; groupedTargets: boolean },
 ) {
-  const earlier = batchId?.trim()
+  const batchId = operationId?.trim() || undefined;
+
+  const earlier = batchId
     ? await ctx.db
         .query("auditLog")
         .withIndex("by_batch_and_org_and_actor_and_action_and_event", (q) =>
@@ -205,14 +208,15 @@ export async function appendAuditEntry(
             .eq("orgId", actor.orgId)
             .eq("actorId", actor.actorId)
             .eq("action", action)
-            .eq("eventId", eventId)
-            .gte("_creationTime", Date.now() - 15 * 60_000),
+            .eq("eventId", eventId),
         )
         .order("desc")
         .first()
     : null;
 
-  const paginatedTargets = targets.length > 0 && Boolean(batchId);
+  const paginatedTargets =
+    targets.length > 20 || (Boolean(batchId) && (metadata?.groupedTargets ?? true));
+
   let entry = earlier;
 
   if (!entry) {
@@ -225,6 +229,7 @@ export async function appendAuditEntry(
       eventId,
       eventName,
       targets: paginatedTargets ? [] : targets,
+      details: metadata?.details,
       batchId,
       paginatedTargets: paginatedTargets ? true : undefined,
       searchText: [
@@ -297,6 +302,7 @@ export function isAuditRecordId(ctx: QueryCtx, term: string) {
     ctx.db.normalizeId("badgeTemplates", term),
     ctx.db.normalizeId("emailCampaigns", term),
     ctx.db.normalizeId("participantFields", term),
+    ctx.db.normalizeId("checkoutSessions", term),
   ].some(Boolean);
 }
 

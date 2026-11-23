@@ -28,7 +28,7 @@ import { Skeleton } from "@/components/ui/skeleton";
 import { useCsvExport } from "@/hooks/use-csv-export";
 import { EMPTY_TABLE_ROWS, useTablePage } from "@/hooks/use-table-page";
 import { buildCsvTable, csvDateTimeHeader } from "@/lib/csv";
-import { eventTimeToInput, formatDateTimeMinute } from "@/lib/format";
+import { eventDateToInput, eventTimeToInput, formatDateTimeMinute } from "@/lib/format";
 import { membershipRoleLabel } from "@/shared/permissions";
 import { AuditLogFilters } from "@/features/audit-log/audit-log-filters";
 import { useAuditLogFilters } from "@/features/audit-log/use-audit-log-filters";
@@ -44,6 +44,8 @@ const auditTimestampFields = new Set([
   "Valid until",
   "Archived",
   "Scheduled for",
+  "From",
+  "Until (exclusive)",
 ]);
 
 function changeValue(field: string, value: string | undefined, timeZone: string) {
@@ -51,7 +53,7 @@ function changeValue(field: string, value: string | undefined, timeZone: string)
 
   if (auditClockFields.has(field)) return eventTimeToInput(Number(value));
 
-  if (auditCalendarFields.has(field)) return new Date(Number(value)).toISOString().slice(0, 10);
+  if (auditCalendarFields.has(field)) return eventDateToInput(Number(value));
 
   if (auditTimestampFields.has(field)) return formatDateTimeMinute(Number(value), timeZone);
 
@@ -135,6 +137,18 @@ function BulkAuditTargets({ entryId, timeZone }: { entryId: Entry["_id"]; timeZo
 function AuditDetails({ entry, timeZone }: { entry: Entry; timeZone: string }) {
   return (
     <Stack gap={3} className="px-4 py-4" id={`audit-details-${entry._id}`}>
+      {entry.details?.length ? (
+        <dl className="grid gap-2 text-sm">
+          {entry.details.map(({ field, after }) => (
+            <div key={field} className="grid gap-1 sm:grid-cols-[1fr_2fr]">
+              <dt className="font-medium">{field}</dt>
+              <dd className="break-words text-muted-foreground">
+                {changeValue(field, after, timeZone)}
+              </dd>
+            </div>
+          ))}
+        </dl>
+      ) : null}
       {entry.paginatedTargets ? (
         <BulkAuditTargets entryId={entry._id} timeZone={timeZone} />
       ) : (
@@ -223,7 +237,8 @@ function auditColumns(
       cell: ({ row }) => {
         const entry = row.original;
 
-        if (!entry.paginatedTargets && entry.targets.length === 0) return null;
+        if (!entry.paginatedTargets && entry.targets.length === 0 && !entry.details?.length)
+          return null;
 
         const expanded = entry._id === expandedId;
 
@@ -287,10 +302,10 @@ export function AuditLogTable({ timeZone }: { timeZone: string }) {
   });
 
   const { exportingAll, exportedAllCount, exportAll } = useCsvExport<Entry, Entry["_id"]>({
-    fetchPage: async (paginationOpts, exportId, startedAt) => {
+    fetchPage: async (paginationOpts, exportId) => {
       const result = await convex.mutation(api.auditLog.exportPage, {
         exportId,
-        filters: { ...criteria, until: Math.min(criteria.until ?? startedAt, startedAt) },
+        filters: criteria,
         paginationOpts,
       });
 
@@ -335,6 +350,7 @@ export function AuditLogTable({ timeZone }: { timeZone: string }) {
           "Record ID",
           "Record",
           "Changes",
+          "Export scope",
         ],
         rows.flatMap((row) => {
           const entry = [
@@ -346,7 +362,12 @@ export function AuditLogTable({ timeZone }: { timeZone: string }) {
             row.eventName ?? "",
           ];
 
-          if (row.targets.length === 0) return [[...entry, "", "", ""]];
+          const details =
+            row.details
+              ?.map(({ field, after }) => `${field}: ${changeValue(field, after, timeZone)}`)
+              .join("\n") ?? "";
+
+          if (row.targets.length === 0) return [[...entry, "", "", "", details]];
 
           return row.targets.map((target) => [
             ...entry,
@@ -355,6 +376,7 @@ export function AuditLogTable({ timeZone }: { timeZone: string }) {
             target.changes
               .map((change) => `${change.field}: ${changeSummary(change, timeZone)}`)
               .join("\n"),
+            details,
           ]);
         }),
         options,

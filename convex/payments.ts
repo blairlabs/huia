@@ -220,6 +220,7 @@ export const exportPage = csvExportMutation({
 });
 
 export const exportByIds = csvExportMutation({
+  selected: true,
   exportLabel: "payments",
   permission: "payments:read",
   args: { eventId: v.id("events"), checkoutIds: v.array(v.id("checkoutSessions")) },

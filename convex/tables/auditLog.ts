@@ -3,17 +3,17 @@ import { v } from "convex/values";
 import { auditFilterKind } from "@/shared/audit-log";
 import { membershipRoleValidator } from "@/shared/permissions";
 
+export const auditChangeValidator = v.object({
+  field: v.string(),
+  before: v.optional(v.string()),
+  after: v.optional(v.string()),
+});
+
 export const auditTargetValidator = v.object({
   id: v.string(),
   registrationId: v.optional(v.id("registrations")),
   label: v.string(),
-  changes: v.array(
-    v.object({
-      field: v.string(),
-      before: v.optional(v.string()),
-      after: v.optional(v.string()),
-    }),
-  ),
+  changes: v.array(auditChangeValidator),
 });
 
 export const auditLogTables = {
@@ -27,6 +27,7 @@ export const auditLogTables = {
     eventId: v.optional(v.id("events")),
     eventName: v.optional(v.string()),
     targets: v.array(auditTargetValidator),
+    details: v.optional(v.array(auditChangeValidator)),
     batchId: v.optional(v.string()),
     paginatedTargets: v.optional(v.literal(true)),
     searchText: v.string(),

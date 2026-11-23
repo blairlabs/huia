@@ -363,6 +363,7 @@ export const exportPage = csvExportMutation({
 });
 
 export const exportByIds = csvExportMutation({
+  selected: true,
   exportLabel: "waitlist",
   permission: "waitlist:manage",
   args: {

@@ -5,13 +5,12 @@ import { downloadCsv } from "@/lib/csv";
 import { toastError } from "@/lib/toast";
 import { useExclusiveTask } from "@/hooks/use-exclusive-task";
 
-const EXPORT_PAGE_SIZE = 500;
+const EXPORT_PAGE_SIZE = 100;
 
 type CsvExportOptions<TRow, TId> = {
   fetchPage: (
     paginationOpts: Pick<PaginationOptions, "numItems" | "cursor">,
     exportId: string,
-    startedAt: number,
   ) => Promise<PaginationResult<TRow>>;
   fetchSelected?: (ids: TId[], exportId: string) => Promise<TRow[]>;
   buildCsv: (rows: TRow[], options: { includeHeader: boolean }) => string;
@@ -41,14 +40,9 @@ export function useCsvExport<TRow, TId>({
         let isDone = false;
 
         const exportId = crypto.randomUUID();
-        const startedAt = Date.now();
 
         while (!isDone) {
-          const result = await fetchPage(
-            { numItems: EXPORT_PAGE_SIZE, cursor },
-            exportId,
-            startedAt,
-          );
+          const result = await fetchPage({ numItems: EXPORT_PAGE_SIZE, cursor }, exportId);
 
           const csvChunk = buildCsv(result.page, { includeHeader: csvChunks.length === 0 });
 

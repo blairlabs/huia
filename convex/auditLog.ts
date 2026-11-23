@@ -1,3 +1,4 @@
+import { z } from "zod";
 import type { MemberContext } from "@/convex/lib/auth";
 import { paginationOptsValidator, paginationResultValidator } from "convex/server";
 import { ConvexError, v, type Infer } from "convex/values";
@@ -72,11 +73,12 @@ function auditLogPage(
   ctx: QueryCtx,
   orgId: Doc<"organizations">["_id"],
   { actor, action, event, term, from, until, order }: AuditCriteria,
+  snapshotAt?: number,
 ) {
   const search = term ? searchableTerm(term.slice(0, 256)) : null;
 
   if (search && from === undefined && until === undefined) {
-    return ctx.db.query("auditLog").withSearchIndex("search_text", (q) => {
+    const query = ctx.db.query("auditLog").withSearchIndex("search_text", (q) => {
       let index = q.search("searchText", search).eq("orgId", orgId);
 
       if (actor) index = index.eq("actorId", actor);
@@ -87,15 +89,27 @@ function auditLogPage(
 
       return index;
     });
+
+    return snapshotAt === undefined
+      ? query
+      : query.filter((q) => q.lte(q.field("_creationTime"), snapshotAt));
   }
 
-  return auditLogByTime(ctx, orgId, { actor, action, event, from, until, order })
+  return auditLogByTime(ctx, orgId, {
+    actor,
+    action,
+    event,
+    from,
+    until,
+    order,
+  })
     .order(order)
     .filter((q) =>
       q.and(
         actor ? q.eq(q.field("actorId"), actor) : true,
         action ? q.eq(q.field("action"), action) : true,
         event ? q.eq(q.field("eventId"), event) : true,
+        snapshotAt === undefined ? true : q.lte(q.field("_creationTime"), snapshotAt),
       ),
     );
 }
@@ -106,6 +120,7 @@ async function entriesForRecord(
   recordId: string,
   criteria: AuditCriteria,
   paginationOpts: Infer<typeof paginationOptsValidator>,
+  snapshotAt?: number,
 ) {
   const hits = await ctx.db
     .query("auditLogRecordLinks")
@@ -117,6 +132,7 @@ async function entriesForRecord(
         .lt("entryTime", criteria.until ?? Number.MAX_VALUE),
     )
     .order(criteria.order)
+    .filter((q) => (snapshotAt === undefined ? true : q.lte(q.field("entryTime"), snapshotAt)))
     .paginate(paginationOpts);
 
   const entries = await Promise.all(
@@ -136,59 +152,115 @@ async function entriesForRecord(
   return { ...hits, page };
 }
 
-const auditPageConfig = {
+type AuditPageArgs = {
+  filters: Infer<typeof filters>;
+  paginationOpts: Infer<typeof paginationOptsValidator>;
+};
+
+async function readAuditPage(
+  ctx: QueryCtx & MemberContext,
+  args: AuditPageArgs,
+  snapshotAt?: number,
+) {
+  if (args.paginationOpts.numItems > 500) throw new ConvexError("Page size is too large");
+
+  const paginationOpts = {
+    ...args.paginationOpts,
+    maximumRowsRead: 1000,
+    maximumBytesRead: 2_000_000,
+  };
+
+  const actor = args.filters.actor ? ctx.db.normalizeId("users", args.filters.actor) : null;
+  const event = args.filters.event ? ctx.db.normalizeId("events", args.filters.event) : null;
+
+  if ((args.filters.actor && !actor) || (args.filters.event && !event)) {
+    return emptyPage<Doc<"auditLog">>();
+  }
+
+  const criteria = { ...args.filters, actor: actor ?? undefined, event: event ?? undefined };
+  const from = criteria.from ?? 0;
+
+  if (
+    (criteria.until !== undefined && from >= criteria.until) ||
+    (snapshotAt !== undefined && from > snapshotAt)
+  ) {
+    return emptyPage<Doc<"auditLog">>();
+  }
+
+  const recordId = args.filters.term?.trim();
+
+  if (recordId && isAuditRecordId(ctx, recordId)) {
+    return await entriesForRecord(ctx, ctx.org._id, recordId, criteria, paginationOpts, snapshotAt);
+  }
+
+  const result = await auditLogPage(ctx, ctx.org._id, criteria, snapshotAt).paginate(
+    paginationOpts,
+  );
+
+  const search = searchableTerm(criteria.term?.slice(0, 256) ?? "");
+
+  if (!search) return result;
+
+  const words = search.toLowerCase().match(/[\p{L}\p{N}]+/gu) ?? [];
+
+  return {
+    ...result,
+    page: result.page.filter(({ searchText }) => {
+      const indexed = searchText.toLowerCase().match(/[\p{L}\p{N}]+/gu) ?? [];
+
+      return words.every((word) => indexed.some((token) => token.startsWith(word)));
+    }),
+  };
+}
+
+const auditPageResult = paginationResultValidator(schema.doc("auditLog"));
+
+export const listPage = memberQuery({
   args: pageArgs,
-  returns: paginationResultValidator(schema.doc("auditLog")),
-  handler: async (
-    ctx: QueryCtx & MemberContext,
-    args: { filters: Infer<typeof filters>; paginationOpts: Infer<typeof paginationOptsValidator> },
-  ) => {
-    if (args.paginationOpts.numItems > 500) throw new ConvexError("Page size is too large");
+  returns: auditPageResult,
+  permission: "audit-log:read",
+  handler: async (ctx, args) => await readAuditPage(ctx, args),
+});
 
-    const paginationOpts = {
-      ...args.paginationOpts,
-      maximumRowsRead: 1000,
-      maximumBytesRead: 2_000_000,
-    };
+const auditExportCursor = z.object({ snapshotAt: z.number(), cursor: z.string() });
 
-    const actor = args.filters.actor ? ctx.db.normalizeId("users", args.filters.actor) : null;
-    const event = args.filters.event ? ctx.db.normalizeId("events", args.filters.event) : null;
+export const exportPage = csvExportMutation({
+  args: pageArgs,
+  returns: auditPageResult,
+  permission: "audit-log:read",
+  exportLabel: "audit log",
+  handler: async (ctx, args) => {
+    const { cursor } = args.paginationOpts;
 
-    if ((args.filters.actor && !actor) || (args.filters.event && !event)) {
-      return emptyPage<Doc<"auditLog">>();
-    }
+    const newest = cursor
+      ? null
+      : await ctx.db
+          .query("auditLog")
+          .withIndex("by_org", (q) => q.eq("orgId", ctx.org._id))
+          .order("desc")
+          .first();
 
-    const criteria = { ...args.filters, actor: actor ?? undefined, event: event ?? undefined };
-    const recordId = args.filters.term?.trim();
+    const snapshot = cursor
+      ? auditExportCursor.parse(JSON.parse(cursor))
+      : { snapshotAt: newest?._creationTime ?? 0, cursor: null };
 
-    if (recordId && isAuditRecordId(ctx, recordId)) {
-      return await entriesForRecord(ctx, ctx.org._id, recordId, criteria, paginationOpts);
-    }
-
-    const result = await auditLogPage(ctx, ctx.org._id, criteria).paginate(paginationOpts);
-    const search = searchableTerm(criteria.term?.slice(0, 256) ?? "");
-
-    if (!search || (criteria.from === undefined && criteria.until === undefined)) return result;
-
-    const words = search.toLowerCase().match(/[\p{L}\p{N}]+/gu) ?? [];
+    const page = await readAuditPage(
+      ctx,
+      {
+        ...args,
+        paginationOpts: { ...args.paginationOpts, cursor: snapshot.cursor },
+      },
+      snapshot.snapshotAt,
+    );
 
     return {
-      ...result,
-      page: result.page.filter(({ searchText }) => {
-        const indexed = searchText.toLowerCase().match(/[\p{L}\p{N}]+/gu) ?? [];
-
-        return words.every((word) => indexed.some((token) => token.startsWith(word)));
+      ...page,
+      continueCursor: JSON.stringify({
+        snapshotAt: snapshot.snapshotAt,
+        cursor: page.continueCursor,
       }),
     };
   },
-};
-
-export const listPage = memberQuery({ ...auditPageConfig, permission: "audit-log:read" });
-
-export const exportPage = csvExportMutation({
-  ...auditPageConfig,
-  permission: "audit-log:read",
-  exportLabel: "audit log",
 });
 
 export const filterOptions = memberQuery({

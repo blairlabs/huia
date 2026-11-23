@@ -189,9 +189,31 @@ export const bulkMemberMutation = customMutation(mutation, {
   },
 });
 
+const csvExportAuditArgs = z.object({
+  eventId: z.string().optional(),
+  filter: z.string().optional(),
+  filters: z
+    .object({
+      actor: z.string().optional(),
+      action: z.string().optional(),
+      event: z.string().optional(),
+      term: z.string().optional(),
+      from: z.number().optional(),
+      until: z.number().optional(),
+    })
+    .optional(),
+});
+
+const csvExportSelectedRows = z.array(z.object({ _id: z.string() }));
+
+type CsvExportAuditConfig = MemberFunctionExtra & {
+  exportLabel: string;
+  selected?: true;
+};
+
 export const csvExportMutation = customMutation(mutation, {
   args: { exportId: v.optional(v.string()) },
-  input: async (ctx, { exportId }, extra: MemberFunctionExtra & { exportLabel: string }) => {
+  input: async (ctx, { exportId }, extra: CsvExportAuditConfig) => {
     if (exportId) assertIdentifierBounded(exportId);
 
     const member = await requireMemberContext(ctx, extra.permission);
@@ -199,20 +221,62 @@ export const csvExportMutation = customMutation(mutation, {
     return {
       ctx: member,
       args: {},
-      onSuccess: async ({ args }) => {
-        const requestedEvent = z.string().optional().parse(args.eventId);
+      onSuccess: async ({ args, result }) => {
+        const auditArgs = csvExportAuditArgs.parse(args);
+        const requestedEvent = auditArgs.eventId ?? auditArgs.filters?.event;
         const eventId = requestedEvent ? ctx.db.normalizeId("events", requestedEvent) : null;
         const event = eventId ? await ctx.db.get("events", eventId) : null;
 
-        if (requestedEvent && event?.orgId !== member.org._id) return;
+        if (auditArgs.eventId && event?.orgId !== member.org._id) return;
+
+        const actorId = auditArgs.filters?.actor
+          ? ctx.db.normalizeId("users", auditArgs.filters.actor)
+          : null;
+
+        const actor = actorId ? await ctx.db.get("users", actorId) : null;
+
+        const details = [
+          { field: "Scope", after: extra.selected ? "Selected records" : "All matching records" },
+        ];
+
+        if (actor?.name) details.push({ field: "Person filter", after: actor.name });
+        const actionFilter = auditArgs.filters?.action;
+
+        if (actionFilter) {
+          const option = await ctx.db
+            .query("auditLogFilterValues")
+            .withIndex("by_org_and_kind_and_value_and_label", (q) =>
+              q.eq("orgId", member.org._id).eq("kind", "action").eq("value", actionFilter),
+            )
+            .first();
+
+          if (option) details.push({ field: "Action filter", after: option.label });
+        }
+
+        if (auditArgs.filters?.term) details.push({ field: "Search filter", after: "Applied" });
+
+        if (auditArgs.filters?.from !== undefined)
+          details.push({ field: "From", after: String(auditArgs.filters.from) });
+
+        if (auditArgs.filters?.until !== undefined)
+          details.push({ field: "Until (exclusive)", after: String(auditArgs.filters.until) });
+
+        if (auditArgs.filter) details.push({ field: "Status filter", after: auditArgs.filter });
+
+        const targets = extra.selected
+          ? csvExportSelectedRows
+              .parse(result)
+              .map(({ _id }) => ({ id: _id, label: "Exported record", changes: [] }))
+          : [];
 
         await appendAuditEntry(
           ctx,
           auditActor(member),
-          `Prepared ${extra.exportLabel} CSV`,
-          [],
-          event?._id,
-          exportId?.trim() || undefined,
+          `Prepared ${extra.selected ? "selected " : ""}${extra.exportLabel} CSV`,
+          targets,
+          event?.orgId === member.org._id ? event._id : undefined,
+          exportId,
+          { details, groupedTargets: Boolean(extra.selected) },
         );
       },
     };

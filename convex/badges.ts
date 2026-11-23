@@ -210,7 +210,7 @@ export const recordBadgeBatch = memberMutation({
         badgePrintAction[output],
         targets,
         eventId,
-        auditBatchId,
+        output === "test" ? undefined : auditBatchId,
       );
     }
 

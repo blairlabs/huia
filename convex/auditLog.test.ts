@@ -253,3 +253,110 @@ test("preparing multiple CSV pages records one export and omits raw email change
   expect(page[0]?.targets[0]?.changes).toEqual([{ field: "Email" }]);
   expect(JSON.stringify(page)).not.toContain("changed@example.com");
 });
+
+test("the audit CSV uses the same text matching and excludes new entries across pages", async () => {
+  const { admin, event, registration } = await auditFixture();
+
+  for (const name of ["Avery", "Blake"]) {
+    await admin.mutation(api.registrations.update, {
+      registrationId: registration._id,
+      attendeeName: name,
+      attendeeEmail: registration.attendeeEmail,
+      checkedIn: false,
+      answers: {},
+    });
+  }
+
+  const filters = { term: "edited registration", order: "desc" as const };
+  const query = await admin.query(api.auditLog.listPage, { filters, paginationOpts });
+  const exportArgs = { filters, exportId: "snapshot-test" };
+
+  const first = await admin.mutation(api.auditLog.exportPage, {
+    ...exportArgs,
+    paginationOpts: { numItems: 1, cursor: null },
+  });
+
+  await admin.mutation(api.registrations.update, {
+    registrationId: registration._id,
+    attendeeName: "Casey",
+    attendeeEmail: registration.attendeeEmail,
+    checkedIn: false,
+    answers: {},
+  });
+
+  const second = await admin.mutation(api.auditLog.exportPage, {
+    ...exportArgs,
+    paginationOpts: { numItems: 1, cursor: first.continueCursor },
+  });
+
+  expect([...first.page, ...second.page].map(({ _id }) => _id)).toEqual(
+    query.page.map(({ _id }) => _id),
+  );
+
+  const remaining = second.isDone
+    ? []
+    : (
+        await admin.mutation(api.auditLog.exportPage, {
+          ...exportArgs,
+          paginationOpts: { numItems: 10, cursor: second.continueCursor },
+        })
+      ).page;
+
+  expect(remaining).toEqual([]);
+
+  await admin.mutation(api.registrations.exportByIds, {
+    eventId: event._id,
+    registrationIds: [registration._id],
+    exportId: "selected-csv",
+  });
+
+  const lookup = await admin.query(api.auditLog.listPage, {
+    filters: {
+      term: registration._id,
+      action: "Prepared selected participants CSV",
+      order: "desc",
+    },
+    paginationOpts,
+  });
+
+  expect(lookup.page[0]?.details).toEqual([{ field: "Scope", after: "Selected records" }]);
+});
+
+test("a large event duplication keeps child details out of the ledger row", async () => {
+  const { admin, app, event } = await auditFixture();
+
+  await app.run(async (ctx) => {
+    for (let index = 0; index < 22; index += 1) {
+      await ctx.db.insert("discountCodes", {
+        eventId: event._id,
+        code: `COPY${index}`,
+        type: "percent",
+        value: 10,
+        usedCount: 0,
+        active: true,
+        updatedAt: Date.now(),
+      });
+    }
+  });
+
+  await admin.mutation(api.events.edit.duplicate, { eventId: event._id, name: "Copied event" });
+
+  const { page } = await admin.query(api.auditLog.listPage, {
+    filters: { action: "Duplicated event", order: "desc" },
+    paginationOpts,
+  });
+
+  const [entry] = page;
+
+  if (!entry) throw new Error("Expected an event duplication entry");
+
+  const targets = await admin.query(api.auditLog.listTargets, {
+    entryId: entry._id,
+    paginationOpts,
+  });
+
+  expect(entry.paginatedTargets).toBe(true);
+  expect(entry.targets).toEqual([]);
+  expect(targets.page).toHaveLength(20);
+  expect(targets.isDone).toBe(false);
+});

@@ -2,18 +2,13 @@ import type { Format } from "@number-flow/react";
 import type { FunctionReturnType } from "convex/server";
 import { CircleAlertIcon, ExternalLinkIcon } from "lucide-react";
 import type { api } from "@/convex/_generated/api";
-import type { Id } from "@/convex/_generated/dataModel";
-import { Link } from "@tanstack/react-router";
 import { IconText } from "@/components/icon-text";
-import { StatCard, StatValue } from "@/components/stat-card";
+import { StatCard } from "@/components/stat-card";
 import { TextLink } from "@/components/text-link";
 import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
 import { Meter } from "@/components/ui/meter";
-import { Button } from "@/components/ui/button";
-import { Card, CardDescription, CardHeader, CardPanel, CardTitle } from "@/components/ui/card";
-import { Stack } from "@/components/layout";
-import { Text } from "@/components/text";
 import { formatDateTimeMinute } from "@/lib/format";
+import { cn } from "@/lib/utils";
 import { centsToPrice, CURRENCY_CODE, formatPrice } from "@/shared/money";
 
 const NZD_STAT_FORMAT: Format = { style: "currency", currency: CURRENCY_CODE };
@@ -83,14 +78,20 @@ export function RefundFailuresAlert({
 export function EventStats({
   stats,
   capacity,
+  showRevenue,
+  revenue,
 }: {
   stats: FunctionReturnType<typeof api.analytics.forEvent> | undefined;
   capacity: number;
+  showRevenue: boolean;
+  revenue: FunctionReturnType<typeof api.payments.revenueForEvent> | undefined;
 }) {
   const isStatsLoading = stats === undefined;
 
   return (
-    <div className="grid gap-4 sm:grid-cols-3">
+    <div
+      className={cn("grid gap-4", showRevenue ? "sm:grid-cols-2 xl:grid-cols-4" : "sm:grid-cols-3")}
+    >
       <StatCard
         label="Registrations"
         value={stats?.registrations}
@@ -114,64 +115,15 @@ export function EventStats({
         format={{ style: "percent", maximumFractionDigits: 0 }}
         loading={isStatsLoading}
       />
+      {showRevenue ? (
+        <StatCard
+          label="Revenue"
+          value={revenue ? centsToPrice(revenue.paidCents) : undefined}
+          format={NZD_STAT_FORMAT}
+          suffix={revenue?.capped ? "+" : undefined}
+          loading={revenue === undefined}
+        />
+      ) : null}
     </div>
-  );
-}
-
-function PaymentFigure({
-  label,
-  cents,
-  capped,
-}: {
-  label: string;
-  cents: number | undefined;
-  capped: boolean;
-}) {
-  return (
-    <Stack gap={2} className="py-4 first:pt-0 last:pb-0 sm:px-6 sm:py-0 sm:first:pl-0 sm:last:pr-0">
-      <Text variant="muted" className="font-medium">
-        {label}
-      </Text>
-      <StatValue
-        value={cents === undefined ? undefined : centsToPrice(cents)}
-        format={NZD_STAT_FORMAT}
-        suffix={capped ? "+" : undefined}
-        loading={cents === undefined}
-      />
-    </Stack>
-  );
-}
-
-export function PaymentsCard({
-  eventId,
-  revenue,
-}: {
-  eventId: Id<"events">;
-  revenue: FunctionReturnType<typeof api.payments.revenueForEvent> | undefined;
-}) {
-  const capped = revenue?.capped ?? false;
-
-  return (
-    <Card>
-      <CardHeader className="flex items-center justify-between gap-4">
-        <div className="grid gap-1.5">
-          <CardTitle>Payments</CardTitle>
-          <CardDescription>Before Stripe fees</CardDescription>
-        </div>
-        <Button
-          variant="outline"
-          size="sm"
-          render={<Link to="/dashboard/events/$event/payments" params={{ event: eventId }} />}
-        >
-          View payments
-        </Button>
-      </CardHeader>
-      <CardPanel>
-        <div className="grid divide-y sm:grid-cols-2 sm:divide-x sm:divide-y-0">
-          <PaymentFigure label="Paid" cents={revenue?.paidCents} capped={capped} />
-          <PaymentFigure label="Discounts" cents={revenue?.discountCents} capped={capped} />
-        </div>
-      </CardPanel>
-    </Card>
   );
 }

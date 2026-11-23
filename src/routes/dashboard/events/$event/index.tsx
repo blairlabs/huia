@@ -6,11 +6,7 @@ import { Badge } from "@/components/ui/badge";
 import { Row, Stack } from "@/components/layout";
 import { Text } from "@/components/text";
 import { EventOverviewActions } from "@/features/events/event-overview-actions";
-import {
-  EventStats,
-  RefundFailuresAlert,
-  PaymentsCard,
-} from "@/features/events/event-overview-panels";
+import { EventStats, RefundFailuresAlert } from "@/features/events/event-overview-panels";
 import { EventOverviewSkeleton } from "@/features/events/event-overview-skeleton";
 import { useEvent } from "@/lib/use-event";
 import { useOrg } from "@/lib/use-org";
@@ -63,11 +59,14 @@ function EventOverview() {
 
       {refunds ? <RefundFailuresAlert {...refunds} timeZone={org.timeZone} /> : null}
 
-      <EventStats stats={stats} capacity={event.capacity} />
-
-      {event.ticketPriceCents > 0 || revenue?.paidCents || revenue?.discountCents ? (
-        <PaymentsCard eventId={eventId} revenue={revenue} />
-      ) : null}
+      <EventStats
+        stats={stats}
+        capacity={event.capacity}
+        showRevenue={
+          event.ticketPriceCents > 0 || Boolean(revenue?.paidCents || revenue?.discountCents)
+        }
+        revenue={revenue}
+      />
     </Stack>
   );
 }

@@ -1,5 +1,9 @@
 import { ConvexError, v } from "convex/values";
-import { paginationOptsValidator, type PaginationOptions } from "convex/server";
+import {
+  paginationOptsValidator,
+  type PaginationOptions,
+  type PaginationResult,
+} from "convex/server";
 import { paginator } from "convex-helpers/server/pagination";
 import { zodToConvex } from "convex-helpers/server/zod4";
 import type { Doc, Id } from "@/convex/_generated/dataModel";
@@ -15,6 +19,7 @@ import {
   searchableTerm,
 } from "@/convex/lib/tablePages";
 import { REVENUE_CHECKOUT_READ_LIMIT } from "@/shared/limits";
+import type { DisputeStatus } from "@/shared/payment-disputes";
 import { paymentFilterSchema, paymentState, type PaymentFilter } from "@/shared/payments";
 import { sortOrderSchema } from "@/shared/table-page";
 
@@ -24,16 +29,37 @@ const REVENUE_READ_BYTES = 8 * 1024 * 1024;
 
 type SortOrder = "asc" | "desc";
 
-async function latestDispute(ctx: QueryCtx, checkoutId: Id<"checkoutSessions">) {
-  return await ctx.db
+const DISPUTES_PER_CHECKOUT_READ_LIMIT = 20;
+
+const RESOLVED_DISPUTE_STATUSES = new Set<DisputeStatus>(["won", "lost"]);
+
+async function currentDispute(ctx: QueryCtx, checkout: Doc<"checkoutSessions">) {
+  if (!checkout.disputed) return null;
+
+  const disputes = await ctx.db
     .query("paymentDisputes")
-    .withIndex("by_checkout_and_status", (q) => q.eq("checkoutId", checkoutId))
-    .order("desc")
-    .first();
+    .withIndex("by_checkout_and_status", (q) => q.eq("checkoutId", checkout._id))
+    .take(DISPUTES_PER_CHECKOUT_READ_LIMIT);
+
+  const open = disputes.filter((dispute) => !RESOLVED_DISPUTE_STATUSES.has(dispute.status));
+  const candidates = open.length > 0 ? open : disputes;
+
+  return candidates.reduce<Doc<"paymentDisputes"> | null>(
+    (latest, dispute) => (!latest || dispute.updatedAt > latest.updatedAt ? dispute : latest),
+    null,
+  );
+}
+
+function checkoutPaymentState(checkout: Doc<"checkoutSessions">) {
+  return paymentState({
+    status: checkout.status,
+    refundedAt: checkout.detail.kind === "refunded" ? checkout.detail.refundedAt : undefined,
+    refundFailedAt: checkout.refundFailedAt,
+  });
 }
 
 async function paymentRow(ctx: QueryCtx, checkout: Doc<"checkoutSessions">) {
-  const dispute = await latestDispute(ctx, checkout._id);
+  const dispute = await currentDispute(ctx, checkout);
   const { detail } = checkout;
 
   return {
@@ -45,11 +71,7 @@ async function paymentRow(ctx: QueryCtx, checkout: Doc<"checkoutSessions">) {
     discount: checkout.discount
       ? { code: checkout.discount.code, amountCents: checkout.discount.amountCents }
       : null,
-    state: paymentState({
-      status: checkout.status,
-      refundedAt: detail.kind === "refunded" ? detail.refundedAt : undefined,
-      refundFailedAt: checkout.refundFailedAt,
-    }),
+    state: checkoutPaymentState(checkout),
     disputeStatus: dispute?.status ?? null,
     completedAt: detail.kind === "completed" ? detail.completedAt : null,
     stripePaymentIntentId: checkout.stripePaymentIntentId ?? null,
@@ -96,6 +118,29 @@ function checkoutsForFilter(
   }
 }
 
+async function paginateMatching(
+  paginate: (opts: PaginationOptions) => Promise<PaginationResult<Doc<"checkoutSessions">>>,
+  matches: (checkout: Doc<"checkoutSessions">) => boolean,
+  paginationOpts: PaginationOptions,
+): Promise<PaginationResult<Doc<"checkoutSessions">>> {
+  const page: Doc<"checkoutSessions">[] = [];
+  let cursor = paginationOpts.cursor;
+
+  for (;;) {
+    const result = await paginate({
+      ...paginationOpts,
+      numItems: paginationOpts.numItems - page.length,
+      cursor,
+    });
+
+    page.push(...result.page.filter(matches));
+
+    if (result.isDone || page.length >= paginationOpts.numItems) return { ...result, page };
+
+    cursor = result.continueCursor;
+  }
+}
+
 async function paymentsPage(
   ctx: QueryCtx,
   eventId: Id<"events">,
@@ -103,17 +148,20 @@ async function paymentsPage(
   order: SortOrder,
   paginationOpts: PaginationOptions,
 ) {
+  const matches = (checkout: Doc<"checkoutSessions">) =>
+    !filter || !REFUND_STATES.has(filter) || checkoutPaymentState(checkout) === filter;
+
   const checkouts = await paginateToExactEnd(
-    (opts) => checkoutsForFilter(ctx, eventId, filter).order(order).paginate(opts),
+    (opts) =>
+      paginateMatching(
+        (pageOpts) => checkoutsForFilter(ctx, eventId, filter).order(order).paginate(pageOpts),
+        matches,
+        opts,
+      ),
     paginationOpts,
   );
 
-  const rows = await paymentRows(ctx, checkouts.page);
-
-  return {
-    ...checkouts,
-    page: filter && REFUND_STATES.has(filter) ? rows.filter((row) => row.state === filter) : rows,
-  };
+  return { ...checkouts, page: await paymentRows(ctx, checkouts.page) };
 }
 
 const paymentFilter = v.optional(zodToConvex(paymentFilterSchema));
@@ -209,10 +257,6 @@ export const revenueForEvent = memberQuery({
 
     return {
       paidCents: completed.page.reduce((sum, checkout) => sum + checkout.amountCents, 0),
-      discountCents: completed.page.reduce(
-        (sum, checkout) => sum + (checkout.discount?.amountCents ?? 0),
-        0,
-      ),
       capped: !completed.isDone,
     };
   },

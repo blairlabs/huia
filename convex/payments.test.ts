@@ -138,7 +138,7 @@ function emailsAndStates(page: { attendeeEmail: string; state: string }[]) {
 
 const FIRST_PAGE = { numItems: 50, cursor: null };
 
-test("revenue sums what completed Checkouts paid and the discounts they got", async () => {
+test("revenue sums what completed Checkouts paid", async () => {
   const { t, event, asAdmin } = await seedPaidEvent();
 
   await checkout(t, event.slug, "full@example.com", { stripeSessionId: "cs_full" });
@@ -151,7 +151,6 @@ test("revenue sums what completed Checkouts paid and the discounts they got", as
 
   expect(await asAdmin.query(api.payments.revenueForEvent, { eventId: event._id })).toEqual({
     paidCents: 3_750,
-    discountCents: 3_750,
     capped: false,
   });
 });
@@ -329,4 +328,30 @@ test("the Disputed filter lists each disputed Checkout once in Checkout order", 
 
     expect(emailsAndStates(page)).toEqual(order === "desc" ? expected : expected.toReversed());
   }
+});
+
+test("a refund filter fills its page past refunds in other states", async () => {
+  const { t, event, asAdmin } = await seedLedger();
+
+  for (const email of ["refunding-1@example.com", "refunding-2@example.com"]) {
+    vi.advanceTimersByTime(1_000);
+    const checkoutId = await requireCheckout(t, event.slug, email);
+
+    await t.run(async (ctx) => {
+      await ctx.db.patch("checkoutSessions", checkoutId, {
+        status: "refunded",
+        detail: { kind: "refunded" },
+      });
+    });
+  }
+
+  const { page, isDone } = await asAdmin.query(api.payments.listPage, {
+    eventId: event._id,
+    filter: "refund-failed",
+    order: "desc",
+    paginationOpts: { numItems: 1, cursor: null },
+  });
+
+  expect(emailsAndStates(page)).toEqual(["refund@example.com refund-failed"]);
+  expect(isDone).toBe(true);
 });

@@ -1,6 +1,5 @@
 import { useMemo } from "react";
 import { useConvex } from "convex/react";
-import { useQuery } from "@tanstack/react-query";
 import { convexQuery } from "@convex-dev/react-query";
 import {
   type ColumnDef,
@@ -16,7 +15,6 @@ import type { Doc, Id } from "@/convex/_generated/dataModel";
 import { dataTableFeatures, type DataTableFeatures } from "@/components/ui/data-table";
 import { Input } from "@/components/ui/input";
 import { Stack } from "@/components/layout";
-import { LineSkeleton } from "@/components/line-skeleton";
 import { RowActionsMenu } from "@/components/row-actions-menu";
 import { Text } from "@/components/text";
 import { BulkActionsBar } from "@/components/data-table/bulk-actions-bar";
@@ -69,9 +67,11 @@ function buildColumns(
       header: "Participant",
       enableSorting: false,
       cell: ({ row }) => (
-        <Stack gap={0} className="min-w-0">
+        <Stack gap={1} className="min-w-0">
           <span className="font-medium">{row.original.attendeeName}</span>
-          <span className="text-muted-foreground">{row.original.attendeeEmail}</span>
+          <Text variant="caption" as="span">
+            {row.original.attendeeEmail}
+          </Text>
         </Stack>
       ),
     },
@@ -88,26 +88,6 @@ function buildColumns(
         ),
     },
     {
-      id: "amount",
-      meta: { label: "Amount", className: "text-right" },
-      header: () => <div className="text-right">Amount</div>,
-      enableSorting: false,
-      cell: ({ row }) => {
-        const { amountCents, discount } = row.original;
-
-        return (
-          <Stack gap={0} className="items-end tabular-nums">
-            <span>{formatPrice(amountCents)}</span>
-            {discount ? (
-              <span className="text-muted-foreground">
-                {discount.code} −{formatPrice(discount.amountCents)}
-              </span>
-            ) : null}
-          </Stack>
-        );
-      },
-    },
-    {
       id: "started",
       meta: { label: "Started" },
       accessorFn: (row) => row._creationTime,
@@ -119,6 +99,26 @@ function buildColumns(
         />
       ),
       cell: ({ row }) => <DateTimeCell value={row.original._creationTime} timeZone={timeZone} />,
+    },
+    {
+      id: "amount",
+      meta: { label: "Amount", className: "text-right" },
+      header: () => <div className="text-right">Amount</div>,
+      enableSorting: false,
+      cell: ({ row }) => {
+        const { amountCents, discount } = row.original;
+
+        return (
+          <Stack gap={1} className="items-end tabular-nums">
+            <span>{formatPrice(amountCents)}</span>
+            {discount ? (
+              <Text variant="caption" as="span">
+                {discount.code} −{formatPrice(discount.amountCents)}
+              </Text>
+            ) : null}
+          </Stack>
+        );
+      },
     },
     {
       id: "actions",
@@ -148,24 +148,6 @@ function buildColumns(
   ];
 }
 
-function RevenueSummary({
-  revenue,
-}: {
-  revenue: FunctionReturnType<typeof api.payments.revenueForEvent> | undefined;
-}) {
-  if (!revenue) return <LineSkeleton className="text-sm text-muted-foreground w-64" />;
-
-  const capped = revenue.capped ? "+" : "";
-
-  return (
-    <Text variant="muted" className="tabular-nums">
-      {formatPrice(revenue.paidCents)}
-      {capped} paid · {formatPrice(revenue.discountCents)}
-      {capped} in discounts · before Stripe fees
-    </Text>
-  );
-}
-
 export function PaymentsDataTable({
   event,
   search,
@@ -179,7 +161,6 @@ export function PaymentsDataTable({
   const convex = useConvex();
   const timeZone = useOrgTimeZone();
   const selection = useCrossPageSelection<"checkoutSessions">();
-  const { data: revenue } = useQuery(convexQuery(api.payments.revenueForEvent, { eventId }));
 
   const { typedTerm, searching, onInputChange } = useSearchTermInput(search.q, (q) =>
     onSearchChange({ q }),
@@ -239,10 +220,7 @@ export function PaymentsDataTable({
 
   return (
     <Stack gap={6}>
-      <Stack gap={1}>
-        <Text variant="title">Payments</Text>
-        <RevenueSummary revenue={revenue} />
-      </Stack>
+      <Text variant="title">Payments</Text>
       <DataTablePage
         toolbar={
           <>

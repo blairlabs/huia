@@ -14,7 +14,8 @@ import {
   verifiedSubmissionAction,
   zMemberMutation,
 } from "@/convex/lib/functions";
-import schema, { participantAnswers } from "@/convex/schema";
+import schema from "@/convex/schema";
+import { participantAnswers } from "@/convex/tables/events";
 import { paginator } from "convex-helpers/server/pagination";
 import {
   checkVerificationCode,

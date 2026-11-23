@@ -3,7 +3,8 @@ import { z } from "zod";
 import { v, ConvexError } from "convex/values";
 import type { Doc, Id } from "@/convex/_generated/dataModel";
 import type { MutationCtx, QueryCtx } from "@/convex/_generated/server";
-import { brandingField, richTextContentSchema } from "@/convex/schema";
+import { richTextContentSchema } from "@/convex/lib/richText";
+import { brandingField } from "@/convex/tables/uploads";
 import { memberMutation, memberQuery, publicQuery, zMemberMutation } from "@/convex/lib/functions";
 import {
   POLICY_URL_FIELDS,

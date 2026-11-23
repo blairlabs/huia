@@ -1,6 +1,6 @@
 import type { JSONContent } from "@tiptap/react";
 import { z } from "zod";
-import type { RichTextContent } from "@/convex/schema";
+import type { RichTextContent } from "@/convex/lib/richText";
 
 export type { RichTextContent };
 

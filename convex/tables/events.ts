@@ -1,0 +1,182 @@
+import { defineTable } from "convex/server";
+import { v } from "convex/values";
+import { zodToConvex } from "convex-helpers/server/zod4";
+import { richTextContent } from "@/convex/lib/richText";
+import { discountCodeTypeSchema } from "@/shared/discount-codes";
+import {
+  participantAnswersSchema,
+  participantAnswerValueSchema,
+} from "@/shared/participant-answers";
+import { participantFieldTypeSchema } from "@/shared/participant-fields";
+
+export const eventStatus = v.union(
+  v.literal("draft"),
+  v.literal("waitlist"),
+  v.literal("accepting"),
+  v.literal("closed"),
+);
+
+const fieldType = zodToConvex(participantFieldTypeSchema);
+
+const participantAnswerValue = zodToConvex(participantAnswerValueSchema);
+
+export const participantAnswers = zodToConvex(participantAnswersSchema);
+
+export const fieldValues = v.record(
+  v.string(),
+  v.object({
+    labelSnapshot: v.string(),
+    typeSnapshot: fieldType,
+    value: participantAnswerValue,
+  }),
+);
+
+export const eventTables = {
+  events: defineTable({
+    orgId: v.id("organizations"),
+    slug: v.string(),
+    name: v.string(),
+    status: eventStatus,
+    isPublic: v.boolean(),
+    description: v.optional(richTextContent),
+    location: v.optional(v.string()),
+    latitude: v.optional(v.number()),
+    longitude: v.optional(v.number()),
+    startDate: v.optional(v.number()),
+    endDate: v.optional(v.number()),
+    startTime: v.optional(v.number()),
+    endTime: v.optional(v.number()),
+    deletingAt: v.optional(v.number()),
+    lastDaySort: v.number(),
+    contactEmail: v.optional(v.string()),
+    ticketPriceCents: v.number(),
+    capacity: v.number(),
+    allowMultipleRegistrationsPerEmail: v.boolean(),
+    allowlistOnly: v.boolean(),
+    waitlistConfirmationText: v.optional(v.string()),
+    bannerStorageId: v.optional(v.id("_storage")),
+    imageUploadId: v.optional(v.id("eventImageUploads")),
+    previewToken: v.optional(v.string()),
+    releasedRegistrationCount: v.optional(v.number()),
+    registeredCount: v.number(),
+    checkedInCount: v.number(),
+    waitlistCount: v.number(),
+    heldCount: v.number(),
+    updatedAt: v.number(),
+  })
+    // eslint-disable-next-line @convex-dev/no-duplicate-indexes -- by_org lists events by creation time; by_org_and_status_and_updated_at lists one status by last edit.
+    .index("by_org", ["orgId"])
+    .index("by_slug", ["slug"])
+    .index("by_org_and_status_and_updated_at", ["orgId", "status", "updatedAt"])
+    .index("by_org_is_public_last_day_sort", ["orgId", "isPublic", "lastDaySort"])
+    .index("by_banner_storage", ["bannerStorageId"])
+    .index("by_preview_token", ["previewToken"]),
+
+  participantFields: defineTable({
+    eventId: v.id("events"),
+    key: v.string(),
+    label: v.string(),
+    type: fieldType,
+    filledBy: v.optional(v.union(v.literal("participant"), v.literal("admin"))),
+    required: v.boolean(),
+    options: v.optional(v.array(v.string())),
+    order: v.number(),
+    answerCount: v.number(),
+    archivedAt: v.optional(v.number()),
+    updatedAt: v.number(),
+  }).index("by_event", ["eventId"]),
+
+  waitlistEntries: defineTable({
+    eventId: v.id("events"),
+    name: v.string(),
+    email: v.string(),
+    nameSortKey: v.string(),
+    searchText: v.string(),
+    notificationQueuedAt: v.optional(v.number()),
+    notifiedAt: v.optional(v.number()),
+    notificationError: v.optional(v.string()),
+    updatedAt: v.number(),
+  })
+    // eslint-disable-next-line @convex-dev/no-duplicate-indexes -- by_event lists entries by creation time; by_event_and_email filters by email.
+    .index("by_event", ["eventId"])
+    .index("by_event_and_email", ["eventId", "email"])
+    .index("by_event_and_name_sort_key", ["eventId", "nameSortKey"])
+    .index("by_event_and_pending_notification", ["eventId", "notificationQueuedAt", "notifiedAt"])
+    .index("by_event_and_notified_at", ["eventId", "notifiedAt"])
+    .searchIndex("search_text", { searchField: "searchText", filterFields: ["eventId"] }),
+
+  registrations: defineTable({
+    eventId: v.id("events"),
+    attendeeName: v.string(),
+    attendeeEmail: v.string(),
+    nameSortKey: v.string(),
+    searchText: v.string(),
+    fieldValues,
+    capacityReleasedAt: v.optional(v.number()),
+    createdDay: v.number(),
+    updatedAt: v.number(),
+  })
+    // eslint-disable-next-line @convex-dev/no-duplicate-indexes -- by_event lists registrations by creation time; by_event_and_email filters by email.
+    .index("by_event", ["eventId"])
+    .index("by_event_and_email", ["eventId", "attendeeEmail"])
+    .index("by_event_and_name_sort_key", ["eventId", "nameSortKey"])
+    .searchIndex("search_text", { searchField: "searchText", filterFields: ["eventId"] }),
+
+  registrationDays: defineTable({
+    orgId: v.id("organizations"),
+    day: v.number(),
+    count: v.number(),
+  }).index("by_org_and_day", ["orgId", "day"]),
+
+  discountCodes: defineTable({
+    eventId: v.id("events"),
+    code: v.string(),
+    type: zodToConvex(discountCodeTypeSchema),
+    value: v.number(),
+    maxUses: v.optional(v.number()),
+    validFrom: v.optional(v.number()),
+    validUntil: v.optional(v.number()),
+    usedCount: v.number(),
+    active: v.boolean(),
+    updatedAt: v.number(),
+  })
+    // eslint-disable-next-line @convex-dev/no-duplicate-indexes -- by_event lists codes by creation time; by_event_and_code filters by code.
+    .index("by_event", ["eventId"])
+    .index("by_event_and_code", ["eventId", "code"]),
+
+  tickets: defineTable({
+    registrationId: v.id("registrations"),
+    eventId: v.id("events"),
+    restriction: v.optional(
+      v.union(
+        v.object({ kind: v.literal("suspended"), disputeId: v.id("paymentDisputes") }),
+        v.object({ kind: v.literal("void"), disputeId: v.id("paymentDisputes") }),
+      ),
+    ),
+    accessToken: v.string(),
+    totpSecret: v.string(),
+    checkIn: v.union(
+      v.object({ kind: v.literal("not-checked-in") }),
+      v.object({
+        kind: v.literal("checked-in"),
+        at: v.number(),
+        by: v.id("memberships"),
+      }),
+    ),
+    updatedAt: v.number(),
+  })
+    .index("by_registration", ["registrationId"])
+    .index("by_event_and_check_in_kind", ["eventId", "checkIn.kind"])
+    .index("by_access_token", ["accessToken"]),
+
+  confirmationResends: defineTable({
+    eventId: v.id("events"),
+    email: v.string(),
+    lastRequestedAt: v.number(),
+    recentRequestTimes: v.array(v.number()),
+    totalCount: v.number(),
+  })
+    // eslint-disable-next-line @convex-dev/no-duplicate-indexes -- by_event finds every record for event deletion; by_event_and_email enforces the per-email limit.
+    .index("by_event", ["eventId"])
+    .index("by_event_and_email", ["eventId", "email"]),
+};

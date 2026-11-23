@@ -1,0 +1,83 @@
+import { defineTable } from "convex/server";
+import { v } from "convex/values";
+import { vEmailId } from "@convex-dev/resend";
+
+const templateFieldSnapshot = v.object({
+  _id: v.id("participantFields"),
+  key: v.string(),
+  label: v.string(),
+});
+
+const campaignStatus = v.union(
+  v.literal("scheduled"),
+  v.literal("sending"),
+  v.literal("sent"),
+  v.literal("canceled"),
+);
+
+export const deliveryStatus = v.union(
+  v.literal("pending"),
+  v.literal("queued"),
+  v.literal("sent"),
+  v.literal("delivered"),
+  v.literal("bounced"),
+  v.literal("complained"),
+  v.literal("failed"),
+  v.literal("suppressed"),
+);
+
+export const emailSuppressionReason = v.union(v.literal("hard_bounce"), v.literal("complaint"));
+
+export const communicationTables = {
+  emailCampaigns: defineTable({
+    eventId: v.id("events"),
+    subject: v.string(),
+    body: v.string(),
+    fields: v.array(templateFieldSnapshot),
+    status: campaignStatus,
+    scheduledFor: v.optional(v.number()),
+    sentAt: v.optional(v.number()),
+    createdByUserId: v.id("users"),
+    dispatchFunctionId: v.optional(v.id("_scheduled_functions")),
+    recipientCount: v.number(),
+    batchesStarted: v.number(),
+    dispatchStartedAt: v.optional(v.number()),
+    failureNotifiedAt: v.optional(v.number()),
+    activeBatch: v.optional(
+      v.object({
+        number: v.number(),
+        deliveryIds: v.array(v.id("emailDeliveries")),
+        nextCursor: v.union(v.string(), v.null()),
+      }),
+    ),
+    updatedAt: v.number(),
+  })
+    .index("by_event", ["eventId"])
+    .index("by_status_and_updated_at", ["status", "updatedAt"]),
+
+  emailDeliveries: defineTable({
+    campaignId: v.id("emailCampaigns"),
+    eventId: v.id("events"),
+    registrationId: v.id("registrations"),
+    toAddress: v.string(),
+    status: deliveryStatus,
+    resendEmailId: v.optional(vEmailId),
+    devOutboxId: v.optional(v.id("devOutbox")),
+    error: v.optional(v.string()),
+    updatedAt: v.number(),
+  })
+    // eslint-disable-next-line @convex-dev/no-duplicate-indexes -- by_campaign lists deliveries by creation time; by_campaign_and_status filters by status.
+    .index("by_campaign", ["campaignId"])
+    .index("by_campaign_and_status", ["campaignId", "status"])
+    .index("by_event", ["eventId"])
+    .index("by_status_and_updated_at", ["status", "updatedAt"])
+    .index("by_resend_email_id", ["resendEmailId"])
+    .index("by_dev_outbox_id", ["devOutboxId"]),
+
+  emailSuppressions: defineTable({
+    address: v.string(),
+    reason: emailSuppressionReason,
+    resendEmailId: v.optional(vEmailId),
+    devOutboxId: v.optional(v.id("devOutbox")),
+  }).index("by_address", ["address"]),
+};

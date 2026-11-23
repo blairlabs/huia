@@ -1,4 +1,4 @@
-import schema, { membershipRole } from "@/convex/schema";
+import schema from "@/convex/schema";
 import { v, ConvexError } from "convex/values";
 import type { Doc, Id } from "@/convex/_generated/dataModel";
 import type { QueryCtx } from "@/convex/_generated/server";
@@ -11,7 +11,11 @@ import {
   accessDashboardUrl,
   scheduleEventNotification,
 } from "@/convex/notifications/notificationTriggers";
-import { currentAccessValidator, type CurrentAccess } from "@/shared/permissions";
+import {
+  currentAccessValidator,
+  membershipRoleValidator,
+  type CurrentAccess,
+} from "@/shared/permissions";
 
 export const current = publicQuery({
   args: {},
@@ -41,7 +45,7 @@ export const listPeople = memberQuery({
 
 export const grant = memberMutation({
   permission: "access:manage",
-  args: { userId: v.id("users"), role: membershipRole },
+  args: { userId: v.id("users"), role: membershipRoleValidator },
   handler: async (ctx, { userId, role }) => {
     const user = await ctx.db.get("users", userId);
 

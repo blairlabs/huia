@@ -49,7 +49,8 @@ import { uniqueSlug } from "@/convex/lib/slug";
 import { randomToken } from "@/shared/random-token";
 import { pendingUploadExpiresAt } from "@/convex/uploads";
 import { toPublicOrg } from "@/convex/organizations";
-import { eventStatus, richTextContentSchema } from "@/convex/schema";
+import { richTextContentSchema } from "@/convex/lib/richText";
+import { eventStatus } from "@/convex/tables/events";
 import { claimSponsorLogoStorage, isStorageInUse } from "@/convex/lib/storageReferences";
 
 const SCHEDULE_FIELDS: EventScheduleField[] = ["startDate", "endDate", "startTime", "endTime"];

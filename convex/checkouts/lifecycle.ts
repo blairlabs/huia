@@ -4,7 +4,7 @@ import type { Doc, Id } from "@/convex/_generated/dataModel";
 import { env, internalMutation, internalQuery } from "@/convex/_generated/server";
 import type { MutationCtx, QueryCtx } from "@/convex/_generated/server";
 import { memberQuery, publicQuery } from "@/convex/lib/functions";
-import { participantAnswers } from "@/convex/schema";
+import { participantAnswers } from "@/convex/tables/events";
 import {
   findDiscountCode,
   isDiscountCodeExhaustedById,

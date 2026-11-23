@@ -1,23 +1,71 @@
 import type { FunctionReturnType } from "convex/server";
-import { CircleAlertIcon } from "lucide-react";
+import { CircleAlertIcon, ExternalLinkIcon } from "lucide-react";
 import type { api } from "@/convex/_generated/api";
+import { IconText } from "@/components/icon-text";
 import { StatCard } from "@/components/stat-card";
+import { TextLink } from "@/components/text-link";
 import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
 import { Meter } from "@/components/ui/meter";
+import { formatDateTimeMinute } from "@/lib/format";
+import { formatPrice } from "@/shared/money";
 
-export function RefundFailuresAlert({ count, capped }: { count: number; capped: boolean }) {
-  if (count === 0) return null;
+type RefundFailures = FunctionReturnType<typeof api.checkouts.lifecycle.refundFailuresForEvent>;
 
-  const isSingle = count === 1 && !capped;
+export function RefundFailuresAlert({
+  refunds,
+  capped,
+  timeZone,
+}: RefundFailures & { timeZone: string }) {
+  if (refunds.length === 0) return null;
+
+  const isSingle = refunds.length === 1 && !capped;
 
   return (
     <Alert variant="error">
       <CircleAlertIcon />
       <AlertTitle>
-        {isSingle ? "1 refund failed" : `${count}${capped ? "+" : ""} refunds failed`}
+        {isSingle ? "1 refund failed" : `${refunds.length}${capped ? "+" : ""} refunds failed`}
       </AlertTitle>
       <AlertDescription>
-        {isSingle ? "Refund it in Stripe." : "Refund them in Stripe."}
+        <p>
+          {isSingle
+            ? "Stripe could not refund this payment. Refund it in Stripe."
+            : "Stripe could not refund these payments. Refund each one in Stripe."}
+        </p>
+        <ul className="flex flex-col divide-y divide-destructive/16">
+          {refunds.map((refund) => (
+            <li
+              key={refund.checkoutId}
+              className="flex flex-wrap items-baseline justify-between gap-x-4 gap-y-1 py-2 first:pt-0 last:pb-0"
+            >
+              <span className="min-w-0">
+                <span className="font-medium text-foreground">{refund.attendeeName}</span>{" "}
+                <span className="break-all">{refund.attendeeEmail}</span>
+              </span>
+              <span className="flex flex-wrap items-baseline gap-x-3 whitespace-nowrap tabular-nums">
+                <span>{formatPrice(refund.amountCents)}</span>
+                <span>{formatDateTimeMinute(refund.startedAt, timeZone)}</span>
+                {refund.stripeUrl ? (
+                  <TextLink
+                    href={refund.stripeUrl}
+                    target="_blank"
+                    rel="noreferrer"
+                    underline="always"
+                    className="text-foreground"
+                  >
+                    <IconText
+                      icon={<ExternalLinkIcon aria-hidden />}
+                      iconSide="end"
+                      className="gap-1"
+                    >
+                      Open in Stripe
+                    </IconText>
+                  </TextLink>
+                ) : null}
+              </span>
+            </li>
+          ))}
+        </ul>
       </AlertDescription>
     </Alert>
   );

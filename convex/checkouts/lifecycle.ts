@@ -26,6 +26,7 @@ import {
 } from "@/convex/checkouts/transitions";
 import { deriveCheckoutState, discountUseToConsume } from "@/convex/checkouts/state";
 import { holdSeat } from "@/convex/checkouts/seatHold";
+import { stripePaymentDashboardUrl } from "@/convex/checkouts/stripeDashboard";
 import { requireEventWithMembership, requirePublicEventBySlug } from "@/convex/lib/events";
 import { isAcceptingRegistrations } from "@/shared/event-status";
 import { checkoutHoldsSeat, isCheckoutAttemptKey } from "@/shared/checkout-attempt";
@@ -435,10 +436,16 @@ async function completeFreeCheckout(
   return accessToken;
 }
 
-function paidCheckoutResult(event: Doc<"events">, email: string, refundPolicyUrl: string | null) {
+function paidCheckoutResult(
+  event: Doc<"events">,
+  attendee: { name: string; email: string },
+  refundPolicyUrl: string | null,
+) {
   return {
     kind: "paid" as const,
-    attendeeEmail: email,
+    attendeeName: attendee.name,
+    attendeeEmail: attendee.email,
+    eventId: event._id,
     eventName: event.name,
     eventSlug: event.slug,
     refundPolicyUrl,
@@ -448,11 +455,14 @@ function paidCheckoutResult(event: Doc<"events">, email: string, refundPolicyUrl
 function reusedPaidCheckout(
   reusable: Doc<"checkoutSessions">,
   event: Doc<"events">,
-  email: string,
   refundPolicyUrl: string | null,
 ) {
   return {
-    ...paidCheckoutResult(event, email, refundPolicyUrl),
+    ...paidCheckoutResult(
+      event,
+      { name: reusable.attendeeName, email: reusable.attendeeEmail },
+      refundPolicyUrl,
+    ),
     checkoutId: reusable._id,
     amountCents: reusable.amountCents,
     stripeSessionId: reusable.stripeSessionId ?? null,
@@ -628,12 +638,12 @@ export const prepare = internalMutation({
     }
 
     if (chosen.reusable) {
-      return reusedPaidCheckout(chosen.reusable, draft.event, draft.email, refundPolicyUrl);
+      return reusedPaidCheckout(chosen.reusable, draft.event, refundPolicyUrl);
     }
 
     const created = await createPaidCheckout(ctx, draft, price, now);
 
-    return { ...paidCheckoutResult(draft.event, draft.email, refundPolicyUrl), ...created };
+    return { ...paidCheckoutResult(draft.event, draft, refundPolicyUrl), ...created };
   },
 });
 
@@ -846,7 +856,19 @@ export const refundFailuresForEvent = memberQuery({
       )
       .take(LIST_LIMIT);
 
-    return { count: failed.length, capped: failed.length === LIST_LIMIT };
+    return {
+      refunds: failed.map((checkout) => ({
+        checkoutId: checkout._id,
+        attendeeName: checkout.attendeeName,
+        attendeeEmail: checkout.attendeeEmail,
+        amountCents: checkout.amountCents,
+        startedAt: checkout._creationTime,
+        stripeUrl: checkout.stripePaymentIntentId
+          ? stripePaymentDashboardUrl(checkout.stripePaymentIntentId, env.STRIPE_SECRET_KEY)
+          : null,
+      })),
+      capped: failed.length === LIST_LIMIT,
+    };
   },
 });
 

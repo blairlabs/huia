@@ -6,6 +6,7 @@ import { z } from "zod";
 import type { Doc, Id } from "@/convex/_generated/dataModel";
 import {
   checkoutCustomText,
+  checkoutPaymentIntentData,
   runOverflowRefund,
   runRefundStatusCheck,
   type OverflowRefundArgs,
@@ -116,6 +117,30 @@ test("a refund policy saved at the limit still fits Stripe's custom text", () =>
   expect(refundPolicyUrl).toHaveLength(POLICY_URL_MAX_CHARS);
   expect(checkoutCustomText(refundPolicyUrl)).toEqual({ submit: { message: expectedMessage } });
   expect(expectedMessage).toHaveLength(STRIPE_CUSTOM_TEXT_MAX_CHARS);
+});
+
+test("names the Event and attendee on the Stripe payment so an Admin can find it", () => {
+  expect(
+    checkoutPaymentIntentData(
+      {
+        checkoutId: "checkout_fixture",
+        eventId: "event_fixture",
+        eventName: "Winter Hui",
+        attendeeName: "Aroha Ngata",
+        attendeeEmail: "aroha@example.com",
+      },
+      "https://huia.example.convex.cloud",
+    ),
+  ).toEqual({
+    description: "Winter Hui ticket for Aroha Ngata",
+    metadata: {
+      checkoutId: "checkout_fixture",
+      eventId: "event_fixture",
+      attendeeName: "Aroha Ngata",
+      attendeeEmail: "aroha@example.com",
+      huiaDeployment: "https://huia.example.convex.cloud",
+    },
+  });
 });
 
 test("records a refund Stripe settles immediately", async () => {

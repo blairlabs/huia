@@ -1,17 +1,6 @@
 import { Link } from "@tanstack/react-router";
 import { useQuery } from "@tanstack/react-query";
-import {
-  BadgeCheckIcon,
-  ChevronLeftIcon,
-  LayoutDashboardIcon,
-  HourglassIcon,
-  MailIcon,
-  PrinterIcon,
-  ReceiptIcon,
-  SettingsIcon,
-  TicketPercentIcon,
-  UsersIcon,
-} from "lucide-react";
+import { ChevronLeftIcon } from "lucide-react";
 import type { Id } from "@/convex/_generated/dataModel";
 import { eventByIdQuery } from "@/lib/convex-queries";
 import {
@@ -22,92 +11,26 @@ import {
   SidebarMenuItem,
 } from "@/components/ui/sidebar";
 import { LineSkeleton } from "@/components/line-skeleton";
+import {
+  EVENT_SECTIONS,
+  EVENTS_PATH,
+  visibleNavItems,
+} from "@/components/shell/dashboard-sections";
 import { NavMenu } from "@/components/shell/nav-menu";
-import type { NavItem } from "@/components/shell/nav-types";
 import { useOrg } from "@/lib/use-org";
-import type { Permission } from "@/shared/permissions";
-
-type GuardedNavItem = NavItem & { permission: Permission };
 
 export function EventNav({ eventId }: { eventId: Id<"events"> }) {
   const { can } = useOrg();
   const { data: event } = useQuery(eventByIdQuery(eventId));
   const isLoading = event === undefined;
-  const base = `/dashboard/events/${eventId}`;
-
-  const allItems: readonly GuardedNavItem[] = [
-    {
-      label: "Overview",
-      to: base,
-      icon: LayoutDashboardIcon,
-      exact: true,
-      permission: "analytics:read",
-    },
-    {
-      label: "Participants",
-      to: `${base}/participants`,
-      icon: UsersIcon,
-      permission: "participants:read",
-    },
-    {
-      label: "Payments",
-      to: `${base}/payments`,
-      icon: ReceiptIcon,
-      permission: "payments:read",
-    },
-    {
-      label: "Waitlist",
-      to: `${base}/waitlist`,
-      icon: HourglassIcon,
-      permission: "waitlist:manage",
-    },
-    {
-      label: "Communications",
-      to: `${base}/communications`,
-      icon: MailIcon,
-      permission: "campaigns:manage",
-    },
-    {
-      label: "Discounts",
-      to: `${base}/discounts`,
-      icon: TicketPercentIcon,
-      permission: "discounts:manage",
-    },
-    {
-      label: "Badges",
-      to: `${base}/badges`,
-      icon: PrinterIcon,
-      permission: "badges:manage",
-    },
-    {
-      label: "Check-in",
-      to: `${base}/check-in`,
-      icon: BadgeCheckIcon,
-      permission: "check-in:read",
-    },
-    {
-      label: "Settings",
-      to: `${base}/settings`,
-      icon: SettingsIcon,
-      permission: "events:manage",
-      items: [
-        { label: "General", to: `${base}/settings` },
-        { label: "Lifecycle", to: `${base}/settings/lifecycle` },
-        { label: "Pricing", to: `${base}/settings/pricing` },
-        { label: "Waitlist", to: `${base}/settings/waitlist` },
-        { label: "Registration", to: `${base}/settings/registration` },
-      ],
-    },
-  ];
-
-  const items: NavItem[] = allItems.filter((item) => can(item.permission));
+  const items = visibleNavItems(EVENT_SECTIONS, `${EVENTS_PATH}/${eventId}`, can);
 
   return (
     <>
       <SidebarGroup>
         <SidebarMenu>
           <SidebarMenuItem>
-            <Link to="/dashboard/events">
+            <Link to={EVENTS_PATH}>
               <SidebarMenuButton render={<span />}>
                 <ChevronLeftIcon />
                 <span>All events</span>

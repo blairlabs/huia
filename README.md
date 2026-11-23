@@ -26,7 +26,7 @@ To run it for your organisation, see [Run Huia on your own server](docs/self-hos
 
 ## Why
 
-I ran events for WaiMUN, Waikato Model United Nations, with about 120 students at each. To save money, I sent our emails from TypeScript scripts. Registrations lived in a spreadsheet full of formulas. I made the badges in Affinity Publisher. The scripts needed a coding background, the formulas were complicated, and only I knew Affinity Publisher, so nobody else on the team could take any of it over. At check-in, the team searched the spreadsheet for each name, one misclick away from checking in the wrong person.
+I ran a high school Model United Nations conference with about 120 students. To save money, I sent our emails from TypeScript scripts. Registrations lived in a spreadsheet full of formulas. I made the badges in Affinity Publisher. The scripts needed a coding background, the formulas were complicated, and only I knew Affinity Publisher, so nobody else on the team could take any of it over. At check-in, the team searched the spreadsheet for each name, one misclick away from checking in the wrong person.
 
 I built our website too, with my own form builder and Stripe payments. It worked, but I never trusted it. I worried that a payment would go through and the ticket would never be confirmed. Most student organisations can't build that, so they pay an event platform or fall back to payment links and bank transfers.
 

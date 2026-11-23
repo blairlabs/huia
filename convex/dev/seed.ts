@@ -296,7 +296,7 @@ async function insertCampaign(
   const base = {
     eventId: event._id,
     subject: campaign.subject,
-    body: campaign.body,
+    body: richText(campaign.body),
     fields: fields.map(({ _id, key, label }) => ({ _id, key, label })),
     createdByUserId,
     updatedAt: now,

@@ -5,6 +5,11 @@ import {
   CAMPAIGN_SUBJECT_MAX_CHARS,
   MAX_CAMPAIGN_SCHEDULE_AHEAD_MS,
 } from "@/shared/limits";
+import {
+  hasRichTextContent,
+  richTextPlainTextLength,
+  type RichTextPlainTextNode,
+} from "@/shared/rich-text-plain-text";
 
 export const campaignSubjectSchema = z
   .string()
@@ -15,11 +20,15 @@ export const campaignSubjectSchema = z
     `Subject must be ${CAMPAIGN_SUBJECT_MAX_CHARS} characters or fewer`,
   );
 
-export const campaignBodySchema = z
-  .string()
-  .trim()
-  .min(1, "A message is required")
-  .max(CAMPAIGN_BODY_MAX_CHARS, `Message must be ${CAMPAIGN_BODY_MAX_CHARS} characters or fewer`);
+export function campaignBodyError(content: RichTextPlainTextNode | undefined): string | undefined {
+  if (!content || !hasRichTextContent(content)) return "A message is required";
+
+  if (richTextPlainTextLength(content, CAMPAIGN_BODY_MAX_CHARS) > CAMPAIGN_BODY_MAX_CHARS) {
+    return `Message must be ${CAMPAIGN_BODY_MAX_CHARS} characters or fewer`;
+  }
+
+  return undefined;
+}
 
 export const campaignScheduledForSchema = z
   .number()
@@ -32,6 +41,5 @@ export const campaignScheduledForSchema = z
 export const createCampaignArgs = z.object({
   eventId: zid("events"),
   subject: campaignSubjectSchema,
-  body: campaignBodySchema,
   scheduledFor: campaignScheduledForSchema.optional(),
 });

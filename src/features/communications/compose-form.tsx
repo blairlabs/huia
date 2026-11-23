@@ -1,31 +1,37 @@
-import { useRef, useState } from "react";
+import { useId, useRef, useState } from "react";
 import { BracesIcon } from "lucide-react";
 import { useNavigate } from "@tanstack/react-router";
-import { useMutation } from "convex/react";
+import { useAction, useMutation } from "convex/react";
 import { z } from "zod";
 import type { Id } from "@/convex/_generated/dataModel";
 import { api } from "@/convex/_generated/api";
+import { FieldErrors } from "@/components/forms/field-errors";
 import { useAppForm } from "@/components/forms/form";
 import { Row, Stack } from "@/components/layout";
+import {
+  EMPTY_RICH_TEXT_CONTENT,
+  richTextFieldSchema,
+  type RichTextContent,
+} from "@/components/rich-text/rich-text-content";
+import { RichTextEditor, type RichTextEditorHandle } from "@/components/rich-text/rich-text-editor";
 import { Text } from "@/components/text";
 import { Button } from "@/components/ui/button";
+import { Field, FieldLabel } from "@/components/ui/field";
 import { Menu, MenuItem, MenuPopup, MenuTrigger } from "@/components/ui/menu";
 import { nounForCount } from "@/lib/describe-list-count";
 import {
-  campaignBodySchema,
+  campaignBodyError,
   campaignScheduledForSchema,
   campaignSubjectSchema,
 } from "@/shared/campaigns";
+import { emailSuppressionMessage } from "@/shared/email-suppression";
 import { formatDateTimeInputValue } from "@/lib/format";
 import { toast, toastError } from "@/lib/toast";
 import type { TemplateVariable } from "@/shared/template-variables";
 
-type ComposeField = "subject" | "body";
-
 const composeSchema = z
   .object({
     subject: campaignSubjectSchema,
-    body: campaignBodySchema,
     schedule: z.boolean(),
     scheduledAt: z.string(),
   })
@@ -44,8 +50,8 @@ const composeSchema = z
       ctx.addIssue({ code: "custom", path: ["scheduledAt"], message: issue.message });
     }
   })
-  .transform(({ schedule, scheduledAt, ...content }) => ({
-    ...content,
+  .transform(({ schedule, scheduledAt, subject }) => ({
+    subject,
     scheduledFor: schedule ? Date.parse(scheduledAt) : undefined,
   }));
 
@@ -59,21 +65,36 @@ export function ComposeForm({
   recipientCount: number;
 }) {
   const createAndSend = useMutation(api.communications.campaigns.createAndSend);
+  const sendTestEmail = useAction(api.communications.campaignSend.sendTest);
   const navigate = useNavigate();
   const subjectRef = useRef<HTMLInputElement>(null);
-  const bodyRef = useRef<HTMLTextAreaElement>(null);
+  const bodyEditorRef = useRef<RichTextEditorHandle>(null);
+  const bodyLabelId = useId();
+  const [body, setBody] = useState<RichTextContent>(EMPTY_RICH_TEXT_CONTENT);
+  const [bodyTouched, setBodyTouched] = useState(false);
+  const [sendingTest, setSendingTest] = useState(false);
+
+  const bodyError = bodyTouched ? campaignBodyError(body) : undefined;
 
   const [earliestScheduleAt] = useState(() =>
     formatDateTimeInputValue(new Date(Date.now() + 60_000)),
   );
 
   const form = useAppForm({
-    defaultValues: { subject: "", body: "", schedule: false, scheduledAt: "" },
+    defaultValues: {
+      subject: "",
+      schedule: false,
+      scheduledAt: "",
+    },
     validators: { onSubmit: composeSchema },
     onSubmit: async ({ value }) => {
+      setBodyTouched(true);
+
+      if (campaignBodyError(body)) return;
+
       try {
-        const { scheduledFor, ...content } = composeSchema.parse(value);
-        await createAndSend({ ...content, eventId, scheduledFor });
+        const { scheduledFor, subject } = composeSchema.parse(value);
+        await createAndSend({ subject, body, eventId, scheduledFor });
         toast.success(scheduledFor ? "Email scheduled" : "Email is sending");
         await navigate({
           to: "/dashboard/events/$event/communications",
@@ -85,10 +106,10 @@ export function ComposeForm({
     },
   });
 
-  function insertVariable(field: ComposeField, key: string) {
+  function insertSubjectVariable(key: string) {
     const token = `{{ ${key} }}`;
-    const current = form.state.values[field];
-    const control = field === "subject" ? subjectRef.current : bodyRef.current;
+    const current = form.state.values.subject;
+    const control = subjectRef.current;
 
     const start = control?.selectionStart ?? current.length;
     const end = control?.selectionEnd ?? start;
@@ -98,17 +119,60 @@ export function ComposeForm({
     const trailingSpace = after.length > 0 && !/^\s/.test(after) ? " " : "";
     const nextCaret = before.length + leadingSpace.length + token.length;
 
-    form.setFieldValue(field, `${before}${leadingSpace}${token}${trailingSpace}${after}`);
+    form.setFieldValue("subject", `${before}${leadingSpace}${token}${trailingSpace}${after}`);
     requestAnimationFrame(() => {
       control?.focus();
       control?.setSelectionRange(nextCaret, nextCaret);
     });
   }
 
+  async function handleSendTest() {
+    setBodyTouched(true);
+
+    const parsedSubject = campaignSubjectSchema.safeParse(form.state.values.subject);
+    const nextBodyError = campaignBodyError(body);
+
+    if (!parsedSubject.success) {
+      const message = parsedSubject.error.issues[0]?.message ?? "A subject is required";
+
+      form.setFieldMeta("subject", (meta) => ({
+        ...meta,
+        isTouched: true,
+        errors: [message],
+        errorMap: { ...meta.errorMap, onSubmit: message },
+      }));
+    }
+
+    if (!parsedSubject.success || nextBodyError) return;
+
+    setSendingTest(true);
+
+    try {
+      const result = await sendTestEmail({
+        eventId,
+        subject: parsedSubject.data,
+        body,
+      });
+
+      if (result.status === "suppressed") {
+        toast.error(emailSuppressionMessage(result.reason));
+
+        return;
+      }
+
+      toast.success(`Test email sent to ${result.to}`);
+    } catch (err) {
+      toastError(err, "Could not send test email");
+    } finally {
+      setSendingTest(false);
+    }
+  }
+
   return (
     <form
       onSubmit={(e) => {
         e.preventDefault();
+        setBodyTouched(true);
         void form.handleSubmit();
       }}
     >
@@ -123,30 +187,34 @@ export function ComposeForm({
                 <ComposeVariableMenu
                   label="Insert variable in subject"
                   variables={variables}
-                  onInsert={(key) => insertVariable("subject", key)}
+                  onInsert={insertSubjectVariable}
                 />
               }
             />
           )}
         </form.AppField>
 
-        <form.AppField name="body">
-          {(field) => (
-            <field.TextareaField
-              ref={bodyRef}
-              label="Message"
-              required
-              style={{ minHeight: "11rem", resize: "vertical" }}
-              endAddon={
-                <ComposeVariableMenu
-                  label="Insert variable in message"
-                  variables={variables}
-                  onInsert={(key) => insertVariable("body", key)}
-                />
-              }
-            />
-          )}
-        </form.AppField>
+        <Field invalid={bodyError !== undefined}>
+          <FieldLabel id={bodyLabelId}>Message *</FieldLabel>
+          <RichTextEditor
+            ref={bodyEditorRef}
+            value={body}
+            aria-labelledby={bodyLabelId}
+            invalid={bodyError !== undefined}
+            onBlur={() => setBodyTouched(true)}
+            onChange={(content) =>
+              setBody(richTextFieldSchema.parse(content) ?? EMPTY_RICH_TEXT_CONTENT)
+            }
+            toolbarEnd={
+              <ComposeVariableMenu
+                label="Insert variable in message"
+                variables={variables}
+                onInsert={(key) => bodyEditorRef.current?.insertText(`{{ ${key} }}`)}
+              />
+            }
+          />
+          {bodyError ? <FieldErrors errors={[bodyError]} /> : null}
+        </Field>
 
         <form.AppField name="schedule">
           {(field) => <field.SwitchField label="Schedule for later" inline />}
@@ -167,15 +235,29 @@ export function ComposeForm({
             This email will be sent to {recipientCount} subscribed{" "}
             {nounForCount(recipientCount, { singular: "participant", plural: "participants" })}.
           </Text>
-          <form.AppForm>
-            <form.Subscribe selector={(state) => state.values.schedule}>
-              {(schedule) => (
-                <form.SubmitButton pendingLabel={schedule ? "Scheduling…" : "Sending…"}>
-                  {schedule ? "Schedule email" : "Send now"}
-                </form.SubmitButton>
+          <Row gap={2}>
+            <form.Subscribe selector={(state) => state.isSubmitting}>
+              {(isSubmitting) => (
+                <Button
+                  type="button"
+                  variant="outline"
+                  disabled={sendingTest || isSubmitting}
+                  onClick={() => void handleSendTest()}
+                >
+                  {sendingTest ? "Sending test…" : "Send test to me"}
+                </Button>
               )}
             </form.Subscribe>
-          </form.AppForm>
+            <form.AppForm>
+              <form.Subscribe selector={(state) => state.values.schedule}>
+                {(schedule) => (
+                  <form.SubmitButton pendingLabel={schedule ? "Scheduling…" : "Sending…"}>
+                    {schedule ? "Schedule email" : "Send now"}
+                  </form.SubmitButton>
+                )}
+              </form.Subscribe>
+            </form.AppForm>
+          </Row>
         </Row>
       </Stack>
     </form>

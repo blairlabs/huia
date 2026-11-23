@@ -1,4 +1,5 @@
 /// <reference types="vite/client" />
+import { register as registerRateLimiter } from "@convex-dev/rate-limiter/test";
 import type { EmailEvent, EmailId } from "@convex-dev/resend";
 import { convexTest, type TestConvex } from "convex-test";
 import { afterEach, beforeEach, expect, test, vi } from "vite-plus/test";
@@ -11,6 +12,7 @@ import {
   insertOrganization,
   insertAdmin,
   insertRegistration,
+  richTextDoc,
 } from "@/convex/test/huiaFixtures";
 
 const modules = import.meta.glob(["/convex/**/*.ts", "!/convex/**/*.test.ts"]);
@@ -50,7 +52,7 @@ async function setUpCampaign(recipientCount: number) {
     const seededCampaignId = await ctx.db.insert("emailCampaigns", {
       eventId: seededEvent._id,
       subject: "Event update",
-      body: "Hello {{ name }}",
+      body: richTextDoc("Hello {{ name }}"),
       fields: [],
       status: "scheduled",
       createdByUserId: seededAdmin._id,
@@ -267,4 +269,91 @@ test("outbox status only moves forward", () => {
       expect(nextOutboxStatus(current, event)).toBe(rank[event] > rank[current] ? event : null);
     }
   }
+});
+
+test("prepareTestSend allows zero participants, enforces draft gate, checks suppressions, and rate limits", async () => {
+  const t = convexTest(schema, modules);
+  registerRateLimiter(t);
+
+  const fixture = await t.run(async (ctx) => {
+    const org = await insertOrganization(ctx);
+    const { user } = await insertAdmin(ctx, org._id);
+    const activeEvent = await insertEvent(ctx, { orgId: org._id, status: "accepting" });
+    const draftEvent = await insertEvent(ctx, { orgId: org._id, status: "draft" });
+
+    await ctx.db.patch("organizations", org._id, { accentColor: "#0e7490" });
+
+    await ctx.db.insert("participantFields", {
+      eventId: activeEvent._id,
+      key: "dietary",
+      label: "Dietary requirements",
+      type: "text",
+      filledBy: "participant",
+      required: false,
+      order: 0,
+      answerCount: 0,
+      updatedAt: Date.now(),
+    });
+
+    return { org, user, activeEvent, draftEvent };
+  });
+
+  await expect(
+    t.mutation(internal.communications.campaigns.prepareTestSend, {
+      eventId: fixture.draftEvent._id,
+      orgId: fixture.org._id,
+      userId: fixture.user._id,
+      toAddress: fixture.user.email,
+    }),
+  ).rejects.toThrow("Publish the event before emailing participants");
+
+  for (let count = 0; count < 5; count += 1) {
+    const prepared = await t.mutation(internal.communications.campaigns.prepareTestSend, {
+      eventId: fixture.activeEvent._id,
+      orgId: fixture.org._id,
+      userId: fixture.user._id,
+      toAddress: fixture.user.email,
+    });
+
+    expect(prepared).toEqual({
+      kind: "ready",
+      eventName: "Test Event",
+      contactEmail: null,
+      brand: {
+        name: "Test Organisation",
+        accentColor: "#0e7490",
+        iconUrl: null,
+        logoUrl: null,
+      },
+      fields: [{ key: "dietary", label: "Dietary requirements" }],
+    });
+  }
+
+  await expect(
+    t.mutation(internal.communications.campaigns.prepareTestSend, {
+      eventId: fixture.activeEvent._id,
+      orgId: fixture.org._id,
+      userId: fixture.user._id,
+      toAddress: fixture.user.email,
+    }),
+  ).rejects.toThrow("You've sent too many test emails");
+
+  const campaigns = await t.run(async (ctx) => await ctx.db.query("emailCampaigns").collect());
+  expect(campaigns).toHaveLength(0);
+
+  await t.run(async (ctx) => {
+    await ctx.db.insert("emailSuppressions", {
+      address: fixture.user.email.toLowerCase(),
+      reason: "hard_bounce",
+    });
+  });
+
+  const suppressed = await t.mutation(internal.communications.campaigns.prepareTestSend, {
+    eventId: fixture.activeEvent._id,
+    orgId: fixture.org._id,
+    userId: fixture.user._id,
+    toAddress: fixture.user.email,
+  });
+
+  expect(suppressed).toEqual({ kind: "suppressed", reason: "hard_bounce" });
 });

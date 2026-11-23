@@ -11,6 +11,7 @@ import {
   insertEvent,
   insertOrganization,
   insertRegistration,
+  richTextDoc,
 } from "@/convex/test/huiaFixtures";
 
 const modules = import.meta.glob(["./**/*.ts", "!./**/*.test.ts"]);
@@ -40,7 +41,7 @@ async function seedQueuedDelivery(t: TestApp, resendEmailId: EmailId) {
     const campaignId = await ctx.db.insert("emailCampaigns", {
       eventId: event._id,
       subject: "Event update",
-      body: "Hello {{ name }}",
+      body: richTextDoc("Hello {{ name }}"),
       fields: [],
       status: "sent",
       createdByUserId: user._id,

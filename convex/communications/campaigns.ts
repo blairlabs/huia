@@ -1,16 +1,21 @@
+import { RateLimiter, MINUTE } from "@convex-dev/rate-limiter";
 import { countRegistrations } from "@/shared/seats";
 import { ConvexError, v } from "convex/values";
 import { paginationOptsValidator } from "convex/server";
-import { internal } from "@/convex/_generated/api";
+import { components, internal } from "@/convex/_generated/api";
 import type { Doc, Id } from "@/convex/_generated/dataModel";
-import type { QueryCtx } from "@/convex/_generated/server";
+import { internalMutation, type QueryCtx } from "@/convex/_generated/server";
 import type { MemberContext } from "@/convex/lib/auth";
+import { emailBrandFor } from "@/convex/lib/emailBrand";
+import { findEmailSuppression } from "@/convex/lib/emailSuppressions";
 import { getEventWithMembership, requireEventWithMembership } from "@/convex/lib/events";
 import { memberMutation, memberQuery, zMemberMutation } from "@/convex/lib/functions";
 import { isPublicEventStatus } from "@/shared/event-status";
 import { listActiveParticipantFields } from "@/convex/lib/participantFields";
+import { richTextContentSchema } from "@/convex/lib/richText";
+import { validationError } from "@/convex/lib/zodMutations";
 import { LIST_LIMIT } from "@/shared/limits";
-import { createCampaignArgs } from "@/shared/campaigns";
+import { campaignBodyError, createCampaignArgs } from "@/shared/campaigns";
 import { availableVariables } from "@/shared/template-variables";
 import {
   eventDashboardUrl,
@@ -22,6 +27,10 @@ import { applyCampaignEvent } from "@/convex/communications/campaignDispatch";
 import { initialCampaignState } from "@/convex/communications/campaignState";
 
 const PROBLEM_COUNT_CAP = 100;
+
+const campaignTestSends = new RateLimiter(components.rateLimiter, {
+  campaignTestSend: { kind: "token bucket", rate: 5, period: 10 * MINUTE, capacity: 5 },
+});
 
 async function getCampaignForEventWithMembership(
   ctx: QueryCtx & Pick<MemberContext, "org" | "can">,
@@ -168,13 +177,17 @@ export const composeData = memberQuery({
 export const createAndSend = zMemberMutation({
   permission: "campaigns:manage",
   audit: { action: "Created campaign", table: "emailCampaigns" },
-  args: createCampaignArgs,
+  args: createCampaignArgs.extend({ body: richTextContentSchema }),
   handler: async (ctx, args) => {
     const event = await requireEventWithMembership(ctx, args.eventId);
 
     if (!isPublicEventStatus(event.status)) {
       throw new ConvexError("Publish the event before emailing participants");
     }
+
+    const bodyError = campaignBodyError(args.body);
+
+    if (bodyError) throw validationError(["body"], bodyError);
 
     const { subject, body } = args;
 
@@ -224,6 +237,52 @@ export const createAndSend = zMemberMutation({
     }
 
     return campaignId;
+  },
+});
+
+export const prepareTestSend = internalMutation({
+  args: {
+    eventId: v.id("events"),
+    orgId: v.id("organizations"),
+    userId: v.id("users"),
+    toAddress: v.string(),
+  },
+  handler: async (ctx, { eventId, orgId, userId, toAddress }) => {
+    const event = await ctx.db.get("events", eventId);
+
+    if (!event || event.orgId !== orgId) {
+      throw new ConvexError("Event not found");
+    }
+
+    if (!isPublicEventStatus(event.status)) {
+      throw new ConvexError("Publish the event before emailing participants");
+    }
+
+    const suppression = await findEmailSuppression(ctx, toAddress);
+
+    if (suppression) {
+      return { kind: "suppressed" as const, reason: suppression.reason };
+    }
+
+    const limit = await campaignTestSends.limit(ctx, "campaignTestSend", { key: userId });
+
+    if (!limit.ok) {
+      throw new ConvexError("You've sent too many test emails. Try again in a few minutes.");
+    }
+
+    const org = await ctx.db.get("organizations", orgId);
+
+    if (!org) throw new ConvexError("Organisation not found");
+
+    const fields = await listActiveParticipantFields(ctx, eventId);
+
+    return {
+      kind: "ready" as const,
+      eventName: event.name,
+      contactEmail: event.contactEmail ?? null,
+      brand: await emailBrandFor(ctx, org),
+      fields: fields.map(({ key, label }) => ({ key, label })),
+    };
   },
 });
 

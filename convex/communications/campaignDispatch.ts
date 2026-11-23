@@ -4,6 +4,7 @@ import { internal } from "@/convex/_generated/api";
 import type { Doc, Id } from "@/convex/_generated/dataModel";
 import { internalMutation, internalQuery, type MutationCtx } from "@/convex/_generated/server";
 import { getEmailStatus, sendEmail, type EmailHandle } from "@/convex/lib/resend";
+import { emailBrandFor } from "@/convex/lib/emailBrand";
 import { recordEmailSuppression } from "@/convex/lib/emailSuppressions";
 import { emailSuppressionMessage } from "@/shared/email-suppression";
 import {
@@ -336,7 +337,7 @@ export const batchSendData = internalQuery({
       fields: campaign.fields,
       eventName: event.name,
       contactEmail: event.contactEmail ?? null,
-      orgName: org.name,
+      brand: await emailBrandFor(ctx, org),
       recipients,
     };
   },

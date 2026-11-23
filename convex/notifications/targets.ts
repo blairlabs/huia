@@ -1,6 +1,5 @@
-import { v } from "convex/values";
 import type { Doc, Id } from "@/convex/_generated/dataModel";
-import type { QueryCtx } from "@/convex/_generated/server";
+import { emailBrandFor, emailBrandValidator } from "@/convex/lib/emailBrand";
 import type { NotificationBrand } from "@/shared/notification-content";
 import type { NotificationConnection } from "@/shared/notification-settings";
 import {
@@ -8,12 +7,7 @@ import {
   notificationFingerprint,
 } from "@/convex/notifications/notificationConnection";
 
-export const notificationBrandValidator = v.object({
-  name: v.string(),
-  accentColor: v.optional(v.union(v.string(), v.null())),
-  iconUrl: v.optional(v.union(v.string(), v.null())),
-  logoUrl: v.optional(v.union(v.string(), v.null())),
-});
+export const notificationBrandValidator = emailBrandValidator;
 
 export type NotificationTarget = {
   notificationId: Id<"notifications">;
@@ -23,19 +17,7 @@ export type NotificationTarget = {
   verified: boolean;
 };
 
-export async function brandFor(ctx: QueryCtx, org: Doc<"organizations">) {
-  const [iconUrl, logoUrl] = await Promise.all([
-    org.iconStorageId ? ctx.storage.getUrl(org.iconStorageId) : Promise.resolve(null),
-    org.logoStorageId ? ctx.storage.getUrl(org.logoStorageId) : Promise.resolve(null),
-  ]);
-
-  return {
-    name: org.name,
-    accentColor: org.accentColor,
-    iconUrl,
-    logoUrl,
-  };
-}
+export const brandFor = emailBrandFor;
 
 export function storedFingerprint(notification: Doc<"notifications">): string | null {
   const connection = connectionFromNotification(notification);

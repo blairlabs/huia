@@ -9,6 +9,14 @@ import { VERIFICATION_CODE_TTL_MS } from "@/shared/verification-code";
 import { DEFAULT_TIME_ZONE, todayInTimeZone } from "@/shared/time-zone";
 import type { MembershipRole } from "@/shared/permissions";
 import { personIndexFields, personSearchText } from "@/convex/lib/tablePages";
+import type { RichTextContent } from "@/convex/lib/richText";
+
+export function richTextDoc(text: string): RichTextContent {
+  return {
+    type: "doc",
+    content: [{ type: "paragraph", content: [{ type: "text", text }] }],
+  };
+}
 
 export type TestConvexApp = TestConvex<typeof schema>;
 

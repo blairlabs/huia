@@ -28,6 +28,7 @@ import {
   TableRow,
 } from "@/components/ui/table";
 import { StatCard } from "@/components/stat-card";
+import { RichTextRenderer } from "@/components/rich-text/rich-text-renderer";
 import { CommunicationDetailSkeleton } from "@/features/communications/communications-skeleton";
 import { SendScheduledEmailDialog } from "@/features/communications/send-scheduled-email-dialog";
 import { CampaignStatusBadge } from "@/features/communications/status-badge";
@@ -251,9 +252,7 @@ export function CampaignPage({ event, campaignId }: { event: string; campaignId:
 
       <Card>
         <CardPanel>
-          <Text variant="muted" className="whitespace-pre-wrap">
-            {campaign.body}
-          </Text>
+          <RichTextRenderer content={campaign.body} />
         </CardPanel>
       </Card>
 

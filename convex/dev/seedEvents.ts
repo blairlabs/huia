@@ -40,14 +40,14 @@ export type SeedCampaign =
   | {
       status: "sent";
       subject: string;
-      body: string;
+      body: string[];
       daysBeforeSeed: number;
       outcomes: Record<number, DeliveryOutcome>;
     }
   | {
       status: "scheduled";
       subject: string;
-      body: string;
+      body: string[];
       sendInHours: number;
     };
 
@@ -212,7 +212,11 @@ export const seedEvents: readonly SeedEvent[] = [
       {
         status: "sent",
         subject: "Venue details for Harbour Tech Meetup",
-        body: "Kia ora {{ name }},\n\nWe're in Shed 6 on Queens Wharf. Doors open at 5:30pm and the first talk starts at 6.\n\nSee you there,\nHarbour Events",
+        body: [
+          "Kia ora {{ name }},",
+          "We're in Shed 6 on Queens Wharf. Doors open at 5:30pm and the first talk starts at 6.",
+          "See you there, Harbour Events",
+        ],
         daysBeforeSeed: 2,
         outcomes: {
           3: { status: "bounced", error: "Mailbox does not exist" },
@@ -224,7 +228,11 @@ export const seedEvents: readonly SeedEvent[] = [
       {
         status: "scheduled",
         subject: "See you tomorrow at Harbour Tech Meetup",
-        body: "Kia ora {{ name }},\n\nA quick reminder that Harbour Tech Meetup is tomorrow. Bring your ticket on your phone.\n\nHarbour Events",
+        body: [
+          "Kia ora {{ name }},",
+          "A quick reminder that Harbour Tech Meetup is tomorrow. Bring your ticket on your phone.",
+          "Harbour Events",
+        ],
         sendInHours: 19 * 24 + 21,
       },
     ],

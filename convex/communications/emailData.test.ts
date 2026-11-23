@@ -15,6 +15,7 @@ test("confirmation data carries the organisation refund policy link for the emai
 
     await ctx.db.patch("organizations", organization._id, {
       refundPolicyUrl: "https://example.com/refunds",
+      accentColor: "#0e7490",
     });
 
     const event = await insertEvent(ctx, { orgId: organization._id });
@@ -26,4 +27,6 @@ test("confirmation data carries the organisation refund policy link for the emai
   const data = await t.query(internal.communications.emailData.confirmationData, { accessToken });
 
   expect(data?.refundPolicyUrl).toBe("https://example.com/refunds");
+  expect(data?.brand.name).toBe("Test Organisation");
+  expect(data?.brand.accentColor).toBe("#0e7490");
 });

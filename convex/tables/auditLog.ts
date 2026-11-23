@@ -53,6 +53,7 @@ export const auditLogTables = {
     actorRole: membershipRoleValidator,
     entryId: v.optional(v.id("auditLog")),
     scope: v.optional(v.string()),
+    remainingBatches: v.optional(v.number()),
   }),
   auditLogTargets: defineTable({
     entryId: v.id("auditLog"),

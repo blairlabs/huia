@@ -94,14 +94,21 @@ export function useCsvImport<TCsv, TRow>({
     dispatch({ type: "import-started" });
 
     try {
-      await withAuditOperation(convex, async (auditBatchId) => {
-        for (const batch of chunk(rows, batchSize)) {
-          const result = await runBatch(batch, auditBatchId);
-          importedCount += result.imported;
-          failedCount += result.failed.length;
-          dispatch({ type: "batch-imported", batchSize: batch.length, result });
-        }
-      });
+      const batches = chunk(rows, batchSize);
+
+      if (batches.length > 0)
+        await withAuditOperation(
+          convex,
+          async (auditBatchId) => {
+            for (const batch of batches) {
+              const result = await runBatch(batch, auditBatchId);
+              importedCount += result.imported;
+              failedCount += result.failed.length;
+              dispatch({ type: "batch-imported", batchSize: batch.length, result });
+            }
+          },
+          batches.length,
+        );
 
       if (importedCount === 0) {
         toast.warning("No rows were imported");

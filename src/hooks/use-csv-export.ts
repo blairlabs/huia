@@ -67,7 +67,7 @@ export function useCsvExport<TRow, TId>({
   }
 
   async function exportSelected(ids: TId[]) {
-    if (!fetchSelected) return;
+    if (!fetchSelected || ids.length === 0) return;
 
     await run({ kind: "exporting-selected" }, async () => {
       try {
@@ -75,6 +75,7 @@ export function useCsvExport<TRow, TId>({
           convex,
           async (exportId) =>
             await fetchInChunks(ids, EXPORT_PAGE_SIZE, (batch) => fetchSelected(batch, exportId)),
+          Math.ceil(ids.length / EXPORT_PAGE_SIZE),
         );
 
         downloadCsv(buildCsv(rows, { includeHeader: true }), filename);

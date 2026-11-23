@@ -109,7 +109,10 @@ const auditFields = {
 
 type AuditTable = keyof typeof auditFields;
 
-export type MemberAudit = { action: string; table: AuditTable | AuditTable[] };
+export type MemberAudit = { table: AuditTable | AuditTable[] } & (
+  | { action: string; byActive?: never }
+  | { action?: never; byActive: { true: string; false: string } }
+);
 
 const privateFields = new Set([
   "previewToken",
@@ -188,14 +191,18 @@ async function rememberAuditFilter(
   if (!existing) await ctx.db.insert("auditLogFilterValues", { orgId, kind, value, label });
 }
 
+export const AUDIT_OPERATION_LIFETIME_MS = 24 * 60 * 60_000;
+
 export async function openAuditOperation(
   ctx: MutationCtx,
   actor: Pick<Infer<typeof auditActorValidator>, "orgId" | "actorId" | "actorRole">,
+  remainingBatches?: number,
 ) {
   return await ctx.db.insert("auditLogOperations", {
     orgId: actor.orgId,
     actorId: actor.actorId,
     actorRole: actor.actorRole,
+    remainingBatches,
   });
 }
 
@@ -210,12 +217,44 @@ export async function requireOpenAuditOperation(
     operation?.orgId !== actor.orgId ||
     operation.actorId !== actor.actorId ||
     operation.actorRole !== actor.actorRole ||
-    operation._creationTime < Date.now() - 24 * 60 * 60_000
+    operation._creationTime < Date.now() - AUDIT_OPERATION_LIFETIME_MS
   ) {
     throw new ConvexError("Audit operation is unavailable");
   }
 
   return operation;
+}
+
+export async function completeAuditBatch(
+  ctx: MutationCtx,
+  operationId: Id<"auditLogOperations"> | undefined,
+  actor: Infer<typeof auditActorValidator>,
+  mode: "batch" | "page" | "last-page",
+) {
+  if (!operationId) return;
+
+  const operation = await requireOpenAuditOperation(ctx, operationId, actor);
+  const { remainingBatches } = operation;
+
+  if (mode === "batch" && remainingBatches === undefined) {
+    throw new ConvexError("Audit operation does not have a batch plan");
+  }
+
+  if (mode !== "batch" && remainingBatches !== undefined) {
+    throw new ConvexError("Audit operation does not have a page plan");
+  }
+
+  if (mode === "last-page" || remainingBatches === 1) {
+    await ctx.db.delete("auditLogOperations", operationId);
+
+    return;
+  }
+
+  if (remainingBatches !== undefined) {
+    await ctx.db.patch("auditLogOperations", operationId, {
+      remainingBatches: remainingBatches - 1,
+    });
+  }
 }
 
 export async function appendAuditEntry(
@@ -429,12 +468,12 @@ export function captureMemberAudit(
 
   return {
     db: triggers.wrapDB(ctx).db,
-    commit: async () => {
+    commit: async (active?: boolean) => {
       if (targets.size > 0)
         await appendAuditEntry(
           ctx,
           auditActor(member),
-          audit.action,
+          audit.action ?? audit.byActive[active === false ? "false" : "true"],
           [...targets.values()],
           eventId,
           batchId,

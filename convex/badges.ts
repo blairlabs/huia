@@ -1,4 +1,4 @@
-import { appendAuditEntry, auditActor } from "@/convex/lib/auditLog";
+import { appendAuditEntry, auditActor, completeAuditBatch } from "@/convex/lib/auditLog";
 import { ConvexError, v } from "convex/values";
 import type { Doc, Id } from "@/convex/_generated/dataModel";
 import type { MutationCtx, QueryCtx } from "@/convex/_generated/server";
@@ -213,6 +213,8 @@ export const recordBadgeBatch = memberMutation({
         output === "test" ? undefined : auditBatchId,
       );
     }
+
+    if (output !== "test") await completeAuditBatch(ctx, auditBatchId, auditActor(ctx), "batch");
 
     return null;
   },

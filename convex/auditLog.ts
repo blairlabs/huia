@@ -1,3 +1,5 @@
+import { internal } from "@/convex/_generated/api";
+import { internalMutation } from "@/convex/_generated/server";
 import { z } from "zod";
 import type { MemberContext } from "@/convex/lib/auth";
 import { paginationOptsValidator, paginationResultValidator } from "convex/server";
@@ -5,6 +7,7 @@ import { ConvexError, v, type Infer } from "convex/values";
 import type { Doc, Id } from "@/convex/_generated/dataModel";
 import schema from "@/convex/schema";
 import {
+  AUDIT_OPERATION_LIFETIME_MS,
   auditActor,
   isAuditRecordId,
   openAuditOperation,
@@ -230,22 +233,53 @@ export const listPage = memberQuery({
 const auditExportCursor = z.object({ snapshotAt: z.number(), cursor: z.string() });
 
 export const beginOperation = memberMutation({
-  permission: "audit-log:read",
+  permission: "org:read",
   audit: false,
-  args: {},
+  args: { batches: v.optional(v.number()) },
   returns: v.id("auditLogOperations"),
-  handler: async (ctx) => await openAuditOperation(ctx, auditActor(ctx)),
+  handler: async (ctx, { batches }) => {
+    if (batches !== undefined && (!Number.isSafeInteger(batches) || batches < 1)) {
+      throw new ConvexError("Audit operation needs a positive batch count");
+    }
+
+    return await openAuditOperation(ctx, auditActor(ctx), batches);
+  },
 });
 
 export const finishOperation = memberMutation({
-  permission: "audit-log:read",
+  permission: "org:read",
   audit: false,
   args: { operationId: v.id("auditLogOperations") },
   returns: v.null(),
   handler: async (ctx, { operationId }) => {
-    const operation = await requireOpenAuditOperation(ctx, operationId, auditActor(ctx));
+    const operation = await ctx.db.get("auditLogOperations", operationId);
 
-    await ctx.db.delete("auditLogOperations", operation._id);
+    if (!operation) return null;
+    await requireOpenAuditOperation(ctx, operationId, auditActor(ctx));
+    await ctx.db.delete("auditLogOperations", operationId);
+
+    return null;
+  },
+});
+
+const AUDIT_SWEEP_BATCH = 100;
+
+export const sweepExpiredOperations = internalMutation({
+  args: {},
+  returns: v.null(),
+  handler: async (ctx) => {
+    const operations = await ctx.db
+      .query("auditLogOperations")
+      .withIndex("by_creation_time", (q) =>
+        q.lt("_creationTime", Date.now() - AUDIT_OPERATION_LIFETIME_MS),
+      )
+      .take(AUDIT_SWEEP_BATCH);
+
+    await Promise.all(operations.map(({ _id }) => ctx.db.delete("auditLogOperations", _id)));
+
+    if (operations.length === AUDIT_SWEEP_BATCH) {
+      await ctx.scheduler.runAfter(0, internal.auditLog.sweepExpiredOperations, {});
+    }
 
     return null;
   },
@@ -259,24 +293,15 @@ export const exportPage = csvExportMutation({
   handler: async (ctx, args) => {
     const { cursor } = args.paginationOpts;
 
+    if (!ctx.exportId) throw new ConvexError("Audit export requires an operation");
+
+    const operation = await requireOpenAuditOperation(ctx, ctx.exportId, auditActor(ctx));
     const exportCursor = cursor ? auditExportCursor.parse(JSON.parse(cursor)) : null;
-    const actor = auditActor(ctx);
-
-    const operation = ctx.exportId
-      ? await requireOpenAuditOperation(ctx, ctx.exportId, actor)
-      : null;
-
-    const markerId = operation || exportCursor ? null : await openAuditOperation(ctx, actor);
-    const marker = markerId ? await requireOpenAuditOperation(ctx, markerId, actor) : null;
-
-    const snapshotAt =
-      operation?._creationTime ?? exportCursor?.snapshotAt ?? marker?._creationTime ?? 0;
+    const snapshotAt = operation._creationTime;
 
     if (exportCursor && exportCursor.snapshotAt !== snapshotAt) {
       throw new ConvexError("Audit export cursor does not match this operation");
     }
-
-    if (marker) await ctx.db.delete("auditLogOperations", marker._id);
 
     const page = await readAuditPage(
       ctx,

@@ -48,6 +48,7 @@ import {
   appendAuditEntry,
   auditActor,
   captureMemberAudit,
+  completeAuditBatch,
   type MemberAudit,
 } from "@/convex/lib/auditLog";
 import type { Permission } from "@/shared/permissions";
@@ -167,7 +168,7 @@ const auditedMemberMutationContext = {
 
     const { db, commit } = captureMemberAudit(ctx, member, extra.audit || undefined);
 
-    return { ctx: { ...member, db }, args: {}, onSuccess: commit };
+    return { ctx: { ...member, db }, args: {}, onSuccess: async () => await commit() };
   },
 };
 
@@ -182,7 +183,14 @@ export const bulkMemberMutation = customMutation(mutation, {
 
     const { db, commit } = captureMemberAudit(ctx, member, extra.audit, auditBatchId);
 
-    return { ctx: { ...member, db }, args: {}, onSuccess: commit };
+    return {
+      ctx: { ...member, db },
+      args: {},
+      onSuccess: async ({ args }) => {
+        await commit(z.boolean().optional().parse(args.active));
+        await completeAuditBatch(ctx, auditBatchId, auditActor(member), "batch");
+      },
+    };
   },
 });
 
@@ -203,6 +211,7 @@ const csvExportAuditArgs = z.object({
     .optional(),
 });
 
+const csvExportPage = z.object({ isDone: z.boolean() });
 const csvExportSelectedRows = z.array(z.object({ _id: z.string() }));
 
 type CsvExportAuditConfig = MemberFunctionExtra & {
@@ -260,7 +269,10 @@ export const csvExportMutation = customMutation(mutation, {
 
         if (actionLabel) details.push({ field: "Action filter", after: actionLabel });
 
-        if (eventLabel) details.push({ field: "Event filter", after: eventLabel });
+        const eventFilterLabel = event?.orgId === member.org._id ? event.name : eventLabel;
+
+        if (auditArgs.filters?.event && eventFilterLabel)
+          details.push({ field: "Event filter", after: eventFilterLabel });
 
         if (auditArgs.filters?.term) details.push({ field: "Search filter", after: "Applied" });
 
@@ -290,6 +302,16 @@ export const csvExportMutation = customMutation(mutation, {
           exportId,
           { details, eventName: eventLabel, groupedTargets: Boolean(extra.selected), scope },
         );
+
+        if (extra.selected) {
+          await completeAuditBatch(ctx, exportId, auditActor(member), "batch");
+
+          return;
+        }
+
+        const { isDone } = csvExportPage.parse(result);
+
+        await completeAuditBatch(ctx, exportId, auditActor(member), isDone ? "last-page" : "page");
       },
     };
   },
@@ -334,7 +356,7 @@ const auditedUserMutationContext = {
       extra.audit,
     );
 
-    return { ctx: { user, db }, args: {}, onSuccess: commit };
+    return { ctx: { user, db }, args: {}, onSuccess: async () => await commit() };
   },
 };
 

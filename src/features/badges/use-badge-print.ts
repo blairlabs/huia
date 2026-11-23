@@ -197,16 +197,22 @@ export function useBadgePrint() {
           }
 
           const { blob, registrationIds } = rendered;
-          await withAuditOperation(convex, async (auditBatchId) => {
-            for (const ids of chunk(registrationIds, 100)) {
-              await convex.mutation(api.badges.recordBadgeBatch, {
-                eventId,
-                registrationIds: ids,
-                output,
-                auditBatchId,
-              });
-            }
-          });
+          const batches = chunk(registrationIds, 100);
+
+          await withAuditOperation(
+            convex,
+            async (auditBatchId) => {
+              for (const ids of batches) {
+                await convex.mutation(api.badges.recordBadgeBatch, {
+                  eventId,
+                  registrationIds: ids,
+                  output,
+                  auditBatchId,
+                });
+              }
+            },
+            batches.length,
+          );
 
           if (output === "download") {
             downloadBlob(blob, badgesPdfFilename(eventName));

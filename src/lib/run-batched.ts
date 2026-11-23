@@ -16,21 +16,29 @@ export async function runBatched<TId, TResult>(
   batchSize: number,
   runBatch: (batch: TId[], auditBatchId: Id<"auditLogOperations">) => Promise<TResult>,
 ): Promise<BatchedRunResult<TId>> {
-  return await withAuditOperation(convex, async (auditBatchId) => {
-    const completedIds: TId[] = [];
+  const batches = chunk(ids, batchSize);
 
-    for (const batch of chunk(ids, batchSize)) {
-      try {
-        await runBatch(batch, auditBatchId);
-      } catch (error) {
-        if (completedIds.length === 0) throw error;
+  if (batches.length === 0) return { completedIds: [], remainingIds: [] };
 
-        return { completedIds, remainingIds: ids.slice(completedIds.length) };
+  return await withAuditOperation(
+    convex,
+    async (auditBatchId) => {
+      const completedIds: TId[] = [];
+
+      for (const batch of batches) {
+        try {
+          await runBatch(batch, auditBatchId);
+        } catch (error) {
+          if (completedIds.length === 0) throw error;
+
+          return { completedIds, remainingIds: ids.slice(completedIds.length) };
+        }
+
+        completedIds.push(...batch);
       }
 
-      completedIds.push(...batch);
-    }
-
-    return { completedIds, remainingIds: [] };
-  });
+      return { completedIds, remainingIds: [] };
+    },
+    batches.length,
+  );
 }

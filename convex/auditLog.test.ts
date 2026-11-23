@@ -1,7 +1,7 @@
 /// <reference types="vite/client" />
 import { convexTest } from "convex-test";
-import { expect, test } from "vite-plus/test";
-import { api } from "@/convex/_generated/api";
+import { expect, test, vi } from "vite-plus/test";
+import { api, internal } from "@/convex/_generated/api";
 import schema from "@/convex/schema";
 import {
   insertAdmin,
@@ -114,7 +114,7 @@ test("editing only check-in in the registration form records the ticket change",
 test("a bulk import appends each successful batch to one entry and finds later records by ID", async () => {
   const { admin, helper, app, event } = await auditFixture();
 
-  const operationId = await admin.mutation(api.auditLog.beginOperation, {});
+  const operationId = await admin.mutation(api.auditLog.beginOperation, { batches: 2 });
 
   for (const name of ["Avery", "Blake"]) {
     await admin.mutation(api.waitlist.importBatch, {
@@ -169,7 +169,11 @@ test("date filters apply to searched entries and an Audit Log export requires an
   await expect(
     helper.mutation(api.auditLog.exportPage, { filters: { order: "desc" }, paginationOpts }),
   ).rejects.toThrow("do not have permission");
-  await admin.mutation(api.auditLog.exportPage, { filters: { order: "desc" }, paginationOpts });
+  await admin.mutation(api.auditLog.exportPage, {
+    filters: { order: "desc" },
+    exportId: await admin.mutation(api.auditLog.beginOperation, {}),
+    paginationOpts,
+  });
 
   const { page } = await admin.query(api.auditLog.listPage, {
     filters: { order: "desc" },
@@ -201,7 +205,7 @@ test("a grouped badge request keeps distinct changes and a single exact record m
     eventId: event._id,
     registrationIds: [registration._id],
     output: "print" as const,
-    auditBatchId: await admin.mutation(api.auditLog.beginOperation, {}),
+    auditBatchId: await admin.mutation(api.auditLog.beginOperation, { batches: 2 }),
   };
 
   await admin.mutation(api.badges.recordBadgeBatch, args);
@@ -224,10 +228,13 @@ test("a grouped badge request keeps distinct changes and a single exact record m
   });
 
   expect(new Set(targets.page.map(({ _id }) => _id)).size).toBe(2);
+  await expect(admin.mutation(api.badges.recordBadgeBatch, args)).rejects.toThrow(
+    "Audit operation is unavailable",
+  );
 });
 
 test("preparing multiple CSV pages records one export and omits raw email changes", async () => {
-  const { admin, event, registration } = await auditFixture();
+  const { admin, app, event, registration } = await auditFixture();
 
   await admin.mutation(api.registrations.update, {
     registrationId: registration._id,
@@ -237,16 +244,24 @@ test("preparing multiple CSV pages records one export and omits raw email change
     answers: {},
   });
 
+  await app.run(async (ctx) => await insertRegistration(ctx, { event }));
+
   const args = {
     eventId: event._id,
     exportId: await admin.mutation(api.auditLog.beginOperation, {}),
-    paginationOpts,
+    paginationOpts: { numItems: 1, cursor: null },
   };
 
   const prepared = await admin.mutation(api.registrations.exportPage, args);
 
   expect(prepared.page).toHaveLength(1);
-  await admin.mutation(api.registrations.exportPage, args);
+  await admin.mutation(api.registrations.exportPage, {
+    ...args,
+    paginationOpts: { numItems: 10, cursor: prepared.continueCursor },
+  });
+  await expect(admin.mutation(api.registrations.exportPage, args)).rejects.toThrow(
+    "Audit operation is unavailable",
+  );
 
   const { page } = await admin.query(api.auditLog.listPage, {
     filters: { order: "asc", event: event._id },
@@ -314,7 +329,7 @@ test("the audit CSV uses the same text matching and excludes new entries across 
   await admin.mutation(api.registrations.exportByIds, {
     eventId: event._id,
     registrationIds: [registration._id],
-    exportId: await admin.mutation(api.auditLog.beginOperation, {}),
+    exportId: await admin.mutation(api.auditLog.beginOperation, { batches: 1 }),
   });
 
   const lookup = await admin.query(api.auditLog.listPage, {
@@ -370,7 +385,7 @@ test("a large event duplication keeps child details out of the ledger row", asyn
 
 test("a closed operation cannot attach a later action to its ledger entry", async () => {
   const { admin, event, registration } = await auditFixture();
-  const auditBatchId = await admin.mutation(api.auditLog.beginOperation, {});
+  const auditBatchId = await admin.mutation(api.auditLog.beginOperation, { batches: 2 });
 
   const args = {
     eventId: event._id,
@@ -393,7 +408,7 @@ test("an audit CSV snapshot excludes targets and record links appended after it 
     async (ctx) => (await insertRegistration(ctx, { event })).registration,
   );
 
-  const auditBatchId = await admin.mutation(api.auditLog.beginOperation, {});
+  const auditBatchId = await admin.mutation(api.auditLog.beginOperation, { batches: 2 });
   const args = { eventId: event._id, output: "print" as const, auditBatchId };
 
   await admin.mutation(api.badges.recordBadgeBatch, {
@@ -451,6 +466,7 @@ test("export metadata preserves deleted events and ignores foreign actors", asyn
   });
   await app.run(async (ctx) => await ctx.db.delete("events", event._id));
   await admin.mutation(api.auditLog.exportPage, {
+    exportId: await admin.mutation(api.auditLog.beginOperation, {}),
     filters: { order: "desc", actor: outsider, event: event._id },
     paginationOpts,
   });
@@ -465,4 +481,93 @@ test("export metadata preserves deleted events and ignores foreign actors", asyn
     { field: "Scope", after: "All matching records" },
     { field: "Event filter", after: event.name },
   ]);
+});
+
+test("an audit export continuation requires the server operation", async () => {
+  const { admin, event, registration } = await auditFixture();
+
+  await admin.mutation(api.badges.recordBadgeBatch, {
+    eventId: event._id,
+    output: "test",
+    registrationIds: [registration._id],
+  });
+
+  const exportId = await admin.mutation(api.auditLog.beginOperation, {});
+  const filters = { order: "desc" as const };
+
+  const result = await admin.mutation(api.auditLog.exportPage, {
+    exportId,
+    filters,
+    paginationOpts: { numItems: 1, cursor: null },
+  });
+
+  await expect(
+    admin.mutation(api.auditLog.exportPage, {
+      filters,
+      paginationOpts: { numItems: 1, cursor: result.continueCursor },
+    }),
+  ).rejects.toThrow("Audit export requires an operation");
+});
+
+test("operation cleanup removes abandoned handles and preserves the audit ledger", async () => {
+  const { app, admin, event, registration } = await auditFixture();
+  const auditBatchId = await admin.mutation(api.auditLog.beginOperation, { batches: 5 });
+
+  await admin.mutation(api.badges.recordBadgeBatch, {
+    eventId: event._id,
+    registrationIds: [registration._id],
+    output: "print",
+    auditBatchId,
+  });
+
+  vi.useFakeTimers();
+
+  try {
+    vi.setSystemTime(Date.now() + 25 * 60 * 60_000);
+    await app.mutation(internal.auditLog.sweepExpiredOperations, {});
+  } finally {
+    vi.useRealTimers();
+  }
+
+  const remainingOperation = await app.run(
+    async (ctx) => await ctx.db.get("auditLogOperations", auditBatchId),
+  );
+
+  expect(remainingOperation).toBeNull();
+
+  const { page } = await admin.query(api.auditLog.listPage, {
+    filters: { order: "desc" },
+    paginationOpts,
+  });
+
+  expect(page.map(({ action }) => action)).toEqual(["Requested badge printing"]);
+});
+
+test("opposite discount changes cannot be appended to the same operation", async () => {
+  const { app, admin, event } = await auditFixture();
+
+  const discountCodeId = await app.run(
+    async (ctx) =>
+      await ctx.db.insert("discountCodes", {
+        eventId: event._id,
+        code: "SWITCH",
+        type: "percent",
+        value: 10,
+        usedCount: 0,
+        active: false,
+        updatedAt: Date.now(),
+      }),
+  );
+
+  const auditBatchId = await admin.mutation(api.auditLog.beginOperation, { batches: 2 });
+  const args = { auditBatchId, discountCodeIds: [discountCodeId] };
+
+  await admin.mutation(api.discountCodes.setActiveMany, { ...args, active: true });
+  await expect(
+    admin.mutation(api.discountCodes.setActiveMany, { ...args, active: false }),
+  ).rejects.toThrow("Audit operation does not match this action");
+
+  const discount = await app.run(async (ctx) => await ctx.db.get("discountCodes", discountCodeId));
+
+  expect(discount?.active).toBe(true);
 });

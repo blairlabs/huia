@@ -315,7 +315,10 @@ export const removeMany = bulkMemberMutation({
 
 export const setActiveMany = bulkMemberMutation({
   permission: "discounts:manage",
-  audit: { action: "Changed discount code availability", table: "discountCodes" },
+  audit: {
+    table: "discountCodes",
+    byActive: { true: "Enabled discount codes", false: "Disabled discount codes" },
+  },
   args: {
     discountCodeIds: v.array(v.id("discountCodes")),
     active: v.boolean(),

@@ -51,26 +51,7 @@ const ROLE_PERMISSION_SETS: Record<MembershipRole, ReadonlySet<Permission>> = {
 };
 
 export const permissionValidator = v.union(
-  v.literal("org:read"),
-  v.literal("org:manage"),
-  v.literal("access:manage"),
-  v.literal("allowlist:manage"),
-  v.literal("notifications:manage"),
-  v.literal("analytics:read"),
-  v.literal("events:read"),
-  v.literal("events:read-drafts"),
-  v.literal("events:manage"),
-  v.literal("participants:read"),
-  v.literal("participants:manage"),
-  v.literal("payments:read"),
-  v.literal("waitlist:manage"),
-  v.literal("discounts:manage"),
-  v.literal("campaigns:manage"),
-  v.literal("badges:manage"),
-  v.literal("check-in:read"),
-  v.literal("check-in:perform"),
-  v.literal("check-in:undo"),
-  v.literal("badges:reprint"),
+  ...PERMISSIONS.map((permission) => v.literal(permission)),
 ) satisfies Validator<Permission, "required", string>;
 
 export type CurrentAccess =

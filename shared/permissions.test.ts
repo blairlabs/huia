@@ -5,6 +5,7 @@ import {
   accessHasPermission,
   hasPermission,
   membershipRoleLabel,
+  permissionValidator,
   type Permission,
 } from "@/shared/permissions";
 
@@ -32,6 +33,10 @@ describe("permissions", () => {
         expectedHelperPermissions.includes(permission),
       );
     }
+  });
+
+  it("validates exactly the defined permissions", () => {
+    expect(permissionValidator.members.map((member) => member.value)).toEqual([...PERMISSIONS]);
   });
 
   it("evaluates CurrentAccess discriminated unions without boolean blindness", () => {

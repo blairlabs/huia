@@ -53,7 +53,7 @@ function AuditTargets({ targets }: { targets: Entry["targets"] }) {
   return (
     <>
       {targets.map((target) => (
-        <div key={target.id} className="min-w-0 rounded-lg border bg-background px-4 py-3">
+        <div key={target.id} className="min-w-0 border-t pt-3 first:border-t-0 first:pt-0">
           <p className="break-words text-sm font-medium">{target.label}</p>
           <Text variant="caption" className="break-all font-mono">
             {target.id}

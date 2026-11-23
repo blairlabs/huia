@@ -395,7 +395,7 @@ export default defineSchema({
     .index("by_stripe_session", ["stripeSessionId"])
     .index("by_stripe_payment_intent", ["stripePaymentIntentId"])
     .index("by_status_and_expiry", ["status", "expiresAt"])
-    // eslint-disable-next-line @convex-dev/no-duplicate-indexes -- by_event_and_status lists Payments in creation order; by_event_and_status_and_expiry finds lapsed holds by expiry.
+    // eslint-disable-next-line @convex-dev/no-duplicate-indexes -- by_event_and_status lists Payments in creation order; by_event_and_status_and_expiry finds lapsed holds by expiry; by_event_and_status_and_refund lists one refund outcome.
     .index("by_event_and_status", ["eventId", "status"])
     .index("by_event_and_status_and_expiry", ["eventId", "status", "expiresAt"])
     .index("by_event_and_status_and_refund", ["eventId", "status", "detail.refund.kind"])
@@ -412,7 +412,7 @@ export default defineSchema({
     updatedAt: v.number(),
   })
     .index("by_stripe_dispute_id", ["stripeDisputeId"])
-    .index("by_checkout_and_status", ["checkoutId", "status"]),
+    .index("by_checkout_and_status_and_updated_at", ["checkoutId", "status", "updatedAt"]),
 
   printableTemplates: defineTable({
     eventId: v.id("events"),

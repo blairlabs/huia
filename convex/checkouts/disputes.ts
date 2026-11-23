@@ -34,7 +34,7 @@ async function canDecideDispute(
     ).map((status) =>
       ctx.db
         .query("paymentDisputes")
-        .withIndex("by_checkout_and_status", (q) =>
+        .withIndex("by_checkout_and_status_and_updated_at", (q) =>
           q.eq("checkoutId", checkoutId).eq("status", status),
         )
         .first(),

@@ -688,6 +688,36 @@ test("closing the Ticket handoff closes only that flag", async () => {
   expect(closed.effects).toEqual([]);
 });
 
+test("the latest refund outcome wins and notifies again", async () => {
+  const ids = await checkoutIds();
+  const checkoutEvents = events(ids);
+
+  const succeededDoc = checkoutDoc(ids, {
+    status: "refunded",
+    detail: { kind: "refunded", refund: { kind: "succeeded", at: NOW } },
+  });
+
+  const failed = allowedTransition(
+    transitionCheckout(deriveCheckoutState(succeededDoc, NOW), checkoutEvents["refund-failed"]),
+  );
+
+  expect(failed.fields).toEqual({
+    detail: { kind: "refunded", refund: { kind: "failed", at: NOW } },
+    updatedAt: NOW,
+  });
+  expect(failed.effects).toEqual([{ type: "notifyRefund", outcome: "refund_failed" }]);
+
+  const recovered = allowedTransition(
+    transitionCheckout(failed.state, checkoutEvents["refund-succeeded"]),
+  );
+
+  expect(recovered.fields).toEqual({
+    detail: { kind: "refunded", refund: { kind: "succeeded", at: NOW } },
+    updatedAt: NOW,
+  });
+  expect(recovered.effects).toEqual([{ type: "notifyRefund", outcome: "refunded" }]);
+});
+
 test("recording a refund outcome notifies once and then stays idempotent", async () => {
   const ids = await checkoutIds();
   const checkoutEvents = events(ids);

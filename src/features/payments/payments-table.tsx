@@ -222,7 +222,7 @@ export function PaymentsDataTable({
     <Stack gap={6}>
       <Stack gap={1}>
         <Text variant="title">Payments</Text>
-        <Text variant="muted">Track Checkouts, refunds, and disputes.</Text>
+        <Text variant="muted">Track checkouts, refunds, and disputes.</Text>
       </Stack>
       <DataTablePage
         toolbar={

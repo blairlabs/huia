@@ -46,7 +46,9 @@ async function latestDisputeWithStatus(
 ) {
   return await ctx.db
     .query("paymentDisputes")
-    .withIndex("by_checkout_and_status", (q) => q.eq("checkoutId", checkoutId).eq("status", status))
+    .withIndex("by_checkout_and_status_and_updated_at", (q) =>
+      q.eq("checkoutId", checkoutId).eq("status", status),
+    )
     .order("desc")
     .first();
 }

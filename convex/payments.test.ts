@@ -329,7 +329,7 @@ test("the Disputed filter lists each disputed Checkout once in Checkout order", 
   }
 });
 
-test("a refund filter fills its page past refunds in other states", async () => {
+test("each refund filter reads only its refund outcome", async () => {
   const { t, event, asAdmin } = await seedLedger();
 
   for (const email of ["refunding-1@example.com", "refunding-2@example.com"]) {
@@ -353,6 +353,27 @@ test("a refund filter fills its page past refunds in other states", async () => 
 
   expect(emailsAndStates(page)).toEqual(["refund@example.com refund-failed"]);
   expect(isDone).toBe(true);
+
+  const refunding = await asAdmin.query(api.payments.listPage, {
+    eventId: event._id,
+    filter: "refunding",
+    order: "desc",
+    paginationOpts: FIRST_PAGE,
+  });
+
+  expect(emailsAndStates(refunding.page)).toEqual([
+    "refunding-2@example.com refunding",
+    "refunding-1@example.com refunding",
+  ]);
+
+  const refunded = await asAdmin.query(api.payments.listPage, {
+    eventId: event._id,
+    filter: "refunded",
+    order: "desc",
+    paginationOpts: FIRST_PAGE,
+  });
+
+  expect(refunded.page).toEqual([]);
 });
 
 test("an open Payment dispute outranks a newer won one on the same Checkout", async () => {
@@ -388,5 +409,47 @@ test("an open Payment dispute outranks a newer won one on the same Checkout", as
   expect(page[0]).toMatchObject({
     attendeeEmail: "paid@example.com",
     disputeStatus: "needs_response",
+  });
+});
+
+test("the dispute badge follows the most recently updated dispute within a status", async () => {
+  const { t, event, asAdmin } = await seedLedger();
+
+  const paid = await t.run(
+    async (ctx) =>
+      await ctx.db
+        .query("checkoutSessions")
+        .withIndex("by_event_and_status", (q) =>
+          q.eq("eventId", event._id).eq("status", "completed"),
+        )
+        .unique(),
+  );
+
+  if (!paid) throw new Error("Expected a completed Checkout");
+
+  for (const [stripeDisputeId, status] of [
+    ["dp_older_review", "under_review"],
+    ["dp_newer_response", "needs_response"],
+    ["dp_paid", "under_review"],
+  ] as const) {
+    vi.advanceTimersByTime(1_000);
+    await t.mutation(internal.checkouts.disputes.recordDispute, {
+      stripeDisputeId,
+      checkoutId: paid._id,
+      status,
+      amountCents: 500,
+    });
+  }
+
+  const { page } = await asAdmin.query(api.payments.listPage, {
+    eventId: event._id,
+    filter: "disputed",
+    order: "desc",
+    paginationOpts: FIRST_PAGE,
+  });
+
+  expect(page[0]).toMatchObject({
+    attendeeEmail: "paid@example.com",
+    disputeStatus: "under_review",
   });
 });

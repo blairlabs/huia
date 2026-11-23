@@ -183,6 +183,7 @@ function auditColumns(
     },
     {
       id: "details",
+      meta: { className: "w-12" },
       enableHiding: false,
       cell: ({ row }) => {
         const entry = row.original;

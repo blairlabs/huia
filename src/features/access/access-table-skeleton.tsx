@@ -3,26 +3,27 @@ import { Skeleton } from "@/components/ui/skeleton";
 import { Row, Stack } from "@/components/layout";
 import { TableSkeleton } from "@/components/skeletons/table-skeleton";
 
-function MemberCellSkeleton() {
+function NameCellSkeleton() {
   return (
     <Row gap={2}>
       <Skeleton className="size-7 rounded-full" />
-      <Stack gap={0}>
-        <LineSkeleton className="text-sm font-medium w-32" />
-        <LineSkeleton className="text-sm text-muted-foreground w-44" />
-      </Stack>
+      <LineSkeleton className="text-sm font-medium w-32" />
     </Row>
   );
 }
 
-function AccessBadgeCellSkeleton() {
-  return <Skeleton className="h-5 w-20 rounded-4xl" />;
+function EmailCellSkeleton() {
+  return <LineSkeleton className="text-sm text-muted-foreground w-44" />;
+}
+
+function RoleBadgeCellSkeleton() {
+  return <Skeleton className="h-5 w-16 rounded-sm" />;
 }
 
 function AccessActionsCellSkeleton() {
   return (
     <Row gap={1} className="justify-end">
-      <Skeleton className="h-7 w-20 rounded-lg" />
+      <Skeleton className="size-7 rounded-lg" />
     </Row>
   );
 }
@@ -42,18 +43,23 @@ export function AccessTableSkeleton() {
           framed
           columns={[
             {
-              id: "person",
-              header: <LineSkeleton className="text-sm font-medium w-16" />,
-              cell: MemberCellSkeleton,
+              id: "name",
+              header: <LineSkeleton className="text-sm font-medium w-14" />,
+              cell: NameCellSkeleton,
             },
             {
-              id: "access",
+              id: "email",
               header: <LineSkeleton className="text-sm font-medium w-14" />,
-              cell: AccessBadgeCellSkeleton,
+              cell: EmailCellSkeleton,
+            },
+            {
+              id: "role",
+              header: <LineSkeleton className="text-sm font-medium w-12" />,
+              cell: RoleBadgeCellSkeleton,
             },
             {
               id: "actions",
-              className: "w-24",
+              className: "w-12",
               cell: AccessActionsCellSkeleton,
             },
           ]}

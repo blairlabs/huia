@@ -32,6 +32,8 @@ Three scoped exceptions keep the anti-slop rules out of code whose whole job is 
 
 Bound every Convex query with `.take()`, `.paginate()` or `toCappedList`. Disable `no-collect-in-query` only for a child collection that is small by construction, and say why.
 
+## Convex
+
 <!-- convex-ai-start -->
 
 This project uses [Convex](https://convex.dev) as its backend.
@@ -45,6 +47,12 @@ Convex agent skills for common tasks can be installed by running
 `npx convex ai-files install`.
 
 <!-- convex-ai-end -->
+
+# Git forge
+
+This project uses a two-way synced mirror with GitCafe.
+
+If `origin` is git.cafe, push to `origin`, open and track PRs with `cafe` and their git.cafe URLs, and keep `gh` for merging.
 
 ## Agent skills
 

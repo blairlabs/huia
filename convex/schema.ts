@@ -170,6 +170,12 @@ export const notificationEmailPurpose = v.union(
 
 export const paymentDisputeStatus = zodToConvex(disputeStatusSchema);
 
+const checkoutDiscount = v.object({
+  codeId: v.id("discountCodes"),
+  code: v.string(),
+  amountCents: v.number(),
+});
+
 const checkoutDetail = v.union(
   v.object({
     kind: v.literal("pending"),
@@ -186,7 +192,11 @@ const checkoutDetail = v.union(
   v.object({ kind: v.literal("expired") }),
   v.object({
     kind: v.literal("refunded"),
-    refundedAt: v.optional(v.number()),
+    refund: v.union(
+      v.object({ kind: v.literal("pending") }),
+      v.object({ kind: v.literal("succeeded"), at: v.number() }),
+      v.object({ kind: v.literal("failed"), at: v.number() }),
+    ),
   }),
 );
 
@@ -351,8 +361,9 @@ export default defineSchema({
     eventId: v.id("events"),
     attendeeName: v.string(),
     attendeeEmail: v.string(),
+    searchText: v.string(),
     fieldValues,
-    discountCodeId: v.optional(v.id("discountCodes")),
+    discount: v.optional(checkoutDiscount),
     amountCents: v.number(),
     status: v.union(
       v.literal("pending"),
@@ -370,20 +381,27 @@ export default defineSchema({
     ),
     stripeSessionId: v.optional(v.string()),
     stripePaymentIntentId: v.optional(v.string()),
-    refundFailedAt: v.optional(v.number()),
+    disputed: v.optional(v.literal(true)),
     submissionKey: v.string(),
     stripeExpiresAt: v.number(),
     expiresAt: v.number(),
     updatedAt: v.number(),
   })
+    // eslint-disable-next-line @convex-dev/no-duplicate-indexes -- by_event lists an Event's Checkouts by creation time; the longer indexes filter by email, status, or refund outcome.
+    .index("by_event", ["eventId"])
     .index("by_event_and_email", ["eventId", "attendeeEmail"])
     .index("by_event_and_deleted_org", ["eventId", "deletedEvent.orgId"])
     .index("by_submission_key", ["submissionKey"])
     .index("by_stripe_session", ["stripeSessionId"])
     .index("by_stripe_payment_intent", ["stripePaymentIntentId"])
     .index("by_status_and_expiry", ["status", "expiresAt"])
+    // eslint-disable-next-line @convex-dev/no-duplicate-indexes -- by_event_and_status lists Payments in creation order; by_event_and_status_and_expiry finds lapsed holds by expiry; by_event_and_status_and_refund lists one refund outcome.
+    .index("by_event_and_status", ["eventId", "status"])
     .index("by_event_and_status_and_expiry", ["eventId", "status", "expiresAt"])
-    .index("by_event_and_refund_failed_at", ["eventId", "refundFailedAt"]),
+    .index("by_event_and_status_and_refund", ["eventId", "status", "detail.refund.kind"])
+    .index("by_event_and_disputed", ["eventId", "disputed"])
+    .index("by_completed_registration", ["detail.registrationId"])
+    .searchIndex("search_text", { searchField: "searchText", filterFields: ["eventId"] }),
 
   paymentDisputes: defineTable({
     stripeDisputeId: v.string(),
@@ -394,7 +412,7 @@ export default defineSchema({
     updatedAt: v.number(),
   })
     .index("by_stripe_dispute_id", ["stripeDisputeId"])
-    .index("by_checkout_and_status", ["checkoutId", "status"]),
+    .index("by_checkout_and_status_and_updated_at", ["checkoutId", "status", "updatedAt"]),
 
   printableTemplates: defineTable({
     eventId: v.id("events"),

@@ -2,6 +2,7 @@ import { Card, CardPanel, CardHeader, CardTitle } from "@/components/ui/card";
 import NumberFlow, { type Format } from "@number-flow/react";
 import type { ReactNode } from "react";
 import { LineSkeleton } from "@/components/line-skeleton";
+import { APP_LOCALE } from "@/shared/locale";
 
 export function StatCard({
   label,
@@ -29,7 +30,7 @@ export function StatCard({
         ) : (
           <p className="text-3xl font-semibold tabular-nums">
             {value === undefined ? null : (
-              <NumberFlow value={value} format={format} suffix={suffix} />
+              <NumberFlow value={value} format={format} suffix={suffix} locales={APP_LOCALE} />
             )}
           </p>
         )}

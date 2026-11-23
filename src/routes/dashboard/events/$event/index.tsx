@@ -23,6 +23,13 @@ function EventOverview() {
   const { eventId, event } = useEvent();
   const { data: stats } = useQuery(convexQuery(api.analytics.forEvent, { eventId }));
 
+  const { data: revenue } = useQuery(
+    convexQuery(
+      api.payments.revenueForEvent,
+      event && event.ticketPriceCents > 0 ? { eventId } : "skip",
+    ),
+  );
+
   const { data: refunds } = useQuery(
     convexQuery(api.checkouts.lifecycle.refundFailuresForEvent, { eventId }),
   );
@@ -57,7 +64,12 @@ function EventOverview() {
 
       {refunds ? <RefundFailuresAlert {...refunds} timeZone={org.timeZone} /> : null}
 
-      <EventStats stats={stats} capacity={event.capacity} />
+      <EventStats
+        stats={stats}
+        capacity={event.capacity}
+        showRevenue={event.ticketPriceCents > 0}
+        revenue={revenue}
+      />
     </Stack>
   );
 }

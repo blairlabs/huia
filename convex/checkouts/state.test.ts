@@ -64,6 +64,7 @@ function checkoutDoc(
     attendeeEmail: "ana@example.com",
     fieldValues: {},
     amountCents: 2_500,
+    searchText: "",
     status: "pending",
     detail: { kind: "pending", seatHeld: false, discountReserved: false },
     submissionKey: "submission_under_test",
@@ -130,7 +131,7 @@ function everyDoc(ids: CheckoutIds): Doc<"checkoutSessions">[] {
         discountReserved: true,
         attachingUntil: NOW + 1_000,
       },
-      discountCodeId: ids.discountCodeId,
+      discount: { codeId: ids.discountCodeId, code: "SAVE", amountCents: 1_250 },
     }),
     checkoutDoc(ids, { expiresAt: NOW - 1_000 }),
     completedDoc(ids),
@@ -143,15 +144,17 @@ function everyDoc(ids: CheckoutIds): Doc<"checkoutSessions">[] {
       },
     }),
     checkoutDoc(ids, { status: "expired", detail: { kind: "expired" } }),
-    checkoutDoc(ids, { status: "refunded", detail: { kind: "refunded" } }),
     checkoutDoc(ids, {
       status: "refunded",
-      detail: { kind: "refunded" },
-      refundFailedAt: NOW,
+      detail: { kind: "refunded", refund: { kind: "pending" } },
     }),
     checkoutDoc(ids, {
       status: "refunded",
-      detail: { kind: "refunded", refundedAt: NOW },
+      detail: { kind: "refunded", refund: { kind: "failed", at: NOW } },
+    }),
+    checkoutDoc(ids, {
+      status: "refunded",
+      detail: { kind: "refunded", refund: { kind: "succeeded", at: NOW } },
     }),
   ];
 }
@@ -177,7 +180,7 @@ test("derives every stored Checkout field into one state", async () => {
           discountReserved: true,
           attachingUntil: NOW + 1_000,
         },
-        discountCodeId: ids.discountCodeId,
+        discount: { codeId: ids.discountCodeId, code: "SAVE", amountCents: 1_250 },
       }),
       NOW,
     ),
@@ -232,7 +235,10 @@ test("derives every stored Checkout field into one state", async () => {
   });
   expect(
     deriveCheckoutState(
-      checkoutDoc(ids, { status: "refunded", detail: { kind: "refunded" } }),
+      checkoutDoc(ids, {
+        status: "refunded",
+        detail: { kind: "refunded", refund: { kind: "pending" } },
+      }),
       NOW,
     ),
   ).toMatchObject({
@@ -244,7 +250,7 @@ test("derives every stored Checkout field into one state", async () => {
     deriveCheckoutState(
       checkoutDoc(ids, {
         status: "refunded",
-        detail: { kind: "refunded", refundedAt: NOW },
+        detail: { kind: "refunded", refund: { kind: "succeeded", at: NOW } },
       }),
       NOW,
     ),
@@ -253,8 +259,7 @@ test("derives every stored Checkout field into one state", async () => {
     deriveCheckoutState(
       checkoutDoc(ids, {
         status: "refunded",
-        detail: { kind: "refunded" },
-        refundFailedAt: NOW,
+        detail: { kind: "refunded", refund: { kind: "failed", at: NOW } },
       }),
       NOW,
     ),
@@ -318,7 +323,10 @@ test("every state applies, ignores or rejects every event", async () => {
     checkoutDoc(ids),
     completedDoc(ids),
     checkoutDoc(ids, { status: "expired", detail: { kind: "expired" } }),
-    checkoutDoc(ids, { status: "refunded", detail: { kind: "refunded" } }),
+    checkoutDoc(ids, {
+      status: "refunded",
+      detail: { kind: "refunded", refund: { kind: "pending" } },
+    }),
   ].map((doc) => deriveCheckoutState(doc, NOW));
 
   for (const state of states) {
@@ -501,7 +509,7 @@ test("completing moves the Seat hold into the Registration and opens the Ticket 
     transitionCheckout(
       deriveCheckoutState(
         checkoutDoc(ids, {
-          discountCodeId: ids.discountCodeId,
+          discount: { codeId: ids.discountCodeId, code: "SAVE", amountCents: 1_250 },
           detail: { kind: "pending", seatHeld: true, discountReserved: true },
         }),
         NOW,
@@ -535,7 +543,12 @@ test("completing moves the Seat hold into the Registration and opens the Ticket 
 
   const unreserved = allowedTransition(
     transitionCheckout(
-      deriveCheckoutState(checkoutDoc(ids, { discountCodeId: ids.discountCodeId }), NOW),
+      deriveCheckoutState(
+        checkoutDoc(ids, {
+          discount: { codeId: ids.discountCodeId, code: "SAVE", amountCents: 1_250 },
+        }),
+        NOW,
+      ),
       checkoutEvents["checkout-completed"],
     ),
   );
@@ -559,7 +572,7 @@ test("a payment that lands after expiry completes and consumes the released disc
         checkoutDoc(ids, {
           status: "expired",
           detail: { kind: "expired" },
-          discountCodeId: ids.discountCodeId,
+          discount: { codeId: ids.discountCodeId, code: "SAVE", amountCents: 1_250 },
         }),
         NOW,
       ),
@@ -586,7 +599,7 @@ test("expiring releases the Seat hold and the reserved Discount Code use", async
     transitionCheckout(
       deriveCheckoutState(
         checkoutDoc(ids, {
-          discountCodeId: ids.discountCodeId,
+          discount: { codeId: ids.discountCodeId, code: "SAVE", amountCents: 1_250 },
           detail: { kind: "pending", seatHeld: true, discountReserved: true },
         }),
         NOW,
@@ -623,7 +636,7 @@ test("refunding an overflow payment releases both holds and schedules the refund
     transitionCheckout(
       deriveCheckoutState(
         checkoutDoc(ids, {
-          discountCodeId: ids.discountCodeId,
+          discount: { codeId: ids.discountCodeId, code: "SAVE", amountCents: 1_250 },
           detail: { kind: "pending", seatHeld: true, discountReserved: true },
         }),
         NOW,
@@ -634,7 +647,7 @@ test("refunding an overflow payment releases both holds and schedules the refund
 
   expect(refunded.fields).toEqual({
     status: "refunded",
-    detail: { kind: "refunded" },
+    detail: { kind: "refunded", refund: { kind: "pending" } },
     updatedAt: NOW,
   });
   expect(refunded.state).toMatchObject({
@@ -675,12 +688,45 @@ test("closing the Ticket handoff closes only that flag", async () => {
   expect(closed.effects).toEqual([]);
 });
 
+test("the latest refund outcome wins and notifies again", async () => {
+  const ids = await checkoutIds();
+  const checkoutEvents = events(ids);
+
+  const succeededDoc = checkoutDoc(ids, {
+    status: "refunded",
+    detail: { kind: "refunded", refund: { kind: "succeeded", at: NOW } },
+  });
+
+  const failed = allowedTransition(
+    transitionCheckout(deriveCheckoutState(succeededDoc, NOW), checkoutEvents["refund-failed"]),
+  );
+
+  expect(failed.fields).toEqual({
+    detail: { kind: "refunded", refund: { kind: "failed", at: NOW } },
+    updatedAt: NOW,
+  });
+  expect(failed.effects).toEqual([{ type: "notifyRefund", outcome: "refund_failed" }]);
+
+  const recovered = allowedTransition(
+    transitionCheckout(failed.state, checkoutEvents["refund-succeeded"]),
+  );
+
+  expect(recovered.fields).toEqual({
+    detail: { kind: "refunded", refund: { kind: "succeeded", at: NOW } },
+    updatedAt: NOW,
+  });
+  expect(recovered.effects).toEqual([{ type: "notifyRefund", outcome: "refunded" }]);
+});
+
 test("recording a refund outcome notifies once and then stays idempotent", async () => {
   const ids = await checkoutIds();
   const checkoutEvents = events(ids);
 
   const pending = deriveCheckoutState(
-    checkoutDoc(ids, { status: "refunded", detail: { kind: "refunded" } }),
+    checkoutDoc(ids, {
+      status: "refunded",
+      detail: { kind: "refunded", refund: { kind: "pending" } },
+    }),
     NOW,
   );
 
@@ -689,8 +735,7 @@ test("recording a refund outcome notifies once and then stays idempotent", async
   );
 
   expect(succeeded.fields).toEqual({
-    detail: { kind: "refunded", refundedAt: NOW },
-    refundFailedAt: undefined,
+    detail: { kind: "refunded", refund: { kind: "succeeded", at: NOW } },
     updatedAt: NOW,
   });
   expect(succeeded.effects).toEqual([{ type: "notifyRefund", outcome: "refunded" }]);
@@ -700,7 +745,7 @@ test("recording a refund outcome notifies once and then stays idempotent", async
       deriveCheckoutState(
         checkoutDoc(ids, {
           status: "refunded",
-          detail: { kind: "refunded", refundedAt: NOW },
+          detail: { kind: "refunded", refund: { kind: "succeeded", at: NOW } },
         }),
         NOW,
       ),
@@ -712,8 +757,7 @@ test("recording a refund outcome notifies once and then stays idempotent", async
       deriveCheckoutState(
         checkoutDoc(ids, {
           status: "refunded",
-          detail: { kind: "refunded" },
-          refundFailedAt: NOW,
+          detail: { kind: "refunded", refund: { kind: "failed", at: NOW } },
         }),
         NOW,
       ),
@@ -723,7 +767,10 @@ test("recording a refund outcome notifies once and then stays idempotent", async
 
   const failure = allowedTransition(transitionCheckout(pending, checkoutEvents["refund-failed"]));
 
-  expect(failure.fields).toEqual({ refundFailedAt: NOW, updatedAt: NOW });
+  expect(failure.fields).toEqual({
+    detail: { kind: "refunded", refund: { kind: "failed", at: NOW } },
+    updatedAt: NOW,
+  });
   expect(failure.effects).toEqual([{ type: "notifyRefund", outcome: "refund_failed" }]);
 });
 
@@ -745,9 +792,6 @@ test("invariants are checked in one place", async () => {
       }),
     ),
   ).toBe("a reserved discount code use has no discount code");
-  expect(checkoutInvariantError(checkoutDoc(ids, { refundFailedAt: NOW }))).toBe(
-    "only a refunded checkout records a refund outcome",
-  );
 });
 
 test("applying a transition to an invalid Checkout fails loudly", async () => {

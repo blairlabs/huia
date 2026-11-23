@@ -89,13 +89,18 @@ async function insertPendingCheckout(
   const now = Date.now();
   const discountCodeId = args.discountCodeId;
 
+  const discount = discountCodeId
+    ? { codeId: discountCodeId, code: "SAVE", amountCents: 0 }
+    : undefined;
+
   const id = await ctx.db.insert("checkoutSessions", {
     eventId: event._id,
     attendeeName: "Overflow Participant",
     attendeeEmail: args.email ?? "overflow@example.com",
     fieldValues: {},
-    discountCodeId,
+    discount,
     amountCents: 2_500,
+    searchText: "",
     status: "pending",
     detail: {
       kind: "pending",
@@ -349,6 +354,7 @@ test("lapsed holds are reclaimed before declaring the Event full", async () => {
       attendeeEmail: "lapsed@example.com",
       fieldValues: {},
       amountCents: 2_500,
+      searchText: "",
       status: "pending",
       detail: { kind: "pending", seatHeld: true, discountReserved: false },
       submissionKey: nextSubmissionKey(),
@@ -589,6 +595,7 @@ test("an old pile of attempts does not hide the submission's current Seat hold",
         attendeeEmail: `old-${index}@example.com`,
         fieldValues: {},
         amountCents: 2_500,
+        searchText: "",
         status: "expired",
         detail: { kind: "expired" },
         submissionKey,
@@ -692,7 +699,7 @@ test("a refund that could not complete is recorded and surfaced to Admins", asyn
 
   const failed = await t.run(async (ctx) => await ctx.db.get("checkoutSessions", checkoutId));
   expect(failed?.status).toBe("refunded");
-  expect(failed?.refundFailedAt).toBeDefined();
+  expect(failed?.detail).toMatchObject({ kind: "refunded", refund: { kind: "failed" } });
 
   await expect(
     t.query(api.checkouts.lifecycle.refundFailuresForEvent, { eventId: event._id }),
@@ -761,9 +768,8 @@ test("the refund-failure count ignores successful refunds and clears a later suc
   const cleared = await t.run(async (ctx) => await ctx.db.get("checkoutSessions", failedId));
   expect(cleared?.detail).toMatchObject({
     kind: "refunded",
-    refundedAt: expect.any(Number),
+    refund: { kind: "succeeded", at: expect.any(Number) },
   });
-  expect(cleared?.refundFailedAt).toBeUndefined();
 
   const after = await t
     .withIdentity({ subject: admin.user.subject })
@@ -809,7 +815,7 @@ test("an overflow refund releases the Seat hold and the reserved Discount Code u
   }));
 
   expect(state.checkout?.status).toBe("refunded");
-  expect(state.checkout?.detail).toEqual({ kind: "refunded" });
+  expect(state.checkout?.detail).toEqual({ kind: "refunded", refund: { kind: "pending" } });
   expect(state.event?.heldCount).toBe(0);
   expect(state.code?.usedCount).toBe(0);
   expect(await pendingRefundJobs(t)).toHaveLength(1);

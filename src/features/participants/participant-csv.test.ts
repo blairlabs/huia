@@ -18,6 +18,8 @@ const REGISTRATION: CsvRegistration = {
   attendeeName: "Ada Lovelace",
   attendeeEmail: "ada@example.com",
   checkedIn: true,
+  amountPaidCents: 2_250,
+  discountCode: "EARLY",
   fieldValues: {
     diet: { value: "Vegan", labelSnapshot: "Diet", typeSnapshot: "text" },
     shirt: { value: false, labelSnapshot: "Shirt", typeSnapshot: "checkbox" },
@@ -27,8 +29,19 @@ const REGISTRATION: CsvRegistration = {
 describe("buildParticipantsCsv", () => {
   it("writes the participant columns in order", () => {
     expect(buildParticipantsCsv([REGISTRATION], FIELDS, TIME_ZONE)).toBe(
-      "Registration ID,Name,Email,Registered at (Pacific/Auckland),Checked in,Diet,Shirt\r\nregistration-1,Ada Lovelace,ada@example.com,2026-01-02 16:04,TRUE,Vegan,FALSE",
+      "Registration ID,Name,Email,Registered at (Pacific/Auckland),Checked in,Amount paid (NZD),Discount code,Diet,Shirt\r\nregistration-1,Ada Lovelace,ada@example.com,2026-01-02 16:04,TRUE,22.50,EARLY,Vegan,FALSE",
     );
+  });
+
+  it("leaves the payment columns blank for a registration without a checkout", () => {
+    expect(
+      buildParticipantsCsv(
+        [{ ...REGISTRATION, amountPaidCents: null, discountCode: null }],
+        FIELDS,
+        TIME_ZONE,
+        { includeHeader: false },
+      ),
+    ).toBe("registration-1,Ada Lovelace,ada@example.com,2026-01-02 16:04,TRUE,,,Vegan,FALSE");
   });
 
   it("escapes formula-shaped names with a line break and text answers", () => {
@@ -53,13 +66,13 @@ describe("buildParticipantsCsv", () => {
 
   it("leaves the header off for a later chunk", () => {
     expect(buildParticipantsCsv([REGISTRATION], FIELDS, TIME_ZONE, { includeHeader: false })).toBe(
-      "registration-1,Ada Lovelace,ada@example.com,2026-01-02 16:04,TRUE,Vegan,FALSE",
+      "registration-1,Ada Lovelace,ada@example.com,2026-01-02 16:04,TRUE,22.50,EARLY,Vegan,FALSE",
     );
   });
 
   it("writes a header for an empty table", () => {
     expect(buildParticipantsCsv([], FIELDS, TIME_ZONE)).toBe(
-      "Registration ID,Name,Email,Registered at (Pacific/Auckland),Checked in,Diet,Shirt",
+      "Registration ID,Name,Email,Registered at (Pacific/Auckland),Checked in,Amount paid (NZD),Discount code,Diet,Shirt",
     );
   });
 });

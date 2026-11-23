@@ -66,8 +66,9 @@ async function setUpRefundedCheckout() {
       attendeeEmail: "ana@example.com",
       fieldValues: {},
       amountCents: 2_500,
+      searchText: "",
       status: "refunded",
-      detail: { kind: "refunded" },
+      detail: { kind: "refunded", refund: { kind: "pending" } },
       stripeSessionId: STRIPE_SESSION_ID,
       submissionKey: nextSubmissionKey(),
       stripeExpiresAt: Math.floor(now / 1_000),
@@ -83,8 +84,8 @@ async function readCheckout(t: TestConvexApp, checkoutId: Id<"checkoutSessions">
   return await t.run(async (ctx) => await ctx.db.get("checkoutSessions", checkoutId));
 }
 
-function refundedAt(checkout: Doc<"checkoutSessions"> | null): number | undefined {
-  return checkout?.detail.kind === "refunded" ? checkout.detail.refundedAt : undefined;
+function refundOutcome(checkout: Doc<"checkoutSessions"> | null) {
+  return checkout?.detail.kind === "refunded" ? checkout.detail.refund.kind : undefined;
 }
 
 async function pendingJobs(t: TestConvexApp, name: string) {
@@ -156,8 +157,7 @@ test("records a refund Stripe settles immediately", async () => {
 
   const checkout = await readCheckout(t, checkoutId);
 
-  expect(refundedAt(checkout)).toBeDefined();
-  expect(checkout?.refundFailedAt).toBeUndefined();
+  expect(refundOutcome(checkout)).toBe("succeeded");
   expect(await pendingStatusChecks(t)).toHaveLength(0);
 });
 
@@ -177,8 +177,7 @@ test("waits for a pending refund, then records the later success", async () => {
 
   const pending = await readCheckout(t, checkoutId);
 
-  expect(refundedAt(pending)).toBeUndefined();
-  expect(pending?.refundFailedAt).toBeUndefined();
+  expect(refundOutcome(pending)).toBe("pending");
 
   const scheduled = await pendingStatusChecks(t);
 
@@ -198,8 +197,7 @@ test("waits for a pending refund, then records the later success", async () => {
 
   const settled = await readCheckout(t, checkoutId);
 
-  expect(refundedAt(settled)).toBeDefined();
-  expect(settled?.refundFailedAt).toBeUndefined();
+  expect(refundOutcome(settled)).toBe("succeeded");
 });
 
 test("waits for a pending refund, then records the later failure", async () => {
@@ -216,7 +214,7 @@ test("waits for a pending refund, then records the later failure", async () => {
       ),
   );
 
-  expect((await readCheckout(t, checkoutId))?.refundFailedAt).toBeUndefined();
+  expect(refundOutcome(await readCheckout(t, checkoutId))).toBe("pending");
 
   await t.action(
     async (ctx) =>
@@ -231,8 +229,7 @@ test("waits for a pending refund, then records the later failure", async () => {
 
   const failed = await readCheckout(t, checkoutId);
 
-  expect(failed?.refundFailedAt).toBeDefined();
-  expect(refundedAt(failed)).toBeUndefined();
+  expect(refundOutcome(failed)).toBe("failed");
 });
 
 test("records a refund Stripe rejects outright", async () => {
@@ -251,8 +248,7 @@ test("records a refund Stripe rejects outright", async () => {
 
   const failed = await readCheckout(t, checkoutId);
 
-  expect(failed?.refundFailedAt).toBeDefined();
-  expect(refundedAt(failed)).toBeUndefined();
+  expect(refundOutcome(failed)).toBe("failed");
   expect(await pendingStatusChecks(t)).toHaveLength(0);
 });
 
@@ -273,8 +269,7 @@ test("retries a refund while Stripe is not configured instead of dropping it", a
 
   const checkout = await readCheckout(t, checkoutId);
 
-  expect(refundedAt(checkout)).toBeUndefined();
-  expect(checkout?.refundFailedAt).toBeUndefined();
+  expect(refundOutcome(checkout)).toBe("pending");
   expect(await pendingJobs(t, "refundOverflowPayment")).toHaveLength(1);
 });
 
@@ -322,7 +317,7 @@ test("gives up on a refund still pending after the last status check", async () 
     const statusCheck: RefundStatusArgs = { checkoutId, refundId: "re_stuck", attempt: checks };
 
     expect(next.args).toEqual(statusCheck);
-    expect((await readCheckout(t, checkoutId))?.refundFailedAt).toBeUndefined();
+    expect(refundOutcome(await readCheckout(t, checkoutId))).toBe("pending");
 
     await t.action(async (ctx) => await runRefundStatusCheck(ctx, stuck, statusCheck));
     next = await latestScheduledRun(t, "checkRefundStatus");
@@ -330,8 +325,7 @@ test("gives up on a refund still pending after the last status check", async () 
 
   const gaveUp = await readCheckout(t, checkoutId);
 
-  expect(gaveUp?.refundFailedAt).toBeDefined();
-  expect(refundedAt(gaveUp)).toBeUndefined();
+  expect(refundOutcome(gaveUp)).toBe("failed");
   expect(checks).toBeGreaterThan(3);
   expect(waitedMs).toBeGreaterThanOrEqual(9 * 24 * 60 * 60 * 1000);
   expect(waitedMs).toBeLessThanOrEqual(11 * 24 * 60 * 60 * 1000);
@@ -352,8 +346,7 @@ test("keeps checking a pending refund through a transient Stripe error", async (
   const checkout = await readCheckout(t, checkoutId);
   const next = await latestScheduledRun(t, "checkRefundStatus");
 
-  expect(checkout?.refundFailedAt).toBeUndefined();
-  expect(refundedAt(checkout)).toBeUndefined();
+  expect(refundOutcome(checkout)).toBe("pending");
   expect(next?.args).toEqual({ checkoutId, refundId: "re_pending", attempt: 2 });
 });
 
@@ -373,7 +366,7 @@ test("retries a refund through transient Stripe errors, then records the failure
 
     if (!next || next.attempt <= (run.attempt ?? 0)) break;
 
-    expect((await readCheckout(t, checkoutId))?.refundFailedAt).toBeUndefined();
+    expect(refundOutcome(await readCheckout(t, checkoutId))).toBe("pending");
     args = { checkoutId, stripeSessionId: STRIPE_SESSION_ID, attempt: next.attempt };
     expect(next.args).toEqual(args);
   }
@@ -381,8 +374,7 @@ test("retries a refund through transient Stripe errors, then records the failure
   const gaveUp = await readCheckout(t, checkoutId);
 
   expect(attempts).toBeGreaterThan(1);
-  expect(gaveUp?.refundFailedAt).toBeDefined();
-  expect(refundedAt(gaveUp)).toBeUndefined();
+  expect(refundOutcome(gaveUp)).toBe("failed");
 });
 
 test("a transient error on the first try still refunds on the retry", async () => {
@@ -408,6 +400,5 @@ test("a transient error on the first try still refunds on the retry", async () =
 
   const refunded = await readCheckout(t, checkoutId);
 
-  expect(refundedAt(refunded)).toBeDefined();
-  expect(refunded?.refundFailedAt).toBeUndefined();
+  expect(refundOutcome(refunded)).toBe("succeeded");
 });

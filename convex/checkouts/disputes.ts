@@ -34,7 +34,7 @@ async function canDecideDispute(
     ).map((status) =>
       ctx.db
         .query("paymentDisputes")
-        .withIndex("by_checkout_and_status", (q) =>
+        .withIndex("by_checkout_and_status_and_updated_at", (q) =>
           q.eq("checkoutId", checkoutId).eq("status", status),
         )
         .first(),
@@ -140,6 +140,7 @@ export const recordDispute = internalMutation({
 
     if (existing?.checkoutId && !advancesDisputeStatus(existing.status, args.status)) return null;
     const checkoutId = args.checkoutId ?? existing?.checkoutId;
+    const checkout = checkoutId ? await ctx.db.get("checkoutSessions", checkoutId) : null;
 
     const fields = {
       stripeDisputeId: args.stripeDisputeId,
@@ -160,14 +161,12 @@ export const recordDispute = internalMutation({
       return null;
     }
 
-    const checkout = await ctx.db.get("checkoutSessions", checkoutId);
-
     if (!checkout) return null;
 
-    if (args.stripePaymentIntentId)
-      await ctx.db.patch("checkoutSessions", checkoutId, {
-        stripePaymentIntentId: args.stripePaymentIntentId,
-      });
+    await ctx.db.patch("checkoutSessions", checkoutId, {
+      disputed: true,
+      stripePaymentIntentId: args.stripePaymentIntentId ?? checkout.stripePaymentIntentId,
+    });
     const event = await ctx.db.get("events", checkout.eventId);
 
     const notificationOrgId = event?.orgId ?? checkout.deletedEvent?.orgId;

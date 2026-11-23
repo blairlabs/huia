@@ -8,7 +8,7 @@ import { hashVerificationCode, hashVerificationRequest } from "@/convex/lib/veri
 import { VERIFICATION_CODE_TTL_MS } from "@/shared/verification-code";
 import { DEFAULT_TIME_ZONE, todayInTimeZone } from "@/shared/time-zone";
 import type { MembershipRole } from "@/shared/permissions";
-import { personIndexFields } from "@/convex/lib/tablePages";
+import { personIndexFields, personSearchText } from "@/convex/lib/tablePages";
 
 export type TestConvexApp = TestConvex<typeof schema>;
 
@@ -207,14 +207,18 @@ export async function insertExpiredCheckout(
   },
 ): Promise<Doc<"checkoutSessions">> {
   const now = Date.now();
+  const attendeeEmail = `${nextFixtureKey("expired")}@example.com`;
 
   const id = await ctx.db.insert("checkoutSessions", {
     eventId: args.event._id,
     attendeeName: "Expired Participant",
-    attendeeEmail: `${nextFixtureKey("expired")}@example.com`,
+    attendeeEmail,
     fieldValues: {},
-    discountCodeId: args.discountCodeId,
+    discount: args.discountCodeId
+      ? { codeId: args.discountCodeId, code: "SAVE", amountCents: 0 }
+      : undefined,
     amountCents: args.amountCents ?? 500,
+    searchText: personSearchText("Expired Participant", attendeeEmail),
     status: "pending",
     detail: {
       kind: "pending",

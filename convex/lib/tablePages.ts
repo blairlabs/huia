@@ -4,8 +4,12 @@ import { TABLE_PAGE_SIZE } from "@/shared/table-page";
 
 const SEARCHABLE_TERM = /[\p{L}\p{N}]/u;
 
+export function personSearchText(name: string, email: string): string {
+  return `${name} ${email}`;
+}
+
 export function personIndexFields(name: string, email: string) {
-  return { nameSortKey: name.toLowerCase(), searchText: `${name} ${email}` };
+  return { nameSortKey: name.toLowerCase(), searchText: personSearchText(name, email) };
 }
 
 export function assertTablePageSize(paginationOpts: PaginationOptions): void {

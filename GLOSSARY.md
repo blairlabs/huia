@@ -123,8 +123,8 @@ A code that reduces an Event's ticket price by a percentage, by a fixed amount, 
 _Avoid_: Coupon, promo code, voucher
 
 **Checkout**:
-A paid Registration, pending, completed, expired, or refunded. Completion creates the Registration or refunds an unfulfillable payment. Free Registrations skip Checkout.
-_Avoid_: Order, cart, payment
+A paid Registration, pending, completed, expired, or refunded. Completion creates the Registration or refunds an unfulfillable payment. Free Registrations skip Checkout. Admins see them on Payments.
+_Avoid_: Order, cart
 
 **Seat hold**:
 A place reserved by a pending Checkout until it completes, expires, or is cancelled.

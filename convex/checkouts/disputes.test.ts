@@ -47,6 +47,7 @@ async function setupDispute() {
       attendeeEmail: registration.attendeeEmail,
       fieldValues: {},
       amountCents: 2500,
+      searchText: "",
       status: "completed",
       detail: {
         kind: "completed",

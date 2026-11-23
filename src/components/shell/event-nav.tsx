@@ -7,6 +7,7 @@ import {
   HourglassIcon,
   MailIcon,
   PrinterIcon,
+  ReceiptIcon,
   SettingsIcon,
   TicketPercentIcon,
   UsersIcon,
@@ -47,6 +48,12 @@ export function EventNav({ eventId }: { eventId: Id<"events"> }) {
       to: `${base}/participants`,
       icon: UsersIcon,
       permission: "participants:read",
+    },
+    {
+      label: "Payments",
+      to: `${base}/payments`,
+      icon: ReceiptIcon,
+      permission: "payments:read",
     },
     {
       label: "Waitlist",

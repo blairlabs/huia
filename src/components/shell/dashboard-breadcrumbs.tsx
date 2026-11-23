@@ -29,6 +29,7 @@ const eventSectionLabels = new Map<string, string>([
   ["communications", "Communications"],
   ["discounts", "Discount codes"],
   ["participants", "Participants"],
+  ["payments", "Payments"],
   ["printables", "Printables"],
   ["settings", "Settings"],
 ]);

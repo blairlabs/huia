@@ -34,6 +34,8 @@ export const CONFIRMATION_RESEND_DAILY_LIMIT = 5;
 
 export const CHECKOUT_ATTEMPTS_READ_LIMIT = 100;
 
+export const REVENUE_CHECKOUT_READ_LIMIT = 2_000;
+
 export const STRIPE_CUSTOM_TEXT_MAX_CHARS = 1200;
 
 export const REFUND_POLICY_CUSTOM_TEXT_PREFIX = "Refund policy: ";

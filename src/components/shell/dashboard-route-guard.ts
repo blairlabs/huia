@@ -11,6 +11,8 @@ function requiredPermissionForEventSection(section: string): Permission {
 
   if (section === "participants") return "participants:read";
 
+  if (section === "payments") return "payments:read";
+
   if (section === "waitlist") return "waitlist:manage";
 
   if (section === "discounts") return "discounts:manage";

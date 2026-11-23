@@ -1,6 +1,7 @@
 import { buildCsvTable, csvDateTimeHeader, csvFilename, formatCsvDateTime } from "@/lib/csv";
 import type { FunctionReturnType } from "convex/server";
 import type { api } from "@/convex/_generated/api";
+import { centsToPrice, CURRENCY_CODE } from "@/shared/money";
 import type { ParticipantAnswerValue } from "@/shared/participant-answers";
 
 type CsvField = {
@@ -10,7 +11,13 @@ type CsvField = {
 
 export type CsvRegistration = { _id: string } & Pick<
   FunctionReturnType<typeof api.registrations.exportByIds>[number],
-  "_creationTime" | "attendeeName" | "attendeeEmail" | "checkedIn" | "fieldValues"
+  | "_creationTime"
+  | "attendeeName"
+  | "attendeeEmail"
+  | "checkedIn"
+  | "fieldValues"
+  | "amountPaidCents"
+  | "discountCode"
 >;
 
 function csvValue(value: ParticipantAnswerValue | undefined): string {
@@ -33,6 +40,8 @@ export function buildParticipantsCsv(
     "Email",
     csvDateTimeHeader("Registered at", timeZone),
     "Checked in",
+    `Amount paid (${CURRENCY_CODE})`,
+    "Discount code",
     ...fields.map((field) => field.label),
   ];
 
@@ -42,6 +51,8 @@ export function buildParticipantsCsv(
     reg.attendeeEmail,
     formatCsvDateTime(reg._creationTime, timeZone),
     reg.checkedIn ? "TRUE" : "FALSE",
+    reg.amountPaidCents === null ? "" : centsToPrice(reg.amountPaidCents).toFixed(2),
+    reg.discountCode ?? "",
     ...fields.map((field) => csvValue(reg.fieldValues[field._id]?.value)),
   ]);
 

@@ -1,3 +1,4 @@
+import type { Format } from "@number-flow/react";
 import type { FunctionReturnType } from "convex/server";
 import { CircleAlertIcon, ExternalLinkIcon } from "lucide-react";
 import type { api } from "@/convex/_generated/api";
@@ -7,7 +8,10 @@ import { TextLink } from "@/components/text-link";
 import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
 import { Meter } from "@/components/ui/meter";
 import { formatDateTimeMinute } from "@/lib/format";
-import { formatPrice } from "@/shared/money";
+import { cn } from "@/lib/utils";
+import { centsToPrice, CURRENCY_CODE, formatPrice } from "@/shared/money";
+
+const NZD_STAT_FORMAT: Format = { style: "currency", currency: CURRENCY_CODE };
 
 type RefundFailures = FunctionReturnType<typeof api.checkouts.lifecycle.refundFailuresForEvent>;
 
@@ -74,14 +78,20 @@ export function RefundFailuresAlert({
 export function EventStats({
   stats,
   capacity,
+  showRevenue,
+  revenue,
 }: {
   stats: FunctionReturnType<typeof api.analytics.forEvent> | undefined;
   capacity: number;
+  showRevenue: boolean;
+  revenue: FunctionReturnType<typeof api.payments.revenueForEvent> | undefined;
 }) {
   const isStatsLoading = stats === undefined;
 
   return (
-    <div className="grid gap-4 sm:grid-cols-3">
+    <div
+      className={cn("grid gap-4", showRevenue ? "sm:grid-cols-2 xl:grid-cols-4" : "sm:grid-cols-3")}
+    >
       <StatCard
         label="Registrations"
         value={stats?.registrations}
@@ -105,6 +115,15 @@ export function EventStats({
         format={{ style: "percent", maximumFractionDigits: 0 }}
         loading={isStatsLoading}
       />
+      {showRevenue ? (
+        <StatCard
+          label="Revenue"
+          value={revenue ? centsToPrice(revenue.paidCents) : undefined}
+          format={NZD_STAT_FORMAT}
+          suffix={revenue?.capped ? "+" : undefined}
+          loading={revenue === undefined}
+        />
+      ) : null}
     </div>
   );
 }

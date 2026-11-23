@@ -2,8 +2,8 @@ import schema from "@/convex/schema";
 import { v, ConvexError } from "convex/values";
 import type { Doc, Id } from "@/convex/_generated/dataModel";
 import type { QueryCtx } from "@/convex/_generated/server";
-import { mutation, query } from "@/convex/_generated/server";
-import { getCurrentMembership, requireAdmin, requireOrganization } from "@/convex/lib/auth";
+import { getCurrentMembership, requireAdmin } from "@/convex/lib/auth";
+import { adminMutation, adminQuery, publicQuery } from "@/convex/lib/functions";
 import { CAPPED_LIST_READ_LIMIT, toCappedList } from "@/shared/capped-list";
 import { grantAdminMembership, revokeAdminMembership } from "@/convex/lib/memberships";
 import {
@@ -11,7 +11,7 @@ import {
   scheduleEventNotification,
 } from "@/convex/notifications/notificationTriggers";
 
-export const current = query({
+export const current = publicQuery({
   args: {},
   handler: async (ctx): Promise<boolean> => {
     const membership = await getCurrentMembership(ctx);
@@ -20,36 +20,32 @@ export const current = query({
   },
 });
 
-export const listPeople = query({
+export const listPeople = adminQuery({
   args: {},
   handler: async (ctx) => {
-    const org = await requireOrganization(ctx);
-    await requireAdmin(ctx, org._id);
     const overRead = await ctx.db.query("users").order("desc").take(CAPPED_LIST_READ_LIMIT);
     const list = toCappedList(overRead);
 
     return {
       ...list,
-      rows: await peopleWithMemberships(ctx, org._id, list.rows),
+      rows: await peopleWithMemberships(ctx, ctx.org._id, list.rows),
     };
   },
 });
 
-export const grant = mutation({
+export const grant = adminMutation({
   args: { userId: v.id("users") },
   handler: async (ctx, { userId }) => {
-    const org = await requireOrganization(ctx);
-    await requireAdmin(ctx, org._id);
     const user = await ctx.db.get("users", userId);
 
     if (!user) throw new ConvexError("User not found");
 
-    const { transition } = await grantAdminMembership(ctx, org._id, userId);
+    const { transition } = await grantAdminMembership(ctx, ctx.org._id, userId);
 
     if (transition.kind !== "granted") return;
 
     await scheduleEventNotification(ctx, {
-      orgId: org._id,
+      orgId: ctx.org._id,
       kind: "membership.granted",
       person: user.name,
       url: accessDashboardUrl(),
@@ -57,7 +53,7 @@ export const grant = mutation({
   },
 });
 
-export const revoke = mutation({
+export const revoke = adminMutation({
   args: { membershipId: v.id("memberships") },
   handler: async (ctx, { membershipId }) => {
     const target = await ctx.db.get("memberships", membershipId);
@@ -82,7 +78,7 @@ export const revoke = mutation({
   },
 });
 
-export const exportPage = query({
+export const exportPage = adminQuery({
   args: {
     paginationOpts: v.object({ numItems: v.number(), cursor: v.union(v.string(), v.null()) }),
   },
@@ -97,16 +93,13 @@ export const exportPage = query({
     continueCursor: v.string(),
   }),
   handler: async (ctx, { paginationOpts }) => {
-    const org = await requireOrganization(ctx);
-    await requireAdmin(ctx, org._id);
-
     if (paginationOpts.numItems > 500)
       throw new ConvexError("Cannot export more than 500 people at once");
 
     const result = await ctx.db.query("users").order("desc").paginate(paginationOpts);
 
     return {
-      page: await peopleWithMemberships(ctx, org._id, result.page),
+      page: await peopleWithMemberships(ctx, ctx.org._id, result.page),
       isDone: result.isDone,
       continueCursor: result.continueCursor,
     };

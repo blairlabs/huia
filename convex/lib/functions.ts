@@ -1,0 +1,478 @@
+import {
+  customAction,
+  customCtx,
+  customMutation,
+  customQuery,
+} from "convex-helpers/server/customFunctions";
+import { zCustomMutation } from "convex-helpers/server/zod4";
+import type {
+  ArgsArrayToObject,
+  RegisteredAction,
+  RegisteredMutation,
+  RegisteredQuery,
+  ValidatorTypeToReturnType,
+} from "convex/server";
+import {
+  ConvexError,
+  v,
+  type ObjectType,
+  type PropertyValidators,
+  type Validator,
+  type Value,
+} from "convex/values";
+import { internal } from "@/convex/_generated/api";
+import {
+  action,
+  mutation,
+  query,
+  type ActionCtx,
+  type MutationCtx,
+  type QueryCtx,
+} from "@/convex/_generated/server";
+import {
+  requireAdminContext,
+  requireIdentity,
+  requireUser,
+  type AdminContext,
+} from "@/convex/lib/auth";
+import type {
+  ResolvedTicket,
+  SubmissionCodeVerification,
+  VerifiedSubmissionContext,
+} from "@/convex/lib/functionGuards";
+import { assertLocalDeployment, isLocalDeployment } from "@/convex/lib/localMode";
+import type { VerificationCodeRejected } from "@/convex/lib/verificationCodes";
+import { validationError } from "@/convex/lib/zodMutations";
+import { personEmailSchema } from "@/shared/person";
+import { verificationCodeSchema } from "@/shared/verification-code";
+
+export const PUBLIC_IDENTIFIER_MAX_CHARS = 256;
+export const PUBLIC_STRING_ARG_MAX_CHARS = 10_000;
+export const PUBLIC_ARGS_TOTAL_CHARS = 32_768;
+
+const INPUT_TOO_LONG_MESSAGE = "Input is too long";
+
+function isStringValue(value: Value | undefined): value is string {
+  return typeof value === "string";
+}
+
+function isValueRecord(value: Value | undefined): value is Record<string, Value | undefined> {
+  return (
+    typeof value === "object" &&
+    value !== null &&
+    !Array.isArray(value) &&
+    !(value instanceof ArrayBuffer)
+  );
+}
+
+function countBoundedStrings(value: Value | undefined, total: { chars: number }): void {
+  if (value === undefined || value === null) return;
+
+  if (isStringValue(value)) {
+    if (value.length > PUBLIC_STRING_ARG_MAX_CHARS) {
+      throw new ConvexError(INPUT_TOO_LONG_MESSAGE);
+    }
+
+    total.chars += value.length;
+
+    if (total.chars > PUBLIC_ARGS_TOTAL_CHARS) {
+      throw new ConvexError(INPUT_TOO_LONG_MESSAGE);
+    }
+
+    return;
+  }
+
+  if (Array.isArray(value)) {
+    for (const item of value) countBoundedStrings(item, total);
+
+    return;
+  }
+
+  if (!isValueRecord(value)) return;
+
+  for (const [key, entry] of Object.entries(value)) {
+    if (key.length > PUBLIC_IDENTIFIER_MAX_CHARS) {
+      throw new ConvexError(INPUT_TOO_LONG_MESSAGE);
+    }
+
+    total.chars += key.length;
+
+    if (total.chars > PUBLIC_ARGS_TOTAL_CHARS) {
+      throw new ConvexError(INPUT_TOO_LONG_MESSAGE);
+    }
+
+    countBoundedStrings(entry, total);
+  }
+}
+
+export function assertPublicStringArgsBounded(args: Record<string, Value | undefined>): void {
+  countBoundedStrings(args, { chars: 0 });
+}
+
+function assertIdentifierBounded(value: string): void {
+  if (value.length > PUBLIC_IDENTIFIER_MAX_CHARS) {
+    throw new ConvexError(INPUT_TOO_LONG_MESSAGE);
+  }
+}
+
+function readArg(args: Record<string, Value | undefined>, field: string): Value | undefined {
+  return args[field];
+}
+
+function readBoundedIdentifier(args: Record<string, Value | undefined>, field: string): string {
+  const value = readArg(args, field);
+
+  if (!isStringValue(value)) throw new ConvexError(`Invalid ${field}`);
+
+  assertIdentifierBounded(value);
+
+  return value;
+}
+
+export const adminQuery = customQuery(
+  query,
+  customCtx(async (ctx) => await requireAdminContext(ctx)),
+);
+
+export const adminMutation = customMutation(
+  mutation,
+  customCtx(async (ctx) => await requireAdminContext(ctx)),
+);
+
+export const zAdminMutation = zCustomMutation(
+  mutation,
+  customCtx(async (ctx) => await requireAdminContext(ctx)),
+);
+
+export const adminAction = customAction(
+  action,
+  customCtx(async (ctx): Promise<AdminContext> => {
+    const admin: AdminContext = await ctx.runQuery(
+      internal.lib.functionGuards.requireAdminActionContext,
+      {},
+    );
+
+    return admin;
+  }),
+);
+
+export const authenticatedMutation = customMutation(
+  mutation,
+  customCtx(async (ctx) => ({ identity: await requireIdentity(ctx) })),
+);
+
+export const userMutation = customMutation(
+  mutation,
+  customCtx(async (ctx) => ({ user: await requireUser(ctx) })),
+);
+
+export const zUserMutation = zCustomMutation(
+  mutation,
+  customCtx(async (ctx) => ({ user: await requireUser(ctx) })),
+);
+
+type LocalDevMutationExtra = {
+  message?: string;
+};
+
+export const localDevMutation = customMutation(
+  mutation,
+  customCtx((_ctx, extra: LocalDevMutationExtra) => {
+    assertLocalDeployment(extra.message ?? "This function only runs on a local Convex backend");
+
+    return {};
+  }),
+);
+
+export function localDevQuery<ArgsValidator extends PropertyValidators, ReturnValue>(config: {
+  args: ArgsValidator;
+  handler: (ctx: QueryCtx, args: ObjectType<ArgsValidator>) => Promise<ReturnValue> | ReturnValue;
+}): RegisteredQuery<
+  "public",
+  ArgsArrayToObject<[ObjectType<ArgsValidator>]>,
+  Promise<ReturnValue | null>
+> {
+  return query({
+    args: v.object(config.args),
+    handler: async (ctx, args): Promise<ReturnValue | null> => {
+      if (!isLocalDeployment()) return null;
+
+      return await config.handler(ctx, args);
+    },
+  });
+}
+
+export function publicQuery<ArgsValidator extends PropertyValidators, ReturnValue>(config: {
+  args: ArgsValidator;
+  returns: Validator<ReturnValue, "required", string>;
+  handler: (
+    ctx: QueryCtx,
+    args: ObjectType<ArgsValidator>,
+  ) => ValidatorTypeToReturnType<ReturnValue>;
+}): RegisteredQuery<"public", ArgsArrayToObject<[ObjectType<ArgsValidator>]>, Promise<ReturnValue>>;
+export function publicQuery<ArgsValidator extends PropertyValidators, ReturnValue>(config: {
+  args: ArgsValidator;
+  handler: (ctx: QueryCtx, args: ObjectType<ArgsValidator>) => Promise<ReturnValue> | ReturnValue;
+}): RegisteredQuery<"public", ArgsArrayToObject<[ObjectType<ArgsValidator>]>, Promise<ReturnValue>>;
+export function publicQuery<ArgsValidator extends PropertyValidators, ReturnValue>(config: {
+  args: ArgsValidator;
+  returns?: Validator<ReturnValue, "required", string>;
+  handler: (
+    ctx: QueryCtx,
+    args: ObjectType<ArgsValidator>,
+  ) => ValidatorTypeToReturnType<ReturnValue>;
+}): RegisteredQuery<
+  "public",
+  ArgsArrayToObject<[ObjectType<ArgsValidator>]>,
+  Promise<ReturnValue>
+> {
+  const argsValidator = v.object(config.args);
+
+  if (config.returns === undefined) {
+    return query({
+      args: argsValidator,
+      handler: async (ctx, args) => {
+        assertPublicStringArgsBounded(args);
+
+        return await config.handler(ctx, args);
+      },
+    });
+  }
+
+  return query({
+    args: argsValidator,
+    returns: config.returns,
+    handler: async (ctx, args) => {
+      assertPublicStringArgsBounded(args);
+
+      return await config.handler(ctx, args);
+    },
+  });
+}
+
+export function publicMutation<ArgsValidator extends PropertyValidators, ReturnValue>(config: {
+  args: ArgsValidator;
+  returns: Validator<ReturnValue, "required", string>;
+  handler: (
+    ctx: MutationCtx,
+    args: ObjectType<ArgsValidator>,
+  ) => ValidatorTypeToReturnType<ReturnValue>;
+}): RegisteredMutation<
+  "public",
+  ArgsArrayToObject<[ObjectType<ArgsValidator>]>,
+  Promise<ReturnValue>
+>;
+export function publicMutation<ArgsValidator extends PropertyValidators, ReturnValue>(config: {
+  args: ArgsValidator;
+  handler: (
+    ctx: MutationCtx,
+    args: ObjectType<ArgsValidator>,
+  ) => Promise<ReturnValue> | ReturnValue;
+}): RegisteredMutation<
+  "public",
+  ArgsArrayToObject<[ObjectType<ArgsValidator>]>,
+  Promise<ReturnValue>
+>;
+export function publicMutation<ArgsValidator extends PropertyValidators, ReturnValue>(config: {
+  args: ArgsValidator;
+  returns?: Validator<ReturnValue, "required", string>;
+  handler: (
+    ctx: MutationCtx,
+    args: ObjectType<ArgsValidator>,
+  ) => ValidatorTypeToReturnType<ReturnValue>;
+}): RegisteredMutation<
+  "public",
+  ArgsArrayToObject<[ObjectType<ArgsValidator>]>,
+  Promise<ReturnValue>
+> {
+  const argsValidator = v.object(config.args);
+
+  if (config.returns === undefined) {
+    return mutation({
+      args: argsValidator,
+      handler: async (ctx, args) => {
+        assertPublicStringArgsBounded(args);
+
+        return await config.handler(ctx, args);
+      },
+    });
+  }
+
+  return mutation({
+    args: argsValidator,
+    returns: config.returns,
+    handler: async (ctx, args) => {
+      assertPublicStringArgsBounded(args);
+
+      return await config.handler(ctx, args);
+    },
+  });
+}
+
+export function publicAction<ArgsValidator extends PropertyValidators, ReturnValue>(config: {
+  args: ArgsValidator;
+  returns: Validator<ReturnValue, "required", string>;
+  handler: (
+    ctx: ActionCtx,
+    args: ObjectType<ArgsValidator>,
+  ) => ValidatorTypeToReturnType<ReturnValue>;
+}): RegisteredAction<
+  "public",
+  ArgsArrayToObject<[ObjectType<ArgsValidator>]>,
+  Promise<ReturnValue>
+>;
+export function publicAction<ArgsValidator extends PropertyValidators, ReturnValue>(config: {
+  args: ArgsValidator;
+  handler: (ctx: ActionCtx, args: ObjectType<ArgsValidator>) => Promise<ReturnValue> | ReturnValue;
+}): RegisteredAction<
+  "public",
+  ArgsArrayToObject<[ObjectType<ArgsValidator>]>,
+  Promise<ReturnValue>
+>;
+export function publicAction<ArgsValidator extends PropertyValidators, ReturnValue>(config: {
+  args: ArgsValidator;
+  returns?: Validator<ReturnValue, "required", string>;
+  handler: (
+    ctx: ActionCtx,
+    args: ObjectType<ArgsValidator>,
+  ) => ValidatorTypeToReturnType<ReturnValue>;
+}): RegisteredAction<
+  "public",
+  ArgsArrayToObject<[ObjectType<ArgsValidator>]>,
+  Promise<ReturnValue>
+> {
+  const argsValidator = v.object(config.args);
+
+  if (config.returns === undefined) {
+    return action({
+      args: argsValidator,
+      handler: async (ctx, args) => {
+        assertPublicStringArgsBounded(args);
+
+        return await config.handler(ctx, args);
+      },
+    });
+  }
+
+  return action({
+    args: argsValidator,
+    returns: config.returns,
+    handler: async (ctx, args) => {
+      assertPublicStringArgsBounded(args);
+
+      return await config.handler(ctx, args);
+    },
+  });
+}
+
+export const ticketQuery = customQuery(query, {
+  args: { accessToken: v.string() },
+  input: async (ctx, { accessToken }) => {
+    assertIdentifierBounded(accessToken);
+
+    const ticket = await ctx.db
+      .query("tickets")
+      .withIndex("by_access_token", (q) => q.eq("accessToken", accessToken))
+      .unique();
+
+    return { ctx: { ticket }, args: {} };
+  },
+});
+
+export const ticketAction = customAction(action, {
+  args: { accessToken: v.string() },
+  input: async (
+    ctx,
+    { accessToken },
+  ): Promise<{ ctx: ResolvedTicket; args: Record<string, never> }> => {
+    assertIdentifierBounded(accessToken);
+
+    const resolved: ResolvedTicket | null = await ctx.runQuery(
+      internal.lib.functionGuards.resolveTicketByAccessToken,
+      { accessToken },
+    );
+
+    if (!resolved) throw new ConvexError("Ticket not found");
+
+    return { ctx: resolved, args: {} };
+  },
+});
+
+type VerifiedSubmissionValidators = {
+  eventSlug: ReturnType<typeof v.string>;
+  verificationCode: ReturnType<typeof v.string>;
+  verificationRequest: ReturnType<typeof v.string>;
+};
+
+type VerifiedSubmissionActionCtx = ActionCtx & { verified: VerifiedSubmissionContext };
+
+export function verifiedSubmissionAction<
+  ArgsValidator extends PropertyValidators & VerifiedSubmissionValidators,
+  Result,
+>(config: {
+  args: ArgsValidator;
+  emailArg: keyof ArgsValidator & string;
+  handler: (ctx: VerifiedSubmissionActionCtx, args: ObjectType<ArgsValidator>) => Promise<Result>;
+}): RegisteredAction<
+  "public",
+  ArgsArrayToObject<[ObjectType<ArgsValidator>]>,
+  Promise<Result | VerificationCodeRejected>
+> {
+  return action({
+    args: v.object(config.args),
+    handler: async (ctx, args): Promise<Result | VerificationCodeRejected> => {
+      assertPublicStringArgsBounded(args);
+      const eventSlug = readBoundedIdentifier(args, "eventSlug");
+      const verificationCode = readBoundedIdentifier(args, "verificationCode");
+      const verificationRequest = readBoundedIdentifier(args, "verificationRequest");
+
+      const rawEmail = readArg(args, config.emailArg);
+
+      if (!isStringValue(rawEmail)) {
+        throw validationError([config.emailArg], "A valid email is required");
+      }
+
+      const parsedEmail = personEmailSchema.safeParse(rawEmail);
+
+      if (!parsedEmail.success) {
+        throw validationError(
+          [config.emailArg],
+          parsedEmail.error.issues[0]?.message ?? "A valid email is required",
+        );
+      }
+
+      const parsedCode = verificationCodeSchema.safeParse(verificationCode);
+
+      if (!parsedCode.success) {
+        throw validationError(
+          ["verificationCode"],
+          parsedCode.error.issues[0]?.message ?? "Invalid verification code",
+        );
+      }
+
+      const check: SubmissionCodeVerification = await ctx.runMutation(
+        internal.lib.functionGuards.verifySubmissionCode,
+        {
+          eventSlug,
+          email: parsedEmail.data,
+          code: parsedCode.data,
+          request: verificationRequest,
+        },
+      );
+
+      if (check.kind === "code-rejected") return check;
+
+      return await config.handler(
+        {
+          ...ctx,
+          verified: {
+            eventId: check.eventId,
+            email: check.email,
+            verificationCodeId: check.verificationCodeId,
+          },
+        },
+        args,
+      );
+    },
+  });
+}

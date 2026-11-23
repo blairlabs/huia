@@ -1,13 +1,8 @@
 import { v } from "convex/values";
 import { internal } from "@/convex/_generated/api";
-import {
-  action,
-  internalMutation,
-  internalQuery,
-  mutation,
-  query,
-} from "@/convex/_generated/server";
+import { internalMutation, internalQuery } from "@/convex/_generated/server";
 import { requireAdminOrganization } from "@/convex/lib/auth";
+import { adminAction, adminMutation, adminQuery } from "@/convex/lib/functions";
 import {
   allowlistEndpoint,
   findAllowlist,
@@ -54,11 +49,10 @@ async function upsertAllowlist(
   await ctx.db.insert("allowlists", { orgId, ...patch, revision: 0, updatedAt });
 }
 
-export const getSettings = query({
+export const getSettings = adminQuery({
   args: {},
   handler: async (ctx) => {
-    const org = await requireAdminOrganization(ctx);
-    const allowlist = await findAllowlist(ctx, org._id);
+    const allowlist = await findAllowlist(ctx, ctx.org._id);
 
     return {
       url: allowlist?.url ?? null,
@@ -68,19 +62,18 @@ export const getSettings = query({
       lastError: allowlist?.lastError ?? null,
       lastErrorAt: allowlist?.lastErrorAt ?? null,
       notifiesOnCheckFailure:
-        (await deliverableNotifications(ctx, org._id, "allowlist.check_failed")).length > 0,
+        (await deliverableNotifications(ctx, ctx.org._id, "allowlist.check_failed")).length > 0,
     };
   },
 });
 
-export const update = mutation({
+export const update = adminMutation({
   args: {
     url: v.optional(v.string()),
     refusalMessage: v.optional(v.string()),
     refusalLinkUrl: v.optional(v.string()),
   },
   handler: async (ctx, args) => {
-    const org = await requireAdminOrganization(ctx);
     const patch: Partial<Doc<"allowlists">> = {};
 
     if (args.url !== undefined) patch.url = parseOrThrow(allowlistUrlSchema, args.url);
@@ -93,17 +86,16 @@ export const update = mutation({
       patch.refusalLinkUrl = parseOrThrow(allowlistLinkUrlSchema, args.refusalLinkUrl);
     }
 
-    await upsertAllowlist(ctx, org._id, patch);
+    await upsertAllowlist(ctx, ctx.org._id, patch);
   },
 });
 
-export const regenerateSecret = mutation({
+export const regenerateSecret = adminMutation({
   args: {},
   handler: async (ctx) => {
-    const org = await requireAdminOrganization(ctx);
     const secret = newAllowlistSecret();
 
-    await upsertAllowlist(ctx, org._id, { secret });
+    await upsertAllowlist(ctx, ctx.org._id, { secret });
 
     return secret;
   },
@@ -132,8 +124,7 @@ export const recordTestResult = internalMutation({
   },
 });
 
-// eslint-disable-next-line @convex-dev/require-access-control -- authorisation runs in internal.allowlist.endpointForTest.
-export const test = action({
+export const test = adminAction({
   args: { email: v.string() },
   handler: async (ctx, args): Promise<AllowlistVerdict> => {
     const email = parseOrThrow(personEmailSchema, args.email);

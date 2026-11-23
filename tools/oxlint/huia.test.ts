@@ -14,6 +14,7 @@ const RULES = [
   "shared-module-purity",
   "render-pure",
   "single-email-path",
+  "no-raw-convex-functions",
   "require-suppression-reason",
   "no-comments",
   "route-max-lines",
@@ -313,6 +314,38 @@ await resend.status(ctx, id);
 await resend.cancelEmail(ctx, id);
 `,
   },
+  "convex/raw-builders.ts": {
+    rule: "no-raw-convex-functions",
+    source: `
+import {
+  query, // bad
+  mutation as rawMutation, // bad
+  action, // bad
+  internalQuery,
+  internalMutation,
+  internalAction,
+  httpAction,
+  env,
+  type QueryCtx,
+  type MutationCtx,
+  type ActionCtx,
+} from "@/convex/_generated/server";
+import { query as relativeQuery } from "./_generated/server"; // bad
+import * as server from "@/convex/_generated/server"; // bad
+import type { query as QueryType } from "@/convex/_generated/server";
+export { mutation } from "@/convex/_generated/server"; // bad
+export * from "@/convex/_generated/server"; // bad
+export type { QueryCtx as ExportedQueryCtx } from "@/convex/_generated/server";
+import { adminQuery, adminMutation, publicQuery } from "@/convex/lib/functions";
+`,
+  },
+  "convex/lib/functions.ts": {
+    rule: "no-raw-convex-functions",
+    source: `
+import { action, mutation, query } from "@/convex/_generated/server";
+export { action, mutation, query };
+`,
+  },
   "src/suppressions.ts": {
     rule: "require-suppression-reason",
     source: `
@@ -605,6 +638,15 @@ describe("huia oxlint rules", () => {
     expect([...messages]).toEqual([
       'Use `Alert` from `@/components/ui/alert` for messages, `FieldError` from `@/components/ui/field` (or `InlineFieldError` outside a `Field`) for field errors, or `<Text variant="error">` for a status shown in red.',
     ]);
+  });
+
+  it("no-raw-convex-functions names the guarded builders module in its message", () => {
+    const messages = diagnostics
+      .filter((d) => d.code === "huia(no-raw-convex-functions)")
+      .map((d) => d.message);
+
+    expect(messages.length).toBeGreaterThan(0);
+    expect(messages.every((message) => message.includes("@/convex/lib/functions"))).toBe(true);
   });
 
   it("reports nothing outside the fixtures it is meant for", () => {

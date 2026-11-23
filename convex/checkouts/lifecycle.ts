@@ -1,8 +1,9 @@
 import { v, ConvexError } from "convex/values";
 import { internal } from "@/convex/_generated/api";
 import type { Doc, Id } from "@/convex/_generated/dataModel";
-import { env, internalMutation, internalQuery, query } from "@/convex/_generated/server";
+import { env, internalMutation, internalQuery } from "@/convex/_generated/server";
 import type { MutationCtx, QueryCtx } from "@/convex/_generated/server";
+import { adminQuery, publicQuery } from "@/convex/lib/functions";
 import { participantAnswers } from "@/convex/schema";
 import {
   findDiscountCode,
@@ -832,7 +833,7 @@ export const markRefundFailed = internalMutation({
   },
 });
 
-export const refundFailuresForEvent = query({
+export const refundFailuresForEvent = adminQuery({
   args: { eventId: v.id("events") },
   handler: async (ctx, { eventId }) => {
     await requireEventWithMembership(ctx, eventId);
@@ -868,8 +869,7 @@ export const sweepExpired = internalMutation({
   },
 });
 
-// eslint-disable-next-line @convex-dev/require-access-control -- The unguessable Stripe checkout session id is the capability.
-export const statusBySession = query({
+export const statusBySession = publicQuery({
   args: { stripeSessionId: v.string() },
   handler: async (ctx, { stripeSessionId }) => {
     const checkout = await checkoutByStripeSession(ctx, stripeSessionId);

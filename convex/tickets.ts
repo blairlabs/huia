@@ -1,16 +1,12 @@
 import { listParticipantFields } from "@/convex/lib/participantFields";
 import { v, ConvexError } from "convex/values";
-import { internal } from "@/convex/_generated/api";
-import { action, internalQuery, mutation, query } from "@/convex/_generated/server";
 import type { Doc, Id } from "@/convex/_generated/dataModel";
 import type { MutationCtx, QueryCtx } from "@/convex/_generated/server";
 import { requireAdmin } from "@/convex/lib/auth";
 import { requireEventWithMembership } from "@/convex/lib/events";
+import { adminMutation, ticketAction, ticketQuery } from "@/convex/lib/functions";
 import { checkInTicket, undoTicketCheckIn, type CheckInOutcome } from "@/convex/lib/checkIn";
-import {
-  sendConfirmationResend,
-  type ConfirmationResendTarget,
-} from "@/convex/lib/confirmationResends";
+import { sendConfirmationResend } from "@/convex/lib/confirmationResends";
 import type { ConfirmationSendResult } from "@/shared/confirmation-email";
 import { getIconUrl } from "@/convex/organizations";
 import { eventSchedule } from "@/shared/event-schedule";
@@ -23,18 +19,10 @@ import {
   verifyTotp,
 } from "@/convex/lib/totp";
 
-async function getTicketForAccessToken(ctx: QueryCtx, accessToken: string) {
-  return await ctx.db
-    .query("tickets")
-    .withIndex("by_access_token", (q) => q.eq("accessToken", accessToken))
-    .unique();
-}
-
-// eslint-disable-next-line @convex-dev/require-access-control -- Holding the ticket access token is the only credential for the public ticket page.
-export const getByAccessToken = query({
-  args: { accessToken: v.string() },
-  handler: async (ctx, { accessToken }) => {
-    const ticket = await getTicketForAccessToken(ctx, accessToken);
+export const getByAccessToken = ticketQuery({
+  args: {},
+  handler: async (ctx) => {
+    const { ticket } = ctx;
 
     if (!ticket) return null;
     const registration = await ctx.db.get("registrations", ticket.registrationId);
@@ -76,60 +64,18 @@ export const getByAccessToken = query({
   },
 });
 
-export const resendTarget = internalQuery({
-  args: { accessToken: v.string() },
-  handler: async (ctx, { accessToken }) => {
-    const ticket = await getTicketForAccessToken(ctx, accessToken);
-
-    if (!ticket) throw new ConvexError("Ticket not found");
-    const registration = await ctx.db.get("registrations", ticket.registrationId);
-
-    if (!registration) throw new ConvexError("Registration not found");
-
-    return {
-      eventId: ticket.eventId,
-      email: registration.attendeeEmail,
-      accessToken,
-    };
-  },
+export const resendConfirmation = ticketAction({
+  args: {},
+  handler: async (ctx): Promise<ConfirmationSendResult> =>
+    await sendConfirmationResend(ctx, {
+      eventId: ctx.ticket.eventId,
+      email: ctx.registration.attendeeEmail,
+      accessToken: ctx.ticket.accessToken,
+    }),
 });
 
-// eslint-disable-next-line @convex-dev/require-access-control -- Holding the ticket access token is the only credential for the public ticket page.
-export const resendConfirmation = action({
-  args: { accessToken: v.string() },
-  handler: async (ctx, { accessToken }): Promise<ConfirmationSendResult> => {
-    const target: ConfirmationResendTarget = await ctx.runQuery(internal.tickets.resendTarget, {
-      accessToken,
-    });
-
-    return await sendConfirmationResend(ctx, target);
-  },
-});
-
-export const rollingQrTicket = internalQuery({
-  args: { accessToken: v.string() },
-  returns: v.union(
-    v.null(),
-    v.object({ ticketId: v.id("tickets"), totpSecret: v.string(), checkedIn: v.boolean() }),
-  ),
-  handler: async (ctx, { accessToken }) => {
-    const ticket = await getTicketForAccessToken(ctx, accessToken);
-
-    if (!ticket) return null;
-
-    if (ticket.restriction) return null;
-
-    return {
-      ticketId: ticket._id,
-      totpSecret: ticket.totpSecret,
-      checkedIn: ticket.checkIn.kind === "checked-in",
-    };
-  },
-});
-
-// eslint-disable-next-line @convex-dev/require-access-control -- Holding the ticket access token is the only credential for the public ticket page.
-export const issueRollingQrPayload = action({
-  args: { accessToken: v.string() },
+export const issueRollingQrPayload = ticketAction({
+  args: {},
   returns: v.object({
     payload: v.union(v.string(), v.null()),
     expiresAt: v.union(v.number(), v.null()),
@@ -137,27 +83,23 @@ export const issueRollingQrPayload = action({
   }),
   handler: async (
     ctx,
-    { accessToken },
   ): Promise<{
     payload: string | null;
     expiresAt: number | null;
     serverTime: number;
   }> => {
-    const ticket: { ticketId: Id<"tickets">; totpSecret: string; checkedIn: boolean } | null =
-      await ctx.runQuery(internal.tickets.rollingQrTicket, { accessToken });
-
-    if (!ticket) throw new ConvexError("Ticket not found");
+    if (ctx.ticket.restriction) throw new ConvexError("Ticket not found");
 
     const serverTime = Date.now();
 
-    if (ticket.checkedIn) {
+    if (ctx.ticket.checkIn.kind === "checked-in") {
       return { payload: null, expiresAt: null, serverTime };
     }
 
-    const otp = await generateTotp(ticket.totpSecret, serverTime);
+    const otp = await generateTotp(ctx.ticket.totpSecret, serverTime);
 
     return {
-      payload: rollingTicketPayload(ticket.ticketId, otp),
+      payload: rollingTicketPayload(ctx.ticket._id, otp),
       expiresAt: totpExpiresAt(serverTime),
       serverTime,
     };
@@ -204,7 +146,7 @@ function checkInResponse(outcome: CheckInOutcome) {
   };
 }
 
-export const checkInWithRollingQr = mutation({
+export const checkInWithRollingQr = adminMutation({
   args: { eventId: v.id("events"), payload: v.string() },
   handler: async (ctx, { eventId, payload }) => {
     const { ticket, event, membership } = await requireOrganiserForRollingPayload(
@@ -219,7 +161,7 @@ export const checkInWithRollingQr = mutation({
   },
 });
 
-export const checkInByTicketId = mutation({
+export const checkInByTicketId = adminMutation({
   args: { eventId: v.id("events"), ticketId: v.id("tickets") },
   handler: async (ctx, { eventId, ticketId }) => {
     const ticket = await ctx.db.get("tickets", ticketId);
@@ -235,7 +177,7 @@ export const checkInByTicketId = mutation({
   },
 });
 
-export const undoCheckIn = mutation({
+export const undoCheckIn = adminMutation({
   args: { ticketId: v.id("tickets") },
   handler: async (ctx, { ticketId }) => {
     const ticket = await ctx.db.get("tickets", ticketId);

@@ -2,10 +2,11 @@ import type { EmailEvent } from "@convex-dev/resend";
 import { v, type Infer } from "convex/values";
 import { internal } from "@/convex/_generated/api";
 import type { Doc, Id } from "@/convex/_generated/dataModel";
-import { internalMutation, mutation, query, type MutationCtx } from "@/convex/_generated/server";
+import { internalMutation, type MutationCtx } from "@/convex/_generated/server";
 import { recordEmailEvent } from "@/convex/communications/campaignDispatch";
 import { deleteTableBatch } from "@/convex/lib/batch";
-import { assertLocalDeployment, isLocalDeployment } from "@/convex/lib/localMode";
+import { localDevMutation, localDevQuery } from "@/convex/lib/functions";
+import { assertLocalDeployment } from "@/convex/lib/localMode";
 import { defineStatusMachine } from "@/shared/status-machine";
 
 const SIMULATED_SENT_AFTER_MS = 1_000;
@@ -138,21 +139,22 @@ export const simulateEvent = internalMutation({
   },
 });
 
-export const simulateProblem = mutation({
+const DEV_OUTBOX_ONLY_MESSAGE = "The dev outbox only exists on a local Convex backend";
+
+export const simulateProblem = localDevMutation({
+  message: DEV_OUTBOX_ONLY_MESSAGE,
   args: {
     outboxId: v.id("devOutbox"),
     type: v.union(v.literal("email.bounced"), v.literal("email.complained")),
   },
   handler: async (ctx, { outboxId, type }) => {
-    assertLocalDeployment("The dev outbox only exists on a local Convex backend");
     await simulateOutboxEvent(ctx, outboxId, type);
   },
 });
 
-export const list = query({
+export const list = localDevQuery({
   args: {},
   handler: async (ctx) => {
-    if (!isLocalDeployment()) return null;
     const emails = await ctx.db.query("devOutbox").order("desc").take(MAILBOX_LIMIT);
 
     return emails.map(({ _id, _creationTime, from, to, subject, status }) => ({
@@ -166,13 +168,9 @@ export const list = query({
   },
 });
 
-export const get = query({
+export const get = localDevQuery({
   args: { id: v.id("devOutbox") },
-  handler: async (ctx, { id }) => {
-    if (!isLocalDeployment()) return null;
-
-    return await ctx.db.get("devOutbox", id);
-  },
+  handler: async (ctx, { id }) => await ctx.db.get("devOutbox", id),
 });
 
 function clearBatch(ctx: MutationCtx): Promise<boolean> {
@@ -185,10 +183,10 @@ async function clearOutbox(ctx: MutationCtx) {
   }
 }
 
-export const clear = mutation({
+export const clear = localDevMutation({
+  message: DEV_OUTBOX_ONLY_MESSAGE,
   args: {},
   handler: async (ctx) => {
-    assertLocalDeployment("The dev outbox only exists on a local Convex backend");
     await clearOutbox(ctx);
   },
 });

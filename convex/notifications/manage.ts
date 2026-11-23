@@ -1,9 +1,10 @@
 import { ConvexError, v } from "convex/values";
 import { internal } from "@/convex/_generated/api";
 import type { Doc, Id } from "@/convex/_generated/dataModel";
-import { action, internalQuery, mutation, query } from "@/convex/_generated/server";
+import { internalQuery } from "@/convex/_generated/server";
 import type { MutationCtx } from "@/convex/_generated/server";
 import { requireAdminOrganization } from "@/convex/lib/auth";
+import { adminAction, adminMutation, adminQuery, zAdminMutation } from "@/convex/lib/functions";
 import {
   connectionFromNotification,
   isNotificationReadyToDeliver,
@@ -16,7 +17,7 @@ import {
   verifyNotificationEmailArgs,
   type NotificationConnectionInput,
 } from "@/shared/notification-settings";
-import { validationError, zMutation } from "@/convex/lib/zodMutations";
+import { validationError } from "@/convex/lib/zodMutations";
 import { MAX_NOTIFICATIONS_PER_ORG } from "@/convex/notifications/notificationLimits";
 import { notificationsForOrg } from "@/convex/notifications/notificationDelivery";
 import {
@@ -58,20 +59,19 @@ function clientNotification(notification: Doc<"notifications">) {
   };
 }
 
-export const list = query({
+export const list = adminQuery({
   args: {},
   handler: async (ctx) => {
-    const org = await requireAdminOrganization(ctx);
-    const notifications = await notificationsForOrg(ctx, org._id);
+    const notifications = await notificationsForOrg(ctx, ctx.org._id);
 
     return notifications.map(clientNotification);
   },
 });
 
-export const create = zMutation({
+export const create = zAdminMutation({
   args: createNotificationArgs,
   handler: async (ctx, args) => {
-    const org = await requireAdminOrganization(ctx);
+    const { org } = ctx;
     const existing = await notificationsForOrg(ctx, org._id);
 
     if (existing.length >= MAX_NOTIFICATIONS_PER_ORG) {
@@ -126,10 +126,10 @@ function emailVerificationAfterUpdate(
   );
 }
 
-export const update = zMutation({
+export const update = zAdminMutation({
   args: updateNotificationArgs,
   handler: async (ctx, args) => {
-    const org = await requireAdminOrganization(ctx);
+    const { org } = ctx;
     const existing = await ctx.db.get("notifications", args.notificationId);
 
     if (!existing || existing.orgId !== org._id) throw new ConvexError("Notification not found");
@@ -190,11 +190,10 @@ async function emailNotificationForAdmin(
   return notification;
 }
 
-export const verifyEmail = zMutation({
+export const verifyEmail = zAdminMutation({
   args: verifyNotificationEmailArgs,
   handler: async (ctx, args) => {
-    const org = await requireAdminOrganization(ctx);
-    const notification = await emailNotificationForAdmin(ctx, org._id, args.notificationId);
+    const notification = await emailNotificationForAdmin(ctx, ctx.org._id, args.notificationId);
     const now = Date.now();
 
     const transition = await applyEmailVerificationEvent(
@@ -215,12 +214,10 @@ export const verifyEmail = zMutation({
   },
 });
 
-export const resendEmailVerification = mutation({
+export const resendEmailVerification = adminMutation({
   args: { notificationId: v.id("notifications") },
   handler: async (ctx, args) => {
-    const org = await requireAdminOrganization(ctx);
-
-    const notification = await emailNotificationForAdmin(ctx, org._id, args.notificationId);
+    const notification = await emailNotificationForAdmin(ctx, ctx.org._id, args.notificationId);
     const now = Date.now();
 
     const transition = await applyEmailVerificationEvent(
@@ -236,13 +233,13 @@ export const resendEmailVerification = mutation({
   },
 });
 
-export const remove = mutation({
+export const remove = adminMutation({
   args: { notificationId: v.id("notifications") },
   handler: async (ctx, args) => {
-    const org = await requireAdminOrganization(ctx);
     const existing = await ctx.db.get("notifications", args.notificationId);
 
-    if (!existing || existing.orgId !== org._id) throw new ConvexError("Notification not found");
+    if (!existing || existing.orgId !== ctx.org._id)
+      throw new ConvexError("Notification not found");
 
     await ctx.db.delete("notifications", existing._id);
   },
@@ -272,8 +269,7 @@ export const testTarget = internalQuery({
   },
 });
 
-// eslint-disable-next-line @convex-dev/require-access-control -- internal.notifications.manage.testTarget authorises the Admin before returning the connection.
-export const sendTest = action({
+export const sendTest = adminAction({
   args: { notificationId: v.id("notifications") },
   handler: async (ctx, args) => {
     const target: NotificationTarget | null = await ctx.runQuery(

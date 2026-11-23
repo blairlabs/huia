@@ -2,10 +2,11 @@ import { advancesDisputeStatus } from "@/shared/payment-disputes";
 import { paymentDisputeStatus } from "@/convex/schema";
 import { v, ConvexError } from "convex/values";
 import { internal } from "@/convex/_generated/api";
-import { internalMutation, internalQuery, mutation, query } from "@/convex/_generated/server";
+import { internalMutation, internalQuery } from "@/convex/_generated/server";
 import type { MutationCtx, QueryCtx } from "@/convex/_generated/server";
 import type { Doc } from "@/convex/_generated/dataModel";
 import { requireEventWithMembership } from "@/convex/lib/events";
+import { adminMutation, adminQuery } from "@/convex/lib/functions";
 import { notifyCapacityChange } from "@/convex/lib/capacityChange";
 import { zonedWallClockToInstant } from "@/shared/time-zone";
 import { isEventFull } from "@/shared/seats";
@@ -217,7 +218,7 @@ export const recordDispute = internalMutation({
   },
 });
 
-export const decideDisputedTicket = mutation({
+export const decideDisputedTicket = adminMutation({
   args: { ticketId: v.id("tickets"), decision: v.union(v.literal("restore"), v.literal("void")) },
   returns: v.null(),
   handler: async (ctx, { ticketId, decision }) => {
@@ -248,7 +249,7 @@ export const decideDisputedTicket = mutation({
   },
 });
 
-export const disputedTicket = query({
+export const disputedTicket = adminQuery({
   args: { ticketId: v.id("tickets") },
   returns: v.union(v.null(), v.object({ canDecide: v.boolean(), stripeDisputeId: v.string() })),
   handler: async (ctx, { ticketId }) => {

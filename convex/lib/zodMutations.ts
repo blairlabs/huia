@@ -7,9 +7,7 @@ import {
   convexValidationErrorData,
   type ConvexValidationIssue,
 } from "@/shared/convex-error";
-import { internalMutation, mutation } from "@/convex/_generated/server";
-
-export const zMutation = zCustomMutation(mutation, NoOp);
+import { internalMutation } from "@/convex/_generated/server";
 
 export const zInternalMutation = zCustomMutation(internalMutation, NoOp);
 

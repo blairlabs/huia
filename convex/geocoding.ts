@@ -1,7 +1,5 @@
 import { ConvexError, v } from "convex/values";
-import { internal } from "@/convex/_generated/api";
-import { action, internalQuery } from "@/convex/_generated/server";
-import { requireAdminOrganization } from "@/convex/lib/auth";
+import { adminAction } from "@/convex/lib/functions";
 import {
   buildPlaceSearchUrl,
   normalisePlaceQuery,
@@ -12,13 +10,6 @@ import {
 const USER_AGENT = "Huia/1.0 (event location search; https://huia.app)";
 const REQUEST_TIMEOUT_MS = 8_000;
 const UNAVAILABLE_MESSAGE = "Location search is unavailable right now";
-
-export const assertAdmin = internalQuery({
-  args: {},
-  handler: async (ctx) => {
-    await requireAdminOrganization(ctx);
-  },
-});
 
 async function fetchPhoton(url: string): Promise<string> {
   let response: Response;
@@ -41,12 +32,9 @@ async function fetchPhoton(url: string): Promise<string> {
   }
 }
 
-// eslint-disable-next-line @convex-dev/require-access-control -- authorisation runs in internal.geocoding.assertAdmin.
-export const search = action({
+export const search = adminAction({
   args: { query: v.string() },
-  handler: async (ctx, args): Promise<PlaceResult[]> => {
-    await ctx.runQuery(internal.geocoding.assertAdmin, {});
-
+  handler: async (_ctx, args): Promise<PlaceResult[]> => {
     const query = normalisePlaceQuery(args.query);
     const body = await fetchPhoton(buildPlaceSearchUrl(query));
 

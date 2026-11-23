@@ -2,29 +2,33 @@ import { HOUR, RateLimiter } from "@convex-dev/rate-limiter";
 import { ConvexError, v } from "convex/values";
 import { components } from "@/convex/_generated/api";
 import type { Id } from "@/convex/_generated/dataModel";
-import { mutation, query } from "@/convex/_generated/server";
 import type { MutationCtx } from "@/convex/_generated/server";
-import { getCurrentUser, requireIdentity, requireUser } from "@/convex/lib/auth";
+import { getCurrentUser } from "@/convex/lib/auth";
+import {
+  authenticatedMutation,
+  publicQuery,
+  userMutation,
+  zUserMutation,
+} from "@/convex/lib/functions";
 import { ICON_MAX_BYTES, validateImageStorage } from "@/convex/lib/images";
 import { isStorageInUse, type StorageReferenceExclusion } from "@/convex/lib/storageReferences";
 import { applyIdentity } from "@/convex/lib/users";
 import { pendingUploadExpiresAt } from "@/convex/uploads";
-import { zMutation } from "@/convex/lib/zodMutations";
 import { updateProfileArgs } from "@/shared/users";
 
 const avatarUploads = new RateLimiter(components.rateLimiter, {
   avatarUploadUrl: { kind: "token bucket", rate: 10, period: HOUR, capacity: 10 },
 });
 
-export const current = query({
+export const current = publicQuery({
   args: {},
   handler: async (ctx) => await getCurrentUser(ctx),
 });
 
-export const ensureCurrent = mutation({
+export const ensureCurrent = authenticatedMutation({
   args: {},
   handler: async (ctx) => {
-    const identity = await requireIdentity(ctx);
+    const { identity } = ctx;
 
     return await applyIdentity(ctx, {
       subject: identity.subject,
@@ -35,12 +39,10 @@ export const ensureCurrent = mutation({
   },
 });
 
-export const updateProfile = zMutation({
+export const updateProfile = zUserMutation({
   args: updateProfileArgs,
   handler: async (ctx, { name }) => {
-    const user = await requireUser(ctx);
-
-    await ctx.db.patch("users", user._id, {
+    await ctx.db.patch("users", ctx.user._id, {
       name,
       nameCustomized: true,
       updatedAt: Date.now(),
@@ -72,10 +74,10 @@ function ownAvatar(userId: Id<"users">): StorageReferenceExclusion {
   return { kind: "userAvatar", userId };
 }
 
-export const generateAvatarUploadUrl = mutation({
+export const generateAvatarUploadUrl = userMutation({
   args: {},
   handler: async (ctx) => {
-    const user = await requireUser(ctx);
+    const { user } = ctx;
     const minted = await avatarUploads.limit(ctx, "avatarUploadUrl", { key: user._id });
 
     if (!minted.ok) throw new ConvexError("Too many avatar uploads. Try again later.");
@@ -108,10 +110,10 @@ export const generateAvatarUploadUrl = mutation({
   },
 });
 
-export const registerAvatarStorage = mutation({
+export const registerAvatarStorage = userMutation({
   args: { uploadId: v.id("userAvatarUploads"), storageId: v.id("_storage") },
   handler: async (ctx, { uploadId, storageId }) => {
-    const user = await requireUser(ctx);
+    const { user } = ctx;
     const upload = await ctx.db.get("userAvatarUploads", uploadId);
 
     if (!upload || upload.userId !== user._id) {
@@ -137,10 +139,10 @@ export const registerAvatarStorage = mutation({
   },
 });
 
-export const setAvatar = mutation({
+export const setAvatar = userMutation({
   args: { uploadId: v.id("userAvatarUploads"), storageId: v.id("_storage") },
   handler: async (ctx, { uploadId, storageId }) => {
-    const user = await requireUser(ctx);
+    const { user } = ctx;
     const upload = await ctx.db.get("userAvatarUploads", uploadId);
 
     if (!upload || upload.userId !== user._id || upload.pendingStorageId !== storageId) {
@@ -169,10 +171,10 @@ export const setAvatar = mutation({
   },
 });
 
-export const removeAvatar = mutation({
+export const removeAvatar = userMutation({
   args: {},
   handler: async (ctx) => {
-    const user = await requireUser(ctx);
+    const { user } = ctx;
 
     if (user.avatarStorageId) {
       await deleteAvatarStorageIfUnused(ctx, user.avatarStorageId, ownAvatar(user._id));
@@ -187,10 +189,10 @@ export const removeAvatar = mutation({
   },
 });
 
-export const cleanupAvatarUpload = mutation({
+export const cleanupAvatarUpload = userMutation({
   args: { storageId: v.id("_storage") },
   handler: async (ctx, { storageId }) => {
-    const user = await requireUser(ctx);
+    const { user } = ctx;
 
     if (user.avatarStorageId === storageId) return;
 

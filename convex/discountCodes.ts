@@ -1,8 +1,8 @@
 import { v, ConvexError } from "convex/values";
 import type { Doc, Id } from "@/convex/_generated/dataModel";
 import type { MutationCtx, QueryCtx } from "@/convex/_generated/server";
-import { mutation, query } from "@/convex/_generated/server";
 import { requireEventEditable, requireEventWithMembership } from "@/convex/lib/events";
+import { adminMutation, adminQuery, zAdminMutation } from "@/convex/lib/functions";
 import { CAPPED_LIST_READ_LIMIT, toCappedList } from "@/shared/capped-list";
 import {
   eventDashboardUrl,
@@ -17,7 +17,7 @@ import {
   updateDiscountCodeArgs,
   validityWindowError,
 } from "@/shared/discount-codes";
-import { validationError, zMutation } from "@/convex/lib/zodMutations";
+import { validationError } from "@/convex/lib/zodMutations";
 
 function normalizeCode(code: string): string {
   return code.trim().toUpperCase();
@@ -141,7 +141,7 @@ export async function releaseDiscountUseById(
   });
 }
 
-export const listForEvent = query({
+export const listForEvent = adminQuery({
   args: { eventId: v.id("events") },
   handler: async (ctx, { eventId }) => {
     await requireEventWithMembership(ctx, eventId);
@@ -156,7 +156,7 @@ export const listForEvent = query({
   },
 });
 
-export const create = zMutation({
+export const create = zAdminMutation({
   args: createDiscountCodeArgs,
   handler: async (ctx, args) => {
     const event = await requireEventEditable(ctx, args.eventId);
@@ -186,7 +186,7 @@ export const create = zMutation({
   },
 });
 
-export const update = zMutation({
+export const update = zAdminMutation({
   args: updateDiscountCodeArgs,
   handler: async (ctx, { discountCodeId, maxUses, validFrom, validUntil, ...rest }) => {
     const codeDoc = await ctx.db.get("discountCodes", discountCodeId);
@@ -248,7 +248,7 @@ export const update = zMutation({
   },
 });
 
-export const remove = mutation({
+export const remove = adminMutation({
   args: { discountCodeId: v.id("discountCodes") },
   handler: async (ctx, { discountCodeId }) => {
     const codeDoc = await ctx.db.get("discountCodes", discountCodeId);
@@ -289,7 +289,7 @@ async function requireEditableDiscountCodes(
   return codes;
 }
 
-export const removeMany = mutation({
+export const removeMany = adminMutation({
   args: { discountCodeIds: v.array(v.id("discountCodes")) },
   handler: async (ctx, { discountCodeIds }) => {
     const codes = await requireEditableDiscountCodes(ctx, discountCodeIds);
@@ -298,7 +298,7 @@ export const removeMany = mutation({
   },
 });
 
-export const setActiveMany = mutation({
+export const setActiveMany = adminMutation({
   args: {
     discountCodeIds: v.array(v.id("discountCodes")),
     active: v.boolean(),
@@ -327,7 +327,7 @@ export const setActiveMany = mutation({
   },
 });
 
-export const toggleActive = mutation({
+export const toggleActive = adminMutation({
   args: { discountCodeId: v.id("discountCodes"), active: v.boolean() },
   handler: async (ctx, { discountCodeId, active }) => {
     const codeDoc = await ctx.db.get("discountCodes", discountCodeId);

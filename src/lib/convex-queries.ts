@@ -3,12 +3,12 @@ import type { FunctionReturnType } from "convex/server";
 import { api } from "@/convex/_generated/api";
 import type { Id } from "@/convex/_generated/dataModel";
 
-export type EventDoc = NonNullable<FunctionReturnType<typeof api.events.getById>>;
+export type EventDoc = NonNullable<FunctionReturnType<typeof api.events.queries.getById>>;
 
 export type OrgDoc = NonNullable<FunctionReturnType<typeof api.organizations.get>>;
 
 export function eventByIdQuery(eventId: Id<"events"> | undefined) {
-  return convexQuery(api.events.getById, eventId ? { eventId } : "skip");
+  return convexQuery(api.events.queries.getById, eventId ? { eventId } : "skip");
 }
 
 export function currentUserQuery() {

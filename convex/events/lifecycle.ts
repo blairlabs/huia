@@ -1,0 +1,293 @@
+import { applyCheckoutEvent } from "@/convex/checkouts/transitions";
+import { v, ConvexError } from "convex/values";
+import { internal } from "@/convex/_generated/api";
+import { internalMutation } from "@/convex/_generated/server";
+import type { Doc } from "@/convex/_generated/dataModel";
+import type { MutationCtx } from "@/convex/_generated/server";
+import { memberMutation } from "@/convex/lib/functions";
+import { assertEventLifecycle, requireEventWithMembership } from "@/convex/lib/events";
+import { eventStatusTransition } from "@/shared/event-status";
+import { eventStatusFields } from "@/convex/events/edit";
+import {
+  eventDashboardUrl,
+  scheduleEventNotification,
+} from "@/convex/notifications/notificationTriggers";
+import { queueWaitlistEmails } from "@/convex/lib/waitlistEmails";
+import { cancelEmail, isEmailAlreadySentError } from "@/convex/lib/resend";
+import { countRegistrationDays } from "@/convex/lib/registrationDays";
+import { eventStatus } from "@/convex/tables/events";
+import { isStorageInUse } from "@/convex/lib/storageReferences";
+
+export const setStatus = memberMutation({
+  permission: "events:manage",
+  args: { eventId: v.id("events"), status: eventStatus },
+  handler: async (ctx, { eventId, status }) => {
+    const event = await requireEventWithMembership(ctx, eventId);
+    assertEventLifecycle(event);
+
+    const transition = eventStatusTransition(event.status, status);
+
+    if (transition.kind === "illegal") {
+      throw new ConvexError(
+        `Cannot change event status from ${transition.from} to ${transition.to}`,
+      );
+    }
+
+    if (transition.kind === "unchanged") return;
+
+    await ctx.db.patch("events", eventId, {
+      ...eventStatusFields(transition.to, event.previewToken),
+      updatedAt: Date.now(),
+    });
+
+    const updated = await ctx.db.get("events", eventId);
+
+    if (!updated) return;
+
+    if (transition.to === "accepting") {
+      await queueWaitlistEmails(ctx, updated, "registration-opened");
+    }
+
+    if (transition.to === "closed") {
+      await scheduleEventNotification(ctx, {
+        orgId: updated.orgId,
+        kind: "event.closed",
+        event: updated,
+        url: eventDashboardUrl(eventId, "settings"),
+      });
+    }
+
+    if (transition.to === "accepting") {
+      await scheduleEventNotification(ctx, {
+        orgId: updated.orgId,
+        kind: "event.registration_opened",
+        event: updated,
+        previousStatus: transition.from,
+        url: eventDashboardUrl(eventId, "settings"),
+      });
+    }
+
+    if (transition.event === "publish-to-waitlist" || transition.event === "publish-accepting") {
+      await scheduleEventNotification(ctx, {
+        orgId: updated.orgId,
+        kind: "event.published",
+        event: updated,
+        url: eventDashboardUrl(eventId, "settings"),
+      });
+    }
+  },
+});
+
+export const remove = memberMutation({
+  permission: "events:manage",
+  args: { eventId: v.id("events") },
+  handler: async (ctx, { eventId }) => {
+    await requireEventWithMembership(ctx, eventId);
+    await ctx.db.patch("events", eventId, { deletingAt: Date.now() });
+    await ctx.scheduler.runAfter(0, internal.events.lifecycle.cascadeDelete, { eventId });
+  },
+});
+
+async function cancelQueuedDelivery(ctx: MutationCtx, delivery: Doc<"emailDeliveries">) {
+  if (delivery.status !== "queued" || !delivery.resendEmailId) return;
+
+  try {
+    await cancelEmail(ctx, delivery.resendEmailId);
+  } catch (error) {
+    if (error instanceof Error && isEmailAlreadySentError(error)) return;
+
+    console.error("Could not cancel a queued email while deleting an event", {
+      deliveryId: delivery._id,
+      err: error,
+    });
+  }
+}
+
+const DELETE_BATCH = 100;
+
+export const cascadeDelete = internalMutation({
+  args: { eventId: v.id("events") },
+  handler: async (ctx, { eventId }) => {
+    const event = await ctx.db.get("events", eventId);
+
+    if (!event) return;
+
+    if (event.deletingAt === undefined)
+      await ctx.db.patch("events", eventId, { deletingAt: Date.now() });
+
+    const regs = await ctx.db
+      .query("registrations")
+      .withIndex("by_event", (q) => q.eq("eventId", eventId))
+      .take(DELETE_BATCH);
+
+    await Promise.all(regs.map((reg) => ctx.db.delete("registrations", reg._id)));
+
+    if (event) {
+      await countRegistrationDays(
+        ctx,
+        event.orgId,
+        regs.map((reg) => reg.createdDay),
+        -1,
+      );
+    }
+
+    const tickets = await ctx.db
+      .query("tickets")
+      .withIndex("by_event_and_check_in_kind", (q) => q.eq("eventId", eventId))
+      .take(DELETE_BATCH);
+
+    await Promise.all(tickets.map((ticket) => ctx.db.delete("tickets", ticket._id)));
+
+    const fields = await ctx.db
+      .query("participantFields")
+      .withIndex("by_event", (q) => q.eq("eventId", eventId))
+      .take(DELETE_BATCH);
+
+    await Promise.all(fields.map((field) => ctx.db.delete("participantFields", field._id)));
+
+    const discountCodes = await ctx.db
+      .query("discountCodes")
+      .withIndex("by_event", (q) => q.eq("eventId", eventId))
+      .take(DELETE_BATCH);
+
+    await Promise.all(discountCodes.map((code) => ctx.db.delete("discountCodes", code._id)));
+
+    const waitlistEntries = await ctx.db
+      .query("waitlistEntries")
+      .withIndex("by_event", (q) => q.eq("eventId", eventId))
+      .take(DELETE_BATCH);
+
+    await Promise.all(waitlistEntries.map((entry) => ctx.db.delete("waitlistEntries", entry._id)));
+
+    const checkoutSessions = await ctx.db
+      .query("checkoutSessions")
+      .withIndex("by_event_and_deleted_org", (q) =>
+        q.eq("eventId", eventId).eq("deletedEvent.orgId", undefined),
+      )
+      .take(DELETE_BATCH);
+
+    for (const checkout of checkoutSessions) {
+      if (checkout.status === "pending") {
+        await applyCheckoutEvent(ctx, checkout, { type: "checkout-superseded", now: Date.now() });
+      } else if (
+        checkout.status === "expired" &&
+        checkout.stripeSessionId &&
+        checkout.stripeExpiresAt * 1000 > Date.now()
+      ) {
+        await ctx.scheduler.runAfter(0, internal.checkouts.actions.expireSupersededSession, {
+          stripeSessionId: checkout.stripeSessionId,
+          stripeExpiresAt: checkout.stripeExpiresAt,
+        });
+      }
+
+      await ctx.db.patch("checkoutSessions", checkout._id, {
+        deletedEvent: { orgId: event.orgId, name: event.name, contactEmail: event.contactEmail },
+        fieldValues: {},
+      });
+    }
+
+    const sponsorUploads = await ctx.db
+      .query("badgeSponsorLogoUploads")
+      .withIndex("by_event", (q) => q.eq("eventId", eventId))
+      .take(DELETE_BATCH);
+
+    await Promise.all(
+      sponsorUploads.map(async (upload) => {
+        if (upload.pendingStorageId) {
+          await ctx.storage.delete(upload.pendingStorageId);
+        }
+
+        await ctx.db.delete("badgeSponsorLogoUploads", upload._id);
+      }),
+    );
+
+    const imageUploads = await ctx.db
+      .query("eventImageUploads")
+      .withIndex("by_event", (q) => q.eq("eventId", eventId))
+      .take(DELETE_BATCH);
+
+    await Promise.all(
+      imageUploads.map(async (upload) => {
+        if (upload.pendingStorageId) {
+          await ctx.storage.delete(upload.pendingStorageId);
+        }
+
+        await ctx.db.delete("eventImageUploads", upload._id);
+      }),
+    );
+
+    const badgeTemplate = await ctx.db
+      .query("badgeTemplates")
+      .withIndex("by_event", (q) => q.eq("eventId", eventId))
+      .unique();
+
+    if (badgeTemplate && sponsorUploads.length < DELETE_BATCH) {
+      await Promise.all(
+        badgeTemplate.sponsorLogos.map(async (logo) => {
+          if (!(await isStorageInUse(ctx, logo.storageId))) {
+            await ctx.storage.delete(logo.storageId);
+          }
+        }),
+      );
+      await ctx.db.delete("badgeTemplates", badgeTemplate._id);
+    }
+
+    const campaigns = await ctx.db
+      .query("emailCampaigns")
+      .withIndex("by_event", (q) => q.eq("eventId", eventId))
+      .take(DELETE_BATCH);
+
+    await Promise.all(
+      campaigns.map(async (campaign) => {
+        if (campaign.status === "scheduled" && campaign.dispatchFunctionId) {
+          await ctx.scheduler.cancel(campaign.dispatchFunctionId);
+        }
+
+        await ctx.db.delete("emailCampaigns", campaign._id);
+      }),
+    );
+
+    const deliveries = await ctx.db
+      .query("emailDeliveries")
+      .withIndex("by_event", (q) => q.eq("eventId", eventId))
+      .take(DELETE_BATCH);
+
+    await Promise.all(deliveries.map((delivery) => cancelQueuedDelivery(ctx, delivery)));
+    await Promise.all(deliveries.map((delivery) => ctx.db.delete("emailDeliveries", delivery._id)));
+
+    const confirmationResends = await ctx.db
+      .query("confirmationResends")
+      .withIndex("by_event", (q) => q.eq("eventId", eventId))
+      .take(DELETE_BATCH);
+
+    await Promise.all(
+      confirmationResends.map((resend) => ctx.db.delete("confirmationResends", resend._id)),
+    );
+
+    if (
+      regs.length === DELETE_BATCH ||
+      campaigns.length === DELETE_BATCH ||
+      deliveries.length === DELETE_BATCH ||
+      confirmationResends.length === DELETE_BATCH ||
+      tickets.length === DELETE_BATCH ||
+      fields.length === DELETE_BATCH ||
+      discountCodes.length === DELETE_BATCH ||
+      waitlistEntries.length === DELETE_BATCH ||
+      checkoutSessions.length === DELETE_BATCH ||
+      sponsorUploads.length === DELETE_BATCH ||
+      imageUploads.length === DELETE_BATCH
+    ) {
+      await ctx.scheduler.runAfter(0, internal.events.lifecycle.cascadeDelete, { eventId });
+
+      return;
+    }
+
+    const bannerStorageId = event?.bannerStorageId;
+
+    await ctx.db.delete("events", eventId);
+
+    if (bannerStorageId && !(await isStorageInUse(ctx, bannerStorageId))) {
+      await ctx.storage.delete(bannerStorageId);
+    }
+  },
+});

@@ -117,7 +117,7 @@ test("memberQuery, memberMutation, zMemberMutation and memberAction enforce decl
     await expect(caller.query(api.organizations.get, {})).rejects.toThrow(
       "You do not have access to this organisation",
     );
-    await expect(caller.query(api.events.getById, { eventId: event._id })).rejects.toThrow(
+    await expect(caller.query(api.events.queries.getById, { eventId: event._id })).rejects.toThrow(
       "You do not have access to this organisation",
     );
     await expect(
@@ -263,10 +263,12 @@ test("publicQuery, publicMutation and publicAction allow anonymous callers and b
   const { t, event } = await setUpBuilders();
   const overLong = "a".repeat(PUBLIC_STRING_ARG_MAX_CHARS + 1);
 
-  await expect(t.query(api.events.getPublic, { eventSlug: event.slug })).resolves.toMatchObject({
+  await expect(
+    t.query(api.events.queries.getPublic, { eventSlug: event.slug }),
+  ).resolves.toMatchObject({
     event: { slug: event.slug },
   });
-  await expect(t.query(api.events.getPublic, { eventSlug: overLong })).rejects.toThrow(
+  await expect(t.query(api.events.queries.getPublic, { eventSlug: overLong })).rejects.toThrow(
     "Input is too long",
   );
 

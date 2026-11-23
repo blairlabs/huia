@@ -77,9 +77,9 @@ test("location: null clears the label and its coordinates together", async () =>
 
   await seedLocation(t, event._id, TOWN_HALL);
 
-  await asAdmin.mutation(api.events.update, { eventId: event._id, location: null });
+  await asAdmin.mutation(api.events.edit.update, { eventId: event._id, location: null });
 
-  const updated = await asAdmin.query(api.events.getById, { eventId: event._id });
+  const updated = await asAdmin.query(api.events.queries.getById, { eventId: event._id });
 
   expect(updated?.location).toBeUndefined();
   expect(updated?.latitude).toBeUndefined();
@@ -89,14 +89,14 @@ test("location: null clears the label and its coordinates together", async () =>
 test("a label with coordinates persists both", async () => {
   const { event, asAdmin } = await setUpEvent();
 
-  await asAdmin.mutation(api.events.update, {
+  await asAdmin.mutation(api.events.edit.update, {
     eventId: event._id,
     location: "  Town Hall  ",
     latitude: TOWN_HALL.latitude,
     longitude: TOWN_HALL.longitude,
   });
 
-  const updated = await asAdmin.query(api.events.getById, { eventId: event._id });
+  const updated = await asAdmin.query(api.events.queries.getById, { eventId: event._id });
 
   expect(updated?.location).toBe("Town Hall");
   expect(updated?.latitude).toBe(TOWN_HALL.latitude);
@@ -107,7 +107,7 @@ test("one coordinate without the other is rejected", async () => {
   const { event, asAdmin } = await setUpEvent();
 
   await expect(
-    asAdmin.mutation(api.events.update, {
+    asAdmin.mutation(api.events.edit.update, {
       eventId: event._id,
       location: "Town Hall",
       latitude: TOWN_HALL.latitude,
@@ -119,7 +119,7 @@ test("out-of-range coordinates are rejected", async () => {
   const { event, asAdmin } = await setUpEvent();
 
   await expect(
-    asAdmin.mutation(api.events.update, {
+    asAdmin.mutation(api.events.edit.update, {
       eventId: event._id,
       location: "Town Hall",
       latitude: 91,
@@ -132,7 +132,7 @@ test("coordinates with an empty label are rejected", async () => {
   const { event, asAdmin } = await setUpEvent();
 
   await expect(
-    asAdmin.mutation(api.events.update, {
+    asAdmin.mutation(api.events.edit.update, {
       eventId: event._id,
       location: "   ",
       latitude: TOWN_HALL.latitude,
@@ -145,14 +145,14 @@ test("coordinates without any location label are rejected when location is omitt
   const { event, asAdmin } = await setUpEvent();
 
   await expect(
-    asAdmin.mutation(api.events.update, {
+    asAdmin.mutation(api.events.edit.update, {
       eventId: event._id,
       latitude: TOWN_HALL.latitude,
       longitude: TOWN_HALL.longitude,
     }),
   ).rejects.toThrow("Add a location name for the map pin");
 
-  const updated = await asAdmin.query(api.events.getById, { eventId: event._id });
+  const updated = await asAdmin.query(api.events.queries.getById, { eventId: event._id });
 
   expect(updated?.latitude).toBeUndefined();
   expect(updated?.longitude).toBeUndefined();
@@ -163,9 +163,9 @@ test("a changed label without coordinates clears the old coordinates", async () 
 
   await seedLocation(t, event._id, TOWN_HALL);
 
-  await asAdmin.mutation(api.events.update, { eventId: event._id, location: "Town Library" });
+  await asAdmin.mutation(api.events.edit.update, { eventId: event._id, location: "Town Library" });
 
-  const updated = await asAdmin.query(api.events.getById, { eventId: event._id });
+  const updated = await asAdmin.query(api.events.queries.getById, { eventId: event._id });
 
   expect(updated?.location).toBe("Town Library");
   expect(updated?.latitude).toBeUndefined();
@@ -177,9 +177,9 @@ test("a same-label update without coordinates keeps the coordinates", async () =
 
   await seedLocation(t, event._id, TOWN_HALL);
 
-  await asAdmin.mutation(api.events.update, { eventId: event._id, location: "  Town Hall  " });
+  await asAdmin.mutation(api.events.edit.update, { eventId: event._id, location: "  Town Hall  " });
 
-  const updated = await asAdmin.query(api.events.getById, { eventId: event._id });
+  const updated = await asAdmin.query(api.events.queries.getById, { eventId: event._id });
 
   expect(updated?.location).toBe("Town Hall");
   expect(updated?.latitude).toBe(TOWN_HALL.latitude);
@@ -190,7 +190,7 @@ test("a location label over the character cap is rejected", async () => {
   const { event, asAdmin } = await setUpEvent();
 
   await expect(
-    asAdmin.mutation(api.events.update, {
+    asAdmin.mutation(api.events.edit.update, {
       eventId: event._id,
       location: "a".repeat(201),
     }),
@@ -200,9 +200,9 @@ test("a location label over the character cap is rejected", async () => {
 test("a name is trimmed before it is saved", async () => {
   const { event, asAdmin } = await setUpEvent();
 
-  await asAdmin.mutation(api.events.update, { eventId: event._id, name: "  Autumn Meetup  " });
+  await asAdmin.mutation(api.events.edit.update, { eventId: event._id, name: "  Autumn Meetup  " });
 
-  const updated = await asAdmin.query(api.events.getById, { eventId: event._id });
+  const updated = await asAdmin.query(api.events.queries.getById, { eventId: event._id });
 
   expect(updated?.name).toBe("Autumn Meetup");
 });
@@ -211,18 +211,18 @@ test("a blank name is rejected", async () => {
   const { event, asAdmin } = await setUpEvent();
 
   await expect(
-    asAdmin.mutation(api.events.update, { eventId: event._id, name: "   " }),
+    asAdmin.mutation(api.events.edit.update, { eventId: event._id, name: "   " }),
   ).rejects.toThrow("Name is required");
 });
 
 test("create and duplicate reject a blank name", async () => {
   const { event, asAdmin } = await setUpEvent();
 
-  await expect(asAdmin.mutation(api.events.create, { name: "   " })).rejects.toThrow(
+  await expect(asAdmin.mutation(api.events.edit.create, { name: "   " })).rejects.toThrow(
     "Name is required",
   );
   await expect(
-    asAdmin.mutation(api.events.duplicate, { eventId: event._id, name: "   " }),
+    asAdmin.mutation(api.events.edit.duplicate, { eventId: event._id, name: "   " }),
   ).rejects.toThrow("Name is required");
 });
 
@@ -230,7 +230,7 @@ test("a ticket price in fractional cents is rejected", async () => {
   const { event, asAdmin } = await setUpEvent();
 
   await expect(
-    asAdmin.mutation(api.events.update, { eventId: event._id, ticketPriceCents: 1_250.5 }),
+    asAdmin.mutation(api.events.edit.update, { eventId: event._id, ticketPriceCents: 1_250.5 }),
   ).rejects.toThrow("Enter the ticket price in whole cents");
 });
 
@@ -238,7 +238,7 @@ test("an invalid contact email is rejected", async () => {
   const { event, asAdmin } = await setUpEvent();
 
   await expect(
-    asAdmin.mutation(api.events.update, {
+    asAdmin.mutation(api.events.edit.update, {
       eventId: event._id,
       contactEmail: "not-an-email",
     }),
@@ -248,12 +248,12 @@ test("an invalid contact email is rejected", async () => {
 test("a contact email is trimmed before it is saved", async () => {
   const { event, asAdmin } = await setUpEvent();
 
-  await asAdmin.mutation(api.events.update, {
+  await asAdmin.mutation(api.events.edit.update, {
     eventId: event._id,
     contactEmail: "  hello@example.com  ",
   });
 
-  const updated = await asAdmin.query(api.events.getById, { eventId: event._id });
+  const updated = await asAdmin.query(api.events.queries.getById, { eventId: event._id });
 
   expect(updated?.contactEmail).toBe("hello@example.com");
 });
@@ -262,7 +262,7 @@ test("an end date before the start date is rejected", async () => {
   const { event, asAdmin } = await setUpEvent();
 
   await expect(
-    asAdmin.mutation(api.events.update, {
+    asAdmin.mutation(api.events.edit.update, {
       eventId: event._id,
       startDate: END_DATE,
       endDate: START_DATE,
@@ -276,7 +276,7 @@ test("moving only the end date before the start date is rejected", async () => {
   await seedEventFields(t, event._id, { startDate: START_DATE, endDate: END_DATE });
 
   await expect(
-    asAdmin.mutation(api.events.update, {
+    asAdmin.mutation(api.events.edit.update, {
       eventId: event._id,
       endDate: START_DATE - DAY_MS,
     }),
@@ -289,7 +289,7 @@ test("moving only the start date after the end date is rejected", async () => {
   await seedEventFields(t, event._id, { startDate: START_DATE, endDate: END_DATE });
 
   await expect(
-    asAdmin.mutation(api.events.update, {
+    asAdmin.mutation(api.events.edit.update, {
       eventId: event._id,
       startDate: END_DATE + DAY_MS,
     }),
@@ -301,9 +301,9 @@ test("clearing the end date keeps the event on its start date", async () => {
 
   await seedEventFields(t, event._id, { startDate: START_DATE, endDate: END_DATE });
 
-  await asAdmin.mutation(api.events.update, { eventId: event._id, endDate: null });
+  await asAdmin.mutation(api.events.edit.update, { eventId: event._id, endDate: null });
 
-  const updated = await asAdmin.query(api.events.getById, { eventId: event._id });
+  const updated = await asAdmin.query(api.events.queries.getById, { eventId: event._id });
 
   expect(updated?.startDate).toBe(START_DATE);
   expect(updated?.endDate).toBeUndefined();
@@ -315,9 +315,9 @@ test("clearing the start date keeps the event on its end date", async () => {
 
   await seedEventFields(t, event._id, { startDate: START_DATE, endDate: END_DATE });
 
-  await asAdmin.mutation(api.events.update, { eventId: event._id, startDate: null });
+  await asAdmin.mutation(api.events.edit.update, { eventId: event._id, startDate: null });
 
-  const updated = await asAdmin.query(api.events.getById, { eventId: event._id });
+  const updated = await asAdmin.query(api.events.queries.getById, { eventId: event._id });
 
   expect(updated?.startDate).toBeUndefined();
   expect(updated?.endDate).toBe(END_DATE);
@@ -329,13 +329,13 @@ test("clearing both dates removes the event from dated listings", async () => {
 
   await seedEventFields(t, event._id, { startDate: START_DATE, endDate: END_DATE });
 
-  await asAdmin.mutation(api.events.update, {
+  await asAdmin.mutation(api.events.edit.update, {
     eventId: event._id,
     startDate: null,
     endDate: null,
   });
 
-  const updated = await asAdmin.query(api.events.getById, { eventId: event._id });
+  const updated = await asAdmin.query(api.events.queries.getById, { eventId: event._id });
 
   expect(updated?.startDate).toBeUndefined();
   expect(updated?.endDate).toBeUndefined();
@@ -350,13 +350,13 @@ test("a timed Event can end after midnight on a later day", async () => {
 
   await seedEventFields(t, event._id, { startDate: START_DATE, startTime: SEVEN_PM });
 
-  await asAdmin.mutation(api.events.update, {
+  await asAdmin.mutation(api.events.edit.update, {
     eventId: event._id,
     endDate: START_DATE + DAY_MS,
     endTime: TWO_AM,
   });
 
-  const updated = await asAdmin.query(api.events.getById, { eventId: event._id });
+  const updated = await asAdmin.query(api.events.queries.getById, { eventId: event._id });
 
   expect(updated?.startTime).toBe(SEVEN_PM);
   expect(updated?.endTime).toBe(TWO_AM);
@@ -369,7 +369,7 @@ test("an end time before the start time on the same day is rejected", async () =
   await seedEventFields(t, event._id, { startDate: START_DATE, startTime: SEVEN_PM });
 
   await expect(
-    asAdmin.mutation(api.events.update, { eventId: event._id, endTime: TWO_AM }),
+    asAdmin.mutation(api.events.edit.update, { eventId: event._id, endTime: TWO_AM }),
   ).rejects.toThrow("End time must be after the start time");
 });
 
@@ -377,7 +377,7 @@ test("a start time needs a start date", async () => {
   const { event, asAdmin } = await setUpEvent();
 
   await expect(
-    asAdmin.mutation(api.events.update, { eventId: event._id, startTime: SEVEN_PM }),
+    asAdmin.mutation(api.events.edit.update, { eventId: event._id, startTime: SEVEN_PM }),
   ).rejects.toThrow("Set a start date before a start time");
 });
 
@@ -390,9 +390,9 @@ test("clearing the start time makes the Event all-day again", async () => {
     endTime: SEVEN_PM + 60,
   });
 
-  await asAdmin.mutation(api.events.update, { eventId: event._id, startTime: null });
+  await asAdmin.mutation(api.events.edit.update, { eventId: event._id, startTime: null });
 
-  const updated = await asAdmin.query(api.events.getById, { eventId: event._id });
+  const updated = await asAdmin.query(api.events.queries.getById, { eventId: event._id });
 
   expect(updated?.startDate).toBe(START_DATE);
   expect(updated?.startTime).toBeUndefined();
@@ -404,9 +404,9 @@ test("clearing the start date clears its times", async () => {
 
   await seedEventFields(t, event._id, { startDate: START_DATE, startTime: SEVEN_PM });
 
-  await asAdmin.mutation(api.events.update, { eventId: event._id, startDate: null });
+  await asAdmin.mutation(api.events.edit.update, { eventId: event._id, startDate: null });
 
-  const updated = await asAdmin.query(api.events.getById, { eventId: event._id });
+  const updated = await asAdmin.query(api.events.queries.getById, { eventId: event._id });
 
   expect(updated?.startTime).toBeUndefined();
 });
@@ -416,9 +416,9 @@ test("clearing the contact email removes it", async () => {
 
   await seedEventFields(t, event._id, { contactEmail: "hello@example.com" });
 
-  await asAdmin.mutation(api.events.update, { eventId: event._id, contactEmail: null });
+  await asAdmin.mutation(api.events.edit.update, { eventId: event._id, contactEmail: null });
 
-  const updated = await asAdmin.query(api.events.getById, { eventId: event._id });
+  const updated = await asAdmin.query(api.events.queries.getById, { eventId: event._id });
 
   expect(updated?.contactEmail).toBeUndefined();
 });
@@ -426,11 +426,11 @@ test("clearing the contact email removes it", async () => {
 test("a preview link returns a draft event's public page", async () => {
   const { t, event, asAdmin } = await setUpEvent("draft");
 
-  const token = await asAdmin.mutation(api.events.regeneratePreviewToken, {
+  const token = await asAdmin.mutation(api.events.edit.regeneratePreviewToken, {
     eventId: event._id,
   });
 
-  const preview = await t.query(api.events.getPreview, { eventSlug: event.slug, token });
+  const preview = await t.query(api.events.queries.getPreview, { eventSlug: event.slug, token });
 
   expect(preview?.event.name).toBe("Test Event");
   expect(preview?.event.status).toBe("draft");
@@ -441,12 +441,12 @@ test("a preview link returns a draft event's public page", async () => {
 test("a new draft gets a working preview link without regeneration", async () => {
   const { t, asAdmin } = await setUpEvent("draft");
 
-  const eventId = await asAdmin.mutation(api.events.create, { name: "Fresh Draft" });
-  const created = await asAdmin.query(api.events.getById, { eventId });
+  const eventId = await asAdmin.mutation(api.events.edit.create, { name: "Fresh Draft" });
+  const created = await asAdmin.query(api.events.queries.getById, { eventId });
 
   if (!created?.previewToken) throw new Error("Expected a new draft to have a preview token");
 
-  const preview = await t.query(api.events.getPreview, {
+  const preview = await t.query(api.events.queries.getPreview, {
     eventSlug: created.slug,
     token: created.previewToken,
   });
@@ -458,9 +458,9 @@ test("a new draft gets a working preview link without regeneration", async () =>
 test("an invalid preview token returns nothing", async () => {
   const { t, event, asAdmin } = await setUpEvent("draft");
 
-  await asAdmin.mutation(api.events.regeneratePreviewToken, { eventId: event._id });
+  await asAdmin.mutation(api.events.edit.regeneratePreviewToken, { eventId: event._id });
 
-  const preview = await t.query(api.events.getPreview, {
+  const preview = await t.query(api.events.queries.getPreview, {
     eventSlug: event.slug,
     token: "not-the-preview-token",
   });
@@ -477,11 +477,11 @@ test("a preview token only unlocks its own event", async () => {
     return await insertEvent(ctx, { orgId: organization._id, status: "draft" });
   });
 
-  const token = await asAdmin.mutation(api.events.regeneratePreviewToken, {
+  const token = await asAdmin.mutation(api.events.edit.regeneratePreviewToken, {
     eventId: event._id,
   });
 
-  const preview = await t.query(api.events.getPreview, {
+  const preview = await t.query(api.events.queries.getPreview, {
     eventSlug: other.slug,
     token,
   });
@@ -492,41 +492,46 @@ test("a preview token only unlocks its own event", async () => {
 test("regenerating a preview link replaces the previous token", async () => {
   const { t, event, asAdmin } = await setUpEvent("draft");
 
-  const first = await asAdmin.mutation(api.events.regeneratePreviewToken, {
+  const first = await asAdmin.mutation(api.events.edit.regeneratePreviewToken, {
     eventId: event._id,
   });
 
-  const second = await asAdmin.mutation(api.events.regeneratePreviewToken, {
+  const second = await asAdmin.mutation(api.events.edit.regeneratePreviewToken, {
     eventId: event._id,
   });
 
   expect(second).not.toBe(first);
-  expect(await t.query(api.events.getPreview, { eventSlug: event.slug, token: first })).toBeNull();
   expect(
-    await t.query(api.events.getPreview, { eventSlug: event.slug, token: second }),
+    await t.query(api.events.queries.getPreview, { eventSlug: event.slug, token: first }),
+  ).toBeNull();
+  expect(
+    await t.query(api.events.queries.getPreview, { eventSlug: event.slug, token: second }),
   ).not.toBeNull();
 });
 
 test("publishing an event turns off its preview link", async () => {
   const { t, event, asAdmin } = await setUpEvent("draft");
 
-  const token = await asAdmin.mutation(api.events.regeneratePreviewToken, {
+  const token = await asAdmin.mutation(api.events.edit.regeneratePreviewToken, {
     eventId: event._id,
   });
 
-  await asAdmin.mutation(api.events.setStatus, { eventId: event._id, status: "accepting" });
+  await asAdmin.mutation(api.events.lifecycle.setStatus, {
+    eventId: event._id,
+    status: "accepting",
+  });
 
   const stored = await t.run(async (ctx) => await ctx.db.get("events", event._id));
 
   expect(stored?.previewToken).toBeUndefined();
-  expect(await t.query(api.events.getPreview, { eventSlug: event.slug, token })).toBeNull();
+  expect(await t.query(api.events.queries.getPreview, { eventSlug: event.slug, token })).toBeNull();
 });
 
 test("only an admin can generate a preview link", async () => {
   const { t, event } = await setUpEvent("draft");
 
   await expect(
-    t.mutation(api.events.regeneratePreviewToken, { eventId: event._id }),
+    t.mutation(api.events.edit.regeneratePreviewToken, { eventId: event._id }),
   ).rejects.toThrow("You do not have access to this organisation");
 });
 
@@ -537,7 +542,7 @@ test("a public event page never exposes a preview token", async () => {
     await ctx.db.patch("events", event._id, { previewToken: "stale-preview-token" });
   });
 
-  const publicEvent = await t.query(api.events.getPublic, { eventSlug: event.slug });
+  const publicEvent = await t.query(api.events.queries.getPublic, { eventSlug: event.slug });
 
   if (!publicEvent) throw new Error("Expected the public event page to load");
 
@@ -598,7 +603,7 @@ test("the lifecycle derives public visibility and the preview link from the stat
 test("a new Event starts as a Draft with a preview link and no public visibility", async () => {
   const { t, asAdmin } = await setUpEvent("draft");
 
-  const eventId = await asAdmin.mutation(api.events.create, { name: "Fresh Draft" });
+  const eventId = await asAdmin.mutation(api.events.edit.create, { name: "Fresh Draft" });
   const created = await t.run(async (ctx) => await ctx.db.get("events", eventId));
 
   if (!created) throw new Error("Expected the new event to exist");
@@ -611,13 +616,13 @@ test("a new Event starts as a Draft with a preview link and no public visibility
 test("setting the status an Event already has leaves it untouched", async () => {
   const { t, event, asAdmin } = await setUpEvent("draft");
 
-  const token = await asAdmin.mutation(api.events.regeneratePreviewToken, {
+  const token = await asAdmin.mutation(api.events.edit.regeneratePreviewToken, {
     eventId: event._id,
   });
 
   const before = await t.run(async (ctx) => await ctx.db.get("events", event._id));
 
-  await asAdmin.mutation(api.events.setStatus, { eventId: event._id, status: "draft" });
+  await asAdmin.mutation(api.events.lifecycle.setStatus, { eventId: event._id, status: "draft" });
 
   const after = await t.run(async (ctx) => await ctx.db.get("events", event._id));
 
@@ -631,11 +636,14 @@ test("setting the status an Event already has leaves it untouched", async () => 
 test("publishing a Draft makes it public and retires its preview link", async () => {
   const { t, event, asAdmin } = await setUpEvent("draft");
 
-  const token = await asAdmin.mutation(api.events.regeneratePreviewToken, {
+  const token = await asAdmin.mutation(api.events.edit.regeneratePreviewToken, {
     eventId: event._id,
   });
 
-  await asAdmin.mutation(api.events.setStatus, { eventId: event._id, status: "waitlist" });
+  await asAdmin.mutation(api.events.lifecycle.setStatus, {
+    eventId: event._id,
+    status: "waitlist",
+  });
 
   const stored = await t.run(async (ctx) => await ctx.db.get("events", event._id));
 
@@ -644,14 +652,14 @@ test("publishing a Draft makes it public and retires its preview link", async ()
   expect(stored.status).toBe("waitlist");
   expect(stored.isPublic).toBe(true);
   expect(stored.previewToken).toBeUndefined();
-  expect(await t.query(api.events.getPreview, { eventSlug: event.slug, token })).toBeNull();
+  expect(await t.query(api.events.queries.getPreview, { eventSlug: event.slug, token })).toBeNull();
 });
 
 test("a status change the transition table omits is rejected", async () => {
   const { event, asAdmin } = await setUpEvent("closed");
 
   await expect(
-    asAdmin.mutation(api.events.setStatus, { eventId: event._id, status: "waitlist" }),
+    asAdmin.mutation(api.events.lifecycle.setStatus, { eventId: event._id, status: "waitlist" }),
   ).rejects.toThrow("Cannot change event status from closed to waitlist");
 });
 
@@ -663,7 +671,7 @@ test("a stored Event whose visibility disagrees with its status is rejected", as
   });
 
   await expect(
-    asAdmin.mutation(api.events.setStatus, { eventId: event._id, status: "accepting" }),
+    asAdmin.mutation(api.events.lifecycle.setStatus, { eventId: event._id, status: "accepting" }),
   ).rejects.toThrow("Event visibility does not match its status");
 });
 
@@ -675,6 +683,6 @@ test("a stored Event that is not a Draft cannot keep a preview link", async () =
   });
 
   await expect(
-    asAdmin.mutation(api.events.setStatus, { eventId: event._id, status: "closed" }),
+    asAdmin.mutation(api.events.lifecycle.setStatus, { eventId: event._id, status: "closed" }),
   ).rejects.toThrow("Only a draft can have a preview link");
 });

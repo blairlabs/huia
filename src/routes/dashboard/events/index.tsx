@@ -21,7 +21,7 @@ function EventsList() {
   const openToCheckIn = !can("analytics:read");
 
   const { data: events } = useQuery(
-    convexQuery(api.events.listForOrg, org ? { orgId: org._id } : "skip"),
+    convexQuery(api.events.queries.listForOrg, org ? { orgId: org._id } : "skip"),
   );
 
   const isLoading = org === undefined || events === undefined;

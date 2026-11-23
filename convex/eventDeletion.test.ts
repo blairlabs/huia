@@ -89,7 +89,7 @@ test("deleting an event removes its confirmation resend records", async () => {
     return seededEvent;
   });
 
-  await t.mutation(internal.events.cascadeDelete, { eventId: event._id });
+  await t.mutation(internal.events.lifecycle.cascadeDelete, { eventId: event._id });
 
   const remaining = await t.run(
     async (ctx) =>
@@ -107,7 +107,7 @@ test("deleting an event logs a queued email it could not cancel and keeps deleti
   const { event, deliveryId } = await seedQueuedDelivery(t, emailId("email_missing"));
   const logged = vi.spyOn(console, "error").mockImplementation(() => {});
 
-  await t.mutation(internal.events.cascadeDelete, { eventId: event._id });
+  await t.mutation(internal.events.lifecycle.cascadeDelete, { eventId: event._id });
 
   expect(logged).toHaveBeenCalledWith(
     "Could not cancel a queued email while deleting an event",
@@ -132,7 +132,7 @@ test("deleting an event ignores a queued email that already left the queue", asy
   const { event } = await seedQueuedDelivery(t, emailId(sentEmailId));
   const logged = vi.spyOn(console, "error").mockImplementation(() => {});
 
-  await t.mutation(internal.events.cascadeDelete, { eventId: event._id });
+  await t.mutation(internal.events.lifecycle.cascadeDelete, { eventId: event._id });
 
   expect(logged).not.toHaveBeenCalled();
   expect(await eventById(t, event._id)).toBeNull();

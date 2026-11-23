@@ -233,7 +233,7 @@ test("a resend reserved after its event is deleted leaves no record behind", asy
 
   if (!resolved) throw new Error("Expected the seeded ticket to resolve");
 
-  await t.mutation(internal.events.cascadeDelete, { eventId: event._id });
+  await t.mutation(internal.events.lifecycle.cascadeDelete, { eventId: event._id });
 
   await expect(
     t.mutation(internal.lib.confirmationResends.reserve, {

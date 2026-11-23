@@ -226,7 +226,7 @@ test("duplicating an event copies its reusable setup into a fresh draft", async 
   const seeded = await seedOriginal(t);
   const asAdmin = t.withIdentity({ subject: seeded.user.subject });
 
-  const duplicatedEventId = await asAdmin.mutation(api.events.duplicate, {
+  const duplicatedEventId = await asAdmin.mutation(api.events.edit.duplicate, {
     eventId: seeded.event._id,
     name: "  Autumn Meetup Copy  ",
   });
@@ -323,7 +323,7 @@ test("duplicating rejects an Event with more Discount Codes than it can copy ato
   const asAdmin = t.withIdentity({ subject: user.subject });
 
   await expect(
-    asAdmin.mutation(api.events.duplicate, {
+    asAdmin.mutation(api.events.edit.duplicate, {
       eventId: event._id,
       name: "Bulk Code Copy",
     }),
@@ -335,7 +335,7 @@ test("only an admin can duplicate an event", async () => {
   const seeded = await seedOriginal(t);
 
   await expect(
-    t.mutation(api.events.duplicate, { eventId: seeded.event._id, name: "Copy" }),
+    t.mutation(api.events.edit.duplicate, { eventId: seeded.event._id, name: "Copy" }),
   ).rejects.toThrow("You do not have access to this organisation");
 });
 
@@ -349,7 +349,7 @@ test("an event being deleted cannot be duplicated", async () => {
   });
 
   await expect(
-    asAdmin.mutation(api.events.duplicate, { eventId: seeded.event._id, name: "Copy" }),
+    asAdmin.mutation(api.events.edit.duplicate, { eventId: seeded.event._id, name: "Copy" }),
   ).rejects.toThrow("An event being deleted can't be duplicated");
 });
 
@@ -358,12 +358,12 @@ test("deleting a duplicate keeps the original event's banner and sponsor logos",
   const seeded = await seedOriginal(t);
   const asAdmin = t.withIdentity({ subject: seeded.user.subject });
 
-  const duplicatedEventId = await asAdmin.mutation(api.events.duplicate, {
+  const duplicatedEventId = await asAdmin.mutation(api.events.edit.duplicate, {
     eventId: seeded.event._id,
     name: "Autumn Meetup Copy",
   });
 
-  await t.mutation(internal.events.cascadeDelete, { eventId: duplicatedEventId });
+  await t.mutation(internal.events.lifecycle.cascadeDelete, { eventId: duplicatedEventId });
 
   const original = await t.run(async (ctx) => await ctx.db.get("events", seeded.event._id));
 

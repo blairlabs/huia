@@ -3,7 +3,7 @@ import { convexTest } from "convex-test";
 import { expect, onTestFinished, test, vi } from "vite-plus/test";
 import { api } from "@/convex/_generated/api";
 import schema from "@/convex/schema";
-import { insertEvent } from "@/convex/events";
+import { insertEvent } from "@/convex/events/edit";
 import { insertAdmin, insertOrganization } from "@/convex/test/huiaFixtures";
 import { insertRegistrationWithTicket } from "@/convex/lib/registrations";
 import { LIST_LIMIT } from "@/shared/limits";
@@ -49,7 +49,7 @@ test("the overview working set finds an upcoming Event behind LIST_LIMIT past Ev
     return eventId;
   });
 
-  const workingSet = await asAdmin.query(api.events.workingSetForOrg, { orgId });
+  const workingSet = await asAdmin.query(api.events.queries.workingSetForOrg, { orgId });
 
   expect(workingSet.events.map((event) => event._id)).toEqual([upcomingId]);
   expect(workingSet.hasEvents).toBe(true);
@@ -58,7 +58,7 @@ test("the overview working set finds an upcoming Event behind LIST_LIMIT past Ev
 test("an Organisation with no Events reports an empty working set", async () => {
   const { asAdmin, orgId } = await setUpOrganization();
 
-  const workingSet = await asAdmin.query(api.events.workingSetForOrg, { orgId });
+  const workingSet = await asAdmin.query(api.events.queries.workingSetForOrg, { orgId });
 
   expect(workingSet).toEqual({ events: [], hasEvents: false });
 });
@@ -134,7 +134,7 @@ test("deleting an Event removes its Registrations from the daily counts", async 
   );
 
   await registerOnce(t, eventId, "first@example.com");
-  await asAdmin.mutation(api.events.remove, { eventId });
+  await asAdmin.mutation(api.events.lifecycle.remove, { eventId });
   await t.finishAllScheduledFunctions(() => {});
 
   expect(await asAdmin.query(api.analytics.dailyRegistrationsForOrg, { orgId, today })).toEqual([]);

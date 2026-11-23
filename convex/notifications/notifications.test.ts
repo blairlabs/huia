@@ -1185,7 +1185,7 @@ test("closing an event notifies", async () => {
   const requests = captureRequests();
 
   await createDiscordNotification(t, identity, ["event.closed"]);
-  await t.withIdentity(identity).mutation(api.events.setStatus, {
+  await t.withIdentity(identity).mutation(api.events.lifecycle.setStatus, {
     eventId: event._id,
     status: "closed",
   });
@@ -1203,7 +1203,7 @@ test("publishing a draft notifies", async () => {
   const requests = captureRequests();
 
   await createDiscordNotification(t, identity, ["event.published"]);
-  await t.withIdentity(identity).mutation(api.events.setStatus, {
+  await t.withIdentity(identity).mutation(api.events.lifecycle.setStatus, {
     eventId: event._id,
     status: "accepting",
   });
@@ -1221,7 +1221,7 @@ test("opening registration from the waitlist notifies", async () => {
   const requests = captureRequests();
 
   await createDiscordNotification(t, identity, ["event.registration_opened"]);
-  await t.withIdentity(identity).mutation(api.events.setStatus, {
+  await t.withIdentity(identity).mutation(api.events.lifecycle.setStatus, {
     eventId: event._id,
     status: "accepting",
   });
@@ -1239,7 +1239,7 @@ test("editing an event notifies only when details change", async () => {
   const requests = captureRequests();
 
   await createDiscordNotification(t, identity, ["event.updated"]);
-  await t.withIdentity(identity).mutation(api.events.update, {
+  await t.withIdentity(identity).mutation(api.events.edit.update, {
     eventId: event._id,
     name: "Updated Event",
   });

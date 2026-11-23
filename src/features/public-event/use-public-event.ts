@@ -8,7 +8,7 @@ import {
 } from "@/features/public-event/public-event";
 import { useCheckoutSubmissionKey } from "@/features/registration/use-checkout-submission-key";
 
-export type PublicEvent = NonNullable<FunctionReturnType<typeof api.events.getPublic>>;
+export type PublicEvent = NonNullable<FunctionReturnType<typeof api.events.queries.getPublic>>;
 
 export type PublicEventView = {
   readonly publicEvent: PublicEvent;
@@ -17,13 +17,13 @@ export type PublicEventView = {
 
 export function publicEventQuery(eventSlug: string, submissionKey?: string) {
   return convexQuery(
-    api.events.getPublic,
+    api.events.queries.getPublic,
     submissionKey ? { eventSlug, submissionKey } : { eventSlug },
   );
 }
 
 export function previewEventQuery(eventSlug: string, token: string) {
-  return convexQuery(api.events.getPreview, { eventSlug, token });
+  return convexQuery(api.events.queries.getPreview, { eventSlug, token });
 }
 
 export function usePublicEvent(eventSlug: string): PublicEventView | null {

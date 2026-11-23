@@ -660,8 +660,8 @@ test("deleting an Event expires attached Checkouts and retains a late-payment re
   });
   await t
     .withIdentity({ subject: user.subject })
-    .mutation(api.events.remove, { eventId: event._id });
-  await t.mutation(internal.events.cascadeDelete, { eventId: event._id });
+    .mutation(api.events.lifecycle.remove, { eventId: event._id });
+  await t.mutation(internal.events.lifecycle.cascadeDelete, { eventId: event._id });
 
   const checkout = await t.run(
     async (ctx) => await ctx.db.get("checkoutSessions", prepared.checkoutId),
@@ -685,7 +685,7 @@ test("deleting an Event expires attached Checkouts and retains a late-payment re
 
 test("a Session attached after Event deletion is expired and can still be refunded", async () => {
   const { t, event, prepared } = await preparePaidCheckout("attach-after-delete@example.com");
-  await t.mutation(internal.events.cascadeDelete, { eventId: event._id });
+  await t.mutation(internal.events.lifecycle.cascadeDelete, { eventId: event._id });
   await t.mutation(internal.checkouts.lifecycle.attachSession, {
     checkoutId: prepared.checkoutId,
     stripeSessionId: "cs_attach_after_delete",
@@ -704,7 +704,7 @@ test("a failed refund is visible to the buyer after Event deletion", async () =>
     checkoutId: prepared.checkoutId,
     stripeSessionId: "cs_failed_deleted",
   });
-  await t.mutation(internal.events.cascadeDelete, { eventId: event._id });
+  await t.mutation(internal.events.lifecycle.cascadeDelete, { eventId: event._id });
   await t.mutation(internal.checkouts.lifecycle.complete, { stripeSessionId: "cs_failed_deleted" });
   await t.mutation(internal.checkouts.lifecycle.markRefundFailed, {
     checkoutId: prepared.checkoutId,
@@ -735,7 +735,7 @@ test("deleting an Event does not retrieve long-expired Stripe Sessions", async (
     async (ctx) =>
       await ctx.db.patch("checkoutSessions", prepared.checkoutId, { stripeExpiresAt: 1 }),
   );
-  await t.mutation(internal.events.cascadeDelete, { eventId: event._id });
+  await t.mutation(internal.events.lifecycle.cascadeDelete, { eventId: event._id });
 
   const jobs = await t.run(
     async (ctx) => await ctx.db.system.query("_scheduled_functions").take(100),

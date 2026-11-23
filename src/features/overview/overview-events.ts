@@ -2,7 +2,7 @@ import type { FunctionReturnType } from "convex/server";
 import type { api } from "@/convex/_generated/api";
 
 export type OverviewEvent = FunctionReturnType<
-  typeof api.events.workingSetForOrg
+  typeof api.events.queries.workingSetForOrg
 >["events"][number];
 
 export function nextUpEvent<Event extends Pick<OverviewEvent, "status">>(

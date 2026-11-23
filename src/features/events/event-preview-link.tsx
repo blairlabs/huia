@@ -19,7 +19,7 @@ export function EventPreviewLink({
   eventSlug: string;
   previewToken?: string;
 }) {
-  const regeneratePreviewToken = useMutation(api.events.regeneratePreviewToken);
+  const regeneratePreviewToken = useMutation(api.events.edit.regeneratePreviewToken);
   const [regenerating, setRegenerating] = useState(false);
 
   async function regenerate() {

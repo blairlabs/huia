@@ -11,7 +11,7 @@ function git(cwd: string, ...args: string[]): string {
   return execFileSync("git", args, { cwd, encoding: "utf8" }).trim();
 }
 
-function fixture(ciPassed: number) {
+function fixture(ciPassed: number | string) {
   const root = mkdtempSync(path.join(tmpdir(), "verify-release-"));
   const origin = path.join(root, "origin");
   const work = path.join(root, "work");
@@ -62,5 +62,11 @@ describe("verify-release-commit.sh", () => {
 
     expect(result.status).toBe(1);
     expect(result.stdout).toContain("CI has not succeeded");
+  });
+
+  it("fails closed when the CI query returns no number", () => {
+    const { onMain, run } = fixture("");
+
+    expect(run(onMain).status).toBe(1);
   });
 });

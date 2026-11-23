@@ -14,7 +14,7 @@ passed="$(gh api \
   "repos/$repository/actions/workflows/ci.yml/runs?head_sha=$sha&event=push&branch=$default_branch&status=success&per_page=1" \
   --jq '.total_count')"
 
-if [ "$passed" -lt 1 ]; then
+if ! [ "$passed" -ge 1 ] 2>/dev/null; then
   echo "::error::CI has not succeeded for $sha on $default_branch; refusing to publish a release from it."
   exit 1
 fi

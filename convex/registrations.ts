@@ -889,8 +889,26 @@ async function requireOrganiserForRegistration(
   return { reg, event, membership: ctx.membership };
 }
 
+async function registrationPayment(ctx: QueryCtx, registrationId: Id<"registrations">) {
+  const checkout = await ctx.db
+    .query("checkoutSessions")
+    .withIndex("by_completed_registration", (q) => q.eq("detail.registrationId", registrationId))
+    .unique();
+
+  if (!checkout) return { amountPaidCents: null, discountCode: null };
+
+  const discountCode = checkout.discountCodeId
+    ? await ctx.db.get("discountCodes", checkout.discountCodeId)
+    : null;
+
+  return { amountPaidCents: checkout.amountCents, discountCode: discountCode?.code ?? null };
+}
+
 async function registrationExportRow(ctx: QueryCtx, reg: Doc<"registrations">) {
-  const ticket = await ticketForRegistration(ctx, reg._id);
+  const [ticket, payment] = await Promise.all([
+    ticketForRegistration(ctx, reg._id),
+    registrationPayment(ctx, reg._id),
+  ]);
 
   return {
     _id: reg._id,
@@ -899,6 +917,7 @@ async function registrationExportRow(ctx: QueryCtx, reg: Doc<"registrations">) {
     attendeeEmail: reg.attendeeEmail,
     fieldValues: reg.fieldValues,
     checkedIn: ticket?.checkIn.kind === "checked-in",
+    ...payment,
   };
 }
 

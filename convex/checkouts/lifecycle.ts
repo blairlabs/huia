@@ -157,6 +157,7 @@ type CheckoutDraft = {
 
 type CheckoutPrice = {
   amountCents: number;
+  discountCents: number;
   discountCodeId: Id<"discountCodes"> | undefined;
   resolvedCode: Doc<"discountCodes"> | undefined;
 };
@@ -310,6 +311,7 @@ async function resolveCheckoutPrice(
   if (!discountCode?.trim()) {
     return {
       amountCents: clampToMinimumCharge(event.ticketPriceCents),
+      discountCents: 0,
       discountCodeId: undefined,
       resolvedCode: undefined,
     };
@@ -319,8 +321,11 @@ async function resolveCheckoutPrice(
 
   if (!resolved) return null;
 
+  const amountCents = clampToMinimumCharge(resolved.finalAmountCents);
+
   return {
-    amountCents: clampToMinimumCharge(resolved.finalAmountCents),
+    amountCents,
+    discountCents: event.ticketPriceCents - amountCents,
     discountCodeId: resolved.codeDoc._id,
     resolvedCode: resolved.codeDoc,
   };
@@ -420,6 +425,7 @@ async function completeFreeCheckout(
     fieldValues: draft.fieldValues,
     discountCodeId: price.discountCodeId,
     amountCents: 0,
+    discountCents: price.discountCents,
     status: "completed",
     detail: {
       kind: "completed",
@@ -489,6 +495,7 @@ async function createPaidCheckout(
     fieldValues: draft.fieldValues,
     discountCodeId: price.discountCodeId,
     amountCents: price.amountCents,
+    discountCents: price.discountCents,
     status: "pending",
     detail: {
       kind: "pending",

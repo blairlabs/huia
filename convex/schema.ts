@@ -354,6 +354,7 @@ export default defineSchema({
     fieldValues,
     discountCodeId: v.optional(v.id("discountCodes")),
     amountCents: v.number(),
+    discountCents: v.number(),
     status: v.union(
       v.literal("pending"),
       v.literal("completed"),
@@ -383,7 +384,8 @@ export default defineSchema({
     .index("by_stripe_payment_intent", ["stripePaymentIntentId"])
     .index("by_status_and_expiry", ["status", "expiresAt"])
     .index("by_event_and_status_and_expiry", ["eventId", "status", "expiresAt"])
-    .index("by_event_and_refund_failed_at", ["eventId", "refundFailedAt"]),
+    .index("by_event_and_refund_failed_at", ["eventId", "refundFailedAt"])
+    .index("by_completed_registration", ["detail.registrationId"]),
 
   paymentDisputes: defineTable({
     stripeDisputeId: v.string(),

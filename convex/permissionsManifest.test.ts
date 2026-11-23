@@ -57,6 +57,7 @@ const PUBLIC_FUNCTION_MANIFEST = {
   "allowlist:update": { kind: "member", permission: "allowlist:manage" },
   "analytics:dailyRegistrationsForOrg": { kind: "member", permission: "analytics:read" },
   "analytics:forEvent": { kind: "member", permission: "analytics:read" },
+  "analytics:revenueForEvent": { kind: "member", permission: "analytics:read" },
   "auth:signInOptions": { kind: "public" },
   "checkouts/actions:createCheckout": { kind: "verified-submission" },
   "checkouts/actions:reconcilePayment": { kind: "public" },

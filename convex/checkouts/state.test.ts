@@ -64,6 +64,7 @@ function checkoutDoc(
     attendeeEmail: "ana@example.com",
     fieldValues: {},
     amountCents: 2_500,
+    discountCents: 0,
     status: "pending",
     detail: { kind: "pending", seatHeld: false, discountReserved: false },
     submissionKey: "submission_under_test",

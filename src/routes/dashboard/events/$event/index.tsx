@@ -6,7 +6,11 @@ import { Badge } from "@/components/ui/badge";
 import { Row, Stack } from "@/components/layout";
 import { Text } from "@/components/text";
 import { EventOverviewActions } from "@/features/events/event-overview-actions";
-import { EventStats, RefundFailuresAlert } from "@/features/events/event-overview-panels";
+import {
+  EventStats,
+  RefundFailuresAlert,
+  RevenueStats,
+} from "@/features/events/event-overview-panels";
 import { EventOverviewSkeleton } from "@/features/events/event-overview-skeleton";
 import { useEvent } from "@/lib/use-event";
 import { useOrg } from "@/lib/use-org";
@@ -22,6 +26,8 @@ function EventOverview() {
   const { org, isAdmin } = useOrg();
   const { eventId, event } = useEvent();
   const { data: stats } = useQuery(convexQuery(api.analytics.forEvent, { eventId }));
+
+  const { data: revenue } = useQuery(convexQuery(api.analytics.revenueForEvent, { eventId }));
 
   const { data: refunds } = useQuery(
     convexQuery(api.checkouts.lifecycle.refundFailuresForEvent, { eventId }),
@@ -58,6 +64,8 @@ function EventOverview() {
       {refunds ? <RefundFailuresAlert {...refunds} timeZone={org.timeZone} /> : null}
 
       <EventStats stats={stats} capacity={event.capacity} />
+
+      {event.ticketPriceCents > 0 || revenue?.paidCents ? <RevenueStats revenue={revenue} /> : null}
     </Stack>
   );
 }

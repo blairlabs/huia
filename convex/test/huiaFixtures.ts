@@ -215,6 +215,7 @@ export async function insertExpiredCheckout(
     fieldValues: {},
     discountCodeId: args.discountCodeId,
     amountCents: args.amountCents ?? 500,
+    discountCents: 0,
     status: "pending",
     detail: {
       kind: "pending",

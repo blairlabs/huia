@@ -1,3 +1,4 @@
+import type { Format } from "@number-flow/react";
 import type { FunctionReturnType } from "convex/server";
 import { CircleAlertIcon, ExternalLinkIcon } from "lucide-react";
 import type { api } from "@/convex/_generated/api";
@@ -6,8 +7,11 @@ import { StatCard } from "@/components/stat-card";
 import { TextLink } from "@/components/text-link";
 import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
 import { Meter } from "@/components/ui/meter";
+import { Text } from "@/components/text";
 import { formatDateTimeMinute } from "@/lib/format";
-import { formatPrice } from "@/shared/money";
+import { centsToPrice, CURRENCY_CODE, formatPrice } from "@/shared/money";
+
+const NZD_STAT_FORMAT: Format = { style: "currency", currency: CURRENCY_CODE };
 
 type RefundFailures = FunctionReturnType<typeof api.checkouts.lifecycle.refundFailuresForEvent>;
 
@@ -104,6 +108,35 @@ export function EventStats({
         value={stats?.attendanceRate}
         format={{ style: "percent", maximumFractionDigits: 0 }}
         loading={isStatsLoading}
+      />
+    </div>
+  );
+}
+
+export function RevenueStats({
+  revenue,
+}: {
+  revenue: FunctionReturnType<typeof api.analytics.revenueForEvent> | undefined;
+}) {
+  const isLoading = revenue === undefined;
+  const suffix = revenue?.capped ? "+" : undefined;
+
+  return (
+    <div className="grid gap-4 sm:grid-cols-2">
+      <StatCard
+        label="Paid"
+        value={revenue ? centsToPrice(revenue.paidCents) : undefined}
+        format={NZD_STAT_FORMAT}
+        suffix={suffix}
+        loading={isLoading}
+        footer={<Text variant="muted">Completed Checkouts, before Stripe fees</Text>}
+      />
+      <StatCard
+        label="Discounts"
+        value={revenue ? centsToPrice(revenue.discountCents) : undefined}
+        format={NZD_STAT_FORMAT}
+        suffix={suffix}
+        loading={isLoading}
       />
     </div>
   );

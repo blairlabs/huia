@@ -55,7 +55,7 @@ function EventOverview() {
         />
       </Row>
 
-      {refunds ? <RefundFailuresAlert {...refunds} /> : null}
+      {refunds ? <RefundFailuresAlert {...refunds} timeZone={org.timeZone} /> : null}
 
       <EventStats stats={stats} capacity={event.capacity} />
     </Stack>

@@ -684,7 +684,10 @@ test("a refund that could not complete is recorded and surfaced to Admins", asyn
     return { admin: await insertAdmin(ctx, event.orgId), checkoutId: checkout._id };
   });
 
-  await t.mutation(internal.checkouts.lifecycle.complete, { stripeSessionId: "cs_refund_failed" });
+  await t.mutation(internal.checkouts.lifecycle.complete, {
+    stripeSessionId: "cs_refund_failed",
+    stripePaymentIntentId: "pi_refund_failed",
+  });
   await t.mutation(internal.checkouts.lifecycle.markRefundFailed, { checkoutId });
 
   const failed = await t.run(async (ctx) => await ctx.db.get("checkoutSessions", checkoutId));
@@ -699,7 +702,19 @@ test("a refund that could not complete is recorded and surfaced to Admins", asyn
     .withIdentity({ subject: admin.user.subject })
     .query(api.checkouts.lifecycle.refundFailuresForEvent, { eventId: event._id });
 
-  expect(refunds).toEqual({ count: 1, capped: false });
+  expect(refunds).toEqual({
+    refunds: [
+      {
+        checkoutId,
+        attendeeName: expect.any(String),
+        attendeeEmail: expect.any(String),
+        amountCents: 2_500,
+        startedAt: expect.any(Number),
+        stripeUrl: "https://dashboard.stripe.com/test/payments/pi_refund_failed",
+      },
+    ],
+    capped: false,
+  });
 });
 
 test("the refund-failure count ignores successful refunds and clears a later success", async () => {
@@ -738,7 +753,8 @@ test("the refund-failure count ignores successful refunds and clears a later suc
     .withIdentity({ subject: admin.user.subject })
     .query(api.checkouts.lifecycle.refundFailuresForEvent, { eventId: event._id });
 
-  expect(refunds).toEqual({ count: 1, capped: false });
+  expect(refunds.refunds.map((refund) => refund.attendeeEmail)).toEqual(["failed@example.com"]);
+  expect(refunds.refunds[0]?.stripeUrl).toBeNull();
 
   await t.mutation(internal.checkouts.lifecycle.markRefunded, { checkoutId: failedId });
 
@@ -753,7 +769,7 @@ test("the refund-failure count ignores successful refunds and clears a later suc
     .withIdentity({ subject: admin.user.subject })
     .query(api.checkouts.lifecycle.refundFailuresForEvent, { eventId: event._id });
 
-  expect(after).toEqual({ count: 0, capped: false });
+  expect(after).toEqual({ refunds: [], capped: false });
 });
 
 test("an overflow refund releases the Seat hold and the reserved Discount Code use", async () => {

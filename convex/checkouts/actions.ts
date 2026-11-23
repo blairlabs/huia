@@ -33,6 +33,28 @@ export function checkoutCustomText(
     : undefined;
 }
 
+export function checkoutPaymentIntentData(
+  checkout: {
+    checkoutId: string;
+    eventId: string;
+    eventName: string;
+    attendeeName: string;
+    attendeeEmail: string;
+  },
+  huiaDeployment: string,
+): Stripe.Checkout.SessionCreateParams.PaymentIntentData {
+  return {
+    description: `${checkout.eventName} ticket for ${checkout.attendeeName}`,
+    metadata: {
+      checkoutId: checkout.checkoutId,
+      eventId: checkout.eventId,
+      attendeeName: checkout.attendeeName,
+      attendeeEmail: checkout.attendeeEmail,
+      huiaDeployment,
+    },
+  };
+}
+
 type CreateCheckoutResult =
   | { kind: "registered"; accessToken: string }
   | { kind: "redirect"; url: string }
@@ -106,6 +128,7 @@ export const createCheckout = verifiedSubmissionAction({
         customer_email: prep.attendeeEmail,
         client_reference_id: prep.checkoutId,
         metadata: { checkoutId: prep.checkoutId, huiaDeployment: env.CONVEX_CLOUD_URL },
+        payment_intent_data: checkoutPaymentIntentData(prep, env.CONVEX_CLOUD_URL),
         custom_text: checkoutCustomText(prep.refundPolicyUrl),
         expires_at: prep.stripeExpiresAt,
         success_url: `${eventUrl}/success?cs={CHECKOUT_SESSION_ID}`,

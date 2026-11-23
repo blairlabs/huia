@@ -897,11 +897,7 @@ async function registrationPayment(ctx: QueryCtx, registrationId: Id<"registrati
 
   if (!checkout) return { amountPaidCents: null, discountCode: null };
 
-  const discountCode = checkout.discountCodeId
-    ? await ctx.db.get("discountCodes", checkout.discountCodeId)
-    : null;
-
-  return { amountPaidCents: checkout.amountCents, discountCode: discountCode?.code ?? null };
+  return { amountPaidCents: checkout.amountCents, discountCode: checkout.discountCode ?? null };
 }
 
 async function registrationExportRow(ctx: QueryCtx, reg: Doc<"registrations">) {

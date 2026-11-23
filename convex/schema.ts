@@ -353,6 +353,7 @@ export default defineSchema({
     attendeeEmail: v.string(),
     fieldValues,
     discountCodeId: v.optional(v.id("discountCodes")),
+    discountCode: v.optional(v.string()),
     amountCents: v.number(),
     discountCents: v.number(),
     status: v.union(

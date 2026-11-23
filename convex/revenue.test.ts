@@ -105,7 +105,7 @@ test("a Helper cannot read an Event's revenue", async () => {
   ).rejects.toThrow("You do not have permission to perform this action");
 });
 
-test("the participants export carries the amount paid and Discount Code", async () => {
+test("the participants export carries the amount paid and the Discount Code used", async () => {
   const { t, event, asAdmin } = await seedPaidEvent();
 
   await checkout(t, event.slug, "half@example.com", {
@@ -115,6 +115,15 @@ test("the participants export carries the amount paid and Discount Code", async 
   await checkout(t, event.slug, "free@example.com", { discountCode: "FREE" });
   await t.run(async (ctx) => {
     await insertRegistration(ctx, { event, email: "added@example.com" });
+
+    const half = await ctx.db
+      .query("discountCodes")
+      .withIndex("by_event_and_code", (q) => q.eq("eventId", event._id).eq("code", "HALF"))
+      .unique();
+
+    if (!half) throw new Error("Expected the HALF Discount Code");
+
+    await ctx.db.patch("discountCodes", half._id, { code: "RENAMED" });
   });
 
   const { page } = await asAdmin.query(api.registrations.exportPage, {

@@ -65,7 +65,9 @@ function EventOverview() {
 
       <EventStats stats={stats} capacity={event.capacity} />
 
-      {event.ticketPriceCents > 0 || revenue?.paidCents ? <RevenueStats revenue={revenue} /> : null}
+      {event.ticketPriceCents > 0 || revenue?.paidCents || revenue?.discountCents ? (
+        <RevenueStats revenue={revenue} />
+      ) : null}
     </Stack>
   );
 }

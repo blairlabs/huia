@@ -12,7 +12,6 @@ import type { MutationCtx, QueryCtx } from "@/convex/_generated/server";
 import {
   memberAction,
   bulkMemberMutation,
-  csvExportMutation,
   memberMutation,
   memberQuery,
   verifiedSubmissionAction,
@@ -344,10 +343,9 @@ export const badgePage = memberQuery({
   },
 });
 
-export const exportPage = csvExportMutation({
+export const exportPage = memberQuery({
   args: registrationPageConfig.args,
   permission: "participants:read",
-  exportLabel: "participants",
   handler: async (ctx, args) => {
     const entries = await registrationPageConfig.handler(ctx, args);
 
@@ -400,11 +398,9 @@ export const badgesByRegistrationIds = memberQuery({
     (await registrationsByIdsConfig.handler(ctx, args)).map(registrationBadgeRow),
 });
 
-export const exportByIds = csvExportMutation({
-  selected: true,
+export const exportByIds = memberQuery({
   args: registrationsByIdsConfig.args,
   permission: "participants:read",
-  exportLabel: "participants",
   handler: async (ctx, args) => {
     const entries = await registrationsByIdsConfig.handler(ctx, args);
 

@@ -44,8 +44,6 @@ const auditTimestampFields = new Set([
   "Valid until",
   "Archived",
   "Scheduled for",
-  "From",
-  "Until (exclusive)",
 ]);
 
 function changeValue(field: string, value: string | undefined, timeZone: string) {
@@ -137,18 +135,6 @@ function BulkAuditTargets({ entryId, timeZone }: { entryId: Entry["_id"]; timeZo
 function AuditDetails({ entry, timeZone }: { entry: Entry; timeZone: string }) {
   return (
     <Stack gap={3} className="px-4 py-4" id={`audit-details-${entry._id}`}>
-      {entry.details?.length ? (
-        <dl className="grid gap-2 text-sm">
-          {entry.details.map(({ field, after }) => (
-            <div key={field} className="grid gap-1 sm:grid-cols-[1fr_2fr]">
-              <dt className="font-medium">{field}</dt>
-              <dd className="break-words text-muted-foreground">
-                {changeValue(field, after, timeZone)}
-              </dd>
-            </div>
-          ))}
-        </dl>
-      ) : null}
       {entry.paginatedTargets ? (
         <BulkAuditTargets entryId={entry._id} timeZone={timeZone} />
       ) : (
@@ -237,8 +223,7 @@ function auditColumns(
       cell: ({ row }) => {
         const entry = row.original;
 
-        if (!entry.paginatedTargets && entry.targets.length === 0 && !entry.details?.length)
-          return null;
+        if (!entry.paginatedTargets && entry.targets.length === 0) return null;
 
         const expanded = entry._id === expandedId;
 
@@ -302,9 +287,8 @@ export function AuditLogTable({ timeZone }: { timeZone: string }) {
   });
 
   const { exportingAll, exportedAllCount, exportAll } = useCsvExport<Entry, Entry["_id"]>({
-    fetchPage: async (paginationOpts, exportId) => {
-      const result = await convex.mutation(api.auditLog.exportPage, {
-        exportId,
+    fetchPage: async (paginationOpts) => {
+      const result = await convex.query(api.auditLog.listPage, {
         filters: criteria,
         paginationOpts,
       });
@@ -327,7 +311,6 @@ export function AuditLogTable({ timeZone }: { timeZone: string }) {
             api.auditLog.listTargets,
             {
               entryId: entry._id,
-              snapshotAt: result.snapshotAt,
               paginationOpts: { numItems: 500, cursor },
             },
           );
@@ -354,7 +337,6 @@ export function AuditLogTable({ timeZone }: { timeZone: string }) {
           "Record ID",
           "Record",
           "Changes",
-          "Export scope",
         ],
         rows.flatMap((row) => {
           const entry = [
@@ -366,12 +348,7 @@ export function AuditLogTable({ timeZone }: { timeZone: string }) {
             row.eventName ?? "",
           ];
 
-          const details =
-            row.details
-              ?.map(({ field, after }) => `${field}: ${changeValue(field, after, timeZone)}`)
-              .join("\n") ?? "";
-
-          if (row.targets.length === 0) return [[...entry, "", "", "", details]];
+          if (row.targets.length === 0) return [[...entry, "", "", ""]];
 
           return row.targets.map((target) => [
             ...entry,
@@ -380,7 +357,6 @@ export function AuditLogTable({ timeZone }: { timeZone: string }) {
             target.changes
               .map((change) => `${change.field}: ${changeSummary(change, timeZone)}`)
               .join("\n"),
-            details,
           ]);
         }),
         options,

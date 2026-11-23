@@ -6,7 +6,7 @@ import { reportUnexpectedError } from "@/lib/error-tracking";
 export async function withAuditOperation<Result>(
   convex: ConvexReactClient,
   run: (operationId: Id<"auditLogOperations">) => Promise<Result>,
-  batches?: number,
+  batches: number,
 ): Promise<Result> {
   const operationId = await convex.mutation(api.auditLog.beginOperation, { batches });
 

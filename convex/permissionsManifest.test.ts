@@ -61,7 +61,6 @@ const PUBLIC_FUNCTION_MANIFEST = {
   "auditLog:finishOperation": { kind: "member", permission: "org:read" },
   "auditLog:filterOptions": { kind: "member", permission: "audit-log:read" },
   "auditLog:listTargets": { kind: "member", permission: "audit-log:read" },
-  "auditLog:exportPage": { kind: "member", permission: "audit-log:read" },
   "auditLog:listPage": { kind: "member", permission: "audit-log:read" },
   "auth:signInOptions": { kind: "public" },
   "badges:addSponsorLogo": { kind: "member", permission: "badges:manage" },
@@ -72,8 +71,6 @@ const PUBLIC_FUNCTION_MANIFEST = {
   "badges:registerSponsorLogoStorage": { kind: "member", permission: "badges:manage" },
   "badges:removeSponsorLogo": { kind: "member", permission: "badges:manage" },
   "badges:reorderSponsorLogos": { kind: "member", permission: "badges:manage" },
-  "badges:recordBadgeBatch": { kind: "member", permission: "badges:manage" },
-  "badges:requestReprint": { kind: "member", permission: "badges:reprint" },
   "badges:saveTemplate": { kind: "member", permission: "badges:manage" },
   "checkouts/actions:createCheckout": { kind: "verified-submission" },
   "checkouts/actions:reconcilePayment": { kind: "public" },
@@ -553,6 +550,7 @@ test("every member-gated and user-gated public Convex function enforces its mani
       orgId: org._id,
       actorId: admin.user._id,
       actorRole: "admin",
+      remainingBatches: 1,
     });
 
     const idEntries: [string, string][] = [

@@ -1,5 +1,4 @@
 import {
-  type Infer,
   ConvexError,
   v,
   type ObjectType,
@@ -7,9 +6,6 @@ import {
   type Validator,
   type Value,
 } from "convex/values";
-import type { Id } from "@/convex/_generated/dataModel";
-import type { auditFilterKind } from "@/shared/audit-log";
-import { paymentFilterLabels, paymentFilterSchema } from "@/shared/payments";
 import { z } from "zod";
 import {
   customAction,
@@ -45,7 +41,6 @@ import {
   type MemberContext,
 } from "@/convex/lib/auth";
 import {
-  appendAuditEntry,
   auditActor,
   captureMemberAudit,
   completeAuditBatch,
@@ -188,130 +183,7 @@ export const bulkMemberMutation = customMutation(mutation, {
       args: {},
       onSuccess: async ({ args }) => {
         await commit(z.boolean().optional().parse(args.active));
-        await completeAuditBatch(ctx, auditBatchId, auditActor(member), "batch");
-      },
-    };
-  },
-});
-
-const auditDate = z.number().min(-8.64e15).max(8.64e15);
-
-const csvExportAuditArgs = z.object({
-  eventId: z.string().optional(),
-  filter: z.string().optional(),
-  filters: z
-    .object({
-      actor: z.string().optional(),
-      action: z.string().optional(),
-      event: z.string().optional(),
-      term: z.string().optional(),
-      from: auditDate.optional(),
-      until: auditDate.optional(),
-    })
-    .optional(),
-});
-
-const csvExportPage = z.object({ isDone: z.boolean() });
-const csvExportSelectedRows = z.array(z.object({ _id: z.string() }));
-
-type CsvExportAuditConfig = MemberFunctionExtra & {
-  exportLabel: string;
-  selected?: true;
-};
-
-async function auditFilterLabel(
-  ctx: QueryCtx,
-  orgId: Id<"organizations">,
-  kind: Infer<typeof auditFilterKind>,
-  value: string | undefined,
-) {
-  if (!value) return undefined;
-
-  const option = await ctx.db
-    .query("auditLogFilterValues")
-    .withIndex("by_org_and_kind_and_value_and_label", (q) =>
-      q.eq("orgId", orgId).eq("kind", kind).eq("value", value),
-    )
-    .first();
-
-  return option?.label;
-}
-
-export const csvExportMutation = customMutation(mutation, {
-  args: { exportId: v.optional(v.id("auditLogOperations")) },
-  input: async (ctx, { exportId }, extra: CsvExportAuditConfig) => {
-    const member = await requireMemberContext(ctx, extra.permission);
-
-    return {
-      ctx: { ...member, exportId },
-      args: {},
-      onSuccess: async ({ args, result }) => {
-        const auditArgs = csvExportAuditArgs.parse(args);
-        const scopeInput = new TextEncoder().encode(JSON.stringify(auditArgs));
-        const scope = new Uint8Array(await crypto.subtle.digest("SHA-256", scopeInput)).join(",");
-        const requestedEvent = auditArgs.eventId ?? auditArgs.filters?.event;
-        const eventId = requestedEvent ? ctx.db.normalizeId("events", requestedEvent) : null;
-        const event = eventId ? await ctx.db.get("events", eventId) : null;
-
-        if (auditArgs.eventId && event?.orgId !== member.org._id) return;
-
-        const [actorLabel, actionLabel, eventLabel] = await Promise.all([
-          auditFilterLabel(ctx, member.org._id, "actor", auditArgs.filters?.actor),
-          auditFilterLabel(ctx, member.org._id, "action", auditArgs.filters?.action),
-          auditFilterLabel(ctx, member.org._id, "event", auditArgs.filters?.event),
-        ]);
-
-        const details = [
-          { field: "Scope", after: extra.selected ? "Selected records" : "All matching records" },
-        ];
-
-        if (actorLabel) details.push({ field: "Person filter", after: actorLabel });
-
-        if (actionLabel) details.push({ field: "Action filter", after: actionLabel });
-
-        const eventFilterLabel = event?.orgId === member.org._id ? event.name : eventLabel;
-
-        if (auditArgs.filters?.event && eventFilterLabel)
-          details.push({ field: "Event filter", after: eventFilterLabel });
-
-        if (auditArgs.filters?.term) details.push({ field: "Search filter", after: "Applied" });
-
-        if (auditArgs.filters?.from !== undefined)
-          details.push({ field: "From", after: String(auditArgs.filters.from) });
-
-        if (auditArgs.filters?.until !== undefined)
-          details.push({ field: "Until (exclusive)", after: String(auditArgs.filters.until) });
-
-        const status = paymentFilterSchema.safeParse(auditArgs.filter);
-
-        if (status.success)
-          details.push({ field: "Status filter", after: paymentFilterLabels[status.data] });
-
-        const targets = extra.selected
-          ? csvExportSelectedRows
-              .parse(result)
-              .map(({ _id }) => ({ id: _id, label: "Exported record", changes: [] }))
-          : [];
-
-        await appendAuditEntry(
-          ctx,
-          auditActor(member),
-          `Prepared ${extra.selected ? "selected " : ""}${extra.exportLabel} CSV`,
-          targets,
-          event?.orgId === member.org._id || eventLabel ? (eventId ?? undefined) : undefined,
-          exportId,
-          { details, eventName: eventLabel, groupedTargets: Boolean(extra.selected), scope },
-        );
-
-        if (extra.selected) {
-          await completeAuditBatch(ctx, exportId, auditActor(member), "batch");
-
-          return;
-        }
-
-        const { isDone } = csvExportPage.parse(result);
-
-        await completeAuditBatch(ctx, exportId, auditActor(member), isDone ? "last-page" : "page");
+        await completeAuditBatch(ctx, auditBatchId, auditActor(member));
       },
     };
   },

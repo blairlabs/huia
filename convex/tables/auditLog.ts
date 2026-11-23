@@ -27,7 +27,6 @@ export const auditLogTables = {
     eventId: v.optional(v.id("events")),
     eventName: v.optional(v.string()),
     targets: v.array(auditTargetValidator),
-    details: v.optional(v.array(auditChangeValidator)),
     paginatedTargets: v.optional(v.literal(true)),
     searchText: v.string(),
   })
@@ -52,8 +51,7 @@ export const auditLogTables = {
     actorId: v.id("users"),
     actorRole: membershipRoleValidator,
     entryId: v.optional(v.id("auditLog")),
-    scope: v.optional(v.string()),
-    remainingBatches: v.optional(v.number()),
+    remainingBatches: v.number(),
   }),
   auditLogTargets: defineTable({
     entryId: v.id("auditLog"),

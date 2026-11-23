@@ -203,10 +203,9 @@ export function WaitlistDataTable({
 
   const { exportingAll, exportedAllCount, exportingSelected, exportAll, exportSelected } =
     useCsvExport<WaitlistCsvEntry, Id<"waitlistEntries">>({
-      fetchPage: (paginationOpts, exportId) =>
-        convex.mutation(api.waitlist.exportPage, { exportId, eventId, paginationOpts }),
-      fetchSelected: (entryIds, exportId) =>
-        convex.mutation(api.waitlist.exportByIds, { exportId, eventId, entryIds }),
+      fetchPage: (paginationOpts) =>
+        convex.query(api.waitlist.exportPage, { eventId, paginationOpts }),
+      fetchSelected: (entryIds) => convex.query(api.waitlist.exportByIds, { eventId, entryIds }),
       buildCsv: (rows, options) => buildWaitlistCsv(rows, timeZone, options),
       filename: waitlistCsvFilename(event.slug),
       errorMessages: {

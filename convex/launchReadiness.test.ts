@@ -84,7 +84,7 @@ test.each(["anonymous", "unrecognised", "revoked", "other-organisation"] as cons
     }
 
     await expect(
-      client.mutation(api.registrations.exportPage, {
+      client.query(api.registrations.exportPage, {
         eventId: event._id,
         paginationOpts: { numItems: 200, cursor: null },
       }),

@@ -4,7 +4,7 @@ import { Triggers } from "convex-helpers/server/triggers";
 import type { DataModel, Doc, Id, TableNames } from "@/convex/_generated/dataModel";
 import type { MutationCtx, QueryCtx } from "@/convex/_generated/server";
 import type { MemberActionContext } from "@/convex/lib/auth";
-import type { auditChangeValidator, auditTargetValidator } from "@/convex/tables/auditLog";
+import type { auditTargetValidator } from "@/convex/tables/auditLog";
 
 import type { auditFilterKind } from "@/shared/audit-log";
 import { membershipRoleValidator } from "@/shared/permissions";
@@ -196,7 +196,7 @@ export const AUDIT_OPERATION_LIFETIME_MS = 24 * 60 * 60_000;
 export async function openAuditOperation(
   ctx: MutationCtx,
   actor: Pick<Infer<typeof auditActorValidator>, "orgId" | "actorId" | "actorRole">,
-  remainingBatches?: number,
+  remainingBatches: number,
 ) {
   return await ctx.db.insert("auditLogOperations", {
     orgId: actor.orgId,
@@ -229,32 +229,18 @@ export async function completeAuditBatch(
   ctx: MutationCtx,
   operationId: Id<"auditLogOperations"> | undefined,
   actor: Infer<typeof auditActorValidator>,
-  mode: "batch" | "page" | "last-page",
 ) {
   if (!operationId) return;
 
-  const operation = await requireOpenAuditOperation(ctx, operationId, actor);
-  const { remainingBatches } = operation;
+  const { remainingBatches } = await requireOpenAuditOperation(ctx, operationId, actor);
 
-  if (mode === "batch" && remainingBatches === undefined) {
-    throw new ConvexError("Audit operation does not have a batch plan");
-  }
-
-  if (mode !== "batch" && remainingBatches !== undefined) {
-    throw new ConvexError("Audit operation does not have a page plan");
-  }
-
-  if (mode === "last-page" || remainingBatches === 1) {
+  if (remainingBatches <= 1) {
     await ctx.db.delete("auditLogOperations", operationId);
 
     return;
   }
 
-  if (remainingBatches !== undefined) {
-    await ctx.db.patch("auditLogOperations", operationId, {
-      remainingBatches: remainingBatches - 1,
-    });
-  }
+  await ctx.db.patch("auditLogOperations", operationId, { remainingBatches: remainingBatches - 1 });
 }
 
 export async function appendAuditEntry(
@@ -264,34 +250,24 @@ export async function appendAuditEntry(
   targets: AuditTarget[],
   eventId?: Id<"events">,
   operationId?: Id<"auditLogOperations">,
-  metadata?: {
-    details: Infer<typeof auditChangeValidator>[];
-    eventName?: string;
-    scope?: string;
-    groupedTargets: boolean;
-  },
 ) {
   const operation = operationId ? await requireOpenAuditOperation(ctx, operationId, actor) : null;
   const earlier = operation?.entryId ? await ctx.db.get("auditLog", operation.entryId) : null;
 
   if (
     operation?.entryId &&
-    (!earlier ||
-      earlier.action !== action ||
-      earlier.eventId !== eventId ||
-      operation.scope !== metadata?.scope)
+    (!earlier || earlier.action !== action || earlier.eventId !== eventId)
   ) {
     throw new ConvexError("Audit operation does not match this action");
   }
 
-  const paginatedTargets =
-    targets.length > 20 || (Boolean(operation) && (metadata?.groupedTargets ?? true));
+  const paginatedTargets = targets.length > 20 || Boolean(operation);
 
   let entry = earlier;
 
   if (!entry) {
     const event = eventId ? await ctx.db.get("events", eventId) : null;
-    const eventName = event?.orgId === actor.orgId ? event.name : metadata?.eventName;
+    const eventName = event?.orgId === actor.orgId ? event.name : undefined;
 
     const entryId = await ctx.db.insert("auditLog", {
       ...actor,
@@ -299,7 +275,6 @@ export async function appendAuditEntry(
       eventId,
       eventName,
       targets: paginatedTargets ? [] : targets,
-      details: metadata?.details,
       paginatedTargets: paginatedTargets ? true : undefined,
       searchText: [
         actor.actorName,
@@ -313,8 +288,7 @@ export async function appendAuditEntry(
 
     if (!entry) throw new Error("Audit log entry was not stored");
 
-    if (operation)
-      await ctx.db.patch("auditLogOperations", operation._id, { entryId, scope: metadata?.scope });
+    if (operation) await ctx.db.patch("auditLogOperations", operation._id, { entryId });
 
     await Promise.all([
       rememberAuditFilter(ctx, actor.orgId, "actor", actor.actorId, actor.actorName),

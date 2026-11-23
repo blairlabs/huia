@@ -52,7 +52,7 @@ Convex agent skills for common tasks can be installed by running
 
 This project uses a two-way synced mirror with GitCafe.
 
-If `origin` is git.cafe, push to `origin`, open and track PRs with `cafe` and their git.cafe URLs, and keep `gh` for merging.
+If `origin` is git.cafe, push to `origin`, open, track, and merge PRs with `cafe`.
 
 ## Agent skills
 

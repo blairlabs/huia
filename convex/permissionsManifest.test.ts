@@ -57,6 +57,8 @@ const PUBLIC_FUNCTION_MANIFEST = {
   "allowlist:update": { kind: "member", permission: "allowlist:manage" },
   "analytics:dailyRegistrationsForOrg": { kind: "member", permission: "analytics:read" },
   "analytics:forEvent": { kind: "member", permission: "analytics:read" },
+  "auditLog:beginOperation": { kind: "member", permission: "audit-log:read" },
+  "auditLog:finishOperation": { kind: "member", permission: "audit-log:read" },
   "auditLog:filterOptions": { kind: "member", permission: "audit-log:read" },
   "auditLog:listTargets": { kind: "member", permission: "audit-log:read" },
   "auditLog:exportPage": { kind: "member", permission: "audit-log:read" },
@@ -547,9 +549,16 @@ test("every member-gated and user-gated public Convex function enforces its mani
       searchText: "Test entry",
     });
 
+    const operationId = await ctx.db.insert("auditLogOperations", {
+      orgId: org._id,
+      actorId: admin.user._id,
+      actorRole: "admin",
+    });
+
     const idEntries: [string, string][] = [
       ["organizations", org._id],
       ["auditLog", auditEntryId],
+      ["auditLogOperations", operationId],
       ["users", plainUserId],
       ["memberships", helper.membership._id],
       ["events", event._id],

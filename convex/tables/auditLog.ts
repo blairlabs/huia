@@ -28,7 +28,6 @@ export const auditLogTables = {
     eventName: v.optional(v.string()),
     targets: v.array(auditTargetValidator),
     details: v.optional(v.array(auditChangeValidator)),
-    batchId: v.optional(v.string()),
     paginatedTargets: v.optional(v.literal(true)),
     searchText: v.string(),
   })
@@ -36,13 +35,6 @@ export const auditLogTables = {
     .index("by_actor_id_and_org", ["actorId", "orgId"])
     .index("by_action_and_org", ["action", "orgId"])
     .index("by_event_id_and_org", ["eventId", "orgId"])
-    .index("by_batch_and_org_and_actor_and_action_and_event", [
-      "batchId",
-      "orgId",
-      "actorId",
-      "action",
-      "eventId",
-    ])
     .searchIndex("search_text", {
       searchField: "searchText",
       filterFields: ["orgId", "actorId", "action", "eventId"],
@@ -55,6 +47,13 @@ export const auditLogTables = {
   })
     .index("by_org_and_kind_and_value_and_label", ["orgId", "kind", "value", "label"])
     .searchIndex("search_label", { searchField: "label", filterFields: ["orgId", "kind"] }),
+  auditLogOperations: defineTable({
+    orgId: v.id("organizations"),
+    actorId: v.id("users"),
+    actorRole: membershipRoleValidator,
+    entryId: v.optional(v.id("auditLog")),
+    scope: v.optional(v.string()),
+  }),
   auditLogTargets: defineTable({
     entryId: v.id("auditLog"),
     target: auditTargetValidator,

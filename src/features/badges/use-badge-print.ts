@@ -1,3 +1,4 @@
+import { withAuditOperation } from "@/lib/audit-operation";
 import { useCallback } from "react";
 import { useConvex } from "convex/react";
 import type { PaginationResult } from "convex/server";
@@ -196,16 +197,16 @@ export function useBadgePrint() {
           }
 
           const { blob, registrationIds } = rendered;
-          const auditBatchId = crypto.randomUUID();
-
-          for (const ids of chunk(registrationIds, 100)) {
-            await convex.mutation(api.badges.recordBadgeBatch, {
-              eventId,
-              registrationIds: ids,
-              output,
-              auditBatchId,
-            });
-          }
+          await withAuditOperation(convex, async (auditBatchId) => {
+            for (const ids of chunk(registrationIds, 100)) {
+              await convex.mutation(api.badges.recordBadgeBatch, {
+                eventId,
+                registrationIds: ids,
+                output,
+                auditBatchId,
+              });
+            }
+          });
 
           if (output === "download") {
             downloadBlob(blob, badgesPdfFilename(eventName));

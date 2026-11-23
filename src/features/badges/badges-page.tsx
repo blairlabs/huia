@@ -206,7 +206,6 @@ function BadgesEditor({
         await recordBadgeBatch({
           eventId,
           output: "test",
-          auditBatchId: crypto.randomUUID(),
           registrationIds: sheet.flatMap((participant) =>
             participant ? [asId<"registrations">(participant.id)] : [],
           ),

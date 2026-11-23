@@ -1,3 +1,6 @@
+import type { ConvexReactClient } from "convex/react";
+import type { Id } from "@/convex/_generated/dataModel";
+import { withAuditOperation } from "@/lib/audit-operation";
 import { chunk } from "@/lib/chunk";
 
 export const BULK_ACTION_BATCH_SIZE = 100;
@@ -8,24 +11,26 @@ export type BatchedRunResult<TId> = {
 };
 
 export async function runBatched<TId, TResult>(
+  convex: ConvexReactClient,
   ids: readonly TId[],
   batchSize: number,
-  runBatch: (batch: TId[], auditBatchId: string) => Promise<TResult>,
+  runBatch: (batch: TId[], auditBatchId: Id<"auditLogOperations">) => Promise<TResult>,
 ): Promise<BatchedRunResult<TId>> {
-  const auditBatchId = crypto.randomUUID();
-  const completedIds: TId[] = [];
+  return await withAuditOperation(convex, async (auditBatchId) => {
+    const completedIds: TId[] = [];
 
-  for (const batch of chunk(ids, batchSize)) {
-    try {
-      await runBatch(batch, auditBatchId);
-    } catch (error) {
-      if (completedIds.length === 0) throw error;
+    for (const batch of chunk(ids, batchSize)) {
+      try {
+        await runBatch(batch, auditBatchId);
+      } catch (error) {
+        if (completedIds.length === 0) throw error;
 
-      return { completedIds, remainingIds: ids.slice(completedIds.length) };
+        return { completedIds, remainingIds: ids.slice(completedIds.length) };
+      }
+
+      completedIds.push(...batch);
     }
 
-    completedIds.push(...batch);
-  }
-
-  return { completedIds, remainingIds: [] };
+    return { completedIds, remainingIds: [] };
+  });
 }

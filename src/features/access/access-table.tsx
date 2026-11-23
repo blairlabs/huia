@@ -1,3 +1,4 @@
+import { withAuditOperation } from "@/lib/audit-operation";
 import { fetchAccessCsv } from "@/features/access/access-csv";
 import { Text } from "@/components/text";
 import { PencilIcon, UserMinusIcon, UsersIcon } from "lucide-react";
@@ -244,10 +245,12 @@ export function AccessTable({ list, currentUserId }: { list: PeopleList; current
     setExporting(true);
 
     try {
-      const exportId = crypto.randomUUID();
-
-      const csv = await fetchAccessCsv((paginationOpts) =>
-        convex.mutation(api.memberships.exportPage, { paginationOpts, exportId }),
+      const csv = await withAuditOperation(
+        convex,
+        async (exportId) =>
+          await fetchAccessCsv((paginationOpts) =>
+            convex.mutation(api.memberships.exportPage, { paginationOpts, exportId }),
+          ),
       );
 
       downloadCsv(csv, "access.csv");

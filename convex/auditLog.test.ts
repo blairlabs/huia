@@ -114,10 +114,12 @@ test("editing only check-in in the registration form records the ticket change",
 test("a bulk import appends each successful batch to one entry and finds later records by ID", async () => {
   const { admin, helper, app, event } = await auditFixture();
 
+  const operationId = await admin.mutation(api.auditLog.beginOperation, {});
+
   for (const name of ["Avery", "Blake"]) {
     await admin.mutation(api.waitlist.importBatch, {
       eventId: event._id,
-      auditBatchId: "one-import",
+      auditBatchId: operationId,
       rows: [{ rowNumber: 1, name, email: `${name.toLowerCase()}@example.com` }],
     });
   }
@@ -199,7 +201,7 @@ test("a grouped badge request keeps distinct changes and a single exact record m
     eventId: event._id,
     registrationIds: [registration._id],
     output: "print" as const,
-    auditBatchId: "print-selection",
+    auditBatchId: await admin.mutation(api.auditLog.beginOperation, {}),
   };
 
   await admin.mutation(api.badges.recordBadgeBatch, args);
@@ -235,7 +237,12 @@ test("preparing multiple CSV pages records one export and omits raw email change
     answers: {},
   });
 
-  const args = { eventId: event._id, exportId: "csv-download", paginationOpts };
+  const args = {
+    eventId: event._id,
+    exportId: await admin.mutation(api.auditLog.beginOperation, {}),
+    paginationOpts,
+  };
+
   const prepared = await admin.mutation(api.registrations.exportPage, args);
 
   expect(prepared.page).toHaveLength(1);
@@ -269,7 +276,7 @@ test("the audit CSV uses the same text matching and excludes new entries across 
 
   const filters = { term: "edited registration", order: "desc" as const };
   const query = await admin.query(api.auditLog.listPage, { filters, paginationOpts });
-  const exportArgs = { filters, exportId: "snapshot-test" };
+  const exportArgs = { filters, exportId: await admin.mutation(api.auditLog.beginOperation, {}) };
 
   const first = await admin.mutation(api.auditLog.exportPage, {
     ...exportArgs,
@@ -307,7 +314,7 @@ test("the audit CSV uses the same text matching and excludes new entries across 
   await admin.mutation(api.registrations.exportByIds, {
     eventId: event._id,
     registrationIds: [registration._id],
-    exportId: "selected-csv",
+    exportId: await admin.mutation(api.auditLog.beginOperation, {}),
   });
 
   const lookup = await admin.query(api.auditLog.listPage, {
@@ -359,4 +366,103 @@ test("a large event duplication keeps child details out of the ledger row", asyn
   expect(entry.targets).toEqual([]);
   expect(targets.page).toHaveLength(20);
   expect(targets.isDone).toBe(false);
+});
+
+test("a closed operation cannot attach a later action to its ledger entry", async () => {
+  const { admin, event, registration } = await auditFixture();
+  const auditBatchId = await admin.mutation(api.auditLog.beginOperation, {});
+
+  const args = {
+    eventId: event._id,
+    registrationIds: [registration._id],
+    output: "print" as const,
+    auditBatchId,
+  };
+
+  await admin.mutation(api.badges.recordBadgeBatch, args);
+  await admin.mutation(api.auditLog.finishOperation, { operationId: auditBatchId });
+  await expect(admin.mutation(api.badges.recordBadgeBatch, args)).rejects.toThrow(
+    "Audit operation is unavailable",
+  );
+});
+
+test("an audit CSV snapshot excludes targets and record links appended after it starts", async () => {
+  const { admin, app, event, registration } = await auditFixture();
+
+  const other = await app.run(
+    async (ctx) => (await insertRegistration(ctx, { event })).registration,
+  );
+
+  const auditBatchId = await admin.mutation(api.auditLog.beginOperation, {});
+  const args = { eventId: event._id, output: "print" as const, auditBatchId };
+
+  await admin.mutation(api.badges.recordBadgeBatch, {
+    ...args,
+    registrationIds: [registration._id],
+  });
+
+  const exportId = await admin.mutation(api.auditLog.beginOperation, {});
+
+  const exported = await admin.mutation(api.auditLog.exportPage, {
+    exportId,
+    filters: { order: "desc" },
+    paginationOpts,
+  });
+
+  const [entry] = exported.page;
+  const exactExportId = await admin.mutation(api.auditLog.beginOperation, {});
+
+  if (!entry) throw new Error("Expected a grouped entry in the snapshot");
+
+  await admin.mutation(api.badges.recordBadgeBatch, { ...args, registrationIds: [other._id] });
+
+  const targets = await admin.query(api.auditLog.listTargets, {
+    entryId: entry._id,
+    snapshotAt: exported.snapshotAt,
+    paginationOpts,
+  });
+
+  const lookupExport = await admin.mutation(api.auditLog.exportPage, {
+    filters: { order: "desc", term: other._id },
+    exportId: exactExportId,
+    paginationOpts,
+  });
+
+  expect(targets.page.map(({ target }) => target.id)).toEqual([registration._id]);
+  expect(lookupExport.page).toEqual([]);
+});
+
+test("export metadata preserves deleted events and ignores foreign actors", async () => {
+  const { admin, app, event, registration } = await auditFixture();
+
+  const outsider = await app.run(async (ctx) => {
+    const org = await insertOrganization(ctx);
+    const actor = await insertHelper(ctx, org._id);
+
+    await ctx.db.patch("users", actor.user._id, { name: "Foreign person" });
+
+    return actor.user._id;
+  });
+
+  await admin.mutation(api.badges.recordBadgeBatch, {
+    eventId: event._id,
+    output: "test",
+    registrationIds: [registration._id],
+  });
+  await app.run(async (ctx) => await ctx.db.delete("events", event._id));
+  await admin.mutation(api.auditLog.exportPage, {
+    filters: { order: "desc", actor: outsider, event: event._id },
+    paginationOpts,
+  });
+
+  const { page } = await admin.query(api.auditLog.listPage, {
+    filters: { action: "Prepared audit log CSV", event: event._id, order: "desc" },
+    paginationOpts,
+  });
+
+  expect(page[0]?.eventName).toBe(event.name);
+  expect(page[0]?.details).toEqual([
+    { field: "Scope", after: "All matching records" },
+    { field: "Event filter", after: event.name },
+  ]);
 });

@@ -325,7 +325,11 @@ export function AuditLogTable({ timeZone }: { timeZone: string }) {
         while (!isDone) {
           const batch: PaginationResult<Doc<"auditLogTargets">> = await convex.query(
             api.auditLog.listTargets,
-            { entryId: entry._id, paginationOpts: { numItems: 500, cursor } },
+            {
+              entryId: entry._id,
+              snapshotAt: result.snapshotAt,
+              paginationOpts: { numItems: 500, cursor },
+            },
           );
 
           targets.push(...batch.page.map(({ target }) => target));

@@ -1,4 +1,4 @@
-import { v, type Infer, type Value } from "convex/values";
+import { ConvexError, v, type Infer, type Value } from "convex/values";
 import { z } from "zod";
 import { Triggers } from "convex-helpers/server/triggers";
 import type { DataModel, Doc, Id, TableNames } from "@/convex/_generated/dataModel";
@@ -188,40 +188,71 @@ async function rememberAuditFilter(
   if (!existing) await ctx.db.insert("auditLogFilterValues", { orgId, kind, value, label });
 }
 
+export async function openAuditOperation(
+  ctx: MutationCtx,
+  actor: Pick<Infer<typeof auditActorValidator>, "orgId" | "actorId" | "actorRole">,
+) {
+  return await ctx.db.insert("auditLogOperations", {
+    orgId: actor.orgId,
+    actorId: actor.actorId,
+    actorRole: actor.actorRole,
+  });
+}
+
+export async function requireOpenAuditOperation(
+  ctx: QueryCtx,
+  operationId: Id<"auditLogOperations">,
+  actor: Pick<Infer<typeof auditActorValidator>, "orgId" | "actorId" | "actorRole">,
+) {
+  const operation = await ctx.db.get("auditLogOperations", operationId);
+
+  if (
+    operation?.orgId !== actor.orgId ||
+    operation.actorId !== actor.actorId ||
+    operation.actorRole !== actor.actorRole ||
+    operation._creationTime < Date.now() - 24 * 60 * 60_000
+  ) {
+    throw new ConvexError("Audit operation is unavailable");
+  }
+
+  return operation;
+}
+
 export async function appendAuditEntry(
   ctx: MutationCtx,
   actor: Infer<typeof auditActorValidator>,
   action: string,
   targets: AuditTarget[],
   eventId?: Id<"events">,
-  operationId?: string,
-  metadata?: { details: Infer<typeof auditChangeValidator>[]; groupedTargets: boolean },
+  operationId?: Id<"auditLogOperations">,
+  metadata?: {
+    details: Infer<typeof auditChangeValidator>[];
+    eventName?: string;
+    scope?: string;
+    groupedTargets: boolean;
+  },
 ) {
-  const batchId = operationId?.trim() || undefined;
+  const operation = operationId ? await requireOpenAuditOperation(ctx, operationId, actor) : null;
+  const earlier = operation?.entryId ? await ctx.db.get("auditLog", operation.entryId) : null;
 
-  const earlier = batchId
-    ? await ctx.db
-        .query("auditLog")
-        .withIndex("by_batch_and_org_and_actor_and_action_and_event", (q) =>
-          q
-            .eq("batchId", batchId)
-            .eq("orgId", actor.orgId)
-            .eq("actorId", actor.actorId)
-            .eq("action", action)
-            .eq("eventId", eventId),
-        )
-        .order("desc")
-        .first()
-    : null;
+  if (
+    operation?.entryId &&
+    (!earlier ||
+      earlier.action !== action ||
+      earlier.eventId !== eventId ||
+      operation.scope !== metadata?.scope)
+  ) {
+    throw new ConvexError("Audit operation does not match this action");
+  }
 
   const paginatedTargets =
-    targets.length > 20 || (Boolean(batchId) && (metadata?.groupedTargets ?? true));
+    targets.length > 20 || (Boolean(operation) && (metadata?.groupedTargets ?? true));
 
   let entry = earlier;
 
   if (!entry) {
     const event = eventId ? await ctx.db.get("events", eventId) : null;
-    const eventName = event?.name;
+    const eventName = event?.orgId === actor.orgId ? event.name : metadata?.eventName;
 
     const entryId = await ctx.db.insert("auditLog", {
       ...actor,
@@ -230,7 +261,6 @@ export async function appendAuditEntry(
       eventName,
       targets: paginatedTargets ? [] : targets,
       details: metadata?.details,
-      batchId,
       paginatedTargets: paginatedTargets ? true : undefined,
       searchText: [
         actor.actorName,
@@ -243,6 +273,9 @@ export async function appendAuditEntry(
     entry = await ctx.db.get("auditLog", entryId);
 
     if (!entry) throw new Error("Audit log entry was not stored");
+
+    if (operation)
+      await ctx.db.patch("auditLogOperations", operation._id, { entryId, scope: metadata?.scope });
 
     await Promise.all([
       rememberAuditFilter(ctx, actor.orgId, "actor", actor.actorId, actor.actorName),
@@ -317,7 +350,7 @@ export function captureMemberAudit(
   ctx: MutationCtx,
   member: MemberActionContext,
   audit?: MemberAudit,
-  batchId?: string,
+  batchId?: Id<"auditLogOperations">,
 ) {
   if (!audit) return { db: ctx.db, commit: async () => {} };
 

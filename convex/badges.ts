@@ -183,13 +183,13 @@ export const recordBadgeBatch = memberMutation({
     eventId: v.id("events"),
     registrationIds: v.array(v.id("registrations")),
     output: v.union(v.literal("print"), v.literal("download"), v.literal("test")),
-    auditBatchId: v.string(),
+    auditBatchId: v.optional(v.id("auditLogOperations")),
   },
   returns: v.null(),
   handler: async (ctx, { eventId, registrationIds, output, auditBatchId }) => {
     await requireEventWithMembership(ctx, eventId);
 
-    if (registrationIds.length > 100 || !auditBatchId.trim() || auditBatchId.length > 64) {
+    if (registrationIds.length > 100) {
       throw new ConvexError("Badge batch is too large");
     }
 

@@ -4,8 +4,13 @@ import { paginationOptsValidator, paginationResultValidator } from "convex/serve
 import { ConvexError, v, type Infer } from "convex/values";
 import type { Doc, Id } from "@/convex/_generated/dataModel";
 import schema from "@/convex/schema";
-import { isAuditRecordId } from "@/convex/lib/auditLog";
-import { csvExportMutation, memberQuery } from "@/convex/lib/functions";
+import {
+  auditActor,
+  isAuditRecordId,
+  openAuditOperation,
+  requireOpenAuditOperation,
+} from "@/convex/lib/auditLog";
+import { csvExportMutation, memberMutation, memberQuery } from "@/convex/lib/functions";
 import { emptyPage, searchableTerm } from "@/convex/lib/tablePages";
 import { auditFilterKind, auditFilterOption } from "@/shared/audit-log";
 import type { QueryCtx } from "@/convex/_generated/server";
@@ -92,7 +97,7 @@ function auditLogPage(
 
     return snapshotAt === undefined
       ? query
-      : query.filter((q) => q.lte(q.field("_creationTime"), snapshotAt));
+      : query.filter((q) => q.lt(q.field("_creationTime"), snapshotAt));
   }
 
   return auditLogByTime(ctx, orgId, {
@@ -109,7 +114,7 @@ function auditLogPage(
         actor ? q.eq(q.field("actorId"), actor) : true,
         action ? q.eq(q.field("action"), action) : true,
         event ? q.eq(q.field("eventId"), event) : true,
-        snapshotAt === undefined ? true : q.lte(q.field("_creationTime"), snapshotAt),
+        snapshotAt === undefined ? true : q.lt(q.field("_creationTime"), snapshotAt),
       ),
     );
 }
@@ -132,7 +137,7 @@ async function entriesForRecord(
         .lt("entryTime", criteria.until ?? Number.MAX_VALUE),
     )
     .order(criteria.order)
-    .filter((q) => (snapshotAt === undefined ? true : q.lte(q.field("entryTime"), snapshotAt)))
+    .filter((q) => (snapshotAt === undefined ? true : q.lt(q.field("_creationTime"), snapshotAt)))
     .paginate(paginationOpts);
 
   const entries = await Promise.all(
@@ -182,7 +187,7 @@ async function readAuditPage(
 
   if (
     (criteria.until !== undefined && from >= criteria.until) ||
-    (snapshotAt !== undefined && from > snapshotAt)
+    (snapshotAt !== undefined && from >= snapshotAt)
   ) {
     return emptyPage<Doc<"auditLog">>();
   }
@@ -224,39 +229,69 @@ export const listPage = memberQuery({
 
 const auditExportCursor = z.object({ snapshotAt: z.number(), cursor: z.string() });
 
+export const beginOperation = memberMutation({
+  permission: "audit-log:read",
+  audit: false,
+  args: {},
+  returns: v.id("auditLogOperations"),
+  handler: async (ctx) => await openAuditOperation(ctx, auditActor(ctx)),
+});
+
+export const finishOperation = memberMutation({
+  permission: "audit-log:read",
+  audit: false,
+  args: { operationId: v.id("auditLogOperations") },
+  returns: v.null(),
+  handler: async (ctx, { operationId }) => {
+    const operation = await requireOpenAuditOperation(ctx, operationId, auditActor(ctx));
+
+    await ctx.db.delete("auditLogOperations", operation._id);
+
+    return null;
+  },
+});
+
 export const exportPage = csvExportMutation({
   args: pageArgs,
-  returns: auditPageResult,
+  returns: auditPageResult.extend({ snapshotAt: v.number() }),
   permission: "audit-log:read",
   exportLabel: "audit log",
   handler: async (ctx, args) => {
     const { cursor } = args.paginationOpts;
 
-    const newest = cursor
-      ? null
-      : await ctx.db
-          .query("auditLog")
-          .withIndex("by_org", (q) => q.eq("orgId", ctx.org._id))
-          .order("desc")
-          .first();
+    const exportCursor = cursor ? auditExportCursor.parse(JSON.parse(cursor)) : null;
+    const actor = auditActor(ctx);
 
-    const snapshot = cursor
-      ? auditExportCursor.parse(JSON.parse(cursor))
-      : { snapshotAt: newest?._creationTime ?? 0, cursor: null };
+    const operation = ctx.exportId
+      ? await requireOpenAuditOperation(ctx, ctx.exportId, actor)
+      : null;
+
+    const markerId = operation || exportCursor ? null : await openAuditOperation(ctx, actor);
+    const marker = markerId ? await requireOpenAuditOperation(ctx, markerId, actor) : null;
+
+    const snapshotAt =
+      operation?._creationTime ?? exportCursor?.snapshotAt ?? marker?._creationTime ?? 0;
+
+    if (exportCursor && exportCursor.snapshotAt !== snapshotAt) {
+      throw new ConvexError("Audit export cursor does not match this operation");
+    }
+
+    if (marker) await ctx.db.delete("auditLogOperations", marker._id);
 
     const page = await readAuditPage(
       ctx,
       {
         ...args,
-        paginationOpts: { ...args.paginationOpts, cursor: snapshot.cursor },
+        paginationOpts: { ...args.paginationOpts, cursor: exportCursor?.cursor ?? null },
       },
-      snapshot.snapshotAt,
+      snapshotAt,
     );
 
     return {
       ...page,
+      snapshotAt,
       continueCursor: JSON.stringify({
-        snapshotAt: snapshot.snapshotAt,
+        snapshotAt,
         cursor: page.continueCursor,
       }),
     };
@@ -291,9 +326,13 @@ export const filterOptions = memberQuery({
 
 export const listTargets = memberQuery({
   permission: "audit-log:read",
-  args: { entryId: v.id("auditLog"), paginationOpts: paginationOptsValidator },
+  args: {
+    entryId: v.id("auditLog"),
+    paginationOpts: paginationOptsValidator,
+    snapshotAt: v.optional(v.number()),
+  },
   returns: paginationResultValidator(schema.doc("auditLogTargets")),
-  handler: async (ctx, { entryId, paginationOpts }) => {
+  handler: async (ctx, { entryId, paginationOpts, snapshotAt }) => {
     const entry = await ctx.db.get("auditLog", entryId);
 
     if (entry?.orgId !== ctx.org._id) throw new ConvexError("Audit log entry not found");
@@ -302,7 +341,9 @@ export const listTargets = memberQuery({
 
     const rows = await ctx.db
       .query("auditLogTargets")
-      .withIndex("by_entry", (q) => q.eq("entryId", entryId))
+      .withIndex("by_entry", (q) =>
+        q.eq("entryId", entryId).lt("_creationTime", snapshotAt ?? Number.MAX_VALUE),
+      )
       .paginate({ ...paginationOpts, maximumBytesRead: 2_000_000 });
 
     return rows;

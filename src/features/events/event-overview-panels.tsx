@@ -10,14 +10,7 @@ import { TextLink } from "@/components/text-link";
 import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
 import { Meter } from "@/components/ui/meter";
 import { Button } from "@/components/ui/button";
-import {
-  Card,
-  CardAction,
-  CardDescription,
-  CardHeader,
-  CardPanel,
-  CardTitle,
-} from "@/components/ui/card";
+import { Card, CardDescription, CardHeader, CardPanel, CardTitle } from "@/components/ui/card";
 import { Stack } from "@/components/layout";
 import { Text } from "@/components/text";
 import { formatDateTimeMinute } from "@/lib/format";
@@ -160,18 +153,18 @@ export function PaymentsCard({
 
   return (
     <Card>
-      <CardHeader>
-        <CardTitle>Payments</CardTitle>
-        <CardDescription>Before Stripe fees</CardDescription>
-        <CardAction>
-          <Button
-            variant="outline"
-            size="sm"
-            render={<Link to="/dashboard/events/$event/payments" params={{ event: eventId }} />}
-          >
-            View payments
-          </Button>
-        </CardAction>
+      <CardHeader className="flex items-center justify-between gap-4">
+        <div className="grid gap-1.5">
+          <CardTitle>Payments</CardTitle>
+          <CardDescription>Before Stripe fees</CardDescription>
+        </div>
+        <Button
+          variant="outline"
+          size="sm"
+          render={<Link to="/dashboard/events/$event/payments" params={{ event: eventId }} />}
+        >
+          View payments
+        </Button>
       </CardHeader>
       <CardPanel>
         <div className="grid divide-y sm:grid-cols-2 sm:divide-x sm:divide-y-0">

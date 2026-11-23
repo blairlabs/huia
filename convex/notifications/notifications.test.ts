@@ -1379,11 +1379,12 @@ test("granting and revoking access notifies", async () => {
   );
 
   await createDiscordNotification(t, identity, ["membership.granted", "membership.revoked"]);
-  await t.withIdentity(identity).mutation(api.memberships.grant, { userId });
+  await t.withIdentity(identity).mutation(api.memberships.grant, { userId, role: "helper" });
   await t.finishAllScheduledFunctions(() => {});
 
   expect(requests).toHaveLength(1);
   expect(JSON.parse(requests[0].body).embeds[0].title).toBe("Access granted");
+  expect(JSON.parse(requests[0].body).embeds[0].description).toContain("Helper access");
 
   const membership = await t.run(
     async (ctx) =>
@@ -1402,6 +1403,7 @@ test("granting and revoking access notifies", async () => {
 
   expect(requests).toHaveLength(2);
   expect(JSON.parse(requests[1].body).embeds[0].title).toBe("Access revoked");
+  expect(JSON.parse(requests[1].body).embeds[0].description).toContain("Helper access");
 });
 
 test("a scheduled campaign and a finished campaign notify", async () => {

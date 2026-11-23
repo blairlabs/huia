@@ -47,6 +47,20 @@ export function interpolate(template: string, vars: Record<string, string>): str
   return template.replaceAll(VARIABLE_PATTERN, (_, key: string) => vars[key] ?? "");
 }
 
+export function extractTemplateVariableKeys(templates: readonly string[]): Set<string> {
+  const keys = new Set<string>();
+
+  for (const template of templates) {
+    for (const match of template.matchAll(VARIABLE_PATTERN)) {
+      const key = match[1];
+
+      if (key) keys.add(key);
+    }
+  }
+
+  return keys;
+}
+
 export function availableVariables(
   fields: Pick<TemplateField, "key" | "label">[],
 ): TemplateVariable[] {

@@ -1,10 +1,11 @@
 import type { PaginationOptions, PaginationResult } from "convex/server";
 import type { Doc } from "@/convex/_generated/dataModel";
 import { buildCsvTable } from "@/lib/csv";
+import { membershipRoleLabel } from "@/shared/permissions";
 
 type AccessExportPage = PaginationResult<{
   user: Pick<Doc<"users">, "name" | "email">;
-  membership: Pick<Doc<"memberships">, "status"> | null;
+  membership: Pick<Doc<"memberships">, "status" | "role"> | null;
 }>;
 
 export async function fetchAccessCsv(
@@ -26,7 +27,7 @@ export async function fetchAccessCsv(
     people.map(({ user, membership }) => [
       user.name || user.email,
       user.email,
-      membership?.status === "active" ? "Admin" : "No access",
+      membership?.status === "active" ? membershipRoleLabel(membership.role) : "No access",
     ]),
   );
 }

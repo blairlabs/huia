@@ -1,8 +1,7 @@
 import { v } from "convex/values";
 import { internal } from "@/convex/_generated/api";
 import { internalMutation, internalQuery } from "@/convex/_generated/server";
-import { requireAdminOrganization } from "@/convex/lib/auth";
-import { adminAction, adminMutation, adminQuery } from "@/convex/lib/functions";
+import { memberAction, memberMutation, memberQuery } from "@/convex/lib/functions";
 import {
   allowlistEndpoint,
   findAllowlist,
@@ -49,7 +48,8 @@ async function upsertAllowlist(
   await ctx.db.insert("allowlists", { orgId, ...patch, revision: 0, updatedAt });
 }
 
-export const getSettings = adminQuery({
+export const getSettings = memberQuery({
+  permission: "allowlist:manage",
   args: {},
   handler: async (ctx) => {
     const allowlist = await findAllowlist(ctx, ctx.org._id);
@@ -67,7 +67,8 @@ export const getSettings = adminQuery({
   },
 });
 
-export const update = adminMutation({
+export const update = memberMutation({
+  permission: "allowlist:manage",
   args: {
     url: v.optional(v.string()),
     refusalMessage: v.optional(v.string()),
@@ -90,7 +91,8 @@ export const update = adminMutation({
   },
 });
 
-export const regenerateSecret = adminMutation({
+export const regenerateSecret = memberMutation({
+  permission: "allowlist:manage",
   args: {},
   handler: async (ctx) => {
     const secret = newAllowlistSecret();
@@ -102,11 +104,9 @@ export const regenerateSecret = adminMutation({
 });
 
 export const endpointForTest = internalQuery({
-  args: {},
-  handler: async (ctx) => {
-    const org = await requireAdminOrganization(ctx);
-
-    return { orgId: org._id, endpoint: allowlistEndpoint(await findAllowlist(ctx, org._id)) };
+  args: { orgId: v.id("organizations") },
+  handler: async (ctx, { orgId }) => {
+    return { orgId, endpoint: allowlistEndpoint(await findAllowlist(ctx, orgId)) };
   },
 });
 
@@ -124,13 +124,14 @@ export const recordTestResult = internalMutation({
   },
 });
 
-export const test = adminAction({
+export const test = memberAction({
+  permission: "allowlist:manage",
   args: { email: v.string() },
   handler: async (ctx, args): Promise<AllowlistVerdict> => {
     const email = parseOrThrow(personEmailSchema, args.email);
 
     const { orgId, endpoint }: { orgId: Id<"organizations">; endpoint: AllowlistEndpoint | null } =
-      await ctx.runQuery(internal.allowlist.endpointForTest, {});
+      await ctx.runQuery(internal.allowlist.endpointForTest, { orgId: ctx.org._id });
 
     if (!endpoint) return { kind: "error", error: "Save the URL and generate a secret first" };
 

@@ -1,12 +1,28 @@
+import { useCallback } from "react";
 import { useQuery } from "@tanstack/react-query";
 import { convexQuery } from "@convex-dev/react-query";
 import { api } from "@/convex/_generated/api";
 import { organisationQuery } from "@/lib/convex-queries";
+import { accessHasPermission, type MembershipRole, type Permission } from "@/shared/permissions";
 
 export function useOrg() {
-  const { data: isAdminData } = useQuery(convexQuery(api.memberships.current));
-  const isAdmin = isAdminData ?? false;
-  const { data: org } = useQuery(organisationQuery(isAdmin));
+  const { data: access } = useQuery(convexQuery(api.memberships.current));
+  const hasMemberAccess = access?.kind === "member";
+  const role: MembershipRole | null = access?.kind === "member" ? access.role : null;
 
-  return { org, isAdmin };
+  const can = useCallback(
+    (permission: Permission): boolean => accessHasPermission(access, permission),
+    [access],
+  );
+
+  const isAdmin = accessHasPermission(access, "org:manage");
+  const { data: org } = useQuery(organisationQuery(hasMemberAccess));
+
+  return {
+    org,
+    access,
+    role,
+    can,
+    isAdmin,
+  };
 }

@@ -17,15 +17,19 @@ The single group this deployment runs, such as a club or society. Its name, icon
 _Avoid_: Organisation, tenant, workspace, account
 
 **Membership**:
-A person's place in the Organisation. Every Membership is an **admin**; there is no second role. A Membership is active or inactive. Only an active Membership grants access, and revoking sets it inactive so earlier check-ins still resolve.
-_Avoid_: Seat, team member, owner, role
+A person's place in the Organisation. Each active Membership has one role: **Admin** or **Helper**. A Membership is active or inactive. Only an active Membership grants access, and revoking sets it inactive so earlier check-ins still resolve.
+_Avoid_: Seat, team member, owner
 
 **Admin**:
-A person with an active Membership. Admins manage Events, settings, and access.
+A person with an active Admin Membership. Admins manage Events, settings, and Access, and can perform every Helper action.
 _Avoid_: Organiser, owner, host, staff
 
+**Helper**:
+A person with an active Helper Membership. Helpers can view non-Draft Events, perform and undo Check-in, look up participants, and reprint a Badge at the door.
+_Avoid_: Volunteer, scanner, check-in staff
+
 **Access**:
-The list of people who have signed in, and whether each is an admin. An admin grants or revokes it on the Access screen. There is no email invite, and the last admin cannot be revoked.
+The list of people who have signed in, and whether each is an Admin, a Helper, or has no access. An Admin grants, changes, or revokes roles on the Access screen. There is no email invite, and the last Admin cannot be demoted or revoked.
 
 **Branding**:
 The Organisation's icon, logo, and accent colour. The icon is the small mark beside the Organisation's name; the logo and accent colour appear on badges. The accent colour also tints the animated cover at the top of the Organisation page, Public pages, and Tickets.
@@ -146,13 +150,13 @@ The QR code on a Ticket. It changes every 30 seconds, so a screenshot stops work
 _Avoid_: Static QR, barcode
 
 **Check-in**:
-An Admin marking a Ticket as attended, by scanning its Rolling QR code or by hand. An Admin can undo a Check-in.
+An Admin or Helper marking a Ticket as attended, by scanning its Rolling QR code or by hand. An Admin or Helper can undo a Check-in.
 _Avoid_: Scan (the act), redeem, admit
 
 ### Printables
 
 **Printable**:
-A document an Admin prints for an Event's Participants. Badges are the only kind so far.
+A document an Admin configures and prints for an Event's Participants. Badges are the only kind so far; Helpers can reprint a single Badge from Check-in.
 _Avoid_: Print, export
 
 **Badge**:

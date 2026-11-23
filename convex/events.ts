@@ -4,10 +4,10 @@ import { internal } from "@/convex/_generated/api";
 import { internalMutation } from "@/convex/_generated/server";
 import type { Doc, Id } from "@/convex/_generated/dataModel";
 import type { MutationCtx, QueryCtx } from "@/convex/_generated/server";
-import { requireAdmin } from "@/convex/lib/auth";
-import { adminMutation, adminQuery, publicQuery, zAdminMutation } from "@/convex/lib/functions";
+import { memberMutation, memberQuery, publicQuery, zMemberMutation } from "@/convex/lib/functions";
 import {
   assertEventLifecycle,
+  assertOrgOwnership,
   getEventWithMembership,
   getPublicEventBySlug,
   requireEventEditable,
@@ -107,25 +107,41 @@ function uniqueEventSlug(
   );
 }
 
-export const listForOrg = adminQuery({
+export const listForOrg = memberQuery({
+  permission: "events:read",
   args: { orgId: v.id("organizations") },
   handler: async (ctx, { orgId }) => {
-    await requireAdmin(ctx, orgId);
+    assertOrgOwnership(ctx, orgId);
 
-    return toCappedList(
+    if (ctx.can("events:read-drafts")) {
+      return toCappedList(
+        await ctx.db
+          .query("events")
+          .withIndex("by_org", (q) => q.eq("orgId", orgId))
+          .order("desc")
+          .take(CAPPED_LIST_READ_LIMIT),
+      );
+    }
+
+    const list = toCappedList(
       await ctx.db
         .query("events")
-        .withIndex("by_org", (q) => q.eq("orgId", orgId))
+        .withIndex("by_org_is_public_last_day_sort", (q) =>
+          q.eq("orgId", orgId).eq("isPublic", true),
+        )
         .order("desc")
         .take(CAPPED_LIST_READ_LIMIT),
     );
+
+    return { ...list, rows: list.rows.map(withoutPreviewToken) };
   },
 });
 
-export const workingSetForOrg = adminQuery({
+export const workingSetForOrg = memberQuery({
+  permission: "events:read",
   args: { orgId: v.id("organizations") },
   handler: async (ctx, { orgId }) => {
-    await requireAdmin(ctx, orgId);
+    assertOrgOwnership(ctx, orgId);
 
     const org = await ctx.db.get("organizations", orgId);
 
@@ -133,6 +149,7 @@ export const workingSetForOrg = adminQuery({
 
     const now = Date.now();
     const today = todayInTimeZone(org.timeZone, now);
+    const canReadDrafts = ctx.can("events:read-drafts");
 
     const [notEnded, drafts] = await Promise.all([
       ctx.db
@@ -141,13 +158,15 @@ export const workingSetForOrg = adminQuery({
           q.eq("orgId", orgId).eq("isPublic", true).gte("lastDaySort", today),
         )
         .take(LIST_LIMIT),
-      ctx.db
-        .query("events")
-        .withIndex("by_org_and_status_and_updated_at", (q) =>
-          q.eq("orgId", orgId).eq("status", "draft"),
-        )
-        .order("desc")
-        .take(OVERVIEW_WORKING_SET_LIMIT),
+      canReadDrafts
+        ? ctx.db
+            .query("events")
+            .withIndex("by_org_and_status_and_updated_at", (q) =>
+              q.eq("orgId", orgId).eq("status", "draft"),
+            )
+            .order("desc")
+            .take(OVERVIEW_WORKING_SET_LIMIT)
+        : Promise.resolve([]),
     ]);
 
     const events = selectOverviewWorkingSet([...notEnded, ...drafts], now).map((event) => ({
@@ -166,23 +185,36 @@ export const workingSetForOrg = adminQuery({
 
     const hasEvents =
       events.length > 0 ||
-      (await ctx.db
-        .query("events")
-        .withIndex("by_org", (q) => q.eq("orgId", orgId))
-        .first()) !== null;
+      (canReadDrafts
+        ? (await ctx.db
+            .query("events")
+            .withIndex("by_org", (q) => q.eq("orgId", orgId))
+            .first()) !== null
+        : (await ctx.db
+            .query("events")
+            .withIndex("by_org_is_public_last_day_sort", (q) =>
+              q.eq("orgId", orgId).eq("isPublic", true),
+            )
+            .first()) !== null);
 
     return { events, hasEvents };
   },
 });
 
-export const getById = adminQuery({
+export const getById = memberQuery({
+  permission: "events:read",
   args: { eventId: v.id("events") },
   handler: async (ctx, { eventId }) => {
     const event = await getEventWithMembership(ctx, eventId);
 
-    return event
-      ? { ...event, ...(await eventImagePreview(ctx, event.bannerStorageId, event.name)) }
-      : null;
+    if (!event) return null;
+
+    const visibleEvent = ctx.can("events:read-drafts") ? event : withoutPreviewToken(event);
+
+    return {
+      ...visibleEvent,
+      ...(await eventImagePreview(ctx, event.bannerStorageId, event.name)),
+    };
   },
 });
 
@@ -298,12 +330,14 @@ export async function insertEvent(
   return eventId;
 }
 
-export const create = zAdminMutation({
+export const create = zMemberMutation({
+  permission: "events:manage",
   args: createEventArgs,
   handler: async (ctx, { name }) => await insertEvent(ctx, { orgId: ctx.org._id, name }),
 });
 
-export const duplicate = zAdminMutation({
+export const duplicate = zMemberMutation({
+  permission: "events:manage",
   args: duplicateEventArgs,
   handler: async (ctx, { eventId, name: trimmedName }) => {
     const source = await requireEventWithMembership(ctx, eventId);
@@ -390,7 +424,8 @@ export const duplicate = zAdminMutation({
   },
 });
 
-export const update = zAdminMutation({
+export const update = zMemberMutation({
+  permission: "events:manage",
   args: updateEventArgs.extend({ description: richTextContentSchema.optional() }),
   handler: async (
     ctx,
@@ -555,7 +590,8 @@ export const update = zAdminMutation({
   },
 });
 
-export const regeneratePreviewToken = adminMutation({
+export const regeneratePreviewToken = memberMutation({
+  permission: "events:manage",
   args: { eventId: v.id("events") },
   handler: async (ctx, { eventId }) => {
     const event = await requireEventEditable(ctx, eventId);
@@ -572,7 +608,8 @@ export const regeneratePreviewToken = adminMutation({
   },
 });
 
-export const generateImageUploadUrl = adminMutation({
+export const generateImageUploadUrl = memberMutation({
+  permission: "events:manage",
   args: { eventId: v.id("events") },
   handler: async (ctx, { eventId }) => {
     const event = await requireEventEditable(ctx, eventId);
@@ -628,7 +665,8 @@ export const generateImageUploadUrl = adminMutation({
   },
 });
 
-export const registerImageStorage = adminMutation({
+export const registerImageStorage = memberMutation({
+  permission: "events:manage",
   args: {
     eventId: v.id("events"),
     uploadId: v.id("eventImageUploads"),
@@ -673,7 +711,8 @@ async function isReferencedBanner(ctx: MutationCtx, storageId: Id<"_storage">): 
   return referencing !== null;
 }
 
-export const setImage = adminMutation({
+export const setImage = memberMutation({
+  permission: "events:manage",
   args: {
     eventId: v.id("events"),
     uploadId: v.id("eventImageUploads"),
@@ -710,16 +749,15 @@ export const setImage = adminMutation({
   },
 });
 
-export const cleanupImageUpload = adminMutation({
+export const cleanupImageUpload = memberMutation({
+  permission: "events:manage",
   args: {
     eventId: v.id("events"),
     uploadId: v.id("eventImageUploads"),
     storageId: v.id("_storage"),
   },
   handler: async (ctx, { eventId, uploadId, storageId }) => {
-    const event = await ctx.db.get("events", eventId);
-
-    if (!event) throw new ConvexError("Event not found");
+    const event = await requireEventEditable(ctx, eventId);
 
     if (event.bannerStorageId === storageId) return;
     const upload = await ctx.db.get("eventImageUploads", uploadId);
@@ -733,7 +771,6 @@ export const cleanupImageUpload = adminMutation({
       return;
     }
 
-    await requireAdmin(ctx, event.orgId);
     await ctx.storage.delete(storageId);
     await ctx.db.patch("eventImageUploads", uploadId, {
       pendingStorageId: undefined,
@@ -743,7 +780,8 @@ export const cleanupImageUpload = adminMutation({
   },
 });
 
-export const removeImage = adminMutation({
+export const removeImage = memberMutation({
+  permission: "events:manage",
   args: { eventId: v.id("events") },
   handler: async (ctx, { eventId }) => {
     const event = await requireEventEditable(ctx, eventId);
@@ -772,13 +810,11 @@ export const removeImage = adminMutation({
   },
 });
 
-export const setStatus = adminMutation({
+export const setStatus = memberMutation({
+  permission: "events:manage",
   args: { eventId: v.id("events"), status: eventStatus },
   handler: async (ctx, { eventId, status }) => {
-    const event = await ctx.db.get("events", eventId);
-
-    if (!event) throw new ConvexError("Event not found");
-    await requireAdmin(ctx, event.orgId);
+    const event = await requireEventWithMembership(ctx, eventId);
     assertEventLifecycle(event);
 
     const transition = eventStatusTransition(event.status, status);
@@ -834,13 +870,11 @@ export const setStatus = adminMutation({
   },
 });
 
-export const remove = adminMutation({
+export const remove = memberMutation({
+  permission: "events:manage",
   args: { eventId: v.id("events") },
   handler: async (ctx, { eventId }) => {
-    const event = await ctx.db.get("events", eventId);
-
-    if (!event) throw new ConvexError("Event not found");
-    await requireAdmin(ctx, event.orgId);
+    await requireEventWithMembership(ctx, eventId);
     await ctx.db.patch("events", eventId, { deletingAt: Date.now() });
     await ctx.scheduler.runAfter(0, internal.events.cascadeDelete, { eventId });
   },

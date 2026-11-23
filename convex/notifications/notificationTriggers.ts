@@ -47,6 +47,7 @@ export async function scheduleEventNotification(
     campaign?: NotificationFacts["campaign"];
     discount?: NotificationFacts["discount"];
     previousStatus?: NotificationFacts["previousStatus"];
+    role?: NotificationFacts["role"];
     error?: string;
     url?: string;
   },
@@ -62,6 +63,7 @@ export async function scheduleEventNotification(
     campaign: args.campaign,
     discount: args.discount,
     previousStatus: args.previousStatus,
+    role: args.role,
     error: args.error,
     url: args.url,
   });

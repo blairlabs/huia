@@ -36,6 +36,7 @@ async function seedEventWithRegistrations(
     await ctx.db.insert("memberships", {
       orgId,
       userId,
+      role: "admin",
       status: "active",
       updatedAt: Date.now(),
     });

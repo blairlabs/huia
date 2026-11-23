@@ -1,0 +1,311 @@
+/// <reference types="vite/client" />
+import { convexTest } from "convex-test";
+import { expect, test } from "vite-plus/test";
+import { api } from "@/convex/_generated/api";
+import schema from "@/convex/schema";
+import {
+  insertAdmin,
+  insertEvent,
+  insertHelper,
+  insertOrganization,
+  insertRegistration,
+} from "@/convex/test/huiaFixtures";
+import { generateTotp, rollingTicketPayload } from "@/convex/lib/totp";
+
+const modules = import.meta.glob(["./**/*.ts", "!./**/*.test.ts"]);
+
+async function setUpHelperScenario() {
+  const t = convexTest(schema, modules);
+
+  const seeded = await t.run(async (ctx) => {
+    const org = await insertOrganization(ctx);
+    const admin = await insertAdmin(ctx, org._id);
+    const helper = await insertHelper(ctx, org._id);
+    const publicEvent = await insertEvent(ctx, { orgId: org._id, status: "accepting" });
+    const closedEvent = await insertEvent(ctx, { orgId: org._id, status: "closed" });
+    const draftEvent = await insertEvent(ctx, { orgId: org._id, status: "draft" });
+    await ctx.db.patch("events", draftEvent._id, { previewToken: "secret-draft-token" });
+
+    const pronounsFieldId = await ctx.db.insert("participantFields", {
+      eventId: publicEvent._id,
+      key: "pronouns",
+      label: "Pronouns",
+      type: "text",
+      filledBy: "participant",
+      required: false,
+      order: 0,
+      answerCount: 1,
+      updatedAt: Date.now(),
+    });
+
+    const notesFieldId = await ctx.db.insert("participantFields", {
+      eventId: publicEvent._id,
+      key: "dietary-notes",
+      label: "Dietary notes",
+      type: "text",
+      filledBy: "participant",
+      required: false,
+      order: 1,
+      answerCount: 1,
+      updatedAt: Date.now(),
+    });
+
+    const adminFieldId = await ctx.db.insert("participantFields", {
+      eventId: publicEvent._id,
+      key: "internal-note",
+      label: "Internal note",
+      type: "text",
+      filledBy: "admin",
+      required: false,
+      order: 2,
+      answerCount: 1,
+      updatedAt: Date.now(),
+    });
+
+    const publicReg = await insertRegistration(ctx, {
+      event: publicEvent,
+      name: "Alice Ng",
+      email: "alice@example.com",
+      fieldValues: {
+        [pronounsFieldId]: {
+          labelSnapshot: "Pronouns",
+          typeSnapshot: "text",
+          value: "she/her",
+        },
+        [notesFieldId]: {
+          labelSnapshot: "Dietary notes",
+          typeSnapshot: "text",
+          value: "Nut allergy",
+        },
+        [adminFieldId]: {
+          labelSnapshot: "Internal note",
+          typeSnapshot: "text",
+          value: "Admin secret",
+        },
+      },
+    });
+
+    const draftReg = await insertRegistration(ctx, {
+      event: draftEvent,
+      name: "Draft Guest",
+      email: "draft@example.com",
+    });
+
+    await ctx.db.insert("printableTemplates", {
+      eventId: publicEvent._id,
+      paperSize: "a4",
+      badge: { widthMm: 90, heightMm: 55 },
+      orgLogoHeightMm: 10,
+      sponsorLogoHeightMm: 8,
+      showLogo: true,
+      showSponsorLogos: false,
+      accentEnabled: true,
+      accentColorSource: "organization",
+      lineGapMm: 2,
+      lines: [
+        {
+          id: "name",
+          template: "{{ name }}",
+          position: "middle",
+          fontFamily: "Geist",
+          fontSizePt: 18,
+          fontWeight: 700,
+          textColor: "#18181b",
+          order: 0,
+        },
+        {
+          id: "pronouns",
+          template: "{{ pronouns }}",
+          position: "bottom",
+          fontFamily: "Geist",
+          fontSizePt: 11,
+          fontWeight: 400,
+          textColor: "#52525b",
+          order: 1,
+        },
+      ],
+      sponsorLogos: [],
+      updatedAt: Date.now(),
+    });
+
+    return {
+      org,
+      admin,
+      helper,
+      publicEvent,
+      closedEvent,
+      draftEvent,
+      publicReg,
+      draftReg,
+    };
+  });
+
+  return {
+    t,
+    ...seeded,
+    asAdmin: t.withIdentity({ subject: seeded.admin.user.subject }),
+    asHelper: t.withIdentity({ subject: seeded.helper.user.subject }),
+  };
+}
+
+test("helpers only see non-draft events and never receive preview tokens", async () => {
+  const { org, publicEvent, closedEvent, draftEvent, asAdmin, asHelper } =
+    await setUpHelperScenario();
+
+  const adminList = await asAdmin.query(api.events.listForOrg, { orgId: org._id });
+  const helperList = await asHelper.query(api.events.listForOrg, { orgId: org._id });
+
+  expect(adminList.rows.map((e) => e._id)).toContain(draftEvent._id);
+  expect(helperList.rows.map((e) => e._id).toSorted()).toEqual(
+    [publicEvent._id, closedEvent._id].toSorted(),
+  );
+  expect(helperList.rows.every((e) => !("previewToken" in e))).toBe(true);
+
+  const helperWorkingSet = await asHelper.query(api.events.workingSetForOrg, { orgId: org._id });
+
+  expect(helperWorkingSet.events.some((e) => e._id === draftEvent._id)).toBe(false);
+
+  expect(await asHelper.query(api.events.getById, { eventId: draftEvent._id })).toBeNull();
+  const visible = await asHelper.query(api.events.getById, { eventId: publicEvent._id });
+
+  expect(visible?._id).toBe(publicEvent._id);
+  expect(visible && "previewToken" in visible).toBe(false);
+});
+
+test("check-in manual lookup returns only name, email, and ticket check-in and restriction state", async () => {
+  const { publicEvent, draftEvent, publicReg, asHelper } = await setUpHelperScenario();
+
+  const matches = await asHelper.query(api.registrations.searchForCheckIn, {
+    eventId: publicEvent._id,
+    term: "Alice",
+  });
+
+  expect(matches).toEqual([
+    {
+      _id: publicReg.registration._id,
+      attendeeName: "Alice Ng",
+      attendeeEmail: "alice@example.com",
+      ticket: {
+        _id: publicReg.ticket._id,
+        restriction: null,
+        checkIn: { kind: "not-checked-in" },
+      },
+    },
+  ]);
+
+  const [first] = matches;
+
+  expect("fieldValues" in first).toBe(false);
+  expect(first.ticket && "accessToken" in first.ticket).toBe(false);
+  expect(first.ticket && "totpSecret" in first.ticket).toBe(false);
+
+  await expect(
+    asHelper.query(api.registrations.searchForCheckIn, {
+      eventId: draftEvent._id,
+      term: "Draft",
+    }),
+  ).rejects.toThrow("Event not found");
+});
+
+test("helpers can check in by QR or ticket ID and undo check-in on non-draft events, attributed to their membership", async () => {
+  const { t, helper, publicEvent, draftEvent, publicReg, draftReg, asHelper } =
+    await setUpHelperScenario();
+
+  const otp = await generateTotp(publicReg.ticket.totpSecret, Date.now());
+  const payload = rollingTicketPayload(publicReg.ticket._id, otp);
+
+  const qrResult = await asHelper.mutation(api.tickets.checkInWithRollingQr, {
+    eventId: publicEvent._id,
+    payload,
+  });
+
+  expect(qrResult.alreadyCheckedIn).toBe(false);
+
+  const afterQr = await t.run(async (ctx) => await ctx.db.get("tickets", publicReg.ticket._id));
+
+  expect(afterQr?.checkIn).toMatchObject({
+    kind: "checked-in",
+    by: helper.membership._id,
+  });
+
+  await asHelper.mutation(api.tickets.undoCheckIn, { ticketId: publicReg.ticket._id });
+
+  const afterUndo = await t.run(async (ctx) => await ctx.db.get("tickets", publicReg.ticket._id));
+
+  expect(afterUndo?.checkIn).toEqual({ kind: "not-checked-in" });
+
+  const manualResult = await asHelper.mutation(api.tickets.checkInByTicketId, {
+    eventId: publicEvent._id,
+    ticketId: publicReg.ticket._id,
+  });
+
+  expect(manualResult.alreadyCheckedIn).toBe(false);
+
+  const draftOtp = await generateTotp(draftReg.ticket.totpSecret, Date.now());
+
+  await expect(
+    asHelper.mutation(api.tickets.checkInWithRollingQr, {
+      eventId: draftEvent._id,
+      payload: rollingTicketPayload(draftReg.ticket._id, draftOtp),
+    }),
+  ).rejects.toThrow("Event not found");
+
+  await expect(
+    asHelper.mutation(api.tickets.checkInByTicketId, {
+      eventId: draftEvent._id,
+      ticketId: draftReg.ticket._id,
+    }),
+  ).rejects.toThrow("Event not found");
+
+  await expect(
+    asHelper.mutation(api.tickets.undoCheckIn, { ticketId: draftReg.ticket._id }),
+  ).rejects.toThrow("Event not found");
+});
+
+test("door badge reprint returns only template-referenced participant fields and blocks restricted tickets and drafts", async () => {
+  const { t, publicEvent, draftEvent, publicReg, draftReg, asHelper } = await setUpHelperScenario();
+
+  const badge = await asHelper.query(api.printables.getBadgeForCheckIn, {
+    eventId: publicEvent._id,
+    registrationId: publicReg.registration._id,
+  });
+
+  expect(badge.participant).toEqual({
+    id: publicReg.registration._id,
+    name: "Alice Ng",
+    email: "alice@example.com",
+    answersByKey: {
+      pronouns: "she/her",
+    },
+  });
+  expect(badge.participant.answersByKey["dietary-notes"]).toBeUndefined();
+  expect(badge.participant.answersByKey["internal-note"]).toBeUndefined();
+  expect(badge.template?.lines).toHaveLength(2);
+
+  await expect(
+    asHelper.query(api.printables.getBadgeForCheckIn, {
+      eventId: draftEvent._id,
+      registrationId: draftReg.registration._id,
+    }),
+  ).rejects.toThrow("Event not found");
+
+  await t.run(async (ctx) => {
+    const disputeId = await ctx.db.insert("paymentDisputes", {
+      stripeDisputeId: "dp_test_1",
+      status: "needs_response",
+      amountCents: 2500,
+      updatedAt: Date.now(),
+    });
+
+    await ctx.db.patch("tickets", publicReg.ticket._id, {
+      restriction: { kind: "suspended", disputeId },
+    });
+  });
+
+  await expect(
+    asHelper.query(api.printables.getBadgeForCheckIn, {
+      eventId: publicEvent._id,
+      registrationId: publicReg.registration._id,
+    }),
+  ).rejects.toThrow("Badge cannot be printed for this ticket");
+});

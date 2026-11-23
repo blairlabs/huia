@@ -157,12 +157,14 @@ async function seedPeople(ctx: MutationCtx): Promise<SeededIds> {
     const membershipId = existing
       ? (await ctx.db.patch("memberships", existing._id, {
           status: "active",
+          role: membership.role,
           updatedAt: Date.now(),
         }),
         existing._id)
       : await ctx.db.insert("memberships", {
           orgId: org,
           userId,
+          role: membership.role,
           status: "active",
           updatedAt: Date.now(),
         });

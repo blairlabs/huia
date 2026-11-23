@@ -2,6 +2,7 @@ import type { UserIdentity } from "convex/server";
 import { ConvexError } from "convex/values";
 import type { Doc, Id } from "@/convex/_generated/dataModel";
 import type { MutationCtx, QueryCtx } from "@/convex/_generated/server";
+import { hasPermission, type MembershipRole, type Permission } from "@/shared/permissions";
 
 export async function getCurrentUser(ctx: QueryCtx | MutationCtx): Promise<Doc<"users"> | null> {
   const identity = await ctx.auth.getUserIdentity();
@@ -74,24 +75,28 @@ export async function getCurrentMembership(
   return await getMembership(ctx, org._id);
 }
 
-export async function requireAdmin(
-  ctx: QueryCtx | MutationCtx,
-  orgId?: Id<"organizations">,
-): Promise<Doc<"memberships">> {
-  const membership = orgId ? await getMembership(ctx, orgId) : await getCurrentMembership(ctx);
-
-  if (!membership) throw new ConvexError("You do not have access to this organisation");
-
-  return membership;
-}
-
-export type AdminContext = {
+export type MemberActionContext = {
   org: Doc<"organizations">;
   user: Doc<"users">;
   membership: Doc<"memberships">;
+  role: MembershipRole;
 };
 
-export async function requireAdminContext(ctx: QueryCtx | MutationCtx): Promise<AdminContext> {
+export type MemberContext = MemberActionContext & {
+  can: (permission: Permission) => boolean;
+};
+
+export function withMemberCapabilities(base: MemberActionContext): MemberContext {
+  return {
+    ...base,
+    can: (permission: Permission) => hasPermission(base.role, permission),
+  };
+}
+
+export async function requireMemberActionContextData(
+  ctx: QueryCtx | MutationCtx,
+  permission: Permission,
+): Promise<MemberActionContext> {
   const org = await requireOrganization(ctx);
   const user = await getCurrentUser(ctx);
 
@@ -106,13 +111,16 @@ export async function requireAdminContext(ctx: QueryCtx | MutationCtx): Promise<
     throw new ConvexError("You do not have access to this organisation");
   }
 
-  return { org, user, membership };
+  if (!hasPermission(membership.role, permission)) {
+    throw new ConvexError("You do not have permission to perform this action");
+  }
+
+  return { org, user, membership, role: membership.role };
 }
 
-export async function requireAdminOrganization(
+export async function requireMemberContext(
   ctx: QueryCtx | MutationCtx,
-): Promise<Doc<"organizations">> {
-  const { org } = await requireAdminContext(ctx);
-
-  return org;
+  permission: Permission,
+): Promise<MemberContext> {
+  return withMemberCapabilities(await requireMemberActionContextData(ctx, permission));
 }

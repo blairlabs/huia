@@ -30,11 +30,14 @@ import {
   type QueryCtx,
 } from "@/convex/_generated/server";
 import {
-  requireAdminContext,
   requireIdentity,
+  requireMemberContext,
   requireUser,
-  type AdminContext,
+  withMemberCapabilities,
+  type MemberActionContext,
+  type MemberContext,
 } from "@/convex/lib/auth";
+import type { Permission } from "@/shared/permissions";
 import type {
   ResolvedTicket,
   SubmissionCodeVerification,
@@ -129,30 +132,40 @@ function readBoundedIdentifier(args: Record<string, Value | undefined>, field: s
   return value;
 }
 
-export const adminQuery = customQuery(
+type MemberFunctionExtra = {
+  permission: Permission;
+};
+
+export const memberQuery = customQuery(
   query,
-  customCtx(async (ctx) => await requireAdminContext(ctx)),
+  customCtx(
+    async (ctx, extra: MemberFunctionExtra) => await requireMemberContext(ctx, extra.permission),
+  ),
 );
 
-export const adminMutation = customMutation(
+export const memberMutation = customMutation(
   mutation,
-  customCtx(async (ctx) => await requireAdminContext(ctx)),
+  customCtx(
+    async (ctx, extra: MemberFunctionExtra) => await requireMemberContext(ctx, extra.permission),
+  ),
 );
 
-export const zAdminMutation = zCustomMutation(
+export const zMemberMutation = zCustomMutation(
   mutation,
-  customCtx(async (ctx) => await requireAdminContext(ctx)),
+  customCtx(
+    async (ctx, extra: MemberFunctionExtra) => await requireMemberContext(ctx, extra.permission),
+  ),
 );
 
-export const adminAction = customAction(
+export const memberAction = customAction(
   action,
-  customCtx(async (ctx): Promise<AdminContext> => {
-    const admin: AdminContext = await ctx.runQuery(
-      internal.lib.functionGuards.requireAdminActionContext,
-      {},
+  customCtx(async (ctx, extra: MemberFunctionExtra): Promise<MemberContext> => {
+    const member: MemberActionContext = await ctx.runQuery(
+      internal.lib.functionGuards.requireMemberActionContext,
+      { permission: extra.permission },
     );
 
-    return admin;
+    return withMemberCapabilities(member);
   }),
 );
 

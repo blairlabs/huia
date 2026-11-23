@@ -5,11 +5,12 @@ import { internal } from "@/convex/_generated/api";
 import type { Doc, Id } from "@/convex/_generated/dataModel";
 import { internalMutation } from "@/convex/_generated/server";
 import type { MutationCtx, QueryCtx } from "@/convex/_generated/server";
+import type { MemberContext } from "@/convex/lib/auth";
 import {
-  adminMutation,
-  adminQuery,
+  memberMutation,
+  memberQuery,
   verifiedSubmissionAction,
-  zAdminMutation,
+  zMemberMutation,
 } from "@/convex/lib/functions";
 import { commitTransition } from "@/convex/lib/commitTransition";
 import { requireEventWithMembership, requirePublicEventBySlug } from "@/convex/lib/events";
@@ -159,7 +160,10 @@ async function applyWaitlistNotificationEvent(
   );
 }
 
-async function requireOrganiserForEntry(ctx: MutationCtx, entryId: Id<"waitlistEntries">) {
+async function requireOrganiserForEntry(
+  ctx: MutationCtx & Pick<MemberContext, "org" | "can">,
+  entryId: Id<"waitlistEntries">,
+) {
   const entry = await ctx.db.get("waitlistEntries", entryId);
 
   if (!entry) throw new ConvexError("Waitlist entry not found");
@@ -283,7 +287,8 @@ export const join = verifiedSubmissionAction({
     ),
 });
 
-export const listPage = adminQuery({
+export const listPage = memberQuery({
+  permission: "waitlist:manage",
   args: {
     eventId: v.id("events"),
     sort: zodToConvex(waitlistSortSchema),
@@ -301,7 +306,8 @@ export const listPage = adminQuery({
   },
 });
 
-export const searchPage = adminQuery({
+export const searchPage = memberQuery({
+  permission: "waitlist:manage",
   args: { eventId: v.id("events"), term: v.string(), paginationOpts: paginationOptsValidator },
   handler: async (ctx, { eventId, term, paginationOpts }) => {
     await requireEventWithMembership(ctx, eventId);
@@ -330,7 +336,8 @@ function entriesSortedBy(ctx: QueryCtx, eventId: Id<"events">, sort: WaitlistSor
   }
 }
 
-export const exportPage = adminQuery({
+export const exportPage = memberQuery({
+  permission: "waitlist:manage",
   args: {
     eventId: v.id("events"),
     paginationOpts: paginationOptsValidator,
@@ -352,7 +359,8 @@ export const exportPage = adminQuery({
   },
 });
 
-export const exportByIds = adminQuery({
+export const exportByIds = memberQuery({
+  permission: "waitlist:manage",
   args: {
     eventId: v.id("events"),
     entryIds: v.array(v.id("waitlistEntries")),
@@ -383,7 +391,8 @@ export const exportByIds = adminQuery({
   },
 });
 
-export const importBatch = adminMutation({
+export const importBatch = memberMutation({
+  permission: "waitlist:manage",
   args: {
     eventId: v.id("events"),
     rows: v.array(
@@ -474,7 +483,8 @@ export const importBatch = adminMutation({
   },
 });
 
-export const update = zAdminMutation({
+export const update = zMemberMutation({
+  permission: "waitlist:manage",
   args: z.object({
     entryId: zid("waitlistEntries"),
     name: personNameSchema,
@@ -500,7 +510,8 @@ export const update = zAdminMutation({
   },
 });
 
-export const remove = adminMutation({
+export const remove = memberMutation({
+  permission: "waitlist:manage",
   args: { entryId: v.id("waitlistEntries") },
   handler: async (ctx, { entryId }) => {
     const { entry, event } = await requireOrganiserForEntry(ctx, entryId);
@@ -524,7 +535,8 @@ export const remove = adminMutation({
   },
 });
 
-export const removeMany = adminMutation({
+export const removeMany = memberMutation({
+  permission: "waitlist:manage",
   args: { entryIds: v.array(v.id("waitlistEntries")) },
   handler: async (ctx, { entryIds }) => {
     if (entryIds.length === 0) return;

@@ -129,6 +129,41 @@ export function useBadgePrint() {
     [renderBadges, run],
   );
 
+  const printCheckInBadge = useCallback(
+    (registrationId: Id<"registrations">, attendeeName: string) =>
+      run({ kind: "printing-one", registrationId }, async () => {
+        try {
+          if (!org) throw new ConvexError("The organisation is still loading");
+
+          const data = await convex.query(api.printables.getBadgeForCheckIn, {
+            eventId,
+            registrationId,
+          });
+
+          const config = reprintBadgeConfig(
+            data.template ? templateToConfig(data.template) : undefined,
+          );
+
+          const logos = await rasterizeLogoSet(
+            org.logoUrl,
+            data.template?.sponsorLogos.map((logo) => logo.url) ?? [],
+          );
+
+          const blob = await generateBadgePdfBlob({
+            participants: [data.participant],
+            branding: badgeBrandingFor(config, org.accentColor, logos),
+            config,
+          });
+
+          printPdfBlob(blob);
+          toast.success(`Printing badge for ${attendeeName}`);
+        } catch (err) {
+          toastError(err, "Could not print badge");
+        }
+      }),
+    [convex, eventId, org, run],
+  );
+
   const printBadges = useCallback(
     (batch: BadgeBatch, output: BadgePrintOutput) =>
       run({ kind: "printing-batch", output }, async () => {
@@ -167,5 +202,5 @@ export function useBadgePrint() {
     [convex, eventId, eventName, loadAllRegistrations, renderBadges, run],
   );
 
-  return { printBadge, printBadges, printingRegistrationId, batchOutput };
+  return { printBadge, printCheckInBadge, printBadges, printingRegistrationId, batchOutput };
 }

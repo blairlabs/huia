@@ -1,14 +1,18 @@
 import { Link } from "@tanstack/react-router";
 import { ChevronLeftIcon } from "lucide-react";
 import { SidebarMenuButton, SidebarMenuItem } from "@/components/ui/sidebar";
+import { useOrg } from "@/lib/use-org";
 
 export function DashboardBackLink() {
+  const { can } = useOrg();
+  const to = can("analytics:read") ? "/dashboard" : "/dashboard/events";
+
   return (
     <SidebarMenuItem>
-      <Link to="/dashboard">
+      <Link to={to}>
         <SidebarMenuButton render={<span />}>
           <ChevronLeftIcon />
-          <span>Dashboard</span>
+          <span>{can("analytics:read") ? "Dashboard" : "Events"}</span>
         </SidebarMenuButton>
       </Link>
     </SidebarMenuItem>

@@ -16,7 +16,9 @@ export const Route = createFileRoute("/dashboard/events/")({
 });
 
 function EventsList() {
-  const { org, isAdmin } = useOrg();
+  const { org, can } = useOrg();
+  const canManageEvents = can("events:manage");
+  const openToCheckIn = !can("analytics:read");
 
   const { data: events } = useQuery(
     convexQuery(api.events.listForOrg, org ? { orgId: org._id } : "skip"),
@@ -25,7 +27,7 @@ function EventsList() {
   const isLoading = org === undefined || events === undefined;
   const isNotFound = org === null;
 
-  if (isLoading) return <EventsListSkeleton showAction={org === undefined || isAdmin} />;
+  if (isLoading) return <EventsListSkeleton showAction={org === undefined || canManageEvents} />;
 
   if (isNotFound) throw notFound();
 
@@ -35,18 +37,22 @@ function EventsList() {
     <Stack gap={6}>
       <Row className="justify-between">
         <Text variant="title">Events</Text>
-        {isAdmin ? <CreateEventDialog /> : null}
+        {canManageEvents ? <CreateEventDialog /> : null}
       </Row>
 
       {hasEvents ? (
-        <EventsTable events={events.rows} timeZone={org.timeZone} />
+        <EventsTable events={events.rows} timeZone={org.timeZone} openToCheckIn={openToCheckIn} />
       ) : (
         <EmptyState
           bordered
           icon={CalendarIcon}
           title="No events yet"
-          description="Create your first event to get started."
-          action={isAdmin ? <CreateEventDialog compact /> : undefined}
+          description={
+            canManageEvents
+              ? "Create your first event to get started."
+              : "Published events will appear here when they are ready for check-in."
+          }
+          action={canManageEvents ? <CreateEventDialog compact /> : undefined}
         />
       )}
     </Stack>

@@ -4,7 +4,7 @@ import { v, ConvexError } from "convex/values";
 import type { Doc, Id } from "@/convex/_generated/dataModel";
 import type { MutationCtx, QueryCtx } from "@/convex/_generated/server";
 import { brandingField, richTextContentSchema } from "@/convex/schema";
-import { adminMutation, adminQuery, publicQuery, zAdminMutation } from "@/convex/lib/functions";
+import { memberMutation, memberQuery, publicQuery, zMemberMutation } from "@/convex/lib/functions";
 import {
   POLICY_URL_FIELDS,
   organizationLinkSchema,
@@ -104,7 +104,8 @@ export async function getIconUrl(ctx: QueryCtx, org: Doc<"organizations">) {
   return org.iconStorageId ? await ctx.storage.getUrl(org.iconStorageId) : null;
 }
 
-export const get = adminQuery({
+export const get = memberQuery({
+  permission: "org:read",
   args: {},
   handler: async (ctx) => await withBrandingUrls(ctx, ctx.org),
 });
@@ -188,7 +189,8 @@ export const getSitemap = publicQuery({
   },
 });
 
-export const updateBranding = zAdminMutation({
+export const updateBranding = zMemberMutation({
+  permission: "org:manage",
   args: updateOrganisationArgs.extend({ publicDescription: richTextContentSchema.optional() }),
   handler: async (ctx, { publicDescription, ...rest }) => {
     const { org } = ctx;
@@ -252,14 +254,16 @@ export const updateBranding = zAdminMutation({
   },
 });
 
-export const updateTimeZone = zAdminMutation({
+export const updateTimeZone = zMemberMutation({
+  permission: "org:manage",
   args: updateTimeZoneArgs,
   handler: async (ctx, { timeZone }) => {
     await ctx.db.patch("organizations", ctx.org._id, { timeZone, updatedAt: Date.now() });
   },
 });
 
-export const generateBrandingUploadUrl = adminMutation({
+export const generateBrandingUploadUrl = memberMutation({
+  permission: "org:manage",
   args: { field: brandingField },
   handler: async (ctx, { field }) => {
     const { org } = ctx;
@@ -289,7 +293,8 @@ export const generateBrandingUploadUrl = adminMutation({
   },
 });
 
-export const registerBrandingStorage = adminMutation({
+export const registerBrandingStorage = memberMutation({
+  permission: "org:manage",
   args: {
     uploadId: v.id("orgBrandingUploads"),
     field: brandingField,
@@ -316,7 +321,8 @@ export const registerBrandingStorage = adminMutation({
   },
 });
 
-export const cleanupBrandingUpload = adminMutation({
+export const cleanupBrandingUpload = memberMutation({
+  permission: "org:manage",
   args: { storageId: v.id("_storage") },
   handler: async (ctx, { storageId }) => {
     const { org } = ctx;
@@ -350,21 +356,24 @@ async function removeOrgImage(
   await ctx.db.patch("organizations", org._id, { [field]: undefined, updatedAt: Date.now() });
 }
 
-export const removeIcon = adminMutation({
+export const removeIcon = memberMutation({
+  permission: "org:manage",
   args: {},
   handler: async (ctx) => {
     await removeOrgImage(ctx, ctx.org, "iconStorageId");
   },
 });
 
-export const removeLogo = adminMutation({
+export const removeLogo = memberMutation({
+  permission: "org:manage",
   args: {},
   handler: async (ctx) => {
     await removeOrgImage(ctx, ctx.org, "logoStorageId");
   },
 });
 
-export const saveOrganizationLink = zAdminMutation({
+export const saveOrganizationLink = zMemberMutation({
+  permission: "org:manage",
   args: z.object({ link: organizationLinkSchema }),
   returns: z.null(),
   handler: async (ctx, { link }) => {
@@ -388,7 +397,8 @@ export const saveOrganizationLink = zAdminMutation({
   },
 });
 
-export const removeOrganizationLink = zAdminMutation({
+export const removeOrganizationLink = zMemberMutation({
+  permission: "org:manage",
   args: z.object({ id: z.string().min(1) }),
   returns: z.null(),
   handler: async (ctx, { id }) => {
@@ -402,7 +412,8 @@ export const removeOrganizationLink = zAdminMutation({
   },
 });
 
-export const reorderOrganizationLinks = zAdminMutation({
+export const reorderOrganizationLinks = zMemberMutation({
+  permission: "org:manage",
   args: z.object({ ids: z.array(z.string().min(1)).max(ORGANIZATION_LINK_LIMIT) }),
   returns: z.null(),
   handler: async (ctx, { ids }) => {

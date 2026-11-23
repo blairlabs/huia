@@ -79,7 +79,9 @@ async function joinOrganization(ctx: MutationCtx, userId: Id<"users">): Promise<
 
   const activeAdmin = await ctx.db
     .query("memberships")
-    .withIndex("by_org_and_status", (q) => q.eq("orgId", orgId).eq("status", "active"))
+    .withIndex("by_org_and_status_and_role", (q) =>
+      q.eq("orgId", orgId).eq("status", "active").eq("role", "admin"),
+    )
     .first();
 
   if (activeAdmin) return;

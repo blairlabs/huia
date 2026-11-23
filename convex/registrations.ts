@@ -8,11 +8,11 @@ import { internalMutation, internalQuery } from "@/convex/_generated/server";
 import type { Doc, Id } from "@/convex/_generated/dataModel";
 import type { MutationCtx, QueryCtx } from "@/convex/_generated/server";
 import {
-  adminAction,
-  adminMutation,
-  adminQuery,
+  memberAction,
+  memberMutation,
+  memberQuery,
   verifiedSubmissionAction,
-  zAdminMutation,
+  zMemberMutation,
 } from "@/convex/lib/functions";
 import schema, { participantAnswers } from "@/convex/schema";
 import { paginator } from "convex-helpers/server/pagination";
@@ -22,10 +22,11 @@ import {
   type VerificationCodeRejected,
 } from "@/convex/lib/verificationCodes";
 import { verificationCodeSchema } from "@/shared/verification-code";
-import { requireAdmin } from "@/convex/lib/auth";
+import type { MemberContext } from "@/convex/lib/auth";
 import { countRegistrationDays } from "@/convex/lib/registrationDays";
 import { listActiveParticipantFields, listParticipantFields } from "@/convex/lib/participantFields";
 import {
+  assertOrgOwnership,
   eventCountsAfterDeletes,
   getEventWithMembership,
   requireEventWithMembership,
@@ -180,7 +181,8 @@ export const register = verifiedSubmissionAction({
     ),
 });
 
-export const listPage = adminQuery({
+export const listPage = memberQuery({
+  permission: "participants:read",
   args: {
     eventId: v.id("events"),
     sort: zodToConvex(participantSortSchema),
@@ -221,7 +223,8 @@ export const listPage = adminQuery({
   },
 });
 
-export const searchPage = adminQuery({
+export const searchPage = memberQuery({
+  permission: "participants:read",
   args: { eventId: v.id("events"), term: v.string(), paginationOpts: paginationOptsValidator },
   handler: async (ctx, { eventId, term, paginationOpts }) => {
     await requireEventWithMembership(ctx, eventId);
@@ -239,7 +242,8 @@ export const searchPage = adminQuery({
   },
 });
 
-export const searchForEvent = adminQuery({
+export const searchForEvent = memberQuery({
+  permission: "participants:read",
   args: { eventId: v.id("events"), term: v.string() },
   handler: async (ctx, { eventId, term }) => {
     await requireEventWithMembership(ctx, eventId);
@@ -256,7 +260,46 @@ export const searchForEvent = adminQuery({
   },
 });
 
-export const exportPage = adminQuery({
+export const searchForCheckIn = memberQuery({
+  permission: "check-in:read",
+  args: { eventId: v.id("events"), term: v.string() },
+  handler: async (ctx, { eventId, term }) => {
+    await requireEventWithMembership(ctx, eventId);
+    const search = searchableTerm(term);
+
+    if (!search) return [];
+
+    const matches = await ctx.db
+      .query("registrations")
+      .withSearchIndex("search_text", (q) => q.search("searchText", search).eq("eventId", eventId))
+      .take(CHECK_IN_SEARCH_LIMIT);
+
+    return await Promise.all(
+      matches.map(async (registration) => {
+        const ticket = await ticketForRegistration(ctx, registration._id);
+
+        return {
+          _id: registration._id,
+          attendeeName: registration.attendeeName,
+          attendeeEmail: registration.attendeeEmail,
+          ticket: ticket
+            ? {
+                _id: ticket._id,
+                restriction: ticket.restriction ? { kind: ticket.restriction.kind } : null,
+                checkIn:
+                  ticket.checkIn.kind === "checked-in"
+                    ? { kind: "checked-in" as const, at: ticket.checkIn.at }
+                    : { kind: "not-checked-in" as const },
+              }
+            : null,
+        };
+      }),
+    );
+  },
+});
+
+export const exportPage = memberQuery({
+  permission: "participants:read",
   args: {
     eventId: v.id("events"),
     paginationOpts: paginationOptsValidator,
@@ -289,7 +332,8 @@ export const exportPage = adminQuery({
   },
 });
 
-export const exportByIds = adminQuery({
+export const exportByIds = memberQuery({
+  permission: "participants:read",
   args: {
     eventId: v.id("events"),
     registrationIds: v.array(v.id("registrations")),
@@ -321,7 +365,8 @@ export const exportByIds = adminQuery({
   },
 });
 
-export const importByRegistrationId = adminMutation({
+export const importByRegistrationId = memberMutation({
+  permission: "participants:manage",
   args: {
     eventId: v.id("events"),
     rows: v.array(
@@ -400,7 +445,8 @@ export const importByRegistrationId = adminMutation({
   },
 });
 
-export const importBatch = adminMutation({
+export const importBatch = memberMutation({
+  permission: "participants:manage",
   args: {
     eventId: v.id("events"),
     rows: v.array(
@@ -548,7 +594,8 @@ export const importBatch = adminMutation({
   },
 });
 
-export const remove = adminMutation({
+export const remove = memberMutation({
+  permission: "participants:manage",
   args: { registrationId: v.id("registrations") },
   handler: async (ctx, { registrationId }) => {
     const { reg, event } = await requireOrganiserForRegistration(ctx, registrationId);
@@ -584,7 +631,8 @@ export const remove = adminMutation({
 
 const BULK_MUTATION_LIMIT = 100;
 
-export const removeMany = adminMutation({
+export const removeMany = memberMutation({
+  permission: "participants:manage",
   args: { registrationIds: v.array(v.id("registrations")) },
   handler: async (ctx, { registrationIds }) => {
     if (registrationIds.length === 0) return;
@@ -650,7 +698,8 @@ export const removeMany = adminMutation({
   },
 });
 
-export const update = zAdminMutation({
+export const update = zMemberMutation({
+  permission: "participants:manage",
   args: z.object({
     registrationId: zid("registrations"),
     attendeeName: personNameSchema,
@@ -728,9 +777,16 @@ export const update = zAdminMutation({
 });
 
 export const resendTarget = internalQuery({
-  args: { registrationId: v.id("registrations") },
-  handler: async (ctx, { registrationId }) => {
-    const { reg } = await requireOrganiserForRegistration(ctx, registrationId);
+  args: { orgId: v.id("organizations"), registrationId: v.id("registrations") },
+  handler: async (ctx, { orgId, registrationId }) => {
+    const reg = await ctx.db.get("registrations", registrationId);
+
+    if (!reg) throw new ConvexError("Registration not found");
+    const event = await ctx.db.get("events", reg.eventId);
+
+    if (!event) throw new ConvexError("Event not found");
+    assertOrgOwnership({ org: { _id: orgId } }, event.orgId);
+
     const ticket = await ticketForRegistration(ctx, reg._id);
 
     if (!ticket) throw new ConvexError("Ticket not found");
@@ -743,12 +799,13 @@ export const resendTarget = internalQuery({
   },
 });
 
-export const resendConfirmation = adminAction({
+export const resendConfirmation = memberAction({
+  permission: "participants:manage",
   args: { registrationId: v.id("registrations") },
   handler: async (ctx, { registrationId }): Promise<ConfirmationSendResult> => {
     const target: ConfirmationResendTarget = await ctx.runQuery(
       internal.registrations.resendTarget,
-      { registrationId },
+      { orgId: ctx.org._id, registrationId },
     );
 
     return await sendConfirmationResend(ctx, target);
@@ -821,18 +878,15 @@ export const resendTicketWithCode = verifiedSubmissionAction({
 });
 
 async function requireOrganiserForRegistration(
-  ctx: QueryCtx | MutationCtx,
+  ctx: (QueryCtx | MutationCtx) & Pick<MemberContext, "org" | "can" | "membership">,
   registrationId: Id<"registrations">,
 ) {
   const reg = await ctx.db.get("registrations", registrationId);
 
   if (!reg) throw new ConvexError("Registration not found");
-  const event = await ctx.db.get("events", reg.eventId);
+  const event = await requireEventWithMembership(ctx, reg.eventId);
 
-  if (!event) throw new ConvexError("Event not found");
-  const membership = await requireAdmin(ctx, event.orgId);
-
-  return { reg, event, membership };
+  return { reg, event, membership: ctx.membership };
 }
 
 async function registrationExportRow(ctx: QueryCtx, reg: Doc<"registrations">) {

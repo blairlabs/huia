@@ -45,13 +45,13 @@ function ManualLookupEmptyState({ searching }: { searching: boolean }) {
 
 export function CheckInPage() {
   const { eventId } = useEvent();
-  const { printBadge, printingRegistrationId } = useBadgePrint();
+  const { printCheckInBadge, printingRegistrationId } = useBadgePrint();
   const [search, setSearch] = useState("");
   const [debouncedSearch] = useDebouncedValue(search.trim(), { wait: 250 });
 
   const { data: matches } = useQuery(
     convexQuery(
-      api.registrations.searchForEvent,
+      api.registrations.searchForCheckIn,
       debouncedSearch ? { eventId, term: debouncedSearch } : "skip",
     ),
   );
@@ -138,7 +138,7 @@ export function CheckInPage() {
                             Boolean(reg.ticket.restriction) ||
                             printingRegistrationId === reg._id
                           }
-                          onClick={() => void printBadge(reg)}
+                          onClick={() => void printCheckInBadge(reg._id, reg.attendeeName)}
                         >
                           <PrinterIcon />
                           {printingRegistrationId === reg._id ? "Printing…" : "Print badge"}

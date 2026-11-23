@@ -77,10 +77,10 @@ test("setup creates an admin who can sign in, and nobody else becomes one", asyn
 
   await expect(
     t.withIdentity({ subject: adminSubject }).query(api.memberships.current, {}),
-  ).resolves.toBe(true);
+  ).resolves.toEqual({ kind: "member", role: "admin" });
   await expect(
     t.withIdentity({ subject: "someone-else" }).query(api.memberships.current, {}),
-  ).resolves.toBe(false);
+  ).resolves.toEqual({ kind: "none" });
 });
 
 test("running setup again for the same email resets the password and keeps one admin", async () => {
@@ -279,7 +279,7 @@ describe("on a local deployment", () => {
 
     await t
       .withIdentity({ subject: "first-person" })
-      .mutation(api.memberships.grant, { userId: secondUserId });
+      .mutation(api.memberships.grant, { userId: secondUserId, role: "admin" });
     await t
       .withIdentity({ subject: "second-person" })
       .mutation(api.memberships.revoke, { membershipId: firstMembershipId });
@@ -296,7 +296,9 @@ describe("on a local deployment", () => {
           .take(1),
         activeAdmins: await ctx.db
           .query("memberships")
-          .withIndex("by_org_and_status", (q) => q.eq("orgId", orgId).eq("status", "active"))
+          .withIndex("by_org_and_status_and_role", (q) =>
+            q.eq("orgId", orgId).eq("status", "active").eq("role", "admin"),
+          )
           .take(2),
       };
     });

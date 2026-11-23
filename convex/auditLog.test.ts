@@ -138,7 +138,7 @@ test("a bulk import appends each successful batch to one entry and finds later r
     paginationOpts,
   });
 
-  expect(details.page.map(({ label }) => label)).toEqual(["Avery", "Blake"]);
+  expect(details.page.map(({ target }) => target.label)).toEqual(["Avery", "Blake"]);
 
   const record = await app.run(
     async (ctx) =>
@@ -164,10 +164,10 @@ test("a bulk import appends each successful batch to one entry and finds later r
 test("date filters apply to searched entries and an Audit Log export requires an Admin", async () => {
   const { admin, helper } = await auditFixture();
 
-  await expect(helper.mutation(api.auditLog.recordAuditExport, {})).rejects.toThrow(
-    "do not have permission",
-  );
-  await admin.mutation(api.auditLog.recordAuditExport, {});
+  await expect(
+    helper.mutation(api.auditLog.exportPage, { filters: { order: "desc" }, paginationOpts }),
+  ).rejects.toThrow("do not have permission");
+  await admin.mutation(api.auditLog.exportPage, { filters: { order: "desc" }, paginationOpts });
 
   const { page } = await admin.query(api.auditLog.listPage, {
     filters: { order: "desc" },
@@ -179,15 +179,77 @@ test("date filters apply to searched entries and an Audit Log export requires an
   if (!entry) throw new Error("Expected an audit entry");
 
   const included = await admin.query(api.auditLog.listPage, {
-    filters: { term: "Exported", from: entry._creationTime, order: "desc" },
+    filters: { term: "Prepared", from: entry._creationTime, order: "desc" },
     paginationOpts,
   });
 
   const excluded = await admin.query(api.auditLog.listPage, {
-    filters: { term: "Exported", until: entry._creationTime, order: "desc" },
+    filters: { term: "Prepared", until: entry._creationTime, order: "desc" },
     paginationOpts,
   });
 
-  expect(included.page.map(({ action }) => action)).toEqual(["Exported audit log CSV"]);
+  expect(included.page.map(({ action }) => action)).toEqual(["Prepared audit log CSV"]);
   expect(excluded.page).toEqual([]);
+});
+
+test("a grouped badge request keeps distinct changes and a single exact record match", async () => {
+  const { admin, event, registration } = await auditFixture();
+
+  const args = {
+    eventId: event._id,
+    registrationIds: [registration._id],
+    output: "print" as const,
+    auditBatchId: "print-selection",
+  };
+
+  await admin.mutation(api.badges.recordBadgeBatch, args);
+  await admin.mutation(api.badges.recordBadgeBatch, args);
+
+  const { page } = await admin.query(api.auditLog.listPage, {
+    filters: { order: "desc", term: registration._id },
+    paginationOpts,
+  });
+
+  expect(page).toHaveLength(1);
+
+  const [entry] = page;
+
+  if (!entry) throw new Error("Expected a grouped entry");
+
+  const targets = await admin.query(api.auditLog.listTargets, {
+    entryId: entry._id,
+    paginationOpts,
+  });
+
+  expect(new Set(targets.page.map(({ _id }) => _id)).size).toBe(2);
+});
+
+test("preparing multiple CSV pages records one export and omits raw email changes", async () => {
+  const { admin, event, registration } = await auditFixture();
+
+  await admin.mutation(api.registrations.update, {
+    registrationId: registration._id,
+    attendeeName: registration.attendeeName,
+    attendeeEmail: "changed@example.com",
+    checkedIn: false,
+    answers: {},
+  });
+
+  const args = { eventId: event._id, exportId: "csv-download", paginationOpts };
+  const prepared = await admin.mutation(api.registrations.exportPage, args);
+
+  expect(prepared.page).toHaveLength(1);
+  await admin.mutation(api.registrations.exportPage, args);
+
+  const { page } = await admin.query(api.auditLog.listPage, {
+    filters: { order: "asc", event: event._id },
+    paginationOpts,
+  });
+
+  expect(page.map(({ action }) => action)).toEqual([
+    "Edited registration",
+    "Prepared participants CSV",
+  ]);
+  expect(page[0]?.targets[0]?.changes).toEqual([{ field: "Email" }]);
+  expect(JSON.stringify(page)).not.toContain("changed@example.com");
 });

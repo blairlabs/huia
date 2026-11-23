@@ -10,9 +10,10 @@ const EXPORT_PAGE_SIZE = 500;
 type CsvExportOptions<TRow, TId> = {
   fetchPage: (
     paginationOpts: Pick<PaginationOptions, "numItems" | "cursor">,
+    exportId: string,
+    startedAt: number,
   ) => Promise<PaginationResult<TRow>>;
-  fetchSelected?: (ids: TId[]) => Promise<TRow[]>;
-  beforeDownload?: () => Promise<void>;
+  fetchSelected?: (ids: TId[], exportId: string) => Promise<TRow[]>;
   buildCsv: (rows: TRow[], options: { includeHeader: boolean }) => string;
   filename: string;
   errorMessages: { all: string; selected: string };
@@ -23,7 +24,6 @@ type CsvExportTask = { kind: "exporting-all" } | { kind: "exporting-selected" };
 export function useCsvExport<TRow, TId>({
   fetchPage,
   fetchSelected,
-  beforeDownload,
   buildCsv,
   filename,
   errorMessages,
@@ -40,8 +40,16 @@ export function useCsvExport<TRow, TId>({
         let cursor: string | null = null;
         let isDone = false;
 
+        const exportId = crypto.randomUUID();
+        const startedAt = Date.now();
+
         while (!isDone) {
-          const result = await fetchPage({ numItems: EXPORT_PAGE_SIZE, cursor });
+          const result = await fetchPage(
+            { numItems: EXPORT_PAGE_SIZE, cursor },
+            exportId,
+            startedAt,
+          );
+
           const csvChunk = buildCsv(result.page, { includeHeader: csvChunks.length === 0 });
 
           if (csvChunk) csvChunks.push(csvChunk);
@@ -51,7 +59,6 @@ export function useCsvExport<TRow, TId>({
         }
 
         if (csvChunks.length === 0) csvChunks.push(buildCsv([], { includeHeader: true }));
-        await beforeDownload?.();
         downloadCsv(csvChunks.join("\n"), filename);
       } catch (err) {
         toastError(err, errorMessages.all);
@@ -66,8 +73,12 @@ export function useCsvExport<TRow, TId>({
 
     await run({ kind: "exporting-selected" }, async () => {
       try {
-        const rows = await fetchInChunks(ids, EXPORT_PAGE_SIZE, fetchSelected);
-        await beforeDownload?.();
+        const exportId = crypto.randomUUID();
+
+        const rows = await fetchInChunks(ids, EXPORT_PAGE_SIZE, (batch) =>
+          fetchSelected(batch, exportId),
+        );
+
         downloadCsv(buildCsv(rows, { includeHeader: true }), filename);
       } catch (err) {
         toastError(err, errorMessages.selected);

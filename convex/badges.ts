@@ -140,6 +140,7 @@ export const getBadgeForCheckIn = memberQuery({
 
 export const requestReprint = memberMutation({
   permission: "badges:reprint",
+  audit: false,
   args: { eventId: v.id("events"), registrationId: v.id("registrations") },
   returns: v.null(),
   handler: async (ctx, { eventId, registrationId }) => {
@@ -169,19 +170,26 @@ export const requestReprint = memberMutation({
   },
 });
 
+const badgePrintAction = {
+  print: "Requested badge printing",
+  download: "Prepared badges PDF",
+  test: "Requested badge test sheet",
+};
+
 export const recordBadgeBatch = memberMutation({
   permission: "badges:manage",
+  audit: false,
   args: {
     eventId: v.id("events"),
     registrationIds: v.array(v.id("registrations")),
-    output: v.union(v.literal("print"), v.literal("download")),
+    output: v.union(v.literal("print"), v.literal("download"), v.literal("test")),
     auditBatchId: v.string(),
   },
   returns: v.null(),
   handler: async (ctx, { eventId, registrationIds, output, auditBatchId }) => {
     await requireEventWithMembership(ctx, eventId);
 
-    if (registrationIds.length > 100 || auditBatchId.length > 64) {
+    if (registrationIds.length > 100 || !auditBatchId.trim() || auditBatchId.length > 64) {
       throw new ConvexError("Badge batch is too large");
     }
 
@@ -195,11 +203,11 @@ export const recordBadgeBatch = memberMutation({
         : [],
     );
 
-    if (targets.length > 0) {
+    if (targets.length > 0 || output === "test") {
       await appendAuditEntry(
         ctx,
         auditActor(ctx),
-        output === "print" ? "Requested badge printing" : "Exported badges PDF",
+        badgePrintAction[output],
         targets,
         eventId,
         auditBatchId,
@@ -256,6 +264,7 @@ async function requireTemplateForMutation(
 
 export const generateSponsorUploadUrl = memberMutation({
   permission: "badges:manage",
+  audit: false,
   args: { eventId: v.id("events") },
   handler: async (ctx, { eventId }) => {
     const { template, orgId } = await requireTemplateForMutation(ctx, eventId);
@@ -275,6 +284,7 @@ export const generateSponsorUploadUrl = memberMutation({
 
 export const registerSponsorLogoStorage = memberMutation({
   permission: "badges:manage",
+  audit: false,
   args: {
     eventId: v.id("events"),
     storageId: v.id("_storage"),
@@ -356,6 +366,7 @@ export const addSponsorLogo = memberMutation({
 
 export const cleanupSponsorLogoUpload = memberMutation({
   permission: "badges:manage",
+  audit: false,
   args: {
     eventId: v.id("events"),
     uploadId: v.id("badgeSponsorLogoUploads"),

@@ -2,9 +2,9 @@ import { v, type Infer, type Value } from "convex/values";
 import { z } from "zod";
 import { Triggers } from "convex-helpers/server/triggers";
 import type { DataModel, Doc, Id, TableNames } from "@/convex/_generated/dataModel";
-import { internalMutation, type MutationCtx, type QueryCtx } from "@/convex/_generated/server";
+import type { MutationCtx, QueryCtx } from "@/convex/_generated/server";
 import type { MemberActionContext } from "@/convex/lib/auth";
-import { auditTargetValidator } from "@/convex/tables/auditLog";
+import type { auditTargetValidator } from "@/convex/tables/auditLog";
 
 import type { auditFilterKind } from "@/shared/audit-log";
 import { membershipRoleValidator } from "@/shared/permissions";
@@ -114,6 +114,9 @@ export type MemberAudit = { action: string; table: AuditTable | AuditTable[] };
 const privateFields = new Set([
   "previewToken",
   "fieldValues",
+  "attendeeEmail",
+  "email",
+  "contactEmail",
   "secret",
   "connection",
   "verification",
@@ -130,7 +133,8 @@ const simpleAuditValue = z.union([z.string(), z.number(), z.boolean()]);
 const stateAuditValue = z.object({ kind: z.string() });
 
 function auditValue(field: string, value: Value | undefined): string | undefined {
-  if (value === undefined) return undefined;
+  if (value === undefined || (field === "fieldValues" && JSON.stringify(value) === "{}"))
+    return undefined;
 
   if (privateFields.has(field) || field.endsWith("StorageId")) return "Set";
 
@@ -192,7 +196,7 @@ export async function appendAuditEntry(
   eventId?: Id<"events">,
   batchId?: string,
 ) {
-  const earlier = batchId
+  const earlier = batchId?.trim()
     ? await ctx.db
         .query("auditLog")
         .withIndex("by_batch_and_org_and_actor_and_action_and_event", (q) =>
@@ -201,34 +205,40 @@ export async function appendAuditEntry(
             .eq("orgId", actor.orgId)
             .eq("actorId", actor.actorId)
             .eq("action", action)
-            .eq("eventId", eventId),
+            .eq("eventId", eventId)
+            .gte("_creationTime", Date.now() - 15 * 60_000),
         )
+        .order("desc")
         .first()
     : null;
 
-  const event = eventId ? await ctx.db.get("events", eventId) : null;
-  const eventName = event?.name;
+  const paginatedTargets = targets.length > 0 && Boolean(batchId);
+  let entry = earlier;
 
-  const entryId =
-    earlier?._id ??
-    (await ctx.db.insert("auditLog", {
+  if (!entry) {
+    const event = eventId ? await ctx.db.get("events", eventId) : null;
+    const eventName = event?.name;
+
+    const entryId = await ctx.db.insert("auditLog", {
       ...actor,
       action,
       eventId,
       eventName,
-      targets: batchId ? [] : targets,
+      targets: paginatedTargets ? [] : targets,
       batchId,
+      paginatedTargets: paginatedTargets ? true : undefined,
       searchText: [
         actor.actorName,
-        actor.actorId,
         action,
         eventName,
-        eventId,
-        ...targets.map(({ id, label, registrationId }) => `${id} ${label} ${registrationId ?? ""}`),
+        ...(paginatedTargets ? [] : targets.map(({ label }) => label)),
       ].join(" "),
-    }));
+    });
 
-  if (!earlier) {
+    entry = await ctx.db.get("auditLog", entryId);
+
+    if (!entry) throw new Error("Audit log entry was not stored");
+
     await Promise.all([
       rememberAuditFilter(ctx, actor.orgId, "actor", actor.actorId, actor.actorName),
       rememberAuditFilter(ctx, actor.orgId, "action", action, action),
@@ -238,45 +248,64 @@ export async function appendAuditEntry(
     ]);
   }
 
-  const linked = batchId
-    ? targets
-    : targets.filter(({ id, registrationId }) => registrationId || isAuditRecordId(ctx, id));
+  const { _id: entryId, _creationTime: entryTime } = entry;
 
-  await Promise.all(
-    [...new Map(linked.map((target) => [target.registrationId ?? target.id, target])).values()].map(
-      (target) =>
-        ctx.db.insert("auditLogTargets", {
+  const ids = new Set<string>(
+    targets.flatMap(({ id, registrationId }) => (registrationId ? [id, registrationId] : [id])),
+  );
+
+  if (eventId) ids.add(eventId);
+
+  await Promise.all([
+    ...[...ids].map(async (recordId) => {
+      const linked =
+        earlier &&
+        (await ctx.db
+          .query("auditLogRecordLinks")
+          .withIndex("by_entry_and_record_id", (q) =>
+            q.eq("entryId", entryId).eq("recordId", recordId),
+          )
+          .first());
+
+      if (!linked) {
+        await ctx.db.insert("auditLogRecordLinks", {
           orgId: actor.orgId,
           entryId,
-          recordId: target.registrationId ?? target.id,
-          target,
-        }),
-    ),
-  );
+          recordId,
+          entryTime,
+        });
+      }
+    }),
+    ...(paginatedTargets
+      ? targets.map((target) => ctx.db.insert("auditLogTargets", { entryId, target }))
+      : []),
+  ]);
 }
 
 export function isAuditRecordId(ctx: QueryCtx, term: string) {
   return [
+    ctx.db.normalizeId("organizations", term),
+    ctx.db.normalizeId("events", term),
     ctx.db.normalizeId("registrations", term),
+    ctx.db.normalizeId("tickets", term),
     ctx.db.normalizeId("waitlistEntries", term),
+    ctx.db.normalizeId("memberships", term),
+    ctx.db.normalizeId("users", term),
+    ctx.db.normalizeId("allowlists", term),
+    ctx.db.normalizeId("notifications", term),
     ctx.db.normalizeId("discountCodes", term),
+    ctx.db.normalizeId("badgeTemplates", term),
+    ctx.db.normalizeId("emailCampaigns", term),
+    ctx.db.normalizeId("participantFields", term),
   ].some(Boolean);
 }
 
-export const recordActionSuccess = internalMutation({
-  args: {
-    actor: auditActorValidator,
-    action: v.string(),
-    targets: v.array(auditTargetValidator),
-    eventId: v.optional(v.id("events")),
-  },
-  returns: v.null(),
-  handler: async (ctx, { actor, action, targets, eventId }) => {
-    await appendAuditEntry(ctx, actor, action, targets, eventId);
-
-    return null;
-  },
-});
+const auditFallbackLabels: Partial<Record<AuditTable, string>> = {
+  allowlists: "Allowlist",
+  badgeTemplates: "Badge template",
+  notifications: "Notification",
+  users: "Profile",
+};
 
 export function captureMemberAudit(
   ctx: MutationCtx,
@@ -312,6 +341,8 @@ export function captureMemberAudit(
 
         const oldValue = auditValue(field, before);
         const newValue = auditValue(field, after);
+
+        if (oldValue === undefined && newValue === undefined) continue;
 
         changed = true;
         changes.set(
@@ -351,7 +382,7 @@ export function captureMemberAudit(
       targets.set(id, {
         id,
         registrationId: "registrationId" in document ? document.registrationId : undefined,
-        label: label ?? id,
+        label: label ?? auditFallbackLabels[table] ?? id,
         changes: [...changes.values()],
       });
     });

@@ -1,13 +1,12 @@
+import type { MemberContext } from "@/convex/lib/auth";
 import { paginationOptsValidator, paginationResultValidator } from "convex/server";
 import { ConvexError, v, type Infer } from "convex/values";
 import type { Doc, Id } from "@/convex/_generated/dataModel";
 import schema from "@/convex/schema";
-import { appendAuditEntry, auditActor, isAuditRecordId } from "@/convex/lib/auditLog";
-import { memberMutation, memberQuery } from "@/convex/lib/functions";
-import { requireEventWithMembership } from "@/convex/lib/events";
+import { isAuditRecordId } from "@/convex/lib/auditLog";
+import { csvExportMutation, memberQuery } from "@/convex/lib/functions";
 import { emptyPage, searchableTerm } from "@/convex/lib/tablePages";
 import { auditFilterKind, auditFilterOption } from "@/shared/audit-log";
-import { auditTargetValidator } from "@/convex/tables/auditLog";
 import type { QueryCtx } from "@/convex/_generated/server";
 
 const filters = v.object({
@@ -76,26 +75,18 @@ function auditLogPage(
 ) {
   const search = term ? searchableTerm(term.slice(0, 256)) : null;
 
-  if (search) {
-    return ctx.db
-      .query("auditLog")
-      .withSearchIndex("search_text", (q) => {
-        let index = q.search("searchText", search).eq("orgId", orgId);
+  if (search && from === undefined && until === undefined) {
+    return ctx.db.query("auditLog").withSearchIndex("search_text", (q) => {
+      let index = q.search("searchText", search).eq("orgId", orgId);
 
-        if (actor) index = index.eq("actorId", actor);
+      if (actor) index = index.eq("actorId", actor);
 
-        if (action) index = index.eq("action", action);
+      if (action) index = index.eq("action", action);
 
-        if (event) index = index.eq("eventId", event);
+      if (event) index = index.eq("eventId", event);
 
-        return index;
-      })
-      .filter((q) =>
-        q.and(
-          q.gte(q.field("_creationTime"), from ?? 0),
-          q.lt(q.field("_creationTime"), until ?? Number.MAX_VALUE),
-        ),
-      );
+      return index;
+    });
   }
 
   return auditLogByTime(ctx, orgId, { actor, action, event, from, until, order })
@@ -117,8 +108,14 @@ async function entriesForRecord(
   paginationOpts: Infer<typeof paginationOptsValidator>,
 ) {
   const hits = await ctx.db
-    .query("auditLogTargets")
-    .withIndex("by_org_and_record_id", (q) => q.eq("orgId", orgId).eq("recordId", recordId))
+    .query("auditLogRecordLinks")
+    .withIndex("by_org_and_record_id_and_entry_time", (q) =>
+      q
+        .eq("orgId", orgId)
+        .eq("recordId", recordId)
+        .gte("entryTime", criteria.from ?? 0)
+        .lt("entryTime", criteria.until ?? Number.MAX_VALUE),
+    )
     .order(criteria.order)
     .paginate(paginationOpts);
 
@@ -139,11 +136,13 @@ async function entriesForRecord(
   return { ...hits, page };
 }
 
-export const listPage = memberQuery({
-  permission: "audit-log:read",
+const auditPageConfig = {
   args: pageArgs,
   returns: paginationResultValidator(schema.doc("auditLog")),
-  handler: async (ctx, args) => {
+  handler: async (
+    ctx: QueryCtx & MemberContext,
+    args: { filters: Infer<typeof filters>; paginationOpts: Infer<typeof paginationOptsValidator> },
+  ) => {
     if (args.paginationOpts.numItems > 500) throw new ConvexError("Page size is too large");
 
     const paginationOpts = {
@@ -166,8 +165,30 @@ export const listPage = memberQuery({
       return await entriesForRecord(ctx, ctx.org._id, recordId, criteria, paginationOpts);
     }
 
-    return await auditLogPage(ctx, ctx.org._id, criteria).paginate(paginationOpts);
+    const result = await auditLogPage(ctx, ctx.org._id, criteria).paginate(paginationOpts);
+    const search = searchableTerm(criteria.term?.slice(0, 256) ?? "");
+
+    if (!search || (criteria.from === undefined && criteria.until === undefined)) return result;
+
+    const words = search.toLowerCase().match(/[\p{L}\p{N}]+/gu) ?? [];
+
+    return {
+      ...result,
+      page: result.page.filter(({ searchText }) => {
+        const indexed = searchText.toLowerCase().match(/[\p{L}\p{N}]+/gu) ?? [];
+
+        return words.every((word) => indexed.some((token) => token.startsWith(word)));
+      }),
+    };
   },
+};
+
+export const listPage = memberQuery({ ...auditPageConfig, permission: "audit-log:read" });
+
+export const exportPage = csvExportMutation({
+  ...auditPageConfig,
+  permission: "audit-log:read",
+  exportLabel: "audit log",
 });
 
 export const filterOptions = memberQuery({
@@ -199,7 +220,7 @@ export const filterOptions = memberQuery({
 export const listTargets = memberQuery({
   permission: "audit-log:read",
   args: { entryId: v.id("auditLog"), paginationOpts: paginationOptsValidator },
-  returns: paginationResultValidator(auditTargetValidator),
+  returns: paginationResultValidator(schema.doc("auditLogTargets")),
   handler: async (ctx, { entryId, paginationOpts }) => {
     const entry = await ctx.db.get("auditLog", entryId);
 
@@ -212,43 +233,6 @@ export const listTargets = memberQuery({
       .withIndex("by_entry", (q) => q.eq("entryId", entryId))
       .paginate({ ...paginationOpts, maximumBytesRead: 2_000_000 });
 
-    return { ...rows, page: rows.page.map(({ target }) => target) };
-  },
-});
-
-export const recordAuditExport = memberMutation({
-  permission: "audit-log:read",
-  args: {},
-  returns: v.null(),
-  handler: async (ctx) => {
-    await appendAuditEntry(ctx, auditActor(ctx), "Exported audit log CSV", []);
-
-    return null;
-  },
-});
-
-export const recordAccessExport = memberMutation({
-  permission: "access:manage",
-  args: {},
-  returns: v.null(),
-  handler: async (ctx) => {
-    await appendAuditEntry(ctx, auditActor(ctx), "Exported access CSV", []);
-
-    return null;
-  },
-});
-
-export const recordEventExport = memberMutation({
-  permission: "org:manage",
-  args: {
-    eventId: v.id("events"),
-    data: v.union(v.literal("Participants"), v.literal("Payments"), v.literal("Waitlist")),
-  },
-  returns: v.null(),
-  handler: async (ctx, { eventId, data }) => {
-    await requireEventWithMembership(ctx, eventId);
-    await appendAuditEntry(ctx, auditActor(ctx), `Exported ${data.toLowerCase()} CSV`, [], eventId);
-
-    return null;
+    return rows;
   },
 });

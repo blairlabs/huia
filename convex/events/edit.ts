@@ -130,7 +130,10 @@ export const create = zMemberMutation({
 
 export const duplicate = zMemberMutation({
   permission: "events:manage",
-  audit: { action: "Duplicated event", table: "events" },
+  audit: {
+    action: "Duplicated event",
+    table: ["events", "participantFields", "discountCodes", "badgeTemplates"],
+  },
   args: duplicateEventArgs,
   handler: async (ctx, { eventId, name: trimmedName }) => {
     const source = await requireEventWithMembership(ctx, eventId);

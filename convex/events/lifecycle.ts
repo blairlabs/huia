@@ -84,7 +84,10 @@ export const remove = memberMutation({
   audit: { action: "Requested event deletion", table: "events" },
   args: { eventId: v.id("events") },
   handler: async (ctx, { eventId }) => {
-    await requireEventWithMembership(ctx, eventId);
+    const event = await requireEventWithMembership(ctx, eventId);
+
+    if (event.deletingAt !== undefined) return;
+
     await ctx.db.patch("events", eventId, { deletingAt: Date.now() });
     await ctx.scheduler.runAfter(0, internal.events.lifecycle.cascadeDelete, { eventId });
   },

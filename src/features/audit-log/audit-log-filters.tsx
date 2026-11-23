@@ -100,6 +100,7 @@ function FilterPickerOptions({
         open
         filter={null}
         value={value ?? null}
+        inputValue={typedTerm}
         onValueChange={(next) => {
           onChange(next);
         }}

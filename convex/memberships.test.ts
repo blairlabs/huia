@@ -224,11 +224,11 @@ test("revoking an inactive membership is a no-op", async () => {
 test("people export pages cover every person once with their access status", async () => {
   const { admin, memberId, asAdmin } = await setUpMemberships();
 
-  const first = await asAdmin.query(api.memberships.exportPage, {
+  const first = await asAdmin.mutation(api.memberships.exportPage, {
     paginationOpts: { numItems: 1, cursor: null },
   });
 
-  const second = await asAdmin.query(api.memberships.exportPage, {
+  const second = await asAdmin.mutation(api.memberships.exportPage, {
     paginationOpts: { numItems: 1, cursor: first.continueCursor },
   });
 
@@ -249,21 +249,23 @@ test("people export requires access:manage permission and bounds each page", asy
   const helper = await t.run(async (ctx) => await insertHelper(ctx, org._id));
   const paginationOpts = { numItems: 50, cursor: null };
 
-  await expect(t.query(api.memberships.exportPage, { paginationOpts })).rejects.toThrow(
+  await expect(t.mutation(api.memberships.exportPage, { paginationOpts })).rejects.toThrow(
     /authenticated|signed in|admin|access/i,
   );
   await expect(
     t
       .withIdentity({ subject: "invited-user" })
-      .query(api.memberships.exportPage, { paginationOpts }),
+      .mutation(api.memberships.exportPage, { paginationOpts }),
   ).rejects.toThrow(/authenticated|signed in|admin|access/i);
   await expect(
     t
       .withIdentity({ subject: helper.user.subject })
-      .query(api.memberships.exportPage, { paginationOpts }),
+      .mutation(api.memberships.exportPage, { paginationOpts }),
   ).rejects.toThrow("You do not have permission to perform this action");
   await expect(
-    asAdmin.query(api.memberships.exportPage, { paginationOpts: { numItems: 501, cursor: null } }),
+    asAdmin.mutation(api.memberships.exportPage, {
+      paginationOpts: { numItems: 501, cursor: null },
+    }),
   ).rejects.toThrow("Cannot export more than 500 people at once");
 });
 
@@ -271,7 +273,7 @@ test("people export rejects cursor ranges that bypass the page size", async () =
   const { asAdmin } = await setUpMemberships();
   const paginationOpts = { numItems: 1, cursor: null, endCursor: "range" };
 
-  await expect(asAdmin.query(api.memberships.exportPage, { paginationOpts })).rejects.toThrow(
+  await expect(asAdmin.mutation(api.memberships.exportPage, { paginationOpts })).rejects.toThrow(
     /endCursor|extra field/i,
   );
 });

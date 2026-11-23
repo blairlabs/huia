@@ -244,11 +244,12 @@ export function AccessTable({ list, currentUserId }: { list: PeopleList; current
     setExporting(true);
 
     try {
+      const exportId = crypto.randomUUID();
+
       const csv = await fetchAccessCsv((paginationOpts) =>
-        convex.query(api.memberships.exportPage, { paginationOpts }),
+        convex.mutation(api.memberships.exportPage, { paginationOpts, exportId }),
       );
 
-      await convex.mutation(api.auditLog.recordAccessExport, {});
       downloadCsv(csv, "access.csv");
     } catch (err) {
       toastError(err, "Could not export people");

@@ -59,7 +59,7 @@ export function useBadgePrint() {
 
     while (!isDone) {
       const result: PaginationResult<BadgeRegistration> = await convex.query(
-        api.registrations.exportPage,
+        api.registrations.badgePage,
         {
           eventId,
           paginationOpts: { numItems: ALL_REGISTRATIONS_PAGE_SIZE, cursor },
@@ -181,7 +181,10 @@ export function useBadgePrint() {
               batch.kind === "all"
                 ? await loadAllRegistrations()
                 : await fetchInChunks(batch.registrationIds, ALL_REGISTRATIONS_PAGE_SIZE, (ids) =>
-                    convex.query(api.registrations.exportByIds, { eventId, registrationIds: ids }),
+                    convex.query(api.registrations.badgesByRegistrationIds, {
+                      eventId,
+                      registrationIds: ids,
+                    }),
                   ),
             configFor: batchBadgeConfig,
           });

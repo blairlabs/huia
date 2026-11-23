@@ -1,5 +1,5 @@
 import { useCallback, useMemo, useState } from "react";
-import { useConvex, useMutation, usePaginatedQuery } from "convex/react";
+import { useConvex, usePaginatedQuery } from "convex/react";
 import type { PaginationResult } from "convex/server";
 import { convexQuery } from "@convex-dev/react-query";
 import {
@@ -27,15 +27,34 @@ import { Input } from "@/components/ui/input";
 import { Skeleton } from "@/components/ui/skeleton";
 import { useCsvExport } from "@/hooks/use-csv-export";
 import { EMPTY_TABLE_ROWS, useTablePage } from "@/hooks/use-table-page";
-import { buildCsvTable } from "@/lib/csv";
-import { formatDateTimeMinute } from "@/lib/format";
+import { buildCsvTable, csvDateTimeHeader } from "@/lib/csv";
+import { eventTimeToInput, formatDateTimeMinute } from "@/lib/format";
 import { membershipRoleLabel } from "@/shared/permissions";
 import { AuditLogFilters } from "@/features/audit-log/audit-log-filters";
 import { useAuditLogFilters } from "@/features/audit-log/use-audit-log-filters";
 
 type Entry = Doc<"auditLog">;
 
-function changeValue(field: string, value: string | undefined) {
+const auditClockFields = new Set(["Start time", "End time"]);
+const auditCalendarFields = new Set(["Start date", "End date"]);
+
+const auditTimestampFields = new Set([
+  "Deletion requested",
+  "Valid from",
+  "Valid until",
+  "Archived",
+  "Scheduled for",
+]);
+
+function changeValue(field: string, value: string | undefined, timeZone: string) {
+  if (value === undefined) return "None";
+
+  if (auditClockFields.has(field)) return eventTimeToInput(Number(value));
+
+  if (auditCalendarFields.has(field)) return new Date(Number(value)).toISOString().slice(0, 10);
+
+  if (auditTimestampFields.has(field)) return formatDateTimeMinute(Number(value), timeZone);
+
   if (field === "Check-in") {
     if (value === "checked-in") return "Checked in";
 
@@ -46,14 +65,26 @@ function changeValue(field: string, value: string | undefined) {
     return membershipRoleLabel(value);
   }
 
-  return value ?? "None";
+  return value;
 }
 
-function AuditTargets({ targets }: { targets: Entry["targets"] }) {
+function changeSummary(change: Entry["targets"][number]["changes"][number], timeZone: string) {
+  if (change.before === undefined && change.after === undefined) return "Changed";
+
+  return `${changeValue(change.field, change.before, timeZone)} → ${changeValue(change.field, change.after, timeZone)}`;
+}
+
+function AuditTargets({
+  targets,
+  timeZone,
+}: {
+  targets: { key: string; target: Entry["targets"][number] }[];
+  timeZone: string;
+}) {
   return (
     <>
-      {targets.map((target) => (
-        <div key={target.id} className="min-w-0 border-t pt-3 first:border-t-0 first:pt-0">
+      {targets.map(({ key, target }) => (
+        <div key={key} className="min-w-0 border-t pt-3 first:border-t-0 first:pt-0">
           <p className="break-words text-sm font-medium">{target.label}</p>
           <Text variant="caption" className="break-all font-mono">
             {target.id}
@@ -64,9 +95,7 @@ function AuditTargets({ targets }: { targets: Entry["targets"] }) {
                 <div key={change.field} className="grid gap-1 py-2 sm:grid-cols-[1fr_2fr]">
                   <dt className="font-medium">{change.field}</dt>
                   <dd className="break-words text-muted-foreground">
-                    {change.before === undefined && change.after === undefined
-                      ? "Changed"
-                      : `${changeValue(change.field, change.before)} → ${changeValue(change.field, change.after)}`}
+                    {changeSummary(change, timeZone)}
                   </dd>
                 </div>
               ))}
@@ -78,7 +107,7 @@ function AuditTargets({ targets }: { targets: Entry["targets"] }) {
   );
 }
 
-function BulkAuditTargets({ entryId }: { entryId: Entry["_id"] }) {
+function BulkAuditTargets({ entryId, timeZone }: { entryId: Entry["_id"]; timeZone: string }) {
   const { results, status, loadMore } = usePaginatedQuery(
     api.auditLog.listTargets,
     { entryId },
@@ -87,7 +116,10 @@ function BulkAuditTargets({ entryId }: { entryId: Entry["_id"] }) {
 
   return (
     <>
-      <AuditTargets targets={results} />
+      <AuditTargets
+        targets={results.map(({ _id, target }) => ({ key: _id, target }))}
+        timeZone={timeZone}
+      />
       {status === "CanLoadMore" ? (
         <Button variant="outline" onClick={() => loadMore(25)}>
           Load more records
@@ -100,20 +132,23 @@ function BulkAuditTargets({ entryId }: { entryId: Entry["_id"] }) {
   );
 }
 
-function AuditDetails({ entry }: { entry: Entry }) {
+function AuditDetails({ entry, timeZone }: { entry: Entry; timeZone: string }) {
   return (
     <Stack gap={3} className="px-4 py-4" id={`audit-details-${entry._id}`}>
-      {entry.batchId ? (
-        <BulkAuditTargets entryId={entry._id} />
+      {entry.paginatedTargets ? (
+        <BulkAuditTargets entryId={entry._id} timeZone={timeZone} />
       ) : (
-        <AuditTargets targets={entry.targets} />
+        <AuditTargets
+          targets={entry.targets.map((target) => ({ key: target.id, target }))}
+          timeZone={timeZone}
+        />
       )}
     </Stack>
   );
 }
 
 function auditTargetLabel(entry: Entry) {
-  if (entry.batchId) return "Bulk action";
+  if (entry.paginatedTargets) return "Bulk action";
 
   if (entry.targets.length > 1) return `${entry.targets.length} records`;
 
@@ -188,7 +223,7 @@ function auditColumns(
       cell: ({ row }) => {
         const entry = row.original;
 
-        if (!entry.batchId && entry.targets.length === 0) return null;
+        if (!entry.paginatedTargets && entry.targets.length === 0) return null;
 
         const expanded = entry._id === expandedId;
 
@@ -212,7 +247,6 @@ function auditColumns(
 
 export function AuditLogTable({ timeZone }: { timeZone: string }) {
   const convex = useConvex();
-  const recordExport = useMutation(api.auditLog.recordAuditExport);
   const filters = useAuditLogFilters(timeZone);
   const { criteria, order, setOrder, search } = filters;
   const [expandedId, setExpandedId] = useState<Entry["_id"] | null>(null);
@@ -228,12 +262,15 @@ export function AuditLogTable({ timeZone }: { timeZone: string }) {
       convexQuery(api.auditLog.listPage, { filters: criteria, paginationOpts }),
   });
 
+  const relevanceSearch =
+    search.searching && criteria.from === undefined && criteria.until === undefined;
+
   const columns = useMemo(
-    () => auditColumns(timeZone, search.searching, expandedId, toggleDetails),
-    [timeZone, search.searching, expandedId, toggleDetails],
+    () => auditColumns(timeZone, relevanceSearch, expandedId, toggleDetails),
+    [timeZone, relevanceSearch, expandedId, toggleDetails],
   );
 
-  const sorting: SortingState = criteria.term ? [] : [{ id: "time", desc: order === "desc" }];
+  const sorting: SortingState = relevanceSearch ? [] : [{ id: "time", desc: order === "desc" }];
 
   const table = useTable({
     features: dataTableFeatures,
@@ -250,16 +287,17 @@ export function AuditLogTable({ timeZone }: { timeZone: string }) {
   });
 
   const { exportingAll, exportedAllCount, exportAll } = useCsvExport<Entry, Entry["_id"]>({
-    fetchPage: async (paginationOpts) => {
-      const result = await convex.query(api.auditLog.listPage, {
-        filters: criteria,
+    fetchPage: async (paginationOpts, exportId, startedAt) => {
+      const result = await convex.mutation(api.auditLog.exportPage, {
+        exportId,
+        filters: { ...criteria, until: Math.min(criteria.until ?? startedAt, startedAt) },
         paginationOpts,
       });
 
       const page = [];
 
       for (const entry of result.page) {
-        if (!entry.batchId) {
+        if (!entry.paginatedTargets) {
           page.push(entry);
 
           continue;
@@ -270,12 +308,12 @@ export function AuditLogTable({ timeZone }: { timeZone: string }) {
         let isDone = false;
 
         while (!isDone) {
-          const batch: PaginationResult<Entry["targets"][number]> = await convex.query(
+          const batch: PaginationResult<Doc<"auditLogTargets">> = await convex.query(
             api.auditLog.listTargets,
-            { entryId: entry._id, paginationOpts: { numItems: 100, cursor } },
+            { entryId: entry._id, paginationOpts: { numItems: 500, cursor } },
           );
 
-          targets.push(...batch.page);
+          targets.push(...batch.page.map(({ target }) => target));
           cursor = batch.continueCursor;
           isDone = batch.isDone;
         }
@@ -287,20 +325,40 @@ export function AuditLogTable({ timeZone }: { timeZone: string }) {
     },
     buildCsv: (rows, options) =>
       buildCsvTable(
-        ["Time", "Person", "Role", "Action", "Event", "Affected records"],
-        rows.map((row) => [
-          formatDateTimeMinute(row._creationTime, timeZone),
-          row.actorName,
-          membershipRoleLabel(row.actorRole),
-          row.action,
-          row.eventName ?? "",
-          JSON.stringify(row.targets),
-        ]),
+        [
+          csvDateTimeHeader("Time", timeZone),
+          "Entry ID",
+          "Person",
+          "Role",
+          "Action",
+          "Event",
+          "Record ID",
+          "Record",
+          "Changes",
+        ],
+        rows.flatMap((row) => {
+          const entry = [
+            formatDateTimeMinute(row._creationTime, timeZone),
+            row._id,
+            row.actorName,
+            membershipRoleLabel(row.actorRole),
+            row.action,
+            row.eventName ?? "",
+          ];
+
+          if (row.targets.length === 0) return [[...entry, "", "", ""]];
+
+          return row.targets.map((target) => [
+            ...entry,
+            target.id,
+            target.label,
+            target.changes
+              .map((change) => `${change.field}: ${changeSummary(change, timeZone)}`)
+              .join("\n"),
+          ]);
+        }),
         options,
       ),
-    beforeDownload: async () => {
-      await recordExport({});
-    },
     filename: "audit-log.csv",
     errorMessages: {
       all: "Could not export audit log",
@@ -317,7 +375,7 @@ export function AuditLogTable({ timeZone }: { timeZone: string }) {
           <Input
             size="sm"
             aria-label="Search audit log"
-            placeholder="Search actions or records…"
+            placeholder="Search actions or record IDs…"
             value={search.typedTerm}
             onChange={(e) => search.onInputChange(e.target.value)}
             className="w-full sm:max-w-56"
@@ -326,6 +384,7 @@ export function AuditLogTable({ timeZone }: { timeZone: string }) {
           <Row gap={2} className="ml-auto">
             <CsvExportButton
               exporting={exportingAll}
+              disabled={search.typedTerm.trim() !== (criteria.term ?? "")}
               count={exportedAllCount}
               onClick={() => void exportAll()}
             />
@@ -336,7 +395,10 @@ export function AuditLogTable({ timeZone }: { timeZone: string }) {
       table={table}
       expandedRow={
         expandedEntry
-          ? { id: expandedEntry._id, content: <AuditDetails entry={expandedEntry} /> }
+          ? {
+              id: expandedEntry._id,
+              content: <AuditDetails entry={expandedEntry} timeZone={timeZone} />,
+            }
           : undefined
       }
       emptyState={

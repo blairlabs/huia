@@ -1,3 +1,4 @@
+import { z } from "zod";
 import {
   customAction,
   customCtx,
@@ -39,7 +40,12 @@ import {
   type MemberActionContext,
   type MemberContext,
 } from "@/convex/lib/auth";
-import { captureMemberAudit, type MemberAudit } from "@/convex/lib/auditLog";
+import {
+  appendAuditEntry,
+  auditActor,
+  captureMemberAudit,
+  type MemberAudit,
+} from "@/convex/lib/auditLog";
 import type { Permission } from "@/shared/permissions";
 import type {
   ResolvedTicket,
@@ -151,10 +157,11 @@ const auditedMemberMutationContext = {
   input: async (
     ctx: MutationCtx,
     _args: Record<string, never>,
-    extra: MemberFunctionExtra & { audit?: MemberAudit },
+    extra: MemberFunctionExtra & { audit: MemberAudit | false },
   ) => {
     const member = await requireMemberContext(ctx, extra.permission);
-    const { db, commit } = captureMemberAudit(ctx, member, extra.audit);
+
+    const { db, commit } = captureMemberAudit(ctx, member, extra.audit || undefined);
 
     return { ctx: { ...member, db }, args: {}, onSuccess: commit };
   },
@@ -170,9 +177,45 @@ export const bulkMemberMutation = customMutation(mutation, {
     if (auditBatchId) assertIdentifierBounded(auditBatchId);
 
     const member = await requireMemberContext(ctx, extra.permission);
-    const { db, commit } = captureMemberAudit(ctx, member, extra.audit, auditBatchId);
+
+    const { db, commit } = captureMemberAudit(
+      ctx,
+      member,
+      extra.audit,
+      auditBatchId?.trim() || undefined,
+    );
 
     return { ctx: { ...member, db }, args: {}, onSuccess: commit };
+  },
+});
+
+export const csvExportMutation = customMutation(mutation, {
+  args: { exportId: v.optional(v.string()) },
+  input: async (ctx, { exportId }, extra: MemberFunctionExtra & { exportLabel: string }) => {
+    if (exportId) assertIdentifierBounded(exportId);
+
+    const member = await requireMemberContext(ctx, extra.permission);
+
+    return {
+      ctx: member,
+      args: {},
+      onSuccess: async ({ args }) => {
+        const requestedEvent = z.string().optional().parse(args.eventId);
+        const eventId = requestedEvent ? ctx.db.normalizeId("events", requestedEvent) : null;
+        const event = eventId ? await ctx.db.get("events", eventId) : null;
+
+        if (requestedEvent && event?.orgId !== member.org._id) return;
+
+        await appendAuditEntry(
+          ctx,
+          auditActor(member),
+          `Prepared ${extra.exportLabel} CSV`,
+          [],
+          event?._id,
+          exportId?.trim() || undefined,
+        );
+      },
+    };
   },
 });
 
@@ -195,7 +238,11 @@ export const authenticatedMutation = customMutation(
 
 const auditedUserMutationContext = {
   args: {},
-  input: async (ctx: MutationCtx, _args: Record<string, never>, extra: { audit?: MemberAudit }) => {
+  input: async (
+    ctx: MutationCtx,
+    _args: Record<string, never>,
+    extra: { audit: MemberAudit | false },
+  ) => {
     const user = await requireUser(ctx);
 
     if (!extra.audit) return { ctx: { user, db: ctx.db }, args: {} };

@@ -1,6 +1,6 @@
 "use node";
 
-import { v } from "convex/values";
+import { v, type Infer } from "convex/values";
 import { internal } from "@/convex/_generated/api";
 import { internalAction } from "@/convex/_generated/server";
 import type { ActionCtx } from "@/convex/_generated/server";
@@ -18,13 +18,18 @@ import {
   waitlistOpenEmailSubject,
 } from "@/convex/communications/emails/waitlistOpen";
 import { waitlistEmailReason } from "@/convex/lib/waitlistEmails";
+import { confirmationResendAudit } from "@/convex/lib/confirmationResends";
 import { isEmailConfigured, sendEmail } from "@/convex/lib/resend";
 
 export async function sendConfirmationEmail(
   ctx: ActionCtx,
-  args: { accessToken: string; resend?: ConfirmationResendReservation },
+  args: {
+    accessToken: string;
+    resend?: ConfirmationResendReservation;
+    audit?: Infer<typeof confirmationResendAudit>;
+  },
 ): Promise<ConfirmationSendResult> {
-  const { accessToken, resend } = args;
+  const { accessToken, resend, audit } = args;
 
   if (!isEmailConfigured()) throw new Error("RESEND_API_KEY is not configured");
 
@@ -50,6 +55,16 @@ export async function sendConfirmationEmail(
         }),
       };
 
+  if (audit && resend) {
+    return await ctx.runMutation(internal.lib.confirmationResends.queueMemberResend, {
+      audit,
+      resend,
+      to: data.attendeeEmail,
+      replyTo: data.contactEmail,
+      ...message,
+    });
+  }
+
   const sent = await sendEmail(ctx, {
     to: data.attendeeEmail,
     replyTo: data.contactEmail,
@@ -66,7 +81,11 @@ export async function sendConfirmationEmail(
 }
 
 export const sendConfirmation = internalAction({
-  args: { accessToken: v.string(), resend: v.optional(confirmationResendReservationValidator) },
+  args: {
+    accessToken: v.string(),
+    resend: v.optional(confirmationResendReservationValidator),
+    audit: v.optional(confirmationResendAudit),
+  },
   handler: async (ctx, args) => await sendConfirmationEmail(ctx, args),
 });
 

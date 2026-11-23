@@ -197,6 +197,7 @@ async function emailNotificationForAdmin(
 
 export const verifyEmail = zMemberMutation({
   permission: "notifications:manage",
+  audit: false,
   args: verifyNotificationEmailArgs,
   handler: async (ctx, args) => {
     const notification = await emailNotificationForAdmin(ctx, ctx.org._id, args.notificationId);

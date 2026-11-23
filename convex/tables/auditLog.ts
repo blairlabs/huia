@@ -28,6 +28,7 @@ export const auditLogTables = {
     eventName: v.optional(v.string()),
     targets: v.array(auditTargetValidator),
     batchId: v.optional(v.string()),
+    paginatedTargets: v.optional(v.literal(true)),
     searchText: v.string(),
   })
     .index("by_org", ["orgId"])
@@ -54,11 +55,15 @@ export const auditLogTables = {
     .index("by_org_and_kind_and_value_and_label", ["orgId", "kind", "value", "label"])
     .searchIndex("search_label", { searchField: "label", filterFields: ["orgId", "kind"] }),
   auditLogTargets: defineTable({
+    entryId: v.id("auditLog"),
+    target: auditTargetValidator,
+  }).index("by_entry", ["entryId"]),
+  auditLogRecordLinks: defineTable({
     orgId: v.id("organizations"),
     entryId: v.id("auditLog"),
     recordId: v.string(),
-    target: auditTargetValidator,
+    entryTime: v.number(),
   })
-    .index("by_entry", ["entryId"])
-    .index("by_org_and_record_id", ["orgId", "recordId"]),
+    .index("by_org_and_record_id_and_entry_time", ["orgId", "recordId", "entryTime"])
+    .index("by_entry_and_record_id", ["entryId", "recordId"]),
 };

@@ -76,6 +76,7 @@ function ownAvatar(userId: Id<"users">): StorageReferenceExclusion {
 }
 
 export const generateAvatarUploadUrl = userMutation({
+  audit: false,
   args: {},
   handler: async (ctx) => {
     const { user } = ctx;
@@ -112,6 +113,7 @@ export const generateAvatarUploadUrl = userMutation({
 });
 
 export const registerAvatarStorage = userMutation({
+  audit: false,
   args: { uploadId: v.id("userAvatarUploads"), storageId: v.id("_storage") },
   handler: async (ctx, { uploadId, storageId }) => {
     const { user } = ctx;
@@ -193,6 +195,7 @@ export const removeAvatar = userMutation({
 });
 
 export const cleanupAvatarUpload = userMutation({
+  audit: false,
   args: { storageId: v.id("_storage") },
   handler: async (ctx, { storageId }) => {
     const { user } = ctx;

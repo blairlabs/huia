@@ -267,6 +267,7 @@ export const updateTimeZone = zMemberMutation({
 
 export const generateBrandingUploadUrl = memberMutation({
   permission: "org:manage",
+  audit: false,
   args: { field: brandingField },
   handler: async (ctx, { field }) => {
     const { org } = ctx;
@@ -298,6 +299,7 @@ export const generateBrandingUploadUrl = memberMutation({
 
 export const registerBrandingStorage = memberMutation({
   permission: "org:manage",
+  audit: false,
   args: {
     uploadId: v.id("orgBrandingUploads"),
     field: brandingField,
@@ -326,6 +328,7 @@ export const registerBrandingStorage = memberMutation({
 
 export const cleanupBrandingUpload = memberMutation({
   permission: "org:manage",
+  audit: false,
   args: { storageId: v.id("_storage") },
   handler: async (ctx, { storageId }) => {
     const { org } = ctx;

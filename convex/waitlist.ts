@@ -1,3 +1,11 @@
+import {
+  csvExportMutation,
+  bulkMemberMutation,
+  memberMutation,
+  memberQuery,
+  verifiedSubmissionAction,
+  zMemberMutation,
+} from "@/convex/lib/functions";
 import { paginationOptsValidator } from "convex/server";
 import { ConvexError, v } from "convex/values";
 import { z } from "zod";
@@ -6,13 +14,6 @@ import type { Doc, Id } from "@/convex/_generated/dataModel";
 import { internalMutation } from "@/convex/_generated/server";
 import type { MutationCtx, QueryCtx } from "@/convex/_generated/server";
 import type { MemberContext } from "@/convex/lib/auth";
-import {
-  bulkMemberMutation,
-  memberMutation,
-  memberQuery,
-  verifiedSubmissionAction,
-  zMemberMutation,
-} from "@/convex/lib/functions";
 import { commitTransition } from "@/convex/lib/commitTransition";
 import { requireEventWithMembership, requirePublicEventBySlug } from "@/convex/lib/events";
 import { isAcceptingRegistrations } from "@/shared/event-status";
@@ -337,7 +338,8 @@ function entriesSortedBy(ctx: QueryCtx, eventId: Id<"events">, sort: WaitlistSor
   }
 }
 
-export const exportPage = memberQuery({
+export const exportPage = csvExportMutation({
+  exportLabel: "waitlist",
   permission: "waitlist:manage",
   args: {
     eventId: v.id("events"),
@@ -360,7 +362,8 @@ export const exportPage = memberQuery({
   },
 });
 
-export const exportByIds = memberQuery({
+export const exportByIds = csvExportMutation({
+  exportLabel: "waitlist",
   permission: "waitlist:manage",
   args: {
     eventId: v.id("events"),

@@ -1,10 +1,15 @@
+import {
+  csvExportMutation,
+  memberMutation,
+  memberQuery,
+  publicQuery,
+} from "@/convex/lib/functions";
 import schema from "@/convex/schema";
 import { v, ConvexError } from "convex/values";
 import type { Doc, Id } from "@/convex/_generated/dataModel";
 import type { QueryCtx } from "@/convex/_generated/server";
 import { getCurrentMembership } from "@/convex/lib/auth";
 import { assertOrgOwnership } from "@/convex/lib/events";
-import { memberMutation, memberQuery, publicQuery } from "@/convex/lib/functions";
 import { CAPPED_LIST_READ_LIMIT, toCappedList } from "@/shared/capped-list";
 import { grantMembership, revokeMembership } from "@/convex/lib/memberships";
 import {
@@ -94,7 +99,8 @@ export const revoke = memberMutation({
   },
 });
 
-export const exportPage = memberQuery({
+export const exportPage = csvExportMutation({
+  exportLabel: "access",
   permission: "access:manage",
   args: {
     paginationOpts: v.object({ numItems: v.number(), cursor: v.union(v.string(), v.null()) }),

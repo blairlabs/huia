@@ -183,7 +183,7 @@ test("the participants export carries the amount paid and the discount code used
     await ctx.db.patch("discountCodes", half._id, { code: "RENAMED" });
   });
 
-  const { page } = await asAdmin.query(api.registrations.exportPage, {
+  const { page } = await asAdmin.mutation(api.registrations.exportPage, {
     eventId: event._id,
     paginationOpts: { numItems: 10, cursor: null },
   });
@@ -255,7 +255,7 @@ test("payments search by name or email", async () => {
 test("the payments export follows the status filter", async () => {
   const { event, asAdmin } = await seedLedger();
 
-  const { page } = await asAdmin.query(api.payments.exportPage, {
+  const { page } = await asAdmin.mutation(api.payments.exportPage, {
     eventId: event._id,
     filter: "completed",
     paginationOpts: FIRST_PAGE,

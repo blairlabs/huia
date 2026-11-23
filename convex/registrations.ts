@@ -1,3 +1,4 @@
+import type { PaginationOptions } from "convex/server";
 import { auditActor } from "@/convex/lib/auditLog";
 import { isEventFull, spotsRemaining } from "@/shared/seats";
 import { isActiveParticipantField } from "@/shared/participant-field-state";
@@ -11,6 +12,7 @@ import type { MutationCtx, QueryCtx } from "@/convex/_generated/server";
 import {
   memberAction,
   bulkMemberMutation,
+  csvExportMutation,
   memberMutation,
   memberQuery,
   verifiedSubmissionAction,
@@ -301,13 +303,15 @@ export const searchForCheckIn = memberQuery({
   },
 });
 
-export const exportPage = memberQuery({
-  permission: "participants:read",
+const exportPageConfig = {
   args: {
     eventId: v.id("events"),
     paginationOpts: paginationOptsValidator,
   },
-  handler: async (ctx, { eventId, paginationOpts }) => {
+  handler: async (
+    ctx: QueryCtx & MemberContext,
+    { eventId, paginationOpts }: { eventId: Id<"events">; paginationOpts: PaginationOptions },
+  ) => {
     const event = await getEventWithMembership(ctx, eventId);
 
     if (!event) {
@@ -333,15 +337,25 @@ export const exportPage = memberQuery({
       page: await Promise.all(page.page.map((reg) => registrationExportRow(ctx, reg))),
     };
   },
+};
+
+export const badgePage = memberQuery({ ...exportPageConfig, permission: "badges:manage" });
+
+export const exportPage = csvExportMutation({
+  ...exportPageConfig,
+  permission: "participants:read",
+  exportLabel: "participants",
 });
 
-export const exportByIds = memberQuery({
-  permission: "participants:read",
+const exportByIdsConfig = {
   args: {
     eventId: v.id("events"),
     registrationIds: v.array(v.id("registrations")),
   },
-  handler: async (ctx, { eventId, registrationIds }) => {
+  handler: async (
+    ctx: QueryCtx & MemberContext,
+    { eventId, registrationIds }: { eventId: Id<"events">; registrationIds: Id<"registrations">[] },
+  ) => {
     await requireEventWithMembership(ctx, eventId);
 
     if (registrationIds.length > EXPORT_SELECTED_LIMIT) {
@@ -366,6 +380,17 @@ export const exportByIds = memberQuery({
 
     return rows;
   },
+};
+
+export const badgesByRegistrationIds = memberQuery({
+  ...exportByIdsConfig,
+  permission: "badges:manage",
+});
+
+export const exportByIds = csvExportMutation({
+  ...exportByIdsConfig,
+  permission: "participants:read",
+  exportLabel: "participants",
 });
 
 export const importByRegistrationId = bulkMemberMutation({
@@ -802,6 +827,7 @@ export const resendTarget = internalQuery({
     return {
       eventId: reg.eventId,
       email: reg.attendeeEmail,
+      attendeeName: reg.attendeeName,
       accessToken: ticket.accessToken,
     };
   },
@@ -811,23 +837,17 @@ export const resendConfirmation = memberAction({
   permission: "participants:manage",
   args: { registrationId: v.id("registrations") },
   handler: async (ctx, { registrationId }): Promise<ConfirmationSendResult> => {
-    const target: ConfirmationResendTarget = await ctx.runQuery(
+    const target: ConfirmationResendTarget & { attendeeName: string } = await ctx.runQuery(
       internal.registrations.resendTarget,
       { orgId: ctx.org._id, registrationId },
     );
 
-    const result = await sendConfirmationResend(ctx, target);
-
-    if (result.status === "sent") {
-      await ctx.runMutation(internal.lib.auditLog.recordActionSuccess, {
-        actor: auditActor(ctx),
-        action: "Resent confirmation email",
-        eventId: target.eventId,
-        targets: [{ id: registrationId, label: target.email, changes: [] }],
-      });
-    }
-
-    return result;
+    return await sendConfirmationResend(ctx, target, {
+      actor: auditActor(ctx),
+      eventId: target.eventId,
+      registrationId,
+      attendeeName: target.attendeeName,
+    });
   },
 });
 

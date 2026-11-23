@@ -18,6 +18,8 @@ import {
 
 const modules = import.meta.glob(["/convex/**/*.ts", "!/convex/**/*.test.ts"]);
 
+const CHECKOUT_TTL_MS = 35 * 60 * 1000;
+
 beforeEach(() => {
   vi.stubEnv("STRIPE_SECRET_KEY", "sk_test_fixture");
   vi.useFakeTimers();
@@ -68,7 +70,9 @@ async function checkout(
     submissionKey: nextSubmissionKey(),
   });
 
-  if (prepared.kind !== "paid" || !options.stripeSessionId) return;
+  if (prepared.kind !== "paid") return null;
+
+  if (!options.stripeSessionId) return prepared.checkoutId;
 
   await t.mutation(internal.checkouts.lifecycle.attachSession, {
     checkoutId: prepared.checkoutId,
@@ -77,7 +81,62 @@ async function checkout(
   await t.mutation(internal.checkouts.lifecycle.complete, {
     stripeSessionId: options.stripeSessionId,
   });
+
+  return prepared.checkoutId;
 }
+
+async function requireCheckout(
+  t: TestConvexApp,
+  eventSlug: string,
+  attendeeEmail: string,
+  options: { stripeSessionId?: string } = {},
+) {
+  const checkoutId = await checkout(t, eventSlug, attendeeEmail, options);
+
+  if (!checkoutId) throw new Error("Expected a paid Checkout");
+
+  return checkoutId;
+}
+
+async function seedLedger() {
+  const seeded = await seedPaidEvent();
+  const { t, event } = seeded;
+
+  const lapsedId = await requireCheckout(t, event.slug, "lapsed@example.com");
+  vi.advanceTimersByTime(CHECKOUT_TTL_MS + 1);
+  await t.mutation(internal.checkouts.lifecycle.releaseIfLapsed, { checkoutId: lapsedId });
+
+  const refundId = await requireCheckout(t, event.slug, "refund@example.com");
+  vi.advanceTimersByTime(1_000);
+  await requireCheckout(t, event.slug, "pending@example.com");
+  vi.advanceTimersByTime(1_000);
+
+  const paidId = await requireCheckout(t, event.slug, "paid@example.com", {
+    stripeSessionId: "cs_paid",
+  });
+
+  await t.run(async (ctx) => {
+    await ctx.db.patch("checkoutSessions", refundId, {
+      status: "refunded",
+      detail: { kind: "refunded" },
+      refundFailedAt: Date.now(),
+    });
+  });
+  await t.mutation(internal.checkouts.disputes.recordDispute, {
+    stripeDisputeId: "dp_paid",
+    checkoutId: paidId,
+    status: "needs_response",
+    amountCents: 2_500,
+  });
+
+  return seeded;
+}
+
+function emailsAndStates(page: { attendeeEmail: string; state: string }[]) {
+  return page.map(({ attendeeEmail, state }) => `${attendeeEmail} ${state}`);
+}
+
+const FIRST_PAGE = { numItems: 50, cursor: null };
 
 test("revenue sums what completed Checkouts paid and the discounts they got", async () => {
   const { t, event, asAdmin } = await seedPaidEvent();
@@ -90,7 +149,7 @@ test("revenue sums what completed Checkouts paid and the discounts they got", as
   await checkout(t, event.slug, "free@example.com", { discountCode: "FREE" });
   await checkout(t, event.slug, "pending@example.com");
 
-  expect(await asAdmin.query(api.analytics.revenueForEvent, { eventId: event._id })).toEqual({
+  expect(await asAdmin.query(api.payments.revenueForEvent, { eventId: event._id })).toEqual({
     paidCents: 3_750,
     discountCents: 3_750,
     capped: false,
@@ -101,7 +160,7 @@ test("a Helper cannot read an Event's revenue", async () => {
   const { event, asHelper } = await seedPaidEvent();
 
   await expect(
-    asHelper.query(api.analytics.revenueForEvent, { eventId: event._id }),
+    asHelper.query(api.payments.revenueForEvent, { eventId: event._id }),
   ).rejects.toThrow("You do not have permission to perform this action");
 });
 
@@ -142,4 +201,78 @@ test("the participants export carries the amount paid and the Discount Code used
     { attendeeEmail: "free@example.com", amountPaidCents: 0, discountCode: "FREE" },
     { attendeeEmail: "added@example.com", amountPaidCents: null, discountCode: null },
   ]);
+});
+
+test("the payments ledger lists every Checkout newest first with its state", async () => {
+  const { event, asAdmin } = await seedLedger();
+
+  const { page } = await asAdmin.query(api.payments.listPage, {
+    eventId: event._id,
+    order: "desc",
+    paginationOpts: FIRST_PAGE,
+  });
+
+  expect(emailsAndStates(page)).toEqual([
+    "paid@example.com completed",
+    "pending@example.com pending",
+    "refund@example.com refund-failed",
+    "lapsed@example.com expired",
+  ]);
+  expect(page[0]).toMatchObject({ amountCents: 2_500, disputeStatus: "needs_response" });
+});
+
+test.each([
+  { filter: "pending", expected: ["pending@example.com pending"] },
+  { filter: "completed", expected: ["paid@example.com completed"] },
+  { filter: "expired", expected: ["lapsed@example.com expired"] },
+  { filter: "refunded", expected: ["refund@example.com refund-failed"] },
+  { filter: "refund-failed", expected: ["refund@example.com refund-failed"] },
+  { filter: "disputed", expected: ["paid@example.com completed"] },
+] as const)("the $filter filter lists only matching payments", async ({ filter, expected }) => {
+  const { event, asAdmin } = await seedLedger();
+
+  const { page } = await asAdmin.query(api.payments.listPage, {
+    eventId: event._id,
+    filter,
+    order: "desc",
+    paginationOpts: FIRST_PAGE,
+  });
+
+  expect(emailsAndStates(page)).toEqual(expected);
+});
+
+test("payments search by name or email", async () => {
+  const { event, asAdmin } = await seedLedger();
+
+  const { page } = await asAdmin.query(api.payments.searchPage, {
+    eventId: event._id,
+    term: "lapsed",
+    paginationOpts: FIRST_PAGE,
+  });
+
+  expect(emailsAndStates(page)).toEqual(["lapsed@example.com expired"]);
+});
+
+test("the payments export follows the status filter", async () => {
+  const { event, asAdmin } = await seedLedger();
+
+  const { page } = await asAdmin.query(api.payments.exportPage, {
+    eventId: event._id,
+    filter: "completed",
+    paginationOpts: FIRST_PAGE,
+  });
+
+  expect(emailsAndStates(page)).toEqual(["paid@example.com completed"]);
+});
+
+test("a Helper cannot read the payments ledger", async () => {
+  const { event, asHelper } = await seedPaidEvent();
+
+  await expect(
+    asHelper.query(api.payments.listPage, {
+      eventId: event._id,
+      order: "desc",
+      paginationOpts: FIRST_PAGE,
+    }),
+  ).rejects.toThrow("You do not have permission to perform this action");
 });

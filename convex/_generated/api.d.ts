@@ -106,6 +106,7 @@ import type * as notifications_notificationTriggers from "../notifications/notif
 import type * as notifications_targets from "../notifications/targets.js";
 import type * as organizations from "../organizations.js";
 import type * as participantFields from "../participantFields.js";
+import type * as payments from "../payments.js";
 import type * as printables from "../printables.js";
 import type * as registrations from "../registrations.js";
 import type * as setup from "../setup.js";
@@ -222,6 +223,7 @@ declare const fullApi: ApiFromModules<{
   "notifications/targets": typeof notifications_targets;
   organizations: typeof organizations;
   participantFields: typeof participantFields;
+  payments: typeof payments;
   printables: typeof printables;
   registrations: typeof registrations;
   setup: typeof setup;

@@ -114,7 +114,7 @@ export function deriveCheckoutState(checkout: Doc<"checkoutSessions">, now: numb
         ...base,
         kind: "pending",
         seatHeld: checkout.detail.seatHeld,
-        discountCodeId: checkout.discountCodeId ?? null,
+        discountCodeId: checkout.discount?.codeId ?? null,
         discountReserved: checkout.detail.discountReserved,
         stripeSession: stripeSessionState(checkout, now, checkout.detail.attachingUntil),
         expiresAt: checkout.expiresAt,
@@ -129,7 +129,7 @@ export function deriveCheckoutState(checkout: Doc<"checkoutSessions">, now: numb
         ticketHandoff: checkout.detail.ticketHandoffOpen ? "open" : "closed",
       };
     case "expired":
-      return { ...base, kind: "expired", discountCodeId: checkout.discountCodeId ?? null };
+      return { ...base, kind: "expired", discountCodeId: checkout.discount?.codeId ?? null };
     case "refunded":
       return refundedState(checkout);
   }
@@ -143,7 +143,7 @@ export function checkoutInvariantError(checkout: Doc<"checkoutSessions">): strin
   if (
     checkout.detail.kind === "pending" &&
     checkout.detail.discountReserved &&
-    !checkout.discountCodeId
+    !checkout.discount
   ) {
     return "a reserved discount code use has no discount code";
   }

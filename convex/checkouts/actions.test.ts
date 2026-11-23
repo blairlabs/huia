@@ -66,7 +66,7 @@ async function setUpRefundedCheckout() {
       attendeeEmail: "ana@example.com",
       fieldValues: {},
       amountCents: 2_500,
-      discountCents: 0,
+      searchText: "",
       status: "refunded",
       detail: { kind: "refunded" },
       stripeSessionId: STRIPE_SESSION_ID,

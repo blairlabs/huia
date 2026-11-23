@@ -9,7 +9,7 @@ import { EventOverviewActions } from "@/features/events/event-overview-actions";
 import {
   EventStats,
   RefundFailuresAlert,
-  RevenueStats,
+  PaymentsCard,
 } from "@/features/events/event-overview-panels";
 import { EventOverviewSkeleton } from "@/features/events/event-overview-skeleton";
 import { useEvent } from "@/lib/use-event";
@@ -27,7 +27,7 @@ function EventOverview() {
   const { eventId, event } = useEvent();
   const { data: stats } = useQuery(convexQuery(api.analytics.forEvent, { eventId }));
 
-  const { data: revenue } = useQuery(convexQuery(api.analytics.revenueForEvent, { eventId }));
+  const { data: revenue } = useQuery(convexQuery(api.payments.revenueForEvent, { eventId }));
 
   const { data: refunds } = useQuery(
     convexQuery(api.checkouts.lifecycle.refundFailuresForEvent, { eventId }),
@@ -66,7 +66,7 @@ function EventOverview() {
       <EventStats stats={stats} capacity={event.capacity} />
 
       {event.ticketPriceCents > 0 || revenue?.paidCents || revenue?.discountCents ? (
-        <RevenueStats revenue={revenue} />
+        <PaymentsCard eventId={eventId} revenue={revenue} />
       ) : null}
     </Stack>
   );

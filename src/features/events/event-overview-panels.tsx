@@ -2,11 +2,23 @@ import type { Format } from "@number-flow/react";
 import type { FunctionReturnType } from "convex/server";
 import { CircleAlertIcon, ExternalLinkIcon } from "lucide-react";
 import type { api } from "@/convex/_generated/api";
+import type { Id } from "@/convex/_generated/dataModel";
+import { Link } from "@tanstack/react-router";
 import { IconText } from "@/components/icon-text";
-import { StatCard } from "@/components/stat-card";
+import { StatCard, StatValue } from "@/components/stat-card";
 import { TextLink } from "@/components/text-link";
 import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
 import { Meter } from "@/components/ui/meter";
+import { Button } from "@/components/ui/button";
+import {
+  Card,
+  CardAction,
+  CardDescription,
+  CardHeader,
+  CardPanel,
+  CardTitle,
+} from "@/components/ui/card";
+import { Stack } from "@/components/layout";
 import { Text } from "@/components/text";
 import { formatDateTimeMinute } from "@/lib/format";
 import { centsToPrice, CURRENCY_CODE, formatPrice } from "@/shared/money";
@@ -113,31 +125,60 @@ export function EventStats({
   );
 }
 
-export function RevenueStats({
+function PaymentFigure({
+  label,
+  cents,
+  capped,
+}: {
+  label: string;
+  cents: number | undefined;
+  capped: boolean;
+}) {
+  return (
+    <Stack gap={2} className="py-4 first:pt-0 last:pb-0 sm:px-6 sm:py-0 sm:first:pl-0 sm:last:pr-0">
+      <Text variant="muted" className="font-medium">
+        {label}
+      </Text>
+      <StatValue
+        value={cents === undefined ? undefined : centsToPrice(cents)}
+        format={NZD_STAT_FORMAT}
+        suffix={capped ? "+" : undefined}
+        loading={cents === undefined}
+      />
+    </Stack>
+  );
+}
+
+export function PaymentsCard({
+  eventId,
   revenue,
 }: {
-  revenue: FunctionReturnType<typeof api.analytics.revenueForEvent> | undefined;
+  eventId: Id<"events">;
+  revenue: FunctionReturnType<typeof api.payments.revenueForEvent> | undefined;
 }) {
-  const isLoading = revenue === undefined;
-  const suffix = revenue?.capped ? "+" : undefined;
+  const capped = revenue?.capped ?? false;
 
   return (
-    <div className="grid gap-4 sm:grid-cols-2">
-      <StatCard
-        label="Paid"
-        value={revenue ? centsToPrice(revenue.paidCents) : undefined}
-        format={NZD_STAT_FORMAT}
-        suffix={suffix}
-        loading={isLoading}
-        footer={<Text variant="muted">Completed Checkouts, before Stripe fees</Text>}
-      />
-      <StatCard
-        label="Discounts"
-        value={revenue ? centsToPrice(revenue.discountCents) : undefined}
-        format={NZD_STAT_FORMAT}
-        suffix={suffix}
-        loading={isLoading}
-      />
-    </div>
+    <Card>
+      <CardHeader>
+        <CardTitle>Payments</CardTitle>
+        <CardDescription>Before Stripe fees</CardDescription>
+        <CardAction>
+          <Button
+            variant="outline"
+            size="sm"
+            render={<Link to="/dashboard/events/$event/payments" params={{ event: eventId }} />}
+          >
+            View payments
+          </Button>
+        </CardAction>
+      </CardHeader>
+      <CardPanel>
+        <div className="grid divide-y sm:grid-cols-2 sm:divide-x sm:divide-y-0">
+          <PaymentFigure label="Paid" cents={revenue?.paidCents} capped={capped} />
+          <PaymentFigure label="Discounts" cents={revenue?.discountCents} capped={capped} />
+        </div>
+      </CardPanel>
+    </Card>
   );
 }

@@ -89,14 +89,18 @@ async function insertPendingCheckout(
   const now = Date.now();
   const discountCodeId = args.discountCodeId;
 
+  const discount = discountCodeId
+    ? { codeId: discountCodeId, code: "SAVE", amountCents: 0 }
+    : undefined;
+
   const id = await ctx.db.insert("checkoutSessions", {
     eventId: event._id,
     attendeeName: "Overflow Participant",
     attendeeEmail: args.email ?? "overflow@example.com",
     fieldValues: {},
-    discountCodeId,
+    discount,
     amountCents: 2_500,
-    discountCents: 0,
+    searchText: "",
     status: "pending",
     detail: {
       kind: "pending",
@@ -350,7 +354,7 @@ test("lapsed holds are reclaimed before declaring the Event full", async () => {
       attendeeEmail: "lapsed@example.com",
       fieldValues: {},
       amountCents: 2_500,
-      discountCents: 0,
+      searchText: "",
       status: "pending",
       detail: { kind: "pending", seatHeld: true, discountReserved: false },
       submissionKey: nextSubmissionKey(),
@@ -591,7 +595,7 @@ test("an old pile of attempts does not hide the submission's current Seat hold",
         attendeeEmail: `old-${index}@example.com`,
         fieldValues: {},
         amountCents: 2_500,
-        discountCents: 0,
+        searchText: "",
         status: "expired",
         detail: { kind: "expired" },
         submissionKey,

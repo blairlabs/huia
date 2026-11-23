@@ -163,7 +163,7 @@ test("Ticket status and refund emails skip suppressed recipients", async () => {
       attendeeEmail: "ana@example.com",
       fieldValues: {},
       amountCents: 1000,
-      discountCents: 0,
+      searchText: "",
       status: "refunded",
       detail: { kind: "refunded", refundedAt: now },
       submissionKey: "suppressed-refund",

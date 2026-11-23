@@ -3,6 +3,26 @@ import NumberFlow, { type Format } from "@number-flow/react";
 import type { ReactNode } from "react";
 import { LineSkeleton } from "@/components/line-skeleton";
 
+export function StatValue({
+  value,
+  format,
+  suffix,
+  loading = false,
+}: {
+  value?: number;
+  format?: Format;
+  suffix?: string;
+  loading?: boolean;
+}) {
+  if (loading) return <LineSkeleton className="text-3xl font-semibold tabular-nums w-16" />;
+
+  return (
+    <p className="text-3xl font-semibold tabular-nums">
+      {value === undefined ? null : <NumberFlow value={value} format={format} suffix={suffix} />}
+    </p>
+  );
+}
+
 export function StatCard({
   label,
   value,
@@ -24,15 +44,7 @@ export function StatCard({
         <CardTitle className="text-sm font-medium text-muted-foreground">{label}</CardTitle>
       </CardHeader>
       <CardPanel>
-        {loading ? (
-          <LineSkeleton className="text-3xl font-semibold tabular-nums w-16" />
-        ) : (
-          <p className="text-3xl font-semibold tabular-nums">
-            {value === undefined ? null : (
-              <NumberFlow value={value} format={format} suffix={suffix} />
-            )}
-          </p>
-        )}
+        <StatValue value={value} format={format} suffix={suffix} loading={loading} />
         {footer ? <div className="mt-3">{footer}</div> : null}
       </CardPanel>
     </Card>

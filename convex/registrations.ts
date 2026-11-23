@@ -897,7 +897,7 @@ async function registrationPayment(ctx: QueryCtx, registrationId: Id<"registrati
 
   if (!checkout) return { amountPaidCents: null, discountCode: null };
 
-  return { amountPaidCents: checkout.amountCents, discountCode: checkout.discountCode ?? null };
+  return { amountPaidCents: checkout.amountCents, discountCode: checkout.discount?.code ?? null };
 }
 
 async function registrationExportRow(ctx: QueryCtx, reg: Doc<"registrations">) {

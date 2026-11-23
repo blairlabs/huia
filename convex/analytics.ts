@@ -3,7 +3,6 @@ import { v } from "convex/values";
 import { assertOrgOwnership, getEventWithMembership } from "@/convex/lib/events";
 import { memberQuery } from "@/convex/lib/functions";
 import { DAY_MS, REGISTRATION_DAYS_WINDOW } from "@/shared/registration-days";
-import { REVENUE_CHECKOUT_READ_LIMIT } from "@/shared/limits";
 
 export const forEvent = memberQuery({
   permission: "analytics:read",
@@ -20,31 +19,6 @@ export const forEvent = memberQuery({
       registrations,
       checkedIn,
       attendanceRate: registrations ? checkedIn / registrations : 0,
-    };
-  },
-});
-
-export const revenueForEvent = memberQuery({
-  permission: "analytics:read",
-  args: { eventId: v.id("events") },
-  handler: async (ctx, { eventId }) => {
-    const event = await getEventWithMembership(ctx, eventId);
-
-    if (!event) return null;
-
-    const completed = await ctx.db
-      .query("checkoutSessions")
-      .withIndex("by_event_and_status_and_expiry", (q) =>
-        q.eq("eventId", eventId).eq("status", "completed"),
-      )
-      .take(REVENUE_CHECKOUT_READ_LIMIT + 1);
-
-    const counted = completed.slice(0, REVENUE_CHECKOUT_READ_LIMIT);
-
-    return {
-      paidCents: counted.reduce((sum, checkout) => sum + checkout.amountCents, 0),
-      discountCents: counted.reduce((sum, checkout) => sum + checkout.discountCents, 0),
-      capped: completed.length > REVENUE_CHECKOUT_READ_LIMIT,
     };
   },
 });

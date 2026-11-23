@@ -48,9 +48,7 @@ const PENDING_CHECKOUT_SCAN_LIMIT = 100;
 async function fieldAnswerLock(ctx: QueryCtx, eventId: Id<"events">) {
   const pending = await ctx.db
     .query("checkoutSessions")
-    .withIndex("by_event_and_status_and_expiry", (q) =>
-      q.eq("eventId", eventId).eq("status", "pending"),
-    )
+    .withIndex("by_event_and_status", (q) => q.eq("eventId", eventId).eq("status", "pending"))
     .take(PENDING_CHECKOUT_SCAN_LIMIT);
 
   const saturated = pending.length === PENDING_CHECKOUT_SCAN_LIMIT;

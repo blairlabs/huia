@@ -39,6 +39,7 @@ import {
 import { personSchema } from "@/shared/person";
 import type { ParticipantAnswerValue } from "@/shared/participant-answers";
 import { parseOrThrow } from "@/convex/lib/zodMutations";
+import { personSearchText } from "@/convex/lib/tablePages";
 import {
   checkVerificationCode,
   consumeVerificationCode,
@@ -67,7 +68,7 @@ function fingerprintOfCheckout(checkout: Doc<"checkoutSessions">): string {
     name: checkout.attendeeName,
     email: checkout.attendeeEmail,
     fieldValues: checkout.fieldValues,
-    discountCodeId: checkout.discountCodeId,
+    discountCodeId: checkout.discount?.codeId,
   });
 }
 
@@ -157,8 +158,7 @@ type CheckoutDraft = {
 
 type CheckoutPrice = {
   amountCents: number;
-  discountCents: number;
-  discountCodeId: Id<"discountCodes"> | undefined;
+  discount: Doc<"checkoutSessions">["discount"];
   resolvedCode: Doc<"discountCodes"> | undefined;
 };
 
@@ -311,8 +311,7 @@ async function resolveCheckoutPrice(
   if (!discountCode?.trim()) {
     return {
       amountCents: clampToMinimumCharge(event.ticketPriceCents),
-      discountCents: 0,
-      discountCodeId: undefined,
+      discount: undefined,
       resolvedCode: undefined,
     };
   }
@@ -325,8 +324,11 @@ async function resolveCheckoutPrice(
 
   return {
     amountCents,
-    discountCents: event.ticketPriceCents - amountCents,
-    discountCodeId: resolved.codeDoc._id,
+    discount: {
+      codeId: resolved.codeDoc._id,
+      code: resolved.codeDoc.code,
+      amountCents: event.ticketPriceCents - amountCents,
+    },
     resolvedCode: resolved.codeDoc,
   };
 }
@@ -383,7 +385,7 @@ async function chooseCheckoutAttempt(
     name: draft.name,
     email: draft.email,
     fieldValues: draft.fieldValues,
-    discountCodeId: price.discountCodeId,
+    discountCodeId: price.discount?.codeId,
   });
 
   const reusable = findReusableCheckout(
@@ -422,11 +424,10 @@ async function completeFreeCheckout(
     eventId: draft.event._id,
     attendeeName: draft.name,
     attendeeEmail: draft.email,
+    searchText: personSearchText(draft.name, draft.email),
     fieldValues: draft.fieldValues,
-    discountCodeId: price.discountCodeId,
-    discountCode: price.resolvedCode?.code,
+    discount: price.discount,
     amountCents: 0,
-    discountCents: price.discountCents,
     status: "completed",
     detail: {
       kind: "completed",
@@ -493,11 +494,10 @@ async function createPaidCheckout(
     eventId: draft.event._id,
     attendeeName: draft.name,
     attendeeEmail: draft.email,
+    searchText: personSearchText(draft.name, draft.email),
     fieldValues: draft.fieldValues,
-    discountCodeId: price.discountCodeId,
-    discountCode: price.resolvedCode?.code,
+    discount: price.discount,
     amountCents: price.amountCents,
-    discountCents: price.discountCents,
     status: "pending",
     detail: {
       kind: "pending",
@@ -853,7 +853,7 @@ export const markRefundFailed = internalMutation({
 });
 
 export const refundFailuresForEvent = memberQuery({
-  permission: "participants:read",
+  permission: "payments:read",
   args: { eventId: v.id("events") },
   handler: async (ctx, { eventId }) => {
     await requireEventWithMembership(ctx, eventId);

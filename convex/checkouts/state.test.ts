@@ -64,7 +64,7 @@ function checkoutDoc(
     attendeeEmail: "ana@example.com",
     fieldValues: {},
     amountCents: 2_500,
-    discountCents: 0,
+    searchText: "",
     status: "pending",
     detail: { kind: "pending", seatHeld: false, discountReserved: false },
     submissionKey: "submission_under_test",
@@ -131,7 +131,7 @@ function everyDoc(ids: CheckoutIds): Doc<"checkoutSessions">[] {
         discountReserved: true,
         attachingUntil: NOW + 1_000,
       },
-      discountCodeId: ids.discountCodeId,
+      discount: { codeId: ids.discountCodeId, code: "SAVE", amountCents: 1_250 },
     }),
     checkoutDoc(ids, { expiresAt: NOW - 1_000 }),
     completedDoc(ids),
@@ -178,7 +178,7 @@ test("derives every stored Checkout field into one state", async () => {
           discountReserved: true,
           attachingUntil: NOW + 1_000,
         },
-        discountCodeId: ids.discountCodeId,
+        discount: { codeId: ids.discountCodeId, code: "SAVE", amountCents: 1_250 },
       }),
       NOW,
     ),
@@ -502,7 +502,7 @@ test("completing moves the Seat hold into the Registration and opens the Ticket 
     transitionCheckout(
       deriveCheckoutState(
         checkoutDoc(ids, {
-          discountCodeId: ids.discountCodeId,
+          discount: { codeId: ids.discountCodeId, code: "SAVE", amountCents: 1_250 },
           detail: { kind: "pending", seatHeld: true, discountReserved: true },
         }),
         NOW,
@@ -536,7 +536,12 @@ test("completing moves the Seat hold into the Registration and opens the Ticket 
 
   const unreserved = allowedTransition(
     transitionCheckout(
-      deriveCheckoutState(checkoutDoc(ids, { discountCodeId: ids.discountCodeId }), NOW),
+      deriveCheckoutState(
+        checkoutDoc(ids, {
+          discount: { codeId: ids.discountCodeId, code: "SAVE", amountCents: 1_250 },
+        }),
+        NOW,
+      ),
       checkoutEvents["checkout-completed"],
     ),
   );
@@ -560,7 +565,7 @@ test("a payment that lands after expiry completes and consumes the released disc
         checkoutDoc(ids, {
           status: "expired",
           detail: { kind: "expired" },
-          discountCodeId: ids.discountCodeId,
+          discount: { codeId: ids.discountCodeId, code: "SAVE", amountCents: 1_250 },
         }),
         NOW,
       ),
@@ -587,7 +592,7 @@ test("expiring releases the Seat hold and the reserved Discount Code use", async
     transitionCheckout(
       deriveCheckoutState(
         checkoutDoc(ids, {
-          discountCodeId: ids.discountCodeId,
+          discount: { codeId: ids.discountCodeId, code: "SAVE", amountCents: 1_250 },
           detail: { kind: "pending", seatHeld: true, discountReserved: true },
         }),
         NOW,
@@ -624,7 +629,7 @@ test("refunding an overflow payment releases both holds and schedules the refund
     transitionCheckout(
       deriveCheckoutState(
         checkoutDoc(ids, {
-          discountCodeId: ids.discountCodeId,
+          discount: { codeId: ids.discountCodeId, code: "SAVE", amountCents: 1_250 },
           detail: { kind: "pending", seatHeld: true, discountReserved: true },
         }),
         NOW,

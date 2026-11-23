@@ -1,10 +1,15 @@
+import {
+  csvExportMutation,
+  memberMutation,
+  memberQuery,
+  publicQuery,
+} from "@/convex/lib/functions";
 import schema from "@/convex/schema";
 import { v, ConvexError } from "convex/values";
 import type { Doc, Id } from "@/convex/_generated/dataModel";
 import type { QueryCtx } from "@/convex/_generated/server";
 import { getCurrentMembership } from "@/convex/lib/auth";
 import { assertOrgOwnership } from "@/convex/lib/events";
-import { memberMutation, memberQuery, publicQuery } from "@/convex/lib/functions";
 import { CAPPED_LIST_READ_LIMIT, toCappedList } from "@/shared/capped-list";
 import { grantMembership, revokeMembership } from "@/convex/lib/memberships";
 import {
@@ -45,6 +50,7 @@ export const listPeople = memberQuery({
 
 export const grant = memberMutation({
   permission: "access:manage",
+  audit: { action: "Changed access", table: "memberships" },
   args: { userId: v.id("users"), role: membershipRoleValidator },
   handler: async (ctx, { userId, role }) => {
     const user = await ctx.db.get("users", userId);
@@ -67,6 +73,7 @@ export const grant = memberMutation({
 
 export const revoke = memberMutation({
   permission: "access:manage",
+  audit: { action: "Revoked access", table: "memberships" },
   args: { membershipId: v.id("memberships") },
   handler: async (ctx, { membershipId }) => {
     const target = await ctx.db.get("memberships", membershipId);
@@ -92,7 +99,8 @@ export const revoke = memberMutation({
   },
 });
 
-export const exportPage = memberQuery({
+export const exportPage = csvExportMutation({
+  exportLabel: "access",
   permission: "access:manage",
   args: {
     paginationOpts: v.object({ numItems: v.number(), cursor: v.union(v.string(), v.null()) }),

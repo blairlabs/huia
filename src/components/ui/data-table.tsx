@@ -1,5 +1,5 @@
 import { SearchIcon } from "lucide-react";
-import type { ReactNode } from "react";
+import { Fragment, type ReactNode } from "react";
 import {
   type RowData,
   type Table as TanstackTable,
@@ -45,9 +45,14 @@ export type DataTableFeatures = typeof dataTableFeatures;
 interface DataTableProps<TData extends RowData> {
   table: TanstackTable<DataTableFeatures, TData>;
   emptyState?: ReactNode;
+  expandedRow?: { id: string; content: ReactNode };
 }
 
-export function DataTable<TData extends RowData>({ table, emptyState }: DataTableProps<TData>) {
+export function DataTable<TData extends RowData>({
+  table,
+  emptyState,
+  expandedRow,
+}: DataTableProps<TData>) {
   const visibleColumnCount = table.getVisibleLeafColumns().length;
 
   return (
@@ -69,13 +74,22 @@ export function DataTable<TData extends RowData>({ table, emptyState }: DataTabl
         <TableBody>
           {table.getRowModel().rows.length > 0 ? (
             table.getRowModel().rows.map((row) => (
-              <TableRow key={row.id} data-state={row.getIsSelected() ? "selected" : undefined}>
-                {row.getVisibleCells().map((cell) => (
-                  <TableCell key={cell.id}>
-                    {flexRender(cell.column.columnDef.cell, cell.getContext())}
-                  </TableCell>
-                ))}
-              </TableRow>
+              <Fragment key={row.id}>
+                <TableRow data-state={row.getIsSelected() ? "selected" : undefined}>
+                  {row.getVisibleCells().map((cell) => (
+                    <TableCell key={cell.id}>
+                      {flexRender(cell.column.columnDef.cell, cell.getContext())}
+                    </TableCell>
+                  ))}
+                </TableRow>
+                {expandedRow?.id === row.id ? (
+                  <TableRow>
+                    <TableCell colSpan={visibleColumnCount} className="bg-muted/25 p-0">
+                      {expandedRow.content}
+                    </TableCell>
+                  </TableRow>
+                ) : null}
+              </Fragment>
             ))
           ) : (
             <TableRow>

@@ -1,6 +1,6 @@
 import { FormFieldset } from "@/components/forms/form-fieldset";
 import { useCallback, useMemo, useState } from "react";
-import { useMutation } from "convex/react";
+import { useConvex, useMutation } from "convex/react";
 import { toast, toastError } from "@/lib/toast";
 import { type ColumnDef, useTable } from "@tanstack/react-table";
 import { PlusIcon, TicketPercentIcon } from "lucide-react";
@@ -304,6 +304,7 @@ export function DiscountCodesDataTable({
   ticketPriceCents: number;
   list: CappedList<DiscountCode>;
 }) {
+  const convex = useConvex();
   const toggleActive = useMutation(api.discountCodes.toggleActive);
   const setActiveMany = useMutation(api.discountCodes.setActiveMany);
   const timeZone = useOrgTimeZone();
@@ -341,8 +342,11 @@ export function DiscountCodesDataTable({
     setBulkPending(true);
 
     try {
-      const result = await runBatched(selectedIds, BULK_ACTION_BATCH_SIZE, (batch) =>
-        setActiveMany({ discountCodeIds: batch, active }),
+      const result = await runBatched(
+        convex,
+        selectedIds,
+        BULK_ACTION_BATCH_SIZE,
+        (batch, auditBatchId) => setActiveMany({ auditBatchId, discountCodeIds: batch, active }),
       );
 
       if (result.remainingIds.length > 0) {

@@ -24,9 +24,11 @@ export const EMPTY_TABLE_ROWS: never[] = [];
 
 export function useTablePage<Row>({
   resetKey,
+  keepEmptyPages = false,
   query,
 }: {
   resetKey: string;
+  keepEmptyPages?: boolean;
   query: (paginationOpts: PaginationOptions) => PageQuery<Row>;
 }) {
   const [stack, setStack] = useState<CursorStack>({ resetKey, cursors: FIRST_PAGE });
@@ -51,7 +53,7 @@ export function useTablePage<Row>({
   const settled = data !== undefined && !isPlaceholderData;
   const previous = () => setStack({ resetKey, cursors: cursors.slice(0, -1) });
 
-  if (settled && data.page.length === 0 && pageIndex > 0) previous();
+  if (!keepEmptyPages && settled && data.page.length === 0 && pageIndex > 0) previous();
 
   return {
     rows: data?.page,

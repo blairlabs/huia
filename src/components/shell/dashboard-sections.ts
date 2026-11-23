@@ -4,6 +4,7 @@ import {
   Building2Icon,
   CalendarIcon,
   HourglassIcon,
+  HistoryIcon,
   LayoutDashboardIcon,
   MailIcon,
   PrinterIcon,
@@ -82,6 +83,7 @@ export const SETTINGS_SECTIONS: readonly DashboardSection[] = [
     nested: true,
     permission: "notifications:manage",
   },
+  { segment: "audit-log", label: "Audit log", icon: HistoryIcon, permission: "audit-log:read" },
   { segment: "account", label: "Account", icon: UserIcon },
 ];
 

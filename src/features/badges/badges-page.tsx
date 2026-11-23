@@ -135,6 +135,7 @@ function BadgesEditor({
   useSyncedForm(form, template?.updatedAt, eventId, () => savedConfig);
 
   const { printBadges, batchOutput } = useBadgePrint();
+  const recordBadgeBatch = useMutation(api.badges.recordBadgeBatch);
   const testSheetTask = useExclusiveTask<{ kind: "printing-test-sheet" }>();
   const printingTestSheet = testSheetTask.state.kind === "printing-test-sheet";
   const busy = printingTestSheet || batchOutput !== null;
@@ -148,7 +149,7 @@ function BadgesEditor({
 
   const { data: livePicked } = useQuery(
     convexQuery(
-      api.registrations.exportByIds,
+      api.registrations.badgesByRegistrationIds,
       pickedParticipant
         ? { eventId, registrationIds: [asId<"registrations">(pickedParticipant.id)] }
         : "skip",
@@ -194,12 +195,21 @@ function BadgesEditor({
 
     await testSheetTask.run({ kind: "printing-test-sheet" }, async () => {
       try {
+        const sheet = testSheetParticipants(config, participants);
+
         const blob = await generateBadgePdfBlob({
-          participants: testSheetParticipants(config, participants),
+          participants: sheet,
           branding: brandingFor(config),
           config,
         });
 
+        await recordBadgeBatch({
+          eventId,
+          output: "test",
+          registrationIds: sheet.flatMap((participant) =>
+            participant ? [asId<"registrations">(participant.id)] : [],
+          ),
+        });
         printPdfBlob(blob);
       } catch (err) {
         toastError(err, "Could not print test sheet");

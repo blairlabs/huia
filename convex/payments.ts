@@ -1,3 +1,4 @@
+import { csvExportMutation, memberQuery } from "@/convex/lib/functions";
 import { ConvexError, v } from "convex/values";
 import { paginationOptsValidator, type PaginationOptions } from "convex/server";
 import { paginator } from "convex-helpers/server/pagination";
@@ -7,7 +8,6 @@ import { env, type QueryCtx } from "@/convex/_generated/server";
 import schema from "@/convex/schema";
 import { stripePaymentDashboardUrl } from "@/convex/checkouts/stripeDashboard";
 import { requireEventWithMembership } from "@/convex/lib/events";
-import { memberQuery } from "@/convex/lib/functions";
 import {
   assertTablePageSize,
   emptyPage,
@@ -204,7 +204,8 @@ export const searchPage = memberQuery({
   },
 });
 
-export const exportPage = memberQuery({
+export const exportPage = csvExportMutation({
+  exportLabel: "payments",
   permission: "payments:read",
   args: { eventId: v.id("events"), filter: paymentFilter, paginationOpts: paginationOptsValidator },
   handler: async (ctx, { eventId, filter, paginationOpts }) => {
@@ -218,7 +219,9 @@ export const exportPage = memberQuery({
   },
 });
 
-export const exportByIds = memberQuery({
+export const exportByIds = csvExportMutation({
+  selected: true,
+  exportLabel: "payments",
   permission: "payments:read",
   args: { eventId: v.id("events"), checkoutIds: v.array(v.id("checkoutSessions")) },
   handler: async (ctx, { eventId, checkoutIds }) => {

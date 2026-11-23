@@ -50,4 +50,11 @@ crons.interval(
 
 crons.interval("clean up sent email records", { hours: 6 }, internal.crons.cleanupResendEmails, {});
 
+crons.interval(
+  "delete expired audit operations",
+  { hours: 6 },
+  internal.auditLog.sweepExpiredOperations,
+  {},
+);
+
 export default crons;

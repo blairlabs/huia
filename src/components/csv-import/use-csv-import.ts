@@ -1,3 +1,6 @@
+import { useConvex } from "convex/react";
+import type { Id } from "@/convex/_generated/dataModel";
+import { withAuditOperation } from "@/lib/audit-operation";
 import { useReducer, useRef } from "react";
 import { toast } from "@/lib/toast";
 import { chunk } from "@/lib/chunk";
@@ -13,7 +16,7 @@ import {
 type CsvImportOptions<TCsv, TRow> = {
   parse: (file: File) => Promise<TCsv>;
   buildRows: (csv: TCsv) => TRow[];
-  runBatch: (rows: TRow[]) => Promise<CsvImportBatchResult>;
+  runBatch: (rows: TRow[], auditBatchId: Id<"auditLogOperations">) => Promise<CsvImportBatchResult>;
   batchSize: number;
   describeImported: (count: number) => string;
   importErrorFallback: string;
@@ -43,6 +46,7 @@ export function useCsvImport<TCsv, TRow>({
   onParsed,
   onClear,
 }: CsvImportOptions<TCsv, TRow>) {
+  const convex = useConvex();
   const requestRef = useRef(0);
 
   const [state, dispatch] = useReducer(csvImportReducer<TCsv>, initialCsvImportState<TCsv>());
@@ -90,12 +94,21 @@ export function useCsvImport<TCsv, TRow>({
     dispatch({ type: "import-started" });
 
     try {
-      for (const batch of chunk(rows, batchSize)) {
-        const result = await runBatch(batch);
-        importedCount += result.imported;
-        failedCount += result.failed.length;
-        dispatch({ type: "batch-imported", batchSize: batch.length, result });
-      }
+      const batches = chunk(rows, batchSize);
+
+      if (batches.length > 0)
+        await withAuditOperation(
+          convex,
+          async (auditBatchId) => {
+            for (const batch of batches) {
+              const result = await runBatch(batch, auditBatchId);
+              importedCount += result.imported;
+              failedCount += result.failed.length;
+              dispatch({ type: "batch-imported", batchSize: batch.length, result });
+            }
+          },
+          batches.length,
+        );
 
       if (importedCount === 0) {
         toast.warning("No rows were imported");

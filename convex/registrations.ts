@@ -1,3 +1,5 @@
+import type { PaginationOptions } from "convex/server";
+import { auditActor } from "@/convex/lib/auditLog";
 import { isEventFull, spotsRemaining } from "@/shared/seats";
 import { isActiveParticipantField } from "@/shared/participant-field-state";
 import { v, ConvexError } from "convex/values";
@@ -9,6 +11,8 @@ import type { Doc, Id } from "@/convex/_generated/dataModel";
 import type { MutationCtx, QueryCtx } from "@/convex/_generated/server";
 import {
   memberAction,
+  bulkMemberMutation,
+  csvExportMutation,
   memberMutation,
   memberQuery,
   verifiedSubmissionAction,
@@ -299,13 +303,15 @@ export const searchForCheckIn = memberQuery({
   },
 });
 
-export const exportPage = memberQuery({
-  permission: "participants:read",
+const registrationPageConfig = {
   args: {
     eventId: v.id("events"),
     paginationOpts: paginationOptsValidator,
   },
-  handler: async (ctx, { eventId, paginationOpts }) => {
+  handler: async (
+    ctx: QueryCtx & MemberContext,
+    { eventId, paginationOpts }: { eventId: Id<"events">; paginationOpts: PaginationOptions },
+  ) => {
     const event = await getEventWithMembership(ctx, eventId);
 
     if (!event) {
@@ -320,26 +326,47 @@ export const exportPage = memberQuery({
       throw new ConvexError(`Cannot export more than ${EXPORT_PAGE_LIMIT} registrations at once`);
     }
 
-    const page = await ctx.db
+    return await ctx.db
       .query("registrations")
       .withIndex("by_event", (q) => q.eq("eventId", eventId))
       .order("asc")
       .paginate(paginationOpts);
+  },
+};
+
+export const badgePage = memberQuery({
+  args: registrationPageConfig.args,
+  permission: "badges:manage",
+  handler: async (ctx, args) => {
+    const entries = await registrationPageConfig.handler(ctx, args);
+
+    return { ...entries, page: entries.page.map(registrationBadgeRow) };
+  },
+});
+
+export const exportPage = csvExportMutation({
+  args: registrationPageConfig.args,
+  permission: "participants:read",
+  exportLabel: "participants",
+  handler: async (ctx, args) => {
+    const entries = await registrationPageConfig.handler(ctx, args);
 
     return {
-      ...page,
-      page: await Promise.all(page.page.map((reg) => registrationExportRow(ctx, reg))),
+      ...entries,
+      page: await Promise.all(entries.page.map((entry) => registrationExportRow(ctx, entry))),
     };
   },
 });
 
-export const exportByIds = memberQuery({
-  permission: "participants:read",
+const registrationsByIdsConfig = {
   args: {
     eventId: v.id("events"),
     registrationIds: v.array(v.id("registrations")),
   },
-  handler: async (ctx, { eventId, registrationIds }) => {
+  handler: async (
+    ctx: QueryCtx & MemberContext,
+    { eventId, registrationIds }: { eventId: Id<"events">; registrationIds: Id<"registrations">[] },
+  ) => {
     await requireEventWithMembership(ctx, eventId);
 
     if (registrationIds.length > EXPORT_SELECTED_LIMIT) {
@@ -359,15 +386,35 @@ export const exportByIds = memberQuery({
         throw new ConvexError("Registrations must belong to the same event");
       }
 
-      rows.push(await registrationExportRow(ctx, reg));
+      rows.push(reg);
     }
 
     return rows;
   },
+};
+
+export const badgesByRegistrationIds = memberQuery({
+  args: registrationsByIdsConfig.args,
+  permission: "badges:manage",
+  handler: async (ctx, args) =>
+    (await registrationsByIdsConfig.handler(ctx, args)).map(registrationBadgeRow),
 });
 
-export const importByRegistrationId = memberMutation({
+export const exportByIds = csvExportMutation({
+  selected: true,
+  args: registrationsByIdsConfig.args,
+  permission: "participants:read",
+  exportLabel: "participants",
+  handler: async (ctx, args) => {
+    const entries = await registrationsByIdsConfig.handler(ctx, args);
+
+    return await Promise.all(entries.map((entry) => registrationExportRow(ctx, entry)));
+  },
+});
+
+export const importByRegistrationId = bulkMemberMutation({
   permission: "participants:manage",
+  audit: { action: "Updated registration answers", table: "registrations" },
   args: {
     eventId: v.id("events"),
     rows: v.array(
@@ -446,8 +493,9 @@ export const importByRegistrationId = memberMutation({
   },
 });
 
-export const importBatch = memberMutation({
+export const importBatch = bulkMemberMutation({
   permission: "participants:manage",
+  audit: { action: "Imported registrations", table: "registrations" },
   args: {
     eventId: v.id("events"),
     rows: v.array(
@@ -597,6 +645,7 @@ export const importBatch = memberMutation({
 
 export const remove = memberMutation({
   permission: "participants:manage",
+  audit: { action: "Removed registration", table: "registrations" },
   args: { registrationId: v.id("registrations") },
   handler: async (ctx, { registrationId }) => {
     const { reg, event } = await requireOrganiserForRegistration(ctx, registrationId);
@@ -632,8 +681,9 @@ export const remove = memberMutation({
 
 const BULK_MUTATION_LIMIT = 100;
 
-export const removeMany = memberMutation({
+export const removeMany = bulkMemberMutation({
   permission: "participants:manage",
+  audit: { action: "Removed registrations", table: "registrations" },
   args: { registrationIds: v.array(v.id("registrations")) },
   handler: async (ctx, { registrationIds }) => {
     if (registrationIds.length === 0) return;
@@ -701,6 +751,7 @@ export const removeMany = memberMutation({
 
 export const update = zMemberMutation({
   permission: "participants:manage",
+  audit: { action: "Edited registration", table: ["registrations", "tickets"] },
   args: z.object({
     registrationId: zid("registrations"),
     attendeeName: personNameSchema,
@@ -795,6 +846,7 @@ export const resendTarget = internalQuery({
     return {
       eventId: reg.eventId,
       email: reg.attendeeEmail,
+      attendeeName: reg.attendeeName,
       accessToken: ticket.accessToken,
     };
   },
@@ -804,12 +856,17 @@ export const resendConfirmation = memberAction({
   permission: "participants:manage",
   args: { registrationId: v.id("registrations") },
   handler: async (ctx, { registrationId }): Promise<ConfirmationSendResult> => {
-    const target: ConfirmationResendTarget = await ctx.runQuery(
+    const target: ConfirmationResendTarget & { attendeeName: string } = await ctx.runQuery(
       internal.registrations.resendTarget,
       { orgId: ctx.org._id, registrationId },
     );
 
-    return await sendConfirmationResend(ctx, target);
+    return await sendConfirmationResend(ctx, target, {
+      actor: auditActor(ctx),
+      eventId: target.eventId,
+      registrationId,
+      attendeeName: target.attendeeName,
+    });
   },
 });
 
@@ -901,6 +958,15 @@ async function registrationPayment(ctx: QueryCtx, registrationId: Id<"registrati
   return { amountPaidCents: checkout.amountCents, discountCode: checkout.discount?.code ?? null };
 }
 
+function registrationBadgeRow(reg: Doc<"registrations">) {
+  return {
+    _id: reg._id,
+    attendeeName: reg.attendeeName,
+    attendeeEmail: reg.attendeeEmail,
+    fieldValues: reg.fieldValues,
+  };
+}
+
 async function registrationExportRow(ctx: QueryCtx, reg: Doc<"registrations">) {
   const [ticket, payment] = await Promise.all([
     ticketForRegistration(ctx, reg._id),
@@ -908,11 +974,8 @@ async function registrationExportRow(ctx: QueryCtx, reg: Doc<"registrations">) {
   ]);
 
   return {
-    _id: reg._id,
+    ...registrationBadgeRow(reg),
     _creationTime: reg._creationTime,
-    attendeeName: reg.attendeeName,
-    attendeeEmail: reg.attendeeEmail,
-    fieldValues: reg.fieldValues,
     checkedIn: ticket?.checkIn.kind === "checked-in",
     ...payment,
   };

@@ -10,6 +10,7 @@ export const PERMISSIONS = [
   "org:read",
   "org:manage",
   "access:manage",
+  "audit-log:read",
   "allowlist:manage",
   "notifications:manage",
   "analytics:read",

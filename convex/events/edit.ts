@@ -123,12 +123,17 @@ export async function insertEvent(
 
 export const create = zMemberMutation({
   permission: "events:manage",
+  audit: { action: "Created event", table: "events" },
   args: createEventArgs,
   handler: async (ctx, { name }) => await insertEvent(ctx, { orgId: ctx.org._id, name }),
 });
 
 export const duplicate = zMemberMutation({
   permission: "events:manage",
+  audit: {
+    action: "Duplicated event",
+    table: ["events", "participantFields", "discountCodes", "badgeTemplates"],
+  },
   args: duplicateEventArgs,
   handler: async (ctx, { eventId, name: trimmedName }) => {
     const source = await requireEventWithMembership(ctx, eventId);
@@ -221,6 +226,7 @@ export const duplicate = zMemberMutation({
 
 export const update = zMemberMutation({
   permission: "events:manage",
+  audit: { action: "Edited event", table: "events" },
   args: updateEventArgs.extend({ description: richTextContentSchema.optional() }),
   handler: async (
     ctx,
@@ -387,6 +393,7 @@ export const update = zMemberMutation({
 
 export const regeneratePreviewToken = memberMutation({
   permission: "events:manage",
+  audit: { action: "Regenerated event preview link", table: "events" },
   args: { eventId: v.id("events") },
   handler: async (ctx, { eventId }) => {
     const event = await requireEventEditable(ctx, eventId);

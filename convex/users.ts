@@ -40,6 +40,7 @@ export const ensureCurrent = authenticatedMutation({
 });
 
 export const updateProfile = zUserMutation({
+  audit: { action: "Edited profile", table: "users" },
   args: updateProfileArgs,
   handler: async (ctx, { name }) => {
     await ctx.db.patch("users", ctx.user._id, {
@@ -75,6 +76,7 @@ function ownAvatar(userId: Id<"users">): StorageReferenceExclusion {
 }
 
 export const generateAvatarUploadUrl = userMutation({
+  audit: false,
   args: {},
   handler: async (ctx) => {
     const { user } = ctx;
@@ -111,6 +113,7 @@ export const generateAvatarUploadUrl = userMutation({
 });
 
 export const registerAvatarStorage = userMutation({
+  audit: false,
   args: { uploadId: v.id("userAvatarUploads"), storageId: v.id("_storage") },
   handler: async (ctx, { uploadId, storageId }) => {
     const { user } = ctx;
@@ -140,6 +143,7 @@ export const registerAvatarStorage = userMutation({
 });
 
 export const setAvatar = userMutation({
+  audit: { action: "Set profile picture", table: "users" },
   args: { uploadId: v.id("userAvatarUploads"), storageId: v.id("_storage") },
   handler: async (ctx, { uploadId, storageId }) => {
     const { user } = ctx;
@@ -172,6 +176,7 @@ export const setAvatar = userMutation({
 });
 
 export const removeAvatar = userMutation({
+  audit: { action: "Removed profile picture", table: "users" },
   args: {},
   handler: async (ctx) => {
     const { user } = ctx;
@@ -190,6 +195,7 @@ export const removeAvatar = userMutation({
 });
 
 export const cleanupAvatarUpload = userMutation({
+  audit: false,
   args: { storageId: v.id("_storage") },
   handler: async (ctx, { storageId }) => {
     const { user } = ctx;

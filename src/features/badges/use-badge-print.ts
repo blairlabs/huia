@@ -1,3 +1,4 @@
+import { withAuditOperation } from "@/lib/audit-operation";
 import { useCallback } from "react";
 import { useConvex } from "convex/react";
 import type { PaginationResult } from "convex/server";
@@ -22,7 +23,7 @@ import {
 import { generateBadgePdfBlob } from "@/features/badges/pdf/generate-pdf";
 import { printPdfBlob } from "@/features/badges/print-pdf";
 import { downloadBlob } from "@/lib/download";
-import { fetchInChunks } from "@/lib/chunk";
+import { chunk, fetchInChunks } from "@/lib/chunk";
 import { reprintBadgeConfig } from "@/features/badges/reprint-config";
 import { rasterizeLogoSet } from "@/features/badges/use-rasterized-logos";
 import type { BadgeConfig } from "@/features/badges/badge-types";
@@ -59,7 +60,7 @@ export function useBadgePrint() {
 
     while (!isDone) {
       const result: PaginationResult<BadgeRegistration> = await convex.query(
-        api.registrations.exportPage,
+        api.registrations.badgePage,
         {
           eventId,
           paginationOpts: { numItems: ALL_REGISTRATIONS_PAGE_SIZE, cursor },
@@ -105,7 +106,7 @@ export function useBadgePrint() {
         config,
       });
 
-      return { blob, count: loaded.length };
+      return { blob, registrationIds: loaded.map(({ _id }) => _id) };
     },
     [convex, eventId, org],
   );
@@ -120,13 +121,20 @@ export function useBadgePrint() {
               reprintBadgeConfig(template ? templateToConfig(template) : undefined),
           });
 
-          if (rendered) printPdfBlob(rendered.blob);
+          if (rendered) {
+            await convex.mutation(api.badges.requestReprint, {
+              eventId,
+              registrationId: registration._id,
+            });
+            printPdfBlob(rendered.blob);
+          }
+
           toast.success(`Printing badge for ${registration.attendeeName}`);
         } catch (err) {
           toastError(err, "Could not print badge");
         }
       }),
-    [renderBadges, run],
+    [convex, eventId, renderBadges, run],
   );
 
   const printCheckInBadge = useCallback(
@@ -155,6 +163,7 @@ export function useBadgePrint() {
             config,
           });
 
+          await convex.mutation(api.badges.requestReprint, { eventId, registrationId });
           printPdfBlob(blob);
           toast.success(`Printing badge for ${attendeeName}`);
         } catch (err) {
@@ -173,7 +182,10 @@ export function useBadgePrint() {
               batch.kind === "all"
                 ? await loadAllRegistrations()
                 : await fetchInChunks(batch.registrationIds, ALL_REGISTRATIONS_PAGE_SIZE, (ids) =>
-                    convex.query(api.registrations.exportByIds, { eventId, registrationIds: ids }),
+                    convex.query(api.registrations.badgesByRegistrationIds, {
+                      eventId,
+                      registrationIds: ids,
+                    }),
                   ),
             configFor: batchBadgeConfig,
           });
@@ -184,13 +196,29 @@ export function useBadgePrint() {
             return;
           }
 
-          const { blob, count } = rendered;
+          const { blob, registrationIds } = rendered;
+          const batches = chunk(registrationIds, 100);
+
+          await withAuditOperation(
+            convex,
+            async (auditBatchId) => {
+              for (const ids of batches) {
+                await convex.mutation(api.badges.recordBadgeBatch, {
+                  eventId,
+                  registrationIds: ids,
+                  output,
+                  auditBatchId,
+                });
+              }
+            },
+            batches.length,
+          );
 
           if (output === "download") {
             downloadBlob(blob, badgesPdfFilename(eventName));
           } else {
             printPdfBlob(blob);
-            toast.success(`Printing ${plural(count, "badge")}`);
+            toast.success(`Printing ${plural(registrationIds.length, "badge")}`);
           }
         } catch (err) {
           toastError(

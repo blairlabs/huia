@@ -1,3 +1,4 @@
+import { appendAuditEntry, auditActor } from "@/convex/lib/auditLog";
 import { ConvexError, v } from "convex/values";
 import { internal } from "@/convex/_generated/api";
 import type { Doc, Id } from "@/convex/_generated/dataModel";
@@ -70,6 +71,7 @@ export const list = memberQuery({
 
 export const create = zMemberMutation({
   permission: "notifications:manage",
+  audit: { action: "Created notification", table: "notifications" },
   args: createNotificationArgs,
   handler: async (ctx, args) => {
     const { org } = ctx;
@@ -129,6 +131,7 @@ function emailVerificationAfterUpdate(
 
 export const update = zMemberMutation({
   permission: "notifications:manage",
+  audit: { action: "Edited notification", table: "notifications" },
   args: updateNotificationArgs,
   handler: async (ctx, args) => {
     const { org } = ctx;
@@ -194,6 +197,7 @@ async function emailNotificationForAdmin(
 
 export const verifyEmail = zMemberMutation({
   permission: "notifications:manage",
+  audit: false,
   args: verifyNotificationEmailArgs,
   handler: async (ctx, args) => {
     const notification = await emailNotificationForAdmin(ctx, ctx.org._id, args.notificationId);
@@ -213,12 +217,19 @@ export const verifyEmail = zMemberMutation({
       };
     }
 
+    if (transition.outcome === "applied") {
+      await appendAuditEntry(ctx, auditActor(ctx), "Verified notification email", [
+        { id: notification._id, label: notification.label ?? "Email notification", changes: [] },
+      ]);
+    }
+
     return { ok: true as const };
   },
 });
 
 export const resendEmailVerification = memberMutation({
   permission: "notifications:manage",
+  audit: { action: "Requested notification verification email", table: "notifications" },
   args: { notificationId: v.id("notifications") },
   handler: async (ctx, args) => {
     const notification = await emailNotificationForAdmin(ctx, ctx.org._id, args.notificationId);
@@ -239,6 +250,7 @@ export const resendEmailVerification = memberMutation({
 
 export const remove = memberMutation({
   permission: "notifications:manage",
+  audit: { action: "Removed notification", table: "notifications" },
   args: { notificationId: v.id("notifications") },
   handler: async (ctx, args) => {
     const existing = await ctx.db.get("notifications", args.notificationId);
@@ -268,6 +280,7 @@ export const testTarget = internalQuery({
 
     return {
       notificationId: notification._id,
+      label: notification.label ?? "Notification",
       connection,
       brand: await brandFor(ctx, org),
       fingerprint: notificationFingerprint(connection),
@@ -280,7 +293,7 @@ export const sendTest = memberAction({
   permission: "notifications:manage",
   args: { notificationId: v.id("notifications") },
   handler: async (ctx, args) => {
-    const target: NotificationTarget | null = await ctx.runQuery(
+    const target: (NotificationTarget & { label: string }) | null = await ctx.runQuery(
       internal.notifications.manage.testTarget,
       { orgId: ctx.org._id, notificationId: args.notificationId },
     );
@@ -319,6 +332,7 @@ export const sendTest = memberAction({
       notificationId: target.notificationId,
       fingerprint: target.fingerprint,
       success: true,
+      test: { actor: auditActor(ctx), label: target.label },
     });
   },
 });

@@ -10,6 +10,7 @@ import { isStorageInUse } from "@/convex/lib/storageReferences";
 
 export const generateImageUploadUrl = memberMutation({
   permission: "events:manage",
+  audit: false,
   args: { eventId: v.id("events") },
   handler: async (ctx, { eventId }) => {
     const event = await requireEventEditable(ctx, eventId);
@@ -67,6 +68,7 @@ export const generateImageUploadUrl = memberMutation({
 
 export const registerImageStorage = memberMutation({
   permission: "events:manage",
+  audit: false,
   args: {
     eventId: v.id("events"),
     uploadId: v.id("eventImageUploads"),
@@ -113,6 +115,7 @@ async function isReferencedBanner(ctx: MutationCtx, storageId: Id<"_storage">): 
 
 export const setImage = memberMutation({
   permission: "events:manage",
+  audit: { action: "Set event image", table: "events" },
   args: {
     eventId: v.id("events"),
     uploadId: v.id("eventImageUploads"),
@@ -151,6 +154,7 @@ export const setImage = memberMutation({
 
 export const cleanupImageUpload = memberMutation({
   permission: "events:manage",
+  audit: false,
   args: {
     eventId: v.id("events"),
     uploadId: v.id("eventImageUploads"),
@@ -182,6 +186,7 @@ export const cleanupImageUpload = memberMutation({
 
 export const removeImage = memberMutation({
   permission: "events:manage",
+  audit: { action: "Removed event image", table: "events" },
   args: { eventId: v.id("events") },
   handler: async (ctx, { eventId }) => {
     const event = await requireEventEditable(ctx, eventId);

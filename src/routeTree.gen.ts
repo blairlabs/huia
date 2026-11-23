@@ -27,6 +27,7 @@ import { Route as DashboardEventsIndexRouteImport } from './routes/dashboard/eve
 import { Route as DashboardSettingsIndexRouteImport } from './routes/dashboard/settings/index'
 import { Route as DashboardSettingsAccountRouteImport } from './routes/dashboard/settings/account'
 import { Route as DashboardSettingsAllowlistRouteImport } from './routes/dashboard/settings/allowlist'
+import { Route as DashboardSettingsAuditLogRouteImport } from './routes/dashboard/settings/audit-log'
 import { Route as DashboardSettingsBrandingRouteImport } from './routes/dashboard/settings/branding'
 import { Route as DashboardSettingsLinksRouteImport } from './routes/dashboard/settings/links'
 import { Route as DashboardSettingsNotificationsRouteImport } from './routes/dashboard/settings/notifications'
@@ -143,6 +144,12 @@ const DashboardSettingsAllowlistRoute =
   DashboardSettingsAllowlistRouteImport.update({
     id: '/allowlist',
     path: '/allowlist',
+    getParentRoute: () => DashboardSettingsRouteRoute,
+  } as any)
+const DashboardSettingsAuditLogRoute =
+  DashboardSettingsAuditLogRouteImport.update({
+    id: '/audit-log',
+    path: '/audit-log',
     getParentRoute: () => DashboardSettingsRouteRoute,
   } as any)
 const DashboardSettingsBrandingRoute =
@@ -321,6 +328,7 @@ export interface FileRoutesByFullPath {
   '/api/auth/$': typeof ApiAuthSplatRoute
   '/dashboard/settings/account': typeof DashboardSettingsAccountRoute
   '/dashboard/settings/allowlist': typeof DashboardSettingsAllowlistRoute
+  '/dashboard/settings/audit-log': typeof DashboardSettingsAuditLogRoute
   '/dashboard/settings/branding': typeof DashboardSettingsBrandingRoute
   '/dashboard/settings/links': typeof DashboardSettingsLinksRoute
   '/dashboard/settings/notifications': typeof DashboardSettingsNotificationsRouteWithChildren
@@ -364,6 +372,7 @@ export interface FileRoutesByTo {
   '/api/auth/$': typeof ApiAuthSplatRoute
   '/dashboard/settings/account': typeof DashboardSettingsAccountRoute
   '/dashboard/settings/allowlist': typeof DashboardSettingsAllowlistRoute
+  '/dashboard/settings/audit-log': typeof DashboardSettingsAuditLogRoute
   '/dashboard/settings/branding': typeof DashboardSettingsBrandingRoute
   '/dashboard/settings/links': typeof DashboardSettingsLinksRoute
   '/dashboard/events': typeof DashboardEventsIndexRoute
@@ -409,6 +418,7 @@ export interface FileRoutesById {
   '/api/auth/$': typeof ApiAuthSplatRoute
   '/dashboard/settings/account': typeof DashboardSettingsAccountRoute
   '/dashboard/settings/allowlist': typeof DashboardSettingsAllowlistRoute
+  '/dashboard/settings/audit-log': typeof DashboardSettingsAuditLogRoute
   '/dashboard/settings/branding': typeof DashboardSettingsBrandingRoute
   '/dashboard/settings/links': typeof DashboardSettingsLinksRoute
   '/dashboard/settings/notifications': typeof DashboardSettingsNotificationsRouteWithChildren
@@ -456,6 +466,7 @@ export interface FileRouteTypes {
     | '/api/auth/$'
     | '/dashboard/settings/account'
     | '/dashboard/settings/allowlist'
+    | '/dashboard/settings/audit-log'
     | '/dashboard/settings/branding'
     | '/dashboard/settings/links'
     | '/dashboard/settings/notifications'
@@ -499,6 +510,7 @@ export interface FileRouteTypes {
     | '/api/auth/$'
     | '/dashboard/settings/account'
     | '/dashboard/settings/allowlist'
+    | '/dashboard/settings/audit-log'
     | '/dashboard/settings/branding'
     | '/dashboard/settings/links'
     | '/dashboard/events'
@@ -543,6 +555,7 @@ export interface FileRouteTypes {
     | '/api/auth/$'
     | '/dashboard/settings/account'
     | '/dashboard/settings/allowlist'
+    | '/dashboard/settings/audit-log'
     | '/dashboard/settings/branding'
     | '/dashboard/settings/links'
     | '/dashboard/settings/notifications'
@@ -711,6 +724,13 @@ declare module '@tanstack/react-router' {
       path: '/allowlist'
       fullPath: '/dashboard/settings/allowlist'
       preLoaderRoute: typeof DashboardSettingsAllowlistRouteImport
+      parentRoute: typeof DashboardSettingsRouteRoute
+    }
+    '/dashboard/settings/audit-log': {
+      id: '/dashboard/settings/audit-log'
+      path: '/audit-log'
+      fullPath: '/dashboard/settings/audit-log'
+      preLoaderRoute: typeof DashboardSettingsAuditLogRouteImport
       parentRoute: typeof DashboardSettingsRouteRoute
     }
     '/dashboard/settings/branding': {
@@ -929,6 +949,7 @@ const DashboardSettingsNotificationsRouteWithChildren =
 interface DashboardSettingsRouteRouteChildren {
   DashboardSettingsAccountRoute: typeof DashboardSettingsAccountRoute
   DashboardSettingsAllowlistRoute: typeof DashboardSettingsAllowlistRoute
+  DashboardSettingsAuditLogRoute: typeof DashboardSettingsAuditLogRoute
   DashboardSettingsBrandingRoute: typeof DashboardSettingsBrandingRoute
   DashboardSettingsLinksRoute: typeof DashboardSettingsLinksRoute
   DashboardSettingsNotificationsRoute: typeof DashboardSettingsNotificationsRouteWithChildren
@@ -939,6 +960,7 @@ const DashboardSettingsRouteRouteChildren: DashboardSettingsRouteRouteChildren =
   {
     DashboardSettingsAccountRoute: DashboardSettingsAccountRoute,
     DashboardSettingsAllowlistRoute: DashboardSettingsAllowlistRoute,
+    DashboardSettingsAuditLogRoute: DashboardSettingsAuditLogRoute,
     DashboardSettingsBrandingRoute: DashboardSettingsBrandingRoute,
     DashboardSettingsLinksRoute: DashboardSettingsLinksRoute,
     DashboardSettingsNotificationsRoute:

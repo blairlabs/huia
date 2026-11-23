@@ -1,4 +1,4 @@
-import { useMutation } from "convex/react";
+import { useConvex, useMutation } from "convex/react";
 import { api } from "@/convex/_generated/api";
 import type { Id } from "@/convex/_generated/dataModel";
 import { BULK_ACTION_BATCH_SIZE, runBatched } from "@/lib/run-batched";
@@ -17,6 +17,7 @@ export function BulkDeleteDiscountCodesDialog({
   onDeleted: () => void;
   onPartial: (remainingIds: Id<"discountCodes">[]) => void;
 }) {
+  const convex = useConvex();
   const removeMany = useMutation(api.discountCodes.removeMany);
 
   return (
@@ -29,8 +30,8 @@ export function BulkDeleteDiscountCodesDialog({
       open={open}
       onOpenChange={onOpenChange}
       onDelete={() =>
-        runBatched(discountCodeIds, BULK_ACTION_BATCH_SIZE, (batch) =>
-          removeMany({ discountCodeIds: batch }),
+        runBatched(convex, discountCodeIds, BULK_ACTION_BATCH_SIZE, (batch, auditBatchId) =>
+          removeMany({ auditBatchId, discountCodeIds: batch }),
         )
       }
       onDeleted={onDeleted}

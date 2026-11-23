@@ -167,6 +167,7 @@ export const composeData = memberQuery({
 
 export const createAndSend = zMemberMutation({
   permission: "campaigns:manage",
+  audit: { action: "Created campaign", table: "emailCampaigns" },
   args: createCampaignArgs,
   handler: async (ctx, args) => {
     const event = await requireEventWithMembership(ctx, args.eventId);
@@ -228,6 +229,7 @@ export const createAndSend = zMemberMutation({
 
 export const sendScheduledNow = memberMutation({
   permission: "campaigns:manage",
+  audit: { action: "Requested campaign send", table: "emailCampaigns" },
   args: { campaignId: v.id("emailCampaigns") },
   handler: async (ctx, { campaignId }) => {
     const campaign = await ctx.db.get("emailCampaigns", campaignId);
@@ -241,6 +243,7 @@ export const sendScheduledNow = memberMutation({
 
 export const cancelScheduled = memberMutation({
   permission: "campaigns:manage",
+  audit: { action: "Cancelled campaign", table: "emailCampaigns" },
   args: { campaignId: v.id("emailCampaigns") },
   handler: async (ctx, { campaignId }) => {
     const campaign = await ctx.db.get("emailCampaigns", campaignId);

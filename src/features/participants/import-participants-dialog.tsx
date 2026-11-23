@@ -162,10 +162,11 @@ export function ImportParticipantsDialog({
   } = useCsvImport({
     parse: parseCsvFile,
     buildRows: (parsed) => buildRows(parsed, mappings, activeFields),
-    runBatch: (rows) =>
+    runBatch: (rows, auditBatchId) =>
       mappings.registrationId
         ? importByRegistrationId({
             eventId,
+            auditBatchId,
             rows: rows.map(({ rowNumber, registrationId, answers }) => ({
               rowNumber,
               registrationId,
@@ -174,6 +175,7 @@ export function ImportParticipantsDialog({
           })
         : importBatch({
             eventId,
+            auditBatchId,
             rows: rows.map(({ rowNumber, attendeeName, attendeeEmail, answers }) => ({
               rowNumber,
               attendeeName,

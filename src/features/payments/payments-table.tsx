@@ -202,10 +202,10 @@ export function PaymentsDataTable({
 
   const { exportingAll, exportedAllCount, exportingSelected, exportAll, exportSelected } =
     useCsvExport<CsvPayment, Id<"checkoutSessions">>({
-      fetchPage: (paginationOpts) =>
-        convex.query(api.payments.exportPage, { eventId, filter, paginationOpts }),
-      fetchSelected: (checkoutIds) =>
-        convex.query(api.payments.exportByIds, { eventId, checkoutIds }),
+      fetchPage: (paginationOpts, exportId) =>
+        convex.mutation(api.payments.exportPage, { exportId, eventId, filter, paginationOpts }),
+      fetchSelected: (checkoutIds, exportId) =>
+        convex.mutation(api.payments.exportByIds, { exportId, eventId, checkoutIds }),
       buildCsv: (rows, options) => buildPaymentsCsv(rows, timeZone, options),
       filename: paymentsCsvFilename(event.slug),
       errorMessages: {

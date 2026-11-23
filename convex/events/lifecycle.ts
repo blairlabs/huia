@@ -20,6 +20,7 @@ import { isStorageInUse } from "@/convex/lib/storageReferences";
 
 export const setStatus = memberMutation({
   permission: "events:manage",
+  audit: { action: "Changed event status", table: "events" },
   args: { eventId: v.id("events"), status: eventStatus },
   handler: async (ctx, { eventId, status }) => {
     const event = await requireEventWithMembership(ctx, eventId);
@@ -80,9 +81,13 @@ export const setStatus = memberMutation({
 
 export const remove = memberMutation({
   permission: "events:manage",
+  audit: { action: "Requested event deletion", table: "events" },
   args: { eventId: v.id("events") },
   handler: async (ctx, { eventId }) => {
-    await requireEventWithMembership(ctx, eventId);
+    const event = await requireEventWithMembership(ctx, eventId);
+
+    if (event.deletingAt !== undefined) return;
+
     await ctx.db.patch("events", eventId, { deletingAt: Date.now() });
     await ctx.scheduler.runAfter(0, internal.events.lifecycle.cascadeDelete, { eventId });
   },

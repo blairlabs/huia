@@ -1,4 +1,6 @@
-import { ConvexError, v } from "convex/values";
+import { appendAuditEntry, auditActorValidator } from "@/convex/lib/auditLog";
+import { sendEmail } from "@/convex/lib/resend";
+import { ConvexError, v, type Infer } from "convex/values";
 import { internal } from "@/convex/_generated/api";
 import type { Id } from "@/convex/_generated/dataModel";
 import { internalMutation } from "@/convex/_generated/server";
@@ -85,9 +87,46 @@ export const reserve = internalMutation({
     await reserveConfirmationResend(ctx, eventId, email.trim().toLowerCase(), Date.now()),
 });
 
+export const confirmationResendAudit = v.object({
+  actor: auditActorValidator,
+  eventId: v.id("events"),
+  registrationId: v.id("registrations"),
+  attendeeName: v.string(),
+});
+
+export const queueMemberResend = internalMutation({
+  args: {
+    audit: confirmationResendAudit,
+    resend: confirmationResendReservationValidator,
+    to: v.string(),
+    replyTo: v.union(v.string(), v.null()),
+    subject: v.string(),
+    html: v.string(),
+  },
+  handler: async (ctx, { audit, resend, ...message }): Promise<ConfirmationSendResult> => {
+    const sent = await sendEmail(ctx, {
+      ...message,
+      seed: { purpose: "confirmation-resend", ...resend },
+    });
+
+    if ("suppressed" in sent) return { status: "suppressed", reason: sent.suppressed };
+
+    await appendAuditEntry(
+      ctx,
+      audit.actor,
+      "Queued confirmation resend",
+      [{ id: audit.registrationId, label: audit.attendeeName, changes: [] }],
+      audit.eventId,
+    );
+
+    return { status: "sent" };
+  },
+});
+
 export async function sendConfirmationResend(
   ctx: ActionCtx,
   target: ConfirmationResendTarget,
+  audit?: Infer<typeof confirmationResendAudit>,
 ): Promise<ConfirmationSendResult> {
   const resend: ConfirmationResendReservation = await ctx.runMutation(
     internal.lib.confirmationResends.reserve,
@@ -100,5 +139,6 @@ export async function sendConfirmationResend(
   return await ctx.runAction(internal.communications.emails.sendConfirmation, {
     accessToken: target.accessToken,
     resend,
+    audit,
   });
 }

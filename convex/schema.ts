@@ -1,4 +1,5 @@
 import { defineSchema } from "convex/server";
+import { auditLogTables } from "@/convex/tables/auditLog";
 import { badgeTables } from "@/convex/tables/badges";
 import { checkoutTables } from "@/convex/tables/checkouts";
 import { communicationTables } from "@/convex/tables/communications";
@@ -10,6 +11,7 @@ import { uploadTables } from "@/convex/tables/uploads";
 import { verificationTables } from "@/convex/tables/verification";
 
 export default defineSchema({
+  ...auditLogTables,
   ...identityTables,
   ...eventTables,
   ...checkoutTables,

@@ -10,6 +10,7 @@
 
 import type * as allowlist from "../allowlist.js";
 import type * as analytics from "../analytics.js";
+import type * as auditLog from "../auditLog.js";
 import type * as auth from "../auth.js";
 import type * as badges from "../badges.js";
 import type * as checkouts_actions from "../checkouts/actions.js";
@@ -55,6 +56,7 @@ import type * as http from "../http.js";
 import type * as lib_allowlist from "../lib/allowlist.js";
 import type * as lib_altcha from "../lib/altcha.js";
 import type * as lib_appUrl from "../lib/appUrl.js";
+import type * as lib_auditLog from "../lib/auditLog.js";
 import type * as lib_auth from "../lib/auth.js";
 import type * as lib_authUsers from "../lib/authUsers.js";
 import type * as lib_batch from "../lib/batch.js";
@@ -114,6 +116,7 @@ import type * as participantFields from "../participantFields.js";
 import type * as payments from "../payments.js";
 import type * as registrations from "../registrations.js";
 import type * as setup from "../setup.js";
+import type * as tables_auditLog from "../tables/auditLog.js";
 import type * as tables_badges from "../tables/badges.js";
 import type * as tables_checkouts from "../tables/checkouts.js";
 import type * as tables_communications from "../tables/communications.js";
@@ -140,6 +143,7 @@ import type {
 declare const fullApi: ApiFromModules<{
   allowlist: typeof allowlist;
   analytics: typeof analytics;
+  auditLog: typeof auditLog;
   auth: typeof auth;
   badges: typeof badges;
   "checkouts/actions": typeof checkouts_actions;
@@ -185,6 +189,7 @@ declare const fullApi: ApiFromModules<{
   "lib/allowlist": typeof lib_allowlist;
   "lib/altcha": typeof lib_altcha;
   "lib/appUrl": typeof lib_appUrl;
+  "lib/auditLog": typeof lib_auditLog;
   "lib/auth": typeof lib_auth;
   "lib/authUsers": typeof lib_authUsers;
   "lib/batch": typeof lib_batch;
@@ -244,6 +249,7 @@ declare const fullApi: ApiFromModules<{
   payments: typeof payments;
   registrations: typeof registrations;
   setup: typeof setup;
+  "tables/auditLog": typeof tables_auditLog;
   "tables/badges": typeof tables_badges;
   "tables/checkouts": typeof tables_checkouts;
   "tables/communications": typeof tables_communications;

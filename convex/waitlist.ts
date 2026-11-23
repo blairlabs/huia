@@ -1,3 +1,11 @@
+import {
+  csvExportMutation,
+  bulkMemberMutation,
+  memberMutation,
+  memberQuery,
+  verifiedSubmissionAction,
+  zMemberMutation,
+} from "@/convex/lib/functions";
 import { paginationOptsValidator } from "convex/server";
 import { ConvexError, v } from "convex/values";
 import { z } from "zod";
@@ -6,12 +14,6 @@ import type { Doc, Id } from "@/convex/_generated/dataModel";
 import { internalMutation } from "@/convex/_generated/server";
 import type { MutationCtx, QueryCtx } from "@/convex/_generated/server";
 import type { MemberContext } from "@/convex/lib/auth";
-import {
-  memberMutation,
-  memberQuery,
-  verifiedSubmissionAction,
-  zMemberMutation,
-} from "@/convex/lib/functions";
 import { commitTransition } from "@/convex/lib/commitTransition";
 import { requireEventWithMembership, requirePublicEventBySlug } from "@/convex/lib/events";
 import { isAcceptingRegistrations } from "@/shared/event-status";
@@ -336,7 +338,8 @@ function entriesSortedBy(ctx: QueryCtx, eventId: Id<"events">, sort: WaitlistSor
   }
 }
 
-export const exportPage = memberQuery({
+export const exportPage = csvExportMutation({
+  exportLabel: "waitlist",
   permission: "waitlist:manage",
   args: {
     eventId: v.id("events"),
@@ -359,7 +362,9 @@ export const exportPage = memberQuery({
   },
 });
 
-export const exportByIds = memberQuery({
+export const exportByIds = csvExportMutation({
+  selected: true,
+  exportLabel: "waitlist",
   permission: "waitlist:manage",
   args: {
     eventId: v.id("events"),
@@ -391,8 +396,9 @@ export const exportByIds = memberQuery({
   },
 });
 
-export const importBatch = memberMutation({
+export const importBatch = bulkMemberMutation({
   permission: "waitlist:manage",
+  audit: { action: "Imported waitlist entries", table: "waitlistEntries" },
   args: {
     eventId: v.id("events"),
     rows: v.array(
@@ -485,6 +491,7 @@ export const importBatch = memberMutation({
 
 export const update = zMemberMutation({
   permission: "waitlist:manage",
+  audit: { action: "Edited waitlist entry", table: "waitlistEntries" },
   args: z.object({
     entryId: zid("waitlistEntries"),
     name: personNameSchema,
@@ -512,6 +519,7 @@ export const update = zMemberMutation({
 
 export const remove = memberMutation({
   permission: "waitlist:manage",
+  audit: { action: "Removed waitlist entry", table: "waitlistEntries" },
   args: { entryId: v.id("waitlistEntries") },
   handler: async (ctx, { entryId }) => {
     const { entry, event } = await requireOrganiserForEntry(ctx, entryId);
@@ -535,8 +543,9 @@ export const remove = memberMutation({
   },
 });
 
-export const removeMany = memberMutation({
+export const removeMany = bulkMemberMutation({
   permission: "waitlist:manage",
+  audit: { action: "Removed waitlist entries", table: "waitlistEntries" },
   args: { entryIds: v.array(v.id("waitlistEntries")) },
   handler: async (ctx, { entryIds }) => {
     if (entryIds.length === 0) return;

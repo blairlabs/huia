@@ -437,10 +437,10 @@ export function ParticipantsDataTable({
 
   const { exportingAll, exportedAllCount, exportingSelected, exportAll, exportSelected } =
     useCsvExport<CsvRegistration, Id<"registrations">>({
-      fetchPage: (paginationOpts) =>
-        convex.query(api.registrations.exportPage, { eventId, paginationOpts }),
-      fetchSelected: (registrationIds) =>
-        convex.query(api.registrations.exportByIds, { eventId, registrationIds }),
+      fetchPage: (paginationOpts, exportId) =>
+        convex.mutation(api.registrations.exportPage, { exportId, eventId, paginationOpts }),
+      fetchSelected: (registrationIds, exportId) =>
+        convex.mutation(api.registrations.exportByIds, { exportId, eventId, registrationIds }),
       buildCsv: (rows, options) => buildParticipantsCsv(rows, fields, timeZone, options),
       filename: participantsCsvFilename(eventId),
       errorMessages: {

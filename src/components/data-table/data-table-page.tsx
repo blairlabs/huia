@@ -10,6 +10,7 @@ export function DataTablePage<TData extends RowData>({
   bulkBar,
   table,
   emptyState,
+  expandedRow,
   footer,
   children,
 }: {
@@ -18,6 +19,7 @@ export function DataTablePage<TData extends RowData>({
   bulkBar?: ReactNode;
   table: TanstackTable<DataTableFeatures, TData>;
   emptyState: ReactNode;
+  expandedRow?: { id: string; content: ReactNode };
   footer: ReactNode;
   children?: ReactNode;
 }) {
@@ -28,7 +30,7 @@ export function DataTablePage<TData extends RowData>({
         {toolbar}
       </Row>
       {bulkBar}
-      <DataTable table={table} emptyState={emptyState} />
+      <DataTable table={table} emptyState={emptyState} expandedRow={expandedRow} />
       {footer}
       {children}
     </Stack>

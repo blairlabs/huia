@@ -139,6 +139,7 @@ function checkInResponse(outcome: CheckInOutcome) {
 
 export const checkInWithRollingQr = memberMutation({
   permission: "check-in:perform",
+  audit: { action: "Checked in ticket", table: "tickets" },
   args: { eventId: v.id("events"), payload: v.string() },
   handler: async (ctx, { eventId, payload }) => {
     const { ticket, event } = await requireMemberEventForRollingPayload(ctx, eventId, payload);
@@ -150,6 +151,7 @@ export const checkInWithRollingQr = memberMutation({
 
 export const checkInByTicketId = memberMutation({
   permission: "check-in:perform",
+  audit: { action: "Checked in ticket", table: "tickets" },
   args: { eventId: v.id("events"), ticketId: v.id("tickets") },
   handler: async (ctx, { eventId, ticketId }) => {
     const ticket = await ctx.db.get("tickets", ticketId);
@@ -167,6 +169,7 @@ export const checkInByTicketId = memberMutation({
 
 export const undoCheckIn = memberMutation({
   permission: "check-in:undo",
+  audit: { action: "Undid check-in", table: "tickets" },
   args: { ticketId: v.id("tickets") },
   handler: async (ctx, { ticketId }) => {
     const ticket = await ctx.db.get("tickets", ticketId);

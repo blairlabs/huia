@@ -57,6 +57,12 @@ const PUBLIC_FUNCTION_MANIFEST = {
   "allowlist:update": { kind: "member", permission: "allowlist:manage" },
   "analytics:dailyRegistrationsForOrg": { kind: "member", permission: "analytics:read" },
   "analytics:forEvent": { kind: "member", permission: "analytics:read" },
+  "auditLog:beginOperation": { kind: "member", permission: "org:read" },
+  "auditLog:finishOperation": { kind: "member", permission: "org:read" },
+  "auditLog:filterOptions": { kind: "member", permission: "audit-log:read" },
+  "auditLog:listTargets": { kind: "member", permission: "audit-log:read" },
+  "auditLog:exportPage": { kind: "member", permission: "audit-log:read" },
+  "auditLog:listPage": { kind: "member", permission: "audit-log:read" },
   "auth:signInOptions": { kind: "public" },
   "badges:addSponsorLogo": { kind: "member", permission: "badges:manage" },
   "badges:cleanupSponsorLogoUpload": { kind: "member", permission: "badges:manage" },
@@ -66,6 +72,8 @@ const PUBLIC_FUNCTION_MANIFEST = {
   "badges:registerSponsorLogoStorage": { kind: "member", permission: "badges:manage" },
   "badges:removeSponsorLogo": { kind: "member", permission: "badges:manage" },
   "badges:reorderSponsorLogos": { kind: "member", permission: "badges:manage" },
+  "badges:recordBadgeBatch": { kind: "member", permission: "badges:manage" },
+  "badges:requestReprint": { kind: "member", permission: "badges:reprint" },
   "badges:saveTemplate": { kind: "member", permission: "badges:manage" },
   "checkouts/actions:createCheckout": { kind: "verified-submission" },
   "checkouts/actions:reconcilePayment": { kind: "public" },
@@ -153,6 +161,8 @@ const PUBLIC_FUNCTION_MANIFEST = {
   "payments:listPage": { kind: "member", permission: "payments:read" },
   "payments:revenueForEvent": { kind: "member", permission: "payments:read" },
   "payments:searchPage": { kind: "member", permission: "payments:read" },
+  "registrations:badgePage": { kind: "member", permission: "badges:manage" },
+  "registrations:badgesByRegistrationIds": { kind: "member", permission: "badges:manage" },
   "registrations:exportByIds": { kind: "member", permission: "participants:read" },
   "registrations:exportPage": { kind: "member", permission: "participants:read" },
   "registrations:importBatch": { kind: "member", permission: "participants:manage" },
@@ -529,8 +539,26 @@ test("every member-gated and user-gated public Convex function enforces its mani
       updatedAt: Date.now(),
     });
 
+    const auditEntryId = await ctx.db.insert("auditLog", {
+      orgId: org._id,
+      actorId: admin.user._id,
+      actorName: admin.user.email,
+      actorRole: "admin",
+      action: "Test entry",
+      targets: [],
+      searchText: "Test entry",
+    });
+
+    const operationId = await ctx.db.insert("auditLogOperations", {
+      orgId: org._id,
+      actorId: admin.user._id,
+      actorRole: "admin",
+    });
+
     const idEntries: [string, string][] = [
       ["organizations", org._id],
+      ["auditLog", auditEntryId],
+      ["auditLogOperations", operationId],
       ["users", plainUserId],
       ["memberships", helper.membership._id],
       ["events", event._id],

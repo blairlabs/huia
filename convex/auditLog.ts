@@ -1,6 +1,5 @@
 import { internal } from "@/convex/_generated/api";
 import { internalMutation } from "@/convex/_generated/server";
-import { z } from "zod";
 import type { MemberContext } from "@/convex/lib/auth";
 import { paginationOptsValidator, paginationResultValidator } from "convex/server";
 import { ConvexError, v, type Infer } from "convex/values";
@@ -13,7 +12,7 @@ import {
   openAuditOperation,
   requireOpenAuditOperation,
 } from "@/convex/lib/auditLog";
-import { csvExportMutation, memberMutation, memberQuery } from "@/convex/lib/functions";
+import { memberMutation, memberQuery } from "@/convex/lib/functions";
 import { emptyPage, searchableTerm } from "@/convex/lib/tablePages";
 import { auditFilterKind, auditFilterOption } from "@/shared/audit-log";
 import type { QueryCtx } from "@/convex/_generated/server";
@@ -81,12 +80,11 @@ function auditLogPage(
   ctx: QueryCtx,
   orgId: Doc<"organizations">["_id"],
   { actor, action, event, term, from, until, order }: AuditCriteria,
-  snapshotAt?: number,
 ) {
   const search = term ? searchableTerm(term.slice(0, 256)) : null;
 
   if (search && from === undefined && until === undefined) {
-    const query = ctx.db.query("auditLog").withSearchIndex("search_text", (q) => {
+    return ctx.db.query("auditLog").withSearchIndex("search_text", (q) => {
       let index = q.search("searchText", search).eq("orgId", orgId);
 
       if (actor) index = index.eq("actorId", actor);
@@ -97,10 +95,6 @@ function auditLogPage(
 
       return index;
     });
-
-    return snapshotAt === undefined
-      ? query
-      : query.filter((q) => q.lt(q.field("_creationTime"), snapshotAt));
   }
 
   return auditLogByTime(ctx, orgId, {
@@ -117,7 +111,6 @@ function auditLogPage(
         actor ? q.eq(q.field("actorId"), actor) : true,
         action ? q.eq(q.field("action"), action) : true,
         event ? q.eq(q.field("eventId"), event) : true,
-        snapshotAt === undefined ? true : q.lt(q.field("_creationTime"), snapshotAt),
       ),
     );
 }
@@ -128,7 +121,6 @@ async function entriesForRecord(
   recordId: string,
   criteria: AuditCriteria,
   paginationOpts: Infer<typeof paginationOptsValidator>,
-  snapshotAt?: number,
 ) {
   const hits = await ctx.db
     .query("auditLogRecordLinks")
@@ -140,7 +132,6 @@ async function entriesForRecord(
         .lt("entryTime", criteria.until ?? Number.MAX_VALUE),
     )
     .order(criteria.order)
-    .filter((q) => (snapshotAt === undefined ? true : q.lt(q.field("_creationTime"), snapshotAt)))
     .paginate(paginationOpts);
 
   const entries = await Promise.all(
@@ -165,11 +156,7 @@ type AuditPageArgs = {
   paginationOpts: Infer<typeof paginationOptsValidator>;
 };
 
-async function readAuditPage(
-  ctx: QueryCtx & MemberContext,
-  args: AuditPageArgs,
-  snapshotAt?: number,
-) {
+async function readAuditPage(ctx: QueryCtx & MemberContext, args: AuditPageArgs) {
   if (args.paginationOpts.numItems > 500) throw new ConvexError("Page size is too large");
 
   const paginationOpts = {
@@ -188,22 +175,17 @@ async function readAuditPage(
   const criteria = { ...args.filters, actor: actor ?? undefined, event: event ?? undefined };
   const from = criteria.from ?? 0;
 
-  if (
-    (criteria.until !== undefined && from >= criteria.until) ||
-    (snapshotAt !== undefined && from >= snapshotAt)
-  ) {
+  if (criteria.until !== undefined && from >= criteria.until) {
     return emptyPage<Doc<"auditLog">>();
   }
 
   const recordId = args.filters.term?.trim();
 
   if (recordId && isAuditRecordId(ctx, recordId)) {
-    return await entriesForRecord(ctx, ctx.org._id, recordId, criteria, paginationOpts, snapshotAt);
+    return await entriesForRecord(ctx, ctx.org._id, recordId, criteria, paginationOpts);
   }
 
-  const result = await auditLogPage(ctx, ctx.org._id, criteria, snapshotAt).paginate(
-    paginationOpts,
-  );
+  const result = await auditLogPage(ctx, ctx.org._id, criteria).paginate(paginationOpts);
 
   const search = searchableTerm(criteria.term?.slice(0, 256) ?? "");
 
@@ -230,15 +212,13 @@ export const listPage = memberQuery({
   handler: async (ctx, args) => await readAuditPage(ctx, args),
 });
 
-const auditExportCursor = z.object({ snapshotAt: z.number(), cursor: z.string() });
-
 export const beginOperation = memberMutation({
   permission: "org:read",
   audit: false,
-  args: { batches: v.optional(v.number()) },
+  args: { batches: v.number() },
   returns: v.id("auditLogOperations"),
   handler: async (ctx, { batches }) => {
-    if (batches !== undefined && (!Number.isSafeInteger(batches) || batches < 1)) {
+    if (!Number.isSafeInteger(batches) || batches < 1) {
       throw new ConvexError("Audit operation needs a positive batch count");
     }
 
@@ -285,44 +265,6 @@ export const sweepExpiredOperations = internalMutation({
   },
 });
 
-export const exportPage = csvExportMutation({
-  args: pageArgs,
-  returns: auditPageResult.extend({ snapshotAt: v.number() }),
-  permission: "audit-log:read",
-  exportLabel: "audit log",
-  handler: async (ctx, args) => {
-    const { cursor } = args.paginationOpts;
-
-    if (!ctx.exportId) throw new ConvexError("Audit export requires an operation");
-
-    const operation = await requireOpenAuditOperation(ctx, ctx.exportId, auditActor(ctx));
-    const exportCursor = cursor ? auditExportCursor.parse(JSON.parse(cursor)) : null;
-    const snapshotAt = operation._creationTime;
-
-    if (exportCursor && exportCursor.snapshotAt !== snapshotAt) {
-      throw new ConvexError("Audit export cursor does not match this operation");
-    }
-
-    const page = await readAuditPage(
-      ctx,
-      {
-        ...args,
-        paginationOpts: { ...args.paginationOpts, cursor: exportCursor?.cursor ?? null },
-      },
-      snapshotAt,
-    );
-
-    return {
-      ...page,
-      snapshotAt,
-      continueCursor: JSON.stringify({
-        snapshotAt,
-        cursor: page.continueCursor,
-      }),
-    };
-  },
-});
-
 export const filterOptions = memberQuery({
   permission: "audit-log:read",
   args: { kind: auditFilterKind, term: v.string() },
@@ -354,10 +296,9 @@ export const listTargets = memberQuery({
   args: {
     entryId: v.id("auditLog"),
     paginationOpts: paginationOptsValidator,
-    snapshotAt: v.optional(v.number()),
   },
   returns: paginationResultValidator(schema.doc("auditLogTargets")),
-  handler: async (ctx, { entryId, paginationOpts, snapshotAt }) => {
+  handler: async (ctx, { entryId, paginationOpts }) => {
     const entry = await ctx.db.get("auditLog", entryId);
 
     if (entry?.orgId !== ctx.org._id) throw new ConvexError("Audit log entry not found");
@@ -366,9 +307,7 @@ export const listTargets = memberQuery({
 
     const rows = await ctx.db
       .query("auditLogTargets")
-      .withIndex("by_entry", (q) =>
-        q.eq("entryId", entryId).lt("_creationTime", snapshotAt ?? Number.MAX_VALUE),
-      )
+      .withIndex("by_entry", (q) => q.eq("entryId", entryId))
       .paginate({ ...paginationOpts, maximumBytesRead: 2_000_000 });
 
     return rows;

@@ -1,5 +1,4 @@
 import {
-  csvExportMutation,
   bulkMemberMutation,
   memberMutation,
   memberQuery,
@@ -338,8 +337,7 @@ function entriesSortedBy(ctx: QueryCtx, eventId: Id<"events">, sort: WaitlistSor
   }
 }
 
-export const exportPage = csvExportMutation({
-  exportLabel: "waitlist",
+export const exportPage = memberQuery({
   permission: "waitlist:manage",
   args: {
     eventId: v.id("events"),
@@ -362,9 +360,7 @@ export const exportPage = csvExportMutation({
   },
 });
 
-export const exportByIds = csvExportMutation({
-  selected: true,
-  exportLabel: "waitlist",
+export const exportByIds = memberQuery({
   permission: "waitlist:manage",
   args: {
     eventId: v.id("events"),

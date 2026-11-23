@@ -229,7 +229,7 @@ export const verifyEmail = zMemberMutation({
 
 export const resendEmailVerification = memberMutation({
   permission: "notifications:manage",
-  audit: { action: "Requested notification verification email", table: "notifications" },
+  audit: false,
   args: { notificationId: v.id("notifications") },
   handler: async (ctx, args) => {
     const notification = await emailNotificationForAdmin(ctx, ctx.org._id, args.notificationId);
@@ -280,7 +280,6 @@ export const testTarget = internalQuery({
 
     return {
       notificationId: notification._id,
-      label: notification.label ?? "Notification",
       connection,
       brand: await brandFor(ctx, org),
       fingerprint: notificationFingerprint(connection),
@@ -293,7 +292,7 @@ export const sendTest = memberAction({
   permission: "notifications:manage",
   args: { notificationId: v.id("notifications") },
   handler: async (ctx, args) => {
-    const target: (NotificationTarget & { label: string }) | null = await ctx.runQuery(
+    const target: NotificationTarget | null = await ctx.runQuery(
       internal.notifications.manage.testTarget,
       { orgId: ctx.org._id, notificationId: args.notificationId },
     );
@@ -332,7 +331,6 @@ export const sendTest = memberAction({
       notificationId: target.notificationId,
       fingerprint: target.fingerprint,
       success: true,
-      test: { actor: auditActor(ctx), label: target.label },
     });
   },
 });

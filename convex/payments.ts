@@ -1,4 +1,4 @@
-import { csvExportMutation, memberQuery } from "@/convex/lib/functions";
+import { memberQuery } from "@/convex/lib/functions";
 import { ConvexError, v } from "convex/values";
 import { paginationOptsValidator, type PaginationOptions } from "convex/server";
 import { paginator } from "convex-helpers/server/pagination";
@@ -204,8 +204,7 @@ export const searchPage = memberQuery({
   },
 });
 
-export const exportPage = csvExportMutation({
-  exportLabel: "payments",
+export const exportPage = memberQuery({
   permission: "payments:read",
   args: { eventId: v.id("events"), filter: paymentFilter, paginationOpts: paginationOptsValidator },
   handler: async (ctx, { eventId, filter, paginationOpts }) => {
@@ -219,9 +218,7 @@ export const exportPage = csvExportMutation({
   },
 });
 
-export const exportByIds = csvExportMutation({
-  selected: true,
-  exportLabel: "payments",
+export const exportByIds = memberQuery({
   permission: "payments:read",
   args: { eventId: v.id("events"), checkoutIds: v.array(v.id("checkoutSessions")) },
   handler: async (ctx, { eventId, checkoutIds }) => {

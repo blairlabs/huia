@@ -1,4 +1,3 @@
-import { appendAuditEntry, auditActorValidator } from "@/convex/lib/auditLog";
 import { v } from "convex/values";
 import { internal } from "@/convex/_generated/api";
 import { internalAction, internalMutation, internalQuery } from "@/convex/_generated/server";
@@ -186,16 +185,9 @@ export const recordDelivery = internalMutation({
     fingerprint: v.string(),
     success: v.boolean(),
     error: v.optional(v.string()),
-    test: v.optional(v.object({ actor: auditActorValidator, label: v.string() })),
   },
   handler: async (ctx, args) => {
     const notification = await ctx.db.get("notifications", args.notificationId);
-
-    if (args.success && args.test) {
-      await appendAuditEntry(ctx, args.test.actor, "Sent test notification", [
-        { id: args.notificationId, label: args.test.label, changes: [] },
-      ]);
-    }
 
     if (!notification || storedFingerprint(notification) !== args.fingerprint) return;
 

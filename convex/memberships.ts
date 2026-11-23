@@ -1,9 +1,4 @@
-import {
-  csvExportMutation,
-  memberMutation,
-  memberQuery,
-  publicQuery,
-} from "@/convex/lib/functions";
+import { memberMutation, memberQuery, publicQuery } from "@/convex/lib/functions";
 import schema from "@/convex/schema";
 import { v, ConvexError } from "convex/values";
 import type { Doc, Id } from "@/convex/_generated/dataModel";
@@ -99,8 +94,7 @@ export const revoke = memberMutation({
   },
 });
 
-export const exportPage = csvExportMutation({
-  exportLabel: "access",
+export const exportPage = memberQuery({
   permission: "access:manage",
   args: {
     paginationOpts: v.object({ numItems: v.number(), cursor: v.union(v.string(), v.null()) }),

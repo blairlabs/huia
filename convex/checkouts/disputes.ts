@@ -1,5 +1,5 @@
 import { advancesDisputeStatus } from "@/shared/payment-disputes";
-import { paymentDisputeStatus } from "@/convex/schema";
+import { paymentDisputeStatus } from "@/convex/tables/checkouts";
 import { v, ConvexError } from "convex/values";
 import { internal } from "@/convex/_generated/api";
 import { internalMutation, internalQuery } from "@/convex/_generated/server";

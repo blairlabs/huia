@@ -10,7 +10,7 @@ import {
 } from "@/shared/notification-delivery";
 import { applyEmailVerificationEvent } from "@/convex/notifications/emailVerification";
 import { redactNotificationError } from "@/convex/notifications/notificationError";
-import { notificationEmailPurpose } from "@/convex/schema";
+import { notificationEmailPurpose } from "@/convex/tables/notifications";
 import { storedFingerprint } from "@/convex/notifications/targets";
 
 export type NotificationEmailDeliveryState =

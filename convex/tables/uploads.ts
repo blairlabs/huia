@@ -1,0 +1,59 @@
+import { defineTable } from "convex/server";
+import { v } from "convex/values";
+
+export const brandingField = v.union(v.literal("icon"), v.literal("logo"));
+
+export const uploadTables = {
+  badgeSponsorLogoUploads: defineTable({
+    orgId: v.id("organizations"),
+    eventId: v.id("events"),
+    templateId: v.id("badgeTemplates"),
+    pendingStorageId: v.optional(v.id("_storage")),
+    pendingExpiresAt: v.optional(v.number()),
+    claimedStorageId: v.optional(v.id("_storage")),
+    updatedAt: v.number(),
+  })
+    .index("by_template_and_claimed_storage", ["templateId", "claimedStorageId"])
+    .index("by_event", ["eventId"])
+    .index("by_claimed_storage", ["claimedStorageId"])
+    .index("by_pending_storage", ["pendingStorageId"])
+    .index("by_pending_expires_at", ["pendingExpiresAt"]),
+
+  orgBrandingUploads: defineTable({
+    orgId: v.id("organizations"),
+    field: brandingField,
+    pendingStorageId: v.optional(v.id("_storage")),
+    pendingExpiresAt: v.optional(v.number()),
+    updatedAt: v.number(),
+  })
+    .index("by_org_and_field", ["orgId", "field"])
+    .index("by_pending_storage", ["pendingStorageId"])
+    .index("by_pending_expires_at", ["pendingExpiresAt"]),
+
+  orphanedStorageSweeps: defineTable({
+    sweptThrough: v.number(),
+    pass: v.optional(v.object({ cutoff: v.number(), cursor: v.string() })),
+  }),
+
+  userAvatarUploads: defineTable({
+    userId: v.id("users"),
+    pendingStorageId: v.optional(v.id("_storage")),
+    pendingExpiresAt: v.optional(v.number()),
+    updatedAt: v.number(),
+  })
+    .index("by_user", ["userId"])
+    .index("by_pending_storage", ["pendingStorageId"])
+    .index("by_pending_expires_at", ["pendingExpiresAt"]),
+
+  eventImageUploads: defineTable({
+    orgId: v.id("organizations"),
+    eventId: v.id("events"),
+    pendingStorageId: v.optional(v.id("_storage")),
+    pendingExpiresAt: v.optional(v.number()),
+    updatedAt: v.number(),
+  })
+    .index("by_org", ["orgId"])
+    .index("by_event", ["eventId"])
+    .index("by_pending_storage", ["pendingStorageId"])
+    .index("by_pending_expires_at", ["pendingExpiresAt"]),
+};

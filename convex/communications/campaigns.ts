@@ -16,7 +16,7 @@ import {
   eventDashboardUrl,
   scheduleEventNotification,
 } from "@/convex/notifications/notificationTriggers";
-import { deliveryStatus } from "@/convex/schema";
+import { deliveryStatus } from "@/convex/tables/communications";
 import { PROBLEM_DELIVERY_STATUSES } from "@/shared/delivery-status";
 import { applyCampaignEvent } from "@/convex/communications/campaignDispatch";
 import { initialCampaignState } from "@/convex/communications/campaignState";

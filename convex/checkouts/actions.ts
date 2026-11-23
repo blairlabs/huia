@@ -14,7 +14,7 @@ import type { Id } from "@/convex/_generated/dataModel";
 import { getAppUrl } from "@/convex/lib/appUrl";
 import { publicAction, verifiedSubmissionAction } from "@/convex/lib/functions";
 import { getStripe } from "@/convex/checkouts/stripe";
-import { participantAnswers } from "@/convex/schema";
+import { participantAnswers } from "@/convex/tables/events";
 import type { VerificationCodeRejected } from "@/convex/lib/verificationCodes";
 import { runWithAllowlist } from "@/convex/lib/allowlist";
 import type { AllowlistRefusal } from "@/shared/allowlist";

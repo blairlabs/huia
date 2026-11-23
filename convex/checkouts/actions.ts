@@ -8,10 +8,11 @@ import {
   isPaidSession,
   stripeObjectId,
 } from "@/convex/checkouts/stripeCompletion";
-import { action, internalAction, env } from "@/convex/_generated/server";
+import { internalAction, env } from "@/convex/_generated/server";
 import type { ActionCtx } from "@/convex/_generated/server";
 import type { Id } from "@/convex/_generated/dataModel";
 import { getAppUrl } from "@/convex/lib/appUrl";
+import { publicAction, verifiedSubmissionAction } from "@/convex/lib/functions";
 import { getStripe } from "@/convex/checkouts/stripe";
 import { participantAnswers } from "@/convex/schema";
 import type { VerificationCodeRejected } from "@/convex/lib/verificationCodes";
@@ -41,8 +42,7 @@ type CreateCheckoutResult =
   | { kind: "already-registered" }
   | { kind: "full" };
 
-// eslint-disable-next-line @convex-dev/require-access-control -- Event validation happens in internal.checkouts.lifecycle.prepare.
-export const createCheckout = action({
+export const createCheckout = verifiedSubmissionAction({
   args: {
     eventSlug: v.string(),
     attendeeName: v.string(),
@@ -53,6 +53,7 @@ export const createCheckout = action({
     verificationCode: v.string(),
     verificationRequest: v.string(),
   },
+  emailArg: "attendeeEmail",
   handler: async (ctx, args): Promise<CreateCheckoutResult> => {
     const prep = await runWithAllowlist(
       ctx,
@@ -423,8 +424,7 @@ export const checkRefundStatus = internalAction({
   handler: async (ctx, args) => await runRefundStatusCheck(ctx, stripeRefundClient(), args),
 });
 
-// eslint-disable-next-line @convex-dev/require-access-control -- Possession of the unguessable Stripe Session ID grants payment-status access, never an unrestricted Ticket token.
-export const reconcilePayment = action({
+export const reconcilePayment = publicAction({
   args: { stripeSessionId: v.string() },
   returns: v.union(
     v.literal("pending"),

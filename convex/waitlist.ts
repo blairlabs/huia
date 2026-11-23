@@ -3,8 +3,14 @@ import { ConvexError, v } from "convex/values";
 import { z } from "zod";
 import { internal } from "@/convex/_generated/api";
 import type { Doc, Id } from "@/convex/_generated/dataModel";
-import { action, internalMutation, mutation, query } from "@/convex/_generated/server";
+import { internalMutation } from "@/convex/_generated/server";
 import type { MutationCtx, QueryCtx } from "@/convex/_generated/server";
+import {
+  adminMutation,
+  adminQuery,
+  verifiedSubmissionAction,
+  zAdminMutation,
+} from "@/convex/lib/functions";
 import { commitTransition } from "@/convex/lib/commitTransition";
 import { requireEventWithMembership, requirePublicEventBySlug } from "@/convex/lib/events";
 import { isAcceptingRegistrations } from "@/shared/event-status";
@@ -26,12 +32,7 @@ import { zid, zodToConvex } from "convex-helpers/server/zod4";
 import { paginator } from "convex-helpers/server/pagination";
 import schema from "@/convex/schema";
 import { personEmailSchema, personNameSchema, personSchema } from "@/shared/person";
-import {
-  parseOrThrow,
-  userFacingErrorMessage,
-  zInternalMutation,
-  zMutation,
-} from "@/convex/lib/zodMutations";
+import { parseOrThrow, userFacingErrorMessage, zInternalMutation } from "@/convex/lib/zodMutations";
 import { allowlistGate, runWithAllowlist } from "@/convex/lib/allowlist";
 import type { AllowlistRefusal } from "@/shared/allowlist";
 import type { VerificationCodeRejected } from "@/convex/lib/verificationCodes";
@@ -265,8 +266,7 @@ type JoinResult =
   | AllowlistRefusal
   | { kind: "joined"; entryId: Id<"waitlistEntries">; alreadyJoined: boolean };
 
-// eslint-disable-next-line @convex-dev/require-access-control -- internal.waitlist.completeJoin checks the Event and the Verification code.
-export const join = action({
+export const join = verifiedSubmissionAction({
   args: {
     eventSlug: v.string(),
     name: v.string(),
@@ -274,6 +274,7 @@ export const join = action({
     verificationCode: v.string(),
     verificationRequest: v.string(),
   },
+  emailArg: "email",
   handler: async (ctx, args): Promise<JoinResult> =>
     await runWithAllowlist(
       ctx,
@@ -282,7 +283,7 @@ export const join = action({
     ),
 });
 
-export const listPage = query({
+export const listPage = adminQuery({
   args: {
     eventId: v.id("events"),
     sort: zodToConvex(waitlistSortSchema),
@@ -300,7 +301,7 @@ export const listPage = query({
   },
 });
 
-export const searchPage = query({
+export const searchPage = adminQuery({
   args: { eventId: v.id("events"), term: v.string(), paginationOpts: paginationOptsValidator },
   handler: async (ctx, { eventId, term, paginationOpts }) => {
     await requireEventWithMembership(ctx, eventId);
@@ -329,7 +330,7 @@ function entriesSortedBy(ctx: QueryCtx, eventId: Id<"events">, sort: WaitlistSor
   }
 }
 
-export const exportPage = query({
+export const exportPage = adminQuery({
   args: {
     eventId: v.id("events"),
     paginationOpts: paginationOptsValidator,
@@ -351,7 +352,7 @@ export const exportPage = query({
   },
 });
 
-export const exportByIds = query({
+export const exportByIds = adminQuery({
   args: {
     eventId: v.id("events"),
     entryIds: v.array(v.id("waitlistEntries")),
@@ -382,7 +383,7 @@ export const exportByIds = query({
   },
 });
 
-export const importBatch = mutation({
+export const importBatch = adminMutation({
   args: {
     eventId: v.id("events"),
     rows: v.array(
@@ -473,7 +474,7 @@ export const importBatch = mutation({
   },
 });
 
-export const update = zMutation({
+export const update = zAdminMutation({
   args: z.object({
     entryId: zid("waitlistEntries"),
     name: personNameSchema,
@@ -499,7 +500,7 @@ export const update = zMutation({
   },
 });
 
-export const remove = mutation({
+export const remove = adminMutation({
   args: { entryId: v.id("waitlistEntries") },
   handler: async (ctx, { entryId }) => {
     const { entry, event } = await requireOrganiserForEntry(ctx, entryId);
@@ -523,7 +524,7 @@ export const remove = mutation({
   },
 });
 
-export const removeMany = mutation({
+export const removeMany = adminMutation({
   args: { entryIds: v.array(v.id("waitlistEntries")) },
   handler: async (ctx, { entryIds }) => {
     if (entryIds.length === 0) return;

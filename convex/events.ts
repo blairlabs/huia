@@ -1,10 +1,11 @@
 import { applyCheckoutEvent } from "@/convex/checkouts/transitions";
 import { v, ConvexError } from "convex/values";
 import { internal } from "@/convex/_generated/api";
-import { internalMutation, mutation, query } from "@/convex/_generated/server";
+import { internalMutation } from "@/convex/_generated/server";
 import type { Doc, Id } from "@/convex/_generated/dataModel";
 import type { MutationCtx, QueryCtx } from "@/convex/_generated/server";
-import { requireAdmin, requireOrganization } from "@/convex/lib/auth";
+import { requireAdmin } from "@/convex/lib/auth";
+import { adminMutation, adminQuery, publicQuery, zAdminMutation } from "@/convex/lib/functions";
 import {
   assertEventLifecycle,
   getEventWithMembership,
@@ -29,7 +30,7 @@ import {
   type EventScheduleEdit,
   type EventScheduleField,
 } from "@/shared/event-schedule";
-import { validationError, zMutation } from "@/convex/lib/zodMutations";
+import { validationError } from "@/convex/lib/zodMutations";
 import { assertCoordinates } from "@/convex/lib/geo";
 import { isEventFull, spotsRemaining } from "@/shared/seats";
 import {
@@ -106,7 +107,7 @@ function uniqueEventSlug(
   );
 }
 
-export const listForOrg = query({
+export const listForOrg = adminQuery({
   args: { orgId: v.id("organizations") },
   handler: async (ctx, { orgId }) => {
     await requireAdmin(ctx, orgId);
@@ -121,7 +122,7 @@ export const listForOrg = query({
   },
 });
 
-export const workingSetForOrg = query({
+export const workingSetForOrg = adminQuery({
   args: { orgId: v.id("organizations") },
   handler: async (ctx, { orgId }) => {
     await requireAdmin(ctx, orgId);
@@ -174,7 +175,7 @@ export const workingSetForOrg = query({
   },
 });
 
-export const getById = query({
+export const getById = adminQuery({
   args: { eventId: v.id("events") },
   handler: async (ctx, { eventId }) => {
     const event = await getEventWithMembership(ctx, eventId);
@@ -219,8 +220,7 @@ async function publicEventPayload(
   };
 }
 
-// eslint-disable-next-line @convex-dev/require-access-control -- The public event page returns only public events.
-export const getPublic = query({
+export const getPublic = publicQuery({
   args: { eventSlug: v.string(), submissionKey: v.optional(v.string()) },
   handler: async (ctx, { eventSlug, submissionKey }) => {
     const found = await getPublicEventBySlug(ctx, eventSlug);
@@ -231,8 +231,7 @@ export const getPublic = query({
   },
 });
 
-// eslint-disable-next-line @convex-dev/require-access-control -- The preview returns only the draft event whose token matches.
-export const getPreview = query({
+export const getPreview = publicQuery({
   args: { eventSlug: v.string(), token: v.string() },
   handler: async (ctx, { eventSlug, token }) => {
     const event = await ctx.db
@@ -299,17 +298,12 @@ export async function insertEvent(
   return eventId;
 }
 
-export const create = zMutation({
+export const create = zAdminMutation({
   args: createEventArgs,
-  handler: async (ctx, { name }) => {
-    const org = await requireOrganization(ctx);
-    await requireAdmin(ctx, org._id);
-
-    return await insertEvent(ctx, { orgId: org._id, name });
-  },
+  handler: async (ctx, { name }) => await insertEvent(ctx, { orgId: ctx.org._id, name }),
 });
 
-export const duplicate = zMutation({
+export const duplicate = zAdminMutation({
   args: duplicateEventArgs,
   handler: async (ctx, { eventId, name: trimmedName }) => {
     const source = await requireEventWithMembership(ctx, eventId);
@@ -396,7 +390,7 @@ export const duplicate = zMutation({
   },
 });
 
-export const update = zMutation({
+export const update = zAdminMutation({
   args: updateEventArgs.extend({ description: richTextContentSchema.optional() }),
   handler: async (
     ctx,
@@ -561,7 +555,7 @@ export const update = zMutation({
   },
 });
 
-export const regeneratePreviewToken = mutation({
+export const regeneratePreviewToken = adminMutation({
   args: { eventId: v.id("events") },
   handler: async (ctx, { eventId }) => {
     const event = await requireEventEditable(ctx, eventId);
@@ -578,7 +572,7 @@ export const regeneratePreviewToken = mutation({
   },
 });
 
-export const generateImageUploadUrl = mutation({
+export const generateImageUploadUrl = adminMutation({
   args: { eventId: v.id("events") },
   handler: async (ctx, { eventId }) => {
     const event = await requireEventEditable(ctx, eventId);
@@ -634,7 +628,7 @@ export const generateImageUploadUrl = mutation({
   },
 });
 
-export const registerImageStorage = mutation({
+export const registerImageStorage = adminMutation({
   args: {
     eventId: v.id("events"),
     uploadId: v.id("eventImageUploads"),
@@ -679,7 +673,7 @@ async function isReferencedBanner(ctx: MutationCtx, storageId: Id<"_storage">): 
   return referencing !== null;
 }
 
-export const setImage = mutation({
+export const setImage = adminMutation({
   args: {
     eventId: v.id("events"),
     uploadId: v.id("eventImageUploads"),
@@ -716,7 +710,7 @@ export const setImage = mutation({
   },
 });
 
-export const cleanupImageUpload = mutation({
+export const cleanupImageUpload = adminMutation({
   args: {
     eventId: v.id("events"),
     uploadId: v.id("eventImageUploads"),
@@ -749,7 +743,7 @@ export const cleanupImageUpload = mutation({
   },
 });
 
-export const removeImage = mutation({
+export const removeImage = adminMutation({
   args: { eventId: v.id("events") },
   handler: async (ctx, { eventId }) => {
     const event = await requireEventEditable(ctx, eventId);
@@ -778,7 +772,7 @@ export const removeImage = mutation({
   },
 });
 
-export const setStatus = mutation({
+export const setStatus = adminMutation({
   args: { eventId: v.id("events"), status: eventStatus },
   handler: async (ctx, { eventId, status }) => {
     const event = await ctx.db.get("events", eventId);
@@ -840,7 +834,7 @@ export const setStatus = mutation({
   },
 });
 
-export const remove = mutation({
+export const remove = adminMutation({
   args: { eventId: v.id("events") },
   handler: async (ctx, { eventId }) => {
     const event = await ctx.db.get("events", eventId);

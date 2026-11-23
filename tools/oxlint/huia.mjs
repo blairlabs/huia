@@ -211,6 +211,102 @@ const singleEmailPath = {
   },
 };
 
+const GENERATED_SERVER_SOURCE = /(?:^|\/)_generated\/server(?:\.[cm]?[jt]s)?$/u;
+const RAW_CONVEX_BUILDERS = new Set(["query", "mutation", "action"]);
+const FUNCTION_BUILDERS_PATH = /(?:^|\/)convex\/lib\/functions\.ts$/u;
+
+const GUARDED_BUILDERS_FIX =
+  'Use a guarded builder from "@/convex/lib/functions" (adminQuery, adminMutation, zAdminMutation, adminAction, userMutation, zUserMutation, authenticatedMutation, ticketQuery, ticketAction, verifiedSubmissionAction, publicQuery, publicMutation, publicAction, localDevQuery or localDevMutation)';
+
+function importedSpecifierName(node) {
+  return node.type === "Identifier" ? node.name : node.value;
+}
+
+const noRawConvexFunctions = {
+  meta: {
+    type: "problem",
+    docs: {
+      description:
+        "Public Convex functions must use guarded builders from convex/lib/functions.ts instead of raw query, mutation or action from _generated/server.",
+    },
+  },
+  create(context) {
+    if (FUNCTION_BUILDERS_PATH.test(posixPath(context))) return {};
+
+    return {
+      ImportDeclaration(node) {
+        if (isTypeOnlyImport(node)) return;
+
+        if (
+          typeof node.source.value !== "string" ||
+          !GENERATED_SERVER_SOURCE.test(node.source.value)
+        ) {
+          return;
+        }
+
+        for (const specifier of node.specifiers) {
+          if (specifier.type === "ImportNamespaceSpecifier") {
+            context.report({
+              node: specifier,
+              message: `${GUARDED_BUILDERS_FIX} instead of a namespace import of _generated/server, which exposes raw \`query\`, \`mutation\` and \`action\`. Import internal builders, \`httpAction\`, \`env\` or types explicitly.`,
+            });
+            continue;
+          }
+
+          if (specifier.type !== "ImportSpecifier" || specifier.importKind === "type") continue;
+
+          const name = importedSpecifierName(specifier.imported);
+
+          if (!RAW_CONVEX_BUILDERS.has(name)) continue;
+
+          context.report({
+            node: specifier,
+            message: `${GUARDED_BUILDERS_FIX} instead of raw \`${name}\` from _generated/server.`,
+          });
+        }
+      },
+      ExportNamedDeclaration(node) {
+        if (node.exportKind === "type" || node.source === null) return;
+
+        if (
+          typeof node.source.value !== "string" ||
+          !GENERATED_SERVER_SOURCE.test(node.source.value)
+        ) {
+          return;
+        }
+
+        for (const specifier of node.specifiers) {
+          if (specifier.exportKind === "type") continue;
+
+          const name = importedSpecifierName(specifier.local);
+
+          if (!RAW_CONVEX_BUILDERS.has(name)) continue;
+
+          context.report({
+            node: specifier,
+            message: `${GUARDED_BUILDERS_FIX} instead of re-exporting raw \`${name}\` from _generated/server.`,
+          });
+        }
+      },
+      ExportAllDeclaration(node) {
+        if (node.exportKind === "type") return;
+
+        if (
+          typeof node.source.value !== "string" ||
+          !GENERATED_SERVER_SOURCE.test(node.source.value)
+        ) {
+          return;
+        }
+
+        context.report({
+          node,
+          message: `${GUARDED_BUILDERS_FIX} instead of re-exporting all of _generated/server, which exposes raw \`query\`, \`mutation\` and \`action\`.`,
+        });
+      },
+    };
+  },
+};
+
 const TS_SUPPRESSION = /^\s*(?:\*\s*)?@ts-(?:expect-error|ignore|nocheck)(?![\w-])(.*)$/su;
 const FALLOW_SUPPRESSION = /^\s*fallow-ignore(?:-(?:next-line|file))?\b(.*)$/su;
 const REASON = /--\s*\S/u;
@@ -1040,6 +1136,7 @@ export default {
     "shared-module-purity": sharedModulePurity,
     "render-pure": renderPure,
     "single-email-path": singleEmailPath,
+    "no-raw-convex-functions": noRawConvexFunctions,
     "require-suppression-reason": requireSuppressionReason,
     "no-comments": noComments,
     "route-max-lines": routeMaxLines,

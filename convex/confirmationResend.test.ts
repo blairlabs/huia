@@ -227,16 +227,18 @@ test("an unknown ticket token cannot send an email", async () => {
 test("a resend reserved after its event is deleted leaves no record behind", async () => {
   const { t, event, first } = await setUpConfirmationResends();
 
-  const target = await t.query(internal.tickets.resendTarget, {
+  const resolved = await t.query(internal.lib.functionGuards.resolveTicketByAccessToken, {
     accessToken: first.ticket.accessToken,
   });
+
+  if (!resolved) throw new Error("Expected the seeded ticket to resolve");
 
   await t.mutation(internal.events.cascadeDelete, { eventId: event._id });
 
   await expect(
     t.mutation(internal.lib.confirmationResends.reserve, {
-      eventId: target.eventId,
-      email: target.email,
+      eventId: resolved.ticket.eventId,
+      email: resolved.registration.attendeeEmail,
     }),
   ).rejects.toThrow("Event not found");
 

@@ -2,10 +2,9 @@ import { paginationOptsValidator } from "convex/server";
 import { z } from "zod";
 import { v, ConvexError } from "convex/values";
 import type { Doc, Id } from "@/convex/_generated/dataModel";
-import { mutation, query } from "@/convex/_generated/server";
 import type { MutationCtx, QueryCtx } from "@/convex/_generated/server";
 import { brandingField, richTextContentSchema } from "@/convex/schema";
-import { requireAdmin, requireAdminOrganization, requireOrganization } from "@/convex/lib/auth";
+import { adminMutation, adminQuery, publicQuery, zAdminMutation } from "@/convex/lib/functions";
 import {
   POLICY_URL_FIELDS,
   organizationLinkSchema,
@@ -13,7 +12,7 @@ import {
   updateOrganisationArgs,
   updateTimeZoneArgs,
 } from "@/shared/organisations";
-import { validationError, zMutation } from "@/convex/lib/zodMutations";
+import { validationError } from "@/convex/lib/zodMutations";
 import { ICON_MAX_BYTES, imageStoragePreview, validateImageStorage } from "@/convex/lib/images";
 import { isReorderOf } from "@/convex/lib/reorder";
 import {
@@ -105,18 +104,12 @@ export async function getIconUrl(ctx: QueryCtx, org: Doc<"organizations">) {
   return org.iconStorageId ? await ctx.storage.getUrl(org.iconStorageId) : null;
 }
 
-export const get = query({
+export const get = adminQuery({
   args: {},
-  handler: async (ctx) => {
-    const org = await requireOrganization(ctx);
-    await requireAdmin(ctx, org._id);
-
-    return await withBrandingUrls(ctx, org);
-  },
+  handler: async (ctx) => await withBrandingUrls(ctx, ctx.org),
 });
 
-// eslint-disable-next-line @convex-dev/require-access-control -- The public page returns only public branding.
-export const getPublicPage = query({
+export const getPublicPage = publicQuery({
   args: {},
   handler: async (ctx) => {
     const org = await ctx.db.query("organizations").first();
@@ -143,8 +136,7 @@ async function publicEventCard(ctx: QueryCtx, event: Doc<"events">) {
   };
 }
 
-// eslint-disable-next-line @convex-dev/require-access-control -- The public listing returns only public events.
-export const listPublicEvents = query({
+export const listPublicEvents = publicQuery({
   args: { paginationOpts: paginationOptsValidator, today: v.number() },
   handler: async (ctx, { paginationOpts, today }) => {
     if (paginationOpts.numItems > PUBLIC_EVENT_PAGE_SIZE) {
@@ -174,8 +166,7 @@ export const listPublicEvents = query({
 
 const SITEMAP_EVENT_LIMIT = 1000;
 
-// eslint-disable-next-line @convex-dev/require-access-control -- The sitemap lists only public events.
-export const getSitemap = query({
+export const getSitemap = publicQuery({
   args: {},
   handler: async (ctx) => {
     const org = await ctx.db.query("organizations").first();
@@ -197,10 +188,10 @@ export const getSitemap = query({
   },
 });
 
-export const updateBranding = zMutation({
+export const updateBranding = zAdminMutation({
   args: updateOrganisationArgs.extend({ publicDescription: richTextContentSchema.optional() }),
   handler: async (ctx, { publicDescription, ...rest }) => {
-    const org = await requireAdminOrganization(ctx);
+    const { org } = ctx;
 
     const patch: Partial<Doc<"organizations">> = { updatedAt: Date.now() };
 
@@ -261,19 +252,17 @@ export const updateBranding = zMutation({
   },
 });
 
-export const updateTimeZone = zMutation({
+export const updateTimeZone = zAdminMutation({
   args: updateTimeZoneArgs,
   handler: async (ctx, { timeZone }) => {
-    const org = await requireAdminOrganization(ctx);
-
-    await ctx.db.patch("organizations", org._id, { timeZone, updatedAt: Date.now() });
+    await ctx.db.patch("organizations", ctx.org._id, { timeZone, updatedAt: Date.now() });
   },
 });
 
-export const generateBrandingUploadUrl = mutation({
+export const generateBrandingUploadUrl = adminMutation({
   args: { field: brandingField },
   handler: async (ctx, { field }) => {
-    const org = await requireAdminOrganization(ctx);
+    const { org } = ctx;
     const existing = await getBrandingUpload(ctx, org._id, field);
 
     if (existing?.pendingStorageId) {
@@ -300,14 +289,14 @@ export const generateBrandingUploadUrl = mutation({
   },
 });
 
-export const registerBrandingStorage = mutation({
+export const registerBrandingStorage = adminMutation({
   args: {
     uploadId: v.id("orgBrandingUploads"),
     field: brandingField,
     storageId: v.id("_storage"),
   },
   handler: async (ctx, { uploadId, field, storageId }) => {
-    const org = await requireAdminOrganization(ctx);
+    const { org } = ctx;
     const upload = await ctx.db.get("orgBrandingUploads", uploadId);
 
     if (!upload || upload.orgId !== org._id || upload.field !== field) {
@@ -327,10 +316,10 @@ export const registerBrandingStorage = mutation({
   },
 });
 
-export const cleanupBrandingUpload = mutation({
+export const cleanupBrandingUpload = adminMutation({
   args: { storageId: v.id("_storage") },
   handler: async (ctx, { storageId }) => {
-    const org = await requireAdminOrganization(ctx);
+    const { org } = ctx;
 
     if (org.iconStorageId === storageId || org.logoStorageId === storageId) return;
 
@@ -361,27 +350,25 @@ async function removeOrgImage(
   await ctx.db.patch("organizations", org._id, { [field]: undefined, updatedAt: Date.now() });
 }
 
-export const removeIcon = mutation({
+export const removeIcon = adminMutation({
   args: {},
   handler: async (ctx) => {
-    const org = await requireAdminOrganization(ctx);
-    await removeOrgImage(ctx, org, "iconStorageId");
+    await removeOrgImage(ctx, ctx.org, "iconStorageId");
   },
 });
 
-export const removeLogo = mutation({
+export const removeLogo = adminMutation({
   args: {},
   handler: async (ctx) => {
-    const org = await requireAdminOrganization(ctx);
-    await removeOrgImage(ctx, org, "logoStorageId");
+    await removeOrgImage(ctx, ctx.org, "logoStorageId");
   },
 });
 
-export const saveOrganizationLink = zMutation({
+export const saveOrganizationLink = zAdminMutation({
   args: z.object({ link: organizationLinkSchema }),
   returns: z.null(),
   handler: async (ctx, { link }) => {
-    const org = await requireAdminOrganization(ctx);
+    const { org } = ctx;
     const links = org.links;
     const exists = links.some((current) => current.id === link.id);
 
@@ -401,11 +388,11 @@ export const saveOrganizationLink = zMutation({
   },
 });
 
-export const removeOrganizationLink = zMutation({
+export const removeOrganizationLink = zAdminMutation({
   args: z.object({ id: z.string().min(1) }),
   returns: z.null(),
   handler: async (ctx, { id }) => {
-    const org = await requireAdminOrganization(ctx);
+    const { org } = ctx;
     await ctx.db.patch("organizations", org._id, {
       links: org.links.filter((link) => link.id !== id),
       updatedAt: Date.now(),
@@ -415,11 +402,11 @@ export const removeOrganizationLink = zMutation({
   },
 });
 
-export const reorderOrganizationLinks = zMutation({
+export const reorderOrganizationLinks = zAdminMutation({
   args: z.object({ ids: z.array(z.string().min(1)).max(ORGANIZATION_LINK_LIMIT) }),
   returns: z.null(),
   handler: async (ctx, { ids }) => {
-    const org = await requireAdminOrganization(ctx);
+    const { org } = ctx;
 
     if (
       !isReorderOf(

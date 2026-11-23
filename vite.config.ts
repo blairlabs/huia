@@ -355,6 +355,7 @@ const config = defineConfig({
             },
           ],
           "huia/single-email-path": "error",
+          "huia/no-raw-convex-functions": "error",
           "typescript/no-restricted-types": [
             "error",
             {

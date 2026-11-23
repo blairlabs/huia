@@ -4,15 +4,16 @@ import { v, ConvexError } from "convex/values";
 import { paginationOptsValidator } from "convex/server";
 import { z } from "zod";
 import { internal } from "@/convex/_generated/api";
-import {
-  action,
-  internalMutation,
-  internalQuery,
-  mutation,
-  query,
-} from "@/convex/_generated/server";
+import { internalMutation, internalQuery } from "@/convex/_generated/server";
 import type { Doc, Id } from "@/convex/_generated/dataModel";
 import type { MutationCtx, QueryCtx } from "@/convex/_generated/server";
+import {
+  adminAction,
+  adminMutation,
+  adminQuery,
+  verifiedSubmissionAction,
+  zAdminMutation,
+} from "@/convex/lib/functions";
 import schema, { participantAnswers } from "@/convex/schema";
 import { paginator } from "convex-helpers/server/pagination";
 import {
@@ -55,12 +56,7 @@ import {
 } from "@/shared/participant-answers";
 import { personEmailSchema, personNameSchema, personSchema } from "@/shared/person";
 import { zid, zodToConvex } from "convex-helpers/server/zod4";
-import {
-  parseOrThrow,
-  userFacingErrorMessage,
-  zInternalMutation,
-  zMutation,
-} from "@/convex/lib/zodMutations";
+import { parseOrThrow, userFacingErrorMessage, zInternalMutation } from "@/convex/lib/zodMutations";
 import { allowlistGate, runWithAllowlist } from "@/convex/lib/allowlist";
 import type { AllowlistRefusal } from "@/shared/allowlist";
 import { reclaimLapsedHolds, reserveSeats } from "@/convex/lib/capacity";
@@ -163,8 +159,7 @@ type RegisterResult =
   | { kind: "full" }
   | { kind: "registered"; accessToken: string; registrationId: Id<"registrations"> };
 
-// eslint-disable-next-line @convex-dev/require-access-control -- internal.registrations.completeRegistration checks the Event and the Verification code.
-export const register = action({
+export const register = verifiedSubmissionAction({
   args: {
     eventSlug: v.string(),
     attendeeName: v.string(),
@@ -173,6 +168,7 @@ export const register = action({
     verificationCode: v.string(),
     verificationRequest: v.string(),
   },
+  emailArg: "attendeeEmail",
   handler: async (ctx, args): Promise<RegisterResult> =>
     await runWithAllowlist(
       ctx,
@@ -184,7 +180,7 @@ export const register = action({
     ),
 });
 
-export const listPage = query({
+export const listPage = adminQuery({
   args: {
     eventId: v.id("events"),
     sort: zodToConvex(participantSortSchema),
@@ -225,7 +221,7 @@ export const listPage = query({
   },
 });
 
-export const searchPage = query({
+export const searchPage = adminQuery({
   args: { eventId: v.id("events"), term: v.string(), paginationOpts: paginationOptsValidator },
   handler: async (ctx, { eventId, term, paginationOpts }) => {
     await requireEventWithMembership(ctx, eventId);
@@ -243,7 +239,7 @@ export const searchPage = query({
   },
 });
 
-export const searchForEvent = query({
+export const searchForEvent = adminQuery({
   args: { eventId: v.id("events"), term: v.string() },
   handler: async (ctx, { eventId, term }) => {
     await requireEventWithMembership(ctx, eventId);
@@ -260,7 +256,7 @@ export const searchForEvent = query({
   },
 });
 
-export const exportPage = query({
+export const exportPage = adminQuery({
   args: {
     eventId: v.id("events"),
     paginationOpts: paginationOptsValidator,
@@ -293,7 +289,7 @@ export const exportPage = query({
   },
 });
 
-export const exportByIds = query({
+export const exportByIds = adminQuery({
   args: {
     eventId: v.id("events"),
     registrationIds: v.array(v.id("registrations")),
@@ -325,7 +321,7 @@ export const exportByIds = query({
   },
 });
 
-export const importByRegistrationId = mutation({
+export const importByRegistrationId = adminMutation({
   args: {
     eventId: v.id("events"),
     rows: v.array(
@@ -404,7 +400,7 @@ export const importByRegistrationId = mutation({
   },
 });
 
-export const importBatch = mutation({
+export const importBatch = adminMutation({
   args: {
     eventId: v.id("events"),
     rows: v.array(
@@ -552,7 +548,7 @@ export const importBatch = mutation({
   },
 });
 
-export const remove = mutation({
+export const remove = adminMutation({
   args: { registrationId: v.id("registrations") },
   handler: async (ctx, { registrationId }) => {
     const { reg, event } = await requireOrganiserForRegistration(ctx, registrationId);
@@ -588,7 +584,7 @@ export const remove = mutation({
 
 const BULK_MUTATION_LIMIT = 100;
 
-export const removeMany = mutation({
+export const removeMany = adminMutation({
   args: { registrationIds: v.array(v.id("registrations")) },
   handler: async (ctx, { registrationIds }) => {
     if (registrationIds.length === 0) return;
@@ -654,7 +650,7 @@ export const removeMany = mutation({
   },
 });
 
-export const update = zMutation({
+export const update = zAdminMutation({
   args: z.object({
     registrationId: zid("registrations"),
     attendeeName: personNameSchema,
@@ -747,8 +743,7 @@ export const resendTarget = internalQuery({
   },
 });
 
-// eslint-disable-next-line @convex-dev/require-access-control -- resendTarget runs requireAdmin before this action sends anything.
-export const resendConfirmation = action({
+export const resendConfirmation = adminAction({
   args: { registrationId: v.id("registrations") },
   handler: async (ctx, { registrationId }): Promise<ConfirmationSendResult> => {
     const target: ConfirmationResendTarget = await ctx.runQuery(
@@ -796,14 +791,14 @@ export const reserveVerifiedTicketResend = internalMutation({
   },
 });
 
-// eslint-disable-next-line @convex-dev/require-access-control -- A correct Verification code for the email is the credential; reserveVerifiedTicketResend checks it.
-export const resendTicketWithCode = action({
+export const resendTicketWithCode = verifiedSubmissionAction({
   args: {
     eventSlug: v.string(),
     email: v.string(),
     verificationCode: v.string(),
     verificationRequest: v.string(),
   },
+  emailArg: "email",
   handler: async (ctx, args): Promise<VerificationCodeRejected | { kind: "sent" }> => {
     const reserved = await ctx.runMutation(
       internal.registrations.reserveVerifiedTicketResend,

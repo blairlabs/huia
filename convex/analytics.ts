@@ -1,11 +1,11 @@
 import { countRegistrations } from "@/shared/seats";
 import { v } from "convex/values";
-import { query } from "@/convex/_generated/server";
 import { requireAdmin } from "@/convex/lib/auth";
 import { getEventWithMembership } from "@/convex/lib/events";
+import { adminQuery } from "@/convex/lib/functions";
 import { DAY_MS, REGISTRATION_DAYS_WINDOW } from "@/shared/registration-days";
 
-export const forEvent = query({
+export const forEvent = adminQuery({
   args: { eventId: v.id("events") },
   handler: async (ctx, { eventId }) => {
     const event = await getEventWithMembership(ctx, eventId);
@@ -23,7 +23,7 @@ export const forEvent = query({
   },
 });
 
-export const dailyRegistrationsForOrg = query({
+export const dailyRegistrationsForOrg = adminQuery({
   args: { orgId: v.id("organizations"), today: v.number() },
   handler: async (ctx, { orgId, today }) => {
     await requireAdmin(ctx, orgId);

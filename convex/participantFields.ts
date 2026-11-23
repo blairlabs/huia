@@ -1,9 +1,9 @@
 import { ConvexError, v } from "convex/values";
-import { mutation, query } from "@/convex/_generated/server";
 import type { Doc, Id } from "@/convex/_generated/dataModel";
 import type { MutationCtx, QueryCtx } from "@/convex/_generated/server";
 import { commitTransition } from "@/convex/lib/commitTransition";
 import { getEventWithMembership, requireEventEditable } from "@/convex/lib/events";
+import { adminMutation, adminQuery, zAdminMutation } from "@/convex/lib/functions";
 import { MAX_PARTICIPANT_FIELDS, MAX_PARTICIPANT_FIELDS_TOTAL } from "@/shared/limits";
 import {
   SELECT_OPTIONS_REQUIRED_MESSAGE,
@@ -11,7 +11,7 @@ import {
   selectOptionsMissing,
   updateParticipantFieldArgs,
 } from "@/shared/participant-fields";
-import { validationError, zMutation } from "@/convex/lib/zodMutations";
+import { validationError } from "@/convex/lib/zodMutations";
 import { answerHasValue } from "@/shared/participant-answers";
 import { listParticipantFields } from "@/convex/lib/participantFields";
 import { slugify } from "@/convex/lib/slug";
@@ -116,7 +116,7 @@ function nextFallbackKey(fallback: string, increment: number) {
   return `${match[1]}-${Number(match[2]) + increment}`;
 }
 
-export const listForEvent = query({
+export const listForEvent = adminQuery({
   args: { eventId: v.id("events") },
   handler: async (ctx, { eventId }) => {
     const result = await requireEventFields(ctx, eventId);
@@ -129,7 +129,7 @@ export const listForEvent = query({
   },
 });
 
-export const listForParticipantTable = query({
+export const listForParticipantTable = adminQuery({
   args: { eventId: v.id("events") },
   handler: async (ctx, { eventId }) => {
     const result = await requireEventFields(ctx, eventId);
@@ -142,7 +142,7 @@ export const listForParticipantTable = query({
   },
 });
 
-export const create = zMutation({
+export const create = zAdminMutation({
   args: createParticipantFieldArgs,
   handler: async (ctx, { eventId, label, type, required, options, filledBy }) => {
     await requireEventEditable(ctx, eventId);
@@ -168,7 +168,7 @@ export const create = zMutation({
   },
 });
 
-export const update = zMutation({
+export const update = zAdminMutation({
   args: updateParticipantFieldArgs,
   handler: async (ctx, { fieldId, ...rest }) => {
     const field = await ctx.db.get("participantFields", fieldId);
@@ -216,7 +216,7 @@ async function requireEditableField(ctx: MutationCtx, fieldId: Id<"participantFi
   return field;
 }
 
-export const archive = mutation({
+export const archive = adminMutation({
   args: { fieldId: v.id("participantFields") },
   handler: async (ctx, { fieldId }) => {
     const field = await requireEditableField(ctx, fieldId);
@@ -225,7 +225,7 @@ export const archive = mutation({
   },
 });
 
-export const restore = mutation({
+export const restore = adminMutation({
   args: { fieldId: v.id("participantFields") },
   handler: async (ctx, { fieldId }) => {
     const field = await requireEditableField(ctx, fieldId);
@@ -238,7 +238,7 @@ export const restore = mutation({
   },
 });
 
-export const reorder = mutation({
+export const reorder = adminMutation({
   args: { eventId: v.id("events"), fieldIds: v.array(v.id("participantFields")) },
   handler: async (ctx, { eventId, fieldIds }) => {
     await requireEventEditable(ctx, eventId);

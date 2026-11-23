@@ -1,12 +1,11 @@
 import { ConvexError, v } from "convex/values";
-import { mutation, query } from "@/convex/_generated/server";
 import type { Doc, Id } from "@/convex/_generated/dataModel";
 import type { MutationCtx, QueryCtx } from "@/convex/_generated/server";
 import { normalizeBadgeConfig, saveTemplateArgsSchema } from "@/shared/badge-config";
 import { requireAdmin } from "@/convex/lib/auth";
+import { adminMutation, adminQuery, zAdminMutation } from "@/convex/lib/functions";
 import { validateImageStorage } from "@/convex/lib/images";
 import { LIST_LIMIT, SPONSOR_LOGO_MAX_BYTES } from "@/shared/limits";
-import { zMutation } from "@/convex/lib/zodMutations";
 import { pendingUploadExpiresAt } from "@/convex/uploads";
 import { isStorageInUse } from "@/convex/lib/storageReferences";
 import { isReorderOf } from "@/convex/lib/reorder";
@@ -63,7 +62,7 @@ async function getTemplateForEvent(
     .unique();
 }
 
-export const getTemplate = query({
+export const getTemplate = adminQuery({
   args: { eventId: v.id("events") },
   handler: async (ctx, { eventId }) => {
     const event = await requireTemplateEvent(ctx, eventId);
@@ -88,7 +87,7 @@ export const getTemplate = query({
   },
 });
 
-export const saveTemplate = zMutation({
+export const saveTemplate = zAdminMutation({
   args: saveTemplateArgsSchema,
   handler: async (ctx, args) => {
     const event = await ctx.db.get("events", args.eventId);
@@ -136,7 +135,7 @@ async function requireTemplateForMutation(
   return { template, orgId: event.orgId };
 }
 
-export const generateSponsorUploadUrl = mutation({
+export const generateSponsorUploadUrl = adminMutation({
   args: { eventId: v.id("events") },
   handler: async (ctx, { eventId }) => {
     const { template, orgId } = await requireTemplateForMutation(ctx, eventId);
@@ -154,7 +153,7 @@ export const generateSponsorUploadUrl = mutation({
   },
 });
 
-export const registerSponsorLogoStorage = mutation({
+export const registerSponsorLogoStorage = adminMutation({
   args: {
     eventId: v.id("events"),
     storageId: v.id("_storage"),
@@ -186,7 +185,7 @@ export const registerSponsorLogoStorage = mutation({
   },
 });
 
-export const addSponsorLogo = mutation({
+export const addSponsorLogo = adminMutation({
   args: {
     eventId: v.id("events"),
     storageId: v.id("_storage"),
@@ -232,7 +231,7 @@ export const addSponsorLogo = mutation({
   },
 });
 
-export const cleanupSponsorLogoUpload = mutation({
+export const cleanupSponsorLogoUpload = adminMutation({
   args: {
     eventId: v.id("events"),
     uploadId: v.id("printableSponsorLogoUploads"),
@@ -261,7 +260,7 @@ export const cleanupSponsorLogoUpload = mutation({
   },
 });
 
-export const removeSponsorLogo = mutation({
+export const removeSponsorLogo = adminMutation({
   args: { eventId: v.id("events"), storageId: v.id("_storage") },
   handler: async (ctx, { eventId, storageId }) => {
     const { template } = await requireTemplateForMutation(ctx, eventId);
@@ -292,7 +291,7 @@ export const removeSponsorLogo = mutation({
   },
 });
 
-export const reorderSponsorLogos = mutation({
+export const reorderSponsorLogos = adminMutation({
   args: {
     eventId: v.id("events"),
     storageIds: v.array(v.id("_storage")),

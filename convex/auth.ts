@@ -5,9 +5,10 @@ import { genericOAuth } from "better-auth/plugins/generic-oauth";
 import { v } from "convex/values";
 import { components } from "@/convex/_generated/api";
 import type { DataModel } from "@/convex/_generated/dataModel";
-import { env, query } from "@/convex/_generated/server";
+import { env } from "@/convex/_generated/server";
 import authConfig from "@/convex/auth.config";
 import { findAppUrl } from "@/convex/lib/appUrl";
+import { publicQuery } from "@/convex/lib/functions";
 import { isLocalDeployment } from "@/convex/lib/localMode";
 import { findOidcProvider, oidcDiscoveryUrl, type OidcProvider } from "@/convex/lib/oidc";
 import {
@@ -95,8 +96,7 @@ export function createAuth(ctx: GenericCtx<DataModel>) {
   });
 }
 
-// eslint-disable-next-line @convex-dev/require-access-control -- The sign-in page shows the identity provider button before anyone signs in.
-export const signInOptions = query({
+export const signInOptions = publicQuery({
   args: {},
   returns: v.object({ oidc: v.union(v.null(), v.object({ name: v.string() })) }),
   handler: () => {

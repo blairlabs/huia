@@ -2,16 +2,15 @@ import { countRegistrations } from "@/shared/seats";
 import { ConvexError, v } from "convex/values";
 import { paginationOptsValidator } from "convex/server";
 import { internal } from "@/convex/_generated/api";
-import { mutation, query } from "@/convex/_generated/server";
 import type { Doc, Id } from "@/convex/_generated/dataModel";
 import type { MutationCtx, QueryCtx } from "@/convex/_generated/server";
-import { requireAdmin, requireUser } from "@/convex/lib/auth";
+import { requireAdmin } from "@/convex/lib/auth";
 import { getEventWithMembership } from "@/convex/lib/events";
+import { adminMutation, adminQuery, zAdminMutation } from "@/convex/lib/functions";
 import { isPublicEventStatus } from "@/shared/event-status";
 import { listActiveParticipantFields } from "@/convex/lib/participantFields";
 import { LIST_LIMIT } from "@/shared/limits";
 import { createCampaignArgs } from "@/shared/campaigns";
-import { zMutation } from "@/convex/lib/zodMutations";
 import { availableVariables } from "@/shared/template-variables";
 import {
   eventDashboardUrl,
@@ -54,7 +53,7 @@ function cappedList<T>(rows: T[]) {
   return { items: hasMore ? rows.slice(0, LIST_LIMIT) : rows, hasMore };
 }
 
-export const listForEvent = query({
+export const listForEvent = adminQuery({
   args: { eventId: v.id("events") },
   handler: async (ctx, { eventId }) => {
     const event = await getEventWithMembership(ctx, eventId);
@@ -71,7 +70,7 @@ export const listForEvent = query({
   },
 });
 
-export const getCampaignBreadcrumb = query({
+export const getCampaignBreadcrumb = adminQuery({
   args: { eventId: v.id("events"), campaignId: v.id("emailCampaigns") },
   handler: async (ctx, { eventId, campaignId }) => {
     const campaign = await getCampaignForEventWithMembership(ctx, eventId, campaignId);
@@ -80,7 +79,7 @@ export const getCampaignBreadcrumb = query({
   },
 });
 
-export const getCampaign = query({
+export const getCampaign = adminQuery({
   args: { eventId: v.id("events"), campaignId: v.id("emailCampaigns") },
   handler: async (ctx, { eventId, campaignId }) => {
     const campaign = await getCampaignForEventWithMembership(ctx, eventId, campaignId);
@@ -110,7 +109,7 @@ export const getCampaign = query({
   },
 });
 
-export const listDeliveries = query({
+export const listDeliveries = adminQuery({
   args: {
     eventId: v.id("events"),
     campaignId: v.id("emailCampaigns"),
@@ -154,7 +153,7 @@ export const listDeliveries = query({
   },
 });
 
-export const composeData = query({
+export const composeData = adminQuery({
   args: { eventId: v.id("events") },
   handler: async (ctx, { eventId }) => {
     const event = await getEventWithMembership(ctx, eventId);
@@ -170,7 +169,7 @@ export const composeData = query({
   },
 });
 
-export const createAndSend = zMutation({
+export const createAndSend = zAdminMutation({
   args: createCampaignArgs,
   handler: async (ctx, args) => {
     const event = await requireEventAdmin(ctx, args.eventId);
@@ -179,7 +178,6 @@ export const createAndSend = zMutation({
       throw new ConvexError("Publish the event before emailing participants");
     }
 
-    const user = await requireUser(ctx);
     const { subject, body } = args;
 
     const fields = (await listActiveParticipantFields(ctx, args.eventId)).map((field) => ({
@@ -198,7 +196,7 @@ export const createAndSend = zMutation({
       fields,
       status: initialCampaignState(isScheduled).kind,
       scheduledFor: isScheduled ? args.scheduledFor : undefined,
-      createdByUserId: user._id,
+      createdByUserId: ctx.user._id,
       recipientCount: 0,
       batchesStarted: 0,
       updatedAt: now,
@@ -231,7 +229,7 @@ export const createAndSend = zMutation({
   },
 });
 
-export const sendScheduledNow = mutation({
+export const sendScheduledNow = adminMutation({
   args: { campaignId: v.id("emailCampaigns") },
   handler: async (ctx, { campaignId }) => {
     const campaign = await ctx.db.get("emailCampaigns", campaignId);
@@ -243,7 +241,7 @@ export const sendScheduledNow = mutation({
   },
 });
 
-export const cancelScheduled = mutation({
+export const cancelScheduled = adminMutation({
   args: { campaignId: v.id("emailCampaigns") },
   handler: async (ctx, { campaignId }) => {
     const campaign = await ctx.db.get("emailCampaigns", campaignId);

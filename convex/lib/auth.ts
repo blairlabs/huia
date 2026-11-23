@@ -85,11 +85,34 @@ export async function requireAdmin(
   return membership;
 }
 
+export type AdminContext = {
+  org: Doc<"organizations">;
+  user: Doc<"users">;
+  membership: Doc<"memberships">;
+};
+
+export async function requireAdminContext(ctx: QueryCtx | MutationCtx): Promise<AdminContext> {
+  const org = await requireOrganization(ctx);
+  const user = await getCurrentUser(ctx);
+
+  if (!user) throw new ConvexError("You do not have access to this organisation");
+
+  const membership = await ctx.db
+    .query("memberships")
+    .withIndex("by_org_and_user", (q) => q.eq("orgId", org._id).eq("userId", user._id))
+    .unique();
+
+  if (!membership || membership.status !== "active") {
+    throw new ConvexError("You do not have access to this organisation");
+  }
+
+  return { org, user, membership };
+}
+
 export async function requireAdminOrganization(
   ctx: QueryCtx | MutationCtx,
 ): Promise<Doc<"organizations">> {
-  const org = await requireOrganization(ctx);
-  await requireAdmin(ctx, org._id);
+  const { org } = await requireAdminContext(ctx);
 
   return org;
 }

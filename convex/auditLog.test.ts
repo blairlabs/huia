@@ -186,7 +186,7 @@ test("a bulk import appends each successful batch to one entry and finds later r
   ).rejects.toThrow("do not have permission");
 });
 
-test("date filters apply to searched entries and the Audit Log requires an Admin", async () => {
+test("date filters apply to searched entries and the audit log requires an admin", async () => {
   const { admin, helper, registration } = await auditFixture();
 
   await admin.mutation(api.registrations.update, {
@@ -224,7 +224,7 @@ test("date filters apply to searched entries and the Audit Log requires an Admin
   expect(excluded.page).toEqual([]);
 });
 
-test("reading, exporting and printing records leaves the Audit Log untouched", async () => {
+test("reading, exporting and printing records leaves the audit log untouched", async () => {
   const { admin, event, registration } = await auditFixture();
 
   await admin.mutation(api.registrations.update, {

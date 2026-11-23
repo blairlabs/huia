@@ -1,9 +1,5 @@
 import { ConvexError, v } from "convex/values";
-import {
-  paginationOptsValidator,
-  type PaginationOptions,
-  type PaginationResult,
-} from "convex/server";
+import { paginationOptsValidator, type PaginationOptions } from "convex/server";
 import { paginator } from "convex-helpers/server/pagination";
 import { zodToConvex } from "convex-helpers/server/zod4";
 import type { Doc, Id } from "@/convex/_generated/dataModel";
@@ -20,7 +16,12 @@ import {
 } from "@/convex/lib/tablePages";
 import { REVENUE_CHECKOUT_READ_LIMIT } from "@/shared/limits";
 import type { DisputeStatus } from "@/shared/payment-disputes";
-import { paymentFilterSchema, paymentState, type PaymentFilter } from "@/shared/payments";
+import {
+  paymentFilterSchema,
+  paymentState,
+  type PaymentFilter,
+  type RefundOutcome,
+} from "@/shared/payments";
 import { sortOrderSchema } from "@/shared/table-page";
 
 const PAYMENT_EXPORT_LIMIT = 500;
@@ -29,33 +30,54 @@ const REVENUE_READ_BYTES = 8 * 1024 * 1024;
 
 type SortOrder = "asc" | "desc";
 
-const DISPUTES_PER_CHECKOUT_READ_LIMIT = 20;
+const OPEN_DISPUTE_STATUSES = [
+  "needs_response",
+  "under_review",
+  "appeal_needs_response",
+  "appeal_under_review",
+] as const satisfies readonly DisputeStatus[];
 
-const RESOLVED_DISPUTE_STATUSES = new Set<DisputeStatus>(["won", "lost"]);
+const DISPUTE_STATUS_PRIORITY = [OPEN_DISPUTE_STATUSES, ["lost"], ["won"]] as const;
+
+async function latestDisputeWithStatus(
+  ctx: QueryCtx,
+  checkoutId: Id<"checkoutSessions">,
+  status: DisputeStatus,
+) {
+  return await ctx.db
+    .query("paymentDisputes")
+    .withIndex("by_checkout_and_status", (q) => q.eq("checkoutId", checkoutId).eq("status", status))
+    .order("desc")
+    .first();
+}
 
 async function currentDispute(ctx: QueryCtx, checkout: Doc<"checkoutSessions">) {
   if (!checkout.disputed) return null;
 
-  const disputes = await ctx.db
-    .query("paymentDisputes")
-    .withIndex("by_checkout_and_status", (q) => q.eq("checkoutId", checkout._id))
-    .take(DISPUTES_PER_CHECKOUT_READ_LIMIT);
+  for (const statuses of DISPUTE_STATUS_PRIORITY) {
+    const disputes = await Promise.all(
+      statuses.map((status) => latestDisputeWithStatus(ctx, checkout._id, status)),
+    );
 
-  const open = disputes.filter((dispute) => !RESOLVED_DISPUTE_STATUSES.has(dispute.status));
-  const candidates = open.length > 0 ? open : disputes;
+    const latest = disputes
+      .filter((dispute) => dispute !== null)
+      .reduce<Doc<"paymentDisputes"> | null>(
+        (best, dispute) => (!best || dispute.updatedAt > best.updatedAt ? dispute : best),
+        null,
+      );
 
-  return candidates.reduce<Doc<"paymentDisputes"> | null>(
-    (latest, dispute) => (!latest || dispute.updatedAt > latest.updatedAt ? dispute : latest),
-    null,
-  );
+    if (latest) return latest;
+  }
+
+  return null;
 }
 
 function checkoutPaymentState(checkout: Doc<"checkoutSessions">) {
-  return paymentState({
-    status: checkout.status,
-    refundedAt: checkout.detail.kind === "refunded" ? checkout.detail.refundedAt : undefined,
-    refundFailedAt: checkout.refundFailedAt,
-  });
+  return paymentState(
+    checkout.detail.kind === "refunded"
+      ? { status: "refunded", refund: checkout.detail.refund.kind }
+      : { status: checkout.detail.kind },
+  );
 }
 
 async function paymentRow(ctx: QueryCtx, checkout: Doc<"checkoutSessions">) {
@@ -87,57 +109,44 @@ async function paymentRows(ctx: QueryCtx, checkouts: Doc<"checkoutSessions">[]) 
   return await Promise.all(checkouts.map((checkout) => paymentRow(ctx, checkout)));
 }
 
-const REFUND_STATES = new Set<PaymentFilter>(["refunding", "refunded", "refund-failed"]);
+const REFUND_OUTCOME_FOR_FILTER = {
+  refunding: "pending",
+  refunded: "succeeded",
+  "refund-failed": "failed",
+} as const satisfies Record<"refunding" | "refunded" | "refund-failed", RefundOutcome>;
 
 function checkoutsForFilter(
   ctx: QueryCtx,
   eventId: Id<"events">,
   filter: PaymentFilter | undefined,
+  order: SortOrder,
 ) {
   const checkouts = paginator(ctx.db, schema).query("checkoutSessions");
 
   switch (filter) {
     case undefined:
-      return checkouts.withIndex("by_event", (q) => q.eq("eventId", eventId));
+      return checkouts.withIndex("by_event", (q) => q.eq("eventId", eventId)).order(order);
     case "disputed":
-      return checkouts.withIndex("by_event_and_disputed", (q) =>
-        q.eq("eventId", eventId).eq("disputed", true),
-      );
+      return checkouts
+        .withIndex("by_event_and_disputed", (q) => q.eq("eventId", eventId).eq("disputed", true))
+        .order(order);
     case "refunding":
     case "refunded":
     case "refund-failed":
-      return checkouts.withIndex("by_event_and_status", (q) =>
-        q.eq("eventId", eventId).eq("status", "refunded"),
-      );
+      return checkouts
+        .withIndex("by_event_and_status_and_refund", (q) =>
+          q
+            .eq("eventId", eventId)
+            .eq("status", "refunded")
+            .eq("detail.refund.kind", REFUND_OUTCOME_FOR_FILTER[filter]),
+        )
+        .order(order);
     case "pending":
     case "completed":
     case "expired":
-      return checkouts.withIndex("by_event_and_status", (q) =>
-        q.eq("eventId", eventId).eq("status", filter),
-      );
-  }
-}
-
-async function paginateMatching(
-  paginate: (opts: PaginationOptions) => Promise<PaginationResult<Doc<"checkoutSessions">>>,
-  matches: (checkout: Doc<"checkoutSessions">) => boolean,
-  paginationOpts: PaginationOptions,
-): Promise<PaginationResult<Doc<"checkoutSessions">>> {
-  const page: Doc<"checkoutSessions">[] = [];
-  let cursor = paginationOpts.cursor;
-
-  for (;;) {
-    const result = await paginate({
-      ...paginationOpts,
-      numItems: paginationOpts.numItems - page.length,
-      cursor,
-    });
-
-    page.push(...result.page.filter(matches));
-
-    if (result.isDone || page.length >= paginationOpts.numItems) return { ...result, page };
-
-    cursor = result.continueCursor;
+      return checkouts
+        .withIndex("by_event_and_status", (q) => q.eq("eventId", eventId).eq("status", filter))
+        .order(order);
   }
 }
 
@@ -148,16 +157,8 @@ async function paymentsPage(
   order: SortOrder,
   paginationOpts: PaginationOptions,
 ) {
-  const matches = (checkout: Doc<"checkoutSessions">) =>
-    !filter || !REFUND_STATES.has(filter) || checkoutPaymentState(checkout) === filter;
-
   const checkouts = await paginateToExactEnd(
-    (opts) =>
-      paginateMatching(
-        (pageOpts) => checkoutsForFilter(ctx, eventId, filter).order(order).paginate(pageOpts),
-        matches,
-        opts,
-      ),
+    (opts) => checkoutsForFilter(ctx, eventId, filter, order).paginate(opts),
     paginationOpts,
   );
 

@@ -860,8 +860,8 @@ export const refundFailuresForEvent = memberQuery({
 
     const failed = await ctx.db
       .query("checkoutSessions")
-      .withIndex("by_event_and_refund_failed_at", (q) =>
-        q.eq("eventId", eventId).gt("refundFailedAt", 0),
+      .withIndex("by_event_and_status_and_refund", (q) =>
+        q.eq("eventId", eventId).eq("status", "refunded").eq("detail.refund.kind", "failed"),
       )
       .take(LIST_LIMIT);
 

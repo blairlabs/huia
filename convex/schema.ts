@@ -192,7 +192,11 @@ const checkoutDetail = v.union(
   v.object({ kind: v.literal("expired") }),
   v.object({
     kind: v.literal("refunded"),
-    refundedAt: v.optional(v.number()),
+    refund: v.union(
+      v.object({ kind: v.literal("pending") }),
+      v.object({ kind: v.literal("succeeded"), at: v.number() }),
+      v.object({ kind: v.literal("failed"), at: v.number() }),
+    ),
   }),
 );
 
@@ -377,7 +381,6 @@ export default defineSchema({
     ),
     stripeSessionId: v.optional(v.string()),
     stripePaymentIntentId: v.optional(v.string()),
-    refundFailedAt: v.optional(v.number()),
     disputed: v.optional(v.literal(true)),
     submissionKey: v.string(),
     stripeExpiresAt: v.number(),
@@ -395,7 +398,7 @@ export default defineSchema({
     // eslint-disable-next-line @convex-dev/no-duplicate-indexes -- by_event_and_status lists Payments in creation order; by_event_and_status_and_expiry finds lapsed holds by expiry.
     .index("by_event_and_status", ["eventId", "status"])
     .index("by_event_and_status_and_expiry", ["eventId", "status", "expiresAt"])
-    .index("by_event_and_refund_failed_at", ["eventId", "refundFailedAt"])
+    .index("by_event_and_status_and_refund", ["eventId", "status", "detail.refund.kind"])
     .index("by_event_and_disputed", ["eventId", "disputed"])
     .index("by_completed_registration", ["detail.registrationId"])
     .searchIndex("search_text", { searchField: "searchText", filterFields: ["eventId"] }),

@@ -100,8 +100,9 @@ function refundedState(checkout: Doc<"checkoutSessions">): RefundedCheckoutState
     kind: "refunded",
     checkoutId: checkout._id,
     eventId: checkout.eventId,
-    refundSettled: checkout.detail.kind === "refunded" && checkout.detail.refundedAt !== undefined,
-    refundFailed: checkout.refundFailedAt !== undefined,
+    refundSettled:
+      checkout.detail.kind === "refunded" && checkout.detail.refund.kind === "succeeded",
+    refundFailed: checkout.detail.kind === "refunded" && checkout.detail.refund.kind === "failed",
   };
 }
 
@@ -146,10 +147,6 @@ export function checkoutInvariantError(checkout: Doc<"checkoutSessions">): strin
     !checkout.discount
   ) {
     return "a reserved discount code use has no discount code";
-  }
-
-  if (checkout.refundFailedAt !== undefined && checkout.detail.kind !== "refunded") {
-    return "only a refunded checkout records a refund outcome";
   }
 
   return null;
@@ -269,7 +266,7 @@ function refundCheckout(
     },
     {
       status: "refunded",
-      detail: { kind: "refunded" },
+      detail: { kind: "refunded", refund: { kind: "pending" } },
       updatedAt: event.now,
     },
     [
@@ -404,8 +401,7 @@ function transitionRefunded(
         : applied(
             { ...state, refundSettled: true, refundFailed: false },
             {
-              detail: { kind: "refunded", refundedAt: event.now },
-              refundFailedAt: undefined,
+              detail: { kind: "refunded", refund: { kind: "succeeded", at: event.now } },
               updatedAt: event.now,
             },
             [{ type: "notifyRefund", outcome: "refunded" }],
@@ -414,8 +410,11 @@ function transitionRefunded(
       return state.refundFailed
         ? ignored(state)
         : applied(
-            { ...state, refundFailed: true },
-            { refundFailedAt: event.now, updatedAt: event.now },
+            { ...state, refundSettled: false, refundFailed: true },
+            {
+              detail: { kind: "refunded", refund: { kind: "failed", at: event.now } },
+              updatedAt: event.now,
+            },
             [{ type: "notifyRefund", outcome: "refund_failed" }],
           );
     case "async-payment-started":

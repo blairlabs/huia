@@ -29,16 +29,18 @@ export const paymentFilterLabels = {
   disputed: "Disputed",
 } satisfies Record<PaymentFilter, string>;
 
-export type CheckoutPaymentFacts = {
-  status: "pending" | "completed" | "expired" | "refunded";
-  refundedAt: number | undefined;
-  refundFailedAt: number | undefined;
-};
+export type RefundOutcome = "pending" | "succeeded" | "failed";
+
+export type CheckoutPaymentFacts =
+  | { status: "pending" | "completed" | "expired" }
+  | { status: "refunded"; refund: RefundOutcome };
+
+export const refundOutcomeStates = {
+  pending: "refunding",
+  succeeded: "refunded",
+  failed: "refund-failed",
+} as const satisfies Record<RefundOutcome, PaymentState>;
 
 export function paymentState(facts: CheckoutPaymentFacts): PaymentState {
-  if (facts.status !== "refunded") return facts.status;
-
-  if (facts.refundFailedAt !== undefined) return "refund-failed";
-
-  return facts.refundedAt === undefined ? "refunding" : "refunded";
+  return facts.status === "refunded" ? refundOutcomeStates[facts.refund] : facts.status;
 }

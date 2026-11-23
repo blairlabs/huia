@@ -1340,7 +1340,7 @@ test("refunds notify once and failed refunds are distinguishable", async () => {
       amountCents: 2_500,
       searchText: "",
       status: "refunded",
-      detail: { kind: "refunded" },
+      detail: { kind: "refunded", refund: { kind: "pending" } },
       stripeSessionId: "cs_test_refund",
       submissionKey: nextSubmissionKey(),
       stripeExpiresAt: Math.floor(now / 1_000) + 1_800,

@@ -118,8 +118,7 @@ async function seedLedger() {
   await t.run(async (ctx) => {
     await ctx.db.patch("checkoutSessions", refundId, {
       status: "refunded",
-      detail: { kind: "refunded" },
-      refundFailedAt: Date.now(),
+      detail: { kind: "refunded", refund: { kind: "failed", at: Date.now() } },
     });
   });
   await t.mutation(internal.checkouts.disputes.recordDispute, {
@@ -340,7 +339,7 @@ test("a refund filter fills its page past refunds in other states", async () => 
     await t.run(async (ctx) => {
       await ctx.db.patch("checkoutSessions", checkoutId, {
         status: "refunded",
-        detail: { kind: "refunded" },
+        detail: { kind: "refunded", refund: { kind: "pending" } },
       });
     });
   }
@@ -354,4 +353,40 @@ test("a refund filter fills its page past refunds in other states", async () => 
 
   expect(emailsAndStates(page)).toEqual(["refund@example.com refund-failed"]);
   expect(isDone).toBe(true);
+});
+
+test("an open Payment dispute outranks a newer won one on the same Checkout", async () => {
+  const { t, event, asAdmin } = await seedLedger();
+
+  const paid = await t.run(
+    async (ctx) =>
+      await ctx.db
+        .query("checkoutSessions")
+        .withIndex("by_event_and_status", (q) =>
+          q.eq("eventId", event._id).eq("status", "completed"),
+        )
+        .unique(),
+  );
+
+  if (!paid) throw new Error("Expected a completed Checkout");
+
+  vi.advanceTimersByTime(1_000);
+  await t.mutation(internal.checkouts.disputes.recordDispute, {
+    stripeDisputeId: "dp_partial_won",
+    checkoutId: paid._id,
+    status: "won",
+    amountCents: 500,
+  });
+
+  const { page } = await asAdmin.query(api.payments.listPage, {
+    eventId: event._id,
+    filter: "disputed",
+    order: "desc",
+    paginationOpts: FIRST_PAGE,
+  });
+
+  expect(page[0]).toMatchObject({
+    attendeeEmail: "paid@example.com",
+    disputeStatus: "needs_response",
+  });
 });

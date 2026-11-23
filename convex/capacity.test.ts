@@ -699,7 +699,7 @@ test("a refund that could not complete is recorded and surfaced to Admins", asyn
 
   const failed = await t.run(async (ctx) => await ctx.db.get("checkoutSessions", checkoutId));
   expect(failed?.status).toBe("refunded");
-  expect(failed?.refundFailedAt).toBeDefined();
+  expect(failed?.detail).toMatchObject({ kind: "refunded", refund: { kind: "failed" } });
 
   await expect(
     t.query(api.checkouts.lifecycle.refundFailuresForEvent, { eventId: event._id }),
@@ -768,9 +768,8 @@ test("the refund-failure count ignores successful refunds and clears a later suc
   const cleared = await t.run(async (ctx) => await ctx.db.get("checkoutSessions", failedId));
   expect(cleared?.detail).toMatchObject({
     kind: "refunded",
-    refundedAt: expect.any(Number),
+    refund: { kind: "succeeded", at: expect.any(Number) },
   });
-  expect(cleared?.refundFailedAt).toBeUndefined();
 
   const after = await t
     .withIdentity({ subject: admin.user.subject })
@@ -816,7 +815,7 @@ test("an overflow refund releases the Seat hold and the reserved Discount Code u
   }));
 
   expect(state.checkout?.status).toBe("refunded");
-  expect(state.checkout?.detail).toEqual({ kind: "refunded" });
+  expect(state.checkout?.detail).toEqual({ kind: "refunded", refund: { kind: "pending" } });
   expect(state.event?.heldCount).toBe(0);
   expect(state.code?.usedCount).toBe(0);
   expect(await pendingRefundJobs(t)).toHaveLength(1);

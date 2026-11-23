@@ -144,15 +144,17 @@ function everyDoc(ids: CheckoutIds): Doc<"checkoutSessions">[] {
       },
     }),
     checkoutDoc(ids, { status: "expired", detail: { kind: "expired" } }),
-    checkoutDoc(ids, { status: "refunded", detail: { kind: "refunded" } }),
     checkoutDoc(ids, {
       status: "refunded",
-      detail: { kind: "refunded" },
-      refundFailedAt: NOW,
+      detail: { kind: "refunded", refund: { kind: "pending" } },
     }),
     checkoutDoc(ids, {
       status: "refunded",
-      detail: { kind: "refunded", refundedAt: NOW },
+      detail: { kind: "refunded", refund: { kind: "failed", at: NOW } },
+    }),
+    checkoutDoc(ids, {
+      status: "refunded",
+      detail: { kind: "refunded", refund: { kind: "succeeded", at: NOW } },
     }),
   ];
 }
@@ -233,7 +235,10 @@ test("derives every stored Checkout field into one state", async () => {
   });
   expect(
     deriveCheckoutState(
-      checkoutDoc(ids, { status: "refunded", detail: { kind: "refunded" } }),
+      checkoutDoc(ids, {
+        status: "refunded",
+        detail: { kind: "refunded", refund: { kind: "pending" } },
+      }),
       NOW,
     ),
   ).toMatchObject({
@@ -245,7 +250,7 @@ test("derives every stored Checkout field into one state", async () => {
     deriveCheckoutState(
       checkoutDoc(ids, {
         status: "refunded",
-        detail: { kind: "refunded", refundedAt: NOW },
+        detail: { kind: "refunded", refund: { kind: "succeeded", at: NOW } },
       }),
       NOW,
     ),
@@ -254,8 +259,7 @@ test("derives every stored Checkout field into one state", async () => {
     deriveCheckoutState(
       checkoutDoc(ids, {
         status: "refunded",
-        detail: { kind: "refunded" },
-        refundFailedAt: NOW,
+        detail: { kind: "refunded", refund: { kind: "failed", at: NOW } },
       }),
       NOW,
     ),
@@ -319,7 +323,10 @@ test("every state applies, ignores or rejects every event", async () => {
     checkoutDoc(ids),
     completedDoc(ids),
     checkoutDoc(ids, { status: "expired", detail: { kind: "expired" } }),
-    checkoutDoc(ids, { status: "refunded", detail: { kind: "refunded" } }),
+    checkoutDoc(ids, {
+      status: "refunded",
+      detail: { kind: "refunded", refund: { kind: "pending" } },
+    }),
   ].map((doc) => deriveCheckoutState(doc, NOW));
 
   for (const state of states) {
@@ -640,7 +647,7 @@ test("refunding an overflow payment releases both holds and schedules the refund
 
   expect(refunded.fields).toEqual({
     status: "refunded",
-    detail: { kind: "refunded" },
+    detail: { kind: "refunded", refund: { kind: "pending" } },
     updatedAt: NOW,
   });
   expect(refunded.state).toMatchObject({
@@ -686,7 +693,10 @@ test("recording a refund outcome notifies once and then stays idempotent", async
   const checkoutEvents = events(ids);
 
   const pending = deriveCheckoutState(
-    checkoutDoc(ids, { status: "refunded", detail: { kind: "refunded" } }),
+    checkoutDoc(ids, {
+      status: "refunded",
+      detail: { kind: "refunded", refund: { kind: "pending" } },
+    }),
     NOW,
   );
 
@@ -695,8 +705,7 @@ test("recording a refund outcome notifies once and then stays idempotent", async
   );
 
   expect(succeeded.fields).toEqual({
-    detail: { kind: "refunded", refundedAt: NOW },
-    refundFailedAt: undefined,
+    detail: { kind: "refunded", refund: { kind: "succeeded", at: NOW } },
     updatedAt: NOW,
   });
   expect(succeeded.effects).toEqual([{ type: "notifyRefund", outcome: "refunded" }]);
@@ -706,7 +715,7 @@ test("recording a refund outcome notifies once and then stays idempotent", async
       deriveCheckoutState(
         checkoutDoc(ids, {
           status: "refunded",
-          detail: { kind: "refunded", refundedAt: NOW },
+          detail: { kind: "refunded", refund: { kind: "succeeded", at: NOW } },
         }),
         NOW,
       ),
@@ -718,8 +727,7 @@ test("recording a refund outcome notifies once and then stays idempotent", async
       deriveCheckoutState(
         checkoutDoc(ids, {
           status: "refunded",
-          detail: { kind: "refunded" },
-          refundFailedAt: NOW,
+          detail: { kind: "refunded", refund: { kind: "failed", at: NOW } },
         }),
         NOW,
       ),
@@ -729,7 +737,10 @@ test("recording a refund outcome notifies once and then stays idempotent", async
 
   const failure = allowedTransition(transitionCheckout(pending, checkoutEvents["refund-failed"]));
 
-  expect(failure.fields).toEqual({ refundFailedAt: NOW, updatedAt: NOW });
+  expect(failure.fields).toEqual({
+    detail: { kind: "refunded", refund: { kind: "failed", at: NOW } },
+    updatedAt: NOW,
+  });
   expect(failure.effects).toEqual([{ type: "notifyRefund", outcome: "refund_failed" }]);
 });
 
@@ -751,9 +762,6 @@ test("invariants are checked in one place", async () => {
       }),
     ),
   ).toBe("a reserved discount code use has no discount code");
-  expect(checkoutInvariantError(checkoutDoc(ids, { refundFailedAt: NOW }))).toBe(
-    "only a refunded checkout records a refund outcome",
-  );
 });
 
 test("applying a transition to an invalid Checkout fails loudly", async () => {

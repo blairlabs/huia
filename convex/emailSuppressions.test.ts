@@ -165,7 +165,7 @@ test("Ticket status and refund emails skip suppressed recipients", async () => {
       amountCents: 1000,
       searchText: "",
       status: "refunded",
-      detail: { kind: "refunded", refundedAt: now },
+      detail: { kind: "refunded", refund: { kind: "succeeded", at: now } },
       submissionKey: "suppressed-refund",
       stripeExpiresAt: now / 1000,
       expiresAt: now,

@@ -16,11 +16,10 @@ import { api } from "@/convex/_generated/api";
 import type { Doc, Id } from "@/convex/_generated/dataModel";
 import { dataTableFeatures, type DataTableFeatures } from "@/components/ui/data-table";
 import { Input } from "@/components/ui/input";
-import { IconText } from "@/components/icon-text";
 import { Row, Stack } from "@/components/layout";
 import { LineSkeleton } from "@/components/line-skeleton";
+import { RowActionsMenu } from "@/components/row-actions-menu";
 import { Text } from "@/components/text";
-import { TextLink } from "@/components/text-link";
 import { BulkActionsBar } from "@/components/data-table/bulk-actions-bar";
 import { ColumnRadioFilter } from "@/components/data-table/column-radio-filter";
 import { ColumnVisibilityToggle } from "@/components/data-table/column-visibility-toggle";
@@ -132,19 +131,29 @@ function buildColumns(
       cell: ({ row }) => <DateTimeCell value={row.original._creationTime} timeZone={timeZone} />,
     },
     {
-      id: "stripe",
-      meta: { label: "Stripe" },
-      header: () => <span className="sr-only">Stripe</span>,
+      id: "actions",
+      meta: { className: "w-12" },
       enableSorting: false,
       enableHiding: false,
-      cell: ({ row }) =>
-        row.original.stripeUrl ? (
-          <TextLink href={row.original.stripeUrl} target="_blank" rel="noreferrer">
-            <IconText icon={<ExternalLinkIcon aria-hidden />} iconSide="end" className="gap-1">
-              Stripe
-            </IconText>
-          </TextLink>
-        ) : null,
+      cell: ({ row }) => {
+        const { stripeUrl } = row.original;
+
+        if (!stripeUrl) return null;
+
+        return (
+          <div className="flex justify-end">
+            <RowActionsMenu
+              actions={[
+                {
+                  label: "Open in Stripe",
+                  icon: ExternalLinkIcon,
+                  onClick: () => window.open(stripeUrl, "_blank", "noopener,noreferrer"),
+                },
+              ]}
+            />
+          </div>
+        );
+      },
     },
   ];
 }

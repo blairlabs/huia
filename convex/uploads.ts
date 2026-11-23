@@ -14,7 +14,7 @@ export function pendingUploadExpiresAt(now = Date.now()) {
 }
 
 type UploadStagingFields = Pick<
-  Doc<"printableSponsorLogoUploads">,
+  Doc<"badgeSponsorLogoUploads">,
   "pendingStorageId" | "pendingExpiresAt" | "claimedStorageId"
 >;
 
@@ -147,14 +147,14 @@ async function sweepOrgBrandingUploads(ctx: MutationCtx, now: number) {
 
 async function sweepSponsorLogoUploads(ctx: MutationCtx, now: number) {
   const uploads = await ctx.db
-    .query("printableSponsorLogoUploads")
+    .query("badgeSponsorLogoUploads")
     .withIndex("by_pending_expires_at", (q) =>
       q.gt("pendingExpiresAt", 0).lt("pendingExpiresAt", now),
     )
     .take(SWEEP_BATCH);
 
   for (const upload of uploads) {
-    const template = await ctx.db.get("printableTemplates", upload.templateId);
+    const template = await ctx.db.get("badgeTemplates", upload.templateId);
 
     const templateUses = (storageId: Id<"_storage"> | undefined) =>
       template?.sponsorLogos.some((logo) => logo.storageId === storageId) ?? false;
@@ -163,16 +163,16 @@ async function sweepSponsorLogoUploads(ctx: MutationCtx, now: number) {
       retention: "keep-claimed",
       isStorageCommitted: templateUses,
       retainRow: async () => {
-        await ctx.db.patch("printableSponsorLogoUploads", upload._id, clearedPendingUpload(now));
+        await ctx.db.patch("badgeSponsorLogoUploads", upload._id, clearedPendingUpload(now));
       },
       removeRow: async () => {
         if (templateUses(upload.pendingStorageId)) {
-          await ctx.db.patch("printableSponsorLogoUploads", upload._id, {
+          await ctx.db.patch("badgeSponsorLogoUploads", upload._id, {
             ...clearedPendingUpload(now),
             claimedStorageId: upload.pendingStorageId,
           });
         } else {
-          await ctx.db.delete("printableSponsorLogoUploads", upload._id);
+          await ctx.db.delete("badgeSponsorLogoUploads", upload._id);
         }
       },
     });

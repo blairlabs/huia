@@ -27,7 +27,7 @@ describe("dashboard route guard", () => {
       "/dashboard/events/evt_1/check-in",
       "/dashboard/events/evt_1/participants",
       "/dashboard/events/evt_1/payments",
-      "/dashboard/events/evt_1/printables",
+      "/dashboard/events/evt_1/badges",
       "/dashboard/events/evt_1/communications/new",
       "/dashboard/events/evt_1/settings/pricing",
     ];
@@ -64,7 +64,7 @@ describe("dashboard route guard", () => {
       "/dashboard/events/evt_1/payments",
       "/dashboard/events/evt_1/waitlist",
       "/dashboard/events/evt_1/discounts",
-      "/dashboard/events/evt_1/printables",
+      "/dashboard/events/evt_1/badges",
       "/dashboard/events/evt_1/communications",
       "/dashboard/events/evt_1/communications/new",
       "/dashboard/events/evt_1/settings",

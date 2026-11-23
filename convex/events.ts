@@ -342,6 +342,10 @@ export const duplicate = zMemberMutation({
   handler: async (ctx, { eventId, name: trimmedName }) => {
     const source = await requireEventWithMembership(ctx, eventId);
 
+    if (source.deletingAt !== undefined) {
+      throw new ConvexError("An event being deleted can't be duplicated");
+    }
+
     const discountCodes = await ctx.db
       .query("discountCodes")
       .withIndex("by_event", (q) => q.eq("eventId", eventId))
@@ -391,12 +395,12 @@ export const duplicate = zMemberMutation({
     }
 
     const template = await ctx.db
-      .query("printableTemplates")
+      .query("badgeTemplates")
       .withIndex("by_event", (q) => q.eq("eventId", eventId))
       .unique();
 
     if (template) {
-      const duplicatedTemplateId = await ctx.db.insert("printableTemplates", {
+      const duplicatedTemplateId = await ctx.db.insert("badgeTemplates", {
         ...withoutSystemFields(template),
         eventId: duplicatedEventId,
         updatedAt: now,
@@ -979,7 +983,7 @@ export const cascadeDelete = internalMutation({
     }
 
     const sponsorUploads = await ctx.db
-      .query("printableSponsorLogoUploads")
+      .query("badgeSponsorLogoUploads")
       .withIndex("by_event", (q) => q.eq("eventId", eventId))
       .take(DELETE_BATCH);
 
@@ -989,7 +993,7 @@ export const cascadeDelete = internalMutation({
           await ctx.storage.delete(upload.pendingStorageId);
         }
 
-        await ctx.db.delete("printableSponsorLogoUploads", upload._id);
+        await ctx.db.delete("badgeSponsorLogoUploads", upload._id);
       }),
     );
 
@@ -1008,23 +1012,21 @@ export const cascadeDelete = internalMutation({
       }),
     );
 
-    const templates = await ctx.db
-      .query("printableTemplates")
+    const badgeTemplate = await ctx.db
+      .query("badgeTemplates")
       .withIndex("by_event", (q) => q.eq("eventId", eventId))
-      .take(DELETE_BATCH);
+      .unique();
 
-    await Promise.all(
-      templates.map(async (template) => {
-        await Promise.all(
-          template.sponsorLogos.map(async (logo) => {
-            if (!(await isStorageInUse(ctx, logo.storageId))) {
-              await ctx.storage.delete(logo.storageId);
-            }
-          }),
-        );
-        await ctx.db.delete("printableTemplates", template._id);
-      }),
-    );
+    if (badgeTemplate && sponsorUploads.length < DELETE_BATCH) {
+      await Promise.all(
+        badgeTemplate.sponsorLogos.map(async (logo) => {
+          if (!(await isStorageInUse(ctx, logo.storageId))) {
+            await ctx.storage.delete(logo.storageId);
+          }
+        }),
+      );
+      await ctx.db.delete("badgeTemplates", badgeTemplate._id);
+    }
 
     const campaigns = await ctx.db
       .query("emailCampaigns")
@@ -1069,8 +1071,7 @@ export const cascadeDelete = internalMutation({
       waitlistEntries.length === DELETE_BATCH ||
       checkoutSessions.length === DELETE_BATCH ||
       sponsorUploads.length === DELETE_BATCH ||
-      imageUploads.length === DELETE_BATCH ||
-      templates.length === DELETE_BATCH
+      imageUploads.length === DELETE_BATCH
     ) {
       await ctx.scheduler.runAfter(0, internal.events.cascadeDelete, { eventId });
 

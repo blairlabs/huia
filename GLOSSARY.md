@@ -137,7 +137,7 @@ A bank challenge to all or part of a payment that suspends its Ticket. Prelimina
 
 **Ticket**:
 Proof of attendance for a registered participant, accessed via a private link at `/t/$token`.
-_Avoid_: Pass, badge (badge is a printable)
+_Avoid_: Pass, Badge
 
 **Suspended Ticket**:
 A Ticket blocked from entry that reserves its place. After an organiser win, an Admin can restore or void it.
@@ -153,14 +153,10 @@ _Avoid_: Static QR, barcode
 An Admin or Helper marking a Ticket as attended, by scanning its Rolling QR code or by hand. An Admin or Helper can undo a Check-in.
 _Avoid_: Scan (the act), redeem, admit
 
-### Printables
-
-**Printable**:
-A document an Admin configures and prints for an Event's Participants. Badges are the only kind so far; Helpers can reprint a single Badge from Check-in.
-_Avoid_: Print, export
+### Badges
 
 **Badge**:
-A Printable name tag for one Participant, tiled onto a paper sheet with others.
+A printed name tag for one Participant. Admins can print Badges together on a sheet, and Helpers can reprint a single Badge from Check-in.
 _Avoid_: Name tag, lanyard, Ticket
 
 **Badge Template**:

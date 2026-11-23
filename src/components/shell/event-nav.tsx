@@ -74,10 +74,10 @@ export function EventNav({ eventId }: { eventId: Id<"events"> }) {
       permission: "discounts:manage",
     },
     {
-      label: "Printables",
-      to: `${base}/printables`,
+      label: "Badges",
+      to: `${base}/badges`,
       icon: PrinterIcon,
-      permission: "printables:manage",
+      permission: "badges:manage",
     },
     {
       label: "Check-in",

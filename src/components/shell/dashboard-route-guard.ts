@@ -17,7 +17,7 @@ function requiredPermissionForEventSection(section: string): Permission {
 
   if (section === "discounts") return "discounts:manage";
 
-  if (section === "printables") return "printables:manage";
+  if (section === "badges") return "badges:manage";
 
   if (section === "communications" || section.startsWith("communications/")) {
     return "campaigns:manage";

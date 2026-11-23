@@ -11,6 +11,7 @@
 import type * as allowlist from "../allowlist.js";
 import type * as analytics from "../analytics.js";
 import type * as auth from "../auth.js";
+import type * as badges from "../badges.js";
 import type * as checkouts_actions from "../checkouts/actions.js";
 import type * as checkouts_disputes from "../checkouts/disputes.js";
 import type * as checkouts_lifecycle from "../checkouts/lifecycle.js";
@@ -107,7 +108,6 @@ import type * as notifications_targets from "../notifications/targets.js";
 import type * as organizations from "../organizations.js";
 import type * as participantFields from "../participantFields.js";
 import type * as payments from "../payments.js";
-import type * as printables from "../printables.js";
 import type * as registrations from "../registrations.js";
 import type * as setup from "../setup.js";
 import type * as test_huiaFixtures from "../test/huiaFixtures.js";
@@ -128,6 +128,7 @@ declare const fullApi: ApiFromModules<{
   allowlist: typeof allowlist;
   analytics: typeof analytics;
   auth: typeof auth;
+  badges: typeof badges;
   "checkouts/actions": typeof checkouts_actions;
   "checkouts/disputes": typeof checkouts_disputes;
   "checkouts/lifecycle": typeof checkouts_lifecycle;
@@ -224,7 +225,6 @@ declare const fullApi: ApiFromModules<{
   organizations: typeof organizations;
   participantFields: typeof participantFields;
   payments: typeof payments;
-  printables: typeof printables;
   registrations: typeof registrations;
   setup: typeof setup;
   "test/huiaFixtures": typeof test_huiaFixtures;

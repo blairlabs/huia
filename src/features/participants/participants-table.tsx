@@ -23,7 +23,7 @@ import { dataTableFeatures, type DataTableFeatures } from "@/components/ui/data-
 import { Stack } from "@/components/layout";
 import { Text } from "@/components/text";
 import { answerHasValue } from "@/shared/participant-answers";
-import { useBadgePrint } from "@/features/printables/use-badge-print";
+import { useBadgePrint } from "@/features/badges/use-badge-print";
 import { BulkActionsBar } from "@/components/data-table/bulk-actions-bar";
 import { ColumnRadioFilter } from "@/components/data-table/column-radio-filter";
 import { ColumnVisibilityToggle } from "@/components/data-table/column-visibility-toggle";

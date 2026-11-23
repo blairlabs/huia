@@ -23,12 +23,12 @@ Import through a path alias, never a relative path: `@/...` for `src/`, `@/conve
 
 `src/features/<domain>/` holds everything one domain needs: pages, components, hooks, skeletons, queries, helpers and their tests. Name features with the domain terms in `GLOSSARY.md`, spelled `organisation`, not `organization`.
 
-Features: `access`, `account`, `auth`, `check-in`, `communications`, `dev-mailbox`, `discount-codes`, `events`, `notifications`, `organisation`, `participants`, `printables`, `public-event`, `registration`, `tickets`, `waitlist`.
+Features: `access`, `account`, `auth`, `check-in`, `communications`, `dev-mailbox`, `discount-codes`, `events`, `notifications`, `organisation`, `participants`, `badges`, `public-event`, `registration`, `tickets`, `waitlist`.
 
-- Files inside a feature are flat. No `components/`, `hooks/` or `lib/` subfolders. The one exception is `printables/pdf/`, which holds the lazily loaded PDF code.
+- Files inside a feature are flat. No `components/`, `hooks/` or `lib/` subfolders. The one exception is `badges/pdf/`, which holds the lazily loaded PDF code.
 - No barrels. Do not add `index.ts` or `index.tsx` re-export files anywhere. Import from the file that defines the thing.
 - Name files after what they export, with the domain in the name: `participants-table.tsx`, not `table.tsx` or `index.tsx`.
-- A module about one domain stays in that domain's feature, even when another feature imports it: printables imports `features/participants/participant-columns.tsx` directly. Domain-neutral code (a generic dialog, table helper or formatter) used by two or more features moves to `src/components/`, `src/hooks/` or `src/lib/`.
+- A module about one domain stays in that domain's feature, even when another feature imports it: badges imports `features/participants/participant-columns.tsx` directly. Domain-neutral code (a generic dialog, table helper or formatter) used by two or more features moves to `src/components/`, `src/hooks/` or `src/lib/`.
 - Tests sit beside the module they test: `participant-csv.test.ts` next to `participant-csv.ts`.
 
 ## Shared code in `src/`
@@ -41,7 +41,7 @@ Render text and rows with the kit, not raw elements. A `p`, `span` or `h1`–`h3
 
 ## Routes
 
-A route file holds `createFileRoute`, its loader and route config, and a component that reads params or search and renders a page from a feature, such as `features/printables/printables-page.tsx`. Pages take plain props and never import `Route`. `huia/route-max-lines` keeps route files at or under 120 lines.
+A route file holds `createFileRoute`, its loader and route config, and a component that reads params or search and renders a page from a feature, such as `features/badges/badges-page.tsx`. Pages take plain props and never import `Route`. `huia/route-max-lines` keeps route files at or under 120 lines.
 
 When the same Convex query is written in two or more places, define its options once and use them in both the loader and the component:
 
@@ -70,4 +70,4 @@ Single-file domains stay flat (`convex/events.ts`). Large domains get a folder: 
 
 ## Lazy loading
 
-`src/features/printables/pdf/` holds the modules only the PDF export uses. `pdf/badge-document.tsx` and `@react-pdf/*` are loaded only through `import()` in `pdf/generate-pdf.tsx`. Never import them statically. Modules the HTML preview also uses stay in `features/printables/`. `.fallowrc.json` lists `badge-document.tsx` as an entry for this reason.
+`src/features/badges/pdf/` holds the modules only the PDF export uses. `pdf/badge-document.tsx` and `@react-pdf/*` are loaded only through `import()` in `pdf/generate-pdf.tsx`. Never import them statically. Modules the HTML preview also uses stay in `features/badges/`. `.fallowrc.json` lists `badge-document.tsx` as an entry for this reason.

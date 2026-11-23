@@ -58,6 +58,15 @@ const PUBLIC_FUNCTION_MANIFEST = {
   "analytics:dailyRegistrationsForOrg": { kind: "member", permission: "analytics:read" },
   "analytics:forEvent": { kind: "member", permission: "analytics:read" },
   "auth:signInOptions": { kind: "public" },
+  "badges:addSponsorLogo": { kind: "member", permission: "badges:manage" },
+  "badges:cleanupSponsorLogoUpload": { kind: "member", permission: "badges:manage" },
+  "badges:generateSponsorUploadUrl": { kind: "member", permission: "badges:manage" },
+  "badges:getBadgeForCheckIn": { kind: "member", permission: "badges:reprint" },
+  "badges:getTemplate": { kind: "member", permission: "badges:manage" },
+  "badges:registerSponsorLogoStorage": { kind: "member", permission: "badges:manage" },
+  "badges:removeSponsorLogo": { kind: "member", permission: "badges:manage" },
+  "badges:reorderSponsorLogos": { kind: "member", permission: "badges:manage" },
+  "badges:saveTemplate": { kind: "member", permission: "badges:manage" },
   "checkouts/actions:createCheckout": { kind: "verified-submission" },
   "checkouts/actions:reconcilePayment": { kind: "public" },
   "checkouts/disputes:decideDisputedTicket": { kind: "member", permission: "participants:manage" },
@@ -144,15 +153,6 @@ const PUBLIC_FUNCTION_MANIFEST = {
   "payments:listPage": { kind: "member", permission: "payments:read" },
   "payments:revenueForEvent": { kind: "member", permission: "payments:read" },
   "payments:searchPage": { kind: "member", permission: "payments:read" },
-  "printables:addSponsorLogo": { kind: "member", permission: "printables:manage" },
-  "printables:cleanupSponsorLogoUpload": { kind: "member", permission: "printables:manage" },
-  "printables:generateSponsorUploadUrl": { kind: "member", permission: "printables:manage" },
-  "printables:getBadgeForCheckIn": { kind: "member", permission: "badges:reprint" },
-  "printables:getTemplate": { kind: "member", permission: "printables:manage" },
-  "printables:registerSponsorLogoStorage": { kind: "member", permission: "printables:manage" },
-  "printables:removeSponsorLogo": { kind: "member", permission: "printables:manage" },
-  "printables:reorderSponsorLogos": { kind: "member", permission: "printables:manage" },
-  "printables:saveTemplate": { kind: "member", permission: "printables:manage" },
   "registrations:exportByIds": { kind: "member", permission: "participants:read" },
   "registrations:exportPage": { kind: "member", permission: "participants:read" },
   "registrations:importBatch": { kind: "member", permission: "participants:manage" },
@@ -501,7 +501,7 @@ test("every member-gated and user-gated public Convex function enforces its mani
       updatedAt: Date.now(),
     });
 
-    const templateId = await ctx.db.insert("printableTemplates", {
+    const templateId = await ctx.db.insert("badgeTemplates", {
       eventId: event._id,
       paperSize: "a4",
       badge: { widthMm: 90, heightMm: 55 },
@@ -517,7 +517,7 @@ test("every member-gated and user-gated public Convex function enforces its mani
       updatedAt: Date.now(),
     });
 
-    const sponsorUploadId = await ctx.db.insert("printableSponsorLogoUploads", {
+    const sponsorUploadId = await ctx.db.insert("badgeSponsorLogoUploads", {
       orgId: org._id,
       eventId: event._id,
       templateId,
@@ -544,8 +544,8 @@ test("every member-gated and user-gated public Convex function enforces its mani
       ["_storage", storageId],
       ["orgBrandingUploads", orgBrandingUploadId],
       ["eventImageUploads", eventImageUploadId],
-      ["printableTemplates", templateId],
-      ["printableSponsorLogoUploads", sponsorUploadId],
+      ["badgeTemplates", templateId],
+      ["badgeSponsorLogoUploads", sponsorUploadId],
       ["userAvatarUploads", userAvatarUploadId],
     ];
 

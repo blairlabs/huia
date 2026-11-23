@@ -1,0 +1,333 @@
+import type { ReactNode } from "react";
+import { BoldIcon, BracesIcon, SlidersHorizontalIcon, Trash2Icon } from "lucide-react";
+import { Button } from "@/components/ui/button";
+import { InlineFieldError } from "@/components/forms/field-errors";
+import { SegmentedChoice } from "@/components/forms/segmented-choice";
+import { Menu, MenuPopup, MenuItem, MenuTrigger } from "@/components/ui/menu";
+import { Input } from "@/components/ui/input";
+import { Label } from "@/components/ui/label";
+import { Popover, PopoverPopup, PopoverTrigger } from "@/components/ui/popover";
+import {
+  Select,
+  SelectItem,
+  SelectPopup,
+  SelectTrigger,
+  SelectValue,
+} from "@/components/ui/select";
+import { Row, Stack } from "@/components/layout";
+import { cn } from "@/lib/utils";
+import {
+  DEFAULT_LINE_TEXT_COLOR,
+  LINE_FONT_SIZE_MAX_PT,
+  LINE_FONT_SIZE_MIN_PT,
+  LINE_FONT_SIZE_STEP_PT,
+} from "@/features/badges/badge-layout";
+import { ColorPicker } from "@/components/ui/color-picker";
+import { UnitInput } from "@/features/badges/unit-input";
+import {
+  LINE_FONT_WEIGHTS,
+  LINE_POSITIONS,
+  selectedLinePosition,
+} from "@/features/badges/badge-constants";
+import { badgeFontWeights, closestBadgeFontWeight } from "@/features/badges/badge-font-assets";
+import { isBadgeLinePosition, type BadgeLine } from "@/features/badges/badge-types";
+import type { ParticipantField } from "@/features/badges/badges-form-props";
+
+type Field = ParticipantField;
+
+function BadgeLineVariableMenu({
+  fields,
+  onAppendVariable,
+}: {
+  fields: Field[];
+  onAppendVariable: (variable: string) => void;
+}) {
+  return (
+    <Menu>
+      <MenuTrigger
+        render={
+          <Button
+            variant="ghost"
+            size="icon-sm"
+            aria-label="Insert variable"
+            className="text-muted-foreground"
+          />
+        }
+      >
+        <BracesIcon />
+      </MenuTrigger>
+      <MenuPopup align="end">
+        {["name", "email"].map((variable) => (
+          <MenuItem key={variable} onClick={() => onAppendVariable(variable)}>
+            <span className="font-mono text-xs">{`{{ ${variable} }}`}</span>
+          </MenuItem>
+        ))}
+        {fields.map((field) => (
+          <MenuItem key={field._id} onClick={() => onAppendVariable(field.key)}>
+            <span className="font-mono text-xs">{`{{ ${field.key} }}`}</span>
+          </MenuItem>
+        ))}
+      </MenuPopup>
+    </Menu>
+  );
+}
+
+function BadgeLineHeaderRow({
+  line,
+  fields,
+  fontOptions,
+  fontSizeIssue,
+  handle,
+  onUpdate,
+  onDelete,
+  onAppendVariable,
+}: {
+  line: BadgeLine;
+  fields: Field[];
+  fontOptions: readonly string[];
+  fontSizeIssue?: string;
+  handle: ReactNode;
+  onUpdate: (patch: Partial<BadgeLine>) => void;
+  onDelete: () => void;
+  onAppendVariable: (variable: string) => void;
+}) {
+  return (
+    <Row gap={2} className="items-center">
+      {handle}
+      <Input
+        value={line.template}
+        onChange={(e) => onUpdate({ template: e.target.value })}
+        aria-label="Line text"
+        className="flex-1"
+      />
+      <BadgeLineVariableMenu fields={fields} onAppendVariable={onAppendVariable} />
+      <BadgeLineAppearancePopover
+        line={line}
+        fontOptions={fontOptions}
+        fontSizeIssue={fontSizeIssue}
+        onUpdate={onUpdate}
+      />
+      <Button
+        type="button"
+        variant="ghost"
+        size="icon-sm"
+        aria-label="Remove line"
+        onClick={onDelete}
+      >
+        <Trash2Icon />
+      </Button>
+    </Row>
+  );
+}
+
+function BadgeLineColorControl({
+  line,
+  onUpdate,
+}: {
+  line: BadgeLine;
+  onUpdate: (patch: Partial<BadgeLine>) => void;
+}) {
+  return (
+    <Stack gap={1}>
+      <Label variant="secondary">Colour</Label>
+      <ColorPicker
+        value={line.textColor}
+        fallbackColor={DEFAULT_LINE_TEXT_COLOR}
+        onChange={(textColor) => onUpdate({ textColor })}
+        swatchAriaLabel="Line text colour"
+        hexAriaLabel="Line text colour hex code"
+        hexInputClassName="w-24"
+      />
+    </Stack>
+  );
+}
+
+function BadgeLineStyleControls({
+  line,
+  fontOptions,
+  fontSizeIssue,
+  onUpdate,
+}: {
+  line: BadgeLine;
+  fontOptions: readonly string[];
+  fontSizeIssue?: string;
+  onUpdate: (patch: Partial<BadgeLine>) => void;
+}) {
+  const activePosition = selectedLinePosition(line.position);
+  const availableWeights = badgeFontWeights(line.fontFamily);
+  const selectedWeight = closestBadgeFontWeight(line.fontFamily, line.fontWeight);
+
+  return (
+    <Row gap={3} className="flex-wrap">
+      <Stack gap={1}>
+        <Label variant="secondary">Font</Label>
+        <Select
+          value={line.fontFamily}
+          onValueChange={(value) => {
+            if (value) {
+              onUpdate({
+                fontFamily: value,
+                fontWeight: closestBadgeFontWeight(value, line.fontWeight),
+              });
+            }
+          }}
+        >
+          <SelectTrigger aria-label="Line font" size="sm" className="w-40">
+            <SelectValue />
+          </SelectTrigger>
+          <SelectPopup align="start">
+            {fontOptions.map((font) => (
+              <SelectItem key={font} value={font}>
+                {font}
+              </SelectItem>
+            ))}
+          </SelectPopup>
+        </Select>
+      </Stack>
+      <Stack gap={1}>
+        <Label variant="secondary">Size</Label>
+        <div className="w-24">
+          <UnitInput
+            unit="pt"
+            steppers={false}
+            min={LINE_FONT_SIZE_MIN_PT}
+            max={LINE_FONT_SIZE_MAX_PT}
+            step={LINE_FONT_SIZE_STEP_PT}
+            value={line.fontSizePt}
+            invalid={Boolean(fontSizeIssue)}
+            ariaLabel="Line font size"
+            onChange={(value) => onUpdate({ fontSizePt: value })}
+          />
+        </div>
+      </Stack>
+      <Stack gap={1}>
+        <Label variant="secondary">Weight</Label>
+        <SegmentedChoice
+          aria-label="Line font weight"
+          size="sm"
+          value={selectedWeight}
+          onValueChange={(fontWeight) => onUpdate({ fontWeight })}
+          options={LINE_FONT_WEIGHTS.filter((weight) =>
+            availableWeights.includes(weight.value),
+          ).map((weight) => ({
+            value: weight.value,
+            label: weight.label,
+            content: (
+              <BoldIcon
+                strokeWidth={weight.strokeWidth}
+                className={cn(selectedWeight !== weight.value && weight.className)}
+              />
+            ),
+          }))}
+        />
+      </Stack>
+      <BadgeLineColorControl line={line} onUpdate={onUpdate} />
+      <Stack gap={1}>
+        <Label variant="secondary">Position</Label>
+        <Select
+          value={line.position}
+          onValueChange={(value) => {
+            if (isBadgeLinePosition(value)) onUpdate({ position: value });
+          }}
+        >
+          <SelectTrigger aria-label="Line position" size="sm" className="w-28">
+            <SelectValue className="flex items-center gap-2">
+              {() => (
+                <>
+                  <activePosition.icon size={16} />
+                  {activePosition.label}
+                </>
+              )}
+            </SelectValue>
+          </SelectTrigger>
+          <SelectPopup align="start">
+            {LINE_POSITIONS.map((position) => (
+              <SelectItem key={position.value} value={position.value}>
+                <position.icon size={16} />
+                {position.label}
+              </SelectItem>
+            ))}
+          </SelectPopup>
+        </Select>
+      </Stack>
+    </Row>
+  );
+}
+
+function BadgeLineAppearancePopover({
+  line,
+  fontOptions,
+  fontSizeIssue,
+  onUpdate,
+}: {
+  line: BadgeLine;
+  fontOptions: readonly string[];
+  fontSizeIssue?: string;
+  onUpdate: (patch: Partial<BadgeLine>) => void;
+}) {
+  return (
+    <Popover>
+      <PopoverTrigger
+        render={<Button variant="outline" size="sm" />}
+        aria-label="Line appearance settings"
+      >
+        <SlidersHorizontalIcon />
+        <span className="max-sm:hidden">Appearance</span>
+      </PopoverTrigger>
+      <PopoverPopup align="end" className="w-80">
+        <BadgeLineStyleControls
+          line={line}
+          fontOptions={fontOptions}
+          fontSizeIssue={fontSizeIssue}
+          onUpdate={onUpdate}
+        />
+      </PopoverPopup>
+    </Popover>
+  );
+}
+
+export function BadgeLineRow({
+  line,
+  lineIndex,
+  handle,
+  fieldIssue,
+  fields,
+  fontOptions,
+  onUpdate,
+  onDelete,
+  onAppendVariable,
+}: {
+  line: BadgeLine;
+  lineIndex: number;
+  handle: ReactNode;
+  fieldIssue: (path: string) => string | undefined;
+  fields: Field[];
+  fontOptions: readonly string[];
+  onUpdate: (patch: Partial<BadgeLine>) => void;
+  onDelete: () => void;
+  onAppendVariable: (variable: string) => void;
+}) {
+  const fontSizeIssue = fieldIssue(`lines.${lineIndex}.fontSizePt`);
+
+  const lineIssue =
+    fontSizeIssue ??
+    fieldIssue(`lines.${lineIndex}.template`) ??
+    fieldIssue(`lines.${lineIndex}.fontFamily`) ??
+    fieldIssue(`lines.${lineIndex}.textColor`);
+
+  return (
+    <Stack gap={2} className="py-2.5 pr-4 pl-2">
+      <BadgeLineHeaderRow
+        line={line}
+        fields={fields}
+        fontOptions={fontOptions}
+        fontSizeIssue={fontSizeIssue}
+        handle={handle}
+        onUpdate={onUpdate}
+        onDelete={onDelete}
+        onAppendVariable={onAppendVariable}
+      />
+      <InlineFieldError message={lineIssue} />
+    </Stack>
+  );
+}

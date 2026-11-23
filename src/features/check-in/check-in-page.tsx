@@ -18,7 +18,7 @@ import { TicketStatusBadge } from "@/features/tickets/ticket-status-badge";
 import { Text } from "@/components/text";
 import { UndoCheckInDialog } from "@/features/check-in/undo-check-in-dialog";
 import { QrScanner } from "@/features/check-in/qr-scanner";
-import { useBadgePrint } from "@/features/printables/use-badge-print";
+import { useBadgePrint } from "@/features/badges/use-badge-print";
 import { useDebouncedValue } from "@tanstack/react-pacer/debouncer";
 import { useEvent } from "@/lib/use-event";
 import { EmptyState } from "@/components/empty-state";
